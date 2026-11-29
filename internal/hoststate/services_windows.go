@@ -28,7 +28,7 @@ func windowsRunningServices(ctx context.Context) (*protocol.RunningServices, err
 			return nil, err
 		}
 		status, err := s.Query()
-		s.Close()
+		_ = s.Close()
 		if err != nil {
 			return nil, err
 		}

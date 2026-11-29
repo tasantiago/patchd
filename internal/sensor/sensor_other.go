@@ -125,7 +125,7 @@ func profiles() ([]Profile, error) {
 				add(f[0], f[5])
 			}
 		}
-		f.Close()
+		_ = f.Close()
 	}
 	add("root", "/root")
 	return out, nil

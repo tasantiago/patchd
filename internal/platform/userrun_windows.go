@@ -38,7 +38,7 @@ func UserSession(sid, account string) (uint32, string, error) {
 		}
 		tu, err := tok.GetTokenUser()
 		if err != nil {
-			tok.Close()
+			_ = tok.Close()
 			continue
 		}
 		s := tu.User.Sid.String()
@@ -48,7 +48,7 @@ func UserSession(sid, account string) (uint32, string, error) {
 				match = strings.EqualFold(dom+`\`+acc, account)
 			}
 		}
-		tok.Close()
+		_ = tok.Close()
 		if match && (foundSID == "" || isActive && !active) {
 			found, foundSID, active = id, s, isActive
 		}
@@ -109,7 +109,7 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+		_ = out.Close()
 		return err
 	}
 	return out.Close()

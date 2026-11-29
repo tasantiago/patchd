@@ -223,7 +223,7 @@ func (f *Fetcher) open(ctx context.Context, addr string, progress func(string)) 
 		why = err.Error()
 	case err == nil:
 		why = resp.Status
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

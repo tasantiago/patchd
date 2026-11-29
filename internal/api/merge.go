@@ -307,5 +307,6 @@ func (a *api) mergedHistoryReport(w http.ResponseWriter, r *http.Request, s pane
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// #nosec G705 -- inventory is served strictly as JSON with nosniff, never as HTML
 	_, _ = w.Write(data)
 }

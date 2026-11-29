@@ -91,6 +91,7 @@ func Exe(org string) []byte {
 	sig := Signature(org)
 	off := len(b)
 	cert := make([]byte, 8, 8+len(sig)+8)
+	// #nosec G115 -- test-only Authenticode fixtures have small signatures, never external input
 	binary.LittleEndian.PutUint32(cert, uint32(8+len(sig)))
 	binary.LittleEndian.PutUint16(cert[4:], 0x0200)
 	binary.LittleEndian.PutUint16(cert[6:], 0x0002)
@@ -99,7 +100,9 @@ func Exe(org string) []byte {
 		cert = append(cert, 0)
 	}
 	b = append(b, cert...)
+	// #nosec G115 -- fixture offset is a small allocation controlled by this test helper
 	binary.LittleEndian.PutUint32(b[opt+112+32:], uint32(off))
+	// #nosec G115 -- test-only certificate size fits the PE 32-bit field
 	binary.LittleEndian.PutUint32(b[opt+112+36:], uint32(len(cert)))
 	return b
 }

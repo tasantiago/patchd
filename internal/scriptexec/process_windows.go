@@ -49,6 +49,7 @@ func runProcess(ctx context.Context, cmd *exec.Cmd) error {
 		_ = cmd.Wait()
 		return fmt.Errorf("%w: preparar árvore de processos: %v", jobs.ErrNotStarted, err)
 	}
+	// #nosec G115 -- a started Windows process has a positive DWORD PID supplied by the OS
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	if err != nil {
 		return fail(err)
@@ -60,6 +61,7 @@ func runProcess(ctx context.Context, cmd *exec.Cmd) error {
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
+	// #nosec G115 -- same OS-provided DWORD PID from the successfully started process
 	if err := resumeInitialThread(uint32(cmd.Process.Pid)); err != nil {
 		return fail(err)
 	}

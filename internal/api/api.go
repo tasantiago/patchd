@@ -759,6 +759,7 @@ func movedTo(path string) http.HandlerFunc {
 		if r.URL.RawQuery != "" {
 			to += "?" + r.URL.RawQuery
 		}
+		// #nosec G710 -- path is a fixed route supplied by the server; input only follows the query delimiter
 		http.Redirect(w, r, to, http.StatusMovedPermanently)
 	}
 }

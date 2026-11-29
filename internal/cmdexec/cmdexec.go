@@ -97,6 +97,7 @@ func Args(p jobs.CommandParams) []string {
 		u := utf16.Encode([]rune(script))
 		b := make([]byte, 0, len(u)*2)
 		for _, c := range u {
+			// #nosec G115 -- serialize each UTF-16 code unit as its low and high bytes
 			b = append(b, byte(c), byte(c>>8))
 		}
 		return []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b)}

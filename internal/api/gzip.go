@@ -148,6 +148,7 @@ func (g *gzipWriter) pass() error {
 	if len(g.buf) == 0 {
 		return nil
 	}
+	// #nosec G705 -- compression middleware forwards handler bytes and content type without interpreting HTML
 	_, err := g.ResponseWriter.Write(g.buf)
 	g.buf = nil
 	return err
