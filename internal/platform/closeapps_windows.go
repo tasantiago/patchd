@@ -63,6 +63,7 @@ func NotifySession(session uint32, title, text string, timeout time.Duration) er
 	r, _, callErr := procWTSSendMessage.Call(0, uintptr(session),
 		uintptr(unsafe.Pointer(&t[0])), uintptr((len(t)-1)*2),
 		uintptr(unsafe.Pointer(&m[0])), uintptr((len(m)-1)*2),
+		// #nosec G115 -- bWait is false, so Windows ignores the timeout argument
 		mbOK|mbIconWarning|mbTopMost|mbSetFore, uintptr(timeout/time.Second), uintptr(unsafe.Pointer(&resp)), 0)
 	if r == 0 {
 		return fmt.Errorf("WTSSendMessage na sessão %d: %w", session, callErr)
@@ -129,6 +130,7 @@ func KillProcess(pid uint32, name string) error {
 	}
 	defer windows.CloseHandle(h)
 	buf := make([]uint16, 1024)
+	// #nosec G115 -- fixed 1024-element buffer fits the Windows DWORD size
 	n := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
 		return err

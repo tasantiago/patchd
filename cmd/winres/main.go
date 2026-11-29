@@ -71,7 +71,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		dest := filepath.Join(*out, "versao_windows_"+arch+".syso")
-		// #nosec G306 -- objeto de build, sem segredo
+		// #nosec G306 G703 -- build artifact without secrets; output directory is explicitly chosen by the local CLI operator
 		if err := os.WriteFile(dest, obj, 0o644); err != nil {
 			fmt.Fprintf(stderr, "winres: %v\n", err)
 			return 1

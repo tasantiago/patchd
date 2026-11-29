@@ -32,13 +32,15 @@ var atualizaMatriz = flag.Bool("update", false, "reescreve docs/rotas.md com a m
 
 // Classes de rota, pela guarda.
 const (
-	clPublica  = "pública"
-	clForm     = "formulário público"
-	clAgente   = "agente"
-	clSessao   = "sessão (página)"
-	clSessaoAP = "sessão (API)"
-	clAdmin    = "admin (leitura)"
-	clAdminAc  = "admin (ação)"
+	clAppleWebhook = "Apple Business (assinatura HMAC)"
+	clPublica      = "pública"
+	clForm         = "formulário público"
+	clAgente       = "agente"
+	clSessao       = "sessão (página)"
+	clSessaoAP     = "sessão (API)"
+	clAdmin        = "admin (leitura)"
+	clAdminAc      = "admin (ação)"
+	clAppleAc      = "Apple Business (permissão da operação)"
 )
 
 // publicas: as únicas rotas sem sessão nem credencial. Uma nova entra aqui de propósito, com o
@@ -128,6 +130,10 @@ func classe(g []string) string {
 		return clAdmin
 	case "sameOrigin>adminAction":
 		return clAdminAc
+	case "appleWebhookAuth":
+		return clAppleWebhook
+	case "sameOrigin>appleAction":
+		return clAppleAc
 	}
 	return ""
 }
@@ -186,7 +192,7 @@ func TestMatrizDeRotas(t *testing.T) {
 			t.Errorf("api.go:%d: %s ficou sem sessão nem credencial: se é de propósito, ponha em 'publicas' com o motivo", r.Linha, chave)
 		case strings.HasPrefix(r.Caminho, "/api/v1/agent/") && r.Classe != clAgente:
 			t.Errorf("api.go:%d: %s é da API do agente e não exige a credencial da máquina", r.Linha, chave)
-		case r.Metodo == "POST" && strings.HasPrefix(r.Caminho, "/painel/") && !publica && r.Classe != clAdminAc:
+		case r.Metodo == "POST" && strings.HasPrefix(r.Caminho, "/painel/") && !publica && r.Classe != clAdminAc && r.Classe != clAppleAc:
 			t.Errorf("api.go:%d: %s muda alguma coisa no painel sem sameOrigin(adminAction(...))", r.Linha, chave)
 		case strings.HasPrefix(r.Caminho, "/painel/configuracao") && r.Classe != clAdmin && r.Classe != clAdminAc:
 			t.Errorf("api.go:%d: %s é da Configuração e não é só de admin", r.Linha, chave)
@@ -214,14 +220,18 @@ func TestMatrizDeRotas(t *testing.T) {
 }
 
 var quemPode = map[string]string{
-	clPublica: "qualquer um", clForm: "qualquer um, só da própria origem", clAgente: "máquina registrada (credencial)",
+	clAppleWebhook: "assinatura HMAC-SHA256 Apple, data recente e deduplicação persistente",
+	clPublica:      "qualquer um", clForm: "qualquer um, só da própria origem", clAgente: "máquina registrada (credencial)",
 	clSessao: "sessão do painel (leitura ou admin)", clSessaoAP: "sessão do painel (leitura ou admin)",
 	clAdmin: "sessão de admin", clAdminAc: "sessão de admin, só da própria origem",
+	clAppleAc: "sessão de admin ou permissão Apple específica da operação, só da própria origem",
 }
 
 var semSessao = map[string]string{
-	clPublica: "atende", clForm: "atende", clAgente: "401", clSessao: "303 → /painel/entrar", clSessaoAP: "401",
+	clAppleWebhook: "401",
+	clPublica:      "atende", clForm: "atende", clAgente: "401", clSessao: "303 → /painel/entrar", clSessaoAP: "401",
 	clAdmin: "303 → /painel/entrar", clAdminAc: "303 → /painel/entrar",
+	clAppleAc: "303 → /painel/entrar",
 }
 
 func matrizMarkdown(rotas []rota) string {
@@ -232,7 +242,7 @@ func matrizMarkdown(rotas []rota) string {
 	b.WriteString("chama cada rota sem sessão, com a credencial de uma máquina, com sessão de leitura e, nos formulários,\n")
 	b.WriteString("de outra origem. As rotas do processo (`/healthz`, `/repo/`, o proxy do apt e a porta de métricas)\n")
 	b.WriteString("ficam em cmd/server e estão no modelo de ameaças (docs/seguranca.md).\n\n")
-	ordem := []string{clPublica, clForm, clAgente, clSessao, clSessaoAP, clAdmin, clAdminAc}
+	ordem := []string{clPublica, clForm, clAgente, clSessao, clSessaoAP, clAdmin, clAdminAc, clAppleAc, clAppleWebhook}
 	for _, c := range ordem {
 		var l []rota
 		for _, r := range rotas {
@@ -248,7 +258,7 @@ func matrizMarkdown(rotas []rota) string {
 		if c == clAdmin || c == clAdminAc {
 			b.WriteString(" Sessão de leitura: 403, com o evento acesso.negado na auditoria.")
 		}
-		if c == clForm || c == clAdminAc {
+		if c == clForm || c == clAdminAc || c == clAppleAc {
 			b.WriteString(" De outra origem: 403.")
 		}
 		b.WriteString("\n\n| Método | Caminho |")
@@ -335,6 +345,10 @@ func TestMatrizDeRotasNaPratica(t *testing.T) {
 	}
 	for _, r := range lerRotas(t) {
 		switch r.Classe {
+		case clAppleWebhook:
+			recusa(r, "sem assinatura", chama(r), 401)
+			recusa(r, "sessão não substitui assinatura", chama(r, cookie(sessaoAdmin)), 401)
+			recusa(r, "agente não substitui assinatura", chama(r, maquina), 401)
 		case clAgente:
 			recusa(r, "sem credencial", chama(r), 401)
 			recusa(r, "com a sessão de admin no lugar da credencial", chama(r, cookie(sessaoAdmin)), 401)
@@ -353,11 +367,11 @@ func TestMatrizDeRotasNaPratica(t *testing.T) {
 			if w := chama(r, cookie(sessaoTeste)); w.Code == 401 || w.Code == 403 {
 				t.Errorf("%s %s: a sessão de leitura foi recusada: %d", r.Metodo, r.Caminho, w.Code)
 			}
-		case clAdmin, clAdminAc:
+		case clAdmin, clAdminAc, clAppleAc:
 			recusa(r, "sem sessão", chama(r), 303)
 			recusa(r, "com a credencial da máquina", chama(r, maquina), 303)
 			recusa(r, "com sessão de leitura", chama(r, cookie(sessaoTeste)), 403)
-			if r.Classe == clAdminAc {
+			if r.Classe == clAdminAc || r.Classe == clAppleAc {
 				recusa(r, "de outra origem, com sessão de admin", chama(r, cookie(sessaoAdmin), deFora), 403)
 			}
 		case clForm:

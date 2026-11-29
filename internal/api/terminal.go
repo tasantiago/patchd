@@ -373,6 +373,7 @@ func (a *api) mailTerminal(ctx context.Context, s panel.Session, id, reason stri
 	body := fmt.Sprintf("%s abriu o terminal do administrador na máquina %s (%s), em %s UTC.\n\nMotivo: %s\n\n"+
 		"Os comandos e as saídas ficam em Administração › Auditoria › Terminal. Se não foi combinado, confira a trilha (terminal.abrir, terminal.comando).\n",
 		s.Username, name, id, at.Format("02/01/2006 15:04"), reason)
+	// #nosec G118 -- bounded audit notification must finish even after the HTTP request ends
 	go func() {
 		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

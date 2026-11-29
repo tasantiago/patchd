@@ -61,7 +61,7 @@ func profiles() ([]Profile, error) {
 			continue
 		}
 		path, _, err := pk.GetStringValue("ProfileImagePath")
-		pk.Close()
+		_ = pk.Close()
 		if err != nil || path == "" {
 			continue
 		}

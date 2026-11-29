@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -150,7 +151,15 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		Keys:           keys,
 		ViaRelay:       viaRelay(r.Context()),
 	}
-	links, err := a.store.Enroll(r.Context(), identity.Hash(tok), m)
+	var links []protocol.IdentityLink
+	var err error
+	if binder, ok := a.store.(interface {
+		EnrollWithApple(context.Context, []byte, *identity.NewMachine) ([]protocol.IdentityLink, error)
+	}); ok && a.apple != nil {
+		links, err = binder.EnrollWithApple(r.Context(), identity.Hash(tok), &m)
+	} else {
+		links, err = a.store.Enroll(r.Context(), identity.Hash(tok), m)
+	}
 	if errors.Is(err, identity.ErrEnrollmentRejected) {
 		// O motivo (desconhecido, vencido, esgotado, revogado) fica no log; nunca o token.
 		a.logger.Warn("enrollment recusado", "reason", err.Error(), "pelo_rele", m.ViaRelay, "request_id", RequestID(r.Context()), "remote", r.RemoteAddr)

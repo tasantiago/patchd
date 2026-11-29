@@ -25,6 +25,7 @@ import (
 	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/installomator"
+	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 	"github.com/tasantiago/patchd/internal/oidc"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/perfeval"
@@ -288,6 +289,7 @@ var machineIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 var hashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type api struct {
+	apple            *ab.Service
 	bg               context.Context // WithBackground: as tarefas que rodam sozinhas
 	discoveryKey     []byte
 	windowsInstaller descoberta.WindowsInstaller
@@ -366,6 +368,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	for _, o := range opts {
 		o(a)
 	}
+	if a.apple != nil && a.compliance != nil {
+		a.compliance = appleCompliance{base: a.compliance, service: a.apple, now: a.now}
+	}
 	if a.bg != nil {
 		go a.ringRuleLoop(a.bg)
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
@@ -376,6 +381,13 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /painel/apple", a.panelPage(a.applePage))
+	mux.Handle("GET /painel/apple.csv", a.panelPage(a.appleCSV))
+	mux.Handle("GET /painel/apple/campanhas/{id}/relatorio.csv", a.panelPage(a.appleCampaignCSV))
+	mux.Handle("POST /painel/apple/acoes/{op}", a.sameOrigin(a.appleAction(a.appleDoAction)))
+	mux.Handle("GET /api/v1/apple-business", a.sessionAuth(a.appleJSON))
+	mux.Handle("POST /api/v1/apple-business/{op}", a.sameOrigin(a.appleAction(a.appleDoAction)))
+	mux.Handle("POST /api/v1/integrations/apple-business/webhook", a.appleWebhookAuth(a.appleWebhook))
 	// Agente.
 	mux.HandleFunc("POST /api/v1/enroll", a.enroll)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
@@ -747,6 +759,7 @@ func movedTo(path string) http.HandlerFunc {
 		if r.URL.RawQuery != "" {
 			to += "?" + r.URL.RawQuery
 		}
+		// #nosec G710 -- path is a fixed route supplied by the server; input only follows the query delimiter
 		http.Redirect(w, r, to, http.StatusMovedPermanently)
 	}
 }

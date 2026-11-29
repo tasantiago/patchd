@@ -83,5 +83,6 @@ func lastOf(p netip.Prefix) netip.Addr {
 	if p.Bits() == 0 {
 		n = 0xffffffff
 	}
+	// #nosec G115 -- extracting the four IPv4 octets intentionally keeps the low eight bits
 	return netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)})
 }

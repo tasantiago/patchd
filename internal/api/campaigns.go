@@ -250,6 +250,9 @@ func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int
 		}
 		shown++
 		typ := typeLabel(c.Type)
+		if c.Provider == "apple_business" {
+			typ = "macOS · Apple Business"
+		}
 		if c.UseWindow {
 			typ += ", na janela"
 		}
@@ -705,6 +708,10 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, http.StatusNotFound, "campanha-nao-encontrada", v.pageBase)
 		return
 	}
+	if c.Provider == "apple_business" {
+		http.Redirect(w, r, fmt.Sprintf("/painel/apple?tab=campaigns&campaign=%d", c.ID), http.StatusSeeOther)
+		return
+	}
 	v.C, v.Title = c, fmt.Sprintf("Campanha %d", c.ID)
 	v.TypeLabel, v.State, v.StateLabel = typeLabel(c.Type), c.State, campaignLabel(c.State)
 	v.When = "prazo de " + hoursLabel(int(c.TTL.Hours())) + " por job"
@@ -920,6 +927,11 @@ func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if c.Provider == "apple_business" {
+		http.Redirect(w, r, fmt.Sprintf("/painel/apple/campanhas/%d/relatorio.csv", c.ID), http.StatusSeeOther)
+		return
+	}
+
 	q := r.URL.Query()
 	idxs := make([]int, 0, c.StageCount())
 	for i := range c.StageCount() {

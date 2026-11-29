@@ -65,6 +65,7 @@ func isLink(path string, d fs.DirEntry) bool {
 // finalPath: o caminho real do handle, sem o \\?\ do começo.
 func finalPath(h windows.Handle) (string, error) {
 	buf := make([]uint16, 1024)
+	// #nosec G115 -- fixed 1024-element buffer fits the Windows DWORD size
 	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0)
 	if err != nil || int(n) >= len(buf) {
 		return "", errors.New("caminho real ilegível")

@@ -194,6 +194,7 @@ func (c *cfb) fatSector(i int) (uint32, error) {
 
 // next: o setor seguinte da cadeia, pela FAT.
 func (c *cfb) next(sid uint32) (uint32, error) {
+	// #nosec G115 -- the parser accepts only 512 or 4096 byte sectors
 	per := uint32(c.ssize / 4)
 	fs, err := c.fatSector(int(sid / per))
 	if err != nil {
@@ -269,6 +270,7 @@ func msiSignature(r io.ReaderAt, size int64) ([]byte, error) {
 			nameLen := int(binary.LittleEndian.Uint16(e[64:]))
 			typ := e[66]
 			start := binary.LittleEndian.Uint32(e[116:])
+			// #nosec G115 -- v3 masks to 32 bits; v4 negative sizes fail the bounds checks before reading
 			sz := int64(binary.LittleEndian.Uint64(e[120:]))
 			if c.shift == 9 {
 				sz &= 0xFFFFFFFF // versão 3: só os 32 bits de baixo valem
@@ -356,6 +358,7 @@ func msiSignature(r io.ReaderAt, size int64) ([]byte, error) {
 
 // miniNext: o setor mínimo seguinte, pela mini-FAT (ela mesma uma cadeia de setores comuns).
 func (c *cfb) miniNext(ms uint32) (uint32, error) {
+	// #nosec G115 -- the parser accepts only 512 or 4096 byte sectors
 	per := uint32(c.ssize / 4)
 	sid := c.firstMiniFAT
 	if int(ms/per) > c.maxSteps {

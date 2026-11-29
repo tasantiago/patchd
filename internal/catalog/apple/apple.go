@@ -33,7 +33,8 @@ type GDMFVersion struct {
 	PrerequisiteBuild string    // build exigido pela melhoria em segundo plano
 	Posting           time.Time // data de publicação no catálogo (não é a data da versão)
 	Expiration        time.Time
-	Devices           int // quantos modelos a recebem
+	Devices           int      // quantos modelos a recebem
+	SupportedDevices  []string // model identifiers published by GDMF, for compatibility
 }
 
 type gdmfAsset struct {
@@ -71,6 +72,7 @@ func ParseGDMF(r io.Reader) ([]GDMFVersion, error) {
 			Extra:             a.ProductVersionExtra,
 			PrerequisiteBuild: a.PrerequisiteBuild,
 			Devices:           len(a.SupportedDevices),
+			SupportedDevices:  a.SupportedDevices,
 		}
 		var err error
 		if v.Posting, err = parseDay(a.PostingDate); err != nil {
@@ -89,6 +91,10 @@ func ParseGDMF(r io.Reader) ([]GDMFVersion, error) {
 // Muda quando muda uma versão, um build, uma data ou a quantidade de modelos.
 func GDMFHash(vs []GDMFVersion) string {
 	sorted := slices.Clone(vs)
+	for i := range sorted {
+		sorted[i].SupportedDevices = slices.Clone(sorted[i].SupportedDevices)
+		slices.Sort(sorted[i].SupportedDevices)
+	}
 	slices.SortFunc(sorted, func(a, b GDMFVersion) int {
 		return strings.Compare(a.ProductVersion+"\x00"+a.Build+"\x00"+a.Extra, b.ProductVersion+"\x00"+b.Build+"\x00"+b.Extra)
 	})

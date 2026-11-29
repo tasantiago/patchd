@@ -19,6 +19,7 @@ func systemFree() int64 {
 	if unix.Statfs("/", &st) != nil {
 		return -1
 	}
+	// #nosec G115 -- trusted kernel Statfs counts for the local filesystem, not untrusted input
 	return int64(st.Bavail) * int64(st.Bsize) //nolint:unconvert // Bsize muda de tipo entre sistemas
 }
 

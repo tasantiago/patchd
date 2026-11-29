@@ -75,6 +75,7 @@ func (i Iface) Broadcast() (netip.Addr, bool) {
 	host := uint32(1)<<(32-p.Bits()) - 1
 	n := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 	n |= host
+	// #nosec G115 -- extracting the four IPv4 octets intentionally keeps the low eight bits
 	return netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}), true
 }
 

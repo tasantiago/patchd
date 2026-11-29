@@ -143,7 +143,7 @@ func (v settingsView) SettingsPrimary() []settingsNavItem {
 }
 
 func (v settingsView) SettingsMore() []settingsNavItem {
-	return v.settingsItems([][2]string{{"autoatendimento", "Catálogo da Central"}, {"saude", "Saúde do servidor"}, {"auditoria", "Histórico de alterações"}, {"patrimonio", "Integração com patrimônio"}, {"descoberta", "Instalação em rede"}, {"bios", "Senhas da BIOS"}})
+	return v.settingsItems([][2]string{{"integracoes", "Integrações"}, {"autoatendimento", "Catálogo da Central"}, {"saude", "Saúde do servidor"}, {"auditoria", "Histórico de alterações"}, {"patrimonio", "Integração com patrimônio"}, {"descoberta", "Instalação em rede"}, {"bios", "Senhas da BIOS"}})
 }
 
 func (v settingsView) settingsItems(items [][2]string) []settingsNavItem {

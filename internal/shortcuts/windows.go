@@ -68,6 +68,7 @@ func writeWindows(path string, s protocol.StandardShortcut) error {
 	iconFile := filepath.Join(os.Getenv("SystemRoot"), "System32", "shell32.dll")
 	if s.Kind == "site" {
 		data := fmt.Sprintf("[InternetShortcut]\r\nURL=%s\r\nIconFile=%s\r\nIconIndex=%d\r\n", s.Target, iconFile, index)
+		// #nosec G703 -- Manager constructs the path under the known desktop using a validated shortcut filename
 		return os.WriteFile(path, []byte(data), 0600)
 	}
 	target, err := expandPath(s.Target)
