@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -83,11 +84,14 @@ func TestScanCanceledCountsCompletedAddresses(t *testing.T) {
 
 func TestScanTeto(t *testing.T) {
 	sp, _ := ParseSpec("10.0.0.0/16")
-	dialed := 0
-	dial := func(_ context.Context, _ netip.Addr, _ int) bool { dialed++; return false }
+	var dialed atomic.Int64
+	dial := func(_ context.Context, _ netip.Addr, _ int) bool { dialed.Add(1); return false }
 	_, scanned, partial := Scan(context.Background(), []Spec{sp}, Options{Dial: dial, Concurrency: 64, Ports: []int{445}})
 	if !partial || scanned != MaxScanHosts {
 		t.Fatalf("sondados=%d parcial=%v (queria %d/true)", scanned, partial, MaxScanHosts)
+	}
+	if got := dialed.Load(); got != MaxScanHosts {
+		t.Fatalf("sondagens=%d; esperado %d", got, MaxScanHosts)
 	}
 }
 
