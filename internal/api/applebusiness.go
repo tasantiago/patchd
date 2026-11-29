@@ -220,7 +220,7 @@ func (a *api) appleView(r *http.Request, s panel.Session) (applePageView, error)
 		v.Tab = "overview"
 	}
 	if a.apple == nil {
-		return v, errors.New("Apple Business exige PostgreSQL; configure o banco e reinicie o servidor")
+		return v, errors.New("a integração Apple Business exige PostgreSQL; configure o banco e reinicie o servidor")
 	}
 	for _, p := range ab.Permissions {
 		if a.appleAllowed(r.Context(), s, p) {
@@ -493,7 +493,7 @@ func (a *api) applePage(w http.ResponseWriter, r *http.Request) {
 	v, err := a.appleView(r, s)
 	if err != nil {
 		if errors.Is(err, ab.ErrForbidden) {
-			http.Error(w, "Sem permissão para esta área.", 403)
+			http.Error(w, "Sem permissão para esta área.", http.StatusForbidden)
 			return
 		}
 		v.Error = "Apple Business indisponível. Confira PostgreSQL e a configuração do servidor."
@@ -538,11 +538,11 @@ func (a *api) appleJSON(w http.ResponseWriter, r *http.Request) {
 func (a *api) appleCSV(w http.ResponseWriter, r *http.Request) {
 	s, _ := SessionFrom(r.Context())
 	if a.apple == nil {
-		http.Error(w, "Integração indisponível", 404)
+		http.Error(w, "Integração indisponível", http.StatusNotFound)
 		return
 	}
 	if !a.appleAllowed(r.Context(), s, ab.PermissionExport) || !a.appleAllowed(r.Context(), s, ab.PermissionInventory) {
-		http.Error(w, "Sem permissão de exportação", 403)
+		http.Error(w, "Sem permissão de exportação", http.StatusForbidden)
 		return
 	}
 	c, err := a.apple.Repo.Integration(r.Context())
@@ -731,12 +731,12 @@ func (a *api) appleResolveSelection(r *http.Request, spec *ab.CampaignSpec) erro
 
 func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	if a.apple == nil {
-		http.Error(w, "Apple Business exige PostgreSQL.", 404)
+		http.Error(w, "Apple Business exige PostgreSQL.", http.StatusNotFound)
 		return
 	}
 	in, err := a.appleReadInput(w, r)
 	if err != nil {
-		http.Error(w, "Confira o formulário enviado.", 400)
+		http.Error(w, "Confira o formulário enviado.", http.StatusBadRequest)
 		return
 	}
 	op := r.PathValue("op")
@@ -819,7 +819,7 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		id, err = a.apple.CreateCampaign(r.Context(), in.Spec, in.Hash, s.Username)
 		result = map[string]any{"campaign_id": id}
 		if err == nil && !strings.HasPrefix(r.URL.Path, "/api/") {
-			http.Redirect(w, r, fmt.Sprintf("/painel/apple?tab=campaigns&campaign=%d", id), 303)
+			http.Redirect(w, r, fmt.Sprintf("/painel/apple?tab=campaigns&campaign=%d", id), http.StatusSeeOther)
 			return
 		}
 	case "campaign_change":

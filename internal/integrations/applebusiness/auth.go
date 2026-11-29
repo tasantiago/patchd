@@ -26,8 +26,8 @@ const (
 	APIBaseURL = "https://api-business.apple.com/v1/"
 	// The official OAuth article specifies this audience; its token request example
 	// uses the non-v2 URL below. Keep these separate, rather than guessing a URL.
-	TokenAudience = "https://account.apple.com/auth/oauth2/v2/token"
-	TokenEndpoint = "https://account.apple.com/auth/oauth2/token"
+	TokenAudience = "https://account.apple.com/auth/oauth2/v2/token" // #nosec G101 -- public OAuth audience, not a credential
+	TokenEndpoint = "https://account.apple.com/auth/oauth2/token"    // #nosec G101 -- public OAuth endpoint, not a credential
 	Scope         = "business.api"
 	AssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 )

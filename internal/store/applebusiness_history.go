@@ -34,7 +34,7 @@ func (p *Postgres) AppleDeviceHistory(ctx context.Context, id string, limit int)
 func (p *Postgres) SetAppleException(ctx context.Context, id, reason string, until *time.Time, by string) error {
 	var exception *ab.Exception
 	if until != nil {
-		if len(strings.TrimSpace(reason)) < 3 || len(reason) > 400 || !until.After(time.Now()) || until.Sub(time.Now()) > 90*24*time.Hour {
+		if len(strings.TrimSpace(reason)) < 3 || len(reason) > 400 || !until.After(time.Now()) || time.Until(*until) > 90*24*time.Hour {
 			return errors.New("informe um motivo e uma validade futura de até 90 dias")
 		}
 		exception = &ab.Exception{Reason: reason, By: by, Until: *until}

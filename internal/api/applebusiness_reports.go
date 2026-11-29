@@ -19,7 +19,7 @@ func (a *api) appleCampaignCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.appleAllowed(r.Context(), s, ab.PermissionExport) || !a.appleAllowed(r.Context(), s, ab.PermissionCampaignCreate) {
-		http.Error(w, "Sem permissão de exportação de campanhas Apple.", 403)
+		http.Error(w, "Sem permissão de exportação de campanhas Apple.", http.StatusForbidden)
 		return
 	}
 	repo, ok := a.apple.Repo.(ab.CampaignRepository)

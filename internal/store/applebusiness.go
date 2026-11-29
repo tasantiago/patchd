@@ -600,7 +600,7 @@ func (p *Postgres) AuthorizeBlueprint(ctx context.Context, id string, enabled bo
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return errors.New("Blueprint não encontrado")
+		return errors.New("blueprint não encontrado")
 	}
 	if err = appleAudit(ctx, tx, ab.Audit{By: by, Operation: "authorize_blueprint", Target: id, Result: map[bool]string{true: "authorized", false: "read_only"}[enabled]}); err != nil {
 		return err
