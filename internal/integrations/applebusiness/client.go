@@ -153,10 +153,10 @@ func waitContext(ctx context.Context, d time.Duration) error {
 }
 
 func jitter(attempt int) time.Duration {
-	var n [8]byte
+	var n [4]byte
 	_, _ = rand.Read(n[:])
-	base := 250 * time.Millisecond * time.Duration(1<<attempt)
-	return base + time.Duration(binary.BigEndian.Uint64(n[:])%uint64(base+1))
+	base := 250 * time.Millisecond * time.Duration(1<<min(max(attempt, 0), 3))
+	return base + time.Duration(binary.BigEndian.Uint32(n[:]))%(base+1)
 }
 
 type httpResult struct{ status int }
