@@ -19,3 +19,13 @@ com a console do fabricante.
 Atualize primeiro servidor e agentes, confira a coleta e só então habilite
 o critério. Não há reinício automático de serviços. A política versionada
 existente guarda os nomes, sem nova migração SQL.
+
+## "Sem coleta recente de serviços" com os serviços em execução
+
+O agente do Windows lista os serviços numa chamada só ao Gerenciador de Serviços, pedindo só o
+direito de enumerar. Agentes anteriores a esta correção abriam cada serviço pedindo acesso
+total, e os serviços com autoproteção (os do Trend Micro, como o `TMBMServer`, recusam até ao
+SYSTEM) derrubavam a coleta inteira: o critério ficava "desconhecido" mesmo com a lista certa.
+Atualize o agente; o primeiro check-in depois já traz os serviços. A lista de serviços no
+estado da máquina (aba do agente) e a mensagem "serviços: coleta indisponível" nos erros do
+estado mostram se a coleta está funcionando.
