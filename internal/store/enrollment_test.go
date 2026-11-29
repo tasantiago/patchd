@@ -292,10 +292,10 @@ func testarTokenPeloRele(t *testing.T, st contratoEnrollment) {
 		t.Errorf("lista: %+v", l[:min(2, len(l))])
 	}
 
-	// O da rede interna e do relé: as duas portas, até os usos dele; fora de 1 a 50, recusado.
+	// O da rede interna e do relé: as duas portas, até os usos dele; quantidade negativa é recusada.
 	_, ambos := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateBothEnrollmentToken(ctx, ambos, "lote", time.Now().Add(time.Hour), 51); err == nil {
-		t.Error("51 usos aceitos")
+	if _, err := st.CreateBothEnrollmentToken(ctx, ambos, "lote", time.Now().Add(time.Hour), -1); err == nil {
+		t.Error("usos negativos aceitos")
 	}
 	if _, err := st.CreateBothEnrollmentToken(ctx, ambos, "lote", time.Now().Add(time.Hour), 2); err != nil {
 		t.Fatal(err)
@@ -314,5 +314,61 @@ func testarTokenPeloRele(t *testing.T, st contratoEnrollment) {
 	}
 	if l, _ := st.EnrollmentTokens(ctx); !l[0].Both || l[0].Relay || l[0].Uses != 2 {
 		t.Errorf("lista: %+v", l[0])
+	}
+	testarTokenAmbosSemTeto(t, st)
+}
+
+// O mesmo contrato roda em memória e no PostgreSQL, depois das migrações.
+func testarTokenAmbosSemTeto(t *testing.T, st contratoEnrollment) {
+	ctx := context.Background()
+	for _, limit := range []int{51, 0} {
+		t.Run(fmt.Sprintf("ambos-limite-%d", limit), func(t *testing.T) {
+			_, hash := identity.NewSecret(identity.EnrollmentPrefix)
+			id, err := st.CreateBothEnrollmentToken(ctx, hash, "lote acima de 50", time.Now().Add(time.Hour), limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := limit
+			if n == 0 {
+				n = 60
+			}
+			for i := range n {
+				m, _ := novaMaquina()
+				m.ViaRelay = i%2 == 0
+				if _, err := st.Enroll(ctx, hash, m); err != nil {
+					t.Fatalf("registro %d (relé=%t): %v", i+1, m.ViaRelay, err)
+				}
+			}
+			list, err := st.EnrollmentTokens(ctx)
+			if err != nil || list[0].ID != id || list[0].Uses != n || list[0].MaxUses != limit {
+				t.Fatalf("contagem após o lote: %+v, %v", list, err)
+			}
+			if limit > 0 {
+				m, _ := novaMaquina()
+				m.ViaRelay = true
+				if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
+					t.Fatalf("limite escolhido deixou passar o registro extra: %v", err)
+				}
+			} else if list[0].Status(time.Now()) != "válido" {
+				t.Fatalf("o token ilimitado esgotou: %+v", list[0])
+			}
+			if ok, err := st.RevokeEnrollmentToken(ctx, id); err != nil || !ok {
+				t.Fatalf("revogar: %t %v", ok, err)
+			}
+			m, _ := novaMaquina()
+			m.ViaRelay = true
+			if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
+				t.Fatalf("token revogado foi aceito: %v", err)
+			}
+		})
+	}
+	_, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateBothEnrollmentToken(ctx, hash, "ilimitado vencido", time.Now().Add(-time.Hour), 0); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := novaMaquina()
+	m.ViaRelay = true
+	if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
+		t.Fatalf("token ilimitado vencido foi aceito: %v", err)
 	}
 }

@@ -38,7 +38,7 @@ func (p *Postgres) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, 
 }
 
 // CreateBothEnrollmentToken guarda um token que vale na rede interna e pelo relé, com usos
-// contados (1 a identity.MaxBothUses).
+// configuráveis (0 = ilimitado).
 func (p *Postgres) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
 	var id int64
 	err := p.pool.QueryRow(ctx, `

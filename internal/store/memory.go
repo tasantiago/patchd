@@ -307,8 +307,8 @@ func (m *Memory) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, no
 
 // CreateBothEnrollmentToken guarda um token da rede interna e do relé (memória).
 func (m *Memory) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
-	if maxUses < 1 || maxUses > identity.MaxBothUses {
-		return 0, fmt.Errorf("token da rede interna e do relé: de 1 a %d usos", identity.MaxBothUses)
+	if maxUses < 0 {
+		return 0, fmt.Errorf("token da rede interna e do relé: usos não podem ser negativos (0 = ilimitado)")
 	}
 	id, err := m.CreateEnrollmentToken(ctx, hash, note, expiresAt, maxUses)
 	m.mu.Lock()

@@ -251,13 +251,19 @@ nunca passa pela rede, há o **token pelo relé**:
 Para instalar de uma vez um lote (pela ferramenta de distribuição de software, por exemplo),
 sem saber quais notebooks estão na rede no momento, há o **token da rede interna e do relé**:
 
-- Vale **pelas duas portas**, de **1 a 50 máquinas**, e vence em **até 7 dias**: ele é aceito
-  pela porta que a internet alcança, então o lote tem tamanho e prazo. Revogue quando o lote
+- Vale **pelas duas portas**, com **quantidade configurável de máquinas** e vence em **até 7 dias**. Use
+  **Máquinas = 0** no painel ou **`-uses 0`** na linha de comando para **usos ilimitados**;
+  um valor positivo limita o lote à quantidade escolhida. Revogue quando o lote
   terminar (Configuração › Agente › Tokens de registro).
 - Criação: **Configuração › Agente › Tokens de registro**, **Onde vale: Na rede interna e pelo
   relé**, com a quantidade de máquinas (ex.: 30) e a validade; ou
   `patchd-server token create -both -uses 30 -ttl 72h -note "lote de notebooks"`. A lista
   mostra "rede interna e relé"; a criação vai para a auditoria.
+- O limite especial de 50 máquinas foi removido. Atualize o servidor para aplicar a migração
+  **0090** automaticamente. Tokens antigos mantêm a quantidade originalmente definida;
+  para um lote sem limite, crie um novo token com `0`. A revogação e o vencimento continuam
+  valendo mesmo para o token ilimitado. Exemplo:
+  `patchd-server token create -both -uses 0 -ttl 72h -note "lote sem limite de máquinas"`.
 - O mesmo comando em todas, com o `-relay` (a tela já mostra): dentro da rede o agente fala
   com o servidor direto; fora, pelo relé. Na ferramenta de distribuição (que roda como
   SYSTEM), o pacote leva o `patchd-agent-windows-amd64.exe`, o `ca.crt` e um script como:
