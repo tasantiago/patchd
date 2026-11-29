@@ -56,12 +56,24 @@ func TestRenovacao(t *testing.T) {
 	if r := s3.Wait(ctx, 10*time.Millisecond); r != RenewNone {
 		t.Errorf("sem troca, até o fim do contexto: %v", r)
 	}
+	replaced := make(chan error, 1)
 	go func() {
 		time.Sleep(20 * time.Millisecond)
-		os.Rename(app, app+".old-2")
-		os.WriteFile(app, []byte("v4"), 0o755)
+		if err := os.Rename(app, app+".old-2"); err != nil {
+			replaced <- err
+			return
+		}
+		replaced <- os.WriteFile(app, []byte("v4"), 0o755)
 	}()
-	if r := s3.Wait(context.Background(), 5*time.Millisecond); r != RenewReplaced {
+	waitCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	r := s3.Wait(waitCtx, 5*time.Millisecond)
+	// Wait can see the new inode before WriteFile closes its handle. Join the
+	// writer before TempDir cleanup, especially on Windows.
+	if err := <-replaced; err != nil {
+		t.Fatal(err)
+	}
+	if r != RenewReplaced {
 		t.Errorf("Wait: %v", r)
 	}
 }
