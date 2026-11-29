@@ -24,7 +24,7 @@ set -euo pipefail
 
 GOVULNCHECK_VERSION=v1.9.0
 STATICCHECK_VERSION=v0.8.2 # a versão 2026.2.2 do staticcheck
-GOSEC_VERSION=v2.29.0
+GOSEC_VERSION=v2.30.0 # leitor de export data compatível com Go 1.27
 
 cd "$(dirname "$0")/.."
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/patchd-seguranca"

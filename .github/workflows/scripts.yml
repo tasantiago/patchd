@@ -54,7 +54,13 @@ jobs:
             echo "PATCHD_FORMAT_FAILED=1" >> "$GITHUB_ENV"
             exit 1
           fi
-      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server
+      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple
+      - name: Testar servidor no Linux
+        if: runner.os == 'Linux'
+        run: go test -race -timeout 10m ./cmd/server
+      - name: Testar chave das integrações nas demais plataformas
+        if: runner.os != 'Linux'
+        run: go test -race -run '^TestIntegrationKeygen' ./cmd/server
       - run: go vet ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server
       - run: go build ./cmd/...
       - name: Exigir formatação
