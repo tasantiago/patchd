@@ -89,6 +89,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	if len(args) >= 2 && args[0] == "discovery" && args[1] == "keygen" {
 		return discoveryKeygen(args[2:], stdout, stderr)
 	}
+	if len(args) >= 2 && args[0] == "integration" && args[1] == "keygen" {
+		return integrationKeygen(args[2:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "catalog" {
 		return runCatalog(args[1:], look, stdout, stderr)
 	}
@@ -428,7 +431,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	switch pg, ok := st.(*store.Postgres); {
 	case !ok:
 	case jobKey == nil:
-		logger.Info("campanhas paradas (sem PATCHD_JOB_SIGNING_KEY_FILE): nenhum grupo de implantação é liberado")
+		logger.Info("campanhas do agente paradas (sem PATCHD_JOB_SIGNING_KEY_FILE): nenhum grupo de implantação é liberado")
 	default:
 		var tp campaign.ThirdPartyPlanner
 		switch c, err := newCampaigner(pg, look, tpRules); {
@@ -476,6 +479,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 
 	// Estado de compliance (RF-23, Aula 7.4): avaliado contra o catálogo do mesmo banco.
 	if pg, ok := st.(*store.Postgres); ok {
+		apiOpts = append(apiOpts, appleBusinessOptions(ctx, pg, look, logger)...)
 		cs := newComplianceService(pg, logger)
 		go cs.Warm(ctx) // o cache das avaliações quente: as páginas do parque não reavaliam tudo
 		// Programas de terceiros no painel (Aula 13.3): o mesmo manifesto de todos os serviços.

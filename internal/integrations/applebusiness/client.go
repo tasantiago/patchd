@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -44,19 +43,19 @@ type Client struct {
 
 func NewClient(credentials Credentials, options Options) (*Client, error) {
 	if credentials.ClientID == "" || credentials.KeyID == "" || credentials.PrivateKey == nil {
-		return nil, errors.New("credenciais Apple incompletas")
+		return nil, userError("credenciais Apple incompletas")
 	}
 	if options.Timeout == 0 {
 		options.Timeout = 30 * time.Second
 	}
 	if options.Timeout < time.Second || options.Timeout > 5*time.Minute {
-		return nil, errors.New("timeout deve ficar entre 1 segundo e 5 minutos")
+		return nil, userError("timeout deve ficar entre 1 segundo e 5 minutos")
 	}
 	if options.Concurrent == 0 {
 		options.Concurrent = 4
 	}
 	if options.Concurrent < 1 || options.Concurrent > 32 {
-		return nil, errors.New("concorrência deve ficar entre 1 e 32")
+		return nil, userError("concorrência deve ficar entre 1 e 32")
 	}
 	base, err := endpoint(options.BaseURL, APIBaseURL)
 	if err != nil {
@@ -75,7 +74,7 @@ func NewClient(credentials Credentials, options Options) (*Client, error) {
 		hc.Transport = t
 	}
 	if t, ok := hc.Transport.(*http.Transport); ok && t.TLSClientConfig != nil && t.TLSClientConfig.InsecureSkipVerify {
-		return nil, errors.New("validação TLS não pode ser desabilitada")
+		return nil, userError("validação TLS não pode ser desabilitada")
 	}
 	hc.Timeout = options.Timeout
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -92,12 +91,12 @@ func endpoint(value, official string) (*url.URL, error) {
 	}
 	u, err := url.Parse(value)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("endereço Apple inválido: HTTPS obrigatório")
+		return nil, userError("endereço Apple inválido: HTTPS obrigatório")
 	}
 	if value != official {
 		ip := net.ParseIP(u.Hostname())
 		if ip == nil || !ip.IsLoopback() {
-			return nil, errors.New("endereço alternativo permitido apenas em testes HTTPS locais")
+			return nil, userError("endereço alternativo permitido apenas em testes HTTPS locais")
 		}
 	}
 	return u, nil
@@ -113,6 +112,9 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
+	if e.Uncertain {
+		return "Apple Business: resultado da alteração não confirmado; sincronize antes de repetir"
+	}
 	if e.Status == 0 {
 		return "Apple Business: falha de comunicação; confira DNS, conexão e TLS"
 	}
@@ -126,19 +128,11 @@ func transportError(ctx context.Context, err error, write bool) error {
 	return &APIError{Code: "NETWORK_OR_TLS", Temporary: true, Uncertain: write}
 }
 
-var safeCode = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
-
 func responseError(resp *http.Response, write bool, now time.Time) error {
 	e := &APIError{Status: resp.StatusCode, Code: http.StatusText(resp.StatusCode), Temporary: resp.StatusCode == 429 || resp.StatusCode >= 500,
 		Uncertain: write && resp.StatusCode >= 500}
-	var body struct {
-		Errors []struct {
-			Code string `json:"code"`
-		} `json:"errors"`
-	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body) == nil && len(body.Errors) > 0 && safeCode.MatchString(body.Errors[0].Code) {
-		e.Code = body.Errors[0].Code
-	}
+	// Never copy remote error fields: even a code can contain an echoed secret.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if n, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && n > 0 {
 		e.RetryAfter = time.Duration(min(n, 86400)) * time.Second
 	} else if at, err := http.ParseTime(resp.Header.Get("Retry-After")); err == nil && at.After(now) {
@@ -165,20 +159,27 @@ func jitter(attempt int) time.Duration {
 	return base + time.Duration(binary.BigEndian.Uint64(n[:])%uint64(base+1))
 }
 
+type httpResult struct{ status int }
+
 func (c *Client) request(ctx context.Context, method, path string, body any, out any) error {
+	var metadata *httpResult
+	if capture, ok := out.(*httpResult); ok {
+		metadata = capture
+		out = nil
+	}
 	u, err := url.Parse(path)
 	if err != nil {
-		return errors.New("caminho Apple inválido")
+		return userError("caminho Apple inválido")
 	}
 	u = c.base.ResolveReference(u)
 	if u.Scheme != c.base.Scheme || u.Host != c.base.Host || u.User != nil || u.Fragment != "" || !strings.HasPrefix(u.Path, c.base.Path) {
-		return errors.New("link de paginação fora da origem Apple recusado")
+		return userError("link de paginação fora da origem Apple recusado")
 	}
 	var payload []byte
 	if body != nil {
 		payload, err = json.Marshal(body)
 		if err != nil {
-			return errors.New("solicitação Apple inválida")
+			return userError("solicitação Apple inválida")
 		}
 	}
 	select {
@@ -195,7 +196,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		}
 		req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(payload))
 		if err != nil {
-			return errors.New("requisição Apple inválida")
+			return userError("requisição Apple inválida")
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Accept", "application/json")
@@ -206,6 +207,9 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if err != nil {
 			err = transportError(ctx, err, write)
 		} else {
+			if metadata != nil {
+				metadata.status = resp.StatusCode
+			}
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusNoContent || out == nil {
@@ -241,7 +245,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 			return err
 		}
 	}
-	return errors.New("Apple Business: tentativas esgotadas")
+	return userError("Apple Business: tentativas esgotadas")
 }
 
 // List follows links or the documented opaque cursor, detects loops, malformed
@@ -252,7 +256,7 @@ func (c *Client) List(ctx context.Context, path string) ([]Resource, error) {
 	seenIDs := map[string]bool{}
 	for page := 0; path != ""; page++ {
 		if page >= 10000 || seenPages[path] {
-			return nil, errors.New("Apple Business: paginação incompleta ou repetida")
+			return nil, userError("Apple Business: paginação incompleta ou repetida")
 		}
 		seenPages[path] = true
 		var response ListResponse
@@ -260,11 +264,11 @@ func (c *Client) List(ctx context.Context, path string) ([]Resource, error) {
 			return nil, err
 		}
 		if response.Data == nil || len(response.Errors) > 0 {
-			return nil, errors.New("Apple Business: página sem dados válidos")
+			return nil, userError("Apple Business: página sem dados válidos")
 		}
 		for _, r := range response.Data {
 			if !ValidID(r.ID) || r.Type == "" || seenIDs[r.Type+":"+r.ID] {
-				return nil, errors.New("Apple Business: identificador repetido ou inválido na paginação")
+				return nil, userError("Apple Business: identificador repetido ou inválido na paginação")
 			}
 			seenIDs[r.Type+":"+r.ID] = true
 			all = append(all, r)
@@ -273,7 +277,7 @@ func (c *Client) List(ctx context.Context, path string) ([]Resource, error) {
 		if next == "" && response.Meta.Paging.NextCursor != "" {
 			u, err := url.Parse(path)
 			if err != nil {
-				return nil, errors.New("cursor Apple inválido")
+				return nil, userError("cursor Apple inválido")
 			}
 			q := u.Query()
 			q.Set("cursor", response.Meta.Paging.NextCursor)
@@ -281,7 +285,7 @@ func (c *Client) List(ctx context.Context, path string) ([]Resource, error) {
 			next = u.String()
 		}
 		if next != "" && len(response.Data) == 0 {
-			return nil, errors.New("Apple Business: página vazia com continuação")
+			return nil, userError("Apple Business: página vazia com continuação")
 		}
 		path = next
 	}
@@ -292,7 +296,7 @@ func (c *Client) Get(ctx context.Context, path string) (Resource, error) {
 	var r ResourceResponse
 	err := c.request(ctx, http.MethodGet, path, nil, &r)
 	if err == nil && (!ValidID(r.Data.ID) || len(r.Errors) > 0) {
-		err = errors.New("Apple Business: recurso inválido")
+		err = userError("Apple Business: recurso inválido")
 	}
 	return r.Data, err
 }

@@ -66,12 +66,15 @@ func isAll(t string) bool { return t == TypeOSAll || t == TypeThirdPartyAll }
 // do último grupo de implantação cujos jobs já foram criados (-1: nenhum); AcceptedIdx, a do grupo de implantação cujas
 // falhas o admin aceitou ao retomar (-1: nenhum).
 type Campaign struct {
-	ID      int64
-	Name    string
-	Type    string
-	Sources []string // update: as fontes (pacotes fonte); windows_update (Aula 16.4): os KBs ("KB5127648")
-	App     string   // thirdparty (Aula 14.7): a regra do programa (libreoffice)
-	Version string   // thirdparty: a versão aprovada que a campanha leva a todos os grupos de implantação
+	// Provider selects an orchestration mechanism. Empty means the historical agent.
+	Provider     string
+	ProviderSpec json.RawMessage
+	ID           int64
+	Name         string
+	Type         string
+	Sources      []string // update: as fontes (pacotes fonte); windows_update (Aula 16.4): os KBs ("KB5127648")
+	App          string   // thirdparty (Aula 14.7): a regra do programa (libreoffice)
+	Version      string   // thirdparty: a versão aprovada que a campanha leva a todos os grupos de implantação
 	// Remove (desinstalar): o programa que a campanha tira das máquinas, onde ele está instalado
 	// para a máquina toda e tem desinstalação silenciosa.
 	Remove      *RemoveTarget
@@ -132,6 +135,9 @@ func (c Campaign) stage() string { return c.StageLabel(c.CurrentIdx) }
 
 // Target diz o que a campanha leva: as fontes do update, ou o programa e a versão.
 func (c Campaign) Target() string {
+	if c.Provider == "apple_business" {
+		return "macOS via Apple Business / Blueprint"
+	}
 	switch c.Type {
 	case TypeOSAll:
 		return "todas as atualizações do sistema aprovadas em Patch"
@@ -431,6 +437,11 @@ func (e *Engine) Step(ctx context.Context, now time.Time) error {
 // Advance leva a campanha o mais longe possível agora: cria os jobs do grupo de implantação atual (se
 // ainda não criou), espera eles terminarem, observa, e passa para o grupo de implantação seguinte.
 func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error {
+	// External providers own their operations and evidence. Never turn a Blueprint
+	// association campaign into agent jobs, even if its worker is unavailable.
+	if c.Provider != "" && c.Provider != "patchd_agent" {
+		return nil
+	}
 	if c.State != StateRunning {
 		return nil
 	}

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/compliance"
+	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -33,6 +34,7 @@ const (
 
 // pageBase é o que toda página tem: a sessão e o menu.
 type pageBase struct {
+	AppleOn bool
 	Brand   string // nome no topo (Aula 11.3)
 	Title   string
 	Session panel.Session
@@ -66,6 +68,7 @@ func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) p
 	a.syncPlaceAcronyms() // os nomes de prédio e sala com as siglas do parâmetro
 	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Nav: nav,
 		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait()}
+	b.AppleOn = a.apple != nil
 	if b.ServerVersion == "" && a.system != nil {
 		b.ServerVersion = a.system.Version
 	}
@@ -297,6 +300,7 @@ type linkView struct {
 }
 
 type machineView struct {
+	Apple                     *ab.Device
 	MergedRecords, MergedBIOS int
 	pageBase
 	D                                    protocol.ComplianceDetail
@@ -556,6 +560,18 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Admin || !a.terminalOn() { // a aba Terminal: só para o admin, e só com o terminal ligado
 		v.Tabs = slices.DeleteFunc(v.Tabs, func(t tabView) bool { return t.Label == "Terminal" })
 	}
+	if a.apple != nil {
+		if session, ok := SessionFrom(r.Context()); ok && a.appleAllowed(r.Context(), session, ab.PermissionInventory) {
+			if reader, ok := a.apple.Repo.(interface {
+				AppleDeviceForMachine(context.Context, string) (ab.Device, bool, error)
+			}); ok {
+				device, found, e := reader.AppleDeviceForMachine(r.Context(), id)
+				if e == nil && found {
+					v.Apple = &device
+				}
+			}
+		}
+	}
 	a.render(w, r, http.StatusOK, "maquina", v)
 }
 
@@ -674,7 +690,7 @@ func (a *api) restoreAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 
 // --- Modelos -----------------------------------------------------------------------
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "cor": kpiColor, "localNome": texto.PlaceName}).Parse(`
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel}).Parse(`
 {{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{end}}
 {{define "topo"}}<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -696,6 +712,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <p class="grupo"><span class="rot">Gerenciar</span></p>
 <a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
+{{if .AppleOn}}<a href="/painel/apple"{{if eq .Nav "apple"}} class="ativo" aria-current="page"{{end}}>` + ui.IcFrota + `<span class="rot">Apple Business</span></a>{{end}}
 <a href="/painel/jobs" title="Execuções" {{if eq .Nav "jobs"}}class="ativo" aria-current="page"{{end}}>` + ui.IcJobs + `<span class="rot">Execuções</span></a>
 <a href="/painel/grupos-implantacao" title="Prédios e implantação" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
 <a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos aguardando a TI">{{.}}</span>{{end}}</a>
@@ -881,6 +898,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "configuracao"}}{{template "topo" .}}
 <h1>Configuração</h1>
 {{template "settings-navigation" .}}
+{{if eq .Tab "integracoes"}}<div class="card"><h2>Apple Business</h2><p>Inventário e atualização de Macs pelo MDM da Apple, com o agente PatchD como complemento.</p><a class="btn" href="/painel/apple?tab=settings">Configurar Apple Business</a> <a href="/painel/apple">Visão geral</a></div>{{end}}
 {{if eq .Tab "saude"}}{{with .Health}}
 <div class="card saude-veredito borda-{{.Report.Level}}"><div class="card-cab"><h2>{{.Report.Verdict}}</h2><span class="muted">medindo desde {{.Since}}</span></div>
 {{if .Report.Detail}}<p>{{.Report.Detail}}</p>{{end}}
@@ -1508,6 +1526,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
 {{if eq .Tab "resumo"}}
+{{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">
 <dt>Nome</dt><dd>{{.Name}}</dd>

@@ -20,7 +20,7 @@ import (
 
 const campaignCols = `id, name, type, sources, rings, use_window, observe_sec, ttl_sec, state, current_idx, launched_idx,
 	accepted_idx, ring_done_at, detail, created_by, created_at, updated_at, app, version, notes, reboot_delay_sec,
-	daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, archived_at, wake, remove_target, scope`
+	daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, archived_at, wake, remove_target, scope, provider, provider_spec`
 
 func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	var c campaign.Campaign
@@ -32,7 +32,7 @@ func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	var remove, scope []byte
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Sources, &rings, &c.UseWindow, &observe, &ttl, &c.State, &cur, &launched,
 		&accepted, &c.RingDoneAt, &c.Detail, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.App, &c.Version, &c.Notes, &delay,
-		&dStart, &dDur, &dTZ, &c.MicrosoftFallback, &closeDelay, &autoResend, &c.ArchivedAt, &c.Wake, &remove, &scope)
+		&dStart, &dDur, &dTZ, &c.MicrosoftFallback, &closeDelay, &autoResend, &c.ArchivedAt, &c.Wake, &remove, &scope, &c.Provider, &c.ProviderSpec)
 	if err != nil {
 		return c, err
 	}
@@ -142,6 +142,9 @@ type execQuerier interface {
 }
 
 func (p *Postgres) createCampaign(ctx context.Context, q execQuerier, c campaign.Campaign) (int64, error) {
+	if c.Provider == "" {
+		c.Provider = "patchd_agent"
+	}
 	if c.Sources == nil {
 		c.Sources = []string{}
 	}
@@ -172,11 +175,11 @@ func (p *Postgres) createCampaign(ctx context.Context, q execQuerier, c campaign
 	var id int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO campaigns (name, type, sources, rings, use_window, observe_sec, ttl_sec, state, created_by, app, version, reboot_delay_sec,
-			daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, wake, remove_target, scope)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'em_andamento', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+			daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, wake, remove_target, scope,provider,provider_spec)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'em_andamento', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,$21,$22) RETURNING id`,
 		c.Name, c.Type, c.Sources, rings, c.UseWindow, int(c.Observe/time.Second), int(c.TTL/time.Second), c.CreatedBy,
 		c.App, c.Version, int(c.RebootDelay/time.Second), dStart, dDur, dTZ, c.MicrosoftFallback, int(c.CloseDelay/time.Second), c.AutoResend, c.Wake,
-		remove, scope).Scan(&id)
+		remove, scope, c.Provider, c.ProviderSpec).Scan(&id)
 	return id, err
 }
 

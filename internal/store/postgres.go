@@ -142,6 +142,9 @@ func (p *Postgres) SaveInventory(ctx context.Context, id string, rep protocol.In
 	}
 	if current != nil && *current == rep.Hash {
 		// Nada mudou: fica só o último contato.
+		if _, err := tx.Exec(ctx, `UPDATE machines SET inventory_confirmed_at=now() WHERE id=$1`, id); err != nil {
+			return false, err
+		}
 		return false, tx.Commit(ctx)
 	}
 
@@ -178,7 +181,7 @@ func (p *Postgres) SaveInventory(ctx context.Context, id string, rep protocol.In
 	if err != nil {
 		return false, fmt.Errorf("inventário: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "UPDATE machines SET current_inventory_id = $1 WHERE id = $2", reportID, id); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE machines SET current_inventory_id = $1,inventory_confirmed_at=NULL WHERE id = $2", reportID, id); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)
@@ -368,10 +371,11 @@ func (p *Postgres) CheckInAll(ctx context.Context, id string, c Checkin) (bool, 
 			last_checkin_relay = $4, capabilities = $5,
 			last_checkin_addr = coalesce($6::inet, last_checkin_addr),
 			state    = coalesce($7::jsonb, state),
-			state_at = CASE WHEN $7::jsonb IS NULL THEN state_at ELSE now() END
+			state_at = CASE WHEN $7::jsonb IS NULL THEN state_at ELSE now() END,
+			inventory_confirmed_at = CASE WHEN $8<>'' AND (SELECT r.hash FROM inventory_reports r WHERE r.id=m.current_inventory_id)=$8 THEN now() ELSE NULL END
 		WHERE m.id = $1
 		RETURNING (SELECT r.hash FROM inventory_reports r WHERE r.id = m.current_inventory_id)`,
-		id, c.AgentVersion, c.TLS, c.Relay, caps, addr, body)
+		id, c.AgentVersion, c.TLS, c.Relay, caps, addr, body, c.InventoryHash)
 	b.Queue(`
 		UPDATE wake_requests SET answered_at = $2
 		WHERE machine_id = $1 AND answered_at IS NULL AND sent_at IS NOT NULL AND sent_at <= $2 AND sent_at >= $3`,

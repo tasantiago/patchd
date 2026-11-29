@@ -31,6 +31,10 @@ type ChangeStore interface {
 	CancelJob(ctx context.Context, id int64, by string) (bool, error)
 }
 
+type ProviderStateChanger interface {
+	ChangeProviderCampaign(context.Context, int64, string, string, string, string) error
+}
+
 // Change pausa, retoma ou cancela a campanha c (lida há pouco). A gravação só acontece se
 // o estado ainda for o lido (from): o motor, que avança a cada minuto, nunca desfaz a
 // decisão do admin, e o admin nunca desfaz a do motor sem ver. No cancelamento, os jobs
@@ -56,6 +60,13 @@ func Change(ctx context.Context, st ChangeStore, c Campaign, op, by string) (can
 		c.State, c.Detail = StateCanceled, "cancelada por "+by
 	default:
 		return 0, fmt.Errorf("operação desconhecida %q", op)
+	}
+	if c.Provider != "" && c.Provider != "patchd_agent" {
+		handler, ok := st.(ProviderStateChanger)
+		if !ok {
+			return 0, ErrState
+		}
+		return 0, handler.ChangeProviderCampaign(ctx, c.ID, c.Provider, from, c.State, by)
 	}
 	ok, err := st.SaveCampaign(ctx, c, from)
 	if err != nil {

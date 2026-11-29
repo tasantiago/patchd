@@ -53,7 +53,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (33)
+## Sessão (página) (36)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -63,6 +63,9 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/alertas` |
 | GET | `/painel/aneis` |
 | GET | `/painel/aposentadas` |
+| GET | `/painel/apple.csv` |
+| GET | `/painel/apple/campanhas/{id}/relatorio.csv` |
+| GET | `/painel/apple` |
 | GET | `/painel/autoatendimento` |
 | GET | `/painel/buscar` |
 | GET | `/painel/campanhas/{id}/resultado.csv` |
@@ -93,12 +96,13 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/shield` |
 | GET | `/painel/{$}` |
 
-## Sessão (API) (6)
+## Sessão (API) (7)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 
 | Método | Caminho |
 |---|---|
+| GET | `/api/v1/apple-business` |
 | GET | `/api/v1/compliance` |
 | GET | `/api/v1/identity-links` |
 | GET | `/api/v1/machines/{id}/compliance` |
@@ -239,3 +243,20 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/shield/pessoas/{id}/ajuste` |
 | POST | `/painel/shield/politica` |
 | POST | `/painel/shield/zerar` |
+
+## Apple Business (permissão da operação) (2)
+
+Quem pode: sessão de admin ou permissão Apple específica da operação, só da própria origem. Sem sessão: 303 → /painel/entrar. De outra origem: 403.
+
+| Método | Caminho |
+|---|---|
+| POST | `/api/v1/apple-business/{op}` |
+| POST | `/painel/apple/acoes/{op}` |
+
+## Apple Business (assinatura HMAC) (1)
+
+Quem pode: assinatura HMAC-SHA256 Apple, data recente e deduplicação persistente. Sem sessão: 401.
+
+| Método | Caminho |
+|---|---|
+| POST | `/api/v1/integrations/apple-business/webhook` |

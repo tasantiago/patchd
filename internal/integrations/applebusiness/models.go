@@ -3,7 +3,6 @@ package applebusiness
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -101,7 +100,7 @@ var resourceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$`)
 func ValidID(id string) bool { return resourceID.MatchString(id) && !strings.Contains(id, "..") }
 func resourcePath(kind, id string) (string, error) {
 	if !ValidID(id) {
-		return "", errors.New("identificador Apple inválido")
+		return "", userError("identificador Apple inválido")
 	}
 	return kind + "/" + url.PathEscape(id), nil
 }
@@ -158,7 +157,7 @@ var relationshipTypes = map[string]string{"orgDevices": "orgDevices", "configura
 
 func (c *Client) BlueprintMembers(ctx context.Context, id, kind string) ([]Resource, error) {
 	if relationshipTypes[kind] == "" {
-		return nil, errors.New("relacionamento Apple não suportado")
+		return nil, userError("relacionamento Apple não suportado")
 	}
 	p, e := resourcePath("blueprints", id)
 	if e != nil {
@@ -195,22 +194,37 @@ func (c *Client) RemoveDevices(ctx context.Context, id string, ids []string) err
 func (c *Client) AssociateConfigurations(ctx context.Context, id string, ids []string) error {
 	return c.changeRelationship(ctx, id, "configurations", ids, http.MethodPost)
 }
-func (c *Client) changeRelationship(ctx context.Context, id, kind string, ids []string, method string) error {
+func (c *Client) AssociateDevicesReceipt(ctx context.Context, id string, ids []string) (int, error) {
+	capture := &httpResult{}
+	err := c.changeRelationship(ctx, id, "orgDevices", ids, http.MethodPost, capture)
+	return capture.status, err
+}
+func (c *Client) RemoveDevicesReceipt(ctx context.Context, id string, ids []string) (int, error) {
+	capture := &httpResult{}
+	err := c.changeRelationship(ctx, id, "orgDevices", ids, http.MethodDelete, capture)
+	return capture.status, err
+}
+
+func (c *Client) changeRelationship(ctx context.Context, id, kind string, ids []string, method string, status ...*httpResult) error {
 	p, e := resourcePath("blueprints", id)
 	if e != nil {
 		return e
 	}
 	if len(ids) == 0 || len(ids) > 100 {
-		return errors.New("associe de 1 a 100 recursos por operação")
+		return userError("associe de 1 a 100 recursos por operação")
 	}
 	data := make([]Linkage, 0, len(ids))
 	for _, id := range ids {
 		if !ValidID(id) {
-			return errors.New("identificador de relacionamento inválido")
+			return userError("identificador de relacionamento inválido")
 		}
 		data = append(data, Linkage{Type: kind, ID: id})
 	}
-	return c.request(ctx, method, p+"/relationships/"+kind, map[string]any{"data": data}, nil)
+	var capture any
+	if len(status) > 0 {
+		capture = status[0]
+	}
+	return c.request(ctx, method, p+"/relationships/"+kind, map[string]any{"data": data}, capture)
 }
 
 // ValidatePermissions only probes documented GETs. It never claims that successful
@@ -218,7 +232,11 @@ func (c *Client) changeRelationship(ctx context.Context, id, kind string, ids []
 func (c *Client) ValidatePermissions(ctx context.Context) map[string]error {
 	result := map[string]error{}
 	for _, kind := range []string{"orgDevices", "mdmDevices", "blueprints", "configurations"} {
-		_, err := c.List(ctx, kind)
+		var page ListResponse
+		err := c.request(ctx, http.MethodGet, kind+"?limit=1", nil, &page)
+		if err == nil && (page.Data == nil || len(page.Errors) > 0) {
+			err = userError("resposta de permissões Apple inválida")
+		}
 		result[kind] = err
 	}
 	return result

@@ -87,6 +87,17 @@ func nullable(s string) *string {
 // Enroll consome um uso do token, registra a máquina e cria os alertas de identidade
 // contra as máquinas já conhecidas, numa transação. Devolve os alertas criados.
 func (p *Postgres) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error) {
+	return p.enroll(ctx, tokenHash, &nm, false)
+}
+
+// EnrollWithApple atomically attaches the first macOS agent to its Apple-only
+// inventory identity, under the same lock used by imports. Existing credentials
+// are never replaced through this path.
+func (p *Postgres) EnrollWithApple(ctx context.Context, tokenHash []byte, nm *identity.NewMachine) ([]protocol.IdentityLink, error) {
+	return p.enroll(ctx, tokenHash, nm, true)
+}
+
+func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.NewMachine, correlateApple bool) ([]protocol.IdentityLink, error) {
 	evidence, err := json.Marshal(nm.Evidence)
 	if err != nil {
 		return nil, err
@@ -119,6 +130,17 @@ func (p *Postgres) Enroll(ctx context.Context, tokenHash []byte, nm identity.New
 	if why := tok.RelayMismatch(nm.ViaRelay); why != "" {
 		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, why)
 	}
+	adopted := false
+	if correlateApple && nm.Evidence.OSFamily == "darwin" && nm.Keys.Serial != "" {
+		id, e := appleEnrollmentCandidate(ctx, tx, nm.Evidence, nm.Keys.Serial)
+		if e != nil {
+			return nil, e
+		}
+		if id != "" {
+			nm.ID = id
+			adopted = true
+		}
+	}
 
 	// Candidatas: qualquer máquina com alguma chave igual. A relação é decidida em Go,
 	// pela mesma função que os testes conferem (identity.Relation).
@@ -126,9 +148,9 @@ func (p *Postgres) Enroll(ctx context.Context, tokenHash []byte, nm identity.New
 	rows, err := tx.Query(ctx, `
 		SELECT id, coalesce(install_id, ''), coalesce(hardware_key, ''), coalesce(serial, '')
 		FROM machines
-		WHERE install_id = $1 OR hardware_key = $2 OR serial = $3
+		WHERE (install_id = $1 OR hardware_key = $2 OR serial = $3) AND id<>$4
 		ORDER BY first_seen_at, id`,
-		nullable(k.InstallID), nullable(k.HardwareKey), nullable(k.Serial))
+		nullable(k.InstallID), nullable(k.HardwareKey), nullable(k.Serial), nm.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +175,15 @@ func (p *Postgres) Enroll(ctx context.Context, tokenHash []byte, nm identity.New
 	if _, err := tx.Exec(ctx, "UPDATE enrollment_tokens SET uses = uses + 1 WHERE id = $1", tok.ID); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `
+	if adopted {
+		tag, e := tx.Exec(ctx, `UPDATE machines SET credential_hash=$2,enrolled_at=now(),enrollment_token_id=$3,agent_version=$4,evidence=$5,install_id=$6,hardware_key=$7,serial=$8,last_seen_at=now() WHERE id=$1 AND credential_hash IS NULL`, nm.ID, nm.CredentialHash, tok.ID, nm.AgentVersion, evidence, nullable(k.InstallID), nullable(k.HardwareKey), nullable(k.Serial))
+		if e != nil {
+			return nil, e
+		}
+		if tag.RowsAffected() != 1 {
+			return nil, errors.New("identidade Apple já possui credencial")
+		}
+	} else if _, err := tx.Exec(ctx, `
 		INSERT INTO machines (id, credential_hash, enrolled_at, enrollment_token_id, agent_version, evidence,
 		                      install_id, hardware_key, serial)
 		VALUES ($1, $2, now(), $3, $4, $5, $6, $7, $8)`,

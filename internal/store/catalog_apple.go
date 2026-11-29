@@ -60,10 +60,14 @@ func (p *Postgres) SaveAppleVersions(ctx context.Context, vs []apple.GDMFVersion
 			continue
 		}
 		seen[k] = true
-		rows = append(rows, []any{v.ProductVersion, v.Build, v.Extra, v.PrerequisiteBuild, nullDay(v.Posting), nullDay(v.Expiration), v.Devices})
+		models := v.SupportedDevices
+		if models == nil {
+			models = []string{}
+		}
+		rows = append(rows, []any{v.ProductVersion, v.Build, v.Extra, v.PrerequisiteBuild, nullDay(v.Posting), nullDay(v.Expiration), v.Devices, models})
 	}
 	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"apple_versions"},
-		[]string{"product_version", "build", "extra", "prerequisite_build", "posting_date", "expiration_date", "devices"},
+		[]string{"product_version", "build", "extra", "prerequisite_build", "posting_date", "expiration_date", "devices", "supported_devices"},
 		pgx.CopyFromRows(rows)); err != nil {
 		return fmt.Errorf("apple_versions: %w", err)
 	}

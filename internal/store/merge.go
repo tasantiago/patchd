@@ -12,6 +12,7 @@ import (
 var (
 	ErrMergeInvalid = errors.New("origem ou destino inválido, já incorporado ou destino aposentado")
 	ErrMergeBusy    = errors.New("o registro de origem tem jobs entregues sem resultado; aguarde a conclusão antes de mesclar")
+	ErrMergeApple   = errors.New("os registros têm identidades Apple distintas; confira os vínculos na integração antes de mesclar")
 )
 
 type MachineMerge struct {
@@ -60,6 +61,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	defer func() { _ = tx.Rollback(ctx) }()
 	// Administrative merges are rare. Serialize group edits to avoid cycles and lost members.
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(734802148)"); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, enrollLockID); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, "SELECT id,retired_at IS NOT NULL FROM machines WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE", []string{source, target})
@@ -113,6 +117,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	}
 	if blocked {
 		return ErrMergeBusy
+	}
+	if err = mergeAppleIdentity(ctx, tx, source, target, event.Username); err != nil {
+		return err
 	}
 	at := event.At
 	if _, err := tx.Exec(ctx, `UPDATE machines SET retired_at=$2,retired_reason=$3,retired_by=$4,credential_hash=NULL WHERE id=$1`, source, at, "Incorporada em "+target+": "+reason, event.Username); err != nil {

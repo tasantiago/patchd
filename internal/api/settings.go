@@ -108,7 +108,7 @@ type settingsView struct {
 
 func (a *api) settingsTabs(tab string) string {
 	switch tab {
-	case "agente", "acesso", "auditoria", "autoatendimento", "patrimonio", "localizacoes", "descoberta", "bios":
+	case "agente", "acesso", "auditoria", "autoatendimento", "patrimonio", "localizacoes", "descoberta", "bios", "integracoes":
 		return tab
 	case "parametros":
 		if a.params != nil {
