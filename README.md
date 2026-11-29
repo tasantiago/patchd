@@ -54,6 +54,12 @@ flowchart TB
 
 Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetura) e [Fluxos principais](https://github.com/tasantiago/patchd/wiki/Fluxos-principais).
 
+### Apple Business (opcional)
+
+A integração nativa usa o MDM hospedado pela Apple para importar dispositivos, associar Blueprints autorizados e acompanhar campanhas de atualização do macOS pela versão efetivamente instalada. Reutiliza PostgreSQL, inventário e campanhas do PatchD, sem novo servidor MDM ou contêiner obrigatório. O agente continua complementar; a correlação por serial evita duplicar o mesmo equipamento.
+
+Comece em **Configuração → Integrações → Apple Business**. A integração inicia desabilitada e em modo somente leitura. É necessário gerar uma chave mestra externa ao banco e cadastrar a conta API Apple. Consulte [configuração, Docker/Podman, primeiro teste, permissões e limites](docs/apple-business.md). A validação automatizada usa mocks; a conta Apple real ainda precisa confirmar autenticação, permissões e o comportamento dos Macs piloto antes de produção.
+
 ## Áreas funcionais
 
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
