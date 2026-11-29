@@ -26,7 +26,7 @@ const tokenUsage = `uso: patchd-server token <comando> [opções]
 
 comandos:
   create   cria um token de enrollment e o mostra uma única vez
-           (-relay: só pelo relé, uso único; -both: na rede interna e pelo relé, de 1 a 50 usos)
+           (-relay: só pelo relé, uso único; -both: na rede interna e pelo relé, quantidade configurável; 0 = ilimitado)
   list     lista os tokens (nunca os segredos)
   revoke   revoga um token pelo ID
 
@@ -88,7 +88,7 @@ func tokenCreate(ctx context.Context, st *store.Postgres, args []string, stdout,
 	ttl := fs.Duration("ttl", 24*time.Hour, "validade: 0 = sem vencimento, ex.: 2h, 72h (máximo 720h)")
 	note := fs.String("note", "", "descrição para a lista, ex.: \"piloto grupo de implantação 0\"")
 	relay := fs.Bool("relay", false, "token pelo relé (docs/rele.md): uso único, só vale pela porta do relé, validade de até 168h")
-	both := fs.Bool("both", false, "vale na rede interna e pelo relé (docs/rele.md): de 1 a 50 usos, validade de até 168h")
+	both := fs.Bool("both", false, "vale na rede interna e pelo relé (docs/rele.md): quantidade configurável; 0 = ilimitado, validade de até 168h")
 	if err := fs.Parse(args); err != nil {
 		return exitConfig
 	}
@@ -97,10 +97,7 @@ func tokenCreate(ctx context.Context, st *store.Postgres, args []string, stdout,
 		return exitConfig
 	}
 	if *both {
-		if *uses < 1 || *uses > identity.MaxBothUses {
-			fmt.Fprintf(stderr, "patchd-server: o token -both registra de 1 a %d máquinas (-uses)\n", identity.MaxBothUses)
-			return exitConfig
-		}
+
 		if *ttl <= 0 || *ttl > 168*time.Hour {
 			fmt.Fprintln(stderr, "patchd-server: o token -both vence em até 168h (7 dias); -ttl 0 não vale")
 			return exitConfig

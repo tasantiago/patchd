@@ -439,8 +439,7 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 		problem = "Token com o relé: configure antes o endereço do relé (PATCHD_RELAY_ADDR, em Configuração › Parâmetros)."
 	case (relay || both) && (hours <= 0 || hours > relayTokenMaxHours):
 		problem = "Token com o relé: validade de 1 hora a 7 dias (ele é aceito pela porta que a internet alcança)."
-	case both && (err != nil || uses < 1 || uses > identity.MaxBothUses):
-		problem = fmt.Sprintf("Token da rede interna e do relé: de 1 a %d máquinas (ele é aceito pela porta que a internet alcança).", identity.MaxBothUses)
+
 	case !slices.Contains(tokenTTLs, hours):
 		problem = "Escolha a validade da lista."
 	case err != nil || uses < 0 || uses > panelTokenMaxUses:
@@ -484,7 +483,7 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 	case relay:
 		detail = "pelo relé (uso único, só pela porta do relé), validade: " + tokenExpiry(expires)
 	case both:
-		detail = fmt.Sprintf("na rede interna e pelo relé, %d uso(s), validade: %s", uses, tokenExpiry(expires))
+		detail = fmt.Sprintf("na rede interna e pelo relé, %d uso(s) (0 = ilimitado), validade: %s", uses, tokenExpiry(expires))
 	}
 	a.audit(r, s, "token.criar", fmt.Sprintf("token %d", id), detail)
 	v := tokenCreatedView{pageBase: a.baseFor(r.Context(), s, "Token de registro", "configuracao"), ID: id, Token: plain,

@@ -1288,8 +1288,8 @@ O token decide por onde o registro vale:
 - **rede interna** (o comum): só registra dentro da rede (pelo relé, é recusado). Pode ser
   sem vencimento e de usos ilimitados: serve à imagem padrão;
 - **pelo relé**: só registra de fora, uma máquina, vence em até 7 dias;
-- **rede interna e relé**: registra pelos dois caminhos, de 1 a 50 máquinas, vence em até 7
-  dias. É o indicado para este caso (o lote de notebooks preparados que serão entregues nesta
+- **rede interna e relé**: registra pelos dois caminhos, com a quantidade escolhida ou
+  **usos ilimitados (`Máquinas = 0` / `-uses 0`)**, vence em até 7 dias. É o indicado para este caso (o lote de notebooks preparados que serão entregues nesta
   semana, onde quer que estejam).
 
 O notebook que só conectar depois do vencimento do token fica esperando (o log diz

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -114,7 +115,7 @@ func TestTokenPeloRele(t *testing.T) {
 }
 
 // O token da rede interna e do relé: o lote de notebooks instalado de uma vez. Vale pelas
-// duas portas, com usos contados (1 a 50) e validade de até 7 dias. Dados fictícios.
+// duas portas, com quantidade configurável (0 = ilimitado) e validade de até 7 dias. Dados fictícios.
 func TestTokenRedeERele(t *testing.T) {
 	h, st, _ := ambientePaginas(t, api.WithSettings(parametrosFixos{api.RelayKey: "203.0.113.10:8443"}))
 	form := pagina(h, "GET", "/painel/configuracao?aba=agente", sessaoAdmin, nil).Body.String()
@@ -123,8 +124,8 @@ func TestTokenRedeERele(t *testing.T) {
 	}
 	for nome, f := range map[string]url.Values{
 		"validade longa": {"validade": {"720"}, "usos": {"30"}, "onde": {"ambos"}},
-		"ilimitado":      {"validade": {"24"}, "usos": {"0"}, "onde": {"ambos"}},
-		"usos demais":    {"validade": {"24"}, "usos": {"51"}, "onde": {"ambos"}},
+		"usos negativos": {"validade": {"24"}, "usos": {"-1"}, "onde": {"ambos"}},
+		"usos inválidos": {"validade": {"24"}, "usos": {"abc"}, "onde": {"ambos"}},
 	} {
 		if r := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, f); r.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d", nome, r.Code)
@@ -156,5 +157,44 @@ func TestTokenRedeERele(t *testing.T) {
 	}
 	if r := envia(viaRele, "POST", "/api/v1/enroll", tok, nb("3")); r.Code != http.StatusUnauthorized {
 		t.Errorf("além dos usos: %d", r.Code)
+	}
+}
+
+func TestCriarTokenRedeEReleAcimaDe50OuIlimitado(t *testing.T) {
+	for _, uses := range []int{51, 0} {
+		t.Run(fmt.Sprint(uses), func(t *testing.T) {
+			h, st, _ := ambientePaginas(t, api.WithSettings(parametrosFixos{api.RelayKey: "203.0.113.10:8443"}))
+			r := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{
+				"nota": {"lote de notebooks"}, "validade": {"24"}, "usos": {fmt.Sprint(uses)}, "onde": {"ambos"},
+			})
+			if r.Code != http.StatusOK {
+				t.Fatalf("criar token: %d %s", r.Code, r.Body)
+			}
+			token := regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(r.Body.String())
+			list, err := st.EnrollmentTokens(context.Background())
+			if err != nil || len(list) != 1 || !list[0].Both || list[0].MaxUses != uses || list[0].ExpiresAt.IsZero() {
+				t.Fatalf("token criado: %+v, %v", list, err)
+			}
+			for _, relay := range []bool{false, true} {
+				body, _ := json.Marshal(protocol.EnrollRequest{AgentVersion: "v", Evidence: protocol.IdentityEvidence{
+					InstallID: fmt.Sprintf("guid-%t", relay), Hostname: "nb-teste", OSFamily: "windows",
+				}})
+				via := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if relay {
+						r = r.WithContext(api.ViaRelay(r.Context()))
+					}
+					h.ServeHTTP(w, r)
+				})
+				if r := envia(via, "POST", "/api/v1/enroll", token, body); r.Code != http.StatusCreated {
+					t.Fatalf("registrar (relé=%t): %d %s", relay, r.Code, r.Body)
+				}
+			}
+			if uses == 0 {
+				b := pagina(h, "GET", "/painel/configuracao?aba=agente", sessaoAdmin, nil).Body.String()
+				if !strings.Contains(b, "2 de ilimitados") {
+					t.Error("a lista não identifica os usos ilimitados")
+				}
+			}
+		})
 	}
 }
