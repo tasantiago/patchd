@@ -1,0 +1,221 @@
+package visionone
+
+import (
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Config é a integração: ligada, a região, o token selado (fora do JSON e da tela), o
+// intervalo e o pedido de sincronização.
+type Config struct {
+	Enabled       bool
+	Region        string
+	SealedToken   []byte
+	HasToken      bool
+	IntervalHours int
+	UpdatedBy     string
+	UpdatedAt     time.Time
+	SyncRequested *time.Time
+	LastSync      *time.Time
+	Status        Status
+}
+
+// DefaultConfig: desligada, nos Estados Unidos, a cada 6 horas.
+func DefaultConfig() Config { return Config{Region: "us", IntervalHours: 6} }
+
+// Status: o resultado da última sincronização, por seção (uma seção sem permissão ou sem
+// créditos não apaga as outras).
+type Status struct {
+	Started   time.Time `json:"started"`
+	Finished  time.Time `json:"finished"`
+	Error     string    `json:"error,omitempty"` // a sincronização nem começou (token, chave, parque)
+	Endpoints Section   `json:"endpoints"`
+	CVEs      Section   `json:"cves"`
+	Risk      Section   `json:"risk"`
+}
+
+// Section: deu certo (Count itens) ou o motivo da falha.
+type Section struct {
+	OK      bool   `json:"ok"`
+	Count   int    `json:"count"`
+	Matched int    `json:"matched"`
+	Error   string `json:"error,omitempty"`
+}
+
+// Machine é uma máquina do patchd para o vínculo: o nome (do inventário) e os IPs.
+type Machine struct {
+	ID, Hostname string
+	IPs          []string
+}
+
+// Via: como o dispositivo do Vision One foi ligado à máquina do patchd.
+const (
+	ViaName = "nome"
+	ViaIP   = "ip"
+)
+
+// Matcher liga um dispositivo do Vision One a uma máquina do patchd: pelo nome curto (sem
+// domínio, sem maiúsculas) quando só uma máquina tem esse nome; senão, pelo IP, quando só uma
+// máquina tem algum dos IPs. Não funde identidades: só diz de qual máquina é a informação.
+type Matcher struct {
+	byName map[string][]string
+	byIP   map[string][]string
+}
+
+// ShortName: o nome sem domínio, em minúsculas ("EQ1001.exemplo.local" → "eq1001").
+func ShortName(n string) string {
+	n = strings.ToLower(strings.TrimSpace(n))
+	if i := strings.IndexByte(n, '.'); i > 0 {
+		if _, err := netip.ParseAddr(n); err != nil { // um IP não é nome
+			n = n[:i]
+		}
+	}
+	return n
+}
+
+// NewMatcher indexa as máquinas.
+func NewMatcher(ms []Machine) *Matcher {
+	m := &Matcher{byName: map[string][]string{}, byIP: map[string][]string{}}
+	for _, x := range ms {
+		if n := ShortName(x.Hostname); n != "" {
+			m.byName[n] = append(m.byName[n], x.ID)
+		}
+		seen := map[string]bool{}
+		for _, ip := range x.IPs {
+			if a, err := netip.ParseAddr(strings.TrimSpace(ip)); err == nil && !a.IsLoopback() && !a.IsUnspecified() && !seen[a.String()] {
+				seen[a.String()] = true
+				m.byIP[a.String()] = append(m.byIP[a.String()], x.ID)
+			}
+		}
+	}
+	return m
+}
+
+// Match: a máquina e como (vazio: nenhuma, ou mais de uma possível).
+func (m *Matcher) Match(name string, ips []string) (string, string) {
+	if ids := m.byName[ShortName(name)]; len(ids) == 1 {
+		return ids[0], ViaName
+	}
+	var found []string
+	for _, ip := range ips {
+		a, err := netip.ParseAddr(strings.TrimSpace(ip))
+		if err != nil {
+			continue
+		}
+		for _, id := range m.byIP[a.String()] {
+			if !slices.Contains(found, id) {
+				found = append(found, id)
+			}
+		}
+	}
+	if len(found) == 1 {
+		return found[0], ViaIP
+	}
+	return "", ""
+}
+
+// EndpointRow é o endpoint guardado: o essencial para a segurança, e o vínculo.
+type EndpointRow struct {
+	AgentGUID, Name, Type, OSName, OSPlatform string
+	IPs                                       []string
+	Isolation                                 string
+	EPPStatus, EPPVersion, EPPComponent       string
+	EPPProducts, EPPPolicy                    string
+	EPPLastConnected, EPPLastScanned          *time.Time
+	EDRConnectivity, EDRStatus                string
+	EDRLastConnected                          *time.Time
+	MachineID, Via                            string
+}
+
+func ptr(t Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	v := t.Time
+	return &v
+}
+
+// RowOf: a linha do endpoint (sem o último usuário: não serve à segurança e é dado pessoal).
+func RowOf(e Endpoint) EndpointRow {
+	r := EndpointRow{AgentGUID: e.AgentGUID, Name: e.EndpointName, Type: e.Type, OSName: e.OSName, OSPlatform: e.OSPlatform, Isolation: e.IsolationStatus}
+	if r.Name == "" {
+		r.Name = e.DisplayName
+	}
+	r.IPs = append(r.IPs, e.IPAddresses...)
+	if e.LastUsedIP != "" && !slices.Contains(r.IPs, e.LastUsedIP) {
+		r.IPs = append(r.IPs, e.LastUsedIP)
+	}
+	if a := e.EPPAgent; a != nil {
+		r.EPPStatus, r.EPPVersion, r.EPPComponent, r.EPPPolicy = a.Status, a.Version, a.ComponentVersion, a.PolicyName
+		r.EPPProducts = strings.Join(a.ProductNames, ", ")
+		r.EPPLastConnected, r.EPPLastScanned = ptr(a.LastConnected), ptr(a.LastScanned)
+	}
+	if s := e.EDRSensor; s != nil {
+		r.EDRConnectivity, r.EDRStatus, r.EDRLastConnected = s.Connectivity, s.Status, ptr(s.LastConnected)
+	}
+	return r
+}
+
+// CVERow é uma CVE num dispositivo, com o vínculo.
+type CVERow struct {
+	DeviceID, DeviceName, CVE          string
+	CVSS                               float64
+	ExploitActivity, EventRisk, Status string
+	ExploitAttempts                    int
+	Published                          *time.Time
+	KBs                                []string
+	Linux                              []LinuxRemediation
+	MachineID, Via                     string
+}
+
+// RiskRow: o risco de um dispositivo.
+type RiskRow struct {
+	DeviceID, DeviceName, OS string
+	Score                    int
+	MachineID, Via           string
+}
+
+// Limites do que se guarda de cada dispositivo.
+const (
+	maxKBs   = 20
+	maxLinux = 20
+)
+
+// CVERowsOf: as linhas das CVEs dos dispositivos, ligadas às máquinas.
+func CVERowsOf(devs []VulnerableDevice, m *Matcher) []CVERow {
+	var out []CVERow
+	for _, d := range devs {
+		id, via := m.Match(d.DeviceName, d.IP)
+		seen := map[string]bool{}
+		for _, c := range d.CVEs {
+			cve := strings.ToUpper(strings.TrimSpace(c.ID))
+			if cve == "" || seen[cve] || d.ID == "" {
+				continue
+			}
+			seen[cve] = true
+			kbs := c.KBs()
+			if len(kbs) > maxKBs {
+				kbs = kbs[:maxKBs]
+			}
+			lin := c.Mitigation.Linux
+			if len(lin) > maxLinux {
+				lin = lin[:maxLinux]
+			}
+			out = append(out, CVERow{DeviceID: d.ID, DeviceName: d.DeviceName, CVE: cve, CVSS: c.CVSS, ExploitActivity: c.ExploitActivity,
+				EventRisk: c.EventRisk, Status: c.MitigationStatus, ExploitAttempts: c.ExploitAttempts, Published: ptr(c.Published),
+				KBs: kbs, Linux: lin, MachineID: id, Via: via})
+		}
+	}
+	return out
+}
+
+// SyncResult é o resultado de uma sincronização: o estado e as seções que deram certo (nil:
+// a seção falhou e fica como estava).
+type SyncResult struct {
+	Status    Status
+	Endpoints []EndpointRow
+	CVEs      []CVERow
+	Risk      []RiskRow
+}

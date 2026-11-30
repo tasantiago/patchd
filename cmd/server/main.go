@@ -480,6 +480,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// Estado de compliance (RF-23, Aula 7.4): avaliado contra o catálogo do mesmo banco.
 	if pg, ok := st.(*store.Postgres); ok {
 		apiOpts = append(apiOpts, appleBusinessOptions(ctx, pg, look, logger)...)
+		apiOpts = append(apiOpts, visionOneOptions(ctx, pg, look, logger)...)
 		cs := newComplianceService(pg, logger)
 		go cs.Warm(ctx) // o cache das avaliações quente: as páginas do parque não reavaliam tudo
 		// Programas de terceiros no painel (Aula 13.3): o mesmo manifesto de todos os serviços.

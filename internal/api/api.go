@@ -26,6 +26,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/installomator"
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
+	"github.com/tasantiago/patchd/internal/integrations/visionone"
 	"github.com/tasantiago/patchd/internal/oidc"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/perfeval"
@@ -290,7 +291,8 @@ var hashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type api struct {
 	apple            *ab.Service
-	bg               context.Context // WithBackground: as tarefas que rodam sozinhas
+	visionOne        *visionone.Service // a integração com o Trend Vision One (visionone.go); nil: sem ela
+	bg               context.Context    // WithBackground: as tarefas que rodam sozinhas
 	discoveryKey     []byte
 	windowsInstaller descoberta.WindowsInstaller
 	store            Store
@@ -381,6 +383,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage))                                            // Trend Vision One (docs/visionone.md)
+	mux.Handle("POST /painel/visionone/config", a.sameOrigin(a.adminAction(a.visionOneConfigAction)))            // Trend Vision One
+	mux.Handle("POST /painel/visionone/token/apagar", a.sameOrigin(a.adminAction(a.visionOneTokenDeleteAction))) // Trend Vision One
+	mux.Handle("POST /painel/visionone/testar", a.sameOrigin(a.adminAction(a.visionOneTestAction)))              // Trend Vision One
+	mux.Handle("POST /painel/visionone/sincronizar", a.sameOrigin(a.adminAction(a.visionOneSyncAction)))         // Trend Vision One
 	mux.Handle("GET /painel/apple", a.panelPage(a.applePage))
 	mux.Handle("GET /painel/apple.csv", a.panelPage(a.appleCSV))
 	mux.Handle("GET /painel/apple/campanhas/{id}/relatorio.csv", a.panelPage(a.appleCampaignCSV))

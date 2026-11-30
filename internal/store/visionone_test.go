@@ -1,0 +1,111 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/integrations/visionone"
+)
+
+// O retrato do Vision One: a configuração (o token selado fica; nil não apaga), a troca das
+// seções que deram certo (a que falhou fica como estava), o vínculo com máquina que sumiu
+// vira vazio, e as consultas do painel.
+func TestVisionOneRetrato(t *testing.T) {
+	pool := bancoDeTeste(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	for _, id := range []string{"m1", "m2"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO machines (id) VALUES ($1)`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, err := st.VisionOneConfig(ctx); err != nil || c.Enabled || c.HasToken || c.Region != "us" {
+		t.Fatalf("padrão: %+v %v", c, err)
+	}
+	if err := st.RequestVisionOneSync(ctx); err == nil {
+		t.Error("pedido sem configuração")
+	}
+	if err := st.SaveVisionOneConfig(ctx, true, "eu", 6, []byte("selado"), "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveVisionOneConfig(ctx, true, "eu", 12, nil, "rui"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveVisionOneConfig(ctx, true, "marte", 12, nil, "rui"); err == nil {
+		t.Error("região inválida aceita")
+	}
+	c, _ := st.VisionOneConfig(ctx)
+	if !c.HasToken || string(c.SealedToken) != "selado" || c.IntervalHours != 12 || c.UpdatedBy != "rui" {
+		t.Fatalf("config: %+v", c)
+	}
+	if err := st.RequestVisionOneSync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	pub := now.AddDate(-1, 0, 0)
+	res := visionone.SyncResult{Status: visionone.Status{Started: now, Finished: now, Endpoints: visionone.Section{OK: true, Count: 2}},
+		Endpoints: []visionone.EndpointRow{
+			{AgentGUID: "g1", Name: "EQ1001", IPs: []string{"10.0.0.1"}, EPPStatus: "on", EPPComponent: "outdatedVersion", MachineID: "m1", Via: visionone.ViaName},
+			{AgentGUID: "g2", Name: "SUMIU", MachineID: "nao-existe", Via: visionone.ViaIP},
+			{AgentGUID: "g1", Name: "repetido"}},
+		CVEs: []visionone.CVERow{
+			{DeviceID: "d1", DeviceName: "EQ1001", CVE: "CVE-2026-0001", CVSS: 9.8, ExploitActivity: "high", Status: "new", ExploitAttempts: 3, Published: &pub,
+				KBs: []string{"KB5050001"}, MachineID: "m1", Via: visionone.ViaName},
+			{DeviceID: "d2", DeviceName: "SRV", CVE: "CVE-2026-0001", CVSS: 9.8, ExploitActivity: "high", Status: "mitigated",
+				Linux: []visionone.LinuxRemediation{{Package: "openssl", MinVersion: "3.0.13"}}},
+			{DeviceID: "d1", DeviceName: "EQ1001", CVE: "CVE-2025-0002", CVSS: 5, ExploitActivity: "low", MachineID: "m1"}},
+		Risk: []visionone.RiskRow{{DeviceID: "d1", DeviceName: "EQ1001", Score: 84, MachineID: "m1"}, {DeviceID: "d3", DeviceName: "X", Score: 30}}}
+	if err := st.SaveVisionOneSync(ctx, res); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = st.VisionOneConfig(ctx)
+	if c.SyncRequested != nil || c.LastSync == nil || !c.Status.Endpoints.OK {
+		t.Fatalf("depois da sincronização: %+v", c)
+	}
+	eps, _ := st.VisionOneEndpoints(ctx)
+	if len(eps) != 2 || eps[0].Name != "EQ1001" || eps[0].MachineID != "m1" || eps[1].MachineID != "" || eps[0].EPPComponent != "outdatedVersion" {
+		t.Fatalf("endpoints: %+v", eps)
+	}
+	if got, _ := st.VisionOneEndpointsOf(ctx, "m1"); len(got) != 1 {
+		t.Fatalf("da máquina: %+v", got)
+	}
+	cves, _ := st.VisionOneCVEsOf(ctx, "m1", 10)
+	if len(cves) != 2 || cves[0].CVE != "CVE-2026-0001" || cves[0].KBs[0] != "KB5050001" || cves[0].Published == nil {
+		t.Fatalf("CVEs da máquina: %+v", cves)
+	}
+	top, err := st.VisionOneTopCVEs(ctx, 10)
+	if err != nil || len(top) != 2 || top[0].CVE != "CVE-2026-0001" || top[0].Devices != 2 || top[0].Matched != 1 || top[0].Open != 1 ||
+		len(top[0].KBs) != 1 || len(top[0].Packages) != 1 || top[0].Packages[0] != "openssl" || top[0].ExploitActivity != "high" {
+		t.Fatalf("top: %+v %v", top, err)
+	}
+	if n, pairs, high, err := st.VisionOneCVETotals(ctx); err != nil || n != 2 || pairs != 3 || high != 1 {
+		t.Fatalf("totais: %d %d %d %v", n, pairs, high, err)
+	}
+	if score, ok, _ := st.VisionOneRiskOf(ctx, "m1"); !ok || score != 84 {
+		t.Fatalf("risco: %d %v", score, ok)
+	}
+	if r, _ := st.VisionOneRisk(ctx, 10); len(r) != 2 || r[0].Score != 84 {
+		t.Fatalf("risco do parque: %+v", r)
+	}
+	// Só os endpoints deram certo agora: as CVEs e o risco ficam como estavam.
+	res2 := visionone.SyncResult{Status: visionone.Status{Started: now, Finished: now.Add(time.Hour)}, Endpoints: []visionone.EndpointRow{}}
+	if err := st.SaveVisionOneSync(ctx, res2); err != nil {
+		t.Fatal(err)
+	}
+	if eps, _ := st.VisionOneEndpoints(ctx); len(eps) != 0 {
+		t.Fatalf("endpoints trocados por vazio: %+v", eps)
+	}
+	if n, _, _, _ := st.VisionOneCVETotals(ctx); n != 2 {
+		t.Fatal("as CVEs sumiram com a seção que falhou")
+	}
+	if err := st.ClearVisionOneToken(ctx, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.VisionOneConfig(ctx); c.HasToken || c.Enabled {
+		t.Fatalf("token apagado: %+v", c)
+	}
+}

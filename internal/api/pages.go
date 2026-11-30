@@ -301,6 +301,7 @@ type linkView struct {
 
 type machineView struct {
 	Apple                     *ab.Device
+	VisionOne                 *machineVisionOne // o que o Trend Vision One sabe da máquina (visionone.go)
 	MergedRecords, MergedBIOS int
 	pageBase
 	D                                    protocol.ComplianceDetail
@@ -571,6 +572,9 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if v.Tab == "resumo" {
+		v.VisionOne = a.visionOneOf(r.Context(), id)
 	}
 	a.render(w, r, http.StatusOK, "maquina", v)
 }
@@ -898,7 +902,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "configuracao"}}{{template "topo" .}}
 <h1>Configuração</h1>
 {{template "settings-navigation" .}}
-{{if eq .Tab "integracoes"}}<div class="card"><h2>Apple Business</h2><p>Inventário e atualização de Macs pelo MDM da Apple, com o agente PatchD como complemento.</p><a class="btn" href="/painel/apple?tab=settings">Configurar Apple Business</a> <a href="/painel/apple">Visão geral</a></div>{{end}}
+{{if eq .Tab "integracoes"}}<div class="card"><h2>Trend Vision One</h2><p>Só leitura: o inventário do antivírus (agente de proteção e sensor), as CVEs que a Trend vê em cada dispositivo, com o KB ou o pacote que corrige, e o risco de cada um, cruzados com as máquinas do patchd.</p><a class="btn" href="/painel/visionone?aba=config">Configurar o Vision One</a> <a href="/painel/visionone">Visão geral</a></div>
+<div class="card"><h2>Apple Business</h2><p>Inventário e atualização de Macs pelo MDM da Apple, com o agente PatchD como complemento.</p><a class="btn" href="/painel/apple?tab=settings">Configurar Apple Business</a> <a href="/painel/apple">Visão geral</a></div>{{end}}
 {{if eq .Tab "saude"}}{{with .Health}}
 <div class="card saude-veredito borda-{{.Report.Level}}"><div class="card-cab"><h2>{{.Report.Verdict}}</h2><span class="muted">medindo desde {{.Since}}</span></div>
 {{if .Report.Detail}}<p>{{.Report.Detail}}</p>{{end}}
@@ -1526,6 +1531,15 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
 {{if eq .Tab "resumo"}}
+{{with .VisionOne}}<div class="card"><div class="card-cab"><h2>Trend Vision One</h2><a href="/painel/visionone">visão geral</a></div>
+{{range .Endpoints}}<dl class="dados"><dt>Nome no Vision One</dt><dd>{{.Name}} <span class="muted">(ligado pelo {{.Via}})</span></dd>
+<dt>Agente de proteção</dt><dd>{{if .EPPStatus}}{{if eq .EPPStatus "on"}}conectado{{else if eq .EPPStatus "off"}}<span class="nivel-critico">desconectado</span>{{else}}{{.EPPStatus}}{{end}}{{if .EPPVersion}} · versão {{.EPPVersion}}{{end}}{{if eq .EPPComponent "outdatedVersion"}} · <span class="nivel-atencao">padrões desatualizados</span>{{end}}{{if .EPPProducts}} · {{.EPPProducts}}{{end}}{{else}}<span class="nivel-atencao">sem agente de proteção</span>{{end}}</dd>
+<dt>Sensor (detecção e resposta)</dt><dd>{{if .EDRStatus}}{{.EDRStatus}}{{if .EDRConnectivity}} · {{.EDRConnectivity}}{{end}}{{else}}—{{end}}</dd>
+{{if eq .Isolation "on"}}<dt>Isolamento</dt><dd class="nivel-critico">isolada da rede pelo Vision One</dd>{{end}}</dl>{{end}}
+{{if .HasRisk}}<p>Índice de risco do dispositivo: <b>{{.Risk}}</b> <span class="muted">(0 a 100, do Vision One)</span></p>{{end}}
+{{if .CVEs}}<div class="tabela"><table><thead><tr><th>CVE</th><th>Exploração</th><th>CVSS</th><th>Tentativas</th><th>Correção indicada</th><th>Situação</th></tr></thead><tbody>
+{{range .CVEs}}<tr><td><code>{{.CVE}}</code></td><td class="{{.ExploitClass}}">{{.Exploit}}</td><td>{{.CVSS}}</td><td>{{.Attempts}}</td><td>{{if .KBs}}{{.KBs}}{{end}}{{if .Packages}}{{if .KBs}}; {{end}}{{.Packages}}{{end}}{{if not (or .KBs .Packages)}}—{{end}}</td><td class="muted">{{.PatchHint}}</td></tr>{{end}}</tbody></table></div>
+{{if .MoreCVEs}}<p class="muted">Mostrando as mais exploradas; a lista inteira está no console do Vision One.</p>{{end}}{{end}}</div>{{end}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">

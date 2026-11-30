@@ -53,7 +53,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (36)
+## Sessão (página) (37)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -94,6 +94,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/shield/equipamentos.csv` |
 | GET | `/painel/shield/pessoas.csv` |
 | GET | `/painel/shield` |
+| GET | `/painel/visionone` |
 | GET | `/painel/{$}` |
 
 ## Sessão (API) (7)
@@ -135,7 +136,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/scripts` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (102)
+## Admin (ação) (106)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -243,6 +244,10 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/shield/pessoas/{id}/ajuste` |
 | POST | `/painel/shield/politica` |
 | POST | `/painel/shield/zerar` |
+| POST | `/painel/visionone/config` |
+| POST | `/painel/visionone/sincronizar` |
+| POST | `/painel/visionone/testar` |
+| POST | `/painel/visionone/token/apagar` |
 
 ## Apple Business (permissão da operação) (2)
 
