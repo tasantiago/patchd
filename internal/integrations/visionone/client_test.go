@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,7 @@ func TestLeituraComPaginasEModelos(t *testing.T) {
 			}
 			w.Write([]byte(strings.Replace(docEndpoints, "%s", base, 1)))
 		case r.URL.Path == "/v3.0/asrm/vulnerableDevices":
-			if r.URL.Query().Get("cveDetectionStatus") != "affected" || r.URL.Query().Get("top") != "200" {
+			if r.URL.Query().Get("cveDetectionStatus") != "affected" || r.URL.Query().Get("top") != "50" {
 				t.Errorf("parâmetros: %s", r.URL.RawQuery)
 			}
 			w.Write([]byte(docVulnerable))
@@ -126,7 +127,7 @@ func TestNextLinkParaOutroLugarEErros(t *testing.T) {
 		t.Errorf("429 com nova tentativa: %v", err)
 	}
 	c.base.Path = ""
-	if err := c.get(ctx, c.base.String()+"/outro", &struct{}{}); !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "tok-123") {
+	if err := c.get(ctx, c.base.String()+"/outro", &struct{}{}, maxResponseBytes); !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "tok-123") {
 		t.Errorf("401: %v", err)
 	}
 }
@@ -142,5 +143,50 @@ func TestClienteRecusaConfiguracaoRuim(t *testing.T) {
 	c, err := NewClient("eu", "t", Options{})
 	if err != nil || c.base.Host != "api.eu.xdr.trendmicro.com" {
 		t.Fatalf("região: %+v %v", c, err)
+	}
+}
+
+// A página de CVEs grande demais: a leitura recomeça com 10 por página; a resposta é lida
+// direto do corpo, até o limite.
+func TestPaginaDeCVEsGrandeDemais(t *testing.T) {
+	var tops []string
+	_, c := servidor(t, func(w http.ResponseWriter, r *http.Request) {
+		top := r.URL.Query().Get("top")
+		tops = append(tops, top)
+		if top == "50" {
+			// mais que o limite de teste: uma lista enorme de dispositivos vazios
+			w.Write([]byte(`{"items":[`))
+			for i := 0; i < 2000; i++ {
+				if i > 0 {
+					w.Write([]byte(","))
+				}
+				w.Write([]byte(`{"id":"d","deviceName":"x","cveRecords":[]}`))
+			}
+			w.Write([]byte(`]}`))
+			return
+		}
+		w.Write([]byte(docVulnerable))
+	})
+	// O limite real é 96 MiB; aqui, a mesma lógica com um limite pequeno.
+	q := url.Values{"top": {"50"}}
+	_, err := list[VulnerableDevice](context.Background(), c, "/v3.0/asrm/vulnerableDevices", q, limits{pages: 10, bytes: 4096})
+	if !errors.Is(err, errTooBig) || !strings.Contains(err.Error(), "maior que") {
+		t.Fatalf("limite: %v", err)
+	}
+	q.Set("top", "10")
+	got, err := list[VulnerableDevice](context.Background(), c, "/v3.0/asrm/vulnerableDevices", q, limits{pages: 10, bytes: 4096})
+	if err != nil || len(got) != 1 || len(tops) != 2 || tops[1] != "10" {
+		t.Fatalf("com 10 por página: %+v %v %v", got, err, tops)
+	}
+	if got, err := c.VulnerableDevices(context.Background()); err != nil || len(got) != 2000 {
+		t.Fatalf("com o limite real, 50 por página cabem: %d %v", len(got), err)
+	}
+	// Com o limite apertado, o VulnerableDevices recomeça sozinho com 10 por página.
+	old := cveLimits
+	cveLimits = limits{pages: 10, bytes: 4096}
+	defer func() { cveLimits = old }()
+	tops = nil
+	if got, err := c.VulnerableDevices(context.Background()); err != nil || len(got) != 1 || len(tops) != 2 || tops[0] != "50" || tops[1] != "10" {
+		t.Fatalf("recomeço com 10: %d %v %v", len(got), err, tops)
 	}
 }

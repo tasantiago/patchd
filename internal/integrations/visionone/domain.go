@@ -177,11 +177,25 @@ type RiskRow struct {
 	MachineID, Via           string
 }
 
-// Limites do que se guarda de cada dispositivo.
+// Limites do que se guarda de cada dispositivo: as CVEs mais exploradas primeiro.
 const (
-	maxKBs   = 20
-	maxLinux = 20
+	maxKBs           = 20
+	maxLinux         = 20
+	MaxCVEsPerDevice = 500
 )
+
+// exploitRank: a ordem da exploração no mundo.
+func exploitRank(l string) int {
+	switch l {
+	case "high":
+		return 3
+	case "medium":
+		return 2
+	case "low":
+		return 1
+	}
+	return 0
+}
 
 // CVERowsOf: as linhas das CVEs dos dispositivos, ligadas às máquinas.
 func CVERowsOf(devs []VulnerableDevice, m *Matcher) []CVERow {
@@ -189,12 +203,33 @@ func CVERowsOf(devs []VulnerableDevice, m *Matcher) []CVERow {
 	for _, d := range devs {
 		id, via := m.Match(d.DeviceName, d.IP)
 		seen := map[string]bool{}
-		for _, c := range d.CVEs {
+		cves := slices.Clone(d.CVEs)
+		slices.SortStableFunc(cves, func(a, b CVERecord) int {
+			if r := exploitRank(b.ExploitActivity) - exploitRank(a.ExploitActivity); r != 0 {
+				return r
+			}
+			if a.ExploitAttempts != b.ExploitAttempts {
+				return b.ExploitAttempts - a.ExploitAttempts
+			}
+			switch {
+			case a.CVSS > b.CVSS:
+				return -1
+			case a.CVSS < b.CVSS:
+				return 1
+			}
+			return 0
+		})
+		kept := 0
+		for _, c := range cves {
+			if kept >= MaxCVEsPerDevice {
+				break
+			}
 			cve := strings.ToUpper(strings.TrimSpace(c.ID))
 			if cve == "" || seen[cve] || d.ID == "" {
 				continue
 			}
 			seen[cve] = true
+			kept++
 			kbs := c.KBs()
 			if len(kbs) > maxKBs {
 				kbs = kbs[:maxKBs]

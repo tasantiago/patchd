@@ -63,7 +63,7 @@ segurança do parque e é dado pessoal.
   integração.
 - **O endereço** da API vem só da lista de regiões oficiais. O `nextLink` da paginação só é
   seguido no mesmo host e no mesmo caminho; redirecionamentos não são seguidos (o token iria
-  junto). Respostas limitadas a 32 MiB, até 400 páginas por consulta, e o `Retry-After` das
+  junto). Respostas limitadas a 32 MiB (96 MiB nas páginas de CVEs), até 400 páginas por consulta (4000 nas CVEs), e o `Retry-After` das
   respostas 429 é respeitado (no máximo 60 segundos, 3 tentativas).
 - **O vínculo** com a máquina do PatchD é pelo nome curto (sem domínio) quando só uma máquina tem
   esse nome; senão, pelo IP, quando só uma máquina tem algum dos IPs. Ele só diz de quem é a
@@ -73,7 +73,11 @@ segurança do parque e é dado pessoal.
 
 ## Limites
 
-- A lista de CVEs da máquina mostra as 25 mais exploradas; a inteira fica no console da Trend.
+- A lista de CVEs da máquina mostra as 25 mais exploradas; de cada dispositivo, o PatchD guarda
+  as 500 mais exploradas (a lista inteira fica no console da Trend).
+- As CVEs vêm 50 dispositivos por página (cada um traz todas as CVEs com as correções), lidas
+  direto da resposta, até 96 MiB por página; se uma página passar disso, a leitura recomeça com
+  10 por página.
 - O cruzamento com o PatchD é pela correção indicada (KB ou pacote): a página diz o que fazer,
   mas não cria campanha sozinha.
 - Testado contra respostas no formato da documentação oficial da API (v3.0), não contra uma conta

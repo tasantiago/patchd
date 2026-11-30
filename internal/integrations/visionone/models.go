@@ -105,7 +105,6 @@ type CVERecord struct {
 	CVSS             float64 `json:"cvssScore"`
 	ExploitAttempts  int     `json:"exploitAttemptCount"`
 	Published        Time    `json:"publishedDateTime"`
-	Components       Strings `json:"affectedComponents"`
 	Mitigation       struct {
 		Windows struct {
 			MinimalKBs []struct {

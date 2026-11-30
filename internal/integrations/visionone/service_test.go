@@ -3,6 +3,7 @@ package visionone
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -138,5 +139,18 @@ func TestServicoSelaOTokenESincroniza(t *testing.T) {
 	c.Enabled = false
 	if s.due(c) {
 		t.Error("desligada vencida")
+	}
+}
+
+// Por dispositivo, as CVEs mais exploradas ficam, até o limite; as repetidas contam uma vez.
+func TestCVEsPorDispositivoComLimite(t *testing.T) {
+	var cves []CVERecord
+	for i := 0; i < MaxCVEsPerDevice+50; i++ {
+		cves = append(cves, CVERecord{ID: fmt.Sprintf("CVE-2026-%05d", i), ExploitActivity: "low", CVSS: 5})
+	}
+	cves = append(cves, CVERecord{ID: "CVE-2026-99999", ExploitActivity: "high", CVSS: 9}, CVERecord{ID: "cve-2026-99999", ExploitActivity: "high"})
+	rows := CVERowsOf([]VulnerableDevice{{ID: "d1", DeviceName: "x", CVEs: cves}}, NewMatcher(nil))
+	if len(rows) != MaxCVEsPerDevice || rows[0].CVE != "CVE-2026-99999" {
+		t.Fatalf("%d linhas, primeira %s", len(rows), rows[0].CVE)
 	}
 }

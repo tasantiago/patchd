@@ -52,11 +52,14 @@ var (
 	ErrForbidden    = errors.New("o token não tem permissão para esta consulta, ou a conta não tem créditos alocados ao Cyber Risk Exposure Management")
 )
 
-// Limites de uma leitura: páginas, itens e o tamanho de cada resposta.
+// Limites de uma leitura: páginas, itens e o tamanho de cada resposta (as CVEs têm os seus:
+// cada dispositivo traz todas as CVEs com as correções, e uma página de 200 passa de 32 MiB).
 const (
 	maxPages         = 400
 	maxItems         = 200000
 	maxResponseBytes = 32 << 20
+	cvePageBytes     = 96 << 20
+	cvePages         = 4000
 	maxRetryWait     = 60 * time.Second
 	maxTokenLen      = 8192
 )
@@ -126,19 +129,33 @@ type page[T any] struct {
 	NextLink string `json:"nextLink"`
 }
 
+// errTooBig: a resposta passou do limite (a página pode ser pedida menor).
+var errTooBig = errors.New("resposta grande demais")
+
+// limits: o teto de páginas e de bytes por resposta de uma leitura.
+type limits struct {
+	pages int
+	bytes int64
+}
+
+var (
+	defaultLimits = limits{pages: maxPages, bytes: maxResponseBytes}
+	cveLimits     = limits{pages: cvePages, bytes: cvePageBytes}
+)
+
 // list lê todas as páginas de path, seguindo o nextLink só no mesmo host e no mesmo caminho.
-func list[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
+func list[T any](ctx context.Context, c *Client, path string, query url.Values, lim limits) ([]T, error) {
 	u := *c.base
 	u.Path = path
 	u.RawQuery = query.Encode()
 	next := u.String()
 	var out []T
 	for pages := 0; next != ""; pages++ {
-		if pages >= maxPages {
-			return out, fmt.Errorf("%s: mais de %d páginas", path, maxPages)
+		if pages >= lim.pages {
+			return out, fmt.Errorf("%s: mais de %d páginas", path, lim.pages)
 		}
 		var p page[T]
-		if err := c.get(ctx, next, &p); err != nil {
+		if err := c.get(ctx, next, &p, lim.bytes); err != nil {
 			return out, err
 		}
 		out = append(out, p.Items...)
@@ -157,8 +174,27 @@ func list[T any](ctx context.Context, c *Client, path string, query url.Values) 
 	return out, nil
 }
 
-// get faz o GET com o token, esperando o Retry-After nas respostas 429 e 503 (até 3 vezes).
-func (c *Client) get(ctx context.Context, link string, v any) error {
+// capped lê no máximo n bytes; passar disso é errTooBig (a decodificação para ali).
+type capped struct {
+	r io.Reader
+	n int64
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.n <= 0 {
+		return 0, errTooBig
+	}
+	if int64(len(p)) > c.n {
+		p = p[:c.n]
+	}
+	k, err := c.r.Read(p)
+	c.n -= int64(k)
+	return k, err
+}
+
+// get faz o GET com o token, esperando o Retry-After nas respostas 429 e 503 (até 3 vezes), e
+// decodifica a resposta direto do corpo (sem guardá-la inteira), até maxBytes.
+func (c *Client) get(ctx context.Context, link string, v any, maxBytes int64) error {
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 		if err != nil {
@@ -171,7 +207,18 @@ func (c *Client) get(ctx context.Context, link string, v any) error {
 		if err != nil {
 			return fmt.Errorf("vision one: %w", err) // a URL não tem o token: ele vai só no cabeçalho
 		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+		if resp.StatusCode == http.StatusOK {
+			err := json.NewDecoder(&capped{r: resp.Body, n: maxBytes}).Decode(v)
+			_ = resp.Body.Close()
+			switch {
+			case errors.Is(err, errTooBig):
+				return fmt.Errorf("vision one: resposta de %s maior que %d MiB: %w", req.URL.Path, maxBytes>>20, errTooBig)
+			case err != nil:
+				return fmt.Errorf("vision one: resposta de %s ilegível: %w", req.URL.Path, err)
+			}
+			return nil
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		_ = resp.Body.Close()
 		switch {
 		case (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable) && attempt < 3:
@@ -187,33 +234,34 @@ func (c *Client) get(ctx context.Context, link string, v any) error {
 			return ErrUnauthorized
 		case resp.StatusCode == http.StatusForbidden:
 			return ErrForbidden
-		case resp.StatusCode != http.StatusOK:
+		default:
 			return fmt.Errorf("vision one: HTTP %d em %s", resp.StatusCode, req.URL.Path)
-		case readErr != nil:
-			return fmt.Errorf("vision one: %w", readErr)
-		case len(body) > maxResponseBytes:
-			return fmt.Errorf("vision one: resposta de %s maior que %d MiB", req.URL.Path, maxResponseBytes>>20)
 		}
-		if err := json.Unmarshal(body, v); err != nil {
-			return fmt.Errorf("vision one: resposta de %s ilegível: %w", req.URL.Path, err)
-		}
-		return nil
 	}
 }
 
 // Endpoints: o inventário de endpoints (o agente de proteção e o sensor), 1000 por página.
 func (c *Client) Endpoints(ctx context.Context) ([]Endpoint, error) {
-	return list[Endpoint](ctx, c, "/v3.0/endpointSecurity/endpoints", url.Values{"top": {"1000"}})
+	return list[Endpoint](ctx, c, "/v3.0/endpointSecurity/endpoints", url.Values{"top": {"1000"}}, defaultLimits)
 }
 
-// VulnerableDevices: os dispositivos com CVEs detectadas, com as correções indicadas.
+// VulnerableDevices: os dispositivos com CVEs detectadas, com as correções indicadas. Cada
+// dispositivo traz todas as CVEs: 50 por página e, se uma página ainda passar do limite (um
+// parque com muitos servidores antigos), de novo desde o começo com 10 por página.
 func (c *Client) VulnerableDevices(ctx context.Context) ([]VulnerableDevice, error) {
-	return list[VulnerableDevice](ctx, c, "/v3.0/asrm/vulnerableDevices", url.Values{"top": {"200"}, "cveDetectionStatus": {"affected"}})
+	lim := cveLimits
+	q := url.Values{"top": {"50"}, "cveDetectionStatus": {"affected"}}
+	out, err := list[VulnerableDevice](ctx, c, "/v3.0/asrm/vulnerableDevices", q, lim)
+	if errors.Is(err, errTooBig) {
+		q.Set("top", "10")
+		out, err = list[VulnerableDevice](ctx, c, "/v3.0/asrm/vulnerableDevices", q, lim)
+	}
+	return out, err
 }
 
 // HighRiskDevices: os dispositivos com o índice de risco.
 func (c *Client) HighRiskDevices(ctx context.Context) ([]RiskDevice, error) {
-	return list[RiskDevice](ctx, c, "/v3.0/asrm/highRiskDevices", url.Values{"top": {"1000"}})
+	return list[RiskDevice](ctx, c, "/v3.0/asrm/highRiskDevices", url.Values{"top": {"1000"}}, defaultLimits)
 }
 
 // Test confere o token com a consulta mais leve (uma página de 10 endpoints).
@@ -222,5 +270,5 @@ func (c *Client) Test(ctx context.Context) error {
 	u.Path = "/v3.0/endpointSecurity/endpoints"
 	u.RawQuery = url.Values{"top": {"10"}}.Encode()
 	var p page[Endpoint]
-	return c.get(ctx, u.String(), &p)
+	return c.get(ctx, u.String(), &p, maxResponseBytes)
 }
