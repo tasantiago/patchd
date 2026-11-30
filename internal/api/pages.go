@@ -34,15 +34,16 @@ const (
 
 // pageBase é o que toda página tem: a sessão e o menu.
 type pageBase struct {
-	AppleOn bool
-	Brand   string // nome no topo (Aula 11.3)
-	Title   string
-	Session panel.Session
-	Admin   bool
-	Nav     string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
-	Sub     string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
-	Flash   string // mensagem de sucesso (de uma lista fixa)
-	Error   string // mensagem de erro (de uma lista fixa)
+	AppleOn     bool
+	VisionOneOn bool
+	Brand       string // nome no topo (Aula 11.3)
+	Title       string
+	Session     panel.Session
+	Admin       bool
+	Nav         string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
+	Sub         string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
+	Flash       string // mensagem de sucesso (de uma lista fixa)
+	Error       string // mensagem de erro (de uma lista fixa)
 	// Aula 19.1: o resto do layout.
 	Logo          string    // endereço do logotipo; vazio: o ícone padrão
 	Badges        navCounts // os números do menu
@@ -69,6 +70,7 @@ func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) p
 	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Nav: nav,
 		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait()}
 	b.AppleOn = a.apple != nil
+	b.VisionOneOn = a.visionOne != nil
 	if b.ServerVersion == "" && a.system != nil {
 		b.ServerVersion = a.system.Version
 	}
@@ -712,7 +714,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
 {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
-<a href="/painel/shield" title="Proteção — Shield" {{if eq .Nav "shield"}}class="ativo" aria-current="page"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
+<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
+{{if and .VisionOneOn (or (eq .Nav "shield") (eq .Nav "visionone"))}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a></div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
 <a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
@@ -1531,15 +1534,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
 {{if eq .Tab "resumo"}}
-{{with .VisionOne}}<div class="card"><div class="card-cab"><h2>Trend Vision One</h2><a href="/painel/visionone">visão geral</a></div>
-{{range .Endpoints}}<dl class="dados"><dt>Nome no Vision One</dt><dd>{{.Name}} <span class="muted">(ligado pelo {{.Via}})</span></dd>
-<dt>Agente de proteção</dt><dd>{{if .EPPStatus}}{{if eq .EPPStatus "on"}}conectado{{else if eq .EPPStatus "off"}}<span class="nivel-critico">desconectado</span>{{else}}{{.EPPStatus}}{{end}}{{if .EPPVersion}} · versão {{.EPPVersion}}{{end}}{{if eq .EPPComponent "outdatedVersion"}} · <span class="nivel-atencao">padrões desatualizados</span>{{end}}{{if .EPPProducts}} · {{.EPPProducts}}{{end}}{{else}}<span class="nivel-atencao">sem agente de proteção</span>{{end}}</dd>
-<dt>Sensor (detecção e resposta)</dt><dd>{{if .EDRStatus}}{{.EDRStatus}}{{if .EDRConnectivity}} · {{.EDRConnectivity}}{{end}}{{else}}—{{end}}</dd>
-{{if eq .Isolation "on"}}<dt>Isolamento</dt><dd class="nivel-critico">isolada da rede pelo Vision One</dd>{{end}}</dl>{{end}}
-{{if .HasRisk}}<p>Índice de risco do dispositivo: <b>{{.Risk}}</b> <span class="muted">(0 a 100, do Vision One)</span></p>{{end}}
-{{if .CVEs}}<div class="tabela"><table><thead><tr><th>CVE</th><th>Exploração</th><th>CVSS</th><th>Tentativas</th><th>Correção indicada</th><th>Situação</th></tr></thead><tbody>
-{{range .CVEs}}<tr><td><code>{{.CVE}}</code></td><td class="{{.ExploitClass}}">{{.Exploit}}</td><td>{{.CVSS}}</td><td>{{.Attempts}}</td><td>{{if .KBs}}{{.KBs}}{{end}}{{if .Packages}}{{if .KBs}}; {{end}}{{.Packages}}{{end}}{{if not (or .KBs .Packages)}}—{{end}}</td><td class="muted">{{.PatchHint}}</td></tr>{{end}}</tbody></table></div>
-{{if .MoreCVEs}}<p class="muted">Mostrando as mais exploradas; a lista inteira está no console do Vision One.</p>{{end}}{{end}}</div>{{end}}
+{{template "visionone-machine" .VisionOne}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">

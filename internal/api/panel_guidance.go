@@ -18,6 +18,9 @@ type panelGuide struct {
 }
 
 var panelGuides = []panelGuide{
+	{ID: "antivirus", Title: "Encontrar computadores sem proteção e exportar a lista", Summary: "A visão Antivírus e risco reúne a Trend e os serviços coletados pelo agente.", Keywords: "antivirus trend visionone risco csv parado desconectado sem protecao",
+		Steps: []string{"Abra Proteção › Antivírus e risco e escolha uma das listas, como Sem antivírus identificado ou Instalado e inativo.", "Confira as evidências: conexão off na Trend não significa serviço parado; sem vínculo não confirma ausência do antivírus. Dados antigos ou falhas de sincronização ficam identificados.", "Busque nome, IP, usuário ou local, escolha a origem e a ordem. CSV dos resultados exporta todas as páginas do filtro. Mais afetadas prioriza o risco informado pela Trend; a ordem por pendências considera vulnerabilidades abertas."},
+		Links: []guideLink{{"Abrir Antivírus e risco", "/painel/visionone"}}},
 	{ID: "computadores", Title: "Encontrar um computador e entender sua situação", Summary: "Veja o que precisa de atenção e consulte os dados do equipamento.", Keywords: "parque frota inventario aposentadas buscar maquina offline check-in",
 		Steps: []string{"Use a busca do topo por nome, IP, usuário, série ou patrimônio para abrir o computador.", "Em Situação do parque, filtre os equipamentos com atualizações pendentes ou sem contato. Em Inventário, consulte hardware e programas instalados.", "Sem contato não significa necessariamente desligado. Confira a data da última comunicação e as evidências antes de agir. Aposentadas reúne equipamentos retirados do parque ativo."},
 		Links: []guideLink{{"Ver situação do parque", "/painel/parque"}, {"Consultar inventário", "/painel/inventario"}, {"Ver aposentadas", "/painel/aposentadas"}}},
@@ -84,7 +87,7 @@ var panelGuides = []panelGuide{
 }
 
 func (b pageBase) PageGuide() *panelGuide {
-	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "alertas": "alertas", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
+	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "alertas": "alertas", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		id = "ferramentas"
 	}
@@ -111,7 +114,7 @@ func (a *api) helpPage(w http.ResponseWriter, r *http.Request) {
 	v := helpView{pageBase: a.base(r, "Ajuda e primeiros passos", "ajuda"), Query: texto.Clip(strings.TrimSpace(r.URL.Query().Get("q")), 100)}
 	words := strings.Fields(guideSearch(v.Query))
 	for _, task := range panelGuides {
-		if task.Admin && !v.Admin || task.ID == "preferencias" && !v.ParamsOn || task.ID == "saude" && a.health == nil {
+		if task.Admin && !v.Admin || task.ID == "preferencias" && !v.ParamsOn || task.ID == "saude" && a.health == nil || task.ID == "antivirus" && !v.VisionOneOn {
 			continue
 		}
 		text := guideSearch(task.Title + " " + task.Summary + " " + task.Keywords + " " + strings.Join(task.Steps, " "))
