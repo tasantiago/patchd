@@ -180,6 +180,17 @@ TLS_DIR="$(caminho PATCHD_TLS_DIR ./tls)"
 RELEASES_DIR="$(caminho PATCHD_RELEASES_HOST_DIR ../releases)"
 DISCOVERY_KEY_FILE="$(caminho PATCHD_DISCOVERY_KEY_HOST_FILE /dev/null)"
 INTEGRATIONS_KEY_FILE="$(caminho PATCHD_INTEGRATIONS_KEY_HOST_FILE /dev/null)"
+# As chaves opcionais: sem elas, /dev/null, montado sem rótulo (o :Z trocaria o rótulo do
+# /dev/null do host). Com elas, o :Z dá ao arquivo o rótulo do contêiner, como os segredos de
+# deploy/secrets: sem ele, num host com SELinux, o servidor não lê a chave (permissão negada)
+# mesmo com o ACL do usuário 65532.
+opts_chave() { # CAMINHO CHAVE
+  if [ "$1" = /dev/null ]; then printf 'ro'; return; fi
+  [ -f "$1" ] || { echo "$2: o arquivo $1 não existe (gere a chave antes, veja docs/apple-business.md)" >&2; exit 1; }
+  printf 'ro,Z'
+}
+DISCOVERY_KEY_OPTS="$(opts_chave "$DISCOVERY_KEY_FILE" PATCHD_DISCOVERY_KEY_HOST_FILE)" || exit 1
+INTEGRATIONS_KEY_OPTS="$(opts_chave "$INTEGRATIONS_KEY_FILE" PATCHD_INTEGRATIONS_KEY_HOST_FILE)" || exit 1
 TLS_BIND="$(endereco PATCHD_TLS_BIND 0.0.0.0)"; TLS_PORT="$(porta PATCHD_TLS_PORT 8443)"
 HTTP_BIND="$(endereco PATCHD_HTTP_BIND 0.0.0.0)"; HTTP_PORT="$(porta PATCHD_HTTP_PORT 8080)"
 AGENT_BIND="$(endereco PATCHD_AGENT_BIND 127.0.0.1)"; AGENT_PORT="$(porta PATCHD_AGENT_PORT 9443)"
@@ -213,6 +224,7 @@ modelo() { # ARQUIVO DESTINO
   sed -e "s|@REPO@|$REPO|g" -e "s|@SECRETS@|$SECRETS|g" -e "s|@ENV_FILE@|$ENV_FILE|g" \
       -e "s|@DISCOVERY_KEY_FILE@|$DISCOVERY_KEY_FILE|g" \
       -e "s|@INTEGRATIONS_KEY_FILE@|$INTEGRATIONS_KEY_FILE|g" \
+      -e "s|@DISCOVERY_KEY_OPTS@|$DISCOVERY_KEY_OPTS|g" -e "s|@INTEGRATIONS_KEY_OPTS@|$INTEGRATIONS_KEY_OPTS|g" \
       -e "s|@TLS_DIR@|$TLS_DIR|g" -e "s|@RELEASES_DIR@|$RELEASES_DIR|g" \
       -e "s|@TLS_BIND@|$TLS_BIND|g" -e "s|@TLS_PORT@|$TLS_PORT|g" \
       -e "s|@HTTP_BIND@|$HTTP_BIND|g" -e "s|@HTTP_PORT@|$HTTP_PORT|g" \

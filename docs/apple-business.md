@@ -66,7 +66,7 @@ podman unshare setfacl -m u:65532:r deploy/secrets/integrations.key
 systemctl --user restart patchd-server.service
 ```
 
-Em hosts com SELinux, o bind mount da chave precisa de um rótulo acessível ao contêiner, conforme os demais segredos da instalação. Não torne a chave legível para todos para contornar permissões. Consulte também [Podman](podman.md).
+Em hosts com SELinux, o `instalar.sh` monta a chave com `:Z`, como os demais segredos da instalação (o arquivo ganha o rótulo do contêiner); com uma versão anterior do `instalar.sh`, o servidor não lê a chave ("permissão negada") mesmo com o ACL: atualize o repositório e rode o `instalar.sh` de novo. O `instalar.sh` recusa uma chave configurada no `.env` cujo arquivo não existe. Não torne a chave legível para todos para contornar permissões. Consulte também [Podman](podman.md).
 
 ## Configurar e fazer o primeiro teste
 
