@@ -62,6 +62,10 @@ Comece em **Configuração → Integrações → Apple Business**. A integraçã
 
 ## Áreas funcionais
 
+Para acompanhar a proteção pela **Trend Vision One**, use **Proteção → Antivírus e risco**.
+As listas de equipamentos sem proteção identificada, com serviços parados e de maior risco
+têm filtros e exportação CSV de todos os resultados. Consulte [a configuração e os critérios dos relatórios](docs/visionone.md).
+
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
 
 | Área | O que se pretende gerenciar |
