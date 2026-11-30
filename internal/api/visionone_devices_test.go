@@ -61,7 +61,7 @@ func TestVisionOneProtectionEvidence(t *testing.T) {
 }
 
 func TestVisionOneDeviceCohortAndRisk(t *testing.T) {
-	machines := []equip{{ID: "one", Name: "Financeiro", IP: "10.0.0.1", Ring: 2}, {ID: "two", Name: "RH", Ring: 3}}
+	machines := []equip{{ID: "one", Name: "Financeiro", IP: "10.0.0.1", Asset: store.AssetLocation{Building: "PREDIO SEDE"}}, {ID: "two", Name: "RH", Asset: store.AssetLocation{Building: "FORUM GERAL"}}}
 	rows := buildV1Devices(machines, []visionone.EndpointRow{{AgentGUID: "g1", MachineID: "one"}, {AgentGUID: "g2", MachineID: "one"}, {AgentGUID: "outside", Name: "Trend externo"}},
 		[]visionone.RiskRow{{DeviceID: "d1", MachineID: "one", Score: 75}, {DeviceID: "d2", MachineID: "one", Score: 90}, {DeviceID: "d3", DeviceName: "Só ASRM", Score: 60}},
 		[]store.VisionOneDeviceFindings{{MachineID: "one", CVEs: 4, Open: 3, High: 2}, {DeviceID: "d3", Name: "Só ASRM", CVEs: 2, Open: 2}})
@@ -79,7 +79,7 @@ func TestVisionOneDeviceCohortAndRisk(t *testing.T) {
 		t.Fatalf("external ASRM identity: %+v", selected)
 	}
 	q.Scope = "todas"
-	q.Group = "2"
+	q.Building = "sede"
 	q.Q = "financeiro"
 	selected = selectV1Devices(rows, q)
 	if len(selected) != 1 || selected[0].MachineID != "one" {
@@ -89,8 +89,8 @@ func TestVisionOneDeviceCohortAndRisk(t *testing.T) {
 	if len(selectV1Devices(rows, q)) != 0 {
 		t.Fatal("exact device filter ignored")
 	}
-	q = parseV1DeviceQuery(url.Values{"pagina": {"999999999999999999999"}, "grupo": {"30"}, "q": {strings.Repeat("x", 300)}, "situacao": {"invalid"}, "origem": {"invalid"}})
-	if q.Page != 1 || q.Group != "" || q.State != "" || q.Scope != "patchd" || len(q.Q) > 100 {
+	q = parseV1DeviceQuery(url.Values{"pagina": {"999999999999999999999"}, "predio": {strings.Repeat("p", 300)}, "q": {strings.Repeat("x", 300)}, "situacao": {"invalid"}, "origem": {"invalid"}})
+	if q.Page != 1 || len(q.Building) > 200 || q.State != "" || q.Scope != "patchd" || len(q.Q) > 100 {
 		t.Fatalf("unbounded query: %+v", q)
 	}
 	q.Q = "<script>&"

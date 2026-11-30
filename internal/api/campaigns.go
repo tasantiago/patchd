@@ -25,7 +25,7 @@ import (
 
 // As campanhas no painel. Aula 8.5: a lista, só leitura. Aula 11.2: o admin cria (com uma
 // tela de conferência antes, porque a campanha vira jobs em máquinas de verdade no minuto
-// seguinte), vê o andamento de cada grupo de implantação e pausa, retoma ou cancela, com as mesmas regras
+// seguinte), vê o andamento de cada etapa e pausa, retoma ou cancela, com as mesmas regras
 // da linha de comando (campaign.Change).
 
 const campaignsShown = 50
@@ -33,7 +33,7 @@ const campaignsShown = 50
 // campaignsScan: quantas campanhas a lista lê para separar as arquivadas.
 const campaignsScan = 2000
 
-// As opções do formulário: listas fechadas, como na janela dos grupos de implantação.
+// As opções do formulário: listas fechadas, como na janela dos prédios.
 var (
 	observeHours = []int{0, 1, 4, 12, 24, 48, 72, 168}
 	ttlHours     = []int{1, 3, 6, 12, 24, 72}
@@ -45,16 +45,7 @@ type campaignRow struct {
 	ID                                                   int64
 	Name, Type, Sources, Rings, State, Label, Detail, By string
 	Created                                              string
-	Legacy                                               bool // pelos grupos de implantação numéricos
-}
-
-// ringChoice é um grupo de implantação no formulário, com o que o admin precisa saber antes de marcar.
-type ringChoice struct {
-	Ring     int
-	Label    string
-	Machines int
-	Window   string // "" = sem janela
-	Checked  bool
+	Legacy                                               bool // a antiga, pelos grupos de implantação (removidos): só histórico
 }
 
 type hourOption struct {
@@ -75,8 +66,7 @@ type campaignForm struct {
 	Program                   string          // thirdparty: "programa versão"
 	Programs                  []programOption // as versões que podem virar campanha
 	TPOn                      bool            // o servidor tem as regras de terceiros
-	// Scope: os prédios, os andares e o piloto (campaignscope.go). As campanhas novas não
-	// escolhem grupos de implantação numéricos.
+	// Scope: os prédios, os andares e o piloto (campaignscope.go).
 	Scope          scopeForm
 	scopeIn        scopeInput
 	Observe, TTL   []hourOption
@@ -147,36 +137,6 @@ func hourOptions(list []int, sel int) []hourOption {
 		out[i] = hourOption{Hours: h, Label: hoursLabel(h), Selected: h == sel}
 	}
 	return out
-}
-
-// ringChoices monta os grupos de implantação 0..9 com quantas máquinas e a janela de cada um.
-func (a *api) ringChoices(r *http.Request, checked []int) ([]ringChoice, error) {
-	machines, err := a.store.Machines(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	windows, err := a.store.Windows(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	count := map[int]int{}
-	for _, m := range machines {
-		count[m.Ring]++
-	}
-	out := make([]ringChoice, 0, store.MaxRing+1)
-	for ring := 0; ring <= store.MaxRing; ring++ {
-		c := ringChoice{Ring: ring, Label: ringLabel(ring), Machines: count[ring]}
-		if rw, ok := store.WindowFor(windows, ring); ok {
-			c.Window = rw.Window.String()
-		}
-		for _, x := range checked {
-			if x == ring {
-				c.Checked = true
-			}
-		}
-		out = append(out, c)
-	}
-	return out, nil
 }
 
 func (a *api) campaignsPage(w http.ResponseWriter, r *http.Request) {
@@ -260,30 +220,18 @@ func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int
 			typ += ", às " + fmt.Sprintf("%02d:%02d", int(c.Daily.Start.Hours()), int(c.Daily.Start.Minutes())%60)
 		}
 		v.Rows = append(v.Rows, campaignRow{ID: c.ID, Name: c.Name, Type: typ, Sources: dash(c.Target()),
-			Rings: stagesProgress(c), Legacy: !c.Located(), State: c.State, Label: campaignLabel(c.State), Detail: dash(c.Detail),
+			Rings: stagesProgress(c), Legacy: !c.Located() && c.Provider == "", State: c.State, Label: campaignLabel(c.State), Detail: dash(c.Detail),
 			By: c.CreatedBy, Created: ago(a.now().Sub(c.CreatedAt))})
 	}
 	a.render(w, r, status, "campanhas", v)
 }
 
-// stagesProgress: as etapas, com a atual entre colchetes; na legada, os grupos ("[0] → 1").
+// stagesProgress: as etapas, com a atual entre colchetes.
 func stagesProgress(c campaign.Campaign) string {
-	if c.Located() {
-		return c.StagesText(true)
+	if c.StageCount() == 0 {
+		return "—"
 	}
-	return ringsProgress(c)
-}
-
-// ringsProgress: "[0] → 1", com o grupo de implantação atual entre colchetes.
-func ringsProgress(c campaign.Campaign) string {
-	rings := make([]string, len(c.Rings))
-	for i, x := range c.Rings {
-		rings[i] = strconv.Itoa(x)
-		if i == c.CurrentIdx && c.State != campaign.StateDone {
-			rings[i] = "[" + rings[i] + "]"
-		}
-	}
-	return strings.Join(rings, " → ")
+	return c.StagesText(true)
 }
 
 // parseCampaignForm lê e confere o formulário e resolve o escopo (o plano por prédio e andar,
@@ -624,7 +572,7 @@ type campaignJobRow struct {
 
 type campaignRingView struct {
 	Ring    string
-	Title   string // "Grupo de implantação 0 (piloto)" na legada; o nome da etapa na por localização
+	Title   string // "Etapa 1: Piloto — Sede, 1º andar"
 	Current bool
 	Status  string // "ainda não liberado", "nenhuma máquina com o que fazer", ""
 	Jobs    []campaignJobRow
@@ -716,10 +664,7 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 	v.TypeLabel, v.State, v.StateLabel = typeLabel(c.Type), c.State, campaignLabel(c.State)
 	v.When = "prazo de " + hoursLabel(int(c.TTL.Hours())) + " por job"
 	if c.UseWindow {
-		v.When = "na janela de cada grupo de implantação"
-		if c.Located() {
-			v.When = "na janela de manutenção do prédio de cada equipamento"
-		}
+		v.When = "na janela de manutenção do prédio de cada equipamento"
 	}
 	if c.Daily != nil {
 		v.When = "em horário fixo, " + c.Daily.String()
@@ -810,12 +755,7 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 	for idx := range c.StageCount() {
 		rv := campaignRingView{Current: idx == c.CurrentIdx && c.State != campaign.StateDone,
 			Idx: idx, CampaignID: c.ID, Selected: idx == sel, Href: href(idx, "", "", "", 1)}
-		if c.Located() {
-			rv.Ring, rv.Title = c.StageLabel(idx), "Etapa "+strconv.Itoa(idx+1)+": "+c.StageLabel(idx)
-		} else {
-			rv.Ring = ringLabel(c.Rings[idx])
-			rv.Title = "Grupo de implantação " + rv.Ring
-		}
+		rv.Ring, rv.Title = c.StageLabel(idx), "Etapa "+strconv.Itoa(idx+1)+": "+c.StageLabel(idx)
 		list := stageJobs[idx]
 		switch {
 		case idx > c.LaunchedIdx && c.PilotStage(c.CurrentIdx):
@@ -910,7 +850,7 @@ func campaignCSVHref(id int64, idx int, estado, busca, prog string) string {
 }
 
 // campaignCSV: GET /painel/campanhas/{id}/resultado.csv, o resultado da campanha, uma linha
-// por job. Sem ?grupo=, todos os grupos de implantação; com ele, só aquele, com o mesmo
+// por job. Sem ?grupo=, todas as etapas; com ele, só aquela, com o mesmo
 // filtro da tabela da tela (estado, q, programa).
 func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 	id, ok := campaignID(r)
@@ -945,11 +885,7 @@ func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		idxs = []int{n}
-		if c.Located() {
-			name = fmt.Sprintf("patchd-campanha-%d-etapa-%d.csv", c.ID, n+1)
-		} else {
-			name = fmt.Sprintf("patchd-campanha-%d-grupo-%d.csv", c.ID, c.Rings[n])
-		}
+		name = fmt.Sprintf("patchd-campanha-%d-etapa-%d.csv", c.ID, n+1)
 	}
 	where := map[string]campaign.Target{}
 	if c.Located() {
@@ -972,7 +908,7 @@ func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 	for _, m := range ms {
 		names[m.ID] = m.Hostname
 	}
-	header := []string{"campanha", "etapa", "grupo_de_implantacao", "predio", "andar", "job", "maquina", "nome", "programa", "estado", "detalhe",
+	header := []string{"campanha", "etapa", "predio", "andar", "job", "maquina", "nome", "programa", "estado", "detalhe",
 		"janela_utc", "encerrado_utc"}
 	var rows [][]string
 	for _, idx := range idxs {
@@ -992,17 +928,15 @@ func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 			if j.FinishedAt != nil {
 				finished = export.When(*j.FinishedAt)
 			}
-			ring, building, floor := "", "", ""
+			building, floor := "", ""
 			if c.Located() {
 				t := where[j.MachineID]
 				building, floor = texto.PlaceName(t.Building), t.Floor
 				if t.Via == campaign.ViaUnlocated {
 					building = "sem localização"
 				}
-			} else {
-				ring = ringLabel(c.Rings[idx])
 			}
-			rows = append(rows, []string{strconv.FormatInt(c.ID, 10), c.StageLabel(idx), ring, building, floor, strconv.FormatInt(j.ID, 10),
+			rows = append(rows, []string{strconv.FormatInt(c.ID, 10), c.StageLabel(idx), building, floor, strconv.FormatInt(j.ID, 10),
 				j.MachineID, names[j.MachineID], j.Slot, stateLabel(j.State), wuerr.Annotate(j.Detail), window, finished})
 		}
 	}
@@ -1217,9 +1151,6 @@ func (a *api) campaignWakeView(r *http.Request, c campaign.Campaign, v *campaign
 	var asked, notAsked, woke, off, stayed int
 	for _, w := range recs {
 		row := wakeRow{MachineID: w.MachineID, Name: dash(names[w.MachineID]), Ring: c.StageLabel(w.Idx)}
-		if !c.Located() {
-			row.Ring = strconv.Itoa(c.Rings[min(w.Idx, len(c.Rings)-1)])
-		}
 		switch {
 		case w.WakeRequestID == 0:
 			notAsked++

@@ -251,7 +251,7 @@ com o parque e precisa ser conferido:
   cópias do banco e os instaladores guardados, sim.
 - **Rede nas campanhas**: é o limite de verdade. Uma atualização cumulativa de 500 MB para
   7.000 máquinas são 3,5 TB saindo do servidor (ou do WSUS) num ciclo; num enlace de 1 Gbit/s,
-  8 horas no máximo teórico. Divida em mais grupos de implantação (por prédio) e use a janela
+  8 horas no máximo teórico. Divida a campanha em etapas menores (prédios e andares, com piloto) e use a janela
   ou o horário fixo, para cada onda ficar em mil máquinas ou menos.
 
 O intervalo de check-in pode ficar em 1 hora (2 check-ins por segundo com 7.000 máquinas; o

@@ -58,7 +58,7 @@ func TestComandosDeCampanha(t *testing.T) {
 		args []string
 		msg  string
 	}{
-		{[]string{"create", "-name", "x", "-type", "rescan", "-rings", "0,1"}, "as campanhas novas são por prédio e andar"},
+		{[]string{"create", "-name", "x", "-type", "rescan", "-rings", "0,1"}, "flag provided but not defined: -rings"},
 		{[]string{"create", "-name", "x", "-type", "rescan"}, "informe o escopo"},
 		{[]string{"create", "-name", "x", "-type", "rescan", "-buildings", "999"}, "Prédio desconhecido"},
 		{[]string{"create", "-name", "x", "-type", "rescan", "-floor", "1"}, "ID do prédio=nome do andar"},
@@ -76,7 +76,7 @@ func TestComandosDeCampanha(t *testing.T) {
 	if code != exitOK || strings.TrimSpace(o) != "1" || !strings.Contains(e, `libera "Piloto — Predio A" no próximo minuto`) || !strings.Contains(e, "2 equipamento(s)") {
 		t.Fatalf("create: %d %q %s", code, o, e)
 	}
-	if c, _, _ := mem.Campaign(ctx, 1); c.Scope == nil || len(c.Rings) != 0 || c.Scope.Pilot.BuildingID != ids["PREDIO A"] {
+	if c, _, _ := mem.Campaign(ctx, 1); c.Scope == nil || c.Scope.Pilot.BuildingID != ids["PREDIO A"] {
 		t.Fatalf("campanha: %+v", c)
 	}
 	// O laço do servidor libera o piloto.

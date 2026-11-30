@@ -51,11 +51,13 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 		v.Reason = "o Shield está desligado"
 		return v, nil
 	}
-	ring, found, err := db.MachineRing(ctx, id)
+	sc, have, err := db.ShieldScoreOf(ctx, id)
 	if err != nil {
 		return v, err
 	}
-	if !found || !pol.InScope(ring) {
+	// Com prédios piloto, participa quem o avaliador pontuou: ele só pontua as máquinas dos
+	// prédios piloto (e apaga a pontuação das que saem do piloto).
+	if len(pol.PilotBuildings) > 0 && !have {
 		v.Reason = "este computador ainda não participa do Shield"
 		return v, nil
 	}
@@ -63,10 +65,6 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 	loc := pol.Location(a.panelLocation())
 	today := dateOf(now, loc)
 
-	sc, have, err := db.ShieldScoreOf(ctx, id)
-	if err != nil {
-		return v, err
-	}
 	if have {
 		v.Machine = shieldMachineView(sc.Result, sc.EvaluatedAt)
 	} else {
@@ -126,7 +124,7 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 	}
 	for _, m := range ms {
 		st := missionStatus(m, now)
-		if (st != "ativa" && st != "agendada" && st != "concluida") || (m.Ring != nil && *m.Ring != ring) {
+		if st != "ativa" && st != "agendada" && st != "concluida" {
 			continue
 		}
 		if st == "concluida" && now.Sub(*m.CompletedAt) > 7*24*time.Hour {
@@ -169,9 +167,7 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 				Text: "Este computador está com o selo 100%. " + pol.Brand.Slogan})
 		}
 	}
-	// O ranking dos grupos de implantação não vai para a Central: os grupos numéricos são da
-	// implantação legada (quase todo o parque fica no grupo 1) e não dizem nada à pessoa; a
-	// disputa coletiva é por prédio e andar. O painel do admin continua com ele.
+	// A disputa coletiva, na Central, é por prédio e andar.
 	if have {
 		places, err := a.shieldPlaceViews(ctx, db, &pol, sc.Place)
 		if err != nil {

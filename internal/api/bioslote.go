@@ -6,17 +6,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/biospw"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/patrimonio"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -71,6 +74,7 @@ var loteSizes = []int{1, 10, 50, 200, loteMax}
 // lotePlan: uma máquina, classificada.
 type lotePlan struct {
 	row       store.BIOSFleetRow
+	building  string // o prédio do patrimônio (pelo tombo no nome); vazio: não identificado
 	facts     biosFacts
 	Situation string
 	Detail    string              // o motivo, nas situações que não entram em lote
@@ -153,10 +157,10 @@ func classifyBIOS(row store.BIOSFleetRow, escrowID string, fleetVendors map[stri
 
 // loteFilter: o que o admin escolheu.
 type loteFilter struct {
-	Sits   []string // as situações (loteSelectable)
-	Failed bool     // incluir as que falharam na última tentativa
-	Ring   int      // 0: todos os grupos
-	Limit  int
+	Sits     []string // as situações (loteSelectable)
+	Failed   bool     // incluir as que falharam na última tentativa
+	Building string   // vazio: todos os prédios
+	Limit    int
 }
 
 func parseLoteFilter(q url.Values) loteFilter {
@@ -167,13 +171,35 @@ func parseLoteFilter(q url.Values) loteFilter {
 		}
 	}
 	slices.Sort(f.Sits)
-	if n, err := strconv.Atoi(q.Get("grupo")); err == nil && n > 0 && n < 1000 {
-		f.Ring = n
-	}
+	f.Building = loteBuilding(q)
 	if n, err := strconv.Atoi(q.Get("limite")); err == nil && slices.Contains(loteSizes, n) {
 		f.Limit = n
 	}
 	return f
+}
+
+// loteBuilding: o prédio do filtro (o nome exato do patrimônio; vazio: todos).
+func loteBuilding(q url.Values) string {
+	if b := q.Get("predio"); len(b) <= 200 && utf8.ValidString(b) {
+		return b
+	}
+	return ""
+}
+
+// loteBuildingOptions: "todos os prédios" e os prédios das máquinas, em ordem.
+func loteBuildingOptions(set map[string]bool, selected string) []loteOption {
+	out := []loteOption{{Value: "", Label: "todos os prédios", Selected: selected == ""}}
+	for _, b := range slices.SortedFunc(maps.Keys(set), func(x, y string) int { return strings.Compare(texto.PlaceName(x), texto.PlaceName(y)) }) {
+		out = append(out, loteOption{Value: b, Label: texto.PlaceName(b), Selected: selected == b})
+	}
+	return out
+}
+
+func loteBuildingText(b string) string {
+	if b == "" {
+		return "todos os prédios"
+	}
+	return "prédio " + texto.PlaceName(b)
 }
 
 func (f loteFilter) values() url.Values {
@@ -181,8 +207,8 @@ func (f loteFilter) values() url.Values {
 	if f.Failed {
 		v.Set("falhas", "1")
 	}
-	if f.Ring != 0 {
-		v.Set("grupo", strconv.Itoa(f.Ring))
+	if f.Building != "" {
+		v.Set("predio", f.Building)
 	}
 	return v
 }
@@ -194,7 +220,7 @@ func (f loteFilter) pick(plans []lotePlan) []lotePlan {
 	var out []lotePlan
 	for _, p := range plans {
 		switch {
-		case !slices.Contains(f.Sits, p.Situation), f.Ring != 0 && p.row.Ring != f.Ring:
+		case !slices.Contains(f.Sits, p.Situation), f.Building != "" && p.building != f.Building:
 			continue
 		case p.Failed && (!f.Failed || p.Failures >= loteMaxFailures):
 			continue
@@ -252,9 +278,16 @@ func (a *api) biosFleetPlans(ctx context.Context) ([]lotePlan, map[string]bool, 
 	for _, b := range fleet {
 		vendors[b.Vendor] = b.EscrowKeyID == escrowID
 	}
+	assets, err := a.assetMap(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	plans := make([]lotePlan, len(rows))
 	for i, r := range rows {
 		plans[i] = classifyBIOS(r, escrowID, vendors, a.now())
+		if loc, ok := patrimonio.Match(r.Hostname, assets); ok {
+			plans[i].building = loc.Building
+		}
 	}
 	return plans, vendors, nil
 }
@@ -268,10 +301,10 @@ type loteCount struct {
 }
 
 type loteRow struct {
-	ID, Name, Vendor, Ring string
-	Situation, Detail      string
-	Current                string // a senha atual que o lote usa
-	Level                  string
+	ID, Name, Vendor, Building string
+	Situation, Detail          string
+	Current                    string // a senha atual que o lote usa
+	Level                      string
 }
 
 type loteOption struct {
@@ -287,7 +320,7 @@ type loteView struct {
 	Counts      []loteCount
 	FailedCount int // máquinas cuja última tentativa falhou (em qualquer situação de lote)
 	Failed      bool
-	Rings       []loteOption
+	Buildings   []loteOption
 	Sizes       []loteOption
 	// A prévia do lote escolhido.
 	Chosen     bool
@@ -311,9 +344,9 @@ type loteView struct {
 
 type loteHidden struct{ Name, Value string }
 
-func (a *api) loteRow(p lotePlan, names map[int]string, typed bool) loteRow {
+func (a *api) loteRow(p lotePlan, typed bool) loteRow {
 	r := loteRow{ID: p.row.MachineID, Name: cmp.Or(p.row.Hostname, p.row.MachineID), Vendor: dash(vendorLabel(p.row.Interface)),
-		Ring: loteRing(p.row.Ring, names), Situation: loteLabel[p.Situation].name, Detail: p.Detail}
+		Building: dash(texto.PlaceName(p.building)), Situation: loteLabel[p.Situation].name, Detail: p.Detail}
 	switch p.Situation {
 	case loteDefine:
 		r.Current = "nenhuma (a BIOS está sem senha)"
@@ -335,13 +368,6 @@ func (a *api) loteRow(p lotePlan, names map[int]string, typed bool) loteRow {
 	return r
 }
 
-func loteRing(ring int, names map[int]string) string {
-	if n := names[ring]; n != "" {
-		return fmt.Sprintf("%d · %s", ring, n)
-	}
-	return ringLabel(ring)
-}
-
 const loteBase = "/painel/bios/lote"
 
 // biosLotePage mostra a contagem da frota, o formulário do lote e, com um lote escolhido, a
@@ -361,17 +387,14 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		a.internalError(w, r, "ler a frota para a senha da BIOS em lote", err)
 		return
 	}
-	names, err := a.ringNames(r.Context())
-	if err != nil {
-		a.internalError(w, r, "ler os nomes dos grupos", err)
-		return
-	}
 	f := parseLoteFilter(q)
 	v.Total, v.Failed = len(plans), f.Failed
-	count, rings := map[string]int{}, map[int]bool{}
+	count, buildings := map[string]int{}, map[string]bool{}
 	for _, p := range plans {
 		count[p.Situation]++
-		rings[p.row.Ring] = true
+		if p.building != "" {
+			buildings[p.building] = true
+		}
 		if p.Failed && slices.Contains(loteSelectable, p.Situation) {
 			v.FailedCount++
 		}
@@ -381,10 +404,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		v.Counts = append(v.Counts, loteCount{Key: k, Name: l.name, Does: l.does, N: count[k], Selectable: slices.Contains(loteSelectable, k),
 			Checked: slices.Contains(f.Sits, k), Href: loteBase + "?ver=" + k})
 	}
-	v.Rings = []loteOption{{Value: "0", Label: "todos os grupos", Selected: f.Ring == 0}}
-	for _, n := range slices.Sorted(mapKeys(rings)) {
-		v.Rings = append(v.Rings, loteOption{Value: strconv.Itoa(n), Label: "grupo " + loteRing(n, names), Selected: f.Ring == n})
-	}
+	v.Buildings = loteBuildingOptions(buildings, f.Building)
 	for _, n := range loteSizes {
 		label := strconv.Itoa(n) + " máquinas"
 		if n == 1 {
@@ -410,7 +430,7 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 				v.ListMore++
 				continue
 			}
-			v.ListRows = append(v.ListRows, a.loteRow(p, names, false))
+			v.ListRows = append(v.ListRows, a.loteRow(p, false))
 		}
 	}
 	if len(f.Sits) > 0 {
@@ -430,22 +450,12 @@ func (a *api) biosLotePage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 				}
 			}
 			if i < lotePreviewRows {
-				v.Preview = append(v.Preview, a.loteRow(p, names, false))
+				v.Preview = append(v.Preview, a.loteRow(p, false))
 			}
 		}
 		v.More = max(0, len(chosen)-lotePreviewRows)
 	}
 	a.render(w, r, http.StatusOK, "bios-lote", v)
-}
-
-func mapKeys(m map[int]bool) func(yield func(int) bool) {
-	return func(yield func(int) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
 }
 
 // biosLoteAction confere o lote e cria, para cada máquina, a senha da guarda e o job de
@@ -546,10 +556,7 @@ func (a *api) biosLoteAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 			origin = "; senha atual das com padrão: digitada pelo admin"
 		}
 	}
-	group := "todos os grupos"
-	if f.Ring != 0 {
-		group = "grupo " + strconv.Itoa(f.Ring)
-	}
+	group := loteBuildingText(f.Building)
 	ev := store.AuditEvent{At: a.now(), Username: s.Username, Source: s.Source, Action: "bios.senha.lote", Target: "parque",
 		Detail: texto.Clip(fmt.Sprintf("%d máquina(s): %s%s · %s · conferência %s · motivo: %s", len(chosen), strings.Join(parts, ", "), origin, group,
 			digest, reason), 1000),

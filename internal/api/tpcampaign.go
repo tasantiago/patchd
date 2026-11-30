@@ -14,9 +14,9 @@ import (
 
 // Campanha de terceiros pelo painel (Aula 14.8): o formulário de Campanhas ganha o tipo
 // "instalar programa de terceiros", com as versões aprovadas e guardadas; a página do
-// programa leva para ele já preenchido; a conferência mostra, grupo de implantação a grupo de implantação, o que cada um
+// programa leva para ele já preenchido; a conferência mostra, etapa a etapa, o que cada um
 // receberia agora. A criação passa pela mesma conferência da linha de comando
-// (Campaigner.Ready), e o motor confere de novo a cada grupo de implantação.
+// (Campaigner.Ready), e o motor confere de novo a cada etapa.
 
 // campaigner: o planejador das campanhas de terceiros com o banco e a pasta deste servidor.
 // Sem as regras, Ready responde o motivo (nada é criado).

@@ -428,7 +428,7 @@ atual, a caixa e os avisos do estado, e as senhas da guarda):
 
 Cada número abre a lista das máquinas daquela situação, com o motivo.
 
-**O lote.** O admin marca as situações, escolhe o grupo de implantação (ou todos) e o tamanho
+**O lote.** O admin marca as situações, escolhe o prédio (ou todos) e o tamanho
 (1, 10, 50, 200 ou 500 máquinas, na ordem do nome) e pede a conferência: a lista das máquinas,
 com a senha atual que cada uma vai usar. Nada é enviado nesse passo. Para enviar: o motivo
 (obrigatório) e, quando o lote tem máquinas "com senha, sem marcador", o campo da senha atual.
@@ -465,4 +465,4 @@ senha incerta e não revela nada. Uma máquina desligada não grava: o job expir
 entrega, a senha volta a pendente e a máquina reaparece na contagem para o próximo lote.
 
 **A ordem recomendada:** 1 máquina de cada situação, conferida na frente dela (entrar na BIOS
-com a senha revelada); depois 10; depois o resto, por grupo de implantação.
+com a senha revelada); depois 10; depois o resto, prédio a prédio.

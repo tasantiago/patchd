@@ -83,7 +83,7 @@ func TestContadoresDoMenu(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, CreatedBy: "thyago"})
+	id, _ := criaCampanha(ctx, st, campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Scope: etapasTeste(1), TTL: time.Hour, CreatedBy: "thyago"})
 	c, _, _ := st.Campaign(ctx, id)
 	from := c.State
 	c.State, c.Detail = campaign.StatePaused, "grupo de implantação 0: 1 job(s) sem sucesso"

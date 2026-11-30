@@ -48,7 +48,7 @@ func testarListaDeInventario(t *testing.T, st contratoInventario) {
 		t.Fatalf("a frota em ordem de ID, sem as aposentadas: %+v", list)
 	}
 	a, b := list[0], list[1]
-	if a.Hostname != "pc-a" || a.Manufacturer != "" || a.State != nil || a.CheckinAddr != "" || a.Ring != DefaultRing {
+	if a.Hostname != "pc-a" || a.Manufacturer != "" || a.State != nil || a.CheckinAddr != "" {
 		t.Errorf("sem hardware nem estado: %+v", a)
 	}
 	if b.Hostname != "pc-b" || b.OSName != "Windows 11 Pro" || b.OSVersion != "25H2" ||

@@ -14,7 +14,6 @@ import (
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/protocol"
-	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/window"
 	"github.com/tasantiago/patchd/internal/wucache"
 )
@@ -91,9 +90,11 @@ const WinCacheKey = "PATCHD_WUCACHE"
 
 // Valores do WinCacheKey.
 const (
-	WinCacheOff   = "0"
-	WinCachePilot = "piloto" // só o grupo de implantação piloto
-	WinCacheAll   = "todos"
+	WinCacheOff = "0"
+	WinCacheAll = "todos"
+	// winCacheOldPilot: o antigo "só o grupo de implantação piloto". Os grupos foram removidos:
+	// gravado assim, vale como desligado até o administrador escolher de novo.
+	winCacheOldPilot = "piloto"
 )
 
 // WinCacheDaysKey: a limpeza do cache (o que nenhuma máquina pediu nesse prazo sai).
@@ -169,20 +170,13 @@ func (a *api) scheduledDetail(opens time.Time) string {
 // parâmetro inclui a máquina e o agente dela sabe usar. O mesmo para o painel e as campanhas.
 func WinCacheFor(ctx context.Context, mode string, st interface {
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
-	MachineRing(ctx context.Context, id string) (int, bool, error)
 }, id string) (bool, error) {
-	if mode != WinCachePilot && mode != WinCacheAll {
+	if mode != WinCacheAll {
 		return false, nil
 	}
 	caps, err := st.MachineCapabilities(ctx, id)
 	if err != nil || !slices.Contains(caps, protocol.CapabilityWinCache) {
 		return false, err
-	}
-	if mode == WinCachePilot {
-		ring, ok, err := st.MachineRing(ctx, id)
-		if err != nil || !ok || ring != store.PilotRing {
-			return false, err
-		}
 	}
 	return true, nil
 }
@@ -215,8 +209,8 @@ type winCacheRow struct {
 }
 
 var winCacheModeLabel = map[string]string{
-	WinCacheOff: "desligado: as máquinas seguem com o WSUS ou a Microsoft", WinCachePilot: "ligado só no grupo de implantação piloto",
-	WinCacheAll: "ligado para todas as máquinas",
+	WinCacheOff: "desligado: as máquinas seguem com o WSUS ou a Microsoft", WinCacheAll: "ligado para todas as máquinas",
+	winCacheOldPilot: "desligado: o piloto por grupo de implantação foi removido; escolha \"todas as máquinas\" em Parâmetros para ligar",
 }
 
 // winCacheCard monta o cartão (nil: o servidor está sem o cache).

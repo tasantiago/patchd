@@ -136,10 +136,6 @@ func syncBuildings(ctx context.Context, tx pgx.Tx, old, cur []AssetLocation) err
 			AND NOT EXISTS (SELECT 1 FROM floor_locations x WHERE x.building = $2 AND x.spec = f.spec)`, o, n); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE building_rings SET building = $2 WHERE building = $1
-			AND NOT EXISTS (SELECT 1 FROM building_rings x WHERE x.building = $2)`, o, n); err != nil {
-			return err
-		}
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO buildings (name) SELECT DISTINCT building FROM asset_locations WHERE building <> ''

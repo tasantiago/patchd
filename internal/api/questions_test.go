@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -31,9 +32,17 @@ func TestPerguntasAoParquePeloPainel(t *testing.T) {
 	}
 	maqs := []protocol.EnrollResponse{registra(t, h, tok), registra(t, h, tok), registra(t, h, tok)}
 	for i, m := range maqs {
-		st.SaveInventory(ctx, m.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "h" + m.MachineID, OS: protocol.OSInfo{Hostname: "pc-" + strconv.Itoa(i)}})
+		st.SaveInventory(ctx, m.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "h" + m.MachineID, OS: protocol.OSInfo{Hostname: "pc-" + strconv.Itoa(1000+i)}})
 	}
-	st.SetMachineRing(ctx, maqs[0].MachineID, 2)
+	// Só a primeira no PREDIO SEDE (o tombo 1000 no nome).
+	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "1000", Building: "PREDIO SEDE"}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
+		t.Fatal(err)
+	}
+	bs, _ := st.Buildings(ctx)
+	if len(bs) != 1 {
+		t.Fatal(bs)
+	}
+	sede := fmt.Sprintf("predio:%d", bs[0].ID)
 
 	b := pagina(h, "GET", "/painel/perguntas", sessaoAdmin, nil).Body.String()
 	if !strings.Contains(b, `<form class="formulario pergunta" method="post" action="/painel/perguntas">`) || !strings.Contains(b, "Registro (Windows): qual o valor?") ||
@@ -51,14 +60,19 @@ func TestPerguntasAoParquePeloPainel(t *testing.T) {
 	if l := pergunta(url.Values{"sensor": {"registro"}, "arg": {`HKLM\SAM\SAM`}, "alvo": {"todas"}}); !strings.Contains(l, "erro=pergunta") || !strings.Contains(l, "SAM") {
 		t.Errorf("SAM: %s", l)
 	}
-	if l := pergunta(url.Values{"sensor": {"arquivo"}, "arg": {`C:\x.dll`}, "alvo": {"7"}}); !strings.Contains(l, "erro=alvo") {
-		t.Errorf("grupo vazio: %s", l)
+	for _, ruim := range []string{"7", "predio:999"} {
+		if l := pergunta(url.Values{"sensor": {"arquivo"}, "arg": {`C:\x.dll`}, "alvo": {ruim}}); !strings.Contains(l, "erro=alvo") {
+			t.Errorf("alvo %s: %s", ruim, l)
+		}
 	}
-	// Grupo 2: só uma máquina.
-	if l := pergunta(url.Values{"sensor": {"processo"}, "arg": {"firefox.exe"}, "alvo": {"2"}}); l != "/painel/perguntas/1" {
-		t.Fatalf("grupo: %s", l)
+	// O prédio: só uma máquina.
+	if b := pagina(h, "GET", "/painel/perguntas", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="`+sede+`">Predio Sede · 1 máq.</option>`) {
+		t.Errorf("o prédio no formulário:\n%s", b)
 	}
-	if q, _, _ := st.Question(ctx, 1); q.Machines != 1 || q.Target != "grupo de implantação 2" {
+	if l := pergunta(url.Values{"sensor": {"processo"}, "arg": {"firefox.exe"}, "alvo": {sede}}); l != "/painel/perguntas/1" {
+		t.Fatalf("prédio: %s", l)
+	}
+	if q, _, _ := st.Question(ctx, 1); q.Machines != 1 || q.Target != "prédio Predio Sede" {
 		t.Errorf("pergunta 1: %+v", q)
 	}
 	// Todas: três jobs, que acordam o canal (o aviso fica guardado para a próxima espera).
@@ -101,7 +115,7 @@ func TestPerguntasAoParquePeloPainel(t *testing.T) {
 	b = pagina(h, "GET", "/painel/perguntas/2", sessaoAdmin, nil).Body.String()
 	// As 2 máquinas do ambiente de teste (sem agente aqui) continuam aguardando.
 	for _, quer := range []string{"3 de 5", "2 aguardando", `<span class="nivel-ok">2.1.3</span>`, "2 máquina(s) · 40%", "agente sem as perguntas (atualize o agente)",
-		"1234 bytes; sha256 ab", ">pc-0<"} {
+		"1234 bytes; sha256 ab", ">pc-1000<"} {
 		if !strings.Contains(b, quer) {
 			t.Errorf("respostas: faltou %q", quer)
 		}

@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -28,9 +29,10 @@ comandos:
           sai na tela, para o build dos agentes (PATCHD_JOB_PUBKEY)
   pubkey  mostra a chave pública da chave privada configurada (para conferir ou refazer
           o PATCHD_JOB_PUBKEY) e a impressão curta que aparece nos logs
-  create  cria um job: -machine ID (ou -ring N) -type rescan|update|windows_update|reboot|server_url [-packages p=v,...] [-kb N,...] [-delay 15m] [-url https://...]
-          [-ttl 24h | -window]. O agente o recebe no próximo check-in (ou na janela do
-          grupo de implantação), confere a assinatura e executa
+  create  cria um job: -machine ID -type rescan|update|windows_update|reboot|server_url [-packages p=v,...] [-kb N,...] [-delay 15m] [-url https://...]
+          [-ttl 24h | -window]. O agente o recebe no próximo check-in (ou na janela de
+          manutenção do prédio da máquina), confere a assinatura e executa. Para várias
+          máquinas, use as campanhas por prédio e andar (painel ou campaign create)
   list    lista os jobs, do mais novo para o mais antigo: [-machine ID] [-n 20]
   cancel  cancela um job ainda não entregue: -id N
 
@@ -57,10 +59,6 @@ type jobStore interface {
 	ExpireJobs(ctx context.Context, now time.Time) (int64, error)
 	Jobs(ctx context.Context, machineID string, limit int) ([]store.JobRow, error)
 	CancelJob(ctx context.Context, id int64, by string) (bool, error)
-	// Grupos de implantação e janelas (Aula 8.3).
-	MachineRing(ctx context.Context, id string) (int, bool, error)
-	RingMachines(ctx context.Context, ring int) ([]string, error)
-	Windows(ctx context.Context) ([]store.RingWindow, error)
 }
 
 func runJob(args []string, look config.Lookup, stdout, stderr io.Writer) int {
@@ -183,14 +181,13 @@ func jobCommand(ctx context.Context, st jobStore, key ed25519.PrivateKey, args [
 	switch args[0] {
 	case "create":
 		prefix := fs.String("machine", "", "ID (ou começo do ID) da máquina")
-		ringFlag := fs.Int("ring", -1, "em vez de -machine: um job para cada máquina do grupo de implantação")
 		typ := fs.String("type", "", "tipo do job: rescan, update, windows_update, reboot ou server_url")
 		kbList := fs.String("kb", "", "windows_update: números de KB, separados por vírgula (ex.: 5127648)")
 		pkgList := fs.String("packages", "", "update: pacote=versão_mínima, separados por vírgula (ex.: curl=8.18.0-1ubuntu2.10)")
 		delay := fs.Duration("delay", 15*time.Minute, "reboot: aviso aos usuários antes do reinício (2m a 60m)")
 		newURL := fs.String("url", "", "server_url: o endereço HTTPS deste servidor para o agente usar (ex.: $PATCHD_PUBLIC_URL)")
 		ttl := fs.Duration("ttl", 24*time.Hour, "prazo para o agente receber e executar (máximo 168h)")
-		inWindow := fs.Bool("window", false, "só na próxima janela do grupo de implantação da máquina (o prazo é o fim da janela)")
+		inWindow := fs.Bool("window", false, "só na próxima janela de manutenção do prédio da máquina (o prazo é o fim da janela)")
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 			return exitConfig
 		}
@@ -221,11 +218,8 @@ func jobCommand(ctx context.Context, st jobStore, key ed25519.PrivateKey, args [
 		case *inWindow && ttlSet:
 			fmt.Fprintln(stderr, "patchd-server: -ttl e -window não combinam: na janela, o prazo é o fim dela")
 			return exitConfig
-		case (*prefix == "") == (*ringFlag < 0):
-			fmt.Fprintln(stderr, "patchd-server: informe -machine ou -ring (um dos dois)")
-			return exitConfig
-		case *ringFlag > store.MaxRing:
-			fmt.Fprintf(stderr, "patchd-server: -ring vai de 0 a %d\n", store.MaxRing)
+		case *prefix == "":
+			fmt.Fprintln(stderr, "patchd-server: informe -machine (para várias máquinas, use uma campanha por prédio e andar)")
 			return exitConfig
 		}
 		var params []byte
@@ -259,33 +253,11 @@ func jobCommand(ctx context.Context, st jobStore, key ed25519.PrivateKey, args [
 			}
 			params, _ = json.Marshal(p)
 		}
-		var targets []string
-		if *prefix != "" {
-			id, code := resolveActive(ctx, st, *prefix, stderr)
-			if code != exitOK {
-				return code
-			}
-			targets = []string{id}
-		} else {
-			ids, err := st.RingMachines(ctx, *ringFlag)
-			if err != nil {
-				fmt.Fprintf(stderr, "patchd-server: %v\n", err)
-				return exitRuntime
-			}
-			if len(ids) == 0 {
-				fmt.Fprintf(stderr, "patchd-server: o grupo de implantação %d não tem máquinas (ring set)\n", *ringFlag)
-				return exitRuntime
-			}
-			targets = ids
+		id, code := resolveActive(ctx, st, *prefix, stderr)
+		if code != exitOK {
+			return code
 		}
-		var windows []store.RingWindow
-		if *inWindow {
-			var err error
-			if windows, err = st.Windows(ctx); err != nil {
-				fmt.Fprintf(stderr, "patchd-server: %v\n", err)
-				return exitRuntime
-			}
-		}
+		targets := []string{id}
 		created := 0
 		for _, id := range targets {
 			req := jobs.Request{MachineID: id, Type: *typ, TTL: *ttl, By: "linha de comando", Params: params}
@@ -301,20 +273,28 @@ func jobCommand(ctx context.Context, st jobStore, key ed25519.PrivateKey, args [
 			}
 			where := ""
 			if *inWindow {
-				ring, ok, err := st.MachineRing(ctx, id)
-				if err != nil || !ok {
-					fmt.Fprintf(stderr, "patchd-server: grupo de implantação da máquina %s: %v\n", short(id), err)
-					return exitRuntime
-				}
-				rw, ok := store.WindowFor(windows, ring)
+				full, ok := st.(api.Store)
 				if !ok {
-					fmt.Fprintf(stderr, "patchd-server: o grupo de implantação %d (máquina %s) não tem janela; defina com ring window ou crie sem -window\n", ring, short(id))
+					fmt.Fprintln(stderr, "patchd-server: -window precisa do banco completo")
 					return exitRuntime
 				}
-				start, end := rw.Window.Next(now, jobs.MinTTL)
+				building, w, ok, err := api.MachineWindow(ctx, full, id)
+				if err != nil {
+					fmt.Fprintf(stderr, "patchd-server: janela da máquina %s: %v\n", short(id), err)
+					return exitRuntime
+				}
+				if !ok {
+					if building == "" {
+						fmt.Fprintf(stderr, "patchd-server: a máquina %s não tem prédio identificado no patrimônio; crie sem -window\n", short(id))
+					} else {
+						fmt.Fprintf(stderr, "patchd-server: o prédio %s (máquina %s) não tem janela ativa; defina em Prédios e implantação ou crie sem -window\n", building, short(id))
+					}
+					return exitRuntime
+				}
+				start, end := w.Next(now, jobs.MinTTL)
 				req.NotBefore, req.TTL = start, end.Sub(later(now, start))
-				loc := rw.Window.Location
-				where = fmt.Sprintf(" na janela do grupo de implantação %d, de %s a %s (%s)", ring, start.In(loc).Format("02/01 15:04"), end.In(loc).Format("02/01 15:04"), loc)
+				loc := w.Location
+				where = fmt.Sprintf(" na janela do prédio %s, de %s a %s (%s)", building, start.In(loc).Format("02/01 15:04"), end.In(loc).Format("02/01 15:04"), loc)
 			}
 			rec, err := jobs.Issue(ctx, st, key, req, now)
 			if errors.Is(err, jobs.ErrMachineUnavailable) {
@@ -497,7 +477,7 @@ func printJobs(list []store.JobRow, now time.Time, out io.Writer) {
 }
 
 // winUpdateParams monta o windows_update de uma máquina a partir da busca atual dela (Aula
-// 16.1). skip: nenhum dos KBs está pendente nela (num grupo de implantação, as outras seguem). Um KB que só
+// 16.1). skip: nenhum dos KBs está pendente nela (numa etapa, as outras seguem). Um KB que só
 // o catálogo offline mostra entra, com o aviso de que o agente vai recusar.
 func winUpdateParams(ctx context.Context, st jobStore, id, kbList string, stderr io.Writer) (json.RawMessage, bool, int) {
 	var kbs []string

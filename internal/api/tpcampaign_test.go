@@ -30,8 +30,6 @@ func TestCampanhaDeTerceirosPeloPainel(t *testing.T) {
 	const pc = "92fc3b93-0003"
 	st.SaveInventory(ctx, pc, protocol.InventoryReport{SchemaVersion: 1, Hash: "w", OS: protocol.OSInfo{ID: "windows", Arch: "amd64"},
 		Software: []protocol.Software{{Name: "LibreOffice 25.2.1.1", Version: "25.2.1.1", Publisher: "The Document Foundation", Scope: "machine", ProductCode: "{LO}"}}})
-	st.SetMachineRing(ctx, pc, 0)
-	st.SetMachineRing(ctx, "60ef97e4-0001", 0)
 	inst := []byte("MSI do LibreOffice 26.8.1.1")
 	sum := sha256.Sum256(inst)
 	sha := hex.EncodeToString(sum[:])
@@ -89,7 +87,7 @@ func TestCampanhaDeTerceirosPeloPainel(t *testing.T) {
 		t.Fatalf("criar: %s", l)
 	}
 	c, _, _ := st.Campaign(ctx, 1)
-	if c.Type != jobs.TypeThirdParty || c.App != "libreoffice" || c.Version != "26.8.1.1" || c.CreatedBy != "thyago" || c.Scope == nil || len(c.Rings) != 0 {
+	if c.Type != jobs.TypeThirdParty || c.App != "libreoffice" || c.Version != "26.8.1.1" || c.CreatedBy != "thyago" || c.Scope == nil {
 		t.Errorf("criada: %+v", c)
 	}
 	if !strings.Contains(log.String(), "programa=\"libreoffice 26.8.1.1\"") {

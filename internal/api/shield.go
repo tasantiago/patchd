@@ -64,14 +64,12 @@ type shieldStore interface {
 	CompleteShieldMission(ctx context.Context, id int64, at time.Time) (bool, error)
 	SetShieldMissionProgress(ctx context.Context, id int64, done, total int) error
 	ShieldProtectedDaysOf(ctx context.Context, playerID int64, from, to time.Time) (int, error)
-	MachineRing(ctx context.Context, id string) (int, bool, error)
-	ShieldRingStats(ctx context.Context) ([]store.ShieldRingStat, error)
 	ResolveMachine(ctx context.Context, prefix string) (string, bool, error)
 	ReplaceShieldRankings(ctx context.Context, list []store.ShieldRank) error
 	ShieldRankings(ctx context.Context, kind, building string, limit int) ([]store.ShieldRank, error)
 	ShieldRankOf(ctx context.Context, kind, key string) (store.ShieldRank, bool, error)
 	ShieldProtectedDaysBetween(ctx context.Context, from, to time.Time) (map[int64]int, error)
-	ShieldPlayersInRings(ctx context.Context, ring *int, from, to time.Time) ([]int64, error)
+	ShieldPlayersPresent(ctx context.Context, from, to time.Time) ([]int64, error)
 	PruneShield(ctx context.Context, before time.Time) (int64, error)
 	ResetShieldPoints(ctx context.Context, day time.Time, reason, by string) (store.ShieldReset, error)
 	ShieldLastReset(ctx context.Context) (store.ShieldReset, bool, error)
@@ -195,6 +193,7 @@ type shieldInputs struct {
 	offers     map[string]bool // programas que a Central oferece para atualizar
 	published  string
 	places     map[string]shield.Place // o lugar de cada máquina (rankings por lugar)
+	buildingID map[string]int64        // o ID do prédio de cada máquina (o piloto do Shield)
 	floorStart map[string]uint32       // o começo de cada faixa (a ordem dos andares sem nome)
 }
 
@@ -360,7 +359,7 @@ func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) erro
 	var placed []shield.PlaceScore
 	for _, m := range in.machines {
 		old, had := prev[m.ID]
-		if !pol.InScope(m.Ring) {
+		if !pol.InScope(in.buildingID[m.ID]) {
 			if had {
 				gone = append(gone, m.ID)
 			}
@@ -394,7 +393,7 @@ func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) erro
 			writes = append(writes, s)
 		}
 		d := store.ShieldDaily{MachineID: m.ID, Day: today, Score: res.Score, Sealed: res.Sealed, UserFault: res.UserFault,
-			NoData: res.Overall == shield.NoData, Ring: m.Ring, PolicyVersion: ver}
+			NoData: res.Overall == shield.NoData, PolicyVersion: ver}
 		nextDaily[m.ID] = d
 		if l, ok := lastDaily[m.ID]; !ok || !sameDaily(l, d) {
 			daily = append(daily, d)
@@ -505,7 +504,7 @@ func sameResult(a, b shield.Result) bool {
 func sameDaily(a, b store.ShieldDaily) bool {
 	eq := (a.Score == nil) == (b.Score == nil) && (a.Score == nil || *a.Score == *b.Score)
 	return eq && a.Day.Equal(b.Day) && a.Sealed == b.Sealed && a.UserFault == b.UserFault && a.NoData == b.NoData &&
-		a.Ring == b.Ring && a.PolicyVersion == b.PolicyVersion
+		a.PolicyVersion == b.PolicyVersion
 }
 
 // rebootCleared: havia reinício pendente e agora não há (alguém reiniciou).
@@ -555,9 +554,9 @@ func (a *api) shieldUpdateXP(ctx context.Context, db shieldStore, pol *shield.Po
 	if err != nil {
 		return err
 	}
-	ring := map[string]int{}
+	active := map[string]bool{}
 	for _, m := range in.machines {
-		ring[m.ID] = m.Ring
+		active[m.ID] = true
 	}
 	type got struct {
 		acc string
@@ -566,8 +565,7 @@ func (a *api) shieldUpdateXP(ctx context.Context, db shieldStore, pol *shield.Po
 	var done []got
 	names := map[string]string{}
 	for _, j := range list {
-		r, ok := ring[j.MachineID]
-		if j.Type != jobs.TypeThirdParty || j.State != jobs.StateDone || j.FinishedAt == nil || !ok || !pol.InScope(r) {
+		if j.Type != jobs.TypeThirdParty || j.State != jobs.StateDone || j.FinishedAt == nil || !active[j.MachineID] || !pol.InScope(in.buildingID[j.MachineID]) {
 			continue
 		}
 		acc := store.NormalizeAccount(strings.TrimPrefix(j.CreatedBy, store.SelfServiceAuthorPrefix))
@@ -613,7 +611,7 @@ func missionStatus(m store.ShieldMission, now time.Time) string {
 // denominador inclui as sem dado: nada some da conta).
 func shieldCollectiveProgress(m store.ShieldMission, pol *shield.Policy, in shieldInputs, scores map[string]store.ShieldScore) (done, total int) {
 	for _, mc := range in.machines {
-		if !pol.InScope(mc.Ring) || (m.Ring != nil && *m.Ring != mc.Ring) {
+		if !pol.InScope(in.buildingID[mc.ID]) {
 			continue
 		}
 		total++
@@ -751,7 +749,7 @@ func (a *api) shieldCloseDay(ctx context.Context, db shieldStore, pol *shield.Po
 			if err != nil {
 				return err
 			}
-			inScope, err := db.ShieldPlayersInRings(ctx, m.Ring, m.StartsAt, end)
+			inScope, err := db.ShieldPlayersPresent(ctx, m.StartsAt, end)
 			if err != nil {
 				return err
 			}
@@ -764,7 +762,7 @@ func (a *api) shieldCloseDay(ctx context.Context, db shieldStore, pol *shield.Po
 				}
 			}
 		case m.Scope == "coletiva" && m.CompletedAt != nil && !m.CompletedAt.Before(m.StartsAt) && !m.CompletedAt.Before(reset.CreatedAt) && day.Sub(dateOf(*m.CompletedAt, time.UTC)) < 7*24*time.Hour:
-			inScope, err := db.ShieldPlayersInRings(ctx, m.Ring, m.StartsAt, *m.CompletedAt)
+			inScope, err := db.ShieldPlayersPresent(ctx, m.StartsAt, *m.CompletedAt)
 			if err != nil {
 				return err
 			}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/export"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // The CSV uses the same cohort, filters and ordering as the device table, before
@@ -56,12 +57,9 @@ func (a *api) visionOneDevicesCSV(w http.ResponseWriter, r *http.Request) {
 			}
 			return strconv.FormatBool(value)
 		}
-		risk, group, services := "", "", "Sem coleta válida ou sem política de serviços"
+		risk, services := "", "Sem coleta válida ou sem política de serviços"
 		if x.HasRisk {
 			risk = strconv.Itoa(x.Risk)
-		}
-		if x.InPatchD {
-			group = strconv.Itoa(x.Ring)
 		}
 		if x.ServicesKnown {
 			services = x.ServicesDetail
@@ -70,14 +68,14 @@ func (a *api) visionOneDevicesCSV(w http.ResponseWriter, r *http.Request) {
 		if x.InPatchD {
 			scope = "PatchD"
 		}
-		data = append(data, []string{x.MachineID, x.Name, x.IP, x.OS, x.Place, x.User, group, scope,
+		data = append(data, []string{x.MachineID, x.Name, x.IP, x.OS, x.Place, x.User, texto.PlaceName(x.Building), scope,
 			x.Label, x.Reason, x.Action, strings.Join(x.Products, " | "), strings.Join(x.Versions, " | "), strings.Join(x.RawStatus, " | "),
 			services, stamp(x.ServicesAt), flag(connectionKnown, x.Disconnected), flag(sensorKnown, x.SensorOff), flag(componentKnown, x.Outdated), flag(isolationKnown, x.Isolated),
 			risk, counts[0], counts[1], counts[2], counts[3], counts[4],
 			stamp(x.LastConnected), stamp(x.LastSeen), stamp(c.LastSync),
 			v1SectionState(c, c.Status.Endpoints, now), v1SectionState(c, c.Status.CVEs, now), v1SectionState(c, c.Status.Risk, now), strings.Join(x.GUIDs, " | ")})
 	}
-	header := []string{"id_patchd", "computador", "ip", "sistema", "local", "usuario_conectado", "grupo_implantacao", "origem",
+	header := []string{"id_patchd", "computador", "ip", "sistema", "local", "usuario_conectado", "predio", "origem",
 		"protecao", "evidencia", "acao_recomendada", "produtos", "versao_protecao", "status_epp_trend",
 		"servicos_antivirus", "coleta_servicos_utc", "trend_desconectada", "sensor_inativo", "componentes_desatualizados", "isolado",
 		"indice_risco_trend", "vulnerabilidades_observadas", "vulnerabilidades_abertas", "abertas_exploracao_alta", "mitigacao_desconhecida", "tentativas_observadas",

@@ -43,8 +43,8 @@ func TestRetencao(t *testing.T) {
 		t.Helper()
 		var id int64
 		err := pool.QueryRow(ctx, `
-			INSERT INTO campaigns (name, type, rings, use_window, observe_sec, ttl_sec, state, created_by, updated_at)
-			VALUES ('c', 'rescan', '{0}', false, 0, 3600, $1, 'teste', now() - $2::interval) RETURNING id`, state, idade).Scan(&id)
+			INSERT INTO campaigns (name, type, use_window, observe_sec, ttl_sec, state, created_by, updated_at)
+			VALUES ('c', 'rescan', false, 0, 3600, $1, 'teste', now() - $2::interval) RETURNING id`, state, idade).Scan(&id)
 		if err != nil {
 			t.Fatal(err)
 		}

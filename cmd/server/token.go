@@ -86,7 +86,7 @@ func tokenCreate(ctx context.Context, st *store.Postgres, args []string, stdout,
 	fs.SetOutput(stderr)
 	uses := fs.Int("uses", 1, "número máximo de máquinas; 0 = ilimitado")
 	ttl := fs.Duration("ttl", 24*time.Hour, "validade: 0 = sem vencimento, ex.: 2h, 72h (máximo 720h)")
-	note := fs.String("note", "", "descrição para a lista, ex.: \"piloto grupo de implantação 0\"")
+	note := fs.String("note", "", "descrição para a lista, ex.: \"piloto do prédio sede\"")
 	relay := fs.Bool("relay", false, "token pelo relé (docs/rele.md): uso único, só vale pela porta do relé, validade de até 168h")
 	both := fs.Bool("both", false, "vale na rede interna e pelo relé (docs/rele.md): quantidade configurável; 0 = ilimitado, validade de até 168h")
 	if err := fs.Parse(args); err != nil {

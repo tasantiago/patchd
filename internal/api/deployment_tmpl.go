@@ -16,10 +16,9 @@ var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
 <header class="ux-hero"><div><span class="ux-eyebrow">Implantação por localização</span><h2>Prédios e implantação</h2><p>Cada prédio do patrimônio tem a sua janela de manutenção, que vale para todos os andares dele. A campanha escolhe os prédios e andares e, se quiser, um piloto.</p></div>
 <div class="ux-hero-side"><span class="ux-status">{{.NAll}} prédio(s)</span>{{if .Admin}}<a class="btn" href="{{.BatchHref}}">Janelas em lote</a>{{end}}<a class="btn sec" href="/painel/configuracao?aba=localizacoes">Configurar andares</a></div></header>
 <div class="deployment-summary"><span><b>{{.Total}}</b> equipamento(s)</span><span><b>{{.NWith}}</b> prédio(s) com janela ativa</span><span><b>{{.NNoWin}}</b> sem janela</span><span><b>{{.Unlocated}}</b> sem localização identificada</span></div>
-{{if .Legacy}}<p class="aviso">{{.Legacy}} prédio(s) sem janela podem receber, sem ambiguidade, a janela do grupo de implantação antigo das máquinas deles. <a href="/painel/grupos-implantacao/janelas-legadas">Conferir e aplicar</a>{{if .LegacyAmbiguous}} · {{.LegacyAmbiguous}} ambíguo(s), para configurar à mão{{end}}</p>{{else if .LegacyAmbiguous}}<p class="aviso">{{.LegacyAmbiguous}} prédio(s) têm máquinas em grupos antigos com janelas diferentes: configure a janela deles à mão. <a href="/painel/grupos-implantacao/janelas-legadas">Ver quais</a></p>{{end}}
-<form class="busca deploy-filtro" method="get" action="/painel/grupos-implantacao"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
+<form class="busca deploy-filtro" method="get" action="/painel/implantacao"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
 <select name="janela" aria-label="janela de manutenção"><option value="">Todos os prédios</option><option value="com" {{if eq .Filter "com"}}selected{{end}}>Com janela ativa</option><option value="sem" {{if eq .Filter "sem"}}selected{{end}}>Sem janela ou desativada</option></select>
-<button type="submit">Filtrar</button>{{if or .Q .Filter}} <a href="/painel/grupos-implantacao">Limpar</a>{{end}}</form>
+<button type="submit">Filtrar</button>{{if or .Q .Filter}} <a href="/painel/implantacao">Limpar</a>{{end}}</form>
 {{if .Buildings}}<p class="locations-list-hint">{{if or .Q .Filter}}{{.Shown}} de {{.NAll}} prédio(s). {{end}}Abra um prédio para consultar ou alterar a janela.</p><div class="locations-list">{{range .Buildings}}<details class="lugar location-building" id="{{.Anchor}}"><summary>
 ` + deployBuildingIcon + `
 <span class="location-building-title"><b>{{localNome .Name}}</b><small>{{.Machines}} equipamento(s) · {{.FloorsWithMachines}} andar(es) identificado(s){{if .WindowOn}} · próxima janela {{.Next}}{{end}}</small></span>
@@ -31,13 +30,13 @@ var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
 <dt>Janela</dt><dd>{{if .HasWindow}}{{.WindowText}}{{if not .WindowOn}} <b>(desativada)</b>{{end}} <small class="muted">{{.WindowBy}}</small>{{else}}sem janela{{end}}</dd>
 <dt>Próxima janela</dt><dd>{{if .WindowOn}}{{.Next}}{{else}}—{{end}}</dd>{{if .RenamedFrom}}<dt>Nome anterior</dt><dd>{{.RenamedFrom}}</dd>{{end}}</dl>
 <p class="deploy-links"><a href="{{.InvHref}}">Inventário do prédio →</a><a href="{{.LocHref}}">Regras de andar →</a></p>
-{{if $.Admin}}<form class="location-editor deploy-janela" method="post" action="/painel/grupos-implantacao/predios/janela"><input type="hidden" name="predio" value="{{.ID}}">
+{{if $.Admin}}<form class="location-editor deploy-janela" method="post" action="/painel/implantacao/predios/janela"><input type="hidden" name="predio" value="{{.ID}}">
 <div class="location-section-heading"><h3>Janela de manutenção</h3><small>Vale para todos os andares do prédio. Término antes do início atravessa a meia-noite (ex.: 22:00 a 04:00).</small></div>
 <fieldset class="deploy-dias"><legend>Dias da semana</legend>{{range .Days}}<label><input type="checkbox" name="dia" value="{{.Value}}" {{if .Checked}}checked{{end}}> {{.Label}}</label>{{end}}</fieldset>
 <div class="location-fields deploy-horas"><label><span>Início</span><input type="time" name="inicio" value="{{.Start}}" required></label><label><span>Término</span><input type="time" name="fim" value="{{.End}}" required></label><label><span>Fuso horário</span><input name="fuso" value="{{.TZ}}" maxlength="64" required spellcheck="false"></label></div>
 <div class="deploy-botoes"><button type="submit" name="op" value="gravar">Gravar janela</button>{{if .HasWindow}}{{if .WindowOn}}<button class="sec" type="submit" name="op" value="desativar" formnovalidate>Desativar</button>{{else}}<button class="sec" type="submit" name="op" value="ativar" formnovalidate>Ativar</button>{{end}}<button class="perigo" type="submit" name="op" value="remover" formnovalidate>Remover</button>{{end}}</div></form>{{end}}
 </div></details>{{end}}</div>
-{{else if or .Q .Filter}}<div class="vazio"><strong>Nenhum prédio com esse filtro.</strong> <a href="/painel/grupos-implantacao">Ver todos</a></div>
+{{else if or .Q .Filter}}<div class="vazio"><strong>Nenhum prédio com esse filtro.</strong> <a href="/painel/implantacao">Ver todos</a></div>
 {{else}}<div class="vazio"><strong>Nenhum prédio identificado no patrimônio</strong>Importe o <a href="/painel/configuracao?aba=patrimonio">patrimônio</a>: os prédios dele viram as unidades de implantação.</div>{{end}}
 <div class="card deploy-sem-local"><div class="card-cab"><h2>Sem localização identificada</h2><span class="kpi-val">{{.Unlocated}}</span></div>
 <p class="muted">Equipamentos sem bem do patrimônio (o tombo no nome). Não são postos em nenhum prédio nem no piloto e, por padrão, ficam fora das campanhas por localização; a campanha pode incluí-los explicitamente, com prazo ou horário fixo (não há janela de prédio para eles).</p></div>
@@ -47,13 +46,13 @@ var _ = template.Must(pages.New("janelas-campos").Parse(`<fieldset class="deploy
 <div class="location-fields deploy-horas"><label><span>Início</span><input type="time" name="inicio" value="{{.Start}}" required></label><label><span>Término</span><input type="time" name="fim" value="{{.End}}" required></label><label><span>Fuso horário</span><input name="fuso" value="{{.TZ}}" maxlength="64" required spellcheck="false"></label></div>`))
 
 var _ = template.Must(pages.New("janelas-lote").Parse(`{{template "topo" .}}
-<p><a href="/painel/grupos-implantacao">← Prédios e implantação</a></p>
+<p><a href="/painel/implantacao">← Prédios e implantação</a></p>
 <h1>Automação <span class="muted">› Janelas em lote</span></h1>
 <div class="ux-locations ux-deploy">
-<form class="busca deploy-filtro" method="get" action="/painel/grupos-implantacao/janelas">{{if .Sel}}<input type="hidden" name="sel" value="{{.Sel}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
+<form class="busca deploy-filtro" method="get" action="/painel/implantacao/janelas">{{if .Sel}}<input type="hidden" name="sel" value="{{.Sel}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
 <select name="janela" aria-label="janela de manutenção"><option value="">Todos os prédios</option><option value="com" {{if eq .Filter "com"}}selected{{end}}>Com janela ativa</option><option value="sem" {{if eq .Filter "sem"}}selected{{end}}>Sem janela ou desativada</option></select><button type="submit">Pesquisar</button></form>
 {{if not .Admin}}<p class="aviso">Só o administrador altera as janelas; aqui fica a lista para consulta.</p>{{end}}
-<form class="deploy-lote" method="post" action="/painel/grupos-implantacao/janelas">
+<form class="deploy-lote" method="post" action="/painel/implantacao/janelas">
 <fieldset class="campo deploy-lista"><legend>Prédios</legend>
 <p class="deploy-sel">Selecionar: <a href="{{.SelAll}}">todos ({{len .Buildings}})</a> · <a href="{{.SelNoWin}}">os sem janela</a> · <a href="{{.SelNone}}">limpar seleção</a></p>
 {{if .Buildings}}<div class="deploy-checks">{{range .Buildings}}<label class="deploy-check"><input type="checkbox" name="predio" value="{{.ID}}" {{if .Checked}}checked{{end}}><span><b>{{localNome .Name}}</b><small>{{.Machines}} equip. · {{.WindowStateText}}{{if .HasWindow}}: {{.WindowText}}{{end}}</small></span></label>{{end}}</div>
@@ -64,27 +63,15 @@ var _ = template.Must(pages.New("janelas-lote").Parse(`{{template "topo" .}}
 </div>{{template "fim"}}`))
 
 var _ = template.Must(pages.New("janelas-lote-confirmar").Parse(`{{template "topo" .}}
-<p><a href="/painel/grupos-implantacao">← Prédios e implantação</a></p>
+<p><a href="/painel/implantacao">← Prédios e implantação</a></p>
 <h1>Confirmar janelas em lote</h1>
 <div class="card"><dl class="dados"><dt>Prédios marcados</dt><dd>{{len .Chosen}}</dd><dt>Nova configuração</dt><dd>{{.New}}</dd><dt>Janelas existentes afetadas</dt><dd>{{len .Overwrite}}</dd></dl></div>
 <div class="card"><div class="card-cab"><h2>{{if eq .Op "remover"}}Janelas que serão removidas{{else}}Janelas que serão sobrescritas{{end}}</h2></div><div class="tabela"><table><thead><tr><th>Prédio</th><th>Janela atual</th><th>Depois</th></tr></thead>
 <tbody>{{range .Overwrite}}<tr><td>{{.Name}}</td><td>{{.Before}}</td><td>{{$.New}}</td></tr>{{end}}</tbody></table></div></div>
-<form class="lote" method="post" action="/painel/grupos-implantacao/janelas"><input type="hidden" name="op" value="{{.Op}}"><input type="hidden" name="confirmar" value="1">
+<form class="lote" method="post" action="/painel/implantacao/janelas"><input type="hidden" name="op" value="{{.Op}}"><input type="hidden" name="confirmar" value="1">
 {{range .Chosen}}<input type="hidden" name="predio" value="{{.ID}}">{{end}}{{range .Days}}{{if .Checked}}<input type="hidden" name="dia" value="{{.Value}}">{{end}}{{end}}
 <input type="hidden" name="inicio" value="{{.Start}}"><input type="hidden" name="fim" value="{{.End}}"><input type="hidden" name="fuso" value="{{.TZ}}">
-<button type="submit" {{if eq .Op "remover"}}class="perigo"{{end}}>Confirmar e {{if eq .Op "remover"}}remover{{else}}aplicar{{end}} em {{len .Chosen}} prédio(s)</button> <a href="/painel/grupos-implantacao/janelas">Voltar sem mudar nada</a></form>
-{{template "fim"}}`))
-
-var _ = template.Must(pages.New("janelas-legadas").Parse(`{{template "topo" .}}
-<p><a href="/painel/grupos-implantacao">← Prédios e implantação</a></p>
-<h1>Automação <span class="muted">› Janelas dos grupos antigos</span></h1>
-<p class="muted">Um prédio sem janela recebe a janela do grupo de implantação antigo só quando todas as máquinas dele (e o vínculo do prédio, se houver) estão em grupos com a mesma janela. Prédios que já têm janela nunca são alterados. Os grupos antigos continuam valendo para as campanhas antigas.</p>
-<div class="card"><div class="card-cab"><h2>Sem ambiguidade</h2><span class="muted">{{len .Plan.Apply}} prédio(s)</span></div>
-{{if .Plan.Apply}}<div class="tabela"><table><thead><tr><th>Prédio</th><th>Grupos das máquinas</th><th>Janela</th></tr></thead><tbody>{{range .Plan.Apply}}<tr><td>{{localNome .Name}}</td><td>{{.Groups}}</td><td>{{.WindowText}}</td></tr>{{end}}</tbody></table></div>
-{{if .Admin}}<form class="lote" method="post" action="/painel/grupos-implantacao/janelas-legadas"><button type="submit">Aplicar as {{len .Plan.Apply}} janela(s)</button> <span class="muted">O servidor recalcula a lista na hora de aplicar.</span></form>{{end}}
-{{else}}<p class="muted">Nenhum prédio sem janela com uma janela antiga inequívoca.</p>{{end}}</div>
-<div class="card"><div class="card-cab"><h2>Pendentes de configuração</h2><span class="muted">{{len .Plan.Ambiguous}} prédio(s)</span></div>
-{{if .Plan.Ambiguous}}<div class="tabela"><table><thead><tr><th>Prédio</th><th>Por que não é automático</th></tr></thead><tbody>{{range .Plan.Ambiguous}}<tr><td>{{localNome .Name}}</td><td>{{.Reason}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Nenhuma ambiguidade.</p>{{end}}</div>
+<button type="submit" {{if eq .Op "remover"}}class="perigo"{{end}}>Confirmar e {{if eq .Op "remover"}}remover{{else}}aplicar{{end}} em {{len .Chosen}} prédio(s)</button> <a href="/painel/implantacao/janelas">Voltar sem mudar nada</a></form>
 {{template "fim"}}`))
 
 // campanha-escopo: o escopo e o piloto do formulário de campanha (Campanhas e a página do

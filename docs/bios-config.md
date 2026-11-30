@@ -198,7 +198,7 @@ o patchd só a tem quando ela está na guarda. A máquina com senha fora da guar
 uma padrão) fica em "não dá agora" até passar pela senha em lote; a sem senha recebe as
 configurações já, e a senha depois (ou antes: a ordem é livre).
 
-**O lote.** Marque os objetivos, o grupo de implantação e o tamanho (1 a 500 máquinas) e peça a
+**O lote.** Marque os objetivos, o prédio (ou todos) e o tamanho (1 a 500 máquinas) e peça a
 conferência. Ela mostra **o que o padrão vira em cada fabricante** (configuração, de, para, e
 quantas máquinas) e a lista das máquinas com as alterações. Nada é enviado nesse passo. Com o
 motivo, o servidor refaz a lista, compara com a conferida e cria **um job `bios_settings` por
@@ -210,7 +210,7 @@ ganha o `bios.config.job` de sempre, com a impressão do lote. Uma alteração d
 
 **A ordem recomendada:** 1 máquina de cada fabricante e modelo, conferida na frente dela
 depois do reinício (o WoL acorda? o pendrive deixa de aparecer no menu de boot?); depois o
-resto por grupo de implantação.
+resto, prédio a prédio.
 
 **O que não está conferido:** os nomes e os valores nos modelos do parque. Um modelo com outro
 nome para o boot por USB aparece em "o modelo não tem a configuração"; a lista da coluna mostra

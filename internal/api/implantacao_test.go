@@ -66,7 +66,7 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 	ids := parquePorPredio(t, st)
 	sede := fmt.Sprint(ids["PREDIO SEDE"])
 
-	b := pagina(h, "GET", "/painel/grupos-implantacao", sessaoTeste, nil).Body.String()
+	b := pagina(h, "GET", "/painel/implantacao", sessaoTeste, nil).Body.String()
 	for _, quer := range []string{"› Prédios e implantação", "<b>Predio Sede</b>", "<b>Forum Geral</b>", "<b>Anexo Vazio</b>", "sem equipamentos",
 		"5 equipamento(s) · 2 andar(es) identificado(s)", "1 em conflito", "1 sem andar", `<details class="lugar location-building" id="predio-` + sede + `">`,
 		"Sem localização identificada", `/painel/inventario?predio=PREDIO&#43;SEDE`} {
@@ -75,16 +75,16 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 		}
 	}
 	if strings.Contains(b, "<details open") || strings.Contains(b, `location-building" open`) || strings.Contains(b, "Grupos técnicos legados") ||
-		strings.Contains(b, `action="/painel/grupos-implantacao/predios/janela"`) {
+		strings.Contains(b, `action="/painel/implantacao/predios/janela"`) {
 		t.Error("recolhidos, sem grupos legados e sem formulário para a leitura")
 	}
-	if b := pagina(h, "GET", "/painel/grupos-implantacao?q=forum", sessaoTeste, nil).Body.String(); strings.Contains(b, "<b>Predio Sede</b>") || !strings.Contains(b, "<b>Forum Geral</b>") {
+	if b := pagina(h, "GET", "/painel/implantacao?q=forum", sessaoTeste, nil).Body.String(); strings.Contains(b, "<b>Predio Sede</b>") || !strings.Contains(b, "<b>Forum Geral</b>") {
 		t.Error("pesquisa por nome")
 	}
 
 	// Janela de um prédio: atravessando a meia-noite, no fuso do painel; erros voltam com o motivo.
 	jan := url.Values{"predio": {sede}, "op": {"gravar"}, "dia": {"seg", "ter", "qua", "qui", "sex"}, "inicio": {"22:00"}, "fim": {"04:00"}, "fuso": {"America/Porto_Velho"}}
-	if r := pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoTeste, jan); r.Code != http.StatusForbidden {
+	if r := pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoTeste, jan); r.Code != http.StatusForbidden {
 		t.Errorf("leitura grava janela: %d", r.Code)
 	}
 	for campo, v := range map[string]string{"inicio": "25:00", "fim": "22:00", "fuso": "Marte/Base", "dia": "segunda"} {
@@ -93,31 +93,31 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 			f[k] = x
 		}
 		f.Set(campo, v)
-		if l := local(pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoAdmin, f)); !strings.Contains(l, "erro=janela") {
+		if l := local(pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoAdmin, f)); !strings.Contains(l, "erro=janela") {
 			t.Errorf("%s=%s: %s", campo, v, l)
 		}
 	}
-	if l := local(pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {"999"}, "op": {"gravar"}})); !strings.Contains(l, "erro=predio") {
+	if l := local(pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {"999"}, "op": {"gravar"}})); !strings.Contains(l, "erro=predio") {
 		t.Errorf("prédio desconhecido: %s", l)
 	}
-	if l := local(pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoAdmin, jan)); !strings.Contains(l, "ok=janela") {
+	if l := local(pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoAdmin, jan)); !strings.Contains(l, "ok=janela") {
 		t.Fatalf("gravar: %s", l)
 	}
 	ws, _ := st.BuildingWindows(ctx)
 	if w := ws[ids["PREDIO SEDE"]]; w.Window.String() != "seg-sex 22:00-04:00 do dia seguinte (America/Porto_Velho)" || !w.Enabled {
 		t.Fatalf("janela: %+v", ws)
 	}
-	if b := pagina(h, "GET", "/painel/grupos-implantacao?janela=sem", sessaoAdmin, nil).Body.String(); strings.Contains(b, "<b>Predio Sede</b>") || !strings.Contains(b, "<b>Forum Geral</b>") {
+	if b := pagina(h, "GET", "/painel/implantacao?janela=sem", sessaoAdmin, nil).Body.String(); strings.Contains(b, "<b>Predio Sede</b>") || !strings.Contains(b, "<b>Forum Geral</b>") {
 		t.Error("filtro sem janela")
 	}
 
 	// Em lote: selecionar os sem janela; sobrescrever a Sede pede confirmação.
-	b = pagina(h, "GET", "/painel/grupos-implantacao/janelas?sel=sem", sessaoAdmin, nil).Body.String()
+	b = pagina(h, "GET", "/painel/implantacao/janelas?sel=sem", sessaoAdmin, nil).Body.String()
 	if !strings.Contains(b, `value="`+fmt.Sprint(ids["FORUM GERAL"])+`" checked`) || strings.Contains(b, `value="`+sede+`" checked`) {
 		t.Errorf("selecionar os sem janela:\n%s", b)
 	}
 	lote := url.Values{"op": {"gravar"}, "predio": {sede, fmt.Sprint(ids["FORUM GERAL"])}, "dia": {"sab"}, "inicio": {"08:00"}, "fim": {"18:00"}, "fuso": {"America/Porto_Velho"}}
-	r := pagina(h, "POST", "/painel/grupos-implantacao/janelas", sessaoAdmin, lote)
+	r := pagina(h, "POST", "/painel/implantacao/janelas", sessaoAdmin, lote)
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "Janelas que serão sobrescritas") || !strings.Contains(r.Body.String(), "<td>Predio Sede</td><td>seg-sex 22:00-04:00") {
 		t.Fatalf("confirmação: %d\n%s", r.Code, r.Body.String())
 	}
@@ -125,7 +125,7 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 		t.Fatal("a confirmação gravou")
 	}
 	lote.Set("confirmar", "1")
-	if l := local(pagina(h, "POST", "/painel/grupos-implantacao/janelas", sessaoAdmin, lote)); !strings.Contains(l, "ok=lote&n=2") {
+	if l := local(pagina(h, "POST", "/painel/implantacao/janelas", sessaoAdmin, lote)); !strings.Contains(l, "ok=lote&n=2") {
 		t.Fatalf("lote: %s", l)
 	}
 	ws, _ = st.BuildingWindows(ctx)
@@ -136,13 +136,13 @@ func TestPrediosEImplantacaoPeloPainel(t *testing.T) {
 		t.Errorf("auditoria: %+v", ev)
 	}
 	// Desativar: a configuração fica e deixa de valer.
-	if l := local(pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {sede}, "op": {"desativar"}})); !strings.Contains(l, "ok=desativada") {
+	if l := local(pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {sede}, "op": {"desativar"}})); !strings.Contains(l, "ok=desativada") {
 		t.Fatalf("desativar: %s", l)
 	}
 	if ws, _ := st.BuildingWindows(ctx); ws[ids["PREDIO SEDE"]].Enabled {
 		t.Fatal("continua ativa")
 	}
-	pagina(h, "POST", "/painel/grupos-implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {sede}, "op": {"ativar"}})
+	pagina(h, "POST", "/painel/implantacao/predios/janela", sessaoAdmin, url.Values{"predio": {sede}, "op": {"ativar"}})
 }
 
 func TestCampanhaPorPredioPeloPainel(t *testing.T) {
@@ -210,7 +210,7 @@ func TestCampanhaPorPredioPeloPainel(t *testing.T) {
 		t.Fatalf("criar: %d %s\n%s", r.Code, local(r), r.Body.String())
 	}
 	c, _, _ := st.Campaign(ctx, 1)
-	if c.Scope == nil || c.Scope.Pilot == nil || c.Scope.Pilot.Kind != campaign.PilotFloor || len(c.Rings) != 0 || !c.UseWindow || !c.Wake {
+	if c.Scope == nil || c.Scope.Pilot == nil || c.Scope.Pilot.Kind != campaign.PilotFloor || !c.UseWindow || !c.Wake {
 		t.Fatalf("campanha: %+v", c)
 	}
 	ts, _ := st.CampaignTargets(ctx, 1, 0)
@@ -239,36 +239,17 @@ func TestCampanhaPorPredioPeloPainel(t *testing.T) {
 	}
 	// CSV com etapa, prédio e andar.
 	csv := pagina(h, "GET", "/painel/campanhas/1/resultado.csv", sessaoTeste, nil).Body.String()
-	if !strings.Contains(csv, "campanha;etapa;grupo_de_implantacao;predio;andar") {
+	if !strings.Contains(csv, "campanha;etapa;predio;andar") {
 		t.Errorf("CSV: %s", csv)
 	}
 }
 
-// As janelas dos grupos antigos: só o prédio sem janela e com todas as máquinas num grupo com
-// janela recebe; o ambíguo fica pendente; o que já tem janela nunca muda.
-func TestJanelasDosGruposAntigos(t *testing.T) {
-	h, st, _ := ambientePaginas(t)
-	ctx := context.Background()
-	ids := parquePorPredio(t, st)
-	w := window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: time.Hour, Location: time.UTC}
-	_ = st.SetWindow(ctx, 1, w, "t")
-	_ = st.SetWindow(ctx, 2, window.Window{Days: 1, Start: 3 * time.Hour, Duration: time.Hour, Location: time.UTC}, "t")
-	// O Fórum inteiro no grupo 1 (com janela); a Sede dividida entre o 1 e o 2.
-	if ok, _ := st.SetMachineRing(ctx, "EQ1003", 2); !ok {
-		t.Fatal("anel")
-	}
-	b := pagina(h, "GET", "/painel/grupos-implantacao/janelas-legadas", sessaoAdmin, nil).Body.String()
-	if !strings.Contains(b, "<td>Forum Geral</td><td>1</td>") || !strings.Contains(b, "<td>Predio Sede</td><td>máquinas em grupos com janelas diferentes") {
-		t.Fatalf("plano:\n%s", b)
-	}
-	if l := local(pagina(h, "POST", "/painel/grupos-implantacao/janelas-legadas", sessaoAdmin, url.Values{})); !strings.Contains(l, "ok=legadas&n=1") {
-		t.Fatalf("aplicar: %s", l)
-	}
-	ws, _ := st.BuildingWindows(ctx)
-	if len(ws) != 1 || ws[ids["FORUM GERAL"]].Window.String() != w.String() {
-		t.Fatalf("janelas: %+v", ws)
-	}
-	if b := pagina(h, "GET", "/painel/grupos-implantacao", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "1 prédio(s) têm máquinas em grupos antigos com janelas diferentes") {
-		t.Error("o aviso da pendência")
+// Os endereços antigos da página (dos grupos de implantação) levam a Prédios e implantação.
+func TestEnderecosAntigosDaImplantacao(t *testing.T) {
+	h, _, _ := ambientePaginas(t)
+	for _, antigo := range []string{"/painel/grupos-implantacao", "/painel/aneis"} {
+		if r := pagina(h, "GET", antigo, sessaoTeste, nil); r.Code != http.StatusMovedPermanently || local(r) != "/painel/implantacao" {
+			t.Errorf("%s: %d %s", antigo, r.Code, local(r))
+		}
 	}
 }

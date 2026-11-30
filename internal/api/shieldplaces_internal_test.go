@@ -34,7 +34,7 @@ func TestShieldRankingsPorLugar(t *testing.T) {
 			users = `{"users":[{"account":"EXEMPLO\\ana.souza","session":"console","active":true}]}`
 		}
 		var invID, scanID int64
-		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring, last_seen_at, last_checkin_addr, state) VALUES ($1, 1, $2, $3::inet, $4::jsonb)`, m.id, agora, m.ip, users); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at, last_checkin_addr, state) VALUES ($1, $2, $3::inet, $4::jsonb)`, m.id, agora, m.ip, users); err != nil {
 			t.Fatal(err)
 		}
 		if err := pool.QueryRow(ctx, `INSERT INTO inventory_reports (machine_id, hash, schema_version, collected_at, hostname, report) VALUES ($1, 'h', 1, $2, $3, '{}') RETURNING id`,
@@ -55,13 +55,14 @@ func TestShieldRankingsPorLugar(t *testing.T) {
 		('2001','Anexo','1'), ('2002','Anexo','1')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO ip_rings (spec, ring, updated_by) VALUES ('10.1.1.0/24', 1, 't'), ('10.1.2.0/24', 1, 't'), ('10.0.0.0/8', 1, 't')`); err != nil {
+	// Os andares por faixa de IP, de cada prédio (Configuração › Localizações).
+	if _, err := pool.Exec(ctx, `INSERT INTO floor_locations (building, spec, name, updated_by) VALUES
+		('Edifício Sede', '10.1.1.0/24', '1º andar', 't'), ('Edifício Sede', '10.1.2.0/24', '2º andar', 't'), ('Anexo', '10.0.0.0/8', 'Térreo', 't')`); err != nil {
 		t.Fatal(err)
 	}
 	pol := shield.Default()
 	pol.Enabled = true
 	pol.Ranking.MinGroup, pol.Ranking.MinRoom = 2, 2
-	pol.Ranking.FloorNames = map[string]string{"10.1.2.0/24": "2º andar"}
 	if _, err := st.SaveShieldPolicy(ctx, pol, "", "admin"); err != nil {
 		t.Fatal(err)
 	}
@@ -70,16 +71,16 @@ func TestShieldRankingsPorLugar(t *testing.T) {
 		t.Fatal(err)
 	}
 	sc, _, _ := st.ShieldScoreOf(ctx, "m3")
-	if sc.Place != (shield.Place{Building: "Edifício Sede", Room: "201", Floor: "10.1.2.0/24"}) {
-		t.Fatalf("lugar de m3 (a faixa mais específica): %+v", sc.Place)
+	if sc.Place != (shield.Place{Building: "Edifício Sede", Room: "201", Floor: "andar:2º andar"}) {
+		t.Fatalf("lugar de m3 (a faixa do prédio): %+v", sc.Place)
 	}
 	b, _ := st.ShieldRankings(ctx, shield.RankBuilding, "", 10)
 	if len(b) != 2 || b[0].Label != "Anexo" || b[1].Label != "Edifício Sede" || b[1].Sealed != 3 || b[1].Machines != 4 {
 		t.Fatalf("prédios (o Anexo, 100%%, à frente): %+v", b)
 	}
 	f, _ := st.ShieldRankings(ctx, shield.RankFloor, "", 10)
-	if len(f) != 2 || f[0].Label != "Faixa 1" || f[0].Building != "Edifício Sede" || f[1].Label != "2º andar" {
-		t.Fatalf("andares só na Sede (duas faixas), com o nome da política: %+v", f)
+	if len(f) != 2 || f[0].Label != "1º andar" || f[0].Building != "Edifício Sede" || f[1].Label != "2º andar" {
+		t.Fatalf("andares só na Sede (duas faixas), com o nome do andar: %+v", f)
 	}
 	r, _ := st.ShieldRankings(ctx, shield.RankRoom, "Edifício Sede", 10)
 	if len(r) != 2 || r[0].Label != "101" || r[1].Label != "201" || r[1].Pos != 2 {
@@ -181,10 +182,10 @@ func TestShieldRankingsPorLugar(t *testing.T) {
 	if r, _ := st.ShieldRankings(ctx, shield.RankRoom, "", 10); len(r) != 0 {
 		t.Fatalf("salas desligadas continuam: %+v", r)
 	}
-	// O cadastro físico não depende da política de ranking, lista todos os prédios do
-	// patrimônio e preserva nomes legados.
+	// O cadastro físico não depende da política de ranking e lista todos os prédios do
+	// patrimônio, com as regras de cada um.
 	view, err := a.floorLocationsView(ctx)
-	if err != nil || len(view) != 2 || view[1].Building != "Edifício Sede" || len(view[1].Rows) != 2 || view[1].Rows[1].Legacy != "2º andar" {
+	if err != nil || len(view) != 2 || view[1].Building != "Edifício Sede" || len(view[1].Rows) != 2 || view[1].Rows[1].Name != "2º andar" || view[1].Rows[1].Machines != 2 {
 		t.Fatalf("localizações detectadas: %+v, %v", view, err)
 	}
 	if err := st.SaveFloorLocations(ctx, []store.FloorLocation{

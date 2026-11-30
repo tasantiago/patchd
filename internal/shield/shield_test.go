@@ -45,7 +45,7 @@ func TestPadraoValido(t *testing.T) {
 	if p.Criteria[CritAntivirus].Enabled {
 		t.Fatal("antivírus sem evidência não pode nascer ligado")
 	}
-	if p.Ranking.Individual || !p.Ranking.Collective {
+	if p.Ranking.Individual || !p.Ranking.Buildings {
 		t.Fatal("ranking individual desligado e coletivo ligado por padrão")
 	}
 }
@@ -311,18 +311,23 @@ func TestValidacao(t *testing.T) {
 }
 
 func TestParseCompletaComPadrao(t *testing.T) {
-	p, err := Parse([]byte(`{"enabled":true,"pilot_rings":[0],"criteria":{"so":{"enabled":true,"weight":50,"mandatory":true,"grace_days":3}}}`))
+	p, err := Parse([]byte(`{"enabled":true,"pilot_buildings":[7],"criteria":{"so":{"enabled":true,"weight":50,"mandatory":true,"grace_days":3}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !p.Enabled || p.Criteria[CritOS].Weight != 50 || p.Criteria[CritThirdParty].Weight != 25 {
 		t.Fatalf("%+v", p.Criteria)
 	}
-	if !p.InScope(0) || p.InScope(1) {
+	if !p.InScope(7) || p.InScope(1) || p.InScope(0) {
 		t.Fatal("piloto")
 	}
+	q := Default()
+	q.Enabled = true
+	if !q.InScope(0) || !q.InScope(3) {
+		t.Fatal("sem piloto: o parque todo")
+	}
 	b, _ := json.Marshal(p)
-	if q, err := Parse(b); err != nil || q.Criteria[CritOS].Weight != 50 {
+	if q, err = Parse(b); err != nil || q.Criteria[CritOS].Weight != 50 {
 		t.Fatal("ida e volta", err)
 	}
 	if _, err := Parse([]byte(`{"credits":{"conforme":0.5}}`)); err == nil {

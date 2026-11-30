@@ -17,7 +17,6 @@ import (
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
-	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/ui"
 )
@@ -122,9 +121,9 @@ type countView struct {
 }
 
 type fleetRow struct {
-	ID, Short, Name, OS, State, Label, Pending, Seen, Ring string
-	Exploited                                              int
-	Reasons                                                []string
+	ID, Short, Name, OS, State, Label, Pending, Seen string
+	Exploited                                        int
+	Reasons                                          []string
 }
 
 type fleetView struct {
@@ -135,7 +134,6 @@ type fleetView struct {
 	Total       int
 	Rows        []fleetRow
 	EvaluatedAt string
-	Rings       []int // grupos de implantação oferecidos no lote (admin, Aula 11.1)
 	FilterLabel string
 	Exploited   int    // máquinas com alguma pendência explorada (Aula 11.3)
 	HTTP        int    // máquinas cujo último check-in veio sem TLS
@@ -179,8 +177,7 @@ func stateColor(s compliance.State) string {
 
 // fleetPage lista a frota com o estado de cada máquina; ?estado= filtra.
 func (a *api) fleetPage(w http.ResponseWriter, r *http.Request) {
-	v := fleetView{pageBase: a.base(r, "Parque", "frota"), Rings: allRings()}
-	fleetRingFlash(r.URL.Query(), &v.pageBase)
+	v := fleetView{pageBase: a.base(r, "Parque", "frota")}
 	filter := compliance.State(r.URL.Query().Get("estado"))
 	if filter.Rank() < len(compliance.States) {
 		v.Filter = string(filter)
@@ -220,15 +217,13 @@ func (a *api) fleetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	evaluatingNotice(&v.pageBase, fleet)
 	v.Total, v.EvaluatedAt = len(fleet.Machines), a.stamp(fleet.EvaluatedAt)
-	// O grupo de implantação de cada máquina (Aula 11.1): a avaliação não traz, a lista de máquinas traz.
+	// O canal de cada máquina: a avaliação não traz, a lista de máquinas traz.
 	summaries, err := a.store.Machines(r.Context())
 	if err != nil {
 		a.internalError(w, r, "listar máquinas", err)
 		return
 	}
-	ringOf := make(map[string]int, len(summaries))
 	for _, m := range summaries {
-		ringOf[m.ID] = m.Ring
 		if m.CheckinTLS != nil && !*m.CheckinTLS {
 			v.HTTP++
 		}
@@ -254,7 +249,7 @@ func (a *api) fleetPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Rows = append(v.Rows, fleetRow{ID: m.MachineID, Short: short(m.MachineID), Name: dash(m.Hostname), OS: dash(m.OS),
 			State: m.State, Label: compliance.State(m.State).Label(), Pending: pend, Exploited: m.Exploited,
-			Seen: ago(fleet.EvaluatedAt.Sub(m.LastSeenAt)), Reasons: m.Reasons, Ring: ringText(ringOf, m.MachineID)})
+			Seen: ago(fleet.EvaluatedAt.Sub(m.LastSeenAt)), Reasons: m.Reasons})
 	}
 	v.Shown = len(v.Rows)
 	if page, pages := pageOf(r.URL.Query().Get("pagina"), len(v.Rows), fleetPerPage); pages > 1 {
@@ -287,13 +282,6 @@ func (a *api) fleetPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "frota", v)
 }
 
-func ringText(ringOf map[string]int, id string) string {
-	if r, ok := ringOf[id]; ok {
-		return strconv.Itoa(r)
-	}
-	return "—"
-}
-
 // --- Detalhe da máquina ------------------------------------------------------------
 
 type linkView struct {
@@ -315,10 +303,8 @@ type machineView struct {
 	More                                 int
 	MinReason, MaxReason                 int
 	Jobs                                 jobTable
-	JobsOn                               bool   // o servidor tem a chave: o admin pode pedir a busca
-	Ring                                 string // "0 (piloto)", "1" (Aula 8.3)
-	RingN                                int    // o grupo de implantação em número, para o formulário (Aula 11.1)
-	Rings                                []int
+	JobsOn                               bool           // o servidor tem a chave: o admin pode pedir a busca
+	WindowBuilding                       string         // o prédio da máquina (a janela é a dele)
 	CanUpdate                            bool           // admin, chave de jobs e pendências do Linux aprovadas (Aulas 8.4 e 13.2)
 	NeedApproval                         bool           // há pendências do Linux, mas nenhuma aprovada
 	ThirdParty                           []tpMachineRow // programas de terceiros com problema (Aula 13.3)
@@ -439,11 +425,6 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	switch q := r.URL.Query(); {
 	case q.Has("restaurada"):
 		v.Flash = "Máquina devolvida ao parque; a credencial dela voltou a valer."
-	case q.Has("anel-alterado"):
-		n, _ := strconv.Atoi(q.Get("anel"))
-		v.Flash = fmt.Sprintf("Máquina no grupo de implantação %d. Os jobs já criados não mudam; campanhas em andamento usam o grupo de implantação novo nos próximos grupos que liberarem.", n)
-	case q.Get("erro") == "anel":
-		v.Error = fmt.Sprintf("Escolha um grupo de implantação de 0 a %d.", store.MaxRing)
 	case q.Get("erro") == "motivo":
 		v.Error = fmt.Sprintf("Informe o motivo da aposentadoria (de %d a %d caracteres).", minReasonLength, maxReasonLength)
 	case biosFlash(q, &v):
@@ -453,8 +434,8 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		jobFlash(q, &v.pageBase, a.panelLocation())
 	}
 	v.JobsOn = a.jobKey != nil
-	if err := a.ringView(r, id, &v); err != nil {
-		a.internalError(w, r, "ler grupo de implantação e janela", err)
+	if err := a.windowView(r, id, &v); err != nil {
+		a.internalError(w, r, "ler a janela do prédio", err)
 		return
 	}
 	if v.Admin && v.JobsOn {
@@ -721,7 +702,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
 {{if .AppleOn}}<a href="/painel/apple"{{if eq .Nav "apple"}} class="ativo" aria-current="page"{{end}}>` + ui.IcFrota + `<span class="rot">Apple Business</span></a>{{end}}
 <a href="/painel/jobs" title="Execuções" {{if eq .Nav "jobs"}}class="ativo" aria-current="page"{{end}}>` + ui.IcJobs + `<span class="rot">Execuções</span></a>
-<a href="/painel/grupos-implantacao" title="Prédios e implantação" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
+<a href="/painel/implantacao" title="Prédios e implantação" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
 <a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos aguardando a TI">{{.}}</span>{{end}}</a>
 {{if .Admin}}<a href="/painel/padronizacao" title="Padronização" {{if eq .Nav "padronizacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcConfig + `<span class="rot">Padronização</span></a>
 <details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>
@@ -776,18 +757,15 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <span><span class="muted">Avaliado em {{.EvaluatedAt}}</span> <span class="grupo-btn"><a class="btn" href="/painel/parque.csv{{.Query}}">CSV</a><a class="btn" href="/api/v1/compliance">JSON</a></span></span></div>
 <form class="busca" method="get" action="/painel/parque" role="search">{{if .Filter}}<input type="hidden" name="estado" value="{{.Filter}}">{{end}}
 <input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Nome, começo do ID ou sistema" aria-label="filtrar as máquinas da lista"><button type="submit">Filtrar</button>{{if .Q}}<a href="{{.Clear}}">Limpar</a>{{end}}</form>
-{{if .Rows}}{{if .Admin}}<form method="post" action="/painel/grupos-implantacao/maquinas">{{if .Filter}}<input type="hidden" name="estado" value="{{.Filter}}">{{end}}{{end}}<div class="tabela"><table>
-<thead><tr>{{if .Admin}}<th></th>{{end}}<th>Estado</th><th>Máquina</th><th>Nome</th><th>SO</th><th>Grupo de implantação</th><th>Pendentes</th><th>Exploradas</th><th>Último contato</th></tr></thead>
+{{if .Rows}}<div class="tabela"><table>
+<thead><tr><th>Estado</th><th>Máquina</th><th>Nome</th><th>SO</th><th>Pendentes</th><th>Exploradas</th><th>Último contato</th></tr></thead>
 <tbody>{{range .Rows}}<tr>
-{{if $.Admin}}<td><input type="checkbox" name="maquina" value="{{.ID}}" aria-label="marcar {{.Short}}"></td>{{end}}
 <td><span class="estado {{.State}}">{{.Label}}</span>{{if .Reasons}}<ul class="motivos">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>
 <td><a href="/painel/maquinas/{{.ID}}"><code>{{.Short}}</code></a></td>
-<td class="nowrap">{{.Name}}</td><td class="nowrap">{{.OS}}</td><td class="num">{{.Ring}}</td><td class="nowrap">{{.Pending}}</td>
+<td class="nowrap">{{.Name}}</td><td class="nowrap">{{.OS}}</td><td class="nowrap">{{.Pending}}</td>
 <td class="num">{{if .Exploited}}<span class="expl">{{.Exploited}}</span>{{else}}0{{end}}</td><td>{{.Seen}}</td></tr>
 {{end}}</tbody></table></div>
 {{if .Range}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Range}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}
-{{if .Admin}}<div class="lote"><label>Pôr as marcadas no grupo de implantação <select name="anel">{{range .Rings}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
-<button type="submit">Mover</button><span class="muted">0 = piloto, 1 = padrão. Os grupos numéricos valem só para as campanhas antigas; as janelas novas são por prédio, em <a href="/painel/grupos-implantacao">Prédios e implantação</a>.</span></div></form>{{end}}
 {{else if .Q}}<p class="vazio"><strong>Nenhuma máquina com "{{.Q}}"{{if .Filter}} no estado {{.FilterLabel}}{{end}}.</strong> A busca olha o nome, o começo do ID e o sistema. <a href="{{.Clear}}">Limpar a busca</a> ou procurar por IP, usuário e série no <a href="/painel/inventario">Inventário</a>.</p>
 {{else if .Filter}}<p class="vazio"><strong>Nenhuma máquina neste estado.</strong> <a href="/painel/parque">Ver todas as máquinas</a></p>
 {{else}}<p class="vazio"><strong>Nenhuma máquina no parque ainda.</strong> A primeira aparece aqui quando um agente se registrar.{{if .Admin}} O token de registro e o comando de instalação ficam em <a href="/painel/configuracao?aba=agente">Configuração › Agente</a>.{{end}}</p>{{end}}
@@ -821,8 +799,6 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{with .Retire}}<details class="excluir"><summary>Aposentar {{if eq .Offline .N}}as {{.N}} encontradas{{else}}as {{.Offline}} encontradas que estão offline{{end}}</summary><form class="lote" method="post" action="/painel/inventario/aposentar">{{if .Q}}<input type="hidden" name="q" value="{{.Q}}"><input type="hidden" name="campo" value="{{.Field}}">{{end}}{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .Firmware}}<input type="hidden" name="firmware" value="{{.Firmware}}">{{end}}{{if .Building}}<input type="hidden" name="predio" value="{{.Building}}">{{end}}<input type="hidden" name="n" value="{{.N}}">
 <input name="motivo" required minlength="3" maxlength="200" placeholder="Motivo, ex.: registro sem inventário, agente não volta" aria-label="motivo"> <button class="perigo" type="submit">Aposentar {{.Offline}}</button>
 <span class="muted">todas as do filtro que estão offline, não só as desta página; as online ficam. Saem do parque, a credencial deixa de valer e dá para restaurar em <a href="/painel/aposentadas">Aposentadas</a> (onde também se excluem de vez).</span></form></details>{{end}}
-{{with .Batch}}<form class="lote" method="post" action="/painel/inventario/grupo">{{if .Q}}<input type="hidden" name="q" value="{{.Q}}"><input type="hidden" name="campo" value="{{.Field}}">{{end}}{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .Firmware}}<input type="hidden" name="firmware" value="{{.Firmware}}">{{end}}{{if .Building}}<input type="hidden" name="predio" value="{{.Building}}">{{end}}<input type="hidden" name="n" value="{{.N}}">
-<label>Pôr {{if eq .N 1}}a máquina encontrada{{else}}as {{.N}} máquinas encontradas{{end}} no grupo de implantação <select name="anel" required><option value="" selected disabled>escolha</option>{{range .Rings}}<option value="{{.}}">{{.}}{{if eq . 0}} (piloto){{else if eq . 1}} (padrão){{end}}</option>{{end}}</select></label> <button type="submit">Mover</button> <span class="muted">todas as do filtro, não só as desta página</span></form>{{end}}
 {{if .Rows}}<div class="tabela"><table>
 <thead><tr>{{range .Cols}}<th{{if .Sort}} aria-sort="{{.Sort}}"{{end}}><a href="{{.Href}}">{{.Label}}{{if .Arrow}} {{.Arrow}}{{end}}</a></th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr>
@@ -833,7 +809,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <td>{{.Agent}}</td>
 <td>{{.IP}}{{if .IPFromCheckin}} <span class="muted" title="O agente ainda não manda as interfaces: é o endereço de onde veio o check-in.">(check-in)</span>{{end}}</td>
 <td{{if .UserAll}} title="{{.UserAll}}"{{end}}>{{.User}}{{if .UserMore}} <span class="muted">+{{.UserMore}}</span>{{end}}</td>
-<td class="nowrap">{{.Collected}}</td><td class="nowrap">{{.Seen}}</td><td>{{.Channel}}</td><td class="nowrap">{{.OS}}</td><td>{{.Category}}</td><td><code>{{.Serial}}</code></td><td{{if .BIOSMissing}} class="nivel-erro"{{end}}>{{.BIOS}}</td><td class="num">{{.Ring}}</td>
+<td class="nowrap">{{.Collected}}</td><td class="nowrap">{{.Seen}}</td><td>{{.Channel}}</td><td class="nowrap">{{.OS}}</td><td>{{.Category}}</td><td><code>{{.Serial}}</code></td><td{{if .BIOSMissing}} class="nivel-erro"{{end}}>{{.BIOS}}</td>
 </tr>{{end}}</tbody></table></div>
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>
 {{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}
@@ -899,8 +875,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{define "patch-abas"}}<nav class="abas" aria-label="abas de Patch"><a href="/painel/patch?aba=geral"{{if eq . "geral"}} class="ativa" aria-current="page"{{end}}>Visão geral</a><a href="/painel/patch"{{if eq . "so"}} class="ativa" aria-current="page"{{end}}>Sistema operacional</a><a href="/painel/patch?aba=terceiros"{{if eq . "terceiros"}} class="ativa" aria-current="page"{{end}}>Programas de terceiros</a></nav>{{end}}
 
-{{/* Automação (Aula 15.11): campanhas, jobs e grupos de implantação numa entrada só do menu, em abas. */}}
-{{define "automacao-abas"}}<nav class="abas" aria-label="abas de Automação"><a href="/painel/campanhas"{{if eq . "campanhas"}} class="ativa" aria-current="page"{{end}}>Campanhas</a><a href="/painel/jobs"{{if eq . "jobs"}} class="ativa" aria-current="page"{{end}}>Execuções</a><a href="/painel/grupos-implantacao"{{if eq . "aneis"}} class="ativa" aria-current="page"{{end}}>Prédios e implantação</a><a href="/painel/autoatendimento"{{if eq . "autoatendimento"}} class="ativa" aria-current="page"{{end}}>Pedidos de software</a>{{if or (eq . "scripts") (eq . "perguntas")}}<a href="/painel/scripts"{{if eq . "scripts"}} class="ativa" aria-current="page"{{end}}>Scripts</a><a href="/painel/perguntas"{{if eq . "perguntas"}} class="ativa" aria-current="page"{{end}}>Perguntas ao parque</a>{{end}}</nav>{{end}}
+{{/* Automação (Aula 15.11): campanhas, jobs e prédios numa entrada só do menu, em abas. */}}
+{{define "automacao-abas"}}<nav class="abas" aria-label="abas de Automação"><a href="/painel/campanhas"{{if eq . "campanhas"}} class="ativa" aria-current="page"{{end}}>Campanhas</a><a href="/painel/jobs"{{if eq . "jobs"}} class="ativa" aria-current="page"{{end}}>Execuções</a><a href="/painel/implantacao"{{if eq . "aneis"}} class="ativa" aria-current="page"{{end}}>Prédios e implantação</a><a href="/painel/autoatendimento"{{if eq . "autoatendimento"}} class="ativa" aria-current="page"{{end}}>Pedidos de software</a>{{if or (eq . "scripts") (eq . "perguntas")}}<a href="/painel/scripts"{{if eq . "scripts"}} class="ativa" aria-current="page"{{end}}>Scripts</a><a href="/painel/perguntas"{{if eq . "perguntas"}} class="ativa" aria-current="page"{{end}}>Perguntas ao parque</a>{{end}}</nav>{{end}}
 
 {{define "configuracao"}}{{template "topo" .}}
 <h1>Configuração</h1>
@@ -1158,10 +1134,10 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .Attention}}<ul class="atencao-lista">{{range .Attention}}<li class="{{.Level}}"><a href="{{.Href}}">{{.Text}}</a></li>{{end}}</ul>
 {{else}}<p class="muted">Nada pede atenção agora.</p>{{end}}</div>
 <div class="duas-col">
-<div class="card"><div class="card-cab"><h2>Por grupo de implantação</h2><a class="muted" href="/painel/grupos-implantacao">Prédios e implantação</a></div>
-{{if .Rings}}<ul class="seg-linhas empilhada">{{range .Rings}}<li><span class="seg-nome">Grupo de implantação {{.Ring}}<small>{{.Machines}} máquina(s)</small></span>{{template "segbar" .Bar}}<span class="seg-fim">{{.Pct}}% em dia</span></li>{{end}}</ul>
-{{template "estados-legenda"}}<details class="tabela-grafico"><summary>Ver em tabela</summary><div class="tabela"><table><thead><tr><th>Grupo de implantação</th><th>Máquinas</th><th>Em dia</th><th>Faltando</th><th>Reinício</th><th>Sem contato</th><th>Outros</th><th>% em dia</th></tr></thead>
-<tbody>{{range .Rings}}<tr><td>{{.Ring}}</td><td class="num">{{.Machines}}</td><td class="num">{{.OK}}</td><td class="num">{{.Missing}}</td><td class="num">{{.Reboot}}</td><td class="num">{{.Stale}}</td><td class="num">{{.NA}}</td>
+<div class="card"><div class="card-cab"><h2>Por prédio</h2><a class="muted" href="/painel/implantacao">Prédios e implantação</a></div>
+{{if .Buildings}}<ul class="seg-linhas empilhada">{{range .Buildings}}<li><span class="seg-nome">{{.Building}}<small>{{.Machines}} máquina(s)</small></span>{{template "segbar" .Bar}}<span class="seg-fim">{{.Pct}}% em dia</span></li>{{end}}</ul>
+{{template "estados-legenda"}}<details class="tabela-grafico"><summary>Ver em tabela</summary><div class="tabela"><table><thead><tr><th>Prédio</th><th>Máquinas</th><th>Em dia</th><th>Faltando</th><th>Reinício</th><th>Sem contato</th><th>Outros</th><th>% em dia</th></tr></thead>
+<tbody>{{range .Buildings}}<tr><td>{{.Building}}</td><td class="num">{{.Machines}}</td><td class="num">{{.OK}}</td><td class="num">{{.Missing}}</td><td class="num">{{.Reboot}}</td><td class="num">{{.Stale}}</td><td class="num">{{.NA}}</td>
 <td class="nowrap"><span class="barra" title="{{.Pct}}% em dia"><span class="w{{.Pct}}"></span></span> <span class="muted">{{.Pct}}%</span></td></tr>{{end}}</tbody></table></div>
 </details>
 {{else}}<p class="muted">Nenhuma máquina avaliada.</p>{{end}}</div>
@@ -1322,7 +1298,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <td class="num">{{.Installs}}</td><td class="num">{{.Problems}}</td></tr>{{end}}</tbody></table></div>
 </div>
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
-<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas as versões (opcional), ex.: testado no grupo de implantação piloto" aria-label="observação"></div>
+<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas as versões (opcional), ex.: testado no prédio piloto" aria-label="observação"></div>
 <div class="lote"><button type="submit">Aprovar {{len .Rows}} {{if eq (len .Rows) 1}}versão{{else}}versões{{end}}</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">O servidor confere cada versão de novo no clique: o que outra pessoa aprovou antes fica com a aprovação dela.</span></div>
 </div></form>
@@ -1345,7 +1321,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <tbody>{{range .Versions}}<tr><td><code>{{.Version}}</code></td>
 <td>{{range .Packages}}<div>{{.Type}} · {{.Arch}} · {{.Size}} · <code>{{.SHA}}</code> <span class="muted">{{if .File}}enviado {{.Fetched}} · {{.File}} · argumentos <code>{{.Args}}</code>{{else}}{{.Fetched}}{{end}}{{if .Signer}} · {{.Signer}}{{end}}</span></div>{{end}}</td>
 <td>{{if .Approved}}<span class="estado em_dia">aprovado</span> <span class="muted">{{.ApprovedBy}} · {{.ApprovedAt}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}{{if .CampaignHref}} <a class="btn" href="{{.CampaignHref}}">Campanha por prédio</a>{{end}}{{if .CanRevoke}}<form class="inline" method="post" action="/painel/patch/terceiros/revogar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Revogar</button></form>{{end}}
-{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no grupo de implantação piloto"><button type="submit">Aprovar</button></form>{{end}}{{end}}
+{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto"><button type="submit">Aprovar</button></form>{{end}}{{end}}
 {{if .CanDelete}}<details class="excluir"><summary>Excluir esta versão</summary><form method="post" action="/painel/patch/terceiros/excluir"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Excluir os instaladores da {{.Version}}</button> <span class="muted">dá para baixar de novo depois</span></form></details>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{with .Signer}}<div class="aviso erro"><strong>O agente vai recusar o instalador da {{.Version}} ({{.Type}}).</strong> O programa exige a assinatura de <b>{{.Required}}</b>, e o arquivo {{if .Found}}é assinado por <b>{{.Found}}</b>{{else}}não é assinado{{end}}.
 {{if .CanAdopt}}<form class="inline" method="post" action="/painel/patch/terceiros/assinante"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="sha" value="{{.AdoptSHA}}"><button type="submit">Exigir a assinatura de {{.Found}}</button></form> <span class="muted">confira antes num Windows: <code>Get-AuthenticodeSignature</code> com Status <code>Valid</code> (senão o agente recusa pela cadeia).</span>{{else if .Found}} <span class="muted">Ajuste a assinatura do programa {{if $.Custom}}em Editar{{else}}no manifesto{{end}}.</span>{{else}} <span class="muted">Marque "o instalador não é assinado" com o motivo{{if $.Custom}} em Editar{{end}}.</span>{{end}}</div>{{end}}
@@ -1461,7 +1437,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <td>{{.Severity}}</td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td><td class="num">{{.Machines}}</td></tr>{{end}}</tbody></table></div>
 </div>
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
-<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todos os itens (opcional), ex.: testado no grupo de implantação piloto em 10/10" aria-label="observação"></div>
+<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todos os itens (opcional), ex.: testado no prédio piloto em 10/10" aria-label="observação"></div>
 <div class="lote"><button type="submit">Aprovar {{.Total}} {{if .FixMode}}{{if eq .Total 1}}correção{{else}}correções{{end}}{{else}}{{if eq .Total 1}}item{{else}}itens{{end}}{{end}}</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">{{if .Digest}}No clique, o servidor refaz o filtro e só aprova se a lista for a mesma desta conferência; o que outra pessoa aprovou antes fica com a aprovação dela.{{else}}O servidor confere cada item de novo no clique: o que outra pessoa aprovou antes fica com a aprovação dela.{{end}}</span></div>
 </div></form>
@@ -1486,7 +1462,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 </div>
 <form method="post" action="/painel/patch/correcao"><input type="hidden" name="fix" value="{{.FixedIn}}"><input type="hidden" name="confirmar" value="1"><input type="hidden" name="conferido" value="{{.Digest}}">
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
-<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas (opcional), ex.: KB testado no grupo de implantação piloto em 10/10" aria-label="observação"></div>
+<div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas (opcional), ex.: KB testado no prédio piloto em 10/10" aria-label="observação"></div>
 <div class="lote"><button type="submit">Aprovar {{.Items}} {{if eq .Items 1}}CVE{{else}}CVEs{{end}} da correção</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">O servidor refaz a lista no clique e só aprova se for a mesma desta conferência.</span></div>
 </div></form>
@@ -1510,7 +1486,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .CanRevoke}}<form class="acao" method="post" action="/painel/patch/revogar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}"><button class="perigo" type="submit">Revogar aprovação</button></form>{{end}}
 {{else}}<p class="muted">Ainda não aprovado: só item aprovado entra em atualização e em campanha.</p>
 {{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/aprovar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}">
-<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no grupo de implantação piloto"><button type="submit">Aprovar</button></form>
+<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto"><button type="submit">Aprovar</button></form>
 {{else if not .Admin}}<p class="muted">Aprovar exige o perfil admin.</p>{{end}}{{end}}
 {{if not .Pending}}<p class="aviso atencao">Este item não está pendente em nenhuma máquina na avaliação de agora.</p>{{end}}
 </div></div>
@@ -1553,8 +1529,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <dt>Canal</dt><dd>{{.Channel}}</dd>{{if .Network}}
 <dt>Rede</dt><dd>{{.Network}}</dd>{{end}}{{if .RealTime}}
 <dt>Tempo real</dt><dd>{{.RealTime}}</dd>{{end}}
-{{if .Ring}}<dt>Grupo de implantação</dt><dd><a href="/painel/grupos-implantacao/{{.RingN}}">{{.Ring}}</a>{{if .Admin}} <form class="inline" method="post" action="/painel/maquinas/{{.D.MachineID}}/anel"><select name="anel" aria-label="grupo de implantação novo">{{range .Rings}}<option value="{{.}}" {{if eq . $.RingN}}selected{{end}}>{{.}}</option>{{end}}</select> <button class="sec" type="submit">Mudar de grupo de implantação</button></form>{{end}}</dd>
-<dt>Janela</dt><dd>{{if .Window}}{{.Window}}{{if .NextWindow}} · {{.NextWindow}}{{end}}{{else}}— (jobs com janela não podem ser criados para este grupo de implantação){{end}}</dd>{{end}}
+<dt>Janela</dt><dd>{{if .Window}}{{.Window}}{{if .NextWindow}} · {{.NextWindow}}{{end}} <span class="muted">(do prédio {{localNome .WindowBuilding}})</span>{{else if .WindowBuilding}}— o prédio {{localNome .WindowBuilding}} não tem janela ativa (<a href="/painel/implantacao">Prédios e implantação</a>){{else}}— sem prédio identificado no patrimônio{{end}}</dd>
 </dl></div>
 <div class="card"><div class="card-cab"><h2>Conformidade</h2></div><dl class="dados">
 <dt>Estado</dt><dd><span class="estado {{.D.State}}">{{.Label}}</span></dd>
@@ -1729,7 +1704,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .NeedApproval}}<p class="aviso atencao">Nenhuma pendência desta máquina está aprovada. Só item aprovado em <a href="/painel/patch">Patch</a> pode ser atualizado: abra o item, confira os sistemas afetados e aprove.</p>{{end}}
 {{if .CanUpdate}}<div class="lote">
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
-{{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do grupo de implantação</label>{{end}}
+{{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}
 <button type="submit">Atualizar marcados</button>
 <span class="muted">Só as aprovadas em Patch podem ser marcadas. Instala os pacotes binários das fontes marcadas pelo apt ou pelo dnf; o agente confere na busca dele antes, e o resultado vem da busca seguinte. Não reinicia a máquina.</span>
 </div></form>{{end}}
@@ -1740,14 +1715,14 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .Problem}}<p class="aviso erro">{{.Problem}}</p>{{end}}
 {{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>Atualização</th><th>Corrige até</th><th>CVEs aprovadas</th><th>Aguardando aprovação</th><th>Na busca desta máquina</th></tr></thead>
-<tbody>{{range .Rows}}<tr><td><code>KB{{.KB}}</code>{{if and $.Admin .Approved}} <a class="muted" href="{{.CampaignHref}}">campanha por grupo de implantação</a>{{end}}</td><td>{{.FixedIn}}</td><td class="num">{{.Approved}}{{if .Exploit}} <span class="expl">{{.Exploit}} explorada(s)</span>{{end}}</td>
+<tbody>{{range .Rows}}<tr><td><code>KB{{.KB}}</code>{{if and $.Admin .Approved}} <a class="muted" href="{{.CampaignHref}}">campanha por prédio</a>{{end}}</td><td>{{.FixedIn}}</td><td class="num">{{.Approved}}{{if .Exploit}} <span class="expl">{{.Exploit}} explorada(s)</span>{{end}}</td>
 <td class="num">{{if .Waiting}}<a href="{{.WaitingHref}}">{{.Waiting}}</a>{{else}}0{{end}}</td>
 <td><span class="estado {{.Class}}">{{.Label}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">Nenhuma correção do Windows pendente nesta máquina na avaliação de agora.</p>{{end}}
 {{if .Open}}<p class="muted">Instalação em aberto: <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tarefas">job {{.Open}}</a>.</p>{{end}}
 {{if .CanInstall}}<form class="lote" method="post" action="/painel/maquinas/{{$.D.MachineID}}/windows/instalar">
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
-{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do grupo de implantação</label>{{end}}
+{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}
 <button type="submit">Instalar {{range $i, $k := .Installable}}{{if $i}}, {{end}}KB{{$k}}{{end}}</button>
 <span class="muted">Instala pelo Windows Update da própria máquina, da fonte da política (WSUS), só os KBs com CVE aprovada em Patch que a busca mostra pendentes. Não reinicia: o reinício é o bloco abaixo. O resultado vem da busca seguinte.</span>
 </form>{{end}}
@@ -1775,7 +1750,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .Host.Active}}<label><input type="checkbox" name="ciente" value="1"> sei que há gente conectada ({{.Host.Active}} {{if eq .Host.Active 1}}sessão ativa{{else}}sessões ativas{{end}}) e quero reiniciar agora</label>{{end}}
 <label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}" {{if eq . 15}}selected{{end}}>{{.}} min</option>{{end}}</select></label>
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
-{{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do grupo de implantação</label>{{end}}
+{{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}
 <label><input type="radio" name="quando" value="horario"> em horário marcado:</label>
 <label>a partir de <input type="datetime-local" name="inicio" value="{{.RebootAt}}" aria-label="início do reinício"></label>
 <label>vale por <select name="validade" aria-label="por quanto tempo o pedido vale">{{range .RebootValid}}<option value="{{.Minutes}}" {{if eq .Minutes 180}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
@@ -1844,7 +1819,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
 <span class="acoes">{{if .Archived}}<a href="/painel/campanhas">← Campanhas</a>{{else}}{{if and .Admin .NFinished}}<form class="inline" method="post" action="/painel/campanhas/arquivar-encerradas"><button class="sec" type="submit" title="tiram da lista as concluídas e as canceladas; nada se perde">Arquivar as encerradas ({{.NFinished}})</button></form>{{end}}{{if .NArchived}} <a href="/painel/campanhas?arquivadas=1">Arquivadas ({{.NArchived}})</a>{{end}}{{end}}</span></div>{{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>ID</th><th>Nome</th><th>Tipo</th><th>Alvo</th><th>Etapas</th><th>Estado</th><th>Detalhe</th><th>Criada</th></tr></thead>
-<tbody>{{range .Rows}}<tr><td class="num"><a href="/painel/campanhas/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/campanhas/{{.ID}}">{{.Name}}</a></td><td>{{.Type}}</td><td>{{.Sources}}</td><td>{{if .Legacy}}<span class="muted">legada · grupos</span> <code>{{.Rings}}</code>{{else}}{{.Rings}}{{end}}</td>
+<tbody>{{range .Rows}}<tr><td class="num"><a href="/painel/campanhas/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/campanhas/{{.ID}}">{{.Name}}</a></td><td>{{.Type}}</td><td>{{.Sources}}</td><td>{{if .Legacy}}<span class="muted">antiga · grupos de implantação removidos</span> {{end}}{{.Rings}}</td>
 <td><span class="job {{.State}}">{{.Label}}</span></td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td><td class="nowrap">{{.Created}} · {{.By}}</td></tr>{{end}}</tbody></table></div>
 {{else if .Archived}}<p class="vazio"><strong>Nenhuma campanha arquivada.</strong> <a href="/painel/campanhas">Voltar às campanhas</a></p>
 {{else}}<p class="vazio"><strong>Nenhuma campanha ainda.</strong> Uma campanha leva a mesma atualização aos prédios e andares escolhidos, com piloto opcional.{{if .CanNew}} <a href="#nova">Criar a primeira</a>{{end}}</p>{{end}}</div>
@@ -1922,7 +1897,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 
 {{define "campanha"}}{{template "topo" .}}
 <p><a href="/painel/campanhas">← Campanhas</a></p>
-<h1>{{.Title}}: {{.C.Name}} <span class="job {{.State}}">{{.StateLabel}}</span>{{if .C.ArchivedAt}} <span class="muted">· arquivada</span>{{end}}{{if not .Located}} <span class="muted">· legada (grupos de implantação)</span>{{end}}</h1>
+<h1>{{.Title}}: {{.C.Name}} <span class="job {{.State}}">{{.StateLabel}}</span>{{if .C.ArchivedAt}} <span class="muted">· arquivada</span>{{end}}{{if and (not .Located) (not .C.Provider)}} <span class="muted">· antiga (grupos de implantação removidos)</span>{{end}}</h1>
 <div class="card"><dl class="dados">
 <dt>Tipo</dt><dd>{{.TypeLabel}}</dd>{{if .Located}}
 <dt>Etapas</dt><dd>{{.StagesL}}</dd>
@@ -1939,11 +1914,11 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <dt>Detalhe</dt><dd>{{if .C.Detail}}{{template "leia-mais" (leia .C.Detail)}}{{else}}—{{end}}</dd>
 {{if .C.Notes}}<dt>Liberações</dt><dd>{{range .C.Notes}}<div>{{.}}</div>{{end}}</dd>{{end}}
 <dt>Criada</dt><dd>{{.Created}} por {{.C.CreatedBy}}</dd>
-<dt>Resultado</dt><dd><a href="/painel/campanhas/{{.C.ID}}/resultado.csv">Baixar CSV</a> <span class="muted">({{if .Located}}todas as etapas, com prédio e andar{{else}}todos os grupos de implantação{{end}}, uma linha por job)</span></dd>
+<dt>Resultado</dt><dd><a href="/painel/campanhas/{{.C.ID}}/resultado.csv">Baixar CSV</a> <span class="muted">({{if .Located}}todas as etapas, com prédio e andar{{else}}todas as etapas{{end}}, uma linha por job)</span></dd>
 </dl>
 {{if or .CanPause .CanResume .CanCancel}}<div class="lote">
 {{if .CanPause}}<form method="post" action="/painel/campanhas/{{.C.ID}}/pausar"><button class="sec" type="submit">Pausar</button></form>{{end}}
-{{if .CanResume}}<form method="post" action="/painel/campanhas/{{.C.ID}}/retomar"><button type="submit">Retomar (aceita as falhas {{if .Located}}da etapa atual{{else}}do grupo de implantação atual{{end}})</button></form>{{end}}
+{{if .CanResume}}<form method="post" action="/painel/campanhas/{{.C.ID}}/retomar"><button type="submit">Retomar (aceita as falhas da etapa atual)</button></form>{{end}}
 {{if .CanCancel}}<form method="post" action="/painel/campanhas/{{.C.ID}}/cancelar"><button class="perigo" type="submit">Cancelar a campanha</button></form>{{end}}
 <span class="muted">Pausar e cancelar não desfazem jobs já entregues; cancelar cancela os pendentes.</span></div>{{end}}
 {{if or .CanArchive .CanUnarchive}}<div class="lote">
@@ -1957,7 +1932,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <thead><tr><th>Etapa</th><th>Prédio</th><th>Equip.</th><th>Concluídos</th><th>Em execução</th><th>Aguardando janela</th><th>Aguardando piloto</th><th>Adiados</th><th>Falhas</th><th>Dispensados</th><th>Sem job</th><th>Próxima janela</th></tr></thead>
 <tbody>{{range .Progress}}<tr><td>{{.Stage}}</td><td>{{.Name}}</td><td class="num">{{.Total}}</td><td class="num">{{.Done}}</td><td class="num">{{.Running}}</td><td class="num">{{.WaitWindow}}</td><td class="num">{{.WaitPilot}}</td><td class="num">{{.Postponed}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Dismissed}}</td><td class="num">{{.NoJob}}</td><td>{{.Next}}</td></tr>{{end}}</tbody></table></div>
 <p class="muted">"Sem job": a etapa foi liberada e a máquina ficou fora (o motivo está nas liberações: em dia, mudou de prédio, aposentada...).</p></div>{{end}}
-{{if .Resend}}<div class="card"><div class="card-cab"><h2>Reenviar o que não deu certo</h2><span class="muted">{{if .Located}}etapa atual{{else}}grupo de implantação atual{{end}}</span></div>
+{{if .Resend}}<div class="card"><div class="card-cab"><h2>Reenviar o que não deu certo</h2><span class="muted">etapa atual</span></div>
 <form class="limpeza" method="post" action="/painel/campanhas/{{.C.ID}}/reenviar">
 <fieldset class="escolhas"><legend>O que reenviar</legend>
 {{range .Resend}}<label class="opcao"><input type="checkbox" name="motivo" value="{{.Value}}" checked><span><b>{{.N}} job(s) {{.Label}}</b></span></label>{{end}}
@@ -1985,128 +1960,6 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{define "campanha-nao-encontrada"}}{{template "topo" .}}
 <h1>Campanha não encontrada</h1>
 <p><a href="/painel/campanhas">Voltar às campanhas</a>.</p>
-{{template "fim"}}{{end}}
-
-{{define "grupo-abas"}}<nav class="abas" aria-label="abas do grupo"><a href="{{index .TabHrefs "maquinas"}}"{{if eq .Tab "maquinas"}} class="ativa" aria-current="page"{{end}}>Máquinas ({{.Machines}})</a>{{if .Admin}}<a href="{{index .TabHrefs "adicionar"}}"{{if eq .Tab "adicionar"}} class="ativa" aria-current="page"{{end}}>Adicionar</a><a href="{{index .TabHrefs "colar"}}"{{if eq .Tab "colar"}} class="ativa" aria-current="page"{{end}}>Colar lista</a>{{end}}<a href="{{index .TabHrefs "regras"}}"{{if eq .Tab "regras"}} class="ativa" aria-current="page"{{end}}>Regras e janela</a></nav>{{end}}
-
-{{define "grupo-filtro"}}<form class="busca" method="get" action="/painel/grupos-implantacao/{{.Ring}}">{{if ne .Tab "maquinas"}}<input type="hidden" name="aba" value="{{.Tab}}">{{end}}
-<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Nome, IP, tombo ou faixa (10.1.2.0/24)" aria-label="buscar máquina">
-{{if .Buildings}}<select name="predio" aria-label="prédio">{{range .Buildings}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-{{if eq .Tab "maquinas"}}<select name="como" aria-label="como entrou">{{range .Origins}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{else}}<select name="de" aria-label="grupo atual">{{range .Froms}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-<button type="submit">Buscar</button>{{if .HasFilter}} <a href="{{.ClearHref}}">Limpar</a>{{end}}</form>{{end}}
-
-{{define "grupo"}}{{template "topo" .}}
-<p><a href="/painel/grupos-implantacao">← Prédios e implantação</a> <span class="muted">· grupo de implantação legado (campanhas antigas)</span></p>
-<h1>Grupo de implantação <span class="muted">› {{.Label}}</span></h1>
-<p class="muted">{{.Machines}} máquina(s){{if .Pinned}} · {{.Pinned}} movida(s) à mão{{end}}{{if .Conflicts}} · <span class="v-laranja">{{.Conflicts}} com regras em conflito</span>{{end}} · {{if .HasWindow}}janela {{.Window}}, próxima {{.Next}}{{else}}sem janela{{end}}</p>
-{{template "grupo-abas" .}}
-{{if eq .Tab "maquinas"}}<div class="card"><div class="card-cab"><h2>Máquinas do grupo</h2><span class="muted">"Como entrou": à mão (fica mesmo com regra), pelo prédio, pela faixa de IP, ou sem regra</span></div>
-{{template "grupo-filtro" .}}
-{{if .Rows}}{{if .Admin}}<form method="post" action="/painel/grupos-implantacao/mover"><input type="hidden" name="volta" value="{{.Ring}}"><input type="hidden" name="aba" value="maquinas">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}{{end}}
-<div class="tabela"><table>
-<thead><tr>{{if .Admin}}<th class="col-lote">Lote</th>{{end}}<th>Máquina</th><th>Local</th><th>IP</th><th>Sistema</th><th>Último contato</th><th>Como entrou</th></tr></thead>
-<tbody>{{range .Rows}}<tr>{{if $.Admin}}<td class="col-lote"><input type="checkbox" name="sel" value="{{.ID}}" aria-label="marcar {{.Name}}"></td>{{end}}<td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.Local}}</td><td><code>{{.IP}}</code></td><td>{{.OS}}</td><td>{{.LastSeen}}</td>
-<td><span class="estado {{.Origin.Class}}">{{.Origin.Label}}</span>{{if .Origin.Conflict}}<div class="muted nota v-laranja">{{.Origin.Conflict}}</div>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if .Admin}}<div class="lote"><label>Mover para <select name="destino">{{range .Targets}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
-<button type="submit">Conferir marcadas</button><button class="sec" type="submit" name="filtro" value="1">Conferir todas as {{.Found}}{{if .HasFilter}} do filtro{{end}}</button>
-<button class="sec" type="submit" formaction="/painel/grupos-implantacao/devolver">Devolver marcadas às regras</button>
-<span class="muted">Nada muda antes da conferência. "Devolver às regras" tira o "à mão": o prédio ou a faixa valem de novo.</span></div></form>{{end}}
-<nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next2}}<a href="{{.Next2}}">próxima ›</a>{{end}}</nav>
-{{else}}<p class="muted">Nenhuma máquina{{if .HasFilter}} com esse filtro{{else}} neste grupo{{end}}.</p>{{end}}</div>
-{{else if eq .Tab "adicionar"}}<div class="card"><div class="card-cab"><h2>Adicionar ao grupo {{.Label}}</h2><span class="muted">máquinas de outros grupos</span></div>
-{{template "grupo-filtro" .}}
-{{if .Rows}}<form method="post" action="/painel/grupos-implantacao/mover"><input type="hidden" name="volta" value="{{.Ring}}"><input type="hidden" name="aba" value="adicionar"><input type="hidden" name="destino" value="{{.Ring}}">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
-<div class="tabela"><table>
-<thead><tr><th class="col-lote">Lote</th><th>Máquina</th><th>Grupo atual</th><th>Local</th><th>IP</th><th>Sistema</th><th>Último contato</th></tr></thead>
-<tbody>{{range .Rows}}<tr><td class="col-lote"><input type="checkbox" name="sel" value="{{.ID}}" aria-label="marcar {{.Name}}"></td><td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.Group}}</td><td>{{.Local}}</td><td><code>{{.IP}}</code></td><td>{{.OS}}</td><td>{{.LastSeen}}</td></tr>{{end}}</tbody></table></div>
-<div class="lote"><button type="submit">Conferir marcadas</button><button class="sec" type="submit" name="filtro" value="1">Conferir todas as {{.Found}}{{if .HasFilter}} do filtro{{end}}</button>
-<span class="muted">A conferência mostra de que grupos elas saem. Até {{.MaxBatch}} por lote.</span></div></form>
-<nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next2}}<a href="{{.Next2}}">próxima ›</a>{{end}}</nav>
-{{else}}<p class="muted">Nenhuma máquina de outro grupo{{if .HasFilter}} com esse filtro{{end}}.</p>{{end}}</div>
-{{else if eq .Tab "colar"}}<div class="card"><div class="card-cab"><h2>Colar lista</h2><span class="muted">um por linha: nome, IP ou tombo</span></div>
-<p class="muted">Cole direto da planilha: vale a primeira coluna de cada linha, o nome com ou sem o domínio (<code>EQ077001</code>, <code>eq077001.exemplo.local</code>), o IP ou o tombo (<code>77001</code>). O servidor mostra o que achou, o que não achou (com nomes parecidos) e o que é ambíguo, antes de mover. Até {{.MaxPaste}} linhas.</p>
-<form method="post" action="/painel/grupos-implantacao/colar"><input type="hidden" name="destino" value="{{.Ring}}">
-<textarea name="lista" rows="12" required aria-label="lista de máquinas" placeholder="EQ077001&#10;EQ077002&#10;10.1.2.33&#10;77010"></textarea>
-<div class="lote"><button type="submit">Procurar as máquinas</button><span class="muted">Nada muda antes da conferência.</span></div></form></div>
-{{else}}{{template "grupo-regras" .}}{{end}}
-{{template "fim"}}{{end}}
-
-{{define "grupo-regras"}}<div class="card" id="nome"><div class="card-cab"><h2>Nome</h2><span class="muted">só para reconhecer o grupo; campanhas e jobs usam o número</span></div>
-{{if .Admin}}<form class="grade" method="post" action="/painel/grupos-implantacao/nome"><input type="hidden" name="anel" value="{{.Ring}}">
-<label for="nome-grupo">Nome do grupo {{.Ring}}</label><input id="nome-grupo" name="nome" value="{{.Name}}" maxlength="{{.MaxName}}" placeholder="ex.: Piloto TI, Fórum Cível">
-<span></span><span><button type="submit">Gravar nome</button> <span class="muted">vazio apaga o nome</span></span></form>{{else}}<p>{{if .Name}}{{.Name}}{{else}}<span class="muted">sem nome</span>{{end}}</p>{{end}}</div>
-<div class="card" id="predios"><div class="card-cab"><h2>Prédios</h2><span class="muted">do patrimônio (Configuração › Patrimônio)</span></div>
-<p class="muted">As máquinas de um prédio ligado vão para este grupo: ao gravar, a cada importação do patrimônio e no primeiro inventário de uma máquina nova. O prédio vence a faixa de IP; quem foi movido à mão fica onde está.</p>
-{{if .BuildingRows}}<div class="tabela"><table>
-<thead><tr><th>Prédio</th><th>Máquinas no prédio</th><th>No grupo</th><th>Movidas à mão</th><th>Definido por</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
-<tbody>{{range .BuildingRows}}<tr><td>{{localNome .Building}}{{if .Missing}} <span class="muted">fora do patrimônio atual</span>{{end}}</td><td class="num">{{.Machines}}</td><td class="num">{{.InRing}}</td><td class="num">{{.Pinned}}</td><td>{{.By}} · {{.Updated}}</td>
-{{if $.Admin}}<td>{{if .Pinned}}<form class="inline" method="post" action="/painel/grupos-implantacao/predio/excecoes"><input type="hidden" name="predio" value="{{.Building}}"><button class="sec" type="submit">Devolver as {{.Pinned}} ao grupo</button></form> {{end}}<form class="inline" method="post" action="/painel/grupos-implantacao/predio/remover"><input type="hidden" name="predio" value="{{.Building}}"><button class="perigo" type="submit">Remover</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">Nenhum prédio ligado a este grupo.</p>{{end}}
-{{if .Admin}}{{if .BuildingOpts}}<form class="grade" method="post" action="/painel/grupos-implantacao/predio"><input type="hidden" name="anel" value="{{.Ring}}">
-<label for="predio">Ligar o prédio</label><select id="predio" name="predio" required>{{range .BuildingOpts}}<option value="{{.Name}}">{{localNome .Name}} · {{.Machines}} máquina(s){{if ge .Ring 0}} · hoje ligado ao grupo {{.Ring}}{{end}}</option>{{end}}</select>
-<span></span><label><input type="checkbox" name="excecoes" value="1"> Incluir as máquinas do prédio movidas à mão</label>
-<span></span><span><button type="submit">Conferir</button> <span class="muted">a próxima tela diz quantas máquinas mudam</span></span>
-</form>{{else if not .HasAssets}}<p class="muted">Importe o CSV do patrimônio em <a href="/painel/configuracao?aba=patrimonio">Configuração › Patrimônio</a> para ligar prédios.</p>{{end}}{{end}}</div>
-<div class="card" id="faixas"><div class="card-cab"><h2>Faixas de IP</h2><span class="muted">pelos IPs das placas e do check-in</span></div>
-<p class="muted">As máquinas com algum IP na faixa vão para este grupo, em até 5 minutos depois do check-in. Entre duas faixas, vale a menor; duas do mesmo tamanho que dizem grupos diferentes são conflito, e a máquina fica onde está.</p>
-{{if .IPRows}}<div class="tabela"><table>
-<thead><tr><th>Faixa</th><th>De – até</th><th>Máquinas na faixa</th><th>No grupo</th><th>Movidas à mão</th><th>Definida por</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
-<tbody>{{range .IPRows}}<tr><td><code>{{.Spec}}</code></td><td><code>{{.Range}}</code></td><td class="num">{{.Machines}}</td><td class="num">{{.InRing}}</td><td class="num">{{.Pinned}}</td><td>{{.By}} · {{.Updated}}</td>
-{{if $.Admin}}<td><form class="inline" method="post" action="/painel/grupos-implantacao/faixa/remover"><input type="hidden" name="id" value="{{.ID}}"><button class="perigo" type="submit">Remover</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">Nenhuma faixa ligada a este grupo.</p>{{end}}
-{{if .Admin}}<form class="grade" method="post" action="/painel/grupos-implantacao/faixa"><input type="hidden" name="anel" value="{{.Ring}}">
-<label for="faixa">Ligar a faixa</label><input id="faixa" name="faixa" required maxlength="64" placeholder="10.1.2.0/24, 10.1.2.10-50 ou 10.1.*">
-<span></span><label><input type="checkbox" name="excecoes" value="1"> Incluir as máquinas da faixa movidas à mão</label>
-<span></span><span><button type="submit">Conferir</button> <span class="muted">a próxima tela diz quantas máquinas mudam</span></span>
-</form>{{end}}</div>
-<div class="card" id="janela"><div class="card-cab"><h2>Janela de manutenção</h2><span class="muted">{{if .HasWindow}}{{.Window}} · próxima {{.Next}} · {{.WindowBy}}{{else}}sem janela{{end}}</span></div>
-<p class="muted">Quando os jobs "na janela" deste grupo podem rodar. Uma janela que passa da meia-noite pertence ao dia em que começa (sex 22:00 por 6 h termina sábado às 04:00). Os jobs já criados mantêm a janela que levam assinada.</p>
-{{if .Admin}}{{if .HasWindow}}<form class="inline" method="post" action="/painel/grupos-implantacao/{{.Ring}}/remover-janela"><button class="perigo" type="submit">Remover janela</button></form>{{end}}
-<form class="grade" method="post" action="/painel/grupos-implantacao/janela"><input type="hidden" name="anel" value="{{.Ring}}">
-<span>Dias</span><span class="dias">{{range .Days}}<label><input type="checkbox" name="dia" value="{{.Value}}"> {{.Label}}</label>{{end}}</span>
-<label for="inicio">Início</label><input id="inicio" name="inicio" type="time" required value="12:00">
-<label for="duracao">Duração</label><select id="duracao" name="duracao">{{range .Durations}}<option value="{{.Minutes}}" {{if eq .Minutes 120}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-<label for="fuso">Fuso</label><input id="fuso" name="fuso" type="text" required maxlength="64" value="{{.Timezone}}" placeholder="America/Porto_Velho">
-<span></span><span><button type="submit">Gravar janela</button></span>
-</form>{{end}}</div>{{end}}
-
-{{define "grupo-mover"}}{{template "topo" .}}
-<p><a href="{{.Back}}">← Voltar</a></p>
-<h1>Mover para o grupo {{.DestLabel}} <span class="muted">› conferência</span></h1>
-<p class="aviso atencao">{{len .IDs}} máquina(s) vão para o grupo {{.DestLabel}}: {{range $i, $f := .From}}{{if $i}}, {{end}}{{$f.N}} saem do grupo {{$f.Label}}{{end}}.{{if .Already}} {{.Already}} já estavam nele.{{end}}{{if .Unknown}} {{.Unknown}} não estão mais no parque.{{end}}</p>
-{{if .FilterTotal}}<p class="aviso atencao">O filtro tem {{.FilterTotal}} máquinas; este lote leva as {{.Max}} primeiras, por nome.</p>{{end}}
-{{if .PinnedNote}}<p class="muted">Algumas têm regra (prédio ou faixa) que diz outro grupo. Movidas assim, passam a ser "à mão" e ficam neste grupo até alguém devolvê-las às regras.</p>{{else}}<p class="muted">Movidas assim, passam a ser "à mão": nenhuma regra de prédio ou faixa as tira deste grupo.</p>{{end}}
-<form method="post" action="/painel/grupos-implantacao/mover"><input type="hidden" name="confirmar" value="1"><input type="hidden" name="destino" value="{{.Dest}}"><input type="hidden" name="volta" value="{{.BackRing}}"><input type="hidden" name="aba" value="{{.BackTab}}">{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
-<div class="card"><div class="card-cab"><h2>Máquinas</h2><span class="muted">{{len .IDs}}</span></div>
-<p>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}{{if .More}} e mais {{.More}}{{end}}.</p>
-<div class="lote"><button type="submit">Mover {{len .IDs}} máquina(s)</button><a class="btn" href="{{.Back}}">Voltar sem mover</a></div></div></form>
-{{template "fim"}}{{end}}
-
-{{define "grupo-colar"}}{{template "topo" .}}
-<p><a href="{{.Back}}">← Colar lista</a></p>
-<h1>Colar lista no grupo {{.DestLabel}} <span class="muted">› o que foi achado</span></h1>
-<p class="aviso {{if .Found}}atencao{{else}}erro{{end}}">{{.Lines}} linha(s): {{len .Found}} máquina(s) para mover{{if .Already}}, {{len .Already}} já no grupo{{end}}{{if .Missing}}, {{len .Missing}} não achada(s){{end}}{{if .Ambiguous}}, {{len .Ambiguous}} ambígua(s){{end}}{{if .Repeated}}, {{.Repeated}} repetida(s){{end}}.</p>
-{{if .Found}}<form method="post" action="/painel/grupos-implantacao/mover"><input type="hidden" name="destino" value="{{.Dest}}"><input type="hidden" name="volta" value="{{.Dest}}"><input type="hidden" name="aba" value="maquinas">{{range .IDs}}<input type="hidden" name="sel" value="{{.}}">{{end}}
-<div class="card"><div class="card-cab"><h2>Achadas</h2><span class="muted">{{len .Found}}</span></div><div class="tabela"><table>
-<thead><tr><th>Linha</th><th>Colado</th><th>Máquina</th><th>Achada pelo</th><th>Grupo atual</th></tr></thead>
-<tbody>{{range .Found}}<tr><td class="num">{{.Line}}</td><td><code>{{.Token}}</code></td><td>{{.Name}}</td><td>{{.How}}</td><td>{{.Group}}</td></tr>{{end}}</tbody></table></div>
-<div class="lote"><button type="submit">Conferir a mudança</button><a class="btn" href="{{.Back}}">Voltar</a></div></div></form>{{end}}
-{{if .Missing}}<div class="card"><div class="card-cab"><h2>Não achadas</h2><span class="muted">{{len .Missing}}</span></div><div class="tabela"><table>
-<thead><tr><th>Linha</th><th>Colado</th><th>Nomes parecidos</th></tr></thead>
-<tbody>{{range .Missing}}<tr><td class="num">{{.Line}}</td><td><code>{{.Token}}</code></td><td>{{range $i, $n := .Similar}}{{if $i}}, {{end}}{{$n}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-{{if .Ambiguous}}<div class="card"><div class="card-cab"><h2>Ambíguas</h2><span class="muted">acham mais de uma máquina; cole o nome completo</span></div><div class="tabela"><table>
-<thead><tr><th>Linha</th><th>Colado</th><th>Máquinas</th></tr></thead>
-<tbody>{{range .Ambiguous}}<tr><td class="num">{{.Line}}</td><td><code>{{.Token}}</code></td><td>{{range $i, $n := .Similar}}{{if $i}}, {{end}}{{$n}}{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-{{if .Already}}<div class="card"><div class="card-cab"><h2>Já no grupo</h2><span class="muted">{{len .Already}}</span></div><p>{{range $i, $r := .Already}}{{if $i}}, {{end}}{{$r.Name}}{{end}}.</p></div>{{end}}
-{{template "fim"}}{{end}}
-
-{{define "grupo-regra"}}{{template "topo" .}}
-<p><a href="{{.Back}}">← Regras do grupo</a></p>
-<h1>{{if eq .Kind "predio"}}Ligar o prédio{{else}}Ligar a faixa{{end}} ao grupo {{.Label}} <span class="muted">› conferência</span></h1>
-<p class="aviso atencao">{{if eq .Kind "predio"}}O prédio <strong>{{.Rule}}</strong>{{else}}A faixa <code>{{.Rule}}</code> ({{.RangeText}}){{end}} pega {{.Matched}} máquina(s). {{if .Move}}{{.Move}} vão para o grupo {{.Label}}: {{range $i, $f := .From}}{{if $i}}, {{end}}{{$f.N}} do grupo {{$f.Label}}{{end}}.{{else}}Nenhuma muda de grupo agora.{{end}}</p>
-<ul class="muted">{{if .Already}}<li>{{.Already}} já estão no grupo.</li>{{end}}{{if .PinnedStay}}<li>{{.PinnedStay}} movida(s) à mão ficam onde estão{{if not .Excecoes}} (marque "incluir as movidas à mão" para trazê-las){{end}}.</li>{{end}}{{if .OtherRule}}<li>{{.OtherRule}} ficam por outra regra mais forte (o prédio vence a faixa; a faixa menor vence a maior).</li>{{end}}{{if .Conflicts}}<li class="v-laranja">{{.Conflicts}} com regras em conflito: a página do grupo mostra quais.</li>{{end}}<li>Máquinas que chegarem depois {{if eq .Kind "predio"}}entram no primeiro inventário{{else}}entram em até 5 minutos{{end}}.</li></ul>
-<form method="post" action="{{.Action}}"><input type="hidden" name="confirmar" value="1">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
-<div class="lote"><button type="submit">Gravar a regra</button><a class="btn" href="{{.Back}}">Voltar sem gravar</a></div></form>
 {{template "fim"}}{{end}}
 
 {{define "segbar"}}<div class="seg seg-{{.Size}} w{{.W}}" role="group" aria-label="{{.Label}}">{{range .Parts}}{{if .Href}}<a class="seg-p {{.Class}} w{{.W}}" href="{{.Href}}">{{else}}<span class="seg-p {{.Class}} w{{.W}}" tabindex="0">{{end}}{{if .Inline}}<span class="seg-rot">{{.Pct}}%</span>{{end}}<span class="seg-dica dica-{{.Align}}" role="tooltip">{{.Tip}}</span>{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</div>{{end}}
@@ -2178,14 +2031,14 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{define "perguntas"}}{{template "topo" .}}
 <h1>Automação <span class="muted">› Perguntas ao parque</span></h1>
 {{template "automacao-abas" "perguntas"}}
-<p class="muted">Uma pergunta de um catálogo fechado (só leitura) a todas as máquinas, ou a um grupo de implantação; as respostas chegam agrupadas. {{if .ChannelOn}}<strong>{{.Connected}}</strong> máquina(s) no canal em tempo real agora: essas respondem em segundos; as outras, no próximo check-in (a pergunta vale 1 h).{{else}}O canal em tempo real está desligado (Configuração › Parâmetros › Agentes): as máquinas respondem no próximo check-in (a pergunta vale 1 h).{{end}}</p>
+<p class="muted">Uma pergunta de um catálogo fechado (só leitura) a todas as máquinas, ou às de um prédio; as respostas chegam agrupadas. {{if .ChannelOn}}<strong>{{.Connected}}</strong> máquina(s) no canal em tempo real agora: essas respondem em segundos; as outras, no próximo check-in (a pergunta vale 1 h).{{else}}O canal em tempo real está desligado (Configuração › Parâmetros › Agentes): as máquinas respondem no próximo check-in (a pergunta vale 1 h).{{end}}</p>
 {{if .CanAsk}}<section class="card"><div class="card-cab"><h2>Nova pergunta</h2></div>
 <form class="formulario pergunta" method="post" action="/painel/perguntas">
 <div class="campo"><label for="sensor">O que perguntar</label><select id="sensor" name="sensor">{{range .Groups}}<optgroup label="{{.Label}}">{{range .Options}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup>{{end}}</select></div>
 <div class="campo"><label for="arg">Sobre o quê</label><input id="arg" name="arg" type="text" maxlength="300" value="{{.Arg}}" autocomplete="off" spellcheck="false">
 {{range .Sensors}}<small class="muted dica dica-{{.Value}}"><b>{{.Label}}</b> {{.Hint}}{{if .Examples}} Ex.: {{range $i, $e := .Examples}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}.{{end}}</small>{{end}}</div>
 <div class="campo so-registro"><label for="nome">Nome do valor <span class="muted">(só na pergunta de registro)</span></label><input id="nome" name="nome" type="text" maxlength="128" value="{{.Name}}" autocomplete="off" spellcheck="false"><small class="muted">Vazio: o valor padrão da chave.</small></div>
-<div class="campo"><label for="alvo">Para</label><select id="alvo" name="alvo"><option value="todas">todas as máquinas</option>{{range .Rings}}{{if .Machines}}<option value="{{.Ring}}">{{.Label}} · {{.Machines}} máq.</option>{{end}}{{end}}</select></div>
+<div class="campo"><label for="alvo">Para</label><select id="alvo" name="alvo"><option value="todas">todas as máquinas</option>{{range .Targets}}<option value="{{.Value}}">{{.Label}} · {{.Machines}} máq.</option>{{end}}</select></div>
 <p class="acoes"><button type="submit">Perguntar</button> <span class="muted">Só leitura: nada muda nas máquinas. Valores de registro com nome de senha voltam ocultos.</span></p>
 <p class="muted nota so-usuario">As perguntas sobre cada usuário mostram o que as pessoas instalaram ou guardaram no perfil delas: faça com um motivo (um pedido da segurança, uma auditoria) e guarde o resultado com o mesmo cuidado. A pergunta e a exportação ficam na trilha de auditoria.</p>
 </form></section>{{else}}<p class="aviso atencao">O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE): as perguntas vão assinadas, como os jobs.</p>{{end}}
@@ -2285,7 +2138,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <p class="muted">Quem tem senha na BIOS fora da guarda aparece em "não dá agora": a alteração precisa da senha em uso, então essas máquinas passam antes pela senha em lote. Na linha da senha, "aguardando" são as gravações a caminho.</p>
 <h3>Montar um lote</h3>
 <form id="padrao-filtro" class="grade" method="get" action="/painel/bios/padrao">
-<label for="padrao-grupo">Grupo de implantação</label><select id="padrao-grupo" name="grupo">{{range .Rings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<label for="padrao-predio">Prédio</label><select id="padrao-predio" name="predio">{{range .Buildings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="padrao-limite">Tamanho do lote</label><select id="padrao-limite" name="limite">{{range .Sizes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <span></span><span><button type="submit">Ver as máquinas do lote</button> <span class="muted">Nada é enviado neste passo. Comece por 1 máquina de cada modelo e confira na frente dela.</span></span>
 </form>
@@ -2296,8 +2149,8 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{range .Mapping}}<tr><td>{{.Vendor}}</td><td><b>{{.Title}}</b>{{if ne .Title .Name}}<br><small class="muted">na BIOS: {{.Name}}</small>{{end}}</td><td>{{.FromText}}{{if ne .FromText .From}}<br><small class="muted">{{.From}}</small>{{end}}</td><td><b>{{.ToText}}</b>{{if ne .ToText .To}}<br><small class="muted">{{.To}}</small>{{end}}</td><td class="num">{{.N}}</td></tr>{{end}}
 </tbody></table></div>
 <h3>As máquinas</h3>
-<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Grupo</th><th>Alterações</th></tr></thead><tbody>
-{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Ring}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td></tr>{{end}}
+<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Alterações</th></tr></thead><tbody>
+{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{if .More}}<p class="muted">e mais {{.More}} máquina(s), na ordem do nome.</p>{{end}}
 <h3>Confirmar o lote</h3>
@@ -2309,8 +2162,8 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{else}}<p class="muted">Nenhuma máquina a corrigir nos objetivos e no grupo escolhidos.</p>{{end}}
 </div>{{end}}
 {{if .Listing}}<div class="card" id="lista"><div class="card-cab"><h2>{{.Listing}}</h2><span class="muted"><a href="/painel/bios/padrao">fechar a lista</a></span></div>
-{{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Grupo</th><th>Na BIOS</th><th>Detalhe</th></tr></thead><tbody>
-{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Ring}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{else}}—{{end}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
+{{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Na BIOS</th><th>Detalhe</th></tr></thead><tbody>
+{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=bios">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{range $i, $c := .Changes}}{{if $i}}<br>{{end}}{{$c}}{{else}}—{{end}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
 </tbody></table></div>{{if .ListMore}}<p class="muted">e mais {{.ListMore}} máquina(s).</p>{{end}}
 {{else}}<p class="muted">Nenhuma máquina nesta situação.</p>{{end}}
 </div>{{end}}
@@ -2330,15 +2183,15 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 </tbody></table></div>
 <h3>Montar um lote</h3>
 <form id="lote-filtro" class="grade" method="get" action="/painel/bios/lote">
-<label for="lote-grupo">Grupo de implantação</label><select id="lote-grupo" name="grupo">{{range .Rings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<label for="lote-predio">Prédio</label><select id="lote-predio" name="predio">{{range .Buildings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="lote-limite">Tamanho do lote</label><select id="lote-limite" name="limite">{{range .Sizes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <span>Falhas</span><fieldset class="escolhas"><label class="opcao"><input type="checkbox" name="falhas" value="1"{{if .Failed}} checked{{end}}><span><b>Incluir as máquinas em que a última tentativa falhou</b><small>{{.FailedCount}} máquina(s) agora. As sem senha tentam de novo; as com senha, só com outra senha digitada na conferência. Com {{.MaxFailures}} falhas em 24 horas a máquina sai dos lotes: senha errada repetida trava a BIOS até reiniciar.</small></span></label></fieldset>
 <span></span><span><button type="submit">Ver as máquinas do lote</button> <span class="muted">Nada é enviado neste passo. Comece por 1 máquina e confira na frente dela antes de seguir.</span></span>
 </form>
 </div>
 {{if .Chosen}}<div class="card" id="conferencia"><div class="card-cab"><h2>Conferência</h2><span class="muted">{{.Selected}} máquina(s) neste lote</span></div>
-{{if .Preview}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Grupo</th><th>Situação</th><th>Senha atual usada</th></tr></thead><tbody>
-{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</td><td>{{.Vendor}}</td><td>{{.Ring}}</td><td>{{.Situation}}</td><td{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Current}}</td></tr>{{end}}
+{{if .Preview}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Situação</th><th>Senha atual usada</th></tr></thead><tbody>
+{{range .Preview}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{.Situation}}</td><td{{if .Level}} class="nivel-{{.Level}}"{{end}}>{{.Current}}</td></tr>{{end}}
 </tbody></table></div>
 {{if .More}}<p class="muted">e mais {{.More}} máquina(s), na ordem do nome.</p>{{end}}
 <h3>Confirmar o lote</h3>
@@ -2352,8 +2205,8 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{else}}<p class="muted">Nenhuma máquina nas situações e no grupo escolhidos.</p>{{end}}
 </div>{{end}}
 {{if .Listing}}<div class="card" id="lista"><div class="card-cab"><h2>{{.Listing}}</h2><span class="muted"><a href="/painel/bios/lote">fechar a lista</a></span></div>
-{{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Grupo</th><th>Detalhe</th></tr></thead><tbody>
-{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Ring}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
+{{if .ListRows}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Fabricante</th><th>Prédio</th><th>Detalhe</th></tr></thead><tbody>
+{{range .ListRows}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=hardware">{{.Name}}</a></td><td>{{.Vendor}}</td><td>{{.Building}}</td><td>{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td></tr>{{end}}
 </tbody></table></div>{{if .ListMore}}<p class="muted">e mais {{.ListMore}} máquina(s).</p>{{end}}
 {{else}}<p class="muted">Nenhuma máquina nesta situação.</p>{{end}}
 </div>{{end}}
@@ -2438,9 +2291,9 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <p class="muted">Salvar não executa nada. Ao executar, os valores acima valem apenas para os jobs criados; salve primeiro se quiser reutilizá-los.</p>
 <p class="muted">Marque as máquinas. O script roda com a conta do agente (SYSTEM no Windows, root no Linux), no próximo check-in de cada uma.</p>
 {{if $.Machines}}<div class="tabela"><table>
-<thead><tr><th></th><th>Máquina</th><th>Sistema</th><th>Grupo de implantação</th><th>Último contato</th></tr></thead>
+<thead><tr><th></th><th>Máquina</th><th>Sistema</th><th>Prédio</th><th>Último contato</th></tr></thead>
 <tbody>{{range $.Machines}}<tr><td><input type="checkbox" name="maquina" value="{{.ID}}" aria-label="{{.Name}}"></td>
-<td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.OS}}</td><td>{{.Ring}}</td><td>{{.LastSeen}}</td></tr>{{end}}</tbody></table></div>
+<td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.OS}}</td><td>{{.Building}}</td><td>{{.LastSeen}}</td></tr>{{end}}</tbody></table></div>
 <p class="mt"><button type="submit"{{if $.NoJobKey}} disabled{{end}}>Executar nas máquinas marcadas</button></p>
 {{else}}<p class="muted">Nenhuma máquina do sistema deste bundle no inventário.</p>{{end}}
 </form></div>{{end}}

@@ -22,8 +22,8 @@ import (
 // maxDeleteBatch: quantas aposentadas uma exclusão leva.
 const maxDeleteBatch = 500
 
-// equipRetireAction: POST /painel/inventario/aposentar. O filtro vem do formulário, como no
-// lote do grupo de implantação; o servidor refaz a lista e confere a contagem que o admin viu.
+// equipRetireAction: POST /painel/inventario/aposentar. O filtro vem do formulário (o mesmo
+// da lista); o servidor refaz a lista e confere a contagem que o admin viu.
 func (a *api) equipRetireAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	_ = r.ParseForm()
 	q := parseEquipQuery(r.PostForm)

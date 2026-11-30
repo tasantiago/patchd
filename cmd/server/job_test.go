@@ -13,6 +13,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/window"
 )
 
 func TestJobKeygenECreate(t *testing.T) {
@@ -105,6 +106,32 @@ func TestJobKeygenECreate(t *testing.T) {
 	_, o, _ = roda("list", "-machine", "60ef")
 	if !strings.Contains(o, "2   60ef97e4  rescan  cancelado") || !strings.Contains(o, "1   60ef97e4  rescan  entregue") || !strings.Contains(o, "2 job(s)") {
 		t.Errorf("list:\n%s", o)
+	}
+
+	// -window: a janela do prédio da máquina (o tombo no nome, o prédio no patrimônio).
+	if code, _, e := roda("create", "-machine", "60ef", "-type", "rescan", "-window"); code != exitRuntime || !strings.Contains(e, "não tem prédio identificado") {
+		t.Errorf("sem prédio: %d %s", code, e)
+	}
+	_, _ = mem.SaveInventory(ctx, "60ef97e4-0001", protocol.InventoryReport{SchemaVersion: 1, Hash: "h2", OS: protocol.OSInfo{Hostname: "pc-1001"}})
+	if err := mem.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "1001", Building: "PREDIO SEDE"}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, e := roda("create", "-machine", "60ef", "-type", "rescan", "-window"); code != exitRuntime || !strings.Contains(e, "o prédio PREDIO SEDE (máquina 60ef97e4) não tem janela ativa") {
+		t.Errorf("prédio sem janela: %d %s", code, e)
+	}
+	bs, _ := mem.Buildings(ctx)
+	w := window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: 2 * time.Hour, Location: time.UTC}
+	if err := mem.SetBuildingWindows(ctx, []int64{bs[0].ID}, w, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, e := roda("create", "-machine", "60ef", "-type", "rescan", "-window"); code != exitOK || !strings.Contains(e, "na janela do prédio PREDIO SEDE") {
+		t.Fatalf("na janela: %d %s", code, e)
+	}
+	if l, _ := mem.Jobs(ctx, "60ef97e4-0001", 1); len(l) != 1 || l[0].NotBefore == nil || l[0].NotBefore.UTC().Hour() != 2 {
+		t.Errorf("o job na janela: %+v", l)
+	}
+	if code, _, e := roda("create", "-ring", "1", "-type", "rescan"); code != exitConfig || !strings.Contains(e, "-ring") {
+		t.Errorf("-ring: %d %s", code, e)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -22,8 +21,7 @@ import (
 // Automação › Prédios e implantação (docs/implantacao-por-predio.md): os prédios do patrimônio
 // como unidade de implantação. Cada prédio tem a sua janela de manutenção (vale para todos os
 // andares dele), configurável um a um ou em lote; a lista começa recolhida e se filtra pelo
-// nome e pela janela. Os grupos numéricos não aparecem aqui: continuam só para as campanhas
-// legadas (as páginas /painel/grupos-implantacao/N seguem acessíveis por elas).
+// nome e pela janela.
 
 // deployFloor: um andar identificado de um prédio.
 type deployFloor struct {
@@ -259,8 +257,6 @@ type deploymentView struct {
 	NAll, NWith, NNoWin int
 	Unlocated, Total    int
 	Shown               int
-	Legacy              int // prédios que podem receber a janela de um grupo antigo sem ambiguidade
-	LegacyAmbiguous     int
 	BatchHref           string
 }
 
@@ -279,8 +275,6 @@ func deploymentFlash(q url.Values, b *pageBase) {
 		b.Flash = fmt.Sprintf("Janela aplicada a %d prédio(s).", max(n, 0))
 	case q.Get("ok") == "lote-removida":
 		b.Flash = fmt.Sprintf("Janela removida de %d prédio(s).", max(n, 0))
-	case q.Get("ok") == "legadas":
-		b.Flash = fmt.Sprintf("%d prédio(s) receberam a janela do grupo antigo.", max(n, 0))
 	case q.Get("erro") == "predio":
 		b.Error = "Prédio desconhecido."
 	case q.Get("erro") == "janela":
@@ -312,12 +306,11 @@ func filterBuildings(list []deployBuilding, q, filter string) []deployBuilding {
 	return out
 }
 
-// deploymentPage: GET /painel/grupos-implantacao.
+// deploymentPage: GET /painel/implantacao.
 func (a *api) deploymentPage(w http.ResponseWriter, r *http.Request) {
 	v := deploymentView{pageBase: a.base(r, "Prédios e implantação", "aneis")}
 	q := r.URL.Query()
 	deploymentFlash(q, &v.pageBase)
-	ringsFlash(q, &v.pageBase) // os avisos das páginas antigas dos grupos, que voltam para cá
 	o, err := a.deployOverview(r.Context())
 	if err != nil {
 		a.internalError(w, r, "listar os prédios", err)
@@ -337,15 +330,7 @@ func (a *api) deploymentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Buildings = filterBuildings(o.Buildings, v.Q, v.Filter)
 	v.Shown = len(v.Buildings)
-	v.BatchHref = "/painel/grupos-implantacao/janelas?" + url.Values{"q": {v.Q}, "janela": {v.Filter}}.Encode()
-	if v.Admin {
-		plan, err := a.legacyWindowPlan(r.Context(), o)
-		if err != nil {
-			a.internalError(w, r, "ler as janelas dos grupos antigos", err)
-			return
-		}
-		v.Legacy, v.LegacyAmbiguous = len(plan.Apply), len(plan.Ambiguous)
-	}
+	v.BatchHref = "/painel/implantacao/janelas?" + url.Values{"q": {v.Q}, "janela": {v.Filter}}.Encode()
 	a.render(w, r, http.StatusOK, "aneis", v)
 }
 
@@ -391,7 +376,7 @@ func windowFromForm(r *http.Request) (window.Window, string) {
 	return win, ""
 }
 
-// buildingWindowAction: POST /painel/grupos-implantacao/predios/janela — gravar, remover,
+// buildingWindowAction: POST /painel/implantacao/predios/janela — gravar, remover,
 // desativar ou ativar a janela de um prédio.
 func (a *api) buildingWindowAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -404,11 +389,11 @@ func (a *api) buildingWindowAction(w http.ResponseWriter, r *http.Request, s pan
 	}
 	b, ok := o.building(id)
 	if err != nil || !ok {
-		http.Redirect(w, r, "/painel/grupos-implantacao?erro=predio", http.StatusSeeOther)
+		http.Redirect(w, r, "/painel/implantacao?erro=predio", http.StatusSeeOther)
 		return
 	}
 	back := func(q url.Values) {
-		http.Redirect(w, r, "/painel/grupos-implantacao?"+q.Encode()+"#"+b.Anchor, http.StatusSeeOther)
+		http.Redirect(w, r, "/painel/implantacao?"+q.Encode()+"#"+b.Anchor, http.StatusSeeOther)
 	}
 	target := texto.PlaceName(b.Name)
 	switch op := r.PostFormValue("op"); op {
@@ -472,7 +457,7 @@ type batchOverwrite struct {
 	Name, Before string
 }
 
-// windowBatchPage: GET /painel/grupos-implantacao/janelas?sel=todos|sem&q=&janela=.
+// windowBatchPage: GET /painel/implantacao/janelas?sel=todos|sem&q=&janela=.
 func (a *api) windowBatchPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	v := windowBatchView{pageBase: a.base(r, "Janelas em lote", "aneis"), Q: texto.Clip(strings.TrimSpace(q.Get("q")), 100), Filter: q.Get("janela"), Sel: q.Get("sel"),
@@ -491,7 +476,7 @@ func (a *api) windowBatchPage(w http.ResponseWriter, r *http.Request) {
 		if x != "" {
 			u.Set("sel", x)
 		}
-		return "/painel/grupos-implantacao/janelas?" + u.Encode()
+		return "/painel/implantacao/janelas?" + u.Encode()
 	}
 	v.SelAll, v.SelNoWin, v.SelNone = sel("todos"), sel("sem"), sel("")
 	for i := range v.Buildings {
@@ -504,7 +489,7 @@ func (a *api) windowBatchPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "janelas-lote", v)
 }
 
-// windowBatchAction: POST /painel/grupos-implantacao/janelas. Sem "confirmar", e com alguma
+// windowBatchAction: POST /painel/implantacao/janelas. Sem "confirmar", e com alguma
 // janela existente a sobrescrever (ou na remoção), mostra a confirmação antes.
 func (a *api) windowBatchAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
@@ -534,7 +519,7 @@ func (a *api) windowBatchAction(w http.ResponseWriter, r *http.Request, s panel.
 		}
 	}
 	if len(ids) == 0 {
-		http.Redirect(w, r, "/painel/grupos-implantacao?erro=lote-vazio", http.StatusSeeOther)
+		http.Redirect(w, r, "/painel/implantacao?erro=lote-vazio", http.StatusSeeOther)
 		return
 	}
 	if len(ids) > store.MaxWindowBatch {
@@ -592,7 +577,7 @@ func (a *api) windowBatchAction(w http.ResponseWriter, r *http.Request, s panel.
 			return
 		}
 		a.audit(r, s, "janela.lote-remover", fmt.Sprintf("%d prédio(s)", n), detail)
-		http.Redirect(w, r, fmt.Sprintf("/painel/grupos-implantacao?ok=lote-removida&n=%d", n), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/painel/implantacao?ok=lote-removida&n=%d", n), http.StatusSeeOther)
 		return
 	}
 	if err := a.store.SetBuildingWindows(r.Context(), ids, win, s.Username); err != nil {
@@ -600,136 +585,5 @@ func (a *api) windowBatchAction(w http.ResponseWriter, r *http.Request, s panel.
 		return
 	}
 	a.audit(r, s, "janela.lote", fmt.Sprintf("%d prédio(s)", len(ids)), detail)
-	http.Redirect(w, r, fmt.Sprintf("/painel/grupos-implantacao?ok=lote&n=%d", len(ids)), http.StatusSeeOther)
-}
-
-// --- Janelas dos grupos antigos ----------------------------------------------------------
-
-// legacyPlan: os prédios sem janela que podem herdar, sem dúvida, a janela do grupo antigo
-// (todas as máquinas do prédio e o vínculo do prédio apontam para grupos com a mesma janela), e
-// os ambíguos, que ficam para o admin.
-type legacyPlan struct {
-	Apply     []legacyApply
-	Ambiguous []legacyAmbiguous
-}
-
-type legacyApply struct {
-	ID           int64
-	Name, Groups string
-	Window       window.Window
-	WindowText   string
-}
-
-type legacyAmbiguous struct {
-	Name, Reason string
-}
-
-func (a *api) legacyWindowPlan(ctx context.Context, o *deployOverview) (legacyPlan, error) {
-	var plan legacyPlan
-	rws, err := a.store.Windows(ctx)
-	if err != nil {
-		return plan, err
-	}
-	links, err := a.store.BuildingRings(ctx)
-	if err != nil {
-		return plan, err
-	}
-	linked := map[string]int{}
-	for _, l := range links {
-		linked[l.Building] = l.Ring
-	}
-	rings := map[int64]map[int]bool{}
-	for _, e := range o.fleet {
-		if e.Loc.BuildingID == 0 {
-			continue
-		}
-		if rings[e.Loc.BuildingID] == nil {
-			rings[e.Loc.BuildingID] = map[int]bool{}
-		}
-		rings[e.Loc.BuildingID][e.Ring] = true
-	}
-	for _, b := range o.Buildings {
-		if b.HasWindow {
-			continue // nunca sobrescreve a janela do prédio
-		}
-		set := map[int]bool{}
-		maps.Copy(set, rings[b.ID])
-		if r, ok := linked[b.Name]; ok {
-			set[r] = true
-		}
-		if len(set) == 0 {
-			continue
-		}
-		wins := map[string]window.Window{}
-		var without []string
-		for r := range set {
-			if rw, ok := store.WindowFor(rws, r); ok {
-				wins[rw.Window.String()] = rw.Window
-			} else {
-				without = append(without, strconv.Itoa(r))
-			}
-		}
-		groups := make([]string, 0, len(set))
-		for _, r := range slices.Sorted(maps.Keys(set)) {
-			groups = append(groups, strconv.Itoa(r))
-		}
-		switch {
-		case len(wins) == 0:
-		case len(wins) == 1 && len(without) == 0:
-			for k, w := range wins {
-				plan.Apply = append(plan.Apply, legacyApply{ID: b.ID, Name: b.Name, Groups: strings.Join(groups, ", "), Window: w, WindowText: k})
-			}
-		case len(wins) > 1:
-			plan.Ambiguous = append(plan.Ambiguous, legacyAmbiguous{Name: b.Name, Reason: fmt.Sprintf("máquinas em grupos com janelas diferentes (grupos %s)", strings.Join(groups, ", "))})
-		default:
-			slices.Sort(without)
-			plan.Ambiguous = append(plan.Ambiguous, legacyAmbiguous{Name: b.Name, Reason: fmt.Sprintf("parte das máquinas em grupo sem janela (grupos %s; sem janela: %s)", strings.Join(groups, ", "), strings.Join(without, ", "))})
-		}
-	}
-	return plan, nil
-}
-
-type legacyView struct {
-	pageBase
-	Plan legacyPlan
-}
-
-// legacyWindowsPage: GET /painel/grupos-implantacao/janelas-legadas.
-func (a *api) legacyWindowsPage(w http.ResponseWriter, r *http.Request) {
-	v := legacyView{pageBase: a.base(r, "Janelas dos grupos antigos", "aneis")}
-	o, err := a.deployOverview(r.Context())
-	if err != nil {
-		a.internalError(w, r, "listar os prédios", err)
-		return
-	}
-	if v.Plan, err = a.legacyWindowPlan(r.Context(), o); err != nil {
-		a.internalError(w, r, "ler as janelas dos grupos antigos", err)
-		return
-	}
-	a.render(w, r, http.StatusOK, "janelas-legadas", v)
-}
-
-// legacyWindowsAction: POST /painel/grupos-implantacao/janelas-legadas. Recalcula o plano (o
-// navegador não escolhe nada) e aplica só os sem ambiguidade e ainda sem janela.
-func (a *api) legacyWindowsAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	o, err := a.deployOverview(r.Context())
-	if err != nil {
-		a.internalError(w, r, "listar os prédios", err)
-		return
-	}
-	plan, err := a.legacyWindowPlan(r.Context(), o)
-	if err != nil {
-		a.internalError(w, r, "ler as janelas dos grupos antigos", err)
-		return
-	}
-	n := 0
-	for _, p := range plan.Apply {
-		if err := a.store.SetBuildingWindows(r.Context(), []int64{p.ID}, p.Window, s.Username); err != nil {
-			a.internalError(w, r, "gravar a janela do prédio", err)
-			return
-		}
-		a.audit(r, s, "janela.predio-legada", texto.PlaceName(p.Name), fmt.Sprintf("prédio %d: janela dos grupos %s → %s", p.ID, p.Groups, p.WindowText))
-		n++
-	}
-	http.Redirect(w, r, fmt.Sprintf("/painel/grupos-implantacao?ok=legadas&n=%d", n), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/painel/implantacao?ok=lote&n=%d", len(ids)), http.StatusSeeOther)
 }

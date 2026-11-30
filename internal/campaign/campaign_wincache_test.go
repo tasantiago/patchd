@@ -33,7 +33,7 @@ func TestCampanhaDoWindowsPeloCache(t *testing.T) {
 				return protocol.PatchScanReport{Scans: []protocol.ScanResult{politica, soOffline}}, true, nil
 			}
 			a.e.WinCache = func(context.Context, string) (bool, error) { return c.cache, nil }
-			a.passo(a.cria(campaign.Campaign{Name: "x", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Rings: []int{0},
+			a.passo(a.cria(campaign.Campaign{Name: "x", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Scope: etapas(0),
 				TTL: 6 * time.Hour, CreatedBy: "t"}), 0)
 			env, _ := a.st.DeliverJobs(ctx, "p1", a.agora)
 			if len(env) != c.jobs {

@@ -113,9 +113,6 @@ func TestPlanejamentoDoEscopo(t *testing.T) {
 	if c := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, TTL: time.Hour, Scope: &sc}); c.Validate() != nil {
 		t.Errorf("validação: %v", c.Validate())
 	}
-	if c := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, TTL: time.Hour, Scope: &sc, Rings: []int{0}}); c.Validate() == nil {
-		t.Error("por localização com grupos aceita")
-	}
 }
 
 // --- O motor numa campanha por localização ---------------------------------------------

@@ -36,7 +36,7 @@ func TestShieldPolitica(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.PilotRings = []int{0}
+	p.PilotBuildings = []int64{7}
 	v2, err := st.SaveShieldPolicy(ctx, p, "", "admin")
 	if err != nil || v2 <= v1 {
 		t.Fatalf("versão nova: %d %d %v", v1, v2, err)
@@ -46,7 +46,7 @@ func TestShieldPolitica(t *testing.T) {
 		t.Fatalf("%+v %v", row, err)
 	}
 	got, err := shield.Parse(row.Body)
-	if err != nil || !got.Enabled || len(got.PilotRings) != 1 {
+	if err != nil || !got.Enabled || len(got.PilotBuildings) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
 	bad := shield.Default()
@@ -84,7 +84,7 @@ func TestShieldPontuacoesEmLote(t *testing.T) {
 	}
 	day := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	score := 80.5
-	if err := st.SaveShieldDaily(ctx, []ShieldDaily{{MachineID: "m-a", Day: day, Score: &score, Ring: 1}, {MachineID: "m-a", Day: day, Sealed: true, Ring: 1}}); err != nil {
+	if err := st.SaveShieldDaily(ctx, []ShieldDaily{{MachineID: "m-a", Day: day, Score: &score}, {MachineID: "m-a", Day: day, Sealed: true}}); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := st.ShieldTrends(ctx, day)

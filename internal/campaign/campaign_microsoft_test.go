@@ -44,25 +44,25 @@ func TestCampanhaDoWindowsComReservaMicrosoft(t *testing.T) {
 	ligada := false
 	a.e.MicrosoftAllowed = func() bool { return ligada }
 
-	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, MicrosoftFallback: true}).Validate(); err == nil {
+	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Scope: etapas(0), TTL: time.Hour, MicrosoftFallback: true}).Validate(); err == nil {
 		t.Error("a reserva só vale nas campanhas do Windows")
 	}
-	nova := func(rings ...int) int64 {
-		return a.cria(campaign.Campaign{Name: "outubro", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Rings: rings,
+	nova := func(numeros ...int) int64 {
+		return a.cria(campaign.Campaign{Name: "outubro", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Scope: etapas(numeros...),
 			TTL: 6 * time.Hour, CreatedBy: "thyago", MicrosoftFallback: true})
 	}
 
 	// A reserva desligada em Parâmetros: fica de fora, e a nota diz por quê.
 	c := a.passo(nova(0), 0)
-	if c.Notes[0] != "grupo de implantação 0: 0 job(s); fora: 1 fonte da política falhando (reserva da Microsoft desligada em Parâmetros)" {
+	if c.Notes[0] != "etapa 0: 0 job(s); fora: 1 fonte da política falhando (reserva da Microsoft desligada em Parâmetros)" {
 		t.Fatalf("desligada: %q", c.Notes)
 	}
 
 	ligada = true
 	id := nova(1, 2)
 	c = a.passo(id, 30*time.Hour)
-	if c.Notes[0] != "grupo de implantação 1: 2 job(s)" {
-		t.Fatalf("grupo 1: %q", c.Notes)
+	if c.Notes[0] != "etapa 1: 2 job(s)" {
+		t.Fatalf("etapa 1: %q", c.Notes)
 	}
 	pub := a.e.Key.Public().(ed25519.PublicKey)
 	params := func(m string) jobs.WinUpdateParams {
@@ -89,9 +89,9 @@ func TestCampanhaDoWindowsComReservaMicrosoft(t *testing.T) {
 	}
 	a.encerra(id, 0, jobs.StateDone, jobs.StateDone)
 
-	// Grupo 2: a GPO da máquina bloqueia a Microsoft.
+	// Etapa 2: a GPO da máquina bloqueia a Microsoft.
 	c = a.passo(id, 60*time.Hour)
-	if c.State != campaign.StateDone || !strings.HasPrefix(c.Notes[1], "grupo de implantação 2: 0 job(s); fora: 1 Microsoft bloqueada: GPO") {
+	if c.State != campaign.StateDone || !strings.HasPrefix(c.Notes[1], "etapa 2: 0 job(s); fora: 1 Microsoft bloqueada: GPO") {
 		t.Errorf("fim: %s %q", c.State, c.Notes)
 	}
 }

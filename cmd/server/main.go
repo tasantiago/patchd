@@ -113,9 +113,6 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	if len(args) > 0 && args[0] == "job" {
 		return runJob(args[1:], look, stdout, stderr)
 	}
-	if len(args) > 0 && args[0] == "ring" {
-		return runRing(args[1:], look, stdout, stderr)
-	}
 	if len(args) > 0 && args[0] == "building" {
 		return runBuilding(args[1:], look, stdout, stderr)
 	}
@@ -427,16 +424,16 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		logger.Info("cache do Windows Update disponível", "pasta", winCache.Dir, "modo", params.Value(api.WinCacheKey))
 	}
 
-	// Campanhas (Aula 8.5): o servidor libera os grupos de implantação sozinho; precisa da chave de jobs.
+	// Campanhas (Aula 8.5): o servidor libera as etapas sozinho; precisa da chave de jobs.
 	switch pg, ok := st.(*store.Postgres); {
 	case !ok:
 	case jobKey == nil:
-		logger.Info("campanhas do agente paradas (sem PATCHD_JOB_SIGNING_KEY_FILE): nenhum grupo de implantação é liberado")
+		logger.Info("campanhas do agente paradas (sem PATCHD_JOB_SIGNING_KEY_FILE): nenhuma etapa é liberada")
 	default:
 		var tp campaign.ThirdPartyPlanner
 		switch c, err := newCampaigner(pg, look, tpRules); {
 		case err != nil:
-			logger.Error("campanhas de terceiros paradas (pausam no primeiro grupo de implantação)", "error", err)
+			logger.Error("campanhas de terceiros paradas (pausam na primeira etapa)", "error", err)
 		default:
 			// A regularização (parâmetro da tela): lida a cada máquina.
 			c.Regularize = func() bool { return api.Regularize(params) }
@@ -474,7 +471,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			return slices.Contains(caps, protocol.CapabilityShutdown), err
 		}
 		go campaignLoop(ctx, logger, pg, eng)
-		logger.Info("campanhas ligadas: o servidor libera os grupos de implantação a cada minuto")
+		logger.Info("campanhas ligadas: o servidor libera as etapas a cada minuto")
 	}
 
 	// Estado de compliance (RF-23, Aula 7.4): avaliado contra o catálogo do mesmo banco.
@@ -486,7 +483,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		// Programas de terceiros no painel (Aula 13.3): o mesmo manifesto de todos os serviços.
 		cs.manifest = tpRules
 		apiOpts = append(apiOpts, api.WithCompliance(cs))
-		apiOpts = append(apiOpts, api.WithBackground(ctx)) // as regras dos grupos de implantação, a cada 5 min
+		apiOpts = append(apiOpts, api.WithBackground(ctx)) // as tarefas do painel que rodam sozinhas (o Shield)
 		// O mesmo manifesto confere, no inventário, o efeito do job thirdparty (Aula 14.4).
 		apiOpts = append(apiOpts, api.WithThirdPartyManifest(tpRules), api.WithCustomApps(tpBase, wingetDescriber(info.Version), customAppSync(pg, look, logger)),
 			api.WithChocoSearch(chocoDescriber(info.Version)), api.WithEvergreenSearch(evergreenSearch(info.Version)))

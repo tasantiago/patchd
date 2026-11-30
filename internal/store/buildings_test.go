@@ -153,7 +153,7 @@ func testarPrediosID(t *testing.T, st contratoPrediosID) {
 		t.Fatal(err)
 	}
 	got, ok, err := st.Campaign(ctx, id)
-	if err != nil || !ok || got.Scope == nil || got.Scope.Pilot.FloorKey != "andar:1º andar" || len(got.Scope.Stages) != 2 || len(got.Rings) != 0 {
+	if err != nil || !ok || got.Scope == nil || got.Scope.Pilot.FloorKey != "andar:1º andar" || len(got.Scope.Stages) != 2 {
 		t.Fatalf("escopo gravado: %+v %v", got, err)
 	}
 	if l, _ := st.CampaignTargets(ctx, id, 1); len(l) != 2 || l[0].MachineID != "m2" || l[1].Via != campaign.ViaUnlocated || l[1].BuildingID != 0 {

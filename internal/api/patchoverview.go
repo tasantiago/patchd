@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -12,10 +13,11 @@ import (
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/compliance"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Patch › Visão geral (Aula 15.1): o retrato do patch da frota numa página, para quem
-// abre o painel de manhã. O que está em dia por grupo de implantação e por sistema, o que espera decisão
+// abre o painel de manhã. O que está em dia por prédio e por sistema, o que espera decisão
 // (aprovação, campanha pausada), o que a execução fez nos últimos 7 dias e o que pede
 // atenção agora. Tudo vem das mesmas fontes das outras telas (a avaliação de agora, as
 // aprovações, os jobs e as campanhas): nada é guardado à parte.
@@ -29,9 +31,9 @@ type ovKPI struct {
 	Label, Value, Sub, Href, Color string
 }
 
-// ovRing: um grupo de implantação, com as máquinas por estado e a parte em dia.
-type ovRing struct {
-	Ring                                     string
+// ovBuilding: um prédio, com as máquinas por estado e a parte em dia.
+type ovBuilding struct {
+	Building                                 string
 	Machines, OK, Missing, Reboot, Stale, NA int
 	Pct                                      int
 	Bar                                      segBar
@@ -52,7 +54,7 @@ type ovExec struct {
 }
 
 // counts: as máquinas por estado, para a barra.
-func (r ovRing) counts() map[string]int {
+func (r ovBuilding) counts() map[string]int {
 	return map[string]int{"em_dia": r.OK, "faltando": r.Missing, "reboot_pendente": r.Reboot, "sem_dado_recente": r.Stale, "desconhecido": r.NA}
 }
 
@@ -102,7 +104,7 @@ type overviewView struct {
 	pageBase
 	Unavailable string
 	KPIs        []ovKPI
-	Rings       []ovRing
+	Buildings   []ovBuilding
 	Systems     []ovSystem
 	Fixes       []ovFix
 	MoreFixes   int // correções além das mostradas
@@ -165,7 +167,7 @@ func (a *api) patchOverview(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar aprovações", err)
 		return
 	}
-	machines, err := a.store.Machines(ctx)
+	equips, err := a.fleetEquip(ctx)
 	if err != nil {
 		a.internalError(w, r, "listar máquinas", err)
 		return
@@ -178,24 +180,21 @@ func (a *api) patchOverview(w http.ResponseWriter, r *http.Request) {
 	now := a.now()
 	v.EvaluatedAt = a.stamp(fleet.EvaluatedAt)
 
-	// Frota: por grupo de implantação e por sistema.
-	ringOf := map[string]int{}
-	for _, m := range machines {
-		ringOf[m.ID] = m.Ring
+	// Frota: por prédio (do patrimônio) e por sistema.
+	buildingOf := make(map[string]string, len(equips))
+	for _, e := range equips {
+		buildingOf[e.ID] = e.Asset.Building
 	}
-	byRing, bySystem := map[int]*ovRing{}, map[string]*ovSystem{}
+	byBuilding, bySystem := map[string]*ovBuilding{}, map[string]*ovSystem{}
 	for _, m := range fleet.Machines {
-		ring, known := ringOf[m.MachineID]
-		if !known {
-			ring = -1 // avaliada mas fora da lista de máquinas (aposentada agora há pouco)
-		}
-		rr := byRing[ring]
+		b := buildingOf[m.MachineID] // "": sem prédio identificado (ou aposentada agora há pouco)
+		rr := byBuilding[b]
 		if rr == nil {
-			rr = &ovRing{Ring: "—"}
-			if known {
-				rr.Ring = ringLabel(ring)
+			rr = &ovBuilding{Building: "Sem prédio identificado"}
+			if b != "" {
+				rr.Building = texto.PlaceName(b)
 			}
-			byRing[ring] = rr
+			byBuilding[b] = rr
 		}
 		fam := osFamily(m.OS)
 		sr := bySystem[fam]
@@ -225,15 +224,17 @@ func (a *api) patchOverview(w http.ResponseWriter, r *http.Request) {
 			sr.NA++
 		}
 	}
-	rings := slices.Sorted(maps.Keys(byRing))
-	if len(rings) > 0 && rings[0] == -1 { // as fora da lista por último
-		rings = append(rings[1:], -1)
-	}
-	for _, ring := range rings {
-		rr := byRing[ring]
+	keys := slices.SortedFunc(maps.Keys(byBuilding), func(x, y string) int {
+		if (x == "") != (y == "") { // as sem prédio por último
+			return cmp.Compare(len(y), len(x))
+		}
+		return strings.Compare(strings.ToLower(texto.PlaceName(x)), strings.ToLower(texto.PlaceName(y)))
+	})
+	for _, k := range keys {
+		rr := byBuilding[k]
 		rr.Pct = pct(rr.OK, rr.Machines)
 		rr.Bar = stateBar("fina", rr.counts(), false)
-		v.Rings = append(v.Rings, *rr)
+		v.Buildings = append(v.Buildings, *rr)
 	}
 	for _, fam := range slices.Sorted(maps.Keys(bySystem)) {
 		sr := bySystem[fam]

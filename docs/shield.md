@@ -6,8 +6,8 @@
 O Shield transforma o estado de proteção de cada computador numa pontuação de 0 a 100%, mostra
 para a pessoa o que falta na Central de software ("Minha Proteção") e recompensa quem mantém a
 máquina em dia: sequência de dias protegidos, XP, níveis, conquistas e missões. Para a TI, dá o
-retrato do parque, de quem é cada pendência (usuário, TI, automação, fator externo) e o ranking
-coletivo por grupo de implantação.
+retrato do parque, de quem é cada pendência (usuário, TI, automação, fator externo) e os rankings
+coletivos por prédio, andar e sala.
 
 **O Shield não muda o compliance.** O estado de compliance (em dia, faltando, reboot pendente…)
 continua sendo o da auditoria e dos relatórios. O Shield lê as mesmas evidências e calcula outra
@@ -139,23 +139,21 @@ cumprida, veterano de missões, volta por cima, centurião, atualizador, mil de 
 
 Estados gravados: rascunho → publicada → (cancelada). Agendada, ativa, concluída e encerrada saem
 das datas e do progresso. **Individual:** N dias protegidos dentro do período. **Coletiva:** X% das
-máquinas do escopo (um grupo de implantação ou o parque do Shield) no selo, ou com um critério
+máquinas do parque do Shield no selo, ou com um critério
 conforme; o denominador inclui as sem dado. Cumprida, o XP vai para quem usou máquinas do escopo no
 período. A missão não cria job, campanha nem mecanismo paralelo de implantação: só mede.
 
 ## 6. Ranking e privacidade
 
-- **Coletivo** (padrão): por grupo de implantação — máquinas, % no selo, média. Grupos com menos
-  máquinas que o mínimo (padrão 5) não aparecem.
 - **Individual** (desligado por padrão): nome de exibição, nível, XP e sequência. Nunca máquina,
   vulnerabilidade ou pendência.
 - Em nenhum ranking aparece CVE, programa vulnerável ou nome de máquina.
 - **Por lugar** (ligados por padrão; cada um pode ser desligado na Política):
   - **prédio**: o `DEPREDIO` do patrimônio (Configuração › Patrimônio), ligado pelo tombo no
     nome da máquina; mínimo de máquinas como nos grupos;
-  - **andar**: identificado pela faixa mais específica das regras de IP dos grupos de implantação.
-    Em [Configuração › Localizações](localizacoes.md), o administrador nomeia as faixas por prédio
-    e pode usar o mesmo nome para agregar várias faixas num único andar físico. O cadastro
+  - **andar**: identificado pelas regras de andar do prédio (expressão regular ou faixa de IP),
+    em [Configuração › Localizações](localizacoes.md), cada uma com o nome do andar; o mesmo
+    nome agrega várias redes num único andar físico. O cadastro
     independe do ranking e do Shield. Os nomes antigos da política ainda valem na ausência
     de um vínculo físico. O ranking aparece quando há mais de um andar identificado no prédio;
     sem nome, a Central mostra "Faixa N" — **a faixa de IP nunca chega à Central**;
@@ -221,13 +219,13 @@ Medido neste repositório (`TestShieldDezMil`, com `PATCHD_SHIELD_PERF=1`, Postg
 ## 12. Critérios de aceite
 
 1. Com o Shield desligado (padrão), nada muda para ninguém.
-2. Ligado para um grupo piloto, só as máquinas dele recebem pontuação.
+2. Ligado com prédios piloto, só as máquinas deles recebem pontuação (a sem prédio identificado fica fora).
 3. Máquina com tudo comprovado tem selo 100%; faltando qualquer evidência obrigatória, não tem.
 4. Nenhuma tela mostra 100% sem o selo.
 5. O mesmo dia fechado duas vezes (ou por dois servidores) não muda XP nem sequência.
 6. Dia de pendência da TI não quebra a sequência; reinício adiado além do prazo quebra.
 7. Ajuste de XP exige motivo, fica no livro do XP e na auditoria.
-8. Ranking coletivo não mostra grupo menor que o mínimo; individual vem desligado.
+8. Ranking por lugar não mostra prédio ou andar menor que o mínimo; individual vem desligado.
 9. CSV sem injeção de fórmula.
 10. Rotas do painel com perfil e CSRF; a do agente só com a credencial da máquina.
 
@@ -243,7 +241,7 @@ Medido neste repositório (`TestShieldDezMil`, com `PATCHD_SHIELD_PERF=1`, Postg
 
 ## 14. Operação
 
-1. Configuração › Shield › Política: escolha os grupos piloto, revise pesos e prazos, ligue.
+1. Configuração › Shield › Política: escolha os prédios piloto, revise pesos e prazos, ligue.
 2. Acompanhe a visão geral por alguns dias (a evolução diária mostra o efeito).
 3. Ajuste o que gerar injustiça (prazos, créditos), crie missões, e só então amplie o piloto.
 
@@ -294,10 +292,9 @@ A Central mostra, nesta ordem:
    grupos com ranking geral à parte. Quem está num grupo à parte vê só o ranking do grupo.
 
 Fora do grupo por andar, a Central **não mostra andares**: num prédio pequeno, o andar tem poucas
-pessoas e o nome dele as identifica (LGPD). O ranking por **grupo de implantação** e o por
-**sala** ficam só no painel do admin: os grupos numéricos são da implantação legada (quase todo o
-parque está no grupo 1) e não dizem nada à pessoa, e o nome de uma sala pequena (um gabinete, por
-exemplo) identifica quem trabalha nela. Os rankings de andar e sala continuam calculados e podem
+pessoas e o nome dele as identifica (LGPD). O ranking por **sala** fica só no
+painel do admin: o nome de uma sala pequena (um gabinete, por exemplo) identifica quem trabalha
+nela. Os rankings de andar e sala continuam calculados e podem
 ser ligados ou desligados na política. Um ranking com menos de 2 participantes (prédios ou
 andares com o mínimo de máquinas da política) não aparece: disputa de um só não é disputa.
 

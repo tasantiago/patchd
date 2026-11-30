@@ -34,8 +34,8 @@ type ShieldView struct {
 	Notices []ShieldNotice `json:"notices,omitempty"`
 	// Notify: as regras dos avisos (a Central respeita).
 	Notify ShieldNotify `json:"notify"`
-	// Groups: o ranking coletivo (só grupos de implantação, nunca pessoas ou máquinas), com o
-	// grupo desta máquina marcado. Vazio: desligado.
+	// Groups: o antigo ranking coletivo por grupo de implantação. Os grupos foram removidos: o
+	// servidor não preenche mais (fica para os agentes que ainda o leem).
 	Groups []ShieldGroupView `json:"groups,omitempty"`
 	// Places: os rankings por lugar (prédios; andares e salas do prédio desta máquina). Só
 	// nomes de lugar e números: nada de pessoa, máquina ou IP.

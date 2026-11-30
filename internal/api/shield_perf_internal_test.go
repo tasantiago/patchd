@@ -22,8 +22,8 @@ func TestShieldDezMil(t *testing.T) {
 	ctx := context.Background()
 	agora := time.Date(2026, 11, 24, 15, 0, 0, 0, time.UTC)
 	const n = 10000
-	if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring, last_seen_at, state)
-		SELECT 'm-' || g, g % 10, $1, jsonb_build_object('users', jsonb_build_array(jsonb_build_object('account', 'EXEMPLO\u' || g, 'session', 'console', 'active', true)))
+	if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at, state)
+		SELECT 'm-' || g, $1, jsonb_build_object('users', jsonb_build_array(jsonb_build_object('account', 'EXEMPLO\u' || g, 'session', 'console', 'active', true)))
 		FROM generate_series(1, $2) g`, agora, n); err != nil {
 		t.Fatal(err)
 	}

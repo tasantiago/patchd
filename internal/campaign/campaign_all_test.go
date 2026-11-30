@@ -27,7 +27,7 @@ func TestCampanhaTodasDoSistema(t *testing.T) {
 	a.e.Scan = func(_ context.Context, id string) (protocol.PatchScanReport, bool, error) {
 		return protocol.PatchScanReport{Scans: []protocol.ScanResult{{Source: "wua-default", Missing: []protocol.MissingUpdate{{ID: cu, KBs: []string{"5127648"}}}}}}, true, nil
 	}
-	c := campaign.Campaign{Name: "tudo de novembro", Type: campaign.TypeOSAll, Rings: []int{0, 1, 2}, TTL: 24 * time.Hour, CreatedBy: "t"}
+	c := campaign.Campaign{Name: "tudo de novembro", Type: campaign.TypeOSAll, Scope: etapas(0, 1, 2), TTL: 24 * time.Hour, CreatedBy: "t"}
 	if c.Target() != "todas as atualizações do sistema aprovadas em Patch" {
 		t.Errorf("alvo: %q", c.Target())
 	}
@@ -49,8 +49,8 @@ func TestCampanhaTodasDoSistema(t *testing.T) {
 	a.encerra(id, 0, jobs.StateDone)
 	c = a.passo(id, time.Minute)
 	l, _ := a.st.CampaignJobs(ctx, id, 1)
-	if len(l) != 1 || l[0].MachineID != "a1" || c.Notes[1] != "grupo de implantação 1: 1 job(s); fora: 1 sem instalação pelo patchd (macOS)" {
-		t.Fatalf("grupo 1: %+v %q", l, c.Notes)
+	if len(l) != 1 || l[0].MachineID != "a1" || c.Notes[1] != "etapa 1: 1 job(s); fora: 1 sem instalação pelo patchd (macOS)" {
+		t.Fatalf("etapa 1: %+v %q", l, c.Notes)
 	}
 	env, _ = a.st.DeliverJobs(ctx, "a1", a.agora)
 	j, err = jobs.Verify(pub, env[0], "a1", a.agora, 0)
@@ -60,7 +60,7 @@ func TestCampanhaTodasDoSistema(t *testing.T) {
 	}
 	a.encerra(id, 1, jobs.StateDone)
 	c = a.passo(id, 2*time.Minute)
-	if c.State != campaign.StateDone || c.Notes[2] != "grupo de implantação 2: 0 job(s); fora: 1 sem pendência aprovada" {
+	if c.State != campaign.StateDone || c.Notes[2] != "etapa 2: 0 job(s); fora: 1 sem pendência aprovada" {
 		t.Errorf("fim: %s %q", c.State, c.Notes)
 	}
 }
@@ -99,11 +99,11 @@ func TestCampanhaTodosOsProgramas(t *testing.T) {
 		tem:       map[string]map[string]bool{"p1": {"7zip": true, "chrome": true, "vscode": true}, "a1": {"chrome": true}},
 	}
 	a.e.ThirdParty = cat
-	id := a.cria(campaign.Campaign{Name: "programas", Type: campaign.TypeThirdPartyAll, Rings: []int{0, 1, 2}, TTL: 24 * time.Hour, CreatedBy: "t"})
+	id := a.cria(campaign.Campaign{Name: "programas", Type: campaign.TypeThirdPartyAll, Scope: etapas(0, 1, 2), TTL: 24 * time.Hour, CreatedBy: "t"})
 
 	c := a.passo(id, 0)
 	l, _ := a.st.CampaignJobs(ctx, id, 0)
-	if len(l) != 2 || l[0].Slot != "7zip" || l[1].Slot != "chrome" || c.Notes[0] != "grupo de implantação 0: 2 job(s); fora: 1 vscode 1.141.0 não pronto" {
+	if len(l) != 2 || l[0].Slot != "7zip" || l[1].Slot != "chrome" || c.Notes[0] != "etapa 0: 2 job(s); fora: 1 vscode 1.141.0 não pronto" {
 		t.Fatalf("piloto: %+v %q", l, c.Notes)
 	}
 	if !strings.Contains(c.Detail, "2 de 2 job(s) em aberto") {
@@ -126,11 +126,11 @@ func TestCampanhaTodosOsProgramas(t *testing.T) {
 	}
 	c = a.passo(id, campaign.RetryAfter+2*time.Minute)
 	if c.CurrentIdx != 1 {
-		t.Fatalf("grupo 1 não liberado: %+v", c)
+		t.Fatalf("etapa 1 não liberado: %+v", c)
 	}
 	l, _ = a.st.CampaignJobs(ctx, id, 1)
-	if len(l) != 1 || l[0].MachineID != "a1" || l[0].Slot != "chrome" || c.Notes[1] != "grupo de implantação 1: 1 job(s); fora: 1 nenhum programa aprovado para atualizar, 1 vscode 1.141.0 não pronto" {
-		t.Fatalf("grupo 1: %+v %q", l, c.Notes)
+	if len(l) != 1 || l[0].MachineID != "a1" || l[0].Slot != "chrome" || c.Notes[1] != "etapa 1: 1 job(s); fora: 1 nenhum programa aprovado para atualizar, 1 vscode 1.141.0 não pronto" {
+		t.Fatalf("etapa 1: %+v %q", l, c.Notes)
 	}
 	if got := (campaign.Campaign{Type: campaign.TypeThirdPartyAll}).Target(); !strings.Contains(got, "todos os programas de terceiros aprovados") {
 		t.Errorf("alvo: %q", got)
@@ -138,7 +138,7 @@ func TestCampanhaTodosOsProgramas(t *testing.T) {
 	// Sem catálogo (planejador antigo): nada é criado, e as notas dizem por quê.
 	b := novoAmbiente(t)
 	b.e.ThirdParty = &planejadorFalso{}
-	id2 := b.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Rings: []int{0}, TTL: time.Hour, CreatedBy: "t"})
+	id2 := b.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(0), TTL: time.Hour, CreatedBy: "t"})
 	if c := b.passo(id2, 0); c.State != campaign.StateDone || !strings.Contains(c.Notes[0], "sem as regras de terceiros") {
 		t.Errorf("sem catálogo: %+v", c)
 	}
@@ -149,8 +149,8 @@ func TestTodosOsProgramasMaquinaForaContaUmaVez(t *testing.T) {
 	a := novoAmbiente(t)
 	cat := &semWindows{catalogoFalso{aprovados: []campaign.AppVersion{{App: "7zip", Version: "26.04"}, {App: "chrome", Version: "142.0"}}}}
 	a.e.ThirdParty = cat
-	id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Rings: []int{1}, TTL: time.Hour, CreatedBy: "t"})
-	if c := a.passo(id, 0); len(c.Notes) != 1 || c.Notes[0] != "grupo de implantação 1: 0 job(s); fora: 2 sem inventário do Windows" {
+	id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(1), TTL: time.Hour, CreatedBy: "t"})
+	if c := a.passo(id, 0); len(c.Notes) != 1 || c.Notes[0] != "etapa 1: 0 job(s); fora: 2 sem inventário do Windows" {
 		t.Fatalf("%q", c.Notes)
 	}
 }

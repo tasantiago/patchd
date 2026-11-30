@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Perguntas ao parque (jobs.TypeQuery): o admin escolhe um sensor do catálogo fechado e o
@@ -101,7 +103,7 @@ type questionsView struct {
 	Rows      []questionRow
 	Groups    []sensorGroup
 	Sensors   []sensorOption
-	Rings     []ringChoice
+	Targets   []questionTarget
 	CanAsk    bool
 	Connected int // máquinas no canal em tempo real agora
 	ChannelOn bool
@@ -195,6 +197,36 @@ func questionText(q store.Question) string {
 	return q.Arg
 }
 
+// questionTarget: um prédio que pode receber a pergunta ("predio:ID"), com quantas máquinas.
+type questionTarget struct {
+	Value, Label string
+	Machines     int
+}
+
+// questionBuildings: as máquinas de cada prédio (o mesmo resolvedor de Prédios e implantação)
+// e as opções do formulário, na ordem do nome.
+func (a *api) questionBuildings(ctx context.Context) (map[int64][]string, []questionTarget, error) {
+	list, _, err := a.fleetLocations(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	ids, names := map[int64][]string{}, map[int64]string{}
+	for _, e := range list {
+		if e.Loc.BuildingID != 0 {
+			ids[e.Loc.BuildingID] = append(ids[e.Loc.BuildingID], e.ID)
+			names[e.Loc.BuildingID] = e.Loc.Building
+		}
+	}
+	out := make([]questionTarget, 0, len(ids))
+	for id, ms := range ids {
+		out = append(out, questionTarget{Value: "predio:" + strconv.FormatInt(id, 10), Label: texto.PlaceName(names[id]), Machines: len(ms)})
+	}
+	slices.SortFunc(out, func(x, y questionTarget) int {
+		return strings.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label))
+	})
+	return ids, out, nil
+}
+
 // questionsPage: GET /painel/perguntas.
 func (a *api) questionsPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	v := questionsView{pageBase: a.baseFor(r.Context(), s, "Perguntas ao parque", "campanhas"), CanAsk: a.jobKey != nil,
@@ -205,7 +237,7 @@ func (a *api) questionsPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	case "pergunta":
 		v.Error = "Pergunta inválida: " + texto80(q.Get("motivo"))
 	case "alvo":
-		v.Error = "Escolha todas as máquinas ou um grupo de implantação com máquinas."
+		v.Error = "Escolha todas as máquinas ou um prédio com máquinas."
 	case "agente":
 		v.Error = "Nenhuma máquina do alvo tem agente que responda a esta pergunta: ela chegou numa versão mais nova do agente. Atualize os agentes e pergunte de novo."
 	}
@@ -221,8 +253,8 @@ func (a *api) questionsPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	v.Arg, v.Name = q.Get("arg"), q.Get("nome")
 	var err error
-	if v.Rings, err = a.ringChoices(r, nil); err != nil {
-		a.internalError(w, r, "listar grupos de implantação", err)
+	if _, v.Targets, err = a.questionBuildings(r.Context()); err != nil {
+		a.internalError(w, r, "listar os prédios", err)
 		return
 	}
 	list, err := a.store.Questions(r.Context(), questionsShown)
@@ -281,17 +313,24 @@ func (a *api) askAction(w http.ResponseWriter, r *http.Request, s panel.Session)
 			ids = append(ids, m.ID)
 		}
 	default:
-		ring, err := strconv.Atoi(alvo)
-		if err != nil || ring < 0 || ring > store.MaxRing {
+		raw, ok := strings.CutPrefix(alvo, "predio:")
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if !ok || err != nil || id <= 0 {
 			back.Set("erro", "alvo")
 			http.Redirect(w, r, "/painel/perguntas?"+back.Encode(), http.StatusSeeOther)
 			return
 		}
-		if ids, err = a.store.RingMachines(r.Context(), ring); err != nil {
-			a.internalError(w, r, "listar o grupo de implantação", err)
+		byBuilding, targets, err := a.questionBuildings(r.Context())
+		if err != nil {
+			a.internalError(w, r, "listar os prédios", err)
 			return
 		}
-		target = fmt.Sprintf("grupo de implantação %d", ring)
+		ids = byBuilding[id]
+		for _, t := range targets {
+			if t.Value == alvo {
+				target = "prédio " + t.Label
+			}
+		}
 	}
 	if len(ids) == 0 {
 		back.Set("erro", "alvo")

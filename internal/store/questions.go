@@ -21,7 +21,7 @@ type Question struct {
 	ID          int64
 	Sensor, Arg string
 	Name        string // registro: o nome do valor
-	Target      string // "todas as máquinas", "grupo de implantação 2"
+	Target      string // "todas as máquinas", "prédio Sede"
 	Machines    int    // quantos jobs foram criados
 	CreatedBy   string
 	CreatedAt   time.Time

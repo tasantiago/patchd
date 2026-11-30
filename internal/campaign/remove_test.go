@@ -37,10 +37,10 @@ func TestCampanhaDeRemocao(t *testing.T) {
 
 	alvo := &campaign.RemoveTarget{Program: "Leitor X", Publisher: "Fab", Names: []string{"Leitor X 3"}}
 	for _, c := range []campaign.Campaign{
-		{Name: "r", Type: jobs.TypeUninstall, Rings: []int{0}, TTL: time.Hour},
-		{Name: "r", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, Remove: alvo},
-		{Name: "r", Type: jobs.TypeUninstall, Rings: []int{0}, TTL: time.Hour, Remove: &campaign.RemoveTarget{Program: "Leitor X"}},
-		{Name: "r", Type: jobs.TypeUninstall, Rings: []int{0}, TTL: time.Hour, Remove: &campaign.RemoveTarget{Names: []string{"x"}}},
+		{Name: "r", Type: jobs.TypeUninstall, Scope: etapas(0), TTL: time.Hour},
+		{Name: "r", Type: jobs.TypeRescan, Scope: etapas(0), TTL: time.Hour, Remove: alvo},
+		{Name: "r", Type: jobs.TypeUninstall, Scope: etapas(0), TTL: time.Hour, Remove: &campaign.RemoveTarget{Program: "Leitor X"}},
+		{Name: "r", Type: jobs.TypeUninstall, Scope: etapas(0), TTL: time.Hour, Remove: &campaign.RemoveTarget{Names: []string{"x"}}},
 	} {
 		if err := c.Validate(); err == nil {
 			t.Errorf("deveria recusar: %+v", c)
@@ -50,10 +50,10 @@ func TestCampanhaDeRemocao(t *testing.T) {
 		t.Error("versão fora da escolha")
 	}
 
-	id := a.cria(campaign.Campaign{Name: "remover leitor", Type: jobs.TypeUninstall, Rings: []int{0, 1, 2}, TTL: 6 * time.Hour, Remove: alvo, CreatedBy: "thyago"})
+	id := a.cria(campaign.Campaign{Name: "remover leitor", Type: jobs.TypeUninstall, Scope: etapas(0, 1, 2), TTL: 6 * time.Hour, Remove: alvo, CreatedBy: "thyago"})
 	c := a.passo(id, 0)
-	if c.Notes[0] != "grupo de implantação 0: 1 job(s)" || c.Target() != "remover Leitor X (Fab), todas as versões" {
-		t.Fatalf("grupo 0: %q %s", c.Notes, c.Target())
+	if c.Notes[0] != "etapa 0: 1 job(s)" || c.Target() != "remover Leitor X (Fab), todas as versões" {
+		t.Fatalf("etapa 0: %q %s", c.Notes, c.Target())
 	}
 	env, _ := a.st.DeliverJobs(ctx, "p1", a.agora)
 	j, err := jobs.Verify(a.e.Key.Public().(ed25519.PublicKey), env[0], "p1", a.agora, 0)
@@ -67,8 +67,8 @@ func TestCampanhaDeRemocao(t *testing.T) {
 	a.encerra(id, 0, jobs.StateDone)
 	// Os grupos 1 e 2 não têm o que remover pelo patchd: passam direto, com o motivo.
 	c = a.passo(id, 25*time.Hour)
-	if c.State != campaign.StateDone || c.Notes[1] != "grupo de implantação 1: 0 job(s); fora: 1 agente sem a remoção (atualize o agente), 1 instalação por usuário" ||
-		c.Notes[2] != "grupo de implantação 2: 0 job(s); fora: 1 não é Windows" {
+	if c.State != campaign.StateDone || c.Notes[1] != "etapa 1: 0 job(s); fora: 1 agente sem a remoção (atualize o agente), 1 instalação por usuário" ||
+		c.Notes[2] != "etapa 2: 0 job(s); fora: 1 não é Windows" {
 		t.Errorf("fim: %s %q", c.State, c.Notes)
 	}
 }

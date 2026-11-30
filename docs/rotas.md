@@ -53,7 +53,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (38)
+## Sessão (página) (37)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -73,10 +73,9 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/campanhas` |
 | GET | `/painel/frota.csv` |
 | GET | `/painel/frota` |
-| GET | `/painel/grupos-implantacao/janelas-legadas` |
-| GET | `/painel/grupos-implantacao/janelas` |
-| GET | `/painel/grupos-implantacao/{ring}` |
 | GET | `/painel/grupos-implantacao` |
+| GET | `/painel/implantacao/janelas` |
+| GET | `/painel/implantacao` |
 | GET | `/painel/inventario.csv` |
 | GET | `/painel/inventario/programa.csv` |
 | GET | `/painel/inventario/programa` |
@@ -137,7 +136,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/scripts` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (106)
+## Admin (ação) (91)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -175,25 +174,10 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/descoberta/faixas/{id}/{op}` |
 | POST | `/painel/descoberta/faixas` |
 | POST | `/painel/descoberta/varrer` |
-| POST | `/painel/grupos-implantacao/colar` |
-| POST | `/painel/grupos-implantacao/devolver` |
-| POST | `/painel/grupos-implantacao/faixa/remover` |
-| POST | `/painel/grupos-implantacao/faixa` |
-| POST | `/painel/grupos-implantacao/janela` |
-| POST | `/painel/grupos-implantacao/janelas-legadas` |
-| POST | `/painel/grupos-implantacao/janelas` |
-| POST | `/painel/grupos-implantacao/maquinas` |
-| POST | `/painel/grupos-implantacao/mover` |
-| POST | `/painel/grupos-implantacao/nome` |
-| POST | `/painel/grupos-implantacao/predio/excecoes` |
-| POST | `/painel/grupos-implantacao/predio/remover` |
-| POST | `/painel/grupos-implantacao/predio` |
-| POST | `/painel/grupos-implantacao/predios/janela` |
-| POST | `/painel/grupos-implantacao/{ring}/remover-janela` |
+| POST | `/painel/implantacao/janelas` |
+| POST | `/painel/implantacao/predios/janela` |
 | POST | `/painel/inventario/aposentar` |
-| POST | `/painel/inventario/grupo` |
 | POST | `/painel/jobs/{id}/cancelar` |
-| POST | `/painel/maquinas/{id}/anel` |
 | POST | `/painel/maquinas/{id}/aposentar` |
 | POST | `/painel/maquinas/{id}/atualizar` |
 | POST | `/painel/maquinas/{id}/bios/configurar` |

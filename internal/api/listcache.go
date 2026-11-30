@@ -13,8 +13,8 @@ import (
 // que a lê de novo; quem pagina ou troca o filtro lê outra vez a cada clique. Com o banco
 // ocupado, cada leitura custa. Guardada, as telas seguintes saem da memória.
 //
-// Só as telas de leitura usam (a lista, o CSV e a busca). O que decide algo (as regras dos
-// grupos de implantação, a mescla, os lotes) lê do banco. Qualquer formulário do painel zera
+// Só as telas de leitura usam (a lista, o CSV e a busca). O que decide algo (as localizações,
+// a mescla, os lotes) lê do banco. Qualquer formulário do painel zera
 // a cópia: quem acabou de aposentar ou mover uma máquina vê o resultado na volta.
 
 // DefaultListCacheTTL: o atraso máximo de um check-in novo aparecer na lista.

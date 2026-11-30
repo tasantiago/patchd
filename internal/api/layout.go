@@ -331,7 +331,7 @@ var navHome = map[string]struct {
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
 	"campanhas":       {crumb{"Campanhas", "/painel/campanhas"}, []string{"Perguntas ao parque"}},
 	"jobs":            {crumb{"Execuções", "/painel/jobs"}, nil},
-	"aneis":           {crumb{"Prédios e implantação", "/painel/grupos-implantacao"}, []string{"Prédios e implantação"}},
+	"aneis":           {crumb{"Prédios e implantação", "/painel/implantacao"}, []string{"Prédios e implantação"}},
 	"autoatendimento": {crumb{"Pedidos de software", "/painel/autoatendimento"}, []string{"Autoatendimento"}},
 	"padronizacao":    {crumb{"Padronização", "/painel/padronizacao"}, nil},
 	"scripts":         {crumb{"Scripts", "/painel/scripts"}, nil},

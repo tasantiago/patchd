@@ -21,8 +21,10 @@ import (
 	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/patrimonio"
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Execução de scripts remotos (Aula 23.8): o admin sobe um ZIP com o executável, o .ini e o
@@ -38,6 +40,8 @@ const (
 	scriptJobTTL    = 24 * time.Hour
 	defaultTimeout  = 600
 	maxBundleNote   = 200
+	// maxScriptMachines: máquinas por execução (limita o tamanho do formulário).
+	maxScriptMachines = 2000
 )
 
 // bundlesDir: onde os ZIPs ficam no servidor.
@@ -50,7 +54,6 @@ type scriptsView struct {
 	Bundles  []bundleRow
 	Chosen   *bundleRow // o bundle aberto para executar
 	Machines []scriptMachineRow
-	Rings    []int
 	NoStore  bool // sem PATCHD_CONTENT_DIR: não dá para guardar bundle
 	NoJobKey bool // sem chave de jobs: o painel mostra, mas não dispara
 	Timeout  int
@@ -69,9 +72,8 @@ type bundleRow struct {
 }
 
 type scriptMachineRow struct {
-	ID, Name, OS string
-	Ring         int
-	LastSeen     string
+	ID, Name, OS, Building string
+	LastSeen               string
 }
 
 // scriptsPage: GET /painel/scripts[?bundle=N], só admin.
@@ -133,19 +135,21 @@ func (a *api) scriptTargets(r *http.Request, bundleOS string, v *scriptsView) er
 	if err != nil {
 		return err
 	}
-	rings := map[int]bool{}
+	assets, err := a.assetMap(r.Context())
+	if err != nil {
+		return err
+	}
 	for _, m := range list {
 		if mos := machineOS(m.OSName); bundleOS != "" && mos != bundleOS {
 			continue
 		}
-		rings[m.Ring] = true
-		v.Machines = append(v.Machines, scriptMachineRow{ID: m.ID, Name: dash(m.Hostname),
-			OS: strings.TrimSpace(m.OSName + " " + m.OSVersion), Ring: m.Ring, LastSeen: a.stamp(m.LastSeenAt)})
+		row := scriptMachineRow{ID: m.ID, Name: dash(m.Hostname), OS: strings.TrimSpace(m.OSName + " " + m.OSVersion), Building: "—",
+			LastSeen: a.stamp(m.LastSeenAt)}
+		if loc, ok := patrimonio.Match(m.Hostname, assets); ok && loc.Building != "" {
+			row.Building = texto.PlaceName(loc.Building)
+		}
+		v.Machines = append(v.Machines, row)
 	}
-	for ring := range rings {
-		v.Rings = append(v.Rings, ring)
-	}
-	slices.Sort(v.Rings)
 	return nil
 }
 
@@ -349,7 +353,7 @@ func (a *api) runScriptAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		return
 	}
 	ids := r.PostForm["maquina"]
-	if len(ids) == 0 || len(ids) > maxBatch {
+	if len(ids) == 0 || len(ids) > maxScriptMachines {
 		back("erro=nenhuma")
 		return
 	}

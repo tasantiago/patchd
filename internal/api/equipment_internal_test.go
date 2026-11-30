@@ -41,7 +41,7 @@ func frotaDeTeste(agora time.Time) []equip {
 	var rows []store.InventoryRow
 	for i := range 7 {
 		r := store.InventoryRow{ID: fmt.Sprintf("m-%d", i), Hostname: fmt.Sprintf("pc-%02d", 7-i), OSName: "Ubuntu", OSVersion: "26.04",
-			AgentVersion: fmt.Sprintf("v0.%d.0", 9+i), LastSeenAt: agora.Add(-time.Duration(i) * time.Hour), Ring: i % 2,
+			AgentVersion: fmt.Sprintf("v0.%d.0", 9+i), LastSeenAt: agora.Add(-time.Duration(i) * time.Hour),
 			Serial: "SN" + fmt.Sprint(1000+i)}
 		if i%3 != 0 {
 			r.State = &protocol.MachineState{Interfaces: []protocol.NetInterface{{Name: "eth0", Up: true, IPv4: []string{fmt.Sprintf("192.0.2.%d/24", 100-i*10)}}}}

@@ -44,7 +44,7 @@ func testarProgramaAberto(t *testing.T, st contratoProgramaAberto) {
 	if caps, _ := st.MachineCapabilities(ctx, "pa-2"); len(caps) != 0 {
 		t.Errorf("sem check-in: %v", caps)
 	}
-	cid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "ff", Type: jobs.TypeThirdParty, App: "firefox", Version: "1", Rings: []int{0},
+	cid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "ff", Type: jobs.TypeThirdParty, App: "firefox", Version: "1",
 		TTL: time.Hour, CreatedBy: "t", CloseDelay: 15 * time.Minute,
 		Daily: &window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: 3 * time.Hour, Location: time.UTC}})
 	if err != nil {

@@ -18,19 +18,18 @@ import (
 
 // Campanhas (Aula 8.5).
 
-const campaignCols = `id, name, type, sources, rings, use_window, observe_sec, ttl_sec, state, current_idx, launched_idx,
+const campaignCols = `id, name, type, sources, use_window, observe_sec, ttl_sec, state, current_idx, launched_idx,
 	accepted_idx, ring_done_at, detail, created_by, created_at, updated_at, app, version, notes, reboot_delay_sec,
 	daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, archived_at, wake, remove_target, scope, provider, provider_spec`
 
 func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	var c campaign.Campaign
-	var rings []int16
 	var observe, ttl, delay, closeDelay int
 	var cur, launched, accepted, autoResend int16
 	var dStart, dDur *int
 	var dTZ *string
 	var remove, scope []byte
-	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Sources, &rings, &c.UseWindow, &observe, &ttl, &c.State, &cur, &launched,
+	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Sources, &c.UseWindow, &observe, &ttl, &c.State, &cur, &launched,
 		&accepted, &c.RingDoneAt, &c.Detail, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.App, &c.Version, &c.Notes, &delay,
 		&dStart, &dDur, &dTZ, &c.MicrosoftFallback, &closeDelay, &autoResend, &c.ArchivedAt, &c.Wake, &remove, &scope, &c.Provider, &c.ProviderSpec)
 	if err != nil {
@@ -58,9 +57,6 @@ func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 		c.Daily = &window.Window{Days: window.AllDays, Start: time.Duration(*dStart) * time.Minute,
 			Duration: time.Duration(*dDur) * time.Minute, Location: loc}
 	}
-	for _, r := range rings {
-		c.Rings = append(c.Rings, int(r))
-	}
 	c.Observe, c.TTL = time.Duration(observe)*time.Second, time.Duration(ttl)*time.Second
 	c.RebootDelay = time.Duration(delay) * time.Second
 	c.CloseDelay = time.Duration(closeDelay) * time.Second
@@ -76,8 +72,8 @@ func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	return c, nil
 }
 
-// CreateCampaign grava a campanha nova legada (em andamento, nenhum grupo de implantação
-// lançado) e devolve o ID. A por localização vai por CreateLocatedCampaign, com os alvos.
+// CreateCampaign grava a campanha sem escopo de prédios (a de outro provedor, como a Apple
+// Business; em andamento, nenhuma etapa lançada) e devolve o ID. A por localização vai por CreateLocatedCampaign, com os alvos.
 func (p *Postgres) CreateCampaign(ctx context.Context, c campaign.Campaign) (int64, error) {
 	if c.Scope != nil {
 		return 0, errors.New("campanha por localização sem os alvos: use CreateLocatedCampaign")
@@ -168,16 +164,12 @@ func (p *Postgres) createCampaign(ctx context.Context, q execQuerier, c campaign
 			return 0, err
 		}
 	}
-	rings := c.Rings
-	if rings == nil {
-		rings = []int{}
-	}
 	var id int64
 	err := q.QueryRow(ctx, `
-		INSERT INTO campaigns (name, type, sources, rings, use_window, observe_sec, ttl_sec, state, created_by, app, version, reboot_delay_sec,
+		INSERT INTO campaigns (name, type, sources, use_window, observe_sec, ttl_sec, state, created_by, app, version, reboot_delay_sec,
 			daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, wake, remove_target, scope,provider,provider_spec)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'em_andamento', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,$21,$22) RETURNING id`,
-		c.Name, c.Type, c.Sources, rings, c.UseWindow, int(c.Observe/time.Second), int(c.TTL/time.Second), c.CreatedBy,
+		VALUES ($1, $2, $3, $4, $5, $6, 'em_andamento', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
+		c.Name, c.Type, c.Sources, c.UseWindow, int(c.Observe/time.Second), int(c.TTL/time.Second), c.CreatedBy,
 		c.App, c.Version, int(c.RebootDelay/time.Second), dStart, dDur, dTZ, c.MicrosoftFallback, int(c.CloseDelay/time.Second), c.AutoResend, c.Wake,
 		remove, scope, c.Provider, c.ProviderSpec).Scan(&id)
 	return id, err
@@ -294,7 +286,7 @@ func notes(n []string) []string {
 	return n
 }
 
-// CampaignJobs lista os jobs da campanha num grupo de implantação (posição idx).
+// CampaignJobs lista os jobs da campanha numa etapa (posição idx).
 func (p *Postgres) CampaignJobs(ctx context.Context, id int64, idx int) ([]campaign.JobState, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT id, machine_id, state, detail, finished_at, type,
@@ -543,7 +535,7 @@ func (m *Memory) DeleteCampaign(ctx context.Context, id int64) (bool, error) {
 	return true, nil
 }
 
-// CampaignJobs lista os jobs da campanha num grupo de implantação.
+// CampaignJobs lista os jobs da campanha numa etapa.
 func (m *Memory) CampaignJobs(ctx context.Context, id int64, idx int) ([]campaign.JobState, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

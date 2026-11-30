@@ -126,16 +126,13 @@ func TestQuemUsaOCacheDoWindows(t *testing.T) {
 	}
 	_ = st.SetMachineCapabilities(ctx, "m-piloto", []string{protocol.CapabilityWinCache})
 	_ = st.SetMachineCapabilities(ctx, "m-outra", []string{protocol.CapabilityWinCache})
-	_, _ = st.SetMachineRing(ctx, "m-piloto", store.PilotRing)
-	_, _ = st.SetMachineRing(ctx, "m-antiga", store.PilotRing)
 	for _, c := range []struct {
 		mode, id string
 		quer     bool
 	}{
 		{api.WinCacheOff, "m-piloto", false},
-		{api.WinCachePilot, "m-piloto", true},
-		{api.WinCachePilot, "m-outra", false},
-		{api.WinCachePilot, "m-antiga", false}, // agente sem a capacidade
+		{"piloto", "m-piloto", false}, // o antigo piloto por grupo de implantação vale como desligado
+		{api.WinCacheAll, "m-piloto", true},
 		{api.WinCacheAll, "m-outra", true},
 		{api.WinCacheAll, "m-antiga", false},
 		{"qualquer", "m-piloto", false},

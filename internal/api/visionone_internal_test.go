@@ -30,7 +30,7 @@ func TestVisionOneNoPainel(t *testing.T) {
 	agora := time.Now().UTC()
 	for _, m := range []struct{ id, host, ip string }{{"m1", "EQ1001", "10.0.0.1"}, {"m2", "EQ1002", "10.0.0.2"}} {
 		var inv int64
-		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring, last_seen_at, last_checkin_addr) VALUES ($1, 1, $2, $3::inet)`, m.id, agora, m.ip); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at, last_checkin_addr) VALUES ($1, $2, $3::inet)`, m.id, agora, m.ip); err != nil {
 			t.Fatal(err)
 		}
 		if err := pool.QueryRow(ctx, `INSERT INTO inventory_reports (machine_id, hash, schema_version, collected_at, hostname, report) VALUES ($1, 'h', 1, $2, $3, '{}') RETURNING id`,
@@ -198,7 +198,7 @@ func TestVisionOneNoPainel(t *testing.T) {
 	// The table is paginated, but counts and CSV must include every matching
 	// machine, rather than the old 50-device/20-risk limits.
 	for _, sql := range []string{
-		`INSERT INTO machines(id,ring,last_seen_at) SELECT 'bulk-'||n,2,now() FROM generate_series(1,115) n`,
+		`INSERT INTO machines(id,last_seen_at) SELECT 'bulk-'||n,now() FROM generate_series(1,115) n`,
 		`INSERT INTO inventory_reports(machine_id,hash,schema_version,collected_at,hostname,report) SELECT 'bulk-'||n,'h',1,now(),'LOTE-'||lpad(n::text,3,'0'),'{}' FROM generate_series(1,115) n`,
 		`UPDATE machines m SET current_inventory_id=i.id FROM inventory_reports i WHERE i.machine_id=m.id AND m.id LIKE 'bulk-%'`,
 		`INSERT INTO visionone_endpoints(agent_guid,name,epp_status,epp_version,machine_id) SELECT 'bulk-guid-'||n,'LOTE-'||lpad(n::text,3,'0'),'off','14.0','bulk-'||n FROM generate_series(1,115) n`,

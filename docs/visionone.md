@@ -20,7 +20,7 @@ atalhos para priorizar o atendimento:
 | Proteção desatualizada | Padrões ou módulos informados como `outdatedVersion`. |
 
 Os cartões têm contagens completas e um link **Baixar CSV desta lista**. A tabela tem busca
-por nome, IP, usuário e local; filtros de situação, origem e grupo de implantação; e ordem
+por nome, IP, usuário e local; filtros de situação, origem e prédio; e ordem
 por risco, pendências, nome ou contato mais antigo. Sensor inativo, isolamento, proteção
 ativa e falta de evidência também estão disponíveis no filtro de situação. Um computador
 pode atender a vários filtros.
@@ -40,10 +40,10 @@ Endpoint: `GET /painel/visionone/equipamentos.csv` (mesma sessão do painel). Ex
 - `?situacao=sem_protecao`: sem agente de proteção informado.
 - `?situacao=parado`: instalação indicada pela Trend e serviço obrigatório parado/ausente.
 - `?situacao=afetadas&ordem=risco`: maior risco, depois exploração alta e pendências.
-- `?situacao=desconectado&grupo=2`: desconectados no grupo de implantação 2.
+- `?situacao=desconectado&predio=SEDE`: desconectados nos prédios com "SEDE" no nome.
 - `?origem=trend`: registros fora do parque ativo do PatchD.
 
-O CSV contém identificação, IP, local, grupo, situação, evidência, ação recomendada,
+O CSV contém identificação, IP, local, prédio, situação, evidência, ação recomendada,
 produtos/versões, serviços, risco, vulnerabilidades e datas/fontes. Dados desconhecidos,
 inclusive risco e indicadores do sensor, ficam vazios quando não há evidência. Tem BOM
 UTF-8, separador `;`, proteção contra fórmulas e registro na auditoria de exportações.

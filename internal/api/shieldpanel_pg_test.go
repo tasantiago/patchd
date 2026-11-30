@@ -22,8 +22,8 @@ func formPolitica(p shield.Policy) url.Values {
 	if p.Enabled {
 		f.Set("ligado", "1")
 	}
-	for _, r := range p.PilotRings {
-		f.Add("piloto", strconv.Itoa(r))
+	for _, id := range p.PilotBuildings {
+		f.Add("piloto", strconv.FormatInt(id, 10))
 	}
 	for _, c := range shield.Criteria {
 		cp := p.Criteria[c]
@@ -56,7 +56,6 @@ func formPolitica(p shield.Policy) url.Values {
 	f.Set("marca", p.Brand.Name)
 	f.Set("missao", p.Brand.Mission)
 	f.Set("slogan", p.Brand.Slogan)
-	f.Set("rank_coletivo", "1")
 	f.Set("rank_predios", "1")
 	f.Set("rank_andares", "1")
 	f.Set("rank_salas", "1")
@@ -89,7 +88,7 @@ func TestPainelDoShield(t *testing.T) {
 	}
 	// Só o admin muda; de outra origem, ninguém.
 	pol := shield.Default()
-	pol.Enabled, pol.PilotRings = true, []int{0}
+	pol.Enabled, pol.PilotBuildings = true, []int64{7}
 	f := formPolitica(pol)
 	if r := pagina(h, "POST", "/painel/shield/politica", sessaoTeste, f); r.Code != 403 {
 		t.Fatalf("leitura mudou a política: %d", r.Code)
@@ -103,7 +102,7 @@ func TestPainelDoShield(t *testing.T) {
 	}
 	row, ok, _ := st.ShieldPolicy(ctx)
 	got, err := shield.Parse(row.Body)
-	if !ok || err != nil || !got.Enabled || len(got.PilotRings) != 1 || got.Criteria[shield.CritOS].Weight != 30 || len(got.XP.StreakBonus) != 2 {
+	if !ok || err != nil || !got.Enabled || len(got.PilotBuildings) != 1 || got.PilotBuildings[0] != 7 || got.Criteria[shield.CritOS].Weight != 30 || len(got.XP.StreakBonus) != 2 {
 		t.Fatalf("política gravada: %+v %v", got, err)
 	}
 	// Peso fora da faixa: nada gravado, e o motivo volta.

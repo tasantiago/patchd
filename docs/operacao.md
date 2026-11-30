@@ -43,7 +43,7 @@ cópia antes da troca, nem volta (Aula 23.1).
 ## Cópia do banco (Aula 10.1)
 
 Tudo o que o patchd sabe sobre o parque está no PostgreSQL: máquinas, inventários, buscas,
-jobs, campanhas, grupos de implantação e janelas, tokens de registro, usuários locais e sessões. O
+jobs, campanhas, prédios e janelas, tokens de registro, usuários locais e sessões. O
 catálogo (MSRC, USN, Fedora, Apple, KEV) também está, mas se refaz sozinho na próxima
 sincronização.
 
@@ -318,15 +318,15 @@ para o WSUS).
 
 O formulário de Automação › Campanhas fica em coluna: o tipo em cartões com uma linha de
 explicação, e só os campos do tipo escolhido à vista (Programa no de terceiros; Fontes ou KBs
-no atualizar pacotes e no Windows; Aviso no reiniciar). Os grupos de implantação sem máquinas ficam em
-"Grupos de implantação sem máquinas", recolhidos. Tudo por CSS (`:has()`), sem JavaScript, dentro da CSP do
+no atualizar pacotes e no Windows; Aviso no reiniciar). Os prédios do escopo começam recolhidos,
+com os andares dentro de cada um. Tudo por CSS (`:has()`), sem JavaScript, dentro da CSP do
 painel; num navegador sem `:has()`, todos os campos aparecem, como antes. O servidor ignora
 os campos que não valem para o tipo, então nada muda na conferência. `?tipo=reboot` abre
 com o reinício escolhido.
 
 ### Campanhas de "tudo"
 
-- **Todas as atualizações do sistema** (`sistema_todas`): cada máquina do grupo de implantação
+- **Todas as atualizações do sistema** (`sistema_todas`): cada máquina da etapa
   recebe, no próximo check-in (ou na janela), tudo o que está pendente nela **e aprovado em
   Patch**. Linux: um job de atualizar pacotes com os pacotes (até 100, as exploradas primeiro);
   Windows: um job de atualizações do Windows com os KBs que a fonte da política mostra (até 20;
@@ -355,8 +355,8 @@ com o reinício escolhido.
   horário. Os repetidores precisam estar ligados nessa hora. Sem repetidor, sem MAC ou sem
   rede conhecida, o reinício é agendado do mesmo jeito e a tela diz por que o ligar não foi.
 - **Na campanha** (qualquer tipo), em "Quando": **em horário fixo, todo dia às HH:MM por N h**.
-  Vale para todos os grupos de implantação, sem mexer na janela de cada um (que continua
-  valendo para os outros jobs "na janela"). Cada grupo, quando é liberado, recebe os jobs com
+  Vale para todos os prédios, sem mexer na janela de cada um (que continua
+  valendo para os outros jobs "na janela"). Cada etapa, quando é liberada, recebe os jobs com
   início no próximo horário; o job vence no fim dele. `campaign show` mostra o horário.
 
 ### O download do instalador caiu
@@ -453,15 +453,15 @@ baixado nem executado. Duas ajudas:
 
 ### Acompanhar uma campanha grande
 
-A página da campanha mostra os jobs de um grupo de implantação por vez (o atual, ou o
+A página da campanha mostra os jobs de uma etapa por vez (o atual, ou o
 escolhido em "ver jobs"): os estados viram contadores clicáveis (pendente, concluído, falhou,
 adiado...), a busca acha a máquina pelo nome ou pelo começo do ID, e nas campanhas de
 terceiros dá para filtrar por programa. Cem jobs por página, com anterior/próxima. A máquina
 que fica fora por inteiro (sem inventário do Windows, arquitetura desconhecida) aparece uma
 vez nas notas, não uma vez por programa.
 
-**CSV do resultado.** "Baixar CSV" no quadro da campanha traz todos os grupos de implantação,
-uma linha por job: campanha, grupo, job, máquina (ID e nome), programa, estado, detalhe (com a
+**CSV do resultado.** "Baixar CSV" no quadro da campanha traz todas as etapas,
+uma linha por job: campanha, etapa, prédio, andar, job, máquina (ID e nome), programa, estado, detalhe (com a
 explicação dos códigos de erro do Windows Update), início da janela e quando encerrou (UTC). A
 tabela de cada grupo tem o seu "Baixar CSV", com o mesmo filtro da tela (estado, programa,
 máquina): por exemplo, só os que falharam no grupo 1. Mesmo formato das outras exportações
@@ -495,7 +495,7 @@ Duas formas, que se somam:
   **recusado** não volta sozinho: o agente recusa por assinatura, sistema ou versão, e tende a
   recusar de novo. Padrão 0: a primeira falha pausa, como antes.
 - **Botão "Reenviar"** (página da campanha, só admin, na pausada ou em andamento): o cartão
-  "Reenviar o que não deu certo" conta os jobs sem sucesso do grupo de implantação atual por
+  "Reenviar o que não deu certo" conta os jobs sem sucesso da etapa atual por
   motivo (expirados, que falharam, recusados, adiados até o limite de tentativas), todos
   marcados; desmarque o que não quer. No minuto seguinte o servidor refaz o plano de cada
   máquina e manda o job de novo; a que já não precisa (em dia, sem o programa, sem reinício
@@ -648,7 +648,7 @@ ou a chave roubada): o job pode dizer o que quiser, a lista é da máquina.
   dispensado, como na 16.5.
 - Dois reinícios na mesma máquina (o do usuário e o de uma campanha, por exemplo): vale o
   mais cedo. O agente cancela o mais tarde, se for o caso, e o job dele volta dispensado
-  ("já havia um reinício agendado para antes"), sem pausar o grupo de implantação da campanha.
+  ("já havia um reinício agendado para antes"), sem pausar a etapa da campanha.
 - Em servidor (Windows Server), o app mostra que o reinício é com a TI, e o servidor recusa
   o pedido.
 - O ícone lembra do reinício pendente sem hora escolhida a cada 4 h; o clique abre a aba.
@@ -684,7 +684,7 @@ expediente; "não deram certo" repetidos num programa pedem olhar o instalador a
   na mesma transação: não existe trilha apagada sem o registro de que foi apagada. O prazo é
   decisão da instituição: confira com a norma interna de guarda de registros antes de mudar.
 - **Linha de comando**: os subcomandos que mudam alguma coisa (job create/cancel/keygen,
-  campaign create/pause/resume/cancel, ring set/window, building window, machine retire/restore, token
+  campaign create/pause/resume/cancel, building window, machine retire/restore, token
   create/revoke, user create/password/delete, package fetch/install/approve/revoke, release
   publish/withdraw, retention -apply, repo-cache prune) viram `cli.COMANDO.SUBCOMANDO`, com
   origem "linha de comando", as opções (valores de opções com senha, token ou chave no nome
@@ -945,7 +945,7 @@ check-in na hora. Sem novidade, a espera volta e o agente abre outra.
   check-in veio de dentro da rede ou pelo relé.
 
 **Perguntas ao parque** (Automação › Perguntas ao parque, só admin). Uma pergunta de um catálogo
-fechado, **só de leitura**, a todas as máquinas ou a um grupo de implantação:
+fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
 
 | Pergunta | Sobre o quê | Resposta |
 |---|---|---|
@@ -1396,7 +1396,7 @@ aposentada.
 
 O servidor baixa da Microsoft os pacotes das atualizações do Windows aprovadas e os entrega às
 máquinas pela rede interna. Ligar em **Configuração › Parâmetros › Agentes › Cache do Windows
-Update no servidor** (comece pelo grupo piloto); acompanhar em **Configuração › Sistema**. O
+Update no servidor** (desligado ou todas as máquinas; o antigo "só o grupo piloto" vale como desligado); acompanhar em **Configuração › Sistema**. O
 passo a passo para desligar o WSUS depois do piloto está em `docs/cache-windows.md`.
 
 ### Gravar a senha na BIOS (Aula 21.5)
@@ -1979,9 +1979,9 @@ conclui quando o inventário seguinte não mostra mais a entrada. O log fica em
 
 **Campanha de remoção** (a estratégia para o parque todo). No fim da página do programa
 (Windows), o cartão **Campanha de remoção** monta a campanha: as versões a remover (todas
-marcadas valem também para as versões que aparecerem depois), os grupos de implantação em ordem
-(o piloto vem marcado), os reenvios, a observação e quando (horário fixo de madrugada, a janela
-de cada grupo ou já, com prazo). **Conferir** mostra, por grupo, quantas máquinas têm o programa e
+marcadas valem também para as versões que aparecerem depois), os prédios e andares do escopo
+(com piloto opcional), os reenvios, a observação e quando (horário fixo de madrugada, a janela
+de cada prédio ou já, com prazo). **Conferir** mostra, por etapa, quantas máquinas têm o programa e
 quantas o patchd consegue remover; nada é criado antes de **Criar campanha**. Daí em diante é uma
 campanha como as outras (Campanhas): o grupo seguinte só recebe quando o atual termina sem falha e
 a observação passa; a falha pausa (ou reenvia, se escolheu reenvios). Cada máquina recebe o job
@@ -2126,7 +2126,7 @@ Os dois programas "feed" do Windows que o patchd só apontava passam a ter regra
 - **Adobe Acrobat Reader (64-bit)**, pelo `Adobe.Acrobat.Reader.64-bit` do winget (exe,
   silencioso `-sfx_nu /sAll /rs /msi`, assinatura exigida: Adobe Inc.). O 64-bit é o aplicativo
   unificado da Adobe: Reader e Acrobat Pro aparecem com o mesmo nome e o mesmo produto MSI. **Antes
-  de aprovar para o parque, confira no grupo piloto com uma máquina que tenha o Pro** (licença e
+  de aprovar para o parque, confira no prédio piloto com uma máquina que tenha o Pro** (licença e
   versão depois da atualização).
 - **Python 3.14**, pelo `Python.Python.3.14` (burn, para a máquina: `InstallAllUsers=1`,
   assinatura: Python Software Foundation). O Python do Windows é um bundle (WiX Burn): o plano
@@ -2192,78 +2192,27 @@ Excel no Windows). Até 20 MB.
   fora do arquivo) e as últimas importações. Cada envio fica na auditoria como
   `patrimonio.importar`; só o perfil admin envia.
 
-## Grupo de implantação por faixa de IP ou prédio
+## Filtro por faixa de IP ou prédio
 
 - No **Inventário**, a busca com o campo **IP** (ou em todos os campos) aceita uma faixa:
   `10.1.2.0/24`, `10.1.2.10-10.1.2.50`, `10.1.2.10-50` (o fim muda só o último número) ou
   `10.1.2.*`. A máquina entra se algum IPv4 dela (das placas no último estado, ou o endereço
   do check-in) estiver na faixa. Um IP sozinho continua a busca por texto.
-- O filtro de **prédio** vem do patrimônio (Localização do patrimônio, abaixo). Faixa, prédio,
+- O filtro de **prédio** vem do patrimônio (Localização do patrimônio, acima). Faixa, prédio,
   status, sistema e firmware se combinam.
-- Com qualquer filtro, o admin vê **Pôr as N máquinas encontradas no grupo de implantação X**
-  (o mesmo que a aba Adicionar da página do grupo, abaixo):
-  move todas as do filtro (não só as da página). O servidor refaz o filtro na hora e só move
-  se a contagem for a mesma que a página mostrou; sem filtro, não move nada. Vai para a
-  auditoria como `maquina.anel_lote`, com o filtro em palavras.
 
-### Prédios e implantação (campanhas novas)
+### Prédios e implantação
 
-As campanhas novas são por prédio e andar, com piloto opcional e a janela de manutenção de cada
+A implantação é por prédio e andar, com piloto opcional e a janela de manutenção de cada
 prédio: veja [implantacao-por-predio.md](implantacao-por-predio.md). A página **Automação ›
-Prédios e implantação** lista os prédios (recolhidos), com as janelas individuais e em lote.
+Prédios e implantação** (`/painel/implantacao`) lista os prédios (recolhidos), com as janelas
+individuais e em lote. Os andares vêm de **Configuração › Localizações** (expressão regular ou
+faixa de IP, por prédio).
 
-### A página do grupo de implantação (legado)
-
-Os grupos numéricos valem só para as campanhas antigas. A página de cada grupo
-(`/painel/grupos-implantacao/N`) continua acessível pelas campanhas antigas, com as abas:
-
-- **Máquinas**: quem está no grupo, com busca (nome, IP, tombo, local, ou uma faixa como
-  `10.1.2.0/24`), o prédio e "como entrou": **à mão**, **pelo prédio**, **pela faixa** ou **sem
-  regra**. Marque e **mova para outro grupo**, ou **devolva às regras** (tira o "à mão": o
-  prédio ou a faixa valem de novo).
-- **Adicionar**: as máquinas dos outros grupos, com os mesmos filtros e o grupo atual. Marque,
-  ou leve todas as do filtro.
-- **Colar lista**: cole uma coluna da planilha (um por linha; vale a primeira célula): o nome,
-  com ou sem o domínio, o IP ou o tombo. O servidor mostra o que achou (e por onde: nome, IP,
-  tombo), o que não achou (com até três nomes parecidos), o que é ambíguo (um tombo que acha
-  duas máquinas) e o que já está no grupo. Até 5.000 linhas.
-- **Regras e janela**: o nome do grupo (só para reconhecer; campanhas e jobs usam o número), os
-  prédios e as faixas de IP ligados a ele e a janela de manutenção.
-
-Mover passa sempre por uma **conferência** que diz de que grupos as máquinas saem ("12 saem do
-grupo 1, 3 do grupo 0"). O que se grava é a lista que se viu, até 2.000 por vez. A máquina
-movida assim passa a ser "à mão". Auditoria: `maquina.anel_lote`; devolver às regras vai como
-`maquina.anel_devolver`, e o nome como `grupo.nome`.
-
-### Regras: prédio e faixa de IP
-
-Uma regra diz para que grupo vão as máquinas de um **prédio** do patrimônio (o `DEPREDIO` do
-CSV, exato) ou de uma **faixa de IP** (`10.1.2.0/24`, `10.1.2.10-10.1.2.50`, `10.1.2.10-50` ou
-`10.1.2.*`, contra os IPs das placas e o do check-in). Antes de gravar, a tela mostra quantas
-máquinas a regra pega, quantas mudam e de onde, quantas ficam (à mão, ou por uma regra mais
-forte) e quantas entram em conflito.
-
-**Prioridade:** à mão > prédio > faixa de IP > sem regra.
-
-- Entre faixas, vale a **menor** (`10.1.2.200-250` vence `10.1.2.0/24`). Duas do mesmo tamanho
-  que dizem grupos diferentes são **conflito**: a máquina fica onde está.
-- Quando o prédio e a faixa discordam, vale o prédio, com o aviso "a faixa X diz grupo N; vale o
-  prédio" na máquina. O filtro "Com regras em conflito" lista as duas situações.
-- Sem regra, a máquina fica onde está (a nova entra no grupo 1).
-
-**Quando valem:** ao gravar a regra (a frota inteira), a cada importação do patrimônio, no
-primeiro inventário de uma máquina nova (pelo prédio) e numa passada do servidor a cada **5
-minutos** (pela faixa: o IP muda no check-in).
-
-**Exceções.** Quem foi movido à mão (detalhe da máquina, Parque, lote do Inventário, página do
-grupo ou `patchd-server ring`) fica no grupo em que foi posto. "Devolver as N ao grupo" (no
-prédio), "Devolver marcadas às regras" (nas máquinas) e a opção "Incluir as movidas à mão" (ao
-ligar uma regra) devolvem as exceções. Na atualização que trouxe as regras, toda máquina fora do
-grupo 1 passou a contar como movida à mão, para o primeiro vínculo não tirar pilotos do grupo 0.
-
-**Remover** um prédio ou uma faixa não move ninguém. Um prédio que sumiu do patrimônio aparece
-como "fora do patrimônio atual" e não move nada até voltar. Auditoria: `predio.grupo`,
-`predio.grupo_remover`, `predio.grupo_excecoes`, `faixa.grupo` e `faixa.grupo_remover`.
+Os antigos **grupos de implantação** numéricos (0 a 9) foram removidos (migração 0094): não há
+mais grupo na máquina, regras de prédio ou de faixa para grupos, janelas por grupo, nem
+`patchd-server ring`. O que ficou no lugar de cada uso está em
+[implantacao-por-predio.md](implantacao-por-predio.md#o-fim-dos-grupos-de-implantação).
 
 ## Descoberta de rede (Aula 23.7)
 
@@ -2440,16 +2389,14 @@ qualquer momento. O XP é pago no fechamento do dia, uma vez por pessoa.
 numa indisponibilidade), com motivo obrigatório. Fica no livro do XP e na auditoria; o reenvio
 do mesmo formulário não soma de novo. Não existe outra forma de dar XP.
 
-**Ranking.** O coletivo (por grupo de implantação) vem ligado e esconde grupos com menos
+**Ranking.** Os coletivos são por prédio, andar e sala (abaixo) e escondem os lugares com menos
 máquinas que o mínimo (padrão 5). O individual vem desligado; ligado, mostra nome, XP, dias
 protegidos e sequência — nunca máquina, CVE ou programa.
 
 **Ranking por prédio, andar e sala.** Para a disputa entre as pessoas, o Shield também
-classifica os **prédios** e as **salas** do patrimônio e, nos prédios com máquinas em mais de
-uma faixa de IP (as das regras dos grupos de implantação), os **andares** — cada faixa é um
-andar. Em Shield › Ranking, abra o prédio e dê nome a cada faixa ("Térreo", "2º andar") e grave:
-é uma versão nova da política (auditoria `shield.andares`); nome vazio volta a "Faixa N". A
-Central mostra o nome, nunca a faixa. Salas com menos de 3 computadores (ajustável) e prédios ou
+classifica os **prédios** e as **salas** do patrimônio e os **andares** de cada prédio (das
+regras de Configuração › Localizações: expressão regular ou faixa de IP, por prédio, cada uma
+com o nome do andar, como "Térreo" ou "2º andar"). A Central mostra o nome, nunca a faixa. Salas com menos de 3 computadores (ajustável) e prédios ou
 andares abaixo do mínimo não aparecem. Sem patrimônio importado, não há ranking por lugar.
 
 **Relatórios.** Shield › Equipamentos e Pessoas exportam CSV (UTF-8 com BOM, `;`, campos que

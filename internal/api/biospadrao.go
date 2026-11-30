@@ -149,9 +149,9 @@ func (p stdPlan) changes(goals []string) []biosconfig.Change {
 }
 
 type stdFilter struct {
-	Goals []string
-	Ring  int
-	Limit int
+	Goals    []string
+	Building string // vazio: todos os prédios
+	Limit    int
 }
 
 func parseStdFilter(q url.Values) stdFilter {
@@ -161,9 +161,7 @@ func parseStdFilter(q url.Values) stdFilter {
 			f.Goals = append(f.Goals, g)
 		}
 	}
-	if n, err := strconv.Atoi(q.Get("grupo")); err == nil && n > 0 && n < 1000 {
-		f.Ring = n
-	}
+	f.Building = loteBuilding(q)
 	if n, err := strconv.Atoi(q.Get("limite")); err == nil && slices.Contains(loteSizes, n) {
 		f.Limit = n
 	}
@@ -172,8 +170,8 @@ func parseStdFilter(q url.Values) stdFilter {
 
 func (f stdFilter) values() url.Values {
 	v := url.Values{"objetivo": f.Goals, "limite": {strconv.Itoa(f.Limit)}}
-	if f.Ring != 0 {
-		v.Set("grupo", strconv.Itoa(f.Ring))
+	if f.Building != "" {
+		v.Set("predio", f.Building)
 	}
 	return v
 }
@@ -187,7 +185,7 @@ type stdTarget struct {
 func (f stdFilter) pick(plans []stdPlan) []stdTarget {
 	var out []stdTarget
 	for _, p := range plans {
-		if f.Ring != 0 && p.lote.row.Ring != f.Ring {
+		if f.Building != "" && p.lote.building != f.Building {
 			continue
 		}
 		ch := p.changes(f.Goals)
@@ -252,9 +250,9 @@ type stdMapRow struct {
 }
 
 type stdMachineRow struct {
-	ID, Name, Vendor, Ring string
-	Changes                []string
-	Detail                 string
+	ID, Name, Vendor, Building string
+	Changes                    []string
+	Detail                     string
 }
 
 type stdView struct {
@@ -263,7 +261,7 @@ type stdView struct {
 	Total     int
 	Buckets   []string
 	Goals     []stdGoalRow
-	Rings     []loteOption
+	Buildings []loteOption
 	Sizes     []loteOption
 	Chosen    bool
 	Selected  int
@@ -292,11 +290,6 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		a.internalError(w, r, "ler a frota para o padrão da BIOS", err)
 		return
 	}
-	names, err := a.ringNames(r.Context())
-	if err != nil {
-		a.internalError(w, r, "ler os nomes dos grupos", err)
-		return
-	}
 	f := parseStdFilter(q)
 	v.Total = len(plans)
 	for _, b := range stdBuckets {
@@ -304,13 +297,15 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	}
 	// A senha: a mesma contagem da senha em lote, nas colunas do padrão.
 	pw := map[string]int{}
-	rings := map[int]bool{}
+	buildings := map[string]bool{}
 	count := map[string]map[string]int{}
 	for _, g := range biosstd.Goals {
 		count[g] = map[string]int{}
 	}
 	for _, p := range plans {
-		rings[p.lote.row.Ring] = true
+		if p.lote.building != "" {
+			buildings[p.lote.building] = true
+		}
 		switch p.lote.Situation {
 		case loteGuard:
 			pw[stdOK]++
@@ -338,10 +333,7 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		}
 		v.Goals = append(v.Goals, row)
 	}
-	v.Rings = []loteOption{{Value: "0", Label: "todos os grupos", Selected: f.Ring == 0}}
-	for _, n := range slices.Sorted(mapKeys(rings)) {
-		v.Rings = append(v.Rings, loteOption{Value: strconv.Itoa(n), Label: "grupo " + loteRing(n, names), Selected: f.Ring == n})
-	}
+	v.Buildings = loteBuildingOptions(buildings, f.Building)
 	for _, n := range loteSizes {
 		label := strconv.Itoa(n) + " máquinas"
 		if n == 1 {
@@ -351,7 +343,7 @@ func (a *api) biosStdPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	}
 	machine := func(p stdPlan) stdMachineRow {
 		return stdMachineRow{ID: p.lote.row.MachineID, Name: cmp.Or(p.lote.row.Hostname, p.lote.row.MachineID),
-			Vendor: dash(vendorLabel(p.lote.row.Interface)), Ring: loteRing(p.lote.row.Ring, names)}
+			Vendor: dash(vendorLabel(p.lote.row.Interface)), Building: dash(texto.PlaceName(p.lote.building))}
 	}
 	current := func(p stdPlan, name string) string {
 		for _, st := range p.settings.Settings {
@@ -466,10 +458,7 @@ func (a *api) biosStdAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 	for _, g := range f.Goals {
 		goalNames = append(goalNames, biosstd.GoalLabel[g])
 	}
-	group := "todos os grupos"
-	if f.Ring != 0 {
-		group = "grupo " + strconv.Itoa(f.Ring)
-	}
+	group := loteBuildingText(f.Building)
 	ev := store.AuditEvent{At: a.now(), Username: s.Username, Source: s.Source, Action: "bios.padrao.lote", Target: "parque",
 		Detail: texto.Clip(fmt.Sprintf("%d máquina(s): %s · %s · conferência %s · motivo: %s", len(chosen), strings.Join(goalNames, ", "), group, digest, reason), 1000),
 		Remote: remoteIP(r), RequestID: RequestID(ctx)}

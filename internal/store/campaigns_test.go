@@ -39,13 +39,13 @@ func testarCampanhas(t *testing.T, st contratoCampanhas) {
 	if _, err := st.SaveInventory(ctx, "camp-a", protocol.InventoryReport{SchemaVersion: 1, Hash: "camp-a"}); err != nil {
 		t.Fatal(err)
 	}
-	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "bluez", Type: "update", Sources: []string{"bluez", "curl"}, Rings: []int{0, 2},
+	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "bluez", Type: "update", Sources: []string{"bluez", "curl"},
 		UseWindow: true, Observe: 90 * time.Minute, TTL: 6 * time.Hour, CreatedBy: "thyago"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, ok, err := st.Campaign(ctx, id)
-	if err != nil || !ok || c.Name != "bluez" || len(c.Sources) != 2 || len(c.Rings) != 2 || c.Rings[1] != 2 || !c.UseWindow ||
+	if err != nil || !ok || c.Name != "bluez" || len(c.Sources) != 2 || !c.UseWindow ||
 		c.Observe != 90*time.Minute || c.TTL != 6*time.Hour || c.State != campaign.StateRunning || c.LaunchedIdx != -1 || c.AcceptedIdx != -1 {
 		t.Fatalf("lida: %+v %t %v", c, ok, err)
 	}
@@ -54,7 +54,7 @@ func testarCampanhas(t *testing.T, st contratoCampanhas) {
 	}
 	// Campanha de terceiros (Aula 14.7): o programa e a versão.
 	tp, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "libreoffice", Type: "thirdparty", App: "libreoffice", Version: "26.8.1.1",
-		Rings: []int{0}, Observe: time.Hour, TTL: 24 * time.Hour, CreatedBy: "thyago"})
+		Observe: time.Hour, TTL: 24 * time.Hour, CreatedBy: "thyago"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func testarCampanhas(t *testing.T, st contratoCampanhas) {
 	}
 
 	// Aula 16.5: a campanha de reinício guarda o aviso.
-	rid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "reinício", Type: "reboot", Rings: []int{0}, UseWindow: true,
+	rid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "reinício", Type: "reboot", UseWindow: true,
 		TTL: 6 * time.Hour, RebootDelay: 30 * time.Minute, CreatedBy: "thyago"})
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func testarCampanhaHorarioFixo(t *testing.T, st contratoCampanhas) {
 	ctx := context.Background()
 	// Em horário fixo: a hora, a duração e o fuso voltam como foram.
 	pvh, _ := time.LoadLocation("America/Porto_Velho")
-	hid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "madrugada", Type: "reboot", Rings: []int{0}, TTL: 24 * time.Hour, CreatedBy: "thyago",
+	hid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "madrugada", Type: "reboot", TTL: 24 * time.Hour, CreatedBy: "thyago",
 		Daily: &window.Window{Days: window.AllDays, Start: 2*time.Hour + 30*time.Minute, Duration: 3 * time.Hour, Location: pvh}})
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func testarCampanhaHorarioFixo(t *testing.T, st contratoCampanhas) {
 		ch.Daily.Location.String() != "America/Porto_Velho" || ch.Daily.Days != window.AllDays {
 		t.Errorf("horário fixo: %+v", ch.Daily)
 	}
-	nid, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "com prazo", Type: "rescan", Rings: []int{0}, TTL: time.Hour, CreatedBy: "t"})
+	nid, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "com prazo", Type: "rescan", TTL: time.Hour, CreatedBy: "t"})
 	if c2, _, _ := st.Campaign(ctx, nid); c2.Daily != nil {
 		t.Errorf("com prazo, sem horário fixo: %+v", c2.Daily)
 	}
@@ -201,7 +201,7 @@ func TestCampanhaHorarioFixoPostgres(t *testing.T) {
 // pega uma vez só.
 func testarReenvio(t *testing.T, st contratoCampanhas) {
 	ctx := context.Background()
-	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "reenvio", Type: "rescan", Rings: []int{0}, TTL: time.Hour, CreatedBy: "t", AutoResend: 3})
+	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "reenvio", Type: "rescan", TTL: time.Hour, CreatedBy: "t", AutoResend: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func testarReenvio(t *testing.T, st contratoCampanhas) {
 // Arquivar só a encerrada; excluir só a arquivada, e os jobs ficam sem a ligação.
 func testarArquivar(t *testing.T, st contratoCampanhas) {
 	ctx := context.Background()
-	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "arquivo", Type: "rescan", Rings: []int{0}, TTL: time.Hour, CreatedBy: "t"})
+	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "arquivo", Type: "rescan", TTL: time.Hour, CreatedBy: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func testarArquivar(t *testing.T, st contratoCampanhas) {
 // ao pacote e a situação do job.
 func testarLigarNaJanela(t *testing.T, st contratoCampanhas) {
 	ctx := context.Background()
-	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "noite", Type: "rescan", Rings: []int{0}, UseWindow: true, TTL: time.Hour, CreatedBy: "t", Wake: true})
+	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "noite", Type: "rescan", UseWindow: true, TTL: time.Hour, CreatedBy: "t", Wake: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func testarLigarNaJanela(t *testing.T, st contratoCampanhas) {
 	}
 	// A campanha de remoção guarda o programa e as versões.
 	alvo := campaign.RemoveTarget{Program: "Leitor X", Publisher: "Fab", Names: []string{"Leitor X 3", "Leitor X 3 (x64)"}, Versions: []string{"3.1"}}
-	rid0, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "remover", Type: "desinstalar", Rings: []int{0}, TTL: time.Hour, CreatedBy: "t", Remove: &alvo})
+	rid0, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "remover", Type: "desinstalar", TTL: time.Hour, CreatedBy: "t", Remove: &alvo})
 	if err != nil {
 		t.Fatal(err)
 	}

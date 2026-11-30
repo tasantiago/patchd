@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -36,10 +37,14 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 	caixaPub, _ := machinebox.Public(caixaPriv)
 	h, st, log := ambientePaginas(t, api.WithBIOSEscrow(guardaPriv), api.WithJobKey(jobPriv))
 
-	maquina := func(id, nome, iface string, senha, caixa, marcador bool, grupo int) {
+	// O prédio de cada máquina: o tombo no nome (pc-a-1001), do PREDIO 1 ou do PREDIO 2.
+	var bens []store.AssetLocation
+	maquina := func(id, nome, iface string, senha, caixa, marcador bool, predio int) {
 		t.Helper()
+		tombo := fmt.Sprint(predio*1000 + len(bens) + 1)
+		bens = append(bens, store.AssetLocation{Tombo: tombo, Building: fmt.Sprintf("PREDIO %d", predio)})
 		_, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id,
-			OS: protocol.OSInfo{Family: "windows", Hostname: nome}, Hardware: &protocol.Hardware{Sources: []string{},
+			OS: protocol.OSInfo{Family: "windows", Hostname: nome + "-" + tombo}, Hardware: &protocol.Hardware{Sources: []string{},
 				Firmware: &protocol.Firmware{Interface: iface, AdminPassword: &senha}}})
 		if err != nil {
 			t.Fatal(err)
@@ -52,9 +57,6 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 		if err := st.SaveHostState(ctx, id, e, "192.0.2.1"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.SetMachineRing(ctx, id, grupo); err != nil {
-			t.Fatal(err)
-		}
 	}
 	const a, b, c, d, e = "aaaaaaaa-000a", "bbbbbbbb-000b", "cccccccc-000c", "dddddddd-000d", "eeeeeeee-000e"
 	maquina(a, "pc-a", "hp", false, true, false, 1)    // sem senha
@@ -62,6 +64,9 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 	maquina(c, "pc-c", "lenovo", true, true, false, 1) // com a padrão da Lenovo (cadastrada)
 	maquina(d, "pc-d", "dell", true, true, false, 2)   // com senha, e a Dell sem padrão cadastrada
 	maquina(e, "pc-e", "hp", false, false, false, 1)   // sem a caixa: fora do alcance
+	if err := st.ReplaceAssetLocations(ctx, bens, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
+		t.Fatal(err)
+	}
 	env, _ := biospw.SealFleet(guardaPub, "lenovo", padrao)
 	if err := st.SetBIOSFleetPassword(ctx, store.BIOSFleetPassword{Vendor: "lenovo", Escrow: env, EscrowKeyID: machinebox.KeyID(guardaPub),
 		SetAt: time.Now(), SetBy: "thyago"}); err != nil {
@@ -167,11 +172,11 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 	if p, _ := job(a); p.Current != "" || p.CurrentFrom != "" || p.Copy == "" || p.Vendor != "hp" {
 		t.Errorf("job da pc-a (definição): %+v", p)
 	}
-	// O resto do grupo 1: a do marcador e a da padrão cadastrada.
-	grupo1 := url.Values{"sit": {"definir", "marcador", "padrao"}, "limite": {"50"}, "grupo": {"1"}}
+	// O resto do prédio 1: a do marcador e a da padrão cadastrada.
+	grupo1 := url.Values{"sit": {"definir", "marcador", "padrao"}, "limite": {"50"}, "predio": {"PREDIO 1"}}
 	pg, lista = confere(grupo1)
 	if !strings.Contains(pg, "2 máquina(s) neste lote") || strings.Contains(pg, `"senha_atual" maxlength="64" autocomplete="off" required`) {
-		t.Errorf("conferência do grupo 1 (a pc-a já está a caminho, e a padrão dispensa a digitada)")
+		t.Errorf("conferência do prédio 1 (a pc-a já está a caminho, e a padrão dispensa a digitada)")
 	}
 	if l := envia(grupo1, lista, "chamado 4700, grupo 1", ""); l != lote+"?feitas=2&puladas=0" {
 		t.Fatalf("grupo 1: %s", l)
@@ -182,8 +187,8 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 	if p, _ := job(c); atual(p) != padrao || p.Vendor != "lenovo" {
 		t.Errorf("job da pc-c (padrão cadastrada): %+v", p)
 	}
-	// O grupo 2: a Dell, com a senha digitada no lote.
-	grupo2 := url.Values{"sit": {"padrao"}, "limite": {"50"}, "grupo": {"2"}}
+	// O prédio 2: a Dell, com a senha digitada no lote.
+	grupo2 := url.Values{"sit": {"padrao"}, "limite": {"50"}, "predio": {"PREDIO 2"}}
 	_, lista = confere(grupo2)
 	if l := envia(grupo2, lista, "chamado 4700, grupo 2", digitada); l != lote+"?feitas=1&puladas=0" {
 		t.Fatalf("grupo 2: %s", l)
@@ -253,7 +258,7 @@ func TestSenhaDaBIOSEmLote(t *testing.T) {
 
 	// A pc-c recusou a padrão da Lenovo: repetir a mesma é errar de novo; só com outra, digitada.
 	falha(c, "o agente informou falha: lenovo respondeu Access Denied")
-	soPadrao := url.Values{"sit": {"padrao"}, "limite": {"50"}, "falhas": {"1"}, "grupo": {"1"}}
+	soPadrao := url.Values{"sit": {"padrao"}, "limite": {"50"}, "falhas": {"1"}, "predio": {"PREDIO 1"}}
 	pg, lista = confere(soPadrao)
 	if !strings.Contains(pg, "pc-c") || !strings.Contains(pg, "só com a senha digitada abaixo") {
 		t.Error("conferência: a pc-c pede a senha digitada")

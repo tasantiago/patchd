@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -57,9 +58,9 @@ type shieldTrendRow struct {
 }
 
 type shieldMachineRow struct {
-	ID, Name, Ring, Overall, OverallLabel, Blame, Blockers, Changed, Evaluated string
-	Display                                                                    int
-	Sealed                                                                     bool
+	ID, Name, Building, Overall, OverallLabel, Blame, Blockers, Changed, Evaluated string
+	Display                                                                        int
+	Sealed                                                                         bool
 }
 
 type shieldPlayerRow struct {
@@ -72,18 +73,10 @@ type shieldPlayerRow struct {
 
 type shieldMissionRow struct {
 	ID                                        int64
-	Title, Description, Scope, Goal, Scope2   string
+	Title, Description, Scope, Goal           string
 	Status, StatusLabel, Period, Progress, By string
 	XP, Percent                               int
 	CanPublish, CanCancel                     bool
-}
-
-type shieldGroupRow struct {
-	Pos              int
-	Name             string
-	Machines, Sealed int
-	Pct              int
-	Avg              string
 }
 
 type shieldLeaderRow struct {
@@ -142,8 +135,8 @@ type shieldCritRow struct {
 	Conforme, Fora, Unknown, Pct int
 }
 
-type shieldRingOpt struct {
-	N       int
+type shieldPilotOpt struct {
+	ID      int64
 	Label   string
 	Checked bool
 }
@@ -173,7 +166,7 @@ type shieldPanelView struct {
 	Version int
 	PolBy   string
 	PolAt   string
-	Scope   string // o alcance (todos, ou os grupos piloto)
+	Scope   string // o alcance (o parque todo, ou os prédios piloto)
 	LastRun string
 	LastErr string
 	// Visão geral.
@@ -196,8 +189,6 @@ type shieldPanelView struct {
 	// Missões.
 	Missions []shieldMissionRow
 	// Ranking.
-	Groups  []shieldGroupRow
-	Hidden  int
 	Leaders []shieldLeaderRow
 	// Grupos de competição: os grupos, os prédios para escolher e os prédios que podem ter
 	// grupo por andar (mais de 3 andares, sem grupo).
@@ -213,7 +204,7 @@ type shieldPanelView struct {
 	Exceptions []shieldExcRow
 	AllExc     bool
 	// Política.
-	Rings        []shieldRingOpt
+	Pilots       []shieldPilotOpt
 	Days         []shieldDayOpt
 	CritForm     []shieldCritRow
 	Levels       string
@@ -255,16 +246,20 @@ func (a *api) shieldPage(w http.ResponseWriter, r *http.Request) {
 	if row, found, err := db.ShieldPolicy(ctx); err == nil && found {
 		v.PolBy, v.PolAt = row.CreatedBy, a.stamp(row.CreatedAt)
 	}
-	names, err := a.ringNames(ctx)
+	bs, err := db.Buildings(ctx)
 	if err != nil {
-		a.internalError(w, r, "ler os grupos", err)
+		a.internalError(w, r, "ler os prédios", err)
 		return
 	}
-	v.Scope = "todos os grupos de implantação"
-	if len(pol.PilotRings) > 0 {
+	v.Scope = "o parque todo"
+	if len(pol.PilotBuildings) > 0 {
+		byID := map[int64]string{}
+		for _, b := range bs {
+			byID[b.ID] = texto.PlaceName(b.Name)
+		}
 		var l []string
-		for _, n := range pol.PilotRings {
-			l = append(l, groupLabel(n, names))
+		for _, id := range pol.PilotBuildings {
+			l = append(l, cmp.Or(byID[id], fmt.Sprintf("prédio %d (fora do patrimônio)", id)))
 		}
 		v.Scope = "piloto: " + strings.Join(l, ", ")
 	}
@@ -279,17 +274,17 @@ func (a *api) shieldPage(w http.ResponseWriter, r *http.Request) {
 	case "geral":
 		fill = func() error { return a.shieldGeneral(ctx, db, &v) }
 	case "equipamentos":
-		fill = func() error { return a.shieldMachinesTab(ctx, db, &v, q, names) }
+		fill = func() error { return a.shieldMachinesTab(ctx, db, &v, q) }
 	case "pessoas":
 		fill = func() error { return a.shieldPlayersTab(ctx, db, &v, q) }
 	case "missoes":
-		fill = func() error { return a.shieldMissionsTab(ctx, db, &v, names) }
+		fill = func() error { return a.shieldMissionsTab(ctx, db, &v) }
 	case "ranking":
-		fill = func() error { return a.shieldRankingTab(ctx, db, &v, names) }
+		fill = func() error { return a.shieldRankingTab(ctx, db, &v) }
 	case "excecoes":
 		fill = func() error { return a.shieldExceptionsTab(ctx, db, &v, q) }
 	case "politica":
-		fill = func() error { return a.shieldPolicyTab(ctx, db, &v, names) }
+		fill = func() error { return a.shieldPolicyTab(ctx, db, &v, bs) }
 	case "auditoria":
 		fill = func() error { return a.shieldAuditTab(ctx, &v) }
 	}
@@ -418,8 +413,8 @@ func (a *api) shieldGeneral(ctx context.Context, db shieldStore, v *shieldPanelV
 	return nil
 }
 
-func (a *api) shieldMachinesTab(ctx context.Context, db shieldStore, v *shieldPanelView, q url.Values, rings map[int]string) error {
-	rows, err := a.shieldMachineRows(ctx, db, rings)
+func (a *api) shieldMachinesTab(ctx context.Context, db shieldStore, v *shieldPanelView, q url.Values) error {
+	rows, err := a.shieldMachineRows(ctx, db)
 	if err != nil {
 		return err
 	}
@@ -432,7 +427,7 @@ func (a *api) shieldMachinesTab(ctx context.Context, db shieldStore, v *shieldPa
 		if v.Filter != "" && m.Overall != v.Filter {
 			continue
 		}
-		if v.Q != "" && !ssMatches(v.Q, m.Name, m.ID, m.Ring) {
+		if v.Q != "" && !ssMatches(v.Q, m.Name, m.ID, m.Building) {
 			continue
 		}
 		kept = append(kept, m)
@@ -466,7 +461,7 @@ func (a *api) shieldMachinesTab(ctx context.Context, db shieldStore, v *shieldPa
 }
 
 // shieldMachineRows: as máquinas com pontuação, da menor para a maior (o que pede ação primeiro).
-func (a *api) shieldMachineRows(ctx context.Context, db shieldStore, rings map[int]string) ([]shieldMachineRow, error) {
+func (a *api) shieldMachineRows(ctx context.Context, db shieldStore) ([]shieldMachineRow, error) {
 	scores, err := db.ShieldScores(ctx)
 	if err != nil {
 		return nil, err
@@ -482,7 +477,7 @@ func (a *api) shieldMachineRows(ctx context.Context, db shieldStore, rings map[i
 	var out []shieldMachineRow
 	for id, s := range scores {
 		m := info[id]
-		row := shieldMachineRow{ID: id, Name: m.Hostname, Ring: groupLabel(m.Ring, rings), Display: s.Result.Display, Sealed: s.Result.Sealed,
+		row := shieldMachineRow{ID: id, Name: m.Hostname, Building: texto.PlaceName(s.Place.Building), Display: s.Result.Display, Sealed: s.Result.Sealed,
 			Overall: string(s.Result.Overall), OverallLabel: s.Result.Overall.Label(), Changed: a.stamp(s.ChangedAt), Evaluated: a.stamp(s.EvaluatedAt)}
 		if row.Name == "" {
 			row.Name = short(id)
@@ -568,7 +563,7 @@ func missionStatusLabel(s string) string {
 	return s
 }
 
-func (a *api) shieldMissionsTab(ctx context.Context, db shieldStore, v *shieldPanelView, rings map[int]string) error {
+func (a *api) shieldMissionsTab(ctx context.Context, db shieldStore, v *shieldPanelView) error {
 	ms, err := db.ShieldMissions(ctx, 200)
 	if err != nil {
 		return err
@@ -580,10 +575,6 @@ func (a *api) shieldMissionsTab(ctx context.Context, db shieldStore, v *shieldPa
 		row := shieldMissionRow{ID: m.ID, Title: m.Title, Description: m.Description, Scope: m.Scope, Status: st, StatusLabel: missionStatusLabel(st),
 			XP: m.XP, By: m.CreatedBy, Period: m.StartsAt.In(loc).Format("02/01/2006") + " a " + m.EndsAt.In(loc).Format("02/01/2006"),
 			CanPublish: m.State == "rascunho", CanCancel: m.State != "cancelada" && st != "encerrada" && st != "concluida"}
-		row.Scope2 = "todo o Shield"
-		if m.Ring != nil {
-			row.Scope2 = groupLabel(*m.Ring, rings)
-		}
 		switch m.Scope {
 		case "individual":
 			row.Goal = fmt.Sprintf("%d dia(s) protegido(s) no período", m.Goal.Days)
@@ -600,51 +591,10 @@ func (a *api) shieldMissionsTab(ctx context.Context, db shieldStore, v *shieldPa
 		}
 		v.Missions = append(v.Missions, row)
 	}
-	v.Rings = a.shieldRingOpts(rings, nil)
 	return nil
 }
 
-func (a *api) shieldRingOpts(names map[int]string, checked []int) []shieldRingOpt {
-	var out []shieldRingOpt
-	for n := 0; n <= 9; n++ {
-		out = append(out, shieldRingOpt{N: n, Label: groupLabel(n, names), Checked: slices.Contains(checked, n)})
-	}
-	return out
-}
-
-// shieldGroups: o ranking coletivo (grupos do Shield com o mínimo de máquinas), do melhor para o pior.
-func shieldGroups(pol *shield.Policy, stats []store.ShieldRingStat, rings map[int]string) (out []shieldGroupRow, hidden int) {
-	for _, s := range stats {
-		if !pol.InScope(s.Ring) {
-			continue
-		}
-		if s.Machines < pol.Ranking.MinGroup {
-			hidden++
-			continue
-		}
-		out = append(out, shieldGroupRow{Name: groupLabel(s.Ring, rings), Machines: s.Machines, Sealed: s.Sealed, Pct: s.Sealed * 100 / s.Machines,
-			Avg: pct1(math.Floor(s.Average*10) / 10)})
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Pct != out[j].Pct {
-			return out[i].Pct > out[j].Pct
-		}
-		return out[i].Avg > out[j].Avg
-	})
-	for i := range out {
-		out[i].Pos = i + 1
-	}
-	return out, hidden
-}
-
-func (a *api) shieldRankingTab(ctx context.Context, db shieldStore, v *shieldPanelView, rings map[int]string) error {
-	if v.Pol.Ranking.Collective {
-		stats, err := db.ShieldRingStats(ctx)
-		if err != nil {
-			return err
-		}
-		v.Groups, v.Hidden = shieldGroups(&v.Pol, stats, rings)
-	}
+func (a *api) shieldRankingTab(ctx context.Context, db shieldStore, v *shieldPanelView) error {
 	if v.Pol.Ranking.Individual {
 		l, err := db.ShieldLeaders(ctx, a.now().AddDate(0, 0, -30), 20)
 		if err != nil {
@@ -1051,9 +1001,15 @@ func fmtFloat(f float64) string {
 	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
 }
 
-func (a *api) shieldPolicyTab(ctx context.Context, db shieldStore, v *shieldPanelView, rings map[int]string) error {
+func (a *api) shieldPolicyTab(ctx context.Context, db shieldStore, v *shieldPanelView, bs []store.Building) error {
 	p := v.Pol
-	v.Rings = a.shieldRingOpts(rings, p.PilotRings)
+	// Os prédios do patrimônio atual, e os piloto que saíram dele (para o admin poder desmarcar).
+	for _, b := range bs {
+		if b.Present || slices.Contains(p.PilotBuildings, b.ID) {
+			v.Pilots = append(v.Pilots, shieldPilotOpt{ID: b.ID, Label: texto.PlaceName(b.Name), Checked: slices.Contains(p.PilotBuildings, b.ID)})
+		}
+	}
+	slices.SortFunc(v.Pilots, func(x, y shieldPilotOpt) int { return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label)) })
 	for i, n := range weekdayNames {
 		v.Days = append(v.Days, shieldDayOpt{N: i, Label: n, Checked: slices.Contains(p.Workdays, i)})
 	}
@@ -1149,18 +1105,18 @@ func shieldPolicyFrom(r *http.Request, base shield.Policy) (shield.Policy, error
 		}
 	}
 	p.Enabled = r.PostFormValue("ligado") == "1"
-	p.PilotRings = nil
+	p.PilotBuildings = nil
 	for _, s := range r.PostForm["piloto"] {
-		n, err := parseInt(s)
-		if err != nil || n < 0 || n > 9 {
-			errs = append(errs, errors.New("grupo piloto inválido"))
+		n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if err != nil || n <= 0 {
+			errs = append(errs, errors.New("prédio piloto inválido"))
 			continue
 		}
-		if !slices.Contains(p.PilotRings, n) {
-			p.PilotRings = append(p.PilotRings, n)
+		if !slices.Contains(p.PilotBuildings, n) {
+			p.PilotBuildings = append(p.PilotBuildings, n)
 		}
 	}
-	slices.Sort(p.PilotRings)
+	slices.Sort(p.PilotBuildings)
 	p.Criteria = map[shield.Criterion]shield.CriterionPolicy{}
 	for _, c := range shield.Criteria {
 		cp := shield.CriterionPolicy{Enabled: r.PostFormValue(string(c)+"_on") == "1", Mandatory: r.PostFormValue(string(c)+"_obrig") == "1"}
@@ -1248,7 +1204,6 @@ func shieldPolicyFrom(r *http.Request, base shield.Policy) (shield.Policy, error
 	}
 	p.Brand = shield.Brand{Name: strings.TrimSpace(r.PostFormValue("marca")), Mission: strings.TrimSpace(r.PostFormValue("missao")),
 		Slogan: strings.TrimSpace(r.PostFormValue("slogan"))}
-	p.Ranking.Collective = r.PostFormValue("rank_coletivo") == "1"
 	p.Ranking.Individual = r.PostFormValue("rank_individual") == "1"
 	p.Ranking.Buildings = r.PostFormValue("rank_predios") == "1"
 	p.Ranking.Floors = r.PostFormValue("rank_andares") == "1"
@@ -1317,7 +1272,7 @@ func (a *api) shieldPolicyAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	a.shieldPolicyStale()
-	detail := fmt.Sprintf("versão %d; %s; ligado=%v; piloto=%v", ver, policyDiff(cur, pol), pol.Enabled, pol.PilotRings)
+	detail := fmt.Sprintf("versão %d; %s; ligado=%v; prédios piloto=%v", ver, policyDiff(cur, pol), pol.Enabled, pol.PilotBuildings)
 	if note != "" {
 		detail += "; nota: " + note
 	}
@@ -1360,13 +1315,6 @@ func (a *api) shieldMissionAction(w http.ResponseWriter, r *http.Request, s pane
 	m.StartsAt, m.EndsAt = start.UTC(), end.AddDate(0, 0, 1).Add(-time.Second).UTC()
 	if m.XP, err = parseInt(r.PostFormValue("xp")); err != nil {
 		errs = append(errs, err)
-	}
-	if g := r.PostFormValue("grupo"); g != "" {
-		n, err := parseInt(g)
-		if err != nil || n < 0 || n > 9 {
-			errs = append(errs, errors.New("grupo inválido"))
-		}
-		m.Ring = &n
 	}
 	switch m.Scope {
 	case "individual":
@@ -1576,23 +1524,18 @@ func (a *api) shieldMachinesCSV(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "shield_off", errShieldOff.Error())
 		return
 	}
-	names, err := a.ringNames(r.Context())
-	if err != nil {
-		a.internalError(w, r, "ler os grupos", err)
-		return
-	}
-	rows, err := a.shieldMachineRows(r.Context(), db, names)
+	rows, err := a.shieldMachineRows(r.Context(), db)
 	if err != nil {
 		a.internalError(w, r, "montar o CSV", err)
 		return
 	}
 	data := make([][]string, 0, len(rows))
 	for _, m := range rows {
-		data = append(data, []string{m.ID, m.Name, m.Ring, strconv.Itoa(m.Display), strconv.FormatBool(m.Sealed), m.OverallLabel, m.Blame, m.Blockers, m.Evaluated, m.Changed})
+		data = append(data, []string{m.ID, m.Name, m.Building, strconv.Itoa(m.Display), strconv.FormatBool(m.Sealed), m.OverallLabel, m.Blame, m.Blockers, m.Evaluated, m.Changed})
 	}
 	name := "patchd-shield-equipamentos-" + a.now().Format("20060102-1504") + ".csv"
 	a.sendCSV(w, r, name, len(data), func(b *bytes.Buffer) error {
-		return export.Table(b, []string{"maquina", "nome", "grupo", "protecao_pct", "selo", "faixa", "responsavel", "falta_para_o_selo", "avaliada_em", "mudou_em"}, data)
+		return export.Table(b, []string{"maquina", "nome", "predio", "protecao_pct", "selo", "faixa", "responsavel", "falta_para_o_selo", "avaliada_em", "mudou_em"}, data)
 	})
 }
 
@@ -1654,10 +1597,10 @@ var _ = template.Must(pages.New("shield-geral").Parse(`<ul class="kpis shield-pr
 {{else}}<p class="vazio">Ainda sem histórico: o primeiro retrato do dia aparece depois da primeira avaliação com o Shield ligado.</p>{{end}}</div>`))
 
 var _ = template.Must(pages.New("shield-equip").Parse(`<div class="card"><div class="card-cab"><h2>Equipamentos ({{.Hit}})</h2><a href="/painel/shield/equipamentos.csv">exportar CSV</a></div>
-<form class="filtros" method="get" action="/painel/shield"><input type="hidden" name="aba" value="equipamentos">{{if .Filter}}<input type="hidden" name="faixa" value="{{.Filter}}">{{end}}<label for="q-shield" class="sr">Buscar</label><input id="q-shield" type="search" name="q" value="{{.Q}}" placeholder="nome, ID ou grupo" maxlength="100"><button type="submit">Buscar</button></form>
+<form class="filtros" method="get" action="/painel/shield"><input type="hidden" name="aba" value="equipamentos">{{if .Filter}}<input type="hidden" name="faixa" value="{{.Filter}}">{{end}}<label for="q-shield" class="sr">Buscar</label><input id="q-shield" type="search" name="q" value="{{.Q}}" placeholder="nome, ID ou prédio" maxlength="100"><button type="submit">Buscar</button></form>
 <p class="shield-filters"><span class="muted">Filtrar:</span> <a href="/painel/shield?aba=equipamentos"{{if not .Filter}} aria-current="page"{{end}}>todas</a>{{range .Counts}} <a href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</p>
-{{if .Machines}}<table><thead><tr><th>Máquina</th><th>Grupo</th><th>Proteção</th><th>Faixa</th><th>Responsável</th><th>Falta para o selo</th><th>Mudou em</th></tr></thead><tbody>
-{{range .Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.Ring}}</td><td>{{if .Sealed}}✓ 100%{{else}}{{.Display}}%{{end}}</td><td>{{.OverallLabel}}</td><td>{{if .Blame}}{{.Blame}}{{else}}—{{end}}</td><td>{{if .Blockers}}{{.Blockers}}{{else}}—{{end}}</td><td>{{.Changed}}</td></tr>{{end}}</tbody></table>
+{{if .Machines}}<table><thead><tr><th>Máquina</th><th>Prédio</th><th>Proteção</th><th>Faixa</th><th>Responsável</th><th>Falta para o selo</th><th>Mudou em</th></tr></thead><tbody>
+{{range .Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{if .Building}}{{.Building}}{{else}}—{{end}}</td><td>{{if .Sealed}}✓ 100%{{else}}{{.Display}}%{{end}}</td><td>{{.OverallLabel}}</td><td>{{if .Blame}}{{.Blame}}{{else}}—{{end}}</td><td>{{if .Blockers}}{{.Blockers}}{{else}}—{{end}}</td><td>{{.Changed}}</td></tr>{{end}}</tbody></table>
 {{if or .PrevHref .NextHref}}<p class="paginas">{{if .PrevHref}}<a href="{{.PrevHref}}">‹ anterior</a>{{end}} página {{.Page}} de {{.Pages}} {{if .NextHref}}<a href="{{.NextHref}}">próxima ›</a>{{end}}</p>{{end}}
 {{else}}<p class="vazio">Nenhuma máquina{{if or .Filter .Q}} com esse filtro{{else}} com pontuação ainda (ligue o Shield na Política e aguarde a primeira avaliação){{end}}.</p>{{end}}</div>`))
 
@@ -1676,8 +1619,8 @@ var _ = template.Must(pages.New("shield-pessoas").Parse(`<div class="card"><div 
 <div class="campo"><label for="z-conf">Para confirmar, digite ZERAR</label><input id="z-conf" name="confirmar" required pattern="ZERAR" autocomplete="off"></div>
 <button class="perigo" type="submit">Zerar a pontuação de todos</button></form></div>{{end}}`))
 
-var _ = template.Must(pages.New("shield-missoes").Parse(`<div class="card"><h2>Missões</h2>{{if .Missions}}<table><thead><tr><th>Missão</th><th>Tipo</th><th>Meta</th><th>Escopo</th><th>Período</th><th>Situação</th><th>XP</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
-{{range .Missions}}<tr><td><b>{{.Title}}</b>{{if .Description}}<br><span class="muted">{{.Description}}</span>{{end}}</td><td>{{.Scope}}</td><td>{{.Goal}}{{if .Progress}}<br><meter min="0" max="100" value="{{.Percent}}">{{.Percent}}%</meter> <span class="muted">{{.Progress}}</span>{{end}}</td><td>{{.Scope2}}</td><td>{{.Period}}</td><td>{{.StatusLabel}}</td><td>{{.XP}}</td>
+var _ = template.Must(pages.New("shield-missoes").Parse(`<div class="card"><h2>Missões</h2>{{if .Missions}}<table><thead><tr><th>Missão</th><th>Tipo</th><th>Meta</th><th>Período</th><th>Situação</th><th>XP</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
+{{range .Missions}}<tr><td><b>{{.Title}}</b>{{if .Description}}<br><span class="muted">{{.Description}}</span>{{end}}</td><td>{{.Scope}}</td><td>{{.Goal}}{{if .Progress}}<br><meter min="0" max="100" value="{{.Percent}}">{{.Percent}}%</meter> <span class="muted">{{.Progress}}</span>{{end}}</td><td>{{.Period}}</td><td>{{.StatusLabel}}</td><td>{{.XP}}</td>
 {{if $.Admin}}<td>{{if .CanPublish}}<form class="linha" method="post" action="/painel/shield/missoes/{{.ID}}/estado"><input type="hidden" name="estado" value="publicada"><button class="sec" type="submit">Publicar</button></form>{{end}}{{if .CanCancel}}<form class="linha" method="post" action="/painel/shield/missoes/{{.ID}}/estado"><input type="hidden" name="estado" value="cancelada"><button class="sec" type="submit">Cancelar</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table>
 {{else}}<p class="vazio">Nenhuma missão.{{if .Admin}} Crie a primeira abaixo.{{end}}</p>{{end}}
 <p class="muted">A missão só mede: não cria job nem campanha. A individual paga quem tiver os dias protegidos no período; a coletiva, quando cumprida, paga quem usou máquinas do escopo no período.</p></div>
@@ -1688,7 +1631,6 @@ var _ = template.Must(pages.New("shield-missoes").Parse(`<div class="card"><h2>M
 <div class="campo"><label for="mdi">Dias protegidos (individual)</label><input id="mdi" name="dias" type="number" min="1" max="180" value="5"></div>
 <div class="campo"><label for="mpc">Meta em % (coletiva)</label><input id="mpc" name="percentual" type="number" min="1" max="100" value="90"></div>
 <div class="campo"><label for="mcr">Critério (coletiva; vazio: o selo 100%)</label><select id="mcr" name="criterio"><option value="">selo 100%</option>{{range .Criteria}}<option value="{{.}}">{{.Label}}</option>{{end}}</select></div>
-<div class="campo"><label for="mgr">Escopo</label><select id="mgr" name="grupo"><option value="">todo o Shield</option>{{range .Rings}}<option value="{{.N}}">{{.Label}}</option>{{end}}</select></div>
 <div class="campo"><label for="mi">Início</label><input id="mi" name="inicio" type="date" required></div>
 <div class="campo"><label for="mf">Fim (até 180 dias)</label><input id="mf" name="fim" type="date" required></div>
 <div class="campo"><label for="mx">XP</label><input id="mx" name="xp" type="number" min="0" max="10000" value="50"></div>
@@ -1721,13 +1663,6 @@ var _ = template.Must(pages.New("shield-ranking").Parse(`<div class="card"><h2>G
 <button type="submit">Criar o grupo por andar</button></form>
 {{else}}<p class="vazio">Nenhum prédio sem grupo com {{.CompMin}} andares ou mais com máquinas. Os andares são definidos em <a href="/painel/configuracao?aba=localizacoes">Configuração › Localizações</a>.</p>{{end}}</details>{{end}}
 </div>
-<div class="card"><h2>Ranking coletivo por grupo de implantação</h2>
-{{if not .Pol.Ranking.Collective}}<p class="vazio">O ranking coletivo está desligado na Política.</p>
-{{else if .Groups}}<table><thead><tr><th>#</th><th>Grupo</th><th>Máquinas</th><th>No selo</th><th>% no selo</th><th>Média</th></tr></thead><tbody>
-{{range .Groups}}<tr><td><span class="shield-rank{{if eq .Pos 1}} first{{else if eq .Pos 2}} second{{else if eq .Pos 3}} third{{end}}">{{.Pos}}º</span></td><td class="shield-rank-name">{{.Name}}</td><td>{{.Machines}}</td><td>{{.Sealed}}</td><td class="shield-percent"><meter min="0" max="100" value="{{.Pct}}">{{.Pct}}%</meter> {{.Pct}}%</td><td>{{.Avg}}</td></tr>{{end}}</tbody></table>
-{{else}}<p class="vazio">Nenhum grupo com o mínimo de máquinas.</p>{{end}}
-{{if .Hidden}}<p class="muted">{{.Hidden}} grupo(s) com menos de {{.Pol.Ranking.MinGroup}} máquinas ficam de fora (privacidade).</p>{{end}}
-<p class="muted">O denominador inclui as máquinas sem dado. O ranking nunca mostra máquina, vulnerabilidade ou programa.</p></div>
 <div class="card"><h2>Ranking de todos os prédios</h2>{{if not .Pol.Ranking.Buildings}}<p class="vazio">Desligado na Política.</p>
 {{else if .PlaceB}}<table><thead><tr><th>#</th><th>Prédio</th><th>Máquinas</th><th>No selo</th><th>% no selo</th><th>Média</th></tr></thead><tbody>
 {{range .PlaceB}}<tr><td><span class="shield-rank{{if eq .Pos 1}} first{{else if eq .Pos 2}} second{{else if eq .Pos 3}} third{{end}}">{{.Pos}}º</span></td><td class="shield-rank-name">{{.Label}}</td><td>{{.Machines}}</td><td>{{.Sealed}}</td><td class="shield-percent"><meter min="0" max="100" value="{{.Pct}}">{{.Pct}}%</meter> {{.Pct}}%</td><td>{{.Avg}}</td></tr>{{end}}</tbody></table>
@@ -1763,7 +1698,7 @@ var _ = template.Must(pages.New("shield-politica").Parse(`{{if not .Admin}}<p cl
 <form class="formulario" method="post" action="/painel/shield/politica">
 <div class="card"><h2>Alcance</h2>
 <div><label class="check"><input type="checkbox" name="ligado" value="1"{{if .Pol.Enabled}} checked{{end}}> Shield ligado</label></div>
-<fieldset class="campo"><legend>Grupos piloto (nenhum marcado: todos os grupos)</legend><div class="opcoes-linha">{{range .Rings}}<label class="check"><input type="checkbox" name="piloto" value="{{.N}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}</div></fieldset></div>
+<fieldset class="campo"><legend>Prédios piloto (nenhum marcado: o parque todo; com piloto, a máquina sem prédio identificado fica fora)</legend>{{if .Pilots}}<div class="opcoes-linha">{{range .Pilots}}<label class="check"><input type="checkbox" name="piloto" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}</div>{{else}}<p class="muted">Nenhum prédio no patrimônio (Configuração › Patrimônio).</p>{{end}}</fieldset></div>
 <div class="card campos-shield"><h2>Critérios</h2><table><thead><tr><th>Critério</th><th>Ligado</th><th>Peso</th><th>Obrigatório p/ selo</th><th>Prazo (dias)</th></tr></thead><tbody>
 {{range .CritForm}}<tr><td>{{.Label}}</td><td><input type="checkbox" name="{{.ID}}_on" value="1" aria-label="{{.Label}} ligado"{{if .Enabled}} checked{{end}}></td><td><input name="{{.ID}}_peso" value="{{.Weight}}" size="5" aria-label="peso de {{.Label}}"></td><td><input type="checkbox" name="{{.ID}}_obrig" value="1" aria-label="{{.Label}} obrigatório"{{if .Mandatory}} checked{{end}}></td><td><input name="{{.ID}}_prazo" type="number" min="0" max="90" value="{{.Grace}}" aria-label="prazo de {{.Label}}"></td></tr>{{end}}</tbody></table>
 <h3 class="sub">Serviços obrigatórios do antivírus</h3>
@@ -1797,7 +1732,6 @@ var _ = template.Must(pages.New("shield-politica").Parse(`{{if not .Admin}}<p cl
 <div class="campo"><label for="b1">Nome do módulo</label><input id="b1" name="marca" value="{{.Pol.Brand.Name}}" maxlength="40"></div>
 <div class="campo"><label for="b2">Nome da missão</label><input id="b2" name="missao" value="{{.Pol.Brand.Mission}}" maxlength="40"></div>
 <div class="campo"><label for="b3">Slogan</label><input id="b3" name="slogan" value="{{.Pol.Brand.Slogan}}" maxlength="120"></div>
-<div><label class="check"><input type="checkbox" name="rank_coletivo" value="1"{{if .Pol.Ranking.Collective}} checked{{end}}> Ranking coletivo por grupo <small class="muted">(só neste painel; não aparece na Central)</small></label></div>
 <div><label class="check"><input type="checkbox" name="rank_individual" value="1"{{if .Pol.Ranking.Individual}} checked{{end}}> Ranking individual (nome, XP e sequência)</label></div>
 <div><label class="check"><input type="checkbox" name="rank_predios" value="1"{{if .Pol.Ranking.Buildings}} checked{{end}}> Ranking dos prédios (do patrimônio)</label></div>
 <div><label class="check"><input type="checkbox" name="rank_andares" value="1"{{if .Pol.Ranking.Floors}} checked{{end}}> Ranking dos andares (as faixas de IP, nos prédios com mais de uma) <small class="muted">(na Central, só nos grupos por andar)</small></label></div>

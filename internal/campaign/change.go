@@ -99,7 +99,7 @@ type ResendStore interface {
 	RequestResend(ctx context.Context, id int64, reasons []string, detail, from string) (bool, error)
 }
 
-// RequestResend pede ao motor que reenvie, no grupo de implantação atual, os jobs sem sucesso
+// RequestResend pede ao motor que reenvie, na etapa atual, os jobs sem sucesso
 // dos motivos escolhidos (ResendReasons). Vale na campanha pausada ou em andamento; a pausada
 // volta a andar, sem aceitar as falhas: o que falhar de novo pausa de novo. O motor faz o
 // reenvio no próximo minuto, refazendo o plano de cada máquina (a que já não precisa sai
@@ -109,7 +109,7 @@ func RequestResend(ctx context.Context, st ResendStore, c Campaign, reasons []st
 		return fmt.Errorf("%w: a campanha está %s; o reenvio vale na pausada ou em andamento", ErrState, c.State)
 	}
 	if c.LaunchedIdx != c.CurrentIdx {
-		return fmt.Errorf("%w: o grupo de implantação atual ainda não foi liberado", ErrState)
+		return fmt.Errorf("%w: a etapa atual ainda não foi liberada", ErrState)
 	}
 	if len(reasons) == 0 {
 		return errors.New("escolha o que reenviar")

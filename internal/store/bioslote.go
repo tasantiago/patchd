@@ -17,7 +17,6 @@ import (
 // do estado, e as senhas da guarda (da mais nova para a mais antiga).
 type BIOSFleetRow struct {
 	MachineID, Hostname string
-	Ring                int
 	Interface           string // a interface do fabricante ("" = nenhuma respondeu)
 	AdminPassword       *bool  // a BIOS tem senha de administrador? nil: o inventário não diz
 	SureAdmin           *bool
@@ -31,7 +30,7 @@ type BIOSFleetRow struct {
 // ordem do nome.
 func (p *Postgres) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT m.id, coalesce(i.hostname, ''), m.ring, coalesce(i.fw_interface, ''), i.fw_admin_password,
+		SELECT m.id, coalesce(i.hostname, ''), coalesce(i.fw_interface, ''), i.fw_admin_password,
 		       (i.fw_detail ->> 'sure_admin')::boolean,
 		       coalesce(m.state ->> 'box_key', ''), coalesce((m.state ->> 'bios_legacy')::boolean, false),
 		       coalesce((m.state ->> 'bios_copy')::boolean, false)
@@ -46,7 +45,7 @@ func (p *Postgres) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 	at := map[string]int{}
 	for rows.Next() {
 		var r BIOSFleetRow
-		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Ring, &r.Interface, &r.AdminPassword, &r.SureAdmin, &r.BoxKey, &r.Legacy, &r.CopyOK); err != nil {
+		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Interface, &r.AdminPassword, &r.SureAdmin, &r.BoxKey, &r.Legacy, &r.CopyOK); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -93,7 +92,7 @@ func (m *Memory) BIOSFleet(ctx context.Context) ([]BIOSFleetRow, error) {
 		if !mm.retiredAt.IsZero() {
 			continue
 		}
-		r := BIOSFleetRow{MachineID: id, Ring: mm.ring}
+		r := BIOSFleetRow{MachineID: id}
 		if inv := mm.inventory; inv != nil {
 			r.Hostname = inv.OS.Hostname
 			if inv.Hardware != nil && inv.Hardware.Firmware != nil {

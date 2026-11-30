@@ -16,7 +16,7 @@ import (
 func TestReenvioDasFalhas(t *testing.T) {
 	ctx := context.Background()
 	a := novoAmbiente(t)
-	id := a.cria(campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Rings: []int{1}, Observe: time.Hour, TTL: time.Hour, CreatedBy: "t", AutoResend: 1})
+	id := a.cria(campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Scope: etapas(1), Observe: time.Hour, TTL: time.Hour, CreatedBy: "t", AutoResend: 1})
 	ultimos := func() map[string]campaign.JobState {
 		l, _ := a.st.CampaignJobs(ctx, id, 0)
 		out := map[string]campaign.JobState{}
@@ -97,7 +97,7 @@ func TestReenvioDasFalhas(t *testing.T) {
 	if err := campaign.RequestResend(ctx, a.st, c, []string{campaign.ReasonRejected}, "t"); !errors.Is(err, campaign.ErrState) {
 		t.Errorf("cancelada: %v", err)
 	}
-	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, AutoResend: 6}).Validate(); err == nil {
+	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Scope: etapas(0), TTL: time.Hour, AutoResend: 6}).Validate(); err == nil {
 		t.Error("reenvios demais aceitos")
 	}
 }

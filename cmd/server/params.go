@@ -196,7 +196,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, nil
 			}, Show: showChoice(microsoftChoices)},
 		{Key: api.RegularizeKey, Group: "Agentes", Label: "Regularizar instalações de terceiros", Kind: settings.Select, Options: regularizeChoices,
-			Default: "0", Help: "Ligada: quando um programa de terceiros está instalado de um jeito que o instalador aprovado não atualiza (pelo exe, e o aprovado é MSI; ou por um bundle), a atualização troca a instalação: o agente baixa e confere o aprovado, remove a instalação antiga em silêncio e instala. Vale para todos os programas com regra de instalação, na Central de software, nas campanhas, na página da máquina e na padronização (que age sozinha: ligue depois do piloto), e só quando o aprovado é mais novo que o instalado (nunca rebaixa). Precisa de agentes desta versão em diante. Comece pela campanha do grupo piloto.",
+			Default: "0", Help: "Ligada: quando um programa de terceiros está instalado de um jeito que o instalador aprovado não atualiza (pelo exe, e o aprovado é MSI; ou por um bundle), a atualização troca a instalação: o agente baixa e confere o aprovado, remove a instalação antiga em silêncio e instala. Vale para todos os programas com regra de instalação, na Central de software, nas campanhas, na página da máquina e na padronização (que age sozinha: ligue depois do piloto), e só quando o aprovado é mais novo que o instalado (nunca rebaixa). Precisa de agentes desta versão em diante. Comece por uma campanha com prédio piloto.",
 			Effect: "na hora: a próxima loja, campanha, padronização ou job já regulariza", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
 				if v != "0" && v != "1" {
@@ -205,11 +205,11 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, nil
 			}, Show: showChoice(regularizeChoices)},
 		{Key: api.WinCacheKey, Group: "Agentes", Label: "Cache do Windows Update no servidor", Kind: settings.Select, Options: winCacheChoices,
-			Default: api.WinCacheOff, Help: "Ligado: as atualizações do Windows aprovadas no patchd vêm do servidor, não do WSUS nem de cada máquina direto da Microsoft. O servidor baixa cada pacote da Microsoft uma vez e o entrega às máquinas da rede interna; o agente procura a atualização pelo catálogo offline que o servidor já distribui. Comece pelo grupo piloto. Precisa de PATCHD_CONTENT_DIR (os pacotes ficam lá) e de agentes desta versão em diante; os outros seguem como antes.",
+			Default: api.WinCacheOff, Help: "Ligado: as atualizações do Windows aprovadas no patchd vêm do servidor, não do WSUS nem de cada máquina direto da Microsoft. O servidor baixa cada pacote da Microsoft uma vez e o entrega às máquinas da rede interna; o agente procura a atualização pelo catálogo offline que o servidor já distribui. Precisa de PATCHD_CONTENT_DIR (os pacotes ficam lá) e de agentes desta versão em diante; os outros seguem como antes.",
 			Effect: "na hora: o próximo job do Windows (painel ou campanha) já sai pelo cache", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
-				if v != api.WinCacheOff && v != api.WinCachePilot && v != api.WinCacheAll {
-					return "", errors.New("use 0 (desligado), piloto ou todos")
+				if v != api.WinCacheOff && v != api.WinCacheAll {
+					return "", errors.New("use 0 (desligado) ou todos")
 				}
 				return v, nil
 			}, Show: showChoice(winCacheChoices)},
@@ -403,7 +403,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 const notifyEffect = "na hora: o próximo e-mail já sai com a configuração nova"
 
 var winCacheChoices = []settings.Option{{Value: api.WinCacheOff, Label: "desligado: como antes (WSUS ou Microsoft)"},
-	{Value: api.WinCachePilot, Label: "só o grupo de implantação piloto"}, {Value: api.WinCacheAll, Label: "todas as máquinas"}}
+	{Value: api.WinCacheAll, Label: "todas as máquinas"}}
 
 // defaultWinCacheDays: a limpeza padrão do cache do Windows (dois ciclos mensais e folga).
 const defaultWinCacheDays = 60

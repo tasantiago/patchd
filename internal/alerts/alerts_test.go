@@ -82,7 +82,7 @@ func TestPassadas(t *testing.T) {
 
 	// Campanhas: uma que o servidor pausou, uma pausada pelo admin e uma em andamento.
 	pausa := func(nome, detalhe string) {
-		id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: nome, Type: "thirdparty", App: "7zip", Version: "24.08", Rings: []int{0, 1}})
+		id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: nome, Type: "thirdparty", App: "7zip", Version: "24.08"})
 		c, _, _ := st.Campaign(ctx, id)
 		c.State, c.Detail = campaign.StatePaused, detalhe
 		if ok, err := st.SaveCampaign(ctx, c, campaign.StateRunning); !ok || err != nil {
@@ -91,7 +91,7 @@ func TestPassadas(t *testing.T) {
 	}
 	pausa("7-Zip outubro", "grupo de implantação 0: 1 job(s) sem sucesso (estacao-60ef); retome (campaign resume) para aceitar e seguir")
 	pausa("manual", "pausada por thyago")
-	_, _ = st.CreateCampaign(ctx, campaign.Campaign{Name: "andando", Type: "update", Sources: []string{"curl"}, Rings: []int{0}})
+	_, _ = st.CreateCampaign(ctx, campaign.Campaign{Name: "andando", Type: "update", Sources: []string{"curl"}})
 
 	// Fontes: a da política falhando (erro), o catálogo offline falhando (só atenção) e uma boa.
 	falha := protocol.PatchScanReport{SchemaVersion: protocol.PatchSchemaVersion, ScannedAt: agora, Scans: []protocol.ScanResult{
@@ -160,7 +160,7 @@ func TestPassadas(t *testing.T) {
 
 	// A pausa antiga (mais de 7 dias) não avisa.
 	w3 := &Watcher{Store: st, Mail: &caixa{}, Kinds: []string{KindCampaigns}, Now: func() time.Time { return agora.Add(8 * 24 * time.Hour) }}
-	pausa("outra", "grupo de implantação 0 sem janela de manutenção (ring window); defina e retome")
+	pausa("outra", "etapa 1: PREDIO SEDE sem janela de manutenção ativa; defina em Automação › Prédios e implantação e retome")
 	if n, _ := w3.Step(ctx); n != 0 {
 		t.Errorf("pausa de 8 dias atrás avisou")
 	}

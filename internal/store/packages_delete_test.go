@@ -75,7 +75,7 @@ func testarExclusaoDeVersao(t *testing.T, st contratoExclusao) {
 	}
 
 	// Campanha em andamento da versão: recusa; cancelada, deixa de segurar.
-	cid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "7zip", Type: "thirdparty", App: "7zip", Version: "26.04", Rings: []int{0},
+	cid, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "7zip", Type: "thirdparty", App: "7zip", Version: "26.04",
 		Observe: time.Hour, TTL: 6 * time.Hour, CreatedBy: "thyago"})
 	if err != nil {
 		t.Fatal(err)

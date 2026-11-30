@@ -138,7 +138,6 @@ type Store interface {
 	QuestionItemTotals(ctx context.Context, id int64) (store.QuestionItemTotals, error)
 	QuestionItems(ctx context.Context, id int64, key string, limit int) ([]store.QuestionItem, int, error)
 	EachQuestionItem(ctx context.Context, id int64, fn func(store.QuestionItem) error) error
-	RingMachines(ctx context.Context, ring int) ([]string, error)
 	SetCheckinRelay(ctx context.Context, id string, relay bool) error // docs/rele.md
 	CheckinRelay(ctx context.Context, id string) (*bool, error)
 	SetMachineCapabilities(ctx context.Context, id string, caps []string) error                      // fechar o programa com aviso
@@ -208,13 +207,6 @@ type Store interface {
 	RestoreMachine(ctx context.Context, id string) (bool, error)
 	// Fila de jobs (Aula 8.1).
 	JobStore
-	// Grupo de implantação e janela da máquina, para o detalhe (Aula 8.3).
-	MachineRing(ctx context.Context, id string) (int, bool, error)
-	Windows(ctx context.Context) ([]store.RingWindow, error)
-	// Grupos de implantação e janelas pelo painel (Aula 11.1).
-	SetMachineRing(ctx context.Context, id string, ring int) (bool, error)
-	// Grupo de implantação pelo prédio do patrimônio.
-	BuildingRings(ctx context.Context) ([]store.BuildingRing, error)
 	// Prédios com ID estável, janelas por prédio e campanhas por localização (deployment.go).
 	Buildings(ctx context.Context) ([]store.Building, error)
 	BuildingWindows(ctx context.Context) (map[int64]store.BuildingWindow, error)
@@ -223,19 +215,6 @@ type Store interface {
 	DeleteBuildingWindows(ctx context.Context, ids []int64) (int, error)
 	CreateLocatedCampaign(ctx context.Context, c campaign.Campaign, targets []campaign.Target) (int64, error)
 	CampaignTargets(ctx context.Context, id int64, idx int) ([]campaign.Target, error)
-	SetBuildingRing(ctx context.Context, b store.BuildingRing) error
-	DeleteBuildingRing(ctx context.Context, building string) (bool, error)
-	RingPins(ctx context.Context) (map[string]bool, error)
-	ApplyRings(ctx context.Context, target map[string]int) (int, error)
-	UnpinRings(ctx context.Context, ids []string) (int, error)
-	// Página do grupo: faixas de IP e nomes.
-	IPRings(ctx context.Context) ([]store.IPRing, error)
-	AddIPRing(ctx context.Context, r store.IPRing) (int64, error)
-	DeleteIPRing(ctx context.Context, id int64) (store.IPRing, bool, error)
-	RingNames(ctx context.Context) ([]store.RingName, error)
-	SetRingName(ctx context.Context, n store.RingName) error
-	SetWindow(ctx context.Context, ring int, w window.Window, by string) error
-	DeleteWindow(ctx context.Context, ring int) (bool, error)
 	// Campanhas, para a tela (Aula 8.5) e para criar e controlar pelo painel (Aula 11.2).
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	CreateCampaign(ctx context.Context, c campaign.Campaign) (int64, error)
@@ -332,7 +311,7 @@ type api struct {
 	jobKey      ed25519.PrivateKey                   // nil: o painel mostra os jobs, mas não cria (Aula 8.2)
 	escrow      *escrowKey                           // guarda da senha da BIOS (Aula 21.4); nil: desligada
 	publicURL   string                               // URL HTTPS anunciada aos agentes (Aula 9.2); vazio: sem botão de troca
-	timezone    string                               // fuso sugerido na janela dos grupos de implantação (Aula 11.1)
+	timezone    string                               // fuso sugerido nas janelas dos prédios
 	brand       string                               // nome no topo do painel (Aula 11.3)
 	oidc        *oidc.Provider                       // login pelo RHBK (Aula 9.4); nil: desligado
 	oidcLogins  oidcPending                          // logins pelo RHBK em andamento (state → nonce e PKCE)
@@ -374,7 +353,6 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		a.compliance = appleCompliance{base: a.compliance, service: a.apple, now: a.now}
 	}
 	if a.bg != nil {
-		go a.ringRuleLoop(a.bg)
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
 	}
 	if a.winCache != nil && a.params != nil {
@@ -437,7 +415,6 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/maquinas/{id}", a.panelPage(a.machinePage))
 	mux.Handle("GET /painel/inventario", a.panelPage(a.equipmentPage))
 	mux.Handle("GET /painel/buscar", a.panelPage(a.quickSearch))                                      // a busca rápida do topo
-	mux.Handle("POST /painel/inventario/grupo", a.sameOrigin(a.adminAction(a.equipBatchAction)))      // pôr as encontradas num grupo de implantação
 	mux.Handle("POST /painel/inventario/aposentar", a.sameOrigin(a.adminAction(a.equipRetireAction))) // aposentar as encontradas que estão offline
 	mux.Handle("POST /painel/aposentadas/excluir", a.sameOrigin(a.adminAction(a.deleteRetiredAction)))
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
@@ -508,27 +485,12 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/campanhas/{id}", a.panelPage(a.campaignPage))
 	mux.Handle("GET /painel/campanhas/{id}/resultado.csv", a.panelPage(a.campaignCSV))
 	mux.Handle("POST /painel/campanhas/{id}/{op}", a.sameOrigin(a.adminAction(a.staleAfter(a.campaignChangeAction))))
-	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(a.deploymentPage))
-	mux.Handle("POST /painel/grupos-implantacao/predios/janela", a.sameOrigin(a.adminAction(a.buildingWindowAction)))
-	mux.Handle("GET /painel/grupos-implantacao/janelas", a.panelPage(a.windowBatchPage))
-	mux.Handle("POST /painel/grupos-implantacao/janelas", a.sameOrigin(a.adminAction(a.windowBatchAction)))
-	mux.Handle("GET /painel/grupos-implantacao/janelas-legadas", a.panelPage(a.legacyWindowsPage))
-	mux.Handle("POST /painel/grupos-implantacao/janelas-legadas", a.sameOrigin(a.adminAction(a.legacyWindowsAction)))
-	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/grupos-implantacao"))) // o endereço antigo (era "Anéis")
-	mux.Handle("POST /painel/grupos-implantacao/janela", a.sameOrigin(a.adminAction(a.setWindowAction)))
-	mux.Handle("POST /painel/grupos-implantacao/{ring}/remover-janela", a.sameOrigin(a.adminAction(a.deleteWindowAction)))
-	mux.Handle("POST /painel/grupos-implantacao/maquinas", a.sameOrigin(a.adminAction(a.fleetRingAction)))
-	mux.Handle("GET /painel/grupos-implantacao/{ring}", a.panelPage(a.groupPage))
-	mux.Handle("POST /painel/grupos-implantacao/mover", a.sameOrigin(a.adminAction(a.moveAction)))
-	mux.Handle("POST /painel/grupos-implantacao/devolver", a.sameOrigin(a.adminAction(a.returnAction)))
-	mux.Handle("POST /painel/grupos-implantacao/colar", a.sameOrigin(a.adminAction(a.pasteAction)))
-	mux.Handle("POST /painel/grupos-implantacao/faixa", a.sameOrigin(a.adminAction(a.addIPRingAction)))
-	mux.Handle("POST /painel/grupos-implantacao/faixa/remover", a.sameOrigin(a.adminAction(a.deleteIPRingAction)))
-	mux.Handle("POST /painel/grupos-implantacao/nome", a.sameOrigin(a.adminAction(a.ringNameAction)))
-	mux.Handle("POST /painel/grupos-implantacao/predio", a.sameOrigin(a.adminAction(a.setBuildingRingAction)))
-	mux.Handle("POST /painel/grupos-implantacao/predio/remover", a.sameOrigin(a.adminAction(a.deleteBuildingRingAction)))
-	mux.Handle("POST /painel/grupos-implantacao/predio/excecoes", a.sameOrigin(a.adminAction(a.unpinBuildingAction)))
-	mux.Handle("POST /painel/maquinas/{id}/anel", a.sameOrigin(a.adminAction(a.machineRingAction)))
+	mux.Handle("GET /painel/implantacao", a.panelPage(a.deploymentPage))
+	mux.Handle("POST /painel/implantacao/predios/janela", a.sameOrigin(a.adminAction(a.buildingWindowAction)))
+	mux.Handle("GET /painel/implantacao/janelas", a.panelPage(a.windowBatchPage))
+	mux.Handle("POST /painel/implantacao/janelas", a.sameOrigin(a.adminAction(a.windowBatchAction)))
+	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(movedTo("/painel/implantacao"))) // os endereços antigos (eram os grupos de implantação)
+	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/implantacao")))
 	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.adminAction(a.rescanAction)))
 	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
 	mux.Handle("POST /painel/jobs/{id}/cancelar", a.sameOrigin(a.adminAction(a.cancelJobAction)))
@@ -655,7 +617,6 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 	}
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
-		a.buildingRingFor(r, id, rep.OS.Hostname) // máquina nova ou renomeada: o grupo do prédio
 	}
 
 	status, code := "unchanged", http.StatusOK
@@ -770,4 +731,10 @@ func movedTo(path string) http.HandlerFunc {
 		// #nosec G710 -- path is a fixed route supplied by the server; input only follows the query delimiter
 		http.Redirect(w, r, to, http.StatusMovedPermanently)
 	}
+}
+
+// WithBackground liga as tarefas do painel que rodam sozinhas (o recálculo do Shield) até o
+// ctx acabar.
+func WithBackground(ctx context.Context) Option {
+	return func(a *api) { a.bg = ctx }
 }

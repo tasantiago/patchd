@@ -11,6 +11,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/window"
 )
 
 // Ligar pela rede na janela (Aula 22.3): minutos antes da janela, o pedido de ligar sai só para
@@ -30,13 +31,17 @@ func TestLigarNaJanelaEDesligarDepois(t *testing.T) {
 		if _, err := a.st.SaveInventory(ctx, m, protocol.InventoryReport{SchemaVersion: 1, Hash: m + "-2"}); err != nil {
 			t.Fatal(err)
 		}
-		if ok, _ := a.st.SetMachineRing(ctx, m, 1); !ok {
-			t.Fatal("anel")
-		}
 	}
+	// A etapa 3 desta campanha: as três máquinas, no prédio de teste, com a janela começando
+	// em meia hora.
+	maquinasDaEtapa[3] = []string{"a1", "a2", "a3"}
+	t.Cleanup(func() { delete(maquinasDaEtapa, 3) })
 	inicio := base.Add(30 * time.Minute)
-	a.e.Window = func(context.Context, string, time.Time) (time.Time, time.Time, bool, error) {
-		return inicio, inicio.Add(3 * time.Hour), true, nil
+	a.e.BuildingWindows = func(context.Context) (map[int64]window.Window, error) {
+		return map[int64]window.Window{1: {Days: window.AllDays, Start: 14*time.Hour + 30*time.Minute, Duration: 3 * time.Hour, Location: time.UTC}}, nil
+	}
+	if !inicio.Equal(time.Date(2026, 10, 9, 14, 30, 0, 0, time.UTC)) {
+		t.Fatal("o relógio do teste mudou")
 	}
 	var pedidos []string
 	a.e.Wake = func(ctx context.Context, id, by string) (int64, string, error) {
@@ -52,8 +57,8 @@ func TestLigarNaJanelaEDesligarDepois(t *testing.T) {
 	}
 	a.e.CanShutdown = func(context.Context, string) (bool, error) { return true, nil }
 
-	c := campaign.Campaign{Name: "noite", Type: jobs.TypeRescan, Rings: []int{1}, UseWindow: true, Observe: time.Hour, TTL: time.Hour, CreatedBy: "t", Wake: true}
-	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Rings: []int{1}, TTL: time.Hour, Wake: true}).Validate(); err == nil {
+	c := campaign.Campaign{Name: "noite", Type: jobs.TypeRescan, Scope: etapas(3), UseWindow: true, Observe: time.Hour, TTL: time.Hour, CreatedBy: "t", Wake: true}
+	if err := (campaign.Campaign{Name: "x", Type: jobs.TypeRescan, Scope: etapas(1), TTL: time.Hour, Wake: true}).Validate(); err == nil {
 		t.Error("ligar pela rede sem janela aceito")
 	}
 	id := a.cria(c)

@@ -1,10 +1,9 @@
 # Implantação por prédio e andar
 
-As campanhas novas do patchd são por **localização física**: o administrador escolhe prédios
+As campanhas do patchd são por **localização física**: o administrador escolhe prédios
 inteiros e andares, opcionalmente um piloto (um prédio ou um andar), e cada equipamento recebe
-o job na janela de manutenção do seu prédio. Os grupos de implantação numéricos (0 a 9) não
-aparecem mais na criação de campanhas; continuam existindo só para as campanhas antigas, que
-seguem acessíveis e funcionando como antes.
+o job na janela de manutenção do seu prédio. Os antigos grupos de implantação numéricos (0 a 9)
+foram removidos: veja [O fim dos grupos de implantação](#o-fim-dos-grupos-de-implantação).
 
 Não há limite de grupos: uma campanha pode ter qualquer quantidade de prédios.
 
@@ -13,7 +12,7 @@ Não há limite de grupos: uma campanha pode ter qualquer quantidade de prédios
 | Peça | Onde | O que faz |
 |---|---|---|
 | Prédios com ID estável | tabela `buildings` (migração 0085) | um ID por `DEPREDIO` do patrimônio |
-| Andares | Configuração › Localizações | expressões regulares Go/RE2 por prédio (e as faixas antigas como alternativa) |
+| Andares | Configuração › Localizações | expressões regulares Go/RE2 ou faixas de IP, por prédio, cada uma com o nome do andar |
 | Resolvedor de localização | `internal/api/locate.go` | prédio, andar e conflito de cada máquina; o mesmo para Shield, Localizações, Prédios e implantação, campanhas e o motor |
 | Janelas por prédio | tabela `building_windows` | uma janela semanal por prédio, para todos os andares |
 | Escopo e etapas | `campaigns.scope` (jsonb) e `campaign_targets` | o que foi escolhido, as etapas e os alvos gravados na criação |
@@ -65,8 +64,8 @@ equipamentos, andares identificados, equipamentos sem andar e em conflito, a jan
 abertura, a situação (ativa, desativada, sem janela) e os links para o inventário do prédio e
 para as regras de andar. Há pesquisa por nome e filtro por "com janela ativa" ou "sem janela".
 
-A seção "Grupos técnicos legados" saiu da página. As páginas de cada grupo antigo
-(`/painel/grupos-implantacao/N`) continuam acessíveis pelas campanhas antigas.
+O endereço é `/painel/implantacao`; os antigos (`/painel/grupos-implantacao` e `/painel/aneis`)
+levam para ele.
 
 ### Janela de manutenção por prédio
 
@@ -210,7 +209,8 @@ por prédio** (e pelo andar piloto): concluídos, em execução, aguardando a ja
 piloto, adiados, falhas, dispensados, sem job e a próxima janela. Os filtros, a paginação, o
 reenvio e o CSV continuam; o CSV ganhou as colunas `etapa`, `predio` e `andar`.
 
-As campanhas antigas aparecem como "legada (grupos de implantação)", com os grupos de sempre.
+As campanhas antigas (pelos grupos de implantação) aparecem como "antiga (grupos de implantação
+removidos)", só com o histórico: as etapas que chegaram a ser liberadas e os jobs delas.
 
 ## Linha de comando
 
@@ -223,18 +223,33 @@ patchd-server campaign create -name "LibreOffice" -type thirdparty -app libreoff
 patchd-server campaign create -name "Busca" -type rescan -buildings 12,15 -floor "20=Térreo" -ttl 6h
 ```
 
-`-unlocated` inclui os sem localização (sem `-window`). `-rings` é recusado em campanhas novas.
-`campaign show/list/pause/resume/cancel` funcionam com as duas espécies de campanha. `building
+`-unlocated` inclui os sem localização (sem `-window`). `campaign show/list` mostram também as
+campanhas antigas (só o histórico). `job create -machine ID -window` cria o job na próxima janela
+do prédio da máquina. `building
 window` vai para a auditoria como `cli.building.window`.
 
 ## Shield
 
-O Shield usa o mesmo resolvedor para os rankings de prédio, andar e sala. A refatoração não muda
-o grupo de implantação das máquinas, então o escopo do Shield (os grupos piloto da política, se
-houver), o ranking por grupo e as missões por grupo seguem como estavam, e nada é reiniciado:
-pontuação, XP, medalhas, sequências, rankings, missões, exceções e histórico ficam preservados.
-A adoção de escopo por prédio na política do Shield fica para uma etapa própria (hoje os
-rankings físicos já cobrem a disputa entre prédios e andares).
+O Shield usa o mesmo resolvedor para os rankings de prédio, andar e sala. O piloto da política
+é por **prédio** (Shield › Política › Prédios piloto; nenhum marcado: o parque todo; com piloto,
+a máquina sem prédio identificado fica fora). As missões valem para o parque do Shield inteiro.
+
+## O fim dos grupos de implantação
+
+Os grupos numéricos (0 a 9) foram removidos de vez (migração `0094`). O que mudou:
+
+| Antes, pelo grupo | Agora |
+|---|---|
+| Grupo de cada máquina (`machines.ring`), mover à mão, regras de prédio e de faixa de IP, nomes | Não existe mais: a máquina está no prédio do patrimônio (o tombo no nome) e no andar das regras de Localizações |
+| Janela de manutenção do grupo (`maintenance_windows`) | A janela do prédio. "Na próxima janela" (atualizar, reiniciar, Windows Update, `job create -window`) usa a janela ativa do prédio da máquina; sem prédio identificado ou sem janela ativa, só "agora" |
+| Campanha por grupos (`-rings`) | Campanha por prédios e andares. As antigas ainda abertas foram canceladas (com os jobs pendentes), e o histórico fica |
+| Andar pela faixa de IP dos grupos (`ip_rings`) | Faixa de IP como regra de andar do prédio (Configuração › Localizações), com nome. As faixas já nomeadas por prédio continuam valendo; as sem nome deixaram de existir |
+| Piloto do Shield por grupo | Piloto por prédio: a migração converteu os grupos piloto nos prédios ligados a eles; se nenhum prédio correspondia, o Shield ficou desligado, para o administrador escolher |
+| Missão do Shield de um grupo | As ainda valendo foram canceladas; as outras perderam o grupo |
+| Ranking coletivo por grupo (painel) | Os rankings por prédio, andar e sala |
+| Cache do Windows Update "só o grupo piloto" | Desligado até o administrador escolher "todas as máquinas" |
+| Filtro "grupo" (senha e padrão da BIOS em lote, Perguntas ao parque, Vision One, Apple Business) | Filtro por prédio |
+| `patchd-server ring`, `job create -ring` | Removidos |
 
 ## Segurança e auditoria
 

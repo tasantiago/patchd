@@ -33,7 +33,7 @@ func TestCampanhaProgramaAberto(t *testing.T) {
 	sabe := []string{"p1", "a1"}
 	a.e.CanCloseApps = func(_ context.Context, id string) (bool, error) { return slices.Contains(sabe, id), nil }
 	madrugada := &window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: 3 * time.Hour, Location: time.UTC}
-	base := campaign.Campaign{Name: "firefox", Type: jobs.TypeThirdParty, App: "firefox", Version: "145.0", Rings: []int{0, 1},
+	base := campaign.Campaign{Name: "firefox", Type: jobs.TypeThirdParty, App: "firefox", Version: "145.0", Scope: etapas(0, 1),
 		TTL: 6 * time.Hour, CreatedBy: "t", CloseDelay: 15 * time.Minute}
 	for _, c := range []campaign.Campaign{
 		func() campaign.Campaign { c := base; return c }(), // com prazo: fecharia em pleno expediente
@@ -68,7 +68,7 @@ func TestCampanhaProgramaAberto(t *testing.T) {
 	a.passo(id, 0)
 	l, _ := a.st.CampaignJobs(ctx, id, 0)
 	if len(l) != 1 {
-		t.Fatalf("grupo 0: %+v", l)
+		t.Fatalf("etapa 0: %+v", l)
 	}
 	if p := params(l[0].ID, "p1"); p.Close == nil || p.Close.NoticeMinutes != 15 {
 		t.Fatalf("p1 sabe fechar: %+v", p.Close)
@@ -91,7 +91,7 @@ func TestCampanhaProgramaAberto(t *testing.T) {
 		t.Fatalf("tentar assim que fechar: %+v %s", l, c.Detail)
 	}
 
-	// Grupo 1: a1 anuncia a capacidade, a2 não (o job vai sem fechar, como hoje).
+	// Etapa 1: a1 anuncia a capacidade, a2 não (o job vai sem fechar, como hoje).
 	if ok, _ := a.st.FinishJob(ctx, l[1].ID, jobs.StateDone, "instalado", a.agora.Add(7*time.Minute)); !ok {
 		t.Fatal("encerrar")
 	}
@@ -102,6 +102,6 @@ func TestCampanhaProgramaAberto(t *testing.T) {
 		got[j.MachineID] = params(j.ID, j.MachineID).Close != nil
 	}
 	if len(got) != 2 || !got["a1"] || got["a2"] {
-		t.Errorf("grupo 1: %v", got)
+		t.Errorf("etapa 1: %v", got)
 	}
 }

@@ -22,7 +22,6 @@ type InventoryRow struct {
 	AgentVersion string
 	LastSeenAt   time.Time
 	CollectedAt  *time.Time // coleta do inventário atual; nil: nenhum inventário
-	Ring         int
 	CheckinTLS   *bool
 	Manufacturer string
 	Model        string
@@ -39,7 +38,7 @@ type InventoryRow struct {
 // consulta só; o relatório (jsonb) não é lido: o hardware vem das colunas da 0025.
 func (p *Postgres) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT m.id, m.last_seen_at, coalesce(m.agent_version, ''), m.ring, m.last_checkin_tls,
+		SELECT m.id, m.last_seen_at, coalesce(m.agent_version, ''), m.last_checkin_tls,
 		       coalesce(i.hostname, ''), coalesce(i.os_name, ''), coalesce(i.os_version, ''), i.collected_at,
 		       coalesce(i.hw_manufacturer, ''), coalesce(i.hw_model, ''), coalesce(i.hw_serial, ''), coalesce(i.hw_chassis, ''),
 		       m.state, coalesce(host(m.last_checkin_addr), ''),
@@ -57,7 +56,7 @@ func (p *Postgres) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 		var r InventoryRow
 		var collected *time.Time
 		var state []byte
-		if err := rows.Scan(&r.ID, &r.LastSeenAt, &r.AgentVersion, &r.Ring, &r.CheckinTLS,
+		if err := rows.Scan(&r.ID, &r.LastSeenAt, &r.AgentVersion, &r.CheckinTLS,
 			&r.Hostname, &r.OSName, &r.OSVersion, &collected,
 			&r.Manufacturer, &r.Model, &r.Serial, &r.ChassisType, &state, &r.CheckinAddr,
 			&r.FWMode, &r.FWTPM, &r.FWInterface, &r.FWSecureBoot, &r.FWAdmin); err != nil {
@@ -85,7 +84,7 @@ func (m *Memory) InventoryList(ctx context.Context) ([]InventoryRow, error) {
 		if !mm.retiredAt.IsZero() {
 			continue
 		}
-		r := InventoryRow{ID: id, LastSeenAt: mm.lastSeenAt, AgentVersion: mm.agentVersion, Ring: mm.ring, CheckinAddr: mm.checkinAddr}
+		r := InventoryRow{ID: id, LastSeenAt: mm.lastSeenAt, AgentVersion: mm.agentVersion, CheckinAddr: mm.checkinAddr}
 		if mm.checkinTLS != nil {
 			v := *mm.checkinTLS
 			r.CheckinTLS = &v

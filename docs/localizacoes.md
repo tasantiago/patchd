@@ -1,20 +1,23 @@
 # Localizações físicas — prédios e andares
 
-Em **Configuração › Localizações**, o administrador vê os prédios com máquinas
-em mais de uma faixa das regras de IP dos grupos de implantação. O prédio
-continua vindo do patrimônio e a faixa mais específica prevalece. O cadastro
-independe de ativar o Shield ou de atingir o mínimo de máquinas no ranking.
+Em **Configuração › Localizações**, o administrador vê os prédios do patrimônio
+e cadastra, em cada um, as regras de andar: uma expressão regular do IPv4
+(Go/RE2) ou uma faixa de IP (`10.1.2.0/24`, `10.1.2.10-50`, `10.1.2.*`), cada
+uma com o nome do andar. O prédio continua vindo do patrimônio; a expressão
+vale antes da faixa, e entre as faixas do prédio vale a mais específica. O
+cadastro independe de ativar o Shield ou de atingir o mínimo de máquinas no
+ranking.
 
-Preencha o nome do andar ao lado de cada faixa (Térreo, 1º andar, etc.) e grave
-por prédio. Use exatamente o mesmo nome para duas VLANs do mesmo andar. Os
-nomes são específicos do prédio e da faixa, e os vínculos cadastrados continuam
-visíveis mesmo se não houver máquinas na faixa naquele momento.
+Use exatamente o mesmo nome para duas VLANs do mesmo andar. As regras são
+específicas do prédio e continuam visíveis mesmo se não houver máquinas nelas
+naquele momento; o nome vazio remove a regra.
 
 O Shield usa os nomes na próxima avaliação e agrega as faixas com o mesmo nome
 dentro do prédio. A regra de privacidade do ranking permanece. As faixas não
 são mostradas na Central. Os nomes legados da política Shield continuam valendo
 quando não houver um vínculo novo; o campo vazio remove apenas o novo vínculo.
-O cadastro não modifica os grupos de implantação nem inicia jobs.
+O cadastro não inicia jobs. (As faixas de IP dos antigos grupos de implantação
+saíram com eles, na migração 0094: as já nomeadas por prédio continuam aqui.)
 
 A migração 0084 cria a tabela de vínculos físicos. A alteração é administrativa
 e auditada. Os andares cadastrados aqui são os mesmos que as campanhas por prédio e

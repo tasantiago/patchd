@@ -10,8 +10,8 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-// Campanhas por localização (docs/implantacao-por-predio.md). A campanha nova não passa
-// pelos grupos de implantação numéricos: o admin escolhe prédios inteiros e andares (do
+// Campanhas por localização (docs/implantacao-por-predio.md). O admin escolhe prédios
+// inteiros e andares (do
 // patrimônio e das regras de Configuração › Localizações), e opcionalmente um piloto (um
 // prédio ou um andar do escopo). Na confirmação, o servidor resolve as máquinas e grava cada
 // uma com a etapa dela (Target): o motor não reconsulta a localização para decidir quem entra,
@@ -280,27 +280,21 @@ func restLabel(sel Selection, afterPilot bool) string {
 // Located: a campanha é por localização (escopo persistido), não pelos grupos numéricos.
 func (c Campaign) Located() bool { return c.Scope != nil }
 
-// StageCount: quantas etapas (grupos, na campanha legada).
+// StageCount: quantas etapas. Na campanha sem escopo (a antiga, pelos grupos de implantação
+// removidos, ou a de outro provedor), as que chegaram a ser liberadas: só o histórico.
 func (c Campaign) StageCount() int {
 	if c.Scope != nil {
 		return len(c.Scope.Stages)
 	}
-	return len(c.Rings)
+	return max(c.LaunchedIdx+1, 0)
 }
 
-// StageLabel: o nome da etapa idx, como as notas e a tela mostram. Na legada, "grupo de
-// implantação N".
+// StageLabel: o nome da etapa idx, como as notas e a tela mostram.
 func (c Campaign) StageLabel(idx int) string {
-	if c.Scope != nil {
-		if idx >= 0 && idx < len(c.Scope.Stages) {
-			return c.Scope.Stages[idx].Label
-		}
-		return fmt.Sprintf("etapa %d", idx+1)
+	if c.Scope != nil && idx >= 0 && idx < len(c.Scope.Stages) {
+		return c.Scope.Stages[idx].Label
 	}
-	if idx >= 0 && idx < len(c.Rings) {
-		return fmt.Sprintf("grupo de implantação %d", c.Rings[idx])
-	}
-	return fmt.Sprintf("grupo de implantação na posição %d", idx)
+	return fmt.Sprintf("etapa %d", idx+1)
 }
 
 // PilotStage: a etapa idx é o piloto de uma campanha por localização.
@@ -314,9 +308,6 @@ func (c Campaign) StagesText(mark bool) string {
 	parts := make([]string, c.StageCount())
 	for i := range parts {
 		parts[i] = c.StageLabel(i)
-		if c.Scope == nil {
-			parts[i] = fmt.Sprint(c.Rings[i])
-		}
 		if mark && i == c.CurrentIdx && c.State != StateDone {
 			parts[i] = "[" + parts[i] + "]"
 		}

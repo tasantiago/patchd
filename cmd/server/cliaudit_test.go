@@ -20,7 +20,7 @@ func TestAcaoDaLinhaDeComando(t *testing.T) {
 		"job list":                                 "",
 		"campaign pause -id 3":                     "cli.campaign.pause",
 		"campaign show -id 3":                      "",
-		"ring window -ring 1 -days seg-sex":        "cli.ring.window",
+		"building window -id 1 -days seg-sex":      "cli.building.window",
 		"release publish v0.17.3":                  "cli.release.publish",
 		"release current":                          "",
 		"package approve -app 7zip -version 26.04": "cli.package.approve",

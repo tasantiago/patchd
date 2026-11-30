@@ -138,7 +138,7 @@ func TestCriarCampanhaPeloPainel(t *testing.T) {
 		t.Fatalf("criar: %d %s", r.Code, local(r))
 	}
 	c, _, _ := st.Campaign(ctx, 1)
-	if c.CreatedBy != "thyago" || len(c.Rings) != 0 || c.Scope == nil || !c.Scope.Unlocated || len(c.Scope.Stages) != 1 || c.Observe != 24*time.Hour ||
+	if c.CreatedBy != "thyago" || c.Scope == nil || !c.Scope.Unlocated || len(c.Scope.Stages) != 1 || c.Observe != 24*time.Hour ||
 		c.TTL != 24*time.Hour || c.UseWindow {
 		t.Errorf("campanha: %+v", c)
 	}
@@ -170,7 +170,7 @@ func TestControlarCampanhaPeloPainel(t *testing.T) {
 	_, priv, _ := jobs.GenerateKey()
 	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
 	ctx := context.Background()
-	id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Rings: []int{0, 1}, TTL: 24 * time.Hour, CreatedBy: "thyago"})
+	id, _ := criaCampanha(ctx, st, campaign.Campaign{Name: "busca", Type: jobs.TypeRescan, Scope: etapasTeste(2), TTL: 24 * time.Hour, CreatedBy: "thyago"})
 	det := "/painel/campanhas/1"
 	if id != 1 {
 		t.Fatal(id)
@@ -340,7 +340,7 @@ func TestCampanhasDeTudoPeloPainel(t *testing.T) {
 func TestCampanhaFiltroEPaginas(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
 	ctx := context.Background()
-	id, err := st.CreateCampaign(ctx, campaign.Campaign{Name: "muitos", Type: jobs.TypeRescan, Rings: []int{0, 1}, TTL: time.Hour, CreatedBy: "t"})
+	id, err := criaCampanha(ctx, st, campaign.Campaign{Name: "muitos", Type: jobs.TypeRescan, Scope: etapasTeste(2), TTL: time.Hour, CreatedBy: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestCampanhaFiltroEPaginas(t *testing.T) {
 			t.Errorf("página: falta %q", quer)
 		}
 	}
-	if n := strings.Count(b, `<td class="num">`); n != 100 {
+	if n := strings.Count(b, `<tr><td class="num">`); n != 100 {
 		t.Errorf("%d linhas na primeira página", n)
 	}
 	b = pagina(h, "GET", base+"?grupo=1&pagina=2", sessaoTeste, nil).Body.String()
@@ -398,7 +398,7 @@ func TestCampanhaFiltroEPaginas(t *testing.T) {
 	r := pagina(h, "GET", base+"/resultado.csv", sessaoTeste, nil)
 	linhas := strings.Split(strings.TrimSpace(r.Body.String()), "\n")
 	if r.Code != http.StatusOK || len(linhas) != 181 || !strings.Contains(r.Header().Get("Content-Disposition"), fmt.Sprintf("patchd-campanha-%d.csv", id)) ||
-		!strings.Contains(linhas[0], "etapa;grupo_de_implantacao;predio;andar;job;maquina;nome;programa;estado;detalhe") {
+		!strings.Contains(linhas[0], "etapa;predio;andar;job;maquina;nome;programa;estado;detalhe") {
 		t.Fatalf("CSV da campanha: %d, %d linhas, %q", r.Code, len(linhas), linhas[0])
 	}
 	if !strings.Contains(r.Body.String(), ";1;") || !strings.Contains(r.Body.String(), ";concluído;ok;") {
@@ -423,7 +423,7 @@ func TestCampanhaFiltroEPaginas(t *testing.T) {
 func TestReenviarFalhasPeloPainel(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
 	ctx := context.Background()
-	id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "reiniciar", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, CreatedBy: "t", AutoResend: 2})
+	id, _ := criaCampanha(ctx, st, campaign.Campaign{Name: "reiniciar", Type: jobs.TypeRescan, Scope: etapasTeste(1), TTL: time.Hour, CreatedBy: "t", AutoResend: 2})
 	c, _, _ := st.Campaign(ctx, id)
 	c.LaunchedIdx, c.State = 0, campaign.StatePaused
 	_, _ = st.SaveCampaign(ctx, c, campaign.StateRunning)
@@ -476,7 +476,7 @@ func TestArquivarEExcluirCampanha(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
 	ctx := context.Background()
 	nova := func(nome, estado string) int64 {
-		id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: nome, Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, CreatedBy: "t"})
+		id, _ := criaCampanha(ctx, st, campaign.Campaign{Name: nome, Type: jobs.TypeRescan, Scope: etapasTeste(1), TTL: time.Hour, CreatedBy: "t"})
 		c, _, _ := st.Campaign(ctx, id)
 		c.State = estado
 		_, _ = st.SaveCampaign(ctx, c, campaign.StateRunning)
@@ -532,4 +532,20 @@ func TestArquivarEExcluirCampanha(t *testing.T) {
 			t.Errorf("trilha %s: %d", acao, len(ev))
 		}
 	}
+}
+
+// etapasTeste: o escopo de uma campanha de teste com n etapas ("etapa 1", "etapa 2"...), no
+// prédio de teste.
+func etapasTeste(n int) *campaign.Scope {
+	sc := &campaign.Scope{Buildings: []campaign.ScopeBuilding{{ID: 1, Name: "PREDIO TESTE"}}}
+	for i := range n {
+		sc.Stages = append(sc.Stages, campaign.Stage{Label: fmt.Sprintf("etapa %d", i+1)})
+	}
+	return sc
+}
+
+// criaCampanha grava a campanha de teste por localização (o escopo de etapasTeste), com uma
+// máquina na primeira etapa.
+func criaCampanha(ctx context.Context, st *store.Memory, c campaign.Campaign) (int64, error) {
+	return st.CreateLocatedCampaign(ctx, c, []campaign.Target{{MachineID: "60ef97e4-0001", BuildingID: 1, Building: "PREDIO TESTE", Via: campaign.ViaBuilding}})
 }

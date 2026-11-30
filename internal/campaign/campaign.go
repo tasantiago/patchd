@@ -1,7 +1,6 @@
-// Package campaign leva um mesmo pedido pelo parque, uma etapa por vez. A campanha nova é por
+// Package campaign leva um mesmo pedido pelo parque, uma etapa por vez. A campanha é por
 // localização (scope.go): as etapas são o piloto opcional (um prédio ou um andar) e depois os
-// demais alvos, gravados na criação, cada máquina na janela do seu prédio. A campanha legada
-// (Aula 8.5, RF-25) segue pelos grupos de implantação numéricos, em ordem. Em ambas, a etapa
+// demais alvos, gravados na criação, cada máquina na janela do seu prédio. A etapa
 // seguinte só recebe jobs quando todos os da atual terminaram com sucesso e o tempo de
 // observação passou; qualquer job sem sucesso pausa a campanha: quem decide seguir é o admin.
 package campaign
@@ -39,7 +38,7 @@ const (
 )
 
 // Campanhas de "tudo" (pedido de 04/11/2026): não são um tipo de job, e cada máquina recebe o que
-// falta para ela, no próximo check-in (ou na janela do grupo de implantação).
+// falta para ela, no próximo check-in (ou na janela do prédio).
 const (
 	// TypeOSAll: todas as atualizações do sistema pendentes e aprovadas em Patch. Linux: um
 	// update com os pacotes; Windows: um windows_update com os KBs (o que a fonte da política
@@ -62,9 +61,9 @@ type ThirdPartyCatalog interface {
 // isAll: a campanha é de "tudo".
 func isAll(t string) bool { return t == TypeOSAll || t == TypeThirdPartyAll }
 
-// Campaign é uma campanha. CurrentIdx é a posição em Rings do grupo de implantação atual; LaunchedIdx, a
-// do último grupo de implantação cujos jobs já foram criados (-1: nenhum); AcceptedIdx, a do grupo de implantação cujas
-// falhas o admin aceitou ao retomar (-1: nenhum).
+// Campaign é uma campanha. CurrentIdx é a posição da etapa atual em Scope.Stages; LaunchedIdx,
+// a da última etapa cujos jobs já foram criados (-1: nenhuma); AcceptedIdx, a da etapa cujas
+// falhas o admin aceitou ao retomar (-1: nenhuma).
 type Campaign struct {
 	// Provider selects an orchestration mechanism. Empty means the historical agent.
 	Provider     string
@@ -74,17 +73,18 @@ type Campaign struct {
 	Type         string
 	Sources      []string // update: as fontes (pacotes fonte); windows_update (Aula 16.4): os KBs ("KB5127648")
 	App          string   // thirdparty (Aula 14.7): a regra do programa (libreoffice)
-	Version      string   // thirdparty: a versão aprovada que a campanha leva a todos os grupos de implantação
+	Version      string   // thirdparty: a versão aprovada que a campanha leva a todas as etapas
 	// Remove (desinstalar): o programa que a campanha tira das máquinas, onde ele está instalado
 	// para a máquina toda e tem desinstalação silenciosa.
 	Remove      *RemoveTarget
 	RebootDelay time.Duration // reboot (Aula 16.5): o aviso aos usuários antes do reinício
-	Rings       []int         // a campanha legada: os grupos de implantação, em ordem (vazio na por localização)
-	// Scope: a campanha por localização (prédios, andares e piloto), com as etapas. nil: legada.
+	// Scope: a campanha por localização (prédios, andares e piloto), com as etapas. nil: a
+	// campanha antiga, pelos grupos de implantação removidos (só histórico), ou a de outro
+	// provedor (Apple Business).
 	Scope     *Scope
 	UseWindow bool
-	// Daily: horário fixo todo dia (ex.: 02:00 por 3 h, no fuso do painel), para todos os grupos
-	// de implantação, sem depender da janela de cada um. Nil: com prazo, ou na janela do grupo.
+	// Daily: horário fixo todo dia (ex.: 02:00 por 3 h, no fuso do painel), para todos os
+	// prédios, sem depender da janela de cada um. Nil: com prazo, ou na janela do prédio.
 	Daily *window.Window
 	// MicrosoftFallback: windows_update e todas do sistema; se a fonte da política falhar ou
 	// não oferecer o KB, o job vai com a fonte Microsoft (precisa da reserva ligada em
@@ -99,7 +99,7 @@ type Campaign struct {
 	// recusado não volta sozinho (assinatura, sistema: tende a recusar de novo).
 	AutoResend int
 	// Wake (docs/wake-on-lan.md, Aula 22.3): no início da janela (ou do horário fixo), ligar
-	// pela rede as máquinas do grupo desligadas com job da campanha; quando os jobs delas
+	// pela rede as máquinas da etapa desligadas com job da campanha; quando os jobs delas
 	// terminam, desligar só as que o patchd ligou e sem ninguém conectado. Só com janela ou
 	// horário fixo.
 	Wake        bool
@@ -111,7 +111,7 @@ type Campaign struct {
 	AcceptedIdx int
 	RingDoneAt  *time.Time
 	Detail      string
-	Notes       []string // um resumo por grupo de implantação liberado: jobs criados e quem ficou fora (Aula 14.7)
+	Notes       []string // um resumo por etapa liberada: jobs criados e quem ficou fora (Aula 14.7)
 	CreatedBy   string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -121,14 +121,6 @@ type Campaign struct {
 
 // Finished: concluída ou cancelada (o motor não mexe mais nela).
 func (c Campaign) Finished() bool { return c.State == StateDone || c.State == StateCanceled }
-
-// Ring é o grupo de implantação atual (só na legada; -1 na por localização).
-func (c Campaign) Ring() int {
-	if c.Scope != nil || c.CurrentIdx < 0 || c.CurrentIdx >= len(c.Rings) {
-		return -1
-	}
-	return c.Rings[c.CurrentIdx]
-}
 
 // stage: o nome da etapa atual nas notas e no detalhe.
 func (c Campaign) stage() string { return c.StageLabel(c.CurrentIdx) }
@@ -168,11 +160,11 @@ func (c Campaign) Validate() error {
 	case c.Type != jobs.TypeReboot && c.RebootDelay != 0:
 		return errors.New("só a campanha de reinício leva aviso")
 	case c.Wake && !c.UseWindow && c.Daily == nil:
-		return errors.New("ligar pela rede vai com a janela do grupo ou o horário fixo (de madrugada), não com o prazo")
+		return errors.New("ligar pela rede vai com a janela do prédio ou o horário fixo (de madrugada), não com o prazo")
 	case c.AutoResend < 0 || c.AutoResend > MaxAutoResend:
 		return fmt.Errorf("os reenvios automáticos vão de 0 a %d", MaxAutoResend)
 	case c.Type == jobs.TypeServerURL:
-		return errors.New("campanha de troca de endereço ainda não existe: use job create -type server_url -ring N ou o painel")
+		return errors.New("campanha de troca de endereço ainda não existe: use o painel (Jobs) ou job create -type server_url -machine")
 	case c.Type == jobs.TypeBIOSPassword:
 		return errors.New("a senha da BIOS é gravada máquina a máquina, pelo painel (aba Hardware)")
 	case c.Type == jobs.TypeUpdate && (len(c.Sources) == 0 || len(c.Sources) > MaxSources):
@@ -189,22 +181,20 @@ func (c Campaign) Validate() error {
 		return errors.New("a campanha de remoção leva o programa a remover")
 	case c.Type != jobs.TypeUninstall && c.Remove != nil:
 		return errors.New("só a campanha de remoção leva programa a remover")
-	case c.Scope == nil && len(c.Rings) == 0:
-		return errors.New("informe os grupos de implantação, em ordem (ex.: 0,1)")
-	case c.Scope != nil && len(c.Rings) > 0:
-		return errors.New("a campanha por prédios e andares não leva grupos de implantação")
+	case c.Scope == nil:
+		return errors.New("escolha os prédios e andares da campanha")
 	case c.Observe < 0 || c.Observe > MaxObserve:
 		return fmt.Errorf("observação fora de 0 a %v", MaxObserve)
 	case c.CloseDelay != 0 && c.Type != jobs.TypeThirdParty && c.Type != TypeThirdPartyAll:
 		return errors.New("fechar o programa aberto só vale nas campanhas de terceiros")
 	case c.CloseDelay != 0 && !c.UseWindow && c.Daily == nil:
-		return errors.New("fechar o programa aberto precisa de horário: em horário fixo (de madrugada) ou na janela do grupo")
+		return errors.New("fechar o programa aberto precisa de horário: em horário fixo (de madrugada) ou na janela do prédio")
 	case c.CloseDelay != 0 && (c.CloseDelay < jobs.MinCloseNotice*time.Minute || c.CloseDelay > jobs.MaxCloseNotice*time.Minute):
 		return fmt.Errorf("o aviso antes de fechar o programa fica entre %d e %d minutos", jobs.MinCloseNotice, jobs.MaxCloseNotice)
 	case c.MicrosoftFallback && c.Type != jobs.TypeWinUpdate && c.Type != TypeOSAll:
 		return errors.New("a fonte reserva da Microsoft só vale nas campanhas do Windows")
 	case c.UseWindow && c.Daily != nil:
-		return errors.New("escolha um: na janela de cada grupo ou em horário fixo")
+		return errors.New("escolha um: na janela de cada prédio ou em horário fixo")
 	case !c.UseWindow && c.Daily == nil && (c.TTL < jobs.MinTTL || c.TTL > jobs.MaxTTL):
 		return fmt.Errorf("prazo dos jobs fora de %v a %v", jobs.MinTTL, jobs.MaxTTL)
 	}
@@ -225,15 +215,7 @@ func (c Campaign) Validate() error {
 			}
 		}
 	}
-	for i, r := range c.Rings {
-		if r < 0 || r > 9 || (i > 0 && r <= c.Rings[i-1]) {
-			return errors.New("grupos de implantação de 0 a 9, em ordem crescente e sem repetição (ex.: 0,1,2)")
-		}
-	}
-	if c.Scope != nil {
-		return c.Scope.validate()
-	}
-	return nil
+	return c.Scope.validate()
 }
 
 // JobState é o que a campanha precisa saber de cada job dela.
@@ -281,7 +263,6 @@ type Store interface {
 	RunningCampaigns(ctx context.Context) ([]Campaign, error)
 	SaveCampaign(ctx context.Context, c Campaign, from string) (bool, error)
 	CampaignJobs(ctx context.Context, id int64, idx int) ([]JobState, error)
-	RingMachines(ctx context.Context, ring int) ([]string, error)
 	// CampaignTargets: os alvos gravados da campanha por localização na etapa idx (idx < 0: todas).
 	CampaignTargets(ctx context.Context, id int64, idx int) ([]Target, error)
 	DismissJob(ctx context.Context, id int64, why string) (bool, error)
@@ -295,7 +276,7 @@ type Store interface {
 
 // Novas tentativas dos jobs adiados (Aula 14.9): o agente responde "adiado" quando não deu
 // agora (programa aberto, outro instalador rodando). A campanha pede de novo depois de
-// RetryAfter, até MaxAttempts jobs por máquina no grupo de implantação; esgotadas, conta como falha e pausa.
+// RetryAfter, até MaxAttempts jobs por máquina na etapa; esgotadas, conta como falha e pausa.
 const (
 	RetryAfter  = time.Hour
 	MaxAttempts = 24
@@ -314,7 +295,7 @@ const (
 // ResendReasons: os motivos que o admin pode reenviar, na ordem da tela.
 var ResendReasons = []string{ReasonExpired, ReasonFailed, ReasonRejected, ReasonPostponed}
 
-// ThirdPartyPlanner decide a campanha de terceiros (Aula 14.7). Ready confere, a cada grupo de implantação
+// ThirdPartyPlanner decide a campanha de terceiros (Aula 14.7). Ready confere, a cada etapa
 // liberado, que a versão continua aprovada e que o instalador confere no cache: reason não
 // vazio pausa a campanha com o motivo. Job decide a máquina: os parâmetros do job, ou por
 // que ela fica fora (skip: "em dia", "duplicado", "sem o programa"...).
@@ -330,9 +311,6 @@ type Engine struct {
 	// Pending devolve as pendências avaliadas da máquina (para o update); found false:
 	// máquina fora da frota.
 	Pending func(ctx context.Context, machineID string) ([]protocol.PendingItem, bool, error)
-	// Window devolve a próxima janela do grupo de implantação da máquina (campanha legada); ok
-	// false: o grupo de implantação não tem janela.
-	Window func(ctx context.Context, machineID string, now time.Time) (start, end time.Time, ok bool, err error)
 	// BuildingWindows devolve as janelas ativas por prédio (campanha por localização). nil: nenhuma.
 	BuildingWindows func(ctx context.Context) (map[int64]window.Window, error)
 	// Locate devolve onde o resolvedor põe cada máquina agora (campanha por localização): a
@@ -342,7 +320,7 @@ type Engine struct {
 	// Scan devolve a busca atual da máquina (Aula 16.4, campanha do Windows): o job leva os
 	// UpdateIDs que ela mostra na fonte da política. nil: as máquinas ficam fora.
 	Scan func(ctx context.Context, machineID string) (protocol.PatchScanReport, bool, error)
-	// ThirdParty decide a campanha thirdparty; nil: elas pausam no primeiro grupo de implantação.
+	// ThirdParty decide a campanha thirdparty; nil: elas pausam na primeira etapa.
 	ThirdParty ThirdPartyPlanner
 	// MicrosoftAllowed: a fonte reserva da Microsoft está ligada em Parâmetros. nil: desligada.
 	MicrosoftAllowed func() bool
@@ -434,8 +412,8 @@ func (e *Engine) Step(ctx context.Context, now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// Advance leva a campanha o mais longe possível agora: cria os jobs do grupo de implantação atual (se
-// ainda não criou), espera eles terminarem, observa, e passa para o grupo de implantação seguinte.
+// Advance leva a campanha o mais longe possível agora: cria os jobs da etapa atual (se
+// ainda não criou), espera eles terminarem, observa, e passa para a etapa seguinte.
 func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error {
 	// External providers own their operations and evidence. Never turn a Blueprint
 	// association campaign into agent jobs, even if its worker is unavailable.
@@ -444,6 +422,12 @@ func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error 
 	}
 	if c.State != StateRunning {
 		return nil
+	}
+	if !c.Located() {
+		// A campanha antiga, pelos grupos de implantação (removidos): não há mais como liberá-la.
+		c.State, c.Detail, c.UpdatedAt = StateCanceled, "cancelada: os grupos de implantação foram removidos; crie a campanha por prédios e andares", now
+		e.log(c, "campanha cancelada", "motivo", "sem escopo de prédios e andares")
+		return e.save(ctx, c)
 	}
 	before := *c
 	defer func() {
@@ -540,20 +524,13 @@ func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error 
 		}
 		last := c.CurrentIdx == c.StageCount()-1
 		if last {
-			c.State, c.Detail = StateDone, fmt.Sprintf("todos os grupos de implantação concluídos (%s)", ringList(c.Rings))
-			if c.Located() {
-				c.Detail = fmt.Sprintf("todas as etapas concluídas (%s)", c.StagesText(false))
-			}
+			c.State, c.Detail = StateDone, fmt.Sprintf("todas as etapas concluídas (%s)", c.StagesText(false))
 			e.log(c, "campanha concluída")
 			return e.save(ctx, c)
 		}
 		until := c.RingDoneAt.Add(c.Observe)
 		if len(list) > 0 && now.Before(until) {
-			if c.Located() {
-				c.Detail = fmt.Sprintf("%s concluída; observando até %s UTC antes de liberar: %s", c.stage(), until.UTC().Format("2006-01-02 15:04"), c.StageLabel(c.CurrentIdx+1))
-			} else {
-				c.Detail = fmt.Sprintf("grupo de implantação %d concluído; observando até %s UTC antes do grupo de implantação %d", c.Ring(), until.UTC().Format("2006-01-02 15:04"), c.Rings[c.CurrentIdx+1])
-			}
+			c.Detail = fmt.Sprintf("%s concluída; observando até %s UTC antes de liberar: %s", c.stage(), until.UTC().Format("2006-01-02 15:04"), c.StageLabel(c.CurrentIdx+1))
 			return e.save(ctx, c)
 		}
 		// Etapa seguinte. Uma etapa sem nenhum job (ninguém com o que fazer) não tem o que observar.
@@ -576,7 +553,7 @@ func (e *Engine) log(c *Campaign, msg string, args ...any) {
 	}
 }
 
-// launch cria os jobs do grupo de implantação atual: um por máquina do grupo de implantação (no update, só as que têm
+// launch cria os jobs da etapa atual: um por máquina da etapa (no update, só as que têm
 // alguma das fontes pendente; no thirdparty, só as que o plano manda atualizar). out conta
 // as máquinas que ficaram fora, por motivo.
 func (e *Engine) launch(ctx context.Context, c *Campaign, now time.Time) (created int, out map[string]int, err error) {
@@ -586,38 +563,34 @@ func (e *Engine) launch(ctx context.Context, c *Campaign, now time.Time) (create
 	}
 	var machines []string
 	var sc *stageCtx
-	if c.Located() {
-		if sc, err = e.loadStage(ctx, c); err != nil {
-			return 0, out, err
-		}
-		// Sem janela em algum prédio da etapa: nada sai (nem para os outros prédios), para a
-		// etapa não ficar pela metade.
-		if c.UseWindow {
-			if missing := sc.missingWindows(); len(missing) > 0 {
-				c.State = StatePaused
-				c.Detail = fmt.Sprintf("%s não liberada: sem janela de manutenção ativa em %s; defina em Automação › Prédios e implantação e retome",
-					c.stage(), strings.Join(missing, ", "))
-				e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "prédio sem janela")
-				return 0, out, nil
-			}
-		}
-		// Idempotente: a máquina que já tem job nesta etapa (um lançamento interrompido no
-		// meio) não recebe outro.
-		have, err := e.Store.CampaignJobs(ctx, c.ID, c.CurrentIdx)
-		if err != nil {
-			return 0, out, err
-		}
-		done := map[string]bool{}
-		for _, j := range have {
-			done[j.MachineID] = true
-		}
-		for _, id := range sc.ids {
-			if !done[id] {
-				machines = append(machines, id)
-			}
-		}
-	} else if machines, err = e.Store.RingMachines(ctx, c.Ring()); err != nil {
+	if sc, err = e.loadStage(ctx, c); err != nil {
 		return 0, out, err
+	}
+	// Sem janela em algum prédio da etapa: nada sai (nem para os outros prédios), para a
+	// etapa não ficar pela metade.
+	if c.UseWindow {
+		if missing := sc.missingWindows(); len(missing) > 0 {
+			c.State = StatePaused
+			c.Detail = fmt.Sprintf("%s não liberada: sem janela de manutenção ativa em %s; defina em Automação › Prédios e implantação e retome",
+				c.stage(), strings.Join(missing, ", "))
+			e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "prédio sem janela")
+			return 0, out, nil
+		}
+	}
+	// Idempotente: a máquina que já tem job nesta etapa (um lançamento interrompido no
+	// meio) não recebe outro.
+	have, err := e.Store.CampaignJobs(ctx, c.ID, c.CurrentIdx)
+	if err != nil {
+		return 0, out, err
+	}
+	done := map[string]bool{}
+	for _, j := range have {
+		done[j.MachineID] = true
+	}
+	for _, id := range sc.ids {
+		if !done[id] {
+			machines = append(machines, id)
+		}
 	}
 	if c.Type == TypeThirdPartyAll {
 		apps, notReady, err := e.readyApps(ctx)
@@ -669,7 +642,7 @@ func (e *Engine) launch(ctx context.Context, c *Campaign, now time.Time) (create
 }
 
 // ready confere, no thirdparty, que a versão continua pronta (Aula 14.7): a aprovação manda
-// a cada grupo de implantação e a cada nova tentativa. Não pronta: a campanha pausa com o motivo.
+// a cada etapa e a cada nova tentativa. Não pronta: a campanha pausa com o motivo.
 func (e *Engine) ready(ctx context.Context, c *Campaign, what string) (bool, error) {
 	if c.Type != jobs.TypeThirdParty {
 		return true, nil
@@ -690,7 +663,7 @@ func (e *Engine) ready(ctx context.Context, c *Campaign, what string) (bool, err
 	return false, nil
 }
 
-// issue cria o job de uma máquina no grupo de implantação atual; sem job, skip diz por quê. Um grupo de implantação sem
+// issue cria o job de uma máquina na etapa atual; sem job, skip diz por quê. Uma etapa sem
 // janela pausa a campanha (c.State muda).
 func (e *Engine) issue(ctx context.Context, c *Campaign, sc *stageCtx, id string, now time.Time) (bool, string, error) {
 	req := jobs.Request{MachineID: id, Type: c.Type, TTL: c.TTL, By: "campanha " + fmt.Sprint(c.ID),
@@ -712,7 +685,7 @@ func (e *Engine) issue(ctx context.Context, c *Campaign, sc *stageCtx, id string
 		}
 	case jobs.TypeWinUpdate:
 		// Os KBs da campanha que corrigem alguma CVE aprovada desta máquina (Aula 13.2: a
-		// aprovação vale na hora em que o grupo de implantação é liberado) e que a busca dela mostra na fonte
+		// aprovação vale na hora em que a etapa é liberado) e que a busca dela mostra na fonte
 		// da política (Aula 16.2: fonte falhando, nem tenta).
 		items, found, err := e.Pending(ctx, id)
 		if err != nil {
@@ -801,19 +774,6 @@ func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.R
 		start, end := w.Next(now, jobs.MinTTL)
 		req.NotBefore = start
 		req.TTL = end.Sub(later(now, start))
-	} else if c.UseWindow {
-		start, end, ok, err := e.Window(ctx, id, now)
-		if err != nil {
-			return false, "", err
-		}
-		if !ok {
-			c.State = StatePaused
-			c.Detail = fmt.Sprintf("grupo de implantação %d sem janela de manutenção (ring window); defina e retome", c.Ring())
-			e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "sem janela")
-			return false, "", nil
-		}
-		req.NotBefore = start
-		req.TTL = end.Sub(later(now, start))
 	}
 	if c.Daily != nil {
 		start, end := c.Daily.Next(now, jobs.MinTTL)
@@ -829,7 +789,7 @@ func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.R
 	return true, "", nil
 }
 
-// ringState: o grupo de implantação atual, máquina a máquina, pelo job mais recente de cada uma.
+// ringState: a etapa atual, máquina a máquina, pelo job mais recente de cada uma.
 type ringState struct {
 	machines, open, waiting int
 	failed                  []string
@@ -952,7 +912,7 @@ func (st *ringState) fail(j JobState, reason string) {
 	st.failedJobs = append(st.failedJobs, failedJob{job: j, reason: reason})
 }
 
-// FailedByReason: os jobs sem sucesso do grupo de implantação (a lista de CampaignJobs), por
+// FailedByReason: os jobs sem sucesso da etapa (a lista de CampaignJobs), por
 // motivo, como o motor conta (o último job de cada máquina; os que ainda vão ter reenvio
 // automático não contam).
 func FailedByReason(list []JobState, now time.Time, autoResend int) map[string]int {
@@ -977,7 +937,7 @@ func (st ringState) failedSummary() string {
 
 // retry pede de novo às máquinas adiadas cujo intervalo passou. O plano é refeito: se a
 // máquina não precisa mais (em dia, sem o programa, sem pendência), o adiado vira
-// "dispensado" e ela sai do grupo de implantação resolvida. Devolve quantos jobs novos foram criados.
+// "dispensado" e ela sai da etapa resolvida. Devolve quantos jobs novos foram criados.
 func (e *Engine) retry(ctx context.Context, c *Campaign, list []JobState, now time.Time) (int, error) {
 	if ok, err := e.ready(ctx, c, c.stage()+": nova tentativa suspensa"); err != nil || !ok {
 		return 0, err
@@ -1036,11 +996,6 @@ func (e *Engine) retry(ctx context.Context, c *Campaign, list []JobState, now ti
 	return created, nil
 }
 
-// RingNote resume a liberação de um grupo de implantação: "grupo de implantação 0: 1 job; fora: 1 em dia, 2 sem o programa".
-func RingNote(ring, created int, out map[string]int) string {
-	return StageNote(fmt.Sprintf("grupo de implantação %d", ring), created, out)
-}
-
 // StageNote resume a liberação de uma etapa: "Piloto — Sede, 1º andar: 3 job(s); fora: 1 em dia".
 func StageNote(label string, created int, out map[string]int) string {
 	s := fmt.Sprintf("%s: %d job(s)", label, created)
@@ -1054,7 +1009,7 @@ func StageNote(label string, created int, out map[string]int) string {
 	return s + "; fora: " + strings.Join(parts, ", ")
 }
 
-// Resume retoma uma campanha pausada. Se o grupo de implantação atual teve falhas, elas ficam aceitas.
+// Resume retoma uma campanha pausada. Se a etapa atual teve falhas, elas ficam aceitas.
 func Resume(c *Campaign) error {
 	if c.State != StatePaused {
 		return fmt.Errorf("a campanha está %s, não pausada", c.State)
@@ -1067,35 +1022,11 @@ func Resume(c *Campaign) error {
 	return nil
 }
 
-func ringList(r []int) string {
-	s := make([]string, len(r))
-	for i, v := range r {
-		s[i] = fmt.Sprint(v)
-	}
-	return strings.Join(s, " → ")
-}
-
 func later(a, b time.Time) time.Time {
 	if b.After(a) {
 		return b
 	}
 	return a
-}
-
-// ParseRings lê "0,1,2".
-func ParseRings(s string) ([]int, error) {
-	var out []int
-	for _, p := range strings.Split(s, ",") {
-		var r int
-		if _, err := fmt.Sscan(strings.TrimSpace(p), &r); err != nil {
-			return nil, fmt.Errorf("grupo de implantação %q inválido", p)
-		}
-		out = append(out, r)
-	}
-	if !slices.IsSorted(out) {
-		return nil, errors.New("grupos de implantação em ordem crescente (ex.: 0,1,2)")
-	}
-	return out, nil
 }
 
 // issueOSAll: o job do sistema da máquina com todas as pendências aprovadas dela. Linux: os

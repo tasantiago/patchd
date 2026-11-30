@@ -171,7 +171,6 @@ type ShieldDaily struct {
 	Sealed        bool
 	UserFault     bool
 	NoData        bool
-	Ring          int
 	PolicyVersion int
 }
 
@@ -182,11 +181,11 @@ func (p *Postgres) SaveShieldDaily(ctx context.Context, list []ShieldDaily) erro
 		n := min(chunk, len(list))
 		b := &pgx.Batch{}
 		for _, d := range list[:n] {
-			b.Queue(`INSERT INTO shield_daily (machine_id, day, score, sealed, user_fault, no_data, ring, policy_version)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			b.Queue(`INSERT INTO shield_daily (machine_id, day, score, sealed, user_fault, no_data, policy_version)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)
 				ON CONFLICT (machine_id, day) DO UPDATE SET score=excluded.score, sealed=excluded.sealed, user_fault=excluded.user_fault,
-				no_data=excluded.no_data, ring=excluded.ring, policy_version=excluded.policy_version`,
-				d.MachineID, d.Day.Format(time.DateOnly), d.Score, d.Sealed, d.UserFault, d.NoData, d.Ring, d.PolicyVersion)
+				no_data=excluded.no_data, policy_version=excluded.policy_version`,
+				d.MachineID, d.Day.Format(time.DateOnly), d.Score, d.Sealed, d.UserFault, d.NoData, d.PolicyVersion)
 		}
 		if err := p.pool.SendBatch(ctx, b).Close(); err != nil {
 			return err
@@ -218,12 +217,11 @@ func (p *Postgres) ShieldTrends(ctx context.Context, since time.Time) ([]ShieldT
 	})
 }
 
-// ShieldMachine é o que o avaliador precisa de cada máquina ativa além da compliance: o
-// grupo, a versão do agente e quem está conectado.
+// ShieldMachine é o que o avaliador precisa de cada máquina ativa além da compliance: a
+// versão do agente, quem está conectado e os serviços.
 type ShieldMachine struct {
 	ID           string
 	Hostname     string
-	Ring         int
 	AgentVersion string
 	Users        []protocol.LoggedUser
 	Services     *protocol.RunningServices
@@ -232,7 +230,7 @@ type ShieldMachine struct {
 
 // ShieldMachines: as máquinas ativas, numa consulta só.
 func (p *Postgres) ShieldMachines(ctx context.Context) ([]ShieldMachine, error) {
-	rows, err := p.pool.Query(ctx, `SELECT m.id, coalesce(i.hostname, ''), m.ring, m.agent_version,
+	rows, err := p.pool.Query(ctx, `SELECT m.id, coalesce(i.hostname, ''), m.agent_version,
 		CASE WHEN jsonb_typeof(m.state->'users') = 'array' THEN m.state->'users' ELSE '[]'::jsonb END, m.state->'services', m.state_at
 		FROM machines m LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id
 		WHERE m.retired_at IS NULL ORDER BY m.id`)
@@ -242,7 +240,7 @@ func (p *Postgres) ShieldMachines(ctx context.Context) ([]ShieldMachine, error) 
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ShieldMachine, error) {
 		var m ShieldMachine
 		var users, services []byte
-		if err := r.Scan(&m.ID, &m.Hostname, &m.Ring, &m.AgentVersion, &users, &services, &m.StateAt); err != nil {
+		if err := r.Scan(&m.ID, &m.Hostname, &m.AgentVersion, &users, &services, &m.StateAt); err != nil {
 			return m, err
 		}
 		if json.Unmarshal(services, &m.Services) != nil || (m.Services != nil && m.Services.Check() != nil) {
@@ -929,7 +927,6 @@ type ShieldMission struct {
 	Description string
 	Scope       string // individual ou coletiva
 	Goal        MissionGoal
-	Ring        *int
 	StartsAt    time.Time
 	EndsAt      time.Time
 	State       string // rascunho, publicada ou cancelada
@@ -976,12 +973,12 @@ func (m ShieldMission) check() error {
 	return nil
 }
 
-const missionCols = `id, title, description, scope, goal, ring, starts_at, ends_at, state, xp, completed_at, progress_done, progress_total, created_by, created_at, updated_at`
+const missionCols = `id, title, description, scope, goal, starts_at, ends_at, state, xp, completed_at, progress_done, progress_total, created_by, created_at, updated_at`
 
 func scanMission(r pgx.CollectableRow) (ShieldMission, error) {
 	var m ShieldMission
 	var goal []byte
-	err := r.Scan(&m.ID, &m.Title, &m.Description, &m.Scope, &goal, &m.Ring, &m.StartsAt, &m.EndsAt, &m.State, &m.XP, &m.CompletedAt,
+	err := r.Scan(&m.ID, &m.Title, &m.Description, &m.Scope, &goal, &m.StartsAt, &m.EndsAt, &m.State, &m.XP, &m.CompletedAt,
 		&m.Done, &m.Total, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt)
 	if err == nil {
 		err = json.Unmarshal(goal, &m.Goal)
@@ -1006,13 +1003,13 @@ func (p *Postgres) SaveShieldMission(ctx context.Context, m ShieldMission) (int6
 	}
 	goal, _ := json.Marshal(m.Goal)
 	if m.ID == 0 {
-		err := p.pool.QueryRow(ctx, `INSERT INTO shield_missions (title, description, scope, goal, ring, starts_at, ends_at, state, xp, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, strings.TrimSpace(m.Title), m.Description, m.Scope, goal, m.Ring,
+		err := p.pool.QueryRow(ctx, `INSERT INTO shield_missions (title, description, scope, goal, starts_at, ends_at, state, xp, created_by)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, strings.TrimSpace(m.Title), m.Description, m.Scope, goal,
 			m.StartsAt, m.EndsAt, m.State, m.XP, m.CreatedBy).Scan(&m.ID)
 		return m.ID, err
 	}
-	tag, err := p.pool.Exec(ctx, `UPDATE shield_missions SET title=$2, description=$3, scope=$4, goal=$5, ring=$6, starts_at=$7, ends_at=$8, state=$9, xp=$10, updated_at=now()
-		WHERE id = $1 AND state = 'rascunho'`, m.ID, strings.TrimSpace(m.Title), m.Description, m.Scope, goal, m.Ring, m.StartsAt, m.EndsAt, m.State, m.XP)
+	tag, err := p.pool.Exec(ctx, `UPDATE shield_missions SET title=$2, description=$3, scope=$4, goal=$5, starts_at=$6, ends_at=$7, state=$8, xp=$9, updated_at=now()
+		WHERE id = $1 AND state = 'rascunho'`, m.ID, strings.TrimSpace(m.Title), m.Description, m.Scope, goal, m.StartsAt, m.EndsAt, m.State, m.XP)
 	if err == nil && tag.RowsAffected() == 0 {
 		return 0, ErrShieldNotFound
 	}
@@ -1070,10 +1067,10 @@ func (p *Postgres) ShieldProtectedDaysBetween(ctx context.Context, from, to time
 	return out, rows.Err()
 }
 
-// ShieldPlayersInRings: as pessoas que usaram máquinas dos grupos no intervalo (nil: todos).
-func (p *Postgres) ShieldPlayersInRings(ctx context.Context, ring *int, from, to time.Time) ([]int64, error) {
-	rows, err := p.pool.Query(ctx, `SELECT DISTINCT pr.player_id FROM shield_presence pr JOIN machines m ON m.id = pr.machine_id
-		WHERE pr.day >= $1 AND pr.day <= $2 AND ($3::int IS NULL OR m.ring = $3)`, from.Format(time.DateOnly), to.Format(time.DateOnly), ring)
+// ShieldPlayersPresent: as pessoas que usaram máquinas do Shield no intervalo.
+func (p *Postgres) ShieldPlayersPresent(ctx context.Context, from, to time.Time) ([]int64, error) {
+	rows, err := p.pool.Query(ctx, `SELECT DISTINCT pr.player_id FROM shield_presence pr
+		WHERE pr.day >= $1 AND pr.day <= $2`, from.Format(time.DateOnly), to.Format(time.DateOnly))
 	if err != nil {
 		return nil, err
 	}
@@ -1092,32 +1089,6 @@ func (p *Postgres) PruneShield(ctx context.Context, before time.Time) (int64, er
 		return 0, err
 	}
 	return a.RowsAffected() + b.RowsAffected(), nil
-}
-
-// ShieldRingStat é um grupo de implantação no ranking coletivo: as máquinas ativas (com ou
-// sem pontuação: as sem dado contam no denominador), as no selo e a média (sem dado vale 0).
-type ShieldRingStat struct {
-	Ring     int
-	Machines int
-	Scored   int
-	Sealed   int
-	Average  float64
-}
-
-// ShieldRingStats: os grupos, numa consulta agregada.
-func (p *Postgres) ShieldRingStats(ctx context.Context) ([]ShieldRingStat, error) {
-	rows, err := p.pool.Query(ctx, `SELECT m.ring, count(*), count(s.machine_id), count(*) FILTER (WHERE s.sealed),
-		coalesce(avg(coalesce(s.score, 0)), 0)::float8
-		FROM machines m LEFT JOIN shield_scores s ON s.machine_id = m.id
-		WHERE m.retired_at IS NULL GROUP BY m.ring ORDER BY m.ring`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ShieldRingStat, error) {
-		var s ShieldRingStat
-		err := r.Scan(&s.Ring, &s.Machines, &s.Scored, &s.Sealed, &s.Average)
-		return s, err
-	})
 }
 
 func clip(s string, n int) string { return clipText(s, n) }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -180,4 +181,28 @@ func parseBuildingWindow(days, start, end, tz string) (window.Window, error) {
 		return window.Window{}, fmt.Errorf("o término é igual ao início")
 	}
 	return parseWindow(days, start, dur, tz)
+}
+
+// parseWindow monta a janela das opções da linha de comando (-days, -start, -duration, -tz).
+func parseWindow(days, start string, dur time.Duration, tz string) (window.Window, error) {
+	if days == "" || start == "" || dur == 0 {
+		return window.Window{}, errors.New("informe -days, -start e -duration (ou -clear)")
+	}
+	if tz == "" {
+		return window.Window{}, errors.New("informe -tz ou defina PATCHD_TIMEZONE (ex.: America/Porto_Velho)")
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return window.Window{}, fmt.Errorf("fuso %q desconhecido: %w", tz, err)
+	}
+	d, err := window.ParseDays(days)
+	if err != nil {
+		return window.Window{}, err
+	}
+	s, err := window.ParseStart(start)
+	if err != nil {
+		return window.Window{}, err
+	}
+	w := window.Window{Days: d, Start: s, Duration: dur, Location: loc}
+	return w, w.Validate()
 }

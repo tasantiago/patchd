@@ -27,9 +27,8 @@ func v1OneOf(value string, options ...string) bool {
 }
 
 type v1Device struct {
-	Key, MachineID, Name, IP, OS, Place, User                                     string
+	Key, MachineID, Name, IP, OS, Place, User, Building                           string
 	InPatchD                                                                      bool
-	Ring                                                                          int
 	Endpoints                                                                     []visionone.EndpointRow
 	GUIDs, Versions, Products, RawStatus                                          []string
 	LastConnected, LastSeen, ServicesAt                                           *time.Time
@@ -47,12 +46,12 @@ type v1Device struct {
 }
 
 type v1DeviceQuery struct {
-	Q, State, Order, Scope, Group, Machine string
-	Page                                   int
+	Q, State, Order, Scope, Building, Machine string
+	Page                                      int
 }
 
 func parseV1DeviceQuery(u url.Values) v1DeviceQuery {
-	q := v1DeviceQuery{Q: texto.Clip(strings.TrimSpace(u.Get("q")), 100), State: u.Get("situacao"), Order: u.Get("ordem"), Scope: u.Get("origem"), Group: u.Get("grupo"), Machine: texto.Clip(u.Get("maquina"), 128), Page: 1}
+	q := v1DeviceQuery{Q: texto.Clip(strings.TrimSpace(u.Get("q")), 100), State: u.Get("situacao"), Order: u.Get("ordem"), Scope: u.Get("origem"), Building: texto.Clip(strings.TrimSpace(u.Get("predio")), 200), Machine: texto.Clip(u.Get("maquina"), 128), Page: 1}
 	if !v1OneOf(q.State, "sem_protecao", "parado", "desconectado", "sem_vinculo", "desatualizado", "sensor", "isolado", "afetadas", "ativo", "desconhecido") {
 		q.State = ""
 	}
@@ -62,9 +61,6 @@ func parseV1DeviceQuery(u url.Values) v1DeviceQuery {
 	if !v1OneOf(q.Scope, "todas", "trend") {
 		q.Scope = "patchd"
 	}
-	if n, e := strconv.Atoi(q.Group); e != nil || n < 0 || n > 9 {
-		q.Group = ""
-	}
 	if n, e := strconv.Atoi(u.Get("pagina")); e == nil && n > 0 {
 		q.Page = n
 	}
@@ -73,7 +69,7 @@ func parseV1DeviceQuery(u url.Values) v1DeviceQuery {
 
 func (q v1DeviceQuery) href(path string, page int) string {
 	u := url.Values{}
-	for k, v := range map[string]string{"q": q.Q, "situacao": q.State, "ordem": q.Order, "origem": q.Scope, "grupo": q.Group, "maquina": q.Machine} {
+	for k, v := range map[string]string{"q": q.Q, "situacao": q.State, "ordem": q.Order, "origem": q.Scope, "predio": q.Building, "maquina": q.Machine} {
 		if v != "" {
 			u.Set(k, v)
 		}
@@ -125,7 +121,7 @@ func buildV1Devices(machines []equip, eps []visionone.EndpointRow, risks []visio
 	rows := map[string]*v1Device{}
 	for _, m := range machines {
 		seen := m.LastSeen
-		rows["machine:"+m.ID] = &v1Device{Key: "machine:" + m.ID, MachineID: m.ID, InPatchD: true, Name: m.Name, IP: m.IP, OS: m.OS, Place: m.localText(), User: usersSummary(m.Users), Ring: m.Ring, LastSeen: &seen, Href: machinePath(m.ID)}
+		rows["machine:"+m.ID] = &v1Device{Key: "machine:" + m.ID, MachineID: m.ID, InPatchD: true, Name: m.Name, IP: m.IP, OS: m.OS, Place: m.localText(), User: usersSummary(m.Users), Building: m.Asset.Building, LastSeen: &seen, Href: machinePath(m.ID)}
 	}
 	get := func(mid, key, name, os string) *v1Device {
 		if r := rows["machine:"+mid]; mid != "" && r != nil {
@@ -134,7 +130,7 @@ func buildV1Devices(machines []equip, eps []visionone.EndpointRow, risks []visio
 		if r := rows[key]; r != nil {
 			return r
 		}
-		r := &v1Device{Key: key, Name: name, OS: os, Ring: -1}
+		r := &v1Device{Key: key, Name: name, OS: os}
 		rows[key] = r
 		return r
 	}
@@ -259,7 +255,7 @@ func v1DeviceMatches(r v1Device, state string) bool {
 func selectV1Devices(rows []v1Device, q v1DeviceQuery) []v1Device {
 	out := []v1Device{}
 	for _, r := range rows {
-		if q.Scope == "patchd" && !r.InPatchD || q.Scope == "trend" && r.InPatchD || q.Group != "" && (!r.InPatchD || strconv.Itoa(r.Ring) != q.Group) || q.Machine != "" && r.MachineID != q.Machine {
+		if q.Scope == "patchd" && !r.InPatchD || q.Scope == "trend" && r.InPatchD || q.Building != "" && !strings.Contains(strings.ToLower(texto.PlaceName(r.Building)+" "+r.Building), strings.ToLower(q.Building)) || q.Machine != "" && r.MachineID != q.Machine {
 			continue
 		}
 		if q.Q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Name, r.IP, r.OS, r.Place, r.User, r.MachineID, strings.Join(r.GUIDs, " "), strings.Join(r.Products, " ")}, " ")), strings.ToLower(q.Q)) {

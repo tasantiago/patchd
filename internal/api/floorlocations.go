@@ -66,10 +66,7 @@ func (a *api) floorLocationsView(ctx context.Context) ([]floorBuildingView, erro
 	if err != nil {
 		return nil, err
 	}
-	rules, err := a.loadRingRules(ctx)
-	if err != nil {
-		return nil, err
-	}
+	rules := floorRanges(names)
 	counts := map[string]map[string]int{}
 	assets, err := a.assetMap(ctx)
 	if err != nil {
@@ -101,7 +98,7 @@ func (a *api) floorLocationsView(ctx context.Context) ([]floorBuildingView, erro
 			}
 			continue
 		}
-		if r := floorIP(e, rules.ips); r != nil {
+		if r := floorIP(e, rules[b]); r != nil {
 			counts[b][r.Spec]++
 		} else {
 			unmatched[b]++
@@ -215,16 +212,19 @@ func (a *api) floorLocationsAction(w http.ResponseWriter, r *http.Request, s pan
 	if pattern != "" || newName != "" {
 		spec := floorRegexPrefix + pattern
 		if pattern == "" || newName == "" || len(spec) > 256 || !utf8.ValidString(newName) || utf8.RuneCountInString(newName) > 40 || strings.IndexFunc(newName, unicode.IsControl) >= 0 {
-			fail("informe uma expressão regular e um nome de andar válidos")
+			fail("informe uma expressão regular (ou faixa de IP) e um nome de andar válidos")
 			return
 		}
-		re, err := regexp.Compile(pattern)
-		if err != nil || re.MatchString("") {
+		// Uma faixa de IP (10.1.2.0/24, 10.1.2.10-50, 10.1.2.*) vale como faixa: a mais
+		// específica vence quando nenhuma expressão do prédio corresponde.
+		if _, ok := parseIPRange(pattern); ok {
+			spec = pattern
+		} else if re, err := regexp.Compile(pattern); err != nil || re.MatchString("") {
 			fail("expressão regular inválida ou aceita texto vazio")
 			return
 		}
 		if slices.ContainsFunc(list, func(l store.FloorLocation) bool { return l.Spec == spec }) {
-			fail("expressão já cadastrada; edite o nome na lista")
+			fail("regra já cadastrada; edite o nome na lista")
 			return
 		}
 		list = append(list, store.FloorLocation{FloorKey: store.FloorKey{Building: b, Spec: spec}, Name: newName})
@@ -243,7 +243,7 @@ func (a *api) floorLocationsAction(w http.ResponseWriter, r *http.Request, s pan
 }
 
 var _ = template.Must(pages.New("localizacoes").Parse(`<div class="ux-locations"><header class="ux-hero"><div><span class="ux-eyebrow">Organização do parque</span><h2>Prédios e andares</h2><p>Associe as redes aos pavimentos físicos de cada prédio.</p></div><div class="ux-hero-side"><span class="ux-status">{{len .Locations}} prédio(s) identificado(s)</span></div></header>
-<details class="locations-help"><summary>Como organizar os andares</summary><p>Abra um prédio e cadastre uma expressão regular para cada andar. Use o mesmo nome para reunir várias redes no mesmo andar. Regras que apontam para andares distintos geram conflito e não atribuem andar. As faixas antigas continuam como alternativa quando nenhuma expressão corresponder.</p></details>
+<details class="locations-help"><summary>Como organizar os andares</summary><p>Abra um prédio e cadastre uma expressão regular para cada andar. Use o mesmo nome para reunir várias redes no mesmo andar. Regras que apontam para andares distintos geram conflito e não atribuem andar. Também vale uma faixa de IP (10.1.2.0/24, 10.1.2.10-50 ou 10.1.2.*): ela é usada quando nenhuma expressão corresponde, e a faixa mais específica vence.</p></details>
 {{if .Locations}}<p class="locations-list-hint">Selecione um prédio para consultar ou editar suas regras.</p><div class="locations-list">{{range .Locations}}<details class="lugar location-building"><summary>
 <span class="location-building-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5l8-3v19M12 8h8v13M2 21h20M8 7v1M8 11v1M8 15v1M16 12v1M16 16v1"/></svg></span>
 <span class="location-building-title"><b>{{localNome .Building}}</b><small>{{.Machines}} computador(es) · {{len .Rows}} regra(s)</small></span>
@@ -254,8 +254,8 @@ var _ = template.Must(pages.New("localizacoes").Parse(`<div class="ux-locations"
 <div class="location-table"><table><thead><tr><th scope="col">Regra de IP</th><th scope="col">Computadores</th><th scope="col">Nome do andar</th></tr></thead><tbody>
 {{range .Rows}}<tr><td><small>{{if .Regex}}Expressão regular{{else}}Faixa de IP{{end}}</small><code>{{.Spec}}</code><input type="hidden" name="faixa" value="{{.Spec}}"></td><td class="num">{{.Machines}}</td><td><input aria-label="Nome do andar da faixa {{.Spec}}" name="nome" value="{{.Name}}" maxlength="40" placeholder="{{if .Legacy}}{{.Legacy}}{{else}}Ex.: Térreo, 1º andar{{end}}">{{if .Legacy}}<small class="muted">Nome anterior: {{.Legacy}}</small>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<div class="location-empty"><b>Nenhuma regra cadastrada</b><span>Adicione a primeira regra para identificar os andares deste prédio.</span></div>{{end}}
-<div class="location-editor"><div class="location-section-heading"><span class="location-add-icon" aria-hidden="true">+</span><div><h3>Adicionar regra de andar</h3><small>Preencha o nome e a expressão que identifica o IPv4.</small></div></div>
-<div class="location-fields"><label><span>Nome do andar</span><input name="novo_nome" maxlength="40" placeholder="Ex.: 1º andar"></label><label><span>Expressão regular do IPv4</span><input class="location-regex" name="regex" maxlength="250" spellcheck="false" autocomplete="off" placeholder="^10\.12\.1\.[0-9]+$"></label></div>
+<div class="location-editor"><div class="location-section-heading"><span class="location-add-icon" aria-hidden="true">+</span><div><h3>Adicionar regra de andar</h3><small>Preencha o nome e a expressão (ou faixa) que identifica o IPv4.</small></div></div>
+<div class="location-fields"><label><span>Nome do andar</span><input name="novo_nome" maxlength="40" placeholder="Ex.: 1º andar"></label><label><span>Expressão regular ou faixa do IPv4</span><input class="location-regex" name="regex" maxlength="250" spellcheck="false" autocomplete="off" placeholder="^10\.12\.1\.[0-9]+$"></label></div>
 <div class="location-example"><span>Exemplo Go/RE2</span><code>^10\.12\.1\.[0-9]+$</code><span>Corresponde a 10.12.1.x</span></div></div></div>
 <div class="location-footer"><small>As alterações são aplicadas somente a este prédio.</small><button type="submit">Gravar andares deste prédio</button></div></form></details>{{end}}</div>
 {{else}}<div class="vazio"><strong>Nenhum prédio identificado no patrimônio</strong>Confira o <a href="/painel/configuracao?aba=patrimonio">patrimônio</a>.</div>{{end}}</div>`))

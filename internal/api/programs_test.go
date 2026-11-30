@@ -189,7 +189,6 @@ func TestCampanhaDeRemocaoPeloPainel(t *testing.T) {
 		OS: protocol.OSInfo{Family: "windows", ID: "windows", Name: "Windows 11", Arch: "amd64", Hostname: "pc-x"},
 		Software: []protocol.Software{{Name: "Programa MSI", Version: "2.0", Publisher: "X", Scope: "machine", Uninstall: "msi",
 			ProductCode: "{11111111-2222-3333-4444-555555555555}", Source: chave}}})
-	st.SetMachineRing(ctx, id, 0)
 	if err := st.SetMachineCapabilities(ctx, id, []string{protocol.CapabilityJobs, protocol.CapabilityUninstall}); err != nil {
 		t.Fatal(err)
 	}

@@ -82,12 +82,30 @@ func TestShieldAvaliadorDePontaAPonta(t *testing.T) {
 	agora := time.Date(2026, 11, 24, 15, 0, 0, 0, time.UTC)
 	users := `{"users":[{"account":"EXEMPLO\\ana.souza","display_name":"Ana Souza","session":"console","active":true},
 		{"account":"EXEMPLO\\bruno","session":"rdp","active":false}]}`
+	// m-a no prédio piloto (o tombo 1001 no nome), m-b noutro.
+	if _, err := pool.Exec(ctx, `INSERT INTO asset_locations (tombo, building) VALUES ('1001', 'PREDIO PILOTO'), ('2001', 'PREDIO OUTRO')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO buildings (name) VALUES ('PREDIO PILOTO'), ('PREDIO OUTRO')`); err != nil {
+		t.Fatal(err)
+	}
+	var piloto int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM buildings WHERE name = 'PREDIO PILOTO'`).Scan(&piloto); err != nil {
+		t.Fatal(err)
+	}
 	for _, m := range []struct {
-		id    string
-		ring  int
-		state string
-	}{{"m-a", 1, users}, {"m-b", 2, `{}`}} {
-		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring, state, last_seen_at) VALUES ($1, $2, $3::jsonb, $4)`, m.id, m.ring, m.state, agora.Add(-time.Minute)); err != nil {
+		id, host string
+		state    string
+	}{{"m-a", "EQ1001", users}, {"m-b", "EQ2001", `{}`}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO machines (id, state, last_seen_at) VALUES ($1, $2::jsonb, $3)`, m.id, m.state, agora.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		var invID int64
+		if err := pool.QueryRow(ctx, `INSERT INTO inventory_reports (machine_id, hash, schema_version, collected_at, hostname, report) VALUES ($1, 'h', 1, $2, $3, '{}') RETURNING id`,
+			m.id, agora.Add(-time.Hour), m.host).Scan(&invID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE machines SET current_inventory_id = $2 WHERE id = $1`, m.id, invID); err != nil {
 			t.Fatal(err)
 		}
 		var scan int64
@@ -105,7 +123,7 @@ func TestShieldAvaliadorDePontaAPonta(t *testing.T) {
 		{MachineID: "m-b", State: "em_dia", InventoryCollectedAt: &inv, Catalog: "x"},
 	}}
 	pol := shield.Default()
-	pol.Enabled, pol.PilotRings = true, []int{1}
+	pol.Enabled, pol.PilotBuildings = true, []int64{piloto}
 	if _, err := st.SaveShieldPolicy(ctx, pol, "piloto", "admin"); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +214,7 @@ func TestShieldRotaDoAgente(t *testing.T) {
 	ctx := context.Background()
 	agora := time.Now().UTC()
 	cred, hash := identity.NewSecret(identity.CredentialPrefix)
-	if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring, credential_hash, last_seen_at, agent_version) VALUES ('m-a', 1, $1, $2, 'v1.0.0')`, hash, agora); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO machines (id, credential_hash, last_seen_at, agent_version) VALUES ('m-a', $1, $2, 'v1.0.0')`, hash, agora); err != nil {
 		t.Fatal(err)
 	}
 	var scan int64
@@ -273,7 +291,7 @@ func TestShieldRotaDoAgente(t *testing.T) {
 func TestShieldZerarNaoRepagaMissao(t *testing.T) {
 	st, pool := shieldPG(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO machines (id, ring) VALUES ('m-a', 1)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO machines (id) VALUES ('m-a')`); err != nil {
 		t.Fatal(err)
 	}
 	ids, _ := st.ShieldTouchAccounts(ctx, map[string]string{`exemplo\ana`: ""})

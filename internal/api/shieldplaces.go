@@ -16,25 +16,29 @@ import (
 )
 
 // Rankings do Shield por lugar (docs/shield.md): prédio e sala do patrimônio (o tombo no nome
-// da máquina) e o andar, que é a faixa de IP dos grupos de implantação (Automação › Grupos ›
-// Regras) nos prédios com máquinas em mais de uma faixa. A máquina fica na faixa mais
-// específica (a menor) que contém algum IP dela, como na regra do grupo.
+// da máquina) e o andar, das regras de andar de cada prédio (Configuração › Localizações:
+// expressão regular ou faixa de IP; na faixa, vale a mais específica que contém algum IP dela).
 
 // shieldPlaces acha o lugar de cada máquina (uma leitura do parque, do patrimônio e das faixas).
 func (a *api) shieldPlaces(ctx context.Context, in *shieldInputs) error {
-	in.places, in.floorStart = map[string]shield.Place{}, map[string]uint32{}
+	in.places, in.floorStart, in.buildingID = map[string]shield.Place{}, map[string]uint32{}, map[string]int64{}
 	all, l, err := a.fleetLocations(ctx)
 	if err != nil {
 		return err
 	}
-	for _, r := range l.ranges {
-		in.floorStart[r.Spec] = addr4(r.rng.lo)
+	for _, rules := range l.ranges {
+		for _, r := range rules {
+			in.floorStart[r.Spec] = addr4(r.rng.lo)
+		}
 	}
 	// O mesmo resolvedor das campanhas e de Prédios e implantação (locate.go).
 	for _, e := range all {
 		p := shield.Place{Building: e.Loc.Building, Room: e.Loc.Room, Floor: e.Loc.FloorKey}
 		if p != (shield.Place{}) {
 			in.places[e.ID] = p
+		}
+		if e.Loc.BuildingID != 0 {
+			in.buildingID[e.ID] = e.Loc.BuildingID
 		}
 	}
 	return nil

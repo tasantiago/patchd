@@ -13,7 +13,7 @@ funcionando enquanto o patchd assume o papel dele, sem corrida.
 O WSUS fazia duas coisas para o parque: **dizia o que falta** (a busca) e **entregava os
 arquivos** pela rede interna. O patchd já fazia a primeira sem o WSUS (o catálogo offline
 `wsusscn2.cab`, que o servidor baixa e distribui desde a Aula 6.6) e já decidia o que instalar
-(aprovação em Patch, campanhas por grupo de implantação). Faltava a segunda: é o que este
+(aprovação em Patch, campanhas por prédio). Faltava a segunda: é o que este
 documento descreve.
 
 ## 2. Como funciona
@@ -51,8 +51,10 @@ Microsoft ──(1 vez por pacote)──> servidor do patchd ──(rede interna
    reserva). Se a rede tem proxy, o servidor usa o `HTTPS_PROXY` de sempre.
 3. **Agentes desta versão** em diante, no Windows (anunciam `wucache-v1`). Os outros seguem
    como antes.
-4. **Configuração › Parâmetros › Agentes › Cache do Windows Update no servidor**: comece em
-   **só o grupo de implantação piloto**.
+4. **Configuração › Parâmetros › Agentes › Cache do Windows Update no servidor**: **todas as
+   máquinas** (o antigo "só o grupo de implantação piloto" saiu com os grupos e, se estava
+   escolhido, vale como desligado). Para um piloto, ligue com poucas máquinas já com o agente
+   novo, ou acompanhe uma campanha do Windows com prédio piloto.
 5. Acompanhe em **Configuração › Sistema › Cache do Windows Update**: o que está baixando, o
    que foi usado por último e o tamanho.
 

@@ -3,9 +3,13 @@ package api
 import (
 	"context"
 	"log/slog"
+	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/patrimonio"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/window"
 )
@@ -14,8 +18,8 @@ import (
 // Configuração › Localizações, Automação › Prédios e implantação, as campanhas por prédio e o
 // motor (LocateFleet). O prédio vem do patrimônio (o tombo no nome da máquina) e o ID dele da
 // tabela de prédios; o andar, das expressões regulares do prédio (Go/RE2, só no IPv4 principal)
-// e, quando nenhuma casa, da faixa de IP mais específica dos grupos legados com o nome cadastrado
-// para aquele prédio. Duas regras de nomes diferentes que casam o mesmo IP são conflito: a
+// e, quando nenhuma casa, da faixa de IP mais específica cadastrada para aquele prédio
+// (Configuração › Localizações). Duas regras de nomes diferentes que casam o mesmo IP são conflito: a
 // máquina fica sem andar (o prédio vale; o andar, não).
 
 // locator: as regras compiladas uma vez por leitura (sem compilar regex por máquina).
@@ -23,7 +27,51 @@ type locator struct {
 	ids    map[string]int64 // prédio (nome exato) → ID
 	names  map[store.FloorKey]string
 	regex  map[string][]floorRegexRule
-	ranges []ipRule
+	ranges map[string][]ipRule // prédio → as faixas de andar dele
+}
+
+// ipRule: uma faixa de IP de andar (a regra de Localizações que não é expressão), já lida.
+type ipRule struct {
+	Spec string
+	rng  ipRange
+	size uint32
+}
+
+func addr4(a netip.Addr) uint32 {
+	v := a.As4()
+	return uint32(v[0])<<24 | uint32(v[1])<<16 | uint32(v[2])<<8 | uint32(v[3])
+}
+
+// floorRanges: as faixas de IP das regras de andar, por prédio (as expressões ficam de fora;
+// uma faixa ilegível também).
+func floorRanges(names map[store.FloorKey]string) map[string][]ipRule {
+	out := map[string][]ipRule{}
+	for k := range names {
+		if strings.HasPrefix(k.Spec, floorRegexPrefix) {
+			continue
+		}
+		rng, ok := parseIPRange(k.Spec)
+		if !ok {
+			continue
+		}
+		out[k.Building] = append(out[k.Building], ipRule{Spec: k.Spec, rng: rng, size: addr4(rng.hi) - addr4(rng.lo)})
+	}
+	return out
+}
+
+// fleetEquip: as máquinas da frota com IPs e o bem do patrimônio (a lista do Inventário).
+func (a *api) fleetEquip(ctx context.Context) ([]equip, error) {
+	rows, err := a.store.InventoryList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := buildEquip(rows, a.now())
+	assets, err := a.assetMap(ctx)
+	if err != nil {
+		return nil, err
+	}
+	withAssets(all, assets)
+	return all, nil
 }
 
 // machineLoc: onde a máquina está.
@@ -41,15 +89,11 @@ func (a *api) loadLocator(ctx context.Context) (*locator, error) {
 	if err != nil {
 		return nil, err
 	}
-	rr, err := a.loadRingRules(ctx)
-	if err != nil {
-		return nil, err
-	}
 	bs, err := a.store.Buildings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	l := &locator{ids: make(map[string]int64, len(bs)), names: names, regex: compileFloorRegex(names), ranges: rr.ips}
+	l := &locator{ids: make(map[string]int64, len(bs)), names: names, regex: compileFloorRegex(names), ranges: floorRanges(names)}
 	for _, b := range bs {
 		l.ids[b.Name] = b.ID
 	}
@@ -73,7 +117,7 @@ func (l *locator) locate(e equip) machineLoc {
 		}
 		return m
 	}
-	if best := floorIP(e, l.ranges); best != nil {
+	if best := floorIP(e, l.ranges[m.Building]); best != nil {
 		m.FloorKey, m.Floor = best.Spec, rangeLabel(best.Spec)
 		if name := l.names[store.FloorKey{Building: m.Building, Spec: best.Spec}]; name != "" {
 			m.FloorKey, m.Floor = namedFloorPrefix+name, name
@@ -159,4 +203,43 @@ func ActiveBuildingWindows(ctx context.Context, st windowStore) (map[int64]windo
 		}
 	}
 	return out, nil
+}
+
+// machineWindow: o prédio da máquina (do patrimônio, pelo nome dela, como no resolvedor) e a
+// janela de manutenção ativa dele. ok false: a máquina sem prédio identificado, ou o prédio
+// sem janela ativa (jobs "na janela" não podem ser pedidos).
+func (a *api) machineWindow(ctx context.Context, id string) (building string, w window.Window, ok bool, err error) {
+	inv, found, err := a.store.LatestInventory(ctx, id)
+	if err != nil || !found {
+		return "", w, false, err
+	}
+	assets, err := a.assetMap(ctx)
+	if err != nil {
+		return "", w, false, err
+	}
+	loc, matched := patrimonio.Match(inv.OS.Hostname, assets)
+	if !matched || loc.Building == "" {
+		return "", w, false, nil
+	}
+	bs, err := a.store.Buildings(ctx)
+	if err != nil {
+		return loc.Building, w, false, err
+	}
+	i := slices.IndexFunc(bs, func(b store.Building) bool { return b.Name == loc.Building })
+	if i < 0 {
+		return loc.Building, w, false, nil
+	}
+	wins, err := ActiveBuildingWindows(ctx, a.store)
+	if err != nil {
+		return loc.Building, w, false, err
+	}
+	w, ok = wins[bs[i].ID]
+	return loc.Building, w, ok, nil
+}
+
+// MachineWindow: o machineWindow para a linha de comando (job create -window): o prédio da
+// máquina e a janela ativa dele.
+func MachineWindow(ctx context.Context, st Store, id string) (building string, w window.Window, ok bool, err error) {
+	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return time.Now().UTC() }}
+	return a.machineWindow(ctx, id)
 }

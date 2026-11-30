@@ -40,9 +40,9 @@ comandos:
           Os IDs e os andares saem de "patchd-server building list". Com piloto, o servidor
           libera o piloto no próximo minuto e o resto do escopo, de uma vez, quando o piloto
           termina sem falha e a observação passa; com -window, cada máquina na janela do seu
-          prédio. As campanhas novas não usam os grupos de implantação numéricos (-rings).
+          prédio.
   list    lista as campanhas, da mais nova para a mais antiga [-n 20]
-  show    mostra a campanha e os jobs de cada etapa (ou grupo, na legada): -id N
+  show    mostra a campanha e os jobs de cada etapa: -id N
   pause   pausa: -id N (os jobs já criados seguem; nenhuma etapa nova é liberada)
   resume  retoma uma pausada: -id N (as falhas da etapa atual ficam aceitas)
   cancel  cancela: -id N (os jobs ainda pendentes da campanha são cancelados)
@@ -54,17 +54,17 @@ terceiros_todos: cada programa com versão aprovada e instalador pronto vai para
 mais nova, um job por programa, só onde já está instalado em versão antiga.
 
 update: -sources são pacotes fonte, como aparecem nas pendências do painel (bluez, curl).
-Cada máquina do grupo de implantação recebe os binários instalados dessas fontes que estiverem pendentes
+Cada máquina da etapa recebe os binários instalados dessas fontes que estiverem pendentes
 na avaliação do servidor; quem não tem nenhuma pendente fica sem job.
 
 thirdparty (Aula 14.7): -app é a regra (libreoffice) e -version, a versão aprovada e
-guardada (package list). Cada máquina do grupo de implantação passa pelo package plan com os instaladores
+guardada (package list). Cada máquina da etapa passa pelo package plan com os instaladores
 dessa versão: só quem está em ATUALIZAR recebe job; em dia, duplicado, bundle e os outros
-ficam fora, com o motivo nas notas da campanha. A cada grupo de implantação liberado o servidor confere de
+ficam fora, com o motivo nas notas da campanha. A cada etapa liberada o servidor confere de
 novo a aprovação e o arquivo no cache: revogada ou faltando, a campanha pausa.
 
 windows_update (Aula 16.4): -kb são os KBs, como aparecem em "Corrigido em" (KB5127648).
-Cada máquina do grupo de implantação recebe os que corrigem alguma CVE dela aprovada em Patch e que a busca
+Cada máquina da etapa recebe os que corrigem alguma CVE dela aprovada em Patch e que a busca
 dela mostra pendentes na fonte da política (WSUS); fonte falhando, KB só no catálogo offline
 ou fora da busca: fica sem job, com o motivo nas notas. O job não reinicia.
 
@@ -75,7 +75,7 @@ a campanha). Use -window: sem janela, cada máquina reinicia assim que recebe o 
 
 Jobs adiados (Aula 14.9; agente v0.14.4 ou mais novo): programa aberto ou outro instalador
 rodando não é falha. A campanha pede de novo à mesma máquina a cada 1 h, refazendo o plano
-(se a máquina não precisa mais, o adiado vira "dispensado"), até 24 tentativas no grupo de implantação;
+(se a máquina não precisa mais, o adiado vira "dispensado"), até 24 tentativas na etapa;
 esgotadas, conta como falha e pausa.
 `
 
@@ -90,14 +90,14 @@ type campaignStore interface {
 }
 
 // newCampaignEngine monta o motor das campanhas com o PostgreSQL: as pendências vêm da
-// mesma avaliação do painel, e a janela, do grupo de implantação da máquina. tp decide as campanhas de
+// mesma avaliação do painel, e a janela, da etapa da máquina. tp decide as campanhas de
 // terceiros (nil: elas pausam, dizendo por quê).
 func newCampaignEngine(pg *store.Postgres, key ed25519.PrivateKey, tp campaign.ThirdPartyPlanner, logger *slog.Logger) *campaign.Engine {
 	cs := newComplianceService(pg, logger)
 	loc := &fleetLocator{pg: pg, logger: logger}
 	return &campaign.Engine{Store: pg, Key: key, Logger: logger, ThirdParty: tp,
-		// Só o que está aprovado em Patch (Aula 13.2), conferido na hora em que cada grupo de implantação é
-		// liberado: uma aprovação revogada no meio da campanha já não entra no grupo de implantação seguinte.
+		// Só o que está aprovado em Patch (Aula 13.2), conferido na hora em que cada etapa é
+		// liberada: uma aprovação revogada no meio da campanha já não entra na etapa seguinte.
 		Pending: func(ctx context.Context, id string) ([]protocol.PendingItem, bool, error) {
 			return approvedPending(ctx, cs.Detail, pg.PatchApprovals, id)
 		},
@@ -108,22 +108,6 @@ func newCampaignEngine(pg *store.Postgres, key ed25519.PrivateKey, tp campaign.T
 		CanUninstall: func(ctx context.Context, id string) (bool, error) {
 			caps, err := pg.MachineCapabilities(ctx, id)
 			return slices.Contains(caps, protocol.CapabilityUninstall), err
-		},
-		Window: func(ctx context.Context, id string, now time.Time) (time.Time, time.Time, bool, error) {
-			ring, ok, err := pg.MachineRing(ctx, id)
-			if err != nil || !ok {
-				return time.Time{}, time.Time{}, false, err
-			}
-			windows, err := pg.Windows(ctx)
-			if err != nil {
-				return time.Time{}, time.Time{}, false, err
-			}
-			rw, ok := store.WindowFor(windows, ring)
-			if !ok {
-				return time.Time{}, time.Time{}, false, nil
-			}
-			s, e := rw.Window.Next(now, jobs.MinTTL)
-			return s, e, true, nil
 		},
 		// Campanha por localização: a janela ativa de cada prédio e onde as máquinas estão agora
 		// (o mesmo resolvedor do painel), para não executar na que mudou de prédio ou de andar.
@@ -167,7 +151,7 @@ const campaignEvery = time.Minute
 
 // campaignLocker roda o passo das campanhas sob a trava do banco (Aula 8.5b): dois
 // servidores no mesmo banco (um esquecido no outro terminal, ou as duas instâncias da
-// RF-37) não liberam o mesmo grupo de implantação duas vezes.
+// RF-37) não liberam a mesma etapa duas vezes.
 type campaignLocker interface {
 	WithAdvisoryLock(ctx context.Context, key int64, fn func(context.Context) error) (bool, error)
 }
@@ -185,7 +169,7 @@ func campaignLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker,
 		case err != nil && ctx.Err() == nil:
 			logger.Error("campanhas", "error", err)
 		case !ok && err == nil && !busy:
-			logger.Warn("campanhas: outro servidor no mesmo banco está com a trava; este não libera grupos de implantação enquanto isso")
+			logger.Warn("campanhas: outro servidor no mesmo banco está com a trava; este não libera etapas enquanto isso")
 		}
 		busy = !ok && err == nil
 		select {
@@ -268,7 +252,6 @@ func campaignCommand(ctx context.Context, st campaignStore, tp campaign.ThirdPar
 		kbList := fs.String("kb", "", "windows_update: KBs, separados por vírgula (KB5127648)")
 		app := fs.String("app", "", "thirdparty: a regra do programa (libreoffice)")
 		ver := fs.String("version", "", "thirdparty: a versão aprovada e guardada")
-		rings := fs.String("rings", "", "não vale mais para campanhas novas (use -buildings, -floor ou -all-buildings)")
 		all := fs.Bool("all-buildings", false, "todos os prédios identificados com equipamentos")
 		buildings := fs.String("buildings", "", "prédios inteiros, pelos IDs de building list, separados por vírgula")
 		var floors floorFlags
@@ -281,10 +264,6 @@ func campaignCommand(ctx context.Context, st campaignStore, tp campaign.ThirdPar
 		win := fs.Bool("window", false, "jobs na próxima janela do prédio de cada máquina")
 		resend := fs.Int("resend", 0, "reenvios automáticos, por máquina, do job que falhou ou expirou (0 a 5)")
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
-			return exitConfig
-		}
-		if *rings != "" {
-			fmt.Fprintln(stderr, "patchd-server: as campanhas novas são por prédio e andar: use -all-buildings, -buildings ou -floor (os grupos de implantação numéricos valem só para as campanhas antigas)")
 			return exitConfig
 		}
 		spec := api.ScopeSpec{AllBuildings: *all, Floors: floors, Unlocated: *unlocated, PilotBuilding: *pilotB}
@@ -380,7 +359,7 @@ func campaignCommand(ctx context.Context, st campaignStore, tp campaign.ThirdPar
 			return exitConfig
 		}
 		// Terceiros: a versão tem de estar pronta já na criação (a mesma conferência de cada
-		// grupo de implantação), para a campanha não nascer pausada.
+		// etapa), para a campanha não nascer pausada.
 		if c.Type == jobs.TypeThirdParty {
 			reason := "o servidor está sem as regras de terceiros"
 			if tp != nil {
@@ -420,7 +399,7 @@ func campaignCommand(ctx context.Context, st campaignStore, tp campaign.ThirdPar
 			if c.Type == jobs.TypeThirdParty {
 				typ += " (" + c.Target() + ")"
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", c.ID, c.Name, typ, ringsProgress(c), c.State, orDash(c.Detail))
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", c.ID, c.Name, typ, stagesText(c), c.State, orDash(c.Detail))
 		}
 		_ = tw.Flush()
 		fmt.Fprintf(stdout, "%d campanha(s)\n", len(list))
@@ -487,10 +466,7 @@ func campaignShow(ctx context.Context, st campaignStore, c campaign.Campaign, st
 	}
 	when := fmt.Sprintf("prazo de %v", c.TTL)
 	if c.UseWindow {
-		when = "na janela de cada grupo de implantação"
-		if c.Located() {
-			when = "na janela do prédio de cada máquina"
-		}
+		when = "na janela do prédio de cada máquina"
 	}
 	if c.Daily != nil {
 		when = "em horário fixo, " + c.Daily.String()
@@ -502,15 +478,12 @@ func campaignShow(ctx context.Context, st campaignStore, c campaign.Campaign, st
 	if c.Located() {
 		fmt.Fprintf(stdout, "etapas: %s\n", c.StagesText(true))
 	} else {
-		fmt.Fprintln(stdout, "campanha legada: pelos grupos de implantação numéricos")
+		fmt.Fprintln(stdout, "campanha antiga: pelos grupos de implantação (removidos); só o histórico")
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ETAPA\tJOB\tMÁQUINA\tESTADO\tDETALHE")
 	for idx := range c.StageCount() {
 		ring := c.StageLabel(idx)
-		if !c.Located() {
-			ring = strconv.Itoa(c.Rings[idx])
-		}
 		list, err := st.CampaignJobs(ctx, c.ID, idx)
 		if err != nil {
 			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
@@ -558,19 +531,12 @@ func parseFloorRef(v string) (api.FloorRef, error) {
 	return api.FloorRef{BuildingID: id, Floor: name}, nil
 }
 
-// ringsProgress marca a etapa atual: "0→[1]→2" na legada, os nomes das etapas na por localização.
-func ringsProgress(c campaign.Campaign) string {
-	if c.Located() {
-		return c.StagesText(true)
+// stagesText marca a etapa atual entre colchetes ("-" sem etapas).
+func stagesText(c campaign.Campaign) string {
+	if c.StageCount() == 0 {
+		return "-"
 	}
-	s := make([]string, len(c.Rings))
-	for i, v := range c.Rings {
-		s[i] = strconv.Itoa(v)
-		if i == c.CurrentIdx && c.State != campaign.StateDone {
-			s[i] = "[" + s[i] + "]"
-		}
-	}
-	return strings.Join(s, "→")
+	return c.StagesText(true)
 }
 
 // approvedPending: as pendências da máquina que têm a correção aprovada.

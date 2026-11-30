@@ -44,12 +44,6 @@ type Memory struct {
 	questionItems map[int64][]QuestionItem
 	jobSeq        int64
 
-	windows       map[int]RingWindow      // janelas de manutenção por grupo de implantação (Aula 8.3)
-	buildingRings map[string]BuildingRing // grupo de implantação pelo prédio
-	ipRings       []IPRing                // pela faixa de IP
-	ipRingSeq     int64
-	ringNames     map[int]RingName
-
 	campaigns   []campaign.Campaign // campanhas (Aula 8.5)
 	campaignSeq int64
 	// campaignResend: os pedidos de reenvio das campanhas (RequestResend).
@@ -118,8 +112,6 @@ type memMachine struct {
 	retiredAt          time.Time // zero: na frota
 	retiredReason      string
 	retiredBy          string
-	ring               int                    // Aula 8.3; 1 na criação, como o DEFAULT da coluna
-	ringManual         bool                   // movida à mão: exceção ao vínculo do prédio
 	checkinTLS         *bool                  // Aula 9.2; nil até o primeiro check-in
 	state              *protocol.MachineState // Aula 12.1; só o último
 	stateAt            time.Time
@@ -149,7 +141,7 @@ func NewMemory() *Memory {
 func (m *Memory) machine(id string) *memMachine {
 	mm := m.machines[id]
 	if mm == nil {
-		mm = &memMachine{ring: 1}
+		mm = &memMachine{}
 		m.machines[id] = mm
 	}
 	return mm
@@ -234,7 +226,7 @@ func (m *Memory) summaries(retired bool) []RetiredMachine {
 		if mm.retiredAt.IsZero() == retired {
 			continue
 		}
-		s := protocol.MachineSummary{ID: id, LastSeenAt: mm.lastSeenAt, AgentVersion: mm.agentVersion, Ring: mm.ring}
+		s := protocol.MachineSummary{ID: id, LastSeenAt: mm.lastSeenAt, AgentVersion: mm.agentVersion}
 		if mm.checkinTLS != nil {
 			v := *mm.checkinTLS
 			s.CheckinTLS = &v

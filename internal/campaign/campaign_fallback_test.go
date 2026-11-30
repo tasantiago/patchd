@@ -41,7 +41,7 @@ func TestReservaNoJobDaPolitica(t *testing.T) {
 				return protocol.PatchScanReport{MicrosoftUpdate: c.ms, Scans: []protocol.ScanResult{oferece}}, true, nil
 			}
 			a.e.MicrosoftAllowed = func() bool { return c.ligada }
-			a.passo(a.cria(campaign.Campaign{Name: "x", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Rings: []int{0},
+			a.passo(a.cria(campaign.Campaign{Name: "x", Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648"}, Scope: etapas(0),
 				TTL: 6 * time.Hour, CreatedBy: "t", MicrosoftFallback: c.opcao}), 0)
 			env, _ := a.st.DeliverJobs(ctx, "p1", a.agora)
 			if len(env) != 1 {

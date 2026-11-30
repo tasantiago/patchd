@@ -38,7 +38,7 @@ func TestFalhaInternaNoPainel(t *testing.T) {
 	}
 	log := &syncBuffer{}
 	h := api.New(bancoQueFalha{st}, slog.New(slog.NewTextHandler(log, nil)))
-	r := pagina(h, "GET", "/painel/grupos-implantacao", sessaoAdmin, nil)
+	r := pagina(h, "GET", "/painel/implantacao", sessaoAdmin, nil)
 	id := r.Header().Get("X-Request-ID")
 	b := r.Body.String()
 	if r.Code != http.StatusInternalServerError || !strings.HasPrefix(r.Header().Get("Content-Type"), "text/html") ||

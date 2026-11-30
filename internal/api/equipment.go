@@ -55,7 +55,7 @@ var equipColumns = []struct{ Key, Label string }{
 	{"nome", "Nome"}, {"tombo", "Tombo"}, {"local", "Local"}, // Aula 23.6
 	{"status", "Status"}, {"agente", "Agente"}, {"ip", "IP"}, {"usuario", "Usuário"},
 	{"inventario", "Inventário"}, {"contato", "Último contato"}, {"canal", "Canal"},
-	{"so", "Sistema"}, {"categoria", "Categoria"}, {"serial", "Serial"}, {"bios", "Senha da BIOS"}, {"anel", "Grupo de implantação"},
+	{"so", "Sistema"}, {"categoria", "Categoria"}, {"serial", "Serial"}, {"bios", "Senha da BIOS"},
 }
 
 // Filtros do firmware (Aula 21.2): os cartões da segunda linha.
@@ -124,7 +124,6 @@ type equip struct {
 	ID, Name, OS, Agent, IP, Channel, Category, Serial, Manufacturer, Model string
 	IPFromCheckin                                                           bool // sem estado: o IP é o que o servidor viu
 	Online, HasState                                                        bool
-	Ring                                                                    int
 	LastSeen                                                                time.Time
 	Collected                                                               *time.Time
 	ip                                                                      netip.Addr
@@ -207,7 +206,7 @@ func buildEquip(rows []store.InventoryRow, now time.Time) []equip {
 	for _, r := range rows {
 		e := equip{ID: r.ID, Name: r.Hostname, OS: strings.TrimSpace(r.OSName + " " + r.OSVersion), Agent: r.AgentVersion,
 			Manufacturer: r.Manufacturer, Model: r.Model, Category: category(r.Manufacturer, r.Model, r.ChassisType),
-			Ring: r.Ring, LastSeen: r.LastSeenAt, Collected: r.CollectedAt, Online: now.Sub(r.LastSeenAt) <= onlineWithin,
+			LastSeen: r.LastSeenAt, Collected: r.CollectedAt, Online: now.Sub(r.LastSeenAt) <= onlineWithin,
 			FWMode: r.FWMode, FWTPM: r.FWTPM, FWInterface: r.FWInterface, FWSecureBoot: r.FWSecureBoot, FWAdmin: r.FWAdmin}
 		if s, ok := identity.NormalizeSerial(r.Serial); ok {
 			e.Serial = s
@@ -463,8 +462,6 @@ func compareEquip(a, b equip, order string) int {
 		return text(a.Category, b.Category)
 	case "serial":
 		return text(a.Serial, b.Serial)
-	case "anel":
-		return cmp.Compare(a.Ring, b.Ring)
 	case "tombo": // como número: 9999 antes de 10000
 		if c := cmp.Compare(len(a.Asset.Tombo), len(b.Asset.Tombo)); c != 0 {
 			return c
@@ -538,13 +535,13 @@ func sortEquip(list []equip, order string, desc bool) {
 // --- A página -----------------------------------------------------------------------
 
 type equipRow struct {
-	ID, Name, Agent, IP, Collected, Seen, Channel, OS, Category, Serial, Ring string
-	BIOS                                                                      string // Aula 21.2
-	BIOSMissing                                                               bool
-	Tombo, Building, Room, AssetHint                                          string // Aula 23.6
-	User, UserAll                                                             string // o primeiro usuário; todos, na dica
-	UserMore                                                                  int    // quantos além do primeiro
-	Online, HasState, IPFromCheckin                                           bool
+	ID, Name, Agent, IP, Collected, Seen, Channel, OS, Category, Serial string
+	BIOS                                                                string // Aula 21.2
+	BIOSMissing                                                         bool
+	Tombo, Building, Room, AssetHint                                    string // Aula 23.6
+	User, UserAll                                                       string // o primeiro usuário; todos, na dica
+	UserMore                                                            int    // quantos além do primeiro
+	Online, HasState, IPFromCheckin                                     bool
 }
 
 type equipView struct {
@@ -571,8 +568,7 @@ type equipView struct {
 	HasFilter                 bool
 	Buildings                 []optView // Aula 23.6: os prédios do patrimônio com máquina
 	Building                  string
-	Range                     string      // a busca é uma faixa de IP: o que ela cobre
-	Batch                     *equipBatch // o lote "pôr as encontradas no grupo" (admin, com filtro)
+	Range                     string // a busca é uma faixa de IP: o que ela cobre
 	// Retire: o lote "aposentar as encontradas que estão offline" (admin, com filtro).
 	Retire *equipBatch
 }
@@ -582,7 +578,6 @@ type equipView struct {
 type equipBatch struct {
 	Q, Field, Status, Firmware, Building string
 	N                                    int
-	Rings                                []int
 	Offline                              int // aposentar: quantas das encontradas estão offline
 }
 
@@ -727,10 +722,8 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 	if r, ok := q.ipRange(); ok {
 		v.Range = fmt.Sprintf("faixa de IP de %s a %s", r.lo, r.hi)
 	}
-	fleetRingFlash(r.URL.Query(), &v.pageBase) // a volta do lote
 	equipBatchFlash(r.URL.Query(), &v.pageBase)
 	if v.Admin && v.HasFilter && len(found) > 0 {
-		v.Batch = &equipBatch{Q: q.Q, Field: q.Field, Status: q.Status, Firmware: q.Firmware, Building: q.Building, N: len(found), Rings: allRings()}
 		off := 0
 		for _, e := range found {
 			if !e.Online {
@@ -769,7 +762,7 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range found[from:to] {
 		row := equipRow{ID: e.ID, Name: dash(e.Name), Agent: dash(e.Agent), IP: dash(e.IP), Channel: dash(e.Channel),
-			OS: dash(e.OS), Category: dash(e.Category), Serial: dash(e.Serial), Ring: strconv.Itoa(e.Ring),
+			OS: dash(e.OS), Category: dash(e.Category), Serial: dash(e.Serial),
 			Online: e.Online, HasState: e.HasState, IPFromCheckin: e.IPFromCheckin,
 			Seen: ago(now.Sub(e.LastSeen)), Collected: "—", BIOS: dash(e.biosText()), BIOSMissing: e.FWAdmin != nil && !*e.FWAdmin,
 			Tombo: e.Asset.Tombo, Building: e.Asset.Building, Room: e.Asset.Room}
@@ -842,14 +835,14 @@ func (a *api) equipmentCSV(w http.ResponseWriter, r *http.Request) {
 			collected = export.When(*e.Collected)
 		}
 		out = append(out, []string{e.ID, e.Name, status, e.Agent, e.IP, ipSrc, collected, export.When(e.LastSeen),
-			e.Channel, e.OS, e.Category, e.Manufacturer, e.Model, e.Serial, strconv.Itoa(e.Ring), usersSummary(e.Users),
+			e.Channel, e.OS, e.Category, e.Manufacturer, e.Model, e.Serial, usersSummary(e.Users),
 			e.FWMode, yesNoCSV(e.FWSecureBoot), e.FWTPM, yesNoCSV(e.FWAdmin), e.FWInterface, // Aula 21.2
 			e.Asset.Tombo, e.Asset.Building, e.Asset.Room, e.Asset.Unit, e.Asset.Description, e.Asset.Subgroup}) // Aula 23.6
 	}
 	name := "patchd-equipamentos-" + a.now().UTC().Format("20060102-1504") + ".csv"
 	a.sendCSV(w, r, name, len(out), func(b *bytes.Buffer) error {
 		return export.Table(b, []string{"maquina", "nome", "status", "agente", "ip", "ip_origem", "inventario_coletado_utc",
-			"ultimo_contato_utc", "canal", "sistema", "categoria", "fabricante", "modelo", "serial", "grupo_implantacao", "usuarios",
+			"ultimo_contato_utc", "canal", "sistema", "categoria", "fabricante", "modelo", "serial", "usuarios",
 			"firmware_modo", "secure_boot", "tpm", "senha_admin_bios", "senha_bios_fonte",
 			"tombo", "predio", "sala", "uo", "bem", "subgrupo_bem"}, out)
 	})

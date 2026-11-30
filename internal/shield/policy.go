@@ -201,9 +201,8 @@ type Brand struct {
 
 // Ranking: o que aparece no ranking.
 type Ranking struct {
-	Collective bool `json:"collective"` // por grupo de implantação (o padrão)
 	Individual bool `json:"individual"` // por pessoa: desligado por padrão
-	MinGroup   int  `json:"min_group"`  // grupos menores que isso não aparecem (privacidade)
+	MinGroup   int  `json:"min_group"`  // prédios e andares menores que isso não aparecem (privacidade)
 	// Os rankings por lugar (places.go): o prédio e a sala vêm do patrimônio; o andar é a
 	// faixa de IP, nos prédios que têm máquinas em mais de uma faixa. Prédio e andar usam
 	// MinGroup; a sala, MinRoom (salas são pequenas, mas uma sala de 1 ou 2 é uma pessoa).
@@ -227,8 +226,8 @@ type Notify struct {
 // Policy é a política do Shield. Versionada no banco: cada gravação é uma versão nova.
 type Policy struct {
 	AntivirusServices AntivirusServices             `json:"antivirus_services"`
-	Enabled           bool                          `json:"enabled"`     // a chave geral do módulo
-	PilotRings        []int                         `json:"pilot_rings"` // vazio: todos os grupos; senão, só estes
+	Enabled           bool                          `json:"enabled"`         // a chave geral do módulo
+	PilotBuildings    []int64                       `json:"pilot_buildings"` // IDs dos prédios; vazio: o parque todo
 	Criteria          map[Criterion]CriterionPolicy `json:"criteria"`
 	Credits           map[Status]float64            `json:"credits"` // fração do peso que cada situação vale
 	// InventoryDays: inventário mais velho que isso é parcial; InventoryHardDays, não conforme.
@@ -286,7 +285,7 @@ func Default() Policy {
 		XP: XPRules{ProtectedDay: 10, Reboot: 15, Update: 5, MaxPerDay: 60,
 			StreakBonus: []StreakBonus{{5, 20}, {10, 40}, {22, 80}, {66, 200}}},
 		Brand:   Brand{Name: "Atende+ Shield", Mission: "Missão 100%", Slogan: "Sua máquina protegida. Nosso ambiente mais seguro."},
-		Ranking: Ranking{Collective: true, Individual: false, MinGroup: 5, Buildings: true, Floors: true, Rooms: true, MinRoom: 3},
+		Ranking: Ranking{Individual: false, MinGroup: 5, Buildings: true, Floors: true, Rooms: true, MinRoom: 3},
 		Notify:  Notify{Enabled: true, MinHours: 4, WorkStart: 8, WorkEnd: 18},
 	}
 }
@@ -386,9 +385,12 @@ func (p *Policy) Validate() error {
 			bad("fuso desconhecido %q", p.Timezone)
 		}
 	}
-	for _, r := range p.PilotRings {
-		if r < 0 || r > 9 {
-			bad("grupo piloto fora da faixa: %d", r)
+	if len(p.PilotBuildings) > 500 {
+		bad("no máximo 500 prédios piloto")
+	}
+	for _, b := range p.PilotBuildings {
+		if b <= 0 {
+			bad("prédio piloto inválido: %d", b)
 		}
 	}
 	if len(p.Levels) == 0 || len(p.Levels) > 20 {
@@ -515,9 +517,10 @@ func Parse(b []byte) (Policy, error) {
 	return p, p.Validate()
 }
 
-// InScope diz se a máquina do grupo ring participa (a chave geral e o piloto).
-func (p *Policy) InScope(ring int) bool {
-	return p.Enabled && (len(p.PilotRings) == 0 || slices.Contains(p.PilotRings, ring))
+// InScope diz se a máquina do prédio building (o ID; 0: sem prédio identificado) participa
+// (a chave geral e o piloto). Com piloto, a máquina sem prédio fica fora.
+func (p *Policy) InScope(building int64) bool {
+	return p.Enabled && (len(p.PilotBuildings) == 0 || (building > 0 && slices.Contains(p.PilotBuildings, building)))
 }
 
 // Location é o fuso da política (fallback: o do painel, ou UTC).

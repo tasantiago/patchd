@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/window"
 )
 
 // Patch › Visão geral (Aula 15.1): os indicadores, o que pede atenção, os grupos de implantação, os
@@ -23,17 +24,18 @@ func TestVisaoGeralDePatch(t *testing.T) {
 	_, priv, _ := jobs.GenerateKey()
 	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
 	ctx := context.Background()
-	st.SetMachineRing(ctx, "60ef97e4-0001", 0)
 
+	predioComJanela(t, st, window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: time.Hour, Location: time.UTC})
+	paraOPredio(t, st, "60ef97e4-0001")
 	b := pagina(h, "GET", "/painel/patch?aba=geral", sessaoTeste, nil).Body.String()
 	for _, tr := range []string{
 		`href="/painel/patch?aba=geral" title="Atualizações" class="ativo"`, `<a href="/painel/patch?aba=geral" class="ativa" aria-current="page">Visão geral</a>`,
 		`<span class="hero">33%</span><span class="muted">em dia · 1 de 3 máquinas</span>`,
 		`<a class="seg-p st-ok w34" href="/painel/parque?estado=em_dia"><span class="seg-rot">33%</span><span class="seg-dica dica-inicio" role="tooltip">Em dia: 1 máquina (33%)</span></a>`,
-		`<span class="seg-nome">Grupo de implantação 0 (piloto)<small>1 máquina(s)</small></span>`,
+		`<span class="seg-nome">Predio Teste<small>1 máquina(s)</small></span>`,
 		`<span class="kpi-rot">Sistema: correções aguardando</span><span class="kpi-val v-vermelho">1</span><span class="kpi-sub">1 item(ns) (1 pacote) em 1 máquina(s) · 1 com exploração conhecida</span>`,
 		`<li class="erro"><a href="/painel/patch?status=exploradas">1 item(ns) com exploração conhecida aguardando aprovação</a></li>`,
-		"<td>0 (piloto)</td><td class=\"num\">1</td><td class=\"num\">0</td><td class=\"num\">1</td>",
+		"<td>Predio Teste</td><td class=\"num\">1</td><td class=\"num\">0</td><td class=\"num\">1</td>",
 		"<td>Ubuntu</td>", "<td>Windows</td>", "<td>sem inventário</td>",
 		"Nenhum job nos últimos 7 dias.",
 	} {
@@ -43,7 +45,7 @@ func TestVisaoGeralDePatch(t *testing.T) {
 	}
 
 	// Uma campanha pausada e um job sem sucesso entram na atenção e na execução.
-	id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: "curl", Type: jobs.TypeRescan, Rings: []int{0}, TTL: time.Hour, CreatedBy: "thyago"})
+	id, _ := criaCampanha(ctx, st, campaign.Campaign{Name: "curl", Type: jobs.TypeRescan, Scope: etapasTeste(1), TTL: time.Hour, CreatedBy: "thyago"})
 	c, _, _ := st.Campaign(ctx, id)
 	c.State, c.Detail = campaign.StatePaused, "grupo de implantação 0: 1 job(s) sem sucesso"
 	st.SaveCampaign(ctx, c, campaign.StateRunning)

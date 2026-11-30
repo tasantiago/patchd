@@ -658,8 +658,7 @@ func (a *api) appleReadInput(w http.ResponseWriter, r *http.Request) (appleActio
 }
 
 func (a *api) appleResolveSelection(r *http.Request, spec *ab.CampaignSpec) error {
-	r.Form["grupo"] = slices.DeleteFunc(r.Form["grupo"], func(s string) bool { return s == "" })
-	if len(r.Form["grupo"]) == 0 && !r.Form.Has("todos") && len(r.Form["predio"]) == 0 && len(r.Form["andar"]) == 0 {
+	if !r.Form.Has("todos") && len(r.Form["predio"]) == 0 && len(r.Form["andar"]) == 0 {
 		return nil
 	}
 	snapshot, err := a.apple.Repo.Snapshot(r.Context())
@@ -669,30 +668,6 @@ func (a *api) appleResolveSelection(r *http.Request, spec *ab.CampaignSpec) erro
 	selected := map[string]bool{}
 	for _, id := range spec.DeviceIDs {
 		selected[id] = true
-	}
-	if len(r.Form["grupo"]) > 0 {
-		machines, e := a.store.Machines(r.Context())
-		if e != nil {
-			return e
-		}
-		rings := map[int]bool{}
-		for _, g := range r.Form["grupo"] {
-			n, e := strconv.Atoi(g)
-			if e != nil || n < 0 || n > 9 {
-				return errors.New("grupo inválido")
-			}
-			rings[n] = true
-		}
-		for _, m := range machines {
-			if rings[m.Ring] {
-				for _, d := range snapshot.Devices {
-					if d.MachineID == m.ID {
-						selected[d.ID] = true
-					}
-				}
-			}
-		}
-		spec.Selection = "grupos de implantação: " + strings.Join(r.Form["grupo"], ",")
 	}
 	if r.Form.Has("todos") || len(r.Form["predio"])+len(r.Form["andar"]) > 0 {
 		o, e := a.deployOverview(r.Context())
