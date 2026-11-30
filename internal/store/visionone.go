@@ -270,7 +270,7 @@ func (p *Postgres) VisionOneTopCVEs(ctx context.Context, limit int) ([]VisionOne
 	rows, err := p.pool.Query(ctx, `SELECT cve_id, max(coalesce(cvss, 0))::float8,
 			(array_agg(exploit_activity ORDER BY CASE exploit_activity WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC))[1],
 			sum(exploit_attempts)::int, count(*)::int, count(machine_id)::int,
-			count(*) FILTER (WHERE mitigation_status IN ('new', 'inProgress', ''))::int,
+			count(*) FILTER (WHERE mitigation_status IN ('new', 'inProgress'))::int,
 			coalesce((SELECT array_agg(DISTINCT k ORDER BY k) FROM visionone_device_cves c2, unnest(c2.kbs) k WHERE c2.cve_id = c.cve_id), '{}'),
 			coalesce((SELECT array_agg(DISTINCT l->>'packageName' ORDER BY l->>'packageName') FROM visionone_device_cves c3, jsonb_array_elements(c3.linux) l
 				WHERE c3.cve_id = c.cve_id AND l->>'packageName' <> ''), '{}')
@@ -298,13 +298,41 @@ func (p *Postgres) VisionOneCVETotals(ctx context.Context) (cves, pairs, high in
 // VisionOneRisk: os dispositivos de maior risco.
 func (p *Postgres) VisionOneRisk(ctx context.Context, limit int) ([]visionone.RiskRow, error) {
 	rows, err := p.pool.Query(ctx, `SELECT device_id, device_name, os, risk_score, coalesce(machine_id, ''), match_via FROM visionone_risk
-		ORDER BY risk_score DESC, lower(device_name) LIMIT $1`, limit)
+		ORDER BY risk_score DESC, lower(device_name), device_id LIMIT NULLIF($1, 0)`, limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (visionone.RiskRow, error) {
 		var x visionone.RiskRow
 		err := r.Scan(&x.DeviceID, &x.DeviceName, &x.OS, &x.Score, &x.MachineID, &x.Via)
+		return x, err
+	})
+}
+
+// VisionOneDeviceFindings aggregates cached findings once for the operational
+// device list. A canonical machine can have several Trend device IDs; count each
+// vulnerability once. Unmatched ASRM identities remain separate.
+type VisionOneDeviceFindings struct {
+	MachineID, DeviceID, Name string
+	CVEs, Open, High, Unknown int
+	Attempts                  int64
+}
+
+func (p *Postgres) VisionOneDeviceFindings(ctx context.Context) ([]VisionOneDeviceFindings, error) {
+	rows, err := p.pool.Query(ctx, `SELECT coalesce(machine_id,''),
+		CASE WHEN machine_id IS NULL THEN device_id ELSE '' END, min(device_name),
+		count(DISTINCT cve_id)::int,
+		count(DISTINCT cve_id) FILTER (WHERE mitigation_status IN ('new','inProgress'))::int,
+		count(DISTINCT cve_id) FILTER (WHERE mitigation_status IN ('new','inProgress') AND exploit_activity='high')::int,
+		count(DISTINCT cve_id) FILTER (WHERE mitigation_status='')::int,
+		sum(exploit_attempts)::bigint
+		FROM visionone_device_cves GROUP BY machine_id, CASE WHEN machine_id IS NULL THEN device_id ELSE '' END`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (VisionOneDeviceFindings, error) {
+		var x VisionOneDeviceFindings
+		err := r.Scan(&x.MachineID, &x.DeviceID, &x.Name, &x.CVEs, &x.Open, &x.High, &x.Unknown, &x.Attempts)
 		return x, err
 	})
 }

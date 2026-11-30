@@ -32,6 +32,8 @@ type visionOneStore interface {
 	VisionOneCVETotals(ctx context.Context) (cves, pairs, high int, err error)
 	VisionOneRisk(ctx context.Context, limit int) ([]visionone.RiskRow, error)
 	VisionOneRiskOf(ctx context.Context, machineID string) (int, bool, error)
+	VisionOneDeviceFindings(ctx context.Context) ([]store.VisionOneDeviceFindings, error)
+	ShieldPolicy(ctx context.Context) (store.ShieldPolicyRow, bool, error)
 }
 
 var _ visionOneStore = (*store.Postgres)(nil)
@@ -47,23 +49,14 @@ func (a *api) visionOneDB() (visionOneStore, bool) {
 	return s, ok
 }
 
-// visionOneStale: endpoint sem contato do agente de proteção há mais disso conta como parado.
+// visionOneStale marks old Trend communication, not a stopped local service.
 const visionOneStale = 7 * 24 * time.Hour
-
-type v1Machine struct {
-	Name, Href, Detail string
-}
 
 type v1CVERow struct {
 	CVE, CVSS, Exploit, ExploitClass string
 	Attempts, Devices, Matched, Open int
 	KBs, Packages                    string
 	PatchHint                        string
-}
-
-type v1RiskRow struct {
-	Name, Href, OS string
-	Score          int
 }
 
 type v1Section struct {
@@ -82,32 +75,9 @@ type visionOneView struct {
 	SyncError                            string
 	Sections                             []v1Section
 	Regions                              []visionone.Region
-	// Visão geral.
-	Endpoints, Matched                   int
-	NoProtection, Disconnected, Outdated []v1Machine
-	Isolated, NoTrend, EDROff            []v1Machine
 	CVEs, CVEPairs, CVEHigh              int
 	TopCVEs                              []v1CVERow
-	Risk                                 []v1RiskRow
-	MoreNoTrend, MoreDisconnected        int
-	Lists                                []v1List
-}
-
-// v1List: uma lista de máquinas que pedem atenção.
-type v1List struct {
-	Title, Note string
-	Rows        []v1Machine
-	More        int
-}
-
-// visionOneMaxList: quantos nomes cada lista mostra.
-const visionOneMaxList = 50
-
-func trimList(l []v1Machine) ([]v1Machine, int) {
-	if len(l) > visionOneMaxList {
-		return l[:visionOneMaxList], len(l) - visionOneMaxList
-	}
-	return l, 0
+	Devices                              v1DevicesView
 }
 
 func exploitLabel(l string) (string, string) {
@@ -124,7 +94,7 @@ func exploitLabel(l string) (string, string) {
 
 // visionOnePage: GET /painel/visionone (?aba=config: a configuração, só o admin muda).
 func (a *api) visionOnePage(w http.ResponseWriter, r *http.Request) {
-	v := visionOneView{pageBase: a.base(r, "Trend Vision One", "configuracao"), Regions: visionone.Regions}
+	v := visionOneView{pageBase: a.base(r, "Antivírus e risco · Trend Vision One", "visionone"), Regions: visionone.Regions}
 	db, ok := a.visionOneDB()
 	if !ok {
 		v.Error = "A integração com o Trend Vision One precisa do PostgreSQL."
@@ -134,8 +104,8 @@ func (a *api) visionOnePage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	v.Tab = "geral"
-	if q.Get("aba") == "config" {
-		v.Tab = "config"
+	if v1OneOf(q.Get("aba"), "config", "vulnerabilidades", "sincronizacao") {
+		v.Tab = q.Get("aba")
 	}
 	c, err := db.VisionOneConfig(ctx)
 	if err != nil {
@@ -180,6 +150,13 @@ func (a *api) visionOnePage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Nada foi feito: " + shortError(q.Get("motivo"), 300) + "."
 	}
 	if v.Tab == "geral" {
+		v.Devices, err = a.visionOneDeviceView(ctx, db, c, parseV1DeviceQuery(q))
+		if err != nil {
+			a.internalError(w, r, "montar a visão operacional da Trend", err)
+			return
+		}
+	}
+	if v.Tab == "vulnerabilidades" {
 		if err := a.visionOneOverview(ctx, db, &v); err != nil {
 			a.internalError(w, r, "montar a visão do Vision One", err)
 			return
@@ -189,72 +166,7 @@ func (a *api) visionOnePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) visionOneOverview(ctx context.Context, db visionOneStore, v *visionOneView) error {
-	eps, err := db.VisionOneEndpoints(ctx)
-	if err != nil {
-		return err
-	}
-	now := a.now()
-	names := map[string]string{} // máquina do patchd → nome
-	machines, err := a.fleetEquip(ctx)
-	if err != nil {
-		return err
-	}
-	for _, m := range machines {
-		names[m.ID] = m.Name
-	}
-	linked := map[string]bool{}
-	mk := func(e visionone.EndpointRow, detail string) v1Machine {
-		x := v1Machine{Name: e.Name, Detail: detail}
-		if e.MachineID != "" {
-			x.Href = machinePath(e.MachineID)
-		}
-		return x
-	}
-	for _, e := range eps {
-		v.Endpoints++
-		if e.MachineID != "" {
-			v.Matched++
-			linked[e.MachineID] = true
-		}
-		switch {
-		case e.EPPStatus == "" && e.EPPVersion == "":
-			v.NoProtection = append(v.NoProtection, mk(e, "só o sensor ou sem agente de proteção"))
-		case e.EPPStatus == "off" || (e.EPPLastConnected != nil && now.Sub(*e.EPPLastConnected) > visionOneStale):
-			d := "agente de proteção desconectado"
-			if e.EPPLastConnected != nil {
-				d += ", último contato " + a.stamp(*e.EPPLastConnected)
-			}
-			v.Disconnected = append(v.Disconnected, mk(e, d))
-		case e.EPPComponent == "outdatedVersion":
-			v.Outdated = append(v.Outdated, mk(e, "padrões e módulos desatualizados"+ifNotEmpty(" · versão ", e.EPPVersion)))
-		}
-		if e.Isolation == "on" {
-			v.Isolated = append(v.Isolated, mk(e, "isolado da rede pelo Vision One"))
-		}
-		if e.EDRStatus == "disabled" || e.EDRConnectivity == "disconnected" {
-			v.EDROff = append(v.EDROff, mk(e, "sensor (detecção e resposta) "+map[bool]string{true: "desligado", false: "desconectado"}[e.EDRStatus == "disabled"]))
-		}
-	}
-	// As máquinas do patchd que o Vision One não conhece: provavelmente sem o antivírus.
-	for _, m := range machines {
-		if !linked[m.ID] && v.Endpoints > 0 {
-			v.NoTrend = append(v.NoTrend, v1Machine{Name: m.Name, Href: machinePath(m.ID), Detail: m.OS})
-		}
-	}
-	v.NoTrend, v.MoreNoTrend = trimList(v.NoTrend)
-	v.Disconnected, v.MoreDisconnected = trimList(v.Disconnected)
-	v.NoProtection, _ = trimList(v.NoProtection)
-	v.Outdated, _ = trimList(v.Outdated)
-	v.EDROff, _ = trimList(v.EDROff)
-	v.Lists = []v1List{
-		{Title: "Máquinas do patchd que o Vision One não conhece", Rows: v.NoTrend, More: v.MoreNoTrend,
-			Note: "Nenhum endpoint do Vision One com o mesmo nome ou IP: instale o agente da Trend, ou confira o nome."},
-		{Title: "Agente de proteção desconectado", Rows: v.Disconnected, More: v.MoreDisconnected},
-		{Title: "Padrões e módulos desatualizados", Rows: v.Outdated},
-		{Title: "Sem agente de proteção (só o sensor, ou nada)", Rows: v.NoProtection},
-		{Title: "Sensor de detecção e resposta desligado ou desconectado", Rows: v.EDROff},
-		{Title: "Isoladas da rede pelo Vision One", Rows: v.Isolated},
-	}
+	var err error
 	if v.CVEs, v.CVEPairs, v.CVEHigh, err = db.VisionOneCVETotals(ctx); err != nil {
 		return err
 	}
@@ -278,17 +190,6 @@ func (a *api) visionOneOverview(ctx context.Context, db visionOneStore, v *visio
 			x.PatchHint = "sem correção indicada pela Trend: confira o fabricante do componente"
 		}
 		v.TopCVEs = append(v.TopCVEs, x)
-	}
-	risk, err := db.VisionOneRisk(ctx, 20)
-	if err != nil {
-		return err
-	}
-	for _, r := range risk {
-		x := v1RiskRow{Name: r.DeviceName, OS: r.OS, Score: r.Score}
-		if r.MachineID != "" {
-			x.Href = machinePath(r.MachineID)
-		}
-		v.Risk = append(v.Risk, x)
 	}
 	return nil
 }
@@ -382,11 +283,13 @@ func (a *api) visionOneSyncAction(w http.ResponseWriter, r *http.Request, s pane
 
 // machineVisionOne é o cartão da página da máquina.
 type machineVisionOne struct {
-	Endpoints []visionone.EndpointRow
-	Risk      int
-	HasRisk   bool
-	CVEs      []v1CVERow
-	MoreCVEs  bool
+	PanelHref            string
+	SourceState, Updated string
+	Endpoints            []visionone.EndpointRow
+	Risk                 int
+	HasRisk              bool
+	CVEs                 []v1CVERow
+	MoreCVEs             bool
 }
 
 // visionOneMachineCVEs: quantas CVEs o cartão mostra.
@@ -410,7 +313,13 @@ func (a *api) visionOneOf(ctx context.Context, id string) *machineVisionOne {
 	if err != nil || (len(eps) == 0 && len(cves) == 0 && !has) {
 		return nil
 	}
-	m := &machineVisionOne{Endpoints: eps, Risk: score, HasRisk: has}
+	m := &machineVisionOne{Endpoints: eps, Risk: score, HasRisk: has, PanelHref: "/painel/visionone?" + url.Values{"maquina": {id}}.Encode() + "#v1-computadores"}
+	if c, e := db.VisionOneConfig(ctx); e == nil {
+		m.SourceState = v1SectionState(c, c.Status.Endpoints, a.now())
+		if c.LastSync != nil {
+			m.Updated = a.stamp(*c.LastSync)
+		}
+	}
 	if len(cves) > visionOneMachineCVEs {
 		cves, m.MoreCVEs = cves[:visionOneMachineCVEs], true
 	}

@@ -383,7 +383,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage))                                            // Trend Vision One (docs/visionone.md)
+	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
+	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))
 	mux.Handle("POST /painel/visionone/config", a.sameOrigin(a.adminAction(a.visionOneConfigAction)))            // Trend Vision One
 	mux.Handle("POST /painel/visionone/token/apagar", a.sameOrigin(a.adminAction(a.visionOneTokenDeleteAction))) // Trend Vision One
 	mux.Handle("POST /painel/visionone/testar", a.sameOrigin(a.adminAction(a.visionOneTestAction)))              // Trend Vision One

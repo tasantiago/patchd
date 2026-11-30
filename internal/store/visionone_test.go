@@ -134,3 +134,50 @@ func TestVisionOneRetrato(t *testing.T) {
 		t.Fatalf("token apagado: %+v", c)
 	}
 }
+
+func TestVisionOneOperationalAggregates(t *testing.T) {
+	pool := bancoDeTeste(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	for _, sql := range []string{
+		`INSERT INTO machines(id) VALUES('m1')`,
+		`INSERT INTO visionone_device_cves(device_id,device_name,cve_id,mitigation_status,exploit_activity,exploit_attempts,machine_id) VALUES
+		('d1','A','CVE-2026-0001','new','high',3,'m1'),('d2','A','CVE-2026-0001','inProgress','high',4,'m1'),
+		('d1','A','CVE-2026-0002','','high',0,'m1'),('d2','A','CVE-2026-0003','closed','high',0,'m1'),
+		('outside','A','CVE-2026-0001','new','high',1,NULL)`,
+		`INSERT INTO visionone_risk(device_id,device_name,risk_score) SELECT 'risk-'||n,'name-'||n,n FROM generate_series(1,35) n`,
+	} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := st.VisionOneDeviceFindings(ctx)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, r := range rows {
+		if r.MachineID == "m1" && (r.CVEs != 3 || r.Open != 1 || r.High != 1 || r.Unknown != 1 || r.Attempts != 7) {
+			t.Fatalf("duplicate/unknown findings counted incorrectly: %+v", r)
+		}
+	}
+	all, err := st.VisionOneRisk(ctx, 0)
+	if err != nil || len(all) != 35 || all[0].Score != 35 {
+		t.Fatal(all, err)
+	}
+	limited, err := st.VisionOneRisk(ctx, 20)
+	if err != nil || len(limited) != 20 {
+		t.Fatal(limited, err)
+	}
+	top, err := st.VisionOneTopCVEs(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range top {
+		if r.CVE == "CVE-2026-0002" && r.Open != 0 {
+			t.Fatal("unknown mitigation counted as open", r)
+		}
+	}
+}
