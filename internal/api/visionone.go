@@ -75,6 +75,7 @@ type visionOneView struct {
 	pageBase
 	Tab                                  string
 	Ready, Enabled, HasToken             bool
+	MasterProblem                        string
 	Region, Interval, UpdatedBy, Updated string
 	LastSync                             string
 	Requested                            bool
@@ -142,6 +143,7 @@ func (a *api) visionOnePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Ready, v.Enabled, v.HasToken, v.Region = a.visionOne.Ready(), c.Enabled, c.HasToken, c.Region
+	v.MasterProblem = a.visionOne.MasterProblem
 	v.Interval, v.UpdatedBy, v.Requested = strconv.Itoa(c.IntervalHours), c.UpdatedBy, c.SyncRequested != nil
 	if !c.UpdatedAt.IsZero() && c.UpdatedBy != "" {
 		v.Updated = a.stamp(c.UpdatedAt)

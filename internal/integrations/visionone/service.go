@@ -3,6 +3,7 @@ package visionone
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -29,17 +30,27 @@ type Store interface {
 
 // Service guarda o token selado, testa a conexão e sincroniza.
 type Service struct {
-	Store    Store
-	Master   []byte // a chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE)
-	Machines func(context.Context) ([]Machine, error)
-	HTTP     *http.Client
-	BaseURL  string // testes
-	Now      func() time.Time
-	Wait     func(context.Context, time.Duration) error
+	Store  Store
+	Master []byte // a chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE)
+	// MasterProblem: por que a chave mestra não carregou (sem o conteúdo), para o painel.
+	MasterProblem string
+	Machines      func(context.Context) ([]Machine, error)
+	HTTP          *http.Client
+	BaseURL       string // testes
+	Now           func() time.Time
+	Wait          func(context.Context, time.Duration) error
 }
 
 // ErrNoMaster: sem a chave mestra das integrações, o token não se guarda nem se abre.
 var ErrNoMaster = errors.New("a chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE) não está configurada ou é inválida")
+
+// noMaster: o erro com o motivo, quando se sabe.
+func (s *Service) noMaster() error {
+	if s.MasterProblem != "" {
+		return fmt.Errorf("%w: %s", ErrNoMaster, s.MasterProblem)
+	}
+	return ErrNoMaster
+}
 
 // Ready: a chave mestra está pronta.
 func (s *Service) Ready() bool { _, err := machinebox.Public(s.Master); return err == nil }
@@ -61,7 +72,7 @@ func (s *Service) Save(ctx context.Context, enabled bool, region string, interva
 		}
 		pub, err := machinebox.Public(s.Master)
 		if err != nil {
-			return ErrNoMaster
+			return s.noMaster()
 		}
 		if sealed, err = machinebox.Seal(pub, tokenPurpose, []byte(token)); err != nil {
 			return err
@@ -84,9 +95,12 @@ func (s *Service) client(c Config) (*Client, error) {
 	if !c.HasToken {
 		return nil, errors.New("sem token da API guardado")
 	}
+	if !s.Ready() {
+		return nil, s.noMaster()
+	}
 	raw, err := machinebox.Open(s.Master, tokenPurpose, c.SealedToken)
 	if err != nil {
-		return nil, ErrNoMaster
+		return nil, errors.New("o token guardado não abre com a chave mestra atual (a chave foi trocada?): cole o token de novo")
 	}
 	defer clear(raw)
 	return NewClient(c.Region, string(raw), Options{HTTP: s.HTTP, BaseURL: s.BaseURL, Wait: s.Wait})

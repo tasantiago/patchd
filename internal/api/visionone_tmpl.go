@@ -7,7 +7,7 @@ var _ = template.Must(pages.New("visionone").Parse(`{{template "topo" .}}
 <h1>Trend Vision One</h1>
 <nav class="abas" aria-label="abas do Vision One"><a href="/painel/visionone"{{if eq .Tab "geral"}} class="ativa" aria-current="page"{{end}}>Visão geral</a><a href="/painel/visionone?aba=config"{{if eq .Tab "config"}} class="ativa" aria-current="page"{{end}}>Configuração</a></nav>
 <div class="card"><div class="card-cab"><h2>Sincronização</h2>{{if .LastSync}}<span class="muted">última: {{.LastSync}}</span>{{end}}</div>
-{{if not .Ready}}<p class="aviso atencao">A chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>) não está configurada ou é inválida: o token não se guarda nem se abre. Veja <code>docs/visionone.md</code>.</p>{{end}}
+{{if not .Ready}}<p class="aviso atencao">A chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>) não está configurada ou é inválida: o token não se guarda nem se abre.{{if .MasterProblem}} Motivo: {{.MasterProblem}}.{{end}} Veja <code>docs/visionone.md</code>. Depois de corrigir, reinicie o servidor.</p>{{end}}
 {{if not .Enabled}}<p class="vazio">Integração desligada.{{if .Admin}} Ligue em <a href="/painel/visionone?aba=config">Configuração</a>.{{end}}</p>
 {{else}}<p>Ligada · região {{.Region}} · a cada {{.Interval}} hora(s){{if .Requested}} · <b>sincronização pedida</b> (começa em até 1 minuto){{end}}.</p>{{end}}
 {{if .SyncError}}<p class="aviso erro">A última sincronização não começou: {{.SyncError}}.</p>{{end}}
