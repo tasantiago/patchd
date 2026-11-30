@@ -154,3 +154,20 @@ func TestCVEsPorDispositivoComLimite(t *testing.T) {
 		t.Fatalf("%d linhas, primeira %s", len(rows), rows[0].CVE)
 	}
 }
+
+// Identificadores que não são CVE-AAAA-NNNN ficam (os de fabricante); os fora da regra do banco
+// são ignorados, sem derrubar a gravação.
+func TestIdentificadoresDeVulnerabilidade(t *testing.T) {
+	for in, want := range map[string]string{
+		"cve-2026-1234": "CVE-2026-1234", " CVE-2026-12345 ": "CVE-2026-12345", "ZDI-26-001": "ZDI-26-001", "MS26-001": "MS26-001",
+		"GHSA-xxxx-yyyy": "GHSA-xxxx-yyyy", "": "", "com espaço": "", "CVE-2026-1234; DROP": "", strings.Repeat("A", 65): "",
+	} {
+		if got := VulnID(in); got != want {
+			t.Errorf("%q: %q (queria %q)", in, got, want)
+		}
+	}
+	rows := CVERowsOf([]VulnerableDevice{{ID: "d1", DeviceName: "x", CVEs: []CVERecord{{ID: "ZDI-26-001"}, {ID: "inválido com espaço"}, {ID: "cve-2026-0001"}}}}, NewMatcher(nil))
+	if len(rows) != 2 {
+		t.Fatalf("linhas: %+v", rows)
+	}
+}

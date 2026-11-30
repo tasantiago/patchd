@@ -10,7 +10,7 @@ var _ = template.Must(pages.New("visionone").Parse(`{{template "topo" .}}
 {{if not .Ready}}<p class="aviso atencao">A chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>) não está configurada ou é inválida: o token não se guarda nem se abre.{{if .MasterProblem}} Motivo: {{.MasterProblem}}.{{end}} Veja <code>docs/visionone.md</code>. Depois de corrigir, reinicie o servidor.</p>{{end}}
 {{if not .Enabled}}<p class="vazio">Integração desligada.{{if .Admin}} Ligue em <a href="/painel/visionone?aba=config">Configuração</a>.{{end}}</p>
 {{else}}<p>Ligada · região {{.Region}} · a cada {{.Interval}} hora(s){{if .Requested}} · <b>sincronização pedida</b> (começa em até 1 minuto){{end}}.</p>{{end}}
-{{if .SyncError}}<p class="aviso erro">A última sincronização não começou: {{.SyncError}}.</p>{{end}}
+{{if .SyncError}}<p class="aviso erro">A última sincronização não foi gravada: {{.SyncError}}. A próxima tentativa é no intervalo configurado, ou em "Sincronizar agora".</p>{{end}}
 {{if .Sections}}<table><thead><tr><th>Seção</th><th>Situação</th><th>Detalhe</th></tr></thead><tbody>{{range .Sections}}<tr><td>{{.Label}}</td><td>{{if .OK}}<span class="estado em_dia">ok</span>{{else}}<span class="estado faltando">{{.State}}</span>{{end}}</td><td class="muted">{{.Detail}}</td></tr>{{end}}</tbody></table>
 <p class="muted">Uma seção que falha (sem permissão, ou sem créditos do Cyber Risk Exposure Management) fica com o retrato anterior; as outras são trocadas.</p>{{end}}
 {{if and .Admin .Enabled .HasToken}}<form class="inline" method="post" action="/painel/visionone/sincronizar"><button type="submit">Sincronizar agora</button></form>{{end}}</div>

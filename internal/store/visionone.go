@@ -99,59 +99,82 @@ func (p *Postgres) SaveVisionOneSync(ctx context.Context, s visionone.SyncResult
 			}
 			return id
 		}
-		if s.Endpoints != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM visionone_endpoints`); err != nil {
-				return err
-			}
-			seen := map[string]bool{}
-			rows := make([][]any, 0, len(s.Endpoints))
-			for _, e := range s.Endpoints {
-				if e.AgentGUID == "" || seen[e.AgentGUID] {
-					continue
+		// Cada seção num ponto de salvamento: a que o banco recusa volta atrás sozinha (com o
+		// motivo no estado), e as outras são gravadas.
+		section := func(sec *visionone.Section, fn func(pgx.Tx) error) error {
+			return pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+				err := fn(sp)
+				if err != nil && ctx.Err() == nil {
+					sec.OK, sec.Error = false, "não gravada: "+err.Error()
 				}
-				seen[e.AgentGUID] = true
-				rows = append(rows, []any{e.AgentGUID, e.Name, e.Type, e.OSName, e.OSPlatform, nonNil(e.IPs), e.Isolation, e.EPPStatus, e.EPPVersion,
-					e.EPPComponent, e.EPPProducts, e.EPPPolicy, e.EPPLastConnected, e.EPPLastScanned, e.EDRConnectivity, e.EDRStatus, e.EDRLastConnected,
-					mid(e.MachineID), e.Via})
-			}
-			if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_endpoints"}, []string{"agent_guid", "name", "type", "os_name", "os_platform", "ips",
-				"isolation", "epp_status", "epp_version", "epp_component", "epp_products", "epp_policy", "epp_last_connected", "epp_last_scanned",
-				"edr_connectivity", "edr_status", "edr_last_connected", "machine_id", "match_via"}, pgx.CopyFromRows(rows)); err != nil {
 				return err
-			}
+			})
+		}
+		if s.Endpoints != nil {
+			_ = section(&s.Status.Endpoints, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `DELETE FROM visionone_endpoints`); err != nil {
+					return err
+				}
+				seen := map[string]bool{}
+				rows := make([][]any, 0, len(s.Endpoints))
+				for _, e := range s.Endpoints {
+					if e.AgentGUID == "" || seen[e.AgentGUID] {
+						continue
+					}
+					seen[e.AgentGUID] = true
+					rows = append(rows, []any{e.AgentGUID, e.Name, e.Type, e.OSName, e.OSPlatform, nonNil(e.IPs), e.Isolation, e.EPPStatus, e.EPPVersion,
+						e.EPPComponent, e.EPPProducts, e.EPPPolicy, e.EPPLastConnected, e.EPPLastScanned, e.EDRConnectivity, e.EDRStatus, e.EDRLastConnected,
+						mid(e.MachineID), e.Via})
+				}
+				if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_endpoints"}, []string{"agent_guid", "name", "type", "os_name", "os_platform", "ips",
+					"isolation", "epp_status", "epp_version", "epp_component", "epp_products", "epp_policy", "epp_last_connected", "epp_last_scanned",
+					"edr_connectivity", "edr_status", "edr_last_connected", "machine_id", "match_via"}, pgx.CopyFromRows(rows)); err != nil {
+					return err
+				}
+				return nil
+			})
 		}
 		if s.CVEs != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM visionone_device_cves`); err != nil {
-				return err
-			}
-			rows := make([][]any, 0, len(s.CVEs))
-			for _, c := range s.CVEs {
-				lin, _ := json.Marshal(nonNilLinux(c.Linux))
-				rows = append(rows, []any{c.DeviceID, c.DeviceName, c.CVE, c.CVSS, c.ExploitActivity, c.EventRisk, c.Status, c.ExploitAttempts, c.Published,
-					nonNil(c.KBs), lin, mid(c.MachineID), c.Via})
-			}
-			if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_device_cves"}, []string{"device_id", "device_name", "cve_id", "cvss", "exploit_activity",
-				"event_risk", "mitigation_status", "exploit_attempts", "published_at", "kbs", "linux", "machine_id", "match_via"}, pgx.CopyFromRows(rows)); err != nil {
-				return err
-			}
+			_ = section(&s.Status.CVEs, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `DELETE FROM visionone_device_cves`); err != nil {
+					return err
+				}
+				rows := make([][]any, 0, len(s.CVEs))
+				for _, c := range s.CVEs {
+					lin, _ := json.Marshal(nonNilLinux(c.Linux))
+					rows = append(rows, []any{c.DeviceID, c.DeviceName, c.CVE, c.CVSS, c.ExploitActivity, c.EventRisk, c.Status, c.ExploitAttempts, c.Published,
+						nonNil(c.KBs), lin, mid(c.MachineID), c.Via})
+				}
+				if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_device_cves"}, []string{"device_id", "device_name", "cve_id", "cvss", "exploit_activity",
+					"event_risk", "mitigation_status", "exploit_attempts", "published_at", "kbs", "linux", "machine_id", "match_via"}, pgx.CopyFromRows(rows)); err != nil {
+					return err
+				}
+				return nil
+			})
 		}
 		if s.Risk != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM visionone_risk`); err != nil {
-				return err
-			}
-			seen := map[string]bool{}
-			rows := make([][]any, 0, len(s.Risk))
-			for _, r := range s.Risk {
-				if r.DeviceID == "" || seen[r.DeviceID] {
-					continue
+			_ = section(&s.Status.Risk, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `DELETE FROM visionone_risk`); err != nil {
+					return err
 				}
-				seen[r.DeviceID] = true
-				rows = append(rows, []any{r.DeviceID, r.DeviceName, r.OS, r.Score, mid(r.MachineID), r.Via})
-			}
-			if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_risk"}, []string{"device_id", "device_name", "os", "risk_score", "machine_id", "match_via"},
-				pgx.CopyFromRows(rows)); err != nil {
-				return err
-			}
+				seen := map[string]bool{}
+				rows := make([][]any, 0, len(s.Risk))
+				for _, r := range s.Risk {
+					if r.DeviceID == "" || seen[r.DeviceID] {
+						continue
+					}
+					seen[r.DeviceID] = true
+					rows = append(rows, []any{r.DeviceID, r.DeviceName, r.OS, r.Score, mid(r.MachineID), r.Via})
+				}
+				if _, err := tx.CopyFrom(ctx, pgx.Identifier{"visionone_risk"}, []string{"device_id", "device_name", "os", "risk_score", "machine_id", "match_via"},
+					pgx.CopyFromRows(rows)); err != nil {
+					return err
+				}
+				return nil
+			})
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		st, _ := json.Marshal(s.Status)
 		_, err := tx.Exec(ctx, `UPDATE visionone_integration SET last_sync_at = $1, last_status = $2, sync_requested_at = NULL WHERE id = 1`,

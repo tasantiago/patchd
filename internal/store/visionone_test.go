@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,30 @@ func TestVisionOneRetrato(t *testing.T) {
 	}
 	if n, _, _, _ := st.VisionOneCVETotals(ctx); n != 2 {
 		t.Fatal("as CVEs sumiram com a seção que falhou")
+	}
+	// Um identificador que não é CVE (de fabricante) grava; um que o banco recusa derruba só a
+	// seção dele (com o motivo no estado): os endpoints da mesma sincronização ficam.
+	res3 := visionone.SyncResult{Status: visionone.Status{Started: now, Finished: now.Add(2 * time.Hour),
+		Endpoints: visionone.Section{OK: true, Count: 1}, CVEs: visionone.Section{OK: true, Count: 2}},
+		Endpoints: []visionone.EndpointRow{{AgentGUID: "g7", Name: "NOVO"}},
+		CVEs:      []visionone.CVERow{{DeviceID: "d1", DeviceName: "EQ1001", CVE: "ZDI-26-001"}, {DeviceID: "d1", DeviceName: "EQ1001", CVE: "com espaço"}}}
+	if err := st.SaveVisionOneSync(ctx, res3); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = st.VisionOneConfig(ctx)
+	if eps, _ := st.VisionOneEndpoints(ctx); len(eps) != 1 || eps[0].Name != "NOVO" || !c.Status.Endpoints.OK || c.Status.CVEs.OK ||
+		!strings.Contains(c.Status.CVEs.Error, "não gravada") {
+		t.Fatalf("seção recusada: %+v %+v", eps, c.Status)
+	}
+	if n, _, _, _ := st.VisionOneCVETotals(ctx); n != 2 {
+		t.Fatal("as CVEs anteriores sumiram com a seção recusada")
+	}
+	res3.CVEs = res3.CVEs[:1]
+	if err := st.SaveVisionOneSync(ctx, res3); err != nil {
+		t.Fatal(err)
+	}
+	if top, _ := st.VisionOneTopCVEs(ctx, 10); len(top) != 1 || top[0].CVE != "ZDI-26-001" {
+		t.Fatalf("identificador de fabricante: %+v", top)
 	}
 	if err := st.ClearVisionOneToken(ctx, "ana"); err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@ package visionone
 
 import (
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -197,6 +198,23 @@ func exploitRank(l string) int {
 	return 0
 }
 
+// vulnIDPattern: um identificador de vulnerabilidade curto (CVE-2026-1234, ou o de um
+// fabricante ou de outra base): letras, números e . _ : -. A mesma regra do banco (0093).
+var vulnIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
+
+// VulnID: o identificador como o patchd guarda (o CVE em maiúsculas); "" se não serve (o
+// registro é ignorado, sem derrubar a gravação dos outros).
+func VulnID(id string) string {
+	id = strings.TrimSpace(id)
+	if strings.HasPrefix(strings.ToUpper(id), "CVE-") {
+		id = strings.ToUpper(id)
+	}
+	if !vulnIDPattern.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
 // CVERowsOf: as linhas das CVEs dos dispositivos, ligadas às máquinas.
 func CVERowsOf(devs []VulnerableDevice, m *Matcher) []CVERow {
 	var out []CVERow
@@ -224,7 +242,7 @@ func CVERowsOf(devs []VulnerableDevice, m *Matcher) []CVERow {
 			if kept >= MaxCVEsPerDevice {
 				break
 			}
-			cve := strings.ToUpper(strings.TrimSpace(c.ID))
+			cve := VulnID(c.ID)
 			if cve == "" || seen[cve] || d.ID == "" {
 				continue
 			}

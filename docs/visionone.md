@@ -73,6 +73,9 @@ segurança do parque e é dado pessoal.
 
 ## Limites
 
+- Além do CVE, o Vision One lista vulnerabilidades com identificador de fabricante ou de outra
+  base (ZDI, MS...): elas ficam com o identificador original. Cada seção é gravada à parte: a
+  que o banco recusar fica com o retrato anterior e o motivo, sem derrubar as outras.
 - A lista de CVEs da máquina mostra as 25 mais exploradas; de cada dispositivo, o PatchD guarda
   as 500 mais exploradas (a lista inteira fica no console da Trend).
 - As CVEs vêm 50 dispositivos por página (cada um traz todas as CVEs com as correções), lidas
