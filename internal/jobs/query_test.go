@@ -136,3 +136,22 @@ func TestPerguntasPorUsuario(t *testing.T) {
 		t.Errorf("chave do item: %+v", got)
 	}
 }
+
+func TestPerguntaDasPastasCompartilhadas(t *testing.T) {
+	for _, p := range []QueryParams{{Sensor: SensorShares}, {Sensor: SensorShares, Arg: "Publico"}, {Sensor: SensorShares, Arg: `D:\Dados`}} {
+		if err := p.Validate(); err != nil {
+			t.Errorf("%+v: %v", p, err)
+		}
+	}
+	for _, p := range []QueryParams{{Sensor: SensorShares, Arg: strings.Repeat("x", 101)}, {Sensor: SensorShares, Arg: " x"}, {Sensor: SensorShares, Arg: "a", Name: "b"}} {
+		if err := p.Validate(); err == nil {
+			t.Errorf("%+v aceito", p)
+		}
+	}
+	if !ListSensor(SensorShares) || UserSensor(SensorShares) || SensorCapability(SensorShares) != protocol.CapabilityShareQueries {
+		t.Error("compartilhamentos: em lista, não por usuário, com a capacidade própria")
+	}
+	if SensorCapability(SensorExtensions) != protocol.CapabilityUserQueries || SensorCapability(SensorFile) != "" {
+		t.Error("as capacidades dos outros sensores")
+	}
+}

@@ -86,7 +86,7 @@ func questionCSS() string {
 	}
 	var perUser []string
 	for _, s := range jobs.Sensors {
-		if jobs.ListSensor(s) {
+		if jobs.UserSensor(s) {
 			perUser = append(perUser, sel(s)+" .so-usuario")
 		}
 	}

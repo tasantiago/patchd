@@ -17,7 +17,6 @@ import (
 	"github.com/tasantiago/patchd/internal/export"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
-	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -61,6 +60,10 @@ var sensorGroups = []sensorGroup{
 			Examples: []string{`HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`}},
 		{Value: jobs.SensorProgram, Label: "Programa instalado: quais versões?", Hint: "Um pedaço do nome, como aparece em Software.",
 			Examples: []string{"LibreOffice"}},
+		{Value: jobs.SensorShares, Label: "Pastas compartilhadas (Windows): quais existem?",
+			Hint: "Deixe vazio para listar todas, sem as administrativas (C$, ADMIN$, IPC$, print$) e sem as impressoras, com o caminho e quem tem acesso. " +
+				"Para procurar uma só, escreva um pedaço do nome ou do caminho.",
+			Examples: []string{"Publico", `D:\Dados`}},
 	}},
 	{Label: "Sobre cada usuário da máquina", Options: []sensorOption{
 		{Value: jobs.SensorExtensions, Label: "Extensões dos navegadores: o que cada usuário instalou?",
@@ -134,6 +137,7 @@ type questionView struct {
 	// Perguntas em lista (as que olham cada usuário): o parque juntado por item.
 	List       bool
 	Extensions bool // colunas de extensão (ID, navegador); senão, as do arquivo
+	Shares     bool // colunas do compartilhamento (tipo, permissões)
 	Totals     store.QuestionItemTotals
 	Items      []itemGroupRow
 	Text, Sort string
@@ -161,7 +165,7 @@ type itemView struct {
 	pageBase
 	Q                      store.Question
 	Sensor                 string
-	Extensions             bool
+	Extensions, Shares     bool
 	Key, Name              string
 	Rows                   []itemRow
 	Machines, Users        int
@@ -191,7 +195,7 @@ func questionText(q store.Question) string {
 			name = "(padrão)"
 		}
 		return q.Arg + " → " + name
-	case q.Sensor == jobs.SensorExtensions && q.Arg == "":
+	case (q.Sensor == jobs.SensorExtensions || q.Sensor == jobs.SensorShares) && q.Arg == "":
 		return "todas"
 	}
 	return q.Arg
@@ -337,10 +341,11 @@ func (a *api) askAction(w http.ResponseWriter, r *http.Request, s panel.Session)
 		http.Redirect(w, r, "/painel/perguntas?"+back.Encode(), http.StatusSeeOther)
 		return
 	}
-	// As perguntas por usuário só vão a quem as conhece: o agente anterior recusaria o sensor.
+	// As perguntas novas (por usuário, pastas compartilhadas) só vão a quem as conhece: o agente
+	// anterior recusaria o sensor (e o de outro sistema não responde a do Windows).
 	skipped := 0
-	if jobs.ListSensor(p.Sensor) {
-		able, err := a.store.MachinesWithCapability(r.Context(), protocol.CapabilityUserQueries)
+	if capability := jobs.SensorCapability(p.Sensor); capability != "" {
+		able, err := a.store.MachinesWithCapability(r.Context(), capability)
 		if err != nil {
 			a.internalError(w, r, "listar os agentes que respondem a pergunta", err)
 			return
@@ -497,7 +502,7 @@ func joinShort(list []string, max int) string {
 // questionItems preenche a parte em lista da tela: os itens juntados, com filtro, ordem e páginas.
 func (a *api) questionItems(r *http.Request, v *questionView) error {
 	q := r.URL.Query()
-	v.List, v.Extensions = true, v.Q.Sensor == jobs.SensorExtensions
+	v.List, v.Extensions, v.Shares = true, v.Q.Sensor == jobs.SensorExtensions, v.Q.Sensor == jobs.SensorShares
 	v.Text = strings.TrimSpace(texto80(q.Get("q")))
 	v.Sort = q.Get("ordem")
 	for _, o := range []sortOption{{Value: store.ItemSortCommon, Label: "em mais máquinas primeiro"},
@@ -597,7 +602,7 @@ func (a *api) questionItemPage(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	v := itemView{pageBase: a.baseFor(r.Context(), s, fmt.Sprintf("Pergunta %d", q.ID), "campanhas"), Q: q, Sensor: sensorLabel(q.Sensor),
-		Extensions: q.Sensor == jobs.SensorExtensions, Key: key, More: total - len(list)}
+		Extensions: q.Sensor == jobs.SensorExtensions, Shares: q.Sensor == jobs.SensorShares, Key: key, More: total - len(list)}
 	v.Sub = "perguntas"
 	nameCount := map[string]int{}
 	machines, users := map[string]bool{}, map[string]bool{}
@@ -676,8 +681,11 @@ func (a *api) questionCSV(w http.ResponseWriter, r *http.Request, s panel.Sessio
 // de uma requisição.
 func (a *api) questionListCSV(w http.ResponseWriter, r *http.Request, s panel.Session, q store.Question, list []store.QuestionJob, names map[string]string) {
 	header := []string{"maquina", "nome", "usuario", "item", "id", "versao", "navegador", "perfil", "observacao", "resposta_da_maquina"}
-	if q.Sensor == jobs.SensorUserFile {
+	switch q.Sensor {
+	case jobs.SensorUserFile:
 		header = []string{"maquina", "nome", "usuario", "achado", "chave", "versao", "origem", "caminho", "detalhe", "resposta_da_maquina"}
+	case jobs.SensorShares:
+		header = []string{"maquina", "nome", "usuario", "compartilhamento", "chave", "versao", "tipo", "caminho", "permissoes", "resposta_da_maquina"}
 	}
 	answers := make(map[string]string, len(list))
 	for _, j := range list {

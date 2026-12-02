@@ -304,3 +304,88 @@ func TestPerguntaDeExtensoesPorUsuario(t *testing.T) {
 		t.Errorf("item de pergunta comum: %d", r.Code)
 	}
 }
+
+// A pergunta das pastas compartilhadas: só vai ao agente que a anuncia (Windows novo); a tela
+// junta os compartilhamentos pelo nome, com o tipo e as permissões, e o filtro acha os abertos
+// a todos.
+func TestPerguntaDasPastasCompartilhadas(t *testing.T) {
+	ctx := context.Background()
+	pub, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateEnrollmentToken(ctx, hash, "t", time.Now().Add(time.Hour), 5); err != nil {
+		t.Fatal(err)
+	}
+	maqs := []protocol.EnrollResponse{registra(t, h, tok), registra(t, h, tok), registra(t, h, tok)}
+	for i, m := range maqs {
+		st.SaveInventory(ctx, m.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "h" + m.MachineID, OS: protocol.OSInfo{Hostname: "pc-" + strconv.Itoa(i)}})
+	}
+	pergunta := func(f url.Values) string {
+		t.Helper()
+		return local(pagina(h, "POST", "/painel/perguntas", sessaoAdmin, f))
+	}
+	if b := pagina(h, "GET", "/painel/perguntas", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="compartilhamentos"`) ||
+		!strings.Contains(b, "sem as administrativas (C$, ADMIN$, IPC$, print$)") {
+		t.Error("a pergunta não aparece no formulário")
+	}
+	// O agente que só conhece as perguntas por usuário não recebe esta.
+	for _, m := range maqs {
+		caps := []string{protocol.CapabilityJobs, protocol.CapabilityUserQueries}
+		if m.MachineID != maqs[2].MachineID {
+			caps = append(caps, protocol.CapabilityShareQueries)
+		}
+		if err := st.SetMachineCapabilities(ctx, m.MachineID, caps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := pergunta(url.Values{"sensor": {"compartilhamentos"}, "arg": {""}, "alvo": {"todas"}}); l != "/painel/perguntas/1" {
+		t.Fatalf("pergunta: %s", l)
+	}
+	if q, _, _ := st.Question(ctx, 1); q.Machines != 2 || q.Skipped != 3 || q.Sensor != jobs.SensorShares || q.Arg != "" {
+		t.Fatalf("pergunta gravada: %+v", q)
+	}
+	responde := func(m protocol.EnrollResponse, res protocol.JobResult) {
+		t.Helper()
+		env, _ := st.DeliverJobs(ctx, m.MachineID, time.Now())
+		for _, e := range env {
+			j, err := jobs.Verify(pub, e, m.MachineID, time.Now(), 0)
+			if err != nil || j.Type != jobs.TypeQuery {
+				t.Fatalf("job: %v %+v", err, j)
+			}
+			res.FinishedAt = time.Now().UTC()
+			corpo, _ := json.Marshal(res)
+			if r := envia(h, "POST", protocol.JobResultPath+strconv.FormatInt(j.ID, 10)+"/result", m.Credential, corpo); r.Code >= 300 {
+				t.Fatalf("resultado: %d %s", r.Code, r.Body)
+			}
+		}
+	}
+	aberta, _ := json.Marshal(jobs.QueryAnswer{Value: "com pasta aberta a todos com alteração", Extra: "2 pasta(s) compartilhada(s)"})
+	nenhuma, _ := json.Marshal(jobs.QueryAnswer{Value: "nenhuma pasta compartilhada"})
+	responde(maqs[0], protocol.JobResult{Status: protocol.JobResultOK, Detail: string(aberta), Items: []protocol.AnswerItem{
+		{Key: "publico", Name: "Publico", Source: "visível", Where: `D:\Publico`, Note: "aberto a todos com alteração · Todos: alteração"},
+		{Key: "projetos$", Name: "Projetos$", Source: "oculto ($)", Where: `E:\Projetos`, Note: "Administradores: total"},
+	}})
+	responde(maqs[1], protocol.JobResult{Status: protocol.JobResultOK, Detail: string(nenhuma)})
+	b := pagina(h, "GET", "/painel/perguntas/1", sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"Pastas compartilhadas (Windows) <code>todas</code>", "2 nome(s) de compartilhamento diferente(s), em 1 máquina(s)", "<th>Permissões mais comuns</th>",
+		">Publico</a>", "<td>oculto ($)</td>", `<span class="nivel-ok">com pasta aberta a todos com alteração</span>`,
+		`<span class="nivel-ok">nenhuma pasta compartilhada</span>`, "uma linha por compartilhamento de cada máquina", "As permissões são as do compartilhamento"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("tela: faltou %q", quer)
+		}
+	}
+	if b := pagina(h, "GET", "/painel/perguntas/1?q=aberto+a+todos", sessaoAdmin, nil).Body.String(); !strings.Contains(b, ">Publico</a>") || strings.Contains(b, ">Projetos$</a>") {
+		t.Error("o filtro dos abertos a todos")
+	}
+	b = pagina(h, "GET", "/painel/perguntas/1/item?k=publico", sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"<h1>Publico</h1>", "<th>Permissões</th>", `<code class="quebra">D:\Publico</code>`, ">pc-0<", "1 máquina(s)"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página do compartilhamento: faltou %q", quer)
+		}
+	}
+	csv := pagina(h, "GET", "/painel/perguntas/1/csv", sessaoAdmin, nil).Body.String()
+	if !strings.Contains(csv, "maquina;nome;usuario;compartilhamento;chave;versao;tipo;caminho;permissoes;resposta_da_maquina") ||
+		!strings.Contains(csv, `;pc-0;;Publico;publico;;visível;D:\Publico;`) || !strings.Contains(csv, ";nenhuma pasta compartilhada\r\n") {
+		t.Errorf("CSV:\n%s", csv)
+	}
+}

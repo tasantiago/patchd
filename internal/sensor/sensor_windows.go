@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -31,8 +32,52 @@ func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensor
 			return out, err
 		},
 		Software: software, Service: service, Registry: readRegistry, FileVersion: fileVersion, Expand: expand,
-		CaseInsensitive: true, Profiles: profiles, OS: "windows",
+		CaseInsensitive: true, Profiles: profiles, OS: "windows", Shares: readShares,
 	}
+}
+
+// sharesKey: os compartilhamentos que alguém criou (os administrativos não ficam aqui).
+const sharesKey = `SYSTEM\CurrentControlSet\Services\LanmanServer\Shares`
+
+// maxShares: compartilhamentos lidos por máquina.
+const maxShares = 5000
+
+// readShares lê os compartilhamentos do registro, com o descritor de segurança de cada um, e
+// se o serviço Servidor está rodando. Só leitura; o agente não abre os compartilhamentos.
+func readShares() (ShareList, error) {
+	var out ShareList
+	state, _, found, err := service(context.Background(), "LanmanServer")
+	out.ServerRunning = err == nil && found && state == "rodando"
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, sharesKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if errors.Is(err, registry.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	defer k.Close()
+	names, err := k.ReadValueNames(maxShares)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return out, err
+	}
+	sec, err := registry.OpenKey(registry.LOCAL_MACHINE, sharesKey+`\Security`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err == nil {
+		defer sec.Close()
+	}
+	for _, name := range names {
+		fields, _, err := k.GetStringsValue(name)
+		if err != nil {
+			continue // não é um compartilhamento (outro tipo de valor)
+		}
+		sh := Share{Name: name, Fields: fields}
+		if sec != 0 {
+			if sd, _, err := sec.GetBinaryValue(name); err == nil && len(sd) <= 64<<10 {
+				sh.Security = sd
+			}
+		}
+		out.Shares = append(out.Shares, sh)
+	}
+	return out, nil
 }
 
 const profileListKey = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`

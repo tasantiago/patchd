@@ -2054,18 +2054,21 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <div class="card"><dl class="dados">
 <dt>Para</dt><dd>{{.Q.Target}} · {{.Q.Machines}} máquina(s){{if .Q.Skipped}} <span class="nivel-atencao">· {{.Q.Skipped}} de fora: o agente delas é anterior a esta pergunta (atualize o agente)</span>{{end}}</dd>
 <dt>Respostas</dt><dd>{{.Answered}} de {{.Q.Machines}}{{if .Waiting}} · {{.Waiting}} aguardando{{if .Live}} <span class="muted">(a página se atualiza sozinha)</span>{{end}}{{end}}</dd>
-{{if .List}}<dt>Achados</dt><dd>{{.Totals.Keys}} {{if .Extensions}}extensão(ões) diferente(s){{else}}resposta(s) diferente(s){{end}}, em {{.Totals.Users}} usuário(s) de {{.Totals.Machines}} máquina(s)</dd>{{end}}
+{{if .List}}<dt>Achados</dt><dd>{{if .Shares}}{{.Totals.Keys}} nome(s) de compartilhamento diferente(s), em {{.Totals.Machines}} máquina(s){{else}}{{.Totals.Keys}} {{if .Extensions}}extensão(ões) diferente(s){{else}}resposta(s) diferente(s){{end}}, em {{.Totals.Users}} usuário(s) de {{.Totals.Machines}} máquina(s){{end}}</dd>{{end}}
 <dt>Por</dt><dd>{{.Q.CreatedBy}} · {{.When}}</dd>
-</dl><p><a href="/painel/perguntas/{{.Q.ID}}/csv">Baixar CSV</a> ({{if .List}}uma linha por {{if .Extensions}}extensão de cada usuário{{else}}arquivo de cada usuário{{end}}{{else}}uma linha por máquina{{end}})</p></div>
-{{if .List}}<div class="card"><div class="card-cab"><h2>{{if .Extensions}}Extensões encontradas{{else}}O que foi encontrado{{end}}</h2>{{if .Text}}<span class="muted">{{.Found}} com “{{.Text}}”</span>{{end}}</div>
+</dl><p><a href="/painel/perguntas/{{.Q.ID}}/csv">Baixar CSV</a> ({{if .List}}uma linha por {{if .Extensions}}extensão de cada usuário{{else if .Shares}}compartilhamento de cada máquina{{else}}arquivo de cada usuário{{end}}{{else}}uma linha por máquina{{end}})</p></div>
+{{if .List}}<div class="card"><div class="card-cab"><h2>{{if .Extensions}}Extensões encontradas{{else if .Shares}}Pastas compartilhadas{{else}}O que foi encontrado{{end}}</h2>{{if .Text}}<span class="muted">{{.Found}} com “{{.Text}}”</span>{{end}}</div>
 {{if or .Items .Text}}<form class="busca" method="get" action="/painel/perguntas/{{.Q.ID}}" role="search">
-<input type="search" name="q" value="{{.Text}}" maxlength="100" placeholder="{{if .Extensions}}nome, ID, usuário, navegador ou observação (ex.: desenvolvedor){{else}}resposta ou usuário{{end}}" aria-label="filtrar os achados">
+<input type="search" name="q" value="{{.Text}}" maxlength="100" placeholder="{{if .Extensions}}nome, ID, usuário, navegador ou observação (ex.: desenvolvedor){{else if .Shares}}nome ou permissão (ex.: aberto a todos, Todos){{else}}resposta ou usuário{{end}}" aria-label="filtrar os achados">
 <select name="ordem" aria-label="ordem">{{range .Sorts}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <button type="submit">Filtrar</button>{{if .Text}} <a href="/painel/perguntas/{{.Q.ID}}">limpar</a>{{end}}</form>{{end}}
 {{if .Items}}<div class="tabela"><table>
-<thead><tr>{{if .Extensions}}<th>Extensão</th><th>Navegador</th><th>Versões</th><th>Observação mais comum</th>{{else}}<th>Resposta</th>{{end}}<th>Máquinas</th><th>Usuários</th></tr></thead>
-<tbody>{{range .Items}}<tr><td class="item-nome"><a href="{{.Href}}">{{.Name}}</a>{{if $.Extensions}}<code class="item-id">{{.Key}}</code>{{end}}</td>{{if $.Extensions}}<td>{{.Sources}}</td><td>{{.Versions}}</td><td class="muted">{{.Note}}</td>{{end}}<td class="num">{{.Machines}}</td><td class="num">{{.Users}}</td></tr>{{end}}</tbody></table></div>
+{{if .Shares}}<thead><tr><th>Compartilhamento</th><th>Tipo</th><th>Permissões mais comuns</th><th>Máquinas</th></tr></thead>
+<tbody>{{range .Items}}<tr><td class="item-nome"><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Sources}}</td><td class="muted">{{.Note}}</td><td class="num">{{.Machines}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<thead><tr>{{if .Extensions}}<th>Extensão</th><th>Navegador</th><th>Versões</th><th>Observação mais comum</th>{{else}}<th>Resposta</th>{{end}}<th>Máquinas</th><th>Usuários</th></tr></thead>
+<tbody>{{range .Items}}<tr><td class="item-nome"><a href="{{.Href}}">{{.Name}}</a>{{if $.Extensions}}<code class="item-id">{{.Key}}</code>{{end}}</td>{{if $.Extensions}}<td>{{.Sources}}</td><td>{{.Versions}}</td><td class="muted">{{.Note}}</td>{{end}}<td class="num">{{.Machines}}</td><td class="num">{{.Users}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{if .Range}}<nav class="paginas" aria-label="páginas"><span class="muted">{{.Range}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>{{end}}
+{{if .Shares}}<p class="muted nota">Clique no nome para ver em quais máquinas, com o caminho e as permissões. Procure por <code>aberto a todos</code> para ver os compartilhamentos que Todos, Usuários autenticados, Usuários do domínio ou Convidados alcançam. As permissões são as do compartilhamento; as da pasta (NTFS) também valem e não entram aqui.</p>{{end}}
 {{if .Extensions}}<p class="muted nota">Clique no nome para ver em quais máquinas e de quais usuários. “Em menos máquinas primeiro” traz para cima o que só uma ou duas pessoas têm. Procure por <code>desenvolvedor</code> para ver as carregadas de uma pasta, sem passar pela loja; por <code>fora da loja</code>, as instaladas por arquivo; por <code>todos os sites</code>, as que leem todas as páginas.</p>{{end}}
 {{else if .Text}}<p class="vazio"><strong>Nada com “{{.Text}}”.</strong> <a href="/painel/perguntas/{{.Q.ID}}">Ver tudo</a>.</p>
 {{else if .Waiting}}<p class="vazio"><strong>Ainda sem achados.</strong> As respostas entram aqui conforme as máquinas respondem.</p>
@@ -2082,11 +2085,13 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <div class="card"><dl class="dados">
 {{if .Extensions}}<dt>ID</dt><dd><code class="quebra">{{.Key}}</code></dd>
 <dt>Conferir na loja</dt><dd>{{if .StoreChrome}}<a href="{{.StoreChrome}}" rel="noopener noreferrer" target="_blank">Chrome Web Store</a> · <a href="{{.StoreEdge}}" rel="noopener noreferrer" target="_blank">Complementos do Edge</a> <span class="muted">(se a página não existir, a extensão não está, ou não está mais, nessa loja)</span>{{else}}<a href="{{.StoreFirefox}}" rel="noopener noreferrer" target="_blank">Complementos do Firefox</a> <span class="muted">(se a página não existir, a extensão não veio da loja da Mozilla)</span>{{end}}</dd>{{end}}
-<dt>Onde</dt><dd>{{.Users}} usuário(s) em {{.Machines}} máquina(s){{if .More}} <span class="muted">(nas {{len .Rows}} primeiras linhas; todas no CSV da pergunta)</span>{{end}}</dd>
+<dt>Onde</dt><dd>{{if .Shares}}{{.Machines}} máquina(s){{else}}{{.Users}} usuário(s) em {{.Machines}} máquina(s){{end}}{{if .More}} <span class="muted">(nas {{len .Rows}} primeiras linhas; todas no CSV da pergunta)</span>{{end}}</dd>
 </dl></div>
 <div class="card"><div class="tabela"><table>
-<thead><tr><th>Máquina</th><th>Usuário</th>{{if .Extensions}}<th>Navegador</th><th>Perfil</th><th>Versão</th><th>Observação</th>{{else}}<th>Caminho</th><th>Detalhe</th>{{end}}</tr></thead>
-<tbody>{{range .Rows}}<tr><td class="nowrap"><a href="/painel/maquinas/{{.ID}}">{{.Machine}}</a></td><td>{{.User}}</td>{{if $.Extensions}}<td>{{.Source}}</td><td>{{.Where}}</td><td>{{.Version}}</td><td class="muted">{{.Note}}</td>{{else}}<td><code class="quebra">{{.Where}}</code></td><td class="muted">{{.Note}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .Shares}}<thead><tr><th>Máquina</th><th>Caminho</th><th>Tipo</th><th>Permissões</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td class="nowrap"><a href="/painel/maquinas/{{.ID}}">{{.Machine}}</a></td><td><code class="quebra">{{.Where}}</code></td><td>{{.Source}}</td><td class="muted">{{.Note}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<thead><tr><th>Máquina</th><th>Usuário</th>{{if .Extensions}}<th>Navegador</th><th>Perfil</th><th>Versão</th><th>Observação</th>{{else}}<th>Caminho</th><th>Detalhe</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}<tr><td class="nowrap"><a href="/painel/maquinas/{{.ID}}">{{.Machine}}</a></td><td>{{.User}}</td>{{if $.Extensions}}<td>{{.Source}}</td><td>{{.Where}}</td><td>{{.Version}}</td><td class="muted">{{.Note}}</td>{{else}}<td><code class="quebra">{{.Where}}</code></td><td class="muted">{{.Note}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
 {{if .More}}<p class="muted">e mais {{.More}} linha(s): <a href="/painel/perguntas/{{.Q.ID}}/csv">baixe o CSV</a> da pergunta.</p>{{end}}</div>
 {{template "fim"}}{{end}}
 

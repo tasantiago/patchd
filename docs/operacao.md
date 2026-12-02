@@ -954,6 +954,7 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
 | Serviço | `Spooler` (Linux: a unidade do systemd) | rodando, parado..., com o tipo de início; "não existe" |
 | Registro (Windows) | `HKLM\...` e o nome do valor | o valor; "chave não existe", "valor não existe" |
 | Programa | um pedaço do nome | as versões instaladas, ou "não instalado" |
+| **Pastas compartilhadas** (Windows) | vazio (todas), ou um pedaço do nome ou do caminho | a lista: compartilhamento, caminho, visível ou oculto ($), permissões; sem as administrativas |
 | **Extensões dos navegadores** (cada usuário) | vazio (todas), ou um pedaço do nome ou o ID | a lista: extensão, ID, versão, usuário, navegador, perfil e observações |
 | **Arquivo na pasta do usuário** (cada usuário) | `~/Downloads/x.exe`, `%USERPROFILE%\...`, `%APPDATA%\...`, `%LOCALAPPDATA%\...` | a lista: em quais usuários existe, com versão, tamanho, data e SHA-256 |
 
@@ -966,6 +967,27 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
   "existe (conteúdo oculto)". Só o perfil admin pergunta e vê as respostas; cada pergunta vai para
   a auditoria (`pergunta.criar`).
 - Agente antigo responde "agente sem as perguntas (atualize o agente)".
+
+**Pastas compartilhadas** (desde 02/12/2026, agente do Windows com a capacidade
+`perguntas-compartilhamentos-v1`; os outros ficam de fora da pergunta e aparecem na contagem
+"de fora"). O agente lê os compartilhamentos que alguém criou, em
+`HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Shares`, e as permissões de cada um
+(`Shares\Security`). Não abre os compartilhamentos nem sai da máquina.
+
+- **Fora da lista:** os administrativos que o Windows cria sozinho (`C$`, `D$`, `ADMIN$`,
+  `IPC$`), o `print$` e as impressoras compartilhadas (contadas no detalhe da máquina).
+  Compartilhamentos ocultos criados por alguém (`Projetos$`) entram, marcados "oculto ($)".
+- **Resposta da máquina:** "nenhuma pasta compartilhada", "com pastas compartilhadas" ou **"com
+  pasta aberta a todos com alteração"**: alguma pasta deixa Todos, Usuários autenticados,
+  Usuários, Usuários do domínio, Convidados, Anônimo ou Rede alterar (ou ter controle total).
+  Com o serviço Servidor (`LanmanServer`) parado, o detalhe avisa que nada fica acessível pela
+  rede.
+- **Permissões:** em palavras ("Todos: alteração; Administradores: total"). As contas
+  conhecidas aparecem pelo nome; as outras do domínio, pelo SID (traduzir consultaria o
+  controlador, e o agente não sai da máquina). Sem permissão gravada, vale a padrão do Windows
+  (normalmente Todos: leitura). Procure por `aberto a todos` na tela da pergunta para listar só
+  esses. São as permissões do **compartilhamento**: as da pasta (NTFS) também valem e não entram
+  aqui.
 
 **Perguntas sobre cada usuário da máquina** (desde 15/11/2026, agente com a capacidade
 `perguntas-usuario-v1`). O agente roda como SYSTEM (ou root) e lê a pasta de **todos** os

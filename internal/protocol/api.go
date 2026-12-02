@@ -135,6 +135,9 @@ type WinCacheResponse struct {
 // Os anteriores recusariam o sensor; o servidor não manda a pergunta a eles.
 const CapabilityUserQueries = "perguntas-usuario-v1"
 
+// CapabilityShareQueries: o agente responde a pergunta das pastas compartilhadas (Windows).
+const CapabilityShareQueries = "perguntas-compartilhamentos-v1"
+
 // CapabilityInstallomator: o agente do macOS instala e atualiza programas de terceiros pelo
 // Installomator (o job thirdparty com o instalador "installomator"). Os anteriores recusam o
 // job thirdparty no macOS; o servidor não o manda a eles.

@@ -1,6 +1,7 @@
 // Package sensor responde as perguntas ao parque (jobs.TypeQuery) no agente: um catálogo
-// fechado de leituras (arquivo, processo, serviço, registro, programa e, em cada usuário da
-// máquina, as extensões dos navegadores e um arquivo do perfil: users.go). Nada aqui escreve,
+// fechado de leituras (arquivo, processo, serviço, registro, programa, as pastas compartilhadas
+// (shares.go) e, em cada usuário da máquina, as extensões dos navegadores e um arquivo do
+// perfil: users.go). Nada aqui escreve,
 // executa programa do job ou sai da máquina; o argumento já veio conferido (jobs.QueryParams).
 package sensor
 
@@ -51,6 +52,8 @@ type Sensors struct {
 	Profiles func() ([]Profile, error)
 	// OS: o sistema, para os caminhos dos navegadores ("windows", "linux", "darwin").
 	OS string
+	// Shares: os compartilhamentos da máquina (Windows; shares.go). nil: não se aplica.
+	Shares func() (ShareList, error)
 }
 
 // Answer responde a pergunta.
@@ -71,6 +74,8 @@ func (s Sensors) Answer(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswe
 		a = s.extensions(ctx, p.Arg)
 	case jobs.SensorUserFile:
 		a = s.userFile(ctx, p.Arg)
+	case jobs.SensorShares:
+		a = s.shares(ctx, p.Arg)
 	default:
 		a = jobs.QueryAnswer{Value: "sensor desconhecido"}
 	}
