@@ -23,7 +23,9 @@ func TestNomeDoPrograma(t *testing.T) {
 		"Notepad++ (64-bit x64)":      "Notepad++",
 		"Google Chrome":               "Google Chrome",
 		"PowerShell 7.6.6.0-x64":      "PowerShell",
-		"Java 8 Update 401":           "Java 8 Update 401",
+		"Java 8 Update 401":           "Java 8",
+		"Java 8 Update 351 (64-bit)":  "Java 8",
+		"Windows Update Assistant":    "Windows Update Assistant",
 		"Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.38.33135": "Microsoft Visual C++ 2015-2022 Redistributable",
 		"1.2.3": "1.2.3",
 	} {

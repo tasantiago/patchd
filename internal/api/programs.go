@@ -102,14 +102,18 @@ var (
 	// A versão no nome: "25.2.1.1", "v8.9", "(24.09)", "- 14.38.33135".
 	progVersion = regexp.MustCompile(`(?i)\s*[-–(]?\s*\bv?\d+(\.\d+)+([a-z0-9.+-]*)\)?`)
 	// A arquitetura no nome: "(x64)", "(64-bit)", "(x64 edition)", "(x86 pt-BR)"...
-	progArch   = regexp.MustCompile(`(?i)\s*\((x64|x86|amd64|arm64|64-bit|32-bit|64 bits|32 bits)[^)]*\)`)
+	progArch = regexp.MustCompile(`(?i)\s*\((x64|x86|amd64|arm64|64-bit|32-bit|64 bits|32 bits)[^)]*\)`)
+	// O "Update N" do Java ("Java 8 Update 351"): a atualização é a versão, sem pontos.
+	progUpdate = regexp.MustCompile(`(?i)\s+update\s+\d+\b`)
 	progSpaces = regexp.MustCompile(`\s+`)
 )
 
-// programName: o nome do programa sem a versão e a arquitetura ("7-Zip 24.09 (x64)" → "7-Zip").
+// programName: o nome do programa sem a versão e a arquitetura ("7-Zip 24.09 (x64)" → "7-Zip";
+// "Java 8 Update 351 (64-bit)" → "Java 8").
 // Sem nada que sobre, o nome inteiro.
 func programName(name string) string {
 	n := progArch.ReplaceAllString(name, "")
+	n = progUpdate.ReplaceAllString(n, "")
 	n = progVersion.ReplaceAllString(n, "")
 	n = strings.Trim(progSpaces.ReplaceAllString(n, " "), " -–")
 	if n == "" {

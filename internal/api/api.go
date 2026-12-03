@@ -152,6 +152,9 @@ type Store interface {
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
+	// Programas duplicados (duplicates.go): a triagem das entradas e os pedidos em aberto.
+	SoftwareDuplicates(ctx context.Context, osFamily string) ([]store.SoftwareEntry, error)
+	OpenJobPayloads(ctx context.Context, typ string) (map[string][]string, error)
 	// Aprovação de patches (Aula 13.1).
 	PatchApprovals(ctx context.Context) ([]store.PatchApproval, error)
 	ApprovePatch(ctx context.Context, a store.PatchApproval) (bool, error)
@@ -322,6 +325,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
 	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
 	gate        *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
@@ -420,6 +424,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))    // o mesmo programa mais de uma vez na máquina
+	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
+	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
 	mux.Handle("GET /painel/inventario/programas.csv", a.panelPage(a.programsCSV))
 	mux.Handle("GET /painel/inventario/programa.csv", a.panelPage(a.programCSV))
 	mux.Handle("GET /painel/patch", a.panelPage(a.patchPage))

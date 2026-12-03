@@ -2012,6 +2012,43 @@ de instalação por usuário, as sem desinstalação silenciosa e as de agente a
 com o motivo nas notas do grupo. Sugestão: piloto com a observação de 24 h; conferido, os
 outros grupos.
 
+**Programas duplicados.** **Inventário › Programas duplicados** mostra, por sistema, os programas
+instalados mais de uma vez na mesma máquina: o mesmo programa (o nome sem a versão, como em
+Programas instalados), do mesmo fabricante e da mesma arquitetura. O x64 e o x86 de um programa
+não contam (convivem de propósito, como os Visual C++ Redistributable); quando a arquitetura do
+nome ("(64-bit)") difere da do registro, a coluna mostra as duas. Componentes do sistema e
+atualizações ficam de fora. A lista é do inventário atual de cada máquina, refeita a cada 10
+minutos (e logo depois de um pedido de remoção), com a busca pelo nome ou fabricante e as
+combinações de versões mais comuns.
+
+Na página do programa duplicado, cada máquina mostra o que **fica** (a instalação para a máquina
+toda de versão mais nova; empatando, a de instalação mais recente) e o que **sai**. Uma instalação
+a mais fica, com o motivo ao lado, quando:
+
+- é **por usuário** (o patchd só remove a instalação para a máquina toda);
+- não tem **desinstalação silenciosa** (MSI, `QuietUninstallString` ou Inno Setup);
+- a máquina não tem instalação para a máquina toda para ficar no lugar;
+- o agente é **anterior** à remoção (não anuncia `desinstalar-v1`);
+- já há uma **remoção pedida** para ela, aguardando a máquina.
+
+O administrador (com a chave de jobs no servidor) tem dois botões, só no **Windows**:
+
+- **Remover as marcadas desta página**: as instalações removíveis vêm marcadas; desmarque o que
+  deve ficar;
+- **Remover as N instalação(ões) antiga(s) em todas as máquinas**: todas as removíveis, em todas as
+  páginas. O servidor refaz a lista na hora e só segue se a contagem for a mesma da página (se o
+  parque mudou, pede para conferir de novo).
+
+Cada remoção é um job `desinstalar` por instalação, o mesmo do botão **Remover** (o agente confere
+o nome antes e o job só conclui quando o inventário não mostra mais a entrada), até 2000 por
+pedido. As máquinas indisponíveis ficam de fora e aparecem na contagem do aviso. O pedido fica na
+auditoria (`programa.remover_duplicados`), com quantas remoções foram pedidas. Cuidado com o que
+convive em versões diferentes de propósito (runtimes do .NET, do Java, do Python, SDKs): confira
+na página antes de remover.
+
+Em Programas instalados e nos duplicados, o "Update N" do nome também sai da chave: "Java 8
+Update 351 (64-bit)" e "Java 8 Update 401" são o mesmo programa, "Java 8".
+
 ## Programas de terceiros no Mac, pelo Installomator
 
 No macOS, o patchd instala e atualiza programas de terceiros pelo **Installomator**
