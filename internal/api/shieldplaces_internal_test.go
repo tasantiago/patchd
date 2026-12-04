@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -229,5 +230,160 @@ func TestShieldRankingGeralSemOsAParte(t *testing.T) {
 	}
 	if got, apart := shieldGeneralRanking(b, comps[1:]); len(got) != 4 || len(apart) != 0 {
 		t.Fatalf("sem grupo à parte, o geral é o mesmo: %+v %v", got, apart)
+	}
+}
+
+// O ranking das salas na Central (Ranking.RoomsCentral): as 3 primeiras do andar (ou do prédio)
+// e a sala da pessoa; as outras não aparecem, e a sala menor que o mínimo não entra.
+func TestShieldRankingDasSalasNaCentral(t *testing.T) {
+	st, pool := shieldPG(t)
+	ctx := context.Background()
+	agora := time.Date(2026, 12, 4, 15, 0, 0, 0, time.UTC)
+	inv := agora.Add(-time.Hour)
+	cs := &complianceShield{}
+	// sala → andar (faixa) e quantas máquinas com reinício pendente (fora do selo).
+	salas := []struct {
+		sala, rede string
+		maquinas   int
+		reinicio   int
+	}{
+		{"101", "10.1.1", 2, 0}, {"102", "10.1.1", 2, 1}, {"103", "10.1.1", 2, 1}, {"105", "10.1.1", 2, 2},
+		{"106", "10.1.1", 1, 0}, // menor que o mínimo: fica fora
+		{"201", "10.1.2", 2, 0}, {"202", "10.1.2", 2, 0},
+	}
+	n := 0
+	var tombos []string
+	for _, s := range salas {
+		for i := 0; i < s.maquinas; i++ {
+			n++
+			id, tombo := fmt.Sprintf("m%d", n), fmt.Sprintf("%d", 3000+n)
+			var invID, scanID int64
+			if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at, last_checkin_addr, state) VALUES ($1, $2, $3::inet, '{}')`,
+				id, agora, fmt.Sprintf("%s.%d", s.rede, 10+n)); err != nil {
+				t.Fatal(err)
+			}
+			if err := pool.QueryRow(ctx, `INSERT INTO inventory_reports (machine_id, hash, schema_version, collected_at, hostname, report) VALUES ($1, 'h', 1, $2, $3, '{}') RETURNING id`,
+				id, inv, "EQ"+tombo).Scan(&invID); err != nil {
+				t.Fatal(err)
+			}
+			if err := pool.QueryRow(ctx, `INSERT INTO scan_reports (machine_id, schema_version, scanned_at, reboot_pending, report) VALUES ($1, 1, $2, $3, '{}') RETURNING id`,
+				id, agora, i < s.reinicio).Scan(&scanID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE machines SET current_inventory_id = $2, current_scan_id = $3 WHERE id = $1`, id, invID, scanID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO asset_locations (tombo, building, room) VALUES ($1, 'PREDIO TESTE', $2)`, tombo, s.sala); err != nil {
+				t.Fatal(err)
+			}
+			cs.status = append(cs.status, protocol.ComplianceStatus{MachineID: id, State: "em_dia", InventoryCollectedAt: &inv, Catalog: "x"})
+			tombos = append(tombos, s.sala+":"+id)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO floor_locations (building, spec, name, updated_by) VALUES
+		('PREDIO TESTE', '10.1.1.0/24', '1º andar', 't'), ('PREDIO TESTE', '10.1.2.0/24', '2º andar', 't')`); err != nil {
+		t.Fatal(err)
+	}
+	maquina := func(sala string) string {
+		for _, x := range tombos {
+			if s, id, _ := strings.Cut(x, ":"); s == sala {
+				return id
+			}
+		}
+		t.Fatalf("sem máquina na sala %s", sala)
+		return ""
+	}
+	pol := shield.Default()
+	pol.Enabled = true
+	pol.Ranking.MinGroup, pol.Ranking.MinRoom = 2, 2
+	a := &api{store: st, compliance: cs, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return agora }}
+	salvar := func(modo string) {
+		t.Helper()
+		pol.Ranking.RoomsCentral = modo
+		if err := pol.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.SaveShieldPolicy(ctx, pol, "", "admin"); err != nil {
+			t.Fatal(err)
+		}
+		a.shieldPolicyStale()
+		if err := a.shieldRun(ctx, st, agora); err != nil {
+			t.Fatal(err)
+		}
+	}
+	salas2 := func(id string) *protocol.ShieldPlaceView {
+		t.Helper()
+		v, err := a.shieldView(ctx, st, id, protocol.SelfServiceUser{Account: `EXEMPLO\ana.souza`}, agora)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v.Check(); err != nil {
+			t.Fatal(err)
+		}
+		for i := range v.Places {
+			if v.Places[i].Kind == shield.RankRoom {
+				if i != 0 {
+					t.Errorf("as salas vêm primeiro: %+v", v.Places)
+				}
+				return &v.Places[i]
+			}
+		}
+		return nil
+	}
+	nomes := func(pv *protocol.ShieldPlaceView) string {
+		var out []string
+		for _, r := range pv.Rows {
+			s := fmt.Sprintf("%d:%s", r.Pos, r.Name)
+			if r.Mine {
+				s += "*"
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, " ")
+	}
+
+	// Desligado (o padrão): nenhuma sala na Central.
+	salvar("")
+	if pv := salas2(maquina("105")); pv != nil {
+		t.Fatalf("salas sem a opção: %+v", pv)
+	}
+	r, _ := st.ShieldRankings(ctx, shield.RankRoom, "PREDIO TESTE", 50)
+	andar := map[string]string{}
+	for _, x := range r {
+		andar[x.Label] = x.Floor
+	}
+	if len(r) != 6 || andar["101"] == "" || andar["101"] != andar["105"] || andar["201"] == "" || andar["201"] == andar["101"] {
+		t.Fatalf("salas com o andar: %+v", r)
+	}
+
+	// Do andar: as 3 primeiras do 1º andar e a 105 (4ª de 4); nada do 2º andar.
+	salvar(shield.RoomsOfFloor)
+	pv := salas2(maquina("105"))
+	if pv == nil || nomes(pv) != "1:101 2:102 3:103 4:105*" || pv.Of != 4 || pv.Pos != 4 || pv.Mine != "105" || !strings.HasPrefix(pv.Title, "Salas do seu andar") {
+		t.Fatalf("salas do andar: %+v (%s)", pv, nomes(pv))
+	}
+	// Quem está numa das 3 primeiras vê só as 3.
+	if pv := salas2(maquina("102")); pv == nil || nomes(pv) != "1:101 2:102* 3:103" || pv.Pos != 2 {
+		t.Fatalf("sala no pódio: %+v", pv)
+	}
+	// A sala pequena (106) não entra: a pessoa vê as 3 primeiras do andar, sem posição.
+	if pv := salas2(maquina("106")); pv == nil || nomes(pv) != "1:101 2:102 3:103" || pv.Pos != 0 || pv.Mine != "" {
+		t.Fatalf("sala pequena: %+v", pv)
+	}
+	// O 2º andar tem duas salas: as duas.
+	if pv := salas2(maquina("202")); pv == nil || nomes(pv) != "1:201 2:202*" {
+		t.Fatalf("2º andar: %+v", pv)
+	}
+
+	// Do prédio: as 3 primeiras de todas as salas e a 105 (6ª de 6).
+	salvar(shield.RoomsOfBuilding)
+	pv = salas2(maquina("105"))
+	if pv == nil || nomes(pv) != "1:101 2:201 3:202 6:105*" || pv.Of != 6 || !strings.HasPrefix(pv.Title, "Salas do ") || strings.Contains(pv.Title, "andar") {
+		t.Fatalf("salas do prédio: %+v (%s)", pv, nomes(pv))
+	}
+	// A opção exige o ranking das salas.
+	pol.Ranking.Rooms = false
+	if err := pol.Validate(); err == nil {
+		t.Error("salas na Central sem o ranking das salas")
 	}
 }

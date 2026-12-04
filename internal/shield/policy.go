@@ -210,10 +210,20 @@ type Ranking struct {
 	Floors    bool `json:"floors"`
 	Rooms     bool `json:"rooms"`
 	MinRoom   int  `json:"min_room"`
+	// RoomsCentral: o ranking das salas na Central de quem usa a máquina — as 3 primeiras e a
+	// posição da sala da pessoa; as outras não aparecem. "" não mostra; RoomsOfFloor, as salas
+	// do andar (sem andar, as do prédio); RoomsOfBuilding, as do prédio. Exige Rooms.
+	RoomsCentral string `json:"rooms_central,omitempty"`
 	// FloorNames: o nome de cada faixa de IP como andar ("10.1.2.0/24" → "2º andar"). A
 	// Central nunca mostra a faixa: sem nome, o andar aparece como "Faixa N" do prédio.
 	FloorNames map[string]string `json:"floor_names,omitempty"`
 }
+
+// O ranking das salas na Central (Ranking.RoomsCentral).
+const (
+	RoomsOfFloor    = "andar"
+	RoomsOfBuilding = "predio"
+)
 
 // Notify: os avisos da Central.
 type Notify struct {
@@ -453,6 +463,15 @@ func (p *Policy) Validate() error {
 	}
 	if p.Ranking.MinRoom < 1 || p.Ranking.MinRoom > 1000 {
 		bad("tamanho mínimo da sala no ranking: de 1 a 1.000")
+	}
+	switch p.Ranking.RoomsCentral {
+	case "":
+	case RoomsOfFloor, RoomsOfBuilding:
+		if !p.Ranking.Rooms {
+			bad("o ranking das salas na Central exige o ranking das salas ligado")
+		}
+	default:
+		bad("ranking das salas na Central: escolha não mostrar, do andar ou do prédio")
 	}
 	if len(p.Ranking.FloorNames) > 500 {
 		bad("nomes de andar demais (até 500)")

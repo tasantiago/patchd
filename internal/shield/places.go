@@ -36,6 +36,9 @@ type Rank struct {
 	Key      string // o prédio; prédio + faixa; prédio + sala
 	Building string // o prédio (no prédio, ele mesmo)
 	Name     string // a sala ou a faixa (no prédio, vazio)
+	// Floor (só nas salas): a faixa onde está a maioria das máquinas da sala, nos prédios com
+	// mais de uma faixa (o ranking das salas do andar, na Central); "" sem faixa.
+	Floor    string
 	Machines int
 	Sealed   int
 	Average  float64 // média da pontuação (sem dado vale 0), duas casas
@@ -84,6 +87,7 @@ func PlaceRankings(p *Policy, list []PlaceScore) []Rank {
 		}
 	}
 	floorsOf := map[string]map[string]bool{}
+	roomFloors := map[string]map[string]int{} // sala → faixa → máquinas
 	for _, m := range list {
 		if m.Building == "" {
 			continue
@@ -93,6 +97,13 @@ func PlaceRankings(p *Policy, list []PlaceScore) []Rank {
 		}
 		if p.Ranking.Rooms && m.Room != "" {
 			add(RankRoom, m.Building, m.Room, m)
+			if m.Floor != "" {
+				k := PlaceKey(m.Building, m.Room)
+				if roomFloors[k] == nil {
+					roomFloors[k] = map[string]int{}
+				}
+				roomFloors[k][m.Floor]++
+			}
 		}
 		if m.Floor != "" {
 			if floorsOf[m.Building] == nil {
@@ -118,6 +129,9 @@ func PlaceRankings(p *Policy, list []PlaceScore) []Rank {
 			continue
 		}
 		g.r.Average = float64(int(g.sum/float64(g.r.Machines)*100)) / 100
+		if g.r.Kind == RankRoom && len(floorsOf[g.r.Building]) > 1 {
+			g.r.Floor = mainFloor(roomFloors[g.r.Key])
+		}
 		out = append(out, g.r)
 	}
 	better := func(a, b Rank) int {
@@ -159,4 +173,15 @@ func PlaceRankings(p *Policy, list []PlaceScore) []Rank {
 		}
 	}
 	return out
+}
+
+// mainFloor: a faixa com mais máquinas (no empate, a menor chave, para ser estável).
+func mainFloor(count map[string]int) string {
+	best, n := "", 0
+	for f, c := range count {
+		if c > n || c == n && f < best {
+			best, n = f, c
+		}
+	}
+	return best
 }

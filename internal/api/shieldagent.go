@@ -207,13 +207,14 @@ func shieldMachineView(r shield.Result, at time.Time) *protocol.ShieldMachineVie
 	return m
 }
 
-// shieldPlaceViews: os rankings por lugar para a Central, nesta ordem: o grupo de competição
-// do prédio desta máquina (os prédios do grupo, ou os andares do prédio no grupo por andar) e
-// o ranking geral dos prédios (os 10 primeiros e o desta máquina). O ranking dos andares só vai
-// para a Central pelo grupo por andar, que só existe nos prédios com mais de 3 andares: num
-// prédio pequeno, o andar tem poucas pessoas e o nome dele as identifica (LGPD). O ranking por
-// sala não vai para a Central (o nome de uma sala pequena, como um gabinete, identifica as
-// pessoas). Os dois continuam calculados para o painel do admin.
+// shieldPlaceViews: os rankings por lugar para a Central, nesta ordem: as salas (quando a
+// política pede), o grupo de competição do prédio desta máquina (os prédios do grupo, ou os
+// andares do prédio no grupo por andar) e o ranking geral dos prédios (os 10 primeiros e o
+// desta máquina). O ranking dos andares só vai para a Central pelo grupo por andar, que só
+// existe nos prédios com mais de 3 andares: num prédio pequeno, o andar tem poucas pessoas e o
+// nome dele as identifica (LGPD). O das salas só vai se o admin escolher (Ranking.RoomsCentral)
+// e só com as 3 primeiras e a sala desta máquina: as outras não aparecem, e a sala menor que o
+// mínimo (MinRoom) não entra em ranking nenhum.
 func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.Policy, me shield.Place) ([]protocol.ShieldPlaceView, error) {
 	var out []protocol.ShieldPlaceView
 	view := func(kind, title, mineKey string, list []store.ShieldRank, top int) {
@@ -231,6 +232,9 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 			}
 		}
 		out = append(out, pv)
+	}
+	if err := a.shieldRoomView(ctx, db, pol, me, view); err != nil {
+		return nil, err
 	}
 	var buildings []store.ShieldRank
 	if pol.Ranking.Buildings {
@@ -276,6 +280,44 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 	}
 	view(shield.RankBuilding, "Todos os prédios", myBuilding, general, 10)
 	return out, nil
+}
+
+// shieldRoomView: o ranking das salas do andar (ou do prédio) desta máquina, para a Central: as 3
+// primeiras e a sala desta máquina. No andar, valem as salas que têm nele a maioria das máquinas;
+// sem andar (a sala sem faixa, o prédio de uma faixa só ou um andar com uma sala só), o prédio.
+func (a *api) shieldRoomView(ctx context.Context, db shieldStore, pol *shield.Policy, me shield.Place,
+	view func(kind, title, mineKey string, list []store.ShieldRank, top int)) error {
+	if pol.Ranking.RoomsCentral == "" || !pol.Ranking.Rooms || me.Building == "" {
+		return nil
+	}
+	rooms, err := db.ShieldRankings(ctx, shield.RankRoom, me.Building, 500)
+	if err != nil {
+		return err
+	}
+	mine := ""
+	if me.Room != "" {
+		mine = shield.PlaceKey(me.Building, me.Room)
+	}
+	title := "Salas do " + texto.PlaceName(me.Building)
+	if pol.Ranking.RoomsCentral == shield.RoomsOfFloor {
+		floor := me.Floor
+		for _, r := range rooms {
+			if r.Key == mine {
+				floor = r.Floor // o andar da sala, não o desta máquina
+			}
+		}
+		var same []store.ShieldRank
+		for _, r := range rooms {
+			if floor != "" && r.Floor == floor {
+				same = append(same, r)
+			}
+		}
+		if len(same) >= 2 {
+			rooms, title = same, "Salas do seu andar — "+texto.PlaceName(me.Building)
+		}
+	}
+	view(shield.RankRoom, title, mine, rooms, 3)
+	return nil
 }
 
 // shieldGeneralRanking: o ranking de todos os prédios sem os dos grupos com ranking geral à

@@ -1208,6 +1208,7 @@ func shieldPolicyFrom(r *http.Request, base shield.Policy) (shield.Policy, error
 	p.Ranking.Buildings = r.PostFormValue("rank_predios") == "1"
 	p.Ranking.Floors = r.PostFormValue("rank_andares") == "1"
 	p.Ranking.Rooms = r.PostFormValue("rank_salas") == "1"
+	p.Ranking.RoomsCentral = r.PostFormValue("rank_salas_central")
 	integer("rank_min", &p.Ranking.MinGroup)
 	integer("rank_min_sala", &p.Ranking.MinRoom)
 	p.Notify.Enabled = r.PostFormValue("avisos") == "1"
@@ -1735,7 +1736,9 @@ var _ = template.Must(pages.New("shield-politica").Parse(`{{if not .Admin}}<p cl
 <div><label class="check"><input type="checkbox" name="rank_individual" value="1"{{if .Pol.Ranking.Individual}} checked{{end}}> Ranking individual (nome, XP e sequência)</label></div>
 <div><label class="check"><input type="checkbox" name="rank_predios" value="1"{{if .Pol.Ranking.Buildings}} checked{{end}}> Ranking dos prédios (do patrimônio)</label></div>
 <div><label class="check"><input type="checkbox" name="rank_andares" value="1"{{if .Pol.Ranking.Floors}} checked{{end}}> Ranking dos andares (as faixas de IP, nos prédios com mais de uma) <small class="muted">(na Central, só nos grupos por andar)</small></label></div>
-<div><label class="check"><input type="checkbox" name="rank_salas" value="1"{{if .Pol.Ranking.Rooms}} checked{{end}}> Ranking das salas (do patrimônio) <small class="muted">(só neste painel; não aparece na Central, por privacidade)</small></label></div>
+<div><label class="check"><input type="checkbox" name="rank_salas" value="1"{{if .Pol.Ranking.Rooms}} checked{{end}}> Ranking das salas (do patrimônio)</label></div>
+<div class="campo"><label for="r3">Ranking das salas na Central de software</label><select id="r3" name="rank_salas_central"><option value=""{{if eq .Pol.Ranking.RoomsCentral ""}} selected{{end}}>Não mostrar (só neste painel)</option><option value="andar"{{if eq .Pol.Ranking.RoomsCentral "andar"}} selected{{end}}>As 3 primeiras salas do andar e a sala da pessoa</option><option value="predio"{{if eq .Pol.Ranking.RoomsCentral "predio"}} selected{{end}}>As 3 primeiras salas do prédio e a sala da pessoa</option></select>
+<small class="muted">As outras salas não aparecem. No andar, sem andar conhecido (a sala sem faixa de IP, o prédio de uma faixa só ou o andar com uma sala só), vale o prédio. As salas com menos máquinas que o mínimo abaixo não entram em ranking nenhum: o nome de uma sala pequena, como um gabinete, identifica as pessoas.</small></div>
 <div class="campo"><label for="r2">Tamanho mínimo da sala no ranking</label><input id="r2" name="rank_min_sala" type="number" value="{{.Pol.Ranking.MinRoom}}"></div>
 <div class="campo"><label for="r1">Tamanho mínimo do grupo, do prédio e do andar no ranking</label><input id="r1" name="rank_min" type="number" value="{{.Pol.Ranking.MinGroup}}"></div>
 <div><label class="check"><input type="checkbox" name="avisos" value="1"{{if .Pol.Notify.Enabled}} checked{{end}}> Avisos do Shield perto do relógio</label></div>

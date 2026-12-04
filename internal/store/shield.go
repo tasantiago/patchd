@@ -1107,9 +1107,9 @@ func (p *Postgres) ReplaceShieldRankings(ctx context.Context, list []ShieldRank)
 		}
 		b := &pgx.Batch{}
 		for _, r := range list {
-			b.Queue(`INSERT INTO shield_rankings (kind, key, building, name, label, machines, sealed, average, pos, overall, of_total)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, r.Kind, clip(r.Key, 500), clip(r.Building, 200), clip(r.Name, 200), clip(r.Label, 200),
-				r.Machines, r.Sealed, r.Average, r.Pos, r.Overall, r.Of)
+			b.Queue(`INSERT INTO shield_rankings (kind, key, building, name, label, machines, sealed, average, pos, overall, of_total, floor)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, r.Kind, clip(r.Key, 500), clip(r.Building, 200), clip(r.Name, 200), clip(r.Label, 200),
+				r.Machines, r.Sealed, r.Average, r.Pos, r.Overall, r.Of, clip(r.Floor, 200))
 		}
 		return tx.SendBatch(ctx, b).Close()
 	})
@@ -1117,14 +1117,14 @@ func (p *Postgres) ReplaceShieldRankings(ctx context.Context, list []ShieldRank)
 
 // ShieldRankings: os lugares de um tipo, na ordem (building vazio: de todos os prédios).
 func (p *Postgres) ShieldRankings(ctx context.Context, kind, building string, limit int) ([]ShieldRank, error) {
-	rows, err := p.pool.Query(ctx, `SELECT kind, key, building, name, label, machines, sealed, average::float8, pos, overall, of_total
+	rows, err := p.pool.Query(ctx, `SELECT kind, key, building, name, label, machines, sealed, average::float8, pos, overall, of_total, floor
 		FROM shield_rankings WHERE kind = $1 AND ($2 = '' OR building = $2) ORDER BY overall LIMIT $3`, kind, building, limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ShieldRank, error) {
 		var x ShieldRank
-		err := r.Scan(&x.Kind, &x.Key, &x.Building, &x.Name, &x.Label, &x.Machines, &x.Sealed, &x.Average, &x.Pos, &x.Overall, &x.Of)
+		err := r.Scan(&x.Kind, &x.Key, &x.Building, &x.Name, &x.Label, &x.Machines, &x.Sealed, &x.Average, &x.Pos, &x.Overall, &x.Of, &x.Floor)
 		return x, err
 	})
 }
@@ -1132,9 +1132,9 @@ func (p *Postgres) ShieldRankings(ctx context.Context, kind, building string, li
 // ShieldRankOf: um lugar (ok falso: não está no ranking, pequeno demais ou sem lugar).
 func (p *Postgres) ShieldRankOf(ctx context.Context, kind, key string) (ShieldRank, bool, error) {
 	var x ShieldRank
-	err := p.pool.QueryRow(ctx, `SELECT kind, key, building, name, label, machines, sealed, average::float8, pos, overall, of_total
+	err := p.pool.QueryRow(ctx, `SELECT kind, key, building, name, label, machines, sealed, average::float8, pos, overall, of_total, floor
 		FROM shield_rankings WHERE kind = $1 AND key = $2`, kind, key).
-		Scan(&x.Kind, &x.Key, &x.Building, &x.Name, &x.Label, &x.Machines, &x.Sealed, &x.Average, &x.Pos, &x.Overall, &x.Of)
+		Scan(&x.Kind, &x.Key, &x.Building, &x.Name, &x.Label, &x.Machines, &x.Sealed, &x.Average, &x.Pos, &x.Overall, &x.Of, &x.Floor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, false, nil
 	}

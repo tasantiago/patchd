@@ -159,9 +159,8 @@ período. A missão não cria job, campanha nem mecanismo paralelo de implantaç
     sem nome, a Central mostra "Faixa N" — **a faixa de IP nunca chega à Central**;
   - **sala**: o `DESALA` do patrimônio, dentro do prédio; mínimo próprio (padrão 3), porque
     sala de 1 ou 2 computadores identifica a pessoa.
-  - A Central mostra os 10 primeiros prédios e o da máquina, e, no prédio dela, os andares e as
-    10 primeiras salas e a dela, com "está em Nº de M". Máquinas sem prédio no patrimônio ficam
-    fora desses rankings; sem dado contam como zero, como nos grupos.
+  - O que a Central mostra está em "O que a Central mostra dos rankings", abaixo. Máquinas sem
+    prédio no patrimônio ficam fora desses rankings; sem dado contam como zero, como nos grupos.
 
 ## 7. Banco (migração 0082)
 
@@ -285,16 +284,25 @@ contam, porque o instalador público ainda entrega a anterior.
 
 A Central mostra, nesta ordem:
 
-1. **O grupo de competição** do prédio da máquina, se ele estiver em um (veja abaixo): os prédios
+1. **As salas**, só se o admin escolher em **Política › Ranking das salas na Central de
+   software** (padrão: não mostrar): as **3 primeiras salas do andar** da pessoa, ou **do
+   prédio**, e a **posição da sala dela** ("Sua sala", Nº de M). As outras salas não aparecem.
+   No andar, cada sala conta no andar onde está a maioria das máquinas dela; sem andar conhecido
+   (a sala sem faixa de IP, o prédio de uma faixa só, ou um andar com uma sala só), valem as
+   salas do prédio. A sala com menos máquinas que o **tamanho mínimo da sala** (padrão 3) não
+   entra em ranking nenhum: quem está nela vê as 3 primeiras, sem posição. Exige o ranking das
+   salas ligado.
+2. **O grupo de competição** do prédio da máquina, se ele estiver em um (veja abaixo): os prédios
    do grupo, com a posição dentro do grupo ("Seu grupo — nome"), ou os andares do prédio, no
    grupo por andar ("Andares do prédio").
-2. **Todos os prédios**: o ranking geral (os 10 primeiros e o da máquina), sem os prédios dos
-   grupos com ranking geral à parte. Quem está num grupo à parte vê só o ranking do grupo.
+3. **Todos os prédios**: o ranking geral (os 10 primeiros e o da máquina), sem os prédios dos
+   grupos com ranking geral à parte. Quem está num grupo à parte vê só o ranking do grupo (e as salas, se escolhidas).
 
 Fora do grupo por andar, a Central **não mostra andares**: num prédio pequeno, o andar tem poucas
-pessoas e o nome dele as identifica (LGPD). O ranking por **sala** fica só no
-painel do admin: o nome de uma sala pequena (um gabinete, por exemplo) identifica quem trabalha
-nela. Os rankings de andar e sala continuam calculados e podem
+pessoas e o nome dele as identifica (LGPD). O ranking por **sala** só vai para a Central na
+forma acima (as 3 primeiras e a da pessoa), e só com a escolha do admin: o nome de uma sala
+pequena (um gabinete, por exemplo) identifica quem trabalha nela, por isso o mínimo da sala vale
+também ali. Os rankings de andar e sala continuam calculados e podem
 ser ligados ou desligados na política. Um ranking com menos de 2 participantes (prédios ou
 andares com o mínimo de máquinas da política) não aparece: disputa de um só não é disputa.
 
