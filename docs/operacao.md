@@ -1945,7 +1945,9 @@ campo):
 - **Só para frente.** Regulariza só quando o aprovado é mais novo que o instalado; com o
   instalado igual ou mais novo, fica "em dia" até a próxima versão aprovada. Nunca rebaixa.
 - **Por cima**, quando a regra diz que o instalador novo assume a instalação antiga (`"regularize":
-  "over"`; hoje, o Chrome: o MSI corporativo absorve o do `.exe`). O job é uma atualização comum.
+  "over"`; hoje, o Chrome: o MSI corporativo absorve o do `.exe`; e o Acrobat de 64 bits: instalado,
+  ele aparece sempre como MSI, e o `.exe` da Adobe é o invólucro desse mesmo MSI). O job é uma
+  atualização comum: se o instalador novo falha, a instalação antiga continua lá.
 - **Remove e instala**, nos outros: o agente baixa e confere o instalador aprovado (SHA-256 e
   assinatura), remove a instalação antiga **em silêncio** — `msiexec /x` com o ProductCode, o
   `QuietUninstallString` que o fabricante registrou, ou o desinstalador do Inno Setup com
@@ -2186,7 +2188,10 @@ Os dois programas "feed" do Windows que o patchd só apontava passam a ter regra
   silencioso `-sfx_nu /sAll /rs /msi`, assinatura exigida: Adobe Inc.). O 64-bit é o aplicativo
   unificado da Adobe: Reader e Acrobat Pro aparecem com o mesmo nome e o mesmo produto MSI. **Antes
   de aprovar para o parque, confira no prédio piloto com uma máquina que tenha o Pro** (licença e
-  versão depois da atualização).
+  versão depois da atualização). Instalado, o Acrobat aparece sempre como MSI (o `.exe` da Adobe
+  instala o MSI dele), então ele cai na regularização: a regra pede **por cima** (`"regularize":
+  "over"`), sem remover a instalação de agora. Antes, a regularização removia o Acrobat e só então
+  instalava; quando o instalador novo falhava (1603), a máquina ficava sem Acrobat.
 - **Python 3.14**, pelo `Python.Python.3.14` (burn, para a máquina: `InstallAllUsers=1`,
   assinatura: Python Software Foundation). O Python do Windows é um bundle (WiX Burn): o plano
   atualiza o bundle com o bundle novo da mesma arquitetura, que sai do nome ("(64-bit)",

@@ -141,3 +141,32 @@ func TestRemoverAntesDeAtualizar(t *testing.T) {
 		t.Errorf("em dia: %+v", d)
 	}
 }
+
+// O Acrobat de 64 bits instalado aparece sempre como MSI (o aplicativo unificado), e o aprovado é
+// o exe da Adobe, que é o invólucro do mesmo MSI. A regularização vai por cima: nada sai antes
+// (remover antes deixava a máquina sem Acrobat quando a instalação nova falhava).
+func TestRegularizacaoDoAcrobatPorCima(t *testing.T) {
+	m, err := thirdparty.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkgs := []store.ThirdPartyPackage{pacote("adobe-acrobat", "26.003.22182", "exe", "x64")}
+	pkgs[0].Size, pkgs[0].Arguments = 1<<20, "-sfx_nu /sAll /rs /msi"
+	pc := "{AC76BA86-1033-FFFF-7760-BC15014EA700}"
+	acrobat := maquina("Adobe Acrobat (64-bit)", "26.003.22110", "Adobe", msi, silencioso(protocol.UninstallMSI), fonte(pc),
+		func(s *protocol.Software) { s.ProductCode = pc })
+	for _, o := range []Options{{Regularize: true}, {Regularize: true, CanReplace: true}} {
+		var d Decision
+		for _, x := range PlanWith([]protocol.Software{acrobat}, m, pkgs, "x64", o) {
+			if x.App.ID == "adobe-acrobat" {
+				d = x
+			}
+		}
+		if d.State != StateUpdate || d.Regularize == nil || !d.Regularize.Over || !strings.Contains(d.Reason, "instala por cima da MSI") {
+			t.Fatalf("%+v: %+v", o, d)
+		}
+		if p, err := JobParams(d); err != nil || p.Replace != nil || p.Installer != "exe" {
+			t.Fatalf("job: %+v %v", p, err)
+		}
+	}
+}
