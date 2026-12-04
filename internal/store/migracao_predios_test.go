@@ -102,3 +102,85 @@ func TestMigracaoDosPrediosComCampanhasAntigas(t *testing.T) {
 		}
 	}
 }
+
+// A 0094 com a política do Shield como o servidor a grava: sem piloto, "pilot_rings" vem null
+// (ou nem vem, ou vem num formato estranho). A migração não pode falhar por isso; a política
+// fica como estava (nenhuma versão nova) e o que não é número de grupo é ignorado.
+func TestMigracao0094ComPilotoSemGrupos(t *testing.T) {
+	for nome, c := range map[string]struct {
+		body   string
+		nova   bool
+		ligado bool
+	}{
+		"null":             {`{"enabled": true, "pilot_rings": null}`, false, true},
+		"sem a chave":      {`{"enabled": true}`, false, true},
+		"lista vazia":      {`{"enabled": true, "pilot_rings": []}`, false, true},
+		"número solto":     {`{"enabled": true, "pilot_rings": 3}`, false, true},
+		"texto":            {`{"enabled": true, "pilot_rings": "3"}`, false, true},
+		"lista com lixo":   {`{"enabled": true, "pilot_rings": ["x", null, {"a": 1}, 3.5]}`, true, false},
+		"lista com grupos": {`{"enabled": true, "pilot_rings": [3, "3", 7]}`, true, true},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			pool := bancoDeTeste(t)
+			ctx := context.Background()
+			antes := fstest.MapFS{}
+			entries, err := fs.ReadDir(migrationFiles, "migrations")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if e.Name() >= "0094" {
+					continue
+				}
+				b, _ := fs.ReadFile(migrationFiles, path.Join("migrations", e.Name()))
+				antes["m/"+e.Name()] = &fstest.MapFile{Data: b}
+			}
+			if err := migrate(ctx, pool, silencioso(), antes, "m"); err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range []string{
+				`INSERT INTO buildings (name) VALUES ('PREDIO TESTE')`,
+				`INSERT INTO building_rings (building, ring, updated_by) VALUES ('PREDIO TESTE', 3, 't')`,
+				`INSERT INTO shield_policies (body, created_by) VALUES ('` + c.body + `', 't')`,
+			} {
+				if _, err := pool.Exec(ctx, q); err != nil {
+					t.Fatalf("%s: %v", q, err)
+				}
+			}
+			if err := Migrate(ctx, pool, silencioso()); err != nil {
+				t.Fatal(err)
+			}
+			row, found, err := NewPostgres(pool).ShieldPolicy(ctx)
+			if err != nil || !found || (row.CreatedBy == "migracao-0094") != c.nova {
+				t.Fatalf("política: %s por %s %v %v", row.Body, row.CreatedBy, found, err)
+			}
+			if c.nova {
+				pol, err := shield.Parse(row.Body)
+				if err != nil || pol.Enabled != c.ligado || (c.ligado && len(pol.PilotBuildings) != 1) {
+					t.Fatalf("piloto: %s %v", row.Body, err)
+				}
+			}
+		})
+	}
+}
+
+// O banco que aplicou a primeira versão da 0094 (onde ela passou) sobe com a corrigida; um
+// checksum qualquer continua barrado.
+func TestChecksumDaMigracaoCorrigida(t *testing.T) {
+	pool := bancoDeTeste(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		sum string
+		ok  bool
+	}{{replacedChecksums[94][0], true}, {strings.Repeat("0", 64), false}} {
+		if _, err := pool.Exec(ctx, `UPDATE schema_migrations SET checksum = $1 WHERE version = 94`, c.sum); err != nil {
+			t.Fatal(err)
+		}
+		if err := Migrate(ctx, pool, silencioso()); (err == nil) != c.ok {
+			t.Errorf("checksum %s: %v", c.sum[:8], err)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -27,6 +28,15 @@ const migrationLockID int64 = 7_243_042_001
 
 // migrationName: "0001_inicial.sql" = versão 1, nome "inicial".
 var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.sql$`)
+
+// replacedChecksums: as migrações corrigidas depois de publicadas porque falhavam em algum
+// banco (lá a transação desfez tudo e o servidor não subiu). Onde a versão anterior passou, o
+// resultado dela é o mesmo da corrigida; o banco que a tem segue sem o aviso de "alterada". Só
+// entra aqui a correção que não muda o resultado onde a anterior funcionou.
+var replacedChecksums = map[int][]string{
+	// 0094: falhava com "pilot_rings": null na política do Shield (a política sem piloto).
+	94: {"537d9a1d03212189576dc13ae59ed3ed0e62cdb21c1872054134e4ec14f56f7e"},
+}
 
 type migration struct {
 	version  int
@@ -138,7 +148,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, fsys 
 		if !ok {
 			return fmt.Errorf("o banco tem a migration %d, que este binário não conhece: o servidor é mais antigo que o banco", v)
 		}
-		if m.checksum != sum {
+		if m.checksum != sum && !slices.Contains(replacedChecksums[v], sum) {
 			return fmt.Errorf("a migration %04d_%s foi alterada depois de aplicada (SHA-256 diferente): crie uma migration nova em vez de editar", v, m.name)
 		}
 	}

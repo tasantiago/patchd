@@ -24,6 +24,11 @@ ALTER TABLE campaigns DROP COLUMN rings;
 -- O piloto do Shield: os grupos marcados viram os prédios ligados a eles (building_rings). Se
 -- havia piloto e nenhum prédio corresponde, o Shield é desligado (nunca abre para o parque
 -- inteiro sem o administrador decidir); a nova versão da política fica registrada.
+-- A política sem piloto grava "pilot_rings": null (ou nem tem a chave): nada muda nela. Só a
+-- lista é lida, e dela só os números de grupo; o CASE garante a ordem (o Postgres não promete
+-- avaliar o filtro antes do cast). Corrigida depois de publicada: a primeira versão falhava
+-- com o null ("cannot extract elements from a scalar"); onde ela passou, o resultado é o mesmo
+-- (migrate.go aceita o checksum dela).
 INSERT INTO shield_policies (body, note, created_by)
 SELECT jsonb_set(
            CASE WHEN p.ids = '[]'::jsonb THEN jsonb_set(p.body, '{enabled}', 'false'::jsonb) ELSE p.body END
@@ -36,11 +41,15 @@ SELECT jsonb_set(
   FROM (SELECT sp.body,
                coalesce((SELECT jsonb_agg(DISTINCT b.id ORDER BY b.id)
                            FROM building_rings br JOIN buildings b ON b.name = br.building
-                          WHERE br.ring IN (SELECT jsonb_array_elements_text(sp.body -> 'pilot_rings')::int)),
-                        '[]'::jsonb) AS ids
-          FROM shield_policies sp
+                          WHERE br.ring IN (SELECT CASE WHEN r.v ~ '^[0-9]{1,9}$' THEN r.v::int END
+                                              FROM jsonb_array_elements_text(sp.rings) AS r(v))),
+                        '[]'::jsonb) AS ids,
+               jsonb_array_length(sp.rings) AS n
+          FROM (SELECT body, version,
+                       CASE WHEN jsonb_typeof(body -> 'pilot_rings') = 'array' THEN body -> 'pilot_rings' ELSE '[]'::jsonb END AS rings
+                  FROM shield_policies) sp
          ORDER BY sp.version DESC LIMIT 1) p
- WHERE jsonb_typeof(p.body -> 'pilot_rings') = 'array' AND jsonb_array_length(p.body -> 'pilot_rings') > 0;
+ WHERE p.n > 0;
 
 -- Missões do Shield restritas a um grupo: as que ainda valem são canceladas (o público não se
 -- amplia sozinho para o parque inteiro); as demais só perdem o grupo.
