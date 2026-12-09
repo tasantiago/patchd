@@ -78,18 +78,28 @@ SQL
     echo "a cópia não restaurou no banco temporário" >&2
     exit 1
   fi
-  got="$(pg psql -U patchd -d "$db" -AtX -f - < deploy/contagens.sql)"
+  if ! got="$(pg psql -U patchd -d "$db" -v ON_ERROR_STOP=1 -AtX -f - < deploy/contagens.sql)"; then
+    registra false
+    echo "as contagens não rodaram no banco restaurado (deploy/contagens.sql)" >&2
+    exit 1
+  fi
   echo "== contagens restauradas"
   echo "$got" | tabela
-  if [ -f "$dump.contagens" ]; then
-    if [ "$got" = "$(cat "$dump.contagens")" ]; then
-      echo "confere com as contagens do momento da cópia"
+  if [ -s "$dump.contagens" ]; then
+    # Só os itens que a cópia e a restauração têm em comum: as tabelas mudam com as versões
+    # (contagens.sql), e a cópia de uma versão antiga tem itens que a de agora não conta.
+    comuns="$(LC_ALL=C join -t'|' <(LC_ALL=C sort "$dump.contagens") <(LC_ALL=C sort <<<"$got"))"
+    dif="$(awk -F'|' '$2 != $3' <<<"$comuns")"
+    if [ -n "$comuns" ] && [ -z "$dif" ]; then
+      echo "confere com as contagens do momento da cópia ($(wc -l <<<"$comuns") itens)"
     else
-      echo "DIFERENTE das contagens do momento da cópia:" >&2
-      diff <(cat "$dump.contagens") <(echo "$got") >&2 || true
+      echo "DIFERENTE das contagens do momento da cópia (item|na cópia|restaurado):" >&2
+      printf '%s\n' "${dif:-nenhum item em comum}" >&2
       registra false
       exit 1
     fi
+  else
+    echo "a cópia não tem as contagens do momento dela (as feitas entre a migration 0094 e esta correção saíram vazias): conferida só pela restauração"
   fi
   registra true
   echo "teste concluído e registrado; o banco temporário foi apagado e o banco em uso só ganhou o registro do ensaio"

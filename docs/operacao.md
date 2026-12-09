@@ -118,6 +118,15 @@ Restaura num banco temporário, compara as contagens com as do momento da cópia
 banco temporário. O banco em uso não muda. Uma cópia que nunca foi restaurada não é uma
 cópia.
 
+As contagens (`deploy/contagens.sql`) contam só as tabelas que existem no banco, e o ensaio
+compara só os itens que a cópia e a restauração têm em comum: as tabelas mudam com as versões,
+e a cópia de uma versão antiga continua conferível. As cópias feitas entre a migration 0094 (que
+apagou `maintenance_windows`) e a correção das contagens saíram com o arquivo de contagens
+vazio — o `psql: ERROR: relation "maintenance_windows" does not exist` na saída do
+`backup.sh`. O dump delas está bom (o `backup.sh` o confere antes); o ensaio delas avisa e
+confere só a restauração. Se as contagens falharem de novo, o `backup.sh` avisa e não grava o
+arquivo vazio.
+
 ## Restauração de verdade
 
 ```bash

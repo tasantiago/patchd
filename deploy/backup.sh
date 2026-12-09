@@ -119,8 +119,13 @@ pg rm -f /tmp/patchd-backup.dump
 mv "$tmp" "$DEST/$name"
 trap - EXIT
 (cd "$DEST" && sha256sum "$name" > "$name.sha256")
-# Contagens no momento da cópia, para conferir uma restauração (restaurar.sh --testar).
-pg psql -U patchd -d patchd -AtX -f - < deploy/contagens.sql > "$DEST/$name.contagens"
+# Contagens no momento da cópia, para conferir uma restauração (restaurar.sh --testar). Falhar
+# aqui não desfaz a cópia (já conferida acima), mas avisa: sem o arquivo, o ensaio confere só a
+# restauração. Antes, o erro deixava o arquivo vazio, e o ensaio comparava vazio com vazio.
+if ! pg psql -U patchd -d patchd -v ON_ERROR_STOP=1 -AtX -f - < deploy/contagens.sql > "$DEST/$name.contagens"; then
+  rm -f "$DEST/$name.contagens"
+  echo "aviso: as contagens da cópia falharam (deploy/contagens.sql); a cópia vale, mas o ensaio de restauração não terá com o que comparar" >&2
+fi
 # Registro no banco, para as métricas (Aula 10.3). Falhar aqui não desfaz a cópia.
 bytes="$(stat -c %s "$DEST/$name")"
 if ! pg psql -U patchd -d patchd -v ON_ERROR_STOP=1 -qAtX -v arq="$name" -v bytes="$bytes" -v cif="$encrypt" > /dev/null <<'SQL'
