@@ -11,10 +11,10 @@ import (
 )
 
 // Atualizações do Windows pela Central de software: o usuário instala, quando quiser, o que
-// a TI já aprovou. É o mesmo plano do botão "Instalar" da aba Pendências da máquina
-// (winPlan): só os KBs com CVE aprovada em Patch e pendentes na busca da própria máquina, na
-// fonte da política (WSUS ou Windows Update), com o cache do servidor se o parâmetro incluir a
-// máquina. O job nunca reinicia; o reinício continua sendo o da aba Reinício.
+// a TI já aprovou: os KBs com CVE aprovada em Patch e pendentes na busca da própria máquina.
+// Vêm da fonte da política (WSUS ou Windows Update), do cache do servidor se o parâmetro incluir
+// a máquina, ou, com a fonte reserva ligada, direto da Microsoft quando o WSUS não oferece
+// (selfServiceWinJob). O job nunca reinicia; o reinício continua sendo o da aba Reinício.
 
 // SelfServiceWindowsKey liga e desliga a seção (Configuração › Parâmetros › Autoatendimento).
 const SelfServiceWindowsKey = "PATCHD_SELFSERVICE_WINDOWS"
@@ -52,30 +52,26 @@ func (a *api) selfServiceWindows(ctx context.Context, id string) (*selfservice.W
 	c := winPlan(d.Items, approvals, rep)
 	at := rep.ScannedAt
 	plan := &selfservice.WindowsPlan{State: protocol.SelfServiceWindowsState{Updates: []protocol.SelfServiceWinUpdate{}, Problem: c.Problem, ScanAt: &at}}
-	if c.Problem != "" {
-		return plan, nil
+	cache, err := a.winCacheFor(ctx, id)
+	if err != nil {
+		return nil, err
 	}
+	params, kbs := a.selfServiceWinJob(c, rep, cache)
 	exploited := map[string]bool{}
 	for _, row := range c.Rows {
 		exploited[row.KB] = row.Exploit > 0
-		if row.State == winPending && row.Approved == 0 {
+		// Esperam a TI: as que alguma busca da máquina mostra pendentes e não vão no job — sem
+		// CVE aprovada em Patch, ou aprovadas que nenhuma fonte disponível entrega (o WSUS não
+		// oferece e a fonte reserva da Microsoft está desligada).
+		if !slices.Contains(kbs, row.KB) && missingInScans(rep, row.KB) {
 			plan.State.Waiting++
 		}
-	}
-	kbs := c.Installable
-	if len(kbs) > jobs.MaxWinUpdates {
-		kbs = kbs[:jobs.MaxWinUpdates]
 	}
 	if len(kbs) == 0 {
 		return plan, nil
 	}
-	plan.Params, _, _ = jobs.WinUpdatesForKBs(rep, kbs)
-	if len(plan.Params.Updates) > jobs.MaxWinUpdates {
-		plan.Params.Updates = plan.Params.Updates[:jobs.MaxWinUpdates]
-	}
-	if plan.Params.Cache, err = a.winCacheFor(ctx, id); err != nil {
-		return nil, err
-	}
+	plan.State.Problem = "" // a fonte da política falhou, mas a Microsoft (ou o cache) entrega
+	plan.Params = params
 	for _, kb := range kbs {
 		u := protocol.SelfServiceWinUpdate{KB: kb, Exploited: exploited[kb]}
 		for _, sc := range rep.Scans {
@@ -94,4 +90,89 @@ func (a *api) selfServiceWindows(ctx context.Context, id string) (*selfservice.W
 		plan.State.Updates = append(plan.State.Updates, u)
 	}
 	return plan, nil
+}
+
+// selfServiceWinJob escolhe o job da Central e os KBs dele, entre os aprovados em Patch que
+// alguma busca da máquina mostra pendentes (nunca o que a TI não aprovou):
+//   - pelo cache do servidor, se o parâmetro inclui a máquina (não depende do WSUS);
+//   - pela fonte da política (WSUS), com o que ela oferece; com a reserva ligada e o agente que
+//     sabe, o mesmo job refaz pela Microsoft se o WSUS não entregar na hora;
+//   - pela Microsoft (a fonte reserva, em Parâmetros), quando a política não oferece nenhum
+//     aprovado (o WSUS não aprovou, só o catálogo offline mostra) ou a busca nela falhou.
+//
+// O KB que nenhuma busca mostra pendente (já instalado, aguardando reinício, outro número)
+// não vai: o botão voltaria sempre, sem nada para instalar.
+func (a *api) selfServiceWinJob(c winUpdateCard, rep protocol.PatchScanReport, cache bool) (jobs.WinUpdateParams, []string) {
+	var approved []string
+	for _, row := range c.Rows {
+		if row.Approved > 0 && missingInScans(rep, row.KB) {
+			approved = append(approved, row.KB)
+		}
+	}
+	if len(approved) == 0 {
+		return jobs.WinUpdateParams{}, nil
+	}
+	if cache {
+		p, skip := jobs.CacheWinUpdates(rep, firstKBs(approved))
+		if skip != "" {
+			return jobs.WinUpdateParams{}, nil
+		}
+		return capWinUpdates(p), kbsOfJob(p)
+	}
+	ms := a.microsoftAllowed() && rep.MicrosoftUpdate != nil && rep.MicrosoftUpdate.Available
+	if c.Problem == "" && len(c.Installable) > 0 {
+		kbs := firstKBs(c.Installable)
+		p, _, _ := jobs.WinUpdatesForKBs(rep, kbs)
+		p.Fallback = ms && rep.MicrosoftUpdate.InJob
+		return capWinUpdates(p), kbs
+	}
+	if !ms {
+		return jobs.WinUpdateParams{}, nil
+	}
+	p, skip := jobs.MicrosoftWinUpdates(rep, firstKBs(approved))
+	if skip != "" {
+		return jobs.WinUpdateParams{}, nil
+	}
+	return p, kbsOfJob(p)
+}
+
+// missingInScans: alguma busca do Windows Update da máquina (a da política, a do catálogo
+// offline ou a direta na Microsoft) mostra o KB pendente.
+func missingInScans(rep protocol.PatchScanReport, kb string) bool {
+	for _, s := range rep.Scans {
+		if !strings.HasPrefix(s.Source, "wua-") {
+			continue
+		}
+		for _, m := range s.Missing {
+			if slices.Contains(m.KBs, kb) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func firstKBs(kbs []string) []string {
+	if len(kbs) > jobs.MaxWinUpdates {
+		return kbs[:jobs.MaxWinUpdates]
+	}
+	return kbs
+}
+
+func capWinUpdates(p jobs.WinUpdateParams) jobs.WinUpdateParams {
+	if len(p.Updates) > jobs.MaxWinUpdates {
+		p.Updates = p.Updates[:jobs.MaxWinUpdates]
+	}
+	return p
+}
+
+// kbsOfJob: os KBs do job, na ordem, sem repetir.
+func kbsOfJob(p jobs.WinUpdateParams) []string {
+	var out []string
+	for _, u := range p.Updates {
+		if !slices.Contains(out, u.KB) {
+			out = append(out, u.KB)
+		}
+	}
+	return out
 }

@@ -2484,11 +2484,29 @@ mostra pendentes — o mesmo plano do botão "Instalar" da aba Pendências da m�
 - **O que aparece:** cada KB com o título que o Windows Update deu, "pede reinício" quando a
   atualização exige, e "corrige falha já explorada" quando corrige CVE com exploração conhecida.
   Sem nada liberado: "N atualização(ões) aguardam a liberação da equipe de TI", ou "O Windows
-  está em dia". Busca com falha: só a TI instala, até a próxima busca boa.
+  está em dia". Contam como "aguardam a TI" os KBs que **alguma busca** do computador mostra
+  pendentes (a da política, a do catálogo offline ou a direta na Microsoft) e que não vão no
+  botão: sem CVE aprovada em Patch, ou aprovados que nenhuma fonte disponível entrega (o WSUS não
+  oferece e a fonte reserva está desligada). Antes, o KB que só o catálogo offline mostrava não
+  contava, e a Central dizia "em dia" com o computador pendente no Shield. "Em dia" só quando
+  nenhuma busca mostra KB pendente. Busca com falha na política e sem a Microsoft: só a TI
+  instala, até a próxima busca boa.
 - **O botão** cria o job `windows_update` em nome do usuário (`autoatendimento: DOMINIO\usuario`),
-  com até 20 KBs, da fonte da política da máquina (WSUS ou Windows Update) e com o cache do
-  servidor quando o parâmetro do cache inclui a máquina. O servidor refaz o plano na hora: o app
-  só pede. Com um `windows_update` já em aberto (de campanha, do painel ou de outro usuário), o
+  com até 20 KBs aprovados, de onde dá:
+  - **pelo cache do servidor**, quando o parâmetro do cache inclui a máquina (não depende do
+    WSUS: o que só o catálogo offline mostra também vai);
+  - **pela fonte da política** (WSUS ou Windows Update), com o que ela oferece; com a fonte
+    reserva ligada e o agente que sabe, o mesmo job refaz pela Microsoft se o WSUS não entregar
+    na hora;
+  - **direto da Microsoft**, com a **fonte reserva** ligada (Configuração › Parâmetros › Agentes ›
+    Fonte reserva do Windows) e a máquina permitindo (sem a GPO que bloqueia), quando a
+    política não oferece nenhum KB aprovado (o WSUS não aprovou: "só no catálogo offline") ou a
+    busca nela falhou. Continua saindo só o que a TI aprovou em Patch; muda de onde o arquivo
+    vem, e o tráfego vai para a internet.
+
+  O KB que nenhuma busca mostra pendente (já instalado, aguardando reinício, ou com outro
+  número na fonte) não vai: o botão voltaria sempre, sem nada a instalar. O servidor refaz o
+  plano na hora: o app só pede. Com um `windows_update` já em aberto (de campanha, do painel ou de outro usuário), o
   pedido espera. Vai para a auditoria como `autoatendimento.pedido` e aparece em Meus pedidos.
 - **Reinício:** o job nunca reinicia. Quando a atualização pede, o usuário escolhe a hora na aba
   **Reinício**, como já era.
