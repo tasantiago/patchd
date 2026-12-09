@@ -34,8 +34,11 @@ type Agent struct {
 	// Update recebe a versão oferecida no check-in (Aula 5.4); nil: o agente não se atualiza.
 	Update func(ctx context.Context, version string)
 	// OfflineCatalog recebe o catálogo offline anunciado no check-in (Aula 6.6), antes da
-	// busca: uma busca devida neste ciclo já usa o arquivo novo. nil: anúncio ignorado.
-	OfflineCatalog func(ctx context.Context, adv protocol.OfflineCatalog)
+	// busca: uma busca devida neste ciclo já usa o arquivo novo. Devolve true quando um
+	// catálogo novo ficou pronto: a busca sai neste ciclo, sem esperar as 24 h (na Patch
+	// Tuesday, a busca da véspera não mostra a atualização do mês, e a Central não a oferece
+	// até a busca seguinte). nil: anúncio ignorado.
+	OfflineCatalog func(ctx context.Context, adv protocol.OfflineCatalog) bool
 	// MicrosoftFallback recebe, a cada check-in, se a fonte reserva do Windows (a Microsoft)
 	// está ligada no servidor; a busca seguinte usa. Nil: ignora.
 	MicrosoftFallback func(enabled bool)
@@ -414,9 +417,13 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		a.MicrosoftFallback(resp.WinUpdateMicrosoft)
 	}
 	if resp.OfflineCatalog != nil && a.OfflineCatalog != nil {
-		a.OfflineCatalog(ctx, *resp.OfflineCatalog)
+		fresh := a.OfflineCatalog(ctx, *resp.OfflineCatalog)
 		if ctx.Err() != nil {
 			return outcomeTransient
+		}
+		if fresh && a.now().Before(state.NextScanAt) {
+			a.Logger.Info("catálogo offline novo: a busca de atualizações sai neste ciclo", "busca_prevista", state.NextScanAt)
+			state.NextScanAt = a.now().UTC()
 		}
 	}
 

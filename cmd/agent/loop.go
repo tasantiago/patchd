@@ -205,10 +205,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {
-		ag.OfflineCatalog = func(ctx context.Context, adv protocol.OfflineCatalog) {
+		ag.OfflineCatalog = func(ctx context.Context, adv protocol.OfflineCatalog) bool {
+			before := cab.Path()
 			if err := cab.Sync(ctx, adv); err != nil && ctx.Err() == nil {
 				logger.Warn("catálogo offline", "error", err)
 			}
+			after := cab.Path()
+			return after != "" && after != before
 		}
 	}
 	if rc := newRepoConfig(); rc != nil {

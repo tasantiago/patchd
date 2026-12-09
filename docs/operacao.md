@@ -2491,6 +2491,11 @@ mostra pendentes — o mesmo plano do botão "Instalar" da aba Pendências da m�
   contava, e a Central dizia "em dia" com o computador pendente no Shield. "Em dia" só quando
   nenhuma busca mostra KB pendente. Busca com falha na política e sem a Microsoft: só a TI
   instala, até a próxima busca boa.
+- **Patch Tuesday:** a avaliação do patchd vê o mês novo assim que o catálogo da Microsoft
+  muda, mas a Central oferece o que a **busca da máquina** mostra. O agente refaz a busca assim
+  que recebe o catálogo offline novo do servidor, sem esperar as 24 h da busca anterior (agente
+  desta versão em diante; o anterior espera a busca diária). Para uma máquina na hora, peça uma
+  nova busca na página dela.
 - **O botão** cria o job `windows_update` em nome do usuário (`autoatendimento: DOMINIO\usuario`),
   com até 20 KBs aprovados, de onde dá:
   - **pelo cache do servidor**, quando o parâmetro do cache inclui a máquina (não depende do

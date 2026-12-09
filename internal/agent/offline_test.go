@@ -271,11 +271,12 @@ func TestCheckInEntregaOCatalogoAntesDaBusca(t *testing.T) {
 	var buscas atomic.Int32
 	a := agenteDeTeste(t, srv, cred, &buscas, io.Discard)
 	var ordem []string
-	a.OfflineCatalog = func(_ context.Context, got protocol.OfflineCatalog) {
+	a.OfflineCatalog = func(_ context.Context, got protocol.OfflineCatalog) bool {
 		if got.SHA256 != adv.SHA256 {
 			t.Errorf("anúncio: %+v", got)
 		}
 		ordem = append(ordem, "catálogo")
+		return false
 	}
 	scan := a.Scan
 	a.Scan = func(ctx context.Context) protocol.PatchScanReport {
@@ -287,5 +288,34 @@ func TestCheckInEntregaOCatalogoAntesDaBusca(t *testing.T) {
 	}
 	if strings.Join(ordem, ",") != "catálogo,busca" {
 		t.Errorf("ordem: %v", ordem)
+	}
+}
+
+// Catálogo offline novo (a Patch Tuesday): a busca sai no mesmo ciclo, sem esperar as 24 h da
+// anterior; o mesmo catálogo de sempre não antecipa nada.
+func TestCatalogoNovoAntecipaABusca(t *testing.T) {
+	dir, c := t.TempDir(), &conteudo{}
+	srv, _, cred := novoServidor(t, api.WithContent(dir, c))
+	publica(t, dir, c, catalogo(1000, "MICROSOFT"))
+	var buscas atomic.Int32
+	a := agenteDeTeste(t, srv, cred, &buscas, io.Discard)
+	novo := false
+	a.OfflineCatalog = func(context.Context, protocol.OfflineCatalog) bool { return novo }
+	ctx := context.Background()
+	if out := a.CheckIn(ctx); out != outcomeOK || buscas.Load() != 1 {
+		t.Fatalf("primeiro ciclo: %v, %d busca(s)", out, buscas.Load())
+	}
+	// Uma hora depois, o mesmo catálogo: a busca espera as 24 h.
+	if out := a.CheckIn(ctx); out != outcomeOK || buscas.Load() != 1 {
+		t.Fatalf("mesmo catálogo: %v, %d busca(s)", out, buscas.Load())
+	}
+	// Chegou o catálogo novo: busca agora, e a próxima volta a ser daqui a 24 h.
+	novo = true
+	if out := a.CheckIn(ctx); out != outcomeOK || buscas.Load() != 2 {
+		t.Fatalf("catálogo novo: %v, %d busca(s)", out, buscas.Load())
+	}
+	novo = false
+	if out := a.CheckIn(ctx); out != outcomeOK || buscas.Load() != 2 {
+		t.Fatalf("depois do catálogo novo: %v, %d busca(s)", out, buscas.Load())
 	}
 }
