@@ -66,6 +66,16 @@ Para acompanhar a proteção pela **Trend Vision One**, use **Proteção → Ant
 As listas de equipamentos sem proteção identificada, com serviços parados e de maior risco
 têm filtros e exportação CSV de todos os resultados. Consulte [a configuração e os critérios dos relatórios](docs/visionone.md).
 
+Para o **acesso remoto** há dois caminhos, os dois desligados por padrão:
+
+- o **RustDesk** com servidor próprio: vídeo fluido, e senha temporária para máquina sem ninguém
+  na frente ([docs/acesso-remoto.md](docs/acesso-remoto.md));
+- a **Tela remota** do próprio patchd, em máquinas Windows: o admin vê, ou vê e controla, a tela
+  pelo painel, sem instalar nada e sempre com o aceite de quem está na máquina
+  ([docs/tela-remota.md](docs/tela-remota.md)).
+
+Os dois ficam na auditoria.
+
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
 
 | Área | O que se pretende gerenciar |
