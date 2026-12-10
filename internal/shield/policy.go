@@ -214,6 +214,10 @@ type Ranking struct {
 	// posição da sala da pessoa; as outras não aparecem. "" não mostra; RoomsOfFloor, as salas
 	// do andar (sem andar, as do prédio); RoomsOfBuilding, as do prédio. Exige Rooms.
 	RoomsCentral string `json:"rooms_central,omitempty"`
+	// CompactCentral: nos rankings de prédios e andares da Central, só os 3 primeiros e o lugar
+	// da pessoa (os outros não aparecem), como no das salas. Desligado: como antes (os 10
+	// primeiros prédios; os grupos e os andares inteiros).
+	CompactCentral bool `json:"compact_central,omitempty"`
 	// FloorNames: o nome de cada faixa de IP como andar ("10.1.2.0/24" → "2º andar"). A
 	// Central nunca mostra a faixa: sem nome, o andar aparece como "Faixa N" do prédio.
 	FloorNames map[string]string `json:"floor_names,omitempty"`

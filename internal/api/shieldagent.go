@@ -233,6 +233,13 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 		}
 		out = append(out, pv)
 	}
+	// top: quantos aparecem além do lugar da pessoa (CompactCentral: só os 3 primeiros).
+	top := func(n int) int {
+		if pol.Ranking.CompactCentral {
+			return 3
+		}
+		return n
+	}
 	if err := a.shieldRoomView(ctx, db, pol, me, view); err != nil {
 		return nil, err
 	}
@@ -266,19 +273,19 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 				}
 			}
 			if g.Separate { // o ranking do grupo é o geral destes prédios
-				view(shield.RankBuilding, g.Name, myBuilding, list, 30)
+				view(shield.RankBuilding, g.Name, myBuilding, list, top(30))
 				return out, nil
 			}
-			view(shield.RankBuilding, "Seu grupo — "+g.Name, myBuilding, list, 30)
+			view(shield.RankBuilding, "Seu grupo — "+g.Name, myBuilding, list, top(30))
 		case g.Kind == store.CompetitionFloors && pol.Ranking.Floors && me.Floor != "":
 			list, err := db.ShieldRankings(ctx, shield.RankFloor, me.Building, 500)
 			if err != nil {
 				return nil, err
 			}
-			view(shield.RankFloor, "Andares do "+texto.PlaceName(me.Building), shield.PlaceKey(me.Building, me.Floor), list, 30)
+			view(shield.RankFloor, "Andares do "+texto.PlaceName(me.Building), shield.PlaceKey(me.Building, me.Floor), list, top(30))
 		}
 	}
-	view(shield.RankBuilding, "Todos os prédios", myBuilding, general, 10)
+	view(shield.RankBuilding, "Todos os prédios", myBuilding, general, top(10))
 	return out, nil
 }
 

@@ -22,7 +22,7 @@ sem mudar o protocolo dos agentes nem a assinatura dos jobs.
 | 2 | Aviso por e-mail das ações sensíveis (senha temporária do RustDesk, senha da BIOS revelada, terminal, login de contingência...): tipo novo `seguranca` | segurança | **feito** (fora do padrão: marcar em Parâmetros) |
 | 3 | Limite de senhas temporárias do RustDesk por admin (por hora), contra abuso de uma sessão roubada | segurança | **feito** (5 por hora) |
 | 4 | Acesso remoto na frota: uma página com o RustDesk de todas as máquinas (pronto, não instalado, com erro, senha temporária aberta) | uso | **feito** (Inventário › Acesso remoto) |
-| 5 | Shield: opção de mostrar só as 3 primeiras e o lugar da pessoa também nos rankings de andares e prédios (padrão: como hoje) | uso/privacidade | a fazer |
+| 5 | Shield: opção de mostrar só as 3 primeiras e o lugar da pessoa também nos rankings de andares e prédios (padrão: como hoje) | uso/privacidade | **feito** (desmarcada por padrão) |
 | 6 | Caça a bugs e testes que faltam | qualidade | a fazer |
 | 7 | `RELATORIO-MANHA.md` | — | a fazer |
 

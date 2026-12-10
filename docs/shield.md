@@ -298,6 +298,11 @@ A Central mostra, nesta ordem:
 3. **Todos os prédios**: o ranking geral (os 10 primeiros e o da máquina), sem os prédios dos
    grupos com ranking geral à parte. Quem está num grupo à parte vê só o ranking do grupo (e as salas, se escolhidas).
 
+**Opção "só os 3 primeiros"** (Política › Ranking, desmarcada por padrão): nos rankings de
+prédios e de andares da Central (o grupo e o geral), só os 3 primeiros e o lugar da pessoa
+aparecem, como no das salas; desmarcada, como antes (os 10 primeiros prédios; os grupos e os
+andares inteiros).
+
 Fora do grupo por andar, a Central **não mostra andares**: num prédio pequeno, o andar tem poucas
 pessoas e o nome dele as identifica (LGPD). O ranking por **sala** só vai para a Central na
 forma acima (as 3 primeiras e a da pessoa), e só com a escolha do admin: o nome de uma sala
