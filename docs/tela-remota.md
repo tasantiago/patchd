@@ -66,6 +66,11 @@ A página da sessão não tem script nenhum, e a CSP do painel continua a mesma:
 - **Texto**: um campo que envia o texto digitado de uma vez. **Teclas** (Enter, Tab, Esc, setas,
   Ctrl+C...): um botão para cada uma. **Rolagem**: botões para cima e para baixo.
 
+Um detalhe do MJPEG: o navegador só mostra um quadro quando a parte seguinte começa. Por isso
+o servidor manda o cabeçalho da parte seguinte logo depois de cada quadro, e cada parte termina
+na fronteira (aleatória por conexão), sem `Content-Length`. Assim o quadro aparece na hora, mesmo
+com a tela parada.
+
 Tudo isso foi conferido no Chromium antes de começar, com a CSP do painel (`img-src 'self';
 form-action 'self'`, sem `script-src`): o vídeo toca dentro do botão de imagem, o clique chega
 com as coordenadas certas (também com a imagem rolada) e a página fica onde está.
@@ -130,7 +135,9 @@ clicar e a área de transferência. Para isso, o RustDesk.
   dá cerca de 60 a 150 KB por quadro. Em rede local, 2 a 4 quadros por segundo. Pelo relé,
   menos.
 - **Testado aqui**: o servidor, o visualizador (Chromium), o laço da sessão e o auxiliar com uma
-  tela falsa. **Não testado aqui**: a captura e a injeção de verdade num Windows. Não há
+  tela falsa, de ponta a ponta (`TestTelaRemotaDePontaAPonta`; com
+  `PATCHD_TELA_NAVEGADOR=$PWD/scripts/e2e/tela-navegador.js`, também pelo Chromium, que clica na
+  imagem, aperta Enter e digita). **Não testado aqui**: a captura e a injeção de verdade num Windows. Não há
   Windows neste ambiente, e o código do Windows só foi compilado e analisado.
 
 ## 6. Como ligar

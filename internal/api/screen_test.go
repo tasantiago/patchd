@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,9 +9,10 @@ import (
 	"image/jpeg"
 	"io"
 	"log/slog"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"net/textproto"
 	"net/url"
 	"strings"
 	"testing"
@@ -225,19 +225,16 @@ func TestTelaRemota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ct := resp.Header.Get("Content-Type"); ct != "multipart/x-mixed-replace; boundary=quadro" || resp.Header.Get("Content-Encoding") != "" {
-		t.Fatalf("vídeo: %s %s", ct, resp.Header.Get("Content-Encoding"))
+	mt, mp, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/x-mixed-replace" || !strings.HasPrefix(mp["boundary"], "quadro") || len(mp["boundary"]) != len("quadro")+32 ||
+		resp.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("vídeo: %s %s", resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding"))
 	}
-	rd := bufio.NewReader(resp.Body)
-	if l, _ := rd.ReadString('\n'); l != "--quadro\r\n" {
-		t.Fatalf("vídeo: %q", l)
+	parte, err := multipart.NewReader(resp.Body, mp["boundary"]).NextPart()
+	if err != nil || parte.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("parte do vídeo: %v", err)
 	}
-	mh, err := textproto.NewReader(rd).ReadMIMEHeader()
-	if err != nil || mh.Get("Content-Type") != "image/jpeg" {
-		t.Fatalf("parte do vídeo: %v %v", mh, err)
-	}
-	veio := make([]byte, len(q))
-	if _, err := io.ReadFull(rd, veio); err != nil || !bytes.Equal(veio, q) {
+	if veio, err := io.ReadAll(parte); err != nil || !bytes.Equal(veio, q) {
 		t.Fatalf("o quadro não chegou igual: %v", err)
 	}
 	vcancel()

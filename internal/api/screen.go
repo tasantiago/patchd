@@ -337,12 +337,27 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	if !ok {
 		return
 	}
+	// A fronteira, aleatória por conexão: nenhum JPEG a contém por acaso.
+	boundary, err := tela.NewID()
+	if err != nil {
+		a.internalError(w, r, "tela remota", err)
+		return
+	}
+	boundary = "quadro" + boundary
 	h := w.Header()
-	h.Set("Content-Type", "multipart/x-mixed-replace; boundary=quadro")
+	h.Set("Content-Type", "multipart/x-mixed-replace; boundary="+boundary)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no") // um proxy na frente não segura os quadros
 	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
+	// O cabeçalho de cada parte sai adiantado, logo depois do quadro anterior, e a parte
+	// termina na fronteira seguinte (sem Content-Length): o navegador só mostra um quadro
+	// quando a parte seguinte começa, e com a tela parada a próxima demoraria. Conferido no
+	// Chromium (scripts/e2e/tela-navegador.js).
+	next := "--" + boundary + "\r\nContent-Type: image/jpeg\r\n\r\n"
+	if _, err := io.WriteString(w, next); err != nil {
+		return
+	}
 	_ = rc.Flush()
 	var seq uint64
 	checked := time.Now()
@@ -355,13 +370,10 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		case r.Context().Err() != nil || errors.Is(err, tela.ErrNotFound):
 			return
 		case frame != nil && q > seq:
-			if _, err := fmt.Fprintf(w, "--quadro\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(frame)); err != nil {
-				return
-			}
 			if _, err := w.Write(frame); err != nil {
 				return
 			}
-			if _, err := io.WriteString(w, "\r\n"); err != nil {
+			if _, err := io.WriteString(w, "\r\n"+next); err != nil {
 				return
 			}
 			if err := rc.Flush(); err != nil {
@@ -370,7 +382,6 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 			seq = q
 		}
 		if !open && err == nil {
-			_, _ = io.WriteString(w, "--quadro--\r\n")
 			return
 		}
 		if time.Since(checked) > screenRecheck {
@@ -567,7 +578,7 @@ const screenCSS = `
 .tela-barra{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:.8rem 0}.tela-barra form{margin:0}
 .tela-botoes{border:0;padding:0;margin:.4rem 0;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.tela-botoes legend{float:left;margin-right:.6rem;font-size:.85rem;color:var(--muted)}
 .tela-caixa{overflow:auto;max-height:80vh;border:1px solid var(--borda);border-radius:var(--raio);background:#1b2230}
-.tela-caixa .tela-img{display:block;max-width:none;width:auto;height:auto;padding:0;border:0;border-radius:0;margin:0;cursor:crosshair}
+div.tela-caixa img.tela-img,div.tela-caixa input.tela-img{display:block;max-width:none;width:auto;height:auto;padding:0;border:0;border-radius:0;margin:0;cursor:crosshair}
 .tela-teclas{display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0}.tela-teclas button{padding:.3rem .6rem;font-size:.8rem}
 .tela-texto{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.6rem 0}.tela-texto input{flex:1 1 20rem}
 `
