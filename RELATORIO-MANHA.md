@@ -62,6 +62,9 @@ fluido, arquivos, som e máquina sem ninguém na frente.
 | `fc6f7eb` | **No máximo 10 pedidos por admin por hora**: cada pedido põe uma pergunta na tela de alguém. Também a revisão de segurança, em `docs/tela-remota.md` |
 | `a96eb02` | **Fim visível**: quando a sessão acaba, o vídeo mostra o último quadro escurecido. Sem JavaScript, a imagem antes só congelava. Conferido no Chromium |
 | `830a0aa` | Testes de fuzz do auxiliar (que roda como SYSTEM), das entradas e dos parâmetros do job. Sem achados |
+| `a80e17f` | Botão do **Gerenciador de Tarefas** (Ctrl+Shift+Esc). Também a suíte inteira com o detector de corrida e o PostgreSQL: passou, sem achados |
+| `902bad0` | O README aponta os dois caminhos de acesso remoto (RustDesk e Tela remota) |
+| `121db44` | **Quadro grande com menos qualidade**: acima de 300 KB (uma foto, um vídeo na tela), o JPEG sai de novo com qualidade menor. Se nem assim couber no limite do servidor, sai com metade da largura |
 
 ## Decisões que tomei sem perguntar
 
