@@ -191,3 +191,14 @@ pelo relé"; o técnico, de dentro, acessa como sempre (aceite na tela, ou a sen
 Limites: até cerca de 300 máquinas diferentes pelo relé (o hbbs limita os IDs por IP, e todas
 as de fora chegam pelo mesmo IP do túnel); o técnico fora da rede não acessa por este
 caminho (use a VPN).
+
+## 8. A frota: Inventário › Acesso remoto
+
+Uma página com o RustDesk de todas as máquinas Windows, para achar o que falta sem abrir
+máquina por máquina: indicadores por situação (clicáveis, viram filtro), busca pelo nome ou
+pelo ID do RustDesk, e a lista com a situação, o ID, a rede (dentro, ou fora pelo relé), o
+detalhe e a hora da última conferência. A ordem põe primeiro as **senhas temporárias
+abertas** (alguém com a senha entra sem o aceite na tela até o fim do prazo), depois as
+prontas, as sem RustDesk, as com erro, as que aguardam o agente e as de agente anterior. Cada
+máquina leva ao cartão Acesso remoto dela. Os dois perfis veem; só o admin age (na página da
+máquina).

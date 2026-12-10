@@ -825,7 +825,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{template "fim"}}{{end}}
 
-{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a></nav>{{end}}
+{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
 
 {{define "programas"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Programas instalados</span></h1>

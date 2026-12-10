@@ -251,7 +251,8 @@ type Store interface {
 	PanelSessions(ctx context.Context) ([]store.PanelSessionRow, error)
 	// Trilha de auditoria (Aula 15.13).
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
-	VerifyAuditChain(ctx context.Context) (store.AuditChain, error) // migração 0097: a corrente da trilha
+	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)                        // migração 0097: a corrente da trilha
+	RemoteAccessStates(ctx context.Context) (map[string]protocol.RemoteAccessState, error) // Inventário › Acesso remoto
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
@@ -425,7 +426,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
-	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))    // o mesmo programa mais de uma vez na máquina
+	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
+	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // docs/acesso-remoto.md, seção 8    // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
 	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
 	mux.Handle("GET /painel/inventario/programas.csv", a.panelPage(a.programsCSV))
