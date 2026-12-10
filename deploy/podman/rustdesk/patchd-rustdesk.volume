@@ -1,0 +1,5 @@
+# Volume do RustDesk (docs/acesso-remoto.md): o par de chaves do servidor e o banco de IDs do
+# hbbs. Copiado como está pelo deploy/rustdesk.sh. Perder a chave não perde as máquinas: o
+# servidor gera outra, e a chave nova em Configuração › Parâmetros chega aos agentes no check-in.
+[Volume]
+VolumeName=patchd-rustdesk

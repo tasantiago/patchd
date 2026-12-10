@@ -292,6 +292,7 @@ type linkView struct {
 type machineView struct {
 	Apple                     *ab.Device
 	VisionOne                 *machineVisionOne // o que o Trend Vision One sabe da máquina (visionone.go)
+	Remote                    *remoteView       // acesso remoto pelo RustDesk (remoteaccess.go)
 	MergedRecords, MergedBIOS int
 	pageBase
 	D                                    protocol.ComplianceDetail
@@ -558,6 +559,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Tab == "resumo" {
 		v.VisionOne = a.visionOneOf(r.Context(), id)
+		if v.Remote, err = a.remoteAccessView(r, id, d.OS, v.Admin); err != nil {
+			a.internalError(w, r, "ler o acesso remoto", err)
+			return
+		}
 	}
 	a.render(w, r, http.StatusOK, "maquina", v)
 }
@@ -1511,6 +1516,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 
 {{if eq .Tab "resumo"}}
 {{template "visionone-machine" .VisionOne}}
+{{template "acesso-remoto" .Remote}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">

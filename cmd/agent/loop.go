@@ -28,6 +28,7 @@ import (
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/release"
+	"github.com/tasantiago/patchd/internal/remoteaccess"
 	"github.com/tasantiago/patchd/internal/scriptexec"
 	"github.com/tasantiago/patchd/internal/sensor"
 	"github.com/tasantiago/patchd/internal/shortcuts"
@@ -143,6 +144,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	releaseIDs := keyIDs(release.KeyID, releaseKeys(logger)...)
 	boxPriv, boxKey := machineBox(logger, opts.DataDir)   // Aula 21.3: a caixa desta máquina
 	biosPW := biosRunner(logger, boxPriv, cred.MachineID) // Aula 21.5: nil fora do Windows ou sem a caixa
+	rustDesk := remoteaccess.New()                        // docs/acesso-remoto.md: nil fora do Windows
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -177,6 +179,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.BIOSCopy = biosPW != nil                   // docs/bios-senha.md, seção 9: guarda a cópia no Registro
 			s.BIOSLegacy = biosPW != nil && biosLegacy() // seção 11: o marcador do .bat tem a senha em uso
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
+			s.RemoteAccess = rustDesk.State()            // docs/acesso-remoto.md: o RustDesk desta máquina (nil: nada a informar)
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -201,6 +204,23 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	if runtime.GOOS == "windows" { // as pastas compartilhadas: só o Windows responde
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
+	}
+	// Acesso remoto (docs/acesso-remoto.md): o agente do Windows aponta o RustDesk instalado
+	// para o servidor anunciado, com aprovação na tela, e informa o ID.
+	if rustDesk != nil {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityRemoteAccess)
+		ag.RemoteAccess = func(ctx context.Context, cfg *protocol.RemoteAccess) {
+			before := rustDesk.State()
+			rustDesk.Apply(ctx, cfg)
+			after := rustDesk.State()
+			switch {
+			case after == nil || (before != nil && *before == *after):
+			case after.Error != "":
+				logger.Warn("acesso remoto: RustDesk", "instalado", after.Installed, "configurado", after.Configured, "error", after.Error)
+			case after.Installed && (before == nil || before.ID != after.ID || before.Configured != after.Configured):
+				logger.Info("acesso remoto: RustDesk configurado", "id", after.ID, "servidor", after.Server)
+			}
+		}
 	}
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean

@@ -499,7 +499,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(movedTo("/painel/implantacao"))) // os endereços antigos (eram os grupos de implantação)
 	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/implantacao")))
 	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.adminAction(a.rescanAction)))
-	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
+	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto", a.sameOrigin(a.adminAction(a.remoteAccessAction))) // docs/acesso-remoto.md
+	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction)))            // docs/wake-on-lan.md, Aula 22.2
 	mux.Handle("POST /painel/jobs/{id}/cancelar", a.sameOrigin(a.adminAction(a.cancelJobAction)))
 	mux.Handle("POST /painel/maquinas/{id}/atualizar", a.sameOrigin(a.adminAction(a.updateAction)))
 	mux.Handle("POST /painel/maquinas/{id}/reiniciar", a.sameOrigin(a.adminAction(a.rebootAction)))

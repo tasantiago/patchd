@@ -216,6 +216,9 @@ type CheckinResponse struct {
 	// DesktopShortcuts (desktop.go): os atalhos na área de trabalho de todos os usuários que
 	// o agente do Windows mantém. Agente anterior: ignora o campo.
 	DesktopShortcuts *DesktopShortcuts `json:"desktop_shortcuts,omitempty"`
+	// RemoteAccess (remote.go): o servidor RustDesk que o cliente da máquina deve usar.
+	// Ausente: o servidor não tem o RustDesk configurado. Agente anterior: ignora o campo.
+	RemoteAccess *RemoteAccess `json:"remote_access,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

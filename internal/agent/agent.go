@@ -124,6 +124,10 @@ type Agent struct {
 	// DesktopShortcuts mantém os atalhos na área de trabalho de todos os usuários que o
 	// servidor manda no check-in (só Windows). nil: não mantém.
 	DesktopShortcuts func(ctx context.Context, list protocol.DesktopShortcuts)
+	// RemoteAccess confere o RustDesk da máquina com a configuração do check-in
+	// (docs/acesso-remoto.md); nil na configuração: o servidor não tem o RustDesk. nil: o
+	// agente não mexe no RustDesk (fora do Windows).
+	RemoteAccess func(ctx context.Context, cfg *protocol.RemoteAccess)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
 	// precisa ser o Route.Wrap para o relé valer.
 	Route *Route
@@ -545,6 +549,11 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// instalações e dos scripts, para o programa instalado agora já ganhar o atalho.
 	if resp.DesktopShortcuts != nil && a.DesktopShortcuts != nil {
 		a.DesktopShortcuts(ctx, *resp.DesktopShortcuts)
+	}
+	// Acesso remoto: o RustDesk aponta para o servidor anunciado, com aprovação na tela; o
+	// resultado (e o ID) vai no estado do próximo check-in.
+	if a.RemoteAccess != nil {
+		a.RemoteAccess(ctx, resp.RemoteAccess)
 	}
 
 	// Limpeza de temporários: depois das instalações (os instaladores dos jobs já saíram).

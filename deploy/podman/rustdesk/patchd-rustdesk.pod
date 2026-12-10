@@ -1,0 +1,19 @@
+# Pod do servidor RustDesk (docs/acesso-remoto.md). MODELO: o deploy/rustdesk.sh troca os @…@
+# pelos valores do deploy/.env e grava em ~/.config/containers/systemd/. Separado do pod do
+# patchd: ligar, desligar ou atualizar o RustDesk não mexe no servidor nem no banco.
+#
+# Rede pasta, como o pod do patchd: o hbbs precisa do IP e da porta de verdade de cada
+# cliente para a conexão direta (o "hole punching"); um proxy que trocasse o IP de origem
+# mandaria tudo pelo relé.
+[Unit]
+Description=patchd: RustDesk (hbbs e hbbr)
+
+[Pod]
+PodName=patchd-rustdesk
+Network=pasta
+# 21115: teste do tipo de NAT; 21116 (TCP e UDP): ID e encontro; 21117: relé. As 21118 e 21119
+# (cliente web) ficam de fora.
+PublishPort=@BIND@:21115:21115
+PublishPort=@BIND@:21116:21116
+PublishPort=@BIND@:21116:21116/udp
+PublishPort=@BIND@:21117:21117

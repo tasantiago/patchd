@@ -1,0 +1,24 @@
+# hbbr, o relé do RustDesk (docs/acesso-remoto.md). MODELO do deploy/rustdesk.sh. Sobe depois
+# do hbbs, que cria a chave: com a chave já no volume, o hbbr usa a mesma (sem ela, geraria
+# outra, e os clientes seriam recusados no relé).
+[Unit]
+Description=patchd: RustDesk hbbr (relé)
+Requires=patchd-rustdesk-hbbs.service
+After=patchd-rustdesk-hbbs.service
+
+[Container]
+ContainerName=patchd-rustdesk-hbbr
+Pod=patchd-rustdesk.pod
+Image=@IMAGE@
+Exec=/usr/bin/hbbr
+Volume=patchd-rustdesk.volume:/root
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

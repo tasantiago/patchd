@@ -269,6 +269,40 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(terminalChoices)},
+		{Key: api.RustDeskServerKey, Group: "Acesso remoto", Label: "Servidor RustDesk", Kind: settings.Text,
+			Default: "", Help: "O endereço do servidor RustDesk (o hbbs do deploy/rustdesk.sh) que as máquinas alcançam: o nome ou o IP deste servidor, com a porta só se não for a 21116 (ex.: rustdesk.exemplo.local). Com ele e a chave abaixo, o agente do Windows aponta o RustDesk instalado na máquina para este servidor, liga a aprovação na tela (toda conexão precisa ser aceita por quem está na máquina) e informa o ID; a página da máquina ganha o botão Acesso remoto. Vazio: desligado (o agente não mexe no RustDesk). docs/acesso-remoto.md.",
+			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v == "" {
+					return "", nil
+				}
+				if err := protocol.ValidRustDeskServer(v); err != nil {
+					return "", err
+				}
+				return v, nil
+			}, Show: func(v string) string {
+				if v == "" {
+					return "(vazio: desligado)"
+				}
+				return v
+			}},
+		{Key: api.RustDeskKeyKey, Group: "Acesso remoto", Label: "Chave pública do servidor RustDesk", Kind: settings.Text,
+			Default: "", Help: "O conteúdo do id_ed25519.pub do hbbs (44 caracteres; o deploy/rustdesk.sh mostra). Não é segredo: é a chave que o RustDesk das máquinas e o do técnico conferem para só falar com este servidor.",
+			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v == "" {
+					return "", nil
+				}
+				if err := protocol.ValidRustDeskKey(v); err != nil {
+					return "", err
+				}
+				return v, nil
+			}, Show: func(v string) string {
+				if v == "" {
+					return "(vazio)"
+				}
+				return v
+			}},
 		{Key: "PATCHD_CATALOG_INTERVAL", Group: "Catálogo", Label: "Sincronização automática", Kind: settings.Select, Options: catalogChoices,
 			Default: "6h", Help: "De quanto em quanto tempo o servidor busca as fontes do catálogo (Microsoft, Ubuntu, Fedora, Apple, KEV, terceiros).",
 			Effect: "na hora: a próxima sincronização é recalculada", Check: func(v string) (string, error) {

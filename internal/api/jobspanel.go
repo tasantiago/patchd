@@ -176,6 +176,10 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = "A remoção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "sem-chave":
 		b.Error = "O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE); nada foi criado."
+	case get("erro") == "acesso-desligado":
+		b.Error = "O acesso remoto está desligado: preencha o servidor e a chave do RustDesk em Configuração › Parâmetros › Acesso remoto."
+	case get("erro") == "acesso-indisponivel":
+		b.Error = "O RustDesk desta máquina ainda não está pronto para o acesso (veja o cartão Acesso remoto); nada foi registrado."
 	case get("erro") == "update-aberto" && n > 0:
 		b.Error = fmt.Sprintf("Já existe uma atualização pedida e ainda em aberto para esta máquina (job %d). Espere o resultado ou cancele o job.", n)
 	case get("erro") == "windows-aberto" && n > 0:
