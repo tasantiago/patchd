@@ -152,3 +152,23 @@ func TestTelaRemotaSupervisao(t *testing.T) {
 		t.Fatalf("fim: %+v", fim)
 	}
 }
+
+// Dez pedidos por admin por hora (cada um é uma pergunta na tela de alguém).
+func TestTelaRemotaLimitePorHora(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	h, _, maqs := ambienteTela(t, 1, api.WithJobKey(priv))
+	id := maqs[0].MachineID
+	for i := range 10 {
+		loc := pedeTela(h, sessaoAdmin, id)
+		if !strings.HasPrefix(loc, "/painel/tela/") {
+			t.Fatalf("pedido %d: %s", i+1, loc)
+		}
+		pagina(h, "POST", loc+"/encerrar", sessaoAdmin, url.Values{}) // a pessoa não aceitou; o admin pede de novo
+	}
+	if l := pedeTela(h, sessaoAdmin, id); !strings.Contains(l, "tela-erro=por-hora") {
+		t.Fatalf("décimo primeiro: %s", l)
+	}
+	if b := pagina(h, "GET", "/painel/maquinas/"+id+"?tela-erro=por-hora", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "10 pedidos da Tela remota na última hora") {
+		t.Error("mensagem do limite por hora")
+	}
+}

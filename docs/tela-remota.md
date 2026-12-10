@@ -117,7 +117,7 @@ clicar e a área de transferência. Para isso, o RustDesk.
 | D1 | **Desligada por padrão** (`PATCHD_TELA`, Configuração › Parâmetros) | É acesso novo à tela das pessoas; liga quem decide |
 | D2 | **Aceite na tela, sempre**; sem ninguém logado, não abre | Sem exceção pelo painel. O acesso sem ninguém é o do RustDesk com senha temporária, que já tem regras próprias |
 | D3 | **Só admin**, motivo obrigatório, auditoria antes | Como o terminal |
-| D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo | Contra abuso e engano |
+| D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo, e **dez pedidos por admin por hora** | Contra abuso e engano: cada pedido põe uma pergunta na tela de alguém |
 | D5 | **Só quem abriu vê**: a página, o vídeo e os comandos conferem o dono da sessão | Um link copiado não serve para outro admin |
 | D5b | **Supervisão**: Inventário › Acesso remoto lista as sessões abertas agora (quem, qual máquina, modo, motivo), e qualquer admin encerra uma | Ninguém fica com a tela de alguém sem que os outros possam ver e cortar. O encerramento fica na auditoria (`tela.supervisao_encerrar`) |
 | D6 | **O texto digitado não é registrado** (só a contagem) | Pode ser senha |
@@ -140,6 +140,21 @@ clicar e a área de transferência. Para isso, o RustDesk.
   `PATCHD_TELA_NAVEGADOR=$PWD/scripts/e2e/tela-navegador.js`, também pelo Chromium, que clica na
   imagem, aperta Enter e digita). **Não testado aqui**: a captura e a injeção de verdade num Windows. Não há
   Windows neste ambiente, e o código do Windows só foi compilado e analisado.
+
+### Revisão de segurança (o que ficou anotado)
+
+- **Três camadas no modo ver**: o servidor recusa o clique, o agente não aplica entrada e o
+  auxiliar recusa entrada. Um defeito numa camada não abre o controle.
+- **O vídeo não vai para outro site**: `Cross-Origin-Resource-Policy: same-origin` impede outra
+  página de embutir o vídeo com o cookie do admin. Os comandos passam pela conferência de
+  origem do painel (CSRF).
+- **O quadro é conferido**: o servidor só aceita JPEG com o tamanho informado, e só da máquina
+  dona da sessão.
+- **O aviso na tela é uma janela do SYSTEM** na área de trabalho do usuário, com só um texto e
+  um botão. O Windows (UIPI) barra as mensagens de um processo comum para ela. Mesmo assim,
+  uma versão seguinte pode abrir o aviso num processo à parte, com o token do próprio
+  usuário. Fica anotado como melhoria, não como falha.
+- **A sessão vive na memória**: com o servidor reiniciado, o agente recebe 404 e fecha tudo.
 
 ## 6. Como ligar
 

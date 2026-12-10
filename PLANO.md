@@ -63,4 +63,4 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 |---|---|---|
 | F1 | Testes que faltam na Tela remota: os erros do pedido (limite por admin, máquina ocupada, sem chave de jobs, máquina aposentada), as mensagens do cartão, os rótulos do fim | **feito** |
 | F2 | Supervisão: as sessões da Tela remota abertas agora na página Inventário › Acesso remoto, e qualquer admin pode encerrar uma (auditado) | **feito** |
-| F3 | Revisão de segurança do código novo; anotar o que fica para depois | a fazer |
+| F3 | Revisão de segurança do código novo; anotar o que fica para depois | **feito** (limite de 10 pedidos por hora; notas em docs/tela-remota.md) |

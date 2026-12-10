@@ -43,6 +43,10 @@ const (
 	screenRecheck = 30 * time.Second
 	// screenRefresh: a página se recarrega enquanto espera a máquina (segundos).
 	screenRefresh = 2
+	// screenPerHour: os pedidos de Tela remota por admin numa hora. Cada pedido põe uma
+	// pergunta na tela de alguém: sem limite, uma sessão roubada (ou um engano) encheria a tela
+	// das pessoas de perguntas.
+	screenPerHour = 10
 )
 
 var screenSessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -123,6 +127,8 @@ func screenProblem(code string) string {
 		return fmt.Sprintf("Você já tem %d sessões da Tela remota abertas; encerre uma antes.", tela.PerAdmin)
 	case "auditoria":
 		return "A auditoria não gravou: a sessão não foi aberta."
+	case "por-hora":
+		return fmt.Sprintf("Você já fez %d pedidos da Tela remota na última hora (cada um põe uma pergunta na tela de alguém). Espere um pouco.", screenPerHour)
 	case "indisponivel":
 		return "A máquina não está disponível para pedidos (aposentada ou sem jobs)."
 	}
@@ -173,6 +179,17 @@ func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	}
 	if !slices.Contains(caps, protocol.CapabilityScreen) {
 		http.Redirect(w, r, screenBack(id, "agente"), http.StatusSeeOther)
+		return
+	}
+	recent, err := a.store.AuditEvents(r.Context(), store.AuditFilter{Username: s.Username, Action: "tela.abrir",
+		Since: a.now().Add(-time.Hour), Limit: screenPerHour})
+	if err != nil {
+		a.internalError(w, r, "conferir o limite da tela remota", err)
+		return
+	}
+	if len(recent) >= screenPerHour {
+		a.logger.Warn("tela remota: limite por hora atingido", "username", s.Username, "machine_id", id)
+		http.Redirect(w, r, screenBack(id, "por-hora"), http.StatusSeeOther)
 		return
 	}
 	modeLabel := "só ver"
