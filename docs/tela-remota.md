@@ -132,3 +132,39 @@ clicar e a área de transferência. Para isso, o RustDesk.
 - **Testado aqui**: o servidor, o visualizador (Chromium), o laço da sessão e o auxiliar com uma
   tela falsa. **Não testado aqui**: a captura e a injeção de verdade num Windows. Não há
   Windows neste ambiente, e o código do Windows só foi compilado e analisado.
+
+## 6. Como ligar
+
+1. Atualize o servidor e os agentes do Windows para esta versão. O agente anuncia a
+   capacidade `tela-v1`; o anterior não recebe o job.
+2. Configuração › Parâmetros › Acesso remoto › **Tela remota do patchd**: ligada.
+3. Na página de uma máquina Windows (aba Resumo), cartão **Tela remota**: motivo, modo,
+   duração e largura da imagem. **Pedir para ver a tela**.
+4. A página da sessão espera a máquina (ela se recarrega sozinha). Quando a pessoa aceita, a
+   imagem aparece. No modo controlar:
+   - clique na imagem para clicar na máquina (escolha antes esquerdo, duplo ou direito);
+   - use os botões de tecla e de rolagem;
+   - para digitar, use o campo de texto.
+5. **Encerrar**, na página, ou **Encerrar**, no aviso na tela da máquina, fecham a sessão na
+   hora.
+
+Para que uma máquina nunca aceite a Tela remota, mesmo com o parâmetro ligado, instale o
+agente com `-no-tela`. A opção fica na linha de comando do serviço, como o `-no-terminal`.
+
+## 7. O que conferir numa máquina de laboratório (não testado aqui)
+
+Este ambiente não tem Windows: o código do Windows foi só compilado (amd64, 386 e arm64) e
+analisado. Os testes dele (`device_windows_test.go`) rodam no CI do Windows. Antes de ligar
+para todos, confira numa máquina de laboratório:
+
+- **A pergunta aparece** para quem está logado, por cima das janelas. "Não", ou nenhuma
+  resposta em 1 minuto, recusa o pedido.
+- **A imagem bate com a tela**, inclusive com o zoom do Windows em 125% ou 150% (o auxiliar
+  pede o DPI real).
+- **O clique cai no lugar certo**, também no duplo e no direito. Teclas, combinações
+  (Ctrl+C, Win+R) e acentos digitados no campo de texto chegam certos.
+- **A tela do UAC** aparece e aceita o clique.
+- **O aviso no alto** aparece, e o Encerrar dele fecha a sessão.
+- **Com a máquina bloqueada**, ou sem ninguém logado, a sessão não abre e a página diz o motivo.
+- **Sem processo sobrando**: o `patchd-agent.exe tela-auxiliar` não fica rodando depois do fim
+  da sessão (o Gerenciador de Tarefas mostra).

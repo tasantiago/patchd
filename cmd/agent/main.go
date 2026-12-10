@@ -70,6 +70,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 			return runSelfService(args[1:], stdout, stderr)
 		case "app":
 			return runApp(args[1:], stdout, stderr)
+		case "tela-auxiliar": // a Tela remota (docs/tela-remota.md): só o agente o abre
+			return runScreenHelper(args[1:], os.Stdin, stdout, stderr)
 		}
 	}
 
