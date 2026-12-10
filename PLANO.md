@@ -18,7 +18,7 @@ sem mudar o protocolo dos agentes nem a assinatura dos jobs.
 
 | # | Tarefa | Tipo | Situação |
 |---|---|---|---|
-| 1 | Auditoria à prova de adulteração: cada evento leva o hash do anterior; conferência no painel e na linha de comando | segurança | a fazer |
+| 1 | Auditoria à prova de adulteração: cada evento leva o hash do anterior; conferência no painel e na linha de comando | segurança | **feito** |
 | 2 | Aviso por e-mail das ações sensíveis (senha temporária do RustDesk, senha da BIOS revelada, terminal, login de contingência...): tipo novo `seguranca` | segurança | a fazer |
 | 3 | Limite de senhas temporárias do RustDesk por admin (por hora), contra abuso de uma sessão roubada | segurança | a fazer |
 | 4 | Acesso remoto na frota: uma página com o RustDesk de todas as máquinas (pronto, não instalado, com erro, senha temporária aberta) | uso | a fazer |

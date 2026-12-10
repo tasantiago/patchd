@@ -155,6 +155,12 @@ var auditActions = []struct{ Key, Label string }{
 	{"cli.settings.reset", "Parâmetro restaurado para o .env (terminal)"},
 	{"cli.session.create", "Sessão de varredura aberta (terminal)"}, // Aula 20.4
 	{"cli.session.end", "Sessões de varredura encerradas (terminal)"},
+	// docs/acesso-remoto.md: o RustDesk.
+	{"maquina.acesso_remoto", "Acesso remoto (RustDesk) aberto"},
+	{"maquina.acesso_remoto_senha", "Senha temporária do RustDesk gerada (sem aceite na tela)"},
+	{"maquina.acesso_remoto_encerrar", "Senha temporária do RustDesk encerrada"},
+	// Integridade da trilha (migração 0097).
+	{"auditoria.conferir", "Integridade da auditoria conferida"},
 }
 
 // AuditLabel: o rótulo da ação; a chave quando não há (ação de uma versão mais nova).

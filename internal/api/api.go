@@ -251,6 +251,7 @@ type Store interface {
 	PanelSessions(ctx context.Context) ([]store.PanelSessionRow, error)
 	// Trilha de auditoria (Aula 15.13).
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
+	VerifyAuditChain(ctx context.Context) (store.AuditChain, error) // migração 0097: a corrente da trilha
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
@@ -522,6 +523,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Configuração (Aula 15.2): só admin, inclusive para ver.
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))
+	mux.Handle("POST /painel/configuracao/auditoria/conferir", a.sameOrigin(a.adminAction(a.auditVerifyAction)))
 	mux.Handle("GET /painel/configuracao/agente/arquivo/{name}", a.adminAction(a.agentFile))
 	mux.Handle("GET /painel/configuracao/agente/ca.crt", a.adminAction(a.agentCAFile))
 	mux.Handle("POST /painel/configuracao/agente/token", a.sameOrigin(a.adminAction(a.createTokenAction)))

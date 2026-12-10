@@ -24,6 +24,9 @@ type AuditEvent struct {
 	Detail    string
 	Remote    string
 	RequestID string
+	// PrevHash e Hash (migração 0097): a corrente da trilha. O banco preenche; vazios nos
+	// eventos de antes do encadeamento.
+	PrevHash, Hash string
 }
 
 // Limites dos textos: o evento é um resumo; o detalhe completo, quando houver, está no log
@@ -119,6 +122,15 @@ func (m *Memory) RecordAudit(ctx context.Context, e AuditEvent) error {
 	}
 	m.auditSeq++
 	e.ID = m.auditSeq
+	e.At = e.At.UTC().Truncate(time.Microsecond) // como o banco guarda
+	e.PrevHash = ""
+	for i := len(m.audit) - 1; i >= 0; i-- {
+		if m.audit[i].Hash != "" {
+			e.PrevHash = m.audit[i].Hash
+			break
+		}
+	}
+	e.Hash = AuditHash(e.PrevHash, e)
 	m.audit = append(m.audit, e)
 	return nil
 }

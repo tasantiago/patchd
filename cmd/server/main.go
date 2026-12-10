@@ -406,6 +406,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		logger.Info("retenção: " + describeRetention(retention()) + "; aplicada de hora em hora (patchd-server retention mostra antes)")
 		go retentionLoop(ctx, logger, p, retention, retDeleted)
 	}
+	if pg, ok := st.(*store.Postgres); ok {
+		go auditAnchorLoop(ctx, logger, pg) // migração 0097: a âncora da trilha, fora do banco
+	}
 	if pg, ok := st.(*store.Postgres); ok { // sem banco não há catálogo
 		srcs := newCatalogSources(look)
 		srcs.Rules = tpRules // o programa incluído pelo painel entra na próxima sincronização

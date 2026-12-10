@@ -21,15 +21,20 @@ import (
 // dois ficam no banco e no painel (Aula 15.14).
 
 const auditUsage = `uso: patchd-server audit [-n 50] [-user NOME] [-action AÇÃO|PREFIXO.] [-since 24h]
+       patchd-server audit -verify
 
 Mostra a trilha de auditoria: logins, ações pelo painel e exportações.
   -action patch.aprovar   uma ação
   -action patch.          todas as que começam com "patch."
   -since 168h             só os últimos 7 dias
+  -verify                 confere a corrente da trilha (cada evento leva o hash do anterior):
+                          sai com 0 se íntegra, 1 se quebrada; mostra o último id e hash
+                          para comparar com a âncora do log ("auditoria: âncora")
 `
 
 type auditReader interface {
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
+	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)
 }
 
 func runAudit(args []string, look config.Lookup, stdout, stderr io.Writer) int {
@@ -65,12 +70,27 @@ func auditCommand(ctx context.Context, st auditReader, args []string, now time.T
 	user := fs.String("user", "", "só deste usuário")
 	action := fs.String("action", "", "só desta ação (ou prefixo terminado em ponto)")
 	since := fs.Duration("since", 0, "só dos últimos (ex.: 24h)")
+	verify := fs.Bool("verify", false, "conferir a corrente da trilha")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
 		_, _ = io.WriteString(stderr, auditUsage)
 		return exitConfig
+	}
+	if *verify {
+		c, err := st.VerifyAuditChain(ctx)
+		if err != nil {
+			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
+			return exitRuntime
+		}
+		if !c.OK() {
+			fmt.Fprintf(stdout, "trilha QUEBRADA no evento %d: %s (%d eventos conferidos)\n", c.BrokenID, c.Problem, c.Chained)
+			return exitRuntime
+		}
+		fmt.Fprintf(stdout, "trilha íntegra: %d eventos encadeados (do %d ao %d), %d anteriores ao encadeamento\núltimo: id %d, hash %s\n",
+			c.Chained, c.FirstID, c.LastID, c.Legacy, c.LastID, c.LastHash)
+		return exitOK
 	}
 	if *n < 1 || *n > store.MaxAuditPage || *since < 0 {
 		fmt.Fprintf(stderr, "patchd-server: -n de 1 a %d; -since positivo\n", store.MaxAuditPage)
@@ -104,4 +124,40 @@ func dashIf(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// auditAnchorStore: o último evento encadeado da trilha.
+type auditAnchorStore interface {
+	AuditAnchor(ctx context.Context) (int64, string, error)
+}
+
+// auditAnchorEvery: a âncora vai para o log uma vez por dia (e logo depois de subir).
+const auditAnchorEvery = 24 * time.Hour
+
+// auditAnchorLoop escreve no log do servidor o último id e hash da trilha (migração 0097). O
+// log fica fora do banco (journald, ou o coletor de logs): quem apagar os eventos mais novos
+// do banco não apaga a âncora, e a conferência (patchd-server audit -verify, ou o painel)
+// mostra um último id menor que o da âncora.
+func auditAnchorLoop(ctx context.Context, logger *slog.Logger, st auditAnchorStore) {
+	t := time.NewTimer(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			logAuditAnchor(ctx, logger, st)
+			t.Reset(auditAnchorEvery)
+		}
+	}
+}
+
+func logAuditAnchor(ctx context.Context, logger *slog.Logger, st auditAnchorStore) {
+	id, hash, err := st.AuditAnchor(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		logger.Warn("auditoria: âncora não lida", "error", err)
+	case err == nil && id > 0:
+		logger.Info("auditoria: âncora", "ultimo_id", id, "hash", hash)
+	}
 }

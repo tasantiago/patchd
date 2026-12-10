@@ -703,6 +703,36 @@ expediente; "não deram certo" repetidos num programa pedem olhar o instalador a
 - Painel: Configuração › Auditoria, grupos "Linha de comando" e "Retenção da auditoria";
   terminal: `patchd-server audit -action cli.`.
 
+## Auditoria à prova de adulteração (migração 0097)
+
+Cada evento da trilha leva o hash do anterior (`prev_hash`) e o próprio (`hash`, SHA-256 dos
+campos, cada um com o tamanho na frente). Quem calcula é o próprio PostgreSQL, num gatilho, em
+toda gravação: as do painel, a mesclagem de máquinas e a limpeza da retenção. O gatilho trava
+e só então tira o id, então a ordem dos ids é a ordem da corrente, mesmo com gravações ao
+mesmo tempo.
+
+- **Conferir:** Configuração › Auditoria › **Conferir a integridade** (admin; a conferência
+  também entra na trilha, `auditoria.conferir`), ou `patchd-server audit -verify` (sai com 0
+  se íntegra, 1 se quebrada).
+- **O que aparece:** um evento do meio apagado ("o hash do anterior não bate"), um evento
+  alterado ("o conteúdo não bate com o hash"; o UPDATE já é recusado por gatilho, então isso
+  exige desligar a proteção como dono da tabela) e um evento gravado com o gatilho desligado
+  ("evento sem hash depois do encadeamento").
+- **O que não aparece sozinho:** apagar os eventos **mais novos** não quebra a corrente. Para
+  isso, a **âncora**: uma vez por dia (e um minuto depois de subir), o servidor escreve no log
+  `auditoria: âncora` com o último id e o último hash. O log fica fora do banco (journald, ou o
+  coletor de logs): se a conferência mostrar um último id menor que o de uma âncora, eventos
+  foram apagados do fim.
+- **Retenção:** apagar os mais antigos (a limpeza do prazo) não quebra nada: a corrente começa
+  no primeiro que restou. Os eventos de antes da migração 0097 ficam como "anteriores ao
+  encadeamento", sem hash.
+- **Limite honesto:** quem tem o dono do banco pode refazer a corrente inteira depois de mexer.
+  A proteção é contra apagar e alterar sem deixar rastro com acesso parcial, e a âncora no log
+  é a testemunha de fora. Guarde o log do servidor com a mesma política da trilha.
+- **Trilha quebrada:** guarde a tela da conferência e o log do servidor (as âncoras), compare
+  com a cópia do banco mais recente (`./deploy/restaurar.sh --testar` numa cópia anterior e
+  `audit -verify` nela) para achar quando aconteceu, e trate como incidente de segurança.
+
 ## Arremates da Aula 18.2
 
 - **Usuários conectados no macOS**: o agente lê o `who` (o leitor oficial do utmpx do
