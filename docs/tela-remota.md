@@ -1,0 +1,134 @@
+# Tela remota (a do próprio patchd)
+
+Pedido de 10/12/2026: "analise o projeto do RustDesk, e tente gerar um clone integrado ao
+patchd". Este documento traz a análise do RustDesk, o que dele dá para trazer e o que não dá,
+e o desenho da **Tela remota**: ver e controlar a tela de uma máquina Windows pelo próprio
+painel, sem instalar outro programa e sem servidor novo.
+
+Nenhum valor real (nome de máquina, usuário, endereço) entra aqui.
+
+## 1. O RustDesk, em resumo
+
+O RustDesk é um programa de acesso remoto com servidor próprio, escrito em Rust e com
+interface em Flutter. A licença é **AGPL-3.0**. Os pedaços que importam aqui:
+
+| Peça | O que faz | Onde, no código dele |
+|---|---|---|
+| **hbbs** (encontro) | Registra cada cliente pelo ID, entrega a chave pública e intermedeia o "furo" de NAT (UDP/TCP) para a conexão direta | servidor à parte (`rustdesk-server`) |
+| **hbbr** (relé) | Repassa o tráfego quando a conexão direta não sai | idem |
+| **Captura** (`libs/scrap`) | DXGI Desktop Duplication no Windows (GDI e Magnification como reserva), X11/PipeWire no Linux, Quartz no macOS | `libs/scrap/src/{dxgi,x11,wayland,quartz}` |
+| **Codificação** | VP8/VP9/AV1 por software e H.264/H.265 por hardware, com controle de qualidade conforme a rede | `libs/scrap/src/common/{vpx,aom,hwcodec}.rs`, `src/server/video_qos.rs` |
+| **Entrada** (`libs/enigo`) | Teclado e mouse injetados (SendInput no Windows, uinput/XTest no Linux) | `src/server/input_service.rs` |
+| **Serviço do Windows** | Roda como SYSTEM na sessão 0 e lança um processo **com o token do SYSTEM na sessão do usuário** (`LaunchProcessWin`), o que deixa ver e controlar até a tela do UAC e a de bloqueio | `src/platform/windows.cc` |
+| **Protocolo** | Mensagens protobuf (`hbb_common`): login, vídeo, mouse, teclado, área de transferência, arquivos, áudio, terminal, encaminhamento de porta | `src/server/connection.rs` |
+| **Segurança** | Chave do servidor (ed25519) contra servidor falso, senha permanente/temporária, aceite na tela, 2FA, dispositivos confiáveis, "modo privacidade" (tela preta para quem está na máquina) | `src/auth_2fa.rs`, `src/privacy_mode/` |
+
+### Por que não um "clone" do código
+
+- **Licença.** A AGPL-3.0 exige que um programa que incorpora código AGPL e é usado pela rede
+  publique o próprio código sob a mesma licença. O patchd não tem licença declarada
+  (é fechado). Copiar ou traduzir trechos do RustDesk contaminaria o patchd. **Decisão: nada do
+  código do RustDesk entra aqui.** A Tela remota foi escrita do zero, aproveitando só **ideias
+  de arquitetura** que são de conhecimento geral: o processo do SYSTEM na sessão do usuário, o
+  aceite na tela e a captura com envio só do que mudou.
+- **Tamanho.** O RustDesk tem centenas de milhares de linhas, bibliotecas nativas (libvpx, aom,
+  ffmpeg) e uma interface Flutter. O patchd é Go puro, sem cgo, com um painel sem JavaScript.
+- **O RustDesk já está integrado** (docs/acesso-remoto.md): quem precisa de vídeo fluido, som,
+  arquivos e acesso sem ninguém na frente continua com ele. A Tela remota é o caminho **sem
+  instalar nada**, para o suporte do dia a dia.
+
+## 2. O que a Tela remota é
+
+- **Windows** (as estações). Linux e macOS ficam para depois: o macOS exige a permissão de
+  Gravação de Tela dada à mão em cada máquina, e o Linux depende de X11 ou Wayland.
+- **Pelo próprio painel**, numa página. Não há programa no computador de quem dá suporte.
+- **Pelo caminho que o agente já usa.** O agente fala com o servidor por HTTPS, de dentro
+  para fora, na mesma porta, e também pelo relé fora da rede. Nenhuma porta nova é aberta e
+  nenhuma conexão de entrada chega na estação.
+- **Sempre com o aceite de quem está na máquina.** Sem ninguém logado, não há sessão (para
+  máquina sem ninguém, o RustDesk com a senha temporária).
+- **Ver, ou ver e controlar.** Quem abre escolhe, e o aceite diz qual dos dois.
+- **Imagens, não vídeo.** Quadros JPEG, só quando a tela muda (até cerca de 4 por segundo). É
+  o bastante para suporte (abrir um programa, ler um erro, mudar uma configuração), mas não
+  para vídeo nem jogo.
+
+### O painel continua sem JavaScript
+
+A página da sessão não tem script nenhum, e a CSP do painel continua a mesma:
+
+- **O vídeo** é um `multipart/x-mixed-replace` (MJPEG): o navegador troca a imagem a cada
+  quadro que chega, sozinho.
+- **O clique** usa a imagem como botão de formulário (`<input type="image">`). Clicar nela
+  envia as coordenadas do clique (`t.x`, `t.y`, em pixels da imagem, já contando a rolagem). O
+  servidor responde **204 No Content**: o navegador não sai da página e o vídeo continua.
+- **Botão do mouse** (esquerdo, direito, duplo): botões de opção no mesmo formulário, que
+  ficam marcados entre um clique e outro.
+- **Texto**: um campo que envia o texto digitado de uma vez. **Teclas** (Enter, Tab, Esc, setas,
+  Ctrl+C...): um botão para cada uma. **Rolagem**: botões para cima e para baixo.
+
+Tudo isso foi conferido no Chromium antes de começar, com a CSP do painel (`img-src 'self';
+form-action 'self'`, sem `script-src`): o vídeo toca dentro do botão de imagem, o clique chega
+com as coordenadas certas (também com a imagem rolada) e a página fica onde está.
+
+Não dá para fazer, sem JavaScript: arrastar, segurar uma tecla, o movimento do mouse sem
+clicar e a área de transferência. Para isso, o RustDesk.
+
+## 3. O caminho de uma sessão
+
+1. O admin, na página da máquina, abre o cartão **Tela remota**, informa o **motivo** (de 10 a
+   200 caracteres), o modo (ver, ou ver e controlar) e a duração (15, 30 ou 60 minutos). A
+   auditoria (`tela.abrir`) é gravada **antes**. Se ela falhar, nada sai.
+2. O servidor cria a sessão (na memória do processo) com um identificador aleatório de 128
+   bits e manda um **job assinado `tela`** (a mesma chave dos outros jobs), que vale 5 minutos
+   e leva o identificador, o modo, o prazo, o nome de quem pediu e o motivo. O canal em tempo
+   real acorda o agente.
+3. O agente confere a assinatura e mostra a **pergunta na tela** de quem está logado
+   (`WTSSendMessage`, por cima de tudo): "*admin* quer ver (e controlar) a tela deste
+   computador. Motivo: ... Permitir?". Sem resposta em 60 segundos, a resposta é **não**.
+4. Com o sim, o agente abre um **auxiliar** (o próprio `patchd-agent.exe tela-auxiliar`) com o
+   token do SYSTEM, colocado na sessão do usuário. Só assim dá para ver a tela dele: o serviço
+   roda na sessão 0, que não tem tela. O auxiliar não fala com a rede, só com o agente, por
+   stdin e stdout. Ele captura a tela (GDI), a reduz ao tamanho pedido, injeta o mouse e o
+   teclado (`SendInput`) e mostra o **aviso fixo** de que a tela está sendo vista, com o botão
+   **Encerrar**.
+5. O agente manda cada quadro novo (`POST /api/v1/agent/tela/{sessão}`, JPEG no corpo). A
+   resposta traz os cliques e as teclas pedidos desde o último quadro. Com a tela parada, o
+   agente manda só um "estou aqui", que o servidor segura por até 1 segundo esperando um
+   clique: o clique chega rápido mesmo sem quadro novo.
+6. A sessão termina quando:
+   - o admin clica em **Encerrar**;
+   - quem está na máquina clica em **Encerrar** no aviso;
+   - o prazo acaba;
+   - o agente fica 30 segundos sem falar;
+   - ninguém olha a página por 2 minutos.
+
+   O fim fica na auditoria (`tela.encerrar`), com quanto durou e quantos cliques e teclas
+   houve. **O texto digitado não fica**, porque pode ser uma senha.
+
+## 4. Decisões
+
+| | Decisão | Por quê |
+|---|---|---|
+| D1 | **Desligada por padrão** (`PATCHD_TELA`, Configuração › Parâmetros) | É acesso novo à tela das pessoas; liga quem decide |
+| D2 | **Aceite na tela, sempre**; sem ninguém logado, não abre | Sem exceção pelo painel. O acesso sem ninguém é o do RustDesk com senha temporária, que já tem regras próprias |
+| D3 | **Só admin**, motivo obrigatório, auditoria antes | Como o terminal |
+| D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo | Contra abuso e engano |
+| D5 | **Só quem abriu vê**: a página, o vídeo e os comandos conferem o dono da sessão | Um link copiado não serve para outro admin |
+| D6 | **O texto digitado não é registrado** (só a contagem) | Pode ser senha |
+| D7 | **Nada é gravado**: os quadros ficam só na memória, o último de cada sessão | Gravação é decisão de política; fica para depois, com aviso |
+| D8 | **O protocolo do agente ganhou um job e uma rota** (`tela`, `/api/v1/agent/tela/`) | Necessidade técnica do recurso. A assinatura dos jobs não mudou, e agentes antigos não anunciam a capacidade `tela-v1`, então não recebem o job |
+| D9 | **A sessão vive na memória do processo** | Com dois servidores atrás de um balanceador, o agente e o navegador podem cair em processos diferentes. Hoje o patchd roda num processo só; com mais de um, a Tela remota pede afinidade de sessão no balanceador |
+| D10 | **Nenhum código do RustDesk** | Licença AGPL (seção 1) |
+
+## 5. Limites conhecidos
+
+- **Uma tela**: o monitor principal. Os outros ficam para uma versão seguinte.
+- **A tela do UAC e a de bloqueio**: o auxiliar troca para a área de trabalho ativa antes de
+  cada captura (`OpenInputDesktop`), então elas aparecem. Ctrl+Alt+Del não é enviado (exige
+  `SendSAS` e uma política do Windows).
+- **Desempenho**: GDI e JPEG em Go puro. Uma tela de 1920×1080 reduzida para 1280 de largura
+  dá cerca de 60 a 150 KB por quadro. Em rede local, 2 a 4 quadros por segundo. Pelo relé,
+  menos.
+- **Testado aqui**: o servidor, o visualizador (Chromium), o laço da sessão e o auxiliar com uma
+  tela falsa. **Não testado aqui**: a captura e a injeção de verdade num Windows. Não há
+  Windows neste ambiente, e o código do Windows só foi compilado e analisado.

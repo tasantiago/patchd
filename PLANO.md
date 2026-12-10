@@ -31,3 +31,28 @@ sem mudar o protocolo dos agentes nem a assinatura dos jobs.
 - Branch separado em vez do `main` (acima).
 - Nada que mude o comportamento atual sem opção: o que muda o que as pessoas veem entra
   desligado por padrão (tarefa 5).
+
+# Fase 2 (10/12/2026, à tarde em diante): Tela remota própria
+
+Pedido: "analise o projeto do RustDesk, e tente gerar um clone integrado ao patchd". Mesmas
+regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remota.md`.
+
+| # | Tarefa | Situação |
+|---|---|---|
+| R1 | Análise do RustDesk e desenho (`docs/tela-remota.md`); prova no Chromium do visualizador sem JavaScript | **feito** |
+| R2 | Sessões no servidor (`internal/tela`): quadro, fila de entradas, prazos, limites; job `tela` | a fazer |
+| R3 | Rotas: a do agente (quadro e entradas) e as do painel (abrir, página, vídeo MJPEG, clique, tecla, texto, rolar, encerrar); parâmetro, auditoria, aviso | a fazer |
+| R4 | Agente: o laço da sessão (JPEG, só o que muda), o auxiliar por stdin/stdout, testes com tela falsa | a fazer |
+| R5 | Agente Windows: captura GDI, `SendInput`, aceite (`WTSSendMessage`), auxiliar na sessão do usuário, aviso fixo com Encerrar | a fazer |
+| R6 | Teste ponta a ponta (servidor + agente falso + Chromium) e relatório | a fazer |
+
+## Decisões anotadas (fase 2)
+
+- **Nada do código do RustDesk** (AGPL-3.0; o patchd é fechado): só ideias de arquitetura,
+  escritas do zero em Go.
+- **Sem JavaScript no painel**: o vídeo é MJPEG, o clique é um `<input type="image">` e o
+  servidor responde 204. Conferido no Chromium com a CSP do painel antes de escrever o código.
+- **Desligada por padrão**, aceite na tela sempre, só admin, motivo obrigatório, texto digitado
+  fora da auditoria.
+- O protocolo do agente ganha um job (`tela`) e uma rota: necessidade técnica do recurso, sem
+  mexer na assinatura dos jobs; agente antigo não anuncia a capacidade e não recebe o job.
