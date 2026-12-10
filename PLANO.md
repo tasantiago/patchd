@@ -71,4 +71,4 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 |---|---|---|
 | G1 | A suíte inteira com o detector de corrida (`-race`) e o PostgreSQL | **feito** (sem achados) |
 | G2 | Tela remota: Ctrl+Shift+Esc (Gerenciador de Tarefas) entre as teclas | **feito** |
-| G3 | Conferir o CI das execuções que ficaram na fila e corrigir o que falhar | em andamento (as execuções estavam na fila) |
+| G3 | Conferir o CI das execuções que ficaram na fila e corrigir o que falhar | **feito**: a falha do CI no Windows era um teste antigo instável (TestJanelaDoPredioNoDetalhe, relógio de parede do Windows); corrigido |
