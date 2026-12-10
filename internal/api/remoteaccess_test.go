@@ -296,4 +296,15 @@ func TestSenhaTemporariaEPeloRele(t *testing.T) {
 	if r := pagina(h, "POST", "/painel/maquinas/"+id+"/acesso-remoto/encerrar", sessaoTeste, url.Values{}).Result(); r.StatusCode != http.StatusForbidden {
 		t.Errorf("leitura encerrou: %d", r.StatusCode)
 	}
+
+	// O limite por admin: com 5 senhas na última hora, a sexta é recusada (antes de tudo).
+	for range 4 {
+		_ = st.RecordAudit(ctx, store.AuditEvent{Username: "thyago", Action: "maquina.acesso_remoto_senha", Target: "outra"})
+	}
+	if l := senha(sessaoAdmin, valido).Header.Get("Location"); !strings.Contains(l, "erro=acesso-senha&motivo=limite") {
+		t.Fatalf("limite: %s", l)
+	}
+	if b := pagina(h, "GET", "/painel/maquinas/"+id+"?erro=acesso-senha&motivo=limite", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "senhas temporárias na última hora") {
+		t.Error("mensagem do limite")
+	}
 }

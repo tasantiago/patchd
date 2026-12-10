@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Acesso remoto pelo RustDesk (docs/acesso-remoto.md). O servidor do RustDesk (hbbs e hbbr)
@@ -75,6 +76,10 @@ var unattendedDurations = []int{15, 30, 60, 120, 240}
 
 // unattendedJobTTL: o pedido precisa chegar logo (a janela já está correndo).
 const unattendedJobTTL = 10 * time.Minute
+
+// unattendedPerHour: quantas senhas temporárias um admin gera por hora. Uma sessão roubada não
+// sai abrindo o parque inteiro; o trabalho normal (uma máquina por chamado) não chega perto.
+const unattendedPerHour = 5
 
 // remoteReady: o RustDesk da máquina está no servidor esperado (o de dentro, ou o do relé
 // quando ela está fora da rede), configurado e com ID.
@@ -189,6 +194,8 @@ func remoteUnattendedProblem(code string) string {
 		return "o RustDesk desta máquina não está pronto (veja o cartão)"
 	case "indisponivel":
 		return "a máquina não recebe pedidos agora (aposentada?)"
+	case "limite":
+		return fmt.Sprintf("você já gerou %d senhas temporárias na última hora (o limite por admin); espere, ou peça a outro admin", unattendedPerHour)
 	}
 	return "pedido inválido"
 }
@@ -319,6 +326,17 @@ func (a *api) remoteUnattendedAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	ctx := r.Context()
+	recent, err := a.store.AuditEvents(ctx, store.AuditFilter{Username: s.Username, Action: "maquina.acesso_remoto_senha",
+		Since: a.now().Add(-time.Hour), Limit: unattendedPerHour})
+	if err != nil {
+		a.internalError(w, r, "conferir o limite de senhas temporárias", err)
+		return
+	}
+	if len(recent) >= unattendedPerHour {
+		a.logger.Warn("senha temporária do RustDesk: limite por hora atingido", "usuario", s.Username, "maquina", id)
+		fail("limite")
+		return
+	}
 	st, box, err := a.remoteState(ctx, id)
 	if err != nil {
 		a.internalError(w, r, "ler o estado da máquina", err)

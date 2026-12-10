@@ -170,7 +170,9 @@ computador de sala vazia), o admin gera uma **senha temporária**. No cartão Ac
 
 Precisa do agente desta versão (que anuncia `acesso-remoto-senha-v1`), da caixa de cifragem
 da máquina e da chave de jobs no servidor; sem eles, o cartão diz o que falta. Um pedido por
-vez: com outro em aberto, o novo espera. A auditoria guarda `maquina.acesso_remoto_senha`
+vez: com outro em aberto, o novo espera. **Até 5 senhas por admin por hora** (contadas na
+auditoria): uma sessão roubada não sai abrindo o parque inteiro; acima disso, o painel recusa e
+o log do servidor avisa. A auditoria guarda `maquina.acesso_remoto_senha`
 (quem, o motivo, o prazo, o job) e `maquina.acesso_remoto_encerrar`.
 
 **Cuidado:** durante a janela, quem tiver a senha entra sem que ninguém na máquina aceite. Use
