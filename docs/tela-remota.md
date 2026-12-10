@@ -75,6 +75,9 @@ Tudo isso foi conferido no Chromium antes de começar, com a CSP do painel (`img
 form-action 'self'`, sem `script-src`): o vídeo toca dentro do botão de imagem, o clique chega
 com as coordenadas certas (também com a imagem rolada) e a página fica onde está.
 
+Quando a sessão acaba (por qualquer lado), o vídeo manda um último quadro, **escurecido**, e
+fecha: quem está olhando vê que acabou. O Atualizar mostra como terminou.
+
 Não dá para fazer, sem JavaScript: arrastar, segurar uma tecla, o movimento do mouse sem
 clicar e a área de transferência. Para isso, o RustDesk.
 

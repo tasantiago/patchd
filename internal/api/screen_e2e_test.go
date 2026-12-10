@@ -239,6 +239,14 @@ func TestTelaRemotaDePontaAPonta(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("o agente não parou")
 	}
+	// O vídeo termina com o último quadro escurecido (quem olha vê que acabou).
+	escuro := leQuadro(t, rd)
+	if r2, _, _, _ := escuro.At(10, 10).RGBA(); r2 >= 0x6000 || escuro.Bounds().Dx() != 1280 {
+		t.Errorf("o último quadro não veio escurecido: %x %v", r2, escuro.Bounds())
+	}
+	if _, err := rd.NextPart(); err != io.EOF {
+		t.Errorf("o vídeo não terminou: %v", err)
+	}
 	if b := pegaPagina(); !strings.Contains(b, "encerrada (pelo admin)") {
 		t.Error("a página não mostra o fim")
 	}

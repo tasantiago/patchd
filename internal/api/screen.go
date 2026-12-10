@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"image"
 	"image/jpeg"
 	"io"
 	"net/http"
@@ -379,6 +380,7 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	}
 	_ = rc.Flush()
 	var seq uint64
+	var last []byte
 	checked := time.Now()
 	for {
 		_ = rc.SetWriteDeadline(time.Now().Add(time.Minute))
@@ -398,9 +400,16 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 			if err := rc.Flush(); err != nil {
 				return
 			}
-			seq = q
+			seq, last = q, frame
 		}
 		if !open && err == nil {
+			// O fim, sem JavaScript: o último quadro, escurecido, e a parte fechada. Quem olha
+			// vê que acabou; o Atualizar mostra como.
+			if dark := darkFrame(last); dark != nil {
+				_, _ = w.Write(dark)
+				_, _ = io.WriteString(w, "\r\n--"+boundary+"--\r\n")
+				_ = rc.Flush()
+			}
 			return
 		}
 		if time.Since(checked) > screenRecheck {
@@ -411,6 +420,36 @@ func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Sessio
 			}
 		}
 	}
+}
+
+// darkFrame: o quadro escurecido (o fim da sessão). nil: sem quadro, ou ilegível.
+func darkFrame(frame []byte) []byte {
+	if frame == nil {
+		return nil
+	}
+	img, err := jpeg.Decode(bytes.NewReader(frame))
+	if err != nil {
+		return nil
+	}
+	b := img.Bounds()
+	out := image.NewRGBA(b)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			// Um terço da luz, puxado para o cinza: a tela "apagada".
+			gray := (r + g + bl) / 3
+			o := out.PixOffset(x-b.Min.X, y-b.Min.Y)
+			out.Pix[o] = uint8(((r+gray)/2>>8)/3 + 20)    // #nosec G115 -- (até 65535>>8)/3+20 cabe num byte
+			out.Pix[o+1] = uint8(((g+gray)/2>>8)/3 + 20)  // #nosec G115 -- idem
+			out.Pix[o+2] = uint8(((bl+gray)/2>>8)/3 + 28) // #nosec G115 -- idem
+			out.Pix[o+3] = 255
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 50}); err != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 // screenInputDone responde a um clique, tecla, texto ou rolagem: 204 (o navegador fica na
