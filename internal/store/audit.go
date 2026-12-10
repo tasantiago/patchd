@@ -42,6 +42,7 @@ const (
 type AuditFilter struct {
 	Username string    // exato
 	Action   string    // exato, ou prefixo terminado em "." (ex.: "patch.")
+	Actions  []string  // qualquer uma destas, exatas (vazio: todas)
 	Since    time.Time // a partir de
 	BeforeID int64     // paginação: só eventos com id menor
 	Limit    int       // até MaxAuditPage; 0 = 100
@@ -99,8 +100,9 @@ func (p *Postgres) AuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent
 		  AND ($2 = '' OR (CASE WHEN $3 THEN action LIKE $2 ELSE action = $2 END))
 		  AND ($4::timestamptz IS NULL OR at >= $4)
 		  AND ($5 = 0 OR id < $5)
+		  AND (cardinality($7::text[]) = 0 OR action = ANY($7))
 		ORDER BY id DESC
-		LIMIT $6`, f.Username, action, prefix, since, f.BeforeID, f.limit())
+		LIMIT $6`, f.Username, action, prefix, since, f.BeforeID, f.limit(), append([]string{}, f.Actions...))
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,8 @@ func (m *Memory) AuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent, 
 			f.Action != "" && strings.HasSuffix(f.Action, ".") && !strings.HasPrefix(e.Action, f.Action),
 			f.Action != "" && !strings.HasSuffix(f.Action, ".") && e.Action != f.Action,
 			!f.Since.IsZero() && e.At.Before(f.Since),
-			f.BeforeID != 0 && e.ID >= f.BeforeID:
+			f.BeforeID != 0 && e.ID >= f.BeforeID,
+			len(f.Actions) > 0 && !slices.Contains(f.Actions, e.Action):
 			continue
 		}
 		out = append(out, e)

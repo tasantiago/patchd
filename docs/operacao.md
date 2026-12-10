@@ -806,6 +806,7 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | `pedidos` | pedido do autoatendimento novo esperando a TI | passada (lista os novos e o total da fila) |
 | `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias; a pausa feita pelo admin não avisa | campanha pausada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
+| `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: senha temporária do RustDesk, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |
 
 - Cada aviso tem uma chave guardada em `notifications_sent` (90 dias). A mesma situação não
   avisa de novo: a fonte que continua falhando fica quieta; se voltar a responder e falhar

@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -180,5 +181,60 @@ func TestPrevia(t *testing.T) {
 	}
 	if len(cx.msgs) != 0 {
 		t.Error("a prévia mandou")
+	}
+}
+
+// O aviso de segurança: as ações sensíveis da auditoria num e-mail, sem repetir; a
+// conferência da trilha só quando quebrou; as outras ações não. Fora do padrão.
+func TestAvisoDeSeguranca(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	cx := &caixa{}
+	agora := time.Now().UTC()
+	for _, e := range []store.AuditEvent{
+		{At: agora.Add(-time.Hour), Username: "thyago", Remote: "10.0.0.7", Action: "maquina.acesso_remoto_senha", Target: "pc-sala-101",
+			Detail: "senha temporária do RustDesk (ID 123456789) por 30 min; motivo: chamado 1234"},
+		{At: agora.Add(-time.Hour), Username: "thyago", Action: "patch.aprovar", Target: "CVE-2026-1"},
+		{At: agora.Add(-time.Hour), Username: "thyago", Action: "auditoria.conferir", Detail: "íntegra: 10 eventos"},
+		{At: agora.Add(-time.Hour), Username: "ana", Action: "auditoria.conferir", Detail: "QUEBRADA no evento 7: o conteúdo não bate"},
+		{At: agora.Add(-72 * time.Hour), Username: "velho", Action: "terminal.abrir"}, // fora da janela
+	} {
+		if err := st.RecordAudit(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// No padrão (parâmetro vazio), nada de segurança.
+	w := &Watcher{Store: st, Mail: cx, Now: func() time.Time { return agora }}
+	if _, err := w.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(cx.achar("patchd: 2 ação")) != 0 {
+		t.Fatalf("segurança no padrão: %v", cx.msgs)
+	}
+	if k, _ := ParseKinds(""); slices.Contains(k, KindSecurity) {
+		t.Fatal("seguranca no padrão")
+	}
+	if k, err := ParseKinds("seguranca"); err != nil || len(k) != 1 {
+		t.Fatalf("seguranca: %v %v", k, err)
+	}
+	// Ligado: um e-mail com as duas sensíveis (a senha temporária e a trilha quebrada).
+	w.Kinds, w.PublicURL = []string{KindSecurity}, "https://patchd.exemplo:8443"
+	if n, err := w.Step(ctx); err != nil || n != 1 {
+		t.Fatalf("passada: %d %v", n, err)
+	}
+	m := cx.achar("patchd: 2 ação(ões) sensível(is) na auditoria")
+	if len(m) != 1 || !strings.Contains(m[0], "senha temporária do RustDesk gerada") || !strings.Contains(m[0], "thyago (10.0.0.7)") ||
+		!strings.Contains(m[0], "alvo: pc-sala-101") || !strings.Contains(m[0], "QUEBRA") || strings.Contains(m[0], "CVE-2026-1") ||
+		strings.Contains(m[0], "íntegra") || strings.Contains(m[0], "velho") || !strings.Contains(m[0], "/painel/configuracao?aba=auditoria") {
+		t.Fatalf("e-mail: %v", cx.msgs)
+	}
+	// Sem repetir.
+	if n, _ := w.Step(ctx); n != 0 {
+		t.Fatalf("repetiu: %d", n)
+	}
+	// Uma nova sensível: outro e-mail, só com ela.
+	_ = st.RecordAudit(ctx, store.AuditEvent{At: agora, Username: "ana", Action: "bios.senha.revelar", Target: "pc-sala-102"})
+	if n, _ := w.Step(ctx); n != 1 || len(cx.achar("patchd: 1 ação(ões) sensível(is)")) != 1 {
+		t.Fatalf("nova: %v", cx.msgs)
 	}
 }

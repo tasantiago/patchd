@@ -5,6 +5,7 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,16 +23,24 @@ const (
 	KindRequests  = "pedidos"
 	KindCampaigns = "campanhas"
 	KindSources   = "fontes"
+	// KindSecurity: as ações sensíveis da auditoria (senha temporária do RustDesk, senha da
+	// BIOS revelada, terminal, usuários e chaves, trilha quebrada...). Fora do padrão: quem
+	// quer, marca (não muda a caixa de entrada de ninguém sem pedir).
+	KindSecurity = "seguranca"
 )
 
-// Kinds: todos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindCampaigns, KindSources}
+// Kinds: todos os conhecidos, na ordem do e-mail.
+var Kinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity}
+
+// DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
+var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // Store é o que o laço lê e grava.
 type Store interface {
 	SelfServiceRequests(ctx context.Context, f store.RequestFilter) ([]store.SelfServiceRequest, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
+	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
 	PruneNotifications(ctx context.Context, before time.Time) (int64, error)
@@ -68,10 +77,10 @@ type message struct {
 	keys                []string
 }
 
-// ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,campanhas,fontes"; vazio: todos).
+// ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,campanhas,fontes,seguranca"; vazio: os padrão).
 func ParseKinds(v string) ([]string, error) {
 	if strings.TrimSpace(v) == "" {
-		return slices.Clone(Kinds), nil
+		return slices.Clone(DefaultKinds), nil
 	}
 	var out []string
 	for _, k := range strings.Split(v, ",") {
@@ -89,7 +98,12 @@ func ParseKinds(v string) ([]string, error) {
 	return out, nil
 }
 
-func (w *Watcher) on(kind string) bool { return len(w.Kinds) == 0 || slices.Contains(w.Kinds, kind) }
+func (w *Watcher) on(kind string) bool {
+	if len(w.Kinds) == 0 {
+		return slices.Contains(DefaultKinds, kind)
+	}
+	return slices.Contains(w.Kinds, kind)
+}
 
 func (w *Watcher) link(path string) string {
 	if w.PublicURL == "" {
@@ -154,6 +168,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindSources) {
 		m, err := w.sources(ctx)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindSecurity) {
+		m, err := w.security(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
@@ -318,4 +337,89 @@ func shortDetail(d string) string {
 		return d[:i+1] + " A lista dos jobs está no painel."
 	}
 	return d
+}
+
+// SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
+var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
+	"maquina.acesso_remoto_senha": "senha temporária do RustDesk gerada (acesso sem aceite na tela)",
+	"bios.senha.revelar":          "senha da BIOS revelada",
+	"bios.senha.padrao":           "senha padrão da BIOS definida",
+	"terminal.abrir":              "terminal do administrador aberto",
+	"usuario.criar":               "usuário local do painel criado",
+	"usuario.senha":               "senha de usuário local trocada",
+	"usuario.remover":             "usuário local do painel removido",
+	"token.criar":                 "token de registro de máquinas criado",
+	"parametro.alterar":           "parâmetro alterado pela tela",
+	"parametro.restaurar":         "parâmetro restaurado para o .env",
+	"descoberta.credencial":       "credencial da descoberta de rede guardada",
+	"visionone.token_apagado":     "token do Vision One apagado",
+	"auditoria.conferir":          "a conferência da trilha de auditoria encontrou uma QUEBRA",
+	"cli.job.keygen":              "chave de jobs gerada (terminal)",
+	"cli.bios.keygen":             "chave da guarda da BIOS gerada (terminal)",
+	"cli.user.create":             "usuário local criado (terminal)",
+	"cli.user.password":           "senha de usuário local trocada (terminal)",
+	"cli.user.delete":             "usuário local removido (terminal)",
+	"cli.token.create":            "token de registro criado (terminal)",
+	"cli.release.publish":         "versão do agente publicada (terminal)",
+	"cli.settings.reset":          "parâmetro restaurado para o .env (terminal)",
+}
+
+// securityWindow: as ações das últimas 48 h (a primeira passada não manda o passado todo).
+const securityWindow = 48 * time.Hour
+
+// security: um e-mail com as ações sensíveis novas da auditoria.
+func (w *Watcher) security(ctx context.Context, now time.Time) ([]message, error) {
+	actions := make([]string, 0, len(SecurityActions))
+	for a := range SecurityActions {
+		actions = append(actions, a)
+	}
+	list, err := w.Store.AuditEvents(ctx, store.AuditFilter{Actions: actions, Since: now.Add(-securityWindow), Limit: store.MaxAuditPage})
+	if err != nil {
+		return nil, fmt.Errorf("auditoria: %w", err)
+	}
+	// A conferência da trilha só é aviso quando quebrou.
+	list = slices.DeleteFunc(list, func(e store.AuditEvent) bool {
+		return e.Action == "auditoria.conferir" && !strings.HasPrefix(e.Detail, "QUEBRADA")
+	})
+	slices.SortFunc(list, func(a, b store.AuditEvent) int { return cmp.Compare(a.ID, b.ID) })
+	keys := make([]string, len(list))
+	for i, e := range list {
+		keys[i] = fmt.Sprintf("auditoria:%d", e.ID)
+	}
+	idx, err := w.fresh(ctx, keys)
+	if err != nil || len(idx) == 0 {
+		return nil, err
+	}
+	var b strings.Builder
+	b.WriteString("Ações sensíveis registradas na auditoria do patchd:\n\n")
+	for n, i := range idx {
+		if n == maxListed {
+			break
+		}
+		e := list[i]
+		who := e.Username
+		if e.Remote != "" {
+			who += " (" + e.Remote + ")"
+		}
+		fmt.Fprintf(&b, "- %s · %s · %s", stamp(e.At), who, SecurityActions[e.Action])
+		if e.Target != "" {
+			fmt.Fprintf(&b, " · alvo: %s", e.Target)
+		}
+		if e.Detail != "" {
+			d := []rune(e.Detail)
+			if len(d) > 200 {
+				d = append(d[:199], '…')
+			}
+			fmt.Fprintf(&b, "\n  %s", string(d))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString(more(len(idx)))
+	b.WriteString("\n\nSe alguma não foi você nem alguém da equipe, trate como incidente: encerre as sessões do usuário e confira a trilha.")
+	b.WriteString(w.link("/painel/configuracao?aba=auditoria"))
+	fresh := make([]string, len(idx))
+	for n, i := range idx {
+		fresh[n] = keys[i]
+	}
+	return []message{{kind: KindSecurity, subject: fmt.Sprintf("patchd: %d ação(ões) sensível(is) na auditoria", len(idx)), body: b.String(), keys: fresh}}, nil
 }

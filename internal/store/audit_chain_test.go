@@ -154,3 +154,33 @@ func TestTrilhaEncadeadaNoBanco(t *testing.T) {
 		t.Fatalf("sem hash: %+v", c)
 	}
 }
+
+// O filtro por lista de ações (o aviso de segurança), na memória e no banco.
+func TestFiltroDaAuditoriaPorAcoes(t *testing.T) {
+	ctx := context.Background()
+	testar := func(t *testing.T, st interface {
+		RecordAudit(context.Context, AuditEvent) error
+		AuditEvents(context.Context, AuditFilter) ([]AuditEvent, error)
+	}) {
+		for _, a := range []string{"patch.aprovar", "terminal.abrir", "login.ok", "bios.senha.revelar", "terminal.abrir"} {
+			if err := st.RecordAudit(ctx, AuditEvent{Username: "u", Action: a}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := st.AuditEvents(ctx, AuditFilter{Actions: []string{"terminal.abrir", "bios.senha.revelar"}})
+		if err != nil || len(got) != 3 || got[0].Action != "terminal.abrir" || got[1].Action != "bios.senha.revelar" {
+			t.Fatalf("ações: %+v %v", got, err)
+		}
+		if all, _ := st.AuditEvents(ctx, AuditFilter{}); len(all) != 5 {
+			t.Fatalf("sem filtro: %d", len(all))
+		}
+	}
+	t.Run("memória", func(t *testing.T) { testar(t, NewMemory()) })
+	t.Run("banco", func(t *testing.T) {
+		pool := bancoDeTeste(t)
+		if err := Migrate(ctx, pool, silencioso()); err != nil {
+			t.Fatal(err)
+		}
+		testar(t, NewPostgres(pool))
+	})
+}

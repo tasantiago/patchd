@@ -396,7 +396,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return strings.Join(out, ", "), nil
 			}},
 		{Key: "PATCHD_NOTIFY_EVENTS", Group: "Notificações", Label: "Avisos", Kind: settings.Multi, Options: notifyKindChoices,
-			Default: strings.Join(alerts.Kinds, ","), Help: "O que gera e-mail automático (a cada 5 minutos, sem repetir o mesmo aviso).",
+			Default: strings.Join(alerts.DefaultKinds, ","), Help: "O que gera e-mail automático (a cada 5 minutos, sem repetir o mesmo aviso). \"Ações sensíveis\" avisa, pela auditoria, a senha temporária do RustDesk, a senha da BIOS revelada, o terminal aberto, usuários, tokens e chaves criados, parâmetros alterados e a trilha quebrada (fora do padrão: marque para receber).",
 			Effect: notifyEffect, Check: func(v string) (string, error) {
 				if strings.TrimSpace(v) == "" {
 					return "", errors.New("marque ao menos um aviso (para desligar tudo, apague o servidor SMTP)")
@@ -476,7 +476,7 @@ var smtpTLSChoices = []settings.Option{
 
 var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
-	{Value: alerts.KindSources, Label: "fontes de busca falhando"},
+	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 }
 
 func showChoice(opts []settings.Option) func(string) string {
