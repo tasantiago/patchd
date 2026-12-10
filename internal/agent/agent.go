@@ -128,6 +128,9 @@ type Agent struct {
 	// (docs/acesso-remoto.md); nil na configuração: o servidor não tem o RustDesk. nil: o
 	// agente não mexe no RustDesk (fora do Windows).
 	RemoteAccess func(ctx context.Context, cfg *protocol.RemoteAccess)
+	// RemoteAccessJob executa o job acesso_remoto (a senha temporária do RustDesk). nil: o
+	// agente recusa esses jobs.
+	RemoteAccessJob func(ctx context.Context, p jobs.RemoteAccessParams) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
 	// precisa ser o Route.Wrap para o relé valer.
 	Route *Route
@@ -446,6 +449,11 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// esperando a janela; o resultado vai com os outros no fim do ciclo.
 	if len(accepted.wakes) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runWakeOnLAN(ctx, accepted.wakes)...)
+		a.saveStateOrLog(state)
+	}
+	// Senha temporária do RustDesk: logo, porque o técnico está esperando para entrar.
+	if len(accepted.remotes) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runRemoteAccess(ctx, accepted.remotes)...)
 		a.saveStateOrLog(state)
 	}
 	if len(resp.Jobs) > 0 {

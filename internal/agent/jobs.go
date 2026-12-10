@@ -28,6 +28,8 @@ type acceptedJobs struct {
 	biosSettings []acceptedBIOSSettings
 	// docs/wake-on-lan.md, Aula 22.2
 	wakes []acceptedWake
+	// remotes: a senha temporária do RustDesk (docs/acesso-remoto.md, seção 6).
+	remotes []acceptedRemote
 	// Perguntas ao parque: respondidas na hora, o resultado sai antes da busca.
 	queries []acceptedQuery
 	// Limpeza de temporários.
@@ -56,6 +58,11 @@ type acceptedQuery struct {
 type acceptedWake struct {
 	id int64
 	p  jobs.WakeOnLANParams
+}
+
+type acceptedRemote struct {
+	id int64
+	p  jobs.RemoteAccessParams
 }
 
 type acceptedBIOSSettings struct {
@@ -212,6 +219,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: ligar outra máquina pela rede", "job_id", j.ID, "maquina", p.Target, "rede", p.Network, "macs", len(p.MACs))
 			acc.wakes = append(acc.wakes, acceptedWake{id: j.ID, p: p})
+		case jobs.TypeRemoteAccess:
+			p, _ := jobs.ParseRemoteAccessParams(j.Params) // o Verify já conferiu
+			if a.RemoteAccessJob == nil {
+				why := "este agente não libera o acesso sem aprovação (só o agente do Windows, com o RustDesk e a caixa de cifragem)"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: acesso remoto sem aprovação na tela", "job_id", j.ID, "acao", p.Action, "ate", p.Until)
+			acc.remotes = append(acc.remotes, acceptedRemote{id: j.ID, p: p})
 		case jobs.TypeCommand:
 			p, _ := jobs.ParseCommandParams(j.Params) // o Verify já conferiu
 			if a.Command == nil {
@@ -486,6 +503,27 @@ func (a *Agent) runWakeOnLAN(ctx context.Context, list []acceptedWake) (out []Pe
 			a.Logger.Error("pacote mágico não enviado", "job_id", j.id, "error", detail)
 		default:
 			a.Logger.Info("pacote mágico enviado", "job_id", j.id, "maquina", j.p.Target, "detail", detail)
+		}
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// runRemoteAccess executa os jobs acesso_remoto (a senha nunca passa por aqui aberta: o
+// executor abre a caixa e a entrega direto ao RustDesk).
+func (a *Agent) runRemoteAccess(ctx context.Context, list []acceptedRemote) (out []PendingJobResult) {
+	for _, j := range list {
+		detail, err := a.RemoteAccessJob(ctx, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+			a.Logger.Warn("job recusado", "job_id", j.id, "reason", detail)
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+			a.Logger.Error("acesso remoto sem aprovação: falhou", "job_id", j.id, "error", detail)
+		default:
+			a.Logger.Warn("acesso remoto sem aprovação", "job_id", j.id, "acao", j.p.Action, "detail", detail)
 		}
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}

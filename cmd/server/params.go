@@ -286,6 +286,23 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v
 			}},
+		{Key: api.RustDeskRelayKey, Group: "Acesso remoto", Label: "Servidor RustDesk pelo relé", Kind: settings.Text,
+			Default: "", Help: "Para as máquinas fora da rede: o IP (ou nome) público do relé na nuvem, com a porta só se não for a 21116 (docs/rele.md, seção 8: o HAProxy do relé repassa as 21115 a 21117 para este servidor pelo túnel). Fora da rede, o agente aponta o RustDesk para ele, com o relé do RustDesk pelo mesmo caminho e só TCP (o HAProxy não repassa UDP); de volta à rede, para o servidor de dentro. Vazio: fora da rede, o RustDesk não alcança o servidor.",
+			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v == "" {
+					return "", nil
+				}
+				if err := protocol.ValidRustDeskServer(v); err != nil {
+					return "", err
+				}
+				return v, nil
+			}, Show: func(v string) string {
+				if v == "" {
+					return "(vazio: sem acesso fora da rede)"
+				}
+				return v
+			}},
 		{Key: api.RustDeskKeyKey, Group: "Acesso remoto", Label: "Chave pública do servidor RustDesk", Kind: settings.Text,
 			Default: "", Help: "O conteúdo do id_ed25519.pub do hbbs (44 caracteres; o deploy/rustdesk.sh mostra). Não é segredo: é a chave que o RustDesk das máquinas e o do técnico conferem para só falar com este servidor.",
 			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {

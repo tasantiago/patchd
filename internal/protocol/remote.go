@@ -18,6 +18,10 @@ import (
 // CapabilityRemoteAccess: o agente configura o RustDesk instalado e informa o ID.
 const CapabilityRemoteAccess = "acesso-remoto-rustdesk-v1"
 
+// CapabilityRemoteAccessUnattended: o agente executa o job acesso_remoto (a senha temporária
+// para o acesso sem ninguém na máquina; precisa da caixa de cifragem da máquina).
+const CapabilityRemoteAccessUnattended = "acesso-remoto-senha-v1"
+
 // RemoteAccess vai no check-in quando o servidor tem o RustDesk configurado (Configuração ›
 // Parâmetros). Ausente: o agente não mexe no RustDesk nem informa nada.
 type RemoteAccess struct {
@@ -25,6 +29,10 @@ type RemoteAccess struct {
 	Server string `json:"server"`
 	// Key: a chave pública do servidor (o id_ed25519.pub do hbbs), em base64.
 	Key string `json:"key"`
+	// Relay: o endereço do mesmo servidor pelo relé na nuvem (docs/rele.md, seção 8), para a
+	// máquina fora da rede: o IP (ou nome) público do relé, com a porta só se não for a 21116.
+	// Vazio: fora da rede, o RustDesk não alcança o servidor.
+	Relay string `json:"relay,omitempty"`
 }
 
 var (
@@ -72,6 +80,11 @@ func (r RemoteAccess) Check() error {
 	if err := ValidRustDeskServer(r.Server); err != nil {
 		return fmt.Errorf("servidor do RustDesk: %w", err)
 	}
+	if r.Relay != "" {
+		if err := ValidRustDeskServer(r.Relay); err != nil {
+			return fmt.Errorf("servidor do RustDesk pelo relé: %w", err)
+		}
+	}
 	return ValidRustDeskKey(r.Key)
 }
 
@@ -86,9 +99,14 @@ type RemoteAccessState struct {
 	Configured bool `json:"configured"`
 	// Server: o servidor que o RustDesk estava usando na última conferência (o anunciado,
 	// quando Configured).
-	Server    string    `json:"server,omitempty"`
-	Error     string    `json:"error,omitempty"`
-	CheckedAt time.Time `json:"checked_at"`
+	Server string `json:"server,omitempty"`
+	// ViaRelay: a máquina está fora da rede, e o RustDesk dela usa o servidor pelo relé.
+	ViaRelay bool `json:"via_relay,omitempty"`
+	// UnattendedUntil: há uma senha temporária valendo até esta hora (job acesso_remoto): a
+	// conexão com ela entra sem o aceite na tela. Ausente: só com aprovação na tela.
+	UnattendedUntil *time.Time `json:"unattended_until,omitempty"`
+	Error           string     `json:"error,omitempty"`
+	CheckedAt       time.Time  `json:"checked_at"`
 }
 
 // Check confere o estado recebido.

@@ -142,9 +142,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	jobPub, jobNext := jobKey(logger), jobKeyNext(logger)
 	jobIDs := keyIDs(jobs.KeyID, jobPub, jobNext)
 	releaseIDs := keyIDs(release.KeyID, releaseKeys(logger)...)
-	boxPriv, boxKey := machineBox(logger, opts.DataDir)   // Aula 21.3: a caixa desta máquina
-	biosPW := biosRunner(logger, boxPriv, cred.MachineID) // Aula 21.5: nil fora do Windows ou sem a caixa
-	rustDesk := remoteaccess.New()                        // docs/acesso-remoto.md: nil fora do Windows
+	boxPriv, boxKey := machineBox(logger, opts.DataDir)        // Aula 21.3: a caixa desta máquina
+	biosPW := biosRunner(logger, boxPriv, cred.MachineID)      // Aula 21.5: nil fora do Windows ou sem a caixa
+	rustDesk := remoteaccess.New(opts.DataDir, route.ViaRelay) // docs/acesso-remoto.md: nil fora do Windows
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -218,9 +218,15 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			case after.Error != "":
 				logger.Warn("acesso remoto: RustDesk", "instalado", after.Installed, "configurado", after.Configured, "error", after.Error)
 			case after.Installed && (before == nil || before.ID != after.ID || before.Configured != after.Configured):
-				logger.Info("acesso remoto: RustDesk configurado", "id", after.ID, "servidor", after.Server)
+				logger.Info("acesso remoto: RustDesk configurado", "id", after.ID, "servidor", after.Server, "pelo_rele", after.ViaRelay)
 			}
 		}
+		// A senha temporária (docs/acesso-remoto.md, seção 6): precisa da caixa desta máquina.
+		if run := remoteAccessJob(rustDesk, boxPriv); run != nil {
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityRemoteAccessUnattended)
+			ag.RemoteAccessJob = run
+		}
+		go remoteAccessTicker(ctx, rustDesk, logger)
 	}
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean

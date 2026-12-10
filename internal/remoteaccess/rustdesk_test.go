@@ -3,6 +3,8 @@ package remoteaccess
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,11 +16,13 @@ const exe = `C:\Program Files\RustDesk\rustdesk.exe`
 
 // falso: um RustDesk com as opções em memória.
 type falso struct {
-	opts    map[string]string
-	id      string
-	parado  bool   // o serviço não aplica o que se pede
-	recusa  string // a resposta a todo comando
-	chamado []string
+	opts       map[string]string
+	id         string
+	parado     bool   // o serviço não aplica o que se pede
+	recusa     string // a resposta a todo comando
+	chamado    []string
+	senha      string
+	falhaSenha bool
 }
 
 func (f *falso) run(_ context.Context, e string, args ...string) (string, error) {
@@ -34,6 +38,12 @@ func (f *falso) run(_ context.Context, e string, args ...string) (string, error)
 		return f.id + "\r\n", nil
 	case len(args) == 2 && args[0] == "--option":
 		return f.opts[args[1]] + "\n", nil
+	case len(args) == 2 && args[0] == "--password":
+		if f.falhaSenha {
+			return "", errors.New("falhou ao gravar " + args[1])
+		}
+		f.senha = args[1]
+		return "Done!\n", nil
 	case len(args) == 3 && args[0] == "--option":
 		if !f.parado {
 			f.opts[args[1]] = args[2]
@@ -153,5 +163,133 @@ func TestRustDeskConfiguradoPeloAgente(t *testing.T) {
 	nada.Apply(ctx, cfg)
 	if nada.State() != nil {
 		t.Fatal("nil")
+	}
+}
+
+// Fora da rede (o agente fala pelo relé), o RustDesk usa o servidor pelo relé, o hbbr pelo relé
+// e só TCP; de volta à rede, o servidor de dentro.
+func TestRustDeskPeloRele(t *testing.T) {
+	cfg := &protocol.RemoteAccess{Server: "rd.exemplo.local", Key: "bsid/WMCdF6DTRkubDnogxmV2Fix7Hoq8NNdEEOAoJA=", Relay: "203.0.113.10"}
+	f := &falso{opts: map[string]string{}, id: "123456789"}
+	fora := false
+	r := &RustDesk{Find: func() (string, error) { return exe, nil }, Run: f.run, ViaRelay: func() bool { return fora }}
+	ctx := context.Background()
+	r.Apply(ctx, cfg)
+	if st := r.State(); f.opts[optServer] != "rd.exemplo.local" || f.opts[optRelay] != "" || f.opts[optNoUDP] != "" || st.ViaRelay {
+		t.Fatalf("dentro: %+v %+v", f.opts, st)
+	}
+	fora = true
+	r.Apply(ctx, cfg) // o caminho mudou: confere na hora
+	st := r.State()
+	if f.opts[optServer] != "203.0.113.10" || f.opts[optRelay] != "203.0.113.10:21117" || f.opts[optNoUDP] != "Y" || !st.ViaRelay ||
+		!st.Configured || st.Server != "203.0.113.10" || st.Check() != nil {
+		t.Fatalf("fora: %+v %+v", f.opts, st)
+	}
+	// Porta própria no relé: o hbbr é a seguinte.
+	cfg2 := *cfg
+	cfg2.Relay = "rele.exemplo.org:31116"
+	r.Apply(ctx, &cfg2)
+	if f.opts[optRelay] != "rele.exemplo.org:31117" {
+		t.Fatalf("porta do relé: %+v", f.opts)
+	}
+	fora = false
+	r.Apply(ctx, cfg)
+	if f.opts[optServer] != "rd.exemplo.local" || f.opts[optRelay] != "" || f.opts[optNoUDP] != "" || r.State().ViaRelay {
+		t.Fatalf("de volta: %+v", f.opts)
+	}
+	// Fora da rede sem relé configurado: fica o servidor de dentro (não alcança, mas não inventa).
+	fora = true
+	semRele := &protocol.RemoteAccess{Server: cfg.Server, Key: cfg.Key}
+	r.Apply(ctx, semRele)
+	if f.opts[optServer] != "rd.exemplo.local" || r.State().ViaRelay {
+		t.Fatalf("sem relé: %+v", f.opts)
+	}
+}
+
+// A senha temporária (job acesso_remoto): abre a janela, a conferência não a desfaz, ela
+// sobrevive ao reinício do agente e fecha no fim (ou antes, pelo encerrar), com uma senha que
+// ninguém conhece e a aprovação na tela de volta. A senha nunca aparece em erro.
+func TestSenhaTemporariaDoRustDesk(t *testing.T) {
+	cfg := &protocol.RemoteAccess{Server: "rd.exemplo.local", Key: "bsid/WMCdF6DTRkubDnogxmV2Fix7Hoq8NNdEEOAoJA="}
+	agora := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	f := &falso{opts: map[string]string{}, id: "123456789"}
+	n := 0
+	novo := func() *RustDesk {
+		return &RustDesk{Find: func() (string, error) { return exe, nil }, Run: f.run, Now: func() time.Time { return agora }, Dir: dir,
+			NewSecret: func() (string, error) { n++; return "segredo-aleatorio-" + string(rune('0'+n)), nil }}
+	}
+	r := novo()
+	ctx := context.Background()
+	r.Apply(ctx, cfg)
+
+	// Fora do prazo ou fora do formato: nada roda.
+	antes := len(f.chamado)
+	for _, c := range []struct {
+		pw    string
+		until time.Time
+	}{{"Abc12345xyz", agora.Add(-time.Minute)}, {"Abc12345xyz", agora.Add(5 * time.Hour)}, {"curta", agora.Add(time.Hour)}, {"com espaco 123", agora.Add(time.Hour)}} {
+		if _, err := r.Unattended(ctx, c.pw, c.until); err == nil {
+			t.Errorf("aceitou %q até %s", c.pw, c.until)
+		}
+	}
+	if len(f.chamado) != antes {
+		t.Fatalf("rodou com pedido inválido: %v", f.chamado[antes:])
+	}
+
+	fim := agora.Add(30 * time.Minute)
+	det, err := r.Unattended(ctx, "Abc12345xyz", fim)
+	if err != nil || f.senha != "Abc12345xyz" || f.opts[optApprove] != "" || f.opts[optVerify] != verifyPermanent || !strings.Contains(det, "14:30 UTC") ||
+		strings.Contains(det, "Abc12345xyz") {
+		t.Fatalf("liberar: %q %v %+v", det, err, f.opts)
+	}
+	// A conferência (mesmo com a configuração igual) mostra a janela e não volta ao aceite na tela.
+	r.Apply(ctx, cfg)
+	st := r.State()
+	if st.UnattendedUntil == nil || !st.UnattendedUntil.Equal(fim) || f.opts[optApprove] != "" || !st.Configured {
+		t.Fatalf("janela no estado: %+v %+v", st, f.opts)
+	}
+	// O agente reiniciou: a janela vem do disco.
+	r = novo()
+	r.Apply(ctx, cfg)
+	if st := r.State(); st.UnattendedUntil == nil || f.opts[optApprove] != "" {
+		t.Fatalf("depois de reiniciar: %+v", st)
+	}
+	// Antes do fim, o Tick não mexe; no fim, fecha: senha nova, aceite na tela, arquivo apagado.
+	if r.Tick(ctx) || f.senha != "Abc12345xyz" {
+		t.Fatal("o Tick fechou antes da hora")
+	}
+	agora = fim
+	if !r.Tick(ctx) || f.senha == "Abc12345xyz" || !strings.HasPrefix(f.senha, "segredo-aleatorio-") || f.opts[optApprove] != approveClick {
+		t.Fatalf("fim: %q %+v", f.senha, f.opts)
+	}
+	if _, err := os.Stat(filepath.Join(dir, windowFile)); !os.IsNotExist(err) {
+		t.Fatalf("a janela ficou no disco: %v", err)
+	}
+	r.Apply(ctx, cfg)
+	if st := r.State(); st.UnattendedUntil != nil {
+		t.Fatalf("janela depois do fim: %+v", st)
+	}
+
+	// Encerrar antes do fim.
+	if _, err := r.Unattended(ctx, "Outra12345", agora.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if det, err := r.End(ctx); err != nil || !strings.Contains(det, "encerrado") || f.opts[optApprove] != approveClick || f.senha == "Outra12345" {
+		t.Fatalf("encerrar: %q %v %+v", det, err, f.opts)
+	}
+	// O servidor desligou o acesso remoto com a janela aberta: fecha.
+	if _, err := r.Unattended(ctx, "Mais12345x", agora.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.Apply(ctx, nil)
+	if f.senha == "Mais12345x" || f.opts[optApprove] != approveClick || r.State() != nil {
+		t.Fatalf("desligado com a janela aberta: %q %+v", f.senha, f.opts)
+	}
+
+	// A falha ao gravar a senha não leva a senha para o erro.
+	f.falhaSenha = true
+	if _, err := r.Unattended(ctx, "Segredo987", agora.Add(time.Hour)); err == nil || strings.Contains(err.Error(), "Segredo987") {
+		t.Fatalf("erro com a senha: %v", err)
 	}
 }
