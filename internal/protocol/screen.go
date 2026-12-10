@@ -59,7 +59,7 @@ const (
 
 // ScreenKeys: as teclas e combinações que o painel oferece (a lista é fechada).
 var ScreenKeys = []string{"enter", "tab", "esc", "backspace", "delete", "up", "down", "left", "right", "home", "end",
-	"pageup", "pagedown", "win", "f5", "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "alt+tab", "alt+f4", "win+d", "win+r", "win+e"}
+	"pageup", "pagedown", "win", "f5", "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "alt+tab", "alt+f4", "win+d", "win+r", "win+e", "ctrl+shift+esc"}
 
 // ScreenInput: um clique, uma tecla, um texto ou uma rolagem, em coordenadas da tela de verdade.
 type ScreenInput struct {

@@ -265,6 +265,8 @@ func vkOf(key string) (mods []uint16, vk uint16, ext bool, ok bool) {
 		return []uint16{alt}, 0x09, false, true
 	case "alt+f4":
 		return []uint16{alt}, 0x73, false, true
+	case "ctrl+shift+esc":
+		return []uint16{ctrl, 0x10}, 0x1B, false, true
 	case "win+d", "win+r", "win+e":
 		return []uint16{win}, uint16(key[len(key)-1] - 'a' + 'A'), false, true
 	}

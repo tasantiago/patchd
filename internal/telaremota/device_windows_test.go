@@ -34,6 +34,9 @@ func TestTodaTeclaTemCodigo(t *testing.T) {
 	if mods, vk, _, _ := vkOf("ctrl+c"); len(mods) != 1 || mods[0] != 0x11 || vk != 'C' {
 		t.Errorf("ctrl+c: %v %x", mods, vk)
 	}
+	if mods, vk, _, _ := vkOf("ctrl+shift+esc"); len(mods) != 2 || mods[1] != 0x10 || vk != 0x1B {
+		t.Errorf("ctrl+shift+esc: %v %x", mods, vk)
+	}
 }
 
 func TestArgumentosDoAuxiliar(t *testing.T) {

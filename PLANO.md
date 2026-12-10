@@ -64,3 +64,11 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 | F1 | Testes que faltam na Tela remota: os erros do pedido (limite por admin, máquina ocupada, sem chave de jobs, máquina aposentada), as mensagens do cartão, os rótulos do fim | **feito** |
 | F2 | Supervisão: as sessões da Tela remota abertas agora na página Inventário › Acesso remoto, e qualquer admin pode encerrar uma (auditado) | **feito** |
 | F3 | Revisão de segurança do código novo; anotar o que fica para depois | **feito** (limite de 10 pedidos por hora; notas em docs/tela-remota.md) |
+
+# Fase 4: mais caça a bugs e pequenos ganhos
+
+| # | Tarefa | Situação |
+|---|---|---|
+| G1 | A suíte inteira com o detector de corrida (`-race`) e o PostgreSQL | **feito** (sem achados) |
+| G2 | Tela remota: Ctrl+Shift+Esc (Gerenciador de Tarefas) entre as teclas | **feito** |
+| G3 | Conferir o CI das execuções que ficaram na fila e corrigir o que falhar | a fazer |

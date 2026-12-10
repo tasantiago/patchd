@@ -105,7 +105,7 @@ UAC, o aviso com Encerrar e nenhum processo sobrando no fim.
 - Monitor principal só.
 - Sem arrastar, segurar tecla ou movimento do mouse sem clicar: sem JavaScript, não dá.
 - Sem área de transferência, arquivos ou som.
-- Sem Ctrl+Alt+Del.
+- Sem Ctrl+Alt+Del (o Gerenciador de Tarefas abre pelo botão Ctrl+Shift+Esc).
 - 2 a 4 quadros por segundo: serve para suporte, não para vídeo.
 
 ---

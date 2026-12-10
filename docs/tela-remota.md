@@ -133,7 +133,7 @@ clicar e a área de transferência. Para isso, o RustDesk.
 
 - **Uma tela**: o monitor principal. Os outros ficam para uma versão seguinte.
 - **A tela do UAC e a de bloqueio**: o auxiliar troca para a área de trabalho ativa antes de
-  cada captura (`OpenInputDesktop`), então elas aparecem. Ctrl+Alt+Del não é enviado (exige
+  cada captura (`OpenInputDesktop`), então elas aparecem. Ctrl+Alt+Del não é enviado (o Gerenciador de Tarefas sai pelo Ctrl+Shift+Esc; o Ctrl+Alt+Del exige
   `SendSAS` e uma política do Windows).
 - **Desempenho**: GDI e JPEG em Go puro. Uma tela de 1920×1080 reduzida para 1280 de largura
   dá cerca de 60 a 150 KB por quadro. Em rede local, 2 a 4 quadros por segundo. Pelo relé,

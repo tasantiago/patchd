@@ -63,6 +63,7 @@ var screenKeyLabels = []struct{ Value, Label string }{
 	{"pageup", "PgUp"}, {"pagedown", "PgDn"}, {"win", "⊞ Win"}, {"f5", "F5"},
 	{"ctrl+a", "Ctrl+A"}, {"ctrl+c", "Ctrl+C"}, {"ctrl+v", "Ctrl+V"}, {"ctrl+x", "Ctrl+X"}, {"ctrl+z", "Ctrl+Z"},
 	{"alt+tab", "Alt+Tab"}, {"alt+f4", "Alt+F4"}, {"win+d", "Win+D"}, {"win+r", "Win+R"}, {"win+e", "Win+E"},
+	{"ctrl+shift+esc", "Gerenciador de Tarefas"},
 }
 
 // screenCard: o cartão da Tela remota na página da máquina (nil: não aparece).
