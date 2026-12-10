@@ -34,6 +34,9 @@ type agentConfig struct {
 	// NoTerminal: o agente recusa o terminal do administrador (docs/terminal.md). Fica na linha
 	// de comando do serviço, que só um administrador da máquina muda: o servidor não alcança.
 	NoTerminal bool
+	// NoScreen: o agente recusa a Tela remota (docs/tela-remota.md), mesmo com a pergunta na
+	// tela. Como o NoTerminal, fica na linha de comando do serviço.
+	NoScreen bool
 	// Relay (docs/rele.md): o relé na nuvem (host:porta) para registrar fora da rede, com o
 	// token "pelo relé". Fica gravado no estado; depois, o servidor manda o dele no check-in.
 	Relay       string
@@ -91,6 +94,8 @@ func loadAgentConfig(args []string, look config.Lookup, usage io.Writer) (agentC
 			"ex.: \"Google LLC;Mozilla Corporation\" (env PATCHD_ALLOWED_SIGNERS; no install, use a flag: ela fica no serviço)")
 	fs.BoolVar(&cfg.NoTerminal, "no-terminal", false,
 		"recusa o terminal do administrador (comandos digitados no painel); no install, a opção fica no serviço")
+	fs.BoolVar(&cfg.NoScreen, "no-tela", false,
+		"recusa a Tela remota (ver ou controlar a tela pelo painel); no install, a opção fica no serviço")
 	fs.BoolVar(&cfg.ShowVersion, "version", false, "mostra a versão e sai")
 	fs.BoolVar(&cfg.Inventory, "inventory", false, "coleta o inventário, imprime em JSON na saída padrão e sai")
 	fs.BoolVar(&cfg.Scan, "scan", false, "busca atualizações faltantes e o histórico, imprime em JSON na saída padrão e sai")

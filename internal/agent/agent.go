@@ -131,6 +131,10 @@ type Agent struct {
 	// RemoteAccessJob executa o job acesso_remoto (a senha temporária do RustDesk). nil: o
 	// agente recusa esses jobs.
 	RemoteAccessJob func(ctx context.Context, p jobs.RemoteAccessParams) (string, error)
+	// ScreenJob executa o job tela (docs/tela-remota.md): pergunta a quem está na máquina e,
+	// com o sim, mantém a sessão em segundo plano. nil: o agente recusa (fora do Windows, ou
+	// instalado com -no-tela).
+	ScreenJob func(ctx context.Context, p jobs.ScreenParams) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
 	// precisa ser o Route.Wrap para o relé valer.
 	Route *Route
@@ -454,6 +458,11 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// Senha temporária do RustDesk: logo, porque o técnico está esperando para entrar.
 	if len(accepted.remotes) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runRemoteAccess(ctx, accepted.remotes)...)
+		a.saveStateOrLog(state)
+	}
+	// Tela remota: logo, porque o admin está olhando a página esperando.
+	if len(accepted.screens) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runScreens(ctx, accepted.screens)...)
 		a.saveStateOrLog(state)
 	}
 	if len(resp.Jobs) > 0 {

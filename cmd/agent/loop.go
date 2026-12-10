@@ -51,6 +51,8 @@ type loopOptions struct {
 	UserApp bool
 	// NoTerminal: recusa o terminal do administrador (docs/terminal.md).
 	NoTerminal bool
+	// NoScreen: recusa a Tela remota (docs/tela-remota.md).
+	NoScreen bool
 	// AllowedSigners (Aula 20.5b): a lista de organizações aceitas nos instaladores.
 	AllowedSigners []string
 }
@@ -373,6 +375,16 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityTerminal)
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
+	}
+	// Tela remota (docs/tela-remota.md): só no Windows, sempre com a pergunta a quem está na
+	// máquina; com -no-tela, o agente não anuncia e recusa.
+	if !opts.NoScreen {
+		if run := newScreenRunner(ctx, logger, client); run != nil {
+			ag.ScreenJob = run.Start
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityScreen)
+		}
+	} else {
+		logger.Info("tela remota desligada nesta máquina (-no-tela)")
 	}
 	// Job desligar (Aula 22.3): a máquina que o patchd ligou para a campanha, sem ninguém.
 	if shutdown := newShutdown(platform.ExecRunner{}); shutdown != nil {

@@ -142,5 +142,6 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 		Interval:       cfg.CheckinInterval,
 		AllowContainer: allowContainer(look),
 		NoTerminal:     cfg.NoTerminal,
+		NoScreen:       cfg.NoScreen,
 	})
 }

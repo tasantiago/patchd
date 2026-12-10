@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/telaremota"
 )
 
 const (
@@ -172,6 +173,58 @@ func (c *Client) SendJobResult(ctx context.Context, id int64, res protocol.JobRe
 	var out protocol.SubmitResponse
 	_, err := c.post(ctx, fmt.Sprintf("%s%d/result", protocol.JobResultPath, id), res, &out)
 	return out, err
+}
+
+// Screen manda o estado (e o quadro, se houver) de uma sessão da Tela remota e devolve as
+// entradas. O quadro vai como veio (JPEG não ganha nada com gzip). 404: a sessão acabou do
+// lado do servidor (telaremota.ErrSessionGone).
+func (c *Client) Screen(ctx context.Context, session string, up telaremota.Upload) (protocol.ScreenReply, error) {
+	var out protocol.ScreenReply
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+protocol.ScreenPath+session, bytes.NewReader(up.JPEG))
+	if err != nil {
+		return out, err
+	}
+	requestID := newRequestID()
+	req.Header.Set("Authorization", "Bearer "+c.Credential)
+	req.Header.Set("X-Request-ID", requestID)
+	req.Header.Set("User-Agent", "patchd-agent/"+c.AgentVersion)
+	req.Header.Set(protocol.ScreenHeaderState, up.State)
+	if up.Detail != "" {
+		req.Header.Set(protocol.ScreenHeaderDetail, strings.ToValidUTF8(strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return ' '
+			}
+			return r
+		}, up.Detail), ""))
+	}
+	if up.JPEG != nil {
+		req.Header.Set("Content-Type", "image/jpeg")
+		req.Header.Set(protocol.ScreenHeaderFrame, protocol.ScreenSize(up.W, up.H))
+		req.Header.Set(protocol.ScreenHeaderSize, protocol.ScreenSize(up.ScreenW, up.ScreenH))
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		return out, &TransientError{Err: err, RequestID: requestID}
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
+	switch {
+	case err != nil:
+		return out, &TransientError{Err: err, RequestID: requestID}
+	case resp.StatusCode == http.StatusNotFound:
+		return out, telaremota.ErrSessionGone
+	case resp.StatusCode == http.StatusUnauthorized:
+		return out, ErrUnauthorized
+	case resp.StatusCode != http.StatusOK:
+		return out, &RejectedError{Status: resp.StatusCode, Message: strings.TrimSpace(string(data)), RequestID: requestID}
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return out, &TransientError{Err: fmt.Errorf("resposta ilegível: %w", err), RequestID: requestID}
+	}
+	return out, nil
 }
 
 // SendInventory envia o inventário.

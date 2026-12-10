@@ -107,6 +107,7 @@ func serviceRun(args []string, look config.Lookup, stderr io.Writer) int {
 		UserApp:        cfg.UserApp,
 		AllowedSigners: cfg.AllowedSigners,
 		NoTerminal:     cfg.NoTerminal,
+		NoScreen:       cfg.NoScreen,
 	}
 	if asService {
 		return runAsService(logger, func(ctx context.Context) int { return runLoop(ctx, logger, opts) })

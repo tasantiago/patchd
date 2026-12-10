@@ -30,6 +30,8 @@ type acceptedJobs struct {
 	wakes []acceptedWake
 	// remotes: a senha temporária do RustDesk (docs/acesso-remoto.md, seção 6).
 	remotes []acceptedRemote
+	// screens: a Tela remota (docs/tela-remota.md).
+	screens []acceptedScreen
 	// Perguntas ao parque: respondidas na hora, o resultado sai antes da busca.
 	queries []acceptedQuery
 	// Limpeza de temporários.
@@ -63,6 +65,11 @@ type acceptedWake struct {
 type acceptedRemote struct {
 	id int64
 	p  jobs.RemoteAccessParams
+}
+
+type acceptedScreen struct {
+	id int64
+	p  jobs.ScreenParams
 }
 
 type acceptedBIOSSettings struct {
@@ -229,6 +236,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Warn("job aceito: acesso remoto sem aprovação na tela", "job_id", j.ID, "acao", p.Action, "ate", p.Until)
 			acc.remotes = append(acc.remotes, acceptedRemote{id: j.ID, p: p})
+		case jobs.TypeScreen:
+			p, _ := jobs.ParseScreenParams(j.Params) // o Verify já conferiu
+			if a.ScreenJob == nil {
+				why := "este agente não tem a Tela remota (só o agente do Windows, e não o instalado com -no-tela)"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: tela remota (com a pergunta a quem está na máquina)", "job_id", j.ID, "por", p.By, "modo", p.Mode, "motivo", p.Reason)
+			acc.screens = append(acc.screens, acceptedScreen{id: j.ID, p: p})
 		case jobs.TypeCommand:
 			p, _ := jobs.ParseCommandParams(j.Params) // o Verify já conferiu
 			if a.Command == nil {
@@ -524,6 +541,26 @@ func (a *Agent) runRemoteAccess(ctx context.Context, list []acceptedRemote) (out
 			a.Logger.Error("acesso remoto sem aprovação: falhou", "job_id", j.id, "error", detail)
 		default:
 			a.Logger.Warn("acesso remoto sem aprovação", "job_id", j.id, "acao", j.p.Action, "detail", detail)
+		}
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// runScreens executa os jobs tela: a pergunta na tela e, com o sim, a sessão em segundo plano.
+func (a *Agent) runScreens(ctx context.Context, list []acceptedScreen) (out []PendingJobResult) {
+	for _, j := range list {
+		detail, err := a.ScreenJob(ctx, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+			a.Logger.Warn("job recusado", "job_id", j.id, "reason", detail)
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+			a.Logger.Error("tela remota: não abriu", "job_id", j.id, "error", detail)
+		default:
+			a.Logger.Warn("tela remota", "job_id", j.id, "detail", detail)
 		}
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}
