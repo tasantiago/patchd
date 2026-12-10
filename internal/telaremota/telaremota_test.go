@@ -90,6 +90,42 @@ func TestReducaoECores(t *testing.T) {
 	_ = FromBGRA([]byte{1, 2}, 2, 2)
 }
 
+// Uma tela "difícil" (ruído, como uma foto) sai com menos qualidade para caber no limite.
+func TestCodificadorReduzAQualidadeDoQuadroGrande(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
+	x := uint32(2463534242)
+	for i := range img.Pix {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		img.Pix[i] = uint8(x) // #nosec G115 -- ruído de teste
+	}
+	f, _, err := NewEncoder().Encode(img, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ruído puro não cabe nem na menor qualidade: sai na menor, e não na primeira.
+	var q60 bytes.Buffer
+	_ = jpeg.Encode(&q60, img, &jpeg.Options{Quality: Quality})
+	if len(f.JPEG) >= q60.Len() {
+		t.Fatalf("o quadro grande não ficou menor: %d (na qualidade %d: %d)", len(f.JPEG), Quality, q60.Len())
+	}
+	if len(f.JPEG) > protocol.MaxScreenFrame {
+		t.Fatalf("o quadro passou do limite do servidor: %d", len(f.JPEG))
+	}
+	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(f.JPEG)); err != nil || cfg.Width != f.W || cfg.Height != f.H {
+		t.Fatalf("tamanho informado e o do JPEG: %+v %dx%d", cfg, f.W, f.H)
+	}
+	// Uma tela comum fica na qualidade normal.
+	lisa := image.NewRGBA(image.Rect(0, 0, 1280, 720))
+	g, _, _ := NewEncoder().Encode(lisa, 0)
+	var normal bytes.Buffer
+	_ = jpeg.Encode(&normal, lisa, &jpeg.Options{Quality: Quality})
+	if len(g.JPEG) != normal.Len() {
+		t.Fatalf("a tela comum perdeu qualidade: %d e %d", len(g.JPEG), normal.Len())
+	}
+}
+
 func TestCodificadorSoMandaOQueMudou(t *testing.T) {
 	tela := &telaFalsa{}
 	enc := NewEncoder()

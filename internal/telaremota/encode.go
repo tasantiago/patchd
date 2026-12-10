@@ -10,6 +10,8 @@ import (
 	"hash/maphash"
 	"image"
 	"image/jpeg"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // MaxWidth: a maior largura do quadro (a opção "a da tela" vai até aqui).
@@ -17,6 +19,13 @@ const MaxWidth = 1920
 
 // Quality: a qualidade do JPEG (texto legível, quadro de 60 a 150 KB a 1280 de largura).
 const Quality = 60
+
+// MaxFrameBytes: o quadro que passa disso (uma foto na tela, um vídeo) sai de novo com menos
+// qualidade, até LowQuality: pelo relé e em rede lenta, um quadro de 600 KB trava a sessão.
+const (
+	MaxFrameBytes = 300 << 10
+	LowQuality    = 30
+)
 
 // Encoder transforma a captura em JPEG, reduzida à largura pedida, e diz se mudou desde a
 // última.
@@ -60,8 +69,23 @@ func (e *Encoder) Encode(img *image.RGBA, maxW int) (Encoded, bool, error) {
 	}
 	var buf bytes.Buffer
 	buf.Grow(w * src.Bounds().Dy() / 4)
-	if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: Quality}); err != nil {
-		return out, false, err
+	for q := Quality; ; q -= 15 {
+		buf.Reset()
+		if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: q}); err != nil {
+			return out, false, err
+		}
+		if buf.Len() <= MaxFrameBytes || q <= LowQuality {
+			break
+		}
+	}
+	// Nem na menor qualidade coube no limite do servidor: metade da largura (o servidor
+	// recusaria o quadro, e a sessão ficaria sem imagem).
+	for buf.Len() > protocol.MaxScreenFrame-(64<<10) && src.Bounds().Dx() > 320 {
+		src = Scale(src, src.Bounds().Dx()/2)
+		buf.Reset()
+		if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: LowQuality}); err != nil {
+			return out, false, err
+		}
 	}
 	e.last, e.lastW, e.hasLast = h, maxW, true
 	out.JPEG, out.W, out.H = buf.Bytes(), src.Bounds().Dx(), src.Bounds().Dy()
