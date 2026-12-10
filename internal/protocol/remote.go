@@ -84,6 +84,10 @@ func (r RemoteAccess) Check() error {
 		if err := ValidRustDeskServer(r.Relay); err != nil {
 			return fmt.Errorf("servidor do RustDesk pelo relé: %w", err)
 		}
+		// O hbbr fica na porta seguinte à do encontro (o agente deriva: 21116 → 21117).
+		if _, port, ok := strings.Cut(r.Relay, ":"); ok && port == "65535" {
+			return errors.New("servidor do RustDesk pelo relé: a porta 65535 não deixa a seguinte para o relé (hbbr)")
+		}
 	}
 	return ValidRustDeskKey(r.Key)
 }

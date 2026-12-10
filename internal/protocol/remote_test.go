@@ -26,6 +26,10 @@ func TestConfiguracaoDoRustDesk(t *testing.T) {
 	if (RemoteAccess{Server: "rd", Key: chave}).Check() != nil || (RemoteAccess{Server: "rd"}).Check() == nil {
 		t.Error("Check da configuração")
 	}
+	if (RemoteAccess{Server: "rd", Key: chave, Relay: "203.0.113.10:21116"}).Check() != nil ||
+		(RemoteAccess{Server: "rd", Key: chave, Relay: "203.0.113.10:65535"}).Check() == nil {
+		t.Error("Check do relé (o hbbr na porta seguinte)")
+	}
 	agora := time.Now()
 	for _, c := range []struct {
 		s  RemoteAccessState

@@ -165,6 +165,12 @@ func (r *RustDesk) Unattended(ctx context.Context, password string, until time.T
 	ctx, cancel := context.WithTimeout(ctx, applyBudget)
 	defer cancel()
 	if err := r.setPassword(ctx, exe, password); err != nil {
+		// A senha pode ter sido gravada mesmo sem a confirmação (o RustDesk travou, o prazo
+		// acabou): a janela fica vencida desde já, para que esta conferência ou a do Tick a
+		// troquem por uma que ninguém conhece.
+		r.until, r.dirty = now.UTC(), true
+		r.save()
+		_ = r.closeWindow(ctx, exe)
 		return "", err
 	}
 	// A janela vale a partir daqui: se algo abaixo falhar, o fim dela ainda fecha a senha.

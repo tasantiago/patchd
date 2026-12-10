@@ -292,4 +292,35 @@ func TestSenhaTemporariaDoRustDesk(t *testing.T) {
 	if _, err := r.Unattended(ctx, "Segredo987", agora.Add(time.Hour)); err == nil || strings.Contains(err.Error(), "Segredo987") {
 		t.Fatalf("erro com a senha: %v", err)
 	}
+	// ...e deixa a janela vencida: assim que o RustDesk voltar, o Tick troca a senha.
+	if _, err := os.Stat(filepath.Join(dir, windowFile)); err != nil {
+		t.Fatalf("sem janela vencida no disco: %v", err)
+	}
+	f.falhaSenha = false
+	agora = agora.Add(time.Minute)
+	if !r.Tick(ctx) || !strings.HasPrefix(f.senha, "segredo-aleatorio-") || f.opts[optApprove] != approveClick {
+		t.Fatalf("depois da falha: %q %+v", f.senha, f.opts)
+	}
+}
+
+func TestRustDeskSemConfirmarASenha(t *testing.T) {
+	agora := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
+	f := &falso{opts: map[string]string{optApprove: approveClick}, id: "123456789"}
+	confirma := false
+	run := func(ctx context.Context, e string, args ...string) (string, error) {
+		if len(args) == 2 && args[0] == "--password" && !confirma {
+			f.senha = args[1] // gravou, mas respondeu outra coisa
+			confirma = true
+			return "algo deu errado\n", nil
+		}
+		return f.run(ctx, e, args...)
+	}
+	r := &RustDesk{Find: func() (string, error) { return exe, nil }, Run: run, Now: func() time.Time { return agora },
+		NewSecret: func() (string, error) { return "segredo-aleatorio-x", nil }}
+	if _, err := r.Unattended(context.Background(), "Abc12345xyz", agora.Add(time.Hour)); err == nil {
+		t.Fatal("aceitou sem o Done!")
+	}
+	if f.senha != "segredo-aleatorio-x" || f.opts[optApprove] != approveClick || !r.until.IsZero() {
+		t.Fatalf("a senha sem confirmação ficou valendo: %q %+v %v", f.senha, f.opts, r.until)
+	}
 }
