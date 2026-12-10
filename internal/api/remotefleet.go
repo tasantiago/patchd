@@ -46,6 +46,9 @@ type remoteFleetView struct {
 	More   int
 	Relay  bool // o servidor pelo relé está configurado
 	Total  int
+	// A Tela remota (screen.go): as sessões abertas agora, para os admins (supervisão).
+	ScreenOn bool
+	Screens  []screenRow
 }
 
 type remoteFleetCount struct {
@@ -61,6 +64,9 @@ func (a *api) remoteFleetPage(w http.ResponseWriter, r *http.Request) {
 	v := remoteFleetView{pageBase: a.base(r, "Acesso remoto", "inventario")}
 	q := r.URL.Query()
 	v.Filter, v.Q = q.Get("situacao"), strings.TrimSpace(q.Get("q"))
+	if v.Admin {
+		v.ScreenOn, v.Screens = a.screenOn(), a.screenRows(r)
+	}
 	cfg := a.remoteAccess()
 	if cfg == nil || a.compliance == nil {
 		a.render(w, r, http.StatusOK, "acesso-remoto-frota", v)
@@ -155,6 +161,11 @@ func (a *api) remoteFleetPage(w http.ResponseWriter, r *http.Request) {
 var _ = template.Must(pages.New("acesso-remoto-frota").Parse(`{{template "topo" .}}
 <h1>Inventário <span class="muted">› Acesso remoto</span></h1>
 {{template "inventario-abas" "acesso"}}
+{{if or .Screens .ScreenOn}}<div class="card" id="tela-sessoes"><div class="card-cab"><h2>Tela remota: sessões abertas agora</h2><span class="muted">supervisão: qualquer admin encerra</span></div>
+{{if .Screens}}<div class="tabela"><table><thead><tr><th>Máquina</th><th>Quem</th><th>Modo</th><th>Situação</th><th>Desde</th><th>Até</th><th>Motivo</th><th></th></tr></thead>
+<tbody>{{range .Screens}}<tr><td><a href="/painel/maquinas/{{.MachineID}}#tela-remota">{{.Name}}</a></td><td>{{.Admin}}</td><td>{{.Mode}}</td><td>{{.State}}</td><td>{{.Since}}</td><td>{{.Until}}</td><td>{{.Reason}}</td>
+<td><form method="post" action="/painel/inventario/acesso-remoto/tela/{{.ID}}/encerrar"><button class="perigo" type="submit">Encerrar</button></form></td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="vazio">Nenhuma sessão da Tela remota aberta agora.</p>{{end}}</div>{{end}}
 {{if not .On}}<div class="card"><p class="vazio">O acesso remoto pelo RustDesk está desligado. {{if .Admin}}Preencha o servidor e a chave em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Acesso remoto</a> (docs/acesso-remoto.md).{{else}}Um administrador liga em Configuração › Parâmetros.{{end}}</p></div>
 {{else}}<ul class="kpis">{{range .Counts}}<li><a class="kpi{{if .Active}} ativa{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val">{{.N}}</span></a></li>{{end}}</ul>
 <div class="card"><div class="card-cab"><h2>Máquinas</h2><span class="muted">{{.Total}} máquina(s) Windows{{if .Relay}} · fora da rede pelo relé{{end}}</span></div>

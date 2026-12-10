@@ -56,3 +56,11 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
   fora da auditoria.
 - O protocolo do agente ganha um job (`tela`) e uma rota: necessidade técnica do recurso, sem
   mexer na assinatura dos jobs; agente antigo não anuncia a capacidade e não recebe o job.
+
+# Fase 3 (depois da Tela remota): caça a bugs, testes e supervisão
+
+| # | Tarefa | Situação |
+|---|---|---|
+| F1 | Testes que faltam na Tela remota: os erros do pedido (limite por admin, máquina ocupada, sem chave de jobs, máquina aposentada), as mensagens do cartão, os rótulos do fim | **feito** |
+| F2 | Supervisão: as sessões da Tela remota abertas agora na página Inventário › Acesso remoto, e qualquer admin pode encerrar uma (auditado) | **feito** |
+| F3 | Revisão de segurança do código novo; anotar o que fica para depois | a fazer |

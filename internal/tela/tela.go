@@ -4,10 +4,12 @@
 package tela
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -62,7 +64,7 @@ type Info struct {
 	JobID                        int64
 	State, Detail                string
 	Started, Ended               time.Time // zero: ainda não
-	EndedBy                      string    // "admin", "pessoa", "prazo", "agente", "visualizador", "maquina"
+	EndedBy                      string    // "admin", "supervisor", "pessoa", "prazo", "agente", "visualizador", "maquina"
 	FrameW, FrameH               int
 	ScreenW, ScreenH             int
 	Seq                          uint64
@@ -179,6 +181,20 @@ func (h *Hub) ForMachine(machineID string) (Info, bool) {
 		}
 	}
 	return Info{}, false
+}
+
+// Open: as sessões abertas agora (aguardando ou ativas), das mais antigas para as mais novas.
+func (h *Hub) Open() []Info {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Info
+	for _, s := range h.sessions {
+		if s.Open() {
+			out = append(out, s.Info)
+		}
+	}
+	slices.SortFunc(out, func(a, b Info) int { return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID)) })
+	return out
 }
 
 // Update: o que o agente manda.

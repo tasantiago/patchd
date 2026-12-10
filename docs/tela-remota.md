@@ -119,6 +119,7 @@ clicar e a área de transferência. Para isso, o RustDesk.
 | D3 | **Só admin**, motivo obrigatório, auditoria antes | Como o terminal |
 | D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo | Contra abuso e engano |
 | D5 | **Só quem abriu vê**: a página, o vídeo e os comandos conferem o dono da sessão | Um link copiado não serve para outro admin |
+| D5b | **Supervisão**: Inventário › Acesso remoto lista as sessões abertas agora (quem, qual máquina, modo, motivo), e qualquer admin encerra uma | Ninguém fica com a tela de alguém sem que os outros possam ver e cortar. O encerramento fica na auditoria (`tela.supervisao_encerrar`) |
 | D6 | **O texto digitado não é registrado** (só a contagem) | Pode ser senha |
 | D7 | **Nada é gravado**: os quadros ficam só na memória, o último de cada sessão | Gravação é decisão de política; fica para depois, com aviso |
 | D8 | **O protocolo do agente ganhou um job e uma rota** (`tela`, `/api/v1/agent/tela/`) | Necessidade técnica do recurso. A assinatura dos jobs não mudou, e agentes antigos não anunciam a capacidade `tela-v1`, então não recebem o job |

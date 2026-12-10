@@ -264,6 +264,8 @@ func screenEndedBy(by string) string {
 	switch by {
 	case "admin":
 		return "pelo admin"
+	case "supervisor":
+		return "por outro admin, na supervisão"
 	case "pessoa":
 		return "por quem está na máquina"
 	case "prazo":
@@ -468,6 +470,58 @@ func (a *api) screenScrollAction(w http.ResponseWriter, r *http.Request, s panel
 	a.screenInputDone(w, r, info, a.screen.Scroll(info.ID, s.Username, d))
 }
 
+// screenRow: uma sessão aberta, na supervisão (Inventário › Acesso remoto).
+type screenRow struct {
+	ID, MachineID, Name, Admin, Mode, State, Since, Until, Reason string
+}
+
+// screenRows: as sessões abertas agora, para a supervisão.
+func (a *api) screenRows(r *http.Request) []screenRow {
+	if a.screen == nil {
+		return nil
+	}
+	open := a.screen.Open()
+	if len(open) == 0 {
+		return nil
+	}
+	names, _ := a.machineNames(r.Context())
+	rows := make([]screenRow, 0, len(open))
+	for _, i := range open {
+		row := screenRow{ID: i.ID, MachineID: i.MachineID, Name: i.MachineID, Admin: i.Admin, Mode: "só ver", State: screenStateLabel(i.State),
+			Since: a.stamp(i.Created), Until: a.stamp(i.Until), Reason: i.Reason}
+		if names[i.MachineID] != "" {
+			row.Name = names[i.MachineID]
+		}
+		if i.Control {
+			row.Mode = "ver e controlar"
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// screenSuperviseEndAction: POST /painel/inventario/acesso-remoto/tela/{sessao}/encerrar.
+// Qualquer admin encerra a sessão de outro (supervisão); fica na auditoria.
+func (a *api) screenSuperviseEndAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	id := r.PathValue("sessao")
+	back := "/painel/inventario/acesso-remoto#tela-sessoes"
+	if a.screen == nil || !screenSessionPattern.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	info, ok := a.screen.Get(id)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if info.Open() {
+		if err := a.screen.End(id, "", "supervisor", "encerrada por "+s.Username+" (supervisão)"); err == nil {
+			a.audit(r, s, "tela.supervisao_encerrar", info.MachineID, "sessão de "+info.Admin+" encerrada na supervisão; motivo dela: "+info.Reason)
+		}
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
 // screenEndAction: POST /painel/tela/{sessao}/encerrar.
 func (a *api) screenEndAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	info, ok := a.screenSession(w, r, s)
@@ -539,7 +593,7 @@ func screenDetail(s string) string {
 var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card" id="tela-remota"><div class="card-cab"><h2>Tela remota</h2><span class="muted">do patchd, sem instalar nada · com o aceite de quem está na máquina</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
 {{if .Own}}<p class="aviso ok" role="status">Você tem uma sessão aberta nesta máquina. <a class="btn primario" href="/painel/tela/{{.Own}}">Ir para a sessão</a></p>
-{{else if .Other}}<p class="muted">Em uso agora por {{.Other}}: uma sessão por máquina.</p>
+{{else if .Other}}<p class="muted">Em uso agora por {{.Other}}: uma sessão por máquina. <a href="/painel/inventario/acesso-remoto#tela-sessoes">Supervisão</a></p>
 {{else if .Why}}<p class="muted">Indisponível: {{.Why}}.</p>
 {{else}}<details><summary>Ver a tela desta máquina</summary>
 <form class="formulario" method="post" action="/painel/maquinas/{{.MachineID}}/tela">

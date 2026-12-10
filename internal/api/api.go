@@ -478,6 +478,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/tela/{sessao}/texto", a.sameOrigin(a.adminAction(a.screenTextAction)))
 	mux.Handle("POST /painel/tela/{sessao}/rolar", a.sameOrigin(a.adminAction(a.screenScrollAction)))
 	mux.Handle("POST /painel/tela/{sessao}/encerrar", a.sameOrigin(a.adminAction(a.screenEndAction)))
+	mux.Handle("POST /painel/inventario/acesso-remoto/tela/{sessao}/encerrar", a.sameOrigin(a.adminAction(a.screenSuperviseEndAction)))
 	mux.Handle("POST /painel/maquinas/{id}/restaurar", a.sameOrigin(a.adminAction(a.restoreAction)))
 	mux.Handle("GET /painel/maquinas/{id}/mesclar", a.adminAction(a.mergePage))
 	mux.Handle("POST /painel/maquinas/{id}/mesclar", a.sameOrigin(a.adminAction(a.mergeAction)))
