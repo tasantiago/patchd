@@ -195,7 +195,12 @@ func (a *api) sameOrigin(next http.HandlerFunc) http.Handler {
 			return
 		}
 		next(w, r)
-		a.listChanged() // o formulário pode ter mudado a lista do Inventário (listcache.go)
+		// O formulário pode ter mudado a lista do Inventário (listcache.go). Os comandos da Tela
+		// remota (clique, tecla, texto: um por segundo numa sessão) não mudam: zerar a cópia a
+		// cada clique mandaria a lista de todos os admins de volta ao banco.
+		if !strings.HasPrefix(r.URL.Path, "/painel/tela/") {
+			a.listChanged()
+		}
 	})
 }
 
