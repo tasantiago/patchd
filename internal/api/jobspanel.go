@@ -78,6 +78,8 @@ func typeLabel(t string) string {
 		return "remover programa"
 	case jobs.TypeRemoteAccess:
 		return "acesso remoto sem aprovação (senha temporária)"
+	case jobs.TypeScreen:
+		return "tela remota (com aceite na máquina)"
 	case campaign.TypeOSAll: // tipos de campanha, não de job
 		return "todas as atualizações do sistema"
 	case campaign.TypeThirdPartyAll:
