@@ -47,3 +47,19 @@ func TestParametrosDaTela(t *testing.T) {
 		t.Error("sessão de duas horas aceita")
 	}
 }
+
+// FuzzParametrosDaTela: o que o ParseScreenParams aceita passa no Validate e não tem controle
+// no texto que vai para a tela da pessoa.
+func FuzzParametrosDaTela(f *testing.F) {
+	f.Add([]byte(`{"session":"abababababababababababababababab","mode":"ver","until":"2026-12-10T15:00:00Z","by":"ana","reason":"chamado 1"}`))
+	f.Add([]byte(`{"session":"x","mode":"controlar"}`))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		p, err := ParseScreenParams(raw)
+		if err != nil {
+			return
+		}
+		if p.Validate() != nil || strings.ContainsAny(p.By+p.Reason, "\x00\r\n\t") {
+			t.Fatalf("aceito: %+v", p)
+		}
+	})
+}
