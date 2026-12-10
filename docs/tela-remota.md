@@ -79,7 +79,7 @@ clicar e a área de transferência. Para isso, o RustDesk.
    200 caracteres), o modo (ver, ou ver e controlar) e a duração (15, 30 ou 60 minutos). A
    auditoria (`tela.abrir`) é gravada **antes**. Se ela falhar, nada sai.
 2. O servidor cria a sessão (na memória do processo) com um identificador aleatório de 128
-   bits e manda um **job assinado `tela`** (a mesma chave dos outros jobs), que vale 5 minutos
+   bits e manda um **job assinado `tela`** (a mesma chave dos outros jobs), que vale 10 minutos
    e leva o identificador, o modo, o prazo, o nome de quem pediu e o motivo. O canal em tempo
    real acorda o agente.
 3. O agente confere a assinatura e mostra a **pergunta na tela** de quem está logado

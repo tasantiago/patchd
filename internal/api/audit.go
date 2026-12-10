@@ -159,6 +159,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"maquina.acesso_remoto", "Acesso remoto (RustDesk) aberto"},
 	{"maquina.acesso_remoto_senha", "Senha temporária do RustDesk gerada (sem aceite na tela)"},
 	{"maquina.acesso_remoto_encerrar", "Senha temporária do RustDesk encerrada"},
+	{"tela.abrir", "Tela remota pedida"},
+	{"tela.encerrar", "Tela remota encerrada"},
 	// Integridade da trilha (migração 0097).
 	{"auditoria.conferir", "Integridade da auditoria conferida"},
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.

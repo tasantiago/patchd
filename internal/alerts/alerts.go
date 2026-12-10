@@ -342,6 +342,7 @@ func shortDetail(d string) string {
 // SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
 var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
 	"maquina.acesso_remoto_senha": "senha temporária do RustDesk gerada (acesso sem aceite na tela)",
+	"tela.abrir":                  "tela remota pedida (ver ou controlar a tela de uma máquina)",
 	"bios.senha.revelar":          "senha da BIOS revelada",
 	"bios.senha.padrao":           "senha padrão da BIOS definida",
 	"terminal.abrir":              "terminal do administrador aberto",

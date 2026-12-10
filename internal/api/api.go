@@ -35,6 +35,7 @@ import (
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/standardization"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/tela"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/window"
 	"github.com/tasantiago/patchd/internal/wucache"
@@ -324,6 +325,7 @@ type api struct {
 	health      *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
 	limiter     loginLimiter                         // falhas de login por usuário+IP e por IP
 	channel     *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
+	screen      *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
@@ -361,6 +363,13 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	if a.bg != nil {
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
 	}
+	// A Tela remota (docs/tela-remota.md): as sessões vivem na memória deste processo.
+	a.screen = tela.New()
+	a.screen.Now = func() time.Time { return a.now() }
+	a.screen.OnEnd = a.screenEnded
+	if a.bg != nil {
+		go a.screen.Run(a.bg)
+	}
 	if a.winCache != nil && a.params != nil {
 		// O horário para baixar da Microsoft (o parâmetro WinCacheFetchKey), lido a cada pedido.
 		a.winCache.Schedule = a.fetchSchedule
@@ -383,7 +392,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Agente.
 	mux.HandleFunc("POST /api/v1/enroll", a.enroll)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
-	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait)) // canal em tempo real (credencial em cache, credcache.go)
+	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait))           // canal em tempo real (credencial em cache, credcache.go)
+	mux.Handle("POST "+protocol.ScreenPath+"{sessao}", a.machineAuthCached(a.screenAgent)) // Tela remota (docs/tela-remota.md): quadros e entradas
 	mux.Handle("POST /api/v1/agent/standardization", a.machineAuth(a.standardizationUser))
 	mux.Handle("POST /api/v1/agent/standardization/report", a.machineAuth(a.standardizationReport))
 	mux.Handle("POST /api/v1/agent/inventory", a.machineAuth(a.submitInventory))
@@ -459,6 +469,15 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
+	// Tela remota (docs/tela-remota.md).
+	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))
+	mux.Handle("GET /painel/tela/{sessao}", a.adminAction(a.screenPage))
+	mux.Handle("GET /painel/tela/{sessao}/video", a.adminAction(a.screenVideo))
+	mux.Handle("POST /painel/tela/{sessao}/clique", a.sameOrigin(a.adminAction(a.screenClickAction)))
+	mux.Handle("POST /painel/tela/{sessao}/tecla", a.sameOrigin(a.adminAction(a.screenKeyAction)))
+	mux.Handle("POST /painel/tela/{sessao}/texto", a.sameOrigin(a.adminAction(a.screenTextAction)))
+	mux.Handle("POST /painel/tela/{sessao}/rolar", a.sameOrigin(a.adminAction(a.screenScrollAction)))
+	mux.Handle("POST /painel/tela/{sessao}/encerrar", a.sameOrigin(a.adminAction(a.screenEndAction)))
 	mux.Handle("POST /painel/maquinas/{id}/restaurar", a.sameOrigin(a.adminAction(a.restoreAction)))
 	mux.Handle("GET /painel/maquinas/{id}/mesclar", a.adminAction(a.mergePage))
 	mux.Handle("POST /painel/maquinas/{id}/mesclar", a.sameOrigin(a.adminAction(a.mergeAction)))

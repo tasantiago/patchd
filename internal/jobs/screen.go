@@ -30,9 +30,9 @@ var ScreenDurations = []int{15, 30, 60}
 // ScreenWidths: as larguras do quadro oferecidas (0: a da tela, até 1920).
 var ScreenWidths = []int{1024, 1280, 1600, 0}
 
-// ScreenTTL: o pedido que a máquina não pega nesse tempo expira (o admin não fica esperando
+// ScreenTTL: o pedido que a máquina não pega nesse tempo expira (o menor prazo de job; o admin não fica esperando
 // uma tela que só vai abrir horas depois).
-const ScreenTTL = 5 * time.Minute
+const ScreenTTL = 10 * time.Minute
 
 // MaxScreenSession: a sessão mais longa.
 const MaxScreenSession = 60 * time.Minute

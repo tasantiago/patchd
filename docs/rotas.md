@@ -29,7 +29,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (17)
+## Agente (18)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -50,6 +50,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | POST | `/api/v1/agent/shield` |
 | POST | `/api/v1/agent/standardization/report` |
 | POST | `/api/v1/agent/standardization` |
+| POST | `/api/v1/agent/tela/{sessao}` |
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
@@ -114,7 +115,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
 
-## Admin (leitura) (18)
+## Admin (leitura) (20)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -137,9 +138,11 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/perguntas/{id}` |
 | GET | `/painel/perguntas` |
 | GET | `/painel/scripts` |
+| GET | `/painel/tela/{sessao}/video` |
+| GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (96)
+## Admin (ação) (102)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -200,6 +203,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/maquinas/{id}/reiniciar` |
 | POST | `/painel/maquinas/{id}/restaurar` |
 | POST | `/painel/maquinas/{id}/software/remover` |
+| POST | `/painel/maquinas/{id}/tela` |
 | POST | `/painel/maquinas/{id}/terceiros/atualizar` |
 | POST | `/painel/maquinas/{id}/terminal/abrir` |
 | POST | `/painel/maquinas/{id}/terminal/comando` |
@@ -237,6 +241,11 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/shield/pessoas/{id}/ajuste` |
 | POST | `/painel/shield/politica` |
 | POST | `/painel/shield/zerar` |
+| POST | `/painel/tela/{sessao}/clique` |
+| POST | `/painel/tela/{sessao}/encerrar` |
+| POST | `/painel/tela/{sessao}/rolar` |
+| POST | `/painel/tela/{sessao}/tecla` |
+| POST | `/painel/tela/{sessao}/texto` |
 | POST | `/painel/visionone/config` |
 | POST | `/painel/visionone/sincronizar` |
 | POST | `/painel/visionone/testar` |

@@ -29,9 +29,9 @@ const (
 	PerAdmin = 3
 	// maxInputs: a fila de entradas para o agente (um admin não enche a memória clicando).
 	maxInputs = 64
-	// WaitFor: o tempo para a máquina pegar o job e a pessoa responder (o job vale 5 min, a
+	// WaitFor: o tempo para a máquina pegar o job e a pessoa responder (o job vale 10 min, a
 	// pergunta 1 min).
-	WaitFor = 7 * time.Minute
+	WaitFor = 12 * time.Minute
 	// AgentSilence: o agente que some por esse tempo encerra a sessão.
 	AgentSilence = 30 * time.Second
 	// ViewerSilence: sem ninguém olhando (nem o vídeo nem a página) por esse tempo, encerra.
@@ -54,6 +54,8 @@ var (
 // Info: a foto de uma sessão (para a página e a auditoria).
 type Info struct {
 	ID, MachineID, Admin, Reason string
+	// Source e Remote: de onde o admin entrou (para a auditoria do fim).
+	Source, Remote               string
 	Control                      bool
 	Width                        int
 	Created, Until               time.Time
@@ -111,6 +113,7 @@ func NewID() (string, error) {
 // Request: o pedido de sessão.
 type Request struct {
 	MachineID, Admin, Reason string
+	Source, Remote           string
 	Control                  bool
 	Duration                 time.Duration
 	Width                    int
@@ -140,7 +143,7 @@ func (h *Hub) Create(r Request) (Info, error) {
 		return Info{}, ErrAdminLimit
 	}
 	now := h.now()
-	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Control: r.Control, Width: r.Width,
+	s := &session{Info: Info{ID: id, MachineID: r.MachineID, Admin: r.Admin, Reason: r.Reason, Source: r.Source, Remote: r.Remote, Control: r.Control, Width: r.Width,
 		Created: now, Until: now.Add(r.Duration), State: StateWaiting}, lastViewer: now, changed: make(chan struct{})}
 	h.sessions[id] = s
 	return s.Info, nil

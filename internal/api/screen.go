@@ -1,0 +1,573 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"image/jpeg"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/tela"
+)
+
+// A Tela remota do patchd (docs/tela-remota.md): o admin vê (e, no modo controlar, comanda) a
+// tela de uma máquina Windows, sempre com o aceite de quem está nela. Sem JavaScript: o vídeo
+// é um MJPEG dentro de um <input type="image">; o clique na imagem chega como formulário com
+// as coordenadas, e a resposta 204 deixa o navegador onde está.
+
+// ScreenKey: o interruptor da Tela remota (Configuração › Parâmetros). Vem desligado.
+const ScreenKey = "PATCHD_TELA"
+
+const (
+	minScreenReason = 10
+	maxScreenReason = 200
+	// screenAgentHold: quanto o envio sem quadro do agente espera por um clique.
+	screenAgentHold = time.Second
+	// screenRecheck: de quanto em quanto o vídeo confere se a sessão do painel ainda vale.
+	screenRecheck = 30 * time.Second
+	// screenRefresh: a página se recarrega enquanto espera a máquina (segundos).
+	screenRefresh = 2
+)
+
+var screenSessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func (a *api) screenOn() bool {
+	return a.screen != nil && a.params != nil && a.params.Value(ScreenKey) == "1"
+}
+
+// screenKeyLabels: os botões de tecla, na ordem da tela.
+var screenKeyLabels = []struct{ Value, Label string }{
+	{"enter", "Enter"}, {"tab", "Tab"}, {"esc", "Esc"}, {"backspace", "⌫ Apagar"}, {"delete", "Delete"},
+	{"up", "↑"}, {"down", "↓"}, {"left", "←"}, {"right", "→"}, {"home", "Home"}, {"end", "End"},
+	{"pageup", "PgUp"}, {"pagedown", "PgDn"}, {"win", "⊞ Win"}, {"f5", "F5"},
+	{"ctrl+a", "Ctrl+A"}, {"ctrl+c", "Ctrl+C"}, {"ctrl+v", "Ctrl+V"}, {"ctrl+x", "Ctrl+X"}, {"ctrl+z", "Ctrl+Z"},
+	{"alt+tab", "Alt+Tab"}, {"alt+f4", "Alt+F4"}, {"win+d", "Win+D"}, {"win+r", "Win+R"}, {"win+e", "Win+E"},
+}
+
+// screenCard: o cartão da Tela remota na página da máquina (nil: não aparece).
+type screenCard struct {
+	MachineID string
+	Why       string // por que não dá para abrir ("" = dá)
+	Own       string // a sessão aberta deste admin nesta máquina (o identificador)
+	Other     string // a sessão aberta é de outro admin (o nome)
+	Error     string
+	Durations []int
+	Widths    []int
+	MinR      int
+	MaxR      int
+}
+
+// screenView monta o cartão: só para admin, com a Tela remota ligada e máquina Windows.
+func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*screenCard, error) {
+	if !admin || !a.screenOn() || !strings.HasPrefix(osName, "Windows") {
+		return nil, nil
+	}
+	s, _ := SessionFrom(r.Context())
+	v := &screenCard{MachineID: id, Durations: jobs.ScreenDurations, Widths: jobs.ScreenWidths, MinR: minScreenReason, MaxR: maxScreenReason,
+		Error: screenProblem(r.URL.Query().Get("tela-erro"))}
+	if info, ok := a.screen.ForMachine(id); ok {
+		if info.Admin == s.Username {
+			v.Own = info.ID
+		} else {
+			v.Other = info.Admin
+		}
+		return v, nil
+	}
+	caps, err := a.store.MachineCapabilities(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case a.jobKey == nil:
+		v.Why = "o servidor está sem a chave de jobs"
+	case !slices.Contains(caps, protocol.CapabilityScreen):
+		v.Why = "o agente desta máquina ainda não tem a Tela remota (atualize o agente; o instalado com -no-tela recusa)"
+	}
+	return v, nil
+}
+
+// screenProblem: a mensagem de um código de erro da URL (lista fixa).
+func screenProblem(code string) string {
+	switch code {
+	case "":
+		return ""
+	case "desligada":
+		return "A Tela remota está desligada (Configuração › Parâmetros)."
+	case "motivo":
+		return fmt.Sprintf("Informe o motivo, de %d a %d caracteres.", minScreenReason, maxScreenReason)
+	case "opcoes":
+		return "Modo, duração ou largura fora das opções."
+	case "agente":
+		return "O agente desta máquina ainda não tem a Tela remota."
+	case "sem-chave":
+		return "O servidor está sem a chave de jobs: a Tela remota não abre."
+	case "ocupada":
+		return "A máquina já tem uma sessão da Tela remota aberta."
+	case "limite":
+		return fmt.Sprintf("Você já tem %d sessões da Tela remota abertas; encerre uma antes.", tela.PerAdmin)
+	case "auditoria":
+		return "A auditoria não gravou: a sessão não foi aberta."
+	case "indisponivel":
+		return "A máquina não está disponível para pedidos (aposentada ou sem jobs)."
+	}
+	return "Não foi possível abrir a Tela remota."
+}
+
+func screenBack(id, code string) string {
+	return machinePath(id) + "?" + url.Values{"tela-erro": {code}}.Encode() + "#tela-remota"
+}
+
+// screenOpenAction: POST /painel/maquinas/{id}/tela. Audita, abre a sessão e manda o job.
+func (a *api) screenOpenAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	id := r.PathValue("id")
+	if !machineIDPattern.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if !a.screenOn() {
+		http.Redirect(w, r, screenBack(id, "desligada"), http.StatusSeeOther)
+		return
+	}
+	if _, ok, err := a.store.HostState(r.Context(), id); err != nil {
+		a.internalError(w, r, "ler a máquina", err)
+		return
+	} else if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
+	mode := r.PostFormValue("modo")
+	minutes, _ := strconv.Atoi(r.PostFormValue("minutos"))
+	width, err := strconv.Atoi(r.PostFormValue("largura"))
+	switch {
+	case utf8.RuneCountInString(reason) < minScreenReason || utf8.RuneCountInString(reason) > maxScreenReason || strings.ContainsFunc(reason, unicode.IsControl):
+		http.Redirect(w, r, screenBack(id, "motivo"), http.StatusSeeOther)
+		return
+	case (mode != jobs.ScreenView && mode != jobs.ScreenControl) || !slices.Contains(jobs.ScreenDurations, minutes) || err != nil || !slices.Contains(jobs.ScreenWidths, width):
+		http.Redirect(w, r, screenBack(id, "opcoes"), http.StatusSeeOther)
+		return
+	case a.jobKey == nil:
+		http.Redirect(w, r, screenBack(id, "sem-chave"), http.StatusSeeOther)
+		return
+	}
+	caps, err := a.store.MachineCapabilities(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "ler as capacidades da máquina", err)
+		return
+	}
+	if !slices.Contains(caps, protocol.CapabilityScreen) {
+		http.Redirect(w, r, screenBack(id, "agente"), http.StatusSeeOther)
+		return
+	}
+	modeLabel := "só ver"
+	if mode == jobs.ScreenControl {
+		modeLabel = "ver e controlar"
+	}
+	// A auditoria primeiro: sem ela gravada, a sessão não abre.
+	now := a.now()
+	ev := store.AuditEvent{At: now, Username: s.Username, Source: s.Source, Action: "tela.abrir", Target: id,
+		Detail: fmt.Sprintf("%s, %d min; motivo: %s", modeLabel, minutes, reason), Remote: remoteIP(r), RequestID: RequestID(r.Context())}
+	actx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
+	defer cancel()
+	if err := a.store.RecordAudit(actx, ev); err != nil {
+		a.logger.Error("tela remota: sessão não aberta, a auditoria não gravou", "machine_id", id, "error", err, "request_id", ev.RequestID)
+		http.Redirect(w, r, screenBack(id, "auditoria"), http.StatusSeeOther)
+		return
+	}
+	info, err := a.screen.Create(tela.Request{MachineID: id, Admin: s.Username, Reason: reason, Source: s.Source, Remote: ev.Remote,
+		Control: mode == jobs.ScreenControl, Duration: time.Duration(minutes) * time.Minute, Width: width})
+	switch {
+	case errors.Is(err, tela.ErrMachineBusy):
+		http.Redirect(w, r, screenBack(id, "ocupada"), http.StatusSeeOther)
+		return
+	case errors.Is(err, tela.ErrAdminLimit):
+		http.Redirect(w, r, screenBack(id, "limite"), http.StatusSeeOther)
+		return
+	case err != nil:
+		a.internalError(w, r, "abrir a sessão da tela", err)
+		return
+	}
+	raw, err := json.Marshal(jobs.ScreenParams{Session: info.ID, Mode: mode, Until: info.Until.UTC().Truncate(time.Second), By: s.Username,
+		Reason: reason, Width: width})
+	if err != nil {
+		_ = a.screen.End(info.ID, "", "servidor", "o pedido não foi montado")
+		a.internalError(w, r, "montar o pedido da tela", err)
+		return
+	}
+	rec, err := jobs.Issue(r.Context(), a.store, a.jobKey, jobs.Request{MachineID: id, Type: jobs.TypeScreen, TTL: jobs.ScreenTTL,
+		By: s.Username, Params: raw}, now)
+	switch {
+	case errors.Is(err, jobs.ErrMachineUnavailable):
+		_ = a.screen.End(info.ID, "", "servidor", "a máquina não está disponível para pedidos")
+		http.Redirect(w, r, screenBack(id, "indisponivel"), http.StatusSeeOther)
+		return
+	case err != nil:
+		_ = a.screen.End(info.ID, "", "servidor", "o pedido não foi criado")
+		a.internalError(w, r, "criar o pedido da tela", err)
+		return
+	}
+	a.screen.SetJob(info.ID, rec.ID)
+	a.logger.Warn("tela remota: sessão aberta", "machine_id", id, "username", s.Username, "modo", mode, "minutos", minutes, "job", rec.ID,
+		"request_id", ev.RequestID)
+	http.Redirect(w, r, "/painel/tela/"+info.ID, http.StatusSeeOther)
+}
+
+// screenEnded vai para a auditoria quando a sessão termina (por qualquer motivo).
+func (a *api) screenEnded(i tela.Info) {
+	dur := "não chegou a abrir"
+	if !i.Started.IsZero() {
+		dur = i.Ended.Sub(i.Started).Round(time.Second).String()
+	}
+	ev := store.AuditEvent{At: a.now(), Username: i.Admin, Source: i.Source, Action: "tela.encerrar", Target: i.MachineID,
+		Detail: fmt.Sprintf("%s (%s): %s; duração %s; %d clique(s), %d tecla(s), %d caractere(s) digitado(s), %d rolagem(ns); job %d",
+			screenStateLabel(i.State), screenEndedBy(i.EndedBy), i.Detail, dur, i.Clicks, i.Keys, i.Chars, i.Scrolls, i.JobID),
+		Remote: i.Remote}
+	ctx, cancel := context.WithTimeout(context.Background(), auditTimeout)
+	defer cancel()
+	if err := a.store.RecordAudit(ctx, ev); err != nil {
+		a.logger.Error("tela remota: fim não auditado", "machine_id", i.MachineID, "error", err)
+	}
+	a.logger.Warn("tela remota: sessão encerrada", "machine_id", i.MachineID, "username", i.Admin, "estado", i.State, "por", i.EndedBy)
+}
+
+func screenStateLabel(s string) string {
+	switch s {
+	case tela.StateWaiting:
+		return "esperando a máquina"
+	case tela.StateActive:
+		return "ativa"
+	case tela.StateRefused:
+		return "recusada"
+	case tela.StateError:
+		return "não abriu"
+	}
+	return "encerrada"
+}
+
+func screenEndedBy(by string) string {
+	switch by {
+	case "admin":
+		return "pelo admin"
+	case "pessoa":
+		return "por quem está na máquina"
+	case "prazo":
+		return "fim do prazo"
+	case "agente":
+		return "a máquina parou de responder"
+	case "visualizador":
+		return "ninguém olhando"
+	case "maquina":
+		return "pela máquina"
+	case "servidor":
+		return "pelo servidor"
+	}
+	return by
+}
+
+// screenPageView: a página da sessão.
+type screenPageView struct {
+	pageBase
+	ID, MachineID, Name    string
+	Info                   tela.Info
+	StateLabel, EndedBy    string
+	Waiting, Active, Ended bool
+	Until, Started         string
+	Keys                   []struct{ Value, Label string }
+}
+
+// screenSession lê a sessão do caminho, só para quem a abriu.
+func (a *api) screenSession(w http.ResponseWriter, r *http.Request, s panel.Session) (tela.Info, bool) {
+	id := r.PathValue("sessao")
+	if a.screen == nil || !screenSessionPattern.MatchString(id) {
+		http.NotFound(w, r)
+		return tela.Info{}, false
+	}
+	info, ok := a.screen.Get(id)
+	if !ok || info.Admin != s.Username {
+		http.NotFound(w, r)
+		return tela.Info{}, false
+	}
+	return info, true
+}
+
+// screenPage: GET /painel/tela/{sessao}.
+func (a *api) screenPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	a.screen.Touch(info.ID, s.Username)
+	name := info.MachineID
+	if names, err := a.machineNames(r.Context()); err == nil && names[info.MachineID] != "" {
+		name = names[info.MachineID]
+	}
+	v := screenPageView{pageBase: a.baseFor(r.Context(), s, "Tela remota · "+name, "inventario"), ID: info.ID, MachineID: info.MachineID,
+		Name: name, Info: info, StateLabel: screenStateLabel(info.State), EndedBy: screenEndedBy(info.EndedBy),
+		Waiting: info.State == tela.StateWaiting, Active: info.State == tela.StateActive, Ended: !info.Open(),
+		Until: a.stamp(info.Until), Keys: screenKeyLabels}
+	if !info.Started.IsZero() {
+		v.Started = a.stamp(info.Started)
+	}
+	if v.Waiting {
+		v.Refresh = screenRefresh
+	}
+	a.render(w, r, http.StatusOK, "tela", v)
+}
+
+// screenVideo: GET /painel/tela/{sessao}/video. MJPEG: um quadro a cada mudança, até a sessão
+// acabar, o navegador fechar ou a sessão do painel deixar de valer.
+func (a *api) screenVideo(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "multipart/x-mixed-replace; boundary=quadro")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no") // um proxy na frente não segura os quadros
+	rc := http.NewResponseController(w)
+	w.WriteHeader(http.StatusOK)
+	_ = rc.Flush()
+	var seq uint64
+	checked := time.Now()
+	for {
+		_ = rc.SetWriteDeadline(time.Now().Add(time.Minute))
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		frame, q, open, err := a.screen.Frame(ctx, info.ID, s.Username, seq)
+		cancel()
+		switch {
+		case r.Context().Err() != nil || errors.Is(err, tela.ErrNotFound):
+			return
+		case frame != nil && q > seq:
+			if _, err := fmt.Fprintf(w, "--quadro\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(frame)); err != nil {
+				return
+			}
+			if _, err := w.Write(frame); err != nil {
+				return
+			}
+			if _, err := io.WriteString(w, "\r\n"); err != nil {
+				return
+			}
+			if err := rc.Flush(); err != nil {
+				return
+			}
+			seq = q
+		}
+		if !open && err == nil {
+			_, _ = io.WriteString(w, "--quadro--\r\n")
+			return
+		}
+		if time.Since(checked) > screenRecheck {
+			checked = time.Now()
+			cur, _, ok, err := a.currentSession(r)
+			if err != nil || !ok || cur.Username != s.Username || cur.Role != panel.RoleAdmin {
+				return
+			}
+		}
+	}
+}
+
+// screenInputDone responde a um clique, tecla, texto ou rolagem: 204 (o navegador fica na
+// página); a sessão que acabou leva de volta à página, que mostra como terminou.
+func (a *api) screenInputDone(w http.ResponseWriter, r *http.Request, info tela.Info, err error) {
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, tela.ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, tela.ErrNotActive), errors.Is(err, tela.ErrViewOnly):
+		http.Redirect(w, r, "/painel/tela/"+info.ID, http.StatusSeeOther)
+	case errors.Is(err, tela.ErrQueueFull), errors.Is(err, tela.ErrNoFrame):
+		// A máquina está atrasada: o clique se perde, a página fica.
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.Error(w, "entrada recusada: "+err.Error(), http.StatusBadRequest)
+	}
+}
+
+// screenClickAction: POST /painel/tela/{sessao}/clique (t.x, t.y: o clique na imagem).
+func (a *api) screenClickAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	x, ex := strconv.Atoi(r.PostFormValue("t.x"))
+	y, ey := strconv.Atoi(r.PostFormValue("t.y"))
+	if ex != nil || ey != nil {
+		http.Error(w, "clique sem coordenadas", http.StatusBadRequest)
+		return
+	}
+	button := r.PostFormValue("botao")
+	if button == "" {
+		button = protocol.ScreenLeft
+	}
+	a.screenInputDone(w, r, info, a.screen.Click(info.ID, s.Username, x, y, button))
+}
+
+// screenKeyAction: POST /painel/tela/{sessao}/tecla.
+func (a *api) screenKeyAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	a.screenInputDone(w, r, info, a.screen.Key(info.ID, s.Username, r.PostFormValue("tecla")))
+}
+
+// screenTextAction: POST /painel/tela/{sessao}/texto. O texto não vai para log nem auditoria.
+func (a *api) screenTextAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	text := r.PostFormValue("texto")
+	if text == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	a.screenInputDone(w, r, info, a.screen.Text(info.ID, s.Username, text))
+}
+
+// screenScrollAction: POST /painel/tela/{sessao}/rolar.
+func (a *api) screenScrollAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	d, err := strconv.Atoi(r.PostFormValue("rolar"))
+	if err != nil {
+		http.Error(w, "rolagem inválida", http.StatusBadRequest)
+		return
+	}
+	a.screenInputDone(w, r, info, a.screen.Scroll(info.ID, s.Username, d))
+}
+
+// screenEndAction: POST /painel/tela/{sessao}/encerrar.
+func (a *api) screenEndAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	info, ok := a.screenSession(w, r, s)
+	if !ok {
+		return
+	}
+	_ = a.screen.End(info.ID, s.Username, "admin", "encerrada por "+s.Username)
+	http.Redirect(w, r, "/painel/tela/"+info.ID, http.StatusSeeOther)
+}
+
+// screenAgent: POST /api/v1/agent/tela/{sessao}. O agente manda o estado e, se houver, o
+// quadro (JPEG); recebe as entradas e o fim.
+func (a *api) screenAgent(w http.ResponseWriter, r *http.Request, machineID string) {
+	id := r.PathValue("sessao")
+	if a.screen == nil || !screenSessionPattern.MatchString(id) {
+		writeJSON(w, http.StatusNotFound, protocol.ScreenReply{End: true, Reason: "sessão desconhecida"})
+		return
+	}
+	state := r.Header.Get(protocol.ScreenHeaderState)
+	switch state {
+	case protocol.ScreenStateActive, protocol.ScreenStateRefused, protocol.ScreenStateEnded, protocol.ScreenStateError:
+	default:
+		http.Error(w, "estado da tela inválido", http.StatusBadRequest)
+		return
+	}
+	up := tela.Update{State: state, Detail: screenDetail(r.Header.Get(protocol.ScreenHeaderDetail))}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, protocol.MaxScreenFrame))
+	if err != nil {
+		http.Error(w, "quadro grande demais", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if len(body) > 0 {
+		sw, sh, ok1 := protocol.ParseScreenSize(r.Header.Get(protocol.ScreenHeaderSize))
+		fw, fh, ok2 := protocol.ParseScreenSize(r.Header.Get(protocol.ScreenHeaderFrame))
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
+		if !ok1 || !ok2 || err != nil || cfg.Width != fw || cfg.Height != fh || state != protocol.ScreenStateActive {
+			a.logger.Warn("tela remota: quadro recusado", "machine_id", machineID, "error", err)
+			http.Error(w, "quadro inválido (JPEG com o tamanho informado)", http.StatusBadRequest)
+			return
+		}
+		up.Frame, up.FrameW, up.FrameH, up.ScreenW, up.ScreenH = body, fw, fh, sw, sh
+	}
+	reply, err := a.screen.Agent(r.Context(), id, machineID, up, screenAgentHold)
+	if errors.Is(err, tela.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, protocol.ScreenReply{End: true, Reason: "sessão desconhecida"})
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "tela remota", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reply)
+}
+
+// screenDetail: o detalhe do agente, curto e sem controle.
+func screenDetail(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	if r := []rune(s); len(r) > 300 {
+		s = string(r[:299]) + "…"
+	}
+	return strings.TrimSpace(s)
+}
+
+var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card" id="tela-remota"><div class="card-cab"><h2>Tela remota</h2><span class="muted">do patchd, sem instalar nada · com o aceite de quem está na máquina</span></div>
+{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
+{{if .Own}}<p class="aviso ok" role="status">Você tem uma sessão aberta nesta máquina. <a class="btn primario" href="/painel/tela/{{.Own}}">Ir para a sessão</a></p>
+{{else if .Other}}<p class="muted">Em uso agora por {{.Other}}: uma sessão por máquina.</p>
+{{else if .Why}}<p class="muted">Indisponível: {{.Why}}.</p>
+{{else}}<details><summary>Ver a tela desta máquina</summary>
+<form class="formulario" method="post" action="/painel/maquinas/{{.MachineID}}/tela">
+<div class="campo"><label for="tl-motivo">Motivo</label><input id="tl-motivo" name="motivo" required minlength="{{.MinR}}" maxlength="{{.MaxR}}" placeholder="ex.: chamado 1234, erro ao abrir o sistema"></div>
+<div class="campo"><label for="tl-modo">Modo</label><select id="tl-modo" name="modo"><option value="ver" selected>Só ver</option><option value="controlar">Ver e controlar (cliques e teclas)</option></select></div>
+<div class="campo"><label for="tl-min">Vale por</label><select id="tl-min" name="minutos">{{range .Durations}}<option value="{{.}}"{{if eq . 30}} selected{{end}}>{{.}} minutos</option>{{end}}</select></div>
+<div class="campo"><label for="tl-larg">Largura da imagem</label><select id="tl-larg" name="largura">{{range .Widths}}<option value="{{.}}"{{if eq . 1280}} selected{{end}}>{{if eq . 0}}a da tela (até 1920){{else}}{{.}} pixels{{end}}</option>{{end}}</select></div>
+<div class="acoes"><button type="submit">Pedir para ver a tela</button> <span class="muted">Quem está na máquina recebe a pergunta, com o seu nome e o motivo, e decide. Sem ninguém logado, não abre. Fica na auditoria.</span></div></form></details>{{end}}
+</div>{{end}}`))
+
+var _ = template.Must(pages.New("tela").Parse(`{{template "topo" .}}
+<p><a href="/painel/maquinas/{{.MachineID}}">← {{.Name}}</a></p>
+<div class="tela-cab"><h1>Tela remota</h1><span class="tela-estado {{.Info.State}}">{{.StateLabel}}</span></div>
+<p class="muted">Motivo: {{.Info.Reason}} · {{if .Info.Control}}ver e controlar{{else}}só ver{{end}} · até {{.Until}}{{if .Started}} · aceita às {{.Started}}{{end}}</p>
+{{if .Waiting}}<p class="aviso" role="status">Esperando a máquina pegar o pedido e quem está nela aceitar (a pergunta fica 1 minuto na tela). Esta página se atualiza sozinha.</p>
+<form class="acao" method="post" action="/painel/tela/{{.ID}}/encerrar"><button type="submit">Cancelar o pedido</button></form>{{end}}
+{{if .Ended}}<p class="aviso {{if eq .Info.State "encerrada"}}ok{{else}}atencao{{end}}" role="status">{{.StateLabel}} ({{.EndedBy}}): {{.Info.Detail}}.</p>
+<p class="muted">{{.Info.Clicks}} clique(s), {{.Info.Keys}} tecla(s), {{.Info.Chars}} caractere(s) digitado(s). Ficou na auditoria (sem o texto digitado).</p>
+<p><a class="btn" href="/painel/maquinas/{{.MachineID}}#tela-remota">Voltar à máquina</a></p>{{end}}
+{{if .Active}}<div class="tela-barra"><form method="post" action="/painel/tela/{{.ID}}/encerrar"><button class="perigo" type="submit">Encerrar</button></form><a class="btn" href="/painel/tela/{{.ID}}">Atualizar</a><span class="muted">A imagem muda sozinha; se parar, Atualizar mostra se a sessão acabou.</span></div>
+{{if .Info.Control}}<form method="post" action="/painel/tela/{{.ID}}/clique">
+<fieldset class="tela-botoes"><legend>O clique na imagem é</legend><label class="opcao"><input type="radio" name="botao" value="esquerdo" checked> esquerdo</label><label class="opcao"><input type="radio" name="botao" value="duplo"> duplo</label><label class="opcao"><input type="radio" name="botao" value="direito"> direito</label></fieldset>
+<div class="tela-caixa"><input class="tela-img" type="image" name="t" src="/painel/tela/{{.ID}}/video" alt="a tela da máquina: clique para clicar nela"></div></form>
+<form class="tela-teclas" method="post" action="/painel/tela/{{.ID}}/tecla">{{range .Keys}}<button type="submit" name="tecla" value="{{.Value}}">{{.Label}}</button>{{end}}</form>
+<form class="tela-teclas" method="post" action="/painel/tela/{{.ID}}/rolar"><button type="submit" name="rolar" value="3">Rolar ▲</button><button type="submit" name="rolar" value="-3">Rolar ▼</button></form>
+<form class="tela-texto" method="post" action="/painel/tela/{{.ID}}/texto"><label for="tl-texto">Digitar</label><input id="tl-texto" name="texto" maxlength="500" autocomplete="off" placeholder="o texto vai para onde estiver o cursor na máquina"><button type="submit">Enviar texto</button></form>
+<p class="muted">O texto digitado não fica na auditoria (pode ser uma senha); só a quantidade de caracteres.</p>
+{{else}}<div class="tela-caixa"><img class="tela-img" src="/painel/tela/{{.ID}}/video" alt="a tela da máquina"></div>{{end}}{{end}}
+{{template "fim"}}`))
+
+// screenCSS: a página da sessão. A imagem fica no tamanho natural (o clique chega em pixels
+// dela); a caixa rola quando a tela é maior que a janela.
+const screenCSS = `
+.tela-cab{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.tela-cab h1{margin:0}
+.tela-estado{border-radius:6px;padding:.2rem .55rem;font-size:.8rem;font-weight:600;background:#edf1f7;color:#57677e}.tela-estado.ativa{background:#eaf6f0;color:#22754e}.tela-estado.recusada,.tela-estado.erro{background:#fff0f1;color:#ae283d}
+.tela-barra{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:.8rem 0}.tela-barra form{margin:0}
+.tela-botoes{border:0;padding:0;margin:.4rem 0;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.tela-botoes legend{float:left;margin-right:.6rem;font-size:.85rem;color:var(--muted)}
+.tela-caixa{overflow:auto;max-height:80vh;border:1px solid var(--borda);border-radius:var(--raio);background:#1b2230}
+.tela-caixa .tela-img{display:block;max-width:none;width:auto;height:auto;padding:0;border:0;border-radius:0;margin:0;cursor:crosshair}
+.tela-teclas{display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0}.tela-teclas button{padding:.3rem .6rem;font-size:.8rem}
+.tela-texto{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.6rem 0}.tela-texto input{flex:1 1 20rem}
+`

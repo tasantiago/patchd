@@ -41,7 +41,7 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 |---|---|---|
 | R1 | Análise do RustDesk e desenho (`docs/tela-remota.md`); prova no Chromium do visualizador sem JavaScript | **feito** |
 | R2 | Sessões no servidor (`internal/tela`): quadro, fila de entradas, prazos, limites; job `tela` | **feito** |
-| R3 | Rotas: a do agente (quadro e entradas) e as do painel (abrir, página, vídeo MJPEG, clique, tecla, texto, rolar, encerrar); parâmetro, auditoria, aviso | a fazer |
+| R3 | Rotas: a do agente (quadro e entradas) e as do painel (abrir, página, vídeo MJPEG, clique, tecla, texto, rolar, encerrar); parâmetro, auditoria, aviso | **feito** |
 | R4 | Agente: o laço da sessão (JPEG, só o que muda), o auxiliar por stdin/stdout, testes com tela falsa | a fazer |
 | R5 | Agente Windows: captura GDI, `SendInput`, aceite (`WTSSendMessage`), auxiliar na sessão do usuário, aviso fixo com Encerrar | a fazer |
 | R6 | Teste ponta a ponta (servidor + agente falso + Chromium) e relatório | a fazer |
