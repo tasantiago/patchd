@@ -2,9 +2,111 @@
 
 Tudo está no branch **`autonomo-2026-12-10`**. Nada foi para o `main` e nada foi publicado: sem
 release, sem deploy, sem mexer em `.env` e sem apagar arquivo. O servidor só recebe estas
-mudanças depois que você revisar e mesclar (veja "Como levar para o servidor", no fim).
+mudanças depois que você revisar e mesclar (veja "Como levar para o servidor", no fim da
+primeira parte).
+
+O relatório tem duas partes: a **segunda rodada** (o pedido "analise o projeto do RustDesk e
+tente gerar um clone integrado ao patchd"), logo abaixo, e a **primeira rodada** (auditoria,
+avisos, Shield), depois.
+
+---
+
+# Segunda rodada: a Tela remota do patchd
 
 ## Em uma frase
+
+O patchd ganhou o próprio acesso à tela: o admin vê, ou vê e controla, a tela de uma máquina
+Windows **pelo painel**, sem instalar nada e sem servidor novo. É sempre com o aceite de quem
+está na máquina, e o painel continua **sem JavaScript**. Não é um clone do RustDesk em código
+(ver a primeira decisão abaixo), mas faz o essencial para o suporte do dia a dia.
+
+## A decisão mais importante: nada do código do RustDesk
+
+Analisei o código do RustDesk (clone local, só leitura): os servidores hbbs e hbbr, a captura
+(`libs/scrap`), os codecs, a injeção de entrada (`enigo`), o serviço do Windows que abre um
+processo do SYSTEM na sessão do usuário e o protocolo protobuf. **A licença é AGPL-3.0.**
+Copiar ou traduzir o código dele obrigaria o patchd, que é fechado, a abrir o código sob a
+mesma licença. Por isso a Tela remota foi **escrita do zero**, em Go, aproveitando só ideias de
+arquitetura de conhecimento geral. A análise completa está em `docs/tela-remota.md`, seção 1.
+
+O RustDesk integrado (o da primeira rodada e de antes) continua: ele é o caminho para vídeo
+fluido, arquivos, som e máquina sem ninguém na frente.
+
+## Como funciona
+
+1. **Pedido.** O admin pede no cartão **Tela remota** da máquina, com motivo, modo, duração e
+   largura. A auditoria grava antes. Sai um **job assinado** `tela`.
+2. **Aceite.** O agente mostra a pergunta na tela de quem está logado: quem pede, por quê e se
+   é para ver ou controlar. "Não", ou nenhuma resposta em 1 minuto, recusa. Sem ninguém logado,
+   a sessão não abre.
+3. **Sessão.** Com o sim, o agente abre um auxiliar na sessão da pessoa. Ele captura a tela e
+   manda quadros JPEG **só quando a tela muda**, pelo mesmo HTTPS de sempre (funciona pelo relé
+   também). A pessoa vê um **aviso fixo no alto da tela**, com o botão **Encerrar**.
+4. **No navegador.** O vídeo é um MJPEG dentro de um botão de imagem. Clicar na imagem envia
+   as coordenadas do clique, e o servidor responde 204: a página não sai do lugar. Há também
+   botões de tecla (Enter, Ctrl+C, Alt+Tab, Win+R...), rolagem e um campo para digitar.
+5. **Registro.** O fim vai para a auditoria com a duração e o número de cliques, teclas e
+   caracteres. **O texto digitado não fica registrado**, porque pode ser uma senha.
+
+## Commits
+
+| Commit | O que muda |
+|---|---|
+| `3b826b1` | Análise do RustDesk e desenho (`docs/tela-remota.md`) |
+| `289a4bd` | Sessões no servidor (`internal/tela`): prazos, limites (1 por máquina, 3 por admin) e o job `tela` |
+| `199e242` | Rotas e página, sem JavaScript; parâmetro `PATCHD_TELA` (**desligado**); auditoria; aviso de ações sensíveis. **E um bug antigo corrigido:** o gzip do servidor segurava respostas em partes |
+| `ee89738` | Lado do agente: a sessão, o auxiliar por stdin e stdout, JPEG só quando muda; `-no-tela` |
+| `9392f13` | Lado do Windows: a pergunta (`WTSSendMessage`), o auxiliar na sessão do usuário (token do SYSTEM, só os canos herdados), a captura GDI com o cursor e o DPI real, o `SendInput` e o aviso com Encerrar |
+| `6d4ad57` | Teste de ponta a ponta, também no Chromium. **Ele achou dois problemas, já corrigidos:** o Chromium não mostrava o quadro com a tela parada, e uma regra de CSS reduzia a imagem e tiraria o clique do lugar |
+
+## Decisões que tomei sem perguntar
+
+- **Desligada por padrão.** Liga em Configuração › Parâmetros › Acesso remoto › Tela remota do
+  patchd.
+- **Aceite na tela sempre, sem exceção.** Para máquina sem ninguém, continua o RustDesk com a
+  senha temporária.
+- **Só admin**, com motivo obrigatório. Só quem abriu vê a sessão, e o vídeo confere a cada 30
+  segundos se a sessão do painel ainda vale.
+- **Nada gravado**: os quadros ficam só na memória do servidor, o último de cada sessão.
+- **Protocolo**: entrou um tipo de job (`tela`) e uma rota do agente. A assinatura dos jobs não
+  mudou, e um agente antigo não anuncia a capacidade, então não recebe o job.
+- **Um servidor só**: as sessões vivem na memória do processo. Com dois servidores atrás de um
+  balanceador, é preciso afinidade de sessão.
+
+## O que foi testado e o que não foi
+
+Testado, em cada commit: formatação, `go vet` nos três sistemas, `staticcheck`, `gosec` e a
+suíte inteira com PostgreSQL (tudo passou). Também:
+
+- o servidor, com o detector de corrida;
+- o lado do agente com uma tela falsa;
+- o teste de ponta a ponta;
+- **o Chromium de verdade**: o vídeo aparece, o clique com o botão direito em (100,50) chega à
+  tela em (150,75), e o Enter e o texto chegam. A página não sai do lugar, sem erro no console.
+
+Os testes do Windows (o tamanho da estrutura do `SendInput` e o código de cada tecla)
+**passaram no CI do Windows** (commit `9392f13`). O CI do último commit foi disparado; confira
+em Actions.
+
+**Não testado:** a captura e a injeção num Windows com tela. Não há Windows neste ambiente, e o
+código do Windows foi compilado (amd64, 386, arm64) e analisado, mas não executado. Antes de
+ligar para todos, siga a lista de conferência numa máquina de laboratório em
+`docs/tela-remota.md`, seção 7: a pergunta, o clique no lugar certo com zoom de 125%/150%, o
+UAC, o aviso com Encerrar e nenhum processo sobrando no fim.
+
+## Limites conhecidos (o RustDesk faz, a Tela remota não)
+
+- Monitor principal só.
+- Sem arrastar, segurar tecla ou movimento do mouse sem clicar: sem JavaScript, não dá.
+- Sem área de transferência, arquivos ou som.
+- Sem Ctrl+Alt+Del.
+- 2 a 4 quadros por segundo: serve para suporte, não para vídeo.
+
+---
+
+# Primeira rodada: auditoria, avisos, Shield
+
+### Em uma frase
 
 A auditoria ficou à prova de adulteração e passou a avisar por e-mail quando alguém faz algo
 sensível. A senha temporária do RustDesk ganhou limite por hora. A frota inteira cabe numa
@@ -12,7 +114,7 @@ página de acesso remoto, e o Shield ganhou a opção de mostrar só os 3 primei
 prédios e andares. A caça a bugs achou e corrigiu uma falha no agente e deu rótulo a 37 ações
 que apareciam com a chave crua na trilha.
 
-## O que foi feito (um commit por tarefa)
+### O que foi feito (um commit por tarefa)
 
 | # | Commit | O que muda | Onde ver |
 |---|---|---|---|
@@ -26,7 +128,7 @@ que apareciam com a chave crua na trilha.
 
 Os detalhes de cada tarefa, com as decisões, estão em `PLANO.md`.
 
-## Decisões que tomei sem perguntar (pelo caminho mais seguro)
+### Decisões que tomei sem perguntar (pelo caminho mais seguro)
 
 - **Branch em vez de `main`.** Um `git pull` no servidor não pega nada antes da sua revisão.
 - **O que muda o que as pessoas veem entrou desligado.** O aviso `seguranca` fica fora do
@@ -40,7 +142,7 @@ Os detalhes de cada tarefa, com as decisões, estão em `PLANO.md`.
 - **Nada de serviço externo novo.** A âncora diária vai para o log que já existe, sem Redis, fila
   ou serviço de carimbo de tempo.
 
-## O que foi testado e o que não deu para testar aqui
+### O que foi testado e o que não deu para testar aqui
 
 Testado, em cada commit, antes de commitar:
 
@@ -64,7 +166,7 @@ Testado, em cada commit, antes de commitar:
   acrescenta colunas, função e gatilho e não reescreve eventos antigos. Mesmo assim, faça o
   backup de sempre antes.
 
-## Referências de mercado (ITOM e gestão de endpoints)
+### Referências de mercado (ITOM e gestão de endpoints)
 
 Consultei o que os produtos do mesmo nicho oferecem em segurança e uso: **ManageEngine
 Endpoint Central / ITOM**, **NinjaOne**, **Automox** e **Tanium**. As fontes foram a página de
@@ -92,7 +194,7 @@ Ficou como sugestão, porque mexe em login ou exige decisão sua:
 4. **Exportar a âncora diária** para fora do servidor (e-mail ou syslog remoto). Hoje ela vai
    para o log local, e a prova só é forte se esse log for copiado para outro lugar.
 
-## Como levar para o servidor
+### Como levar para o servidor
 
 1. Revise no GitHub: compare `main...autonomo-2026-12-10` e confira o CI dos dois disparos que
    ficaram na fila.
@@ -103,5 +205,8 @@ Ficou como sugestão, porque mexe em login ou exige decisão sua:
    - Configuração › Auditoria: clique em **Conferir a integridade** uma vez para ver a corrente
      começando.
    - Se quiser, Shield › Ranking: a caixa dos **3 primeiros nos rankings de prédios e andares**.
-   - Atualize os agentes Windows para pegar a correção 6b.
+   - Atualize os agentes Windows para pegar a correção 6b e a Tela remota.
+   - **Tela remota** (segunda rodada): primeiro a conferência numa máquina de laboratório
+     (`docs/tela-remota.md`, seção 7). Depois, Parâmetros › Acesso remoto › **Tela remota do
+     patchd**: ligada.
 4. Não apaguei o branch. Depois de mesclar, ele pode ficar ou sair, como você preferir.
