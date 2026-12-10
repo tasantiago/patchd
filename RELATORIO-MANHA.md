@@ -58,6 +58,10 @@ fluido, arquivos, som e máquina sem ninguém na frente.
 | `ee89738` | Lado do agente: a sessão, o auxiliar por stdin e stdout, JPEG só quando muda; `-no-tela` |
 | `9392f13` | Lado do Windows: a pergunta (`WTSSendMessage`), o auxiliar na sessão do usuário (token do SYSTEM, só os canos herdados), a captura GDI com o cursor e o DPI real, o `SendInput` e o aviso com Encerrar |
 | `6d4ad57` | Teste de ponta a ponta, também no Chromium. **Ele achou dois problemas, já corrigidos:** o Chromium não mostrava o quadro com a tela parada, e uma regra de CSS reduzia a imagem e tiraria o clique do lugar |
+| `ba3dc9f` | **Supervisão**: Inventário › Acesso remoto lista as sessões da Tela remota abertas agora, e qualquer admin encerra uma (fica na auditoria). Também os testes dos erros do pedido |
+| `fc6f7eb` | **No máximo 10 pedidos por admin por hora**: cada pedido põe uma pergunta na tela de alguém. Também a revisão de segurança, em `docs/tela-remota.md` |
+| `a96eb02` | **Fim visível**: quando a sessão acaba, o vídeo mostra o último quadro escurecido. Sem JavaScript, a imagem antes só congelava. Conferido no Chromium |
+| `830a0aa` | Testes de fuzz do auxiliar (que roda como SYSTEM), das entradas e dos parâmetros do job. Sem achados |
 
 ## Decisões que tomei sem perguntar
 
@@ -65,6 +69,8 @@ fluido, arquivos, som e máquina sem ninguém na frente.
   patchd.
 - **Aceite na tela sempre, sem exceção.** Para máquina sem ninguém, continua o RustDesk com a
   senha temporária.
+- **Limites**: uma sessão por máquina, três por admin ao mesmo tempo e dez pedidos por admin
+  por hora.
 - **Só admin**, com motivo obrigatório. Só quem abriu vê a sessão, e o vídeo confere a cada 30
   segundos se a sessão do painel ainda vale.
 - **Nada gravado**: os quadros ficam só na memória do servidor, o último de cada sessão.
