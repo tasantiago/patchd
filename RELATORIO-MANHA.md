@@ -66,7 +66,7 @@ fluido, arquivos, som e máquina sem ninguém na frente.
 | `902bad0` | O README aponta os dois caminhos de acesso remoto (RustDesk e Tela remota) |
 | `121db44` | **Quadro grande com menos qualidade**: acima de 300 KB (uma foto, um vídeo na tela), o JPEG sai de novo com qualidade menor. Se nem assim couber no limite do servidor, sai com metade da largura |
 | `76f28dd` | **CI**: a falha no Windows de duas execuções era um teste antigo instável (`TestJanelaDoPredioNoDetalhe`): o relógio de parede do Windows anda em saltos de até 15 ms, e o texto saía "3 h 00 min" em vez de "2 h 59 min". O teste aceita os dois. O macOS "cancelado" de outra execução foi a fila do GitHub, não falha |
-| (este) | **Desempenho**: cada clique da Tela remota zerava a cópia da lista do Inventário, que serve a todos os admins, e mandava a lista de volta ao banco. Os comandos da Tela não zeram mais. Também: os 21 alvos de fuzz do projeto rodaram 10 s cada, sem achados |
+| `ecdbb8c` | **Desempenho**: cada clique da Tela remota zerava a cópia da lista do Inventário, que serve a todos os admins, e mandava a lista de volta ao banco. Os comandos da Tela não zeram mais. Também: os 21 alvos de fuzz do projeto rodaram 10 s cada, sem achados |
 
 ## Decisões que tomei sem perguntar
 
