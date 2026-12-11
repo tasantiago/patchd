@@ -139,7 +139,7 @@ func (s *Service) Answer(ctx context.Context, id int64, state, by, note string) 
 	if !found {
 		return sug, "", ErrNotFound
 	}
-	note = strings.TrimSpace(strings.ReplaceAll(note, "\r\n", "\n"))
+	note = protocol.CleanText(note)
 	if err := CheckAnswer(state, note); err != nil {
 		return sug, err.Error(), nil
 	}

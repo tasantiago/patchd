@@ -68,12 +68,18 @@ func (s SelfServiceSuggestion) Check() error {
 	return nil
 }
 
-// CleanSuggestion tira os espaços das pontas e troca as quebras de linha do Windows (o
-// formulário manda CRLF) por LF; o nome fica numa linha só, com os espaços repetidos juntados.
+// CleanSuggestion tira os espaços das pontas do nome e do detalhe (CleanText); o nome fica numa
+// linha só, com os espaços repetidos juntados.
 func CleanSuggestion(name, detail string) (string, string) {
-	name = strings.Join(strings.Fields(name), " ")
-	detail = strings.TrimSpace(strings.ReplaceAll(detail, "\r\n", "\n"))
-	return name, detail
+	return strings.Join(strings.Fields(name), " "), CleanText(detail)
+}
+
+// CleanText prepara um texto de várias linhas (o detalhe da sugestão, a resposta da TI): sem
+// espaço nas pontas, e as quebras do Windows (o formulário manda CRLF) e o CR solto (texto
+// colado de outro sistema) viram LF. Sem isso, o CR sobrava e a conferência recusava o texto
+// por "caractere de controle".
+func CleanText(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
 }
 
 // CheckSuggestionText confere um texto da sugestão (o nome, o detalhe ou a resposta da TI):

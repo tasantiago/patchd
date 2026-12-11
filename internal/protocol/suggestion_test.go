@@ -10,6 +10,9 @@ func TestTextoDaSugestao(t *testing.T) {
 	if n != "Leitor de PDF" || d != "Linha 1\nLinha 2" {
 		t.Fatalf("limpeza: %q %q", n, d)
 	}
+	if d := CleanText("a\rb\r\r\nc\n"); d != "a\nb\n\nc" {
+		t.Errorf("CR solto: %q", d)
+	}
 	u := SelfServiceUser{Account: `EXEMPLO\ana`, Groups: []string{}}
 	if err := (SelfServiceSuggestion{SelfServiceUser: u, Name: n, Detail: d}).Check(); err != nil {
 		t.Fatal(err)
