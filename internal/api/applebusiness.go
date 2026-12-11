@@ -608,6 +608,10 @@ func (a *api) appleReadInput(w http.ResponseWriter, r *http.Request) (appleActio
 	}
 	in.Until = r.FormValue("until")
 	in.ID, in.Name, in.Description, in.Metadata = r.FormValue("id"), r.FormValue("name"), r.FormValue("description"), r.FormValue("metadata")
+	// A caixa de texto (textarea) conta cada quebra como um caractere no maxlength e manda CRLF (dois): com LF,
+	// o texto que coube no formulário cabe no limite do servidor (o motivo, 400; a descrição, 4000).
+	in.Description = strings.ReplaceAll(in.Description, "\r\n", "\n")
+	in.Metadata = strings.ReplaceAll(in.Metadata, "\r\n", "\n")
 	in.Authorized = r.FormValue("authorized") == "1"
 	in.PEM, in.WebhookSecret = r.FormValue("private_key_pem"), r.FormValue("webhook_secret")
 	in.Hash = r.FormValue("preview_hash")
