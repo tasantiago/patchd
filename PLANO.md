@@ -78,3 +78,32 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 | G7 | O logger do agente e do servidor (nível, formato, opções inválidas recusadas) com teste próprio; o autoatendimento conferido: 81,8% coberto pelos testes do painel | **feito** |
 | G8 | Testes das proteções da limpeza de temporários (a credencial e o estado nunca saem; "pacotes" que é link não é seguida; raiz link, fifo e arquivo em uso pulados) e da credencial (o servidor atual ou anterior; o segredo regravado sem sobras e com permissão só do dono). O `wol` sem teste é só a leitura das interfaces da máquina | **feito** (sem achados) |
 | G9 | Canal local do app do usuário (Linux e macOS): o Listen (pasta que outros escrevem, caminho ocupado, socket velho, segundo agente, fim pelo contexto), o cliente que confere que o par é root, o root e a conta sem perfil que não viram usuário da sessão. Os de root rodam aqui (container root) e são pulados no CI | **feito** (sem achados) |
+
+# Fase 5 (11/12/2026, madrugada): vizinhos na rede
+
+Pedido: "incluir no desenvolvimento a identificação dos vizinhos, listar os computadores que
+existe em volta na mesma faixa de ip que não estão listadas ainda no patchd, para que eu possa
+fazer a instalação de alguma maneira". O patchd já tem a descoberta feita **pelo servidor**
+(Administração › Descoberta, Aula 23.7), que só alcança as redes que a VM do servidor enxerga.
+A peça nova são os **agentes** contando quem está em volta deles: cada um conhece a própria
+rede, inclusive VLANs e prédios que o servidor não alcança.
+
+| # | Tarefa | Situação |
+|---|---|---|
+| V0 | Correção achada no caminho: o servidor guardava só 16 capacidades por agente e o do Windows perdia o "desligar" (027fe04) | **feito** |
+| V1 | Protocolo e desenho (`docs/vizinhos.md`): o vizinho (IP, MAC, nome, portas, fonte), o liga/desliga no check-in, o job `vizinhos` (varrer a rede da máquina) | a fazer |
+| V2 | Agente: a tabela ARP (Linux, Windows, macOS), a sondagem curta das portas e o nome; a varredura da própria rede (até /24 em volta), em segundo plano, sem atrasar o check-in | a fazer |
+| V3 | Servidor e painel: os vizinhos sem agente em Administração › Descoberta, por rede, com quem viu, o palpite de SO e os comandos de instalação; "varrer a rede desta máquina" e "incluir a faixa na descoberta"; parâmetro (desligado), auditoria | a fazer |
+| V4 | Testes de ponta a ponta, docs e relatório | a fazer |
+
+Decisões (fase 5):
+- **Desligado por padrão** (`PATCHD_VIZINHOS`). Ligado, cada agente manda os vizinhos que já
+  estão na tabela ARP dele (passivo: nenhum pacote a mais na rede), sondando só esses, em poucas
+  portas.
+- **A varredura ativa só por pedido**, de uma máquina por vez, limitada à rede dela (no máximo
+  1.024 endereços), e fica na auditoria: avise a equipe de rede, como na descoberta do servidor.
+- **A instalação reaproveita o que existe**: os comandos manuais (PowerShell, PsExec, GPO, SSH)
+  e a instalação automática pelo servidor, ao incluir a faixa na descoberta. O agente não
+  instala em outra máquina: isso exigiria a senha de administrador em cada estação.
+- O agente não importa o pacote `descoberta` do servidor (traria a biblioteca de WinRM): a
+  sondagem do agente é um pacote próprio, pequeno.
