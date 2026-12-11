@@ -98,7 +98,9 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 	return st
 }
 
-// agentCaps: as capacidades anunciadas, como vão para o banco: no máximo 16, cada uma com
+// agentCaps: as capacidades anunciadas, como vão para o banco: no máximo
+// protocol.MaxCapabilities (eram 16, e o agente do Windows passou de 16 com a Tela remota: a
+// última da lista, desligar-v1, sumia em silêncio), cada uma com
 // até 64 letras minúsculas, dígitos e hífens, sem repetir, em ordem (para comparar).
 func agentCaps(list []string) []string {
 	out := []string{}
@@ -107,7 +109,7 @@ func agentCaps(list []string) []string {
 		for _, r := range c {
 			ok = ok && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-')
 		}
-		if ok && !slices.Contains(out, c) && len(out) < 16 {
+		if ok && !slices.Contains(out, c) && len(out) < protocol.MaxCapabilities {
 			out = append(out, c)
 		}
 	}
