@@ -75,3 +75,4 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 | G4 | Todos os alvos de fuzz do projeto (21), 10 s cada | **feito** (sem achados) |
 | G5 | O clique da Tela remota não zera a cópia da lista do Inventário (que serve a todos os admins) | **feito** |
 | G6 | Testes do que não tinha: `config.Secret` (variável ou arquivo, nunca os dois, arquivo vazio é erro, o erro não mostra o segredo), `String`, `Duration` e `httpx.ExtendReads` (o envio lento passa do ReadTimeout; conferido que falha sem ele) | **feito** |
+| G7 | O logger do agente e do servidor (nível, formato, opções inválidas recusadas) com teste próprio; o autoatendimento conferido: 81,8% coberto pelos testes do painel | **feito** |

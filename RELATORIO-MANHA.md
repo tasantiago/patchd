@@ -67,6 +67,7 @@ fluido, arquivos, som e máquina sem ninguém na frente.
 | `121db44` | **Quadro grande com menos qualidade**: acima de 300 KB (uma foto, um vídeo na tela), o JPEG sai de novo com qualidade menor. Se nem assim couber no limite do servidor, sai com metade da largura |
 | `76f28dd` | **CI**: a falha no Windows de duas execuções era um teste antigo instável (`TestJanelaDoPredioNoDetalhe`): o relógio de parede do Windows anda em saltos de até 15 ms, e o texto saía "3 h 00 min" em vez de "2 h 59 min". O teste aceita os dois. O macOS "cancelado" de outra execução foi a fila do GitHub, não falha |
 | `ecdbb8c` | **Desempenho**: cada clique da Tela remota zerava a cópia da lista do Inventário, que serve a todos os admins, e mandava a lista de volta ao banco. Os comandos da Tela não zeram mais. Também: os 21 alvos de fuzz do projeto rodaram 10 s cada, sem achados |
+| `bcae75b` e o seguinte | **Testes do que não tinha**: `config.Secret` (lê os segredos do servidor da variável ou do arquivo `_FILE`; os dois juntos, arquivo vazio e arquivo ausente são erro, e nenhuma mensagem mostra o segredo), o envio lento que passa do `ReadTimeout` (conferido que o teste falha sem a proteção) e o logger. O CI dos commits anteriores passou nos três sistemas |
 
 ## Decisões que tomei sem perguntar
 
