@@ -65,8 +65,8 @@ func (f WinCacheFetcher) Fetch(ctx context.Context, urls []string) (map[string]s
 			list = append(list, u)
 		}
 	}
-	if len(list) == 0 || len(list) > wucache.MaxURLs {
-		return nil, fmt.Errorf("de 1 a %d arquivos por atualização (vieram %d)", wucache.MaxURLs, len(list))
+	if len(list) == 0 || len(list) > winCacheMaxFiles {
+		return nil, fmt.Errorf("de 1 a %d arquivos por atualização (vieram %d)", winCacheMaxFiles, len(list))
 	}
 	if err := os.MkdirAll(f.Dir, 0o700); err != nil {
 		return nil, err
@@ -93,12 +93,17 @@ func (f WinCacheFetcher) Fetch(ctx context.Context, urls []string) (map[string]s
 	return out, nil
 }
 
-// waitReady pergunta ao servidor até todos os arquivos ficarem prontos.
-func (f WinCacheFetcher) waitReady(ctx context.Context, urls []string) ([]protocol.WinCacheFile, error) {
-	deadline := time.Now().Add(f.maxWait())
-	for {
+// winCacheMaxFiles: o teto de arquivos de um job pelo cache. O servidor aceita até
+// wucache.MaxURLs por pedido; acima disso o agente pede em partes (várias atualizações
+// juntas numa máquina atrasada passam de 64 arquivos).
+const winCacheMaxFiles = 16 * wucache.MaxURLs
+
+// ask faz o pedido ao servidor em partes de até wucache.MaxURLs, na ordem.
+func (f WinCacheFetcher) ask(ctx context.Context, urls []string) ([]protocol.WinCacheFile, error) {
+	var files []protocol.WinCacheFile
+	for part := range slices.Chunk(urls, wucache.MaxURLs) {
 		var resp protocol.WinCacheResponse
-		if _, err := f.Client.post(ctx, protocol.WinCachePath, protocol.WinCacheRequest{URLs: urls}, &resp); err != nil {
+		if _, err := f.Client.post(ctx, protocol.WinCachePath, protocol.WinCacheRequest{URLs: part}, &resp); err != nil {
 			// Rede fora, servidor reiniciando ou sobrecarregado: "adiado", não "falhou" (a
 			// campanha tenta de novo sozinha).
 			if jobs.Transient(err) && ctx.Err() == nil {
@@ -106,11 +111,25 @@ func (f WinCacheFetcher) waitReady(ctx context.Context, urls []string) ([]protoc
 			}
 			return nil, fmt.Errorf("o cache do servidor não respondeu: %w", err)
 		}
-		if len(resp.Files) != len(urls) {
-			return nil, fmt.Errorf("o servidor respondeu %d arquivos para %d pedidos", len(resp.Files), len(urls))
+		if len(resp.Files) != len(part) {
+			return nil, fmt.Errorf("o servidor respondeu %d arquivos para %d pedidos", len(resp.Files), len(part))
+		}
+		files = append(files, resp.Files...)
+	}
+	return files, nil
+}
+
+// waitReady pergunta ao servidor até todos os arquivos ficarem prontos. Cada rodada pergunta
+// por todas as partes: o servidor começa a baixar tudo logo na primeira.
+func (f WinCacheFetcher) waitReady(ctx context.Context, urls []string) ([]protocol.WinCacheFile, error) {
+	deadline := time.Now().Add(f.maxWait())
+	for {
+		files, err := f.ask(ctx, urls)
+		if err != nil {
+			return nil, err
 		}
 		var waiting []string
-		for _, file := range resp.Files {
+		for _, file := range files {
 			switch file.State {
 			case wucache.StateReady:
 				if !wucache.ValidKey(file.Key) || len(file.SHA256) != 64 || file.Size <= 0 || file.Size > f.maxSize() {
@@ -134,7 +153,7 @@ func (f WinCacheFetcher) waitReady(ctx context.Context, urls []string) ([]protoc
 			}
 		}
 		if len(waiting) == 0 {
-			return resp.Files, nil
+			return files, nil
 		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("%w: o servidor ainda está baixando da Microsoft (%s)", jobs.ErrRetry, strings.Join(waiting, ", "))
