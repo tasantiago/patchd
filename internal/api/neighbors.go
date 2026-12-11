@@ -87,6 +87,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		seenBy []neighborSeen
 	}
 	byIP := map[string]*agg{}
+	known := map[string]bool{}
 	sweepers := map[string]string{} // rede → máquina que pode varrer
 	reporters := slices.Sorted(func(yield func(string) bool) {
 		for id := range reports {
@@ -102,7 +103,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 				continue
 			}
 			if idx.byIP[n.IP] != "" || (n.MAC != "" && idx.byMAC[n.MAC] != "") || (n.Name != "" && idx.byName[firstLabel(n.Name)] != "") {
-				v.Known++
+				known[n.IP] = true // o mesmo IP visto por duas máquinas conta uma vez
 				continue
 			}
 			subnet := netip.PrefixFrom(ip, 24).Masked().String()
@@ -120,6 +121,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			g.seenBy = append(g.seenBy, neighborSeen{ID: id, Name: nameOf(id)})
 		}
 	}
+	v.Known = len(known)
 	ca := len(a.agentCA) > 0
 	subnets := map[string]*neighborSubnet{}
 	for ipText, g := range byIP {

@@ -93,6 +93,12 @@ func TestVizinhos(t *testing.T) {
 			t.Errorf("descoberta: faltou %q", quer)
 		}
 	}
+	// O mesmo vizinho com agente visto também por B não conta duas vezes.
+	checkin(b, caps, estado([]protocol.NetInterface{{Name: "eth0", MAC: "aa:aa:aa:aa:aa:0b", IPv4: []string{"198.51.100.21/24"}, Up: true}},
+		[]protocol.Neighbor{{IP: "198.51.100.23", Name: "vm.exemplo.local", Source: protocol.NeighborARP, SeenAt: agora}}))
+	if !strings.Contains(descoberta(sessaoAdmin), "3 sem agente · 3 já com agente") {
+		t.Error("o vizinho com agente visto por duas máquinas contou duas vezes")
+	}
 	for _, nao := range []string{"<code>198.51.100.21</code>", "<code>198.51.100.22</code>", "<code>198.51.100.23</code>"} {
 		if strings.Contains(pg, nao) {
 			t.Errorf("o que tem agente apareceu: %s", nao)

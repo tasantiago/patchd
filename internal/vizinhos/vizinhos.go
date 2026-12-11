@@ -72,10 +72,18 @@ func (w *Watcher) now() time.Time {
 func (w *Watcher) SetEnabled(ctx context.Context, on bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	was := w.on
 	w.on = on
-	if on && !w.started {
+	switch {
+	case on && !w.started:
 		w.started, w.kick = true, make(chan struct{}, 1)
 		go w.loop(ctx)
+	case on && !was:
+		// Religado: atualiza já, e não só no próximo tique (que pode estar a 6 h).
+		select {
+		case w.kick <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -291,7 +299,8 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 	if len(targets) == 0 {
 		return "", fmt.Errorf("a máquina não tem rede IPv4 para varrer")
 	}
-	found := map[netip.Addr][]int{}
+	found := map[netip.Addr][]int{}     // os que responderam em alguma porta
+	probedAll := map[netip.Addr][]int{} // todos os sondados (nil: nenhuma porta), para não sondar de novo
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 64)
@@ -304,11 +313,13 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 		go func(ip netip.Addr) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if p := w.ports(ctx, ip); len(p) > 0 {
-				mu.Lock()
+			p := w.ports(ctx, ip)
+			mu.Lock()
+			probedAll[ip] = p
+			if len(p) > 0 {
 				found[ip] = p
-				mu.Unlock()
 			}
+			mu.Unlock()
 		}(ip)
 	}
 	wg.Wait()
@@ -327,7 +338,7 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 			entries = append(entries, Entry{IP: ip})
 		}
 	}
-	w.absorbSweep(ctx, entries, found)
+	w.absorbSweep(ctx, entries, probedAll, found)
 	live := 0
 	for _, e := range entries {
 		if !self[e.IP] && inNets(e.IP, nets) {
@@ -338,9 +349,10 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 		len(targets), netsText(nets), live, len(found)), nil
 }
 
-// absorbSweep: como o absorb, mas aceita a entrada sem MAC (quem só respondeu nas portas).
-func (w *Watcher) absorbSweep(ctx context.Context, entries []Entry, ports map[netip.Addr][]int) {
-	w.absorb(ctx, entries, protocol.NeighborSweep, ports)
+// absorbSweep: como o absorb, mas aceita a entrada sem MAC (quem só respondeu nas portas), e
+// não sonda de novo quem a varredura acabou de sondar (probed: todos os sondados).
+func (w *Watcher) absorbSweep(ctx context.Context, entries []Entry, probed, ports map[netip.Addr][]int) {
+	w.absorb(ctx, entries, protocol.NeighborSweep, probed)
 	// O nome de quem a varredura achou nas portas (o absorb só sonda quem nunca foi sondado).
 	w.mu.Lock()
 	var todo []netip.Addr

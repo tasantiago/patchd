@@ -219,3 +219,44 @@ func TestLigarComecaAAtualizacao(t *testing.T) {
 		t.Fatal("desligado, continuou mandando")
 	}
 }
+
+// A varredura não sonda de novo quem ela acabou de sondar: 253 endereços × 4 portas, e só.
+func TestVarreduraNaoSondaDuasVezes(t *testing.T) {
+	agora := time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC)
+	r := &redeFalsa{}
+	w := novo(r, &agora)
+	w.on = true
+	w.ARP = func(context.Context) ([]Entry, error) {
+		return []Entry{{IP: ip("192.0.2.40"), MAC: "aa:aa:aa:aa:aa:40"}, {IP: ip("192.0.2.41"), MAC: "aa:aa:aa:aa:aa:41"}}, nil
+	}
+	if _, err := w.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.dials.Load(); n != 253*int64(len(protocol.NeighborPorts)) {
+		t.Fatalf("%d sondagens (esperado %d)", n, 253*len(protocol.NeighborPorts))
+	}
+}
+
+// Desligar e religar atualiza na hora, e não só no próximo tique de 6 h.
+func TestReligarAtualizaNaHora(t *testing.T) {
+	agora := time.Now()
+	r := &redeFalsa{arp: []Entry{{IP: ip("192.0.2.20"), MAC: "aa:aa:aa:aa:aa:20"}}}
+	w := novo(r, &agora)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.SetEnabled(ctx, true)
+	for i := 0; i < 200 && len(w.Report()) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	w.SetEnabled(ctx, false)
+	r.mu.Lock()
+	r.arp = append(r.arp, Entry{IP: ip("192.0.2.21"), MAC: "aa:aa:aa:aa:aa:21"})
+	r.mu.Unlock()
+	w.SetEnabled(ctx, true)
+	for i := 0; i < 200 && len(w.Report()) < 2; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(w.Report()) != 2 {
+		t.Fatalf("religado, não atualizou: %+v", w.Report())
+	}
+}

@@ -52,6 +52,7 @@ redes que o servidor não alcança, que a descoberta antiga, feita só pelo serv
 | `e2885b0` | Servidor e painel: o cartão na Descoberta, o cartão na máquina, o parâmetro, a auditoria |
 | `1eef132` | Teste de ponta a ponta e conferência no Chromium |
 | `0f8b00e` | **Caça a bugs depois:** testes do download dos instaladores de terceiros: o arquivo que não bate com o SHA-256 do manifesto não fica guardado (nem o registro, nem o arquivo), e a mensagem separa a build nova do fabricante (comum) do conteúdo trocado num endereço com a versão (suspeito). Sem achados. O CI de todos os commits da rodada passou |
+| (este) | **Três defeitos achados na revisão dos vizinhos, corrigidos com teste:** desligar e religar o parâmetro só atualizava a lista no tique seguinte (até 6 h); a varredura sondava de novo, logo em seguida, quem ela acabou de sondar sem porta aberta (até meio minuto a mais por varredura); e "já com agente" contava duas vezes o mesmo IP visto por duas máquinas |
 
 ## Decisões que tomei sem perguntar
 
