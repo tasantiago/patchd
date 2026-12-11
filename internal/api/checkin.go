@@ -69,8 +69,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.Channel = a.channelOn() // o agente novo abre a espera do canal em tempo real
 	resp.Relay = a.relayInfo()   // docs/rele.md: o relé, para quando estiver fora da rede
 	resp.DesktopShortcuts = a.desktopShortcuts()
-	resp.RemoteAccess = a.remoteAccess() // docs/acesso-remoto.md: o servidor RustDesk
-	resp.Neighbors = a.neighborsOn()     // docs/vizinhos.md: a tabela ARP do agente
+	resp.Neighbors = a.neighborsOn() // docs/vizinhos.md: a tabela ARP do agente
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.
 		delivered, err := a.store.DeliverJobs(r.Context(), id, a.now())
@@ -114,29 +113,14 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 			st.Neighbors = valid
 		}
 	}
-	// As outras partes opcionais, do mesmo jeito: o RustDesk e os serviços em execução com
-	// defeito não derrubam a rede, os discos e os usuários. A parte com defeito fica com a
-	// última versão boa que o servidor tem (um estado ruim não apaga o anterior).
-	badRA := st != nil && st.RemoteAccess != nil && st.RemoteAccess.Check() != nil
-	badSvc := st != nil && st.Services != nil && st.Services.Check() != nil
-	if badRA || badSvc {
-		var prev *protocol.MachineState
-		if hs, ok, err := a.store.HostState(r.Context(), id); err == nil && ok {
-			prev = hs.State
-		}
-		if badRA {
-			a.logger.Warn("estado do RustDesk descartado", "machine_id", id, "reason", st.RemoteAccess.Check().Error(), "request_id", RequestID(r.Context()))
-			st.RemoteAccess = nil
-			if prev != nil {
-				st.RemoteAccess = prev.RemoteAccess
-			}
-		}
-		if badSvc {
-			a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
-			st.Services = nil
-			if prev != nil {
-				st.Services = prev.Services
-			}
+	// A outra parte opcional, do mesmo jeito: os serviços em execução com defeito não derrubam
+	// a rede, os discos e os usuários. A parte com defeito fica com a última versão boa que o
+	// servidor tem (um estado ruim não apaga o anterior).
+	if st != nil && st.Services != nil && st.Services.Check() != nil {
+		a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
+		st.Services = nil
+		if hs, ok, err := a.store.HostState(r.Context(), id); err == nil && ok && hs.State != nil {
+			st.Services = hs.State.Services
 		}
 	}
 	if st != nil {

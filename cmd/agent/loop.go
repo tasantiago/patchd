@@ -145,9 +145,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	jobPub, jobNext := jobKey(logger), jobKeyNext(logger)
 	jobIDs := keyIDs(jobs.KeyID, jobPub, jobNext)
 	releaseIDs := keyIDs(release.KeyID, releaseKeys(logger)...)
-	boxPriv, boxKey := machineBox(logger, opts.DataDir)        // Aula 21.3: a caixa desta máquina
-	biosPW := biosRunner(logger, boxPriv, cred.MachineID)      // Aula 21.5: nil fora do Windows ou sem a caixa
-	rustDesk := remoteaccess.New(opts.DataDir, route.ViaRelay) // docs/acesso-remoto.md: nil fora do Windows
+	boxPriv, boxKey := machineBox(logger, opts.DataDir)   // Aula 21.3: a caixa desta máquina
+	biosPW := biosRunner(logger, boxPriv, cred.MachineID) // Aula 21.5: nil fora do Windows ou sem a caixa
+	// O RustDesk saiu do patchd: só a janela da senha temporária que um agente anterior tenha
+	// deixado aberta é fechada (internal/remoteaccess). nil fora do Windows.
+	go closeRustDeskLeftover(ctx, remoteaccess.New(opts.DataDir), logger)
 	// Vizinhos (docs/vizinhos.md): a tabela ARP e a varredura da rede, em todo sistema; o
 	// servidor liga e desliga no check-in.
 	neighbors := vizinhos.New()
@@ -186,7 +188,6 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.BIOSCopy = biosPW != nil                   // docs/bios-senha.md, seção 9: guarda a cópia no Registro
 			s.BIOSLegacy = biosPW != nil && biosLegacy() // seção 11: o marcador do .bat tem a senha em uso
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
-			s.RemoteAccess = rustDesk.State()            // docs/acesso-remoto.md: o RustDesk desta máquina (nil: nada a informar)
 			s.Neighbors = neighbors.Report()             // docs/vizinhos.md: quem está em volta (nil: desligado)
 			return s
 		},
@@ -212,29 +213,6 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	if runtime.GOOS == "windows" { // as pastas compartilhadas: só o Windows responde
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
-	}
-	// Acesso remoto (docs/acesso-remoto.md): o agente do Windows aponta o RustDesk instalado
-	// para o servidor anunciado, com aprovação na tela, e informa o ID.
-	if rustDesk != nil {
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityRemoteAccess)
-		ag.RemoteAccess = func(ctx context.Context, cfg *protocol.RemoteAccess) {
-			before := rustDesk.State()
-			rustDesk.Apply(ctx, cfg)
-			after := rustDesk.State()
-			switch {
-			case after == nil || (before != nil && *before == *after):
-			case after.Error != "":
-				logger.Warn("acesso remoto: RustDesk", "instalado", after.Installed, "configurado", after.Configured, "error", after.Error)
-			case after.Installed && (before == nil || before.ID != after.ID || before.Configured != after.Configured):
-				logger.Info("acesso remoto: RustDesk configurado", "id", after.ID, "servidor", after.Server, "pelo_rele", after.ViaRelay)
-			}
-		}
-		// A senha temporária (docs/acesso-remoto.md, seção 6): precisa da caixa desta máquina.
-		if run := remoteAccessJob(rustDesk, boxPriv); run != nil {
-			client.Capabilities = append(client.Capabilities, protocol.CapabilityRemoteAccessUnattended)
-			ag.RemoteAccessJob = run
-		}
-		go remoteAccessTicker(ctx, rustDesk, logger)
 	}
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean

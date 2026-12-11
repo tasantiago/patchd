@@ -10,8 +10,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-
-	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // A trilha encadeada na memória: a corrente fecha, e alterar um evento a quebra.
@@ -184,49 +182,5 @@ func TestFiltroDaAuditoriaPorAcoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		testar(t, NewPostgres(pool))
-	})
-}
-
-// RemoteAccessStates: o RustDesk de cada máquina ativa que o informou (a aposentada não).
-func TestEstadosDoAcessoRemoto(t *testing.T) {
-	ctx := context.Background()
-	testar := func(t *testing.T, st interface {
-		SaveInventory(context.Context, string, protocol.InventoryReport) (bool, error)
-		SaveHostState(context.Context, string, *protocol.MachineState, string) error
-		RemoteAccessStates(context.Context) (map[string]protocol.RemoteAccessState, error)
-		RetireMachine(context.Context, string, string, string) (bool, error)
-	}, criar func(id string)) {
-		agora := time.Now().UTC().Truncate(time.Second)
-		for _, id := range []string{"aaaa-0001", "aaaa-0002", "aaaa-0003"} {
-			criar(id)
-		}
-		_ = st.SaveHostState(ctx, "aaaa-0001", &protocol.MachineState{CollectedAt: agora, RemoteAccess: &protocol.RemoteAccessState{Installed: true, ID: "123456789", CheckedAt: agora}}, "")
-		_ = st.SaveHostState(ctx, "aaaa-0002", &protocol.MachineState{CollectedAt: agora}, "")
-		_ = st.SaveHostState(ctx, "aaaa-0003", &protocol.MachineState{CollectedAt: agora, RemoteAccess: &protocol.RemoteAccessState{CheckedAt: agora}}, "")
-		if _, err := st.RetireMachine(ctx, "aaaa-0003", "t", "teste"); err != nil {
-			t.Fatal(err)
-		}
-		got, err := st.RemoteAccessStates(ctx)
-		if err != nil || len(got) != 1 || got["aaaa-0001"].ID != "123456789" || !got["aaaa-0001"].CheckedAt.Equal(agora) {
-			t.Fatalf("estados: %+v %v", got, err)
-		}
-	}
-	t.Run("memória", func(t *testing.T) {
-		m := NewMemory()
-		testar(t, m, func(id string) {
-			_, _ = m.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
-		})
-	})
-	t.Run("banco", func(t *testing.T) {
-		pool := bancoDeTeste(t)
-		if err := Migrate(ctx, pool, silencioso()); err != nil {
-			t.Fatal(err)
-		}
-		pg := NewPostgres(pool)
-		testar(t, pg, func(id string) {
-			if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at) VALUES ($1, now())`, id); err != nil {
-				t.Fatal(err)
-			}
-		})
 	})
 }

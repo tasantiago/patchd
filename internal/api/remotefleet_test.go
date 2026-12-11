@@ -1,88 +1,36 @@
 package api_test
 
 import (
-	"context"
-	"io"
-	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/tasantiago/patchd/internal/api"
-	"github.com/tasantiago/patchd/internal/protocol"
-	"github.com/tasantiago/patchd/internal/settings"
-	"github.com/tasantiago/patchd/internal/store"
 )
 
-// Inventário › Acesso remoto: cada máquina Windows na sua situação, contadas; filtro e busca;
-// o Linux fica de fora; desligado, a página explica.
+// Inventário › Acesso remoto depois da saída do RustDesk: só a supervisão da Tela remota (as
+// sessões, testadas em TestTelaRemotaSupervisao). Nenhuma menção ao RustDesk; quem só lê vê a
+// explicação, e o admin, sem a Tela ligada, o caminho para ligar.
 func TestAcessoRemotoDaFrota(t *testing.T) {
-	ctx := context.Background()
-	pass := func(v string) (string, error) { return v, nil }
-	params := settings.New([]settings.Def{
-		{Key: api.RustDeskServerKey, Group: "Acesso remoto", Label: "Servidor", Check: pass},
-		{Key: api.RustDeskKeyKey, Group: "Acesso remoto", Label: "Chave", Check: pass},
-		{Key: api.RustDeskRelayKey, Group: "Acesso remoto", Label: "Relé", Check: pass},
-	}, func(string) (string, bool) { return "", false }, store.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	src := &complianceFalso{}
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithSettings(params))
-	agora := time.Now().UTC()
-	fim := agora.Add(30 * time.Minute)
-	maquinas := []struct {
-		id, host, os string
-		cap          bool
-		ra           *protocol.RemoteAccessState
-	}{
-		{"aaaa-0001", "pc-pronto", "Windows 11 Pro", true, &protocol.RemoteAccessState{Installed: true, Configured: true, ID: "111222333", Server: "rd.exemplo.local", CheckedAt: agora}},
-		{"aaaa-0002", "pc-senha", "Windows 11 Pro", true, &protocol.RemoteAccessState{Installed: true, Configured: true, ID: "444555666", Server: "203.0.113.10", ViaRelay: true, UnattendedUntil: &fim, CheckedAt: agora}},
-		{"aaaa-0003", "pc-sem", "Windows 10 Pro", true, &protocol.RemoteAccessState{CheckedAt: agora}},
-		{"aaaa-0004", "pc-erro", "Windows 11 Pro", true, &protocol.RemoteAccessState{Installed: true, Error: "Settings are disabled!", CheckedAt: agora}},
-		{"aaaa-0005", "pc-novo", "Windows 11 Pro", true, nil},
-		{"aaaa-0006", "pc-antigo", "Windows 11 Pro", false, nil},
-		{"aaaa-0007", "srv-linux", "Ubuntu 26.04", false, nil},
+	h, _, _ := ambientePaginas(t)
+	leitura := pagina(h, "GET", "/painel/inventario/acesso-remoto", sessaoTeste, nil)
+	admin := pagina(h, "GET", "/painel/inventario/acesso-remoto", sessaoAdmin, nil)
+	if leitura.Code != http.StatusOK || admin.Code != http.StatusOK {
+		t.Fatalf("códigos: %d %d", leitura.Code, admin.Code)
 	}
-	for _, m := range maquinas {
-		_, _ = st.SaveInventory(ctx, m.id, protocol.InventoryReport{SchemaVersion: 1, Hash: m.id, OS: protocol.OSInfo{Hostname: m.host}})
-		if m.cap {
-			_ = st.SetMachineCapabilities(ctx, m.id, []string{protocol.CapabilityRemoteAccess})
-		}
-		if m.ra != nil {
-			if err := st.SaveHostState(ctx, m.id, &protocol.MachineState{CollectedAt: agora, RemoteAccess: m.ra}, ""); err != nil {
-				t.Fatal(err)
-			}
-		}
-		src.fleet.Machines = append(src.fleet.Machines, protocol.ComplianceStatus{MachineID: m.id, Hostname: m.host, OS: m.os, State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora})
-	}
-	src.fleet.EvaluatedAt = agora
-
-	// Desligado.
-	if b := pagina(h, "GET", "/painel/inventario/acesso-remoto", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "está desligado") || !strings.Contains(b, "Configuração › Parâmetros › Acesso remoto") {
-		t.Fatal("desligado")
-	}
-	if _, err := params.Apply(ctx, map[string]string{api.RustDeskServerKey: "rd.exemplo.local", api.RustDeskKeyKey: "bsid/WMCdF6DTRkubDnogxmV2Fix7Hoq8NNdEEOAoJA=",
-		api.RustDeskRelayKey: "203.0.113.10"}, "admin"); err != nil {
-		t.Fatal(err)
-	}
-	b := pagina(h, "GET", "/painel/inventario/acesso-remoto", sessaoTeste, nil).Body.String()
-	for _, quer := range []string{"6 máquina(s) Windows", ">pc-pronto</a>", "<code>111 222 333</code>", ">pc-senha</a>", "fora (pelo relé)",
-		"conexão sem aceite na tela", "instale pela Central", "Settings are disabled!", "o agente confere no próximo check-in", "atualize o agente",
-		`class="ativa" aria-current="page">Acesso remoto</a>`} {
-		if !strings.Contains(b, quer) {
-			t.Errorf("página: faltou %q", quer)
+	for _, b := range []string{leitura.Body.String(), admin.Body.String()} {
+		if strings.Contains(strings.ToLower(b), "rustdesk") {
+			t.Error("a página ainda fala do RustDesk")
 		}
 	}
-	if strings.Contains(b, "srv-linux") {
-		t.Error("o Linux entrou")
+	if b := leitura.Body.String(); !strings.Contains(b, "aparecem aqui para os administradores") || strings.Contains(b, "tela-sessoes") {
+		t.Error("leitura: a explicação, sem a supervisão")
 	}
-	// A senha aberta vem primeiro.
-	if strings.Index(b, "pc-senha") > strings.Index(b, "pc-pronto") {
-		t.Error("ordem: a senha aberta primeiro")
+	if b := admin.Body.String(); !strings.Contains(b, "tela-sessoes") || !strings.Contains(b, "A Tela remota está desligada") {
+		t.Error("admin: a supervisão e o aviso de desligada")
 	}
-	// Filtro e busca.
-	if b := pagina(h, "GET", "/painel/inventario/acesso-remoto?situacao=erro", sessaoTeste, nil).Body.String(); !strings.Contains(b, "pc-erro") || strings.Contains(b, ">pc-pronto</a>") {
-		t.Error("filtro")
-	}
-	if b := pagina(h, "GET", "/painel/inventario/acesso-remoto?q=444", sessaoTeste, nil).Body.String(); !strings.Contains(b, ">pc-senha</a>") || strings.Contains(b, ">pc-pronto</a>") {
-		t.Error("busca pelo ID")
+	// As rotas do RustDesk na página da máquina saíram.
+	for _, p := range []string{"/painel/maquinas/60ef97e4-0001/acesso-remoto", "/painel/maquinas/60ef97e4-0001/acesso-remoto/senha", "/painel/maquinas/60ef97e4-0001/acesso-remoto/encerrar"} {
+		if r := pagina(h, "POST", p, sessaoAdmin, nil); r.Code != http.StatusNotFound && r.Code != http.StatusMethodNotAllowed {
+			t.Errorf("POST %s: %d (a rota do RustDesk ainda existe)", p, r.Code)
+		}
 	}
 }

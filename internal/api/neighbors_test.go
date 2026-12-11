@@ -199,7 +199,8 @@ func TestVizinhoInvalidoNaoDerrubaOEstado(t *testing.T) {
 	}
 }
 
-// O RustDesk e os serviços com defeito saem sozinhos; a rede fica.
+// Os serviços com defeito saem sozinhos; a rede fica. E o remote_access (o RustDesk) que um
+// agente anterior ainda manda é ignorado, sem derrubar o estado (o RustDesk saiu do patchd).
 func TestParteOpcionalInvalidaNaoDerrubaOEstado(t *testing.T) {
 	ctx := context.Background()
 	h, st, logs := ambientePaginas(t)
@@ -207,21 +208,28 @@ func TestParteOpcionalInvalidaNaoDerrubaOEstado(t *testing.T) {
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
 	m := registra(t, h, tok)
 	agora := time.Now().UTC().Truncate(time.Second)
-	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-anterior", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
 		Interfaces: []protocol.NetInterface{{Name: "eth0", IPv4: []string{"198.51.100.10/24"}, Up: true}}, Disks: []protocol.Disk{},
-		RemoteAccess: &protocol.RemoteAccessState{Error: strings.Repeat("ç", 200), CheckedAt: agora},
-		Services:     &protocol.RunningServices{Family: "plan9", Names: []string{"spooler"}}}})
-	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		Services: &protocol.RunningServices{Family: "plan9", Names: []string{"spooler"}}}})
+	// O estado do agente anterior, com o RustDesk dele (inválido, até: um erro longo demais).
+	antigo := strings.Replace(string(corpo), `"collected_at"`, `"remote_access":{"installed":true,"id":"123456789","error":"`+strings.Repeat("ç", 200)+`"},"collected_at"`, 1)
+	if antigo == string(corpo) {
+		t.Fatal("o corpo do agente anterior não foi montado")
+	}
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, []byte(antigo)); r.Code != http.StatusOK {
 		t.Fatalf("check-in: %d", r.Code)
 	}
 	hs, ok, _ := st.HostState(ctx, m.MachineID)
 	if !ok || hs.State == nil || len(hs.State.Interfaces) != 1 {
 		t.Fatalf("o estado sumiu por causa de uma parte opcional: %+v", hs)
 	}
-	if hs.State.RemoteAccess != nil || hs.State.Services != nil {
-		t.Fatalf("a parte inválida ficou: %+v %+v", hs.State.RemoteAccess, hs.State.Services)
+	if hs.State.Services != nil {
+		t.Fatalf("a parte inválida ficou: %+v", hs.State.Services)
 	}
-	if !strings.Contains(logs.String(), "estado do RustDesk descartado") || !strings.Contains(logs.String(), "lista de serviços descartada") {
+	if b, _ := json.Marshal(hs.State); strings.Contains(string(b), "remote_access") {
+		t.Errorf("o RustDesk do agente anterior foi guardado: %s", b)
+	}
+	if !strings.Contains(logs.String(), "lista de serviços descartada") {
 		t.Error("o descarte não foi para o log")
 	}
 }

@@ -5,11 +5,60 @@ release, sem deploy, sem mexer em `.env` e sem apagar arquivo. O servidor só re
 mudanças depois que você revisar e mesclar (veja "Como levar para o servidor", no fim da
 primeira rodada).
 
-O relatório tem três partes, da mais nova para a mais antiga:
+O relatório tem quatro partes, da mais nova para a mais antiga:
 
-1. **terceira rodada**: os vizinhos na rede, logo abaixo;
+0. **o RustDesk saiu do patchd** (seu pedido de 11/12), logo abaixo;
+1. **terceira rodada**: os vizinhos na rede;
 2. **segunda rodada**: a Tela remota (o pedido sobre o RustDesk);
 3. **primeira rodada**: auditoria, avisos e Shield.
+
+## O RustDesk saiu do patchd
+
+Pedido: *"Remover totalmente o rustdesk já que está sendo implementado o acesso remoto"*. O
+acesso remoto do patchd passa a ser só a **Tela remota**. As duas perguntas que fiz ficaram sem
+resposta (a sessão reiniciou), então segui o caminho mais seguro:
+
+- **Saiu:** a configuração do RustDesk pelo agente, o ID no estado da máquina, o job de senha
+  temporária, os três parâmetros (servidor, relé, chave), o cartão e as rotas na página da
+  máquina, a parte do RustDesk em Inventário › Acesso remoto (a página ficou só com a
+  supervisão das sessões da Tela remota), o alerta, `deploy/rustdesk.sh`,
+  `deploy/podman/rustdesk/` e `docs/acesso-remoto.md`.
+- **Ficou, de propósito:**
+  - **um passo de segurança no agente do Windows**: se uma máquina estiver com a senha
+    temporária do RustDesk aberta na hora da atualização, o agente novo fecha a janela ao subir
+    (troca a senha por uma que ninguém conhece e volta ao aceite na tela). Quem fechava no
+    prazo era o agente antigo; sem isso, a janela ficaria aberta para sempre;
+  - os rótulos da auditoria e do job antigo, para o histórico continuar legível;
+  - o RustDesk **instalado** nas máquinas: o patchd nunca o instalou, só configurava. Ele fica
+    como está e, sem o servidor, não conecta. Para desinstalar, use a Central, uma campanha ou
+    a padronização, como qualquer programa;
+  - três linhas **comentadas** do RustDesk no `deploy/.env.exemplo` (sua regra: não mexo
+    nele). Não têm efeito; apague quando quiser.
+- **Compatibilidade:** o agente que já está na frota continua funcionando. O servidor ignora o
+  RustDesk que ele ainda mandar (teste), e ele, sem a configuração no check-in, só fecha uma
+  senha temporária aberta e para de mexer no RustDesk.
+- **Banco:** nada a apagar. O RustDesk não tinha tabela nem coluna (ia dentro do estado da
+  máquina); os valores dos três parâmetros, se gravados, ficam ignorados.
+
+**O que você faz no servidor**, depois de mesclar (os contêineres não foram tocados):
+
+```bash
+# como o usuário que roda o patchd (o mesmo do deploy):
+systemctl --user stop patchd-rustdesk-hbbr.service patchd-rustdesk-hbbs.service patchd-rustdesk-pod.service
+rm -f ~/.config/containers/systemd/{patchd-rustdesk.pod,patchd-rustdesk-hbbs.container,patchd-rustdesk-hbbr.container,patchd-rustdesk.volume}
+systemctl --user daemon-reload
+podman volume rm patchd-rustdesk        # opcional: apaga a chave do servidor RustDesk
+
+# como root, se o firewalld abriu as portas:
+firewall-cmd --permanent --remove-port=21115-21117/tcp --remove-port=21116/udp && firewall-cmd --reload
+```
+
+Se o RustDesk passava pelo relé da nuvem, `docs/rele.md`, seção 7, tem o desfazer no relé.
+
+**Testado:** a suíte inteira com PostgreSQL, `go vet` nos três sistemas, staticcheck e gosec;
+o passo de segurança com um RustDesk falso (fecha a janela, não mexe nas outras opções, sem
+RustDesk só apaga o registro, recusado tenta de novo). **Não testado:** num Windows de verdade
+com o RustDesk.
 
 ## Para ler primeiro: a caça a bugs de 11/12
 

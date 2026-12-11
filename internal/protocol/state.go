@@ -54,9 +54,8 @@ type MachineState struct {
 	// WakeRelay (docs/wake-on-lan.md, Aula 22.2): o agente manda o pacote mágico para outra
 	// máquina da sub-rede (job wake_on_lan). Ausente: o servidor não o escolhe como repetidor.
 	WakeRelay bool `json:"wake_relay,omitempty"`
-	// RemoteAccess (remote.go): o RustDesk desta máquina. Ausente: o servidor não anunciou o
-	// RustDesk, ou o agente é anterior.
-	RemoteAccess *RemoteAccessState `json:"remote_access,omitempty"`
+	// (O campo remote_access, o RustDesk da máquina, saiu com o RustDesk: o servidor ignora o
+	// que um agente anterior ainda mandar.)
 	// Neighbors (neighbors.go, docs/vizinhos.md): as máquinas em volta. Ausente: o servidor
 	// não pediu (desligado), ou o agente é anterior.
 	Neighbors []Neighbor `json:"neighbors,omitempty"`
@@ -174,11 +173,6 @@ func (s MachineState) Check() error {
 	if s.BoxKey != "" {
 		if _, err := machinebox.ParsePublic(s.BoxKey); err != nil {
 			return fmt.Errorf("chave da caixa: %w", err)
-		}
-	}
-	if s.RemoteAccess != nil {
-		if err := s.RemoteAccess.Check(); err != nil {
-			return err
 		}
 	}
 	for _, o := range s.AllowedSigners {

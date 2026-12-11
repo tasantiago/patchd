@@ -76,8 +76,8 @@ func typeLabel(t string) string {
 		return "limpar temporários"
 	case jobs.TypeUninstall:
 		return "remover programa"
-	case jobs.TypeRemoteAccess:
-		return "acesso remoto sem aprovação (senha temporária)"
+	case "acesso_remoto": // o tipo do RustDesk, que saiu do patchd: só os jobs antigos do histórico
+		return "acesso remoto sem aprovação (senha temporária do RustDesk, removido)"
 	case jobs.TypeScreen:
 		return "tela remota (com aceite na máquina)"
 	case jobs.TypeNeighbors:
@@ -182,16 +182,6 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = "A remoção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "sem-chave":
 		b.Error = "O servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE); nada foi criado."
-	case get("erro") == "acesso-desligado":
-		b.Error = "O acesso remoto está desligado: preencha o servidor e a chave do RustDesk em Configuração › Parâmetros › Acesso remoto."
-	case get("erro") == "acesso-indisponivel":
-		b.Error = "O RustDesk desta máquina ainda não está pronto para o acesso (veja o cartão Acesso remoto); nada foi registrado."
-	case get("erro") == "acesso-senha":
-		b.Error = "A senha temporária não foi gerada: " + remoteUnattendedProblem(get("motivo")) + "."
-	case get("erro") == "acesso-aberto" && n > 0:
-		b.Error = fmt.Sprintf("Já há um pedido de acesso sem aprovação em aberto para esta máquina (job %d): espere o agente aplicar, ou cancele o job.", n)
-	case get("acesso") == "encerrar" && n > 0:
-		b.Flash = fmt.Sprintf("Pedido para encerrar o acesso sem aprovação enviado (job %d): o agente troca a senha e volta ao aceite na tela.", n)
 	case get("erro") == "update-aberto" && n > 0:
 		b.Error = fmt.Sprintf("Já existe uma atualização pedida e ainda em aberto para esta máquina (job %d). Espere o resultado ou cancele o job.", n)
 	case get("erro") == "windows-aberto" && n > 0:

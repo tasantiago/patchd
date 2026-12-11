@@ -220,9 +220,8 @@ type CheckinResponse struct {
 	// DesktopShortcuts (desktop.go): os atalhos na área de trabalho de todos os usuários que
 	// o agente do Windows mantém. Agente anterior: ignora o campo.
 	DesktopShortcuts *DesktopShortcuts `json:"desktop_shortcuts,omitempty"`
-	// RemoteAccess (remote.go): o servidor RustDesk que o cliente da máquina deve usar.
-	// Ausente: o servidor não tem o RustDesk configurado. Agente anterior: ignora o campo.
-	RemoteAccess *RemoteAccess `json:"remote_access,omitempty"`
+	// (O campo remote_access, o servidor RustDesk, saiu com o RustDesk. Ausente, o agente
+	// anterior fecha a janela da senha temporária, se houver, e para de mexer no RustDesk.)
 	// Neighbors (docs/vizinhos.md): o servidor quer os vizinhos que o agente vê (a tabela ARP,
 	// sondada em poucas portas). false/ausente: desligado; o agente não manda.
 	Neighbors bool `json:"neighbors,omitempty"`

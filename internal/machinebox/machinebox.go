@@ -41,9 +41,6 @@ const PurposeBIOSCurrent = "bios-senha-atual"
 // (docs/bios-config.md). Rótulo próprio: o envelope de um job não serve no outro.
 const PurposeBIOSConfig = "bios-config"
 
-// PurposeRemoteAccess: a senha temporária do RustDesk (docs/acesso-remoto.md, seção 6).
-const PurposeRemoteAccess = "acesso-remoto-senha"
-
 var purposePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 
 func kem() hpke.KEM   { return hpke.MLKEM768X25519() }

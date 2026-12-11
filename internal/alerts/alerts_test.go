@@ -192,8 +192,8 @@ func TestAvisoDeSeguranca(t *testing.T) {
 	cx := &caixa{}
 	agora := time.Now().UTC()
 	for _, e := range []store.AuditEvent{
-		{At: agora.Add(-time.Hour), Username: "thyago", Remote: "10.0.0.7", Action: "maquina.acesso_remoto_senha", Target: "pc-sala-101",
-			Detail: "senha temporária do RustDesk (ID 123456789) por 30 min; motivo: chamado 1234"},
+		{At: agora.Add(-time.Hour), Username: "thyago", Remote: "10.0.0.7", Action: "tela.abrir", Target: "pc-sala-101",
+			Detail: "controlar a tela por 30 min; motivo: chamado 1234"},
 		{At: agora.Add(-time.Hour), Username: "thyago", Action: "patch.aprovar", Target: "CVE-2026-1"},
 		{At: agora.Add(-time.Hour), Username: "thyago", Action: "auditoria.conferir", Detail: "íntegra: 10 eventos"},
 		{At: agora.Add(-time.Hour), Username: "ana", Action: "auditoria.conferir", Detail: "QUEBRADA no evento 7: o conteúdo não bate"},
@@ -223,7 +223,7 @@ func TestAvisoDeSeguranca(t *testing.T) {
 		t.Fatalf("passada: %d %v", n, err)
 	}
 	m := cx.achar("patchd: 2 ação(ões) sensível(is) na auditoria")
-	if len(m) != 1 || !strings.Contains(m[0], "senha temporária do RustDesk gerada") || !strings.Contains(m[0], "thyago (10.0.0.7)") ||
+	if len(m) != 1 || !strings.Contains(m[0], "tela remota pedida") || !strings.Contains(m[0], "thyago (10.0.0.7)") ||
 		!strings.Contains(m[0], "alvo: pc-sala-101") || !strings.Contains(m[0], "QUEBRA") || strings.Contains(m[0], "CVE-2026-1") ||
 		strings.Contains(m[0], "íntegra") || strings.Contains(m[0], "velho") || !strings.Contains(m[0], "/painel/configuracao?aba=auditoria") {
 		t.Fatalf("e-mail: %v", cx.msgs)

@@ -2,5 +2,5 @@
 
 package remoteaccess
 
-// New: fora do Windows, o agente não configura o RustDesk (nil).
-func New(string, func() bool) *RustDesk { return nil }
+// New: fora do Windows, o agente nunca configurou o RustDesk (nil).
+func New(string) *Leftover { return nil }

@@ -33,9 +33,9 @@ interface em Flutter. A licença é **AGPL-3.0**. Os pedaços que importam aqui:
   aceite na tela e a captura com envio só do que mudou.
 - **Tamanho.** O RustDesk tem centenas de milhares de linhas, bibliotecas nativas (libvpx, aom,
   ffmpeg) e uma interface Flutter. O patchd é Go puro, sem cgo, com um painel sem JavaScript.
-- **O RustDesk já está integrado** (docs/acesso-remoto.md): quem precisa de vídeo fluido, som,
-  arquivos e acesso sem ninguém na frente continua com ele. A Tela remota é o caminho **sem
-  instalar nada**, para o suporte do dia a dia.
+- **O RustDesk saiu do patchd** (11/12/2026): a integração que configurava o RustDesk das
+  máquinas para um servidor próprio foi removida. A Tela remota é o acesso remoto do patchd,
+  **sem instalar nada**, para o suporte do dia a dia.
 
 ## 2. O que a Tela remota é
 
@@ -45,8 +45,8 @@ interface em Flutter. A licença é **AGPL-3.0**. Os pedaços que importam aqui:
 - **Pelo caminho que o agente já usa.** O agente fala com o servidor por HTTPS, de dentro
   para fora, na mesma porta, e também pelo relé fora da rede. Nenhuma porta nova é aberta e
   nenhuma conexão de entrada chega na estação.
-- **Sempre com o aceite de quem está na máquina.** Sem ninguém logado, não há sessão (para
-  máquina sem ninguém, o RustDesk com a senha temporária).
+- **Sempre com o aceite de quem está na máquina.** Sem ninguém logado, não há sessão (o
+  patchd não tem acesso a máquina sem ninguém na frente).
 - **Ver, ou ver e controlar.** Quem abre escolhe, e o aceite diz qual dos dois.
 - **Imagens, não vídeo.** Quadros JPEG, só quando a tela muda (até cerca de 4 por segundo). É
   o bastante para suporte (abrir um programa, ler um erro, mudar uma configuração), mas não
@@ -79,7 +79,7 @@ Quando a sessão acaba (por qualquer lado), o vídeo manda um último quadro, **
 fecha: quem está olhando vê que acabou. O Atualizar mostra como terminou.
 
 Não dá para fazer, sem JavaScript: arrastar, segurar uma tecla, o movimento do mouse sem
-clicar e a área de transferência. Para isso, o RustDesk.
+clicar e a área de transferência.
 
 ## 3. O caminho de uma sessão
 
@@ -118,7 +118,7 @@ clicar e a área de transferência. Para isso, o RustDesk.
 | | Decisão | Por quê |
 |---|---|---|
 | D1 | **Desligada por padrão** (`PATCHD_TELA`, Configuração › Parâmetros) | É acesso novo à tela das pessoas; liga quem decide |
-| D2 | **Aceite na tela, sempre**; sem ninguém logado, não abre | Sem exceção pelo painel. O acesso sem ninguém é o do RustDesk com senha temporária, que já tem regras próprias |
+| D2 | **Aceite na tela, sempre**; sem ninguém logado, não abre | Sem exceção pelo painel. Não há acesso a máquina sem ninguém (o RustDesk com senha temporária, que fazia isso, saiu do patchd em 11/12/2026) |
 | D3 | **Só admin**, motivo obrigatório, auditoria antes | Como o terminal |
 | D4 | **Uma sessão por máquina**, três por admin ao mesmo tempo, e **dez pedidos por admin por hora** | Contra abuso e engano: cada pedido põe uma pergunta na tela de alguém |
 | D5 | **Só quem abriu vê**: a página, o vídeo e os comandos conferem o dono da sessão | Um link copiado não serve para outro admin |

@@ -145,3 +145,15 @@ Decisões (fase 5):
 | H31 | Destino dos formulários: (1) teste estático que lê os modelos do painel e confere que cada um dos 149 <form method="post"> aponta para uma rota POST que existe (vale também para os que só aparecem com dados); (2) a mesma conferência nas páginas abertas pelo teste do H28 (11 destinos com os dados de teste), com prova negativa do casamento. Sem achados | **feito** (sem achados) |
 | H32 | Rótulos lidos dos modelos (sem depender dos dados): 421 campos conferidos; dois sem nome para o leitor de tela, ambos a "Observação" da aprovação de correções (do sistema e de terceiros), que só aparece com pendência. Corrigidos (aria-label), com o teste estático que falha sem a correção. CI do go.mod com o golang.org/x/net direto: verde | **feito** |
 | H33 | Links internos dos modelos: os 234 href="/painel/..." apontam para rotas GET que existem (teste estático, com prova negativa; os caminhos montados com {{if}} ficam de fora, e o único deles tem os dois ramos válidos). Sem achados | **feito** (sem achados) |
+
+## Fase 6: o RustDesk sai do patchd (pedido de 11/12/2026)
+
+Pedido: "Remover totalmente o rustdesk já que está sendo implementado o acesso remoto". As duas
+perguntas que fiz (o que fazer nas máquinas; se o deploy sai também) ficaram sem resposta (a
+sessão reiniciou); segui o caminho mais seguro, anotado abaixo.
+
+| # | Tarefa | Situação |
+|---|---|---|
+| X1 | Agente: sai a configuração do RustDesk, o ID no estado, a capacidade e o job `acesso_remoto` (senha temporária). **Fica um passo só**, por segurança: ao subir, o agente do Windows fecha a janela da senha temporária que um agente anterior tenha deixado aberta (troca a senha por uma aleatória, volta ao aceite na tela, apaga o registro), com nova tentativa a cada 5 min. Sem esse passo, uma janela aberta na hora da atualização ficaria aberta para sempre (quem a fechava era o agente anterior). O RustDesk instalado nas máquinas fica como está; desinstalar é como qualquer programa | **feito** |
+| X2 | Servidor e painel: saem o protocolo do RustDesk, os três parâmetros (servidor, relé, chave), o cartão e as três rotas da página da máquina, a parte do RustDesk em Inventário › Acesso remoto (a página fica só com a supervisão da Tela remota), a leitura do estado no banco e o alerta. Ficam os rótulos da auditoria e do job antigo, para o histórico. O check-in do agente anterior, que ainda manda o `remote_access`, é aceito e o campo, ignorado (teste). Sem tabela nem coluna no banco para apagar (o RustDesk ia dentro do estado da máquina) | **feito** |
+| X3 | Deploy e docs: saem `deploy/rustdesk.sh`, `deploy/podman/rustdesk/` e `docs/acesso-remoto.md`; `docs/rele.md` seção 7 vira o passo de desfazer no relé; README, requisitos (RF-45), operação e Tela remota atualizados. O `deploy/.env.exemplo` não foi mexido (regra): ficam três linhas comentadas do RustDesk, sem efeito | **feito** |

@@ -23,7 +23,7 @@ const (
 	KindRequests  = "pedidos"
 	KindCampaigns = "campanhas"
 	KindSources   = "fontes"
-	// KindSecurity: as ações sensíveis da auditoria (senha temporária do RustDesk, senha da
+	// KindSecurity: as ações sensíveis da auditoria (tela remota pedida, senha da
 	// BIOS revelada, terminal, usuários e chaves, trilha quebrada...). Fora do padrão: quem
 	// quer, marca (não muda a caixa de entrada de ninguém sem pedir).
 	KindSecurity = "seguranca"
@@ -341,28 +341,27 @@ func shortDetail(d string) string {
 
 // SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
 var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
-	"maquina.acesso_remoto_senha": "senha temporária do RustDesk gerada (acesso sem aceite na tela)",
-	"tela.abrir":                  "tela remota pedida (ver ou controlar a tela de uma máquina)",
-	"bios.senha.revelar":          "senha da BIOS revelada",
-	"bios.senha.padrao":           "senha padrão da BIOS definida",
-	"terminal.abrir":              "terminal do administrador aberto",
-	"usuario.criar":               "usuário local do painel criado",
-	"usuario.senha":               "senha de usuário local trocada",
-	"usuario.remover":             "usuário local do painel removido",
-	"token.criar":                 "token de registro de máquinas criado",
-	"parametro.alterar":           "parâmetro alterado pela tela",
-	"parametro.restaurar":         "parâmetro restaurado para o .env",
-	"descoberta.credencial":       "credencial da descoberta de rede guardada",
-	"visionone.token_apagado":     "token do Vision One apagado",
-	"auditoria.conferir":          "a conferência da trilha de auditoria encontrou uma QUEBRA",
-	"cli.job.keygen":              "chave de jobs gerada (terminal)",
-	"cli.bios.keygen":             "chave da guarda da BIOS gerada (terminal)",
-	"cli.user.create":             "usuário local criado (terminal)",
-	"cli.user.password":           "senha de usuário local trocada (terminal)",
-	"cli.user.delete":             "usuário local removido (terminal)",
-	"cli.token.create":            "token de registro criado (terminal)",
-	"cli.release.publish":         "versão do agente publicada (terminal)",
-	"cli.settings.reset":          "parâmetro restaurado para o .env (terminal)",
+	"tela.abrir":              "tela remota pedida (ver ou controlar a tela de uma máquina)",
+	"bios.senha.revelar":      "senha da BIOS revelada",
+	"bios.senha.padrao":       "senha padrão da BIOS definida",
+	"terminal.abrir":          "terminal do administrador aberto",
+	"usuario.criar":           "usuário local do painel criado",
+	"usuario.senha":           "senha de usuário local trocada",
+	"usuario.remover":         "usuário local do painel removido",
+	"token.criar":             "token de registro de máquinas criado",
+	"parametro.alterar":       "parâmetro alterado pela tela",
+	"parametro.restaurar":     "parâmetro restaurado para o .env",
+	"descoberta.credencial":   "credencial da descoberta de rede guardada",
+	"visionone.token_apagado": "token do Vision One apagado",
+	"auditoria.conferir":      "a conferência da trilha de auditoria encontrou uma QUEBRA",
+	"cli.job.keygen":          "chave de jobs gerada (terminal)",
+	"cli.bios.keygen":         "chave da guarda da BIOS gerada (terminal)",
+	"cli.user.create":         "usuário local criado (terminal)",
+	"cli.user.password":       "senha de usuário local trocada (terminal)",
+	"cli.user.delete":         "usuário local removido (terminal)",
+	"cli.token.create":        "token de registro criado (terminal)",
+	"cli.release.publish":     "versão do agente publicada (terminal)",
+	"cli.settings.reset":      "parâmetro restaurado para o .env (terminal)",
 }
 
 // securityWindow: as ações das últimas 48 h (a primeira passada não manda o passado todo).

@@ -124,13 +124,6 @@ type Agent struct {
 	// DesktopShortcuts mantém os atalhos na área de trabalho de todos os usuários que o
 	// servidor manda no check-in (só Windows). nil: não mantém.
 	DesktopShortcuts func(ctx context.Context, list protocol.DesktopShortcuts)
-	// RemoteAccess confere o RustDesk da máquina com a configuração do check-in
-	// (docs/acesso-remoto.md); nil na configuração: o servidor não tem o RustDesk. nil: o
-	// agente não mexe no RustDesk (fora do Windows).
-	RemoteAccess func(ctx context.Context, cfg *protocol.RemoteAccess)
-	// RemoteAccessJob executa o job acesso_remoto (a senha temporária do RustDesk). nil: o
-	// agente recusa esses jobs.
-	RemoteAccessJob func(ctx context.Context, p jobs.RemoteAccessParams) (string, error)
 	// ScreenJob executa o job tela (docs/tela-remota.md): pergunta a quem está na máquina e,
 	// com o sim, mantém a sessão em segundo plano. nil: o agente recusa (fora do Windows, ou
 	// instalado com -no-tela).
@@ -460,11 +453,6 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		state.PendingJobResults = append(state.PendingJobResults, a.runWakeOnLAN(ctx, accepted.wakes)...)
 		a.saveStateOrLog(state)
 	}
-	// Senha temporária do RustDesk: logo, porque o técnico está esperando para entrar.
-	if len(accepted.remotes) > 0 {
-		state.PendingJobResults = append(state.PendingJobResults, a.runRemoteAccess(ctx, accepted.remotes)...)
-		a.saveStateOrLog(state)
-	}
 	// Vizinhos (docs/vizinhos.md): a varredura da rede; o resultado vai no estado do próximo
 	// check-in, que vem logo.
 	if len(accepted.neighbors) > 0 {
@@ -579,13 +567,8 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	if resp.DesktopShortcuts != nil && a.DesktopShortcuts != nil {
 		a.DesktopShortcuts(ctx, *resp.DesktopShortcuts)
 	}
-	// Acesso remoto: o RustDesk aponta para o servidor anunciado, com aprovação na tela; o
-	// resultado (e o ID) vai no estado do próximo check-in.
 	if a.NeighborsOn != nil {
 		a.NeighborsOn(ctx, resp.Neighbors)
-	}
-	if a.RemoteAccess != nil {
-		a.RemoteAccess(ctx, resp.RemoteAccess)
 	}
 
 	// Limpeza de temporários: depois das instalações (os instaladores dos jobs já saíram).

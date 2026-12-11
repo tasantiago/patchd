@@ -252,9 +252,8 @@ type Store interface {
 	PanelSessions(ctx context.Context) ([]store.PanelSessionRow, error)
 	// Trilha de auditoria (Aula 15.13).
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
-	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)                        // migração 0097: a corrente da trilha
-	RemoteAccessStates(ctx context.Context) (map[string]protocol.RemoteAccessState, error) // Inventário › Acesso remoto
-	NeighborReports(ctx context.Context) (map[string][]protocol.Neighbor, error)           // os vizinhos (docs/vizinhos.md)
+	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)              // migração 0097: a corrente da trilha
+	NeighborReports(ctx context.Context) (map[string][]protocol.Neighbor, error) // os vizinhos (docs/vizinhos.md)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
@@ -438,7 +437,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
 	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
-	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // docs/acesso-remoto.md, seção 8    // o mesmo programa mais de uma vez na máquina
+	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // a supervisão da Tela remota (docs/tela-remota.md)   // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
 	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
 	mux.Handle("GET /painel/inventario/programas.csv", a.panelPage(a.programsCSV))
@@ -523,9 +522,6 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(movedTo("/painel/implantacao"))) // os endereços antigos (eram os grupos de implantação)
 	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/implantacao")))
 	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.adminAction(a.rescanAction)))
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto", a.sameOrigin(a.adminAction(a.remoteAccessAction))) // docs/acesso-remoto.md
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto/senha", a.sameOrigin(a.adminAction(a.remoteUnattendedAction)))
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto/encerrar", a.sameOrigin(a.adminAction(a.remoteEndAction)))
 	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
 	mux.Handle("POST /painel/jobs/{id}/cancelar", a.sameOrigin(a.adminAction(a.cancelJobAction)))
 	mux.Handle("POST /painel/maquinas/{id}/atualizar", a.sameOrigin(a.adminAction(a.updateAction)))
