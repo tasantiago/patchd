@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/campaign"
 )
@@ -29,7 +30,7 @@ type CampaignSpec struct {
 }
 
 func (c CampaignSpec) Validate(now time.Time) error {
-	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 100 || !ValidID(c.BlueprintID) {
+	if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 100 || !ValidID(c.BlueprintID) { // em caracteres, como o maxlength do formulário
 		return userError("informe nome e Blueprint da campanha")
 	}
 	if c.BatchSize < 1 || c.BatchSize > 100 || c.ObserveHours < 0 || c.ObserveHours > 720 {
