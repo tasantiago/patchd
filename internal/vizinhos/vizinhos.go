@@ -2,6 +2,7 @@ package vizinhos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -42,6 +43,10 @@ type Watcher struct {
 	Dial   func(ctx context.Context, ip netip.Addr, port int) bool
 	Lookup func(ctx context.Context, ip netip.Addr) string
 	Now    func() time.Time
+	// Away: a máquina está fora da rede (fala com o servidor pelo relé: em casa, num hotel).
+	// Então o que está em volta não é da instituição: não coleta, não varre, não manda, e
+	// esquece o que leu (nil: sempre na rede).
+	Away func() bool
 
 	mu      sync.Mutex
 	on      bool
@@ -107,10 +112,17 @@ func (w *Watcher) loop(ctx context.Context) {
 	}
 }
 
-// Report: os vizinhos para o estado (nil: desligado ou nenhum).
+func (w *Watcher) away() bool { return w.Away != nil && w.Away() }
+
+// Report: os vizinhos para o estado (nil: desligado, fora da rede ou nenhum).
 func (w *Watcher) Report() []protocol.Neighbor {
+	away := w.away()
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if away {
+		w.list = nil // o que foi lido fora da rede (antes de a rota mudar) não fica para depois
+		return nil
+	}
 	if !w.on || len(w.list) == 0 {
 		return nil
 	}
@@ -165,6 +177,9 @@ func broadcast(p netip.Prefix) netip.Addr {
 // Refresh lê a tabela ARP e sonda os vizinhos da rede da máquina que ainda não foram sondados
 // (ou cuja sondagem passou de um dia).
 func (w *Watcher) Refresh(ctx context.Context) {
+	if w.away() {
+		return
+	}
 	entries, err := w.ARP(ctx)
 	if err != nil {
 		return
@@ -294,6 +309,9 @@ func sweepTargets(nets []Net, self map[netip.Addr]bool) []netip.Addr {
 // relê a tabela ARP. A tentativa de conexão faz a máquina perguntar o MAC de cada endereço,
 // e toda estação ligada responde, mesmo com as portas fechadas: elas também entram.
 func (w *Watcher) Sweep(ctx context.Context) (string, error) {
+	if w.away() {
+		return "", errors.New("a máquina está fora da rede (fala com o servidor pelo relé): a rede em volta dela não é da instituição, e a varredura não sai")
+	}
 	nets, self := w.mine()
 	targets := sweepTargets(nets, self)
 	if len(targets) == 0 {

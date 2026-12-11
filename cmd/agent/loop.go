@@ -151,6 +151,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// Vizinhos (docs/vizinhos.md): a tabela ARP e a varredura da rede, em todo sistema; o
 	// servidor liga e desliga no check-in.
 	neighbors := vizinhos.New()
+	neighbors.Away = route.ViaRelay // fora da rede, a rede em volta não é da instituição
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente

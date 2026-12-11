@@ -92,6 +92,14 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 	if st != nil {
 		st.NormalizeTexts() // o agente anterior mandava textos longos ou com várias linhas
 	}
+	if st != nil && len(st.Neighbors) > 0 && viaRelay(r.Context()) {
+		// Pelo relé, a máquina está fora da rede (em casa, num hotel): o que está em volta dela
+		// não é da instituição (a TV, os celulares e o roteador da casa de alguém). Não se
+		// guarda nem se mostra; o agente novo nem coleta (docs/vizinhos.md).
+		a.logger.Info("vizinhos ignorados: check-in pelo relé (fora da rede)", "machine_id", id, "vizinhos", len(st.Neighbors),
+			"request_id", RequestID(r.Context()))
+		st.Neighbors = nil
+	}
 	if st != nil && len(st.Neighbors) > 0 {
 		// Os vizinhos (docs/vizinhos.md) são um extra: um vizinho fora do formato sai sozinho,
 		// sem levar junto o estado inteiro (rede, discos, usuários, acesso remoto).
