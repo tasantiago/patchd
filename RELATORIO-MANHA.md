@@ -90,6 +90,19 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `a2fbf97` | B5m | **Campanhas Apple não travam umas às outras:** uma campanha com problema (dados ilegíveis, ou algo que a Apple recuse) parava todas as outras campanhas Apple, para sempre. Agora cada uma anda por si, e a com problema aparece no log |
 | `c72413d` | B5n | **Varredura de ponteiro nulo:** passei uma ferramenta de análise (só no ambiente de trabalho, nada no repositório). Os avisos que conferi nos pontos sensíveis eram falsos. Acrescentei o teste que faltava para o agente de Linux e macOS ao subir (ele chama o fechamento do resto do RustDesk com "nada", e isso não pode quebrar) |
 
+### Decisões que ficaram para você (desta noite)
+
+- **Aviso por e-mail das sugestões de programa:** pronto, mas **desligado**. Para ligar:
+  Configuração › Parâmetros › Notificações › Avisos, "sugestões de programa novas".
+- **Retenção das sugestões e dos pedidos à TI:** as duas tabelas (`selfservice_suggestions` e
+  `selfservice_requests`) guardam tudo para sempre; a retenção do banco não as toca. O volume é
+  pequeno (escala humana), e apagar dado que hoje fica guardado é decisão sua; não automatizei.
+  Se quiser, é uma linha a mais na retenção de jobs.
+- **Rótulo da limpeza no Linux:** o item "limpeza de componentes (DISM)" compacta o journal do
+  systemd quando roda no Linux. Mudar o rótulo mexe no texto que o painel mostra para os dois
+  sistemas; deixei como está.
+- **Migração 0098** (sugestões): rodou no PostgreSQL de teste, não numa cópia do banco de produção.
+
 ## Para ler primeiro: a caça a bugs de 11/12
 
 Depois dos vizinhos, segui caçando bugs (a tabela de commits da terceira rodada tem os
