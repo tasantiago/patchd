@@ -2,6 +2,7 @@ package selfservice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -112,4 +113,38 @@ func CheckAnswer(state, note string) error {
 		return fmt.Errorf("resposta ao usuário: %w", err)
 	}
 	return nil
+}
+
+// Answer grava a resposta da TI à sugestão (o painel e o terminal). why: o motivo de não
+// gravar (resposta fora da lista, recusa sem nota, já respondida), para mostrar a quem respondeu.
+func (s *Service) Answer(ctx context.Context, id int64, state, by, note string) (store.SelfServiceSuggestion, string, error) {
+	sug, found, err := s.Store.SelfServiceSuggestionByID(ctx, id)
+	if err != nil {
+		return sug, "", err
+	}
+	if !found {
+		return sug, "", ErrNotFound
+	}
+	note = strings.TrimSpace(strings.ReplaceAll(note, "\r\n", "\n"))
+	if err := CheckAnswer(state, note); err != nil {
+		return sug, err.Error(), nil
+	}
+	err = s.Store.AnswerSelfServiceSuggestion(ctx, id, state, by, note, s.Now())
+	if errors.Is(err, store.ErrSuggestionAnswered) {
+		return sug, "já foi respondida (incluído ou recusado); a resposta final não muda", nil
+	}
+	if err != nil {
+		return sug, "", err
+	}
+	sug.State, sug.Note, sug.AnsweredBy = state, note, by
+	return sug, "", nil
+}
+
+// AnswerAudit é o detalhe da resposta na trilha (o mesmo no painel e no terminal).
+func AnswerAudit(s store.SelfServiceSuggestion) string {
+	note := s.Note
+	if note == "" {
+		note = "—"
+	}
+	return fmt.Sprintf("sugestão %d · %s · de %s · %s · %s", s.ID, s.Name, s.Account, SuggestionLabel(s.State), note)
 }

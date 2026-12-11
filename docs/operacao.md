@@ -798,6 +798,10 @@ mesmo tempo.
   (com sugestão aberta, a cada 5 minutos).
 - Aviso por e-mail das sugestões novas: o tipo `sugestoes`, fora do padrão (marque em
   Configuração › Parâmetros › Notificações › Avisos).
+- Pelo terminal do servidor: `patchd-server selfservice suggestions [-all]` lista (com o
+  "para que precisa" das abertas) e `patchd-server selfservice answer -id N -state
+  avaliando|adicionado|recusado [-note "..."]` responde, com as mesmas regras do painel
+  (a resposta entra na trilha com a origem "linha de comando").
 - Incluir de fato o programa na loja continua sendo o caminho de sempre (Terceiros: incluir,
   baixar e aprovar o instalador; Configuração › Autoatendimento: a oferta). Responder
   "Incluído" é só o aviso ao usuário.

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -102,36 +101,20 @@ func (a *api) answerSuggestionAction(w http.ResponseWriter, r *http.Request, s p
 		http.NotFound(w, r)
 		return
 	}
-	sug, found, err := a.store.SelfServiceSuggestionByID(r.Context(), id)
-	if err != nil {
-		a.internalError(w, r, "ler a sugestão", err)
-		return
-	}
-	if !found {
+	sug, why, err := a.selfService().Answer(r.Context(), id, r.PostFormValue("resposta"), s.Username, r.PostFormValue("nota"))
+	switch {
+	case errors.Is(err, selfservice.ErrNotFound):
 		http.NotFound(w, r)
 		return
-	}
-	state := r.PostFormValue("resposta")
-	note := strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("nota"), "\r\n", "\n"))
-	fail := func(why string) {
+	case err != nil:
+		a.internalError(w, r, "responder a sugestão", err)
+		return
+	case why != "":
 		b := a.baseFor(r.Context(), s, "Autoatendimento", "autoatendimento")
 		b.Error = fmt.Sprintf("Sugestão nº %d: %s", id, why)
 		a.renderSSReport(w, r, http.StatusUnprocessableEntity, b)
-	}
-	if err := selfservice.CheckAnswer(state, note); err != nil {
-		fail(err.Error())
 		return
 	}
-	err = a.store.AnswerSelfServiceSuggestion(r.Context(), id, state, s.Username, note, a.now())
-	if errors.Is(err, store.ErrSuggestionAnswered) {
-		fail("já foi respondida (incluído ou recusado); a resposta final não muda")
-		return
-	}
-	if err != nil {
-		a.internalError(w, r, "responder a sugestão", err)
-		return
-	}
-	a.audit(r, s, "autoatendimento.sugestao_resposta", sug.MachineID,
-		fmt.Sprintf("sugestão %d · %s · de %s · %s · %s", id, sug.Name, sug.Account, selfservice.SuggestionLabel(state), dash(note)))
+	a.audit(r, s, "autoatendimento.sugestao_resposta", sug.MachineID, selfservice.AnswerAudit(sug))
 	http.Redirect(w, r, "/painel/autoatendimento?msg=sugestao#sugestoes", http.StatusSeeOther)
 }

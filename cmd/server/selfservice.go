@@ -39,6 +39,12 @@ A fila da TI (Aula 18.7), o mesmo que Automação › Autoatendimento faz no pai
            a decisão entra na auditoria (autoatendimento.aprovar ou .reprovar) com a origem
            "linha de comando" e quem rodou (PATCHD_OPERATOR ou o usuário do sistema)
 
+As sugestões de programa (o que os usuários não acharam na loja da Central):
+  suggestions  as que esperam a resposta (-all: também as respondidas, as 50 mais novas)
+  answer       responde: -id N -state avaliando|adicionado|recusado [-note "o que o usuário lê"]
+               (a recusa exige -note; a resposta final não muda depois); na auditoria como
+               autoatendimento.sugestao_resposta, com a origem "linha de comando"
+
 Os grupos são os do token do Windows do usuário (whoami /groups na máquina mostra os
 mesmos). A chave de jobs vem de PATCHD_JOB_SIGNING_KEY_FILE; os instaladores, de
 PATCHD_CONTENT_DIR/pacotes; as regras, de PATCHD_THIRDPARTY_MANIFEST (vazio: as embutidas).
@@ -51,7 +57,7 @@ type selfServiceCLIStore interface {
 }
 
 func runSelfService(args []string, look config.Lookup, stdout, stderr io.Writer) int {
-	if len(args) == 0 || !slices.Contains([]string{"catalog", "request", "requests", "approve", "refuse"}, args[0]) {
+	if len(args) == 0 || !slices.Contains([]string{"catalog", "request", "requests", "approve", "refuse", "suggestions", "answer"}, args[0]) {
 		fmt.Fprint(stderr, selfServiceUsage)
 		return exitConfig
 	}
@@ -107,6 +113,9 @@ func runSelfService(args []string, look config.Lookup, stdout, stderr io.Writer)
 	}
 	if args[0] == "requests" || args[0] == "approve" || args[0] == "refuse" {
 		return selfServiceQueue(ctx, pg, svc, args, operator(look), stdout, stderr)
+	}
+	if args[0] == "suggestions" || args[0] == "answer" {
+		return selfServiceSuggestions(ctx, pg, svc, args, operator(look), stdout, stderr)
 	}
 	return selfServiceCommand(ctx, pg, svc, args, stdout, stderr)
 }
