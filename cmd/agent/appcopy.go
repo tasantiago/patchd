@@ -52,23 +52,38 @@ func userAppImage(gz []byte, sum string) ([]byte, error) {
 // writeUserApp deixa dest com img. A cópia em uso numa sessão não pode ser apagada, mas pode
 // ser renomeada (.old-…): a nova entra no lugar, e a Central aberta percebe e reabre (Aula
 // 18.8). Devolve se mudou algo.
+//
+// A nova é gravada inteira ao lado (.novo) antes de a antiga sair do caminho: se a gravação
+// falha (disco cheio, antivírus segurando o arquivo), a Central que está lá continua, em vez de
+// o caminho ficar vazio (a aberta fecharia, por "sumida", e ninguém mais a abriria). E a troca
+// em si são dois renames seguidos, sem o caminho vazio durante a gravação.
 func writeUserApp(dest string, img []byte) (bool, error) {
 	cleanOldApps(dest)
 	if cur, err := os.ReadFile(dest); err == nil && bytes.Equal(cur, img) { // #nosec G304 -- caminho fixo, ao lado do agente
 		return false, nil
 	}
-	if _, err := os.Stat(dest); err == nil {
-		if err := os.Rename(dest, fmt.Sprintf("%s.old-%d", dest, time.Now().UnixNano())); err != nil {
-			return false, fmt.Errorf("tirar a cópia antiga do caminho: %w", err)
-		}
-	}
 	tmp := dest + ".novo"
 	// #nosec G306 G703 -- a Central para o usuário: executável; dest é fixo (ao lado do agente)
 	if err := os.WriteFile(tmp, img, 0o755); err != nil {
 		_ = os.Remove(tmp)
-		return false, err
+		return false, fmt.Errorf("gravar a Central nova: %w", err)
 	}
-	return true, os.Rename(tmp, dest)
+	old := ""
+	if _, err := os.Stat(dest); err == nil {
+		old = fmt.Sprintf("%s.old-%d", dest, time.Now().UnixNano())
+		if err := os.Rename(dest, old); err != nil {
+			_ = os.Remove(tmp)
+			return false, fmt.Errorf("tirar a cópia antiga do caminho: %w", err)
+		}
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		if old != "" {
+			_ = os.Rename(old, dest) // devolve a antiga ao lugar
+		}
+		_ = os.Remove(tmp)
+		return false, fmt.Errorf("pôr a Central nova no lugar: %w", err)
+	}
+	return true, nil
 }
 
 // cleanOldApps apaga as cópias antigas que ninguém mais usa; as em uso ficam para a próxima.

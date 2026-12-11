@@ -58,18 +58,24 @@ func TestRenovacao(t *testing.T) {
 	}
 	replaced := make(chan error, 1)
 	go func() {
+		// Como o agente troca (writeUserApp): a nova gravada inteira ao lado e, só então, os dois
+		// renames seguidos. Gravar depois de tirar a antiga deixava o caminho vazio pelo tempo da
+		// gravação, e no Windows (com -race) o Wait via a falta duas vezes: "sumido".
+		if err := os.WriteFile(app+".novo", []byte("v4"), 0o755); err != nil {
+			replaced <- err
+			return
+		}
 		time.Sleep(20 * time.Millisecond)
 		if err := os.Rename(app, app+".old-2"); err != nil {
 			replaced <- err
 			return
 		}
-		replaced <- os.WriteFile(app, []byte("v4"), 0o755)
+		replaced <- os.Rename(app+".novo", app)
 	}()
 	waitCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	r := s3.Wait(waitCtx, 5*time.Millisecond)
-	// Wait can see the new inode before WriteFile closes its handle. Join the
-	// writer before TempDir cleanup, especially on Windows.
+	// Espera a goroutine antes de o TempDir ser apagado (no Windows, arquivo aberto não sai).
 	if err := <-replaced; err != nil {
 		t.Fatal(err)
 	}
