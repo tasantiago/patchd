@@ -98,7 +98,7 @@ func TestVizinhosPelaTabelaARP(t *testing.T) {
 	r := &redeFalsa{arp: []Entry{
 		{IP: ip("192.0.2.20"), MAC: "aa:aa:aa:aa:aa:20"},
 		{IP: ip("192.0.2.40"), MAC: "aa:aa:aa:aa:aa:40"},
-		{IP: ip("192.0.2.10"), MAC: "aa:aa:aa:aa:aa:10"}, // a própria máquina
+		{IP: ip("192.0.2.10"), MAC: "aa:aa:aa:aa:aa:10"},   // a própria máquina
 		{IP: ip("192.0.2.255"), MAC: "aa:aa:aa:aa:aa:ff"},  // o broadcast
 		{IP: ip("198.51.100.7"), MAC: "aa:aa:aa:aa:aa:07"}, // outra rede
 	}}

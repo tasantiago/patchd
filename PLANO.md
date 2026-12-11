@@ -94,7 +94,7 @@ rede, inclusive VLANs e prédios que o servidor não alcança.
 | V1 | Protocolo e desenho (`docs/vizinhos.md`): o vizinho (IP, MAC, nome, portas, fonte), o liga/desliga no check-in, o job `vizinhos` (varrer a rede da máquina) | **feito** |
 | V2 | Agente: a tabela ARP (Linux, Windows, macOS), a sondagem curta das portas e o nome; a varredura da própria rede (até /24 em volta), em segundo plano, sem atrasar o check-in | **feito** |
 | V3 | Servidor e painel: os vizinhos sem agente em Administração › Descoberta, por rede, com quem viu, o palpite de SO e os comandos de instalação; "varrer a rede desta máquina" e "incluir a faixa na descoberta"; parâmetro (desligado), auditoria | **feito** |
-| V4 | Testes de ponta a ponta, docs e relatório | a fazer |
+| V4 | Testes de ponta a ponta, docs e relatório | **feito** |
 
 Decisões (fase 5):
 - **Desligado por padrão** (`PATCHD_VIZINHOS`). Ligado, cada agente manda os vizinhos que já

@@ -66,3 +66,18 @@ E para instalar:
 - O palpite de sistema é pelas portas: uma estação com firewall fechado aparece como "—", com o
   MAC (útil também para o ligar pela rede).
 - Só IPv4.
+
+## 6. O que foi testado
+
+- A leitura da tabela ARP do Linux (`/proc/net/arp`), do Windows (`arp -a`, em português e em
+  inglês) e do macOS (`arp -an`), com os MAC normalizados e sem broadcast nem multicast.
+- O vigia com uma rede falsa: só a rede da máquina (sem ela mesma, a rede e o broadcast), a
+  sondagem que não se repete antes de um dia, o esquecimento depois de uma semana, e a
+  varredura (a /24 em volta, no máximo 1.024 endereços), que acha também quem está ligado com
+  as portas fechadas.
+- O servidor: o check-in que liga, o cruzamento com o inventário (IP, MAC e nome), o cartão
+  por rede, a faixa incluída na descoberta, a varredura como job assinado (uma vez só, na
+  auditoria) e o cartão da máquina. Também de ponta a ponta (`TestVizinhosDePontaAPonta`: o
+  vigia, o cliente do agente e o servidor) e no Chromium.
+- **Não testado aqui:** numa rede de verdade. Não há outra máquina neste ambiente. A leitura
+  do `arp -a` do Windows e do macOS foi testada com saídas de exemplo.
