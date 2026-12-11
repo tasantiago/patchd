@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Criterion é um critério da pontuação. Os valores são estáveis: vão para o banco e para a API.
@@ -462,6 +464,12 @@ func (p *Policy) Validate() error {
 			bad("%s: %v", t.name, err)
 		}
 	}
+	// A Central confere em bytes (protocol.ShieldView.Check: 400 no slogan) e recusa a "Minha
+	// Proteção" inteira acima disso: 120 caracteres só passam disso com muitos emojis (4 bytes
+	// cada). O nome e a missão (40 caracteres) cabem sempre nos 200 bytes.
+	if len(p.Brand.Slogan) > protocol.MaxShieldSloganBytes {
+		bad("slogan: longo demais para a Central de software (emojis e alguns símbolos contam mais de um caractere); encurte")
+	}
 	if p.Ranking.MinGroup < 1 || p.Ranking.MinGroup > 1000 {
 		bad("tamanho mínimo do grupo no ranking: de 1 a 1.000")
 	}
@@ -520,6 +528,11 @@ func Parse(b []byte) (Policy, error) {
 	// nome escolhido pelo admin fica como está).
 	if p.Brand.Name == OldDefaultName {
 		p.Brand.Name = def.Brand.Name
+	}
+	// Gravado antes do limite em bytes: a Central já recusava esse slogan; volta ao padrão,
+	// em vez de a política inteira deixar de valer.
+	if len(p.Brand.Slogan) > protocol.MaxShieldSloganBytes {
+		p.Brand.Slogan = def.Brand.Slogan
 	}
 	for c, cp := range def.Criteria {
 		if _, ok := p.Criteria[c]; !ok {

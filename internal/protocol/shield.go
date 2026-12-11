@@ -151,7 +151,7 @@ type ShieldNotify struct {
 
 // Check confere os limites da resposta (a Central só desenha o que passa aqui).
 func (v ShieldView) Check() error {
-	if len(v.Missions) > 50 || len(v.Notices) > 20 || len(v.Groups) > 20 || len(v.Places) > 3 || len(v.Brand) > 200 || len(v.Mission) > 200 || len(v.Slogan) > 400 {
+	if len(v.Missions) > 50 || len(v.Notices) > 20 || len(v.Groups) > 20 || len(v.Places) > 3 || len(v.Brand) > 200 || len(v.Mission) > 200 || len(v.Slogan) > MaxShieldSloganBytes {
 		return errShieldView
 	}
 	if m := v.Machine; m != nil && (len(m.Criteria) > 20 || len(m.Blockers) > 20 || m.Display < 0 || m.Display > 100 || (m.Display == 100 && !m.Sealed)) {
@@ -169,3 +169,7 @@ func (v ShieldView) Check() error {
 }
 
 var errShieldView = errors.New("resposta do Shield fora dos limites")
+
+// MaxShieldSloganBytes: o slogan do Shield na resposta à Central, em bytes. O servidor recusa
+// gravar uma política com slogan maior (shield.Policy.Validate).
+const MaxShieldSloganBytes = 400
