@@ -1,13 +1,98 @@
-# Relatório da manhã — trabalho autônomo de 10/12/2026
+# Relatório da manhã — trabalho autônomo de 10 e 11/12/2026
 
 Tudo está no branch **`autonomo-2026-12-10`**. Nada foi para o `main` e nada foi publicado: sem
 release, sem deploy, sem mexer em `.env` e sem apagar arquivo. O servidor só recebe estas
 mudanças depois que você revisar e mesclar (veja "Como levar para o servidor", no fim da
-primeira parte).
+primeira rodada).
 
-O relatório tem duas partes: a **segunda rodada** (o pedido "analise o projeto do RustDesk e
-tente gerar um clone integrado ao patchd"), logo abaixo, e a **primeira rodada** (auditoria,
-avisos, Shield), depois.
+O relatório tem três partes, da mais nova para a mais antiga:
+
+1. **terceira rodada**: os vizinhos na rede, logo abaixo;
+2. **segunda rodada**: a Tela remota (o pedido sobre o RustDesk);
+3. **primeira rodada**: auditoria, avisos e Shield.
+
+---
+
+# Terceira rodada: os vizinhos na rede
+
+## Em uma frase
+
+Com o parâmetro **Vizinhos na rede** ligado, cada agente conta as máquinas que vê em volta,
+na mesma rede. **Administração › Descoberta** passa a mostrar as que ainda não têm o agente,
+por rede, com quem viu, o palpite de sistema e os comandos de instalação. Isso vale também nas
+redes que o servidor não alcança, que a descoberta antiga, feita só pelo servidor, não via.
+
+## Como funciona
+
+- **Passivo (padrão, com o parâmetro ligado):** cada agente lê a **tabela ARP** da máquina
+  (quem já conversou com ela na rede) e sonda só esses, nas portas 445, 3389, 5986 e 22, com o
+  nome pelo DNS reverso. A lista é atualizada a cada 6 h, em segundo plano, e vai no check-in.
+  Não gera tráfego de varredura.
+- **Varredura (por pedido):** o botão **Varrer a rede** (na Descoberta, por rede, e na página
+  de cada máquina) manda à máquina o job assinado `vizinhos`. Ela sonda a rede dela, até 1.024
+  endereços, e relê a tabela ARP no fim. A tentativa de conexão faz a máquina perguntar o MAC
+  de cada endereço, e **toda estação ligada responde, mesmo com o firewall fechado**: elas
+  também aparecem, com o MAC. Fica na auditoria (`vizinhos.varrer`).
+- **Sem agente:** o cruzamento com o inventário é pelo IP, pelo nome e, agora, também pelo
+  **MAC** das placas.
+- **Para instalar:**
+  - os comandos de cada vizinho (PowerShell remoto, PsExec, GPO, SSH), os mesmos da descoberta;
+  - **Incluir a faixa na descoberta**: põe a `/24` daquela rede nas faixas do servidor. Se o
+    servidor alcança a rede e a credencial está cadastrada, a instalação automática Windows
+    (Aula 23.7) instala sozinha na próxima varredura.
+
+## Commits
+
+| Commit | O que muda |
+|---|---|
+| `027fe04` | **Bug corrigido, achado no caminho:** o servidor guardava só 16 capacidades por agente, e o do Windows, que passou a anunciar 17 com a Tela remota, perdia a última, o "desligar" (o servidor deixaria de mandar o job desligar a essas máquinas). O limite subiu para 48, com um teste que lê todas as capacidades do protocolo |
+| `edcef97` | O plano (fase 5) |
+| `fcafd5d` | Protocolo e desenho (`docs/vizinhos.md`) |
+| `f866507` | Lado do agente (`internal/vizinhos`): a tabela ARP do Linux, Windows e macOS, a sondagem, a varredura |
+| `e2885b0` | Servidor e painel: o cartão na Descoberta, o cartão na máquina, o parâmetro, a auditoria |
+| `1eef132` | Teste de ponta a ponta e conferência no Chromium |
+
+## Decisões que tomei sem perguntar
+
+- **Desligado por padrão.** Liga em Configuração › Parâmetros › Agentes › Vizinhos na rede.
+- **O passivo não varre.** Só sonda quem já está na tabela ARP, para não gerar barulho na rede
+  nem alarme no IDS.
+- **A varredura é por pedido**, uma máquina por vez, só na rede dela, e fica na auditoria. O
+  servidor não manda faixa para o agente varrer, então o agente não vira scanner de rede alheia.
+- **O agente não instala em outra máquina.** Isso exigiria a senha de administrador em cada
+  estação. A instalação segue pelos caminhos que já existem.
+- **Sem tabela nova no banco:** os vizinhos vão no estado que a máquina já manda.
+- **O agente não usa o pacote da descoberta do servidor**, que traria a biblioteca de WinRM
+  para dentro dele.
+
+## O que foi testado e o que não foi
+
+Testado, em cada commit: formatação, `go vet` nos três sistemas, `staticcheck`, `gosec` (que
+achou o caminho do `arp.exe` vindo de variável de ambiente; agora vem do próprio Windows) e a
+suíte inteira com o PostgreSQL. Também:
+
+- a leitura da tabela ARP com saídas de exemplo do Linux, do Windows (em português e inglês) e
+  do macOS;
+- o vigia com uma rede falsa;
+- o servidor e o painel;
+- o teste de ponta a ponta;
+- o Chromium (o cartão, os comandos, nenhum erro no console).
+
+**Não testado:** numa rede de verdade (não há outra máquina aqui). Antes de ligar para todos:
+
+1. ligue o parâmetro;
+2. espere uma hora;
+3. confira na Descoberta se os vizinhos de uma sala conhecida aparecem;
+4. teste o **Varrer a rede** numa máquina, avisando antes a equipe de rede.
+
+## Como usar
+
+1. Depois de mesclar e atualizar servidor e agentes, ligue **Vizinhos na rede** em
+   Parâmetros › Agentes.
+2. Em uma hora (o check-in seguinte de cada máquina), a Descoberta mostra os vizinhos sem agente.
+3. Para uma rede inteira, **Varrer a rede** na página de uma máquina daquela rede.
+4. Instale pelos comandos de cada vizinho, ou **Incluir a faixa na descoberta**, para a
+   instalação automática pelo servidor.
 
 ---
 
