@@ -239,10 +239,6 @@ func (s *Service) Sync(ctx context.Context, by string) error {
 		if !c.Enabled {
 			return ErrDisabled
 		}
-		client, err := s.getClient(c)
-		if err != nil {
-			return err
-		}
 		history, err := s.Repo.SyncHistory(ctx, 100)
 		if err != nil {
 			return err
@@ -267,6 +263,14 @@ func (s *Service) Sync(ctx context.Context, by string) error {
 				_ = s.Repo.FinishSync(clean, run)
 			}
 		}()
+		// A credencial abre depois de a execução estar registrada: a que não abre (chave mestra
+		// trocada) vira uma execução com falha, com o motivo no painel e a próxima tentativa
+		// adiada, e o "Sincronizar agora" sai da fila (antes, ficava nela e o laço tentava a cada
+		// minuto, sem nada no painel).
+		client, err := s.getClient(c)
+		if err != nil {
+			return err
+		}
 		old, err := s.Repo.Snapshot(ctx)
 		if err != nil {
 			return err

@@ -86,6 +86,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `95d8a40` | B5j | **Testes que faltavam:** a ajuda das opções em português (os dois binários) e os itens de limpeza no Linux (cada ferramenta, a falta dela e a falha). Nenhum bug; só um rótulo: no Linux, "limpeza de componentes (DISM)" na verdade compacta o journal do systemd |
 | `30de172` | B5k | **Conferências do protocolo com teste:** as funções que conferem o que chega dos agentes e do painel estavam sem teste próprio. Um achado pequeno: o endereço do relé aceitava quebra de linha e tab; agora recusa. Conferi também que a "Minha Proteção" nunca manda à Central mais itens do que ela aceita (se mandasse, a aba sumiria) |
 | `510b6f5` | S6 | **Revisão de segurança das sugestões:** a conta de quem sugere é a que o agente informa, e quem roubasse a credencial de uma máquina poderia inventar contas e encher a lista. Agora cada máquina tem no máximo 20 sugestões sem resposta. O resto conferi e já estava certo (texto conferido e escapado, só admin responde, formulários com conferência de origem) |
+| (este) | B5l | **Apple Business com a credencial que não abre:** se a chave mestra fosse trocada sem regravar a credencial do Apple Business, a sincronização falhava sem deixar rastro no painel, o "Sincronizar agora" ficava pendurado na fila e o servidor tentava de novo a cada minuto (enchendo o log). Agora a falha aparece no painel com o motivo, a próxima tentativa fica para 15 minutos e o pedido sai da fila |
 
 ## Para ler primeiro: a caça a bugs de 11/12
 
