@@ -796,6 +796,8 @@ mesmo tempo.
   A nota (até 400 letras) é o que o usuário lê. A resposta final não muda depois.
 - Quando a TI responde, o ícone da Central avisa ("Resposta da TI") na próxima conferência
   (com sugestão aberta, a cada 5 minutos).
+- Aviso por e-mail das sugestões novas: o tipo `sugestoes`, fora do padrão (marque em
+  Configuração › Parâmetros › Notificações › Avisos).
 - Incluir de fato o programa na loja continua sendo o caminho de sempre (Terceiros: incluir,
   baixar e aprovar o instalador; Configuração › Autoatendimento: a oferta). Responder
   "Incluído" é só o aviso ao usuário.
@@ -834,6 +836,7 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | Aviso (`PATCHD_NOTIFY_EVENTS`) | Quando | Um e-mail por |
 |---|---|---|
 | `pedidos` | pedido do autoatendimento novo esperando a TI | passada (lista os novos e o total da fila) |
+| `sugestoes` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | sugestão de programa nova na Central de software (ninguém da TI respondeu) | passada (lista as novas com o nome do programa e a conta; o texto do usuário fica no painel) |
 | `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias; a pausa feita pelo admin não avisa | campanha pausada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
 | `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: Tela remota pedida, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |

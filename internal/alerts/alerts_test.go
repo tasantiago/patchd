@@ -238,3 +238,40 @@ func TestAvisoDeSeguranca(t *testing.T) {
 		t.Fatalf("nova: %v", cx.msgs)
 	}
 }
+
+// O aviso de sugestões de programa: só as novas (ninguém respondeu), uma vez cada, com o nome
+// entre aspas e sem o texto do usuário; fora do padrão.
+func TestAvisoDeSugestoes(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	a, _ := st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: "x", Account: `EXEMPLO\ana`, Name: "Editor de diagramas",
+		Detail: "texto do usuário que não vai no e-mail"})
+	b, _ := st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: "x", Account: `EXEMPLO\bia`, Name: "Leitor 3D"})
+	_ = st.AnswerSelfServiceSuggestion(ctx, b, protocol.SuggestionReviewing, "thyago", "", time.Now())
+	// No padrão, não manda.
+	cx := &caixa{}
+	if n, err := (&Watcher{Store: st, Mail: cx, Now: time.Now}).Step(ctx); err != nil || len(cx.achar("1 sugestão")) != 0 {
+		t.Fatalf("padrão: %d %v %v", n, err, cx.msgs)
+	}
+	if k, _ := ParseKinds("sugestoes"); !slices.Equal(k, []string{KindSuggestions}) {
+		t.Errorf("parse: %v", k)
+	}
+	w := &Watcher{Store: st, Mail: cx, Kinds: []string{KindSuggestions}, PublicURL: "https://patchd.exemplo.local/", Now: time.Now}
+	if n, err := w.Step(ctx); err != nil || n != 1 {
+		t.Fatalf("passada: %d %v", n, err)
+	}
+	m := cx.achar("1 sugestão(ões) de programa")
+	if len(m) != 1 || !strings.Contains(m[0], `nº 1 · "Editor de diagramas" · EXEMPLO\ana`) || strings.Contains(m[0], "Leitor 3D") ||
+		strings.Contains(m[0], "texto do usuário") || !strings.Contains(m[0], "https://patchd.exemplo.local/painel/autoatendimento#sugestoes") {
+		t.Fatalf("e-mail: %v", cx.msgs)
+	}
+	// A mesma não sai de novo; a nova seguinte, sim.
+	if n, _ := w.Step(ctx); n != 0 {
+		t.Errorf("repetiu: %d", n)
+	}
+	_, _ = st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: "x", Account: `EXEMPLO\caio`, Name: "Gerador de QR"})
+	if n, _ := w.Step(ctx); n != 1 || !strings.Contains(cx.msgs[len(cx.msgs)-1], "Gerador de QR") || strings.Contains(cx.msgs[len(cx.msgs)-1], "Editor") {
+		t.Errorf("a nova seguinte: %d %v", n, cx.msgs)
+	}
+	_ = a
+}

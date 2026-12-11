@@ -451,7 +451,8 @@ var smtpTLSChoices = []settings.Option{
 }
 
 var notifyKindChoices = []settings.Option{
-	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
+	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
+	{Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 }
 

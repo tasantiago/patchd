@@ -33,7 +33,7 @@ Notificações por e-mail (Aula 18.5). A configuração vem do ambiente (.env) e
   PATCHD_SMTP_USER        usuário, se o SMTP exigir login
   PATCHD_SMTP_PASSWORD    a senha (ou PATCHD_SMTP_PASSWORD_FILE, o arquivo com ela)
   PATCHD_SMTP_CA_FILE     PEM da CA do SMTP, se for uma CA interna
-  PATCHD_NOTIFY_EVENTS    os avisos (Aula 18.6): pedidos, campanhas, fontes, seguranca
+  PATCHD_NOTIFY_EVENTS    os avisos (Aula 18.6): pedidos, sugestoes, campanhas, fontes, seguranca
                           (vazio: pedidos, campanhas e fontes)
 
 comandos:

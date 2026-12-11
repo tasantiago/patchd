@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -27,10 +28,13 @@ const (
 	// BIOS revelada, terminal, usuários e chaves, trilha quebrada...). Fora do padrão: quem
 	// quer, marca (não muda a caixa de entrada de ninguém sem pedir).
 	KindSecurity = "seguranca"
+	// KindSuggestions: as sugestões de programa novas da Central de software (o que os usuários
+	// não acharam na loja). Fora do padrão, como a segurança: quem quer, marca.
+	KindSuggestions = "sugestoes"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
@@ -38,6 +42,7 @@ var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 // Store é o que o laço lê e grava.
 type Store interface {
 	SelfServiceRequests(ctx context.Context, f store.RequestFilter) ([]store.SelfServiceRequest, error)
+	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
@@ -77,7 +82,7 @@ type message struct {
 	keys                []string
 }
 
-// ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,campanhas,fontes,seguranca"; vazio: os padrão).
+// ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,sugestoes,campanhas,fontes,seguranca"; vazio: os padrão).
 func ParseKinds(v string) ([]string, error) {
 	if strings.TrimSpace(v) == "" {
 		return slices.Clone(DefaultKinds), nil
@@ -161,6 +166,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
+	if w.on(KindSuggestions) {
+		m, err := w.suggestions(ctx)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
 	if w.on(KindCampaigns) {
 		m, err := w.campaigns(ctx, now)
 		errs = append(errs, err)
@@ -231,6 +241,43 @@ func (w *Watcher) requests(ctx context.Context) ([]message, error) {
 	b.WriteString("\n\nSem decisão em 7 dias, o pedido expira. Aprovar e recusar: Automação › Autoatendimento, ou no terminal (patchd-server selfservice requests).")
 	b.WriteString(w.link("/painel/autoatendimento"))
 	return []message{{kind: KindRequests, subject: fmt.Sprintf("%d pedido(s) aguardando a TI", len(idx)), body: b.String(), keys: mk}}, nil
+}
+
+// suggestions: um e-mail com as sugestões de programa novas (as que ninguém da TI respondeu).
+// Só o nome e quem sugeriu: o texto do usuário fica no painel.
+func (w *Watcher) suggestions(ctx context.Context) ([]message, error) {
+	list, err := w.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, Limit: 500})
+	if err != nil {
+		return nil, fmt.Errorf("sugestões: %w", err)
+	}
+	var news []store.SelfServiceSuggestion
+	for _, s := range list {
+		if s.State == protocol.SuggestionNew {
+			news = append(news, s)
+		}
+	}
+	keys := make([]string, len(news))
+	for i, s := range news {
+		keys[i] = fmt.Sprintf("sugestao:%d", s.ID)
+	}
+	idx, err := w.fresh(ctx, keys)
+	if err != nil || len(idx) == 0 {
+		return nil, err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d sugestão(ões) de programa nova(s) na Central de software (%d sem resposta no total):\n", len(idx), len(news))
+	var mk []string
+	for n, i := range idx {
+		s := news[i]
+		mk = append(mk, keys[i])
+		if n < maxListed {
+			fmt.Fprintf(&b, "\n- nº %d · %q · %s · %s", s.ID, s.Name, s.Account, stamp(s.CreatedAt))
+		}
+	}
+	b.WriteString(more(len(idx)))
+	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Automação › Autoatendimento, cartão Sugestões de programa. O usuário vê a resposta na Central.")
+	b.WriteString(w.link("/painel/autoatendimento#sugestoes"))
+	return []message{{kind: KindSuggestions, subject: fmt.Sprintf("%d sugestão(ões) de programa", len(idx)), body: b.String(), keys: mk}}, nil
 }
 
 // campaigns: um e-mail por campanha que o servidor pausou (a pausa do admin não avisa).
