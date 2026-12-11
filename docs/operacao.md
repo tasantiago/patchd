@@ -1547,6 +1547,9 @@ admin fazer pela tela o que antes era só `patchd-server package fetch`:
   no espelho; sem resposta em 30 s, baixa por http. Nos dois casos o arquivo só fica se o
   SHA-256 for o do manifesto do winget (e o agente confere de novo, com a assinatura, antes
   de executar). O andamento mostra as duas linhas ("mandou para http", "baixando por http").
+  **Sem o SHA-256 do fabricante** (o Chrome, pelo Evergreen), o download **não** recua para
+  http: só o https do espelho serve, e, sem ele, o download é recusado com o motivo (um
+  arquivo por http, sem hash para conferir, poderia ser trocado no caminho).
 - **A Central não oferece a instalação nova**: nas máquinas **sem** o programa, a Central
   instala o tipo da regra. Se a versão aprovada só tem o instalador de outro tipo guardado (o
   VLC aprovado com o MSI, e a regra é nullsoft), a loja mostra o programa em "Indisponíveis

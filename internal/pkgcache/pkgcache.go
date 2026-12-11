@@ -195,8 +195,9 @@ func httpOrHTTPS(req *http.Request, via []*http.Request) error {
 // open pede o instalador. Se um redirecionamento leva para http (o get.videolan.org manda
 // para o espelho mais perto, e alguns são http), tenta o mesmo arquivo por https no mesmo
 // espelho; sem resposta, baixa por http: o arquivo só fica se o SHA-256 for o do manifesto
-// (e o agente confere de novo, com a assinatura, antes de executar).
-func (f *Fetcher) open(ctx context.Context, addr string, progress func(string)) (*http.Response, error) {
+// (e o agente confere de novo, com a assinatura, antes de executar). plainOK false (sem
+// SHA-256 conhecido, FetchAny): não baixa por http, porque não haveria o que conferir.
+func (f *Fetcher) open(ctx context.Context, addr string, progress func(string), plainOK bool) (*http.Response, error) {
 	resp, err := f.get(ctx, addr, nil)
 	var ir *insecureRedirect
 	if err == nil || !errors.As(err, &ir) {
@@ -227,6 +228,9 @@ func (f *Fetcher) open(ctx context.Context, addr string, progress func(string)) 
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if !plainOK {
+		return nil, permanent{fmt.Errorf("o endereço mandou para http (%s) e https no espelho não deu (%s): sem o SHA-256 do fabricante, um arquivo por http não teria como ser conferido; não baixo", plain.Redacted(), why)}
 	}
 	progress(fmt.Sprintf("https no espelho não deu (%s): baixando por http, conferido pelo SHA-256 do manifesto", why))
 	return f.get(ctx, plain.String(), httpOrHTTPS)
@@ -277,7 +281,7 @@ func (f *Fetcher) FetchAny(ctx context.Context, dir, url string, msi bool, progr
 func (f *Fetcher) download(ctx context.Context, dir string, msi bool, url, want string, progress func(string)) (int64, string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	resp, err := f.open(ctx, url, progress)
+	resp, err := f.open(ctx, url, progress, want != "")
 	if err != nil {
 		return 0, "", err
 	}

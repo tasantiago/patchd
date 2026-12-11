@@ -74,6 +74,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `3ad9214` | **E o motivo da exceção do Apple Business:** até 400 no formulário, conferido em bytes no banco; um motivo com acentos perto do limite voltava como "informe um motivo e uma validade". Agora conta caracteres. Conferi os outros motivos (Tela remota, terminal, BIOS, aposentar): já contavam caracteres |
 | `b5a10f2` | **Fim desse tipo de bug, com guarda:** mais três textos em bytes (o nome do valor de registro nas perguntas, o usuário da instalação automática e o nome de andar na linha de comando) passam a contar caracteres. E um teste novo lê o código e quebra se alguém voltar a medir em bytes um texto digitado (nome, motivo, nota, descrição, título…), com a lista do que fica de propósito (identificadores só ASCII e dados do manifesto). Um agente antigo, como hoje, recusa a pergunta com nome de valor acentuado acima de 128 bytes (raro) |
 | `6fc7b19` | **CSV em fluxo:** a tabela em fluxo (o CSV das perguntas) não tinha teste. Ela protege contra fórmulas como as outras exportações, mas alterava a linha de quem chamava (o `'` antes de `=`). Sem efeito hoje, porque o único uso passa valores soltos; ficou corrigido antes de alguém tropeçar nisso. Cobertura do pacote de 67,8% para 81,4% |
+| (este) | **Segurança no download de instaladores sem SHA-256:** para os fabricantes que não publicam o hash (o Chrome, pelo Evergreen), o servidor calcula o SHA-256 no caminho. Se o site redirecionasse para http, o download recuava para http mesmo assim. Esse recuo foi pensado para quando há o SHA-256 do manifesto para conferir; sem ele, quem estivesse no caminho poderia trocar o arquivo, e só a conferência da assinatura no agente segurava. Agora, sem SHA-256, só vale o https do espelho; sem ele, o download é recusado com o motivo. Teste que falha sem a correção; `docs/operacao.md` atualizado |
 
 ## Para ler primeiro: a caça a bugs de 11/12
 
@@ -93,6 +94,8 @@ detalhes; o `PLANO.md`, linhas H1 a H27, tem também o que foi conferido sem ach
    só 16 capacidades.
 4. **Windows Update pelo cache desistia** com mais de 64 arquivos (`25a4e97`).
 5. **Senha em log** (`5514a33`): o `?sslpassword=` da URL do banco aparecia no log.
+6. **Download sem SHA-256 por http** (fase 7 abaixo): o instalador de fabricante que não
+   publica o hash podia ser baixado por http quando o site redirecionava; agora só por https.
 
 **Menores:** três campos sem nome para o leitor de tela (`58a2559`, `8472c79`), página da máquina rolando de lado com nome longo sem espaço (CSS), identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
 perdido por um caractere invisível (`175d60c`), slogan do Shield (`54a2427`), nome da Central
