@@ -15,7 +15,7 @@ func TestDetalheDoErroCabeNoRelato(t *testing.T) {
 		"acesso negado\r\nlinha dois",
 		"caminho\tcom\ttabulação",
 		"nome \xff\xfe inválido",
-		"marca​invisível ‮ invertida",
+		"marca\u200binvisível \u202e invertida",
 		"já tem � substituição",
 		"campainha\x07 e esc\x1b[31m",
 		strings.Repeat("Não foi possível aplicar o atalho ", 40),

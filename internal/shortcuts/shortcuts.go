@@ -68,6 +68,7 @@ func shortcutFile(s protocol.StandardShortcut) string {
 func safeFile(name string) bool {
 	return name != "" && filepath.Base(name) == name && !strings.ContainsAny(name, `/\:`) && (strings.HasSuffix(name, ".url") || strings.HasSuffix(name, ".lnk") || strings.HasSuffix(name, ".desktop") || strings.HasSuffix(name, ".webloc") || strings.HasSuffix(name, ".fileloc"))
 }
+
 // short deixa o detalhe de um erro dentro do que o relato aceita
 // (protocol.StandardizationResult.Check): uma linha, sem caracteres de controle,
 // de formatação ou de substituição, até 200 caracteres. Um detalhe fora disso faria

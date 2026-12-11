@@ -321,13 +321,27 @@ func (s MachineState) HasAddr(addr string) bool {
 // antes de mandar, e o servidor antes de conferir (o agente anterior não cortava): uma
 // mensagem de erro com a saída de um comando (várias linhas), ou um nome longo com acentos,
 // fazia o servidor descartar o estado inteiro.
+//
+// Do mesmo jeito, os dois valores que a coleta não garante: o MAC fora do formato (os túneis
+// do Linux, como o sit0, têm endereço de 4 ou 16 bytes, que net.ParseMAC recusa) fica vazio,
+// e o espaço livre maior que o total (sistema de arquivos FUSE com conta errada) fica igual
+// ao total.
 func (s *MachineState) NormalizeTexts() {
 	for i := range s.Interfaces {
-		s.Interfaces[i].Name = oneLine(s.Interfaces[i].Name)
+		n := &s.Interfaces[i]
+		n.Name = oneLine(n.Name)
+		if n.MAC != "" {
+			if _, err := net.ParseMAC(n.MAC); err != nil {
+				n.MAC, n.LocalMAC = "", false
+			}
+		}
 	}
 	for i := range s.Disks {
 		d := &s.Disks[i]
 		d.Mount, d.FS, d.Device, d.Model, d.Bus = oneLine(d.Mount), oneLine(d.FS), oneLine(d.Device), oneLine(d.Model), oneLine(d.Bus)
+		if d.FreeBytes > d.TotalBytes {
+			d.FreeBytes = d.TotalBytes
+		}
 	}
 	for i := range s.Users {
 		s.Users[i].Account, s.Users[i].DisplayName = oneLine(s.Users[i].Account), oneLine(s.Users[i].DisplayName)

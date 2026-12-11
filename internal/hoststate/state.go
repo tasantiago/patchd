@@ -126,9 +126,12 @@ func selectInterfaces(raw []netIf) []protocol.NetInterface {
 		if r.flags&net.FlagLoopback != 0 {
 			continue
 		}
-		n := protocol.NetInterface{Name: r.name, Up: r.flags&net.FlagUp != 0, LocalMAC: protocol.IsLocalMAC(r.mac)}
-		if len(r.mac) > 0 {
-			n.MAC = r.mac.String()
+		n := protocol.NetInterface{Name: r.name, Up: r.flags&net.FlagUp != 0}
+		// Só os MACs de placa (6, 8 ou 20 bytes, o que o servidor aceita): os túneis do Linux
+		// (sit0, gre0, ip6tnl0) têm um "endereço" de 4 ou 16 bytes, que derrubava o estado
+		// inteiro no servidor. Sem MAC e sem endereço, a interface sai da lista.
+		if _, err := net.ParseMAC(r.mac.String()); len(r.mac) > 0 && err == nil {
+			n.MAC, n.LocalMAC = r.mac.String(), protocol.IsLocalMAC(r.mac)
 		}
 		for _, p := range r.addrs {
 			ip := p.Addr()
