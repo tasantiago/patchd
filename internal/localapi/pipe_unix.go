@@ -15,7 +15,8 @@ import (
 
 var ErrUnsupported = errors.New("canal local indisponível neste sistema")
 
-const socketPath = "/var/run/patchd/user.sock"
+// socketPath: o socket do canal local (variável só para os testes usarem uma pasta própria).
+var socketPath = "/var/run/patchd/user.sock"
 
 type unixConn struct{ *net.UnixConn }
 
