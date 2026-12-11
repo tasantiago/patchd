@@ -27,10 +27,31 @@ func TestLayoutComNomesLongos(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	srv, paginas := painelComNomesLongos(t, ctx)
+	defer srv.Close()
+	args := append([]string{script, srv.URL, sessaoAdmin}, paginas...)
+	if d := os.Getenv("PATCHD_LAYOUT_FOTO"); d != "" { // a foto de uma página (a da máquina, sem PATCHD_LAYOUT_FOTO_CAMINHO), para olhar
+		c := paginas[1]
+		if v := os.Getenv("PATCHD_LAYOUT_FOTO_CAMINHO"); v != "" {
+			c = v
+		}
+		args = []string{d, srv.URL, sessaoAdmin, c}
+	}
+	out, err := exec.CommandContext(ctx, "node", args...).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
+	if err != nil {
+		t.Fatalf("navegador: %v\n%s", err, out)
+	}
+	t.Logf("navegador: %s", strings.TrimSpace(string(out)))
+}
+
+// painelComNomesLongos sobe o painel com uma máquina de nome longo, sem espaço (255 caracteres),
+// no inventário, no estado, nas pendências, na auditoria e num token de registro, e devolve o
+// servidor e as páginas principais (todas as abas da máquina incluídas).
+func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, []string) {
+	t.Helper()
 	src := &complianceFalso{itens: map[string][]protocol.PendingItem{}}
 	h, st, _ := ambientePaginas(t, api.WithCompliance(src))
 	srv := httptest.NewServer(h)
-	defer srv.Close()
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
 	maq := registra(t, h, tok)
@@ -67,15 +88,22 @@ func TestLayoutComNomesLongos(t *testing.T) {
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/jobs"}
-	args := append([]string{script, srv.URL, sessaoAdmin}, paginas...)
-	if d := os.Getenv("PATCHD_LAYOUT_FOTO"); d != "" { // a foto de uma página (a da máquina, sem PATCHD_LAYOUT_FOTO_CAMINHO), para olhar
-		c := paginas[1]
-		if v := os.Getenv("PATCHD_LAYOUT_FOTO_CAMINHO"); v != "" {
-			c = v
-		}
-		args = []string{d, srv.URL, sessaoAdmin, c}
+	return srv, paginas
+}
+
+// Com PATCHD_ACESSIBILIDADE_NAVEGADOR apontando o scripts/e2e/acessibilidade-navegador.js, o
+// Chromium confere as mesmas páginas (rótulos, textos, contraste nos temas claro e escuro, foco
+// visível). Sem a variável, o teste é pulado.
+func TestAcessibilidadeDoPainel(t *testing.T) {
+	script := os.Getenv("PATCHD_ACESSIBILIDADE_NAVEGADOR")
+	if script == "" {
+		t.Skip("defina PATCHD_ACESSIBILIDADE_NAVEGADOR (scripts/e2e/acessibilidade-navegador.js)")
 	}
-	out, err := exec.CommandContext(ctx, "node", args...).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	srv, paginas := painelComNomesLongos(t, ctx)
+	defer srv.Close()
+	out, err := exec.CommandContext(ctx, "node", append([]string{script, srv.URL, sessaoAdmin}, paginas...)...).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
 	if err != nil {
 		t.Fatalf("navegador: %v\n%s", err, out)
 	}

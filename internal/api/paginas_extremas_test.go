@@ -33,6 +33,7 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 
 	ids := []string{"60ef97e4-0001", "92fc3b93-0003", "aaaa0000-0004", nova.MachineID, "ffffffff-9999"}
 	vistas := 0
+	semRotuloVisto := map[string]bool{}
 	for _, r := range lerRotas(t) {
 		if r.Metodo != "GET" || (r.Classe != clSessao && r.Classe != clAdmin) {
 			continue
@@ -57,6 +58,14 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 			}
 			if w.Code >= 500 {
 				t.Errorf("GET %s: %d", c, w.Code)
+			}
+			if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+				for _, f := range semRotulo(w.Body.String()) {
+					if !semRotuloVisto[f+" "+r.Caminho] {
+						semRotuloVisto[f+" "+r.Caminho] = true
+						t.Errorf("GET %s: campo sem rótulo (acessibilidade): %s", c, f)
+					}
+				}
 			}
 		}
 	}
