@@ -90,7 +90,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `a2fbf97` | B5m | **Campanhas Apple não travam umas às outras:** uma campanha com problema (dados ilegíveis, ou algo que a Apple recuse) parava todas as outras campanhas Apple, para sempre. Agora cada uma anda por si, e a com problema aparece no log |
 | `c72413d` | B5n | **Varredura de ponteiro nulo:** passei uma ferramenta de análise (só no ambiente de trabalho, nada no repositório). Os avisos que conferi nos pontos sensíveis eram falsos. Acrescentei o teste que faltava para o agente de Linux e macOS ao subir (ele chama o fechamento do resto do RustDesk com "nada", e isso não pode quebrar) |
 | `c5647fa` | B5o | **Sugestão com texto colado:** um teste de entradas aleatórias (fuzzing) achou que um texto com quebras de linha de outro sistema (o "CR" solto) era recusado com "caractere de controle", mensagem que o usuário não entende. Agora essas quebras viram quebras normais, no texto do usuário e na resposta da TI |
-| (este) | B5p | **Texto de várias linhas recusado sem motivo no Apple Business:** o navegador conta cada quebra de linha como um caractere, mas envia como dois. Um motivo de exceção (até 400) ou uma descrição de Blueprint (até 4000) com várias linhas, que o formulário aceitava, chegava acima do limite e voltava recusado. Corrigido |
+| `5904d4c` | B5p | **Texto de várias linhas recusado sem motivo no Apple Business:** o navegador conta cada quebra de linha como um caractere, mas envia como dois. Um motivo de exceção (até 400) ou uma descrição de Blueprint (até 4000) com várias linhas, que o formulário aceitava, chegava acima do limite e voltava recusado. Corrigido |
 
 ### Decisões que ficaram para você (desta noite)
 
