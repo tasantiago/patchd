@@ -1663,7 +1663,9 @@ sem editar arquivo no servidor:
    dos programas do manifesto: o agente recusa instalador com outro assinante.
    **Preenchido sozinho**: a busca do winget lê a assinatura do próprio instalador (só os
    pedaços com o cabeçalho e a assinatura, sem baixar o arquivo; servidores que não entregam
-   pedaços ficam sem a leitura, e o campo vem vazio) e já põe o O= no campo; instalador sem
+   pedaços ficam sem a leitura, e o campo vem vazio; a leitura é só por https, inclusive nos
+   redirecionamentos: com http, o campo vem vazio com o motivo, porque o que se lê ali vira a
+   regra do agente) e já põe o O= no campo; instalador sem
    assinatura vem marcado como "não assinado". Na página do programa, cada instalador guardado
    mostra quem o assinou, e o painel avisa quando a assinatura exigida não é a do arquivo (o
    agente recusaria). Nos programas incluídos pelo painel, o botão **Exigir a assinatura de …**
