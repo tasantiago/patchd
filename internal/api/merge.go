@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
@@ -132,7 +133,7 @@ func (a *api) mergeAction(w http.ResponseWriter, r *http.Request, s panel.Sessio
 	source := r.PostFormValue("origem")
 	reason := strings.Join(strings.Fields(r.PostFormValue("motivo")), " ")
 	back := machinePath(target) + "/mesclar?origem=" + url.QueryEscape(source)
-	if !machineIDPattern.MatchString(source) || !machineIDPattern.MatchString(target) || source == target || len(reason) < 10 || len(reason) > 500 || r.PostFormValue("confirmo") != "sim" {
+	if !machineIDPattern.MatchString(source) || !machineIDPattern.MatchString(target) || source == target || utf8.RuneCountInString(reason) < 10 || utf8.RuneCountInString(reason) > 500 || r.PostFormValue("confirmo") != "sim" {
 		http.Redirect(w, r, back+"&erro=validacao", http.StatusSeeOther)
 		return
 	}

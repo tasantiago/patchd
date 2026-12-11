@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -151,7 +152,7 @@ func (c Campaign) Target() string {
 // Validate confere uma campanha nova.
 func (c Campaign) Validate() error {
 	switch {
-	case strings.TrimSpace(c.Name) == "" || len(c.Name) > 100:
+	case strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 100: // em caracteres, como o maxlength do formulário
 		return errors.New("dê um nome à campanha (até 100 caracteres)")
 	case !jobs.KnownType(c.Type) && !isAll(c.Type):
 		return fmt.Errorf("tipo de job desconhecido %q", c.Type)
