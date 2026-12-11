@@ -92,3 +92,18 @@ func TestJanelaSemRustDeskOuRecusada(t *testing.T) {
 		t.Error("nil com registro")
 	}
 }
+
+// Fora do Windows, New devolve nil: o agente chama Pending e Close nele ao subir, e nada pode
+// quebrar (nem tocar em disco).
+func TestRestoNuloNaoQuebra(t *testing.T) {
+	var l *Leftover
+	if l.Pending() {
+		t.Error("nil pendente")
+	}
+	if closed, err := l.Close(context.Background()); closed || err != nil {
+		t.Errorf("Close no nil: %v %v", closed, err)
+	}
+	if (&Leftover{}).Pending() {
+		t.Error("sem pasta, pendente")
+	}
+}
