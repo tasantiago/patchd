@@ -157,7 +157,9 @@ func IdentityFrom(t TokenInfo) (Identity, error) {
 		if !KeepGroup(g.Attrs) || g.SID == sidInteractive { // INTERATIVO todos têm: não conta
 			continue
 		}
-		if g.Name == "" {
+		if !protocol.ValidSelfServiceGroup(g.Name) {
+			// Sem nome, ou um nome que o servidor recusaria (longo demais): fica de fora,
+			// em vez de a identidade inteira ser recusada (os grupos só liberam ofertas).
 			id.Unresolved++
 			continue
 		}

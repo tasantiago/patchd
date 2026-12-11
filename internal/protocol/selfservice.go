@@ -64,11 +64,18 @@ func (u SelfServiceUser) Check() error {
 		return errors.New("sid fora do formato")
 	}
 	for _, g := range u.Groups {
-		if g == "" || len(g) > 256 || strings.IndexFunc(g, unicode.IsControl) >= 0 {
+		if !ValidSelfServiceGroup(g) {
 			return errors.New("grupo fora do formato")
 		}
 	}
 	return nil
+}
+
+// ValidSelfServiceGroup: o nome de um grupo que a conferência aceita (não vazio, até 256
+// bytes, sem caracteres de controle). O agente deixa de fora o que não passa aqui, em vez
+// de mandar uma identidade que o servidor recusaria inteira.
+func ValidSelfServiceGroup(g string) bool {
+	return g != "" && len(g) <= 256 && strings.IndexFunc(g, unicode.IsControl) < 0
 }
 
 // SelfServiceItem é um programa da loja.
