@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -476,26 +477,33 @@ func (s *Service) advanceCampaigns(ctx context.Context, repo CampaignRepository)
 		if err != nil {
 			return err
 		}
+		// Cada campanha por si: a que não anda (ilegível, ou a Apple recusando algo dela) entra
+		// no erro do fim, e as outras seguem. Antes, a primeira com problema parava todas.
+		var errs []error
 		for _, cp := range campaigns {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if cp.State != campaign.StateRunning && cp.State != campaign.StatePaused {
 				continue
 			}
 			var spec CampaignSpec
 			if json.Unmarshal(cp.ProviderSpec, &spec) != nil {
-				return userError("campanha Apple ilegível")
+				errs = append(errs, userError(fmt.Sprintf("campanha Apple %d ilegível", cp.ID)))
+				continue
 			}
 			if s.Now().Before(spec.StartsAt) {
 				continue
 			}
 			rows, err := repo.AppleCampaignDevices(ctx, cp.ID)
-			if err != nil {
-				return err
+			if err == nil {
+				err = s.advanceOne(ctx, repo, c, cp, spec, rows)
 			}
-			if err = s.advanceOne(ctx, repo, c, cp, spec, rows); err != nil {
-				return err
+			if err != nil {
+				errs = append(errs, err)
 			}
 		}
-		return nil
+		return errors.Join(errs...)
 	})
 }
 
