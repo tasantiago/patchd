@@ -107,3 +107,9 @@ Decisões (fase 5):
   instala em outra máquina: isso exigiria a senha de administrador em cada estação.
 - O agente não importa o pacote `descoberta` do servidor (traria a biblioteca de WinRM): a
   sondagem do agente é um pacote próprio, pequeno.
+
+# Depois da fase 5: caça a bugs
+
+| # | Tarefa | Situação |
+|---|---|---|
+| H1 | Download dos instaladores de terceiros: o arquivo que não bate com o SHA-256 do manifesto não é guardado (nem o registro, nem o arquivo), e a mensagem separa a build nova do fabricante do caso suspeito; o que não vem do winget é recusado antes de baixar | **feito** (sem achados) |

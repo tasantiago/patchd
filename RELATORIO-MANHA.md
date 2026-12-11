@@ -51,6 +51,7 @@ redes que o servidor não alcança, que a descoberta antiga, feita só pelo serv
 | `f866507` | Lado do agente (`internal/vizinhos`): a tabela ARP do Linux, Windows e macOS, a sondagem, a varredura |
 | `e2885b0` | Servidor e painel: o cartão na Descoberta, o cartão na máquina, o parâmetro, a auditoria |
 | `1eef132` | Teste de ponta a ponta e conferência no Chromium |
+| (este) | **Caça a bugs depois:** testes do download dos instaladores de terceiros: o arquivo que não bate com o SHA-256 do manifesto não fica guardado (nem o registro, nem o arquivo), e a mensagem separa a build nova do fabricante (comum) do conteúdo trocado num endereço com a versão (suspeito). Sem achados. O CI de todos os commits da rodada passou |
 
 ## Decisões que tomei sem perguntar
 
