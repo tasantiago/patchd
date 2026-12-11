@@ -777,6 +777,36 @@ mesmo tempo.
   agente faz o check-in na hora: a instalação começa minutos depois da aprovação, sem
   esperar a próxima hora. Exige o agente v0.17.5.
 
+## Sugestões de programa no autoatendimento
+
+- Na Central de software, no fim da Loja, **Não achou o programa de que precisa?**: o usuário
+  escreve o nome do programa (2 a 100 letras) e, se quiser, para que precisa (até 500). Se a
+  busca da Loja não achou nada, o nome já vem preenchido. A sugestão **não instala nada**: só
+  avisa a TI. Pelo terminal da máquina: `patchd-agent selfservice suggest -name NOME [-detail TEXTO]`.
+- Quem sugere vem do token do Windows de quem abriu a Central, como no pedido. A sugestão é
+  da conta: o usuário vê as dele de qualquer computador, em Meus pedidos › **Minhas sugestões**,
+  com a situação (enviada, em avaliação, aceita, recusada) e a resposta da TI.
+- Limites: a mesma sugestão (o mesmo nome) de quem ainda espera resposta não grava de novo;
+  cada conta tem no máximo 5 sugestões sem resposta final; o canal local do agente aceita
+  até 5 envios em 10 minutos por conta (o mesmo limite dos pedidos).
+- A TI vê em Automação › Autoatendimento, cartão **Sugestões de programa** (os dois perfis
+  veem; só o admin responde). O cartão "Sugestões novas" conta as que ninguém respondeu, e
+  elas entram no número do menu "Pedidos de software". Respostas: **Vamos avaliar** (a
+  sugestão continua aberta), **Incluído** ou **Recusado** (finais; a recusa exige o motivo).
+  A nota (até 400 letras) é o que o usuário lê. A resposta final não muda depois.
+- Quando a TI responde, o ícone da Central avisa ("Resposta da TI") na próxima conferência
+  (com sugestão aberta, a cada 5 minutos).
+- Incluir de fato o programa na loja continua sendo o caminho de sempre (Terceiros: incluir,
+  baixar e aprovar o instalador; Configuração › Autoatendimento: a oferta). Responder
+  "Incluído" é só o aviso ao usuário.
+- Auditoria: `autoatendimento.sugestao` (o envio, com o usuário como autor) e
+  `autoatendimento.sugestao_resposta` (a resposta, com quem respondeu). Banco: tabela
+  `selfservice_suggestions` (migração 0098); se o registro da máquina for apagado, a
+  sugestão continua, sem a máquina.
+- Exige o servidor e o agente desta versão. Com o servidor anterior, a Central mostra "o
+  servidor ainda não recebe sugestões de programa"; com o agente anterior, o formulário
+  não aparece (a Central vem com o agente).
+
 ## Notificações por e-mail (Aula 18.5)
 
 - Configuração no `.env` (os valores do ambiente real ficam só lá):

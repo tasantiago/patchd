@@ -99,7 +99,7 @@ func TestContadoresDoMenu(t *testing.T) {
 
 	b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String()
 	for _, tr := range []string{
-		`<span class="rot">Pedidos de software</span><span class="cont" title="pedidos aguardando a TI">2</span>`,
+		`<span class="rot">Pedidos de software</span><span class="cont" title="pedidos e sugestões aguardando a TI">2</span>`,
 		`<span class="rot">Campanhas</span><span class="cont" title="campanhas pausadas">1</span>`,
 		`<span class="rot">Atualizações</span><span class="cont" title="máquinas com a fonte de busca falhando">1</span>`,
 	} {
@@ -112,7 +112,7 @@ func TestContadoresDoMenu(t *testing.T) {
 	if r.Code != http.StatusSeeOther {
 		t.Fatalf("recusar: %d %s", r.Code, r.Body)
 	}
-	if b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String(); !strings.Contains(b, `title="pedidos aguardando a TI">1</span>`) {
+	if b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String(); !strings.Contains(b, `title="pedidos e sugestões aguardando a TI">1</span>`) {
 		t.Error("o contador não baixou depois da recusa")
 	}
 }

@@ -68,6 +68,7 @@ func (q ssQuery) href() string {
 
 type ssKPI struct {
 	Label, Sub, Color, Filter string
+	Href                      string // o link do cartão, quando não é o filtro da lista (a fila, as sugestões)
 	N                         int
 	Active                    bool
 }
@@ -99,6 +100,8 @@ type ssReportView struct {
 	ClearHref         string
 	Hidden            []optView      // o período e o grupo, no formulário do filtro
 	Waiting           []ssWaitingRow // Aula 18.3
+	Suggestions       []ssSuggestRow // sugestões de programa (selfservicesuggest.go)
+	Answers           []optAnswer
 	Days              int
 	Periods           []int
 	Filter            string
@@ -135,6 +138,8 @@ func (a *api) selfServiceReportPage(w http.ResponseWriter, r *http.Request) {
 		}
 	case "recusado":
 		b.Flash = "Pedido recusado. O usuário vê o motivo em Meus pedidos, na Central de software."
+	case "sugestao":
+		b.Flash = "Resposta enviada. O usuário vê em Meus pedidos, na Central de software (e o ícone avisa)."
 	}
 	a.renderSSReport(w, r, http.StatusOK, b)
 }
@@ -304,8 +309,14 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 			Short: short(q.MachineID), Name: mname, What: name + " " + q.Version, Action: q.Action,
 			Expires: untilText(q.CreatedAt.Add(store.RequestTTL).Sub(now))})
 	}
-	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Filter: "", N: len(v.Waiting)}}, v.KPIs...)
-	v.KPIs[0].Filter = "#aprovacao"
+	sugs, news, err := a.ssSuggestions(r, names, person)
+	if err != nil {
+		a.internalError(w, r, "listar as sugestões de programa", err)
+		return
+	}
+	v.Suggestions, v.Answers = sugs, ssAnswers()
+	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: len(v.Waiting)},
+		{Label: "Sugestões novas", Sub: "programas que não estão na loja", Color: "v-laranja", Href: "#sugestoes", N: news}}, v.KPIs...)
 	a.render(w, r, status, "autoatendimento-painel", v)
 }
 
@@ -426,7 +437,7 @@ var _ = template.Must(pages.New("autoatendimento-painel").Parse(`{{template "top
 {{template "automacao-abas" "autoatendimento"}}
 <p class="muted">O que os usuários pediram pela Central de software. A oferta (quem pode pedir o quê) fica em Configuração › Autoatendimento.
 Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="?dias={{.}}{{if $.Filter}}&amp;estado={{$.Filter}}{{end}}">{{.}} dias</a>{{end}} {{end}}</p>
-<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{if eq .Filter "#aprovacao"}}#aprovacao{{else}}?dias={{$.Days}}{{if .Filter}}&amp;estado={{.Filter}}{{end}}{{if $.Q}}&amp;q={{$.Q}}{{end}}#pedidos{{end}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
+<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{if .Href}}{{.Href}}{{else}}?dias={{$.Days}}{{if .Filter}}&amp;estado={{.Filter}}{{end}}{{if $.Q}}&amp;q={{$.Q}}{{end}}#pedidos{{end}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><div class="kpi"><span class="kpi-rot">Recusados</span><span class="kpi-val v-cinza">{{len .Refusals}}{{if ge (len .Refusals) 30}}+{{end}}</span><span class="kpi-sub">pedidos fora da oferta ou da regra</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Usuários</span><span class="kpi-val">{{.Users}}</span><span class="kpi-sub">com algum pedido atendido</span></div></li></ul>
 {{if .Waiting}}<div class="card" id="aprovacao"><div class="card-cab"><h2>Aguardando a TI</h2><span class="muted">pedidos de programas com aprovação; sem decisão em 7 dias, expiram</span></div>
@@ -434,6 +445,13 @@ Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="
 <tbody>{{range .Waiting}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td><a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a></td><td>{{.Name}}</td><td>{{.What}}</td><td>{{.Action}}</td><td>{{.Expires}}</td>
 {{if $.Admin}}<td><div class="decisao"><form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/aprovar"><button type="submit">Aprovar</button></form>
 <form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/recusar"><input type="text" name="motivo" maxlength="200" placeholder="motivo (o usuário vê)" aria-label="motivo da recusa do pedido {{.ID}}"><button class="perigo" type="submit">Recusar</button></form></div></td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
+<div class="card" id="sugestoes"><div class="card-cab"><h2>Sugestões de programa</h2><span class="muted">o que os usuários não acharam na loja; a resposta aparece para eles na Central de software</span></div>
+{{if .Suggestions}}<div class="tabela"><table><thead><tr><th>Nº</th><th>Quando</th><th>Usuário</th><th>Máquina</th><th>Programa sugerido</th><th>Para que precisa</th><th>Situação</th>{{if .Admin}}<th>Resposta ao usuário</th>{{end}}</tr></thead>
+<tbody>{{range .Suggestions}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td>{{if .MachineID}}<a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a><br><span class="muted">{{.Name}}</span>{{else}}—{{end}}</td>
+<td><b>{{.Program}}</b></td><td class="texto-sugestao">{{if .Detail}}{{.Detail}}{{else}}<span class="muted">—</span>{{end}}</td><td><span class="job {{.Class}}">{{.Label}}</span>{{if .Note}}<br><span class="muted texto-sugestao">{{.Note}}</span>{{end}}</td>
+{{if $.Admin}}<td>{{if .Open}}<form class="resposta-sugestao" method="post" action="/painel/autoatendimento/sugestoes/{{.ID}}/responder"><select name="resposta" aria-label="resposta à sugestão {{.ID}}">{{range $.Answers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+<input type="text" name="nota" maxlength="400" placeholder="o que dizer ao usuário" title="Obrigatório na recusa: o usuário vê o motivo na Central" aria-label="resposta ao usuário da sugestão {{.ID}}" value="{{.Note}}"><button type="submit">Responder</button></form>{{else}}<span class="muted">{{.AnsweredBy}}, {{.AnsweredWhen}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">Nenhuma sugestão. Na Central de software, o usuário que não acha um programa na Loja pode sugerir à TI.</p>{{end}}</div>
 <div class="card" id="pedidos"><div class="card-cab"><h2>Pedidos{{if .Filter}} · {{range .KPIs}}{{if .Active}}{{.Label}}{{end}}{{end}}{{end}}</h2><span class="muted">{{.Shown}} de {{.Total}} nos últimos {{.Days}} dias{{if ge .Total 500}} (os 500 mais recentes){{end}}</span></div>
 <form class="busca" method="get" action="/painel/autoatendimento#pedidos">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
 <select name="situacao" aria-label="situação do pedido">{{range .Situations}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>

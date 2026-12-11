@@ -22,7 +22,7 @@ anteriores continuam funcionando, inclusive favoritos e links de relatórios.
 | Atualizações | Visão geral, sistema operacional e programas de terceiros nas abas da própria página. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |
 | Execuções | A lista de tarefas enviadas aos agentes, antes chamada Jobs; o endereço continua `/painel/jobs`. |
-| Pedidos de software | Solicitações feitas pela Central e decisões da TI, antes sob o nome Autoatendimento. |
+| Pedidos de software | Solicitações e sugestões de programa feitas pela Central e as respostas da TI, antes sob o nome Autoatendimento. |
 | Ferramentas avançadas | Pacotes de scripts e perguntas ao parque, somente para administradores. O grupo abre ao acessar uma dessas ferramentas. |
 | Configuração | Preferências, agentes, prédios e acesso; integrações, histórico, saúde e BIOS ficam em Mais configurações. |
 | Ajuda e primeiros passos | Instruções por tarefa, com busca por termos comuns e técnicos. |

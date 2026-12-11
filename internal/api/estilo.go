@@ -133,4 +133,6 @@ const paramCSS = `
 const selfServiceCSS = `
 .ss-lote{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;border:1px solid var(--borda);border-radius:var(--raio);padding:.7rem .9rem;margin:.9rem 0 0}.ss-lote legend{font-weight:600;padding:0 .3rem}.ss-lote label{display:flex;gap:.35rem;align-items:center}.ss-lote input[type=text]{width:16rem}tr.ss-erro td{background:#fdf2f2}.ss-erro-msg{color:var(--vermelho);font-size:.85rem;margin-top:.25rem}.ss-salvar{display:flex;gap:.6rem;align-items:center;margin:.9rem 0 0}
 .decisao{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.decisao form{display:flex;gap:.3rem;margin:0}.decisao input{width:13rem}
+form.resposta-sugestao{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;margin:0;width:15rem}form.resposta-sugestao input{width:100%;box-sizing:border-box}
+.texto-sugestao{white-space:pre-line;overflow-wrap:anywhere;min-width:10rem;max-width:22rem}#sugestoes td{overflow-wrap:break-word}#sugestoes td .muted.texto-sugestao{display:inline-block;min-width:9rem}
 `

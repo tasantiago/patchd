@@ -76,6 +76,9 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		MachineID: maq.MachineID, Hostname: longo, OS: "Windows 11 Pro", State: "faltando", Pending: 1, PendingUnit: "atualizações",
 		Reasons: []string{longo}, LastSeenAt: agora, EvaluatedAt: agora}}}
 	src.itens[maq.MachineID] = []protocol.PendingItem{{ID: longo, Severity: "high", Installed: longo[:60], FixedIn: longo[:60], Note: longo}}
+	// Sugestão de programa com os textos no limite e sem espaço (Automação › Autoatendimento).
+	_, _ = st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: maq.MachineID, Account: `EXEMPLO\` + longo[:100],
+		Name: longo[:100], Detail: longo + longo[:245]})
 	// Mais dados com o nome longo: um evento de auditoria e um token de registro.
 	_ = st.RecordAudit(ctx, store.AuditEvent{At: agora, Username: "thyago", Source: "local", Action: "job.criar", Target: longo, Detail: longo + " " + longo, Remote: "192.0.2.1"})
 	_, h2 := identity.NewSecret(identity.EnrollmentPrefix)

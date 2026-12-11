@@ -83,6 +83,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"autoatendimento.solicitacao", "Pedido do autoatendimento aguardando a TI"},
 	{"autoatendimento.aprovar", "Pedido do autoatendimento aprovado pela TI"},
 	{"autoatendimento.reprovar", "Pedido do autoatendimento recusado pela TI"},
+	{"autoatendimento.sugestao", "Sugestão de programa do usuário"},
+	{"autoatendimento.sugestao_resposta", "Sugestão de programa respondida pela TI"},
 	{"campanha.criar", "Campanha criada"},
 	{"campanha.alterar", "Campanha alterada"},
 	{"janela.definir", "Janela definida"},

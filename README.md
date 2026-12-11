@@ -82,7 +82,7 @@ As áreas abaixo representam o **escopo e a direção do projeto**, e não uma g
 | Jobs | Solicitação, autorização, acompanhamento e verificação de tarefas específicas. |
 | Campanhas | Planejamento de implantações controladas, por etapas ou anéis. |
 | Segurança | Identidade dos agentes, autenticação, autorização e rastreabilidade de operações. |
-| Autoatendimento | Catálogo e solicitações de software, quando suportados e habilitados. |
+| Autoatendimento | Catálogo, solicitações e sugestões de software, quando suportados e habilitados. |
 | Shield | Pontuação de proteção de cada máquina (0–100%), selo 100%, sequência, níveis, conquistas, missões e ranking coletivo; desligado por padrão. |
 
 Para requisitos e limites detalhados, consulte [docs/requisitos.md](docs/requisitos.md), [docs/fontes-de-verdade.md](docs/fontes-de-verdade.md) e [docs/seguranca.md](docs/seguranca.md).
