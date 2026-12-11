@@ -11,6 +11,44 @@ O relatório tem três partes, da mais nova para a mais antiga:
 2. **segunda rodada**: a Tela remota (o pedido sobre o RustDesk);
 3. **primeira rodada**: auditoria, avisos e Shield.
 
+## Para ler primeiro: a caça a bugs de 11/12
+
+Depois dos vizinhos, segui caçando bugs (a tabela de commits da terceira rodada tem os
+detalhes; o `PLANO.md`, linhas H1 a H27, tem também o que foi conferido sem achado).
+
+**Os mais importantes (afetam máquinas de verdade):**
+
+1. **Estado da máquina jogado fora a cada check-in** em vários casos: erro do RustDesk com
+   acentos (`3f6275d`), textos longos ou de várias linhas (`6ce18df`), túnel `sit0` do Linux
+   (`c06e76a`), um vizinho fora do formato (`f80079d`). O painel ficava sem rede, discos e
+   usuários dessas máquinas. Corrigido no agente **e** no servidor, para valer já com os
+   agentes que estão na frota.
+2. **Privacidade nos vizinhos** (`d5c72c2`, `1f30f58`): um notebook em casa, pelo relé,
+   mandaria os aparelhos da casa da pessoa. Agora nada é coletado nem varrido fora da rede.
+3. **O agente do Windows perdia a capacidade "desligar"** (`027fe04`): o servidor guardava
+   só 16 capacidades.
+4. **Windows Update pelo cache desistia** com mais de 64 arquivos (`25a4e97`).
+5. **Senha em log** (`5514a33`): o `?sslpassword=` da URL do banco aparecia no log.
+
+**Menores:** identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
+perdido por um caractere invisível (`175d60c`), slogan do Shield (`54a2427`), nome da Central
+que não vale como nome de arquivo (`43d082b`), mensagem apontando um parâmetro que não existe
+(`b8f3864`).
+
+**Antes de mesclar, vale conferir numa máquina real** (aqui não há Windows nem rede de
+verdade): o Windows Update pelo cache com várias atualizações juntas; uma máquina Linux com
+IPv6 (o `sit0`) aparecendo com a rede no painel; e os vizinhos numa sala conhecida.
+
+**Observação, sem mudança:** em nove ações do painel (atualizar, reiniciar, varrer a rede,
+acesso remoto…), a conferência "já há um pedido em aberto?" e a criação do pedido não são
+atômicas: dois cliques **ao mesmo tempo** podem criar dois jobs iguais. É anterior a esta
+sessão e o efeito é pequeno (um job repetido); mexer nas nove seria uma mudança ampla, então
+deixei anotado (H27) para você decidir.
+
+**Erros meus:** dois commits saíram com falha que a minha verificação deixou passar
+(`3f6275d`, um teste; `175d60c`, formatação e staticcheck). Os dois foram corrigidos logo
+depois, e o script de verificação agora falha por qualquer um desses.
+
 ---
 
 # Terceira rodada: os vizinhos na rede
