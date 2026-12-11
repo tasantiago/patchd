@@ -30,7 +30,7 @@ detalhes; o `PLANO.md`, linhas H1 a H27, tem também o que foi conferido sem ach
 4. **Windows Update pelo cache desistia** com mais de 64 arquivos (`25a4e97`).
 5. **Senha em log** (`5514a33`): o `?sslpassword=` da URL do banco aparecia no log.
 
-**Menores:** três campos sem nome para o leitor de tela (`58a2559` e o seguinte), página da máquina rolando de lado com nome longo sem espaço (CSS), identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
+**Menores:** três campos sem nome para o leitor de tela (`58a2559`, `8472c79`), página da máquina rolando de lado com nome longo sem espaço (CSS), identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
 perdido por um caractere invisível (`175d60c`), slogan do Shield (`54a2427`), nome da Central
 que não vale como nome de arquivo (`43d082b`), mensagem apontando um parâmetro que não existe
 (`b8f3864`).
@@ -109,7 +109,7 @@ redes que o servidor não alcança, que a descoberta antiga, feita só pelo serv
 | `5514a33` | **Senha do banco no log:** a URL do banco no log "servidor iniciado" escondia a senha do usuário e o `?password=`, mas não o `?sslpassword=` (a senha da chave do certificado do cliente) nem o parâmetro escrito com outra caixa. Quem usasse esse parâmetro teria a senha no log. Agora todo parâmetro com "password" no nome sai mascarado. Junto, testes que faltavam no servidor e no agente (chaves de jobs do build, gravação de arquivo de root, uso errado do repo-cache). Teste que falha sem a correção |
 | `a981f9c` | **Painel com nomes longos:** uma máquina com nome (ou conta de usuário, ou ponto de montagem) longo e sem espaço fazia a página da máquina inteira rolar de lado, no celular e no monitor. Corrigido no CSS. Conferência nova no Chromium (`scripts/e2e/layout-navegador.js`, ligada por `PATCHD_LAYOUT_NAVEGADOR`) em cinco páginas, 390 e 1280 px. Também um teste que abre toda página do painel com máquinas vazias, sem registro, sem nome e inexistentes: nenhuma dá erro 500 |
 | `58a2559` | **Acessibilidade:** o campo "motivo" de Aposentar, na página da máquina, não tinha nome para o leitor de tela. Corrigido. Conferências novas: uma no Chromium (rótulos, textos de botões e links, contraste, foco visível pelo Tab; só checagens próprias, sem biblioteca de fora) e outra sem navegador, que roda sempre no CI e exige rótulo em todo campo de toda página do painel. Contraste e foco: sem achados. O `golang.org/x/net`, que já estava no módulo, virou dependência direta (mesma versão) |
-| (este) | **Mais dois campos sem rótulo:** a "Observação" da aprovação de correções (do sistema e de terceiros), que só aparece quando há pendência, não tinha nome para o leitor de tela. Achados por um teste novo que lê os modelos (421 campos), e não as páginas, para valer também nos formulários que só aparecem com dados. Conferi também que os 149 formulários POST apontam para rotas que existem: sem achados |
+| `8472c79` | **Mais dois campos sem rótulo:** a "Observação" da aprovação de correções (do sistema e de terceiros), que só aparece quando há pendência, não tinha nome para o leitor de tela. Achados por um teste novo que lê os modelos (421 campos), e não as páginas, para valer também nos formulários que só aparecem com dados. Conferi também que os 149 formulários POST apontam para rotas que existem: sem achados |
 
 ## Decisões que tomei sem perguntar
 
