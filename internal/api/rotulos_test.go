@@ -64,3 +64,37 @@ func semRotulo(page string) []string {
 	}
 	return out
 }
+
+// acoesPost devolve o action de cada <form method="post"> da página (só o caminho).
+func acoesPost(page string) []string {
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.Data == "form" {
+			var method, action string
+			for _, a := range n.Attr {
+				switch a.Key {
+				case "method":
+					method = strings.ToLower(a.Val)
+				case "action":
+					action = a.Val
+				}
+			}
+			if method == "post" {
+				if i := strings.IndexAny(action, "?#"); i >= 0 {
+					action = action[:i]
+				}
+				out = append(out, action)
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	return out
+}

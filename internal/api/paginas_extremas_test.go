@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +36,16 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 	ids := []string{"60ef97e4-0001", "92fc3b93-0003", "aaaa0000-0004", nova.MachineID, "ffffffff-9999"}
 	vistas := 0
 	semRotuloVisto := map[string]bool{}
+	// As rotas POST, como expressão: o action de todo formulário tem de cair numa delas.
+	var posts []*regexp.Regexp
+	for _, r := range lerRotas(t) {
+		if r.Metodo == "POST" {
+			p := regexp.QuoteMeta(strings.ReplaceAll(r.Caminho, "{$}", ""))
+			p = regexp.MustCompile(`\\\{[a-z0-9]+\\\}`).ReplaceAllString(p, `[^/]+`)
+			posts = append(posts, regexp.MustCompile("^"+p+"$"))
+		}
+	}
+	acaoVista := map[string]bool{}
 	for _, r := range lerRotas(t) {
 		if r.Metodo != "GET" || (r.Classe != clSessao && r.Classe != clAdmin) {
 			continue
@@ -60,6 +72,15 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 				t.Errorf("GET %s: %d", c, w.Code)
 			}
 			if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+				for _, a := range acoesPost(w.Body.String()) {
+					if acaoVista[a] {
+						continue
+					}
+					acaoVista[a] = true
+					if !slices.ContainsFunc(posts, func(re *regexp.Regexp) bool { return re.MatchString(a) }) {
+						t.Errorf("GET %s: formulário POST para %q, que não é rota POST do painel", c, a)
+					}
+				}
 				for _, f := range semRotulo(w.Body.String()) {
 					if !semRotuloVisto[f+" "+r.Caminho] {
 						semRotuloVisto[f+" "+r.Caminho] = true
@@ -69,6 +90,16 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 			}
 		}
 	}
+	casa := func(a string) bool {
+		return slices.ContainsFunc(posts, func(re *regexp.Regexp) bool { return re.MatchString(a) })
+	}
+	if casa("/painel/nao-existe") || casa("/painel/maquinas/x/aposentar/mais") || !casa("/painel/maquinas/60ef97e4-0001/aposentar") {
+		t.Error("o casamento dos destinos com as rotas POST não confere")
+	}
+	if len(acaoVista) < 10 {
+		t.Errorf("poucos formulários POST vistos (%d): a checagem dos destinos não está achando os formulários", len(acaoVista))
+	}
+	t.Logf("%d páginas, %d destinos de formulário POST conferidos", vistas, len(acaoVista))
 	if vistas < 50 {
 		t.Fatalf("poucas páginas vistas (%d): o teste não está achando as rotas", vistas)
 	}
