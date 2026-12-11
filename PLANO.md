@@ -114,3 +114,4 @@ Decisões (fase 5):
 |---|---|---|
 | H1 | Download dos instaladores de terceiros: o arquivo que não bate com o SHA-256 do manifesto não é guardado (nem o registro, nem o arquivo), e a mensagem separa a build nova do fabricante do caso suspeito; o que não vem do winget é recusado antes de baixar | **feito** (sem achados) |
 | H2 | Revisão do código dos vizinhos: religar o parâmetro atualiza na hora (esperava até 6 h); a varredura não sonda de novo quem acabou de sondar (até meio minuto a mais); "já com agente" conta cada IP uma vez | **feito** (3 achados, corrigidos com teste) |
+| H3 | Um vizinho fora do formato derrubava o estado inteiro da máquina no check-in (rede, discos, usuários, acesso remoto): agora sai só ele, com registro no log | **feito** |

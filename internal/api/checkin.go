@@ -89,6 +89,20 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 // conveniência: fora do formato, é descartado com um aviso no log (o anterior fica), e o
 // check-in, que é o que mantém a máquina viva, segue.
 func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState) *protocol.MachineState {
+	if st != nil && len(st.Neighbors) > 0 {
+		// Os vizinhos (docs/vizinhos.md) são um extra: um vizinho fora do formato sai sozinho,
+		// sem levar junto o estado inteiro (rede, discos, usuários, acesso remoto).
+		valid := st.Neighbors[:0:0]
+		for _, n := range st.Neighbors {
+			if n.Check() == nil && len(valid) < protocol.MaxNeighbors {
+				valid = append(valid, n)
+			}
+		}
+		if dropped := len(st.Neighbors) - len(valid); dropped > 0 {
+			a.logger.Warn("vizinhos descartados do estado", "machine_id", id, "descartados", dropped, "request_id", RequestID(r.Context()))
+			st.Neighbors = valid
+		}
+	}
 	if st != nil {
 		if err := st.Check(); err != nil {
 			a.logger.Warn("estado da máquina descartado", "machine_id", id, "reason", err.Error(),

@@ -158,3 +158,31 @@ func TestVizinhos(t *testing.T) {
 		t.Error("desligado com lista")
 	}
 }
+
+// Um vizinho fora do formato sai sozinho: o resto do estado (a rede, os outros vizinhos) fica.
+func TestVizinhoInvalidoNaoDerrubaOEstado(t *testing.T) {
+	ctx := context.Background()
+	h, st, logs := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Second)
+	viz := []protocol.Neighbor{{IP: "198.51.100.30", Source: protocol.NeighborARP, SeenAt: agora},
+		{IP: "198.51.100.31", Name: "<script>", Source: protocol.NeighborARP, SeenAt: agora},
+		{IP: "x", Source: protocol.NeighborARP, SeenAt: agora}}
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+		Interfaces: []protocol.NetInterface{{Name: "eth0", IPv4: []string{"198.51.100.10/24"}, Up: true}}, Disks: []protocol.Disk{}, Neighbors: viz}})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d", r.Code)
+	}
+	hs, ok, err := st.HostState(ctx, m.MachineID)
+	if err != nil || !ok || hs.State == nil || len(hs.State.Interfaces) != 1 {
+		t.Fatalf("o estado sumiu por causa de um vizinho: %+v %v", hs, err)
+	}
+	if len(hs.State.Neighbors) != 1 || hs.State.Neighbors[0].IP != "198.51.100.30" {
+		t.Fatalf("vizinhos: %+v", hs.State.Neighbors)
+	}
+	if !strings.Contains(logs.String(), "descartados=2") {
+		t.Error("o descarte não foi para o log")
+	}
+}
