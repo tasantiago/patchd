@@ -74,3 +74,4 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 | G3 | Conferir o CI das execuções que ficaram na fila e corrigir o que falhar | **feito**: a falha do CI no Windows era um teste antigo instável (TestJanelaDoPredioNoDetalhe, relógio de parede do Windows); corrigido |
 | G4 | Todos os alvos de fuzz do projeto (21), 10 s cada | **feito** (sem achados) |
 | G5 | O clique da Tela remota não zera a cópia da lista do Inventário (que serve a todos os admins) | **feito** |
+| G6 | Testes do que não tinha: `config.Secret` (variável ou arquivo, nunca os dois, arquivo vazio é erro, o erro não mostra o segredo), `String`, `Duration` e `httpx.ExtendReads` (o envio lento passa do ReadTimeout; conferido que falha sem ele) | **feito** |

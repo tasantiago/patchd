@@ -47,3 +47,41 @@ func TestExtendWrites(t *testing.T) {
 		}
 	}
 }
+
+// Um envio lento, mais longo que o ReadTimeout do servidor: com ExtendReads, cada pedaço
+// empurra o prazo, e o corpo chega inteiro.
+func TestExtendReads(t *testing.T) {
+	const partes, pausa = 8, 80 * time.Millisecond // 640 ms no total
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ExtendReads(w, r, 500*time.Millisecond)
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte{byte(len(b))})
+	}))
+	srv.Config.ReadTimeout = 250 * time.Millisecond
+	srv.Config.WriteTimeout = 250 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	pr, pw := io.Pipe()
+	go func() {
+		for range partes {
+			if _, err := pw.Write([]byte("x")); err != nil {
+				return
+			}
+			time.Sleep(pausa)
+		}
+		_ = pw.Close()
+	}()
+	resp, err := http.Post(srv.URL, "application/octet-stream", pr)
+	if err != nil {
+		t.Fatalf("envio lento cortado: %v", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || len(b) != 1 || b[0] != partes {
+		t.Fatalf("status %d, corpo %v", resp.StatusCode, b)
+	}
+}
