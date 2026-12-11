@@ -72,6 +72,7 @@ var constantes = map[string]string{
 	"JobResultPath":          protocol.JobResultPath,
 	"SelfServiceCatalogPath": protocol.SelfServiceCatalogPath,
 	"SelfServiceRequestPath": protocol.SelfServiceRequestPath,
+	"SelfServiceSuggestPath": protocol.SelfServiceSuggestPath,
 	"SelfServiceLogoPath":    protocol.SelfServiceLogoPath,
 	"ChannelPath":            protocol.ChannelPath,
 	"WinCachePath":           protocol.WinCachePath,

@@ -80,6 +80,11 @@ type Store interface {
 	SelfServiceRequestByID(ctx context.Context, id int64) (store.SelfServiceRequest, bool, error)
 	DecideSelfServiceRequest(ctx context.Context, id int64, state, by, note string, jobID int64, at time.Time) error
 	ExpireSelfServiceRequests(ctx context.Context, before, now time.Time) (int64, error)
+	// Sugestões de programa (docs/operacao.md, "Sugestões de programa").
+	CreateSelfServiceSuggestion(ctx context.Context, s store.SelfServiceSuggestion) (int64, error)
+	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
+	SelfServiceSuggestionByID(ctx context.Context, id int64) (store.SelfServiceSuggestion, bool, error)
+	AnswerSelfServiceSuggestion(ctx context.Context, id int64, state, by, note string, at time.Time) error
 	// Guarda da senha da BIOS (Aula 21.4).
 	CreateBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
 	BIOSPasswords(ctx context.Context, machineID string) ([]store.BIOSPassword, error)
@@ -408,6 +413,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Autoatendimento (Aula 17.2).
 	mux.Handle("POST "+protocol.SelfServiceCatalogPath, a.machineAuth(a.selfServiceCatalog))
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
+	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("GET "+protocol.SelfServiceLogoPath, a.machineAuthDownload(a.selfServiceLogo)) // Aula 19.1b
 	mux.Handle("POST "+protocol.ShieldPath, a.machineAuth(a.shieldAgent))                     // Atende+ Shield (docs/shield.md)
 	// Painel (Aula 7.2).
