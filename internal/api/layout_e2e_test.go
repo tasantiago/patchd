@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Com PATCHD_LAYOUT_NAVEGADOR apontando o scripts/e2e/layout-navegador.js, o Chromium abre as
@@ -54,10 +55,25 @@ func TestLayoutComNomesLongos(t *testing.T) {
 		MachineID: maq.MachineID, Hostname: longo, OS: "Windows 11 Pro", State: "faltando", Pending: 1, PendingUnit: "atualizações",
 		Reasons: []string{longo}, LastSeenAt: agora, EvaluatedAt: agora}}}
 	src.itens[maq.MachineID] = []protocol.PendingItem{{ID: longo, Severity: "high", Installed: longo[:60], FixedIn: longo[:60], Note: longo}}
-	paginas := []string{"/painel/", "/painel/maquinas/" + maq.MachineID, "/painel/inventario", "/painel/descoberta", "/painel/jobs"}
+	// Mais dados com o nome longo: um evento de auditoria e um token de registro.
+	_ = st.RecordAudit(ctx, store.AuditEvent{At: agora, Username: "thyago", Source: "local", Action: "job.criar", Target: longo, Detail: longo + " " + longo, Remote: "192.0.2.1"})
+	_, h2 := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, h2, longo[:120], time.Now().Add(time.Hour), 5)
+	m := "/painel/maquinas/" + maq.MachineID
+	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
+		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados",
+		"/painel/inventario/acesso-remoto", "/painel/buscar?q=PREDIOTESTE", "/painel/patch", "/painel/campanhas", "/painel/autoatendimento",
+		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
+		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
+		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
+		"/painel/descoberta", "/painel/jobs"}
 	args := append([]string{script, srv.URL, sessaoAdmin}, paginas...)
-	if d := os.Getenv("PATCHD_LAYOUT_FOTO"); d != "" { // a foto da página da máquina, para olhar
-		args = []string{d, srv.URL, sessaoAdmin, paginas[1]}
+	if d := os.Getenv("PATCHD_LAYOUT_FOTO"); d != "" { // a foto de uma página (a da máquina, sem PATCHD_LAYOUT_FOTO_CAMINHO), para olhar
+		c := paginas[1]
+		if v := os.Getenv("PATCHD_LAYOUT_FOTO_CAMINHO"); v != "" {
+			c = v
+		}
+		args = []string{d, srv.URL, sessaoAdmin, c}
 	}
 	out, err := exec.CommandContext(ctx, "node", args...).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
 	if err != nil {
