@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -29,5 +30,29 @@ func TestNotaDaPoliticaDoShieldEmCaracteres(t *testing.T) {
 	}
 	if _, err := st.SaveShieldPolicy(ctx, p, strings.Repeat("ç", 201), "admin"); err == nil {
 		t.Error("nota de 201 caracteres: aceita")
+	}
+}
+
+// O motivo da exceção do Apple Business conta em caracteres, como o formulário (minlength 3,
+// maxlength 400): 400 com acento passam; 401 não.
+func TestMotivoDaExcecaoAppleEmCaracteres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO apple_business_integrations (id, configuration) VALUES (1, '{}') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO apple_business_devices (id, org_id, serial, observation) VALUES ('dev-texto', 'org-texto', 'C02TESTE', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	ate := time.Now().Add(24 * time.Hour)
+	if err := st.SetAppleException(ctx, "dev-texto", strings.Repeat("ç", 400), &ate, "thyago"); err != nil {
+		t.Fatalf("motivo de 400 caracteres com acento: %v", err)
+	}
+	if err := st.SetAppleException(ctx, "dev-texto", strings.Repeat("ç", 401), &ate, "thyago"); err == nil {
+		t.Error("motivo de 401 caracteres: aceito")
 	}
 }

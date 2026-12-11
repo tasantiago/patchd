@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 )
@@ -34,7 +35,8 @@ func (p *Postgres) AppleDeviceHistory(ctx context.Context, id string, limit int)
 func (p *Postgres) SetAppleException(ctx context.Context, id, reason string, until *time.Time, by string) error {
 	var exception *ab.Exception
 	if until != nil {
-		if len(strings.TrimSpace(reason)) < 3 || len(reason) > 400 || !until.After(time.Now()) || time.Until(*until) > 90*24*time.Hour {
+		if utf8.RuneCountInString(strings.TrimSpace(reason)) < 3 || utf8.RuneCountInString(reason) > 400 || // em caracteres, como o formulário
+			!until.After(time.Now()) || time.Until(*until) > 90*24*time.Hour {
 			return errors.New("informe um motivo e uma validade futura de até 90 dias")
 		}
 		exception = &ab.Exception{Reason: reason, By: by, Until: *until}
