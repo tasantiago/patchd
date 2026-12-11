@@ -263,6 +263,13 @@ func (c *Client) SelfServiceRequest(ctx context.Context, r protocol.SelfServiceR
 	return out, err
 }
 
+// SelfServiceSuggest manda a sugestão de programa do usuário.
+func (c *Client) SelfServiceSuggest(ctx context.Context, sug protocol.SelfServiceSuggestion) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceSuggestPath, sug, &out)
+	return out, err
+}
+
 // SelfServiceLogo baixa o logotipo do painel (Aula 19.1b), até limit bytes. Quem chama confere
 // o SHA-256 e a imagem.
 func (c *Client) SelfServiceLogo(ctx context.Context, limit int64) ([]byte, error) {

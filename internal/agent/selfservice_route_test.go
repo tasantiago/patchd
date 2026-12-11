@@ -86,6 +86,9 @@ func TestCentralPeloRele(t *testing.T) {
 	if !route.ViaRelay() {
 		t.Fatal("não passou ao relé")
 	}
+	if _, err := a.SelfServiceSuggest(ctx, protocol.SelfServiceSuggestion{Name: "Editor"}); err != nil {
+		t.Fatalf("sugestão pelo relé: %v", err)
+	}
 	b, err := a.SelfServiceLogo(ctx, 1<<10)
 	if err != nil || string(b) != "logo" {
 		t.Fatalf("logotipo: %q %v", b, err)

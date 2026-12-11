@@ -65,6 +65,24 @@ func TestSelfServiceLinhaDeComando(t *testing.T) {
 	if rc, _, _ := roda("request", "-action", "reiniciar", "-at", "6 da tarde"); rc != exitConfig {
 		t.Errorf("hora inválida: %d", rc)
 	}
+	// A sugestão de programa: -name obrigatório; a recusada (repetida) sai com erro.
+	if rc, _, _ := roda("suggest", "-detail", "para os fluxos"); rc != exitConfig {
+		t.Errorf("suggest sem -name: %d", rc)
+	}
+	resp = localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceSuggested, SuggestionID: 3, Message: "Sugestão enviada"}}
+	if rc, out, _ := roda("suggest", "-name", "Editor de Diagramas", "-detail", "para os fluxos"); rc != 0 || got.Op != localapi.OpSuggest ||
+		got.Name != "Editor de Diagramas" || got.Detail != "para os fluxos" || !strings.Contains(out, "sugerida: Sugestão enviada") {
+		t.Errorf("suggest: %d %q %+v", rc, out, got)
+	}
+	resp = localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceRefused, Message: "Você já sugeriu"}}
+	if rc, _, _ := roda("suggest", "-name", "Editor de Diagramas"); rc != exitRuntime {
+		t.Errorf("sugestão repetida: %d", rc)
+	}
+	resp = localapi.Response{OK: true, Catalog: &protocol.SelfServiceCatalog{Suggestions: []protocol.SelfServiceSuggestionView{
+		{ID: 3, Name: "Editor de Diagramas", State: protocol.SuggestionRefused, Note: "Já temos outro"}}}}
+	if rc, out, _ := roda("catalog"); rc != 0 || !strings.Contains(out, "sugestão 3 · Editor de Diagramas · recusado · resposta da TI: Já temos outro") {
+		t.Errorf("catalog com sugestão: %d %q", rc, out)
+	}
 	if rc, _, _ := roda("apagar"); rc != exitConfig {
 		t.Errorf("comando desconhecido: %d", rc)
 	}

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,7 +40,8 @@ const (
 	OpLogo                  = "logo"    // Aula 19.1b: o logotipo do painel, para a Central
 	OpStandardization       = "standardization"
 	OpStandardizationReport = "standardization_report"
-	OpShield                = "shield" // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
+	OpShield                = "shield"  // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
+	OpSuggest               = "suggest" // sugerir à TI um programa que não está na loja
 )
 
 // Códigos de erro do canal (Response.Code).
@@ -66,6 +68,9 @@ type Request struct {
 	At *time.Time `json:"at,omitempty"`
 	// Close: "Fechar o programa e instalar" (atualizar e instalar).
 	Close bool `json:"close,omitempty"`
+	// Name e Detail: no "suggest", o nome do programa e para que o usuário precisa.
+	Name   string `json:"name,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // Response é a resposta do agente: uma linha de JSON, e a conexão termina.
@@ -201,6 +206,11 @@ type ShieldBackend interface {
 type StandardizationBackend interface {
 	Standardization(context.Context, protocol.SelfServiceUser) (protocol.StandardizationPlan, error)
 	StandardizationReport(context.Context, protocol.SelfServiceUser, protocol.StandardizationResult) error
+}
+
+// SuggestBackend é o caminho da sugestão de programa (o agente; agentes de teste podem não ter).
+type SuggestBackend interface {
+	SelfServiceSuggest(ctx context.Context, sug protocol.SelfServiceSuggestion) (protocol.SelfServiceResponse, error)
 }
 
 // LogoBackend (Aula 19.1b): o servidor que entrega o logotipo do painel. Opcional: um
@@ -437,6 +447,33 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		if res.Status == protocol.SelfServiceCreated && s.OnCreated != nil {
 			s.OnCreated()
 		}
+		return Response{OK: true, Account: id.Account, Result: &res}
+	case OpSuggest:
+		backend, ok := s.Backend.(SuggestBackend)
+		if !ok {
+			return fail(CodeOff, "Sugestões indisponíveis neste agente.")
+		}
+		sug := protocol.SelfServiceSuggestion{SelfServiceUser: u}
+		sug.Name, sug.Detail = protocol.CleanSuggestion(req.Name, req.Detail)
+		if err := sug.Check(); err != nil {
+			return fail(CodeInvalid, err.Error())
+		}
+		if wait, ok := s.allow("s:"+id.Account, RequestLimit, RequestWindow); !ok {
+			s.Logger.Warn("autoatendimento: limite de sugestões", "account", id.Account)
+			return limited(wait)
+		}
+		res, err := backend.SelfServiceSuggest(ctx, sug)
+		var re *agent.RejectedError
+		if errors.As(err, &re) && re.Status == http.StatusNotFound {
+			return fail(CodeServer, "o servidor ainda não recebe sugestões de programa; avise o suporte")
+		}
+		if errors.As(err, &re) && re.Code == "invalid_suggestion" {
+			return fail(CodeInvalid, re.Message)
+		}
+		if err != nil {
+			return s.backendError("sugestão", err)
+		}
+		s.Logger.Info("autoatendimento: sugestão", "account", id.Account, "status", res.Status, "sugestao", res.SuggestionID)
 		return Response{OK: true, Account: id.Account, Result: &res}
 	default:
 		return fail(CodeInvalid, fmt.Sprintf("operação desconhecida %q", req.Op))
