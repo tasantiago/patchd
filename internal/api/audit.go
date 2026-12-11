@@ -162,6 +162,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"tela.abrir", "Tela remota pedida"},
 	{"tela.encerrar", "Tela remota encerrada"},
 	{"tela.supervisao_encerrar", "Tela remota de outro admin encerrada (supervisão)"},
+	{"vizinhos.varrer", "Varredura da rede de uma máquina (vizinhos)"},
 	// Integridade da trilha (migração 0097).
 	{"auditoria.conferir", "Integridade da auditoria conferida"},
 	// As que ficaram sem rótulo (a trilha mostrava a chave crua); o teste das ações confere.

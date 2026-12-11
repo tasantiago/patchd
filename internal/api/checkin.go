@@ -70,6 +70,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.Relay = a.relayInfo()   // docs/rele.md: o relé, para quando estiver fora da rede
 	resp.DesktopShortcuts = a.desktopShortcuts()
 	resp.RemoteAccess = a.remoteAccess() // docs/acesso-remoto.md: o servidor RustDesk
+	resp.Neighbors = a.neighborsOn()     // docs/vizinhos.md: a tabela ARP do agente
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.
 		delivered, err := a.store.DeliverJobs(r.Context(), id, a.now())

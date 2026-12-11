@@ -2397,6 +2397,16 @@ parte deste fluxo.
 Um aviso: a varredura abre conexões TCP para toda a faixa. Avise a equipe de rede antes de
 varrer sub-redes grandes, para a sondagem não ser confundida com um ataque pelo IDS/IPS.
 
+### Vizinhos vistos pelos agentes
+
+A descoberta acima é feita pelo servidor e só alcança as redes que a VM enxerga. Com
+**Configuração › Parâmetros › Agentes › Vizinhos na rede** ligado, cada agente também manda as
+máquinas que vê em volta (a tabela ARP dele, sondada em 445, 3389, 5986 e 22), e esta página
+ganha o cartão **Vizinhos vistos pelos agentes**: as que ainda não têm o agente, por rede, com
+os comandos de instalação. Cada rede tem **Incluir a faixa na descoberta** (para a instalação
+automática pelo servidor) e **Varrer a rede** (o job `vizinhos`, que a página de cada máquina
+também oferece). Detalhes em [docs/vizinhos.md](vizinhos.md).
+
 ### Acompanhar e diagnosticar a descoberta
 
 A página se atualiza a cada três segundos enquanto houver execução neste processo do servidor.

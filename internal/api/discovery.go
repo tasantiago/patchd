@@ -175,7 +175,8 @@ type discoveryView struct {
 	Installs                       []discoveryInstallRow
 	pageBase
 	Ranges    []rangeRow
-	Hosts     []hostRow // só os sem agente
+	Neighbors *neighborsView // os vizinhos vistos pelos agentes (neighbors.go)
+	Hosts     []hostRow      // só os sem agente
 	WithAgent int
 	Alive     int
 	Runs      []runRow
@@ -217,6 +218,11 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		MaxRanges: descoberta.MaxRanges, PublicURL: a.publicURL != ""}
 	q := r.URL.Query()
 	discoveryFlash(q, &v.pageBase)
+	if q.Has("vizinhos") {
+		neighborsFlash(q.Get("vizinhos"), &v.pageBase)
+	} else if strings.HasPrefix(q.Get("erro"), "vizinhos-") {
+		neighborsFlash(q.Get("erro"), &v.pageBase)
+	}
 	var configErr error
 	v.Config, configErr = a.discoveryConfig(r.Context())
 	if configErr != nil {
@@ -240,6 +246,14 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	for _, d := range ranges {
 		v.Ranges = append(v.Ranges, rangeRow{ID: d.ID, Spec: d.Spec, Note: d.Note, By: d.CreatedBy, Enabled: d.Enabled,
 			Created: a.stamp(d.CreatedAt)})
+	}
+	specs := make([]string, 0, len(ranges))
+	for _, d := range ranges {
+		specs = append(specs, d.Spec)
+	}
+	if v.Neighbors, err = a.neighborsView(r.Context(), specs); err != nil {
+		a.internalError(w, r, "ler os vizinhos", err)
+		return
 	}
 
 	hosts, err := a.store.DiscoveryHosts(r.Context())
@@ -516,6 +530,7 @@ func (a *api) runScan(ctx context.Context, specs []descoberta.Spec, by string) {
 type networkIndex struct {
 	byIP   map[string]string // IP → ID da máquina
 	byName map[string]string // hostname (minúsculo, primeiro rótulo) → ID
+	byMAC  map[string]string // MAC das placas (aa:bb:..., minúsculo) → ID (os vizinhos, docs/vizinhos.md)
 }
 
 // knownNetwork monta o índice a partir do inventário: os IPs de cada interface e o endereço
@@ -525,13 +540,16 @@ func (a *api) knownNetwork(ctx context.Context) (networkIndex, error) {
 	if err != nil {
 		return networkIndex{}, err
 	}
-	idx := networkIndex{byIP: map[string]string{}, byName: map[string]string{}}
+	idx := networkIndex{byIP: map[string]string{}, byName: map[string]string{}, byMAC: map[string]string{}}
 	for _, m := range list {
 		if m.CheckinAddr != "" {
 			idx.byIP[m.CheckinAddr] = m.ID
 		}
 		if st := m.State; st != nil {
 			for _, n := range st.Interfaces {
+				if mac := strings.ToLower(n.MAC); mac != "" && !n.LocalMAC {
+					idx.byMAC[mac] = m.ID
+				}
 				for _, a := range append(append([]string{}, n.IPv4...), n.IPv6...) {
 					if p, err := netip.ParsePrefix(a); err == nil {
 						idx.byIP[p.Addr().String()] = m.ID

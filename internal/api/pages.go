@@ -294,6 +294,7 @@ type machineView struct {
 	VisionOne                 *machineVisionOne // o que o Trend Vision One sabe da máquina (visionone.go)
 	Remote                    *remoteView       // acesso remoto pelo RustDesk (remoteaccess.go)
 	Screen                    *screenCard       // a Tela remota do patchd (screen.go)
+	Neighbors                 *neighborsCard    // os vizinhos na rede (neighbors.go)
 	MergedRecords, MergedBIOS int
 	pageBase
 	D                                    protocol.ComplianceDetail
@@ -566,6 +567,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.Screen, err = a.screenView(r, id, d.OS, v.Admin); err != nil {
 			a.internalError(w, r, "ler a tela remota", err)
+			return
+		}
+		if v.Neighbors, err = a.neighborsMachineCard(r.Context(), id, v.Admin); err != nil {
+			a.internalError(w, r, "ler os vizinhos", err)
 			return
 		}
 	}
@@ -1526,6 +1531,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{template "visionone-machine" .VisionOne}}
 {{template "acesso-remoto" .Remote}}
 {{template "tela-remota" .Screen}}
+{{template "vizinhos-maquina" .Neighbors}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">
@@ -2385,6 +2391,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">Nenhum host sem agente na última varredura.{{if not .LastRun}} Cadastre uma faixa e clique em Varrer agora.{{end}}</p>{{end}}</div>
 
+{{template "vizinhos" .Neighbors}}
 {{if .Runs}}<div class="card"><div class="card-cab"><h2>Últimas varreduras</h2></div>
 <div class="tabela"><table><thead><tr><th>Quando</th><th>Por</th><th>Endereços</th><th>Com portas abertas</th><th>Sem agente</th><th>Diagnóstico</th></tr></thead>
 <tbody>{{range .Runs}}<tr><td>{{.When}}</td><td>{{.By}}</td><td>{{.Scanned}}{{if .Partial}} <span class="muted">(parcial)</span>{{end}}</td><td>{{.Alive}}</td><td>{{.SemAg}}</td><td>{{if .Note}}{{.Note}}{{else}}Concluída{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
