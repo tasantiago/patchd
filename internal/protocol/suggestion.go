@@ -26,6 +26,10 @@ const (
 	MaxSuggestionsShown = 10
 	// MaxOpenSuggestions: quantas sugestões sem resposta final o mesmo usuário pode ter.
 	MaxOpenSuggestions = 5
+	// MaxOpenSuggestionsPerMachine: quantas sem resposta final vêm da mesma máquina, de todas as
+	// contas. A conta é a que o agente declara: com a credencial de uma máquina roubada, contas
+	// inventadas teriam cada uma as suas 5; o teto por máquina segura a enxurrada.
+	MaxOpenSuggestionsPerMachine = 20
 )
 
 // Estados da sugestão.

@@ -787,8 +787,10 @@ mesmo tempo.
   da conta: o usuário vê as dele de qualquer computador, em Meus pedidos › **Minhas sugestões**,
   com a situação (enviada, em avaliação, aceita, recusada) e a resposta da TI.
 - Limites: a mesma sugestão (o mesmo nome) de quem ainda espera resposta não grava de novo;
-  cada conta tem no máximo 5 sugestões sem resposta final; o canal local do agente aceita
-  até 5 envios em 10 minutos por conta (o mesmo limite dos pedidos).
+  cada conta tem no máximo 5 sugestões sem resposta final, e cada máquina 20 (de todas as
+  contas: a conta é a que o agente declara, e o teto segura uma credencial de máquina roubada
+  inventando contas); o canal local do agente aceita até 5 envios em 10 minutos por conta (o
+  mesmo limite dos pedidos).
 - A TI vê em Automação › Autoatendimento, cartão **Sugestões de programa** (os dois perfis
   veem; só o admin responde). O cartão "Sugestões novas" conta as que ninguém respondeu, e
   elas entram no número do menu "Pedidos de software". Respostas: **Vamos avaliar** (a

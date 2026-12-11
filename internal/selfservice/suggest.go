@@ -49,6 +49,20 @@ func (s *Service) Suggest(ctx context.Context, machineID string, sug protocol.Se
 		return refuse("sugestões demais sem resposta",
 			fmt.Sprintf("Você já tem %d sugestões esperando a equipe de TI. Quando ela responder, você pode sugerir outras.", open))
 	}
+	all, err := s.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, Limit: 2000})
+	if err != nil {
+		return SuggestOutcome{}, err
+	}
+	fromMachine := 0
+	for _, m := range all {
+		if m.MachineID == machineID {
+			fromMachine++
+		}
+	}
+	if fromMachine >= protocol.MaxOpenSuggestionsPerMachine {
+		return refuse(fmt.Sprintf("sugestões demais sem resposta vindas desta máquina (%d)", fromMachine),
+			"Este computador já mandou muitas sugestões que a equipe de TI ainda não respondeu. Tente de novo depois que ela responder.")
+	}
 	id, err := s.Store.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: machineID, Account: sug.Account,
 		Name: sug.Name, Detail: sug.Detail})
 	if err != nil {

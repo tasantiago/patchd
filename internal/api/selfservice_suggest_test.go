@@ -122,6 +122,23 @@ func TestSugestaoDeProgramaPeloAgente(t *testing.T) {
 		t.Errorf("do caio: %+v", l)
 	}
 
+	// O teto por máquina: contas diferentes (a conta é a que o agente declara) não passam dele.
+	abertas := 0
+	l, _ := st.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, Limit: 500})
+	for _, x := range l {
+		if x.MachineID == maq.MachineID {
+			abertas++
+		}
+	}
+	for i := abertas; i < protocol.MaxOpenSuggestionsPerMachine; i++ {
+		if _, resp := sugere(fmt.Sprintf(`EXEMPLO\conta%d`, i), "Programa X", ""); resp.Status != protocol.SelfServiceSuggested {
+			t.Fatalf("sugestão %d da máquina: %+v", i, resp)
+		}
+	}
+	if _, resp := sugere(`EXEMPLO\conta-nova`, "Programa X", ""); resp.Status != protocol.SelfServiceRefused || !strings.Contains(resp.Message, "Este computador") {
+		t.Errorf("acima do teto da máquina: %+v", resp)
+	}
+
 	// Sem o autoatendimento (sem as regras de terceiros): 503.
 	h2, st2, _ := ambientePaginas(t)
 	tok2, hash2 := identity.NewSecret(identity.EnrollmentPrefix)
