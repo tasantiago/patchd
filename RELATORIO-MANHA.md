@@ -14,7 +14,7 @@ O relatório tem quatro partes, da mais nova para a mais antiga:
 
 ## O RustDesk saiu do patchd
 
-Pedido: *"Remover totalmente o rustdesk já que está sendo implementado o acesso remoto"*. O
+Commit `fddd0d0`. Pedido: *"Remover totalmente o rustdesk já que está sendo implementado o acesso remoto"*. O
 acesso remoto do patchd passa a ser só a **Tela remota**. As duas perguntas que fiz ficaram sem
 resposta (a sessão reiniciou), então segui o caminho mais seguro:
 
