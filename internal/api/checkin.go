@@ -103,6 +103,16 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 			st.Neighbors = valid
 		}
 	}
+	// As outras partes opcionais, do mesmo jeito: o RustDesk e os serviços em execução com
+	// defeito saem sozinhos, e a rede, os discos e os usuários ficam.
+	if st != nil && st.RemoteAccess != nil && st.RemoteAccess.Check() != nil {
+		a.logger.Warn("estado do RustDesk descartado", "machine_id", id, "reason", st.RemoteAccess.Check().Error(), "request_id", RequestID(r.Context()))
+		st.RemoteAccess = nil
+	}
+	if st != nil && st.Services != nil && st.Services.Check() != nil {
+		a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
+		st.Services = nil
+	}
 	if st != nil {
 		if err := st.Check(); err != nil {
 			a.logger.Warn("estado da máquina descartado", "machine_id", id, "reason", err.Error(),

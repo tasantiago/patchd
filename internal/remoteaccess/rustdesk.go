@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -456,8 +457,16 @@ func clip(s string) string {
 		}
 		return r
 	}, s)
-	if r := []rune(s); len(r) > 200 {
-		return string(r[:199]) + "…"
+	// O limite do servidor é em bytes (256, protocol.maxStateText): um texto de 200 letras
+	// com acentos passaria disso, e o servidor descartaria o estado. Corta em 200 bytes,
+	// sem partir um caractere.
+	const maxBytes = 200
+	if len(s) <= maxBytes {
+		return s
 	}
-	return s
+	cut := maxBytes - len("…")
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }

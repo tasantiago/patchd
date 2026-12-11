@@ -186,3 +186,30 @@ func TestVizinhoInvalidoNaoDerrubaOEstado(t *testing.T) {
 		t.Error("o descarte não foi para o log")
 	}
 }
+
+// O RustDesk e os serviços com defeito saem sozinhos; a rede fica.
+func TestParteOpcionalInvalidaNaoDerrubaOEstado(t *testing.T) {
+	ctx := context.Background()
+	h, st, logs := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Second)
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+		Interfaces: []protocol.NetInterface{{Name: "eth0", IPv4: []string{"198.51.100.10/24"}, Up: true}}, Disks: []protocol.Disk{},
+		RemoteAccess: &protocol.RemoteAccessState{Error: strings.Repeat("ç", 200), CheckedAt: agora},
+		Services:     &protocol.RunningServices{Family: "plan9", Names: []string{"spooler"}}}})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d", r.Code)
+	}
+	hs, ok, _ := st.HostState(ctx, m.MachineID)
+	if !ok || hs.State == nil || len(hs.State.Interfaces) != 1 {
+		t.Fatalf("o estado sumiu por causa de uma parte opcional: %+v", hs)
+	}
+	if hs.State.RemoteAccess != nil || hs.State.Services != nil {
+		t.Fatalf("a parte inválida ficou: %+v %+v", hs.State.RemoteAccess, hs.State.Services)
+	}
+	if !strings.Contains(logs.String(), "estado do RustDesk descartado") || !strings.Contains(logs.String(), "lista de serviços descartada") {
+		t.Error("o descarte não foi para o log")
+	}
+}

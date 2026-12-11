@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -322,5 +323,22 @@ func TestRustDeskSemConfirmarASenha(t *testing.T) {
 	}
 	if f.senha != "segredo-aleatorio-x" || f.opts[optApprove] != approveClick || !r.until.IsZero() {
 		t.Fatalf("a senha sem confirmação ficou valendo: %q %+v %v", f.senha, f.opts, r.until)
+	}
+}
+
+// O erro cortado cabe no limite do servidor em bytes (256), mesmo com acentos, e não parte
+// um caractere.
+func TestErroCortadoCabeNoServidor(t *testing.T) {
+	longo := strings.Repeat("çã", 300) // só letras de 2 bytes: 200 letras seriam 400 bytes
+	c := clip(longo)
+	if len(c) > 200 || !utf8.ValidString(c) || !strings.HasSuffix(c, "…") {
+		t.Fatalf("%d bytes, válido %v: %q", len(c), utf8.ValidString(c), c)
+	}
+	st := protocol.RemoteAccessState{Error: c, CheckedAt: time.Now()}
+	if err := st.Check(); err != nil {
+		t.Fatalf("o servidor recusaria: %v", err)
+	}
+	if clip("curto") != "curto" {
+		t.Error("o curto mudou")
 	}
 }
