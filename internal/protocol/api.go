@@ -168,7 +168,7 @@ func CheckRelayAddr(addr string) error {
 		return errors.New("porta de 1 a 65535")
 	case host == "" || len(host) > 253:
 		return errors.New("falta o host")
-	case strings.ContainsAny(host, "/@?#% "):
+	case strings.ContainsAny(host, "/@?#% ") || strings.IndexFunc(host, unicode.IsControl) >= 0:
 		return errors.New("só o host e a porta, sem https:// nem caminho")
 	}
 	return nil

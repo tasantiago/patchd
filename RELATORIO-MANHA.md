@@ -84,6 +84,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `facc9bd` | S4 | **Sugestões por e-mail (opcional):** novo tipo de aviso `sugestoes`. Deixei **desligado por padrão** para não mudar a caixa de entrada de ninguém sem pedir; para ligar: Configuração › Parâmetros › Notificações › Avisos, marcar "sugestões de programa novas". O e-mail traz só o nome do programa e a conta (o texto livre do usuário fica no painel) e cada sugestão sai uma vez |
 | `04347d0` | S5 | **Sugestões também pelo terminal**, como a fila de pedidos: `patchd-server selfservice suggestions [-all]` e `patchd-server selfservice answer -id N -state avaliando\|adicionado\|recusado [-note "..."]`. O painel e o terminal usam a mesma regra (o mesmo serviço) |
 | `95d8a40` | B5j | **Testes que faltavam:** a ajuda das opções em português (os dois binários) e os itens de limpeza no Linux (cada ferramenta, a falta dela e a falha). Nenhum bug; só um rótulo: no Linux, "limpeza de componentes (DISM)" na verdade compacta o journal do systemd |
+| (este) | B5k | **Conferências do protocolo com teste:** as funções que conferem o que chega dos agentes e do painel estavam sem teste próprio. Um achado pequeno: o endereço do relé aceitava quebra de linha e tab; agora recusa. Conferi também que a "Minha Proteção" nunca manda à Central mais itens do que ela aceita (se mandasse, a aba sumiria) |
 
 ## Para ler primeiro: a caça a bugs de 11/12
 
