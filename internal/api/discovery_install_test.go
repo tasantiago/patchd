@@ -117,8 +117,13 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 						finished = false
 					}
 				}
+				// A auditoria é gravada logo depois do estado: espera as duas (no CI do macOS
+				// o teste chegou a ler entre uma e outra).
 				if finished {
-					break
+					events, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "descoberta.instalar"})
+					if len(events) > 0 {
+						break
+					}
 				}
 				if time.Now().After(deadline) {
 					t.Fatal("instalação não terminou")
