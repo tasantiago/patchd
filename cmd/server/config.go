@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/config"
@@ -279,7 +280,8 @@ func validateDatabaseURL(raw string) error {
 }
 
 // redactDatabaseURL devolve a URL do banco com a senha mascarada, para uso em logs.
-// Mascara tanto usuário:senha@ quanto o parâmetro ?password=.
+// Mascara usuário:senha@ e todo parâmetro com "password" no nome (?password=, e também o
+// ?sslpassword= da chave do certificado do cliente, que o libpq e o pgx aceitam).
 func redactDatabaseURL(raw string) string {
 	if raw == "" {
 		return ""
@@ -289,8 +291,14 @@ func redactDatabaseURL(raw string) string {
 		return "(URL inválida)"
 	}
 	q := u.Query()
-	if q.Has("password") {
-		q.Set("password", "xxxxx")
+	changed := false
+	for k := range q {
+		if strings.Contains(strings.ToLower(k), "password") {
+			q.Set(k, "xxxxx")
+			changed = true
+		}
+	}
+	if changed {
 		u.RawQuery = q.Encode()
 	}
 	return u.Redacted()
