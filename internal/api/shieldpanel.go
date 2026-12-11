@@ -1686,7 +1686,7 @@ var _ = template.Must(pages.New("shield-ranking").Parse(`<div class="card"><h2>G
 var _ = template.Must(pages.New("shield-excecoes").Parse(`<div class="card"><div class="card-cab"><h2>Exceções {{if .AllExc}}(todas){{else}}vigentes{{end}}</h2>{{if .AllExc}}<a href="/painel/shield?aba=excecoes">só as vigentes</a>{{else}}<a href="/painel/shield?aba=excecoes&amp;todas=1">ver todas</a>{{end}}</div>
 {{if .Exceptions}}<table><thead><tr><th>Máquina</th><th>Critério</th><th>Motivo</th><th>Vale até</th><th>Aprovada por</th><th>Situação</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
 {{range .Exceptions}}<tr><td><a href="/painel/maquinas/{{.MachineID}}">{{.Host}}</a></td><td>{{.Criterion}}</td><td>{{.Reason}}</td><td>{{.Expires}}</td><td>{{.By}} <span class="muted">({{.At}})</span></td><td>{{if .Revoked}}revogada {{.Revoked}}{{else if .Active}}vigente{{else}}vencida{{end}}</td>
-{{if $.Admin}}<td>{{if .Active}}<form class="linha" method="post" action="/painel/shield/excecoes/{{.ID}}/revogar"><button class="sec" type="submit">Revogar</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table>
+{{if $.Admin}}<td>{{if .Active}}<form class="linha" method="post" action="/painel/shield/excecoes/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table>
 {{else}}<p class="vazio">Nenhuma exceção{{if not .AllExc}} vigente{{end}}.</p>{{end}}
 <p class="muted">A exceção tira o critério da conta da máquina até a validade (o risco aceito pela TI, com motivo). Num critério obrigatório, ela impede o selo 100%: exceção não é prova.</p></div>
 {{if .Admin}}<div class="card"><h2>Nova exceção</h2><form class="formulario" method="post" action="/painel/shield/excecoes">

@@ -60,6 +60,14 @@ o passo de segurança com um RustDesk falso (fecha a janela, não mexe nas outra
 RustDesk só apaga o registro, recusado tenta de novo). **Não testado:** num Windows de verdade
 com o RustDesk.
 
+## Caça a bugs depois do RustDesk (noite de 11/12 até 12:00 de 12/12, UTC-4)
+
+Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
+
+| Commit | O que muda |
+|---|---|
+| (este) | **Botões que apagam sem a cor de perigo:** "Remover" a senha padrão da BIOS, "Revogar" uma exceção do Shield e "Remover exceção" no Apple Business usavam o estilo comum, e não o vermelho de ação destrutiva. Corrigidos, com um teste que lê os modelos e exige a classe em todo botão de aposentar, excluir, apagar, remover, revogar, zerar, encerrar e desligar (30 botões). O "Desligar" de uma faixa da descoberta fica comum, de propósito: é um liga/desliga, com o "Ligar" ao lado. Conferi também que não sobrou texto do RustDesk no painel nem nos docs |
+
 ## Para ler primeiro: a caça a bugs de 11/12
 
 Depois dos vizinhos, segui caçando bugs (a tabela de commits da terceira rodada tem os
