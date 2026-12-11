@@ -185,6 +185,15 @@ func TestTelaRemota(t *testing.T) {
 	if c := pagina(h, "POST", loc+"/clique", outroAdmin, url.Values{"t.x": {"1"}, "t.y": {"1"}}).Code; c != http.StatusNotFound {
 		t.Errorf("outro admin clicou: %d", c)
 	}
+	// Nem tecla, texto, rolagem ou encerrar: tudo passa pela conferência do dono da sessão.
+	for _, c := range []struct {
+		acao string
+		form url.Values
+	}{{"/tecla", url.Values{"tecla": {"enter"}}}, {"/texto", url.Values{"texto": {"olá"}}}, {"/rolar", url.Values{"rolar": {"1"}}}, {"/encerrar", url.Values{}}} {
+		if code := pagina(h, "POST", loc+c.acao, outroAdmin, c.form).Code; code != http.StatusNotFound {
+			t.Errorf("outro admin em %s: %d", c.acao, code)
+		}
+	}
 
 	// O agente: outra máquina não fala pela sessão; quadro sem JPEG ou com tamanho errado é recusado.
 	if c, _ := enviaTela(t, h, outra.Credential, sessao, protocol.ScreenStateActive, nil); c != http.StatusNotFound {
