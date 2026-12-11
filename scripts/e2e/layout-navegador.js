@@ -1,0 +1,56 @@
+// Conferência de layout com dados extremos (nomes longos sem espaço), chamada pelo
+// TestLayoutComNomesLongos quando PATCHD_LAYOUT_NAVEGADOR aponta este arquivo:
+//
+//   PATCHD_LAYOUT_NAVEGADOR=$PWD/scripts/e2e/layout-navegador.js go test ./internal/api -run TestLayoutComNomesLongos
+//
+// Precisa do Node e do Playwright com o Chromium. Abre cada página com o cookie do admin, na
+// largura de um celular e na de um monitor, e falha se a página inteira rolar de lado (o
+// conteúdo largo deve rolar dentro da própria tabela) ou se houver erro no console.
+const { chromium } = require('playwright');
+
+(async () => {
+  const [base, cookie, ...paths] = process.argv.slice(2);
+  if (!base || !cookie || paths.length === 0) {
+    console.error('uso: node layout-navegador.js URL_BASE COOKIE CAMINHO...');
+    process.exit(2);
+  }
+  const browser = await chromium.launch();
+  const problems = [];
+  try {
+    for (const width of [390, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      await context.addCookies([{ name: 'patchd_sessao', value: cookie, url: base }]);
+      const page = await context.newPage();
+      const errors = [];
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      page.on('pageerror', (e) => errors.push(String(e)));
+      for (const p of paths) {
+        const res = await page.goto(base + p);
+        if (!res || res.status() >= 400) { problems.push(`${width}px ${p}: HTTP ${res && res.status()}`); continue; }
+        const over = await page.evaluate(() => {
+          const d = document.documentElement;
+          if (d.scrollWidth <= d.clientWidth + 1) return null;
+          // O elemento mais largo que estoura, para a mensagem.
+          let worst = null;
+          for (const el of document.body.querySelectorAll('*')) {
+            const r = el.getBoundingClientRect();
+            if (r.right > d.clientWidth + 1 && (!worst || r.width > worst.w)) {
+              worst = { w: Math.round(r.width), tag: el.tagName.toLowerCase(), cls: el.className, text: (el.textContent || '').slice(0, 40) };
+            }
+          }
+          return { scroll: d.scrollWidth, client: d.clientWidth, worst };
+        });
+        if (over) problems.push(`${width}px ${p}: a página rola de lado (${over.scroll} > ${over.client}); mais largo: ${JSON.stringify(over.worst)}`);
+      }
+      if (errors.length) problems.push(`${width}px: erros no console: ${errors.join(' | ')}`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  if (problems.length) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
+  console.log(`ok: ${paths.length} página(s), 390 e 1280 px, sem rolagem lateral nem erro no console`);
+})().catch((e) => { console.error(e); process.exit(1); });

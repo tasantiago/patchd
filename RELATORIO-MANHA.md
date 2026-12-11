@@ -30,7 +30,7 @@ detalhes; o `PLANO.md`, linhas H1 a H27, tem também o que foi conferido sem ach
 4. **Windows Update pelo cache desistia** com mais de 64 arquivos (`25a4e97`).
 5. **Senha em log** (`5514a33`): o `?sslpassword=` da URL do banco aparecia no log.
 
-**Menores:** identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
+**Menores:** página da máquina rolando de lado com nome longo sem espaço (CSS), identidade recusada por um grupo de nome longo (`da58496`), relato de atalhos
 perdido por um caractere invisível (`175d60c`), slogan do Shield (`54a2427`), nome da Central
 que não vale como nome de arquivo (`43d082b`), mensagem apontando um parâmetro que não existe
 (`b8f3864`).
@@ -107,6 +107,7 @@ redes que o servidor não alcança, que a descoberta antiga, feita só pelo serv
 | `d5c72c2` | **Vizinhos e privacidade:** um notebook levado para casa (falando com o servidor pelo relé) mandava a tabela ARP da casa, e o painel listaria a TV, os celulares e o roteador da casa de alguém como "computadores sem agente". Isso é dado pessoal fora da instituição. Agora o agente não coleta nem varre fora da rede, e o servidor descarta os vizinhos que chegam pelo relé, também dos agentes anteriores. Decisão registrada no docs/vizinhos.md (D7). Testes que falham sem a correção |
 | `1f30f58` | **Complemento:** o pedido de varredura para uma máquina pelo relé ainda saía; o agente que já está na frota (sem a recusa do commit anterior) varreria a rede de casa. Agora o servidor recusa com mensagem, e o cartão da máquina mostra o motivo no lugar do botão. Teste que falha sem a correção |
 | `5514a33` | **Senha do banco no log:** a URL do banco no log "servidor iniciado" escondia a senha do usuário e o `?password=`, mas não o `?sslpassword=` (a senha da chave do certificado do cliente) nem o parâmetro escrito com outra caixa. Quem usasse esse parâmetro teria a senha no log. Agora todo parâmetro com "password" no nome sai mascarado. Junto, testes que faltavam no servidor e no agente (chaves de jobs do build, gravação de arquivo de root, uso errado do repo-cache). Teste que falha sem a correção |
+| (este) | **Painel com nomes longos:** uma máquina com nome (ou conta de usuário, ou ponto de montagem) longo e sem espaço fazia a página da máquina inteira rolar de lado, no celular e no monitor. Corrigido no CSS. Conferência nova no Chromium (`scripts/e2e/layout-navegador.js`, ligada por `PATCHD_LAYOUT_NAVEGADOR`) em cinco páginas, 390 e 1280 px. Também um teste que abre toda página do painel com máquinas vazias, sem registro, sem nome e inexistentes: nenhuma dá erro 500 |
 
 ## Decisões que tomei sem perguntar
 
