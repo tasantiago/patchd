@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/identity"
@@ -78,7 +79,7 @@ func (a *api) discoveryCredentialAction(w http.ResponseWriter, r *http.Request, 
 	username := strings.TrimSpace(r.PostFormValue("usuario"))
 	password := r.PostFormValue("senha")
 	enabled := r.PostFormValue("automatico") == "on"
-	if username == "" || len(username) > 256 || strings.ContainsAny(username, "\x00\r\n") || len(password) > 1024 ||
+	if username == "" || utf8.RuneCountInString(username) > 256 || strings.ContainsAny(username, "\x00\r\n") || len(password) > 1024 ||
 		(password == "" && len(c.Password) == 0) || (password == "" && username != c.Username && len(c.Password) > 0) {
 		http.Error(w, "Informe usuário e senha ao trocar a conta.", http.StatusUnprocessableEntity)
 		return
