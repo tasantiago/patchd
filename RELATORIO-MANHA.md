@@ -60,7 +60,7 @@ redes que o servidor não alcança, que a descoberta antiga, feita só pelo serv
 | `367abf7` | **Conferido, sem bug:** o mesmo problema no inventário. Um programa com nome enorme (10 KB), de várias linhas ou com caracteres de controle não derruba o inventário: o servidor guarda o relatório e os outros programas continuam lá. Teste novo e FuzzSaveInventory 90 s com PG, sem achados |
 | `175d60c` | **Mais um do mesmo tipo, nos atalhos padronizados:** o detalhe do erro de um atalho tirava só as quebras de linha. Uma tabulação, um byte inválido ou um caractere invisível no texto do erro fazia o relato falhar na conferência, e o agente desistia de mandar o relato inteiro (o painel ficava sem o resultado de todos os atalhos). Agora o detalhe é limpo antes. Teste que falha sem a correção |
 | `da58496` | **Mais um do mesmo tipo, na identidade do usuário:** um grupo do Windows com nome de mais de 256 bytes (um nome longo com acentos) fazia o servidor recusar a identidade inteira, e o app do usuário e o Shield paravam para aquela pessoa. Agora o agente deixa só esse grupo de fora. Como os grupos só **liberam** ofertas, tirar um é o lado seguro. Teste novo |
-| (este) | Teste instável no CI do macOS (`TestDiscoveryAutomaticInstall`, "auditoria: 0", no run do 4713b08): lia a auditoria entre a gravação do estado e a da auditoria. O teste agora espera as duas; o código do servidor não mudou |
+| `73ae54b` | Teste instável no CI do macOS (`TestDiscoveryAutomaticInstall`, "auditoria: 0", no run do 4713b08): lia a auditoria entre a gravação do estado e a da auditoria. O teste agora espera as duas; o código do servidor não mudou |
 
 ## Decisões que tomei sem perguntar
 
