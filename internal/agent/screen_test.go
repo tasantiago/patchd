@@ -69,3 +69,20 @@ func TestClienteDaTela(t *testing.T) {
 		t.Fatalf("404: %v", err)
 	}
 }
+
+// A varredura da rede roda uma vez por ciclo, mesmo com dois pedidos, e o resultado vai para
+// os dois.
+func TestRunNeighbors(t *testing.T) {
+	a := &Agent{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	a.defaults()
+	n := 0
+	a.NeighborsJob = func(context.Context) (string, error) { n++; return "253 endereço(s) sondado(s)", nil }
+	out := a.runNeighbors(context.Background(), []int64{7, 8})
+	if n != 1 || len(out) != 2 || out[1].ID != 8 || out[0].Result.Status != protocol.JobResultOK || !strings.Contains(out[1].Result.Detail, "253") {
+		t.Fatalf("%d %+v", n, out)
+	}
+	a.NeighborsJob = func(context.Context) (string, error) { return "", errors.New("sem rede IPv4") }
+	if out := a.runNeighbors(context.Background(), []int64{9}); out[0].Result.Status != protocol.JobResultFailed {
+		t.Fatalf("falha: %+v", out)
+	}
+}

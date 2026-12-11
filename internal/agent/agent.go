@@ -135,6 +135,11 @@ type Agent struct {
 	// com o sim, mantém a sessão em segundo plano. nil: o agente recusa (fora do Windows, ou
 	// instalado com -no-tela).
 	ScreenJob func(ctx context.Context, p jobs.ScreenParams) (string, error)
+	// NeighborsOn recebe o liga/desliga dos vizinhos do check-in (docs/vizinhos.md). nil: o
+	// agente não manda vizinhos.
+	NeighborsOn func(ctx context.Context, on bool)
+	// NeighborsJob executa o job vizinhos (a varredura da rede da máquina). nil: recusa.
+	NeighborsJob func(ctx context.Context) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
 	// precisa ser o Route.Wrap para o relé valer.
 	Route *Route
@@ -460,6 +465,13 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		state.PendingJobResults = append(state.PendingJobResults, a.runRemoteAccess(ctx, accepted.remotes)...)
 		a.saveStateOrLog(state)
 	}
+	// Vizinhos (docs/vizinhos.md): a varredura da rede; o resultado vai no estado do próximo
+	// check-in, que vem logo.
+	if len(accepted.neighbors) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runNeighbors(ctx, accepted.neighbors)...)
+		a.saveStateOrLog(state)
+		a.wakeFor(ReasonNeighbors)
+	}
 	// Tela remota: logo, porque o admin está olhando a página esperando.
 	if len(accepted.screens) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runScreens(ctx, accepted.screens)...)
@@ -569,6 +581,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	}
 	// Acesso remoto: o RustDesk aponta para o servidor anunciado, com aprovação na tela; o
 	// resultado (e o ID) vai no estado do próximo check-in.
+	if a.NeighborsOn != nil {
+		a.NeighborsOn(ctx, resp.Neighbors)
+	}
 	if a.RemoteAccess != nil {
 		a.RemoteAccess(ctx, resp.RemoteAccess)
 	}

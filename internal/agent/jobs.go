@@ -32,6 +32,8 @@ type acceptedJobs struct {
 	remotes []acceptedRemote
 	// screens: a Tela remota (docs/tela-remota.md).
 	screens []acceptedScreen
+	// neighbors: a varredura da rede da máquina (docs/vizinhos.md): o ID de cada job.
+	neighbors []int64
 	// Perguntas ao parque: respondidas na hora, o resultado sai antes da busca.
 	queries []acceptedQuery
 	// Limpeza de temporários.
@@ -236,6 +238,15 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Warn("job aceito: acesso remoto sem aprovação na tela", "job_id", j.ID, "acao", p.Action, "ate", p.Until)
 			acc.remotes = append(acc.remotes, acceptedRemote{id: j.ID, p: p})
+		case jobs.TypeNeighbors:
+			if a.NeighborsJob == nil {
+				why := "este agente não varre a rede (agente anterior)"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: varrer a rede da máquina (vizinhos)", "job_id", j.ID)
+			acc.neighbors = append(acc.neighbors, j.ID)
 		case jobs.TypeScreen:
 			p, _ := jobs.ParseScreenParams(j.Params) // o Verify já conferiu
 			if a.ScreenJob == nil {
@@ -543,6 +554,23 @@ func (a *Agent) runRemoteAccess(ctx context.Context, list []acceptedRemote) (out
 			a.Logger.Warn("acesso remoto sem aprovação", "job_id", j.id, "acao", j.p.Action, "detail", detail)
 		}
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// runNeighbors executa os jobs vizinhos: a varredura da rede da máquina (uma vez só, mesmo
+// com dois pedidos no mesmo ciclo).
+func (a *Agent) runNeighbors(ctx context.Context, ids []int64) (out []PendingJobResult) {
+	detail, err := a.NeighborsJob(ctx)
+	status := protocol.JobResultOK
+	if err != nil {
+		status, detail = protocol.JobResultFailed, err.Error()
+		a.Logger.Error("vizinhos: a varredura falhou", "error", detail)
+	} else {
+		a.Logger.Warn("vizinhos: rede varrida", "detail", detail)
+	}
+	for _, id := range ids {
+		out = append(out, PendingJobResult{ID: id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}
 	return out
 }

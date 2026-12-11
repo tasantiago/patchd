@@ -32,6 +32,7 @@ import (
 	"github.com/tasantiago/patchd/internal/scriptexec"
 	"github.com/tasantiago/patchd/internal/sensor"
 	"github.com/tasantiago/patchd/internal/shortcuts"
+	"github.com/tasantiago/patchd/internal/vizinhos"
 	"github.com/tasantiago/patchd/internal/wol"
 )
 
@@ -147,6 +148,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	boxPriv, boxKey := machineBox(logger, opts.DataDir)        // Aula 21.3: a caixa desta máquina
 	biosPW := biosRunner(logger, boxPriv, cred.MachineID)      // Aula 21.5: nil fora do Windows ou sem a caixa
 	rustDesk := remoteaccess.New(opts.DataDir, route.ViaRelay) // docs/acesso-remoto.md: nil fora do Windows
+	// Vizinhos (docs/vizinhos.md): a tabela ARP e a varredura da rede, em todo sistema; o
+	// servidor liga e desliga no check-in.
+	neighbors := vizinhos.New()
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -182,6 +186,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.BIOSLegacy = biosPW != nil && biosLegacy() // seção 11: o marcador do .bat tem a senha em uso
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
 			s.RemoteAccess = rustDesk.State()            // docs/acesso-remoto.md: o RustDesk desta máquina (nil: nada a informar)
+			s.Neighbors = neighbors.Report()             // docs/vizinhos.md: quem está em volta (nil: desligado)
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -376,6 +381,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
 	}
+	ag.NeighborsOn = func(_ context.Context, on bool) { neighbors.SetEnabled(ctx, on) }
+	ag.NeighborsJob = neighbors.Sweep
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityNeighbors)
 	// Tela remota (docs/tela-remota.md): só no Windows, sempre com a pergunta a quem está na
 	// máquina; com -no-tela, o agente não anuncia e recusa.
 	if !opts.NoScreen {
