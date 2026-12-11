@@ -104,14 +104,29 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 		}
 	}
 	// As outras partes opcionais, do mesmo jeito: o RustDesk e os serviços em execução com
-	// defeito saem sozinhos, e a rede, os discos e os usuários ficam.
-	if st != nil && st.RemoteAccess != nil && st.RemoteAccess.Check() != nil {
-		a.logger.Warn("estado do RustDesk descartado", "machine_id", id, "reason", st.RemoteAccess.Check().Error(), "request_id", RequestID(r.Context()))
-		st.RemoteAccess = nil
-	}
-	if st != nil && st.Services != nil && st.Services.Check() != nil {
-		a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
-		st.Services = nil
+	// defeito não derrubam a rede, os discos e os usuários. A parte com defeito fica com a
+	// última versão boa que o servidor tem (um estado ruim não apaga o anterior).
+	badRA := st != nil && st.RemoteAccess != nil && st.RemoteAccess.Check() != nil
+	badSvc := st != nil && st.Services != nil && st.Services.Check() != nil
+	if badRA || badSvc {
+		var prev *protocol.MachineState
+		if hs, ok, err := a.store.HostState(r.Context(), id); err == nil && ok {
+			prev = hs.State
+		}
+		if badRA {
+			a.logger.Warn("estado do RustDesk descartado", "machine_id", id, "reason", st.RemoteAccess.Check().Error(), "request_id", RequestID(r.Context()))
+			st.RemoteAccess = nil
+			if prev != nil {
+				st.RemoteAccess = prev.RemoteAccess
+			}
+		}
+		if badSvc {
+			a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
+			st.Services = nil
+			if prev != nil {
+				st.Services = prev.Services
+			}
+		}
 	}
 	if st != nil {
 		if err := st.Check(); err != nil {

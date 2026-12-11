@@ -138,7 +138,8 @@ func TestAcessoRemotoPeloRustDesk(t *testing.T) {
 		t.Errorf("link: esperava %s", link)
 	}
 
-	// Estado inválido do agente (ID com espaço): o servidor descarta o estado inteiro.
+	// Estado inválido do agente (ID com espaço): o servidor fica com o RustDesk anterior (e
+	// grava o resto do estado novo).
 	checkin([]string{protocol.CapabilityRemoteAccess}, &protocol.RemoteAccessState{Installed: true, Configured: true, ID: "12 34",
 		Server: "rd.exemplo.local", CheckedAt: agora})
 	if !strings.Contains(resumo(sessaoAdmin, ""), "<code>123 456 789</code>") {
