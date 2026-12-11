@@ -185,6 +185,15 @@ func (a *api) neighborsSweepAction(w http.ResponseWriter, r *http.Request, s pan
 		back("erro=vizinhos-agente")
 		return
 	}
+	// Pelo relé, a máquina está fora da rede (em casa, num hotel): a rede em volta dela não é da
+	// instituição. O agente novo recusa sozinho; o anterior varreria (docs/vizinhos.md, D7).
+	if relay, err := a.store.CheckinRelay(r.Context(), id); err != nil {
+		a.internalError(w, r, "ler por onde a máquina fala", err)
+		return
+	} else if relay != nil && *relay {
+		back("erro=vizinhos-fora-da-rede")
+		return
+	}
 	if open, err := a.openJob(r.Context(), id, jobs.TypeNeighbors); err != nil {
 		a.internalError(w, r, "conferir pedidos em aberto", err)
 		return
@@ -218,6 +227,8 @@ func neighborsFlash(q string, b *pageBase) {
 		b.Error = "O agente dessa máquina ainda não varre a rede: atualize o agente."
 	case "vizinhos-indisponivel":
 		b.Error = "A máquina não está disponível para pedidos (aposentada)."
+	case "vizinhos-fora-da-rede":
+		b.Error = "A máquina está fora da rede (fala com o servidor pelo relé): a rede em volta dela não é da instituição, e a varredura não sai. Peça a uma máquina que esteja na rede."
 	}
 }
 
@@ -249,11 +260,17 @@ func (a *api) neighborsMachineCard(ctx context.Context, id string, admin bool) (
 	if err != nil {
 		return nil, err
 	}
+	relay, err := a.store.CheckinRelay(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case a.jobKey == nil:
 		v.Why = "o servidor está sem a chave de jobs"
 	case !slices.Contains(caps, protocol.CapabilityNeighbors):
 		v.Why = "o agente desta máquina ainda não varre a rede (atualize o agente)"
+	case relay != nil && *relay:
+		v.Why = "a máquina está fora da rede (fala com o servidor pelo relé): a rede em volta dela não é da instituição"
 	default:
 		v.CanSweep = true
 	}

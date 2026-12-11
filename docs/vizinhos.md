@@ -58,7 +58,7 @@ E para instalar:
 | D4 | **O agente não instala em outra máquina** | Isso exigiria a senha de administrador em cada estação. A instalação segue pelos caminhos que já existem: os comandos e a instalação automática pelo servidor |
 | D5 | **O agente não usa o pacote da descoberta do servidor** | Ele traria a biblioteca de WinRM para dentro do agente. A sondagem do agente é um pacote próprio, pequeno (`internal/vizinhos`) |
 | D6 | **Até 256 vizinhos por máquina**, só os da própria rede (IPv4) | O estado vai em todo check-in |
-| D7 | **Fora da rede, nada**: com o agente falando pelo relé (em casa, num hotel), ele não lê a tabela ARP, não varre e esquece o que leu; o servidor também descarta os vizinhos de um check-in que chega pelo relé (vale para o agente anterior) | A rede em volta não é da instituição: seriam a TV, os celulares e o roteador da casa de alguém (dado pessoal, LGPD), e a lista do painel se encheria de aparelhos que não são computadores do parque |
+| D7 | **Fora da rede, nada**: com o agente falando pelo relé (em casa, num hotel), ele não lê a tabela ARP, não varre e esquece o que leu; o servidor também descarta os vizinhos de um check-in que chega pelo relé e recusa o pedido de varredura para uma máquina cujo último check-in veio pelo relé (os dois valem para o agente anterior) | A rede em volta não é da instituição: seriam a TV, os celulares e o roteador da casa de alguém (dado pessoal, LGPD), e a lista do painel se encheria de aparelhos que não são computadores do parque |
 
 ## 5. Limites
 

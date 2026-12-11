@@ -126,6 +126,18 @@ func TestVizinhos(t *testing.T) {
 	if r := varrer(sessaoTeste, a.MachineID); r.StatusCode != http.StatusForbidden {
 		t.Errorf("leitura varreu: %d", r.StatusCode)
 	}
+	// Pelo relé (fora da rede): recusada no servidor, que vale também para o agente anterior.
+	_ = st.SetCheckinRelay(ctx, a.MachineID, true)
+	if l := varrer(sessaoAdmin, a.MachineID).Header.Get("Location"); !strings.Contains(l, "erro=vizinhos-fora-da-rede") {
+		t.Errorf("máquina pelo relé: %s", l)
+	}
+	if b := pagina(h, "GET", "/painel/maquinas/"+a.MachineID, sessaoAdmin, nil).Body.String(); strings.Contains(b, "Varrer a rede desta máquina") || !strings.Contains(b, "fora da rede") {
+		t.Error("o cartão da máquina pelo relé oferece a varredura")
+	}
+	if b := pagina(h, "GET", "/painel/descoberta?erro=vizinhos-fora-da-rede", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "fora da rede") {
+		t.Error("o aviso da máquina fora da rede")
+	}
+	_ = st.SetCheckinRelay(ctx, a.MachineID, false)
 	for range 2 {
 		if l := varrer(sessaoAdmin, a.MachineID).Header.Get("Location"); !strings.Contains(l, "vizinhos=varrendo") {
 			t.Fatalf("varrer: %s", l)
