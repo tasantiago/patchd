@@ -77,9 +77,9 @@ func TestVizinhos(t *testing.T) {
 	checkin(b, caps, estado([]protocol.NetInterface{{Name: "eth0", MAC: "aa:aa:aa:aa:aa:0b", IPv4: []string{"198.51.100.21/24"}, Up: true}}, nil))
 	checkin(c, []string{protocol.CapabilityJobs}, estado([]protocol.NetInterface{}, nil))
 	viz := []protocol.Neighbor{
-		{IP: "198.51.100.21", Source: protocol.NeighborARP, SeenAt: agora},                                 // B, pelo IP
-		{IP: "198.51.100.22", MAC: "aa:aa:aa:aa:aa:0b", Source: protocol.NeighborARP, SeenAt: agora},       // B, pelo MAC
-		{IP: "198.51.100.23", Name: "vm.exemplo.local", Source: protocol.NeighborARP, SeenAt: agora},       // o inventário "vm", pelo nome
+		{IP: "198.51.100.21", Source: protocol.NeighborARP, SeenAt: agora},                           // B, pelo IP
+		{IP: "198.51.100.22", MAC: "aa:aa:aa:aa:aa:0b", Source: protocol.NeighborARP, SeenAt: agora}, // B, pelo MAC
+		{IP: "198.51.100.23", Name: "vm.exemplo.local", Source: protocol.NeighborARP, SeenAt: agora}, // o inventário "vm", pelo nome
 		{IP: "198.51.100.30", MAC: "aa:aa:aa:aa:aa:30", Name: "pc-sala-12.exemplo.local", Ports: []int{445, 3389}, Source: protocol.NeighborSweep, SeenAt: agora},
 		{IP: "198.51.100.40", MAC: "aa:aa:aa:aa:aa:40", Source: protocol.NeighborARP, SeenAt: agora},
 		{IP: "203.0.113.50", Ports: []int{22}, Source: protocol.NeighborARP, SeenAt: agora},
@@ -211,5 +211,26 @@ func TestParteOpcionalInvalidaNaoDerrubaOEstado(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "estado do RustDesk descartado") || !strings.Contains(logs.String(), "lista de serviços descartada") {
 		t.Error("o descarte não foi para o log")
+	}
+}
+
+// O agente anterior mandava o erro da coleta sem cortar (várias linhas, longo): o servidor
+// normaliza e grava o estado, em vez de descartá-lo inteiro.
+func TestEstadoDoAgenteAnteriorComErroLongo(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Second)
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-anterior", SentAt: agora, State: &protocol.MachineState{CollectedAt: agora,
+		Interfaces: []protocol.NetInterface{{Name: "eth0", IPv4: []string{"198.51.100.10/24"}, Up: true}}, Disks: []protocol.Disk{},
+		Errors: []string{"discos: o comando falhou:\nlinha 2 da saída\n" + strings.Repeat("ção", 150)}}})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d", r.Code)
+	}
+	hs, ok, _ := st.HostState(ctx, m.MachineID)
+	if !ok || hs.State == nil || len(hs.State.Interfaces) != 1 || len(hs.State.Errors) != 1 || strings.Contains(hs.State.Errors[0], "\n") {
+		t.Fatalf("o estado do agente anterior: %+v", hs.State)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/machinebox"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // MachineState é o estado volátil da máquina (Aula 12.1): interfaces de rede e espaço em
@@ -124,6 +125,8 @@ const (
 	MaxStateUsers      = 32
 	MaxStateErrors     = 16
 	maxStateText       = 256
+	// MaxStateText: o maior texto de um campo do estado, em bytes (o agente corta nisso).
+	MaxStateText = maxStateText
 )
 
 // IsLocalMAC diz se o MAC é administrado localmente.
@@ -311,4 +314,35 @@ func (s MachineState) HasAddr(addr string) bool {
 		}
 	}
 	return false
+}
+
+// NormalizeTexts deixa os textos do estado no que a conferência aceita: numa linha (controle
+// vira espaço) e com no máximo MaxStateText bytes, sem partir um caractere. O agente chama
+// antes de mandar, e o servidor antes de conferir (o agente anterior não cortava): uma
+// mensagem de erro com a saída de um comando (várias linhas), ou um nome longo com acentos,
+// fazia o servidor descartar o estado inteiro.
+func (s *MachineState) NormalizeTexts() {
+	for i := range s.Interfaces {
+		s.Interfaces[i].Name = oneLine(s.Interfaces[i].Name)
+	}
+	for i := range s.Disks {
+		d := &s.Disks[i]
+		d.Mount, d.FS, d.Device, d.Model, d.Bus = oneLine(d.Mount), oneLine(d.FS), oneLine(d.Device), oneLine(d.Model), oneLine(d.Bus)
+	}
+	for i := range s.Users {
+		s.Users[i].Account, s.Users[i].DisplayName = oneLine(s.Users[i].Account), oneLine(s.Users[i].DisplayName)
+	}
+	for i := range s.Errors {
+		s.Errors[i] = oneLine(s.Errors[i])
+	}
+}
+
+func oneLine(v string) string {
+	v = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, v)
+	return texto.Clip(v, MaxStateText)
 }

@@ -48,7 +48,9 @@ func TestVizinhosDePontaAPonta(t *testing.T) {
 		return []vizinhos.Entry{{IP: netip.MustParseAddr("198.51.100.30"), MAC: "aa:aa:aa:aa:aa:30"},
 			{IP: netip.MustParseAddr("198.51.100.40"), MAC: "aa:aa:aa:aa:aa:40"}}, nil
 	}
-	w.Dial = func(_ context.Context, ip netip.Addr, port int) bool { return ip.String() == "198.51.100.30" && port == 445 }
+	w.Dial = func(_ context.Context, ip netip.Addr, port int) bool {
+		return ip.String() == "198.51.100.30" && port == 445
+	}
 	w.Lookup = func(_ context.Context, ip netip.Addr) string {
 		if ip.String() == "198.51.100.30" {
 			return "pc-sala-12.exemplo.local."

@@ -66,6 +66,9 @@ func trim(s *protocol.MachineState) {
 	if len(s.Errors) > protocol.MaxStateErrors {
 		s.Errors = s.Errors[:protocol.MaxStateErrors]
 	}
+	// Os textos numa linha e no limite do servidor (uma mensagem de erro com a saída de um
+	// comando, ou um nome longo com acentos, faria o servidor descartar o estado inteiro).
+	s.NormalizeTexts()
 }
 
 // netIf é o que o Go diz de uma interface, já com os endereços: separado de net.Interface
