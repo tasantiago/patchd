@@ -63,3 +63,9 @@ func FuzzParametrosDaTela(f *testing.F) {
 		}
 	})
 }
+
+func TestTipoVizinhos(t *testing.T) {
+	if !KnownType(TypeNeighbors) || checkParams(Job{Type: TypeNeighbors}) != nil || checkParams(Job{Type: TypeNeighbors, Params: []byte(`{"faixa":"10.0.0.0/8"}`)}) == nil {
+		t.Fatal("o job vizinhos não leva parâmetros (a rede é a da máquina)")
+	}
+}

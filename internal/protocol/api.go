@@ -223,6 +223,9 @@ type CheckinResponse struct {
 	// RemoteAccess (remote.go): o servidor RustDesk que o cliente da máquina deve usar.
 	// Ausente: o servidor não tem o RustDesk configurado. Agente anterior: ignora o campo.
 	RemoteAccess *RemoteAccess `json:"remote_access,omitempty"`
+	// Neighbors (docs/vizinhos.md): o servidor quer os vizinhos que o agente vê (a tabela ARP,
+	// sondada em poucas portas). false/ausente: desligado; o agente não manda.
+	Neighbors bool `json:"neighbors,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

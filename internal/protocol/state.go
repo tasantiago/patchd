@@ -56,6 +56,9 @@ type MachineState struct {
 	// RemoteAccess (remote.go): o RustDesk desta máquina. Ausente: o servidor não anunciou o
 	// RustDesk, ou o agente é anterior.
 	RemoteAccess *RemoteAccessState `json:"remote_access,omitempty"`
+	// Neighbors (neighbors.go, docs/vizinhos.md): as máquinas em volta. Ausente: o servidor
+	// não pediu (desligado), ou o agente é anterior.
+	Neighbors []Neighbor `json:"neighbors,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).
@@ -147,6 +150,13 @@ func (s MachineState) Check() error {
 		return fmt.Errorf("%d erros (máximo %d)", len(s.Errors), MaxStateErrors)
 	case len(s.AllowedSigners) > MaxAllowedSigners:
 		return fmt.Errorf("%d organizações aceitas (máximo %d)", len(s.AllowedSigners), MaxAllowedSigners)
+	case len(s.Neighbors) > MaxNeighbors:
+		return fmt.Errorf("%d vizinhos (máximo %d)", len(s.Neighbors), MaxNeighbors)
+	}
+	for _, n := range s.Neighbors {
+		if err := n.Check(); err != nil {
+			return err
+		}
 	}
 	for _, l := range [][]string{s.JobKeys, s.ReleaseKeys} {
 		if len(l) > MaxKeyIDs {
