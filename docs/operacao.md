@@ -1215,8 +1215,10 @@ Windows tira da "Descrição do arquivo" do executável. Sem ela, aparecia o nom
 
 - **O nome é um parâmetro do painel**: Configuração › Parâmetros › Aparência › **Nome da
   Central de software** (`PATCHD_APP_NAME`, padrão "Central de software", de 1 a 40
-  caracteres). Vale no título dos avisos, no ícone perto do relógio (dica e menu) e no topo da
-  página da Central.
+  caracteres). Vale no título dos avisos, no ícone perto do relógio (dica e menu), no topo da
+  página da Central e no atalho dela na área de trabalho. Por causa do atalho, o painel recusa
+  o que não vale num nome de arquivo do Windows (`< > : " / \ | ? *` e ponto no fim); antes,
+  um nome assim deixava o atalho com o nome padrão, sem aviso.
 - **Como chega às máquinas**: a página da Central mostra o nome que vem na loja, na hora. O
   título dos avisos e a dica do ícone vêm da descrição do `patchd-app.exe`, gravada **no
   build**: o `deploy/agente.sh` lê o nome do servidor no ar (`patchd-server settings get

@@ -82,12 +82,17 @@ func settingDefs(look config.Lookup) []settings.Def {
 		// Aula 20.10: o nome da Central de software, que o agente grava na cópia dela (o título
 		// dos avisos do Windows vem da descrição do executável).
 		{Key: "PATCHD_APP_NAME", Group: "Aparência", Label: "Nome da Central de software", Default: protocol.DefaultAppName,
-			Help:   "No título dos avisos do Windows, no ícone perto do relógio e no topo da Central. De 1 a 40 caracteres.",
+			Help:   "No título dos avisos do Windows, no ícone perto do relógio, no topo da Central e no atalho dela na área de trabalho. De 1 a 40 caracteres que valham num nome de arquivo do Windows.",
 			Effect: "nas máquinas, na próxima vez que a Central consultar o agente (o título dos avisos, depois do próximo logon do usuário)",
 			Check: func(v string) (string, error) {
 				t, _ := panelTitle(v)
 				if err := protocol.CheckAppName(t); err != nil {
 					return "", err
+				}
+				// O nome também é o do atalho da Central na área de trabalho (Windows): um nome
+				// que não vale como nome de arquivo deixava o atalho com o nome padrão, sem aviso.
+				if !protocol.ValidDesktopName(t) {
+					return "", errors.New(`o nome também vira o atalho da Central na área de trabalho: sem < > : " / \ | ? * e sem ponto no fim`)
 				}
 				return t, nil
 			}},
