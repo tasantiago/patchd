@@ -164,7 +164,7 @@ sessão reiniciou); segui o caminho mais seguro, anotado abaixo.
 |---|---|---|
 | B1 | Restos do RustDesk depois da remoção (textos do painel, docs, ajuda) | **feito** (sem achados; só a análise histórica em tela-remota.md e os rótulos do histórico, de propósito) |
 | B2 | Botões de ação destrutiva com a classe "perigo", por teste estático nos modelos (30 botões) | **feito**: três sem a classe (remover a senha padrão da BIOS, revogar exceção do Shield, remover exceção do Apple Business), corrigidos; o "Desligar" de faixa da descoberta fica comum (liga/desliga reversível) |
-| B3 | Toda tabela do painel dentro de `<div class="tabela">` (para rolar no celular), por teste estático | a fazer |
+| B3 | Toda tabela do painel dentro de `<div class="tabela">` (para rolar no celular), por teste estático (127 tabelas) | **feito**: 16 fora da caixa (15 do Shield, 1 do Vision One), agora dentro; a de Prédios e andares já rolava na caixa própria dela (`location-table`), e o teste a aceita |
 | B4 | Tela remota, agora o único acesso remoto: revisão de segurança (limites, fim da sessão, auditoria, quem pode ver o quê) com testes | a fazer |
 | B5 | Cobertura dos pacotes do servidor que sobraram abaixo de 70% (lógica, não sistema) | a fazer |
 
