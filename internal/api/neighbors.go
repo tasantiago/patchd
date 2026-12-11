@@ -211,7 +211,7 @@ func neighborsFlash(q string, b *pageBase) {
 	case "varrendo":
 		b.Flash = "Varredura pedida: a máquina varre a rede dela no próximo contato (em segundos, com o canal em tempo real) e manda os vizinhos logo depois. Atualize a página em um minuto."
 	case "vizinhos-desligado":
-		b.Error = "Os vizinhos estão desligados (Configuração › Parâmetros › Descoberta)."
+		b.Error = "Os vizinhos estão desligados (Configuração › Parâmetros › Agentes › Vizinhos na rede)."
 	case "vizinhos-sem-chave":
 		b.Error = "O servidor está sem a chave de jobs: a varredura não sai."
 	case "vizinhos-agente":

@@ -16,7 +16,7 @@ import (
 // a máquina, ou, com a fonte reserva ligada, direto da Microsoft quando o WSUS não oferece
 // (selfServiceWinJob). O job nunca reinicia; o reinício continua sendo o da aba Reinício.
 
-// SelfServiceWindowsKey liga e desliga a seção (Configuração › Parâmetros › Autoatendimento).
+// SelfServiceWindowsKey liga e desliga a seção (Configuração › Parâmetros › Agentes).
 const SelfServiceWindowsKey = "PATCHD_SELFSERVICE_WINDOWS"
 
 // selfServiceWindowsOn: o parâmetro (sem o serviço de parâmetros, ligado).
