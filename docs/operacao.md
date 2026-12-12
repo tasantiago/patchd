@@ -2341,6 +2341,8 @@ Excel no Windows). Até 20 MB.
 - **Ligação pelo nome**: cada sequência de dígitos do nome da máquina, sem os zeros à esquerda,
   é comparada com o tombo, também sem os zeros. `EQ077001` é o tombo `77001`; o prefixo e o
   sufixo variam à vontade. Conta a sequência **inteira**: o tombo `1234` não liga `PC112345`.
+  O nome que o Windows inventa na instalação (`DESKTOP-4F7G2H1`, `LAPTOP-…`, `WIN-…`) não liga:
+  os dígitos dele são acaso (o `4` ligaria ao tombo 4 e levaria a máquina ao prédio daquele bem).
 - **Substituição**: cada envio troca a localização inteira, numa transação só. O tombo que saiu
   do arquivo some da tabela. Um arquivo sem nenhum tombo válido é recusado e não muda nada.
 - **Tombo repetido** no arquivo: vale a última linha. Linhas sem tombo numérico ficam de fora; a

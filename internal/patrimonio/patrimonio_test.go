@@ -103,3 +103,20 @@ func TestNormalize(t *testing.T) {
 		}
 	}
 }
+
+// Os nomes automáticos do Windows (DESKTOP- e LAPTOP- com 7 ou 8 caracteres aleatórios, WIN-
+// com 11) têm dígitos soltos ao acaso: "DESKTOP-4F7G2H1" ligava ao tombo 4 e levava a máquina
+// para o prédio daquele bem (campanhas por prédio, ranking do Shield). Esses nomes não ligam.
+func TestNomeAutomaticoDoWindowsNaoLiga(t *testing.T) {
+	bens := map[string]string{"4": "sala do bem 4", "7": "sala do bem 7", "1234567": "sala grande", "77001": "sala A"}
+	for _, host := range []string{"DESKTOP-4F7G2H1", "desktop-1234567", "LAPTOP-7K2M9Q1A", "WIN-4AB7CD2EF1G"} {
+		if v, ok := Match(host, bens); ok {
+			t.Errorf("%s ligado a %q", host, v)
+		}
+	}
+	for host, want := range map[string]string{"EQ077001": "sala A", "DESKTOP77001": "sala A", "PC-DESKTOP-77001": "sala A"} {
+		if v, ok := Match(host, bens); !ok || v != want {
+			t.Errorf("%s: %q %v, queria %q", host, v, ok, want)
+		}
+	}
+}
