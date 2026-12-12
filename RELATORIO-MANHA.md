@@ -187,6 +187,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `4e5c44b` | B5bg | **Filtro de alertas escondendo resultados:** a página de alertas pegava os 500 mais recentes e só depois filtrava pela medida; com muitos alertas de CPU, filtrar por disco não mostrava os de disco mais antigos. Agora o filtro vai para o banco |
 | `4acb557` | B5bh | **Relatório do Autoatendimento incompleto sem aviso:** com mais de 500 pedidos no período, os números contavam só os 500 mais recentes. Agora a página avisa e sugere um período menor |
 | `1c0cd51` | B5bi | **O mesmo nos alertas (90 dias):** a lista mostrava os 500 mais recentes sem dizer que havia mais. Agora avisa |
+| `3b2ec86` | D1 | **Dashboards ao vivo, peça 1:** o mostrador tipo gauge, desenhado no servidor (o painel não roda JavaScript), com as cores das faixas e o número em texto para leitor de tela |
 
 ### Decisões que ficaram para você (desta noite)
 
