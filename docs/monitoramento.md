@@ -121,6 +121,14 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   e o contador no menu; a aba **Desempenho** do equipamento com as curvas de 24 horas (por
   minuto) e de 7 e 90 dias (por hora), desenhadas no servidor em SVG (o painel continua sem
   JavaScript), e os alertas da máquina.
+- **Ao vivo** (`/painel/ao-vivo`): o parque agora, para acompanhar numa tela. Mostradores tipo
+  gauge (quantas máquinas falaram nos últimos 5 minutos, quantas estão em dia, CPU e memória
+  médias da amostra mais recente de cada máquina nos últimos 10 minutos, e quantas têm um volume
+  abaixo do limite de disco livre), os números de jobs, alertas, sessões da Tela remota e pedidos,
+  e os gráficos por minuto da última hora (máquinas mandando dados; CPU e memória médias) e por
+  hora das últimas 24 h (jobs concluídos e com falha). Sem JavaScript: a página se recarrega
+  sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
+  sem o menu. Um dado que não veio aparece como "—", nunca como zero.
 
 ## 6. Compatibilidade
 

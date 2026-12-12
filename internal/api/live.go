@@ -40,6 +40,7 @@ type liveView struct {
 	AsOf     string
 	Every    int
 	Paused   bool
+	TV       bool      // modo TV: sem o menu, mostradores maiores (uma tela da equipe)
 	Options  []liveOpt // os intervalos e o pausar
 	Gauges   []gauge
 	KPIs     []liveKPI
@@ -172,7 +173,11 @@ func liveCount(n int, ok bool) string {
 func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	now := a.now()
-	v := liveView{pageBase: a.base(r, "Ao vivo", "aovivo"), AsOf: a.stamp(now), Every: liveEvery[1], Paused: q.Get("pausa") == "1"}
+	v := liveView{pageBase: a.base(r, "Ao vivo", "aovivo"), AsOf: a.stamp(now), Every: liveEvery[1], Paused: q.Get("pausa") == "1", TV: q.Get("tv") == "1"}
+	tv := ""
+	if v.TV {
+		tv = "&tv=1"
+	}
 	if n, err := strconv.Atoi(q.Get("a")); err == nil {
 		for _, e := range liveEvery {
 			if n == e {
@@ -184,9 +189,9 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 		v.Refresh = v.Every
 	}
 	for _, e := range liveEvery {
-		v.Options = append(v.Options, liveOpt{Label: fmt.Sprintf("a cada %d s", e), Href: fmt.Sprintf("/painel/ao-vivo?a=%d", e), Active: !v.Paused && e == v.Every})
+		v.Options = append(v.Options, liveOpt{Label: fmt.Sprintf("a cada %d s", e), Href: fmt.Sprintf("/painel/ao-vivo?a=%d%s", e, tv), Active: !v.Paused && e == v.Every})
 	}
-	v.Options = append(v.Options, liveOpt{Label: "pausar", Href: fmt.Sprintf("/painel/ao-vivo?a=%d&pausa=1", v.Every), Active: v.Paused})
+	v.Options = append(v.Options, liveOpt{Label: "pausar", Href: fmt.Sprintf("/painel/ao-vivo?a=%d&pausa=1%s", v.Every, tv), Active: v.Paused})
 
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
@@ -208,15 +213,23 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	v.Machines = liveMachinesChart(d.series, d.fleet.Total, from, now, loc)
 	v.Perf = livePerfChart(d.series, from, now, loc)
 	v.Jobs = liveJobsChart(d.jobs, now, loc)
-	a.render(w, r, http.StatusOK, "ao-vivo", v)
+	page := "ao-vivo"
+	if v.TV {
+		page = "ao-vivo-tv"
+	}
+	a.render(w, r, http.StatusOK, page, v)
 }
 
-const liveTemplates = `
+var liveTemplates = `
 {{define "lc-eixos"}}{{range .Grid}}<line class="lc-grade" x1="44" x2="590" y1="{{.}}" y2="{{.}}"/>{{end}}{{range .YLabels}}<text class="lc-rot" x="{{.X}}" y="{{.Y}}" text-anchor="end">{{.Text}}</text>{{end}}{{range .XLabels}}<text class="lc-rot" x="{{.X}}" y="{{.Y}}" text-anchor="middle">{{.Text}}</text>{{end}}{{end}}
-{{define "ao-vivo"}}{{template "topo" .}}
-<div class="aovivo">
-<div class="dash-cab"><div><p class="dash-eyebrow">Monitoramento</p><h1>Ao vivo</h1><p class="muted">O parque agora. {{if .Paused}}Recarga pausada.{{else}}A página se atualiza sozinha a cada {{.Every}} segundos.{{end}}</p></div>
-<div class="dash-atualizacao"><span class="muted">Lido em {{.AsOf}}</span><nav class="abas aovivo-recarga" aria-label="recarga da página">{{range .Options}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav></div></div>
+{{define "ao-vivo"}}{{template "topo" .}}{{template "ao-vivo-corpo" .}}{{template "fim"}}{{end}}
+{{define "ao-vivo-tv"}}<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ao vivo · {{.Brand}}</title>{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}` + faviconLink + `
+` + styleLink + `</head><body class="tv"><main id="conteudo">{{template "ao-vivo-corpo" .}}</main></body></html>{{end}}
+{{define "ao-vivo-corpo"}}<div class="aovivo{{if .TV}} aovivo-tv{{end}}">
+<div class="dash-cab"><div><p class="dash-eyebrow">{{if .TV}}{{.Brand}} · {{end}}Monitoramento</p><h1>Ao vivo</h1><p class="muted">O parque agora. {{if .Paused}}Recarga pausada.{{else}}A página se atualiza sozinha a cada {{.Every}} segundos.{{end}}</p></div>
+<div class="dash-atualizacao"><span class="muted">Lido em {{.AsOf}}</span><nav class="abas aovivo-recarga" aria-label="recarga da página">{{range .Options}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{if .TV}}<a class="btn" href="/painel/ao-vivo">sair do modo TV</a>{{else}}<a class="btn" href="/painel/ao-vivo?tv=1&amp;a={{.Every}}">modo TV</a>{{end}}</div></div>
 {{if .Issues}}<div class="aviso atencao" role="status"><strong>Parte dos dados não veio nesta leitura</strong><ul>{{range .Issues}}<li>{{.}}</li>{{end}}</ul><span>O que faltou aparece como —, sem assumir zero.</span></div>{{end}}
 <div class="card"><div class="aovivo-gauges">{{range .Gauges}}{{template "gauge" .}}{{end}}</div></div>
 <ul class="kpis aovivo-kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{.Color}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
@@ -227,8 +240,7 @@ const liveTemplates = `
 {{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
 <p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
 <details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}
-</div>
-{{template "fim"}}{{end}}
+</div>{{end}}
 `
 
 const liveCSS = `
@@ -236,7 +248,7 @@ const liveCSS = `
 .aovivo-recarga{margin:0}
 .aovivo-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem}.aovivo-grade section{min-width:0}
-svg.lc{width:100%;height:auto;display:block}
+svg.lc{width:100%;height:auto;max-height:250px;display:block}
 .lc .lc-grade{stroke:#eef0f3;stroke-width:1}.lc .lc-rot{font-size:11px;fill:var(--muted)}
 .lc .lc-linha{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
 .lc .s1,.lc-legenda .s1::before{stroke:var(--azul);background:var(--azul)}.lc .s2,.lc-legenda .s2::before{stroke:var(--laranja);background:var(--laranja)}
@@ -244,6 +256,7 @@ svg.lc{width:100%;height:auto;display:block}
 .lc-legenda{display:flex;flex-wrap:wrap;gap:1rem;font-size:.8rem;color:var(--muted);margin:.4rem 0 0}
 .lc-legenda span::before{content:"";display:inline-block;width:.75rem;height:.75rem;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
 .lc-legenda .lb-ok::before{background:var(--verde-ok)}.lc-legenda .lb-falha::before{background:var(--vermelho)}
+body.tv main{padding:1.25rem 2rem}.aovivo-tv .gauge svg{max-width:300px}.aovivo-tv .g-valor{font-size:18px}.aovivo-tv .gauge figcaption{font-size:1.05rem}
 @media(max-width:1000px){.aovivo-gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.aovivo-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.aovivo-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.aovivo-grade{grid-template-columns:1fr}}
 `

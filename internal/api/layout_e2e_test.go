@@ -13,6 +13,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -72,6 +73,23 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	if r := envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, b); r.Code != http.StatusOK {
 		t.Fatalf("check-in: %d", r.Code)
 	}
+	// Desempenho da última meia hora e jobs terminados (os gráficos de Ao vivo com dados).
+	var amostras []protocol.PerfSample
+	for i := 30; i >= 1; i-- {
+		amostras = append(amostras, protocol.PerfSample{At: agora.Truncate(time.Minute).Add(-time.Duration(i) * time.Minute),
+			CPU: float64(20 + (i*7)%60), Mem: float64(45 + (i*3)%30), Disks: map[string]float64{"C:": 8}})
+	}
+	b, _ = json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: agora, Perf: amostras})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", maq.Credential, b); r.Code != http.StatusOK {
+		t.Fatalf("check-in com desempenho: %d", r.Code)
+	}
+	for i, state := range []string{jobs.StateDone, jobs.StateDone, jobs.StateFailed, jobs.StateDone} {
+		id, _ := st.NextJobID(ctx)
+		if err := st.CreateJob(ctx, store.NewJob{ID: id, MachineID: maq.MachineID, Type: "rescan", CreatedBy: "teste", NotAfter: agora.Add(time.Hour),
+			Signed: protocol.SignedJob{Payload: `{"id":1,"type":"rescan"}`, Signature: "s"}}); err == nil {
+			_, _ = st.FinishJob(ctx, id, state, "", agora.Add(-time.Duration(i*3)*time.Hour))
+		}
+	}
 	src.fleet = protocol.ComplianceFleet{EvaluatedAt: agora, Counts: map[string]int{"faltando": 1}, Machines: []protocol.ComplianceStatus{{
 		MachineID: maq.MachineID, Hostname: longo, OS: "Windows 11 Pro", State: "faltando", Pending: 1, PendingUnit: "atualizações",
 		Reasons: []string{longo}, LastSeenAt: agora, EvaluatedAt: agora}}}
@@ -90,7 +108,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
-		"/painel/descoberta", "/painel/jobs"}
+		"/painel/descoberta", "/painel/jobs", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1"}
 	return srv, paginas
 }
 

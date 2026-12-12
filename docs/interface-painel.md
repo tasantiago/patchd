@@ -19,6 +19,7 @@ anteriores continuam funcionando, inclusive favoritos e links de relatórios.
 | Entrada | O que encontrar |
 | --- | --- |
 | Computadores | Situação do parque, inventário de equipamentos e programas, e aposentadas. As três opções aparecem ao entrar nessa área. |
+| Ao vivo | O parque agora: mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos) e gráficos da última hora e das últimas 24 h. A página se recarrega sozinha a cada 15, 30 ou 60 segundos, ou fica pausada; o **modo TV** (`/painel/ao-vivo?tv=1`) tira o menu, para uma tela da equipe. |
 | Atualizações | Visão geral, sistema operacional e programas de terceiros nas abas da própria página. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |
 | Execuções | A lista de tarefas enviadas aos agentes, antes chamada Jobs; o endereço continua `/painel/jobs`. |

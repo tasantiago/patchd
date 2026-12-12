@@ -50,3 +50,22 @@ func TestGraficosAoVivo(t *testing.T) {
 		t.Errorf("sem jobs: %+v", e)
 	}
 }
+
+// O meio do eixo das contagens é inteiro: com topo 3, o 1,5 aparecia como "2" (e com topo 1,
+// o 0,5 aparecia como "1", repetido).
+func TestEixoDasContagens(t *testing.T) {
+	for v, want := range map[float64]float64{0: 2, 1: 2, 2: 2, 3: 4, 4: 4, 7.2: 8, 1999: 2000} {
+		if got := lcCountTop(v); got != want {
+			t.Errorf("topo de %v: %v, queria %v", v, got, want)
+		}
+	}
+	now := time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC)
+	c := liveMachinesChart([]store.LivePerfPoint{{At: now.Add(-time.Minute), Machines: 1}}, 3, now.Add(-time.Hour), now, time.UTC)
+	if len(c.YLabels) != 3 || c.YLabels[1].Text != "2" || c.YLabels[2].Text != "4" {
+		t.Errorf("rótulos: %+v", c.YLabels)
+	}
+	j := liveJobsChart([]store.LiveJobsHour{{Hour: now.Truncate(time.Hour), Done: 1}}, now, time.UTC)
+	if j.YLabels[1].Text == j.YLabels[2].Text {
+		t.Errorf("rótulo repetido: %+v", j.YLabels)
+	}
+}

@@ -89,6 +89,16 @@ func lcTimeLabels(from, to time.Time, step time.Duration, layout string, loc *ti
 	return out
 }
 
+// lcCountTop: o topo do eixo de uma contagem: inteiro, par e pelo menos 2, para a marca do meio
+// ser um número inteiro (com topo 3, o meio 1,5 aparecia como "2", fora do lugar).
+func lcCountTop(v float64) float64 {
+	n := math.Max(2, math.Ceil(v))
+	if int(n)%2 == 1 {
+		n++
+	}
+	return n
+}
+
 func lcValueLabels(top float64, format func(float64) string) ([]lcLabel, []int) {
 	var labels []lcLabel
 	var grid []int
@@ -103,10 +113,11 @@ func lcValueLabels(top float64, format func(float64) string) ([]lcLabel, []int) 
 // liveMachinesChart: quantas máquinas mandaram amostra a cada minuto da última hora.
 func liveMachinesChart(ser []store.LivePerfPoint, total int, from, to time.Time, loc *time.Location) liveLine {
 	c := liveLine{Title: "Máquinas mandando dados, por minuto (última hora)"}
-	top := float64(max(total, 1))
+	top := float64(total)
 	for _, p := range ser {
 		top = math.Max(top, float64(p.Machines))
 	}
+	top = lcCountTop(top)
 	pts := make([]lcPoint, 0, len(ser))
 	for _, p := range ser {
 		pts = append(pts, lcPoint{p.At, float64(p.Machines)})
@@ -183,13 +194,14 @@ func liveJobsChart(hours []store.LiveJobsHour, now time.Time, loc *time.Location
 		top = max(top, h.Done+h.Failed)
 		done, failed = done+h.Done, failed+h.Failed
 	}
+	ftop := lcCountTop(float64(top))
 	slot := float64(lcR-lcL) / lcBarSlots
 	for i := 0; i < lcBarSlots; i++ {
 		t := start.Add(time.Duration(i) * time.Hour)
 		h := by[t]
 		x := lcL + int(math.Round(float64(i)*slot)) + 1
-		dh := lcB - lcY(float64(h.Done), float64(top))
-		fh := lcB - lcY(float64(h.Done+h.Failed), float64(top)) - dh
+		dh := lcB - lcY(float64(h.Done), ftop)
+		fh := lcB - lcY(float64(h.Done+h.Failed), ftop) - dh
 		label := t.In(loc).Format("15h")
 		c.Bars = append(c.Bars, liveBar{X: x, W: max(int(slot)-2, 1), DoneY: lcB - dh, DoneH: dh, FailY: lcB - dh - fh, FailH: fh,
 			Title: label + ": " + strconv.Itoa(h.Done) + " concluídos, " + strconv.Itoa(h.Failed) + " com falha"})
@@ -200,7 +212,7 @@ func liveJobsChart(hours []store.LiveJobsHour, now time.Time, loc *time.Location
 			c.XLabels = append(c.XLabels, lcLabel{X: x + int(slot/2), Y: lcAxisY, Text: label})
 		}
 	}
-	c.YLabels, c.Grid = lcValueLabels(float64(top), func(v float64) string { return strconv.Itoa(int(math.Round(v))) })
+	c.YLabels, c.Grid = lcValueLabels(ftop, func(v float64) string { return strconv.Itoa(int(math.Round(v))) })
 	c.Empty = done+failed == 0
 	c.Aria = c.Title + ": " + strconv.Itoa(done) + " concluídos e " + strconv.Itoa(failed) + " com falha"
 	return c

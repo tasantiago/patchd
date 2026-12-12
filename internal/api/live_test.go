@@ -65,3 +65,21 @@ func TestPaginaAoVivo(t *testing.T) {
 		t.Errorf("sem sessão: %d", r.Code)
 	}
 }
+
+// Modo TV: a mesma página sem o menu (uma tela da equipe), com a recarga, e os links mantendo
+// o modo.
+func TestPaginaAoVivoModoTV(t *testing.T) {
+	h, _, _ := ambientePaginas(t)
+	b := pagina(h, "GET", "/painel/ao-vivo?tv=1&a=60", sessaoTeste, nil).Body.String()
+	for _, quer := range []string{`<body class="tv">`, `content="60"`, `href="/painel/ao-vivo?a=15&amp;tv=1"`, "sair do modo TV", `class="aovivo aovivo-tv"`, `class="gauge `} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("modo TV sem %q", quer)
+		}
+	}
+	if strings.Contains(b, `aria-label="menu lateral"`) || strings.Contains(b, "style=") {
+		t.Error("modo TV com o menu ou com estilo inline")
+	}
+	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); !strings.Contains(b, `href="/painel/ao-vivo?tv=1&amp;a=30">modo TV</a>`) {
+		t.Error("a página normal sem o link do modo TV")
+	}
+}
