@@ -22,8 +22,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **196** commits de trabalho (mais 111 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 73, docs 48, test 39, feat 33, perf 3.
+- **198** commits de trabalho (mais 112 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 74, docs 49, test 39, feat 33, perf 3.
 
 ## Por fase
 
@@ -278,3 +278,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `09a5cca` | 12/12 18:04 | docs: relatório final com a mesclagem da PR #36 |
 | `5aa46c0` | 12/12 18:09 | perf(store): medida mais recente de cada máquina pela chave, sem ordenar a janela (B9h) |
 | `8536f9f` | 12/12 18:09 | docs: relatório final atualizado para a entrega |
+| `6fa755c` | 12/12 18:16 | docs: relatório final com a mesclagem da PR #37 |
+| `b6d50a2` | 12/12 18:19 | fix(painel): nome longo não esconde as colunas das tabelas do Ao vivo (B9i) |
