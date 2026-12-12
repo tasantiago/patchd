@@ -16,11 +16,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `c3e1cab` | 12/12 17:08 | Agente: CPU com o contador que volta não vira 0% falso (#32) |
 | `9ed7ad8` | 12/12 17:26 | Ao vivo: alertas abertos agora (e o Personalizar guardando os ocultos) (#33) |
 | `eeec1a3` | 12/12 17:39 | Ao vivo: os jobs que acabaram de terminar (#34) |
+| `98af4be` | 12/12 17:52 | Máquina: mostradores do agora e recarga na aba Desempenho (#35) |
 
 ## Em números
 
-- **189** commits de trabalho (mais 109 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 72, docs 43, test 39, feat 33, perf 2.
+- **190** commits de trabalho (mais 109 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 72, docs 44, test 39, feat 33, perf 2.
 
 ## Por fase
 
@@ -268,3 +269,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `34fdfc7` | 12/12 17:33 | docs: relatório final atualizado para a entrega |
 | `21f48cf` | 12/12 17:39 | docs: relatório final com a mesclagem da PR #34 |
 | `b232a23` | 12/12 17:45 | feat(painel): mostradores do agora na aba Desempenho da máquina (D12) |
+| `8c9d464` | 12/12 17:45 | docs: relatório final atualizado para a entrega |
