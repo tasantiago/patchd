@@ -422,16 +422,19 @@ func ClipAnswerItems(items []AnswerItem) ([]AnswerItem, bool) {
 		items = items[:MaxAnswerItems]
 	}
 	out := make([]AnswerItem, 0, len(items))
-	for _, it := range items {
-		it = AnswerItem{Key: clipField(it.Key, maxAnswerKey), Name: clipField(it.Name, maxAnswerName),
-			Version: clipField(it.Version, maxAnswerVersion), User: clipField(it.User, maxAnswerUser),
-			Source: clipField(it.Source, maxAnswerSource), Where: clipField(it.Where, maxAnswerWhere),
-			Note: clipField(it.Note, maxAnswerNote)}
+	for _, raw := range items {
+		it := AnswerItem{Key: clipField(raw.Key, maxAnswerKey), Name: clipField(raw.Name, maxAnswerName),
+			Version: clipField(raw.Version, maxAnswerVersion), User: clipField(raw.User, maxAnswerUser),
+			Source: clipField(raw.Source, maxAnswerSource), Where: clipField(raw.Where, maxAnswerWhere),
+			Note: clipField(raw.Note, maxAnswerNote)}
 		if it.Name == "" {
 			it.Name = it.Key
 		}
+		// A chave que falta sai do nome, cortada no limite da chave (100), não no do nome (150):
+		// o banco recusa a chave maior, e a gravação dos itens é uma só (a resposta inteira da
+		// máquina se perdia por um item sem chave com nome longo).
 		if it.Key == "" {
-			it.Key = it.Name
+			it.Key = clipField(raw.Name, maxAnswerKey)
 		}
 		if it.Key == "" {
 			continue

@@ -92,6 +92,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `c5647fa` | B5o | **Sugestão com texto colado:** um teste de entradas aleatórias (fuzzing) achou que um texto com quebras de linha de outro sistema (o "CR" solto) era recusado com "caractere de controle", mensagem que o usuário não entende. Agora essas quebras viram quebras normais, no texto do usuário e na resposta da TI |
 | `5904d4c` | B5p | **Texto de várias linhas recusado sem motivo no Apple Business:** o navegador conta cada quebra de linha como um caractere, mas envia como dois. Um motivo de exceção (até 400) ou uma descrição de Blueprint (até 4000) com várias linhas, que o formulário aceitava, chegava acima do limite e voltava recusado. Corrigido |
 | `11461cd` | B5q | **A ordem das versões é consistente:** um teste de entradas aleatórias conferiu que a comparação de versões (Debian/Ubuntu, Fedora/RHEL, semver e numérica) é transitiva, o que garante que "a mais nova" não muda conforme a ordem da lista. Nenhum bug; a única exceção é uma regra proposital do rpm (versão sem release vale para qualquer release) |
+| (este) | B5r | **Resposta de pergunta ao parque que sumia:** se um computador devolvesse um item sem identificador e com nome longo (mais de 100 caracteres), o banco recusava esse item, e com ele a resposta inteira daquele computador ficava fora do resultado da pergunta. Achado por teste de entradas aleatórias; corrigido |
 
 ### Decisões que ficaram para você (desta noite)
 

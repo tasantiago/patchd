@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestEnderecoDoRele(t *testing.T) {
@@ -44,11 +45,16 @@ func TestCorteDaResposta(t *testing.T) {
 	if out[0].Key != "k1" || out[0].Name != "Nome com controle" {
 		t.Errorf("controle: %+v", out[0])
 	}
-	if r := []rune(out[1].Name); len(r) != maxAnswerName || r[len(r)-1] != '…' || out[1].Key != out[1].Name {
+	if r := []rune(out[1].Name); len(r) != maxAnswerName || r[len(r)-1] != '…' || utf8.RuneCountInString(out[1].Key) != maxAnswerKey {
 		t.Errorf("corte: %d %q", len(r), out[1].Key)
 	}
 	if out[2].Name != "só-chave" {
 		t.Errorf("nome pela chave: %+v", out[2])
+	}
+	// Sem chave, com o nome mais longo que o limite da chave (o banco exige 1 a 100 na chave).
+	if out, _ := ClipAnswerItems([]AnswerItem{{Name: strings.Repeat("n", maxAnswerName)}}); len(out) != 1 ||
+		utf8.RuneCountInString(out[0].Key) != maxAnswerKey || utf8.RuneCountInString(out[0].Name) != maxAnswerName {
+		t.Errorf("chave tirada do nome longo: %+v", out)
 	}
 	many := make([]AnswerItem, MaxAnswerItems+5)
 	for i := range many {
