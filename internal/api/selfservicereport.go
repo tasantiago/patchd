@@ -102,6 +102,7 @@ type ssReportView struct {
 	Waiting           []ssWaitingRow // Aula 18.3
 	Suggestions       []ssSuggestRow // sugestões de programa (selfservicesuggest.go)
 	SuggestionsHidden int            // abertas que ficaram fora da lista (as mais antigas)
+	WaitingHidden     int            // pedidos aguardando que ficaram fora da lista (os mais antigos)
 	Answers           []optAnswer
 	Days              int
 	Periods           []int
@@ -298,10 +299,16 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		a.internalError(w, r, "expirar pedidos do autoatendimento", err)
 		return
 	}
-	waiting, err := a.store.SelfServiceRequests(r.Context(), store.RequestFilter{Waiting: true, Limit: ssReportWaiting})
+	// Lidos até o teto do contador do menu, para o cartão contar todos; a lista mostra os
+	// ssReportWaiting mais novos e avisa dos que ficaram fora (os mais antigos, perto de expirar).
+	waiting, err := a.store.SelfServiceRequests(r.Context(), store.RequestFilter{Waiting: true, Limit: ssSuggestCount})
 	if err != nil {
 		a.internalError(w, r, "listar pedidos que esperam a TI", err)
 		return
+	}
+	waitingN := len(waiting)
+	if len(waiting) > ssReportWaiting {
+		waiting, v.WaitingHidden = waiting[:ssReportWaiting], len(waiting)-ssReportWaiting
 	}
 	for _, q := range waiting {
 		name := appNames[q.AppID]
@@ -322,7 +329,7 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	v.Suggestions, v.SuggestionsHidden, v.Answers = sugs, hidden, ssAnswers()
-	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: len(v.Waiting)},
+	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: waitingN},
 		{Label: "Sugestões novas", Sub: "programas que não estão na loja", Color: "v-laranja", Href: "#sugestoes", N: news}}, v.KPIs...)
 	a.render(w, r, status, "autoatendimento-painel", v)
 }
@@ -451,7 +458,8 @@ Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="
 <div class="tabela"><table><thead><tr><th>Pedido</th><th>Quando</th><th>Usuário</th><th>Máquina</th><th>Nome</th><th>Programa</th><th>Ação</th><th>Expira em</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Waiting}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td><a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a></td><td>{{.Name}}</td><td>{{.What}}</td><td>{{.Action}}</td><td>{{.Expires}}</td>
 {{if $.Admin}}<td><div class="decisao"><form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/aprovar"><button type="submit">Aprovar</button></form>
-<form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/recusar"><input type="text" name="motivo" maxlength="200" placeholder="motivo (o usuário vê)" aria-label="motivo da recusa do pedido {{.ID}}"><button class="perigo" type="submit">Recusar</button></form></div></td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
+<form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/recusar"><input type="text" name="motivo" maxlength="200" placeholder="motivo (o usuário vê)" aria-label="motivo da recusa do pedido {{.ID}}"><button class="perigo" type="submit">Recusar</button></form></div></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .WaitingHidden}}<p class="muted">e mais {{.WaitingHidden}} aguardando (os mais antigos, perto de expirar): eles aparecem aqui conforme os de cima são decididos.</p>{{end}}</div>{{end}}
 <div class="card" id="sugestoes"><div class="card-cab"><h2>Sugestões de programa</h2><span class="muted">o que os usuários não acharam na loja; a resposta aparece para eles na Central de software</span></div>
 {{if .Suggestions}}<div class="tabela"><table><thead><tr><th>Nº</th><th>Quando</th><th>Usuário</th><th>Máquina</th><th>Programa sugerido</th><th>Para que precisa</th><th>Situação</th>{{if .Admin}}<th>Resposta ao usuário</th>{{end}}</tr></thead>
 <tbody>{{range .Suggestions}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td>{{if .MachineID}}<a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a><br><span class="muted">{{.Name}}</span>{{else}}—{{end}}</td>
