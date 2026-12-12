@@ -14,8 +14,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **170** commits de trabalho (mais 103 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 69, test 39, docs 30, feat 30, perf 2.
+- **173** commits de trabalho (mais 104 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 70, test 39, docs 32, feat 30, perf 2.
 
 ## Por fase
 
@@ -244,3 +244,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `e9af15c` | 12/12 16:09 | test(api): conferência do servidor no ok dos jobs de update, reinício e troca de endereço |
 | `41fa9dc` | 12/12 16:21 | fix(seguranca): Go 1.27.5 e golang.org/x/net v0.64.0 (GO-2026-7037 a 7052) |
 | `a0a55fa` | 12/12 16:21 | docs: relatório final com os commits de B9a e B9b |
+| `e2bc1d2` | 12/12 16:29 | docs: PR #29 mesclada no main; o relatório final lista as mesclagens |
+| `fc63f2f` | 12/12 16:31 | docs: decisões anotadas (ligar marcado, piloto Apple, teto de 500) |
+| `98278cd` | 12/12 16:40 | fix(desempenho): um volume ruim sai sozinho, sem levar a amostra (B9d) |
