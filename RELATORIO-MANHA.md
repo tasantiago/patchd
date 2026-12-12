@@ -189,6 +189,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `1c0cd51` | B5bi | **O mesmo nos alertas (90 dias):** a lista mostrava os 500 mais recentes sem dizer que havia mais. Agora avisa |
 | `3b2ec86` | D1 | **Dashboards ao vivo, peça 1:** o mostrador tipo gauge, desenhado no servidor (o painel não roda JavaScript), com as cores das faixas e o número em texto para leitor de tela |
 | `aa05bcd` | D2 | **Dashboards ao vivo, peça 2:** as consultas do parque (quantas máquinas falaram nos últimos minutos, CPU e memória médias, amostras por minuto, jobs por hora), rápidas e sem mudar o banco |
+| `05fa36b` | D3 | **Página Ao vivo (Monitoramento › Ao vivo):** cinco mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráfico das máquinas mandando dados e da CPU e memória por minuto, e barras dos jobs por hora. Atualiza sozinha a cada 15, 30 ou 60 segundos, ou fica pausada, sem JavaScript |
 
 ### Decisões que ficaram para você (desta noite)
 
