@@ -8,8 +8,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **166** commits de trabalho (mais 102 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 68, test 38, feat 30, docs 28, perf 2.
+- **169** commits de trabalho (mais 103 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 69, test 39, feat 30, docs 29, perf 2.
 
 ## Por fase
 
@@ -227,3 +227,13 @@ Monitoramento › Ao vivo: mostradores tipo gauge, números, gráficos em SVG de
 | `20742a2` | 12/12 15:55 | feat(painel): Ao vivo por prédio, com os mostradores de cada prédio (D8) |
 | `cf444ea` | 12/12 16:01 | feat(painel): Ao vivo › Personalizar, os blocos que cada conta vê (D9) |
 | `f215dc0` | 12/12 16:01 | docs: relatório com o resumo dos dashboards ao vivo (D1 a D9) |
+
+### 8. Depois dos dashboards (12/12 em diante)
+
+Caça a bugs e testes que faltavam, até segunda 14/12.
+
+| Commit | Quando (UTC) | O que mudou |
+|---|---|---|
+| `c76ece6` | 12/12 16:06 | docs: RELATORIO-FINAL.md com todas as alterações do modo autônomo |
+| `e9af15c` | 12/12 16:09 | test(api): conferência do servidor no ok dos jobs de update, reinício e troca de endereço |
+| `41fa9dc` | 12/12 16:21 | fix(seguranca): Go 1.27.5 e golang.org/x/net v0.64.0 (GO-2026-7037 a 7052) |
