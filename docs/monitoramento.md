@@ -134,7 +134,9 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   mostra para a conta, neste navegador (um cookie com os blocos ocultos: um bloco novo de uma
   versão seguinte aparece para quem já personalizou; tudo oculto, a página não lê nada). A lista
   **Alertas abertos agora** mostra os 10 alertas de desempenho abertos mais novos, com a medida,
-  o valor de agora e há quanto tempo estão abertos. Sem JavaScript: a página se recarrega
+  o valor de agora e há quanto tempo estão abertos; **Acabaram de terminar**, os 10 jobs
+  encerrados mais recentes da última meia hora (máquina, tipo, estado e quando), para
+  acompanhar uma campanha rodando. Sem JavaScript: a página se recarrega
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
   sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
   leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura

@@ -14,11 +14,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `63c5d63` | 12/12 16:48 | Desempenho: um volume ruim não descarta mais a amostra inteira (#30) |
 | `00cb7fb` | 12/12 16:59 | Catálogo do Fedora: teto de páginas na lista de versões (#31) |
 | `c3e1cab` | 12/12 17:08 | Agente: CPU com o contador que volta não vira 0% falso (#32) |
+| `9ed7ad8` | 12/12 17:26 | Ao vivo: alertas abertos agora (e o Personalizar guardando os ocultos) (#33) |
 
 ## Em números
 
-- **183** commits de trabalho (mais 107 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 72, docs 39, test 39, feat 31, perf 2.
+- **186** commits de trabalho (mais 108 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 72, docs 41, test 39, feat 32, perf 2.
 
 ## Por fase
 
@@ -260,3 +261,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `f945d66` | 12/12 17:08 | docs: relatório final com a mesclagem da PR #32 |
 | `222fa7d` | 12/12 17:09 | docs: o caso do B9d é um sistema de arquivos com conta estranha, não disco de rede |
 | `6344f6f` | 12/12 17:15 | feat(painel): Ao vivo mostra os alertas abertos agora (D10) |
+| `e175c1b` | 12/12 17:15 | docs: relatório final atualizado para a entrega |
+| `4f73d83` | 12/12 17:26 | docs: relatório final com a mesclagem da PR #33 |
+| `97d6c3e` | 12/12 17:33 | feat(painel): Ao vivo mostra os jobs que acabaram de terminar (D11) |

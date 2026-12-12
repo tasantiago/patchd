@@ -113,6 +113,7 @@ type Store interface {
 	LivePerfSeries(ctx context.Context, since time.Time) ([]store.LivePerfPoint, error)
 	LivePerfLatest(ctx context.Context, since time.Time) ([]store.LiveLatest, error)
 	LiveJobsPerHour(ctx context.Context, since time.Time) ([]store.LiveJobsHour, error)
+	LiveJobsFinished(ctx context.Context, since time.Time, limit int) ([]store.JobRow, error)
 	// A senha padrão de cada fabricante (docs/bios-senha.md, seção 10).
 	BIOSFleet(ctx context.Context) ([]store.BIOSFleetRow, error)                                              // a senha da BIOS em lote (docs/bios-senha.md, seção 12)
 	BIOSFleetSettings(ctx context.Context, pattern, strip string) (map[string]store.BIOSFleetSettings, error) // o padrão da BIOS

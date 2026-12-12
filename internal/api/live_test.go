@@ -11,8 +11,10 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/srvhealth"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Monitoramento › Ao vivo (Fase 8, D3): os mostradores, os números e os gráficos com os dados do
@@ -173,7 +175,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/painel/ao-vivo?a=15&tv=1" {
 		t.Fatalf("gravar: %d %q", r.Code, r.Header().Get("Location"))
 	}
-	if pref == nil || pref.Value != "numeros,graficos,predios,listas,alertas" || !pref.HttpOnly || pref.Path != "/painel/" || pref.SameSite != http.SameSiteStrictMode || pref.MaxAge <= 0 {
+	if pref == nil || pref.Value != "numeros,graficos,predios,listas,alertas,terminados" || !pref.HttpOnly || pref.Path != "/painel/" || pref.SameSite != http.SameSiteStrictMode || pref.MaxAge <= 0 {
 		t.Fatalf("preferência: %v", pref)
 	}
 	r, _ = grava("/painel/ao-vivo", sessaoTeste, pref)
@@ -194,7 +196,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	}
 	// O admin esconde tudo (o servidor inclusive) e restaura.
 	_, nada := grava("/painel/ao-vivo?personalizar=1", sessaoAdmin, nil)
-	if nada == nil || nada.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas,jobs" {
+	if nada == nil || nada.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas,terminados,jobs" {
 		t.Fatalf("nenhum bloco: %v", nada)
 	}
 	if b, _ := grava("/painel/ao-vivo", sessaoAdmin, nada); !strings.Contains(b.Body.String(), "Todos os blocos estão ocultos") || strings.Contains(b.Body.String(), `aria-label="Online agora:`) {
@@ -209,7 +211,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	// O perfil de leitura grava sem a opção do servidor: o "desligado" de antes continua.
 	velho := *pref
 	velho.Value = "servidor"
-	if _, novo := grava("/painel/ao-vivo?personalizar=1&bloco=jobs", sessaoTeste, &velho); novo == nil || novo.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas" {
+	if _, novo := grava("/painel/ao-vivo?personalizar=1&bloco=jobs", sessaoTeste, &velho); novo == nil || novo.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas,terminados" {
 		t.Errorf("leitura apagou a escolha do servidor: %v", novo)
 	}
 	// O cookie guarda os ocultos: um bloco que não existia quando a conta personalizou (os
@@ -256,5 +258,48 @@ func TestPaginaAoVivoAlertasAbertos(t *testing.T) {
 	}
 	if !strings.Contains(b, "<td class=\"nowrap\">há ") {
 		t.Error("sem o há quanto tempo")
+	}
+}
+
+// D11: os jobs que acabaram de terminar (30 min), do mais recente para o mais velho, com o
+// estado na cor dele e o link para as tarefas da máquina; o terminado antes da janela fica fora.
+func TestPaginaAoVivoJobsTerminados(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 2)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC()
+	for i, c := range []struct {
+		estado string
+		ha     time.Duration
+	}{{jobs.StateDone, 20 * time.Minute}, {jobs.StateFailed, 2 * time.Minute}, {jobs.StateDone, 2 * time.Hour}} {
+		id, _ := st.NextJobID(ctx)
+		if err := st.CreateJob(ctx, store.NewJob{ID: id, MachineID: m.MachineID, Type: jobs.TypeRescan, CreatedBy: "teste", NotAfter: agora.Add(time.Hour),
+			Signed: protocol.SignedJob{Payload: `{"id":1,"type":"rescan"}`, Signature: "s"}}); err != nil {
+			t.Fatalf("job %d: %v", i, err)
+		}
+		if ok, err := st.FinishJob(ctx, id, c.estado, "", agora.Add(-c.ha)); err != nil || !ok {
+			t.Fatalf("encerrar %d: %v %v", i, ok, err)
+		}
+	}
+	b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String()
+	i := strings.Index(b, "<h2>Acabaram de terminar</h2>")
+	if i < 0 {
+		t.Fatal("sem a lista dos jobs terminados")
+	}
+	lista := b[i:]
+	lista = lista[:strings.Index(lista, "</section>")]
+	if strings.Count(lista, "<tr><td>") != 2 {
+		t.Errorf("queria 2 jobs na janela de 30 min: %s", lista)
+	}
+	falhou, concluiu := strings.Index(lista, `<span class="nivel-erro">falhou</span>`), strings.Index(lista, `<span class="nivel-ok">concluído</span>`)
+	if falhou < 0 || concluiu < 0 || falhou > concluiu {
+		t.Errorf("ordem ou estado errado (o que falhou, há 2 min, primeiro): %s", lista)
+	}
+	for _, quer := range []string{"há 2 min", "há 20 min", "buscar atualizações", `href="/painel/maquinas/` + m.MachineID + `?aba=tarefas"`} {
+		if !strings.Contains(lista, quer) {
+			t.Errorf("lista sem %q", quer)
+		}
 	}
 }

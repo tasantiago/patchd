@@ -1,10 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Agregados do parque para os dashboards ao vivo (Fase 8 do PLANO, D2). Consultas curtas, com
@@ -124,6 +127,27 @@ func (p *Postgres) LiveJobsPerHour(ctx context.Context, since time.Time) ([]Live
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// LiveJobsFinished: os jobs terminados desde since, do mais recente para o mais velho, no
+// máximo limit (a lista "acabaram de terminar" do Ao vivo). Como em LiveJobsPerHour, o
+// created_at limita a busca ao índice: um job vive no máximo liveJobWindow.
+func (p *Postgres) LiveJobsFinished(ctx context.Context, since time.Time, limit int) ([]JobRow, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT id, machine_id, type, state, created_by, created_at, not_before, not_after, delivered_at, finished_at, detail
+		FROM jobs
+		WHERE created_at >= $2 AND finished_at >= $1
+		ORDER BY finished_at DESC, id DESC LIMIT $3`, since, since.Add(-liveJobWindow), limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (JobRow, error) {
+		var j JobRow
+		err := r.Scan(&j.ID, &j.MachineID, &j.Type, &j.State, &j.CreatedBy, &j.CreatedAt, &j.NotBefore, &j.NotAfter, &j.DeliveredAt, &j.FinishedAt, &j.Detail)
+		j.CreatedAt, j.NotAfter, j.DeliveredAt, j.FinishedAt = j.CreatedAt.UTC(), j.NotAfter.UTC(), utc(j.DeliveredAt), utc(j.FinishedAt)
+		j.NotBefore = utc(j.NotBefore)
+		return j, err
+	})
 }
 
 // Memória.
@@ -258,4 +282,17 @@ func LiveAvg(l []LiveLatest, f func(LiveLatest) float64) float64 {
 		t += f(x)
 	}
 	return t / float64(len(l))
+}
+
+func (m *Memory) LiveJobsFinished(ctx context.Context, since time.Time, limit int) ([]JobRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []JobRow
+	for _, j := range m.jobs {
+		if j.FinishedAt != nil && !j.FinishedAt.Before(since) {
+			out = append(out, j.JobRow)
+		}
+	}
+	slices.SortFunc(out, func(x, y JobRow) int { return cmp.Or(y.FinishedAt.Compare(*x.FinishedAt), cmp.Compare(y.ID, x.ID)) })
+	return out[:min(limit, len(out))], nil
 }

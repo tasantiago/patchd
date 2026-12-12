@@ -21,6 +21,7 @@ type contratoAoVivo interface {
 	LivePerfSeries(ctx context.Context, since time.Time) ([]LivePerfPoint, error)
 	LivePerfLatest(ctx context.Context, since time.Time) ([]LiveLatest, error)
 	LiveJobsPerHour(ctx context.Context, since time.Time) ([]LiveJobsHour, error)
+	LiveJobsFinished(ctx context.Context, since time.Time, limit int) ([]JobRow, error)
 }
 
 // Os agregados dos dashboards ao vivo (D2): o parque visto há pouco, a série por minuto das
@@ -87,6 +88,18 @@ func testarAoVivo(t *testing.T, st contratoAoVivo) {
 	}
 	if f, _ := st.LiveFleet(ctx, time.Now().UTC()); f.JobsPending != 1 {
 		t.Errorf("jobs pendentes: %+v", f)
+	}
+	// Os terminados, do mais recente (o que falhou, encerrado por último) para o mais velho; o
+	// pendente fica fora; o limite vale.
+	fin, err := st.LiveJobsFinished(ctx, agora.Add(-30*time.Minute), 10)
+	if err != nil || len(fin) != 2 || fin[0].State != "falhou" || fin[1].State != "concluido" || fin[0].FinishedAt == nil {
+		t.Fatalf("terminados: %+v %v", fin, err)
+	}
+	if fin, _ := st.LiveJobsFinished(ctx, agora.Add(-30*time.Minute), 1); len(fin) != 1 || fin[0].State != "falhou" {
+		t.Errorf("terminados com limite 1: %+v", fin)
+	}
+	if fin, _ := st.LiveJobsFinished(ctx, time.Now().UTC().Add(time.Hour), 10); len(fin) != 0 {
+		t.Errorf("terminados no futuro: %+v", fin)
 	}
 }
 
