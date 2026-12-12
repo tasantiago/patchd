@@ -207,6 +207,15 @@ análise; os testes ficaram no repositório e rodam com a suíte.
   máquina dividiria uma pessoa em várias; e trocar a chave agora deixaria o XP atual num jogador
   antigo. Nas sugestões de programa escolhi separar por máquina (B5ai), porque lá o que vazava
   era o texto que a pessoa escreveu. Se o parque tem Macs e Linux fora do AD, vale decidir.
+- **Jogadores do Shield já misturados (B5aw):** a correção impede que contas locais de
+  computadores clonados se juntem daqui em diante, mas o jogador que já tinha juntado alunos
+  de máquinas diferentes antes dela fica como está. Se o parque tem laboratórios clonados sem
+  sysprep, vale conferir em Shield › Pessoas e zerar quem estiver misturado.
+- **Vision One com menos vínculos (B5aq, B5au, B5at):** depois de mesclar, dispositivos que
+  antes eram ligados por um IP comum (Docker, placas desconectadas), por um nome repetido no
+  Vision One ou pelo endereço do relé passam a aparecer **sem vínculo**. É de propósito: antes,
+  os dados deles apareciam na página de outro computador. Se algum computador verdadeiro ficar
+  sem vínculo, o caminho é o nome único (o do computador) nos dois lados.
 - **Formatação do `internal/descoberta/descoberta.go`:** uma linha do campo `OnProbe` está com
   espaço em vez de tab (vem do seu commit `46e31a4`), e o `gofmt -l` aponta o arquivo. Não mexi
   porque o arquivo pode ter trabalho seu em andamento; `gofmt -w internal/descoberta/descoberta.go`
