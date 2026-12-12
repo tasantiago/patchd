@@ -166,6 +166,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `ea674d4` | B5at | **Notebook fora da rede com o endereço do relé:** pelo relé, o servidor vê o endereço do próprio relé, igual para todo notebook fora; ele era gravado como o endereço do notebook e podia ligar a máquina do relé ao notebook no Vision One. Agora, pelo relé, o endereço fica vazio até a máquina voltar para a rede |
 | `a4b1398` | B5au | **Vision One, de novo o computador errado, agora pelo nome:** se o patchd tinha um só "MacBook-Pro" e o Vision One vários com esse nome, todos iam para a página dele. Agora o nome só vincula quando é único nos dois lados |
 | `34e963c` | B5av | **Alertas de desempenho conferidos com entradas aleatórias (sem bug achado):** um alerta só abre depois dos minutos seguidos acima do limite, só fecha depois dos minutos seguidos abaixo, e nunca abre duas vezes |
+| `a56dfcb` | B5aw | **Shield em laboratório clonado:** computadores feitos de uma imagem sem sysprep têm as contas locais com o mesmo identificador do Windows, e o Shield juntava os alunos de máquinas diferentes num jogador só, trocando a conta dele a cada abertura da Central. Agora a conta local vale por computador. Os jogadores já misturados antes da correção ficam como estão (a decisão de zerar é sua) |
 
 ### Decisões que ficaram para você (desta noite)
 
