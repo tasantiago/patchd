@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Runner executa comandos do sistema. A implementação real (ExecRunner) força
@@ -57,7 +59,7 @@ func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byt
 	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > maxStderr {
-			msg = msg[:maxStderr] + "…"
+			msg = texto.Clip(msg, maxStderr) + "…" // sem partir um caractere ao meio
 		}
 		return out, fmt.Errorf("%s: %w (stderr: %s)", name, err, msg)
 	}

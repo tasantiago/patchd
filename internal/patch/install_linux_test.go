@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 )
@@ -92,5 +93,15 @@ func TestInstalarNoFedora(t *testing.T) {
 	}
 	if _, err := instaladorFalso("ID=arch\n", run).Install(context.Background(), 1, []jobs.Package{{Name: "x", MinVersion: "1"}}); !errors.Is(err, jobs.ErrNotPending) {
 		t.Errorf("distribuição sem suporte: %v", err)
+	}
+}
+
+// O resumo da saída era cortado em 400 bytes: com o corte no meio de um caractere (um caminho
+// ou um nome de pacote com acento), o detalhe do resultado levava meio caractere.
+func TestLastLinesSemPartirCaractere(t *testing.T) {
+	out := []byte(strings.Repeat("a", 399) + "ção\n")
+	s := lastLines(out, 3)
+	if !utf8.ValidString(s) || s != strings.Repeat("a", 399)+"…" {
+		t.Errorf("resumo: %q", s[len(s)-8:])
 	}
 }

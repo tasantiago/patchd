@@ -10,6 +10,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/version"
 )
 
@@ -160,7 +161,7 @@ func lastLines(out []byte, n int) string {
 	}
 	s := strings.Join(keep, " | ")
 	if len(s) > 400 {
-		s = s[:400] + "…"
+		s = texto.Clip(s, 400) + "…" // sem partir um caractere ao meio
 	}
 	return s
 }
