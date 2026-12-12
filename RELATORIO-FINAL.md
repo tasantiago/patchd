@@ -17,11 +17,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `9ed7ad8` | 12/12 17:26 | Ao vivo: alertas abertos agora (e o Personalizar guardando os ocultos) (#33) |
 | `eeec1a3` | 12/12 17:39 | Ao vivo: os jobs que acabaram de terminar (#34) |
 | `98af4be` | 12/12 17:52 | Máquina: mostradores do agora e recarga na aba Desempenho (#35) |
+| `f387592` | 12/12 18:04 | Ao vivo: o agora segue o intervalo de check-in (#36) |
 
 ## Em números
 
-- **192** commits de trabalho (mais 110 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 73, docs 45, test 39, feat 33, perf 2.
+- **193** commits de trabalho (mais 110 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 73, docs 46, test 39, feat 33, perf 2.
 
 ## Por fase
 
@@ -272,3 +273,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `8c9d464` | 12/12 17:45 | docs: relatório final atualizado para a entrega |
 | `d14ad77` | 12/12 17:52 | docs: relatório final com a mesclagem da PR #35 |
 | `eaebd25` | 12/12 17:54 | fix(painel): o "agora" do Ao vivo segue o intervalo de check-in (B9g) |
+| `a477569` | 12/12 17:55 | docs: relatório final atualizado para a entrega |
