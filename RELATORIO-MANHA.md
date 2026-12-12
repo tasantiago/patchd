@@ -93,7 +93,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `5904d4c` | B5p | **Texto de várias linhas recusado sem motivo no Apple Business:** o navegador conta cada quebra de linha como um caractere, mas envia como dois. Um motivo de exceção (até 400) ou uma descrição de Blueprint (até 4000) com várias linhas, que o formulário aceitava, chegava acima do limite e voltava recusado. Corrigido |
 | `11461cd` | B5q | **A ordem das versões é consistente:** um teste de entradas aleatórias conferiu que a comparação de versões (Debian/Ubuntu, Fedora/RHEL, semver e numérica) é transitiva, o que garante que "a mais nova" não muda conforme a ordem da lista. Nenhum bug; a única exceção é uma regra proposital do rpm (versão sem release vale para qualquer release) |
 | `0441949` | B5r | **Resposta de pergunta ao parque que sumia:** se um computador devolvesse um item sem identificador e com nome longo (mais de 100 caracteres), o banco recusava esse item, e com ele a resposta inteira daquele computador ficava fora do resultado da pergunta. Achado por teste de entradas aleatórias; corrigido |
-| (este) | B5s | **Parâmetros dos jobs e limites do banco:** teste de entradas aleatórias nos 15 tipos de job (o servidor e o agente leem os parâmetros do mesmo jeito) e conferência dos dados que vêm de fora contra os limites do banco. Nenhum bug |
+| `a3e11a2` | B5s | **Parâmetros dos jobs e limites do banco:** teste de entradas aleatórias nos 15 tipos de job (o servidor e o agente leem os parâmetros do mesmo jeito) e conferência dos dados que vêm de fora contra os limites do banco. Nenhum bug |
 
 ### Decisões que ficaram para você (desta noite)
 
