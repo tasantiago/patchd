@@ -23,7 +23,10 @@ banco, certificado nem chave. O servidor, o banco e os arquivos continuam dentro
   registro **só com o token pelo relé** (seção 5.1); recusa o painel e a API de leitura. As
   recusas vão para o log, no máximo uma linha por minuto.
 - **Dentro ou fora:** o servidor guarda por qual porta chegou o último check-in; o Resumo da
-  máquina mostra "Rede: fora da rede (pelo relé na nuvem)" ou "dentro da rede".
+  máquina mostra "Rede: fora da rede (pelo relé na nuvem)" ou "dentro da rede". Pelo relé, o
+  servidor vê o endereço do relé no túnel (o mesmo para todo notebook fora da rede): ele não é
+  gravado como o endereço da máquina, que fica vazio até o próximo check-in de dentro (o vínculo
+  com o Vision One e a descoberta de rede não usam o endereço do relé).
 - **Canal em tempo real** atravessa o relé sem mudança (a espera de 45 s cabe nos 90 s do
   HAProxy).
 
