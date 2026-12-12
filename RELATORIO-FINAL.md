@@ -24,8 +24,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **202** commits de trabalho (mais 113 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 52, test 39, feat 33, perf 3.
+- **205** commits de trabalho (mais 115 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 53, test 39, feat 33, perf 5.
 
 ## Por fase
 
@@ -286,3 +286,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `25ff6e2` | 12/12 18:25 | docs: relatório final com a mesclagem da PR #38 |
 | `78a388f` | 12/12 18:31 | fix(store): jobs de janela da semana seguinte não somem do Ao vivo (B9j) |
 | `a821d08` | 12/12 18:31 | docs: relatório final atualizado para a entrega |
+| `25834cf` | 12/12 18:39 | docs: relatório final com a mesclagem da PR #39 |
+| `0a68cea` | 12/12 19:00 | perf(servidor): pedido do canal que deu certo fora do log info (P1) |
+| `a5de276` | 12/12 19:00 | perf(servidor): credencial do canal em memória por 5 minutos (P2) |
