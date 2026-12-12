@@ -131,6 +131,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `8d078a2` | B5ad | **Teste-guarda para links com números absurdos:** todas as páginas do painel são abertas com números extremos nos parâmetros (página, quantidade por página, dias...) contra o banco de verdade, e nenhuma pode dar erro de servidor. Só a do Shield falhava, e já estava corrigida |
 | `5fe0e04` | B5ae | **Gráfico de desempenho perdia horas inteiras:** quando o relógio da máquina voltava (depois de hibernar) ou uma medida vinha quebrada, o servidor jogava fora o lote todo do check-in. Agora só a amostra ruim sai; as outras são gravadas em ordem |
 | `19060aa` | B5af | **Página da máquina sem rede, discos e usuários por um detalhe:** um único item com defeito no estado (por exemplo, um tipo de sessão que um agente mais novo manda e este servidor não conhece) jogava fora o estado inteiro. Agora só aquele item sai, com o motivo no log |
+| `9e475e3` | B5ag | **Teste-guarda (sem bug achado):** textos do agente com o caractere nulo, que o PostgreSQL recusa, não podem derrubar o inventário nem a busca. Já estava certo; o teste garante que continue |
 
 ### Decisões que ficaram para você (desta noite)
 
