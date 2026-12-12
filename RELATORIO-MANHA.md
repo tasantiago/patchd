@@ -178,6 +178,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `86b5f29` | B5ba | **Shield contando manutenção como uso:** quem entrava numa máquina por SSH para manutenção ganhava a "presença" nela, e um problema daquela máquina podia quebrar a sequência dessa pessoa. A documentação já dizia que só conta console e área de trabalho remota; o código agora segue |
 | `f19f333` | B5bc | **Contagem errada no terminal:** com mais de 50 sugestões abertas, o comando de listar dizia "50 esperando a resposta". Agora diz que há mais de 50 e que mostra as mais novas |
 | `3d6efbf` | B5bd | **O mesmo na fila de pedidos do terminal:** com mais de 50 pedidos aguardando, dizia "50 aguardando a TI". Corrigido do mesmo jeito |
+| `a4ca747` | B5be | **O mesmo no painel:** com mais de 100 sugestões abertas, o cartão contava 100 e as mais antigas sumiam da lista sem aviso. Agora conta todas (até 500, como o menu) e avisa quantas ficaram fora |
 
 ### Decisões que ficaram para você (desta noite)
 
