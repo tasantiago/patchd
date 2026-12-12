@@ -158,6 +158,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `3eb956b` | B5ar | **Nome trocado no Autoatendimento (Mac e Linux):** duas pessoas com a mesma conta local em computadores diferentes apareciam com o mesmo nome completo nos pedidos e sugestões. Agora cada linha mostra o nome visto no próprio computador |
 | `bdaffa3` | B5as | **Importação do patrimônio:** um nome de prédio ou sala muito longo podia ficar com um espaço no fim depois do corte, e aí não batia com o mesmo nome em outra linha. Achado pelo teste de entradas aleatórias rodando por mais tempo |
 | `ea674d4` | B5at | **Notebook fora da rede com o endereço do relé:** pelo relé, o servidor vê o endereço do próprio relé, igual para todo notebook fora; ele era gravado como o endereço do notebook e podia ligar a máquina do relé ao notebook no Vision One. Agora, pelo relé, o endereço fica vazio até a máquina voltar para a rede |
+| `a4b1398` | B5au | **Vision One, de novo o computador errado, agora pelo nome:** se o patchd tinha um só "MacBook-Pro" e o Vision One vários com esse nome, todos iam para a página dele. Agora o nome só vincula quando é único nos dois lados |
 
 ### Decisões que ficaram para você (desta noite)
 
