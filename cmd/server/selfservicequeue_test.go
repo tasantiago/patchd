@@ -111,3 +111,22 @@ func TestFilaDaTIPelaLinhaDeComando(t *testing.T) {
 		t.Errorf("trilha: %+v", dec)
 	}
 }
+
+// Como nas sugestões: a lista mostra os 50 mais novos; com mais aguardando, o rodapé dizia
+// "50 pedido(s) aguardando a TI", como se fossem todos.
+func TestFilaDaTIAcimaDoLimite(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemory()
+	for i := 0; i < 51; i++ {
+		_, _ = mem.CreateSelfServiceRequest(ctx, store.SelfServiceRequest{MachineID: "60ef97e4-0001", Account: `EXEMPLO\ana`, AppID: "7zip",
+			Action: protocol.SelfServiceUpdate, Version: "26.04"})
+	}
+	svc := &selfservice.Service{Store: mem, Now: time.Now}
+	var o, e bytes.Buffer
+	if code := listRequests(ctx, memoriaComPrefixo{mem}, svc, false, &o, &e); code != exitOK {
+		t.Fatalf("%d %s", code, e.String())
+	}
+	if strings.Contains(o.String(), "50 pedido(s) aguardando a TI\n") || !strings.Contains(o.String(), "mais de 50") {
+		t.Errorf("rodapé:\n%s", o.String())
+	}
+}
