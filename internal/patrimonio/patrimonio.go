@@ -196,7 +196,9 @@ func clean(s string) string {
 		}
 		return r
 	}, s)
-	return texto.Clip(strings.Join(strings.Fields(s), " "), maxField)
+	// O corte em maxField pode cair logo depois de um espaço: sem o TrimSpace, o campo ficava com
+	// espaço no fim ("PREDIO TESTE " não é "PREDIO TESTE").
+	return strings.TrimSpace(texto.Clip(strings.Join(strings.Fields(s), " "), maxField))
 }
 
 // cp1252: os caracteres de 0x80 a 0x9F do Windows-1252 (de 0xA0 em diante, é o Latin-1, igual
