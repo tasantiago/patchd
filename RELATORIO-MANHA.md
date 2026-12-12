@@ -84,7 +84,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 5. **Texto recusado sem motivo:** limites medidos em bytes contra o formulário em caracteres
    (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p), texto colado com
    quebras de outro sistema (B5o) e o tab de planilha nas sugestões (B5aj).
-6. **Madrugada e manhã de 12/12 (B5ae a B5ba):**
+6. **Madrugada e manhã de 12/12 (B5ae a B5bi):**
    - **Check-in que perdia dados:** uma amostra de desempenho ruim jogava fora até 24 horas de
      gráfico (B5ae), e um item com defeito no estado (como um tipo de sessão que um agente mais
      novo conhece) apagava rede, discos e usuários da página da máquina (B5af).
@@ -104,6 +104,10 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
    - **Shield (B5aw, B5ba):** em laboratório clonado sem sysprep, alunos de computadores
      diferentes viravam um jogador só; e SSH de manutenção contava como uso da máquina.
    - Aviso falso de "mesma máquina" por variantes de serial genérico (B5ax).
+   - **Números que pareciam o total, mas eram só uma parte (B5bc a B5bi):** o terminal, os
+     cartões do Autoatendimento (sugestões novas, aguardando a TI), o relatório de pedidos e a
+     página de alertas contavam só o que cabia na lista; o filtro de alertas por medida era
+     aplicado depois do limite e escondia alertas. Agora contam tudo ou avisam do corte.
    - Guardas sem bug achado: NUL no banco (B5ag), textos longos em todo formulário do painel
      (B5an), fuzz do estado, do desempenho, do CSV do patrimônio, da janela de manutenção e dos
      alertas de desempenho (B5am, B5ao, B5ap, B5av); os 37 fuzz do repositório por 90 s cada;
