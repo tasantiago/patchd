@@ -136,6 +136,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `71aa509` | B5ai | **Privacidade nas sugestões de programa (Mac e Linux):** lá a conta não tem domínio, então duas pessoas chamadas "ana" em computadores diferentes viam as sugestões uma da outra e dividiam o limite. Agora a conta sem domínio vale só no próprio computador; a conta de domínio continua valendo em todos. Era bug meu, da funcionalidade nova de ontem |
 | `070043d` | B5aj | **Sugestão recusada por texto colado de planilha:** o tab do Excel fazia a Central recusar o texto com "caractere de controle". Agora vira espaço |
 | `7d9033c` | B5ak | **Corrigi um erro meu de mais cedo (B5ae):** um lote de desempenho com mais de 24 horas de amostras, todas boas, fazia o check-in falhar. Pego relendo o próprio código, antes de chegar em produção; o teste novo garante |
+| `ca74469` | B5al | **Aviso da bandeja cortado no meio:** a resposta da TI a uma sugestão podia passar do tamanho que o balão do Windows mostra, e o fim sumia no meio de uma palavra. Agora o aviso termina em "…" no ponto certo; a resposta inteira continua na Central. (Testado o texto; o balão real no Windows não foi visto neste ambiente.) |
 
 ### Decisões que ficaram para você (desta noite)
 
