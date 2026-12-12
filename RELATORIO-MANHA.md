@@ -94,6 +94,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `11461cd` | B5q | **A ordem das versões é consistente:** um teste de entradas aleatórias conferiu que a comparação de versões (Debian/Ubuntu, Fedora/RHEL, semver e numérica) é transitiva, o que garante que "a mais nova" não muda conforme a ordem da lista. Nenhum bug; a única exceção é uma regra proposital do rpm (versão sem release vale para qualquer release) |
 | `0441949` | B5r | **Resposta de pergunta ao parque que sumia:** se um computador devolvesse um item sem identificador e com nome longo (mais de 100 caracteres), o banco recusava esse item, e com ele a resposta inteira daquele computador ficava fora do resultado da pergunta. Achado por teste de entradas aleatórias; corrigido |
 | `a3e11a2` | B5s | **Parâmetros dos jobs e limites do banco:** teste de entradas aleatórias nos 15 tipos de job (o servidor e o agente leem os parâmetros do mesmo jeito) e conferência dos dados que vêm de fora contra os limites do banco. Nenhum bug |
+| (este) | B5t | **Mais ferramentas de análise, nada no código de produção:** conferi conexões HTTP e consultas ao banco que ficassem abertas (vazariam recursos com o servidor no ar por dias) e outros erros clássicos. Tudo limpo. Só reforcei um teste do agente que não provava o que dizia (o intervalo de check-in guardado valer ao reiniciar) |
 
 ### Decisões que ficaram para você (desta noite)
 

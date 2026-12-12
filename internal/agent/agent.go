@@ -237,12 +237,7 @@ func (a *Agent) waitTurn(ctx context.Context, d time.Duration) (woke bool, err e
 // Run executa o laço até o contexto acabar. Encerramento pedido não é erro.
 func (a *Agent) Run(ctx context.Context) error {
 	a.defaults()
-	if st, err := loadState(a.DataDir); err == nil {
-		if protocol.ValidCheckinMinutes(st.ServerCheckinMinutes) {
-			a.serverEvery.Store(int64(st.ServerCheckinMinutes))
-		}
-		a.Route.SetRelay(st.Relay) // o relé vale já, mesmo reiniciando fora da rede
-	}
+	a.restoreState()
 	wait := initialDelay(a.rand, a.every())
 	a.Logger.Info("laço de check-in iniciado", "first_checkin_in", wait.Round(time.Second).String(),
 		"interval", a.every().String(), "scan_every", a.ScanEvery.String())
@@ -295,6 +290,21 @@ func (a *Agent) every() time.Duration {
 		return time.Duration(m) * time.Minute
 	}
 	return a.Interval
+}
+
+// restoreState aplica, na partida, o que ficou do último check-in: o intervalo mandado pelo
+// servidor vale já (antes do primeiro check-in) e o relé também, mesmo reiniciando fora da rede.
+func (a *Agent) restoreState() {
+	st, err := loadState(a.DataDir)
+	if err != nil {
+		return
+	}
+	if protocol.ValidCheckinMinutes(st.ServerCheckinMinutes) {
+		a.serverEvery.Store(int64(st.ServerCheckinMinutes))
+	}
+	if a.Route != nil {
+		a.Route.SetRelay(st.Relay)
+	}
 }
 
 // applyServerInterval adota o intervalo mandado no check-in (0 ou fora dos limites: volta ao
