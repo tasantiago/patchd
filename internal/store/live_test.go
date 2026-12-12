@@ -111,4 +111,17 @@ func TestAoVivoPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	testarAoVivo(t, NewPostgres(pool))
+	// B9j: o job criado há 10 dias (janela marcada para a semana seguinte) que terminou agora
+	// conta na série e na lista dos terminados.
+	if _, err := pool.Exec(context.Background(), `UPDATE jobs SET created_at = now() - interval '10 days' WHERE state = 'falhou'`); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	agora := time.Now().UTC()
+	if hs, err := st.LiveJobsPerHour(context.Background(), agora.Add(-24*time.Hour)); err != nil || len(hs) != 1 || hs[0].Failed != 1 {
+		t.Errorf("série sem o job criado há 10 dias: %+v %v", hs, err)
+	}
+	if fin, err := st.LiveJobsFinished(context.Background(), agora.Add(-30*time.Minute), 10); err != nil || len(fin) != 2 {
+		t.Errorf("terminados sem o job criado há 10 dias: %+v %v", fin, err)
+	}
 }

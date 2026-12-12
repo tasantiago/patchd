@@ -19,11 +19,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `98af4be` | 12/12 17:52 | Máquina: mostradores do agora e recarga na aba Desempenho (#35) |
 | `f387592` | 12/12 18:04 | Ao vivo: o agora segue o intervalo de check-in (#36) |
 | `90b0428` | 12/12 18:16 | Ao vivo: medida mais recente de cada máquina pelo índice (#37) |
+| `105ead1` | 12/12 18:25 | Ao vivo: nome longo não esconde as colunas das tabelas (#38) |
 
 ## Em números
 
-- **198** commits de trabalho (mais 112 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 74, docs 49, test 39, feat 33, perf 3.
+- **201** commits de trabalho (mais 113 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 51, test 39, feat 33, perf 3.
 
 ## Por fase
 
@@ -280,3 +281,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `8536f9f` | 12/12 18:09 | docs: relatório final atualizado para a entrega |
 | `6fa755c` | 12/12 18:16 | docs: relatório final com a mesclagem da PR #37 |
 | `b6d50a2` | 12/12 18:19 | fix(painel): nome longo não esconde as colunas das tabelas do Ao vivo (B9i) |
+| `13505aa` | 12/12 18:19 | docs: relatório final atualizado para a entrega |
+| `25ff6e2` | 12/12 18:25 | docs: relatório final com a mesclagem da PR #38 |
+| `78a388f` | 12/12 18:31 | fix(store): jobs de janela da semana seguinte não somem do Ao vivo (B9j) |
