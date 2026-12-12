@@ -218,6 +218,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `98278cd` | B9d | **Gráfico de desempenho sumindo por um volume com conta estranha:** um volume que informava mais espaço livre que o total (um sistema de arquivos com conta estranha; os de rede o agente já não lê) fazia o servidor jogar fora a amostra inteira, com CPU e memória; a máquina ficava sem gráfico. Agora o agente limita o valor e o servidor tira só aquele volume |
 | `afaca5d` | B9e | **Catálogo do Fedora preso:** a lista de versões do Bodhi seguia quantas páginas o servidor dissesse; um servidor quebrado prendia a atualização do catálogo. Agora tem teto de 20 páginas |
 | `b0aaadf` | B9f | **CPU 0% falso:** quando o contador de CPU do sistema volta (acontece com o iowait do Linux), a amostra saía com 0%; agora o agente mede de novo em 1 segundo |
+| `6344f6f` | D10 | **Ao vivo: alertas abertos agora:** os 10 alertas de desempenho abertos mais novos, com a máquina, a medida, o valor e há quanto tempo. De quebra, corrigi o Personalizar (D9): bloco novo nascia escondido para quem já tinha personalizado |
 
 ### Decisões que ficaram para você (desta noite)
 
