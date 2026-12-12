@@ -82,8 +82,21 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
    atualização dela falhasse no meio (B5i); campanhas Apple travavam umas às outras (B5m); a
    sincronização Apple com credencial ilegível ficava sem rastro e tentava a cada minuto (B5l).
 5. **Texto recusado sem motivo:** limites medidos em bytes contra o formulário em caracteres
-   (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p) e texto colado com
-   quebras de outro sistema (B5o).
+   (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p), texto colado com
+   quebras de outro sistema (B5o) e o tab de planilha nas sugestões (B5aj).
+6. **Madrugada e manhã de 12/12 (B5ae a B5ap):**
+   - **Check-in que perdia dados:** uma amostra de desempenho ruim jogava fora até 24 horas de
+     gráfico (B5ae), e um item com defeito no estado (como um tipo de sessão que um agente mais
+     novo conhece) apagava rede, discos e usuários da página da máquina (B5af).
+   - **Privacidade nas sugestões de programa (bug meu, da funcionalidade nova):** no Mac e no
+     Linux, duas pessoas com a mesma conta local em computadores diferentes viam as sugestões
+     uma da outra (B5ai). O mesmo efeito no Shield ficou como decisão sua (ver abaixo).
+   - **Erro meu pego por mim:** a correção B5ae fazia o check-in falhar com um lote de mais de
+     24 horas de amostras; corrigido antes de chegar em produção (B5ak).
+   - Mensagens com acento partido (B5ah), aviso da bandeja cortado no meio (B5al).
+   - Guardas sem bug achado: NUL no banco (B5ag), textos longos em todo formulário do painel
+     (B5an), fuzz do estado, do desempenho, do CSV do patrimônio e da janela de manutenção
+     (B5am, B5ao, B5ap); detector de corrida na suíte inteira: nenhuma.
 
 Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
 análise; os testes ficaram no repositório e rodam com a suíte.
