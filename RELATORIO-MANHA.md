@@ -126,9 +126,28 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
    recarrega sozinha a cada 15, 30 ou 60 s, ou fica pausada. `?tv=1` é o **modo TV**, sem o
    menu, para uma tela da equipe. **Personalizar** esconde os blocos que a conta não quer ver.
    Com várias TVs abertas, o banco vê no máximo uma leitura a cada 10 s; medida com 2.000
-   máquinas, 120 mil amostras, 50 mil jobs e 40 prédios: 0,17 s. Conferida no Chromium em
+   máquinas, 120 mil amostras, 50 mil jobs e 40 prédios: 0,13 s. Conferida no Chromium em
    390 e 1280 px (sem rolagem lateral, com nomes de 255 caracteres) e nas checagens de
-   acessibilidade, nos temas claro e escuro.
+   acessibilidade, nos temas claro e escuro. Depois vieram (fase 10, D10 a D12) os **alertas
+   abertos agora**, os **jobs que acabaram de terminar** e os **mostradores na aba Desempenho
+   de cada máquina**, com "atualizar sozinha".
+   - **Erro meu, corrigido (B9g):** a primeira versão contava como "online" quem falou nos
+     últimos 5 minutos e usava medidas de 10 minutos, mas o agente só manda as medidas no
+     check-in (de hora em hora, por padrão). Com isso, o "online agora" mostraria uns 8% das
+     máquinas ligadas. Agora o "agora" é o intervalo de check-in configurado (com folga), e os
+     gráficos avisam que os minutos recentes vão sendo preenchidos.
+8. **Tudo no `main` (seu pedido de 12/12):** desde então, cada entrega terminada vai para o
+   `main` por uma PR, mesclada depois do CI verde. As PRs mescladas ficam fechadas, sem force
+   push. A lista completa de tudo, desde o início do modo autônomo, está no
+   [`RELATORIO-FINAL.md`](RELATORIO-FINAL.md). Na primeira PR, o CI pegou seis falhas novas
+   da biblioteca padrão do Go, publicadas no mesmo dia: subi para o Go 1.27.5 (B9b). **Gere a
+   release nova de servidor e agente quando publicar.**
+9. **Caça a bugs depois dos dashboards (fase 9):**
+   - um volume com conta estranha jogava fora a amostra de desempenho inteira (B9d);
+   - a lista de versões do Fedora não tinha teto de páginas (B9e);
+   - a CPU saía com 0% falso quando o contador do sistema voltava (B9f);
+   - testes novos da conferência do servidor no "ok" dos jobs (B9a);
+   - três decisões anotadas para você (B9c).
 
 Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
 análise; os testes ficaram no repositório e rodam com a suíte.
@@ -222,6 +241,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `97d6c3e` | D11 | **Ao vivo: acabaram de terminar:** os 10 jobs encerrados mais recentes da última meia hora (máquina, tipo, estado, quando), para acompanhar uma campanha rodando |
 | `b232a23` | D12 | **Máquina ao vivo:** a aba Desempenho de cada máquina ganhou mostradores do agora (CPU, memória e o volume mais cheio) e o "atualizar sozinha", a cada minuto |
 | `eaebd25` | B9g | **Erro meu nos dashboards, corrigido:** o Ao vivo contava como "online" quem falou nos últimos 5 minutos e usava medidas de 10 minutos, mas o agente só manda as medidas no check-in (de hora em hora, por padrão). Com isso, o "online agora" mostraria uns 8% das máquinas ligadas. Agora o "agora" é o intervalo de check-in configurado (com folga), e os gráficos avisam que os minutos recentes vão sendo preenchidos |
+| `5aa46c0` | B9h | **Ao vivo mais leve:** com a janela nova, a leitura da página tinha subido para 0,4 s com 2.000 máquinas; agora busca a medida mais recente de cada máquina pelo índice: 0,13 s |
 
 ### Decisões que ficaram para você (desta noite)
 
