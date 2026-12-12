@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/srvhealth"
 )
 
 // Monitoramento › Ao vivo (Fase 8, D3): os mostradores, os números e os gráficos com os dados do
@@ -82,5 +84,32 @@ func TestPaginaAoVivoModoTV(t *testing.T) {
 	}
 	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); !strings.Contains(b, `href="/painel/ao-vivo?tv=1&amp;a=30">modo TV</a>`) {
 		t.Error("a página normal sem o link do modo TV")
+	}
+}
+
+// A saúde do servidor no Ao vivo: só o admin vê; do último minuto medido; um monitor parado há
+// mais de 3 minutos não mostra o retrato velho.
+func TestPaginaAoVivoSaudeDoServidor(t *testing.T) {
+	m := srvhealth.New(nil, nil, nil)
+	m.AddPoint(srvhealth.Point{At: time.Now().Add(-time.Minute), CPUPct: 35, MemPct: 92, PoolInUse: 3, PoolMax: 10, DiskFreePct: srvhealth.Unknown})
+	h, _, _ := ambientePaginas(t, api.WithServerHealth(m))
+	b := pagina(h, "GET", "/painel/ao-vivo", sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"<h2>O servidor</h2>", `aria-label="CPU do servidor: 35% (o processo do patchd)"`,
+		`aria-label="Conexões do banco: 30% (3 de 10 em uso, pico do minuto)"`, `aria-label="Disco do servidor: sem dado"`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("admin sem %q", quer)
+		}
+	}
+	if i := strings.Index(b, "Memória do servidor"); i < 0 || !strings.Contains(b[max(0, i-400):i], "g-critico") {
+		t.Error("memória a 92% fora da faixa crítica")
+	}
+	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); strings.Contains(b, "O servidor") {
+		t.Error("o perfil de leitura vê a saúde do servidor")
+	}
+	velho := srvhealth.New(nil, nil, nil)
+	velho.AddPoint(srvhealth.Point{At: time.Now().Add(-10 * time.Minute), CPUPct: 35})
+	h, _, _ = ambientePaginas(t, api.WithServerHealth(velho))
+	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoAdmin, nil).Body.String(); strings.Contains(b, "<h2>O servidor</h2>") {
+		t.Error("mostrou o retrato de 10 minutos atrás")
 	}
 }

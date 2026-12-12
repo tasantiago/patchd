@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -105,7 +106,38 @@ type liveView struct {
 	Jobs     liveBars
 	TopCPU   []liveTopRow
 	TopDisk  []liveTopRow
+	Server   []gauge // a saúde do servidor (só o admin; vazio sem o monitor ou sem minuto medido)
+	ServerAt string  // o minuto medido
 	Issues   []string
+}
+
+// liveServer: os mostradores da saúde do servidor, do último minuto que o monitor mediu (até 3
+// minutos atrás; mais velho que isso, o monitor parou e a página não mostra o retrato velho).
+func liveServer(m *srvhealth.Monitor, now time.Time) ([]gauge, time.Time) {
+	if m == nil {
+		return nil, time.Time{}
+	}
+	pts := m.Points(now.Add(-3 * time.Minute))
+	if len(pts) == 0 {
+		return nil, time.Time{}
+	}
+	p := pts[len(pts)-1]
+	known := func(v float64) bool { return v >= 0 }
+	disk := float64(srvhealth.Unknown)
+	if known(p.DiskFreePct) {
+		disk = 100 - p.DiskFreePct
+	}
+	pool := p.PoolPct()
+	g := []gauge{
+		newGauge("CPU do servidor", p.CPUPct, known(p.CPUPct), pctLabel(p.CPUPct), "o processo do patchd", gaugeBands{Ok: 70, Warn: 90}),
+		newGauge("Memória do servidor", p.MemPct, known(p.MemPct), pctLabel(p.MemPct), "do limite do processo", gaugeBands{Ok: 75, Warn: 90}),
+		newGauge("Conexões do banco", pool, known(pool), pctLabel(pool), fmt.Sprintf("%d de %d em uso, pico do minuto", p.PoolInUse, p.PoolMax), gaugeBands{Ok: 70, Warn: 90}),
+		newGauge("Disco do servidor", disk, known(disk), pctLabel(disk), "ocupado, na pasta de dados mais cheia", gaugeBands{Ok: 80, Warn: 90}),
+	}
+	for i := range g {
+		g[i].Href = "/painel/configuracao?aba=saude"
+	}
+	return g, p.At
 }
 
 // DefaultLiveCacheTTL: quanto uma leitura da página Ao vivo serve às seguintes. Com a página
@@ -304,6 +336,12 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	pol := a.monitorPolicy()
 	v.Gauges = liveGauges(d, pol.DiskFreePct)
 	v.TopCPU, v.TopDisk = liveTops(d.latest, d.names, pol.DiskFreePct)
+	if v.Admin {
+		var at time.Time
+		if v.Server, at = liveServer(a.health, now); len(v.Server) > 0 {
+			v.ServerAt = a.stamp(at)
+		}
+	}
 	v.KPIs = []liveKPI{
 		{Label: "Jobs em execução", Value: liveCount(d.fleet.JobsRunning, d.fleetOK), Sub: fmt.Sprintf("%s na fila", liveCount(d.fleet.JobsPending, d.fleetOK)), Href: "/painel/jobs", Color: "v-azul"},
 		{Label: "Alertas abertos", Value: liveCount(d.alertsOpen, d.alertsOK), Sub: "de desempenho", Href: "/painel/alertas", Color: "v-laranja"},
@@ -339,6 +377,7 @@ var liveTemplates = `
 {{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 {{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 </div>
+{{if .Server}}<section class="card"><div class="card-cab"><h2>O servidor</h2><span class="muted">medido em {{.ServerAt}} · <a href="/painel/configuracao?aba=saude">saúde do servidor</a></span></div><div class="aovivo-gauges aovivo-servidor">{{range .Server}}{{template "gauge" .}}{{end}}</div></section>{{end}}
 {{if .TopCPU}}<div class="aovivo-grade">
 <section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
 <section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
@@ -351,7 +390,7 @@ var liveTemplates = `
 
 const liveCSS = `
 .aovivo-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;padding:.4rem 0}
-.aovivo-recarga{margin:0}
+.aovivo-recarga{margin:0}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem}.aovivo-grade section{min-width:0}
 svg.lc{width:100%;height:auto;max-height:250px;display:block;overflow:visible}
