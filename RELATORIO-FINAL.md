@@ -18,11 +18,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `eeec1a3` | 12/12 17:39 | Ao vivo: os jobs que acabaram de terminar (#34) |
 | `98af4be` | 12/12 17:52 | Máquina: mostradores do agora e recarga na aba Desempenho (#35) |
 | `f387592` | 12/12 18:04 | Ao vivo: o agora segue o intervalo de check-in (#36) |
+| `90b0428` | 12/12 18:16 | Ao vivo: medida mais recente de cada máquina pelo índice (#37) |
 
 ## Em números
 
-- **195** commits de trabalho (mais 111 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 73, docs 47, test 39, feat 33, perf 3.
+- **196** commits de trabalho (mais 111 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 73, docs 48, test 39, feat 33, perf 3.
 
 ## Por fase
 
@@ -276,3 +277,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `a477569` | 12/12 17:55 | docs: relatório final atualizado para a entrega |
 | `09a5cca` | 12/12 18:04 | docs: relatório final com a mesclagem da PR #36 |
 | `5aa46c0` | 12/12 18:09 | perf(store): medida mais recente de cada máquina pela chave, sem ordenar a janela (B9h) |
+| `8536f9f` | 12/12 18:09 | docs: relatório final atualizado para a entrega |
