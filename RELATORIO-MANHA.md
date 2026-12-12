@@ -1,6 +1,10 @@
 # Relatório da manhã — trabalho autônomo de 10/12 a 14/12/2026
 
-Tudo está no branch **`autonomo-2026-12-10`**. Nada foi para o `main` e nada foi publicado: sem
+**A lista completa de todas as alterações desde o início do modo autônomo está no
+[`RELATORIO-FINAL.md`](RELATORIO-FINAL.md)** (gerada do histórico e refeita a cada entrega). Desde
+o seu pedido de 12/12, cada entrega terminada vai para o `main` por uma PR mesclada.
+
+Tudo está no branch **`autonomo-2026-12-10`**. Até 12/12 nada foi para o `main`; nada foi publicado: sem
 release, sem deploy, sem mexer em `.env` e sem apagar arquivo. O servidor só recebe estas
 mudanças depois que você revisar e mesclar (veja "Como levar para o servidor", no fim da
 primeira rodada).
