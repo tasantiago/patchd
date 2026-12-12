@@ -188,6 +188,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `4acb557` | B5bh | **Relatório do Autoatendimento incompleto sem aviso:** com mais de 500 pedidos no período, os números contavam só os 500 mais recentes. Agora a página avisa e sugere um período menor |
 | `1c0cd51` | B5bi | **O mesmo nos alertas (90 dias):** a lista mostrava os 500 mais recentes sem dizer que havia mais. Agora avisa |
 | `3b2ec86` | D1 | **Dashboards ao vivo, peça 1:** o mostrador tipo gauge, desenhado no servidor (o painel não roda JavaScript), com as cores das faixas e o número em texto para leitor de tela |
+| `aa05bcd` | D2 | **Dashboards ao vivo, peça 2:** as consultas do parque (quantas máquinas falaram nos últimos minutos, CPU e memória médias, amostras por minuto, jobs por hora), rápidas e sem mudar o banco |
 
 ### Decisões que ficaram para você (desta noite)
 
