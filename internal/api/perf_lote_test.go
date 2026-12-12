@@ -62,3 +62,26 @@ func TestLoteDeDesempenhoComAmostraRuim(t *testing.T) {
 		}
 	}
 }
+
+// Um lote só acima do limite (todas válidas: um agente antigo, ou um que ficou mais de um dia
+// sem falar com o servidor) derrubava o check-in com pânico ao registrar o descarte.
+func TestLoteDeDesempenhoAcimaDoLimite(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 5)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Minute)
+	lote := make([]protocol.PerfSample, protocol.MaxPerfSamples+1)
+	for i := range lote {
+		lote[i] = protocol.PerfSample{At: agora.Add(-time.Duration(len(lote)-i) * time.Minute), CPU: 5, Mem: 5}
+	}
+	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: time.Now().UTC(), Perf: lote})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, b); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d %s", r.Code, r.Body)
+	}
+	got, _ := st.PerfSamples(ctx, m.MachineID, agora.Add(-48*time.Hour))
+	if len(got) != protocol.MaxPerfSamples || !got[0].At.Equal(lote[1].At) {
+		t.Fatalf("gravadas %d, a primeira %v (queria %d, a partir de %v)", len(got), got[0].At, protocol.MaxPerfSamples, lote[1].At)
+	}
+}

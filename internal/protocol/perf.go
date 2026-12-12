@@ -127,9 +127,12 @@ func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped 
 		kept = append(kept, s)
 	}
 	slices.SortStableFunc(kept, func(a, b PerfSample) int { return a.At.Compare(b.At) })
-	if len(kept) > MaxPerfSamples {
-		dropped += len(kept) - MaxPerfSamples
-		kept = kept[len(kept)-MaxPerfSamples:]
+	if over := len(kept) - MaxPerfSamples; over > 0 {
+		dropped += over
+		if why == nil {
+			why = fmt.Errorf("%d amostras acima do limite de %d: ficam as mais novas", over, MaxPerfSamples)
+		}
+		kept = kept[over:]
 	}
 	return kept, dropped, why
 }

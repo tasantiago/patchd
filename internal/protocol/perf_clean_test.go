@@ -56,3 +56,16 @@ func TestCleanPerfLimiteFicaComAsMaisNovas(t *testing.T) {
 		t.Fatalf("lote vazio: %v %d %v", k, d, w)
 	}
 }
+
+// Só o excesso (todas válidas) também tem motivo: o servidor registra why.Error() sempre que
+// alguma amostra sai, e um motivo nil derrubava o check-in com pânico.
+func TestCleanPerfExcessoTemMotivo(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	in := make([]PerfSample, MaxPerfSamples+1)
+	for i := range in {
+		in[i] = PerfSample{At: now.Add(-time.Duration(len(in)-i) * time.Minute), CPU: 1}
+	}
+	if _, dropped, why := CleanPerf(in, now); dropped != 1 || why == nil {
+		t.Fatalf("saíram %d com motivo %v", dropped, why)
+	}
+}
