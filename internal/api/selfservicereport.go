@@ -101,6 +101,7 @@ type ssReportView struct {
 	Hidden            []optView      // o período e o grupo, no formulário do filtro
 	Waiting           []ssWaitingRow // Aula 18.3
 	Suggestions       []ssSuggestRow // sugestões de programa (selfservicesuggest.go)
+	SuggestionsHidden int            // abertas que ficaram fora da lista (as mais antigas)
 	Answers           []optAnswer
 	Days              int
 	Periods           []int
@@ -315,12 +316,12 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 			Short: short(q.MachineID), Name: mname, What: name + " " + q.Version, Action: q.Action,
 			Expires: untilText(q.CreatedAt.Add(store.RequestTTL).Sub(now))})
 	}
-	sugs, news, err := a.ssSuggestions(r, names, person)
+	sugs, news, hidden, err := a.ssSuggestions(r, names, person)
 	if err != nil {
 		a.internalError(w, r, "listar as sugestões de programa", err)
 		return
 	}
-	v.Suggestions, v.Answers = sugs, ssAnswers()
+	v.Suggestions, v.SuggestionsHidden, v.Answers = sugs, hidden, ssAnswers()
 	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: len(v.Waiting)},
 		{Label: "Sugestões novas", Sub: "programas que não estão na loja", Color: "v-laranja", Href: "#sugestoes", N: news}}, v.KPIs...)
 	a.render(w, r, status, "autoatendimento-painel", v)
@@ -457,6 +458,7 @@ Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="
 <td><b>{{.Program}}</b></td><td class="texto-sugestao">{{if .Detail}}{{.Detail}}{{else}}<span class="muted">—</span>{{end}}</td><td><span class="job {{.Class}}">{{.Label}}</span>{{if .Note}}<br><span class="muted texto-sugestao">{{.Note}}</span>{{end}}</td>
 {{if $.Admin}}<td>{{if .Open}}<form class="resposta-sugestao" method="post" action="/painel/autoatendimento/sugestoes/{{.ID}}/responder"><select name="resposta" aria-label="resposta à sugestão {{.ID}}">{{range $.Answers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
 <input type="text" name="nota" maxlength="400" placeholder="o que dizer ao usuário" title="Obrigatório na recusa: o usuário vê o motivo na Central" aria-label="resposta ao usuário da sugestão {{.ID}}" value="{{.Note}}"><button type="submit">Responder</button></form>{{else}}<span class="muted">{{.AnsweredBy}}, {{.AnsweredWhen}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .SuggestionsHidden}}<p class="muted">e mais {{.SuggestionsHidden}} esperando a resposta (as mais antigas): elas aparecem aqui conforme as de cima recebem a resposta final.</p>{{end}}
 {{else}}<p class="muted">Nenhuma sugestão. Na Central de software, o usuário que não acha um programa na Loja pode sugerir à TI.</p>{{end}}</div>
 <div class="card" id="pedidos"><div class="card-cab"><h2>Pedidos{{if .Filter}} · {{range .KPIs}}{{if .Active}}{{.Label}}{{end}}{{end}}{{end}}</h2><span class="muted">{{.Shown}} de {{.Total}} nos últimos {{.Days}} dias{{if ge .Total 500}} (os 500 mais recentes){{end}}</span></div>
 <form class="busca" method="get" action="/painel/autoatendimento#pedidos">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}

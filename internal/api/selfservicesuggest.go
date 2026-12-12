@@ -19,6 +19,7 @@ import (
 const (
 	ssSuggestOpen     = 100 // sugestões esperando a resposta final, mostradas de uma vez
 	ssSuggestAnswered = 20  // respondidas recentes, mostradas embaixo
+	ssSuggestCount    = 500 // as abertas lidas para contar (o mesmo teto do contador do menu)
 )
 
 type ssSuggestRow struct {
@@ -47,14 +48,24 @@ func ssSuggestClass(state string) string {
 }
 
 // ssSuggestions monta as linhas: as que esperam a resposta final e as respondidas recentes.
-func (a *api) ssSuggestions(r *http.Request, names map[string]string, person func(machineID, account string) string) ([]ssSuggestRow, int, error) {
-	open, err := a.store.SelfServiceSuggestions(r.Context(), store.SuggestionFilter{Open: true, Limit: ssSuggestOpen})
+// news: as novas entre todas as abertas lidas (não só as mostradas); hidden: as abertas que
+// ficaram fora da lista (as mais antigas além de ssSuggestOpen).
+func (a *api) ssSuggestions(r *http.Request, names map[string]string, person func(machineID, account string) string) (rows []ssSuggestRow, news, hidden int, err error) {
+	open, err := a.store.SelfServiceSuggestions(r.Context(), store.SuggestionFilter{Open: true, Limit: ssSuggestCount})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
+	}
+	for _, s := range open {
+		if s.State == protocol.SuggestionNew {
+			news++
+		}
+	}
+	if len(open) > ssSuggestOpen {
+		open, hidden = open[:ssSuggestOpen], len(open)-ssSuggestOpen
 	}
 	recent, err := a.store.SelfServiceSuggestions(r.Context(), store.SuggestionFilter{Limit: ssSuggestOpen + ssSuggestAnswered})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	now, loc := a.now(), a.panelLocation()
 	list := open
@@ -65,8 +76,7 @@ func (a *api) ssSuggestions(r *http.Request, names map[string]string, person fun
 			answered++
 		}
 	}
-	rows := make([]ssSuggestRow, 0, len(list))
-	news := 0
+	rows = make([]ssSuggestRow, 0, len(list))
 	for _, s := range list {
 		row := ssSuggestRow{ID: s.ID, When: ago(now.Sub(s.CreatedAt)), User: s.Account, UserName: person(s.MachineID, s.Account), MachineID: s.MachineID,
 			Short: short(s.MachineID), Name: "—", Program: s.Name, Detail: s.Detail, State: s.State, Label: selfservice.SuggestionLabel(s.State),
@@ -77,12 +87,9 @@ func (a *api) ssSuggestions(r *http.Request, names map[string]string, person fun
 		if s.AnsweredAt != nil {
 			row.AnsweredWhen = s.AnsweredAt.In(loc).Format("02/01 15:04")
 		}
-		if s.State == protocol.SuggestionNew {
-			news++
-		}
 		rows = append(rows, row)
 	}
-	return rows, news, nil
+	return rows, news, hidden, nil
 }
 
 // ssAnswers: as respostas do formulário.
