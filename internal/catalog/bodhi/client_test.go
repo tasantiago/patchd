@@ -152,3 +152,22 @@ func TestClientRepete(t *testing.T) {
 		t.Errorf("cancelamento: %v em %s", err, time.Since(inicio))
 	}
 }
+
+// Um servidor que diz ter páginas sem fim não prende a leitura das versões (B9e): o laço para no
+// teto com erro, em vez de pedir página atrás de página.
+func TestVersoesComPaginasSemFim(t *testing.T) {
+	pedidos := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pedidos++
+		_, _ = w.Write([]byte(`{"releases":[],"page":1,"pages":1000000,"total":0}`))
+	}))
+	defer srv.Close()
+	c := NewClient("patchd-teste")
+	c.BaseURL = srv.URL
+	if _, err := c.Releases(context.Background()); err == nil || !strings.Contains(err.Error(), "páginas") {
+		t.Fatalf("sem erro de teto: %v", err)
+	}
+	if pedidos != MaxReleasePages {
+		t.Errorf("%d pedidos, queria %d", pedidos, MaxReleasePages)
+	}
+}

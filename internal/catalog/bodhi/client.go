@@ -46,11 +46,18 @@ func NewClient(userAgent string) *Client {
 	}
 }
 
+// MaxReleasePages: o teto de páginas da lista de versões (são poucas dezenas, numa página só;
+// um servidor que informa milhares de páginas está quebrado, e o laço não segue com ele).
+const MaxReleasePages = 20
+
 // Releases devolve as versões do Fedora em suporte (state=current), sem EPEL, Flatpak e
 // Container.
 func (c *Client) Releases(ctx context.Context) ([]Release, error) {
 	var out []Release
 	for page := 1; ; page++ {
+		if page > MaxReleasePages {
+			return nil, fmt.Errorf("lista de versões do Bodhi com mais de %d páginas", MaxReleasePages)
+		}
 		q := url.Values{"state": {"current"}, "rows_per_page": {strconv.Itoa(PageSize)}, "page": {strconv.Itoa(page)}}
 		data, err := c.get(ctx, "/releases/", q)
 		if err != nil {
