@@ -124,13 +124,15 @@ type Agent struct {
 	// DesktopShortcuts mantém os atalhos na área de trabalho de todos os usuários que o
 	// servidor manda no check-in (só Windows). nil: não mantém.
 	DesktopShortcuts func(ctx context.Context, list protocol.DesktopShortcuts)
-	// RemoteAccess confere o RustDesk da máquina com a configuração do check-in
-	// (docs/acesso-remoto.md); nil na configuração: o servidor não tem o RustDesk. nil: o
-	// agente não mexe no RustDesk (fora do Windows).
-	RemoteAccess func(ctx context.Context, cfg *protocol.RemoteAccess)
-	// RemoteAccessJob executa o job acesso_remoto (a senha temporária do RustDesk). nil: o
-	// agente recusa esses jobs.
-	RemoteAccessJob func(ctx context.Context, p jobs.RemoteAccessParams) (string, error)
+	// ScreenJob executa o job tela (docs/tela-remota.md): pergunta a quem está na máquina e,
+	// com o sim, mantém a sessão em segundo plano. nil: o agente recusa (fora do Windows, ou
+	// instalado com -no-tela).
+	ScreenJob func(ctx context.Context, p jobs.ScreenParams) (string, error)
+	// NeighborsOn recebe o liga/desliga dos vizinhos do check-in (docs/vizinhos.md). nil: o
+	// agente não manda vizinhos.
+	NeighborsOn func(ctx context.Context, on bool)
+	// NeighborsJob executa o job vizinhos (a varredura da rede da máquina). nil: recusa.
+	NeighborsJob func(ctx context.Context) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
 	// precisa ser o Route.Wrap para o relé valer.
 	Route *Route
@@ -235,12 +237,7 @@ func (a *Agent) waitTurn(ctx context.Context, d time.Duration) (woke bool, err e
 // Run executa o laço até o contexto acabar. Encerramento pedido não é erro.
 func (a *Agent) Run(ctx context.Context) error {
 	a.defaults()
-	if st, err := loadState(a.DataDir); err == nil {
-		if protocol.ValidCheckinMinutes(st.ServerCheckinMinutes) {
-			a.serverEvery.Store(int64(st.ServerCheckinMinutes))
-		}
-		a.Route.SetRelay(st.Relay) // o relé vale já, mesmo reiniciando fora da rede
-	}
+	a.restoreState()
 	wait := initialDelay(a.rand, a.every())
 	a.Logger.Info("laço de check-in iniciado", "first_checkin_in", wait.Round(time.Second).String(),
 		"interval", a.every().String(), "scan_every", a.ScanEvery.String())
@@ -293,6 +290,21 @@ func (a *Agent) every() time.Duration {
 		return time.Duration(m) * time.Minute
 	}
 	return a.Interval
+}
+
+// restoreState aplica, na partida, o que ficou do último check-in: o intervalo mandado pelo
+// servidor vale já (antes do primeiro check-in) e o relé também, mesmo reiniciando fora da rede.
+func (a *Agent) restoreState() {
+	st, err := loadState(a.DataDir)
+	if err != nil {
+		return
+	}
+	if protocol.ValidCheckinMinutes(st.ServerCheckinMinutes) {
+		a.serverEvery.Store(int64(st.ServerCheckinMinutes))
+	}
+	if a.Route != nil {
+		a.Route.SetRelay(st.Relay)
+	}
 }
 
 // applyServerInterval adota o intervalo mandado no check-in (0 ou fora dos limites: volta ao
@@ -451,9 +463,16 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		state.PendingJobResults = append(state.PendingJobResults, a.runWakeOnLAN(ctx, accepted.wakes)...)
 		a.saveStateOrLog(state)
 	}
-	// Senha temporária do RustDesk: logo, porque o técnico está esperando para entrar.
-	if len(accepted.remotes) > 0 {
-		state.PendingJobResults = append(state.PendingJobResults, a.runRemoteAccess(ctx, accepted.remotes)...)
+	// Vizinhos (docs/vizinhos.md): a varredura da rede; o resultado vai no estado do próximo
+	// check-in, que vem logo.
+	if len(accepted.neighbors) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runNeighbors(ctx, accepted.neighbors)...)
+		a.saveStateOrLog(state)
+		a.wakeFor(ReasonNeighbors)
+	}
+	// Tela remota: logo, porque o admin está olhando a página esperando.
+	if len(accepted.screens) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runScreens(ctx, accepted.screens)...)
 		a.saveStateOrLog(state)
 	}
 	if len(resp.Jobs) > 0 {
@@ -558,10 +577,8 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	if resp.DesktopShortcuts != nil && a.DesktopShortcuts != nil {
 		a.DesktopShortcuts(ctx, *resp.DesktopShortcuts)
 	}
-	// Acesso remoto: o RustDesk aponta para o servidor anunciado, com aprovação na tela; o
-	// resultado (e o ID) vai no estado do próximo check-in.
-	if a.RemoteAccess != nil {
-		a.RemoteAccess(ctx, resp.RemoteAccess)
+	if a.NeighborsOn != nil {
+		a.NeighborsOn(ctx, resp.Neighbors)
 	}
 
 	// Limpeza de temporários: depois das instalações (os instaladores dos jobs já saíram).

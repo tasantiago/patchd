@@ -69,7 +69,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.Channel = a.channelOn() // o agente novo abre a espera do canal em tempo real
 	resp.Relay = a.relayInfo()   // docs/rele.md: o relé, para quando estiver fora da rede
 	resp.DesktopShortcuts = a.desktopShortcuts()
-	resp.RemoteAccess = a.remoteAccess() // docs/acesso-remoto.md: o servidor RustDesk
+	resp.Neighbors = a.neighborsOn() // docs/vizinhos.md: a tabela ARP do agente
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.
 		delivered, err := a.store.DeliverJobs(r.Context(), id, a.now())
@@ -89,6 +89,46 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 // check-in, que é o que mantém a máquina viva, segue.
 func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState) *protocol.MachineState {
 	if st != nil {
+		st.NormalizeTexts() // o agente anterior mandava textos longos ou com várias linhas
+	}
+	if st != nil && len(st.Neighbors) > 0 && viaRelay(r.Context()) {
+		// Pelo relé, a máquina está fora da rede (em casa, num hotel): o que está em volta dela
+		// não é da instituição (a TV, os celulares e o roteador da casa de alguém). Não se
+		// guarda nem se mostra; o agente novo nem coleta (docs/vizinhos.md).
+		a.logger.Info("vizinhos ignorados: check-in pelo relé (fora da rede)", "machine_id", id, "vizinhos", len(st.Neighbors),
+			"request_id", RequestID(r.Context()))
+		st.Neighbors = nil
+	}
+	if st != nil && len(st.Neighbors) > 0 {
+		// Os vizinhos (docs/vizinhos.md) são um extra: um vizinho fora do formato sai sozinho,
+		// sem levar junto o estado inteiro (rede, discos, usuários, acesso remoto).
+		valid := st.Neighbors[:0:0]
+		for _, n := range st.Neighbors {
+			if n.Check() == nil && len(valid) < protocol.MaxNeighbors {
+				valid = append(valid, n)
+			}
+		}
+		if dropped := len(st.Neighbors) - len(valid); dropped > 0 {
+			a.logger.Warn("vizinhos descartados do estado", "machine_id", id, "descartados", dropped, "request_id", RequestID(r.Context()))
+			st.Neighbors = valid
+		}
+	}
+	// A outra parte opcional, do mesmo jeito: os serviços em execução com defeito não derrubam
+	// a rede, os discos e os usuários. A parte com defeito fica com a última versão boa que o
+	// servidor tem (um estado ruim não apaga o anterior).
+	if st != nil && st.Services != nil && st.Services.Check() != nil {
+		a.logger.Warn("lista de serviços descartada", "machine_id", id, "reason", st.Services.Check().Error(), "request_id", RequestID(r.Context()))
+		st.Services = nil
+		if hs, ok, err := a.store.HostState(r.Context(), id); err == nil && ok && hs.State != nil {
+			st.Services = hs.State.Services
+		}
+	}
+	if st != nil {
+		if dropped, why := st.DropBadItems(); dropped > 0 {
+			// Um item com defeito sai sozinho; o resto do estado fica.
+			a.logger.Warn("itens descartados do estado", "machine_id", id, "descartados", dropped, "reason", why.Error(),
+				"request_id", RequestID(r.Context()))
+		}
 		if err := st.Check(); err != nil {
 			a.logger.Warn("estado da máquina descartado", "machine_id", id, "reason", err.Error(),
 				"request_id", RequestID(r.Context()))
@@ -98,7 +138,9 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 	return st
 }
 
-// agentCaps: as capacidades anunciadas, como vão para o banco: no máximo 16, cada uma com
+// agentCaps: as capacidades anunciadas, como vão para o banco: no máximo
+// protocol.MaxCapabilities (eram 16, e o agente do Windows passou de 16 com a Tela remota: a
+// última da lista, desligar-v1, sumia em silêncio), cada uma com
 // até 64 letras minúsculas, dígitos e hífens, sem repetir, em ordem (para comparar).
 func agentCaps(list []string) []string {
 	out := []string{}
@@ -107,7 +149,7 @@ func agentCaps(list []string) []string {
 		for _, r := range c {
 			ok = ok && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-')
 		}
-		if ok && !slices.Contains(out, c) && len(out) < 16 {
+		if ok && !slices.Contains(out, c) && len(out) < protocol.MaxCapabilities {
 			out = append(out, c)
 		}
 	}

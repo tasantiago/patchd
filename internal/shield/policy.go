@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Criterion é um critério da pontuação. Os valores são estáveis: vão para o banco e para a API.
@@ -214,6 +216,10 @@ type Ranking struct {
 	// posição da sala da pessoa; as outras não aparecem. "" não mostra; RoomsOfFloor, as salas
 	// do andar (sem andar, as do prédio); RoomsOfBuilding, as do prédio. Exige Rooms.
 	RoomsCentral string `json:"rooms_central,omitempty"`
+	// CompactCentral: nos rankings de prédios e andares da Central, só os 3 primeiros e o lugar
+	// da pessoa (os outros não aparecem), como no das salas. Desligado: como antes (os 10
+	// primeiros prédios; os grupos e os andares inteiros).
+	CompactCentral bool `json:"compact_central,omitempty"`
 	// FloorNames: o nome de cada faixa de IP como andar ("10.1.2.0/24" → "2º andar"). A
 	// Central nunca mostra a faixa: sem nome, o andar aparece como "Faixa N" do prédio.
 	FloorNames map[string]string `json:"floor_names,omitempty"`
@@ -458,6 +464,12 @@ func (p *Policy) Validate() error {
 			bad("%s: %v", t.name, err)
 		}
 	}
+	// A Central confere em bytes (protocol.ShieldView.Check: 400 no slogan) e recusa a "Minha
+	// Proteção" inteira acima disso: 120 caracteres só passam disso com muitos emojis (4 bytes
+	// cada). O nome e a missão (40 caracteres) cabem sempre nos 200 bytes.
+	if len(p.Brand.Slogan) > protocol.MaxShieldSloganBytes {
+		bad("slogan: longo demais para a Central de software (emojis e alguns símbolos contam mais de um caractere); encurte")
+	}
 	if p.Ranking.MinGroup < 1 || p.Ranking.MinGroup > 1000 {
 		bad("tamanho mínimo do grupo no ranking: de 1 a 1.000")
 	}
@@ -516,6 +528,11 @@ func Parse(b []byte) (Policy, error) {
 	// nome escolhido pelo admin fica como está).
 	if p.Brand.Name == OldDefaultName {
 		p.Brand.Name = def.Brand.Name
+	}
+	// Gravado antes do limite em bytes: a Central já recusava esse slogan; volta ao padrão,
+	// em vez de a política inteira deixar de valer.
+	if len(p.Brand.Slogan) > protocol.MaxShieldSloganBytes {
+		p.Brand.Slogan = def.Brand.Slogan
 	}
 	for c, cp := range def.Criteria {
 		if _, ok := p.Criteria[c]; !ok {

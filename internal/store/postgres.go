@@ -340,7 +340,7 @@ type Checkin struct {
 	Relay         bool                   // chegou pela porta do relé (docs/rele.md)
 	Capabilities  []string               // como vão para o banco (já limpas e em ordem)
 	State         *protocol.MachineState // nil mantém o anterior (agente antigo, estado recusado)
-	Addr          string                 // de onde veio; vazio ou ilegível mantém o anterior
+	Addr          string                 // de onde veio; vazio ou ilegível mantém o anterior; com Relay, fica vazio (o servidor vê o relé)
 	At            time.Time              // a hora do servidor: a resposta a um "ligar pela rede"
 }
 
@@ -369,7 +369,7 @@ func (p *Postgres) CheckInAll(ctx context.Context, id string, c Checkin) (bool, 
 	b.Queue(`
 		UPDATE machines m SET last_seen_at = now(), agent_version = $2, last_checkin_tls = $3,
 			last_checkin_relay = $4, capabilities = $5,
-			last_checkin_addr = coalesce($6::inet, last_checkin_addr),
+			last_checkin_addr = CASE WHEN $4 THEN NULL ELSE coalesce($6::inet, last_checkin_addr) END,
 			state    = coalesce($7::jsonb, state),
 			state_at = CASE WHEN $7::jsonb IS NULL THEN state_at ELSE now() END,
 			inventory_confirmed_at = CASE WHEN $8<>'' AND (SELECT r.hash FROM inventory_reports r WHERE r.id=m.current_inventory_id)=$8 THEN now() ELSE NULL END
@@ -406,6 +406,13 @@ func (m *Memory) CheckInAll(ctx context.Context, id string, c Checkin) (bool, er
 	}
 	if err := m.SetCheckinRelay(ctx, id, c.Relay); err != nil {
 		return false, err
+	}
+	if c.Relay {
+		m.mu.Lock()
+		if mm := m.machines[id]; mm != nil {
+			mm.checkinAddr = "" // como o Postgres: o endereço do relé não é o da máquina
+		}
+		m.mu.Unlock()
 	}
 	if err := m.SetMachineCapabilities(ctx, id, c.Capabilities); err != nil {
 		return false, err

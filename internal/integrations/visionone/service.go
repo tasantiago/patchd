@@ -139,6 +139,11 @@ func (s *Service) Sync(ctx context.Context) (Status, error) {
 	if eps, err := cl.Endpoints(ctx); err != nil {
 		fail(&res.Status.Endpoints, err)
 	} else {
+		names := make([]string, 0, len(eps))
+		for _, e := range eps {
+			names = append(names, RowOf(e).Name)
+		}
+		m.CountNames(names) // vale também para as CVEs e o risco, lidos depois
 		res.Endpoints = make([]EndpointRow, 0, len(eps))
 		for _, e := range eps {
 			r := RowOf(e)

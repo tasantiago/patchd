@@ -1,11 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -261,19 +261,46 @@ func sortVersions(v []string) {
 	sort.SliceStable(v, func(a, b int) bool { return versionLess(v[a], v[b]) })
 }
 
+// versionLess é uma ordem de verdade, parte a parte: duas partes numéricas, por número (sem
+// limite de tamanho); a numérica antes da que não é; duas que não são, pelo texto. Antes, a
+// parte numérica contra a de texto ia pelo texto e fazia ciclos (1a < 9 < 10 < 1a).
 func versionLess(a, b string) bool {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
 	for i := 0; i < len(pa) && i < len(pb); i++ {
-		na, ea := strconv.Atoi(pa[i])
-		nb, eb := strconv.Atoi(pb[i])
-		switch {
-		case ea == nil && eb == nil && na != nb:
-			return na < nb
-		case (ea != nil || eb != nil) && pa[i] != pb[i]:
-			return pa[i] < pb[i]
+		if c := comparePart(pa[i], pb[i]); c != 0 {
+			return c < 0
 		}
 	}
-	return len(pa) < len(pb)
+	if len(pa) != len(pb) {
+		return len(pa) < len(pb)
+	}
+	return a < b
+}
+
+func comparePart(x, y string) int {
+	dx, dy := allDigits(x), allDigits(y)
+	switch {
+	case dx && dy:
+		x, y = strings.TrimLeft(x, "0"), strings.TrimLeft(y, "0")
+		return cmp.Or(cmp.Compare(len(x), len(y)), strings.Compare(x, y))
+	case dx:
+		return -1
+	case dy:
+		return 1
+	}
+	return strings.Compare(x, y)
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // --- Memória -------------------------------------------------------------------------

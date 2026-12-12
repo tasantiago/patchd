@@ -387,3 +387,75 @@ func TestShieldRankingDasSalasNaCentral(t *testing.T) {
 		t.Error("salas na Central sem o ranking das salas")
 	}
 }
+
+// CompactCentral: no ranking dos prédios da Central, só os 3 primeiros e o prédio da pessoa;
+// desligado, como antes (os 10 primeiros).
+func TestShieldRankingCompactoNaCentral(t *testing.T) {
+	st, pool := shieldPG(t)
+	ctx := context.Background()
+	agora := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	inv := agora.Add(-time.Hour)
+	cs := &complianceShield{}
+	predios := []string{"PREDIO A", "PREDIO B", "PREDIO C", "PREDIO D", "PREDIO E", "PREDIO F"}
+	n := 0
+	for i, p := range predios {
+		for k := 0; k < 2; k++ {
+			n++
+			id, tombo := fmt.Sprintf("m%d", n), fmt.Sprintf("%d", 5000+n)
+			var invID, scanID int64
+			if _, err := pool.Exec(ctx, `INSERT INTO machines (id, last_seen_at, last_checkin_addr, state) VALUES ($1, $2, $3::inet, '{}')`,
+				id, agora, fmt.Sprintf("10.%d.0.%d", i+1, 10+n)); err != nil {
+				t.Fatal(err)
+			}
+			if err := pool.QueryRow(ctx, `INSERT INTO inventory_reports (machine_id, hash, schema_version, collected_at, hostname, report) VALUES ($1, 'h', 1, $2, $3, '{}') RETURNING id`,
+				id, inv, "EQ"+tombo).Scan(&invID); err != nil {
+				t.Fatal(err)
+			}
+			// O último prédio fica com as duas máquinas fora do selo.
+			if err := pool.QueryRow(ctx, `INSERT INTO scan_reports (machine_id, schema_version, scanned_at, reboot_pending, report) VALUES ($1, 1, $2, $3, '{}') RETURNING id`,
+				id, agora, i == len(predios)-1 || (i >= 3 && k == 0)).Scan(&scanID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE machines SET current_inventory_id = $2, current_scan_id = $3 WHERE id = $1`, id, invID, scanID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO asset_locations (tombo, building, room) VALUES ($1, $2, '1')`, tombo, p); err != nil {
+				t.Fatal(err)
+			}
+			cs.status = append(cs.status, protocol.ComplianceStatus{MachineID: id, State: "em_dia", InventoryCollectedAt: &inv, Catalog: "x"})
+		}
+	}
+	pol := shield.Default()
+	pol.Enabled = true
+	pol.Ranking.MinGroup, pol.Ranking.MinRoom = 2, 2
+	a := &api{store: st, compliance: cs, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return agora }}
+	geral := func(compacto bool) protocol.ShieldPlaceView {
+		t.Helper()
+		pol.Ranking.CompactCentral = compacto
+		if _, err := st.SaveShieldPolicy(ctx, pol, "", "admin"); err != nil {
+			t.Fatal(err)
+		}
+		a.shieldPolicyStale()
+		if err := a.shieldRun(ctx, st, agora); err != nil {
+			t.Fatal(err)
+		}
+		v, err := a.shieldView(ctx, st, fmt.Sprintf("m%d", n), protocol.SelfServiceUser{Account: `EXEMPLO\ana.souza`}, agora)
+		if err != nil || v.Check() != nil {
+			t.Fatal(err)
+		}
+		for _, p := range v.Places {
+			if p.Title == "Todos os prédios" {
+				return p
+			}
+		}
+		t.Fatalf("sem o ranking geral: %+v", v.Places)
+		return protocol.ShieldPlaceView{}
+	}
+	if p := geral(false); len(p.Rows) != 6 || p.Pos != 6 || p.Of != 6 {
+		t.Fatalf("como antes: %+v", p)
+	}
+	p := geral(true)
+	if len(p.Rows) != 4 || p.Pos != 6 || p.Of != 6 || p.Rows[3].Pos != 6 || !p.Rows[3].Mine || p.Rows[2].Pos != 3 {
+		t.Fatalf("compacto: %+v", p)
+	}
+}

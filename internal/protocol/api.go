@@ -143,6 +143,10 @@ const CapabilityShareQueries = "perguntas-compartilhamentos-v1"
 // job thirdparty no macOS; o servidor não o manda a eles.
 const CapabilityInstallomator = "installomator-v1"
 
+// MaxCapabilities: quantas capacidades o servidor guarda de um agente. O do Windows anuncia
+// 17 (dezembro de 2026); o limite tem folga para as próximas.
+const MaxCapabilities = 48
+
 // CapabilityJobs: o agente recebe, confere e executa jobs assinados (Aula 8.1).
 const CapabilityJobs = "jobs-v1"
 
@@ -164,7 +168,7 @@ func CheckRelayAddr(addr string) error {
 		return errors.New("porta de 1 a 65535")
 	case host == "" || len(host) > 253:
 		return errors.New("falta o host")
-	case strings.ContainsAny(host, "/@?#% "):
+	case strings.ContainsAny(host, "/@?#% ") || strings.IndexFunc(host, unicode.IsControl) >= 0:
 		return errors.New("só o host e a porta, sem https:// nem caminho")
 	}
 	return nil
@@ -216,9 +220,11 @@ type CheckinResponse struct {
 	// DesktopShortcuts (desktop.go): os atalhos na área de trabalho de todos os usuários que
 	// o agente do Windows mantém. Agente anterior: ignora o campo.
 	DesktopShortcuts *DesktopShortcuts `json:"desktop_shortcuts,omitempty"`
-	// RemoteAccess (remote.go): o servidor RustDesk que o cliente da máquina deve usar.
-	// Ausente: o servidor não tem o RustDesk configurado. Agente anterior: ignora o campo.
-	RemoteAccess *RemoteAccess `json:"remote_access,omitempty"`
+	// (O campo remote_access, o servidor RustDesk, saiu com o RustDesk. Ausente, o agente
+	// anterior fecha a janela da senha temporária, se houver, e para de mexer no RustDesk.)
+	// Neighbors (docs/vizinhos.md): o servidor quer os vizinhos que o agente vê (a tabela ARP,
+	// sondada em poucas portas). false/ausente: desligado; o agente não manda.
+	Neighbors bool `json:"neighbors,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.
@@ -416,16 +422,19 @@ func ClipAnswerItems(items []AnswerItem) ([]AnswerItem, bool) {
 		items = items[:MaxAnswerItems]
 	}
 	out := make([]AnswerItem, 0, len(items))
-	for _, it := range items {
-		it = AnswerItem{Key: clipField(it.Key, maxAnswerKey), Name: clipField(it.Name, maxAnswerName),
-			Version: clipField(it.Version, maxAnswerVersion), User: clipField(it.User, maxAnswerUser),
-			Source: clipField(it.Source, maxAnswerSource), Where: clipField(it.Where, maxAnswerWhere),
-			Note: clipField(it.Note, maxAnswerNote)}
+	for _, raw := range items {
+		it := AnswerItem{Key: clipField(raw.Key, maxAnswerKey), Name: clipField(raw.Name, maxAnswerName),
+			Version: clipField(raw.Version, maxAnswerVersion), User: clipField(raw.User, maxAnswerUser),
+			Source: clipField(raw.Source, maxAnswerSource), Where: clipField(raw.Where, maxAnswerWhere),
+			Note: clipField(raw.Note, maxAnswerNote)}
 		if it.Name == "" {
 			it.Name = it.Key
 		}
+		// A chave que falta sai do nome, cortada no limite da chave (100), não no do nome (150):
+		// o banco recusa a chave maior, e a gravação dos itens é uma só (a resposta inteira da
+		// máquina se perdia por um item sem chave com nome longo).
 		if it.Key == "" {
-			it.Key = it.Name
+			it.Key = clipField(raw.Name, maxAnswerKey)
 		}
 		if it.Key == "" {
 			continue

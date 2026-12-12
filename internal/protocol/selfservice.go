@@ -64,11 +64,18 @@ func (u SelfServiceUser) Check() error {
 		return errors.New("sid fora do formato")
 	}
 	for _, g := range u.Groups {
-		if g == "" || len(g) > 256 || strings.IndexFunc(g, unicode.IsControl) >= 0 {
+		if !ValidSelfServiceGroup(g) {
 			return errors.New("grupo fora do formato")
 		}
 	}
 	return nil
+}
+
+// ValidSelfServiceGroup: o nome de um grupo que a conferência aceita (não vazio, até 256
+// bytes, sem caracteres de controle). O agente deixa de fora o que não passa aqui, em vez
+// de mandar uma identidade que o servidor recusaria inteira.
+func ValidSelfServiceGroup(g string) bool {
+	return g != "" && len(g) <= 256 && strings.IndexFunc(g, unicode.IsControl) < 0
 }
 
 // SelfServiceItem é um programa da loja.
@@ -121,6 +128,9 @@ type SelfServiceCatalog struct {
 	// Windows: as atualizações do Windows que o usuário pode instalar (nil: desligado, máquina
 	// sem Windows ou sem busca). Servidores e agentes anteriores não mandam.
 	Windows *SelfServiceWindowsState `json:"windows,omitempty"`
+	// Suggestions: as sugestões de programa deste usuário (de qualquer máquina), a mais nova
+	// primeiro, com a resposta da TI. Servidores anteriores não mandam.
+	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
 }
 
 // SelfServiceWindowsState são as atualizações do Windows da máquina para a Central.
@@ -273,7 +283,9 @@ type SelfServiceResponse struct {
 	Status    string `json:"status"`
 	JobID     int64  `json:"job_id,omitempty"`
 	RequestID int64  `json:"request_id,omitempty"` // Aula 18.3: o pedido que espera a TI
-	Message   string `json:"message"`
+	// SuggestionID: a sugestão de programa registrada (Status SelfServiceSuggested).
+	SuggestionID int64  `json:"suggestion_id,omitempty"`
+	Message      string `json:"message"`
 }
 
 // StoreCategory é uma categoria da loja da Central de software: o usuário vê "Todos" e cada

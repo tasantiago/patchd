@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -60,7 +61,7 @@ func (p *Postgres) SaveShieldPolicy(ctx context.Context, pol shield.Policy, note
 	if err := pol.Validate(); err != nil {
 		return 0, err
 	}
-	if strings.TrimSpace(by) == "" || len(note) > 200 {
+	if strings.TrimSpace(by) == "" || utf8.RuneCountInString(note) > 200 { // em caracteres, como o maxlength do formulário
 		return 0, errors.New("política do Shield: autor obrigatório e nota de até 200 caracteres")
 	}
 	b, err := json.Marshal(pol)

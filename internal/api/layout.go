@@ -15,6 +15,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/ui"
 )
@@ -33,7 +34,7 @@ const (
 
 // navCounts: os números ao lado dos itens do menu. Zero não aparece.
 type navCounts struct {
-	Requests int // pedidos do autoatendimento esperando a TI (Aula 18.3)
+	Requests int // pedidos do autoatendimento esperando a TI (Aula 18.3) e sugestões de programa sem resposta
 	Paused   int // campanhas pausadas
 	Sources  int // máquinas com a fonte de busca falhando (Aula 16.2), sem o catálogo offline
 	Alerts   int // alertas de desempenho abertos e não reconhecidos (docs/monitoramento.md)
@@ -92,6 +93,15 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	var errs []error
 	if l, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: 500}); err == nil {
 		n.Requests = len(l)
+	} else {
+		errs = append(errs, err)
+	}
+	if l, err := a.store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, Limit: 500}); err == nil {
+		for _, s := range l {
+			if s.State == protocol.SuggestionNew { // a sugestão que ninguém da TI respondeu conta junto
+				n.Requests++
+			}
+		}
 	} else {
 		errs = append(errs, err)
 	}

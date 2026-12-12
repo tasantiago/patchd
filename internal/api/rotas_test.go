@@ -72,10 +72,12 @@ var constantes = map[string]string{
 	"JobResultPath":          protocol.JobResultPath,
 	"SelfServiceCatalogPath": protocol.SelfServiceCatalogPath,
 	"SelfServiceRequestPath": protocol.SelfServiceRequestPath,
+	"SelfServiceSuggestPath": protocol.SelfServiceSuggestPath,
 	"SelfServiceLogoPath":    protocol.SelfServiceLogoPath,
 	"ChannelPath":            protocol.ChannelPath,
 	"WinCachePath":           protocol.WinCachePath,
 	"ShieldPath":             protocol.ShieldPath,
+	"ScreenPath":             protocol.ScreenPath,
 }
 
 func avaliaCaminho(t *testing.T, e ast.Expr) string {

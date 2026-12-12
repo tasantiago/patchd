@@ -96,7 +96,10 @@ A responsabilidade principal da máquina é a do maior peso perdido.
 ## 4. Sequência, XP, níveis e conquistas
 
 **Pessoa** = a conta (DOMINIO\usuario, em minúsculas). Quando a Central fala com o agente, o SID
-do token entra junto, e passa a mandar: a conta renomeada continua a mesma pessoa.
+do token entra junto, e passa a mandar: a conta renomeada continua a mesma pessoa. Menos na
+conta local (o domínio é o nome do próprio computador, como `PC-01\aluno`): numa imagem clonada
+sem sysprep, o SID dela é o mesmo em todos os computadores, e juntaria pessoas diferentes; ali
+vale só a conta.
 
 **Presença:** quem tem sessão ativa (console ou área de trabalho remota) numa máquina do Shield
 no check-in, ou abre a "Minha Proteção" nela, "usou a máquina no dia". Máquina compartilhada:
@@ -297,6 +300,11 @@ A Central mostra, nesta ordem:
    grupo por andar ("Andares do prédio").
 3. **Todos os prédios**: o ranking geral (os 10 primeiros e o da máquina), sem os prédios dos
    grupos com ranking geral à parte. Quem está num grupo à parte vê só o ranking do grupo (e as salas, se escolhidas).
+
+**Opção "só os 3 primeiros"** (Política › Ranking, desmarcada por padrão): nos rankings de
+prédios e de andares da Central (o grupo e o geral), só os 3 primeiros e o lugar da pessoa
+aparecem, como no das salas; desmarcada, como antes (os 10 primeiros prédios; os grupos e os
+andares inteiros).
 
 Fora do grupo por andar, a Central **não mostra andares**: num prédio pequeno, o andar tem poucas
 pessoas e o nome dele as identifica (LGPD). O ranking por **sala** só vai para a Central na

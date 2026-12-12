@@ -395,6 +395,13 @@ func Evergreen(ctx context.Context, lookup EvergreenLookup, f *pkgcache.Fetcher,
 	if !vendorVersion.MatchString(in.Version) {
 		return fail("versão %q do Evergreen: precisa começar por um número", in.Version)
 	}
+	if u, err := url.Parse(in.URI); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return fail("o link do Evergreen precisa ser https: %q", in.URI)
+	}
+	if in.SHA256 != "" && !sha256Line.MatchString(in.SHA256) {
+		return fail("o SHA-256 do Evergreen não é um SHA-256 (64 dígitos hexadecimais): %q", in.SHA256)
+	}
+	in.SHA256 = strings.ToLower(in.SHA256)
 	fmt.Fprintf(out, "  versão      %s\n  link        %s\n", in.Version, in.URI)
 	if in.SHA256 != "" {
 		fmt.Fprintf(out, "  SHA-256     %s… (do Evergreen)\n", in.SHA256[:12])

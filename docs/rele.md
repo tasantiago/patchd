@@ -23,7 +23,10 @@ banco, certificado nem chave. O servidor, o banco e os arquivos continuam dentro
   registro **só com o token pelo relé** (seção 5.1); recusa o painel e a API de leitura. As
   recusas vão para o log, no máximo uma linha por minuto.
 - **Dentro ou fora:** o servidor guarda por qual porta chegou o último check-in; o Resumo da
-  máquina mostra "Rede: fora da rede (pelo relé na nuvem)" ou "dentro da rede".
+  máquina mostra "Rede: fora da rede (pelo relé na nuvem)" ou "dentro da rede". Pelo relé, o
+  servidor vê o endereço do relé no túnel (o mesmo para todo notebook fora da rede): ele não é
+  gravado como o endereço da máquina, que fica vazio até o próximo check-in de dentro (o vínculo
+  com o Vision One e a descoberta de rede não usam o endereço do relé).
 - **Canal em tempo real** atravessa o relé sem mudança (a espera de 45 s cabe nos 90 s do
   HAProxy).
 
@@ -297,81 +300,23 @@ No painel, a máquina passa a mostrar **Rede: fora da rede (pelo relé na nuvem)
 próximo check-in; com o canal em tempo real ligado, "Tempo real: conectado". Um job pedido
 para ela sai em segundos.
 
-## 7. RustDesk pelo relé (acesso remoto fora da rede)
+## 7. RustDesk pelo relé (removido em 11/12/2026)
 
-O acesso remoto (docs/acesso-remoto.md) também pode passar pelo relé: o notebook fora da rede
-registra o RustDesk dele no mesmo servidor RustDesk de dentro, pelo túnel. O relé continua só
-repassando: o hbbs e o hbbr, com a chave, ficam no servidor do patchd.
+O RustDesk saiu do patchd: o acesso remoto agora é a Tela remota (docs/tela-remota.md), que
+passa pelo mesmo caminho do agente (a porta 443 do relé) e não precisa de porta nova. Se esta
+seção estava em uso, desfaça no relé e no servidor:
 
-```
-  Notebook fora (RustDesk) ──TCP 21115-21117──► relé (HAProxy) ──túnel──► hbbs/hbbr (servidor do patchd)
-  Técnico dentro (RustDesk) ───────────── direto ─────────────────────► hbbs/hbbr
-```
-
-O agente cuida do RustDesk do notebook: fora da rede (quando ele mesmo fala pelo relé), aponta
-o RustDesk para o relé, com o relé do RustDesk (hbbr) pelo mesmo caminho e **só TCP**
-(`disable-udp`: o HAProxy não repassa UDP); de volta à rede, para o servidor de dentro. Os dois
-lados se encontram no mesmo hbbs; a sessão passa pelo hbbr (a conexão direta entre eles não dá
-pelo relé).
-
-1. **Security List** da nuvem: entrada TCP 21115, 21116 e 21117 de `0.0.0.0/0` (como a 443).
-   No Ubuntu do relé: `sudo iptables -I INPUT -p tcp -m multiport --dports 21115:21117 -j ACCEPT`
-   e `sudo netfilter-persistent save`.
-2. **HAProxy** no relé, junto do `agentes`:
-
-   ```
-   frontend rustdesk
-       bind :21115
-       bind :21116
-       bind :21117
-       mode tcp
-       option tcplog
-       timeout client 1h            # sessões longas no hbbr
-       use_backend rustdesk_nat   if { dst_port 21115 }
-       use_backend rustdesk_hbbs  if { dst_port 21116 }
-       default_backend rustdesk_hbbr
-
-   backend rustdesk_nat
-       mode tcp
-       timeout connect 5s
-       timeout server 1h
-       server servidor 10.99.0.2:21115
-
-   backend rustdesk_hbbs
-       mode tcp
-       timeout connect 5s
-       timeout server 1h
-       server servidor 10.99.0.2:21116
-
-   backend rustdesk_hbbr
-       mode tcp
-       timeout connect 5s
-       timeout server 1h
-       server servidor 10.99.0.2:21117
-   ```
-
-3. **Firewall do servidor**, na zona `rele` (só o relé, só essas portas):
+1. **HAProxy** do relé: apague o `frontend rustdesk` e os três `backend rustdesk_*` e recarregue
+   (`sudo systemctl reload haproxy`).
+2. **Security List** da nuvem: tire a entrada TCP 21115-21117. No Ubuntu do relé:
+   `sudo iptables -D INPUT -p tcp -m multiport --dports 21115:21117 -j ACCEPT` e
+   `sudo netfilter-persistent save`.
+3. **Firewall do servidor**, na zona `rele`:
 
    ```bash
-   firewall-cmd --permanent --zone=rele --add-rich-rule='rule family=ipv4 source address=10.99.0.1/32 port port=21115-21117 protocol=tcp accept'
+   firewall-cmd --permanent --zone=rele --remove-rich-rule='rule family=ipv4 source address=10.99.0.1/32 port port=21115-21117 protocol=tcp accept'
    firewall-cmd --reload
    ```
-
-4. **Painel:** Configuração › Parâmetros › Acesso remoto › **Servidor RustDesk pelo relé** =
-   `IP_DO_RELE` (com `:porta` só se a do HAProxy não for a 21116; o hbbr é sempre a seguinte).
-
-Com o notebook fora da rede, o cartão Acesso remoto da máquina mostra "fora da rede, pelo
-relé". O técnico usa o mesmo botão, de dentro da rede.
-
-**Limites:**
-
-- **Até cerca de 300 máquinas diferentes pelo relé.** O hbbs limita quantos IDs um mesmo IP
-  registra (todas as de fora chegam do `10.99.0.1`); acima disso, as novas são recusadas até o
-  contador zerar (um dia sem registros por esse IP). Para mais máquinas fora da rede, o hbbs
-  precisaria de um IP público próprio.
-- **O técnico fora da rede** não alcança a máquina por este caminho (o hbbs indica a ele o relé
-  de dentro): use a VPN, ou acesse de dentro.
-- A sessão pelo relé leva a tela da máquina (alguns Mbit/s): conte com isso no plano da nuvem.
 
 ## Operação e falhas
 
@@ -381,14 +326,12 @@ relé". O técnico usa o mesmo botão, de dentro da rede.
 | Túnel caído | Idem; o HAProxy marca o servidor como fora | `wg show` (handshake recente?), `ping 10.99.0.1` no servidor |
 | IP de saída da rede interna mudou | O WireGuard se ajusta sozinho, mas a Security List só aceita o IP antigo | atualize a regra UDP 51820 (com várias saídas, todas) |
 | Central de software diz "servidor indisponível" fora da rede | Agente anterior à correção da Central pelo relé: ela só saía pelo relé depois do primeiro check-in | atualize o agente; no log, "autoatendimento: servidor indisponível" com o erro |
-| RustDesk fora da rede "não conecta" | Relé sem as portas 21115-21117, ou a zona `rele` sem a regra delas | seção 7; `curl -v telnet://10.99.0.2:21116` no relé |
 | Varredura da internet na 443 | O HAProxy repassa; a porta só de agentes recusa tudo que não é agente | `journalctl` do servidor: "recusado na porta só de agentes" |
 
 **Segurança, em resumo:** o relé não guarda nada e não tem chave; um relé comprometido vê só
 bytes cifrados, não se passa pelo servidor (CA interna no agente) e não manda comandos (jobs
 assinados na rede interna). Pelo túnel, só a 9443 do servidor é alcançável (zona `rele` do
-firewall), e as 21115-21117 do RustDesk se a seção 7 estiver em uso; o painel nunca fica
-exposto.
+firewall); o painel nunca fica exposto.
 
 **Tráfego:** check-ins e o canal em tempo real são poucos MB por notebook por dia; instaladores
 e o catálogo offline pesam mais. Fora da rede, as atualizações do Windows podem vir direto da

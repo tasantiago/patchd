@@ -112,6 +112,36 @@ func (a *api) selfServiceRequest(w http.ResponseWriter, r *http.Request, id stri
 	writeJSON(w, http.StatusOK, o.Response)
 }
 
+// selfServiceSuggest: POST /api/v1/agent/selfservice/suggest, a sugestão de programa do usuário
+// (protocol.SelfServiceSuggestion). Grava para a TI responder em Automação › Autoatendimento.
+func (a *api) selfServiceSuggest(w http.ResponseWriter, r *http.Request, id string) {
+	var sug protocol.SelfServiceSuggestion
+	if !decodeJSON(w, r, &sug) {
+		return
+	}
+	sug.Name, sug.Detail = protocol.CleanSuggestion(sug.Name, sug.Detail)
+	if err := sug.Check(); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_suggestion", err.Error())
+		return
+	}
+	o, err := a.selfService().Suggest(r.Context(), id, sug)
+	if errors.Is(err, selfservice.ErrOff) {
+		writeError(w, http.StatusServiceUnavailable, "selfservice_off", "o autoatendimento está desligado neste servidor")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "guardar a sugestão", err)
+		return
+	}
+	if o.ID > 0 {
+		a.logger.Info("autoatendimento: sugestão de programa", "machine_id", id, "sugestao", o.ID, "request_id", RequestID(r.Context()))
+		a.auditAs(r, sug.Account, "autoatendimento", "autoatendimento.sugestao", id, fmt.Sprintf("sugestão %d · %s", o.ID, sug.Name))
+	} else {
+		a.logger.Info("autoatendimento: sugestão não guardada", "machine_id", id, "motivo", o.Why, "request_id", RequestID(r.Context()))
+	}
+	writeJSON(w, http.StatusOK, o.Response)
+}
+
 // selfServiceWhat é o objeto do pedido na auditoria: o programa, ou o computador no
 // reinício (Aula 17.6).
 func selfServiceWhat(req protocol.SelfServiceRequest) string {

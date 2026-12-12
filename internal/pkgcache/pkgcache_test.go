@@ -215,3 +215,39 @@ func TestFetchEspelhoHTTP(t *testing.T) {
 		t.Errorf("espelho com https: %+v %v %v", r, err, linhas)
 	}
 }
+
+// Sem SHA-256 conhecido (FetchAny, o fabricante que não publica o hash), o redirecionamento
+// para http não vira download por http: não haveria o que conferir, e quem estiver no caminho
+// trocaria o arquivo. Tenta o https do espelho; sem ele, recusa e não deixa arquivo. Por https,
+// baixa normalmente.
+func TestFetchAnyNaoBaixaPorHTTP(t *testing.T) {
+	_, f, inst, _ := fabricante(t)
+	ctx := context.Background()
+	espelho := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("trocado no caminho")) }))
+	t.Cleanup(espelho.Close)
+	redir := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/direto.exe" {
+			w.Write(inst)
+			return
+		}
+		http.Redirect(w, r, espelho.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(redir.Close)
+	g := *f
+	g.HTTP = redir.Client()
+	g.HTTP.CheckRedirect = HTTPSOnly
+	dir := t.TempDir()
+	if _, _, err := g.FetchAny(ctx, dir, redir.URL+"/app.exe", false, nil); err == nil || !strings.Contains(err.Error(), "não baixo") {
+		t.Fatalf("sem SHA-256, por http: %v", err)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("ficou arquivo: %v", ents)
+	}
+	r, sha, err := g.FetchAny(ctx, dir, redir.URL+"/direto.exe", false, nil)
+	if err != nil || sha != sum(inst) || r.Size != int64(len(inst)) {
+		t.Errorf("por https: %+v %q %v", r, sha, err)
+	}
+	if _, _, err := g.FetchAny(ctx, dir, "http://exemplo.local/app.exe", false, nil); err == nil {
+		t.Error("endereço http aceito")
+	}
+}

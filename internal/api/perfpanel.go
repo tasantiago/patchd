@@ -43,6 +43,7 @@ type alertsView struct {
 	// Batch: o admin vê as caixas e o formulário do lote; InFilter: os abertos do filtro.
 	Batch    bool
 	InFilter int
+	Capped   int // há mais alertas que os mostrados: a lista mostra estes, os mais recentes
 }
 
 // metricLabel: o nome da medida na tela.
@@ -163,19 +164,16 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = fmt.Sprintf("%s alerta(s) reconhecido(s): saem do contador do menu e continuam abertos até a medida voltar ao normal.", numOnly(q.Get("reconhecidos")))
 	}
 	ctx := r.Context()
-	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Limit: 500})
+	// A medida vai para o banco: filtrar depois do limite escondia os alertas da medida mais
+	// antigos que os 500 mais recentes (de outras medidas).
+	const shown = 500
+	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Metric: v.Metric, Limit: shown + 1})
 	if err != nil {
 		a.internalError(w, r, "listar alertas", err)
 		return
 	}
-	if v.Metric != "" {
-		kept := list[:0]
-		for _, al := range list {
-			if al.Metric == v.Metric {
-				kept = append(kept, al)
-			}
-		}
-		list = kept
+	if len(list) > shown { // a lista não pode parecer o histórico inteiro
+		list, v.Capped = list[:shown], shown
 	}
 	names, err := a.machineNames(ctx)
 	if err != nil {
@@ -184,16 +182,12 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Rows = a.alertRows(list, names, v.Admin)
 	if v.Admin {
-		open, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Limit: maxAlertBatch})
+		open, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Metric: v.Metric, Limit: maxAlertBatch})
 		if err != nil {
 			a.internalError(w, r, "contar alertas", err)
 			return
 		}
-		for _, al := range open {
-			if v.Metric == "" || al.Metric == v.Metric {
-				v.InFilter++
-			}
-		}
+		v.InFilter = len(open)
 		v.Batch = v.InFilter > 0
 	}
 	if v.Open, v.Unacked, err = a.store.PerfAlertCounts(ctx); err != nil {

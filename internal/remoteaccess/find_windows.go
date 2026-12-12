@@ -15,11 +15,10 @@ import (
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
-// New: o RustDesk do Windows. dir: a pasta de dados do agente (a janela da senha temporária);
-// viaRelay: o agente está fora da rede, falando pelo relé.
-func New(dir string, viaRelay func() bool) *RustDesk {
+// New: a janela deixada por um agente anterior, no Windows. dir: a pasta de dados do agente.
+func New(dir string) *Leftover {
 	runner := platform.ExecRunner{Timeout: 30 * time.Second}
-	return &RustDesk{Find: findWindows, Dir: dir, ViaRelay: viaRelay, Run: func(ctx context.Context, exe string, args ...string) (string, error) {
+	return &Leftover{Find: findWindows, Dir: dir, Run: func(ctx context.Context, exe string, args ...string) (string, error) {
 		out, err := runner.Run(ctx, exe, args...)
 		return string(out), err
 	}}

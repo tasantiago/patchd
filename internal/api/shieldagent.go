@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -74,7 +75,13 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 	if !playable(store.NormalizeAccount(u.Account)) {
 		return v, nil // conta de serviço: só a máquina
 	}
-	pl, err := db.ShieldPlayerFor(ctx, u.Account, u.SID, "")
+	sid := u.SID
+	if sid != "" && a.localAccount(ctx, id, u.Account) {
+		// Conta local: numa imagem clonada sem sysprep, o SID dela é o mesmo em todos os
+		// computadores e não identifica a pessoa (juntaria PC-01\aluno e PC-02\aluno).
+		sid = ""
+	}
+	pl, err := db.ShieldPlayerFor(ctx, u.Account, sid, "")
 	if err != nil {
 		return v, err
 	}
@@ -233,6 +240,13 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 		}
 		out = append(out, pv)
 	}
+	// top: quantos aparecem além do lugar da pessoa (CompactCentral: só os 3 primeiros).
+	top := func(n int) int {
+		if pol.Ranking.CompactCentral {
+			return 3
+		}
+		return n
+	}
 	if err := a.shieldRoomView(ctx, db, pol, me, view); err != nil {
 		return nil, err
 	}
@@ -266,19 +280,19 @@ func (a *api) shieldPlaceViews(ctx context.Context, db shieldStore, pol *shield.
 				}
 			}
 			if g.Separate { // o ranking do grupo é o geral destes prédios
-				view(shield.RankBuilding, g.Name, myBuilding, list, 30)
+				view(shield.RankBuilding, g.Name, myBuilding, list, top(30))
 				return out, nil
 			}
-			view(shield.RankBuilding, "Seu grupo — "+g.Name, myBuilding, list, 30)
+			view(shield.RankBuilding, "Seu grupo — "+g.Name, myBuilding, list, top(30))
 		case g.Kind == store.CompetitionFloors && pol.Ranking.Floors && me.Floor != "":
 			list, err := db.ShieldRankings(ctx, shield.RankFloor, me.Building, 500)
 			if err != nil {
 				return nil, err
 			}
-			view(shield.RankFloor, "Andares do "+texto.PlaceName(me.Building), shield.PlaceKey(me.Building, me.Floor), list, 30)
+			view(shield.RankFloor, "Andares do "+texto.PlaceName(me.Building), shield.PlaceKey(me.Building, me.Floor), list, top(30))
 		}
 	}
-	view(shield.RankBuilding, "Todos os prédios", myBuilding, general, 10)
+	view(shield.RankBuilding, "Todos os prédios", myBuilding, general, top(10))
 	return out, nil
 }
 
@@ -353,4 +367,27 @@ func shieldCompetitionOf(comps []store.ShieldCompetition, building string) (stor
 		}
 	}
 	return store.ShieldCompetition{}, false
+}
+
+// localAccount: a conta é local da máquina (o domínio dela é o nome do computador: o hostname,
+// sem o domínio DNS, ou os 15 primeiros caracteres dele, o nome NetBIOS). Sem o inventário,
+// não dá para saber: false.
+func (a *api) localAccount(ctx context.Context, machineID, account string) bool {
+	dom, _, ok := strings.Cut(account, `\`)
+	if !ok || dom == "" {
+		return false
+	}
+	inv, found, err := a.store.LatestInventory(ctx, machineID)
+	if err != nil || !found {
+		return false
+	}
+	host, _, _ := strings.Cut(strings.TrimSpace(inv.OS.Hostname), ".")
+	if host == "" {
+		return false
+	}
+	netbios := host
+	if len(netbios) > 15 {
+		netbios = netbios[:15]
+	}
+	return strings.EqualFold(dom, host) || strings.EqualFold(dom, netbios)
 }

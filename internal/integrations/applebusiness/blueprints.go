@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 func (s *Service) writable(ctx context.Context) (Integration, *Client, error) {
@@ -26,7 +27,7 @@ func (s *Service) writable(ctx context.Context) (Integration, *Client, error) {
 
 func (s *Service) SaveBlueprint(ctx context.Context, id, name, description string, authorize bool, by string) (Resource, error) {
 	var result Resource
-	if strings.TrimSpace(name) == "" || len(name) > 255 || len(description) > 4000 {
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 255 || utf8.RuneCountInString(description) > 4000 { // em caracteres, como o maxlength do formulário
 		return result, userError("informe nome de até 255 caracteres e descrição de até 4000")
 	}
 	err := s.Repo.WithAppleLock(ctx, func(ctx context.Context) error {

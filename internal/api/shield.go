@@ -399,7 +399,10 @@ func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) erro
 			daily = append(daily, d)
 		}
 		for _, u := range m.Users {
-			if acc := store.NormalizeAccount(u.Account); u.Active && playable(acc) {
+			// Presença é quem está na frente da máquina (console) ou na área de trabalho remota
+			// (docs/shield.md): o SSH e o terminal são manutenção, não uso do computador.
+			if acc := store.NormalizeAccount(u.Account); u.Active && playable(acc) &&
+				(u.Session == protocol.SessionConsole || u.Session == protocol.SessionRDP) {
 				if names[acc] == "" {
 					names[acc] = u.DisplayName
 				}

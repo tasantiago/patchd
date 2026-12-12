@@ -28,7 +28,6 @@ import (
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
-	"github.com/tasantiago/patchd/internal/version"
 	"github.com/tasantiago/patchd/internal/winget"
 )
 
@@ -203,11 +202,8 @@ func SaveReference(ctx context.Context, st Store, rule thirdparty.App) error {
 		if p.AppID != rule.ID {
 			continue
 		}
-		if best == "" {
-			best = p.Version
-			continue
-		}
-		if c, err := version.CompareDotted(norm(p.Version), norm(best)); err == nil && c > 0 {
+		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
+		if best == "" || thirdparty.CompareVersions(p.Version, best) > 0 {
 			best = p.Version
 		}
 	}

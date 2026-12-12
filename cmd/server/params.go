@@ -82,12 +82,17 @@ func settingDefs(look config.Lookup) []settings.Def {
 		// Aula 20.10: o nome da Central de software, que o agente grava na cópia dela (o título
 		// dos avisos do Windows vem da descrição do executável).
 		{Key: "PATCHD_APP_NAME", Group: "Aparência", Label: "Nome da Central de software", Default: protocol.DefaultAppName,
-			Help:   "No título dos avisos do Windows, no ícone perto do relógio e no topo da Central. De 1 a 40 caracteres.",
+			Help:   "No título dos avisos do Windows, no ícone perto do relógio, no topo da Central e no atalho dela na área de trabalho. De 1 a 40 caracteres que valham num nome de arquivo do Windows.",
 			Effect: "nas máquinas, na próxima vez que a Central consultar o agente (o título dos avisos, depois do próximo logon do usuário)",
 			Check: func(v string) (string, error) {
 				t, _ := panelTitle(v)
 				if err := protocol.CheckAppName(t); err != nil {
 					return "", err
+				}
+				// O nome também é o do atalho da Central na área de trabalho (Windows): um nome
+				// que não vale como nome de arquivo deixava o atalho com o nome padrão, sem aviso.
+				if !protocol.ValidDesktopName(t) {
+					return "", errors.New(`o nome também vira o atalho da Central na área de trabalho: sem < > : " / \ | ? * e sem ponto no fim`)
 				}
 				return t, nil
 			}},
@@ -269,57 +274,24 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(terminalChoices)},
-		{Key: api.RustDeskServerKey, Group: "Acesso remoto", Label: "Servidor RustDesk", Kind: settings.Text,
-			Default: "", Help: "O endereço do servidor RustDesk (o hbbs do deploy/rustdesk.sh) que as máquinas alcançam: o nome ou o IP deste servidor, com a porta só se não for a 21116 (ex.: rustdesk.exemplo.local). Com ele e a chave abaixo, o agente do Windows aponta o RustDesk instalado na máquina para este servidor, liga a aprovação na tela (toda conexão precisa ser aceita por quem está na máquina) e informa o ID; a página da máquina ganha o botão Acesso remoto. Vazio: desligado (o agente não mexe no RustDesk). docs/acesso-remoto.md.",
-			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
+		{Key: api.NeighborsKey, Group: "Agentes", Label: "Vizinhos na rede", Kind: settings.Select, Options: neighborsChoices,
+			Default: "0", Help: "Ligado: cada agente manda as máquinas que vê em volta, na mesma rede (a tabela ARP dele, sondada nas portas 445, 3389, 5986 e 22, sem varrer a rede), e Administração › Descoberta mostra as que ainda não têm o agente, com os comandos de instalação. Inclui as redes que o servidor não alcança. A varredura da rede de uma máquina é por pedido do admin, e fica na auditoria. Só agentes desta versão em diante. docs/vizinhos.md.",
+			Effect: "no próximo check-in de cada máquina (a primeira lista vem em seguida)", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
-				if v == "" {
-					return "", nil
-				}
-				if err := protocol.ValidRustDeskServer(v); err != nil {
-					return "", err
+				if v != "0" && v != "1" {
+					return "", errors.New("use 0 (desligado) ou 1 (ligado)")
 				}
 				return v, nil
-			}, Show: func(v string) string {
-				if v == "" {
-					return "(vazio: desligado)"
-				}
-				return v
-			}},
-		{Key: api.RustDeskRelayKey, Group: "Acesso remoto", Label: "Servidor RustDesk pelo relé", Kind: settings.Text,
-			Default: "", Help: "Para as máquinas fora da rede: o IP (ou nome) público do relé na nuvem, com a porta só se não for a 21116 (docs/rele.md, seção 8: o HAProxy do relé repassa as 21115 a 21117 para este servidor pelo túnel). Fora da rede, o agente aponta o RustDesk para ele, com o relé do RustDesk pelo mesmo caminho e só TCP (o HAProxy não repassa UDP); de volta à rede, para o servidor de dentro. Vazio: fora da rede, o RustDesk não alcança o servidor.",
-			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
+			}, Show: showChoice(neighborsChoices)},
+		{Key: api.ScreenKey, Group: "Acesso remoto", Label: "Tela remota do patchd", Kind: settings.Select, Options: screenChoices,
+			Default: "0", Help: "Ligada: o admin ganha, na página de cada máquina Windows, o cartão Tela remota, para ver (ou ver e controlar) a tela pelo próprio painel, sem instalar nada. Sempre com o aceite de quem está na máquina (a pergunta mostra quem pede e o motivo; sem ninguém logado, não abre), com motivo obrigatório, até 60 minutos e tudo na auditoria (o texto digitado, não). Só agentes desta versão em diante, e não os instalados com -no-tela. docs/tela-remota.md.",
+			Effect: "na hora: o cartão aparece (ou some) para os administradores; uma sessão aberta continua até o fim", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
-				if v == "" {
-					return "", nil
-				}
-				if err := protocol.ValidRustDeskServer(v); err != nil {
-					return "", err
+				if v != "0" && v != "1" {
+					return "", errors.New("use 0 (desligada) ou 1 (ligada)")
 				}
 				return v, nil
-			}, Show: func(v string) string {
-				if v == "" {
-					return "(vazio: sem acesso fora da rede)"
-				}
-				return v
-			}},
-		{Key: api.RustDeskKeyKey, Group: "Acesso remoto", Label: "Chave pública do servidor RustDesk", Kind: settings.Text,
-			Default: "", Help: "O conteúdo do id_ed25519.pub do hbbs (44 caracteres; o deploy/rustdesk.sh mostra). Não é segredo: é a chave que o RustDesk das máquinas e o do técnico conferem para só falar com este servidor.",
-			Effect: "no próximo check-in de cada máquina", Check: func(v string) (string, error) {
-				v = strings.TrimSpace(v)
-				if v == "" {
-					return "", nil
-				}
-				if err := protocol.ValidRustDeskKey(v); err != nil {
-					return "", err
-				}
-				return v, nil
-			}, Show: func(v string) string {
-				if v == "" {
-					return "(vazio)"
-				}
-				return v
-			}},
+			}, Show: showChoice(screenChoices)},
 		{Key: "PATCHD_CATALOG_INTERVAL", Group: "Catálogo", Label: "Sincronização automática", Kind: settings.Select, Options: catalogChoices,
 			Default: "6h", Help: "De quanto em quanto tempo o servidor busca as fontes do catálogo (Microsoft, Ubuntu, Fedora, Apple, KEV, terceiros).",
 			Effect: "na hora: a próxima sincronização é recalculada", Check: func(v string) (string, error) {
@@ -396,7 +368,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return strings.Join(out, ", "), nil
 			}},
 		{Key: "PATCHD_NOTIFY_EVENTS", Group: "Notificações", Label: "Avisos", Kind: settings.Multi, Options: notifyKindChoices,
-			Default: strings.Join(alerts.Kinds, ","), Help: "O que gera e-mail automático (a cada 5 minutos, sem repetir o mesmo aviso).",
+			Default: strings.Join(alerts.DefaultKinds, ","), Help: "O que gera e-mail automático (a cada 5 minutos, sem repetir o mesmo aviso). \"Ações sensíveis\" avisa, pela auditoria, a Tela remota pedida, a senha da BIOS revelada, o terminal aberto, usuários, tokens e chaves criados, parâmetros alterados e a trilha quebrada (fora do padrão: marque para receber).",
 			Effect: notifyEffect, Check: func(v string) (string, error) {
 				if strings.TrimSpace(v) == "" {
 					return "", errors.New("marque ao menos um aviso (para desligar tudo, apague o servidor SMTP)")
@@ -459,6 +431,10 @@ var winCacheChoices = []settings.Option{{Value: api.WinCacheOff, Label: "desliga
 // defaultWinCacheDays: a limpeza padrão do cache do Windows (dois ciclos mensais e folga).
 const defaultWinCacheDays = 60
 
+var neighborsChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: os agentes mandam as máquinas em volta"}}
+
+var screenChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada: ver a tela das máquinas Windows, com o aceite de quem está nela"}}
+
 var terminalChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: comandos pelo painel, com motivo e registro"}}
 
 var selfServiceWindowsChoices = []settings.Option{{Value: "ligado", Label: "ligado: o usuário instala as aprovadas pela TI"}, {Value: "desligado", Label: "desligado: só a TI instala"}}
@@ -475,8 +451,9 @@ var smtpTLSChoices = []settings.Option{
 }
 
 var notifyKindChoices = []settings.Option{
-	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
-	{Value: alerts.KindSources, Label: "fontes de busca falhando"},
+	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
+	{Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
+	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 }
 
 func showChoice(opts []settings.Option) func(string) string {

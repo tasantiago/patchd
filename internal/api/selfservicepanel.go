@@ -14,7 +14,6 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpinstall"
-	"github.com/tasantiago/patchd/internal/version"
 )
 
 // Configuração › Autoatendimento (Aula 17.1): o que o usuário da máquina vai poder pedir
@@ -143,13 +142,8 @@ func newestApproved(list []store.ThirdPartyApproval, app string) string {
 		if ap.AppID != app {
 			continue
 		}
-		if best == "" {
-			best = ap.Version
-			continue
-		}
-		v, ok1 := thirdparty.Normalize(ap.Version)
-		b, ok2 := thirdparty.Normalize(best)
-		if c, err := version.CompareDotted(v, b); ok1 && ok2 && err == nil && c > 0 {
+		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
+		if best == "" || thirdparty.CompareVersions(ap.Version, best) > 0 {
 			best = ap.Version
 		}
 	}

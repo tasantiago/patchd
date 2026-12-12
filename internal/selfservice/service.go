@@ -35,6 +35,11 @@ type Store interface {
 	SelfServiceRequestByID(ctx context.Context, id int64) (store.SelfServiceRequest, bool, error)
 	DecideSelfServiceRequest(ctx context.Context, id int64, state, by, note string, jobID int64, at time.Time) error
 	ExpireSelfServiceRequests(ctx context.Context, before, now time.Time) (int64, error)
+	// Sugestões de programa (docs/operacao.md, "Sugestões de programa").
+	CreateSelfServiceSuggestion(ctx context.Context, s store.SelfServiceSuggestion) (int64, error)
+	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
+	SelfServiceSuggestionByID(ctx context.Context, id int64) (store.SelfServiceSuggestion, bool, error)
+	AnswerSelfServiceSuggestion(ctx context.Context, id int64, state, by, note string, at time.Time) error
 	CancelJob(ctx context.Context, id int64, by string) (bool, error)
 	// As capacidades do agente (o programa por usuário só vai a quem instala como o usuário).
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
@@ -116,6 +121,9 @@ func (s *Service) Catalog(ctx context.Context, machineID string, u protocol.Self
 		return out, err
 	}
 	if out.Windows, err = s.windowsState(ctx, machineID); err != nil {
+		return out, err
+	}
+	if out.Suggestions, err = s.userSuggestions(ctx, machineID, u.Account); err != nil {
 		return out, err
 	}
 	out.Reboot, err = s.rebootState(ctx, machineID, u.Account)

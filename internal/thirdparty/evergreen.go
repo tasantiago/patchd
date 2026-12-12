@@ -99,15 +99,16 @@ func PickEvergreen(rows []map[string]any, filter map[string]string, installerTyp
 	}
 	want := norm(ver)
 	if ver == "" {
-		for _, c := range cands {
-			if want == "" {
-				want = norm(c.Version)
-				continue
-			}
-			if r, err := version.CompareDotted(norm(c.Version), want); err == nil && r > 0 {
-				want = norm(c.Version)
+		// A mais nova pela ordem total (CompareVersions: a legível acima da ilegível). Antes,
+		// a primeira linha com versão ilegível ficava como a mais nova (nenhuma comparação com
+		// ela dava certo) e o download falhava em vez de pegar a versão de verdade.
+		best := ""
+		for i, c := range cands {
+			if i == 0 || CompareVersions(c.Version, best) > 0 {
+				best = c.Version
 			}
 		}
+		want = norm(best)
 	}
 	equal := func(a, b string) bool {
 		if r, err := version.CompareDotted(a, b); err == nil {

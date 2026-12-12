@@ -166,9 +166,9 @@ func (g *gzipWriter) Flush() {
 	if g.gz != nil {
 		_ = g.gz.Flush()
 	}
-	if f, ok := g.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+	// Pelo ResponseController: o writer de baixo pode ser outro invólucro (o que anota o
+	// status) que só deixa chegar à conexão pelo Unwrap.
+	_ = http.NewResponseController(g.ResponseWriter).Flush()
 }
 
 // close termina a resposta: a pequena (nunca chegou a gzipMin) sai pura.

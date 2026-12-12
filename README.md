@@ -66,6 +66,12 @@ Para acompanhar a proteção pela **Trend Vision One**, use **Proteção → Ant
 As listas de equipamentos sem proteção identificada, com serviços parados e de maior risco
 têm filtros e exportação CSV de todos os resultados. Consulte [a configuração e os critérios dos relatórios](docs/visionone.md).
 
+Para o **acesso remoto**, desligado por padrão:
+
+- a **Tela remota** do próprio patchd, em máquinas Windows: o admin vê, ou vê e controla, a tela
+  pelo painel, sem instalar nada e sempre com o aceite de quem está na máquina
+  ([docs/tela-remota.md](docs/tela-remota.md)). Cada sessão fica na auditoria.
+
 As áreas abaixo representam o **escopo e a direção do projeto**, e não uma garantia de disponibilidade integral em todas as revisões.
 
 | Área | O que se pretende gerenciar |
@@ -76,7 +82,7 @@ As áreas abaixo representam o **escopo e a direção do projeto**, e não uma g
 | Jobs | Solicitação, autorização, acompanhamento e verificação de tarefas específicas. |
 | Campanhas | Planejamento de implantações controladas, por etapas ou anéis. |
 | Segurança | Identidade dos agentes, autenticação, autorização e rastreabilidade de operações. |
-| Autoatendimento | Catálogo e solicitações de software, quando suportados e habilitados. |
+| Autoatendimento | Catálogo, solicitações e sugestões de software, quando suportados e habilitados. |
 | Shield | Pontuação de proteção de cada máquina (0–100%), selo 100%, sequência, níveis, conquistas, missões e ranking coletivo; desligado por padrão. |
 
 Para requisitos e limites detalhados, consulte [docs/requisitos.md](docs/requisitos.md), [docs/fontes-de-verdade.md](docs/fontes-de-verdade.md) e [docs/seguranca.md](docs/seguranca.md).

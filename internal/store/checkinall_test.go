@@ -45,7 +45,8 @@ func testarCheckinTudo(t *testing.T, st contratoCheckinTudo) {
 		t.Fatalf("check-in com o hash atual: %v %v", known, err)
 	}
 	h, found, err := st.HostState(ctx, id)
-	if err != nil || !found || h.State == nil || len(h.State.Interfaces) != 1 || h.State.Interfaces[0].IPv4[0] != "192.0.2.10/24" || h.CheckinAddr != "203.0.113.7" {
+	// Pelo relé, o endereço visto é o do relé (o mesmo para todo notebook fora da rede): fica vazio.
+	if err != nil || !found || h.State == nil || len(h.State.Interfaces) != 1 || h.State.Interfaces[0].IPv4[0] != "192.0.2.10/24" || h.CheckinAddr != "" {
 		t.Fatalf("estado e endereço: %+v %v %v", h, found, err)
 	}
 	if v, _ := st.CheckinTLS(ctx, id); v == nil || !*v {

@@ -87,3 +87,23 @@ func FuzzClip(f *testing.F) {
 		}
 	})
 }
+
+// FuzzPlaceName: o nome de exibição de um lugar é estável (aplicar de novo não muda) e não
+// diferencia maiúsculas da entrada: "PREDIO TESTE" e "predio teste" mostram o mesmo nome.
+func FuzzPlaceName(f *testing.F) {
+	for _, s := range []string{"PREDIO TESTE", "bloco a do anexo", "SALA DA TI", "CPD", "Edifício São José", "  andar   3 ", "a", "DE", "ÁREA"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if !utf8.ValidString(s) {
+			return
+		}
+		p := PlaceName(s)
+		if q := PlaceName(p); q != p {
+			t.Fatalf("instável: %q → %q → %q", s, p, q)
+		}
+		if l, u := PlaceName(strings.ToLower(s)), PlaceName(strings.ToUpper(s)); l != u && strings.EqualFold(strings.ToUpper(s), s) {
+			t.Fatalf("depende das maiúsculas: %q → %q, %q", s, l, u)
+		}
+	})
+}

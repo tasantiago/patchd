@@ -14,6 +14,7 @@ import (
 	"sync"
 	"text/tabwriter"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/campaign"
@@ -525,7 +526,7 @@ func parseFloorRef(v string) (api.FloorRef, error) {
 	a, name, ok := strings.Cut(v, "=")
 	id, err := strconv.ParseInt(strings.TrimSpace(a), 10, 64)
 	name = strings.TrimSpace(name)
-	if !ok || err != nil || id <= 0 || name == "" || len(name) > 300 {
+	if !ok || err != nil || id <= 0 || name == "" || utf8.RuneCountInString(name) > 300 { // como o banco (length conta caracteres)
 		return api.FloorRef{}, fmt.Errorf("andar %q: use \"ID do prédio=nome do andar\" (ex.: 12=1º andar)", v)
 	}
 	return api.FloorRef{BuildingID: id, Floor: name}, nil

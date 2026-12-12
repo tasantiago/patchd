@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -65,6 +67,7 @@ type App struct {
 
 	mu    sync.Mutex
 	flash *flash
+	draft *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
 	// Fila do "Atualizar tudo" (Aula 19.1b, queue.go).
 	life         context.Context // o do Serve: a fila para quando a Central fecha
 	queue        []string
@@ -182,6 +185,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.request(w, r)
+		case sub == "sugerir" && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.suggest(w, r)
 		case (sub == "atualizar-tudo" || sub == "cancelar-fila") && r.Method == http.MethodPost: // Aula 19.1b
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -340,8 +349,12 @@ type pageData struct {
 	StoreAll, StoreClear string // os endereços de "Todos" e da categoria escolhida, sem busca
 	Filtered             bool
 	Requests             []reqView
-	Reboot               *rebootView
-	Busy                 int64
+	// Sugestões de programa: as do usuário (Meus pedidos) e o formulário da Loja (preenchido
+	// com o rascunho que não foi aceito, ou com a busca que não achou nada).
+	Suggestions                []sugView
+	SuggestName, SuggestDetail string
+	Reboot                     *rebootView
+	Busy                       int64
 	// Windows: as atualizações do Windows aprovadas pela TI (nil: desligado ou sem Windows).
 	Windows *winView
 	// Shield: a aba "Minha Proteção" (Protection: o grupo do menu; vazio sem o Shield).
@@ -450,6 +463,8 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	d.Flash, a.flash = a.flash, nil
+	draft := a.draft
+	a.draft = nil
 	a.mu.Unlock()
 
 	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
@@ -518,6 +533,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Requests = append(d.Requests, v)
 		}
+		d.Suggestions = a.suggestionViews(resp.Catalog.Suggestions)
 		if rb := resp.Catalog.Reboot; rb != nil {
 			v := &rebootView{Allowed: rb.Allowed, Known: rb.Pending != nil, Pending: rb.Pending != nil && *rb.Pending, JobID: rb.JobID}
 			if rb.At != nil {
@@ -542,6 +558,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == tabStore {
 		a.storeFilter(&d, r.URL.Query())
+		suggestPrefill(&d, draft)
 	}
 	if d.Error == "" {
 		if sv := a.shieldFetch(ctx, d.Tab == tabShield); sv != nil {
@@ -837,6 +854,39 @@ func (n Notice) Tab() string {
 // noticeText é o título e o texto do balão. O fim de um pedido vem antes: é a resposta ao
 // que o usuário acabou de pedir.
 func noticeText(n Notice) (title, text string) {
+	title, text = noticeRaw(n)
+	return clipBalloon(title, balloonTitle), clipBalloon(text, balloonText)
+}
+
+// O balão do Windows guarda até 63 unidades UTF-16 no título e 255 no texto (os campos de 64
+// e 256 do NOTIFYICONDATA, com o zero do fim) e corta o resto sem aviso.
+const (
+	balloonTitle = 63
+	balloonText  = 255
+)
+
+// clipBalloon corta s em max unidades UTF-16 sem partir caractere (o emoji ocupa duas), com
+// "…" no fim quando corta.
+func clipBalloon(s string, max int) string {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > max {
+			cut, n := s[:i], 0
+			for _, r := range cut {
+				n += utf16.RuneLen(r)
+			}
+			for n > max-1 { // a vaga do "…"
+				r, size := utf8.DecodeLastRuneInString(cut)
+				cut, n = cut[:len(cut)-size], n-utf16.RuneLen(r)
+			}
+			return strings.TrimRight(cut, " ") + "…"
+		}
+	}
+	return s
+}
+
+func noticeRaw(n Notice) (title, text string) {
 	switch {
 	case len(n.Done) == 1 && (strings.Contains(n.Done[0], "pela TI") || strings.Contains(n.Done[0], "da TI")):
 		return "Resposta da TI", n.Done[0] + "."
@@ -911,6 +961,7 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 	}
 	waiting := map[int64]protocol.SelfServiceJob{} // Aula 18.4: pedidos com a TI na última conferência
 	var rebootSaid time.Time                       // último aviso de reinício pendente (repete a cada every)
+	var sugSeen map[int64]string                   // o estado das sugestões na última conferência (nil: ainda nenhuma)
 	for {
 		select {
 		case <-ctx.Done():
@@ -974,6 +1025,23 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 			}
 		}
 		waiting = waitNow
+		// A resposta da TI a uma sugestão (o estado mudou desde a última conferência). Na
+		// primeira conferência só guarda: o que já estava respondido não vira aviso.
+		sugNow := map[int64]string{}
+		sugOpen := false
+		for _, sg := range resp.Catalog.Suggestions {
+			sugNow[sg.ID] = sg.State
+			sugOpen = sugOpen || protocol.SuggestionOpen(sg.State)
+			if prev, ok := sugSeen[sg.ID]; sugSeen != nil && (!ok && sg.State != protocol.SuggestionNew || ok && prev != sg.State) {
+				if t := suggestionNotice(sg); t != "" {
+					n.Done = append(n.Done, t)
+				}
+			}
+		}
+		sugSeen = sugNow
+		if sugOpen && wait > approval {
+			wait = approval // a resposta leva horas, como a aprovação
+		}
 		if rb := resp.Catalog.Reboot; rb != nil && rb.Allowed && rb.Pending != nil && *rb.Pending && rb.JobID == 0 &&
 			time.Since(rebootSaid) >= every-time.Minute {
 			n.Reboot, rebootSaid = true, time.Now()
@@ -1068,6 +1136,10 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Installed}}<section><h2>Já instalados</h2><ul class="lista">{{range .Installed}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}}</span></div><span class="selo sucesso">instalado</span></li>{{end}}</ul></section>{{end}}
 {{if .Unavailable}}<section><h2>Indisponíveis agora</h2><ul class="lista">{{range .Unavailable}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Reason}}</span></div><span class="selo neutro">indisponível</span></li>{{end}}</ul></section>{{end}}
+{{if not .Error}}<section id="sugerir" class="sugerir"><h2>Não achou o programa de que precisa?</h2><p class="nota">Sugira à equipe de TI. Ela avalia (licença, segurança, compatibilidade) e responde em Meus pedidos. A sugestão não instala nada.</p>
+<form method="post" action="{{$.Base}}sugerir"><label for="sug-nome">Nome do programa</label><input id="sug-nome" type="text" name="nome" value="{{.SuggestName}}" minlength="2" maxlength="100" required autocomplete="off" placeholder="Ex.: editor de diagramas">
+<label for="sug-detalhe">Para que você precisa <span class="opc">(opcional)</span></label><textarea id="sug-detalhe" name="detalhe" maxlength="500" rows="3" placeholder="Ex.: abrir os arquivos que recebo do fornecedor">{{.SuggestDetail}}</textarea>
+<button type="submit">Sugerir à TI</button></form></section>{{end}}
 {{end}}
 {{define "reinicio"}}{{with .Reboot}}<section><h1>Reinício do computador</h1>
 {{if not .Allowed}}<p class="vazio">Neste computador (um servidor), o reinício é feito pela equipe de TI.</p>
@@ -1090,6 +1162,8 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>
 {{else}}<p class="vazio">Você ainda não fez pedidos neste computador.</p>{{end}}
 </section>
+{{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
+<span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
 {{end}}`))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
@@ -1148,6 +1222,11 @@ nav.cats a{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .8rem;
 nav.cats a:hover{background:#f1f3f7}nav.cats a.ativa{background:var(--azul);border-color:var(--azul);color:#fff}
 nav.cats .n{font-size:.75rem;color:var(--muted)}nav.cats a.ativa .n{color:#dbe9fb}
 form.busca-loja{display:flex;align-items:center;gap:.5rem}
+section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
+section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}
+section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
+section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
+.resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 `
 

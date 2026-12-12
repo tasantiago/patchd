@@ -27,8 +27,17 @@ func testarNomesUsuarios(t *testing.T, st contratoNomesUsuarios) {
 		{Account: `EXEMPLO\sem.nome`, Session: protocol.SessionRDP}}}, "")
 	_ = st.SaveHostState(ctx, "u-2", &protocol.MachineState{}, "")
 	m, err := st.UserDisplayNames(ctx)
-	if err != nil || len(m) != 1 || m[`exemplo\ana.souza`] != "Ana Souza" {
+	if err != nil || len(m) != 2 || m[`exemplo\ana.souza`] != "Ana Souza" || m[DisplayNameKey("u-1", `EXEMPLO\Ana.Souza`)] != "Ana Souza" {
 		t.Fatalf("nomes: %v %v", m, err)
+	}
+	// A conta local "ana" em duas máquinas: cada máquina com o nome dela.
+	_ = st.SaveHostState(ctx, "u-1", &protocol.MachineState{Users: []protocol.LoggedUser{
+		{Account: "ana", DisplayName: "Ana Souza", Session: protocol.SessionConsole, Active: true}}}, "")
+	_ = st.SaveHostState(ctx, "u-2", &protocol.MachineState{Users: []protocol.LoggedUser{
+		{Account: "ana", DisplayName: "Ana Lima", Session: protocol.SessionConsole, Active: true}}}, "")
+	m, err = st.UserDisplayNames(ctx)
+	if err != nil || m[DisplayNameKey("u-1", "ana")] != "Ana Souza" || m[DisplayNameKey("u-2", "ana")] != "Ana Lima" || m["ana"] == "" {
+		t.Fatalf("nomes da conta local: %v %v", m, err)
 	}
 }
 

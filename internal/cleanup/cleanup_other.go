@@ -26,6 +26,9 @@ func systemFree() int64 {
 // isLink: no Unix, só o link simbólico (a varredura não entra nem apaga).
 func isLink(_ string, d fs.DirEntry) bool { return d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 }
 
+// lookTool acha a ferramenta do item (os testes trocam).
+var lookTool = firstExisting
+
 // firstExisting: o primeiro caminho que existe (o binário pode estar em /usr/bin ou /bin).
 func firstExisting(paths ...string) string {
 	for _, p := range paths {
@@ -62,7 +65,7 @@ func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 	case item == jobs.CleanupSystemTemp:
 		// O systemd-tmpfiles limpa /tmp e /var/tmp pela idade, com a regra do próprio sistema,
 		// e é feito para rodar como root sem seguir links.
-		if t := firstExisting("/usr/bin/systemd-tmpfiles", "/bin/systemd-tmpfiles"); t != "" {
+		if t := lookTool("/usr/bin/systemd-tmpfiles", "/bin/systemd-tmpfiles"); t != "" {
 			c.runTool(ctx, &rep, 10*time.Minute, t, "--clean")
 		} else {
 			rep.note = "sem o systemd-tmpfiles"
@@ -71,15 +74,15 @@ func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 		rep.note = "não se aplica no Linux (os temporários são o /tmp, no item do sistema)"
 	case item == jobs.CleanupUpdateCache:
 		switch {
-		case firstExisting("/usr/bin/apt-get") != "":
+		case lookTool("/usr/bin/apt-get") != "":
 			c.runTool(ctx, &rep, 10*time.Minute, "/usr/bin/apt-get", "clean")
-		case firstExisting("/usr/bin/dnf") != "":
+		case lookTool("/usr/bin/dnf") != "":
 			c.runTool(ctx, &rep, 10*time.Minute, "/usr/bin/dnf", "clean", "packages")
 		default:
 			rep.note = "sem apt nem dnf"
 		}
 	case item == jobs.CleanupComponents:
-		if j := firstExisting("/usr/bin/journalctl", "/bin/journalctl"); j != "" {
+		if j := lookTool("/usr/bin/journalctl", "/bin/journalctl"); j != "" {
 			c.runTool(ctx, &rep, 10*time.Minute, j, "--vacuum-size=200M")
 		} else {
 			rep.note = "sem o journalctl"

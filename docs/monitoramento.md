@@ -121,14 +121,33 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   e o contador no menu; a aba **Desempenho** do equipamento com as curvas de 24 horas (por
   minuto) e de 7 e 90 dias (por hora), desenhadas no servidor em SVG (o painel continua sem
   JavaScript), e os alertas da máquina.
+- **Ao vivo** (`/painel/ao-vivo`): o parque agora, para acompanhar numa tela. Mostradores tipo
+  gauge (quantas máquinas falaram nos últimos 5 minutos, quantas estão em dia, CPU e memória
+  médias da amostra mais recente de cada máquina nos últimos 10 minutos, e quantas têm um volume
+  abaixo do limite de disco livre), os números de jobs, alertas, sessões da Tela remota e pedidos,
+  e os gráficos por minuto da última hora (máquinas mandando dados; CPU e memória médias) e por
+  hora das últimas 24 h (jobs concluídos e com falha). Com o patrimônio importado, a grade
+  **Por prédio** mostra, para cada prédio com máquinas, os mostradores "online agora" e "em
+  dia", os de pior situação primeiro (até 24; o resto fica na Implantação), e conta as máquinas
+  sem prédio. Para o admin, a seção **O servidor** mostra a CPU e a memória do processo, as
+  conexões do banco e o disco, do último minuto que a saúde do servidor mediu. **Personalizar** escolhe os blocos que a página
+  mostra para a conta, neste navegador (um cookie, como o da página inicial; tudo oculto, a
+  página não lê nada). Sem JavaScript: a página se recarrega
+  sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
+  sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
+  leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura
+  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,17 s
+  (`TestAoVivoComDoisMilEquipamentos`, com `PATCHD_AOVIVO_PERF=1`).
 
 ## 6. Compatibilidade
 
 - Agente anterior: não manda amostras; o servidor anterior ignora o campo novo do check-in
   (o decodificador aceita campos desconhecidos), e o agente novo ignora a falta dos limites
   (usa os padrões).
-- O check-in leva no máximo 1.440 amostras (24 horas); um lote fora do formato é descartado com
-  aviso no log, sem derrubar o check-in.
+- O check-in leva no máximo 1.440 amostras (24 horas). O servidor confere cada amostra: as fora
+  do formato (hora inválida, CPU ou memória fora de 0 a 100, volume inválido) e as repetidas no
+  mesmo instante saem com aviso no log; as outras são gravadas em ordem de hora (o relógio que
+  volta depois de hibernar não perde o lote). O check-in não cai por causa delas.
 
 ## 7. Fora desta versão
 

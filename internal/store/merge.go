@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var (
@@ -146,7 +147,7 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 }
 
 func validMerge(source, target, reason string, e AuditEvent) bool {
-	return source != "" && target != "" && source != target && len(reason) >= 10 && len(reason) <= 500 && !strings.ContainsAny(reason, "\x00\r\n") && e.Username != "" && !e.At.IsZero()
+	return source != "" && target != "" && source != target && utf8.RuneCountInString(reason) >= 10 && utf8.RuneCountInString(reason) <= 500 && !strings.ContainsAny(reason, "\x00\r\n") && e.Username != "" && !e.At.IsZero()
 }
 
 func (m *Memory) MachineMergeMembers(ctx context.Context, id string) ([]MachineMerge, error) {

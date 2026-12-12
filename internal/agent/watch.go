@@ -25,6 +25,7 @@ const (
 	ReasonSoftware    = "software"
 	ReasonPerf        = "desempenho"
 	ReasonSelfService = "autoatendimento"
+	ReasonNeighbors   = "vizinhos" // a varredura da rede terminou: os vizinhos vão já
 )
 
 const (

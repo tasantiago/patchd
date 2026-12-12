@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
@@ -144,12 +145,34 @@ func TestAutoatendimentoComAprovacao(t *testing.T) {
 	if q, _, _ := st.SelfServiceRequestByID(ctx, r.RequestID); q.State != store.RequestWaiting {
 		t.Errorf("continua aguardando: %+v", q)
 	}
+	// Recusar de novo o que já foi recusado, ou um pedido que não existe: nada muda.
+	if w := pagina(h, "POST", "/painel/autoatendimento/pedidos/2/recusar", sessaoAdmin, url.Values{"motivo": {"outro motivo"}}); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "já foi decidido") {
+		t.Errorf("recusar de novo: %d", w.Code)
+	}
+	if q, _, _ := st.SelfServiceRequestByID(ctx, 2); q.Note != "use o 7-Zip da imagem padrão" {
+		t.Errorf("o motivo da primeira recusa mudou: %q", q.Note)
+	}
+	if w := pagina(h, "POST", "/painel/autoatendimento/pedidos/99/recusar", sessaoAdmin, url.Values{"motivo": {"x"}}); w.Code != http.StatusNotFound {
+		t.Errorf("recusar pedido que não existe: %d", w.Code)
+	}
+	// O motivo longo é cortado em 200 caracteres (sem partir um caractere), e o recusado não
+	// se aprova depois.
+	longo := strings.Repeat("ção ", 80)
+	if w := pagina(h, "POST", "/painel/autoatendimento/pedidos/3/recusar", sessaoAdmin, url.Values{"motivo": {longo}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("recusar com motivo longo: %d", w.Code)
+	}
+	if q, _, _ := st.SelfServiceRequestByID(ctx, 3); len([]rune(q.Note)) != 200 || !utf8.ValidString(q.Note) {
+		t.Errorf("motivo guardado: %d caracteres", len([]rune(q.Note)))
+	}
+	if w := pagina(h, "POST", "/painel/autoatendimento/pedidos/3/aprovar", sessaoAdmin, url.Values{}); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "já foi decidido") {
+		t.Errorf("aprovar o recusado: %d", w.Code)
+	}
 	ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "autoatendimento."})
 	acoes := map[string]int{}
 	for _, e := range ev {
 		acoes[e.Action]++
 	}
-	if acoes["autoatendimento.solicitacao"] != 3 || acoes["autoatendimento.aprovar"] != 1 || acoes["autoatendimento.reprovar"] != 1 {
+	if acoes["autoatendimento.solicitacao"] != 3 || acoes["autoatendimento.aprovar"] != 1 || acoes["autoatendimento.reprovar"] != 2 {
 		t.Errorf("auditoria: %v", acoes)
 	}
 }

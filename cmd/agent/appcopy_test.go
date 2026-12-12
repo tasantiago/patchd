@@ -72,4 +72,18 @@ func TestGravarCentral(t *testing.T) {
 	if _, err := os.Stat(dest + ".novo"); !os.IsNotExist(err) {
 		t.Error("sobrou o .novo")
 	}
+	// A nova não grava (aqui, o .novo é uma pasta com um arquivo dentro): a que está lá fica, no
+	// caminho, sem ser renomeada.
+	if err := os.MkdirAll(filepath.Join(dest+".novo", "preso"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if mudou, err := writeUserApp(dest, []byte("MZ versão 3")); err == nil || mudou {
+		t.Fatalf("gravação que falha: %v %v", mudou, err)
+	}
+	if b, _ := os.ReadFile(dest); !bytes.Equal(b, v2) {
+		t.Errorf("a Central em uso saiu do caminho: %q", b)
+	}
+	if old, _ := filepath.Glob(dest + ".old-*"); len(old) != 0 {
+		t.Errorf("renomeou a em uso sem ter a nova: %v", old)
+	}
 }

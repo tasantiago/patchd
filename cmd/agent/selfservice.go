@@ -41,6 +41,7 @@ comandos:
   request -app ID -action atualizar|instalar
                                          pede ao servidor; aceito, o agente faz o check-in na hora
   request -action reiniciar [-at HH:MM]  reinicia agora (com 2 min de aviso) ou na hora escolhida
+  suggest -name NOME [-detail TEXTO]     sugere à TI um programa que não está na loja
 `
 
 // localCall é o canal local; os testes o substituem.
@@ -57,6 +58,8 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 	app := fs.String("app", "", "request: o programa, como na loja (ex.: 7zip)")
 	action := fs.String("action", "", "request: atualizar, instalar ou reiniciar")
 	at := fs.String("at", "", "request -action reiniciar: a hora, HH:MM (vazio: agora)")
+	name := fs.String("name", "", "suggest: o nome do programa")
+	detail := fs.String("detail", "", "suggest: para que você precisa (opcional)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return exitConfig
 	}
@@ -80,6 +83,12 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			}
 			req.At = &t
 		}
+	case "suggest":
+		if *name == "" {
+			fmt.Fprintln(stderr, "patchd-agent: o suggest leva -name (e, se quiser, -detail)")
+			return exitConfig
+		}
+		req = localapi.Request{Op: localapi.OpSuggest, Name: *name, Detail: *detail}
 	default:
 		fmt.Fprintf(stderr, "patchd-agent: comando desconhecido %q\n\n%s", args[0], selfServiceUsage)
 		return exitConfig
@@ -128,6 +137,13 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 		for _, j := range r.Catalog.Requests { // Aula 17.5
 			fmt.Fprintf(stdout, "pedido: job %d · %s %s · %s\n", j.ID, j.Name, j.Version, j.State)
 		}
+		for _, sg := range r.Catalog.Suggestions {
+			fmt.Fprintf(stdout, "sugestão %d · %s · %s", sg.ID, sg.Name, sg.State)
+			if sg.Note != "" {
+				fmt.Fprintf(stdout, " · resposta da TI: %s", sg.Note)
+			}
+			fmt.Fprintln(stdout)
+		}
 		if rb := r.Catalog.Reboot; rb != nil { // Aula 17.6
 			switch {
 			case rb.JobID > 0 && rb.At != nil:
@@ -139,6 +155,11 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			case rb.Pending != nil:
 				fmt.Fprintln(stdout, "reinício pendente: não")
 			}
+		}
+	case localapi.OpSuggest:
+		fmt.Fprintf(stdout, "%s: %s\n", r.Result.Status, r.Result.Message)
+		if r.Result.Status != protocol.SelfServiceSuggested {
+			return exitRuntime
 		}
 	case localapi.OpRequest:
 		fmt.Fprintf(stdout, "%s: %s\n", r.Result.Status, r.Result.Message)

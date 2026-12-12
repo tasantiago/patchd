@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/management"
@@ -71,7 +72,7 @@ func DefaultIntegration() Integration {
 }
 
 func (c Integration) Validate() error {
-	if len(strings.TrimSpace(c.Name)) == 0 || len(c.Name) > 100 {
+	if len(strings.TrimSpace(c.Name)) == 0 || utf8.RuneCountInString(c.Name) > 100 { // em caracteres, como o maxlength do formulário
 		return userError("informe um nome de até 100 caracteres")
 	}
 	if c.SyncMinutes < 5 || c.SyncMinutes > 10080 || c.TimeoutSeconds < 1 || c.TimeoutSeconds > 300 || c.Concurrent < 1 || c.Concurrent > 32 {

@@ -3,9 +3,11 @@ package api
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/export"
@@ -111,12 +113,69 @@ type auditView struct {
 	Groups           []optView
 	Rows             []auditRow
 	Next, First, CSV string
+	Admin            bool
+	// Integrity: o resultado da última conferência pedida (pelo redirecionamento).
+	Integrity *auditIntegrity
+}
+
+// auditIntegrity: o resultado da conferência da corrente, para a tela.
+type auditIntegrity struct {
+	OK              bool
+	Chained, Legacy int64
+	FirstID, LastID int64
+	LastHash        string
+	BrokenID        int64
+	Problem         string
+}
+
+// auditVerifyAction: "Conferir a integridade". A corrente inteira, no banco; o resultado vai
+// para a própria trilha e volta à aba pela URL (só números e um código fixo).
+func (a *api) auditVerifyAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	c, err := a.store.VerifyAuditChain(ctx)
+	if err != nil {
+		a.internalError(w, r, "conferir a trilha de auditoria", err)
+		return
+	}
+	q := url.Values{"aba": {"auditoria"}, "corrente": {strconv.FormatInt(c.Chained, 10)}, "legado": {strconv.FormatInt(c.Legacy, 10)},
+		"primeiro": {strconv.FormatInt(c.FirstID, 10)}, "ultimo": {strconv.FormatInt(c.LastID, 10)}, "hash": {c.LastHash}}
+	detail := fmt.Sprintf("íntegra: %d eventos encadeados (%d anteriores ao encadeamento), do %d ao %d; último hash %s", c.Chained, c.Legacy, c.FirstID, c.LastID, c.LastHash)
+	if c.OK() {
+		q.Set("integridade", "ok")
+	} else {
+		q.Set("integridade", c.Kind)
+		q.Set("quebra", strconv.FormatInt(c.BrokenID, 10))
+		detail = fmt.Sprintf("QUEBRADA no evento %d: %s (%d eventos conferidos)", c.BrokenID, c.Problem, c.Chained)
+	}
+	a.audit(r, s, "auditoria.conferir", "", detail)
+	http.Redirect(w, r, "/painel/configuracao?"+q.Encode()+"#integridade", http.StatusSeeOther)
+}
+
+// auditIntegrityOf lê o resultado da URL (nil sem conferência).
+func auditIntegrityOf(q url.Values) *auditIntegrity {
+	kind := q.Get("integridade")
+	problems := map[string]string{
+		"apagado":  "o hash do anterior não bate: um evento antes deste foi apagado ou alterado",
+		"alterado": "o conteúdo não bate com o hash: o evento foi alterado",
+		"sem-hash": "evento sem hash depois do encadeamento (gravado com o gatilho desligado?)",
+	}
+	if kind != "ok" && problems[kind] == "" {
+		return nil
+	}
+	n := func(k string) int64 { v, _ := strconv.ParseInt(q.Get(k), 10, 64); return v }
+	h := q.Get("hash")
+	if len(h) != 64 || strings.Trim(h, "0123456789abcdef") != "" {
+		h = ""
+	}
+	return &auditIntegrity{OK: kind == "ok", Chained: n("corrente"), Legacy: n("legado"), FirstID: n("primeiro"), LastID: n("ultimo"),
+		LastHash: h, BrokenID: n("quebra"), Problem: problems[kind]}
 }
 
 // auditTab monta a aba.
 func (a *api) auditTab(r *http.Request, v *settingsView) error {
 	q := parseAuditQuery(r.URL.Query())
-	av := &auditView{Q: q}
+	av := &auditView{Q: q, Integrity: auditIntegrityOf(r.URL.Query()), Admin: v.Admin}
 	for _, p := range auditPeriods {
 		av.Periods = append(av.Periods, optView{Value: p.Key, Label: p.Label, Selected: p.Key == q.Period})
 	}

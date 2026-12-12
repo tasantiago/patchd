@@ -292,7 +292,8 @@ type linkView struct {
 type machineView struct {
 	Apple                     *ab.Device
 	VisionOne                 *machineVisionOne // o que o Trend Vision One sabe da máquina (visionone.go)
-	Remote                    *remoteView       // acesso remoto pelo RustDesk (remoteaccess.go)
+	Screen                    *screenCard       // a Tela remota do patchd (screen.go)
+	Neighbors                 *neighborsCard    // os vizinhos na rede (neighbors.go)
 	MergedRecords, MergedBIOS int
 	pageBase
 	D                                    protocol.ComplianceDetail
@@ -559,8 +560,12 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Tab == "resumo" {
 		v.VisionOne = a.visionOneOf(r.Context(), id)
-		if v.Remote, err = a.remoteAccessView(r, id, d.OS, v.Admin); err != nil {
-			a.internalError(w, r, "ler o acesso remoto", err)
+		if v.Screen, err = a.screenView(r, id, d.OS, v.Admin); err != nil {
+			a.internalError(w, r, "ler a tela remota", err)
+			return
+		}
+		if v.Neighbors, err = a.neighborsMachineCard(r.Context(), id, v.Admin); err != nil {
+			a.internalError(w, r, "ler os vizinhos", err)
 			return
 		}
 	}
@@ -699,6 +704,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Início</span></a>
 <a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
 {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+<a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
 {{if and .VisionOneOn (or (eq .Nav "shield") (eq .Nav "visionone"))}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a></div>{{end}}
@@ -708,7 +714,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .AppleOn}}<a href="/painel/apple"{{if eq .Nav "apple"}} class="ativo" aria-current="page"{{end}}>` + ui.IcFrota + `<span class="rot">Apple Business</span></a>{{end}}
 <a href="/painel/jobs" title="Execuções" {{if eq .Nav "jobs"}}class="ativo" aria-current="page"{{end}}>` + ui.IcJobs + `<span class="rot">Execuções</span></a>
 <a href="/painel/implantacao" title="Prédios e implantação" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
-<a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos aguardando a TI">{{.}}</span>{{end}}</a>
+<a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos e sugestões aguardando a TI">{{.}}</span>{{end}}</a>
 {{if .Admin}}<a href="/painel/padronizacao" title="Padronização" {{if eq .Nav "padronizacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcConfig + `<span class="rot">Padronização</span></a>
 <details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>
 <p class="grupo"><span class="rot">Administração</span></p>
@@ -825,7 +831,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{template "fim"}}{{end}}
 
-{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a></nav>{{end}}
+{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
 
 {{define "programas"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Programas instalados</span></h1>
@@ -932,7 +938,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if not .On}}<p class="aviso atencao">Guarda desligada: o servidor está sem a chave de guarda (<code>PATCHD_BIOS_ESCROW_KEY_FILE</code>; crie com <code>patchd-server bios keygen</code>).</p>{{end}}
 <div class="tabela"><table><thead><tr><th>Fabricante</th><th>Senha padrão</th><th>Remover</th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Label}}</td><td>{{if .Set}}cadastrada em {{.SetAt}} por {{.SetBy}}{{if .OtherKey}} <span class="nivel-atencao">· fechada com outra chave de guarda (<code>{{.OtherKey}}</code>): cadastre de novo</span>{{end}}{{else}}<span class="muted">não cadastrada</span>{{end}}</td>
-<td>{{if .Set}}<form class="inline" method="post" action="/painel/configuracao/bios/senha-padrao/remover"><input type="hidden" name="fabricante" value="{{.Vendor}}"><input name="motivo" required minlength="{{$.Fleet.MinReason}}" maxlength="{{$.Fleet.MaxReason}}" placeholder="motivo" aria-label="motivo da remoção da senha padrão da {{.Label}}"> <button class="sec" type="submit">Remover</button></form>{{else}}—{{end}}</td></tr>{{end}}
+<td>{{if .Set}}<form class="inline" method="post" action="/painel/configuracao/bios/senha-padrao/remover"><input type="hidden" name="fabricante" value="{{.Vendor}}"><input name="motivo" required minlength="{{$.Fleet.MinReason}}" maxlength="{{$.Fleet.MaxReason}}" placeholder="motivo" aria-label="motivo da remoção da senha padrão da {{.Label}}"> <button class="perigo" type="submit">Remover</button></form>{{else}}—{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{if .On}}<h3>Cadastrar ou trocar</h3><form class="grade" method="post" action="/painel/configuracao/bios/senha-padrao" autocomplete="off">
 <label for="padrao-fabricante">Fabricante</label><select id="padrao-fabricante" name="fabricante" required>{{range .Rows}}<option value="{{.Vendor}}"{{if eq .Vendor "lenovo"}} selected{{end}}>{{.Label}}</option>{{end}}</select>
@@ -1017,6 +1023,9 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if eq .Tab "auditoria"}}{{with .Audit}}
 <div class="card"><div class="card-cab"><h2>Trilha de auditoria</h2><span class="grupo-btn"><a class="btn" href="/painel/terminal">Comandos do terminal</a> <a class="btn" href="{{.CSV}}">CSV</a></span></div>
 <p class="muted">Logins, ações pelo painel, pedidos do autoatendimento, comandos no terminal (origem "linha de comando") e exportações, do mais novo para o mais antigo. Só se acrescenta: nada aqui se edita; os eventos além do prazo da retenção saem, e a limpeza fica registrada aqui. O request_id liga cada evento à linha do log do servidor.</p>
+<div id="integridade">{{with .Integrity}}{{if .OK}}<p class="aviso ok" role="status">Trilha íntegra: {{.Chained}} evento(s) encadeado(s), do {{.FirstID}} ao {{.LastID}}{{if .Legacy}} ({{.Legacy}} anterior(es) ao encadeamento, sem hash){{end}}. Último hash: <code>{{.LastHash}}</code> — compare com a âncora do log do servidor ("auditoria: âncora") para saber se nada foi apagado do fim.</p>
+{{else}}<p class="aviso erro" role="alert">Trilha QUEBRADA no evento {{.BrokenID}}: {{.Problem}}. {{.Chained}} evento(s) conferido(s). Guarde esta tela e o log do servidor; veja docs/operacao.md, "Auditoria à prova de adulteração".</p>{{end}}{{end}}
+{{if .Admin}}<form class="acao" method="post" action="/painel/configuracao/auditoria/conferir"><button class="sec" type="submit">Conferir a integridade</button> <span class="muted">cada evento leva o hash do anterior: apagar ou alterar um evento quebra a corrente</span></form>{{end}}</div>
 <form class="busca" method="get" action="/painel/configuracao"><input type="hidden" name="aba" value="auditoria">
 <input type="search" name="usuario" value="{{.Q.User}}" maxlength="64" placeholder="Usuário (exato)" aria-label="usuário">
 <select name="acao" aria-label="ação"><option value="">Todas as ações</option><optgroup label="Grupos">{{range .Groups}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Ações">{{range .Actions}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select>
@@ -1326,7 +1335,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <tbody>{{range .Versions}}<tr><td><code>{{.Version}}</code></td>
 <td>{{range .Packages}}<div>{{.Type}} · {{.Arch}} · {{.Size}} · <code>{{.SHA}}</code> <span class="muted">{{if .File}}enviado {{.Fetched}} · {{.File}} · argumentos <code>{{.Args}}</code>{{else}}{{.Fetched}}{{end}}{{if .Signer}} · {{.Signer}}{{end}}</span></div>{{end}}</td>
 <td>{{if .Approved}}<span class="estado em_dia">aprovado</span> <span class="muted">{{.ApprovedBy}} · {{.ApprovedAt}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}{{if .CampaignHref}} <a class="btn" href="{{.CampaignHref}}">Campanha por prédio</a>{{end}}{{if .CanRevoke}}<form class="inline" method="post" action="/painel/patch/terceiros/revogar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Revogar</button></form>{{end}}
-{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto"><button type="submit">Aprovar</button></form>{{end}}{{end}}
+{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação da versão {{.Version}}"><button type="submit">Aprovar</button></form>{{end}}{{end}}
 {{if .CanDelete}}<details class="excluir"><summary>Excluir esta versão</summary><form method="post" action="/painel/patch/terceiros/excluir"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Excluir os instaladores da {{.Version}}</button> <span class="muted">dá para baixar de novo depois</span></form></details>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{with .Signer}}<div class="aviso erro"><strong>O agente vai recusar o instalador da {{.Version}} ({{.Type}}).</strong> O programa exige a assinatura de <b>{{.Required}}</b>, e o arquivo {{if .Found}}é assinado por <b>{{.Found}}</b>{{else}}não é assinado{{end}}.
 {{if .CanAdopt}}<form class="inline" method="post" action="/painel/patch/terceiros/assinante"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="sha" value="{{.AdoptSHA}}"><button type="submit">Exigir a assinatura de {{.Found}}</button></form> <span class="muted">confira antes num Windows: <code>Get-AuthenticodeSignature</code> com Status <code>Valid</code> (senão o agente recusa pela cadeia).</span>{{else if .Found}} <span class="muted">Ajuste a assinatura do programa {{if $.Custom}}em Editar{{else}}no manifesto{{end}}.</span>{{else}} <span class="muted">Marque "o instalador não é assinado" com o motivo{{if $.Custom}} em Editar{{end}}.</span>{{end}}</div>{{end}}
@@ -1491,7 +1500,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .CanRevoke}}<form class="acao" method="post" action="/painel/patch/revogar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}"><button class="perigo" type="submit">Revogar aprovação</button></form>{{end}}
 {{else}}<p class="muted">Ainda não aprovado: só item aprovado entra em atualização e em campanha.</p>
 {{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/aprovar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}">
-<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto"><button type="submit">Aprovar</button></form>
+<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação"><button type="submit">Aprovar</button></form>
 {{else if not .Admin}}<p class="muted">Aprovar exige o perfil admin.</p>{{end}}{{end}}
 {{if not .Pending}}<p class="aviso atencao">Este item não está pendente em nenhuma máquina na avaliação de agora.</p>{{end}}
 </div></div>
@@ -1516,7 +1525,9 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 
 {{if eq .Tab "resumo"}}
 {{template "visionone-machine" .VisionOne}}
-{{template "acesso-remoto" .Remote}}
+
+{{template "tela-remota" .Screen}}
+{{template "vizinhos-maquina" .Neighbors}}
 {{with .Apple}}<div class="card"><h2>Apple Business</h2><dl class="dados"><dt>Gerenciamento MDM</dt><dd>{{appleBool .Managed}}</dd><dt>Apple / MDM</dt><dd>{{.OrgID}} / {{.MDMID}}</dd><dt>Compliance</dt><dd>{{appleStatus .Evaluation.Status}}</dd><dt>Última sincronização</dt><dd>{{.SyncedAt}}</dd><dt>Blueprints</dt><dd>{{range .BlueprintIDs}}{{.}} {{end}}</dd></dl><a href="/painel/apple?tab=devices&amp;device={{.ID}}">Detalhes, políticas e histórico Apple</a></div>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Equipamento</h2></div><dl class="dados">
@@ -1563,7 +1574,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .Admin}}<section><h2>Aposentar</h2>
 <p class="muted">A máquina sai do parque, do compliance e do painel, e a credencial dela deixa de valer. Nada é apagado; dá para restaurar em Aposentadas.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{.D.MachineID}}/aposentar">
-<input name="motivo" required minlength="{{.MinReason}}" maxlength="{{.MaxReason}}" placeholder="Motivo (ex.: registro antigo da VM reinstalada)">
+<input name="motivo" required minlength="{{.MinReason}}" maxlength="{{.MaxReason}}" placeholder="Motivo (ex.: registro antigo da VM reinstalada)" aria-label="motivo para aposentar esta máquina">
 <button class="perigo" type="submit">Aposentar</button></form></section>{{end}}
 {{end}}
 
@@ -1995,6 +2006,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <h1>Alertas de desempenho</h1>
 <div class="card"><div class="card-cab"><h2>{{if .All}}Todos{{else}}Abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
 <nav class="abas" aria-label="filtro dos alertas"><a href="/painel/alertas"{{if and (not .All) (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Abertos</a><a href="/painel/alertas?estado=todos"{{if and .All (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Todos (90 dias)</a><a href="/painel/alertas?medida=cpu{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "cpu"}} class="ativa" aria-current="page"{{end}}>CPU</a><a href="/painel/alertas?medida=mem{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "mem"}} class="ativa" aria-current="page"{{end}}>Memória</a><a href="/painel/alertas?medida=disk{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "disk"}} class="ativa" aria-current="page"{{end}}>Disco</a></nav>
+{{if .Capped}}<p class="muted">Mostrando os {{.Capped}} mais recentes; há mais. Filtre por medida para ver os outros.</p>{{end}}
 {{if .Batch}}<form id="alertas-lote" class="lote" method="post" action="/painel/alertas/lote">{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}
 <strong>Em lote:</strong>
 <label><input type="radio" name="quais" value="marcados" checked> os marcados na tabela</label>
@@ -2376,8 +2388,9 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">Nenhum host sem agente na última varredura.{{if not .LastRun}} Cadastre uma faixa e clique em Varrer agora.{{end}}</p>{{end}}</div>
 
+{{template "vizinhos" .Neighbors}}
 {{if .Runs}}<div class="card"><div class="card-cab"><h2>Últimas varreduras</h2></div>
 <div class="tabela"><table><thead><tr><th>Quando</th><th>Por</th><th>Endereços</th><th>Com portas abertas</th><th>Sem agente</th><th>Diagnóstico</th></tr></thead>
 <tbody>{{range .Runs}}<tr><td>{{.When}}</td><td>{{.By}}</td><td>{{.Scanned}}{{if .Partial}} <span class="muted">(parcial)</span>{{end}}</td><td>{{.Alive}}</td><td>{{.SemAg}}</td><td>{{if .Note}}{{.Note}}{{else}}Concluída{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}{{end}}
-` + dashboardTemplates + standardizationTemplates + panelGuidanceTemplates))
+` + dashboardTemplates + gaugeTemplates + liveTemplates + standardizationTemplates + panelGuidanceTemplates))

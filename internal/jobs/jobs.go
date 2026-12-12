@@ -43,7 +43,7 @@ const (
 func KnownType(t string) bool {
 	return t == TypeRescan || t == TypeUpdate || t == TypeReboot || t == TypeServerURL || t == TypeThirdParty || t == TypeWinUpdate ||
 		t == TypeBIOSPassword || t == TypeScript || t == TypeBIOSSettings || t == TypeWakeOnLAN || t == TypeQuery ||
-		t == TypeCleanup || t == TypeShutdown || t == TypeCommand || t == TypeUninstall || t == TypeRemoteAccess
+		t == TypeCleanup || t == TypeShutdown || t == TypeCommand || t == TypeUninstall || t == TypeScreen || t == TypeNeighbors
 }
 
 // Estados (RF-25). Vida de um job: pendente → entregue → concluido | falhou | rejeitado |
@@ -230,8 +230,8 @@ func checkParams(j Job) error {
 	case TypeUninstall:
 		_, err := ParseUninstallParams(j.Params)
 		return err
-	case TypeRemoteAccess:
-		_, err := ParseRemoteAccessParams(j.Params)
+	case TypeScreen:
+		_, err := ParseScreenParams(j.Params)
 		return err
 	default:
 		if len(j.Params) > 0 && string(j.Params) != "null" {

@@ -42,6 +42,7 @@ type PerfAlert struct {
 // PerfAlertFilter escolhe os alertas.
 type PerfAlertFilter struct {
 	MachineID string // "" = todas
+	Metric    string // "" = todas (filtrado no banco, antes do Limit)
 	OpenOnly  bool
 	Limit     int
 }
@@ -234,8 +235,8 @@ func (p *Postgres) PerfAlerts(ctx context.Context, f PerfAlertFilter) ([]PerfAle
 		f.Limit = 200
 	}
 	rows, err := p.pool.Query(ctx, `SELECT `+perfAlertCols+` FROM perf_alerts
-		WHERE ($1 = '' OR machine_id = $1) AND (NOT $2 OR closed_at IS NULL)
-		ORDER BY (closed_at IS NULL) DESC, opened_at DESC, id DESC LIMIT $3`, f.MachineID, f.OpenOnly, f.Limit)
+		WHERE ($1 = '' OR machine_id = $1) AND (NOT $2 OR closed_at IS NULL) AND ($4 = '' OR metric = $4)
+		ORDER BY (closed_at IS NULL) DESC, opened_at DESC, id DESC LIMIT $3`, f.MachineID, f.OpenOnly, f.Limit, f.Metric)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +551,8 @@ func (m *Memory) PerfAlerts(ctx context.Context, f PerfAlertFilter) ([]PerfAlert
 	}
 	var out []PerfAlert
 	for _, a := range m.perf().alerts {
-		if a.MachineID != "" && (f.MachineID == "" || a.MachineID == f.MachineID) && (!f.OpenOnly || a.ClosedAt == nil) {
+		if a.MachineID != "" && (f.MachineID == "" || a.MachineID == f.MachineID) && (!f.OpenOnly || a.ClosedAt == nil) &&
+			(f.Metric == "" || a.Metric == f.Metric) {
 			out = append(out, a)
 		}
 	}

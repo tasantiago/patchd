@@ -141,23 +141,19 @@ func evergreenSearch(version string) (api.EvergreenFinder, api.EvergreenDescribe
 	return find, describe
 }
 
-// sigHTTP: a leitura da assinatura segue redirecionamentos http e https (o http do espelho não
-// muda nada: é para preencher o formulário; quem confere é o agente).
-var sigHTTP = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-	if req.URL.Scheme != "https" && req.URL.Scheme != "http" {
-		return fmt.Errorf("redirecionamento para %q", req.URL.Scheme)
-	}
-	if len(via) >= 10 {
-		return errors.New("mais de 10 redirecionamentos")
-	}
-	return nil
-}}
+// sigHTTP: a leitura da assinatura só por https, inclusive nos redirecionamentos. O que se lê
+// preenche a "organização aceita", que é a regra que o agente confere: por http, quem estivesse
+// no caminho poderia pôr ali uma organização parecida com a verdadeira.
+var sigHTTP = &http.Client{CheckRedirect: pkgcache.HTTPSOnly}
 
 // signerOf: quem assinou o instalador do link, só pelos pedaços com a assinatura (Range), sem
 // baixá-lo: a organização (O=) e o Subject, ou uma nota de por que não deu.
 func signerOf(ctx context.Context, link, ua string) (org, subject, note string) {
 	sctx, cancel := context.WithTimeout(ctx, signerTimeout)
 	defer cancel()
+	if !strings.HasPrefix(link, "https://") {
+		return "", "", "o link não é https: a assinatura não é lida (preencha a organização à mão, conferindo no instalador)"
+	}
 	s, err := authsig.Remote(sctx, sigHTTP, link, ua)
 	switch {
 	case errors.Is(err, authsig.ErrUnsigned):

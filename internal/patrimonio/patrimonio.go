@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -156,9 +157,24 @@ func Normalize(s string) string {
 	return strings.TrimLeft(s, "0")
 }
 
+// windowsAutoName: o nome que o Windows inventa na instalação (DESKTOP- ou LAPTOP- com 7 ou 8
+// letras e dígitos aleatórios, WIN- com 11). Os dígitos dele são acaso, não um tombo.
+var windowsAutoName = regexp.MustCompile(`(?i)^(desktop-[a-z0-9]{7,8}|laptop-[a-z0-9]{7,8}|win-[a-z0-9]{11})$`)
+
+// macAutoSuffix: o nome que o macOS dá (o modelo no fim) com o "-2", "-3" que o Bonjour põe
+// quando o nome já existe na rede. O sufixo curto não é tombo.
+var macAutoSuffix = regexp.MustCompile(`(?i)(^|-)(macbook-pro|macbook-air|macbook|imac|mac-mini|mac-studio|mac-pro)-\d{1,2}$`)
+
 // Tombos: as sequências de dígitos do hostname, sem os zeros à esquerda, na ordem (as que
-// só têm zeros ficam de fora).
+// só têm zeros ficam de fora). O nome automático do Windows e do Mac não tem tombo.
 func Tombos(hostname string) []string {
+	first, _, _ := strings.Cut(strings.TrimSpace(hostname), ".")
+	if windowsAutoName.MatchString(first) {
+		return nil
+	}
+	if macAutoSuffix.MatchString(first) {
+		hostname = first[:strings.LastIndexByte(first, '-')] // sem o "-2" do Bonjour; o resto vale
+	}
 	var out []string
 	start := -1
 	for i := 0; i <= len(hostname); i++ {
@@ -196,7 +212,9 @@ func clean(s string) string {
 		}
 		return r
 	}, s)
-	return texto.Clip(strings.Join(strings.Fields(s), " "), maxField)
+	// O corte em maxField pode cair logo depois de um espaço: sem o TrimSpace, o campo ficava com
+	// espaço no fim ("PREDIO TESTE " não é "PREDIO TESTE").
+	return strings.TrimSpace(texto.Clip(strings.Join(strings.Fields(s), " "), maxField))
 }
 
 // cp1252: os caracteres de 0x80 a 0x9F do Windows-1252 (de 0xA0 em diante, é o Latin-1, igual

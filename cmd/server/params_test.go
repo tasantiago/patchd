@@ -34,6 +34,9 @@ func TestParametrosConferidosComoNaPartida(t *testing.T) {
 		{"PATCHD_APP_NAME", strings.Repeat("x", 41), "", false},
 		{"PATCHD_APP_NAME", "", "", false},
 		{"PATCHD_APP_NAME", "Central\u200b", "", false},
+		{"PATCHD_APP_NAME", "Central: TI", "", false},    // não vale como nome do atalho no Windows
+		{"PATCHD_APP_NAME", "Central da TI.", "", false}, // idem (ponto no fim)
+		{"PATCHD_APP_NAME", "Central (TI) – Ajuda", "Central (TI) – Ajuda", true},
 		{"PATCHD_TIMEZONE", " America/Porto_Velho ", "America/Porto_Velho", true},
 		{"PATCHD_TIMEZONE", "", "", true},
 		{"PATCHD_TIMEZONE", "Marte/Olympus", "", false},

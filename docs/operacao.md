@@ -154,6 +154,14 @@ Guarde à parte, com o mesmo cuidado:
 | Chave privada de release | offline, fora do servidor | reinstalar o parque com agentes que confiem numa chave nova |
 | Versões publicadas do agente | `releases/` | assinar e publicar de novo a partir do build |
 
+## Proxy na frente do servidor: sem redirecionar para http
+
+- O agente recusa redirecionamento de `https` para `http` (no check-in, nos downloads e no
+  registro): o Go repassaria a credencial da máquina (`Authorization`) ao mesmo host, agora em
+  texto claro. Com um proxy reverso na frente do servidor, não configure redirecionamento para
+  `http`; o agente responde com o erro "o servidor redirecionou de https para http" e não manda
+  nada. De `http` para `https`, segue normalmente.
+
 ## Retenção do banco (Aula 10.5)
 
 O banco guarda um inventário novo a cada mudança de software e uma busca por dia de cada
@@ -703,6 +711,36 @@ expediente; "não deram certo" repetidos num programa pedem olhar o instalador a
 - Painel: Configuração › Auditoria, grupos "Linha de comando" e "Retenção da auditoria";
   terminal: `patchd-server audit -action cli.`.
 
+## Auditoria à prova de adulteração (migração 0097)
+
+Cada evento da trilha leva o hash do anterior (`prev_hash`) e o próprio (`hash`, SHA-256 dos
+campos, cada um com o tamanho na frente). Quem calcula é o próprio PostgreSQL, num gatilho, em
+toda gravação: as do painel, a mesclagem de máquinas e a limpeza da retenção. O gatilho trava
+e só então tira o id, então a ordem dos ids é a ordem da corrente, mesmo com gravações ao
+mesmo tempo.
+
+- **Conferir:** Configuração › Auditoria › **Conferir a integridade** (admin; a conferência
+  também entra na trilha, `auditoria.conferir`), ou `patchd-server audit -verify` (sai com 0
+  se íntegra, 1 se quebrada).
+- **O que aparece:** um evento do meio apagado ("o hash do anterior não bate"), um evento
+  alterado ("o conteúdo não bate com o hash"; o UPDATE já é recusado por gatilho, então isso
+  exige desligar a proteção como dono da tabela) e um evento gravado com o gatilho desligado
+  ("evento sem hash depois do encadeamento").
+- **O que não aparece sozinho:** apagar os eventos **mais novos** não quebra a corrente. Para
+  isso, a **âncora**: uma vez por dia (e um minuto depois de subir), o servidor escreve no log
+  `auditoria: âncora` com o último id e o último hash. O log fica fora do banco (journald, ou o
+  coletor de logs): se a conferência mostrar um último id menor que o de uma âncora, eventos
+  foram apagados do fim.
+- **Retenção:** apagar os mais antigos (a limpeza do prazo) não quebra nada: a corrente começa
+  no primeiro que restou. Os eventos de antes da migração 0097 ficam como "anteriores ao
+  encadeamento", sem hash.
+- **Limite honesto:** quem tem o dono do banco pode refazer a corrente inteira depois de mexer.
+  A proteção é contra apagar e alterar sem deixar rastro com acesso parcial, e a âncora no log
+  é a testemunha de fora. Guarde o log do servidor com a mesma política da trilha.
+- **Trilha quebrada:** guarde a tela da conferência e o log do servidor (as âncoras), compare
+  com a cópia do banco mais recente (`./deploy/restaurar.sh --testar` numa cópia anterior e
+  `audit -verify` nela) para achar quando aconteceu, e trate como incidente de segurança.
+
 ## Arremates da Aula 18.2
 
 - **Usuários conectados no macOS**: o agente lê o `who` (o leitor oficial do utmpx do
@@ -747,6 +785,46 @@ expediente; "não deram certo" repetidos num programa pedem olhar o instalador a
   agente faz o check-in na hora: a instalação começa minutos depois da aprovação, sem
   esperar a próxima hora. Exige o agente v0.17.5.
 
+## Sugestões de programa no autoatendimento
+
+- Na Central de software, no fim da Loja, **Não achou o programa de que precisa?**: o usuário
+  escreve o nome do programa (2 a 100 letras) e, se quiser, para que precisa (até 500). Se a
+  busca da Loja não achou nada, o nome já vem preenchido. A sugestão **não instala nada**: só
+  avisa a TI. Pelo terminal da máquina: `patchd-agent selfservice suggest -name NOME [-detail TEXTO]`.
+- Quem sugere vem do token do Windows de quem abriu a Central, como no pedido. A sugestão é
+  da conta: o usuário vê as dele de qualquer computador, em Meus pedidos › **Minhas sugestões**,
+  com a situação (enviada, em avaliação, aceita, recusada) e a resposta da TI. A conta sem
+  domínio (Mac e Linux: `ana`) vale só naquele computador: a `ana` de outro Mac é outra pessoa,
+  não vê as sugestões desta nem divide o limite com ela.
+- Limites: a mesma sugestão (o mesmo nome) de quem ainda espera resposta não grava de novo;
+  cada conta tem no máximo 5 sugestões sem resposta final, e cada máquina 20 (de todas as
+  contas: a conta é a que o agente declara, e o teto segura uma credencial de máquina roubada
+  inventando contas); o canal local do agente aceita até 5 envios em 10 minutos por conta (o
+  mesmo limite dos pedidos).
+- A TI vê em Automação › Autoatendimento, cartão **Sugestões de programa** (os dois perfis
+  veem; só o admin responde). O cartão "Sugestões novas" conta as que ninguém respondeu, e
+  elas entram no número do menu "Pedidos de software". Respostas: **Vamos avaliar** (a
+  sugestão continua aberta), **Incluído** ou **Recusado** (finais; a recusa exige o motivo).
+  A nota (até 400 letras) é o que o usuário lê. A resposta final não muda depois.
+- Quando a TI responde, o ícone da Central avisa ("Resposta da TI") na próxima conferência
+  (com sugestão aberta, a cada 5 minutos).
+- Aviso por e-mail das sugestões novas: o tipo `sugestoes`, fora do padrão (marque em
+  Configuração › Parâmetros › Notificações › Avisos).
+- Pelo terminal do servidor: `patchd-server selfservice suggestions [-all]` lista (com o
+  "para que precisa" das abertas) e `patchd-server selfservice answer -id N -state
+  avaliando|adicionado|recusado [-note "..."]` responde, com as mesmas regras do painel
+  (a resposta entra na trilha com a origem "linha de comando").
+- Incluir de fato o programa na loja continua sendo o caminho de sempre (Terceiros: incluir,
+  baixar e aprovar o instalador; Configuração › Autoatendimento: a oferta). Responder
+  "Incluído" é só o aviso ao usuário.
+- Auditoria: `autoatendimento.sugestao` (o envio, com o usuário como autor) e
+  `autoatendimento.sugestao_resposta` (a resposta, com quem respondeu). Banco: tabela
+  `selfservice_suggestions` (migração 0098); se o registro da máquina for apagado, a
+  sugestão continua, sem a máquina.
+- Exige o servidor e o agente desta versão. Com o servidor anterior, a Central mostra "o
+  servidor ainda não recebe sugestões de programa"; com o agente anterior, o formulário
+  não aparece (a Central vem com o agente).
+
 ## Notificações por e-mail (Aula 18.5)
 
 - Configuração no `.env` (os valores do ambiente real ficam só lá):
@@ -774,8 +852,10 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | Aviso (`PATCHD_NOTIFY_EVENTS`) | Quando | Um e-mail por |
 |---|---|---|
 | `pedidos` | pedido do autoatendimento novo esperando a TI | passada (lista os novos e o total da fila) |
+| `sugestoes` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | sugestão de programa nova na Central de software (ninguém da TI respondeu) | passada (lista as novas com o nome do programa e a conta; o texto do usuário fica no painel) |
 | `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias; a pausa feita pelo admin não avisa | campanha pausada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
+| `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: Tela remota pedida, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |
 
 - Cada aviso tem uma chave guardada em `notifications_sent` (90 dias). A mesma situação não
   avisa de novo: a fonte que continua falhando fica quieta; se voltar a responder e falhar
@@ -1184,8 +1264,10 @@ Windows tira da "Descrição do arquivo" do executável. Sem ela, aparecia o nom
 
 - **O nome é um parâmetro do painel**: Configuração › Parâmetros › Aparência › **Nome da
   Central de software** (`PATCHD_APP_NAME`, padrão "Central de software", de 1 a 40
-  caracteres). Vale no título dos avisos, no ícone perto do relógio (dica e menu) e no topo da
-  página da Central.
+  caracteres). Vale no título dos avisos, no ícone perto do relógio (dica e menu), no topo da
+  página da Central e no atalho dela na área de trabalho. Por causa do atalho, o painel recusa
+  o que não vale num nome de arquivo do Windows (`< > : " / \ | ? *` e ponto no fim); antes,
+  um nome assim deixava o atalho com o nome padrão, sem aviso.
 - **Como chega às máquinas**: a página da Central mostra o nome que vem na loja, na hora. O
   título dos avisos e a dica do ícone vêm da descrição do `patchd-app.exe`, gravada **no
   build**: o `deploy/agente.sh` lê o nome do servidor no ar (`patchd-server settings get
@@ -1514,6 +1596,9 @@ admin fazer pela tela o que antes era só `patchd-server package fetch`:
   no espelho; sem resposta em 30 s, baixa por http. Nos dois casos o arquivo só fica se o
   SHA-256 for o do manifesto do winget (e o agente confere de novo, com a assinatura, antes
   de executar). O andamento mostra as duas linhas ("mandou para http", "baixando por http").
+  **Sem o SHA-256 do fabricante** (o Chrome, pelo Evergreen), o download **não** recua para
+  http: só o https do espelho serve, e, sem ele, o download é recusado com o motivo (um
+  arquivo por http, sem hash para conferir, poderia ser trocado no caminho).
 - **A Central não oferece a instalação nova**: nas máquinas **sem** o programa, a Central
   instala o tipo da regra. Se a versão aprovada só tem o instalador de outro tipo guardado (o
   VLC aprovado com o MSI, e a regra é nullsoft), a loja mostra o programa em "Indisponíveis
@@ -1627,7 +1712,9 @@ sem editar arquivo no servidor:
    dos programas do manifesto: o agente recusa instalador com outro assinante.
    **Preenchido sozinho**: a busca do winget lê a assinatura do próprio instalador (só os
    pedaços com o cabeçalho e a assinatura, sem baixar o arquivo; servidores que não entregam
-   pedaços ficam sem a leitura, e o campo vem vazio) e já põe o O= no campo; instalador sem
+   pedaços ficam sem a leitura, e o campo vem vazio; a leitura é só por https, inclusive nos
+   redirecionamentos: com http, o campo vem vazio com o motivo, porque o que se lê ali vira a
+   regra do agente) e já põe o O= no campo; instalador sem
    assinatura vem marcado como "não assinado". Na página do programa, cada instalador guardado
    mostra quem o assinou, e o painel avisa quando a assinatura exigida não é a do arquivo (o
    agente recusaria). Nos programas incluídos pelo painel, o botão **Exigir a assinatura de …**
@@ -2254,6 +2341,10 @@ Excel no Windows). Até 20 MB.
 - **Ligação pelo nome**: cada sequência de dígitos do nome da máquina, sem os zeros à esquerda,
   é comparada com o tombo, também sem os zeros. `EQ077001` é o tombo `77001`; o prefixo e o
   sufixo variam à vontade. Conta a sequência **inteira**: o tombo `1234` não liga `PC112345`.
+  O nome que o Windows inventa na instalação (`DESKTOP-4F7G2H1`, `LAPTOP-…`, `WIN-…`) não liga:
+  os dígitos dele são acaso (o `4` ligaria ao tombo 4 e levaria a máquina ao prédio daquele bem).
+  No Mac, o `-2` que o macOS põe depois do modelo quando o nome se repete na rede
+  (`Anas-MacBook-Pro-2`) também não conta.
 - **Substituição**: cada envio troca a localização inteira, numa transação só. O tombo que saiu
   do arquivo some da tabela. Um arquivo sem nenhum tombo válido é recusado e não muda nada.
 - **Tombo repetido** no arquivo: vale a última linha. Linhas sem tombo numérico ficam de fora; a
@@ -2365,6 +2456,16 @@ parte deste fluxo.
 
 Um aviso: a varredura abre conexões TCP para toda a faixa. Avise a equipe de rede antes de
 varrer sub-redes grandes, para a sondagem não ser confundida com um ataque pelo IDS/IPS.
+
+### Vizinhos vistos pelos agentes
+
+A descoberta acima é feita pelo servidor e só alcança as redes que a VM enxerga. Com
+**Configuração › Parâmetros › Agentes › Vizinhos na rede** ligado, cada agente também manda as
+máquinas que vê em volta (a tabela ARP dele, sondada em 445, 3389, 5986 e 22), e esta página
+ganha o cartão **Vizinhos vistos pelos agentes**: as que ainda não têm o agente, por rede, com
+os comandos de instalação. Cada rede tem **Incluir a faixa na descoberta** (para a instalação
+automática pelo servidor) e **Varrer a rede** (o job `vizinhos`, que a página de cada máquina
+também oferece). Detalhes em [docs/vizinhos.md](vizinhos.md).
 
 ### Acompanhar e diagnosticar a descoberta
 

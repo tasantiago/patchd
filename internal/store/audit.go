@@ -24,6 +24,9 @@ type AuditEvent struct {
 	Detail    string
 	Remote    string
 	RequestID string
+	// PrevHash e Hash (migração 0097): a corrente da trilha. O banco preenche; vazios nos
+	// eventos de antes do encadeamento.
+	PrevHash, Hash string
 }
 
 // Limites dos textos: o evento é um resumo; o detalhe completo, quando houver, está no log
@@ -39,6 +42,7 @@ const (
 type AuditFilter struct {
 	Username string    // exato
 	Action   string    // exato, ou prefixo terminado em "." (ex.: "patch.")
+	Actions  []string  // qualquer uma destas, exatas (vazio: todas)
 	Since    time.Time // a partir de
 	BeforeID int64     // paginação: só eventos com id menor
 	Limit    int       // até MaxAuditPage; 0 = 100
@@ -96,8 +100,9 @@ func (p *Postgres) AuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent
 		  AND ($2 = '' OR (CASE WHEN $3 THEN action LIKE $2 ELSE action = $2 END))
 		  AND ($4::timestamptz IS NULL OR at >= $4)
 		  AND ($5 = 0 OR id < $5)
+		  AND (cardinality($7::text[]) = 0 OR action = ANY($7))
 		ORDER BY id DESC
-		LIMIT $6`, f.Username, action, prefix, since, f.BeforeID, f.limit())
+		LIMIT $6`, f.Username, action, prefix, since, f.BeforeID, f.limit(), append([]string{}, f.Actions...))
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +124,15 @@ func (m *Memory) RecordAudit(ctx context.Context, e AuditEvent) error {
 	}
 	m.auditSeq++
 	e.ID = m.auditSeq
+	e.At = e.At.UTC().Truncate(time.Microsecond) // como o banco guarda
+	e.PrevHash = ""
+	for i := len(m.audit) - 1; i >= 0; i-- {
+		if m.audit[i].Hash != "" {
+			e.PrevHash = m.audit[i].Hash
+			break
+		}
+	}
+	e.Hash = AuditHash(e.PrevHash, e)
 	m.audit = append(m.audit, e)
 	return nil
 }
@@ -134,7 +148,8 @@ func (m *Memory) AuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent, 
 			f.Action != "" && strings.HasSuffix(f.Action, ".") && !strings.HasPrefix(e.Action, f.Action),
 			f.Action != "" && !strings.HasSuffix(f.Action, ".") && e.Action != f.Action,
 			!f.Since.IsZero() && e.At.Before(f.Since),
-			f.BeforeID != 0 && e.ID >= f.BeforeID:
+			f.BeforeID != 0 && e.ID >= f.BeforeID,
+			len(f.Actions) > 0 && !slices.Contains(f.Actions, e.Action):
 			continue
 		}
 		out = append(out, e)

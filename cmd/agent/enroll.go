@@ -218,7 +218,7 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 			fmt.Fprintln(os.Stderr, "patchd-agent: o servidor não responde direto; registrando pelo relé", enrollRelay)
 		}
 	}
-	resp, err := (&http.Client{Timeout: enrollHTTPTimeout, Transport: rt}).Do(hr)
+	resp, err := (&http.Client{Timeout: enrollHTTPTimeout, Transport: rt, CheckRedirect: agent.NoDowngrade}).Do(hr)
 	if agent.ClosedWithoutResponse(err) {
 		return out, fmt.Errorf("%w: a conexão abriu, mas foi fechada sem resposta "+
 			"(em geral, nada escutando atrás de uma porta publicada do Docker ou de um proxy)", err)

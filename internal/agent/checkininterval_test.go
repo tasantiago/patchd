@@ -36,6 +36,13 @@ func TestIntervaloDoServidor(t *testing.T) {
 	if s, err := loadState(b.DataDir); err != nil || s.ServerCheckinMinutes != 15 {
 		t.Fatalf("estado: %+v %v", s, err)
 	}
+	if b.every() != time.Hour {
+		t.Fatalf("antes de restaurar: %v", b.every())
+	}
+	b.restoreState()
+	if b.every() != 15*time.Minute {
+		t.Errorf("o intervalo guardado não valeu na partida: %v", b.every())
+	}
 	// Fora dos limites ou ausente: volta ao do agente.
 	if !a.applyServerInterval(1, &st) || a.every() != time.Hour || st.ServerCheckinMinutes != 0 {
 		t.Fatalf("fora dos limites: %v %+v", a.every(), st)

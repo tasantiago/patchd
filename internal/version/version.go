@@ -4,6 +4,7 @@
 package version
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -30,6 +31,29 @@ func Compare(s Scheme, a, b string) (int, error) {
 	default:
 		return 0, fmt.Errorf("esquema de versão desconhecido: %q", s)
 	}
+}
+
+// CompareDigits compara números separados por pontos (o que passou por uma normalização:
+// só dígitos e pontos), componente a componente e sem limite de tamanho: o componente ausente
+// vale 0 ("1.0" = "1") e os zeros à esquerda não contam. Não falha: diferente do CompareDotted,
+// um componente grande demais para um inteiro não vira erro (quem caía no texto desfazia a
+// ordem). Com texto que não é número, compara os pedaços como texto (sem garantir sentido).
+func CompareDigits(x, y string) int {
+	xs, ys := strings.Split(x, "."), strings.Split(y, ".")
+	for i := range max(len(xs), len(ys)) {
+		a, b := "0", "0"
+		if i < len(xs) {
+			a = xs[i]
+		}
+		if i < len(ys) {
+			b = ys[i]
+		}
+		a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+		if c := cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)); c != 0 {
+			return c
+		}
+	}
+	return 0
 }
 
 // CompareDotted compara números separados por pontos. Parte ausente vale zero

@@ -137,8 +137,10 @@ func NewTable(w io.Writer, header []string) (*TableWriter, error) {
 	return &TableWriter{cw: cw}, writeRow(cw, append([]string(nil), header...)...)
 }
 
-// Row escreve uma linha.
-func (t *TableWriter) Row(fields ...string) error { return writeRow(t.cw, fields...) }
+// Row escreve uma linha (sem mexer no slice de quem chama, como a Table).
+func (t *TableWriter) Row(fields ...string) error {
+	return writeRow(t.cw, append([]string(nil), fields...)...)
+}
 
 // Close termina a tabela.
 func (t *TableWriter) Close() error {

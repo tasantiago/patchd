@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -175,7 +176,7 @@ func (p QueryParams) Validate() error {
 			return errors.New("essa chave guarda a senha da BIOS que o .bat deixou legível; o patchd não a lê pelo painel")
 		case strings.Contains(arg, `\\`) || strings.HasSuffix(arg, `\`):
 			return errors.New("a chave não termina em barra nem tem barras repetidas")
-		case len(p.Name) > 128:
+		case utf8.RuneCountInString(p.Name) > 128: // em caracteres, como o formulário e a mensagem
 			return errors.New("o nome do valor tem até 128 caracteres")
 		}
 	case SensorProgram:

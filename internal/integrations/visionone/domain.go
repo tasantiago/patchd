@@ -63,6 +63,20 @@ const (
 type Matcher struct {
 	byName map[string][]string
 	byIP   map[string][]string
+	// foreign: quantos endpoints do Vision One têm cada nome curto (CountNames). Nome repetido
+	// lá não identifica um computador: não liga pelo nome.
+	foreign map[string]int
+}
+
+// CountNames conta os nomes da lista de endpoints do Vision One (a lista inteira, antes do
+// vínculo): o nome só liga quando é único também lá.
+func (m *Matcher) CountNames(names []string) {
+	m.foreign = map[string]int{}
+	for _, n := range names {
+		if k := ShortName(n); k != "" {
+			m.foreign[k]++
+		}
+	}
 }
 
 // ShortName: o nome sem domínio, em minúsculas ("EQ1001.exemplo.local" → "eq1001").
@@ -76,6 +90,27 @@ func ShortName(n string) string {
 	return n
 }
 
+// sharedIPs: os gateways padrão das redes virtuais, iguais em todo computador que as tem.
+var sharedIPs = map[netip.Addr]bool{
+	netip.MustParseAddr("172.17.0.1"):    true, // docker0
+	netip.MustParseAddr("192.168.122.1"): true, // virbr0 do libvirt
+	netip.MustParseAddr("192.168.56.1"):  true, // host-only do VirtualBox
+}
+
+// identifyingIP: o endereço serve para o vínculo, isto é, identifica um computador. Ficam de
+// fora o loopback, o não especificado, o multicast, o link-local (169.254.x.x, que o Windows
+// põe nas placas desconectadas, e fe80::) e os gateways padrão das redes virtuais: eles se
+// repetem em computadores diferentes, e o vínculo ligaria o dispositivo à máquina errada.
+func identifyingIP(s string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return a, false
+	}
+	a = a.Unmap().WithZone("")
+	ok := !a.IsLoopback() && !a.IsUnspecified() && !a.IsMulticast() && !a.IsLinkLocalUnicast() && !sharedIPs[a]
+	return a, ok
+}
+
 // NewMatcher indexa as máquinas.
 func NewMatcher(ms []Machine) *Matcher {
 	m := &Matcher{byName: map[string][]string{}, byIP: map[string][]string{}}
@@ -85,7 +120,7 @@ func NewMatcher(ms []Machine) *Matcher {
 		}
 		seen := map[string]bool{}
 		for _, ip := range x.IPs {
-			if a, err := netip.ParseAddr(strings.TrimSpace(ip)); err == nil && !a.IsLoopback() && !a.IsUnspecified() && !seen[a.String()] {
+			if a, ok := identifyingIP(ip); ok && !seen[a.String()] {
 				seen[a.String()] = true
 				m.byIP[a.String()] = append(m.byIP[a.String()], x.ID)
 			}
@@ -96,13 +131,14 @@ func NewMatcher(ms []Machine) *Matcher {
 
 // Match: a máquina e como (vazio: nenhuma, ou mais de uma possível).
 func (m *Matcher) Match(name string, ips []string) (string, string) {
-	if ids := m.byName[ShortName(name)]; len(ids) == 1 {
+	n := ShortName(name)
+	if ids := m.byName[n]; len(ids) == 1 && n != "localhost" && m.foreign[n] <= 1 {
 		return ids[0], ViaName
 	}
 	var found []string
 	for _, ip := range ips {
-		a, err := netip.ParseAddr(strings.TrimSpace(ip))
-		if err != nil {
+		a, ok := identifyingIP(ip)
+		if !ok {
 			continue
 		}
 		for _, id := range m.byIP[a.String()] {

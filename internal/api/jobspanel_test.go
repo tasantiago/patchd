@@ -194,10 +194,15 @@ func TestJanelaDoPredioNoDetalhe(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := pagina(h, "GET", maq, sessaoTeste, nil).Body.String() + pagina(h, "GET", maq+"?aba=tarefas", sessaoTeste, nil).Body.String()
-	for _, tr := range []string{"todos 03:00-03:10 (America/Porto_Velho)", "(do prédio Predio Teste)", "<td>abre em 2 h 59 min</td>"} {
+	for _, tr := range []string{"todos 03:00-03:10 (America/Porto_Velho)", "(do prédio Predio Teste)"} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("faltou %q", tr)
 		}
+	}
+	// "2 h 59 min" quase sempre; no Windows, o relógio de parede anda em saltos de até 15 ms,
+	// e a página montada no mesmo salto em que o job saiu vê exatos 3 h.
+	if !strings.Contains(b, "<td>abre em 2 h 59 min</td>") && !strings.Contains(b, "<td>abre em 3 h 00 min</td>") {
+		t.Errorf("faltou o \"abre em\" de 3 h")
 	}
 }
 

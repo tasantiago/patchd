@@ -42,7 +42,7 @@ type alertBatchView struct {
 // alertBatchTargets: os alertas que o lote pega agora. Fechar: os abertos; reconhecer: os
 // abertos ainda sem reconhecimento. Na medida do filtro; no "marcados", só os marcados.
 func (a *api) alertBatchTargets(r *http.Request, action, which, metric string, marked map[int64]bool) ([]store.PerfAlert, error) {
-	list, err := a.store.PerfAlerts(r.Context(), store.PerfAlertFilter{OpenOnly: true, Limit: maxAlertBatch})
+	list, err := a.store.PerfAlerts(r.Context(), store.PerfAlertFilter{OpenOnly: true, Metric: metric, Limit: maxAlertBatch})
 	if err != nil {
 		return nil, err
 	}

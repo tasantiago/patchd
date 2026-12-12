@@ -115,10 +115,15 @@ func listRequests(ctx context.Context, st selfServiceCLIStore, svc *selfservice.
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
 	}
-	list, err := st.SelfServiceRequests(ctx, store.RequestFilter{Waiting: !all, All: all, Limit: 50})
+	const shown = 50
+	list, err := st.SelfServiceRequests(ctx, store.RequestFilter{Waiting: !all, All: all, Limit: shown + 1})
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
+	}
+	more := len(list) > shown // há mais que os listados: o rodapé não conta como se fossem todos
+	if more {
+		list = list[:shown]
 	}
 	if len(list) == 0 {
 		if all {
@@ -147,9 +152,16 @@ func listRequests(ctx context.Context, st selfServiceCLIStore, svc *selfservice.
 			q.CreatedAt.Local().Format("02/01 15:04"), decision)
 	}
 	_ = tw.Flush()
-	fmt.Fprintf(stdout, "%d pedido(s) aguardando a TI", waiting)
-	if all {
-		fmt.Fprintf(stdout, " entre os %d listados", len(list))
+	switch {
+	case more && !all:
+		fmt.Fprintf(stdout, "mais de %d pedidos aguardando a TI; aqui os %d mais novos", shown, shown)
+	case all:
+		fmt.Fprintf(stdout, "%d pedido(s) aguardando a TI entre os %d listados", waiting, len(list))
+		if more {
+			fmt.Fprint(stdout, " (há mais antigos)")
+		}
+	default:
+		fmt.Fprintf(stdout, "%d pedido(s) aguardando a TI", waiting)
 	}
 	fmt.Fprintln(stdout)
 	return exitOK

@@ -103,3 +103,37 @@ func TestNormalize(t *testing.T) {
 		}
 	}
 }
+
+// Os nomes automáticos do Windows (DESKTOP- e LAPTOP- com 7 ou 8 caracteres aleatórios, WIN-
+// com 11) têm dígitos soltos ao acaso: "DESKTOP-4F7G2H1" ligava ao tombo 4 e levava a máquina
+// para o prédio daquele bem (campanhas por prédio, ranking do Shield). Esses nomes não ligam.
+func TestNomeAutomaticoDoWindowsNaoLiga(t *testing.T) {
+	bens := map[string]string{"4": "sala do bem 4", "7": "sala do bem 7", "1234567": "sala grande", "77001": "sala A"}
+	for _, host := range []string{"DESKTOP-4F7G2H1", "desktop-1234567", "LAPTOP-7K2M9Q1A", "WIN-4AB7CD2EF1G"} {
+		if v, ok := Match(host, bens); ok {
+			t.Errorf("%s ligado a %q", host, v)
+		}
+	}
+	for host, want := range map[string]string{"EQ077001": "sala A", "DESKTOP77001": "sala A", "PC-DESKTOP-77001": "sala A"} {
+		if v, ok := Match(host, bens); !ok || v != want {
+			t.Errorf("%s: %q %v, queria %q", host, v, ok, want)
+		}
+	}
+}
+
+// O macOS chama o computador de "<Nome>-MacBook-Pro" e, com o nome repetido na rede, põe "-2",
+// "-3" (Bonjour): "Anas-MacBook-Pro-2" ligava ao tombo 2. O sufixo curto do modelo não liga; o
+// nome da instituição com o tombo depois do modelo continua ligando.
+func TestNomeAutomaticoDoMacNaoLiga(t *testing.T) {
+	bens := map[string]string{"2": "sala do bem 2", "12": "sala do bem 12", "77001": "sala A"}
+	for _, host := range []string{"Anas-MacBook-Pro-2", "MacBook-Air-12", "iMac-2", "Mac-mini-2.local", "Mac-Studio-12"} {
+		if v, ok := Match(host, bens); ok {
+			t.Errorf("%s ligado a %q", host, v)
+		}
+	}
+	for _, host := range []string{"MACBOOK-PRO-77001", "NB77001-MacBook-Pro", "EQ77001-MacBook-Pro-2"} {
+		if v, ok := Match(host, bens); !ok || v != "sala A" {
+			t.Errorf("%s: %q %v", host, v, ok)
+		}
+	}
+}

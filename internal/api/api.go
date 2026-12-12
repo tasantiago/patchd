@@ -35,6 +35,7 @@ import (
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/standardization"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/tela"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/window"
 	"github.com/tasantiago/patchd/internal/wucache"
@@ -79,6 +80,11 @@ type Store interface {
 	SelfServiceRequestByID(ctx context.Context, id int64) (store.SelfServiceRequest, bool, error)
 	DecideSelfServiceRequest(ctx context.Context, id int64, state, by, note string, jobID int64, at time.Time) error
 	ExpireSelfServiceRequests(ctx context.Context, before, now time.Time) (int64, error)
+	// Sugestões de programa (docs/operacao.md, "Sugestões de programa").
+	CreateSelfServiceSuggestion(ctx context.Context, s store.SelfServiceSuggestion) (int64, error)
+	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
+	SelfServiceSuggestionByID(ctx context.Context, id int64) (store.SelfServiceSuggestion, bool, error)
+	AnswerSelfServiceSuggestion(ctx context.Context, id int64, state, by, note string, at time.Time) error
 	// Guarda da senha da BIOS (Aula 21.4).
 	CreateBIOSPassword(ctx context.Context, b store.BIOSPassword) (store.BIOSPassword, bool, error)
 	BIOSPasswords(ctx context.Context, machineID string) ([]store.BIOSPassword, error)
@@ -102,6 +108,11 @@ type Store interface {
 	AckPerfAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error)   // em lote
 	ClosePerfAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error) // fechar à mão, em lote
 	PerfAlertCounts(ctx context.Context) (open, unacked int, err error)
+	// Dashboards ao vivo (live.go, Fase 8).
+	LiveFleet(ctx context.Context, now time.Time) (store.LiveFleet, error)
+	LivePerfSeries(ctx context.Context, since time.Time) ([]store.LivePerfPoint, error)
+	LivePerfLatest(ctx context.Context, since time.Time) ([]store.LiveLatest, error)
+	LiveJobsPerHour(ctx context.Context, since time.Time) ([]store.LiveJobsHour, error)
 	// A senha padrão de cada fabricante (docs/bios-senha.md, seção 10).
 	BIOSFleet(ctx context.Context) ([]store.BIOSFleetRow, error)                                              // a senha da BIOS em lote (docs/bios-senha.md, seção 12)
 	BIOSFleetSettings(ctx context.Context, pattern, strip string) (map[string]store.BIOSFleetSettings, error) // o padrão da BIOS
@@ -251,6 +262,8 @@ type Store interface {
 	PanelSessions(ctx context.Context) ([]store.PanelSessionRow, error)
 	// Trilha de auditoria (Aula 15.13).
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
+	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)              // migração 0097: a corrente da trilha
+	NeighborReports(ctx context.Context) (map[string][]protocol.Neighbor, error) // os vizinhos (docs/vizinhos.md)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
@@ -322,6 +335,8 @@ type api struct {
 	health      *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
 	limiter     loginLimiter                         // falhas de login por usuário+IP e por IP
 	channel     *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
+	screen      *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
+	live        liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
@@ -359,6 +374,13 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	if a.bg != nil {
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
 	}
+	// A Tela remota (docs/tela-remota.md): as sessões vivem na memória deste processo.
+	a.screen = tela.New()
+	a.screen.Now = func() time.Time { return a.now() }
+	a.screen.OnEnd = a.screenEnded
+	if a.bg != nil {
+		go a.screen.Run(a.bg)
+	}
 	if a.winCache != nil && a.params != nil {
 		// O horário para baixar da Microsoft (o parâmetro WinCacheFetchKey), lido a cada pedido.
 		a.winCache.Schedule = a.fetchSchedule
@@ -381,7 +403,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Agente.
 	mux.HandleFunc("POST /api/v1/enroll", a.enroll)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
-	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait)) // canal em tempo real (credencial em cache, credcache.go)
+	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait))           // canal em tempo real (credencial em cache, credcache.go)
+	mux.Handle("POST "+protocol.ScreenPath+"{sessao}", a.machineAuthCached(a.screenAgent)) // Tela remota (docs/tela-remota.md): quadros e entradas
 	mux.Handle("POST /api/v1/agent/standardization", a.machineAuth(a.standardizationUser))
 	mux.Handle("POST /api/v1/agent/standardization/report", a.machineAuth(a.standardizationReport))
 	mux.Handle("POST /api/v1/agent/inventory", a.machineAuth(a.submitInventory))
@@ -396,6 +419,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Autoatendimento (Aula 17.2).
 	mux.Handle("POST "+protocol.SelfServiceCatalogPath, a.machineAuth(a.selfServiceCatalog))
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
+	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("GET "+protocol.SelfServiceLogoPath, a.machineAuthDownload(a.selfServiceLogo)) // Aula 19.1b
 	mux.Handle("POST "+protocol.ShieldPath, a.machineAuth(a.shieldAgent))                     // Atende+ Shield (docs/shield.md)
 	// Painel (Aula 7.2).
@@ -424,7 +448,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
-	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))    // o mesmo programa mais de uma vez na máquina
+	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
+	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // a supervisão da Tela remota (docs/tela-remota.md)   // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
 	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
 	mux.Handle("GET /painel/inventario/programas.csv", a.panelPage(a.programsCSV))
@@ -456,6 +481,16 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
+	// Tela remota (docs/tela-remota.md).
+	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))
+	mux.Handle("GET /painel/tela/{sessao}", a.adminAction(a.screenPage))
+	mux.Handle("GET /painel/tela/{sessao}/video", a.adminAction(a.screenVideo))
+	mux.Handle("POST /painel/tela/{sessao}/clique", a.sameOrigin(a.adminAction(a.screenClickAction)))
+	mux.Handle("POST /painel/tela/{sessao}/tecla", a.sameOrigin(a.adminAction(a.screenKeyAction)))
+	mux.Handle("POST /painel/tela/{sessao}/texto", a.sameOrigin(a.adminAction(a.screenTextAction)))
+	mux.Handle("POST /painel/tela/{sessao}/rolar", a.sameOrigin(a.adminAction(a.screenScrollAction)))
+	mux.Handle("POST /painel/tela/{sessao}/encerrar", a.sameOrigin(a.adminAction(a.screenEndAction)))
+	mux.Handle("POST /painel/inventario/acesso-remoto/tela/{sessao}/encerrar", a.sameOrigin(a.adminAction(a.screenSuperviseEndAction)))
 	mux.Handle("POST /painel/maquinas/{id}/restaurar", a.sameOrigin(a.adminAction(a.restoreAction)))
 	mux.Handle("GET /painel/maquinas/{id}/mesclar", a.adminAction(a.mergePage))
 	mux.Handle("POST /painel/maquinas/{id}/mesclar", a.sameOrigin(a.adminAction(a.mergeAction)))
@@ -480,12 +515,14 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                              // Atende+ Shield: zera o XP de todos, auditado
 	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                                  // Atende+ Shield: grupos de competição
 	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction)))               // Atende+ Shield
+	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                                             // live.go: dashboards ao vivo
 	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                                           // docs/monitoramento.md
 	mux.Handle("POST /painel/alertas/lote", a.sameOrigin(a.adminAction(a.staleAfter(a.alertBatchAction))))                                 // fechar ou reconhecer em lote
 	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.adminAction(a.staleAfter(a.ackAlertAction))))                        // docs/monitoramento.md
 	mux.Handle("GET /painel/autoatendimento", a.panelPage(a.selfServiceReportPage))                                                        // Aula 17.7
 	mux.Handle("POST /painel/autoatendimento/pedidos/{id}/aprovar", a.sameOrigin(a.adminAction(a.staleAfter(a.approveSelfServiceAction)))) // Aula 18.3
 	mux.Handle("POST /painel/autoatendimento/pedidos/{id}/recusar", a.sameOrigin(a.adminAction(a.staleAfter(a.refuseSelfServiceAction))))
+	mux.Handle("POST /painel/autoatendimento/sugestoes/{id}/responder", a.sameOrigin(a.adminAction(a.staleAfter(a.answerSuggestionAction))))
 	mux.Handle("GET /painel/campanhas", a.panelPage(a.campaignsPage))
 	mux.Handle("POST /painel/campanhas/nova", a.sameOrigin(a.adminAction(a.newCampaignAction)))
 	mux.Handle("POST /painel/campanhas/arquivar-encerradas", a.sameOrigin(a.adminAction(a.archiveFinishedAction)))
@@ -499,9 +536,6 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(movedTo("/painel/implantacao"))) // os endereços antigos (eram os grupos de implantação)
 	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/implantacao")))
 	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.adminAction(a.rescanAction)))
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto", a.sameOrigin(a.adminAction(a.remoteAccessAction))) // docs/acesso-remoto.md
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto/senha", a.sameOrigin(a.adminAction(a.remoteUnattendedAction)))
-	mux.Handle("POST /painel/maquinas/{id}/acesso-remoto/encerrar", a.sameOrigin(a.adminAction(a.remoteEndAction)))
 	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
 	mux.Handle("POST /painel/jobs/{id}/cancelar", a.sameOrigin(a.adminAction(a.cancelJobAction)))
 	mux.Handle("POST /painel/maquinas/{id}/atualizar", a.sameOrigin(a.adminAction(a.updateAction)))
@@ -522,6 +556,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Configuração (Aula 15.2): só admin, inclusive para ver.
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))
+	mux.Handle("POST /painel/configuracao/auditoria/conferir", a.sameOrigin(a.adminAction(a.auditVerifyAction)))
 	mux.Handle("GET /painel/configuracao/agente/arquivo/{name}", a.adminAction(a.agentFile))
 	mux.Handle("GET /painel/configuracao/agente/ca.crt", a.adminAction(a.agentCAFile))
 	mux.Handle("POST /painel/configuracao/agente/token", a.sameOrigin(a.adminAction(a.createTokenAction)))
@@ -542,6 +577,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/descoberta/faixas", a.sameOrigin(a.adminAction(a.addRangeAction)))
 	mux.Handle("POST /painel/descoberta/faixas/{id}/{op}", a.sameOrigin(a.adminAction(a.rangeOpAction)))
 	mux.Handle("POST /painel/descoberta/varrer", a.sameOrigin(a.adminAction(a.scanAction)))
+	mux.Handle("POST /painel/descoberta/vizinhos/varrer", a.sameOrigin(a.adminAction(a.neighborsSweepAction))) // docs/vizinhos.md
 	mux.Handle("POST /painel/configuracao/descoberta", a.sameOrigin(a.adminAction(a.discoveryCredentialAction)))
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao", a.sameOrigin(a.adminAction(a.setFleetPasswordAction)))            // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao/remover", a.sameOrigin(a.adminAction(a.deleteFleetPasswordAction))) // docs/bios-senha.md, seção 10

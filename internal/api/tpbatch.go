@@ -108,13 +108,12 @@ type tpInstaller struct {
 const tpInstDownload = "baixar"
 
 // compareTPVersion: >0 se x for mais nova que y (a ordem dos instaladores guardados).
-func compareTPVersion(x, y string) int {
-	nx, _ := thirdparty.Normalize(x)
-	ny, _ := thirdparty.Normalize(y)
-	if c, err := version.CompareDotted(nx, ny); err == nil && c != 0 {
-		return c
-	}
-	return cmp.Compare(x, y)
+func compareTPVersion(x, y string) int { return thirdparty.CompareVersions(x, y) }
+
+// tpVersionReadable: a versão é das que o patchd sabe comparar (thirdparty.Normalize).
+func tpVersionReadable(v string) bool {
+	_, ok := thirdparty.Normalize(v)
+	return ok
 }
 
 // tpInstallers: a situação do instalador de cada programa com regra de instalação. Programa

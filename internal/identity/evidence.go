@@ -143,6 +143,9 @@ var genericSerials = map[string]bool{
 	"NONE": true, "N/A": true, "NA": true, "INVALID": true, "UNKNOWN": true,
 	"OEM": true, "O.E.M.": true, "SERIAL": true, "SERIALNUMBER": true,
 	"123456789": true, "0123456789": true, "1234567890": true,
+	// Variantes vistas no dmidecode de placas sem serial gravado.
+	"TO BE FILLED BY OEM": true, "FILL BY OEM": true, "FILL BY O.E.M.": true, "NOT AVAILABLE": true,
+	"DEFAULT": true, "SYSTEM SERIAL": true, "CHASSIS SERIAL": true,
 }
 
 // NormalizeSerial é o serial como o servidor o compara e mostra (Aula 12.2: a lista de

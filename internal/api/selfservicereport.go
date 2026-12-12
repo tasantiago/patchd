@@ -68,6 +68,7 @@ func (q ssQuery) href() string {
 
 type ssKPI struct {
 	Label, Sub, Color, Filter string
+	Href                      string // o link do cartão, quando não é o filtro da lista (a fila, as sugestões)
 	N                         int
 	Active                    bool
 }
@@ -99,6 +100,11 @@ type ssReportView struct {
 	ClearHref         string
 	Hidden            []optView      // o período e o grupo, no formulário do filtro
 	Waiting           []ssWaitingRow // Aula 18.3
+	Suggestions       []ssSuggestRow // sugestões de programa (selfservicesuggest.go)
+	SuggestionsHidden int            // abertas que ficaram fora da lista (as mais antigas)
+	WaitingHidden     int            // pedidos aguardando que ficaram fora da lista (os mais antigos)
+	JobsCapped        int            // o período tem mais pedidos que os lidos: os números contam estes
+	Answers           []optAnswer
 	Days              int
 	Periods           []int
 	Filter            string
@@ -135,6 +141,8 @@ func (a *api) selfServiceReportPage(w http.ResponseWriter, r *http.Request) {
 		}
 	case "recusado":
 		b.Flash = "Pedido recusado. O usuário vê o motivo em Meus pedidos, na Central de software."
+	case "sugestao":
+		b.Flash = "Resposta enviada. O usuário vê em Meus pedidos, na Central de software (e o ícone avisa)."
 	}
 	a.renderSSReport(w, r, http.StatusOK, b)
 }
@@ -167,10 +175,13 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 	}
 	a.expireJobs(r)
 	since := a.now().Add(-time.Duration(v.Days) * 24 * time.Hour)
-	list, err := a.store.SelfServiceJobs(r.Context(), since, ssReportJobs)
+	list, err := a.store.SelfServiceJobs(r.Context(), since, ssReportJobs+1)
 	if err != nil {
 		a.internalError(w, r, "listar pedidos do autoatendimento", err)
 		return
+	}
+	if len(list) > ssReportJobs { // há mais no período: os números contam os mais recentes, e a página diz
+		list, v.JobsCapped = list[:ssReportJobs], ssReportJobs
 	}
 	machines, err := a.store.Machines(r.Context())
 	if err != nil {
@@ -187,7 +198,13 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		a.logger.Warn("autoatendimento: nomes dos usuários", "error", err)
 		people = map[string]string{}
 	}
-	person := func(account string) string { return people[strings.ToLower(account)] }
+	// A conta sem domínio (Mac e Linux) é só daquela máquina: o nome visto nela.
+	person := func(machineID, account string) string {
+		if !strings.Contains(account, `\`) {
+			return people[store.DisplayNameKey(machineID, account)]
+		}
+		return people[strings.ToLower(account)]
+	}
 	appNames := map[string]string{}
 	if a.tpManifest != nil {
 		for _, rule := range a.tpManifest.For("windows") {
@@ -220,10 +237,10 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		if n, ok := names[j.MachineID]; ok {
 			name = n
 		}
-		if sq.Q != "" && !ssMatches(sq.Q, user, person(user), name, j.MachineID, what) {
+		if sq.Q != "" && !ssMatches(sq.Q, user, person(j.MachineID, user), name, j.MachineID, what) {
 			continue
 		}
-		v.Rows = append(v.Rows, ssReqRow{ID: j.ID, When: ago(now.Sub(j.CreatedAt)), User: user, UserName: person(user), MachineID: j.MachineID,
+		v.Rows = append(v.Rows, ssReqRow{ID: j.ID, When: ago(now.Sub(j.CreatedAt)), User: user, UserName: person(j.MachineID, user), MachineID: j.MachineID,
 			Short: short(j.MachineID), Name: name, What: what, State: j.State, StateLabel: stateLabel(j.State),
 			Detail: dash(j.Detail), Group: g})
 	}
@@ -245,7 +262,7 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	for _, e := range ev {
-		v.Refusals = append(v.Refusals, ssRefusalRow{When: ago(now.Sub(e.At)), User: e.Username, UserName: person(e.Username), MachineID: e.Target,
+		v.Refusals = append(v.Refusals, ssRefusalRow{When: ago(now.Sub(e.At)), User: e.Username, UserName: person(e.Target, e.Username), MachineID: e.Target,
 			Short: short(e.Target), Detail: e.Detail})
 	}
 	for n, c := range top {
@@ -286,10 +303,16 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		a.internalError(w, r, "expirar pedidos do autoatendimento", err)
 		return
 	}
-	waiting, err := a.store.SelfServiceRequests(r.Context(), store.RequestFilter{Waiting: true, Limit: ssReportWaiting})
+	// Lidos até o teto do contador do menu, para o cartão contar todos; a lista mostra os
+	// ssReportWaiting mais novos e avisa dos que ficaram fora (os mais antigos, perto de expirar).
+	waiting, err := a.store.SelfServiceRequests(r.Context(), store.RequestFilter{Waiting: true, Limit: ssSuggestCount})
 	if err != nil {
 		a.internalError(w, r, "listar pedidos que esperam a TI", err)
 		return
+	}
+	waitingN := len(waiting)
+	if len(waiting) > ssReportWaiting {
+		waiting, v.WaitingHidden = waiting[:ssReportWaiting], len(waiting)-ssReportWaiting
 	}
 	for _, q := range waiting {
 		name := appNames[q.AppID]
@@ -300,12 +323,18 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		if n, ok := names[q.MachineID]; ok {
 			mname = n
 		}
-		v.Waiting = append(v.Waiting, ssWaitingRow{ID: q.ID, When: ago(now.Sub(q.CreatedAt)), User: q.Account, UserName: person(q.Account), MachineID: q.MachineID,
+		v.Waiting = append(v.Waiting, ssWaitingRow{ID: q.ID, When: ago(now.Sub(q.CreatedAt)), User: q.Account, UserName: person(q.MachineID, q.Account), MachineID: q.MachineID,
 			Short: short(q.MachineID), Name: mname, What: name + " " + q.Version, Action: q.Action,
 			Expires: untilText(q.CreatedAt.Add(store.RequestTTL).Sub(now))})
 	}
-	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Filter: "", N: len(v.Waiting)}}, v.KPIs...)
-	v.KPIs[0].Filter = "#aprovacao"
+	sugs, news, hidden, err := a.ssSuggestions(r, names, person)
+	if err != nil {
+		a.internalError(w, r, "listar as sugestões de programa", err)
+		return
+	}
+	v.Suggestions, v.SuggestionsHidden, v.Answers = sugs, hidden, ssAnswers()
+	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: waitingN},
+		{Label: "Sugestões novas", Sub: "programas que não estão na loja", Color: "v-laranja", Href: "#sugestoes", N: news}}, v.KPIs...)
 	a.render(w, r, status, "autoatendimento-painel", v)
 }
 
@@ -426,14 +455,24 @@ var _ = template.Must(pages.New("autoatendimento-painel").Parse(`{{template "top
 {{template "automacao-abas" "autoatendimento"}}
 <p class="muted">O que os usuários pediram pela Central de software. A oferta (quem pode pedir o quê) fica em Configuração › Autoatendimento.
 Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="?dias={{.}}{{if $.Filter}}&amp;estado={{$.Filter}}{{end}}">{{.}} dias</a>{{end}} {{end}}</p>
-<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{if eq .Filter "#aprovacao"}}#aprovacao{{else}}?dias={{$.Days}}{{if .Filter}}&amp;estado={{.Filter}}{{end}}{{if $.Q}}&amp;q={{$.Q}}{{end}}#pedidos{{end}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
+{{if .JobsCapped}}<p class="muted">Os números contam os {{.JobsCapped}} pedidos mais recentes do período; há mais. Para ver todos, escolha um período menor.</p>{{end}}
+<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{if .Href}}{{.Href}}{{else}}?dias={{$.Days}}{{if .Filter}}&amp;estado={{.Filter}}{{end}}{{if $.Q}}&amp;q={{$.Q}}{{end}}#pedidos{{end}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><div class="kpi"><span class="kpi-rot">Recusados</span><span class="kpi-val v-cinza">{{len .Refusals}}{{if ge (len .Refusals) 30}}+{{end}}</span><span class="kpi-sub">pedidos fora da oferta ou da regra</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Usuários</span><span class="kpi-val">{{.Users}}</span><span class="kpi-sub">com algum pedido atendido</span></div></li></ul>
 {{if .Waiting}}<div class="card" id="aprovacao"><div class="card-cab"><h2>Aguardando a TI</h2><span class="muted">pedidos de programas com aprovação; sem decisão em 7 dias, expiram</span></div>
 <div class="tabela"><table><thead><tr><th>Pedido</th><th>Quando</th><th>Usuário</th><th>Máquina</th><th>Nome</th><th>Programa</th><th>Ação</th><th>Expira em</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Waiting}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td><a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a></td><td>{{.Name}}</td><td>{{.What}}</td><td>{{.Action}}</td><td>{{.Expires}}</td>
 {{if $.Admin}}<td><div class="decisao"><form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/aprovar"><button type="submit">Aprovar</button></form>
-<form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/recusar"><input type="text" name="motivo" maxlength="200" placeholder="motivo (o usuário vê)" aria-label="motivo da recusa do pedido {{.ID}}"><button class="perigo" type="submit">Recusar</button></form></div></td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
+<form method="post" action="/painel/autoatendimento/pedidos/{{.ID}}/recusar"><input type="text" name="motivo" maxlength="200" placeholder="motivo (o usuário vê)" aria-label="motivo da recusa do pedido {{.ID}}"><button class="perigo" type="submit">Recusar</button></form></div></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .WaitingHidden}}<p class="muted">e mais {{.WaitingHidden}} aguardando (os mais antigos, perto de expirar): eles aparecem aqui conforme os de cima são decididos.</p>{{end}}</div>{{end}}
+<div class="card" id="sugestoes"><div class="card-cab"><h2>Sugestões de programa</h2><span class="muted">o que os usuários não acharam na loja; a resposta aparece para eles na Central de software</span></div>
+{{if .Suggestions}}<div class="tabela"><table><thead><tr><th>Nº</th><th>Quando</th><th>Usuário</th><th>Máquina</th><th>Programa sugerido</th><th>Para que precisa</th><th>Situação</th>{{if .Admin}}<th>Resposta ao usuário</th>{{end}}</tr></thead>
+<tbody>{{range .Suggestions}}<tr><td class="num">{{.ID}}</td><td>{{.When}}</td><td>{{template "ss-usuario" .}}</td><td>{{if .MachineID}}<a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a><br><span class="muted">{{.Name}}</span>{{else}}—{{end}}</td>
+<td><b>{{.Program}}</b></td><td class="texto-sugestao">{{if .Detail}}{{.Detail}}{{else}}<span class="muted">—</span>{{end}}</td><td><span class="job {{.Class}}">{{.Label}}</span>{{if .Note}}<br><span class="muted texto-sugestao">{{.Note}}</span>{{end}}</td>
+{{if $.Admin}}<td>{{if .Open}}<form class="resposta-sugestao" method="post" action="/painel/autoatendimento/sugestoes/{{.ID}}/responder"><select name="resposta" aria-label="resposta à sugestão {{.ID}}">{{range $.Answers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+<input type="text" name="nota" maxlength="400" placeholder="o que dizer ao usuário" title="Obrigatório na recusa: o usuário vê o motivo na Central" aria-label="resposta ao usuário da sugestão {{.ID}}" value="{{.Note}}"><button type="submit">Responder</button></form>{{else}}<span class="muted">{{.AnsweredBy}}, {{.AnsweredWhen}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .SuggestionsHidden}}<p class="muted">e mais {{.SuggestionsHidden}} esperando a resposta (as mais antigas): elas aparecem aqui conforme as de cima recebem a resposta final.</p>{{end}}
+{{else}}<p class="muted">Nenhuma sugestão. Na Central de software, o usuário que não acha um programa na Loja pode sugerir à TI.</p>{{end}}</div>
 <div class="card" id="pedidos"><div class="card-cab"><h2>Pedidos{{if .Filter}} · {{range .KPIs}}{{if .Active}}{{.Label}}{{end}}{{end}}{{end}}</h2><span class="muted">{{.Shown}} de {{.Total}} nos últimos {{.Days}} dias{{if ge .Total 500}} (os 500 mais recentes){{end}}</span></div>
 <form class="busca" method="get" action="/painel/autoatendimento#pedidos">{{range .Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}
 <select name="situacao" aria-label="situação do pedido">{{range .Situations}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>

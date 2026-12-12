@@ -19,10 +19,11 @@ anteriores continuam funcionando, inclusive favoritos e links de relatórios.
 | Entrada | O que encontrar |
 | --- | --- |
 | Computadores | Situação do parque, inventário de equipamentos e programas, e aposentadas. As três opções aparecem ao entrar nessa área. |
+| Ao vivo | O parque agora: mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráficos da última hora e das últimas 24 h, a grade **Por prédio** (online e em dia de cada prédio do patrimônio, os piores primeiro) e, para o admin, a saúde do servidor; **Personalizar** esconde os blocos que a conta não quer ver. A página se recarrega sozinha a cada 15, 30 ou 60 segundos, ou fica pausada; o **modo TV** (`/painel/ao-vivo?tv=1`) tira o menu, para uma tela da equipe. |
 | Atualizações | Visão geral, sistema operacional e programas de terceiros nas abas da própria página. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |
 | Execuções | A lista de tarefas enviadas aos agentes, antes chamada Jobs; o endereço continua `/painel/jobs`. |
-| Pedidos de software | Solicitações feitas pela Central e decisões da TI, antes sob o nome Autoatendimento. |
+| Pedidos de software | Solicitações e sugestões de programa feitas pela Central e as respostas da TI, antes sob o nome Autoatendimento. |
 | Ferramentas avançadas | Pacotes de scripts e perguntas ao parque, somente para administradores. O grupo abre ao acessar uma dessas ferramentas. |
 | Configuração | Preferências, agentes, prédios e acesso; integrações, histórico, saúde e BIOS ficam em Mais configurações. |
 | Ajuda e primeiros passos | Instruções por tarefa, com busca por termos comuns e técnicos. |

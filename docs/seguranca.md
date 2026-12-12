@@ -277,6 +277,18 @@ systemd o sobe de novo, mas o painel e os check-ins param no meio); o agente só
 própria máquina (o aplicativo da sessão), fora do alcance da rede. Correção: Go 1.27.4 no
 go.mod e nos dois Dockerfiles, e uma release nova de servidor e agente.
 
+Quarta ocorrência (12/12/2026): o CI da PR do trabalho autônomo apontou seis falhas publicadas
+no mesmo dia, todas corrigidas no Go 1.27.5 (e as do HTTP/2 também no `golang.org/x/net`
+v0.64.0): **GO-2026-7052** (CPU com muitos trailers no `ReverseProxy`), **GO-2026-7051** (CPU
+no IDNA do `net/http`), **GO-2026-7049** (conexão HTTP/2 de um proxy HTTPS reaproveitada para
+outro destino), **GO-2026-7039** (cabeçalho `Content-Disposition` grande preso em memória no
+`mime/multipart`), **GO-2026-7038** (memória com erros não usados no `encoding/json`) e
+**GO-2026-7037** (alocações na leitura de tipo de mídia). Onde pesa no patchd: o servidor lê
+formulários, JSON e envios multipart de clientes da rede (consumo de CPU e memória que um
+cliente provoca), e o agente e o servidor falam HTTP/2 por proxy. Correção: Go 1.27.5 no go.mod
+e nos dois Dockerfiles, `golang.org/x/net` v0.64.0 (com os mínimos que ele pede de `crypto`,
+`sync`, `sys` e `text`), e uma release nova de servidor e agente quando o dono publicar.
+
 Regras da casa para exceções:
 
 1. Toda exceção é `// #nosec Gxxx -- motivo` na linha (ou no comando de várias linhas). Sem a
