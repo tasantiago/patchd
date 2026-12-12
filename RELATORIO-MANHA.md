@@ -84,7 +84,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 5. **Texto recusado sem motivo:** limites medidos em bytes contra o formulário em caracteres
    (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p), texto colado com
    quebras de outro sistema (B5o) e o tab de planilha nas sugestões (B5aj).
-6. **Madrugada e manhã de 12/12 (B5ae a B5ap):**
+6. **Madrugada e manhã de 12/12 (B5ae a B5av):**
    - **Check-in que perdia dados:** uma amostra de desempenho ruim jogava fora até 24 horas de
      gráfico (B5ae), e um item com defeito no estado (como um tipo de sessão que um agente mais
      novo conhece) apagava rede, discos e usuários da página da máquina (B5af).
@@ -94,9 +94,15 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
    - **Erro meu pego por mim:** a correção B5ae fazia o check-in falhar com um lote de mais de
      24 horas de amostras; corrigido antes de chegar em produção (B5ak).
    - Mensagens com acento partido (B5ah), aviso da bandeja cortado no meio (B5al).
+   - **Vision One mostrando dados do computador errado (B5aq, B5au, B5at):** o vínculo aceitava
+     IPs que muitos computadores têm iguais (Docker, placas desconectadas), nomes repetidos no
+     Vision One ("MacBook-Pro") e o endereço do relé, igual para todo notebook fora da rede.
+   - Nome completo trocado no Autoatendimento para contas locais do Mac e do Linux (B5ar);
+     espaço sobrando em nome de prédio do patrimônio, achado pelo fuzz longo (B5as).
    - Guardas sem bug achado: NUL no banco (B5ag), textos longos em todo formulário do painel
-     (B5an), fuzz do estado, do desempenho, do CSV do patrimônio e da janela de manutenção
-     (B5am, B5ao, B5ap); detector de corrida na suíte inteira: nenhuma.
+     (B5an), fuzz do estado, do desempenho, do CSV do patrimônio, da janela de manutenção e dos
+     alertas de desempenho (B5am, B5ao, B5ap, B5av); os 37 fuzz do repositório por 90 s cada;
+     detector de corrida na suíte inteira: nenhuma.
 
 Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
 análise; os testes ficaram no repositório e rodam com a suíte.
