@@ -31,16 +31,16 @@ func FuzzLimpezaDoDesempenho(f *testing.F) {
 			in = append(in, s)
 			raw = raw[17:]
 		}
-		kept, dropped, why := CleanPerf(in, now)
+		kept, dropped, volumes, why := CleanPerf(in, now)
 		if err := CheckPerf(kept, now); err != nil {
 			t.Fatalf("o que ficou não passa: %v", err)
 		}
-		if len(kept)+dropped != len(in) || (dropped > 0) != (why != nil) {
-			t.Fatalf("conta: recebidas %d, ficaram %d, saíram %d, motivo %v", len(in), len(kept), dropped, why)
+		if len(kept)+dropped != len(in) || (dropped+volumes > 0) != (why != nil) {
+			t.Fatalf("conta: recebidas %d, ficaram %d, saíram %d (e %d volumes), motivo %v", len(in), len(kept), dropped, volumes, why)
 		}
-		again, d2, _ := CleanPerf(kept, now)
-		if d2 != 0 || len(again) != len(kept) {
-			t.Fatalf("limpar de novo tirou %d", d2)
+		again, d2, v2, _ := CleanPerf(kept, now)
+		if d2 != 0 || v2 != 0 || len(again) != len(kept) {
+			t.Fatalf("limpar de novo tirou %d amostras e %d volumes", d2, v2)
 		}
 	})
 }

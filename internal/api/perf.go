@@ -69,10 +69,10 @@ func (a *api) savePerf(r *http.Request, id string, samples []protocol.PerfSample
 		return
 	}
 	ctx := r.Context()
-	samples, dropped, why := protocol.CleanPerf(samples, a.now())
-	if dropped > 0 {
-		a.logger.Warn("amostras de desempenho descartadas", "machine_id", id, "descartadas", dropped, "ficaram", len(samples),
-			"reason", why.Error(), "request_id", RequestID(ctx))
+	samples, dropped, volumes, why := protocol.CleanPerf(samples, a.now())
+	if why != nil {
+		a.logger.Warn("amostras de desempenho descartadas", "machine_id", id, "descartadas", dropped, "volumes_descartados", volumes,
+			"ficaram", len(samples), "reason", why.Error(), "request_id", RequestID(ctx))
 	}
 	if len(samples) == 0 {
 		return

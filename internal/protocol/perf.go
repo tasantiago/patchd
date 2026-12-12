@@ -83,13 +83,16 @@ func CheckPerf(samples []PerfSample, now time.Time) error {
 }
 
 // CleanPerf fica com as amostras válidas do lote, em ordem de hora e sem repetição (fica a
-// primeira de cada minuto), no máximo as MaxPerfSamples mais novas, e diz quantas saíram e o
-// primeiro motivo. Uma amostra ruim não leva o lote junto: o relógio que volta (NTP depois de
-// hibernar) deixa amostras repetidas e fora de ordem, e uma medida quebrada acontece.
-func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped int, why error) {
+// primeira de cada minuto), no máximo as MaxPerfSamples mais novas, e diz quantas saíram, quantos
+// volumes saíram de amostras que ficaram e o primeiro motivo. Uma amostra ruim não leva o lote
+// junto: o relógio que volta (NTP depois de hibernar) deixa amostras repetidas e fora de ordem, e
+// uma medida quebrada acontece. Do mesmo jeito, um volume ruim (nome vazio ou longo demais, ou
+// "% livre" fora de 0 a 100, como um disco de rede ou FUSE que informa mais livre que o total) sai
+// sozinho: a CPU, a memória e os outros volumes da amostra ficam. Volumes além de MaxPerfDisks:
+// ficam os primeiros pelo nome.
+func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped, volumes int, why error) {
 	pct := func(v float64) bool { return v >= 0 && v <= 100 && !math.IsNaN(v) }
 	note := func(i int, msg string) {
-		dropped++
 		if why == nil {
 			why = fmt.Errorf("amostra %d: %s", i, msg)
 		}
@@ -99,31 +102,26 @@ func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped 
 	for i, s := range samples {
 		switch {
 		case s.At.IsZero() || s.At.After(now.Add(24*time.Hour)):
+			dropped++
 			note(i, "hora inválida")
 			continue
 		case !pct(s.CPU) || !pct(s.Mem):
+			dropped++
 			note(i, "CPU ou memória fora de 0 a 100")
-			continue
-		case len(s.Disks) > MaxPerfDisks:
-			note(i, "volumes demais")
-			continue
-		}
-		bad := false
-		for m, v := range s.Disks {
-			if m == "" || len(m) > MaxPerfMount || !pct(v) {
-				bad = true
-			}
-		}
-		if bad {
-			note(i, "volume inválido")
 			continue
 		}
 		at := s.At.UTC()
 		if seen[at] {
+			dropped++
 			note(i, "repetida")
 			continue
 		}
 		seen[at] = true
+		if disks, out := cleanDisks(s.Disks, pct); out > 0 {
+			volumes += out
+			note(i, fmt.Sprintf("%d volume(s) inválido(s) ou além de %d, fora da amostra", out, MaxPerfDisks))
+			s.Disks = disks // um mapa novo: o do chamador não muda
+		}
 		kept = append(kept, s)
 	}
 	slices.SortStableFunc(kept, func(a, b PerfSample) int { return a.At.Compare(b.At) })
@@ -134,5 +132,29 @@ func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped 
 		}
 		kept = kept[over:]
 	}
-	return kept, dropped, why
+	return kept, dropped, volumes, why
+}
+
+// cleanDisks: os volumes válidos (no máximo MaxPerfDisks, os primeiros pelo nome) e quantos
+// saíram. Sem nada a tirar, devolve o próprio mapa; senão, um novo (nil se não sobrar nenhum).
+func cleanDisks(disks map[string]float64, pct func(float64) bool) (map[string]float64, int) {
+	var good []string
+	for m, v := range disks {
+		if m != "" && len(m) <= MaxPerfMount && pct(v) {
+			good = append(good, m)
+		}
+	}
+	if len(good) == len(disks) && len(good) <= MaxPerfDisks {
+		return disks, 0
+	}
+	slices.Sort(good)
+	good = good[:min(len(good), MaxPerfDisks)]
+	if len(good) == 0 {
+		return nil, len(disks)
+	}
+	out := make(map[string]float64, len(good))
+	for _, m := range good {
+		out[m] = disks[m]
+	}
+	return out, len(disks) - len(out)
 }
