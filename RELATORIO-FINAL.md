@@ -6,10 +6,16 @@ Desde o início das interações autônomas (10/12/2026, 20:36 UTC) até o últi
 
 Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir a PR"*. A partir de então, cada entrega terminada (testada, com o CI verde) vai para o `main` por uma PR do branch `autonomo-2026-12-10`, mesclada logo em seguida; a PR mesclada fica fechada. Sem force push. O branch de trabalho não é apagado (ele continua recebendo as próximas entregas e, depois de cada mesclagem, não tem nada fora do `main`). Nada foi publicado: sem release e sem deploy.
 
+## Mesclagens no main
+
+| Mesclagem | Quando (UTC) | PR |
+|---|---|---|
+| `dce698a` | 12/12 16:29 | Mescla o modo autônomo de 10 a 12/12 (#29) |
+
 ## Em números
 
-- **169** commits de trabalho (mais 103 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 69, test 39, feat 30, docs 29, perf 2.
+- **170** commits de trabalho (mais 103 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 69, test 39, docs 30, feat 30, perf 2.
 
 ## Por fase
 
@@ -237,3 +243,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `c76ece6` | 12/12 16:06 | docs: RELATORIO-FINAL.md com todas as alterações do modo autônomo |
 | `e9af15c` | 12/12 16:09 | test(api): conferência do servidor no ok dos jobs de update, reinício e troca de endereço |
 | `41fa9dc` | 12/12 16:21 | fix(seguranca): Go 1.27.5 e golang.org/x/net v0.64.0 (GO-2026-7037 a 7052) |
+| `a0a55fa` | 12/12 16:21 | docs: relatório final com os commits de B9a e B9b |

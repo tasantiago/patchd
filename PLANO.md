@@ -264,6 +264,6 @@ Pedido de 12/12: cada entrega terminada vai para o `main` por uma PR mesclada (a
 
 | ID | Tarefa | Estado |
 |---|---|---|
-| M1 | Levar ao `main` tudo o que já estava pronto (fases 1 a 8): PR #29, depois de o CI dela passar | em andamento: o primeiro CI falhou no govulncheck (B9b) |
+| M1 | Levar ao `main` tudo o que já estava pronto (fases 1 a 8): PR #29, depois de o CI dela passar | **feito**: o primeiro CI falhou no govulncheck (B9b, corrigido); PR #29 mesclada em `dce698a` e fechada; o branch de trabalho avançou junto (sem force push) |
 | B9a | Testes da conferência do servidor no "ok" do agente (judge) para update (apt e dnf), reinício, troca de endereço e desinstalação: estavam sem nenhum teste no pacote | **feito**: `jobs_judge_internal_test.go`, 6 testes (com a desinstalação), nenhum defeito achado |
 | B9b | O CI da PR #29 falhou no govulncheck: seis falhas novas da biblioteca padrão (GO-2026-7037 a 7052), publicadas em 12/12 | **feito**: Go 1.27.5 no go.mod e nos dois Dockerfiles, `golang.org/x/net` v0.64.0; `docs/seguranca.md` com a quarta ocorrência. O govulncheck não roda nesta sessão (vuln.go.dev bloqueado na rede); quem confirma é o CI. A imagem `golang:1.27.5-trixie` não pôde ser conferida daqui (o Docker Hub limitou as consultas) |
