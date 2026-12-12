@@ -139,6 +139,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `ca74469` | B5al | **Aviso da bandeja cortado no meio:** a resposta da TI a uma sugestão podia passar do tamanho que o balão do Windows mostra, e o fim sumia no meio de uma palavra. Agora o aviso termina em "…" no ponto certo; a resposta inteira continua na Central. (Testado o texto; o balão real no Windows não foi visto neste ambiente.) |
 | `dd00e9f` | B5am | **Testes automáticos de entradas aleatórias (sem bug achado)** para as duas limpezas novas do check-in (estado da máquina e desempenho): garantem que um item ruim nunca derrube o resto e que a conta das amostras feche |
 | `d035634` | B5an | **Teste-guarda para textos enormes no painel (sem bug achado):** todo formulário do painel recebe textos longos e acentuados em todos os campos, contra o banco de verdade, e nenhum pode dar erro de servidor |
+| `21fc462` | B5ao | **Mais duas conferências sem bug achado:** teste de entradas aleatórias para a importação do CSV do patrimônio, e o detector de condição de corrida rodado na suíte inteira (99 pacotes, com o banco de verdade): nenhuma corrida |
 
 ### Decisões que ficaram para você (desta noite)
 
