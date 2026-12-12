@@ -220,6 +220,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `b0aaadf` | B9f | **CPU 0% falso:** quando o contador de CPU do sistema volta (acontece com o iowait do Linux), a amostra saía com 0%; agora o agente mede de novo em 1 segundo |
 | `6344f6f` | D10 | **Ao vivo: alertas abertos agora:** os 10 alertas de desempenho abertos mais novos, com a máquina, a medida, o valor e há quanto tempo. De quebra, corrigi o Personalizar (D9): bloco novo nascia escondido para quem já tinha personalizado |
 | `97d6c3e` | D11 | **Ao vivo: acabaram de terminar:** os 10 jobs encerrados mais recentes da última meia hora (máquina, tipo, estado, quando), para acompanhar uma campanha rodando |
+| `b232a23` | D12 | **Máquina ao vivo:** a aba Desempenho de cada máquina ganhou mostradores do agora (CPU, memória e o volume mais cheio) e o "atualizar sozinha", a cada minuto |
 
 ### Decisões que ficaram para você (desta noite)
 

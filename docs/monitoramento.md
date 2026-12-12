@@ -120,7 +120,9 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
 - **Painel:** a tela **Alertas** (abertos primeiro, depois os fechados, com o filtro por medida)
   e o contador no menu; a aba **Desempenho** do equipamento com as curvas de 24 horas (por
   minuto) e de 7 e 90 dias (por hora), desenhadas no servidor em SVG (o painel continua sem
-  JavaScript), e os alertas da máquina.
+  JavaScript), e os alertas da máquina. No alto da aba, três mostradores do agora (CPU, memória
+  e o volume mais cheio, da amostra dos últimos 10 minutos, com as faixas dos limites dos
+  alertas); "atualizar sozinha" recarrega a aba a cada minuto (meta refresh, sem JavaScript).
 - **Ao vivo** (`/painel/ao-vivo`): o parque agora, para acompanhar numa tela. Mostradores tipo
   gauge (quantas máquinas falaram nos últimos 5 minutos, quantas estão em dia, CPU e memória
   médias da amostra mais recente de cada máquina nos últimos 10 minutos, e quantas têm um volume

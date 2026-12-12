@@ -15,11 +15,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `00cb7fb` | 12/12 16:59 | Catálogo do Fedora: teto de páginas na lista de versões (#31) |
 | `c3e1cab` | 12/12 17:08 | Agente: CPU com o contador que volta não vira 0% falso (#32) |
 | `9ed7ad8` | 12/12 17:26 | Ao vivo: alertas abertos agora (e o Personalizar guardando os ocultos) (#33) |
+| `eeec1a3` | 12/12 17:39 | Ao vivo: os jobs que acabaram de terminar (#34) |
 
 ## Em números
 
-- **186** commits de trabalho (mais 108 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 72, docs 41, test 39, feat 32, perf 2.
+- **189** commits de trabalho (mais 109 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 72, docs 43, test 39, feat 33, perf 2.
 
 ## Por fase
 
@@ -264,3 +265,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `e175c1b` | 12/12 17:15 | docs: relatório final atualizado para a entrega |
 | `4f73d83` | 12/12 17:26 | docs: relatório final com a mesclagem da PR #33 |
 | `97d6c3e` | 12/12 17:33 | feat(painel): Ao vivo mostra os jobs que acabaram de terminar (D11) |
+| `34fdfc7` | 12/12 17:33 | docs: relatório final atualizado para a entrega |
+| `21f48cf` | 12/12 17:39 | docs: relatório final com a mesclagem da PR #34 |
+| `b232a23` | 12/12 17:45 | feat(painel): mostradores do agora na aba Desempenho da máquina (D12) |

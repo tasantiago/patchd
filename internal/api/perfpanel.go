@@ -240,6 +240,37 @@ type perfCard struct {
 	Hourly   bool // a curva é a média por hora
 	Alerts   []perfAlertRow
 	Policy   string
+	// D12: os mostradores do agora (da amostra dos últimos perfNowFresh) e a recarga sozinha.
+	Gauges             []gauge
+	Live               bool   // a aba se recarrega sozinha (?ao-vivo=1)
+	LiveHref, StopHref string // ligar e parar a recarga, no período de agora
+}
+
+// perfNowFresh: até quando a amostra mais recente vale como "agora" (como no Ao vivo).
+const perfNowFresh = liveLatest
+
+// perfLiveEvery: o intervalo da recarga sozinha da aba (o agente manda a cada minuto).
+const perfLiveEvery = 60
+
+// perfNowGauges: CPU, memória e o volume mais cheio da amostra s, com as faixas dos limites dos
+// alertas (atenção a partir de 15 pontos antes do limite; no limite, crítico).
+func perfNowGauges(s protocol.PerfSample, p protocol.MonitorPolicy) []gauge {
+	g := []gauge{
+		newGauge("CPU agora", s.CPU, true, pctLabel(s.CPU), fmt.Sprintf("alerta acima de %s", pctLabel(p.CPUPct)), gaugeBands{Ok: p.CPUPct - 15, Warn: p.CPUPct}),
+		newGauge("Memória agora", s.Mem, true, pctLabel(s.Mem), fmt.Sprintf("alerta acima de %s", pctLabel(p.MemPct)), gaugeBands{Ok: p.MemPct - 15, Warn: p.MemPct}),
+	}
+	worst, free := "", 101.0
+	for m, v := range s.Disks {
+		if v < free || v == free && m < worst {
+			worst, free = m, v
+		}
+	}
+	if worst == "" {
+		return append(g, newGauge("Disco mais cheio", 0, false, "", "nenhum volume na amostra", gaugeBands{}))
+	}
+	used := 100 - free
+	return append(g, newGauge("Disco mais cheio", used, true, pctLabel(used), fmt.Sprintf("%s ocupado (%s livre); alerta abaixo de %s livre", worst, pctLabel(free), pctLabel(p.DiskFreePct)),
+		gaugeBands{Ok: 100 - 2*p.DiskFreePct, Warn: 100 - p.DiskFreePct}))
 }
 
 type perfDisk struct{ Mount, Free, Level string }
@@ -302,8 +333,14 @@ func (a *api) perfView(r *http.Request, id string, admin bool) (*perfCard, error
 			}
 		}
 	}
+	tab := machinePath(id) + "?aba=desempenho&periodo=" + key
+	c.Live = r.URL.Query().Get("ao-vivo") == "1"
+	c.LiveHref, c.StopHref = tab+"&ao-vivo=1", tab
 	if len(recent) > 0 {
 		last := recent[len(recent)-1]
+		if now.Sub(last.At) <= perfNowFresh {
+			c.Gauges = perfNowGauges(last, p)
+		}
 		c.Has = true
 		c.At = a.stamp(last.At) + " (" + ago(now.Sub(last.At)) + ")"
 		c.CPU, c.Mem = metricValue(perfeval.MetricCPU, last.CPU), metricValue(perfeval.MetricMem, last.Mem)

@@ -303,3 +303,50 @@ func TestPaginaAoVivoJobsTerminados(t *testing.T) {
 		}
 	}
 }
+
+// D12: a aba Desempenho da máquina mostra os mostradores do agora (a amostra dos últimos 10
+// min) e oferece a recarga sozinha (meta refresh de 60 s, com "parar"); sem amostra recente, só
+// o aviso.
+func TestAbaDesempenhoAgora(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	agora := time.Now().UTC().Truncate(time.Minute)
+	const recente, velha = "60ef97e4-0001", "aaaa0000-0004" // as duas que a conformidade de teste conhece
+	if _, err := st.SavePerf(ctx, recente, []protocol.PerfSample{{At: agora.Add(-time.Minute), CPU: 42, Mem: 95, Disks: map[string]float64{"C:": 60, "D:": 4}}},
+		protocol.DefaultMonitorPolicy, agora); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveInventory(ctx, velha, protocol.InventoryReport{SchemaVersion: 1, Hash: "h-velha", OS: protocol.OSInfo{Hostname: "vm-velha"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SavePerf(ctx, velha, []protocol.PerfSample{{At: agora.Add(-30 * time.Minute), CPU: 1, Mem: 1}}, protocol.DefaultMonitorPolicy, agora); err != nil {
+		t.Fatal(err)
+	}
+	aba := "/painel/maquinas/" + recente + "?aba=desempenho"
+	r := pagina(h, "GET", aba, sessaoTeste, nil)
+	b := r.Body.String()
+	if r.Code != http.StatusOK {
+		t.Fatalf("aba: %d", r.Code)
+	}
+	for _, quer := range []string{`aria-label="CPU agora: 42%`, `aria-label="Memória agora: 95%`, `aria-label="Disco mais cheio: 96%`,
+		"D: ocupado (4% livre)", `href="` + strings.ReplaceAll(aba, "?", "?") + `&amp;periodo=24h&amp;ao-vivo=1">atualizar sozinha</a>`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+	if strings.Contains(b, `http-equiv="refresh"`) || strings.Contains(b, "style=") {
+		t.Error("recarga sem pedir, ou estilo inline")
+	}
+	b = pagina(h, "GET", aba+"&periodo=7d&ao-vivo=1", sessaoTeste, nil).Body.String()
+	if !strings.Contains(b, `<meta http-equiv="refresh" content="60">`) || !strings.Contains(b, `href="`+aba+`&amp;periodo=7d">parar</a>`) {
+		t.Error("recarga sozinha: sem o meta refresh de 60 s ou sem o parar no período de agora")
+	}
+	rv := pagina(h, "GET", "/painel/maquinas/"+velha+"?aba=desempenho", sessaoTeste, nil)
+	b = rv.Body.String()
+	if rv.Code != http.StatusOK {
+		t.Fatalf("aba da máquina com amostra velha: %d", rv.Code)
+	}
+	if strings.Contains(b, `aria-label="CPU agora`) || !strings.Contains(b, "sem mostradores do agora") {
+		t.Error("amostra velha mostrada como agora, ou sem o aviso")
+	}
+}
