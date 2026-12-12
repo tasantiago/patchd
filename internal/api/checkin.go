@@ -124,6 +124,11 @@ func (a *api) checkedState(r *http.Request, id string, st *protocol.MachineState
 		}
 	}
 	if st != nil {
+		if dropped, why := st.DropBadItems(); dropped > 0 {
+			// Um item com defeito sai sozinho; o resto do estado fica.
+			a.logger.Warn("itens descartados do estado", "machine_id", id, "descartados", dropped, "reason", why.Error(),
+				"request_id", RequestID(r.Context()))
+		}
 		if err := st.Check(); err != nil {
 			a.logger.Warn("estado da máquina descartado", "machine_id", id, "reason", err.Error(),
 				"request_id", RequestID(r.Context()))

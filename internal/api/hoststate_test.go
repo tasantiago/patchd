@@ -55,10 +55,10 @@ func TestCheckinGravaEstado(t *testing.T) {
 
 	// Estado fora do formato: o check-in segue (200), o estado é descartado com aviso, e o
 	// anterior fica.
-	// (Livre maior que o total já não serve de exemplo: o servidor corrige em vez de
-	// descartar, ver TestEstadoComTunelDoLinuxDoAgenteAnterior.)
+	// (Um item com defeito já não serve de exemplo: só ele sai, ver
+	// TestEstadoComUmItemRuimFicaComOsOutros e TestEstadoComTunelDoLinuxDoAgenteAnterior.)
 	ruim := estadoTeste()
-	ruim.Interfaces[0].IPv4 = []string{"192.0.2.300/24"}
+	ruim.CollectedAt = time.Time{}
 	ruim.Disks = ruim.Disks[:1]
 	if code := checkin(ruim); code != http.StatusOK {
 		t.Fatalf("estado inválido não pode derrubar o check-in: %d", code)
@@ -66,7 +66,7 @@ func TestCheckinGravaEstado(t *testing.T) {
 	if hs, _, _ = st.HostState(context.Background(), m.MachineID); hs.State == nil || len(hs.State.Disks) != 3 {
 		t.Errorf("estado inválido sobrescreveu o anterior: %+v", hs.State)
 	}
-	if !strings.Contains(log.String(), "estado da máquina descartado") || !strings.Contains(log.String(), "IPv4 inválido") {
+	if !strings.Contains(log.String(), "estado da máquina descartado") || !strings.Contains(log.String(), "collected_at ausente") {
 		t.Errorf("log sem o motivo do descarte:\n%s", log)
 	}
 	// Agente anterior à 12.1: sem o campo, o check-in é o de sempre.

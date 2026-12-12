@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -180,77 +181,115 @@ func (s MachineState) Check() error {
 			return errors.New("organização aceita vazia, longa demais ou com caractere de controle")
 		}
 	}
-	text := func(campo, v string, vazioOK bool) error {
-		switch {
-		case v == "" && !vazioOK:
-			return fmt.Errorf("%s vazio", campo)
-		case len(v) > maxStateText:
-			return fmt.Errorf("%s com mais de %d bytes", campo, maxStateText)
-		case strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }):
-			return fmt.Errorf("%s com caractere de controle", campo)
-		}
-		return nil
-	}
 	for i, n := range s.Interfaces {
-		if err := text("nome da interface", n.Name, false); err != nil {
+		if err := n.check(); err != nil {
 			return fmt.Errorf("interface %d: %w", i, err)
-		}
-		if n.MAC != "" {
-			if _, err := net.ParseMAC(n.MAC); err != nil {
-				return fmt.Errorf("interface %d: MAC inválido", i)
-			}
-		}
-		if len(n.IPv4) > MaxStateAddrs || len(n.IPv6) > MaxStateAddrs {
-			return fmt.Errorf("interface %d: endereços demais", i)
-		}
-		for _, a := range n.IPv4 {
-			if p, err := netip.ParsePrefix(a); err != nil || !p.Addr().Is4() {
-				return fmt.Errorf("interface %d: IPv4 inválido %q", i, a)
-			}
-		}
-		for _, a := range n.IPv6 {
-			if p, err := netip.ParsePrefix(a); err != nil || !p.Addr().Is6() || p.Addr().Is4In6() {
-				return fmt.Errorf("interface %d: IPv6 inválido %q", i, a)
-			}
 		}
 	}
 	for i, d := range s.Disks {
-		if err := text("ponto de montagem", d.Mount, false); err != nil {
+		if err := d.check(); err != nil {
 			return fmt.Errorf("disco %d: %w", i, err)
-		}
-		if err := text("sistema de arquivos", d.FS, true); err != nil {
-			return fmt.Errorf("disco %d: %w", i, err)
-		}
-		if err := text("dispositivo", d.Device, true); err != nil {
-			return fmt.Errorf("disco %d: %w", i, err)
-		}
-		if err := text("modelo", d.Model, true); err != nil {
-			return fmt.Errorf("disco %d: %w", i, err)
-		}
-		if err := text("barramento", d.Bus, true); err != nil {
-			return fmt.Errorf("disco %d: %w", i, err)
-		}
-		if d.FreeBytes > d.TotalBytes {
-			return fmt.Errorf("disco %d: livre (%d) maior que o total (%d)", i, d.FreeBytes, d.TotalBytes)
 		}
 	}
 	for i, u := range s.Users {
-		if err := text("conta", u.Account, false); err != nil {
+		if err := u.check(); err != nil {
 			return fmt.Errorf("usuário %d: %w", i, err)
-		}
-		if err := text("nome de exibição", u.DisplayName, true); err != nil {
-			return fmt.Errorf("usuário %d: %w", i, err)
-		}
-		if !ValidSession(u.Session) {
-			return fmt.Errorf("usuário %d: tipo de sessão desconhecido %q", i, u.Session)
 		}
 	}
 	for i, e := range s.Errors {
-		if err := text("erro", e, false); err != nil {
+		if err := stateText("erro", e, false); err != nil {
 			return fmt.Errorf("erro %d: %w", i, err)
 		}
 	}
 	return nil
+}
+
+func stateText(campo, v string, vazioOK bool) error {
+	switch {
+	case v == "" && !vazioOK:
+		return fmt.Errorf("%s vazio", campo)
+	case len(v) > maxStateText:
+		return fmt.Errorf("%s com mais de %d bytes", campo, maxStateText)
+	case strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+		return fmt.Errorf("%s com caractere de controle", campo)
+	}
+	return nil
+}
+
+func (n NetInterface) check() error {
+	if err := stateText("nome da interface", n.Name, false); err != nil {
+		return err
+	}
+	if n.MAC != "" {
+		if _, err := net.ParseMAC(n.MAC); err != nil {
+			return errors.New("MAC inválido")
+		}
+	}
+	if len(n.IPv4) > MaxStateAddrs || len(n.IPv6) > MaxStateAddrs {
+		return errors.New("endereços demais")
+	}
+	for _, a := range n.IPv4 {
+		if p, err := netip.ParsePrefix(a); err != nil || !p.Addr().Is4() {
+			return fmt.Errorf("IPv4 inválido %q", a)
+		}
+	}
+	for _, a := range n.IPv6 {
+		if p, err := netip.ParsePrefix(a); err != nil || !p.Addr().Is6() || p.Addr().Is4In6() {
+			return fmt.Errorf("IPv6 inválido %q", a)
+		}
+	}
+	return nil
+}
+
+func (d Disk) check() error {
+	if err := stateText("ponto de montagem", d.Mount, false); err != nil {
+		return err
+	}
+	for _, f := range [][2]string{{"sistema de arquivos", d.FS}, {"dispositivo", d.Device}, {"modelo", d.Model}, {"barramento", d.Bus}} {
+		if err := stateText(f[0], f[1], true); err != nil {
+			return err
+		}
+	}
+	if d.FreeBytes > d.TotalBytes {
+		return fmt.Errorf("livre (%d) maior que o total (%d)", d.FreeBytes, d.TotalBytes)
+	}
+	return nil
+}
+
+func (u LoggedUser) check() error {
+	if err := stateText("conta", u.Account, false); err != nil {
+		return err
+	}
+	if err := stateText("nome de exibição", u.DisplayName, true); err != nil {
+		return err
+	}
+	if !ValidSession(u.Session) {
+		return fmt.Errorf("tipo de sessão desconhecido %q", u.Session)
+	}
+	return nil
+}
+
+// DropBadItems tira do estado as interfaces, os discos, os usuários e os erros que não passam
+// na conferência, e diz quantos saíram e o primeiro motivo. Um item com defeito (um tipo de
+// sessão que um agente mais novo conhece e este servidor não, um disco sem ponto de montagem)
+// não leva junto o resto do estado; o que é do estado inteiro (collected_at, chaves, limites)
+// continua no Check.
+func (s *MachineState) DropBadItems() (dropped int, why error) {
+	bad := func(what string, err error) bool {
+		if err == nil {
+			return false
+		}
+		dropped++
+		if why == nil {
+			why = fmt.Errorf("%s: %w", what, err)
+		}
+		return true
+	}
+	s.Interfaces = slices.DeleteFunc(s.Interfaces, func(i NetInterface) bool { return bad("interface", i.check()) })
+	s.Disks = slices.DeleteFunc(s.Disks, func(d Disk) bool { return bad("disco", d.check()) })
+	s.Users = slices.DeleteFunc(s.Users, func(u LoggedUser) bool { return bad("usuário", u.check()) })
+	s.Errors = slices.DeleteFunc(s.Errors, func(e string) bool { return bad("erro", stateText("erro", e, false)) })
+	return dropped, why
 }
 
 // PrimaryIPv4 escolhe o IPv4 que representa a máquina nas listas (sem o prefixo).
