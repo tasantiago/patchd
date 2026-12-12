@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -121,13 +122,20 @@ func BenchmarkParque(b *testing.B) {
 	})
 }
 
-// TestTempoDasPaginas mede as páginas do painel com o parque de 300 máquinas (frio e quente).
-// Só roda com PATCHD_TEST_PAGINAS=1 (é medida, não conferência).
+// TestTempoDasPaginas mede as páginas do painel com o parque de 300 máquinas (frio e quente;
+// PATCHD_TEST_PAGINAS_N muda o tamanho). Só roda com PATCHD_TEST_PAGINAS=1 (é medida, não
+// conferência).
 func TestTempoDasPaginas(t *testing.T) {
 	if os.Getenv("PATCHD_TEST_PAGINAS") == "" {
 		t.Skip("PATCHD_TEST_PAGINAS não definido")
 	}
-	pg := parqueDeTeste(t, 300)
+	n := 300
+	if v, err := strconv.Atoi(os.Getenv("PATCHD_TEST_PAGINAS_N")); err == nil && v > 0 {
+		n = v
+	}
+	t0 := time.Now()
+	pg := parqueDeTeste(t, n)
+	t.Logf("parque de %d máquinas montado em %v", n, time.Since(t0).Round(time.Second))
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	agora := time.Now().UTC()

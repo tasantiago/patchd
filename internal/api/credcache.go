@@ -25,7 +25,10 @@ type credEntry struct {
 }
 
 const (
-	credTTL = time.Minute
+	// credTTL: 5 minutos. Com 1 minuto e o pedido a cada 45 s, metade dos pedidos ia ao banco;
+	// com 5, um em cada sete. O canal só diz "venha agora": a aposentada pela linha de comando
+	// (o painel limpa na hora) segura só ele, e por no máximo isto.
+	credTTL = 5 * time.Minute
 	// credMax: acima disto o cache recomeça vazio (protege a memória; um parque grande cabe).
 	credMax = 100_000
 )

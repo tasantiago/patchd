@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/httpx"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 func TestRecuperaPanicoComoErro500(t *testing.T) {
@@ -73,5 +74,35 @@ func TestPrazoDeEscritaAtravessaOLogDeAcesso(t *testing.T) {
 	resp.Body.Close()
 	if err != nil || len(b) != 6 {
 		t.Errorf("resposta cortada: %d bytes, %v", len(b), err)
+	}
+}
+
+// P1: o pedido do canal em tempo real que deu certo não vai ao log no nível info (seria a maior
+// parte do log); o que falhou vai; as outras rotas, sempre; no nível debug, o canal aparece.
+func TestLogDeAcessoDoCanalSoNoDebug(t *testing.T) {
+	var buf strings.Builder
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	status := http.StatusOK
+	h := withAccessLog(logger, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+	pede := func(path string) string {
+		buf.Reset()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", path, nil))
+		return buf.String()
+	}
+	if l := pede(protocol.ChannelPath); l != "" {
+		t.Errorf("canal com sucesso no log info: %q", l)
+	}
+	if l := pede("/api/v1/agent/checkin"); !strings.Contains(l, "requisição") {
+		t.Errorf("check-in sem linha no log: %q", l)
+	}
+	status = http.StatusUnauthorized
+	if l := pede(protocol.ChannelPath); !strings.Contains(l, "status=401") {
+		t.Errorf("canal recusado sem linha no log: %q", l)
+	}
+	status = http.StatusOK
+	logger = slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h = withAccessLog(logger, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	if l := pede(protocol.ChannelPath); !strings.Contains(l, "level=DEBUG") {
+		t.Errorf("canal no nível debug: %q", l)
 	}
 }

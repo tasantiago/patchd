@@ -92,13 +92,17 @@ Desde 11/11/2026:
   servidor o segura até 45 s, até ter um job para ele; com o parque inteiro, esses pedidos eram
   quase todos os do minuto e punham o p95 perto de um minuto ("o servidor está lento"), sem
   nada estar lento. Eles seguem contando no volume de requisições.
-- **No canal em tempo real, a credencial do agente fica um minuto em memória.** O agente
+- **No canal em tempo real, a credencial do agente fica 5 minutos em memória.** O agente
   refaz esse pedido a cada 45 s, e cada um consultava o banco só para saber de quem é a
-  credencial: era a maior parte das conexões tiradas do pool. Agora vai ao banco uma vez por
-  minuto por máquina. Os outros pedidos (check-in, relatórios, resultados, downloads) conferem
-  no banco sempre. Aposentar, mesclar ou registrar pelo painel limpa na hora; pela linha de
-  comando (outro processo), a aposentada ainda segura o canal por até um minuto, sem mandar
-  nem receber nada pelas outras rotas.
+  credencial: era a maior parte das conexões tiradas do pool. Com 1 minuto de memória, metade
+  dos pedidos ainda ia ao banco (com 2.000 máquinas, ~22 consultas por segundo); com 5, um em
+  cada sete (~6 por segundo). Os outros pedidos (check-in, relatórios, resultados, downloads)
+  conferem no banco sempre. Aposentar, mesclar ou registrar pelo painel limpa na hora; pela
+  linha de comando (outro processo), a aposentada ainda segura o canal por até 5 minutos, sem
+  mandar nem receber nada pelas outras rotas (o canal só diz "venha agora").
+- **O pedido do canal que deu certo não vai ao log no nível info.** Era a maior parte do log
+  (2.000 máquinas: ~44 linhas por segundo, perto de 4 milhões por dia, só para dizer "nada de
+  novo"). Fica no nível debug; o que falha continua no info, e as métricas contam todos.
 - **A lista de pendências do parque é feita uma vez por minuto.** As telas de Patch (Sistema,
   Visão geral, Terceiros, os lotes) montavam a cada clique a lista de todas as pendências de
   todas as máquinas; com o Windows atrasado, são milhões de itens e mais de 1 GB por clique, e
