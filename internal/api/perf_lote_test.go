@@ -29,7 +29,7 @@ func TestLoteDeDesempenhoComAmostraRuim(t *testing.T) {
 		{At: min(4), CPU: math.NaN(), Mem: 20}, // medida quebrada: sai só ela
 		{At: min(3), CPU: 13, Mem: 20},
 		{At: min(5), CPU: 99, Mem: 20},                                       // o relógio voltou: repetida (fica a primeira)
-		{At: min(2), CPU: 14, Mem: 20, Disks: map[string]float64{"C:": 150}}, // volume inválido: sai só ela
+		{At: min(2), CPU: 14, Mem: 20, Disks: map[string]float64{"C:": 150}}, // volume inválido: sai só o volume (B9d)
 		{At: min(1), CPU: 15, Mem: 20},
 		{At: min(8), CPU: 9, Mem: 20}, // fora de ordem: entra no lugar
 	}
@@ -52,7 +52,7 @@ func TestLoteDeDesempenhoComAmostraRuim(t *testing.T) {
 		}
 		cpu = append(cpu, s.CPU)
 	}
-	want := []float64{9, 10, 11, 13, 15}
+	want := []float64{9, 10, 11, 13, 14, 15}
 	if len(cpu) != len(want) {
 		t.Fatalf("amostras gravadas: %v, queria %v", cpu, want)
 	}

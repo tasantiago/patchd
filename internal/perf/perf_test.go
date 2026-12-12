@@ -40,6 +40,10 @@ func TestContas(t *testing.T) {
 	if len(d) != 1 || d["C:"] != 12.3 {
 		t.Errorf("discos %v", d)
 	}
+	// Disco de rede ou FUSE com mais livre que o total: 100, não 150 (o servidor recusaria).
+	if d := DiskFree([]protocol.Disk{{Mount: "/mnt/rede", TotalBytes: 1000, FreeBytes: 1500}}); d["/mnt/rede"] != 100 {
+		t.Errorf("livre acima do total: %v", d)
+	}
 }
 
 func TestSample(t *testing.T) {

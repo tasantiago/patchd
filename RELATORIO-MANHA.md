@@ -215,6 +215,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `cf444ea` | D9 | **Ao vivo › Personalizar:** cada conta escolhe os blocos da página, neste navegador; a escolha volta para o endereço limpo (a recarga não regrava) |
 | `e9af15c` | B9a | **Testes que faltavam:** a conferência do servidor no "ok" dos jobs de atualização (apt e dnf), reinício, troca de endereço e desinstalação não tinha teste; agora tem (nenhum defeito achado) |
 | `41fa9dc` | B9b | **Segurança: Go 1.27.5:** seis falhas novas da biblioteca padrão do Go publicadas hoje (consumo de CPU e memória provocado por cliente, conexão HTTP/2 de proxy reaproveitada) fizeram o CI da PR falhar; Go 1.27.5 e `golang.org/x/net` v0.64.0 no go.mod e nos Dockerfiles. Quando publicar, gere a release nova de servidor e agente |
+| `98278cd` | B9d | **Gráfico de desempenho sumindo por um disco de rede:** um volume que informava mais espaço livre que o total (disco de rede, FUSE) fazia o servidor jogar fora a amostra inteira, com CPU e memória; a máquina ficava sem gráfico. Agora o agente limita o valor e o servidor tira só aquele volume |
 
 ### Decisões que ficaram para você (desta noite)
 
@@ -248,6 +249,23 @@ análise; os testes ficaram no repositório e rodam com a suíte.
   espaço em vez de tab (vem do seu commit `46e31a4`), e o `gofmt -l` aponta o arquivo. Não mexi
   porque o arquivo pode ter trabalho seu em andamento; `gofmt -w internal/descoberta/descoberta.go`
   resolve (só espaço, nenhuma mudança de código).
+- **Ligar pela rede marcado para uma hora (achado em 12/12, não mudei):** um pedido marcado
+  (o painel, "ligar às HH:MM") manda jobs com prazo de 30 minutos a partir da hora, mas o
+  painel trata o pedido como "em andamento" por 2 horas a partir dela. Se nenhum repetidor
+  mandou o pacote, a máquina fica 90 minutos sem aceitar um pedido novo ("já havia um pedido
+  de ligar em andamento"). A correção limpa precisa guardar o prazo do pedido (uma coluna nova
+  em `wake_requests`), e não quis criar migração por isso sem você. Enquanto isso: esperar o
+  fim das 2 horas.
+- **Campanha Apple presa por um piloto (achado em 12/12, não mudei):** a campanha só passa dos
+  pilotos quando todos os pilotos (fora os com exceção) aparecem atualizados. Um piloto que
+  nunca vai atualizar (aposentado, fora da organização ou incompatível com a versão) segura a
+  campanha para sempre, e com todos os pilotos em exceção ela também não anda. Avançar sem a
+  confirmação do piloto tiraria a trava de segurança da implantação em etapas; por isso deixei
+  como está. O caminho hoje é escolher pilotos que possam atualizar. Se preferir, a regra pode
+  passar a ignorar os pilotos em estado final que não seja "atualizado", ou avisar na página.
+- **Contadores com teto de 500:** o número de pedidos aguardando a TI (no menu, no
+  Autoatendimento e no Ao vivo) e o de sugestões abertas param em 500. Acima disso, mostram
+  500. Ficou assim de propósito, igual ao menu (B5bf).
 
 ## Para ler primeiro: a caça a bugs de 11/12
 

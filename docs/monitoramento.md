@@ -145,9 +145,12 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   (o decodificador aceita campos desconhecidos), e o agente novo ignora a falta dos limites
   (usa os padrões).
 - O check-in leva no máximo 1.440 amostras (24 horas). O servidor confere cada amostra: as fora
-  do formato (hora inválida, CPU ou memória fora de 0 a 100, volume inválido) e as repetidas no
-  mesmo instante saem com aviso no log; as outras são gravadas em ordem de hora (o relógio que
-  volta depois de hibernar não perde o lote). O check-in não cai por causa delas.
+  do formato (hora inválida, CPU ou memória fora de 0 a 100) e as repetidas no mesmo instante
+  saem com aviso no log; as outras são gravadas em ordem de hora (o relógio que volta depois de
+  hibernar não perde o lote). Um volume inválido (nome vazio ou longo demais, "% livre" fora de 0
+  a 100) sai sozinho, e a amostra fica com a CPU, a memória e os outros volumes; o agente já
+  manda o "% livre" limitado a 100 (disco de rede ou FUSE que informa mais livre que o total).
+  O check-in não cai por causa delas.
 
 ## 7. Fora desta versão
 
