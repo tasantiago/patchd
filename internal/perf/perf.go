@@ -79,7 +79,7 @@ func cpuPct(prev, cur cpuTimes) float64 {
 	return clamp(float64(cur.busy-prev.busy) * 100 / float64(cur.total-prev.total))
 }
 
-// DiskFree: % livre de cada volume com tamanho conhecido, de 0 a 100 (um disco de rede ou FUSE
+// DiskFree: % livre de cada volume com tamanho conhecido, de 0 a 100 (um sistema de arquivos
 // pode informar mais livre que o total; o servidor recusa o volume fora de 0 a 100).
 func DiskFree(disks []protocol.Disk) map[string]float64 {
 	out := map[string]float64{}

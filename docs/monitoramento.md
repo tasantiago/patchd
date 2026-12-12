@@ -149,7 +149,8 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   saem com aviso no log; as outras são gravadas em ordem de hora (o relógio que volta depois de
   hibernar não perde o lote). Um volume inválido (nome vazio ou longo demais, "% livre" fora de 0
   a 100) sai sozinho, e a amostra fica com a CPU, a memória e os outros volumes; o agente já
-  manda o "% livre" limitado a 100 (disco de rede ou FUSE que informa mais livre que o total).
+  manda o "% livre" limitado a 100 (um sistema de arquivos que informa mais livre que o total; os
+  volumes de rede o agente já deixa de fora).
   O check-in não cai por causa delas.
 
 ## 7. Fora desta versão
