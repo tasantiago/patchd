@@ -128,7 +128,10 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   e os gráficos por minuto da última hora (máquinas mandando dados; CPU e memória médias) e por
   hora das últimas 24 h (jobs concluídos e com falha). Sem JavaScript: a página se recarrega
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
-  sem o menu. Um dado que não veio aparece como "—", nunca como zero.
+  sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
+  leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura
+  só); medida com 2.000 máquinas, uma hora de amostras e 50 mil jobs: cerca de 0,15 s
+  (`TestAoVivoComDoisMilEquipamentos`, com `PATCHD_AOVIVO_PERF=1`).
 
 ## 6. Compatibilidade
 

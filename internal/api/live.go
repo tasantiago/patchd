@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/store"
@@ -48,6 +49,43 @@ type liveView struct {
 	Perf     liveLine
 	Jobs     liveBars
 	Issues   []string
+}
+
+// DefaultLiveCacheTTL: quanto uma leitura da página Ao vivo serve às seguintes. Com a página
+// aberta em várias abas e TVs, recarregando a cada 15 s, cada recarga faria todas as consultas
+// (a conformidade inclusive); com a cópia, o banco vê no máximo uma leitura a cada 10 s.
+const DefaultLiveCacheTTL = 10 * time.Second
+
+type liveCache struct {
+	ttl time.Duration // 0: desligado (os testes e o servidor em memória)
+
+	mu   sync.Mutex
+	data liveData
+	at   time.Time
+}
+
+// WithLiveCache liga a cópia da leitura da página Ao vivo por ttl.
+func WithLiveCache(ttl time.Duration) Option {
+	return func(a *api) { a.live.ttl = ttl }
+}
+
+// liveRead: a leitura, da cópia se ela ainda vale. O mutex fica preso durante a leitura de
+// propósito: dez telas recarregando juntas fazem uma leitura, não dez.
+func (a *api) liveRead(ctx context.Context, now time.Time) liveData {
+	c := &a.live
+	if c.ttl <= 0 {
+		return a.readLive(ctx, now)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && !now.Before(c.at) && now.Sub(c.at) < c.ttl {
+		return c.data
+	}
+	// Sem o cancelamento de quem pediu: a leitura serve a todos os que esperam o mutex.
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), complianceTimeout)
+	defer cancel()
+	c.data, c.at = a.readLive(qctx, now), now
+	return c.data
 }
 
 // liveData: o que a página mostra, lido de uma vez.
@@ -195,7 +233,7 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
-	d := a.readLive(ctx, now)
+	d := a.liveRead(ctx, now)
 	if r.Context().Err() != nil {
 		return // quem pediu foi embora (a recarga seguinte já vem)
 	}

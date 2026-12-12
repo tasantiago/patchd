@@ -336,6 +336,7 @@ type api struct {
 	limiter     loginLimiter                         // falhas de login por usuário+IP e por IP
 	channel     *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
 	screen      *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
+	live        liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)

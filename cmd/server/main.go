@@ -384,7 +384,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// e para os trabalhos do servidor, e a tela não espera atrás dos check-ins.
 	if pg, ok := st.(*store.Postgres); ok {
 		if max := int(pg.PoolStat().Max); api.AgentGateSlots(max) > 0 {
-			apiOpts = append(apiOpts, api.WithAgentGate(api.AgentGateSlots(max)), api.WithListCache(api.DefaultListCacheTTL))
+			apiOpts = append(apiOpts, api.WithAgentGate(api.AgentGateSlots(max)), api.WithListCache(api.DefaultListCacheTTL),
+				api.WithLiveCache(api.DefaultLiveCacheTTL))
 			logger.Info("fila dos agentes ligada", "pool", max, "agentes", api.AgentGateSlots(max))
 		}
 	}
