@@ -238,6 +238,8 @@ sessão reiniciou); segui o caminho mais seguro, anotado abaixo.
 
 ## Fase 8: dashboards ao vivo (pedido de 12/12/2026, à tarde)
 
+Prazo: o fim de semana todo, até segunda-feira 14/12, quando os créditos renovam.
+
 Pedido: *"criar uma página de dashboards com coisas em realtime com gráficos e painel tipo Gauge"*.
 O painel não roda JavaScript (CSP `default-src 'none'`, sem `script-src`) e não usa CDN: o "ao
 vivo" é a página que se recarrega sozinha (`<meta http-equiv="refresh">`, que a CSP não
@@ -246,7 +248,7 @@ montados no servidor (como os de desempenho), com `aria-label` e o número em te
 
 | Nº | Tarefa | Situação |
 |---|---|---|
-| D1 | Gauge em SVG (`internal/ui/gauge` ou no `api`): arco de meia-volta, valor de 0 a 100 com faixas (verde, atenção, crítico) e sentido (maior é melhor ou pior), sem estilo inline; testes de geometria, limites (NaN, negativo, acima de 100) e acessibilidade | a fazer |
+| D1 | Gauge em SVG (`internal/ui/gauge` ou no `api`): arco de meia-volta, valor de 0 a 100 com faixas (verde, atenção, crítico) e sentido (maior é melhor ou pior), sem estilo inline; testes de geometria, limites (NaN, negativo, acima de 100) e acessibilidade | **feito**: `internal/api/gauge.go` (`newGauge`, template "gauge", `gaugeCSS`); sem dado, o mostrador fica vazio com "—" e o leitor de tela ouve "sem dado" (não "0"); testes `TestGaugeGeometria`, `TestGaugeFaixasELimites`, `TestGaugeTemplate` (sem `style=`) |
 | D2 | Consultas agregadas do parque (PostgreSQL e memória): máquinas que falaram nos últimos 5 min e na última hora, CPU e memória médias do parque nos últimos minutos, amostras por minuto na última hora (série), jobs concluídos e com falha por hora nas últimas 24 h (série) | a fazer |
 | D3 | Página Monitoramento › Ao vivo (`/painel/ao-vivo`): gauges (conformidade, online agora, CPU e memória médias, disco crítico), números (jobs em execução, alertas abertos, sessões da Tela remota, pedidos aguardando), gráficos de linha e barras; recarga a cada 15/30/60 s ou pausada; os dois perfis veem | a fazer |
 | D4 | Modo TV (`?tv=1`): sem menu, gauges maiores, para uma tela da equipe; menu, docs (interface-painel, operacao) e testes de layout e acessibilidade no navegador (desktop e celular) | a fazer |
