@@ -235,3 +235,19 @@ sessão reiniciou); segui o caminho mais seguro, anotado abaixo.
 | B5bh | Relatório do Autoatendimento: lê os 500 pedidos mais recentes do período; com mais (90 dias num parque grande), os cartões contavam só esses e a página parecia o período inteiro | **feito**: lê 501 para saber se passou; se passou, avisa acima dos cartões ("os números contam os 500 pedidos mais recentes do período; há mais") e sugere um período menor. Teste `TestRelatorioDoAutoatendimentoAvisaDoTeto` (falhava com 501; não avisa com 500) |
 | B5bi | Página de alertas com "todos" (90 dias): mostra os 500 mais recentes sem dizer que há mais | **feito**: lê 501; passando, avisa "Mostrando os 500 mais recentes; há mais. Filtre por medida". Teste `TestAlertasAvisaQuandoPassaDoTeto` |
 
+
+## Fase 8: dashboards ao vivo (pedido de 12/12/2026, à tarde)
+
+Pedido: *"criar uma página de dashboards com coisas em realtime com gráficos e painel tipo Gauge"*.
+O painel não roda JavaScript (CSP `default-src 'none'`, sem `script-src`) e não usa CDN: o "ao
+vivo" é a página que se recarrega sozinha (`<meta http-equiv="refresh">`, que a CSP não
+bloqueia), com intervalo escolhido na URL e o botão de pausar; os gauges e os gráficos são SVG
+montados no servidor (como os de desempenho), com `aria-label` e o número em texto ao lado.
+
+| Nº | Tarefa | Situação |
+|---|---|---|
+| D1 | Gauge em SVG (`internal/ui/gauge` ou no `api`): arco de meia-volta, valor de 0 a 100 com faixas (verde, atenção, crítico) e sentido (maior é melhor ou pior), sem estilo inline; testes de geometria, limites (NaN, negativo, acima de 100) e acessibilidade | a fazer |
+| D2 | Consultas agregadas do parque (PostgreSQL e memória): máquinas que falaram nos últimos 5 min e na última hora, CPU e memória médias do parque nos últimos minutos, amostras por minuto na última hora (série), jobs concluídos e com falha por hora nas últimas 24 h (série) | a fazer |
+| D3 | Página Monitoramento › Ao vivo (`/painel/ao-vivo`): gauges (conformidade, online agora, CPU e memória médias, disco crítico), números (jobs em execução, alertas abertos, sessões da Tela remota, pedidos aguardando), gráficos de linha e barras; recarga a cada 15/30/60 s ou pausada; os dois perfis veem | a fazer |
+| D4 | Modo TV (`?tv=1`): sem menu, gauges maiores, para uma tela da equipe; menu, docs (interface-painel, operacao) e testes de layout e acessibilidade no navegador (desktop e celular) | a fazer |
+| D5 | Custo: a página com 2.000 máquinas no PostgreSQL de teste, medida; consultas com índice; teto de quem recarrega (sem martelar o banco a cada 15 s por aba aberta: cópia em memória de alguns segundos) | a fazer |
