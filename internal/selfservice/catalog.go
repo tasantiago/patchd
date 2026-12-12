@@ -15,7 +15,6 @@ import (
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpinstall"
-	"github.com/tasantiago/patchd/internal/version"
 )
 
 // Ações de um item.
@@ -206,15 +205,9 @@ func noInstallerReason(app string, approved []store.ThirdPartyPackage) string {
 	return "a versão aprovada (" + newest + ") ainda não tem o instalador para esta máquina no servidor: fale com a TI"
 }
 
-// newerVersion: x é mais nova que y (pela versão normalizada; sem entender, pelo texto).
-func newerVersion(x, y string) bool {
-	nx, _ := thirdparty.Normalize(x)
-	ny, _ := thirdparty.Normalize(y)
-	if c, err := version.CompareDotted(nx, ny); err == nil && c != 0 {
-		return c > 0
-	}
-	return x > y
-}
+// newerVersion: x é mais nova que y (thirdparty.CompareVersions: a legível por número, acima da
+// ilegível; sem entender nenhuma, pelo texto).
+func newerVersion(x, y string) bool { return thirdparty.CompareVersions(x, y) > 0 }
 
 // allowed: oferta sem grupo vale para qualquer usuário; com grupos, basta um.
 func allowed(o store.SelfServiceOffer, member func(string) bool) bool {

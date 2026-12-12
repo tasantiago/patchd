@@ -104,10 +104,21 @@ func (c *Client) Versions(ctx context.Context, id string) ([]string, error) {
 
 // compareVersion compara a parte numérica com pontos; o que não se compara fica para o
 // fim, em ordem de texto.
+//
+// É uma ordem de verdade (a "mais nova" não depende da ordem do índice): com número nos dois,
+// por número e sem limite de tamanho; só um com número, ele vem antes; no empate e sem número,
+// o texto. Antes, misturar número e texto (ou um número grande demais) fazia ciclos.
 func compareVersion(a, b string) int {
 	na, nb := dottedStart.FindString(a), dottedStart.FindString(b)
-	if c, err := version.CompareDotted(na, nb); err == nil && c != 0 {
-		return c
+	switch {
+	case na != "" && nb != "":
+		if c := version.CompareDigits(na, nb); c != 0 {
+			return c
+		}
+	case na != "":
+		return 1
+	case nb != "":
+		return -1
 	}
 	return strings.Compare(a, b)
 }

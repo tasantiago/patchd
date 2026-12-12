@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/choco"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/version"
 	"github.com/tasantiago/patchd/internal/winget"
 )
 
@@ -566,6 +567,26 @@ func Normalize(v string) (string, bool) {
 		return "", false
 	}
 	return n, true
+}
+
+// CompareVersions compara duas versões de programa como uma ordem de verdade (ordenar não
+// depende da entrada): a legível (Normalize) por número, sem limite de tamanho, acima da
+// ilegível ("1.5-1", uma data, vazia); entre as ilegíveis, e no empate, o texto. Misturar
+// número e texto fazia ciclos (1.9 < 1.10 < 1.5-1 < 1.9).
+func CompareVersions(x, y string) int {
+	nx, okx := Normalize(x)
+	ny, oky := Normalize(y)
+	switch {
+	case okx && oky:
+		if c := version.CompareDigits(nx, ny); c != 0 {
+			return c
+		}
+	case okx:
+		return 1
+	case oky:
+		return -1
+	}
+	return strings.Compare(x, y)
 }
 
 // InstalledVersion devolve a versão a comparar de uma entrada do inventário: a do campo de
