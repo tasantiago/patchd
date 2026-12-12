@@ -84,7 +84,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 5. **Texto recusado sem motivo:** limites medidos em bytes contra o formulário em caracteres
    (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p), texto colado com
    quebras de outro sistema (B5o) e o tab de planilha nas sugestões (B5aj).
-6. **Madrugada e manhã de 12/12 (B5ae a B5av):**
+6. **Madrugada e manhã de 12/12 (B5ae a B5ba):**
    - **Check-in que perdia dados:** uma amostra de desempenho ruim jogava fora até 24 horas de
      gráfico (B5ae), e um item com defeito no estado (como um tipo de sessão que um agente mais
      novo conhece) apagava rede, discos e usuários da página da máquina (B5af).
@@ -99,6 +99,11 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
      Vision One ("MacBook-Pro") e o endereço do relé, igual para todo notebook fora da rede.
    - Nome completo trocado no Autoatendimento para contas locais do Mac e do Linux (B5ar);
      espaço sobrando em nome de prédio do patrimônio, achado pelo fuzz longo (B5as).
+   - **Computador no prédio errado (B5ay, B5az):** o nome automático do Windows
+     ("DESKTOP-4F7G2H1") e o "-2" do Mac ligavam a tombos baixos do patrimônio.
+   - **Shield (B5aw, B5ba):** em laboratório clonado sem sysprep, alunos de computadores
+     diferentes viravam um jogador só; e SSH de manutenção contava como uso da máquina.
+   - Aviso falso de "mesma máquina" por variantes de serial genérico (B5ax).
    - Guardas sem bug achado: NUL no banco (B5ag), textos longos em todo formulário do painel
      (B5an), fuzz do estado, do desempenho, do CSV do patrimônio, da janela de manutenção e dos
      alertas de desempenho (B5am, B5ao, B5ap, B5av); os 37 fuzz do repositório por 90 s cada;
