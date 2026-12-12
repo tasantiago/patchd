@@ -147,6 +147,13 @@ análise; os testes ficaram no repositório e rodam com a suíte.
   systemd quando roda no Linux. Mudar o rótulo mexe no texto que o painel mostra para os dois
   sistemas; deixei como está.
 - **Migração 0098** (sugestões): rodou no PostgreSQL de teste, não numa cópia do banco de produção.
+- **Shield com contas locais do Mac e do Linux:** lá a conta vem sem domínio (`ana`), e o Shield
+  usa a conta como chave da pessoa no parque inteiro: duas pessoas chamadas `ana` em Macs
+  diferentes viram um jogador só (XP, medalhas e posição juntos). Não mudei porque o outro lado
+  também erra: num Mac ligado ao AD, `ana` é a mesma pessoa em todos os Macs, e separar por
+  máquina dividiria uma pessoa em várias; e trocar a chave agora deixaria o XP atual num jogador
+  antigo. Nas sugestões de programa escolhi separar por máquina (B5ai), porque lá o que vazava
+  era o texto que a pessoa escreveu. Se o parque tem Macs e Linux fora do AD, vale decidir.
 - **Formatação do `internal/descoberta/descoberta.go`:** uma linha do campo `OnProbe` está com
   espaço em vez de tab (vem do seu commit `46e31a4`), e o `gofmt -l` aponta o arquivo. Não mexi
   porque o arquivo pode ter trabalho seu em andamento; `gofmt -w internal/descoberta/descoberta.go`
