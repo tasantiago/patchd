@@ -57,10 +57,15 @@ func selfServiceSuggestions(ctx context.Context, st selfServiceCLIStore, svc *se
 }
 
 func listSuggestions(ctx context.Context, st selfServiceCLIStore, all bool, stdout, stderr io.Writer) int {
-	list, err := st.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: !all, Limit: 50})
+	const shown = 50
+	list, err := st.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: !all, Limit: shown + 1})
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
+	}
+	more := len(list) > shown // há mais que as listadas: o rodapé não conta como se fossem todas
+	if more {
+		list = list[:shown]
 	}
 	if len(list) == 0 {
 		if all {
@@ -90,9 +95,16 @@ func listSuggestions(ctx context.Context, st selfServiceCLIStore, all bool, stdo
 			fmt.Fprintf(stdout, "nº %d, para que precisa: %s\n", s.ID, oneLine(s.Detail))
 		}
 	}
-	fmt.Fprintf(stdout, "%d sugestão(ões) esperando a resposta", open)
-	if all {
-		fmt.Fprintf(stdout, " entre as %d listadas", len(list))
+	switch {
+	case more && !all:
+		fmt.Fprintf(stdout, "mais de %d sugestões esperando a resposta; aqui as %d mais novas", shown, shown)
+	case all:
+		fmt.Fprintf(stdout, "%d sugestão(ões) esperando a resposta entre as %d listadas", open, len(list))
+		if more {
+			fmt.Fprint(stdout, " (há mais antigas)")
+		}
+	default:
+		fmt.Fprintf(stdout, "%d sugestão(ões) esperando a resposta", open)
 	}
 	fmt.Fprintln(stdout)
 	return exitOK

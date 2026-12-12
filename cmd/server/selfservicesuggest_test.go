@@ -74,3 +74,20 @@ func TestSugestoesPelaLinhaDeComando(t *testing.T) {
 	}
 	_ = b
 }
+
+// A lista mostra as 50 mais novas; com mais abertas, o rodapé dizia "50 sugestão(ões)
+// esperando a resposta", como se fossem todas.
+func TestSugestoesPelaLinhaDeComandoAcimaDoLimite(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemory()
+	for i := 0; i < 51; i++ {
+		_, _ = mem.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{Account: `EXEMPLO\ana`, Name: "Programa " + strings.Repeat("x", i%5+2)})
+	}
+	var o, e bytes.Buffer
+	if code := listSuggestions(ctx, memoriaComPrefixo{mem}, false, &o, &e); code != exitOK {
+		t.Fatalf("%d %s", code, e.String())
+	}
+	if strings.Contains(o.String(), "50 sugestão(ões) esperando a resposta\n") || !strings.Contains(o.String(), "mais de 50") {
+		t.Errorf("rodapé:\n%s", o.String()[strings.LastIndex(strings.TrimSpace(o.String()), "\n")+1:])
+	}
+}
