@@ -154,6 +154,14 @@ Guarde à parte, com o mesmo cuidado:
 | Chave privada de release | offline, fora do servidor | reinstalar o parque com agentes que confiem numa chave nova |
 | Versões publicadas do agente | `releases/` | assinar e publicar de novo a partir do build |
 
+## Proxy na frente do servidor: sem redirecionar para http
+
+- O agente recusa redirecionamento de `https` para `http` (no check-in, nos downloads e no
+  registro): o Go repassaria a credencial da máquina (`Authorization`) ao mesmo host, agora em
+  texto claro. Com um proxy reverso na frente do servidor, não configure redirecionamento para
+  `http`; o agente responde com o erro "o servidor redirecionou de https para http" e não manda
+  nada. De `http` para `https`, segue normalmente.
+
 ## Retenção do banco (Aula 10.5)
 
 O banco guarda um inventário novo a cada mudança de software e uma busca por dia de cada

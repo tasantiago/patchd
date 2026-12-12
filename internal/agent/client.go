@@ -77,12 +77,26 @@ type Client struct {
 }
 
 // NewClient monta o cliente com o prazo padrão.
+// NoDowngrade: o redirecionamento de https para http é recusado. O cliente do Go repassa o
+// Authorization (a credencial da máquina, o token de registro) a um redirecionamento para o
+// mesmo host, inclusive trocando https por http: um proxy reverso que redirecione para http
+// faria a credencial de cada máquina passar em texto claro. De http para https, segue.
+func NoDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("o servidor redirecionou de https para http (%s): recusado, a credencial iria sem criptografia", req.URL.Redacted())
+	}
+	if len(via) >= 10 {
+		return errors.New("mais de 10 redirecionamentos")
+	}
+	return nil
+}
+
 func NewClient(baseURL, credential, agentVersion string) *Client {
 	return &Client{
 		BaseURL:      strings.TrimRight(baseURL, "/"),
 		Credential:   credential,
 		AgentVersion: agentVersion,
-		HTTP:         &http.Client{Timeout: httpTimeout},
+		HTTP:         &http.Client{Timeout: httpTimeout, CheckRedirect: NoDowngrade},
 		Capabilities: []string{protocol.CapabilityJobs},
 	}
 }
