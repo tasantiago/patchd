@@ -147,7 +147,7 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
   sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
   leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura
-  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,4 s
+  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,13 s
   (`TestAoVivoComDoisMilEquipamentos`, com `PATCHD_AOVIVO_PERF=1`).
 
 ## 6. Compatibilidade

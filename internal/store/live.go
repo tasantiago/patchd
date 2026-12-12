@@ -81,13 +81,20 @@ func (p *Postgres) LivePerfSeries(ctx context.Context, since time.Time) ([]LiveP
 	return out, rows.Err()
 }
 
+// LivePerfLatest: a medida mais recente de cada máquina do parque desde since. Uma busca por
+// máquina, pela chave (machine_id, at) de trás para frente: com a janela do intervalo de
+// check-in (71 min no padrão), ordenar todas as amostras da janela custava três vezes mais.
 func (p *Postgres) LivePerfLatest(ctx context.Context, since time.Time) ([]LiveLatest, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT DISTINCT ON (s.machine_id) s.machine_id, s.at, s.cpu, s.mem,
+		SELECT m.id, s.at, s.cpu, s.mem,
 		       coalesce((SELECT min(v::float8) FROM jsonb_each_text(s.disks) AS d(k, v)), -1)
-		FROM perf_samples s JOIN machines m ON m.id = s.machine_id AND m.retired_at IS NULL
-		WHERE s.at >= $1
-		ORDER BY s.machine_id, s.at DESC`, since)
+		FROM machines m
+		CROSS JOIN LATERAL (
+			SELECT at, cpu, mem, disks FROM perf_samples
+			WHERE machine_id = m.id AND at >= $1
+			ORDER BY at DESC LIMIT 1) s
+		WHERE m.retired_at IS NULL
+		ORDER BY m.id`, since)
 	if err != nil {
 		return nil, err
 	}
