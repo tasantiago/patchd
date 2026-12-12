@@ -418,10 +418,7 @@ func (a *api) shieldMachinesTab(ctx context.Context, db shieldStore, v *shieldPa
 	if err != nil {
 		return err
 	}
-	v.Filter, v.Q = q.Get("faixa"), strings.TrimSpace(q.Get("q"))
-	if len(v.Q) > 100 {
-		v.Q = v.Q[:100]
-	}
+	v.Filter, v.Q = q.Get("faixa"), texto.Clip(strings.TrimSpace(q.Get("q")), 100) // em bytes, partia um acento
 	kept := rows[:0]
 	for _, m := range rows {
 		if v.Filter != "" && m.Overall != v.Filter {
@@ -497,13 +494,16 @@ func (a *api) shieldMachineRows(ctx context.Context, db shieldStore) ([]shieldMa
 	return out, nil
 }
 
+// maxShieldPage: o teto da página da aba Pessoas (100 mil páginas de shieldPerPage: mais
+// pessoas do que qualquer instituição tem, e longe de estourar o deslocamento).
+const maxShieldPage = 100000
+
 func (a *api) shieldPlayersTab(ctx context.Context, db shieldStore, v *shieldPanelView, q url.Values) error {
-	v.Q = strings.TrimSpace(q.Get("q"))
-	if len(v.Q) > 100 {
-		v.Q = v.Q[:100]
-	}
+	// A busca cortada em caracteres (em bytes, partia um acento ao meio) e a página com teto (uma
+	// página enorme estourava o deslocamento para negativo, e o banco recusava: erro 500).
+	v.Q = texto.Clip(strings.TrimSpace(q.Get("q")), 100)
 	v.Page, _ = strconv.Atoi(q.Get("pagina"))
-	v.Page = max(v.Page, 1)
+	v.Page = min(max(v.Page, 1), maxShieldPage)
 	list, total, err := db.ShieldPlayerList(ctx, v.Q, shieldPerPage, (v.Page-1)*shieldPerPage)
 	if err != nil {
 		return err
