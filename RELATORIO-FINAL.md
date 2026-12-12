@@ -12,11 +12,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 |---|---|---|
 | `dce698a` | 12/12 16:29 | Mescla o modo autônomo de 10 a 12/12 (#29) |
 | `63c5d63` | 12/12 16:48 | Desempenho: um volume ruim não descarta mais a amostra inteira (#30) |
+| `00cb7fb` | 12/12 16:59 | Catálogo do Fedora: teto de páginas na lista de versões (#31) |
 
 ## Em números
 
-- **176** commits de trabalho (mais 105 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 71, test 39, docs 34, feat 30, perf 2.
+- **177** commits de trabalho (mais 105 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 71, test 39, docs 35, feat 30, perf 2.
 
 ## Por fase
 
@@ -251,3 +252,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `111ab82` | 12/12 16:40 | docs: relatório final atualizado para a entrega |
 | `727d592` | 12/12 16:48 | docs: relatório final com a mesclagem da PR #30 |
 | `afaca5d` | 12/12 16:52 | fix(catalogo): teto de páginas na lista de versões do Fedora (B9e) |
+| `4e51ee5` | 12/12 16:53 | docs: relatório final atualizado para a entrega |
