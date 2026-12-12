@@ -103,6 +103,7 @@ type ssReportView struct {
 	Suggestions       []ssSuggestRow // sugestões de programa (selfservicesuggest.go)
 	SuggestionsHidden int            // abertas que ficaram fora da lista (as mais antigas)
 	WaitingHidden     int            // pedidos aguardando que ficaram fora da lista (os mais antigos)
+	JobsCapped        int            // o período tem mais pedidos que os lidos: os números contam estes
 	Answers           []optAnswer
 	Days              int
 	Periods           []int
@@ -174,10 +175,13 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 	}
 	a.expireJobs(r)
 	since := a.now().Add(-time.Duration(v.Days) * 24 * time.Hour)
-	list, err := a.store.SelfServiceJobs(r.Context(), since, ssReportJobs)
+	list, err := a.store.SelfServiceJobs(r.Context(), since, ssReportJobs+1)
 	if err != nil {
 		a.internalError(w, r, "listar pedidos do autoatendimento", err)
 		return
+	}
+	if len(list) > ssReportJobs { // há mais no período: os números contam os mais recentes, e a página diz
+		list, v.JobsCapped = list[:ssReportJobs], ssReportJobs
 	}
 	machines, err := a.store.Machines(r.Context())
 	if err != nil {
@@ -451,6 +455,7 @@ var _ = template.Must(pages.New("autoatendimento-painel").Parse(`{{template "top
 {{template "automacao-abas" "autoatendimento"}}
 <p class="muted">O que os usuários pediram pela Central de software. A oferta (quem pode pedir o quê) fica em Configuração › Autoatendimento.
 Período: {{range .Periods}}{{if eq . $.Days}}<b>{{.}} dias</b>{{else}}<a href="?dias={{.}}{{if $.Filter}}&amp;estado={{$.Filter}}{{end}}">{{.}} dias</a>{{end}} {{end}}</p>
+{{if .JobsCapped}}<p class="muted">Os números contam os {{.JobsCapped}} pedidos mais recentes do período; há mais. Para ver todos, escolha um período menor.</p>{{end}}
 <ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{if .Href}}{{.Href}}{{else}}?dias={{$.Days}}{{if .Filter}}&amp;estado={{.Filter}}{{end}}{{if $.Q}}&amp;q={{$.Q}}{{end}}#pedidos{{end}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{cor .Color .N}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><div class="kpi"><span class="kpi-rot">Recusados</span><span class="kpi-val v-cinza">{{len .Refusals}}{{if ge (len .Refusals) 30}}+{{end}}</span><span class="kpi-sub">pedidos fora da oferta ou da regra</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Usuários</span><span class="kpi-val">{{.Users}}</span><span class="kpi-sub">com algum pedido atendido</span></div></li></ul>
