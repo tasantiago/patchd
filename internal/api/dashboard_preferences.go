@@ -1,12 +1,6 @@
 package api
 
-import (
-	"crypto/sha256"
-	"fmt"
-	"net/http"
-	"strings"
-	"time"
-)
+import "net/http"
 
 type dashboardOption struct {
 	Key, Label string
@@ -34,15 +28,14 @@ func (v dashboardView) wants(keys ...string) bool {
 	return false
 }
 
-// Preferências visuais pertencem à conta neste navegador, sem alterar parâmetros globais.
-// A lista é fechada; o cookie não controla autorização nem fornece dados ao template.
+// Preferências visuais pertencem à conta neste navegador, sem alterar parâmetros globais
+// (preferences.go).
 func (a *api) dashboardPreferences(w http.ResponseWriter, r *http.Request, v *dashboardView) {
 	v.Show = map[string]bool{}
 	for _, option := range dashboardOptions {
 		v.Show[option.Key] = true
 	}
-	account := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s", v.Session.Source, v.Session.Username)))
-	name := fmt.Sprintf("patchd_dashboard_%x", account[:8])
+	name := prefCookieName("dashboard", v.Session)
 	apply := func(keys []string) {
 		for key := range v.Show {
 			v.Show[key] = false
@@ -53,20 +46,8 @@ func (a *api) dashboardPreferences(w http.ResponseWriter, r *http.Request, v *da
 			}
 		}
 	}
-	if c, err := r.Cookie(name); err == nil && len(c.Value) <= 256 {
-		keys := strings.Split(c.Value, ",")
-		valid := c.Value == "none"
-		if !valid {
-			valid = len(keys) > 0
-			for _, key := range keys {
-				if _, known := v.Show[key]; !known {
-					valid = false
-				}
-			}
-		}
-		if valid {
-			apply(keys)
-		}
+	if keys, ok := prefFromCookie(r, name, func(k string) bool { _, known := v.Show[k]; return known }); ok {
+		apply(keys)
 	}
 	q := r.URL.Query()
 	switch q.Get("personalizar") {
@@ -89,12 +70,6 @@ func (a *api) dashboardPreferences(w http.ResponseWriter, r *http.Request, v *da
 	}
 	v.EmptySelection = len(enabled) == 0
 	if q.Get("personalizar") == "1" || q.Get("personalizar") == "restaurar" {
-		value := strings.Join(enabled, ",")
-		if value == "" {
-			value = "none"
-		}
-		// #nosec G124 -- non-authentication preferences; Secure follows TLS, with HttpOnly and strict SameSite
-		http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/painel/", MaxAge: 180 * 24 * 60 * 60,
-			Expires: a.now().Add(180 * 24 * time.Hour), HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
+		a.setPrefCookie(w, r, name, enabled)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestPaginaAoVivoSaudeDoServidor(t *testing.T) {
 // máquina não entra, as máquinas sem prédio são contadas; sem patrimônio, a seção não aparece.
 func TestPaginaAoVivoPorPredio(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
-	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); strings.Contains(b, "Por prédio") {
+	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); strings.Contains(b, "<h2>Por prédio</h2>") {
 		t.Error("seção dos prédios sem patrimônio")
 	}
 	parquePorPredio(t, st)
@@ -143,5 +144,78 @@ func TestPaginaAoVivoPorPredio(t *testing.T) {
 	}
 	if strings.Contains(b, "style=") {
 		t.Error("estilo inline na página (a CSP recusa)")
+	}
+}
+
+// D9: Ao vivo › Personalizar. A escolha grava o cookie da conta e volta para o endereço limpo
+// (com o intervalo e o modo TV); a página mostra só os blocos escolhidos; outra conta não é
+// afetada; "nenhum" avisa; "Mostrar tudo" restaura; cookie forjado vale como padrão; a opção do
+// admin ("O servidor") não aparece para o perfil de leitura, que também não a apaga ao gravar.
+func TestAoVivoPersonalizar(t *testing.T) {
+	h, _, _ := ambientePaginas(t)
+	grava := func(path, sessao string, pref *http.Cookie) (*httptest.ResponseRecorder, *http.Cookie) {
+		req := httptest.NewRequest("GET", path, nil)
+		req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessao})
+		if pref != nil {
+			req.AddCookie(pref)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var got *http.Cookie
+		for _, c := range rec.Result().Cookies() {
+			if strings.HasPrefix(c.Name, "patchd_aovivo_") {
+				got = c
+			}
+		}
+		return rec, got
+	}
+	r, pref := grava("/painel/ao-vivo?personalizar=1&bloco=mostradores&bloco=jobs&bloco=fora-da-lista&a=15&tv=1", sessaoTeste, nil)
+	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/painel/ao-vivo?a=15&tv=1" {
+		t.Fatalf("gravar: %d %q", r.Code, r.Header().Get("Location"))
+	}
+	if pref == nil || pref.Value != "mostradores,servidor,jobs" || !pref.HttpOnly || pref.Path != "/painel/" || pref.SameSite != http.SameSiteStrictMode || pref.MaxAge <= 0 {
+		t.Fatalf("preferência: %v", pref)
+	}
+	r, _ = grava("/painel/ao-vivo", sessaoTeste, pref)
+	b := r.Body.String()
+	for _, quer := range []string{`aria-label="Online agora:`, "Jobs terminados por hora", `value="mostradores" checked`, `value="numeros">`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página personalizada sem %q", quer)
+		}
+	}
+	for _, nao := range []string{`class="kpi-rot"`, "Máquinas mandando dados", "CPU mais alta agora", `value="servidor"`} {
+		if strings.Contains(b, nao) {
+			t.Errorf("página personalizada com %q", nao)
+		}
+	}
+	// Outra conta, com o mesmo cookie: o nome é outro, a página vem inteira.
+	if b, _ := grava("/painel/ao-vivo", sessaoAdmin, pref); !strings.Contains(b.Body.String(), `class="kpi-rot"`) || !strings.Contains(b.Body.String(), `value="servidor" checked`) {
+		t.Error("a preferência de uma conta mudou a página de outra")
+	}
+	// O admin esconde tudo (o servidor inclusive) e restaura.
+	_, nada := grava("/painel/ao-vivo?personalizar=1", sessaoAdmin, nil)
+	if nada == nil || nada.Value != "none" {
+		t.Fatalf("nenhum bloco: %v", nada)
+	}
+	if b, _ := grava("/painel/ao-vivo", sessaoAdmin, nada); !strings.Contains(b.Body.String(), "Todos os blocos estão ocultos") || strings.Contains(b.Body.String(), `aria-label="Online agora:`) {
+		t.Error("nenhum bloco: sem o aviso, ou com mostrador")
+	}
+	if b, _ := grava("/painel/ao-vivo?tv=1", sessaoAdmin, nada); !strings.Contains(b.Body.String(), `<body class="tv">`) || !strings.Contains(b.Body.String(), "Todos os blocos estão ocultos") {
+		t.Error("nenhum bloco no modo TV")
+	}
+	if _, tudo := grava("/painel/ao-vivo?personalizar=restaurar&a=60&pausa=1", sessaoAdmin, nada); tudo == nil || tudo.Value != "mostradores,numeros,graficos,predios,servidor,listas,jobs" {
+		t.Errorf("restaurar: %v", tudo)
+	}
+	// O perfil de leitura grava sem a opção do servidor: o "desligado" de antes continua.
+	velho := *pref
+	velho.Value = "numeros"
+	if _, novo := grava("/painel/ao-vivo?personalizar=1&bloco=jobs", sessaoTeste, &velho); novo == nil || novo.Value != "jobs" {
+		t.Errorf("leitura apagou a escolha do servidor: %v", novo)
+	}
+	// Cookie forjado: a página inteira.
+	forjado := *pref
+	forjado.Value = "mostradores,<script>"
+	if b, _ := grava("/painel/ao-vivo", sessaoTeste, &forjado); !strings.Contains(b.Body.String(), `class="kpi-rot"`) {
+		t.Error("cookie forjado não voltou ao padrão")
 	}
 }

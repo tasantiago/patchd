@@ -130,7 +130,9 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   **Por prédio** mostra, para cada prédio com máquinas, os mostradores "online agora" e "em
   dia", os de pior situação primeiro (até 24; o resto fica na Implantação), e conta as máquinas
   sem prédio. Para o admin, a seção **O servidor** mostra a CPU e a memória do processo, as
-  conexões do banco e o disco, do último minuto que a saúde do servidor mediu. Sem JavaScript: a página se recarrega
+  conexões do banco e o disco, do último minuto que a saúde do servidor mediu. **Personalizar** escolhe os blocos que a página
+  mostra para a conta, neste navegador (um cookie, como o da página inicial; tudo oculto, a
+  página não lê nada). Sem JavaScript: a página se recarrega
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
   sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
   leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura

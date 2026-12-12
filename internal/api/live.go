@@ -209,7 +209,13 @@ type liveView struct {
 	Server        []gauge // a saúde do servidor (só o admin; vazio sem o monitor ou sem minuto medido)
 	ServerAt      string  // o minuto medido
 	Issues        []string
+	Show          map[string]bool // os blocos que a conta escolheu ver (live_preferences.go)
+	Blocks        []liveBlock     // as opções do Personalizar (as do admin só para o admin)
+	AnyShown      bool
 }
+
+// Shows: o bloco k está ligado.
+func (v liveView) Shows(k string) bool { return v.Show[k] }
 
 // liveServer: os mostradores da saúde do servidor, do último minuto que o monitor mediu (até 3
 // minutos atrás; mais velho que isso, o monitor parou e a página não mostra o retrato velho).
@@ -429,10 +435,18 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Paused {
 		v.Refresh = v.Every
 	}
+	if a.livePreferences(w, r, &v) {
+		return
+	}
 	for _, e := range liveEvery {
 		v.Options = append(v.Options, liveOpt{Label: fmt.Sprintf("a cada %d s", e), Href: fmt.Sprintf("/painel/ao-vivo?a=%d%s", e, tv), Active: !v.Paused && e == v.Every})
 	}
 	v.Options = append(v.Options, liveOpt{Label: "pausar", Href: fmt.Sprintf("/painel/ao-vivo?a=%d&pausa=1%s", v.Every, tv), Active: v.Paused})
+	if !v.AnyShown {
+		// Tudo oculto: nada a ler (a página só oferece o Personalizar).
+		a.render(w, r, http.StatusOK, livePageName(v.TV), v)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
@@ -465,11 +479,14 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	v.Machines = liveMachinesChart(d.series, d.fleet.Total, from, now, loc)
 	v.Perf = livePerfChart(d.series, from, now, loc)
 	v.Jobs = liveJobsChart(d.jobs, now, loc)
-	page := "ao-vivo"
-	if v.TV {
-		page = "ao-vivo-tv"
+	a.render(w, r, http.StatusOK, livePageName(v.TV), v)
+}
+
+func livePageName(tv bool) string {
+	if tv {
+		return "ao-vivo-tv"
 	}
-	a.render(w, r, http.StatusOK, page, v)
+	return "ao-vivo"
 }
 
 var liveTemplates = `
@@ -482,28 +499,30 @@ var liveTemplates = `
 {{define "ao-vivo-corpo"}}<div class="aovivo{{if .TV}} aovivo-tv{{end}}">
 <div class="dash-cab"><div><p class="dash-eyebrow">{{if .TV}}{{.Brand}} · {{end}}Monitoramento</p><h1>Ao vivo</h1><p class="muted">O parque agora. {{if .Paused}}Recarga pausada.{{else}}A página se atualiza sozinha a cada {{.Every}} segundos.{{end}}</p></div>
 <div class="dash-atualizacao"><span class="muted">Lido em {{.AsOf}}</span><nav class="abas aovivo-recarga" aria-label="recarga da página">{{range .Options}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{if .TV}}<a class="btn" href="/painel/ao-vivo">sair do modo TV</a>{{else}}<a class="btn" href="/painel/ao-vivo?tv=1&amp;a={{.Every}}">modo TV</a>{{end}}</div></div>
+<details class="dash-personalizar aovivo-personalizar"><summary>Personalizar</summary><form method="get" action="/painel/ao-vivo"><input type="hidden" name="personalizar" value="1"><input type="hidden" name="a" value="{{.Every}}">{{if .Paused}}<input type="hidden" name="pausa" value="1">{{end}}{{if .TV}}<input type="hidden" name="tv" value="1">{{end}}<fieldset><legend>Escolha o que esta página mostra para você, neste navegador</legend><div class="dash-opcoes">{{range .Blocks}}<label><input type="checkbox" name="bloco" value="{{.Key}}"{{if .Enabled}} checked{{end}}> {{.Label}}</label>{{end}}</div></fieldset><div class="dash-config-acoes"><button type="submit">Salvar seleção</button><a class="btn" href="/painel/ao-vivo?personalizar=restaurar&amp;a={{.Every}}{{if .Paused}}&amp;pausa=1{{end}}{{if .TV}}&amp;tv=1{{end}}">Mostrar tudo</a></div></form></details>
+{{if not .AnyShown}}<p class="aviso atencao">Todos os blocos estão ocultos. Abra <strong>Personalizar</strong> para escolher o que acompanhar.</p>{{end}}
 {{if .Issues}}<div class="aviso atencao" role="status"><strong>Parte dos dados não veio nesta leitura</strong><ul>{{range .Issues}}<li>{{.}}</li>{{end}}</ul><span>O que faltou aparece como —, sem assumir zero.</span></div>{{end}}
-<div class="card"><div class="aovivo-gauges">{{range .Gauges}}{{template "gauge" .}}{{end}}</div></div>
-<ul class="kpis aovivo-kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{.Color}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
-<div class="aovivo-grade">
+{{if .Shows "mostradores"}}<div class="card"><div class="aovivo-gauges">{{range .Gauges}}{{template "gauge" .}}{{end}}</div></div>{{end}}
+{{if .Shows "numeros"}}<ul class="kpis aovivo-kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{.Color}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>{{end}}
+{{if .Shows "graficos"}}<div class="aovivo-grade">
 {{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 {{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
-</div>
-{{if .Buildings}}<section class="card"><div class="card-cab"><h2>Por prédio</h2><a href="/painel/implantacao">implantação por prédio</a></div><p class="muted">Os prédios do patrimônio, os de pior situação primeiro.</p><div class="aovivo-predios">{{range .Buildings}}<article class="aovivo-predio"><h3><a href="{{.Href}}">{{.Name}}</a></h3><div class="aovivo-predio-g">{{template "gauge" .Online}}{{template "gauge" .Comp}}</div></article>{{end}}</div>{{if .BuildingsMore}}<p class="muted">Mais {{.BuildingsMore}} prédio(s), em situação melhor que os acima: <a href="/painel/implantacao">ver todos na Implantação</a>.</p>{{end}}{{if .Unlocated}}<p class="muted">{{.Unlocated}} máquina(s) sem prédio: o nome não casou com um bem do patrimônio.</p>{{end}}</section>{{end}}
-{{if .Server}}<section class="card"><div class="card-cab"><h2>O servidor</h2><span class="muted">medido em {{.ServerAt}} · <a href="/painel/configuracao?aba=saude">saúde do servidor</a></span></div><div class="aovivo-gauges aovivo-servidor">{{range .Server}}{{template "gauge" .}}{{end}}</div></section>{{end}}
-{{if .TopCPU}}<div class="aovivo-grade">
+</div>{{end}}
+{{if and .Buildings (.Shows "predios")}}<section class="card"><div class="card-cab"><h2>Por prédio</h2><a href="/painel/implantacao">implantação por prédio</a></div><p class="muted">Os prédios do patrimônio, os de pior situação primeiro.</p><div class="aovivo-predios">{{range .Buildings}}<article class="aovivo-predio"><h3><a href="{{.Href}}">{{.Name}}</a></h3><div class="aovivo-predio-g">{{template "gauge" .Online}}{{template "gauge" .Comp}}</div></article>{{end}}</div>{{if .BuildingsMore}}<p class="muted">Mais {{.BuildingsMore}} prédio(s), em situação melhor que os acima: <a href="/painel/implantacao">ver todos na Implantação</a>.</p>{{end}}{{if .Unlocated}}<p class="muted">{{.Unlocated}} máquina(s) sem prédio: o nome não casou com um bem do patrimônio.</p>{{end}}</section>{{end}}
+{{if and .Server (.Shows "servidor")}}<section class="card"><div class="card-cab"><h2>O servidor</h2><span class="muted">medido em {{.ServerAt}} · <a href="/painel/configuracao?aba=saude">saúde do servidor</a></span></div><div class="aovivo-gauges aovivo-servidor">{{range .Server}}{{template "gauge" .}}{{end}}</div></section>{{end}}
+{{if and .TopCPU (.Shows "listas")}}<div class="aovivo-grade">
 <section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
 <section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
 </div>{{end}}
-{{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
+{{if .Shows "jobs"}}{{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
 <p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
-<details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}
+<details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}{{end}}
 </div>{{end}}
 `
 
 const liveCSS = `
 .aovivo-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;padding:.4rem 0}
-.aovivo-recarga{margin:0}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
+.aovivo-recarga{margin:0}.aovivo-personalizar{margin:0 0 1rem}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-predios{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.9rem;margin-top:.6rem}
 .aovivo-predio{border:1px solid var(--borda);border-radius:var(--raio);padding:.6rem .7rem;min-width:0}
 .aovivo-predio h3{font-size:.95rem;margin:0 0 .3rem;overflow-wrap:anywhere}.aovivo-predio-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
