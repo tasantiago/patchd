@@ -245,6 +245,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `b6d50a2` | B9i | **Tabelas do Ao vivo com nome longo:** o nome da máquina empurrava as outras colunas para fora da vista; agora quebra dentro da célula |
 | `78a388f` | B9j | **Jobs que sumiam do Ao vivo:** um job marcado para a janela da semana seguinte termina até 14 dias depois de criado, e a contagem só olhava os criados há até 7 dias; agora olha 15 |
 | `0a68cea` | P1 | **Log do servidor mais leve:** cada pedido do canal em tempo real (todo agente, a cada 45 s) virava uma linha de log: com 2.000 máquinas, perto de 4 milhões de linhas por dia. Agora só os que falham vão ao log normal |
+| `a5de276` | P2 | **Menos consultas ao banco:** a credencial do canal em tempo real fica 5 minutos em memória (era 1): de ~22 para ~6 consultas por segundo com 2.000 máquinas |
 
 ### Decisões que ficaram para você (desta noite)
 
