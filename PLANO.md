@@ -285,3 +285,14 @@ Os dashboards ao vivo foram o pedido de 12/12; com a fase 9 sem achados novos na
 | B9h | Custo do Ao vivo depois do B9g: a medida mais recente de cada máquina ordenava 71 min de amostras (0,42 s com 2.000 máquinas) | **feito**: uma busca por máquina pela chave `(machine_id, at)` (LATERAL ... LIMIT 1): 0,13 s, menos que antes do B9g. Contrato do Ao vivo no PostgreSQL passa |
 | B9i | Ao vivo: nas tabelas dos alertas e dos jobs terminados (D10, D11), um nome de máquina longo sem espaço empurrava as outras colunas para fora da caixa (a página não rolava de lado, mas só a coluna Máquina aparecia); visto no retrato do navegador | **feito**: o nome quebra na célula (`overflow-wrap:anywhere`), as outras colunas não quebram |
 | B9j | Ao vivo (D2, D11): a série de jobs por hora e a lista dos terminados só olhavam os jobs criados nos 7 dias antes da janela ("nenhum job vive mais que isso"), mas um job pode começar até 7 dias depois de criado e ter mais 7 de prazo (e 2 h para o resultado): o de janela marcada para a semana seguinte sumia da contagem quando terminava | **feito**: `liveJobWindow` = 2 × MaxTTL + 1 dia; teste no PostgreSQL com um job criado há 10 dias (falha com a janela antiga) |
+
+## Fase 11: desempenho e leveza (pedido de 12/12/2026, à noite)
+
+Pedido: *"sempre busque a melhor otimização... deixando tudo fluido e leve, buscando sempre funcionar com alto desempenho usando pouco recurso da máquina e do servidor"*. Regra: medir antes, otimizar o que pesa, medir depois; cada otimização numa PR com o número.
+
+Linha de base (12/12, PostgreSQL de teste, `TestTempoDasPaginas` com `PATCHD_TEST_PAGINAS_N=2000`): todas as páginas do painel em até 30 ms com 2.000 máquinas (a mais lenta: Patch › Geral, 30 ms frio). O painel não é o gargalo; o custo contínuo está no que os agentes fazem o tempo todo.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| P1 | Log de acesso: cada pedido do canal em tempo real (a cada 45 s por agente) virava uma linha INFO: com 2.000 máquinas, ~44 linhas/s, perto de 4 milhões por dia | **feito**: o pedido do canal que deu certo vai no nível debug (os erros continuam no info; as métricas contam todos); o log só monta a linha se o nível estiver ligado. Teste `TestLogDeAcessoDoCanalSoNoDebug` |
+| P2 | Cache da credencial do canal: com 1 min de TTL e o pedido a cada 45 s, metade dos pedidos ia ao banco (~22 consultas/s com 2.000 máquinas) | **feito**: TTL de 5 min, ~1 em 7 (~6/s); o painel continua limpando na hora ao aposentar, mesclar ou registrar. Teste `TestCacheDaCredencialPoupaOBanco` |

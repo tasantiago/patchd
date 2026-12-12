@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"runtime/debug"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 type ctxKey int
@@ -83,7 +85,18 @@ func withAccessLog(logger *slog.Logger, observe func(*http.Request, int, time.Du
 		if observe != nil {
 			observe(r, rec.status, time.Since(start))
 		}
-		logger.Info("requisição",
+		level := slog.LevelInfo
+		if quietPath(r.URL.Path) && rec.status < 400 {
+			// O canal em tempo real: cada agente refaz o pedido a cada 45 s, e uma linha por
+			// pedido que deu certo seria a maior parte do log (2.000 máquinas: ~44 linhas por
+			// segundo, perto de 4 milhões por dia, para dizer "nada de novo"). Fica no nível
+			// debug; os erros continuam no info, e as métricas contam todos.
+			level = slog.LevelDebug
+		}
+		if !logger.Enabled(r.Context(), level) {
+			return
+		}
+		logger.Log(r.Context(), level, "requisição",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.status,
@@ -95,6 +108,9 @@ func withAccessLog(logger *slog.Logger, observe func(*http.Request, int, time.Du
 		)
 	})
 }
+
+// quietPath: as rotas de rotina cujo acesso bem-sucedido não vai ao log no nível info.
+func quietPath(path string) bool { return path == protocol.ChannelPath }
 
 // withRecover transforma um pânico no tratamento de uma requisição num 500 registrado,
 // em vez de derrubar o servidor. http.ErrAbortHandler é o aborto intencional do net/http.
