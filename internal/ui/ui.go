@@ -176,6 +176,7 @@ var (
 	IcAuditoria   = Icon(`<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M14 3l5 5v3"/><circle cx="16.5" cy="16.5" r="3"/><path d="M21 21l-2.3-2.3"/>`)
 	IcScripts     = Icon(`<path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2"/><path d="M9 9l3 3-3 3"/><path d="M14 15h6"/>`)
 	IcAlertas     = Icon(`<path d="M3 12h4l3-8 4 16 3-8h4"/>`)
+	IcAoVivo      = Icon(`<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/>`)
 	IcDescoberta  = Icon(`<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M11 8v6M8 11h6"/>`)
 	IcMenu        = Icon(`<path d="M4 6h16M4 12h16M4 18h16"/>`)
 	IcBusca       = Icon(`<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>`)

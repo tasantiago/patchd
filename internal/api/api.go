@@ -108,6 +108,11 @@ type Store interface {
 	AckPerfAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error)   // em lote
 	ClosePerfAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error) // fechar à mão, em lote
 	PerfAlertCounts(ctx context.Context) (open, unacked int, err error)
+	// Dashboards ao vivo (live.go, Fase 8).
+	LiveFleet(ctx context.Context, now time.Time) (store.LiveFleet, error)
+	LivePerfSeries(ctx context.Context, since time.Time) ([]store.LivePerfPoint, error)
+	LivePerfLatest(ctx context.Context, since time.Time) ([]store.LiveLatest, error)
+	LiveJobsPerHour(ctx context.Context, since time.Time) ([]store.LiveJobsHour, error)
 	// A senha padrão de cada fabricante (docs/bios-senha.md, seção 10).
 	BIOSFleet(ctx context.Context) ([]store.BIOSFleetRow, error)                                              // a senha da BIOS em lote (docs/bios-senha.md, seção 12)
 	BIOSFleetSettings(ctx context.Context, pattern, strip string) (map[string]store.BIOSFleetSettings, error) // o padrão da BIOS
@@ -509,6 +514,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/shield/zerar", a.sameOrigin(a.adminAction(a.shieldResetAction)))                                              // Atende+ Shield: zera o XP de todos, auditado
 	mux.Handle("POST /painel/shield/competicoes", a.sameOrigin(a.adminAction(a.shieldCompetitionAction)))                                  // Atende+ Shield: grupos de competição
 	mux.Handle("POST /painel/shield/competicoes/{id}/excluir", a.sameOrigin(a.adminAction(a.shieldCompetitionDeleteAction)))               // Atende+ Shield
+	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                                             // live.go: dashboards ao vivo
 	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                                           // docs/monitoramento.md
 	mux.Handle("POST /painel/alertas/lote", a.sameOrigin(a.adminAction(a.staleAfter(a.alertBatchAction))))                                 // fechar ou reconhecer em lote
 	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.adminAction(a.staleAfter(a.ackAlertAction))))                        // docs/monitoramento.md

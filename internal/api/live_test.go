@@ -1,0 +1,67 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+// Monitoramento › Ao vivo (Fase 8, D3): os mostradores, os números e os gráficos com os dados do
+// parque; a recarga sem JavaScript (meta refresh) no intervalo escolhido, ou pausada; os dois
+// perfis veem; sem estilo inline (a CSP recusa).
+func TestPaginaAoVivo(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 2)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Minute)
+	var amostras []protocol.PerfSample
+	for i := 5; i >= 1; i-- {
+		amostras = append(amostras, protocol.PerfSample{At: agora.Add(-time.Duration(i) * time.Minute), CPU: 40, Mem: 60, Disks: map[string]float64{"C:": 5}})
+	}
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v", SentAt: time.Now().UTC(), Perf: amostras})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d", r.Code)
+	}
+	r := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil)
+	if r.Code != http.StatusOK {
+		t.Fatalf("leitura: %d", r.Code)
+	}
+	b := r.Body.String()
+	for _, quer := range []string{
+		`<meta http-equiv="refresh" content="30">`, `aria-current="true">a cada 30 s</a>`,
+		`aria-label="Online agora: 100% (3 de 3 falaram nos últimos 5 min)"`, `aria-label="CPU média: 40% (de 1 máquinas, últimos 10 min)"`,
+		`class="gauge g-critico"`,                                  // disco: a única máquina com 5% livre (o limite é 10%)
+		`aria-label="Em dia: 33% (1 de 3 equipamentos avaliados)"`, // a conformidade falsa do ambiente de teste
+		"Máquinas mandando dados, por minuto", "CPU e memória médias do parque", `class="lc-linha s1"`,
+		"Jobs terminados por hora", "Nenhum job terminou nas últimas 24 horas.",
+		`<span class="kpi-rot">Alertas abertos</span>`, `href="/painel/inventario/acesso-remoto"`,
+	} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página sem %q", quer)
+		}
+	}
+	if strings.Contains(b, "style=") {
+		t.Error("estilo inline na página (a CSP recusa)")
+	}
+	// Outro intervalo, e pausada: sem meta refresh.
+	if b := pagina(h, "GET", "/painel/ao-vivo?a=15", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `content="15"`) {
+		t.Error("intervalo de 15 s não aplicado")
+	}
+	if b := pagina(h, "GET", "/painel/ao-vivo?a=7", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `content="30"`) {
+		t.Error("intervalo fora da lista não voltou ao padrão")
+	}
+	if b := pagina(h, "GET", "/painel/ao-vivo?a=15&pausa=1", sessaoAdmin, nil).Body.String(); strings.Contains(b, `http-equiv="refresh"`) || !strings.Contains(b, "Recarga pausada") {
+		t.Error("pausada ainda recarrega")
+	}
+	if r := pagina(h, "GET", "/painel/ao-vivo", "", nil); r.Code != http.StatusSeeOther && r.Code != http.StatusFound && r.Code != http.StatusUnauthorized {
+		t.Errorf("sem sessão: %d", r.Code)
+	}
+}

@@ -1,0 +1,249 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/store"
+)
+
+// Monitoramento › Ao vivo (Fase 8 do PLANO, D3): o parque agora, em mostradores (gauge),
+// números e gráficos. "Ao vivo" sem JavaScript: a página se recarrega sozinha (Refresh, a
+// <meta http-equiv="refresh"> do topo) no intervalo escolhido, ou fica parada. Uma consulta que
+// falha não derruba a página: o mostrador fica vazio com "—" e a página diz o que faltou.
+
+// liveEvery: os intervalos de recarga oferecidos (segundos); o padrão é o do meio.
+var liveEvery = []int{15, 30, 60}
+
+const (
+	liveSeen      = 5 * time.Minute  // "online agora": falou nos últimos 5 minutos
+	liveLatest    = 10 * time.Minute // as amostras que valem para as médias e o disco
+	liveSeriesWin = time.Hour
+	liveJobsWin   = 24 * time.Hour
+)
+
+type liveKPI struct {
+	Label, Value, Sub, Href, Color string
+}
+
+type liveOpt struct {
+	Label, Href string
+	Active      bool
+}
+
+type liveView struct {
+	pageBase
+	AsOf     string
+	Every    int
+	Paused   bool
+	Options  []liveOpt // os intervalos e o pausar
+	Gauges   []gauge
+	KPIs     []liveKPI
+	Machines liveLine
+	Perf     liveLine
+	Jobs     liveBars
+	Issues   []string
+}
+
+// liveData: o que a página mostra, lido de uma vez.
+type liveData struct {
+	fleet         store.LiveFleet
+	fleetOK       bool
+	series        []store.LivePerfPoint
+	latest        []store.LiveLatest
+	perfOK        bool
+	jobs          []store.LiveJobsHour
+	jobsOK        bool
+	alertsOpen    int
+	alertsOK      bool
+	waiting       int
+	waitingOK     bool
+	screens       int
+	compOK, compN int // em dia e avaliadas
+	compKnown     bool
+	issues        []string
+}
+
+func (a *api) readLive(ctx context.Context, now time.Time) liveData {
+	var d liveData
+	fail := func(area string, err error) {
+		d.issues = append(d.issues, area+": dados indisponíveis nesta leitura.")
+		a.logger.Error("ao vivo: consulta indisponível", "area", area, "error", err)
+	}
+	var err error
+	if d.fleet, err = a.store.LiveFleet(ctx, now); err != nil {
+		fail("Parque", err)
+	} else {
+		d.fleetOK = true
+	}
+	if d.series, err = a.store.LivePerfSeries(ctx, now.Add(-liveSeriesWin)); err != nil {
+		fail("Desempenho", err)
+	} else if d.latest, err = a.store.LivePerfLatest(ctx, now.Add(-liveLatest)); err != nil {
+		fail("Desempenho", err)
+	} else {
+		d.perfOK = true
+	}
+	if d.jobs, err = a.store.LiveJobsPerHour(ctx, now.Add(-liveJobsWin)); err != nil {
+		fail("Jobs", err)
+	} else {
+		d.jobsOK = true
+	}
+	if d.alertsOpen, _, err = a.store.PerfAlertCounts(ctx); err != nil {
+		fail("Alertas", err)
+	} else {
+		d.alertsOK = true
+	}
+	if l, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: ssSuggestCount}); err != nil {
+		fail("Autoatendimento", err)
+	} else {
+		d.waiting, d.waitingOK = len(l), true
+	}
+	if a.screen != nil {
+		d.screens = len(a.screen.Open())
+	}
+	if a.compliance != nil {
+		if fleet, err := a.compliance.Fleet(ctx); err != nil {
+			if ctx.Err() == nil {
+				fail("Conformidade", err)
+			}
+		} else {
+			d.compKnown, d.compN = true, len(fleet.Machines)
+			for _, m := range fleet.Machines {
+				if m.State == "em_dia" {
+					d.compOK++
+				}
+			}
+		}
+	}
+	return d
+}
+
+func livePct(n, total int) float64 {
+	if total <= 0 {
+		return math.NaN()
+	}
+	return 100 * float64(n) / float64(total)
+}
+
+// liveGauges: os mostradores.
+func liveGauges(d liveData, diskLimit float64) []gauge {
+	online := livePct(d.fleet.Seen5m, d.fleet.Total)
+	comp := livePct(d.compOK, d.compN)
+	cpu := store.LiveAvg(d.latest, func(l store.LiveLatest) float64 { return l.CPU })
+	mem := store.LiveAvg(d.latest, func(l store.LiveLatest) float64 { return l.Mem })
+	withDisk, critical := 0, 0
+	for _, l := range d.latest {
+		if l.MinDisk >= 0 {
+			withDisk++
+			if l.MinDisk < diskLimit {
+				critical++
+			}
+		}
+	}
+	disk := livePct(critical, withDisk)
+	g := []gauge{
+		newGauge("Online agora", online, d.fleetOK && d.fleet.Total > 0, pctLabel(online),
+			fmt.Sprintf("%d de %d falaram nos últimos 5 min", d.fleet.Seen5m, d.fleet.Total), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
+		newGauge("Em dia", comp, d.compKnown && d.compN > 0, pctLabel(comp),
+			fmt.Sprintf("%d de %d equipamentos avaliados", d.compOK, d.compN), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true}),
+		newGauge("CPU média", cpu, d.perfOK && len(d.latest) > 0, pctLabel(cpu),
+			fmt.Sprintf("de %d máquinas, últimos 10 min", len(d.latest)), gaugeBands{Ok: 60, Warn: 85}),
+		newGauge("Memória média", mem, d.perfOK && len(d.latest) > 0, pctLabel(mem),
+			fmt.Sprintf("de %d máquinas, últimos 10 min", len(d.latest)), gaugeBands{Ok: 70, Warn: 90}),
+		newGauge("Disco crítico", disk, d.perfOK && withDisk > 0, strconv.Itoa(critical),
+			fmt.Sprintf("máquinas com um volume abaixo de %s livre, de %d", pctLabel(diskLimit), withDisk), gaugeBands{Ok: 5, Warn: 15}),
+	}
+	g[0].Href, g[1].Href, g[2].Href, g[3].Href, g[4].Href = "/painel/parque", "/painel/parque?estado=em_dia", "/painel/alertas?medida=cpu",
+		"/painel/alertas?medida=mem", "/painel/alertas?medida=disk"
+	return g
+}
+
+func liveCount(n int, ok bool) string {
+	if !ok {
+		return "—"
+	}
+	return strconv.Itoa(n)
+}
+
+func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	now := a.now()
+	v := liveView{pageBase: a.base(r, "Ao vivo", "aovivo"), AsOf: a.stamp(now), Every: liveEvery[1], Paused: q.Get("pausa") == "1"}
+	if n, err := strconv.Atoi(q.Get("a")); err == nil {
+		for _, e := range liveEvery {
+			if n == e {
+				v.Every = e
+			}
+		}
+	}
+	if !v.Paused {
+		v.Refresh = v.Every
+	}
+	for _, e := range liveEvery {
+		v.Options = append(v.Options, liveOpt{Label: fmt.Sprintf("a cada %d s", e), Href: fmt.Sprintf("/painel/ao-vivo?a=%d", e), Active: !v.Paused && e == v.Every})
+	}
+	v.Options = append(v.Options, liveOpt{Label: "pausar", Href: fmt.Sprintf("/painel/ao-vivo?a=%d&pausa=1", v.Every), Active: v.Paused})
+
+	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
+	defer cancel()
+	d := a.readLive(ctx, now)
+	if r.Context().Err() != nil {
+		return // quem pediu foi embora (a recarga seguinte já vem)
+	}
+	v.Issues = d.issues
+	pol := a.monitorPolicy()
+	v.Gauges = liveGauges(d, pol.DiskFreePct)
+	v.KPIs = []liveKPI{
+		{Label: "Jobs em execução", Value: liveCount(d.fleet.JobsRunning, d.fleetOK), Sub: fmt.Sprintf("%s na fila", liveCount(d.fleet.JobsPending, d.fleetOK)), Href: "/painel/jobs", Color: "v-azul"},
+		{Label: "Alertas abertos", Value: liveCount(d.alertsOpen, d.alertsOK), Sub: "de desempenho", Href: "/painel/alertas", Color: "v-laranja"},
+		{Label: "Tela remota", Value: strconv.Itoa(d.screens), Sub: "sessões abertas agora", Href: "/painel/inventario/acesso-remoto", Color: "v-azul"},
+		{Label: "Aguardando a TI", Value: liveCount(d.waiting, d.waitingOK), Sub: "pedidos do autoatendimento", Href: "/painel/autoatendimento#aprovacao", Color: "v-laranja"},
+	}
+	loc := a.panelLocation()
+	from := now.Add(-liveSeriesWin)
+	v.Machines = liveMachinesChart(d.series, d.fleet.Total, from, now, loc)
+	v.Perf = livePerfChart(d.series, from, now, loc)
+	v.Jobs = liveJobsChart(d.jobs, now, loc)
+	a.render(w, r, http.StatusOK, "ao-vivo", v)
+}
+
+const liveTemplates = `
+{{define "lc-eixos"}}{{range .Grid}}<line class="lc-grade" x1="44" x2="590" y1="{{.}}" y2="{{.}}"/>{{end}}{{range .YLabels}}<text class="lc-rot" x="{{.X}}" y="{{.Y}}" text-anchor="end">{{.Text}}</text>{{end}}{{range .XLabels}}<text class="lc-rot" x="{{.X}}" y="{{.Y}}" text-anchor="middle">{{.Text}}</text>{{end}}{{end}}
+{{define "ao-vivo"}}{{template "topo" .}}
+<div class="aovivo">
+<div class="dash-cab"><div><p class="dash-eyebrow">Monitoramento</p><h1>Ao vivo</h1><p class="muted">O parque agora. {{if .Paused}}Recarga pausada.{{else}}A página se atualiza sozinha a cada {{.Every}} segundos.{{end}}</p></div>
+<div class="dash-atualizacao"><span class="muted">Lido em {{.AsOf}}</span><nav class="abas aovivo-recarga" aria-label="recarga da página">{{range .Options}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav></div></div>
+{{if .Issues}}<div class="aviso atencao" role="status"><strong>Parte dos dados não veio nesta leitura</strong><ul>{{range .Issues}}<li>{{.}}</li>{{end}}</ul><span>O que faltou aparece como —, sem assumir zero.</span></div>{{end}}
+<div class="card"><div class="aovivo-gauges">{{range .Gauges}}{{template "gauge" .}}{{end}}</div></div>
+<ul class="kpis aovivo-kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{.Color}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
+<div class="aovivo-grade">
+{{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
+{{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
+</div>
+{{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
+<p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
+<details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}
+</div>
+{{template "fim"}}{{end}}
+`
+
+const liveCSS = `
+.aovivo-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;padding:.4rem 0}
+.aovivo-recarga{margin:0}
+.aovivo-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.aovivo-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem}.aovivo-grade section{min-width:0}
+svg.lc{width:100%;height:auto;display:block}
+.lc .lc-grade{stroke:#eef0f3;stroke-width:1}.lc .lc-rot{font-size:11px;fill:var(--muted)}
+.lc .lc-linha{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.lc .s1,.lc-legenda .s1::before{stroke:var(--azul);background:var(--azul)}.lc .s2,.lc-legenda .s2::before{stroke:var(--laranja);background:var(--laranja)}
+.lc .lb-ok{fill:var(--verde-ok)}.lc .lb-falha{fill:var(--vermelho)}
+.lc-legenda{display:flex;flex-wrap:wrap;gap:1rem;font-size:.8rem;color:var(--muted);margin:.4rem 0 0}
+.lc-legenda span::before{content:"";display:inline-block;width:.75rem;height:.75rem;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
+.lc-legenda .lb-ok::before{background:var(--verde-ok)}.lc-legenda .lb-falha::before{background:var(--vermelho)}
+@media(max-width:1000px){.aovivo-gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.aovivo-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.aovivo-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.aovivo-grade{grid-template-columns:1fr}}
+`
