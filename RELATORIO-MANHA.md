@@ -129,6 +129,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `e8c3723` | B5ab | **Teste instável da descoberta no macOS:** a CI ficou vermelha uma vez só no macOS. Era o teste lendo a página no instante entre gravar o resultado da varredura e sair do modo "varrendo" (ainda mostrava o último IP sondado). Corrigido o teste; o produto está certo |
 | `2b66390` | B5ac | **Shield › Pessoas com erro 500 por um link de página absurdo**, e a busca de Pessoas e de Equipamentos cortando um acento no meio (a busca não achava nada e a página saía com caractere quebrado). Corrigidos, com teste no banco de verdade |
 | `8d078a2` | B5ad | **Teste-guarda para links com números absurdos:** todas as páginas do painel são abertas com números extremos nos parâmetros (página, quantidade por página, dias...) contra o banco de verdade, e nenhuma pode dar erro de servidor. Só a do Shield falhava, e já estava corrigida |
+| `5fe0e04` | B5ae | **Gráfico de desempenho perdia horas inteiras:** quando o relógio da máquina voltava (depois de hibernar) ou uma medida vinha quebrada, o servidor jogava fora o lote todo do check-in. Agora só a amostra ruim sai; as outras são gravadas em ordem |
 
 ### Decisões que ficaram para você (desta noite)
 
