@@ -63,6 +63,20 @@ const (
 type Matcher struct {
 	byName map[string][]string
 	byIP   map[string][]string
+	// foreign: quantos endpoints do Vision One têm cada nome curto (CountNames). Nome repetido
+	// lá não identifica um computador: não liga pelo nome.
+	foreign map[string]int
+}
+
+// CountNames conta os nomes da lista de endpoints do Vision One (a lista inteira, antes do
+// vínculo): o nome só liga quando é único também lá.
+func (m *Matcher) CountNames(names []string) {
+	m.foreign = map[string]int{}
+	for _, n := range names {
+		if k := ShortName(n); k != "" {
+			m.foreign[k]++
+		}
+	}
 }
 
 // ShortName: o nome sem domínio, em minúsculas ("EQ1001.exemplo.local" → "eq1001").
@@ -117,7 +131,8 @@ func NewMatcher(ms []Machine) *Matcher {
 
 // Match: a máquina e como (vazio: nenhuma, ou mais de uma possível).
 func (m *Matcher) Match(name string, ips []string) (string, string) {
-	if ids := m.byName[ShortName(name)]; len(ids) == 1 {
+	n := ShortName(name)
+	if ids := m.byName[n]; len(ids) == 1 && n != "localhost" && m.foreign[n] <= 1 {
 		return ids[0], ViaName
 	}
 	var found []string

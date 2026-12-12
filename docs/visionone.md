@@ -120,7 +120,8 @@ segurança do parque e é dado pessoal.
   junto). Respostas limitadas a 32 MiB (96 MiB nas páginas de CVEs), até 400 páginas por consulta (4000 nas CVEs), e o `Retry-After` das
   respostas 429 é respeitado (no máximo 60 segundos, 3 tentativas).
 - **O vínculo** com a máquina do PatchD é pelo nome curto (sem domínio) quando só uma máquina tem
-  esse nome; senão, pelo IP, quando só uma máquina tem algum dos IPs. Para o vínculo não contam
+  esse nome e só um endpoint do Vision One também (vários "MacBook-Pro" lá não são o único do
+  PatchD; `localhost` nunca liga); senão, pelo IP, quando só uma máquina tem algum dos IPs. Para o vínculo não contam
   os endereços que se repetem em computadores diferentes: link-local (169.254.x.x, fe80::),
   multicast e os gateways padrão das redes virtuais (Docker 172.17.0.1, libvirt 192.168.122.1,
   VirtualBox 192.168.56.1); sem eles, um servidor fora do PatchD com Docker seria ligado ao

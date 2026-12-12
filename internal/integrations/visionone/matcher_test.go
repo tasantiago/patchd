@@ -30,3 +30,29 @@ func TestVinculoPeloIPSoComEnderecoQueIdentifica(t *testing.T) {
 		}
 	}
 }
+
+// O nome também tem de identificar dos dois lados: um nome repetido no Vision One ("MacBook-Pro"
+// em vários Macs fora do patchd) ligava todos ao único Mac do patchd com esse nome; e
+// "localhost" nunca identifica um computador. Repetido no Vision One, o nome não liga e vale o IP.
+func TestVinculoPeloNomeSoComNomeUnicoDosDoisLados(t *testing.T) {
+	m := NewMatcher([]Machine{
+		{ID: "mac-1", Hostname: "MacBook-Pro", IPs: []string{"192.0.2.20"}},
+		{ID: "srv-1", Hostname: "localhost.localdomain", IPs: []string{"192.0.2.30"}},
+		{ID: "pc-1", Hostname: "pc-01", IPs: []string{"192.0.2.40"}},
+	})
+	m.CountNames([]string{"MacBook-Pro", "macbook-pro.exemplo.local", "localhost", "PC-01"})
+	for _, c := range []struct {
+		name string
+		ips  []string
+		want string
+	}{
+		{"MacBook-Pro", []string{"203.0.113.1"}, ""},                   // repetido no Vision One
+		{"macbook-pro.exemplo.local", []string{"192.0.2.20"}, "mac-1"}, // repetido, mas o IP identifica
+		{"localhost", []string{"203.0.113.2"}, ""},
+		{"PC-01", []string{"203.0.113.3"}, "pc-1"}, // único dos dois lados
+	} {
+		if got, _ := m.Match(c.name, c.ips); got != c.want {
+			t.Errorf("%s %v: ligado a %q, queria %q", c.name, c.ips, got, c.want)
+		}
+	}
+}
