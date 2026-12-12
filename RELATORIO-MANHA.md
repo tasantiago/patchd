@@ -95,6 +95,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `0441949` | B5r | **Resposta de pergunta ao parque que sumia:** se um computador devolvesse um item sem identificador e com nome longo (mais de 100 caracteres), o banco recusava esse item, e com ele a resposta inteira daquele computador ficava fora do resultado da pergunta. Achado por teste de entradas aleatórias; corrigido |
 | `a3e11a2` | B5s | **Parâmetros dos jobs e limites do banco:** teste de entradas aleatórias nos 15 tipos de job (o servidor e o agente leem os parâmetros do mesmo jeito) e conferência dos dados que vêm de fora contra os limites do banco. Nenhum bug |
 | `aba27b1` | B5t | **Mais ferramentas de análise, nada no código de produção:** conferi conexões HTTP e consultas ao banco que ficassem abertas (vazariam recursos com o servidor no ar por dias) e outros erros clássicos. Tudo limpo. Só reforcei um teste do agente que não provava o que dizia (o intervalo de check-in guardado valer ao reiniciar) |
+| (este) | B5u | **O código só de Windows e macOS também conferido**, com as mesmas ferramentas (a Tela remota, o canal local e o ícone da Central só compilam lá). Nada achado. E um teste de entradas aleatórias para o nome de prédio e andar mostrado no painel (estável, sem depender de maiúsculas) |
 
 ### Decisões que ficaram para você (desta noite)
 
