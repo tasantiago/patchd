@@ -192,6 +192,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `05fa36b` | D3 | **Página Ao vivo (Monitoramento › Ao vivo):** cinco mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráfico das máquinas mandando dados e da CPU e memória por minuto, e barras dos jobs por hora. Atualiza sozinha a cada 15, 30 ou 60 segundos, ou fica pausada, sem JavaScript |
 | `a9fd939` | D4 | **Modo TV e conferência no navegador:** `/painel/ao-vivo?tv=1` mostra a página sem o menu, para uma tela da equipe. As fotos no Chromium acharam dois defeitos de desenho (o eixo das contagens e o gráfico de barras esticado), corrigidos; a página passou nos testes de layout e acessibilidade (temas claro e escuro, celular e desktop) |
 | `a3e94cb` | D5 | **Ao vivo sem pesar no banco:** com várias TVs e abas recarregando, a leitura vale por 10 segundos para todas. Medido com 2.000 máquinas: 0,15 s por leitura |
+| `77b825f` | D6 | **Ao vivo: onde agir agora:** as 10 máquinas com mais CPU e as 10 com menos disco livre neste momento, com o nome e o link para o desempenho de cada uma; e os gráficos legíveis no celular |
 
 ### Decisões que ficaram para você (desta noite)
 
