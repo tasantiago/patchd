@@ -104,6 +104,13 @@ func TestDescoberta(t *testing.T) {
 		t.Fatalf("varrer: %s", l)
 	}
 	esperaVarredura(t, st)
+	// A execução é gravada um instante antes de a varredura sair de "em andamento" na memória;
+	// nesse intervalo, a página ainda mostra o progresso com o último endereço sondado (que pode
+	// ser o .50). Espera a página sair do modo de varredura (no macOS com -race, o intervalo
+	// apareceu na CI).
+	for i := 0; i < 200 && strings.Contains(pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String(), `id="descoberta-progresso"`); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	// Quatro vivos (.10, .20, .30, .50); dois casam (.50 por IP, .20 por nome); dois sem agente.
 	runs, _ := st.DiscoveryRuns(ctx, 1)

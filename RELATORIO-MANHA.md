@@ -126,6 +126,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `17d5c7b` | B5y | **O mesmo defeito de comparação em mais três lugares:** na escolha da versão mais nova do winget (a que o servidor baixa), no "há atualização?" da Central e na ordem das versões das respostas das perguntas. Unifiquei a regra num lugar só e testei com entradas aleatórias |
 | `a009234` | B5z | **Evergreen podia escolher a "versão" errada:** se a lista do Evergreen trouxesse primeiro uma linha com versão que não é número (como "Nightly"), o patchd a tomava como a mais nova e o download falhava. Agora escolhe a maior versão de verdade |
 | `7278c9e` | B5aa | **Mais quatro lugares que escolhiam a versão "mais nova" errada** quando havia uma versão fora do padrão: a referência dos instaladores enviados pelo painel, a versão aprovada que vai para os Macs, a mostrada em Configuração › Autoatendimento e a que a campanha de terceiros instala. Todas usam agora a mesma regra consistente |
+| (este) | B5ab | **Teste instável da descoberta no macOS:** a CI ficou vermelha uma vez só no macOS. Era o teste lendo a página no instante entre gravar o resultado da varredura e sair do modo "varrendo" (ainda mostrava o último IP sondado). Corrigido o teste; o produto está certo |
 
 ### Decisões que ficaram para você (desta noite)
 
