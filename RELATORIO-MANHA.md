@@ -217,6 +217,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `41fa9dc` | B9b | **Segurança: Go 1.27.5:** seis falhas novas da biblioteca padrão do Go publicadas hoje (consumo de CPU e memória provocado por cliente, conexão HTTP/2 de proxy reaproveitada) fizeram o CI da PR falhar; Go 1.27.5 e `golang.org/x/net` v0.64.0 no go.mod e nos Dockerfiles. Quando publicar, gere a release nova de servidor e agente |
 | `98278cd` | B9d | **Gráfico de desempenho sumindo por um disco de rede:** um volume que informava mais espaço livre que o total (disco de rede, FUSE) fazia o servidor jogar fora a amostra inteira, com CPU e memória; a máquina ficava sem gráfico. Agora o agente limita o valor e o servidor tira só aquele volume |
 | `afaca5d` | B9e | **Catálogo do Fedora preso:** a lista de versões do Bodhi seguia quantas páginas o servidor dissesse; um servidor quebrado prendia a atualização do catálogo. Agora tem teto de 20 páginas |
+| `b0aaadf` | B9f | **CPU 0% falso:** quando o contador de CPU do sistema volta (acontece com o iowait do Linux), a amostra saía com 0%; agora o agente mede de novo em 1 segundo |
 
 ### Decisões que ficaram para você (desta noite)
 
