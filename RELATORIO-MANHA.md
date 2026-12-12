@@ -100,6 +100,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `9f6aadd` | B5w | **O mesmo cuidado no login pelo provedor de identidade (OIDC):** o segredo do patchd junto ao provedor também iria em texto claro se a troca de código fosse redirecionada para http. Agora é recusado. As outras integrações (Apple Business, Vision One) já não seguiam redirecionamento |
 | `88b1284` | B5x | **Programas duplicados: risco de remover a versão nova.** A comparação de versões dos programas de terceiros dava resultados inconsistentes quando havia versões em formatos diferentes (por exemplo "1.10" e "1.5-1"). Na tela de programas duplicados, isso podia fazer o patchd manter a versão antiga e marcar a nova para remoção. Corrigido de duas formas: a comparação ficou consistente, e quando há versão que o patchd não sabe comparar, ele não remove nada naquela máquina e diz por quê. Achado por teste de entradas aleatórias |
 | `17d5c7b` | B5y | **O mesmo defeito de comparação em mais três lugares:** na escolha da versão mais nova do winget (a que o servidor baixa), no "há atualização?" da Central e na ordem das versões das respostas das perguntas. Unifiquei a regra num lugar só e testei com entradas aleatórias |
+| (este) | B5z | **Evergreen podia escolher a "versão" errada:** se a lista do Evergreen trouxesse primeiro uma linha com versão que não é número (como "Nightly"), o patchd a tomava como a mais nova e o download falhava. Agora escolhe a maior versão de verdade |
 
 ### Decisões que ficaram para você (desta noite)
 
