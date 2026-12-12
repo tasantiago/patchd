@@ -18,8 +18,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **184** commits de trabalho (mais 107 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 72, docs 40, test 39, feat 31, perf 2.
+- **186** commits de trabalho (mais 108 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 72, docs 41, test 39, feat 32, perf 2.
 
 ## Por fase
 
@@ -262,3 +262,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `222fa7d` | 12/12 17:09 | docs: o caso do B9d é um sistema de arquivos com conta estranha, não disco de rede |
 | `6344f6f` | 12/12 17:15 | feat(painel): Ao vivo mostra os alertas abertos agora (D10) |
 | `e175c1b` | 12/12 17:15 | docs: relatório final atualizado para a entrega |
+| `4f73d83` | 12/12 17:26 | docs: relatório final com a mesclagem da PR #33 |
+| `97d6c3e` | 12/12 17:33 | feat(painel): Ao vivo mostra os jobs que acabaram de terminar (D11) |
