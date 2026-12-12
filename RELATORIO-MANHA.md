@@ -64,6 +64,30 @@ com o RustDesk.
 
 Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 
+**O que mais importa desta noite (leia isto primeiro):**
+
+1. **Sugestões de programa (o seu pedido)** estão prontas de ponta a ponta: Central de
+   software (Loja e Meus pedidos), painel (Automação › Autoatendimento), terminal e aviso por
+   e-mail (desligado por padrão). Linhas S1 a S6.
+2. **Segurança:** a credencial de cada máquina (e o segredo do OIDC) iria em texto claro se um
+   proxy na frente do servidor redirecionasse de https para http; agora é recusado (B5v, B5w).
+   Downloads do servidor sem SHA-256 não recuam mais para http (B5f, B5g). Teto de sugestões
+   por máquina contra credencial roubada (S6).
+3. **Programas duplicados podiam remover a versão nova:** a comparação de versões de terceiros
+   não era consistente (B5x). Corrigida, e com versão que o patchd não sabe comparar ele não
+   remove nada. O mesmo defeito estava na escolha da versão do winget, na Central, no Evergreen
+   e em mais quatro lugares (B5y, B5z, B5aa).
+4. **Dados que sumiam:** a resposta inteira de um computador a uma pergunta ao parque se perdia
+   por um item sem identificador com nome longo (B5r); a Central de software sumia se a
+   atualização dela falhasse no meio (B5i); campanhas Apple travavam umas às outras (B5m); a
+   sincronização Apple com credencial ilegível ficava sem rastro e tentava a cada minuto (B5l).
+5. **Texto recusado sem motivo:** limites medidos em bytes contra o formulário em caracteres
+   (B5a a B5d), quebras de linha do formulário contadas em dobro (B5p) e texto colado com
+   quebras de outro sistema (B5o).
+
+Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
+análise; os testes ficaram no repositório e rodam com a suíte.
+
 | Commit | O que muda |
 |---|---|
 | `36b94ec` | **Botões que apagam sem a cor de perigo:** "Remover" a senha padrão da BIOS, "Revogar" uma exceção do Shield e "Remover exceção" no Apple Business usavam o estilo comum, e não o vermelho de ação destrutiva. Corrigidos, com um teste que lê os modelos e exige a classe em todo botão de aposentar, excluir, apagar, remover, revogar, zerar, encerrar e desligar (30 botões). O "Desligar" de uma faixa da descoberta fica comum, de propósito: é um liga/desliga, com o "Ligar" ao lado. Conferi também que não sobrou texto do RustDesk no painel nem nos docs |
