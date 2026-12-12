@@ -213,6 +213,8 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `65951cf` | D7 | **Ao vivo: o servidor:** para o admin, mostradores da CPU e da memória do patchd, das conexões do banco e do disco, do último minuto medido |
 | `20742a2` | D8 | **Ao vivo por prédio:** grade com "online agora" e "em dia" de cada prédio do patrimônio, os piores primeiro (até 24), link para o inventário do prédio |
 | `cf444ea` | D9 | **Ao vivo › Personalizar:** cada conta escolhe os blocos da página, neste navegador; a escolha volta para o endereço limpo (a recarga não regrava) |
+| `e9af15c` | B9a | **Testes que faltavam:** a conferência do servidor no "ok" dos jobs de atualização (apt e dnf), reinício, troca de endereço e desinstalação não tinha teste; agora tem (nenhum defeito achado) |
+| `41fa9dc` | B9b | **Segurança: Go 1.27.5:** seis falhas novas da biblioteca padrão do Go publicadas hoje (consumo de CPU e memória provocado por cliente, conexão HTTP/2 de proxy reaproveitada) fizeram o CI da PR falhar; Go 1.27.5 e `golang.org/x/net` v0.64.0 no go.mod e nos Dockerfiles. Quando publicar, gere a release nova de servidor e agente |
 
 ### Decisões que ficaram para você (desta noite)
 
