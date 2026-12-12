@@ -588,7 +588,7 @@ var liveTemplates = `
 
 const liveCSS = `
 .aovivo-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;padding:.4rem 0}
-.aovivo-recarga{margin:0}.aovivo-personalizar{margin:0 0 1rem}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
+.aovivo-recarga{margin:0}.perf-agora{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px;margin:0 auto .6rem}.aovivo-personalizar{margin:0 0 1rem}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-predios{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.9rem;margin-top:.6rem}
 .aovivo-predio{border:1px solid var(--borda);border-radius:var(--raio);padding:.6rem .7rem;min-width:0}
 .aovivo-predio h3{font-size:.95rem;margin:0 0 .3rem;overflow-wrap:anywhere}.aovivo-predio-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}

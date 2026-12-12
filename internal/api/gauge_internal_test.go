@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 func TestGaugeGeometria(t *testing.T) {
@@ -82,5 +84,24 @@ func TestGaugeTemplate(t *testing.T) {
 	}
 	if strings.Contains(out, "style=") {
 		t.Errorf("estilo inline: %s", out)
+	}
+}
+
+// D12: as faixas dos mostradores da máquina seguem os limites dos alertas; o disco é o volume
+// com menos livre (empate: o primeiro pelo nome); sem volume, o mostrador fica vazio.
+func TestMostradoresDoAgoraDaMaquina(t *testing.T) {
+	p := protocol.MonitorPolicy{CPUPct: 90, MemPct: 90, DiskFreePct: 10, Minutes: 5}
+	g := perfNowGauges(protocol.PerfSample{CPU: 80, Mem: 91, Disks: map[string]float64{"B:": 15, "A:": 15, "C:": 50}}, p)
+	if len(g) != 3 || g[0].Class != "g-atencao" || g[1].Class != "g-critico" {
+		t.Fatalf("faixas: %+v", g)
+	}
+	if g[2].Value != "85%" || g[2].Class != "g-atencao" || !strings.HasPrefix(g[2].Sub, "A: ocupado") {
+		t.Errorf("disco: %+v", g[2])
+	}
+	if g := perfNowGauges(protocol.PerfSample{CPU: 10, Mem: 10, Disks: map[string]float64{"C:": 5}}, p); g[0].Class != "g-ok" || g[2].Class != "g-critico" {
+		t.Errorf("CPU baixa e disco crítico: %+v", g)
+	}
+	if g := perfNowGauges(protocol.PerfSample{CPU: 10, Mem: 10}, p); g[2].Class != "g-vazio" {
+		t.Errorf("sem volume: %+v", g[2])
 	}
 }

@@ -486,6 +486,9 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler o desempenho", err)
 			return
 		}
+		if v.Perf.Live {
+			v.Refresh = perfLiveEvery
+		}
 	}
 	if v.Tab == "terminal" && !v.Admin {
 		v.Tab = "resumo" // o terminal é só do administrador
@@ -1675,7 +1678,8 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{end}}{{end}}
 
 {{if eq .Tab "desempenho"}}{{with .Perf}}
-<div class="card"><div class="card-cab"><h2>Desempenho</h2>{{if .At}}<span class="muted">última medida {{.At}}</span>{{end}}</div>
+<div class="card"><div class="card-cab"><h2>Desempenho</h2>{{if .At}}<span class="muted">última medida {{.At}} · {{if .Live}}atualiza sozinha a cada minuto · <a href="{{.StopHref}}">parar</a>{{else}}<a href="{{.LiveHref}}">atualizar sozinha</a>{{end}}</span>{{end}}</div>
+{{if .Gauges}}<div class="aovivo-gauges perf-agora">{{range .Gauges}}{{template "gauge" .}}{{end}}</div>{{else if .Has}}<p class="muted">A última medida tem mais de 10 minutos: sem mostradores do agora (a máquina está desligada ou sem falar com o servidor).</p>{{end}}
 {{if not .Has}}<p class="muted">Nenhuma medida desta máquina ainda: o agente manda o desempenho a partir desta versão (atualize o agente), no check-in seguinte.</p>
 {{else}}
 <nav class="abas" aria-label="período">{{range .Periods}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
