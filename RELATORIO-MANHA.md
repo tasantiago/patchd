@@ -132,6 +132,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `5fe0e04` | B5ae | **Gráfico de desempenho perdia horas inteiras:** quando o relógio da máquina voltava (depois de hibernar) ou uma medida vinha quebrada, o servidor jogava fora o lote todo do check-in. Agora só a amostra ruim sai; as outras são gravadas em ordem |
 | `19060aa` | B5af | **Página da máquina sem rede, discos e usuários por um detalhe:** um único item com defeito no estado (por exemplo, um tipo de sessão que um agente mais novo manda e este servidor não conhece) jogava fora o estado inteiro. Agora só aquele item sai, com o motivo no log |
 | `9e475e3` | B5ag | **Teste-guarda (sem bug achado):** textos do agente com o caractere nulo, que o PostgreSQL recusa, não podem derrubar o inventário nem a busca. Já estava certo; o teste garante que continue |
+| `0441f8f` | B5ah | **Mensagens de erro com caractere quebrado:** as mensagens longas dos comandos que o agente roda (e o resumo da atualização no Linux) eram cortadas no meio de um acento e apareciam com "�". Agora o corte respeita o caractere |
 
 ### Decisões que ficaram para você (desta noite)
 
