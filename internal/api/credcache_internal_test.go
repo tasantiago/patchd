@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/canal"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -88,4 +89,23 @@ func (c *contaItens) Items(context.Context) ([]protocol.MachineItems, error) {
 	c.mu.Unlock()
 	time.Sleep(20 * time.Millisecond)
 	return []protocol.MachineItems{{MachineID: "m-1"}}, nil
+}
+
+// P2: um agente no canal (um pedido a cada 45 s, por uma hora) vai ao banco no máximo uma vez a
+// cada credTTL: com 5 minutos, ~1 em 7 pedidos (com 1 minuto eram 1 em 2).
+func TestCacheDaCredencialPoupaOBanco(t *testing.T) {
+	var c credCache
+	t0 := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	h := []byte{9, 9, 9}
+	pedidos, banco := 0, 0
+	for at := t0; at.Before(t0.Add(time.Hour)); at = at.Add(canal.HoldFor) {
+		pedidos++
+		if _, ok := c.get(h, at); !ok {
+			banco++
+			c.put(h, "m-1", at)
+		}
+	}
+	if banco*6 > pedidos {
+		t.Errorf("%d de %d pedidos foram ao banco; queria no máximo 1 em 6", banco, pedidos)
+	}
 }

@@ -46,7 +46,7 @@ func (a *api) machineAuthDownload(next func(http.ResponseWriter, *http.Request, 
 	return a.machineAuthWith(next, false, gateAuth)
 }
 
-// machineAuthCached: a mesma autenticação, com a credencial guardada por um minuto
+// machineAuthCached: a mesma autenticação, com a credencial guardada por credTTL
 // (credcache.go). Só para o canal em tempo real: o pedido mais frequente do agente, que não
 // traz nem leva dados (só "venha agora"). Os outros conferem a credencial no banco sempre, e
 // uma máquina aposentada perde o resto na hora.
