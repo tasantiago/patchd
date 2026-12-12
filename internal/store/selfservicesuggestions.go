@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -24,12 +25,14 @@ type SelfServiceSuggestion struct {
 	Note       string // a resposta da TI, que o usuário vê
 }
 
-// SuggestionFilter: Open lista as que esperam a resposta final (de todas as contas); Account,
-// as daquela conta (sem diferenciar maiúsculas); nenhum dos dois: todas.
+// SuggestionFilter: os campos preenchidos valem juntos. Open: só as que esperam a resposta
+// final; Account: só as daquela conta (sem diferenciar maiúsculas); MachineID: só as vindas
+// daquela máquina. Nenhum: todas.
 type SuggestionFilter struct {
-	Open    bool
-	Account string
-	Limit   int
+	Open      bool
+	Account   string
+	MachineID string
+	Limit     int
 }
 
 // ErrSuggestionAnswered: a sugestão já tem a resposta final (incluído ou recusado).
@@ -62,17 +65,20 @@ func (p *Postgres) SelfServiceSuggestions(ctx context.Context, f SuggestionFilte
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
-	q := `SELECT ` + suggestionCols + ` FROM selfservice_suggestions WHERE `
+	conds := []string{"true"}
 	args := []any{f.Limit}
-	switch {
-	case f.Open:
-		q += `state IN ('nova', 'avaliando')`
-	case f.Account != "":
-		q += `lower(account) = lower($2)`
-		args = append(args, f.Account)
-	default:
-		q += `true`
+	if f.Open {
+		conds = append(conds, `state IN ('nova', 'avaliando')`)
 	}
+	if f.Account != "" {
+		args = append(args, f.Account)
+		conds = append(conds, fmt.Sprintf(`lower(account) = lower($%d)`, len(args)))
+	}
+	if f.MachineID != "" {
+		args = append(args, f.MachineID)
+		conds = append(conds, fmt.Sprintf(`machine_id = $%d`, len(args)))
+	}
+	q := `SELECT ` + suggestionCols + ` FROM selfservice_suggestions WHERE ` + strings.Join(conds, " AND ")
 	rows, err := p.pool.Query(ctx, q+` ORDER BY id DESC LIMIT $1`, args...)
 	if err != nil {
 		return nil, err
@@ -132,7 +138,8 @@ func (m *Memory) SelfServiceSuggestions(ctx context.Context, f SuggestionFilter)
 		s := m.ssSuggest[i]
 		switch {
 		case f.Open && !protocol.SuggestionOpen(s.State):
-		case !f.Open && f.Account != "" && !strings.EqualFold(s.Account, f.Account):
+		case f.Account != "" && !strings.EqualFold(s.Account, f.Account):
+		case f.MachineID != "" && s.MachineID != f.MachineID:
 		default:
 			out = append(out, s)
 		}

@@ -72,6 +72,19 @@ func testarSugestoes(t *testing.T, st contratoSugestoes) {
 	if l, _ := st.SelfServiceSuggestions(ctx, SuggestionFilter{Limit: 1}); len(l) != 1 || l[0].ID != a2 {
 		t.Errorf("todas, uma: %+v", l)
 	}
+	// Os campos valem juntos (a conta sem domínio fica na máquina; o limite por máquina).
+	if l, _ := st.SelfServiceSuggestions(ctx, SuggestionFilter{Account: `EXEMPLO\ana`, MachineID: "maq-a"}); len(l) != 1 || l[0].ID != a1 {
+		t.Errorf("da ana na maq-a: %+v", l)
+	}
+	if l, _ := st.SelfServiceSuggestions(ctx, SuggestionFilter{Open: true, MachineID: "maq-a"}); len(l) != 1 || l[0].ID != b1 {
+		t.Errorf("abertas da maq-a: %+v", l)
+	}
+	if l, _ := st.SelfServiceSuggestions(ctx, SuggestionFilter{Open: true, Account: `exemplo\ana`}); len(l) != 1 || l[0].ID != a2 {
+		t.Errorf("abertas da ana: %+v", l)
+	}
+	if l, _ := st.SelfServiceSuggestions(ctx, SuggestionFilter{Open: true, Account: `EXEMPLO\bia`, MachineID: "maq-b"}); len(l) != 0 {
+		t.Errorf("abertas da bia na maq-b: %+v", l)
+	}
 }
 
 func TestSugestoesMemoria(t *testing.T) { testarSugestoes(t, NewMemory()) }

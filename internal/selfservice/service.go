@@ -123,7 +123,7 @@ func (s *Service) Catalog(ctx context.Context, machineID string, u protocol.Self
 	if out.Windows, err = s.windowsState(ctx, machineID); err != nil {
 		return out, err
 	}
-	if out.Suggestions, err = s.userSuggestions(ctx, u.Account); err != nil {
+	if out.Suggestions, err = s.userSuggestions(ctx, machineID, u.Account); err != nil {
 		return out, err
 	}
 	out.Reboot, err = s.rebootState(ctx, machineID, u.Account)

@@ -793,7 +793,9 @@ mesmo tempo.
   avisa a TI. Pelo terminal da máquina: `patchd-agent selfservice suggest -name NOME [-detail TEXTO]`.
 - Quem sugere vem do token do Windows de quem abriu a Central, como no pedido. A sugestão é
   da conta: o usuário vê as dele de qualquer computador, em Meus pedidos › **Minhas sugestões**,
-  com a situação (enviada, em avaliação, aceita, recusada) e a resposta da TI.
+  com a situação (enviada, em avaliação, aceita, recusada) e a resposta da TI. A conta sem
+  domínio (Mac e Linux: `ana`) vale só naquele computador: a `ana` de outro Mac é outra pessoa,
+  não vê as sugestões desta nem divide o limite com ela.
 - Limites: a mesma sugestão (o mesmo nome) de quem ainda espera resposta não grava de novo;
   cada conta tem no máximo 5 sugestões sem resposta final, e cada máquina 20 (de todas as
   contas: a conta é a que o agente declara, e o teto segura uma credencial de máquina roubada

@@ -27,7 +27,7 @@ func (s *Service) Suggest(ctx context.Context, machineID string, sug protocol.Se
 	if s.Manifest == nil {
 		return SuggestOutcome{}, ErrOff
 	}
-	mine, err := s.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Account: sug.Account, Limit: 100})
+	mine, err := s.Store.SelfServiceSuggestions(ctx, accountScope(machineID, sug.Account, 100))
 	if err != nil {
 		return SuggestOutcome{}, err
 	}
@@ -49,18 +49,13 @@ func (s *Service) Suggest(ctx context.Context, machineID string, sug protocol.Se
 		return refuse("sugestões demais sem resposta",
 			fmt.Sprintf("Você já tem %d sugestões esperando a equipe de TI. Quando ela responder, você pode sugerir outras.", open))
 	}
-	all, err := s.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, Limit: 2000})
+	fromMachine, err := s.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Open: true, MachineID: machineID,
+		Limit: protocol.MaxOpenSuggestionsPerMachine})
 	if err != nil {
 		return SuggestOutcome{}, err
 	}
-	fromMachine := 0
-	for _, m := range all {
-		if m.MachineID == machineID {
-			fromMachine++
-		}
-	}
-	if fromMachine >= protocol.MaxOpenSuggestionsPerMachine {
-		return refuse(fmt.Sprintf("sugestões demais sem resposta vindas desta máquina (%d)", fromMachine),
+	if len(fromMachine) >= protocol.MaxOpenSuggestionsPerMachine {
+		return refuse(fmt.Sprintf("sugestões demais sem resposta vindas desta máquina (%d)", len(fromMachine)),
 			"Este computador já mandou muitas sugestões que a equipe de TI ainda não respondeu. Tente de novo depois que ela responder.")
 	}
 	id, err := s.Store.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: machineID, Account: sug.Account,
@@ -72,9 +67,21 @@ func (s *Service) Suggest(ctx context.Context, machineID string, sug protocol.Se
 		Message: fmt.Sprintf("Sugestão enviada à equipe de TI: %s. A resposta aparece em Minhas sugestões.", sug.Name)}}, nil
 }
 
+// accountScope: as sugestões "da pessoa". A conta com domínio (EXEMPLO\ana, ou PC-01\aluno
+// numa conta local do Windows) é a mesma pessoa em qualquer máquina. A conta sem domínio (Mac e
+// Linux: "ana") é só daquela máquina: a "ana" de outro Mac é outra pessoa, e não vê as
+// sugestões desta nem divide o limite com ela.
+func accountScope(machineID, account string, limit int) store.SuggestionFilter {
+	f := store.SuggestionFilter{Account: account, Limit: limit}
+	if !strings.Contains(account, `\`) {
+		f.MachineID = machineID
+	}
+	return f
+}
+
 // userSuggestions: as sugestões recentes da conta, para a Central.
-func (s *Service) userSuggestions(ctx context.Context, account string) ([]protocol.SelfServiceSuggestionView, error) {
-	list, err := s.Store.SelfServiceSuggestions(ctx, store.SuggestionFilter{Account: account, Limit: protocol.MaxSuggestionsShown})
+func (s *Service) userSuggestions(ctx context.Context, machineID, account string) ([]protocol.SelfServiceSuggestionView, error) {
+	list, err := s.Store.SelfServiceSuggestions(ctx, accountScope(machineID, account, protocol.MaxSuggestionsShown))
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
