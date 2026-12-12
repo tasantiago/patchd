@@ -169,6 +169,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `a56dfcb` | B5aw | **Shield em laboratório clonado:** computadores feitos de uma imagem sem sysprep têm as contas locais com o mesmo identificador do Windows, e o Shield juntava os alunos de máquinas diferentes num jogador só, trocando a conta dele a cada abertura da Central. Agora a conta local vale por computador. Os jogadores já misturados antes da correção ficam como estão (a decisão de zerar é sua) |
 | `030b993` | B5ax | **Aviso falso de "mesma máquina":** placas sem número de série gravado vêm com textos como "To be filled by OEM"; algumas variantes passavam como serial de verdade e ligavam computadores diferentes no aviso de identidade |
 | `a9800bc` | B5ay | **Computador no prédio errado pelo nome automático:** um Windows recém-instalado, com nome como "DESKTOP-4F7G2H1", era ligado ao bem de tombo 4 do patrimônio e ia para o prédio dele (campanhas por prédio, ranking do Shield). Agora esses nomes automáticos não ligam a nenhum bem |
+| `a1f15df` | B5az | **O mesmo no Mac:** "Anas-MacBook-Pro-2" (o "-2" que o Mac põe sozinho quando o nome se repete) ligava ao bem de tombo 2. Agora esse sufixo não conta |
 
 ### Decisões que ficaram para você (desta noite)
 
