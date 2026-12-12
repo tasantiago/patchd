@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,6 +84,102 @@ func liveTops(latest []store.LiveLatest, names map[string]string, diskLimit floa
 	return cpu, disk
 }
 
+// liveBuilding: as contas de um prédio do patrimônio agora.
+type liveBuilding struct {
+	ID            int64
+	Name          string
+	Total, Online int // máquinas localizadas no prédio; as que falaram nos últimos 5 min
+	CompOK, CompN int // em dia e avaliadas (sem a conformidade: zero e zero)
+}
+
+// liveBuildingsMax: quantos prédios a página mostra (os de pior situação; o resto, pela
+// Implantação). Uma TV com cem mostradores não ajuda ninguém.
+const liveBuildingsMax = 24
+
+// liveBuildingView: um prédio na grade.
+type liveBuildingView struct {
+	Name, Href   string
+	Online, Comp gauge
+}
+
+// liveBuildings: as contas por prédio. Só lê o parque localizado quando há prédio no
+// patrimônio atual (sem patrimônio, nada a mostrar e nenhuma leitura a mais). comp: o estado de
+// conformidade por máquina (nil: sem conformidade). As máquinas sem prédio voltam em unlocated.
+func (a *api) liveBuildings(ctx context.Context, now time.Time, comp map[string]string) (out []liveBuilding, unlocated int, err error) {
+	bs, err := a.store.Buildings(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !slices.ContainsFunc(bs, func(b store.Building) bool { return b.Present }) {
+		return nil, 0, nil
+	}
+	fleet, _, err := a.fleetLocations(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	names := make(map[int64]string, len(bs))
+	for _, b := range bs {
+		names[b.ID] = b.Name
+	}
+	by := map[int64]*liveBuilding{}
+	for _, e := range fleet {
+		id := e.Loc.BuildingID
+		if id == 0 {
+			unlocated++
+			continue
+		}
+		b := by[id]
+		if b == nil {
+			b = &liveBuilding{ID: id, Name: cmp.Or(names[id], e.Loc.Building)}
+			by[id] = b
+		}
+		b.Total++
+		if !e.LastSeen.IsZero() && !e.LastSeen.Before(now.Add(-liveSeen)) {
+			b.Online++
+		}
+		if st, ok := comp[e.ID]; ok {
+			b.CompN++
+			if st == "em_dia" {
+				b.CompOK++
+			}
+		}
+	}
+	for _, b := range by {
+		out = append(out, *b)
+	}
+	sortLiveBuildings(out)
+	return out, unlocated, nil
+}
+
+// sortLiveBuildings: os de pior situação primeiro: menos online, depois menos em dia (sem
+// avaliação, antes: cmp.Compare põe o NaN na frente), depois o nome e o ID (dois prédios nunca
+// empatam: a ordem é a mesma a cada recarga).
+func sortLiveBuildings(l []liveBuilding) {
+	slices.SortFunc(l, func(x, y liveBuilding) int {
+		return cmp.Or(cmp.Compare(livePct(x.Online, x.Total), livePct(y.Online, y.Total)),
+			cmp.Compare(livePct(x.CompOK, x.CompN), livePct(y.CompOK, y.CompN)),
+			strings.Compare(x.Name, y.Name), cmp.Compare(x.ID, y.ID))
+	})
+}
+
+// liveBuildingViews: os mostradores dos prédios (até liveBuildingsMax) e quantos ficaram fora.
+func liveBuildingViews(bs []liveBuilding, compKnown bool) ([]liveBuildingView, int) {
+	var out []liveBuildingView
+	for _, b := range bs[:min(liveBuildingsMax, len(bs))] {
+		href := "/painel/inventario?" + url.Values{"predio": {b.Name}}.Encode()
+		on := livePct(b.Online, b.Total)
+		c := livePct(b.CompOK, b.CompN)
+		v := liveBuildingView{Name: b.Name, Href: href,
+			Online: newGauge("Online agora", on, b.Total > 0, pctLabel(on), fmt.Sprintf("%d de %d", b.Online, b.Total), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
+			Comp:   newGauge("Em dia", c, compKnown && b.CompN > 0, pctLabel(c), fmt.Sprintf("%d de %d avaliados", b.CompOK, b.CompN), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true})}
+		v.Online.Href, v.Comp.Href = href, href
+		// O leitor de tela ouve vinte mostradores "Online agora": o nome do prédio vai junto.
+		v.Online.Aria, v.Comp.Aria = b.Name+" · "+v.Online.Aria, b.Name+" · "+v.Comp.Aria
+		out = append(out, v)
+	}
+	return out, len(bs) - len(out)
+}
+
 type liveKPI struct {
 	Label, Value, Sub, Href, Color string
 }
@@ -94,21 +191,24 @@ type liveOpt struct {
 
 type liveView struct {
 	pageBase
-	AsOf     string
-	Every    int
-	Paused   bool
-	TV       bool      // modo TV: sem o menu, mostradores maiores (uma tela da equipe)
-	Options  []liveOpt // os intervalos e o pausar
-	Gauges   []gauge
-	KPIs     []liveKPI
-	Machines liveLine
-	Perf     liveLine
-	Jobs     liveBars
-	TopCPU   []liveTopRow
-	TopDisk  []liveTopRow
-	Server   []gauge // a saúde do servidor (só o admin; vazio sem o monitor ou sem minuto medido)
-	ServerAt string  // o minuto medido
-	Issues   []string
+	AsOf          string
+	Every         int
+	Paused        bool
+	TV            bool      // modo TV: sem o menu, mostradores maiores (uma tela da equipe)
+	Options       []liveOpt // os intervalos e o pausar
+	Gauges        []gauge
+	KPIs          []liveKPI
+	Machines      liveLine
+	Perf          liveLine
+	Jobs          liveBars
+	TopCPU        []liveTopRow
+	TopDisk       []liveTopRow
+	Buildings     []liveBuildingView
+	BuildingsMore int     // os prédios que ficaram fora da grade
+	Unlocated     int     // máquinas sem prédio
+	Server        []gauge // a saúde do servidor (só o admin; vazio sem o monitor ou sem minuto medido)
+	ServerAt      string  // o minuto medido
+	Issues        []string
 }
 
 // liveServer: os mostradores da saúde do servidor, do último minuto que o monitor mediu (até 3
@@ -194,6 +294,8 @@ type liveData struct {
 	compOK, compN int // em dia e avaliadas
 	compKnown     bool
 	names         map[string]string // ID → nome da máquina (as listas "onde agir")
+	buildings     []liveBuilding
+	unlocated     int
 	issues        []string
 }
 
@@ -239,6 +341,7 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 			fail("Nomes das máquinas", err)
 		}
 	}
+	var comp map[string]string // estado de conformidade por máquina (os prédios)
 	if a.compliance != nil {
 		if fleet, err := a.compliance.Fleet(ctx); err != nil {
 			if ctx.Err() == nil {
@@ -246,12 +349,17 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 			}
 		} else {
 			d.compKnown, d.compN = true, len(fleet.Machines)
+			comp = make(map[string]string, len(fleet.Machines))
 			for _, m := range fleet.Machines {
+				comp[m.MachineID] = m.State
 				if m.State == "em_dia" {
 					d.compOK++
 				}
 			}
 		}
+	}
+	if d.buildings, d.unlocated, err = a.liveBuildings(ctx, now, comp); err != nil {
+		fail("Prédios", err)
 	}
 	return d
 }
@@ -336,6 +444,10 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	pol := a.monitorPolicy()
 	v.Gauges = liveGauges(d, pol.DiskFreePct)
 	v.TopCPU, v.TopDisk = liveTops(d.latest, d.names, pol.DiskFreePct)
+	v.Buildings, v.BuildingsMore = liveBuildingViews(d.buildings, d.compKnown)
+	if len(v.Buildings) > 0 {
+		v.Unlocated = d.unlocated
+	}
 	if v.Admin {
 		var at time.Time
 		if v.Server, at = liveServer(a.health, now); len(v.Server) > 0 {
@@ -377,6 +489,7 @@ var liveTemplates = `
 {{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 {{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 </div>
+{{if .Buildings}}<section class="card"><div class="card-cab"><h2>Por prédio</h2><a href="/painel/implantacao">implantação por prédio</a></div><p class="muted">Os prédios do patrimônio, os de pior situação primeiro.</p><div class="aovivo-predios">{{range .Buildings}}<article class="aovivo-predio"><h3><a href="{{.Href}}">{{.Name}}</a></h3><div class="aovivo-predio-g">{{template "gauge" .Online}}{{template "gauge" .Comp}}</div></article>{{end}}</div>{{if .BuildingsMore}}<p class="muted">Mais {{.BuildingsMore}} prédio(s), em situação melhor que os acima: <a href="/painel/implantacao">ver todos na Implantação</a>.</p>{{end}}{{if .Unlocated}}<p class="muted">{{.Unlocated}} máquina(s) sem prédio: o nome não casou com um bem do patrimônio.</p>{{end}}</section>{{end}}
 {{if .Server}}<section class="card"><div class="card-cab"><h2>O servidor</h2><span class="muted">medido em {{.ServerAt}} · <a href="/painel/configuracao?aba=saude">saúde do servidor</a></span></div><div class="aovivo-gauges aovivo-servidor">{{range .Server}}{{template "gauge" .}}{{end}}</div></section>{{end}}
 {{if .TopCPU}}<div class="aovivo-grade">
 <section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
@@ -391,6 +504,9 @@ var liveTemplates = `
 const liveCSS = `
 .aovivo-gauges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;padding:.4rem 0}
 .aovivo-recarga{margin:0}.aovivo-servidor{grid-template-columns:repeat(4,minmax(0,1fr))}
+.aovivo-predios{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.9rem;margin-top:.6rem}
+.aovivo-predio{border:1px solid var(--borda);border-radius:var(--raio);padding:.6rem .7rem;min-width:0}
+.aovivo-predio h3{font-size:.95rem;margin:0 0 .3rem;overflow-wrap:anywhere}.aovivo-predio-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .aovivo-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem}.aovivo-grade section{min-width:0}
 svg.lc{width:100%;height:auto;max-height:250px;display:block;overflow:visible}

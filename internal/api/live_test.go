@@ -113,3 +113,35 @@ func TestPaginaAoVivoSaudeDoServidor(t *testing.T) {
 		t.Error("mostrou o retrato de 10 minutos atrás")
 	}
 }
+
+// D8: a grade "Por prédio" com os mostradores de cada prédio do patrimônio; o prédio sem
+// máquina não entra, as máquinas sem prédio são contadas; sem patrimônio, a seção não aparece.
+func TestPaginaAoVivoPorPredio(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	if b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String(); strings.Contains(b, "Por prédio") {
+		t.Error("seção dos prédios sem patrimônio")
+	}
+	parquePorPredio(t, st)
+	r := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil)
+	if r.Code != http.StatusOK {
+		t.Fatalf("leitura: %d", r.Code)
+	}
+	b := r.Body.String()
+	for _, quer := range []string{
+		"<h2>Por prédio</h2>", `<a href="/painel/inventario?predio=PREDIO&#43;SEDE">PREDIO SEDE</a>`,
+		`aria-label="PREDIO SEDE · Online agora: 100% (5 de 5)"`, `aria-label="FORUM GERAL · Online agora: 100% (2 de 2)"`,
+		`aria-label="PREDIO SEDE · Em dia: sem dado"`, // nenhuma das máquinas do prédio foi avaliada
+		"máquina(s) sem prédio",
+	} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página sem %q", quer)
+		}
+	}
+	if strings.Contains(b, "ANEXO VAZIO") {
+		t.Error("prédio sem máquina na grade")
+
+	}
+	if strings.Contains(b, "style=") {
+		t.Error("estilo inline na página (a CSP recusa)")
+	}
+}

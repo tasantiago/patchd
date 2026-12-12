@@ -94,6 +94,14 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		MachineID: maq.MachineID, Hostname: longo, OS: "Windows 11 Pro", State: "faltando", Pending: 1, PendingUnit: "atualizações",
 		Reasons: []string{longo}, LastSeenAt: agora, EvaluatedAt: agora}}}
 	src.itens[maq.MachineID] = []protocol.PendingItem{{ID: longo, Severity: "high", Installed: longo[:60], FixedIn: longo[:60], Note: longo}}
+	// Um prédio do patrimônio de nome longo, sem espaço, com uma máquina (a grade "Por prédio"
+	// de Ao vivo e a Implantação).
+	if _, err := st.SaveInventory(ctx, "EQ900001", protocol.InventoryReport{SchemaVersion: 1, Hash: "h-900001", OS: protocol.OSInfo{Family: "windows", Hostname: "EQ900001"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "900001", Building: longo[:120], Room: longo[:80]}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
+		t.Fatal(err)
+	}
 	// Sugestão de programa com os textos no limite e sem espaço (Automação › Autoatendimento).
 	_, _ = st.CreateSelfServiceSuggestion(ctx, store.SelfServiceSuggestion{MachineID: maq.MachineID, Account: `EXEMPLO\` + longo[:100],
 		Name: longo[:100], Detail: longo + longo[:245]})
@@ -108,7 +116,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
-		"/painel/descoberta", "/painel/jobs", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1"}
+		"/painel/descoberta", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1"}
 	return srv, paginas
 }
 

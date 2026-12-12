@@ -126,11 +126,15 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   médias da amostra mais recente de cada máquina nos últimos 10 minutos, e quantas têm um volume
   abaixo do limite de disco livre), os números de jobs, alertas, sessões da Tela remota e pedidos,
   e os gráficos por minuto da última hora (máquinas mandando dados; CPU e memória médias) e por
-  hora das últimas 24 h (jobs concluídos e com falha). Sem JavaScript: a página se recarrega
+  hora das últimas 24 h (jobs concluídos e com falha). Com o patrimônio importado, a grade
+  **Por prédio** mostra, para cada prédio com máquinas, os mostradores "online agora" e "em
+  dia", os de pior situação primeiro (até 24; o resto fica na Implantação), e conta as máquinas
+  sem prédio. Para o admin, a seção **O servidor** mostra a CPU e a memória do processo, as
+  conexões do banco e o disco, do último minuto que a saúde do servidor mediu. Sem JavaScript: a página se recarrega
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
   sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
   leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura
-  só); medida com 2.000 máquinas, uma hora de amostras e 50 mil jobs: cerca de 0,15 s
+  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,17 s
   (`TestAoVivoComDoisMilEquipamentos`, com `PATCHD_AOVIVO_PERF=1`).
 
 ## 6. Compatibilidade
