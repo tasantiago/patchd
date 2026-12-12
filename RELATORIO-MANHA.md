@@ -170,6 +170,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `030b993` | B5ax | **Aviso falso de "mesma máquina":** placas sem número de série gravado vêm com textos como "To be filled by OEM"; algumas variantes passavam como serial de verdade e ligavam computadores diferentes no aviso de identidade |
 | `a9800bc` | B5ay | **Computador no prédio errado pelo nome automático:** um Windows recém-instalado, com nome como "DESKTOP-4F7G2H1", era ligado ao bem de tombo 4 do patrimônio e ia para o prédio dele (campanhas por prédio, ranking do Shield). Agora esses nomes automáticos não ligam a nenhum bem |
 | `a1f15df` | B5az | **O mesmo no Mac:** "Anas-MacBook-Pro-2" (o "-2" que o Mac põe sozinho quando o nome se repete) ligava ao bem de tombo 2. Agora esse sufixo não conta |
+| `86b5f29` | B5ba | **Shield contando manutenção como uso:** quem entrava numa máquina por SSH para manutenção ganhava a "presença" nela, e um problema daquela máquina podia quebrar a sequência dessa pessoa. A documentação já dizia que só conta console e área de trabalho remota; o código agora segue |
 
 ### Decisões que ficaram para você (desta noite)
 
