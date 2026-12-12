@@ -42,6 +42,25 @@ type liveTopRow struct {
 // liveTopN: quantas máquinas cada lista mostra.
 const liveTopN = 10
 
+// liveAlertsN: quantos alertas abertos a página mostra (os mais novos).
+const liveAlertsN = 10
+
+// liveAlertRow: um alerta aberto na lista do Ao vivo.
+type liveAlertRow struct {
+	Name, Href, Label, Value, Since string
+	Acked                           bool
+}
+
+// liveAlerts: as linhas dos alertas abertos (já vêm do mais novo para o mais velho).
+func liveAlerts(list []store.PerfAlert, names map[string]string, now time.Time) []liveAlertRow {
+	out := make([]liveAlertRow, 0, len(list))
+	for _, al := range list {
+		out = append(out, liveAlertRow{Name: liveName(al.MachineID, names), Href: "/painel/maquinas/" + al.MachineID + "?aba=desempenho",
+			Label: metricLabel(al.Metric, al.Target), Value: metricValue(al.Metric, al.Last), Since: "há " + span(now.Sub(al.OpenedAt)), Acked: al.AckAt != nil})
+	}
+	return out
+}
+
 func liveName(id string, names map[string]string) string {
 	if n := names[id]; n != "" {
 		return n
@@ -203,6 +222,8 @@ type liveView struct {
 	Jobs          liveBars
 	TopCPU        []liveTopRow
 	TopDisk       []liveTopRow
+	Alerts        []liveAlertRow // os alertas abertos mais novos
+	AlertsMore    int            // abertos além dos mostrados
 	Buildings     []liveBuildingView
 	BuildingsMore int     // os prédios que ficaram fora da grade
 	Unlocated     int     // máquinas sem prédio
@@ -293,6 +314,7 @@ type liveData struct {
 	jobs          []store.LiveJobsHour
 	jobsOK        bool
 	alertsOpen    int
+	alerts        []store.PerfAlert // os abertos mais novos (liveAlertsN)
 	alertsOK      bool
 	waiting       int
 	waitingOK     bool
@@ -331,6 +353,8 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 	}
 	if d.alertsOpen, _, err = a.store.PerfAlertCounts(ctx); err != nil {
 		fail("Alertas", err)
+	} else if d.alerts, err = a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Limit: liveAlertsN}); err != nil {
+		fail("Alertas", err)
 	} else {
 		d.alertsOK = true
 	}
@@ -342,7 +366,7 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 	if a.screen != nil {
 		d.screens = len(a.screen.Open())
 	}
-	if d.perfOK && len(d.latest) > 0 {
+	if (d.perfOK && len(d.latest) > 0) || len(d.alerts) > 0 {
 		if d.names, err = a.machineNames(ctx); err != nil {
 			fail("Nomes das máquinas", err)
 		}
@@ -458,6 +482,8 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	pol := a.monitorPolicy()
 	v.Gauges = liveGauges(d, pol.DiskFreePct)
 	v.TopCPU, v.TopDisk = liveTops(d.latest, d.names, pol.DiskFreePct)
+	v.Alerts = liveAlerts(d.alerts, d.names, now)
+	v.AlertsMore = max(0, d.alertsOpen-len(v.Alerts))
 	v.Buildings, v.BuildingsMore = liveBuildingViews(d.buildings, d.compKnown)
 	if len(v.Buildings) > 0 {
 		v.Unlocated = d.unlocated
@@ -514,6 +540,7 @@ var liveTemplates = `
 <section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
 <section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
 </div>{{end}}
+{{if and .Alerts (.Shows "alertas")}}<section class="card"><div class="card-cab"><h2>Alertas abertos agora</h2><a href="/painel/alertas">todos os alertas</a></div><div class="tabela"><table><thead><tr><th>Máquina</th><th>Medida</th><th class="num">Agora</th><th>Aberto</th><th>Situação</th></tr></thead><tbody>{{range .Alerts}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Label}}</td><td class="num">{{.Value}}</td><td class="nowrap">{{.Since}}</td><td>{{if .Acked}}<span class="nivel-atencao">reconhecido</span>{{else}}<span class="nivel-erro">aberto</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{if .AlertsMore}}<p class="muted">e mais {{.AlertsMore}} aberto(s): <a href="/painel/alertas">ver todos</a>.</p>{{end}}</section>{{end}}
 {{if .Shows "jobs"}}{{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
 <p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
 <details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}{{end}}

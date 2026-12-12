@@ -271,3 +271,13 @@ Pedido de 12/12: cada entrega terminada vai para o `main` por uma PR mesclada (a
 | B9d | Desempenho: um volume com "% livre" acima de 100 (um sistema de arquivos que informa mais livre que o total; os volumes de rede o agente já não lê) fazia o servidor jogar fora a amostra inteira, com a CPU e a memória; numa máquina assim, nenhum gráfico | **feito**: o agente limita a 0–100; o servidor tira só o volume ruim (e os além do limite, ficando os primeiros pelo nome), sem mexer no mapa de quem chamou; `CleanPerf` conta os volumes que saíram; fuzz e testes ajustados |
 | B9e | Paginação sem teto: a lista de versões do Fedora (Bodhi) seguia as páginas que o servidor dissesse | **feito**: `MaxReleasePages` = 20, com erro acima disso; teste com servidor de páginas sem fim. Os outros laços de página (Vision One, Apple, atualizações do Fedora) já tinham teto |
 | B9f | Agente: com o contador de CPU voltando (iowait do Linux que diminui, contador reiniciado), a amostra saía com 0% de CPU falso | **feito**: mede de novo numa janela de 1 s, como a primeira medida; teste `TestSampleContadorQueVolta` |
+
+## Fase 10: mais do Ao vivo (12/12/2026, depois da fase 9)
+
+Os dashboards ao vivo foram o pedido de 12/12; com a fase 9 sem achados novos nas classes conhecidas, mais três blocos de tempo real, cada um numa PR própria.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| D10 | Ao vivo: os alertas de desempenho abertos agora (os 10 mais novos: máquina, medida, valor, há quanto tempo, reconhecido ou não), com link para a máquina | **feito**: lista "Alertas abertos agora" (tabela, com "e mais N" e o link para Alertas), bloco no Personalizar. O teste pegou um defeito do D9: o cookie guardava os blocos mostrados, e todo bloco novo nascia escondido para quem já tinha personalizado; agora guarda os ocultos (cookie com nome novo; o D9 ainda não foi para release). Testes `TestPaginaAoVivoAlertasAbertos` e `TestAoVivoPersonalizar` |
+| D11 | Ao vivo: os últimos jobs terminados (os 10 mais recentes nos últimos 30 min: máquina, tipo, estado, quando), para acompanhar uma campanha rodando | a fazer |
+| D12 | Página da máquina, aba Desempenho: mostradores do agora (CPU, memória e o volume mais cheio, da amostra mais recente) e a recarga sozinha opcional, sem JavaScript | a fazer |
