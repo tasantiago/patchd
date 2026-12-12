@@ -14,7 +14,6 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
-	"github.com/tasantiago/patchd/internal/version"
 )
 
 // CampaignStore é o que a campanha de terceiros lê do banco.
@@ -248,12 +247,9 @@ func (c Campaigner) Approved(ctx context.Context) ([]campaign.AppVersion, error)
 		if c.rule(a.AppID) == nil && c.macRule(a.AppID) == nil {
 			continue
 		}
-		cur, ok := best[a.AppID]
-		if !ok {
-			best[a.AppID] = a.Version
-			continue
-		}
-		if n, err := version.CompareDotted(a.Version, cur); (err == nil && n > 0) || (err != nil && a.Version > cur) {
+		// thirdparty.CompareVersions: uma ordem (antes, número e texto misturados: a escolhida
+		// dependia da ordem das aprovações).
+		if cur, ok := best[a.AppID]; !ok || thirdparty.CompareVersions(a.Version, cur) > 0 {
 			best[a.AppID] = a.Version
 		}
 	}

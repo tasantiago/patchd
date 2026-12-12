@@ -17,8 +17,8 @@ import (
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpinstall"
-	"github.com/tasantiago/patchd/internal/version"
 )
 
 // Atualização de programas de terceiros pela página da máquina (Aula 14.6): o cartão
@@ -112,8 +112,8 @@ func (a *api) tpPlanMac(ctx context.Context, inv protocol.InventoryReport) ([]tp
 	approved, newest := map[string]bool{}, map[string]string{}
 	for _, ap := range approvals {
 		approved[store.TPApprovalKey(ap.AppID, ap.Version)] = true
-		cur, ok := newest[ap.AppID]
-		if n, err := version.CompareDotted(ap.Version, cur); !ok || err == nil && n > 0 {
+		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
+		if cur, ok := newest[ap.AppID]; !ok || thirdparty.CompareVersions(ap.Version, cur) > 0 {
 			newest[ap.AppID] = ap.Version
 		}
 	}
