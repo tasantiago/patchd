@@ -135,6 +135,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `0441f8f` | B5ah | **Mensagens de erro com caractere quebrado:** as mensagens longas dos comandos que o agente roda (e o resumo da atualização no Linux) eram cortadas no meio de um acento e apareciam com "�". Agora o corte respeita o caractere |
 | `71aa509` | B5ai | **Privacidade nas sugestões de programa (Mac e Linux):** lá a conta não tem domínio, então duas pessoas chamadas "ana" em computadores diferentes viam as sugestões uma da outra e dividiam o limite. Agora a conta sem domínio vale só no próprio computador; a conta de domínio continua valendo em todos. Era bug meu, da funcionalidade nova de ontem |
 | `070043d` | B5aj | **Sugestão recusada por texto colado de planilha:** o tab do Excel fazia a Central recusar o texto com "caractere de controle". Agora vira espaço |
+| `7d9033c` | B5ak | **Corrigi um erro meu de mais cedo (B5ae):** um lote de desempenho com mais de 24 horas de amostras, todas boas, fazia o check-in falhar. Pego relendo o próprio código, antes de chegar em produção; o teste novo garante |
 
 ### Decisões que ficaram para você (desta noite)
 
