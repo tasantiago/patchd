@@ -48,8 +48,10 @@ func (s *Sampler) Sample(ctx context.Context, at time.Time, disks []protocol.Dis
 	if err != nil {
 		return out, err
 	}
-	if !cur.direct && !s.has {
-		// Primeira medida: um segundo de janela, para não esperar o próximo minuto.
+	if !cur.direct && (!s.has || cur.total <= s.prev.total || cur.busy < s.prev.busy) {
+		// Primeira medida: um segundo de janela, para não esperar o próximo minuto. O mesmo
+		// quando o contador voltou (o iowait do Linux às vezes diminui; contador reiniciado):
+		// a diferença com a leitura anterior não mede nada, e a amostra sairia com 0% falso.
 		s.prev, s.has = cur, true
 		if err := s.sleep(ctx, time.Second); err != nil {
 			return out, err

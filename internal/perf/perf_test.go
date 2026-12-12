@@ -68,3 +68,24 @@ func TestSample(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// O contador que volta (iowait do Linux que diminui, contador reiniciado) não vira 0% falso
+// (B9f): o medidor mede de novo numa janela de um segundo.
+func TestSampleContadorQueVolta(t *testing.T) {
+	leituras := []cpuTimes{{busy: 100, total: 1000}, {busy: 150, total: 1100}, {busy: 140, total: 1090}, {busy: 220, total: 1190}}
+	i := 0
+	dormiu := 0
+	s := &Sampler{
+		readCPU: func(context.Context) (cpuTimes, error) { c := leituras[i]; i++; return c, nil },
+		readMem: func(context.Context) (float64, error) { return 10, nil },
+		sleep:   func(context.Context, time.Duration) error { dormiu++; return nil },
+	}
+	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	if p, err := s.Sample(context.Background(), at, nil); err != nil || p.CPU != 50 {
+		t.Fatalf("primeira: %+v %v", p, err)
+	}
+	p, err := s.Sample(context.Background(), at.Add(time.Minute), nil)
+	if err != nil || p.CPU != 80 || dormiu != 2 || i != 4 {
+		t.Fatalf("contador que voltou: CPU %v (queria 80, não 0), esperas %d, leituras %d, %v", p.CPU, dormiu, i, err)
+	}
+}
