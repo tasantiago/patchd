@@ -1,4 +1,4 @@
-# Relatório da manhã — trabalho autônomo de 10 e 11/12/2026
+# Relatório da manhã — trabalho autônomo de 10/12 a 14/12/2026
 
 Tudo está no branch **`autonomo-2026-12-10`**. Nada foi para o `main` e nada foi publicado: sem
 release, sem deploy, sem mexer em `.env` e sem apagar arquivo. O servidor só recebe estas
@@ -112,6 +112,19 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
      (B5an), fuzz do estado, do desempenho, do CSV do patrimônio, da janela de manutenção e dos
      alertas de desempenho (B5am, B5ao, B5ap, B5av); os 37 fuzz do repositório por 90 s cada;
      detector de corrida na suíte inteira: nenhuma.
+7. **Dashboards ao vivo (o seu pedido de 12/12, linhas D1 a D9):** a página nova
+   **Monitoramento › Ao vivo** (`/painel/ao-vivo`) mostra o parque agora em mostradores tipo
+   gauge (online agora, em dia, CPU e memória médias, disco crítico), números (jobs, alertas,
+   Tela remota, pedidos), gráficos da última hora e das últimas 24 h, as 10 máquinas com mais
+   CPU e com menos disco, a grade **Por prédio** (online e em dia de cada prédio do
+   patrimônio) e, para o admin, a saúde do servidor. Tudo desenhado no servidor em SVG, sem
+   JavaScript e sem biblioteca de fora (a CSP do painel continua a mesma): a página se
+   recarrega sozinha a cada 15, 30 ou 60 s, ou fica pausada. `?tv=1` é o **modo TV**, sem o
+   menu, para uma tela da equipe. **Personalizar** esconde os blocos que a conta não quer ver.
+   Com várias TVs abertas, o banco vê no máximo uma leitura a cada 10 s; medida com 2.000
+   máquinas, 120 mil amostras, 50 mil jobs e 40 prédios: 0,17 s. Conferida no Chromium em
+   390 e 1280 px (sem rolagem lateral, com nomes de 255 caracteres) e nas checagens de
+   acessibilidade, nos temas claro e escuro.
 
 Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
 análise; os testes ficaram no repositório e rodam com a suíte.
