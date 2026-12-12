@@ -76,10 +76,10 @@ func CleanSuggestion(name, detail string) (string, string) {
 
 // CleanText prepara um texto de várias linhas (o detalhe da sugestão, a resposta da TI): sem
 // espaço nas pontas, e as quebras do Windows (o formulário manda CRLF) e o CR solto (texto
-// colado de outro sistema) viram LF. Sem isso, o CR sobrava e a conferência recusava o texto
-// por "caractere de controle".
+// colado de outro sistema) viram LF, e o tab (texto colado de uma planilha) vira espaço. Sem
+// isso, o CR e o tab sobravam e a conferência recusava o texto por "caractere de controle".
 func CleanText(s string) string {
-	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"))
+	return strings.TrimSpace(strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", " ").Replace(s))
 }
 
 // CheckSuggestionText confere um texto da sugestão (o nome, o detalhe ou a resposta da TI):

@@ -38,3 +38,18 @@ func TestTextoDaSugestao(t *testing.T) {
 		t.Error("abertas")
 	}
 }
+
+// Texto colado de uma planilha ou de uma página vem com tab: a conferência recusava o detalhe
+// (e a resposta da TI) por "caractere de controle", sem dizer qual. O tab vira espaço.
+func TestTabColadoNoTexto(t *testing.T) {
+	_, d := CleanSuggestion("Editor", "Coluna A\tColuna B\r\n\tsegunda linha\t")
+	if d != "Coluna A Coluna B\n segunda linha" {
+		t.Errorf("detalhe limpo: %q", d)
+	}
+	if err := CheckSuggestionText(d, 0, MaxSuggestionDetail, true); err != nil {
+		t.Errorf("detalhe com tab colado recusado: %v", err)
+	}
+	if n := CleanText("\tVamos avaliar\ta licença.\t"); n != "Vamos avaliar a licença." {
+		t.Errorf("resposta limpa: %q", n)
+	}
+}
