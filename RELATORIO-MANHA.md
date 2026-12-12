@@ -193,6 +193,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `a9fd939` | D4 | **Modo TV e conferência no navegador:** `/painel/ao-vivo?tv=1` mostra a página sem o menu, para uma tela da equipe. As fotos no Chromium acharam dois defeitos de desenho (o eixo das contagens e o gráfico de barras esticado), corrigidos; a página passou nos testes de layout e acessibilidade (temas claro e escuro, celular e desktop) |
 | `a3e94cb` | D5 | **Ao vivo sem pesar no banco:** com várias TVs e abas recarregando, a leitura vale por 10 segundos para todas. Medido com 2.000 máquinas: 0,15 s por leitura |
 | `77b825f` | D6 | **Ao vivo: onde agir agora:** as 10 máquinas com mais CPU e as 10 com menos disco livre neste momento, com o nome e o link para o desempenho de cada uma; e os gráficos legíveis no celular |
+| `65951cf` | D7 | **Ao vivo: o servidor:** para o admin, mostradores da CPU e da memória do patchd, das conexões do banco e do disco, do último minuto medido |
 
 ### Decisões que ficaram para você (desta noite)
 
