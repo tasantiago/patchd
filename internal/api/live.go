@@ -26,12 +26,38 @@ import (
 // liveEvery: os intervalos de recarga oferecidos (segundos); o padrão é o do meio.
 var liveEvery = []int{15, 30, 60}
 
-const (
-	liveSeen      = 5 * time.Minute  // "online agora": falou nos últimos 5 minutos
-	liveLatest    = 10 * time.Minute // as amostras que valem para as médias e o disco
-	liveSeriesWin = time.Hour
-	liveJobsWin   = 24 * time.Hour
-)
+const liveJobsWin = 24 * time.Hour
+
+// liveWindow: o "agora" do Ao vivo (B9g). O agente mede a cada minuto, mas só manda no
+// check-in: a cada PATCHD_CHECKIN_MINUTES (padrão dos agentes: 1 hora), com ±10% de sorteio, ou
+// antes, por mudança (docs/monitoramento.md, M1). Uma máquina ligada falou dentro do intervalo
+// (com a folga do sorteio e 5 minutos), e a amostra mais recente dela é desse prazo. Uma janela
+// de minutos contaria só as que fizeram check-in há pouco (umas 8% com o intervalo de 1 hora).
+func liveWindow(checkinMinutes int) time.Duration {
+	if checkinMinutes <= 0 {
+		checkinMinutes = 60
+	}
+	return time.Duration(checkinMinutes)*time.Minute*11/10 + 5*time.Minute
+}
+
+// liveSeriesWin: o período dos gráficos por minuto: o dobro do "agora", em horas inteiras, de 1
+// a 6 (com o check-in de hora em hora, 3 horas: a parte de trás já está completa).
+func liveSeriesWin(window time.Duration) time.Duration {
+	h := (2*window + time.Hour - 1) / time.Hour
+	return min(max(h, 1), 6) * time.Hour
+}
+
+// liveSpan: a duração do "agora" em palavras ("1 h 11 min", "10 min").
+func liveSpan(d time.Duration) string {
+	m := int(d.Round(time.Minute) / time.Minute)
+	switch {
+	case m < 60:
+		return strconv.Itoa(m) + " min"
+	case m%60 == 0:
+		return strconv.Itoa(m/60) + " h"
+	}
+	return fmt.Sprintf("%d h %d min", m/60, m%60)
+}
 
 // liveTopRow: uma linha das listas "onde agir agora".
 type liveTopRow struct {
@@ -140,7 +166,7 @@ func liveTops(latest []store.LiveLatest, names map[string]string, diskLimit floa
 type liveBuilding struct {
 	ID            int64
 	Name          string
-	Total, Online int // máquinas localizadas no prédio; as que falaram nos últimos 5 min
+	Total, Online int // máquinas localizadas no prédio; as que falaram dentro do "agora" (liveWindow)
 	CompOK, CompN int // em dia e avaliadas (sem a conformidade: zero e zero)
 }
 
@@ -157,7 +183,7 @@ type liveBuildingView struct {
 // liveBuildings: as contas por prédio. Só lê o parque localizado quando há prédio no
 // patrimônio atual (sem patrimônio, nada a mostrar e nenhuma leitura a mais). comp: o estado de
 // conformidade por máquina (nil: sem conformidade). As máquinas sem prédio voltam em unlocated.
-func (a *api) liveBuildings(ctx context.Context, now time.Time, comp map[string]string) (out []liveBuilding, unlocated int, err error) {
+func (a *api) liveBuildings(ctx context.Context, now time.Time, window time.Duration, comp map[string]string) (out []liveBuilding, unlocated int, err error) {
 	bs, err := a.store.Buildings(ctx)
 	if err != nil {
 		return nil, 0, err
@@ -186,7 +212,7 @@ func (a *api) liveBuildings(ctx context.Context, now time.Time, comp map[string]
 			by[id] = b
 		}
 		b.Total++
-		if !e.LastSeen.IsZero() && !e.LastSeen.Before(now.Add(-liveSeen)) {
+		if !e.LastSeen.IsZero() && !e.LastSeen.Before(now.Add(-window)) {
 			b.Online++
 		}
 		if st, ok := comp[e.ID]; ok {
@@ -264,6 +290,7 @@ type liveView struct {
 	Server        []gauge // a saúde do servidor (só o admin; vazio sem o monitor ou sem minuto medido)
 	ServerAt      string  // o minuto medido
 	Issues        []string
+	SeriesNote    string          // os gráficos por minuto se completam com os check-ins
 	Show          map[string]bool // os blocos que a conta escolheu ver (live_preferences.go)
 	Blocks        []liveBlock     // as opções do Personalizar (as do admin só para o admin)
 	AnyShown      bool
@@ -340,6 +367,7 @@ func (a *api) liveRead(ctx context.Context, now time.Time) liveData {
 
 // liveData: o que a página mostra, lido de uma vez.
 type liveData struct {
+	window        time.Duration // o "agora" desta leitura (liveWindow)
 	fleet         store.LiveFleet
 	fleetOK       bool
 	series        []store.LivePerfPoint
@@ -363,20 +391,20 @@ type liveData struct {
 }
 
 func (a *api) readLive(ctx context.Context, now time.Time) liveData {
-	var d liveData
+	d := liveData{window: liveWindow(a.checkinMinutes())}
 	fail := func(area string, err error) {
 		d.issues = append(d.issues, area+": dados indisponíveis nesta leitura.")
 		a.logger.Error("ao vivo: consulta indisponível", "area", area, "error", err)
 	}
 	var err error
-	if d.fleet, err = a.store.LiveFleet(ctx, now); err != nil {
+	if d.fleet, err = a.store.LiveFleet(ctx, now, d.window); err != nil {
 		fail("Parque", err)
 	} else {
 		d.fleetOK = true
 	}
-	if d.series, err = a.store.LivePerfSeries(ctx, now.Add(-liveSeriesWin)); err != nil {
+	if d.series, err = a.store.LivePerfSeries(ctx, now.Add(-liveSeriesWin(d.window))); err != nil {
 		fail("Desempenho", err)
-	} else if d.latest, err = a.store.LivePerfLatest(ctx, now.Add(-liveLatest)); err != nil {
+	} else if d.latest, err = a.store.LivePerfLatest(ctx, now.Add(-d.window)); err != nil {
 		fail("Desempenho", err)
 	} else {
 		d.perfOK = true
@@ -425,7 +453,7 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 			}
 		}
 	}
-	if d.buildings, d.unlocated, err = a.liveBuildings(ctx, now, comp); err != nil {
+	if d.buildings, d.unlocated, err = a.liveBuildings(ctx, now, d.window, comp); err != nil {
 		fail("Prédios", err)
 	}
 	return d
@@ -440,7 +468,8 @@ func livePct(n, total int) float64 {
 
 // liveGauges: os mostradores.
 func liveGauges(d liveData, diskLimit float64) []gauge {
-	online := livePct(d.fleet.Seen5m, d.fleet.Total)
+	online := livePct(d.fleet.SeenNow, d.fleet.Total)
+	w := liveSpan(d.window)
 	comp := livePct(d.compOK, d.compN)
 	cpu := store.LiveAvg(d.latest, func(l store.LiveLatest) float64 { return l.CPU })
 	mem := store.LiveAvg(d.latest, func(l store.LiveLatest) float64 { return l.Mem })
@@ -456,13 +485,13 @@ func liveGauges(d liveData, diskLimit float64) []gauge {
 	disk := livePct(critical, withDisk)
 	g := []gauge{
 		newGauge("Online agora", online, d.fleetOK && d.fleet.Total > 0, pctLabel(online),
-			fmt.Sprintf("%d de %d falaram nos últimos 5 min", d.fleet.Seen5m, d.fleet.Total), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
+			fmt.Sprintf("%d de %d falaram nos últimos %s (o intervalo de check-in)", d.fleet.SeenNow, d.fleet.Total, w), gaugeBands{Ok: 80, Warn: 50, HigherBetter: true}),
 		newGauge("Em dia", comp, d.compKnown && d.compN > 0, pctLabel(comp),
 			fmt.Sprintf("%d de %d equipamentos avaliados", d.compOK, d.compN), gaugeBands{Ok: 90, Warn: 70, HigherBetter: true}),
 		newGauge("CPU média", cpu, d.perfOK && len(d.latest) > 0, pctLabel(cpu),
-			fmt.Sprintf("de %d máquinas, últimos 10 min", len(d.latest)), gaugeBands{Ok: 60, Warn: 85}),
+			fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w), gaugeBands{Ok: 60, Warn: 85}),
 		newGauge("Memória média", mem, d.perfOK && len(d.latest) > 0, pctLabel(mem),
-			fmt.Sprintf("de %d máquinas, últimos 10 min", len(d.latest)), gaugeBands{Ok: 70, Warn: 90}),
+			fmt.Sprintf("de %d máquinas, a medida mais recente de cada (até %s)", len(d.latest), w), gaugeBands{Ok: 70, Warn: 90}),
 		newGauge("Disco crítico", disk, d.perfOK && withDisk > 0, strconv.Itoa(critical),
 			fmt.Sprintf("máquinas com um volume abaixo de %s livre, de %d", pctLabel(diskLimit), withDisk), gaugeBands{Ok: 5, Warn: 15}),
 	}
@@ -539,9 +568,11 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 		{Label: "Aguardando a TI", Value: liveCount(d.waiting, d.waitingOK), Sub: "pedidos do autoatendimento", Href: "/painel/autoatendimento#aprovacao", Color: "v-laranja"},
 	}
 	loc := a.panelLocation()
-	from := now.Add(-liveSeriesWin)
+	from := now.Add(-liveSeriesWin(d.window))
 	v.Machines = liveMachinesChart(d.series, d.fleet.Total, from, now, loc)
 	v.Perf = livePerfChart(d.series, from, now, loc)
+	v.SeriesNote = fmt.Sprintf("As máquinas medem a cada minuto e mandam as medidas no check-in (a cada %s, ou antes quando algo muda): os minutos mais recentes vão sendo preenchidos.",
+		liveSpan(time.Duration(cmp.Or(a.checkinMinutes(), 60))*time.Minute))
 	v.Jobs = liveJobsChart(d.jobs, now, loc)
 	a.render(w, r, http.StatusOK, livePageName(v.TV), v)
 }
@@ -568,15 +599,15 @@ var liveTemplates = `
 {{if .Issues}}<div class="aviso atencao" role="status"><strong>Parte dos dados não veio nesta leitura</strong><ul>{{range .Issues}}<li>{{.}}</li>{{end}}</ul><span>O que faltou aparece como —, sem assumir zero.</span></div>{{end}}
 {{if .Shows "mostradores"}}<div class="card"><div class="aovivo-gauges">{{range .Gauges}}{{template "gauge" .}}{{end}}</div></div>{{end}}
 {{if .Shows "numeros"}}<ul class="kpis aovivo-kpis">{{range .KPIs}}<li><a class="kpi" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{.Color}}">{{.Value}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>{{end}}
-{{if .Shows "graficos"}}<div class="aovivo-grade">
-{{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
-{{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
+{{if .Shows "graficos"}}<p class="muted aovivo-nota">{{.SeriesNote}}</p><div class="aovivo-grade">
+{{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra no período.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
+{{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra no período.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 </div>{{end}}
 {{if and .Buildings (.Shows "predios")}}<section class="card"><div class="card-cab"><h2>Por prédio</h2><a href="/painel/implantacao">implantação por prédio</a></div><p class="muted">Os prédios do patrimônio, os de pior situação primeiro.</p><div class="aovivo-predios">{{range .Buildings}}<article class="aovivo-predio"><h3><a href="{{.Href}}">{{.Name}}</a></h3><div class="aovivo-predio-g">{{template "gauge" .Online}}{{template "gauge" .Comp}}</div></article>{{end}}</div>{{if .BuildingsMore}}<p class="muted">Mais {{.BuildingsMore}} prédio(s), em situação melhor que os acima: <a href="/painel/implantacao">ver todos na Implantação</a>.</p>{{end}}{{if .Unlocated}}<p class="muted">{{.Unlocated}} máquina(s) sem prédio: o nome não casou com um bem do patrimônio.</p>{{end}}</section>{{end}}
 {{if and .Server (.Shows "servidor")}}<section class="card"><div class="card-cab"><h2>O servidor</h2><span class="muted">medido em {{.ServerAt}} · <a href="/painel/configuracao?aba=saude">saúde do servidor</a></span></div><div class="aovivo-gauges aovivo-servidor">{{range .Server}}{{template "gauge" .}}{{end}}</div></section>{{end}}
 {{if and .TopCPU (.Shows "listas")}}<div class="aovivo-grade">
 <section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
-<section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
+<section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas medidas mais recentes.</p>{{end}}</section>
 </div>{{end}}
 {{if and .Alerts (.Shows "alertas")}}<section class="card"><div class="card-cab"><h2>Alertas abertos agora</h2><a href="/painel/alertas">todos os alertas</a></div><div class="tabela"><table><thead><tr><th>Máquina</th><th>Medida</th><th class="num">Agora</th><th>Aberto</th><th>Situação</th></tr></thead><tbody>{{range .Alerts}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Label}}</td><td class="num">{{.Value}}</td><td class="nowrap">{{.Since}}</td><td>{{if .Acked}}<span class="nivel-atencao">reconhecido</span>{{else}}<span class="nivel-erro">aberto</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{if .AlertsMore}}<p class="muted">e mais {{.AlertsMore}} aberto(s): <a href="/painel/alertas">ver todos</a>.</p>{{end}}</section>{{end}}
 {{if and .Finished (.Shows "terminados")}}<section class="card"><div class="card-cab"><h2>Acabaram de terminar</h2><span class="muted">jobs dos últimos 30 minutos · <a href="/painel/jobs">todos os jobs</a></span></div><div class="tabela"><table><thead><tr><th>Máquina</th><th>Job</th><th>Estado</th><th>Quando</th></tr></thead><tbody>{{range .Finished}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Type}}</td><td><span class="nivel-{{.Level}}">{{.State}}</span></td><td class="nowrap">{{.When}}</td></tr>{{end}}</tbody></table></div></section>{{end}}

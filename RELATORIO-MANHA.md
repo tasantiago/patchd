@@ -221,6 +221,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `6344f6f` | D10 | **Ao vivo: alertas abertos agora:** os 10 alertas de desempenho abertos mais novos, com a máquina, a medida, o valor e há quanto tempo. De quebra, corrigi o Personalizar (D9): bloco novo nascia escondido para quem já tinha personalizado |
 | `97d6c3e` | D11 | **Ao vivo: acabaram de terminar:** os 10 jobs encerrados mais recentes da última meia hora (máquina, tipo, estado, quando), para acompanhar uma campanha rodando |
 | `b232a23` | D12 | **Máquina ao vivo:** a aba Desempenho de cada máquina ganhou mostradores do agora (CPU, memória e o volume mais cheio) e o "atualizar sozinha", a cada minuto |
+| `eaebd25` | B9g | **Erro meu nos dashboards, corrigido:** o Ao vivo contava como "online" quem falou nos últimos 5 minutos e usava medidas de 10 minutos, mas o agente só manda as medidas no check-in (de hora em hora, por padrão). Com isso, o "online agora" mostraria uns 8% das máquinas ligadas. Agora o "agora" é o intervalo de check-in configurado (com folga), e os gráficos avisam que os minutos recentes vão sendo preenchidos |
 
 ### Decisões que ficaram para você (desta noite)
 

@@ -16,9 +16,9 @@ type contaLeituras struct {
 	n atomic.Int32
 }
 
-func (c *contaLeituras) LiveFleet(ctx context.Context, now time.Time) (store.LiveFleet, error) {
+func (c *contaLeituras) LiveFleet(ctx context.Context, now time.Time, window time.Duration) (store.LiveFleet, error) {
 	c.n.Add(1)
-	return c.Memory.LiveFleet(ctx, now)
+	return c.Memory.LiveFleet(ctx, now, window)
 }
 
 // Com a cópia ligada, várias telas recarregando dentro de 10 s fazem uma leitura só (inclusive

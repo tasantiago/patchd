@@ -14,12 +14,12 @@ import (
 // índice (perf_samples.at, jobs.created_at) ou sobre a tabela de máquinas (uma linha por
 // máquina); a página guarda o resultado por alguns segundos (D5).
 
-// LiveFleet: as máquinas do parque (sem as aposentadas) e quantas falaram há pouco; os jobs
-// em aberto.
+// LiveFleet: as máquinas do parque (sem as aposentadas) e quantas falaram dentro da janela do
+// "agora" (o intervalo de check-in, com folga: quem decide é o painel); os jobs em aberto.
 type LiveFleet struct {
-	Total, Seen5m, Seen1h int
-	JobsRunning           int // entregues, ainda sem resultado
-	JobsPending           int // esperando a entrega
+	Total, SeenNow int
+	JobsRunning    int // entregues, ainda sem resultado
+	JobsPending    int // esperando a entrega
 }
 
 // LivePerfPoint: um minuto do parque: quantas máquinas mandaram amostra e as médias.
@@ -49,15 +49,14 @@ type LiveJobsHour struct {
 // (o índice jobs_created_idx; nenhum job vive mais que isso).
 const liveJobWindow = 7 * 24 * time.Hour
 
-func (p *Postgres) LiveFleet(ctx context.Context, now time.Time) (LiveFleet, error) {
+func (p *Postgres) LiveFleet(ctx context.Context, now time.Time, window time.Duration) (LiveFleet, error) {
 	var f LiveFleet
 	err := p.pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE retired_at IS NULL),
 		       count(*) FILTER (WHERE retired_at IS NULL AND last_seen_at >= $1),
-		       count(*) FILTER (WHERE retired_at IS NULL AND last_seen_at >= $2),
 		       (SELECT count(*) FROM jobs WHERE state = 'entregue'),
 		       (SELECT count(*) FROM jobs WHERE state = 'pendente')
-		FROM machines`, now.Add(-5*time.Minute), now.Add(-time.Hour)).Scan(&f.Total, &f.Seen5m, &f.Seen1h, &f.JobsRunning, &f.JobsPending)
+		FROM machines`, now.Add(-window)).Scan(&f.Total, &f.SeenNow, &f.JobsRunning, &f.JobsPending)
 	return f, err
 }
 
@@ -152,7 +151,7 @@ func (p *Postgres) LiveJobsFinished(ctx context.Context, since time.Time, limit 
 
 // Memória.
 
-func (m *Memory) LiveFleet(ctx context.Context, now time.Time) (LiveFleet, error) {
+func (m *Memory) LiveFleet(ctx context.Context, now time.Time, window time.Duration) (LiveFleet, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var f LiveFleet
@@ -161,11 +160,8 @@ func (m *Memory) LiveFleet(ctx context.Context, now time.Time) (LiveFleet, error
 			continue
 		}
 		f.Total++
-		if !mm.lastSeenAt.Before(now.Add(-5 * time.Minute)) {
-			f.Seen5m++
-		}
-		if !mm.lastSeenAt.Before(now.Add(-time.Hour)) {
-			f.Seen1h++
+		if !mm.lastSeenAt.Before(now.Add(-window)) {
+			f.SeenNow++
 		}
 	}
 	for _, j := range m.jobs {

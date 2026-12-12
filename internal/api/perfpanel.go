@@ -240,14 +240,11 @@ type perfCard struct {
 	Hourly   bool // a curva é a média por hora
 	Alerts   []perfAlertRow
 	Policy   string
-	// D12: os mostradores do agora (da amostra dos últimos perfNowFresh) e a recarga sozinha.
+	// D12: os mostradores da medida mais recente (até liveWindow: B9g) e a recarga sozinha.
 	Gauges             []gauge
 	Live               bool   // a aba se recarrega sozinha (?ao-vivo=1)
 	LiveHref, StopHref string // ligar e parar a recarga, no período de agora
 }
-
-// perfNowFresh: até quando a amostra mais recente vale como "agora" (como no Ao vivo).
-const perfNowFresh = liveLatest
 
 // perfLiveEvery: o intervalo da recarga sozinha da aba (o agente manda a cada minuto).
 const perfLiveEvery = 60
@@ -256,8 +253,8 @@ const perfLiveEvery = 60
 // alertas (atenção a partir de 15 pontos antes do limite; no limite, crítico).
 func perfNowGauges(s protocol.PerfSample, p protocol.MonitorPolicy) []gauge {
 	g := []gauge{
-		newGauge("CPU agora", s.CPU, true, pctLabel(s.CPU), fmt.Sprintf("alerta acima de %s", pctLabel(p.CPUPct)), gaugeBands{Ok: p.CPUPct - 15, Warn: p.CPUPct}),
-		newGauge("Memória agora", s.Mem, true, pctLabel(s.Mem), fmt.Sprintf("alerta acima de %s", pctLabel(p.MemPct)), gaugeBands{Ok: p.MemPct - 15, Warn: p.MemPct}),
+		newGauge("CPU", s.CPU, true, pctLabel(s.CPU), fmt.Sprintf("alerta acima de %s", pctLabel(p.CPUPct)), gaugeBands{Ok: p.CPUPct - 15, Warn: p.CPUPct}),
+		newGauge("Memória", s.Mem, true, pctLabel(s.Mem), fmt.Sprintf("alerta acima de %s", pctLabel(p.MemPct)), gaugeBands{Ok: p.MemPct - 15, Warn: p.MemPct}),
 	}
 	worst, free := "", 101.0
 	for m, v := range s.Disks {
@@ -338,7 +335,7 @@ func (a *api) perfView(r *http.Request, id string, admin bool) (*perfCard, error
 	c.LiveHref, c.StopHref = tab+"&ao-vivo=1", tab
 	if len(recent) > 0 {
 		last := recent[len(recent)-1]
-		if now.Sub(last.At) <= perfNowFresh {
+		if now.Sub(last.At) <= liveWindow(a.checkinMinutes()) {
 			c.Gauges = perfNowGauges(last, p)
 		}
 		c.Has = true

@@ -42,10 +42,10 @@ func TestPaginaAoVivo(t *testing.T) {
 	b := r.Body.String()
 	for _, quer := range []string{
 		`<meta http-equiv="refresh" content="30">`, `aria-current="true">a cada 30 s</a>`,
-		`aria-label="Online agora: 100% (3 de 3 falaram nos últimos 5 min)"`, `aria-label="CPU média: 40% (de 1 máquinas, últimos 10 min)"`,
+		`aria-label="Online agora: 100% (3 de 3 falaram nos últimos 1 h 11 min (o intervalo de check-in))"`, `aria-label="CPU média: 40% (de 1 máquinas, a medida mais recente de cada (até 1 h 11 min))"`,
 		`class="gauge g-critico"`,                                  // disco: a única máquina com 5% livre (o limite é 10%)
 		`aria-label="Em dia: 33% (1 de 3 equipamentos avaliados)"`, // a conformidade falsa do ambiente de teste
-		"Máquinas mandando dados, por minuto", "CPU e memória médias do parque", `class="lc-linha s1"`,
+		"Máquinas com medida, por minuto (últimas 3 h)", "os minutos mais recentes vão sendo preenchidos", "CPU e memória médias do parque", `class="lc-linha s1"`,
 		"Jobs terminados por hora", "Nenhum job terminou nas últimas 24 horas.",
 		`<span class="kpi-rot">Alertas abertos</span>`, `href="/painel/inventario/acesso-remoto"`,
 		"CPU mais alta agora", "Menos disco livre agora", `href="/painel/maquinas/` + m.MachineID + `?aba=desempenho"`, "5% livre",
@@ -185,7 +185,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 			t.Errorf("página personalizada sem %q", quer)
 		}
 	}
-	for _, nao := range []string{`class="kpi-rot"`, "Máquinas mandando dados", "CPU mais alta agora", `value="servidor"`} {
+	for _, nao := range []string{`class="kpi-rot"`, "Máquinas com medida", "CPU mais alta agora", `value="servidor"`} {
 		if strings.Contains(b, nao) {
 			t.Errorf("página personalizada com %q", nao)
 		}
@@ -304,8 +304,8 @@ func TestPaginaAoVivoJobsTerminados(t *testing.T) {
 	}
 }
 
-// D12: a aba Desempenho da máquina mostra os mostradores do agora (a amostra dos últimos 10
-// min) e oferece a recarga sozinha (meta refresh de 60 s, com "parar"); sem amostra recente, só
+// D12: a aba Desempenho da máquina mostra os mostradores da medida mais recente (até o
+// intervalo de check-in, B9g) e oferece a recarga sozinha (meta refresh de 60 s, com "parar"); sem amostra recente, só
 // o aviso.
 func TestAbaDesempenhoAgora(t *testing.T) {
 	ctx := context.Background()
@@ -319,7 +319,7 @@ func TestAbaDesempenhoAgora(t *testing.T) {
 	if _, err := st.SaveInventory(ctx, velha, protocol.InventoryReport{SchemaVersion: 1, Hash: "h-velha", OS: protocol.OSInfo{Hostname: "vm-velha"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SavePerf(ctx, velha, []protocol.PerfSample{{At: agora.Add(-30 * time.Minute), CPU: 1, Mem: 1}}, protocol.DefaultMonitorPolicy, agora); err != nil {
+	if _, err := st.SavePerf(ctx, velha, []protocol.PerfSample{{At: agora.Add(-2 * time.Hour), CPU: 1, Mem: 1}}, protocol.DefaultMonitorPolicy, agora); err != nil {
 		t.Fatal(err)
 	}
 	aba := "/painel/maquinas/" + recente + "?aba=desempenho"
@@ -328,7 +328,7 @@ func TestAbaDesempenhoAgora(t *testing.T) {
 	if r.Code != http.StatusOK {
 		t.Fatalf("aba: %d", r.Code)
 	}
-	for _, quer := range []string{`aria-label="CPU agora: 42%`, `aria-label="Memória agora: 95%`, `aria-label="Disco mais cheio: 96%`,
+	for _, quer := range []string{`aria-label="CPU: 42%`, `aria-label="Memória: 95%`, `aria-label="Disco mais cheio: 96%`,
 		"D: ocupado (4% livre)", `href="` + strings.ReplaceAll(aba, "?", "?") + `&amp;periodo=24h&amp;ao-vivo=1">atualizar sozinha</a>`} {
 		if !strings.Contains(b, quer) {
 			t.Errorf("aba sem %q", quer)
@@ -346,7 +346,7 @@ func TestAbaDesempenhoAgora(t *testing.T) {
 	if rv.Code != http.StatusOK {
 		t.Fatalf("aba da máquina com amostra velha: %d", rv.Code)
 	}
-	if strings.Contains(b, `aria-label="CPU agora`) || !strings.Contains(b, "sem mostradores do agora") {
+	if strings.Contains(b, `aria-label="CPU:`) || !strings.Contains(b, "sem mostradores") {
 		t.Error("amostra velha mostrada como agora, ou sem o aviso")
 	}
 }
