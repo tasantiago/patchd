@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -152,5 +154,34 @@ func TestAvisoDaRespostaASugestao(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("a resposta da TI não virou aviso")
+	}
+}
+
+// O balão do Windows guarda 255 unidades UTF-16 do texto (63 do título) e corta o resto sem
+// aviso, às vezes no meio de um emoji. Com o nome da sugestão (até 100) e a resposta da TI (até
+// 400), o fim da resposta sumia no meio da palavra. Agora o texto chega cortado com "…", sem
+// partir caractere, e a resposta numa linha só (inteira, ela está na Central).
+func TestBalaoDaRespostaCabeNoWindows(t *testing.T) {
+	nota := strings.Repeat("Já temos um editor parecido na loja.\n", 10) + "😀😀😀"
+	sg := protocol.SelfServiceSuggestionView{ID: 1, Name: strings.Repeat("Programa ", 11), State: protocol.SuggestionRefused, Note: nota}
+	title, text := noticeText(Notice{Done: []string{suggestionNotice(sg)}})
+	if n := len(utf16.Encode([]rune(text))); n > balloonText {
+		t.Errorf("texto com %d unidades UTF-16 (máximo %d)", n, balloonText)
+	}
+	if !strings.HasSuffix(text, "…") || !utf8.ValidString(text) || strings.Contains(text, "\n") {
+		t.Errorf("texto: %q", text)
+	}
+	if n := len(utf16.Encode([]rune(title))); n > balloonTitle {
+		t.Errorf("título com %d unidades", n)
+	}
+	// Curto, fica inteiro.
+	sg.Note = "Já temos outro editor."
+	if _, text := noticeText(Notice{Done: []string{suggestionNotice(sg)}}); !strings.HasSuffix(text, "(Já temos outro editor.).") {
+		t.Errorf("curto: %q", text)
+	}
+	// Emoji (duas unidades UTF-16) bem no limite não é partido.
+	s := clipBalloon(strings.Repeat("a", balloonText-2)+"😀😀", balloonText)
+	if !utf8.ValidString(s) || len(utf16.Encode([]rune(s))) > balloonText || !strings.HasSuffix(s, "a…") {
+		t.Errorf("emoji no limite: %q", s[len(s)-8:])
 	}
 }

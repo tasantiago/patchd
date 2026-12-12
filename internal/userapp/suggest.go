@@ -55,6 +55,7 @@ func (a *App) suggestionViews(list []protocol.SelfServiceSuggestionView) []sugVi
 // suggestionNotice: a resposta da TI que mudou desde a última conferência, para o balão do ícone.
 func suggestionNotice(s protocol.SelfServiceSuggestionView) string {
 	what := "Sugestão de " + s.Name
+	s.Note = strings.Join(strings.Fields(s.Note), " ") // o balão numa linha; inteira, a resposta está na Central
 	switch s.State {
 	case protocol.SuggestionReviewing:
 		return what + ": em avaliação pela TI"

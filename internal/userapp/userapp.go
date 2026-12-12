@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -852,6 +854,39 @@ func (n Notice) Tab() string {
 // noticeText é o título e o texto do balão. O fim de um pedido vem antes: é a resposta ao
 // que o usuário acabou de pedir.
 func noticeText(n Notice) (title, text string) {
+	title, text = noticeRaw(n)
+	return clipBalloon(title, balloonTitle), clipBalloon(text, balloonText)
+}
+
+// O balão do Windows guarda até 63 unidades UTF-16 no título e 255 no texto (os campos de 64
+// e 256 do NOTIFYICONDATA, com o zero do fim) e corta o resto sem aviso.
+const (
+	balloonTitle = 63
+	balloonText  = 255
+)
+
+// clipBalloon corta s em max unidades UTF-16 sem partir caractere (o emoji ocupa duas), com
+// "…" no fim quando corta.
+func clipBalloon(s string, max int) string {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > max {
+			cut, n := s[:i], 0
+			for _, r := range cut {
+				n += utf16.RuneLen(r)
+			}
+			for n > max-1 { // a vaga do "…"
+				r, size := utf8.DecodeLastRuneInString(cut)
+				cut, n = cut[:len(cut)-size], n-utf16.RuneLen(r)
+			}
+			return strings.TrimRight(cut, " ") + "…"
+		}
+	}
+	return s
+}
+
+func noticeRaw(n Notice) (title, text string) {
 	switch {
 	case len(n.Done) == 1 && (strings.Contains(n.Done[0], "pela TI") || strings.Contains(n.Done[0], "da TI")):
 		return "Resposta da TI", n.Done[0] + "."
