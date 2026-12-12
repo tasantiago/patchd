@@ -15,8 +15,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **174** commits de trabalho (mais 104 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 70, test 39, docs 33, feat 30, perf 2.
+- **176** commits de trabalho (mais 105 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 71, test 39, docs 34, feat 30, perf 2.
 
 ## Por fase
 
@@ -249,3 +249,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `fc63f2f` | 12/12 16:31 | docs: decisões anotadas (ligar marcado, piloto Apple, teto de 500) |
 | `98278cd` | 12/12 16:40 | fix(desempenho): um volume ruim sai sozinho, sem levar a amostra (B9d) |
 | `111ab82` | 12/12 16:40 | docs: relatório final atualizado para a entrega |
+| `727d592` | 12/12 16:48 | docs: relatório final com a mesclagem da PR #30 |
+| `afaca5d` | 12/12 16:52 | fix(catalogo): teto de páginas na lista de versões do Fedora (B9e) |
