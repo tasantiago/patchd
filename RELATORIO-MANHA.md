@@ -180,6 +180,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `3d6efbf` | B5bd | **O mesmo na fila de pedidos do terminal:** com mais de 50 pedidos aguardando, dizia "50 aguardando a TI". Corrigido do mesmo jeito |
 | `a4ca747` | B5be | **O mesmo no painel:** com mais de 100 sugestões abertas, o cartão contava 100 e as mais antigas sumiam da lista sem aviso. Agora conta todas (até 500, como o menu) e avisa quantas ficaram fora |
 | `d8a6b5c` | B5bf | **E nos pedidos aguardando a TI:** com mais de 100, o cartão contava 100 e os mais antigos, justamente os perto de expirar, sumiam da lista sem aviso. Agora conta todos e avisa |
+| `4e5c44b` | B5bg | **Filtro de alertas escondendo resultados:** a página de alertas pegava os 500 mais recentes e só depois filtrava pela medida; com muitos alertas de CPU, filtrar por disco não mostrava os de disco mais antigos. Agora o filtro vai para o banco |
 
 ### Decisões que ficaram para você (desta noite)
 
