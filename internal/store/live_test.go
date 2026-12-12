@@ -17,7 +17,7 @@ type contratoAoVivo interface {
 	NextJobID(ctx context.Context) (int64, error)
 	CreateJob(ctx context.Context, j NewJob) error
 	FinishJob(ctx context.Context, id int64, state, detail string, at time.Time) (bool, error)
-	LiveFleet(ctx context.Context, now time.Time) (LiveFleet, error)
+	LiveFleet(ctx context.Context, now time.Time, window time.Duration) (LiveFleet, error)
 	LivePerfSeries(ctx context.Context, since time.Time) ([]LivePerfPoint, error)
 	LivePerfLatest(ctx context.Context, since time.Time) ([]LiveLatest, error)
 	LiveJobsPerHour(ctx context.Context, since time.Time) ([]LiveJobsHour, error)
@@ -37,8 +37,8 @@ func testarAoVivo(t *testing.T, st contratoAoVivo) {
 	if _, err := st.CheckIn(ctx, "viv-a", "v1", "", true); err != nil { // viv-a falou agora; viv-b, no inventário
 		t.Fatal(err)
 	}
-	f, err := st.LiveFleet(ctx, time.Now().UTC())
-	if err != nil || f.Total != 2 || f.Seen5m < 1 || f.Seen1h < f.Seen5m {
+	f, err := st.LiveFleet(ctx, time.Now().UTC(), 5*time.Minute)
+	if err != nil || f.Total != 2 || f.SeenNow < 1 {
 		t.Fatalf("parque: %+v %v", f, err)
 	}
 	pol := protocol.MonitorPolicy{CPUPct: 90, MemPct: 90, DiskFreePct: 10, Minutes: 10}
@@ -86,7 +86,7 @@ func testarAoVivo(t *testing.T, st contratoAoVivo) {
 	if err != nil || len(hs) != 1 || hs[0].Done != 1 || hs[0].Failed != 1 {
 		t.Fatalf("jobs por hora: %+v %v", hs, err)
 	}
-	if f, _ := st.LiveFleet(ctx, time.Now().UTC()); f.JobsPending != 1 {
+	if f, _ := st.LiveFleet(ctx, time.Now().UTC(), time.Hour); f.JobsPending != 1 {
 		t.Errorf("jobs pendentes: %+v", f)
 	}
 	// Os terminados, do mais recente (o que falhou, encerrado por último) para o mais velho; o

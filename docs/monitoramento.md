@@ -121,13 +121,18 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   e o contador no menu; a aba **Desempenho** do equipamento com as curvas de 24 horas (por
   minuto) e de 7 e 90 dias (por hora), desenhadas no servidor em SVG (o painel continua sem
   JavaScript), e os alertas da máquina. No alto da aba, três mostradores do agora (CPU, memória
-  e o volume mais cheio, da amostra dos últimos 10 minutos, com as faixas dos limites dos
+  e o volume mais cheio, da medida mais recente dentro do intervalo de check-in, com as faixas dos limites dos
   alertas); "atualizar sozinha" recarrega a aba a cada minuto (meta refresh, sem JavaScript).
-- **Ao vivo** (`/painel/ao-vivo`): o parque agora, para acompanhar numa tela. Mostradores tipo
-  gauge (quantas máquinas falaram nos últimos 5 minutos, quantas estão em dia, CPU e memória
-  médias da amostra mais recente de cada máquina nos últimos 10 minutos, e quantas têm um volume
-  abaixo do limite de disco livre), os números de jobs, alertas, sessões da Tela remota e pedidos,
-  e os gráficos por minuto da última hora (máquinas mandando dados; CPU e memória médias) e por
+- **Ao vivo** (`/painel/ao-vivo`): o parque agora, para acompanhar numa tela. O "agora" é o
+  intervalo de check-in (Configuração › Parâmetros › Agentes; padrão dos agentes, 1 hora), com
+  10% de folga pelo sorteio e mais 5 minutos: o agente mede a cada minuto, mas só manda as
+  medidas no check-in (M1), então uma janela de minutos contaria só quem fez check-in há pouco.
+  Mostradores tipo gauge (quantas máquinas falaram dentro desse intervalo, quantas estão em dia,
+  CPU e memória médias da medida mais recente de cada máquina nesse intervalo, e quantas têm um
+  volume abaixo do limite de disco livre), os números de jobs, alertas, sessões da Tela remota e
+  pedidos, e os gráficos por minuto (máquinas com medida; CPU e memória médias) de um período
+  com o dobro do intervalo, em horas inteiras (3 horas com o padrão: os minutos mais recentes
+  vão sendo preenchidos com os check-ins, e a página avisa), e por
   hora das últimas 24 h (jobs concluídos e com falha). Com o patrimônio importado, a grade
   **Por prédio** mostra, para cada prédio com máquinas, os mostradores "online agora" e "em
   dia", os de pior situação primeiro (até 24; o resto fica na Implantação), e conta as máquinas
@@ -142,7 +147,7 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
   sozinha (meta refresh) a cada 15, 30 ou 60 segundos, ou fica pausada; `?tv=1` é o modo TV,
   sem o menu. Um dado que não veio aparece como "—", nunca como zero. Com o PostgreSQL, a
   leitura serve a todas as telas por 10 segundos (dez TVs recarregando juntas fazem uma leitura
-  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,17 s
+  só); medida com 2.000 máquinas, uma hora de amostras, 50 mil jobs e 40 prédios: cerca de 0,4 s
   (`TestAoVivoComDoisMilEquipamentos`, com `PATCHD_AOVIVO_PERF=1`).
 
 ## 6. Compatibilidade

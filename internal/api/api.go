@@ -109,7 +109,7 @@ type Store interface {
 	ClosePerfAlerts(ctx context.Context, ids []int64, by, note string, at time.Time) (int, error) // fechar à mão, em lote
 	PerfAlertCounts(ctx context.Context) (open, unacked int, err error)
 	// Dashboards ao vivo (live.go, Fase 8).
-	LiveFleet(ctx context.Context, now time.Time) (store.LiveFleet, error)
+	LiveFleet(ctx context.Context, now time.Time, window time.Duration) (store.LiveFleet, error)
 	LivePerfSeries(ctx context.Context, since time.Time) ([]store.LivePerfPoint, error)
 	LivePerfLatest(ctx context.Context, since time.Time) ([]store.LiveLatest, error)
 	LiveJobsPerHour(ctx context.Context, since time.Time) ([]store.LiveJobsHour, error)

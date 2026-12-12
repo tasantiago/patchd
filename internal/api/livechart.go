@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"time"
@@ -110,9 +111,24 @@ func lcValueLabels(top float64, format func(float64) string) ([]lcLabel, []int) 
 	return labels, grid
 }
 
-// liveMachinesChart: quantas máquinas mandaram amostra a cada minuto da última hora.
+// lcPeriod: o período do gráfico em palavras ("última hora", "últimas 3 h") e o passo dos
+// rótulos do tempo.
+func lcPeriod(from, to time.Time) (string, time.Duration) {
+	h := int(to.Sub(from).Round(time.Hour) / time.Hour)
+	switch {
+	case h <= 1:
+		return "última hora", 15 * time.Minute
+	case h <= 3:
+		return fmt.Sprintf("últimas %d h", h), 30 * time.Minute
+	}
+	return fmt.Sprintf("últimas %d h", h), time.Hour
+}
+
+// liveMachinesChart: quantas máquinas têm medida em cada minuto do período (as medidas chegam
+// com os check-ins: os minutos mais recentes vão sendo preenchidos).
 func liveMachinesChart(ser []store.LivePerfPoint, total int, from, to time.Time, loc *time.Location) liveLine {
-	c := liveLine{Title: "Máquinas mandando dados, por minuto (última hora)"}
+	period, step := lcPeriod(from, to)
+	c := liveLine{Title: "Máquinas com medida, por minuto (" + period + ")"}
 	top := float64(total)
 	for _, p := range ser {
 		top = math.Max(top, float64(p.Machines))
@@ -129,14 +145,15 @@ func liveMachinesChart(ser []store.LivePerfPoint, total int, from, to time.Time,
 	}
 	c.Series = []lcSeries{{Name: "máquinas", Class: "s1", Path: lcPath(pts, from, to, top), Last: last}}
 	c.YLabels, c.Grid = lcValueLabels(top, func(v float64) string { return strconv.Itoa(int(math.Round(v))) })
-	c.XLabels = lcTimeLabels(from, to, 15*time.Minute, "15:04", loc)
-	c.Aria = c.Title + "; agora: " + last + " de " + strconv.Itoa(total)
+	c.XLabels = lcTimeLabels(from, to, step, "15:04", loc)
+	c.Aria = c.Title + "; no minuto mais recente com medida: " + last + " de " + strconv.Itoa(total)
 	return c
 }
 
-// livePerfChart: CPU e memória médias do parque, a cada minuto da última hora.
+// livePerfChart: CPU e memória médias do parque, a cada minuto do período.
 func livePerfChart(ser []store.LivePerfPoint, from, to time.Time, loc *time.Location) liveLine {
-	c := liveLine{Title: "CPU e memória médias do parque, por minuto (última hora)"}
+	period, step := lcPeriod(from, to)
+	c := liveLine{Title: "CPU e memória médias do parque, por minuto (" + period + ")"}
 	cpu := make([]lcPoint, 0, len(ser))
 	mem := make([]lcPoint, 0, len(ser))
 	for _, p := range ser {
@@ -151,8 +168,8 @@ func livePerfChart(ser []store.LivePerfPoint, from, to time.Time, loc *time.Loca
 	c.Series = []lcSeries{{Name: "CPU", Class: "s1", Path: lcPath(cpu, from, to, 100), Last: lastCPU},
 		{Name: "memória", Class: "s2", Path: lcPath(mem, from, to, 100), Last: lastMem}}
 	c.YLabels, c.Grid = lcValueLabels(100, pctLabel)
-	c.XLabels = lcTimeLabels(from, to, 15*time.Minute, "15:04", loc)
-	c.Aria = c.Title + "; agora: CPU " + lastCPU + ", memória " + lastMem
+	c.XLabels = lcTimeLabels(from, to, step, "15:04", loc)
+	c.Aria = c.Title + "; no minuto mais recente com medida: CPU " + lastCPU + ", memória " + lastMem
 	return c
 }
 

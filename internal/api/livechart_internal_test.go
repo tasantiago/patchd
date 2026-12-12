@@ -20,7 +20,7 @@ func TestGraficosAoVivo(t *testing.T) {
 	if p := c.Series[0].Path; strings.Count(p, "M") != 2 || strings.Count(p, "L") != 1 {
 		t.Errorf("o buraco não quebrou a linha: %s", p)
 	}
-	if c.Series[0].Last != "11" || !strings.Contains(c.Aria, "agora: 11 de 20") {
+	if c.Series[0].Last != "11" || !strings.Contains(c.Aria, "no minuto mais recente com medida: 11 de 20") {
 		t.Errorf("último: %+v", c)
 	}
 	p := livePerfChart(ser, from, now, time.UTC)
@@ -98,5 +98,35 @@ func TestListasOndeAgir(t *testing.T) {
 	}
 	if cpu, disk := liveTops(nil, nil, 10); cpu != nil || disk != nil {
 		t.Errorf("vazio: %v %v", cpu, disk)
+	}
+}
+
+// B9g: o "agora" segue o intervalo de check-in (o agente só manda as medidas nele): padrão de
+// 1 hora, com 10% de sorteio e 5 minutos de folga; os gráficos cobrem o dobro, em horas
+// inteiras, de 1 a 6.
+func TestJanelaDoAgora(t *testing.T) {
+	casos := []struct {
+		min         int
+		janela, ser time.Duration
+		texto       string
+	}{
+		{0, 71 * time.Minute, 3 * time.Hour, "1 h 11 min"},
+		{60, 71 * time.Minute, 3 * time.Hour, "1 h 11 min"},
+		{5, 10*time.Minute + 30*time.Second, time.Hour, "11 min"},
+		{15, 21*time.Minute + 30*time.Second, time.Hour, "22 min"},
+		{240, 269 * time.Minute, 6 * time.Hour, "4 h 29 min"},
+		{1440, 1589 * time.Minute, 6 * time.Hour, "26 h 29 min"},
+	}
+	for _, c := range casos {
+		w := liveWindow(c.min)
+		if w != c.janela || liveSeriesWin(w) != c.ser || liveSpan(w) != c.texto {
+			t.Errorf("%d min: janela %v (%q), gráficos %v; queria %v (%q), %v", c.min, w, liveSpan(w), liveSeriesWin(w), c.janela, c.texto, c.ser)
+		}
+	}
+	if p, step := lcPeriod(time.Unix(0, 0), time.Unix(0, 0).Add(3*time.Hour)); p != "últimas 3 h" || step != 30*time.Minute {
+		t.Errorf("período de 3 h: %q %v", p, step)
+	}
+	if liveSpan(2*time.Hour) != "2 h" {
+		t.Errorf("hora cheia: %q", liveSpan(2*time.Hour))
 	}
 }
