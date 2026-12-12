@@ -120,3 +120,20 @@ func TestNomeAutomaticoDoWindowsNaoLiga(t *testing.T) {
 		}
 	}
 }
+
+// O macOS chama o computador de "<Nome>-MacBook-Pro" e, com o nome repetido na rede, põe "-2",
+// "-3" (Bonjour): "Anas-MacBook-Pro-2" ligava ao tombo 2. O sufixo curto do modelo não liga; o
+// nome da instituição com o tombo depois do modelo continua ligando.
+func TestNomeAutomaticoDoMacNaoLiga(t *testing.T) {
+	bens := map[string]string{"2": "sala do bem 2", "12": "sala do bem 12", "77001": "sala A"}
+	for _, host := range []string{"Anas-MacBook-Pro-2", "MacBook-Air-12", "iMac-2", "Mac-mini-2.local", "Mac-Studio-12"} {
+		if v, ok := Match(host, bens); ok {
+			t.Errorf("%s ligado a %q", host, v)
+		}
+	}
+	for _, host := range []string{"MACBOOK-PRO-77001", "NB77001-MacBook-Pro", "EQ77001-MacBook-Pro-2"} {
+		if v, ok := Match(host, bens); !ok || v != "sala A" {
+			t.Errorf("%s: %q %v", host, v, ok)
+		}
+	}
+}

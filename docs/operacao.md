@@ -2343,6 +2343,8 @@ Excel no Windows). Até 20 MB.
   sufixo variam à vontade. Conta a sequência **inteira**: o tombo `1234` não liga `PC112345`.
   O nome que o Windows inventa na instalação (`DESKTOP-4F7G2H1`, `LAPTOP-…`, `WIN-…`) não liga:
   os dígitos dele são acaso (o `4` ligaria ao tombo 4 e levaria a máquina ao prédio daquele bem).
+  No Mac, o `-2` que o macOS põe depois do modelo quando o nome se repete na rede
+  (`Anas-MacBook-Pro-2`) também não conta.
 - **Substituição**: cada envio troca a localização inteira, numa transação só. O tombo que saiu
   do arquivo some da tabela. Um arquivo sem nenhum tombo válido é recusado e não muda nada.
 - **Tombo repetido** no arquivo: vale a última linha. Linhas sem tombo numérico ficam de fora; a

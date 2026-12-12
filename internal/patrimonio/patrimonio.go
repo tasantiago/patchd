@@ -161,11 +161,19 @@ func Normalize(s string) string {
 // letras e dígitos aleatórios, WIN- com 11). Os dígitos dele são acaso, não um tombo.
 var windowsAutoName = regexp.MustCompile(`(?i)^(desktop-[a-z0-9]{7,8}|laptop-[a-z0-9]{7,8}|win-[a-z0-9]{11})$`)
 
+// macAutoSuffix: o nome que o macOS dá (o modelo no fim) com o "-2", "-3" que o Bonjour põe
+// quando o nome já existe na rede. O sufixo curto não é tombo.
+var macAutoSuffix = regexp.MustCompile(`(?i)(^|-)(macbook-pro|macbook-air|macbook|imac|mac-mini|mac-studio|mac-pro)-\d{1,2}$`)
+
 // Tombos: as sequências de dígitos do hostname, sem os zeros à esquerda, na ordem (as que
-// só têm zeros ficam de fora). O nome automático do Windows não tem tombo.
+// só têm zeros ficam de fora). O nome automático do Windows e do Mac não tem tombo.
 func Tombos(hostname string) []string {
-	if first, _, _ := strings.Cut(strings.TrimSpace(hostname), "."); windowsAutoName.MatchString(first) {
+	first, _, _ := strings.Cut(strings.TrimSpace(hostname), ".")
+	if windowsAutoName.MatchString(first) {
 		return nil
+	}
+	if macAutoSuffix.MatchString(first) {
+		hostname = first[:strings.LastIndexByte(first, '-')] // sem o "-2" do Bonjour; o resto vale
 	}
 	var out []string
 	start := -1
