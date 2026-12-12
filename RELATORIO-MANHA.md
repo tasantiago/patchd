@@ -215,6 +215,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `cf444ea` | D9 | **Ao vivo › Personalizar:** cada conta escolhe os blocos da página, neste navegador; a escolha volta para o endereço limpo (a recarga não regrava) |
 | `e9af15c` | B9a | **Testes que faltavam:** a conferência do servidor no "ok" dos jobs de atualização (apt e dnf), reinício, troca de endereço e desinstalação não tinha teste; agora tem (nenhum defeito achado) |
 | `41fa9dc` | B9b | **Segurança: Go 1.27.5:** seis falhas novas da biblioteca padrão do Go publicadas hoje (consumo de CPU e memória provocado por cliente, conexão HTTP/2 de proxy reaproveitada) fizeram o CI da PR falhar; Go 1.27.5 e `golang.org/x/net` v0.64.0 no go.mod e nos Dockerfiles. Quando publicar, gere a release nova de servidor e agente |
+| `98278cd` | B9d | **Gráfico de desempenho sumindo por um disco de rede:** um volume que informava mais espaço livre que o total (disco de rede, FUSE) fazia o servidor jogar fora a amostra inteira, com CPU e memória; a máquina ficava sem gráfico. Agora o agente limita o valor e o servidor tira só aquele volume |
 
 ### Decisões que ficaram para você (desta noite)
 
