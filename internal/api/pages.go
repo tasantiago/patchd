@@ -2005,6 +2005,7 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <h1>Alertas de desempenho</h1>
 <div class="card"><div class="card-cab"><h2>{{if .All}}Todos{{else}}Abertos{{end}}</h2><span class="muted">{{.Open}} abertos · {{.Unacked}} sem reconhecimento</span></div>
 <nav class="abas" aria-label="filtro dos alertas"><a href="/painel/alertas"{{if and (not .All) (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Abertos</a><a href="/painel/alertas?estado=todos"{{if and .All (eq .Metric "")}} class="ativa" aria-current="page"{{end}}>Todos (90 dias)</a><a href="/painel/alertas?medida=cpu{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "cpu"}} class="ativa" aria-current="page"{{end}}>CPU</a><a href="/painel/alertas?medida=mem{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "mem"}} class="ativa" aria-current="page"{{end}}>Memória</a><a href="/painel/alertas?medida=disk{{if .All}}&amp;estado=todos{{end}}"{{if eq .Metric "disk"}} class="ativa" aria-current="page"{{end}}>Disco</a></nav>
+{{if .Capped}}<p class="muted">Mostrando os {{.Capped}} mais recentes; há mais. Filtre por medida para ver os outros.</p>{{end}}
 {{if .Batch}}<form id="alertas-lote" class="lote" method="post" action="/painel/alertas/lote">{{if .Metric}}<input type="hidden" name="medida" value="{{.Metric}}">{{end}}
 <strong>Em lote:</strong>
 <label><input type="radio" name="quais" value="marcados" checked> os marcados na tabela</label>

@@ -43,6 +43,7 @@ type alertsView struct {
 	// Batch: o admin vê as caixas e o formulário do lote; InFilter: os abertos do filtro.
 	Batch    bool
 	InFilter int
+	Capped   int // há mais alertas que os mostrados: a lista mostra estes, os mais recentes
 }
 
 // metricLabel: o nome da medida na tela.
@@ -165,10 +166,14 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// A medida vai para o banco: filtrar depois do limite escondia os alertas da medida mais
 	// antigos que os 500 mais recentes (de outras medidas).
-	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Metric: v.Metric, Limit: 500})
+	const shown = 500
+	list, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: !v.All, Metric: v.Metric, Limit: shown + 1})
 	if err != nil {
 		a.internalError(w, r, "listar alertas", err)
 		return
+	}
+	if len(list) > shown { // a lista não pode parecer o histórico inteiro
+		list, v.Capped = list[:shown], shown
 	}
 	names, err := a.machineNames(ctx)
 	if err != nil {
