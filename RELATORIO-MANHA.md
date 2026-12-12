@@ -154,6 +154,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `d035634` | B5an | **Teste-guarda para textos enormes no painel (sem bug achado):** todo formulário do painel recebe textos longos e acentuados em todos os campos, contra o banco de verdade, e nenhum pode dar erro de servidor |
 | `21fc462` | B5ao | **Mais duas conferências sem bug achado:** teste de entradas aleatórias para a importação do CSV do patrimônio, e o detector de condição de corrida rodado na suíte inteira (99 pacotes, com o banco de verdade): nenhuma corrida |
 | `d1d625d` | B5ap | **Janela de manutenção conferida com entradas aleatórias (sem bug achado):** inclusive nos dias de troca de horário de verão de vários fusos e nas janelas que passam da meia-noite |
+| `59940fe` | B5aq | **Vision One mostrando vulnerabilidade do computador errado:** o vínculo pelo IP aceitava endereços que muitos computadores têm iguais (o 172.17.0.1 de quem tem Docker, o 169.254.x.x das placas desconectadas). Um servidor fora do patchd podia ser ligado a um computador do parque. Agora esses endereços não contam; no pior caso a máquina fica "sem vínculo", em vez de herdar dados de outra |
 
 ### Decisões que ficaram para você (desta noite)
 
