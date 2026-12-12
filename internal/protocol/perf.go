@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -79,4 +80,56 @@ func CheckPerf(samples []PerfSample, now time.Time) error {
 		last = s.At
 	}
 	return nil
+}
+
+// CleanPerf fica com as amostras válidas do lote, em ordem de hora e sem repetição (fica a
+// primeira de cada minuto), no máximo as MaxPerfSamples mais novas, e diz quantas saíram e o
+// primeiro motivo. Uma amostra ruim não leva o lote junto: o relógio que volta (NTP depois de
+// hibernar) deixa amostras repetidas e fora de ordem, e uma medida quebrada acontece.
+func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped int, why error) {
+	pct := func(v float64) bool { return v >= 0 && v <= 100 && !math.IsNaN(v) }
+	note := func(i int, msg string) {
+		dropped++
+		if why == nil {
+			why = fmt.Errorf("amostra %d: %s", i, msg)
+		}
+	}
+	kept = make([]PerfSample, 0, len(samples))
+	seen := map[time.Time]bool{}
+	for i, s := range samples {
+		switch {
+		case s.At.IsZero() || s.At.After(now.Add(24*time.Hour)):
+			note(i, "hora inválida")
+			continue
+		case !pct(s.CPU) || !pct(s.Mem):
+			note(i, "CPU ou memória fora de 0 a 100")
+			continue
+		case len(s.Disks) > MaxPerfDisks:
+			note(i, "volumes demais")
+			continue
+		}
+		bad := false
+		for m, v := range s.Disks {
+			if m == "" || len(m) > MaxPerfMount || !pct(v) {
+				bad = true
+			}
+		}
+		if bad {
+			note(i, "volume inválido")
+			continue
+		}
+		at := s.At.UTC()
+		if seen[at] {
+			note(i, "repetida")
+			continue
+		}
+		seen[at] = true
+		kept = append(kept, s)
+	}
+	slices.SortStableFunc(kept, func(a, b PerfSample) int { return a.At.Compare(b.At) })
+	if len(kept) > MaxPerfSamples {
+		dropped += len(kept) - MaxPerfSamples
+		kept = kept[len(kept)-MaxPerfSamples:]
+	}
+	return kept, dropped, why
 }

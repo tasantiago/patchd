@@ -60,16 +60,21 @@ func (a *api) checkinWait() string {
 	}
 }
 
-// savePerf grava as amostras. Como o estado da máquina, é dado de conveniência: um lote fora
-// do formato é descartado com aviso e uma falha ao gravar não derruba o check-in (o agente não
-// reenvia: ele tira as amostras da fila quando o check-in passa).
+// savePerf grava as amostras. Como o estado da máquina, é dado de conveniência: as amostras
+// fora do formato saem com aviso (as outras ficam: protocol.CleanPerf) e uma falha ao gravar
+// não derruba o check-in (o agente não reenvia: ele tira as amostras da fila quando o check-in
+// passa).
 func (a *api) savePerf(r *http.Request, id string, samples []protocol.PerfSample, policy protocol.MonitorPolicy) {
 	if len(samples) == 0 {
 		return
 	}
 	ctx := r.Context()
-	if err := protocol.CheckPerf(samples, a.now()); err != nil {
-		a.logger.Warn("amostras de desempenho descartadas", "machine_id", id, "reason", err.Error(), "request_id", RequestID(ctx))
+	samples, dropped, why := protocol.CleanPerf(samples, a.now())
+	if dropped > 0 {
+		a.logger.Warn("amostras de desempenho descartadas", "machine_id", id, "descartadas", dropped, "ficaram", len(samples),
+			"reason", why.Error(), "request_id", RequestID(ctx))
+	}
+	if len(samples) == 0 {
 		return
 	}
 	changes, err := a.store.SavePerf(ctx, id, samples, policy, a.now())

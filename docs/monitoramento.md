@@ -127,8 +127,10 @@ Agente anterior: rejeita o job (tipo desconhecido) e o job aparece como falho co
 - Agente anterior: não manda amostras; o servidor anterior ignora o campo novo do check-in
   (o decodificador aceita campos desconhecidos), e o agente novo ignora a falta dos limites
   (usa os padrões).
-- O check-in leva no máximo 1.440 amostras (24 horas); um lote fora do formato é descartado com
-  aviso no log, sem derrubar o check-in.
+- O check-in leva no máximo 1.440 amostras (24 horas). O servidor confere cada amostra: as fora
+  do formato (hora inválida, CPU ou memória fora de 0 a 100, volume inválido) e as repetidas no
+  mesmo instante saem com aviso no log; as outras são gravadas em ordem de hora (o relógio que
+  volta depois de hibernar não perde o lote). O check-in não cai por causa delas.
 
 ## 7. Fora desta versão
 
