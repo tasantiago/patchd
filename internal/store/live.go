@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tasantiago/patchd/internal/jobs"
 )
 
 // Agregados do parque para os dashboards ao vivo (Fase 8 do PLANO, D2). Consultas curtas, com
@@ -45,9 +47,12 @@ type LiveJobsHour struct {
 	Done, Failed int
 }
 
-// liveJobWindow: os jobs vistos na série por hora são os criados nesta janela antes do início
-// (o índice jobs_created_idx; nenhum job vive mais que isso).
-const liveJobWindow = 7 * 24 * time.Hour
+// liveJobWindow: os jobs vistos na série por hora e na lista dos terminados são os criados
+// nesta janela antes do início (o índice jobs_created_idx). Um job pode começar até MaxTTL
+// depois de criado (NotBefore), ter mais MaxTTL de prazo e, entregue, mais ResultGrace para o
+// resultado: termina até uns 14 dias depois de criado. Com 7 dias (antes do B9j), o job de
+// janela marcada para a semana seguinte sumia da contagem quando terminava.
+const liveJobWindow = 2*jobs.MaxTTL + 24*time.Hour
 
 func (p *Postgres) LiveFleet(ctx context.Context, now time.Time, window time.Duration) (LiveFleet, error) {
 	var f LiveFleet
@@ -137,7 +142,7 @@ func (p *Postgres) LiveJobsPerHour(ctx context.Context, since time.Time) ([]Live
 
 // LiveJobsFinished: os jobs terminados desde since, do mais recente para o mais velho, no
 // máximo limit (a lista "acabaram de terminar" do Ao vivo). Como em LiveJobsPerHour, o
-// created_at limita a busca ao índice: um job vive no máximo liveJobWindow.
+// created_at limita a busca ao índice (liveJobWindow).
 func (p *Postgres) LiveJobsFinished(ctx context.Context, since time.Time, limit int) ([]JobRow, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT id, machine_id, type, state, created_by, created_at, not_before, not_after, delivered_at, finished_at, detail
