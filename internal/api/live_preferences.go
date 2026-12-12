@@ -25,6 +25,7 @@ var liveBlocks = []liveBlock{
 	{Key: "servidor", Label: "O servidor", AdminOnly: true},
 	{Key: "listas", Label: "CPU mais alta e menos disco livre"},
 	{Key: "alertas", Label: "Alertas abertos agora"},
+	{Key: "terminados", Label: "Jobs que acabaram de terminar"},
 	{Key: "jobs", Label: "Jobs por hora (24 h)"},
 }
 

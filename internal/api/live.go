@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -44,6 +45,38 @@ const liveTopN = 10
 
 // liveAlertsN: quantos alertas abertos a página mostra (os mais novos).
 const liveAlertsN = 10
+
+// Os jobs que acabaram de terminar (D11): os liveFinishedN mais recentes dos últimos
+// liveFinishedWin, para acompanhar uma campanha rodando.
+const (
+	liveFinishedN   = 10
+	liveFinishedWin = 30 * time.Minute
+)
+
+// liveFinishedRow: um job terminado na lista do Ao vivo.
+type liveFinishedRow struct {
+	Name, Href, Type, State, Level, When string
+}
+
+// liveFinished: as linhas dos jobs terminados (já vêm do mais recente para o mais velho).
+func liveFinished(list []store.JobRow, names map[string]string, now time.Time) []liveFinishedRow {
+	out := make([]liveFinishedRow, 0, len(list))
+	for _, j := range list {
+		r := liveFinishedRow{Name: liveName(j.MachineID, names), Href: "/painel/maquinas/" + j.MachineID + "?aba=tarefas",
+			Type: typeLabel(j.Type), State: stateLabel(j.State), Level: "atencao"}
+		switch j.State {
+		case jobs.StateDone:
+			r.Level = "ok"
+		case jobs.StateFailed, jobs.StateRejected, jobs.StateExpired:
+			r.Level = "erro"
+		}
+		if j.FinishedAt != nil {
+			r.When = ago(now.Sub(*j.FinishedAt))
+		}
+		out = append(out, r)
+	}
+	return out
+}
 
 // liveAlertRow: um alerta aberto na lista do Ao vivo.
 type liveAlertRow struct {
@@ -222,8 +255,9 @@ type liveView struct {
 	Jobs          liveBars
 	TopCPU        []liveTopRow
 	TopDisk       []liveTopRow
-	Alerts        []liveAlertRow // os alertas abertos mais novos
-	AlertsMore    int            // abertos além dos mostrados
+	Finished      []liveFinishedRow // os jobs que acabaram de terminar
+	Alerts        []liveAlertRow    // os alertas abertos mais novos
+	AlertsMore    int               // abertos além dos mostrados
 	Buildings     []liveBuildingView
 	BuildingsMore int     // os prédios que ficaram fora da grade
 	Unlocated     int     // máquinas sem prédio
@@ -312,6 +346,7 @@ type liveData struct {
 	latest        []store.LiveLatest
 	perfOK        bool
 	jobs          []store.LiveJobsHour
+	finished      []store.JobRow // os terminados há pouco (liveFinishedWin, os liveFinishedN mais recentes)
 	jobsOK        bool
 	alertsOpen    int
 	alerts        []store.PerfAlert // os abertos mais novos (liveAlertsN)
@@ -348,6 +383,8 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 	}
 	if d.jobs, err = a.store.LiveJobsPerHour(ctx, now.Add(-liveJobsWin)); err != nil {
 		fail("Jobs", err)
+	} else if d.finished, err = a.store.LiveJobsFinished(ctx, now.Add(-liveFinishedWin), liveFinishedN); err != nil {
+		fail("Jobs", err)
 	} else {
 		d.jobsOK = true
 	}
@@ -366,7 +403,7 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 	if a.screen != nil {
 		d.screens = len(a.screen.Open())
 	}
-	if (d.perfOK && len(d.latest) > 0) || len(d.alerts) > 0 {
+	if (d.perfOK && len(d.latest) > 0) || len(d.alerts) > 0 || len(d.finished) > 0 {
 		if d.names, err = a.machineNames(ctx); err != nil {
 			fail("Nomes das máquinas", err)
 		}
@@ -483,6 +520,7 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	v.Gauges = liveGauges(d, pol.DiskFreePct)
 	v.TopCPU, v.TopDisk = liveTops(d.latest, d.names, pol.DiskFreePct)
 	v.Alerts = liveAlerts(d.alerts, d.names, now)
+	v.Finished = liveFinished(d.finished, d.names, now)
 	v.AlertsMore = max(0, d.alertsOpen-len(v.Alerts))
 	v.Buildings, v.BuildingsMore = liveBuildingViews(d.buildings, d.compKnown)
 	if len(v.Buildings) > 0 {
@@ -541,6 +579,7 @@ var liveTemplates = `
 <section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
 </div>{{end}}
 {{if and .Alerts (.Shows "alertas")}}<section class="card"><div class="card-cab"><h2>Alertas abertos agora</h2><a href="/painel/alertas">todos os alertas</a></div><div class="tabela"><table><thead><tr><th>Máquina</th><th>Medida</th><th class="num">Agora</th><th>Aberto</th><th>Situação</th></tr></thead><tbody>{{range .Alerts}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Label}}</td><td class="num">{{.Value}}</td><td class="nowrap">{{.Since}}</td><td>{{if .Acked}}<span class="nivel-atencao">reconhecido</span>{{else}}<span class="nivel-erro">aberto</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{if .AlertsMore}}<p class="muted">e mais {{.AlertsMore}} aberto(s): <a href="/painel/alertas">ver todos</a>.</p>{{end}}</section>{{end}}
+{{if and .Finished (.Shows "terminados")}}<section class="card"><div class="card-cab"><h2>Acabaram de terminar</h2><span class="muted">jobs dos últimos 30 minutos · <a href="/painel/jobs">todos os jobs</a></span></div><div class="tabela"><table><thead><tr><th>Máquina</th><th>Job</th><th>Estado</th><th>Quando</th></tr></thead><tbody>{{range .Finished}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.Type}}</td><td><span class="nivel-{{.Level}}">{{.State}}</span></td><td class="nowrap">{{.When}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
 {{if .Shows "jobs"}}{{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
 <p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
 <details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}{{end}}
