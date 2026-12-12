@@ -629,7 +629,7 @@ svg.lc{width:100%;height:auto;max-height:250px;display:block;overflow:visible}
 .lc .lc-grade{stroke:#eef0f3;stroke-width:1}.lc .lc-rot{font-size:11px;fill:var(--muted)}
 .lc .lc-linha{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
 .lc .s1,.lc-legenda .s1::before{stroke:var(--azul);background:var(--azul)}.lc .s2,.lc-legenda .s2::before{stroke:var(--laranja);background:var(--laranja)}
-.aovivo .dash-barras a span{min-width:0;overflow-wrap:anywhere}.aovivo .dash-barras a strong{flex-shrink:0}
+.aovivo .dash-barras a span{min-width:0;overflow-wrap:anywhere}.aovivo .tabela td:first-child{overflow-wrap:anywhere;min-width:9rem}.aovivo .tabela td:not(:first-child){white-space:nowrap}.aovivo .dash-barras a strong{flex-shrink:0}
 .dash-trilho .lt-ok{background:var(--verde-ok)}.dash-trilho .lt-atencao{background:var(--laranja)}.dash-trilho .lt-critico{background:var(--vermelho)}
 .lc .lb-ok{fill:var(--verde-ok)}.lc .lb-falha{fill:var(--vermelho)}
 .lc-legenda{display:flex;flex-wrap:wrap;gap:1rem;font-size:.8rem;color:var(--muted);margin:.4rem 0 0}
