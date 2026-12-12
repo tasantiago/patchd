@@ -1,0 +1,32 @@
+package visionone
+
+import "testing"
+
+// O vínculo pelo IP só vale para endereço que identifica um computador. O link-local
+// (169.254.x.x, que o Windows põe nas placas desconectadas, e fe80::) e os gateways padrão das
+// redes virtuais (Docker 172.17.0.1, libvirt 192.168.122.1, VirtualBox 192.168.56.1) se
+// repetem em computadores diferentes: um servidor do Vision One fora do patchd, com Docker,
+// era ligado ao único computador do patchd com Docker, e as vulnerabilidades do servidor
+// apareciam na página dele.
+func TestVinculoPeloIPSoComEnderecoQueIdentifica(t *testing.T) {
+	m := NewMatcher([]Machine{
+		{ID: "maq-a", Hostname: "pc-a.exemplo.local", IPs: []string{"192.0.2.10", "172.17.0.1", "169.254.7.8", "fe80::1"}},
+		{ID: "maq-b", Hostname: "pc-b", IPs: []string{"192.0.2.11", "192.168.56.1", "192.168.122.1"}},
+	})
+	for _, c := range []struct {
+		name string
+		ips  []string
+		want string
+	}{
+		{"SRV-DOCKER", []string{"172.17.0.1"}, ""},
+		{"SRV-X", []string{"169.254.7.8"}, ""},
+		{"SRV-Y", []string{"fe80::1"}, ""},
+		{"SRV-VBOX", []string{"192.168.56.1", "192.168.122.1"}, ""},
+		{"nome-antigo", []string{"172.17.0.1", "192.0.2.10"}, "maq-a"}, // o IP que identifica ainda liga
+		{"PC-B", []string{"203.0.113.9"}, "maq-b"},                     // pelo nome, como antes
+	} {
+		if got, _ := m.Match(c.name, c.ips); got != c.want {
+			t.Errorf("%s %v: ligado a %q, queria %q", c.name, c.ips, got, c.want)
+		}
+	}
+}
