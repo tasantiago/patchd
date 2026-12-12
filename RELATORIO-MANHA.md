@@ -137,6 +137,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `070043d` | B5aj | **Sugestão recusada por texto colado de planilha:** o tab do Excel fazia a Central recusar o texto com "caractere de controle". Agora vira espaço |
 | `7d9033c` | B5ak | **Corrigi um erro meu de mais cedo (B5ae):** um lote de desempenho com mais de 24 horas de amostras, todas boas, fazia o check-in falhar. Pego relendo o próprio código, antes de chegar em produção; o teste novo garante |
 | `ca74469` | B5al | **Aviso da bandeja cortado no meio:** a resposta da TI a uma sugestão podia passar do tamanho que o balão do Windows mostra, e o fim sumia no meio de uma palavra. Agora o aviso termina em "…" no ponto certo; a resposta inteira continua na Central. (Testado o texto; o balão real no Windows não foi visto neste ambiente.) |
+| `dd00e9f` | B5am | **Testes automáticos de entradas aleatórias (sem bug achado)** para as duas limpezas novas do check-in (estado da máquina e desempenho): garantem que um item ruim nunca derrube o resto e que a conta das amostras feche |
 
 ### Decisões que ficaram para você (desta noite)
 
