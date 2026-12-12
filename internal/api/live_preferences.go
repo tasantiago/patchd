@@ -7,9 +7,9 @@ import (
 )
 
 // Ao vivo › Personalizar (Fase 8, D9): cada conta escolhe os blocos que a página mostra, neste
-// navegador (o cookie de preferências.go). Sem JavaScript: um formulário GET grava e volta para
-// o endereço limpo da página (a recarga automática não regrava nem repete o aviso). Esconder um
-// bloco não poupa leitura: a cópia de 10 s é a mesma para todas as telas.
+// navegador (o cookie de preferences.go, com os blocos ocultos). Sem JavaScript: um formulário
+// GET grava e volta para o endereço limpo da página (a recarga automática não regrava nem repete
+// o aviso). Esconder um bloco não poupa leitura: a cópia de 10 s é a mesma para todas as telas.
 
 type liveBlock struct {
 	Key, Label string
@@ -24,6 +24,7 @@ var liveBlocks = []liveBlock{
 	{Key: "predios", Label: "Por prédio"},
 	{Key: "servidor", Label: "O servidor", AdminOnly: true},
 	{Key: "listas", Label: "CPU mais alta e menos disco livre"},
+	{Key: "alertas", Label: "Alertas abertos agora"},
 	{Key: "jobs", Label: "Jobs por hora (24 h)"},
 }
 
@@ -46,29 +47,35 @@ func liveBack(every int, paused, tv bool) string {
 // livePreferences: grava a escolha (personalizar=1 ou restaurar; devolve true depois do
 // redirecionamento) ou lê a guardada para v.Show e v.Blocks.
 func (a *api) livePreferences(w http.ResponseWriter, r *http.Request, v *liveView) bool {
-	name := prefCookieName("aovivo", v.Session)
+	// O cookie guarda os blocos OCULTOS: um bloco novo (de uma versão seguinte) aparece para
+	// quem já personalizou, em vez de nascer escondido. "none": nada oculto.
+	name := prefCookieName("aovivo-ocultos", v.Session)
 	q := r.URL.Query()
 	switch q.Get("personalizar") {
 	case "1", "restaurar":
-		var keys []string
-		for _, b := range liveBlocks {
-			if q.Get("personalizar") == "restaurar" || slices.Contains(q["bloco"], b.Key) {
-				keys = append(keys, b.Key)
-			} else if b.AdminOnly && !v.Admin {
-				// O perfil de leitura não vê a opção: o que ela era para o admin fica como estava.
-				if old, ok := prefFromCookie(r, name, liveBlockKnown); !ok || slices.Contains(old, b.Key) {
-					keys = append(keys, b.Key)
+		var hidden []string
+		if q.Get("personalizar") == "1" {
+			old, _ := prefFromCookie(r, name, liveBlockKnown)
+			for _, b := range liveBlocks {
+				switch {
+				case b.AdminOnly && !v.Admin:
+					// O perfil de leitura não vê a opção: o que ela era para o admin fica como estava.
+					if slices.Contains(old, b.Key) {
+						hidden = append(hidden, b.Key)
+					}
+				case !slices.Contains(q["bloco"], b.Key):
+					hidden = append(hidden, b.Key)
 				}
 			}
 		}
-		a.setPrefCookie(w, r, name, keys)
+		a.setPrefCookie(w, r, name, hidden)
 		http.Redirect(w, r, liveBack(v.Every, v.Paused, v.TV), http.StatusSeeOther)
 		return true
 	}
 	v.Show = map[string]bool{}
-	keys, ok := prefFromCookie(r, name, liveBlockKnown)
+	hidden, _ := prefFromCookie(r, name, liveBlockKnown)
 	for _, b := range liveBlocks {
-		v.Show[b.Key] = !ok || slices.Contains(keys, b.Key)
+		v.Show[b.Key] = !slices.Contains(hidden, b.Key)
 		if b.AdminOnly && !v.Admin {
 			continue
 		}

@@ -87,7 +87,7 @@ func CheckPerf(samples []PerfSample, now time.Time) error {
 // volumes saíram de amostras que ficaram e o primeiro motivo. Uma amostra ruim não leva o lote
 // junto: o relógio que volta (NTP depois de hibernar) deixa amostras repetidas e fora de ordem, e
 // uma medida quebrada acontece. Do mesmo jeito, um volume ruim (nome vazio ou longo demais, ou
-// "% livre" fora de 0 a 100, como um disco de rede ou FUSE que informa mais livre que o total) sai
+// "% livre" fora de 0 a 100, como um sistema de arquivos que informa mais livre que o total) sai
 // sozinho: a CPU, a memória e os outros volumes da amostra ficam. Volumes além de MaxPerfDisks:
 // ficam os primeiros pelo nome.
 func CleanPerf(samples []PerfSample, now time.Time) (kept []PerfSample, dropped, volumes int, why error) {

@@ -147,7 +147,7 @@ func TestPaginaAoVivoPorPredio(t *testing.T) {
 	}
 }
 
-// D9: Ao vivo › Personalizar. A escolha grava o cookie da conta e volta para o endereço limpo
+// D9: Ao vivo › Personalizar. A escolha grava o cookie da conta (os blocos ocultos) e volta para o endereço limpo
 // (com o intervalo e o modo TV); a página mostra só os blocos escolhidos; outra conta não é
 // afetada; "nenhum" avisa; "Mostrar tudo" restaura; cookie forjado vale como padrão; a opção do
 // admin ("O servidor") não aparece para o perfil de leitura, que também não a apaga ao gravar.
@@ -163,7 +163,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		var got *http.Cookie
 		for _, c := range rec.Result().Cookies() {
-			if strings.HasPrefix(c.Name, "patchd_aovivo_") {
+			if strings.HasPrefix(c.Name, "patchd_aovivo-ocultos_") {
 				got = c
 			}
 		}
@@ -173,7 +173,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/painel/ao-vivo?a=15&tv=1" {
 		t.Fatalf("gravar: %d %q", r.Code, r.Header().Get("Location"))
 	}
-	if pref == nil || pref.Value != "mostradores,servidor,jobs" || !pref.HttpOnly || pref.Path != "/painel/" || pref.SameSite != http.SameSiteStrictMode || pref.MaxAge <= 0 {
+	if pref == nil || pref.Value != "numeros,graficos,predios,listas,alertas" || !pref.HttpOnly || pref.Path != "/painel/" || pref.SameSite != http.SameSiteStrictMode || pref.MaxAge <= 0 {
 		t.Fatalf("preferência: %v", pref)
 	}
 	r, _ = grava("/painel/ao-vivo", sessaoTeste, pref)
@@ -194,7 +194,7 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	}
 	// O admin esconde tudo (o servidor inclusive) e restaura.
 	_, nada := grava("/painel/ao-vivo?personalizar=1", sessaoAdmin, nil)
-	if nada == nil || nada.Value != "none" {
+	if nada == nil || nada.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas,jobs" {
 		t.Fatalf("nenhum bloco: %v", nada)
 	}
 	if b, _ := grava("/painel/ao-vivo", sessaoAdmin, nada); !strings.Contains(b.Body.String(), "Todos os blocos estão ocultos") || strings.Contains(b.Body.String(), `aria-label="Online agora:`) {
@@ -203,19 +203,58 @@ func TestAoVivoPersonalizar(t *testing.T) {
 	if b, _ := grava("/painel/ao-vivo?tv=1", sessaoAdmin, nada); !strings.Contains(b.Body.String(), `<body class="tv">`) || !strings.Contains(b.Body.String(), "Todos os blocos estão ocultos") {
 		t.Error("nenhum bloco no modo TV")
 	}
-	if _, tudo := grava("/painel/ao-vivo?personalizar=restaurar&a=60&pausa=1", sessaoAdmin, nada); tudo == nil || tudo.Value != "mostradores,numeros,graficos,predios,servidor,listas,jobs" {
+	if _, tudo := grava("/painel/ao-vivo?personalizar=restaurar&a=60&pausa=1", sessaoAdmin, nada); tudo == nil || tudo.Value != "none" {
 		t.Errorf("restaurar: %v", tudo)
 	}
 	// O perfil de leitura grava sem a opção do servidor: o "desligado" de antes continua.
 	velho := *pref
-	velho.Value = "numeros"
-	if _, novo := grava("/painel/ao-vivo?personalizar=1&bloco=jobs", sessaoTeste, &velho); novo == nil || novo.Value != "jobs" {
+	velho.Value = "servidor"
+	if _, novo := grava("/painel/ao-vivo?personalizar=1&bloco=jobs", sessaoTeste, &velho); novo == nil || novo.Value != "mostradores,numeros,graficos,predios,servidor,listas,alertas" {
 		t.Errorf("leitura apagou a escolha do servidor: %v", novo)
+	}
+	// O cookie guarda os ocultos: um bloco que não existia quando a conta personalizou (os
+	// alertas, depois de uma atualização) aparece, em vez de nascer escondido.
+	antigo := *pref
+	antigo.Value = "numeros"
+	if b, _ := grava("/painel/ao-vivo", sessaoTeste, &antigo); !strings.Contains(b.Body.String(), `value="alertas" checked`) || strings.Contains(b.Body.String(), `class="kpi-rot"`) {
+		t.Error("bloco novo escondido para quem já tinha personalizado, ou o oculto voltou")
 	}
 	// Cookie forjado: a página inteira.
 	forjado := *pref
 	forjado.Value = "mostradores,<script>"
 	if b, _ := grava("/painel/ao-vivo", sessaoTeste, &forjado); !strings.Contains(b.Body.String(), `class="kpi-rot"`) {
 		t.Error("cookie forjado não voltou ao padrão")
+	}
+}
+
+// D10: os alertas abertos mais novos, com a máquina, a medida, o valor e há quanto tempo; o
+// bloco some com o Personalizar.
+func TestPaginaAoVivoAlertasAbertos(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 2)
+	m := registra(t, h, tok)
+	agora := time.Now().UTC().Truncate(time.Minute)
+	var amostras []protocol.PerfSample
+	for i := 30; i >= 1; i-- {
+		amostras = append(amostras, protocol.PerfSample{At: agora.Add(-time.Duration(i) * time.Minute), CPU: 99, Mem: 30, Disks: map[string]float64{"C:": 50}})
+	}
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v", SentAt: time.Now().UTC(), Perf: amostras})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d", r.Code)
+	}
+	if n, _, _ := st.PerfAlertCounts(ctx); n == 0 {
+		t.Fatal("nenhum alerta aberto pela CPU em 99%")
+	}
+	b := pagina(h, "GET", "/painel/ao-vivo", sessaoTeste, nil).Body.String()
+	for _, quer := range []string{"<h2>Alertas abertos agora</h2>", `<td>CPU</td><td class="num">99%</td>`, `<span class="nivel-erro">aberto</span>`,
+		`href="/painel/maquinas/` + m.MachineID + `?aba=desempenho"`, `value="alertas" checked`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página sem %q", quer)
+		}
+	}
+	if !strings.Contains(b, "<td class=\"nowrap\">há ") {
+		t.Error("sem o há quanto tempo")
 	}
 }
