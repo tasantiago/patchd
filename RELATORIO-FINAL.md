@@ -17,8 +17,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **180** commits de trabalho (mais 106 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 72, test 39, docs 37, feat 30, perf 2.
+- **183** commits de trabalho (mais 107 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 72, docs 39, test 39, feat 31, perf 2.
 
 ## Por fase
 
@@ -257,3 +257,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `0801f6a` | 12/12 16:59 | docs: relatório final com a mesclagem da PR #31 |
 | `b0aaadf` | 12/12 17:01 | fix(agente): CPU com o contador que volta não vira 0% falso (B9f) |
 | `f13241f` | 12/12 17:01 | docs: relatório final atualizado para a entrega |
+| `f945d66` | 12/12 17:08 | docs: relatório final com a mesclagem da PR #32 |
+| `222fa7d` | 12/12 17:09 | docs: o caso do B9d é um sistema de arquivos com conta estranha, não disco de rede |
+| `6344f6f` | 12/12 17:15 | feat(painel): Ao vivo mostra os alertas abertos agora (D10) |
