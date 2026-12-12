@@ -61,6 +61,35 @@ func TestRotasComNumerosExtremos(t *testing.T) {
 			}
 		}
 	}
+	// Os formulários: os campos numéricos lidos com strconv, no extremo, em toda rota POST.
+	campos := []string{"atencao", "aviso", "avisos_horas", "batch_size", "campaign_id", "concurrent", "criticas_prazo", "dias", "duracao",
+		"exp_fim", "exp_inicio", "fechar", "inv_dias", "inv_limite", "largura", "max_age_hours", "minutos", "n", "observacao",
+		"observe_hours", "percentual", "pontos", "prazo", "predio", "quase", "rank_min", "rank_min_sala", "reenvios", "revisao",
+		"revision", "rolar", "sync_minutes", "tempo", "timeout_seconds", "usos", "validade", "xp", "xp_atualizacao", "xp_dia",
+		"xp_reinicio", "xp_teto", "id", "pagina"}
+	for _, r := range lerRotas(t) {
+		if r.Metodo != "POST" || r.Caminho == "/painel/sair" || !strings.HasPrefix(r.Caminho, "/painel/") {
+			continue
+		}
+		base := caminhoDeTeste(r.Caminho)
+		for _, v := range []string{"9223372036854775807", "-9223372036854775808", "-1", "99999999999999999999"} {
+			var kv []string
+			for _, c := range campos {
+				kv = append(kv, c+"="+v)
+			}
+			req := httptest.NewRequest("POST", "http://patchd.exemplo"+base, strings.NewReader(strings.Join(kv, "&")))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			n++
+			// 503 é "o servidor não tem o que esta ação precisa" (a chave da descoberta, aqui):
+			// resposta de propósito, não falha.
+			if w.Code >= 500 && w.Code != http.StatusServiceUnavailable {
+				t.Errorf("POST %s campos=%s: %d %s", base, v, w.Code, strings.TrimSpace(w.Body.String()))
+			}
+		}
+	}
 	for _, ruim := range regexp.MustCompile(`(?m)^.*(falha interna|panic).*$`).FindAllString(log.String(), 10) {
 		t.Errorf("log: %s", ruim)
 	}
