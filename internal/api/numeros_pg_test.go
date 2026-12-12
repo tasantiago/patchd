@@ -90,6 +90,30 @@ func TestRotasComNumerosExtremos(t *testing.T) {
 			}
 		}
 	}
+	// As datas dos formulários no extremo (ano 1, ano 9999, dia que não existe), em toda rota POST.
+	datas := []string{"deadline", "starts_at", "until", "inicio", "fim", "quando", "validade", "exp_inicio", "exp_fim"}
+	for _, r := range lerRotas(t) {
+		if r.Metodo != "POST" || r.Caminho == "/painel/sair" || !strings.HasPrefix(r.Caminho, "/painel/") {
+			continue
+		}
+		base := caminhoDeTeste(r.Caminho)
+		for _, v := range []string{"0001-01-01T00:00", "9999-12-31T23:59", "0001-01-01", "9999-12-31", "2026-02-30T10:00", "00:00", "23:59"} {
+			var kv []string
+			for _, c := range datas {
+				kv = append(kv, c+"="+v)
+			}
+			kv = append(kv, "estado=agendar", "acao=agendar", "fuso=America/Manaus")
+			req := httptest.NewRequest("POST", "http://patchd.exemplo"+base, strings.NewReader(strings.Join(kv, "&")))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			n++
+			if w.Code >= 500 && w.Code != http.StatusServiceUnavailable {
+				t.Errorf("POST %s datas=%s: %d %s", base, v, w.Code, strings.TrimSpace(w.Body.String()))
+			}
+		}
+	}
 	for _, ruim := range regexp.MustCompile(`(?m)^.*(falha interna|panic).*$`).FindAllString(log.String(), 10) {
 		t.Errorf("log: %s", ruim)
 	}
