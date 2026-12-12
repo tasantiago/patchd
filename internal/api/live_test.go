@@ -43,6 +43,7 @@ func TestPaginaAoVivo(t *testing.T) {
 		"Máquinas mandando dados, por minuto", "CPU e memória médias do parque", `class="lc-linha s1"`,
 		"Jobs terminados por hora", "Nenhum job terminou nas últimas 24 horas.",
 		`<span class="kpi-rot">Alertas abertos</span>`, `href="/painel/inventario/acesso-remoto"`,
+		"CPU mais alta agora", "Menos disco livre agora", `href="/painel/maquinas/` + m.MachineID + `?aba=desempenho"`, "5% livre",
 	} {
 		if !strings.Contains(b, quer) {
 			t.Errorf("página sem %q", quer)

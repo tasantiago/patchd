@@ -69,3 +69,34 @@ func TestEixoDasContagens(t *testing.T) {
 		t.Errorf("rótulo repetido: %+v", j.YLabels)
 	}
 }
+
+// "Onde agir agora": as piores primeiro, empate pelo nome, no máximo 10; o disco só das
+// máquinas com volume; o nome no lugar do ID; a cor pela faixa.
+func TestListasOndeAgir(t *testing.T) {
+	names := map[string]string{"a": "pc-a", "b": "pc-b", "c": "pc-c"}
+	latest := []store.LiveLatest{
+		{MachineID: "a", CPU: 50, MinDisk: 30}, {MachineID: "b", CPU: 95, MinDisk: 5}, {MachineID: "c", CPU: 50, MinDisk: -1},
+		{MachineID: "sem-nome-0001", CPU: 70, MinDisk: 15},
+	}
+	cpu, disk := liveTops(latest, names, 10)
+	if len(cpu) != 4 || cpu[0].Name != "pc-b" || cpu[0].Class != "lt-critico" || cpu[1].Class != "lt-atencao" || cpu[2].Name != "pc-a" || cpu[3].Name != "pc-c" {
+		t.Errorf("CPU: %+v", cpu)
+	}
+	if cpu[1].Name != "sem-nome" && !strings.HasPrefix(cpu[1].Name, "sem-nome") {
+		t.Errorf("sem nome: %+v", cpu[1])
+	}
+	if len(disk) != 3 || disk[0].Name != "pc-b" || disk[0].Class != "lt-critico" || disk[0].Pct != 95 || disk[0].Value != "5% livre" ||
+		disk[1].Class != "lt-atencao" || disk[2].Class != "lt-ok" {
+		t.Errorf("disco: %+v", disk)
+	}
+	var many []store.LiveLatest
+	for i := 0; i < 25; i++ {
+		many = append(many, store.LiveLatest{MachineID: strings.Repeat("x", i+1), CPU: float64(i), MinDisk: float64(i)})
+	}
+	if cpu, disk := liveTops(many, nil, 10); len(cpu) != liveTopN || len(disk) != liveTopN || cpu[0].Value != "24%" || disk[0].Value != "0% livre" {
+		t.Errorf("limite: %d %d", len(cpu), len(disk))
+	}
+	if cpu, disk := liveTops(nil, nil, 10); cpu != nil || disk != nil {
+		t.Errorf("vazio: %v %v", cpu, disk)
+	}
+}

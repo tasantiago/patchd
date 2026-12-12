@@ -1,11 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +29,58 @@ const (
 	liveSeriesWin = time.Hour
 	liveJobsWin   = 24 * time.Hour
 )
+
+// liveTopRow: uma linha das listas "onde agir agora".
+type liveTopRow struct {
+	Name, Href, Value string
+	Pct               int    // a barra (0 a 100): o uso de CPU, ou o espaço ocupado do volume mais cheio
+	Class             string // lt-ok, lt-atencao, lt-critico
+}
+
+// liveTopN: quantas máquinas cada lista mostra.
+const liveTopN = 10
+
+func liveName(id string, names map[string]string) string {
+	if n := names[id]; n != "" {
+		return n
+	}
+	return short(id)
+}
+
+// liveTops: as máquinas com mais CPU e as com menos disco livre agora (a amostra mais recente de
+// cada uma), as piores primeiro; empate, pelo nome.
+func liveTops(latest []store.LiveLatest, names map[string]string, diskLimit float64) (cpu, disk []liveTopRow) {
+	byCPU := slices.Clone(latest)
+	slices.SortFunc(byCPU, func(x, y store.LiveLatest) int {
+		return cmp.Or(cmp.Compare(y.CPU, x.CPU), strings.Compare(liveName(x.MachineID, names), liveName(y.MachineID, names)))
+	})
+	cpuBands := gaugeBands{Ok: 60, Warn: 85}
+	for _, l := range byCPU[:min(liveTopN, len(byCPU))] {
+		cpu = append(cpu, liveTopRow{Name: liveName(l.MachineID, names), Href: "/painel/maquinas/" + l.MachineID + "?aba=desempenho",
+			Value: pctLabel(l.CPU), Pct: int(math.Round(math.Max(0, math.Min(100, l.CPU)))), Class: "lt" + strings.TrimPrefix(cpuBands.class(l.CPU), "g")})
+	}
+	var withDisk []store.LiveLatest
+	for _, l := range latest {
+		if l.MinDisk >= 0 {
+			withDisk = append(withDisk, l)
+		}
+	}
+	slices.SortFunc(withDisk, func(x, y store.LiveLatest) int {
+		return cmp.Or(cmp.Compare(x.MinDisk, y.MinDisk), strings.Compare(liveName(x.MachineID, names), liveName(y.MachineID, names)))
+	})
+	for _, l := range withDisk[:min(liveTopN, len(withDisk))] {
+		class := "lt-ok"
+		switch {
+		case l.MinDisk < diskLimit:
+			class = "lt-critico"
+		case l.MinDisk < 2*diskLimit:
+			class = "lt-atencao"
+		}
+		disk = append(disk, liveTopRow{Name: liveName(l.MachineID, names), Href: "/painel/maquinas/" + l.MachineID + "?aba=desempenho",
+			Value: pctLabel(l.MinDisk) + " livre", Pct: int(math.Round(math.Max(0, math.Min(100, 100-l.MinDisk)))), Class: class})
+	}
+	return cpu, disk
+}
 
 type liveKPI struct {
 	Label, Value, Sub, Href, Color string
@@ -48,6 +103,8 @@ type liveView struct {
 	Machines liveLine
 	Perf     liveLine
 	Jobs     liveBars
+	TopCPU   []liveTopRow
+	TopDisk  []liveTopRow
 	Issues   []string
 }
 
@@ -104,6 +161,7 @@ type liveData struct {
 	screens       int
 	compOK, compN int // em dia e avaliadas
 	compKnown     bool
+	names         map[string]string // ID → nome da máquina (as listas "onde agir")
 	issues        []string
 }
 
@@ -143,6 +201,11 @@ func (a *api) readLive(ctx context.Context, now time.Time) liveData {
 	}
 	if a.screen != nil {
 		d.screens = len(a.screen.Open())
+	}
+	if d.perfOK && len(d.latest) > 0 {
+		if d.names, err = a.machineNames(ctx); err != nil {
+			fail("Nomes das máquinas", err)
+		}
 	}
 	if a.compliance != nil {
 		if fleet, err := a.compliance.Fleet(ctx); err != nil {
@@ -240,6 +303,7 @@ func (a *api) livePage(w http.ResponseWriter, r *http.Request) {
 	v.Issues = d.issues
 	pol := a.monitorPolicy()
 	v.Gauges = liveGauges(d, pol.DiskFreePct)
+	v.TopCPU, v.TopDisk = liveTops(d.latest, d.names, pol.DiskFreePct)
 	v.KPIs = []liveKPI{
 		{Label: "Jobs em execução", Value: liveCount(d.fleet.JobsRunning, d.fleetOK), Sub: fmt.Sprintf("%s na fila", liveCount(d.fleet.JobsPending, d.fleetOK)), Href: "/painel/jobs", Color: "v-azul"},
 		{Label: "Alertas abertos", Value: liveCount(d.alertsOpen, d.alertsOK), Sub: "de desempenho", Href: "/painel/alertas", Color: "v-laranja"},
@@ -275,6 +339,10 @@ var liveTemplates = `
 {{with .Machines}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 {{with .Perf}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2></div>{{if .Empty}}<p class="muted">Nenhuma amostra na última hora.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</section>{{end}}
 </div>
+{{if .TopCPU}}<div class="aovivo-grade">
+<section class="card"><div class="card-cab"><h2>CPU mais alta agora</h2><a href="/painel/alertas?medida=cpu">alertas de CPU</a></div><ul class="dash-barras">{{range .TopCPU}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul></section>
+<section class="card"><div class="card-cab"><h2>Menos disco livre agora</h2><a href="/painel/alertas?medida=disk">alertas de disco</a></div>{{if .TopDisk}}<ul class="dash-barras">{{range .TopDisk}}<li><a href="{{.Href}}"><span>{{.Name}}</span><strong>{{.Value}}</strong></a><div class="dash-trilho" aria-hidden="true"><span class="{{.Class}} w{{.Pct}}"></span></div></li>{{end}}</ul>{{else}}<p class="muted">Nenhum volume nas amostras dos últimos 10 minutos.</p>{{end}}</section>
+</div>{{end}}
 {{with .Jobs}}<section class="card"><div class="card-cab"><h2>{{.Title}}</h2><a href="/painel/jobs">jobs</a></div>{{if .Empty}}<p class="muted">Nenhum job terminou nas últimas 24 horas.</p>{{else}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Bars}}<g><title>{{.Title}}</title>{{if .DoneH}}<rect class="lb-ok" x="{{.X}}" y="{{.DoneY}}" width="{{.W}}" height="{{.DoneH}}"/>{{end}}{{if .FailH}}<rect class="lb-falha" x="{{.X}}" y="{{.FailY}}" width="{{.W}}" height="{{.FailH}}"/>{{end}}</g>{{end}}</svg>
 <p class="lc-legenda"><span class="lb-ok">concluídos</span><span class="lb-falha">com falha (falhou, recusado ou expirado)</span></p>
 <details><summary>Ver os números</summary><div class="tabela"><table><thead><tr><th>Hora</th><th class="num">Concluídos</th><th class="num">Com falha</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Hour}}</td><td class="num">{{.Done}}</td><td class="num">{{.Failed}}</td></tr>{{end}}</tbody></table></div></details>{{end}}</section>{{end}}
@@ -286,15 +354,17 @@ const liveCSS = `
 .aovivo-recarga{margin:0}
 .aovivo-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .aovivo-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.25rem}.aovivo-grade section{min-width:0}
-svg.lc{width:100%;height:auto;max-height:250px;display:block}
+svg.lc{width:100%;height:auto;max-height:250px;display:block;overflow:visible}
 .lc .lc-grade{stroke:#eef0f3;stroke-width:1}.lc .lc-rot{font-size:11px;fill:var(--muted)}
 .lc .lc-linha{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
 .lc .s1,.lc-legenda .s1::before{stroke:var(--azul);background:var(--azul)}.lc .s2,.lc-legenda .s2::before{stroke:var(--laranja);background:var(--laranja)}
+.aovivo .dash-barras a span{min-width:0;overflow-wrap:anywhere}.aovivo .dash-barras a strong{flex-shrink:0}
+.dash-trilho .lt-ok{background:var(--verde-ok)}.dash-trilho .lt-atencao{background:var(--laranja)}.dash-trilho .lt-critico{background:var(--vermelho)}
 .lc .lb-ok{fill:var(--verde-ok)}.lc .lb-falha{fill:var(--vermelho)}
 .lc-legenda{display:flex;flex-wrap:wrap;gap:1rem;font-size:.8rem;color:var(--muted);margin:.4rem 0 0}
 .lc-legenda span::before{content:"";display:inline-block;width:.75rem;height:.75rem;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
 .lc-legenda .lb-ok::before{background:var(--verde-ok)}.lc-legenda .lb-falha::before{background:var(--vermelho)}
 body.tv main{padding:1.25rem 2rem}.aovivo-tv .gauge svg{max-width:300px}.aovivo-tv .g-valor{font-size:18px}.aovivo-tv .gauge figcaption{font-size:1.05rem}
 @media(max-width:1000px){.aovivo-gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.aovivo-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.aovivo-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.aovivo-grade{grid-template-columns:1fr}}
+@media(max-width:700px){.aovivo-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.aovivo-grade{grid-template-columns:1fr}.lc .lc-rot{font-size:16px}.lc .lc-linha{stroke-width:3.5}}
 `
