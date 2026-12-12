@@ -128,6 +128,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `7278c9e` | B5aa | **Mais quatro lugares que escolhiam a versão "mais nova" errada** quando havia uma versão fora do padrão: a referência dos instaladores enviados pelo painel, a versão aprovada que vai para os Macs, a mostrada em Configuração › Autoatendimento e a que a campanha de terceiros instala. Todas usam agora a mesma regra consistente |
 | `e8c3723` | B5ab | **Teste instável da descoberta no macOS:** a CI ficou vermelha uma vez só no macOS. Era o teste lendo a página no instante entre gravar o resultado da varredura e sair do modo "varrendo" (ainda mostrava o último IP sondado). Corrigido o teste; o produto está certo |
 | `2b66390` | B5ac | **Shield › Pessoas com erro 500 por um link de página absurdo**, e a busca de Pessoas e de Equipamentos cortando um acento no meio (a busca não achava nada e a página saía com caractere quebrado). Corrigidos, com teste no banco de verdade |
+| (este) | B5ad | **Teste-guarda para links com números absurdos:** todas as páginas do painel são abertas com números extremos nos parâmetros (página, quantidade por página, dias...) contra o banco de verdade, e nenhuma pode dar erro de servidor. Só a do Shield falhava, e já estava corrigida |
 
 ### Decisões que ficaram para você (desta noite)
 
