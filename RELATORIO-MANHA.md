@@ -97,6 +97,7 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
 | `aba27b1` | B5t | **Mais ferramentas de análise, nada no código de produção:** conferi conexões HTTP e consultas ao banco que ficassem abertas (vazariam recursos com o servidor no ar por dias) e outros erros clássicos. Tudo limpo. Só reforcei um teste do agente que não provava o que dizia (o intervalo de check-in guardado valer ao reiniciar) |
 | `cdb3fd8` | B5u | **O código só de Windows e macOS também conferido**, com as mesmas ferramentas (a Tela remota, o canal local e o ícone da Central só compilam lá). Nada achado. E um teste de entradas aleatórias para o nome de prédio e andar mostrado no painel (estável, sem depender de maiúsculas) |
 | `a0e81a6` | B5v | **A credencial das máquinas não vai mais sem criptografia num redirecionamento:** se um proxy na frente do servidor redirecionasse de https para http, o agente seguia e mandava a credencial da máquina junto, em texto claro (comportamento do Go, que conferi na prática). Agora o agente recusa esse redirecionamento (e avisa no log); de http para https segue normal. Vale para o check-in, os downloads e o registro de máquina nova |
+| (este) | B5w | **O mesmo cuidado no login pelo provedor de identidade (OIDC):** o segredo do patchd junto ao provedor também iria em texto claro se a troca de código fosse redirecionada para http. Agora é recusado. As outras integrações (Apple Business, Vision One) já não seguiam redirecionamento |
 
 ### Decisões que ficaram para você (desta noite)
 

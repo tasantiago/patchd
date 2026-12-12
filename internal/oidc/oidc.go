@@ -164,7 +164,25 @@ func New(cfg Config, client *http.Client) (*Provider, error) {
 	if client == nil {
 		client = &http.Client{Timeout: httpTimeout}
 	}
+	if client.CheckRedirect == nil {
+		cp := *client
+		cp.CheckRedirect = noDowngrade
+		client = &cp
+	}
 	return &Provider{cfg: cfg, http: client, now: time.Now}, nil
+}
+
+// noDowngrade: o redirecionamento de https para http é recusado. O Go repassa o Authorization
+// (o segredo do cliente, no endpoint de token) a um redirecionamento para o mesmo host, mesmo
+// trocando https por http; um 307 do provedor (ou de um proxy) levaria o segredo em texto claro.
+func noDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("OIDC: redirecionamento de https para http recusado (%s)", req.URL.Redacted())
+	}
+	if len(via) >= 10 {
+		return errors.New("OIDC: mais de 10 redirecionamentos")
+	}
+	return nil
 }
 
 // Issuer devolve o emissor configurado (para o log).
