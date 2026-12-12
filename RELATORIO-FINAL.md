@@ -11,11 +11,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | Mesclagem | Quando (UTC) | PR |
 |---|---|---|
 | `dce698a` | 12/12 16:29 | Mescla o modo autônomo de 10 a 12/12 (#29) |
+| `63c5d63` | 12/12 16:48 | Desempenho: um volume ruim não descarta mais a amostra inteira (#30) |
 
 ## Em números
 
-- **173** commits de trabalho (mais 104 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 70, test 39, docs 32, feat 30, perf 2.
+- **176** commits de trabalho (mais 105 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 71, test 39, docs 34, feat 30, perf 2.
 
 ## Por fase
 
@@ -247,3 +248,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `e2bc1d2` | 12/12 16:29 | docs: PR #29 mesclada no main; o relatório final lista as mesclagens |
 | `fc63f2f` | 12/12 16:31 | docs: decisões anotadas (ligar marcado, piloto Apple, teto de 500) |
 | `98278cd` | 12/12 16:40 | fix(desempenho): um volume ruim sai sozinho, sem levar a amostra (B9d) |
+| `111ab82` | 12/12 16:40 | docs: relatório final atualizado para a entrega |
+| `727d592` | 12/12 16:48 | docs: relatório final com a mesclagem da PR #30 |
+| `afaca5d` | 12/12 16:52 | fix(catalogo): teto de páginas na lista de versões do Fedora (B9e) |
