@@ -242,6 +242,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `b232a23` | D12 | **Máquina ao vivo:** a aba Desempenho de cada máquina ganhou mostradores do agora (CPU, memória e o volume mais cheio) e o "atualizar sozinha", a cada minuto |
 | `eaebd25` | B9g | **Erro meu nos dashboards, corrigido:** o Ao vivo contava como "online" quem falou nos últimos 5 minutos e usava medidas de 10 minutos, mas o agente só manda as medidas no check-in (de hora em hora, por padrão). Com isso, o "online agora" mostraria uns 8% das máquinas ligadas. Agora o "agora" é o intervalo de check-in configurado (com folga), e os gráficos avisam que os minutos recentes vão sendo preenchidos |
 | `5aa46c0` | B9h | **Ao vivo mais leve:** com a janela nova, a leitura da página tinha subido para 0,4 s com 2.000 máquinas; agora busca a medida mais recente de cada máquina pelo índice: 0,13 s |
+| `b6d50a2` | B9i | **Tabelas do Ao vivo com nome longo:** o nome da máquina empurrava as outras colunas para fora da vista; agora quebra dentro da célula |
 
 ### Decisões que ficaram para você (desta noite)
 
