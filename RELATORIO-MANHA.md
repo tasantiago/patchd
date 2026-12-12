@@ -176,6 +176,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `a9800bc` | B5ay | **Computador no prédio errado pelo nome automático:** um Windows recém-instalado, com nome como "DESKTOP-4F7G2H1", era ligado ao bem de tombo 4 do patrimônio e ia para o prédio dele (campanhas por prédio, ranking do Shield). Agora esses nomes automáticos não ligam a nenhum bem |
 | `a1f15df` | B5az | **O mesmo no Mac:** "Anas-MacBook-Pro-2" (o "-2" que o Mac põe sozinho quando o nome se repete) ligava ao bem de tombo 2. Agora esse sufixo não conta |
 | `86b5f29` | B5ba | **Shield contando manutenção como uso:** quem entrava numa máquina por SSH para manutenção ganhava a "presença" nela, e um problema daquela máquina podia quebrar a sequência dessa pessoa. A documentação já dizia que só conta console e área de trabalho remota; o código agora segue |
+| `f19f333` | B5bc | **Contagem errada no terminal:** com mais de 50 sugestões abertas, o comando de listar dizia "50 esperando a resposta". Agora diz que há mais de 50 e que mostra as mais novas |
 
 ### Decisões que ficaram para você (desta noite)
 
