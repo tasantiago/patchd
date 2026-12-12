@@ -143,6 +143,10 @@ análise; os testes ficaram no repositório e rodam com a suíte.
   systemd quando roda no Linux. Mudar o rótulo mexe no texto que o painel mostra para os dois
   sistemas; deixei como está.
 - **Migração 0098** (sugestões): rodou no PostgreSQL de teste, não numa cópia do banco de produção.
+- **Formatação do `internal/descoberta/descoberta.go`:** uma linha do campo `OnProbe` está com
+  espaço em vez de tab (vem do seu commit `46e31a4`), e o `gofmt -l` aponta o arquivo. Não mexi
+  porque o arquivo pode ter trabalho seu em andamento; `gofmt -w internal/descoberta/descoberta.go`
+  resolve (só espaço, nenhuma mudança de código).
 
 ## Para ler primeiro: a caça a bugs de 11/12
 
