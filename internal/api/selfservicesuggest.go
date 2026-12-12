@@ -47,7 +47,7 @@ func ssSuggestClass(state string) string {
 }
 
 // ssSuggestions monta as linhas: as que esperam a resposta final e as respondidas recentes.
-func (a *api) ssSuggestions(r *http.Request, names map[string]string, person func(string) string) ([]ssSuggestRow, int, error) {
+func (a *api) ssSuggestions(r *http.Request, names map[string]string, person func(machineID, account string) string) ([]ssSuggestRow, int, error) {
 	open, err := a.store.SelfServiceSuggestions(r.Context(), store.SuggestionFilter{Open: true, Limit: ssSuggestOpen})
 	if err != nil {
 		return nil, 0, err
@@ -68,7 +68,7 @@ func (a *api) ssSuggestions(r *http.Request, names map[string]string, person fun
 	rows := make([]ssSuggestRow, 0, len(list))
 	news := 0
 	for _, s := range list {
-		row := ssSuggestRow{ID: s.ID, When: ago(now.Sub(s.CreatedAt)), User: s.Account, UserName: person(s.Account), MachineID: s.MachineID,
+		row := ssSuggestRow{ID: s.ID, When: ago(now.Sub(s.CreatedAt)), User: s.Account, UserName: person(s.MachineID, s.Account), MachineID: s.MachineID,
 			Short: short(s.MachineID), Name: "—", Program: s.Name, Detail: s.Detail, State: s.State, Label: selfservice.SuggestionLabel(s.State),
 			Class: ssSuggestClass(s.State), Note: s.Note, AnsweredBy: s.AnsweredBy, Open: protocol.SuggestionOpen(s.State)}
 		if n, ok := names[s.MachineID]; ok {

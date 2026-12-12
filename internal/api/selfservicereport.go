@@ -192,7 +192,13 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		a.logger.Warn("autoatendimento: nomes dos usuários", "error", err)
 		people = map[string]string{}
 	}
-	person := func(account string) string { return people[strings.ToLower(account)] }
+	// A conta sem domínio (Mac e Linux) é só daquela máquina: o nome visto nela.
+	person := func(machineID, account string) string {
+		if !strings.Contains(account, `\`) {
+			return people[store.DisplayNameKey(machineID, account)]
+		}
+		return people[strings.ToLower(account)]
+	}
 	appNames := map[string]string{}
 	if a.tpManifest != nil {
 		for _, rule := range a.tpManifest.For("windows") {
@@ -225,10 +231,10 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		if n, ok := names[j.MachineID]; ok {
 			name = n
 		}
-		if sq.Q != "" && !ssMatches(sq.Q, user, person(user), name, j.MachineID, what) {
+		if sq.Q != "" && !ssMatches(sq.Q, user, person(j.MachineID, user), name, j.MachineID, what) {
 			continue
 		}
-		v.Rows = append(v.Rows, ssReqRow{ID: j.ID, When: ago(now.Sub(j.CreatedAt)), User: user, UserName: person(user), MachineID: j.MachineID,
+		v.Rows = append(v.Rows, ssReqRow{ID: j.ID, When: ago(now.Sub(j.CreatedAt)), User: user, UserName: person(j.MachineID, user), MachineID: j.MachineID,
 			Short: short(j.MachineID), Name: name, What: what, State: j.State, StateLabel: stateLabel(j.State),
 			Detail: dash(j.Detail), Group: g})
 	}
@@ -250,7 +256,7 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	for _, e := range ev {
-		v.Refusals = append(v.Refusals, ssRefusalRow{When: ago(now.Sub(e.At)), User: e.Username, UserName: person(e.Username), MachineID: e.Target,
+		v.Refusals = append(v.Refusals, ssRefusalRow{When: ago(now.Sub(e.At)), User: e.Username, UserName: person(e.Target, e.Username), MachineID: e.Target,
 			Short: short(e.Target), Detail: e.Detail})
 	}
 	for n, c := range top {
@@ -305,7 +311,7 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		if n, ok := names[q.MachineID]; ok {
 			mname = n
 		}
-		v.Waiting = append(v.Waiting, ssWaitingRow{ID: q.ID, When: ago(now.Sub(q.CreatedAt)), User: q.Account, UserName: person(q.Account), MachineID: q.MachineID,
+		v.Waiting = append(v.Waiting, ssWaitingRow{ID: q.ID, When: ago(now.Sub(q.CreatedAt)), User: q.Account, UserName: person(q.MachineID, q.Account), MachineID: q.MachineID,
 			Short: short(q.MachineID), Name: mname, What: name + " " + q.Version, Action: q.Action,
 			Expires: untilText(q.CreatedAt.Add(store.RequestTTL).Sub(now))})
 	}
