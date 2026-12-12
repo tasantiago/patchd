@@ -96,7 +96,10 @@ A responsabilidade principal da máquina é a do maior peso perdido.
 ## 4. Sequência, XP, níveis e conquistas
 
 **Pessoa** = a conta (DOMINIO\usuario, em minúsculas). Quando a Central fala com o agente, o SID
-do token entra junto, e passa a mandar: a conta renomeada continua a mesma pessoa.
+do token entra junto, e passa a mandar: a conta renomeada continua a mesma pessoa. Menos na
+conta local (o domínio é o nome do próprio computador, como `PC-01\aluno`): numa imagem clonada
+sem sysprep, o SID dela é o mesmo em todos os computadores, e juntaria pessoas diferentes; ali
+vale só a conta.
 
 **Presença:** quem tem sessão ativa (console ou área de trabalho remota) numa máquina do Shield
 no check-in, ou abre a "Minha Proteção" nela, "usou a máquina no dia". Máquina compartilhada:

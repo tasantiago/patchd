@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -74,7 +75,13 @@ func (a *api) shieldView(ctx context.Context, db shieldStore, id string, u proto
 	if !playable(store.NormalizeAccount(u.Account)) {
 		return v, nil // conta de serviço: só a máquina
 	}
-	pl, err := db.ShieldPlayerFor(ctx, u.Account, u.SID, "")
+	sid := u.SID
+	if sid != "" && a.localAccount(ctx, id, u.Account) {
+		// Conta local: numa imagem clonada sem sysprep, o SID dela é o mesmo em todos os
+		// computadores e não identifica a pessoa (juntaria PC-01\aluno e PC-02\aluno).
+		sid = ""
+	}
+	pl, err := db.ShieldPlayerFor(ctx, u.Account, sid, "")
 	if err != nil {
 		return v, err
 	}
@@ -360,4 +367,27 @@ func shieldCompetitionOf(comps []store.ShieldCompetition, building string) (stor
 		}
 	}
 	return store.ShieldCompetition{}, false
+}
+
+// localAccount: a conta é local da máquina (o domínio dela é o nome do computador: o hostname,
+// sem o domínio DNS, ou os 15 primeiros caracteres dele, o nome NetBIOS). Sem o inventário,
+// não dá para saber: false.
+func (a *api) localAccount(ctx context.Context, machineID, account string) bool {
+	dom, _, ok := strings.Cut(account, `\`)
+	if !ok || dom == "" {
+		return false
+	}
+	inv, found, err := a.store.LatestInventory(ctx, machineID)
+	if err != nil || !found {
+		return false
+	}
+	host, _, _ := strings.Cut(strings.TrimSpace(inv.OS.Hostname), ".")
+	if host == "" {
+		return false
+	}
+	netbios := host
+	if len(netbios) > 15 {
+		netbios = netbios[:15]
+	}
+	return strings.EqualFold(dom, host) || strings.EqualFold(dom, netbios)
 }
