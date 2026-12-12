@@ -109,12 +109,49 @@ const tpInstDownload = "baixar"
 
 // compareTPVersion: >0 se x for mais nova que y (a ordem dos instaladores guardados).
 func compareTPVersion(x, y string) int {
-	nx, _ := thirdparty.Normalize(x)
-	ny, _ := thirdparty.Normalize(y)
-	if c, err := version.CompareDotted(nx, ny); err == nil && c != 0 {
-		return c
+	nx, okx := thirdparty.Normalize(x)
+	ny, oky := thirdparty.Normalize(y)
+	// Uma ordem de verdade (ordenar não depende da entrada): a legível por número, acima da
+	// ilegível ("1.5-1", uma data, vazia); entre as ilegíveis, o texto. Misturar número e texto
+	// fazia ciclos (1.9 < 1.10 < 1.5-1 < 1.9).
+	switch {
+	case okx && oky:
+		if c := compareDigits(nx, ny); c != 0 {
+			return c
+		}
+	case okx:
+		return 1
+	case oky:
+		return -1
 	}
 	return cmp.Compare(x, y)
+}
+
+// compareDigits compara versões já normalizadas (números com pontos) componente a componente,
+// sem limite de tamanho (o componente ausente vale 0: 1.0 = 1). Não falha: um número grande
+// demais para int caía na comparação de texto e desfazia a ordem.
+func compareDigits(x, y string) int {
+	xs, ys := strings.Split(x, "."), strings.Split(y, ".")
+	for i := range max(len(xs), len(ys)) {
+		a, b := "0", "0"
+		if i < len(xs) {
+			a = xs[i]
+		}
+		if i < len(ys) {
+			b = ys[i]
+		}
+		a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+		if c := cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)); c != 0 {
+			return c
+		}
+	}
+	return 0
+}
+
+// tpVersionReadable: a versão é das que o patchd sabe comparar (thirdparty.Normalize).
+func tpVersionReadable(v string) bool {
+	_, ok := thirdparty.Normalize(v)
+	return ok
 }
 
 // tpInstallers: a situação do instalador de cada programa com regra de instalação. Programa

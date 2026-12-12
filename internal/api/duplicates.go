@@ -160,8 +160,10 @@ func groupDuplicates(osID string, entries []store.SoftwareEntry, removable func(
 			m.Keep, others = &keep, list[1:]
 		}
 		versions := make([]string, 0, len(list))
+		readable := true // todas as versões do grupo nesta máquina são comparáveis
 		for _, e := range list {
 			versions = append(versions, dash(e.Version))
+			readable = readable && tpVersionReadable(e.Version)
 		}
 		p.Combos[strings.Join(versions, " + ")]++
 		for _, e := range others {
@@ -171,6 +173,8 @@ func groupDuplicates(osID string, entries []store.SoftwareEntry, removable func(
 				d.Why = "nenhuma instalação para a máquina toda para ficar no lugar"
 			case e.Scope != "machine":
 				d.Why = "instalação por usuário: o patchd remove só o que está instalado para a máquina toda"
+			case !readable:
+				d.Why = "há versões que o patchd não sabe comparar nesta máquina: ele não sabe qual é a mais nova; remova pelo Windows"
 			default:
 				d.Removable, d.Why = removable(e)
 			}
