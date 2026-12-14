@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -37,8 +38,19 @@ func disks(ctx context.Context) ([]protocol.Disk, []error) {
 		if windows.GetDriveType(root) != windows.DRIVE_FIXED {
 			continue
 		}
-		local, bus, model := probeVolume(letter)
-		if !local {
+		// O sistema de arquivos e o número de série (que valida o cache das sondas, P6).
+		var fsName [windows.MAX_PATH + 1]uint16
+		var serial uint32
+		fs := ""
+		hasSerial := windows.GetVolumeInformation(root, nil, 0, &serial, nil, nil, &fsName[0], uint32(len(fsName))) == nil
+		if hasSerial {
+			fs = windows.UTF16ToString(fsName[:])
+		}
+		p := volumeProbes.get(letter, serial, hasSerial, time.Now(), func() volumeProbe {
+			local, bus, model := probeVolume(letter)
+			return volumeProbe{local: local, bus: bus, model: model}
+		})
+		if !p.local {
 			continue
 		}
 		var avail, total, totalFree uint64
@@ -47,15 +59,13 @@ func disks(ctx context.Context) ([]protocol.Disk, []error) {
 			errs = append(errs, fmt.Errorf("%s %w", letter, err))
 			continue
 		}
-		d := protocol.Disk{Mount: letter, TotalBytes: total, FreeBytes: avail, Bus: bus, Model: model}
-		var fsName [windows.MAX_PATH + 1]uint16
-		if err := windows.GetVolumeInformation(root, nil, 0, nil, nil, nil, &fsName[0], uint32(len(fsName))); err == nil {
-			d.FS = windows.UTF16ToString(fsName[:])
-		}
-		out = append(out, d)
+		out = append(out, protocol.Disk{Mount: letter, TotalBytes: total, FreeBytes: avail, Bus: p.bus, Model: p.model, FS: fs})
 	}
 	return out, errs
 }
+
+// volumeProbes: as sondas guardadas (probecache.go).
+var volumeProbes probeCache
 
 // Códigos de controle (CTL_CODE com FILE_ANY_ACCESS: valem num handle aberto sem direito
 // nenhum, então nem o agente nem o -state precisam de administrador).
