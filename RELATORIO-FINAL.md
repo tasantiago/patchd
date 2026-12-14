@@ -27,8 +27,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **212** commits de trabalho (mais 117 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 58, test 39, feat 33, perf 7.
+- **214** commits de trabalho (mais 117 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 60, test 39, feat 33, perf 7.
 
 ## Por fase
 
@@ -299,3 +299,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `603e783` | 14/12 12:32 | docs: relatório final com a mesclagem da PR #41 |
 | `32f6b35` | 14/12 12:34 | perf(agente): no Linux, lista de software só quando o banco de pacotes muda (P4) |
 | `9ab99ae` | 14/12 12:34 | docs: relatório final atualizado para a entrega |
+| `715b298` | 14/12 12:48 | docs: relatório final com a mesclagem da PR #42 |
+| `5aae70e` | 14/12 12:49 | docs: resumo da fase 11 (desempenho) e a linha de base do agente |
