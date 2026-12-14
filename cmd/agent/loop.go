@@ -203,7 +203,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// A sentinela (docs/monitoramento.md): desempenho a cada minuto e check-in antecipado por
 	// mudança. A lista de software é vigiada no Windows e no Linux; no macOS ela é cara.
 	sampler := perf.New()
-	ag.Watch = &agent.Watch{Sample: sampler.Sample, State: hoststate.Collect}
+	ag.Watch = &agent.Watch{Sample: sampler.Sample, State: hoststate.CollectWatch} // sem os serviços: o check-in os coleta (P3)
 	if runtime.GOOS != "darwin" {
 		ag.Watch.Software = collector.Software
 	}
