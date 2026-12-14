@@ -25,11 +25,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `e74091b` | 14/12 12:32 | Agente mais leve: a vigia de cada minuto não lista os serviços (#41) |
 | `9774b8f` | 14/12 12:48 | Agente no Linux: lista de software só quando o banco de pacotes muda (#42) |
 | `8eb2291` | 14/12 12:54 | Relatórios: resumo da fase 11 (desempenho) (#43) |
+| `74e5ee0` | 14/12 13:01 | Agente no Windows: a sonda de cada volume fica guardada (#44) |
 
 ## Em números
 
-- **217** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 62, test 39, feat 33, perf 8.
+- **221** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 65, test 40, feat 33, perf 8.
 
 ## Por fase
 
@@ -305,3 +306,7 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `d6f6f00` | 14/12 12:49 | docs: relatório final atualizado para a entrega |
 | `24108df` | 14/12 12:54 | docs: relatório final com a mesclagem da PR #43 |
 | `20ea130` | 14/12 12:56 | perf(agente): no Windows, a sonda de cada volume fica guardada (P6) |
+| `1f92b86` | 14/12 12:56 | docs: relatório final atualizado para a entrega |
+| `4a13218` | 14/12 13:01 | docs: relatório final com a mesclagem da PR #44 |
+| `a162a77` | 14/12 13:04 | test(servidor): a medida das páginas mostra o tamanho de cada uma (P7) |
+| `0df595f` | 14/12 13:08 | docs: P7 e P8 (tamanho das páginas e detector de corrida, sem achados) |

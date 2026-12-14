@@ -145,6 +145,7 @@ func TestTempoDasPaginas(t *testing.T) {
 	}
 	cs := newComplianceService(pg, logger)
 	h := api.New(pg, logger, api.WithCompliance(cs))
+	size := 0
 	get := func(path string) time.Duration {
 		req := httptest.NewRequest("GET", path, nil)
 		req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: panel.SessionPrefix + "sessao-admin-de-medida"})
@@ -152,6 +153,7 @@ func TestTempoDasPaginas(t *testing.T) {
 		start := time.Now()
 		h.ServeHTTP(rec, req)
 		d := time.Since(start)
+		size = rec.Body.Len()
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: %d", path, rec.Code)
 		}
@@ -162,6 +164,6 @@ func TestTempoDasPaginas(t *testing.T) {
 		"/painel/maquinas/bench-0007?aba=pendencias", "/painel/jobs", "/painel/alertas", "/painel/configuracao", "/painel/campanhas"} {
 		frio := get(p)
 		quente := get(p)
-		t.Logf("%-48s frio %6d ms   quente %6d ms", p, frio.Milliseconds(), quente.Milliseconds())
+		t.Logf("%-48s frio %6d ms   quente %6d ms   %7d KB", p, frio.Milliseconds(), quente.Milliseconds(), size/1024)
 	}
 }
