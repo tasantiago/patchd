@@ -30,8 +30,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **222** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 66, test 40, feat 33, perf 8.
+- **223** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 67, test 40, feat 33, perf 8.
 
 ## Por fase
 
@@ -312,3 +312,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `a162a77` | 14/12 13:04 | test(servidor): a medida das páginas mostra o tamanho de cada uma (P7) |
 | `0df595f` | 14/12 13:08 | docs: P7 e P8 (tamanho das páginas e detector de corrida, sem achados) |
 | `6d1bfdd` | 14/12 13:08 | docs: relatório final atualizado para a entrega |
+| `5e76cf3` | 14/12 13:14 | docs: relatório final com a mesclagem da PR #45 |
