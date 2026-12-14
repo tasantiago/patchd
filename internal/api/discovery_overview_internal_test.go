@@ -67,7 +67,7 @@ func TestConsolidatedDiscoveryPagination(t *testing.T) {
 		hosts = append(hosts, hostRow{IP: fmt.Sprintf("192.0.2.%d", i), Hostname: "sample", LastSeen: "now", SeenAt: time.Unix(int64(i), 0)})
 	}
 	v := consolidateDiscovery(hosts, nil, url.Values{"q": {"sample"}, "ordem": {"recente"}, "pagina": {"2"}})
-	if v.Total != 101 || v.Page != 2 || v.Pages != 3 || len(v.Rows) != 50 || v.From != 51 || v.To != 100 || v.Rows[0].IP != "192.0.2.51" || !strings.Contains(v.Next, "q=sample") || !strings.Contains(v.Previous, "ordem=recente") {
+	if len(v.filteredRows) != 101 || v.Total != 101 || v.Page != 2 || v.Pages != 3 || len(v.Rows) != 50 || v.From != 51 || v.To != 100 || v.Rows[0].IP != "192.0.2.51" || !strings.Contains(v.Next, "q=sample") || !strings.Contains(v.Previous, "ordem=recente") {
 		t.Fatalf("pagination or filters lost: %+v", v)
 	}
 	for _, page := range []string{"-10", "9999999999999999999999999", "9999", "invalid"} {

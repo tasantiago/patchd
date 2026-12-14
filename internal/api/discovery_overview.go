@@ -19,6 +19,8 @@ type discoveryObservation struct {
 	SeenAt                             time.Time
 	SeenBy                             []neighborSeen
 	Hints                              []hintRow
+
+	ServerSeenAt, AgentSeenAt time.Time
 }
 
 type discoveryOverview struct {
@@ -27,6 +29,12 @@ type discoveryOverview struct {
 	Total, Both, Reporters, Matched, Page, Pages, From, To int
 	Query, Source, Network, Sort, Error, Previous, Next    string
 	NeighborsOn                                            bool
+
+	filteredRows []discoveryObservation
+}
+
+func (v discoveryOverview) ExportURL() string {
+	return "/painel/descoberta.csv?" + url.Values{"q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}}.Encode()
 }
 
 func discoveryTab(q url.Values) string {
@@ -46,7 +54,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 			continue
 		}
 		byIP[h.IP] = &discoveryObservation{IP: h.IP, Name: h.Hostname, OSLabel: h.OSLabel, Ports: h.Ports,
-			Source: "servidor", ServerSeen: h.LastSeen, SeenAt: h.SeenAt, Hints: h.Hints}
+			Source: "servidor", ServerSeen: h.LastSeen, ServerSeenAt: h.SeenAt, SeenAt: h.SeenAt, Hints: h.Hints}
 	}
 	if neighbors != nil {
 		v.Reporters, v.NeighborsOn = neighbors.Machines, neighbors.On
@@ -64,6 +72,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 					row.Source = "ambos"
 				}
 				row.MAC, row.AgentSeen, row.AgentMethod = n.MAC, n.Seen, n.Source
+				row.AgentSeenAt = n.SeenAt
 				row.SeenBy = append(row.SeenBy, n.SeenBy...)
 				if row.ServerSeen == "" || n.SeenAt.After(row.SeenAt) {
 					row.Name, row.OSLabel, row.Ports, row.SeenAt, row.Hints = n.Name, n.OSLabel, n.Ports, n.SeenAt, n.Hints
@@ -125,6 +134,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		}
 		return cmp.Or(order, netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))
 	})
+	v.filteredRows = rows
 	v.Matched = len(rows)
 	v.Pages = max(1, (v.Matched+49)/50)
 	if page, err := strconv.Atoi(q.Get("pagina")); err == nil {
