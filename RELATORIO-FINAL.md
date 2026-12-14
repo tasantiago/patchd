@@ -28,8 +28,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **215** commits de trabalho (mais 117 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 61, test 39, feat 33, perf 7.
+- **217** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 62, test 39, feat 33, perf 8.
 
 ## Por fase
 
@@ -303,3 +303,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `715b298` | 14/12 12:48 | docs: relatório final com a mesclagem da PR #42 |
 | `5aae70e` | 14/12 12:49 | docs: resumo da fase 11 (desempenho) e a linha de base do agente |
 | `d6f6f00` | 14/12 12:49 | docs: relatório final atualizado para a entrega |
+| `24108df` | 14/12 12:54 | docs: relatório final com a mesclagem da PR #43 |
+| `20ea130` | 14/12 12:56 | perf(agente): no Windows, a sonda de cada volume fica guardada (P6) |
