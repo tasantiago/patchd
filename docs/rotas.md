@@ -129,8 +129,8 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/configuracao/agente/ca.crt` |
 | GET | `/painel/configuracao/auditoria.csv` |
 | GET | `/painel/configuracao` |
-| GET | `/painel/descoberta` |
 | GET | `/painel/descoberta.csv` |
+| GET | `/painel/descoberta` |
 | GET | `/painel/maquinas/{id}/historico/{kind}/{report}` |
 | GET | `/painel/maquinas/{id}/historico` |
 | GET | `/painel/maquinas/{id}/mesclar` |
