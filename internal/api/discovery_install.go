@@ -121,7 +121,11 @@ func (a *api) discoveryCredentialAction(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	a.audit(r, s, "descoberta.credencial", "Windows", fmt.Sprintf("instalação automática: %t", enabled))
-	http.Redirect(w, r, "/painel/configuracao?aba=descoberta", http.StatusSeeOther)
+	target := "/painel/configuracao?aba=descoberta"
+	if r.PostFormValue("voltar") == "descoberta" {
+		target = "/painel/descoberta?aba=instalacao"
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // discoveryBlocker returns the panel message explaining why automatic

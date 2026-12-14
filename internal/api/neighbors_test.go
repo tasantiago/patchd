@@ -54,7 +54,9 @@ func TestVizinhos(t *testing.T) {
 		return &protocol.MachineState{CollectedAt: agora, Interfaces: ifs, Disks: []protocol.Disk{}, Neighbors: viz}
 	}
 	caps := []string{protocol.CapabilityJobs, protocol.CapabilityNeighbors}
-	descoberta := func(sessao string) string { return pagina(h, "GET", "/painel/descoberta", sessao, nil).Body.String() }
+	descoberta := func(sessao string) string {
+		return pagina(h, "GET", "/painel/descoberta?aba=agentes", sessao, nil).Body.String()
+	}
 
 	// Desligado.
 	if resp := checkin(a, caps, nil); resp.Neighbors {

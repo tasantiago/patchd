@@ -167,6 +167,8 @@ func (a *api) dialer() descoberta.Dial {
 // --- Página ------------------------------------------------------------------------------
 
 type discoveryView struct {
+	Tab                            string
+	Overview                       discoveryOverview
 	Diagnostics                    string
 	Phase, Detail, LastIP, Elapsed string
 	Found                          int
@@ -203,6 +205,7 @@ type hintRow struct{ Label, Command, Note string }
 type hostRow struct {
 	IP, Ports, Hostname, OS, OSLabel string
 	FirstSeen, LastSeen              string
+	SeenAt                           time.Time
 	Hints                            []hintRow
 }
 
@@ -217,6 +220,7 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	v := discoveryView{pageBase: a.baseFor(r.Context(), s, "Descoberta de rede", "descoberta"),
 		MaxRanges: descoberta.MaxRanges, PublicURL: a.publicURL != ""}
 	q := r.URL.Query()
+	v.Tab = discoveryTab(q)
 	discoveryFlash(q, &v.pageBase)
 	if q.Has("vizinhos") {
 		neighborsFlash(q.Get("vizinhos"), &v.pageBase)
@@ -261,6 +265,19 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		a.internalError(w, r, "ler os hosts", err)
 		return
 	}
+	idx, err := a.knownNetwork(r.Context())
+	if err != nil {
+		a.internalError(w, r, "cruzar descoberta com inventário", err)
+		return
+	}
+	// Refresh cached matches so newly enrolled machines disappear without a scan.
+	for i := range hosts {
+		if id := idx.byIP[hosts[i].IP]; id != "" {
+			hosts[i].MatchID = id
+		} else if id := idx.byName[firstLabel(hosts[i].Hostname)]; hosts[i].Hostname != "" && id != "" {
+			hosts[i].MatchID = id
+		}
+	}
 	v.Alive = len(hosts)
 	matched := map[string]bool{}
 	for _, h := range hosts {
@@ -280,7 +297,7 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 			continue
 		}
 		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: osLabel(h.OSGuess),
-			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt)}
+			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt}
 		for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, h.OSGuess, ca) {
 			row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
 		}
@@ -315,6 +332,7 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 			v.Scanning, v.ScanTotal, v.ScanDone, v.Refresh = true, total, done, 3
 		}
 	}
+	v.Overview = consolidateDiscovery(v.Hosts, v.Neighbors, q)
 	a.render(w, r, http.StatusOK, "descoberta", v)
 }
 
@@ -337,7 +355,7 @@ func (a *api) addRangeAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		http.Error(w, "formulário inválido", http.StatusBadRequest)
 		return
 	}
-	back := func(q string) { http.Redirect(w, r, "/painel/descoberta?"+q, http.StatusSeeOther) }
+	back := func(q string) { http.Redirect(w, r, "/painel/descoberta?aba=servidor&"+q, http.StatusSeeOther) }
 	note := strings.TrimSpace(r.PostFormValue("nota"))
 	if len([]rune(note)) > 120 || strings.ContainsAny(note, "\r\n\t") {
 		back("erro=nota")
@@ -377,7 +395,7 @@ func (a *api) rangeOpAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		http.NotFound(w, r)
 		return
 	}
-	back := func(q string) { http.Redirect(w, r, "/painel/descoberta?"+q, http.StatusSeeOther) }
+	back := func(q string) { http.Redirect(w, r, "/painel/descoberta?aba=servidor&"+q, http.StatusSeeOther) }
 	op := r.PathValue("op")
 	switch op {
 	case "ligar", "desligar":

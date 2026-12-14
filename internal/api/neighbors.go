@@ -17,7 +17,7 @@ import (
 )
 
 // Os vizinhos (docs/vizinhos.md): as máquinas que os agentes veem em volta, na mesma rede,
-// sem o agente. Aparecem em Administração › Descoberta, por rede, com os comandos de
+// sem o agente. Aparecem em Descoberta de rede, por rede, com os comandos de
 // instalação; o admin inclui a faixa na descoberta do servidor ou pede a varredura da rede de
 // uma máquina (job vizinhos).
 
@@ -35,6 +35,7 @@ type neighborRow struct {
 	IP, Name, MAC, OSLabel, Ports, Seen, Source string
 	SeenBy                                      []neighborSeen
 	Hints                                       []hintRow
+	SeenAt                                      time.Time
 }
 
 type neighborSubnet struct {
@@ -137,7 +138,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		}
 		osGuess := protocol.GuessOS(g.n.Ports)
 		row := neighborRow{IP: ipText, Name: g.n.Name, MAC: g.n.MAC, OSLabel: osLabel(osGuess), Ports: descoberta.PortsText(g.n.Ports),
-			Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy}
+			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy}
 		if g.n.Source == protocol.NeighborSweep {
 			row.Source = "varredura"
 		}
@@ -283,15 +284,15 @@ var _ = template.Must(pages.New("vizinhos").Parse(`{{with .}}<div class="card" i
 {{range .Subnets}}<h3>{{.Prefix}} <span class="muted">· {{len .Rows}} sem agente</span></h3>
 <div class="acoes vizinhos-acoes">{{if .Registered}}<span class="muted">Faixa já na descoberta do servidor.</span>{{else}}<form method="post" action="/painel/descoberta/faixas"><input type="hidden" name="faixa" value="{{.Prefix}}"><input type="hidden" name="nota" value="vizinhos vistos pelos agentes"><button type="submit">Incluir a faixa na descoberta</button></form>{{end}}
 {{if .SweepID}}<form method="post" action="/painel/descoberta/vizinhos/varrer"><input type="hidden" name="maquina" value="{{.SweepID}}"><button type="submit">Varrer a rede</button> <span class="muted">por {{.SweepName}}</span></form>{{end}}</div>
-<div class="tabela"><table><thead><tr><th>IP</th><th>Nome</th><th>MAC</th><th>Sistema</th><th>Portas</th><th>Visto por</th><th>Quando</th><th></th></tr></thead>
+<details class="descoberta-ajuda"><summary>Ver os {{len .Rows}} endereços desta rede</summary><div class="tabela"><table><thead><tr><th>IP</th><th>Nome</th><th>MAC</th><th>Sistema</th><th>Portas</th><th>Visto por</th><th>Quando</th><th></th></tr></thead>
 <tbody>{{range .Rows}}<tr><td><code>{{.IP}}</code></td><td>{{if .Name}}{{.Name}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.OSLabel}}</td><td>{{if .Ports}}{{.Ports}}{{else}}<span class="muted">nenhuma</span>{{end}}</td>
 <td>{{range $i, $m := .SeenBy}}{{if $i}}, {{end}}<a href="/painel/maquinas/{{$m.ID}}">{{$m.Name}}</a>{{end}}</td><td>{{.Seen}} <span class="muted">({{.Source}})</span></td>
-<td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div>
+<td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div></details>
 {{else}}{{if .On}}<p class="vazio">Nenhum vizinho sem agente por enquanto. Os agentes mandam a lista a cada poucas horas; para uma rede inteira, use Varrer a rede na página de uma máquina dela.</p>{{end}}{{end}}
 <p class="muted">"Sistema" é um palpite pelas portas: "—" é quem não atende em nenhuma delas (impressora, roteador, ou estação com o firewall fechado; o MAC ajuda a achar). Para instalar: os comandos de cada um, ou <strong>Incluir a faixa na descoberta</strong>, para a instalação automática pelo servidor (se ele alcança a rede e a credencial está cadastrada).</p></div>{{end}}`))
 
 var _ = template.Must(pages.New("vizinhos-maquina").Parse(`{{with .}}<div class="card" id="vizinhos"><div class="card-cab"><h2>Vizinhos na rede</h2><span class="muted">{{.Count}} vizinho(s) informado(s){{if .Checked}} · {{.Checked}}{{end}}</span></div>
-<p class="muted">As máquinas em volta desta, na mesma rede. As que ainda não têm o agente aparecem em <a href="/painel/descoberta#vizinhos">Administração › Descoberta</a>, com os comandos de instalação.</p>
+<p class="muted">As máquinas em volta desta, na mesma rede. As que ainda não têm o agente aparecem em <a href="/painel/descoberta#resultados">Descoberta de rede</a>, com os comandos de instalação.</p>
 {{if .CanSweep}}<form class="acao" method="post" action="/painel/descoberta/vizinhos/varrer"><input type="hidden" name="maquina" value="{{.MachineID}}"><button type="submit">Varrer a rede desta máquina</button> <span class="muted">até 1.024 endereços em volta dela, nas portas 445, 3389, 5986 e 22; fica na auditoria. Avise a equipe de rede antes de varrer redes grandes.</span></form>
 {{else}}<p class="muted">Varredura indisponível: {{.Why}}.</p>{{end}}</div>{{end}}`))
 

@@ -8,7 +8,7 @@ Nenhum valor real (nome de máquina, endereço, MAC) entra aqui.
 
 ## 1. O que muda em relação à descoberta do servidor
 
-A **descoberta de rede** (Administração › Descoberta, docs/operacao.md, Aula 23.7) varre faixas
+A **descoberta de rede** (menu lateral › Descoberta de rede, docs/operacao.md, Aula 23.7) varre faixas
 de IP **a partir do servidor**. Ela só alcança as redes que a VM do servidor enxerga: um prédio
 noutra VLAN, atrás de um firewall ou fora da rede (pelo relé) fica de fora.
 
@@ -27,26 +27,52 @@ O resultado vai no próximo check-in da máquina, no estado dela, sem tabela nov
 
 ## 3. O que o painel mostra
 
-Em **Administração › Descoberta**, o cartão **Vizinhos vistos pelos agentes** lista, por rede
-(`/24`):
+Abra **Descoberta de rede** diretamente no menu lateral (administradores). O caminho
+**Configuração › Mais configurações › Instalação em rede** continua disponível, com um
+atalho no início do cartão para a mesma visão consolidada.
 
-- **só os que não têm o agente.** O cruzamento é o mesmo da descoberta: pelo IP, que o agente
-  informa nas interfaces e no check-in, e pelo nome. O MAC, que a descoberta do servidor não
-  tem, também é cruzado;
-- o IP, o nome, o MAC e o **palpite de sistema** pelas portas (Windows, Linux/SSH, ou "—" para
-  impressoras, roteadores e o que não atende em nenhuma delas);
-- **quem viu** (a máquina com o agente, com o link) e quando, e se foi pela tabela ARP ou pela
-  varredura.
+A página tem quatro abas:
 
-E para instalar:
+| Aba | Para que usar |
+|---|---|
+| **Visão consolidada** | Uma lista de endereços encontrados pelo servidor e pelos agentes, sem repetir o mesmo IP. Pesquise por IP, nome, MAC ou agente que informou; filtre por origem e rede CIDR. Ordene por IP, nome ou observação mais recente. A lista exibe até 50 endereços por página e mantém os filtros ao navegar. |
+| **Redes dos agentes** | Consulte as redes em agrupamentos visuais `/24`, inclua uma faixa na descoberta do servidor ou peça uma varredura por um agente. As tabelas de endereços ficam recolhidas por rede. |
+| **Faixas e varredura** | Cadastre e habilite as faixas do servidor, inicie a varredura e acompanhe progresso, diagnóstico e histórico. |
+| **Instalação e resultados** | Configure a credencial cifrada da instalação automática Windows e consulte as tentativas por estação. |
 
-- **os comandos de instalação** de cada um, os mesmos da descoberta: PowerShell remoto (WinRM),
-  PsExec e GPO para Windows, SSH para Linux e macOS;
-- **Incluir a faixa na descoberta**: cadastra a `/24` daquela rede nas faixas da descoberta do
-  servidor. Se o servidor alcança a rede e a instalação automática está ligada, a próxima
-  varredura instala sozinha nas estações Windows (o fluxo da Aula 23.7);
-- **Varrer a rede de uma máquina**: o job `vizinhos`, para achar também quem ainda não apareceu
-  na tabela ARP.
+O resumo mostra endereços sem agente identificado, redes, agentes que enviaram relatos e
+endereços vistos pelas duas fontes. Esses totais consideram todos os resultados, antes dos
+filtros; o contador da lista informa quantos correspondem aos filtros aplicados.
+
+A correlação com o inventário exclui os registros já identificados por IP ou nome; nos
+relatos dos agentes, também pelo MAC. O cruzamento é atualizado ao abrir a página, sem
+exigir outra varredura para ocultar uma máquina recém-cadastrada. A consolidação por IP
+**não mescla identidades do inventário** nem comprova que dois relatos de épocas distintas
+sejam do mesmo aparelho (por exemplo, com DHCP).
+
+Cada linha mostra nome, palpite de sistema pelas portas, origem e data de cada fonte.
+Os atributos de nome, portas, palpite e comandos correspondem à observação mais recente;
+o MAC e a lista de quem viu vêm dos agentes e aparecem em **Ver detalhes e instalar**.
+A origem distingue **Somente servidor**, **Somente agentes** e **Servidor + agentes**.
+As datas não comprovam disponibilidade atual. Impressoras, roteadores e equipamentos com
+firewall fechado também podem aparecer; sistema desconhecido permanece desconhecido.
+Se a coleta de vizinhos for desligada, os relatos anteriores permanecem identificados pelo
+estado da coleta e pelas datas, sem serem apresentados como observações novas.
+
+Para instalar:
+
+- Abra **Ver detalhes e instalar** na linha para consultar quem viu o endereço e os comandos
+  de PowerShell remoto (WinRM), PsExec, GPO ou SSH, conforme o palpite de sistema.
+- Para instalação manual, gere o token em **Configuração › Agente** e guarde o
+  `patchd-token.txt` junto ao instalador.
+- Em **Redes dos agentes**, **Incluir a faixa na descoberta** cadastra a `/24` nas faixas do
+  servidor. A instalação automática depende da credencial, da faixa habilitada e do alcance
+  do servidor; ocorre numa próxima varredura solicitada, não ao abrir a página.
+- **Varrer a rede** solicita o job assinado `vizinhos` a um agente, incluindo endereços que
+  ainda não estavam na tabela ARP. As restrições de rede e relé continuam valendo.
+
+Nenhuma aba inicia sondagem ou instalação ao ser aberta. As ações continuam exigindo
+perfil administrador, requisição POST e as verificações de origem existentes.
 
 ## 4. Decisões
 
