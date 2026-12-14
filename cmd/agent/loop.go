@@ -206,6 +206,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	ag.Watch = &agent.Watch{Sample: sampler.Sample, State: hoststate.CollectWatch} // sem os serviços: o check-in os coleta (P3)
 	if runtime.GOOS != "darwin" {
 		ag.Watch.Software = collector.Software
+		if runtime.GOOS == "linux" {
+			// P4: o dpkg-query ou o rpm -qa só roda quando o banco de pacotes mudou.
+			ag.Watch.SoftwareStamp = inventory.PackageDBStamp
+		}
 	}
 	// Perguntas ao parque: o catálogo fechado de leituras (internal/sensor), em todo sistema.
 	ag.Query = sensor.For(collector.Software).Answer

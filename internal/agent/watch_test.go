@@ -102,3 +102,58 @@ func TestSentinela(t *testing.T) {
 		t.Fatalf("fila: %d", n)
 	}
 }
+
+// P4: com o carimbo do banco de pacotes igual ao da última lista, a sentinela não lista de novo;
+// carimbo novo (instalaram algo), lista e adianta o check-in se a lista mudou; sem carimbo
+// (""), lista sempre; uma lista que falhou não guarda o carimbo.
+func TestSentinelaListaSoftwareSoQuandoOBancoMuda(t *testing.T) {
+	agora := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	carimbo, listas, falha := "dpkg:1:100", 0, false
+	software := []protocol.Software{{Name: "vim", Version: "9.1"}}
+	a := &Agent{Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		now: func() time.Time { return agora }, rand: func(n int64) int64 { return 0 },
+		Watch: &Watch{
+			Software: func(context.Context) ([]protocol.Software, error) {
+				listas++
+				if falha {
+					return nil, context.DeadlineExceeded
+				}
+				return software, nil
+			},
+			SoftwareEvery: 15 * time.Minute,
+			SoftwareStamp: func() string { return carimbo },
+		}}
+	quinze := func(n int) {
+		for range n {
+			a.watchOnceTick(context.Background())
+			agora = agora.Add(15 * time.Minute)
+		}
+	}
+	quinze(4)
+	if listas != 1 {
+		t.Fatalf("carimbo igual: %d listas em uma hora, queria 1", listas)
+	}
+	carimbo, software = "dpkg:2:120", append(software, protocol.Software{Name: "curl", Version: "8.18"})
+	quinze(1)
+	motivo := ""
+	select {
+	case <-a.wakeChan():
+		motivo, _ = a.wakeReason.Load().(string)
+	default:
+	}
+	if listas != 2 || motivo != ReasonSoftware {
+		t.Fatalf("carimbo novo: %d listas, motivo %q", listas, motivo)
+	}
+	falha, carimbo = true, "dpkg:3:130"
+	quinze(1)
+	falha = false
+	quinze(1) // o carimbo é o mesmo da lista que falhou: lista de novo
+	if listas != 4 {
+		t.Fatalf("depois da falha: %d listas, queria 4", listas)
+	}
+	carimbo = ""
+	quinze(2)
+	if listas != 6 {
+		t.Fatalf("sem carimbo: %d listas, queria 6", listas)
+	}
+}
