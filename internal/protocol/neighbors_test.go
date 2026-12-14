@@ -22,7 +22,7 @@ func TestVizinho(t *testing.T) {
 		"mac":        func(n *Neighbor) { n.MAC = "AA-BB-CC-DD-EE-FF" },
 		"nome":       func(n *Neighbor) { n.Name = "<script>" },
 		"nome longo": func(n *Neighbor) { n.Name = strings.Repeat("a", 300) },
-		"porta":      func(n *Neighbor) { n.Ports = []int{80} },
+		"porta":      func(n *Neighbor) { n.Ports = []int{8080} },
 		"fonte":      func(n *Neighbor) { n.Source = "palpite" },
 		"sem data":   func(n *Neighbor) { n.SeenAt = time.Time{} },
 	} {

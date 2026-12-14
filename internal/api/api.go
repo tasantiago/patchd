@@ -277,6 +277,10 @@ type Store interface {
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
 	VerifyAuditChain(ctx context.Context) (store.AuditChain, error)              // migração 0097: a corrente da trilha
 	NeighborReports(ctx context.Context) (map[string][]protocol.Neighbor, error) // os vizinhos (docs/vizinhos.md)
+	// A etiqueta manual dos endereços da rede (devclass.go, migração 0100).
+	DeviceLabels(ctx context.Context) (map[string]store.DeviceLabel, error)
+	SetDeviceLabel(ctx context.Context, l store.DeviceLabel) error
+	DeleteDeviceLabel(ctx context.Context, key string) (bool, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
@@ -600,6 +604,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/descoberta/faixas/{id}/{op}", a.sameOrigin(a.adminAction(a.rangeOpAction)))
 	mux.Handle("POST /painel/descoberta/varrer", a.sameOrigin(a.adminAction(a.scanAction)))
 	mux.Handle("POST /painel/descoberta/vizinhos/varrer", a.sameOrigin(a.adminAction(a.neighborsSweepAction))) // docs/vizinhos.md
+	mux.Handle("POST /painel/descoberta/etiqueta", a.sameOrigin(a.adminAction(a.deviceLabelAction)))           // idem: o que é cada endereço
 	mux.Handle("POST /painel/configuracao/descoberta", a.sameOrigin(a.adminAction(a.discoveryCredentialAction)))
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao", a.sameOrigin(a.adminAction(a.setFleetPasswordAction)))            // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao/remover", a.sameOrigin(a.adminAction(a.deleteFleetPasswordAction))) // docs/bios-senha.md, seção 10

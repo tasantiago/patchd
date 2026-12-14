@@ -225,6 +225,10 @@ type CheckinResponse struct {
 	// Neighbors (docs/vizinhos.md): o servidor quer os vizinhos que o agente vê (a tabela ARP,
 	// sondada em poucas portas). false/ausente: desligado; o agente não manda.
 	Neighbors bool `json:"neighbors,omitempty"`
+	// NeighborDetail (docs/vizinhos.md): com Neighbors, o servidor entende o detalhe dos vizinhos
+	// (NeighborDetailPorts e Neighbor.Detail). Ausente (servidor anterior): o agente sonda só
+	// as portas de NeighborPorts e não manda o detalhe, que o servidor anterior descartaria.
+	NeighborDetail bool `json:"neighbor_detail,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

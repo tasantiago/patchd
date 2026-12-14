@@ -25,6 +25,51 @@ servidor não alcance aquela rede.
 
 O resultado vai no próximo check-in da máquina, no estado dela, sem tabela nova no banco.
 
+Com o servidor novo (que avisa no check-in que entende o detalhe), o agente novo sonda também
+as portas que dizem o tipo e lê o que cada vizinho diz de si (seção 2a). Agente anterior ou
+servidor anterior: exatamente o de cima.
+
+## 2a. O que é cada vizinho
+
+Pedido de 14/12/2026: identificar se cada vizinho é Linux, Windows ou Mac, switch ou AP,
+impressora ou outra coisa ("temos APs 3Com espalhados por toda a rede, em mesh"). O servidor
+dá um **palpite com o motivo** (`internal/devclass`), juntando:
+
+| Sinal | De onde | O que diz |
+|---|---|---|
+| **Fabricante pelo MAC** | A tabela do registro público do IEEE, embutida no servidor (`internal/devclass/oui.tsv.gz`, 35 mil fabricantes); nada novo na rede | 3Com e H3C, Cisco, Ubiquiti, Aruba, impressoras (Brother, Epson, Ricoh, Kyocera, Lexmark...), câmeras, telefones IP, Apple, Dell e Lenovo, máquinas virtuais |
+| **MAC aleatório** | O bit "administrado localmente" do MAC | Celular, tablet ou notebook com a privacidade do Wi-Fi ligada |
+| **Portas** | As de antes e, no agente novo, 135, 23, 80, 443, 515, 548, 554, 631, 5900, 9100 e 62078 (só TCP, uma tentativa em cada, todas ao mesmo tempo) | Windows (135, 3389), impressão (9100, 631, 515), Mac (548, 5900), iPhone/iPad (62078), câmera (554), equipamento de rede (23) |
+| **Cumprimento dos serviços** (agente novo) | A primeira linha do SSH e do telnet (eles falam primeiro), o título (ou o `Server`) da página web depois de um `GET /`, o assunto do certificado HTTPS | `OpenSSH…Ubuntu` é Linux; `Comware`, `Cisco`, `dropbear` são equipamento de rede; o título da página do AP, do switch ou da impressora costuma dizer o modelo |
+| **NetBIOS** (agente novo) | A pergunta do nome (UDP 137) a cada vizinho | O nome da estação Windows |
+| **mDNS** (agente novo) | Uma pergunta só, para a rede inteira, a cada atualização | Impressoras (`_ipp._tcp`), Macs (`model=MacBookPro…`), serviços da Apple |
+| **Nome** (DNS reverso) | O que já vinha | Fraco: `ap-…`, `imp-…`, `sw-…` ajudam, se a instituição usa esse padrão |
+
+Cada sinal soma pontos para um tipo; vence o de mais pontos, com a confiança (alta, média ou
+baixa) e a lista dos motivos. Os tipos: Computador Windows, Linux / Unix, Mac, Apple (Mac,
+iPhone ou iPad), Computador (sistema não identificado), Impressora, Access point, Equipamento
+de rede (switch, roteador ou AP), Câmera ou gravador, Telefone IP, Celular ou tablet e Não
+identificado.
+
+No painel (Descoberta de rede):
+
+- **Tipo e portas** em cada linha, com o fabricante, o que o equipamento disse e a confiança;
+  em **Ver detalhes**, o porquê.
+- O resumo separa os **computadores (e os não identificados)** dos **demais equipamentos**.
+  Impressoras, equipamentos de rede, câmeras, telefones e celulares ficam **fora da
+  instalação**: sem os comandos e fora da conta de "para instalar". O não identificado fica,
+  porque pode ser uma estação com o firewall fechado.
+- **Filtro e ordem por tipo**, e a busca também acha pelo fabricante e pelo texto do
+  equipamento (`3com`, `laserjet`).
+- **Etiqueta manual** (só admin, na auditoria como `descoberta.etiqueta`): em Ver detalhes,
+  "O que é" e uma nota ("AP do corredor do 2º andar"). Vale pelo MAC, mesmo que o IP mude
+  (sem MAC, pelo IP), e passa por cima do palpite até ser removida (migração 0100).
+
+Os APs 3Com: só com o agente atual, aparecem como **Equipamento de rede**, pelo fabricante do
+MAC. Com o agente novo, o título da página de administração ou o telnet costumam dizer que é
+um AP. Os que não disserem: uma etiqueta resolve. Modelos posteriores à compra da 3Com pela HP
+podem vir com MAC da HP/HPE ou da H3C (a H3C está na tabela como equipamento de rede).
+
 ## 3. O que o painel mostra
 
 Abra **Descoberta de rede** diretamente no menu lateral (administradores). O caminho
@@ -85,13 +130,23 @@ perfil administrador, requisição POST e as verificações de origem existentes
 | D5 | **O agente não usa o pacote da descoberta do servidor** | Ele traria a biblioteca de WinRM para dentro do agente. A sondagem do agente é um pacote próprio, pequeno (`internal/vizinhos`) |
 | D6 | **Até 256 vizinhos por máquina**, só os da própria rede (IPv4) | O estado vai em todo check-in |
 | D7 | **Fora da rede, nada**: com o agente falando pelo relé (em casa, num hotel), ele não lê a tabela ARP, não varre e esquece o que leu; o servidor também descarta os vizinhos de um check-in que chega pelo relé e recusa o pedido de varredura para uma máquina cujo último check-in veio pelo relé (os dois valem para o agente anterior) | A rede em volta não é da instituição: seriam a TV, os celulares e o roteador da casa de alguém (dado pessoal, LGPD), e a lista do painel se encheria de aparelhos que não são computadores do parque |
+| D8 | **O tipo é calculado no servidor**, com o que o agente manda cru (portas, textos, mDNS, NetBIOS) | A regra melhora com o servidor, sem trocar os agentes; a tabela de fabricantes (1 MB) não vai para cada estação |
+| D9 | **O detalhe é negociado**: o agente só sonda as portas novas e manda os textos quando o servidor avisa no check-in (`neighbor_detail`) | O servidor anterior descartaria um vizinho com porta fora da lista; um agente novo com um servidor antigo continua como antes |
+| D10 | **Na varredura, as portas novas só em quem respondeu** (quem apareceu na tabela ARP depois dela) | Os 1.024 endereços recebem as mesmas 4 tentativas de antes; o resto só vai para os equipamentos ligados |
+| D11 | **Sem SNMP por enquanto** | Testar comunidades (`public`) é tentar senha: o IDS registra como ataque. Se for preciso, uma próxima etapa pode ler do Zabbix da instituição (pela API, com um token só de leitura) o que a equipe de rede já cadastrou, sem pacote novo para os equipamentos |
 
 ## 5. Limites
 
 - A tabela ARP só tem quem já conversou com a máquina. Uma estação desligada, ou que nunca
   falou com ela, só aparece na varredura (ou na descoberta do servidor).
-- O palpite de sistema é pelas portas: uma estação com firewall fechado aparece como "—", com o
-  MAC (útil também para o ligar pela rede).
+- O tipo é palpite, com o motivo à vista; a etiqueta corrige. Uma estação com o firewall
+  fechado e MAC de fabricante de placa genérica aparece como "Não identificado" e continua na
+  lista de instalação.
+- O fabricante pelo MAC só existe para quem está no mesmo segmento do agente (a tabela ARP) e
+  não vale para MAC aleatório. A descoberta do servidor não vê o MAC: lá, o tipo vem só das
+  portas e do nome.
+- O mDNS depende de o firewall da estação deixar entrar a resposta (o do Windows costuma
+  deixar por alguns segundos depois da pergunta).
 - Só IPv4.
 
 ## 6. O que foi testado
@@ -106,5 +161,13 @@ perfil administrador, requisição POST e as verificações de origem existentes
   por rede, a faixa incluída na descoberta, a varredura como job assinado (uma vez só, na
   auditoria) e o cartão da máquina. Também de ponta a ponta (`TestVizinhosDePontaAPonta`: o
   vigia, o cliente do agente e o servidor) e no Chromium.
+- O tipo (`internal/devclass`): a tabela de fabricantes (3Com, H3C, Apple, VMware, Hyper-V) e
+  os palpites, um por tipo, com o motivo e a confiança; a etiqueta (só admin, auditada, volta
+  ao palpite quando removida) e o filtro na Descoberta (`TestTipoDosVizinhos`).
+- O detalhe no agente: só com o servidor pedindo; as portas novas só em quem está ligado na
+  varredura; de volta ao formato de antes quando o servidor deixa de pedir. Os cumprimentos
+  contra servidores locais de verdade (SSH, telnet com negociação, HTTP com e sem título,
+  HTTPS com o certificado), a resposta do NetBIOS e a do mDNS montadas byte a byte. De ponta a
+  ponta (`TestTipoDePontaAPonta`): o AP 3Com, a impressora e o Windows com o tipo na tela.
 - **Não testado aqui:** numa rede de verdade. Não há outra máquina neste ambiente. A leitura
   do `arp -a` do Windows e do macOS foi testada com saídas de exemplo.

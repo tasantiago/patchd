@@ -43,6 +43,10 @@ type Watcher struct {
 	Dial   func(ctx context.Context, ip netip.Addr, port int) bool
 	Lookup func(ctx context.Context, ip netip.Addr) string
 	Now    func() time.Time
+	// O detalhe (detail.go), só com o servidor pedindo: o que o equipamento diz de si.
+	Banner  func(ctx context.Context, ip netip.Addr, port int) map[string]string
+	NetBIOS func(ctx context.Context, ip netip.Addr) string
+	MDNS    func(ctx context.Context) map[netip.Addr]MDNSInfo
 	// Away: a máquina está fora da rede (fala com o servidor pelo relé: em casa, num hotel).
 	// Então o que está em volta não é da instituição: não coleta, não varre, não manda, e
 	// esquece o que leu (nil: sempre na rede).
@@ -50,6 +54,7 @@ type Watcher struct {
 
 	mu      sync.Mutex
 	on      bool
+	detail  bool // o servidor entende o detalhe (CheckinResponse.NeighborDetail)
 	started bool
 	kick    chan struct{}
 	list    map[netip.Addr]*known
@@ -58,11 +63,13 @@ type Watcher struct {
 type known struct {
 	n        protocol.Neighbor
 	probedAt time.Time
+	detailed bool // a sondagem foi a detalhada
 }
 
 // New cria o vigia com a rede, a tabela ARP e a sondagem de verdade.
 func New() *Watcher {
-	return &Watcher{Nets: systemNets, ARP: readARP, Dial: dialTCP, Lookup: lookupName, Now: time.Now}
+	return &Watcher{Nets: systemNets, ARP: readARP, Dial: dialTCP, Lookup: lookupName, Now: time.Now,
+		Banner: grabBanners, NetBIOS: netbiosName, MDNS: queryMDNS}
 }
 
 func (w *Watcher) now() time.Time {
@@ -133,7 +140,13 @@ func (w *Watcher) Report() []protocol.Neighbor {
 			delete(w.list, ip)
 			continue
 		}
-		out = append(out, k.n)
+		n := k.n
+		if !w.detail {
+			// O servidor anterior não entende o detalhe nem as portas novas (descartaria o
+			// vizinho inteiro): vai como antes.
+			n.Detail, n.Ports = nil, basePorts(n.Ports)
+		}
+		out = append(out, n)
 	}
 	slices.SortFunc(out, func(a, b protocol.Neighbor) int {
 		x, _ := netip.ParseAddr(a.IP)
@@ -210,31 +223,38 @@ func (w *Watcher) absorb(ctx context.Context, entries []Entry, source string, po
 		if e.MAC != "" { // quem só respondeu nas portas (sem MAC) não apaga o que a tabela ARP deu
 			k.n.MAC = e.MAC
 		}
-		if p, ok := ports[e.IP]; ok {
+		if p, ok := ports[e.IP]; ok && !(w.detail && k.detailed) { // a sondagem detalhada já tem mais portas
 			k.n.Ports, k.probedAt = p, now
 		}
-		if now.Sub(k.probedAt) > probeAgain {
+		// A varredura sonda só as portas de antes (para achar quem está ligado); o detalhe vem
+		// aqui, só para quem respondeu, uma vez por dia.
+		if now.Sub(k.probedAt) > probeAgain || (w.detail && !k.detailed) {
 			todo = append(todo, e)
 		}
 	}
+	detail := w.detail
 	w.mu.Unlock()
-	results := w.probeAll(ctx, todo)
+	results := w.probeAll(ctx, todo, detail)
 	w.mu.Lock()
 	for ip, r := range results {
 		if k := w.list[ip]; k != nil {
-			k.n.Ports, k.n.Name, k.probedAt = r.ports, r.name, now
+			k.n.Ports, k.n.Name, k.n.Detail, k.probedAt, k.detailed = r.ports, r.name, r.detail, now, detail
 		}
 	}
 	w.mu.Unlock()
+	if detail && len(results) > 0 {
+		w.mergeMDNS(ctx)
+	}
 }
 
 type probed struct {
-	ports []int
-	name  string
+	ports  []int
+	name   string
+	detail *protocol.NeighborDetail
 }
 
 // probeAll sonda as portas e o nome de cada um, 16 de cada vez.
-func (w *Watcher) probeAll(ctx context.Context, list []Entry) map[netip.Addr]probed {
+func (w *Watcher) probeAll(ctx context.Context, list []Entry, detail bool) map[netip.Addr]probed {
 	out := map[netip.Addr]probed{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -248,7 +268,10 @@ func (w *Watcher) probeAll(ctx context.Context, list []Entry) map[netip.Addr]pro
 		go func(ip netip.Addr) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			r := probed{ports: w.ports(ctx, ip), name: cleanName(w.Lookup(ctx, ip))}
+			r := probed{ports: w.ports(ctx, ip, detail), name: cleanName(w.Lookup(ctx, ip))}
+			if detail {
+				r.detail = w.describe(ctx, ip, r.ports)
+			}
 			mu.Lock()
 			out[ip] = r
 			mu.Unlock()
@@ -258,14 +281,41 @@ func (w *Watcher) probeAll(ctx context.Context, list []Entry) map[netip.Addr]pro
 	return out
 }
 
-func (w *Watcher) ports(ctx context.Context, ip netip.Addr) []int {
+// ports sonda as portas (as de antes, ou com o detalhe as de NeighborDetailPorts), todas ao
+// mesmo tempo: o tempo de um vizinho é o de uma tentativa, não a soma.
+func (w *Watcher) ports(ctx context.Context, ip netip.Addr, detail bool) []int {
+	list := protocol.NeighborPorts
+	if detail {
+		list = protocol.NeighborDetailPorts
+	}
+	ok := make([]bool, len(list))
+	var wg sync.WaitGroup
+	for i, p := range list {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok[i] = w.Dial(ctx, ip, p)
+		}()
+	}
+	wg.Wait()
 	var open []int
-	for _, p := range protocol.NeighborPorts {
-		if w.Dial(ctx, ip, p) {
+	for i, p := range list {
+		if ok[i] {
 			open = append(open, p)
 		}
 	}
 	return open
+}
+
+// basePorts: só as portas de antes (para o servidor anterior).
+func basePorts(ports []int) []int {
+	var out []int
+	for _, p := range ports {
+		if slices.Contains(protocol.NeighborPorts, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // cleanName: o nome do DNS reverso sem o ponto final, se for um nome de host válido.
@@ -331,7 +381,7 @@ func (w *Watcher) Sweep(ctx context.Context) (string, error) {
 		go func(ip netip.Addr) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			p := w.ports(ctx, ip)
+			p := w.ports(ctx, ip, false) // a varredura acha quem está ligado; o detalhe vem depois, só para estes
 			mu.Lock()
 			probedAll[ip] = p
 			if len(p) > 0 {

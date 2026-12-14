@@ -128,9 +128,9 @@ type Agent struct {
 	// com o sim, mantém a sessão em segundo plano. nil: o agente recusa (fora do Windows, ou
 	// instalado com -no-tela).
 	ScreenJob func(ctx context.Context, p jobs.ScreenParams) (string, error)
-	// NeighborsOn recebe o liga/desliga dos vizinhos do check-in (docs/vizinhos.md). nil: o
-	// agente não manda vizinhos.
-	NeighborsOn func(ctx context.Context, on bool)
+	// NeighborsOn recebe o liga/desliga dos vizinhos do check-in (docs/vizinhos.md) e se o
+	// servidor entende o detalhe (CheckinResponse.NeighborDetail). nil: o agente não manda vizinhos.
+	NeighborsOn func(ctx context.Context, on, detail bool)
 	// NeighborsJob executa o job vizinhos (a varredura da rede da máquina). nil: recusa.
 	NeighborsJob func(ctx context.Context) (string, error)
 	// Route (docs/rele.md): direto ou pelo relé. nil: sempre direto. O transporte do Client
@@ -578,7 +578,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		a.DesktopShortcuts(ctx, *resp.DesktopShortcuts)
 	}
 	if a.NeighborsOn != nil {
-		a.NeighborsOn(ctx, resp.Neighbors)
+		a.NeighborsOn(ctx, resp.Neighbors, resp.NeighborDetail)
 	}
 
 	// Limpeza de temporários: depois das instalações (os instaladores dos jobs já saíram).

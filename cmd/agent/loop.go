@@ -364,7 +364,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
 	}
-	ag.NeighborsOn = func(_ context.Context, on bool) { neighbors.SetEnabled(ctx, on) }
+	ag.NeighborsOn = func(_ context.Context, on, detail bool) {
+		neighbors.SetDetail(detail) // antes de ligar: a primeira atualização já sai com o detalhe
+		neighbors.SetEnabled(ctx, on)
+	}
 	ag.NeighborsJob = neighbors.Sweep
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityNeighbors)
 	// Tela remota (docs/tela-remota.md): só no Windows, sempre com a pergunta a quem está na
