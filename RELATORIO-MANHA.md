@@ -247,6 +247,7 @@ análise; os testes ficaram no repositório e rodam com a suíte.
 | `0a68cea` | P1 | **Log do servidor mais leve:** cada pedido do canal em tempo real (todo agente, a cada 45 s) virava uma linha de log: com 2.000 máquinas, perto de 4 milhões de linhas por dia. Agora só os que falham vão ao log normal |
 | `a5de276` | P2 | **Menos consultas ao banco:** a credencial do canal em tempo real fica 5 minutos em memória (era 1): de ~22 para ~6 consultas por segundo com 2.000 máquinas |
 | `06ccd77` | P3 | **Agente mais leve:** a vigia de cada minuto listava os serviços da máquina sem usar (um processo a cada minuto no Linux e no macOS, uma varredura no Windows); agora só lê usuários, rede e discos. São 1.440 processos a menos por dia em cada máquina |
+| `32f6b35` | P4 | **Agente no Linux:** a lista de software (dpkg ou rpm) só é refeita quando o banco de pacotes muda (antes: a cada 15 minutos). Medido aqui: ganho pequeno no Ubuntu (13 ms por lista); maior no Fedora e no RHEL, onde o rpm é mais caro (não medido nesta sessão) |
 
 ### Decisões que ficaram para você (desta noite)
 
