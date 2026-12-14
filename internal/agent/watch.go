@@ -49,6 +49,9 @@ type Watch struct {
 	// lista não é vigiada (macOS, onde ela é cara).
 	Software      func(ctx context.Context) ([]protocol.Software, error)
 	SoftwareEvery time.Duration
+	// SoftwareStamp: um carimbo barato do banco de pacotes (P4). Igual ao da última lista, a
+	// lista não é refeita (nada foi instalado). nil, ou "", lista sempre.
+	SoftwareStamp func() string
 }
 
 // watchState é o que a sentinela guarda entre um minuto e outro.
@@ -60,6 +63,7 @@ type watchState struct {
 	users    string
 	net      string
 	software string
+	swStamp  string // o carimbo da última lista (SoftwareStamp)
 	nextSW   time.Time
 	pending  string    // o motivo esperando o check-in antecipado
 	dueAt    time.Time // a partir de quando ele pode sair
@@ -108,10 +112,17 @@ func (a *Agent) watchOnceTick(ctx context.Context) {
 	}
 	ws.mu.Lock()
 	swDue := w.Software != nil && !now.Before(ws.nextSW)
+	lastStamp, listed := ws.swStamp, ws.software != ""
 	ws.mu.Unlock()
-	if swDue {
+	stamp := ""
+	if swDue && w.SoftwareStamp != nil {
+		stamp = w.SoftwareStamp()
+	}
+	if swDue && (stamp == "" || stamp != lastStamp || !listed) {
 		if list, err := w.Software(ctx); err == nil {
 			sw = softwarePrint(list)
+		} else {
+			stamp = "" // a lista falhou: a próxima vez lista de novo
 		}
 	}
 
@@ -139,6 +150,7 @@ func (a *Agent) watchOnceTick(ctx context.Context) {
 	if swDue {
 		ws.nextSW = now.Add(every)
 		if sw != "" {
+			ws.swStamp = stamp
 			if ws.software != "" && sw != ws.software {
 				ws.note(ReasonSoftware, now, a.rand)
 			}

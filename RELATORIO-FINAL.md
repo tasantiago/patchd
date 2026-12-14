@@ -22,11 +22,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `105ead1` | 12/12 18:25 | Ao vivo: nome longo não esconde as colunas das tabelas (#38) |
 | `a732fb3` | 12/12 18:39 | Ao vivo: jobs de janela da semana seguinte não somem da contagem (#39) |
 | `f2e94da` | 12/12 19:10 | Servidor mais leve: canal em tempo real sem log de rotina e com menos consultas (#40) |
+| `e74091b` | 14/12 12:32 | Agente mais leve: a vigia de cada minuto não lista os serviços (#41) |
 
 ## Em números
 
-- **208** commits de trabalho (mais 116 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 55, test 39, feat 33, perf 6.
+- **211** commits de trabalho (mais 117 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 57, test 39, feat 33, perf 7.
 
 ## Por fase
 
@@ -293,3 +294,6 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `53e7036` | 12/12 19:00 | docs: relatório final atualizado para a entrega |
 | `1322887` | 12/12 19:10 | docs: relatório final com a mesclagem da PR #40 |
 | `06ccd77` | 14/12 12:25 | perf(agente): a sentinela de cada minuto não lista os serviços (P3) |
+| `415d37d` | 14/12 12:25 | docs: relatório final atualizado para a entrega |
+| `603e783` | 14/12 12:32 | docs: relatório final com a mesclagem da PR #41 |
+| `32f6b35` | 14/12 12:34 | perf(agente): no Linux, lista de software só quando o banco de pacotes muda (P4) |
