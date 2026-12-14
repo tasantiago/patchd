@@ -101,6 +101,9 @@ servidor_env() {
   fixo PATCHD_SMTP_PASSWORD_FILE /run/secrets/smtp_password
   padrao PATCHD_SMTP_CA_FILE ""
   padrao PATCHD_NOTIFY_EVENTS ""
+  fixo PATCHD_TELEGRAM_TOKEN_FILE /run/secrets/telegram_token
+  padrao PATCHD_TELEGRAM_CHAT ""
+  padrao PATCHD_TELEGRAM_EVENTS ""
   repassa HTTPS_PROXY
   repassa HTTP_PROXY
   repassa NO_PROXY

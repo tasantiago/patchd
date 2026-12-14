@@ -931,6 +931,41 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 </div>
 {{end}}{{end}}
+{{if eq .Tab "telegram"}}{{with .Telegram}}
+<div class="card"><div class="card-cab"><h2>Robô de aprovação</h2><span class="muted">{{if .BotOn}}ligado{{else}}desligado{{end}}{{if .ChatOn}} · alertas no canal{{end}}</span></div>
+<p class="muted">Pelo Telegram, um admin vinculado aprova correções do sistema, atualizações de terceiros e pedidos do autoatendimento: só na conversa privada com o robô, com confirmação e o código do autenticador (Google Authenticator ou outro TOTP) a cada aprovação. Cada aprovação entra no Histórico de alterações como sua, marcada "via Telegram". O vínculo vale {{.LinkDays}} dias; desfazer aqui corta o acesso na hora.</p>
+{{if not .BotOn}}<p class="aviso atencao">Robô desligado: configure <code>PATCHD_TELEGRAM_TOKEN</code> (ou <code>PATCHD_TELEGRAM_TOKEN_FILE</code>) no servidor. O token fica só no servidor e não aparece no painel.</p>{{end}}
+{{if .Code}}<div class="aviso ok" role="status"><p><strong>Código de vínculo gerado.</strong> Na conversa privada com o robô, envie em até {{.CodeMinutes}} minutos (vale uma vez; o robô apaga a mensagem):</p><pre class="comando">/vincular {{.Code}}</pre><p class="muted">O código não aparece de novo: se vencer, gere outro.</p></div>{{end}}
+</div>
+<div class="card" id="meu-telegram"><div class="card-cab"><h2>Minha conta</h2><span class="muted">{{.Mine.Username}}</span></div>
+<p>{{if .Mine.Linked}}{{if .Mine.Expired}}<span class="nivel-atencao">Vínculo vencido em {{.Mine.Expires}}: gere um código novo.</span>{{else}}Vinculada a <strong>{{.Mine.Telegram}}</strong> desde {{.Mine.LinkedAt}} (vale até {{.Mine.Expires}}).{{end}}{{else if .Mine.Pending}}Código gerado, esperando o <code>/vincular</code> no robô.{{else}}<span class="muted">Sem vínculo.</span>{{end}}
+{{if .Mine.LockedUntil}} <span class="nivel-atencao">Travada por código errado até {{.Mine.LockedUntil}}; cadastrar o autenticador de novo destrava.</span>{{end}}</p>
+<h3>{{if .Mine.HasTOTP}}Autenticador{{else}}1. Cadastrar o autenticador{{end}}</h3>
+{{if .Mine.HasTOTP}}<p>Cadastrado em {{.Mine.TOTPAt}}. Celular novo ou perdido: cadastre de novo (o anterior deixa de valer).</p>{{end}}
+{{if not .KeyOn}}<p class="aviso atencao">O servidor está sem a chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>, a mesma do Vision One e do Apple Business): sem ela, o segredo do autenticador não é guardado.{{if .KeyProblem}} Motivo: {{.KeyProblem}}{{end}}</p>
+{{else if .Setup}}<div class="totp-cadastro" id="cadastro-autenticador">
+<div class="totp-qr">{{.Setup.QR}}</div>
+<div><ol><li>No celular, abra o Google Authenticator (ou o Microsoft Authenticator, o FreeOTP...) e toque em <strong>+</strong> › <strong>Ler código QR</strong>.</li>
+<li>Sem câmera? Escolha <strong>Inserir chave de configuração</strong>: conta <code>{{.Setup.Account}}</code>, chave <code class="totp-chave">{{.Setup.Text}}</code>, baseada em tempo.</li>
+<li>Digite abaixo o código de 6 dígitos que aparece no aplicativo.</li></ol>
+{{if .Setup.Error}}<p class="aviso erro" role="alert">{{.Setup.Error}}</p>{{end}}
+<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador" autocomplete="off"><input type="hidden" name="selado" value="{{.Setup.Sealed}}">
+<label for="tg-totp">Código</label> <input id="tg-totp" name="codigo" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus> <button type="submit">Confirmar</button></form>
+<p class="muted">O QR vale 10 minutos e não aparece de novo depois de confirmado. Não fotografe nem compartilhe.</p></div></div>
+{{else}}<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador/novo"><button type="submit">{{if .Mine.HasTOTP}}Cadastrar de novo{{else}}Mostrar o QR{{end}}</button> <span class="muted">Cinco códigos errados no robô travam o vínculo por 15 minutos.</span></form>{{end}}
+{{if .Mine.HasTOTP}}<h3>{{if .Mine.Linked}}Vincular de novo{{else}}2. Vincular o Telegram{{end}}</h3>
+<form class="inline" method="post" action="/painel/configuracao/telegram/codigo"><button type="submit"{{if not .BotOn}} disabled{{end}}>Gerar código de vínculo</button> <span class="muted">Vale {{.CodeMinutes}} minutos, uma vez. Um código novo anula o anterior.</span></form>{{end}}
+</div>
+<div class="card"><div class="card-cab"><h2>Contas vinculadas</h2><span class="muted">{{.Linked}} ativa(s){{if .NeedRelink}} · {{.NeedRelink}} vencida(s){{end}}</span></div>
+{{if .Rows}}<div class="tabela"><table><thead><tr><th>Conta do painel</th><th>Telegram</th><th>Vínculo</th><th>Autenticador</th><th>Desfazer</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Username}} <span class="muted">({{.Source}})</span>{{if .Mine}} <span class="muted">· você</span>{{end}}</td>
+<td>{{if .Linked}}{{.Telegram}}{{else if .Pending}}<span class="muted">código esperando</span>{{else}}—{{end}}</td>
+<td>{{if .Linked}}{{if .Expired}}<span class="nivel-atencao">vencido em {{.Expires}}</span>{{else}}desde {{.LinkedAt}}, até {{.Expires}}{{end}}{{else}}—{{end}}</td>
+<td>{{if .LockedUntil}}<span class="nivel-atencao">travado até {{.LockedUntil}}</span>{{else if .HasTOTP}}cadastrado{{else}}<span class="muted">sem autenticador</span>{{end}}</td>
+<td><form class="inline" method="post" action="/painel/configuracao/telegram/desvincular"><input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="usuario" value="{{.Username}}"><button class="perigo" type="submit">Desvincular</button></form></td></tr>{{end}}
+</tbody></table></div>{{else}}<p class="muted">Nenhuma conta cadastrou autenticador ou vínculo ainda.</p>{{end}}
+</div>
+{{end}}{{end}}
 {{if eq .Tab "bios"}}{{with .Fleet}}
 <div class="card"><div class="card-cab"><h2>Padrão da BIOS</h2></div>
 <p class="muted">Três objetivos para a frota inteira, de qualquer marca e modelo: senha de administrador pela guarda, Wake on LAN ligado e boot por USB desligado. A tela mostra quantas máquinas já estão conformes e aplica o que falta em lote, com conferência antes.</p>

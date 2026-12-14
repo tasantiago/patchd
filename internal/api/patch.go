@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -509,27 +510,35 @@ func (a *api) approvePatchAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, back+"&erro=nota", http.StatusSeeOther)
 		return
 	}
-	items, err := a.fleetItems(r.Context())
-	if err != nil {
-		a.internalError(w, r, "listar os itens pendentes", err)
-		return
-	}
-	if !slices.ContainsFunc(items, func(p patchItem) bool { return p.ID == id && p.FixedIn == fixed }) {
-		http.Redirect(w, r, back+"&erro=nao-pendente", http.StatusSeeOther)
-		return
-	}
-	created, err := a.store.ApprovePatch(r.Context(), store.PatchApproval{Item: id, FixedIn: fixed, ApprovedBy: s.Username, Note: note})
+	problem, err := a.approvePatchItem(r.Context(), id, fixed, s.Username, note)
 	if err != nil {
 		a.internalError(w, r, "aprovar o item", err)
 		return
 	}
-	if !created {
-		http.Redirect(w, r, back+"&erro=ja-aprovado", http.StatusSeeOther)
+	if problem != "" {
+		http.Redirect(w, r, back+"&erro="+problem, http.StatusSeeOther)
 		return
 	}
 	a.logger.Info("patch aprovado", "item", id, "fixed_in", fixed, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "patch.aprovar", id, "correção "+fixed)
 	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
+}
+
+// approvePatchItem: a aprovação do painel e do robô do Telegram. problem: "nao-pendente" (o
+// item não está pendente em nenhuma máquina) ou "ja-aprovado".
+func (a *api) approvePatchItem(ctx context.Context, id, fixed, by, note string) (problem string, err error) {
+	items, err := a.fleetItems(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(items, func(p patchItem) bool { return p.ID == id && p.FixedIn == fixed }) {
+		return "nao-pendente", nil
+	}
+	created, err := a.store.ApprovePatch(ctx, store.PatchApproval{Item: id, FixedIn: fixed, ApprovedBy: by, Note: note})
+	if err != nil || created {
+		return "", err
+	}
+	return "ja-aprovado", nil
 }
 
 // revokePatchAction revoga a aprovação; o log guarda quem revogou.

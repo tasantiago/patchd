@@ -69,3 +69,29 @@ func TestSecret(t *testing.T) {
 		}
 	}
 }
+
+// OptionalSecret: o arquivo vazio desliga (sem erro); o resto é como o Secret.
+func TestOptionalSecret(t *testing.T) {
+	dir := t.TempDir()
+	vazio, cheio := filepath.Join(dir, "vazio"), filepath.Join(dir, "cheio")
+	_ = os.WriteFile(vazio, []byte("\n"), 0o600)
+	_ = os.WriteFile(cheio, []byte("segredo\n"), 0o600)
+	look := func(m map[string]string) Lookup {
+		return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+	}
+	if v, err := OptionalSecret(look(map[string]string{"X_FILE": vazio}), "X"); v != "" || err != nil {
+		t.Errorf("vazio: %q %v", v, err)
+	}
+	if v, err := OptionalSecret(look(map[string]string{"X_FILE": cheio}), "X"); v != "segredo" || err != nil {
+		t.Errorf("cheio: %q %v", v, err)
+	}
+	if _, err := OptionalSecret(look(map[string]string{"X_FILE": filepath.Join(dir, "falta")}), "X"); err == nil {
+		t.Error("arquivo ausente aceito")
+	}
+	if _, err := OptionalSecret(look(map[string]string{"X_FILE": vazio, "X": "valor"}), "X"); err == nil {
+		t.Error("os dois definidos aceitos")
+	}
+	if v, err := OptionalSecret(look(nil), "X"); v != "" || err != nil {
+		t.Errorf("nenhum: %q %v", v, err)
+	}
+}

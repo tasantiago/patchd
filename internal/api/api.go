@@ -254,6 +254,18 @@ type Store interface {
 	CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	RevokeEnrollmentToken(ctx context.Context, id int64) (bool, error)
+	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
+	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
+	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
+	SetTelegramTOTP(ctx context.Context, source, username string, sealed []byte, step int64, now time.Time) error
+	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
+	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (store.TelegramLink, error)
+	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
+	TelegramTOTPOK(ctx context.Context, id, step int64, now time.Time) (bool, error)
+	DeleteTelegramLink(ctx context.Context, source, username string) (bool, error)
+	// As chaves dos avisos já mandados (alerts.Store): o robô marca as aprovações que pôs no canal.
+	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
+	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
 	// Usuários locais pelo painel (Aula 15.3): os mesmos do patchd-server user.
 	CreatePanelUser(ctx context.Context, u panel.User) error
 	PanelUsers(ctx context.Context) ([]panel.User, error)
@@ -288,7 +300,13 @@ var hashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 type api struct {
 	apple            *ab.Service
 	visionOne        *visionone.Service // a integração com o Trend Vision One (visionone.go); nil: sem ela
-	bg               context.Context    // WithBackground: as tarefas que rodam sozinhas
+	tg               TelegramBot        // o robô do Telegram (telegram_panel.go); nil: sem ele
+	tgServe          func(run func(context.Context) error)
+	tgKey            []byte // a chave mestra das integrações: sela o segredo do autenticador
+	tgKeyProblem     string
+	tgOnce           sync.Once
+	tgs              *tgState
+	bg               context.Context // WithBackground: as tarefas que rodam sozinhas
 	discoveryKey     []byte
 	windowsInstaller descoberta.WindowsInstaller
 	store            Store
@@ -374,6 +392,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 	if a.bg != nil {
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
+	}
+	if a.tg != nil && a.tgServe != nil {
+		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
 	}
 	// A Tela remota (docs/tela-remota.md): as sessões vivem na memória deste processo.
 	a.screen = tela.New()
@@ -583,7 +604,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao", a.sameOrigin(a.adminAction(a.setFleetPasswordAction)))            // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao/remover", a.sameOrigin(a.adminAction(a.deleteFleetPasswordAction))) // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/notificacoes/teste", a.sameOrigin(a.adminAction(a.notifyTestAction)))
-	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction))) // Aula 17.1
+	mux.Handle("POST /painel/configuracao/telegram/autenticador/novo", a.sameOrigin(a.adminAction(a.telegramTOTPNewAction))) // docs/telegram.md
+	mux.Handle("POST /painel/configuracao/telegram/autenticador", a.sameOrigin(a.adminAction(a.telegramTOTPAction)))         // idem
+	mux.Handle("POST /painel/configuracao/telegram/codigo", a.sameOrigin(a.adminAction(a.telegramCodeAction)))               // idem
+	mux.Handle("POST /painel/configuracao/telegram/desvincular", a.sameOrigin(a.adminAction(a.telegramUnlinkAction)))        // idem
+	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction)))           // Aula 17.1
 	mux.Handle("POST /painel/configuracao/acesso/testar-ad", a.sameOrigin(a.adminAction(a.testADAction)))
 	mux.Handle("POST /painel/configuracao/acesso/testar-oidc", a.sameOrigin(a.adminAction(a.testOIDCAction)))
 	mux.Handle("POST /painel/configuracao/acesso/usuarios", a.sameOrigin(a.adminAction(a.createLocalUserAction)))

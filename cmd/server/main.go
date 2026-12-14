@@ -374,6 +374,32 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	if pg, ok := st.(*store.Postgres); ok {
 		go notifyLoop(ctx, logger, pg, live, &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
 	}
+	// O Telegram (docs/telegram.md): os mesmos avisos no canal da equipe, com as chaves
+	// próprias (um canal fora do ar não dá o aviso por mandado no outro).
+	tg := newLiveTelegram(params.Lookup)
+	switch c, chat, kinds, err := tg.current(); {
+	case err != nil:
+		logger.Warn("Telegram parado: a configuração não fecha; corrija o .env ou Configuração › Parâmetros", "error", err)
+	case c == nil:
+		logger.Info("Telegram desligado (sem PATCHD_TELEGRAM_TOKEN)")
+	case chat == "":
+		logger.Info("Telegram ligado, sem canal de avisos (só o robô de aprovação)")
+	default:
+		logger.Info("Telegram ligado: avisos no canal "+chat, "avisos", strings.Join(kinds, ", "))
+	}
+	// O robô de aprovação (docs/telegram.md): também só com o PostgreSQL (a trava e os vínculos).
+	var tgServe func(run func(context.Context) error)
+	if pg, ok := st.(*store.Postgres); ok {
+		go alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel,
+			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
+		tgServe = func(run func(context.Context) error) { go telegramBotLoop(ctx, logger, pg, tg, run) }
+	}
+	// O segredo do autenticador de cada admin fica selado com a chave mestra das integrações.
+	tgKey, tgKeyProblem := integrationsMaster(look)
+	if c, _, _, _ := tg.current(); c != nil && tgKeyProblem != "" {
+		logger.Warn("robô do Telegram sem a chave mestra das integrações: ninguém cadastra o autenticador nem aprova", "motivo", tgKeyProblem)
+	}
+	apiOpts = append(apiOpts, api.WithTelegram(tg, tgKey, tgKeyProblem, tgServe))
 	if k, ok := st.(perfKeeper); ok { // docs/monitoramento.md
 		go perfLoop(ctx, logger, k)
 	}

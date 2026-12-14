@@ -144,7 +144,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (102)
+## Admin (ação) (106)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -181,6 +181,10 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/configuracao/parametros/restaurar` |
 | POST | `/painel/configuracao/parametros` |
 | POST | `/painel/configuracao/patrimonio` |
+| POST | `/painel/configuracao/telegram/autenticador/novo` |
+| POST | `/painel/configuracao/telegram/autenticador` |
+| POST | `/painel/configuracao/telegram/codigo` |
+| POST | `/painel/configuracao/telegram/desvincular` |
 | POST | `/painel/descoberta/faixas/{id}/{op}` |
 | POST | `/painel/descoberta/faixas` |
 | POST | `/painel/descoberta/varrer` |
