@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -156,4 +157,92 @@ func telegramBotLoop(ctx context.Context, logger *slog.Logger, lock campaignLock
 		case <-time.After(wait):
 		}
 	}
+}
+
+const telegramUsage = `uso: patchd-server telegram <comando>
+
+O Telegram (docs/telegram.md). O token fica em PATCHD_TELEGRAM_TOKEN_FILE (no deploy,
+deploy/secrets/telegram_token); o canal e os avisos, em Configuração › Preferências (por cima
+do .env). Rode de dentro do contêiner, para testar a rede que o servidor usa:
+  podman exec patchd-server /patchd-server telegram test
+
+comandos:
+  status   confere o token com o Telegram (mostra o nome do robô) e o canal, sem mandar nada
+  test     o mesmo e uma mensagem de teste no canal dos avisos
+`
+
+// telegramCLIOptions: o Telegram do comando (os testes trocam pelo de mentira).
+var telegramCLIOptions telegram.Options
+
+// runTelegram: patchd-server telegram status|test.
+func runTelegram(args []string, look config.Lookup, stdout, stderr io.Writer) int {
+	if len(args) != 1 || (args[0] != "status" && args[0] != "test") {
+		fmt.Fprint(stderr, telegramUsage)
+		return exitConfig
+	}
+	look, done := screenFromDB(look)
+	defer done()
+	token, chat, kinds, on, err := telegramConfig(look)
+	switch {
+	case err != nil:
+		fmt.Fprintf(stderr, "patchd-server: Telegram: %v\n", err)
+		return exitConfig
+	case !on:
+		fmt.Fprintln(stdout, "Telegram desligado: o arquivo do token (deploy/secrets/telegram_token) está vazio ou PATCHD_TELEGRAM_TOKEN_FILE não chega ao servidor")
+		if args[0] == "test" {
+			return exitConfig
+		}
+		return exitOK
+	}
+	c, err := telegram.New(token, telegramCLIOptions)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: Telegram: %v\n", err)
+		return exitConfig
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	me, err := c.GetMe(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: o Telegram não respondeu: %v\n%s", err, telegramHint(err))
+		return exitRuntime
+	}
+	fmt.Fprintf(stdout, "robô: @%s (%s): o token vale e o Telegram responde\n", me.Username, me.FirstName)
+	if chat == "" {
+		fmt.Fprintln(stdout, "canal dos avisos: nenhum (Configuração › Preferências › Telegram › Canal dos avisos)")
+		if args[0] == "test" {
+			fmt.Fprintln(stderr, "patchd-server: sem canal, não há onde mandar a mensagem de teste")
+			return exitConfig
+		}
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "canal dos avisos: %s · avisos: %s\n", chat, strings.Join(kinds, ", "))
+	if args[0] == "status" {
+		return exitOK
+	}
+	text := fmt.Sprintf("patchd: mensagem de teste\n\nPedida por %s (%s) em %s. Se chegou, os avisos do patchd chegam a este canal.",
+		operator(look), cliSource, time.Now().UTC().Format("02/01/2006 15:04")+" UTC")
+	if _, err := c.SendMessage(ctx, chat, text, nil); err != nil {
+		fmt.Fprintf(stderr, "patchd-server: o canal recusou a mensagem: %v\n%s", err, telegramHint(err))
+		return exitRuntime
+	}
+	fmt.Fprintln(stdout, "mensagem de teste publicada no canal")
+	return exitOK
+}
+
+// telegramHint: o que fazer com os erros mais comuns.
+func telegramHint(err error) string {
+	ae, ok := errors.AsType[*telegram.APIError](err)
+	switch {
+	case !ok:
+		return "  a conexão com api.telegram.org:443 falhou a partir daqui: confira a saída do contêiner (firewall, proxy em HTTPS_PROXY no deploy/.env)\n"
+	case ae.Code == 401 || ae.Code == 404 && ae.Method == "getMe":
+		return "  o token não vale: gere outro no @BotFather (/token) e grave em deploy/secrets/telegram_token\n"
+	case ae.Code == 400 && strings.Contains(strings.ToLower(ae.Description), "chat not found"):
+		return "  o canal não existe ou o robô não está nele: confira o ID (-100…, do endereço do web.telegram.org) e adicione o robô ao canal\n"
+	case ae.Code == 403:
+		return "  o robô não pode publicar: torne-o administrador do canal, com permissão de publicar mensagens\n"
+	case ae.Code == 409:
+		return "  outro programa está lendo este robô (getUpdates ou webhook): cada robô atende um sistema só\n"
+	}
+	return ""
 }

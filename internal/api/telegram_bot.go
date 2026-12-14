@@ -142,6 +142,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 	}
 	var offset int64
 	var lastAlert time.Time
+	connected := false
 	for ctx.Err() == nil {
 		if a.tg.Client() != c {
 			return nil
@@ -158,6 +159,12 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 				return nil
 			}
 			return err
+		}
+		if !connected {
+			// A cada (re)começo do laço: o Telegram respondeu, o robô está de pé. Sem isso, o log
+			// só mostrava a falha anterior (docs/telegram.md, Operação).
+			connected = true
+			a.logger.Info("robô do Telegram conectado: o Telegram respondeu")
 		}
 		for _, u := range ups {
 			offset = max(offset, u.UpdateID+1)

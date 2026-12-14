@@ -137,6 +137,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	if len(args) > 0 && args[0] == "notify" {
 		return runNotify(args[1:], look, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "telegram" { // docs/telegram.md: o token e o canal, de dentro do contêiner
+		return runTelegram(args[1:], look, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "session" {
 		return runSession(args[1:], look, stdout, stderr)
 	}
