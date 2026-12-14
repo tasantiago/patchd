@@ -1,0 +1,150 @@
+package api
+
+import (
+	"cmp"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Observations are grouped by address, not merged into inventory identities.
+// Each source keeps its own timestamp; an observation does not prove availability.
+type discoveryObservation struct {
+	IP, Name, MAC, OSLabel, Ports string
+	Source, Network string
+	ServerSeen, AgentSeen, AgentMethod string
+	SeenAt time.Time
+	SeenBy []neighborSeen
+	Hints []hintRow
+}
+
+type discoveryOverview struct {
+	Rows []discoveryObservation
+	Networks []string
+	Total, Both, Reporters, Matched, Page, Pages, From, To int
+	Query, Source, Network, Sort, Error, Previous, Next string
+	NeighborsOn bool
+}
+
+func discoveryTab(q url.Values) string {
+	switch q.Get("aba") {
+	case "agentes", "servidor", "instalacao":
+		return q.Get("aba")
+	}
+	return "geral"
+}
+
+func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Values) discoveryOverview {
+	v := discoveryOverview{Query: strings.TrimSpace(q.Get("q")), Source: q.Get("origem"), Network: q.Get("rede"), Sort: q.Get("ordem"), Page: 1}
+	byIP := map[string]*discoveryObservation{}
+	for _, h := range hosts {
+		ip, err := netip.ParseAddr(h.IP)
+		if err != nil || !ip.Is4() {
+			continue
+		}
+		byIP[h.IP] = &discoveryObservation{IP: h.IP, Name: h.Hostname, OSLabel: h.OSLabel, Ports: h.Ports,
+			Source: "servidor", ServerSeen: h.LastSeen, SeenAt: h.SeenAt, Hints: h.Hints}
+	}
+	if neighbors != nil {
+		v.Reporters, v.NeighborsOn = neighbors.Machines, neighbors.On
+		for _, subnet := range neighbors.Subnets {
+			for _, n := range subnet.Rows {
+				ip, err := netip.ParseAddr(n.IP)
+				if err != nil || !ip.Is4() {
+					continue
+				}
+				row := byIP[n.IP]
+				if row == nil {
+					row = &discoveryObservation{IP: n.IP, Source: "agentes"}
+					byIP[n.IP] = row
+				} else if row.ServerSeen != "" {
+					row.Source = "ambos"
+				}
+				row.MAC, row.AgentSeen, row.AgentMethod = n.MAC, n.Seen, n.Source
+				row.SeenBy = append(row.SeenBy, n.SeenBy...)
+				if row.ServerSeen == "" || n.SeenAt.After(row.SeenAt) {
+					row.Name, row.OSLabel, row.Ports, row.SeenAt, row.Hints = n.Name, n.OSLabel, n.Ports, n.SeenAt, n.Hints
+				}
+			}
+		}
+	}
+	networks := map[string]bool{}
+	var rows []discoveryObservation
+	for _, row := range byIP {
+		row.Network = netip.PrefixFrom(netip.MustParseAddr(row.IP), 24).Masked().String()
+		networks[row.Network] = true
+		if row.Source == "ambos" {
+			v.Both++
+		}
+		slices.SortFunc(row.SeenBy, func(a, b neighborSeen) int { return strings.Compare(a.ID, b.ID) })
+		row.SeenBy = slices.CompactFunc(row.SeenBy, func(a, b neighborSeen) bool { return a.ID == b.ID })
+		rows = append(rows, *row)
+	}
+	v.Total = len(rows)
+	for network := range networks {
+		v.Networks = append(v.Networks, network)
+	}
+	slices.SortFunc(v.Networks, func(a, b string) int {
+		return netip.MustParsePrefix(a).Addr().Compare(netip.MustParsePrefix(b).Addr())
+	})
+	if v.Source != "agentes" && v.Source != "servidor" && v.Source != "ambos" {
+		v.Source = ""
+	}
+	if v.Sort != "nome" && v.Sort != "recente" {
+		v.Sort = "ip"
+	}
+	var prefix netip.Prefix
+	if v.Network != "" {
+		var err error
+		prefix, err = netip.ParsePrefix(v.Network)
+		if err != nil || !prefix.Addr().Is4() {
+			v.Error = "Informe uma rede IPv4 em CIDR, por exemplo 192.0.2.0/24."
+		}
+	}
+	query := strings.ToLower(v.Query)
+	rows = slices.DeleteFunc(rows, func(row discoveryObservation) bool {
+		if v.Error != "" || (v.Source != "" && row.Source != v.Source) || (prefix.IsValid() && !prefix.Contains(netip.MustParseAddr(row.IP))) {
+			return true
+		}
+		text := row.IP + " " + row.Name + " " + row.MAC + " " + row.OSLabel
+		for _, reporter := range row.SeenBy {
+			text += " " + reporter.Name + " " + reporter.ID
+		}
+		return !strings.Contains(strings.ToLower(text), query)
+	})
+	slices.SortFunc(rows, func(a, b discoveryObservation) int {
+		var order int
+		switch v.Sort {
+		case "nome":
+			order = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		case "recente":
+			order = b.SeenAt.Compare(a.SeenAt)
+		}
+		return cmp.Or(order, netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))
+	})
+	v.Matched = len(rows)
+	v.Pages = max(1, (v.Matched+49)/50)
+	if page, err := strconv.Atoi(q.Get("pagina")); err == nil {
+		v.Page = min(v.Pages, max(1, page))
+	}
+	start := (v.Page - 1) * 50
+	end := min(start+50, len(rows))
+	v.Rows = rows[start:end]
+	if len(rows) > 0 {
+		v.From, v.To = start+1, end
+	}
+	link := func(page int) string {
+		values := url.Values{"aba": {"geral"}, "q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "pagina": {strconv.Itoa(page)}}
+		return "/painel/descoberta?" + values.Encode() + "#resultados"
+	}
+	if v.Page > 1 {
+		v.Previous = link(v.Page - 1)
+	}
+	if v.Page < v.Pages {
+		v.Next = link(v.Page + 1)
+	}
+	return v
+}

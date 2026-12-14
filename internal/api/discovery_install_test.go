@@ -143,7 +143,7 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("auditoria: %d", len(events))
 			}
-			body := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
+			body := pagina(h, "GET", "/painel/descoberta?aba=instalacao", sessaoAdmin, nil).Body.String()
 			want := "aguardando registro"
 			if fail {
 				want = "falha: verifique WinRM"

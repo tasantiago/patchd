@@ -75,9 +75,9 @@ var panelGuides = []panelGuide{
 	{ID: "historico", Title: "Conferir quem alterou o ambiente", Summary: "Consulte o histórico para investigar decisões e mudanças.", Keywords: "auditoria historico alteracoes usuario data motivo csv", Admin: true,
 		Steps: []string{"Escolha os filtros do histórico e localize o período da alteração.", "Confira a ação, o usuário, o objeto e o motivo registrados. Uma ação administrativa e o resultado posterior no computador são evidências diferentes.", "Use a exportação CSV quando precisar compartilhar os registros com a equipe. Não inclua credenciais ou chaves em chamados."},
 		Links: []guideLink{{"Abrir histórico de alterações", "/painel/configuracao?aba=auditoria"}}},
-	{ID: "descoberta", Title: "Descobrir computadores e instalar pela rede", Summary: "Prepare o acesso às estações antes de iniciar uma varredura.", Keywords: "descoberta winrm instalacao rede faixas credencial windows", Admin: true,
-		Steps: []string{"Confira os requisitos de rede, certificado e conta de instalação na configuração de Instalação em rede.", "Na descoberta, cadastre as faixas autorizadas e execute a varredura. Ausência de resposta pode ser firewall ou falta de rota, não apenas computador desligado.", "Revise os resultados antes de pedir a instalação. Acompanhe o resultado de cada estação e confirme seu primeiro inventário."},
-		Links: []guideLink{{"Preparar instalação em rede", "/painel/configuracao?aba=descoberta"}, {"Ver descoberta de rede", "/painel/descoberta"}}},
+	{ID: "descoberta", Title: "Descobrir computadores e instalar pela rede", Summary: "Reúna os endereços encontrados e escolha como instalar o agente.", Keywords: "descoberta winrm instalacao rede faixas credencial windows", Admin: true,
+		Steps: []string{"Abra Descoberta de rede no menu lateral. Use a visão consolidada para buscar por IP, nome, MAC ou agente que informou, filtrando por origem e rede.", "Em Redes dos agentes, consulte cada rede ou solicite uma varredura local. Em Faixas e varredura, cadastre faixas autorizadas e execute a varredura do servidor. Ausência de resposta pode ser firewall ou falta de rota, não apenas computador desligado.", "Em Instalação e resultados, confira requisitos, credencial e tentativas de instalação. Confirme o primeiro inventário antes de considerar o agente instalado."},
+		Links: []guideLink{{"Preparar instalação em rede", "/painel/descoberta?aba=instalacao"}, {"Ver descoberta de rede", "/painel/descoberta"}}},
 	{ID: "patrimonio", Title: "Integrar os dados de patrimônio", Summary: "Relacione os equipamentos aos dados de prédio, sala e patrimônio.", Keywords: "patrimonio importar csv integracao tombamento localizacao", Admin: true,
 		Steps: []string{"Leia o formato e os campos aceitos na página de integração com patrimônio.", "Confira os identificadores dos equipamentos antes de importar e leia o resultado apresentado.", "Valide alguns computadores no Inventário. A localização importada e as regras de andares são configurações relacionadas, mas diferentes."},
 		Links: []guideLink{{"Ver integração com patrimônio", "/painel/configuracao?aba=patrimonio"}}},
@@ -146,7 +146,7 @@ func (v settingsView) SettingsPrimary() []settingsNavItem {
 }
 
 func (v settingsView) SettingsMore() []settingsNavItem {
-	return v.settingsItems([][2]string{{"integracoes", "Integrações"}, {"telegram", "Telegram"}, {"autoatendimento", "Catálogo da Central"}, {"saude", "Saúde do servidor"}, {"auditoria", "Histórico de alterações"}, {"patrimonio", "Integração com patrimônio"}, {"descoberta", "Instalação em rede"}, {"bios", "Senhas da BIOS"}})
+	return v.settingsItems([][2]string{{"integracoes", "Integrações"}, {"autoatendimento", "Catálogo da Central"}, {"saude", "Saúde do servidor"}, {"auditoria", "Histórico de alterações"}, {"patrimonio", "Integração com patrimônio"}, {"descoberta", "Instalação em rede"}, {"bios", "Senhas da BIOS"}})
 }
 
 func (v settingsView) settingsItems(items [][2]string) []settingsNavItem {

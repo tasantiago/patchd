@@ -42,7 +42,7 @@ func TestDiscoveryLiveProgressAndEmptyResult(t *testing.T) {
 	closeOnce.Do(func() { close(release) })
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		body := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
+		body := pagina(h, "GET", "/painel/descoberta?aba=servidor", sessaoAdmin, nil).Body.String()
 		if !strings.Contains(body, "Varrendo…") {
 			for _, want := range []string{"Concluída", "não recebeu respostas", "Atividade desta execução", "Diagnóstico", "Nenhuma resposta nas portas"} {
 				if !strings.Contains(body, want) {

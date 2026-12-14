@@ -317,7 +317,7 @@ func (b pageBase) Section() string {
 		return "Atualizações"
 	case "campanhas", "jobs", "aneis", "autoatendimento", "padronizacao", "scripts":
 		return "Automação"
-	case "configuracao", "descoberta":
+	case "configuracao":
 		return "Administração"
 	}
 	return ""

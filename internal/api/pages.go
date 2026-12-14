@@ -707,6 +707,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Início</span></a>
 <a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
 {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+{{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
@@ -721,7 +722,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Admin}}<a href="/painel/padronizacao" title="Padronização" {{if eq .Nav "padronizacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcConfig + `<span class="rot">Padronização</span></a>
 <details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>
 <p class="grupo"><span class="rot">Administração</span></p>
-<a href="/painel/configuracao" title="Configuração" {{if or (eq .Nav "configuracao") (eq .Nav "descoberta")}}class="ativo" aria-current="location"{{end}}>` + ui.IcConfig + `<span class="rot">Configuração</span></a>{{end}}
+<a href="/painel/configuracao" title="Configuração" {{if eq .Nav "configuracao"}}class="ativo" aria-current="location"{{end}}>` + ui.IcConfig + `<span class="rot">Configuração</span></a>{{end}}
 <a href="/painel/ajuda" title="Ajuda e primeiros passos" {{if eq .Nav "ajuda"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Ajuda e primeiros passos</span></a>
 </nav></aside>
 <label for="menu" class="veu" aria-hidden="true"></label>
@@ -931,41 +932,6 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 </div>
 {{end}}{{end}}
-{{if eq .Tab "telegram"}}{{with .Telegram}}
-<div class="card"><div class="card-cab"><h2>Robô de aprovação</h2><span class="muted">{{if .BotOn}}ligado{{else}}desligado{{end}}{{if .ChatOn}} · alertas no canal{{end}}</span></div>
-<p class="muted">Pelo Telegram, um admin vinculado aprova correções do sistema, atualizações de terceiros e pedidos do autoatendimento: só na conversa privada com o robô, com confirmação e o código do autenticador (Google Authenticator ou outro TOTP) a cada aprovação. Cada aprovação entra no Histórico de alterações como sua, marcada "via Telegram". O vínculo vale {{.LinkDays}} dias; desfazer aqui corta o acesso na hora.</p>
-{{if not .BotOn}}<p class="aviso atencao">Robô desligado: configure <code>PATCHD_TELEGRAM_TOKEN</code> (ou <code>PATCHD_TELEGRAM_TOKEN_FILE</code>) no servidor. O token fica só no servidor e não aparece no painel.</p>{{end}}
-{{if .Code}}<div class="aviso ok" role="status"><p><strong>Código de vínculo gerado.</strong> Na conversa privada com o robô, envie em até {{.CodeMinutes}} minutos (vale uma vez; o robô apaga a mensagem):</p><pre class="comando">/vincular {{.Code}}</pre><p class="muted">O código não aparece de novo: se vencer, gere outro.</p></div>{{end}}
-</div>
-<div class="card" id="meu-telegram"><div class="card-cab"><h2>Minha conta</h2><span class="muted">{{.Mine.Username}}</span></div>
-<p>{{if .Mine.Linked}}{{if .Mine.Expired}}<span class="nivel-atencao">Vínculo vencido em {{.Mine.Expires}}: gere um código novo.</span>{{else}}Vinculada a <strong>{{.Mine.Telegram}}</strong> desde {{.Mine.LinkedAt}} (vale até {{.Mine.Expires}}).{{end}}{{else if .Mine.Pending}}Código gerado, esperando o <code>/vincular</code> no robô.{{else}}<span class="muted">Sem vínculo.</span>{{end}}
-{{if .Mine.LockedUntil}} <span class="nivel-atencao">Travada por código errado até {{.Mine.LockedUntil}}; cadastrar o autenticador de novo destrava.</span>{{end}}</p>
-<h3>{{if .Mine.HasTOTP}}Autenticador{{else}}1. Cadastrar o autenticador{{end}}</h3>
-{{if .Mine.HasTOTP}}<p>Cadastrado em {{.Mine.TOTPAt}}. Celular novo ou perdido: cadastre de novo (o anterior deixa de valer).</p>{{end}}
-{{if not .KeyOn}}<p class="aviso atencao">O servidor está sem a chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>, a mesma do Vision One e do Apple Business): sem ela, o segredo do autenticador não é guardado.{{if .KeyProblem}} Motivo: {{.KeyProblem}}{{end}}</p>
-{{else if .Setup}}<div class="totp-cadastro" id="cadastro-autenticador">
-<div class="totp-qr">{{.Setup.QR}}</div>
-<div><ol><li>No celular, abra o Google Authenticator (ou o Microsoft Authenticator, o FreeOTP...) e toque em <strong>+</strong> › <strong>Ler código QR</strong>.</li>
-<li>Sem câmera? Escolha <strong>Inserir chave de configuração</strong>: conta <code>{{.Setup.Account}}</code>, chave <code class="totp-chave">{{.Setup.Text}}</code>, baseada em tempo.</li>
-<li>Digite abaixo o código de 6 dígitos que aparece no aplicativo.</li></ol>
-{{if .Setup.Error}}<p class="aviso erro" role="alert">{{.Setup.Error}}</p>{{end}}
-<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador" autocomplete="off"><input type="hidden" name="selado" value="{{.Setup.Sealed}}">
-<label for="tg-totp">Código</label> <input id="tg-totp" name="codigo" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus> <button type="submit">Confirmar</button></form>
-<p class="muted">O QR vale 10 minutos e não aparece de novo depois de confirmado. Não fotografe nem compartilhe.</p></div></div>
-{{else}}<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador/novo"><button type="submit">{{if .Mine.HasTOTP}}Cadastrar de novo{{else}}Mostrar o QR{{end}}</button> <span class="muted">Cinco códigos errados no robô travam o vínculo por 15 minutos.</span></form>{{end}}
-{{if .Mine.HasTOTP}}<h3>{{if .Mine.Linked}}Vincular de novo{{else}}2. Vincular o Telegram{{end}}</h3>
-<form class="inline" method="post" action="/painel/configuracao/telegram/codigo"><button type="submit"{{if not .BotOn}} disabled{{end}}>Gerar código de vínculo</button> <span class="muted">Vale {{.CodeMinutes}} minutos, uma vez. Um código novo anula o anterior.</span></form>{{end}}
-</div>
-<div class="card"><div class="card-cab"><h2>Contas vinculadas</h2><span class="muted">{{.Linked}} ativa(s){{if .NeedRelink}} · {{.NeedRelink}} vencida(s){{end}}</span></div>
-{{if .Rows}}<div class="tabela"><table><thead><tr><th>Conta do painel</th><th>Telegram</th><th>Vínculo</th><th>Autenticador</th><th>Desfazer</th></tr></thead><tbody>
-{{range .Rows}}<tr><td>{{.Username}} <span class="muted">({{.Source}})</span>{{if .Mine}} <span class="muted">· você</span>{{end}}</td>
-<td>{{if .Linked}}{{.Telegram}}{{else if .Pending}}<span class="muted">código esperando</span>{{else}}—{{end}}</td>
-<td>{{if .Linked}}{{if .Expired}}<span class="nivel-atencao">vencido em {{.Expires}}</span>{{else}}desde {{.LinkedAt}}, até {{.Expires}}{{end}}{{else}}—{{end}}</td>
-<td>{{if .LockedUntil}}<span class="nivel-atencao">travado até {{.LockedUntil}}</span>{{else if .HasTOTP}}cadastrado{{else}}<span class="muted">sem autenticador</span>{{end}}</td>
-<td><form class="inline" method="post" action="/painel/configuracao/telegram/desvincular"><input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="usuario" value="{{.Username}}"><button class="perigo" type="submit">Desvincular</button></form></td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="muted">Nenhuma conta cadastrou autenticador ou vínculo ainda.</p>{{end}}
-</div>
-{{end}}{{end}}
 {{if eq .Tab "bios"}}{{with .Fleet}}
 <div class="card"><div class="card-cab"><h2>Padrão da BIOS</h2></div>
 <p class="muted">Três objetivos para a frota inteira, de qualquer marca e modelo: senha de administrador pela guarda, Wake on LAN ligado e boot por USB desligado. A tela mostra quantas máquinas já estão conformes e aplica o que falta em lote, com conferência antes.</p>
@@ -987,23 +953,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </form>{{end}}
 </div>
 {{end}}{{end}}
-{{if eq .Tab "descoberta"}}{{with .Discovery}}
-<div class="card"><div class="card-cab"><h2>Instalação automática do agente Windows</h2><span class="muted">Após cada varredura</span></div>
-<p class="muted">Cadastre uma conta com administração local nas estações. O servidor usa WinRM HTTPS (porta 5986) para instalar nas máquinas Windows sem agente das faixas habilitadas.</p>
-{{if .Blocker}}<p class="aviso atencao" role="status">{{.Blocker}}</p>{{else}}<p class="aviso ok">Instalação automática habilitada. Inicie uma varredura para procurar estações.</p>{{end}}
-{{if not .KeyReady}}<details class="descoberta-ajuda"><summary>Como configurar a chave de cifragem</summary>
-<p>No servidor, gere uma chave em uma pasta segura e configure o arquivo antes de reiniciar o serviço:</p>
-<pre class="comando">patchd-server discovery keygen -out /caminho/seguro/discovery.key
-PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
-<p>No deploy Compose/Podman: PATCHD_DISCOVERY_KEY_HOST_FILE aponta para o arquivo no host e PATCHD_DISCOVERY_KEY_FILE=/run/patchd/discovery.key. O processo do servidor precisa de leitura. Guarde uma cópia segura da chave fora do banco.</p></details>{{end}}
-<form method="post" action="/painel/configuracao/descoberta" class="descoberta-credencial" autocomplete="off">
-<div class="descoberta-campos"><div class="descoberta-campo"><label for="descoberta-usuario">Usuário</label><input id="descoberta-usuario" name="usuario" value="{{.Username}}" maxlength="256" autocomplete="off" placeholder="DOMÍNIO\usuário" required{{if not .KeyReady}} disabled{{end}}><small class="muted">Conta de domínio ou conta administrativa local.</small></div>
-<div class="descoberta-campo"><label for="descoberta-senha">Senha</label><input id="descoberta-senha" type="password" name="senha" maxlength="1024" autocomplete="new-password"{{if not .KeyReady}} disabled{{end}}><small class="muted">{{if .HasPassword}}Senha cadastrada. Deixe vazio para manter a senha.{{else}}A senha será cifrada antes de ser salva.{{end}}</small></div></div>
-<label class="descoberta-opcao"><input type="checkbox" name="automatico"{{if .Enabled}} checked{{end}}{{if not .KeyReady}} disabled{{end}}><span>Instalar automaticamente após a varredura<small class="muted">Somente Windows sem agente, dentro das faixas habilitadas.</small></span></label>
-<div class="descoberta-acoes"><button type="submit"{{if not .KeyReady}} disabled{{end}}>Salvar credencial</button><a class="btn sec" href="/painel/descoberta">Ver descoberta de rede</a></div>
-</form>
-<details class="descoberta-ajuda"><summary>Requisitos nas estações e no servidor</summary><ul><li>WinRM HTTPS habilitado na porta 5986, firewall permitindo acesso a partir do servidor e certificado confiável para o IP da estação.</li><li>Conta com permissão para sessão WinRM e instalação de serviços.</li><li>Agente Windows amd64 publicado em Configuração › Agente e PATCHD_PUBLIC_URL com a URL HTTPS alcançável pelas estações.</li></ul><p>Cada instalação usa um token de registro temporário de uso único. A senha não é exibida nem registrada na auditoria.</p></details></div>
-{{end}}{{end}}
+{{if eq .Tab "descoberta"}}{{with .Discovery}}{{template "descoberta-credencial" .}}{{end}}{{end}}
 {{if eq .Tab "localizacoes"}}{{template "localizacoes" .}}{{end}}
 {{if eq .Tab "patrimonio"}}{{with .Assets}}
 <div class="card"><div class="card-cab"><h2>Localização física</h2><span class="muted">do sistema de patrimônio, para o Inventário</span></div>
@@ -2392,19 +2342,43 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if .BIOS}}<div class="tabela"><table><thead><tr><th>Guarda</th><th>Registro de origem</th><th>Estado registrado</th><th>Criada</th><th>Ação</th></tr></thead><tbody>{{range .BIOS}}<tr><td>{{.ID}}</td><td><code>{{.Origin}}</code></td><td>{{.State}}</td><td>{{.When}}</td><td>{{if .CanReveal}}<form method="post" action="/painel/maquinas/{{.Origin}}/bios/{{.ID}}/revelar" class="inline"><input name="motivo" minlength="10" maxlength="200" required placeholder="Motivo / chamado" aria-label="Motivo para revelar a guarda {{.ID}}"><button class="sec" type="submit">Revelar</button></form>{{else}}<span class="muted">Revelação indisponível: confira a chave de guarda e o estado.</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">Nenhuma senha de BIOS guardada nos registros.</p>{{end}}</div>
 {{template "fim"}}{{end}}
 
+{{define "descoberta-credencial"}}
+<div class="card"><div class="card-cab"><h2>Instalação automática do agente Windows</h2><span class="muted">Após cada varredura</span></div>
+<p><a href="/painel/descoberta">Abrir visão consolidada da rede</a></p>
+<p class="muted">Cadastre uma conta com administração local nas estações. O servidor usa WinRM HTTPS (porta 5986) para instalar nas máquinas Windows sem agente das faixas habilitadas.</p>
+{{if .Blocker}}<p class="aviso atencao" role="status">{{.Blocker}}</p>{{else}}<p class="aviso ok">Instalação automática habilitada. Inicie uma varredura para procurar estações.</p>{{end}}
+{{if not .KeyReady}}<details class="descoberta-ajuda"><summary>Como configurar a chave de cifragem</summary>
+<p>No servidor, gere uma chave em uma pasta segura e configure o arquivo antes de reiniciar o serviço:</p>
+<pre class="comando">patchd-server discovery keygen -out /caminho/seguro/discovery.key
+PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
+<p>No deploy Compose/Podman: PATCHD_DISCOVERY_KEY_HOST_FILE aponta para o arquivo no host e PATCHD_DISCOVERY_KEY_FILE=/run/patchd/discovery.key. O processo do servidor precisa de leitura. Guarde uma cópia segura da chave fora do banco.</p></details>{{end}}
+<form method="post" action="/painel/configuracao/descoberta" class="descoberta-credencial" autocomplete="off"><input type="hidden" name="voltar" value="descoberta">
+<div class="descoberta-campos"><div class="descoberta-campo"><label for="descoberta-usuario">Usuário</label><input id="descoberta-usuario" name="usuario" value="{{.Username}}" maxlength="256" autocomplete="off" placeholder="DOMÍNIO\usuário" required{{if not .KeyReady}} disabled{{end}}><small class="muted">Conta de domínio ou conta administrativa local.</small></div>
+<div class="descoberta-campo"><label for="descoberta-senha">Senha</label><input id="descoberta-senha" type="password" name="senha" maxlength="1024" autocomplete="new-password"{{if not .KeyReady}} disabled{{end}}><small class="muted">{{if .HasPassword}}Senha cadastrada. Deixe vazio para manter a senha.{{else}}A senha será cifrada antes de ser salva.{{end}}</small></div></div>
+<label class="descoberta-opcao"><input type="checkbox" name="automatico"{{if .Enabled}} checked{{end}}{{if not .KeyReady}} disabled{{end}}><span>Instalar automaticamente após a varredura<small class="muted">Somente Windows sem agente, dentro das faixas habilitadas.</small></span></label>
+<div class="descoberta-acoes"><button type="submit"{{if not .KeyReady}} disabled{{end}}>Salvar credencial</button></div>
+</form>
+<details class="descoberta-ajuda"><summary>Requisitos nas estações e no servidor</summary><ul><li>WinRM HTTPS habilitado na porta 5986, firewall permitindo acesso a partir do servidor e certificado confiável para o IP da estação.</li><li>Conta com permissão para sessão WinRM e instalação de serviços.</li><li>Agente Windows amd64 publicado em Configuração › Agente e PATCHD_PUBLIC_URL com a URL HTTPS alcançável pelas estações.</li></ul><p>Cada instalação usa um token de registro temporário de uso único. A senha não é exibida nem registrada na auditoria.</p></details></div>
+{{end}}
+
 {{define "descoberta"}}{{template "topo" .}}
-<h1>Descoberta de rede</h1>
-<div class="descoberta-acoes"><a class="btn sec" href="/painel/configuracao?aba=descoberta">Configurar instalação Windows</a><span class="muted">A sondagem parte do servidor patchd.</span></div>
-{{with .Config}}{{if .Blocker}}<p class="aviso atencao" role="status">{{.Blocker}} <a href="/painel/configuracao?aba=descoberta">Ver configuração</a></p>{{end}}{{end}}
-{{if .Installs}}<div class="card"><div class="card-cab"><h2>Instalações automáticas</h2></div><p>Aguardando registro significa que o serviço foi verificado na estação. O registro e o inventário ainda precisam ser recebidos para confirmar a presença do agente.</p><div class="tabela"><table><thead><tr><th>IP</th><th>Resultado</th><th>Atualizado</th><th>Solicitado por</th></tr></thead><tbody>{{range .Installs}}<tr><td>{{.IP}}</td><td>{{.State}}</td><td>{{.At}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-<div class="card descoberta-status" aria-live="polite"><div class="card-cab"><h2>{{if .Scanning}}Varrendo… · {{.Phase}}{{else if .Phase}}{{.Phase}}{{else if .LastRun}}Última varredura concluída{{else}}Aguardando varredura{{end}}</h2>{{if .Scanning}}<span class="muted">{{.Elapsed}} · atualização a cada 3 segundos</span>{{end}}</div>
+<div class="descoberta-cab"><div><p class="descoberta-eyebrow">AMPLIE A COBERTURA DO PARQUE</p><h1>Descoberta de rede</h1><p class="muted">Veja os endereços encontrados pelo servidor e pelos agentes em um só lugar.</p></div><a class="btn sec" href="/painel/inventario">Abrir inventário</a></div>
+{{template "descoberta-resumo" .Overview}}
+<nav class="abas" aria-label="Seções da descoberta de rede"><a href="/painel/descoberta"{{if eq .Tab "geral"}} class="ativa" aria-current="page"{{end}}>Visão consolidada</a><a href="/painel/descoberta?aba=agentes"{{if eq .Tab "agentes"}} class="ativa" aria-current="page"{{end}}>Redes dos agentes</a><a href="/painel/descoberta?aba=servidor"{{if eq .Tab "servidor"}} class="ativa" aria-current="page"{{end}}>Faixas e varredura</a><a href="/painel/descoberta?aba=instalacao"{{if eq .Tab "instalacao"}} class="ativa" aria-current="page"{{end}}>Instalação e resultados</a></nav>
+{{if ne .Tab "instalacao"}}{{with .Config}}{{if .Blocker}}<details class="descoberta-ajuda descoberta-pendente"><summary>Instalação automática: atenção à configuração</summary><p>{{.Blocker}} <a href="/painel/descoberta?aba=instalacao">Configurar instalação</a></p></details>{{end}}{{end}}{{end}}
+{{if or .Scanning (eq .Tab "servidor")}}<div class="card descoberta-status" aria-live="polite"><div class="card-cab"><h2>{{if .Scanning}}Varrendo… · {{.Phase}}{{else if .Phase}}{{.Phase}}{{else if .LastRun}}Última varredura concluída{{else}}Aguardando varredura{{end}}</h2>{{if .Scanning}}<span class="muted">{{.Elapsed}} · atualização a cada 3 segundos</span>{{end}}</div>
 {{if .Scanning}}<label for="descoberta-progresso">{{.ScanDone}} de {{.ScanTotal}} endereços processados · {{.Found}} com portas abertas</label><progress id="descoberta-progresso" max="{{.ScanTotal}}" value="{{.ScanDone}}"></progress>{{if .LastIP}}<p class="muted">Último endereço sondado: <code>{{.LastIP}}</code></p>{{end}}{{end}}
 {{if .Diagnostics}}<p class="muted">{{.Diagnostics}}</p>{{end}}
 {{if .Detail}}<p>{{.Detail}}</p>{{else if .LastRun}}<p>A sondagem terminou. Consulte os totais e o diagnóstico em Últimas varreduras; não há varredura em andamento neste servidor.</p>{{else}}<p>Cadastre uma faixa e clique em Varrer agora. A tela mostrará a sondagem, a consulta ao inventário e cada tentativa de instalação.</p>{{end}}
 {{if and .LastRun (eq .Alive 0)}}<p class="aviso atencao">A última varredura não recebeu respostas nas portas 445, 3389, 5986 e 22. Isso não comprova que os equipamentos estejam desligados: pode haver bloqueio no firewall, falta de rota ou serviços desabilitados. Verifique a conectividade a partir da VM ou contêiner do servidor patchd.</p>{{end}}
 {{if .Events}}<details class="descoberta-ajuda" open><summary>Atividade desta execução</summary><ol class="descoberta-atividade">{{range .Events}}<li><time>{{.At}}</time><span>{{.Detail}}</span></li>{{end}}</ol><p class="muted">Últimos 30 eventos deste processo. Resultados por estação e histórico de varreduras permanecem no banco.</p></details>{{end}}</div>
 
-<div class="card"><div class="card-cab"><h2>Faixas de busca</h2><span class="muted">{{len .Ranges}} de {{.MaxRanges}}</span></div>
+{{end}}
+{{if eq .Tab "geral"}}<div class="descoberta-contexto"><p>{{if .LastRun}}Última varredura do servidor: {{.LastRun}}.{{else}}O servidor ainda não realizou uma varredura.{{end}}{{if .Alive}} {{.WithAgent}} com agente de {{.Alive}} vivos na descoberta do servidor.{{end}} <a href="/painel/descoberta?aba=servidor">Gerenciar faixas e varrer</a></p></div>
+{{if not .PublicURL}}<p class="aviso atencao">Sem PATCHD_PUBLIC_URL: os comandos saem com &lt;endereço-do-servidor&gt; a preencher.</p>{{end}}
+<div{{if .Neighbors}} id="vizinhos"{{end}}>{{template "descoberta-lista" .Overview}}</div>{{end}}
+{{if eq .Tab "agentes"}}<p class="muted">As redes abaixo usam os relatos dos agentes. A <a href="/painel/descoberta">visão consolidada</a> reúne todos os endereços e permite buscar em todas as redes.</p>{{if .Neighbors}}{{template "vizinhos" .Neighbors}}{{else}}<div class="card"><h2>Ative a descoberta pelos agentes</h2><p>Os agentes podem informar vizinhos nas redes que o servidor não alcança.</p><a class="btn sec" href="/painel/configuracao?aba=parametros">Configurar Vizinhos na rede</a></div>{{end}}{{end}}
+{{if eq .Tab "servidor"}}<div class="card"><div class="card-cab"><h2>Faixas de busca</h2><span class="muted">{{len .Ranges}} de {{.MaxRanges}}</span></div>
 <p class="muted">CIDR (<code>10.0.0.0/24</code>) ou intervalo (<code>10.0.0.10-60</code>). O servidor só alcança as sub-redes que a VM enxerga.</p>
 <form method="post" action="/painel/descoberta/faixas" class="linha-faixa">
 <input type="text" name="faixa" placeholder="10.0.0.0/24" required aria-label="faixa de IP">
@@ -2418,18 +2392,11 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 <form method="post" action="/painel/descoberta/faixas/{{.ID}}/remover" class="inline"><button class="sec perigo" type="submit">Remover</button></form></td></tr>{{end}}</tbody></table></div>{{end}}
 <form method="post" action="/painel/descoberta/varrer" class="mt"><button type="submit"{{if .Scanning}} disabled{{end}}>Varrer agora</button>{{if .LastRun}} <span class="muted">última: {{.LastRun}}</span>{{end}}</form></div>
 
-<div class="card"><div class="card-cab"><h2>Sem agente</h2><span class="muted">{{len .Hosts}} host(s){{if .Alive}} · {{.WithAgent}} com agente de {{.Alive}} vivos{{end}}</span></div>
-{{if not .PublicURL}}<p class="aviso atencao">Sem PATCHD_PUBLIC_URL: os comandos saem com &lt;endereço-do-servidor&gt; a preencher.</p>{{end}}
-{{if .Hosts}}<p class="muted">A instalação automática usa a credencial de Configuração › Descoberta. Para instalação manual, crie um token em <a href="/painel/configuracao?aba=agente">Configuração › Agente</a> e salve o <code>patchd-token.txt</code> junto do instalador.</p>
-<div class="tabela"><table><thead><tr><th>IP</th><th>Nome (DNS)</th><th>Portas</th><th>Palpite</th><th>Visto</th><th></th></tr></thead>
-<tbody>{{range .Hosts}}<tr><td><code>{{.IP}}</code></td><td>{{if .Hostname}}{{.Hostname}}{{else}}<span class="muted">—</span>{{end}}</td>
-<td>{{.Ports}}</td><td>{{.OSLabel}}</td><td>{{.LastSeen}}</td>
-<td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">Nenhum host sem agente na última varredura.{{if not .LastRun}} Cadastre uma faixa e clique em Varrer agora.{{end}}</p>{{end}}</div>
-
-{{template "vizinhos" .Neighbors}}
 {{if .Runs}}<div class="card"><div class="card-cab"><h2>Últimas varreduras</h2></div>
 <div class="tabela"><table><thead><tr><th>Quando</th><th>Por</th><th>Endereços</th><th>Com portas abertas</th><th>Sem agente</th><th>Diagnóstico</th></tr></thead>
 <tbody>{{range .Runs}}<tr><td>{{.When}}</td><td>{{.By}}</td><td>{{.Scanned}}{{if .Partial}} <span class="muted">(parcial)</span>{{end}}</td><td>{{.Alive}}</td><td>{{.SemAg}}</td><td>{{if .Note}}{{.Note}}{{else}}Concluída{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{end}}
+{{if eq .Tab "instalacao"}}{{with .Config}}{{template "descoberta-credencial" .}}{{end}}{{if .Installs}}<div class="card"><div class="card-cab"><h2>Instalações automáticas</h2></div><p>Aguardando registro significa que o serviço foi verificado na estação. O registro e o inventário ainda precisam ser recebidos para confirmar a presença do agente.</p><div class="tabela"><table><thead><tr><th>IP</th><th>Resultado</th><th>Atualizado</th><th>Solicitado por</th></tr></thead><tbody>{{range .Installs}}<tr><td>{{.IP}}</td><td>{{.State}}</td><td>{{.At}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if not .Installs}}<div class="card"><h2>Resultados de instalação</h2><p class="muted">Nenhuma tentativa registrada. Configure a credencial e as faixas antes de iniciar uma varredura.</p></div>{{end}}{{end}}
 {{template "fim"}}{{end}}
 ` + dashboardTemplates + gaugeTemplates + liveTemplates + standardizationTemplates + panelGuidanceTemplates))
