@@ -73,7 +73,7 @@ DELETE FROM restore_tests WHERE finished_at < now() - interval '400 days';
 SQL
       echo "aviso: o ensaio não foi registrado no banco (o servidor já aplicou a migration 0040?)" >&2
   }
-  if ! pg pg_restore -U patchd -d "$db" --no-owner --exit-on-error --single-transaction /tmp/patchd-restaurar.dump; then
+  if ! aguarda "ainda restaurando" pg pg_restore -U patchd -d "$db" --no-owner --exit-on-error --single-transaction /tmp/patchd-restaurar.dump; then
     registra false
     echo "a cópia não restaurou no banco temporário" >&2
     exit 1
@@ -113,7 +113,7 @@ echo "== apagando e recriando o banco patchd"
 psqlc postgres "DROP DATABASE IF EXISTS patchd WITH (FORCE)" >/dev/null
 psqlc postgres "CREATE DATABASE patchd OWNER patchd" >/dev/null
 echo "== restaurando $(basename "$dump")"
-pg pg_restore -U patchd -d patchd --no-owner --exit-on-error --single-transaction /tmp/patchd-restaurar.dump
+aguarda "ainda restaurando" pg pg_restore -U patchd -d patchd --no-owner --exit-on-error --single-transaction /tmp/patchd-restaurar.dump
 pg psql -U patchd -d patchd -AtX -f - < deploy/contagens.sql | tabela
 echo "== subindo o servidor (ele aplica as migrations mais novas que a cópia, se houver)"
 servidor_iniciar >/dev/null

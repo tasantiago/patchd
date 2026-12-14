@@ -4,7 +4,7 @@
 #   ./deploy/backup.sh [PASTA]
 #   ./deploy/backup.sh --limpar     só apaga as cópias além do limite (sem cópia nova)
 #
-# pg_dump no formato custom (-Fc: comprimido, restaurável tabela a tabela) de dentro do
+# pg_dump no formato custom (-Fc, comprimido com zstd, restaurável tabela a tabela) de dentro do
 # container do Postgres, sem parar o servidor: o pg_dump lê uma foto consistente do banco.
 # A cópia é conferida (pg_restore --list lê o arquivo inteiro) antes de ganhar o nome final,
 # recebe um .sha256 ao lado e as contagens do momento; cópias mais velhas que
@@ -105,16 +105,25 @@ trap 'rm -f "$tmp"; pg rm -f /tmp/patchd-backup.dump' EXIT
 
 # O pg_dump grava num arquivo dentro do container (e não num pipe): assim o índice da cópia
 # leva a posição de cada tabela, e a restauração não depende da ordem de leitura.
-pg pg_dump -U patchd -d patchd --format=custom --no-owner -f /tmp/patchd-backup.dump
-# Conferência: um arquivo cortado (disco cheio, container reiniciado) não passa daqui.
-pg pg_restore --list /tmp/patchd-backup.dump > /dev/null
-if $encrypt; then
-  # Cifrada no caminho: o texto claro sai do container direto para o age.
-  pg cat /tmp/patchd-backup.dump | age -R "$RECIPIENTS" > "$tmp"
-else
-  pg cat /tmp/patchd-backup.dump > "$tmp"
-  pg pg_restore --list < "$tmp" > /dev/null
+echo "copiando o banco (pg_dump; num banco grande leva alguns minutos)..."
+# zstd (PostgreSQL 16+): bem mais rápido que a compressão padrão (gzip) no mesmo tamanho; a
+# restauração lê os dois. Se o pg_dump do container não tiver zstd, repete com a padrão.
+if ! aguarda "ainda copiando" pg pg_dump -U patchd -d patchd --format=custom --compress=zstd --no-owner -f /tmp/patchd-backup.dump; then
+  echo "aviso: o pg_dump falhou com zstd; repetindo com a compressão padrão" >&2
+  aguarda "ainda copiando" pg pg_dump -U patchd -d patchd --format=custom --no-owner -f /tmp/patchd-backup.dump
 fi
+# Conferência: um arquivo cortado (disco cheio, container reiniciado) não passa daqui.
+aguarda "conferindo a cópia" pg pg_restore --list /tmp/patchd-backup.dump > /dev/null
+trazer() {
+  if $encrypt; then
+    # Cifrada no caminho: o texto claro sai do container direto para o age.
+    pg cat /tmp/patchd-backup.dump | age -R "$RECIPIENTS" > "$tmp"
+  else
+    pg cat /tmp/patchd-backup.dump > "$tmp"
+    pg pg_restore --list < "$tmp" > /dev/null
+  fi
+}
+aguarda "trazendo a cópia para $DEST" trazer
 pg rm -f /tmp/patchd-backup.dump
 mv "$tmp" "$DEST/$name"
 trap - EXIT

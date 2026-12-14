@@ -50,6 +50,39 @@ env_set() {
   fi
 }
 
+# pg_exec CMD...: o exec do Postgres (pg) com a entrada certa. Com a entrada no terminal, o
+# podman exec -i não devolvia o controle quando o comando terminava: ficava esperando uma
+# tecla. A atualização parava no "2/4 cópia do banco" até alguém dar Enter, e a sessão SSH
+# ociosa caía no meio. Nenhum comando daqui lê do teclado: do terminal, vai /dev/null.
+pg_exec() {
+  if [ -t 0 ]; then "$@" < /dev/null; else "$@"; fi
+}
+
+# aguarda TEXTO CMD...: roda CMD e, com o terminal na saída de erro, escreve "TEXTO... Ns" a
+# cada AGUARDA_INTERVALO segundos (padrão 30) enquanto ele trabalha. A cópia de um banco
+# grande leva minutos calada, e uma sessão SSH sem tráfego cai pelo tempo ocioso (levando a
+# atualização junto). Devolve o código de saída de CMD. Fora do terminal (cron, systemd), só roda.
+aguarda() {
+  local txt="$1" pid s=0 rc=0 cada="${AGUARDA_INTERVALO:-30}"
+  shift
+  if [ ! -t 2 ]; then "$@"; return; fi
+  # Grupo próprio (set -m): no Ctrl-C ou na queda da sessão, o grupo inteiro para (o pg_dump
+  # dentro do podman exec, o age do pipe), em vez de seguir solto depois do fim do script.
+  set -m
+  "$@" &
+  pid=$!
+  set +m
+  trap 'kill -TERM -- -"$pid" 2>/dev/null; wait "$pid" 2>/dev/null; trap - INT TERM HUP; exit 130' INT TERM HUP
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 1
+    s=$((s + 1))
+    if [ $((s % cada)) -eq 0 ] && kill -0 "$pid" 2>/dev/null; then echo "  $txt... ${s}s" >&2; fi
+  done
+  wait "$pid" || rc=$?
+  trap - INT TERM HUP
+  return "$rc"
+}
+
 # dc_versao VERSAO COMMIT ARGS...: compose com a versão explícita (build e troca da imagem).
 dc_versao() {
   local v="$1" c="$2"
@@ -65,6 +98,8 @@ MOTOR="${MOTOR:-compose}"
 #   IMAGEM                    o nome da imagem do servidor, sem a tag
 #   motor ARGS...             docker ou podman (inspect, image inspect, run)
 #   pg CMD...                 CMD dentro do container do Postgres, com a entrada padrão
+#                             (arquivo, pipe ou heredoc; do terminal, nenhuma: veja pg_exec)
+#   aguarda TEXTO CMD...      CMD com uma linha de vida a cada 30 s no terminal
 #   banco_subir               sobe só o Postgres e espera ficar saudável
 #   marcar_versao VER COMMIT  anota a versão no .env; é a que a próxima subida usa
 #   servidor_trocar           (re)cria o servidor na versão marcada e espera o healthcheck
@@ -79,7 +114,7 @@ case "$MOTOR" in
     IMAGEM=patchd-server
     DICA_LOG="./deploy/compose.sh logs --tail 30 server"
     motor() { docker "$@"; }
-    pg() { dc exec -T postgres "$@"; }
+    pg() { pg_exec dc exec -T postgres "$@"; }
     banco_subir() { dc up -d --wait postgres; }
     marcar_versao() { env_set PATCHD_VERSION "$1"; env_set PATCHD_COMMIT "$2"; }
     servidor_trocar() { dc up -d --wait --wait-timeout 180 server; }
@@ -107,7 +142,7 @@ case "$MOTOR" in
     IMAGEM=localhost/patchd-server
     DICA_LOG="journalctl --user -u patchd-server -n 30"
     motor() { podman "$@"; }
-    pg() { podman exec -i patchd-postgres "$@"; }
+    pg() { pg_exec podman exec -i patchd-postgres "$@"; }
     # reset-failed (Aula 23.1b): depois de algumas falhas seguidas, o systemd recusa novas
     # tentativas ("Start request repeated too quickly") até alguém zerar a contagem.
     banco_subir() {
