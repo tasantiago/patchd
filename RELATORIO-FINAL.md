@@ -26,11 +26,12 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 | `9774b8f` | 14/12 12:48 | Agente no Linux: lista de software só quando o banco de pacotes muda (#42) |
 | `8eb2291` | 14/12 12:54 | Relatórios: resumo da fase 11 (desempenho) (#43) |
 | `74e5ee0` | 14/12 13:01 | Agente no Windows: a sonda de cada volume fica guardada (#44) |
+| `b5bc7e8` | 14/12 13:14 | Medida das páginas com o tamanho; detector de corrida sem achados (#45) |
 
 ## Em números
 
-- **221** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 65, test 40, feat 33, perf 8.
+- **222** commits de trabalho (mais 118 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 66, test 40, feat 33, perf 8.
 
 ## Por fase
 
@@ -310,3 +311,4 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `4a13218` | 14/12 13:01 | docs: relatório final com a mesclagem da PR #44 |
 | `a162a77` | 14/12 13:04 | test(servidor): a medida das páginas mostra o tamanho de cada uma (P7) |
 | `0df595f` | 14/12 13:08 | docs: P7 e P8 (tamanho das páginas e detector de corrida, sem achados) |
+| `6d1bfdd` | 14/12 13:08 | docs: relatório final atualizado para a entrega |
