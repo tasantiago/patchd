@@ -1,0 +1,720 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/selfservice"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/telegram"
+	"github.com/tasantiago/patchd/internal/totp"
+)
+
+// O robô de aprovação do Telegram (docs/telegram.md). Só saída: o servidor pergunta ao
+// Telegram (getUpdates, long polling) e nada de fora chega nele. Um servidor por vez lê as
+// mensagens (a trava do banco, em cmd/server). Regras:
+//   - só a conversa privada; grupos e canais são ignorados (o botão do canal abre a conversa privada);
+//   - só contas do painel vinculadas, dentro do prazo, com autenticador; conta local que deixou de ser admin perde o acesso;
+//   - cada aprovação pede confirmação e o código do autenticador (TOTP), apagado do chat e sem
+//     reuso; cinco erros travam o vínculo;
+//   - a aprovação é a mesma do painel (as mesmas conferências) e entra na trilha como da conta, "via Telegram".
+
+const (
+	tgPoll         = 25 * time.Second // a espera do getUpdates
+	tgAlertEvery   = 5 * time.Minute  // as aprovações novas no canal
+	tgListTTL      = 30 * time.Minute // os botões do /pendencias
+	tgChannelTTL   = 24 * time.Hour   // os botões do canal
+	tgOTPWait      = 3 * time.Minute  // a espera do código do autenticador depois do "Confirmar"
+	tgAuthFailures = 5
+	tgAuthLock     = 15 * time.Minute
+	tgCodeFailures = 5 // códigos de vínculo errados por Telegram, por tgAuthLock
+	tgMaxTokens    = 2000
+	tgListPatches  = 8
+	tgListOthers   = 5
+	tgViaTelegram  = "via Telegram"
+	tgAlertPrefix  = "telegram:aprovacao:"
+)
+
+// tgAction: uma aprovação oferecida num botão.
+type tgAction struct {
+	Kind    string // tgPatch, tgThirdParty, tgRequest
+	A, B    string // o item e a correção; o programa e a versão
+	ID      int64  // o pedido do autoatendimento
+	Label   string
+	Expires time.Time
+}
+
+const (
+	tgPatch      = "patch"
+	tgThirdParty = "terceiros"
+	tgRequest    = "pedido"
+)
+
+// tgWait: a confirmação feita, esperando o código do autenticador.
+type tgWait struct {
+	Action        tgAction
+	ChatID, MsgID int64 // a mensagem da confirmação, editada com o resultado
+	Expires       time.Time
+}
+
+type tgCodeTries struct {
+	n     int
+	until time.Time
+}
+
+type tgState struct {
+	mu     sync.Mutex
+	tokens map[string]tgAction
+	waits  map[int64]tgWait // pelo ID do Telegram
+	codes  map[int64]tgCodeTries
+}
+
+func (a *api) tgStateNow() *tgState {
+	a.tgOnce.Do(func() {
+		a.tgs = &tgState{tokens: map[string]tgAction{}, waits: map[int64]tgWait{}, codes: map[int64]tgCodeTries{}}
+	})
+	return a.tgs
+}
+
+// put guarda a ação e devolve o token curto do botão.
+func (s *tgState) put(act tgAction, now time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.tokens) >= tgMaxTokens {
+		for k, v := range s.tokens {
+			if now.After(v.Expires) {
+				delete(s.tokens, k)
+			}
+		}
+		for len(s.tokens) >= tgMaxTokens { // ainda cheio: sai o que vence antes
+			var old string
+			for k, v := range s.tokens {
+				if old == "" || v.Expires.Before(s.tokens[old].Expires) {
+					old = k
+				}
+			}
+			delete(s.tokens, old)
+		}
+	}
+	tok := rand.Text()[:12]
+	s.tokens[tok] = act
+	return tok
+}
+
+func (s *tgState) get(tok string, now time.Time) (tgAction, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	act, ok := s.tokens[tok]
+	if ok && now.After(act.Expires) {
+		delete(s.tokens, tok)
+		ok = false
+	}
+	return act, ok
+}
+
+var tgDigits = regexp.MustCompile(`^[0-9]{4,12}$`)
+
+const tgHelp = `Robô de aprovação do patchd.
+
+/pendencias  o que espera aprovação (correções, terceiros e pedidos), com os botões
+/desvincular desfaz o vínculo deste Telegram
+/cancelar    desiste da aprovação em andamento
+/ajuda       esta mensagem
+
+Para vincular: no painel, Configuração › Telegram, cadastre o autenticador (Google Authenticator ou outro) e gere o código; aqui, envie /vincular CÓDIGO.
+Cada aprovação pede confirmação e o código de 6 dígitos do autenticador (a mensagem é apagada). Nunca envie códigos em grupo.`
+
+// runTelegramBot: o laço do robô, até o contexto acabar, o token mudar (devolve nil para o
+// chamador começar de novo) ou o Telegram falhar (devolve o erro; o chamador espera e repete).
+func (a *api) runTelegramBot(ctx context.Context) error {
+	c := a.tg.Client()
+	if c == nil {
+		return nil
+	}
+	var offset int64
+	var lastAlert time.Time
+	for ctx.Err() == nil {
+		if a.tg.Client() != c {
+			return nil
+		}
+		if chat := a.tg.Chat(); chat != "" && a.now().Sub(lastAlert) >= tgAlertEvery {
+			lastAlert = a.now()
+			if err := a.tgChannelAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: as aprovações do canal falharam; tento de novo na próxima passada", "error", err)
+			}
+		}
+		ups, err := c.GetUpdates(ctx, offset, tgPoll)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		for _, u := range ups {
+			offset = max(offset, u.UpdateID+1)
+			a.tgHandle(ctx, c, u)
+		}
+	}
+	return nil
+}
+
+// tgHandle atende uma novidade. Erros do Telegram vão para o log; nada para o laço.
+func (a *api) tgHandle(ctx context.Context, c *telegram.Client, u telegram.Update) {
+	switch {
+	case u.CallbackQuery != nil:
+		a.tgCallback(ctx, c, *u.CallbackQuery)
+	case u.Message != nil && u.Message.Chat.Type == "private" && u.Message.From != nil && !u.Message.From.IsBot:
+		a.tgMessage(ctx, c, *u.Message)
+	}
+}
+
+func (a *api) tgSend(ctx context.Context, c *telegram.Client, chat int64, text string, kb telegram.Keyboard) {
+	if _, err := c.SendMessage(ctx, fmt.Sprint(chat), text, kb); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: mensagem não mandada", "error", err)
+	}
+}
+
+func (a *api) tgEdit(ctx context.Context, c *telegram.Client, chat, msg int64, text string, kb telegram.Keyboard) {
+	if err := c.EditMessageText(ctx, chat, msg, text, kb); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: mensagem não editada", "error", err)
+	}
+}
+
+func tgName(u telegram.User) string {
+	n := strings.TrimSpace(u.FirstName)
+	if u.Username != "" {
+		n = strings.TrimSpace(n + " (@" + u.Username + ")")
+	}
+	return telegram.ClipTo(n, 100)
+}
+
+// tgAccount: a conta do painel vinculada a este Telegram, pronta para aprovar. refusal: o
+// motivo, para o usuário, quando não está.
+func (a *api) tgAccount(ctx context.Context, id int64) (l store.TelegramLink, refusal string, err error) {
+	l, ok, err := a.store.TelegramLinkByID(ctx, id)
+	if err != nil {
+		return l, "", err
+	}
+	now := a.now()
+	switch {
+	case !ok:
+		return l, "Este Telegram não está vinculado. No painel: Configuração › Telegram (cadastre o autenticador e gere o código).", nil
+	case !telegramLinkValid(l, now):
+		return l, fmt.Sprintf("O vínculo venceu (vale %d dias). Gere um código novo em Configuração › Telegram.", int(telegramLinkTTL/(24*time.Hour))), nil
+	case !l.HasTOTP:
+		return l, "A conta está sem autenticador. Cadastre em Configuração › Telegram.", nil
+	case len(a.tgKey) == 0:
+		return l, "O servidor está sem a chave mestra das integrações: não confere o autenticador.", nil
+	case l.Source == panel.SourceScan:
+		return l, "Esta conta não aprova.", nil
+	case l.Source == panel.SourceLocal:
+		users, err := a.store.PanelUsers(ctx)
+		if err != nil {
+			return l, "", err
+		}
+		if !slices.ContainsFunc(users, func(u panel.User) bool { return u.Name == l.Username && u.Role == panel.RoleAdmin }) {
+			return l, "A conta " + l.Username + " não é admin no painel: o robô não aprova por ela.", nil
+		}
+	}
+	return l, "", nil
+}
+
+func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Message) {
+	from, text := *m.From, strings.TrimSpace(m.Text)
+	cmd, arg, _ := strings.Cut(text, " ")
+	cmd, _, _ = strings.Cut(strings.ToLower(cmd), "@") // /pendencias@robo_exemplo_bot
+	st := a.tgStateNow()
+	switch {
+	case cmd == "/start" || cmd == "/ajuda" || cmd == "/help":
+		a.tgSend(ctx, c, m.Chat.ID, tgHelp, nil)
+	case cmd == "/vincular":
+		a.tgLink(ctx, c, m, strings.TrimSpace(arg))
+	case cmd == "/cancelar":
+		st.mu.Lock()
+		delete(st.waits, from.ID)
+		st.mu.Unlock()
+		a.tgSend(ctx, c, m.Chat.ID, "Nada em andamento.", nil)
+	case cmd == "/desvincular":
+		l, ok, err := a.store.TelegramLinkByID(ctx, from.ID)
+		if err == nil && ok {
+			_, err = a.store.DeleteTelegramLink(ctx, l.Source, l.Username)
+		}
+		switch {
+		case err != nil:
+			a.logger.Error("Telegram: desvincular", "error", err)
+			a.tgSend(ctx, c, m.Chat.ID, "Não deu para desvincular agora; tente de novo ou peça no painel.", nil)
+		case !ok:
+			a.tgSend(ctx, c, m.Chat.ID, "Este Telegram não está vinculado.", nil)
+		default:
+			a.logger.Warn("Telegram: vínculo desfeito pelo próprio Telegram", "username", l.Username, "source", l.Source)
+			a.auditTelegram(ctx, l.Username, l.Source, "telegram.desvincular", l.Username, "pelo próprio Telegram")
+			a.tgSend(ctx, c, m.Chat.ID, "Vínculo desfeito. Este Telegram não aprova mais nada.", nil)
+		}
+	case cmd == "/pendencias" || cmd == "/pendências":
+		l, refusal, err := a.tgAccount(ctx, from.ID)
+		if err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		text, kb, err := a.tgPendingList(ctx)
+		if err != nil {
+			a.logger.Error("Telegram: listar pendências", "error", err, "username", l.Username)
+			a.tgSend(ctx, c, m.Chat.ID, "Não deu para listar as pendências agora; tente de novo em instantes.", nil)
+			return
+		}
+		a.tgSend(ctx, c, m.Chat.ID, text, kb)
+	case tgDigits.MatchString(text):
+		a.tgOTP(ctx, c, m, text)
+	default:
+		a.tgSend(ctx, c, m.Chat.ID, "Não entendi. /ajuda mostra os comandos.", nil)
+	}
+}
+
+func (a *api) tgRefuse(ctx context.Context, c *telegram.Client, chat int64, refusal string, err error) {
+	if err != nil {
+		a.logger.Error("Telegram: conferir a conta vinculada", "error", err)
+		refusal = "Não deu para conferir a conta agora; tente de novo em instantes."
+	}
+	a.tgSend(ctx, c, chat, refusal, nil)
+}
+
+// tgLink: /vincular CÓDIGO. A mensagem com o código é apagada.
+func (a *api) tgLink(ctx context.Context, c *telegram.Client, m telegram.Message, code string) {
+	_ = c.DeleteMessage(ctx, m.Chat.ID, m.MessageID)
+	st, now, id := a.tgStateNow(), a.now(), m.From.ID
+	st.mu.Lock()
+	tries := st.codes[id]
+	if now.After(tries.until) {
+		tries = tgCodeTries{}
+	}
+	st.mu.Unlock()
+	if tries.n >= tgCodeFailures {
+		a.tgSend(ctx, c, m.Chat.ID, "Muitos códigos errados. Espere 15 minutos.", nil)
+		return
+	}
+	if code == "" {
+		a.tgSend(ctx, c, m.Chat.ID, "Use /vincular CÓDIGO (o código de Configuração › Telegram).", nil)
+		return
+	}
+	l, err := a.store.ConsumeTelegramCode(ctx, telegramCodeHash(code), id, tgName(*m.From), now)
+	switch {
+	case errors.Is(err, store.ErrTelegramCode):
+		st.mu.Lock()
+		st.codes[id] = tgCodeTries{n: tries.n + 1, until: now.Add(tgAuthLock)}
+		st.mu.Unlock()
+		a.tgSend(ctx, c, m.Chat.ID, "Código inválido ou vencido. Gere outro no painel.", nil)
+	case errors.Is(err, store.ErrTelegramTaken):
+		a.tgSend(ctx, c, m.Chat.ID, "Este Telegram já está vinculado a outra conta do painel. Use /desvincular antes.", nil)
+	case err != nil:
+		a.logger.Error("Telegram: vincular", "error", err)
+		a.tgSend(ctx, c, m.Chat.ID, "Não deu para vincular agora; tente de novo em instantes.", nil)
+	default:
+		st.mu.Lock()
+		delete(st.codes, id)
+		st.mu.Unlock()
+		a.logger.Info("Telegram vinculado", "username", l.Username, "source", l.Source)
+		a.auditTelegram(ctx, l.Username, l.Source, "telegram.vincular", l.Username, "Telegram "+tgName(*m.From))
+		a.tgSend(ctx, c, m.Chat.ID, fmt.Sprintf("Vinculado à conta %s do painel até %s. /pendencias mostra o que espera aprovação.",
+			l.Username, a.stamp(l.LinkedAt.Add(telegramLinkTTL))), nil)
+	}
+}
+
+// tgCallback: o toque num botão. "a:" pede a confirmação; "c:" confirma e pede o código do autenticador; "x:" desiste.
+func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.CallbackQuery) {
+	answer := func(text string) {
+		if err := c.AnswerCallback(ctx, q.ID, text); err != nil && ctx.Err() == nil {
+			a.logger.Warn("Telegram: resposta ao botão", "error", err)
+		}
+	}
+	op, tok, _ := strings.Cut(q.Data, ":")
+	st, now := a.tgStateNow(), a.now()
+	act, ok := st.get(tok, now)
+	if !ok {
+		answer("Este botão venceu. Use /pendencias de novo.")
+		return
+	}
+	l, refusal, err := a.tgAccount(ctx, q.From.ID)
+	if err != nil || refusal != "" {
+		if err != nil {
+			a.logger.Error("Telegram: conferir a conta vinculada", "error", err)
+			refusal = "Não deu para conferir a conta agora."
+		}
+		answer(telegram.ClipTo(refusal, 190))
+		return
+	}
+	private := q.Message != nil && q.Message.Chat.Type == "private" && q.Message.Chat.ID == q.From.ID
+	switch op {
+	case "a":
+		answer("")
+		// Do canal, a confirmação vai para a conversa privada.
+		a.tgSend(ctx, c, q.From.ID, "Aprovar como "+l.Username+"?\n\n"+act.Label,
+			telegram.Keyboard{{{Text: "Confirmar", Data: "c:" + tok}, {Text: "Cancelar", Data: "x:" + tok}}})
+	case "c":
+		if !private {
+			answer("Confirme na conversa privada.")
+			return
+		}
+		answer("")
+		st.mu.Lock()
+		st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgOTPWait)}
+		st.mu.Unlock()
+		a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+"\n\nEnvie o código de 6 dígitos do autenticador (a mensagem será apagada). /cancelar desiste.", nil)
+	case "x":
+		answer("Cancelado.")
+		st.mu.Lock()
+		delete(st.waits, q.From.ID)
+		st.mu.Unlock()
+		if q.Message != nil {
+			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+"\n\nCancelado: nada foi aprovado.", nil)
+		}
+	default:
+		answer("")
+	}
+}
+
+// tgOTP: a mensagem com o código do autenticador. Apagada sempre, antes de qualquer conferência.
+func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message, given string) {
+	if err := c.DeleteMessage(ctx, m.Chat.ID, m.MessageID); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: a mensagem do código não foi apagada; apague-a no aplicativo", "error", err)
+	}
+	st, now, id := a.tgStateNow(), a.now(), m.From.ID
+	st.mu.Lock()
+	w, ok := st.waits[id]
+	delete(st.waits, id)
+	st.mu.Unlock()
+	if !ok || now.After(w.Expires) {
+		a.tgSend(ctx, c, m.Chat.ID, "Nada esperando o código (a mensagem foi apagada). Use /pendencias.", nil)
+		return
+	}
+	l, refusal, err := a.tgAccount(ctx, id)
+	if err != nil || refusal != "" {
+		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+		return
+	}
+	if l.LockedUntil != nil && now.Before(*l.LockedUntil) {
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nTravado por código errado até "+a.stamp(*l.LockedUntil)+". Nada foi aprovado.", nil)
+		return
+	}
+	secret, err := a.openTOTP(l)
+	if err != nil {
+		a.logger.Error("Telegram: o segredo do autenticador não abre (chave mestra trocada?)", "error", err, "username", l.Username)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nO servidor não conseguiu conferir o código. Cadastre o autenticador de novo no painel. Nada foi aprovado.", nil)
+		return
+	}
+	step, ok := totp.Verify(secret, given, now)
+	if !ok {
+		locked, err := a.store.TelegramAuthFailed(ctx, id, tgAuthFailures, now.Add(tgAuthLock), now)
+		if err != nil {
+			a.logger.Error("Telegram: contar o código errado", "error", err)
+		}
+		a.logger.Warn("Telegram: código do autenticador errado", "username", l.Username, "source", l.Source, "travado", locked)
+		if locked {
+			a.auditTelegram(ctx, l.Username, l.Source, "telegram.bloqueado", l.Username, fmt.Sprintf("%d códigos errados", tgAuthFailures))
+			a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado de novo: o vínculo ficou travado por 15 minutos. Nada foi aprovado.", nil)
+			return
+		}
+		a.auditTelegram(ctx, l.Username, l.Source, "telegram.codigo_errado", l.Username, "")
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado. Nada foi aprovado; toque em Aprovar de novo para tentar.", nil)
+		return
+	}
+	// O mesmo código (o mesmo passo de 30 s) não vale duas vezes, nem num segundo servidor.
+	fresh, err := a.store.TelegramTOTPOK(ctx, id, step, now)
+	switch {
+	case err != nil:
+		a.logger.Error("Telegram: gravar o passo do autenticador", "error", err)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nErro ao conferir; nada mudou. Tente de novo.", nil)
+		return
+	case !fresh:
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEste código já foi usado. Espere o próximo (até 30 s) e toque em Aprovar de novo. Nada foi aprovado.", nil)
+		return
+	}
+	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\n"+a.tgExecute(ctx, l, w.Action), nil)
+}
+
+// tgExecute faz a aprovação com as conferências do painel e devolve o resultado em texto.
+func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction) string {
+	switch act.Kind {
+	case tgPatch:
+		if a.compliance == nil {
+			return "Sem a avaliação do parque neste servidor: nada foi aprovado."
+		}
+		problem, err := a.approvePatchItem(ctx, act.A, act.B, l.Username, tgViaTelegram)
+		switch {
+		case err != nil:
+			a.logger.Error("Telegram: aprovar o item", "error", err, "item", act.A)
+			return "Erro ao aprovar; nada mudou. Tente no painel."
+		case problem == "nao-pendente":
+			return "Não aprovado: o item não está mais pendente em nenhuma máquina."
+		case problem == "ja-aprovado":
+			return "Já estava aprovado; a aprovação original foi mantida."
+		}
+		a.logger.Info("patch aprovado", "item", act.A, "fixed_in", act.B, "username", l.Username, "via", "telegram")
+		a.auditTelegram(ctx, l.Username, l.Source, "patch.aprovar", act.A, "correção "+act.B+" · "+tgViaTelegram)
+		return "Aprovado por " + l.Username + "."
+	case tgThirdParty:
+		if a.installRule(act.A) == nil {
+			return "Não aprovado: o programa não tem mais regra de instalação."
+		}
+		problem, err := a.approveTPVersion(ctx, act.A, act.B, l.Username, tgViaTelegram)
+		switch {
+		case err != nil:
+			a.logger.Error("Telegram: aprovar o instalador", "error", err, "app", act.A)
+			return "Erro ao aprovar; nada mudou. Tente no painel."
+		case problem == "nao-guardado":
+			return "Não aprovado: esta versão não tem mais instalador guardado."
+		case problem == "ja-aprovado":
+			return "Já estava aprovada; a aprovação original foi mantida."
+		}
+		a.logger.Info("instalador de terceiros aprovado", "app", act.A, "version", act.B, "username", l.Username, "via", "telegram")
+		a.auditTelegram(ctx, l.Username, l.Source, "terceiros.aprovar", act.A, act.B+" · "+tgViaTelegram)
+		return "Aprovada por " + l.Username + "."
+	case tgRequest:
+		res, why, err := a.selfService().Approve(ctx, act.ID, l.Username)
+		switch {
+		case errors.Is(err, selfservice.ErrNotFound):
+			return "Não aprovado: o pedido não existe mais."
+		case errors.Is(err, selfservice.ErrOff):
+			return "Não aprovado: o autoatendimento está desligado neste servidor."
+		case err != nil:
+			a.logger.Error("Telegram: aprovar o pedido", "error", err, "pedido", act.ID)
+			return "Erro ao aprovar; nada mudou. Tente no painel."
+		case why != "":
+			return "Não aprovado: " + why + "."
+		}
+		q := res.Request
+		a.chromeStale()
+		a.logger.Info("autoatendimento: pedido aprovado", "pedido", q.ID, "job_id", res.Job.ID, "machine_id", q.MachineID, "app", q.AppID,
+			"username", l.Username, "via", "telegram")
+		a.auditTelegram(ctx, l.Username, l.Source, "autoatendimento.aprovar", q.MachineID,
+			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
+		return fmt.Sprintf("Aprovado por %s: job %d criado.", l.Username, res.Job.ID)
+	}
+	return "Ação desconhecida: nada foi aprovado."
+}
+
+// tgPatchesWaiting: as correções pendentes sem aprovação, exploradas primeiro, depois as mais
+// graves e as de mais máquinas.
+func (a *api) tgPatchesWaiting(ctx context.Context) ([]patchItem, error) {
+	if a.compliance == nil {
+		return nil, nil
+	}
+	items, err := a.fleetItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []patchItem
+	for _, p := range items {
+		if p.Approval == nil {
+			out = append(out, p)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y patchItem) int {
+		if x.Exploited != y.Exploited {
+			if x.Exploited {
+				return -1
+			}
+			return 1
+		}
+		if c := cmp.Compare(severityRank(y.Severity), severityRank(x.Severity)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(len(y.Machines), len(x.Machines)); c != 0 {
+			return c
+		}
+		return cmp.Compare(x.ID, y.ID)
+	})
+	return out, nil
+}
+
+func tgPatchLabel(p patchItem) string {
+	s := p.ID + " " + p.FixedIn
+	if p.Severity != "" {
+		s += " · " + strings.ToLower(p.Severity)
+	}
+	if p.Exploited {
+		s += " · EXPLORADA"
+	}
+	s += fmt.Sprintf(" · %d máquina(s)", len(p.Machines))
+	if p.Note != "" {
+		s += " · " + p.Note
+	}
+	return "Correção do sistema: " + s
+}
+
+type tgThirdPartyWait struct{ App, Name, Version string }
+
+func (a *api) tgThirdPartyWaiting(ctx context.Context) ([]tgThirdPartyWait, error) {
+	inst, err := a.tpInstallers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []tgThirdPartyWait
+	for id, in := range inst {
+		if in.State != tpInstWaiting {
+			continue
+		}
+		name := id
+		if r := a.installRule(id); r != nil && r.Name != "" {
+			name = r.Name
+		}
+		out = append(out, tgThirdPartyWait{App: id, Name: name, Version: in.Newest})
+	}
+	slices.SortFunc(out, func(x, y tgThirdPartyWait) int { return cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
+	return out, nil
+}
+
+func tgButton(label, tok string) []telegram.Button {
+	return []telegram.Button{{Text: telegram.ClipTo("Aprovar: "+label, 60), Data: "a:" + tok}}
+}
+
+// tgPendingList: o /pendencias.
+func (a *api) tgPendingList(ctx context.Context) (string, telegram.Keyboard, error) {
+	st, now := a.tgStateNow(), a.now()
+	exp := now.Add(tgListTTL)
+	var b strings.Builder
+	var kb telegram.Keyboard
+	patches, err := a.tgPatchesWaiting(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	fmt.Fprintf(&b, "Correções do sistema sem aprovação: %d\n", len(patches))
+	for i, p := range patches {
+		if i == tgListPatches {
+			fmt.Fprintf(&b, "… e mais %d no painel (Atualizações).\n", len(patches)-i)
+			break
+		}
+		label := tgPatchLabel(p)
+		fmt.Fprintf(&b, "• %s\n", strings.TrimPrefix(label, "Correção do sistema: "))
+		kb = append(kb, tgButton(p.ID+" "+p.FixedIn, st.put(tgAction{Kind: tgPatch, A: p.ID, B: p.FixedIn, Label: label, Expires: exp}, now)))
+	}
+	tps, err := a.tgThirdPartyWaiting(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	fmt.Fprintf(&b, "\nAtualizações de terceiros aguardando aprovação: %d\n", len(tps))
+	for i, t := range tps {
+		if i == tgListOthers {
+			fmt.Fprintf(&b, "… e mais %d no painel.\n", len(tps)-i)
+			break
+		}
+		label := "Atualização de terceiros: " + t.Name + " " + t.Version
+		fmt.Fprintf(&b, "• %s %s\n", t.Name, t.Version)
+		kb = append(kb, tgButton(t.Name+" "+t.Version, st.put(tgAction{Kind: tgThirdParty, A: t.App, B: t.Version, Label: label, Expires: exp}, now)))
+	}
+	if _, err := a.store.ExpireSelfServiceRequests(ctx, now.Add(-store.RequestTTL), now); err != nil {
+		return "", nil, err
+	}
+	reqs, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: 100})
+	if err != nil {
+		return "", nil, err
+	}
+	names, err := a.machineNames(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	fmt.Fprintf(&b, "\nPedidos do autoatendimento esperando a TI: %d\n", len(reqs))
+	for i, q := range reqs {
+		if i == tgListOthers {
+			fmt.Fprintf(&b, "… e mais %d no painel (Autoatendimento).\n", len(reqs)-i)
+			break
+		}
+		app := q.AppID
+		if r := a.installRule(q.AppID); r != nil && r.Name != "" {
+			app = r.Name
+		}
+		host := names[q.MachineID]
+		if host == "" {
+			host = short(q.MachineID)
+		}
+		what := fmt.Sprintf("nº %d: %s %s (%s) · %s em %s", q.ID, app, q.Version, q.Action, q.Account, host)
+		fmt.Fprintf(&b, "• %s\n", what)
+		kb = append(kb, tgButton(fmt.Sprintf("pedido %d", q.ID), st.put(tgAction{Kind: tgRequest, ID: q.ID, Label: "Pedido do autoatendimento " + what, Expires: exp}, now)))
+	}
+	if len(kb) == 0 {
+		return "Nada esperando aprovação.", nil, nil
+	}
+	fmt.Fprintf(&b, "\nOs botões valem %d minutos. Cada aprovação pede confirmação e o código do autenticador.", int(tgListTTL/time.Minute))
+	return telegram.Clip(b.String()), kb, nil
+}
+
+// tgChannelAlerts põe no canal as correções graves (exploradas, críticas ou altas) e as
+// atualizações de terceiros que passaram a esperar aprovação, uma vez cada, com o botão.
+func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat string) error {
+	patches, err := a.tgPatchesWaiting(ctx)
+	if err != nil {
+		return err
+	}
+	tps, err := a.tgThirdPartyWaiting(ctx)
+	if err != nil {
+		return err
+	}
+	type cand struct {
+		key, line string
+		act       tgAction
+		btn       string
+	}
+	var all []cand
+	for _, p := range patches {
+		if !p.Exploited && severityRank(p.Severity) < 3 {
+			continue
+		}
+		label := tgPatchLabel(p)
+		all = append(all, cand{key: tgAlertPrefix + "patch:" + store.ApprovalKey(p.ID, p.FixedIn), line: strings.TrimPrefix(label, "Correção do sistema: "),
+			act: tgAction{Kind: tgPatch, A: p.ID, B: p.FixedIn, Label: label}, btn: p.ID + " " + p.FixedIn})
+	}
+	for _, t := range tps {
+		all = append(all, cand{key: tgAlertPrefix + "terceiros:" + store.TPApprovalKey(t.App, t.Version), line: "terceiros: " + t.Name + " " + t.Version,
+			act: tgAction{Kind: tgThirdParty, A: t.App, B: t.Version, Label: "Atualização de terceiros: " + t.Name + " " + t.Version}, btn: t.Name + " " + t.Version})
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	keys := make([]string, len(all))
+	for i, x := range all {
+		keys[i] = x.key
+	}
+	sent, err := a.store.NotificationsSent(ctx, keys)
+	if err != nil {
+		return err
+	}
+	var fresh []cand
+	for _, x := range all {
+		if !sent[x.key] {
+			fresh = append(fresh, x)
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	st, now := a.tgStateNow(), a.now()
+	var b strings.Builder
+	var kb telegram.Keyboard
+	fmt.Fprintf(&b, "patchd: %d aprovação(ões) de segurança nova(s)\n\n", len(fresh))
+	for i, x := range fresh {
+		if i == tgListPatches {
+			fmt.Fprintf(&b, "… e mais %d (/pendencias no privado, ou o painel).\n", len(fresh)-i)
+			break
+		}
+		fmt.Fprintf(&b, "• %s\n", x.line)
+		x.act.Expires = now.Add(tgChannelTTL)
+		kb = append(kb, tgButton(x.btn, st.put(x.act, now)))
+	}
+	b.WriteString("\nSó admins vinculados aprovam: o botão abre a confirmação na conversa privada com o robô, com o código do autenticador.")
+	if _, err := c.SendMessage(ctx, chat, telegram.Clip(b.String()), kb); err != nil {
+		return err
+	}
+	fk := make([]string, len(fresh))
+	for i, x := range fresh {
+		fk[i] = x.key
+	}
+	return a.store.MarkNotificationsSent(ctx, fk, now)
+}

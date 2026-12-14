@@ -225,11 +225,24 @@ func (l *liveNotifier) Send(ctx context.Context, subject, body string) error {
 // não mandam o mesmo aviso duas vezes). Erro igual ao anterior não se repete no log. Aula
 // 19.3: a configuração é lida a cada passada (muda pela tela); desligadas, a passada pula.
 func notifyLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, live *liveNotifier, w *alerts.Watcher) {
+	alertLoop(ctx, logger, lock, store.LockNotify, "e-mail", func() (alerts.Sender, string, []string, error) {
+		m, kinds, err := live.current()
+		if m == nil {
+			return nil, "", kinds, err
+		}
+		return m, m.Describe(), kinds, err
+	}, w)
+}
+
+// alertLoop: o laço de um canal de avisos (o e-mail, o Telegram). current devolve o canal de
+// agora (nil: desligado), o resumo dele para o log, os avisos ligados e o erro da configuração.
+func alertLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, lockKey int64, name string,
+	current func() (alerts.Sender, string, []string, error), w *alerts.Watcher) {
 	t := time.NewTicker(notifyEvery)
 	defer t.Stop()
 	last, state := "", ""
 	for {
-		m, kinds, cerr := live.current()
+		m, desc, kinds, cerr := current()
 		now := "ligadas"
 		switch {
 		case cerr != nil:
@@ -240,28 +253,28 @@ func notifyLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, l
 		if now != state {
 			switch {
 			case cerr != nil:
-				logger.Warn("avisos por e-mail parados: a configuração das notificações tem erro", "error", cerr)
+				logger.Warn("avisos por "+name+" parados: a configuração tem erro", "error", cerr)
 			case m == nil && state != "":
-				logger.Info("avisos por e-mail desligados (sem servidor SMTP)")
+				logger.Info("avisos por " + name + " desligados")
 			case m != nil && state != "":
-				logger.Info("avisos por e-mail: configuração nova: "+m.Describe(), "avisos", strings.Join(kinds, ", "))
+				logger.Info("avisos por "+name+": configuração nova: "+desc, "avisos", strings.Join(kinds, ", "))
 			}
 			state = now
 		}
 		if m != nil && cerr == nil {
 			w.Mail, w.Kinds = m, kinds
-			ok, err := lock.WithAdvisoryLock(ctx, store.LockNotify, func(ctx context.Context) error {
+			ok, err := lock.WithAdvisoryLock(ctx, lockKey, func(ctx context.Context) error {
 				_, err := w.Step(ctx)
 				return err
 			})
 			switch {
 			case err != nil && ctx.Err() == nil:
 				if err.Error() != last {
-					logger.Warn("notificações: a passada falhou; os avisos não mandados saem na próxima", "error", err)
+					logger.Warn("avisos por "+name+": a passada falhou; os avisos não mandados saem na próxima", "error", err)
 				}
 				last = err.Error()
 			case err == nil && ok && last != "":
-				logger.Info("notificações: a passada voltou a funcionar")
+				logger.Info("avisos por " + name + ": a passada voltou a funcionar")
 				last = ""
 			}
 		}

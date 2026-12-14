@@ -855,7 +855,7 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | `sugestoes` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | sugestão de programa nova na Central de software (ninguém da TI respondeu) | passada (lista as novas com o nome do programa e a conta; o texto do usuário fica no painel) |
 | `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias; a pausa feita pelo admin não avisa | campanha pausada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
-| `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: Tela remota pedida, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |
+| `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: Tela remota pedida, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, Telegram vinculado a uma conta, autenticador do Telegram cadastrado ou Telegram travado por código errado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |
 
 - Cada aviso tem uma chave guardada em `notifications_sent` (90 dias). A mesma situação não
   avisa de novo: a fonte que continua falhando fica quieta; se voltar a responder e falhar
@@ -865,6 +865,8 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 - Dois servidores no mesmo banco: a trava consultiva deixa um só fazer a passada.
 - `patchd-server notify pending` mostra os e-mails que a próxima passada mandaria, sem mandar
   nem marcar. Para parar um tipo: tire-o de `PATCHD_NOTIFY_EVENTS` e suba o servidor de novo.
+- Os mesmos avisos podem ir também para um canal do Telegram, com o robô de aprovação na
+  conversa privada: veja [telegram.md](telegram.md).
 
 ## A fila da TI pelo terminal (Aula 18.7)
 

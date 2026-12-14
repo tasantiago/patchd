@@ -30,13 +30,24 @@ func (a *api) audit(r *http.Request, s panel.Session, action, target, detail str
 func (a *api) auditAs(r *http.Request, user, source, action, target, detail string) {
 	e := store.AuditEvent{At: a.now(), Username: user, Source: source, Action: action, Target: target, Detail: detail,
 		Remote: remoteIP(r), RequestID: RequestID(r.Context())}
+	a.record(r.Context(), e)
+}
+
+// auditTelegram registra uma ação feita pelo robô do Telegram (docs/telegram.md), em nome da
+// conta do painel vinculada. Remote diz de onde veio: "telegram".
+func (a *api) auditTelegram(ctx context.Context, user, source, action, target, detail string) {
+	a.record(ctx, store.AuditEvent{At: a.now(), Username: user, Source: source, Action: action, Target: target, Detail: detail,
+		Remote: "telegram"})
+}
+
+func (a *api) record(ctx context.Context, e store.AuditEvent) {
 	if e.Username == "" {
 		e.Username = "(desconhecido)"
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	defer cancel()
 	if err := a.store.RecordAudit(ctx, e); err != nil {
-		a.logger.Error("auditoria não gravada", "action", action, "error", err, "request_id", e.RequestID)
+		a.logger.Error("auditoria não gravada", "action", e.Action, "error", err, "request_id", e.RequestID)
 	}
 }
 
@@ -78,6 +89,12 @@ var auditActions = []struct{ Key, Label string }{
 	{"autoatendimento.oferta", "Oferta do autoatendimento gravada"},
 	{"autoatendimento.remover", "Programa fora do autoatendimento"},
 	{"autoatendimento.oferta_lote", "Ofertas do autoatendimento gravadas em lote"},
+	{"telegram.autenticador", "Autenticador do Telegram cadastrado"},
+	{"telegram.codigo", "Código de vínculo do Telegram gerado"},
+	{"telegram.vincular", "Telegram vinculado"},
+	{"telegram.desvincular", "Vínculo do Telegram desfeito"},
+	{"telegram.codigo_errado", "Código do autenticador errado (Telegram)"},
+	{"telegram.bloqueado", "Telegram travado (tentativas)"},
 	{"autoatendimento.pedido", "Pedido do autoatendimento atendido"},
 	{"autoatendimento.recusado", "Pedido do autoatendimento recusado"},
 	{"autoatendimento.solicitacao", "Pedido do autoatendimento aguardando a TI"},

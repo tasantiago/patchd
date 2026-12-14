@@ -23,6 +23,7 @@ import (
 	"github.com/tasantiago/patchd/internal/repocache"
 	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
@@ -387,6 +388,39 @@ func settingDefs(look config.Lookup) []settings.Def {
 			}},
 		// Aula 19.4: os grupos de acesso. O grupo admin do .env (PATCHD_LDAP_ADMIN_GROUP,
 		// PATCHD_OIDC_ADMIN_ROLE) é o garantido: não aparece como campo e é sempre admin.
+		// O Telegram (docs/telegram.md): o canal dos avisos e quais vão para ele. O token do robô
+		// não vem para a tela: fica no PATCHD_TELEGRAM_TOKEN_FILE (ou no .env).
+		{Key: "PATCHD_TELEGRAM_CHAT", Group: "Telegram", Label: "Canal dos avisos",
+			Help:   "O canal (ou grupo) da equipe: o ID numérico, ex.: -1001234567890, ou o @nome público. O robô tem de ser administrador do canal. Vazio: só o robô de aprovação, sem avisos no canal.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				if strings.TrimSpace(v) == "" {
+					return "", nil
+				}
+				return telegram.ChatTarget(v)
+			}, Show: func(v string) string {
+				if v == "" {
+					return "(vazio: sem avisos no canal)"
+				}
+				return v
+			}},
+		{Key: "PATCHD_TELEGRAM_EVENTS", Group: "Telegram", Label: "Avisos no canal", Kind: settings.Multi, Options: notifyKindChoices,
+			Default: strings.Join(alerts.DefaultKinds, ","), Help: "O que vai para o canal (a cada 5 minutos, sem repetir o mesmo aviso), com os mesmos detalhes do e-mail. As correções de segurança esperando aprovação vão sempre que o canal estiver ligado.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				if strings.TrimSpace(v) == "" {
+					return "", errors.New("marque ao menos um aviso (para não mandar nada, apague o canal)")
+				}
+				k, err := alerts.ParseKinds(v)
+				if err != nil {
+					return "", errors.New(strings.TrimPrefix(err.Error(), "PATCHD_NOTIFY_EVENTS: "))
+				}
+				return strings.Join(k, ","), nil
+			}, Show: func(v string) string {
+				var l []string
+				for _, k := range strings.Split(v, ",") {
+					l = append(l, showChoice(notifyKindChoices)(k))
+				}
+				return strings.Join(l, ", ")
+			}},
 		{Key: "PATCHD_LDAP_ADMIN_GROUPS", Group: "Acesso", Label: "Grupos admin do AD, além do garantido",
 			Help:   adGuaranteed(look) + " Outros grupos com o perfil admin: o sAMAccountName, separados por vírgula. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum além do garantido)"), Locked: adOff(look), Sessions: panel.SourceAD},
@@ -424,6 +458,8 @@ func settingDefs(look config.Lookup) []settings.Def {
 
 // notifyEffect: quando a mudança nas notificações vale.
 const notifyEffect = "na hora: o próximo e-mail já sai com a configuração nova"
+
+const telegramEffect = "na hora: o próximo aviso no canal já sai com a configuração nova"
 
 var winCacheChoices = []settings.Option{{Value: api.WinCacheOff, Label: "desligado: como antes (WSUS ou Microsoft)"},
 	{Value: api.WinCacheAll, Label: "todas as máquinas"}}

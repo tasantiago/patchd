@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -194,27 +195,35 @@ func (a *api) approveThirdPartyAction(w http.ResponseWriter, r *http.Request, s 
 		http.Redirect(w, r, back+"&erro=nota", http.StatusSeeOther)
 		return
 	}
-	pkgs, err := a.store.ThirdPartyPackages(r.Context())
-	if err != nil {
-		a.internalError(w, r, "listar instaladores", err)
-		return
-	}
-	if !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == app && p.Version == ver }) {
-		http.Redirect(w, r, back+"&erro=nao-guardado", http.StatusSeeOther)
-		return
-	}
-	created, err := a.store.ApproveThirdParty(r.Context(), store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: s.Username, Note: note})
+	problem, err := a.approveTPVersion(r.Context(), app, ver, s.Username, note)
 	if err != nil {
 		a.internalError(w, r, "aprovar o instalador", err)
 		return
 	}
-	if !created {
-		http.Redirect(w, r, back+"&erro=ja-aprovado", http.StatusSeeOther)
+	if problem != "" {
+		http.Redirect(w, r, back+"&erro="+problem, http.StatusSeeOther)
 		return
 	}
 	a.logger.Info("instalador de terceiros aprovado", "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "terceiros.aprovar", app, ver)
 	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
+}
+
+// approveTPVersion: a aprovação do painel e do robô do Telegram (o programa já tem regra de
+// instalação). problem: "nao-guardado" (a versão não tem instalador guardado) ou "ja-aprovado".
+func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string) (problem string, err error) {
+	pkgs, err := a.store.ThirdPartyPackages(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == app && p.Version == ver }) {
+		return "nao-guardado", nil
+	}
+	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note})
+	if err != nil || created {
+		return "", err
+	}
+	return "ja-aprovado", nil
 }
 
 // revokeThirdPartyAction revoga a aprovação; jobs já criados seguem o prazo deles.

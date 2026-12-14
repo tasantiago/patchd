@@ -18,6 +18,14 @@ const LockCampaigns int64 = 0x7061_7463_6864_0001 // "patchd" + 1
 // LockNotify é a chave da trava das notificações por e-mail (Aula 18.6).
 const LockNotify int64 = 0x7061_7463_6864_0002
 
+// LockTelegram: a trava dos avisos no canal do Telegram (docs/telegram.md): dois servidores
+// no mesmo banco não mandam o mesmo aviso.
+const LockTelegram int64 = 0x7061_7463_6864_0004
+
+// LockTelegramBot: a trava do robô de aprovação: só um servidor busca as mensagens dele (o
+// Telegram recusa dois getUpdates ao mesmo tempo).
+const LockTelegramBot int64 = 0x7061_7463_6864_0005
+
 // WithAdvisoryLock roda fn só se conseguir a trava key; devolve false se outra sessão
 // (outro servidor) está com ela.
 func (p *Postgres) WithAdvisoryLock(ctx context.Context, key int64, fn func(context.Context) error) (bool, error) {

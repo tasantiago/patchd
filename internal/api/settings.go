@@ -104,11 +104,12 @@ type settingsView struct {
 	Health      *healthView         // aba Saúde: o servidor e o que aumentar (docs/saude-servidor.md)
 	HealthOn    bool
 	WinCache    *winCacheView // aba Sistema: o cache do Windows Update (docs/cache-windows.md)
+	Telegram    *telegramView // aba Telegram: PIN e vínculo do robô (docs/telegram.md)
 }
 
 func (a *api) settingsTabs(tab string) string {
 	switch tab {
-	case "agente", "acesso", "auditoria", "autoatendimento", "patrimonio", "localizacoes", "descoberta", "bios", "integracoes":
+	case "agente", "acesso", "auditoria", "autoatendimento", "patrimonio", "localizacoes", "descoberta", "bios", "integracoes", "telegram":
 		return tab
 	case "parametros":
 		if a.params != nil {
@@ -143,6 +144,10 @@ func (a *api) settingsPage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	case "saude":
 		w.Header().Set("Cache-Control", "no-store")
 		v.Health, err = a.healthTab(r)
+	case "telegram":
+		w.Header().Set("Cache-Control", "no-store")
+		telegramFlash(q, &v)
+		err = a.telegramTab(r, s, &v)
 	case "bios":
 		fleetFlash(q, &v)
 		v.Fleet, err = a.fleetTab(r.Context())

@@ -18,6 +18,7 @@ import (
 // Memory guarda tudo na memória do processo. Serve para desenvolvimento e para os
 // testes da API; em produção, o armazenamento é o PostgreSQL (Aula 4.2).
 type Memory struct {
+	tgLinks           map[string]*memTelegram    // vínculos do Telegram (telegram.go)
 	customApps        map[string]CustomApp       // programas incluídos pelo painel (custom_apps.go)
 	tpSources         map[string]InstallerSource // a fonte do instalador de cada programa (tpsources.go)
 	tryOpen           map[string]TryOpenSetting  // tentar com o programa aberto (tptryopen.go)

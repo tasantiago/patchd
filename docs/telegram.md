@@ -1,0 +1,143 @@
+# Telegram: avisos no canal e robô de aprovação
+
+Duas coisas, independentes, com o mesmo robô:
+
+1. **Avisos no canal da equipe**: os mesmos avisos do e-mail (pedidos, sugestões, campanhas,
+   fontes, segurança), com os mesmos detalhes, e as **aprovações de segurança novas**
+   (correção explorada, crítica ou alta sem aprovação; versão de terceiros guardada esperando
+   aprovação), com o botão **Aprovar**.
+2. **Robô de aprovação**: na conversa privada, um admin vinculado lista o que espera aprovação
+   (`/pendencias`) e aprova correções do sistema, atualizações de terceiros e pedidos do
+   autoatendimento, com confirmação e o código do **autenticador** (Google Authenticator,
+   Microsoft Authenticator, FreeOTP: TOTP de 6 dígitos que muda a cada 30 segundos).
+
+Só saída: o servidor pergunta ao Telegram (`getUpdates`, long polling) e manda as mensagens.
+Nada de fora chega ao servidor (sem webhook, sem porta aberta). O único endereço novo na
+saída é `api.telegram.org:443`.
+
+## Configuração
+
+1. No Telegram, crie o robô com o **@BotFather** (`/newbot`) e guarde o token.
+2. No servidor, o token **só** no ambiente, como a senha do SMTP:
+   - `PATCHD_TELEGRAM_TOKEN_FILE=/run/secrets/telegram_token` (recomendado; o arquivo só com o
+     token), ou `PATCHD_TELEGRAM_TOKEN` no `.env`.
+   - O token não aparece no painel, no log nem nas mensagens de erro (é trocado por `<token>`).
+     Trocar o arquivo e reiniciar troca o robô; o servidor remonta o cliente quando o token muda.
+3. Canal dos avisos (opcional): crie o canal (ou grupo) da equipe, ponha o robô como
+   **administrador** e informe em Configuração › Parâmetros › Telegram › **Canal dos avisos**
+   (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
+   Vazio: sem avisos, só o robô de aprovação.
+4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
+   (`pedidos,sugestoes,campanhas,fontes,seguranca`; vazio: os padrão). As aprovações de
+   segurança novas vão sempre que o canal estiver ligado.
+
+5. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
+   Apple Business; veja `apple-business.md`): sela o segredo do autenticador de cada admin. Sem
+   ela, ninguém cadastra o autenticador e o robô não aprova (os avisos no canal funcionam).
+   Trocar a chave invalida os autenticadores cadastrados: cada admin cadastra de novo.
+
+Avisos e robô exigem o PostgreSQL (as chaves dos avisos mandados, os vínculos e as travas
+ficam nele). Com vários servidores no mesmo banco, um só lê o Telegram (trava consultiva
+`LockTelegramBot`; dois `getUpdates` ao mesmo tempo levam `409` do Telegram) e um só faz a
+passada dos avisos (`LockTelegram`). O e-mail e o Telegram têm chaves próprias: o canal fora do
+ar não marca o aviso como mandado no e-mail, nem o contrário.
+
+## Vincular um admin
+
+Em Configuração › **Telegram** (só admin):
+
+1. **Cadastrar o autenticador** (**Mostrar o QR**): o servidor sorteia o segredo (160 bits) e
+   mostra o QR, desenhado no próprio servidor (sem serviço de fora, sem JavaScript), e a chave
+   para digitar se o celular não ler o QR. No Google Authenticator: **+** › **Ler código QR**.
+   O cadastro só vale depois de digitar um código certo do aplicativo; até lá, nada fica no
+   banco (o segredo vai e volta no formulário, selado, por no máximo 10 minutos). Gravado, o
+   segredo fica selado com a chave mestra e preso à conta (não abre em outra linha) e não
+   aparece de novo. Celular novo ou perdido: **Cadastrar de novo** (o anterior deixa de valer
+   e a trava, se houver, sai).
+2. **Gerar código de vínculo**: um código de 10 caracteres, de uso único, válido por
+   **10 minutos**, mostrado só na resposta (nunca na URL; o banco guarda o hash). Um código
+   novo anula o anterior.
+3. Na **conversa privada** com o robô: `/vincular CÓDIGO`. O robô apaga a mensagem com o
+   código e responde com a conta vinculada e o prazo.
+
+- Um Telegram, uma conta; uma conta, um Telegram.
+- O vínculo vale **90 dias**; depois, o robô pede um código novo. O autenticador continua.
+- Cinco códigos errados seguidos do mesmo Telegram: 15 minutos de espera.
+- A tabela **Contas vinculadas** mostra quem está vinculado, até quando, se o autenticador
+  está cadastrado e se está travado. Qualquer admin desfaz qualquer vínculo (**Desvincular**):
+  o robô deixa de atender na hora. No robô, `/desvincular` desfaz o próprio.
+- Nunca mande o código de vínculo nem o do autenticador num grupo: o robô só atende a
+  conversa privada e ignora grupos e canais.
+
+## Aprovar pelo robô
+
+```
+/pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
+              máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/cancelar     desiste da aprovação em andamento
+/desvincular  desfaz o vínculo deste Telegram
+/ajuda        os comandos
+```
+
+1. **Aprovar: …** (na lista ou no aviso do canal) → o robô mostra o que será aprovado e em
+   nome de qual conta, com **Confirmar** e **Cancelar** (o botão do canal abre a confirmação
+   na conversa privada).
+2. **Confirmar** → o robô pede o código de 6 dígitos do autenticador (3 minutos).
+3. A mensagem com o código é **apagada** antes de qualquer conferência. Código certo: a
+   aprovação é feita e a confirmação vira o resultado ("Aprovado por …", "job N criado", "já
+   estava aprovado", "não está mais pendente").
+
+Regras:
+
+- A aprovação é a mesma do painel, com as mesmas conferências: a correção tem de estar
+  pendente em alguma máquina; a versão de terceiros tem de ter instalador guardado e o
+  programa, regra de instalação; o pedido tem de estar aguardando (o autoatendimento refaz a
+  loja com a conta e os grupos do pedido e cria o job assinado).
+- A aprovação fica em nome da conta vinculada. Na correção e na versão de terceiros, a nota é
+  "via Telegram"; na trilha (Histórico de alterações), a ação é a de sempre
+  (`patch.aprovar`, `terceiros.aprovar`, `autoatendimento.aprovar`), com "via Telegram" no
+  detalhe e `telegram` no lugar do IP.
+- O código vale no passo de 30 s atual, no anterior e no seguinte (o relógio do celular um
+  pouco fora). **O mesmo código não vale duas vezes**: o banco guarda o último passo aceito,
+  e um código do mesmo passo (ou de um anterior) é recusado, mesmo com dois servidores.
+  Uma aprovação logo depois da outra espera o código seguinte. O relógio do celular tem de
+  estar na hora automática.
+- Código errado: nada é aprovado (`telegram.codigo_errado` na trilha). **Cinco erros** travam
+  o vínculo por **15 minutos** (`telegram.bloqueado`, que entra no aviso de `seguranca`);
+  cadastrar o autenticador de novo no painel destrava.
+- Os botões valem 30 minutos (da lista) ou 24 horas (do canal) e somem quando o servidor
+  reinicia: depois disso, `/pendencias` de novo.
+- Conta **local** que foi removida ou deixou de ser admin perde o robô na hora. Conta do AD
+  ou do RHBK: o perfil é conferido no login do painel; quem sair do grupo de admins continua
+  vinculado até o prazo (90 dias) ou até alguém desfazer o vínculo. Ao tirar alguém do grupo
+  de admins, desfaça também o vínculo em Configuração › Telegram.
+- Recusar, revogar e aprovar em lote continuam só no painel.
+
+## Trilha e avisos de segurança
+
+| Ação | Quando |
+|---|---|
+| `telegram.autenticador` | autenticador cadastrado (ou de novo) no painel; **aviso de segurança** |
+| `telegram.codigo` | código de vínculo gerado no painel (o código não vai para a trilha) |
+| `telegram.vincular` | `/vincular` aceito (com o nome do Telegram); **aviso de segurança** |
+| `telegram.desvincular` | vínculo desfeito, no painel ou pelo `/desvincular` |
+| `telegram.codigo_errado` | código do autenticador errado numa aprovação |
+| `telegram.bloqueado` | quinto código errado: vínculo travado por 15 minutos; **aviso de segurança** |
+
+O segredo e os códigos do autenticador, o código de vínculo e o token não vão para o log, a
+trilha, o banco em claro nem o painel (o segredo só aparece no QR do cadastro).
+
+## Operação
+
+- Log da partida: "Telegram desligado (sem PATCHD_TELEGRAM_TOKEN)", "Telegram ligado, sem
+  canal de avisos (só o robô de aprovação)" ou "Telegram ligado: avisos no canal …".
+- "robô do Telegram atendendo": este servidor ficou com o robô. "robô do Telegram parou;
+  tento de novo em instantes": o Telegram respondeu com erro ou não respondeu (token revogado
+  dá `401`); o servidor tenta de novo em 30 s, ou no prazo que o Telegram pedir (`429`).
+- "robô do Telegram sem a chave mestra das integrações": configure
+  `PATCHD_INTEGRATIONS_KEY_FILE` (o mesmo arquivo do Vision One e do Apple Business).
+- "o segredo do autenticador não abre (chave mestra trocada?)": a chave mudou depois do
+  cadastro; o admin cadastra o autenticador de novo.
+- Os avisos que falharam saem na passada seguinte (5 minutos), como no e-mail.
+- Para desligar tudo: tire o token e reinicie. Para só parar os avisos: apague o canal em
+  Configuração › Parâmetros › Telegram.
