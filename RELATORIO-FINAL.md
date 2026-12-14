@@ -25,8 +25,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **206** commits de trabalho (mais 115 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 54, test 39, feat 33, perf 5.
+- **208** commits de trabalho (mais 116 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 55, test 39, feat 33, perf 6.
 
 ## Por fase
 
@@ -291,3 +291,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `0a68cea` | 12/12 19:00 | perf(servidor): pedido do canal que deu certo fora do log info (P1) |
 | `a5de276` | 12/12 19:00 | perf(servidor): credencial do canal em memória por 5 minutos (P2) |
 | `53e7036` | 12/12 19:00 | docs: relatório final atualizado para a entrega |
+| `1322887` | 12/12 19:10 | docs: relatório final com a mesclagem da PR #40 |
+| `06ccd77` | 14/12 12:25 | perf(agente): a sentinela de cada minuto não lista os serviços (P3) |
