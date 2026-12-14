@@ -420,3 +420,59 @@ func TestAgenteSoNoPodman(t *testing.T) {
 		t.Fatalf("agente.sh no compose: err=%v\n%s", err, out)
 	}
 }
+
+// TestPgSemTecladoEComSinalDeVida (deploy/comum.sh): com o terminal na entrada, o pg não liga o
+// teclado ao podman exec -i, que esperava uma tecla depois do fim do comando (a atualização
+// parava no "2/4 cópia do banco" até um Enter, e a sessão SSH ociosa caía); arquivo e pipe
+// continuam chegando. O aguarda escreve uma linha de vida no terminal enquanto o comando
+// trabalha e devolve o código de saída dele. Roda num terminal de verdade (script).
+func TestPgSemTecladoEComSinalDeVida(t *testing.T) {
+	scr, err := exec.LookPath("script")
+	if err != nil {
+		t.Skip("sem o script (util-linux) para abrir um terminal")
+	}
+	dir := t.TempDir()
+	b, err := os.ReadFile("../comum.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"deploy/comum.sh": string(b),
+		"deploy/.env":     "PATCHD_MOTOR=podman\n",
+		// O podman de mentira: diz se a entrada é o terminal ou o que chegou nela.
+		"bin/podman": "#!/bin/sh\nif [ -t 0 ]; then echo TECLADO; else echo \"ENTRADA:$(cat)\"; fi\n",
+		"roda.sh": `set -euo pipefail
+cd "$1"
+export COMUM_SO_LEITURA=true PATH="$1/bin:$PATH"
+. deploy/comum.sh
+echo "terminal=$(pg psql)"
+echo "pipe=$(echo dado | pg psql)"
+AGUARDA_INTERVALO=1 aguarda "trabalhando" sleep 2.5
+aguarda "falha" sh -c 'exit 7' || echo "rc=$?"
+echo fim
+`,
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(scr, "-qec", "bash "+filepath.Join(dir, "roda.sh")+" "+dir, "/dev/null")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TERM=dumb"}
+	out, err := cmd.CombinedOutput()
+	got := strings.ReplaceAll(string(out), "\r", "")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	for _, quer := range []string{"terminal=ENTRADA:\n", "pipe=ENTRADA:dado\n", "  trabalhando... 1s\n", "  trabalhando... 2s\n", "rc=7\n", "fim\n"} {
+		if !strings.Contains(got, quer) {
+			t.Errorf("faltou %q na saída:\n%s", quer, got)
+		}
+	}
+	if strings.Contains(got, "TECLADO") || strings.Contains(got, "falha...") {
+		t.Errorf("saída:\n%s", got)
+	}
+}

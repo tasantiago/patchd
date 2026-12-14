@@ -27,6 +27,14 @@ carregado sobe a produção com a configuração errada. Por isso, em produção
 
   A descrição da troca fica em `deploy/.atualizacao` (fora do git). Se o servidor novo não
   ficar saudável, o script para, mostra o fim do log e não desfaz nada sozinho.
+
+  A cópia de um banco grande leva minutos: no terminal, o script escreve "ainda copiando...
+  Ns" a cada 30 s, o que também mantém viva a sessão SSH. A cópia sai comprimida com zstd
+  (bem mais rápida que a compressão padrão; se o `pg_dump` não aceitar, o script repete com a
+  padrão), e a restauração lê as duas. Nada nessa etapa espera tecla.
+  (Antes, no Podman, o `podman exec -i` ligado ao teclado só voltava depois de um Enter, e a
+  sessão ociosa caía no meio da atualização.) Em conexões instáveis, rode dentro do `tmux` ou
+  do `screen`: a queda da sessão interrompe o script.
 - `./deploy/atualizar.sh --voltar`: se o banco não mudou, só troca a imagem de volta. Se
   mudou (migration nova), o servidor antigo não sobe nele (ele recusa um banco com
   migration que não conhece), e a volta exige restaurar a cópia de antes:
