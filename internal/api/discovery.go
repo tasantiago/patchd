@@ -260,23 +260,10 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		return
 	}
 
-	hosts, err := a.store.DiscoveryHosts(r.Context())
+	hosts, err := a.matchedDiscoveryHosts(r.Context())
 	if err != nil {
-		a.internalError(w, r, "ler os hosts", err)
+		a.internalError(w, r, "ler os hosts da descoberta", err)
 		return
-	}
-	idx, err := a.knownNetwork(r.Context())
-	if err != nil {
-		a.internalError(w, r, "cruzar descoberta com inventário", err)
-		return
-	}
-	// Refresh cached matches so newly enrolled machines disappear without a scan.
-	for i := range hosts {
-		if id := idx.byIP[hosts[i].IP]; id != "" {
-			hosts[i].MatchID = id
-		} else if id := idx.byName[firstLabel(hosts[i].Hostname)]; hosts[i].Hostname != "" && id != "" {
-			hosts[i].MatchID = id
-		}
 	}
 	v.Alive = len(hosts)
 	matched := map[string]bool{}
@@ -290,19 +277,8 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 			v.Installs[i].State = "agente identificado no inventário"
 		}
 	}
-	ca := len(a.agentCA) > 0
-	for _, h := range hosts {
-		if h.MatchID != "" {
-			v.WithAgent++
-			continue
-		}
-		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: osLabel(h.OSGuess),
-			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt}
-		for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, h.OSGuess, ca) {
-			row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
-		}
-		v.Hosts = append(v.Hosts, row)
-	}
+	v.Hosts = a.discoveryHostRows(hosts)
+	v.WithAgent = len(hosts) - len(v.Hosts)
 
 	runs, err := a.store.DiscoveryRuns(r.Context(), 5)
 	if err != nil {
@@ -334,6 +310,43 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 	}
 	v.Overview = consolidateDiscovery(v.Hosts, v.Neighbors, q)
 	a.render(w, r, http.StatusOK, "descoberta", v)
+}
+
+// matchedDiscoveryHosts refreshes cached matches without scanning or changing inventory.
+func (a *api) matchedDiscoveryHosts(ctx context.Context) ([]store.DiscoveryHost, error) {
+	hosts, err := a.store.DiscoveryHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := a.knownNetwork(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range hosts {
+		if id := idx.byIP[hosts[i].IP]; id != "" {
+			hosts[i].MatchID = id
+		} else if id := idx.byName[firstLabel(hosts[i].Hostname)]; hosts[i].Hostname != "" && id != "" {
+			hosts[i].MatchID = id
+		}
+	}
+	return hosts, nil
+}
+
+func (a *api) discoveryHostRows(hosts []store.DiscoveryHost) []hostRow {
+	var rows []hostRow
+	ca := len(a.agentCA) > 0
+	for _, h := range hosts {
+		if h.MatchID != "" {
+			continue
+		}
+		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: osLabel(h.OSGuess),
+			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt}
+		for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, h.OSGuess, ca) {
+			row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 func osLabel(os string) string {
