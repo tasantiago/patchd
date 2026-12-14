@@ -100,3 +100,20 @@ func TestCollectNestaMaquina(t *testing.T) {
 	}
 	t.Logf("%d interfaces, %d discos, erros: %v", len(s.Interfaces), len(s.Disks), s.Errors)
 }
+
+// P3: a coleta da sentinela (a cada minuto) não lista os serviços; a do check-in lista.
+func TestColetaDaSentinelaSemServicos(t *testing.T) {
+	old := collectServices
+	defer func() { collectServices = old }()
+	chamadas := 0
+	collectServices = func(context.Context) (*protocol.RunningServices, error) {
+		chamadas++
+		return &protocol.RunningServices{}, nil
+	}
+	if s := CollectWatch(context.Background()); s.Services != nil || chamadas != 0 {
+		t.Errorf("sentinela listou os serviços: %d chamadas, %+v", chamadas, s.Services)
+	}
+	if s := Collect(context.Background()); s.Services == nil || chamadas != 1 {
+		t.Errorf("check-in sem os serviços: %d chamadas", chamadas)
+	}
+}

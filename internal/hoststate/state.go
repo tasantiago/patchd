@@ -14,8 +14,34 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// Collect lê a rede e os discos. Uma parte que falha vai para Errors; a outra segue.
+// Collect lê a rede, os discos, os usuários e os serviços em execução (o estado do check-in).
+// Uma parte que falha vai para Errors; a outra segue.
 func Collect(ctx context.Context) protocol.MachineState {
+	s := collectBase(ctx)
+	var err error
+	s.Services, err = collectServices(ctx)
+	if err != nil {
+		s.Services = nil
+		s.Errors = append(s.Errors, "serviços: coleta indisponível")
+	}
+	trim(&s)
+	return s
+}
+
+// CollectWatch: só o que a sentinela do agente compara a cada minuto (rede, discos e
+// usuários), sem a lista de serviços (P3). Ela custava, a cada minuto e em toda máquina, um
+// processo systemctl (Linux) ou launchctl (macOS), ou a varredura do gerenciador de serviços
+// (Windows), para nada: a sentinela não olha os serviços, e o check-in faz a coleta completa.
+func CollectWatch(ctx context.Context) protocol.MachineState {
+	s := collectBase(ctx)
+	trim(&s)
+	return s
+}
+
+// collectServices: a coleta dos serviços (variável para os testes contarem as chamadas).
+var collectServices = collectRunningServices
+
+func collectBase(ctx context.Context) protocol.MachineState {
 	s := protocol.MachineState{CollectedAt: time.Now().UTC(), Interfaces: []protocol.NetInterface{}, Disks: []protocol.Disk{}}
 	ifs, err := interfaces()
 	if err != nil {
@@ -33,12 +59,6 @@ func Collect(ctx context.Context) protocol.MachineState {
 		s.Errors = append(s.Errors, "usuários: "+err.Error())
 	}
 	s.Users = us
-	s.Services, err = collectRunningServices(ctx)
-	if err != nil {
-		s.Services = nil
-		s.Errors = append(s.Errors, "serviços: coleta indisponível")
-	}
-	trim(&s)
 	return s
 }
 
