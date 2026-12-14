@@ -249,7 +249,7 @@ Com a chave de jobs, o `.env` e o TLS presentes:
 
 # O servidor da imagem roda como UID 65532. Segredos do Compose preservam
 # as permissões dos arquivos do host; o diretório TLS também precisa ser legível.
-for arquivo in database_url job_signing_key bios_escrow_key oidc_client_secret metrics_token smtp_password; do
+for arquivo in database_url job_signing_key bios_escrow_key oidc_client_secret metrics_token smtp_password telegram_token; do
   setfacl -m u:65532:r "deploy/secrets/$arquivo"
 done
 setfacl -m u:65532:rx deploy/tls releases

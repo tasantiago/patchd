@@ -18,11 +18,15 @@ saída é `api.telegram.org:443`.
 ## Configuração
 
 1. No Telegram, crie o robô com o **@BotFather** (`/newbot`) e guarde o token.
-2. No servidor, o token **só** no ambiente, como a senha do SMTP:
-   - `PATCHD_TELEGRAM_TOKEN_FILE=/run/secrets/telegram_token` (recomendado; o arquivo só com o
-     token), ou `PATCHD_TELEGRAM_TOKEN` no `.env`.
+2. No servidor, o token **só** no arquivo `deploy/secrets/telegram_token`, como a senha do
+   SMTP (o compose e o Podman o montam em `/run/secrets/telegram_token`). O `gerar-segredos.sh`
+   e os scripts do `deploy/` criam o arquivo vazio: **vazio, o Telegram fica desligado**. Para
+   ligar, cole o token (uma linha só), dê a leitura ao usuário do servidor e reinicie:
+   ```bash
+   sudo setfacl -m u:65532:r deploy/secrets/telegram_token   # compose; no Podman, o usuário do serviço já lê
+   ```
    - O token não aparece no painel, no log nem nas mensagens de erro (é trocado por `<token>`).
-     Trocar o arquivo e reiniciar troca o robô; o servidor remonta o cliente quando o token muda.
+   - A saída para `api.telegram.org:443` precisa estar liberada (direto ou pelo `HTTPS_PROXY`).
 3. Canal dos avisos (opcional): crie o canal (ou grupo) da equipe, ponha o robô como
    **administrador** e informe em Configuração › Parâmetros › Telegram › **Canal dos avisos**
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.

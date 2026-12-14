@@ -87,6 +87,13 @@ if [ ! -e "$DIR/smtp_password" ]; then
   echo "SMTP: $DIR/smtp_password criado vazio (preencha se o SMTP pedir login)."
 fi
 
+# 2b2. Token do robô do Telegram (docs/telegram.md): existe vazio (Telegram desligado) até
+# alguém colar nele o token do @BotFather.
+if [ ! -e "$DIR/telegram_token" ]; then
+  ( umask 077; : > "$DIR/telegram_token" )
+  echo "Telegram: $DIR/telegram_token criado vazio (cole o token do @BotFather para ligar)."
+fi
+
 # 2c. Chave da guarda da senha da BIOS (Aula 21.4): como a do RHBK, o compose monta o arquivo
 # mesmo com a guarda desligada; ele existe vazio até o bios keygen gravar a chave nele. A guarda
 # só liga com PATCHD_BIOS_ESCROW_KEY_FILE no deploy/.env.

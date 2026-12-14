@@ -50,6 +50,20 @@ func Bool(look Lookup, key string, def bool) (bool, error) {
 	return def, fmt.Errorf("%s: valor %q inválido (use true ou false)", key, v)
 }
 
+// OptionalSecret é o Secret de um segredo opcional, cujo arquivo o compose monta sempre (o
+// token do robô do Telegram): o arquivo vazio quer dizer "desligado", não erro. O resto é o
+// do Secret (os dois definidos, arquivo ilegível).
+func OptionalSecret(look Lookup, key string) (string, error) {
+	file, _ := look(key + "_FILE")
+	value, _ := look(key)
+	if file = strings.TrimSpace(file); file != "" && value == "" {
+		if b, err := os.ReadFile(file); err == nil && strings.TrimSpace(string(b)) == "" {
+			return "", nil
+		}
+	}
+	return Secret(look, key)
+}
+
 // Secret lê um segredo da variável key ou do arquivo indicado em key_FILE
 // (padrão dos secrets do Docker). Definir os dois ao mesmo tempo é erro,
 // para não haver dúvida sobre qual valor vale. Não existe versão por flag:

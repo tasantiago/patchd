@@ -48,6 +48,18 @@ func TestConfiguracaoDoTelegram(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), tokenDeTeste) {
 		t.Error("token no erro")
 	}
+	// O arquivo vazio (o compose monta deploy/secrets/telegram_token sempre): desligado, sem erro.
+	vazio := filepath.Join(t.TempDir(), "telegram_token")
+	if err := os.WriteFile(vazio, []byte(" \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, on, err := telegramConfig(lookDe(map[string]string{"PATCHD_TELEGRAM_TOKEN_FILE": vazio})); on || err != nil {
+		t.Errorf("arquivo vazio: ligado=%v %v", on, err)
+	}
+	// Arquivo que não abre continua erro (montagem ou permissão).
+	if _, _, _, _, err := telegramConfig(lookDe(map[string]string{"PATCHD_TELEGRAM_TOKEN_FILE": vazio + ".falta"})); err == nil {
+		t.Error("arquivo ausente aceito")
+	}
 }
 
 // O canal manda o aviso (assunto e corpo, sem formatação) para o chat configurado; sem canal,

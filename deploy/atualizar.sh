@@ -61,7 +61,7 @@ imagem_existe() { motor image inspect "$IMAGEM:$1" >/dev/null 2>&1; }
 segredos_presentes() {
   [ "$MOTOR" = podman ] || return 0
   local f falta=()
-  for f in db_password database_url job_signing_key bios_escrow_key oidc_client_secret metrics_token smtp_password; do
+  for f in db_password database_url job_signing_key bios_escrow_key oidc_client_secret metrics_token smtp_password telegram_token; do
     [ -e "deploy/secrets/$f" ] || falta+=("deploy/secrets/$f")
   done
   local tls

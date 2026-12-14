@@ -22,7 +22,8 @@ import (
 
 // telegramConfig lê a configuração. on=false: sem token (desligado).
 func telegramConfig(look config.Lookup) (token, chat string, kinds []string, on bool, err error) {
-	token, err = config.Secret(look, "PATCHD_TELEGRAM_TOKEN")
+	// O compose monta deploy/secrets/telegram_token sempre: vazio, o Telegram fica desligado.
+	token, err = config.OptionalSecret(look, "PATCHD_TELEGRAM_TOKEN")
 	if err != nil || token == "" {
 		return "", "", nil, false, err
 	}

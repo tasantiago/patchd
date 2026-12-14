@@ -110,6 +110,11 @@ services:
       PATCHD_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       PATCHD_SMTP_CA_FILE: ${PATCHD_SMTP_CA_FILE:-}
       PATCHD_NOTIFY_EVENTS: ${PATCHD_NOTIFY_EVENTS:-}
+      # Telegram (docs/telegram.md): o token do robô fica em deploy/secrets/telegram_token
+      # (vazio desliga). O canal e os avisos também vêm de Configuração › Parâmetros.
+      PATCHD_TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
+      PATCHD_TELEGRAM_CHAT: ${PATCHD_TELEGRAM_CHAT:-}
+      PATCHD_TELEGRAM_EVENTS: ${PATCHD_TELEGRAM_EVENTS:-}
     secrets:
       - database_url
       - job_signing_key
@@ -117,6 +122,7 @@ services:
       - oidc_client_secret
       - metrics_token
       - smtp_password
+      - telegram_token
     volumes:
       - ${PATCHD_DISCOVERY_KEY_HOST_FILE:-/dev/null}:/run/patchd/discovery.key:ro
       - ${PATCHD_INTEGRATIONS_KEY_HOST_FILE:-/dev/null}:/run/patchd/integrations.key:ro
@@ -162,6 +168,8 @@ secrets:
     file: ./secrets/metrics_token
   smtp_password:
     file: ./secrets/smtp_password
+  telegram_token:
+    file: ./secrets/telegram_token
 
 volumes:
   pgdata:
