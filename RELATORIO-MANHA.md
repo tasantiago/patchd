@@ -148,6 +148,18 @@ Fase 7 do `PLANO.md`. Cada linha é um commit; o CI de cada um foi conferido.
    - a CPU saía com 0% falso quando o contador do sistema voltava (B9f);
    - testes novos da conferência do servidor no "ok" dos jobs (B9a);
    - três decisões anotadas para você (B9c).
+10. **Mais leve e mais rápido (seu pedido de 12/12, fase 11, linhas P1 a P4):** medi antes de
+    mexer.
+    - **Painel:** com 2.000 máquinas, toda página responde em até 30 ms; não é o gargalo.
+    - **Custo contínuo:** vinha do canal em tempo real (cada agente, a cada 45 s). O pedido de
+      rotina não vai mais ao log (eram perto de 4 milhões de linhas por dia) e consulta o banco
+      um sétimo das vezes (P1, P2).
+    - **Agente:** pico de 16 a 18 MB, coletas em dezenas de milissegundos. A vigia de cada
+      minuto parou de listar os serviços sem usar (1.440 processos a menos por dia em cada
+      Linux e Mac, P3). No Linux, a lista de software só é refeita quando o banco de pacotes
+      muda (P4).
+    - **O que já estava otimizado:** compressão dos envios do agente, cache do CSS, gravação
+      das amostras em lote e o Ao vivo com cópia de 10 s (0,13 s com 2.000 máquinas).
 
 Quase todos os achados vieram de testes de entradas aleatórias (fuzzing) e de ferramentas de
 análise; os testes ficaram no repositório e rodam com a suíte.
