@@ -23,9 +23,11 @@ func TestDiscoveryHubNavigationAndReadOnlyGET(t *testing.T) {
 	}))
 	ctx := context.Background()
 	now := time.Now().UTC()
+	scanAt := now.Add(-time.Hour)
 	if _, err := st.ReplaceDiscoveryHosts(ctx, []store.DiscoveryHost{
-		{IP: "192.0.2.10", Hostname: "from-server", Ports: "445", OSGuess: "windows", FirstSeenAt: now.Add(-time.Hour), LastSeenAt: now.Add(-time.Hour)},
-	}, store.DiscoveryRun{StartedAt: now, FinishedAt: &now, Alive: 1, WithoutAgent: 1}); err != nil {
+		{IP: "192.0.2.10", Hostname: "from-server", Ports: "445", OSGuess: "windows", FirstSeenAt: scanAt, LastSeenAt: scanAt},
+		{IP: "198.51.100.200", Hostname: "<script>alert(1)</script>", FirstSeenAt: scanAt, LastSeenAt: scanAt},
+	}, store.DiscoveryRun{StartedAt: scanAt, FinishedAt: &scanAt, Alive: 2, WithoutAgent: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.SaveInventory(ctx, "reporter", protocol.InventoryReport{SchemaVersion: 1, Hash: "reporter", CollectedAt: now, OS: protocol.OSInfo{Family: "windows", Hostname: "reporter"}}); err != nil {
@@ -33,7 +35,7 @@ func TestDiscoveryHubNavigationAndReadOnlyGET(t *testing.T) {
 	}
 	if err := st.SaveHostState(ctx, "reporter", &protocol.MachineState{CollectedAt: now, Neighbors: []protocol.Neighbor{
 		{IP: "192.0.2.10", Name: "newest-name", MAC: "aa:bb:cc:dd:ee:10", Ports: []int{445}, Source: protocol.NeighborARP, SeenAt: now},
-		{IP: "203.0.113.10", Name: "<script>alert(1)</script>", Source: protocol.NeighborARP, SeenAt: now},
+		{IP: "203.0.113.10", Name: "extra-node", Source: protocol.NeighborARP, SeenAt: now},
 	}}, "198.51.100.9"); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +55,7 @@ func TestDiscoveryHubNavigationAndReadOnlyGET(t *testing.T) {
 	}
 	body := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
 	if strings.Count(body, "<code>192.0.2.10</code>") != 1 || !strings.Contains(body, "newest-name") || !strings.Contains(body, "Servidor + agentes") || strings.Contains(body, "<script>alert(1)</script>") || !strings.Contains(body, "&lt;script&gt;") {
-		t.Fatal("consolidation, source labeling or escaping failed")
+		t.Fatalf("consolidation or escaping failed: duplicate count=%d, newest name=%t, both sources=%t, escaped=%t", strings.Count(body, "<code>192.0.2.10</code>"), strings.Contains(body, "newest-name"), strings.Contains(body, "Servidor + agentes"), strings.Contains(body, "&lt;script&gt;"))
 	}
 	if strings.Contains(body, "<h2>Faixas de busca</h2>") || strings.Contains(body, "<h2>Vizinhos vistos pelos agentes</h2>") || strings.Contains(body, "<h2>Instalação automática do agente Windows</h2>") {
 		t.Fatal("overview repeats the separate management tables")
@@ -87,7 +89,7 @@ func TestDiscoveryHubNavigationAndReadOnlyGET(t *testing.T) {
 
 func TestDiscoveryCredentialReturnsToHub(t *testing.T) {
 	h, _, _ := ambientePaginas(t, api.WithDiscoveryKey(make([]byte, 32)))
-	for _, tc := range []struct { from, want string }{
+	for _, tc := range []struct{ from, want string }{
 		{"descoberta", "/painel/descoberta?aba=instalacao"},
 		{"https://untrusted.example", "/painel/configuracao?aba=descoberta"},
 	} {

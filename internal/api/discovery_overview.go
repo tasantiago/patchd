@@ -13,20 +13,20 @@ import (
 // Observations are grouped by address, not merged into inventory identities.
 // Each source keeps its own timestamp; an observation does not prove availability.
 type discoveryObservation struct {
-	IP, Name, MAC, OSLabel, Ports string
-	Source, Network string
+	IP, Name, MAC, OSLabel, Ports      string
+	Source, Network                    string
 	ServerSeen, AgentSeen, AgentMethod string
-	SeenAt time.Time
-	SeenBy []neighborSeen
-	Hints []hintRow
+	SeenAt                             time.Time
+	SeenBy                             []neighborSeen
+	Hints                              []hintRow
 }
 
 type discoveryOverview struct {
-	Rows []discoveryObservation
-	Networks []string
+	Rows                                                   []discoveryObservation
+	Networks                                               []string
 	Total, Both, Reporters, Matched, Page, Pages, From, To int
-	Query, Source, Network, Sort, Error, Previous, Next string
-	NeighborsOn bool
+	Query, Source, Network, Sort, Error, Previous, Next    string
+	NeighborsOn                                            bool
 }
 
 func discoveryTab(q url.Values) string {

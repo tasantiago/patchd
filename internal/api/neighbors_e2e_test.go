@@ -73,7 +73,7 @@ func TestVizinhosDePontaAPonta(t *testing.T) {
 	if _, err := cli.CheckIn(ctx, "", state()); err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/painel/descoberta", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/painel/descoberta?aba=agentes", nil)
 	req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestVizinhosDePontaAPonta(t *testing.T) {
 		}
 	}
 	if script := os.Getenv("PATCHD_VIZINHOS_NAVEGADOR"); script != "" {
-		out, err := exec.CommandContext(ctx, "node", script, srv.URL+"/painel/descoberta#vizinhos", sessaoAdmin).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
+		out, err := exec.CommandContext(ctx, "node", script, srv.URL+"/painel/descoberta?aba=agentes#vizinhos", sessaoAdmin).CombinedOutput() // #nosec G204 -- teste local, script informado por quem roda
 		if err != nil {
 			t.Fatalf("navegador: %v\n%s", err, out)
 		}

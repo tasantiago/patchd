@@ -51,6 +51,9 @@ func TestPaginasComDadosVaziosOuExtremos(t *testing.T) {
 			continue
 		}
 		caminhos := []string{caminhoDeTeste(r.Caminho)}
+		if r.Caminho == "/painel/descoberta" {
+			caminhos = append(caminhos, "/painel/descoberta?aba=agentes", "/painel/descoberta?aba=servidor", "/painel/descoberta?aba=instalacao")
+		}
 		if strings.Contains(r.Caminho, "{id}") {
 			caminhos = caminhos[:0]
 			for _, id := range ids {

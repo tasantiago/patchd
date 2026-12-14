@@ -35,7 +35,7 @@ type neighborRow struct {
 	IP, Name, MAC, OSLabel, Ports, Seen, Source string
 	SeenBy                                      []neighborSeen
 	Hints                                       []hintRow
-	SeenAt time.Time
+	SeenAt                                      time.Time
 }
 
 type neighborSubnet struct {
@@ -292,7 +292,7 @@ var _ = template.Must(pages.New("vizinhos").Parse(`{{with .}}<div class="card" i
 <p class="muted">"Sistema" é um palpite pelas portas: "—" é quem não atende em nenhuma delas (impressora, roteador, ou estação com o firewall fechado; o MAC ajuda a achar). Para instalar: os comandos de cada um, ou <strong>Incluir a faixa na descoberta</strong>, para a instalação automática pelo servidor (se ele alcança a rede e a credencial está cadastrada).</p></div>{{end}}`))
 
 var _ = template.Must(pages.New("vizinhos-maquina").Parse(`{{with .}}<div class="card" id="vizinhos"><div class="card-cab"><h2>Vizinhos na rede</h2><span class="muted">{{.Count}} vizinho(s) informado(s){{if .Checked}} · {{.Checked}}{{end}}</span></div>
-<p class="muted">As máquinas em volta desta, na mesma rede. As que ainda não têm o agente aparecem em <a href="/painel/descoberta?origem=agentes#resultados">Descoberta de rede</a>, com os comandos de instalação.</p>
+<p class="muted">As máquinas em volta desta, na mesma rede. As que ainda não têm o agente aparecem em <a href="/painel/descoberta#resultados">Descoberta de rede</a>, com os comandos de instalação.</p>
 {{if .CanSweep}}<form class="acao" method="post" action="/painel/descoberta/vizinhos/varrer"><input type="hidden" name="maquina" value="{{.MachineID}}"><button type="submit">Varrer a rede desta máquina</button> <span class="muted">até 1.024 endereços em volta dela, nas portas 445, 3389, 5986 e 22; fica na auditoria. Avise a equipe de rede antes de varrer redes grandes.</span></form>
 {{else}}<p class="muted">Varredura indisponível: {{.Why}}.</p>{{end}}</div>{{end}}`))
 

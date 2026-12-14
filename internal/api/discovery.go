@@ -167,8 +167,8 @@ func (a *api) dialer() descoberta.Dial {
 // --- Página ------------------------------------------------------------------------------
 
 type discoveryView struct {
-	Tab string
-	Overview discoveryOverview
+	Tab                            string
+	Overview                       discoveryOverview
 	Diagnostics                    string
 	Phase, Detail, LastIP, Elapsed string
 	Found                          int
@@ -205,7 +205,7 @@ type hintRow struct{ Label, Command, Note string }
 type hostRow struct {
 	IP, Ports, Hostname, OS, OSLabel string
 	FirstSeen, LastSeen              string
-	SeenAt time.Time
+	SeenAt                           time.Time
 	Hints                            []hintRow
 }
 

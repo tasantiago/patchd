@@ -33,7 +33,10 @@ func TestConsolidatedDiscoveryPreservesSources(t *testing.T) {
 	if row.Name != "old-name" || row.AgentSeen != "agent-now" || row.Hints[0].Label != "old" {
 		t.Fatalf("newer server evidence ignored: %+v", row)
 	}
-	for _, tc := range []struct { query url.Values; count int }{
+	for _, tc := range []struct {
+		query url.Values
+		count int
+	}{
 		{url.Values{"origem": {"ambos"}}, 1},
 		{url.Values{"origem": {"servidor"}}, 1},
 		{url.Values{"origem": {"agentes"}}, 1},
