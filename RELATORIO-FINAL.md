@@ -26,8 +26,8 @@ Pedido de 12/12: *"sempre que finalizar alguma coisa adicionar ao main e excluir
 
 ## Em números
 
-- **209** commits de trabalho (mais 116 commits automáticos que só anotam o hash no relatório).
-- Por tipo: fix 75, docs 56, test 39, feat 33, perf 6.
+- **211** commits de trabalho (mais 117 commits automáticos que só anotam o hash no relatório).
+- Por tipo: fix 75, docs 57, test 39, feat 33, perf 7.
 
 ## Por fase
 
@@ -295,3 +295,5 @@ Caça a bugs e testes que faltavam, até segunda 14/12.
 | `1322887` | 12/12 19:10 | docs: relatório final com a mesclagem da PR #40 |
 | `06ccd77` | 14/12 12:25 | perf(agente): a sentinela de cada minuto não lista os serviços (P3) |
 | `415d37d` | 14/12 12:25 | docs: relatório final atualizado para a entrega |
+| `603e783` | 14/12 12:32 | docs: relatório final com a mesclagem da PR #41 |
+| `32f6b35` | 14/12 12:34 | perf(agente): no Linux, lista de software só quando o banco de pacotes muda (P4) |
