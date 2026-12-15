@@ -1,0 +1,115 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/telegram"
+)
+
+// O resultado no privado: cada job pedido pelo robô (busca, instalação, correção, reinício,
+// pedido do autoatendimento aprovado) fica guardado (migração 0102) e, quando chega a um
+// estado final, o robô manda o resultado na conversa privada de quem pediu. Vínculo vencido
+// ou desfeito: nada vai, e a linha some.
+
+// tgResultsEvery: de quanto em quanto tempo o robô confere os jobs (var: os testes zeram).
+var tgResultsEvery = time.Minute
+
+const (
+	tgResultsBatch = 50
+	// tgWatchMaxAge: um job vence em até jobs.MaxTTL; passado isso com folga, a espera é lixo.
+	tgWatchMaxAge = jobs.MaxTTL + 24*time.Hour
+	tgDetailMax   = 600
+)
+
+// tgWatchJob guarda o job pedido pelo robô para avisar o resultado. Falhar aqui não desfaz o
+// job: só não haverá o aviso.
+func (a *api) tgWatchJob(ctx context.Context, l store.TelegramLink, machineID string, jobID int64) {
+	if l.TelegramID == 0 {
+		return
+	}
+	if err := a.store.WatchTelegramJob(ctx, store.TelegramJobWatch{JobID: jobID, MachineID: machineID, TelegramID: l.TelegramID, CreatedAt: a.now()}); err != nil {
+		a.logger.Warn("Telegram: guardar o job para avisar o resultado", "error", err, "job_id", jobID)
+	}
+}
+
+// tgJobResults: uma passada pelos jobs esperando. Erro do banco ou do Telegram (fora uma
+// recusa definitiva da conversa) devolve o erro e deixa a linha para a próxima passada.
+func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
+	ws, err := a.store.TelegramJobWatches(ctx, tgResultsBatch)
+	if err != nil {
+		return err
+	}
+	now := a.now()
+	for _, w := range ws {
+		j, ok, err := a.store.JobForMachine(ctx, w.MachineID, w.JobID)
+		if err != nil {
+			return err
+		}
+		if ok && !jobs.Final(j.State) {
+			if now.Sub(w.CreatedAt) <= tgWatchMaxAge {
+				continue
+			}
+			ok = false
+		}
+		if ok {
+			l, linked, err := a.store.TelegramLinkByID(ctx, w.TelegramID)
+			if err != nil {
+				return err
+			}
+			if linked && telegramLinkValid(l, now) {
+				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), a.tgJobResultText(ctx, j), nil)
+				var api *telegram.APIError
+				switch {
+				case err != nil && errors.As(err, &api) && (api.Code == 400 || api.Code == 403):
+					// A conversa não existe mais ou o usuário bloqueou o robô: não há a quem mandar.
+					a.logger.Warn("Telegram: resultado do job sem destino", "error", err, "job_id", j.ID)
+				case err != nil:
+					return err
+				}
+			}
+		}
+		if err := a.store.DeleteTelegramJobWatch(ctx, w.JobID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tgJobResultText: o resultado do job, em poucas linhas.
+func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) string {
+	title := j.MachineID
+	if r := []rune(title); len(r) > 8 {
+		title = string(r[:8])
+	}
+	if e, ok, err := a.tgMachine(ctx, j.MachineID); err == nil && ok {
+		title = machineTitle(e)
+	}
+	mark := "✅"
+	switch j.State {
+	case jobs.StateFailed, jobs.StateRejected:
+		mark = "❌"
+	case jobs.StateExpired, jobs.StateCanceled, jobs.StatePostponed, jobs.StateDismissed:
+		mark = "⚠️"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s Job %d (%s) em %s: %s.", mark, j.ID, typeLabel(j.Type), title, stateLabel(j.State))
+	switch j.State {
+	case jobs.StateExpired:
+		b.WriteString(" A máquina não fez contato a tempo.")
+	case jobs.StatePostponed:
+		b.WriteString(" O agente vai tentar de novo (programa aberto ou outro instalador rodando).")
+	}
+	if d := strings.TrimSpace(j.Detail); d != "" {
+		b.WriteString("\n\n" + telegram.ClipTo(d, tgDetailMax))
+	}
+	if a.publicURL != "" {
+		fmt.Fprintf(&b, "\n\nPainel: %s%s?aba=tarefas", strings.TrimRight(a.publicURL, "/"), machinePath(j.MachineID))
+	}
+	return b.String()
+}

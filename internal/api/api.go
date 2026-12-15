@@ -264,6 +264,10 @@ type Store interface {
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
 	TelegramTOTPOK(ctx context.Context, id, step int64, now time.Time) (bool, error)
 	DeleteTelegramLink(ctx context.Context, source, username string) (bool, error)
+	// Os jobs pedidos pelo robô esperando o resultado (telegram_results.go, migração 0102).
+	WatchTelegramJob(ctx context.Context, w store.TelegramJobWatch) error
+	TelegramJobWatches(ctx context.Context, limit int) ([]store.TelegramJobWatch, error)
+	DeleteTelegramJobWatch(ctx context.Context, jobID int64) error
 	// As chaves dos avisos já mandados (alerts.Store): o robô marca as aprovações que pôs no canal.
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error

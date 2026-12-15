@@ -141,7 +141,8 @@ func (a *api) tgScriptExecute(ctx context.Context, l store.TelegramLink, id stri
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "bundle", b.Name, "entry", p.Entry, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "script.executar", b.Name+" · "+p.Entry,
 		fmt.Sprintf("job %d · máquina %s · %s", rec.ID, id, tgViaTelegram))
-	return fmt.Sprintf("Pedido por %s: job %d (%s). A máquina roda no próximo contato; o resultado fica em Automação › Jobs.", l.Username, rec.ID, b.Name)
+	a.tgWatchJob(ctx, l, id, rec.ID)
+	return fmt.Sprintf("Pedido por %s: job %d (%s). A máquina roda no próximo contato; aviso aqui quando terminar.", l.Username, rec.ID, b.Name)
 }
 
 // tgRebootMenuSend: o reinício da máquina, com quem está usando e os avisos.
@@ -231,5 +232,6 @@ func (a *api) tgRebootExecute(ctx context.Context, l store.TelegramLink, id, del
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "delay_min", delay, "sessoes_ativas", active, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "job.criar", id,
 		fmt.Sprintf("job %d · %s · aviso %d min · sessões ativas %d · %s", rec.ID, typeLabel(rec.Type), delay, active, tgViaTelegram))
-	return fmt.Sprintf("Reinício pedido por %s: job %d. No próximo contato a máquina mostra o aviso de %d min e reinicia.", l.Username, rec.ID, delay)
+	a.tgWatchJob(ctx, l, id, rec.ID)
+	return fmt.Sprintf("Reinício pedido por %s: job %d. No próximo contato a máquina mostra o aviso de %d min e reinicia; aviso aqui quando terminar.", l.Username, rec.ID, delay)
 }
