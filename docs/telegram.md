@@ -144,6 +144,15 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   máquina; com o programa aberto, a instalação espera ele fechar. Para liberar um programa novo
   ao plantão, ofereça-o no autoatendimento (pode ser só para um grupo que não existe, se não
   quiser mostrá-lo aos usuários) e aprove a versão.
+- **Executar correção (script)**: os pacotes de scripts **liberados para o plantão** em
+  Automação › Scripts que servem ao sistema da máquina (até 10), sempre com o Run e os
+  parâmetros salvos no painel. Roda como SYSTEM/root no próximo contato; um script por vez
+  por máquina; o resultado fica em Automação › Jobs. Veja
+  [pacotes-de-scripts.md](pacotes-de-scripts.md#plantão-robô-do-telegram).
+- **Reiniciar com aviso**: só com reinício pendente na última busca (a mesma regra do painel;
+  o agente confere de novo na hora). O robô mostra quantas sessões estavam ativas na última
+  coleta e oferece aviso de 5 ou 15 min na tela do usuário; o reinício sai no fim do aviso.
+  Um reinício em aberto por máquina.
 
 Toda ação pelo robô entra na trilha como da conta vinculada, com "via Telegram" no detalhe e
 `telegram` no lugar do IP.

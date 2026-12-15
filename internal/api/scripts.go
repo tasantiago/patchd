@@ -69,6 +69,7 @@ type bundleRow struct {
 	Entries                  []string
 	Entry, Arguments, Runner string
 	TimeoutMinutes           string
+	OnCall                   bool // liberado para o plantão (robô do Telegram)
 }
 
 type scriptMachineRow struct {
@@ -116,7 +117,8 @@ func (a *api) bundleRowOf(b store.ScriptBundle) bundleRow {
 		Size: pkgcache.Bytes(b.Size), Files: fmt.Sprintf("%d", len(b.Files)),
 		OS: b.OS, OSLabel: bundleOSLabel(b.OS), Uploaded: a.stamp(b.UploadedAt), By: dash(b.UploadedBy),
 		Entries: b.Entries(), Entry: b.Entry, Arguments: jobs.FormatScriptArgs(b.Args),
-		Runner: bundle.RunnerFor(b.Entry), TimeoutMinutes: strconv.FormatFloat(float64(b.ExecutionTimeout())/60, 'f', -1, 64)}
+		Runner: bundle.RunnerFor(b.Entry), TimeoutMinutes: strconv.FormatFloat(float64(b.ExecutionTimeout())/60, 'f', -1, 64),
+		OnCall: b.OnCall}
 }
 
 func bundleOSLabel(os string) string {
@@ -495,6 +497,69 @@ func (a *api) saveScriptExecutionAction(w http.ResponseWriter, r *http.Request, 
 	back("salvo=1")
 }
 
+// savedScriptParams: o job do pacote com o Run e os parâmetros salvos, sem nada do
+// formulário (o que o robô do Telegram executa).
+func savedScriptParams(b store.ScriptBundle) (jobs.ScriptParams, error) {
+	if b.Entry == "" {
+		return jobs.ScriptParams{}, errors.New("o pacote não tem Run salvo")
+	}
+	p := jobs.ScriptParams{Bundle: b.Name, SHA256: b.SHA256, Size: b.Size, Entry: b.Entry,
+		Runner: bundle.RunnerFor(b.Entry), Args: slices.Clone(b.Args), Timeout: b.ExecutionTimeout()}
+	return p, p.Validate()
+}
+
+// onCallScriptAction: POST /painel/scripts/{id}/plantao, liberar=1 ou 0. Liberar exige o
+// Run salvo e válido: o robô executa o pacote só com a configuração padrão.
+func (a *api) onCallScriptAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	back := func(q string) {
+		http.Redirect(w, r, fmt.Sprintf("/painel/scripts?bundle=%d&%s", id, q), http.StatusSeeOther)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	on := r.PostFormValue("liberar") == "1"
+	b, ok, err := a.store.ScriptBundle(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "ler o pacote", err)
+		return
+	}
+	if !ok {
+		back("erro=sumiu")
+		return
+	}
+	if on {
+		if _, err := savedScriptParams(b); err != nil {
+			back("erro=plantao-sem-run")
+			return
+		}
+	}
+	if ok, err = a.store.SetScriptOnCall(r.Context(), id, on); err != nil {
+		a.internalError(w, r, "gravar o plantão", err)
+		return
+	}
+	if !ok {
+		back("erro=sumiu")
+		return
+	}
+	detail := "tirado do plantão (robô do Telegram)"
+	if on {
+		detail = "liberado para o plantão (robô do Telegram) · Run " + b.Entry
+	}
+	a.audit(r, s, "script.plantao", b.Name, detail)
+	if on {
+		back("plantao=1")
+		return
+	}
+	back("plantao=0")
+}
+
 // bundleName: o nome do bundle no servidor, como o agente o pede.
 var bundleName = regexp.MustCompile(`^[0-9a-f]{64}\.zip$`)
 
@@ -535,6 +600,12 @@ func scriptsFlash(q url.Values, b *pageBase) {
 		b.Flash = "Pacote cadastrado. Confira a configuração e escolha as máquinas para executar."
 	case q.Has("removido"):
 		b.Flash = "Cadastro removido. Jobs já emitidos mantêm acesso ao pacote."
+	case q.Get("plantao") == "1":
+		b.Flash = "Pacote liberado para o plantão: o robô do Telegram executa com o Run e os parâmetros salvos."
+	case q.Get("plantao") == "0":
+		b.Flash = "Pacote tirado do plantão: o robô do Telegram não o oferece mais."
+	case q.Get("erro") == "plantao-sem-run":
+		b.Error = "Para liberar ao plantão, salve antes um Run válido na configuração padrão."
 	case q.Has("salvo"):
 		b.Flash = "Configuração salva. Ela será usada nas próximas execuções."
 	case q.Has("criados"):

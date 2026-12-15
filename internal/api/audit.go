@@ -206,6 +206,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"programa.remover", "Remoção de programa pedida"},
 	{"programa.remover_duplicados", "Remoção de programas duplicados pedida"},
 	{"script.configurar", "Pacotes de scripts configurados"},
+	{"script.plantao", "Pacotes de scripts liberados ou tirados do plantão"},
 	{"shield.ajuste_xp", "Shield: XP ajustado"},
 	{"shield.andares", "Shield: nomes dos andares"},
 	{"shield.competicao", "Shield: grupo de competição salvo"},

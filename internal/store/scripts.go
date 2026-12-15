@@ -28,6 +28,9 @@ type ScriptBundle struct {
 	Entry      string   // Run padrão; vazio em cadastros antigos ou sem entrada escolhida
 	Args       []string // parâmetros padrão, separados em tokens
 	Timeout    int      // segundos; zero em memória equivale ao padrão de 600
+	// OnCall: liberado para o plantão (o robô do Telegram executa com o Run e os parâmetros
+	// salvos). Só pelo painel: o cadastro novo vem sem.
+	OnCall bool
 }
 
 func (b ScriptBundle) ExecutionTimeout() int {
@@ -75,7 +78,7 @@ func (p *Postgres) AddScriptBundle(ctx context.Context, b ScriptBundle) (int64, 
 
 func (p *Postgres) ScriptBundles(ctx context.Context) ([]ScriptBundle, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, name, sha256, size, os, files, note, uploaded_at, uploaded_by, entry, args, timeout_s
+		SELECT id, name, sha256, size, os, files, note, uploaded_at, uploaded_by, entry, args, timeout_s, on_call
 		FROM script_bundles ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -85,7 +88,7 @@ func (p *Postgres) ScriptBundles(ctx context.Context) ([]ScriptBundle, error) {
 
 func (p *Postgres) ScriptBundle(ctx context.Context, id int64) (ScriptBundle, bool, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, name, sha256, size, os, files, note, uploaded_at, uploaded_by, entry, args, timeout_s
+		SELECT id, name, sha256, size, os, files, note, uploaded_at, uploaded_by, entry, args, timeout_s, on_call
 		FROM script_bundles WHERE id = $1`, id)
 	if err != nil {
 		return ScriptBundle{}, false, err
@@ -116,6 +119,12 @@ func (p *Postgres) SetScriptExecution(ctx context.Context, id int64, entry strin
 	return tag.RowsAffected() > 0, err
 }
 
+// SetScriptOnCall libera (ou tira) o pacote do plantão. false: o pacote não existe.
+func (p *Postgres) SetScriptOnCall(ctx context.Context, id int64, on bool) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `UPDATE script_bundles SET on_call = $2 WHERE id = $1`, id, on)
+	return tag.RowsAffected() > 0, err
+}
+
 func nonNilScriptArgs(args []string) []string {
 	if args == nil {
 		return []string{}
@@ -126,7 +135,7 @@ func nonNilScriptArgs(args []string) []string {
 func scanBundle(r pgx.CollectableRow) (ScriptBundle, error) {
 	var b ScriptBundle
 	var files, args []byte
-	if err := r.Scan(&b.ID, &b.Name, &b.SHA256, &b.Size, &b.OS, &files, &b.Note, &b.UploadedAt, &b.UploadedBy, &b.Entry, &args, &b.Timeout); err != nil {
+	if err := r.Scan(&b.ID, &b.Name, &b.SHA256, &b.Size, &b.OS, &files, &b.Note, &b.UploadedAt, &b.UploadedBy, &b.Entry, &args, &b.Timeout, &b.OnCall); err != nil {
 		return b, err
 	}
 	b.UploadedAt = b.UploadedAt.UTC()
@@ -198,6 +207,18 @@ func (m *Memory) SetScriptExecution(_ context.Context, id int64, entry string, a
 			m.bundles[i].Entry = entry
 			m.bundles[i].Args = slices.Clone(args)
 			m.bundles[i].Timeout = timeout
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *Memory) SetScriptOnCall(_ context.Context, id int64, on bool) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.bundles {
+		if m.bundles[i].ID == id {
+			m.bundles[i].OnCall = on
 			return true, nil
 		}
 	}

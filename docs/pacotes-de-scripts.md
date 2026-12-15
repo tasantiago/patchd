@@ -55,6 +55,16 @@ encerrados ao finalizar o job. A saída combinada mantém somente o fim do log, 
 limitada, e informa truncamento. Código zero continua indicando término do script;
 a confirmação da instalação deve usar o inventário e as evidências apropriadas.
 
+## Plantão (robô do Telegram)
+
+No mesmo cartão, **Liberar para o plantão** deixa o plantonista executar o pacote numa
+máquina pelo robô do Telegram (`/maquina`, botão **Executar correção (script)**). O robô
+usa sempre o Run, os parâmetros e o timeout **salvos**: o plantonista não muda nada, só
+escolhe a máquina; cada pedido passa pela confirmação e pelo código do autenticador. Liberar
+exige um Run salvo válido. Mudar a configuração padrão depois vale para os próximos pedidos
+do robô também. **Tirar do plantão** some com o pacote da lista do robô. Liberar e tirar vão
+para a trilha (`script.plantao`); veja [telegram.md](telegram.md).
+
 ## Exclusão, armazenamento e atualização
 
 Excluir remove o cadastro e impede novos disparos por ele, mas **preserva o ZIP por hash**
