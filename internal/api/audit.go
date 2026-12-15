@@ -90,6 +90,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"autoatendimento.remover", "Programa fora do autoatendimento"},
 	{"autoatendimento.oferta_lote", "Ofertas do autoatendimento gravadas em lote"},
 	{"telegram.autenticador", "Autenticador do Telegram cadastrado"},
+	{"descoberta.etiqueta", "Endereço da rede etiquetado"},
+	{"descoberta.etiqueta_remover", "Etiqueta de endereço removida"},
 	{"telegram.codigo", "Código de vínculo do Telegram gerado"},
 	{"telegram.vincular", "Telegram vinculado"},
 	{"telegram.desvincular", "Vínculo do Telegram desfeito"},

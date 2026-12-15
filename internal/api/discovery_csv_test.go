@@ -80,7 +80,7 @@ func TestDiscoveryCSV(t *testing.T) {
 		return rows
 	}
 	rows := read("?pagina=2")
-	if len(rows) != 126 || len(rows[0]) != 13 || rows[1][0] != "192.0.2.1" || rows[1][1] != "'=1+1" || rows[2][1] != hosts[1].Hostname || rows[len(rows)-1][0] != "203.0.113.10" {
+	if len(rows) != 126 || len(rows[0]) != 17 || rows[0][13] != "fabricante" || rows[0][16] != "etiqueta" || rows[1][0] != "192.0.2.1" || rows[1][1] != "'=1+1" || rows[2][1] != hosts[1].Hostname || rows[len(rows)-1][0] != "203.0.113.10" {
 		t.Fatalf("pagination, order or CSV escaping: %d records, first %v", len(rows), rows[1])
 	}
 	seen := map[string]bool{}
@@ -92,7 +92,7 @@ func TestDiscoveryCSV(t *testing.T) {
 		if row[0] == "192.0.2.10" && (row[1] != "new-name" || row[2] != "aa:bb:cc:dd:ee:10" || row[6] != "Servidor + agentes" || row[7] != export.When(scanAt) || row[8] != export.When(now) || row[9] != "tabela ARP" || row[10] != "reporter" || row[11] != "reporter" || row[12] != "false") {
 			t.Fatalf("source evidence lost: %v", row)
 		}
-		if row[0] == "203.0.113.10" && (row[4] != "Desconhecido" || row[5] != "" || row[7] != "" || row[8] != export.When(now)) {
+		if row[0] == "203.0.113.10" && (row[4] != "Não identificado" || row[5] != "" || row[7] != "" || row[8] != export.When(now) || row[15] != "true") {
 			t.Fatalf("unknown attributes or missing dates invented: %v", row)
 		}
 	}

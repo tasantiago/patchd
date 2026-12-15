@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/descoberta"
+	"github.com/tasantiago/patchd/internal/devclass"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -207,6 +208,7 @@ type hostRow struct {
 	FirstSeen, LastSeen              string
 	SeenAt                           time.Time
 	Hints                            []hintRow
+	deviceInfo                       // o que é (devclass.go): pelas portas e pelo nome (o servidor não vê o MAC)
 }
 
 type runRow struct {
@@ -265,6 +267,11 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		a.internalError(w, r, "ler os hosts da descoberta", err)
 		return
 	}
+	labels, err := a.store.DeviceLabels(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler as etiquetas", err)
+		return
+	}
 	v.Alive = len(hosts)
 	matched := map[string]bool{}
 	for _, h := range hosts {
@@ -277,7 +284,7 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 			v.Installs[i].State = "agente identificado no inventário"
 		}
 	}
-	v.Hosts = a.discoveryHostRows(hosts)
+	v.Hosts = a.discoveryHostRows(hosts, labels)
 	v.WithAgent = len(hosts) - len(v.Hosts)
 
 	runs, err := a.store.DiscoveryRuns(r.Context(), 5)
@@ -332,31 +339,27 @@ func (a *api) matchedDiscoveryHosts(ctx context.Context) ([]store.DiscoveryHost,
 	return hosts, nil
 }
 
-func (a *api) discoveryHostRows(hosts []store.DiscoveryHost) []hostRow {
+// discoveryHostRows: os hosts da varredura do servidor sem agente, com o tipo (devclass.go:
+// pelas portas e pelo nome, porque o servidor não vê o MAC) e a etiqueta manual.
+func (a *api) discoveryHostRows(hosts []store.DiscoveryHost, labels map[string]store.DeviceLabel) []hostRow {
 	var rows []hostRow
 	ca := len(a.agentCA) > 0
 	for _, h := range hosts {
 		if h.MatchID != "" {
 			continue
 		}
-		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: osLabel(h.OSGuess),
-			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt}
-		for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, h.OSGuess, ca) {
-			row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
+		ports := parsePorts(h.Ports)
+		dev := classify(devclass.Input{Name: h.Hostname, Ports: ports}, h.IP, labels)
+		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: dev.KindLabel,
+			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt, deviceInfo: dev}
+		if dev.Installable {
+			for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, installOS(dev.Kind, ports), ca) {
+				row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
+			}
 		}
 		rows = append(rows, row)
 	}
 	return rows
-}
-
-func osLabel(os string) string {
-	switch os {
-	case "windows":
-		return "Windows"
-	case "ssh":
-		return "Linux/SSH"
-	}
-	return "—"
 }
 
 // --- Faixas ------------------------------------------------------------------------------

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/devclass"
 )
 
 // Observations are grouped by address, not merged into inventory identities.
@@ -19,6 +21,7 @@ type discoveryObservation struct {
 	SeenAt                             time.Time
 	SeenBy                             []neighborSeen
 	Hints                              []hintRow
+	deviceInfo                         // o que é (devclass.go)
 
 	ServerSeenAt, AgentSeenAt time.Time
 }
@@ -27,14 +30,19 @@ type discoveryOverview struct {
 	Rows                                                   []discoveryObservation
 	Networks                                               []string
 	Total, Both, Reporters, Matched, Page, Pages, From, To int
+	Computers, Others                                      int // do total: os que aceitam o agente e os demais equipamentos
 	Query, Source, Network, Sort, Error, Previous, Next    string
+	Kind                                                   string // o filtro de tipo: "", "computadores", "outros" ou um devclass.Kind
+	Kinds                                                  []kindChoice
+	Back                                                   string // esta página, para o formulário da etiqueta voltar a ela
+	LabelFlash, LabelError                                 string // o resultado da etiqueta
 	NeighborsOn                                            bool
 
 	filteredRows []discoveryObservation
 }
 
 func (v discoveryOverview) ExportURL() string {
-	return "/painel/descoberta.csv?" + url.Values{"q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}}.Encode()
+	return "/painel/descoberta.csv?" + url.Values{"q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}}.Encode()
 }
 
 func discoveryTab(q url.Values) string {
@@ -46,7 +54,16 @@ func discoveryTab(q url.Values) string {
 }
 
 func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Values) discoveryOverview {
-	v := discoveryOverview{Query: strings.TrimSpace(q.Get("q")), Source: q.Get("origem"), Network: q.Get("rede"), Sort: q.Get("ordem"), Page: 1}
+	v := discoveryOverview{Query: strings.TrimSpace(q.Get("q")), Source: q.Get("origem"), Network: q.Get("rede"), Sort: q.Get("ordem"), Page: 1,
+		Kind: q.Get("tipo"), Kinds: kindChoices()}
+	switch q.Get("etiqueta") {
+	case "gravada":
+		v.LabelFlash = "Etiqueta gravada: o endereço passa a aparecer com o tipo escolhido."
+	case "removida":
+		v.LabelFlash = "Etiqueta removida: volta o palpite automático."
+	case "erro":
+		v.LabelError = "Etiqueta não gravada: escolha um tipo da lista e uma nota de até 80 caracteres."
+	}
 	byIP := map[string]*discoveryObservation{}
 	for _, h := range hosts {
 		ip, err := netip.ParseAddr(h.IP)
@@ -54,7 +71,7 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 			continue
 		}
 		byIP[h.IP] = &discoveryObservation{IP: h.IP, Name: h.Hostname, OSLabel: h.OSLabel, Ports: h.Ports,
-			Source: "servidor", ServerSeen: h.LastSeen, ServerSeenAt: h.SeenAt, SeenAt: h.SeenAt, Hints: h.Hints}
+			Source: "servidor", ServerSeen: h.LastSeen, ServerSeenAt: h.SeenAt, SeenAt: h.SeenAt, Hints: h.Hints, deviceInfo: h.deviceInfo}
 	}
 	if neighbors != nil {
 		v.Reporters, v.NeighborsOn = neighbors.Machines, neighbors.On
@@ -77,6 +94,9 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 				if row.ServerSeen == "" || n.SeenAt.After(row.SeenAt) {
 					row.Name, row.OSLabel, row.Ports, row.SeenAt, row.Hints = n.Name, n.OSLabel, n.Ports, n.SeenAt, n.Hints
 				}
+				// O tipo do agente vale mais que o do servidor: o agente vê o MAC (o fabricante) e,
+				// no agente novo, o que o equipamento diz de si; a etiqueta manual vem junto.
+				row.deviceInfo = n.deviceInfo
 			}
 		}
 	}
@@ -87,6 +107,11 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		networks[row.Network] = true
 		if row.Source == "ambos" {
 			v.Both++
+		}
+		if row.Installable {
+			v.Computers++
+		} else {
+			v.Others++
 		}
 		slices.SortFunc(row.SeenBy, func(a, b neighborSeen) int { return strings.Compare(a.ID, b.ID) })
 		row.SeenBy = slices.CompactFunc(row.SeenBy, func(a, b neighborSeen) bool { return a.ID == b.ID })
@@ -102,8 +127,11 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 	if v.Source != "agentes" && v.Source != "servidor" && v.Source != "ambos" {
 		v.Source = ""
 	}
-	if v.Sort != "nome" && v.Sort != "recente" {
+	if v.Sort != "nome" && v.Sort != "recente" && v.Sort != "tipo" {
 		v.Sort = "ip"
+	}
+	if v.Kind != "computadores" && v.Kind != "outros" && v.Kind != "desconhecido" && (v.Kind == "" || !devclass.Valid(devclass.Kind(v.Kind))) {
+		v.Kind = ""
 	}
 	var prefix netip.Prefix
 	if v.Network != "" {
@@ -118,7 +146,26 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		if v.Error != "" || (v.Source != "" && row.Source != v.Source) || (prefix.IsValid() && !prefix.Contains(netip.MustParseAddr(row.IP))) {
 			return true
 		}
-		text := row.IP + " " + row.Name + " " + row.MAC + " " + row.OSLabel
+		switch v.Kind {
+		case "":
+		case "computadores":
+			if !row.Installable {
+				return true
+			}
+		case "outros":
+			if row.Installable {
+				return true
+			}
+		case "desconhecido":
+			if row.Kind != devclass.Unknown {
+				return true
+			}
+		default:
+			if string(row.Kind) != v.Kind {
+				return true
+			}
+		}
+		text := row.IP + " " + row.Name + " " + row.MAC + " " + row.OSLabel + " " + row.KindLabel + " " + row.Vendor + " " + row.Detail + " " + row.LabelNote
 		for _, reporter := range row.SeenBy {
 			text += " " + reporter.Name + " " + reporter.ID
 		}
@@ -131,6 +178,8 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 			order = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 		case "recente":
 			order = b.SeenAt.Compare(a.SeenAt)
+		case "tipo":
+			order = strings.Compare(a.KindLabel, b.KindLabel)
 		}
 		return cmp.Or(order, netip.MustParseAddr(a.IP).Compare(netip.MustParseAddr(b.IP)))
 	})
@@ -147,9 +196,10 @@ func consolidateDiscovery(hosts []hostRow, neighbors *neighborsView, q url.Value
 		v.From, v.To = start+1, end
 	}
 	link := func(page int) string {
-		values := url.Values{"aba": {"geral"}, "q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "pagina": {strconv.Itoa(page)}}
+		values := url.Values{"aba": {"geral"}, "q": {v.Query}, "origem": {v.Source}, "rede": {v.Network}, "ordem": {v.Sort}, "tipo": {v.Kind}, "pagina": {strconv.Itoa(page)}}
 		return "/painel/descoberta?" + values.Encode() + "#resultados"
 	}
+	v.Back = strings.TrimSuffix(link(v.Page), "#resultados")
 	if v.Page > 1 {
 		v.Previous = link(v.Page - 1)
 	}

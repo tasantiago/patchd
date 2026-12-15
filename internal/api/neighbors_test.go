@@ -89,7 +89,7 @@ func TestVizinhos(t *testing.T) {
 	checkin(a, caps, estado([]protocol.NetInterface{{Name: "eth0", MAC: "aa:aa:aa:aa:aa:0a", IPv4: []string{"198.51.100.10/24"}, Up: true}}, viz))
 	pg := descoberta(sessaoAdmin)
 	for _, quer := range []string{"198.51.100.0/24", "203.0.113.0/24", "3 sem agente · 3 já com agente", "<code>198.51.100.30</code>", "pc-sala-12.exemplo.local",
-		"<code>aa:aa:aa:aa:aa:30</code>", "Windows", "445, 3389", "(varredura)", "(tabela ARP)", "Linux/SSH", `href="/painel/maquinas/` + a.MachineID + `"`,
+		"<code>aa:aa:aa:aa:aa:30</code>", "Windows", "445, 3389", "(varredura)", "(tabela ARP)", "Linux / Unix", `href="/painel/maquinas/` + a.MachineID + `"`,
 		"PowerShell", `name="faixa" value="198.51.100.0/24"`, `name="maquina" value="` + a.MachineID + `"`} {
 		if !strings.Contains(pg, quer) {
 			t.Errorf("descoberta: faltou %q", quer)

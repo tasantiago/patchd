@@ -36,6 +36,7 @@ type neighborRow struct {
 	SeenBy                                      []neighborSeen
 	Hints                                       []hintRow
 	SeenAt                                      time.Time
+	deviceInfo                                  // o que é (devclass.go)
 }
 
 type neighborSubnet struct {
@@ -50,6 +51,7 @@ type neighborsView struct {
 	On       bool
 	Subnets  []neighborSubnet
 	Total    int // os sem agente
+	Others   int // destes, os que não são computador (impressora, rede, câmera...): fora da instalação
 	Known    int // os vistos que já têm o agente
 	Machines int // as máquinas que informaram
 }
@@ -73,6 +75,10 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		return nil, err
 	}
 	names, _ := a.machineNames(ctx)
+	labels, err := a.store.DeviceLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
 	capable, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityNeighbors)
 	if err != nil {
 		return nil, err
@@ -136,14 +142,18 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			}
 			subnets[prefix] = sn
 		}
-		osGuess := protocol.GuessOS(g.n.Ports)
-		row := neighborRow{IP: ipText, Name: g.n.Name, MAC: g.n.MAC, OSLabel: osLabel(osGuess), Ports: descoberta.PortsText(g.n.Ports),
-			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy}
+		dev := classify(neighborInput(g.n), ipText, labels)
+		row := neighborRow{IP: ipText, Name: g.n.Name, MAC: g.n.MAC, OSLabel: dev.KindLabel, Ports: descoberta.PortsText(g.n.Ports),
+			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy, deviceInfo: dev}
 		if g.n.Source == protocol.NeighborSweep {
 			row.Source = "varredura"
 		}
-		for _, h := range descoberta.InstallHints(ipText, a.publicURL, osGuess, ca) {
-			row.Hints = append(row.Hints, hintRow{Label: h.Label, Command: h.Command, Note: h.Note})
+		if dev.Installable {
+			for _, h := range descoberta.InstallHints(ipText, a.publicURL, installOS(dev.Kind, g.n.Ports), ca) {
+				row.Hints = append(row.Hints, hintRow{Label: h.Label, Command: h.Command, Note: h.Note})
+			}
+		} else {
+			v.Others++
 		}
 		sn.Rows = append(sn.Rows, row)
 		v.Total++
@@ -284,12 +294,12 @@ var _ = template.Must(pages.New("vizinhos").Parse(`{{with .}}<div class="card" i
 {{range .Subnets}}<h3>{{.Prefix}} <span class="muted">· {{len .Rows}} sem agente</span></h3>
 <div class="acoes vizinhos-acoes">{{if .Registered}}<span class="muted">Faixa já na descoberta do servidor.</span>{{else}}<form method="post" action="/painel/descoberta/faixas"><input type="hidden" name="faixa" value="{{.Prefix}}"><input type="hidden" name="nota" value="vizinhos vistos pelos agentes"><button type="submit">Incluir a faixa na descoberta</button></form>{{end}}
 {{if .SweepID}}<form method="post" action="/painel/descoberta/vizinhos/varrer"><input type="hidden" name="maquina" value="{{.SweepID}}"><button type="submit">Varrer a rede</button> <span class="muted">por {{.SweepName}}</span></form>{{end}}</div>
-<details class="descoberta-ajuda"><summary>Ver os {{len .Rows}} endereços desta rede</summary><div class="tabela"><table><thead><tr><th>IP</th><th>Nome</th><th>MAC</th><th>Sistema</th><th>Portas</th><th>Visto por</th><th>Quando</th><th></th></tr></thead>
-<tbody>{{range .Rows}}<tr><td><code>{{.IP}}</code></td><td>{{if .Name}}{{.Name}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.OSLabel}}</td><td>{{if .Ports}}{{.Ports}}{{else}}<span class="muted">nenhuma</span>{{end}}</td>
+<details class="descoberta-ajuda"><summary>Ver os {{len .Rows}} endereços desta rede</summary><div class="tabela"><table><thead><tr><th>IP</th><th>Nome</th><th>MAC</th><th>Tipo</th><th>Portas</th><th>Visto por</th><th>Quando</th><th></th></tr></thead>
+<tbody>{{range .Rows}}<tr><td><code>{{.IP}}</code></td><td>{{if .Name}}{{.Name}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.KindLabel}}{{if .Manual}} <span class="tipo-conf manual">etiqueta</span>{{else if .Vendor}}<small class="descoberta-linha muted">{{.Vendor}}</small>{{end}}</td><td>{{if .Ports}}{{.Ports}}{{else}}<span class="muted">nenhuma</span>{{end}}</td>
 <td>{{range $i, $m := .SeenBy}}{{if $i}}, {{end}}<a href="/painel/maquinas/{{$m.ID}}">{{$m.Name}}</a>{{end}}</td><td>{{.Seen}} <span class="muted">({{.Source}})</span></td>
-<td><details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details></td></tr>{{end}}</tbody></table></div></details>
+<td>{{if .Installable}}<details class="host"><summary>Instalar</summary>{{range .Hints}}<div class="metodo"><p class="rot-metodo">{{.Label}}</p><pre class="comando">{{.Command}}</pre><p class="muted nota">{{.Note}}</p></div>{{end}}</details>{{else}}<span class="muted">sem agente</span>{{end}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}{{if .On}}<p class="vazio">Nenhum vizinho sem agente por enquanto. Os agentes mandam a lista a cada poucas horas; para uma rede inteira, use Varrer a rede na página de uma máquina dela.</p>{{end}}{{end}}
-<p class="muted">"Sistema" é um palpite pelas portas: "—" é quem não atende em nenhuma delas (impressora, roteador, ou estação com o firewall fechado; o MAC ajuda a achar). Para instalar: os comandos de cada um, ou <strong>Incluir a faixa na descoberta</strong>, para a instalação automática pelo servidor (se ele alcança a rede e a credencial está cadastrada).</p></div>{{end}}`))
+<p class="muted">"Tipo" é um palpite pelo fabricante do MAC, pelas portas e, nos agentes novos, pelo que o equipamento diz de si; o motivo e a etiqueta manual ficam na visão geral (Ver detalhes). Impressoras, equipamentos de rede, câmeras e celulares ficam fora da instalação. Para instalar: os comandos de cada um, ou <strong>Incluir a faixa na descoberta</strong>, para a instalação automática pelo servidor (se ele alcança a rede e a credencial está cadastrada).</p></div>{{end}}`))
 
 var _ = template.Must(pages.New("vizinhos-maquina").Parse(`{{with .}}<div class="card" id="vizinhos"><div class="card-cab"><h2>Vizinhos na rede</h2><span class="muted">{{.Count}} vizinho(s) informado(s){{if .Checked}} · {{.Checked}}{{end}}</span></div>
 <p class="muted">As máquinas em volta desta, na mesma rede. As que ainda não têm o agente aparecem em <a href="/painel/descoberta#resultados">Descoberta de rede</a>, com os comandos de instalação.</p>
