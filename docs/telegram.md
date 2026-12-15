@@ -154,6 +154,13 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   coleta e oferece aviso de 5 ou 15 min na tela do usuário; o reinício sai no fim do aviso.
   Um reinício em aberto por máquina.
 
+**O resultado no privado**: cada job pedido pelo robô (busca, instalação, correção, reinício e
+o pedido do autoatendimento aprovado) fica guardado; quando termina (concluído, falhou,
+recusado, adiado, expirado ou cancelado), o robô manda na conversa privada de quem pediu o
+estado, o detalhe do agente (até 600 caracteres) e o link da aba Tarefas da máquina. O robô
+confere a cada minuto. Vínculo vencido ou desfeito: nada vai. Pedido feito pelo painel não
+avisa no Telegram.
+
 Toda ação pelo robô entra na trilha como da conta vinculada, com "via Telegram" no detalhe e
 `telegram` no lugar do IP.
 

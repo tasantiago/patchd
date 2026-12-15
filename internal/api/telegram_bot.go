@@ -142,11 +142,17 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		return nil
 	}
 	var offset int64
-	var lastAlert time.Time
+	var lastAlert, lastResults time.Time
 	connected := false
 	for ctx.Err() == nil {
 		if a.tg.Client() != c {
 			return nil
+		}
+		if a.now().Sub(lastResults) >= tgResultsEvery {
+			lastResults = a.now()
+			if err := a.tgJobResults(ctx, c); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: os resultados dos jobs falharam; tento de novo na próxima passada", "error", err)
+			}
 		}
 		if chat := a.tg.Chat(); chat != "" && a.now().Sub(lastAlert) >= tgAlertEvery {
 			lastAlert = a.now()
@@ -545,7 +551,8 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 			"username", l.Username, "via", "telegram")
 		a.auditTelegram(ctx, l.Username, l.Source, "autoatendimento.aprovar", q.MachineID,
 			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
-		return fmt.Sprintf("Aprovado por %s: job %d criado.", l.Username, res.Job.ID)
+		a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID)
+		return fmt.Sprintf("Aprovado por %s: job %d criado. Aviso aqui quando terminar.", l.Username, res.Job.ID)
 	}
 	if act.Kind == tgRescan {
 		return a.tgRescanExecute(ctx, l, act.A)
