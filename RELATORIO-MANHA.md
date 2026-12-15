@@ -1,3 +1,111 @@
+# Relatório da manhã — noite de 14 para 15/12/2026: o robô do Telegram para o plantão
+
+Seu pedido: trabalhar a noite toda, uma tarefa por vez (terminar, testar, commit no `main`),
+sem perguntar, foco no **Telegram**, em melhorias, automações e na facilidade para os
+**plantonistas**. No meio da noite você explicou que plantão é o **suporte do atendimento**:
+instalar aplicativos, corrigir o notebook. Refiz o plano para isso.
+
+Tudo está no `main`, cada tarefa por uma PR com o CI verde, mesclada (squash), sem force push.
+Nada foi publicado: sem release, sem deploy, sem mexer em `.env`, sem apagar arquivo. O
+relatório das noites anteriores continua abaixo, a partir de "Relatório da manhã — trabalho
+autônomo de 10/12 a 14/12/2026".
+
+## O que o plantonista faz agora pelo celular
+
+Tudo começa em `/maquina NOME` (ou IP, usuário, começo do ID), na conversa privada com o robô:
+
+1. **Ver a máquina**: sistema, online agora ou há quanto tempo, IP, quem está logado, local
+   do patrimônio, situação das atualizações e o link do painel.
+2. **Buscar atualizações agora**: o job `rescan` do painel.
+3. **Instalar ou atualizar programa**: só o que a TI já liberou: a atualização com versão
+   aprovada (a mesma do botão Atualizar do painel) e a **instalação nova** de um programa que
+   o autoatendimento oferece instalar, com versão aprovada e instalador guardado.
+4. **Executar correção (script)**: os pacotes de scripts que você **liberar para o plantão**
+   em Automação › Scripts (novo botão), sempre com o Run e os parâmetros salvos.
+5. **Reiniciar com aviso**: aviso de 5 ou 15 min na tela do usuário, mostrando antes quantas
+   sessões estavam ativas; só com reinício pendente (a regra do painel).
+6. **O resultado volta no privado**: quando o job termina (concluído, falhou, adiado,
+   expirado...), o robô manda o estado, o detalhe do agente e o link da aba Tarefas.
+7. Em `/pendencias`, o pedido do autoatendimento agora tem **Recusar**, com o motivo que o
+   usuário vê em Meus pedidos.
+
+Cada ação pede **Confirmar** e o **código do autenticador** (TOTP), e vai para a trilha em nome
+da conta vinculada, com "via Telegram". Um job em aberto do mesmo tipo por máquina: o robô não
+repete o que já está pedido.
+
+## Entregas da noite
+
+| Tarefa | PR | Commit no main | O que mudou |
+|---|---|---|---|
+| N1 | #52 | `ef5734f` | `/maquina`: consulta rápida e "Buscar atualizações agora" |
+| N2 | #53 | `f684c4a` | Instalar ou atualizar programa pelo robô; o núcleo do botão do painel virou `issueThirdParty` (o painel não mudou) |
+| N3 | #54 | `0a4f6d0` | Correção por script liberado ao plantão (migração **0101**, botão no painel) e reinício com aviso |
+| N4 | #55 | `a7fc0df` | Resultado do job no privado de quem pediu (migração **0102**) |
+| N5 | #56 | `14b728f` | Recusar pedido do autoatendimento com motivo (também pede o código) |
+| N6 | #57 | `0890ac8` | Caça a bugs: o texto das falhas do código dizia "Nada foi aprovado" em pedidos e recusas; testes que faltavam |
+
+Testes: cada tarefa passou pela verificação completa (gofmt, `go vet` em Linux, Windows e
+macOS, staticcheck, gosec e a suíte inteira com PostgreSQL), e o CI do GitHub ficou verde antes
+de cada mesclagem. Testes novos: `TestRoboMaquina`, `TestRoboInstalar`,
+`TestRoboCorrecaoEReinicio`, `TestRoboResultadoNoPrivado`, `TestRoboRecusaPedido` (o primeiro
+teste do pedido do autoatendimento pelo robô) e os de store `testarBundles` (plantão) e
+`testarTGWatch`, em memória e no PostgreSQL. O robô foi testado contra um Telegram de mentira
+(servidor HTTPS local); **não** testei contra o Telegram de verdade nem num agente real.
+
+## Decisões que tomei sozinho (o caminho mais seguro)
+
+1. **Instalação nova pelo robô só de programa oferecido no autoatendimento.** O painel não tem
+   "instalar programa novo numa máquina"; para não abrir um caminho novo, reaproveitei a lista
+   que a TI já mantém (Automação › Autoatendimento, "pode instalar"), com versão aprovada e
+   instalador guardado. O grupo da oferta não conta (quem pede é a TI). Programas por usuário
+   ficam fora (só a Central de software instala no perfil de quem pede). **Para decidir:** se
+   preferir uma lista própria "liberado para o plantão" para programas, como fiz nos scripts.
+2. **Script só de pacote liberado ao plantão, com a configuração salva.** Nenhum pacote vem
+   liberado; o plantonista não muda Run nem parâmetros. Mudar a configuração padrão depois
+   vale também para o robô.
+3. **Reinício só com reinício pendente.** É a regra do painel, e o agente confere de novo na
+   hora. Reiniciar "à força" um notebook travado exige mudar o job/agente (protocolo), e a
+   regra é não mexer nisso sem necessidade comprovada. **Para decidir:** se o plantão precisa
+   disso, é uma tarefa própria (job novo, agente novo publicado).
+4. **A recusa de pedido também pede o código do autenticador**, como as aprovações. Se o motivo
+   digitado parecer o código (só dígitos), o robô apaga a mensagem e pede o motivo em palavras.
+5. **Pedidos feitos no painel não avisam no Telegram**: só os pedidos feitos pelo robô voltam
+   no privado de quem pediu.
+6. O **resumo diário no canal** ficou de fora: com a sua correção, a prioridade foi o suporte.
+
+## O que você precisa fazer
+
+1. **Atualizar o servidor** com o `main`. As migrações 0101 e 0102 rodam sozinhas ao subir.
+   No Podman, se ainda não rodou depois da PR #47, rode de novo `./deploy/podman/instalar.sh`
+   (ele monta o segredo do Telegram).
+2. **Telegram**, se ainda não terminou: o ID do canal (`-100…`) em Preferências; cada
+   plantonista cadastra o autenticador em Configuração › Telegram e manda `/vincular CÓDIGO`.
+   Confira com `patchd-server telegram status` e `patchd-server telegram test`.
+3. **Liberar o que o plantão pode fazer**: em Automação › Scripts, abra cada pacote de correção,
+   salve o Run e use **Liberar para o plantão**; em Automação › Autoatendimento, ofereça
+   ("pode instalar") os programas que o plantão instala e aprove as versões.
+4. Experimentar com um notebook de teste: `/maquina`, instalar, correção, reiniciar, e esperar
+   o resultado no privado.
+5. **Apagar os branches já mesclados** (a sessão não consegue apagar no GitHub). Os desta noite:
+
+   ```
+   git push origin --delete noite/telegram-maquina noite/telegram-instalar noite/telegram-correcao \
+     noite/telegram-resultado noite/telegram-recusar noite/telegram-cacabugs noite/relatorio
+   ```
+
+   Não apague o `autonomo-2026-12-10`: ele tem commits de relatório que não foram para o `main`.
+
+## Ideias para as próximas noites (plantão e automações)
+
+- `/jobs` no robô: o que está em aberto nas máquinas que eu pedi, com Cancelar.
+- **Ligar pela rede** (Wake-on-LAN) pelo robô antes de instalar num notebook desligado.
+- Lista própria de **programas liberados para o plantão** (decisão 1).
+- **Reinício forçado** para notebook travado (decisão 3), com job e agente novos.
+- **Resumo diário no canal**: pedidos esperando, jobs que falharam, máquinas sem contato.
+- Escalar no canal o job pedido pelo robô que **falhou**, para outro plantonista ver.
+
+---
+
 # Relatório da manhã — trabalho autônomo de 10/12 a 14/12/2026
 
 **A lista completa de todas as alterações desde o início do modo autônomo está no
