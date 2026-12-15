@@ -68,8 +68,19 @@ func TestVizinhosDePontaAPonta(t *testing.T) {
 		t.Fatalf("check-in: %+v %v", resp, err)
 	}
 	w.SetEnabled(ctx, resp.Neighbors)
-	for i := 0; i < 200 && len(w.Report()) < 2; i++ {
+	// Espera a sondagem inteira (o nome e a porta do .30), não só a tabela ARP: os dois
+	// vizinhos aparecem antes do nome, e num runner lento (macOS com -race) a página era lida
+	// no meio.
+	pronto := func() bool {
+		rep := w.Report()
+		i := slices.IndexFunc(rep, func(n protocol.Neighbor) bool { return n.IP == "198.51.100.30" })
+		return len(rep) >= 2 && i >= 0 && rep[i].Name != "" && slices.Contains(rep[i].Ports, 445)
+	}
+	for i := 0; i < 1000 && !pronto(); i++ {
 		time.Sleep(10 * time.Millisecond)
+	}
+	if !pronto() {
+		t.Fatalf("a sondagem não terminou: %+v", w.Report())
 	}
 	if _, err := cli.CheckIn(ctx, "", state()); err != nil {
 		t.Fatal(err)
@@ -152,16 +163,28 @@ func TestTipoDePontaAPonta(t *testing.T) {
 	}
 	w.SetDetail(resp.NeighborDetail)
 	w.SetEnabled(ctx, resp.Neighbors)
+	// Espera o detalhe dos três (o banner do AP, o mDNS da impressora e o NetBIOS do
+	// Windows), não só o de um: cada um vem de uma sondagem.
 	pronto := func() bool {
+		got := map[string]bool{}
 		for _, n := range w.Report() {
-			if n.IP == "198.51.100.60" && n.Detail != nil && len(n.Detail.Services) > 0 {
-				return true
+			if n.Detail == nil {
+				continue
+			}
+			switch {
+			case n.IP == "198.51.100.50" && n.Detail.Banners["http"] != "",
+				n.IP == "198.51.100.60" && len(n.Detail.Services) > 0,
+				n.IP == "198.51.100.20" && n.Detail.NetBIOS != "":
+				got[n.IP] = true
 			}
 		}
-		return false
+		return len(got) == 3
 	}
-	for i := 0; i < 300 && !pronto(); i++ {
+	for i := 0; i < 1000 && !pronto(); i++ {
 		time.Sleep(10 * time.Millisecond)
+	}
+	if !pronto() {
+		t.Fatalf("a sondagem não terminou: %+v", w.Report())
 	}
 	if _, err := cli.CheckIn(ctx, "", state()); err != nil {
 		t.Fatal(err)

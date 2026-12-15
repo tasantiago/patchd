@@ -91,6 +91,23 @@ Em Configuração › **Telegram** (só admin):
    aprovação é feita e a confirmação vira o resultado ("Aprovado por …", "job N criado", "já
    estava aprovado", "não está mais pendente").
 
+### Aprovar em lote
+
+Com duas ou mais correções esperando, o `/pendencias` traz, acima dos botões de cada item:
+
+- **Aprovar todas as correções (N)**: todas as correções do sistema sem aprovação (até 200,
+  como o lote do painel), não só as 8 da mensagem;
+- **Aprovar só as graves (N)**: as exploradas, críticas e altas, quando são só uma parte;
+- **Aprovar todas de terceiros (N)**: as versões guardadas esperando aprovação.
+
+O botão guarda a **lista daquele momento** (uma lista fechada, como a conferência do painel): a
+confirmação mostra o lote (até 40 linhas; o resto em número) e **um código** do autenticador
+aprova o lote inteiro. Na hora de aprovar, cada item é conferido de novo: o que não está mais
+pendente fica de fora, e o que outra pessoa aprovou antes fica com a aprovação dela. O que
+chegou depois do `/pendencias` não entra: peça a lista de novo. Na trilha, o lote de correções
+é `patch.aprovar_lote` (com o resumo) e cada versão de terceiros, `terceiros.aprovar`, todos
+com "via Telegram".
+
 Regras:
 
 - A aprovação é a mesma do painel, com as mesmas conferências: a correção tem de estar
