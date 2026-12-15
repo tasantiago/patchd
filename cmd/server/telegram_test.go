@@ -108,3 +108,86 @@ func TestCanalDoTelegram(t *testing.T) {
 		t.Errorf("token novo não valeu: %s", caminhos[len(caminhos)-1])
 	}
 }
+
+// TestComandoTelegram: patchd-server telegram status|test. Desligado, diz; com o token, mostra
+// o robô; sem canal, o test recusa; com canal, publica; os erros do Telegram vêm com o que
+// fazer; o token nunca aparece na saída.
+func TestComandoTelegram(t *testing.T) {
+	var mu sync.Mutex
+	resposta := map[string]string{}
+	var publicadas []map[string]any
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		metodo := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		var b map[string]any
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &b)
+		if metodo == "sendMessage" {
+			publicadas = append(publicadas, b)
+		}
+		if v, ok := resposta[metodo]; ok {
+			_, _ = io.WriteString(w, v)
+			return
+		}
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"patchd Aprovações","username":"ti_patchd_bot","message_id":7,"chat":{"id":-100,"type":"channel"}}}`)
+	}))
+	defer srv.Close()
+	antes := telegramCLIOptions
+	telegramCLIOptions = telegram.Options{HTTP: srv.Client(), BaseURL: srv.URL}
+	defer func() { telegramCLIOptions = antes }()
+	roda := func(env map[string]string, args ...string) (int, string, string) {
+		var out, errb strings.Builder
+		code := run(append([]string{"telegram"}, args...), lookDe(env), &out, &errb)
+		if strings.Contains(out.String()+errb.String(), tokenDeTeste) {
+			t.Errorf("token na saída de %v", args)
+		}
+		return code, out.String(), errb.String()
+	}
+	if code, _, e := roda(nil, "outro"); code != exitConfig || !strings.Contains(e, "uso: patchd-server telegram") {
+		t.Errorf("uso: %d %s", code, e)
+	}
+	if code, o, _ := roda(nil, "status"); code != exitOK || !strings.Contains(o, "Telegram desligado") {
+		t.Errorf("desligado: %d %s", code, o)
+	}
+	if code, _, _ := roda(nil, "test"); code != exitConfig {
+		t.Errorf("test desligado: %d", code)
+	}
+	env := map[string]string{"PATCHD_TELEGRAM_TOKEN": tokenDeTeste}
+	if code, o, _ := roda(env, "status"); code != exitOK || !strings.Contains(o, "robô: @ti_patchd_bot") || !strings.Contains(o, "canal dos avisos: nenhum") {
+		t.Errorf("status sem canal: %d %s", code, o)
+	}
+	if code, _, e := roda(env, "test"); code != exitConfig || !strings.Contains(e, "sem canal") {
+		t.Errorf("test sem canal: %d %s", code, e)
+	}
+	env["PATCHD_TELEGRAM_CHAT"] = "-1001234567890"
+	if code, o, e := roda(env, "test"); code != exitOK || !strings.Contains(o, "mensagem de teste publicada") {
+		t.Fatalf("test: %d %s %s", code, o, e)
+	}
+	if len(publicadas) != 1 || publicadas[0]["chat_id"] != "-1001234567890" || !strings.Contains(publicadas[0]["text"].(string), "patchd: mensagem de teste") {
+		t.Errorf("mensagem: %+v", publicadas)
+	}
+	mu.Lock()
+	resposta["sendMessage"] = `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`
+	mu.Unlock()
+	if code, _, e := roda(env, "test"); code != exitRuntime || !strings.Contains(e, "adicione o robô ao canal") {
+		t.Errorf("canal inexistente: %d %s", code, e)
+	}
+	mu.Lock()
+	resposta["sendMessage"] = `{"ok":false,"error_code":403,"description":"Forbidden: bot is not a member of the channel chat"}`
+	mu.Unlock()
+	if code, _, e := roda(env, "test"); code != exitRuntime || !strings.Contains(e, "torne-o administrador") {
+		t.Errorf("sem permissão: %d %s", code, e)
+	}
+	mu.Lock()
+	resposta["getMe"] = `{"ok":false,"error_code":401,"description":"Unauthorized"}`
+	mu.Unlock()
+	if code, _, e := roda(env, "status"); code != exitRuntime || !strings.Contains(e, "o token não vale") {
+		t.Errorf("token inválido: %d %s", code, e)
+	}
+	// Sem conexão: a dica da rede.
+	srv.Close()
+	if code, _, e := roda(env, "status"); code != exitRuntime || !strings.Contains(e, "api.telegram.org:443") {
+		t.Errorf("sem rede: %d %s", code, e)
+	}
+}

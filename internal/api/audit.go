@@ -166,6 +166,7 @@ var auditActions = []struct{ Key, Label string }{
 	// Aula 18.5: notificações por e-mail.
 	{"notificacao.teste", "Notificação de teste enviada"},
 	{"cli.notify.test", "Notificação de teste enviada (terminal)"},
+	{"cli.telegram.test", "Mensagem de teste no canal do Telegram (terminal)"},
 	// Aula 19.1: aparência do painel.
 	{"aparencia.logo", "Logotipo do painel trocado"},
 	{"aparencia.logo_remover", "Logotipo do painel removido"},

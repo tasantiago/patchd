@@ -135,7 +135,13 @@ trilha, o banco em claro nem o painel (o segredo só aparece no QR do cadastro).
 
 - Log da partida: "Telegram desligado (sem PATCHD_TELEGRAM_TOKEN)", "Telegram ligado, sem
   canal de avisos (só o robô de aprovação)" ou "Telegram ligado: avisos no canal …".
-- "robô do Telegram atendendo": este servidor ficou com o robô. "robô do Telegram parou;
+- **Testar de dentro do contêiner** (a rede, o token e o canal que o servidor usa):
+  `podman exec patchd-server /patchd-server telegram status` mostra o robô (o token vale) e o
+  canal, sem mandar nada; `... telegram test` publica uma mensagem de teste no canal (na
+  auditoria, `cli.telegram.test`). Os erros comuns vêm com o que fazer: token que não vale,
+  canal inexistente ou sem o robô, robô sem permissão de publicar, rede bloqueada.
+- "robô do Telegram atendendo": este servidor ficou com o robô. "robô do Telegram conectado: o
+  Telegram respondeu": o robô está de pé (aparece a cada começo, inclusive depois de uma falha). "robô do Telegram parou;
   tento de novo em instantes": o Telegram respondeu com erro ou não respondeu (token revogado
   dá `401`); o servidor tenta de novo em 30 s, ou no prazo que o Telegram pedir (`429`).
 - "robô do Telegram sem a chave mestra das integrações": configure
