@@ -46,10 +46,11 @@ const (
 
 // tgAction: uma aprovação oferecida num botão.
 type tgAction struct {
-	Kind    string // tgPatch, tgThirdParty, tgRequest, tgRefuseRequest...
-	A, B    string // o item e a correção; o programa e a versão
-	ID      int64  // o pedido do autoatendimento
-	Note    string // o motivo da recusa (tgRefuseRequest)
+	Kind    string      // tgPatch, tgThirdParty, tgRequest, tgRefuseRequest...
+	A, B    string      // o item e a correção; o programa e a versão
+	ID      int64       // o pedido do autoatendimento
+	Note    string      // o motivo da recusa (tgRefuseRequest)
+	Items   [][2]string // o lote fechado (tgPatchBatch, tgTPBatch): item e versão
 	Label   string
 	Expires time.Time
 }
@@ -644,6 +645,12 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID)
 		return fmt.Sprintf("Aprovado por %s: job %d criado. Aviso aqui quando terminar.", l.Username, res.Job.ID)
 	}
+	if act.Kind == tgPatchBatch {
+		return a.tgPatchBatchExecute(ctx, l, act)
+	}
+	if act.Kind == tgTPBatch {
+		return a.tgTPBatchExecute(ctx, l, act)
+	}
 	if act.Kind == tgRefuseRequest {
 		return a.tgRefuseExecute(ctx, l, act)
 	}
@@ -748,6 +755,7 @@ func (a *api) tgPendingList(ctx context.Context) (string, telegram.Keyboard, err
 		return "", nil, err
 	}
 	fmt.Fprintf(&b, "Correções do sistema sem aprovação: %d\n", len(patches))
+	kb = append(kb, a.tgPatchBatchButtons(st, now, exp, patches)...)
 	for i, p := range patches {
 		if i == tgListPatches {
 			fmt.Fprintf(&b, "… e mais %d no painel (Atualizações).\n", len(patches)-i)
@@ -762,6 +770,7 @@ func (a *api) tgPendingList(ctx context.Context) (string, telegram.Keyboard, err
 		return "", nil, err
 	}
 	fmt.Fprintf(&b, "\nAtualizações de terceiros aguardando aprovação: %d\n", len(tps))
+	kb = append(kb, a.tgTPBatchButton(st, now, exp, tps)...)
 	for i, t := range tps {
 		if i == tgListOthers {
 			fmt.Fprintf(&b, "… e mais %d no painel.\n", len(tps)-i)

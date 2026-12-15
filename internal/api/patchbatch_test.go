@@ -20,7 +20,7 @@ import (
 
 // ambienteLote: uma máquina Linux com três pacotes pendentes, uma Windows com `extras`
 // CVEs (mais as duas fixas), e as sessões de leitura e admin.
-func ambienteLote(t *testing.T, extras int) (http.Handler, *store.Memory, *syncBuffer) {
+func ambienteLote(t *testing.T, extras int, opts ...api.Option) (http.Handler, *store.Memory, *syncBuffer) {
 	t.Helper()
 	agora := time.Now().UTC()
 	st := store.NewMemory()
@@ -51,7 +51,7 @@ func ambienteLote(t *testing.T, extras int) (http.Handler, *store.Memory, *syncB
 		},
 	}
 	log := &syncBuffer{}
-	return api.New(st, slog.New(slog.NewTextHandler(log, nil)), api.WithCompliance(src)), st, log
+	return api.New(st, slog.New(slog.NewTextHandler(log, nil)), append([]api.Option{api.WithCompliance(src)}, opts...)...), st, log
 }
 
 func sel(id, fix string) string { return url.Values{"id": {id}, "fix": {fix}}.Encode() }
