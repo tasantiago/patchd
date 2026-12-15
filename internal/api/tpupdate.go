@@ -286,10 +286,52 @@ func (a *api) thirdPartyUpdateAction(w http.ResponseWriter, r *http.Request, s p
 		http.Redirect(w, r, back+"?erro=sem-chave", http.StatusSeeOther)
 		return
 	}
-	ds, approved, ok, err := a.tpPlan(r.Context(), id)
-	if err != nil {
-		a.internalError(w, r, "montar o plano de terceiros", err)
+	res, err := a.issueThirdParty(r.Context(), id, app, s.Username, false)
+	switch {
+	case err != nil:
+		a.internalError(w, r, "criar o job de terceiros", err)
 		return
+	case res.Code != "":
+		refuse(res.Code, res.Why, res.Log...)
+		return
+	case res.Open > 0:
+		http.Redirect(w, r, fmt.Sprintf("%s?erro=terceiros-aberto&job=%d", back, res.Open), http.StatusSeeOther)
+		return
+	case res.Gone:
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
+	rec, p := res.Rec, res.P
+	a.logger.Info("job criado pelo painel", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "app", p.App, "version", p.Version,
+		"username", s.Username, "request_id", RequestID(r.Context()))
+	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · %s %s", rec.ID, typeLabel(rec.Type), p.App, p.Version))
+	http.Redirect(w, r, fmt.Sprintf("%s?criado=1&job=%d", back, rec.ID), http.StatusSeeOther)
+}
+
+// tpIssued: o resultado de issueThirdParty. Só um dos casos vale: recusado (Code, com o
+// motivo para o log), job já em aberto (Open), máquina aposentada (Gone) ou criado (Rec, P).
+type tpIssued struct {
+	Rec  jobs.Record
+	P    jobs.ThirdPartyParams
+	Open int64
+	Gone bool
+	Code string // o código do aviso do painel (tpUpdateFlash)
+	Why  string
+	Log  []any
+}
+
+// issueThirdParty cria o job thirdparty de um programa para a máquina, pelo plano refeito no
+// servidor: quem pede só diz o programa; versão, arquivo e argumentos vêm do plano, e cada
+// condição é conferida de novo (o SHA-256 do arquivo inclusive). allowNew (o robô do
+// Telegram) aceita também a instalação nova de um programa que o autoatendimento oferece
+// (tgNewInstalls); o painel só atualiza o que a máquina já tem.
+func (a *api) issueThirdParty(ctx context.Context, id, app, by string, allowNew bool) (tpIssued, error) {
+	refused := func(code, why string, extra ...any) (tpIssued, error) {
+		return tpIssued{Code: code, Why: why, Log: extra}, nil
+	}
+	ds, approved, ok, err := a.tpPlan(ctx, id)
+	if err != nil {
+		return tpIssued{}, fmt.Errorf("montar o plano de terceiros: %w", err)
 	}
 	var d *tpinstall.Decision
 	for i := range ds {
@@ -297,76 +339,70 @@ func (a *api) thirdPartyUpdateAction(w http.ResponseWriter, r *http.Request, s p
 			d = &ds[i]
 		}
 	}
+	if d == nil && ok && allowNew {
+		news, err := a.tgNewInstalls(ctx, id)
+		if err != nil {
+			return tpIssued{}, fmt.Errorf("montar as instalações novas: %w", err)
+		}
+		for i := range news {
+			if news[i].App.ID == app {
+				d = &news[i]
+			}
+		}
+	}
 	switch {
 	case !ok || d == nil:
-		refuse("terceiros-nada", "programa fora do plano da máquina")
-		return
+		return refused("terceiros-nada", "programa fora do plano da máquina")
 	case d.State != tpinstall.StateUpdate:
-		refuse("terceiros-nada", "a decisão não é ATUALIZAR", "state", d.State)
-		return
+		return refused("terceiros-nada", "a decisão não é ATUALIZAR", "state", d.State)
 	case !approved[store.TPApprovalKey(d.App.ID, d.TargetVersion())]:
-		refuse("terceiros-nao-aprovado", "versão sem aprovação", "version", d.TargetVersion())
-		return
+		return refused("terceiros-nao-aprovado", "versão sem aprovação", "version", d.TargetVersion())
 	}
 	var p jobs.ThirdPartyParams
 	if d.Package == nil { // Mac: o Installomator, com o agente e o script conferidos de novo
-		why, err := a.macReady(r.Context(), id)
+		why, err := a.macReady(ctx, id)
 		if err != nil {
-			a.internalError(w, r, "conferir o Installomator", err)
-			return
+			return tpIssued{}, fmt.Errorf("conferir o Installomator: %w", err)
 		}
 		script, _ := a.macScript()
 		if why != "" || script == nil {
-			refuse("terceiros-mac", "Installomator indisponível", "motivo", why)
-			return
+			return refused("terceiros-mac", "Installomator indisponível", "motivo", why)
 		}
 		if p, err = tpinstall.MacJobParams(*d, *script); err != nil {
-			refuse("terceiros-job", "parâmetros inválidos", "version", d.TargetVersion(), "error", err)
-			return
+			return refused("terceiros-job", "parâmetros inválidos", "version", d.TargetVersion(), "error", err)
 		}
 	} else {
 		dir := a.packagesDir()
 		if dir == "" {
-			refuse("terceiros-sem-arquivo", "o servidor não guarda instaladores")
-			return
+			return refused("terceiros-sem-arquivo", "o servidor não guarda instaladores")
 		}
 		if _, err := pkgcache.Check(dir, d.Package.SHA256, d.Package.MSI()); err != nil {
-			refuse("terceiros-sem-arquivo", "instalador ausente ou diferente no cache", "version", d.Package.Version, "error", err)
-			return
+			return refused("terceiros-sem-arquivo", "instalador ausente ou diferente no cache", "version", d.Package.Version, "error", err)
 		}
 		if p, err = tpinstall.JobParams(*d); err != nil {
-			refuse("terceiros-job", "parâmetros inválidos", "version", d.Package.Version, "error", err)
-			return
+			return refused("terceiros-job", "parâmetros inválidos", "version", d.Package.Version, "error", err)
 		}
 	}
-	open, err := a.openJob(r.Context(), id, jobs.TypeThirdParty)
+	open, err := a.openJob(ctx, id, jobs.TypeThirdParty)
 	if err != nil {
-		a.internalError(w, r, "procurar job em aberto", err)
-		return
+		return tpIssued{}, fmt.Errorf("procurar job em aberto: %w", err)
 	}
 	if open > 0 {
-		http.Redirect(w, r, fmt.Sprintf("%s?erro=terceiros-aberto&job=%d", back, open), http.StatusSeeOther)
-		return
+		return tpIssued{Open: open}, nil
 	}
 	raw, err := json.Marshal(p)
 	if err != nil {
-		a.internalError(w, r, "montar o job", err)
-		return
+		return tpIssued{}, fmt.Errorf("montar o job: %w", err)
 	}
-	rec, err := jobs.Issue(r.Context(), a.store, a.jobKey,
-		jobs.Request{MachineID: id, Type: jobs.TypeThirdParty, TTL: panelThirdPartyTTL, By: s.Username, Params: raw}, a.now())
+	rec, err := jobs.Issue(ctx, a.store, a.jobKey,
+		jobs.Request{MachineID: id, Type: jobs.TypeThirdParty, TTL: panelThirdPartyTTL, By: by, Params: raw}, a.now())
 	if errors.Is(err, jobs.ErrMachineUnavailable) {
-		http.Redirect(w, r, back, http.StatusSeeOther)
-		return
+		return tpIssued{Gone: true}, nil
 	}
 	if err != nil {
-		a.internalError(w, r, "criar job", err)
-		return
+		return tpIssued{}, fmt.Errorf("criar job: %w", err)
 	}
-	a.logger.Info("job criado pelo painel", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "app", p.App, "version", p.Version,
-		"username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · %s %s", rec.ID, typeLabel(rec.Type), p.App, p.Version))
-	http.Redirect(w, r, fmt.Sprintf("%s?criado=1&job=%d", back, rec.ID), http.StatusSeeOther)
+	return tpIssued{Rec: rec, P: p}, nil
 }
 
 // Os avisos do pedido, na página da máquina (jobFlash).

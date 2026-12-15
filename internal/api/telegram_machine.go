@@ -202,6 +202,10 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 	if a.jobKey != nil {
 		tok := st.put(tgAction{Kind: tgRescan, A: e.ID, Label: "Buscar atualizações agora em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 		kb = telegram.Keyboard{{{Text: "Buscar atualizações agora", Data: "a:" + tok}}}
+		if a.tpManifest != nil {
+			tok := st.put(tgAction{Kind: tgInstallMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			kb = append(kb, []telegram.Button{{Text: "Instalar ou atualizar programa", Data: "m:" + tok}})
+		}
 	}
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
 }

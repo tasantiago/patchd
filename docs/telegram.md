@@ -130,6 +130,20 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   do patrimônio, a situação das atualizações (pendências e exploradas) e o link do painel.
 - **Buscar atualizações agora**: o mesmo job do painel (`rescan`, prazo de 3 h), com
   confirmação e o código do autenticador; se já houver uma busca em aberto, nada novo.
+- **Instalar ou atualizar programa**: a lista do que a TI já liberou para aquela máquina, um
+  botão por programa (até 10):
+  - a **atualização** de um programa instalado, com a versão aprovada e o instalador guardado
+    (a mesma do botão Atualizar da aba Pendências do painel; no Mac, pelo Installomator);
+  - a **instalação nova** (Windows) de um programa que o **autoatendimento oferece instalar**
+    (Automação › Autoatendimento), com a versão aprovada e o instalador guardado. O grupo da
+    oferta não conta aqui: quem pede é a TI. Programas por usuário ficam fora (só a Central de
+    software instala no perfil de quem pede).
+
+  O pedido passa pela confirmação e pelo código, e cria o job `thirdparty` de sempre: o servidor
+  refaz o plano e confere de novo a aprovação e o SHA-256 do arquivo. Uma instalação por vez por
+  máquina; com o programa aberto, a instalação espera ele fechar. Para liberar um programa novo
+  ao plantão, ofereça-o no autoatendimento (pode ser só para um grupo que não existe, se não
+  quiser mostrá-lo aos usuários) e aprove a versão.
 
 Toda ação pelo robô entra na trilha como da conta vinculada, com "via Telegram" no detalhe e
 `telegram` no lugar do IP.

@@ -353,7 +353,7 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	st, now := a.tgStateNow(), a.now()
 	act, ok := st.get(tok, now)
 	if !ok {
-		answer("Este botão venceu. Use /pendencias de novo.")
+		answer("Este botão venceu. Peça de novo (/pendencias ou /maquina).")
 		return
 	}
 	l, refusal, err := a.tgAccount(ctx, q.From.ID)
@@ -370,6 +370,10 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	case "m":
 		// Uma máquina da lista do /maquina: o detalhe, na conversa privada.
 		answer("")
+		if act.Kind == tgInstallMenu {
+			a.tgInstallMenuSend(ctx, c, q.From.ID, act.A)
+			return
+		}
 		if act.Kind != tgShow {
 			return
 		}
@@ -384,13 +388,17 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			a.tgSendMachine(ctx, c, q.From.ID, e)
 		}
 	case "a":
-		if act.Kind == tgShow {
+		if act.Kind == tgShow || act.Kind == tgInstallMenu {
 			answer("")
 			return
 		}
 		answer("")
 		// Do canal, a confirmação vai para a conversa privada.
-		a.tgSend(ctx, c, q.From.ID, "Aprovar como "+l.Username+"?\n\n"+act.Label,
+		verb := "Aprovar"
+		if act.Kind == tgRescan || act.Kind == tgInstall {
+			verb = "Pedir"
+		}
+		a.tgSend(ctx, c, q.From.ID, verb+" como "+l.Username+"?\n\n"+act.Label,
 			telegram.Keyboard{{{Text: "Confirmar", Data: "c:" + tok}, {Text: "Cancelar", Data: "x:" + tok}}})
 	case "c":
 		if !private {
@@ -534,6 +542,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgRescan {
 		return a.tgRescanExecute(ctx, l, act.A)
+	}
+	if act.Kind == tgInstall {
+		return a.tgInstallExecute(ctx, l, act.A, act.B)
 	}
 	return "Ação desconhecida: nada foi aprovado."
 }
