@@ -46,9 +46,10 @@ const (
 
 // tgAction: uma aprovação oferecida num botão.
 type tgAction struct {
-	Kind    string // tgPatch, tgThirdParty, tgRequest
+	Kind    string // tgPatch, tgThirdParty, tgRequest, tgRefuseRequest...
 	A, B    string // o item e a correção; o programa e a versão
 	ID      int64  // o pedido do autoatendimento
+	Note    string // o motivo da recusa (tgRefuseRequest)
 	Label   string
 	Expires time.Time
 }
@@ -57,6 +58,9 @@ const (
 	tgPatch      = "patch"
 	tgThirdParty = "terceiros"
 	tgRequest    = "pedido"
+	// tgRefuseRequest: recusar o pedido do autoatendimento (o botão Recusar da confirmação),
+	// com o motivo que o usuário vê em Meus pedidos.
+	tgRefuseRequest = "recusar-pedido"
 )
 
 // tgWait: a confirmação feita, esperando o código do autenticador.
@@ -64,6 +68,9 @@ type tgWait struct {
 	Action        tgAction
 	ChatID, MsgID int64 // a mensagem da confirmação, editada com o resultado
 	Expires       time.Time
+	// NeedNote: a recusa de um pedido esperando o motivo (a próxima mensagem de texto); depois
+	// dele, o código.
+	NeedNote bool
 }
 
 type tgCodeTries struct {
@@ -128,11 +135,11 @@ const tgHelp = `Robô de aprovação do patchd.
 /pendencias  o que espera aprovação (correções, terceiros e pedidos), com os botões
 /maquina X   a máquina pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e "Buscar atualizações agora"
 /desvincular desfaz o vínculo deste Telegram
-/cancelar    desiste da aprovação em andamento
+/cancelar    desiste da aprovação (ou da recusa) em andamento
 /ajuda       esta mensagem
 
 Para vincular: no painel, Configuração › Telegram, cadastre o autenticador (Google Authenticator ou outro) e gere o código; aqui, envie /vincular CÓDIGO.
-Cada aprovação pede confirmação e o código de 6 dígitos do autenticador (a mensagem é apagada). Nunca envie códigos em grupo.`
+Cada aprovação pede confirmação e o código de 6 dígitos do autenticador (a mensagem é apagada). Pedido do autoatendimento: Recusar pede o motivo, depois o código. Nunca envie códigos em grupo.`
 
 // runTelegramBot: o laço do robô, até o contexto acabar, o token mudar (devolve nil para o
 // chamador começar de novo) ou o Telegram falhar (devolve o erro; o chamador espera e repete).
@@ -292,6 +299,8 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgSend(ctx, c, m.Chat.ID, text, kb)
+	case !strings.HasPrefix(text, "/") && a.tgNote(ctx, c, m, text):
+		// o motivo da recusa, quando há uma esperando
 	case tgDigits.MatchString(text):
 		a.tgOTP(ctx, c, m, text)
 	default:
@@ -411,8 +420,12 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		if act.Kind == tgRescan || act.Kind == tgInstall || act.Kind == tgScript || act.Kind == tgReboot {
 			verb = "Pedir"
 		}
-		a.tgSend(ctx, c, q.From.ID, verb+" como "+l.Username+"?\n\n"+act.Label,
-			telegram.Keyboard{{{Text: "Confirmar", Data: "c:" + tok}, {Text: "Cancelar", Data: "x:" + tok}}})
+		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
+		if act.Kind == tgRequest {
+			row = append(row, telegram.Button{Text: "Recusar", Data: "r:" + tok})
+		}
+		row = append(row, telegram.Button{Text: "Cancelar", Data: "x:" + tok})
+		a.tgSend(ctx, c, q.From.ID, verb+" como "+l.Username+"?\n\n"+act.Label, telegram.Keyboard{row})
 	case "c":
 		if !private {
 			answer("Confirme na conversa privada.")
@@ -423,6 +436,20 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgOTPWait)}
 		st.mu.Unlock()
 		a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+"\n\nEnvie o código de 6 dígitos do autenticador (a mensagem será apagada). /cancelar desiste.", nil)
+	case "r":
+		// Recusar o pedido: primeiro o motivo, depois o código.
+		if !private || act.Kind != tgRequest {
+			answer("Recuse na conversa privada.")
+			return
+		}
+		answer("")
+		refuse := act
+		refuse.Kind = tgRefuseRequest
+		st.mu.Lock()
+		st.waits[q.From.ID] = tgWait{Action: refuse, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgOTPWait), NeedNote: true}
+		st.mu.Unlock()
+		a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+
+			fmt.Sprintf("\n\nRecusar: escreva o motivo (o usuário vê em Meus pedidos; até %d caracteres). /cancelar desiste.", selfservice.MaxNote), nil)
 	case "x":
 		answer("Cancelado.")
 		st.mu.Lock()
@@ -436,6 +463,40 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	}
 }
 
+// tgNote: o motivo da recusa, se este Telegram tem uma recusa esperando por ele. false: não
+// há (a mensagem segue o caminho de sempre).
+func (a *api) tgNote(ctx context.Context, c *telegram.Client, m telegram.Message, text string) bool {
+	st, now, id := a.tgStateNow(), a.now(), m.From.ID
+	st.mu.Lock()
+	w, ok := st.waits[id]
+	if !ok || !w.NeedNote || now.After(w.Expires) {
+		st.mu.Unlock()
+		return false
+	}
+	note := strings.TrimSpace(text)
+	if tgDigits.MatchString(note) {
+		// Parece o código do autenticador mandado cedo: apaga e pede o motivo em palavras.
+		st.mu.Unlock()
+		if err := c.DeleteMessage(ctx, m.Chat.ID, m.MessageID); err != nil && ctx.Err() == nil {
+			a.logger.Warn("Telegram: a mensagem do código não foi apagada; apague-a no aplicativo", "error", err)
+		}
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nIsso parece o código do autenticador (a mensagem foi apagada). "+
+			"Escreva primeiro o motivo da recusa, em palavras; o código vem depois. /cancelar desiste.", nil)
+		return true
+	}
+	if r := []rune(note); len(r) > selfservice.MaxNote {
+		note = string(r[:selfservice.MaxNote])
+	}
+	w.NeedNote = false
+	w.Action.Note = note
+	w.Action.Label += "\nMotivo da recusa: " + note
+	w.Expires = now.Add(tgOTPWait)
+	st.waits[id] = w
+	st.mu.Unlock()
+	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEnvie o código de 6 dígitos do autenticador para recusar (a mensagem será apagada). /cancelar desiste.", nil)
+	return true
+}
+
 // tgOTP: a mensagem com o código do autenticador. Apagada sempre, antes de qualquer conferência.
 func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message, given string) {
 	if err := c.DeleteMessage(ctx, m.Chat.ID, m.MessageID); err != nil && ctx.Err() == nil {
@@ -446,7 +507,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 	w, ok := st.waits[id]
 	delete(st.waits, id)
 	st.mu.Unlock()
-	if !ok || now.After(w.Expires) {
+	if !ok || now.After(w.Expires) || w.NeedNote {
 		a.tgSend(ctx, c, m.Chat.ID, "Nada esperando o código (a mensagem foi apagada). Use /pendencias.", nil)
 		return
 	}
@@ -493,6 +554,24 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		return
 	}
 	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\n"+a.tgExecute(ctx, l, w.Action), nil)
+}
+
+// tgRefuseExecute: a recusa do pedido do autoatendimento, como a do painel.
+func (a *api) tgRefuseExecute(ctx context.Context, l store.TelegramLink, act tgAction) string {
+	q, why, err := a.selfService().Refuse(ctx, act.ID, l.Username, act.Note)
+	switch {
+	case errors.Is(err, selfservice.ErrNotFound):
+		return "Não recusado: o pedido não existe mais."
+	case err != nil:
+		a.logger.Error("Telegram: recusar o pedido", "error", err, "request", act.ID)
+		return "Erro ao recusar; nada mudou. Tente no painel."
+	case why != "":
+		return "Não recusado: " + why + "."
+	}
+	a.logger.Info("pedido do autoatendimento recusado", "request", q.ID, "machine_id", q.MachineID, "username", l.Username, "via", "telegram")
+	a.auditTelegram(ctx, l.Username, l.Source, "autoatendimento.reprovar", q.MachineID,
+		fmt.Sprintf("pedido %d · %s %s · %s · de %s · motivo: %s · %s", q.ID, q.AppID, q.Version, q.Action, q.Account, dash(q.Note), tgViaTelegram))
+	return "Recusado por " + l.Username + ". O usuário vê o motivo em Meus pedidos."
 }
 
 // tgExecute faz a aprovação com as conferências do painel e devolve o resultado em texto.
@@ -553,6 +632,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
 		a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID)
 		return fmt.Sprintf("Aprovado por %s: job %d criado. Aviso aqui quando terminar.", l.Username, res.Job.ID)
+	}
+	if act.Kind == tgRefuseRequest {
+		return a.tgRefuseExecute(ctx, l, act)
 	}
 	if act.Kind == tgRescan {
 		return a.tgRescanExecute(ctx, l, act.A)
