@@ -78,7 +78,7 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
-/cancelar     desiste da aprovação em andamento
+/cancelar     desiste da aprovação (ou da recusa) em andamento
 /desvincular  desfaz o vínculo deste Telegram
 /ajuda        os comandos
 ```
@@ -97,6 +97,11 @@ Regras:
   pendente em alguma máquina; a versão de terceiros tem de ter instalador guardado e o
   programa, regra de instalação; o pedido tem de estar aguardando (o autoatendimento refaz a
   loja com a conta e os grupos do pedido e cria o job assinado).
+- **Recusar pedido do autoatendimento**: na confirmação do pedido, o botão **Recusar** pede o
+  motivo (até 200 caracteres, texto livre; o usuário vê em Meus pedidos da Central de
+  software) e, depois, o código do autenticador. A recusa é a mesma do painel
+  (`autoatendimento.reprovar` na trilha, com "via Telegram"). Se o motivo parecer o código
+  (só dígitos), o robô apaga a mensagem e pede o motivo em palavras. /cancelar desiste.
 - A aprovação fica em nome da conta vinculada. Na correção e na versão de terceiros, a nota é
   "via Telegram"; na trilha (Histórico de alterações), a ação é a de sempre
   (`patch.aprovar`, `terceiros.aprovar`, `autoatendimento.aprovar`), com "via Telegram" no
