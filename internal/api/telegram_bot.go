@@ -126,6 +126,7 @@ var tgDigits = regexp.MustCompile(`^[0-9]{4,12}$`)
 const tgHelp = `Robô de aprovação do patchd.
 
 /pendencias  o que espera aprovação (correções, terceiros e pedidos), com os botões
+/maquina X   a máquina pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e "Buscar atualizações agora"
 /desvincular desfaz o vínculo deste Telegram
 /cancelar    desiste da aprovação em andamento
 /ajuda       esta mensagem
@@ -266,6 +267,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			a.auditTelegram(ctx, l.Username, l.Source, "telegram.desvincular", l.Username, "pelo próprio Telegram")
 			a.tgSend(ctx, c, m.Chat.ID, "Vínculo desfeito. Este Telegram não aprova mais nada.", nil)
 		}
+	case cmd == "/maquina" || cmd == "/máquina":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/pendencias" || cmd == "/pendências":
 		l, refusal, err := a.tgAccount(ctx, from.ID)
 		if err != nil || refusal != "" {
@@ -360,7 +367,27 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	}
 	private := q.Message != nil && q.Message.Chat.Type == "private" && q.Message.Chat.ID == q.From.ID
 	switch op {
+	case "m":
+		// Uma máquina da lista do /maquina: o detalhe, na conversa privada.
+		answer("")
+		if act.Kind != tgShow {
+			return
+		}
+		e, ok, err := a.tgMachine(ctx, act.A)
+		switch {
+		case err != nil:
+			a.logger.Error("Telegram: ler a máquina", "error", err)
+			a.tgSend(ctx, c, q.From.ID, "Não deu para ler a máquina agora; tente de novo em instantes.", nil)
+		case !ok:
+			a.tgSend(ctx, c, q.From.ID, "A máquina não está mais no inventário.", nil)
+		default:
+			a.tgSendMachine(ctx, c, q.From.ID, e)
+		}
 	case "a":
+		if act.Kind == tgShow {
+			answer("")
+			return
+		}
 		answer("")
 		// Do canal, a confirmação vai para a conversa privada.
 		a.tgSend(ctx, c, q.From.ID, "Aprovar como "+l.Username+"?\n\n"+act.Label,
@@ -504,6 +531,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		a.auditTelegram(ctx, l.Username, l.Source, "autoatendimento.aprovar", q.MachineID,
 			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
 		return fmt.Sprintf("Aprovado por %s: job %d criado.", l.Username, res.Job.ID)
+	}
+	if act.Kind == tgRescan {
+		return a.tgRescanExecute(ctx, l, act.A)
 	}
 	return "Ação desconhecida: nada foi aprovado."
 }

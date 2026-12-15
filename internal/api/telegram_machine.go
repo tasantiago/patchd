@@ -1,0 +1,233 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/telegram"
+)
+
+// /maquina (docs/telegram.md, "Plantão"): a consulta rápida de uma máquina pelo robô, com o
+// que o plantonista precisa (situação, último contato, IP, quem está nela, pendências) e o
+// botão "Buscar atualizações agora", o mesmo job do painel (confirmação e código, auditado).
+
+const (
+	tgShow           = "ver"    // o botão de uma máquina na lista: mostra o detalhe
+	tgRescan         = "buscar" // o job rescan, como o "Buscar agora" do painel
+	tgMaxMachineList = 8
+)
+
+// complianceWord: a situação da máquina, para o texto.
+func complianceWord(state string) string {
+	switch state {
+	case "em_dia":
+		return "em dia"
+	case "faltando":
+		return "faltando atualizações"
+	case "reboot_pendente":
+		return "reinício pendente"
+	case "sem_dado_recente":
+		return "sem contato recente"
+	}
+	return "desconhecida"
+}
+
+// tgFindMachines: as máquinas da busca, como a busca rápida do painel (o começo do ID, o nome
+// inteiro, depois qualquer campo).
+func (a *api) tgFindMachines(ctx context.Context, q string) ([]equip, error) {
+	rows, err := a.inventoryList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := buildEquip(rows, a.now())
+	if assets, err := a.assetMap(ctx); err == nil {
+		withAssets(all, assets)
+	}
+	needle := strings.ToLower(q)
+	var byID, exact []equip
+	for _, e := range all {
+		if len(needle) >= 4 && strings.HasPrefix(strings.ToLower(e.ID), needle) {
+			byID = append(byID, e)
+		}
+		if strings.EqualFold(e.Name, q) {
+			exact = append(exact, e)
+		}
+	}
+	switch {
+	case len(byID) == 1:
+		return byID, nil
+	case len(exact) == 1:
+		return exact, nil
+	}
+	return filterEquip(all, equipQuery{Field: "todos", Q: q}), nil
+}
+
+// tgMachine: uma máquina pelo ID (o botão da lista).
+func (a *api) tgMachine(ctx context.Context, id string) (equip, bool, error) {
+	rows, err := a.inventoryList(ctx)
+	if err != nil {
+		return equip{}, false, err
+	}
+	all := buildEquip(rows, a.now())
+	if assets, err := a.assetMap(ctx); err == nil {
+		withAssets(all, assets)
+	}
+	for _, e := range all {
+		if e.ID == id {
+			return e, true, nil
+		}
+	}
+	return equip{}, false, nil
+}
+
+func machineTitle(e equip) string {
+	n := e.Name
+	if n == "" {
+		n = short(e.ID)
+	}
+	if e.IP != "" {
+		n += " (" + e.IP + ")"
+	}
+	return n
+}
+
+// tgMachineText: o detalhe para o plantonista.
+func (a *api) tgMachineText(ctx context.Context, e equip) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Máquina %s · %s\n", machineTitle(e), short(e.ID))
+	if e.OS != "" {
+		fmt.Fprintf(&b, "Sistema: %s\n", e.OS)
+	}
+	now := a.now()
+	switch {
+	case e.Online:
+		b.WriteString("Contato: online agora\n")
+	case !e.LastSeen.IsZero():
+		fmt.Fprintf(&b, "Último contato: %s (%s)\n", ago(now.Sub(e.LastSeen)), a.stamp(e.LastSeen))
+	default:
+		b.WriteString("Último contato: nunca\n")
+	}
+	if len(e.Users) > 0 {
+		var us []string
+		for _, u := range e.Users {
+			n := u.Account
+			if u.DisplayName != "" {
+				n = u.DisplayName + " (" + u.Account + ")"
+			}
+			if !u.Active {
+				n += ", desconectado"
+			}
+			us = append(us, n)
+		}
+		fmt.Fprintf(&b, "Usuário: %s\n", strings.Join(us, "; "))
+	}
+	if l := e.localText(); l != "" {
+		fmt.Fprintf(&b, "Local: %s\n", l)
+	}
+	if a.compliance != nil {
+		if d, ok, err := a.compliance.Detail(ctx, e.ID); err == nil && ok {
+			fmt.Fprintf(&b, "Situação: %s", complianceWord(d.State))
+			if d.Pending > 0 {
+				unit := d.PendingUnit
+				if unit == "" {
+					unit = "pendência(s)"
+				}
+				fmt.Fprintf(&b, " · %d %s", d.Pending, unit)
+				if d.Exploited > 0 {
+					fmt.Fprintf(&b, ", %d com exploração conhecida", d.Exploited)
+				}
+			}
+			b.WriteString("\n")
+			for i, r := range d.Reasons {
+				if i == 2 {
+					break
+				}
+				fmt.Fprintf(&b, "  • %s\n", r)
+			}
+		}
+	}
+	if a.publicURL != "" {
+		fmt.Fprintf(&b, "Painel: %s%s\n", strings.TrimRight(a.publicURL, "/"), machinePath(e.ID))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// tgMachineCommand: /maquina TEXTO.
+func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int64, q string) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		a.tgSend(ctx, c, chat, "Use /maquina NOME (ou o IP, o usuário, o começo do ID).", nil)
+		return
+	}
+	if len([]rune(q)) > maxSearchLen {
+		q = string([]rune(q)[:maxSearchLen])
+	}
+	found, err := a.tgFindMachines(ctx, q)
+	if err != nil {
+		a.logger.Error("Telegram: procurar máquina", "error", err)
+		a.tgSend(ctx, c, chat, "Não deu para procurar agora; tente de novo em instantes.", nil)
+		return
+	}
+	st, now := a.tgStateNow(), a.now()
+	switch {
+	case len(found) == 0:
+		a.tgSend(ctx, c, chat, "Nenhuma máquina com "+q+".", nil)
+	case len(found) == 1:
+		a.tgSendMachine(ctx, c, chat, found[0])
+	default:
+		var kb telegram.Keyboard
+		for i, e := range found {
+			if i == tgMaxMachineList {
+				break
+			}
+			tok := st.put(tgAction{Kind: tgShow, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(machineTitle(e), 60), Data: "m:" + tok}})
+		}
+		text := fmt.Sprintf("%d máquina(s) com %s. Toque numa para ver:", len(found), q)
+		if len(found) > tgMaxMachineList {
+			text += fmt.Sprintf(" (as primeiras %d; refine a busca para as outras)", tgMaxMachineList)
+		}
+		a.tgSend(ctx, c, chat, text, kb)
+	}
+}
+
+// tgSendMachine manda o detalhe com o botão da busca.
+func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64, e equip) {
+	st, now := a.tgStateNow(), a.now()
+	var kb telegram.Keyboard
+	if a.jobKey != nil {
+		tok := st.put(tgAction{Kind: tgRescan, A: e.ID, Label: "Buscar atualizações agora em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+		kb = telegram.Keyboard{{{Text: "Buscar atualizações agora", Data: "a:" + tok}}}
+	}
+	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
+}
+
+// tgRescanExecute: o job rescan, como o painel (sem repetir o que já está em aberto).
+func (a *api) tgRescanExecute(ctx context.Context, l store.TelegramLink, id string) string {
+	if a.jobKey == nil {
+		return "Sem a chave de jobs neste servidor: nada foi pedido."
+	}
+	open, err := a.openJob(ctx, id, jobs.TypeRescan)
+	if err != nil {
+		a.logger.Error("Telegram: procurar job em aberto", "error", err, "machine_id", id)
+		return "Erro ao conferir os jobs da máquina; nada foi pedido. Tente no painel."
+	}
+	if open > 0 {
+		return fmt.Sprintf("Já existe uma busca em aberto para esta máquina (job %d): nada novo foi pedido.", open)
+	}
+	rec, err := jobs.Issue(ctx, a.store, a.jobKey, jobs.Request{MachineID: id, Type: jobs.TypeRescan, TTL: panelRescanTTL, By: l.Username}, a.now())
+	switch {
+	case errors.Is(err, jobs.ErrMachineUnavailable):
+		return "A máquina foi aposentada ou não existe mais: nada foi pedido."
+	case err != nil:
+		a.logger.Error("Telegram: criar job", "error", err, "machine_id", id)
+		return "Erro ao criar o job; nada foi pedido. Tente no painel."
+	}
+	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "username", l.Username)
+	a.auditTelegram(ctx, l.Username, l.Source, "job.criar", id, fmt.Sprintf("job %d · %s · %s", rec.ID, typeLabel(rec.Type), tgViaTelegram))
+	return fmt.Sprintf("Busca pedida por %s: job %d. A máquina busca no próximo contato (até 3 h).", l.Username, rec.ID)
+}

@@ -117,6 +117,23 @@ Regras:
   de admins, desfaça também o vínculo em Configuração › Telegram.
 - Recusar, revogar e aprovar em lote continuam só no painel.
 
+## Suporte pelo robô (plantão)
+
+Para o plantonista do atendimento resolver pelo celular o que antes pedia o painel aberto:
+
+```
+/maquina X   a máquina pelo nome, IP, usuário ou começo do ID
+```
+
+- Vários resultados: a lista (até 8), um botão por máquina.
+- O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local
+  do patrimônio, a situação das atualizações (pendências e exploradas) e o link do painel.
+- **Buscar atualizações agora**: o mesmo job do painel (`rescan`, prazo de 3 h), com
+  confirmação e o código do autenticador; se já houver uma busca em aberto, nada novo.
+
+Toda ação pelo robô entra na trilha como da conta vinculada, com "via Telegram" no detalhe e
+`telegram` no lugar do IP.
+
 ## Trilha e avisos de segurança
 
 | Ação | Quando |
