@@ -53,7 +53,7 @@ func TestRoboResultadoNoPrivado(t *testing.T) {
 		f.passo(t, botao(upd+2, 81, "c:"+strings.TrimPrefix(bs[0], "a:"), 51, true))
 		return tgTexto(f.passo(t, msgPriv(upd+3, upd+3, 81, codigoAgora(segredo, delta))))
 	}
-	if s := busca(1, 0); !strings.Contains(s, "job 1") || !strings.Contains(s, "aviso aqui quando terminar") {
+	if s := busca(1, -1); !strings.Contains(s, "job 1") || !strings.Contains(s, "aviso aqui quando terminar") {
 		t.Fatalf("busca:\n%s", s)
 	}
 	// Em aberto: nada.
@@ -81,15 +81,25 @@ func TestRoboResultadoNoPrivado(t *testing.T) {
 		t.Errorf("resultado repetido: %q", m)
 	}
 
-	// Vínculo desfeito antes do fim: nada vai, e a espera some.
-	if s := busca(8, 1); !strings.Contains(s, "job 2") {
+	// Adiado: o aviso de atenção, com o que o agente vai fazer.
+	if s := busca(20, 0); !strings.Contains(s, "job 2") {
 		t.Fatalf("segunda busca:\n%s", s)
+	}
+	_, _ = st.FinishJob(ctx, 2, jobs.StatePostponed, "", time.Now())
+	m = envios(f.passo(t, msgPriv(24, 24, 81, "/ajuda")), "81")
+	if len(m) != 2 || !strings.Contains(strings.Join(m, "\n"), "⚠️ Job 2 (buscar atualizações) em vm: adiado. O agente vai tentar de novo") {
+		t.Errorf("adiado: %q", m)
+	}
+
+	// Vínculo desfeito antes do fim: nada vai, e a espera some.
+	if s := busca(8, 1); !strings.Contains(s, "job 3") {
+		t.Fatalf("terceira busca:\n%s", s)
 	}
 	if ok, err := st.DeleteTelegramLink(ctx, panel.SourceAD, "thyago"); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	_, _ = st.FinishJob(ctx, 2, jobs.StateFailed, "erro", time.Now())
-	if m := envios(f.passo(t, msgPriv(12, 12, 81, "/ajuda")), "81"); len(m) != 1 || strings.Contains(m[0], "Job 2") {
+	_, _ = st.FinishJob(ctx, 3, jobs.StateFailed, "erro", time.Now())
+	if m := envios(f.passo(t, msgPriv(12, 12, 81, "/ajuda")), "81"); len(m) != 1 || strings.Contains(m[0], "Job 3") {
 		t.Errorf("sem vínculo: %q", m)
 	}
 	if l, _ := st.TelegramJobWatches(ctx, 10); len(l) != 0 {

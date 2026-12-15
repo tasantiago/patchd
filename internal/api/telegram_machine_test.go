@@ -94,4 +94,12 @@ func TestRoboMaquina(t *testing.T) {
 	if len(ev) != 1 || ev[0].Remote != "telegram" || !strings.Contains(ev[0].Detail, "via Telegram") || ev[0].Target != "60ef97e4-0001" {
 		t.Errorf("trilha: %+v", ev)
 	}
+	// Código errado e cancelar num pedido de job: o texto fala em pedir, não em aprovar.
+	if s := pede(13, 7); !strings.Contains(s, "Código errado. Nada foi pedido; toque no botão de novo") {
+		t.Errorf("código errado:\n%s", s)
+	}
+	f.passo(t, botao(16, 81, "a:"+tok, 52, true))
+	if s := tgTexto(f.passo(t, botao(17, 81, "x:"+tok, 53, true))); !strings.Contains(s, "Cancelado: nada foi pedido.") {
+		t.Errorf("cancelar:\n%s", s)
+	}
 }

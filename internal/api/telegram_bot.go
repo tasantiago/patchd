@@ -456,11 +456,22 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		delete(st.waits, q.From.ID)
 		st.mu.Unlock()
 		if q.Message != nil {
-			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+"\n\nCancelado: nada foi aprovado.", nil)
+			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, act.Label+"\n\nCancelado: "+strings.ToLower(tgNothing(act))+".", nil)
 		}
 	default:
 		answer("")
 	}
+}
+
+// tgNothing: o "nada aconteceu" de cada ação, para as falhas do código e o cancelamento.
+func tgNothing(act tgAction) string {
+	switch act.Kind {
+	case tgRefuseRequest:
+		return "Nada foi recusado"
+	case tgRescan, tgInstall, tgScript, tgReboot:
+		return "Nada foi pedido"
+	}
+	return "Nada foi aprovado"
 }
 
 // tgNote: o motivo da recusa, se este Telegram tem uma recusa esperando por ele. false: não
@@ -517,13 +528,13 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		return
 	}
 	if l.LockedUntil != nil && now.Before(*l.LockedUntil) {
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nTravado por código errado até "+a.stamp(*l.LockedUntil)+". Nada foi aprovado.", nil)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nTravado por código errado até "+a.stamp(*l.LockedUntil)+". "+tgNothing(w.Action)+".", nil)
 		return
 	}
 	secret, err := a.openTOTP(l)
 	if err != nil {
 		a.logger.Error("Telegram: o segredo do autenticador não abre (chave mestra trocada?)", "error", err, "username", l.Username)
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nO servidor não conseguiu conferir o código. Cadastre o autenticador de novo no painel. Nada foi aprovado.", nil)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nO servidor não conseguiu conferir o código. Cadastre o autenticador de novo no painel. "+tgNothing(w.Action)+".", nil)
 		return
 	}
 	step, ok := totp.Verify(secret, given, now)
@@ -535,11 +546,11 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.logger.Warn("Telegram: código do autenticador errado", "username", l.Username, "source", l.Source, "travado", locked)
 		if locked {
 			a.auditTelegram(ctx, l.Username, l.Source, "telegram.bloqueado", l.Username, fmt.Sprintf("%d códigos errados", tgAuthFailures))
-			a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado de novo: o vínculo ficou travado por 15 minutos. Nada foi aprovado.", nil)
+			a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado de novo: o vínculo ficou travado por 15 minutos. "+tgNothing(w.Action)+".", nil)
 			return
 		}
 		a.auditTelegram(ctx, l.Username, l.Source, "telegram.codigo_errado", l.Username, "")
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado. Nada foi aprovado; toque em Aprovar de novo para tentar.", nil)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nCódigo errado. "+tgNothing(w.Action)+"; toque no botão de novo para tentar.", nil)
 		return
 	}
 	// O mesmo código (o mesmo passo de 30 s) não vale duas vezes, nem num segundo servidor.
@@ -550,7 +561,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nErro ao conferir; nada mudou. Tente de novo.", nil)
 		return
 	case !fresh:
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEste código já foi usado. Espere o próximo (até 30 s) e toque em Aprovar de novo. Nada foi aprovado.", nil)
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEste código já foi usado. Espere o próximo (até 30 s) e toque no botão de novo. "+tgNothing(w.Action)+".", nil)
 		return
 	}
 	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\n"+a.tgExecute(ctx, l, w.Action), nil)
