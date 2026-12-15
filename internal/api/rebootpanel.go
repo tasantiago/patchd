@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -51,12 +52,12 @@ func (a *api) panelLocation() *time.Location {
 }
 
 // canReboot diz se a máquina é Linux ou Windows e a última busca mostrou reinício pendente.
-func (a *api) canReboot(r *http.Request, id string) (bool, error) {
-	inv, found, err := a.store.LatestInventory(r.Context(), id)
+func (a *api) canReboot(ctx context.Context, id string) (bool, error) {
+	inv, found, err := a.store.LatestInventory(ctx, id)
 	if err != nil || !found || (inv.OS.Family != "linux" && inv.OS.Family != "windows") {
 		return false, err
 	}
-	rep, found, err := a.store.LatestScan(r.Context(), id)
+	rep, found, err := a.store.LatestScan(ctx, id)
 	if err != nil || !found || rep.Reboot == nil || rep.Reboot.Pending == nil {
 		return false, err
 	}
@@ -98,7 +99,7 @@ func (a *api) rebootAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			return
 		}
 	}
-	ok, err := a.canReboot(r, id)
+	ok, err := a.canReboot(r.Context(), id)
 	if err != nil {
 		a.internalError(w, r, "conferir reinício pendente", err)
 		return

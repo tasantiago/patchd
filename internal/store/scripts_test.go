@@ -15,6 +15,7 @@ type contratoBundles interface {
 	ScriptBundle(ctx context.Context, id int64) (ScriptBundle, bool, error)
 	DeleteScriptBundle(ctx context.Context, id int64) (ScriptBundle, bool, error)
 	SetScriptExecution(ctx context.Context, id int64, entry string, args []string, timeout int) (bool, error)
+	SetScriptOnCall(ctx context.Context, id int64, on bool) (bool, error)
 }
 
 // Aula 23.8: cadastro dos bundles, o mesmo ZIP recusado duas vezes, e a lista de arquivos
@@ -67,6 +68,31 @@ func testarBundles(t *testing.T, st contratoBundles) {
 	}
 	if ok, err := st.SetScriptExecution(ctx, 9999, "x.sh", nil, 60); err != nil || ok {
 		t.Fatalf("configurar inexistente: %v %v", ok, err)
+	}
+	// O plantão: o cadastro vem sem; liga e desliga só no pacote pedido.
+	if lido.OnCall {
+		t.Error("o cadastro novo veio liberado para o plantão")
+	}
+	if ok, err := st.SetScriptOnCall(ctx, id, true); err != nil || !ok {
+		t.Fatalf("liberar para o plantão: %v %v", ok, err)
+	}
+	if l, _, _ := st.ScriptBundle(ctx, id); !l.OnCall {
+		t.Error("plantão não gravado")
+	}
+	if l, _, _ := st.ScriptBundle(ctx, id2); l.OnCall {
+		t.Error("o plantão vazou para o outro pacote")
+	}
+	if l, _ := st.ScriptBundles(ctx); len(l) != 2 || !l[1].OnCall {
+		t.Errorf("plantão na lista: %+v", l)
+	}
+	if ok, err := st.SetScriptOnCall(ctx, id, false); err != nil || !ok {
+		t.Fatalf("tirar do plantão: %v %v", ok, err)
+	}
+	if l, _, _ := st.ScriptBundle(ctx, id); l.OnCall {
+		t.Error("plantão não desligado")
+	}
+	if ok, err := st.SetScriptOnCall(ctx, 9999, true); err != nil || ok {
+		t.Fatalf("plantão inexistente: %v %v", ok, err)
 	}
 	if len(lido.Files) != 3 || lido.Files[0].Name != "instalar.ps1" || lido.Files[2].Size != 3000 {
 		t.Errorf("arquivos: %+v", lido.Files)

@@ -443,7 +443,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	if v.Admin && v.JobsOn {
 		v.CanUpdate = slices.ContainsFunc(v.Items, func(it pendingRow) bool { return it.CanPick })
 		v.NeedApproval = !v.CanUpdate && slices.ContainsFunc(v.Items, func(it pendingRow) bool { return len(it.Packages) > 0 })
-		if v.CanReboot, err = a.canReboot(r, id); err != nil {
+		if v.CanReboot, err = a.canReboot(r.Context(), id); err != nil {
 			a.internalError(w, r, "conferir reinício pendente", err)
 			return
 		}
@@ -2317,7 +2317,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="card"><div class="card-cab"><h2>Bundles</h2><span class="muted">{{len .Bundles}}</span></div>
 {{if .Bundles}}<div class="tabela"><table>
 <thead><tr><th>Nome</th><th>Sistema</th><th>Arquivos</th><th>Tamanho</th><th>Run padrão</th><th>SHA-256</th><th>Subido</th><th>Por</th><th></th></tr></thead>
-<tbody>{{range .Bundles}}<tr><td>{{.Name}}{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td>
+<tbody>{{range .Bundles}}<tr><td>{{.Name}}{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}{{if .OnCall}}<div class="muted nota">liberado para o plantão</div>{{end}}</td>
 <td>{{.OSLabel}}</td><td>{{.Files}}</td><td>{{.Size}}</td><td>{{if .Entry}}{{.Entry}}{{else}}Escolher ao executar{{end}}</td><td><code>{{.SHA}}…</code></td><td>{{.Uploaded}}</td><td>{{.By}}</td>
 <td class="acoes"><a class="btn sec" href="/painel/scripts?bundle={{.ID}}">Configurar / Executar</a>
 <details class="excluir"><summary>Excluir</summary><form method="post" action="/painel/scripts/{{.ID}}/excluir"><p class="muted">Remove o cadastro. Jobs já emitidos continuam podendo baixar o pacote.</p><button class="sec perigo" type="submit">Excluir cadastro</button></form></details></td></tr>{{end}}</tbody></table></div>
@@ -2343,7 +2343,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a></td><td>{{.OS}}</td><td>{{.Building}}</td><td>{{.LastSeen}}</td></tr>{{end}}</tbody></table></div>
 <p class="mt"><button type="submit"{{if $.NoJobKey}} disabled{{end}}>Executar nas máquinas marcadas</button></p>
 {{else}}<p class="muted">Nenhuma máquina do sistema deste bundle no inventário.</p>{{end}}
-</form></div>{{end}}
+</form>
+<form method="post" action="/painel/scripts/{{.ID}}/plantao"><h3>Plantão (robô do Telegram)</h3>
+{{if .OnCall}}<input type="hidden" name="liberar" value="0"><p class="muted">Liberado: o plantonista executa este pacote numa máquina pelo robô, sempre com o Run e os parâmetros salvos acima, com a confirmação e o código do autenticador.</p><button class="sec" type="submit">Tirar do plantão</button>
+{{else}}<input type="hidden" name="liberar" value="1"><p class="muted">O robô do Telegram só oferece os pacotes liberados, sempre com o Run e os parâmetros salvos: o plantonista não muda nada.</p><button class="sec" type="submit">Liberar para o plantão</button>{{end}}</form></div>{{end}}
 {{template "fim"}}{{end}}
 
 {{define "mesclar-maquinas"}}{{template "topo" .}}
