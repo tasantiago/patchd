@@ -600,6 +600,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/scripts/{id}/excluir", a.sameOrigin(a.adminAction(a.deleteBundleAction)))
 	// Descoberta de rede (Aula 23.7).
 	mux.Handle("GET /painel/descoberta", a.adminAction(a.discoveryPage))
+	mux.Handle("GET /painel/descoberta.csv", a.adminAction(a.discoveryCSV))
 	mux.Handle("POST /painel/descoberta/faixas", a.sameOrigin(a.adminAction(a.addRangeAction)))
 	mux.Handle("POST /painel/descoberta/faixas/{id}/{op}", a.sameOrigin(a.adminAction(a.rangeOpAction)))
 	mux.Handle("POST /painel/descoberta/varrer", a.sameOrigin(a.adminAction(a.scanAction)))

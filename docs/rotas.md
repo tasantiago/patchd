@@ -117,7 +117,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
 
-## Admin (leitura) (20)
+## Admin (leitura) (21)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -129,6 +129,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/configuracao/agente/ca.crt` |
 | GET | `/painel/configuracao/auditoria.csv` |
 | GET | `/painel/configuracao` |
+| GET | `/painel/descoberta.csv` |
 | GET | `/painel/descoberta` |
 | GET | `/painel/maquinas/{id}/historico/{kind}/{report}` |
 | GET | `/painel/maquinas/{id}/historico` |

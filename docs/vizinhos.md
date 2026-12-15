@@ -89,6 +89,19 @@ O resumo mostra endereços sem agente identificado, redes, agentes que enviaram 
 endereços vistos pelas duas fontes. Esses totais consideram todos os resultados, antes dos
 filtros; o contador da lista informa quantos correspondem aos filtros aplicados.
 
+Use **Exportar CSV** no cabeçalho da lista para baixar **todos os resultados dos filtros**,
+incluindo as demais páginas, na mesma ordenação. A exportação usa os últimos dados salvos;
+não inicia varredura nem instalação. O arquivo contém IP, nome, MAC informado pelos agentes,
+rede, sistema estimado, portas, origem, datas de cada fonte em UTC, método da observação dos
+agentes, nomes e IDs dos agentes que informaram e estado da coleta de vizinhos. Campos
+sem evidência ficam vazios; sistema desconhecido é identificado como tal. Credenciais,
+tokens e comandos de instalação não são exportados.
+
+O formato usa UTF-8 com BOM, separador ponto e vírgula e proteção contra fórmulas, como os
+outros relatórios do PatchD, para abrir no Excel. Sem resultados, o arquivo contém apenas o
+cabeçalho. Um filtro de rede inválido é recusado. O download exige perfil administrador e
+registra a exportação na auditoria.
+
 A correlação com o inventário exclui os registros já identificados por IP ou nome; nos
 relatos dos agentes, também pelo MAC. O cruzamento é atualizado ao abrir a página, sem
 exigir outra varredura para ocultar uma máquina recém-cadastrada. A consolidação por IP
