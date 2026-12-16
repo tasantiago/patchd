@@ -613,7 +613,15 @@ versão. Para a equipe de segurança:
   conferidos. A página não tem JavaScript; durante uma instalação, ela se atualiza sozinha.
 - Desligar (servidores, máquinas sem usuário): o serviço com `-user-app=false` (ou
   `PATCHD_USER_APP=0`). No próximo início, o serviço tira a chave e a cópia.
-- `patchd-agent app -no-tray` serve a página sem ícone e mostra o endereço no terminal.
+- `patchd-agent app -no-tray` serve a página sem ícone e sem avisos e mostra o endereço no
+  terminal (para testes).
+- **Linux e macOS** (desde 16/12/2026): a Central abre no início da sessão (`patchd-agent app`)
+  e abre a página no navegador do usuário (`xdg-open`; `open` no Mac). No Linux, o serviço põe
+  a Central no **menu de aplicativos**, com o nome do painel e o ícone do escudo
+  (`/usr/share/applications/patchd-central.desktop`): o item abre a página, ou pede à Central
+  já aberta que abra (um socket na pasta privada da sessão). Sem lugar para o ícone,
+  os avisos (atualização nova, pedido concluído, a "Minha Proteção") vão para as notificações
+  do sistema (`notify-send` no Linux; a Central de Notificações no Mac).
 
 ### Organizações aceitas nos instaladores (Aula 20.5b)
 
