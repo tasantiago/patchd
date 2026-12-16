@@ -55,7 +55,7 @@ var sensorGroups = []sensorGroup{
 			Hint:     "O caminho completo do arquivo. A resposta traz a versão (no Windows), o tamanho, a data e o SHA-256.",
 			Examples: []string{`C:\Windows\System32\drivers\x.sys`, `%ProgramFiles%\App\app.exe`, `/usr/bin/ssh`}},
 		{Value: jobs.SensorProcess, Label: "Processo: está rodando?", Hint: "O nome do executável.", Examples: []string{"firefox.exe", "sshd"}},
-		{Value: jobs.SensorService, Label: "Serviço: rodando ou parado?", Hint: "O nome curto do serviço.", Examples: []string{"Spooler", "ssh"}},
+		{Value: jobs.SensorService, Label: "Serviço: rodando ou parado?", Hint: "O nome curto do serviço (no Mac, o rótulo do launchd).", Examples: []string{"Spooler", "ssh", "com.openssh.sshd"}},
 		{Value: jobs.SensorRegistry, Label: "Registro (Windows): qual o valor?", Hint: "A chave, dentro do HKLM; o nome do valor vai no campo de baixo.",
 			Examples: []string{`HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`}},
 		{Value: jobs.SensorProgram, Label: "Programa instalado: quais versões?", Hint: "Um pedaço do nome, como aparece em Software.",

@@ -1069,8 +1069,8 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
 | Pergunta | Sobre o quê | Resposta |
 |---|---|---|
 | Arquivo | `C:\...`, `/...`, `%ProgramFiles%\...`, `%SystemRoot%\...` | a versão (Windows) ou "existe", com tamanho, data e SHA-256 (até 100 MB); "não existe" |
-| Processo | `firefox.exe` (Linux: `sshd`) | "rodando" (quantos, em que sessões) ou "não está rodando" |
-| Serviço | `Spooler` (Linux: a unidade do systemd) | rodando, parado..., com o tipo de início; "não existe" |
+| Processo | `firefox.exe` (Linux: `sshd`; Mac: `firefox`, o nome exato do executável, sem o caminho) | "rodando" (quantos; no Windows, em que sessões) ou "não está rodando" |
+| Serviço | `Spooler` (Linux: a unidade do systemd; Mac: o rótulo do launchd, como `com.openssh.sshd`) | rodando, parado..., com o tipo de início (no Mac, habilitado ou desativado); "não existe" |
 | Registro (Windows) | `HKLM\...` e o nome do valor | o valor; "chave não existe", "valor não existe" |
 | Programa | um pedaço do nome | as versões instaladas, ou "não instalado" |
 | **Pastas compartilhadas** (Windows, Linux, Mac) | vazio (todas), ou um pedaço do nome ou do caminho | a lista: compartilhamento, caminho, visível ou oculto ($), permissões; sem as administrativas |
