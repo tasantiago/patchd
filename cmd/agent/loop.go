@@ -361,6 +361,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if !opts.NoTerminal {
 		ag.Command = cmdexec.New().Execute
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityTerminal)
+		// Pelo Telegram, com a permissão de quem está na máquina (só no Windows, por enquanto).
+		if ask := newTerminalAsk(); ask != nil {
+			ag.TerminalAsk = ask
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityTerminalAsk)
+		}
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
 	}

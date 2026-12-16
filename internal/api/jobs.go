@@ -91,6 +91,12 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 	if job.Type == jobs.TypeCommand { // o terminal do administrador: a saída vai para o registro
 		a.terminalJobFinished(r.Context(), job, res)
 	}
+	if job.Type == jobs.TypeTerminalAsk { // o terminal pelo Telegram: com o sim, a sessão abre
+		a.terminalAskSettle(r.Context(), job, state, detail)
+	}
+	if changed {
+		a.tgKickResults() // o robô manda o resultado já, sem esperar a passada de 1 minuto
+	}
 	if job.Type == jobs.TypeWakeOnLAN { // Aula 22.2: o pedido de ligar anota quem mandou o pacote
 		a.wakeJobFinished(r.Context(), job, state)
 	}
@@ -160,6 +166,10 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	}
 	if job.Type == jobs.TypeCommand {
 		// O comando do terminal: rodou; o código de saída e a saída ficam no registro do terminal.
+		return jobs.StateDone, res.Detail
+	}
+	if job.Type == jobs.TypeTerminalAsk {
+		// O pedido do terminal pelo Telegram: o agente diz quem permitiu (terminalAskSettle).
 		return jobs.StateDone, res.Detail
 	}
 	if job.Type == jobs.TypeShutdown {

@@ -40,6 +40,13 @@ type acceptedJobs struct {
 	shutdowns []int64
 	// Terminal do administrador (docs/terminal.md).
 	commands []acceptedCommand
+	// asks: os pedidos de permissão do terminal pelo Telegram, perguntados antes dos comandos.
+	asks []acceptedAsk
+}
+
+type acceptedAsk struct {
+	id int64
+	p  jobs.TerminalAskParams
 }
 
 type acceptedCommand struct {
@@ -251,6 +258,15 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			// O texto do comando vai para o log da máquina: quem a administra vê o que rodou nela.
 			a.Logger.Warn("job aceito: comando do terminal do administrador", "job_id", j.ID, "shell", p.Shell, "comando", p.Command)
 			acc.commands = append(acc.commands, acceptedCommand{id: j.ID, p: p})
+		case jobs.TypeTerminalAsk:
+			p, _ := jobs.ParseTerminalAskParams(j.Params) // o Verify já conferiu
+			if why := a.terminalAskRefusal(p); why != "" {
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: pedido do suporte para rodar comandos (a pergunta vai para a tela)", "job_id", j.ID, "por", p.By, "motivo", p.Reason)
+			acc.asks = append(acc.asks, acceptedAsk{id: j.ID, p: p})
 		case jobs.TypeShutdown:
 			if a.Shutdown == nil || a.LoggedUsers == nil {
 				why := "este sistema não desliga pelo patchd"
@@ -809,6 +825,14 @@ func (a *Agent) runShutdowns(ctx context.Context, ids []int64) []PendingJobResul
 func (a *Agent) runCommands(ctx context.Context, list []acceptedCommand) []PendingJobResult {
 	var out []PendingJobResult
 	for _, c := range list {
+		// O comando pedido pelo Telegram só roda com a permissão que o usuário deu nesta
+		// máquina, ainda valendo (o servidor não basta: a pergunta foi feita aqui).
+		if c.p.Consent != "" && !a.consentValid(c.p.Consent) {
+			why := "sem a permissão do usuário desta máquina (não foi dada aqui, venceu ou o agente reiniciou): peça de novo"
+			a.Logger.Warn("job recusado", "job_id", c.id, "reason", why)
+			out = append(out, PendingJobResult{ID: c.id, Result: protocol.JobResult{Status: protocol.JobResultRejected, Detail: why, FinishedAt: a.now().UTC()}})
+			continue
+		}
 		res, err := a.Command(ctx, c.p)
 		r := protocol.JobResult{Status: protocol.JobResultOK, Output: res.Output, FinishedAt: a.now().UTC()}
 		switch {
@@ -828,4 +852,65 @@ func (a *Agent) runCommands(ctx context.Context, list []acceptedCommand) []Pendi
 		out = append(out, PendingJobResult{ID: c.id, Result: r})
 	}
 	return out
+}
+
+// runTerminalAsks faz a pergunta de cada pedido de permissão do terminal. Com o sim, guarda a
+// permissão até o prazo; o resultado diz quem respondeu.
+func (a *Agent) runTerminalAsks(ctx context.Context, list []acceptedAsk) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		r := protocol.JobResult{Status: protocol.JobResultOK, FinishedAt: a.now().UTC()}
+		who, ok, err := a.TerminalAsk(ctx, j.p)
+		switch {
+		case err != nil:
+			r.Status, r.Detail = protocol.JobResultFailed, "a pergunta não foi feita: "+err.Error()
+		case !ok:
+			r.Status, r.Detail = protocol.JobResultFailed, "não permitido por "+askWho(who)+" (recusou ou não respondeu)"
+		case !j.p.Until.After(a.now()):
+			r.Status, r.Detail = protocol.JobResultFailed, "permitido por "+askWho(who)+", mas o prazo já passou"
+		default:
+			a.consentMu.Lock()
+			if a.consents == nil {
+				a.consents = map[string]time.Time{}
+			}
+			for k, until := range a.consents { // as vencidas saem
+				if !until.After(a.now()) {
+					delete(a.consents, k)
+				}
+			}
+			a.consents[j.p.Session] = j.p.Until
+			a.consentMu.Unlock()
+			r.Detail = "permitido por " + askWho(who) + " até " + j.p.Until.UTC().Format(time.RFC3339)
+		}
+		r.FinishedAt = a.now().UTC()
+		a.Logger.Warn("pedido do suporte para rodar comandos", "job_id", j.id, "por", j.p.By, "resultado", r.Detail)
+		out = append(out, PendingJobResult{ID: j.id, Result: r})
+	}
+	return out
+}
+
+// consentValid: a permissão foi dada nesta máquina e ainda vale.
+func (a *Agent) consentValid(session string) bool {
+	a.consentMu.Lock()
+	defer a.consentMu.Unlock()
+	until, ok := a.consents[session]
+	return ok && until.After(a.now())
+}
+
+func askWho(who string) string {
+	if strings.TrimSpace(who) == "" {
+		return "quem está na máquina"
+	}
+	return who
+}
+
+// terminalAskRefusal: por que o pedido de permissão é recusado ("" = aceito).
+func (a *Agent) terminalAskRefusal(p jobs.TerminalAskParams) string {
+	if a.TerminalAsk == nil || a.Command == nil {
+		return "este agente não pergunta ao usuário pelo terminal (só o do Windows, com o terminal ligado)"
+	}
+	if err := p.CheckWindow(a.now()); err != nil {
+		return err.Error()
+	}
+	return ""
 }

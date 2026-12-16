@@ -11,7 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/selfservice"
 	"github.com/tasantiago/patchd/internal/store"
@@ -80,15 +82,19 @@ type tgCodeTries struct {
 }
 
 type tgState struct {
-	mu     sync.Mutex
-	tokens map[string]tgAction
-	waits  map[int64]tgWait // pelo ID do Telegram
-	codes  map[int64]tgCodeTries
+	// kick acorda a passada dos resultados (um job pedido pelo robô terminou); resultsMu faz
+	// uma passada por vez (o resultado não sai duas vezes).
+	kick      chan struct{}
+	resultsMu sync.Mutex
+	mu        sync.Mutex
+	tokens    map[string]tgAction
+	waits     map[int64]tgWait // pelo ID do Telegram
+	codes     map[int64]tgCodeTries
 }
 
 func (a *api) tgStateNow() *tgState {
 	a.tgOnce.Do(func() {
-		a.tgs = &tgState{tokens: map[string]tgAction{}, waits: map[int64]tgWait{}, codes: map[int64]tgCodeTries{}}
+		a.tgs = &tgState{tokens: map[string]tgAction{}, waits: map[int64]tgWait{}, codes: map[int64]tgCodeTries{}, kick: make(chan struct{}, 1)}
 	})
 	return a.tgs
 }
@@ -136,6 +142,9 @@ const tgHelp = `Robô de aprovação do patchd.
 /pendencias  o que espera aprovação (correções, terceiros e pedidos), com os botões
 /maquina X   a máquina pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e "Buscar atualizações agora"
 /desvincular desfaz o vínculo deste Telegram
+/ps X        no terminal aberto pelo /maquina (com a permissão de quem está na máquina): roda X no PowerShell
+/cmd X       o mesmo, no cmd
+/fim         encerra o terminal
 /cancelar    desiste da aprovação (ou da recusa) em andamento
 /ajuda       esta mensagem
 
@@ -152,15 +161,28 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 	var offset int64
 	var lastAlert, lastResults time.Time
 	connected := false
+	// O resultado de um job pedido pelo robô sai assim que o agente responde (a saída do
+	// terminal, a permissão): o servidor acorda esta passada (tgKickResults).
+	kctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		st := a.tgStateNow()
+		for {
+			select {
+			case <-kctx.Done():
+				return
+			case <-st.kick:
+				a.tgResultsPass(kctx, c)
+			}
+		}
+	}()
 	for ctx.Err() == nil {
 		if a.tg.Client() != c {
 			return nil
 		}
 		if a.now().Sub(lastResults) >= tgResultsEvery {
 			lastResults = a.now()
-			if err := a.tgJobResults(ctx, c); err != nil && ctx.Err() == nil {
-				a.logger.Warn("Telegram: os resultados dos jobs falharam; tento de novo na próxima passada", "error", err)
-			}
+			a.tgResultsPass(ctx, c)
 		}
 		if chat := a.tg.Chat(); chat != "" && a.now().Sub(lastAlert) >= tgAlertEvery {
 			lastAlert = a.now()
@@ -187,6 +209,25 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// tgResultsPass: uma passada dos resultados, uma por vez.
+func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
+	st := a.tgStateNow()
+	st.resultsMu.Lock()
+	defer st.resultsMu.Unlock()
+	if err := a.tgJobResults(ctx, c); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: os resultados dos jobs falharam; tento de novo na próxima passada", "error", err)
+	}
+}
+
+// tgKickResults acorda a passada dos resultados (sem robô neste servidor, não faz nada além
+// de deixar o sinal; a passada de 1 minuto do robô de outro servidor manda).
+func (a *api) tgKickResults() {
+	select {
+	case a.tgStateNow().kick <- struct{}{}:
+	default:
+	}
 }
 
 // tgHandle atende uma novidade. Erros do Telegram vão para o log; nada para o laço.
@@ -287,6 +328,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/ps" || cmd == "/powershell":
+		a.tgTermCommand(ctx, c, m, jobs.ShellPowerShell, arg)
+	case cmd == "/cmd":
+		a.tgTermCommand(ctx, c, m, jobs.ShellCmd, arg)
+	case cmd == "/fim":
+		a.tgTermEnd(ctx, c, m)
 	case cmd == "/pendencias" || cmd == "/pendências":
 		l, refusal, err := a.tgAccount(ctx, from.ID)
 		if err != nil || refusal != "" {
@@ -396,6 +443,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgRebootMenu:
 			a.tgRebootMenuSend(ctx, c, q.From.ID, act.A)
 			return
+		case tgTermMenu:
+			a.tgTermStart(ctx, c, q.From.ID, q.From.ID, act.A)
+			return
 		}
 		if act.Kind != tgShow {
 			return
@@ -411,7 +461,7 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			a.tgSendMachine(ctx, c, q.From.ID, e)
 		}
 	case "a":
-		if act.Kind == tgShow || act.Kind == tgInstallMenu || act.Kind == tgScriptMenu || act.Kind == tgRebootMenu {
+		if act.Kind == tgShow || act.Kind == tgInstallMenu || act.Kind == tgScriptMenu || act.Kind == tgRebootMenu || act.Kind == tgTermMenu || act.Kind == tgTermAsk {
 			answer("")
 			return
 		}
@@ -469,7 +519,7 @@ func tgNothing(act tgAction) string {
 	switch act.Kind {
 	case tgRefuseRequest:
 		return "Nada foi recusado"
-	case tgRescan, tgInstall, tgScript, tgReboot:
+	case tgRescan, tgInstall, tgScript, tgReboot, tgTermAsk:
 		return "Nada foi pedido"
 	}
 	return "Nada foi aprovado"
@@ -485,6 +535,10 @@ func (a *api) tgNote(ctx context.Context, c *telegram.Client, m telegram.Message
 		st.mu.Unlock()
 		return false
 	}
+	what, verb, minLen, maxLen := "Motivo da recusa", "recusar", 1, selfservice.MaxNote
+	if w.Action.Kind == tgTermAsk {
+		what, verb, minLen, maxLen = "Motivo", "pedir", minTerminalReason, maxTerminalReason
+	}
 	note := strings.TrimSpace(text)
 	if tgDigits.MatchString(note) {
 		// Parece o código do autenticador mandado cedo: apaga e pede o motivo em palavras.
@@ -493,19 +547,24 @@ func (a *api) tgNote(ctx context.Context, c *telegram.Client, m telegram.Message
 			a.logger.Warn("Telegram: a mensagem do código não foi apagada; apague-a no aplicativo", "error", err)
 		}
 		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nIsso parece o código do autenticador (a mensagem foi apagada). "+
-			"Escreva primeiro o motivo da recusa, em palavras; o código vem depois. /cancelar desiste.", nil)
+			"Escreva primeiro o motivo, em palavras; o código vem depois. /cancelar desiste.", nil)
 		return true
 	}
-	if r := []rune(note); len(r) > selfservice.MaxNote {
-		note = string(r[:selfservice.MaxNote])
+	if utf8.RuneCountInString(note) < minLen {
+		st.mu.Unlock()
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+fmt.Sprintf("\n\nO motivo tem de %d a %d caracteres; escreva de novo. /cancelar desiste.", minLen, maxLen), nil)
+		return true
+	}
+	if r := []rune(note); len(r) > maxLen {
+		note = string(r[:maxLen])
 	}
 	w.NeedNote = false
 	w.Action.Note = note
-	w.Action.Label += "\nMotivo da recusa: " + note
+	w.Action.Label += "\n" + what + ": " + note
 	w.Expires = now.Add(tgOTPWait)
 	st.waits[id] = w
 	st.mu.Unlock()
-	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEnvie o código de 6 dígitos do autenticador para recusar (a mensagem será apagada). /cancelar desiste.", nil)
+	a.tgEdit(ctx, c, w.ChatID, w.MsgID, w.Action.Label+"\n\nEnvie o código de 6 dígitos do autenticador para "+verb+" (a mensagem será apagada). /cancelar desiste.", nil)
 	return true
 }
 
@@ -644,6 +703,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
 		a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID)
 		return fmt.Sprintf("Aprovado por %s: job %d criado. Aviso aqui quando terminar.", l.Username, res.Job.ID)
+	}
+	if act.Kind == tgTermAsk {
+		return a.tgTermAskExecute(ctx, l, act)
 	}
 	if act.Kind == tgPatchBatch {
 		return a.tgPatchBatchExecute(ctx, l, act)

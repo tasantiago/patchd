@@ -210,6 +210,10 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 		kb = append(kb, []telegram.Button{{Text: "Executar correção (script)", Data: "m:" + tok}})
 		tok = st.put(tgAction{Kind: tgRebootMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: "Reiniciar com aviso", Data: "m:" + tok}})
+		if why, err := a.tgTerminalRefusal(ctx, e.ID); err == nil && why == "" {
+			tok = st.put(tgAction{Kind: tgTermMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			kb = append(kb, []telegram.Button{{Text: "Terminal (pede permissão ao usuário)", Data: "m:" + tok}})
+		}
 	}
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
 }

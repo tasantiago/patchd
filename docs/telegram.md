@@ -78,6 +78,9 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell
+/cmd X        o mesmo, no cmd
+/fim          encerra o terminal
 /cancelar     desiste da aprovação (ou da recusa) em andamento
 /desvincular  desfaz o vínculo deste Telegram
 /ajuda        os comandos
@@ -175,6 +178,12 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   o agente confere de novo na hora). O robô mostra quantas sessões estavam ativas na última
   coleta e oferece aviso de 5 ou 15 min na tela do usuário; o reinício sai no fim do aviso.
   Um reinício em aberto por máquina.
+
+- **Terminal (pede permissão ao usuário)**: comandos PowerShell e cmd pelo robô, com a saída
+  aqui, **só depois de quem está na máquina clicar em Sim** na pergunta que aparece na tela.
+  Motivo e código do autenticador para pedir; 15 minutos de sessão; `/ps COMANDO`,
+  `/cmd COMANDO`, `/fim`. Só Windows por enquanto. Detalhes e travas em
+  [terminal.md](terminal.md#6-pelo-telegram-com-a-permissão-do-usuário).
 
 **O resultado no privado**: cada job pedido pelo robô (busca, instalação, correção, reinício e
 o pedido do autoatendimento aprovado) fica guardado; quando termina (concluído, falhou,

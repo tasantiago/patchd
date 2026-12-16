@@ -130,6 +130,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"bios.senha.revelar", "Senha da BIOS revelada"},
 	{"bios.senha.gravar", "Gravação da senha da BIOS pedida"},
 	{"bios.senha.resolver", "Senha da BIOS incerta resolvida"},
+	{"terminal.pedir", "Terminal: pedido pelo Telegram (a pessoa da máquina decide)"},
+	{"terminal.negado", "Terminal: pedido pelo Telegram não permitido"},
 	{"terminal.abrir", "Terminal: sessão aberta (com o motivo)"},
 	{"terminal.comando", "Terminal: comando enviado"},
 	{"terminal.fechar", "Terminal: sessão fechada"},
