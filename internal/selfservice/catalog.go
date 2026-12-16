@@ -43,6 +43,8 @@ type Item struct {
 	Category string
 	// PerUser: instala só no perfil de quem pede (thirdparty.App.PerUser).
 	PerUser bool
+	// Mac: o item é da loja do Mac (o job é o Installomator, MacCatalog).
+	Mac bool
 }
 
 // StoreCategory: a categoria da oferta na loja, ou a padrão do programa.

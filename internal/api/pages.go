@@ -1013,7 +1013,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form method="post" action="/painel/configuracao/autoatendimento">
 <div class="tabela"><table><thead><tr><th aria-label="marcar para o lote"></th><th>Programa</th><th>Aprovada mais nova</th><th>Atualizar</th><th>Instalar</th><th>Aprovação da TI</th><th>Grupos do AD</th><th>Categoria na loja</th><th>Última mudança</th></tr></thead>
 <tbody>{{$cats := .Categories}}{{range .Rows}}<tr{{if .Problem}} class="ss-erro"{{end}}><td><input type="checkbox" name="sel" value="{{.AppID}}" aria-label="marcar {{.Name}} para o lote" {{if .Selected}}checked{{end}}><input type="hidden" name="apps" value="{{.AppID}}"></td>
-<td>{{.Name}} <span class="muted"><code>{{.AppID}}</code></span></td><td><code>{{.Approved}}</code></td>
+<td>{{.Name}} <span class="muted"><code>{{.AppID}}</code> · {{.Systems}}</span></td><td><code>{{.Approved}}</code></td>
 <td><input type="checkbox" name="atualizar.{{.AppID}}" value="1" aria-label="atualizar {{.Name}}" {{if .CanUpdate}}checked{{end}}></td>
 <td><input type="checkbox" name="instalar.{{.AppID}}" value="1" aria-label="instalar {{.Name}}" {{if .CanInstall}}checked{{end}}></td>
 <td><input type="checkbox" name="aprovacao.{{.AppID}}" value="1" aria-label="aprovação da TI para {{.Name}}" {{if .NeedsApproval}}checked{{end}}></td>

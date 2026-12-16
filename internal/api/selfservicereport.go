@@ -207,7 +207,7 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 	}
 	appNames := map[string]string{}
 	if a.tpManifest != nil {
-		for _, rule := range a.tpManifest.For("windows") {
+		for _, rule := range a.offerRules() {
 			appNames[rule.ID] = rule.Name
 		}
 	}

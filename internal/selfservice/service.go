@@ -59,6 +59,11 @@ type Service struct {
 	// que as instala (nil: desligado, sem Windows ou sem busca). Quem monta é a API, pelo
 	// mesmo caminho do botão do painel: só KBs aprovados em Patch e pendentes na busca.
 	Windows func(ctx context.Context, machineID string) (*WindowsPlan, error)
+	// MacReady diz por que o Mac não instala pelo Installomator agora ("" = instala: o agente
+	// anuncia e o servidor tem o script conferido); MacScript, o script do job. nil: a loja do
+	// Mac fica vazia (docs/operacao.md, "Loja no Mac, pelo Installomator").
+	MacReady  func(ctx context.Context, machineID string) (string, error)
+	MacScript func() (*tpinstall.MacScript, string)
 }
 
 // WindowsPlan: o que a Central mostra e o job que instala.
@@ -263,9 +268,12 @@ func (s *Service) items(ctx context.Context, machineID string, u protocol.SelfSe
 	if err != nil {
 		return nil, err
 	}
+	if found && inv.OS.ID == "macos" {
+		return s.macItems(ctx, machineID, inv, u)
+	}
 	arch, ok := tpinstall.MachineArch(inv.OS.Arch)
 	if !found || inv.OS.ID != "windows" || !ok {
-		return nil, nil // sem inventário do Windows: loja vazia
+		return nil, nil // sem inventário do Windows ou do Mac: loja vazia
 	}
 	offers, err := s.Store.SelfServiceOffers(ctx)
 	if err != nil {
@@ -417,6 +425,9 @@ func (s *Service) Request(ctx context.Context, machineID string, req protocol.Se
 // params monta o job pelo mesmo caminho do painel: a decisão da máquina com os instaladores
 // aprovados, conferidos no cache.
 func (s *Service) params(ctx context.Context, machineID string, it Item, u protocol.SelfServiceUser) (jobs.ThirdPartyParams, string, error) {
+	if it.Mac {
+		return s.macParams(ctx, machineID, it)
+	}
 	pkgs, err := s.Store.ThirdPartyPackages(ctx)
 	if err != nil {
 		return jobs.ThirdPartyParams{}, "", err
