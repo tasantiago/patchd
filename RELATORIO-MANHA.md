@@ -38,6 +38,7 @@ relatórios das noites anteriores continuam abaixo, a partir de "Relatório da m
 | revisão | #71 | `678508d` | Mac, processo e serviço: 4 falhas |
 | revisão | #72 | `3243254` | Pastas compartilhadas no Linux/Mac: 7 pontos |
 | revisão | #73 | `bb26cc0` | Loja do Mac: 2 falhas |
+| revisão | #75 | `17347b6` | Mac, sentinela e desligar: 4 falhas (o desligar não devolvia o resultado) |
 
 Testes: as tarefas L1 a L7 passaram pela verificação completa local (gofmt, `go vet` em Linux, Windows e
 macOS, staticcheck inclusive com GOOS=windows, gosec e a suíte inteira com PostgreSQL) e pelo CI
@@ -50,7 +51,9 @@ do GitHub antes da mesclagem. Testes novos: `TestRoboTerminalNoLinux`, `TestSess
 `TestPastasCompartilhadasRevisao`, `TestPastasDoMacLigadoOuNao`, `TestLojaDoMacRevisao` e casos
 novos nos testes da remoção. As correções da revisão (#69 em diante) rodaram localmente só os
 testes, o vet e o staticcheck dos pacotes tocados (o disco encheu, veja abaixo); a suíte
-completa delas rodou no CI do GitHub, verde antes de cada mesclagem.
+completa delas rodou no CI do GitHub, verde antes de cada mesclagem. Depois que você liberou a
+limpeza do cache, rodei a **verificação completa local no `main` com tudo isso** (até a #74):
+aprovada; e a #75 passou por ela antes de subir.
 
 **Nada disso foi testado numa máquina Linux ou num Mac de verdade** (o ambiente é um contêiner
 Linux sem tela, sem apt de verdade e sem macOS). Os comandos e os formatos de saída vieram da
@@ -139,6 +142,11 @@ mais sérios:
   a simulação (#69).
 - **Mac:** comando morto pelo prazo virava "não existe"; serviço desinstalado podia sair
   "parado" (#71). Sem pasta compartilhada, a pergunta dava erro (#72).
+- **Mac, desligar (#75):** o `/sbin/shutdown` com hora marcada se desdobra, e o processo filho
+  segurava a saída que o agente lia: o agente ficava esperando até a máquina desligar, e o
+  resultado "desligando em 2 min" não chegava ao servidor. Na mesma PR, a sentinela do Mac
+  descartava para sempre a lista com um recibo ilegível e parava as medidas de desempenho
+  enquanto listava.
 - **Pastas compartilhadas:** alarmes falsos (`valid users` com convidado), aberturas perdidas
   (NFS para `0.0.0.0/0`, as usershares do gerenciador de arquivos) e o mesmo nome contado duas
   vezes no parque misto (#72).
@@ -154,8 +162,10 @@ Observações que ficaram como estão:
   staticcheck para o Mac.
 - Às 03:00 UTC o disco da sessão encheu (o cache de compilação do Go passou de 50 GB). O modo
   automático negou limpar o cache. Daí em diante rodei só os testes dos pacotes tocados, que
-  ainda cabiam, e deixei a suíte completa para o CI; no fim, nem isso coube. Para a próxima
-  noite: `go clean -cache` antes de começar (ou permitir que eu rode).
+  ainda cabiam, e deixei a suíte completa para o CI; no fim, nem isso coube. Às ~10:20 UTC
+  você liberou a limpeza (`go clean -cache`, 57 GB livres) e voltei à verificação completa.
+- O job do macOS no CI "cancelou" duas vezes (#69 e #75): era a fila sem executor do macOS
+  estourando o prazo de 15 min do job, não um teste travado; rodado de novo, passou em ~4 min.
 - Entre ~04:00 e 06:30 UTC o seu limite de uso parou a sessão; retomei de onde estava.
 
 ---
