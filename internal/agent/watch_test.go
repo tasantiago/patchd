@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -155,5 +156,64 @@ func TestSentinelaListaSoftwareSoQuandoOBancoMuda(t *testing.T) {
 	quinze(2)
 	if listas != 6 {
 		t.Fatalf("sem carimbo: %d listas, queria 6", listas)
+	}
+}
+
+// O Mac: a lista com erro mas não vazia vale (um recibo quebrado não deixa a lista de fora
+// para sempre); e a lista lenta roda em segundo plano, sem parar o minuto da sentinela, e o
+// resultado entra no minuto seguinte ao fim.
+func TestSentinelaNoMacListaParcialEEmSegundoPlano(t *testing.T) {
+	agora := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	carimbo, listas := "mac:1", 0
+	software := []protocol.Software{{Name: "Google Chrome", Version: "154"}}
+	liberar := make(chan struct{})
+	a := &Agent{Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		now: func() time.Time { return agora }, rand: func(n int64) int64 { return 0 },
+		Watch: &Watch{
+			Software: func(context.Context) ([]protocol.Software, error) {
+				<-liberar
+				listas++
+				return software, errors.New("pkgutil: recibo com.exemplo.quebrado ilegível")
+			},
+			SoftwareEvery: 15 * time.Minute,
+			SoftwareStamp: func() string { return carimbo },
+			SoftwareAsync: true,
+		}}
+	pronto := func() bool {
+		a.ws.mu.Lock()
+		defer a.ws.mu.Unlock()
+		return a.ws.swDone != nil
+	}
+	feito := make(chan struct{})
+	go func() {
+		a.watchOnceTick(context.Background()) // não espera a lista
+		close(feito)
+	}()
+	select {
+	case <-feito:
+	case <-time.After(5 * time.Second):
+		t.Fatal("o minuto da sentinela esperou a lista")
+	}
+	close(liberar)
+	for i := 0; !pronto(); i++ {
+		if i > 500 {
+			t.Fatal("a lista em segundo plano não terminou")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	agora = agora.Add(time.Minute)
+	a.watchOnceTick(context.Background())
+	a.ws.mu.Lock()
+	listada, gravado := a.ws.software != "", a.ws.swStamp
+	a.ws.mu.Unlock()
+	if !listada || gravado != "mac:1" || listas != 1 {
+		t.Fatalf("lista parcial: listada %v, carimbo %q, %d listas", listada, gravado, listas)
+	}
+	// Carimbo igual: não lista de novo.
+	agora = agora.Add(15 * time.Minute)
+	a.watchOnceTick(context.Background())
+	time.Sleep(50 * time.Millisecond)
+	if listas != 1 {
+		t.Fatalf("carimbo igual listou de novo: %d", listas)
 	}
 }

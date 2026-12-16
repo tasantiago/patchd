@@ -52,6 +52,10 @@ type Watch struct {
 	// SoftwareStamp: um carimbo barato do banco de pacotes (P4). Igual ao da última lista, a
 	// lista não é refeita (nada foi instalado). nil, ou "", lista sempre.
 	SoftwareStamp func() string
+	// SoftwareAsync: a lista roda fora do minuto da sentinela (no Mac, o system_profiler e o
+	// pkgutil levam de segundos a minutos): o resultado entra no primeiro minuto depois que
+	// terminar, e as medidas de desempenho não param enquanto isso.
+	SoftwareAsync bool
 }
 
 // watchState é o que a sentinela guarda entre um minuto e outro.
@@ -65,9 +69,27 @@ type watchState struct {
 	software string
 	swStamp  string // o carimbo da última lista (SoftwareStamp)
 	nextSW   time.Time
+	swBusy   bool      // a lista em segundo plano (SoftwareAsync) está rodando
+	swDone   *swResult // a lista em segundo plano que terminou, para o próximo minuto
 	pending  string    // o motivo esperando o check-in antecipado
 	dueAt    time.Time // a partir de quando ele pode sair
 	early    time.Time // o último check-in antecipado pela sentinela
+}
+
+// swResult: uma lista de software pronta (a impressão e o carimbo de quando foi feita).
+type swResult struct{ print, stamp string }
+
+// listSoftware: a impressão da lista. Uma lista com erro mas não vazia vale (no Mac, um recibo
+// quebrado do pkgutil não pode deixar a lista inteira de fora para sempre); vazia com erro, não.
+func (a *Agent) listSoftware(ctx context.Context, w *Watch) (string, bool) {
+	list, err := w.Software(ctx)
+	if err != nil && len(list) == 0 {
+		return "", false
+	}
+	if err != nil {
+		a.Logger.Debug("lista de software parcial na sentinela", "error", err, "itens", len(list))
+	}
+	return softwarePrint(list), true
 }
 
 func (a *Agent) watchInit() {
@@ -119,10 +141,30 @@ func (a *Agent) watchOnceTick(ctx context.Context) {
 		stamp = w.SoftwareStamp()
 	}
 	if swDue && (stamp == "" || stamp != lastStamp || !listed) {
-		if list, err := w.Software(ctx); err == nil {
-			sw = softwarePrint(list)
-		} else {
-			stamp = "" // a lista falhou: a próxima vez lista de novo
+		switch {
+		case w.SoftwareAsync:
+			ws.mu.Lock()
+			start := !ws.swBusy
+			ws.swBusy = true
+			ws.mu.Unlock()
+			if start {
+				go func(stamp string) {
+					print, ok := a.listSoftware(ctx, w)
+					ws.mu.Lock()
+					defer ws.mu.Unlock()
+					ws.swBusy = false
+					if ok {
+						ws.swDone = &swResult{print: print, stamp: stamp}
+					}
+				}(stamp)
+			}
+			stamp = ""
+		default:
+			if print, ok := a.listSoftware(ctx, w); ok {
+				sw = print
+			} else {
+				stamp = "" // a lista falhou: a próxima vez lista de novo
+			}
 		}
 	}
 
@@ -147,15 +189,22 @@ func (a *Agent) watchOnceTick(ctx context.Context) {
 		}
 		ws.users, ws.net = orEmpty(users), orEmpty(net)
 	}
+	apply := func(sw, stamp string) {
+		ws.swStamp = stamp
+		if ws.software != "" && sw != ws.software {
+			ws.note(ReasonSoftware, now, a.rand)
+		}
+		ws.software = sw
+	}
 	if swDue {
 		ws.nextSW = now.Add(every)
 		if sw != "" {
-			ws.swStamp = stamp
-			if ws.software != "" && sw != ws.software {
-				ws.note(ReasonSoftware, now, a.rand)
-			}
-			ws.software = sw
+			apply(sw, stamp)
 		}
+	}
+	if r := ws.swDone; r != nil {
+		ws.swDone = nil
+		apply(r.print, r.stamp)
 	}
 	if ws.pending != "" && !now.Before(ws.dueAt) && (ws.early.IsZero() || now.Sub(ws.early) >= earlyGap) {
 		ws.early = now

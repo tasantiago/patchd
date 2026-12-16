@@ -19,6 +19,6 @@ func newAbortRestart(platform.Runner) func(ctx context.Context) error { return n
 
 // newShutdown: o desligar do job desligar (desligar_mac.go). O agente só chama sem ninguém
 // conectado (who e o dono do /dev/console).
-func newShutdown(run platform.Runner) func(ctx context.Context, jobID int64) error {
-	return macShutdown(run)
+func newShutdown(platform.Runner) func(ctx context.Context, jobID int64) error {
+	return macShutdown(startDetached)
 }
