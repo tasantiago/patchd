@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Consulta ao banco do dpkg: formato definido pelo agente, campos separados por TAB.
@@ -12,14 +14,14 @@ import (
 const (
 	dpkgQueryPath = "/usr/bin/dpkg-query"
 	dpkgFormat    = "${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n"
-	dpkgSource    = "/var/lib/dpkg/status (dpkg-query)"
+	dpkgSource    = protocol.SourceDpkg
 )
 
 // Consulta ao rpmdb. Campos ausentes aparecem como "(none)".
 const (
 	rpmPath   = "/usr/bin/rpm"
 	rpmFormat = "%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{INSTALLTIME}\t%{VENDOR}\n"
-	rpmSource = "rpmdb (rpm -qa)"
+	rpmSource = protocol.SourceRPM
 	rpmNone   = "(none)"
 )
 

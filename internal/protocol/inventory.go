@@ -62,6 +62,15 @@ const (
 	UninstallMSI   = "msi"   // msiexec /x com o ProductCode
 	UninstallQuiet = "quiet" // o QuietUninstallString que o instalador registrou
 	UninstallInno  = "inno"  // o desinstalador do Inno Setup (/VERYSILENT)
+	// UninstallPackage (Linux): o pacote sai pelo gerenciador da distribuição (apt-get remove
+	// ou rpm -e), só se nada mais sair junto. Não vem do agente: o servidor escolhe pela origem.
+	UninstallPackage = "pacote"
+)
+
+// As origens dos pacotes do Linux no inventário (internal/inventory).
+const (
+	SourceDpkg = "/var/lib/dpkg/status (dpkg-query)"
+	SourceRPM  = "rpmdb (rpm -qa)"
 )
 
 // Hardware descreve a máquina física ou virtual. Valores crus da fonte: seriais

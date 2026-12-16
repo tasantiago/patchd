@@ -17,8 +17,9 @@ import (
 )
 
 // Remover um programa (Inventário › Programas instalados e a aba Software da máquina): o job
-// desinstalar, só no Windows, para instalações de máquina com desinstalação silenciosa
-// registrada (msi, quiet ou inno). O formulário diz só o nome e a chave; a entrada (método,
+// desinstalar, no Windows para instalações de máquina com desinstalação silenciosa registrada
+// (msi, quiet ou inno), e no Linux para o pacote do dpkg ou do rpm (método pacote: o agente
+// só remove se nada mais sair junto). O formulário diz só o nome e a chave; a entrada (método,
 // ProductCode) sai do inventário atual da máquina, no servidor, e o agente confere o nome de
 // novo antes de executar.
 
@@ -109,7 +110,7 @@ func (a *api) removeSoftwareAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	var entry *protocol.Software
-	if found && inv.OS.Family == "windows" {
+	if found && (inv.OS.Family == "windows" || inv.OS.Family == "linux") {
 		for i := range inv.Software {
 			if strings.TrimSpace(inv.Software[i].Name) == name && inv.Software[i].Source == key {
 				entry = &inv.Software[i]

@@ -255,3 +255,45 @@ func TestCampanhaDeRemocaoPeloPainel(t *testing.T) {
 		t.Errorf("corrigir: %s", l)
 	}
 }
+
+// No Linux: o pacote sai pelo método pacote (só ele; o agente confere as dependências); os
+// protegidos (kernel, sudo) não têm o botão e o pedido forjado é recusado.
+func TestRemoverPacoteDoLinuxPeloPainel(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	ctx := context.Background()
+	const id = "60ef97e4-0001"
+	_ = st.SetMachineCapabilities(ctx, id, []string{protocol.CapabilityJobs, protocol.CapabilityUninstall})
+	_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "l",
+		OS: protocol.OSInfo{Family: "linux", ID: "ubuntu", Name: "Ubuntu", Arch: "amd64", Hostname: "srv-teste"},
+		Software: []protocol.Software{
+			{Name: "vlc", Version: "3.0.21-1", Scope: "machine", Source: protocol.SourceDpkg},
+			{Name: "sudo", Version: "1.9.15", Scope: "machine", Source: protocol.SourceDpkg},
+			{Name: "linux-image-6.8.0-31-generic", Version: "6.8.0-31.31", Scope: "machine", Source: protocol.SourceDpkg},
+		}})
+	b := pagina(h, "GET", "/painel/maquinas/"+id+"?aba=software", sessaoAdmin, nil).Body.String()
+	if !strings.Contains(b, "Remover vlc") || strings.Contains(b, "Remover sudo") || strings.Contains(b, "Remover linux-image") {
+		t.Errorf("botões:\n%s", b)
+	}
+	remover := func(nome string) string {
+		return local(pagina(h, "POST", "/painel/maquinas/"+id+"/software/remover", sessaoAdmin, url.Values{"nome": {nome}, "chave": {protocol.SourceDpkg}}))
+	}
+	if l := remover("sudo"); !strings.Contains(l, "erro=remover") || !strings.Contains(l, "parte+do+sistema") {
+		t.Errorf("sudo: %s", l)
+	}
+	l := remover("vlc")
+	if !strings.Contains(l, "criado=1&job=") {
+		t.Fatalf("vlc: %s", l)
+	}
+	n, _ := strconv.ParseInt(l[strings.LastIndex(l, "job=")+4:], 10, 64)
+	job, _, _ := st.JobForMachine(ctx, id, n)
+	var payload jobs.Job
+	_ = json.Unmarshal([]byte(job.Payload), &payload)
+	p, err := jobs.ParseUninstallParams(payload.Params)
+	if err != nil || p.Method != protocol.UninstallPackage || p.Name != "vlc" || p.Key != protocol.SourceDpkg || p.Version != "3.0.21-1" {
+		t.Fatalf("job: %+v %v", p, err)
+	}
+	if ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "programa.remover"}); len(ev) != 1 || !strings.Contains(ev[0].Detail, "vlc 3.0.21-1 · pacote") {
+		t.Errorf("auditoria: %+v", ev)
+	}
+}

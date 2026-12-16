@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // O pedido de permissão do terminal pelo Telegram e a permissão no comando.
@@ -64,5 +66,36 @@ func TestParametrosDaPerguntaDoTerminal(t *testing.T) {
 	raw, _ = json.Marshal(c)
 	if strings.Contains(string(raw), "consent") {
 		t.Errorf("o comando do painel mudou de formato: %s", raw)
+	}
+}
+
+// A remoção de pacote do Linux: o método pacote sai da origem do inventário; os protegidos e
+// as instalações de usuário não; a regularização do Windows não aceita o método pacote.
+func TestRemocaoDePacoteDoLinux(t *testing.T) {
+	p, err := UninstallParamsFor(protocol.Software{Name: "vlc", Version: "3.0.21-1", Scope: "machine", Source: protocol.SourceDpkg})
+	if err != nil || p.Method != protocol.UninstallPackage || p.Key != protocol.SourceDpkg || p.Name != "vlc" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if p, err := UninstallParamsFor(protocol.Software{Name: "gimp", Scope: "machine", Source: protocol.SourceRPM}); err != nil || p.Method != protocol.UninstallPackage {
+		t.Errorf("rpm: %+v %v", p, err)
+	}
+	for _, nome := range []string{"linux-image-6.8.0-31-generic", "systemd", "sudo", "openssh-server", "kernel-core", "patchd-agent", "libc6"} {
+		if _, err := UninstallParamsFor(protocol.Software{Name: nome, Scope: "machine", Source: protocol.SourceDpkg}); err == nil {
+			t.Errorf("%s: aceitou", nome)
+		}
+	}
+	for nome, e := range map[string]ReplaceEntry{
+		"origem estranha": {Name: "vlc", Key: "pkgutil", Method: protocol.UninstallPackage},
+		"nome com hífen":  {Name: "-rf", Key: protocol.SourceDpkg, Method: protocol.UninstallPackage},
+		"nome com espaço": {Name: "vlc x", Key: protocol.SourceDpkg, Method: protocol.UninstallPackage},
+		"com productcode": {Name: "vlc", Key: protocol.SourceDpkg, Method: protocol.UninstallPackage, ProductCode: "{12345678-1234-1234-1234-123456789012}"},
+	} {
+		if err := (UninstallParams{ReplaceEntry: e}).Validate(); err == nil {
+			t.Errorf("%s: aceitou", nome)
+		}
+	}
+	// A regularização (terceiros, Windows) não remove pacote.
+	if err := (ReplaceEntry{Name: "vlc", Key: protocol.SourceDpkg, Method: protocol.UninstallPackage}).Validate(); err == nil {
+		t.Error("a regularização aceitou o método pacote")
 	}
 }
