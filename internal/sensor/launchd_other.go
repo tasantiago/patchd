@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -23,13 +24,15 @@ func execMacRun(ctx context.Context, name string, args ...string) ([]byte, int, 
 	defer cancel()
 	out, err := exec.CommandContext(ctx, name, args...).Output() // #nosec G204 -- caminhos fixos; o rótulo é conferido (jobs.QueryParams)
 	var ee *exec.ExitError
-	if errors.As(err, &ee) {
+	// O morto pelo prazo também é ExitError, com código -1: esse é erro, não resposta.
+	if errors.As(err, &ee) && ctx.Err() == nil && ee.ExitCode() >= 0 {
 		return out, ee.ExitCode(), nil
 	}
 	return out, 0, err
 }
 
-// psNames lê o "ps -axww -o comm=" do macOS: o caminho do executável de cada processo; fica o
+// psNames lê o "ps -axww -o comm=" do macOS: o comando de cada processo (o caminho com que foi
+// iniciado, o argv[0]: um programa que se apresenta com outro nome aparece com ele); fica o
 // nome (o de "/Applications/Firefox.app/Contents/MacOS/firefox" é "firefox"), sem o "-" do
 // shell de login.
 func psNames(out []byte) []Process {
@@ -62,14 +65,17 @@ func macProcesses(run macRun) func() ([]Process, error) {
 	}
 }
 
-// launchdState lê o "state = ..." do launchctl print.
+// launchdState lê o "state = ..." do próprio serviço no launchctl print: só no primeiro nível
+// do bloco ("system/rótulo = {"); os blocos de dentro (endpoints, sockets, eventos) têm o seu.
 func launchdState(out []byte) string {
 	sc := bufio.NewScanner(bytes.NewReader(out))
+	depth := 0
 	for sc.Scan() {
-		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), " = ")
-		if ok && k == "state" {
+		line := strings.TrimSpace(sc.Text())
+		if k, v, ok := strings.Cut(line, " = "); ok && k == "state" && depth == 1 {
 			return strings.TrimSpace(v)
 		}
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
 	}
 	return ""
 }
@@ -91,12 +97,16 @@ func launchdDisabled(out []byte, label string) (disabled, known bool) {
 
 // launchdService: o estado do serviço do launchd no domínio do sistema (o rótulo, como
 // com.openssh.sshd). O desativado não carrega (o print não o acha); a lista dos desativados
-// separa o desativado do que não existe.
+// separa o desativado do que não existe. Essa lista guarda também o rótulo de um serviço já
+// desinstalado: por isso o não carregado sai como "não carregado", não como "parado".
 func launchdService(run macRun) func(ctx context.Context, label string) (string, string, bool, error) {
 	return func(ctx context.Context, label string) (state, start string, found bool, err error) {
-		dis, _, err := run(ctx, "/bin/launchctl", "print-disabled", "system")
-		if err != nil {
+		dis, code, err := run(ctx, "/bin/launchctl", "print-disabled", "system")
+		switch {
+		case err != nil:
 			return "", "", false, err
+		case code != 0:
+			return "", "", false, fmt.Errorf("launchctl print-disabled saiu com %d", code)
 		}
 		disabled, known := launchdDisabled(dis, label)
 		start = "habilitado"
@@ -107,10 +117,10 @@ func launchdService(run macRun) func(ctx context.Context, label string) (string,
 		switch {
 		case err != nil:
 			return "", "", false, err
-		case code != 0 && known:
-			return "parado", start, true, nil // na lista, mas não carregado
+		case code != 0 && known && disabled:
+			return "não carregado", start, true, nil // desativado (ou desinstalado depois de desativado)
 		case code != 0:
-			return "", "", false, nil // 113: não há esse serviço
+			return "", "", false, nil // 113: não há esse serviço carregado nem desativado
 		}
 		raw := launchdState(out)
 		state = map[string]string{"running": "rodando", "not running": "parado", "waiting": "aguardando",
