@@ -19,11 +19,14 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// For monta os sensores do Linux e do macOS (sem registro; serviço só com systemd).
+// For monta os sensores do Linux e do macOS (sem registro; serviço pelo systemd no Linux e pelo
+// launchd no Mac).
 func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensors {
 	s := Sensors{Software: software, Profiles: profiles, OS: runtime.GOOS}
 	if runtime.GOOS == "darwin" {
 		s.UnixShares = darwinShares
+		s.Processes = macProcesses(execMacRun)
+		s.Service = launchdService(execMacRun)
 	}
 	if runtime.GOOS == "linux" {
 		s.Processes = procProcesses
