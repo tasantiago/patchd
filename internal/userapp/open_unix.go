@@ -8,15 +8,26 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
 
 // O pedido de abrir a página entre execuções (o item do menu de aplicativos, o "-abrir"): um
-// socket local na pasta de configuração do usuário (0700, a mesma da trava de instância). A
-// mensagem só pede para mostrar a página; quem não é o usuário nem chega à pasta.
+// socket local numa pasta privada do usuário (openSocketPath), com permissão 0600. A mensagem
+// só pede para mostrar a página.
 
+// openSocketPath: no Linux, o XDG_RUNTIME_DIR da sessão (/run/user/UID, 0700); no Mac, o
+// TMPDIR do usuário (/var/folders/..., privado). Os dois têm caminho curto: o endereço do
+// socket tem limite (104 bytes no Mac, 108 no Linux). Sem eles, a pasta de configuração.
 func openSocketPath() (string, error) {
+	env := "XDG_RUNTIME_DIR"
+	if runtime.GOOS == "darwin" {
+		env = "TMPDIR"
+	}
+	if d := os.Getenv(env); filepath.IsAbs(d) {
+		return filepath.Join(d, "patchd-user-app.sock"), nil
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err

@@ -619,7 +619,7 @@ versão. Para a equipe de segurança:
   e abre a página no navegador do usuário (`xdg-open`; `open` no Mac). No Linux, o serviço põe
   a Central no **menu de aplicativos**, com o nome do painel e o ícone do escudo
   (`/usr/share/applications/patchd-central.desktop`): o item abre a página, ou pede à Central
-  já aberta que abra (um socket na pasta de configuração do usuário). Sem lugar para o ícone,
+  já aberta que abra (um socket na pasta privada da sessão). Sem lugar para o ícone,
   os avisos (atualização nova, pedido concluído, a "Minha Proteção") vão para as notificações
   do sistema (`notify-send` no Linux; a Central de Notificações no Mac).
 

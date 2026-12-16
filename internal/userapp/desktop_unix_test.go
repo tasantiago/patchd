@@ -4,6 +4,8 @@ package userapp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -14,15 +16,26 @@ import (
 
 // O pedido de abrir da segunda execução chega à primeira pelo socket local.
 func TestPedidoDeAbrirNoUnix(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir) // Linux
-	t.Setenv("HOME", dir)            // Mac (Library/Application Support)
+	// Um caminho curto, como o /run/user/UID e o TMPDIR de verdade (o do teste no Mac passaria
+	// do limite do endereço do socket).
+	dir, err := os.MkdirTemp("/tmp", "pa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("XDG_RUNTIME_DIR", dir) // Linux
+	t.Setenv("TMPDIR", dir)          // Mac
 	if RequestOpen(300 * time.Millisecond) {
 		t.Fatal("sem Central aberta, o pedido não tem quem atenda")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch, err := OpenRequests(ctx)
+	if err == nil {
+		if p, _ := openSocketPath(); filepath.Dir(p) != dir {
+			t.Errorf("socket fora da pasta da sessão: %s", p)
+		}
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
