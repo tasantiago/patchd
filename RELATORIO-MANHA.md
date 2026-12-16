@@ -1,3 +1,79 @@
+# Tarde de 16/12/2026: o Shield no Linux e no Mac (a bandeja e o ranking)
+
+Sua pergunta: o Shield foi implantado nos agentes Linux e Mac, com o ícone na bandeja e a
+exibição do ranking? **Não estava**: o servidor já calculava a pontuação dessas máquinas e as
+punha no ranking, mas a pessoa na máquina não via nada — o ícone só existia no Windows, e a
+Central (onde ficam a "Minha Proteção" e o ranking do prédio, do andar e da sala) rodava sem
+forma de ser aberta. E nenhum Mac chegava a 100%. Agora:
+
+| | Windows | Linux | Mac |
+|---|---|---|---|
+| Ícone (escudo) | bandeja | **bandeja** (StatusNotifierItem) | **barra de menus** |
+| Abrir a Central (Minha Proteção, ranking) | clique no ícone, atalho | **clique no ícone, menu de aplicativos** | **menu do ícone** |
+| Estado da proteção ao passar o mouse | sim | **sim** | **sim** |
+| Avisos (atualização, pedido, Minha Proteção) | balão | **notificação (clique abre a aba)** | **Central de Notificações** |
+| Selo e 100% | sim | sim | **sim** (o reinício pendente "não se aplica") |
+
+| PR | Commit | O que mudou |
+|---|---|---|
+| #77 | `9b76dd5` | Shield: no Mac, o critério de reinício pendente não se aplica (o macOS não informa) |
+| #78 | `b021e13` | Central no Linux e no Mac: abre a página no navegador, "abrir" entre execuções, menu de aplicativos do Linux, avisos nas notificações |
+| #79 | `e23ec5f` | Ícone na bandeja do Linux (D-Bus; dependência nova `godbus/dbus/v5`, Go puro) |
+| #80 | `bc0c4b5` | Ícone na barra de menus do Mac (sem cgo: auxiliar em JavaScript for Automation) |
+
+Todas passaram pela verificação completa local e pelo CI. O ícone do Linux foi testado contra
+um barramento D-Bus de verdade (com um painel e um servidor de notificações falsos); o do Mac,
+com um auxiliar falso e o `node` conferindo a sintaxe do script. **Nada foi visto numa tela de
+verdade**: falta o seu teste.
+
+## Para testar no Mac
+
+1. Atualize o servidor e publique o agente novo (`./deploy/agente.sh`); espere o Mac se
+   atualizar e faça um novo logon (ou `launchctl kickstart -k gui/$(id -u)/com.patchd.standardization`).
+2. **Barra de menus:** deve aparecer o escudo com o visto. O menu tem "Abrir <nome da Central>"
+   e "Fechar este ícone".
+3. **Abrir:** abre a Central no navegador; com o Shield ligado, a primeira aba é a "Minha
+   Proteção", com a pontuação, o que falta e o ranking.
+4. **Passar o mouse:** o estado da proteção (a primeira conferência é ~3 min depois do logon).
+5. **Selo:** um Mac em dia deve chegar a 100% (antes parava no reinício "desconhecido").
+6. **Fechar este ícone:** some e não volta até o próximo logon.
+7. Se o ícone não aparecer: abra o Terminal na sessão e rode `/caminho/do/patchd-agent app`
+   (o caminho está em `/Library/LaunchAgents/com.patchd.standardization.plist`); o erro do
+   auxiliar aparece ali. Me mande a saída. Sem o ícone em 15 s, a Central segue sem ele (os
+   avisos continuam na Central de Notificações).
+
+## Para testar no Linux
+
+1. Mesmo caminho (agente novo, novo logon).
+2. KDE, XFCE, Cinnamon ou Ubuntu: o escudo na bandeja; clique abre a página; botão direito,
+   o menu. No GNOME puro, só com a extensão AppIndicator; sem ela, use "Central de Software"
+   no menu de aplicativos.
+3. Avisos: a notificação do sistema; o clique nela abre a aba do aviso.
+
+## Decisões
+
+1. **Mac sem cgo.** O build do agente do Mac continua com `CGO_ENABLED=0` (cruzado a partir do
+   Linux). O ícone é um processo auxiliar do próprio macOS (`osascript -l JavaScript`), que a
+   Central abre e fecha. Se ele não funcionar no seu Mac, a alternativa é cgo (mudaria o build).
+2. **No Mac, o clique no ícone abre o menu** (o padrão da barra de menus), não a página direto
+   como no Windows; o primeiro item é "Abrir".
+3. **"Fechar este ícone" no Mac vale até o próximo logon**: o LaunchAgent passou a reabrir a
+   Central só quando ela cai.
+4. **Dependência nova no Linux:** `github.com/godbus/dbus/v5` (BSD-2, Go puro). O
+   `govulncheck` dela não roda neste ambiente (rede); a análise do CI passou.
+
+## O que o CI pegou no caminho
+
+- No macOS, o caminho do socket do "abrir" passava do limite de 104 bytes (corrigido antes de
+  mesclar a #78: o socket fica no `TMPDIR` no Mac e no `XDG_RUNTIME_DIR` no Linux).
+- Na #79, o gosec do CI acusou conversões de inteiro no desenho do ícone, e o teste do Ubuntu
+  pegou uma corrida: o "Fechar este ícone" fechava a conexão antes de responder ao painel.
+  Corrigido e repetido 20 vezes com `-race` antes de mesclar.
+- O job do macOS no CI ficou na fila até estourar o prazo várias vezes hoje (falta de
+  executor do GitHub); em cada uma, pedi outra rodada e só mesclei com ele verde.
+
+---
+
 # Relatório da manhã — noite de 15 para 16/12/2026: agentes Linux e macOS mais perto do Windows
 
 Seu pedido: trabalhar a noite toda sozinho, uma tarefa por vez (terminar, testar, commit no
