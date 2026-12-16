@@ -5,9 +5,11 @@ package sensor
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 )
@@ -62,6 +64,7 @@ const desativadosDoMac = `disabled services = {
 	"com.apple.ftpd" => disabled
 	"com.openssh.sshd" => disabled
 	"com.apple.smbd" => enabled
+	"com.exemplo.desinstalado" => enabled
 }
 login item associations = {
 }
@@ -71,6 +74,11 @@ const cupsdDoMac = `system/org.cups.cupsd = {
 	active count = 1
 	path = /System/Library/LaunchDaemons/org.cups.cupsd.plist
 	type = LaunchDaemon
+	endpoints = {
+		"org.cups.cupsd" = {
+			state = active
+		}
+	}
 	state = running
 
 	program = /usr/sbin/cupsd
@@ -119,8 +127,10 @@ func TestServicoNoMac(t *testing.T) {
 		{"org.cups.cupsd", jobs.QueryAnswer{Value: "rodando", Extra: "habilitado"}},
 		{"com.apple.smbd", jobs.QueryAnswer{Value: "parado", Extra: "habilitado"}},
 		// desativado: o print não acha, mas a lista dos desativados diz que existe
-		{"com.openssh.sshd", jobs.QueryAnswer{Value: "parado", Extra: "desativado"}},
+		{"com.openssh.sshd", jobs.QueryAnswer{Value: "não carregado", Extra: "desativado"}},
 		{"com.exemplo.naoexiste", jobs.QueryAnswer{Value: "não existe"}},
+		// na lista como habilitado, mas não carregado: sobra de um serviço desinstalado
+		{"com.exemplo.desinstalado", jobs.QueryAnswer{Value: "não existe"}},
 	}
 	for _, c := range casos {
 		if a := s.service(ctx, c.label); a.Value != c.want.Value || a.Extra != c.want.Extra {
@@ -143,5 +153,29 @@ func TestServicoNoMac(t *testing.T) {
 	falha := &macFalso{err: errors.New("sem launchctl")}
 	if a := (Sensors{Service: launchdService(falha.run)}).service(ctx, "org.cups.cupsd"); a.Value != "erro ao consultar" {
 		t.Fatalf("erro do launchctl: %+v", a)
+	}
+	// A lista dos desativados que falhou não vira "não existe".
+	semLista := novoMac(nil)
+	semLista.resp["/bin/launchctl print-disabled system"] = struct {
+		out  string
+		code int
+	}{"", 1}
+	if a := (Sensors{Service: launchdService(semLista.run)}).service(ctx, "com.openssh.sshd"); a.Value != "erro ao consultar" {
+		t.Fatalf("print-disabled com erro: %+v", a)
+	}
+}
+
+// O comando morto pelo prazo é erro, não um código de saída.
+func TestComandoDoMacNoPrazo(t *testing.T) {
+	if _, err := os.Stat("/bin/sleep"); err != nil {
+		t.Skip("sem /bin/sleep")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, code, err := execMacRun(ctx, "/bin/sleep", "5"); err == nil {
+		t.Fatalf("prazo virou código %d", code)
+	}
+	if _, code, err := execMacRun(context.Background(), "/bin/sh", "-c", "exit 113"); err != nil || code != 113 {
+		t.Fatalf("saída 113: %d %v", code, err)
 	}
 }
