@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
@@ -37,6 +38,9 @@ const (
 	menuSep
 	menuQuit
 )
+
+// quitGrace: o tempo para a resposta do "Fechar este ícone" sair antes de a conexão fechar.
+const quitGrace = 250 * time.Millisecond
 
 // sessionBus: o barramento da sessão (variável para os testes).
 var sessionBus = func() (*dbus.Conn, error) { return dbus.ConnectSessionBus() }
@@ -182,6 +186,9 @@ func (t *sniTray) loop(ctx context.Context, sig <-chan *dbus.Signal) error {
 			case menuOpen:
 				t.open("")
 			case menuQuit:
+				// A resposta do clique sai pela conexão depois que o método volta: fechar já a
+				// deixaria sem resposta para o painel.
+				time.Sleep(quitGrace)
 				return nil
 			}
 		case n, ok := <-notices:
