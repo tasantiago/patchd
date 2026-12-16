@@ -64,3 +64,34 @@ func TestLojaDoMac(t *testing.T) {
 		t.Errorf("só instalar, já instalado: %+v", items)
 	}
 }
+
+// Na pasta do usuário só: a oferta que só instala também oferece a de /Applications; e o nome
+// de um programa só do Mac (Meus pedidos, a lista do reinício).
+func TestLojaDoMacRevisao(t *testing.T) {
+	m, err := thirdparty.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw := []protocol.Software{{Name: "Google Chrome", Version: "154.0.8037.93", Scope: "user", User: "ana.souza"}}
+	approvals := []store.ThirdPartyApproval{{AppID: "google-chrome", Version: "155.0.8059.40"}}
+	items := MacCatalog([]store.SelfServiceOffer{{AppID: "google-chrome", CanInstall: true}}, func(string) bool { return false }, sw, m, approvals)
+	if len(items) != 1 || items[0].Action != ActionInstall || items[0].Target != "155.0.8059.40" {
+		t.Fatalf("só na pasta do usuário, oferta só de instalar: %+v", items)
+	}
+	win := map[string]bool{}
+	for _, r := range m.For("windows") {
+		win[r.ID] = true
+	}
+	names := (&Service{Manifest: thirdparty.NewLive(m)}).appNames()
+	for _, r := range m.For("macos") {
+		if names[r.ID] == "" {
+			t.Errorf("%s sem nome", r.ID)
+		}
+		if !win[r.ID] && names[r.ID] != r.Name {
+			t.Errorf("%s (só do Mac): %q", r.ID, names[r.ID])
+		}
+	}
+	if len((&Service{}).appNames()) != 0 {
+		t.Error("sem catálogo")
+	}
+}
