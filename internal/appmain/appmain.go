@@ -40,7 +40,7 @@ app para abrir no logon de todos (desligue com -user-app=false no serviço).
 
   -abrir     abre a página no navegador (o atalho da área de trabalho: patchd-app.exe sem
              argumentos); com a Central já aberta na sessão, é ela que abre
-  -no-tray   sem ícone: mostra o endereço da página no terminal (testes e outros sistemas)
+  -no-tray   sem ícone nem avisos: mostra o endereço da página no terminal (testes)
 `
 
 // Intervalos do aviso no ícone: a primeira conferência espera o logon assentar.
