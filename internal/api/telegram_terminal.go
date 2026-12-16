@@ -51,7 +51,7 @@ func (a *api) tgTerminalRefusal(ctx context.Context, id string) (string, error) 
 		return "", err
 	}
 	if !slices.Contains(caps, protocol.CapabilityTerminal) || !slices.Contains(caps, protocol.CapabilityTerminalAsk) {
-		return "o agente desta máquina não pergunta ao usuário (só o agente do Windows desta versão em diante, sem -no-terminal).", nil
+		return "o agente desta máquina não pergunta ao usuário (é anterior a esta versão, foi instalado com -no-terminal ou, no Linux, falta o zenity).", nil
 	}
 	return "", nil
 }
@@ -225,9 +225,14 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 		reply("Nada foi enviado: " + why)
 		return
 	}
+	shells := a.terminalShells(ctx, t.MachineID)
+	if !slices.Contains(shells, shell) {
+		reply("Esta máquina não tem esse interpretador. " + tgTermUsage(shells))
+		return
+	}
 	p := jobs.CommandParams{Shell: shell, Command: strings.TrimSpace(text), TimeoutSec: tgTermTimeout, Consent: t.Consent}
-	if err := p.Validate(); err != nil || !slices.Contains(a.terminalShells(ctx, t.MachineID), shell) {
-		reply(fmt.Sprintf("Comando inválido: uma linha, até %d caracteres. Use /ps COMANDO (PowerShell) ou /cmd COMANDO.", jobs.MaxCommandLen))
+	if err := p.Validate(); err != nil {
+		reply(fmt.Sprintf("Comando inválido: uma linha, até %d caracteres. ", jobs.MaxCommandLen) + tgTermUsage(shells))
 		return
 	}
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
@@ -315,9 +320,8 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 		if t.State == store.TGTerminalDenied {
 			return "🔒 Terminal em " + title + " não permitido: " + t.Answer + ".", true, nil
 		}
-		return fmt.Sprintf("🔓 Terminal em %s aberto até %s (%s).\n\n"+
-			"/ps COMANDO roda no PowerShell; /cmd COMANDO, no cmd. Cada comando roda como SYSTEM, até %d s, fica registrado, e a saída vem aqui. /fim encerra.",
-			title, a.stamp(t.Until), t.Answer, tgTermTimeout), true, nil
+		return fmt.Sprintf("🔓 Terminal em %s aberto até %s (%s).\n\n%s Cada comando roda como administrador (SYSTEM ou root), até %d s, fica registrado, e a saída vem aqui. /fim encerra.",
+			title, a.stamp(t.Until), t.Answer, tgTermUsage(a.terminalShells(ctx, j.MachineID)), tgTermTimeout), true, nil
 	case jobs.TypeCommand:
 		list, err := a.store.TerminalCommands(ctx, store.TerminalFilter{JobID: j.ID, Limit: 1})
 		if err != nil {
@@ -361,4 +365,20 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 		return b.String(), true, nil
 	}
 	return "", false, nil
+}
+
+// tgTermUsage: os comandos do robô para os interpretadores da máquina.
+func tgTermUsage(shells []string) string {
+	var parts []string
+	for _, sh := range shells {
+		switch sh {
+		case jobs.ShellPowerShell:
+			parts = append(parts, "/ps COMANDO roda no PowerShell")
+		case jobs.ShellCmd:
+			parts = append(parts, "/cmd COMANDO, no cmd")
+		case jobs.ShellBash:
+			parts = append(parts, "/sh COMANDO roda no bash")
+		}
+	}
+	return strings.Join(parts, "; ") + "."
 }

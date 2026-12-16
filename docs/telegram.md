@@ -80,6 +80,7 @@ Em Configuração › **Telegram** (só admin):
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
 /ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell
 /cmd X        o mesmo, no cmd
+/sh X         o mesmo, no bash (Linux e macOS)
 /fim          encerra o terminal
 /cancelar     desiste da aprovação (ou da recusa) em andamento
 /desvincular  desfaz o vínculo deste Telegram
@@ -181,8 +182,9 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 
 - **Terminal (pede permissão ao usuário)**: comandos PowerShell e cmd pelo robô, com a saída
   aqui, **só depois de quem está na máquina clicar em Sim** na pergunta que aparece na tela.
-  Motivo e código do autenticador para pedir; 15 minutos de sessão; `/ps COMANDO`,
-  `/cmd COMANDO`, `/fim`. Só Windows por enquanto. Detalhes e travas em
+  Motivo e código do autenticador para pedir; 15 minutos de sessão; `/ps COMANDO` e
+  `/cmd COMANDO` no Windows, `/sh COMANDO` (bash) no Linux e no macOS; `/fim`. No Linux, a
+  máquina precisa do zenity. Detalhes e travas em
   [terminal.md](terminal.md#6-pelo-telegram-com-a-permissão-do-usuário).
 
 **O resultado no privado**: cada job pedido pelo robô (busca, instalação, correção, reinício e

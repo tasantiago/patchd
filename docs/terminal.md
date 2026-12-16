@@ -113,8 +113,19 @@ Cada comando não pede o código de novo: o código vale para abrir, e a sessão
 minutos) e só existe com o "Sim" da pessoa. Os comandos aparecem no histórico (§4) com
 `telegram` no lugar do IP.
 
-Por enquanto, só no **Windows** (PowerShell e cmd): no Linux e no macOS o agente ainda não tem
-como perguntar na tela de quem está logado, não anuncia a capacidade e recusa o pedido.
+Em que sistema:
+
+| Sistema | A pergunta | Comandos |
+|---|---|---|
+| Windows | a caixa do próprio Windows (`WTSSendMessage`), na sessão do console ou na primeira ativa | `/ps`, `/cmd` |
+| macOS | `osascript` (`display dialog`) na sessão de quem é dono do `/dev/console`, com `launchctl asuser` | `/sh` (bash) |
+| Linux | `zenity --question` na sessão gráfica **ativa e local** do systemd-logind (X11 ou Wayland), como o dono dela (`runuser`), com o `DISPLAY`, o Wayland e o D-Bus dessa sessão | `/sh` (bash) |
+
+No Linux é preciso o pacote **zenity** (vem no GNOME; no KDE, instale). Sem ele o agente não
+anuncia a capacidade, o botão não aparece e o log do agente diz por quê. O kdialog não serve:
+ele deixa o "Sim" como padrão. Sessão só remota (SSH, xrdp) ou só a tela de login: ninguém
+para responder, o pedido falha. O texto vai para o zenity sem marcação (`--no-markup`) e para
+o AppleScript escapado: o motivo não vira formatação nem código.
 
 Quem pediu pelo Telegram também pode usar a aba Terminal do painel naquela máquina enquanto a
 sessão durar (é a mesma sessão, do mesmo administrador). Pelo painel o terminal nunca

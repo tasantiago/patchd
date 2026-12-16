@@ -144,6 +144,7 @@ const tgHelp = `Robô de aprovação do patchd.
 /desvincular desfaz o vínculo deste Telegram
 /ps X        no terminal aberto pelo /maquina (com a permissão de quem está na máquina): roda X no PowerShell
 /cmd X       o mesmo, no cmd
+/sh X        o mesmo, no bash (Linux e macOS)
 /fim         encerra o terminal
 /cancelar    desiste da aprovação (ou da recusa) em andamento
 /ajuda       esta mensagem
@@ -332,6 +333,8 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		a.tgTermCommand(ctx, c, m, jobs.ShellPowerShell, arg)
 	case cmd == "/cmd":
 		a.tgTermCommand(ctx, c, m, jobs.ShellCmd, arg)
+	case cmd == "/sh" || cmd == "/bash":
+		a.tgTermCommand(ctx, c, m, jobs.ShellBash, arg)
 	case cmd == "/fim":
 		a.tgTermEnd(ctx, c, m)
 	case cmd == "/pendencias" || cmd == "/pendências":
