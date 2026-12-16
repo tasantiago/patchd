@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -24,8 +25,46 @@ type UninstallParams struct {
 	ReplaceEntry
 }
 
-// Validate confere a entrada.
-func (p UninstallParams) Validate() error { return p.ReplaceEntry.Validate() }
+// Validate confere a entrada. O pacote do Linux (método pacote) tem a sua conferência: a
+// regularização (ReplaceEntry) é só do Windows.
+func (p UninstallParams) Validate() error {
+	if p.Method != protocol.UninstallPackage {
+		return p.ReplaceEntry.Validate()
+	}
+	switch {
+	case p.Key != protocol.SourceDpkg && p.Key != protocol.SourceRPM:
+		return errors.New("remoção: o pacote vem do dpkg ou do rpm")
+	case !packageName.MatchString(p.Name):
+		return errors.New("remoção: nome de pacote inválido")
+	case p.Version != "" && (len(p.Version) > 128 || strings.ContainsFunc(p.Version, func(r rune) bool { return r <= ' ' || r == 0x7f })):
+		return errors.New("remoção: versão do pacote inválida")
+	case p.ProductCode != "":
+		return errors.New("remoção: ProductCode só no msi")
+	case ProtectedLinuxPackage(p.Name):
+		return fmt.Errorf("remoção: %s é parte do sistema e não sai pelo patchd", p.Name)
+	}
+	return nil
+}
+
+// Os pacotes do Linux que o patchd não remove: o que mantém a máquina de pé, o acesso a ela e
+// o próprio patchd. A conferência de dependências (nada sai junto) pega o resto, mas o kernel
+// em uso, por exemplo, não é dependência de ninguém.
+var (
+	protectedLinuxExact = []string{"apt", "dpkg", "rpm", "dnf", "yum", "microdnf", "sudo", "bash", "dash", "coreutils", "util-linux",
+		"login", "passwd", "shadow-utils", "base-files", "base-passwd", "init", "init-system-helpers", "procps", "procps-ng", "kmod", "udev",
+		"dbus", "openssh-server", "network-manager", "NetworkManager", "netplan.io", "ca-certificates", "python3", "python3-minimal",
+		"python3-libs", "platform-python", "tar", "gzip", "zenity", "e2fsprogs", "xfsprogs", "lvm2", "cryptsetup"}
+	protectedLinuxPrefix = []string{"linux-image", "linux-modules", "linux-firmware", "kernel", "grub", "shim", "systemd", "glibc", "libc6",
+		"libc-bin", "patchd", "selinux-policy", "apparmor", "initramfs", "dracut"}
+)
+
+// ProtectedLinuxPackage: o pacote é parte do sistema que o patchd não remove.
+func ProtectedLinuxPackage(name string) bool {
+	if slices.Contains(protectedLinuxExact, name) {
+		return true
+	}
+	return slices.ContainsFunc(protectedLinuxPrefix, func(p string) bool { return strings.HasPrefix(name, p) })
+}
 
 // ParseUninstallParams lê e confere os parâmetros.
 func ParseUninstallParams(raw json.RawMessage) (UninstallParams, error) {
@@ -41,6 +80,14 @@ func ParseUninstallParams(raw json.RawMessage) (UninstallParams, error) {
 // UninstallParamsFor: os parâmetros do job para a entrada do inventário, ou por que ela não
 // sai pelo patchd (instalação por usuário, componente do sistema, sem desinstalação silenciosa).
 func UninstallParamsFor(s protocol.Software) (UninstallParams, error) {
+	if s.Source == protocol.SourceDpkg || s.Source == protocol.SourceRPM {
+		// Linux: o pacote, pelo gerenciador da distribuição.
+		if ProtectedLinuxPackage(s.Name) {
+			return UninstallParams{}, errors.New("parte do sistema (kernel, inicialização, gerenciador de pacotes, acesso remoto ou o próprio patchd): não sai pelo patchd")
+		}
+		p := UninstallParams{ReplaceEntry: ReplaceEntry{Name: s.Name, Version: s.Version, Key: s.Source, Method: protocol.UninstallPackage}}
+		return p, p.Validate()
+	}
 	switch {
 	case s.Scope != "machine":
 		return UninstallParams{}, errors.New("instalação por usuário: o patchd remove só o que está instalado para a máquina toda")

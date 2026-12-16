@@ -2121,11 +2121,27 @@ conclui quando o inventário seguinte não mostra mais a entrada. O log fica em
 `C:\ProgramData\patchd\logs\remover-job-N.log`; o pedido fica na auditoria
 (`programa.remover`). Limites:
 
-- só **Windows**, só instalação **para a máquina toda** (HKLM); a instalação por usuário e a
+- no **Windows**, só instalação **para a máquina toda** (HKLM); a instalação por usuário e a
   sem desinstalação silenciosa aparecem sem o botão, com o motivo;
+- no **Linux**, só pela **aba Software da máquina** (veja abaixo); no Mac, não há remoção;
 - só o **agente desta versão em diante** (anuncia `desinstalar-v1`): com o anterior, a página
   mostra "atualize o agente" (`./deploy/atualizar.sh` e `./deploy/agente.sh`, e espere os
   agentes se atualizarem).
+
+**Remover um pacote no Linux.** Na aba Software de uma máquina Linux, cada pacote do dpkg ou do
+rpm tem o **Remover**. O agente remove só aquele pacote, com o cuidado de não levar nada junto:
+
+- no Debian/Ubuntu, confere no `dpkg-query` que o pacote está instalado e não é *Essential* nem de
+  prioridade *required*, simula `apt-get -s remove` e **recusa se outro pacote sairia junto**; só
+  então roda `apt-get remove -y` (não `purge`: a configuração fica);
+- no Fedora/RHEL, confere com `rpm -q`, testa `rpm -e --test` (recusa se algum pacote depende
+  dele) e roda `rpm -e`;
+- o servidor e o agente recusam os pacotes do próprio sistema: kernel, systemd, glibc, o
+  gerenciador de pacotes, sudo, openssh-server, o carregador de boot, o próprio patchd e afins.
+
+A remoção roda numa unidade passageira do systemd (`patchd-job-N`), como as atualizações, e o
+job só conclui quando o inventário seguinte não mostra mais o pacote. Sem campanha nem
+duplicados no Linux, por ora: é uma remoção por vez, de propósito.
 
 **Campanha de remoção** (a estratégia para o parque todo). No fim da página do programa
 (Windows), o cartão **Campanha de remoção** monta a campanha: as versões a remover (todas

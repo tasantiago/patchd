@@ -182,6 +182,7 @@ type softwareView struct {
 	Collected         string
 	CanRemove         bool   // admin, chave de jobs e agente que remove: o botão Remover
 	RemoveNote        string // por que não há o botão (o agente antigo, por exemplo)
+	RemoveHow         string // como o programa sai (o texto ao lado do botão)
 }
 
 func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp func(time.Time) string) softwareView {
@@ -298,9 +299,13 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 	v.SoftwareCount = len(inv.Software)
 	if v.Tab == "software" {
 		v.Software = softwareTab(id, inv, r.URL.Query(), a.stamp)
-		if v.Admin && inv.OS.Family == "windows" {
+		if v.Admin && (inv.OS.Family == "windows" || inv.OS.Family == "linux") {
 			if v.Software.CanRemove, v.Software.RemoveNote, err = a.canRemove(r.Context(), id); err != nil {
 				return err
+			}
+			v.Software.RemoveHow = "em silêncio, pelo desinstalador do próprio programa"
+			if inv.OS.Family == "linux" {
+				v.Software.RemoveHow = "pelo apt ou pelo rpm, só se nenhum outro pacote sair junto"
 			}
 		}
 	}
