@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/go-ole/go-ole v1.3.0
+	github.com/godbus/dbus/v5 v5.2.4
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/masterzen/winrm v0.0.0-20261004123143-57b335310d59
 	golang.org/x/net v0.64.0
