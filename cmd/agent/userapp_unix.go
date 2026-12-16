@@ -104,7 +104,7 @@ func unixAutostart(exe, platform string) ([]byte, error) {
 		if err := xml.EscapeText(&b, []byte(exe)); err != nil {
 			return nil, err
 		}
-		return []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.patchd.standardization</string><key>ProgramArguments</key><array><string>` + b.String() + `</string><string>app</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>`), nil
+		return []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.patchd.standardization</string><key>ProgramArguments</key><array><string>` + b.String() + `</string><string>app</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict></dict></plist>`), nil
 	}
 	quoted := desktopExecQuote(exe)
 	return []byte("[Desktop Entry]\nType=Application\nName=Padronização patchd\nExec=" + quoted + " app\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"), nil

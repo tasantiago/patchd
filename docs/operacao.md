@@ -627,6 +627,12 @@ versão. Para a equipe de segurança:
   AppIndicator). Clique abre a página; o menu tem "Abrir" e "Fechar este ícone"; passando o
   mouse, o estado da "Minha Proteção"; os avisos saem pelo servidor de notificações, e o clique
   no aviso abre a aba dele. Sem área de notificação, a Central segue sem ícone, como acima.
+- **Ícone na barra de menus do Mac:** o escudo do sistema (`checkmark.shield`, que segue o modo
+  claro e o escuro) na barra de menus, com o menu "Abrir" e "Fechar este ícone" e, passando o
+  mouse, o estado da "Minha Proteção". Sem cgo: um auxiliar em JavaScript for Automation
+  (`osascript -l JavaScript`) que a Central abre e fecha. Os avisos vão para a Central de
+  Notificações. "Fechar este ícone" vale até o próximo logon (o launchd só reabre a Central que
+  caiu). Se o ícone não aparece em 15 s, a Central segue sem ele.
 
 ### Organizações aceitas nos instaladores (Aula 20.5b)
 
