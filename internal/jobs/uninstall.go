@@ -46,16 +46,22 @@ func (p UninstallParams) Validate() error {
 	return nil
 }
 
-// Os pacotes do Linux que o patchd não remove: o que mantém a máquina de pé, o acesso a ela e
-// o próprio patchd. A conferência de dependências (nada sai junto) pega o resto, mas o kernel
-// em uso, por exemplo, não é dependência de ninguém.
+// Os pacotes do Linux que o patchd não remove: o que mantém a máquina de pé, o acesso a ela
+// (a rede, o login, o domínio, a tela de login) e o próprio patchd. A conferência de
+// dependências (nada sai junto) pega o resto, mas o kernel em uso e os metapacotes (como o
+// linux-generic, que traz os kernels novos) não são dependência de ninguém.
 var (
 	protectedLinuxExact = []string{"apt", "dpkg", "rpm", "dnf", "yum", "microdnf", "sudo", "bash", "dash", "coreutils", "util-linux",
 		"login", "passwd", "shadow-utils", "base-files", "base-passwd", "init", "init-system-helpers", "procps", "procps-ng", "kmod", "udev",
 		"dbus", "openssh-server", "network-manager", "NetworkManager", "netplan.io", "ca-certificates", "python3", "python3-minimal",
-		"python3-libs", "platform-python", "tar", "gzip", "zenity", "e2fsprogs", "xfsprogs", "lvm2", "cryptsetup"}
-	protectedLinuxPrefix = []string{"linux-image", "linux-modules", "linux-firmware", "kernel", "grub", "shim", "systemd", "glibc", "libc6",
-		"libc-bin", "patchd", "selinux-policy", "apparmor", "initramfs", "dracut"}
+		"python3-libs", "platform-python", "tar", "gzip", "zenity", "e2fsprogs", "xfsprogs", "lvm2", "cryptsetup",
+		"openssl", "polkit", "policykit-1", "iproute2", "iproute", "ifupdown", "isc-dhcp-client", "dhcpcd", "dhcpcd5", "wpasupplicant",
+		"wpa_supplicant", "realmd", "adcli", "winbind", "krb5-user", "krb5-workstation", "efibootmgr", "mokutil",
+		"gdm", "gdm3", "lightdm", "sddm", "gnome-shell", "xwayland", "xserver-xorg-core", "xorg-x11-server-Xorg",
+		"ubuntu-minimal", "ubuntu-standard", "ubuntu-server", "ubuntu-desktop", "ubuntu-desktop-minimal"}
+	protectedLinuxPrefix = []string{"linux-", "kernel", "grub", "shim", "systemd", "glibc", "libc6", "libc-bin", "patchd",
+		"selinux-policy", "apparmor", "initramfs", "dracut", "sssd", "libnss-", "libpam", "pam", "libssl", "openssl-libs",
+		"fedora-release", "redhat-release", "centos-", "rocky-release", "almalinux-release", "oraclelinux-release"}
 )
 
 // ProtectedLinuxPackage: o pacote é parte do sistema que o patchd não remove.

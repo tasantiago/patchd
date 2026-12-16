@@ -2149,13 +2149,20 @@ conclui quando o inventário seguinte não mostra mais a entrada. O log fica em
 **Remover um pacote no Linux.** Na aba Software de uma máquina Linux, cada pacote do dpkg ou do
 rpm tem o **Remover**. O agente remove só aquele pacote, com o cuidado de não levar nada junto:
 
-- no Debian/Ubuntu, confere no `dpkg-query` que o pacote está instalado e não é *Essential* nem de
-  prioridade *required*, simula `apt-get -s remove` e **recusa se outro pacote sairia junto**; só
-  então roda `apt-get remove -y` (não `purge`: a configuração fica);
-- no Fedora/RHEL, confere com `rpm -q`, testa `rpm -e --test` (recusa se algum pacote depende
-  dele) e roda `rpm -e`;
-- o servidor e o agente recusam os pacotes do próprio sistema: kernel, systemd, glibc, o
-  gerenciador de pacotes, sudo, openssh-server, o carregador de boot, o próprio patchd e afins.
+- no Debian/Ubuntu, confere no `dpkg-query` que o pacote está instalado por inteiro, não é
+  *Essential* nem de prioridade *required*/*important*, não está retido (`apt-mark hold`), não
+  está em mais de uma arquitetura e que a versão instalada é a do pedido; simula
+  `apt-get -s remove` e **recusa se outro pacote sairia junto**; só então roda
+  `dpkg --remove` (que também se recusa se algum pacote instalado depender dele, mesmo que algo
+  tenha sido instalado depois da simulação; não `purge`: a configuração fica). Com o dpkg
+  ocupado por outra instalação, o job falha e é só pedir de novo;
+- no Fedora/RHEL, confere com `rpm -q` a versão (e recusa o multilib, como x86_64 e i686 juntos),
+  testa `rpm -e --test` (recusa se algum pacote depende dele) e roda `rpm -e`;
+- o servidor e o agente recusam os pacotes do próprio sistema: o kernel e os metapacotes dele
+  (tudo que começa com `linux-`), systemd, glibc, o gerenciador de pacotes, sudo,
+  openssh-server, a rede (NetworkManager, netplan, wpasupplicant), o login e o domínio (PAM,
+  sssd, realmd, winbind), a tela de login (gdm, lightdm, sddm), o carregador de boot, o próprio
+  patchd e afins.
 
 A remoção roda numa unidade passageira do systemd (`patchd-job-N`), como as atualizações, e o
 job só conclui quando o inventário seguinte não mostra mais o pacote. Sem campanha nem
