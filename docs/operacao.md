@@ -622,6 +622,11 @@ versão. Para a equipe de segurança:
   já aberta que abra (um socket na pasta privada da sessão). Sem lugar para o ícone,
   os avisos (atualização nova, pedido concluído, a "Minha Proteção") vão para as notificações
   do sistema (`notify-send` no Linux; a Central de Notificações no Mac).
+- **Ícone na bandeja do Linux:** o escudo aparece na área de notificação (StatusNotifierItem,
+  pelo D-Bus da sessão: KDE, XFCE, Cinnamon, MATE e o Ubuntu; no GNOME puro, só com a extensão
+  AppIndicator). Clique abre a página; o menu tem "Abrir" e "Fechar este ícone"; passando o
+  mouse, o estado da "Minha Proteção"; os avisos saem pelo servidor de notificações, e o clique
+  no aviso abre a aba dele. Sem área de notificação, a Central segue sem ícone, como acima.
 
 ### Organizações aceitas nos instaladores (Aula 20.5b)
 
