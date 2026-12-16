@@ -46,10 +46,8 @@ func (a *api) selfServiceBatchAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	known := map[string]string{}
-	for _, rule := range a.tpManifest.For("windows") {
-		if rule.Install != nil {
-			known[rule.ID] = rule.Name
-		}
+	for _, rule := range a.offerRules() {
+		known[rule.ID] = rule.Name
 	}
 	var order []string
 	desired := map[string]store.SelfServiceOffer{}

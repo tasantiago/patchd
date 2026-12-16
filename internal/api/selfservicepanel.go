@@ -22,7 +22,55 @@ import (
 // sempre a aprovada e guardada (14.5): a oferta não aprova nada. A prévia mostra a "loja"
 // de uma máquina para uma lista de grupos, antes de existir o app do usuário (17.4).
 
+// offerRule: um programa que o autoatendimento pode oferecer, com os sistemas em que a loja o
+// mostra (a oferta é por programa; o manifesto tem uma regra por sistema).
+type offerRule struct {
+	ID, Name string
+	Windows  bool // instala pelo patchd no Windows (winget-pkgs guardado)
+	Mac      bool // instala pelo Installomator no Mac
+}
+
+// offerRules: as regras oferecíveis dos dois sistemas, por ID (o nome do Windows primeiro).
+func (a *api) offerRules() []offerRule {
+	if a.tpManifest == nil {
+		return nil
+	}
+	var out []offerRule
+	idx := map[string]int{}
+	add := func(id, name string, win, mac bool) {
+		if i, ok := idx[id]; ok {
+			out[i].Windows, out[i].Mac = out[i].Windows || win, out[i].Mac || mac
+			return
+		}
+		idx[id] = len(out)
+		out = append(out, offerRule{ID: id, Name: name, Windows: win, Mac: mac})
+	}
+	for _, r := range a.tpManifest.For("windows") {
+		if r.Install != nil {
+			add(r.ID, r.Name, true, false)
+		}
+	}
+	for _, r := range a.tpManifest.For("macos") {
+		if r.Install != nil && r.Install.Installomator != "" {
+			add(r.ID, r.Name, false, true)
+		}
+	}
+	return out
+}
+
+// systems: "Windows", "Mac" ou "Windows e Mac".
+func (o offerRule) systems() string {
+	switch {
+	case o.Windows && o.Mac:
+		return "Windows e Mac"
+	case o.Mac:
+		return "Mac"
+	}
+	return "Windows"
+}
+
 type ssOfferRow struct {
+	Systems                string // em que sistemas a loja mostra
 	AppID, Name, Approved  string
 	CanUpdate, CanInstall  bool
 	NeedsApproval          bool // Aula 18.3
@@ -74,11 +122,8 @@ func (a *api) selfServiceTab(r *http.Request, v *settingsView) error {
 	for _, o := range offers {
 		byApp[o.AppID] = o
 	}
-	for _, rule := range a.tpManifest.For("windows") {
-		if rule.Install == nil {
-			continue
-		}
-		row := ssOfferRow{AppID: rule.ID, Name: rule.Name, Approved: newestApproved(approvals, rule.ID),
+	for _, rule := range a.offerRules() {
+		row := ssOfferRow{AppID: rule.ID, Name: rule.Name, Approved: newestApproved(approvals, rule.ID), Systems: rule.systems(),
 			AutoCategory: protocol.StoreCategoryLabel(thirdparty.DefaultStoreCategory(rule.ID))}
 		if o, ok := byApp[rule.ID]; ok {
 			row.Active, row.CanUpdate, row.CanInstall, row.NeedsApproval = true, o.CanUpdate, o.CanInstall, o.NeedsApproval
@@ -174,7 +219,7 @@ func (a *api) selfServiceOfferAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	app := r.PostFormValue("app")
-	if a.tpManifest == nil || !slices.ContainsFunc(a.tpManifest.For("windows"), func(x thirdparty.App) bool { return x.ID == app && x.Install != nil }) {
+	if !slices.ContainsFunc(a.offerRules(), func(x offerRule) bool { return x.ID == app }) {
 		http.Redirect(w, r, back+"&erro=programa", http.StatusSeeOther)
 		return
 	}

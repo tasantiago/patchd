@@ -648,6 +648,26 @@ ou a chave roubada): o job pode dizer o que quiser, a lista é da máquina.
 - O TEMP dos instaladores é `pasta de dados\tmp\job-N`; as pastas com mais de 7 dias saem
   no job seguinte.
 
+### Loja no Mac, pelo Installomator (16/12/2026)
+
+No Mac, a loja da Central sai das **mesmas ofertas** do autoatendimento (Configuração ›
+Autoatendimento): a oferta é por programa, e o manifesto tem uma regra por sistema. A coluna
+Programa mostra onde cada um aparece (Windows, Mac, ou Windows e Mac). Entram os programas com
+a etiqueta do Installomator na regra do macOS:
+
+- **Atualizar**: instalado em /Applications, abaixo da versão aprovada mais nova do programa
+  (a mesma do botão Atualizar da aba Pendências do painel);
+- **Instalar**: não instalado, com a oferta de instalar e uma versão aprovada;
+- em dia, instalado (a oferta só instala), ou bloqueado com o motivo (sem versão aprovada,
+  duas cópias, versão ilegível).
+
+O pedido cria o job do botão do painel: o Installomator com o script conferido no servidor,
+o usuário como autor (`autoatendimento: conta`), um por vez por máquina, com a aprovação da
+TI quando a oferta pede. A loja fica **vazia** enquanto o Installomator não está pronto: o
+agente do Mac anterior a ele, ou o script fora do cache (os mesmos avisos da aba Pendências).
+O "Fechar o programa e instalar" não vale no Mac (o próprio Installomator trata o programa
+aberto). Os programas por usuário e as atualizações do sistema ficam fora, como antes.
+
 ### Loja e Meus pedidos (Aula 17.5)
 
 - **Loja**: o que a oferta deixa o usuário instalar do zero, com uma confirmação antes do
