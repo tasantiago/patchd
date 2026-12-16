@@ -102,7 +102,8 @@ adiado), o motor decide, uma vez:
   conectado**, nem em sessão desconectada; com alguém, conta "não desligou: sessão aberta de
   ..." e a máquina fica ligada. Sem ninguém, agenda o desligar para 2 minutos depois (o
   resultado sai antes) com `shutdown /s` no Windows (evento 1074, "hotfix (planejado)") e
-  `shutdown -h` no Linux. macOS: o job é recusado.
+  `shutdown -h` no Linux e no macOS (`/sbin/shutdown -h`, desde o agente de 16/12/2026; no Mac,
+  "ninguém conectado" é ninguém no `who`, nem pelo SSH, nem na tela).
 - não respondeu: "não acordou: nenhum check-in depois do pacote", sem job.
 - agente anterior: "agente sem o desligar (atualize o agente)", sem job.
 

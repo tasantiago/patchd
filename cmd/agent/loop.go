@@ -270,7 +270,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	}
 	// Job thirdparty (Aula 14.4): no Windows, com o instalador do winget-pkgs guardado no
 	// servidor; no macOS, pelo Installomator.
-	// Remover programas (Inventário › Programas instalados): só no Windows.
+	// Remover programas (Inventário › Programas instalados): no Windows, o desinstalador do
+	// programa; no Linux, o pacote do apt ou do rpm (patch.PackageRemover).
 	if un := newUninstall(opts.DataDir); un != nil {
 		ag.Uninstall = un
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityUninstall)
