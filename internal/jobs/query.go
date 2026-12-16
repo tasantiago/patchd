@@ -32,7 +32,7 @@ const (
 	// protocol.CapabilityUserQueries.
 	SensorExtensions = "extensoes"       // extensões dos navegadores, em todos os perfis
 	SensorUserFile   = "arquivo-usuario" // um arquivo (ou pasta) dentro da pasta de cada usuário
-	// As pastas compartilhadas da máquina (Windows), sem as administrativas; resposta em lista,
+	// As pastas compartilhadas da máquina (Windows, Linux e Mac), sem as administrativas; resposta em lista,
 	// só para agentes com protocol.CapabilityShareQueries.
 	SensorShares = "compartilhamentos"
 )

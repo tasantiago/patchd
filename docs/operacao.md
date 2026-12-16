@@ -1073,7 +1073,7 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
 | Serviço | `Spooler` (Linux: a unidade do systemd) | rodando, parado..., com o tipo de início; "não existe" |
 | Registro (Windows) | `HKLM\...` e o nome do valor | o valor; "chave não existe", "valor não existe" |
 | Programa | um pedaço do nome | as versões instaladas, ou "não instalado" |
-| **Pastas compartilhadas** (Windows) | vazio (todas), ou um pedaço do nome ou do caminho | a lista: compartilhamento, caminho, visível ou oculto ($), permissões; sem as administrativas |
+| **Pastas compartilhadas** (Windows, Linux, Mac) | vazio (todas), ou um pedaço do nome ou do caminho | a lista: compartilhamento, caminho, visível ou oculto ($), permissões; sem as administrativas |
 | **Extensões dos navegadores** (cada usuário) | vazio (todas), ou um pedaço do nome ou o ID | a lista: extensão, ID, versão, usuário, navegador, perfil e observações |
 | **Arquivo na pasta do usuário** (cada usuário) | `~/Downloads/x.exe`, `%USERPROFILE%\...`, `%APPDATA%\...`, `%LOCALAPPDATA%\...` | a lista: em quais usuários existe, com versão, tamanho, data e SHA-256 |
 
@@ -1107,6 +1107,24 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
   (normalmente Todos: leitura). Procure por `aberto a todos` na tela da pergunta para listar só
   esses. São as permissões do **compartilhamento**: as da pasta (NTFS) também valem e não entram
   aqui.
+
+**No Linux e no Mac** (desde 16/12/2026, o agente novo dos dois anuncia a mesma capacidade):
+
+- **Linux, Samba:** o `/etc/samba/smb.conf` (com os `include =` de caminho absoluto). Aberto a
+  todos: `guest ok = yes` ou `public = yes` (com alteração se `read only = no` ou
+  `writable = yes`); oculto: nome com `$` ou `browseable = no`; `available = no` fica fora; as
+  impressoras (`printable`, `[printers]`, `[print$]`) ficam fora e contadas; `[homes]` é a pasta
+  pessoal de cada usuário; `valid users` aparece no acesso. Se o `smbd` não está rodando, o
+  detalhe avisa.
+- **Linux, NFS:** o `/etc/exports` e o `/etc/exports.d/*.exports`. Aberto a todos: o cliente `*`,
+  ou só `(opções)`, ou a pasta sem cliente; `rw` é alteração. Com o `nfsd` parado
+  (`/proc/fs/nfsd/threads`), o detalhe avisa.
+- **Mac:** o `sharing -l` (Ajustes › Compartilhamento de Arquivos), SMB e AFP ligados; com o
+  acesso de convidado, aberto a todos (a escrita depende das permissões da pasta, salvo
+  `read only` desligado).
+
+O nome da linha na resposta diz o protocolo (`SMB visível`, `SMB oculto`, `NFS`, `AFP`). Só a
+configuração é lida: as permissões do sistema de arquivos também valem e não entram aqui.
 
 **Perguntas sobre cada usuário da máquina** (desde 15/11/2026, agente com a capacidade
 `perguntas-usuario-v1`). O agente roda como SYSTEM (ou root) e lê a pasta de **todos** os

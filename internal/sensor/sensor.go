@@ -54,6 +54,9 @@ type Sensors struct {
 	OS string
 	// Shares: os compartilhamentos da máquina (Windows; shares.go). nil: não se aplica.
 	Shares func() (ShareList, error)
+	// UnixShares: os compartilhamentos do Linux (Samba, NFS) e do Mac (sharing -l),
+	// shares_unix.go. nil: não se aplica.
+	UnixShares func() (UnixShareList, error)
 }
 
 // Answer responde a pergunta.

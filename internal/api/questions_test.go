@@ -367,7 +367,7 @@ func TestPerguntaDasPastasCompartilhadas(t *testing.T) {
 	}})
 	responde(maqs[1], protocol.JobResult{Status: protocol.JobResultOK, Detail: string(nenhuma)})
 	b := pagina(h, "GET", "/painel/perguntas/1", sessaoAdmin, nil).Body.String()
-	for _, quer := range []string{"Pastas compartilhadas (Windows) <code>todas</code>", "2 nome(s) de compartilhamento diferente(s), em 1 máquina(s)", "<th>Permissões mais comuns</th>",
+	for _, quer := range []string{"Pastas compartilhadas <code>todas</code>", "2 nome(s) de compartilhamento diferente(s), em 1 máquina(s)", "<th>Permissões mais comuns</th>",
 		">Publico</a>", "<td>oculto ($)</td>", `<span class="nivel-ok">com pasta aberta a todos com alteração</span>`,
 		`<span class="nivel-ok">nenhuma pasta compartilhada</span>`, "uma linha por compartilhamento de cada máquina", "As permissões são as do compartilhamento"} {
 		if !strings.Contains(b, quer) {

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,8 +22,21 @@ import (
 // For monta os sensores do Linux e do macOS (sem registro; serviço só com systemd).
 func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensors {
 	s := Sensors{Software: software, Profiles: profiles, OS: runtime.GOOS}
+	if runtime.GOOS == "darwin" {
+		s.UnixShares = darwinShares
+	}
 	if runtime.GOOS == "linux" {
 		s.Processes = procProcesses
+		s.UnixShares = func() (UnixShareList, error) {
+			running := func(name string) bool {
+				if name == "nfsd" {
+					return nfsdRunning(readConfFile)
+				}
+				list, err := procProcesses()
+				return err == nil && slices.ContainsFunc(list, func(p Process) bool { return p.Name == name })
+			}
+			return linuxShares(readConfFile, filepath.Glob, running)
+		}
 		if path := systemctl(); path != "" {
 			s.Service = func(ctx context.Context, name string) (string, string, bool, error) {
 				return systemdService(ctx, path, name)
@@ -146,4 +160,25 @@ func homesIn(dir string, skip ...string) []Profile {
 		out = append(out, Profile{User: name, Home: filepath.Join(dir, name)})
 	}
 	return out
+}
+
+// darwinShares: o sharing -l (as pastas compartilhadas do Mac, SMB e AFP).
+func darwinShares() (UnixShareList, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/sbin/sharing", "-l").Output()
+	if err != nil {
+		return UnixShareList{}, err
+	}
+	return UnixShareList{Shares: parseSharingList(string(out))}, nil
+}
+
+// readConfFile: o arquivo de configuração, até 1 MiB.
+func readConfFile(p string) ([]byte, error) {
+	f, err := os.Open(filepath.Clean(p)) // #nosec G304 -- caminhos fixos da configuração do Samba e do NFS
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 1<<20))
 }
