@@ -25,6 +25,10 @@ func TestUnixAutostartEscapesExecutable(t *testing.T) {
 	if len(doc.Dict.Args) != 2 || doc.Dict.Args[0] != exe || doc.Dict.Args[1] != "app" {
 		t.Fatalf("argumentos: %+v", doc)
 	}
+	// "Fechar este ícone" sai sem erro: o launchd só reabre a Central que caiu.
+	if !strings.Contains(string(b), "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>") {
+		t.Fatalf("KeepAlive: %s", b)
+	}
 	b, err = unixAutostart(exe, "linux")
 	if err != nil || !strings.Contains(string(b), `Exec="`+exe+`" app`+"\n") {
 		t.Fatalf("XDG: %s %v", b, err)
