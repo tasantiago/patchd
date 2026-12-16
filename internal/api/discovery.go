@@ -221,6 +221,14 @@ type runRow struct {
 func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	v := discoveryView{pageBase: a.baseFor(r.Context(), s, "Descoberta de rede", "descoberta"),
 		MaxRanges: descoberta.MaxRanges, PublicURL: a.publicURL != ""}
+	// O estado da varredura antes de qualquer leitura do banco: ela só termina (end) depois de
+	// gravar o resultado. Lido depois, uma varredura que acabasse no meio deixava a página com
+	// "Concluída" e sem o resultado (as varreduras lidas antes da gravação).
+	var scanRunning bool
+	var scanTotal, scanDone int
+	if a.discovery != nil {
+		scanRunning, scanTotal, scanDone = a.discovery.snapshot()
+	}
 	q := r.URL.Query()
 	v.Tab = discoveryTab(q)
 	discoveryFlash(q, &v.pageBase)
@@ -311,8 +319,8 @@ func (a *api) discoveryPage(w http.ResponseWriter, r *http.Request, s panel.Sess
 		for _, e := range events {
 			v.Events = append(v.Events, discoveryEventRow{At: a.stamp(e.At), Detail: e.Detail})
 		}
-		if running, total, done := a.discovery.snapshot(); running {
-			v.Scanning, v.ScanTotal, v.ScanDone, v.Refresh = true, total, done, 3
+		if scanRunning {
+			v.Scanning, v.ScanTotal, v.ScanDone, v.Refresh = true, scanTotal, scanDone, 3
 		}
 	}
 	v.Overview = consolidateDiscovery(v.Hosts, v.Neighbors, q)
