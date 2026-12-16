@@ -56,7 +56,7 @@ resolve a concorrência entre servidores.
 |---|---|---|---|
 | Atualizações do sistema | 30 | sim | 7 dias (críticas/exploradas: 2) |
 | Programas de terceiros | 25 | sim | 7 dias |
-| Sem reinício pendente | 15 | sim | 1 dia |
+| Sem reinício pendente | 15 | sim | 1 dia (no macOS, que não informa reinício pendente: não se aplica) |
 | Padronização | 15 | não | 2 dias |
 | Inventário em dia | 5 | não | parcial > 3 dias, não conforme > 7 |
 | Agente atualizado | 5 | não | 7 dias |

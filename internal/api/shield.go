@@ -266,6 +266,7 @@ func shieldEvidenceFor(in *shieldInputs, id string, prev map[shield.Criterion]ti
 	e.LastSeen = sum.LastSeenAt
 	e.Stale = !sum.LastSeenAt.IsZero() && now.Sub(sum.LastSeenAt) > compliance.StaleAfter
 	e.Reboot = sum.RebootPending
+	e.NoRebootSignal = macOSName(sum.OSName)
 	if evaluated {
 		e.InventoryAt = st.InventoryCollectedAt
 		switch compliance.State(st.State) {
@@ -856,4 +857,11 @@ func tpLabel(tp protocol.ThirdPartyItem, withTarget bool) string {
 		return name + " " + tp.Installed + " → " + tp.Reference
 	}
 	return name + " " + tp.Installed
+}
+
+// macOSName: o sistema do inventário é o macOS (o ProductName do sw_vers: "macOS"; nos
+// antigos, "Mac OS X").
+func macOSName(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	return strings.HasPrefix(n, "macos") || strings.HasPrefix(n, "mac os")
 }

@@ -470,3 +470,22 @@ func TestTerceirosComNomes(t *testing.T) {
 		t.Fatalf("muitos: %q", got)
 	}
 }
+
+// O macOS não informa reinício pendente: sem a informação, o critério não se aplica (não fica
+// desconhecido para sempre, impedindo o selo); com a informação, vale como em qualquer sistema.
+func TestMacSemSinalDeReinicio(t *testing.T) {
+	p := Default()
+	e := limpa()
+	e.Reboot, e.NoRebootSignal = nil, true
+	r := Evaluate(&p, e, agora)
+	if got := status(r, CritReboot); got.Status != NaoAplicavel || got.Obtained != 0 || got.Deadline != nil {
+		t.Fatalf("reinício no Mac: %+v", got)
+	}
+	if !r.Sealed || *r.Score != 100 {
+		t.Fatalf("Mac em dia sem selo: %+v", r)
+	}
+	e.Reboot = ptr(true)
+	if got := status(Evaluate(&p, e, agora), CritReboot); got.Status != DentroPrazo {
+		t.Fatalf("com a informação: %+v", got)
+	}
+}

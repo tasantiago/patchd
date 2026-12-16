@@ -27,6 +27,9 @@ type Evidence struct {
 	TPOutdatedApps, TPUnsupportedApps []string
 
 	Reboot *bool // da última busca; nil: não soube dizer
+	// NoRebootSignal: o sistema não informa reinício pendente (o macOS aplica as atualizações
+	// no próprio reinício): sem a informação, o critério não se aplica, em vez de desconhecido.
+	NoRebootSignal bool
 
 	// StdApplies: há plano de padronização para a máquina; StdKnown: o resultado já chegou.
 	StdApplies, StdKnown  bool
@@ -284,6 +287,8 @@ func judge(p *Policy, c Criterion, cp CriterionPolicy, e Evidence, now time.Time
 		return cr
 	case CritReboot:
 		switch {
+		case e.Reboot == nil && e.NoRebootSignal:
+			return CriterionResult{Status: NaoAplicavel, Detail: "o sistema não informa reinício pendente"}
 		case e.Reboot == nil:
 			return CriterionResult{Status: Desconhecido, Blame: BlameUnknown, Detail: "a última busca não disse se há reinício pendente"}
 		case !*e.Reboot:
