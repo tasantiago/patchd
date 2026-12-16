@@ -201,15 +201,18 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	ag.BIOSSettings = biosSettingsRunner(logger, boxPriv) // docs/bios-config.md: nil fora do Windows ou sem a caixa
 	ag.WakeOnLAN = agent.WakeOnLANRunner(wol.Default())   // docs/wake-on-lan.md, Aula 22.2: em todo sistema
 	// A sentinela (docs/monitoramento.md): desempenho a cada minuto e check-in antecipado por
-	// mudança. A lista de software é vigiada no Windows e no Linux; no macOS ela é cara.
+	// mudança, inclusive na lista de software, nos três sistemas.
 	sampler := perf.New()
 	ag.Watch = &agent.Watch{Sample: sampler.Sample, State: hoststate.CollectWatch} // sem os serviços: o check-in os coleta (P3)
-	if runtime.GOOS != "darwin" {
-		ag.Watch.Software = collector.Software
-		if runtime.GOOS == "linux" {
-			// P4: o dpkg-query ou o rpm -qa só roda quando o banco de pacotes mudou.
-			ag.Watch.SoftwareStamp = inventory.PackageDBStamp
-		}
+	ag.Watch.Software = collector.Software
+	switch runtime.GOOS {
+	case "linux":
+		// P4: o dpkg-query ou o rpm -qa só roda quando o banco de pacotes mudou.
+		ag.Watch.SoftwareStamp = inventory.PackageDBStamp
+	case "darwin":
+		// O system_profiler é caro: só roda quando um aplicativo do sistema ou um pacote mudou
+		// (o Info.plist, o histórico, os recibos), e pelo menos a cada 6 h.
+		ag.Watch.SoftwareStamp = inventory.MacAppsStamp
 	}
 	// Perguntas ao parque: o catálogo fechado de leituras (internal/sensor), em todo sistema.
 	ag.Query = sensor.For(collector.Software).Answer

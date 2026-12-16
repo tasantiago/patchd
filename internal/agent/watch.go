@@ -46,7 +46,7 @@ type Watch struct {
 	// State lê usuários, rede e discos (hoststate.Collect).
 	State func(ctx context.Context) protocol.MachineState
 	// Software lista o software instalado (só a lista, sem o resto do inventário). nil: a
-	// lista não é vigiada (macOS, onde ela é cara).
+	// lista não é vigiada.
 	Software      func(ctx context.Context) ([]protocol.Software, error)
 	SoftwareEvery time.Duration
 	// SoftwareStamp: um carimbo barato do banco de pacotes (P4). Igual ao da última lista, a
