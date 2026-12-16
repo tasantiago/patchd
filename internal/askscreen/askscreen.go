@@ -1,0 +1,230 @@
+// Package askscreen mostra uma pergunta de Sim ou Não na tela de quem está logado, a partir do
+// agente (root), no Linux e no macOS: o equivalente da caixa do Windows (WTSSendMessage, em
+// internal/telaremota) para o pedido do suporte (docs/terminal.md, "Pelo Telegram, com a
+// permissão do usuário"). "Não" é o padrão, e sem resposta no prazo a resposta é não.
+//
+//   - Linux: a sessão gráfica ativa e local do systemd-logind (/run/systemd/sessions), e o
+//     zenity como o dono dela (runuser), com o DISPLAY, o Wayland e o D-Bus dessa sessão. Sem
+//     zenity, não pergunta (o kdialog deixa o "Sim" como padrão: não serve).
+//   - macOS: o dono do /dev/console e o osascript (display dialog) na sessão dele
+//     (launchctl asuser + sudo -u).
+//
+// Os textos vão como argumentos, nunca por um shell; no osascript, escapados como texto do
+// AppleScript; no zenity, sem marcação (--no-markup).
+package askscreen
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/platform"
+)
+
+// Wait: quanto a pergunta fica na tela.
+const Wait = 60 * time.Second
+
+// ErrNoUser: ninguém na tela (só a tela de login, ou só sessões remotas).
+var ErrNoUser = errors.New("ninguém logado na tela da máquina: a pergunta precisa de alguém para responder")
+
+// ErrNoDialog: a máquina não tem como mostrar a pergunta (Linux sem zenity).
+var ErrNoDialog = errors.New("a máquina não tem o zenity (o programa que mostra a pergunta na tela): instale o pacote zenity")
+
+// Asker faz a pergunta. Os campos são os caminhos do sistema; os testes os trocam.
+type Asker struct {
+	Run platform.Runner
+	// Linux
+	SessionsDir string   // /run/systemd/sessions
+	RuntimeDir  string   // /run/user
+	Runuser     []string // candidatos ao runuser
+	Zenity      []string // candidatos ao zenity
+	Exists      func(path string) bool
+	HomeOf      func(uid string) string // a pasta pessoal (o .Xauthority do X11)
+	// macOS
+	ConsoleUser func(ctx context.Context) (string, error) // o dono do /dev/console
+	UIDOf       func(user string) (string, error)
+}
+
+// New: o Asker com os caminhos de verdade.
+func New() *Asker {
+	return &Asker{
+		Run:         platform.ExecRunner{Timeout: Wait + 15*time.Second},
+		SessionsDir: "/run/systemd/sessions",
+		RuntimeDir:  "/run/user",
+		Runuser:     []string{"/usr/sbin/runuser", "/sbin/runuser", "/usr/bin/runuser"},
+		Zenity:      []string{"/usr/bin/zenity", "/usr/local/bin/zenity"},
+		Exists:      func(p string) bool { _, err := os.Stat(p); return err == nil },
+		HomeOf:      homeOf,
+		ConsoleUser: consoleUser,
+		UIDOf:       uidOf,
+	}
+}
+
+// session: a sessão gráfica de quem está na tela.
+type session struct {
+	User, UID, Display, Type string
+}
+
+// linuxSession acha a sessão gráfica ativa e local nos arquivos do logind.
+func linuxSession(dir string) (session, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return session{}, fmt.Errorf("ler as sessões do systemd-logind: %w", err)
+	}
+	var found []session
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(dir, e.Name())) // #nosec G304 -- arquivos da pasta fixa do logind
+		if err != nil || e.IsDir() {
+			continue
+		}
+		kv := map[string]string{}
+		sc := bufio.NewScanner(strings.NewReader(string(b)))
+		for sc.Scan() {
+			if k, v, ok := strings.Cut(sc.Text(), "="); ok {
+				kv[k] = v
+			}
+		}
+		if kv["CLASS"] != "user" || kv["ACTIVE"] != "1" || kv["REMOTE"] == "1" || kv["STATE"] == "closing" ||
+			(kv["TYPE"] != "x11" && kv["TYPE"] != "wayland") || !validUser(kv["USER"]) || !validUID(kv["UID"]) {
+			continue
+		}
+		found = append(found, session{User: kv["USER"], UID: kv["UID"], Display: kv["DISPLAY"], Type: kv["TYPE"]})
+	}
+	if len(found) == 0 {
+		return session{}, ErrNoUser
+	}
+	// Mais de uma ativa (assentos diferentes): a de menor DISPLAY, de forma estável.
+	slices.SortFunc(found, func(a, b session) int { return strings.Compare(a.Display+a.UID, b.Display+b.UID) })
+	return found[0], nil
+}
+
+func validUser(u string) bool {
+	if u == "" || len(u) > 64 || strings.HasPrefix(u, "-") {
+		return false
+	}
+	return !strings.ContainsFunc(u, func(r rune) bool { return r <= ' ' || r == '/' || r == '\\' || r == 0x7f })
+}
+
+func validUID(s string) bool {
+	n, err := strconv.ParseUint(s, 10, 32)
+	return err == nil && n > 0 // root (0) não é "quem está na tela"
+}
+
+func validDisplay(d string) bool {
+	if !strings.HasPrefix(d, ":") || len(d) > 12 {
+		return false
+	}
+	return !strings.ContainsFunc(d[1:], func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+}
+
+func (a *Asker) first(paths []string) string {
+	for _, p := range paths {
+		if a.Exists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+// linuxCommand: o runuser com o zenity, no ambiente da sessão.
+func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
+	run := filepath.Join(a.RuntimeDir, s.UID)
+	env := []string{"LC_ALL=C.UTF-8", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + filepath.Join(run, "bus")}
+	display := s.Display
+	if !validDisplay(display) {
+		display = ":0" // Wayland: o XWayland, se o zenity cair nele
+	}
+	env = append(env, "DISPLAY="+display)
+	if s.Type == "wayland" {
+		for _, w := range []string{"wayland-0", "wayland-1"} {
+			if a.Exists(filepath.Join(run, w)) {
+				env = append(env, "WAYLAND_DISPLAY="+w)
+				break
+			}
+		}
+	}
+	// O X11 precisa do cookie: o do GDM, ou o .Xauthority da pasta pessoal.
+	xauth := []string{filepath.Join(run, "gdm", "Xauthority")}
+	if home := a.HomeOf(s.UID); home != "" {
+		xauth = append(xauth, filepath.Join(home, ".Xauthority"))
+	}
+	for _, x := range xauth {
+		if a.Exists(x) {
+			env = append(env, "XAUTHORITY="+x)
+			break
+		}
+	}
+	args := []string{"-u", s.User, "--", "/usr/bin/env"}
+	args = append(args, env...)
+	return append(args, zenity, "--question", "--no-markup", "--default-cancel",
+		"--title", title, "--text", text, "--ok-label", "Sim", "--cancel-label", "Não",
+		"--timeout", strconv.Itoa(int(Wait/time.Second)), "--width", "460")
+}
+
+// askLinux: a pergunta pelo zenity. Saída 0: sim; qualquer outra (não, prazo, janela fechada): não.
+func (a *Asker) askLinux(ctx context.Context, title, text string) (bool, string, error) {
+	s, err := linuxSession(a.SessionsDir)
+	if err != nil {
+		return false, "", err
+	}
+	zenity, runuser := a.first(a.Zenity), a.first(a.Runuser)
+	switch {
+	case zenity == "":
+		return false, s.User, ErrNoDialog
+	case runuser == "":
+		return false, s.User, errors.New("a máquina não tem o runuser (util-linux)")
+	}
+	ctx, cancel := context.WithTimeout(ctx, Wait+10*time.Second)
+	defer cancel()
+	_, err = a.Run.Run(ctx, runuser, a.linuxCommand(s, zenity, title, text)...)
+	return err == nil, s.User, nil
+}
+
+// appleString: o texto como literal do AppleScript (aspas e barras escapadas; quebras de
+// linha viram \n do próprio AppleScript).
+func appleString(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r", "", "\n", `\n`, "\t", " ")
+	return `"` + r.Replace(s) + `"`
+}
+
+// darwinScript: o display dialog com "Não" como padrão e como cancelar.
+func darwinScript(title, text string) string {
+	return fmt.Sprintf(`display dialog %s with title %s buttons {"Não", "Sim"} default button "Não" cancel button "Não" giving up after %d with icon caution`,
+		appleString(text), appleString(title), int(Wait/time.Second))
+}
+
+// darwinAnswer: a saída do osascript diz o botão e se o prazo acabou.
+func darwinAnswer(out string) bool {
+	out = strings.TrimSpace(out)
+	return strings.Contains(out, "button returned:Sim") && !strings.Contains(out, "gave up:true")
+}
+
+// askDarwin: a pergunta pelo osascript, na sessão do dono do /dev/console.
+func (a *Asker) askDarwin(ctx context.Context, title, text string) (bool, string, error) {
+	user, err := a.ConsoleUser(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	if user == "" || user == "root" || user == "loginwindow" || !validUser(user) {
+		return false, "", ErrNoUser
+	}
+	uid, err := a.UIDOf(user)
+	if err != nil || !validUID(uid) {
+		return false, user, fmt.Errorf("o usuário da tela (%s) sem UID: %v", user, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, Wait+10*time.Second)
+	defer cancel()
+	out, err := a.Run.Run(ctx, "/bin/launchctl", "asuser", uid, "/usr/bin/sudo", "-u", user, "/usr/bin/env", "LANG=en_US.UTF-8",
+		"/usr/bin/osascript", "-e", darwinScript(title, text))
+	if err != nil { // "Não" é o botão de cancelar: o osascript sai com erro
+		return false, user, nil
+	}
+	return darwinAnswer(string(out)), user, nil
+}

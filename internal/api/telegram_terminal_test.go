@@ -27,8 +27,21 @@ import (
 // com o sim de quem está na máquina, o robô avisa no privado; /ps vira o job comando com a
 // permissão dentro, a saída volta no privado; /fim encerra. Com o não, o aviso é de recusa e
 // nenhum comando sai. Máquina com o agente anterior: sem o botão.
-func TestRoboTerminalComPermissao(t *testing.T) {
-	defer api.SetTelegramResultsEvery(0)()
+// terminalRobo: o servidor com o terminal ligado, o robô vinculado e uma máquina (familia:
+// windows ou linux) cujo agente anuncia o terminal e a pergunta.
+type terminalRobo struct {
+	f        *tgServidor
+	st       *store.Memory
+	segredo  []byte
+	maq      protocol.EnrollResponse
+	pega     func() []jobs.Job
+	responde func(id int64, r protocol.JobResult)
+	espera   func(quer string) string
+	run      func(context.Context) error
+}
+
+func novoTerminalRobo(t *testing.T, familia, host string) *terminalRobo {
+	t.Helper()
 	ctx := context.Background()
 	f := novoTGServidor(t)
 	c, _ := telegram.New("123456789:"+strings.Repeat("L", 35), telegram.Options{HTTP: f.srv.Client(), BaseURL: f.srv.URL})
@@ -48,12 +61,12 @@ func TestRoboTerminalComPermissao(t *testing.T) {
 	}
 	// A máquina: um agente do Windows que anuncia o terminal e a pergunta.
 	srv := httptest.NewServer(h)
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
 	maq := registra(t, h, tok)
 	if _, err := st.SaveInventory(ctx, maq.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "term",
-		OS: protocol.OSInfo{ID: "windows", Family: "windows", Name: "Windows 11 Pro", Hostname: "nb-teste", Arch: "amd64"}}); err != nil {
+		OS: protocol.OSInfo{ID: familia, Family: familia, Name: familia, Hostname: host, Arch: "amd64"}}); err != nil {
 		t.Fatal(err)
 	}
 	cli := agent.NewClient(srv.URL, maq.Credential, "v-teste")
@@ -99,6 +112,14 @@ func TestRoboTerminalComPermissao(t *testing.T) {
 		return ""
 	}
 
+	return &terminalRobo{f: f, st: st, segredo: segredo, maq: maq, pega: pega, responde: responde, espera: espera, run: run}
+}
+
+func TestRoboTerminalComPermissao(t *testing.T) {
+	defer api.SetTelegramResultsEvery(0)()
+	ctx := context.Background()
+	tr := novoTerminalRobo(t, "windows", "nb-teste")
+	f, st, segredo, maq, pega, responde, espera, run := tr.f, tr.st, tr.segredo, tr.maq, tr.pega, tr.responde, tr.espera, tr.run
 	rctx, cancel := context.WithCancel(ctx)
 	fim := make(chan error, 1)
 	go func() { fim <- run(rctx) }()
@@ -199,5 +220,48 @@ func TestRoboTerminalComPermissao(t *testing.T) {
 	}
 	if ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "terminal.negado"}); len(ev) != 1 {
 		t.Errorf("trilha da recusa: %+v", ev)
+	}
+}
+
+// No Linux (e no macOS): o mesmo pedido, e o bash pelo /sh; /ps é recusado (a máquina não tem
+// PowerShell) sem criar job.
+func TestRoboTerminalNoLinux(t *testing.T) {
+	defer api.SetTelegramResultsEvery(0)()
+	ctx := context.Background()
+	tr := novoTerminalRobo(t, "linux", "srv-teste")
+	f := tr.f
+	rctx, cancel := context.WithCancel(ctx)
+	fim := make(chan error, 1)
+	go func() { fim <- tr.run(rctx) }()
+	defer func() { cancel(); <-fim }()
+
+	bs := tgBotoes(f.passo(t, msgPriv(1, 1, 81, "/maquina "+tr.maq.MachineID[:8])))
+	if len(bs) != 4 {
+		t.Fatalf("botões: %v", bs)
+	}
+	f.passo(t, botao(2, 81, bs[3], 60, true))
+	f.passo(t, msgPriv(3, 3, 81, "o disco encheu, chamado 4321"))
+	if s := tgTexto(f.passo(t, msgPriv(4, 4, 81, codigoAgora(tr.segredo, 0)))); !strings.Contains(s, "Pedido enviado (job 1)") {
+		t.Fatalf("pedido:\n%s", s)
+	}
+	js := tr.pega()
+	tr.responde(js[0].ID, protocol.JobResult{Status: protocol.JobResultOK, Detail: "permitido por ana.souza até 2026-12-16T03:00:00Z"})
+	if s := tr.espera("🔓 Terminal em srv-teste"); !strings.Contains(s, "/sh COMANDO roda no bash") || strings.Contains(s, "/ps") ||
+		!strings.Contains(s, "(permitido por ana.souza).") {
+		t.Errorf("aviso:\n%s", s)
+	}
+	if s := tgTexto(f.passo(t, msgPriv(5, 5, 81, "/ps Get-Service"))); !strings.Contains(s, "Esta máquina não tem esse interpretador. /sh COMANDO roda no bash.") {
+		t.Errorf("/ps no Linux:\n%s", s)
+	}
+	if s := tgTexto(f.passo(t, msgPriv(6, 6, 81, "/sh df -h /"))); !strings.Contains(s, "▶️ Job 2 enviado (bash") {
+		t.Fatalf("/sh:\n%s", s)
+	}
+	js = tr.pega()
+	cp, err := jobs.ParseCommandParams(js[0].Params)
+	if err != nil || cp.Shell != jobs.ShellBash || cp.Command != "df -h /" || cp.Consent == "" {
+		t.Fatalf("comando: %+v %v", cp, err)
+	}
+	if l, _ := tr.st.Jobs(ctx, tr.maq.MachineID, 10); len(l) != 2 {
+		t.Errorf("o /ps recusado criou job: %d", len(l))
 	}
 }
