@@ -96,20 +96,29 @@ func machineTitle(e equip) string {
 }
 
 // tgMachineText: o detalhe para o plantonista.
-func (a *api) tgMachineText(ctx context.Context, e equip) string {
+func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Máquina %s · %s\n", machineTitle(e), short(e.ID))
+	add := func(h telegram.HTML) { b.WriteString(string(h) + "\n") }
+	name := e.Name
+	if name == "" {
+		name = short(e.ID)
+	}
+	head := "🖥 " + telegram.B(name)
+	if e.IP != "" {
+		head += telegram.Fmt(" (%s)", e.IP)
+	}
+	add(head + " · " + telegram.Code(short(e.ID)))
 	if e.OS != "" {
-		fmt.Fprintf(&b, "Sistema: %s\n", e.OS)
+		add(telegram.Fmt("💻 %s", e.OS))
 	}
 	now := a.now()
 	switch {
 	case e.Online:
-		b.WriteString("Contato: online agora\n")
+		add("🟢 Online agora")
 	case !e.LastSeen.IsZero():
-		fmt.Fprintf(&b, "Último contato: %s (%s)\n", ago(now.Sub(e.LastSeen)), a.stamp(e.LastSeen))
+		add(telegram.Fmt("⚪ Último contato: %s (%s)", ago(now.Sub(e.LastSeen)), a.stamp(e.LastSeen)))
 	default:
-		b.WriteString("Último contato: nunca\n")
+		add("⚪ Último contato: nunca")
 	}
 	if len(e.Users) > 0 {
 		var us []string
@@ -123,44 +132,48 @@ func (a *api) tgMachineText(ctx context.Context, e equip) string {
 			}
 			us = append(us, n)
 		}
-		fmt.Fprintf(&b, "Usuário: %s\n", strings.Join(us, "; "))
+		add(telegram.Fmt("👤 %s", strings.Join(us, "; ")))
 	}
 	if l := e.localText(); l != "" {
-		fmt.Fprintf(&b, "Local: %s\n", l)
+		add(telegram.Fmt("📍 %s", l))
 	}
 	if a.compliance != nil {
 		if d, ok, err := a.compliance.Detail(ctx, e.ID); err == nil && ok {
-			fmt.Fprintf(&b, "Situação: %s", complianceWord(d.State))
+			icon := map[string]string{"em dia": "✅", "faltando atualizações": "⚠️", "reinício pendente": "🔄", "sem contato recente": "⏸"}[complianceWord(d.State)]
+			if icon == "" {
+				icon = "❔"
+			}
+			line := telegram.Fmt("%s Situação: <b>%s</b>", icon, complianceWord(d.State))
 			if d.Pending > 0 {
 				unit := d.PendingUnit
 				if unit == "" {
 					unit = "pendência(s)"
 				}
-				fmt.Fprintf(&b, " · %d %s", d.Pending, unit)
+				line += telegram.Fmt(" · %d %s", d.Pending, unit)
 				if d.Exploited > 0 {
-					fmt.Fprintf(&b, ", %d com exploração conhecida", d.Exploited)
+					line += telegram.Fmt(", <b>%d com exploração conhecida</b>", d.Exploited)
 				}
 			}
-			b.WriteString("\n")
+			add(line)
 			for i, r := range d.Reasons {
 				if i == 2 {
 					break
 				}
-				fmt.Fprintf(&b, "  • %s\n", r)
+				add(telegram.Fmt("   • %s", r))
 			}
 		}
 	}
 	if a.publicURL != "" {
-		fmt.Fprintf(&b, "Painel: %s%s\n", strings.TrimRight(a.publicURL, "/"), machinePath(e.ID))
+		add("🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(e.ID), "Abrir no painel"))
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return telegram.HTML(strings.TrimRight(b.String(), "\n"))
 }
 
 // tgMachineCommand: /maquina TEXTO.
 func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int64, q string) {
 	q = strings.TrimSpace(q)
 	if q == "" {
-		a.tgSend(ctx, c, chat, "Use /maquina NOME (ou o IP, o usuário, o começo do ID).", nil)
+		a.tgSend(ctx, c, chat, "Use /maquina <i>nome</i> (ou o IP, o usuário, o começo do ID).", nil)
 		return
 	}
 	if len([]rune(q)) > maxSearchLen {
@@ -169,13 +182,13 @@ func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int
 	found, err := a.tgFindMachines(ctx, q)
 	if err != nil {
 		a.logger.Error("Telegram: procurar máquina", "error", err)
-		a.tgSend(ctx, c, chat, "Não deu para procurar agora; tente de novo em instantes.", nil)
+		a.tgSend(ctx, c, chat, tgWarn("Não deu para procurar agora; tente de novo em instantes."), nil)
 		return
 	}
 	st, now := a.tgStateNow(), a.now()
 	switch {
 	case len(found) == 0:
-		a.tgSend(ctx, c, chat, "Nenhuma máquina com "+q+".", nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("🔍 Nenhuma máquina com <b>%s</b>.", q), nil)
 	case len(found) == 1:
 		a.tgSendMachine(ctx, c, chat, found[0])
 	default:
@@ -187,9 +200,9 @@ func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int
 			tok := st.put(tgAction{Kind: tgShow, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(machineTitle(e), 60), Data: "m:" + tok}})
 		}
-		text := fmt.Sprintf("%d máquina(s) com %s. Toque numa para ver:", len(found), q)
+		text := telegram.Fmt("🔍 %d máquina(s) com <b>%s</b>. Toque numa para ver:", len(found), q)
 		if len(found) > tgMaxMachineList {
-			text += fmt.Sprintf(" (as primeiras %d; refine a busca para as outras)", tgMaxMachineList)
+			text += telegram.Fmt("\n<i>(as primeiras %d; refine a busca para as outras)</i>", tgMaxMachineList)
 		}
 		a.tgSend(ctx, c, chat, text, kb)
 	}

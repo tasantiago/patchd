@@ -77,8 +77,8 @@ func TestRoboAprovaTerceirosEPedido(t *testing.T) {
 
 	cs := f.passo(t, msgPriv(1, 1, 55, "/pendencias"))
 	lista := tgTexto(cs)
-	if !strings.Contains(lista, "Atualizações de terceiros aguardando aprovação: 1") || !strings.Contains(lista, "7-Zip 26.05") ||
-		!strings.Contains(lista, "Pedidos do autoatendimento esperando a TI: 1") || !strings.Contains(lista, `EXEMPLO\ana.souza em pc-lab-01`) {
+	if !strings.Contains(lista, "Atualizações de terceiros (1)") || !strings.Contains(lista, "7-Zip 26.05") ||
+		!strings.Contains(lista, "Pedidos do autoatendimento (1)") || !strings.Contains(lista, `EXEMPLO\ana.souza em pc-lab-01`) {
 		t.Fatalf("lista:\n%s", lista)
 	}
 	bs := tgBotoes(cs)

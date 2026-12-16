@@ -102,7 +102,7 @@ type channelSender struct {
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
-	_, err := s.c.SendMessage(ctx, s.chat, "patchd: "+subject+"\n\n"+body, nil)
+	_, err := s.c.SendMessage(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", subject, body), nil)
 	return err
 }
 
@@ -219,7 +219,7 @@ func runTelegram(args []string, look config.Lookup, stdout, stderr io.Writer) in
 	if args[0] == "status" {
 		return exitOK
 	}
-	text := fmt.Sprintf("patchd: mensagem de teste\n\nPedida por %s (%s) em %s. Se chegou, os avisos do patchd chegam a este canal.",
+	text := telegram.Fmt("🔔 <b>patchd: mensagem de teste</b>\n\nPedida por %s (%s) em %s. Se chegou, os avisos do patchd chegam a este canal.",
 		operator(look), cliSource, time.Now().UTC().Format("02/01/2006 15:04")+" UTC")
 	if _, err := c.SendMessage(ctx, chat, text, nil); err != nil {
 		fmt.Fprintf(stderr, "patchd-server: o canal recusou a mensagem: %v\n%s", err, telegramHint(err))

@@ -44,7 +44,7 @@ func TestRoboRecusaPedido(t *testing.T) {
 
 	cs := f.passo(t, msgPriv(1, 1, 81, "/pendencias"))
 	bs := tgBotoes(cs)
-	if !strings.Contains(tgTexto(cs), "Pedidos do autoatendimento esperando a TI: 2") || len(bs) != 3 {
+	if !strings.Contains(tgTexto(cs), "Pedidos do autoatendimento (2)") || len(bs) != 3 {
 		t.Fatalf("pendências:\n%s %v", tgTexto(cs), bs)
 	}
 	// A correção do sistema vem antes; os pedidos, do mais novo para o mais antigo.

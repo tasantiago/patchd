@@ -11,6 +11,12 @@ Duas coisas, independentes, com o mesmo robô:
    autoatendimento, com confirmação e o código do **autenticador** (Google Authenticator,
    Microsoft Authenticator, FreeOTP: TOTP de 6 dígitos que muda a cada 30 segundos).
 
+As mensagens usam a formatação do Telegram (HTML): títulos em negrito, nomes de máquina em
+negrito, versões e IDs em `código`, a saída do terminal em bloco monoespaçado, o detalhe do job
+em citação e o link do painel no texto. Tudo que vem de fora (nome de máquina, de programa, de
+usuário, motivo, saída de comando) é escapado: um nome com `<a href=...>` aparece como texto, não
+vira link. Se o Telegram recusar a marcação de uma mensagem, ela sai de novo sem formatação.
+
 Só saída: o servidor pergunta ao Telegram (`getUpdates`, long polling) e manda as mensagens.
 Nada de fora chega ao servidor (sem webhook, sem porta aberta). O único endereço novo na
 saída é `api.telegram.org:443`.

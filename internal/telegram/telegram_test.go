@@ -75,13 +75,13 @@ func TestTokenEEnderecos(t *testing.T) {
 	}
 }
 
-// O pedido vai para /bot<token>/<método> com JSON; a mensagem sai sem formatação e cortada.
+// O pedido vai para /bot<token>/<método> com JSON; a mensagem sai em HTML e cortada.
 func TestMandaMensagemComBotoes(t *testing.T) {
 	f := &falso{resposta: func(string) (int, string) {
 		return 200, `{"ok":true,"result":{"message_id":42,"chat":{"id":-100,"type":"channel"},"text":"x"}}`
 	}}
 	c := clienteTeste(t, f)
-	longo := strings.Repeat("é", MaxText+50)
+	longo := Plain(strings.Repeat("é", MaxText+50))
 	m, err := c.SendMessage(context.Background(), "-100", longo, Keyboard{{{Text: "Aprovar", Data: "a:1"}}})
 	if err != nil || m.MessageID != 42 {
 		t.Fatalf("%+v %v", m, err)
@@ -90,8 +90,8 @@ func TestMandaMensagemComBotoes(t *testing.T) {
 		t.Errorf("caminho: %s", f.pedidos[0])
 	}
 	b := f.corpos[0]
-	if _, tem := b["parse_mode"]; tem {
-		t.Error("mensagem com formatação (um nome com * ou _ quebraria o texto)")
+	if b["parse_mode"] != "HTML" {
+		t.Error("mensagem sem o HTML")
 	}
 	if txt, _ := b["text"].(string); len([]rune(txt)) != MaxText || !strings.HasSuffix(txt, "…") {
 		t.Errorf("texto não cortado: %d caracteres", len([]rune(txt)))
@@ -101,13 +101,35 @@ func TestMandaMensagemComBotoes(t *testing.T) {
 	}
 }
 
+// Se o Telegram recusar a marcação, a mesma mensagem vai sem formatação.
+func TestMarcacaoRecusadaVaiSemFormatacao(t *testing.T) {
+	n := 0
+	f := &falso{resposta: func(string) (int, string) {
+		n++
+		if n == 1 {
+			return 400, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities: unsupported start tag"}`
+		}
+		return 200, `{"ok":true,"result":{"message_id":7,"chat":{"id":1,"type":"private"},"text":"x"}}`
+	}}
+	c := clienteTeste(t, f)
+	if _, err := c.SendMessage(context.Background(), "1", Fmt("<b>Máquina</b> %s", "nb<01> & cia"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.corpos) != 2 || f.corpos[1]["text"] != "Máquina nb<01> & cia" {
+		t.Fatalf("segunda tentativa: %v", f.corpos)
+	}
+	if _, tem := f.corpos[1]["parse_mode"]; tem {
+		t.Error("a segunda tentativa ainda com HTML")
+	}
+}
+
 // O erro da API vira APIError (com o retry_after do 429); nenhum erro traz o token.
 func TestErrosSemOToken(t *testing.T) {
 	f := &falso{resposta: func(string) (int, string) {
 		return 429, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 7 (` + tokenTeste + `)","parameters":{"retry_after":7}}`
 	}}
 	c := clienteTeste(t, f)
-	_, err := c.SendMessage(context.Background(), "-100", "oi", nil)
+	_, err := c.SendMessage(context.Background(), "-100", Plain("oi"), nil)
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.Code != 429 || ae.RetryAfter != 7 {
 		t.Fatalf("erro: %v", err)
