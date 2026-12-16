@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !darwin
 
 package main
 
@@ -9,7 +9,7 @@ import (
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
-// newRestart: no macOS o patchd ainda não reinicia (sem Mac no laboratório; Aula 8.7).
+// newRestart: neste sistema o patchd não reinicia.
 // nil faz o agente recusar o job, dizendo por quê.
 func newRestart(platform.Runner) func(ctx context.Context, jobID int64, delay time.Duration) error {
 	return nil
