@@ -13,7 +13,7 @@ import (
 // PackageDBStamp do Linux. A lista do Mac é o system_profiler, caro; o carimbo é um stat do
 // Info.plist de cada aplicativo das pastas do sistema (o instalador e a atualização dentro do
 // próprio pacote reescrevem esse arquivo), do histórico de instalações e da pasta de recibos
-// do pkgutil. As pastas dos usuários (~/Applications) não entram: o carimbo muda também a
+// do pkgutil, com um nível a mais nas pastas de fabricante dentro de /Applications. As pastas dos usuários (~/Applications) não entram: o carimbo muda também a
 // cada macStampEvery, e a lista é refeita pelo menos nesse intervalo.
 
 var (
@@ -45,8 +45,21 @@ func macAppsStamp(roots, files []string, readDir func(string) ([]os.DirEntry, er
 		seen = true
 		add(root) // aplicativo novo ou removido muda a pasta
 		for _, e := range entries {
-			if strings.HasSuffix(e.Name(), ".app") {
-				add(filepath.Join(root, e.Name(), "Contents", "Info.plist"))
+			name := filepath.Join(root, e.Name())
+			switch {
+			case strings.HasSuffix(e.Name(), ".app"):
+				add(filepath.Join(name, "Contents", "Info.plist"))
+			case e.IsDir() && !slices.Contains(roots, name) && !strings.HasPrefix(e.Name(), "."):
+				// A pasta do fabricante ("/Applications/Microsoft Office", as da Adobe): um
+				// nível a mais, como o system_profiler vê.
+				add(name)
+				if sub, err := readDir(name); err == nil {
+					for _, se := range sub {
+						if strings.HasSuffix(se.Name(), ".app") {
+							add(filepath.Join(name, se.Name(), "Contents", "Info.plist"))
+						}
+					}
+				}
 			}
 		}
 	}

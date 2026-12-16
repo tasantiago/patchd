@@ -213,6 +213,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		// O system_profiler é caro: só roda quando um aplicativo do sistema ou um pacote mudou
 		// (o Info.plist, o histórico, os recibos), e pelo menos a cada 6 h.
 		ag.Watch.SoftwareStamp = inventory.MacAppsStamp
+		ag.Watch.SoftwareAsync = true // a lista leva de segundos a minutos: fora do minuto da sentinela
 	}
 	// Perguntas ao parque: o catálogo fechado de leituras (internal/sensor), em todo sistema.
 	ag.Query = sensor.For(collector.Software).Answer

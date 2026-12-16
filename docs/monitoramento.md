@@ -37,7 +37,7 @@ também o adianta quando:
 |---|---|---|
 | Usuário entrou ou saiu | a lista de usuários conectados do estado da máquina | 1 min |
 | IP mudou | os endereços das interfaces | 1 min |
-| Programa instalado, removido ou atualizado | uma impressão da lista de software (só nome, versão e editor) | 15 min nos três sistemas. No Linux, a lista só é refeita quando o banco de pacotes mudou; no macOS, quando o `Info.plist` de um aplicativo de /Applications, /Applications/Utilities ou do Safari, o histórico de instalações (`/Library/Receipts/InstallHistory.plist`) ou a pasta de recibos do pkgutil mudou, e pelo menos a cada 6 h (os aplicativos na pasta do usuário só entram aí) |
+| Programa instalado, removido ou atualizado | uma impressão da lista de software (só nome, versão e editor) | 15 min nos três sistemas. No Linux, a lista só é refeita quando o banco de pacotes mudou; no macOS, quando o `Info.plist` de um aplicativo de /Applications (inclusive um nível dentro das pastas de fabricante, como "Microsoft Office"), /Applications/Utilities ou do Safari, o histórico de instalações (`/Library/Receipts/InstallHistory.plist`) ou a pasta de recibos do pkgutil mudou, e pelo menos a cada 6 h (os aplicativos na pasta do usuário só entram aí). No Mac a lista roda em segundo plano (leva de segundos a minutos), sem parar as medidas de desempenho, e uma lista com um recibo ilegível vale assim mesmo |
 | Desempenho passou do limite, ou voltou | os limites que o servidor manda no check-in (seção 4), por N minutos seguidos | 1 min |
 
 A sentinela só **antecipa** o check-in: quem decide o alerta é o servidor (P-01). Para uma

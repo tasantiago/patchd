@@ -68,3 +68,27 @@ func TestCarimboDosAplicativosDoMac(t *testing.T) {
 		t.Errorf("sem pastas: %q", c)
 	}
 }
+
+// O aplicativo dentro da pasta do fabricante ("/Applications/Adobe Photoshop 2026/...") também
+// muda o carimbo.
+func TestCarimboDoMacNaPastaDoFabricante(t *testing.T) {
+	dir := t.TempDir()
+	apps := filepath.Join(dir, "Applications")
+	plist := filepath.Join(apps, "Adobe Photoshop 2026", "Adobe Photoshop 2026.app", "Contents", "Info.plist")
+	if err := os.MkdirAll(filepath.Dir(plist), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plist, []byte("<plist>27.0</plist>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agora := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	carimbo := func() string { return macAppsStamp([]string{apps}, nil, os.ReadDir, os.Stat, agora) }
+	c1 := carimbo()
+	fi, _ := os.Stat(plist)
+	if err := os.Chtimes(plist, fi.ModTime().Add(time.Minute), fi.ModTime().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if carimbo() == c1 {
+		t.Error("a atualização dentro da pasta do fabricante não mudou o carimbo")
+	}
+}
