@@ -208,3 +208,75 @@ func TestRespostaDasPastasNoLinux(t *testing.T) {
 		t.Error("nfsd")
 	}
 }
+
+// O que a revisão achou: sinônimos de read only entre o compartilhamento e o [global], valid
+// users com convidado, o NFS para 0.0.0.0/0 e com "-opções", as usershares e a chave igual à
+// do Windows.
+func TestPastasCompartilhadasRevisao(t *testing.T) {
+	read := arquivos(map[string]string{
+		"/etc/samba/smb.conf": `[global]
+   writeable = no
+   usershare max shares = 100
+   usershare allow guests = yes
+[Publico]
+   path = /srv/publico
+   guest ok = yes
+   read only = no
+[Financeiro]
+   path = /srv/financeiro
+   guest ok = yes
+   writable = yes
+   valid users = @financeiro
+`,
+		"/var/lib/samba/usershares/fotos": "#VERSION 2\npath=/home/ana.souza/Fotos\ncomment=\nusershare_acl=S-1-1-0:F,\nguest_ok=y\nsharename=Fotos\n",
+		"/var/lib/samba/usershares/docs":  "#VERSION 2\npath=/home/ana.souza/Docs\nusershare_acl=S-1-1-0:R,\nguest_ok=n\nsharename=Docs\n",
+		"/etc/exports":                    "/srv/nfs/mundo 0.0.0.0/0(rw)\n/srv/nfs/padrao -rw,sync 192.0.2.5 198.51.100.9(ro)\n",
+	})
+	glob := func(p string) ([]string, error) {
+		if p == "/var/lib/samba/usershares/*" {
+			return []string{"/var/lib/samba/usershares/fotos", "/var/lib/samba/usershares/docs"}, nil
+		}
+		return nil, nil
+	}
+	list, err := linuxShares(read, glob, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]UnixShare{}
+	for _, s := range list.Shares {
+		got[s.Name] = s
+	}
+	if s := got["Publico"]; s.Open != "alteração" {
+		t.Errorf("read only = no do compartilhamento vence o writeable = no do global: %+v", s)
+	}
+	if s := got["Financeiro"]; s.Open != "" || !strings.Contains(s.Note, "mas só: @financeiro") {
+		t.Errorf("valid users com convidado não é aberto a todos: %+v", s)
+	}
+	if s := got["Fotos"]; s.Open != "alteração" || s.Path != "/home/ana.souza/Fotos" || !strings.Contains(s.Note, "usershare") {
+		t.Errorf("usershare de convidado com alteração: %+v", s)
+	}
+	if s := got["Docs"]; s.Open != "" || !strings.Contains(s.Note, "leitura para quem tem conta") {
+		t.Errorf("usershare sem convidado: %+v", s)
+	}
+	if s := got["/srv/nfs/mundo"]; s.Open != "alteração" {
+		t.Errorf("0.0.0.0/0 é todo mundo: %+v", s)
+	}
+	if s := got["/srv/nfs/padrao"]; s.Open != "" || s.Note != "clientes: 192.0.2.5 (alteração), 198.51.100.9 (leitura)" {
+		t.Errorf("-opções vale para os clientes seguintes: %+v", s)
+	}
+	// Sem usershare max shares, o Samba não serve as usershares.
+	semMax := arquivos(map[string]string{"/etc/samba/smb.conf": "[global]\n   usershare allow guests = yes\n",
+		"/var/lib/samba/usershares/fotos": "path=/home/ana.souza/Fotos\nusershare_acl=S-1-1-0:F,\nguest_ok=y\nsharename=Fotos\n"})
+	if l, _ := linuxShares(semMax, glob, func(string) bool { return true }); len(l.Shares) != 0 {
+		t.Errorf("usershares desligadas: %+v", l.Shares)
+	}
+	// A chave do SMB é a do Windows; a do NFS leva o protocolo.
+	s := Sensors{UnixShares: func() (UnixShareList, error) { return list, nil }}
+	keys := map[string]bool{}
+	for _, it := range s.Answer(context.Background(), jobs.QueryParams{Sensor: jobs.SensorShares}).Items {
+		keys[it.Key] = true
+	}
+	if !keys["publico"] || !keys["fotos"] || !keys["nfs:/srv/nfs/mundo"] {
+		t.Errorf("chaves: %v", keys)
+	}
+}

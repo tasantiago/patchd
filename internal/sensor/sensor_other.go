@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -167,13 +168,33 @@ func homesIn(dir string, skip ...string) []Profile {
 
 // darwinShares: o sharing -l (as pastas compartilhadas do Mac, SMB e AFP).
 func darwinShares() (UnixShareList, error) {
+	return macSharesWith(execMacRun)
+}
+
+// macSharesWith: o sharing -l e, com pasta compartilhada, se o Compartilhamento de Arquivos
+// está ligado (o com.apple.smbd desativado no launchd é ele desligado: as pastas ficam na
+// lista, mas nada é servido).
+func macSharesWith(run macRun) (UnixShareList, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/sbin/sharing", "-l").Output()
-	if err != nil {
+	out, code, err := run(ctx, "/usr/sbin/sharing", "-l")
+	switch {
+	case err != nil:
 		return UnixShareList{}, err
+	case code != 0 && (strings.TrimSpace(string(out)) == "" || strings.Contains(strings.ToLower(string(out)), "no share point")):
+		return UnixShareList{}, nil // sem nenhum compartilhamento, o sharing sai com erro e não lista nada
+	case code != 0:
+		return UnixShareList{}, fmt.Errorf("o sharing -l saiu com %d", code)
 	}
-	return UnixShareList{Shares: parseSharingList(string(out))}, nil
+	list := UnixShareList{Shares: parseSharingList(string(out))}
+	if len(list.Shares) > 0 {
+		if dis, code, err := run(ctx, "/bin/launchctl", "print-disabled", "system"); err == nil && code == 0 {
+			if off, _ := launchdDisabled(dis, "com.apple.smbd"); off {
+				list.Stopped = append(list.Stopped, "Compartilhamento de Arquivos (desligado nos Ajustes)")
+			}
+		}
+	}
+	return list, nil
 }
 
 // readConfFile: o arquivo de configuração, até 1 MiB.

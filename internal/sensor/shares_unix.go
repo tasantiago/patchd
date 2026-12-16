@@ -3,7 +3,9 @@ package sensor
 import (
 	"bufio"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -14,8 +16,10 @@ import (
 // Windows (shares.go): o nome, a pasta, se está oculta e se está aberta a todos.
 //
 //   - Linux: o Samba (smb.conf: guest ok/public, read only/writable, browseable, available,
-//     [homes], include) e o NFS (/etc/exports e /etc/exports.d: um cliente "*" ou sem host
-//     é todo mundo; rw é alteração). Rodando: o smbd na lista de processos; o nfsd pelas
+//     valid users, [homes], include; e as usershares, as pastas que o usuário compartilha
+//     pelo gerenciador de arquivos) e o NFS (/etc/exports e /etc/exports.d: um cliente "*",
+//     0.0.0.0/0, ::/0 ou sem host é todo mundo; rw é alteração; "-opções" vale para os
+//     clientes seguintes). Rodando: o smbd na lista de processos; o nfsd pelas
 //     threads do kernel (/proc/fs/nfsd/threads).
 //   - macOS: o sharing -l (SMB e AFP, com o acesso de convidado).
 //
@@ -71,7 +75,13 @@ func (s Sensors) unixShares(filter string) jobs.QueryAnswer {
 		if sh.Proto == "NFS" {
 			kind = "NFS" // o NFS não tem lista para navegar: nem visível, nem oculto
 		}
-		items = append(items, protocol.AnswerItem{Key: strings.ToLower(sh.Proto + ":" + sh.Name), Name: sh.Name, Source: kind, Where: sh.Path,
+		// A chave do SMB é a do Windows (o nome em minúsculas): o mesmo nome no parque misto é
+		// o mesmo compartilhamento na contagem e no detalhe.
+		key := strings.ToLower(sh.Name)
+		if sh.Proto != "SMB" {
+			key = strings.ToLower(sh.Proto) + ":" + key
+		}
+		items = append(items, protocol.AnswerItem{Key: key, Name: sh.Name, Source: kind, Where: sh.Path,
 			Note: strings.TrimSuffix(note, " · ")})
 	}
 	slices.SortFunc(items, func(a, b protocol.AnswerItem) int { return strings.Compare(a.Key, b.Key) })
@@ -120,6 +130,12 @@ func smbKey(k string) string {
 // parseSmbConf lê o smb.conf (com os include = de caminho absoluto, até 3 níveis). read
 // devolve o conteúdo de um arquivo.
 func parseSmbConf(path string, read func(string) ([]byte, error)) []UnixShare {
+	shares, _ := parseSmbConfAll(path, read)
+	return shares
+}
+
+// parseSmbConfAll: os compartilhamentos e o [global] (as chaves em smbKey).
+func parseSmbConfAll(path string, read func(string) ([]byte, error)) ([]UnixShare, map[string]string) {
 	type section struct {
 		name string
 		kv   map[string]string
@@ -207,22 +223,37 @@ func parseSmbConf(path string, read func(string) ([]byte, error)) []UnixShare {
 		if b, set := get(s, "browseable", "browsable"); set && !b {
 			sh.Hidden = true
 		}
+		// read only e os sinônimos de writable são a mesma opção: vale a do compartilhamento,
+		// qualquer que seja o nome; o [global] só sem nenhuma delas.
 		write := false
-		if ro, set := get(s, "readonly"); set {
-			write = !ro
-		}
-		if w, set := get(s, "writable", "writeable", "writeok"); set {
-			write = w
+		for _, src := range []map[string]string{s.kv, global} {
+			set := false
+			for _, k := range []string{"readonly", "writable", "writeable", "writeok"} {
+				if b, ok := smbBool(src[k]); ok {
+					write, set = b, true
+					if k == "readonly" {
+						write = !b
+					}
+				}
+			}
+			if set {
+				break
+			}
 		}
 		guest, _ := get(s, "guestok", "public")
 		access := "leitura para quem tem conta"
 		if write {
 			access = "leitura e alteração para quem tem conta"
 		}
-		if users := strings.TrimSpace(s.kv["validusers"]); users != "" {
+		users := strings.TrimSpace(s.kv["validusers"])
+		if users != "" {
 			access += " (só: " + users + ")"
 		}
-		if guest {
+		// Com valid users, o Samba confere a lista também para o convidado: não é aberto a todos.
+		if guest && users != "" {
+			access = "convidado sem senha (guest ok), mas só: " + users
+		}
+		if guest && users == "" {
 			sh.Open = "leitura"
 			if write {
 				sh.Open = "alteração"
@@ -235,7 +266,44 @@ func parseSmbConf(path string, read func(string) ([]byte, error)) []UnixShare {
 		sh.Note = access
 		out = append(out, sh)
 	}
-	return out
+	return out, global
+}
+
+// parseUsershare lê um arquivo das usershares (net usershare: o "Compartilhar" do Nautilus e
+// do Dolphin): sharename, path, usershare_acl (S-1-1-0 é Todos: R leitura, F alteração, D
+// negado) e guest_ok. allowGuests: o usershare allow guests do [global].
+func parseUsershare(content string, allowGuests bool) (UnixShare, bool) {
+	kv := map[string]string{}
+	for _, line := range strings.Split(content, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok && !strings.HasPrefix(k, "#") {
+			kv[strings.ToLower(k)] = strings.TrimSpace(v)
+		}
+	}
+	if kv["sharename"] == "" || !strings.HasPrefix(kv["path"], "/") {
+		return UnixShare{}, false
+	}
+	sh := UnixShare{Name: kv["sharename"], Path: kv["path"], Proto: "SMB", Hidden: strings.HasSuffix(kv["sharename"], "$")}
+	everyone := ""
+	for _, e := range strings.Split(kv["usershare_acl"], ",") {
+		if sid, perm, ok := strings.Cut(strings.TrimSpace(e), ":"); ok && strings.EqualFold(sid, "S-1-1-0") {
+			everyone = strings.ToUpper(perm)
+		}
+	}
+	access := "leitura para quem tem conta"
+	switch everyone {
+	case "F":
+		access = "leitura e alteração para quem tem conta"
+	case "D":
+		access = "negado a todos (só quem estiver na lista)"
+	}
+	if allowGuests && strings.EqualFold(kv["guest_ok"], "y") && (everyone == "R" || everyone == "F") {
+		sh.Open, access = "leitura", "convidado sem senha (guest ok)"
+		if everyone == "F" {
+			sh.Open, access = "alteração", "convidado sem senha (guest ok), com alteração"
+		}
+	}
+	sh.Note = access + " · compartilhada pelo usuário (usershare)"
+	return sh, true
 }
 
 // --- NFS --------------------------------------------------------------------------------
@@ -277,11 +345,19 @@ func parseExports(content string) []UnixShare {
 		}
 		sh := UnixShare{Name: path, Path: path, Proto: "NFS"}
 		var clients []string
+		defaults := "" // "-opções": o padrão dos clientes seguintes (exports(5))
 		for _, c := range strings.Fields(rest) {
-			host, opts, _ := strings.Cut(c, "(")
+			if strings.HasPrefix(c, "-") {
+				defaults = c[1:]
+				continue
+			}
+			host, opts, hasOpts := strings.Cut(c, "(")
 			opts = strings.TrimSuffix(opts, ")")
+			if !hasOpts {
+				opts = defaults
+			}
 			rw := slices.Contains(strings.Split(opts, ","), "rw")
-			if host == "" || host == "*" {
+			if host == "" || host == "*" || host == "0.0.0.0/0" || host == "::/0" || host == "0/0" {
 				host = "todos"
 				if rw {
 					sh.Open = "alteração"
@@ -369,10 +445,25 @@ func cmpOr(a, b string) string {
 
 // --- leitura no sistema -------------------------------------------------------------------
 
-// linuxShares: o Samba e o NFS desta máquina.
+// linuxShares: o Samba (com as usershares) e o NFS desta máquina.
 func linuxShares(read func(string) ([]byte, error), glob func(string) ([]string, error), running func(string) bool) (UnixShareList, error) {
 	var out UnixShareList
-	smb := parseSmbConf("/etc/samba/smb.conf", read)
+	smb, global := parseSmbConfAll("/etc/samba/smb.conf", read)
+	// As usershares só valem com usershare max shares acima de 0 (o padrão do Samba é 0; o do
+	// Debian e do Ubuntu, 100).
+	if n, err := strconv.Atoi(strings.TrimSpace(global["usersharemaxshares"])); err == nil && n > 0 {
+		dir := cmpOr(strings.TrimSpace(global["usersharepath"]), "/var/lib/samba/usershares")
+		allow, _ := smbBool(global["usershareallowguests"])
+		if files, err := glob(filepath.Join(dir, "*")); err == nil {
+			for _, f := range files {
+				if b, err := read(f); err == nil {
+					if sh, ok := parseUsershare(string(b), allow); ok {
+						smb = append(smb, sh)
+					}
+				}
+			}
+		}
+	}
 	out.Shares = append(out.Shares, smb...)
 	if slices.ContainsFunc(smb, func(s UnixShare) bool { return !s.Printer }) && !running("smbd") {
 		out.Stopped = append(out.Stopped, "Samba (smbd)")

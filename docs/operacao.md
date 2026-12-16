@@ -1114,16 +1114,24 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
   todos: `guest ok = yes` ou `public = yes` (com alteração se `read only = no` ou
   `writable = yes`); oculto: nome com `$` ou `browseable = no`; `available = no` fica fora; as
   impressoras (`printable`, `[printers]`, `[print$]`) ficam fora e contadas; `[homes]` é a pasta
-  pessoal de cada usuário; `valid users` aparece no acesso. Se o `smbd` não está rodando, o
-  detalhe avisa.
+  pessoal de cada usuário; `valid users` aparece no acesso e, com convidado, o compartilhamento
+  não conta como aberto a todos (o Samba confere a lista também para o convidado). `read only`
+  e `writable` são a mesma opção: vale a do compartilhamento, com qualquer nome, antes da do
+  `[global]`. As **usershares** (o "Compartilhar" do gerenciador de arquivos, em
+  `/var/lib/samba/usershares`) entram quando `usershare max shares` passa de 0, com o convidado
+  só com `usershare allow guests = yes`. Se o `smbd` não está rodando, o detalhe avisa.
 - **Linux, NFS:** o `/etc/exports` e o `/etc/exports.d/*.exports`. Aberto a todos: o cliente `*`,
-  ou só `(opções)`, ou a pasta sem cliente; `rw` é alteração. Com o `nfsd` parado
+  `0.0.0.0/0` ou `::/0`, ou só `(opções)`, ou a pasta sem cliente; `rw` é alteração; `-opções`
+  vale para os clientes seguintes que não têm as suas. Com o `nfsd` parado
   (`/proc/fs/nfsd/threads`), o detalhe avisa.
 - **Mac:** o `sharing -l` (Ajustes › Compartilhamento de Arquivos), SMB e AFP ligados; com o
   acesso de convidado, aberto a todos (a escrita depende das permissões da pasta, salvo
-  `read only` desligado).
+  `read only` desligado). Com o Compartilhamento de Arquivos desligado nos Ajustes, o detalhe
+  avisa que está configurado mas parado; sem nenhuma pasta, "nenhuma pasta compartilhada".
 
-O nome da linha na resposta diz o protocolo (`SMB visível`, `SMB oculto`, `NFS`, `AFP`). Só a
+O nome da linha na resposta diz o protocolo (`SMB visível`, `SMB oculto`, `NFS`, `AFP`). O
+compartilhamento SMB do Linux e do Mac é agrupado com o do Windows pelo nome (o mesmo
+"Publico" no parque misto conta uma vez). Só a
 configuração é lida: as permissões do sistema de arquivos também valem e não entram aqui.
 
 **Perguntas sobre cada usuário da máquina** (desde 15/11/2026, agente com a capacidade
