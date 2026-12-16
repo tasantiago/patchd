@@ -1,3 +1,165 @@
+# Relatório da manhã — noite de 15 para 16/12/2026: agentes Linux e macOS mais perto do Windows
+
+Seu pedido: trabalhar a noite toda sozinho, uma tarefa por vez (terminar, testar, commit no
+`main`), sem perguntar, e **evoluir os agentes Linux e macOS para ficarem o mais próximo
+possível do do Windows**.
+
+Tudo está no `main`, cada tarefa por uma PR com o CI verde, mesclada (squash), sem force push.
+Nada foi publicado: sem release, sem deploy, sem mexer em `.env`, sem apagar arquivo. Os
+relatórios das noites anteriores continuam abaixo, a partir de "Relatório da manhã — noite de
+14 para 15/12/2026".
+
+## O que o Linux e o Mac fazem agora que antes só o Windows fazia
+
+| Recurso | Windows | Linux | macOS |
+|---|---|---|---|
+| Terminal pelo Telegram, com a permissão de quem está na máquina | já tinha | **novo** (zenity; `/sh` ou `/bash`) | **novo** (osascript) |
+| Central de software: a loja (pedir/instalar programa) | já tinha | — (o Linux usa os pacotes do sistema) | **novo** (pelo Installomator) |
+| Pergunta "Pastas compartilhadas" | já tinha | **novo** (Samba e NFS) | **novo** (`sharing -l`) |
+| Sentinela: check-in antecipado quando a lista de programas muda | já tinha | já tinha | **novo** (carimbo dos apps e recibos, no mínimo a cada 6 h) |
+| Remover programa (aba Software da máquina) | já tinha | **novo** (pacote do apt ou do rpm, com travas) | — |
+| Perguntas "Processo" e "Serviço" | já tinha | já tinha | **novo** (`ps` e launchd) |
+| Desligar depois da campanha com Wake on LAN | já tinha | já tinha | **novo** (`/sbin/shutdown -h`) |
+
+## Entregas da noite
+
+| Tarefa | PR | Commit no main | O que mudou |
+|---|---|---|---|
+| L1 | #61 | `7fab206` | Terminal pelo Telegram no Linux e no Mac: a pergunta na tela (`internal/askscreen`), `/sh` e `/bash` no robô, ajuda por sistema |
+| L2 | #62 | `aa0aa4f` | Loja do Mac na Central de software (`selfservice/mac.go`); ofertas mostram para quais sistemas valem |
+| L3 | #63 | `9efb1d4` | Pastas compartilhadas no Linux (smb.conf com include, [homes], exports do NFS) e no Mac |
+| L4 | #64 | `7ecea76` | Sentinela de programas no Mac (`inventory/stamp_mac.go`) |
+| bug | #65 | `d73d05e` | Descoberta: a página podia mostrar "Concluída" sem o resultado (corrida); era também o teste instável que derrubou o CI da #63 |
+| L6 | #66 | `e5b2bca` | Remover pacote no Linux |
+| L5 | #67 | `a783a26` | Mac: perguntas de processo (`ps`) e serviço (launchd) |
+| L7 | #68 | `5d37bd1` | Mac: o job desligar da campanha com Wake on LAN |
+| revisão | #69 | `8cfffe8` | Remoção de pacote no Linux: 5 brechas fechadas (veja abaixo) |
+| revisão | #70 | `0a6991c` | Pergunta na tela do Linux/Mac: 5 falhas, uma delas travava o agente |
+| revisão | #71 | `678508d` | Mac, processo e serviço: 4 falhas |
+| revisão | #72 | `3243254` | Pastas compartilhadas no Linux/Mac: 7 pontos |
+| revisão | #73 | `bb26cc0` | Loja do Mac: 2 falhas |
+
+Testes: as tarefas L1 a L7 passaram pela verificação completa local (gofmt, `go vet` em Linux, Windows e
+macOS, staticcheck inclusive com GOOS=windows, gosec e a suíte inteira com PostgreSQL) e pelo CI
+do GitHub antes da mesclagem. Testes novos: `TestRoboTerminalNoLinux`, `TestSessaoDoLinux`,
+`TestPerguntaNoLinux`, `TestPerguntaNoMac`, `TestLojaDoMac`, `TestAutoatendimentoNoMac`, os de
+`shares_unix` (smb.conf, exports, `sharing -l`), `MacAppsStamp`, `TestRemoverPacoteNoUbuntu`,
+`TestRemoverPacoteNoFedora`, `TestRemocaoDePacoteDoLinux`, `TestRemoverPacoteDoLinuxPeloPainel`,
+`TestProcessoNoMac`, `TestServicoNoMac`, `TestDesligarNoMac`; e, na caça a bugs,
+`TestSessaoComFifo`, `TestXauthPeloProc`, `TestXauthDoAmbiente`, `TestComandoDoMacNoPrazo`,
+`TestPastasCompartilhadasRevisao`, `TestPastasDoMacLigadoOuNao`, `TestLojaDoMacRevisao` e casos
+novos nos testes da remoção. As correções da revisão (#69 em diante) rodaram localmente só os
+testes, o vet e o staticcheck dos pacotes tocados (o disco encheu, veja abaixo); a suíte
+completa delas rodou no CI do GitHub, verde antes de cada mesclagem.
+
+**Nada disso foi testado numa máquina Linux ou num Mac de verdade** (o ambiente é um contêiner
+Linux sem tela, sem apt de verdade e sem macOS). Os comandos e os formatos de saída vieram da
+documentação e do uso conhecido das ferramentas, e os testes usam saídas no formato delas. Vale
+um teste em uma máquina de cada antes de publicar o agente para o parque — a lista está em
+"O que testar primeiro".
+
+## Remover pacote no Linux: as travas
+
+Como é a tarefa de mais risco da noite, o desenho foi o mais conservador:
+
+1. servidor e agente recusam os pacotes do sistema: o kernel e tudo que começa com `linux-`
+   (inclusive os metapacotes, como o `linux-generic`), systemd, glibc/libc6, apt, dpkg, rpm, dnf,
+   sudo, openssh-server, a rede (NetworkManager, netplan, wpasupplicant, dhcp), o login e o
+   domínio (PAM, sssd, realmd, winbind, krb5), a tela de login (gdm, lightdm, sddm, Xorg), grub,
+   shim, o próprio patchd e afins;
+2. no Debian/Ubuntu: `dpkg-query` (instalado por inteiro, não *Essential*, não
+   *required*/*important*, não retido, uma arquitetura só, **a versão do pedido**), depois
+   `apt-get -s remove` e **recusa se qualquer outro pacote sairia junto**; só então
+   `dpkg --remove`, que também se recusa se algum pacote instalado depender dele (o
+   `apt-get remove` levaria junto o que fosse instalado entre a simulação e a remoção). Não é
+   `purge`: a configuração fica;
+3. no Fedora/RHEL: `rpm -q` (a versão e o multilib), `rpm -e --test` (recusa se algo depende) e
+   `rpm -e`;
+4. roda numa unidade passageira do systemd, como as atualizações; o job só conclui quando o
+   inventário seguinte não mostra mais o pacote.
+
+Página do programa, campanha de remoção e duplicados continuam só no Windows (de propósito: no
+Linux, uma remoção por vez).
+
+## Decisões que tomei sozinho (o caminho mais seguro)
+
+1. **Reiniciar o Mac pelo patchd: não fiz.** O servidor só pede reinício com sinal de reinício
+   pendente, e o macOS não expõe esse sinal; mudar a regra seria mexer no job.
+2. **"Tentar assim que fechar" no Mac: não fiz.** As regras do Mac não têm o nome do processo
+   (o VS Code roda como "Electron", por exemplo); adivinhar poderia fechar o programa errado.
+3. **A oferta da Central é por programa.** Uma oferta que já existia para o Windows passa a
+   aparecer também no Mac (quando o programa tem receita do Installomator). A página de ofertas
+   agora mostra "Windows", "Mac" ou "Windows e Mac" ao lado de cada uma. **Para decidir:** se
+   prefere ofertas separadas por sistema.
+4. **Pergunta na tela do Linux só com o zenity.** O kdialog foi descartado (o botão padrão dele
+   é o "Sim"). Sem zenity, o agente não anuncia o terminal pelo Telegram e diz isso no log.
+5. **Linux: remoção sem purge**, e sem comparar a versão (os formatos de versão do inventário e
+   do apt diferem); só confere que o pacote ainda está instalado.
+6. **Ficaram de fora** (arriscados sem a máquina na mão): configurar a BIOS, a Tela remota e
+   instalar as atualizações do macOS (no Apple Silicon o `softwareupdate` pede a senha de um
+   usuário para atualizar o sistema).
+
+## O que você precisa fazer
+
+1. **Atualizar o servidor** com o `main` (sem migração nova nesta noite).
+2. **Publicar os agentes novos** (`./deploy/agente.sh`) para Linux e Mac; os recursos novos só
+   aparecem para quem anuncia a capacidade, então o agente antigo continua como estava.
+3. Nos **desktops Linux** onde quiser o terminal pelo Telegram: instalar o `zenity`.
+4. Apagar as branches já mescladas, se quiser: `git push origin --delete noite2/pastas-unix
+   noite2/pergunta-linux-mac noite2/loja-mac noite2/sentinela-mac2 noite2/descoberta-corrida
+   noite2/remover-pacote-linux noite2/sensores-mac noite2/desligar-mac noite2/faxina
+   noite2/pergunta-tela-correcoes noite2/launchd-correcoes noite2/compartilhamentos-correcoes
+   noite2/loja-mac-correcoes noite2/relatorio feat/telegram-lote feat/telegram-terminal` (confira antes com `git branch -r --merged origin/main`).
+   **Não apague `autonomo-2026-12-10`**: tem commits que não estão no `main`.
+5. Os worktrees que criei para trabalhar em paralelo continuam no disco da sessão
+   (`/home/user/patchd-wt`, `-wt2`, `-wt3`); não apaguei nada.
+
+## O que testar primeiro (numa máquina de cada)
+
+1. Ubuntu com área de trabalho e zenity: `/sh` pelo robô → a pergunta aparece na tela de quem
+   está logado → Sim → `uname -a`.
+2. Mac: o mesmo pelo osascript; a pergunta Serviço `com.openssh.sshd` com o Acesso remoto
+   ligado e desligado; a pergunta Processo `firefox`.
+3. Ubuntu: Remover um pacote folha (ex.: `cowsay`) pela aba Software; tentar um pacote com
+   dependentes e conferir a recusa com a lista.
+4. Mac: a Central de software mostrando a loja com um programa oferecido.
+5. Servidor Linux com Samba: a pergunta Pastas compartilhadas.
+
+## A caça a bugs: revisão de código de cada entrega da noite
+
+Revisei as entregas da noite com a revisão de código e corrigi o que se confirmou. Os achados
+mais sérios:
+
+- **Linux, terminal pelo Telegram: o agente podia travar.** Ele lia todo arquivo de
+  `/run/systemd/sessions`, inclusive o FIFO `<id>.ref` que o logind deixa por sessão, e ler um
+  FIFO trava até o logout (#70).
+- **A janela que não abriu virava "recusou"**: sem acesso à tela, o robô dizia que a pessoa na
+  máquina tinha recusado. Agora diz que a pergunta não foi feita, com o erro (#70).
+- **Remoção de pacote:** o metapacote do kernel podia sair, e a trava "nada sai junto" era só
+  a simulação (#69).
+- **Mac:** comando morto pelo prazo virava "não existe"; serviço desinstalado podia sair
+  "parado" (#71). Sem pasta compartilhada, a pergunta dava erro (#72).
+- **Pastas compartilhadas:** alarmes falsos (`valid users` com convidado), aberturas perdidas
+  (NFS para `0.0.0.0/0`, as usershares do gerenciador de arquivos) e o mesmo nome contado duas
+  vezes no parque misto (#72).
+
+Observações que ficaram como estão:
+
+- o nome do processo no Mac é o comando do `ps` (o `argv[0]`): um programa que se apresenta com
+  outro nome aparece com ele (documentado);
+- o `gofmt` pendente em `internal/descoberta/descoberta.go` foi corrigido na #69 (o CI só
+  confere o gofmt de uma lista de arquivos, e esse não estava nela).
+- O staticcheck com GOOS=darwin acusa funções sem uso em `cmd/agent` (appcopy.go, boxkey.go,
+  systemd.go: código de Windows/Linux sem a etiqueta de sistema). Não é bug; o CI não roda o
+  staticcheck para o Mac.
+- Às 03:00 UTC o disco da sessão encheu (o cache de compilação do Go passou de 50 GB). O modo
+  automático negou limpar o cache. Daí em diante rodei só os testes dos pacotes tocados, que
+  ainda cabiam, e deixei a suíte completa para o CI; no fim, nem isso coube. Para a próxima
+  noite: `go clean -cache` antes de começar (ou permitir que eu rode).
+- Entre ~04:00 e 06:30 UTC o seu limite de uso parou a sessão; retomei de onde estava.
+
+---
+
 # Relatório da manhã — noite de 14 para 15/12/2026: o robô do Telegram para o plantão
 
 Seu pedido: trabalhar a noite toda, uma tarefa por vez (terminar, testar, commit no `main`),
