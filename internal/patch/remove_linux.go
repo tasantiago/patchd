@@ -15,14 +15,17 @@ import (
 
 const (
 	dpkgQueryPath = "/usr/bin/dpkg-query"
+	dpkgPath      = "/usr/bin/dpkg"
 	rpmPath       = "/usr/bin/rpm"
 )
 
 // PackageRemover remove um pacote do Linux (o job desinstalar com o método pacote,
 // Inventário › Programas instalados). Só sai o pacote pedido: o agente simula antes e recusa
 // se a remoção levaria qualquer outro pacote junto (apt-get -s remove; rpm -e --test), se o
-// pacote é essencial ou de prioridade required/important no dpkg, ou se é parte protegida do
-// sistema (jobs.ProtectedLinuxPackage). Remove sem apagar a configuração (remove, não purge).
+// pacote é essencial, de prioridade required/important ou retido no dpkg, se está em mais de
+// uma arquitetura, se a versão instalada não é a do pedido, ou se é parte protegida do
+// sistema (jobs.ProtectedLinuxPackage). A remoção é a do dpkg ou do rpm, que se recusam se
+// algum pacote instalado depender deste. Sem apagar a configuração (remove, não purge).
 // O comando roda numa unidade transitória do systemd, como a instalação (install_linux.go): o
 // serviço do agente não escreve em /usr, e o dpkg não fica pela metade se o agente parar.
 type PackageRemover struct {
@@ -55,16 +58,29 @@ func (r *PackageRemover) Remove(ctx context.Context, jobID int64, p jobs.Uninsta
 	}
 	switch {
 	case manager == "dpkg" && p.Key == protocol.SourceDpkg:
-		out, err := r.Run.Run(ctx, dpkgQueryPath, "-W", "--showformat=${db:Status-Abbrev}|${Essential}|${Priority}", p.Name)
-		installed, essential, priority := dpkgRemoveCheck(string(out))
-		switch {
-		case err != nil || !installed:
+		out, err := r.Run.Run(ctx, dpkgQueryPath, "-W", "--showformat="+dpkgRemoveFormat, p.Name)
+		states := dpkgStates(string(out))
+		if err != nil || len(states) == 0 || len(states) == 1 && states[0].Absent() {
 			return "", fmt.Errorf("%w: %s não está instalado (já saiu?)", jobs.ErrRefused, p.Name)
-		case essential:
-			return "", fmt.Errorf("%w: %s é essencial para o sistema (Essential: yes)", jobs.ErrRefused, p.Name)
-		case priority == "required" || priority == "important":
-			return "", fmt.Errorf("%w: %s tem prioridade %s no sistema", jobs.ErrRefused, p.Name, priority)
 		}
+		st := states[0]
+		switch {
+		case len(states) > 1:
+			return "", fmt.Errorf("%w: %s está instalado em mais de uma arquitetura; remova pelo apt, na máquina, a que não serve", jobs.ErrRefused, p.Name)
+		case !st.Installed():
+			return "", fmt.Errorf("%w: %s está pela metade no dpkg (estado %c): conserte com o apt antes; nada foi removido", jobs.ErrRefused, p.Name, st.Status)
+		case st.Want == 'h':
+			return "", fmt.Errorf("%w: %s está retido (apt-mark hold): libere antes, se a remoção é para valer", jobs.ErrRefused, p.Name)
+		case st.Essential:
+			return "", fmt.Errorf("%w: %s é essencial para o sistema (Essential: yes)", jobs.ErrRefused, p.Name)
+		case st.Priority == "required" || st.Priority == "important":
+			return "", fmt.Errorf("%w: %s tem prioridade %s no sistema", jobs.ErrRefused, p.Name, st.Priority)
+		case p.Version != "" && st.Version != p.Version:
+			return "", fmt.Errorf("%w: a versão instalada de %s é %s, não a %s do pedido; nada foi removido", jobs.ErrRefused, p.Name, st.Version, p.Version)
+		}
+		// A simulação diz o que sairia junto, para a mensagem; a remoção de verdade é a do
+		// dpkg, que também se recusa se algum pacote instalado depender deste (mesmo que algo
+		// tenha sido instalado depois da simulação), em vez do apt-get remove, que levaria junto.
 		sim, err := r.Run.Run(ctx, aptGetPath, "-s", "remove", p.Name)
 		if err != nil {
 			return lastLines(sim, 2), fmt.Errorf("%w: simular a remoção: %w", jobs.ErrRefused, err)
@@ -80,19 +96,27 @@ func (r *PackageRemover) Remove(ctx context.Context, jobID int64, p jobs.Uninsta
 		case len(removes) == 0:
 			return "", fmt.Errorf("%w: o apt não removeria %s; nada foi removido", jobs.ErrRefused, p.Name)
 		}
-		out, err = unit(aptGetPath, "remove", "-y", "-o", "DPkg::Lock::Timeout=300", p.Name)
+		out, err = unit(dpkgPath, "--remove", p.Name)
 		if err != nil {
-			return lastLines(out, 2), fmt.Errorf("apt-get remove: %w", err)
+			return lastLines(out, 3), fmt.Errorf("dpkg --remove (se o dpkg estava ocupado com outra instalação, peça de novo mais tarde): %w", err)
 		}
-		return fmt.Sprintf("apt-get: %s removido (a configuração fica)", p.Name), nil
+		return fmt.Sprintf("dpkg: %s removido (a configuração fica)", p.Name), nil
 	case manager == "rpm" && p.Key == protocol.SourceRPM:
-		if _, err := r.Run.Run(ctx, rpmPath, "-q", p.Name); err != nil {
+		out, err := r.Run.Run(ctx, rpmPath, "-q", "--qf", rpmRemoveFormat, p.Name)
+		versions := rpmVersions(string(out))
+		switch {
+		case err != nil || len(versions) == 0:
 			return "", fmt.Errorf("%w: %s não está instalado (já saiu?)", jobs.ErrRefused, p.Name)
+		case len(versions) > 1:
+			return "", fmt.Errorf("%w: %s está instalado em mais de uma arquitetura (%s); remova pelo dnf, na máquina, a que não serve", jobs.ErrRefused, p.Name, strings.Join(versions, ", "))
+		case p.Version != "" && versions[0] != p.Version:
+			return "", fmt.Errorf("%w: a versão instalada de %s é %s, não a %s do pedido; nada foi removido", jobs.ErrRefused, p.Name, versions[0], p.Version)
 		}
 		if out, err := r.Run.Run(ctx, rpmPath, "-e", "--test", p.Name); err != nil {
 			return lastLines(out, 3), fmt.Errorf("%w: outro pacote depende de %s (rpm -e --test: %w); nada foi removido", jobs.ErrRefused, p.Name, err)
 		}
-		out, err := unit(rpmPath, "-e", p.Name)
+		// O rpm -e também confere as dependências: se algo passou a depender, ele recusa.
+		out, err = unit(rpmPath, "-e", p.Name)
 		if err != nil {
 			return lastLines(out, 2), fmt.Errorf("rpm -e: %w", err)
 		}

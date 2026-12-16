@@ -79,7 +79,7 @@ func TestRemocaoDePacoteDoLinux(t *testing.T) {
 	if p, err := UninstallParamsFor(protocol.Software{Name: "gimp", Scope: "machine", Source: protocol.SourceRPM}); err != nil || p.Method != protocol.UninstallPackage {
 		t.Errorf("rpm: %+v %v", p, err)
 	}
-	for _, nome := range []string{"linux-image-6.8.0-31-generic", "systemd", "sudo", "openssh-server", "kernel-core", "patchd-agent", "libc6"} {
+	for _, nome := range []string{"linux-image-6.8.0-31-generic", "systemd", "sudo", "openssh-server", "kernel-core", "patchd-agent", "libc6", "linux-generic", "linux-headers-generic", "sssd", "libpam-sss", "gdm3", "ubuntu-desktop", "wpasupplicant"} {
 		if _, err := UninstallParamsFor(protocol.Software{Name: nome, Scope: "machine", Source: protocol.SourceDpkg}); err == nil {
 			t.Errorf("%s: aceitou", nome)
 		}
