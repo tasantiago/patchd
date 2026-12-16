@@ -46,6 +46,10 @@ func MacCatalog(offers []store.SelfServiceOffer, member func(group string) bool,
 				it.Installed = d.Entries[0].Software.Version
 			}
 			switch {
+			case d.State == tpinstall.StateUserOnly && o.CanInstall && newest[rule.ID] != "":
+				// Só na pasta do usuário: o Installomator instala a de /Applications (também na
+				// oferta que só instala).
+				it.Action, it.Target = ActionInstall, newest[rule.ID]
 			case !o.CanUpdate:
 				it.Action = ActionInstalled
 			case d.State == tpinstall.StateUpdate:
@@ -54,9 +58,6 @@ func MacCatalog(offers []store.SelfServiceOffer, member func(group string) bool,
 				it.Action = ActionCurrent
 			case d.State == tpinstall.StateNoPackage:
 				it.Action, it.Reason = ActionBlocked, "nenhuma versão aprovada para esta máquina"
-			case d.State == tpinstall.StateUserOnly && o.CanInstall && newest[rule.ID] != "":
-				// Só na pasta do usuário: o Installomator instala a de /Applications.
-				it.Action, it.Target = ActionInstall, newest[rule.ID]
 			default:
 				it.Action, it.Reason = ActionBlocked, "fale com o suporte ("+strings.ToLower(tpinstall.Labels[d.State])+": "+d.Reason+")"
 			}

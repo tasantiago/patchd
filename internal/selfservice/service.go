@@ -148,12 +148,7 @@ func (s *Service) requests(ctx context.Context, machineID, account string) ([]pr
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
-	if s.Manifest != nil {
-		for _, r := range s.Manifest.For("windows") {
-			names[r.ID] = r.Name
-		}
-	}
+	names := s.appNames()
 	out := []protocol.SelfServiceJob{}
 	for _, j := range list {
 		if len(out) == MaxRequests {
@@ -590,12 +585,7 @@ func (s *Service) rebootUpdates(ctx context.Context, machineID string, rep proto
 			out = append(out, protocol.SelfServiceRebootUpdate{Name: h.Title, Date: &d, Source: "Windows Update"})
 		}
 	}
-	names := map[string]string{}
-	if s.Manifest != nil {
-		for _, r := range s.Manifest.For("windows") {
-			names[r.ID] = r.Name
-		}
-	}
+	names := s.appNames()
 	for _, j := range list {
 		if j.Type != jobs.TypeThirdParty || j.State != jobs.StateDone || j.FinishedAt == nil || !j.FinishedAt.After(since) {
 			continue
@@ -977,4 +967,19 @@ func (s *Service) windows(ctx context.Context, machineID string, req protocol.Se
 	o.Response = protocol.SelfServiceResponse{Status: protocol.SelfServiceCreated, JobID: rec.ID,
 		Message: fmt.Sprintf("Pedido aceito: %d atualização(ões) do Windows. A instalação roda em segundo plano e pode demorar; você pode continuar trabalhando. O computador não reinicia sozinho: se precisar, a Central avisa.", len(plan.Params.Updates))}
 	return o, nil
+}
+
+// appNames: o nome de cada programa do catálogo, pelas regras do Windows e do Mac (um programa
+// só do Mac também aparece com o nome em Meus pedidos e na lista do reinício).
+func (s *Service) appNames() map[string]string {
+	names := map[string]string{}
+	if s.Manifest == nil {
+		return names
+	}
+	for _, osName := range []string{"macos", "windows"} { // o nome do Windows vence, se diferir
+		for _, r := range s.Manifest.For(osName) {
+			names[r.ID] = r.Name
+		}
+	}
+	return names
 }
