@@ -242,25 +242,43 @@ func (c *Client) GetUpdates(ctx context.Context, offset int64, wait time.Duratio
 	return out, err
 }
 
-// SendMessage manda o texto (sem formatação: um nome de máquina com * ou _ não vira negrito
-// nem quebra a mensagem) para o chat (o ID numérico ou o @nome do canal).
-func (c *Client) SendMessage(ctx context.Context, chat string, text string, kb Keyboard) (Message, error) {
-	p := map[string]any{"chat_id": chat, "text": Clip(text), "disable_web_page_preview": true}
+// SendMessage manda a mensagem (HTML do Telegram: o que veio de fora já escapado, pelo Fmt ou
+// pelo Plain) para o chat (o ID numérico ou o @nome do canal). Se o Telegram recusar a
+// marcação, manda o mesmo texto sem formatação.
+func (c *Client) SendMessage(ctx context.Context, chat string, text HTML, kb Keyboard) (Message, error) {
+	p := map[string]any{"chat_id": chat, "text": string(ClipHTML(text)), "parse_mode": "HTML", "disable_web_page_preview": true}
 	if kb != nil {
 		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
 	}
 	var m Message
 	err := c.call(ctx, "sendMessage", p, &m)
+	if entityError(err) {
+		p["text"] = Clip(StripHTML(text))
+		delete(p, "parse_mode")
+		err = c.call(ctx, "sendMessage", p, &m)
+	}
 	return m, err
 }
 
 // EditMessageText troca o texto (e os botões; nil tira os botões) de uma mensagem do robô.
-func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, text string, kb Keyboard) error {
-	p := map[string]any{"chat_id": chatID, "message_id": messageID, "text": Clip(text), "disable_web_page_preview": true}
+func (c *Client) EditMessageText(ctx context.Context, chatID, messageID int64, text HTML, kb Keyboard) error {
+	p := map[string]any{"chat_id": chatID, "message_id": messageID, "text": string(ClipHTML(text)), "parse_mode": "HTML", "disable_web_page_preview": true}
 	if kb != nil {
 		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
 	}
-	return c.call(ctx, "editMessageText", p, nil)
+	err := c.call(ctx, "editMessageText", p, nil)
+	if entityError(err) {
+		p["text"] = Clip(StripHTML(text))
+		delete(p, "parse_mode")
+		err = c.call(ctx, "editMessageText", p, nil)
+	}
+	return err
+}
+
+// entityError: o Telegram recusou a marcação ("can't parse entities").
+func entityError(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Code == 400 && strings.Contains(strings.ToLower(ae.Description), "entit")
 }
 
 // AnswerCallback responde ao toque no botão (o aviso rápido no alto da tela).

@@ -3,9 +3,11 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -54,6 +56,14 @@ func novoTGServidor(t *testing.T) *tgServidor {
 			}
 			return
 		}
+		// O HTML de cada mensagem tem de ser válido para o Telegram; os testes conferem o texto
+		// visível (sem as tags), e o HTML fica em "html".
+		if txt, ok := p["text"].(string); ok && p["parse_mode"] == "HTML" {
+			if err := htmlTelegramValido(txt); err != nil {
+				t.Errorf("%s com HTML inválido (%v): %q", metodo, err, txt)
+			}
+			p["html"], p["text"] = txt, telegram.StripHTML(telegram.HTML(txt))
+		}
 		f.mu.Lock()
 		f.chamads = append(f.chamads, tgChamada{metodo, p})
 		f.msgID++
@@ -100,6 +110,17 @@ func (f *tgServidor) todas() []tgChamada {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]tgChamada(nil), f.chamads...)
+}
+
+// tgHTML: o HTML das mensagens (os links ficam nele).
+func tgHTML(cs []tgChamada) string {
+	var b strings.Builder
+	for _, c := range cs {
+		if s, ok := c.P["html"].(string); ok {
+			b.WriteString(s + "\n")
+		}
+	}
+	return b.String()
 }
 
 func tgTexto(cs []tgChamada) string {
@@ -208,10 +229,10 @@ func TestRoboDeAprovacao(t *testing.T) {
 	// O canal recebeu a correção explorada (o curl do ambiente), com o botão, antes de tudo.
 	cs := f.passo(t, msgPriv(1, 1, intruso, "/ajuda"))
 	canal := tgTexto(cs)
-	if !strings.Contains(canal, "aprovação(ões) de segurança") || !strings.Contains(canal, "curl 8.18.0-1ubuntu2.10") || !strings.Contains(canal, "EXPLORADA") {
+	if !strings.Contains(canal, "aprovação(ões) de segurança") || !strings.Contains(canal, "curl → 8.18.0-1ubuntu2.10") || !strings.Contains(canal, "EXPLORADA") {
 		t.Fatalf("canal:\n%s", canal)
 	}
-	if !strings.Contains(canal, "/vincular CÓDIGO") {
+	if !strings.Contains(canal, "/vincular código") {
 		t.Errorf("ajuda:\n%s", canal)
 	}
 	doCanal := tgBotoes(cs)
@@ -241,7 +262,7 @@ func TestRoboDeAprovacao(t *testing.T) {
 	// A lista, com o botão do curl.
 	cs = f.passo(t, msgPriv(7, 7, ana, "/pendencias"))
 	lista := tgTexto(cs)
-	if !strings.Contains(lista, "Correções do sistema sem aprovação: 1") || !strings.Contains(lista, "curl 8.18.0-1ubuntu2.10") {
+	if !strings.Contains(lista, "Correções do sistema sem aprovação (1)") || !strings.Contains(lista, "curl → 8.18.0-1ubuntu2.10") {
 		t.Fatalf("lista:\n%s", lista)
 	}
 	bs := tgBotoes(cs)
@@ -371,4 +392,46 @@ func TestRoboTravaComCodigoErrado(t *testing.T) {
 	if ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "telegram.bloqueado"}); len(ev) != 1 {
 		t.Errorf("trilha: %+v", ev)
 	}
+}
+
+// htmlTelegramValido: só as tags que o Telegram aceita, todas fechadas na ordem, e nenhum "<"
+// ou "&" solto (o que veio de fora tem de chegar escapado).
+func htmlTelegramValido(s string) error {
+	aceitas := map[string]bool{"b": true, "i": true, "u": true, "s": true, "code": true, "pre": true, "a": true, "blockquote": true, "tg-spoiler": true}
+	var abertas []string
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			end := strings.IndexByte(s[i:], ';')
+			if end < 0 || !regexp.MustCompile(`^&(amp|lt|gt|quot|#\d+);$`).MatchString(s[i:i+end+1]) {
+				return fmt.Errorf("& solto na posição %d", i)
+			}
+		case '>':
+			return fmt.Errorf("> solto na posição %d", i)
+		case '<':
+			end := strings.IndexByte(s[i:], '>')
+			if end < 0 {
+				return fmt.Errorf("< sem fim na posição %d", i)
+			}
+			tag := s[i+1 : i+end]
+			fecha := strings.HasPrefix(tag, "/")
+			nome := strings.Fields(strings.TrimPrefix(tag, "/"))
+			if len(nome) == 0 || !aceitas[nome[0]] {
+				return fmt.Errorf("tag %q", tag)
+			}
+			if fecha {
+				if len(abertas) == 0 || abertas[len(abertas)-1] != nome[0] {
+					return fmt.Errorf("fecha %q fora de ordem", nome[0])
+				}
+				abertas = abertas[:len(abertas)-1]
+			} else {
+				abertas = append(abertas, nome[0])
+			}
+			i += end
+		}
+	}
+	if len(abertas) > 0 {
+		return fmt.Errorf("tags abertas: %v", abertas)
+	}
+	return nil
 }

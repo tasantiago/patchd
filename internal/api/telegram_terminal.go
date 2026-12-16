@@ -72,13 +72,13 @@ func (a *api) tgTermStart(ctx context.Context, c *telegram.Client, chat, from in
 		a.tgSend(ctx, c, chat, "A máquina não está mais no inventário.", nil)
 		return
 	case why != "":
-		a.tgSend(ctx, c, chat, "Terminal indisponível: "+why, nil)
+		a.tgSend(ctx, c, chat, tgWarn("Terminal indisponível: "+why), nil)
 		return
 	}
 	label := "Terminal em " + machineTitle(e)
-	msg, err := c.SendMessage(ctx, strconv.FormatInt(chat, 10), label+fmt.Sprintf(
-		"\n\nEscreva o motivo (de %d a %d caracteres). Ele aparece na tela de quem está na máquina, que precisa permitir. /cancelar desiste.",
-		minTerminalReason, maxTerminalReason), nil)
+	msg, err := c.SendMessage(ctx, strconv.FormatInt(chat, 10), tgCard(label, telegram.Fmt(
+		"✍️ Escreva o <b>motivo</b> (de %d a %d caracteres). Ele aparece na tela de quem está na máquina, que precisa permitir.\n",
+		minTerminalReason, maxTerminalReason)+tgHint("/cancelar desiste.")), nil)
 	if err != nil {
 		a.logger.Warn("Telegram: mensagem não mandada", "error", err)
 		return
@@ -200,7 +200,7 @@ func (a *api) terminalAskSettle(ctx context.Context, job store.JobRow, state, de
 
 // tgTermCommand: /ps COMANDO ou /cmd COMANDO, no terminal aberto deste Telegram.
 func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.Message, shell, text string) {
-	reply := func(s string) { a.tgSend(ctx, c, m.Chat.ID, s, nil) }
+	reply := func(s string) { a.tgSend(ctx, c, m.Chat.ID, tgOutcome(s), nil) }
 	l, refusal, err := a.tgAccount(ctx, m.From.ID)
 	if err != nil || refusal != "" {
 		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -214,7 +214,7 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 		reply("Não deu para conferir o terminal agora; tente de novo.")
 		return
 	case !ok || t.Username != l.Username:
-		reply("Nenhum terminal aberto. Peça em /maquina NOME › Terminal: quem está na máquina precisa permitir.")
+		a.tgSend(ctx, c, m.Chat.ID, "ℹ️ Nenhum terminal aberto. Peça em /maquina <i>nome</i> › Terminal: quem está na máquina precisa permitir.", nil)
 		return
 	}
 	if why, err := a.tgTerminalRefusal(ctx, t.MachineID); err != nil || why != "" {
@@ -227,12 +227,12 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 	}
 	shells := a.terminalShells(ctx, t.MachineID)
 	if !slices.Contains(shells, shell) {
-		reply("Esta máquina não tem esse interpretador. " + tgTermUsage(shells))
+		a.tgSend(ctx, c, m.Chat.ID, tgWarn("Esta máquina não tem esse interpretador. "+tgTermUsage(shells)), nil)
 		return
 	}
 	p := jobs.CommandParams{Shell: shell, Command: strings.TrimSpace(text), TimeoutSec: tgTermTimeout, Consent: t.Consent}
 	if err := p.Validate(); err != nil {
-		reply(fmt.Sprintf("Comando inválido: uma linha, até %d caracteres. ", jobs.MaxCommandLen) + tgTermUsage(shells))
+		a.tgSend(ctx, c, m.Chat.ID, tgWarn(fmt.Sprintf("Comando inválido: uma linha, até %d caracteres. ", jobs.MaxCommandLen)+tgTermUsage(shells)), nil)
 		return
 	}
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
@@ -272,7 +272,7 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 	a.tgWatchJob(ctx, l, t.MachineID, rec.ID)
 	a.logger.Warn("terminal pelo Telegram: comando enviado", "machine_id", t.MachineID, "username", l.Username, "shell", shell,
 		"job_id", rec.ID, "comando", p.Command)
-	reply(fmt.Sprintf("▶️ Job %d enviado (%s, até %d s). A saída vem aqui.", rec.ID, shellLabel(shell), p.TimeoutSec))
+	a.tgSend(ctx, c, m.Chat.ID, telegram.Fmt("▶️ <b>Job %d</b> enviado (%s, até %d s). A saída vem aqui.", rec.ID, shellLabel(shell), p.TimeoutSec), nil)
 }
 
 // tgTermEnd: /fim encerra o terminal aberto deste Telegram.
@@ -298,13 +298,13 @@ func (a *api) tgTermEnd(ctx context.Context, c *telegram.Client, m telegram.Mess
 		a.tgSend(ctx, c, m.Chat.ID, "Nenhum terminal aberto.", nil)
 	default:
 		a.auditTelegram(ctx, l.Username, l.Source, "terminal.fechar", t.MachineID, fmt.Sprintf("sessão #%d · %s", t.SessionID, tgViaTelegram))
-		a.tgSend(ctx, c, m.Chat.ID, "Terminal encerrado. Para outro, peça de novo pelo /maquina (a pessoa da máquina precisa permitir).", nil)
+		a.tgSend(ctx, c, m.Chat.ID, "🔒 <b>Terminal encerrado.</b>\n"+tgHint("Para outro, peça de novo pelo /maquina (a pessoa da máquina precisa permitir)."), nil)
 	}
 }
 
 // tgTermResultText: o resultado do pedido e dos comandos, para a mensagem no privado. ready
 // falso: o resultado ainda não está gravado (a próxima passada manda).
-func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string) (text string, ready bool, err error) {
+func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string) (text telegram.HTML, ready bool, err error) {
 	switch j.Type {
 	case jobs.TypeTerminalAsk:
 		a.terminalAskSettle(ctx, j, j.State, j.Detail) // expirado sem resultado do agente
@@ -318,9 +318,9 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 			return "", false, nil
 		}
 		if t.State == store.TGTerminalDenied {
-			return "🔒 Terminal em " + title + " não permitido: " + t.Answer + ".", true, nil
+			return telegram.Fmt("🔒 <b>Terminal em %s não permitido</b>: %s.", title, t.Answer), true, nil
 		}
-		return fmt.Sprintf("🔓 Terminal em %s aberto até %s (%s).\n\n%s Cada comando roda como administrador (SYSTEM ou root), até %d s, fica registrado, e a saída vem aqui. /fim encerra.",
+		return telegram.Fmt("🔓 <b>Terminal em %s aberto</b> até %s (%s).\n\n%s\n<i>Cada comando roda como administrador (SYSTEM ou root), até %d s, fica registrado, e a saída vem aqui.</i> /fim encerra.",
 			title, a.stamp(t.Until), t.Answer, tgTermUsage(a.terminalShells(ctx, j.MachineID)), tgTermTimeout), true, nil
 	case jobs.TypeCommand:
 		list, err := a.store.TerminalCommands(ctx, store.TerminalFilter{JobID: j.ID, Limit: 1})
@@ -334,7 +334,6 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 		if cmd.FinishedAt == nil && j.State != jobs.StateExpired && j.State != jobs.StateCanceled {
 			return "", false, nil // o job fechou, a saída ainda não foi gravada
 		}
-		var b strings.Builder
 		mark, how := "✅", stateLabel(j.State)
 		switch {
 		case cmd.ExitCode != nil:
@@ -345,24 +344,25 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 		case j.State != jobs.StateDone:
 			mark = "❌"
 		}
-		fmt.Fprintf(&b, "%s Job %d em %s · %s\n%s> %s\n", mark, j.ID, title, how, shellLabel(cmd.Shell), texto.Clip(cmd.Command, 300))
+		h := telegram.Fmt("%s <b>Job %d</b> em <b>%s</b> · %s\n<code>%s&gt; %s</code>", mark, j.ID, title, how, shellLabel(cmd.Shell), texto.Clip(cmd.Command, 300))
 		if cmd.Note != "" && cmd.ExitCode == nil {
-			b.WriteString(texto.Clip(cmd.Note, 300) + "\n")
+			h += "\n" + tgHint(texto.Clip(cmd.Note, 300))
 		}
 		out := strings.TrimRight(cmd.Output, "\n ")
 		switch {
 		case out == "" && cmd.FinishedAt != nil:
-			b.WriteString("\n(sem saída)")
+			h += "\n" + tgHint("(sem saída)")
 		case out != "":
 			if n := utf8.RuneCountInString(out); n > tgTermOutput {
 				r := []rune(out)
-				out = "… (o começo foi cortado; a saída inteira fica em Configuração › Auditoria › Comandos do terminal)\n" + string(r[n-tgTermOutput:])
+				out = string(r[n-tgTermOutput:])
+				h += "\n" + tgHint("… o começo foi cortado; a saída inteira fica em Configuração › Auditoria › Comandos do terminal")
 			} else if cmd.Truncated {
-				out = "… (o agente cortou o começo)\n" + out
+				h += "\n" + tgHint("… o agente cortou o começo")
 			}
-			b.WriteString("\n" + out)
+			h += "\n" + telegram.Pre(out)
 		}
-		return b.String(), true, nil
+		return h, true, nil
 	}
 	return "", false, nil
 }

@@ -143,9 +143,9 @@ func (a *api) tgInstallMenuSend(ctx context.Context, c *telegram.Client, chat in
 func (a *api) tgSendInstallMenu(ctx context.Context, c *telegram.Client, chat int64, e equip, opts []tgInstallOption) {
 	title := machineTitle(e)
 	if len(opts) == 0 {
-		a.tgSend(ctx, c, chat, "Nada liberado para instalar ou atualizar em "+title+".\n\n"+
-			"O robô só pede o que a TI já liberou: a atualização com versão aprovada e a instalação nova de um programa "+
-			"oferecido no autoatendimento, com o instalador guardado no servidor.", nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("📦 Nada liberado para instalar ou atualizar em <b>%s</b>.\n\n", title)+
+			tgHint("O robô só pede o que a TI já liberou: a atualização com versão aprovada e a instalação nova de um programa "+
+				"oferecido no autoatendimento, com o instalador guardado no servidor."), nil)
 		return
 	}
 	st, now := a.tgStateNow(), a.now()
@@ -161,9 +161,9 @@ func (a *api) tgSendInstallMenu(ctx context.Context, c *telegram.Client, chat in
 		tok := st.put(tgAction{Kind: tgInstall, A: e.ID, B: o.App, Label: what + " em " + title, Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(what, 60), Data: "a:" + tok}})
 	}
-	text := fmt.Sprintf("Programas liberados para %s (%d). Toque num para pedir:", title, len(opts))
+	text := telegram.Fmt("📦 <b>Programas liberados para %s</b> (%d)\nToque num para pedir:", title, len(opts))
 	if len(opts) > tgMaxInstallUI {
-		text += fmt.Sprintf(" (os primeiros %d; os outros pelo painel)", tgMaxInstallUI)
+		text += telegram.Fmt("\n<i>(os primeiros %d; os outros pelo painel)</i>", tgMaxInstallUI)
 	}
 	a.tgSend(ctx, c, chat, text, kb)
 }

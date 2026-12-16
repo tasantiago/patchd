@@ -93,10 +93,11 @@ func TestCanalDoTelegram(t *testing.T) {
 	if s == nil || err != nil || desc != "canal @canal_da_ti" {
 		t.Fatalf("com canal: %v %q %v", s, desc, err)
 	}
-	if err := s.Send(context.Background(), "2 pedido(s) aguardando a TI", "EXEMPLO\\ana.souza pediu 7-Zip"); err != nil {
+	if err := s.Send(context.Background(), "2 pedido(s) aguardando a TI", "EXEMPLO\\ana.souza pediu 7-Zip <beta>"); err != nil {
 		t.Fatal(err)
 	}
-	if len(corpos) != 1 || corpos[0]["chat_id"] != "@canal_da_ti" || corpos[0]["text"] != "patchd: 2 pedido(s) aguardando a TI\n\nEXEMPLO\\ana.souza pediu 7-Zip" {
+	if len(corpos) != 1 || corpos[0]["chat_id"] != "@canal_da_ti" || corpos[0]["parse_mode"] != "HTML" ||
+		corpos[0]["text"] != "🔔 <b>patchd: 2 pedido(s) aguardando a TI</b>\n\nEXEMPLO\\ana.souza pediu 7-Zip &lt;beta&gt;" {
 		t.Errorf("mensagem: %v", corpos)
 	}
 	// Token novo: o cliente é refeito (o caminho do pedido leva o token novo).

@@ -40,7 +40,7 @@ func TestRoboMaquina(t *testing.T) {
 	if cs := f.passo(t, msgPriv(1, 1, 999, "/maquina vm")); !strings.Contains(tgTexto(cs), "não está vinculado") {
 		t.Errorf("sem vínculo:\n%s", tgTexto(cs))
 	}
-	if cs := f.passo(t, msgPriv(2, 2, 81, "/maquina")); !strings.Contains(tgTexto(cs), "Use /maquina NOME") {
+	if cs := f.passo(t, msgPriv(2, 2, 81, "/maquina")); !strings.Contains(tgTexto(cs), "Use /maquina nome") {
 		t.Errorf("sem texto:\n%s", tgTexto(cs))
 	}
 	if cs := f.passo(t, msgPriv(3, 3, 81, "/maquina inexistente-xyz")); !strings.Contains(tgTexto(cs), "Nenhuma máquina com inexistente-xyz") {
@@ -52,14 +52,16 @@ func TestRoboMaquina(t *testing.T) {
 	if !strings.Contains(tgTexto(cs), "2 máquina(s) com vm") || len(bs) != 2 || !strings.HasPrefix(bs[0], "m:") {
 		t.Fatalf("lista:\n%s %v", tgTexto(cs), bs)
 	}
-	if cs := f.passo(t, botao(5, 81, bs[0], 40, true)); !strings.Contains(tgTexto(cs), "Máquina vm") {
+	if cs := f.passo(t, botao(5, 81, bs[0], 40, true)); !strings.Contains(tgTexto(cs), "🖥 vm") {
 		t.Errorf("detalhe pelo botão:\n%s", tgTexto(cs))
 	}
 	// Pelo começo do ID: o detalhe direto, com a situação e o link do painel.
 	cs = f.passo(t, msgPriv(6, 6, 81, "/maquina 60ef97e4"))
 	txt := tgTexto(cs)
-	for _, quer := range []string{"Máquina vm", "60ef97e4", "Situação: faltando atualizações · 1 pacotes, 1 com exploração conhecida",
-		"Painel: https://patchd.exemplo.local:8443/painel/maquinas/60ef97e4-0001"} {
+	if !strings.Contains(tgHTML(cs), `🔗 <a href="https://patchd.exemplo.local:8443/painel/maquinas/60ef97e4-0001">Abrir no painel</a>`) {
+		t.Errorf("sem o link do painel:\n%s", tgHTML(cs))
+	}
+	for _, quer := range []string{"🖥 vm", "60ef97e4", "Situação: faltando atualizações · 1 pacotes, 1 com exploração conhecida"} {
 		if !strings.Contains(txt, quer) {
 			t.Errorf("detalhe sem %q:\n%s", quer, txt)
 		}

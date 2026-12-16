@@ -57,7 +57,7 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 			}
 			ok = false
 		}
-		text := ""
+		var text telegram.HTML
 		if ok {
 			var ready bool
 			if text, ready, err = a.tgJobResultText(ctx, j); err != nil {
@@ -93,7 +93,7 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 
 // tgJobResultText: o resultado do job, em poucas linhas. ready falso: ainda não dá para
 // dizer (a saída do terminal não foi gravada); text vazio e ready: nada a mandar.
-func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text string, ready bool, err error) {
+func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegram.HTML, ready bool, err error) {
 	title := j.MachineID
 	if r := []rune(title); len(r) > 8 {
 		title = string(r[:8])
@@ -111,19 +111,18 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text string,
 	case jobs.StateExpired, jobs.StateCanceled, jobs.StatePostponed, jobs.StateDismissed:
 		mark = "⚠️"
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s Job %d (%s) em %s: %s.", mark, j.ID, typeLabel(j.Type), title, stateLabel(j.State))
+	h := telegram.Fmt("%s <b>Job %d · %s</b>\n🖥 %s: <b>%s</b>", mark, j.ID, typeLabel(j.Type), title, stateLabel(j.State))
 	switch j.State {
 	case jobs.StateExpired:
-		b.WriteString(" A máquina não fez contato a tempo.")
+		h += "\n" + tgHint("A máquina não fez contato a tempo.")
 	case jobs.StatePostponed:
-		b.WriteString(" O agente vai tentar de novo (programa aberto ou outro instalador rodando).")
+		h += "\n" + tgHint("O agente vai tentar de novo (programa aberto ou outro instalador rodando).")
 	}
 	if d := strings.TrimSpace(j.Detail); d != "" {
-		b.WriteString("\n\n" + telegram.ClipTo(d, tgDetailMax))
+		h += telegram.Fmt("\n<blockquote>%s</blockquote>", telegram.ClipTo(d, tgDetailMax))
 	}
 	if a.publicURL != "" {
-		fmt.Fprintf(&b, "\n\nPainel: %s%s?aba=tarefas", strings.TrimRight(a.publicURL, "/"), machinePath(j.MachineID))
+		h += "\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(j.MachineID)+"?aba=tarefas", "Ver no painel")
 	}
-	return b.String(), true, nil
+	return h, true, nil
 }

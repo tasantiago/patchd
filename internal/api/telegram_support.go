@@ -66,8 +66,8 @@ func (a *api) tgScriptMenuSend(ctx context.Context, c *telegram.Client, chat int
 		a.tgSend(ctx, c, chat, "A máquina não está mais no inventário.", nil)
 		return
 	case len(list) == 0:
-		a.tgSend(ctx, c, chat, "Nenhum pacote de correção liberado para o plantão serve a "+machineTitle(e)+".\n\n"+
-			"Quem cuida do patchd libera um pacote em Automação › Scripts (Plantão), com o Run e os parâmetros salvos.", nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("🛠 Nenhum pacote de correção liberado para o plantão serve a <b>%s</b>.\n\n", machineTitle(e))+
+			tgHint("Quem cuida do patchd libera um pacote em Automação › Scripts (Plantão), com o Run e os parâmetros salvos."), nil)
 		return
 	}
 	st, now := a.tgStateNow(), a.now()
@@ -83,9 +83,9 @@ func (a *api) tgScriptMenuSend(ctx context.Context, c *telegram.Client, chat int
 		tok := st.put(tgAction{Kind: tgScript, A: e.ID, ID: b.ID, Label: label, Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(b.Name, 60), Data: "a:" + tok}})
 	}
-	text := fmt.Sprintf("Correções liberadas para %s (%d). Rodam como SYSTEM/root, no próximo contato. Toque numa para pedir:", machineTitle(e), len(list))
+	text := telegram.Fmt("🛠 <b>Correções liberadas para %s</b> (%d)\nRodam como SYSTEM/root, no próximo contato. Toque numa para pedir:", machineTitle(e), len(list))
 	if len(list) > tgMaxScripts {
-		text += fmt.Sprintf(" (as primeiras %d; as outras pelo painel)", tgMaxScripts)
+		text += telegram.Fmt("\n<i>(as primeiras %d; as outras pelo painel)</i>", tgMaxScripts)
 	}
 	a.tgSend(ctx, c, chat, text, kb)
 }
@@ -169,8 +169,8 @@ func (a *api) tgRebootMenuSend(ctx context.Context, c *telegram.Client, chat int
 		a.tgSend(ctx, c, chat, "A máquina não está mais no inventário.", nil)
 		return
 	case !pending:
-		a.tgSend(ctx, c, chat, "A última busca de "+machineTitle(e)+" não mostra reinício pendente: o patchd só reinicia quando a máquina precisa "+
-			"(no painel também). Se acabou de instalar algo, use Buscar atualizações agora e tente depois.", nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("ℹ️ A última busca de <b>%s</b> não mostra reinício pendente: o patchd só reinicia quando a máquina precisa ", machineTitle(e))+
+			"(no painel também). Se acabou de instalar algo, use <i>Buscar atualizações agora</i> e tente depois.", nil)
 		return
 	}
 	who := "Ninguém conectado na última coleta."
@@ -184,7 +184,7 @@ func (a *api) tgRebootMenuSend(ctx context.Context, c *telegram.Client, chat int
 		tok := st.put(tgAction{Kind: tgReboot, A: e.ID, B: strconv.Itoa(d), Label: label, Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: fmt.Sprintf("Reiniciar com aviso de %d min", d), Data: "a:" + tok}})
 	}
-	a.tgSend(ctx, c, chat, "Reinício pendente em "+machineTitle(e)+". "+who+"\nO aviso aparece na tela e o reinício sai no fim dele:", kb)
+	a.tgSend(ctx, c, chat, telegram.Fmt("🔄 <b>Reinício pendente em %s</b>\n%s\n\nO aviso aparece na tela e o reinício sai no fim dele:", machineTitle(e), who), kb)
 }
 
 // tgRebootExecute: o job reboot do painel ("agora", com o aviso escolhido), conferido de novo.

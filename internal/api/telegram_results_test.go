@@ -18,6 +18,9 @@ func envios(cs []tgChamada, chat string) []string {
 	for _, c := range cs {
 		if c.Metodo == "sendMessage" && c.P["chat_id"] == chat {
 			out = append(out, c.P["text"].(string))
+			if h, ok := c.P["html"].(string); ok {
+				out[len(out)-1] += "\n" + h // o link do painel fica no HTML
+			}
 		}
 	}
 	return out
@@ -70,8 +73,8 @@ func TestRoboResultadoNoPrivado(t *testing.T) {
 			res = x
 		}
 	}
-	for _, quer := range []string{"✅ Job 1 (buscar atualizações) em vm", "concluído", "busca feita: 3 pendências",
-		"Painel: https://patchd.exemplo.local:8443/painel/maquinas/60ef97e4-0001?aba=tarefas"} {
+	for _, quer := range []string{"✅ Job 1 · buscar atualizações", "🖥 vm: concluído", "busca feita: 3 pendências",
+		`<a href="https://patchd.exemplo.local:8443/painel/maquinas/60ef97e4-0001?aba=tarefas">Ver no painel</a>`} {
 		if !strings.Contains(res, quer) {
 			t.Errorf("resultado sem %q:\n%q", quer, m)
 		}
@@ -87,7 +90,7 @@ func TestRoboResultadoNoPrivado(t *testing.T) {
 	}
 	_, _ = st.FinishJob(ctx, 2, jobs.StatePostponed, "", time.Now())
 	m = envios(f.passo(t, msgPriv(24, 24, 81, "/ajuda")), "81")
-	if len(m) != 2 || !strings.Contains(strings.Join(m, "\n"), "⚠️ Job 2 (buscar atualizações) em vm: adiado. O agente vai tentar de novo") {
+	if len(m) != 2 || !strings.Contains(strings.Join(m, "\n"), "⚠️ Job 2 · buscar atualizações\n🖥 vm: adiado\nO agente vai tentar de novo") {
 		t.Errorf("adiado: %q", m)
 	}
 
