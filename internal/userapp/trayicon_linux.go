@@ -6,8 +6,8 @@ import "math"
 // quando o tema não tem o patchd-central.svg), nos tamanhos que os painéis pedem.
 func shieldPixmaps() []pixmap {
 	var out []pixmap
-	for _, n := range []int{16, 22, 32, 48} {
-		out = append(out, pixmap{W: int32(n), H: int32(n), Data: shieldARGB(n)})
+	for _, n := range []int32{16, 22, 32, 48} {
+		out = append(out, pixmap{W: n, H: n, Data: shieldARGB(int(n))})
 	}
 	return out
 }
@@ -34,10 +34,13 @@ func shieldARGB(n int) []byte {
 			if shield == 0 {
 				continue
 			}
-			a := shield * 255 / 16
-			mix := func(c int) byte { return byte((c*(shield-check) + 255*check) / shield) }
+			// shield vai de 1 a 16 e check de 0 a shield: a mistura fica entre 0 e 255.
+			a := byte(shield * 255 / 16) // #nosec G115 -- 0..255 por construção
+			mix := func(c int) byte {
+				return byte((c*(shield-check) + 255*check) / shield) // #nosec G115 -- média de valores 0..255
+			}
 			i := 4 * (y*n + x)
-			data[i], data[i+1], data[i+2], data[i+3] = byte(a), mix(blueR), mix(blueG), mix(blueB)
+			data[i], data[i+1], data[i+2], data[i+3] = a, mix(blueR), mix(blueG), mix(blueB)
 		}
 	}
 	return data
