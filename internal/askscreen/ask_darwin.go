@@ -40,3 +40,5 @@ func uidOf(name string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
+
+func sessionXauth(string) string { return "" }

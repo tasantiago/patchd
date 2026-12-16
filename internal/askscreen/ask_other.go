@@ -15,3 +15,5 @@ func (a *Asker) Available() bool { return false }
 func homeOf(string) string                        { return "" }
 func consoleUser(context.Context) (string, error) { return "", ErrNoUser }
 func uidOf(string) (string, error)                { return "", ErrNoUser }
+
+func sessionXauth(string) string { return "" }

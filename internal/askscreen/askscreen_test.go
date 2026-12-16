@@ -3,7 +3,9 @@ package askscreen
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +22,21 @@ type runFalso struct {
 func (r *runFalso) Run(_ context.Context, name string, args ...string) ([]byte, error) {
 	r.name, r.args = name, args
 	return []byte(r.out), r.err
+}
+
+// saida: o erro do platform.ExecRunner para um programa que saiu com o código e o stderr dados
+// (um *exec.ExitError de verdade, embrulhado como o runner faz).
+func saida(t *testing.T, codigo int, stderr string) error {
+	t.Helper()
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("sem /bin/sh para gerar o código de saída")
+	}
+	err := exec.Command("/bin/sh", "-c", fmt.Sprintf("exit %d", codigo)).Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("exit %d: %v", codigo, err)
+	}
+	return fmt.Errorf("/usr/sbin/runuser: %w (stderr: %s)", err, stderr)
 }
 
 func sessoes(t *testing.T, arquivos map[string]string) string {
@@ -89,11 +106,30 @@ func TestPerguntaNoLinux(t *testing.T) {
 	if !slices.Equal(r.args, quer) {
 		t.Errorf("argumentos:\n%q\n%q", r.args, quer)
 	}
-	// Não, prazo ou janela fechada: o zenity sai com erro, e a resposta é não.
-	r.err = errors.New("exit status 1")
-	if ok, _, err := a.askLinux(ctx, "t", "x"); ok || err != nil {
-		t.Errorf("não: %v %v", ok, err)
+	// Não ou janela fechada (1) e o prazo (5): a resposta é não. A janela que não abriu (sem
+	// acesso à tela, o runuser sem o usuário) e os outros erros não são recusa de ninguém.
+	for nome, c := range map[string]struct {
+		err   error
+		falha bool
+	}{
+		"não":             {err: saida(t, 1, "")},
+		"não com aviso":   {err: saida(t, 1, "Gtk-Message: GtkDialog mapped without a transient parent")},
+		"prazo":           {err: saida(t, 5, "")},
+		"sem tela":        {err: saida(t, 1, "(zenity:4242): Gtk-WARNING **: cannot open display: :1"), falha: true},
+		"sem usuário":     {err: saida(t, 1, "runuser: user ana.souza does not exist"), falha: true},
+		"erro do zenity":  {err: saida(t, 255, ""), falha: true},
+		"prazo do runner": {err: errors.New("/usr/sbin/runuser: prazo de 1m15s esgotado"), falha: true},
+	} {
+		r.err = c.err
+		ok, who, err := a.askLinux(ctx, "t", "x")
+		if ok || (err != nil) != c.falha || who != "ana.souza" {
+			t.Errorf("%s: %v %q %v", nome, ok, who, err)
+		}
+		if c.falha && !strings.Contains(err.Error(), "a janela não abriu na tela") {
+			t.Errorf("%s: %v", nome, err)
+		}
 	}
+	r.err = nil
 	// Wayland: o WAYLAND_DISPLAY e o cookie do GDM; DISPLAY :0 para o XWayland.
 	a, r = asker(t, sessoes(t, map[string]string{"5": sessaoWayland}), "/usr/bin/zenity", "/usr/sbin/runuser", "/run/user/1001/wayland-0",
 		"/run/user/1001/gdm/Xauthority")
@@ -130,7 +166,8 @@ func TestPerguntaNoMac(t *testing.T) {
 	if err != nil || !ok || who != "ana.souza" {
 		t.Fatalf("%v %q %v", ok, who, err)
 	}
-	if r.name != "/bin/launchctl" || !slices.Equal(r.args[:8], []string{"asuser", "501", "/usr/bin/sudo", "-u", "ana.souza", "/usr/bin/env", "LANG=en_US.UTF-8", "/usr/bin/osascript"}) {
+	if r.name != "/bin/launchctl" || !slices.Equal(r.args[:9], []string{"asuser", "501", "/usr/bin/sudo", "-u", "ana.souza", "/usr/bin/env",
+		"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8", "/usr/bin/osascript"}) {
 		t.Fatalf("comando: %s %q", r.name, r.args)
 	}
 	script := r.args[len(r.args)-1]
@@ -140,17 +177,54 @@ func TestPerguntaNoMac(t *testing.T) {
 	for nome, c := range map[string]struct {
 		out string
 		err error
-	}{"prazo": {out: "button returned:, gave up:true"}, "não (cancelar)": {err: errors.New("exit status 1")}, "outro": {out: "button returned:Não, gave up:false"}} {
+	}{"prazo": {out: "button returned:, gave up:true"}, "não (cancelar)": {err: saida(t, 1, "0:120: execution error: User canceled. (-128)")},
+		"outro": {out: "button returned:Não, gave up:false"}} {
 		r.out, r.err = c.out, c.err
 		if ok, _, err := a.askDarwin(ctx, "t", "x"); ok || err != nil {
 			t.Errorf("%s: %v %v", nome, ok, err)
 		}
 	}
+	// A janela que não apareceu (sem permissão, o launchctl falhou) é erro, não recusa.
+	for nome, e := range map[string]error{
+		"sem permissão": saida(t, 1, "execution error: Not authorized to send Apple events to System Events. (-1743)"),
+		"launchctl":     errors.New("/bin/launchctl: prazo de 1m15s esgotado"),
+	} {
+		r.out, r.err = "", e
+		if ok, who, err := a.askDarwin(ctx, "t", "x"); ok || who != "ana.souza" || err == nil || !strings.Contains(err.Error(), "a janela não abriu") {
+			t.Errorf("%s: %v %q %v", nome, ok, who, err)
+		}
+	}
+	r.err = nil
 	for _, u := range []string{"root", "", "loginwindow", "-x"} {
 		a.ConsoleUser = func(context.Context) (string, error) { return u, nil }
 		r.name = ""
 		if _, _, err := a.askDarwin(ctx, "t", "x"); !errors.Is(err, ErrNoUser) || r.name != "" {
 			t.Errorf("console %q: %v", u, err)
+		}
+	}
+}
+
+// O XAUTHORITY do ambiente: só caminho absoluto, sem controle.
+func TestXauthDoAmbiente(t *testing.T) {
+	for env, quer := range map[string]string{
+		"HOME=/home/ana\x00XAUTHORITY=/tmp/xauth_AbC123\x00DISPLAY=:0\x00": "/tmp/xauth_AbC123",
+		"XAUTHORITY=relativo/x\x00":                                        "",
+		"XAUTHORITY=/tmp/x\ny\x00":                                         "",
+		"DISPLAY=:0\x00":                                                   "",
+	} {
+		if got := xauthFromEnviron([]byte(env)); got != quer {
+			t.Errorf("%q: %q, queria %q", env, got, quer)
+		}
+	}
+	// O sssd e o winbind: o nome do domínio vale.
+	for _, u := range []string{`EXEMPLO\ana.souza`, "ana.souza@exemplo.local"} {
+		if !validUser(u) {
+			t.Errorf("%s: recusado", u)
+		}
+	}
+	for _, u := range []string{"-x", "a b", "a/b", ""} {
+		if validUser(u) {
+			t.Errorf("%q: aceito", u)
 		}
 	}
 }

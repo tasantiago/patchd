@@ -127,6 +127,14 @@ ele deixa o "Sim" como padrão. Sessão só remota (SSH, xrdp) ou só a tela de 
 para responder, o pedido falha. O texto vai para o zenity sem marcação (`--no-markup`) e para
 o AppleScript escapado: o motivo não vira formatação nem código.
 
+No X11 o zenity precisa do cookie da tela: o agente usa o `XAUTHORITY` do ambiente dos
+processos do usuário (o SDDM e o LightDM o guardam em `/tmp/xauth_*` e afins), depois o do GDM
+e o `~/.Xauthority`. Usuários do domínio pelo winbind (`EXEMPLO\ana.souza`) ou pelo sssd
+(`ana.souza@exemplo.local`) valem. **Recusa é só o "Não", a janela fechada ou o prazo**: a
+janela que nem abriu (sem acesso à tela, usuário desconhecido, osascript sem permissão) volta
+como "a pergunta não foi feita: a janela não abriu na tela", com o erro, e ninguém é dado como
+quem recusou.
+
 Quem pediu pelo Telegram também pode usar a aba Terminal do painel naquela máquina enquanto a
 sessão durar (é a mesma sessão, do mesmo administrador). Pelo painel o terminal nunca
 perguntou ao usuário (§1).
