@@ -247,6 +247,9 @@ func shareAccess(sd []byte) (text, open string) {
 }
 
 func (s Sensors) shares(_ context.Context, filter string) jobs.QueryAnswer {
+	if s.Shares == nil && s.UnixShares != nil {
+		return s.unixShares(filter)
+	}
 	if s.Shares == nil {
 		return jobs.QueryAnswer{Value: NotApplicable}
 	}

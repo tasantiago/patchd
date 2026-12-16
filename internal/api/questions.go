@@ -60,10 +60,10 @@ var sensorGroups = []sensorGroup{
 			Examples: []string{`HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`}},
 		{Value: jobs.SensorProgram, Label: "Programa instalado: quais versões?", Hint: "Um pedaço do nome, como aparece em Software.",
 			Examples: []string{"LibreOffice"}},
-		{Value: jobs.SensorShares, Label: "Pastas compartilhadas (Windows): quais existem?",
+		{Value: jobs.SensorShares, Label: "Pastas compartilhadas: quais existem?",
 			Hint: "Deixe vazio para listar todas, sem as administrativas (C$, ADMIN$, IPC$, print$) e sem as impressoras, com o caminho e quem tem acesso. " +
-				"Para procurar uma só, escreva um pedaço do nome ou do caminho.",
-			Examples: []string{"Publico", `D:\Dados`}},
+				"Windows (o registro), Linux (Samba e NFS) e Mac (Compartilhamento de Arquivos). Para procurar uma só, escreva um pedaço do nome ou do caminho.",
+			Examples: []string{"Publico", `D:\Dados`, "/srv"}},
 	}},
 	{Label: "Sobre cada usuário da máquina", Options: []sensorOption{
 		{Value: jobs.SensorExtensions, Label: "Extensões dos navegadores: o que cada usuário instalou?",

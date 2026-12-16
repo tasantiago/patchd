@@ -218,9 +218,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	ag.Query = sensor.For(collector.Software).Answer
 	// As perguntas por usuário (extensões dos navegadores, arquivo no perfil) só vão a quem as anuncia.
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
-	if runtime.GOOS == "windows" { // as pastas compartilhadas: só o Windows responde
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
-	}
+	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {
