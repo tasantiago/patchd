@@ -23,6 +23,14 @@ import (
 var (
 	wtsapi32           = windows.NewLazySystemDLL("wtsapi32.dll")
 	procWTSSendMessage = wtsapi32.NewProc("WTSSendMessageW")
+	// WTSQuerySessionInformationW: quem está na sessão (para o resultado dizer quem respondeu).
+	procWTSQuerySessionInformation = wtsapi32.NewProc("WTSQuerySessionInformationW")
+)
+
+// As classes do WTSQuerySessionInformation (WTS_INFO_CLASS).
+const (
+	wtsUserName   = 5
+	wtsDomainName = 7
 )
 
 // ErrNoUser: ninguém logado na máquina (só a tela de login): a Tela remota não abre.
@@ -70,25 +78,33 @@ func activeUserSession() (uint32, error) {
 // AskOnScreen mostra a pergunta na tela de quem está logado (por cima de tudo, "Não" como
 // padrão) e espera a resposta por até 1 minuto. Sem resposta: não.
 func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {
-	sid, err := activeUserSession()
-	if err != nil {
-		return false, err
-	}
 	what := "VER"
 	if p.Mode == jobs.ScreenControl {
 		what = "VER E CONTROLAR (mouse e teclado)"
 	}
-	title := "patchd: pedido para ver a sua tela"
 	text := fmt.Sprintf("%s, do suporte, quer %s a tela deste computador.\n\nMotivo: %s\n\n"+
 		"Vale até as %s. Enquanto durar, um aviso fica no alto da tela, com o botão Encerrar.\n\n"+
 		"Permitir? (sem resposta em 1 minuto, o pedido é recusado)", p.By, what, p.Reason, p.Until.Local().Format("15:04"))
+	ok, _, err := AskText(ctx, "patchd: pedido para ver a sua tela", text)
+	return ok, err
+}
+
+// AskText mostra a pergunta (Sim ou Não, "Não" como padrão, por cima de tudo) na tela de
+// quem está logado e espera até 1 minuto; who é a conta dessa sessão (DOMINIO\usuario).
+// Sem resposta: não.
+func AskText(ctx context.Context, title, text string) (ok bool, who string, err error) {
+	sid, err := activeUserSession()
+	if err != nil {
+		return false, "", err
+	}
+	who = sessionUser(sid)
 	t16, err := windows.UTF16FromString(title)
 	if err != nil {
-		return false, err
+		return false, who, err
 	}
 	m16, err := windows.UTF16FromString(text)
 	if err != nil {
-		return false, err
+		return false, who, err
 	}
 	type answer struct {
 		resp uint32
@@ -110,10 +126,32 @@ func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {
 	}()
 	select {
 	case a := <-ch:
-		return a.err == nil && a.resp == idYes, a.err
+		return a.err == nil && a.resp == idYes, who, a.err
 	case <-ctx.Done():
-		return false, nil
+		return false, who, nil
 	}
+}
+
+// sessionUser: DOMINIO\usuario da sessão ("" se não der para saber).
+func sessionUser(sid uint32) string {
+	query := func(class uint32) string {
+		var buf *uint16
+		var n uint32
+		r, _, _ := procWTSQuerySessionInformation.Call(0, uintptr(sid), uintptr(class), uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n)))
+		if r == 0 || buf == nil {
+			return ""
+		}
+		defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(buf)))
+		return windows.UTF16PtrToString(buf)
+	}
+	user, domain := query(wtsUserName), query(wtsDomainName)
+	switch {
+	case user == "":
+		return ""
+	case domain == "":
+		return user
+	}
+	return domain + `\` + user
 }
 
 // OpenHelper abre o auxiliar (o próprio executável do agente, com args) na sessão de quem

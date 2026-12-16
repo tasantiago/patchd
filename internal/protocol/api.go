@@ -101,6 +101,12 @@ const CapabilityShutdown = "desligar-v1"
 // administrador). Instalado com -no-terminal, não anuncia e recusa.
 const CapabilityTerminal = "terminal-v1"
 
+// CapabilityTerminalAsk (docs/terminal.md, "Pelo Telegram, com a permissão do usuário"): o
+// agente mostra na tela de quem está logado o pedido do suporte para rodar comandos (job
+// terminal-pergunta) e só roda o comando que traz uma permissão dada ali e ainda valendo.
+// Só o agente do Windows com o terminal ligado anuncia.
+const CapabilityTerminalAsk = "terminal-pergunta-v1"
+
 // CapabilityWinCache (docs/cache-windows.md): o agente instala as atualizações do Windows
 // com os arquivos do cache do servidor (o campo cache do job windows_update).
 const CapabilityWinCache = "wucache-v1"

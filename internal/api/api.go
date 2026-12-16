@@ -268,6 +268,12 @@ type Store interface {
 	WatchTelegramJob(ctx context.Context, w store.TelegramJobWatch) error
 	TelegramJobWatches(ctx context.Context, limit int) ([]store.TelegramJobWatch, error)
 	DeleteTelegramJobWatch(ctx context.Context, jobID int64) error
+	// O terminal pelo Telegram, com a permissão do usuário (telegram_terminal.go, migração 0103).
+	CreateTelegramTerminal(ctx context.Context, t store.TelegramTerminal) error
+	TelegramTerminalByJob(ctx context.Context, jobID int64) (store.TelegramTerminal, bool, error)
+	DecideTelegramTerminal(ctx context.Context, jobID int64, state, answer string, sessionID int64, at time.Time) error
+	ActiveTelegramTerminal(ctx context.Context, telegramID int64, now time.Time) (store.TelegramTerminal, bool, error)
+	EndTelegramTerminal(ctx context.Context, jobID int64, at time.Time) (bool, error)
 	// As chaves dos avisos já mandados (alerts.Store): o robô marca as aprovações que pôs no canal.
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error

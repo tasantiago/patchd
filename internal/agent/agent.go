@@ -97,6 +97,13 @@ type Agent struct {
 	// Command roda o comando do terminal do administrador (docs/terminal.md). nil: o terminal
 	// está desligado nesta máquina (-no-terminal) e o job é recusado.
 	Command func(ctx context.Context, p jobs.CommandParams) (cmdexec.Result, error)
+	// TerminalAsk (docs/terminal.md, "Pelo Telegram, com a permissão do usuário") mostra o
+	// pedido do suporte na tela de quem está logado e devolve quem respondeu e se permitiu.
+	// nil (fora do Windows, ou com o terminal desligado): o agente recusa o job
+	// terminal-pergunta. A permissão dada fica só na memória do agente, até o prazo.
+	TerminalAsk func(ctx context.Context, p jobs.TerminalAskParams) (who string, allowed bool, err error)
+	consentMu   sync.Mutex
+	consents    map[string]time.Time // permissão (sessão) → até quando vale
 	// Shutdown agenda o desligar (Aula 22.3) para daqui a jobs.ShutdownDelay; nil: o sistema
 	// não desliga pelo patchd (o job é recusado). LoggedUsers diz quem está conectado: com
 	// alguém, o agente não desliga.
@@ -492,7 +499,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	}
 
 	// Terminal do administrador: como as perguntas, na hora (o admin espera a saída na tela).
-	if len(accepted.commands) > 0 {
+	// O pedido de permissão (Telegram) vem antes: o comando que chegou junto já a encontra.
+	if len(accepted.asks) > 0 || len(accepted.commands) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runTerminalAsks(ctx, accepted.asks)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runCommands(ctx, accepted.commands)...)
 		a.saveStateOrLog(state)
 		if !state.InventoryFirst {

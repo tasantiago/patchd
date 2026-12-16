@@ -49,6 +49,7 @@ type TerminalCommand struct {
 type TerminalFilter struct {
 	MachineID string
 	Username  string
+	JobID     int64 // o comando de um job (o robô do Telegram manda a saída dele)
 	Limit     int
 	Offset    int
 }
@@ -107,8 +108,8 @@ func (p *Postgres) TerminalCommands(ctx context.Context, f TerminalFilter) ([]Te
 		FROM terminal_commands c
 		JOIN terminal_sessions s ON s.id = c.session_id
 		LEFT JOIN jobs j ON j.id = c.job_id
-		WHERE ($1 = '' OR c.machine_id = $1) AND ($2 = '' OR c.username = $2)
-		ORDER BY c.id DESC LIMIT $3 OFFSET $4`, f.MachineID, f.Username, max(f.Limit, 1), max(f.Offset, 0))
+		WHERE ($1 = '' OR c.machine_id = $1) AND ($2 = '' OR c.username = $2) AND ($5 = 0 OR c.job_id = $5)
+		ORDER BY c.id DESC LIMIT $3 OFFSET $4`, f.MachineID, f.Username, max(f.Limit, 1), max(f.Offset, 0), f.JobID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +219,8 @@ func (m *Memory) TerminalCommands(ctx context.Context, f TerminalFilter) ([]Term
 	var out []TerminalCommand
 	for i := len(m.terminalData.commands) - 1; i >= 0; i-- {
 		c := m.terminalData.commands[i]
-		if (f.MachineID != "" && c.MachineID != f.MachineID) || (f.Username != "" && !strings.EqualFold(c.Username, f.Username)) {
+		if (f.MachineID != "" && c.MachineID != f.MachineID) || (f.Username != "" && !strings.EqualFold(c.Username, f.Username)) ||
+			(f.JobID != 0 && c.JobID != f.JobID) {
 			continue
 		}
 		if i := slices.IndexFunc(m.terminalData.sessions, func(s TerminalSession) bool { return s.ID == c.SessionID }); i >= 0 {

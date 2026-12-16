@@ -83,7 +83,44 @@ administrador, e a saída de cada um.
 - O comando sem sessão válida não sai (a sessão vencida pede o motivo de novo).
 - A resposta vem escapada no HTML (a saída de um comando não vira marcação na página).
 
-## 6. O que isto não resolve
+## 6. Pelo Telegram, com a permissão do usuário
+
+Pedido de 16/12/2026: o plantonista roda um comando PowerShell ou cmd pelo robô do Telegram e
+recebe a saída lá, **com a permissão de quem está na máquina**.
+
+1. No robô, `/maquina NOME` › **Terminal (pede permissão ao usuário)**. O botão só aparece com
+   o terminal ligado (T1) e o agente que anuncia `terminal-pergunta-v1` (o do Windows desta
+   versão em diante, sem `-no-terminal`).
+2. O robô pede o **motivo** (de 10 a 200 caracteres) e o **código do autenticador**. A
+   auditoria (`terminal.pedir`) grava antes; sem ela, nada sai.
+3. O job assinado `terminal-pergunta` (vale 10 minutos para a máquina pegar) leva quem pede, o
+   motivo e o prazo (**15 minutos**). O agente mostra na tela de quem está logado a mesma
+   caixa da Tela remota: por cima de tudo, **"Não" como padrão**, 1 minuto para responder;
+   sem resposta, ninguém logado ou "Não": nada abre (`terminal.negado`).
+4. Com o "Sim", o agente guarda a permissão na memória até o prazo e responde quem permitiu
+   (`DOMINIO\usuario` da sessão). O servidor abre a sessão do terminal (§3) para quem pediu,
+   até o prazo (`terminal.abrir`, com quem permitiu; e-mail como no painel), e o robô avisa
+   no privado.
+5. `/ps COMANDO` (PowerShell) ou `/cmd COMANDO`, até 120 s cada: o mesmo caminho do §3
+   (auditoria antes, job `comando`, registro do terminal), com a permissão dentro do job. **O
+   agente só roda o comando que traz uma permissão dada naquela máquina e ainda no prazo**:
+   não basta o servidor dizer (o agente que reiniciou esqueceu a permissão, e o comando é
+   recusado). A saída volta no privado assim que o agente responde (o fim dela, até 3.500
+   caracteres; a saída inteira, até 64 KiB, fica no registro).
+6. `/fim` encerra antes do prazo. Depois do prazo, outro pedido pergunta de novo.
+
+Cada comando não pede o código de novo: o código vale para abrir, e a sessão é curta (15
+minutos) e só existe com o "Sim" da pessoa. Os comandos aparecem no histórico (§4) com
+`telegram` no lugar do IP.
+
+Por enquanto, só no **Windows** (PowerShell e cmd): no Linux e no macOS o agente ainda não tem
+como perguntar na tela de quem está logado, não anuncia a capacidade e recusa o pedido.
+
+Quem pediu pelo Telegram também pode usar a aba Terminal do painel naquela máquina enquanto a
+sessão durar (é a mesma sessão, do mesmo administrador). Pelo painel o terminal nunca
+perguntou ao usuário (§1).
+
+## 7. O que isto não resolve
 
 - Quem tomar o servidor (a chave de jobs fica nele) já roda o que quiser nas máquinas pelos
   outros tipos de job; o terminal não muda esse limite. O `-no-terminal` protege a máquina

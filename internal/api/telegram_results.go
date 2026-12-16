@@ -57,13 +57,23 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 			}
 			ok = false
 		}
+		text := ""
 		if ok {
+			var ready bool
+			if text, ready, err = a.tgJobResultText(ctx, j); err != nil {
+				return err
+			}
+			if !ready && now.Sub(w.CreatedAt) <= tgWatchMaxAge {
+				continue // o resultado ainda está sendo gravado (a saída do terminal): a próxima passada manda
+			}
+		}
+		if ok && text != "" {
 			l, linked, err := a.store.TelegramLinkByID(ctx, w.TelegramID)
 			if err != nil {
 				return err
 			}
 			if linked && telegramLinkValid(l, now) {
-				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), a.tgJobResultText(ctx, j), nil)
+				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), text, nil)
 				var api *telegram.APIError
 				switch {
 				case err != nil && errors.As(err, &api) && (api.Code == 400 || api.Code == 403):
@@ -81,14 +91,18 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 	return nil
 }
 
-// tgJobResultText: o resultado do job, em poucas linhas.
-func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) string {
+// tgJobResultText: o resultado do job, em poucas linhas. ready falso: ainda não dá para
+// dizer (a saída do terminal não foi gravada); text vazio e ready: nada a mandar.
+func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text string, ready bool, err error) {
 	title := j.MachineID
 	if r := []rune(title); len(r) > 8 {
 		title = string(r[:8])
 	}
 	if e, ok, err := a.tgMachine(ctx, j.MachineID); err == nil && ok {
 		title = machineTitle(e)
+	}
+	if j.Type == jobs.TypeTerminalAsk || j.Type == jobs.TypeCommand {
+		return a.tgTermResultText(ctx, j, title)
 	}
 	mark := "✅"
 	switch j.State {
@@ -111,5 +125,5 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) string {
 	if a.publicURL != "" {
 		fmt.Fprintf(&b, "\n\nPainel: %s%s?aba=tarefas", strings.TrimRight(a.publicURL, "/"), machinePath(j.MachineID))
 	}
-	return b.String()
+	return b.String(), true, nil
 }
