@@ -625,6 +625,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/configuracao/telegram/autenticador/novo", a.sameOrigin(a.adminAction(a.telegramTOTPNewAction))) // docs/telegram.md
 	mux.Handle("POST /painel/configuracao/telegram/autenticador", a.sameOrigin(a.adminAction(a.telegramTOTPAction)))         // idem
 	mux.Handle("POST /painel/configuracao/telegram/codigo", a.sameOrigin(a.adminAction(a.telegramCodeAction)))               // idem
+	mux.Handle("POST /painel/configuracao/telegram/canal-teste", a.sameOrigin(a.adminAction(a.telegramChannelTestAction)))   // idem
 	mux.Handle("POST /painel/configuracao/telegram/desvincular", a.sameOrigin(a.adminAction(a.telegramUnlinkAction)))        // idem
 	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction)))           // Aula 17.1
 	mux.Handle("POST /painel/configuracao/acesso/testar-ad", a.sameOrigin(a.adminAction(a.testADAction)))

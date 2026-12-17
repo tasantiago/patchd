@@ -229,7 +229,7 @@ func TestRoboDeAprovacao(t *testing.T) {
 	// O canal recebeu a correção explorada (o curl do ambiente), com o botão, antes de tudo.
 	cs := f.passo(t, msgPriv(1, 1, intruso, "/ajuda"))
 	canal := tgTexto(cs)
-	if !strings.Contains(canal, "aprovação(ões) de segurança") || !strings.Contains(canal, "curl → 8.18.0-1ubuntu2.10") || !strings.Contains(canal, "EXPLORADA") {
+	if !strings.Contains(canal, "aprovação(ões) nova(s) esperando") || !strings.Contains(canal, "curl → 8.18.0-1ubuntu2.10") || !strings.Contains(canal, "EXPLORADA") {
 		t.Fatalf("canal:\n%s", canal)
 	}
 	if !strings.Contains(canal, "/vincular código") {

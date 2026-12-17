@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/selfservice"
@@ -196,6 +197,9 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			lastAlert = a.now()
 			if err := a.tgChannelAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: as aprovações do canal falharam; tento de novo na próxima passada", "error", err)
+			}
+			if err := a.tgDigest(ctx, c, chat); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o resumo das pendências no canal falhou; tento de novo na próxima passada", "error", err)
 			}
 		}
 		ups, err := c.GetUpdates(ctx, offset, tgPoll)
@@ -834,8 +838,16 @@ func tgButton(label, tok string) []telegram.Button {
 
 // tgPendingList: o /pendencias.
 func (a *api) tgPendingList(ctx context.Context) (telegram.HTML, telegram.Keyboard, error) {
+	return a.tgPendingFor(ctx, tgListTTL, "📋 <b>Pendências</b>",
+		telegram.Fmt("<i>Os botões valem %d minutos. Cada aprovação pede confirmação e o código do autenticador.</i>", int(tgListTTL/time.Minute)))
+}
+
+// tgPendingFor: a lista do que espera aprovação, com os botões valendo ttl (30 min na conversa
+// privada, 24 h no resumo do canal), o título e o rodapé de cada uso. Sem nada esperando, o
+// teclado volta nil.
+func (a *api) tgPendingFor(ctx context.Context, ttl time.Duration, head, foot telegram.HTML) (telegram.HTML, telegram.Keyboard, error) {
 	st, now := a.tgStateNow(), a.now()
-	exp := now.Add(tgListTTL)
+	exp := now.Add(ttl)
 	var b strings.Builder
 	var kb telegram.Keyboard
 	section := func(icon, title string, n int, none string) {
@@ -851,7 +863,7 @@ func (a *api) tgPendingList(ctx context.Context) (telegram.HTML, telegram.Keyboa
 	if err != nil {
 		return "", nil, err
 	}
-	b.WriteString("📋 <b>Pendências</b>\n\n")
+	b.WriteString(string(head) + "\n\n")
 	section("🛡", "Correções do sistema sem aprovação", len(patches), "nenhuma")
 	kb = append(kb, a.tgPatchBatchButtons(st, now, exp, patches)...)
 	for i, p := range patches {
@@ -912,7 +924,7 @@ func (a *api) tgPendingList(ctx context.Context) (telegram.HTML, telegram.Keyboa
 	if len(kb) == 0 {
 		return "✅ Nada esperando aprovação.", nil, nil
 	}
-	b.WriteString(string(telegram.Fmt("\n<i>Os botões valem %d minutos. Cada aprovação pede confirmação e o código do autenticador.</i>", int(tgListTTL/time.Minute))))
+	b.WriteString("\n" + string(foot))
 	return telegram.HTML(b.String()), kb, nil
 }
 
@@ -946,6 +958,34 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 		all = append(all, cand{key: tgAlertPrefix + "terceiros:" + store.TPApprovalKey(t.App, t.Version), line: telegram.Fmt("📦 %s %s", t.Name, telegram.Code(t.Version)),
 			act: tgAction{Kind: tgThirdParty, A: t.App, B: t.Version, Label: "Atualização de terceiros: " + t.Name + " " + t.Version}, btn: t.Name + " " + t.Version})
 	}
+	// Os pedidos do autoatendimento (com "pedidos" nos avisos do canal), com o botão: o
+	// Aprovar abre, na conversa privada, Confirmar e Recusar.
+	if a.tgChannelWants(alerts.KindRequests) {
+		reqs, err := a.store.SelfServiceRequests(ctx, store.RequestFilter{Waiting: true, Limit: 100})
+		if err != nil {
+			return err
+		}
+		var names map[string]string
+		if len(reqs) > 0 {
+			if names, err = a.machineNames(ctx); err != nil {
+				return err
+			}
+		}
+		for _, q := range reqs {
+			app := q.AppID
+			if r := a.installRule(q.AppID); r != nil && r.Name != "" {
+				app = r.Name
+			}
+			host := names[q.MachineID]
+			if host == "" {
+				host = short(q.MachineID)
+			}
+			what := fmt.Sprintf("nº %d: %s %s (%s) · %s em %s", q.ID, app, q.Version, q.Action, q.Account, host)
+			all = append(all, cand{key: tgAlertPrefix + fmt.Sprintf("pedido:%d", q.ID),
+				line: telegram.Fmt("🙋 nº %d: %s %s (%s) · %s em <b>%s</b>", q.ID, app, telegram.Code(q.Version), q.Action, q.Account, host),
+				act:  tgAction{Kind: tgRequest, ID: q.ID, Label: "Pedido do autoatendimento " + what}, btn: fmt.Sprintf("pedido %d", q.ID)})
+		}
+	}
 	if len(all) == 0 {
 		return nil
 	}
@@ -969,7 +1009,7 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 	st, now := a.tgStateNow(), a.now()
 	var b strings.Builder
 	var kb telegram.Keyboard
-	b.WriteString(string(telegram.Fmt("🚨 <b>patchd: %d aprovação(ões) de segurança nova(s)</b>\n\n", len(fresh))))
+	b.WriteString(string(telegram.Fmt("🚨 <b>patchd: %d aprovação(ões) nova(s) esperando</b>\n\n", len(fresh))))
 	for i, x := range fresh {
 		if i == tgListPatches {
 			b.WriteString(string(telegram.Fmt("<i>… e mais %d (/pendencias no privado, ou o painel).</i>\n", len(fresh)-i)))
@@ -980,7 +1020,9 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 		kb = append(kb, tgButton(x.btn, st.put(x.act, now)))
 	}
 	b.WriteString("\n<i>Só admins vinculados aprovam: o botão abre a confirmação na conversa privada com o robô, com o código do autenticador.</i>")
-	if _, err := c.SendMessage(ctx, chat, telegram.HTML(b.String()), kb); err != nil {
+	_, err = c.SendMessage(ctx, chat, telegram.HTML(b.String()), kb)
+	a.tgNoteChannel(err)
+	if err != nil {
 		return err
 	}
 	fk := make([]string, len(fresh))

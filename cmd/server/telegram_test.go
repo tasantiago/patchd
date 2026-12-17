@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -42,7 +43,7 @@ func TestConfiguracaoDoTelegram(t *testing.T) {
 		t.Fatal(err)
 	}
 	tok, chat, kinds, on, err := telegramConfig(lookDe(map[string]string{"PATCHD_TELEGRAM_TOKEN_FILE": f, "PATCHD_TELEGRAM_CHAT": "-1001234567890"}))
-	if err != nil || !on || tok != tokenDeTeste || chat != "-1001234567890" || strings.Join(kinds, ",") != strings.Join(alerts.DefaultKinds, ",") {
+	if err != nil || !on || tok != tokenDeTeste || chat != "-1001234567890" || strings.Join(kinds, ",") != strings.Join(alerts.TelegramDefaultKinds, ",") {
 		t.Errorf("pelo arquivo: %q %q %v %v %v", tok, chat, kinds, on, err)
 	}
 	if err != nil && strings.Contains(err.Error(), tokenDeTeste) {
@@ -89,9 +90,13 @@ func TestCanalDoTelegram(t *testing.T) {
 		t.Fatal("o robô sem canal deveria funcionar")
 	}
 	conf["PATCHD_TELEGRAM_CHAT"] = "@canal_da_ti"
-	s, desc, _, err := l.channel()
+	s, desc, kinds, err := l.channel()
 	if s == nil || err != nil || desc != "canal @canal_da_ti" {
 		t.Fatalf("com canal: %v %q %v", s, desc, err)
+	}
+	// Os pedidos saem pelo robô, com o botão: o aviso comum deles não vai ao canal.
+	if slices.Contains(kinds, alerts.KindRequests) || !slices.Contains(l.Kinds(), alerts.KindRequests) {
+		t.Errorf("avisos do canal: %v (ligados: %v)", kinds, l.Kinds())
 	}
 	if err := s.Send(context.Background(), "2 pedido(s) aguardando a TI", "EXEMPLO\\ana.souza pediu 7-Zip <beta>"); err != nil {
 		t.Fatal(err)
