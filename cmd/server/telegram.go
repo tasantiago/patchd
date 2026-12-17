@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,7 +38,7 @@ func telegramConfig(look config.Lookup) (token, chat string, kinds []string, on 
 		}
 	}
 	v, _ := look("PATCHD_TELEGRAM_EVENTS")
-	if kinds, err = alerts.ParseKinds(v); err != nil {
+	if kinds, err = alerts.ParseKindsOr(v, alerts.TelegramDefaultKinds); err != nil {
 		return "", "", nil, true, fmt.Errorf("PATCHD_TELEGRAM_EVENTS: %s", strings.TrimPrefix(err.Error(), "PATCHD_NOTIFY_EVENTS: "))
 	}
 	return token, chat, kinds, true, nil
@@ -52,6 +53,40 @@ type liveTelegram struct {
 	key    string
 	client *telegram.Client
 	opts   telegram.Options // só nos testes (o Telegram de mentira)
+
+	// O último envio ao canal (desde que o servidor subiu): o painel mostra se o canal recebe.
+	stMu    sync.Mutex
+	okAt    time.Time
+	errAt   time.Time
+	lastErr string
+}
+
+// NoteChannel guarda o resultado de um envio ao canal (nil: entregue).
+func (l *liveTelegram) NoteChannel(err error, at time.Time) {
+	l.stMu.Lock()
+	defer l.stMu.Unlock()
+	if err == nil {
+		l.okAt = at
+		return
+	}
+	l.errAt, l.lastErr = at, err.Error()
+}
+
+// ChannelStatus: a última entrega ao canal e a última falha (zero: nenhuma desde que o
+// servidor subiu).
+func (l *liveTelegram) ChannelStatus() (okAt, errAt time.Time, lastErr string) {
+	l.stMu.Lock()
+	defer l.stMu.Unlock()
+	return l.okAt, l.errAt, l.lastErr
+}
+
+// Kinds: os avisos ligados para o canal.
+func (l *liveTelegram) Kinds() []string {
+	_, _, kinds, err := l.current()
+	if err != nil {
+		return nil
+	}
+	return kinds
 }
 
 func newLiveTelegram(look config.Lookup) *liveTelegram { return &liveTelegram{look: look} }
@@ -99,20 +134,27 @@ func (l *liveTelegram) Chat() string {
 type channelSender struct {
 	c    *telegram.Client
 	chat string
+	note func(error, time.Time) // o resultado, para o painel (nil: não guarda)
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
 	_, err := s.c.SendMessage(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", subject, body), nil)
+	if s.note != nil && ctx.Err() == nil {
+		s.note(err, time.Now())
+	}
 	return err
 }
 
-// channel: o canal dos avisos para o alertLoop (nil sem token ou sem canal).
+// channel: o canal dos avisos para o alertLoop (nil sem token ou sem canal). Os pedidos do
+// autoatendimento saem pelo robô, com o botão de aprovar (internal/api, tgChannelAlerts): o
+// aviso comum deles não vai, para não chegar duas vezes.
 func (l *liveTelegram) channel() (alerts.Sender, string, []string, error) {
 	c, chat, kinds, err := l.current()
+	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return k == alerts.KindRequests })
 	if err != nil || c == nil || chat == "" {
 		return nil, "", kinds, err
 	}
-	return channelSender{c: c, chat: chat}, "canal " + chat, kinds, nil
+	return channelSender{c: c, chat: chat, note: l.NoteChannel}, "canal " + chat, kinds, nil
 }
 
 // telegramBotLoop roda o robô de aprovação (internal/api/telegram_bot.go) sob a trava do banco:

@@ -404,7 +404,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v
 			}},
 		{Key: "PATCHD_TELEGRAM_EVENTS", Group: "Telegram", Label: "Avisos no canal", Kind: settings.Multi, Options: notifyKindChoices,
-			Default: strings.Join(alerts.DefaultKinds, ","), Help: "O que vai para o canal (a cada 5 minutos, sem repetir o mesmo aviso), com os mesmos detalhes do e-mail. As correções de segurança esperando aprovação vão sempre que o canal estiver ligado.",
+			Default: strings.Join(alerts.TelegramDefaultKinds, ","), Help: "O que vai para o canal (a cada 5 minutos, sem repetir o mesmo aviso), com os mesmos detalhes do e-mail. As aprovações novas (correções graves, versões de terceiros e, com \"pedidos\" marcado, os pedidos do autoatendimento) vão com o botão Aprovar sempre que o canal estiver ligado, e o resumo das pendências sai no horário de \"Resumo das pendências\".",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
 				if strings.TrimSpace(v) == "" {
 					return "", errors.New("marque ao menos um aviso (para não mandar nada, apague o canal)")
@@ -420,6 +420,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 					l = append(l, showChoice(notifyKindChoices)(k))
 				}
 				return strings.Join(l, ", ")
+			}},
+		{Key: api.TelegramDigestKey, Group: "Telegram", Label: "Resumo das pendências", Kind: settings.Text,
+			Default: api.TelegramDigestDefault, Help: "Os horários (HH:MM, no fuso do painel, separados por vírgula; ex.: 08:00,14:00) em que o canal recebe o resumo de tudo que espera aprovação (correções de qualquer gravidade, terceiros e pedidos), com os botões. Sem nada esperando, não sai. \"desligado\": sem resumo.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				mins, err := api.ParseTelegramDigest(v)
+				if err != nil {
+					return "", err
+				}
+				return api.FormatTelegramDigest(mins), nil
 			}},
 		{Key: "PATCHD_LDAP_ADMIN_GROUPS", Group: "Acesso", Label: "Grupos admin do AD, além do garantido",
 			Help:   adGuaranteed(look) + " Outros grupos com o perfil admin: o sAMAccountName, separados por vírgula. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
@@ -490,6 +499,7 @@ var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
 	{Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
+	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},
 }
 
 func showChoice(opts []settings.Option) func(string) string {

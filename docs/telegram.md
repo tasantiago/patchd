@@ -38,10 +38,30 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca`; vazio: os padrão). As aprovações de
-   segurança novas vão sempre que o canal estiver ligado.
+   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho`). Vazio, no Telegram: pedidos,
+   campanhas, fontes, **ações sensíveis** e **alertas de desempenho** (o canal é da equipe que
+   atende; no e-mail, o padrão continua sem os dois últimos).
+   - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
+     graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
+     aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
+     abre, na conversa privada, Confirmar e Recusar). Vão sempre que o canal estiver ligado.
+   - **Alertas de desempenho** (`desempenho`): os alertas de CPU, memória e disco que abriram
+     (docs/monitoramento.md), com a máquina, a medida e o pico; um aviso por alerta. O
+     reconhecido no painel não avisa.
+5. **Resumo das pendências** (`PATCHD_TELEGRAM_RESUMO`, Configuração › Parâmetros › Telegram):
+   os horários (`HH:MM`, no fuso do painel, separados por vírgula; padrão `08:00`) em que o
+   canal recebe a lista de **tudo** que espera aprovação (correções de qualquer gravidade,
+   terceiros e pedidos), com os botões valendo 24 horas. Sem nada esperando, não sai. O servidor
+   fora do ar no horário manda o resumo até 2 horas depois; mais tarde, pula aquele horário.
+   `desligado`: sem resumo.
+6. **Conferir o canal** (Configuração › Telegram › **Canal dos avisos**): o destino, o que vai
+   para ele, o horário do resumo e o resultado da última entrega (desde que o servidor subiu).
+   Na falha, o quadro diz o que fazer: canal não encontrado (ID ou `@nome` errado, robô fora do
+   canal), robô sem permissão de publicar (ponha-o como administrador), token recusado.
+   **Mandar mensagem de teste** publica uma mensagem agora (só admin; fica na auditoria como
+   `telegram.canal_teste`).
 
-5. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
+7. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
    Apple Business; veja `apple-business.md`): sela o segredo do autenticador de cada admin. Sem
    ela, ninguém cadastra o autenticador e o robô não aprova (os avisos no canal funcionam).
    Trocar a chave invalida os autenticadores cadastrados: cada admin cadastra de novo.

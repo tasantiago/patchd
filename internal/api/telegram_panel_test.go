@@ -181,3 +181,44 @@ func TestAbaTelegramSemRobo(t *testing.T) {
 		t.Errorf("código sem robô: %s", r)
 	}
 }
+
+// O quadro do canal na aba e o botão Mandar mensagem de teste: só admin; sem canal, avisa; com
+// canal, publica, mostra a entrega e fica na auditoria.
+func TestCanalNaAbaTelegram(t *testing.T) {
+	const cfg = "/painel/configuracao?aba=telegram"
+	f := novoTGServidor(t)
+	c, _ := telegram.New("123456789:"+strings.Repeat("E", 35), telegram.Options{HTTP: f.srv.Client(), BaseURL: f.srv.URL})
+	sem, _, _ := ambientePaginas(t, api.WithTelegram(&tgFalso{c: c}, chaveDeTeste(t), "", nil))
+	if b := pagina(sem, "GET", cfg, sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Sem canal, as aprovações novas, o resumo das pendências e os alertas não saem") {
+		t.Errorf("aba sem o aviso de canal vazio:\n%s", b)
+	}
+	if r := local(pagina(sem, "POST", "/painel/configuracao/telegram/canal-teste", sessaoAdmin, url.Values{})); !strings.Contains(r, "telegram-erro=sem-canal") {
+		t.Errorf("teste sem canal: %s", r)
+	}
+	h, st, _ := ambientePaginas(t, api.WithTelegram(&tgFalso{c: c, chat: "@alertas_exemplo"}, chaveDeTeste(t), "", nil))
+	b := pagina(h, "GET", cfg, sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"Canal dos avisos", "<code>@alertas_exemplo</code>", "Mandar mensagem de teste", "às 08:00", "Nenhuma mensagem mandada ao canal"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("quadro sem %q", quer)
+		}
+	}
+	if r := pagina(h, "POST", "/painel/configuracao/telegram/canal-teste", sessaoTeste, url.Values{}); r.Code != http.StatusForbidden {
+		t.Errorf("leitura mandou o teste: %d", r.Code)
+	}
+	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/canal-teste", sessaoAdmin, url.Values{})); !strings.Contains(r, "telegram=canal-ok") {
+		t.Fatalf("teste: %s", r)
+	}
+	var achou bool
+	for _, ch := range f.todas() {
+		if ch.Metodo == "sendMessage" && ch.P["chat_id"] == "@alertas_exemplo" && strings.Contains(ch.P["text"].(string), "mensagem de teste") {
+			achou = true
+		}
+	}
+	if !achou {
+		t.Errorf("a mensagem de teste não saiu: %+v", f.todas())
+	}
+	ev, _ := st.AuditEvents(context.Background(), store.AuditFilter{Action: "telegram.canal_teste"})
+	if len(ev) != 1 || ev[0].Target != "@alertas_exemplo" || ev[0].Detail != "publicada" {
+		t.Errorf("auditoria: %+v", ev)
+	}
+}

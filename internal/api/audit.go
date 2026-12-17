@@ -93,6 +93,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"descoberta.etiqueta", "Endereço da rede etiquetado"},
 	{"descoberta.etiqueta_remover", "Etiqueta de endereço removida"},
 	{"telegram.codigo", "Código de vínculo do Telegram gerado"},
+	{"telegram.canal_teste", "Mensagem de teste no canal do Telegram"},
 	{"telegram.vincular", "Telegram vinculado"},
 	{"telegram.desvincular", "Vínculo do Telegram desfeito"},
 	{"telegram.codigo_errado", "Código do autenticador errado (Telegram)"},

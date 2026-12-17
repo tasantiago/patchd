@@ -11,7 +11,7 @@ limite, e ver a curva de cada uma.
 |---|---|---|
 | M1 | **Check-in antecipado por mudança**, senão a cada 1 hora | O agente mede a cada minuto e manda tudo no check-in; adianta o check-in quando algo relevante muda (seção 3). Sem tráfego novo nas horas calmas; um alerta chega em minutos |
 | M2 | **CPU, memória e disco** nesta versão | Disponibilidade, serviços e saúde do disco ficam para depois |
-| M3 | **Só no painel** | Tela Alertas, contador no menu e a aba Desempenho do equipamento. Nada de e-mail, Teams ou webhook por enquanto |
+| M3 | **No painel, e avisados no e-mail e no Telegram** | Tela Alertas, contador no menu e a aba Desempenho do equipamento. Os alertas que abrem vão para o canal do Telegram (padrão) e para o e-mail com o aviso "alertas de desempenho" marcado (docs/telegram.md) |
 | M4 | **48 horas por minuto + 90 dias por hora** | Pontos de minuto por 48 horas (a curva de 24 horas e a montagem das horas; eram 7 dias, ~3,6 GB num parque de 2.000 máquinas sem uso) e média e pico por hora por 90 dias (as curvas de 7 e 90 dias) |
 
 ## 2. O que o agente mede

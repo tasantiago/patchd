@@ -81,6 +81,15 @@ type telegramView struct {
 	CodeMinutes        int
 	LinkDays           int
 	Linked, NeedRelink int
+	Channel            *telegramChannelView // o canal dos avisos (nil: sem canal)
+}
+
+// telegramChannelView: o canal dos avisos, o que vai para ele e se ele recebe.
+type telegramChannelView struct {
+	Target, Kinds, Digest string
+	OKAt, ErrAt, Err      string // a última entrega e a última falha (desde que o servidor subiu)
+	Hint                  string // o que fazer com a falha
+	Failing               bool   // a última tentativa falhou
 }
 
 // telegramCodeHash: o que o banco guarda do código (maiúsculas, sem espaços).
@@ -174,6 +183,9 @@ func (a *api) telegramTab(r *http.Request, s panel.Session, v *settingsView) err
 	tv := &telegramView{BotOn: a.telegramOn(), KeyOn: len(a.tgKey) > 0, KeyProblem: a.tgKeyProblem,
 		CodeMinutes: int(telegramCodeTTL / time.Minute), LinkDays: int(telegramLinkTTL / (24 * time.Hour))}
 	tv.ChatOn = tv.BotOn && a.tg.Chat() != ""
+	if tv.ChatOn {
+		tv.Channel = a.telegramChannelView()
+	}
 	tv.Mine = telegramRow{Source: s.Source, Username: s.Username, Mine: true}
 	for _, l := range links {
 		row := telegramRow{Source: l.Source, Username: l.Username, Telegram: l.TelegramName, HasTOTP: l.HasTOTP,
@@ -212,6 +224,8 @@ func telegramFlash(q url.Values, v *settingsView) {
 	switch q.Get("telegram") {
 	case "autenticador":
 		v.Flash = "Autenticador cadastrado. O robô pede o código dele a cada aprovação; as tentativas erradas foram zeradas."
+	case "canal-ok":
+		v.Flash = "Mensagem de teste publicada no canal. Se ela não aparece lá, confira se o canal é o certo (Configuração › Parâmetros › Telegram)."
 	case "desvinculado":
 		v.Flash = "Vínculo de " + q.Get("de") + " desfeito: o robô deixa de atender esse Telegram na hora."
 	}
@@ -221,6 +235,8 @@ func telegramFlash(q url.Values, v *settingsView) {
 		"cadastro-vencido": "O QR passou de 10 minutos (ou não é desta conta): comece o cadastro de novo.",
 		"sem-robo":         "O robô está desligado: configure PATCHD_TELEGRAM_TOKEN (ou PATCHD_TELEGRAM_TOKEN_FILE) no servidor.",
 		"inexistente":      "Esse vínculo não existe; nada mudou.",
+		"sem-canal":        "Sem canal dos avisos: informe-o em Configuração › Parâmetros › Telegram.",
+		"canal-falhou":     "O canal recusou a mensagem de teste. Veja o motivo e o que fazer no quadro Canal dos avisos.",
 		"desvincular":      "Informe a conta a desvincular.",
 	}[q.Get("telegram-erro")]; ok {
 		v.Error = msg

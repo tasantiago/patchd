@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -31,13 +33,19 @@ const (
 	// KindSuggestions: as sugestões de programa novas da Central de software (o que os usuários
 	// não acharam na loja). Fora do padrão, como a segurança: quem quer, marca.
 	KindSuggestions = "sugestoes"
+	// KindPerf: os alertas de desempenho que abriram (CPU, memória, disco; docs/monitoramento.md).
+	KindPerf = "desempenho"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
+
+// TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
+// é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
+var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -46,6 +54,8 @@ type Store interface {
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
+	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
+	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
 	PruneNotifications(ctx context.Context, before time.Time) (int64, error)
@@ -83,9 +93,12 @@ type message struct {
 }
 
 // ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,sugestoes,campanhas,fontes,seguranca"; vazio: os padrão).
-func ParseKinds(v string) ([]string, error) {
+func ParseKinds(v string) ([]string, error) { return ParseKindsOr(v, DefaultKinds) }
+
+// ParseKindsOr: como o ParseKinds, com outro padrão para o vazio (o do Telegram).
+func ParseKindsOr(v string, def []string) ([]string, error) {
 	if strings.TrimSpace(v) == "" {
-		return slices.Clone(DefaultKinds), nil
+		return slices.Clone(def), nil
 	}
 	var out []string
 	for _, k := range strings.Split(v, ",") {
@@ -183,6 +196,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindSecurity) {
 		m, err := w.security(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindPerf) {
+		m, err := w.perf(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
@@ -472,4 +490,76 @@ func (w *Watcher) security(ctx context.Context, now time.Time) ([]message, error
 		fresh[n] = keys[i]
 	}
 	return []message{{kind: KindSecurity, subject: fmt.Sprintf("patchd: %d ação(ões) sensível(is) na auditoria", len(idx)), body: b.String(), keys: fresh}}, nil
+}
+
+// perfRecent: alerta de desempenho aberto há mais tempo que isso não é novidade (ligar o
+// aviso não manda os alertas abertos há dias).
+const perfRecent = 24 * time.Hour
+
+// perf: os alertas de desempenho que abriram (os abertos, ainda não reconhecidos), um aviso por
+// passada. A chave é o alerta: o mesmo alerta aberto não avisa de novo; fechou e abriu, é outro.
+func (w *Watcher) perf(ctx context.Context, now time.Time) ([]message, error) {
+	all, err := w.Store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Limit: 500})
+	if err != nil {
+		return nil, fmt.Errorf("desempenho: %w", err)
+	}
+	var list []store.PerfAlert
+	var keys []string
+	for _, a := range all {
+		if a.AckAt != nil || now.Sub(a.OpenedAt) > perfRecent {
+			continue
+		}
+		list = append(list, a)
+		keys = append(keys, fmt.Sprintf("desempenho:%d", a.ID))
+	}
+	idx, err := w.fresh(ctx, keys)
+	if err != nil || len(idx) == 0 {
+		return nil, err
+	}
+	names := map[string]string{}
+	if ms, err := w.Store.Machines(ctx); err == nil {
+		for _, m := range ms {
+			names[m.ID] = m.Hostname
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d alerta(s) de desempenho novo(s) (%d aberto(s) agora):\n", len(idx), len(list))
+	var mk []string
+	for n, i := range idx {
+		a := list[i]
+		mk = append(mk, keys[i])
+		if n >= maxListed {
+			continue
+		}
+		host := names[a.MachineID]
+		if host == "" {
+			host = short(a.MachineID)
+		}
+		fmt.Fprintf(&b, "\n- %s · %s · %s (pico %s) · desde %s", host, perfMetricLabel(a.Metric, a.Target), perfValue(a.Metric, a.Last), perfValue(a.Metric, a.Peak), stamp(a.OpenedAt))
+	}
+	b.WriteString(more(len(idx)))
+	b.WriteString("\n\nO alerta fecha sozinho quando a medida volta ao normal. Reconhecer, fechar e limpar temporários (disco): Alertas, no painel.")
+	b.WriteString(w.link("/painel/alertas"))
+	return []message{{kind: KindPerf, subject: fmt.Sprintf("%d alerta(s) de desempenho", len(idx)), body: b.String(), keys: mk}}, nil
+}
+
+// perfMetricLabel e perfValue: a medida e o valor como no painel (disco: % livre).
+func perfMetricLabel(metric, target string) string {
+	switch metric {
+	case perfeval.MetricCPU:
+		return "CPU"
+	case perfeval.MetricMem:
+		return "Memória"
+	case perfeval.MetricDisk:
+		return "Disco " + target
+	}
+	return metric
+}
+
+func perfValue(metric string, v float64) string {
+	s := strconv.FormatFloat(v, 'f', 0, 64) + "%"
+	if metric == perfeval.MetricDisk {
+		s += " livre"
+	}
+	return s
 }

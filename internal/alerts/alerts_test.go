@@ -275,3 +275,54 @@ func TestAvisoDeSugestoes(t *testing.T) {
 	}
 	_ = a
 }
+
+// O aviso de desempenho: os alertas que abriram (com o nome da máquina, a medida e o pico), uma
+// vez cada; o reconhecido e o velho não avisam. Fora do padrão do e-mail; no do Telegram.
+func TestAvisoDeDesempenho(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	agora := time.Now().UTC().Truncate(time.Minute)
+	if _, err := st.SaveInventory(ctx, "perf-0001", protocol.InventoryReport{SchemaVersion: 1, Hash: "h", OS: protocol.OSInfo{Hostname: "nb-ti-05"}}); err != nil {
+		t.Fatal(err)
+	}
+	p := protocol.MonitorPolicy{CPUPct: 90, MemPct: 90, DiskFreePct: 10, Minutes: 3}
+	var lote []protocol.PerfSample
+	for i := range 4 {
+		lote = append(lote, protocol.PerfSample{At: agora.Add(time.Duration(i-10) * time.Minute), CPU: 97 + float64(i%2), Mem: 40,
+			Disks: map[string]float64{"C:": 4}})
+	}
+	if ch, err := st.SavePerf(ctx, "perf-0001", lote, p, agora); err != nil || len(ch) != 2 {
+		t.Fatalf("abrir: %+v %v", ch, err)
+	}
+	cx := &caixa{}
+	w := &Watcher{Store: st, Mail: cx, Kinds: []string{KindPerf}, PublicURL: "https://patchd.exemplo:8443", Now: func() time.Time { return agora }}
+	if n, err := w.Step(ctx); err != nil || n != 1 || len(cx.msgs) != 1 {
+		t.Fatalf("passada: %d %v %+v", n, err, cx.msgs)
+	}
+	m := cx.msgs[0]
+	for _, quer := range []string{"2 alerta(s) de desempenho", "nb-ti-05 · CPU · 98% (pico 98%)", "nb-ti-05 · Disco C: · 4% livre", "https://patchd.exemplo:8443/painel/alertas"} {
+		if !strings.Contains(m, quer) {
+			t.Errorf("sem %q:\n%s", quer, m)
+		}
+	}
+	if n, _ := w.Step(ctx); n != 0 {
+		t.Error("o mesmo alerta avisou de novo")
+	}
+	// Fora do padrão do e-mail; no do Telegram.
+	if slices.Contains(DefaultKinds, KindPerf) || !slices.Contains(TelegramDefaultKinds, KindPerf) || !slices.Contains(TelegramDefaultKinds, KindSecurity) {
+		t.Error("padrões")
+	}
+	// O reconhecido não avisa.
+	st2 := store.NewMemory()
+	_, _ = st2.SaveInventory(ctx, "perf-0002", protocol.InventoryReport{SchemaVersion: 1, Hash: "h", OS: protocol.OSInfo{Hostname: "pc"}})
+	_, _ = st2.SavePerf(ctx, "perf-0002", lote, p, agora)
+	l, _ := st2.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true})
+	for _, a := range l {
+		_, _ = st2.AckPerfAlert(ctx, a.ID, "thyago", "", agora)
+	}
+	cx2 := &caixa{}
+	w2 := &Watcher{Store: st2, Mail: cx2, Kinds: []string{KindPerf}, Now: func() time.Time { return agora }}
+	if n, _ := w2.Step(ctx); n != 0 {
+		t.Errorf("reconhecido avisou: %+v", cx2.msgs)
+	}
+}
