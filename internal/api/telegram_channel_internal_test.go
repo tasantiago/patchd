@@ -159,9 +159,13 @@ func TestHorariosEFalhasDoCanal(t *testing.T) {
 		"telegram sendMessage: 400 Bad Request: not enough rights to send text messages": "como administrador",
 		"telegram sendMessage: 401 Unauthorized":                                         "token",
 	} {
-		if h := tgChannelHint(e); !strings.Contains(h, quer) {
+		if h := tgChannelHint(e, "@canal_da_ti"); !strings.Contains(h, quer) {
 			t.Errorf("%q: %s", e, h)
 		}
+	}
+	// Com o ID de canal certo, o "chat not found" é o robô fora do canal.
+	if h := tgChannelHint("telegram sendMessage: 400 Bad Request: chat not found", "-1003367683197"); !strings.Contains(h, "Adicionar administrador") {
+		t.Errorf("ID de canal: %s", h)
 	}
 	// O quadro da aba: a falha depois da última entrega é "não está recebendo".
 	f := &statusFalso{okAt: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC), errAt: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC),
