@@ -161,7 +161,7 @@ func (a *api) telegramChannelView() *telegramChannelView {
 			cv.OKAt = a.stamp(okAt)
 		}
 		if !errAt.IsZero() {
-			cv.ErrAt, cv.Err, cv.Hint = a.stamp(errAt), lastErr, tgChannelHint(lastErr)
+			cv.ErrAt, cv.Err, cv.Hint = a.stamp(errAt), lastErr, tgChannelHint(lastErr, cv.Target)
 			cv.Failing = errAt.After(okAt)
 		}
 	}
@@ -187,10 +187,13 @@ func tgKindLabel(kind string) string {
 	return kind
 }
 
-// tgChannelHint: o que fazer com a falha do canal, pela descrição do Telegram.
-func tgChannelHint(e string) string {
+// tgChannelHint: o que fazer com a falha do canal, pela descrição do Telegram. target: o canal
+// configurado (com o ID de canal, -100…, o "chat not found" é o robô fora dele).
+func tgChannelHint(e, target string) string {
 	low := strings.ToLower(e)
 	switch {
+	case strings.Contains(low, "chat not found") && strings.HasPrefix(target, "-100"):
+		return "O ID está no formato de canal: o Telegram responde \"chat not found\" quando o robô não está no canal. No canal, em Administradores › Adicionar administrador, adicione o robô com a permissão de publicar mensagens; depois, Mandar mensagem de teste."
 	case strings.Contains(low, "chat not found"):
 		return "Canal não encontrado: confira o ID (-100…) ou o @nome em Configuração › Parâmetros › Telegram e se o robô foi adicionado ao canal."
 	case strings.Contains(low, "not enough rights") || strings.Contains(low, "administrator rights") || strings.Contains(low, "rights to send"):
