@@ -126,3 +126,19 @@ func TestCorrecoesPelaLinhaDeComando(t *testing.T) {
 		t.Errorf("%q", s)
 	}
 }
+
+func TestMeuComputadorPelaLinhaDeComando(t *testing.T) {
+	old := localCall
+	t.Cleanup(func() { localCall = old })
+	localCall = func(_ context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op != localapi.OpMyComputer {
+			t.Errorf("%+v", r)
+		}
+		return localapi.Response{OK: true, MyComputer: &protocol.MyComputer{Items: []protocol.MyItem{
+			{Level: protocol.MyAct, Title: "Sua senha vence amanhã", Do: "Troque agora."}, {Level: protocol.MyFine, Title: "Relógio certo"}}}}, nil
+	}
+	var out, errb bytes.Buffer
+	if rc := run([]string{"selfservice", "computer"}, func(string) (string, bool) { return "", false }, &out, &errb); rc != 0 || out.String() != "!   Sua senha vence amanhã\n    Troque agora.\nok  Relógio certo\n" {
+		t.Errorf("%d %q %s", rc, out.String(), errb.String())
+	}
+}

@@ -20,9 +20,9 @@ import (
 // startSelfService abre o canal local do autoatendimento (Aula 17.3), só no Windows: o
 // app do usuário pede a loja e os pedidos por ele, e o agente fala com o servidor. Um
 // pedido que vira job antecipa o check-in. O canal fecha com o serviço.
-func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string)) {
+func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer) {
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
-		DisplayName: hoststate.DisplayName}
+		DisplayName: hoststate.DisplayName, MyComputer: mine}
 	go func() {
 		logger.Info("autoatendimento: canal local aberto", "canal", localapi.Address())
 		if err := localapi.Listen(ctx, func(c localapi.Conn) { srv.HandleConn(ctx, c) }); err != nil {
@@ -42,6 +42,7 @@ comandos:
   request -app ID -action atualizar|instalar
                                          pede ao servidor; aceito, o agente faz o check-in na hora
   request -action reiniciar [-at HH:MM]  reinicia agora (com 2 min de aviso) ou na hora escolhida
+  computer                               o que precisa da sua atenção neste computador (senha, certificado, disco...)
   suggest -name NOME [-detail TEXTO]     sugere à TI um programa que não está na loja
 ` + selfServiceHelpUsage
 
@@ -87,6 +88,8 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			}
 			req.At = &t
 		}
+	case "computer":
+		req.Op = localapi.OpMyComputer
 	case "suggest":
 		if *name == "" {
 			fmt.Fprintln(stderr, "patchd-agent: o suggest leva -name (e, se quiser, -detail)")
@@ -131,6 +134,18 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 		return printHelp(stdout, args[0], r)
 	}
 	switch req.Op {
+	case localapi.OpMyComputer:
+		if r.MyComputer == nil {
+			fmt.Fprintln(stdout, "nada a mostrar")
+			break
+		}
+		mark := map[string]string{protocol.MyAct: "!", protocol.MyWarn: "~", protocol.MyFine: "ok"}
+		for _, it := range r.MyComputer.Items {
+			fmt.Fprintf(stdout, "%-2s  %s\n", mark[it.Level], it.Title)
+			if it.Do != "" {
+				fmt.Fprintf(stdout, "    %s\n", it.Do)
+			}
+		}
 	case localapi.OpWhoami:
 		fmt.Fprintf(stdout, "conta: %s\n", r.Account)
 		fmt.Fprintf(stdout, "grupos: %d\n", len(r.Groups))

@@ -759,6 +759,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/perfis.md](docs/perfis.md) | Os três perfis do painel: leitura, atendimento (N1) e admin. |
 | [docs/investigar.md](docs/investigar.md) | Investigar um computador suspeito: o que inicia sozinho, extensões, pastas. |
 | [docs/desaparecidos.md](docs/desaparecidos.md) | Computador perdido ou roubado: o que fazer, o que estava protegido e o aviso se ele der sinal. |
+| [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/quedas.md](docs/quedas.md) | Queda em massa de um prédio ou de uma rede: no painel e no canal do Telegram. |
 | [docs/mensagem.md](docs/mensagem.md) | O recado da TI na tela de quem está no computador. |

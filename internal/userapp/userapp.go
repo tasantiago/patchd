@@ -376,6 +376,8 @@ type pageData struct {
 	// Help: a aba Pedir ajuda (Support: o grupo do menu; vazio se o servidor não recebe).
 	Support []tab
 	Help    *helpPage
+	// Mine: a aba Meu computador (mycomputer.go).
+	Mine *minePage
 }
 
 // maxStoreSearch: o tamanho da busca na loja.
@@ -474,7 +476,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	home := d.Tab == ""
 	if home {
 		d.Tab = tabShield
-	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp {
+	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine {
 		d.Tab = tabUpdates
 	}
 	a.mu.Lock()
@@ -600,13 +602,14 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	} else if home {
 		d.Tab = tabUpdates // sem falar com o patchd, a página de sempre mostra o erro
 	}
+	a.minePage(ctx, &d, resp)
 	d.Tabs = []tab{
 		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows)},
 		{ID: tabStore, Label: "Loja"},
 		{ID: tabRequests, Label: "Meus pedidos"},
 	}
 	if d.Reboot != nil { // agentes até a v0.17.2 não trazem o reinício
-		d.Computer = []tab{{ID: tabReboot, Label: "Reinício", Alert: d.Reboot.Options != nil}}
+		d.Computer = append(d.Computer, tab{ID: tabReboot, Label: "Reinício", Alert: d.Reboot.Options != nil})
 	} else if d.Tab == tabReboot && d.Error == "" {
 		d.Tab = tabUpdates
 	}
@@ -868,11 +871,14 @@ type Notice struct {
 	Tip    string
 	Help   bool                        // os Done são todos de pedidos de ajuda
 	IT     *protocol.SelfServiceNotice // um aviso da TI (notices.go)
+	Mine   []protocol.MyItem           // o que precisa de ação neste computador (mycomputer.go)
 }
 
 // Tab é a aba que o clique no aviso abre.
 func (n Notice) Tab() string {
 	switch {
+	case len(n.Mine) > 0:
+		return tabMine
 	case n.Help && len(n.Done) > 0:
 		return tabHelp
 	case len(n.Done) > 0:
@@ -922,6 +928,8 @@ func clipBalloon(s string, max int) string {
 
 func noticeRaw(n Notice) (title, text string) {
 	switch {
+	case len(n.Mine) > 0:
+		return mineNotice(n.Mine)
 	case n.IT != nil:
 		return "Aviso da TI", strings.Join(strings.Fields(n.IT.Text), " ")
 	case len(n.Done) == 1 && (strings.Contains(n.Done[0], "pela TI") || strings.Contains(n.Done[0], "da TI")):
@@ -1157,11 +1165,11 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
 {{range .Notices}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}} · vale até {{.Until}}</small><br>{{.Text}}</p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
-{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{end}}{{end}}
-{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
+{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{end}}{{end}}
+{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
 {{define "atualizacoes"}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
 {{if .Failed}}<ul class="falhas">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
@@ -1219,7 +1227,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl))
+{{end}}` + helpTmpl + mineTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
 var pageCSS = ui.LayoutCSS + css + shieldCSS
@@ -1238,6 +1246,8 @@ text-decoration:none;font-size:.8rem;background:#fff;white-space:nowrap}a.btn-at
 .lado .cont.alerta{background:var(--laranja)}
 .cab{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:0 0 .75rem}.cab h1{margin:0}
 .fila{display:flex;align-items:center;gap:.7rem;padding:.65rem .85rem;border:1px solid #c3dbf5;background:#eef5fd;color:#0b3f73;border-radius:var(--raio);margin:0 0 .75rem}
+a.btn-ir{flex:none;padding:.45rem 1rem;border:1px solid var(--azul);border-radius:6px;color:var(--azul);background:#fff;text-decoration:none;white-space:nowrap}a.btn-ir:hover{background:#eef5fd}
+ul.lista+h2{margin-top:1.4rem}ul.em-ordem{list-style:none;margin:0 0 1rem;padding:0;line-height:1.9;color:#14532d}
 .fila form{margin-left:auto}button.sec{background:#fff;color:var(--azul)}button.sec:hover{background:#eef5fd}
 ul.falhas{margin:0 0 .75rem;padding:.6rem .9rem .6rem 2rem;background:#fff6e0;border:1px solid #f6d68b;border-radius:var(--raio);color:#7a4b00;font-size:.88rem}
 section{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);box-shadow:var(--sombra);padding:1rem 1.25rem;margin:0 0 1rem}

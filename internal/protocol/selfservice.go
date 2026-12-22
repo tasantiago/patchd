@@ -135,6 +135,8 @@ type SelfServiceCatalog struct {
 	Help *SelfServiceHelpState `json:"help,omitempty"`
 	// Notices: os avisos da TI que valem agora para esta máquina. Servidores anteriores não mandam.
 	Notices []SelfServiceNotice `json:"notices,omitempty"`
+	// MyComputer: a aba "Meu computador" (MyComputerOn ou MyComputerBalloon). Servidores anteriores não mandam.
+	MyComputer string `json:"my_computer,omitempty"`
 }
 
 // SelfServiceWindowsState são as atualizações do Windows da máquina para a Central.

@@ -24,6 +24,7 @@ import (
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/mycomputer"
 	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/perf"
 	"github.com/tasantiago/patchd/internal/platform"
@@ -232,7 +233,12 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityCertQueries)
 	}
 	// O diagnóstico para o atendimento (docs/diagnostico.md): só leitura, em todo sistema.
-	ag.Diagnose = diag.New(cred.ServerURL, client.HTTP, route.ViaRelay).Collect
+	diagnoser := diag.New(cred.ServerURL, client.HTTP, route.ViaRelay)
+	ag.Diagnose = diagnoser.Collect
+	// "Meu computador" (docs/meu-computador.md): parte da mesma leitura, para a própria pessoa.
+	mine := &mycomputer.Reader{OS: runtime.GOOS, Now: time.Now,
+		Diagnose: diagnoser.Only(protocol.DiagBlockAccounts, protocol.DiagBlockCerts, protocol.DiagBlockServer, protocol.DiagBlockBattery).Collect,
+		Disks:    func(ctx context.Context) []protocol.Disk { return hoststate.CollectWatch(ctx).Disks }}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
 	// As correções rápidas do atendimento (docs/correcoes-rapidas.md): um catálogo fechado.
 	fixer := quickfix.New()
@@ -445,7 +451,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if opts.AutoUpdate && opts.UserApp {
 		namer.apply = userAppRenamer(logger)
 	}
-	startSelfService(ctx, logger, ag, namer.Set)
+	startSelfService(ctx, logger, ag, namer.Set, mine.Read)
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
 	if err := ag.Run(ctx); err != nil {
 		logger.Error("laço de check-in parou com erro", "error", err)
