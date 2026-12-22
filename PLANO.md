@@ -341,4 +341,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E28 | Robô: aviso da TI para um prédio só (`/avisos anexo`), e o botão de avisar no alerta "Parece um problema só" (docs/avisos.md) | **feito** |
 | E29 | Evolução da segurança dos dispositivos: 30 dias por dia e por conferência, refeita do histórico; e a comparação no relatório da semana (docs/seguranca-dispositivos.md) | **feito** |
 | E30 | Diagnóstico: a situação da conta de quem está conectado (bloqueada, desativada, senha vencida ou vencendo), lida pela própria máquina no domínio (docs/diagnostico.md) | **feito** |
+| E31 | Clique duplo: o mesmo formulário duas vezes vale uma (painel e Pedir ajuda); testes das missões coletivas do Shield | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
