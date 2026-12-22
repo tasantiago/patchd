@@ -31,6 +31,7 @@ type Memory struct {
 	noteSeq           int64
 	userNotices       []UserNotice
 	missing           memMissing
+	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)
 	devLabels         map[string]DeviceLabel     // etiquetas dos endereços da rede (devicelabels.go)

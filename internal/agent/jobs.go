@@ -39,6 +39,7 @@ type acceptedJobs struct {
 	// quickFixes: as correções rápidas do atendimento (docs/correcoes-rapidas.md).
 	quickFixes []acceptedQuickFix
 	messages   []acceptedMessage // recados da TI na tela (docs/mensagem.md)
+	isolations []acceptedIsolate // isolar da rede, ou voltar (docs/isolar.md)
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -67,6 +68,11 @@ type acceptedCleanup struct {
 type acceptedMessage struct {
 	id int64
 	p  jobs.MessageParams
+}
+
+type acceptedIsolate struct {
+	id int64
+	p  jobs.IsolateParams
 }
 
 type acceptedQuickFix struct {
@@ -331,6 +337,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: correção rápida", "job_id", j.ID, "correcao", p.Fix)
 			acc.quickFixes = append(acc.quickFixes, acceptedQuickFix{id: j.ID, p: p})
+		case jobs.TypeIsolate:
+			p, _ := jobs.ParseIsolateParams(j.Params) // o Verify já conferiu
+			if a.Isolate == nil {
+				why := "este computador não isola a rede pelo patchd"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: isolamento da rede", "job_id", j.ID, "voltar", p.Release, "ate", p.Until)
+			acc.isolations = append(acc.isolations, acceptedIsolate{id: j.ID, p: p})
 		case jobs.TypeMessage:
 			p, _ := jobs.ParseMessageParams(j.Params) // o Verify já conferiu
 			if a.Message == nil {
@@ -843,6 +859,28 @@ func (a *Agent) runMessages(ctx context.Context, list []acceptedMessage) []Pendi
 	}
 	return out
 }
+
+// runIsolations isola a máquina da rede, ou a devolve, na ordem dos pedidos.
+func (a *Agent) runIsolations(ctx context.Context, list []acceptedIsolate) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		detail, err := a.Isolate(ctx, j.id, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+		}
+		a.Logger.Warn("isolamento da rede", "job_id", j.id, "voltar", j.p.Release, "status", status, "detail", detail)
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+		a.IsolationChanged()
+	}
+	return out
+}
+
+// IsolationChanged: a situação do isolamento mudou, e vai já no próximo check-in.
+func (a *Agent) IsolationChanged() { a.wakeFor(ReasonIsolation) }
 
 // runQuickFixes faz as correções rápidas, uma por vez.
 func (a *Agent) runQuickFixes(ctx context.Context, list []acceptedQuickFix) []PendingJobResult {

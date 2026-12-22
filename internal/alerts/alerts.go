@@ -71,6 +71,7 @@ type Store interface {
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
+	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -200,6 +201,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	var msgs []message
 	var errs []error
 	m, err := w.missing(ctx, now) // sai sempre, e antes dos outros
+	errs = append(errs, err)
+	msgs = append(msgs, m...)
+	m, err = w.isolations(ctx, now) // idem: é um incidente em andamento
 	errs = append(errs, err)
 	msgs = append(msgs, m...)
 	if w.on(KindRequests) {

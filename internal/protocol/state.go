@@ -63,6 +63,9 @@ type MachineState struct {
 	// Posture (posture.go, docs/seguranca-dispositivos.md): a segurança da máquina. O servidor a
 	// guarda à parte (não fica no estado). Ausente: agente anterior.
 	Posture *Posture `json:"posture,omitempty"`
+	// Isolation (isolate.go, docs/isolar.md): a máquina está isolada da rede. O servidor o guarda à
+	// parte. Ausente: não está (ou o agente é anterior).
+	Isolation *Isolation `json:"isolation,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

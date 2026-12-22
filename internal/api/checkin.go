@@ -25,7 +25,8 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	// O contato, o canal, por onde a máquina falou (dentro da rede ou pelo relé, docs/rele.md),
 	// as capacidades, o estado (rede e discos, Aula 12.1) e a resposta ao "ligar pela rede"
 	// (Aula 22.2: o check-in depois do pacote é a resposta da máquina) vão numa ida ao banco.
-	secure := takePosture(req.State) // vai para a tabela dela, não para o estado
+	secure := takePosture(req.State)     // vai para a tabela dela, não para o estado
+	isolated := takeIsolation(req.State) // idem
 	state := a.checkedState(r, id, req.State)
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
 		AgentVersion: req.AgentVersion, InventoryHash: req.InventoryHash, TLS: r.TLS != nil, Relay: viaRelay(r.Context()),
@@ -37,6 +38,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.checkClock(r, id, req.SentAt)
 	a.noteMissing(r, id, state)
 	a.notePeople(r, id, state)
+	a.noteIsolation(r, id, req.Capabilities, isolated)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}

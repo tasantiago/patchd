@@ -45,6 +45,9 @@ func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
 	if act.Kind == tgMessageAct {
 		return "Recado (aparece na tela da máquina)", "pedir", jobs.MinMessage, jobs.MaxMessage, true
 	}
+	if act.Kind == tgIsolate {
+		return "Motivo do isolamento", "pedir", minIsolationReason, store.MaxIsolationReason, true
+	}
 	if act.Kind == tgMachineNote {
 		return "Anotação da máquina (só a TI lê)", "anotar", 1, store.MaxNote, true
 	}

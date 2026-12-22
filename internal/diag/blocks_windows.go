@@ -144,6 +144,12 @@ func adapters() (gateway string, dns []string, suffix string, err error) {
 	return gateway, dns, suffix, nil
 }
 
+// DNSServers: os servidores de DNS que esta máquina usa.
+func DNSServers() []string {
+	_, dns, _, _ := adapters()
+	return dns
+}
+
 func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
 	gw, dns, suffix, err := adapters()
 	if err != nil {

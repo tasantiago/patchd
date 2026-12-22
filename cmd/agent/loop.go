@@ -160,6 +160,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	neighbors := vizinhos.New()
 	neighbors.Away = route.ViaRelay // fora da rede, a rede em volta não é da instituição
 	posture := posturescan.New()
+	isolation := func() *protocol.Isolation { return nil }
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -197,6 +198,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
 			s.Posture = secure
 			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
+			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -253,6 +255,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
 	if fixer.CanLock(runtime.GOOS) {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
+	}
+	// Isolar da rede (docs/isolar.md): Windows, e Linux com o nftables. O prazo e as regras são
+	// conferidos desde a partida, mesmo sem contato com o servidor.
+	iso := newIsolator(opts.DataDir, client, route, logger)
+	if iso != nil {
+		ag.Isolate = iso.Do
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityIsolate)
 	}
 	// O recado da TI na tela (docs/mensagem.md).
 	if show := newMessage(); show != nil {
@@ -459,6 +468,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	}
 	startSelfService(ctx, logger, ag, namer.Set, mine.Read)
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
+	if iso != nil {
+		isolation = iso.Report
+		go iso.Watch(ctx, ag.IsolationChanged)
+	}
 	if err := ag.Run(ctx); err != nil {
 		logger.Error("laço de check-in parou com erro", "error", err)
 		return exitRuntime
