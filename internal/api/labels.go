@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/qr"
 )
@@ -108,7 +109,7 @@ func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		name := cmp.Or(e.Name, short(e.ID))
 		// #nosec G203 -- o SVG é montado por internal/qr só com números; o título é fixo
-		v.Items = append(v.Items, labelItem{Name: name, Long: len(name) > 15, Tombo: e.Asset.Tombo, Local: e.localText(), QR: template.HTML(code.SVG("QR da página do computador"))})
+		v.Items = append(v.Items, labelItem{Name: name, Long: utf8.RuneCountInString(name) > 15, Tombo: e.Asset.Tombo, Local: e.localText(), QR: template.HTML(code.SVG("QR da página do computador"))})
 	}
 	a.render(w, r, http.StatusOK, "etiquetas", v)
 }

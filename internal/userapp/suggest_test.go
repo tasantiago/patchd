@@ -134,7 +134,7 @@ func TestAvisoDaRespostaASugestao(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.Watch(ctx, time.Millisecond, time.Hour, out)
-	time.Sleep(30 * time.Millisecond)
+	c.esperaLer(t)
 	select {
 	case n := <-out:
 		t.Fatalf("aviso sem mudança: %+v", n)
