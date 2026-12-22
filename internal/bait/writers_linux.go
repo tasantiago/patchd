@@ -30,7 +30,7 @@ func writes() map[uint32]written {
 		for l := range strings.Lines(string(raw)) {
 			if v, ok := strings.CutPrefix(l, "write_bytes: "); ok {
 				n, _ := strconv.ParseUint(strings.TrimSpace(v), 10, 64)
-				out[uint32(pid)] = written{strings.TrimSpace(string(name)), n}
+				out[uint32(pid)] = written{strings.TrimSpace(string(name)), n} // #nosec G115 -- lido com 32 bits
 			}
 		}
 	}
