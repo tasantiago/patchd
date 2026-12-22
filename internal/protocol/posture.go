@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+// CapabilitySecurityFix (docs/seguranca-dispositivos.md): o agente faz as correções de segurança
+// do catálogo do job correcao. Os anteriores recusam o nome.
+const CapabilitySecurityFix = "correcao-seguranca-v1"
+
 // Posture é a segurança de uma máquina (docs/seguranca-dispositivos.md): o que protege o
 // computador da pessoa além das atualizações (cifra do disco, firewall, antivírus, quem é
 // administrador, acesso remoto, protocolos velhos). Vai no estado do check-in; o servidor a

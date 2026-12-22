@@ -63,7 +63,7 @@ func TestForaDoCatalogo(t *testing.T) {
 
 // Cada sistema atende tudo o que o catálogo promete para ele.
 func TestCatalogoAtendido(t *testing.T) {
-	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}}} {
+	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }}} {
 		if len(jobs.QuickFixesFor(so)) == 0 {
 			t.Errorf("%s sem correções", so)
 		}
@@ -182,7 +182,7 @@ func winSys(t *testing.T, s *falsos) windowsSystem {
 	if err := os.MkdirAll(spool, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return windowsSystem{root: root, spool: spool, services: s, sleep: func(time.Duration) {}}
+	return windowsSystem{root: root, spool: spool, services: s, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }}
 }
 
 func arquivo(t *testing.T, partes ...string) string {
@@ -283,6 +283,70 @@ func TestWindowsServicosERelogio(t *testing.T) {
 	}
 }
 
+// registroFalso: "chave|nome" → valor.
+type registroFalso map[string]any
+
+func (r registroFalso) Dword(k, n string) (uint64, bool) {
+	v, ok := r[k+"|"+n].(uint32)
+	return uint64(v), ok
+}
+func (r registroFalso) SetDword(k, n string, v uint32) error { r[k+"|"+n] = v; return nil }
+func (r registroFalso) SetString(k, n, v string) error       { r[k+"|"+n] = v; return nil }
+func (r registroFalso) Delete(k, n string) error             { delete(r, k+"|"+n); return nil }
+
+type codigo int
+
+func (c codigo) Error() string { return "código" }
+func (c codigo) ExitCode() int { return int(c) }
+
+func TestSegurancaNoWindows(t *testing.T) {
+	w := winSys(t, &falsos{rodando: map[string]bool{}})
+	reg := registroFalso{keyWinlogon + "|DefaultPassword": "x", keyWDigest + "|UseLogonCredential": uint32(1)}
+	w.reg = reg
+	c := &comandos{}
+	for _, id := range []string{jobs.SecurityFixFirewall, jobs.SecurityFixLogon, jobs.SecurityFixNLA, jobs.SecurityFixWDigest, jobs.SecurityFixUAC, jobs.SecurityFixGuest, jobs.SecurityFixSMB1} {
+		if d, err := pede(t, w, c, id); err != nil || d == "" {
+			t.Errorf("%s: %q %v", id, d, err)
+		}
+	}
+	if _, tem := reg[keyWinlogon+"|DefaultPassword"]; tem || reg[keyWinlogon+"|AutoAdminLogon"] != "0" || reg[keyRDP+"|UserAuthentication"] != uint32(1) ||
+		reg[keyWDigest+"|UseLogonCredential"] != uint32(0) || reg[keyUAC+"|EnableLUA"] != uint32(1) || reg[keySMB+"|SMB1"] != uint32(0) {
+		t.Errorf("registro: %v", reg)
+	}
+	if !c.rodou("advfirewall set allprofiles state on") || !c.rodou("/Disable-Feature /FeatureName:SMB1Protocol") {
+		t.Errorf("comandos: %q", c.fez)
+	}
+	// A política de grupo vence: a correção diz isso em vez de fingir que resolveu.
+	reg[keyFWGPO+"PublicProfile|EnableFirewall"], reg[keyRDPGPO+"|UserAuthentication"] = uint32(0), uint32(0)
+	for _, id := range []string{jobs.SecurityFixFirewall, jobs.SecurityFixNLA} {
+		if _, err := pede(t, w, c, id); err == nil || !strings.Contains(err.Error(), "GPO") {
+			t.Errorf("%s com GPO: %v", id, err)
+		}
+	}
+	// O DISM que pede reinício (3010) deu certo; outro código, não.
+	dism := w.exe("Dism.exe") + " /Online /Disable-Feature /FeatureName:SMB1Protocol /NoRestart /Quiet"
+	if _, err := pede(t, w, &comandos{erro: map[string]error{dism: codigo(3010)}}, jobs.SecurityFixSMB1); err != nil {
+		t.Errorf("3010: %v", err)
+	}
+	if _, err := pede(t, w, &comandos{erro: map[string]error{dism: codigo(87)}}, jobs.SecurityFixSMB1); err == nil {
+		t.Error("código 87")
+	}
+}
+
+func TestSegurancaNoMac(t *testing.T) {
+	c := &comandos{}
+	for _, id := range []string{jobs.SecurityFixFirewall, jobs.SecurityFixGuest, jobs.SecurityFixLogon} {
+		if d, err := pede(t, macSystem{}, c, id); err != nil || d == "" {
+			t.Errorf("%s: %q %v", id, d, err)
+		}
+	}
+	for _, q := range []string{"socketfilterfw --setglobalstate on", "sysadminctl -guestAccount off", "sysadminctl -autologin off"} {
+		if !c.rodou(q) {
+			t.Errorf("sem %q: %q", q, c.fez)
+		}
+	}
+}
+
 // As correções de verdade, só no CI (máquina descartável): PATCHD_TEST_CORRECOES=1.
 func TestCorrecoesDeVerdade(t *testing.T) {
 	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
@@ -292,7 +356,8 @@ func TestCorrecoesDeVerdade(t *testing.T) {
 		t.Skip("de verdade, só no Windows do CI (o do Linux e o do macOS não rodam como root)")
 	}
 	f := New()
-	for _, q := range []string{jobs.QuickFixDNS, jobs.QuickFixServices, jobs.QuickFixPrint, jobs.QuickFixWinUpdate} {
+	for _, q := range []string{jobs.QuickFixDNS, jobs.QuickFixServices, jobs.QuickFixPrint, jobs.QuickFixWinUpdate,
+		jobs.SecurityFixFirewall, jobs.SecurityFixLogon, jobs.SecurityFixGuest, jobs.SecurityFixNLA, jobs.SecurityFixWDigest, jobs.SecurityFixUAC} {
 		d, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: q})
 		t.Logf("%s: %q %v", q, d, err)
 		if err != nil {

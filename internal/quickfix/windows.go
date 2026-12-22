@@ -25,11 +25,96 @@ type services interface {
 	Start(ctx context.Context, name string) error
 }
 
+// winReg é o que as correções de segurança pedem ao Registro (HKLM). Só valores fixos daqui.
+type winReg interface {
+	Dword(key, name string) (value uint64, ok bool)
+	SetDword(key, name string, value uint32) error
+	SetString(key, name, value string) error
+	Delete(key, name string) error // o que não existe não é erro
+}
+
 type windowsSystem struct {
 	root     string // C:\Windows
 	spool    string // a pasta da fila de impressão
 	services services
 	sleep    func(time.Duration)
+	reg      winReg
+	// guestOff desativa a conta convidado (pelo RID 501: o nome muda com o idioma).
+	guestOff func() error
+}
+
+const (
+	keyWinlogon = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon`
+	keyRDP      = `SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp`
+	keyRDPGPO   = `SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`
+	keyWDigest  = `SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest`
+	keyUAC      = `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`
+	keySMB      = `SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters`
+	keyFWGPO    = `SOFTWARE\Policies\Microsoft\WindowsFirewall\`
+)
+
+// security faz as correções de segurança.
+func (w windowsSystem) security(ctx context.Context, f *Fixer, id string) (string, error) {
+	switch id {
+	case jobs.SecurityFixFirewall:
+		// A política de grupo vence: ligar por baixo dela não mudaria nada.
+		for _, p := range []string{"DomainProfile", "StandardProfile", "PrivateProfile", "PublicProfile"} {
+			if v, ok := w.reg.Dword(keyFWGPO+p, "EnableFirewall"); ok && v == 0 {
+				return "", fmt.Errorf("uma política de grupo mantém o firewall desligado (%s): mude na GPO", p)
+			}
+		}
+		if _, err := f.Run.Run(ctx, w.exe("netsh.exe"), "advfirewall", "set", "allprofiles", "state", "on"); err != nil {
+			return "", fmt.Errorf("ligar o firewall (o serviço dele está desativado?): %w", err)
+		}
+		return "firewall ligado nas três redes", nil
+	case jobs.SecurityFixLogon:
+		if err := w.reg.SetString(keyWinlogon, "AutoAdminLogon", "0"); err != nil {
+			return "", err
+		}
+		if err := w.reg.Delete(keyWinlogon, "DefaultPassword"); err != nil {
+			return "", fmt.Errorf("o logon automático foi desligado, mas a senha gravada não saiu: %w", err)
+		}
+		return "logon automático desligado e senha em texto apagada do Registro; troque a senha dessa conta", nil
+	case jobs.SecurityFixGuest:
+		if err := w.guestOff(); err != nil {
+			return "", err
+		}
+		return "conta convidado desativada", nil
+	case jobs.SecurityFixNLA:
+		if v, ok := w.reg.Dword(keyRDPGPO, "UserAuthentication"); ok && v == 0 {
+			return "", errors.New("uma política de grupo dispensa o NLA: mude na GPO")
+		}
+		if err := w.reg.SetDword(keyRDP, "UserAuthentication", 1); err != nil {
+			return "", err
+		}
+		return "a Área de Trabalho Remota passou a exigir o login antes da sessão", nil
+	case jobs.SecurityFixWDigest:
+		if err := w.reg.SetDword(keyWDigest, "UseLogonCredential", 0); err != nil {
+			return "", err
+		}
+		return "o WDigest não guarda mais a senha; vale a partir do próximo logon", nil
+	case jobs.SecurityFixUAC:
+		if err := w.reg.SetDword(keyUAC, "EnableLUA", 1); err != nil {
+			return "", err
+		}
+		return "UAC ligado; vale depois de reiniciar", nil
+	case jobs.SecurityFixSMB1:
+		if err := w.reg.SetDword(keySMB, "SMB1", 0); err != nil {
+			return "", err
+		}
+		// 3010: removido, falta reiniciar.
+		run := f.Run
+		if f.Slow != nil {
+			run = f.Slow
+		}
+		_, err := run.Run(ctx, w.exe("Dism.exe"), "/Online", "/Disable-Feature", "/FeatureName:SMB1Protocol", "/NoRestart", "/Quiet")
+		var code interface{ ExitCode() int }
+		if err != nil && (!errors.As(err, &code) || code.ExitCode() != 3010) {
+			return "", fmt.Errorf("o servidor SMBv1 foi desligado, mas o recurso não saiu: %w", err)
+		}
+		return "SMBv1 desligado e recurso removido; termina no próximo reinício", nil
+	}
+	return "", ErrNotHere
 }
 
 func (w windowsSystem) exe(name string) string { return filepath.Join(w.root, "System32", name) }
@@ -70,7 +155,7 @@ func (w windowsSystem) fix(ctx context.Context, f *Fixer, id string) (string, er
 	case jobs.QuickFixWinUpdate:
 		return w.windowsUpdate(ctx)
 	}
-	return "", ErrNotHere
+	return w.security(ctx, f, id)
 }
 
 // print: para o spooler, apaga os arquivos da fila (só os .spl e .shd da pasta dela) e inicia.

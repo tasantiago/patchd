@@ -61,4 +61,19 @@ func TestRunQuickFixes(t *testing.T) {
 	if d := out[1].Result.Detail; !strings.Contains(d, "quebrou") || !strings.Contains(d, "até aqui") {
 		t.Errorf("detalhe: %q", d)
 	}
+	// A de segurança adianta o check-in, com a leitura nova; a do atendimento, não.
+	select {
+	case <-a.wakeChan():
+		t.Error("a correção do atendimento não adianta o check-in")
+	default:
+	}
+	a.runQuickFixes(t.Context(), []acceptedQuickFix{{4, jobs.QuickFixParams{Fix: jobs.SecurityFixFirewall}}})
+	select {
+	case <-a.wakeChan():
+		if r, _ := a.wakeReason.Load().(string); r != ReasonSecurity {
+			t.Errorf("motivo: %q", r)
+		}
+	default:
+		t.Error("a correção de segurança adianta o check-in")
+	}
 }

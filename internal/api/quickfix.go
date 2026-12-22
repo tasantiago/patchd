@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,16 @@ func (a *api) quickFixesOf(ctx context.Context, id string) ([]jobs.QuickFix, err
 		return nil, err
 	}
 	family, _, err := a.store.MachinePlatform(ctx, id)
-	return jobs.QuickFixesFor(family), err
+	list := jobs.QuickFixesFor(family)
+	if !slices.Contains(caps, protocol.CapabilitySecurityFix) {
+		list = supportFixes(list)
+	}
+	return list, err
+}
+
+// supportFixes: só as do atendimento (as de segurança ficam na aba Segurança e no /seguranca).
+func supportFixes(list []jobs.QuickFix) []jobs.QuickFix {
+	return slices.DeleteFunc(slices.Clone(list), func(q jobs.QuickFix) bool { return q.Check != "" })
 }
 
 // requestQuickFix cria o job da correção. refusal: por que nada foi pedido.
@@ -84,7 +94,11 @@ func (a *api) quickFixAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		return
 	}
 	fix := r.PostFormValue("correcao")
-	back := machinePath(id) + "?aba=diagnostico"
+	tab := "diagnostico"
+	if q, ok := jobs.QuickFixByID(fix); ok && q.Check != "" {
+		tab = "seguranca"
+	}
+	back := machinePath(id) + "?aba=" + tab
 	rec, refusal, err := a.requestQuickFix(r.Context(), id, fix, s.Username)
 	if err != nil {
 		a.internalError(w, r, "pedir a correção rápida", err)
@@ -129,11 +143,13 @@ type quickFixView struct {
 }
 
 // quickFixView monta o quadro das correções. waiting: há uma em aberto (a página se recarrega).
-func (a *api) quickFixView(ctx context.Context, id string, admin bool, list []store.JobRow) (v quickFixView, waiting bool, err error) {
+// security: as da aba Segurança; senão, as do atendimento.
+func (a *api) quickFixView(ctx context.Context, id string, admin, security bool, list []store.JobRow) (v quickFixView, waiting bool, err error) {
 	if admin {
 		if v.List, err = a.quickFixesOf(ctx, id); err != nil {
 			return v, false, err
 		}
+		v.List = slices.DeleteFunc(slices.Clone(v.List), func(q jobs.QuickFix) bool { return (q.Check != "") != security })
 	}
 	for _, j := range list { // da mais nova para a mais antiga
 		if j.Type != jobs.TypeQuickFix {
@@ -143,7 +159,11 @@ func (a *api) quickFixView(ctx context.Context, id string, admin bool, list []st
 		if err != nil {
 			return v, false, err
 		}
-		label := quickFixLabel(jobQuickFix(full))
+		fix, _ := jobs.QuickFixByID(jobQuickFix(full))
+		if (fix.Check != "") != security && jobs.Final(j.State) {
+			break // o resultado é o da outra aba
+		}
+		label := cmp.Or(fix.Label, "correção")
 		switch {
 		case !jobs.Final(j.State) && j.NotAfter.After(a.now()):
 			v.Waiting = fmt.Sprintf("%s: pedido por %s %s (job %d)", label, j.CreatedBy, ago(a.now().Sub(j.CreatedAt)), j.ID)
@@ -201,6 +221,7 @@ func (a *api) tgFixMenuSend(ctx context.Context, c *telegram.Client, chat int64,
 	var list []jobs.QuickFix
 	if err == nil && found {
 		list, err = a.quickFixesOf(ctx, id)
+		list = supportFixes(list)
 	}
 	switch {
 	case err != nil:
