@@ -72,7 +72,7 @@ const (
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
 	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick}
-	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct}
+	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
 // tgWait: a confirmação feita, esperando o código do autenticador.
@@ -930,6 +930,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgMachineNote {
 		return a.tgNoteExecute(ctx, l, act)
+	}
+	if act.Kind == tgIsolate || act.Kind == tgRelease {
+		return a.tgIsolationExecute(ctx, l, act)
 	}
 	if act.Kind == tgMissingOpen || act.Kind == tgMissingClose {
 		return a.tgMissingExecute(ctx, l, act)

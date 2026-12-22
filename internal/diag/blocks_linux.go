@@ -51,14 +51,20 @@ func readText(path string) string {
 	return string(b)
 }
 
-func linuxNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	conf := readText("/etc/resolv.conf")
-	dns := parseResolvConf(conf)
+// DNSServers: os servidores de DNS que esta máquina usa.
+func DNSServers() []string {
+	dns := parseResolvConf(readText("/etc/resolv.conf"))
 	if len(dns) == 1 && dns[0] == "127.0.0.53" { // o systemd-resolved na frente: os de verdade
 		if up := parseResolvConf(readText("/run/systemd/resolve/resolv.conf")); len(up) > 0 {
 			dns = up
 		}
 	}
+	return dns
+}
+
+func linuxNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	conf := readText("/etc/resolv.conf")
+	dns := DNSServers()
 	domain := ""
 	for _, l := range strings.Split(conf, "\n") {
 		if f := strings.Fields(l); len(f) >= 2 && (f[0] == "search" || f[0] == "domain") && f[1] != "." {

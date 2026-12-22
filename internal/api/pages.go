@@ -354,6 +354,7 @@ type machineView struct {
 	Software      softwareView
 	Forbidden     []softFindingRow
 	Notes         []noteRow      // anotações fixadas, no topo de todas as abas
+	Isolated      string         // isolada da rede: a faixa no topo
 	Missing       *missingBanner // marcada como roubada, perdida ou não localizada
 	MissingKinds  []struct{ ID, Label string }
 	Time          *timelineView
@@ -527,6 +528,15 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler a segurança da máquina", err)
 			return
 		}
+		waiting := false
+		if v.Security.Isolation, waiting, err = a.isolationView(ctx, id, v.Admin); err != nil {
+			a.internalError(w, r, "ler o isolamento da máquina", err)
+			return
+		}
+		v.Security.Refresh = v.Security.Refresh || waiting
+		if e := r.URL.Query().Get("isolar-erro"); e != "" {
+			v.Security.Isolation.Error = shortError(e, 250)
+		}
 		if v.Security.Refresh {
 			v.Refresh = diagnosisRefresh
 		}
@@ -609,6 +619,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		v.Missing = a.missingBanner(*miss)
 	}
 	v.MissingKinds = missingKinds
+	if v.Isolated, err = a.isolationBanner(ctx, id); err != nil {
+		a.internalError(w, r, "ler se a máquina está isolada", err)
+		return
+	}
 	v.Outages = a.outagesNow(id)
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
@@ -1633,6 +1647,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
+{{if and .Isolated (ne .Tab "seguranca")}}<p class="aviso erro" role="alert">🚧 {{.Isolated}} <a href="/painel/maquinas/{{.D.MachineID}}?aba=seguranca#isolar">Abrir</a></p>{{end}}
 {{with .Missing}}<p class="aviso erro" role="alert">🚨 {{.Text}} <a href="{{.Href}}">O que fazer e de onde ele falou</a></p>{{end}}
 {{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
 {{template "quedas" .Outages}}{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}

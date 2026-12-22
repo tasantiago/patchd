@@ -95,9 +95,11 @@ saída é `api.telegram.org:443`.
    parque está agora. A seção sem nada não aparece.
 9. **Horário de silêncio** (`PATCHD_TELEGRAM_SILENCIO`, padrão `desligado`; ex.: `22:00-07:00` ou
    `22:00-07:00, fim de semana`): as mensagens chegam ao canal **sem som**. Nada se perde nem
-   atrasa. A queda em massa e o computador desaparecido tocam sempre.
+   atrasa. A queda em massa, o computador desaparecido e o isolado da rede tocam sempre.
 10. **Computador perdido ou roubado que deu sinal** ([desaparecidos.md](desaparecidos.md)): o endereço, dentro
    ou fora da rede, e quem está usando. Sai mesmo com os outros tipos desligados: só avisa do que alguém marcou.
+11. **Computador isolado da rede, e a volta** ([isolar.md](isolar.md)): quem pediu, o motivo, até quando e como
+   terminou. Também sai sempre.
 
 7. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
    Apple Business; veja `apple-business.md`): sela o segredo do autenticador de cada admin. Sem

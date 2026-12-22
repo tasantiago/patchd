@@ -45,6 +45,9 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
 **Segurança dos dispositivos**
+- **Isolar da rede:** na suspeita de invasão, um botão (painel ou robô) deixa o computador falando só com o patchd e o DNS.
+  O que está nele para de se espalhar, e você continua com o terminal e o diagnóstico. Tem prazo, volta sozinho, e se
+  desfaz na hora se, ao isolar, o computador deixar de alcançar o servidor.
 - Uma página com o que expõe cada computador (cifra, firewall, antivírus, administradores, RDP, SMBv1...),
   aviso quando piora e botão para corrigir boa parte.
 - **Evolução:** um gráfico de 30 dias mostra se o parque está melhorando, e em quê.
@@ -124,6 +127,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 
 **Não foi testado de verdade** (vale um piloto com poucos computadores antes do parque):
 
+- **Isolar da rede num Windows em uso.** No Linux foi, com servidor e agente reais em duas redes separadas. No Windows, o CI
+  só confere que o firewall aceita as regras. **Faça um teste num computador seu antes de precisar de verdade.**
 - O perfil N1 vindo do AD e do RHBK; o robô e o canal no Telegram verdadeiro com as novidades.
 - Num Windows em uso: recado e bloqueio da tela, fila de impressão, política de grupo, BitLocker, Central de
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
@@ -200,9 +205,10 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #128 | Computador novo: a loja mostra o que a pessoa tinha no anterior |
 | #129 | Modo escuro no painel e na Central |
 | #130 | Impressoras: a do meu andar, com um clique |
-| #131 | Liberar espaço: o que ocupa o disco, na Central; e este relatório |
+| #131 | Liberar espaço: o que ocupa o disco, na Central |
+| #132 | Isolar da rede um computador suspeito; e este relatório |
 
-O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
+O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
 ---
 

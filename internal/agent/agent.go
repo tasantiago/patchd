@@ -119,6 +119,9 @@ type Agent struct {
 	// QuickFix faz uma correção rápida do catálogo fechado (internal/quickfix,
 	// docs/correcoes-rapidas.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
 	QuickFix func(ctx context.Context, p jobs.QuickFixParams) (string, error)
+	// Isolate isola a máquina da rede ou a devolve (internal/isolate, docs/isolar.md). nil: o agente
+	// recusa o job. jobs.ErrRefused vira "rejeitado".
+	Isolate func(ctx context.Context, jobID int64, p jobs.IsolateParams) (string, error)
 
 	// Watch: a sentinela de desempenho e de mudanças (docs/monitoramento.md). nil: sem
 	// amostras de desempenho e sem check-in antecipado por mudança.
@@ -518,8 +521,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 
 	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
 	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
-	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 {
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runMessages(ctx, accepted.messages)...)
+		state.PendingJobResults = append(state.PendingJobResults, a.runIsolations(ctx, accepted.isolations)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runQuickFixes(ctx, accepted.quickFixes)...)
 		if len(accepted.diagnoses) > 0 {
 			state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)
