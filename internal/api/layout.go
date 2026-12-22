@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -109,7 +110,7 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	if l, err := a.store.HelpTickets(ctx, store.HelpFilter{Open: true, Limit: 500}); err == nil {
 		n.Help = 0
 		for _, t := range l {
-			if t.State == protocol.HelpNew {
+			if t.State == protocol.HelpNew || helpdesk.Due(t, a.now()) {
 				n.Help++
 			}
 		}

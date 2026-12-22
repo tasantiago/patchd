@@ -632,6 +632,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/avisos/{id}/encerrar", a.sameOrigin(a.adminAction(a.noticeEndAction)))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
 	mux.Handle("GET /painel/atendimento/{id}/foto/{foto}", a.supportAction(a.helpPhotoFile))
+	mux.Handle("POST /painel/atendimento/{id}/retorno", a.sameOrigin(a.supportAction(a.callbackAction)))
 	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.supportAction(a.helpAction)))
 	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))
 	mux.Handle("GET /painel/inventario/nao-autorizados.csv", a.panelPage(a.softPolicyCSV))
