@@ -81,7 +81,7 @@ var Checks = []Check{
 	{Firewall, "Firewall", "Sem ele, qualquer programa que escute na rede fica ao alcance dos outros computadores.", "Ligue o firewall nas três redes (domínio, privada e pública), de preferência por política.", all},
 	{Antivirus, "Antivírus", "Um arquivo malicioso roda sem que nada o pare.", "Confira o antivírus da instituição; se ele saiu, reinstale ou ligue o Microsoft Defender.", []string{"windows"}},
 	{Signatures, "Assinaturas do antivírus", "Um antivírus com assinaturas velhas não conhece os ataques novos.", "Confira se a máquina alcança o servidor de assinaturas e peça a atualização.", []string{"windows"}},
-	{Admins, "Administradores locais", "Com conta de administrador, um clique errado instala qualquer coisa, inclusive o que rouba senha.", "Tire a conta do grupo Administradores; use uma conta separada para administrar.", all},
+	{Admins, "Administradores locais", "Com conta de administrador, um clique errado instala qualquer coisa, inclusive o que rouba senha.", "Tire a conta do grupo Administradores (no Linux, sudo ou wheel); use uma conta separada para administrar.", all},
 	{NoPassword, "Contas sem senha", "Qualquer pessoa na frente do computador entra nessas contas.", "Defina uma senha ou bloqueie a conta.", []string{"linux"}},
 	{AutoLogon, "Logon automático", "O computador liga já aberto; no Windows, a senha pode ficar gravada em texto no Registro.", "Desligue o logon automático e troque a senha da conta usada nele.", all},
 	{Guest, "Conta convidado", "Dá acesso sem senha e sem dizer quem foi.", "Desligue a conta convidado.", []string{"windows", "darwin"}},

@@ -97,8 +97,12 @@ func TestRoboMaquina(t *testing.T) {
 		t.Errorf("trilha: %+v", ev)
 	}
 	// Código errado e cancelar num pedido de job: o texto fala em pedir, não em aprovar.
-	if s := pede(13, 7); !strings.Contains(s, "Código errado. Nada foi pedido; toque no botão de novo") {
+	if s := pede(13, 7); !strings.Contains(s, "Código errado. Nada foi pedido; envie o código de novo") {
 		t.Errorf("código errado:\n%s", s)
+	}
+	// O erro foi só no código: a ação continua esperando, sem tocar no botão de novo.
+	if s := tgTexto(f.passo(t, msgPriv(40, 40, 81, codigoAgora(segredo, 1)))); !strings.Contains(s, "já foi usado") {
+		t.Errorf("código repetido depois do errado:\n%s", s)
 	}
 	f.passo(t, botao(16, 81, "a:"+tok, 52, true))
 	if s := tgTexto(f.passo(t, botao(17, 81, "x:"+tok, 53, true))); !strings.Contains(s, "Cancelado: nada foi pedido.") {
