@@ -760,6 +760,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/investigar.md](docs/investigar.md) | Investigar um computador suspeito: o que inicia sozinho, extensões, pastas. |
 | [docs/isolar.md](docs/isolar.md) | Isolar da rede um computador suspeito: o que continua, como volta e quem não pode ser isolado. |
 | [docs/segundo-fator.md](docs/segundo-fator.md) | O código do celular no login do painel: ligar, códigos de reserva e o que fazer se perder o aparelho. |
+| [docs/admin-local.md](docs/admin-local.md) | A senha do administrador local: uma por computador, guardada cifrada e trocada depois de usada. |
 | [docs/isca.md](docs/isca.md) | Iscas contra sequestro de arquivos: o aviso (e o isolamento) quando um programa começa a cifrar tudo. |
 | [docs/desaparecidos.md](docs/desaparecidos.md) | Computador perdido ou roubado: o que fazer, o que estava protegido e o aviso se ele der sinal. |
 | [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |

@@ -21,7 +21,7 @@ var (
 	// ErrNotRetired: só a máquina aposentada pode ser excluída.
 	ErrNotRetired = errors.New("a máquina não está aposentada: aposente antes")
 	// ErrKeepsBIOS: há cópia guardada da senha da BIOS.
-	ErrKeepsBIOS = errors.New("a máquina tem a senha da BIOS guardada: o registro fica")
+	ErrKeepsBIOS = errors.New("a máquina tem uma senha guardada (da BIOS ou do administrador local): o registro fica")
 	// ErrMerged: o registro participa de uma mescla.
 	ErrMerged = errors.New("a máquina foi incorporada (ou incorporou) outra: o registro fica")
 	// ErrHasTerminal: há sessões do Terminal na máquina.
@@ -47,7 +47,7 @@ func (p *Postgres) DeleteRetiredMachine(ctx context.Context, id string) error {
 	}
 	var bios, merged, term bool
 	if err := tx.QueryRow(ctx, `SELECT
-		EXISTS (SELECT 1 FROM bios_passwords WHERE machine_id = $1),
+		EXISTS (SELECT 1 FROM bios_passwords WHERE machine_id = $1) OR EXISTS (SELECT 1 FROM local_admin_passwords WHERE machine_id = $1 AND state IN ('ativa', 'incerta')),
 		EXISTS (SELECT 1 FROM machine_merges WHERE source_id = $1 OR target_id = $1),
 		EXISTS (SELECT 1 FROM terminal_sessions WHERE machine_id = $1)`, id).Scan(&bios, &merged, &term); err != nil {
 		return err
@@ -85,6 +85,11 @@ func (m *Memory) DeleteRetiredMachine(_ context.Context, id string) error {
 	}
 	for _, b := range m.biosPasswords {
 		if b.MachineID == id {
+			return ErrKeepsBIOS
+		}
+	}
+	for _, l := range m.localAdmin {
+		if l.MachineID == id && (l.State == BIOSActive || l.State == BIOSUncertain) {
 			return ErrKeepsBIOS
 		}
 	}

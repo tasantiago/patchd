@@ -218,6 +218,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"programa.remover", "Remoção de programa pedida"},
 	{"maquina.recado", "Recado na tela da máquina"},
 	{"maquina.anotacao", "Anotação da máquina"},
+	{"admin_local.trocar", "Senha do administrador local: troca pedida"},
+	{"admin_local.revelar", "Senha do administrador local revelada"},
 	{"maquina.isolar", "Computador isolado da rede"},
 	{"maquina.voltar_rede", "Computador devolvido à rede"},
 	{"desaparecido.abrir", "Computador marcado como roubado, perdido ou não localizado"},

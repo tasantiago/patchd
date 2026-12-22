@@ -122,6 +122,9 @@ type Agent struct {
 	// BaitPolicy recebe a política das iscas em cada check-in (internal/bait, docs/isca.md). nil: o
 	// agente não as põe.
 	BaitPolicy func(p *protocol.BaitPolicy)
+	// LocalAdmin troca a senha do administrador de fábrica do Windows (internal/localadmin,
+	// docs/admin-local.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
+	LocalAdmin func(ctx context.Context, jobID int64, p jobs.LocalAdminParams) (string, error)
 	// Isolate isola a máquina da rede ou a devolve (internal/isolate, docs/isolar.md). nil: o agente
 	// recusa o job. jobs.ErrRefused vira "rejeitado".
 	Isolate func(ctx context.Context, jobID int64, p jobs.IsolateParams) (string, error)
@@ -527,9 +530,10 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 
 	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
 	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
-	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 {
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 || len(accepted.localAdmins) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runMessages(ctx, accepted.messages)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runIsolations(ctx, accepted.isolations)...)
+		state.PendingJobResults = append(state.PendingJobResults, a.runLocalAdmin(ctx, accepted.localAdmins)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runQuickFixes(ctx, accepted.quickFixes)...)
 		if len(accepted.diagnoses) > 0 {
 			state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)

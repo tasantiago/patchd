@@ -534,6 +534,14 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Security.Refresh = v.Security.Refresh || waiting
+		if v.Security.LocalAdmin, waiting, err = a.localAdminView(ctx, id, v.Admin); err != nil {
+			a.internalError(w, r, "ler a senha do administrador local", err)
+			return
+		}
+		v.Security.Refresh = v.Security.Refresh || waiting
+		if e := r.URL.Query().Get("admin-local-erro"); e != "" {
+			v.Security.LocalAdmin.Error = shortError(e, 250)
+		}
 		if v.Security.Baits, err = a.baitRows(ctx, id, map[string]string{id: v.Title}); err != nil {
 			a.internalError(w, r, "ler as iscas mexidas", err)
 			return
