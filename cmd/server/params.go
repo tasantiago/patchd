@@ -478,6 +478,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(baitChoices)},
+		{Key: api.LocalAdminKey, Group: "Segurança dos dispositivos", Label: "Trocar a senha do administrador local", Kind: settings.Select, Options: localAdminChoices,
+			Default: "0", Help: "Uma senha sorteada para o administrador de fábrica de cada Windows, diferente em cada computador, guardada cifrada e revelada com motivo na aba Segurança. Com um prazo escolhido, o servidor troca a de TODOS os Windows com o agente desta versão em diante, até 300 por hora: a senha de hoje deixa de valer. Antes, confira se algum serviço, tarefa ou script usa essa conta, e comece por alguns computadores com o botão Trocar. Precisa da chave de guarda da BIOS (PATCHD_BIOS_ESCROW_KEY_FILE). Controladores de domínio e computadores com o LAPS da Microsoft ficam de fora. docs/admin-local.md.",
+			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(localAdminChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0, 7, 30 ou 60")
+				}
+				return v, nil
+			}, Show: showChoice(localAdminChoices)},
 		{Key: api.PostureStartupKey, Group: "Segurança dos dispositivos", Label: "Inícios esperados", Kind: settings.Text,
 			Help:   `Os itens que iniciam sozinhos, parecem suspeitos e são da instituição (um script de logon, uma tarefa do inventário), separados por vírgula: o nome do item ou o que ele roda, com * no começo ou no fim (ex.: Inventario EXEMPLO, *logon.exemplo.local*). Os outros aparecem como atenção em Início suspeito, e o aviso sai quando um novo aparece.`,
 			Effect: "na hora", Check: func(v string) (string, error) {
@@ -643,6 +652,9 @@ var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Val
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value: "1", Label: "segue o sistema de cada pessoa"}}
+
+var localAdminChoices = []settings.Option{{Value: "0", Label: "só a pedido, na página do computador"}, {Value: "7", Label: "a cada 7 dias"},
+	{Value: "30", Label: "a cada 30 dias"}, {Value: "60", Label: "a cada 60 dias"}}
 
 var factorChoices = []settings.Option{{Value: api.FactorOptional, Label: "opcional: cadastra quem quiser"},
 	{Value: api.FactorAdmins, Label: "exigido dos administradores"}, {Value: api.FactorAll, Label: "exigido de todos"}}

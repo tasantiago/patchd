@@ -266,6 +266,12 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Isolate = iso.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityIsolate)
 	}
+	// A senha do administrador local (docs/admin-local.md): só no Windows, com a caixa, fora do
+	// controlador de domínio e sem o LAPS da Microsoft.
+	if run := newLocalAdmin(boxPriv); run != nil {
+		ag.LocalAdmin = run
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityLocalAdmin)
+	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
 	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged
 	if iso != nil {

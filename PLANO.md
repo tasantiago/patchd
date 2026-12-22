@@ -63,7 +63,7 @@ regras da fase 1, mesmo branch. O desenho e a análise estão em `docs/tela-remo
 |---|---|---|
 | F1 | Testes que faltam na Tela remota: os erros do pedido (limite por admin, máquina ocupada, sem chave de jobs, máquina aposentada), as mensagens do cartão, os rótulos do fim | **feito** |
 | F2 | Supervisão: as sessões da Tela remota abertas agora na página Inventário › Acesso remoto, e qualquer admin pode encerrar uma (auditado) | **feito** |
-| F3 | Revisão de segurança do código novo; anotar o que fica para depois | **feito** (limite de 10 pedidos por hora; notas em docs/tela-remota.md) |
+| F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois; troca automática desligada por padrão (docs/admin-local.md) | **feito** |
 
 # Fase 4: mais caça a bugs e pequenos ganhos
 
@@ -360,7 +360,7 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E48 | Liberar espaço: na Central, o que ocupa o disco na conta da pessoa, com esvaziar a Lixeira e limpar os temporários antigos; nenhum documento se apaga por ali, e nada sai do computador (docs/liberar-espaco.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
 
-## Fase 13: segurança e inovação (22 a 24/12/2026)
+## Fase 13: segurança, suporte e inovação (22 a 24/12/2026)
 
 Pedido: *"Você trabalha esse 2 dias sozinhos [...] Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas. Uma tarefa por vez: termina, testa e faz commit no main. [...] Não apaga arquivo, não mexe no .env, não publica nada [...] Foque em segurança e inovação"*. As mesmas regras da Fase 12: por PR com o CI verde, nada de pergunta (na dúvida, o caminho mais seguro, anotado), três tentativas e pula, nada de deploy.
 
@@ -370,8 +370,17 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 |---|---|---|
 | F1 | Isolar da rede: o computador suspeito só fala com o servidor do patchd, com prazo e volta sozinho; painel, robô e canal (docs/isolar.md) | **feito** |
 | F2 | Isca contra sequestro de arquivos: arquivos que ninguém deveria tocar; se mudarem, aviso urgente e, opcional, isolamento em segundos; desligada por padrão (docs/isca.md) | **feito** |
-| F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois do uso | a fazer |
+| F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois; troca automática desligada por padrão (docs/admin-local.md) | **feito** |
 | F4 | Segundo fator no login do painel (aplicativo autenticador), com códigos de reserva; opcional, ou exigido do admin ou de todos; aviso quando a senha está certa e o código, não (docs/segundo-fator.md) | **feito** |
+| F7 | Pedido por telefone: quem atende abre o pedido por quem ligou, com o computador da pessoa já achado e o diagnóstico na hora | a fazer |
+| F8 | "Demora para ligar": o tempo de partida e o que atrasa, no diagnóstico e no parque | a fazer |
+| F9 | Uma resposta para vários pedidos: a pane que gerou vinte se responde e se resolve de uma vez | a fazer |
+| F10 | Programas que fecham sozinhos: quais, em quantos computadores e desde qual versão | a fazer |
+| F11 | "No do colega funciona": comparar dois computadores | a fazer |
+| F12 | Retorno combinado: o pedido some da frente e volta na hora marcada | a fazer |
+| F13 | Pastas de rede da pessoa no diagnóstico: qual caiu e por quê | a fazer |
 | F5 | Administrador por tempo limitado: a pessoa pede pela Central, a TI aprova, e o direito sai sozinho | a fazer |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
-| F9 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
+| F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
+
+**Correção de rumo (22/12):** *"Aí está focando muito em segurança e menos em suporte"*. As tarefas de suporte (F7 a F13) passam na frente; F5 e F6 ficam para o fim.
