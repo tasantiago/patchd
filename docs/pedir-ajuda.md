@@ -14,8 +14,37 @@ Vem **desligado**. Em Configuração › Parâmetros › Atendimento:
 - **Aviso na aba Ajuda** (`PATCHD_AJUDA_AVISO`): um texto curto que a aba mostra sempre, como o
   horário de atendimento e o ramal para urgência.
 
+- **Correções que a pessoa pode pedir** (`PATCHD_AJUDA_CORRECOES`): nenhuma, até você marcar. Veja
+  *Tente resolver agora*, abaixo.
+
 A aba aparece nos agentes desta versão em diante. O autoatendimento precisa estar ligado no
 servidor (é ele que abre a Central).
+
+## Tente resolver agora
+
+Boa parte dos pedidos é "a impressora não imprime" e "o site não abre", e se resolve com a mesma
+[correção rápida](correcoes-rapidas.md). Com alguma marcada nos Parâmetros, a aba **Pedir ajuda** mostra as
+correções antes do formulário: a pessoa toca em **Tentar**, o computador faz em segundos e a página diz o
+que fazer em seguida ("Mande imprimir de novo"). Não resolveu? O formulário está logo abaixo.
+
+| Pode ser liberada | O que a pessoa lê |
+|---|---|
+| Destravar a impressão (`impressao`) | A impressora não imprime |
+| Limpar o cache de DNS (`dns`) | Um site ou sistema não abre |
+| Acertar o relógio (`relogio`) | O relógio está errado |
+| Iniciar serviços essenciais parados (`servicos`) | O som, a rede ou a impressão pararam |
+
+- As outras do catálogo (política de grupo, Windows Update, bloquear a tela, as de segurança) não podem ser
+  liberadas: continuam com quem atende.
+- É o mesmo job do atendimento: leva só o nome da correção, assinado, uma por vez. Até 4 por hora em cada
+  computador; a que acabou de dar certo não se repete em 10 minutos.
+- Destravar a impressão apaga a fila do computador inteiro. Num computador que várias pessoas usam ao mesmo
+  tempo, pense antes de liberar.
+- Quem atende vê no pedido **A pessoa já tentou**, com o resultado. O motivo técnico de uma falha fica com a
+  TI (aba Tarefas); a pessoa lê só que não deu certo.
+- **Números do atendimento** diz quantas vezes as pessoas tentaram sozinhas e em quantas não precisaram abrir
+  pedido nas 24 horas seguintes. Na trilha: `ajuda.corrigir`.
+- Pelo terminal: `patchd-agent selfservice help-fix` mostra o que está liberado, e `-fix impressao` pede.
 
 ## O caminho de um pedido
 

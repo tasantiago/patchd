@@ -95,13 +95,13 @@ var constantes = map[string]string{
 	"SelfServiceRequestPath": protocol.SelfServiceRequestPath,
 	"SelfServiceSuggestPath": protocol.SelfServiceSuggestPath,
 	"SelfServiceHelpPath":    protocol.SelfServiceHelpPath, "SelfServiceHelpClosePath": protocol.SelfServiceHelpClosePath,
-	"SelfServiceHelpReplyPath": protocol.SelfServiceHelpReplyPath,
-	"SelfServiceLogoPath":      protocol.SelfServiceLogoPath,
-	"SelfServiceNoticesPath":   protocol.SelfServiceNoticesPath,
-	"ChannelPath":              protocol.ChannelPath,
-	"WinCachePath":             protocol.WinCachePath,
-	"ShieldPath":               protocol.ShieldPath,
-	"ScreenPath":               protocol.ScreenPath,
+	"SelfServiceHelpReplyPath": protocol.SelfServiceHelpReplyPath, "SelfServiceHelpFixPath": protocol.SelfServiceHelpFixPath,
+	"SelfServiceLogoPath":    protocol.SelfServiceLogoPath,
+	"SelfServiceNoticesPath": protocol.SelfServiceNoticesPath,
+	"ChannelPath":            protocol.ChannelPath,
+	"WinCachePath":           protocol.WinCachePath,
+	"ShieldPath":             protocol.ShieldPath,
+	"ScreenPath":             protocol.ScreenPath,
 }
 
 func avaliaCaminho(t *testing.T, e ast.Expr) string {

@@ -68,6 +68,7 @@ type App struct {
 	mu        sync.Mutex
 	flash     *flash
 	helpDraft *helpDraft    // o pedido de ajuda não aceito (help.go)
+	fixCheck  time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
 	draft     *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
 	// Fila do "Atualizar tudo" (Aula 19.1b, queue.go).
 	life         context.Context // o do Serve: a fila para quando a Central fecha
@@ -192,9 +193,13 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.suggest(w, r)
-		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder") && r.Method == http.MethodPost:
+		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder" || sub == "ajuda-corrigir") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			if sub == "ajuda-corrigir" {
+				a.helpFix(w, r)
 				return
 			}
 			a.help(w, r, sub)

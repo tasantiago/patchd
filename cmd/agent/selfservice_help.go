@@ -17,6 +17,7 @@ import (
 const selfServiceHelpUsage = `  help                                   os seus pedidos de ajuda, com as respostas da TI
   help -subject ASSUNTO -detail TEXTO [-contact RAMAL]
                                          pede ajuda à TI (assuntos: %s)
+  help-fix [-fix NOME]                   tenta resolver sem abrir pedido, com o que a TI liberou (sem -fix, mostra a lista)
   help-reply -id N -detail TEXTO         responde à TI, ou diz que ainda não resolveu
   help-close -id N                       encerra: já resolveu
   notices                                os avisos da TI que valem agora
@@ -33,6 +34,7 @@ func helpSubjects() string {
 // helpFlags são as opções dos comandos de ajuda.
 type helpFlags struct {
 	subject, contact *string
+	fix              *string
 	id               *int64
 }
 
@@ -40,6 +42,7 @@ func newHelpFlags(fs *flag.FlagSet) helpFlags {
 	return helpFlags{
 		subject: fs.String("subject", "", "help: o assunto ("+helpSubjects()+")"),
 		contact: fs.String("contact", "", "help: como falar com você, ex.: ramal (opcional)"),
+		fix:     fs.String("fix", "", "help-fix: o nome, como na lista"),
 		id:      fs.Int64("id", 0, "help-reply e help-close: o número do pedido"),
 	}
 }
@@ -57,6 +60,11 @@ func (h helpFlags) request(cmd, detail string) (req localapi.Request, err error)
 			return req, errors.New("o help leva -subject e -detail (sem nada, lista os seus pedidos)")
 		}
 		return localapi.Request{Op: localapi.OpHelp, Name: *h.subject, Detail: detail, Contact: *h.contact}, nil
+	case "help-fix":
+		if *h.fix == "" {
+			return localapi.Request{Op: localapi.OpCatalog}, nil // a lista vem com a loja
+		}
+		return localapi.Request{Op: localapi.OpHelpFix, Name: *h.fix}, nil
 	case "help-reply":
 		if *h.id <= 0 || detail == "" {
 			return req, errors.New("o help-reply leva -id e -detail")
@@ -83,12 +91,23 @@ func printHelp(w io.Writer, cmd string, r localapi.Response) int {
 		}
 	case r.Result != nil:
 		fmt.Fprintln(w, r.Result.Message)
-		if s := r.Result.Status; s != protocol.SelfServiceHelpOpened && s != protocol.SelfServiceHelpCancelled && s != protocol.SelfServiceHelpAnswered {
+		if s := r.Result.Status; s != protocol.SelfServiceHelpOpened && s != protocol.SelfServiceHelpCancelled && s != protocol.SelfServiceHelpAnswered && s != protocol.SelfServiceFixAsked {
 			return exitRuntime
 		}
 	case r.Catalog == nil || r.Catalog.Help == nil:
 		fmt.Fprintln(w, "a TI ainda não recebe pedidos de ajuda por aqui")
 		return exitRuntime
+	case cmd == "help-fix":
+		h := r.Catalog.Help
+		if h.Fixing != nil {
+			fmt.Fprintf(w, "%s · %s: %s\n  %s\n\n", h.Fixing.At.Local().Format("02/01 15:04"), h.Fixing.Label, h.Fixing.State, h.Fixing.Text)
+		}
+		if len(h.Fixes) == 0 {
+			fmt.Fprintln(w, "a TI não liberou nenhuma correção por aqui; para pedir ajuda: help -subject ASSUNTO -detail TEXTO")
+		}
+		for _, f := range h.Fixes {
+			fmt.Fprintf(w, "%s · %s\n  %s\n", f.ID, f.Label, f.Hint)
+		}
 	default:
 		h := r.Catalog.Help
 		if h.Note != "" {

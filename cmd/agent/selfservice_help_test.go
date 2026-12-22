@@ -48,6 +48,10 @@ func TestAjudaPelaLinhaDeComando(t *testing.T) {
 	if rc, _, _ := roda("help-reply", "-id", "7", "-detail", "ainda não"); rc != 0 || got.Op != localapi.OpHelpReply || got.ID != 7 || got.Detail != "ainda não" {
 		t.Errorf("responder: %d %+v", rc, got)
 	}
+	resp.Result.Status = protocol.SelfServiceFixAsked
+	if rc, _, _ := roda("help-fix", "-fix", "impressao"); rc != 0 || got.Op != localapi.OpHelpFix || got.Name != "impressao" {
+		t.Errorf("corrigir: %d %+v", rc, got)
+	}
 	resp.Result.Status = protocol.SelfServiceHelpCancelled
 	if rc, _, _ := roda("help-close", "-id", "7"); rc != 0 || got.Op != localapi.OpHelpClose || got.ID != 7 {
 		t.Errorf("encerrar: %d %+v", rc, got)
@@ -92,5 +96,33 @@ func TestAjudaPelaLinhaDeComando(t *testing.T) {
 	resp.Notices = []protocol.SelfServiceNotice{{ID: 1, Text: "rede volta às 15h", At: em, Until: em.Add(4 * time.Hour)}}
 	if _, out, _ := roda("notices"); !strings.Contains(out, "05/01 09:30 · até 05/01 13:30\n  rede volta às 15h") {
 		t.Errorf("aviso: %q", out)
+	}
+}
+
+// help-fix sem o nome mostra o que a TI liberou e a última tentativa.
+func TestCorrecoesPelaLinhaDeComando(t *testing.T) {
+	old := localCall
+	t.Cleanup(func() { localCall = old })
+	st := &protocol.SelfServiceHelpState{}
+	localCall = func(_ context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op != localapi.OpCatalog {
+			t.Errorf("%+v", r)
+		}
+		return localapi.Response{OK: true, Catalog: &protocol.SelfServiceCatalog{Help: st}}, nil
+	}
+	roda := func() string {
+		var out, errb bytes.Buffer
+		if rc := run([]string{"selfservice", "help-fix"}, func(string) (string, bool) { return "", false }, &out, &errb); rc != 0 {
+			t.Fatalf("%d %s", rc, errb.String())
+		}
+		return out.String()
+	}
+	if s := roda(); !strings.Contains(s, "não liberou") {
+		t.Errorf("%q", s)
+	}
+	st.Fixes = []protocol.SelfServiceFixOption{{ID: "impressao", Label: "A impressora não imprime", Hint: "Esvazia a fila."}}
+	st.Fixing = &protocol.SelfServiceFixing{JobID: 3, Label: "A impressora não imprime", State: protocol.SelfFixDone, Text: "Mande de novo.", At: time.Now()}
+	if s := roda(); !strings.Contains(s, "impressao · A impressora não imprime") || !strings.Contains(s, "feito\n  Mande de novo.") {
+		t.Errorf("%q", s)
 	}
 }

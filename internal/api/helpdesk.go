@@ -102,7 +102,7 @@ func (a *api) helpCatalog(ctx context.Context, machineID, account string) (*prot
 		}
 		out.Tickets = append(out.Tickets, v)
 	}
-	return out, nil
+	return out, a.selfFixCatalog(ctx, machineID, account, out)
 }
 
 func helpRefused(msg string) protocol.SelfServiceResponse {
@@ -645,6 +645,9 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 	}
 	_, state := a.presence(e)
 	add("Situação", state)
+	if tried, err := a.selfFixTriedText(ctx, t); err == nil {
+		add("A pessoa já tentou", tried)
+	}
 	add("Sistema", e.OS)
 	add("IP", e.IP)
 	add("Local", e.localText())

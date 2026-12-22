@@ -522,6 +522,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
 	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
+	mux.Handle("POST "+protocol.SelfServiceHelpFixPath, a.machineAuth(a.selfServiceHelpFix))
 	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
 	mux.Handle("POST "+protocol.SelfServiceHelpReplyPath, a.machineAuth(a.selfServiceHelpReply))
 	mux.Handle("POST "+protocol.SelfServiceNoticesPath, a.machineAuth(a.selfServiceNotices))

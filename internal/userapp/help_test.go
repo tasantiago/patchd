@@ -194,3 +194,59 @@ func TestIconeAvisaAAjuda(t *testing.T) {
 		t.Fatal("sem aviso")
 	}
 }
+
+// "Tente resolver agora": só com o que a TI liberou; o clique espera o computador e volta com o
+// resultado em palavras; a recusa e a demora também se explicam.
+func TestTenteResolverNaCentral(t *testing.T) {
+	loja := lojaDeTeste(0)
+	c := &canal{loja: loja}
+	var pedidos []localapi.Request
+	resposta := localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceFixAsked, JobID: 31}}
+	consultas := 0
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op == localapi.OpHelpFix {
+			pedidos = append(pedidos, r)
+			return resposta, nil
+		}
+		if f := loja.Catalog.Help.Fixing; r.Op == localapi.OpCatalog && f != nil && len(pedidos) > 0 {
+			if consultas++; consultas == 3 {
+				f.State, f.Text = protocol.SelfFixDone, "A impressão foi <destravada>."
+			}
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr, a.fixCheck = "127.0.0.1:5555", time.Millisecond
+	loja.Catalog.Help = &protocol.SelfServiceHelpState{}
+	aba := func() string { return get(a, a.base()+"?aba=ajuda").Body.String() }
+	if strings.Contains(aba(), "Tente resolver agora") {
+		t.Error("nada liberado: sem o quadro")
+	}
+	loja.Catalog.Help.Fixes = []protocol.SelfServiceFixOption{{ID: "impressao", Label: "A impressora não imprime", Hint: "Esvazia a fila & religa."}}
+	loja.Catalog.Help.Fixing = &protocol.SelfServiceFixing{JobID: 31, Label: "A impressora não imprime", State: protocol.SelfFixRunning}
+	pg := aba()
+	for _, quer := range []string{"Tente resolver agora", "A impressora não imprime", "Esvazia a fila &amp; religa.", `value="impressao"`, "está cuidando disto", "Ver se terminou", `id="pedir"`} {
+		if !strings.Contains(pg, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+	origem, form := "http://127.0.0.1:5555", url.Values{"correcao": {"impressao"}}
+	if w := post(a, a.base()+"ajuda-corrigir", form, "http://exemplo.invalid"); w.Code != 403 || len(pedidos) != 0 {
+		t.Errorf("de fora: %d", w.Code)
+	}
+	if w := post(a, a.base()+"ajuda-corrigir", form, origem); w.Code != 303 || len(pedidos) != 1 || pedidos[0].Name != "impressao" || consultas != 3 {
+		t.Fatalf("%d %+v, %d consultas", w.Code, pedidos, consultas)
+	}
+	if pg := aba(); !strings.Contains(pg, "A impressão foi &lt;destravada&gt;. Não resolveu?") || strings.Contains(pg, "Ver se terminou") {
+		t.Error("o resultado")
+	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceRefused, Message: "Isso acabou de ser feito."}
+	post(a, a.base()+"ajuda-corrigir", form, origem)
+	if !strings.Contains(aba(), "Isso acabou de ser feito.") {
+		t.Error("a recusa")
+	}
+	resposta = localapi.Response{Code: localapi.CodeLimit, Error: "devagar"}
+	post(a, a.base()+"ajuda-corrigir", form, origem)
+	if !strings.Contains(aba(), `class="aviso erro"`) {
+		t.Error("o limite do canal")
+	}
+}

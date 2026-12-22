@@ -10,7 +10,7 @@ import (
 )
 
 // help manda o pedido de ajuda (OpHelp), a resposta de quem pediu (OpHelpReply) ou o encerramento
-// (OpHelpClose), com a conta do token de quem chamou.
+// (OpHelpClose), ou pede uma correção liberada (OpHelpFix), com a conta do token de quem chamou.
 func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUser, req Request) Response {
 	backend, ok := s.Backend.(HelpBackend)
 	if !ok {
@@ -20,7 +20,12 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 	h.Clean()
 	reply := protocol.SelfServiceHelpReply{SelfServiceUser: u, ID: req.ID, Text: req.Detail}
 	reply.Clean()
+	fix := protocol.SelfServiceHelpFix{SelfServiceUser: u, Fix: req.Name}
 	switch req.Op {
+	case OpHelpFix:
+		if err := fix.Check(); err != nil {
+			return fail(CodeInvalid, err.Error())
+		}
 	case OpHelp:
 		if err := h.Check(); err != nil {
 			return fail(CodeInvalid, err.Error())
@@ -45,6 +50,8 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 		res, err = backend.SelfServiceHelp(ctx, h)
 	case OpHelpReply:
 		res, err = backend.SelfServiceHelpReply(ctx, reply)
+	case OpHelpFix:
+		res, err = backend.SelfServiceHelpFix(ctx, fix)
 	default:
 		res, err = backend.SelfServiceHelpClose(ctx, protocol.SelfServiceHelpClose{SelfServiceUser: u, ID: req.ID})
 	}
@@ -58,8 +65,8 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 		return s.backendError("pedido de ajuda", err)
 	}
 	s.Logger.Info("autoatendimento: pedido de ajuda", "account", id.Account, "op", req.Op, "status", res.Status, "pedido", res.HelpID)
-	if res.Status == protocol.SelfServiceHelpOpened && s.OnCreated != nil {
-		s.OnCreated() // o diagnóstico pedido junto vem no check-in de agora
+	if (res.Status == protocol.SelfServiceHelpOpened || res.Status == protocol.SelfServiceFixAsked) && s.OnCreated != nil {
+		s.OnCreated() // o diagnóstico pedido junto, ou a correção, vem no check-in de agora
 	}
 	return Response{OK: true, Account: id.Account, Result: &res}
 }

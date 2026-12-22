@@ -43,7 +43,8 @@ SSH que administra a máquina). Nestes, a aba diz o que fazer.
   volta.
 - **Uma por vez** por máquina, com validade de 30 minutos: a máquina desligada não faz a correção
   horas depois.
-- **Quem pode:** o atendimento e o admin ([perfis.md](perfis.md)); as de segurança, só o admin. No robô, o admin, com confirmação e o código do autenticador. Na trilha,
+- **Quem pode:** o atendimento e o admin ([perfis.md](perfis.md)); as de segurança, só o admin. Quem usa o
+  computador pede, na Central, só as que o admin liberar ([pedir-ajuda.md](pedir-ajuda.md), nenhuma de fábrica). No robô, o admin, com confirmação e o código do autenticador. Na trilha,
   `correcao.pedir`.
 - O agente anuncia `correcao-rapida-v1` (`correcao-seguranca-v1` para as de segurança e
   `correcao-bloquear-v1` para bloquear a tela); ao
