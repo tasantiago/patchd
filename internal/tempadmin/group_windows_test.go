@@ -22,7 +22,7 @@ func TestGrupoDoWindowsDeVerdade(t *testing.T) {
 	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
 		t.Skip("PATCHD_TEST_CORRECOES não definido: cria uma conta e a põe no grupo (só no CI)")
 	}
-	const conta = "patchd-teste-adm" // a senha tem até 14 letras: com mais, o net user faz uma pergunta
+	const conta = "patchd-teste-adm"                                                                           // a senha tem até 14 letras: com mais, o net user faz uma pergunta
 	if out, err := exec.Command("net", "user", conta, "Tx9!pd-teste42", "/add").CombinedOutput(); err != nil { // #nosec G204
 		t.Fatalf("criar a conta: %v %s", err, out)
 	}
