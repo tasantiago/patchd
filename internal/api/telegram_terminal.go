@@ -201,7 +201,7 @@ func (a *api) terminalAskSettle(ctx context.Context, job store.JobRow, state, de
 // tgTermCommand: /ps COMANDO ou /cmd COMANDO, no terminal aberto deste Telegram.
 func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.Message, shell, text string) {
 	reply := func(s string) { a.tgSend(ctx, c, m.Chat.ID, tgOutcome(s), nil) }
-	l, refusal, err := a.tgAccount(ctx, m.From.ID)
+	l, refusal, err := a.tgAdminAccount(ctx, m.From.ID)
 	if err != nil || refusal != "" {
 		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 		return
@@ -277,7 +277,7 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 
 // tgTermEnd: /fim encerra o terminal aberto deste Telegram.
 func (a *api) tgTermEnd(ctx context.Context, c *telegram.Client, m telegram.Message) {
-	l, refusal, err := a.tgAccount(ctx, m.From.ID)
+	l, refusal, err := a.tgAdminAccount(ctx, m.From.ID)
 	if err != nil || refusal != "" {
 		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 		return

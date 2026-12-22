@@ -39,11 +39,13 @@ type pageBase struct {
 	Title       string
 	Session     panel.Session
 	Admin       bool
-	Support     bool   // pode atender: o admin e o atendimento (docs/perfis.md)
-	Nav         string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
-	Sub         string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
-	Flash       string // mensagem de sucesso (de uma lista fixa)
-	Error       string // mensagem de erro (de uma lista fixa)
+	// TelegramMine: a conta pode usar o robô do Telegram, e o robô está ligado.
+	TelegramMine bool
+	Support      bool   // pode atender: o admin e o atendimento (docs/perfis.md)
+	Nav          string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
+	Sub          string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
+	Flash        string // mensagem de sucesso (de uma lista fixa)
+	Error        string // mensagem de erro (de uma lista fixa)
 	// Aula 19.1: o resto do layout.
 	Logo          string    // endereço do logotipo; vazio: o ícone padrão
 	Badges        navCounts // os números do menu
@@ -70,6 +72,7 @@ func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) p
 	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Support: s.Role == panel.RoleAdmin || s.Role == panel.RoleSupport, Nav: nav,
 		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait()}
 	b.AppleOn = a.apple != nil
+	b.TelegramMine = a.telegramOn() && a.tgMayUse(s.Role)
 	b.VisionOneOn = a.visionOne != nil
 	if b.ServerVersion == "" && a.system != nil {
 		b.ServerVersion = a.system.Version
@@ -804,6 +807,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <span class="selos">{{if .ServerVersion}}<span class="selo" title="versão do servidor">Servidor <b>{{.ServerVersion}}</b></span>{{end}}{{if .AgentVersion}}<span class="selo" title="versão do agente publicada para as máquinas">Agente <b>{{.AgentVersion}}</b></span>{{end}}</span>
 <details class="conta"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome">{{.Session.Greeting}}</span>` + ui.IcAbaixo + `</summary>
 <div class="conta-menu"><p><strong>{{.Session.Greeting}}</strong><span>{{.Session.Username}} · {{.Session.SourceLabel}} · {{.Session.Role}}</span></p>
+{{if .TelegramMine}}<a href="/painel/telegram">Meu Telegram</a>{{end}}
 <form method="post" action="/painel/sair"><button type="submit" class="sair">` + ui.IcSair + `Sair</button></form></div></details>
 </header>
 <main id="conteudo" tabindex="-1">
@@ -1005,7 +1009,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="card"><div class="card-cab"><h2>Robô de aprovação</h2><span class="muted">{{if .BotOn}}ligado{{else}}desligado{{end}}{{if .ChatOn}} · alertas no canal{{end}}</span></div>
 <p class="muted">Pelo Telegram, um admin vinculado aprova correções do sistema, atualizações de terceiros e pedidos do autoatendimento: só na conversa privada com o robô, com confirmação e o código do autenticador (Google Authenticator ou outro TOTP) a cada aprovação. Cada aprovação entra no Histórico de alterações como sua, marcada "via Telegram". O vínculo vale {{.LinkDays}} dias; desfazer aqui corta o acesso na hora.</p>
 {{if not .BotOn}}<p class="aviso atencao">Robô desligado: configure <code>PATCHD_TELEGRAM_TOKEN</code> (ou <code>PATCHD_TELEGRAM_TOKEN_FILE</code>) no servidor. O token fica só no servidor e não aparece no painel.</p>{{end}}
-{{if .Code}}<div class="aviso ok" role="status"><p><strong>Código de vínculo gerado.</strong> Na conversa privada com o robô, envie em até {{.CodeMinutes}} minutos (vale uma vez; o robô apaga a mensagem):</p><pre class="comando">/vincular {{.Code}}</pre><p class="muted">O código não aparece de novo: se vencer, gere outro.</p></div>{{end}}
+{{template "telegram-codigo" .}}
 </div>
 {{if and .BotOn (not .ChatOn)}}<div class="card" id="canal-telegram"><div class="card-cab"><h2>Canal dos avisos</h2><span class="muted">sem canal</span></div>
 <p class="aviso atencao">Sem canal, as aprovações novas, o resumo das pendências e os alertas não saem. Crie o canal (ou grupo) da equipe, ponha o robô como <strong>administrador</strong> e informe o ID (<code>-100…</code>) ou o <code>@nome</code> em Configuração › Parâmetros › Telegram › Canal dos avisos.</p></div>{{end}}
@@ -1016,32 +1020,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <p class="muted">O canal, os avisos e o horário do resumo ficam em Configuração › Parâmetros › Telegram. O robô tem de ser <strong>administrador</strong> do canal, com permissão de publicar.</p>
 <form class="inline" method="post" action="/painel/configuracao/telegram/canal-teste"><button type="submit">Mandar mensagem de teste</button> <span class="muted">Publica uma mensagem no canal agora (fica na auditoria).</span></form>
 </div>{{end}}
-<div class="card" id="meu-telegram"><div class="card-cab"><h2>Minha conta</h2><span class="muted">{{.Mine.Username}}</span></div>
-<p>{{if .Mine.Linked}}{{if .Mine.Expired}}<span class="nivel-atencao">Vínculo vencido em {{.Mine.Expires}}: gere um código novo.</span>{{else}}Vinculada a <strong>{{.Mine.Telegram}}</strong> desde {{.Mine.LinkedAt}} (vale até {{.Mine.Expires}}).{{end}}{{else if .Mine.Pending}}Código gerado, esperando o <code>/vincular</code> no robô.{{else}}<span class="muted">Sem vínculo.</span>{{end}}
-{{if .Mine.LockedUntil}} <span class="nivel-atencao">Travada por código errado até {{.Mine.LockedUntil}}; cadastrar o autenticador de novo destrava.</span>{{end}}</p>
-<h3>{{if .Mine.HasTOTP}}Autenticador{{else}}1. Cadastrar o autenticador{{end}}</h3>
-{{if .Mine.HasTOTP}}<p>Cadastrado em {{.Mine.TOTPAt}}. Celular novo ou perdido: cadastre de novo (o anterior deixa de valer).</p>{{end}}
-{{if not .KeyOn}}<p class="aviso atencao">O servidor está sem a chave mestra das integrações (<code>PATCHD_INTEGRATIONS_KEY_FILE</code>, a mesma do Vision One e do Apple Business): sem ela, o segredo do autenticador não é guardado.{{if .KeyProblem}} Motivo: {{.KeyProblem}}{{end}}</p>
-{{else if .Setup}}<div class="totp-cadastro" id="cadastro-autenticador">
-<div class="totp-qr">{{.Setup.QR}}</div>
-<div><ol><li>No celular, abra o Google Authenticator (ou o Microsoft Authenticator, o FreeOTP...) e toque em <strong>+</strong> › <strong>Ler código QR</strong>.</li>
-<li>Sem câmera? Escolha <strong>Inserir chave de configuração</strong>: conta <code>{{.Setup.Account}}</code>, chave <code class="totp-chave">{{.Setup.Text}}</code>, baseada em tempo.</li>
-<li>Digite abaixo o código de 6 dígitos que aparece no aplicativo.</li></ol>
-{{if .Setup.Error}}<p class="aviso erro" role="alert">{{.Setup.Error}}</p>{{end}}
-<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador" autocomplete="off"><input type="hidden" name="selado" value="{{.Setup.Sealed}}">
-<label for="tg-totp">Código</label> <input id="tg-totp" name="codigo" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus> <button type="submit">Confirmar</button></form>
-<p class="muted">O QR vale 10 minutos e não aparece de novo depois de confirmado. Não fotografe nem compartilhe.</p></div></div>
-{{else}}<form class="inline" method="post" action="/painel/configuracao/telegram/autenticador/novo"><button type="submit">{{if .Mine.HasTOTP}}Cadastrar de novo{{else}}Mostrar o QR{{end}}</button> <span class="muted">Cinco códigos errados no robô travam o vínculo por 15 minutos.</span></form>{{end}}
-{{if .Mine.HasTOTP}}<h3>{{if .Mine.Linked}}Vincular de novo{{else}}2. Vincular o Telegram{{end}}</h3>
-<form class="inline" method="post" action="/painel/configuracao/telegram/codigo"><button type="submit"{{if not .BotOn}} disabled{{end}}>Gerar código de vínculo</button> <span class="muted">Vale {{.CodeMinutes}} minutos, uma vez. Um código novo anula o anterior.</span></form>{{end}}
-</div>
+{{template "telegram-minha-conta" .}}
 <div class="card"><div class="card-cab"><h2>Contas vinculadas</h2><span class="muted">{{.Linked}} ativa(s){{if .NeedRelink}} · {{.NeedRelink}} vencida(s){{end}}</span></div>
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Conta do painel</th><th>Telegram</th><th>Vínculo</th><th>Autenticador</th><th>Desfazer</th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Username}} <span class="muted">({{.Source}})</span>{{if .Mine}} <span class="muted">· você</span>{{end}}</td>
 <td>{{if .Linked}}{{.Telegram}}{{else if .Pending}}<span class="muted">código esperando</span>{{else}}—{{end}}</td>
 <td>{{if .Linked}}{{if .Expired}}<span class="nivel-atencao">vencido em {{.Expires}}</span>{{else}}desde {{.LinkedAt}}, até {{.Expires}}{{end}}{{else}}—{{end}}</td>
 <td>{{if .LockedUntil}}<span class="nivel-atencao">travado até {{.LockedUntil}}</span>{{else if .HasTOTP}}cadastrado{{else}}<span class="muted">sem autenticador</span>{{end}}</td>
-<td><form class="inline" method="post" action="/painel/configuracao/telegram/desvincular"><input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="usuario" value="{{.Username}}"><button class="perigo" type="submit">Desvincular</button></form></td></tr>{{end}}
+<td><form class="inline" method="post" action="/painel/telegram/desvincular"><input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="usuario" value="{{.Username}}"><button class="perigo" type="submit">Desvincular</button></form></td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="muted">Nenhuma conta cadastrou autenticador ou vínculo ainda.</p>{{end}}
 </div>
 {{end}}{{end}}
@@ -2527,4 +2513,4 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if eq .Tab "instalacao"}}{{with .Config}}{{template "descoberta-credencial" .}}{{end}}{{if .Installs}}<div class="card"><div class="card-cab"><h2>Instalações automáticas</h2></div><p>Aguardando registro significa que o serviço foi verificado na estação. O registro e o inventário ainda precisam ser recebidos para confirmar a presença do agente.</p><div class="tabela"><table><thead><tr><th>IP</th><th>Resultado</th><th>Atualizado</th><th>Solicitado por</th></tr></thead><tbody>{{range .Installs}}<tr><td>{{.IP}}</td><td>{{.State}}</td><td>{{.At}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if not .Installs}}<div class="card"><h2>Resultados de instalação</h2><p class="muted">Nenhuma tentativa registrada. Configure a credencial e as faixas antes de iniciar uma varredura.</p></div>{{end}}{{end}}
 {{template "fim"}}{{end}}
-` + dashboardTemplates + gaugeTemplates + liveTemplates + outageTemplate + standardizationTemplates + panelGuidanceTemplates))
+` + dashboardTemplates + myTelegramTemplate + telegramMineTemplate + gaugeTemplates + liveTemplates + outageTemplate + standardizationTemplates + panelGuidanceTemplates))

@@ -108,9 +108,26 @@ ficam nele). Com vários servidores no mesmo banco, um só lê o Telegram (trava
 passada dos avisos (`LockTelegram`). O e-mail e o Telegram têm chaves próprias: o canal fora do
 ar não marca o aviso como mandado no e-mail, nem o contrário.
 
+## O atendimento (N1) no robô
+
+Desligado de fábrica. Com **Robô para o atendimento (N1)** (`PATCHD_TELEGRAM_N1=1`, em Configuração ›
+Parâmetros › Telegram), quem tem o [perfil atendimento](perfis.md) cadastra o autenticador e vincula a
+própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
+
+- atende os pedidos de ajuda (`/atendimentos`), recebe ali a resposta de quem pediu;
+- faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação;
+- consulta `/maquina`, `/resumo` e `/seguranca`.
+
+Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
+continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
+do autenticador, a trava dos cinco erros e os 90 dias valem igual.
+
+O perfil é o do último login no painel (na conta local, o do cadastro): quem sai do grupo no AD perde o
+robô no próximo login, ou antes, se um administrador desvincular.
+
 ## Vincular um admin
 
-Em Configuração › **Telegram** (só admin):
+Em Configuração › **Telegram** (o atendimento: menu da conta › **Meu Telegram**):
 
 1. **Cadastrar o autenticador** (**Mostrar o QR**): o servidor sorteia o segredo (160 bits) e
    mostra o QR, desenhado no próprio servidor (sem serviço de fora, sem JavaScript), e a chave
@@ -208,9 +225,9 @@ Regras:
 - Os botões valem 30 minutos (da lista) ou 24 horas (do canal) e somem quando o servidor
   reinicia: depois disso, `/pendencias` de novo.
 - Conta **local** que foi removida ou deixou de ser admin perde o robô na hora. Conta do AD
-  ou do RHBK: o perfil é conferido no login do painel; quem sair do grupo de admins continua
-  vinculado até o prazo (90 dias) ou até alguém desfazer o vínculo. Ao tirar alguém do grupo
-  de admins, desfaça também o vínculo em Configuração › Telegram.
+  ou do RHBK: o perfil é o do último login no painel; quem sair do grupo e não entrar mais no
+  painel continua vinculado até o prazo (90 dias) ou até alguém desfazer o vínculo. Ao tirar
+  alguém do grupo de admins, desfaça também o vínculo em Configuração › Telegram.
 - Recusar, revogar e aprovar em lote continuam só no painel.
 
 ## Suporte pelo robô (plantão)

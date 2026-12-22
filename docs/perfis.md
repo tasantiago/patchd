@@ -16,7 +16,8 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
 | Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
 | Configuração, usuários, parâmetros, auditoria, BIOS | não | não | sim |
-| Robô do Telegram | não | não | sim |
+| Robô do Telegram: atender, diagnóstico, correção rápida, recado, anotação | não | sim, com o parâmetro ligado | sim |
+| Robô do Telegram: aprovar, instalar, script, reiniciar, terminal, avisos | não | não | sim |
 
 ## Por que existe
 
@@ -40,10 +41,10 @@ O teste do AD, em Configuração › Acesso, diz em qual lista a pessoa está e 
 
 ## Como o servidor garante
 
-- Nega por padrão: só as oito ações marcadas com `supportAction` em `internal/api/api.go` aceitam o
+- Nega por padrão: só as ações marcadas com `supportAction` em `internal/api/api.go` aceitam o
   perfil. Tudo o mais usa `adminAction`, que recusa o atendimento como recusa a leitura (403 e
   `acesso.negado` na auditoria).
-- A lista das oito, com o motivo de cada uma, está no teste (`doAtendimento`, em
+- A lista, com o motivo de cada uma, está no teste (`doAtendimento`, em
   `internal/api/rotas_test.go`). Uma rota a mais no perfil quebra o teste até entrar lá de propósito.
 - Duas rotas têm um pedaço só do admin: `corrigir` recusa as correções de segurança, e `anotacoes`
   recusa apagar.
@@ -53,6 +54,9 @@ O teste do AD, em Configuração › Acesso, diz em qual lista a pessoa está e 
 
 - Os três perfis são fixos: não há como montar um perfil próprio.
 - O atendimento vale para o parque inteiro, sem recorte por prédio.
-- O robô do Telegram continua só para admin: os botões dele aprovam e instalam.
+- No robô do Telegram, o atendimento só entra se um administrador ligar *Robô para o atendimento (N1)*
+  (`PATCHD_TELEGRAM_N1`, desligado de fábrica). A pessoa vincula a própria conta no menu da conta › **Meu
+  Telegram**. Os botões do que é só do admin não aparecem para ela e, se ela tocar num que outro deixou
+  no canal, o robô recusa.
 - O atendimento vê o detalhe das execuções e os erros recentes do diagnóstico, que podem citar nomes de
   arquivo e de conta. Precisa disso para atender.
