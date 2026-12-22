@@ -377,7 +377,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F9 | Uma resposta para vários pedidos: a pane que gerou vinte se responde e se resolve de uma vez (docs/pedir-ajuda.md) | **feito** |
 | F10 | Programas que fecham sozinhos: quais, em quantos computadores e em qual versão; e os computadores que caem (docs/lentidao.md) | **feito**, junto com a F8 |
 | F11 | "No do colega funciona": comparar dois computadores, só com as diferenças (docs/comparar.md) | **feito** |
-| F12 | Retorno combinado: o pedido some da frente e volta na hora marcada | a fazer |
+| F12 | Retorno combinado: o pedido vai para o fim da fila e volta na hora marcada, com lembrete no robô (docs/pedir-ajuda.md) | **feito** |
 | F13 | Pastas de rede da pessoa no diagnóstico: qual caiu e por quê | a fazer |
 | F5 | Administrador por tempo limitado: a pessoa pede pela Central, a TI aprova, e o direito sai sozinho | a fazer |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |

@@ -153,6 +153,35 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 	if s := passa(); s != "" {
 		t.Errorf("parecidos de novo: %s", s)
 	}
+	// O retorno combinado: na hora, uma vez, no privado de quem combinou; remarcado, avisa de novo.
+	seis := abre()
+	combina := func(em time.Duration) {
+		t.Helper()
+		x, _, _, _ := st.HelpTicket(ctx, seis)
+		n, ev, err := helpdesk.Schedule(x, "bia", agora.Add(em), "hoje", "", agora)
+		if err != nil || st.SaveHelpTicket(ctx, n, ev) != nil {
+			t.Fatal(err)
+		}
+	}
+	combina(time.Hour)
+	if s := passa(); strings.Contains(s, "retorno combinado") {
+		t.Errorf("antes da hora: %s", s)
+	}
+	for range 2 {
+		agora = agora.Add(time.Hour)
+		if s := passa(); strings.Count(s, "777|⏰ <b>Hora do retorno combinado</b>") != 1 || !strings.Contains(s, fmt.Sprintf("nº %d", seis)) {
+			t.Errorf("na hora: %s", s)
+		}
+		if s := passa(); s != "" {
+			t.Errorf("retorno repetido: %s", s)
+		}
+		combina(time.Hour)
+	}
+	ti(seis, helpdesk.Resolve, "bia", "feito")
+	agora = agora.Add(time.Hour)
+	if s := passa(); strings.Contains(s, "retorno combinado") {
+		t.Errorf("resolvido não tem retorno: %s", s)
+	}
 	// Canal sem os pedidos de ajuda: só o privado continua.
 	f.kinds = []string{alerts.KindPerf}
 	pessoa(quatro, "e então?")

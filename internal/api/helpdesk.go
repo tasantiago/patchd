@@ -324,6 +324,8 @@ type helpRow struct {
 	Suspicious                                             bool   // possível golpe ou vírus
 	Phone                                                  string // quem da TI abriu, por quem ligou
 	MachineID                                              string
+	Return                                                 string // o retorno combinado; ReturnDue: chegou a hora
+	ReturnDue                                              bool
 }
 
 type helpPageView struct {
@@ -378,6 +380,9 @@ func (a *api) helpRowOf(t helpdesk.Ticket, where map[string]equip) helpRow {
 	if ok {
 		r.Machine, r.Place = cmp.Or(e.Name, r.Machine), e.localText()
 	}
+	if t.ReturnAt != nil {
+		r.Return, r.ReturnDue = callbackText(*t.ReturnAt, a.now(), a.panelLocation()), helpdesk.Due(t, a.now())
+	}
 	return r
 }
 
@@ -431,19 +436,24 @@ func (a *api) helpAnswered(ctx context.Context, open []helpdesk.Ticket) (map[int
 	return out, nil
 }
 
-// sortHelp: a fila na ordem de quem espera a TI: algo suspeito sem ninguém, os outros sem ninguém, com resposta da pessoa, o resto; em
-// cada grupo, o mais antigo primeiro.
-func sortHelp(open []helpdesk.Ticket, answered map[int64]bool) {
+// sortHelp: a fila na ordem de quem espera a TI: algo suspeito sem ninguém, a hora do retorno combinado, os
+// outros sem ninguém, com resposta da pessoa, o resto e, no fim, os com retorno para depois; em cada grupo,
+// o mais antigo primeiro.
+func sortHelp(open []helpdesk.Ticket, answered map[int64]bool, now time.Time) {
 	rank := func(t helpdesk.Ticket) int {
 		switch {
 		case t.State == protocol.HelpNew && t.Category == helpdesk.Suspicious:
 			return 0 // possível golpe: cada minuto conta
-		case t.State == protocol.HelpNew:
+		case helpdesk.Due(t, now):
 			return 1
-		case answered[t.ID]:
+		case t.State == protocol.HelpNew:
 			return 2
+		case answered[t.ID]:
+			return 3
+		case helpdesk.Waits(t, now):
+			return 5
 		}
-		return 3
+		return 4
 	}
 	slices.SortStableFunc(open, func(x, y helpdesk.Ticket) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), x.CreatedAt.Compare(y.CreatedAt))
@@ -475,9 +485,9 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler as respostas dos pedidos", err)
 		return
 	}
-	sortHelp(open, answered)
+	sortHelp(open, answered, a.now())
 	mine := func(t helpdesk.Ticket) bool { return strings.EqualFold(t.Assigned, v.Session.Username) }
-	nMine, nN2 := 0, 0
+	nMine, nN2, nReturn := 0, 0, 0
 	for _, t := range open {
 		if t.State == protocol.HelpNew {
 			v.Waiting++
@@ -493,6 +503,9 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		if t.Level == 2 {
 			nN2++
 		}
+		if t.ReturnAt != nil {
+			nReturn++
+		}
 	}
 	list := open
 	switch v.Tab {
@@ -500,6 +513,9 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		list = slices.DeleteFunc(slices.Clone(open), func(t helpdesk.Ticket) bool { return !mine(t) })
 	case "n2":
 		list = slices.DeleteFunc(slices.Clone(open), func(t helpdesk.Ticket) bool { return t.Level != 2 })
+	case "retornos":
+		list = slices.DeleteFunc(slices.Clone(open), func(t helpdesk.Ticket) bool { return t.ReturnAt == nil })
+		slices.SortStableFunc(list, func(x, y helpdesk.Ticket) int { return x.ReturnAt.Compare(*y.ReturnAt) })
 	case "encerrados":
 		list = closed
 	default:
@@ -535,7 +551,7 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range []struct {
 		id, label string
 		n         int
-	}{{"abertos", "Abertos", len(open)}, {"meus", "Comigo", nMine}, {"n2", "N2", nN2}, {"encerrados", "Encerrados", -1}} {
+	}{{"abertos", "Abertos", len(open)}, {"meus", "Comigo", nMine}, {"n2", "N2", nN2}, {"retornos", "Retornos", nReturn}, {"encerrados", "Encerrados", -1}} {
 		v.Tabs = append(v.Tabs, programTab{Label: t.label, Href: link(t.id, 1), Count: t.n, Active: v.Tab == t.id})
 	}
 	v.Outages = a.outagesNow("")
@@ -610,6 +626,7 @@ type helpTicketView struct {
 	Lessons           []helpLessonRow // como parecidos foram resolvidos
 	Guides            []ticketGuide   // os guias que combinam com o pedido
 	Photos            []helpPhotoRow  // as fotos da tela que a pessoa mandou
+	Back              callbackView    // o retorno combinado
 }
 
 type helpActionView struct {
@@ -811,6 +828,7 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	v.Back = a.callbackViewOf(t)
 	if len(v.Actions) > 0 {
 		if v.Canned, _, err = a.helpCanned(ctx); err != nil {
 			a.internalError(w, r, "ler as respostas prontas", err)
@@ -898,7 +916,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 {{range .Rows}}<tr>{{if $.Pick}}<td><input type="checkbox" name="id" value="{{.ID}}" aria-label="marcar o pedido nº {{.ID}}"></td>{{end}}<td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
-<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
+<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}{{if .Return}}<br>{{if .ReturnDue}}<span class="nivel-pill grave">retornar agora</span>{{else}}<small class="muted">retorno {{.Return}}</small>{{end}}{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
@@ -909,12 +927,17 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 <h1>Pedido nº {{.T.ID}} <span class="muted">· {{.T.Category}}</span></h1>
 <p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .T.Phone}}, por telefone, com {{.T.Phone}}{{end}}{{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
 {{template "quedas" .Outages}}
+{{if .Back.When}}<p class="aviso {{if .Back.Due}}erro{{else}}ok{{end}}" role="status">⏰ {{if .Back.Due}}<b>Hora do retorno combinado</b> (era {{.Back.When}}){{else}}Retorno combinado para <b>{{.Back.When}}</b>{{end}}{{if .Contact}} · {{.Contact}}{{end}}</p>{{end}}
 <div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p>
 {{if .Photos}}{{if .Support}}<ul class="fotos">{{range .Photos}}<li><a href="{{.Href}}"><img src="{{.Href}}" width="{{.W}}" height="{{.H}}" alt="Foto da tela mandada {{.When}}" loading="lazy"></a><small class="muted">foto da tela · {{.When}}</small></li>{{end}}</ul>{{else}}<p class="muted">{{len .Photos}} foto(s) da tela, só para quem atende.</p>{{end}}{{end}}</div>
 {{if .Actions}}<div class="card" id="atender"><div class="card-cab"><h2>Atender</h2></div>
 <form method="post" action="/painel/atendimento/{{.T.ID}}/acao" class="formulario"><div class="campo"><label for="at-texto">Texto</label><textarea id="at-texto" name="texto" rows="3" maxlength="{{.MaxText}}" placeholder="a resposta à pessoa, a nota para a equipe ou o que foi feito"{{if .Draft}} autofocus{{end}}>{{.Draft}}</textarea><small class="muted">Responder e Resolver aparecem para a pessoa na Central; anotar e encaminhar, só para a TI.</small></div>
 <div class="acoes help-acoes">{{range .Actions}}<button type="submit" name="acao" value="{{.ID}}"{{if and (ne .ID "assumir") (ne .ID "resolver")}} class="sec"{{end}}>{{.Label}}</button>{{end}}</div></form>
-{{if .Canned}}<p class="prontas"><span class="muted">Respostas prontas:</span> {{range .Canned}}<a class="pronta" href="/painel/atendimento/{{$.T.ID}}?resposta={{.ID}}#atender">{{.Title}}</a> {{end}}<a class="muted" href="/painel/atendimento/respostas">{{if .Admin}}editar{{else}}ver todas{{end}}</a></p>{{end}}</div>{{end}}
+{{if .Canned}}<p class="prontas"><span class="muted">Respostas prontas:</span> {{range .Canned}}<a class="pronta" href="/painel/atendimento/{{$.T.ID}}?resposta={{.ID}}#atender">{{.Title}}</a> {{end}}<a class="muted" href="/painel/atendimento/respostas">{{if .Admin}}editar{{else}}ver todas{{end}}</a></p>{{end}}
+<details class="retorno"{{if .Back.Due}} open{{end}}><summary>Combinar um retorno</summary><form method="post" action="/painel/atendimento/{{.T.ID}}/retorno" class="formulario"><p class="muted">Até a hora marcada, o pedido fica no fim da fila, com você. Na hora, volta para o começo, e o robô lembra. A pessoa vê a data na Central.</p>
+<div class="campo"><label for="ret-texto">O que ficou combinado</label><input id="ret-texto" name="texto" maxlength="500" placeholder="opcional: a pessoa vê"></div>
+<div class="acoes help-acoes">{{range .Back.Opts}}<button class="sec" type="submit" name="em" value="{{.ID}}">{{.Label}}</button>{{end}}{{if .Back.When}}<button class="sec" type="submit" name="em" value="tirar">Desmarcar</button>{{end}}</div>
+<div class="acoes help-acoes"><label for="ret-hora">ou em</label><input id="ret-hora" type="datetime-local" name="hora" value="{{.Back.Next}}"><button class="sec" type="submit" name="em" value="hora">Marcar</button><small class="muted">{{.Back.TZ}}</small></div></form></details></div>{{end}}
 {{with .Guide}}{{if or .Steps .Fixes .Fix.Waiting .Fix.Last}}<div class="card{{if $.T.Suspicious}} alerta-golpe{{end}}" id="roteiro"><div class="card-cab"><h2>Por onde começar</h2><span class="muted">{{$.T.Category}}</span></div>
 {{if .Steps}}<ol class="roteiro">{{range .Steps}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Fix.Waiting}}<p class="aviso ok" role="status">{{.Fix.Waiting}}. Esperando a máquina.</p>{{end}}{{if .Fix.Last}}<p class="aviso {{.Fix.Level}}">{{.Fix.Last}}</p>{{end}}

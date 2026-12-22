@@ -102,9 +102,22 @@ Quem pediu pode encerrar: **Já resolveu, pode encerrar**.
 
 Se duas pessoas mexem no mesmo pedido ao mesmo tempo, a segunda recebe o aviso de que ele mudou.
 
-A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, depois os outros que
-ninguém assumiu, depois os que a pessoa respondeu, depois o resto; em cada grupo, o mais antigo na
-frente.
+A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, depois os retornos combinados que
+chegaram na hora, os outros que ninguém assumiu, os que a pessoa respondeu, o resto e, no fim, os que têm retorno
+marcado para depois; em cada grupo, o mais antigo na frente.
+
+## Combinar um retorno
+
+*"Ligo amanhã às 9h."* No pedido, **Combinar um retorno** guarda isso no lugar da memória de quem atende: em 30
+minutos, 1 ou 3 horas, amanhã ou segunda às 9h, ou num dia e hora escolhidos (até 60 dias), no fuso do painel.
+
+- O pedido fica com quem combinou e vai para o **fim da fila**: até a hora, ele não pede nada de ninguém.
+- A pessoa vê a data na Central, com o que ficou combinado.
+- Na hora, o pedido volta para o **começo da fila**, com **retornar agora**, e o robô lembra no privado de quem
+  combinou (sem o Telegram dele, no canal).
+- Responder depois da hora conta como o retorno. Resolver, encaminhar ou devolver desmarca. Se a pessoa escrever
+  antes, o pedido sobe na fila do mesmo jeito.
+- A aba **Retornos** mostra todos, do mais próximo para o mais distante.
 
 ## Uma resposta para vários
 

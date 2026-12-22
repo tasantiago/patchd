@@ -36,7 +36,9 @@ const (
 	tgHelpEvKey = "telegram:ajuda-linha:"
 	// tgHelpLateKey: o lembrete do pedido que ninguém assumiu em helpLate.
 	tgHelpLateKey = "telegram:ajuda-espera:"
-	tgHelpRecent  = 24 * time.Hour
+	// tgHelpReturnKey: o lembrete do retorno combinado.
+	tgHelpReturnKey = "telegram:ajuda-retorno:"
+	tgHelpRecent    = 24 * time.Hour
 )
 
 // tgNoteWanted: a ação espera um texto antes do código (o motivo, a resposta): o que é, o verbo
@@ -95,6 +97,12 @@ func tgHelpLine(r helpRow) telegram.HTML {
 	if r.Assigned != "" {
 		h += telegram.Fmt(" · com %s", r.Assigned)
 	}
+	switch {
+	case r.ReturnDue:
+		h += " · <b>retornar agora</b>"
+	case r.Return != "":
+		h += telegram.Fmt(" · retorno %s", r.Return)
+	}
 	return h + telegram.Fmt(" · %s", r.Wait)
 }
 
@@ -122,7 +130,7 @@ func (a *api) tgHelpQueue(ctx context.Context, c *telegram.Client, chat int64) {
 		a.tgSend(ctx, c, chat, msg, nil)
 		return
 	}
-	sortHelp(list, answered)
+	sortHelp(list, answered, a.now())
 	st, now := a.tgStateNow(), a.now()
 	h := telegram.Fmt("🙋 <b>Pedidos de ajuda abertos</b> (%d)\n", len(list))
 	var kb telegram.Keyboard
@@ -474,6 +482,9 @@ func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) e
 		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{keys[i]}, now); err != nil {
 			return err
 		}
+	}
+	if err := a.tgHelpCallbacks(ctx, c, chat, channel); err != nil {
+		return err
 	}
 	if !channel {
 		return nil

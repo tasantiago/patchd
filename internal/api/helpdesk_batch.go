@@ -87,7 +87,7 @@ func (a *api) lotViewOf(r *http.Request, s panel.Session, ids []int64) (v lotVie
 	if err != nil {
 		return v, err
 	}
-	sortHelp(open, nil)
+	sortHelp(open, nil, a.now())
 	for _, t := range open {
 		v.Rows = append(v.Rows, a.helpRowOf(t, where))
 	}

@@ -120,7 +120,8 @@ Desligado de fábrica. Com **Robô para o atendimento (N1)** (`PATCHD_TELEGRAM_N
 Parâmetros › Telegram), quem tem o [perfil atendimento](perfis.md) cadastra o autenticador e vincula a
 própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
 
-- atende os pedidos de ajuda (`/atendimentos`), recebe ali a resposta de quem pediu;
+- atende os pedidos de ajuda (`/atendimentos`), recebe ali a resposta de quem pediu e o lembrete do
+  retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
 - consulta `/maquina`, `/resumo` e `/seguranca`.
