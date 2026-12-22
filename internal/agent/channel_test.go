@@ -95,3 +95,72 @@ func TestPerguntaAoParqueNoAgente(t *testing.T) {
 		t.Errorf("sem sensores: %s %q", row.State, row.Detail)
 	}
 }
+
+// Na partida, com o canal conhecido do último check-in, a espera abre antes do primeiro check-in; o
+// job que já esperava chama o agente na hora; quem não tem nada esperando segue no horário sorteado.
+func TestCanalJaNaPartida(t *testing.T) {
+	hub := canal.New()
+	srv, id, cred := novoServidor(t, api.WithChannel(hub))
+	_, priv, _ := jobs.GenerateKey()
+	var buscas atomic.Int32
+	ctx := t.Context()
+	a := agenteDeTeste(t, srv, cred, &buscas, &bytes.Buffer{})
+	a.MachineID = id
+	a.defaults()
+	a.CheckIn(ctx)
+	if st, _ := loadState(a.DataDir); !st.Channel {
+		t.Fatal("o canal fica guardado")
+	}
+	parte := func() *Agent {
+		b := agenteDeTeste(t, srv, cred, &buscas, &bytes.Buffer{})
+		b.MachineID, b.DataDir = id, a.DataDir
+		b.defaults()
+		b.restoreState()
+		go b.channelLoop(ctx)
+		return b
+	}
+	b := parte()
+	for i := 0; !hub.IsConnected(id); i++ {
+		if i > 1000 {
+			t.Fatal("a espera não abriu na partida")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	select {
+	case <-b.wakeChan():
+		t.Fatal("sem nada esperando, vale o horário sorteado")
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Outro servidor (acabou de subir: não viu a máquina ainda), com um job criado antes.
+	hub2 := canal.New()
+	srv2, id2, cred2 := novoServidor(t, api.WithChannel(hub2))
+	criaJob(t, srv2, priv, id2, nil)
+	c := agenteDeTeste(t, srv2, cred2, &buscas, &bytes.Buffer{})
+	c.MachineID = id2
+	c.defaults()
+	c.setChannel(true)
+	go c.channelLoop(ctx)
+	select {
+	case <-c.wakeChan():
+	case <-time.After(5 * time.Second):
+		t.Fatal("o job que esperava não chamou")
+	}
+}
+
+// Depois de uma falha, a espera volta assim que um check-in diz que o servidor responde.
+func TestCanalVoltaComOCheckin(t *testing.T) {
+	a := &Agent{}
+	fim := make(chan time.Duration, 1)
+	go func() {
+		t0 := time.Now()
+		_ = a.channelPause(t.Context(), time.Minute)
+		fim <- time.Since(t0)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	a.setChannel(true)
+	select {
+	case <-fim:
+	case <-time.After(5 * time.Second):
+		t.Fatal("esperou o prazo inteiro")
+	}
+}

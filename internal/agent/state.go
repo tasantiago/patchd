@@ -45,6 +45,10 @@ type State struct {
 	// Relay (docs/rele.md): o relé para fora da rede, como o servidor mandou no último
 	// check-in. Guardado para valer já depois de reiniciar fora da rede.
 	Relay string `json:"relay,omitempty"`
+	// Channel: o servidor tem o canal em tempo real (o último check-in disse). Guardado para abrir a
+	// espera já na partida: quem acabou de ligar o computador não fica fora do alcance do suporte até
+	// o primeiro check-in.
+	Channel bool `json:"channel,omitempty"`
 }
 
 // PendingServerMove guarda o job server_url até a troca ser tentada.

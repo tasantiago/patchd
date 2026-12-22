@@ -4,9 +4,12 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/tasantiago/patchd/internal/canal"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // O canal em tempo real (internal/canal): o agente espera aqui, e o servidor o acorda quando
@@ -37,11 +40,39 @@ func (a *api) channelWait(w http.ResponseWriter, r *http.Request, id string) {
 	// Lê o corpo (vazio) antes de esperar: só com ele lido o servidor HTTP passa a vigiar a
 	// conexão e cancela o contexto quando o agente desiste (reiniciou, perdeu a rede).
 	_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 4096))
+	// Acabou de ligar: o que já esperava por ela (um job, um "avise quando ligar") não espera o
+	// check-in marcado.
+	if a.channel.Arrive(id) && a.waitedFor(r.Context(), id) {
+		writeJSON(w, http.StatusOK, protocol.ChannelResponse{Enabled: true, Wake: true, Reason: "voltou"})
+		return
+	}
 	woke, reason := a.channel.Wait(r.Context(), id, canal.HoldFor)
 	if r.Context().Err() != nil {
 		return // o agente desistiu (reiniciou, perdeu a rede): ninguém para ler
 	}
 	writeJSON(w, http.StatusOK, protocol.ChannelResponse{Enabled: a.channelOn(), Wake: woke, Reason: reason})
+}
+
+// waitedFor: há um job por entregar à máquina, ou alguém pediu para saber quando ela ligar. Falha na
+// leitura não derruba a espera: vale o check-in marcado.
+func (a *api) waitedFor(ctx context.Context, id string) bool {
+	js, err := a.store.Jobs(ctx, id, openJobsScan)
+	if err != nil {
+		a.logger.Warn("canal: ler os jobs da máquina que voltou", "machine_id", id, "error", err)
+		return false
+	}
+	now := a.now()
+	if slices.ContainsFunc(js, func(j store.JobRow) bool {
+		return j.State == jobs.StatePending && j.NotAfter.After(now) && (j.NotBefore == nil || !j.NotBefore.After(now))
+	}) {
+		return true
+	}
+	ws, err := a.store.ReturnWatches(ctx)
+	if err != nil {
+		a.logger.Warn("canal: ler quem espera a máquina", "machine_id", id, "error", err)
+		return false
+	}
+	return slices.ContainsFunc(ws, func(x store.TelegramReturnWatch) bool { return x.MachineID == id })
 }
 
 // Porta só de agentes (docs/rele.md): o servidor marca as requisições que chegaram por ela.

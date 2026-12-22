@@ -28,6 +28,7 @@ type Hub struct {
 	mu      sync.Mutex
 	waiting map[string]*waiter
 	pending map[string]time.Time
+	seen    map[string]time.Time // a última espera de cada máquina (Arrive)
 	closed  bool
 	now     func() time.Time
 }
@@ -38,7 +39,24 @@ type waiter struct {
 
 // New cria o hub.
 func New() *Hub {
-	return &Hub{waiting: map[string]*waiter{}, pending: map[string]time.Time{}, now: time.Now}
+	return &Hub{waiting: map[string]*waiter{}, pending: map[string]time.Time{}, seen: map[string]time.Time{}, now: time.Now}
+}
+
+// awayFor: sem esperar há mais que isto, a máquina estava fora (a espera dura até HoldFor).
+const awayFor = 3 * time.Minute
+
+// Arrive anota que a máquina abriu uma espera e diz se ela acabou de voltar (ligou, ou a rede dela
+// voltou, ou este servidor reiniciou).
+func (h *Hub) Arrive(machineID string) (back bool) {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := h.now()
+	last, ok := h.seen[machineID]
+	h.seen[machineID] = now
+	return !ok || now.Sub(last) > awayFor
 }
 
 // Notify avisa a máquina: acorda a espera dela, ou guarda o aviso para a próxima.
