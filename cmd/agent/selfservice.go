@@ -65,7 +65,7 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 	app := fs.String("app", "", "request: o programa, como na loja (ex.: 7zip)")
 	action := fs.String("action", "", "request: atualizar, instalar ou reiniciar")
 	at := fs.String("at", "", "request -action reiniciar: a hora, HH:MM (vazio: agora)")
-	name := fs.String("name", "", "suggest: o nome do programa")
+	name := fs.String("name", "", "suggest: o nome do programa; guides: as palavras da busca")
 	detail := fs.String("detail", "", "suggest: para que você precisa (opcional); help: o que está acontecendo; help-reply: a resposta")
 	hf := newHelpFlags(fs)
 	if err := fs.Parse(args[1:]); err != nil {
@@ -99,7 +99,7 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			return exitConfig
 		}
 		req = localapi.Request{Op: localapi.OpSuggest, Name: *name, Detail: *detail}
-	case "help", "help-fix", "help-reply", "help-close", "notices":
+	case "help", "help-fix", "help-reply", "help-close", "notices", "guides":
 		var err error
 		if req, err = hf.request(args[0], *detail); err != nil {
 			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
@@ -133,6 +133,9 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 		return exitRuntime
 	}
 
+	if args[0] == "guides" {
+		return printGuides(stdout, *name, r.Guides)
+	}
 	if strings.HasPrefix(args[0], "help") || args[0] == "notices" {
 		return printHelp(stdout, args[0], r)
 	}

@@ -592,6 +592,7 @@ type helpTicketView struct {
 	Draft             string          // a resposta pronta escolhida
 	Outages           []outageView    // o lugar do computador está sem contato
 	Lessons           []helpLessonRow // como parecidos foram resolvidos
+	Guides            []ticketGuide   // os guias que combinam com o pedido
 	Photos            []helpPhotoRow  // as fotos da tela que a pessoa mandou
 }
 
@@ -765,6 +766,15 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Lessons = a.lessonRows(t.ID, lessons)
+		if v.Guides, err = a.ticketGuides(ctx, t); err != nil {
+			a.internalError(w, r, "ler os guias", err)
+			return
+		}
+		if n, err := strconv.ParseInt(r.URL.Query().Get("guia"), 10, 64); err == nil && len(v.Actions) > 0 {
+			if i := slices.IndexFunc(v.Guides, func(g ticketGuide) bool { return g.ID == n }); i >= 0 {
+				v.Draft = guideReply(cmp.Or(t.Person, t.Account), v.Guides[i].Title)
+			}
+		}
 		if n, err := strconv.ParseInt(r.URL.Query().Get("como"), 10, 64); err == nil && len(v.Actions) > 0 {
 			if i := slices.IndexFunc(lessons, func(l helpdesk.Lesson) bool { return l.ID == n }); i >= 0 {
 				v.Draft = lessons[i].Fix
@@ -847,7 +857,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
 {{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
-<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
+<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>
@@ -880,6 +890,7 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Fix.Waiting}}<p class="aviso ok" role="status">{{.Fix.Waiting}}. Esperando a máquina.</p>{{end}}{{if .Fix.Last}}<p class="aviso {{.Fix.Level}}">{{.Fix.Last}}</p>{{end}}
 {{if .Fixes}}<ul class="correcoes">{{range .Fixes}}<li><form method="post" action="{{$.T.MachineHref}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><input type="hidden" name="pedido" value="{{$.T.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}{{if .Effect}} <b>{{.Effect}}</b>{{end}}</span></li>{{end}}</ul>{{end}}
 {{if and $.T.MachineHref $.Support}}<p class="acoes"><a class="btn sec" href="{{$.T.MachineHref}}?aba=tempo">O que mudou neste computador</a></p>{{end}}</div>{{end}}{{end}}
+{{if .Guides}}<div class="card" id="guias"><div class="card-cab"><h2>Guias que combinam</h2><a href="/painel/atendimento/guias">todos</a></div><ul class="guias">{{range .Guides}}<li><details><summary><b>{{.Title}}</b>{{if $.Actions}} · <a href="{{.Use}}">indicar à pessoa</a>{{end}}</summary><p class="help-texto">{{.Text}}</p></details></li>{{end}}</ul></div>{{end}}
 {{if .Lessons}}<div class="card" id="ja-resolvido"><div class="card-cab"><h2>Já resolvido assim</h2><span class="muted">pedidos parecidos, do último ano</span></div>
 <ul class="achados">{{range .Lessons}}<li class="ok"><b>{{.Fix}}</b>{{if gt .Times 1}} <span class="cont">{{.Times}} vezes</span>{{end}}<span class="faz">{{if .Same}}neste computador · {{end}}<a href="{{.Href}}">nº {{.ID}}</a>, {{.When}}{{if .By}}, {{.By}}{{end}}{{if $.Actions}} · <a href="{{.Use}}">usar este texto</a>{{end}}</span></li>{{end}}</ul></div>{{end}}
 {{if or .Diag .DiagWait}}<div class="card"><div class="card-cab"><h2>Diagnóstico do computador</h2>{{if .T.MachineHref}}<a href="{{.T.MachineHref}}?aba=diagnostico">abrir</a>{{end}}</div>
@@ -888,6 +899,6 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Facts}}<div class="card"><div class="card-cab"><h2><a href="{{.T.MachineHref}}">{{.T.Machine}}</a></h2><span class="muted">como está agora</span></div><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
 <p class="acoes"><a class="btn sec" href="{{.T.MachineHref}}?aba=diagnostico">Diagnóstico e correções</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=seguranca">Segurança</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=software">Programas</a></p></div>
 {{else}}<p class="muted">O computador deste pedido não está mais no parque.</p>{{end}}
-<div class="card"><div class="card-cab"><h2>Histórico</h2></div><ol class="help-hist">{{range .Events}}<li{{if .User}} class="pessoa"{{end}}><span class="muted">{{.When}}</span> <b>{{.By}}</b> {{.What}}{{if and .Text (not .Public)}} <span class="nivel-pill sem_dado">só a TI vê</span>{{end}}{{if .Text}}<p class="help-texto">{{.Text}}</p>{{end}}</li>{{end}}</ol></div>
+<div class="card"><div class="card-cab"><h2>Histórico</h2></div><ol class="help-hist">{{range .Events}}<li{{if .User}} class="pessoa"{{end}}><span class="muted">{{.When}}</span> <b>{{.By}}</b> {{.What}}{{if and .Text (not .Public)}} <span class="nivel-pill sem_dado">só a TI vê</span>{{end}}{{if .Text}}<p class="help-texto">{{.Text}}</p>{{end}}</li>{{end}}</ol>{{if and .Admin (eq .T.State "resolvido")}}<p class="acoes"><a class="btn sec" href="/painel/atendimento/guias?de={{.T.ID}}#guia">Fazer um guia com esta solução</a></p>{{end}}</div>
 {{if .Others}}<div class="card"><div class="card-cab"><h2>Outros pedidos deste computador</h2></div><div class="tabela"><table><tbody>{{range .Others}}<tr><td class="nowrap"><a href="{{.Href}}">nº {{.ID}}</a></td><td>{{.When}}</td><td>{{.Person}}</td><td class="col-texto">{{.Category}}: {{.Text}}</td><td><span class="job {{.Class}}">{{.StateLabel}}</span></td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}`))

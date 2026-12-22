@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -20,6 +21,7 @@ const selfServiceHelpUsage = `  help                                   os seus p
   help-fix [-fix NOME]                   tenta resolver sem abrir pedido, com o que a TI liberou (sem -fix, mostra a lista)
   help-reply -id N -detail TEXTO         responde à TI, ou diz que ainda não resolveu
   help-close -id N                       encerra: já resolveu
+  guides [-name BUSCA]                   os guias "Como fazer" da TI (com -name, só os que combinam)
   notices                                os avisos da TI que valem agora
 `
 
@@ -50,6 +52,8 @@ func newHelpFlags(fs *flag.FlagSet) helpFlags {
 // request monta o pedido do canal.
 func (h helpFlags) request(cmd, detail string) (req localapi.Request, err error) {
 	switch cmd {
+	case "guides":
+		return localapi.Request{Op: localapi.OpGuides}, nil
 	case "notices":
 		return localapi.Request{Op: localapi.OpNotices}, nil
 	case "help":
@@ -119,6 +123,22 @@ func printHelp(w io.Writer, cmd string, r localapi.Response) int {
 		for _, t := range h.Tickets {
 			printTicket(w, t)
 		}
+	}
+	return exitOK
+}
+
+// printGuides escreve os guias da busca.
+func printGuides(w io.Writer, search string, list []protocol.SelfServiceGuide) int {
+	var all []helpdesk.Guide
+	for _, g := range list {
+		all = append(all, helpdesk.Guide{Title: g.Title, Text: g.Text})
+	}
+	found := helpdesk.SearchGuides(search, all)
+	if len(found) == 0 {
+		fmt.Fprintln(w, "nenhum guia da TI por aqui")
+	}
+	for _, g := range found {
+		fmt.Fprintf(w, "%s\n  %s\n\n", g.Title, indent(g.Text))
 	}
 	return exitOK
 }

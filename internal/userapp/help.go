@@ -44,6 +44,7 @@ type helpPage struct {
 	MaxContact int
 	Fixes      []protocol.SelfServiceFixOption // o que dá para tentar antes de pedir
 	Fixing     *helpFixing                     // a última tentativa
+	Guides     string                          // o endereço da aba Como fazer; vazio: não há guias
 	Photo      *photoView                      // a foto da tela em preparo
 }
 
@@ -75,7 +76,10 @@ type helpItem struct {
 	CanReply                   bool
 	Draft                      string // a resposta que não foi aceita
 	MaxText                    int
-	CanPhoto, CanShoot         bool // mandar foto da tela; fotografar daqui (Windows)
+	Subject                    string      // o assunto, como o servidor o chama
+	Waiting                    bool        // ninguém da TI pegou ainda
+	Maybe                      []guideLink // guias que combinam com o pedido que ninguém pegou ainda
+	CanPhoto, CanShoot         bool        // mandar foto da tela; fotografar daqui (Windows)
 }
 
 type helpLine struct {
@@ -100,7 +104,8 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact, Fixes: st.Fixes, Fixing: helpFixingOf(st.Fixing)}
 	for _, t := range st.Tickets {
 		it := helpItem{ID: t.ID, Category: protocol.HelpCategoryLabel(t.Category), Text: t.Text, When: t.CreatedAt.In(a.loc()).Format("02/01 15:04"), Response: t.Reply,
-			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText, CanPhoto: t.CanPhoto, CanShoot: a.Capture != nil}
+			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText, CanPhoto: t.CanPhoto, CanShoot: a.Capture != nil,
+			Subject: t.Category, Waiting: t.State == protocol.HelpNew}
 		for _, l := range t.Talk {
 			it.Talk = append(it.Talk, helpLine{By: l.By, When: l.At.In(a.loc()).Format("02/01 15:04"), Text: l.Text})
 		}
@@ -300,7 +305,7 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 <ul class="lista">{{range .Fixes}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div><form method="post" action="{{$.Base}}ajuda-corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit" aria-label="Tentar resolver: {{.Label}}">Tentar</button></form></li>{{end}}</ul></section>{{end}}
 <section class="sugerir" id="pedir"><h1>{{if .Open}}Pedir ajuda com outra coisa{{else}}Pedir ajuda à equipe de TI{{end}}</h1>
 {{if .Full}}<p class="vazio">Você já tem pedidos abertos demais. Espere a resposta da equipe de TI, ou encerre um deles.</p>
-{{else}}<p class="nota">Não precisa dizer o nome do computador nem a versão de nada: a equipe já recebe isso junto.</p>
+{{else}}{{if .Guides}}<p class="nota">Antes, vale olhar <a href="{{.Guides}}">Como fazer</a>: a resposta pode já estar lá.</p>{{end}}<p class="nota">Não precisa dizer o nome do computador nem a versão de nada: a equipe já recebe isso junto.</p>
 <form method="post" action="{{$.Base}}ajuda"><label for="aj-assunto">Sobre o que é</label><select id="aj-assunto" name="assunto" required><option value="">escolha</option>{{range .Options}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="aj-texto">O que está acontecendo</label><textarea id="aj-texto" name="texto" rows="5" minlength="5" maxlength="{{.MaxText}}" required placeholder="Ex.: desde hoje cedo a impressora do corredor não imprime; aparece “erro” na fila">{{.Text}}</textarea>
 <label for="aj-contato">Como falar com você <span class="opc">(opcional)</span></label><input id="aj-contato" type="text" name="contato" value="{{.Contact}}" maxlength="{{.MaxContact}}" autocomplete="off" placeholder="Ex.: ramal 1234, até as 17h">
@@ -313,6 +318,7 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 <form method="post" action="ajuda-foto" class="foto-acoes"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acao" value="enviar">Mandar à TI</button>{{if .CanShoot}}<button class="sec" type="submit" name="acao" value="tela">Tirar outra em 8 segundos</button>{{end}}<button class="sec" type="submit" name="acao" value="descartar">Não mandar</button></form>{{end}}</section>{{end}}{{end}}
 {{define "ajuda-item"}}<li class="ajuda"><div><strong>{{.Category}}</strong><span class="ver">pedido nº {{.ID}} · {{.When}}{{if .By}} · com {{.By}}{{end}}</span><span class="det">{{.Text}}</span>{{if .Talk}}<ul class="conversa">{{range .Talk}}<li{{if .By}} class="ti"{{end}}><small class="nota">{{if .By}}{{.By}}, da TI{{else}}Você{{end}} · {{.When}}</small>{{.Text}}</li>{{end}}</ul>{{else if .Response}}<span class="resposta">Resposta da TI: {{.Response}}</span>{{end}}
 {{if .CanReply}}<details class="responder"{{if .Draft}} open{{end}}><summary>{{if .Open}}Responder à TI{{else}}Não resolveu? Conte o que falta{{end}}</summary><form method="post" action="ajuda-responder"><input type="hidden" name="id" value="{{.ID}}"><textarea aria-label="Mensagem sobre o pedido {{.ID}}" name="texto" rows="3" minlength="2" maxlength="{{.MaxText}}" required>{{.Draft}}</textarea><button type="submit">Enviar</button></form></details>{{end}}
+{{if .Maybe}}<div class="talvez">Enquanto a TI não responde, talvez ajude: {{range $i, $g := .Maybe}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</div>{{end}}
 {{if .CanPhoto}}<details class="responder"><summary>Mostrar a tela à TI</summary>{{if .CanShoot}}<form method="post" action="ajuda-foto"><input type="hidden" name="id" value="{{.ID}}"><p class="nota">Clique e abra a janela com o problema: a foto sai em 8 segundos, da tela em que estiver o mouse. Você confere antes de mandar.</p><button type="submit" name="acao" value="tela">Fotografar a tela em 8 segundos</button></form>{{end}}
 <form method="post" action="ajuda-foto" enctype="multipart/form-data"><input type="hidden" name="id" value="{{.ID}}"><label>{{if .CanShoot}}Ou escolha{{else}}Escolha{{end}} uma imagem do computador (PNG ou JPEG)<input type="file" name="arquivo" accept="image/png,image/jpeg" required></label><button class="sec" type="submit" name="acao" value="arquivo">Usar esta imagem</button></form></details>{{end}}
 {{if .Open}}<form method="post" action="ajuda-encerrar"><input type="hidden" name="id" value="{{.ID}}"><button class="sec" type="submit">Já resolveu, pode encerrar</button></form>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}`

@@ -97,6 +97,7 @@ var constantes = map[string]string{
 	"SelfServiceSuggestPath": protocol.SelfServiceSuggestPath,
 	"SelfServiceHelpPath":    protocol.SelfServiceHelpPath, "SelfServiceHelpClosePath": protocol.SelfServiceHelpClosePath,
 	"SelfServiceHelpReplyPath": protocol.SelfServiceHelpReplyPath, "SelfServiceHelpFixPath": protocol.SelfServiceHelpFixPath,
+	"SelfServiceGuidesPath": protocol.SelfServiceGuidesPath, "SelfServiceGuideVotePath": protocol.SelfServiceGuideVotePath,
 	"SelfServiceHelpPhotoPath": protocol.SelfServiceHelpPhotoPath,
 	"SelfServiceLogoPath":      protocol.SelfServiceLogoPath,
 	"SelfServiceNoticesPath":   protocol.SelfServiceNoticesPath,

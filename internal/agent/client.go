@@ -305,6 +305,20 @@ func (c *Client) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfServic
 	return out, err
 }
 
+// SelfServiceGuides lê os guias "Como fazer".
+func (c *Client) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceGuides, error) {
+	var out protocol.SelfServiceGuides
+	_, err := c.post(ctx, protocol.SelfServiceGuidesPath, u, &out)
+	return out, err
+}
+
+// SelfServiceGuideVote diz se o guia ajudou.
+func (c *Client) SelfServiceGuideVote(ctx context.Context, v protocol.SelfServiceGuideVote) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceGuideVotePath, v, &out)
+	return out, err
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (c *Client) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	var out protocol.SelfServiceNotices

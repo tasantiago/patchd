@@ -80,6 +80,16 @@ func (a *Agent) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfService
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpPhoto(ctx, h) })
 }
 
+// SelfServiceGuides lê os guias "Como fazer".
+func (a *Agent) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceGuides, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceGuides, error) { return c.SelfServiceGuides(ctx, u) })
+}
+
+// SelfServiceGuideVote diz se o guia ajudou.
+func (a *Agent) SelfServiceGuideVote(ctx context.Context, v protocol.SelfServiceGuideVote) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceGuideVote(ctx, v) })
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (a *Agent) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceNotices, error) { return c.SelfServiceNotices(ctx, u) })
