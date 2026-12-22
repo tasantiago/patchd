@@ -394,6 +394,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 		// O Telegram (docs/telegram.md): o canal dos avisos e quais vão para ele. O token do robô
 		// não vem para a tela: fica no PATCHD_TELEGRAM_TOKEN_FILE (ou no .env).
 		// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
+		{Key: api.MyComputerKey, Group: "Atendimento", Label: "Meu computador, na Central", Kind: settings.Select, Options: myComputerChoices,
+			Default: api.MyComputerDefault, Help: "A Central ganha a aba Meu computador, que diz à pessoa, sem termos técnicos, o que está para atrapalhar o trabalho dela: a senha que vence, o certificado digital, o disco quase cheio, o relógio errado, a bateria gasta. Com os avisos, o ícone perto do relógio também avisa do que precisa de ação, no máximo uma vez por dia em cada assunto, e só nos dias que importam. O agente lê e mostra só à própria pessoa: nada vem para o servidor. Só agentes desta versão em diante. docs/meu-computador.md.",
+			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(myComputerChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0 (desligado), ligado ou avisos")
+				}
+				return v, nil
+			}, Show: showChoice(myComputerChoices)},
 		{Key: api.HelpKey, Group: "Atendimento", Label: "Pedir ajuda pela Central", Kind: settings.Select, Options: helpChoices,
 			Default: api.HelpOff, Help: "Ligado: a Central ganha a aba Ajuda; quem usa o computador diz o que está acontecendo, e o pedido chega em Pedidos de ajuda (e no canal do Telegram) com a máquina, a pessoa e o lugar. Com o diagnóstico automático, o agente já lê o estado do computador na hora (só leitura). Ligue quando houver quem atenda. Só agentes desta versão em diante. docs/pedir-ajuda.md.",
 			Effect: "na hora: a aba aparece (ou some) na próxima vez que a Central abrir", Check: func(v string) (string, error) {
@@ -584,6 +593,9 @@ func selfFixChoices() []settings.Option {
 	}
 	return out
 }
+
+var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: protocol.MyComputerOn, Label: "ligado, sem avisos no ícone"},
+	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {Value: api.HelpOn, Label: "ligado, com o diagnóstico automático do computador"},
 	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}

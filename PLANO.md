@@ -350,4 +350,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E38 | Diagnóstico: o certificado digital vencido ou vencendo, o da pessoa (sem o CPF) e o do computador (docs/diagnostico.md) | **feito** |
 | E39 | Pergunta ao parque: os certificados digitais vencidos ou vencendo em 60 dias, para renovar antes do chamado (docs/investigar.md) | **feito** |
 | E40 | Tentativas de senha: 20 senhas erradas ou mais do mesmo lugar em 24 h viram conferência de segurança e aviso, com a origem (ataque, ou a senha velha que trava a conta) (docs/seguranca-dispositivos.md) | **feito** |
+| E41 | Meu computador: na Central, a pessoa vê antes o que vai atrapalhar o trabalho (senha, certificado digital, disco, relógio, bateria), sem termos técnicos; avisos no ícone, opcionais (docs/meu-computador.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

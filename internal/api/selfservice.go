@@ -48,6 +48,7 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 	if cat.Notices, err = a.machineNotices(r.Context(), id); err != nil {
 		a.logger.Warn("avisos da TI: não deu para ler", "machine_id", id, "error", err)
 	}
+	cat.MyComputer = a.myComputerMode()
 	cat.Brand = a.brandName() // Aula 19.1b: a Central com o nome e o logotipo do painel
 	cat.AppName = a.appName() // Aula 20.10
 	if l := a.panelLogo(r.Context()); l != nil {

@@ -69,6 +69,13 @@ func New(serverURL string, client *http.Client, viaRelay func() bool) *Collector
 	return c
 }
 
+// Only: um coletor só com estes blocos (o tempo ligado vem sempre).
+func (c *Collector) Only(blocks ...string) *Collector {
+	n := *c
+	n.list = slices.DeleteFunc(slices.Clone(c.list), func(b block) bool { return !slices.Contains(blocks, b.name) })
+	return &n
+}
+
 // Collect roda os blocos e junta. Nunca falha inteiro: devolve o que deu para ler.
 func (c *Collector) Collect(ctx context.Context) protocol.Diagnosis {
 	out := protocol.Diagnosis{CollectedAt: c.Now().UTC().Truncate(time.Second), Done: map[string]bool{}}

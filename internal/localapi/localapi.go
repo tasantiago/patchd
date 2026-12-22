@@ -40,13 +40,14 @@ const (
 	OpLogo                  = "logo"    // Aula 19.1b: o logotipo do painel, para a Central
 	OpStandardization       = "standardization"
 	OpStandardizationReport = "standardization_report"
-	OpShield                = "shield"     // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
-	OpSuggest               = "suggest"    // sugerir à TI um programa que não está na loja
-	OpHelp                  = "help"       // pedir ajuda à TI
-	OpHelpClose             = "help_close" // "já resolveu"
-	OpHelpFix               = "help_fix"   // "tente resolver agora": uma correção que a TI liberou
-	OpNotices               = "notices"    // os avisos da TI que valem agora
-	OpHelpReply             = "help_reply" // a resposta de quem pediu, ou "não resolveu"
+	OpShield                = "shield"      // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
+	OpSuggest               = "suggest"     // sugerir à TI um programa que não está na loja
+	OpHelp                  = "help"        // pedir ajuda à TI
+	OpHelpClose             = "help_close"  // "já resolveu"
+	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
+	OpNotices               = "notices"     // os avisos da TI que valem agora
+	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
+	OpHelpReply             = "help_reply"  // a resposta de quem pediu, ou "não resolveu"
 )
 
 // Códigos de erro do canal (Response.Code).
@@ -99,6 +100,8 @@ type Response struct {
 	Shield *protocol.ShieldView `json:"shield,omitempty"`
 	// Notices: no "notices", os avisos da TI.
 	Notices []protocol.SelfServiceNotice `json:"notices,omitempty"`
+	// MyComputer: no "my_computer". Só o que é de quem chamou, e do computador.
+	MyComputer *protocol.MyComputer `json:"my_computer,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`
@@ -268,9 +271,11 @@ const (
 type Server struct {
 	// DisplayName: o nome de exibição da conta (hoststate.DisplayName). nil: sem nome.
 	DisplayName func(account string) string
-	Backend     Backend
-	Logger      *slog.Logger
-	OnCreated   func()
+	// MyComputer: o retrato do computador para a própria pessoa (internal/mycomputer). nil: não há.
+	MyComputer func(ctx context.Context, account string) protocol.MyComputer
+	Backend    Backend
+	Logger     *slog.Logger
+	OnCreated  func()
 	// RebootStatus (Aula 17.6): o reinício pendente lido na hora; a loja do servidor traz o
 	// da última busca, que pode ter um dia. nil: fica o do servidor.
 	RebootStatus func(ctx context.Context) (protocol.RebootStatus, error)
@@ -516,6 +521,15 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 			return s.backendError("avisos", err)
 		}
 		return Response{OK: true, Account: id.Account, Notices: l.Notices}
+	case OpMyComputer:
+		if wait, ok := s.allow("q:"+id.Account, QueryLimit, QueryWindow); !ok {
+			return limited(wait)
+		}
+		if s.MyComputer == nil {
+			return fail(CodeOff, "Meu computador indisponível neste agente.")
+		}
+		m := s.MyComputer(ctx, id.Account)
+		return Response{OK: true, Account: id.Account, MyComputer: &m}
 	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix:
 		return s.help(ctx, id, u, req)
 	default:

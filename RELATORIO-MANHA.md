@@ -6,13 +6,17 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 
 ## O que muda no dia a dia
 
+**Quem usa o computador**
+- **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
+  o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Tente resolver agora:** antes de abrir um pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o
+  que você liberar. Quem atende vê o que ela já tentou.
+
 **Quem atende**
 - **Pedir ajuda:** a pessoa abre o pedido na Central (ou no terminal, no Linux). Chega com o computador, o
   lugar e o diagnóstico já feito. Ela responde por ali, e diz se não resolveu.
 - **Na página do pedido:** o roteiro do assunto, as correções que costumam resolver, respostas prontas e
   **Já resolvido assim**, com o que os colegas fizeram em casos parecidos.
-- **Tente resolver agora:** antes de abrir o pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o que
-  você liberar. Quem atende vê o que ela já tentou.
 - **Diagnóstico e correções rápidas:** um botão diz o que está errado; outro resolve o comum (impressão,
   DNS, relógio, política de grupo, Windows Update, bloquear a tela), sem abrir terminal.
 - **Linha do tempo e anotações:** o que mudou no computador, e o recado para o próximo que atender.
@@ -51,6 +55,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 | O quê | Onde | Como está |
 |---|---|---|
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
+| Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
 | Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
 | Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
 | Robô para o N1 | Parâmetros › Telegram | **desligado** |
@@ -164,7 +169,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
 | #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
 | #122 | Certificados digitais que vencem: no diagnóstico e no parque |
-| #123 | Tentativas de senha: ataque ou senha velha gravada, com a origem; e este relatório |
+| #123 | Tentativas de senha: ataque ou senha velha gravada, com a origem |
+| #124 | Meu computador: a pessoa vê antes o que vai atrapalhar o trabalho; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 
