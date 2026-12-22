@@ -194,7 +194,7 @@ func (a *api) tgWeekly(ctx context.Context, c *telegram.Client, chat string) err
 		return nil
 	}
 	key := "telegram:semana:" + slot.Format("2006-01-02")
-	sent, err := a.store.NotificationsSent(ctx, []string{key})
+	sent, err := a.tgStateNow().sent.Sent(ctx, a.store, []string{key})
 	if err != nil || sent[key] {
 		return err
 	}
@@ -205,5 +205,5 @@ func (a *api) tgWeekly(ctx context.Context, c *telegram.Client, chat string) err
 	if err := a.tgChannelSend(ctx, c, chat, text, nil, false); err != nil {
 		return err
 	}
-	return a.store.MarkNotificationsSent(ctx, []string{key}, now)
+	return a.tgStateNow().sent.Mark(ctx, a.store, []string{key}, now)
 }

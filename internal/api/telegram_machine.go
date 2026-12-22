@@ -321,6 +321,6 @@ func (a *api) tgRescanExecute(ctx context.Context, l store.TelegramLink, id stri
 	}
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "job.criar", id, fmt.Sprintf("job %d · %s · %s", rec.ID, typeLabel(rec.Type), tgViaTelegram))
-	a.tgWatchJob(ctx, l, id, rec.ID)
-	return fmt.Sprintf("Busca pedida por %s: job %d. A máquina busca no próximo contato (até 3 h); aviso aqui quando terminar.", l.Username, rec.ID)
+	return fmt.Sprintf("Busca pedida por %s: job %d. A máquina busca no próximo contato (até 3 h). %s", l.Username, rec.ID,
+		a.tgWatchJob(ctx, l, id, rec.ID, "Aviso aqui quando terminar."))
 }

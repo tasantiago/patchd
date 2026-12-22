@@ -317,14 +317,14 @@ func (a *api) tgDiagnoseRequest(ctx context.Context, c *telegram.Client, l store
 		a.tgSend(ctx, c, chat, tgWarn("Nada foi pedido: "+refusal+"."), nil)
 		return
 	case open > 0:
-		a.tgWatchJob(ctx, l, id, open)
-		a.tgSend(ctx, c, chat, telegram.Fmt("🩺 Já há um diagnóstico a caminho (job %d); mando o resultado aqui.", open), nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("🩺 Já há um diagnóstico a caminho (job %d). %s", open,
+			a.tgWatchJob(ctx, l, id, open, "Mando o resultado aqui.")), nil)
 		return
 	}
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "job.criar", id, fmt.Sprintf("job %d · %s · %s", rec.ID, typeLabel(rec.Type), tgViaTelegram))
-	a.tgWatchJob(ctx, l, id, rec.ID)
-	a.tgSend(ctx, c, chat, telegram.Fmt("🩺 Diagnóstico pedido (job %d). Com a máquina ligada, o resultado chega aqui em cerca de um minuto.", rec.ID), nil)
+	a.tgSend(ctx, c, chat, telegram.Fmt("🩺 Diagnóstico pedido (job %d). %s", rec.ID,
+		a.tgWatchJob(ctx, l, id, rec.ID, "Com a máquina ligada, o resultado chega aqui em cerca de um minuto.")), nil)
 }
 
 // tgDiagnosisText: o resultado do diagnóstico para a conversa: só o que está errado, com o que

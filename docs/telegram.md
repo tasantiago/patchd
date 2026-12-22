@@ -336,3 +336,9 @@ trilha, o banco em claro nem o painel (o segredo só aparece no QR do cadastro).
 - Os avisos que falharam saem na passada seguinte (5 minutos), como no e-mail.
 - Para desligar tudo: tire o token e reinicie. Para só parar os avisos: apague o canal em
   Configuração › Parâmetros › Telegram.
+
+### Quando o banco falha
+
+- **Só leitura (o disco do PostgreSQL cheio):** o robô lembra na memória o que mandou e não conseguiu gravar, e não repete. Vale para o canal, a conversa privada e os e-mails. Ao reiniciar o servidor com o banco ainda assim, cada aviso pode sair mais uma vez.
+- **Resultado de um job:** se o pedido de aviso não ficou guardado, a resposta diz "Não deu para guardar o aviso: acompanhe na página da máquina". O job existe do mesmo jeito.
+- **Na hora do código:** a ação e o texto já escrito continuam esperando; é só mandar o código de novo.

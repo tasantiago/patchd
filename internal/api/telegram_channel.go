@@ -116,7 +116,7 @@ func (a *api) tgDigest(ctx context.Context, c *telegram.Client, chat string) err
 			continue
 		}
 		key := "telegram:resumo:" + slot.Format("2006-01-02T15:04")
-		sent, err := a.store.NotificationsSent(ctx, []string{key})
+		sent, err := a.tgStateNow().sent.Sent(ctx, a.store, []string{key})
 		if err != nil {
 			return err
 		}
@@ -134,7 +134,7 @@ func (a *api) tgDigest(ctx context.Context, c *telegram.Client, chat string) err
 				return err
 			}
 		}
-		if err := a.store.MarkNotificationsSent(ctx, []string{key}, a.now()); err != nil {
+		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{key}, a.now()); err != nil {
 			return err
 		}
 	}

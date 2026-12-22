@@ -56,7 +56,7 @@ func TestRoboResultadoNoPrivado(t *testing.T) {
 		f.passo(t, botao(upd+2, 81, "c:"+strings.TrimPrefix(bs[0], "a:"), 51, true))
 		return tgTexto(f.passo(t, msgPriv(upd+3, upd+3, 81, codigoAgora(segredo, delta))))
 	}
-	if s := busca(1, -1); !strings.Contains(s, "job 1") || !strings.Contains(s, "aviso aqui quando terminar") {
+	if s := busca(1, -1); !strings.Contains(s, "job 1") || !strings.Contains(s, "Aviso aqui quando terminar") {
 		t.Fatalf("busca:\n%s", s)
 	}
 	// Em aberto: nada.

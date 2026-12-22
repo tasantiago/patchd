@@ -272,8 +272,8 @@ func (a *api) tgQuickFixExecute(ctx context.Context, l store.TelegramLink, id, f
 	}
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "correcao", fix, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "correcao.pedir", id, fmt.Sprintf("job %d · %s · %s", rec.ID, quickFixLabel(fix), tgViaTelegram))
-	a.tgWatchJob(ctx, l, id, rec.ID)
-	return fmt.Sprintf("%s pedido por %s: job %d. Aviso aqui quando terminar.", quickFixLabel(fix), l.Username, rec.ID)
+	return fmt.Sprintf("%s pedido por %s: job %d. %s", quickFixLabel(fix), l.Username, rec.ID,
+		a.tgWatchJob(ctx, l, id, rec.ID, "Aviso aqui quando terminar."))
 }
 
 // tgDiagnosisButtons: as correções que o diagnóstico sugeriu, cada uma num botão.

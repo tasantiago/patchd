@@ -107,8 +107,8 @@ func (a *api) tgMessageExecute(ctx context.Context, l store.TelegramLink, act tg
 	}
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", act.A, "type", rec.Type, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "maquina.recado", act.A, messageAudit(rec.ID, act.Note)+" · "+tgViaTelegram)
-	a.tgWatchJob(ctx, l, act.A, rec.ID)
-	return fmt.Sprintf("Recado mandado por %s: job %d. Aviso aqui quando aparecer na tela.", l.Username, rec.ID)
+	return fmt.Sprintf("Recado mandado por %s: job %d. %s", l.Username, rec.ID,
+		a.tgWatchJob(ctx, l, act.A, rec.ID, "Aviso aqui quando aparecer na tela."))
 }
 
 // tgActionButton: um botão que pede algo desta máquina.

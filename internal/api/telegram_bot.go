@@ -99,6 +99,9 @@ type tgState struct {
 	tokens    map[string]tgAction
 	waits     map[int64]tgWait // pelo ID do Telegram
 	codes     map[int64]tgCodeTries
+	// sent: o que saiu e o banco ainda não guardou. held: o mesmo, dos resultados e do "avise quando
+	// ligar", que o banco guarda apagando o pedido.
+	sent, held alerts.Unsaved
 }
 
 func (a *api) tgStateNow() *tgState {
@@ -751,7 +754,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("Nada esperando o código (a mensagem foi apagada). Use /pendencias."), nil)
 		return
 	}
-	// again: o erro foi no código, não na ação. Ela continua esperando (com o texto já escrito), se a
+	// again: o erro foi no código (ou no banco), não na ação. Ela continua esperando (com o texto já escrito), se a
 	// pessoa não começou outra; quem limita as tentativas é a trava dos cinco erros.
 	again := func(what string, hint telegram.HTML) {
 		w.Expires = now.Add(tgOTPWait)
@@ -763,8 +766,13 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn(what)+"\n<i>"+hint+"</i>"), nil)
 	}
 	l, refusal, err := a.tgAccount(ctx, id)
-	if err != nil || refusal != "" {
-		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+	if err != nil {
+		a.logger.Error("Telegram: conferir a conta vinculada", "error", err)
+		again("Não deu para conferir a conta agora. "+tgNothing(w.Action)+"; envie o código de novo em instantes.", "/cancelar desiste.")
+		return
+	}
+	if refusal != "" {
+		a.tgRefuse(ctx, c, m.Chat.ID, refusal, nil)
 		return
 	}
 	if !tgMay(l.Role, w.Action) { // o perfil mudou no meio
@@ -802,7 +810,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 	switch {
 	case err != nil:
 		a.logger.Error("Telegram: gravar o passo do autenticador", "error", err)
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn("Erro ao conferir; nada mudou. Tente de novo.")), nil)
+		again("Não deu para conferir o código agora. "+tgNothing(w.Action)+"; espere o próximo (até 30 s) e envie.", "/cancelar desiste.")
 		return
 	case !fresh:
 		again("Este código já foi usado. Espere o próximo (até 30 s) e envie.", telegram.Fmt("%s. /cancelar desiste.", tgNothing(w.Action)))
@@ -885,8 +893,7 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 			"username", l.Username, "via", "telegram")
 		a.auditTelegram(ctx, l.Username, l.Source, "autoatendimento.aprovar", q.MachineID,
 			fmt.Sprintf("pedido %d · job %d · %s %s · %s · de %s · %s", q.ID, res.Job.ID, q.AppID, q.Version, q.Action, q.Account, tgViaTelegram))
-		a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID)
-		return fmt.Sprintf("Aprovado por %s: job %d criado. Aviso aqui quando terminar.", l.Username, res.Job.ID)
+		return fmt.Sprintf("Aprovado por %s: job %d criado. ", l.Username, res.Job.ID) + a.tgWatchJob(ctx, l, q.MachineID, res.Job.ID, "Aviso aqui quando terminar.")
 	}
 	if act.Kind == tgTermAsk {
 		return a.tgTermAskExecute(ctx, l, act)
@@ -1181,7 +1188,7 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 	for i, x := range all {
 		keys[i] = x.key
 	}
-	sent, err := a.store.NotificationsSent(ctx, keys)
+	sent, err := a.tgStateNow().sent.Sent(ctx, a.store, keys)
 	if err != nil {
 		return err
 	}
@@ -1215,5 +1222,5 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 	for i, x := range fresh {
 		fk[i] = x.key
 	}
-	return a.store.MarkNotificationsSent(ctx, fk, now)
+	return a.tgStateNow().sent.Mark(ctx, a.store, fk, now)
 }

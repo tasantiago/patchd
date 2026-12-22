@@ -355,7 +355,7 @@ func (a *api) tgHelpClusters(ctx context.Context, c *telegram.Client, chat strin
 	buildings := buildingsByPlace(where)
 	for _, g := range a.helpClusters(list, where) {
 		key := fmt.Sprintf("telegram:parecidos:%s|%s|%s-%d", g.Category, g.Place, now.UTC().Format("2006-01-02"), now.UTC().Hour()/4)
-		sent, err := a.store.NotificationsSent(ctx, []string{key})
+		sent, err := a.tgStateNow().sent.Sent(ctx, a.store, []string{key})
 		if err != nil {
 			return err
 		}
@@ -375,7 +375,7 @@ func (a *api) tgHelpClusters(ctx context.Context, c *telegram.Client, chat strin
 		if err := a.tgChannelSend(ctx, c, chat, text, kb, false); err != nil {
 			return err
 		}
-		if err := a.store.MarkNotificationsSent(ctx, []string{key}, now); err != nil {
+		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{key}, now); err != nil {
 			return err
 		}
 	}

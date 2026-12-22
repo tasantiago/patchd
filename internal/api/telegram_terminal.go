@@ -138,9 +138,9 @@ func (a *api) tgTermAskExecute(ctx context.Context, l store.TelegramLink, act tg
 		a.logger.Error("Telegram: gravar o pedido do terminal", "error", err, "job_id", rec.ID)
 		return "Erro ao gravar o pedido; nada foi pedido. Tente de novo."
 	}
-	a.tgWatchJob(ctx, l, id, rec.ID)
+	promise := a.tgWatchJob(ctx, l, id, rec.ID, "Aviso aqui.")
 	a.logger.Warn("terminal pelo Telegram: pedido", "job_id", rec.ID, "machine_id", id, "username", l.Username, "motivo", reason)
-	return fmt.Sprintf("Pedido enviado (job %d). A pergunta aparece na tela de quem está na máquina, que tem 1 minuto para responder. Aviso aqui.", rec.ID)
+	return fmt.Sprintf("Pedido enviado (job %d). A pergunta aparece na tela de quem está na máquina, que tem 1 minuto para responder. %s", rec.ID, promise)
 }
 
 // terminalAskSettle grava a resposta do pedido quando o job termina (pelo resultado do
@@ -269,10 +269,10 @@ func (a *api) tgTermCommand(ctx context.Context, c *telegram.Client, m telegram.
 		reply("Erro ao registrar o comando; nada foi enviado. Tente de novo.")
 		return
 	}
-	a.tgWatchJob(ctx, l, t.MachineID, rec.ID)
+	promise := a.tgWatchJob(ctx, l, t.MachineID, rec.ID, "A saída vem aqui.")
 	a.logger.Warn("terminal pelo Telegram: comando enviado", "machine_id", t.MachineID, "username", l.Username, "shell", shell,
 		"job_id", rec.ID, "comando", p.Command)
-	a.tgSend(ctx, c, m.Chat.ID, telegram.Fmt("▶️ <b>Job %d</b> enviado (%s, até %d s). A saída vem aqui.", rec.ID, shellLabel(shell), p.TimeoutSec), nil)
+	a.tgSend(ctx, c, m.Chat.ID, telegram.Fmt("▶️ <b>Job %d</b> enviado (%s, até %d s). %s", rec.ID, shellLabel(shell), p.TimeoutSec, promise), nil)
 }
 
 // tgTermEnd: /fim encerra o terminal aberto deste Telegram.

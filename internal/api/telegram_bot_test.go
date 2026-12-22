@@ -160,7 +160,9 @@ func tgTem(cs []tgChamada, metodo string) bool {
 }
 
 // autenticadorDeTeste cadastra o autenticador da conta (selado como o painel grava) e devolve o segredo.
-func autenticadorDeTeste(t *testing.T, st *store.Memory, chave []byte, source, user string) []byte {
+func autenticadorDeTeste(t *testing.T, st interface {
+	SetTelegramTOTP(ctx context.Context, source, username string, box []byte, step int64, now time.Time) error
+}, chave []byte, source, user string) []byte {
 	t.Helper()
 	segredo := totp.NewSecret()
 	box, err := api.SealTOTP(chave, source, user, segredo)
