@@ -41,6 +41,12 @@ func TestPedidosParecidos(t *testing.T) {
 		poe("suspeito", fmt.Sprint(i), fmt.Sprint(i), time.Minute)
 	}
 	conta("internet@[1 2 3 5 6 7 8] suspeito@[10 12 14 16 18 20] internet@A[1 2 3 5] ")
+	// Por telefone e sem a conta, vale o nome de quem ligou.
+	l = nil
+	for _, n := range []string{"Ana", "Bia", "Bia", "Caio"} {
+		l = append(l, Ticket{ID: int64(len(l) + 1), Category: "internet", MachineID: "A", Person: n, OpenedBy: "dora", CreatedAt: agora})
+	}
+	conta("internet@A[1 2 3 4] ")
 	// Em três lugares ao mesmo tempo, o problema é geral: um quadro no lugar de um por prédio.
 	l = nil
 	for i := range 6 {

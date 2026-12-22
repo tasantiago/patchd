@@ -297,6 +297,8 @@ type clusterView struct {
 	Href string // o formulário do aviso, já preenchido
 	IDs  []int64
 	More int // pedidos além dos mostrados
+	// Batch: responder a todos de uma vez.
+	Batch string
 }
 
 // clusterShown: quantos pedidos o quadro cita.
@@ -341,7 +343,7 @@ func clusterViews(cs []helpdesk.Cluster, where map[string]equip) []clusterView {
 			u.Set("predio", b)
 		}
 		shown := min(len(c.IDs), clusterShown)
-		out = append(out, clusterView{Text: clusterText(c), Href: "/painel/avisos?" + u.Encode(), IDs: c.IDs[:shown], More: len(c.IDs) - shown})
+		out = append(out, clusterView{Text: clusterText(c), Href: "/painel/avisos?" + u.Encode(), IDs: c.IDs[:shown], More: len(c.IDs) - shown, Batch: batchHref(c.IDs)})
 	}
 	return out
 }

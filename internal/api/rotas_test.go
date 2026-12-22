@@ -74,6 +74,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/desaparecidos/{id}/encerrar": "quem recebe de volta encerra, dizendo o que aconteceu",
 	"POST /painel/maquinas/{id}/buscar":        "a busca que o agente já faz sozinho",
 	"POST /painel/maquinas/{id}/ligar":         "o pacote que liga a máquina",
+	"POST /painel/atendimento/lote":            "o mesmo que responder, resolver ou anotar em cada pedido",
 	"POST /painel/atendimento/novo":            "abre o pedido de quem ligou, em nome de quem atendeu",
 	"POST /painel/atendimento/{id}/acao":       "o próprio trabalho do atendimento",
 	"POST /painel/alertas/{id}/reconhecer":     "diz que alguém viu; não fecha",

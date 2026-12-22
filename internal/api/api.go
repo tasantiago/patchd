@@ -613,6 +613,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
 	mux.Handle("GET /painel/atendimento/novo", a.supportAction(a.phonePage))                  // docs/pedir-ajuda.md
 	mux.Handle("POST /painel/atendimento/novo", a.sameOrigin(a.supportAction(a.phoneAction))) // idem
+	mux.Handle("GET /painel/atendimento/lote", a.supportAction(a.batchPage))                  // idem
+	mux.Handle("POST /painel/atendimento/lote", a.sameOrigin(a.supportAction(a.batchAction))) // idem
 	mux.Handle("GET /painel/atendimento/numeros", a.panelPage(a.helpNumbersPage))
 	mux.Handle("GET /painel/atendimento/numeros.csv", a.panelPage(a.helpNumbersCSV))
 	mux.Handle("GET /painel/atendimento/impressoras", a.panelPage(a.printersPage))

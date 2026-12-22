@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **Uma resposta para vários:** a pane que gerou vinte pedidos se responde e se resolve de uma vez, com o nome de cada pessoa
+  no texto e o histórico em cada pedido.
 - **Lentidão e quedas:** uma página nova diz quanto cada computador demora para ligar e o que atrasa, quais programas fecham
   sozinhos no parque e se o defeito é de uma versão só, e quais computadores dão tela azul. O diagnóstico traz o mesmo.
 - **Pedir ajuda:** a pessoa abre o pedido na Central (ou no terminal, no Linux). Chega com o computador, o
@@ -233,7 +235,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #134 | Segundo fator no login do painel |
 | #135 | Senha do administrador local, uma por computador |
 | #136 | Pedido por telefone |
-| #137 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho; e este relatório |
+| #137 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho |
+| #138 | Uma resposta para vários pedidos; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

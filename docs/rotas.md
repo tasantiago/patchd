@@ -156,13 +156,14 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (15)
+## Atendimento (ação) (16)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
 | Método | Caminho |
 |---|---|
 | POST | `/painel/alertas/{id}/reconhecer` |
+| POST | `/painel/atendimento/lote` |
 | POST | `/painel/atendimento/novo` |
 | POST | `/painel/atendimento/{id}/acao` |
 | POST | `/painel/desaparecidos/{id}/encerrar` |
@@ -178,12 +179,13 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (2)
+## Atendimento (leitura) (3)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
 | Método | Caminho |
 |---|---|
+| GET | `/painel/atendimento/lote` |
 | GET | `/painel/atendimento/novo` |
 | GET | `/painel/atendimento/{id}/foto/{foto}` |
 
