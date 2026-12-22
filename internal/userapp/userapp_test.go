@@ -28,6 +28,20 @@ type canal struct {
 	pedido  localapi.Response
 	err     error
 	pedidos []localapi.Request
+	lidas   int // quantas vezes a loja foi lida
+}
+
+// esperaLer espera o ícone ler a loja mais duas vezes: a mudança seguinte é vista como mudança, por mais
+// ocupada que a máquina esteja.
+func (c *canal) esperaLer(t *testing.T) {
+	t.Helper()
+	conta := func() int {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.lidas
+	}
+	ate := conta() + 2
+	esperaAte(t, func() bool { return conta() >= ate })
 }
 
 func (c *canal) call(_ context.Context, r localapi.Request) (localapi.Response, error) {
@@ -40,6 +54,7 @@ func (c *canal) call(_ context.Context, r localapi.Request) (localapi.Response, 
 		c.pedidos = append(c.pedidos, r)
 		return c.pedido, nil
 	}
+	c.lidas++
 	resp := c.loja // cópia: o teste muda a loja enquanto o app lê
 	if resp.Catalog != nil {
 		cat := *resp.Catalog
@@ -293,7 +308,7 @@ func TestAvisoDePedidoConcluido(t *testing.T) {
 	}
 	setReq("pendente")
 	post(a, a.base()+"pedir", url.Values{"app": {"vscode"}, "action": {"instalar"}}, "http://127.0.0.1:5555")
-	time.Sleep(30 * time.Millisecond) // conferências rápidas enquanto o pedido está na fila
+	c.esperaLer(t) // conferências rápidas enquanto o pedido está na fila
 	setReq("concluido")
 	select {
 	case n := <-out:
@@ -451,7 +466,7 @@ func TestAvisoDaDecisaoDaTI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.Watch(ctx, time.Millisecond, time.Hour, out)
-	time.Sleep(30 * time.Millisecond)
+	c.esperaLer(t)
 	c.mu.Lock() // o 3 foi recusado; o 4 virou job (aprovado)
 	c.loja.Catalog.Requests = []protocol.SelfServiceJob{{Request: 3, Name: "Visual Studio Code", Version: "1.0", State: "recusado pela TI", Detail: "motivo: fora do setor"},
 		{ID: 90, Name: "LibreOffice", Version: "1.0", State: "pendente"}}
