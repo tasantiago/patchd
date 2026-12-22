@@ -10,7 +10,7 @@ import (
 )
 
 // help manda o pedido de ajuda (OpHelp), a resposta de quem pediu (OpHelpReply) ou o encerramento
-// (OpHelpClose), ou pede uma correção liberada (OpHelpFix), com a conta do token de quem chamou.
+// (OpHelpClose; com Name, o que achou do atendimento), ou pede uma correção liberada (OpHelpFix), com a conta do token de quem chamou.
 func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUser, req Request) Response {
 	backend, ok := s.Backend.(HelpBackend)
 	if !ok {
@@ -40,7 +40,7 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 			return fail(CodeInvalid, err.Error())
 		}
 	default:
-		if req.ID <= 0 {
+		if req.ID <= 0 || req.Name != "" && req.Name != protocol.HelpGood && req.Name != protocol.HelpBad {
 			return fail(CodeInvalid, "pedido inválido")
 		}
 	}
@@ -60,7 +60,7 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 	case OpHelpFix:
 		res, err = backend.SelfServiceHelpFix(ctx, fix)
 	default:
-		res, err = backend.SelfServiceHelpClose(ctx, protocol.SelfServiceHelpClose{SelfServiceUser: u, ID: req.ID})
+		res, err = backend.SelfServiceHelpClose(ctx, protocol.SelfServiceHelpClose{SelfServiceUser: u, ID: req.ID, Rating: req.Name, Text: protocol.CleanText(req.Detail)})
 	}
 	var re *agent.RejectedError
 	switch {

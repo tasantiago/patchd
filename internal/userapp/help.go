@@ -80,6 +80,7 @@ type helpItem struct {
 	Waiting                    bool        // ninguém da TI pegou ainda
 	Maybe                      []guideLink // guias que combinam com o pedido que ninguém pegou ainda
 	CanPhoto, CanShoot         bool        // mandar foto da tela; fotografar daqui (Windows)
+	CanRate                    bool        // dizer o que achou do atendimento
 }
 
 type helpLine struct {
@@ -104,7 +105,7 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact, Fixes: st.Fixes, Fixing: helpFixingOf(st.Fixing)}
 	for _, t := range st.Tickets {
 		it := helpItem{ID: t.ID, Category: protocol.HelpCategoryLabel(t.Category), Text: t.Text, When: t.CreatedAt.In(a.loc()).Format("02/01 15:04"), Response: t.Reply,
-			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText, CanPhoto: t.CanPhoto, CanShoot: a.Capture != nil,
+			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText, CanPhoto: t.CanPhoto, CanRate: t.CanRate, CanShoot: a.Capture != nil,
 			Subject: t.Category, Waiting: t.State == protocol.HelpNew}
 		for _, l := range t.Talk {
 			it.Talk = append(it.Talk, helpLine{By: l.By, When: l.At.In(a.loc()).Format("02/01 15:04"), Text: l.Text})
@@ -189,7 +190,7 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	back := func(f flash, ok bool) {
 		a.mu.Lock()
 		a.flash, a.helpDraft = &f, nil
-		if !ok && sub != "ajuda-encerrar" {
+		if !ok && sub != "ajuda-encerrar" && sub != "ajuda-avaliar" {
 			a.helpDraft = &helpDraft{Reply: id, Category: h.Category, Text: clip(h.Text, protocol.MaxHelpText), Contact: clip(h.Contact, protocol.MaxHelpContact)}
 		}
 		a.mu.Unlock()
@@ -200,6 +201,8 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	switch sub {
 	case "ajuda-encerrar":
 		req, want = localapi.Request{Op: localapi.OpHelpClose, ID: id}, protocol.SelfServiceHelpCancelled
+	case "ajuda-avaliar":
+		req, want = localapi.Request{Op: localapi.OpHelpClose, ID: id, Name: r.PostForm.Get("nota"), Detail: h.Text}, protocol.SelfServiceHelpRated
 	case "ajuda-responder":
 		if protocol.CheckSuggestionText(h.Text, protocol.MinHelpAnswer, protocol.MaxHelpText, true) != nil {
 			back(flash{"erro", "Escreva a mensagem (de 2 a 1000 letras)."}, false)
@@ -321,4 +324,5 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 {{if .Maybe}}<div class="talvez">Enquanto a TI não responde, talvez ajude: {{range $i, $g := .Maybe}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</div>{{end}}
 {{if .CanPhoto}}<details class="responder"><summary>Mostrar a tela à TI</summary>{{if .CanShoot}}<form method="post" action="ajuda-foto"><input type="hidden" name="id" value="{{.ID}}"><p class="nota">Clique e abra a janela com o problema: a foto sai em 8 segundos, da tela em que estiver o mouse. Você confere antes de mandar.</p><button type="submit" name="acao" value="tela">Fotografar a tela em 8 segundos</button></form>{{end}}
 <form method="post" action="ajuda-foto" enctype="multipart/form-data"><input type="hidden" name="id" value="{{.ID}}"><label>{{if .CanShoot}}Ou escolha{{else}}Escolha{{end}} uma imagem do computador (PNG ou JPEG)<input type="file" name="arquivo" accept="image/png,image/jpeg" required></label><button class="sec" type="submit" name="acao" value="arquivo">Usar esta imagem</button></form></details>{{end}}
-{{if .Open}}<form method="post" action="ajuda-encerrar"><input type="hidden" name="id" value="{{.ID}}"><button class="sec" type="submit">Já resolveu, pode encerrar</button></form>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}`
+{{if .Open}}<form method="post" action="ajuda-encerrar"><input type="hidden" name="id" value="{{.ID}}"><button class="sec" type="submit">Já resolveu, pode encerrar</button></form>{{end}}
+{{if .CanRate}}<form method="post" action="ajuda-avaliar" class="avaliar"><input type="hidden" name="id" value="{{.ID}}"><p><b>Como foi o atendimento?</b></p><input type="text" name="texto" maxlength="{{.MaxText}}" placeholder="quer dizer algo? (opcional)" aria-label="comentário sobre o atendimento"><p><button type="submit" name="nota" value="bom">👍 Bom</button> <button class="sec" type="submit" name="nota" value="ruim">👎 Podia ser melhor</button></p></form>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}`

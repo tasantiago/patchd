@@ -28,7 +28,7 @@ func TestAjudaPelaLinhaDeComando(t *testing.T) {
 		rc := run(append([]string{"selfservice"}, args...), func(string) (string, bool) { return "", false }, &out, &errb)
 		return rc, out.String(), errb.String()
 	}
-	for _, args := range [][]string{{"help", "-subject", "internet"}, {"help", "-detail", "x"}, {"help-reply", "-id", "2"}, {"help-reply", "-detail", "oi"}, {"help-close"}, {"help-close", "-id", "-3"}, {"notices", "sobra"}} {
+	for _, args := range [][]string{{"help", "-subject", "internet"}, {"help", "-detail", "x"}, {"help-reply", "-id", "2"}, {"help-reply", "-detail", "oi"}, {"help-close"}, {"help-close", "-id", "-3"}, {"help-rate", "-id", "3"}, {"help-rate", "-id", "3", "-rating", "10"}, {"notices", "sobra"}} {
 		if rc, _, errs := roda(args...); rc != exitConfig || errs == "" {
 			t.Errorf("%q: %d %q", args, rc, errs)
 		}
@@ -53,6 +53,9 @@ func TestAjudaPelaLinhaDeComando(t *testing.T) {
 		t.Errorf("corrigir: %d %+v", rc, got)
 	}
 	resp.Result.Status = protocol.SelfServiceHelpCancelled
+	if roda("help-rate", "-id", "7", "-rating", "bom", "-detail", "valeu"); got.Op != localapi.OpHelpClose || got.ID != 7 || got.Name != "bom" || got.Detail != "valeu" {
+		t.Errorf("avaliar: %+v", got)
+	}
 	if rc, _, _ := roda("help-close", "-id", "7"); rc != 0 || got.Op != localapi.OpHelpClose || got.ID != 7 {
 		t.Errorf("encerrar: %d %+v", rc, got)
 	}

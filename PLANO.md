@@ -382,6 +382,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F5 | Administrador por tempo limitado: do pedido de ajuda, um clique; o direito sai sozinho na hora marcada (docs/admin-temporario.md) | **feito** |
 | F14 | O CI testava uma lista de pacotes escrita à mão: cerca de 80 nunca rodavam no Windows nem no macOS. Agora rodam todos | **feito** |
 | F15 | "Ontem funcionava": o pedido mostra o que mudou no computador nos três dias antes, com o que a pessoa citou na frente (docs/pedir-ajuda.md) | **feito** |
+| F16 | "Como foi o atendimento?": um toque na Central depois de resolvido; o 👎 chega a quem atendeu, e os números dizem quantos gostaram (docs/pedir-ajuda.md) | **feito** |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
 | F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
 

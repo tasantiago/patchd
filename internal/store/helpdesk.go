@@ -28,11 +28,11 @@ type HelpFilter struct {
 	Limit     int       // 0: 200
 }
 
-const helpCols = `id, coalesce(machine_id, ''), account, person, category, body, contact, state, level, assigned, created_at, updated_at, assigned_at, closed_at, closed_by, version, opened_by, return_at`
+const helpCols = `id, coalesce(machine_id, ''), account, person, category, body, contact, state, level, assigned, created_at, updated_at, assigned_at, closed_at, closed_by, version, opened_by, return_at, rating`
 
 func scanHelp(r pgx.CollectableRow) (t helpdesk.Ticket, err error) {
 	err = r.Scan(&t.ID, &t.MachineID, &t.Account, &t.Person, &t.Category, &t.Text, &t.Contact, &t.State, &t.Level, &t.Assigned, &t.CreatedAt, &t.UpdatedAt,
-		&t.AssignedAt, &t.ClosedAt, &t.ClosedBy, &t.Version, &t.OpenedBy, &t.ReturnAt)
+		&t.AssignedAt, &t.ClosedAt, &t.ClosedBy, &t.Version, &t.OpenedBy, &t.ReturnAt, &t.Rating)
 	t.CreatedAt, t.UpdatedAt, t.AssignedAt, t.ClosedAt = t.CreatedAt.UTC(), t.UpdatedAt.UTC(), utc(t.AssignedAt), utc(t.ClosedAt)
 	return t, err
 }
@@ -165,8 +165,8 @@ func (p *Postgres) saveHelp(ctx context.Context, t helpdesk.Ticket, e helpdesk.E
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
-		UPDATE help_tickets SET state = $3, level = $4, assigned = $5, updated_at = $6, assigned_at = $7, closed_at = $8, closed_by = $9, return_at = $10, version = version + 1
-		WHERE id = $1 AND version = $2`, t.ID, t.Version, t.State, t.Level, texto.Clean(t.Assigned), t.UpdatedAt, t.AssignedAt, t.ClosedAt, texto.Clean(t.ClosedBy), t.ReturnAt)
+		UPDATE help_tickets SET state = $3, level = $4, assigned = $5, updated_at = $6, assigned_at = $7, closed_at = $8, closed_by = $9, return_at = $10, rating = $11, version = version + 1
+		WHERE id = $1 AND version = $2`, t.ID, t.Version, t.State, t.Level, texto.Clean(t.Assigned), t.UpdatedAt, t.AssignedAt, t.ClosedAt, texto.Clean(t.ClosedBy), t.ReturnAt, t.Rating)
 	if err != nil {
 		return err
 	}
@@ -269,7 +269,7 @@ func (m *Memory) SaveHelpTicket(_ context.Context, t helpdesk.Ticket, e helpdesk
 	}
 	o := &m.help.tickets[t.ID-1]
 	o.State, o.Level, o.Assigned, o.UpdatedAt, o.AssignedAt, o.ClosedAt, o.ClosedBy = t.State, t.Level, t.Assigned, t.UpdatedAt.UTC(), utc(t.AssignedAt), utc(t.ClosedAt), t.ClosedBy
-	o.ReturnAt = utc(t.ReturnAt)
+	o.ReturnAt, o.Rating = utc(t.ReturnAt), t.Rating
 	o.Version++
 	e.TicketID = t.ID
 	m.addHelpEvent(e)
