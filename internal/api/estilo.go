@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/ui"
 )
 
@@ -20,7 +21,7 @@ import (
 // versão nova do servidor muda o endereço.
 
 // panelCSS: o tema (layout das aplicações, theme.go) e o que antes ficava em cada tela.
-var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + neighborsCSS + telegramCSS + diagCSS + labelsCSS + postureCSS + timelineCSS
+var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + neighborsCSS + telegramCSS + diagCSS + labelsCSS + ui.AskCSS(protocol.HelpAskCategories()) + postureCSS + timelineCSS
 
 // cssVersion: os primeiros 16 hexadecimais do SHA-256 do CSS.
 var cssVersion = func() string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -24,12 +25,29 @@ var IcAjuda = ui.Icon(`<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"
 
 type helpDraft struct {
 	Category, Text, Contact string
-	Reply                   int64 // o texto é a resposta deste pedido, não um pedido novo
+	Reply                   int64    // o texto é a resposta deste pedido, não um pedido novo
+	Answers                 []string // as respostas às perguntas do assunto
 }
 
 type helpOption struct {
 	ID, Label string
 	Selected  bool
+	Asks      []helpAsk
+}
+
+// helpAsk: uma pergunta do assunto, no formulário.
+type helpAsk struct{ Field, Ask, Value string }
+
+// helpAskField: o campo da resposta. O assunto vai no nome: ao trocar de assunto, a resposta do outro
+// não acompanha.
+func helpAskField(category string, i int) string { return "resp-" + category + "-" + strconv.Itoa(i) }
+
+func helpAnswers(form url.Values, category string) []string {
+	var out []string
+	for i := range protocol.HelpAsks(category) {
+		out = append(out, clip(strings.TrimSpace(form.Get(helpAskField(category, i))), protocol.MaxHelpAsk))
+	}
+	return out
 }
 
 // helpPage: a aba.
@@ -42,6 +60,7 @@ type helpPage struct {
 	Full       bool // já tem pedidos abertos demais
 	MaxText    int
 	MaxContact int
+	MaxAsk     int
 	Fixes      []protocol.SelfServiceFixOption // o que dá para tentar antes de pedir
 	Fixing     *helpFixing                     // a última tentativa
 	Guides     string                          // o endereço da aba Como fazer; vazio: não há guias
@@ -102,7 +121,7 @@ func helpLabel(v protocol.SelfServiceHelpView) (label, class string) {
 }
 
 func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *helpPage {
-	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact, Fixes: st.Fixes, Fixing: helpFixingOf(st.Fixing)}
+	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact, MaxAsk: protocol.MaxHelpAsk, Fixes: st.Fixes, Fixing: helpFixingOf(st.Fixing)}
 	for _, t := range st.Tickets {
 		it := helpItem{ID: t.ID, Category: protocol.HelpCategoryLabel(t.Category), Text: t.Text, When: t.CreatedAt.In(a.loc()).Format("02/01 15:04"), Response: t.Reply,
 			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText, CanPhoto: t.CanPhoto, CanRate: t.CanRate, CanShoot: a.Capture != nil,
@@ -123,7 +142,15 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 	}
 	p.Full = len(p.Open) >= protocol.MaxOpenHelp
 	for _, c := range protocol.HelpCategories {
-		p.Options = append(p.Options, helpOption{ID: c.ID, Label: c.Label, Selected: draft != nil && draft.Reply == 0 && draft.Category == c.ID})
+		o := helpOption{ID: c.ID, Label: c.Label, Selected: draft != nil && draft.Reply == 0 && draft.Category == c.ID}
+		for i, q := range protocol.HelpAsks(c.ID) {
+			k := helpAsk{Field: helpAskField(c.ID, i), Ask: q.Ask}
+			if o.Selected && i < len(draft.Answers) {
+				k.Value = draft.Answers[i]
+			}
+			o.Asks = append(o.Asks, k)
+		}
+		p.Options = append(p.Options, o)
 	}
 	if draft != nil && draft.Reply == 0 {
 		p.Text, p.Contact = draft.Text, draft.Contact
@@ -179,6 +206,7 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	}
 	h := protocol.SelfServiceHelp{Category: r.PostForm.Get("assunto"), Text: r.PostForm.Get("texto"), Contact: r.PostForm.Get("contato")}
 	h.Clean()
+	answers := helpAnswers(r.PostForm, h.Category)
 	var id int64
 	if sub != "ajuda" {
 		var err error
@@ -191,7 +219,7 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 		a.mu.Lock()
 		a.flash, a.helpDraft = &f, nil
 		if !ok && sub != "ajuda-encerrar" && sub != "ajuda-avaliar" {
-			a.helpDraft = &helpDraft{Reply: id, Category: h.Category, Text: clip(h.Text, protocol.MaxHelpText), Contact: clip(h.Contact, protocol.MaxHelpContact)}
+			a.helpDraft = &helpDraft{Reply: id, Category: h.Category, Text: clip(h.Text, protocol.MaxHelpText), Contact: clip(h.Contact, protocol.MaxHelpContact), Answers: answers}
 		}
 		a.mu.Unlock()
 		http.Redirect(w, r, a.base()+"?aba="+tabHelp, http.StatusSeeOther)
@@ -212,6 +240,11 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	default:
 		if protocol.CheckSuggestionText(h.Text, protocol.MinHelpText, protocol.MaxHelpText, true) != nil {
 			back(flash{"erro", "Conte o que está acontecendo (de 5 a 1000 letras)."}, false)
+			return
+		}
+		req.Detail = protocol.WithHelpAnswers(h.Category, h.Text, answers)
+		if protocol.CheckSuggestionText(req.Detail, protocol.MinHelpText, protocol.MaxHelpText, true) != nil {
+			back(flash{"erro", "Com as respostas, o texto passou de 1000 letras. Encurte um pouco."}, false)
 			return
 		}
 	}
@@ -310,6 +343,7 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 {{if .Full}}<p class="vazio">Você já tem pedidos abertos demais. Espere a resposta da equipe de TI, ou encerre um deles.</p>
 {{else}}{{if .Guides}}<p class="nota">Antes, vale olhar <a href="{{.Guides}}">Como fazer</a>: a resposta pode já estar lá.</p>{{end}}<p class="nota">Não precisa dizer o nome do computador nem a versão de nada: a equipe já recebe isso junto.</p>
 <form method="post" action="{{$.Base}}ajuda"><label for="aj-assunto">Sobre o que é</label><select id="aj-assunto" name="assunto" required><option value="">escolha</option>{{range .Options}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{range .Options}}{{if .Asks}}<div class="perg perg-{{.ID}}">{{range .Asks}}<label for="{{.Field}}">{{.Ask}} <span class="opc">(se souber)</span></label><input id="{{.Field}}" type="text" name="{{.Field}}" value="{{.Value}}" maxlength="{{$.Help.MaxAsk}}" autocomplete="off">{{end}}</div>{{end}}{{end}}
 <label for="aj-texto">O que está acontecendo</label><textarea id="aj-texto" name="texto" rows="5" minlength="5" maxlength="{{.MaxText}}" required placeholder="Ex.: desde hoje cedo a impressora do corredor não imprime; aparece “erro” na fila">{{.Text}}</textarea>
 <label for="aj-contato">Como falar com você <span class="opc">(opcional)</span></label><input id="aj-contato" type="text" name="contato" value="{{.Contact}}" maxlength="{{.MaxContact}}" autocomplete="off" placeholder="Ex.: ramal 1234, até as 17h">
 <p class="nota">Nunca escreva sua senha aqui. A equipe de TI não pede senha.</p>

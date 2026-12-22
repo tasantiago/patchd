@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **As perguntas certas:** quem escolhe *Impressora* na Central já responde qual é e se outra pessoa consegue imprimir. O pedido chega
+  completo, sem a primeira ida e volta. No pedido por telefone, quem atende vê o que perguntar.
 - **Etiqueta com QR para colar no computador:** a pessoa lê o nome ao telefone, e quem vai até a mesa aponta a câmera do celular e
   cai na página dele. No Inventário, filtre um prédio e clique em *Etiquetas*: 24 por folha, na ordem das salas.
 - **O link do aviso abre no lugar certo:** antes, quem não estava com a sessão aberta entrava e caía na página inicial. Agora
@@ -269,7 +271,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #143 | O pedido mostra o que mudou no computador pouco antes |
 | #144 | "Como foi o atendimento?", na Central |
 | #145 | Depois de entrar, volta ao lugar; o texto não enviado não se perde |
-| #146 | Etiqueta com QR do computador; e este relatório |
+| #146 | Etiqueta com QR do computador |
+| #147 | As perguntas certas para cada assunto; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

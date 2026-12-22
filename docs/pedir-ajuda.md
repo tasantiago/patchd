@@ -111,6 +111,22 @@ A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, 
 chegaram na hora, os outros que ninguém assumiu, os que a pessoa respondeu, o resto e, no fim, os que têm retorno
 marcado para depois; em cada grupo, o mais antigo na frente.
 
+### As perguntas certas
+
+Boa parte da primeira resposta da TI é uma pergunta: *qual impressora? que mensagem aparece?* Ao escolher o
+assunto, a Central mostra duas ou três perguntas curtas, só daquele assunto e todas opcionais. As respostas
+entram no texto do pedido, uma por linha:
+
+```
+Desde cedo não sai nada
+Impressora: a do corredor do 2º andar
+Outra pessoa imprime: sim
+```
+
+No **pedido por telefone**, a página mostra as mesmas perguntas para quem atende fazer na ligação.
+
+Não há nada para ligar. Na linha de comando e com um agente anterior, o pedido é como antes.
+
 ## Combinar um retorno
 
 *"Ligo amanhã às 9h."* No pedido, **Combinar um retorno** guarda isso no lugar da memória de quem atende: em 30
