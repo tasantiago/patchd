@@ -421,6 +421,7 @@ type api struct {
 	places      placeCache                           // o prédio de cada máquina (notices.go)
 	tower       tower                                // a queda em massa (outages.go)
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
+	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
 	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)

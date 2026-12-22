@@ -301,8 +301,12 @@ func (a *api) mergedHistoryReport(w http.ResponseWriter, r *http.Request, s pane
 		return
 	}
 	data, err := a.store.MachineReportByID(r.Context(), origin, kind, n)
-	if err != nil {
+	if errors.Is(err, store.ErrNoMachine) {
 		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "ler o registro do histórico", err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

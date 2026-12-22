@@ -344,7 +344,7 @@ func (a *api) terminalCommandAction(w http.ResponseWriter, r *http.Request, s pa
 }
 
 // terminalJobFinished grava, no registro do terminal, o resultado que o agente mandou.
-func (a *api) terminalJobFinished(ctx context.Context, job store.JobRow, res protocol.JobResult) {
+func (a *api) terminalJobFinished(ctx context.Context, job store.JobRow, res protocol.JobResult) error {
 	out := res.Output
 	truncated := strings.Contains(res.Detail, "saída cortada")
 	if len(out) > jobs.MaxCommandOutput { // um agente que mandou mais que o combinado
@@ -354,9 +354,8 @@ func (a *api) terminalJobFinished(ctx context.Context, job store.JobRow, res pro
 	if res.Status == protocol.JobResultRejected {
 		note = "recusado pelo agente: " + res.Detail
 	}
-	if _, err := a.store.FinishTerminalCommand(ctx, job.ID, res.ExitCode, texto.Clean(out), truncated, texto.Clip(note, 500), a.now()); err != nil {
-		a.logger.Error("terminal: o resultado do comando não foi gravado", "job_id", job.ID, "error", err)
-	}
+	_, err := a.store.FinishTerminalCommand(ctx, job.ID, res.ExitCode, texto.Clean(out), truncated, texto.Clip(note, 500), a.now())
+	return err
 }
 
 // mailTerminal avisa a lista de notificações que uma sessão foi aberta (sem comandos).

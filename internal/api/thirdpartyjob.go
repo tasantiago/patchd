@@ -89,7 +89,7 @@ func (a *api) judgeThirdParty(r *http.Request, job store.JobRow, res protocol.Jo
 	}
 	ms, err := a.store.Machines(r.Context())
 	if err != nil {
-		return jobs.StateFailed, "o servidor não conseguiu ler a máquina"
+		return judgeAgain, "ler a máquina: " + err.Error()
 	}
 	var changed *protocol.MachineSummary
 	for i := range ms {
@@ -100,7 +100,10 @@ func (a *api) judgeThirdParty(r *http.Request, job store.JobRow, res protocol.Jo
 	agent := strings.TrimSpace(res.Detail)
 	unchanged := changed == nil || changed.InventoryChangedAt == nil || job.DeliveredAt == nil || !changed.InventoryChangedAt.After(*job.DeliveredAt)
 	inv, found, err := a.store.LatestInventory(r.Context(), job.MachineID)
-	if err != nil || !found {
+	if err != nil {
+		return judgeAgain, "ler o inventário novo: " + err.Error()
+	}
+	if !found {
 		if unchanged {
 			return jobs.StateFailed, "o agente informou sucesso, mas o inventário não mudou depois da entrega; agente: " + agent
 		}
@@ -288,7 +291,10 @@ func (a *api) judgeUninstall(r *http.Request, job store.JobRow, res protocol.Job
 	}
 	agent := strings.TrimSpace(res.Detail)
 	inv, found, err := a.store.LatestInventory(r.Context(), job.MachineID)
-	if err != nil || !found {
+	if err != nil {
+		return judgeAgain, "ler o inventário novo: " + err.Error()
+	}
+	if !found {
 		return jobs.StateFailed, "o servidor não conseguiu ler o inventário novo; agente: " + agent
 	}
 	when := inv.CollectedAt.UTC().Format("2006-01-02 15:04:05")

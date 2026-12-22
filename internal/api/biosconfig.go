@@ -388,7 +388,10 @@ func (a *api) judgeBIOSSettings(r *http.Request, job store.JobRow, res protocol.
 		return jobs.StateDone, "agente: " + agent
 	}
 	inv, found, err := a.store.LatestInventory(r.Context(), job.MachineID)
-	if err != nil || !found || inv.Hardware == nil || inv.Hardware.Firmware == nil {
+	if err != nil {
+		return judgeAgain, "ler o inventário: " + err.Error()
+	}
+	if !found || inv.Hardware == nil || inv.Hardware.Firmware == nil {
 		return jobs.StateDone, "o servidor não conseguiu conferir no inventário; agente: " + agent
 	}
 	now := map[string]string{}

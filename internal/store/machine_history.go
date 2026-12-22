@@ -3,8 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type MachineReportRecord struct {
@@ -51,6 +54,9 @@ func (p *Postgres) MachineReportByID(ctx context.Context, id, kind string, repor
 	}
 	var data []byte
 	err := p.pool.QueryRow(ctx, "SELECT report FROM "+table+" WHERE machine_id=$1 AND id=$2", id, report).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoMachine
+	}
 	return data, err
 }
 func (m *Memory) MachineReportHistory(ctx context.Context, id, kind string, before int64) ([]MachineReportRecord, error) {
