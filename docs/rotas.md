@@ -30,7 +30,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (27)
+## Agente (28)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -55,6 +55,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | POST | `/api/v1/agent/selfservice/help` |
 | GET | `/api/v1/agent/selfservice/logo` |
 | POST | `/api/v1/agent/selfservice/notices` |
+| POST | `/api/v1/agent/selfservice/printers` |
 | POST | `/api/v1/agent/selfservice/request` |
 | POST | `/api/v1/agent/selfservice/suggest` |
 | POST | `/api/v1/agent/shield` |
@@ -64,7 +65,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (55)
+## Sessão (página) (56)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -79,6 +80,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/apple/campanhas/{id}/relatorio.csv` |
 | GET | `/painel/apple` |
 | GET | `/painel/atendimento/guias` |
+| GET | `/painel/atendimento/impressoras` |
 | GET | `/painel/atendimento/numeros.csv` |
 | GET | `/painel/atendimento/numeros` |
 | GET | `/painel/atendimento/respostas` |
@@ -197,7 +199,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (112)
+## Admin (ação) (114)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -207,6 +209,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/aposentadas/excluir` |
 | POST | `/painel/atendimento/guias/gravar` |
 | POST | `/painel/atendimento/guias/{id}/apagar` |
+| POST | `/painel/atendimento/impressoras/incluir` |
+| POST | `/painel/atendimento/impressoras/{id}/apagar` |
 | POST | `/painel/atendimento/respostas/incluir` |
 | POST | `/painel/atendimento/respostas/{id}/apagar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/aprovar` |

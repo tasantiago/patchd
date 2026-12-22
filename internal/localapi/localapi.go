@@ -46,6 +46,7 @@ const (
 	OpHelpClose             = "help_close"  // "já resolveu"
 	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
 	OpHelpPhoto             = "help_photo"  // a foto da tela que a pessoa escolheu mandar
+	OpPrinters              = "printers"    // as impressoras que a TI cadastrou
 	OpGuides                = "guides"      // os guias "Como fazer" que a TI escreveu
 	OpGuideVote             = "guide_vote"  // o guia ajudou (Action "sim") ou não ("nao")
 	OpNotices               = "notices"     // os avisos da TI que valem agora
@@ -110,6 +111,8 @@ type Response struct {
 	Shield *protocol.ShieldView `json:"shield,omitempty"`
 	// Notices: no "notices", os avisos da TI.
 	Notices []protocol.SelfServiceNotice `json:"notices,omitempty"`
+	// Printers: no "printers".
+	Printers []protocol.SelfServicePrinter `json:"printers,omitempty"`
 	// Guides: no "guides".
 	Guides []protocol.SelfServiceGuide `json:"guides,omitempty"`
 	// MyComputer: no "my_computer". Só o que é de quem chamou, e do computador.
@@ -242,6 +245,11 @@ type SuggestBackend interface {
 // NoticesBackend lê os avisos da TI.
 type NoticesBackend interface {
 	SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error)
+}
+
+// PrintersBackend é o caminho das impressoras.
+type PrintersBackend interface {
+	SelfServicePrinters(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServicePrinters, error)
 }
 
 // GuidesBackend é o caminho dos guias "Como fazer".
@@ -543,6 +551,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 			return s.backendError("avisos", err)
 		}
 		return Response{OK: true, Account: id.Account, Notices: l.Notices}
+	case OpPrinters:
+		return s.printers(ctx, id, u)
 	case OpGuides, OpGuideVote:
 		return s.guides(ctx, id, u, req)
 	case OpMyComputer:

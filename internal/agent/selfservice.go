@@ -80,6 +80,11 @@ func (a *Agent) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfService
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpPhoto(ctx, h) })
 }
 
+// SelfServicePrinters lê as impressoras que a TI cadastrou.
+func (a *Agent) SelfServicePrinters(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServicePrinters, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServicePrinters, error) { return c.SelfServicePrinters(ctx, u) })
+}
+
 // SelfServiceGuides lê os guias "Como fazer".
 func (a *Agent) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceGuides, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceGuides, error) { return c.SelfServiceGuides(ctx, u) })

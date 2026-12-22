@@ -23,6 +23,7 @@ type Memory struct {
 	diagnostics       []MachineDiagnosis         // diagnósticos do atendimento (diagnostics.go)
 	posture           memPosture                 // a segurança dos dispositivos (posture.go)
 	soft              memSoftPolicy              // programas não autorizados (softpolicy.go)
+	printers          memPrinters                // as impressoras da Central (printers.go)
 	people            []memPerson                // quem usou cada computador (machinepeople.go)
 	guides            memGuides                  // os guias Como fazer (guides.go)
 	help              memHelp                    // pedidos de ajuda (helpdesk.go)

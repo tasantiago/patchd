@@ -356,4 +356,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E44 | Como fazer: guias curtos da TI na Central, com busca; o pedido mostra o guia que combina, para a pessoa e para quem atende, e a solução de um pedido vira guia (docs/como-fazer.md) | **feito** |
 | E45 | Computador novo: a loja mostra os programas que a pessoa tinha no computador anterior e faltam neste; quem atende vê qual era (docs/computador-novo.md) | **feito** |
 | E46 | Modo escuro no painel e na Central, para quem usa o sistema assim: gerado do próprio CSS, com o contraste conferido por teste; desligado por padrão (docs/interface-painel.md) | **feito** |
+| E47 | Impressoras: a pessoa vê as do andar e do prédio dela na Central e adiciona com um clique; se o Windows recusar, o pedido de ajuda já vai escrito (docs/impressoras.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

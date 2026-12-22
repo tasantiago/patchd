@@ -35,28 +35,34 @@ const (
 	tgNoticeHours = 4 // o publicado pelo robô
 )
 
-// placeCache: o prédio de cada máquina, para os avisos de um prédio só.
+// placeCache: onde fica cada máquina, para os avisos de um prédio só e as impressoras de perto.
 type placeCache struct {
-	mu        sync.Mutex
-	at        time.Time
-	buildings map[string]string
+	mu     sync.Mutex
+	at     time.Time
+	places map[string]machineLoc
 }
 
 func (a *api) buildingOf(ctx context.Context, id string) (string, error) {
+	l, err := a.placeOfMachine(ctx, id)
+	return l.Building, err
+}
+
+// placeOfMachine: o prédio, o andar e a sala da máquina, lidos há até placesFresh.
+func (a *api) placeOfMachine(ctx context.Context, id string) (machineLoc, error) {
 	c := &a.places
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.buildings == nil || a.now().Sub(c.at) > placesFresh {
-		all, err := a.fleetEquip(ctx)
+	if c.places == nil || a.now().Sub(c.at) > placesFresh {
+		all, _, err := a.fleetLocations(ctx)
 		if err != nil {
-			return "", err
+			return machineLoc{}, err
 		}
-		c.buildings, c.at = make(map[string]string, len(all)), a.now()
+		c.places, c.at = make(map[string]machineLoc, len(all)), a.now()
 		for _, e := range all {
-			c.buildings[e.ID] = e.Asset.Building
+			c.places[e.ID] = e.Loc
 		}
 	}
-	return c.buildings[id], nil
+	return c.places[id], nil
 }
 
 // machineNotices: os avisos que valem agora para a máquina, os de problema antes.

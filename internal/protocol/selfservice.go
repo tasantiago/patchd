@@ -142,6 +142,8 @@ type SelfServiceCatalog struct {
 	// Previous: o computador que a pessoa usava antes, com o que falta neste (docs/computador-novo.md).
 	// Servidores anteriores não mandam.
 	Previous *SelfServicePrevious `json:"previous,omitempty"`
+	// Printers: quantas impressoras a Central oferece. Servidores anteriores não mandam.
+	Printers int `json:"printers,omitempty"`
 	// Guides: quantos guias "Como fazer" há (a aba só aparece com algum). Servidores anteriores não mandam.
 	Guides int `json:"guides,omitempty"`
 }

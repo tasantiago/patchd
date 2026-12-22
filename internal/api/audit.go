@@ -213,6 +213,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"desaparecido.abrir", "Computador marcado como roubado, perdido ou não localizado"},
 	{"desaparecido.encerrar", "Caso de computador desaparecido encerrado"},
 	{"ajuda.pedir", "Pedido de ajuda pela Central"},
+	{"impressora.cadastro", "Impressora da Central: incluída, alterada ou apagada"},
 	{"ajuda.guia", "Guia Como fazer: incluído, alterado ou apagado"},
 	{"ajuda.foto", "Foto da tela num pedido de ajuda: mandada ou aberta"},
 	{"ajuda.corrigir", "Correção pedida por quem usa o computador, pela Central"},

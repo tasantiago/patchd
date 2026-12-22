@@ -9,6 +9,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem usa o computador**
 - **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
   o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Impressoras:** a pessoa vê as do andar e do prédio dela e adiciona com um clique. Se o Windows recusar, o pedido de
+  ajuda já vai escrito.
 - **Modo escuro:** a Central e o painel acompanham o modo escuro do sistema de cada pessoa. Vem desligado.
 - **Computador novo:** a loja mostra os programas que a pessoa tinha no computador anterior e faltam neste. Ela instala só
   o que ainda precisa.
@@ -67,6 +69,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
 | Não atrapalhar reunião nem apresentação | Parâmetros › Atendimento | **desligado**; sugiro ligar, depois de ver num Windows em uso |
 | Modo escuro | Parâmetros › Aparência | **desligado**; olhe algumas telas antes de ligar para todos |
+| Impressoras da Central | Pedidos de ajuda › Impressoras | nenhuma; dá para colar a lista de uma planilha. Instale antes os drivers nos computadores |
 | Guias Como fazer | Pedidos de ajuda › Como fazer | nenhum; escreva os 3 ou 4 assuntos que mais se repetem e a aba aparece |
 | Foto da tela no pedido de ajuda | Parâmetros › Atendimento | ligada, junto com o Pedir ajuda |
 | Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
@@ -125,6 +128,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
 - **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
+- **Adicionar uma impressora de verdade**, com servidor de impressão e driver: o CI só confere que uma fila que não existe é recusada.
 - **Uma troca de computador de verdade:** a contagem de quem usa cada um começa quando você atualizar o servidor.
 - **A foto da tela num Windows em uso**, com um e com dois monitores.
 - **O certificado digital de uma pessoa de verdade**, em token ou no computador: o CI instala um de mentira no Windows e lê.
@@ -191,7 +195,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #126 | Mostrar a tela: a foto do erro no pedido de ajuda |
 | #127 | Como fazer: os guias da TI na Central |
 | #128 | Computador novo: a loja mostra o que a pessoa tinha no anterior |
-| #129 | Modo escuro no painel e na Central; e este relatório |
+| #129 | Modo escuro no painel e na Central |
+| #130 | Impressoras: a do meu andar, com um clique; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 
