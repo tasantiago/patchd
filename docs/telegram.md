@@ -168,6 +168,7 @@ Em Configuração › **Telegram** (o atendimento: menu da conta › **Meu Teleg
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
+/pedido X       alguém pediu ajuda a você no corredor: X é um pedaço do nome; abre o pedido por ela
 /seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)
 /ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell
