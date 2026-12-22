@@ -105,7 +105,7 @@ func wakePending(list []store.WakeRequest, now time.Time) *store.WakeRequest {
 	return wakereq.Pending(list, now)
 }
 
-func (a *api) wakeActionView(ctx context.Context, id string, hw *protocol.Hardware, st *protocol.MachineState, admin bool) (*wakeAction, error) {
+func (a *api) wakeActionView(ctx context.Context, id string, hw *protocol.Hardware, st *protocol.MachineState, support bool) (*wakeAction, error) {
 	list, err := a.store.WakeRequests(ctx, id, wakeShown)
 	if err != nil {
 		return nil, err
@@ -115,7 +115,7 @@ func (a *api) wakeActionView(ctx context.Context, id string, hw *protocol.Hardwa
 		w = hw.Wake
 	}
 	macs := wake.MACs(w, st)
-	v := &wakeAction{CanRequest: admin && a.jobKey != nil && len(macs) > 0, MACs: strings.Join(macs, ", ")}
+	v := &wakeAction{CanRequest: support && a.jobKey != nil && len(macs) > 0, MACs: strings.Join(macs, ", ")}
 	now := a.now()
 	if p := wakePending(list, now); p != nil {
 		v.Pending = "Pedido de " + a.stamp(p.RequestedAt) + " em andamento"

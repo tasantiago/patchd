@@ -78,7 +78,7 @@ quem resolve.
 | R | Admin nega o que fez | Trilha de auditoria com antes → depois, origem e ID da requisição (15.13, 19.2); terminal também (18.1) | Trilha no mesmo banco que o admin influencia: a cópia cifrada fora do host (F4, roteiro na seção 5f) |
 | I | Segredo adivinhado pelo tamanho da resposta comprimida (BREACH) | O painel comprime (gzip) só respostas de GET, de texto; as que mostram um segredo uma única vez (token de registro, senha revelada da BIOS, senha nova de usuário local) são respostas de POST e saem sem compressão. As páginas de GET não têm segredo no corpo (não há token anti-CSRF: o controle é `CrossOriginProtection`), e o cookie `SameSite=Strict` impede outro site de fazer o navegador pedir uma página autenticada para medir. Rotas do agente e pedidos com `Range` não são comprimidos (teste em `gzip_internal_test.go`) | Uma página nova de GET que mostre segredo teria de ficar fora da compressão |
 | I | Leitura vendo o que é de admin | `adminAction` em toda a Configuração; **teste da matriz (20.1)** | — |
-| E | Leitura fazendo o que é de admin | `sameOrigin(adminAction)` em toda ação; sessão de leitura recebe 403 e vira `acesso.negado` (15.13); **teste da matriz (20.1)** | — |
+| E | Leitura ou atendimento fazendo o que é de admin | `sameOrigin(adminAction)` em toda ação; o atendimento só passa nas marcadas com `supportAction`, uma lista fechada no teste ([perfis.md](perfis.md)); sessão de leitura recebe 403 e vira `acesso.negado` (15.13); **teste da matriz (20.1)** | — |
 | E | Grupo tirado continua com o perfil | Sessões da origem encerradas quando um grupo sai da lista (19.4) | — |
 
 ### 4.2 Agente ↔ servidor

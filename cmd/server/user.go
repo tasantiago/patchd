@@ -98,7 +98,7 @@ func parseUserFlags(cmd string, args []string, withRole bool, stderr io.Writer) 
 	n := fs.String("name", "", "nome do usuário: minúsculas, dígitos, . _ -, de 2 a 64 caracteres")
 	var r *string
 	if withRole {
-		r = fs.String("role", "", "perfil: admin ou leitura")
+		r = fs.String("role", "", "perfil: admin, atendimento ou leitura")
 	}
 	if err := fs.Parse(args); err != nil {
 		return "", "", false
@@ -111,7 +111,7 @@ func parseUserFlags(cmd string, args []string, withRole bool, stderr io.Writer) 
 	if withRole {
 		role = *r
 		if !panel.ValidRole(role) {
-			fmt.Fprintf(stderr, "patchd-server: -role deve ser %s ou %s\n", panel.RoleAdmin, panel.RoleRead)
+			fmt.Fprintf(stderr, "patchd-server: -role deve ser %s, %s ou %s\n", panel.RoleAdmin, panel.RoleSupport, panel.RoleRead)
 			return "", "", false
 		}
 	}

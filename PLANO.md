@@ -322,5 +322,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E8 | Linha do tempo da máquina: o que mudou (programas, tarefas, reinícios, segurança, alertas, ajuda) | **feito** |
 | E9 | Robô: `/resumo`, "avise quando ligar", recado na tela do usuário (também no painel, docs/mensagem.md), menu de comandos | **feito** |
 | E10 | Canal: queda em massa por local, o que voltou ao normal, horário de silêncio, relatório da semana (docs/telegram.md) | **feito** |
-| E11 | Perfil de atendimento (N1) no painel, entre a leitura e o admin | a fazer |
+| E11 | Perfil de atendimento (N1) no painel, entre a leitura e o admin (docs/perfis.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

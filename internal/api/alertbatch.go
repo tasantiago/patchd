@@ -145,7 +145,7 @@ func (a *api) alertBatchAction(w http.ResponseWriter, r *http.Request, s panel.S
 		if len(shown) > alertBatchShown {
 			shown, v.More = shown[:alertBatchShown], len(shown)-alertBatchShown
 		}
-		v.Rows = a.alertRows(shown, names, false)
+		v.Rows = a.alertRows(shown, names, false, false)
 		a.render(w, r, http.StatusOK, "alertas-lote", v)
 		return
 	}

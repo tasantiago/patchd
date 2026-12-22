@@ -97,6 +97,10 @@ func (a *api) quickFixAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 	tab := "diagnostico"
 	if q, ok := jobs.QuickFixByID(fix); ok && q.Check != "" {
 		tab = "seguranca"
+		if s.Role != panel.RoleAdmin { // mudar a proteção do computador é decisão do administrador
+			a.forbidden(w, r, s, "correção de segurança: "+q.ID)
+			return
+		}
 	}
 	back := machinePath(id) + "?aba=" + tab
 	rec, refusal, err := a.requestQuickFix(r.Context(), id, fix, s.Username)
@@ -143,9 +147,9 @@ type quickFixView struct {
 }
 
 // quickFixView monta o quadro das correções. waiting: há uma em aberto (a página se recarrega).
-// security: as da aba Segurança; senão, as do atendimento.
-func (a *api) quickFixView(ctx context.Context, id string, admin, security bool, list []store.JobRow) (v quickFixView, waiting bool, err error) {
-	if admin {
+// can: quem olha pode pedir. security: as da aba Segurança (só o admin); senão, as do atendimento.
+func (a *api) quickFixView(ctx context.Context, id string, can, security bool, list []store.JobRow) (v quickFixView, waiting bool, err error) {
+	if can {
 		if v.List, err = a.quickFixesOf(ctx, id); err != nil {
 			return v, false, err
 		}

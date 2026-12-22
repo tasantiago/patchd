@@ -125,9 +125,24 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
 
+## Atendimento (ação) (8)
+
+Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
+
+| Método | Caminho |
+|---|---|
+| POST | `/painel/alertas/{id}/reconhecer` |
+| POST | `/painel/atendimento/{id}/acao` |
+| POST | `/painel/maquinas/{id}/anotacoes` |
+| POST | `/painel/maquinas/{id}/buscar` |
+| POST | `/painel/maquinas/{id}/corrigir` |
+| POST | `/painel/maquinas/{id}/diagnostico` |
+| POST | `/painel/maquinas/{id}/ligar` |
+| POST | `/painel/maquinas/{id}/recado` |
+
 ## Admin (leitura) (21)
 
-Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
+Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
 | Método | Caminho |
 |---|---|
@@ -153,16 +168,14 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (118)
+## Admin (ação) (110)
 
-Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
+Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
 | Método | Caminho |
 |---|---|
 | POST | `/painel/alertas/lote` |
-| POST | `/painel/alertas/{id}/reconhecer` |
 | POST | `/painel/aposentadas/excluir` |
-| POST | `/painel/atendimento/{id}/acao` |
 | POST | `/painel/autoatendimento/pedidos/{id}/aprovar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/recusar` |
 | POST | `/painel/autoatendimento/sugestoes/{id}/responder` |
@@ -211,7 +224,6 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/inventario/nao-autorizados/{id}/remover` |
 | POST | `/painel/inventario/nao-autorizados/{id}/tirar` |
 | POST | `/painel/jobs/{id}/cancelar` |
-| POST | `/painel/maquinas/{id}/anotacoes` |
 | POST | `/painel/maquinas/{id}/aposentar` |
 | POST | `/painel/maquinas/{id}/atualizar` |
 | POST | `/painel/maquinas/{id}/bios/configurar` |
@@ -219,13 +231,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/maquinas/{id}/bios/{guarda}/gravar` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/resolver` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/revelar` |
-| POST | `/painel/maquinas/{id}/buscar` |
-| POST | `/painel/maquinas/{id}/corrigir` |
-| POST | `/painel/maquinas/{id}/diagnostico` |
 | POST | `/painel/maquinas/{id}/https` |
-| POST | `/painel/maquinas/{id}/ligar` |
 | POST | `/painel/maquinas/{id}/mesclar` |
-| POST | `/painel/maquinas/{id}/recado` |
 | POST | `/painel/maquinas/{id}/reiniciar` |
 | POST | `/painel/maquinas/{id}/restaurar` |
 | POST | `/painel/maquinas/{id}/software/remover` |

@@ -41,6 +41,8 @@ type Config struct {
 	// os outros; a diferença é que um grupo do .env que não existe torna o AD indisponível
 	// (configuração errada), e um da tela que não existe só fica de fora (com aviso).
 	Groups func() (admin, read []string)
+	// SupportGroups: os grupos do perfil atendimento, só da tela (nil: nenhum).
+	SupportGroups func() []string
 }
 
 var domainPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)+[A-Za-z0-9-]{1,63}$`)
@@ -117,11 +119,12 @@ type Report struct {
 	TLSVersion string
 	Name       string // displayName da conta, já limpo (Aula 15.5); vazio se o AD não tem
 	Admin      bool   // membro de um grupo admin (direto ou aninhado)
+	Support    bool   // membro de um grupo atendimento
 	Read       bool   // membro de um grupo leitura
 	// Aula 19.4: por qual grupo (o primeiro da lista em que ele está) e os grupos da tela que
 	// o AD não achou (ficaram de fora).
-	AdminVia, ReadVia string
-	Missing           []string
+	AdminVia, SupportVia, ReadVia string
+	Missing                       []string
 }
 
 // GroupLists: as listas de agora.
@@ -138,11 +141,13 @@ func (c Config) GroupLists() (admin, read []string) {
 	return admin, read
 }
 
-// Role é o perfil do painel: admin vence leitura; nenhum dos dois, vazio.
+// Role é o perfil do painel: admin vence atendimento, que vence leitura; nenhum, vazio.
 func (r Report) Role() string {
 	switch {
 	case r.Admin:
 		return panel.RoleAdmin
+	case r.Support:
+		return panel.RoleSupport
 	case r.Read:
 		return panel.RoleRead
 	}
@@ -172,7 +177,7 @@ func (d *Directory) Authenticate(ctx context.Context, user, password string) (ro
 	return role, rep.Name, nil
 }
 
-// Check faz o login e confere os dois grupos.
+// Check faz o login e confere os grupos.
 func (d *Directory) Check(ctx context.Context, user, password string) (Report, error) {
 	var rep Report
 	if password == "" || !panel.ValidUsername(user) {
@@ -227,10 +232,15 @@ func (d *Directory) Check(ctx context.Context, user, password string) (Report, e
 	if rep.AdminVia, err = check(admins, "grupo admin (PATCHD_LDAP_ADMIN_GROUP)", d.cfg.AdminGroup); err != nil {
 		return rep, err
 	}
+	if d.cfg.SupportGroups != nil {
+		if rep.SupportVia, err = check(d.cfg.SupportGroups(), "grupo atendimento", ""); err != nil {
+			return rep, err
+		}
+	}
 	if rep.ReadVia, err = check(reads, "grupo leitura (PATCHD_LDAP_READ_GROUP)", d.cfg.ReadGroup); err != nil {
 		return rep, err
 	}
-	rep.Admin, rep.Read = rep.AdminVia != "", rep.ReadVia != ""
+	rep.Admin, rep.Support, rep.Read = rep.AdminVia != "", rep.SupportVia != "", rep.ReadVia != ""
 	return rep, nil
 }
 

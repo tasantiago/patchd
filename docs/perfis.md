@@ -1,0 +1,58 @@
+# Perfis do painel
+
+Três perfis. Cada um faz tudo o que o anterior faz.
+
+| | leitura | atendimento (N1) | admin (N2) |
+|---|---|---|---|
+| Ver o parque, os inventários, os alertas e os relatórios | sim | sim | sim |
+| Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
+| Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
+| Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
+| Atender os pedidos de ajuda ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
+| Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
+| Buscar atualizações agora; ligar pela rede | não | sim | sim |
+| Reconhecer um alerta de desempenho | não | sim | sim |
+| Apagar anotação; fechar alertas; ações em lote | não | não | sim |
+| Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
+| Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
+| Configuração, usuários, parâmetros, auditoria, BIOS | não | não | sim |
+| Robô do Telegram | não | não | sim |
+
+## Por que existe
+
+Antes, quem atendia o telefone precisava ser admin para limpar uma fila de impressão. Um admin a mais
+é alguém que também aprova atualização para o parque inteiro, abre terminal como SYSTEM e muda a
+configuração. O atendimento resolve o chamado comum sem nada disso.
+
+## Como dar o perfil
+
+- **AD:** Configuração › Parâmetros › Acesso › *Grupos de atendimento (N1) do AD*
+  (`PATCHD_LDAP_SUPPORT_GROUPS`). O sAMAccountName, separados por vírgula.
+- **RHBK (OIDC):** *Papéis de atendimento (N1) do RHBK* (`PATCHD_OIDC_SUPPORT_ROLES`).
+- **Usuário local:** Configuração › Acesso › Usuários locais, ou
+  `patchd-server user create -name ana.souza -role atendimento`.
+
+Quem está em mais de um grupo fica com o maior perfil: admin, depois atendimento, depois leitura. O
+mesmo grupo em duas listas é recusado ao gravar. O perfil vale no próximo login; tirar um grupo da
+lista encerra as sessões abertas por aquela origem.
+
+O teste do AD, em Configuração › Acesso, diz em qual lista a pessoa está e por qual grupo.
+
+## Como o servidor garante
+
+- Nega por padrão: só as oito ações marcadas com `supportAction` em `internal/api/api.go` aceitam o
+  perfil. Tudo o mais usa `adminAction`, que recusa o atendimento como recusa a leitura (403 e
+  `acesso.negado` na auditoria).
+- A lista das oito, com o motivo de cada uma, está no teste (`doAtendimento`, em
+  `internal/api/rotas_test.go`). Uma rota a mais no perfil quebra o teste até entrar lá de propósito.
+- Duas rotas têm um pedaço só do admin: `corrigir` recusa as correções de segurança, e `anotacoes`
+  recusa apagar.
+- Esconder o botão é conforto; quem decide é o servidor. `docs/rotas.md` tem a matriz completa.
+
+## Limites
+
+- Os três perfis são fixos: não há como montar um perfil próprio.
+- O atendimento vale para o parque inteiro, sem recorte por prédio.
+- O robô do Telegram continua só para admin: os botões dele aprovam e instalam.
+- O atendimento vê o detalhe das execuções e os erros recentes do diagnóstico, que podem citar nomes de
+  arquivo e de conta. Precisa disso para atender.

@@ -188,6 +188,19 @@ func TestGruposDaTela(t *testing.T) {
 		c.ReadGroup = ""
 		c.Groups = func() ([]string, []string) { return admin, read }
 	})
+	// O atendimento fica entre os dois: vence a leitura e perde para o admin; o grupo que não
+	// existe só fica de fora.
+	atende := diretorio(t, s, func(c *Config) {
+		c.SupportGroups = func() []string { return []string{"n1.inexistente", "consulta.patchd", "admins.patchd"} }
+	})
+	if rep, err := atende.Check(ctx, "ciclano", "senha-do-ciclano"); err != nil || rep.Role() != panel.RoleSupport || rep.SupportVia != "consulta.patchd" || !rep.Read ||
+		strings.Join(rep.Missing, ",") != "n1.inexistente" {
+		t.Errorf("atendimento: %+v %v", rep, err)
+	}
+	if rep, err := atende.Check(ctx, "fulano", "senha-do-fulano"); err != nil || rep.Role() != panel.RoleAdmin || !rep.Support {
+		t.Errorf("admin vence o atendimento: %+v %v", rep, err)
+	}
+
 	rep, err := d.Check(ctx, "ciclano", "senha-do-ciclano")
 	if err != nil || rep.Role() != panel.RoleRead || rep.ReadVia != "consulta.patchd" || strings.Join(rep.Missing, ",") != "grupo.digitado.errado" {
 		t.Fatalf("leitura pela tela: %+v %v", rep, err)

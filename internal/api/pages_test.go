@@ -163,7 +163,7 @@ func TestAposentarERestaurarPeloPainel(t *testing.T) {
 	if r := pagina(h, "POST", caminho, sessaoTeste, motivo); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "Sem permissão") {
 		t.Errorf("leitura: %d", r.Code)
 	}
-	if !strings.Contains(log.String(), "ação de admin recusada") {
+	if !strings.Contains(log.String(), "ação recusada pelo perfil") {
 		t.Error("a tentativa do perfil leitura vai para o log")
 	}
 	// Outra origem: 403 antes de tudo.
