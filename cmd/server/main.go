@@ -271,6 +271,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// Login pelo AD (Aula 7.3): a configuração já foi validada em loadServerConfig.
 	adCfg, adOn, _ := adConfig(look)
 	adCfg.Groups = adGroups(look, params.Value) // Aula 19.4: os grupos da tela, lidos a cada login
+	adCfg.SupportGroups = func() []string { return groupList(params.Value("PATCHD_LDAP_SUPPORT_GROUPS")) }
 	if adOn {
 		dir, err := ad.New(adCfg)
 		if err != nil {
@@ -292,6 +293,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	}
 	if oidcOn {
 		oidcCfg.Roles = oidcRoles(look, params.Value) // Aula 19.4
+		oidcCfg.SupportRoles = func() []string { return groupList(params.Value("PATCHD_OIDC_SUPPORT_ROLES")) }
 		prov, err := oidc.New(oidcCfg, nil)
 		if err != nil {
 			logger.Error("login pelo RHBK", "error", err)

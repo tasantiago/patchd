@@ -134,6 +134,14 @@ func TestPainelPostgres(t *testing.T) {
 	if err := st.CreatePanelUser(context.Background(), panel.User{Name: "x1", Role: "root", PasswordHash: "h"}); err == nil {
 		t.Error("perfil fora da lista")
 	}
+	// O atendimento entra (migração 0110), em usuário e em sessão.
+	if err := st.CreatePanelUser(context.Background(), panel.User{Name: "n1.teste", Role: panel.RoleSupport, PasswordHash: "h"}); err != nil {
+		t.Errorf("usuário do atendimento: %v", err)
+	}
+	if err := st.CreatePanelSession(context.Background(), []byte("h-n1"), panel.Session{Username: "n1.teste", Role: panel.RoleSupport, Source: panel.SourceLocal,
+		CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour), LastSeenAt: time.Now()}); err != nil {
+		t.Errorf("sessão do atendimento: %v", err)
+	}
 	s := panel.Session{Username: "x1", Role: panel.RoleRead, Source: "ldap", CreatedAt: time.Now(), ExpiresAt: time.Now(), LastSeenAt: time.Now()}
 	if err := st.CreatePanelSession(context.Background(), []byte("h"), s); err == nil {
 		t.Error("origem fora da lista")

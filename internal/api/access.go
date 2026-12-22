@@ -43,6 +43,9 @@ type ADCheckResult struct {
 	// Aula 19.4: por qual grupo e os grupos da tela que o AD não achou.
 	AdminVia, ReadVia string
 	Missing           []string
+	// O perfil atendimento (docs/perfis.md).
+	SupportSet, Support bool
+	SupportVia          string
 }
 
 // ADInfo: as variáveis e o teste; o main liga quando o AD está configurado.
@@ -318,6 +321,10 @@ func adResultLines(user string, res ADCheckResult) adResultView {
 	}
 	g, l := grupo(res.AdminSet, res.Admin, res.AdminVia)
 	add("Grupos admin", g, l)
+	if res.SupportSet {
+		g, l = grupo(res.SupportSet, res.Support, res.SupportVia)
+		add("Grupos atendimento", g, l)
+	}
 	g, l = grupo(res.ReadSet, res.Read, res.ReadVia)
 	add("Grupos leitura", g, l)
 	if len(res.Missing) > 0 {
@@ -377,7 +384,7 @@ func (a *api) createLocalUserAction(w http.ResponseWriter, r *http.Request, s pa
 	case !panel.ValidUsername(name):
 		problem = "Nome: minúsculas, dígitos, ponto, hífen e sublinhado, de 2 a 64 caracteres."
 	case !panel.ValidRole(role):
-		problem = "Escolha o perfil: admin ou leitura."
+		problem = "Escolha o perfil: admin, atendimento ou leitura."
 	}
 	if problem != "" {
 		a.renderAccess(w, r, s, http.StatusUnprocessableEntity, func(v *settingsView) { v.Error = problem })

@@ -227,6 +227,12 @@ func TestPapeisDaTela(t *testing.T) {
 			t.Errorf("%v: %q %v", roles, id.Role, err)
 		}
 	}
+	p.cfg.SupportRoles = func() []string { return []string{"/ti/n1"} }
+	for want, roles := range map[string][]string{"admin": {"/ti/n1", "/ti/infra"}, "atendimento": {"/gabinetes", "/ti/n1"}, "leitura": {"/gabinetes"}} {
+		if id, err := p.identity(claims(roles...)); err != nil || id.Role != want {
+			t.Errorf("com o atendimento, %v: %q %v", roles, id.Role, err)
+		}
+	}
 	read = nil
 	if _, err := p.identity(claims("/gabinetes")); err == nil {
 		t.Error("tirado da lista: sem perfil")

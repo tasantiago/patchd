@@ -53,6 +53,8 @@ type Config struct {
 	// Roles (Aula 19.4): os valores de cada perfil, lidos a cada login (mudam pela tela).
 	// nil: AdminRole e ReadRole. O AdminRole do .env vem sempre na lista de admin.
 	Roles func() (admin, read []string)
+	// SupportRoles: os valores do perfil atendimento, só da tela (nil: nenhum).
+	SupportRoles func() []string
 }
 
 // roles: as listas de agora.
@@ -506,6 +508,8 @@ func (p *Provider) identity(claims map[string]any) (Identity, error) {
 	switch {
 	case anyOf(id.Roles, admin):
 		id.Role = panel.RoleAdmin
+	case p.cfg.SupportRoles != nil && anyOf(id.Roles, p.cfg.SupportRoles()):
+		id.Role = panel.RoleSupport
 	case anyOf(id.Roles, read):
 		id.Role = panel.RoleRead
 	default:

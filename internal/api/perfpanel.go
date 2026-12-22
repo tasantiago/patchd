@@ -87,7 +87,7 @@ func policyText(p protocol.MonitorPolicy) string {
 }
 
 // alertRows monta as linhas. names: o nome de cada máquina.
-func (a *api) alertRows(list []store.PerfAlert, names map[string]string, admin bool) []perfAlertRow {
+func (a *api) alertRows(list []store.PerfAlert, names map[string]string, admin, support bool) []perfAlertRow {
 	now := a.now()
 	out := make([]perfAlertRow, 0, len(list))
 	for _, al := range list {
@@ -118,7 +118,7 @@ func (a *api) alertRows(list []store.PerfAlert, names map[string]string, admin b
 			}
 		}
 		r.Duration = span(end.Sub(al.OpenedAt))
-		r.CanAck = admin && r.Open && al.AckAt == nil
+		r.CanAck = support && r.Open && al.AckAt == nil
 		r.CanClean = admin && r.Open && al.Metric == perfeval.MetricDisk
 		out = append(out, r)
 	}
@@ -180,7 +180,7 @@ func (a *api) alertsPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "listar máquinas", err)
 		return
 	}
-	v.Rows = a.alertRows(list, names, v.Admin)
+	v.Rows = a.alertRows(list, names, v.Admin, v.Support)
 	if v.Admin {
 		open, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{OpenOnly: true, Metric: v.Metric, Limit: maxAlertBatch})
 		if err != nil {
@@ -278,7 +278,7 @@ var perfPeriods = []struct {
 	Back       time.Duration
 }{{"24h", "24 horas", 24 * time.Hour}, {"7d", "7 dias", 7 * 24 * time.Hour}, {"90d", "90 dias", 90 * 24 * time.Hour}}
 
-func (a *api) perfView(r *http.Request, id string, admin bool) (*perfCard, error) {
+func (a *api) perfView(r *http.Request, id string) (*perfCard, error) {
 	ctx := r.Context()
 	p := a.monitorPolicy()
 	c := &perfCard{Policy: policyText(p)}
@@ -354,7 +354,7 @@ func (a *api) perfView(r *http.Request, id string, admin bool) (*perfCard, error
 	if err != nil {
 		return nil, err
 	}
-	c.Alerts = a.alertRows(alerts, nil, admin)
+	c.Alerts = a.alertRows(alerts, nil, false, false) // aqui a lista não tem botões
 	spans := map[string][]timeSpan{}
 	for _, al := range alerts {
 		end := now

@@ -293,7 +293,7 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 		if err != nil {
 			return err
 		}
-		if v.WakeOn, err = a.wakeActionView(r.Context(), id, inv.Hardware, h.State, v.Admin); err != nil {
+		if v.WakeOn, err = a.wakeActionView(r.Context(), id, inv.Hardware, h.State, v.Support); err != nil {
 			return err
 		}
 	}

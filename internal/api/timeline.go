@@ -209,7 +209,7 @@ func (a *api) timelineBoots(ctx context.Context, id string) ([]timelineItem, err
 }
 
 // timeline junta tudo, do mais novo para o mais velho.
-func (a *api) timeline(ctx context.Context, id string, admin bool) ([]timelineItem, error) {
+func (a *api) timeline(ctx context.Context, id string, support bool) ([]timelineItem, error) {
 	since := a.now().AddDate(0, 0, -timelineDays)
 	out, err := a.timelineSoftware(ctx, id, since)
 	if err != nil {
@@ -238,7 +238,7 @@ func (a *api) timeline(ctx context.Context, id string, admin bool) ([]timelineIt
 		case jobs.StateFailed, jobs.StateRejected:
 			it.Level = "erro"
 		}
-		if admin { // o detalhe pode citar arquivos e contas
+		if support { // o detalhe pode citar arquivos e contas
 			it.Text = texto.Clip(strings.Join(strings.Fields(j.Detail), " "), 300)
 		}
 		out = append(out, it)
@@ -318,7 +318,8 @@ type noteRow struct {
 
 type timelineView struct {
 	ID         string
-	Admin      bool
+	Admin      bool // apaga anotação
+	Support    bool // anota e fixa
 	Kinds      []programTab
 	Rows       []timelineRow
 	Shown      string
@@ -344,16 +345,25 @@ func (a *api) noteRows(l []store.MachineNote, pinnedOnly bool) []noteRow {
 			out = append(out, noteRow{n, a.stamp(n.At)})
 		}
 	}
+	slices.SortStableFunc(out, func(x, y noteRow) int { // as fixadas primeiro
+		switch {
+		case x.Pinned == y.Pinned:
+			return 0
+		case x.Pinned:
+			return -1
+		}
+		return 1
+	})
 	return out
 }
 
 // timelineView: a aba.
-func (a *api) timelineTab(ctx context.Context, id string, admin bool, notes []store.MachineNote, q url.Values) (*timelineView, error) {
-	all, err := a.timeline(ctx, id, admin)
+func (a *api) timelineTab(ctx context.Context, id string, admin, support bool, notes []store.MachineNote, q url.Values) (*timelineView, error) {
+	all, err := a.timeline(ctx, id, support)
 	if err != nil {
 		return nil, err
 	}
-	v := &timelineView{ID: id, Admin: admin, MaxNote: store.MaxNote, Days: timelineDays, Notes: a.noteRows(notes, false)}
+	v := &timelineView{ID: id, Admin: admin, Support: support, MaxNote: store.MaxNote, Days: timelineDays, Notes: a.noteRows(notes, false)}
 	kind := q.Get("tipo")
 	link := func(k string, page int) string {
 		u := url.Values{"aba": {"tempo"}}
@@ -442,6 +452,10 @@ func (a *api) noteAction(w http.ResponseWriter, r *http.Request, s panel.Session
 	case "fixar", "soltar":
 		ok, err = a.store.PinMachineNote(r.Context(), id, note, op == "fixar")
 	case "apagar":
+		if s.Role != panel.RoleAdmin { // quem atende anota e fixa; apagar o que outro escreveu, não
+			a.forbidden(w, r, s, "apagar anotação")
+			return
+		}
 		ok, err = a.store.RemoveMachineNote(r.Context(), id, note, s.Username, a.now())
 	default:
 		http.Error(w, "pedido inválido", http.StatusBadRequest)
@@ -466,9 +480,9 @@ func init() {
 	template.Must(pages.New("tempo-aba").Parse(`{{define "tempo-aba"}}
 <div class="card" id="anotacoes"><div class="card-cab"><h2>Anotações da equipe</h2><span class="muted">o que o próximo a atender precisa saber; só a TI vê</span></div>
 {{if .Notes}}<ul class="notas">{{range .Notes}}<li{{if .Pinned}} class="fixa"{{end}}><p class="help-texto">{{.Text}}</p><small class="muted">{{.By}} · {{.When}}{{if .Pinned}} · fixada no topo{{end}}</small>
-{{if $.Admin}}<form method="post" action="/painel/maquinas/{{$.ID}}/anotacoes"><input type="hidden" name="nota" value="{{.ID}}"><button class="link" type="submit" name="op" value="{{if .Pinned}}soltar{{else}}fixar{{end}}">{{if .Pinned}}Soltar{{else}}Fixar no topo{{end}}</button> <button class="link perigo" type="submit" name="op" value="apagar">Apagar</button></form>{{end}}</li>{{end}}</ul>
+{{if $.Support}}<form method="post" action="/painel/maquinas/{{$.ID}}/anotacoes"><input type="hidden" name="nota" value="{{.ID}}"><button class="link" type="submit" name="op" value="{{if .Pinned}}soltar{{else}}fixar{{end}}">{{if .Pinned}}Soltar{{else}}Fixar no topo{{end}}</button>{{if $.Admin}} <button class="link perigo" type="submit" name="op" value="apagar">Apagar</button>{{end}}</form>{{end}}</li>{{end}}</ul>
 {{else}}<p class="muted">Nenhuma anotação ainda.</p>{{end}}
-{{if .Admin}}<form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/anotacoes"><input type="hidden" name="op" value="anotar"><div class="campo"><label for="nota-texto">Nova anotação</label><textarea id="nota-texto" name="texto" rows="2" maxlength="{{.MaxNote}}" required placeholder="Ex.: a placa de rede falha com o cabo original; troquei em 12/12. Não escreva senhas."></textarea></div>
+{{if .Support}}<form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/anotacoes"><input type="hidden" name="op" value="anotar"><div class="campo"><label for="nota-texto">Nova anotação</label><textarea id="nota-texto" name="texto" rows="2" maxlength="{{.MaxNote}}" required placeholder="Ex.: a placa de rede falha com o cabo original; troquei em 12/12. Não escreva senhas."></textarea></div>
 <label class="caixa"><input type="checkbox" name="fixar" value="1"> Fixar no topo da página da máquina</label><p class="acoes"><button type="submit">Anotar</button></p></form>{{end}}</div>
 <div class="card" id="tempo"><div class="card-cab"><h2>O que mudou</h2><span class="muted">últimos {{.Days}} dias{{if .Shown}} · {{.Shown}}{{end}}</span></div>
 <nav class="abas" aria-label="que mudanças">{{range .Kinds}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}} <span class="cont">{{.Count}}</span></a>{{end}}</nav>
@@ -484,7 +498,7 @@ button.link.perigo{color:var(--vermelho);background:none}
 ol.tempo{list-style:none;margin:0;padding:0}ol.tempo li{display:grid;grid-template-columns:3.2rem 1.6rem minmax(0,1fr);gap:.4rem;padding:.45rem 0;border-bottom:1px solid var(--borda)}
 ol.tempo li.dia{display:block;font-weight:700;padding:.9rem 0 .3rem;border-bottom:2px solid var(--borda)}ol.tempo .hora{color:var(--muted);font-variant-numeric:tabular-nums}
 ol.tempo li.erro .hora{color:var(--vermelho);font-weight:600}ol.tempo li.atencao .hora{color:#8a5a00;font-weight:600}
-.nota-fixa{white-space:pre-line}
+.nota-fixa{white-space:pre-line;background:#fffaf0;border-color:var(--borda);border-left:4px solid var(--laranja)}
 `
 
 // --- No robô do Telegram ---------------------------------------------------------------

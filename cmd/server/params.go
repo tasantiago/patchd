@@ -486,12 +486,18 @@ func settingDefs(look config.Lookup) []settings.Def {
 		{Key: "PATCHD_LDAP_ADMIN_GROUPS", Group: "Acesso", Label: "Grupos admin do AD, além do garantido",
 			Help:   adGuaranteed(look) + " Outros grupos com o perfil admin: o sAMAccountName, separados por vírgula. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum além do garantido)"), Locked: adOff(look), Sessions: panel.SourceAD},
+		{Key: "PATCHD_LDAP_SUPPORT_GROUPS", Group: "Acesso", Label: "Grupos de atendimento (N1) do AD",
+			Help:   "Perfil atendimento: vê tudo o que a leitura vê e atende (pedidos de ajuda, diagnóstico, correções rápidas, recado na tela, anotações, buscar atualizações e reconhecer alertas), sem aprovar, instalar, configurar nem abrir terminal. O sAMAccountName, separados por vírgula. docs/perfis.md. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
+			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum)"), Locked: adOff(look), Sessions: panel.SourceAD},
 		{Key: "PATCHD_LDAP_READ_GROUP", Group: "Acesso", Label: "Grupos de leitura do AD",
 			Help:   "Perfil leitura: veem tudo, não mudam nada. O sAMAccountName, separados por vírgula. Vazio: só os admins entram pelo AD. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum: só admins entram pelo AD)"), Locked: adOff(look), Sessions: panel.SourceAD},
 		{Key: "PATCHD_OIDC_ADMIN_ROLES", Group: "Acesso", Label: "Papéis admin do RHBK, além do garantido",
 			Help:   oidcGuaranteed(look) + " Outros grupos ou papéis (como vêm no claim) com o perfil admin, separados por vírgula. Tirar um encerra as sessões abertas pelo RHBK (a sua continua).",
 			Effect: "no próximo login", Check: checkRoles, Show: showList("(nenhum além do garantido)"), Locked: oidcOff(look), Sessions: panel.SourceOIDC},
+		{Key: "PATCHD_OIDC_SUPPORT_ROLES", Group: "Acesso", Label: "Papéis de atendimento (N1) do RHBK",
+			Help:   "Grupos ou papéis (como vêm no claim) com o perfil atendimento, separados por vírgula: vê tudo e atende, sem aprovar, instalar nem configurar. docs/perfis.md. Tirar um encerra as sessões abertas pelo RHBK (a sua continua).",
+			Effect: "no próximo login", Check: checkRoles, Show: showList("(nenhum)"), Locked: oidcOff(look), Sessions: panel.SourceOIDC},
 		{Key: "PATCHD_OIDC_READ_ROLE", Group: "Acesso", Label: "Papéis de leitura do RHBK", Default: "patchd-leitura",
 			Help:   "Grupos ou papéis (como vêm no claim) com o perfil leitura, separados por vírgula. Vazio: só os admins entram pelo RHBK.",
 			Effect: "no próximo login", Check: checkRoles, Show: showList("(nenhum: só admins entram pelo RHBK)"), Locked: oidcOff(look), Sessions: panel.SourceOIDC},
@@ -775,24 +781,30 @@ func accessCheck(look settings.Lookup, changed []string) error {
 	}
 	val := func(k string) string { v, _ := look(k); return v }
 	var problems []error
-	both := func(admin, read []string, what string) {
-		for _, r := range read {
-			if slices.ContainsFunc(admin, func(a string) bool { return strings.EqualFold(a, r) }) {
-				problems = append(problems, fmt.Errorf("%s %q está nas duas listas (admin e leitura): deixe em uma só", what, r))
+	both := func(high, low []string, names, what string) {
+		for _, r := range low {
+			if slices.ContainsFunc(high, func(a string) bool { return strings.EqualFold(a, r) }) {
+				problems = append(problems, fmt.Errorf("%s %q está nas duas listas (%s): deixe em uma só", what, r, names))
 			}
 		}
 	}
 	if adOff(look)() == "" {
 		admin, _ := adGroups(look, val)()
 		read := groupList(val("PATCHD_LDAP_READ_GROUP"))
-		both(admin, read, "o grupo")
-		if len(admin) == 0 && len(read) == 0 {
+		support := groupList(val("PATCHD_LDAP_SUPPORT_GROUPS"))
+		both(admin, read, "admin e leitura", "o grupo")
+		both(admin, support, "admin e atendimento", "o grupo")
+		both(support, read, "atendimento e leitura", "o grupo")
+		if len(admin) == 0 && len(read) == 0 && len(support) == 0 {
 			problems = append(problems, errors.New("o login pelo AD ficaria sem grupo nenhum"))
 		}
 	}
 	if oidcOff(look)() == "" {
 		admin, _ := oidcRoles(look, val)()
-		both(admin, groupList(val("PATCHD_OIDC_READ_ROLE")), "o papel")
+		support, read := groupList(val("PATCHD_OIDC_SUPPORT_ROLES")), groupList(val("PATCHD_OIDC_READ_ROLE"))
+		both(admin, read, "admin e leitura", "o papel")
+		both(admin, support, "admin e atendimento", "o papel")
+		both(support, read, "atendimento e leitura", "o papel")
 	}
 	return errors.Join(problems...)
 }

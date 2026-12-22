@@ -115,7 +115,7 @@ type diagTable struct {
 }
 
 type diagView struct {
-	Admin    bool // pode pedir
+	CanAsk   bool // pode pedir: o admin e o atendimento
 	Message  bool // o agente mostra recados
 	Refusal  string
 	Waiting  string // o pedido em aberto
@@ -132,10 +132,10 @@ type diagView struct {
 }
 
 // diagnosisView monta a aba. refresh: a página se recarrega enquanto espera a resposta.
-func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView, refresh bool, err error) {
+func (a *api) diagnosisView(r *http.Request, id string, support bool) (v *diagView, refresh bool, err error) {
 	ctx := r.Context()
-	v = &diagView{Admin: admin}
-	if admin {
+	v = &diagView{CanAsk: support}
+	if support {
 		if v.Message, err = a.canMessage(ctx, id); err != nil {
 			return nil, false, err
 		}
@@ -166,7 +166,7 @@ func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView
 			break
 		}
 	}
-	fixes, fixing, err := a.quickFixView(ctx, id, admin, false, js)
+	fixes, fixing, err := a.quickFixView(ctx, id, support, false, js)
 	if err != nil {
 		return nil, false, err
 	}
@@ -215,7 +215,7 @@ func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView
 		}
 	}
 	v.Errors = d.Data.Errors
-	v.Tables = a.diagTables(d.Data, admin)
+	v.Tables = a.diagTables(d.Data, support)
 	for i, h := range list {
 		text, level := diagnose.Summary(judged(i))
 		v.History = append(v.History, diagHistoryRow{Href: fmt.Sprintf("%s?aba=diagnostico&diagnostico=%d", machinePath(id), h.JobID),
@@ -401,7 +401,7 @@ func init() {
 	template.Must(pages.New("diagnostico-aba").Parse(`{{define "diagnostico-aba"}}
 <div class="card" id="diagnostico"><div class="card-cab"><h2>Diagnóstico</h2>{{if .V.Has}}<span class="muted">coletado em {{.V.When}}, pedido por {{.V.By}}</span>{{end}}</div>
 <div class="diag-topo">{{if .V.Has}}<span class="diag-resumo nivel-{{.V.Level}}">{{.V.Summary}}</span>{{end}}
-{{if and .V.Admin (not .V.Refusal) (not .V.Waiting)}}<form method="post" action="/painel/maquinas/{{.ID}}/diagnostico"><button type="submit">{{if .V.Has}}Diagnosticar de novo{{else}}Fazer o diagnóstico{{end}}</button></form>{{end}}</div>
+{{if and .V.CanAsk (not .V.Refusal) (not .V.Waiting)}}<form method="post" action="/painel/maquinas/{{.ID}}/diagnostico"><button type="submit">{{if .V.Has}}Diagnosticar de novo{{else}}Fazer o diagnóstico{{end}}</button></form>{{end}}</div>
 {{if .V.Refusal}}<p class="muted">{{.V.Refusal}}</p>{{end}}
 {{if .V.Waiting}}<p class="aviso ok" role="status">{{.V.Waiting}}; ligada e em tempo real, em menos de um minuto.</p>{{end}}
 {{if and (not .V.Has) (not .V.Refusal)}}<p class="muted">O agente lê, sem mudar nada, o que costuma explicar um chamado: rede e DNS, relógio, domínio, serviços, impressão, erros recentes, quedas, o que pesa agora e a saúde do disco. O patchd diz o que está errado e o que fazer.</p>{{end}}

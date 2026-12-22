@@ -19,6 +19,9 @@ import (
 const (
 	RoleAdmin = "admin"
 	RoleRead  = "leitura"
+	// RoleSupport: o atendimento (N1, docs/perfis.md): vê o que a leitura vê e faz só o que as
+	// rotas marcadas para ele permitem (supportAction, em internal/api).
+	RoleSupport = "atendimento"
 )
 
 // Origens da sessão: quem conferiu a senha.
@@ -139,4 +142,4 @@ func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpa
 func ValidUsername(s string) bool { return usernamePattern.MatchString(s) }
 
 // ValidRole diz se o perfil existe.
-func ValidRole(s string) bool { return s == RoleAdmin || s == RoleRead }
+func ValidRole(s string) bool { return s == RoleAdmin || s == RoleSupport || s == RoleRead }

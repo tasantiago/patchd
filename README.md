@@ -756,6 +756,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/tls-laboratorio.md](docs/tls-laboratorio.md) | TLS com CA nova para laboratório isolado. |
 | [docs/build-agentes-sem-dev.md](docs/build-agentes-sem-dev.md) | Build, assinatura e publicação de agentes com imagem oficial de Go. |
 | [docs/pacotes-de-scripts.md](docs/pacotes-de-scripts.md) | Cadastro e execução de ZIPs e scripts avulsos, parâmetros, timeout e migração do ITOM. |
+| [docs/perfis.md](docs/perfis.md) | Os três perfis do painel: leitura, atendimento (N1) e admin. |
 | [docs/mensagem.md](docs/mensagem.md) | O recado da TI na tela de quem está no computador. |
 | [docs/linha-do-tempo.md](docs/linha-do-tempo.md) | A linha do tempo da máquina (o que mudou) e as anotações da equipe. |
 | [docs/pedir-ajuda.md](docs/pedir-ajuda.md) | O pedido de ajuda pela Central, a fila do atendimento (N1 e N2) e o robô. |

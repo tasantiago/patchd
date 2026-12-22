@@ -564,7 +564,7 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 		v.Events = append(v.Events, helpEventRow{When: a.stamp(e.At), By: e.By, What: helpdesk.Past(e.Kind), Text: e.Text, Public: e.Public,
 			User: e.Kind == helpdesk.Opened || e.Kind == helpdesk.Cancel})
 	}
-	if v.Admin {
+	if v.Support {
 		for _, x := range helpdesk.Actions {
 			if helpdesk.Can(t, x.ID) && (x.ID != helpdesk.Take || !strings.EqualFold(t.Assigned, v.Session.Username)) {
 				v.Actions = append(v.Actions, helpActionView{ID: x.ID, Label: x.Label, Text: x.Text, Must: x.Text})
