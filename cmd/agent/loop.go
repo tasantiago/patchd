@@ -39,6 +39,7 @@ import (
 	"github.com/tasantiago/patchd/internal/sensor"
 	"github.com/tasantiago/patchd/internal/shortcuts"
 	"github.com/tasantiago/patchd/internal/tempadmin"
+	"github.com/tasantiago/patchd/internal/usbstore"
 	"github.com/tasantiago/patchd/internal/vizinhos"
 	"github.com/tasantiago/patchd/internal/wol"
 )
@@ -163,6 +164,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	neighbors.Away = route.ViaRelay // fora da rede, a rede em volta não é da instituição
 	posture := posturescan.New()
 	iscas := bait.New(opts.DataDir)
+	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
 	var temps *tempadmin.Keeper // docs/admin-temporario.md: nil fora do Windows
@@ -207,6 +209,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
 			s.Baits = iscas.Report()         // docs/isca.md
 			s.Experience = experience()      // docs/lentidao.md: nil: ainda não lida
+			s.USB = drives.Report()          // docs/pen-drives.md: nil: desligado, ou nenhum
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -294,6 +297,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		iscas.Isolate = iso.Bait
 	}
 	ag.BaitPolicy = iscas.SetPolicy
+	ag.PenDrivePolicy = drives.SetPolicy
+	drives.Log = logger
+	go drives.Run(ctx)
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityBait)
 	// O recado da TI na tela (docs/mensagem.md).
 	if show := newMessage(); show != nil {

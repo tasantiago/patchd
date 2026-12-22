@@ -122,6 +122,9 @@ type Agent struct {
 	// BaitPolicy recebe a política das iscas em cada check-in (internal/bait, docs/isca.md). nil: o
 	// agente não as põe.
 	BaitPolicy func(p *protocol.BaitPolicy)
+	// PenDrivePolicy liga e desliga a anotação dos discos USB em cada check-in (docs/pen-drives.md). nil: o
+	// agente não anota.
+	PenDrivePolicy func(on bool)
 	// LocalAdmin troca a senha do administrador de fábrica do Windows (internal/localadmin,
 	// docs/admin-local.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
 	LocalAdmin func(ctx context.Context, jobID int64, p jobs.LocalAdminParams) (string, error)
@@ -471,6 +474,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// de onde parou no próximo check-in.
 	if a.BaitPolicy != nil {
 		a.BaitPolicy(resp.Bait)
+	}
+	if a.PenDrivePolicy != nil {
+		a.PenDrivePolicy(resp.PenDrives)
 	}
 	if a.MicrosoftFallback != nil {
 		a.MicrosoftFallback(resp.WinUpdateMicrosoft)

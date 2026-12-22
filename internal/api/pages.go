@@ -554,6 +554,12 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler as iscas mexidas", err)
 			return
 		}
+		if v.Support {
+			if v.Security.PenDrives, err = a.machinePenDrives(ctx, id); err != nil {
+				a.internalError(w, r, "ler os pen drives", err)
+				return
+			}
+		}
 		if e := r.URL.Query().Get("isolar-erro"); e != "" {
 			v.Security.Isolation.Error = shortError(e, 250)
 		}
@@ -847,8 +853,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>
-<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
-{{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
+<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
+{{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .Support}}<a href="/painel/seguranca/pen-drives"{{if eq .Nav "pen-drives"}} class="sub-ativo" aria-current="page"{{end}}>Pen drives</a>{{end}}{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
 <a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>

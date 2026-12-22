@@ -352,6 +352,7 @@ var navHome = map[string]struct {
 	"lentidao":        {crumb{"Lentidão e quedas", "/painel/lentidao"}, nil},
 	"alertas":         {crumb{"Alertas", "/painel/alertas"}, nil},
 	"shield":          {crumb{"Shield", "/painel/shield"}, nil},
+	"pen-drives":      {crumb{"Pen drives", "/painel/seguranca/pen-drives"}, []string{"Pen drives"}},
 	"desaparecidos":   {crumb{"Desaparecidos", "/painel/desaparecidos"}, []string{"Computadores desaparecidos"}},
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
 	"campanhas":       {crumb{"Campanhas", "/painel/campanhas"}, []string{"Perguntas ao parque"}},
