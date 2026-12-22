@@ -279,7 +279,7 @@ var _ = template.Must(pages.New("avisos").Parse(`{{template "topo" .}}
 <p class="acoes"><button type="submit">Publicar</button></p></form></div>{{end}}
 <div class="card">{{if .Rows}}<div class="tabela"><table><thead><tr><th>Aviso</th><th>Para quem</th><th>Publicado</th><th>Até</th><th>Situação</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
 {{range .Rows}}<tr><td class="col-texto"><span class="help-texto">{{.Text}}</span></td><td>{{.Scope}}</td><td class="nowrap">{{.When}}<br><small class="muted">{{.CreatedBy}}</small></td><td class="nowrap">{{.UntilText}}</td><td><span class="job {{.Class}}">{{.State}}</span></td>
-{{if $.Admin}}<td>{{if .Open}}<form method="post" action="/painel/avisos/{{.ID}}/encerrar"><button class="sec" type="submit">Encerrar</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if $.Admin}}<td>{{if .Open}}<form method="post" action="/painel/avisos/{{.ID}}/encerrar"><button class="perigo" type="submit">Encerrar</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nenhum aviso ainda</strong>{{if .Admin}}Publique o primeiro acima.{{else}}Um administrador publica.{{end}}</p>{{end}}</div>
 {{template "fim"}}`))
 
