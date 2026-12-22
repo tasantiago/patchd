@@ -189,7 +189,7 @@ func autoFiles(base string, rel ...string) map[string][]byte {
 	dir, info, err := descend(base, rel...)
 	if len(rel) == 0 {
 		dir = base
-		info, err = os.Lstat(base)
+		info, err = os.Lstat(base) // #nosec G703 -- pasta de inicialização do sistema ou do perfil; só leitura
 	}
 	if err != nil || !info.IsDir() || !plain(info.Mode()) {
 		return nil
@@ -366,6 +366,7 @@ func parseTask(name string, b []byte) []AutoEntry {
 // taskFolder lê as tarefas de root, menos as que vêm com o Windows (a pasta Microsoft).
 func taskFolder(root string) (out []AutoEntry, unread int) {
 	n := 0
+	// #nosec G703 -- root é a pasta de tarefas do Windows (fixa em autostart_windows); só leitura, sem seguir link
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		rel, _ := filepath.Rel(root, p)
 		switch {
