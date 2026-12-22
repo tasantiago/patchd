@@ -161,8 +161,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
 | #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
 | #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
-| #122 | Diagnóstico: o certificado digital vencido ou vencendo |
-| #123 | Pergunta ao parque: os certificados digitais que vencem; e este relatório |
+| #122 | Certificados digitais que vencem: no diagnóstico e no parque; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 
