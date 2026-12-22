@@ -49,7 +49,7 @@ var playbooks = map[string]Playbook{
 		"Pergunte o que ela viu e se chegou a clicar, abrir um anexo ou digitar a senha. Se digitou: troque a senha já, por outro computador.",
 		"Em Segurança, veja se o antivírus e o firewall estão ligados; na linha do tempo, se entrou programa ou administrador novo.",
 		"Alguém está mexendo no computador agora, ou pediu acesso remoto por telefone? Bloqueie a tela e veja se há programa de acesso remoto em Programas.",
-		"Encaminhe ao N2 com o que ela contou, mesmo que pareça nada.",
+		"Encaminhe ao N2 com o que ela contou, mesmo que pareça nada: em Segurança › Investigar, ele vê o que inicia sozinho no computador.",
 	}, []string{jobs.QuickFixLock}},
 	"equipamento": {[]string{
 		"Peça para desligar e ligar o equipamento e trocar a porta ou o cabo.",

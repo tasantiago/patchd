@@ -26,11 +26,13 @@ func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensor
 	s := Sensors{Software: software, Profiles: profiles, OS: runtime.GOOS}
 	if runtime.GOOS == "darwin" {
 		s.UnixShares = darwinShares
+		s.Autostart = macAutostart(execMacRun, "/Library", profiles)
 		s.Processes = macProcesses(execMacRun)
 		s.Service = launchdService(execMacRun)
 	}
 	if runtime.GOOS == "linux" {
 		s.Processes = procProcesses
+		s.Autostart = readLinuxAutostart
 		s.UnixShares = func() (UnixShareList, error) {
 			running := func(name string) bool {
 				if name == "nfsd" {

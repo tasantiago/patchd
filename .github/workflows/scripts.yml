@@ -30,6 +30,7 @@ on:
       - 'internal/helpdesk/**'
       - 'internal/askscreen/**'
       - 'internal/outage/**'
+      - 'internal/sensor/**'
       - 'go.*'
       - '.github/workflows/scripts.yml'
   workflow_dispatch:
@@ -68,14 +69,16 @@ jobs:
       - name: Mostrar as coletas do agente neste sistema
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
-        run: go test -v -run 'DeVerdade$' ./internal/diag ./internal/quickfix ./internal/posturescan
+        run: go test -v -run 'DeVerdade$' ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor
+      - name: Testar o que inicia sozinho neste sistema
+        run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia' ./internal/sensor
       - name: Testar servidor no Linux
         if: runner.os == 'Linux'
         run: go test -race -timeout 10m ./cmd/server
       - name: Testar chave das integrações nas demais plataformas
         if: runner.os != 'Linux'
         run: go test -race -run '^TestIntegrationKeygen' ./cmd/server
-      - run: go vet ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
+      - run: go vet ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage ./internal/sensor
       - run: go build ./cmd/...
       - name: Exigir formatação
         shell: bash

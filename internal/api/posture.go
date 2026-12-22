@@ -552,11 +552,38 @@ type postureTab struct {
 	Fixes    quickFixView
 	FixOf    map[string]jobs.QuickFix // pela conferência que a correção fecha
 	Refresh  bool
+	Asks     []sensorOption // perguntas para investigar esta máquina (só o admin)
+}
+
+// machineAsks: as perguntas em lista que o agente da máquina responde.
+func (a *api) machineAsks(ctx context.Context, id string) ([]sensorOption, error) {
+	if a.jobKey == nil {
+		return nil, nil
+	}
+	caps, err := a.store.MachineCapabilities(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var out []sensorOption
+	for _, o := range []sensorOption{{Value: jobs.SensorAutostart, Label: "O que inicia sozinho", Hint: "onde um golpe se instala para voltar depois do reinício"},
+		{Value: jobs.SensorExtensions, Label: "Extensões dos navegadores", Hint: "de todas as contas, com o que cada uma pode ler"},
+		{Value: jobs.SensorShares, Label: "Pastas compartilhadas", Hint: "e quem alcança cada uma"}} {
+		if slices.Contains(caps, jobs.SensorCapability(o.Value)) {
+			out = append(out, o)
+		}
+	}
+	return out, nil
 }
 
 // postureTabView monta a aba Segurança da máquina.
 func (a *api) postureTabView(ctx context.Context, id string, admin bool) (postureTab, error) {
 	v := postureTab{ID: id, Admin: admin}
+	if admin {
+		var err error
+		if v.Asks, err = a.machineAsks(ctx, id); err != nil {
+			return v, err
+		}
+	}
 	p, ok, err := a.store.Posture(ctx, id)
 	if err != nil || !ok {
 		return v, err
@@ -739,6 +766,7 @@ func init() {
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+{{if .Asks}}<div class="card" id="investigar"><div class="card-cab"><h2>Investigar</h2><span class="muted">o agente só lê; a resposta abre em Perguntas ao parque</span></div><ul class="correcoes">{{range .Asks}}<li><form method="post" action="/painel/perguntas"><input type="hidden" name="sensor" value="{{.Value}}"><input type="hidden" name="arg" value=""><input type="hidden" name="alvo" value="maquina:{{$.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}</span></li>{{end}}</ul></div>{{end}}
 {{if .Good}}<div class="card"><div class="card-cab"><h2>Em ordem</h2></div><ul class="achados bons">{{range .Good}}<li class="ok"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{if .Unknown}}<div class="card"><div class="card-cab"><h2>Sem informação</h2><span class="muted">não quer dizer que esteja em ordem</span></div><ul class="achados bons">{{range .Unknown}}<li class="sem_dado"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{range .Tables}}<div class="card"><div class="card-cab"><h2>{{.Title}}</h2>{{if .Note}}<span class="muted">{{.Note}}</span>{{end}}</div><div class="tabela"><table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}

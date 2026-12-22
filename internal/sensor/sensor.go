@@ -57,6 +57,8 @@ type Sensors struct {
 	// UnixShares: os compartilhamentos do Linux (Samba, NFS) e do Mac (sharing -l),
 	// shares_unix.go. nil: não se aplica.
 	UnixShares func() (UnixShareList, error)
+	// Autostart: o que inicia sozinho (autostart.go), e o que ficou de fora. nil: não se aplica.
+	Autostart func(ctx context.Context) (list []AutoEntry, extra string, err error)
 }
 
 // Answer responde a pergunta.
@@ -79,6 +81,8 @@ func (s Sensors) Answer(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswe
 		a = s.userFile(ctx, p.Arg)
 	case jobs.SensorShares:
 		a = s.shares(ctx, p.Arg)
+	case jobs.SensorAutostart:
+		a = s.autostart(ctx, p.Arg)
 	default:
 		a = jobs.QueryAnswer{Value: "sensor desconhecido"}
 	}

@@ -1084,7 +1084,8 @@ check-in na hora. Sem novidade, a espera volta e o agente abre outra.
   check-in veio de dentro da rede ou pelo relé.
 
 **Perguntas ao parque** (Automação › Perguntas ao parque, só admin). Uma pergunta de um catálogo
-fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
+fechado, **só de leitura**, a todas as máquinas, às de um prédio ou a uma só (aba Segurança da
+máquina › Investigar):
 
 | Pergunta | Sobre o quê | Resposta |
 |---|---|---|
@@ -1094,6 +1095,7 @@ fechado, **só de leitura**, a todas as máquinas ou às de um prédio:
 | Registro (Windows) | `HKLM\...` e o nome do valor | o valor; "chave não existe", "valor não existe" |
 | Programa | um pedaço do nome | as versões instaladas, ou "não instalado" |
 | **Pastas compartilhadas** (Windows, Linux, Mac) | vazio (todas), ou um pedaço do nome ou do caminho | a lista: compartilhamento, caminho, visível ou oculto ($), permissões; sem as administrativas |
+| **O que inicia sozinho** (Windows, Linux, Mac) | vazio (tudo), ou um pedaço do nome ou do caminho | a lista: o item, onde está, o que roda e o que chama a atenção ([investigar.md](investigar.md)) |
 | **Extensões dos navegadores** (cada usuário) | vazio (todas), ou um pedaço do nome ou o ID | a lista: extensão, ID, versão, usuário, navegador, perfil e observações |
 | **Arquivo na pasta do usuário** (cada usuário) | `~/Downloads/x.exe`, `%USERPROFILE%\...`, `%APPDATA%\...`, `%LOCALAPPDATA%\...` | a lista: em quais usuários existe, com versão, tamanho, data e SHA-256 |
 

@@ -148,6 +148,9 @@ const CapabilityUserQueries = "perguntas-usuario-v1"
 // CapabilityShareQueries: o agente responde a pergunta das pastas compartilhadas (Windows).
 const CapabilityShareQueries = "perguntas-compartilhamentos-v1"
 
+// CapabilityAutostartQueries: o agente responde a pergunta do que inicia sozinho.
+const CapabilityAutostartQueries = "perguntas-inicializacao-v1"
+
 // CapabilityInstallomator: o agente do macOS instala e atualiza programas de terceiros pelo
 // Installomator (o job thirdparty com o instalador "installomator"). Os anteriores recusam o
 // job thirdparty no macOS; o servidor não o manda a eles.
