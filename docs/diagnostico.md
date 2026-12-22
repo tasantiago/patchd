@@ -15,6 +15,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Servidor do patchd: responde? em quanto tempo? o relógio bate? | sim | sim | sim |
 | Domínio e canal seguro (relação de confiança) | sim (`nltest`) | só se está no domínio (`realm`) | só se está no domínio |
 | A conta de quem está conectado: bloqueada, desativada, com a senha vencida ou perto de vencer | sim (domínio e local) | só a local, a senha (`passwd -S`) | — |
+| Certificados digitais: o da pessoa (e-CPF, e-CNPJ) e o do computador (VPN, Wi-Fi), vencidos ou vencendo em 30 dias | sim | — | — |
 | Serviços automáticos parados ou em falha | sim | sim (`systemctl`) | — |
 | Impressão: serviço, fila, impressoras | sim | sim (CUPS) | sim (CUPS) |
 | Erros do log nas últimas 24 h, agrupados | System e Application | `journalctl` | — |
@@ -29,6 +30,13 @@ Entram também o que o servidor já sabia: espaço em disco do último check-in 
 a impressora sumiu ou que a pasta não abre. O agente pergunta ao controlador de domínio com a conta da
 própria máquina, como o `net user /domain`: nenhuma senha de serviço no servidor, e nada muda na conta.
 Desbloquear continua sendo no diretório.
+
+**Os certificados:** "não consigo assinar" e "o sistema não me deixa entrar" muitas vezes são o certificado
+digital vencido. O agente lê o repositório Pessoal do computador e o de cada pessoa com sessão aberta (este,
+com a identidade dela: o agente não abre por conta própria um caminho que a pessoa controla). Só saem o nome,
+quem emitiu e a validade: nunca a chave, e o CPF ou CNPJ que a ICP-Brasil põe no nome é cortado antes de
+sair do computador. O vencido que já tem um mais novo com o mesmo nome não é citado, nem os que o próprio
+Windows cria e renova.
 
 **O que não é lido:** nome de documento da fila de impressão ou de quem imprimiu, título de
 janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede
@@ -72,6 +80,8 @@ resolveu, ou para ver o que piorou desde o último chamado.
 - O vencimento da senha vem da política geral do domínio: com uma política por grupo (PSO), a data pode
   não bater; "venceu" e "bloqueada" vêm da própria conta. Quando a data calculada já passou e a
   conta diz que a senha vale, a data não aparece.
+- O certificado em token ou cartão só aparece se ele já foi ligado naquele computador. Vencido ali e renovado
+  em outro token, o aviso diz para ligar o novo e diagnosticar de novo.
 - O diagnóstico é um retrato do momento: um travamento que só acontece à tarde pede o
   diagnóstico à tarde.
 - O canal seguro falha tanto com a confiança perdida quanto sem rede com o controlador: o texto

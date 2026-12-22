@@ -21,6 +21,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
   aviso que todos leem na Central.
 - **A conta da pessoa:** o diagnóstico diz se ela está bloqueada, desativada ou com a senha vencida. Com a
   sessão aberta, isso costuma aparecer como "a impressora sumiu".
+- **Certificado digital:** o diagnóstico diz se o da pessoa venceu ou vence em 30 dias ("não consigo assinar"), e o do
+  computador, que explica VPN e Wi-Fi recusados. O CPF não sai da máquina.
 - **Números do atendimento:** quanto chega, de quê, de onde, em que horário e em quanto tempo a TI responde, com CSV.
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
@@ -101,6 +103,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
+- **O certificado digital de uma pessoa de verdade**, em token ou no computador: o CI instala um de mentira no Windows e lê.
 - **A situação da conta num domínio de verdade:** o CI só lê uma conta local do Windows.
 - Uma queda em massa real, ligar pela rede um computador real, e um computador marcado como perdido falando pelo relé.
 
@@ -156,7 +159,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #118 | Robô e avisos com o banco falhando: nada se repete, nada se promete à toa |
 | #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
 | #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
-| #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido; e este relatório |
+| #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
+| #122 | Diagnóstico: o certificado digital vencido ou vencendo; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

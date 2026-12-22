@@ -20,7 +20,7 @@ import (
 )
 
 var systemBlocks = []block{
-	{protocol.DiagBlockNetwork, winNetwork}, {protocol.DiagBlockDomain, winDomain}, {protocol.DiagBlockAccounts, winAccounts}, {protocol.DiagBlockServices, winServices},
+	{protocol.DiagBlockNetwork, winNetwork}, {protocol.DiagBlockDomain, winDomain}, {protocol.DiagBlockAccounts, winAccounts}, {protocol.DiagBlockCerts, winCerts}, {protocol.DiagBlockServices, winServices},
 	{protocol.DiagBlockPrinting, winPrinting}, {protocol.DiagBlockEvents, winEvents}, {protocol.DiagBlockCrashes, winCrashBlock},
 	{protocol.DiagBlockDisks, winDisks}, {protocol.DiagBlockBattery, winBattery},
 }

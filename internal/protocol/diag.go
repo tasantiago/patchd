@@ -37,6 +37,7 @@ type Diagnosis struct {
 	Server      *DiagServer     `json:"server,omitempty"`
 	Domain      *DiagDomain     `json:"domain,omitempty"`
 	Accounts    []DiagAccount   `json:"accounts,omitempty"` // a conta de quem está conectado
+	Certs       []DiagCert      `json:"certs,omitempty"`    // os certificados digitais, do computador e da pessoa
 	Services    []DiagService   `json:"services,omitempty"` // automáticos que não estão rodando, ou em falha
 	Printing    *DiagPrinting   `json:"printing,omitempty"`
 	Events      []DiagEvent     `json:"events,omitempty"`  // erros das últimas 24 h, agrupados
@@ -55,6 +56,7 @@ const (
 	DiagBlockServer    = "servidor"
 	DiagBlockDomain    = "dominio"
 	DiagBlockAccounts  = "contas"
+	DiagBlockCerts     = "certificados"
 	DiagBlockServices  = "servicos"
 	DiagBlockPrinting  = "impressao"
 	DiagBlockEvents    = "eventos"
@@ -121,6 +123,16 @@ type DiagAccount struct {
 	Expired           bool       `json:"expired,omitempty"`  // a validade da conta acabou
 	PasswordExpired   bool       `json:"password_expired,omitempty"`
 	PasswordExpiresAt *time.Time `json:"password_expires_at,omitempty"` // nil: não vence, ou não se sabe
+}
+
+// DiagCert: um certificado digital instalado. O nome vai sem o CPF ou o CNPJ.
+type DiagCert struct {
+	Person string    `json:"person,omitempty"` // DOMINIO\usuario; vazio: do computador
+	Name   string    `json:"name"`
+	Issuer string    `json:"issuer,omitempty"`
+	ICP    bool      `json:"icp,omitempty"` // da ICP-Brasil (o e-CPF, o e-CNPJ)
+	From   time.Time `json:"from"`
+	Until  time.Time `json:"until"`
 }
 
 // DiagService: um serviço automático que não está rodando (Windows) ou em falha (Linux).
@@ -223,6 +235,7 @@ type DiagBattery struct {
 const (
 	MaxDiagDNS       = 6
 	MaxDiagAccounts  = 6
+	MaxDiagCerts     = 30
 	MaxDiagServices  = 40
 	MaxDiagPrinters  = 30
 	MaxDiagEvents    = 40
@@ -296,6 +309,11 @@ func (d Diagnosis) Clip() Diagnosis {
 	d.Accounts = append([]DiagAccount(nil), clipList(d.Accounts, MaxDiagAccounts)...)
 	for i := range d.Accounts {
 		d.Accounts[i].Account = diagLine(d.Accounts[i].Account, maxDiagName)
+	}
+	d.Certs = append([]DiagCert(nil), clipList(d.Certs, MaxDiagCerts)...)
+	for i := range d.Certs {
+		c := &d.Certs[i]
+		c.Person, c.Name, c.Issuer = diagLine(c.Person, maxDiagName), diagLine(c.Name, maxDiagName), diagLine(c.Issuer, maxDiagName)
 	}
 	d.Services = append([]DiagService(nil), clipList(d.Services, MaxDiagServices)...)
 	for i := range d.Services {

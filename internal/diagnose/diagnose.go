@@ -69,6 +69,7 @@ const (
 	tempWarn     = 65
 	wifiWeak     = 40
 	passwordSoon = 3 * 24 * time.Hour
+	certSoon     = 30 * 24 * time.Hour
 )
 
 // importantServices: os serviços do Windows cuja parada, sozinha, explica um chamado, e o que
@@ -101,6 +102,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 	judgeServer(d, add)
 	judgeDomain(d, add)
 	judgeAccounts(d, c, add)
+	judgeCerts(d, c, add)
 	judgeDisks(d, c, add)
 	judgeCrashes(d, c, add)
 	judgeServices(d, c, add)
@@ -480,6 +482,11 @@ func judgeLoad(d protocol.Diagnosis, add adder) {
 	}
 }
 
+// joined junta as partes que há.
+func joined(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "; ")
+}
+
 func detailOf(prefix, s string) string {
 	if s == "" {
 		return ""
@@ -526,6 +533,60 @@ func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
 			add(LevelWarn, area, "A senha de "+x.Account+" vence "+when, "", "Aproveite o atendimento: peça para trocar agora ("+change+").")
 		default:
 			add(LevelOK, area, "Conta "+x.Account+" em ordem", "sem bloqueio e com a senha valendo", "")
+		}
+	}
+}
+
+// certNoise: emissores de certificados que o próprio Windows, o Microsoft 365 e a gerência criam e
+// renovam: vencidos, não explicam chamado nenhum.
+var certNoise = []string{"ms-organization", "communications server", "token signing public key", "microsoft intune", "sms issuing", "tokenbinding"}
+
+// judgeCerts: o certificado vencido ou perto disso. Quem já tem um mais novo com o mesmo nome não é
+// citado: o velho fica no computador depois da renovação.
+func judgeCerts(d protocol.Diagnosis, c Context, add adder) {
+	const area = "Certificado"
+	last := map[string]protocol.DiagCert{}
+	var keys []string
+	for _, x := range d.Certs {
+		if slices.ContainsFunc(certNoise, func(n string) bool { return strings.Contains(strings.ToLower(x.Issuer), n) }) {
+			continue
+		}
+		k := strings.ToLower(x.Person + "|" + x.Name)
+		old, ok := last[k]
+		if !ok {
+			keys = append(keys, k)
+		}
+		if !ok || x.Until.After(old.Until) {
+			last[k] = x
+		}
+	}
+	for _, k := range keys {
+		x := last[k]
+		left, day := x.Until.Sub(c.Now), x.Until.In(c.Now.Location()).Format("02/01/2006")
+		by := ""
+		if x.Issuer != "" {
+			by = "emitido por " + x.Issuer
+		}
+		soon := "hoje"
+		if n := int(left / (24 * time.Hour)); n > 0 {
+			soon = "em " + plural(n, "dia", "dias")
+		}
+		switch {
+		case x.ICP && left <= 0:
+			add(LevelWarn, area, "O certificado digital de "+x.Name+" venceu em "+day, joined("não assina mais nem entra em sistema que pede certificado", by),
+				"Se a pessoa já renovou, o novo está em outro token ou não foi instalado: ligue o token e faça o diagnóstico de novo. Se não, ela precisa emitir outro com a autoridade certificadora.")
+		case x.ICP && left <= certSoon:
+			add(LevelWarn, area, "O certificado digital de "+x.Name+" vence "+soon, by,
+				"Avise a pessoa: antes de vencer, a renovação costuma ser pela internet; depois, pede nova identificação.")
+		case x.ICP:
+			add(LevelOK, area, "Certificado digital de "+x.Name+" válido até "+day, by, "")
+		case x.Person == "" && left <= 0:
+			add(LevelWarn, area, "O certificado do computador venceu em "+day, joined(x.Name, by),
+				"Se a VPN, o Wi-Fi ou um sistema recusa este computador, comece por aqui. Quando é a rede que renova sozinha, reaplique as políticas; senão, peça outro a quem cuida dos certificados.", jobs.QuickFixPolicy)
+		case x.Person == "" && left <= certSoon:
+			add(LevelInfo, area, "O certificado do computador vence "+soon, joined(x.Name, by), "")
+		case left <= 0: // da pessoa, de outro emissor: pode ser da VPN, pode ser de um sistema que ela nem usa mais
+			add(LevelInfo, area, "Um certificado de "+x.Person+" venceu em "+day, joined(x.Name, by), "")
 		}
 	}
 }

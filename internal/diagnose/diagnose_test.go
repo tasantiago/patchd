@@ -262,3 +262,38 @@ func TestConta(t *testing.T) {
 		}
 	}
 }
+
+// O certificado vencido só é citado quando não há um mais novo com o mesmo nome; o do computador
+// aponta a política; o que o próprio Windows renova não aparece.
+func TestCertificados(t *testing.T) {
+	const pessoa = `EXEMPLO\ana.souza`
+	cert := func(quem, nome, ac string, icp bool, vence time.Duration) protocol.DiagCert {
+		return protocol.DiagCert{Person: quem, Name: nome, Issuer: ac, ICP: icp, From: agora.AddDate(-1, 0, 0), Until: agora.Add(vence)}
+	}
+	dia := 24 * time.Hour
+	for nome, c := range map[string]struct {
+		l    []protocol.DiagCert
+		quer []string // vazio: nada a dizer
+	}{
+		"vencido":            {[]protocol.DiagCert{cert(pessoa, "ANA DE SOUZA", "AC Exemplo", true, -12*dia)}, []string{LevelWarn + " O certificado digital de ANA DE SOUZA venceu em 10/12/2026"}},
+		"renovado":           {[]protocol.DiagCert{cert(pessoa, "ANA DE SOUZA", "AC Nova", true, 300*dia), cert(pessoa, "Ana de Souza", "AC Velha", true, -12*dia)}, []string{LevelOK + " Certificado digital de ANA DE SOUZA válido até"}},
+		"vencendo":           {[]protocol.DiagCert{cert(pessoa, "ANA DE SOUZA", "", true, 9*dia+time.Hour)}, []string{LevelWarn + " O certificado digital de ANA DE SOUZA vence em 9 dias"}},
+		"vence hoje":         {[]protocol.DiagCert{cert(pessoa, "ANA DE SOUZA", "", true, 3*time.Hour)}, []string{LevelWarn + " O certificado digital de ANA DE SOUZA vence hoje"}},
+		"do computador":      {[]protocol.DiagCert{cert("", "pc-900001.exemplo.local", "AC Interna", false, -2*dia)}, []string{LevelWarn + " O certificado do computador venceu em 20/12/2026"}},
+		"computador ok":      {[]protocol.DiagCert{cert("", "pc-900001.exemplo.local", "AC Interna", false, 200*dia)}, nil},
+		"de um sistema":      {[]protocol.DiagCert{cert(pessoa, "ana.souza", "AC Interna", false, -2*dia)}, []string{LevelInfo + " Um certificado de " + pessoa + " venceu"}},
+		"do próprio Windows": {[]protocol.DiagCert{cert("", "id", "MS-Organization-Access", false, -2*dia), cert(pessoa, "ana", "Communications Server", false, -dia)}, nil},
+	} {
+		d := retrato(func(d *protocol.Diagnosis) { d.Certs = c.l })
+		got := achados(d, "Certificado")
+		if len(got) != len(c.quer) {
+			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
+			continue
+		}
+		for i, q := range c.quer {
+			if !strings.HasPrefix(got[i], q) {
+				t.Errorf("%s: %q, quero %q", nome, got[i], q)
+			}
+		}
+	}
+}
