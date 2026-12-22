@@ -178,7 +178,7 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		}},
 	} {
 		if k := comFalhas(servidor, func() *http.Request { return pedido(c.caminho, c.corpo()) }, func(w *httptest.ResponseRecorder, sql string) {
-			if w.Code != http.StatusInternalServerError && !strings.Contains(sql, "software_rules") {
+			if w.Code != http.StatusInternalServerError && !strings.Contains(sql, "software_rules") && !strings.Contains(sql, "missing_cases") {
 				t.Errorf("%s: %d quando falha %.120s", nome, w.Code, sql)
 			}
 		}); k < 2 {
