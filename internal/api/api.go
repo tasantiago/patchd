@@ -197,6 +197,13 @@ type Store interface {
 	ReleaseIsolation(ctx context.Context, machineID, by string, at time.Time) (bool, error)
 	EndIsolation(ctx context.Context, machineID string, jobID int64, how, detail string, unseen bool, at time.Time) (bool, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
+	// A senha do administrador local (localadmin.go).
+	CreateLocalAdmin(ctx context.Context, l store.LocalAdminPassword) (int64, bool, error)
+	AttachLocalAdminJob(ctx context.Context, id, jobID int64) (bool, error)
+	SettleLocalAdmin(ctx context.Context, id, jobID int64, state, result string, at time.Time) (bool, error)
+	LocalAdminPasswords(ctx context.Context, machineID string) ([]store.LocalAdminPassword, error)
+	LocalAdminLatest(ctx context.Context) ([]store.LocalAdminPassword, error)
+	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at time.Time) error
 	// O segundo fator do login do painel (secondfactor.go).
 	PanelFactor(ctx context.Context, source, username string) (store.PanelFactor, bool, error)
 	PanelFactors(ctx context.Context) ([]store.PanelFactor, error)
@@ -501,8 +508,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		a.compliance = appleCompliance{base: a.compliance, service: a.apple, now: a.now}
 	}
 	if a.bg != nil {
-		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
-		go a.outageLoop(a.bg) // a queda em massa, para o painel e o canal
+		go a.shieldLoop(a.bg)     // Atende+ Shield: sai na hora sem PostgreSQL
+		go a.outageLoop(a.bg)     // a queda em massa, para o painel e o canal
+		go a.localAdminLoop(a.bg) // a senha do administrador local: as vencidas e as reveladas
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -655,10 +663,12 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/abrir", a.sameOrigin(a.adminAction(a.terminalOpenAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
-	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction))) // docs/diagnostico.md
-	mux.Handle("POST /painel/maquinas/{id}/isolar", a.sameOrigin(a.adminAction(a.isolateAction)))          // docs/isolar.md
-	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))   // idem
-	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))     // docs/correcoes-rapidas.md
+	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction)))                       // docs/diagnostico.md
+	mux.Handle("POST /painel/maquinas/{id}/isolar", a.sameOrigin(a.adminAction(a.isolateAction)))                                // docs/isolar.md
+	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))                         // idem
+	mux.Handle("POST /painel/maquinas/{id}/admin-local/trocar", a.sameOrigin(a.adminAction(a.localAdminRotateAction)))           // docs/admin-local.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-local/{guarda}/revelar", a.sameOrigin(a.adminAction(a.localAdminRevealAction))) // idem
+	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))                           // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))
