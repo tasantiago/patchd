@@ -22,7 +22,10 @@ const tabHelp = "ajuda"
 // IcAjuda: a interrogação no balão.
 var IcAjuda = ui.Icon(`<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M10.6 9.4a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1 .8-1 1.5"/><path d="M13 15.8v.01"/>`)
 
-type helpDraft struct{ Category, Text, Contact string }
+type helpDraft struct {
+	Category, Text, Contact string
+	Reply                   int64 // o texto é a resposta deste pedido, não um pedido novo
+}
 
 type helpOption struct {
 	ID, Label string
@@ -46,6 +49,14 @@ type helpItem struct {
 	Category, Text, When       string
 	Label, Class, By, Response string
 	Open                       bool
+	Talk                       []helpLine
+	CanReply                   bool
+	Draft                      string // a resposta que não foi aceita
+	MaxText                    int
+}
+
+type helpLine struct {
+	By, When, Text string // By vazio: a própria pessoa
 }
 
 func helpLabel(v protocol.SelfServiceHelpView) (label, class string) {
@@ -66,7 +77,13 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact}
 	for _, t := range st.Tickets {
 		it := helpItem{ID: t.ID, Category: protocol.HelpCategoryLabel(t.Category), Text: t.Text, When: t.CreatedAt.In(a.loc()).Format("02/01 15:04"), Response: t.Reply,
-			Open: protocol.HelpOpen(t.State)}
+			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText}
+		for _, l := range t.Talk {
+			it.Talk = append(it.Talk, helpLine{By: l.By, When: l.At.In(a.loc()).Format("02/01 15:04"), Text: l.Text})
+		}
+		if draft != nil && draft.Reply == t.ID {
+			it.Draft = draft.Text
+		}
 		it.Label, it.Class = helpLabel(t)
 		if it.Open {
 			it.By = t.By
@@ -77,9 +94,9 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 	}
 	p.Full = len(p.Open) >= protocol.MaxOpenHelp
 	for _, c := range protocol.HelpCategories {
-		p.Options = append(p.Options, helpOption{ID: c.ID, Label: c.Label, Selected: draft != nil && draft.Category == c.ID})
+		p.Options = append(p.Options, helpOption{ID: c.ID, Label: c.Label, Selected: draft != nil && draft.Reply == 0 && draft.Category == c.ID})
 	}
-	if draft != nil {
+	if draft != nil && draft.Reply == 0 {
 		p.Text, p.Contact = draft.Text, draft.Contact
 	}
 	return p
@@ -88,7 +105,8 @@ func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *hel
 // helpAlert: há resposta da TI num pedido aberto (o "!" no menu).
 func helpAlert(st *protocol.SelfServiceHelpState) bool {
 	for _, t := range st.Tickets {
-		if t.State == protocol.HelpAttending && t.Reply != "" {
+		mine := len(t.Talk) > 0 && t.Talk[len(t.Talk)-1].By == "" // já respondi: a vez é da TI
+		if t.State == protocol.HelpAttending && t.Reply != "" && !mine {
 			return true
 		}
 	}
@@ -122,8 +140,9 @@ func helpNotice(t protocol.SelfServiceHelpView, before string) string {
 	return ""
 }
 
-// help: POST ajuda (o pedido novo) e ajuda-encerrar ("já resolveu").
-func (a *App) help(w http.ResponseWriter, r *http.Request, closing bool) {
+// help: POST ajuda (o pedido novo), ajuda-responder (a mensagem no pedido) e ajuda-encerrar ("já
+// resolveu").
+func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "formulário inválido", http.StatusBadRequest)
@@ -131,27 +150,39 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, closing bool) {
 	}
 	h := protocol.SelfServiceHelp{Category: r.PostForm.Get("assunto"), Text: r.PostForm.Get("texto"), Contact: r.PostForm.Get("contato")}
 	h.Clean()
+	var id int64
+	if sub != "ajuda" {
+		var err error
+		if id, err = strconv.ParseInt(r.PostForm.Get("id"), 10, 64); err != nil || id <= 0 {
+			http.Error(w, "pedido inválido", http.StatusBadRequest)
+			return
+		}
+	}
 	back := func(f flash, ok bool) {
 		a.mu.Lock()
 		a.flash, a.helpDraft = &f, nil
-		if !ok && !closing {
-			a.helpDraft = &helpDraft{Category: h.Category, Text: clip(h.Text, protocol.MaxHelpText), Contact: clip(h.Contact, protocol.MaxHelpContact)}
+		if !ok && sub != "ajuda-encerrar" {
+			a.helpDraft = &helpDraft{Reply: id, Category: h.Category, Text: clip(h.Text, protocol.MaxHelpText), Contact: clip(h.Contact, protocol.MaxHelpContact)}
 		}
 		a.mu.Unlock()
 		http.Redirect(w, r, a.base()+"?aba="+tabHelp, http.StatusSeeOther)
 	}
 	req := localapi.Request{Op: localapi.OpHelp, Name: h.Category, Detail: h.Text, Contact: h.Contact}
 	want := protocol.SelfServiceHelpOpened
-	if closing {
-		id, err := strconv.ParseInt(r.PostForm.Get("id"), 10, 64)
-		if err != nil || id <= 0 {
-			http.Error(w, "pedido inválido", http.StatusBadRequest)
+	switch sub {
+	case "ajuda-encerrar":
+		req, want = localapi.Request{Op: localapi.OpHelpClose, ID: id}, protocol.SelfServiceHelpCancelled
+	case "ajuda-responder":
+		if protocol.CheckSuggestionText(h.Text, protocol.MinHelpAnswer, protocol.MaxHelpText, true) != nil {
+			back(flash{"erro", "Escreva a mensagem (de 2 a 1000 letras)."}, false)
 			return
 		}
-		req, want = localapi.Request{Op: localapi.OpHelpClose, ID: id}, protocol.SelfServiceHelpCancelled
-	} else if err := protocol.CheckSuggestionText(h.Text, protocol.MinHelpText, protocol.MaxHelpText, true); err != nil {
-		back(flash{"erro", "Conte o que está acontecendo (de 5 a 1000 letras)."}, false)
-		return
+		req, want = localapi.Request{Op: localapi.OpHelpReply, ID: id, Detail: h.Text}, protocol.SelfServiceHelpAnswered
+	default:
+		if protocol.CheckSuggestionText(h.Text, protocol.MinHelpText, protocol.MaxHelpText, true) != nil {
+			back(flash{"erro", "Conte o que está acontecendo (de 5 a 1000 letras)."}, false)
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
@@ -187,5 +218,6 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 <p class="nota">Nunca escreva sua senha aqui. A equipe de TI não pede senha.</p>
 <button type="submit">Enviar à TI</button></form>{{end}}</section>
 {{if .Past}}<section><h2>Pedidos anteriores</h2><ul class="lista">{{range .Past}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}{{end}}{{end}}
-{{define "ajuda-item"}}<li><div><strong>{{.Category}}</strong><span class="ver">pedido nº {{.ID}} · {{.When}}{{if .By}} · com {{.By}}{{end}}</span><span class="det">{{.Text}}</span>{{if .Response}}<span class="resposta">Resposta da TI: {{.Response}}</span>{{end}}
+{{define "ajuda-item"}}<li class="ajuda"><div><strong>{{.Category}}</strong><span class="ver">pedido nº {{.ID}} · {{.When}}{{if .By}} · com {{.By}}{{end}}</span><span class="det">{{.Text}}</span>{{if .Talk}}<ul class="conversa">{{range .Talk}}<li{{if .By}} class="ti"{{end}}><small class="nota">{{if .By}}{{.By}}, da TI{{else}}Você{{end}} · {{.When}}</small>{{.Text}}</li>{{end}}</ul>{{else if .Response}}<span class="resposta">Resposta da TI: {{.Response}}</span>{{end}}
+{{if .CanReply}}<details class="responder"{{if .Draft}} open{{end}}><summary>{{if .Open}}Responder à TI{{else}}Não resolveu? Conte o que falta{{end}}</summary><form method="post" action="ajuda-responder"><input type="hidden" name="id" value="{{.ID}}"><textarea aria-label="Mensagem sobre o pedido {{.ID}}" name="texto" rows="3" minlength="2" maxlength="{{.MaxText}}" required>{{.Draft}}</textarea><button type="submit">Enviar</button></form></details>{{end}}
 {{if .Open}}<form method="post" action="ajuda-encerrar"><input type="hidden" name="id" value="{{.ID}}"><button class="sec" type="submit">Já resolveu, pode encerrar</button></form>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}`

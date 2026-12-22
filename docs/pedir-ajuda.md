@@ -28,7 +28,10 @@ servidor (é ele que abre a Central).
 4. A página do pedido mostra o texto, o contato, o computador como está agora (ligado, IP, local,
    quem está conectado, disco cheio, atualizações, programa não autorizado) e os outros pedidos
    dele. Os botões levam ao diagnóstico, às correções, à segurança e aos programas.
-5. A resposta aparece na Central, e o ícone avisa em até 5 minutos.
+5. A resposta aparece na Central, e o ícone avisa em até 5 minutos. A pessoa responde ali mesmo
+   (**Responder à TI**): a mensagem entra no pedido, e a fila mostra **a pessoa respondeu**.
+6. Resolvido, ela tem 7 dias para dizer **Não resolveu? Conte o que falta**: o pedido volta para
+   quem o resolveu, com o histórico, em vez de nascer outro do zero.
 
 | Ação | O que faz | A pessoa vê |
 |---|---|---|
@@ -44,7 +47,21 @@ Quem pediu pode encerrar: **Já resolveu, pode encerrar**.
 
 Se duas pessoas mexem no mesmo pedido ao mesmo tempo, a segunda recebe o aviso de que ele mudou.
 
+A fila vem na ordem de quem espera a TI: primeiro os que ninguém assumiu, depois os que a pessoa
+respondeu, depois o resto; em cada grupo, o mais antigo na frente.
+
 ## No Telegram
+
+O que chega sozinho, uma vez cada:
+
+| O que houve | Para onde vai |
+|---|---|
+| Pedido novo | canal |
+| A pessoa respondeu, ou disse que não resolveu | conversa privada de quem atende; sem o Telegram dele vinculado, canal |
+| A pessoa encerrou (já resolveu) | conversa privada de quem atende |
+| Encaminhado ao N2, com o que já foi feito | canal; no e-mail, sem o texto |
+| Ninguém assumiu em uma hora | canal, um lembrete só por pedido |
+
 
 `/atendimentos` mostra a fila; o botão de cada pedido abre tudo sobre ele. **Assumir** e
 **Devolver à fila** valem na hora: só dizem à equipe com quem está. Responder, resolver, anotar,
@@ -55,13 +72,16 @@ com quem usa os computadores em nome da TI.
 
 - Quem pede é a conta do token do sistema de quem abriu a Central, não o que a página diz. Cada
   pessoa vê só os próprios pedidos; a conta sem domínio (Mac, Linux), só na própria máquina.
-- Até 3 pedidos abertos por pessoa e 6 por computador; pelo canal local, 5 envios em 10 minutos.
+- Até 3 pedidos abertos por pessoa e 6 por computador; até 30 mensagens dela por pedido; pelo canal
+  local, 5 envios em 10 minutos, somando pedidos e mensagens.
 - A aba avisa para nunca escrever a senha. O texto do pedido fica no banco e no canal do
   Telegram (os primeiros 300 caracteres): quem está no canal lê.
-- Na trilha: `ajuda.pedir`, `ajuda.encerrar` e `ajuda.atender`.
+- Na trilha: `ajuda.pedir`, `ajuda.responder`, `ajuda.encerrar` e `ajuda.atender`.
 
 ## Limites
 
 - Não anexa arquivo nem foto da tela. Para ver a tela, use a [tela remota](tela-remota.md), com o
   aceite da pessoa.
+- A resposta da pessoa pede o agente e o servidor desta versão em diante; com um dos dois antigo, a
+  Central mostra só a última resposta da TI, como antes.
 - Computador sem rede não manda pedido: o aviso da aba deve trazer o ramal.

@@ -81,9 +81,68 @@ func TestRotulos(t *testing.T) {
 			t.Errorf("%s sem rótulo", s)
 		}
 	}
-	for _, k := range []string{Opened, Cancel, Diagnosis} {
+	for _, k := range []string{Opened, Cancel, Diagnosis, Answer, Unsolved} {
 		if Past(k) == k {
 			t.Errorf("%s sem rótulo", k)
+		}
+	}
+}
+
+// Quem pediu responde: aberto, o pedido fica com quem está; encerrado há pouco, volta (para quem
+// resolveu, ou para a fila); encerrado há muito, não.
+func TestRespostaDeQuemPediu(t *testing.T) {
+	agora := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	p := Ticket{ID: 1, Account: `EXEMPLO\ana`, State: protocol.HelpNew, Level: 1}
+	n, ev, err := AnswerByUser(p, " é a do\r\ncorredor ", agora)
+	if err != nil || n.State != protocol.HelpNew || ev.Kind != Answer || !ev.Public || ev.By != p.Account || ev.Text != "é a do\ncorredor" || !n.UpdatedAt.Equal(agora) {
+		t.Fatalf("%+v %+v %v", n, ev, err)
+	}
+	for _, ruim := range []string{"", ".", strings.Repeat("a", protocol.MaxHelpText+1)} {
+		if _, _, err := AnswerByUser(p, ruim, agora); err == nil {
+			t.Errorf("aceitou %d letras", len(ruim))
+		}
+	}
+	fechado := func(estado, com string, ha time.Duration) Ticket {
+		at := agora.Add(-ha)
+		return Ticket{ID: 1, Account: "ana", State: estado, Assigned: com, ClosedAt: &at, ClosedBy: "x"}
+	}
+	const semana = protocol.HelpReopenDays * 24 * time.Hour
+	for _, c := range []struct {
+		p    Ticket
+		quer string
+	}{
+		{fechado(protocol.HelpDone, "bia", time.Hour), protocol.HelpAttending},
+		{fechado(protocol.HelpCancelled, "", semana-time.Second), protocol.HelpNew},
+		{fechado(protocol.HelpDone, "bia", semana), ""},
+	} {
+		n, ev, err := AnswerByUser(c.p, "voltou", agora)
+		if c.quer == "" {
+			if err == nil || !strings.Contains(err.Error(), "abra um novo") || UserCanAnswer(c.p, agora) {
+				t.Errorf("velho: %v", err)
+			}
+			continue
+		}
+		if err != nil || n.State != c.quer || n.ClosedAt != nil || n.ClosedBy != "" || n.Assigned != c.p.Assigned || ev.Kind != Unsolved {
+			t.Errorf("%+v: %+v %+v %v", c.p, n, ev, err)
+		}
+	}
+	for _, c := range []struct {
+		kinds []string
+		quer  bool
+	}{
+		{nil, false},
+		{[]string{Opened}, false},
+		{[]string{Opened, Reply, Answer}, true},
+		{[]string{Opened, Answer, Take, Note}, true}, // assumir e anotar não respondem à pessoa
+		{[]string{Opened, Answer, Reply, Note}, false},
+		{[]string{Opened, Resolve, Unsolved}, true},
+	} {
+		var evs []Event
+		for _, k := range c.kinds {
+			evs = append(evs, Event{Kind: k, Public: k == Opened || k == Reply || k == Resolve || k == Answer || k == Unsolved})
+		}
+		if got := Answered(evs); got != c.quer {
+			t.Errorf("%v: %v", c.kinds, got)
 		}
 	}
 }

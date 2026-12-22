@@ -291,6 +291,13 @@ func (c *Client) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp
 	return out, err
 }
 
+// SelfServiceHelpReply manda a resposta do usuário no pedido de ajuda dele.
+func (c *Client) SelfServiceHelpReply(ctx context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceHelpReplyPath, h, &out)
+	return out, err
+}
+
 // SelfServiceHelpClose encerra o pedido de ajuda do próprio usuário.
 func (c *Client) SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
 	var out protocol.SelfServiceResponse
