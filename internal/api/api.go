@@ -188,6 +188,9 @@ type Store interface {
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
 	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
+	HelpCanned(ctx context.Context) ([]helpdesk.Canned, error)
+	AddHelpCanned(ctx context.Context, c helpdesk.Canned, by string, at time.Time) (int64, error)
+	DeleteHelpCanned(ctx context.Context, id int64) (bool, error)
 	// Os avisos da TI na Central (notices.go).
 	AddUserNotice(ctx context.Context, n store.UserNotice) (int64, error)
 	ActiveUserNotices(ctx context.Context, now time.Time) ([]store.UserNotice, error)
@@ -537,6 +540,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
+	mux.Handle("GET /painel/atendimento/respostas", a.panelPage(a.helpCannedPage))
+	mux.Handle("POST /painel/atendimento/respostas/incluir", a.sameOrigin(a.adminAction(a.helpCannedAddAction)))
+	mux.Handle("POST /painel/atendimento/respostas/{id}/apagar", a.sameOrigin(a.adminAction(a.helpCannedDeleteAction)))
 	mux.Handle("GET /painel/avisos", a.panelPage(a.noticesPage)) // docs/avisos.md
 	mux.Handle("POST /painel/avisos/publicar", a.sameOrigin(a.adminAction(a.noticePublishAction)))
 	mux.Handle("POST /painel/avisos/{id}/encerrar", a.sameOrigin(a.adminAction(a.noticeEndAction)))

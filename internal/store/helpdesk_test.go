@@ -16,6 +16,9 @@ type contratoAjuda interface {
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
 	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f HelpFilter) ([]helpdesk.Ticket, error)
+	HelpCanned(ctx context.Context) ([]helpdesk.Canned, error)
+	AddHelpCanned(ctx context.Context, c helpdesk.Canned, by string, at time.Time) (int64, error)
+	DeleteHelpCanned(ctx context.Context, id int64) (bool, error)
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
 }
@@ -101,6 +104,22 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	}
 	if l, _ := st.HelpEventsOf(ctx, []string{helpdesk.Opened}, time.Time{}, 1); len(l) != 1 || l[0].TicketID != a || l[0].Text != "" {
 		t.Errorf("limite e ordem: %+v", l)
+	}
+	c1, err := st.AddHelpCanned(ctx, helpdesk.Canned{Title: "senha", Text: "Olá,\x00 {nome}"}, "ana", agora)
+	if _, err2 := st.AddHelpCanned(ctx, helpdesk.Canned{Title: "SENHA", Text: "outra"}, "ana", agora); err != nil || !errors.Is(err2, ErrCannedExists) {
+		t.Errorf("título repetido: %v %v", err, err2)
+	}
+	if _, err := st.AddHelpCanned(ctx, helpdesk.Canned{Title: "Impressora", Text: "x"}, "ana", agora); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := st.HelpCanned(ctx); err != nil || len(l) != 2 || l[0].Title != "Impressora" || l[1].Text != "Olá,\uFFFD {nome}" || l[1].ID != c1 {
+		t.Errorf("respostas: %+v %v", l, err)
+	}
+	if ok, _ := st.DeleteHelpCanned(ctx, c1); !ok {
+		t.Error("apagar")
+	}
+	if ok, _ := st.DeleteHelpCanned(ctx, c1); ok {
+		t.Error("de novo")
 	}
 	if _, _, ok, err := st.HelpTicket(ctx, 9999); ok || err != nil {
 		t.Error("inexistente", err)

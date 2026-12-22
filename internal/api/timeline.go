@@ -498,6 +498,7 @@ button.link.perigo{color:var(--vermelho);background:none}
 ol.tempo{list-style:none;margin:0;padding:0}ol.tempo li{display:grid;grid-template-columns:3.2rem 1.6rem minmax(0,1fr);gap:.4rem;padding:.45rem 0;border-bottom:1px solid var(--borda)}
 ol.tempo li.dia{display:block;font-weight:700;padding:.9rem 0 .3rem;border-bottom:2px solid var(--borda)}ol.tempo .hora{color:var(--muted);font-variant-numeric:tabular-nums}
 ol.tempo li.erro .hora{color:var(--vermelho);font-weight:600}ol.tempo li.atencao .hora{color:#8a5a00;font-weight:600}
+.roteiro{margin:0 0 .9rem;padding-left:1.3rem}.roteiro li{margin:0 0 .35rem}.alerta-golpe{border-left:4px solid var(--vermelho)}.prontas{margin:.9rem 0 0;line-height:2.1}.pronta{display:inline-block;padding:.1rem .7rem;margin:0 .15rem;border:1px solid var(--borda);border-radius:999px;font-size:.85rem;line-height:1.7;text-decoration:none;white-space:nowrap}
 .col-texto{min-width:15rem}.nota-fixa{white-space:pre-line;background:#fffaf0;border-color:var(--borda);border-left:4px solid var(--laranja)}
 `
 

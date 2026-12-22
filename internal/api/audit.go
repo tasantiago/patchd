@@ -211,6 +211,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"maquina.recado", "Recado na tela da máquina"},
 	{"maquina.anotacao", "Anotação da máquina"},
 	{"ajuda.pedir", "Pedido de ajuda pela Central"},
+	{"ajuda.resposta_pronta", "Resposta pronta do atendimento"},
 	{"aviso.publicar", "Aviso da TI publicado"},
 	{"aviso.encerrar", "Aviso da TI encerrado"},
 	{"ajuda.responder", "Resposta de quem pediu ajuda"},

@@ -162,8 +162,11 @@ func (a *api) selfServiceHelp(w http.ResponseWriter, r *http.Request, id string)
 		}
 	}
 	a.tgKickResults()
-	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: n,
-		Message: fmt.Sprintf("Pedido nº %d enviado à equipe de TI. A resposta aparece aqui, e o ícone perto do relógio avisa.", n)})
+	msg := fmt.Sprintf("Pedido nº %d enviado à equipe de TI. A resposta aparece aqui, e o ícone perto do relógio avisa.", n)
+	if h.Category == helpdesk.Suspicious {
+		msg = fmt.Sprintf("Pedido nº %d enviado à equipe de TI, na frente dos outros. Enquanto isso: não clique em mais nada, não digite sua senha e não desligue o computador.", n)
+	}
+	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: n, Message: msg})
 }
 
 // selfServiceHelpClose: POST /api/v1/agent/selfservice/help/close, "já resolveu".
@@ -310,6 +313,7 @@ type helpRow struct {
 	Category, Text, State, StateLabel, Class, Assigned, By string
 	When, Wait                                             string
 	N2, Late, Answered                                     bool // Answered: a pessoa respondeu e espera
+	Suspicious                                             bool // possível golpe ou vírus
 }
 
 type helpPageView struct {
@@ -352,7 +356,7 @@ func (a *api) helpRowOf(t helpdesk.Ticket, where map[string]equip) helpRow {
 	e, ok := where[t.MachineID]
 	r := helpRow{ID: t.ID, Href: fmt.Sprintf("/painel/atendimento/%d", t.ID), Machine: "—", Person: cmp.Or(t.Person, t.Account), Account: t.Account,
 		Category: protocol.HelpCategoryLabel(t.Category), Text: texto.Clip(strings.Join(strings.Fields(t.Text), " "), 160), State: t.State, StateLabel: helpdesk.StateLabel(t.State),
-		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2,
+		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2, Suspicious: t.Category == helpdesk.Suspicious,
 		Late: t.State == protocol.HelpNew && a.now().Sub(t.CreatedAt) > helpLate}
 	if t.MachineID != "" {
 		r.Machine, r.MachineHref = short(t.MachineID), machinePath(t.MachineID)
@@ -413,17 +417,19 @@ func (a *api) helpAnswered(ctx context.Context, open []helpdesk.Ticket) (map[int
 	return out, nil
 }
 
-// sortHelp: a fila na ordem de quem espera a TI: sem ninguém, com resposta da pessoa, o resto; em
+// sortHelp: a fila na ordem de quem espera a TI: algo suspeito sem ninguém, os outros sem ninguém, com resposta da pessoa, o resto; em
 // cada grupo, o mais antigo primeiro.
 func sortHelp(open []helpdesk.Ticket, answered map[int64]bool) {
 	rank := func(t helpdesk.Ticket) int {
 		switch {
+		case t.State == protocol.HelpNew && t.Category == helpdesk.Suspicious:
+			return 0 // possível golpe: cada minuto conta
 		case t.State == protocol.HelpNew:
-			return 0
-		case answered[t.ID]:
 			return 1
+		case answered[t.ID]:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	slices.SortStableFunc(open, func(x, y helpdesk.Ticket) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), x.CreatedAt.Compare(y.CreatedAt))
@@ -570,6 +576,9 @@ type helpTicketView struct {
 	Others            []helpRow // outros pedidos desta máquina
 	Notes             string
 	MaxText           int
+	Guide             helpGuideView
+	Canned            []helpdesk.Canned
+	Draft             string // a resposta pronta escolhida
 }
 
 type helpActionView struct {
@@ -717,8 +726,26 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler o diagnóstico do pedido", err)
 			return
 		}
-		if v.DiagWait = n > 0; v.DiagWait {
+		// Quem atende pode estar escrevendo: a página só se recarrega sozinha sem o formulário.
+		if v.DiagWait = n > 0; v.DiagWait && len(v.Actions) == 0 {
 			v.Refresh = diagnosisRefresh
+		}
+	}
+	if protocol.HelpOpen(t.State) {
+		if v.Guide, _, err = a.helpGuide(ctx, t, v.Support); err != nil {
+			a.internalError(w, r, "montar o roteiro do pedido", err)
+			return
+		}
+	}
+	if len(v.Actions) > 0 {
+		if v.Canned, _, err = a.helpCanned(ctx); err != nil {
+			a.internalError(w, r, "ler as respostas prontas", err)
+			return
+		}
+		if n, err := strconv.ParseInt(r.URL.Query().Get("resposta"), 10, 64); err == nil {
+			if i := slices.IndexFunc(v.Canned, func(c helpdesk.Canned) bool { return c.ID == n }); i >= 0 {
+				v.Draft = v.Canned[i].Fill(cmp.Or(t.Person, t.Account))
+			}
 		}
 	}
 	if t.MachineID != "" {
@@ -794,7 +821,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <nav class="abas" aria-label="quais pedidos">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if ge .Count 0}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 <div class="card"><form class="busca" method="get" action="/painel/atendimento"><input type="hidden" name="ver" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="número, pessoa, computador, assunto" aria-label="buscar pedido"><button type="submit">Buscar</button></form>
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Pedido</th><th>Quem</th><th>O que está acontecendo</th><th>Situação</th><th>Aberto</th></tr></thead><tbody>
-{{range .Rows}}<tr><td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}</td>
+{{range .Rows}}<tr><td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
 <td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>
@@ -808,14 +835,20 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 <p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
 <div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p></div>
 {{if .Actions}}<div class="card" id="atender"><div class="card-cab"><h2>Atender</h2></div>
-<form method="post" action="/painel/atendimento/{{.T.ID}}/acao" class="formulario"><div class="campo"><label for="at-texto">Texto</label><textarea id="at-texto" name="texto" rows="3" maxlength="{{.MaxText}}" placeholder="a resposta à pessoa, a nota para a equipe ou o que foi feito"></textarea><small class="muted">Responder e Resolver aparecem para a pessoa na Central; anotar e encaminhar, só para a TI.</small></div>
-<div class="acoes help-acoes">{{range .Actions}}<button type="submit" name="acao" value="{{.ID}}"{{if and (ne .ID "assumir") (ne .ID "resolver")}} class="sec"{{end}}>{{.Label}}</button>{{end}}</div></form></div>{{end}}
+<form method="post" action="/painel/atendimento/{{.T.ID}}/acao" class="formulario"><div class="campo"><label for="at-texto">Texto</label><textarea id="at-texto" name="texto" rows="3" maxlength="{{.MaxText}}" placeholder="a resposta à pessoa, a nota para a equipe ou o que foi feito"{{if .Draft}} autofocus{{end}}>{{.Draft}}</textarea><small class="muted">Responder e Resolver aparecem para a pessoa na Central; anotar e encaminhar, só para a TI.</small></div>
+<div class="acoes help-acoes">{{range .Actions}}<button type="submit" name="acao" value="{{.ID}}"{{if and (ne .ID "assumir") (ne .ID "resolver")}} class="sec"{{end}}>{{.Label}}</button>{{end}}</div></form>
+{{if .Canned}}<p class="prontas"><span class="muted">Respostas prontas:</span> {{range .Canned}}<a class="pronta" href="/painel/atendimento/{{$.T.ID}}?resposta={{.ID}}#atender">{{.Title}}</a> {{end}}<a class="muted" href="/painel/atendimento/respostas">{{if .Admin}}editar{{else}}ver todas{{end}}</a></p>{{end}}</div>{{end}}
+{{with .Guide}}{{if or .Steps .Fixes .Fix.Waiting .Fix.Last}}<div class="card{{if $.T.Suspicious}} alerta-golpe{{end}}" id="roteiro"><div class="card-cab"><h2>Por onde começar</h2><span class="muted">{{$.T.Category}}</span></div>
+{{if .Steps}}<ol class="roteiro">{{range .Steps}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{if .Fix.Waiting}}<p class="aviso ok" role="status">{{.Fix.Waiting}}. Esperando a máquina.</p>{{end}}{{if .Fix.Last}}<p class="aviso {{.Fix.Level}}">{{.Fix.Last}}</p>{{end}}
+{{if .Fixes}}<ul class="correcoes">{{range .Fixes}}<li><form method="post" action="{{$.T.MachineHref}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><input type="hidden" name="pedido" value="{{$.T.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}{{if .Effect}} <b>{{.Effect}}</b>{{end}}</span></li>{{end}}</ul>{{end}}
+{{if and $.T.MachineHref $.Support}}<p class="acoes"><a class="btn sec" href="{{$.T.MachineHref}}?aba=tempo">O que mudou neste computador</a></p>{{end}}</div>{{end}}{{end}}
 {{if or .Diag .DiagWait}}<div class="card"><div class="card-cab"><h2>Diagnóstico do computador</h2>{{if .T.MachineHref}}<a href="{{.T.MachineHref}}?aba=diagnostico">abrir</a>{{end}}</div>
 {{if .Diag}}<p class="diag-topo"><span class="diag-resumo nivel-{{.DiagLevel}}">{{.Diag}}</span></p>{{if .DiagTop}}<ul class="achados">{{range .DiagTop}}<li class="{{.Level}}"><b>{{.Title}}</b>{{if .Detail}}: {{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul>{{end}}
-{{else}}<p class="muted">Pedido junto com a ajuda; a máquina responde no próximo contato. Esta página se atualiza sozinha.</p>{{end}}</div>{{end}}
+{{else}}<p class="muted">Pedido junto com a ajuda; a máquina responde no próximo contato. {{if .Refresh}}Esta página se atualiza sozinha.{{else}}<a href="/painel/atendimento/{{.T.ID}}">Atualizar a página</a>{{end}}</p>{{end}}</div>{{end}}
 {{if .Facts}}<div class="card"><div class="card-cab"><h2><a href="{{.T.MachineHref}}">{{.T.Machine}}</a></h2><span class="muted">como está agora</span></div><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
 <p class="acoes"><a class="btn sec" href="{{.T.MachineHref}}?aba=diagnostico">Diagnóstico e correções</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=seguranca">Segurança</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=software">Programas</a></p></div>
 {{else}}<p class="muted">O computador deste pedido não está mais no parque.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>Histórico</h2></div><ol class="help-hist">{{range .Events}}<li{{if .User}} class="pessoa"{{end}}><span class="muted">{{.When}}</span> <b>{{.By}}</b> {{.What}}{{if and .Text (not .Public)}} <span class="nivel-pill sem_dado">só a TI vê</span>{{end}}{{if .Text}}<p class="help-texto">{{.Text}}</p>{{end}}</li>{{end}}</ol></div>
-{{if .Others}}<div class="card"><div class="card-cab"><h2>Outros pedidos deste computador</h2></div><div class="tabela"><table><tbody>{{range .Others}}<tr><td class="nowrap"><a href="{{.Href}}">nº {{.ID}}</a></td><td>{{.When}}</td><td>{{.Person}}</td><td>{{.Category}}: {{.Text}}</td><td><span class="job {{.Class}}">{{.StateLabel}}</span></td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if .Others}}<div class="card"><div class="card-cab"><h2>Outros pedidos deste computador</h2></div><div class="tabela"><table><tbody>{{range .Others}}<tr><td class="nowrap"><a href="{{.Href}}">nº {{.ID}}</a></td><td>{{.When}}</td><td>{{.Person}}</td><td class="col-texto">{{.Category}}: {{.Text}}</td><td><span class="job {{.Class}}">{{.StateLabel}}</span></td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}`))

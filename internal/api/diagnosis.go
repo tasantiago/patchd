@@ -171,6 +171,9 @@ func (a *api) diagnosisView(r *http.Request, id string, support bool) (v *diagVi
 		return nil, false, err
 	}
 	v.Fixes, refresh = fixes, refresh || fixing
+	if refresh { // a página se recarrega, e apagaria o recado no meio
+		v.Message = false
+	}
 	if len(list) == 0 {
 		return v, refresh, nil
 	}

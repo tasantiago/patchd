@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/diagnose"
@@ -104,6 +105,16 @@ func (a *api) quickFixAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 	}
 	back := machinePath(id) + "?aba=" + tab
 	rec, refusal, err := a.requestQuickFix(r.Context(), id, fix, s.Username)
+	ticket, _ := strconv.ParseInt(r.PostFormValue("pedido"), 10, 64) // veio da página de um pedido de ajuda
+	if ticket > 0 && err == nil {
+		if h, ok := a.helpFixDone(r, s, ticket, id, fix, rec.ID); ok {
+			back = h
+			if refusal != "" {
+				http.Redirect(w, r, back+"?"+url.Values{"erro": {refusal}}.Encode(), http.StatusSeeOther)
+				return
+			}
+		}
+	}
 	if err != nil {
 		a.internalError(w, r, "pedir a correção rápida", err)
 		return
