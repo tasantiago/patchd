@@ -35,14 +35,21 @@ const (
 	// As pastas compartilhadas da máquina (Windows, Linux e Mac), sem as administrativas; resposta em lista,
 	// só para agentes com protocol.CapabilityShareQueries.
 	SensorShares = "compartilhamentos"
+	// O que inicia sozinho com o computador ou com a conta; resposta em lista, só para agentes com
+	// protocol.CapabilityAutostartQueries.
+	SensorAutostart = "inicializacao"
 )
 
-// Sensors: o catálogo, na ordem da tela.
-var Sensors = []string{SensorFile, SensorProcess, SensorService, SensorRegistry, SensorProgram, SensorShares, SensorExtensions, SensorUserFile}
+// AutostartAttention: a resposta da máquina com algo que vale olhar (a tela a destaca).
+const AutostartAttention = "com item que merece atenção"
 
-// ListSensor: a pergunta responde em lista (itens): as de cada usuário e as pastas compartilhadas.
+// Sensors: o catálogo, na ordem da tela.
+var Sensors = []string{SensorFile, SensorProcess, SensorService, SensorRegistry, SensorProgram, SensorShares, SensorAutostart, SensorExtensions, SensorUserFile}
+
+// ListSensor: a pergunta responde em lista (itens): as de cada usuário, as pastas compartilhadas e o
+// que inicia sozinho.
 func ListSensor(sensor string) bool {
-	return UserSensor(sensor) || sensor == SensorShares
+	return UserSensor(sensor) || sensor == SensorShares || sensor == SensorAutostart
 }
 
 // UserSensor: a pergunta olha a pasta de cada usuário da máquina.
@@ -58,6 +65,8 @@ func SensorCapability(sensor string) string {
 		return protocol.CapabilityUserQueries
 	case sensor == SensorShares:
 		return protocol.CapabilityShareQueries
+	case sensor == SensorAutostart:
+		return protocol.CapabilityAutostartQueries
 	}
 	return ""
 }
@@ -133,7 +142,7 @@ func ParseQueryParams(raw json.RawMessage) (QueryParams, error) {
 // Validate confere a pergunta.
 func (p QueryParams) Validate() error {
 	arg := p.Arg
-	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares) {
+	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares || p.Sensor == SensorAutostart) {
 		arg = "*" // sem filtro: todas as extensões, todos os compartilhamentos
 	}
 	if arg == "" || strings.TrimSpace(arg) != arg || !printable(arg) || !printable(p.Name) {
@@ -186,6 +195,10 @@ func (p QueryParams) Validate() error {
 	case SensorShares:
 		if len(p.Arg) > 100 {
 			return errors.New("o filtro dos compartilhamentos é um pedaço do nome ou do caminho (até 100 caracteres); vazio: todos")
+		}
+	case SensorAutostart:
+		if len(p.Arg) > 100 {
+			return errors.New("o filtro é um pedaço do nome ou do caminho (até 100 caracteres); vazio: tudo")
 		}
 	case SensorExtensions:
 		if len(p.Arg) > 100 {

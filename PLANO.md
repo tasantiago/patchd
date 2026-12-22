@@ -327,4 +327,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E14 | Avisos da TI na Central ("a internet do prédio X caiu, volta às 14h") e o canal dizendo quando vários pedidos parecem um problema só (docs/avisos.md) | **feito** |
 | E15 | Atalhos no pedido de ajuda: as correções do assunto ao lado, respostas prontas e o "algo suspeito" na frente de todos (docs/pedir-ajuda.md) | **feito** |
 | E16 | Bloquear a tela de um computador, pelo painel e pelo robô (docs/correcoes-rapidas.md) | **feito** |
+| E17 | Investigar um computador: o que inicia sozinho (registro, tarefas, cron, systemd, launchd), extensões e pastas, numa máquina ou no parque (docs/investigar.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |
