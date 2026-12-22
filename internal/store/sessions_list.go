@@ -44,6 +44,26 @@ func (p *Postgres) DeleteUserSessions(ctx context.Context, username string) (int
 	return tag.RowsAffected(), err
 }
 
+// EndOtherSessions encerra as sessões de uma conta, menos a do segredo keep (nil: todas).
+func (p *Postgres) EndOtherSessions(ctx context.Context, source, username string, keep []byte) (int64, error) {
+	tag, err := p.pool.Exec(ctx, `DELETE FROM panel_sessions WHERE source = $1 AND username = $2 AND token_hash IS DISTINCT FROM $3`, source, username, keep)
+	return tag.RowsAffected(), err
+}
+
+// EndOtherSessions na memória.
+func (m *Memory) EndOtherSessions(ctx context.Context, source, username string, keep []byte) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for k, s := range m.panelSessions {
+		if s.Source == source && s.Username == username && (keep == nil || k != string(keep)) {
+			delete(m.panelSessions, k)
+			n++
+		}
+	}
+	return n, nil
+}
+
 // PanelSessions na memória.
 func (m *Memory) PanelSessions(ctx context.Context) ([]PanelSessionRow, error) {
 	m.mu.RLock()

@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -62,15 +63,18 @@ func (l *loginLimiter) recent(key string, now time.Time) []time.Time {
 	return kept
 }
 
-// blocked diz se o usuário (neste IP) ou o IP já esgotaram as tentativas.
-func (l *loginLimiter) blocked(user, ip string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.recent("u\x00"+user+"\x00"+ip, now)) >= loginFailsPerUser ||
-		len(l.recent("ip\x00"+ip, now)) >= loginFailsPerIP
+// quota é o limite de uma chave: no máximo limit tentativas erradas em loginWindow.
+type quota struct {
+	key   string
+	limit int
 }
 
-func (l *loginLimiter) fail(user, ip string, now time.Time) {
+// take reserva uma tentativa em todas as chaves, ou em nenhuma, e devolve quantas a primeira chave
+// já tem com esta; 0 é "tentativas demais". A
+// reserva vem antes de conferir a senha ou o código. Conferir o limite antes e anotar a falha só
+// depois deixaria passar, numa rajada, tudo o que coubesse no meio. Quem acertou, ou não chegou a
+// ser conferido, devolve a reserva (giveBack).
+func (l *loginLimiter) take(now time.Time, qs ...quota) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.fails == nil {
@@ -82,39 +86,56 @@ func (l *loginLimiter) fail(user, ip string, now time.Time) {
 			l.recent(k, now)
 		}
 	}
-	for _, k := range []string{"u\x00" + user + "\x00" + ip, "ip\x00" + ip} {
-		l.fails[k] = append(l.fails[k], now)
+	for _, q := range qs {
+		if len(l.recent(q.key, now)) >= q.limit {
+			return 0
+		}
+	}
+	for _, q := range qs {
+		l.fails[q.key] = append(l.fails[q.key], now)
+	}
+	return len(l.fails[qs[0].key])
+}
+
+// giveBack devolve uma tentativa que não era falha.
+func (l *loginLimiter) giveBack(qs ...quota) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, q := range qs {
+		if n := len(l.fails[q.key]); n > 1 {
+			l.fails[q.key] = l.fails[q.key][:n-1]
+		} else {
+			delete(l.fails, q.key)
+		}
 	}
 }
 
-// succeed zera as falhas do usuário neste IP (as do IP continuam contando).
-func (l *loginLimiter) succeed(user, ip string) {
+// forget zera a contagem da chave: quem acertou recomeça.
+func (l *loginLimiter) forget(q quota) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.fails, "u\x00"+user+"\x00"+ip)
+	delete(l.fails, q.key)
 }
 
-// tooMany e note: a contagem por uma chave qualquer (o segundo fator conta por conta, de todo IP).
-func (l *loginLimiter) tooMany(key string, limit int, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.recent(key, now)) >= limit
+// loginQuotas: o usuário neste IP e o IP inteiro.
+func loginQuotas(user, ip string) (perUser, perIP quota) {
+	ip = limitAddr(ip)
+	return quota{"u\x00" + user + "\x00" + ip, loginFailsPerUser}, quota{"ip\x00" + ip, loginFailsPerIP}
 }
 
-func (l *loginLimiter) note(key string, now time.Time) (n int) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.fails == nil {
-		l.fails = map[string][]time.Time{}
+// limitAddr é o endereço como os limites o contam. No IPv6, um computador escolhe à vontade entre os
+// endereços da rede dele (/64): a rede inteira conta como um só.
+func limitAddr(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
 	}
-	l.fails[key] = append(l.recent(key, now), now)
-	return len(l.fails[key])
-}
-
-func (l *loginLimiter) forget(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.fails, key)
+	if a = a.Unmap().WithZone(""); a.Is6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return a.String()
 }
 
 // remoteIP é o IP de quem conectou. Atrás de um proxy reverso (Módulo 9), viria do
@@ -281,7 +302,8 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		logUser = "(fora do padrão)" // o que se digita no campo errado pode ser a senha
 	}
 
-	if a.limiter.blocked(user, ip, now) {
+	perUser, perIP := loginQuotas(user, ip)
+	if a.limiter.take(now, perUser, perIP) == 0 {
 		a.count(loginsOf, "senha", "bloqueado")
 		a.logger.Warn("login bloqueado: tentativas demais", "username", logUser, "remote", ip, "request_id", RequestID(r.Context()))
 		a.auditAs(r, logUser, "", "login.bloqueado", "", "tentativas demais")
@@ -291,18 +313,19 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 
 	res, err := a.authenticate(r, user, pw)
 	if err != nil {
+		a.limiter.giveBack(perUser, perIP) // não chegou a ser conferida
 		a.internalError(w, r, "conferir usuário do painel", err)
 		return
 	}
 	if !res.ok {
 		a.count(loginsOf, "senha", "recusado")
-		a.limiter.fail(user, ip, now)
 		a.logger.Warn("login recusado", "username", logUser, "reason", res.reason, "remote", ip, "request_id", RequestID(r.Context()))
 		a.auditAs(r, logUser, "", "login.recusado", "", res.reason)
 		a.renderLogin(w, http.StatusUnauthorized, loginData{Username: user, Error: "Usuário ou senha inválidos.", AD: a.directory != nil})
 		return
 	}
-	a.limiter.succeed(user, ip)
+	a.limiter.forget(perUser)
+	a.limiter.giveBack(perIP)
 	if a.askSecondFactor(w, r, user, res) { // pediu o código, ou o cadastro: a sessão ainda não abre
 		return
 	}

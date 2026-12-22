@@ -245,7 +245,7 @@ Regras:
   cadastrar o autenticador de novo no painel destrava.
 - Os botões valem 30 minutos (da lista) ou 24 horas (do canal) e somem quando o servidor
   reinicia: depois disso, `/pendencias` de novo.
-- Conta **local** que foi removida ou deixou de ser admin perde o robô na hora. Conta do AD
+- Conta **local** que foi removida ou deixou de ser admin perde o robô na hora, e o vínculo é apagado com ela. Conta do AD
   ou do RHBK: o perfil é o do último login no painel; quem sair do grupo e não entrar mais no
   painel continua vinculado até o prazo (90 dias) ou até alguém desfazer o vínculo. Ao tirar
   alguém do grupo de admins, desfaça também o vínculo em Configuração › Telegram.

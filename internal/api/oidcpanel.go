@@ -118,7 +118,7 @@ func (a *api) oidcStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := oidc.NewLogin()
-	if _, warn := a.oidcLogins.put(l, remoteIP(r), a.now()); warn {
+	if _, warn := a.oidcLogins.put(l, limitAddr(remoteIP(r)), a.now()); warn {
 		a.logger.Warn("logins pelo RHBK em andamento no limite: o mais velho saiu (inícios de login de muitos endereços)",
 			"limite", oidcMaxPending, "remote", remoteIP(r), "request_id", RequestID(r.Context()))
 	}

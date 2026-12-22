@@ -265,7 +265,8 @@ func (a *api) testADAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		return
 	}
 	ip, now := remoteIP(r), a.now()
-	if a.limiter.blocked(user, ip, now) {
+	perUser, perIP := loginQuotas(user, ip)
+	if a.limiter.take(now, perUser, perIP) == 0 {
 		a.logger.Warn("teste de login no AD bloqueado: tentativas demais", "tested_user", user, "username", s.Username, "request_id", RequestID(r.Context()))
 		a.renderAccess(w, r, s, http.StatusTooManyRequests, func(v *settingsView) { v.Error = "Tentativas demais para esse usuário. Aguarde 15 minutos." })
 		return
@@ -273,13 +274,13 @@ func (a *api) testADAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	res, err := a.adInfo.Check(ctx, user, pw)
+	if err != nil || !res.BadPassword {
+		a.limiter.giveBack(perUser, perIP)
+	}
 	if err != nil {
 		a.logger.Warn("teste de login no AD com erro", "tested_user", user, "username", s.Username, "error", err, "request_id", RequestID(r.Context()))
 		a.renderAccess(w, r, s, http.StatusOK, func(v *settingsView) { v.Error = "O teste falhou: " + err.Error() })
 		return
-	}
-	if res.BadPassword {
-		a.limiter.fail(user, ip, now)
 	}
 	view := adResultLines(user, res)
 	a.logger.Info("teste de login no AD pelo painel", "tested_user", user, "ok", view.OK, "role", res.Role, "username", s.Username,

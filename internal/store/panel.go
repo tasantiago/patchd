@@ -63,8 +63,9 @@ func (p *Postgres) SetPanelPassword(ctx context.Context, name, hash string) (boo
 
 // DeletePanelUser remove o usuário local e encerra as sessões locais dele.
 func (p *Postgres) DeletePanelUser(ctx context.Context, name string) (bool, error) {
-	// O segundo fator vai junto: uma conta nova com o mesmo nome é de outra pessoa.
-	return p.changeUser(ctx, name, `WITH f AS (DELETE FROM panel_factors WHERE source = 'local' AND username = $1) DELETE FROM panel_users WHERE username = $1`)
+	// O segundo fator e o vínculo do Telegram vão junto: uma conta nova com o mesmo nome é de outra pessoa.
+	return p.changeUser(ctx, name, `WITH f AS (DELETE FROM panel_factors WHERE source = 'local' AND username = $1),
+		t AS (DELETE FROM telegram_links WHERE source = 'local' AND username = $1) DELETE FROM panel_users WHERE username = $1`)
 }
 
 func (p *Postgres) changeUser(ctx context.Context, name, query string, args ...any) (bool, error) {

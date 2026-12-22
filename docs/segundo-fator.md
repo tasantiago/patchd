@@ -44,6 +44,8 @@ e gera outros.
   segurança ligados): a senha dessa conta provavelmente vazou. Também avisam: um cadastro novo, um login com código
   de reserva e a remoção do segundo fator de outra conta.
 - Trocar de aplicativo, gerar códigos e desligar pedem o código: uma sessão esquecida aberta não basta.
+- Cadastrar, trocar ou desligar o segundo fator **encerra as outras sessões** da conta, e a tela diz quantas. O mesmo
+  quando um administrador zera o de outra pessoa.
 - **Não protege** de um site falso que peça a senha e o código e os use na hora. Confira o endereço do painel.
 - O autenticador do **robô do Telegram** é outro cadastro (docs/telegram.md): um não vale pelo outro.
 

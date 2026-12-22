@@ -14,6 +14,9 @@ type contratoSessoesEContagem interface {
 	CreatePanelSession(ctx context.Context, tokenHash []byte, s panel.Session) error
 	PanelSessions(ctx context.Context) ([]PanelSessionRow, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
+	PanelSession(ctx context.Context, tokenHash []byte) (panel.Session, bool, error)
+	DeletePanelSession(ctx context.Context, tokenHash []byte) error
+	EndOtherSessions(ctx context.Context, source, username string, keep []byte) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]JobCount, error)
 	JobsFinishedSince(ctx context.Context, states []string, since time.Time) (int, error)
 }
@@ -47,6 +50,44 @@ func testarSessoesEContagem(t *testing.T, st contratoSessoesEContagem) {
 	} else {
 		t.Error("o armazenamento não tem PanelSession")
 	}
+	// As outras da mesma conta: a de quem pediu fica, e a de mesmo nome de outra origem também.
+	todas, _ := st.PanelSessions(ctx)
+	for _, x := range todas {
+		if x.Username == "ana" {
+			outra := x.Session
+			outra.Source = "oidc"
+			for h, s := range map[string]panel.Session{"mesma": x.Session, "outra-origem": outra} {
+				if err := st.CreatePanelSession(ctx, []byte(h), s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			break
+		}
+	}
+	mesma, _, _ := st.PanelSession(ctx, []byte("mesma"))
+	antes := 0
+	for _, x := range todas {
+		if x.Username == "ana" && x.Source == mesma.Source {
+			antes++
+		}
+	}
+	if n, err := st.EndOtherSessions(ctx, mesma.Source, "ana", []byte("mesma")); int(n) != antes || antes == 0 || err != nil {
+		t.Errorf("outras da ana: %d %v, quero %d", n, err, antes)
+	}
+	for _, h := range []string{"mesma", "outra-origem"} {
+		if _, ok, _ := st.PanelSession(ctx, []byte(h)); !ok {
+			t.Errorf("encerrou a sessão %s", h)
+		}
+	}
+	if n, err := st.EndOtherSessions(ctx, mesma.Source, "ana", nil); n != 1 || err != nil {
+		t.Errorf("todas da conta: %d %v", n, err)
+	}
+	for _, x := range todas { // de volta, para o encerramento por nome
+		if x.Username == "ana" {
+			_ = st.CreatePanelSession(ctx, x.Hash, x.Session)
+		}
+	}
+	_ = st.DeletePanelSession(ctx, []byte("outra-origem"))
 	if n, err := st.DeleteUserSessions(ctx, "ana"); n != 2 || err != nil {
 		t.Errorf("encerrar as da ana: %d %v", n, err)
 	}

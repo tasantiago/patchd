@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/totp"
@@ -75,6 +76,9 @@ type factorTicket struct {
 	Role   string    `json:"r,omitempty"`
 	Secret []byte    `json:"x,omitempty"` // o segredo do cadastro
 	Until  time.Time `json:"t"`
+	// Over: o cadastro que este substitui (zero: nenhum). Se a conta mudou de autenticador desde que o
+	// QR apareceu, o bilhete não serve: senão, um QR aberto antes trocaria o novo sem pedir o código dele.
+	Over time.Time `json:"o,omitzero"`
 }
 
 const (
@@ -198,23 +202,26 @@ func (a *api) renderSecondStep(w http.ResponseWriter, r *http.Request, status in
 	_ = secondStepTemplate.Execute(w, d)
 }
 
-func factorFailKeys(source, user, ip string) (perIP, all string) {
-	return "2f\x00" + source + "\x00" + user + "\x00" + ip, "2f\x00" + source + "\x00" + user
-}
-
-// factorBlocked: códigos errados demais nesta conta.
-func (a *api) factorBlocked(source, user, ip string) bool {
-	k, all := factorFailKeys(source, user, ip)
-	now := a.now()
-	return a.limiter.tooMany(k, factorFailsIP, now) || a.limiter.tooMany(all, factorFailsAll, now)
+// factorQuotas: os códigos errados de uma conta, deste IP e de todos juntos.
+func factorQuotas(source, user, ip string) (perIP, all quota) {
+	k := "2f\x00" + source + "\x00" + user
+	return quota{k + "\x00" + limitAddr(ip), factorFailsIP}, quota{k, factorFailsAll}
 }
 
 // checkFactor confere o código do aplicativo, ou o de reserva, e o gasta. why: por que não serviu.
 func (a *api) checkFactor(r *http.Request, source, user, given string) (reserve bool, left int, why string, err error) {
-	ip := remoteIP(r)
-	if a.factorBlocked(source, user, ip) {
+	ip, now := remoteIP(r), a.now()
+	perIP, all := factorQuotas(source, user, ip)
+	n := a.limiter.take(now, perIP, all)
+	if n == 0 {
 		return false, 0, "Códigos errados demais. Aguarde 15 minutos.", nil
 	}
+	wrong := false // só o código que não confere fica na conta
+	defer func() {
+		if !wrong {
+			a.limiter.giveBack(perIP, all)
+		}
+	}()
 	f, found, err := a.store.PanelFactor(r.Context(), source, user)
 	if err != nil {
 		return false, 0, "", err
@@ -222,7 +229,6 @@ func (a *api) checkFactor(r *http.Request, source, user, given string) (reserve 
 	if !found {
 		return false, 0, "Esta conta não tem mais o segundo fator. Entre de novo.", nil
 	}
-	now := a.now()
 	digits := strings.ReplaceAll(strings.TrimSpace(given), " ", "")
 	if hash, ok := reserveHash(given); ok {
 		left, ok, err := a.store.UsePanelFactorCode(r.Context(), source, user, hash, now)
@@ -230,7 +236,7 @@ func (a *api) checkFactor(r *http.Request, source, user, given string) (reserve 
 			return false, 0, "", err
 		}
 		if ok {
-			a.factorOK(source, user, ip)
+			a.limiter.forget(perIP)
 			return true, left, "", nil
 		}
 	} else if len(digits) == totp.Digits {
@@ -247,23 +253,17 @@ func (a *api) checkFactor(r *http.Request, source, user, given string) (reserve 
 			if !fresh {
 				return false, 0, "Este código já foi usado. Espere o próximo aparecer no aplicativo.", nil
 			}
-			a.factorOK(source, user, ip)
+			a.limiter.forget(perIP)
 			return false, len(f.Codes), "", nil
 		}
 	}
-	k, all := factorFailKeys(source, user, ip)
-	a.limiter.note(all, now)
+	wrong = true
 	a.auditAs(r, user, source, "login.codigo_recusado", "", "")
-	if n := a.limiter.note(k, now); n == factorFailsIP {
+	if n == factorFailsIP {
 		a.logger.Warn("segundo fator travado: a senha estava certa e os códigos, não", "username", user, "source", source, "remote", ip, "request_id", RequestID(r.Context()))
-		a.auditAs(r, user, source, "login.codigo_bloqueado", user, fmt.Sprintf("%d códigos errados", n))
+		a.auditAs(r, user, source, "login.codigo_bloqueado", user, fmt.Sprintf("%d códigos errados", factorFailsIP))
 	}
 	return false, 0, "O código não confere. Digite o que aparece agora no aplicativo; a hora do celular precisa estar automática.", nil
-}
-
-func (a *api) factorOK(source, user, ip string) {
-	k, _ := factorFailKeys(source, user, ip)
-	a.limiter.forget(k)
 }
 
 // secondStep: POST /painel/entrar/codigo (bilhete, codigo).
@@ -324,6 +324,7 @@ func (a *api) setupInLogin(w http.ResponseWriter, r *http.Request, t factorTicke
 		a.renderSecondStep(w, r, http.StatusUnprocessableEntity, t, "O código não confere. Digite o que aparece agora no aplicativo; a hora do celular precisa estar automática.")
 		return
 	}
+	a.endOthers(r, panel.Session{Username: t.User, Source: t.Source}, t.Source, t.User, false)
 	if !a.openSession(w, r, t.User, t.Name, t.Role, t.Source) {
 		return
 	}
@@ -486,7 +487,7 @@ func (a *api) factorNewAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		factorBack(w, r, "O servidor está sem a chave mestra das integrações, que guarda o segredo do autenticador.")
 		return
 	}
-	_, has, err := a.store.PanelFactor(r.Context(), s.Source, s.Username)
+	old, has, err := a.store.PanelFactor(r.Context(), s.Source, s.Username)
 	if err != nil {
 		a.internalError(w, r, "ler o segundo fator", err)
 		return
@@ -494,7 +495,8 @@ func (a *api) factorNewAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	if has && !a.factorConfirm(w, r, s) {
 		return
 	}
-	a.renderFactorSetup(w, r, s, http.StatusOK, factorTicket{Kind: ticketSetup, User: s.Username, Source: s.Source, Secret: totp.NewSecret(), Until: a.now().Add(factorSetupTTL)}, "")
+	a.renderFactorSetup(w, r, s, http.StatusOK, factorTicket{Kind: ticketSetup, User: s.Username, Source: s.Source, Secret: totp.NewSecret(),
+		Until: a.now().Add(factorSetupTTL), Over: old.EnabledAt}, "")
 }
 
 func (a *api) renderFactorSetup(w http.ResponseWriter, r *http.Request, s panel.Session, status int, t factorTicket, msg string) {
@@ -520,6 +522,13 @@ func (a *api) factorConfirmAction(w http.ResponseWriter, r *http.Request, s pane
 		factorBack(w, r, "O QR venceu: comece o cadastro de novo.")
 		return
 	}
+	if now, _, err := a.store.PanelFactor(r.Context(), s.Source, s.Username); err != nil {
+		a.internalError(w, r, "ler o segundo fator", err)
+		return
+	} else if !now.EnabledAt.Equal(t.Over) {
+		factorBack(w, r, "O autenticador desta conta mudou depois que este QR apareceu: comece o cadastro de novo.")
+		return
+	}
 	codes, ok, err := a.enrollFactor(r, s.Source, s.Username, t.Secret, r.PostFormValue("codigo"))
 	if err != nil {
 		a.internalError(w, r, "gravar o segundo fator", err)
@@ -529,9 +538,29 @@ func (a *api) factorConfirmAction(w http.ResponseWriter, r *http.Request, s pane
 		a.renderFactorSetup(w, r, s, http.StatusUnprocessableEntity, t, "O código não confere. Digite o que aparece agora no aplicativo; a hora do celular precisa estar automática.")
 		return
 	}
+	ended := a.endOthers(r, s, s.Source, s.Username, true)
 	a.renderFactor(w, r, s, http.StatusOK, func(v *factorView) {
-		v.Codes, v.Flash = codes, "Segundo fator cadastrado: o próximo login pede o código."
+		v.Codes, v.Flash = codes, "Segundo fator cadastrado: o próximo login pede o código."+ended
 	})
+}
+
+// endOthers encerra as outras sessões da conta quando o segundo fator dela muda: quem troca o
+// autenticador porque desconfia de alguém espera que esse alguém saia. Devolve a frase para a tela.
+func (a *api) endOthers(r *http.Request, by panel.Session, source, user string, keepThis bool) string {
+	var keep []byte
+	if c, err := r.Cookie(sessionCookie); err == nil && keepThis {
+		keep = identity.Hash(c.Value)
+	}
+	n, err := a.store.EndOtherSessions(r.Context(), source, user, keep)
+	switch {
+	case err != nil:
+		a.logger.Error("encerrar as outras sessões da conta", "error", err, "username", user, "request_id", RequestID(r.Context()))
+		return " As outras sessões desta conta não puderam ser encerradas: confira em Configuração › Acesso."
+	case n == 0:
+		return ""
+	}
+	a.audit(r, by, "sessao.encerrar", user, fmt.Sprintf("%d sessão(ões): o segundo fator da conta mudou", n))
+	return fmt.Sprintf(" As outras sessões abertas desta conta (%d) foram encerradas.", n)
 }
 
 // factorCodesAction: POST /painel/autenticador/reserva (codigo): códigos novos, os antigos deixam de valer.
@@ -566,6 +595,7 @@ func (a *api) factorRemoveAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	a.audit(r, s, "fator.remover", s.Username, "")
+	a.endOthers(r, s, s.Source, s.Username, true)
 	http.Redirect(w, r, "/painel/autenticador?feito=removido", http.StatusSeeOther)
 }
 
@@ -589,6 +619,7 @@ func (a *api) factorResetAction(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	a.logger.Warn("segundo fator removido por outro administrador", "conta", user, "origem", source, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "fator.zerar", user, "origem "+source)
+	a.endOthers(r, s, source, user, false)
 	http.Redirect(w, r, "/painel/autenticador?feito=zerado", http.StatusSeeOther)
 }
 
