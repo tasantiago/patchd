@@ -69,6 +69,10 @@ patchd-agent selfservice notices                                         # os av
 - **Por onde começar:** o roteiro do assunto (o que perguntar, onde olhar) e as
   [correções rápidas](correcoes-rapidas.md) que costumam resolver. Pedir a correção por ali deixa uma
   nota no histórico: quem receber o caso sabe o que já foi tentado. O assunto *Outro* não tem roteiro.
+- **Já resolvido assim:** até três soluções de pedidos parecidos do último ano, tiradas do que a equipe
+  escreveu ao resolver. Vêm antes as deste computador, as com mais palavras em comum e as que serviram
+  mais vezes. **Usar este texto** põe a solução na caixa. Quanto melhor o texto de quem resolve, mais
+  ele ajuda o próximo; "ok" e "feito" não contam. No robô, as duas primeiras vêm no pedido.
 - **Respostas prontas:** um toque põe o texto na caixa, com o primeiro nome da pessoa no lugar de
   `{nome}`, para ajustar antes de mandar. O patchd vem com cinco; em **editar**, o admin grava as da
   equipe, e aí ficam só elas. Na trilha: `ajuda.resposta_pronta`.
@@ -76,6 +80,9 @@ patchd-agent selfservice notices                                         # os av
   senha, não desligar), o pedido vai para a frente da fila e o canal toca mesmo no horário de silêncio.
 
 No Telegram, o pedido traz os botões das duas primeiras correções do assunto.
+
+Na fila, **Computadores que mais pedem** lista os que abriram três pedidos ou mais em 30 dias, com o
+assunto que mais se repete: vale olhar a causa em vez de resolver de novo.
 
 ## No Telegram
 
