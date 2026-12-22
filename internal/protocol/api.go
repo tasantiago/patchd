@@ -252,6 +252,9 @@ type CheckinResponse struct {
 	// Bait (docs/isca.md): as iscas contra sequestro de arquivos. Só vai a quem anuncia
 	// CapabilityBait. Ausente: desligado.
 	Bait *BaitPolicy `json:"bait,omitempty"`
+	// PenDrives (docs/pen-drives.md): o agente anota os discos USB ligados. Ausente: não anota; o agente
+	// anterior ignora o campo.
+	PenDrives bool `json:"pen_drives,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

@@ -306,6 +306,18 @@ func (a *api) timelineSince(ctx context.Context, id string, support bool, since 
 		out = append(out, timelineItem{At: h.At, Kind: "seguranca", Title: "Iscas mexidas: possível sequestro de arquivos", Text: strings.Join(h.What, "; "), Level: "erro",
 			Href: machinePath(id) + "?aba=seguranca"})
 	}
+	if support {
+		drives, err := a.store.USBDevices(ctx, store.USBFilter{MachineID: id, Since: since, Limit: 50})
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range drives {
+			if d.FirstAt.Before(since) {
+				continue
+			}
+			out = append(out, timelineItem{At: d.FirstAt, Kind: "seguranca", Title: "Pen drive ligado pela primeira vez: " + d.Name, Text: "última vez: " + a.stamp(d.LastAt), Href: machinePath(id) + "?aba=seguranca#pen-drives"})
+		}
+	}
 	al, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{MachineID: id, Limit: 100})
 	if err != nil {
 		return nil, err
