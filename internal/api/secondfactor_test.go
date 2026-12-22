@@ -189,7 +189,11 @@ func TestBilheteDoSegundoFator(t *testing.T) {
 	w := entra(l.h, "thyago", senhaAdmin, "198.51.100.1")
 	segredo, bilhete := segredoDe(t, w), acha(t, reBilhete, w)
 	outro := novoLoginFator(t, api.FactorAll, true)
-	for nome, b := range map[string]string{"vazio": "", "lixo": "%%%", "curto": "AAAA", "mexido": bilhete[:20] + "x" + bilhete[21:],
+	outraLetra := "x"
+	if bilhete[20] == 'x' { // 1 em 64: trocar x por x não mexe em nada
+		outraLetra = "y"
+	}
+	for nome, b := range map[string]string{"vazio": "", "lixo": "%%%", "curto": "AAAA", "mexido": bilhete[:20] + outraLetra + bilhete[21:],
 		"de outro servidor": acha(t, reBilhete, entra(outro.h, "thyago", senhaAdmin, "198.51.100.1"))} {
 		if w := l.codigo(b, codigoAgora(segredo, 0), "198.51.100.1"); w.Code != http.StatusUnauthorized || sessaoDe(w) != nil {
 			t.Errorf("bilhete %s: %d", nome, w.Code)
