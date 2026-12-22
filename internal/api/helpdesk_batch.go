@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/panel"
@@ -26,6 +27,7 @@ var batchActions = []struct{ ID, Label, Hint string }{
 	{helpdesk.Reply, "Responder a todos", "os que ninguém assumiu ficam com você"},
 	{helpdesk.Resolve, "Resolver todos", "encerra, com este texto como solução; cada pessoa tem 7 dias para dizer que não resolveu"},
 	{helpdesk.Note, "Anotar em todos", "só a TI vê"},
+	{helpdesk.Handover, "Passar todos para um colega", "o texto diz o que ele precisa saber; só a TI vê"},
 }
 
 type lotView struct {
@@ -40,6 +42,8 @@ type lotView struct {
 	Canned   []batchCanned
 	MaxText  int
 	MaxBatch int
+	People   []string // a quem dá para passar
+	To       string
 }
 
 type batchCanned struct{ Title, Href string }
@@ -87,6 +91,14 @@ func (a *api) lotViewOf(r *http.Request, s panel.Session, ids []int64) (v lotVie
 	if err != nil {
 		return v, err
 	}
+	if v.People, err = a.helpColleagues(ctx, s.Username); err != nil {
+		return v, err
+	}
+	if len(v.People) == 0 {
+		v.Actions = slices.DeleteFunc(slices.Clone(batchActions), func(b struct{ ID, Label, Hint string }) bool { return b.ID == helpdesk.Handover })
+	} else if r.URL.Query().Get("acao") == helpdesk.Handover {
+		v.Action = helpdesk.Handover
+	}
 	sortHelp(open, nil, a.now())
 	for _, t := range open {
 		v.Rows = append(v.Rows, a.helpRowOf(t, where))
@@ -116,7 +128,7 @@ func (a *api) batchPage(w http.ResponseWriter, r *http.Request, s panel.Session)
 	a.render(w, r, http.StatusOK, "pedidos-lote", v)
 }
 
-// batchAction: POST /painel/atendimento/lote (id..., acao, texto). O que falhar volta na página, com o
+// batchAction: POST /painel/atendimento/lote (id..., acao, texto, para). O que falhar volta na página, com o
 // motivo e o texto; o que deu certo está feito.
 func (a *api) batchAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
@@ -125,12 +137,17 @@ func (a *api) batchAction(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		return
 	}
 	ctx, action, text, ids := r.Context(), r.PostFormValue("acao"), protocol.CleanText(r.PostFormValue("texto")), batchIDs(r.PostForm["id"])
-	why := ""
+	why, to := "", ""
+	if action == helpdesk.Handover {
+		to = r.PostFormValue("para")
+	}
 	switch {
 	case !slices.ContainsFunc(batchActions, func(b struct{ ID, Label, Hint string }) bool { return b.ID == action }):
 		why = "escolha o que fazer"
 	case len(ids) == 0:
 		why = "nenhum pedido marcado"
+	case action == helpdesk.Handover && to == "":
+		why = "escolha para quem passar"
 	default:
 		if err := protocol.CheckSuggestionText(text, 2, protocol.MaxHelpNote, true); err != nil {
 			why = "o texto: " + err.Error()
@@ -144,17 +161,28 @@ func (a *api) batchAction(w http.ResponseWriter, r *http.Request, s panel.Sessio
 			a.internalError(w, r, "ler os pedidos escolhidos", err)
 			return
 		}
+		people, err := a.helpColleagues(ctx, s.Username)
+		if err != nil {
+			a.internalError(w, r, "ler quem atende", err)
+			return
+		}
 		for _, id := range ids {
 			i := slices.IndexFunc(open, func(t helpdesk.Ticket) bool { return t.ID == id })
 			refusal := "já estava encerrado"
 			if i >= 0 {
 				mine := helpdesk.Canned{Text: text}.Fill(cmp.Or(open[i].Person, open[i].Account))
 				var t helpdesk.Ticket
-				if t, refusal, err = a.helpAct(ctx, id, action, s.Username, mine); err != nil {
+				if action == helpdesk.Handover {
+					mine = text
+					t, refusal, err = a.helpPass(ctx, id, s.Username, to, text, people)
+				} else {
+					t, refusal, err = a.helpAct(ctx, id, action, s.Username, mine)
+				}
+				if err != nil {
 					a.logger.Error("vários pedidos de uma vez", "pedido", id, "error", err, "request_id", RequestID(ctx))
 					refusal = "falha ao gravar; tente de novo"
 				} else if refusal == "" {
-					a.audit(r, s, "ajuda.atender", t.MachineID, helpAuditText(id, action, mine))
+					a.audit(r, s, "ajuda.atender", t.MachineID, helpAuditText(id, action, strings.TrimSpace(to+" "+mine)))
 					done++
 					continue
 				}
@@ -178,7 +206,7 @@ func (a *api) batchAction(w http.ResponseWriter, r *http.Request, s panel.Sessio
 		a.internalError(w, r, "ler os pedidos escolhidos", err)
 		return
 	}
-	v.Text, v.Failed, v.Done, v.Action = text, failed, done, action
+	v.Text, v.Failed, v.Done, v.Action, v.To = text, failed, done, action, to
 	if why != "" {
 		v.Error = "Nada foi feito: " + why + "."
 	}
@@ -193,9 +221,10 @@ func init() {
 <form class="formulario" method="post" action="/painel/atendimento/lote"><div class="card"><div class="card-cab"><h2>{{len .Rows}} pedido(s)</h2><span class="muted">desmarque o que for outro caso</span></div>
 <div class="tabela"><table><thead><tr><th></th><th>Pedido</th><th>Quem</th><th>O que está acontecendo</th><th>Situação</th></tr></thead><tbody>
 {{range .Rows}}<tr><td><input type="checkbox" name="id" value="{{.ID}}" checked aria-label="pedido nº {{.ID}}"></td><td class="nowrap"><a href="{{.Href}}">nº {{.ID}}</a></td><td>{{.Person}}<br><small class="muted">{{.Machine}}{{if .Place}} · {{.Place}}{{end}}</small></td><td><b>{{.Category}}</b><br>{{.Text}}</td><td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}</td></tr>{{end}}</tbody></table></div></div>
-<div class="card"><div class="card-cab"><h2>O que fazer</h2></div><div class="campo"><label for="lote-texto">Texto</label><textarea id="lote-texto" name="texto" rows="4" minlength="2" maxlength="{{.MaxText}}" required autofocus placeholder="Olá, {nome}. O servidor de impressão voltou. Pode tentar de novo.">{{.Text}}</textarea><small class="muted"><code>{nome}</code> vira o primeiro nome de cada pessoa.</small></div>
+<div class="card"><div class="card-cab"><h2>O que fazer</h2></div><div class="campo"><label for="lote-texto">Texto</label><textarea id="lote-texto" name="texto" rows="4" minlength="2" maxlength="{{.MaxText}}" required autofocus placeholder="{{if eq .Action "passar"}}Saio de férias hoje. Os três dependem da peça que chega na segunda.{{else}}Olá, {nome}. O servidor de impressão voltou. Pode tentar de novo.{{end}}">{{.Text}}</textarea><small class="muted"><code>{nome}</code> vira o primeiro nome de cada pessoa.</small></div>
 {{if .Canned}}<p class="prontas"><span class="muted">Respostas prontas:</span> {{range .Canned}}<a class="pronta" href="{{.Href}}">{{.Title}}</a> {{end}}</p>{{end}}
 <fieldset class="escolhas"><legend>Com todos os marcados</legend>{{range .Actions}}<label class="opcao"><input type="radio" name="acao" value="{{.ID}}" required{{if eq .ID $.Action}} checked{{end}}><span><b>{{.Label}}</b><small>{{.Hint}}</small></span></label>{{end}}</fieldset>
+{{if .People}}<div class="campo"><label for="lote-para">Para passar, a quem</label><select id="lote-para" name="para"><option value="">escolha</option>{{range .People}}<option{{if eq . $.To}} selected{{end}}>{{.}}</option>{{end}}</select></div>{{end}}
 <p class="acoes"><button type="submit">Fazer</button> <a class="btn sec" href="/painel/atendimento">Voltar à fila</a></p></div></form>
 {{else}}<p class="vazio"><strong>Nenhum pedido aberto entre os escolhidos</strong><a href="/painel/atendimento">Voltar à fila</a> e marcar os pedidos.</p>{{end}}
 {{template "fim" .}}`))

@@ -386,6 +386,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F17 | Quem abre o link de um aviso, ou volta com a sessão vencida, cai na página certa depois de entrar; e a resposta que não foi enviada não se perde (docs/interface-painel.md) | **feito** |
 | F18 | Etiqueta com QR: a pessoa lê o nome ao telefone; na mesa, a câmera do celular abre a página do computador (docs/etiquetas.md) | **feito** |
 | F19 | As perguntas certas: ao escolher o assunto, a Central pergunta o que a TI perguntaria na primeira resposta; por telefone, quem atende vê as mesmas (docs/pedir-ajuda.md) | **feito** |
+| F20 | Passar pedidos para um colega: um, ou todos os seus ao sair do turno ou de férias; o robô avisa quem recebeu (docs/pedir-ajuda.md) | **feito** |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
 | F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
 

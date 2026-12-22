@@ -374,6 +374,7 @@ type helpPageView struct {
 	Outages           []outageView  // lugares sem contato agora
 	Repeats           []helpRepeat  // computadores com muitos pedidos
 	Pick              bool          // com a caixa de marcar, para responder a vários; PickHref liga e desliga
+	PassHref          string        // passar os que estão comigo
 	PickHref          string
 }
 
@@ -619,6 +620,17 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		p.Set("marcar", "1")
 		v.PickHref = u.Path + "?" + p.Encode() + "#lista"
 	}
+	if v.Tab == "meus" && v.Support && nMine > 0 && !v.Pick {
+		var ids []int64
+		for _, t := range open {
+			if mine(t) {
+				ids = append(ids, t.ID)
+			}
+		}
+		if people, err := a.helpColleagues(r.Context(), v.Session.Username); err == nil && len(people) > 0 {
+			v.PassHref = batchHref(ids) + "&acao=" + helpdesk.Handover
+		}
+	}
 	if n, _ := strconv.Atoi(q.Get("lote")); n > 0 && n <= maxBatch {
 		v.Flash = fmt.Sprintf("Feito em %d pedido(s).", n)
 	}
@@ -659,6 +671,7 @@ type helpTicketView struct {
 	Back              callbackView    // o retorno combinado
 	TempAdmin         tempAdminView   // docs/admin-temporario.md
 	Before            []beforeRow     // o que mudou no computador pouco antes
+	Colleagues        []string        // a quem dá para passar o pedido
 }
 
 type helpActionView struct {
@@ -862,6 +875,13 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Back = a.callbackViewOf(t)
 	if v.Support && protocol.HelpOpen(t.State) {
+		if v.Colleagues, err = a.helpColleagues(ctx, v.Session.Username); err != nil {
+			a.internalError(w, r, "ler quem atende", err)
+			return
+		}
+		v.Colleagues = slices.DeleteFunc(v.Colleagues, func(p string) bool { return strings.EqualFold(p, t.Assigned) })
+	}
+	if v.Support && protocol.HelpOpen(t.State) {
 		if v.Before, err = a.changedBefore(ctx, t); err != nil {
 			a.internalError(w, r, "ler o que mudou no computador", err)
 			return
@@ -961,7 +981,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 {{range .Rows}}<tr>{{if $.Pick}}<td><input type="checkbox" name="id" value="{{.ID}}" aria-label="marcar o pedido nº {{.ID}}"></td>{{end}}<td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
-<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Rating}} <span title="o que a pessoa achou do atendimento">{{.Rating}}</span>{{end}}{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}{{if .Return}}<br>{{if .ReturnDue}}<span class="nivel-pill grave">retornar agora</span>{{else}}<small class="muted">retorno {{.Return}}</small>{{end}}{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
+<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Rating}} <span title="o que a pessoa achou do atendimento">{{.Rating}}</span>{{end}}{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}{{if .Return}}<br>{{if .ReturnDue}}<span class="nivel-pill grave">retornar agora</span>{{else}}<small class="muted">retorno {{.Return}}</small>{{end}}{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if or .PickHref .PassHref}}<p class="acoes">{{if .PickHref}}<a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a> {{end}}{{if .PassHref}}<a class="btn sec" href="{{.PassHref}}">Passar os meus para um colega</a>{{end}}</p>{{end}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
@@ -982,7 +1002,10 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 <details class="retorno"{{if .Back.Due}} open{{end}}><summary>Combinar um retorno</summary><form method="post" action="/painel/atendimento/{{.T.ID}}/retorno" class="formulario"><p class="muted">Até a hora marcada, o pedido fica no fim da fila, com você. Na hora, volta para o começo, e o robô lembra. A pessoa vê a data na Central.</p>
 <div class="campo"><label for="ret-texto">O que ficou combinado</label><input id="ret-texto" name="texto" maxlength="500" placeholder="opcional: a pessoa vê"></div>
 <div class="acoes help-acoes">{{range .Back.Opts}}<button class="sec" type="submit" name="em" value="{{.ID}}">{{.Label}}</button>{{end}}{{if .Back.When}}<button class="sec" type="submit" name="em" value="tirar">Desmarcar</button>{{end}}</div>
-<div class="acoes help-acoes"><label for="ret-hora">ou em</label><input id="ret-hora" type="datetime-local" name="hora" value="{{.Back.Next}}"><button class="sec" type="submit" name="em" value="hora">Marcar</button><small class="muted">{{.Back.TZ}}</small></div></form></details></div>{{end}}
+<div class="acoes help-acoes"><label for="ret-hora">ou em</label><input id="ret-hora" type="datetime-local" name="hora" value="{{.Back.Next}}"><button class="sec" type="submit" name="em" value="hora">Marcar</button><small class="muted">{{.Back.TZ}}</small></div></form></details>
+{{if .Colleagues}}<details class="retorno"><summary>Passar para um colega</summary><form method="post" action="/painel/atendimento/{{.T.ID}}/passar" class="formulario"><p class="muted">O pedido sai da sua lista e entra na dele, com o histórico e o retorno combinado. O robô avisa.</p>
+<div class="campo"><label for="pas-para">Para quem</label><select id="pas-para" name="para" required><option value="">escolha</option>{{range .Colleagues}}<option>{{.}}</option>{{end}}</select></div>
+<div class="campo"><label for="pas-texto">O que ele precisa saber</label><input id="pas-texto" name="texto" maxlength="500" placeholder="opcional: só a TI vê"></div><p class="acoes"><button type="submit">Passar</button></p></form></details>{{end}}</div>{{end}}
 {{with .Guide}}{{if or .Steps .Fixes .Fix.Waiting .Fix.Last}}<div class="card{{if $.T.Suspicious}} alerta-golpe{{end}}" id="roteiro"><div class="card-cab"><h2>Por onde começar</h2><span class="muted">{{$.T.Category}}</span></div>
 {{if .Steps}}<ol class="roteiro">{{range .Steps}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Fix.Waiting}}<p class="aviso ok" role="status">{{.Fix.Waiting}}. Esperando a máquina.</p>{{end}}{{if .Fix.Last}}<p class="aviso {{.Fix.Level}}">{{.Fix.Last}}</p>{{end}}

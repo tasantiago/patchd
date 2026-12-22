@@ -94,6 +94,7 @@ Sobre a imagem:
 | Responder | Manda uma mensagem; se ninguém assumiu, você assume | sim |
 | Anotar | Nota para a equipe | não |
 | Encaminhar ao N2 | Vai para a fila do N2, com o que já foi feito | não |
+| Passar para um colega | O pedido fica com ele | com quem está |
 | Devolver ao N1, à fila | Volta para alguém assumir | não |
 | Resolver | Encerra, com o que foi feito | sim |
 | Reabrir | Volta com você | sim |
@@ -139,6 +140,20 @@ minutos, 1 ou 3 horas, amanhã ou segunda às 9h, ou num dia e hora escolhidos (
 - Responder depois da hora conta como o retorno. Resolver, encaminhar ou devolver desmarca. Se a pessoa escrever
   antes, o pedido sobe na fila do mesmo jeito.
 - A aba **Retornos** mostra todos, do mais próximo para o mais distante.
+
+## Passar para um colega
+
+O turno acabou, começam as férias, ou outra pessoa conhece melhor o caso:
+
+- **Um pedido:** na página dele, **Passar para um colega**, com o que ele precisa saber.
+- **Todos os seus:** na aba **Comigo**, **Passar os meus para um colega**. Desmarque os que ficam.
+
+O pedido sai da sua lista e entra na dele, com o histórico e o retorno combinado: quem recebe é que será
+lembrado. O robô avisa no privado de quem recebeu, numa mensagem só para os que foram juntos; sem o Telegram
+dele, no canal. Quem pediu ajuda vê com quem está, e não vê o recado.
+
+Na lista aparecem as contas locais de atendimento e de admin, as do AD ou do RHBK com Telegram vinculado e
+quem atendeu nos últimos 90 dias. Uma conta do AD que nunca atendeu só aparece depois disso.
 
 ## Uma resposta para vários
 
@@ -235,6 +250,7 @@ O que chega sozinho, uma vez cada:
 | A pessoa respondeu, mandou uma foto da tela ou disse que não resolveu | conversa privada de quem atende; sem o Telegram dele vinculado, canal |
 | A pessoa encerrou (já resolveu) | conversa privada de quem atende |
 | Encaminhado ao N2, com o que já foi feito | canal; no e-mail, sem o texto |
+| Um colega passou pedidos para você | sua conversa privada; sem o Telegram vinculado, canal |
 | Ninguém assumiu em uma hora | canal, um lembrete só por pedido |
 | Vários pedidos parecidos na última hora ([avisos.md](avisos.md)) | canal |
 
