@@ -553,6 +553,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return api.FormatTelegramDigest(mins), nil
 			}},
+		{Key: api.TelegramMyDayKey, Group: "Telegram", Label: "Meu dia, no privado de quem atende", Kind: settings.Text,
+			Default: api.TelegramMyDayDefault, Help: "Os horários (HH:MM, no fuso do painel, separados por vírgula), em dias úteis, em que cada pessoa que atende recebe no privado os pedidos que estão com ela: os retornos combinados, quem respondeu e espera, e o resto. Quem não tem pedido não recebe nada. A qualquer hora, /meus mostra o mesmo. \"desligado\": não sai.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				mins, err := api.ParseTelegramDigest(v)
+				if err != nil {
+					return "", err
+				}
+				return api.FormatTelegramDigest(mins), nil
+			}},
 		{Key: api.TelegramWeeklyKey, Group: "Telegram", Label: "Relatório da semana", Kind: settings.Text,
 			Default: api.TelegramWeeklyDefault, Help: "O dia e a hora (no fuso do painel) em que o canal recebe o que aconteceu em 7 dias: atendimento, segurança, operação e como o parque está. Ex.: seg 08:00. \"desligado\": sem relatório.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {

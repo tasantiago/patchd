@@ -159,6 +159,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Atendimento</b>
 /atendimentos — os pedidos de ajuda abertos: assumir, responder, resolver, encaminhar ao N2
+/meus — os que estão com você: retornos, quem respondeu e o resto
 /pedido <i>nome</i> — alguém pediu ajuda a você: abre o pedido por ela
 
 <b>Máquinas</b>
@@ -264,6 +265,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	}
 	if err := a.tgHelpNews(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: as novidades dos pedidos de ajuda não saíram; tento de novo na próxima passada", "error", err)
+	}
+	if err := a.tgMyDay(ctx, c); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: o meu dia não saiu; tento de novo na próxima passada", "error", err)
 	}
 	if err := a.tgOutages(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: o aviso de queda em massa falhou", "error", err)
@@ -415,6 +419,13 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgHelpQueue(ctx, c, m.Chat.ID)
+	case cmd == "/meus":
+		l, refusal, err := a.tgAccount(ctx, from.ID)
+		if err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgMineCommand(ctx, c, m.Chat.ID, l.Username)
 	case cmd == "/pedido":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)

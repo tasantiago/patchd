@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **"Meu dia" no privado:** às 8h, nos dias úteis, cada pessoa que atende recebe os próprios pedidos: retornos, quem respondeu e o
+  resto. `/meus` mostra a qualquer hora. Quem não tem pedido não recebe nada. *Este já vem ligado*; dá para desligar em Parâmetros.
 - **`/pedido` no robô:** alguém para você no corredor? `/pedido maria conc`, o assunto, o que ela disse e o código. O pedido nasce com
   você, no computador dela, com o diagnóstico.
 - **Passar para um colega:** fim do turno ou férias, e os seus pedidos vão para outra pessoa num clique, com um recado. O robô avisa
@@ -278,7 +280,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #146 | Etiqueta com QR do computador |
 | #147 | As perguntas certas para cada assunto |
 | #148 | Passar pedidos para um colega |
-| #149 | `/pedido` no robô; e este relatório |
+| #149 | `/pedido` no robô |
+| #150 | "Meu dia" no privado de quem atende; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
