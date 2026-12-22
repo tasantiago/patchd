@@ -20,3 +20,6 @@ func SetTelegramResultsEvery(d time.Duration) (restore func()) {
 
 // ReserveHash: o hash de um código de reserva, para os testes de fora do pacote.
 func ReserveHash(s string) string { h, _ := reserveHash(s); return h }
+
+// WithClock troca o relógio do servidor, para os testes de fora do pacote.
+func WithClock(now func() time.Time) Option { return func(a *api) { a.now = now } }

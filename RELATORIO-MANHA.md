@@ -173,6 +173,12 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **Robô e canal** contra um Telegram falso local, que confere os limites do verdadeiro.
 - **Falha provocada:** cada consulta ao banco falhando, uma por vez, em 108 páginas (1.002 falhas): nenhuma quebrou.
   Uma parte disso virou teste permanente.
+- **A atualização das entregas de hoje:** um banco criado pela `main` (#129) subiu para a versão nova (migrações 0122 a 0132) sem erro; o
+  agente antigo continuou falando com o servidor novo, e depois o novo tomou o lugar dele. Um programa seguiu os links do painel: 645
+  páginas, nenhuma com erro, e nenhum menu leva à fila de pedidos com ela desligada.
+- **Entradas aleatórias:** o destino depois do login (90 mil tentativas) e o endereço do ITSM (33 mil) nunca levaram a outro site.
+- **Detector de corrida** no painel, na Central e no agente: nada. Ele revelou um teste do segundo fator que falhava de vez em quando
+  (o código de 30 segundos virava no meio); agora o relógio do teste fica parado.
 - **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
   velho falando com o servidor novo e o novo com o velho.
 - **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
@@ -299,7 +305,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #149 | `/pedido` no robô |
 | #150 | "Meu dia" no privado de quem atende |
 | #151 | Pen drives: por quais computadores passaram |
-| #152 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado; e este relatório |
+| #152 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado |
+| #153 | Caça a defeitos: atualização, links, entradas aleatórias, corridas; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
