@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -149,6 +150,7 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, priv, _ := jobs.GenerateKey()
+	extras := []string{"software_rules", "missing_cases", "machine_people"}                                     // o que não pode derrubar o agente
 	servidor := func() http.Handler { return api.New(st, slog.New(slog.DiscardHandler), api.WithJobKey(priv)) } // novo a cada uso: o limite de pedidos por máquina
 	pedido := func(caminho string, corpo any) *http.Request {
 		b, _ := json.Marshal(corpo)
@@ -164,7 +166,8 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		corpo   func() any
 	}{
 		"check-in": {"/api/v1/agent/checkin", func() any {
-			return protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now().UTC(), State: &protocol.MachineState{CollectedAt: time.Now().UTC()}}
+			return protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now().UTC(), State: &protocol.MachineState{CollectedAt: time.Now().UTC(),
+				Users: []protocol.LoggedUser{{Account: `EXEMPLO\ana`, Session: protocol.SessionConsole, Active: true}}}}
 		}},
 		"inventário": {"/api/v1/agent/inventory", func() any {
 			n++
@@ -178,7 +181,7 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		}},
 	} {
 		if k := comFalhas(servidor, func() *http.Request { return pedido(c.caminho, c.corpo()) }, func(w *httptest.ResponseRecorder, sql string) {
-			if w.Code != http.StatusInternalServerError && !strings.Contains(sql, "software_rules") && !strings.Contains(sql, "missing_cases") {
+			if w.Code != http.StatusInternalServerError && !slices.ContainsFunc(extras, func(x string) bool { return strings.Contains(sql, x) }) {
 				t.Errorf("%s: %d quando falha %.120s", nome, w.Code, sql)
 			}
 		}); k < 2 {

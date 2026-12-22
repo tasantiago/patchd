@@ -138,6 +138,17 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 			return err
 		}
 	}
+	// Quem usava o registro antigo usava o mesmo equipamento: os dias se somam.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO machine_people AS mp (machine_id, account, days, first_day, last_day)
+		SELECT $2, account, days, first_day, last_day FROM machine_people WHERE machine_id = $1
+		ON CONFLICT (machine_id, account) DO UPDATE SET days = mp.days + excluded.days, first_day = least(mp.first_day, excluded.first_day), last_day = greatest(mp.last_day, excluded.last_day)`,
+		source, target); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM machine_people WHERE machine_id = $1`, source); err != nil {
+		return err
+	}
 	if err := mergeMissing(ctx, tx, source, target, event.Username, at); err != nil {
 		return err
 	}
@@ -227,6 +238,7 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 			m.notes[i].MachineID = target
 		}
 	}
+	m.mergePeople(source, target)
 	m.mergeMissing(source, target, e.Username, e.At)
 	for i := range m.help.tickets {
 		if m.help.tickets[i].MachineID == source {

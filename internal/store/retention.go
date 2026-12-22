@@ -31,7 +31,7 @@ type PruneResult struct {
 	Scans       int64
 	Jobs        int64
 	Campaigns   int64
-	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela e avisos vencidos
+	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela, avisos vencidos e quem usou cada computador há mais de PeopleRetention
 	Photos      int64 // fotos da tela de pedidos encerrados há mais de PhotoRetention
 	Audit       int64 // eventos da trilha de auditoria (Aula 18.1)
 }
@@ -77,6 +77,10 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 		DELETE FROM help_photos f USING help_tickets t WHERE t.id = f.ticket_id AND t.closed_at < $1`, now.Add(-PhotoRetention)); err != nil {
 		return res, err
 	}
+	var people int64
+	if err := exec(&people, "quem usou cada computador", `DELETE FROM machine_people WHERE last_day < $1::date`, now.Add(-PeopleRetention).UTC()); err != nil {
+		return res, err
+	}
 	if r.Jobs > 0 {
 		jobs := now.Add(-r.Jobs)
 		// Só encerrados; os de campanha, só quando a campanha também acabou.
@@ -119,6 +123,7 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 		}
 		res.Help += notes
 	}
+	res.Help += people
 	if r.Audit > 0 {
 		cut := now.Add(-r.Audit)
 		if err := exec(&res.Audit, "auditoria", `DELETE FROM audit_events WHERE at < $1`, cut); err != nil {

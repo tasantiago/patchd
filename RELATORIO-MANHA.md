@@ -9,6 +9,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem usa o computador**
 - **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
   o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Computador novo:** a loja mostra os programas que a pessoa tinha no computador anterior e faltam neste. Ela instala só
+  o que ainda precisa.
 - **Como fazer:** guias curtos que você escreve, com busca. O pedido já mostra à pessoa o guia que combina, e a solução
   de um pedido vira guia com um clique.
 - **Não atrapalhar:** a instalação e o reinício de uma campanha esperam a videoconferência ou a apresentação acabar, por
@@ -121,6 +123,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
 - **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
+- **Uma troca de computador de verdade:** a contagem de quem usa cada um começa quando você atualizar o servidor.
 - **A foto da tela num Windows em uso**, com um e com dois monitores.
 - **O certificado digital de uma pessoa de verdade**, em token ou no computador: o CI instala um de mentira no Windows e lê.
 - **A situação da conta num domínio de verdade:** o CI só lê uma conta local do Windows.
@@ -184,7 +187,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #124 | Meu computador: a pessoa vê antes o que vai atrapalhar o trabalho |
 | #125 | Não atrapalhar: a campanha espera a reunião ou a apresentação acabar |
 | #126 | Mostrar a tela: a foto do erro no pedido de ajuda |
-| #127 | Como fazer: os guias da TI na Central; e este relatório |
+| #127 | Como fazer: os guias da TI na Central |
+| #128 | Computador novo: a loja mostra o que a pessoa tinha no anterior; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

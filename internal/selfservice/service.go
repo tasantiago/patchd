@@ -43,6 +43,8 @@ type Store interface {
 	CancelJob(ctx context.Context, id int64, by string) (bool, error)
 	// As capacidades do agente (o programa por usuário só vai a quem instala como o usuário).
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
+	// Os computadores que a conta usou (o computador anterior, previous.go).
+	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 }
 
 // Service atende a loja e os pedidos (Aula 17.2). A API do agente e a linha de comando usam
