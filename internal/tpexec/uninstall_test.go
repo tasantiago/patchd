@@ -149,3 +149,30 @@ func TestJobComRegularizacao(t *testing.T) {
 		t.Errorf("remoção falhou: %v (instalações: %d)", err, run.rodadas)
 	}
 }
+
+// O desinstalador que qualquer usuário pode trocar não roda como SYSTEM.
+func TestDesinstaladorTrocavelNaoRoda(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "unins000.exe")
+	if err := os.WriteFile(exe, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for nome, c := range map[string]struct {
+		quem string
+		err  error
+		roda bool
+	}{
+		"só administradores": {roda: true},
+		"usuários escrevem":  {quem: "Usuários em " + filepath.Dir(exe)},
+		"não deu para ler":   {err: errors.New("acesso negado")},
+	} {
+		reg := &registroFalso{entrada: UninstallEntry{DisplayName: "App", QuietUninstall: exe + " /S"}, existe: true}
+		run := &cmdRunner{reg: reg}
+		u := desinstalador(t, reg, run)
+		visto := ""
+		u.Writable = func(p string) (string, error) { visto = p; return c.quem, c.err }
+		_, err := u.Remove(t.Context(), jobs.ReplaceEntry{Key: chaveBundle, Name: "App", Method: "quiet"}, "")
+		if (run.linha != "") != c.roda || (err == nil) != c.roda || !c.roda && !errors.Is(err, jobs.ErrRefused) || visto != exe {
+			t.Errorf("%s: rodou %q, conferiu %q, %v", nome, run.linha, visto, err)
+		}
+	}
+}
