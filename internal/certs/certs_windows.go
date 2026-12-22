@@ -1,4 +1,4 @@
-package diag
+package certs
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -17,9 +18,9 @@ import (
 // maxStoreCerts: quantos certificados de um repositório são olhados.
 const maxStoreCerts = 500
 
-// winCerts: o repositório Pessoal do computador e o de cada pessoa com sessão aberta.
-func winCerts(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	now := c.Now()
+// Read lê o repositório Pessoal do computador e o de cada pessoa com sessão aberta. Com erro, a lista é
+// o que deu para ler.
+func Read(ctx context.Context, now time.Time) ([]protocol.DiagCert, error) {
 	var out []protocol.DiagCert
 	take := func(person string, ders [][]byte) {
 		for _, d := range ders {
@@ -37,8 +38,7 @@ func winCerts(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), err
 		}
 		take(person, ders)
 	})
-	list := tidyCerts(out)
-	return func(d *protocol.Diagnosis) { d.Certs = list }, errors.Join(failed, err)
+	return tidyCerts(out), errors.Join(failed, err)
 }
 
 // eachSession chama fn com a conta e o token de cada pessoa com sessão aberta, uma vez por conta.

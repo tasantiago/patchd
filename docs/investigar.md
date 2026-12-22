@@ -10,6 +10,7 @@ Na aba **Segurança** da máquina, em **Investigar** (só o admin):
 | O que inicia sozinho | tudo o que abre com o computador ou com a conta |
 | Extensões dos navegadores | de todas as contas, com o que cada uma pode ler |
 | Pastas compartilhadas | e quem alcança cada uma |
+| Certificados digitais | de quem está conectado e do computador, com a validade (Windows) |
 
 A mesma pergunta vai ao parque inteiro ou a um prédio em **Automação › Perguntas ao parque**: achou algo
 estranho numa máquina, veja quem mais tem.
@@ -33,6 +34,15 @@ estranho numa máquina, veja quem mais tem.
 
 Atenção não é vírus: há programa legítimo que faz isso. Na tela, *Em menos máquinas primeiro* traz para
 cima o que só uma ou duas têm.
+
+## Certificados digitais: renovar antes do chamado
+
+Para o parque, em **Automação › Perguntas ao parque** › *Certificados digitais*: quem tem o certificado
+(e-CPF, e-CNPJ) vencido ou vencendo em 60 dias, e os computadores com o certificado da VPN ou do Wi-Fi no
+mesmo caso. Filtre por `vencido` ou `vence em`, ou baixe o CSV. Responde quem estiver com a sessão aberta
+na hora; pergunte num horário de trabalho, e de novo outro dia. O CPF e o CNPJ não saem da máquina, o já
+renovado não aparece, e o certificado em token só é visto onde já foi ligado. O agente anuncia
+`perguntas-certificados-v1`.
 
 ## O que não sai da máquina
 

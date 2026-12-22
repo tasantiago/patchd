@@ -16,6 +16,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -59,6 +60,8 @@ type Sensors struct {
 	UnixShares func() (UnixShareList, error)
 	// Autostart: o que inicia sozinho (autostart.go), e o que ficou de fora. nil: não se aplica.
 	Autostart func(ctx context.Context) (list []AutoEntry, extra string, err error)
+	// Certs: os certificados digitais (internal/certs). nil: não se aplica.
+	Certs func(ctx context.Context, now time.Time) ([]protocol.DiagCert, error)
 }
 
 // Answer responde a pergunta.
@@ -83,6 +86,8 @@ func (s Sensors) Answer(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswe
 		a = s.shares(ctx, p.Arg)
 	case jobs.SensorAutostart:
 		a = s.autostart(ctx, p.Arg)
+	case jobs.SensorCerts:
+		a = s.certs(ctx, p.Arg, time.Now())
 	default:
 		a = jobs.QueryAnswer{Value: "sensor desconhecido"}
 	}

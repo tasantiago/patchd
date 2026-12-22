@@ -447,3 +447,41 @@ func TestInvestigarUmaMaquina(t *testing.T) {
 		t.Errorf("CSV:\n%s", s)
 	}
 }
+
+// Os certificados digitais do parque: a tela com a validade e a situação, o item, o CSV e o filtro.
+func TestPerguntaCertificados(t *testing.T) {
+	ctx := context.Background()
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityJobs, protocol.CapabilityCertQueries})
+	ver := func(u string) string { return pagina(h, "GET", u, sessaoAdmin, nil).Body.String() }
+	if l := local(pagina(h, "POST", "/painel/perguntas", sessaoAdmin, url.Values{"sensor": {"certificados"}, "arg": {""}, "alvo": {"todas"}})); l != "/painel/perguntas/1" {
+		t.Fatal(l)
+	}
+	l, _ := st.Jobs(ctx, "", 10)
+	if len(l) != 1 || l[0].MachineID != maqWin {
+		t.Fatalf("só quem responde: %+v", l)
+	}
+	ans, _ := json.Marshal(jobs.QueryAnswer{Value: jobs.CertsExpired, Extra: "2 certificado(s)"})
+	mandaResultado(t, h, cred, l[0].ID, protocol.JobResult{Status: protocol.JobResultOK, Detail: string(ans), FinishedAt: time.Now(), Items: []protocol.AnswerItem{
+		{Key: "ana <de> souza", Name: "ANA <DE> SOUZA", User: `EXEMPLO\ana.souza`, Source: "ICP-Brasil", Where: "AC Exemplo", Version: "10/12/2026", Note: "vencido"},
+		{Key: "pc", Name: "pc", Source: "do computador", Where: "AC Interna", Version: "10/12/2027", Note: "válido"}}})
+	b := ver("/painel/perguntas/1")
+	for _, quer := range []string{"Certificados digitais", "2 certificado(s) diferente(s), em 1 máquina(s)", "ANA &lt;DE&gt; SOUZA", "<td>10/12/2026</td>", "uma linha por certificado de cada máquina",
+		`<span class="nivel-atencao">com certificado vencido</span>`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("tela sem %q", quer)
+		}
+	}
+	if b := ver("/painel/perguntas/1?q=vencido"); !strings.Contains(b, "SOUZA</a>") || strings.Contains(b, ">pc</a>") {
+		t.Error("o filtro dos vencidos")
+	}
+	if b := ver("/painel/perguntas/1/item?k=pc"); !strings.Contains(b, "<th>Emitido por</th>") || !strings.Contains(b, "<td>do computador</td>") {
+		t.Error("o item")
+	}
+	if s := ver("/painel/perguntas/1/csv"); !strings.Contains(s, "certificado;chave;valido_ate;tipo;emitido_por;situacao") {
+		t.Errorf("CSV:\n%s", s)
+	}
+}

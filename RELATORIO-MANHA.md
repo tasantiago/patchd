@@ -23,6 +23,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
   sessão aberta, isso costuma aparecer como "a impressora sumiu".
 - **Certificado digital:** o diagnóstico diz se o da pessoa venceu ou vence em 30 dias ("não consigo assinar"), e o do
   computador, que explica VPN e Wi-Fi recusados. O CPF não sai da máquina.
+  Em Perguntas ao parque, a lista de quem vence nos próximos 60 dias, para renovar antes do chamado.
 - **Números do atendimento:** quanto chega, de quê, de onde, em que horário e em quanto tempo a TI responde, com CSV.
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
@@ -160,7 +161,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
 | #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
 | #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
-| #122 | Diagnóstico: o certificado digital vencido ou vencendo; e este relatório |
+| #122 | Diagnóstico: o certificado digital vencido ou vencendo |
+| #123 | Pergunta ao parque: os certificados digitais que vencem; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

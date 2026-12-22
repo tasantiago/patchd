@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/certs"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -537,31 +538,10 @@ func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
 	}
 }
 
-// certNoise: emissores de certificados que o próprio Windows, o Microsoft 365 e a gerência criam e
-// renovam: vencidos, não explicam chamado nenhum.
-var certNoise = []string{"ms-organization", "communications server", "token signing public key", "microsoft intune", "sms issuing", "tokenbinding"}
-
-// judgeCerts: o certificado vencido ou perto disso. Quem já tem um mais novo com o mesmo nome não é
-// citado: o velho fica no computador depois da renovação.
+// judgeCerts: o certificado vencido ou perto disso (o já renovado não é citado).
 func judgeCerts(d protocol.Diagnosis, c Context, add adder) {
 	const area = "Certificado"
-	last := map[string]protocol.DiagCert{}
-	var keys []string
-	for _, x := range d.Certs {
-		if slices.ContainsFunc(certNoise, func(n string) bool { return strings.Contains(strings.ToLower(x.Issuer), n) }) {
-			continue
-		}
-		k := strings.ToLower(x.Person + "|" + x.Name)
-		old, ok := last[k]
-		if !ok {
-			keys = append(keys, k)
-		}
-		if !ok || x.Until.After(old.Until) {
-			last[k] = x
-		}
-	}
-	for _, k := range keys {
-		x := last[k]
+	for _, x := range certs.Current(d.Certs) {
 		left, day := x.Until.Sub(c.Now), x.Until.In(c.Now.Location()).Format("02/01/2006")
 		by := ""
 		if x.Issuer != "" {

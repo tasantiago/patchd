@@ -76,6 +76,10 @@ var sensorGroups = []sensorGroup{
 			Hint: "Deixe vazio para listar todas as extensões de todos os usuários (Chrome, Edge, Firefox, Brave, Opera, Vivaldi), com sessão aberta ou não. " +
 				"Para procurar uma só, escreva um pedaço do nome ou o ID dela.",
 			Examples: []string{"cjpalhdlnbpafiamejdnhcphjbkeiagm", "tradutor"}},
+		{Value: jobs.SensorCerts, Label: "Certificados digitais: quais vencem?",
+			Hint: "Só Windows. Deixe vazio para listar o certificado de quem está com a sessão aberta (e-CPF, e-CNPJ) e o do computador (VPN, Wi-Fi), com a validade; o CPF não sai da máquina. " +
+				"Para procurar um só, escreva um pedaço do nome ou de quem emitiu.",
+			Examples: []string{"ICP-Brasil", "VPN"}},
 		{Value: jobs.SensorUserFile, Label: "Arquivo na pasta do usuário: quem tem?",
 			Hint:     `O caminho dentro da pasta de cada usuário: começa por ~/ (em qualquer sistema) ou, no Windows, por %USERPROFILE%\, %APPDATA%\ ou %LOCALAPPDATA%\.`,
 			Examples: []string{"~/Downloads/instalador.exe", `%APPDATA%\Programa\config.ini`}},
@@ -145,6 +149,7 @@ type questionView struct {
 	Extensions bool // colunas de extensão (ID, navegador); senão, as do arquivo
 	Shares     bool // colunas do compartilhamento (tipo, permissões)
 	Auto       bool // colunas do que inicia sozinho (onde está, observação)
+	Certs      bool // colunas dos certificados digitais
 	Totals     store.QuestionItemTotals
 	Items      []itemGroupRow
 	Text, Sort string
@@ -174,6 +179,7 @@ type itemView struct {
 	Sensor                 string
 	Extensions, Shares     bool
 	Auto                   bool
+	Certs                  bool
 	Key, Name              string
 	Rows                   []itemRow
 	Machines, Users        int
@@ -207,6 +213,8 @@ func questionText(q store.Question) string {
 		return "todas"
 	case q.Sensor == jobs.SensorAutostart && q.Arg == "":
 		return "tudo"
+	case q.Sensor == jobs.SensorCerts && q.Arg == "":
+		return "todos"
 	}
 	return q.Arg
 }
@@ -437,7 +445,7 @@ func answerOf(j store.QuestionJob) (value, extra, level string) {
 		return "recusado pelo agente", j.Detail, "erro"
 	case jobs.StateDone:
 		ans := jobs.ParseAnswer(j.Detail)
-		if ans.Value == jobs.AutostartAttention {
+		if ans.Value == jobs.AutostartAttention || ans.Value == jobs.CertsExpired || ans.Value == jobs.CertsSoon {
 			return ans.Value, ans.Extra, "atencao"
 		}
 		return ans.Value, ans.Extra, "ok"
@@ -526,7 +534,7 @@ func joinShort(list []string, max int) string {
 func (a *api) questionItems(r *http.Request, v *questionView) error {
 	q := r.URL.Query()
 	v.List, v.Extensions, v.Shares = true, v.Q.Sensor == jobs.SensorExtensions, v.Q.Sensor == jobs.SensorShares
-	v.Auto = v.Q.Sensor == jobs.SensorAutostart
+	v.Auto, v.Certs = v.Q.Sensor == jobs.SensorAutostart, v.Q.Sensor == jobs.SensorCerts
 	v.Text = strings.TrimSpace(texto80(q.Get("q")))
 	v.Sort = q.Get("ordem")
 	for _, o := range []sortOption{{Value: store.ItemSortCommon, Label: "em mais máquinas primeiro"},
@@ -629,7 +637,7 @@ func (a *api) questionItemPage(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	v := itemView{pageBase: a.baseFor(r.Context(), s, fmt.Sprintf("Pergunta %d", q.ID), "campanhas"), Q: q, Sensor: sensorLabel(q.Sensor),
-		Extensions: q.Sensor == jobs.SensorExtensions, Shares: q.Sensor == jobs.SensorShares, Auto: q.Sensor == jobs.SensorAutostart, Key: key, More: total - len(list)}
+		Extensions: q.Sensor == jobs.SensorExtensions, Shares: q.Sensor == jobs.SensorShares, Auto: q.Sensor == jobs.SensorAutostart, Certs: q.Sensor == jobs.SensorCerts, Key: key, More: total - len(list)}
 	v.Sub = "perguntas"
 	nameCount := map[string]int{}
 	machines, users := map[string]bool{}, map[string]bool{}
@@ -715,6 +723,8 @@ func (a *api) questionListCSV(w http.ResponseWriter, r *http.Request, s panel.Se
 		header = []string{"maquina", "nome", "usuario", "compartilhamento", "chave", "versao", "tipo", "caminho", "permissoes", "resposta_da_maquina"}
 	case jobs.SensorAutostart:
 		header = []string{"maquina", "nome", "usuario", "item", "chave", "versao", "onde", "comando", "observacao", "resposta_da_maquina"}
+	case jobs.SensorCerts:
+		header = []string{"maquina", "nome", "usuario", "certificado", "chave", "valido_ate", "tipo", "emitido_por", "situacao", "resposta_da_maquina"}
 	}
 	answers := make(map[string]string, len(list))
 	for _, j := range list {

@@ -1,4 +1,4 @@
-package diag
+package certs
 
 import (
 	"crypto/ecdsa"

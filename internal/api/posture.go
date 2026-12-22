@@ -585,7 +585,8 @@ func (a *api) machineAsks(ctx context.Context, id string) ([]sensorOption, error
 	var out []sensorOption
 	for _, o := range []sensorOption{{Value: jobs.SensorAutostart, Label: "O que inicia sozinho", Hint: "onde um golpe se instala para voltar depois do reinício"},
 		{Value: jobs.SensorExtensions, Label: "Extensões dos navegadores", Hint: "de todas as contas, com o que cada uma pode ler"},
-		{Value: jobs.SensorShares, Label: "Pastas compartilhadas", Hint: "e quem alcança cada uma"}} {
+		{Value: jobs.SensorShares, Label: "Pastas compartilhadas", Hint: "e quem alcança cada uma"},
+		{Value: jobs.SensorCerts, Label: "Certificados digitais", Hint: "de quem está conectado e do computador, com a validade"}} {
 		if slices.Contains(caps, jobs.SensorCapability(o.Value)) {
 			out = append(out, o)
 		}
