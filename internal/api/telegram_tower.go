@@ -49,6 +49,9 @@ const (
 	towerShown  = 8                // nomes no aviso
 	// towerPlanned: a máquina com reinício ou desligamento entregue nesse tempo não é queda.
 	towerPlanned = 30 * time.Minute
+	// towerRetry: o aviso que o Telegram não recebeu (a rede que caiu pode ser a do servidor)
+	// tenta de novo a cada passada, por este tempo.
+	towerRetry = 2 * time.Hour
 )
 
 // tower é o detector, só na memória do servidor que atende o robô: ao reiniciar, ele começa sem
@@ -59,6 +62,13 @@ type tower struct {
 	at     time.Time // do mapa de lugares
 	places map[string]string
 	names  map[string]string
+	told   map[string]bool // os lugares com a queda avisada: só desses se avisa a volta
+	queue  []towerNote     // os avisos por mandar, em ordem
+}
+
+type towerNote struct {
+	at   time.Time
+	text telegram.HTML
 }
 
 // placeOf: o prédio do patrimônio; sem ele, a rede (/24) do IP principal.
@@ -81,7 +91,10 @@ func (a *api) tgOutages(ctx context.Context, c *telegram.Client, chat string) er
 		return nil
 	}
 	if now.Sub(t.last) > outage.Window { // o robô ficou parado: o que se viu antes não vale
-		t.track = outage.Tracker{}
+		t.track, t.told = outage.Tracker{}, nil
+	}
+	if t.told == nil {
+		t.told = map[string]bool{}
 	}
 	t.last = now
 	if t.places == nil || now.Sub(t.at) > towerPlaces {
@@ -108,6 +121,9 @@ func (a *api) tgOutages(ctx context.Context, c *telegram.Client, chat string) er
 	for _, e := range t.track.Step(now, t.places, a.channel.IsConnected, func(id string) bool { return planned[id] }) {
 		local := now.In(loc)
 		weekend := local.Weekday() == time.Saturday || local.Weekday() == time.Sunday
+		if e.Back && !t.told[e.Place] {
+			continue // a queda foi fora do horário, e ninguém soube dela
+		}
 		if !hours.Always && !e.Back && (weekend || !hours.Has(local)) {
 			a.logger.Info("queda em massa fora do horário de aviso", "lugar", e.Place, "maquinas", len(e.Down))
 			continue
@@ -136,9 +152,19 @@ func (a *api) tgOutages(ctx context.Context, c *telegram.Client, chat string) er
 				tgHint("Aviso aqui quando voltar.")
 		}
 		a.logger.Warn("queda em massa", "lugar", e.Place, "voltou", e.Back, "maquinas", len(e.Down), "total", e.Total)
-		if err := a.tgChannelSend(ctx, c, chat, h, nil, true); err != nil {
+		if e.Back {
+			delete(t.told, e.Place)
+		} else {
+			t.told[e.Place] = true
+		}
+		t.queue = append(t.queue, towerNote{now, h})
+	}
+	t.queue = slices.DeleteFunc(t.queue, func(n towerNote) bool { return now.Sub(n.at) > towerRetry })
+	for len(t.queue) > 0 {
+		if err := a.tgChannelSend(ctx, c, chat, t.queue[0].text, nil, true); err != nil {
 			return err
 		}
+		t.queue = t.queue[1:]
 	}
 	return nil
 }

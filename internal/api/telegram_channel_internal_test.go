@@ -23,6 +23,7 @@ type canalFalso struct {
 	c     *telegram.Client
 	kinds []string
 	notas []error
+	fora  bool // o Telegram não responde
 }
 
 func (f *canalFalso) Client() *telegram.Client { return f.c }
@@ -47,8 +48,15 @@ func novoCanalFalso(t *testing.T, kinds ...string) *canalFalso {
 		var p map[string]any
 		_ = json.Unmarshal(b, &p)
 		f.mu.Lock()
-		f.msgs = append(f.msgs, p)
+		fora := f.fora
+		if !fora {
+			f.msgs = append(f.msgs, p)
+		}
 		f.mu.Unlock()
+		if fora {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1,"chat":{"id":-100,"type":"channel"}}}`)
 	}))
 	t.Cleanup(srv.Close)
