@@ -1298,7 +1298,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{end}}` + helpTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + shieldCSS
+var pageCSS = ui.LayoutCSS + css + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })
@@ -1359,7 +1359,7 @@ nav.cats a:hover{background:#f1f3f7}nav.cats a.ativa{background:var(--azul);bord
 nav.cats .n{font-size:.75rem;color:var(--muted)}nav.cats a.ativa .n{color:#dbe9fb}
 form.busca-loja{display:flex;align-items:center;gap:.5rem}
 section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
-section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}
+section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}section.sugerir .perg label,section.sugerir .perg input{display:block;width:100%}section.sugerir .perg label{margin:.35rem 0}
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}

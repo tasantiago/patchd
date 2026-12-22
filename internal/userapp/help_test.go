@@ -257,3 +257,48 @@ func TestTenteResolverNaCentral(t *testing.T) {
 		t.Error("o limite do canal")
 	}
 }
+
+// As perguntas do assunto: só as do escolhido entram no pedido, e voltam se ele não foi aceito.
+func TestPerguntasNaCentral(t *testing.T) {
+	loja := lojaDeTeste(0)
+	loja.Catalog.Help = &protocol.SelfServiceHelpState{}
+	c := &canal{loja: loja}
+	var enviadas []localapi.Request
+	resposta := localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: 9, Message: "Enviado."}}
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op == localapi.OpHelp {
+			enviadas = append(enviadas, r)
+			return resposta, nil
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr = "127.0.0.1:5555"
+	origem := "http://127.0.0.1:5555"
+	pg := get(a, a.base()+"?aba=ajuda").Body.String()
+	if !strings.Contains(pg, `<div class="perg perg-impressora"><label for="resp-impressora-0">Qual impressora, e onde ela fica?`) || strings.Contains(pg, "perg-outro") {
+		t.Errorf("perguntas:\n%s", pg)
+	}
+	if css := get(a, a.base()+"estilo.css").Body.String(); !strings.Contains(css, ".perg{display:none}") || !strings.Contains(css, "form:has(option[value=impressora]:checked) .perg-impressora{display:block}") {
+		t.Error("o CSS que mostra as do assunto")
+	}
+	form := url.Values{"assunto": {"impressora"}, "texto": {"não sai nada"}, "resp-impressora-0": {" a do <corredor> "}, "resp-programa-0": {"editor"}, "resp-impressora-9": {"x"}}
+	post(a, a.base()+"ajuda", form, origem)
+	if len(enviadas) != 1 || enviadas[0].Detail != "não sai nada\nImpressora: a do <corredor>" {
+		t.Fatalf("%+v", enviadas)
+	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceRefused, Message: "Agora não."}
+	post(a, a.base()+"ajuda", form, origem)
+	pg = get(a, a.base()+"?aba=ajuda").Body.String()
+	if !strings.Contains(pg, `name="resp-impressora-0" value="a do &lt;corredor&gt;"`) || !strings.Contains(pg, ">não sai nada</textarea>") || strings.Contains(pg, `value="editor"`) {
+		t.Errorf("o rascunho:\n%s", pg)
+	}
+	// Só as respostas não bastam, e o total respeita o limite.
+	n := len(enviadas)
+	form.Set("texto", "")
+	post(a, a.base()+"ajuda", form, origem)
+	form.Set("texto", strings.Repeat("a", protocol.MaxHelpText))
+	post(a, a.base()+"ajuda", form, origem)
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); len(enviadas) != n || !strings.Contains(pg, "Encurte um pouco") {
+		t.Errorf("limites: %d", len(enviadas)-n)
+	}
+}

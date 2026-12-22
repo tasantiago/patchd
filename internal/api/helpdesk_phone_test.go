@@ -54,6 +54,9 @@ func TestPedidoPorTelefone(t *testing.T) {
 	if !strings.Contains(b, `name="diagnostico"`) || !strings.Contains(b, `name="conta" value="EXEMPLO\ana.souza"`) || strings.Contains(b, "já tem pedido aberto") {
 		t.Errorf("formulário:\n%s", b)
 	}
+	if !strings.Contains(b, `<div class="perg perg-impressora"><p class="muted perguntar">Pergunte: <span>Qual impressora, e onde ela fica?</span>`) || strings.Contains(b, "perg-outro") {
+		t.Errorf("o que perguntar:\n%s", b)
+	}
 	abre := func(sessao string, v url.Values) (int, string, string) {
 		r := pagina(h, "POST", novo, sessao, v)
 		loc, _ := url.QueryUnescape(r.Header().Get("Location"))
