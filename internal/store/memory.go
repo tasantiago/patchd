@@ -31,9 +31,10 @@ type Memory struct {
 	noteSeq           int64
 	userNotices       []UserNotice
 	missing           memMissing
-	factors           map[string]PanelFactor     // o segundo fator de cada conta (panelfactors.go)
-	localAdmin        []LocalAdminPassword       // a senha do administrador local (localadmin.go); ID = posição + 1
-	baits             []BaitHit                  // as iscas mexidas (baits.go)
+	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
+	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
+	baits             []BaitHit              // as iscas mexidas (baits.go)
+	experience        map[string]MachineExperience
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)

@@ -163,6 +163,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	posture := posturescan.New()
 	iscas := bait.New(opts.DataDir)
 	isolation := func() *protocol.Isolation { return nil }
+	experience := func() *protocol.Experience { return nil }
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -202,6 +203,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
 			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
 			s.Baits = iscas.Report()         // docs/isca.md
+			s.Experience = experience()      // docs/lentidao.md: nil: ainda não lida
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -241,6 +243,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// O diagnóstico para o atendimento (docs/diagnostico.md): só leitura, em todo sistema.
 	diagnoser := diag.New(cred.ServerURL, client.HTTP, route.ViaRelay)
 	ag.Diagnose = diagnoser.Collect
+	experience = diagnoser.Experience().Report // docs/lentidao.md: parte da mesma leitura, a cada 6 horas
 	// "Meu computador" (docs/meu-computador.md): parte da mesma leitura, para a própria pessoa.
 	mine := &mycomputer.Reader{OS: runtime.GOOS, Now: time.Now,
 		Diagnose: diagnoser.Only(protocol.DiagBlockAccounts, protocol.DiagBlockCerts, protocol.DiagBlockServer, protocol.DiagBlockBattery).Collect,

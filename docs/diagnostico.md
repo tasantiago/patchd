@@ -20,6 +20,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Impressão: serviço, fila, impressoras | sim | sim (CUPS) | sim (CUPS) |
 | Erros do log nas últimas 24 h, agrupados | System e Application | `journalctl` | — |
 | Quedas em 7 dias: tela azul, falta de energia, programa que fecha sozinho, erro de disco, falta de memória | sim | sim | sim (relatórios de falha) |
+| Quanto demora para ligar e o que atrasa ([lentidao.md](lentidao.md)) | sim | sim (`systemd-analyze`) | — |
 | Processos que mais pesam, CPU e memória | sim | sim | sim |
 | Saúde dos discos (o que o próprio disco informa) | sim | com o `smartctl` instalado | disco 0 |
 | Bateria do notebook | sim | sim | sim |

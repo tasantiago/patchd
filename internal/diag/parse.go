@@ -358,9 +358,14 @@ func sortEvents(l []protocol.DiagEvent) []protocol.DiagEvent {
 type crashSet struct{ items []protocol.DiagCrash }
 
 func (s *crashSet) add(kind, name string, at time.Time, detail string) {
+	s.addVersion(kind, name, "", at, detail)
+}
+
+// addVersion: cada versão do programa é uma linha, para o parque dizer em qual o problema começou.
+func (s *crashSet) addVersion(kind, name, version string, at time.Time, detail string) {
 	for i := range s.items {
 		c := &s.items[i]
-		if c.Kind == kind && c.Name == name {
+		if c.Kind == kind && strings.EqualFold(c.Name, name) && c.Version == version {
 			c.Count++
 			if at.After(c.Last) {
 				c.Last = at
@@ -371,7 +376,7 @@ func (s *crashSet) add(kind, name string, at time.Time, detail string) {
 			return
 		}
 	}
-	s.items = append(s.items, protocol.DiagCrash{Kind: kind, Name: name, Count: 1, Last: at, Detail: detail})
+	s.items = append(s.items, protocol.DiagCrash{Kind: kind, Name: name, Version: version, Count: 1, Last: at, Detail: detail})
 }
 
 func (s *crashSet) list() []protocol.DiagCrash {

@@ -150,8 +150,8 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, priv, _ := jobs.GenerateKey()
-	extras := []string{"software_rules", "missing_cases", "machine_people", "machine_isolations", "bait_hits"}  // o que não pode derrubar o agente
-	servidor := func() http.Handler { return api.New(st, slog.New(slog.DiscardHandler), api.WithJobKey(priv)) } // novo a cada uso: o limite de pedidos por máquina
+	extras := []string{"software_rules", "missing_cases", "machine_people", "machine_isolations", "bait_hits", "machine_experience"} // o que não pode derrubar o agente
+	servidor := func() http.Handler { return api.New(st, slog.New(slog.DiscardHandler), api.WithJobKey(priv)) }                      // novo a cada uso: o limite de pedidos por máquina
 	pedido := func(caminho string, corpo any) *http.Request {
 		b, _ := json.Marshal(corpo)
 		r := httptest.NewRequest("POST", "http://patchd.exemplo"+caminho, strings.NewReader(string(b)))
@@ -167,7 +167,8 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 	}{
 		"check-in": {"/api/v1/agent/checkin", func() any {
 			return protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now().UTC(), State: &protocol.MachineState{CollectedAt: time.Now().UTC(),
-				Users: []protocol.LoggedUser{{Account: `EXEMPLO\ana`, Session: protocol.SessionConsole, Active: true}}}}
+				Users:      []protocol.LoggedUser{{Account: `EXEMPLO\ana`, Session: protocol.SessionConsole, Active: true}},
+				Experience: &protocol.Experience{CollectedAt: time.Now().UTC(), Boot: &protocol.DiagBoot{Typical: 200, Seconds: 200, Samples: 1}}}}
 		}},
 		"inventário": {"/api/v1/agent/inventory", func() any {
 			n++
