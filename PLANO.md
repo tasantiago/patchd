@@ -391,7 +391,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F22 | "Meu dia" no privado: de manhã, cada pessoa que atende recebe os próprios pedidos; `/meus` a qualquer hora (docs/telegram.md) | **feito** |
 | F6 | Pen drives: o que foi ligado e em quais computadores, só o modelo e o número de série; desligado de fábrica (docs/pen-drives.md) | **feito** |
 | F23 | Conviver com o ITSM da instituição: com os pedidos do patchd desligados (o padrão), eles somem também para a TI; a Central só leva ao ITSM; o resumo do computador sai pronto para colar no chamado (docs/itsm.md) | **feito** |
-| F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
+| F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
 
 **Correção de rumo (22/12):** *"Aí está focando muito em segurança e menos em suporte"*. As tarefas de suporte (F7 a F13) passam na frente; F5 e F6 ficam para o fim.
 

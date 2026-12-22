@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/totp"
 )
 
 // loginFator: um servidor com o usuário local "thyago" e o parâmetro do segundo fator.
@@ -25,18 +26,24 @@ type loginFator struct {
 	st  *store.Memory
 	par parametrosFixos
 	log *syncBuffer
+	now time.Time // parado: o código de 30 segundos não vira no meio do teste
 }
 
 func novoLoginFator(t *testing.T, modo string, comChave bool) *loginFator {
 	t.Helper()
 	_, st, _ := ambientePainel(t)
-	l := &loginFator{t: t, st: st, par: parametrosFixos{api.SecondFactorKey: modo}, log: &syncBuffer{}}
-	opts := []api.Option{api.WithSettings(l.par)}
+	l := &loginFator{t: t, st: st, par: parametrosFixos{api.SecondFactorKey: modo}, log: &syncBuffer{}, now: time.Now()}
+	opts := []api.Option{api.WithSettings(l.par), api.WithClock(func() time.Time { return l.now })}
 	if comChave {
 		opts = append(opts, api.WithTelegram(nil, chaveDeTeste(t), "", nil))
 	}
 	l.h = api.New(st, slog.New(slog.NewTextHandler(l.log, nil)), opts...)
 	return l
+}
+
+// agora: o código do aplicativo no relógio do servidor; delta em passos de 30 segundos.
+func (l *loginFator) agora(segredo []byte, delta int64) string {
+	return totp.Code(segredo, totp.Step(l.now)+delta)
 }
 
 func (l *loginFator) manda(caminho, ip string, c *http.Cookie, f url.Values) *httptest.ResponseRecorder {
@@ -101,7 +108,7 @@ func TestSegundoFatorNoLogin(t *testing.T) {
 	if w := l.codigo(bilhete, "000000", "198.51.100.1"); w.Code != http.StatusUnprocessableEntity || sessaoDe(w) != nil {
 		t.Errorf("código errado no cadastro: %d", w.Code)
 	}
-	w = l.codigo(bilhete, codigoAgora(segredo, -1), "198.51.100.1")
+	w = l.codigo(bilhete, l.agora(segredo, -1), "198.51.100.1")
 	reserva := reReserva.FindAllString(w.Body.String(), -1)
 	if w.Code != http.StatusOK || sessaoDe(w) == nil || len(reserva) != 10 {
 		t.Fatalf("cadastro: %d, %d códigos de reserva", w.Code, len(reserva))
@@ -114,7 +121,7 @@ func TestSegundoFatorNoLogin(t *testing.T) {
 		t.Error("o segredo ou a reserva ficou em claro no banco")
 	}
 	// O bilhete do cadastro não troca o autenticador depois.
-	if w := l.codigo(bilhete, codigoAgora(segredo, 1), "198.51.100.1"); w.Code != http.StatusConflict || sessaoDe(w) != nil {
+	if w := l.codigo(bilhete, l.agora(segredo, 1), "198.51.100.1"); w.Code != http.StatusConflict || sessaoDe(w) != nil {
 		t.Errorf("bilhete do cadastro de novo: %d", w.Code)
 	}
 	w = entra(l.h, "thyago", senhaAdmin, "198.51.100.1")
@@ -122,13 +129,13 @@ func TestSegundoFatorNoLogin(t *testing.T) {
 		t.Fatalf("login com o fator: %d %s", w.Code, w.Body)
 	}
 	bilhete = acha(t, reBilhete, w)
-	if w := l.codigo(bilhete, codigoAgora(segredo, -1), "198.51.100.1"); sessaoDe(w) != nil || !strings.Contains(w.Body.String(), "já foi usado") {
+	if w := l.codigo(bilhete, l.agora(segredo, -1), "198.51.100.1"); sessaoDe(w) != nil || !strings.Contains(w.Body.String(), "já foi usado") {
 		t.Errorf("o código do cadastro valeu de novo: %d", w.Code)
 	}
-	if w := l.codigo(bilhete, codigoAgora(segredo, 0), "198.51.100.1"); w.Code != http.StatusSeeOther || sessaoDe(w) == nil {
+	if w := l.codigo(bilhete, l.agora(segredo, 0), "198.51.100.1"); w.Code != http.StatusSeeOther || sessaoDe(w) == nil {
 		t.Fatalf("código certo: %d %s", w.Code, w.Body)
 	}
-	if w := l.codigo(bilhete, codigoAgora(segredo, 0), "198.51.100.1"); sessaoDe(w) != nil {
+	if w := l.codigo(bilhete, l.agora(segredo, 0), "198.51.100.1"); sessaoDe(w) != nil {
 		t.Error("o mesmo código abriu duas sessões")
 	}
 	// A reserva, em minúsculas e sem os traços, uma vez.
@@ -144,7 +151,7 @@ func TestSegundoFatorNoLogin(t *testing.T) {
 			t.Errorf("trilha de %s: %+v", a, ev)
 		}
 	}
-	if s := l.log.String(); strings.Contains(s, reserva[3]) || strings.Contains(s, codigoAgora(segredo, 0)) {
+	if s := l.log.String(); strings.Contains(s, reserva[3]) || strings.Contains(s, l.agora(segredo, 0)) {
 		t.Error("código no log")
 	}
 }
@@ -156,7 +163,7 @@ func TestSegundoFatorForcaBruta(t *testing.T) {
 	l := novoLoginFator(t, api.FactorAdmins, true)
 	w := entra(l.h, "thyago", senhaAdmin, "198.51.100.1")
 	segredo := segredoDe(t, w)
-	_ = l.codigo(acha(t, reBilhete, w), codigoAgora(segredo, -1), "198.51.100.1")
+	_ = l.codigo(acha(t, reBilhete, w), l.agora(segredo, -1), "198.51.100.1")
 	for range 5 {
 		w := entra(l.h, "thyago", senhaAdmin, "203.0.113.9")
 		if w := l.codigo(acha(t, reBilhete, w), "123", "203.0.113.9"); sessaoDe(w) != nil {
@@ -164,21 +171,21 @@ func TestSegundoFatorForcaBruta(t *testing.T) {
 		}
 	}
 	bilhete := acha(t, reBilhete, entra(l.h, "thyago", senhaAdmin, "203.0.113.9"))
-	if w := l.codigo(bilhete, codigoAgora(segredo, 0), "203.0.113.9"); sessaoDe(w) != nil || !strings.Contains(w.Body.String(), "Aguarde 15 minutos") {
+	if w := l.codigo(bilhete, l.agora(segredo, 0), "203.0.113.9"); sessaoDe(w) != nil || !strings.Contains(w.Body.String(), "Aguarde 15 minutos") {
 		t.Errorf("não travou: %d", w.Code)
 	}
 	if ev, _ := l.st.AuditEvents(ctx, store.AuditFilter{Action: "login.codigo_bloqueado"}); len(ev) != 1 || ev[0].Remote != "203.0.113.9" {
 		t.Errorf("trilha: %+v", ev)
 	}
 	// Quem é da conta, noutro endereço, ainda entra: a trava de um não derruba o outro.
-	if w := l.codigo(bilhete, codigoAgora(segredo, 0), "198.51.100.1"); sessaoDe(w) == nil {
+	if w := l.codigo(bilhete, l.agora(segredo, 0), "198.51.100.1"); sessaoDe(w) == nil {
 		t.Errorf("travou a pessoa certa junto: %s", w.Body)
 	}
 	// Espalhado por muitos endereços, a conta trava inteira.
 	for i := range 16 {
 		l.codigo(bilhete, "000", "203.0.113."+string(rune('1'+i%9))+string(rune('0'+i%7)))
 	}
-	if w := l.codigo(bilhete, codigoAgora(segredo, 1), "198.51.100.200"); sessaoDe(w) != nil {
+	if w := l.codigo(bilhete, l.agora(segredo, 1), "198.51.100.200"); sessaoDe(w) != nil {
 		t.Error("vinte códigos errados de vários endereços e a conta continua aberta")
 	}
 }
@@ -195,14 +202,14 @@ func TestBilheteDoSegundoFator(t *testing.T) {
 	}
 	for nome, b := range map[string]string{"vazio": "", "lixo": "%%%", "curto": "AAAA", "mexido": bilhete[:20] + outraLetra + bilhete[21:],
 		"de outro servidor": acha(t, reBilhete, entra(outro.h, "thyago", senhaAdmin, "198.51.100.1"))} {
-		if w := l.codigo(b, codigoAgora(segredo, 0), "198.51.100.1"); w.Code != http.StatusUnauthorized || sessaoDe(w) != nil {
+		if w := l.codigo(b, l.agora(segredo, 0), "198.51.100.1"); w.Code != http.StatusUnauthorized || sessaoDe(w) != nil {
 			t.Errorf("bilhete %s: %d", nome, w.Code)
 		}
 	}
 	// O bilhete do login não serve de cadastro na página da conta de outra pessoa.
 	agora := time.Now().UTC()
 	abreSessao(t, l.st, sessaoTeste, agora)
-	if w := l.manda("/painel/autenticador/confirmar", "198.51.100.1", &http.Cookie{Name: "patchd_sessao", Value: sessaoTeste}, url.Values{"bilhete": {bilhete}, "codigo": {codigoAgora(segredo, 0)}}); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "QR+venceu") {
+	if w := l.manda("/painel/autenticador/confirmar", "198.51.100.1", &http.Cookie{Name: "patchd_sessao", Value: sessaoTeste}, url.Values{"bilhete": {bilhete}, "codigo": {l.agora(segredo, 0)}}); w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "QR+venceu") {
 		t.Errorf("bilhete do login de outra conta: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	if x, _ := l.st.PanelFactors(context.Background()); len(x) != 0 {
@@ -243,7 +250,7 @@ func TestMeuSegundoFator(t *testing.T) {
 	s, _, _ := l.st.PanelSession(ctx, identity.Hash(sessaoTeste))
 	w := l.manda("/painel/autenticador/novo", "198.51.100.1", ana, nil)
 	segredo := segredoDe(t, w)
-	w = l.manda("/painel/autenticador/confirmar", "198.51.100.1", ana, url.Values{"bilhete": {acha(t, reBilhete, w)}, "codigo": {codigoAgora(segredo, -1)}})
+	w = l.manda("/painel/autenticador/confirmar", "198.51.100.1", ana, url.Values{"bilhete": {acha(t, reBilhete, w)}, "codigo": {l.agora(segredo, -1)}})
 	reserva := reReserva.FindAllString(w.Body.String(), -1)
 	if len(reserva) != 10 {
 		t.Fatalf("%d %s", w.Code, w.Body)
