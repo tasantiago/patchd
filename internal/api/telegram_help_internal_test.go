@@ -153,3 +153,52 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 		t.Errorf("canal desligado para ajuda: %s", s)
 	}
 }
+
+// Muitos pedidos de uma vez (uma pane): uma mensagem só no canal, com os suspeitos na frente e
+// tocando; sem Telegram, tenta de novo com todos; os seguintes, poucos, voltam a sair um a um.
+func TestRajadaDePedidosNoCanal(t *testing.T) {
+	ctx := context.Background()
+	agora := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	f, st := novoCanalFalso(t, alerts.KindHelp), store.NewMemory()
+	a := &api{store: st, tg: f, tgKey: make([]byte, 32), params: paramsFalsos{v: map[string]string{"PATCHD_TIMEZONE": "UTC"}}, now: func() time.Time { return agora },
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	abre := func(n int, assunto string) {
+		for range n {
+			if _, err := st.CreateHelpTicket(ctx, helpdesk.Ticket{Account: "ana", Person: "Ana", Category: assunto, Text: "caiu <tudo>", CreatedAt: agora}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	passa := func() []map[string]any {
+		antes := len(f.enviadas())
+		_ = a.tgHelpChannel(ctx, f.c, f.Chat())
+		return f.enviadas()[antes:]
+	}
+	abre(tgHelpBurst, "internet")
+	if m := passa(); len(m) != tgHelpBurst || !strings.Contains(m[0]["text"].(string), "caiu &lt;tudo&gt;") {
+		t.Fatalf("poucos: um por mensagem: %v", m)
+	}
+	abre(30, "internet")
+	abre(1, helpdesk.Suspicious)
+	f.fora = true
+	if m := passa(); len(m) != 0 {
+		t.Fatal(m)
+	}
+	f.fora = false
+	m := passa()
+	if len(m) != 1 {
+		t.Fatalf("a rajada: %d mensagens", len(m))
+	}
+	s := m[0]["text"].(string)
+	if !strings.HasPrefix(s, "🚨 <b>31 pedidos de ajuda novos, com algo suspeito</b>\n<i>Internet ou rede: 30 · Algo suspeito") || !strings.Contains(s, "e mais 2") ||
+		strings.Index(s, "nº 35") > strings.Index(s, "nº 5<") || len(s) > 4096 || m[0]["reply_markup"] == nil || m[0]["disable_notification"] == true {
+		t.Errorf("%v", m[0])
+	}
+	if m := passa(); len(m) != 0 {
+		t.Errorf("repetiu: %v", m)
+	}
+	abre(1, "lento")
+	if m := passa(); len(m) != 1 || !strings.Contains(m[0]["text"].(string), "<b>Pedido de ajuda</b>") {
+		t.Errorf("%v", m)
+	}
+}
