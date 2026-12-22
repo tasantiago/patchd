@@ -188,6 +188,11 @@ type Store interface {
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
 	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
+	// Os avisos da TI na Central (notices.go).
+	AddUserNotice(ctx context.Context, n store.UserNotice) (int64, error)
+	ActiveUserNotices(ctx context.Context, now time.Time) ([]store.UserNotice, error)
+	UserNotices(ctx context.Context, limit int) ([]store.UserNotice, error)
+	EndUserNotice(ctx context.Context, id int64, by string, at time.Time) (bool, error)
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
@@ -409,6 +414,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	places      placeCache                           // o prédio de cada máquina (notices.go)
 	tower       tower                                // a queda em massa (telegram_tower.go), só sob a trava da passada do robô
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
@@ -499,6 +505,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
 	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
 	mux.Handle("POST "+protocol.SelfServiceHelpReplyPath, a.machineAuth(a.selfServiceHelpReply))
+	mux.Handle("POST "+protocol.SelfServiceNoticesPath, a.machineAuth(a.selfServiceNotices))
 	mux.Handle("GET "+protocol.SelfServiceLogoPath, a.machineAuthDownload(a.selfServiceLogo)) // Aula 19.1b
 	mux.Handle("POST "+protocol.ShieldPath, a.machineAuth(a.shieldAgent))                     // Atende+ Shield (docs/shield.md)
 	// Painel (Aula 7.2).
@@ -530,6 +537,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
+	mux.Handle("GET /painel/avisos", a.panelPage(a.noticesPage)) // docs/avisos.md
+	mux.Handle("POST /painel/avisos/publicar", a.sameOrigin(a.adminAction(a.noticePublishAction)))
+	mux.Handle("POST /painel/avisos/{id}/encerrar", a.sameOrigin(a.adminAction(a.noticeEndAction)))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
 	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.supportAction(a.helpAction)))
 	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))

@@ -82,3 +82,32 @@ func TestServeAjuda(t *testing.T) {
 		t.Errorf("limite: %+v", r)
 	}
 }
+
+func (b *backendAjuda) SelfServiceNotices(_ context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
+	b.pedido.SelfServiceUser = u
+	return protocol.SelfServiceNotices{Notices: []protocol.SelfServiceNotice{{ID: 7, Text: "caiu"}}}, b.err
+}
+
+// Os avisos da TI: a pergunta não gasta o limite dos pedidos; agente ou servidor anterior: desligado.
+func TestServeAvisos(t *testing.T) {
+	ctx, id := context.Background(), Identity{Account: `EXEMPLO\ana`, SID: "S-1-5-21-1-2-3-1001"}
+	s, _, _ := servidor(&backend{})
+	if r := s.Serve(ctx, id, Request{Op: OpNotices}); r.Code != CodeOff {
+		t.Fatalf("%+v", r)
+	}
+	b := &backendAjuda{backend: &backend{}}
+	s, _, _ = servidor(b)
+	for range RequestLimit + 1 {
+		if r := s.Serve(ctx, id, Request{Op: OpNotices}); !r.OK || len(r.Notices) != 1 || r.Notices[0].ID != 7 || b.pedido.Account != id.Account {
+			t.Fatalf("%+v", r)
+		}
+	}
+	b.err = &agent.RejectedError{Status: 404}
+	if r := s.Serve(ctx, id, Request{Op: OpNotices}); r.Code != CodeOff {
+		t.Errorf("servidor anterior: %+v", r)
+	}
+	b.err = &agent.RejectedError{Status: 500}
+	if r := s.Serve(ctx, id, Request{Op: OpNotices}); r.OK || r.Code == CodeOff {
+		t.Errorf("erro do servidor: %+v", r)
+	}
+}

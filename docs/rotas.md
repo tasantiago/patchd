@@ -29,7 +29,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (22)
+## Agente (23)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -49,6 +49,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | POST | `/api/v1/agent/selfservice/help/reply` |
 | POST | `/api/v1/agent/selfservice/help` |
 | GET | `/api/v1/agent/selfservice/logo` |
+| POST | `/api/v1/agent/selfservice/notices` |
 | POST | `/api/v1/agent/selfservice/request` |
 | POST | `/api/v1/agent/selfservice/suggest` |
 | POST | `/api/v1/agent/shield` |
@@ -58,7 +59,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (47)
+## Sessão (página) (48)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -75,6 +76,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/atendimento/{id}` |
 | GET | `/painel/atendimento` |
 | GET | `/painel/autoatendimento` |
+| GET | `/painel/avisos` |
 | GET | `/painel/buscar` |
 | GET | `/painel/campanhas/{id}/resultado.csv` |
 | GET | `/painel/campanhas/{id}` |
@@ -169,7 +171,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (110)
+## Admin (ação) (112)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -180,6 +182,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/autoatendimento/pedidos/{id}/aprovar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/recusar` |
 | POST | `/painel/autoatendimento/sugestoes/{id}/responder` |
+| POST | `/painel/avisos/publicar` |
+| POST | `/painel/avisos/{id}/encerrar` |
 | POST | `/painel/bios/lote` |
 | POST | `/painel/bios/padrao` |
 | POST | `/painel/campanhas/arquivar-encerradas` |

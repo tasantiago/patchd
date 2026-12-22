@@ -1,0 +1,44 @@
+package helpdesk
+
+import (
+	"fmt"
+	"testing"
+	"time"
+)
+
+func TestPedidosParecidos(t *testing.T) {
+	agora := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	var l []Ticket
+	poe := func(cat, lugar, quem string, ha time.Duration) {
+		l = append(l, Ticket{ID: int64(len(l) + 1), Category: cat, MachineID: lugar, Account: quem, CreatedAt: agora.Add(-ha)})
+	}
+	conta := func(quer string) {
+		t.Helper()
+		s := ""
+		for _, c := range Clusters(l, func(t Ticket) string { return t.MachineID }, agora) {
+			s += fmt.Sprintf("%s@%s%v ", c.Category, c.Place, c.IDs)
+		}
+		if s != quer {
+			t.Errorf("%q, queria %q", s, quer)
+		}
+	}
+	conta("")
+	poe("internet", "A", "ana", time.Minute)
+	poe("internet", "A", "ana", 2*time.Minute) // a mesma pessoa conta uma vez
+	poe("internet", "A", "bia", 50*time.Minute)
+	poe("internet", "A", "caio", 61*time.Minute) // passou da hora
+	conta("")
+	poe("internet", "A", "dora", 3*time.Minute)
+	conta("internet@A[1 2 3 5] ")
+	// Em outros lugares, só vale citar quando sobra bastante além do que o lugar explica.
+	poe("internet", "B", "eva", time.Minute)
+	conta("internet@A[1 2 3 5] ")
+	poe("internet", "C", "fabio", time.Minute)
+	poe("internet", "", "gil", time.Minute)
+	conta("internet@[1 2 3 5 6 7 8] internet@A[1 2 3 5] ")
+	for i := range 6 {
+		poe("outro", "A", fmt.Sprint(i), time.Minute)
+		poe("suspeito", fmt.Sprint(i), fmt.Sprint(i), time.Minute)
+	}
+	conta("internet@[1 2 3 5 6 7 8] suspeito@[10 12 14 16 18 20] internet@A[1 2 3 5] ")
+}

@@ -162,6 +162,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 
+/avisos — o que quem usa os computadores lê na Central: publicar para todos, encerrar
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
 
 <b>Terminal</b> <i>(aberto pelo /maquina, com a permissão de quem está na máquina)</i>
@@ -390,6 +391,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgHelpQueue(ctx, c, m.Chat.ID)
+	case cmd == "/avisos" || cmd == "/aviso":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgNotices(ctx, c, m.Chat.ID)
 	case cmd == "/seguranca" || cmd == "/segurança":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -569,6 +576,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
+		if act.Kind == tgNoticeEnd {
+			verb = "Encerrar"
+		}
 		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
 		if act.Kind == tgRequest {
 			row = append(row, telegram.Button{Text: "Recusar", Data: "r:" + tok})
@@ -626,7 +636,7 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText, tgMachineNote:
+	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd:
 		return "Nada mudou"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
@@ -846,6 +856,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgMachineNote {
 		return a.tgNoteExecute(ctx, l, act)
+	}
+	if act.Kind == tgNoticeNew || act.Kind == tgNoticeEnd {
+		return a.tgNoticeExecute(ctx, l, act)
 	}
 	if act.Kind == tgHelpText {
 		return a.tgHelpExecute(ctx, l, act)

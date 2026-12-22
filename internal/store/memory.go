@@ -26,6 +26,7 @@ type Memory struct {
 	help              memHelp                    // pedidos de ajuda (helpdesk.go)
 	notes             []MachineNote              // anotações das máquinas (notes.go)
 	noteSeq           int64
+	userNotices       []UserNotice
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)
 	devLabels         map[string]DeviceLabel     // etiquetas dos endereços da rede (devicelabels.go)
