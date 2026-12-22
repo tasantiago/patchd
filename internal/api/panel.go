@@ -94,6 +94,29 @@ func (l *loginLimiter) succeed(user, ip string) {
 	delete(l.fails, "u\x00"+user+"\x00"+ip)
 }
 
+// tooMany e note: a contagem por uma chave qualquer (o segundo fator conta por conta, de todo IP).
+func (l *loginLimiter) tooMany(key string, limit int, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.recent(key, now)) >= limit
+}
+
+func (l *loginLimiter) note(key string, now time.Time) (n int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.fails == nil {
+		l.fails = map[string][]time.Time{}
+	}
+	l.fails[key] = append(l.recent(key, now), now)
+	return len(l.fails[key])
+}
+
+func (l *loginLimiter) forget(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.fails, key)
+}
+
 // remoteIP é o IP de quem conectou. Atrás de um proxy reverso (Módulo 9), viria do
 // cabeçalho que o proxy preenche, e só dele.
 func remoteIP(r *http.Request) string {
@@ -278,6 +301,9 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.succeed(user, ip)
+	if a.askSecondFactor(w, r, user, res) { // pediu o código, ou o cadastro: a sessão ainda não abre
+		return
+	}
 	if !a.openSession(w, r, user, res.name, res.role, res.source) {
 		return
 	}

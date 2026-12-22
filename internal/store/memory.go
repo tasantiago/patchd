@@ -31,6 +31,7 @@ type Memory struct {
 	noteSeq           int64
 	userNotices       []UserNotice
 	missing           memMissing
+	factors           map[string]PanelFactor     // o segundo fator de cada conta (panelfactors.go)
 	baits             []BaitHit                  // as iscas mexidas (baits.go)
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)

@@ -66,6 +66,7 @@ func (m *Memory) DeletePanelUser(ctx context.Context, name string) (bool, error)
 	defer m.mu.Unlock()
 	_, ok := m.panelUsers[name]
 	delete(m.panelUsers, name)
+	delete(m.factors, factorKey(panel.SourceLocal, name))
 	m.endLocalSessions(name)
 	return ok, nil
 }

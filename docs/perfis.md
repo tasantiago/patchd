@@ -11,6 +11,8 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Atender os pedidos de ajuda ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
 | Marcar um computador como perdido ou roubado, e encerrar ([desaparecidos.md](desaparecidos.md)) | não | sim | sim |
+| Cadastrar o próprio [segundo fator](segundo-fator.md) | sim | sim | sim |
+| Remover o segundo fator de outra pessoa | não | não | sim |
 | Isolar um computador da rede, e devolver ([isolar.md](isolar.md)) | não | não | sim |
 | Buscar atualizações agora; ligar pela rede | não | sim | sim |
 | Reconhecer um alerta de desempenho | não | sim | sim |

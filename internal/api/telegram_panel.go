@@ -432,7 +432,7 @@ func (a *api) telegramUnlinkAction(w http.ResponseWriter, r *http.Request, s pan
 const telegramCSS = `
 .totp-cadastro{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:flex-start;margin:.5rem 0 1rem}
 .totp-qr{flex:0 0 auto;padding:.5rem;background:#fff;border:1px solid var(--borda);border-radius:6px}
-.totp-qr svg.qr{display:block;width:13.75rem;height:13.75rem;max-width:100%}
+.totp-qr svg.qr{display:block;margin:0 auto;width:13.75rem;height:13.75rem;max-width:100%}
 .totp-cadastro ol{margin:0 0 .75rem;padding-left:1.2rem}.totp-cadastro li{margin:.3rem 0}
 .totp-chave{word-break:break-all;letter-spacing:.05em}
 `

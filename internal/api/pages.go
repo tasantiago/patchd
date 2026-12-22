@@ -708,6 +708,12 @@ func (a *api) adminAction(next func(http.ResponseWriter, *http.Request, panel.Se
 	return a.roleAction([]string{panel.RoleAdmin}, next)
 }
 
+// ownAction exige só a sessão: é o que cada pessoa muda na própria conta (o segundo fator). Quem usa
+// não aceita do formulário o nome de outra conta.
+func (a *api) ownAction(next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
+	return a.roleAction([]string{panel.RoleAdmin, panel.RoleSupport, panel.RoleRead}, next)
+}
+
 func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, session, ok, err := a.currentSession(r)
@@ -850,7 +856,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <span class="selos">{{if .ServerVersion}}<span class="selo" title="versão do servidor">Servidor <b>{{.ServerVersion}}</b></span>{{end}}{{if .AgentVersion}}<span class="selo" title="versão do agente publicada para as máquinas">Agente <b>{{.AgentVersion}}</b></span>{{end}}</span>
 <details class="conta"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome">{{.Session.Greeting}}</span>` + ui.IcAbaixo + `</summary>
 <div class="conta-menu"><p><strong>{{.Session.Greeting}}</strong><span>{{.Session.Username}} · {{.Session.SourceLabel}} · {{.Session.Role}}</span></p>
-{{if .TelegramMine}}<a href="/painel/telegram">Meu Telegram</a>{{end}}
+<a href="/painel/autenticador">Segundo fator</a>{{if .TelegramMine}}<a href="/painel/telegram">Meu Telegram</a>{{end}}
 <form method="post" action="/painel/sair"><button type="submit" class="sair">` + ui.IcSair + `Sair</button></form></div></details>
 </header>
 <main id="conteudo" tabindex="-1">

@@ -12,6 +12,7 @@ package api
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -196,6 +197,14 @@ type Store interface {
 	ReleaseIsolation(ctx context.Context, machineID, by string, at time.Time) (bool, error)
 	EndIsolation(ctx context.Context, machineID string, jobID int64, how, detail string, unseen bool, at time.Time) (bool, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
+	// O segundo fator do login do painel (secondfactor.go).
+	PanelFactor(ctx context.Context, source, username string) (store.PanelFactor, bool, error)
+	PanelFactors(ctx context.Context) ([]store.PanelFactor, error)
+	SavePanelFactor(ctx context.Context, f store.PanelFactor) error
+	SetPanelFactorCodes(ctx context.Context, source, username string, codes []string) (bool, error)
+	UsePanelFactorStep(ctx context.Context, source, username string, step int64, at time.Time) (bool, error)
+	UsePanelFactorCode(ctx context.Context, source, username, hash string, at time.Time) (int, bool, error)
+	DeletePanelFactor(ctx context.Context, source, username string) (bool, error)
 	// As iscas contra sequestro de arquivos (baits.go).
 	SaveBaitHits(ctx context.Context, machineID string, hits []protocol.BaitHit, at time.Time) (int, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
@@ -448,6 +457,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	factorKey   [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
 	ring        func()                               // adianta os avisos (baits.go); nil: sem avisos
 	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
 	places      placeCache                           // o prédio de cada máquina (notices.go)
@@ -483,6 +493,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	a := &api{store: st, logger: logger, now: func() time.Time { return time.Now().UTC() }, brand: "patchd",
 		hashSlots: make(chan struct{}, loginConcurrent), discovery: &scanState{},
 		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}}
+	_, _ = rand.Read(a.factorKey[:]) // nunca falha (crypto/rand, Go 1.24+)
 	for _, o := range opts {
 		o(a)
 	}
@@ -753,6 +764,13 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao", a.sameOrigin(a.adminAction(a.setFleetPasswordAction)))            // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao/remover", a.sameOrigin(a.adminAction(a.deleteFleetPasswordAction))) // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/notificacoes/teste", a.sameOrigin(a.adminAction(a.notifyTestAction)))
+	mux.Handle("POST /painel/entrar/codigo", a.sameOrigin(a.secondStep))                                                   // docs/segundo-fator.md
+	mux.Handle("GET /painel/autenticador", a.panelPage(a.factorPage))                                                      // idem
+	mux.Handle("POST /painel/autenticador/novo", a.sameOrigin(a.ownAction(a.factorNewAction)))                             // idem
+	mux.Handle("POST /painel/autenticador/confirmar", a.sameOrigin(a.ownAction(a.factorConfirmAction)))                    // idem
+	mux.Handle("POST /painel/autenticador/reserva", a.sameOrigin(a.ownAction(a.factorCodesAction)))                        // idem
+	mux.Handle("POST /painel/autenticador/remover", a.sameOrigin(a.ownAction(a.factorRemoveAction)))                       // idem
+	mux.Handle("POST /painel/autenticador/zerar", a.sameOrigin(a.adminAction(a.factorResetAction)))                        // idem
 	mux.Handle("GET /painel/telegram", a.panelPage(a.myTelegramPage))                                                      // o vínculo de quem não vê a Configuração
 	mux.Handle("POST /painel/telegram/autenticador/novo", a.sameOrigin(a.supportAction(a.telegramTOTPNewAction)))          // docs/telegram.md
 	mux.Handle("POST /painel/telegram/autenticador", a.sameOrigin(a.supportAction(a.telegramTOTPAction)))                  // idem

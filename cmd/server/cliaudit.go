@@ -27,7 +27,7 @@ var cliAudited = map[string][]string{
 	"building": {"window"}, // janelas por prédio (docs/implantacao-por-predio.md)
 	"machine":  {"retire", "restore"},
 	"token":    {"create", "revoke"},
-	"user":     {"create", "password", "delete"},
+	"user":     {"create", "password", "delete", "factor-reset"},
 	"package":  {"fetch", "install", "approve", "revoke"},
 	"release":  {"publish", "withdraw"},
 	"notify":   {"test"},          // Aula 18.5: uma mensagem sai para a lista

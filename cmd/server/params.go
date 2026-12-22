@@ -562,6 +562,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				r, err := api.ParseTelegramHours(v, false, true)
 				return r.String(), err
 			}},
+		{Key: api.SecondFactorKey, Group: "Acesso", Label: "Segundo fator no login", Kind: settings.Select, Options: factorChoices,
+			Default: api.FactorOptional, Help: "Além da senha, o código de 6 dígitos de um aplicativo autenticador do celular. Opcional: cada pessoa cadastra em Segundo fator, no menu do nome dela. Exigido: quem ainda não tem cadastra no próximo login, ali mesmo. Cadastre o seu antes de exigir. Vale para a conta local e a do AD; no login pelo RHBK, o segundo fator é o de lá. Precisa da chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE); sem ela, não é exigido de ninguém. docs/segundo-fator.md.",
+			Effect: "no próximo login; quem já está dentro continua", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(factorChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use opcional, admin ou todos")
+				}
+				return v, nil
+			}, Show: showChoice(factorChoices)},
 		{Key: "PATCHD_LDAP_ADMIN_GROUPS", Group: "Acesso", Label: "Grupos admin do AD, além do garantido",
 			Help:   adGuaranteed(look) + " Outros grupos com o perfil admin: o sAMAccountName, separados por vírgula. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum além do garantido)"), Locked: adOff(look), Sessions: panel.SourceAD},
@@ -634,6 +643,9 @@ var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Val
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value: "1", Label: "segue o sistema de cada pessoa"}}
+
+var factorChoices = []settings.Option{{Value: api.FactorOptional, Label: "opcional: cadastra quem quiser"},
+	{Value: api.FactorAdmins, Label: "exigido dos administradores"}, {Value: api.FactorAll, Label: "exigido de todos"}}
 
 var baitChoices = []settings.Option{{Value: api.BaitOff, Label: "desligadas"}, {Value: api.BaitWarn, Label: "ligadas: avisar"},
 	{Value: api.BaitIsolate, Label: "ligadas: avisar e isolar o computador da rede na hora"}}
