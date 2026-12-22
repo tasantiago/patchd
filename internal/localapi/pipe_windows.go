@@ -49,6 +49,9 @@ func impersonateNamedPipeClient(h windows.Handle) error {
 	return nil
 }
 
+// Address é onde o canal escuta (para o log).
+func Address() string { return PipeName }
+
 // Listen atende o canal até o contexto acabar. A primeira instância é criada com
 // FILE_FLAG_FIRST_PIPE_INSTANCE: se outro processo já tem um pipe com esse nome (alguém
 // tentando se passar pelo agente), o agente não atende e devolve o erro.

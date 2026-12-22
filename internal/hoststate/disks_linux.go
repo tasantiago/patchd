@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,6 +60,13 @@ func disks(ctx context.Context) ([]protocol.Disk, []error) {
 	return dedupe(out), errs
 }
 
+// readOnly: montado só para leitura. Fica de fora (nada enche um volume em que ninguém grava, e o
+// aviso de disco cheio seria falso), menos a raiz: nos sistemas de imagem ela é só leitura, e é o
+// tamanho dela que o painel mostra.
+func readOnly(mount, opts string) bool {
+	return mount != "/" && slices.Contains(strings.Split(opts, ","), "ro")
+}
+
 // skipFS: tipos que aparecem em /dev/... mas não são volume de dados da máquina: imagens
 // somente leitura (os snaps são squashfs em /dev/loopN) e mídia óptica.
 var skipFS = map[string]bool{"squashfs": true, "iso9660": true, "udf": true, "erofs": true}
@@ -76,7 +84,7 @@ func parseMounts(r io.Reader) ([]protocol.Disk, error) {
 			continue
 		}
 		dev, mount, fs := unescapeMount(f[0]), unescapeMount(f[1]), f[2]
-		if !strings.HasPrefix(dev, "/dev/") || skipFS[fs] {
+		if !strings.HasPrefix(dev, "/dev/") || skipFS[fs] || len(f) > 3 && readOnly(mount, f[3]) {
 			continue
 		}
 		out = append(out, protocol.Disk{Mount: mount, FS: fs, Device: dev})
