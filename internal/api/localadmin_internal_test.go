@@ -69,25 +69,23 @@ func TestPassadaDaSenhaLocal(t *testing.T) {
 	_, priv, _ := jobs.GenerateKey()
 	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: time.Now, params: prazoFixo{dias: "30"}, jobKey: priv}
 	WithBIOSEscrow(guarda)(a)
-	for i, id := range []string{"note-ligado", "note-parado", "note-antigo"} {
+	for id, caps := range map[string][]string{"note-a": {protocol.CapabilityLocalAdmin}, "note-b": {protocol.CapabilityLocalAdmin}, "note-antigo": nil} {
 		_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
-		visto, caps := time.Now(), []string{protocol.CapabilityLocalAdmin}
-		if i == 1 {
-			visto = visto.Add(-72 * time.Hour)
-		}
-		if i == 2 {
-			caps = nil
-		}
-		if _, err := st.CheckInAll(ctx, id, store.Checkin{Capabilities: caps, At: visto, State: &protocol.MachineState{CollectedAt: visto, BoxKey: machinebox.EncodePublic(pub)}}); err != nil {
+		if _, err := st.CheckInAll(ctx, id, store.Checkin{Capabilities: caps, At: time.Now(), State: &protocol.MachineState{CollectedAt: time.Now(), BoxKey: machinebox.EncodePublic(pub)}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for volta, quer := range []int{1, 0} {
+	passa := func(depois time.Duration, quer int) {
+		t.Helper()
+		a.now = func() time.Time { return time.Now().Add(depois) }
 		if n, err := a.localAdminPass(ctx); err != nil || n != quer {
-			t.Errorf("passada %d: %d trocas, %v; quero %d", volta+1, n, err, quer)
+			t.Errorf("%s depois: %d trocas, %v; quero %d", depois, n, err, quer)
 		}
 	}
-	if l, _ := st.LocalAdminPasswords(ctx, "note-ligado"); len(l) != 1 || l[0].CreatedBy != localAdminAuto || l[0].JobID == 0 {
+	passa(72*time.Hour, 0) // ninguém fala com o servidor há 3 dias
+	passa(0, 2)            // o agente anterior fica de fora
+	passa(0, 0)            // já há uma em andamento em cada um
+	if l, _ := st.LocalAdminPasswords(ctx, "note-a"); len(l) != 1 || l[0].CreatedBy != localAdminAuto || l[0].JobID == 0 {
 		t.Errorf("%+v", l)
 	}
 }
