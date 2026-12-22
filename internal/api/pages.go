@@ -738,7 +738,7 @@ func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Re
 			return
 		}
 		if !ok {
-			http.Redirect(w, r, "/painel/entrar", http.StatusSeeOther)
+			a.toLogin(w, r)
 			return
 		}
 		if !slices.Contains(roles, s.Role) {

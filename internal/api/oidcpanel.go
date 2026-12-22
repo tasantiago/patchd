@@ -190,12 +190,13 @@ func (a *api) oidcReturn(w http.ResponseWriter, r *http.Request) {
 	// Uma página, e não um redirecionamento: o cookie da sessão é SameSite=Strict, e uma
 	// cadeia de redirecionamentos que começou no provedor (outro site) não o levaria ao
 	// /painel/. A navegação que esta página faz já parte do próprio painel.
+	to := afterLogin(w, r)
 	pageHeaders(w)
-	_ = oidcDoneTemplate.Execute(w, nil)
+	_ = oidcDoneTemplate.Execute(w, to)
 }
 
 var oidcDoneTemplate = template.Must(template.New("oidc").Parse(`<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/painel/">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={{.}}">
 <title>patchd · entrando</title>` + faviconLink + styleLink + `</head><body class="entrar">
-<main class="entrar volta"><p class="card">Login concluído. <a href="/painel/">Abrir o painel</a>.</p></main></body></html>
+<main class="entrar volta"><p class="card">Login concluído. <a href="{{.}}">Abrir o painel</a>.</p></main></body></html>
 `))
