@@ -116,6 +116,7 @@ type diagTable struct {
 
 type diagView struct {
 	Admin    bool // pode pedir
+	Message  bool // o agente mostra recados
 	Refusal  string
 	Waiting  string // o pedido em aberto
 	Has      bool
@@ -134,6 +135,11 @@ type diagView struct {
 func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView, refresh bool, err error) {
 	ctx := r.Context()
 	v = &diagView{Admin: admin}
+	if admin {
+		if v.Message, err = a.canMessage(ctx, id); err != nil {
+			return nil, false, err
+		}
+	}
 	list, err := a.store.Diagnostics(ctx, id)
 	if err != nil {
 		return nil, false, err
@@ -402,6 +408,7 @@ func init() {
 </div>
 {{if .V.Problems}}<div class="card"><div class="card-cab"><h2>O que está errado</h2></div><ul class="achados">{{range .V.Problems}}{{$fix := .Fix}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .New}}<span class="ach-novo" title="não aparecia no diagnóstico anterior">novo</span>{{end}}{{if .Detail}}<br>{{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}{{with index $.V.Fixes.Labels .Fix}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{$fix}}"><button class="sec" type="submit">{{.}}</button></form>{{end}}</li>{{end}}</ul></div>{{end}}
 {{template "correcoes-rapidas" .}}
+{{if .V.Message}}<div class="card" id="recado"><div class="card-cab"><h2>Recado na tela</h2><span class="muted">aparece agora para quem está no computador, com o seu usuário; não tem resposta</span></div><form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/recado"><div class="campo"><label for="rec-texto">Texto</label><textarea id="rec-texto" name="texto" rows="2" minlength="3" maxlength="500" required placeholder="Ex.: Já arrumei a impressora, pode tentar de novo."></textarea></div><p class="acoes"><button type="submit">Mostrar na tela</button></p></form></div>{{end}}
 {{if .V.Good}}<div class="card"><div class="card-cab"><h2>O que está em ordem</h2></div><ul class="achados bons">{{range .V.Good}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}{{if .Do}}<br><small class="muted">{{.Do}}</small>{{end}}</li>{{end}}</ul></div>{{end}}
 {{range .V.Tables}}<div class="card"><div class="card-cab"><h2>{{.Title}}</h2>{{if .Note}}<span class="muted">{{.Note}}</span>{{end}}</div><div class="tabela"><table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .V.Errors}}<div class="card"><div class="card-cab"><h2>O que o agente não conseguiu ler</h2></div><ul class="motivos">{{range .V.Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}

@@ -38,6 +38,7 @@ type acceptedJobs struct {
 	diagnoses []int64
 	// quickFixes: as correções rápidas do atendimento (docs/correcoes-rapidas.md).
 	quickFixes []acceptedQuickFix
+	messages   []acceptedMessage // recados da TI na tela (docs/mensagem.md)
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -61,6 +62,11 @@ type acceptedCommand struct {
 type acceptedCleanup struct {
 	id int64
 	p  jobs.CleanupParams
+}
+
+type acceptedMessage struct {
+	id int64
+	p  jobs.MessageParams
 }
 
 type acceptedQuickFix struct {
@@ -315,6 +321,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: correção rápida", "job_id", j.ID, "correcao", p.Fix)
 			acc.quickFixes = append(acc.quickFixes, acceptedQuickFix{id: j.ID, p: p})
+		case jobs.TypeMessage:
+			p, _ := jobs.ParseMessageParams(j.Params) // o Verify já conferiu
+			if a.Message == nil {
+				why := "este agente não mostra recados na tela"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Info("job aceito: recado na tela", "job_id", j.ID, "by", p.By)
+			acc.messages = append(acc.messages, acceptedMessage{id: j.ID, p: p})
 		case jobs.TypeDiagnose:
 			if a.Diagnose == nil {
 				why := "este agente não faz o diagnóstico da máquina"
@@ -793,6 +809,21 @@ func (a *Agent) runQueries(ctx context.Context, list []acceptedQuery) []PendingJ
 		// Os itens (perguntas por usuário) vão ao lado do detalhe: não cabem nele.
 		out = append(out, PendingJobResult{ID: q.id, Result: protocol.JobResult{Status: status, Detail: string(raw), FinishedAt: a.now().UTC(),
 			Items: ans.Items}})
+	}
+	return out
+}
+
+// runMessages mostra os recados da TI, na ordem.
+func (a *Agent) runMessages(ctx context.Context, list []acceptedMessage) []PendingJobResult {
+	var out []PendingJobResult
+	for _, m := range list {
+		who, err := a.Message(ctx, m.p)
+		status, detail := protocol.JobResultOK, "na tela de "+who
+		if err != nil {
+			status, detail = protocol.JobResultFailed, err.Error()
+		}
+		a.Logger.Info("recado na tela", "job_id", m.id, "status", status, "detail", detail)
+		out = append(out, PendingJobResult{ID: m.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}
 	return out
 }

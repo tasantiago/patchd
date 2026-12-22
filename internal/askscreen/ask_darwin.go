@@ -42,3 +42,8 @@ func uidOf(name string) (string, error) {
 }
 
 func sessionXauth(string) string { return "" }
+
+// Tell mostra um recado na tela de quem está no console, sem esperar que o fechem.
+func (a *Asker) Tell(ctx context.Context, title, text string) (string, error) {
+	return a.tellDarwin(ctx, title, text)
+}
