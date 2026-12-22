@@ -347,6 +347,8 @@ type machineView struct {
 	SoftwareCount int
 	Software      softwareView
 	Forbidden     []softFindingRow
+	Notes         []noteRow // anotações fixadas, no topo de todas as abas
+	Time          *timelineView
 	Help          []helpRow // pedidos de ajuda abertos desta máquina
 	Donuts        []donut
 }
@@ -568,6 +570,22 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v.Links = append(v.Links, linkView{ID: other, Short: short(other), Relation: relationLabel(l.Relation), Retired: isRetired[other]})
+	}
+	notes, err := a.store.MachineNotes(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "ler as anotações", err)
+		return
+	}
+	if v.Tab == "tempo" {
+		if v.Time, err = a.timelineTab(r.Context(), id, v.Admin, notes, r.URL.Query()); err != nil {
+			a.internalError(w, r, "montar a linha do tempo", err)
+			return
+		}
+		if e := r.URL.Query().Get("nota-erro"); e != "" {
+			v.Error = "Nada foi gravado: " + shortError(e, 200) + "."
+		}
+	} else {
+		v.Notes = a.noteRows(notes, true)
 	}
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
@@ -1582,6 +1600,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
+{{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
 {{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
@@ -1641,6 +1660,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{end}}
 
 {{if eq .Tab "seguranca"}}{{template "seguranca-aba" .Security}}{{end}}
+{{if eq .Tab "tempo"}}{{template "tempo-aba" .Time}}{{end}}
 {{if eq .Tab "diagnostico"}}{{template "diagnostico-aba" .Diag}}{{end}}
 
 {{if eq .Tab "hardware"}}

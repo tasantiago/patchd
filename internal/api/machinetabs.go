@@ -23,7 +23,7 @@ import (
 
 var machineTabs = []struct{ Key, Label string }{
 	{"resumo", "Resumo"}, {"diagnostico", "Diagnóstico"}, {"seguranca", "Segurança"}, {"hardware", "Hardware"}, {"bios", "BIOS"}, {"desempenho", "Desempenho"}, {"software", "Software"},
-	{"pendencias", "Pendências"}, {"tarefas", "Tarefas"}, {"terminal", "Terminal"},
+	{"pendencias", "Pendências"}, {"tarefas", "Tarefas"}, {"tempo", "Linha do tempo"}, {"terminal", "Terminal"},
 }
 
 // Avisos que voltam de um formulário de outra aba: a página abre nela.

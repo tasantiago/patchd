@@ -318,8 +318,8 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E4b | Corrigir por botão o que a aba Segurança aponta (firewall, logon automático, convidado, NLA, SMBv1, WDigest, UAC) e `/seguranca` no robô | **feito** |
 | E5 | Programas não autorizados: a lista é do admin (com sugestões e prévia); quem tem, aviso quando aparece, exceção por computador, remoção (docs/programas-nao-autorizados.md) | **feito** |
 | E6 | Pedir ajuda pela Central: o atendimento chega com a máquina e o diagnóstico; fila no painel (N1 e N2), aviso no canal com Assumir, robô (docs/pedir-ajuda.md) | **feito** |
-| E7 | Anotações da máquina (a passagem do N1 para o N2), no painel e no robô | a fazer |
-| E8 | Linha do tempo da máquina: o que mudou | a fazer |
+| E7 | Anotações da máquina (a passagem do N1 para o N2), no painel e no robô (docs/linha-do-tempo.md) | **feito** |
+| E8 | Linha do tempo da máquina: o que mudou (programas, tarefas, reinícios, segurança, alertas, ajuda) | **feito** |
 | E9 | Robô: resumo do parque, "avise quando voltar", mensagem na tela do usuário, menu de comandos | a fazer |
 | E10 | Canal: queda em massa por local, alerta resolvido, horário de silêncio, relatório da semana | a fazer |
 | E11 | Perfil de atendimento (N1) no painel, entre a leitura e o admin | a fazer |

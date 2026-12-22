@@ -35,6 +35,9 @@ const (
 // tgNoteWanted: a ação espera um texto antes do código (o motivo, a resposta): o que é, o verbo
 // e os limites.
 func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
+	if act.Kind == tgMachineNote {
+		return "Anotação da máquina (só a TI lê)", "anotar", 1, store.MaxNote, true
+	}
 	if act.Kind != tgHelpText {
 		return "", "", 0, 0, false
 	}

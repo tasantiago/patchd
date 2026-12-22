@@ -132,6 +132,12 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	if _, err := tx.Exec(ctx, `UPDATE selfservice_requests SET state='expirado',decided_at=$2,decided_by=$3,note=$4 WHERE machine_id=$1 AND state='aguardando'`, source, at, event.Username, "Registro incorporado em "+target); err != nil {
 		return err
 	}
+	// O que a equipe escreveu e os pedidos de ajuda seguem com o equipamento.
+	for _, q := range []string{"UPDATE machine_notes SET machine_id=$2 WHERE machine_id=$1", "UPDATE help_tickets SET machine_id=$2 WHERE machine_id=$1"} {
+		if _, err := tx.Exec(ctx, q, source, target); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, "UPDATE machine_merges SET target_id=$2 WHERE target_id=$1", source, target); err != nil {
 		return err
 	}
@@ -211,6 +217,16 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 			j.State = "cancelado"
 			j.FinishedAt = &e.At
 			j.Detail = "Mesclagem administrativa em " + target
+		}
+	}
+	for i := range m.notes {
+		if m.notes[i].MachineID == source {
+			m.notes[i].MachineID = target
+		}
+	}
+	for i := range m.help.tickets {
+		if m.help.tickets[i].MachineID == source {
+			m.help.tickets[i].MachineID = target
 		}
 	}
 	for i := range m.ssRequests {
