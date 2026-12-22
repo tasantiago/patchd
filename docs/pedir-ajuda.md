@@ -47,8 +47,22 @@ Quem pediu pode encerrar: **Já resolveu, pode encerrar**.
 
 Se duas pessoas mexem no mesmo pedido ao mesmo tempo, a segunda recebe o aviso de que ele mudou.
 
-A fila vem na ordem de quem espera a TI: primeiro os que ninguém assumiu, depois os que a pessoa
-respondeu, depois o resto; em cada grupo, o mais antigo na frente.
+A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, depois os outros que
+ninguém assumiu, depois os que a pessoa respondeu, depois o resto; em cada grupo, o mais antigo na
+frente.
+
+## Atalhos na página do pedido
+
+- **Por onde começar:** o roteiro do assunto (o que perguntar, onde olhar) e as
+  [correções rápidas](correcoes-rapidas.md) que costumam resolver. Pedir a correção por ali deixa uma
+  nota no histórico: quem receber o caso sabe o que já foi tentado. O assunto *Outro* não tem roteiro.
+- **Respostas prontas:** um toque põe o texto na caixa, com o primeiro nome da pessoa no lugar de
+  `{nome}`, para ajustar antes de mandar. O patchd vem com cinco; em **editar**, o admin grava as da
+  equipe, e aí ficam só elas. Na trilha: `ajuda.resposta_pronta`.
+- **Algo suspeito** (golpe, vírus): a pessoa recebe na hora o que não fazer (não clicar, não digitar a
+  senha, não desligar), o pedido vai para a frente da fila e o canal toca mesmo no horário de silêncio.
+
+No Telegram, o pedido traz os botões das duas primeiras correções do assunto.
 
 ## No Telegram
 
