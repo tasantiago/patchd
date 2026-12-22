@@ -23,7 +23,7 @@ import (
 
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, winNetwork}, {protocol.DiagBlockDomain, winDomain}, {protocol.DiagBlockAccounts, winAccounts}, {protocol.DiagBlockCerts, winCerts}, {protocol.DiagBlockServices, winServices},
-	{protocol.DiagBlockPrinting, winPrinting}, {protocol.DiagBlockEvents, winEvents}, {protocol.DiagBlockCrashes, winCrashBlock},
+	{protocol.DiagBlockPrinting, winPrinting}, {protocol.DiagBlockEvents, winEvents}, {protocol.DiagBlockCrashes, winCrashBlock}, {protocol.DiagBlockBoot, winBootBlock},
 	{protocol.DiagBlockDisks, winDisks}, {protocol.DiagBlockBattery, winBattery},
 }
 
@@ -284,6 +284,24 @@ func winCrashBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis)
 	apps, err2 := events(ctx, c, "Application", winCrashApps, crashWindow, 200)
 	list := winCrashes(system, apps)
 	return func(d *protocol.Diagnosis) { d.Crashes = list }, errors.Join(err1, err2)
+}
+
+// --- partida --------------------------------------------------------------------------
+
+// bootLog: onde o Windows anota quanto cada partida demorou e o que a atrasou.
+const bootLog = "Microsoft-Windows-Diagnostics-Performance/Operational"
+
+func winBootBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	boots, err := events(ctx, c, bootLog, "(EventID=100)", bootWindow, 2*protocol.MaxDiagBoots)
+	if err != nil && len(boots) == 0 {
+		return nil, errNotHere // o Windows Server não tem este registro, e uma instituição pode desligá-lo
+	}
+	slow, err := events(ctx, c, bootLog, "(EventID>=101 and EventID<=110)", bootWindow, 200)
+	b := winBoot(boots, slow)
+	if b == nil {
+		return nil, errNotHere
+	}
+	return func(d *protocol.Diagnosis) { d.Boot = b }, err
 }
 
 // --- discos e bateria -----------------------------------------------------------------

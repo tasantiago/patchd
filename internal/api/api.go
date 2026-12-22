@@ -215,6 +215,8 @@ type Store interface {
 	// As iscas contra sequestro de arquivos (baits.go).
 	SaveBaitHits(ctx context.Context, machineID string, hits []protocol.BaitHit, at time.Time) (int, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
+	SaveExperience(ctx context.Context, m store.MachineExperience) error // docs/lentidao.md
+	Experiences(ctx context.Context, since time.Time) ([]store.MachineExperience, error)
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -528,6 +530,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                 // docs/lentidao.md
 	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                             // docs/seguranca-dispositivos.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                     // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                    // idem

@@ -348,6 +348,7 @@ var navHome = map[string]struct {
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"atendimento":     {crumb{"Pedidos de ajuda", "/painel/atendimento"}, nil},
+	"lentidao":        {crumb{"Lentidão e quedas", "/painel/lentidao"}, nil},
 	"alertas":         {crumb{"Alertas", "/painel/alertas"}, nil},
 	"shield":          {crumb{"Shield", "/painel/shield"}, nil},
 	"desaparecidos":   {crumb{"Desaparecidos", "/painel/desaparecidos"}, []string{"Computadores desaparecidos"}},
