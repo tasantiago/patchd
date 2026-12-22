@@ -67,8 +67,25 @@ func TestRetencao(t *testing.T) {
 	job("falhou", "500 days", nova)         // fica: campanha recente, mas o job é velho
 	_ = nova
 
+	// Pedidos de ajuda: o encerrado velho sai com o histórico; o encerrado novo e o aberto velho
+	// ficam. Anotação: só sai a que alguém já tinha apagado, faz tempo.
+	pedido := func(state, idade string) {
+		t.Helper()
+		mustExec(`WITH p AS (
+			INSERT INTO help_tickets (machine_id, account, category, body, state, created_at, updated_at, closed_at)
+			VALUES ('a', 'ana', 'lento', 'x', $1, now() - $2::interval, now() - $2::interval, CASE WHEN $1 IN ('novo', 'atendendo') THEN NULL ELSE now() - $2::interval END) RETURNING id)
+			INSERT INTO help_events (ticket_id, at, by_name, kind) SELECT id, now(), 'ana', 'aberto' FROM p`, state, idade)
+	}
+	pedido("resolvido", "500 days")
+	pedido("cancelado", "500 days")
+	pedido("resolvido", "10 days")
+	pedido("atendendo", "500 days")
+	mustExec(`INSERT INTO machine_notes (machine_id, created_at, created_by, body, removed_at) VALUES
+		('a', now() - interval '900 days', 'x', 'fica', NULL), ('a', now() - interval '900 days', 'x', 'sai', now() - interval '500 days'),
+		('a', now() - interval '900 days', 'x', 'fica', now() - interval '10 days')`)
+
 	r := Retention{History: 90 * 24 * time.Hour, Jobs: 400 * 24 * time.Hour}
-	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 1}
+	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 1, Help: 3}
 	// Simulação: as contagens certas e nada apagado.
 	got, err := st.Prune(ctx, r, time.Now(), true)
 	if err != nil || got != quer {
@@ -90,6 +107,11 @@ func TestRetencao(t *testing.T) {
 		if _, found, err := st.LatestScan(ctx, id); !found || err != nil {
 			t.Errorf("a busca atual de %s precisa ficar: %v %v", id, found, err)
 		}
+	}
+	var tickets, events, notes int
+	_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM help_tickets), (SELECT count(*) FROM help_events), (SELECT count(*) FROM machine_notes WHERE body = 'fica')`).Scan(&tickets, &events, &notes)
+	if tickets != 2 || events != 2 || notes != 2 {
+		t.Errorf("ajuda: %d pedidos, %d linhas, %d anotações", tickets, events, notes)
 	}
 	var camps []int64
 	rows, _ := pool.Query(ctx, `SELECT id FROM campaigns ORDER BY id`)

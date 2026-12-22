@@ -78,7 +78,7 @@ func parseDays(key, v string, min int, zeroOK bool) (int, error) {
 func describeRetention(r store.Retention) string {
 	jobs := "jobs guardados sempre"
 	if r.Jobs > 0 {
-		jobs = fmt.Sprintf("jobs e campanhas encerrados: %d dias", int(r.Jobs.Hours()/24))
+		jobs = fmt.Sprintf("jobs, campanhas e pedidos de ajuda encerrados: %d dias", int(r.Jobs.Hours()/24))
 	}
 	audit := "auditoria guardada sempre"
 	if r.Audit > 0 {
@@ -113,12 +113,13 @@ func retentionLoop(ctx context.Context, logger *slog.Logger, p pruner, cur func(
 			logger.Error("retenção falhou", "error", err)
 		case res.Total() > 0:
 			logger.Info("retenção: linhas antigas apagadas",
-				"inventarios", res.Inventories, "buscas", res.Scans, "jobs", res.Jobs, "campanhas", res.Campaigns, "auditoria", res.Audit)
+				"inventarios", res.Inventories, "buscas", res.Scans, "jobs", res.Jobs, "campanhas", res.Campaigns, "ajuda", res.Help, "auditoria", res.Audit)
 			deleted.Add(float64(res.Audit), "auditoria")
 			deleted.Add(float64(res.Inventories), "inventarios")
 			deleted.Add(float64(res.Scans), "buscas")
 			deleted.Add(float64(res.Jobs), "jobs")
 			deleted.Add(float64(res.Campaigns), "campanhas")
+			deleted.Add(float64(res.Help), "ajuda")
 		}
 		select {
 		case <-ctx.Done():
@@ -209,7 +210,7 @@ func retentionCommand(ctx context.Context, st retentionStore, r store.Retention,
 	for _, l := range []struct {
 		name string
 		n    int64
-	}{{"inventarios", res.Inventories}, {"buscas", res.Scans}, {"jobs", res.Jobs}, {"campanhas", res.Campaigns}, {"auditoria", res.Audit}} {
+	}{{"inventarios", res.Inventories}, {"buscas", res.Scans}, {"jobs", res.Jobs}, {"campanhas", res.Campaigns}, {"ajuda", res.Help}, {"auditoria", res.Audit}} {
 		fmt.Fprintf(w, "  %s\t%d\n", l.name, l.n)
 	}
 	_ = w.Flush()
