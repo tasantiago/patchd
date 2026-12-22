@@ -403,8 +403,8 @@ func (a *api) narrowed(r *http.Request, s panel.Session, keys []string, before, 
 		return ""
 	}
 	var own []byte
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		own = identity.Hash(c.Value)
+	if secret, ok := sessionSecret(r); ok {
+		own = identity.Hash(secret)
 	}
 	n := 0
 	for _, x := range list {
