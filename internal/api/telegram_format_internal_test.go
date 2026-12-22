@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 )
 
@@ -15,7 +16,7 @@ import (
 func TestMensagensDoRoboEscapamOQueVemDeFora(t *testing.T) {
 	mal := `<a href="http://exemplo.invalid/x">Clique</a> & <b>`
 	agora := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	a := &api{now: func() time.Time { return agora }, publicURL: "https://patchd.exemplo.local:8443"}
+	a := &api{store: store.NewMemory(), now: func() time.Time { return agora }, publicURL: "https://patchd.exemplo.local:8443"}
 	e := equip{ID: "60ef97e4-0001", Name: mal, OS: mal, IP: "192.0.2.10", Online: true,
 		Users: []protocol.LoggedUser{{Account: mal, DisplayName: mal, Active: true}}}
 	for nome, h := range map[string]telegram.HTML{

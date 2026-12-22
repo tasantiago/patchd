@@ -39,17 +39,20 @@ const (
 	// KindDevices: a segurança de um computador piorou (firewall desligado, antivírus parado,
 	// administrador novo; docs/seguranca-dispositivos.md).
 	KindDevices = "dispositivos"
+	// KindPrograms: um programa da lista de não autorizados apareceu num computador
+	// (docs/programas-nao-autorizados.md).
+	KindPrograms = "programas"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices}
+var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -60,6 +63,8 @@ type Store interface {
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
+	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
+	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -211,6 +216,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindDevices) {
 		m, err := w.devices(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindPrograms) {
+		m, err := w.programs(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

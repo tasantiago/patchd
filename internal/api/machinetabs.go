@@ -300,6 +300,9 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 	v.SoftwareCount = len(inv.Software)
 	if v.Tab == "software" {
 		v.Software = softwareTab(id, inv, r.URL.Query(), a.stamp)
+		if v.Forbidden, err = a.machineForbidden(r.Context(), id); err != nil {
+			return err
+		}
 		if v.Admin && (inv.OS.Family == "windows" || inv.OS.Family == "linux") {
 			if v.Software.CanRemove, v.Software.RemoveNote, err = a.canRemove(r.Context(), id); err != nil {
 				return err

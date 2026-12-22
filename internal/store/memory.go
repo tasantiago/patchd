@@ -22,6 +22,7 @@ type Memory struct {
 	tgWatches         map[int64]TelegramJobWatch // jobs pedidos pelo robô esperando o resultado (telegram_watch.go)
 	diagnostics       []MachineDiagnosis         // diagnósticos do atendimento (diagnostics.go)
 	posture           memPosture                 // a segurança dos dispositivos (posture.go)
+	soft              memSoftPolicy              // programas não autorizados (softpolicy.go)
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)
 	devLabels         map[string]DeviceLabel     // etiquetas dos endereços da rede (devicelabels.go)
 	customApps        map[string]CustomApp       // programas incluídos pelo painel (custom_apps.go)
