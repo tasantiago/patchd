@@ -48,6 +48,9 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Isolar da rede:** na suspeita de invasão, um botão (painel ou robô) deixa o computador falando só com o patchd e o DNS.
   O que está nele para de se espalhar, e você continua com o terminal e o diagnóstico. Tem prazo, volta sozinho, e se
   desfaz na hora se, ao isolar, o computador deixar de alcançar o servidor.
+- **Iscas contra sequestro de arquivos:** o agente põe na pasta de cada pessoa arquivos que ninguém tem motivo para tocar. Se
+  um programa começar a cifrar tudo, o canal avisa em cerca de um minuto, com quem mais gravava no disco. Se você quiser,
+  o próprio agente isola o computador em segundos. Vem desligado.
 - Uma página com o que expõe cada computador (cifra, firewall, antivírus, administradores, RDP, SMBv1...),
   aviso quando piora e botão para corrigir boa parte.
 - **Evolução:** um gráfico de 30 dias mostra se o parque está melhorando, e em quê.
@@ -70,6 +73,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 
 | O quê | Onde | Como está |
 |---|---|---|
+| Iscas contra sequestro de arquivos | Parâmetros › Segurança dos dispositivos | **desligadas**; sugiro ligar em "avisar" e só depois de semanas sem alarme falso pensar em "isolar" |
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
 | Não atrapalhar reunião nem apresentação | Parâmetros › Atendimento | **desligado**; sugiro ligar, depois de ver num Windows em uso |
@@ -129,6 +133,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 
 - **Isolar da rede num Windows em uso.** No Linux foi, com servidor e agente reais em duas redes separadas. No Windows, o CI
   só confere que o firewall aceita as regras. **Faça um teste num computador seu antes de precisar de verdade.**
+- **As iscas num Windows em uso**, com antivírus, OneDrive e backup: é onde um alarme falso pode aparecer. No Linux, um
+  "sequestrador" de mentira foi percebido e o computador isolado em 2 a 9 segundos.
 - O perfil N1 vindo do AD e do RHBK; o robô e o canal no Telegram verdadeiro com as novidades.
 - Num Windows em uso: recado e bloqueio da tela, fila de impressão, política de grupo, BitLocker, Central de
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
@@ -206,7 +212,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #129 | Modo escuro no painel e na Central |
 | #130 | Impressoras: a do meu andar, com um clique |
 | #131 | Liberar espaço: o que ocupa o disco, na Central |
-| #132 | Isolar da rede um computador suspeito; e este relatório |
+| #132 | Isolar da rede um computador suspeito |
+| #133 | Iscas contra sequestro de arquivos; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

@@ -469,6 +469,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				l, err := posture.ParseAdmins(v)
 				return strings.Join(l, ", "), err
 			}},
+		{Key: api.BaitKey, Group: "Segurança dos dispositivos", Label: "Iscas contra sequestro de arquivos", Kind: settings.Select, Options: baitChoices,
+			Default: api.BaitOff, Help: "Ligadas: o agente põe uma pasta de iscas (0-patchd-nao-apagar, escondida no Windows) na pasta de cada usuário e a confere a cada 10 segundos. Um programa que cifra tudo o que encontra mexe nelas também, e o canal avisa com som em cerca de um minuto, com o que mudou e quem mais gravava no disco. Com isolar, o próprio agente tira o computador da rede por 24 horas, sem esperar ninguém: comece com avisar e só passe para isolar depois de algumas semanas sem alarme falso. Desligar tira as iscas. Só agentes desta versão em diante. docs/isca.md.",
+			Effect: "no próximo contato de cada computador", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(baitChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0 (desligadas), avisar ou isolar")
+				}
+				return v, nil
+			}, Show: showChoice(baitChoices)},
 		{Key: api.PostureStartupKey, Group: "Segurança dos dispositivos", Label: "Inícios esperados", Kind: settings.Text,
 			Help:   `Os itens que iniciam sozinhos, parecem suspeitos e são da instituição (um script de logon, uma tarefa do inventário), separados por vírgula: o nome do item ou o que ele roda, com * no começo ou no fim (ex.: Inventario EXEMPLO, *logon.exemplo.local*). Os outros aparecem como atenção em Início suspeito, e o aviso sai quando um novo aparece.`,
 			Effect: "na hora", Check: func(v string) (string, error) {
@@ -625,6 +634,9 @@ var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Val
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value: "1", Label: "segue o sistema de cada pessoa"}}
+
+var baitChoices = []settings.Option{{Value: api.BaitOff, Label: "desligadas"}, {Value: api.BaitWarn, Label: "ligadas: avisar"},
+	{Value: api.BaitIsolate, Label: "ligadas: avisar e isolar o computador da rede na hora"}}
 
 var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
 

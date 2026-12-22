@@ -66,6 +66,9 @@ type MachineState struct {
 	// Isolation (isolate.go, docs/isolar.md): a máquina está isolada da rede. O servidor o guarda à
 	// parte. Ausente: não está (ou o agente é anterior).
 	Isolation *Isolation `json:"isolation,omitempty"`
+	// Baits (bait.go, docs/isca.md): as iscas mexidas nas últimas 24 horas. O servidor as guarda à
+	// parte. Ausente: nenhuma (ou o agente é anterior, ou está desligado).
+	Baits []BaitHit `json:"baits,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

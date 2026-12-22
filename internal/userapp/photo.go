@@ -114,7 +114,6 @@ func (a *App) shoot(p *helpPhoto, delay time.Duration) {
 // helpPhoto: POST ajuda-foto (id e acao: tela, arquivo, enviar ou descartar).
 func (a *App) helpPhoto(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxPhotoFile+64<<10)
-	// #nosec G120 -- o corpo já tem limite na linha de cima; o que passa de 1 MB vai para o disco
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		var big *http.MaxBytesError
 		if !errors.As(err, &big) {

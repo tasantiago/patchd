@@ -69,6 +69,7 @@ Outros servidores **podem** ser isolados. Confira o que depende dele antes.
 
 ## Limites conhecidos
 
+- O agente também isola sozinho, se você ligar isso nas [iscas contra sequestro de arquivos](isca.md).
 - **Não é um antivírus**: impede que se espalhe, não limpa. O que já rodava continua rodando.
 - Quem é administrador do computador consegue desfazer. O canal avisa.
 - Se uma instalação longa estiver em andamento, o isolamento começa quando ela terminar.

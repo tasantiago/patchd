@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/agent"
+	"github.com/tasantiago/patchd/internal/bait"
 	"github.com/tasantiago/patchd/internal/buildinfo"
 	"github.com/tasantiago/patchd/internal/cleanup"
 	"github.com/tasantiago/patchd/internal/cmdexec"
@@ -160,6 +161,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	neighbors := vizinhos.New()
 	neighbors.Away = route.ViaRelay // fora da rede, a rede em volta não é da instituição
 	posture := posturescan.New()
+	iscas := bait.New(opts.DataDir)
 	isolation := func() *protocol.Isolation { return nil }
 	ag := &agent.Agent{
 		Client: client,
@@ -199,6 +201,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.Posture = secure
 			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
 			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
+			s.Baits = iscas.Report()         // docs/isca.md
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -263,6 +266,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Isolate = iso.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityIsolate)
 	}
+	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
+	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged
+	if iso != nil {
+		iscas.Isolate = iso.Bait
+	}
+	ag.BaitPolicy = iscas.SetPolicy
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityBait)
 	// O recado da TI na tela (docs/mensagem.md).
 	if show := newMessage(); show != nil {
 		ag.Message = show
@@ -472,6 +482,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		isolation = iso.Report
 		go iso.Watch(ctx, ag.IsolationChanged)
 	}
+	go iscas.Run(ctx)
 	if err := ag.Run(ctx); err != nil {
 		logger.Error("laço de check-in parou com erro", "error", err)
 		return exitRuntime

@@ -51,6 +51,7 @@ type IsolationReport struct {
 	JobID        int64
 	Since, Until time.Time
 	Proven       bool
+	Bait         bool // ninguém pediu: a isca isolou (docs/isca.md)
 }
 
 // IsolationFilter: MachineID vazio, todas; Open, só os em curso; Since, os que mudaram desde então.
@@ -96,13 +97,24 @@ func (p *Postgres) ReportIsolation(ctx context.Context, machineID string, r *Iso
 	if err != nil || t.RowsAffected() > 0 {
 		return err
 	}
+	by, reason, detail := r.origin()
 	// Isolada, e o servidor não sabe (o banco voltou de uma cópia, ou o pedido terminou em falha):
 	// sem a linha, não haveria como devolvê-la à rede pelo painel.
 	_, err = p.pool.Exec(ctx, `
-		INSERT INTO machine_isolations (machine_id, requested_at, requested_by, job_id, until, seen_at, proven, detail)
-		SELECT id, $2, '', $3, $4, $5, $6, $7 FROM machines WHERE id = $1
-		ON CONFLICT (machine_id) WHERE ended_at IS NULL DO NOTHING`, machineID, r.Since, r.JobID, r.Until, at, r.Proven, isolationUnknown)
+		INSERT INTO machine_isolations (machine_id, requested_at, requested_by, job_id, until, seen_at, proven, detail, reason)
+		SELECT id, $2, $8, $3, $4, $5, $6, $7, $9 FROM machines WHERE id = $1
+		ON CONFLICT (machine_id) WHERE ended_at IS NULL DO NOTHING`, machineID, r.Since, r.JobID, r.Until, at, r.Proven, detail, by, reason)
 	return err
+}
+
+// IsolationByBait: o autor do isolamento que o agente fez sozinho.
+const IsolationByBait = "isca (automático)"
+
+func (r IsolationReport) origin() (by, reason, detail string) {
+	if r.Bait {
+		return IsolationByBait, "Um programa mexeu nas iscas contra sequestro de arquivos.", ""
+	}
+	return "", "", isolationUnknown
 }
 
 const (
@@ -220,8 +232,9 @@ func (m *Memory) ReportIsolation(_ context.Context, machineID string, r *Isolati
 	}
 	if k < 0 {
 		if m.machines[machineID] != nil {
-			m.isolations = append(m.isolations, Isolation{ID: int64(len(m.isolations) + 1), MachineID: machineID, RequestedAt: r.Since.UTC(),
-				JobID: r.JobID, Until: r.Until.UTC(), SeenAt: &at, Proven: r.Proven, Detail: isolationUnknown})
+			by, reason, detail := r.origin()
+			m.isolations = append(m.isolations, Isolation{ID: int64(len(m.isolations) + 1), MachineID: machineID, RequestedAt: r.Since.UTC(), RequestedBy: by, Reason: reason,
+				JobID: r.JobID, Until: r.Until.UTC(), SeenAt: &at, Proven: r.Proven, Detail: detail})
 		}
 		return nil
 	}
