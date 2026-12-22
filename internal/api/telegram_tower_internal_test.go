@@ -152,8 +152,10 @@ func TestRelatorioDaSemana(t *testing.T) {
 		t.Fatal("antes da hora")
 	}
 	agora = agora.Add(time.Minute)
-	if manda() != 1 || manda() != 1 {
-		t.Fatal("na hora, uma vez")
+	for range 2 {
+		if n := manda(); n != 1 {
+			t.Fatalf("na hora, uma vez: %d", n)
+		}
 	}
 	m := f.enviadas()[0]
 	s := m["text"].(string)
