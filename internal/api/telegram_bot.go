@@ -71,7 +71,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct}
 )
 
@@ -162,7 +162,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 
-/avisos — o que quem usa os computadores lê na Central: publicar para todos, encerrar
+/avisos — o que quem usa os computadores lê na Central: publicar para todos ou para um prédio, encerrar
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
 
 <b>Terminal</b> <i>(aberto pelo /maquina, com a permissão de quem está na máquina)</i>
@@ -416,6 +416,10 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
+		if arg = strings.TrimSpace(arg); arg != "" {
+			a.tgNoticeBuildings(ctx, c, m.Chat.ID, arg)
+			return
+		}
 		a.tgNotices(ctx, c, m.Chat.ID)
 	case cmd == "/seguranca" || cmd == "/segurança":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
@@ -562,6 +566,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgHelpNow:
 			a.tgHelpNowExecute(ctx, c, l, q.From.ID, act)
+			return
+		case tgNoticePick:
+			a.tgNoticeBuildings(ctx, c, q.From.ID, "")
 			return
 		case tgSecurity:
 			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)

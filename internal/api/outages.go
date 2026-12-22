@@ -226,11 +226,10 @@ const (
 )
 
 func (a *api) tgOutageText(notes []towerNote) (h telegram.HTML, kb telegram.Keyboard) {
-	loc, now, back := a.tgLocation(), a.now(), notes[0].ev.Back
+	loc, back := a.tgLocation(), notes[0].ev.Back
 	if !back {
 		// Um toque, na conversa privada, conta a todos que a TI já sabe.
-		tok := a.tgStateNow().put(tgAction{Kind: tgNoticeNew, Label: tgNoticeLabel(), Expires: now.Add(tgChannelTTL)}, now)
-		kb = telegram.Keyboard{{{Text: "📣 Avisar quem usa os computadores", Data: "a:" + tok}}}
+		kb = telegram.Keyboard{{a.tgNoticeButton("📣 Avisar quem usa os computadores", "", tgChannelTTL)}}
 	}
 	if len(notes) >= towerTogether {
 		if back {

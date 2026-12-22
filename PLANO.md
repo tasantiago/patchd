@@ -338,4 +338,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E25 | Robô: ligar um computador pela rede, com o aviso de quando ele responder; e "ligado agora" só para quem responde agora | **feito** |
 | E26 | Caça a bugs com falha provocada: cada consulta ao banco falha, uma por vez, em cada página e rota do agente; uma falha do servidor não encerra mais o job como falha da máquina | **feito** |
 | E27 | Números do atendimento: quanto chega, de quê, de onde, quando, e em quanto tempo a TI responde; com CSV (docs/pedir-ajuda.md) | **feito** |
+| E28 | Robô: aviso da TI para um prédio só (`/avisos anexo`), e o botão de avisar no alerta "Parece um problema só" (docs/avisos.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
