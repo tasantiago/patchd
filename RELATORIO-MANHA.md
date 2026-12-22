@@ -51,6 +51,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Iscas contra sequestro de arquivos:** o agente põe na pasta de cada pessoa arquivos que ninguém tem motivo para tocar. Se
   um programa começar a cifrar tudo, o canal avisa em cerca de um minuto, com quem mais gravava no disco. Se você quiser,
   o próprio agente isola o computador em segundos. Vem desligado.
+- **Segundo fator no painel:** o login pode pedir também o código do celular, com códigos de reserva para quem perder o
+  aparelho. Se alguém acertar uma senha e errar o código cinco vezes, o canal avisa: aquela senha vazou.
 - Uma página com o que expõe cada computador (cifra, firewall, antivírus, administradores, RDP, SMBv1...),
   aviso quando piora e botão para corrigir boa parte.
 - **Evolução:** um gráfico de 30 dias mostra se o parque está melhorando, e em quê.
@@ -73,6 +75,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 
 | O quê | Onde | Como está |
 |---|---|---|
+| **Segundo fator no login do painel** | Parâmetros › Acesso | **opcional**. É o que mais protege: cadastre o seu, teste, guarde os códigos de reserva e exija dos administradores |
 | Iscas contra sequestro de arquivos | Parâmetros › Segurança dos dispositivos | **desligadas**; sugiro ligar em "avisar" e só depois de semanas sem alarme falso pensar em "isolar" |
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
@@ -135,6 +138,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   só confere que o firewall aceita as regras. **Faça um teste num computador seu antes de precisar de verdade.**
 - **As iscas num Windows em uso**, com antivírus, OneDrive e backup: é onde um alarme falso pode aparecer. No Linux, um
   "sequestrador" de mentira foi percebido e o computador isolado em 2 a 9 segundos.
+- **O segundo fator com um celular de verdade e com o AD de verdade.** O código segue o padrão que todos os aplicativos leem,
+  o mesmo já usado no robô do Telegram.
 - O perfil N1 vindo do AD e do RHBK; o robô e o canal no Telegram verdadeiro com as novidades.
 - Num Windows em uso: recado e bloqueio da tela, fila de impressão, política de grupo, BitLocker, Central de
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
@@ -213,7 +218,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #130 | Impressoras: a do meu andar, com um clique |
 | #131 | Liberar espaço: o que ocupa o disco, na Central |
 | #132 | Isolar da rede um computador suspeito |
-| #133 | Iscas contra sequestro de arquivos; e este relatório |
+| #133 | Iscas contra sequestro de arquivos |
+| #134 | Segundo fator no login do painel; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

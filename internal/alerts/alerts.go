@@ -538,6 +538,11 @@ func shortDetail(d string) string {
 
 // SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
 var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
+	"login.codigo_bloqueado":  "alguém acertou a senha desta conta e errou o código do autenticador várias vezes: a senha pode ter vazado, troque-a",
+	"login.codigo_reserva":    "login no painel com um código de reserva (sem o autenticador)",
+	"fator.cadastrar":         "segundo fator cadastrado numa conta do painel (se não foi a própria pessoa, a senha dela vazou)",
+	"fator.zerar":             "segundo fator de uma conta removido por outro administrador",
+	"cli.user.factor-reset":   "segundo fator de uma conta removido (terminal)",
 	"tela.abrir":              "tela remota pedida (ver ou controlar a tela de uma máquina)",
 	"bios.senha.revelar":      "senha da BIOS revelada",
 	"bios.senha.padrao":       "senha padrão da BIOS definida",

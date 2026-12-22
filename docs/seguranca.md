@@ -80,6 +80,7 @@ quem resolve.
 | I | Leitura vendo o que é de admin | `adminAction` em toda a Configuração; **teste da matriz (20.1)** | — |
 | E | Leitura ou atendimento fazendo o que é de admin | `sameOrigin(adminAction)` em toda ação; o atendimento só passa nas marcadas com `supportAction`, uma lista fechada no teste ([perfis.md](perfis.md)); sessão de leitura recebe 403 e vira `acesso.negado` (15.13); **teste da matriz (20.1)** | — |
 | E | Grupo tirado continua com o perfil | Sessões da origem encerradas quando um grupo sai da lista (19.4) | — |
+| S | **Senha de administrador roubada** | **Segundo fator** (`PATCHD_SEGUNDO_FATOR`, docs/segundo-fator.md): código do celular, sem sessão entre as etapas, com trava por conta e aviso quando a senha está certa e o código não | Opcional por padrão; não protege de um site falso que repasse o código na hora |
 
 ### 4.2 Agente ↔ servidor
 

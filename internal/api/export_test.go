@@ -17,3 +17,6 @@ func SetTelegramResultsEvery(d time.Duration) (restore func()) {
 	tgResultsEvery = d
 	return func() { tgResultsEvery = old }
 }
+
+// ReserveHash: o hash de um código de reserva, para os testes de fora do pacote.
+func ReserveHash(s string) string { h, _ := reserveHash(s); return h }
