@@ -119,6 +119,38 @@ func (p *Postgres) HelpTickets(ctx context.Context, f HelpFilter) ([]helpdesk.Ti
 // SaveHelpTicket grava a mudança (de helpdesk.Apply) e a linha do histórico, juntas. Se alguém
 // mudou o pedido depois da leitura: helpdesk.ErrConflict.
 func (p *Postgres) SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error {
+	return p.saveHelp(ctx, t, e, nil)
+}
+
+// SaveHelpPhoto grava a foto da tela, a mudança do pedido e a linha do histórico, juntas.
+func (p *Postgres) SaveHelpPhoto(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event, s helpdesk.Screenshot) error {
+	return p.saveHelp(ctx, t, e, &s)
+}
+
+// HelpPhotos: as fotos do pedido, em ordem, sem a imagem.
+func (p *Postgres) HelpPhotos(ctx context.Context, ticket int64) ([]helpdesk.Screenshot, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, at, width, height FROM help_photos WHERE ticket_id = $1 ORDER BY id`, ticket)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (s helpdesk.Screenshot, err error) {
+		err = r.Scan(&s.ID, &s.At, &s.W, &s.H)
+		s.At = s.At.UTC()
+		return s, err
+	})
+}
+
+// HelpPhoto: uma foto deste pedido, com a imagem.
+func (p *Postgres) HelpPhoto(ctx context.Context, ticket, id int64) (s helpdesk.Screenshot, ok bool, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT id, at, width, height, jpeg FROM help_photos WHERE ticket_id = $1 AND id = $2`, ticket, id).Scan(&s.ID, &s.At, &s.W, &s.H, &s.JPEG)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s, false, nil
+	}
+	s.At = s.At.UTC()
+	return s, err == nil, err
+}
+
+func (p *Postgres) saveHelp(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event, s *helpdesk.Screenshot) error {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -136,6 +168,11 @@ func (p *Postgres) SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e help
 	if err := insertHelpEvent(ctx, tx, t.ID, e); err != nil {
 		return err
 	}
+	if s != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO help_photos (ticket_id, at, width, height, jpeg) VALUES ($1, $2, $3, $4, $5)`, t.ID, e.At, s.W, s.H, s.JPEG); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -143,6 +180,7 @@ func (p *Postgres) SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e help
 type memHelp struct {
 	tickets   []helpdesk.Ticket // o ID é a posição + 1
 	events    []helpdesk.Event
+	photos    []memPhoto // o ID é a posição + 1
 	canned    []helpdesk.Canned
 	cannedSeq int64
 }
@@ -225,6 +263,44 @@ func (m *Memory) SaveHelpTicket(_ context.Context, t helpdesk.Ticket, e helpdesk
 	e.TicketID = t.ID
 	m.addHelpEvent(e)
 	return nil
+}
+
+type memPhoto struct {
+	ticket int64
+	helpdesk.Screenshot
+}
+
+func (m *Memory) SaveHelpPhoto(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event, s helpdesk.Screenshot) error {
+	if err := m.SaveHelpTicket(ctx, t, e); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.ID, s.At, s.JPEG = int64(len(m.help.photos)+1), e.At.UTC(), slices.Clone(s.JPEG)
+	m.help.photos = append(m.help.photos, memPhoto{t.ID, s})
+	return nil
+}
+
+func (m *Memory) HelpPhotos(_ context.Context, ticket int64) ([]helpdesk.Screenshot, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []helpdesk.Screenshot{}
+	for _, p := range m.help.photos {
+		if p.ticket == ticket {
+			p.JPEG = nil
+			out = append(out, p.Screenshot)
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) HelpPhoto(_ context.Context, ticket, id int64) (helpdesk.Screenshot, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id < 1 || id > int64(len(m.help.photos)) || m.help.photos[id-1].ticket != ticket {
+		return helpdesk.Screenshot{}, false, nil
+	}
+	return m.help.photos[id-1].Screenshot, true, nil
 }
 
 // --- Respostas prontas (migração 0113) -----------------------------------------------------

@@ -171,6 +171,11 @@ func (d *winDevice) Capture() (*image.RGBA, error) {
 	}
 	d.follow()
 	w, h := screenSize()
+	return grab(0, 0, w, h, drawCursor)
+}
+
+// grab copia um retângulo da área de trabalho. over, se houver, desenha por cima da cópia.
+func grab(x, y, w, h int, over func(dc uintptr)) (*image.RGBA, error) {
 	if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
 		return nil, fmt.Errorf("tamanho de tela inválido: %dx%d", w, h)
 	}
@@ -190,11 +195,13 @@ func (d *winDevice) Capture() (*image.RGBA, error) {
 	}
 	defer procDeleteObject.Call(bmp) //nolint:errcheck
 	old, _, _ := procSelectObject.Call(mem, bmp)
-	if r, _, e := procBitBlt.Call(mem, 0, 0, uintptr(w), uintptr(h), screen, 0, 0, srcCopy|captureBlt); r == 0 {
+	if r, _, e := procBitBlt.Call(mem, 0, 0, uintptr(w), uintptr(h), screen, uintptr(x), uintptr(y), srcCopy|captureBlt); r == 0 {
 		_, _, _ = procSelectObject.Call(mem, old)
 		return nil, fmt.Errorf("copiar a tela (BitBlt): %v", e)
 	}
-	drawCursor(mem)
+	if over != nil {
+		over(mem)
+	}
 	_, _, _ = procSelectObject.Call(mem, old)
 	bi := bitmapInfoHeader{Size: uint32(unsafe.Sizeof(bitmapInfoHeader{})), Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32, Compression: biRGB} // #nosec G115 -- tamanho conferido acima
 	pix := make([]byte, w*h*4)

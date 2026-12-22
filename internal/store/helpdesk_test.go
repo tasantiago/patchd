@@ -21,6 +21,9 @@ type contratoAjuda interface {
 	DeleteHelpCanned(ctx context.Context, id int64) (bool, error)
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
+	SaveHelpPhoto(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event, s helpdesk.Screenshot) error
+	HelpPhotos(ctx context.Context, ticket int64) ([]helpdesk.Screenshot, error)
+	HelpPhoto(ctx context.Context, ticket, id int64) (helpdesk.Screenshot, bool, error)
 }
 
 // O pedido nasce com o histórico; duas pessoas mexendo ao mesmo tempo: a segunda sabe; os
@@ -120,6 +123,26 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	}
 	if ok, _ := st.DeleteHelpCanned(ctx, c1); ok {
 		t.Error("de novo")
+	}
+	// A foto entra com a linha do histórico; se o pedido mudou, nenhuma das duas.
+	x, _, _, _ = st.HelpTicket(ctx, b)
+	n, ev, _ = helpdesk.PhotoByUser(x, 0, agora.Add(2*time.Second))
+	foto := helpdesk.Screenshot{W: 3, H: 2, JPEG: []byte{0xff, 0, 1}}
+	if err := st.SaveHelpPhoto(ctx, n, ev, foto); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveHelpPhoto(ctx, n, ev, foto); !errors.Is(err, helpdesk.ErrConflict) {
+		t.Errorf("de novo, com a versão velha: %v", err)
+	}
+	l, err := st.HelpPhotos(ctx, b)
+	if err != nil || len(l) != 1 || l[0].W != 3 || l[0].H != 2 || l[0].JPEG != nil || !l[0].At.Equal(agora.Add(2*time.Second)) {
+		t.Fatalf("fotos: %+v %v", l, err)
+	}
+	if f, ok, err := st.HelpPhoto(ctx, b, l[0].ID); err != nil || !ok || string(f.JPEG) != string(foto.JPEG) {
+		t.Errorf("a foto: %+v %v %v", f, ok, err)
+	}
+	if _, ok, err := st.HelpPhoto(ctx, a, l[0].ID); ok || err != nil {
+		t.Error("a foto é do outro pedido", err)
 	}
 	if _, _, ok, err := st.HelpTicket(ctx, 9999); ok || err != nil {
 		t.Error("inexistente", err)

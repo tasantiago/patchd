@@ -75,6 +75,11 @@ func (a *Agent) SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceHe
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpFix(ctx, h) })
 }
 
+// SelfServiceHelpPhoto manda a foto da tela que a pessoa escolheu.
+func (a *Agent) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfServiceHelpPhoto) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpPhoto(ctx, h) })
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (a *Agent) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceNotices, error) { return c.SelfServiceNotices(ctx, u) })

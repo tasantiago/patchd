@@ -205,6 +205,9 @@ type Store interface {
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
+	SaveHelpPhoto(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event, s helpdesk.Screenshot) error
+	HelpPhotos(ctx context.Context, ticket int64) ([]helpdesk.Screenshot, error)
+	HelpPhoto(ctx context.Context, ticket, id int64) (helpdesk.Screenshot, bool, error)
 	// Programas não autorizados (softpolicy.go).
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	AddSoftwareRule(ctx context.Context, r store.SoftwareRule) (int64, error)
@@ -430,6 +433,7 @@ type api struct {
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
 	repeats     repeats                              // o clique duplo nos formulários do painel (repeat.go)
+	photoSeen   sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
 	helpNew     sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
@@ -522,6 +526,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
 	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
+	mux.Handle("POST "+protocol.SelfServiceHelpPhotoPath, a.machineAuth(a.selfServiceHelpPhoto))
 	mux.Handle("POST "+protocol.SelfServiceHelpFixPath, a.machineAuth(a.selfServiceHelpFix))
 	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
 	mux.Handle("POST "+protocol.SelfServiceHelpReplyPath, a.machineAuth(a.selfServiceHelpReply))
@@ -566,6 +571,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/avisos/publicar", a.sameOrigin(a.adminAction(a.noticePublishAction)))
 	mux.Handle("POST /painel/avisos/{id}/encerrar", a.sameOrigin(a.adminAction(a.noticeEndAction)))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
+	mux.Handle("GET /painel/atendimento/{id}/foto/{foto}", a.supportAction(a.helpPhotoFile))
 	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.supportAction(a.helpAction)))
 	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))
 	mux.Handle("GET /painel/inventario/nao-autorizados.csv", a.panelPage(a.softPolicyCSV))

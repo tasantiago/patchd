@@ -389,7 +389,7 @@ const diagCSS = `
 .achados li.erro{border-left-color:var(--vermelho);background:#fdf2f2}.achados li.atencao{border-left-color:var(--laranja);background:#fffaf0}.achados li.ok{border-left-color:var(--verde-ok)}
 .achados .ach-area{display:inline-block;margin-right:.4rem;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
 form.formulario textarea{font:inherit;width:100%;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;resize:vertical}
-.help-texto{white-space:pre-line;overflow-wrap:anywhere;margin:.35rem 0 0}.help-acoes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+.help-texto{white-space:pre-line;overflow-wrap:anywhere;margin:.35rem 0 0}.fotos{list-style:none;display:flex;flex-wrap:wrap;gap:.8rem;margin:.8rem 0 0;padding:0}.fotos li{max-width:22rem}.fotos img{display:block;width:100%;height:auto;border:1px solid var(--borda);border-radius:6px;margin:0 0 .25rem}.help-acoes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
 .help-hist{list-style:none;margin:0;padding:0}.help-hist li{padding:.5rem .85rem;margin:0 0 .5rem;border-left:4px solid var(--azul);background:#fafbfc;border-radius:4px}.help-hist li.pessoa{border-left-color:var(--laranja)}
 .achados .faz{display:block;margin-top:.2rem}.achados .faz::before{content:"→ ";color:var(--azul);font-weight:700}
 .achados .ach-novo{display:inline-block;margin-left:.4rem;padding:0 .4rem;border-radius:999px;background:var(--azul);color:#fff;font-size:.68rem;font-weight:600;vertical-align:middle}

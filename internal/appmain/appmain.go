@@ -22,6 +22,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/buildinfo"
 	"github.com/tasantiago/patchd/internal/meeting"
+	"github.com/tasantiago/patchd/internal/telaremota"
 	"github.com/tasantiago/patchd/internal/userapp"
 	"github.com/tasantiago/patchd/internal/winres"
 )
@@ -107,7 +108,8 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 		}
 	}
 	app := userapp.New(call)
-	app.Version = buildinfo.Get().Version // Aula 19.1b: o selo na barra superior
+	app.Version = buildinfo.Get().Version   // Aula 19.1b: o selo na barra superior
+	app.Capture = telaremota.CaptureMonitor // a foto da tela do pedido de ajuda (nil fora do Windows)
 	ln, err := app.Listen()
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-app: porta local: %v\n", err)

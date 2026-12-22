@@ -179,6 +179,7 @@ hora:
 | O quê | Depois de | Fica sempre |
 |---|---|---|
 | inventários e buscas | `PATCHD_RETENTION_HISTORY_DAYS` (padrão 90; 30 a 3650) | o atual de cada máquina, por mais velho que seja |
+| fotos da tela dos pedidos de ajuda | 30 dias depois de o pedido encerrar (fixo) | as dos pedidos abertos |
 | jobs encerrados | `PATCHD_RETENTION_JOBS_DAYS` (padrão 400; 0 = sempre) | pendentes, entregues e os de campanha que ainda não acabou |
 | campanhas encerradas | o mesmo prazo dos jobs, e só quando não sobrou job delas | em andamento e pausadas |
 | pedidos de ajuda encerrados, com o histórico deles, e as anotações apagadas da tela | o mesmo prazo dos jobs, contado do encerramento | os pedidos abertos e as anotações que ainda aparecem |

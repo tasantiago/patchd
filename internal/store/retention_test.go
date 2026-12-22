@@ -80,12 +80,15 @@ func TestRetencao(t *testing.T) {
 	pedido("cancelado", "500 days")
 	pedido("resolvido", "10 days")
 	pedido("atendendo", "500 days")
+	// As fotos: a do pedido encerrado há 40 dias sai, e o pedido fica; a do encerrado há 10 fica.
+	pedido("resolvido", "40 days")
+	mustExec(`INSERT INTO help_photos (ticket_id, at, width, height, jpeg) SELECT id, now(), 1, 1, '\xff' FROM help_tickets WHERE created_at > now() - interval '90 days' OR state = 'atendendo'`)
 	mustExec(`INSERT INTO machine_notes (machine_id, created_at, created_by, body, removed_at) VALUES
 		('a', now() - interval '900 days', 'x', 'fica', NULL), ('a', now() - interval '900 days', 'x', 'sai', now() - interval '500 days'),
 		('a', now() - interval '900 days', 'x', 'fica', now() - interval '10 days')`)
 
 	r := Retention{History: 90 * 24 * time.Hour, Jobs: 400 * 24 * time.Hour}
-	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 1, Help: 3}
+	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 1, Help: 3, Photos: 1}
 	// Simulação: as contagens certas e nada apagado.
 	got, err := st.Prune(ctx, r, time.Now(), true)
 	if err != nil || got != quer {
@@ -110,7 +113,7 @@ func TestRetencao(t *testing.T) {
 	}
 	var tickets, events, notes int
 	_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM help_tickets), (SELECT count(*) FROM help_events), (SELECT count(*) FROM machine_notes WHERE body = 'fica')`).Scan(&tickets, &events, &notes)
-	if tickets != 2 || events != 2 || notes != 2 {
+	if tickets != 3 || events != 3 || notes != 2 {
 		t.Errorf("ajuda: %d pedidos, %d linhas, %d anotações", tickets, events, notes)
 	}
 	var camps []int64

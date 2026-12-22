@@ -16,6 +16,7 @@ const (
 	SelfServiceHelpClosePath = "/api/v1/agent/selfservice/help/close"
 	SelfServiceHelpReplyPath = "/api/v1/agent/selfservice/help/reply"
 	SelfServiceHelpFixPath   = "/api/v1/agent/selfservice/help/fix" // "tente resolver agora"
+	SelfServiceHelpPhotoPath = "/api/v1/agent/selfservice/help/photo"
 	MinHelpText              = 5
 	MaxHelpText              = 1000 // o que está acontecendo
 	MaxHelpContact           = 60   // ramal ou outro jeito de falar com a pessoa
@@ -30,6 +31,9 @@ const (
 	SelfServiceHelpOpened    = "ajuda-aberta"
 	SelfServiceHelpCancelled = "ajuda-encerrada"
 	SelfServiceHelpAnswered  = "ajuda-respondida"
+	MaxHelpPhoto             = 400 << 10 // a foto da tela, já reduzida
+	MaxHelpPhotos            = 3         // por pedido
+	SelfServiceHelpPhotoSent = "ajuda-foto"
 	SelfServiceFixAsked      = "correcao-pedida" // JobID: o job, para acompanhar
 )
 
@@ -150,6 +154,29 @@ type SelfServiceHelpReply struct {
 	Text string `json:"text"`
 }
 
+// SelfServiceHelpPhoto: a foto da tela que quem pediu escolheu mandar, num pedido aberto.
+type SelfServiceHelpPhoto struct {
+	SelfServiceUser
+	ID   int64  `json:"id"`
+	JPEG []byte `json:"jpeg"`
+}
+
+// Check confere o usuário, o pedido e o tamanho (a imagem, quem abre é o servidor).
+func (h SelfServiceHelpPhoto) Check() error {
+	if err := h.SelfServiceUser.Check(); err != nil {
+		return err
+	}
+	switch {
+	case h.ID <= 0:
+		return errors.New("pedido inválido")
+	case len(h.JPEG) == 0:
+		return errors.New("a foto veio vazia")
+	case len(h.JPEG) > MaxHelpPhoto:
+		return errors.New("a imagem é grande demais")
+	}
+	return nil
+}
+
 // Clean arruma o texto.
 func (h *SelfServiceHelpReply) Clean() { h.Text = CleanText(h.Text) }
 
@@ -193,6 +220,9 @@ type SelfServiceHelpView struct {
 	// CanReply: a pessoa pode responder (servidor anterior não manda, e a Central não oferece).
 	Talk     []SelfServiceHelpLine `json:"talk,omitempty"`
 	CanReply bool                  `json:"can_reply,omitempty"`
+	// CanPhoto: a pessoa pode mandar uma foto da tela (servidor anterior, ou com a opção desligada,
+	// não manda).
+	CanPhoto bool `json:"can_photo,omitempty"`
 }
 
 // SelfServiceHelpLine é uma mensagem. By vazio: a própria pessoa.

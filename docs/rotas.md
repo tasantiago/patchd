@@ -29,7 +29,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (24)
+## Agente (25)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -47,6 +47,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | POST | `/api/v1/agent/selfservice/catalog` |
 | POST | `/api/v1/agent/selfservice/help/close` |
 | POST | `/api/v1/agent/selfservice/help/fix` |
+| POST | `/api/v1/agent/selfservice/help/photo` |
 | POST | `/api/v1/agent/selfservice/help/reply` |
 | POST | `/api/v1/agent/selfservice/help` |
 | GET | `/api/v1/agent/selfservice/logo` |
@@ -155,6 +156,14 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/telegram/autenticador` |
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
+
+## Atendimento (leitura) (1)
+
+Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
+
+| Método | Caminho |
+|---|---|
+| GET | `/painel/atendimento/{id}/foto/{foto}` |
 
 ## Admin (leitura) (21)
 
