@@ -106,6 +106,22 @@ A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, 
 ninguém assumiu, depois os que a pessoa respondeu, depois o resto; em cada grupo, o mais antigo na
 frente.
 
+## Uma resposta para vários
+
+A impressora do andar caiu e chegaram vinte pedidos. Quando o painel percebe que **parece um problema só**, o
+quadro no topo da fila traz **Responder a todos**. Para escolher à mão, **Responder a vários de uma vez**, no fim
+da fila, põe uma caixa em cada pedido.
+
+- A página mostra os escolhidos, para desmarcar o que for outro caso, e pede um texto só. `{nome}` vira o
+  primeiro nome de cada pessoa, e as respostas prontas estão ali.
+- **Responder a todos** (os que ninguém assumiu ficam com você), **Resolver todos** ou **Anotar em todos**. Até
+  100 por vez.
+- Cada pedido guarda a sua resposta e o seu histórico, como se fosse um por um. Quem ainda tiver o problema usa
+  *Não resolveu?* no próprio pedido.
+- O que não deu (alguém encerrou no meio, ou mudou) volta na tela, com o motivo e o texto escrito.
+
+Para avisar quem ainda não pediu, há o [aviso da TI](avisos.md).
+
 ## Quando a pessoa liga
 
 **Pedidos de ajuda › Pedido por telefone.** Digite um pedaço do nome de quem ligou ("maria conc"), o nome do
