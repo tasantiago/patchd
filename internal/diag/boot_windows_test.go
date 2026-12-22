@@ -7,21 +7,22 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// A consulta de verdade: onde o registro existe, ela não pode ser recusada pelo wevtutil. Quantas
-// partidas ele tem depende do computador.
+// O wevtutil aceita as duas consultas (num registro que todo Windows tem); e, onde o das partidas existe, a
+// leitura inteira. O Windows Server não o tem.
 func TestPartidaNoWindowsDeVerdade(t *testing.T) {
 	c := New("", nil, nil)
-	if _, err := c.Run.Run(t.Context(), system32("wevtutil.exe"), "gl", bootLog); err != nil {
-		t.Skip("este Windows não tem o registro das partidas:", err)
-	}
-	for _, q := range []string{"(EventID=100)", "(EventID>=101 and EventID<=110)"} {
-		l, err := events(t.Context(), c, bootLog, q, bootWindow, 20)
-		if err != nil {
-			t.Errorf("%s: %v", q, err)
+	for _, q := range []string{bootQuery, bootSlowQuery} {
+		if _, err := events(t.Context(), c, "System", q, bootWindow, 5); err != nil {
+			t.Errorf("consulta recusada: %s: %v", q, err)
 		}
-		t.Logf("%s: %d eventos", q, len(l))
 	}
 	fn, err := winBootBlock(t.Context(), c)
+	if _, e := c.Run.Run(t.Context(), system32("wevtutil.exe"), "gl", bootLog); e != nil {
+		if !errors.Is(err, errNotHere) || fn != nil {
+			t.Errorf("sem o registro, é \"não se aplica\", e não falha: %v", err)
+		}
+		t.Skip("este Windows não tem o registro das partidas:", e)
+	}
 	if err != nil && !errors.Is(err, errNotHere) {
 		t.Fatal(err)
 	}

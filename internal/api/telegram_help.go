@@ -207,6 +207,12 @@ func (a *api) tgHelpTicket(ctx context.Context, c *telegram.Client, chat int64, 
 		}
 	}
 	if protocol.HelpOpen(t.State) {
+		before, err := a.changedBefore(ctx, t)
+		if err != nil {
+			fail(err)
+			return
+		}
+		h += tgBefore(before)
 		lessons, err := a.helpLessons(ctx, t)
 		if err != nil {
 			fail(err)

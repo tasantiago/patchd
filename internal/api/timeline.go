@@ -53,6 +53,7 @@ type timelineItem struct {
 	By    string
 	Href  string
 	Level string // ok, atencao, erro ou vazio
+	Job   string // o tipo da tarefa
 }
 
 // reportDiff: o que mudou de um inventário para o seguinte.
@@ -181,7 +182,7 @@ func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) 
 }
 
 // timelineBoots: quando a máquina iniciou, das buscas guardadas.
-func (a *api) timelineBoots(ctx context.Context, id string) ([]timelineItem, error) {
+func (a *api) timelineBoots(ctx context.Context, id string, since time.Time) ([]timelineItem, error) {
 	recs, err := a.store.MachineReportHistory(ctx, id, "buscas", 0)
 	if err != nil {
 		return nil, err
@@ -203,6 +204,9 @@ func (a *api) timelineBoots(ctx context.Context, id string) ([]timelineItem, err
 		if r.Reboot == nil || r.Reboot.LastBoot == nil || r.Reboot.LastBoot.Sub(last).Abs() < 2*time.Minute {
 			continue
 		}
+		if rec.At.Before(since) {
+			break
+		}
 		last = *r.Reboot.LastBoot
 		out = append(out, timelineItem{At: last, Kind: "reinicios", Title: "O computador iniciou"})
 	}
@@ -211,12 +215,15 @@ func (a *api) timelineBoots(ctx context.Context, id string) ([]timelineItem, err
 
 // timeline junta tudo, do mais novo para o mais velho.
 func (a *api) timeline(ctx context.Context, id string, support bool) ([]timelineItem, error) {
-	since := a.now().AddDate(0, 0, -timelineDays)
+	return a.timelineSince(ctx, id, support, a.now().AddDate(0, 0, -timelineDays))
+}
+
+func (a *api) timelineSince(ctx context.Context, id string, support bool, since time.Time) ([]timelineItem, error) {
 	out, err := a.timelineSoftware(ctx, id, since)
 	if err != nil {
 		return nil, err
 	}
-	boots, err := a.timelineBoots(ctx, id)
+	boots, err := a.timelineBoots(ctx, id, since)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +233,7 @@ func (a *api) timeline(ctx context.Context, id string, support bool) ([]timeline
 		return nil, err
 	}
 	for _, j := range js {
-		it := timelineItem{At: j.CreatedAt, Kind: "tarefas", Title: typeLabel(j.Type) + ": " + stateLabel(j.State), By: j.CreatedBy, Href: machinePath(id) + "?aba=tarefas"}
+		it := timelineItem{At: j.CreatedAt, Kind: "tarefas", Job: j.Type, Title: typeLabel(j.Type) + ": " + stateLabel(j.State), By: j.CreatedBy, Href: machinePath(id) + "?aba=tarefas"}
 		if j.FinishedAt != nil {
 			it.At = *j.FinishedAt
 		}
