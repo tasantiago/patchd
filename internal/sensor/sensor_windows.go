@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/tasantiago/patchd/internal/certs"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -32,7 +33,7 @@ func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensor
 			return out, err
 		},
 		Software: software, Service: service, Registry: readRegistry, FileVersion: fileVersion, Expand: expand,
-		CaseInsensitive: true, Profiles: profiles, OS: "windows", Shares: readShares, Autostart: readAutostart,
+		CaseInsensitive: true, Profiles: profiles, OS: "windows", Shares: readShares, Autostart: readAutostart, Certs: certs.Read,
 	}
 }
 

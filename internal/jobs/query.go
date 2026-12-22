@@ -38,18 +38,29 @@ const (
 	// O que inicia sozinho com o computador ou com a conta; resposta em lista, só para agentes com
 	// protocol.CapabilityAutostartQueries.
 	SensorAutostart = "inicializacao"
+	// Os certificados digitais, do computador e de quem está com a sessão aberta (Windows); resposta em
+	// lista, só para agentes com protocol.CapabilityCertQueries.
+	SensorCerts = "certificados"
+)
+
+// As respostas da máquina à pergunta dos certificados, da pior para a melhor.
+const (
+	CertsExpired = "com certificado vencido"
+	CertsSoon    = "com certificado vencendo"
+	CertsFine    = "nada vencendo"
+	CertsNone    = "nenhum certificado"
 )
 
 // AutostartAttention: a resposta da máquina com algo que vale olhar (a tela a destaca).
 const AutostartAttention = "com item que merece atenção"
 
 // Sensors: o catálogo, na ordem da tela.
-var Sensors = []string{SensorFile, SensorProcess, SensorService, SensorRegistry, SensorProgram, SensorShares, SensorAutostart, SensorExtensions, SensorUserFile}
+var Sensors = []string{SensorFile, SensorProcess, SensorService, SensorRegistry, SensorProgram, SensorShares, SensorAutostart, SensorCerts, SensorExtensions, SensorUserFile}
 
-// ListSensor: a pergunta responde em lista (itens): as de cada usuário, as pastas compartilhadas e o
-// que inicia sozinho.
+// ListSensor: a pergunta responde em lista (itens): as de cada usuário, as pastas compartilhadas, o
+// que inicia sozinho e os certificados.
 func ListSensor(sensor string) bool {
-	return UserSensor(sensor) || sensor == SensorShares || sensor == SensorAutostart
+	return UserSensor(sensor) || sensor == SensorShares || sensor == SensorAutostart || sensor == SensorCerts
 }
 
 // UserSensor: a pergunta olha a pasta de cada usuário da máquina.
@@ -67,6 +78,8 @@ func SensorCapability(sensor string) string {
 		return protocol.CapabilityShareQueries
 	case sensor == SensorAutostart:
 		return protocol.CapabilityAutostartQueries
+	case sensor == SensorCerts:
+		return protocol.CapabilityCertQueries
 	}
 	return ""
 }
@@ -142,7 +155,7 @@ func ParseQueryParams(raw json.RawMessage) (QueryParams, error) {
 // Validate confere a pergunta.
 func (p QueryParams) Validate() error {
 	arg := p.Arg
-	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares || p.Sensor == SensorAutostart) {
+	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares || p.Sensor == SensorAutostart || p.Sensor == SensorCerts) {
 		arg = "*" // sem filtro: todas as extensões, todos os compartilhamentos
 	}
 	if arg == "" || strings.TrimSpace(arg) != arg || !printable(arg) || !printable(p.Name) {
@@ -199,6 +212,10 @@ func (p QueryParams) Validate() error {
 	case SensorAutostart:
 		if len(p.Arg) > 100 {
 			return errors.New("o filtro é um pedaço do nome ou do caminho (até 100 caracteres); vazio: tudo")
+		}
+	case SensorCerts:
+		if len(p.Arg) > 100 {
+			return errors.New("o filtro é um pedaço do nome ou de quem emitiu (até 100 caracteres); vazio: todos")
 		}
 	case SensorExtensions:
 		if len(p.Arg) > 100 {

@@ -15,12 +15,13 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/tasantiago/patchd/internal/certs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/wincom"
 )
 
 var systemBlocks = []block{
-	{protocol.DiagBlockNetwork, winNetwork}, {protocol.DiagBlockDomain, winDomain}, {protocol.DiagBlockAccounts, winAccounts}, {protocol.DiagBlockServices, winServices},
+	{protocol.DiagBlockNetwork, winNetwork}, {protocol.DiagBlockDomain, winDomain}, {protocol.DiagBlockAccounts, winAccounts}, {protocol.DiagBlockCerts, winCerts}, {protocol.DiagBlockServices, winServices},
 	{protocol.DiagBlockPrinting, winPrinting}, {protocol.DiagBlockEvents, winEvents}, {protocol.DiagBlockCrashes, winCrashBlock},
 	{protocol.DiagBlockDisks, winDisks}, {protocol.DiagBlockBattery, winBattery},
 }
@@ -29,6 +30,12 @@ var (
 	kernel32           = windows.NewLazySystemDLL("kernel32.dll")
 	procGetTickCount64 = kernel32.NewProc("GetTickCount64")
 )
+
+// winCerts: os certificados digitais (internal/certs).
+func winCerts(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	list, err := certs.Read(ctx, c.Now())
+	return func(d *protocol.Diagnosis) { d.Certs = list }, err
+}
 
 func cpuCount() int { return runtime.NumCPU() }
 
