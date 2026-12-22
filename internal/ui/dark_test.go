@@ -11,7 +11,7 @@ func TestModoEscuro(t *testing.T) {
 body{background:var(--fundo);color:var(--texto);margin:0}
 .cartao{background:#fff;border:1px solid #dce4ed;border-radius:4px}
 .btn{background:var(--azul);color:#fff}.menu{background:#10233b;color:#c5d3e5}
-.chip{background:#dff5e1;color:#157347}.sem{border:0;background:none}
+.chip{background:#dff5e1;color:#157347}.sem{border:0;background:none}.bolinha{background:#6ee7a0}
 .so-largura{width:10%;border-radius:2px}
 .desenho{fill:#eef0f4;stroke:#a7f3d0}
 @media (max-width:600px){.cartao{background:#f7f8fb;padding:0}.x{padding:1px}}
@@ -55,6 +55,9 @@ body{background:var(--fundo);color:var(--texto);margin:0}
 	}
 	if r := regra(".chip"); claridade(r, "background") > 0.4 || claridade(r, "color") < 0.7 {
 		t.Errorf("etiqueta: %s", r)
+	}
+	if regra(".bolinha") != "background:#6ee7a0" {
+		t.Errorf("a cor viva é um sinal: %s", regra(".bolinha"))
 	}
 	if regra(".sem") != "border:0;background:none" {
 		t.Errorf("quem tira a cor vai junto: %s", regra(".sem"))

@@ -252,7 +252,7 @@ func recolor(v string, role cssRole) string {
 			if nc = min(ch, 0.12); l < 0.4 { // o texto corrido: quase sem cor
 				nc = min(ch, 0.018)
 			}
-		case role == roleBack && l < 0.8:
+		case role == roleBack && (l < 0.8 || ch > 0.115 && l < 0.93): // a cor viva é um sinal (a bolinha verde), não um fundo
 			return s
 		case role == roleBack && ch >= 0.02: // uma etiqueta colorida
 			nl, nc = 0.27+(1-l)*0.35, min(ch*1.4, 0.075)
