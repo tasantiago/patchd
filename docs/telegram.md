@@ -160,6 +160,17 @@ Em Configuração › **Telegram** (o atendimento: menu da conta › **Meu Teleg
 - Nunca mande o código de vínculo nem o do autenticador num grupo: o robô só atende a
   conversa privada e ignora grupos e canais.
 
+## Meu dia
+
+Nos dias úteis, às 8h, cada pessoa que atende recebe no privado os pedidos que estão com ela, na ordem em que
+pedem alguma coisa: a hora do retorno que passou, quem respondeu e espera, os retornos de hoje e o resto. No fim,
+quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
+
+- Quem não tem pedido não recebe nada. Feriado conta como dia útil.
+- `/meus` mostra o mesmo a qualquer hora.
+- Os horários ficam em **Configuração › Parâmetros › Telegram** (`PATCHD_TELEGRAM_MEUDIA`, padrão `08:00`;
+  `08:00,14:00` manda duas vezes; `desligado`).
+
 ## Aprovar pelo robô
 
 ```
@@ -168,6 +179,7 @@ Em Configuração › **Telegram** (o atendimento: menu da conta › **Meu Teleg
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
+/meus           os pedidos que estão com você: retornos, quem respondeu e o resto
 /pedido X       alguém pediu ajuda a você no corredor: X é um pedaço do nome; abre o pedido por ela
 /seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)

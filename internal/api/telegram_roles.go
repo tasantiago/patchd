@@ -49,6 +49,7 @@ const tgHelpSupport telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Atendimento</b>
 /atendimentos — os pedidos de ajuda abertos: assumir, responder, resolver, encaminhar ao N2
+/meus — os que estão com você: retornos, quem respondeu e o resto
 /pedido <i>nome</i> — alguém pediu ajuda a você: abre o pedido por ela
 
 <b>Máquinas</b>

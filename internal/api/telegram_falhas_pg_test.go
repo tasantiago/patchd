@@ -147,7 +147,7 @@ func TestRoboComOBancoFalhando(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range []string{"/resumo", "/pendencias", "/atendimentos", "/pedido PC900001", "/maquina PC900001", "/maquina naoexiste", "/avisos", "/avisos anexo", "/seguranca", "/seguranca PC900001", "/diagnostico PC900001", "/ps Get-Date", "/fim", "/ajuda"} {
+	for _, c := range []string{"/resumo", "/pendencias", "/atendimentos", "/meus", "/pedido PC900001", "/maquina PC900001", "/maquina naoexiste", "/avisos", "/avisos anexo", "/seguranca", "/seguranca PC900001", "/diagnostico PC900001", "/ps Get-Date", "/fim", "/ajuda"} {
 		passos = append(passos, passo{c, func() []tgChamada { return r.diz(t, c) }})
 		visita(r.diz(t, c), 0)
 	}
