@@ -107,8 +107,10 @@ func TestExperiencia(t *testing.T) {
 		t.Fatal("recém-ligado: espera")
 	}
 	ligado = time.Hour
-	if e.Report() != nil || e.Report() != nil {
-		t.Fatal("a primeira ainda não acabou")
+	for range 2 { // a segunda chamada não começa outra leitura
+		if e.Report() != nil {
+			t.Fatal("a primeira ainda não acabou")
+		}
 	}
 	solta <- true
 	espera(1)
