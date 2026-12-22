@@ -165,6 +165,17 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 			}
 		}
 	}
+	if l, err := a.machineForbidden(ctx, e.ID); err == nil {
+		var names []string
+		for _, f := range l {
+			if !f.Allowed {
+				names = append(names, f.Name)
+			}
+		}
+		if len(names) > 0 {
+			add(telegram.Fmt("⛔ Não autorizado: %s", telegram.ClipTo(strings.Join(names, ", "), 200)))
+		}
+	}
 	if a.publicURL != "" {
 		add("🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(e.ID), "Abrir no painel"))
 	}

@@ -38,9 +38,9 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos`). Vazio, no Telegram: pedidos,
-   campanhas, fontes, **ações sensíveis**, **alertas de desempenho** e **computadores menos protegidos** (o canal é da equipe que
-   atende; no e-mail, o padrão continua sem os três últimos).
+   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas`). Vazio, no Telegram: pedidos,
+   campanhas, fontes, **ações sensíveis**, **alertas de desempenho**, **computadores menos protegidos** e **programas não autorizados** (o canal é da equipe que
+   atende; no e-mail, o padrão continua sem os quatro últimos).
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
@@ -53,6 +53,9 @@ saída é `api.telegram.org:443`.
      novo**. Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não
      avisa. Quem já gravou a lista de avisos em Parâmetros precisa marcar este item. Veja
      [seguranca-dispositivos.md](seguranca-dispositivos.md).
+   - **Programas não autorizados** (`programas`): um programa da lista de Inventário › Não
+     autorizados apareceu num computador. Veja
+     [programas-nao-autorizados.md](programas-nao-autorizados.md).
 5. **Resumo das pendências** (`PATCHD_TELEGRAM_RESUMO`, Configuração › Parâmetros › Telegram):
    os horários (`HH:MM`, no fuso do painel, separados por vírgula; padrão `08:00`) em que o
    canal recebe a lista de **tudo** que espera aprovação (correções de qualquer gravidade,

@@ -346,6 +346,7 @@ type machineView struct {
 	Model, Serial string
 	SoftwareCount int
 	Software      softwareView
+	Forbidden     []softFindingRow
 	Donuts        []donut
 }
 
@@ -857,7 +858,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{template "fim"}}{{end}}
 
-{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
+{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/nao-autorizados"{{if eq . "nao-autorizados"}} class="ativa" aria-current="page"{{end}}>Não autorizados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
 
 {{define "programas"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Programas instalados</span></h1>
@@ -1752,6 +1753,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{end}}{{end}}
 
 {{if eq .Tab "software"}}
+{{if .Forbidden}}<div class="card"><div class="card-cab"><h2>Programas não autorizados aqui</h2><span class="muted">pela lista de Inventário › Não autorizados</span></div><ul class="achados">{{range .Forbidden}}<li class="{{if .Allowed}}ok{{else}}grave{{end}}"><b>{{.Name}}</b> <code>{{.Version}}</code> · {{.Scope}} · visto desde {{.Since}}{{if .Allowed}} <span class="nivel-pill ok">exceção</span>{{end}}{{if .Why}}<br><span class="muted">{{.Why}}</span>{{end}}<br><a href="{{.RuleOwn}}">{{if $.Admin}}Remover ou autorizar{{else}}Ver a regra{{end}}</a></li>{{end}}</ul></div>{{end}}
 <div class="card"><div class="card-cab"><h2>Software instalado</h2>{{if .Software.Collected}}<span class="muted">inventário coletado em {{.Software.Collected}}</span>{{end}}</div>
 {{if .Software.Total}}<form class="busca" method="get" action="/painel/maquinas/{{.D.MachineID}}">
 <input type="hidden" name="aba" value="software">

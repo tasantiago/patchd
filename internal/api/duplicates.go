@@ -205,6 +205,12 @@ func (a *api) dupRemovable(ctx context.Context, osID string) (func(store.Softwar
 	if osID != "windows" {
 		return func(store.SoftwareEntry) (bool, string) { return false, "a remoção pelo patchd é só no Windows" }, nil
 	}
+	return a.uninstallable(ctx)
+}
+
+// uninstallable: a regra de cada entrada, em qualquer sistema: o que o job desinstalar tira, o
+// agente que remove e nenhum pedido igual em aberto.
+func (a *api) uninstallable(ctx context.Context) (func(store.SoftwareEntry) (bool, string), error) {
 	able, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityUninstall)
 	if err != nil {
 		return nil, err
@@ -221,7 +227,7 @@ func (a *api) dupRemovable(ctx context.Context, osID string) (func(store.Softwar
 				continue
 			}
 			if p, err := jobs.ParseUninstallParams(j.Params); err == nil {
-				pending[id+"\x00"+p.Key] = true
+				pending[id+"\x00"+p.Key+"\x00"+p.Name] = true
 			}
 		}
 	}
@@ -233,7 +239,7 @@ func (a *api) dupRemovable(ctx context.Context, osID string) (func(store.Softwar
 		if _, ok := slices.BinarySearch(able, e.MachineID); !ok {
 			return false, "o agente desta máquina ainda não remove programas (atualize o agente)"
 		}
-		if pending[e.MachineID+"\x00"+e.Source] {
+		if pending[e.MachineID+"\x00"+e.Source+"\x00"+strings.TrimSpace(e.Name)] {
 			return false, "remoção já pedida, aguardando a máquina"
 		}
 		return true, ""
@@ -550,8 +556,25 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		fail(fmt.Sprintf("são %d remoções; um pedido leva até %d: marque por página", len(chosen), maxDupRemove))
 		return
 	}
-	created, skipped := 0, 0
+	entries := make([]store.SoftwareEntry, 0, len(chosen))
 	for _, e := range chosen {
+		entries = append(entries, e.SoftwareEntry)
+	}
+	created, skipped, err := a.issueUninstalls(r, s, entries, "duplicado")
+	if err != nil {
+		a.internalError(w, r, "criar os jobs de remoção", err)
+		return
+	}
+	a.dupsChanged()
+	a.audit(r, s, "programa.remover_duplicados", p.Name, fmt.Sprintf("%s · %s · %s: %d remoção(ões) pedida(s), %d de fora (%s)",
+		p.Name, dash(p.Publisher), dash(p.Arch), created, skipped, r.PostFormValue("modo")))
+	http.Redirect(w, r, fmt.Sprintf("%s&criados=%d&puladas=%d", back, created, skipped), http.StatusSeeOther)
+}
+
+// issueUninstalls cria um job desinstalar por entrada (já conferidas pela uninstallable).
+// skipped: as que não viraram job (a máquina saiu do parque, a entrada não se remove).
+func (a *api) issueUninstalls(r *http.Request, s panel.Session, entries []store.SoftwareEntry, why string) (created, skipped int, err error) {
+	for _, e := range entries {
 		params, err := uninstallParamsFor(protocol.Software{Name: e.Name, Version: e.Version, Scope: e.Scope, Uninstall: e.Uninstall, Source: e.Source,
 			ProductCode: e.ProductCode})
 		if err != nil {
@@ -560,8 +583,7 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		}
 		raw, err := json.Marshal(params)
 		if err != nil {
-			a.internalError(w, r, "montar o job", err)
-			return
+			return created, skipped, err
 		}
 		rec, err := jobs.Issue(r.Context(), a.store, a.jobKey,
 			jobs.Request{MachineID: e.MachineID, Type: jobs.TypeUninstall, TTL: uninstallTTL, By: s.Username, Params: raw}, a.now())
@@ -570,15 +592,11 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 			continue
 		}
 		if err != nil {
-			a.internalError(w, r, "criar job", err)
-			return
+			return created, skipped, err
 		}
 		created++
 		a.logger.Info("job criado pelo painel", "job_id", rec.ID, "machine_id", e.MachineID, "type", rec.Type, "programa", params.Name,
-			"versao", params.Version, "motivo", "duplicado", "username", s.Username, "request_id", RequestID(r.Context()))
+			"versao", params.Version, "motivo", why, "username", s.Username, "request_id", RequestID(r.Context()))
 	}
-	a.dupsChanged()
-	a.audit(r, s, "programa.remover_duplicados", p.Name, fmt.Sprintf("%s · %s · %s: %d remoção(ões) pedida(s), %d de fora (%s)",
-		p.Name, dash(p.Publisher), dash(p.Arch), created, skipped, r.PostFormValue("modo")))
-	http.Redirect(w, r, fmt.Sprintf("%s&criados=%d&puladas=%d", back, created, skipped), http.StatusSeeOther)
+	return created, skipped, nil
 }
