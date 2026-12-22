@@ -1,7 +1,6 @@
 package certs
 
 import (
-	"context"
 	"os"
 	"testing"
 	"time"
@@ -9,6 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -23,11 +23,14 @@ func TestCertificadosDeVerdade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tok.Close()
-	antes, err := certsAs(tok)
+	minhas := func() ([][]byte, error) { // como o agente lê as de cada sessão
+		return platform.AsUser(t.Context(), tok, func() ([][]byte, error) { return storeCerts(windows.CERT_SYSTEM_STORE_CURRENT_USER) })
+	}
+	antes, err := minhas()
 	if err != nil {
 		t.Fatalf("de quem roda o teste: %v", err)
 	}
-	if err := eachSession(context.Background(), func(string, windows.Token) {}); err != nil {
+	if err := platform.EachUserSession(t.Context(), protocol.MaxDiagAccounts, func(string, string, windows.Token) {}); err != nil {
 		t.Errorf("sessões: %v", err)
 	}
 	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
@@ -50,7 +53,7 @@ func TestCertificadosDeVerdade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CertDeleteCertificateFromStore(posto) // também libera o contexto
-	depois, err := certsAs(tok)
+	depois, err := minhas()
 	if err != nil || len(depois) != len(antes)+1 {
 		t.Fatalf("%d, antes %d: %v", len(depois), len(antes), err)
 	}

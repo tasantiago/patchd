@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -31,76 +31,15 @@ func Read(ctx context.Context, now time.Time) ([]protocol.DiagCert, error) {
 	}
 	ders, failed := storeCerts(windows.CERT_SYSTEM_STORE_LOCAL_MACHINE)
 	take("", ders)
-	err := eachSession(ctx, func(person string, tok windows.Token) {
-		ders, err := certsAs(tok)
+	// O repositório Pessoal mora no perfil da pessoa: lê-se como ela.
+	err := platform.EachUserSession(ctx, protocol.MaxDiagAccounts, func(person, _ string, tok windows.Token) {
+		ders, err := platform.AsUser(ctx, tok, func() ([][]byte, error) { return storeCerts(windows.CERT_SYSTEM_STORE_CURRENT_USER) })
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("de %s: %w", person, err))
 		}
 		take(person, ders)
 	})
 	return tidyCerts(out), errors.Join(failed, err)
-}
-
-// eachSession chama fn com a conta e o token de cada pessoa com sessão aberta, uma vez por conta.
-func eachSession(ctx context.Context, fn func(person string, tok windows.Token)) error {
-	var list *windows.WTS_SESSION_INFO
-	var n uint32
-	if err := windows.WTSEnumerateSessions(0, 0, 1, &list, &n); err != nil {
-		return fmt.Errorf("WTSEnumerateSessions: %w", err)
-	}
-	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(list))) // #nosec G103 -- a memória é da WTSEnumerateSessions
-	var seen []string
-	for _, s := range unsafe.Slice(list, n) { // #nosec G103 -- idem, com a contagem que ela deu
-		if s.SessionID == 0 || ctx.Err() != nil || len(seen) == protocol.MaxDiagAccounts {
-			continue
-		}
-		var tok windows.Token
-		if windows.WTSQueryUserToken(s.SessionID, &tok) != nil {
-			continue // a tela de login, ou uma sessão sem ninguém
-		}
-		if u, err := tok.GetTokenUser(); err == nil {
-			account, domain, _, err := u.User.Sid.LookupAccount("")
-			if person := domain + `\` + account; err == nil && !slices.ContainsFunc(seen, func(x string) bool { return strings.EqualFold(x, person) }) {
-				seen = append(seen, person)
-				fn(person, tok)
-			}
-		}
-		_ = tok.Close()
-	}
-	return ctx.Err()
-}
-
-// certsAs lê o repositório Pessoal como a própria pessoa: ele mora no perfil dela, e o agente (SYSTEM)
-// não abre por conta própria um caminho que ela controla. A thread fica presa à goroutine nesse
-// meio-tempo; se o RevertToSelf falhar, ela continua presa e o Go a descarta com a goroutine.
-func certsAs(tok windows.Token) ([][]byte, error) {
-	var imp windows.Token
-	if err := windows.DuplicateTokenEx(tok, windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE, nil, windows.SecurityImpersonation, windows.TokenImpersonation, &imp); err != nil {
-		return nil, fmt.Errorf("DuplicateTokenEx: %w", err)
-	}
-	defer imp.Close()
-	type result struct {
-		ders [][]byte
-		err  error
-	}
-	ch := make(chan result, 1)
-	go func() { // goroutine própria: se a thread não voltar a ser SYSTEM, ela morre aqui
-		runtime.LockOSThread()
-		if err := windows.SetThreadToken(nil, imp); err != nil {
-			runtime.UnlockOSThread()
-			ch <- result{nil, fmt.Errorf("SetThreadToken: %w", err)}
-			return
-		}
-		ders, err := storeCerts(windows.CERT_SYSTEM_STORE_CURRENT_USER)
-		if rerr := windows.RevertToSelf(); rerr != nil {
-			ch <- result{ders, fmt.Errorf("RevertToSelf: %w", rerr)}
-			return
-		}
-		runtime.UnlockOSThread()
-		ch <- result{ders, err}
-	}()
-	r := <-ch
-	return r.ders, r.err
 }
 
 // storeCerts: os certificados do repositório Pessoal ("My") do lugar dado, só para leitura.

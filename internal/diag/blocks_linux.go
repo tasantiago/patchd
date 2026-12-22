@@ -16,7 +16,7 @@ import (
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockAccounts, accountBlock(linuxAccount)}, {protocol.DiagBlockServices, linuxServices},
 	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockDisks, linuxDisks},
-	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot},
+	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot}, {protocol.DiagBlockShares, sharesBlock},
 }
 
 func cpuCount() int { return runtime.NumCPU() }

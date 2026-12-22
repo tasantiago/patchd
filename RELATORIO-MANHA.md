@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **Pastas de rede:** o diagnóstico diz qual unidade da pessoa não abre e por quê: servidor fora, nome que não se acha, pasta
+  que mudou, permissão, senha velha guardada, relógio. E o que fazer em cada caso.
 - **Retorno combinado:** "ligo amanhã às 9h" deixa de depender da memória. O pedido sai da frente, a pessoa vê a data na
   Central, e na hora ele volta para o começo da fila e o robô lembra quem combinou.
 - **"No do colega funciona":** escolha os dois computadores e veja só o que difere: versões de programas, atualizações,
@@ -160,6 +162,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
+- **As pastas de rede num domínio de verdade:** o CI abre uma pasta da própria máquina e uma que não existe. Permissão, senha
+  guardada e conta bloqueada seguem os códigos de erro documentados da Microsoft.
 - **O tempo de partida num Windows em uso:** o CI só confere que a consulta ao registro do Windows é aceita. Compare um
   computador lento com o relógio antes de confiar nos números.
 - **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
@@ -242,7 +246,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #137 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho |
 | #138 | Uma resposta para vários pedidos |
 | #139 | "No do colega funciona": comparar dois computadores |
-| #140 | Retorno combinado no pedido de ajuda; e este relatório |
+| #140 | Retorno combinado no pedido de ajuda |
+| #141 | Diagnóstico: as pastas de rede da pessoa; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

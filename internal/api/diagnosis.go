@@ -252,6 +252,17 @@ func (a *api) diagTables(d protocol.Diagnosis, admin bool) []diagTable {
 		}
 		out = append(out, t)
 	}
+	if len(d.Shares) > 0 {
+		t := diagTable{Title: "Pastas de rede", Note: "abertas com a conta de cada pessoa; nada do que há nelas é lido", Head: []string{"Unidade", "Endereço", "De quem", "Situação"}}
+		for _, x := range d.Shares {
+			state := "abre"
+			if x.Problem != "" {
+				state = "não abre"
+			}
+			t.Rows = append(t.Rows, []string{dash(x.Drive), x.Path, dash(x.Person), state})
+		}
+		out = append(out, t)
+	}
 	if d.Printing != nil && len(d.Printing.Printers) > 0 {
 		t := diagTable{Title: "Impressoras da máquina", Note: "as de cada usuário (conectadas pela rede no perfil) não aparecem aqui", Head: []string{"Impressora", "Fila", "Situação"}}
 		for _, p := range d.Printing.Printers {

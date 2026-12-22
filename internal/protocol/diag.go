@@ -40,6 +40,7 @@ type Diagnosis struct {
 	Certs       []DiagCert      `json:"certs,omitempty"`    // os certificados digitais, do computador e da pessoa
 	Services    []DiagService   `json:"services,omitempty"` // automáticos que não estão rodando, ou em falha
 	Printing    *DiagPrinting   `json:"printing,omitempty"`
+	Shares      []DiagShare     `json:"shares,omitempty"`  // as pastas de rede de quem está conectado
 	Events      []DiagEvent     `json:"events,omitempty"`  // erros das últimas 24 h, agrupados
 	Crashes     []DiagCrash     `json:"crashes,omitempty"` // quedas do sistema e programas que fecharam sozinhos (7 dias)
 	Processes   []DiagProcess   `json:"processes,omitempty"`
@@ -66,6 +67,7 @@ const (
 	DiagBlockDisks     = "discos"
 	DiagBlockBattery   = "bateria"
 	DiagBlockBoot      = "partida"
+	DiagBlockShares    = "pastas"
 )
 
 // DiagNetwork: o caminho para fora da máquina.
@@ -160,6 +162,33 @@ type DiagPrinter struct {
 	Problem string `json:"problem,omitempty"` // vazio: sem problema informado
 	Jobs    int    `json:"jobs,omitempty"`
 }
+
+// DiagShare: uma pasta de rede da pessoa (a unidade mapeada) ou montada no sistema, e se ela abre. Nada do
+// que há dentro.
+type DiagShare struct {
+	Person  string  `json:"person,omitempty"`  // DOMINIO\usuario; vazio: do computador
+	Drive   string  `json:"drive,omitempty"`   // "M:", ou onde está montada
+	Path    string  `json:"path"`              // \\servidor\pasta
+	Problem string  `json:"problem,omitempty"` // Share*; vazio: abre
+	Detail  string  `json:"detail,omitempty"`
+	Millis  float64 `json:"ms,omitempty"` // quanto demorou para abrir
+}
+
+// Por que uma pasta de rede não abre.
+const (
+	ShareNoName   = "nome"       // o nome do servidor não é encontrado
+	ShareNoServer = "servidor"   // o servidor não responde
+	ShareGone     = "nao-existe" // a pasta não existe mais ali
+	ShareDenied   = "permissao"
+	SharePassword = "senha"         // a senha guardada, ou a da sessão, não serve
+	ShareExpired  = "senha-vencida" // a senha da conta venceu, ou precisa ser trocada
+	ShareLocked   = "conta"         // a conta está bloqueada ou desativada
+	ShareConflict = "outra-conta"   // o Windows já está nesse servidor com outra conta
+	ShareClock    = "relogio"       // o relógio está longe do servidor
+	ShareNoDomain = "dominio"       // nenhum controlador de domínio respondeu
+	ShareSlow     = "prazo"         // não respondeu no prazo
+	ShareOther    = "outro"
+)
 
 // DiagEvent: um erro do log do sistema, com quantas vezes apareceu.
 type DiagEvent struct {
@@ -302,6 +331,7 @@ const (
 	MaxDiagProcesses = 12
 	MaxDiagDisks     = 16
 	MaxDiagErrors    = 16
+	MaxDiagShares    = 20
 	MaxDiagBoots     = 10
 	MaxDiagBootSlow  = 8
 	maxDiagText      = 300
@@ -404,6 +434,11 @@ func (d Diagnosis) Clip() Diagnosis {
 		c := &d.Crashes[i]
 		c.Kind, c.Name, c.Detail, c.Count = diagLine(c.Kind, maxDiagName), diagLine(c.Name, maxDiagName), diagLine(c.Detail, maxDiagText), max(c.Count, 1)
 		c.Version = diagLine(c.Version, maxDiagName)
+	}
+	d.Shares = append([]DiagShare(nil), clipList(d.Shares, MaxDiagShares)...)
+	for i := range d.Shares {
+		x := &d.Shares[i]
+		x.Person, x.Drive, x.Path, x.Problem, x.Detail = diagLine(x.Person, maxDiagName), diagLine(x.Drive, maxDiagName), diagLine(x.Path, maxDiagText), diagLine(x.Problem, maxDiagName), diagLine(x.Detail, maxDiagText)
 	}
 	if d.Boot != nil {
 		d.Boot = d.Boot.clip()
