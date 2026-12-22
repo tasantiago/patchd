@@ -147,6 +147,10 @@ func TestBloquearATela(t *testing.T) {
 	if !so(false).CanLock("windows") || so(false).CanLock("linux") || !so(true).CanLock("linux") || so(true).CanLock("darwin") {
 		t.Error("quem anuncia")
 	}
+	semSystemd := &Fixer{Exists: func(p string) bool { return p != "/run/systemd/system" }}
+	if semSystemd.CanLock("linux") {
+		t.Error("sem o systemd no comando, o loginctl não bloqueia nada")
+	}
 }
 
 func TestLinuxServicosERelogio(t *testing.T) {

@@ -34,6 +34,9 @@ Na última hora, pedidos do mesmo assunto:
 - de pelo menos **3 pessoas do mesmo lugar** (o prédio; sem patrimônio, a rede `/24`); ou
 - de pelo menos **5 pessoas em lugares diferentes**, fora o que um lugar só já explica.
 
+Quando três ou mais lugares passam do limite ao mesmo tempo, o problema é geral: sai um quadro só, no
+lugar de um por prédio.
+
 A fila mostra um quadro com os números dos pedidos e, para o admin, o link do aviso já endereçado ao
 prédio. O canal do Telegram recebe a mesma notícia, uma vez a cada 4 horas por assunto e lugar. O
 assunto *Outro* não conta. Vários pedidos de *Algo suspeito* costumam ser o mesmo golpe por e-mail.

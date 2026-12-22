@@ -273,6 +273,9 @@ func judgeDisks(d protocol.Diagnosis, c Context, add adder) {
 		pct := float64(k.FreeBytes) * 100 / float64(k.TotalBytes)
 		gb := k.FreeBytes >> 30
 		text := fmt.Sprintf("%.0f%% livre (%d GB)", pct, gb)
+		if gb == 0 {
+			text = fmt.Sprintf("%.0f%% livre (%d MB)", pct, k.FreeBytes>>20)
+		}
 		switch {
 		case pct < diskFreeErr && gb < 4*diskMinGB:
 			add(LevelError, area, "Disco cheio em "+k.Mount, text, "Limpe os temporários (Alertas › disco) e veja o que ocupa espaço. Cheio, o sistema não atualiza e os programas travam.")

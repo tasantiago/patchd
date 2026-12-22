@@ -243,7 +243,7 @@ func (f *Fixer) lockLinux(ctx context.Context) (string, error) {
 	}
 	out, err := f.Run.Run(ctx, ctl, "list-sessions", "--no-legend")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("o serviço de sessões do sistema (logind) não respondeu: %w", err)
 	}
 	prop := func(id, name string) string {
 		b, _ := f.Run.Run(ctx, ctl, "show-session", id, "--value", "-p", name)

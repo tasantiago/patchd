@@ -41,4 +41,14 @@ func TestPedidosParecidos(t *testing.T) {
 		poe("suspeito", fmt.Sprint(i), fmt.Sprint(i), time.Minute)
 	}
 	conta("internet@[1 2 3 5 6 7 8] suspeito@[10 12 14 16 18 20] internet@A[1 2 3 5] ")
+	// Em três lugares ao mesmo tempo, o problema é geral: um quadro no lugar de um por prédio.
+	l = nil
+	for i := range 6 {
+		poe("internet", "AAABBB"[i:i+1], fmt.Sprint(i), time.Minute)
+	}
+	conta("internet@A[1 2 3] internet@B[4 5 6] ")
+	for i := range 3 {
+		poe("internet", "C", fmt.Sprint(i), time.Minute)
+	}
+	conta("internet@[1 2 3 4 5 6 7 8 9] ")
 }

@@ -18,6 +18,9 @@ var ErrUnsupported = errors.New("canal local indisponível neste sistema")
 // socketPath: o socket do canal local (variável só para os testes usarem uma pasta própria).
 var socketPath = "/var/run/patchd/user.sock"
 
+// Address é onde o canal escuta (para o log).
+func Address() string { return socketPath }
+
 type unixConn struct{ *net.UnixConn }
 
 func (c *unixConn) Identify() (TokenInfo, error) {
