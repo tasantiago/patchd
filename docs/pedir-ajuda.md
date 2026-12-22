@@ -61,6 +61,7 @@ O que chega sozinho, uma vez cada:
 | A pessoa encerrou (já resolveu) | conversa privada de quem atende |
 | Encaminhado ao N2, com o que já foi feito | canal; no e-mail, sem o texto |
 | Ninguém assumiu em uma hora | canal, um lembrete só por pedido |
+| Vários pedidos parecidos na última hora ([avisos.md](avisos.md)) | canal |
 
 
 `/atendimentos` mostra a fila; o botão de cada pedido abre tudo sobre ele. **Assumir** e

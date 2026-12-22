@@ -139,6 +139,7 @@ Em Configuração › **Telegram** (só admin):
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
+/avisos         os avisos da TI na Central: publicar para todos, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
 /seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)

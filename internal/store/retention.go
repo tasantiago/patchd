@@ -27,7 +27,7 @@ type PruneResult struct {
 	Scans       int64
 	Jobs        int64
 	Campaigns   int64
-	Help        int64 // pedidos de ajuda encerrados e anotações apagadas da tela
+	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela e avisos vencidos
 	Audit       int64 // eventos da trilha de auditoria (Aula 18.1)
 }
 
@@ -98,6 +98,10 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 			return res, err
 		}
 		if err := exec(&notes, "anotações apagadas", `DELETE FROM machine_notes WHERE removed_at < $1`, jobs); err != nil {
+			return res, err
+		}
+		res.Help += notes
+		if err := exec(&notes, "avisos da TI", `DELETE FROM user_notices WHERE until_at < $1`, jobs); err != nil {
 			return res, err
 		}
 		res.Help += notes

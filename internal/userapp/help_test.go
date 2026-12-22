@@ -187,7 +187,7 @@ func TestIconeAvisaAAjuda(t *testing.T) {
 	go a.Watch(ctx, time.Millisecond, time.Hour, out)
 	select {
 	case x := <-out:
-		if len(x.Done) != 1 || x.Done[0] != "Pedido de ajuda nº 5 resolvido: pronto" {
+		if len(x.Done) != 1 || x.Done[0] != "Pedido de ajuda nº 5 resolvido: pronto" || x.Tab() != tabHelp {
 			t.Errorf("%+v", x)
 		}
 	case <-ctx.Done():

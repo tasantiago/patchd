@@ -340,6 +340,7 @@ type pageData struct {
 	User, Domain, Initials string
 	DisplayName            string // o nome de exibição (o do AD); vazio: só a conta
 	TabLabel               string
+	Notices                []itNotice // os avisos da TI (notices.go)
 	// Aula 19.1b: o "Atualizar tudo" (com 2 ou mais atualizações que ainda dá para pedir) e a fila.
 	UpdateAll        int
 	Queue            queueState
@@ -496,6 +497,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			_, _, d.Initials = splitAccount(n) // as iniciais do nome, não da matrícula
 		}
 		d.Brand = resp.Catalog.Brand
+		d.Notices = a.noticeViews(resp.Catalog.Notices)
 		if n := resp.Catalog.AppName; n != "" && protocol.CheckAppName(n) == nil {
 			d.Title = n // Aula 20.10
 		}
@@ -859,11 +861,15 @@ type Notice struct {
 	// Shield (shield.go): o aviso da "Minha Proteção" e o texto novo do ícone ("": o mesmo).
 	Shield *protocol.ShieldNotice
 	Tip    string
+	Help   bool                        // os Done são todos de pedidos de ajuda
+	IT     *protocol.SelfServiceNotice // um aviso da TI (notices.go)
 }
 
 // Tab é a aba que o clique no aviso abre.
 func (n Notice) Tab() string {
 	switch {
+	case n.Help && len(n.Done) > 0:
+		return tabHelp
 	case len(n.Done) > 0:
 		return tabRequests
 	case n.Reboot:
@@ -911,6 +917,8 @@ func clipBalloon(s string, max int) string {
 
 func noticeRaw(n Notice) (title, text string) {
 	switch {
+	case n.IT != nil:
+		return "Aviso da TI", strings.Join(strings.Fields(n.IT.Text), " ")
 	case len(n.Done) == 1 && (strings.Contains(n.Done[0], "pela TI") || strings.Contains(n.Done[0], "da TI")):
 		return "Resposta da TI", n.Done[0] + "."
 	case len(n.Done) == 1:
@@ -1064,7 +1072,7 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 		}
 		sugSeen = sugNow
 		// O mesmo com os pedidos de ajuda: a TI assumiu, respondeu ou resolveu.
-		helpNow := map[int64]string{}
+		helpNow, others := map[int64]string{}, len(n.Done)
 		if hs := resp.Catalog.Help; hs != nil {
 			for _, t := range hs.Tickets {
 				helpNow[t.ID] = helpKey(t)
@@ -1077,6 +1085,7 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 			}
 		}
 		helpSeen = helpNow
+		n.Help = others == 0 && len(n.Done) > 0
 		if sugOpen && wait > approval {
 			wait = approval // a resposta leva horas, como a aprovação
 		}
@@ -1141,6 +1150,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <main>
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
+{{range .Notices}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}} · vale até {{.Until}}</small><br>{{.Text}}</p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
 {{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
@@ -1265,7 +1275,7 @@ form.busca-loja{display:flex;align-items:center;gap:.5rem}
 section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
 section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
-section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
+section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 .lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
 .lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}

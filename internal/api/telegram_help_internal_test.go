@@ -132,6 +132,19 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 	if s := passa(); s != "" {
 		t.Errorf("lembrete repetido: %s", s)
 	}
+	// Cinco pessoas com o mesmo assunto: parece um problema só, uma vez a cada 4 horas.
+	agora = agora.Add(3 * time.Hour)
+	for i := range 5 {
+		if _, err := st.CreateHelpTicket(ctx, helpdesk.Ticket{Account: fmt.Sprint("p", i), Category: "suspeito", Text: "mensagem <estranha>", CreatedAt: agora}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := passa(); strings.Count(s, "Parece um problema só") != 1 || !strings.Contains(s, "5 pedidos de “Algo suspeito") {
+		t.Errorf("parecidos: %s", s)
+	}
+	if s := passa(); s != "" {
+		t.Errorf("parecidos de novo: %s", s)
+	}
 	// Canal sem os pedidos de ajuda: só o privado continua.
 	f.kinds = []string{alerts.KindPerf}
 	pessoa(quatro, "e então?")
