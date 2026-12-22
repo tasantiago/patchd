@@ -43,6 +43,11 @@ type Evidence struct {
 	AntivirusDetail string
 	Antivirus       *bool // nil: sem evidência (o agente ainda não coleta)
 
+	// A segurança do dispositivo (internal/posture): as conferências graves e as de atenção, pelo
+	// nome. DeviceKnown falso: o agente ainda não informa.
+	DeviceKnown           bool
+	DeviceBad, DeviceWarn []string
+
 	Exceptions map[Criterion]bool      // exceções aprovadas e vigentes
 	Since      map[Criterion]time.Time // desde quando cada critério está fora (da avaliação anterior)
 }
@@ -373,6 +378,26 @@ func judge(p *Policy, c Criterion, cp CriterionPolicy, e Evidence, now time.Time
 			return CriterionResult{Status: Conforme, Detail: "antivírus ativo"}
 		}
 		return CriterionResult{Status: NaoConforme, Blame: BlameIT, Detail: "antivírus desligado"}
+	}
+	if c == CritDevice {
+		switch {
+		case !e.DeviceKnown:
+			return CriterionResult{Status: Desconhecido, Blame: BlameAuto, Detail: "o agente ainda não informa a segurança do computador"}
+		case len(e.DeviceBad) == 0 && len(e.DeviceWarn) == 0:
+			return CriterionResult{Status: Conforme, Detail: "cifra, firewall e as outras proteções em ordem"}
+		}
+		// A configuração do computador é da TI: a pessoa não perde a sequência por isso.
+		list, status := e.DeviceBad, NaoConforme
+		if len(list) == 0 {
+			list, status = e.DeviceWarn, Parcial
+		}
+		cr.Detail = "a corrigir" + appList(list)
+		if grace(cp.GraceDays) {
+			cr.Status, cr.Blame = DentroPrazo, BlameIT
+		} else {
+			cr.Status, cr.Blame = status, BlameIT
+		}
+		return cr
 	}
 	return CriterionResult{Status: Desconhecido, Blame: BlameUnknown}
 }

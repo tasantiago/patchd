@@ -32,11 +32,12 @@ const (
 	CritStandard   Criterion = "padronizacao" // padronização (atalhos, programas padrão)
 	CritInventory  Criterion = "inventario"   // inventário atualizado
 	CritAgent      Criterion = "agente"       // agente na versão publicada
-	CritAntivirus  Criterion = "antivirus"    // antivírus ativo (o agente ainda não coleta: desligado)
+	CritAntivirus  Criterion = "antivirus"    // antivírus ativo (nasce desligado)
+	CritDevice     Criterion = "dispositivo"  // segurança do dispositivo (docs/seguranca-dispositivos.md; nasce desligado)
 )
 
 // Criteria é a ordem de exibição.
-var Criteria = []Criterion{CritOS, CritThirdParty, CritReboot, CritStandard, CritInventory, CritAgent, CritAntivirus}
+var Criteria = []Criterion{CritOS, CritThirdParty, CritReboot, CritStandard, CritInventory, CritAgent, CritAntivirus, CritDevice}
 
 // Label é o nome para pessoas.
 func (c Criterion) Label() string {
@@ -55,6 +56,8 @@ func (c Criterion) Label() string {
 		return "Agente atualizado"
 	case CritAntivirus:
 		return "Antivírus ativo"
+	case CritDevice:
+		return "Computador protegido"
 	}
 	return string(c)
 }
@@ -271,8 +274,8 @@ type Policy struct {
 const OldDefaultName = "PatchD Shield"
 
 // Default é a política inicial: desligada (o administrador liga, de preferência para um grupo
-// piloto), com os pesos da especificação. O antivírus fica desligado: o agente ainda não coleta
-// essa evidência, e um critério sem evidência impediria o selo de todo o parque.
+// piloto), com os pesos da especificação. O antivírus e a segurança do dispositivo ficam
+// desligados: um critério sem evidência (o agente anterior não a manda) impediria o selo.
 func Default() Policy {
 	return Policy{
 		Enabled: false,
@@ -284,6 +287,7 @@ func Default() Policy {
 			CritInventory:  {Enabled: true, Weight: 5},
 			CritAgent:      {Enabled: true, Weight: 5, GraceDays: 7},
 			CritAntivirus:  {Enabled: false, Weight: 5},
+			CritDevice:     {Enabled: false, Weight: 10, GraceDays: 15},
 		},
 		Credits: map[Status]float64{
 			Conforme: 1, Parcial: 0.5, DentroPrazo: 0.75, AguardandoTI: 0.5, AguardandoUsuario: 0.25,

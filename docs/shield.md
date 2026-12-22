@@ -29,9 +29,11 @@ coisa: o quanto da proteção está comprovada.
 | Parâmetros, auditoria, CSRF, perfis | os do painel (sessão, `sameOrigin`, `adminAction`, `a.audit`) |
 | Métricas | `internal/metrics` (sem rótulo de máquina ou pessoa) |
 
-**Lacuna conhecida — antivírus:** o agente não coleta o estado do antivírus. O critério existe,
-com o peso da especificação (5), mas **nasce desligado**: um critério sem evidência é
-"desconhecido", não soma e impediria o selo de todo o parque. Ligar só depois de existir a coleta.
+**Antivírus e segurança do dispositivo:** os dois critérios **nascem desligados**: um critério sem
+evidência é "desconhecido", não soma e impediria o selo. O antivírus usa a lista de serviços da
+política ([antivirus-servicos.md](antivirus-servicos.md)) ou, sem ela, o que o Windows informa; o
+"Computador protegido" usa as conferências de
+[seguranca-dispositivos.md](seguranca-dispositivos.md). Ligue depois de atualizar os agentes.
 
 ## 2. Componentes novos
 
@@ -60,7 +62,8 @@ resolve a concorrência entre servidores.
 | Padronização | 15 | não | 2 dias |
 | Inventário em dia | 5 | não | parcial > 3 dias, não conforme > 7 |
 | Agente atualizado | 5 | não | 7 dias |
-| Antivírus ativo | 5 | não | (desligado: sem coleta) |
+| Antivírus ativo | 5 | não | (nasce desligado) |
+| Computador protegido | 10 | não | 15 dias (nasce desligado) |
 
 Cada critério tem uma situação, e a situação vale uma fração do peso (configurável, com limites):
 
@@ -256,7 +259,6 @@ na Central, texto e avisos do ícone, painel com 8 abas, CSV, auditoria e métri
 
 Limitações (honestas):
 
-- **Antivírus:** sem coleta no agente; o critério nasce desligado.
 - **Prazo:** conta da primeira avaliação em que o critério apareceu fora; ao ligar o Shield, tudo
   que já estava fora começa o prazo naquele momento.
 - **"A Central oferece para você atualizar":** é aproximado pelas ofertas de atualização sem
