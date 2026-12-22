@@ -397,6 +397,9 @@ type JobResult struct {
 	// Items: só das perguntas ao parque em lista (as que olham cada usuário da máquina): um
 	// item por achado. O servidor confere os limites (ClipAnswerItems) antes de guardar.
 	Items []AnswerItem `json:"items,omitempty"`
+	// Diagnosis: só do job diagnostico (docs/diagnostico.md): o retrato da máquina para o
+	// atendimento. O servidor corta nos limites (Diagnosis.Clip) antes de guardar.
+	Diagnosis *Diagnosis `json:"diagnosis,omitempty"`
 }
 
 // AnswerItem é um achado de uma pergunta em lista: uma extensão de navegador num perfil, um

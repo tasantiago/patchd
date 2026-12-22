@@ -104,6 +104,7 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)
 /ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell
 /cmd X        o mesmo, no cmd
 /sh X         o mesmo, no bash (Linux e macOS)
@@ -180,6 +181,10 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 - Vários resultados: a lista (até 8), um botão por máquina.
 - O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local
   do patrimônio, a situação das atualizações (pendências e exploradas) e o link do painel.
+- **🩺 Diagnóstico** (ou `/diagnostico X`): o agente lê, sem mudar nada, o que costuma explicar
+  um chamado (rede, DNS, relógio, domínio, serviços, impressão, quedas, disco) e o robô manda, em
+  cerca de um minuto, só o que está errado, com o que fazer. Sem código do autenticador: é
+  leitura. Veja [diagnostico.md](diagnostico.md).
 - **Buscar atualizações agora**: o mesmo job do painel (`rescan`, prazo de 3 h), com
   confirmação e o código do autenticador; se já houver uma busca em aberto, nada novo.
 - **Instalar ou atualizar programa**: a lista do que a TI já liberou para aquela máquina, um

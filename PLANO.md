@@ -302,3 +302,24 @@ Linha de base (12/12, PostgreSQL de teste, `TestTempoDasPaginas` com `PATCHD_TES
 | P6 | Agente no Windows: a cada minuto, para cada disco, a sentinela abria o volume e fazia duas perguntas ao dispositivo (local? barramento? modelo?), respostas que não mudam | **feito**: cache por letra validado pelo número de série do volume (o GetVolumeInformation já o devolve junto com o sistema de arquivos), por até 6 h; outro disco na letra, pergunta de novo. Em cada disco, de 1.440 aberturas por dia para 4. Não medido em Windows nesta sessão (vet e build do Windows passam; o cache é testado no Linux: `TestCacheDasSondasDosVolumes`) |
 | P7 | Tamanho das páginas do painel com 2.000 máquinas (a medida passou a mostrar o tamanho) | **medido, sem mudança**: de 10 a 51 KB antes do gzip (a maior, Parque, 51 KB; as listas são paginadas); a mais lenta, Patch › Geral, 36 a 42 ms |
 | P8 | Detector de corrida depois dos caches novos (credencial do canal, sondas dos volumes, carimbo do software) | **feito, sem achado**: `go test -race` na suíte inteira com o PostgreSQL, 100 pacotes, nenhuma corrida |
+
+## Fase 12: suporte N1 e N2, segurança dos dispositivos e Telegram (22 a 24/12/2026)
+
+Pedido: *"Evolua o sistema, trazendo ideias novas que facilitam a vida do suporte n1 e n2. E segurança dos dispositivos de usuários. Evolua o telegram privado e canal de alertas"*. O dono está viajando: uma tarefa por vez, testada e mesclada no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy nem de `.env`.
+
+A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que está errado** (E1), **resolver sem abrir um terminal** (E2), **ver o que mudou** (E8) e **passar o caso adiante sem perder nada** (E6, E7). E a TI precisa saber **quais computadores estão desprotegidos antes do incidente** (E3 a E5).
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| E1 | Diagnóstico da máquina: um botão (painel e robô), o agente só lê, o servidor diz o que está errado e o que fazer (docs/diagnostico.md) | **feito** |
+| E2 | Correções rápidas: catálogo fechado (DNS, impressão, relógio, política de grupo, Windows Update), sem código livre, no painel e no robô | a fazer |
+| E3 | Segurança do dispositivo: a postura de cada máquina (cifra do disco, firewall, antivírus, administradores locais, RDP, SMBv1, logon automático...), nos três sistemas; página do parque, aba da máquina e CSV | a fazer |
+| E4 | Avisos quando a segurança de uma máquina piora (canal e e-mail) e critério do Shield (desligado por padrão) | a fazer |
+| E5 | Programas não autorizados: a lista é do admin; quem tem, e aviso quando aparece | a fazer |
+| E6 | Pedir ajuda pela Central: o atendimento chega com o contexto da máquina; fila no painel, aviso no canal com Assumir, robô | a fazer |
+| E7 | Anotações da máquina (a passagem do N1 para o N2), no painel e no robô | a fazer |
+| E8 | Linha do tempo da máquina: o que mudou | a fazer |
+| E9 | Robô: resumo do parque, "avise quando voltar", mensagem na tela do usuário, menu de comandos | a fazer |
+| E10 | Canal: queda em massa por local, alerta resolvido, horário de silêncio, relatório da semana | a fazer |
+| E11 | Perfil de atendimento (N1) no painel, entre a leitura e o admin | a fazer |
+| E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

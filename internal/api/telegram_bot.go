@@ -147,6 +147,8 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 <b>Máquinas</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e as ações do plantão
 
+/diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
+
 <b>Terminal</b> <i>(aberto pelo /maquina, com a permissão de quem está na máquina)</i>
 /ps <i>comando</i> — no PowerShell
 /cmd <i>comando</i> — no cmd
@@ -340,6 +342,13 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/diagnostico" || cmd == "/diagnóstico":
+		l, refusal, err := a.tgAccount(ctx, from.ID)
+		if err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgDiagnoseCommand(ctx, c, l, m.Chat.ID, arg)
 	case cmd == "/ps" || cmd == "/powershell":
 		a.tgTermCommand(ctx, c, m, jobs.ShellPowerShell, arg)
 	case cmd == "/cmd":
@@ -457,6 +466,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgRebootMenu:
 			a.tgRebootMenuSend(ctx, c, q.From.ID, act.A)
 			return
+		case tgDiagnose:
+			a.tgDiagnoseRequest(ctx, c, l, q.From.ID, act.A)
+			return
 		case tgTermMenu:
 			a.tgTermStart(ctx, c, q.From.ID, q.From.ID, act.A)
 			return
@@ -475,7 +487,7 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			a.tgSendMachine(ctx, c, q.From.ID, e)
 		}
 	case "a":
-		if act.Kind == tgShow || act.Kind == tgInstallMenu || act.Kind == tgScriptMenu || act.Kind == tgRebootMenu || act.Kind == tgTermMenu || act.Kind == tgTermAsk {
+		if act.Kind == tgShow || act.Kind == tgInstallMenu || act.Kind == tgScriptMenu || act.Kind == tgRebootMenu || act.Kind == tgTermMenu || act.Kind == tgTermAsk || act.Kind == tgDiagnose {
 			answer("")
 			return
 		}

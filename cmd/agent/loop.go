@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/cmdexec"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -221,6 +222,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
+	// O diagnóstico para o atendimento (docs/diagnostico.md): só leitura, em todo sistema.
+	ag.Diagnose = diag.New(cred.ServerURL, client.HTTP, route.ViaRelay).Collect
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {

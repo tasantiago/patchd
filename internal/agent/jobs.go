@@ -34,6 +34,8 @@ type acceptedJobs struct {
 	neighbors []int64
 	// Perguntas ao parque: respondidas na hora, o resultado sai antes da busca.
 	queries []acceptedQuery
+	// diagnoses: os diagnósticos do atendimento (docs/diagnostico.md): o ID de cada job.
+	diagnoses []int64
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -296,6 +298,15 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: pergunta ao parque", "job_id", j.ID, "sensor", p.Sensor)
 			acc.queries = append(acc.queries, acceptedQuery{id: j.ID, p: p})
+		case jobs.TypeDiagnose:
+			if a.Diagnose == nil {
+				why := "este agente não faz o diagnóstico da máquina"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Info("job aceito: diagnóstico da máquina (só leitura)", "job_id", j.ID)
+			acc.diagnoses = append(acc.diagnoses, j.ID)
 		case jobs.TypeServerURL:
 			p, _ := jobs.ParseServerURLParams(j.Params) // o Verify já conferiu
 			reject := func(why string) {
@@ -765,6 +776,22 @@ func (a *Agent) runQueries(ctx context.Context, list []acceptedQuery) []PendingJ
 		// Os itens (perguntas por usuário) vão ao lado do detalhe: não cabem nele.
 		out = append(out, PendingJobResult{ID: q.id, Result: protocol.JobResult{Status: status, Detail: string(raw), FinishedAt: a.now().UTC(),
 			Items: ans.Items}})
+	}
+	return out
+}
+
+// runDiagnoses faz o diagnóstico uma vez e responde a todos os pedidos do ciclo com ele.
+func (a *Agent) runDiagnoses(ctx context.Context, ids []int64) []PendingJobResult {
+	start := a.now()
+	d := a.Diagnose(ctx).Clip()
+	a.Logger.Info("diagnóstico da máquina", "jobs", len(ids), "erros", len(d.Errors), "duration", a.now().Sub(start).Round(time.Second).String())
+	detail := "diagnóstico coletado"
+	if len(d.Errors) > 0 {
+		detail += fmt.Sprintf("; %d bloco(s) sem leitura", len(d.Errors))
+	}
+	out := make([]PendingJobResult, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, PendingJobResult{ID: id, Result: protocol.JobResult{Status: protocol.JobResultOK, Detail: detail, FinishedAt: a.now().UTC(), Diagnosis: &d}})
 	}
 	return out
 }

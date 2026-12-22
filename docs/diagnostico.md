@@ -1,0 +1,64 @@
+# Diagnóstico da máquina para o atendimento
+
+A aba **Diagnóstico** da máquina (e o `/diagnostico` do robô do Telegram) responde a primeira
+pergunta de um chamado: **o que está errado nesta máquina, e o que eu faço?** Um botão pede; o
+agente lê, sem mudar nada, o que costuma explicar um chamado; o servidor diz o que achou, do
+pior para o melhor, com o próximo passo de cada item.
+
+Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
+
+## O que é lido
+
+| Bloco | Windows | Linux | macOS |
+|---|---|---|---|
+| Rede: roteador, ping dele, cada DNS da placa respondendo pelo nome do servidor, Wi-Fi, proxy | sim | sim (sem proxy) | sim (sem Wi-Fi e proxy) |
+| Servidor do patchd: responde? em quanto tempo? o relógio bate? | sim | sim | sim |
+| Domínio e canal seguro (relação de confiança) | sim (`nltest`) | só se está no domínio (`realm`) | só se está no domínio |
+| Serviços automáticos parados ou em falha | sim | sim (`systemctl`) | — |
+| Impressão: serviço, fila, impressoras | sim | sim (CUPS) | sim (CUPS) |
+| Erros do log nas últimas 24 h, agrupados | System e Application | `journalctl` | — |
+| Quedas em 7 dias: tela azul, falta de energia, programa que fecha sozinho, erro de disco, falta de memória | sim | sim | sim (relatórios de falha) |
+| Processos que mais pesam, CPU e memória | sim | sim | sim |
+| Saúde dos discos (o que o próprio disco informa) | sim | com o `smartctl` instalado | disco 0 |
+| Bateria do notebook | sim | sim | sim |
+
+Entram também o que o servidor já sabia: espaço em disco do último check-in e reinício pendente.
+
+**O que não é lido:** nome de documento da fila de impressão ou de quem imprimiu, título de
+janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede
+no perfil de cada pessoa não aparecem (o agente roda como sistema).
+
+## Quem pode
+
+- Pedir: o admin. No robô, a conta vinculada, **sem o código do autenticador**: é só leitura,
+  como o `/maquina`. Cada pedido fica na trilha (`job.criar`).
+- Ver o resultado: qualquer perfil do painel. As mensagens do log do sistema (podem citar
+  arquivos e contas) só aparecem para o admin.
+
+## Comparar
+
+Ficam os 10 últimos diagnósticos de cada máquina, em **Diagnósticos anteriores**. O que não
+aparecia no diagnóstico anterior vem marcado como **novo**: bom para conferir se a correção
+resolveu, ou para ver o que piorou desde o último chamado.
+
+## Como funciona
+
+- O job `diagnostico` é assinado como os outros e não leva parâmetro nenhum: o que o agente lê é
+  fixo no código (`internal/diag`). O agente anuncia `diagnostico-v1`; ao anterior, o servidor
+  não manda o job, e a aba diz para atualizar.
+- Cada bloco tem o seu prazo e roda ao mesmo tempo que os outros: um WMI preso vira uma linha em
+  "O que o agente não conseguiu ler" e não segura o resto.
+- O agente manda **fatos**; quem julga é o servidor (`internal/diagnose`). Uma regra nova vale
+  para todas as máquinas sem atualizar agente, e o diagnóstico guardado é relido com ela.
+- O que é normal não alarma: serviço que o Windows inicia só quando precisa (parado com código
+  0), roteador que não responde ping, servidor Linux ligado há meses.
+- Guardado em `machine_diagnostics` (migração 0104); sai junto com o job ou com a máquina.
+
+## Limites conhecidos
+
+- O diagnóstico é um retrato do momento: um travamento que só acontece à tarde pede o
+  diagnóstico à tarde.
+- O canal seguro falha tanto com a confiança perdida quanto sem rede com o controlador: o texto
+  avisa das duas coisas, e a linha de DNS e rede ajuda a separar.
+- No CI, a coleta roda de verdade em Windows Server, Ubuntu e macOS; notebooks (bateria, Wi-Fi),
+  impressoras e domínio reais não foram testados lá.

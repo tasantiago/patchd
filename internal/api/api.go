@@ -145,6 +145,9 @@ type Store interface {
 	QuestionJobs(ctx context.Context, id int64) ([]store.QuestionJob, error)
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
+	// O diagnóstico do atendimento (docs/diagnostico.md).
+	SaveDiagnosis(ctx context.Context, d store.MachineDiagnosis) error
+	Diagnostics(ctx context.Context, machineID string) ([]store.MachineDiagnosis, error)
 	SaveQuestionItems(ctx context.Context, jobID int64, machineID string, items []protocol.AnswerItem) error
 	QuestionItemGroups(ctx context.Context, id int64, q store.QuestionItemQuery) ([]store.QuestionItemGroup, int, error)
 	QuestionItemTotals(ctx context.Context, id int64) (store.QuestionItemTotals, error)
@@ -517,6 +520,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/abrir", a.sameOrigin(a.adminAction(a.terminalOpenAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
+	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.adminAction(a.diagnosisAction))) // docs/diagnostico.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))

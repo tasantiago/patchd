@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 )
@@ -171,9 +173,15 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 
 // tgMachineCommand: /maquina TEXTO.
 func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int64, q string) {
+	a.tgPickMachine(ctx, c, chat, "/maquina", q, tgShow, func(e equip) { a.tgSendMachine(ctx, c, chat, e) })
+}
+
+// tgPickMachine procura a máquina do comando: com uma só, one; com várias, a lista de botões
+// da ação kind (o "m:" de cada uma).
+func (a *api) tgPickMachine(ctx context.Context, c *telegram.Client, chat int64, cmd, q, kind string, one func(equip)) {
 	q = strings.TrimSpace(q)
 	if q == "" {
-		a.tgSend(ctx, c, chat, "Use /maquina <i>nome</i> (ou o IP, o usuário, o começo do ID).", nil)
+		a.tgSend(ctx, c, chat, telegram.Fmt("Use %s <i>nome</i> (ou o IP, o usuário, o começo do ID).", cmd), nil)
 		return
 	}
 	if len([]rune(q)) > maxSearchLen {
@@ -190,17 +198,17 @@ func (a *api) tgMachineCommand(ctx context.Context, c *telegram.Client, chat int
 	case len(found) == 0:
 		a.tgSend(ctx, c, chat, telegram.Fmt("🔍 Nenhuma máquina com <b>%s</b>.", q), nil)
 	case len(found) == 1:
-		a.tgSendMachine(ctx, c, chat, found[0])
+		one(found[0])
 	default:
 		var kb telegram.Keyboard
 		for i, e := range found {
 			if i == tgMaxMachineList {
 				break
 			}
-			tok := st.put(tgAction{Kind: tgShow, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			tok := st.put(tgAction{Kind: kind, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(machineTitle(e), 60), Data: "m:" + tok}})
 		}
-		text := telegram.Fmt("🔍 %d máquina(s) com <b>%s</b>. Toque numa para ver:", len(found), q)
+		text := telegram.Fmt("🔍 %d máquina(s) com <b>%s</b>. Toque numa:", len(found), q)
 		if len(found) > tgMaxMachineList {
 			text += telegram.Fmt("\n<i>(as primeiras %d; refine a busca para as outras)</i>", tgMaxMachineList)
 		}
@@ -214,7 +222,15 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 	var kb telegram.Keyboard
 	if a.jobKey != nil {
 		tok := st.put(tgAction{Kind: tgRescan, A: e.ID, Label: "Buscar atualizações agora em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
-		kb = telegram.Keyboard{{{Text: "Buscar atualizações agora", Data: "a:" + tok}}}
+		caps, err := a.store.MachineCapabilities(ctx, e.ID)
+		if err != nil {
+			a.logger.Warn("Telegram: ler o que o agente sabe fazer", "error", err, "machine_id", e.ID)
+		}
+		if slices.Contains(caps, protocol.CapabilityDiagnose) {
+			diag := st.put(tgAction{Kind: tgDiagnose, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			kb = append(kb, []telegram.Button{{Text: "🩺 Diagnóstico", Data: "m:" + diag}})
+		}
+		kb = append(kb, []telegram.Button{{Text: "Buscar atualizações agora", Data: "a:" + tok}})
 		if a.tpManifest != nil {
 			tok := st.put(tgAction{Kind: tgInstallMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "Instalar ou atualizar programa", Data: "m:" + tok}})

@@ -1,0 +1,326 @@
+package protocol
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/texto"
+)
+
+// CapabilityDiagnose (docs/diagnostico.md): o agente entende o job diagnostico (só leitura) e
+// devolve o Diagnosis em JobResult.Diagnosis. Os anteriores recusam o job: o servidor não o
+// manda a eles.
+const CapabilityDiagnose = "diagnostico-v1"
+
+// Diagnosis é o retrato de uma máquina para o atendimento (N1 e N2): o que costuma explicar um
+// chamado (rede, DNS, relógio, domínio, serviços, impressão, erros recentes, quedas, o que
+// pesa agora, saúde do disco e da bateria). Só fatos: quem diz se é problema e o que fazer é o
+// servidor (internal/diagnose), para a regra mudar sem atualizar o agente.
+//
+// Um bloco nil não foi coletado (o sistema não informa, ou falhou: Errors diz qual e por quê).
+// Nada aqui traz conteúdo de documento, nome de quem imprimiu, título de janela ou linha de
+// comando de processo.
+type Diagnosis struct {
+	CollectedAt time.Time       `json:"collected_at"`
+	BootAt      *time.Time      `json:"boot_at,omitempty"`
+	Network     *DiagNetwork    `json:"network,omitempty"`
+	Server      *DiagServer     `json:"server,omitempty"`
+	Domain      *DiagDomain     `json:"domain,omitempty"`
+	Services    []DiagService   `json:"services,omitempty"` // automáticos que não estão rodando, ou em falha
+	Printing    *DiagPrinting   `json:"printing,omitempty"`
+	Events      []DiagEvent     `json:"events,omitempty"`  // erros das últimas 24 h, agrupados
+	Crashes     []DiagCrash     `json:"crashes,omitempty"` // quedas do sistema e programas que fecharam sozinhos (7 dias)
+	Processes   []DiagProcess   `json:"processes,omitempty"`
+	DiskHealth  []DiagDisk      `json:"disk_health,omitempty"`
+	Battery     *DiagBattery    `json:"battery,omitempty"`
+	Load        *DiagLoad       `json:"load,omitempty"`
+	Errors      []string        `json:"errors,omitempty"`
+	Done        map[string]bool `json:"done,omitempty"` // blocos coletados (uma lista vazia coletada é "nada encontrado")
+}
+
+// Blocos da coleta (Diagnosis.Done).
+const (
+	DiagBlockNetwork   = "rede"
+	DiagBlockServer    = "servidor"
+	DiagBlockDomain    = "dominio"
+	DiagBlockServices  = "servicos"
+	DiagBlockPrinting  = "impressao"
+	DiagBlockEvents    = "eventos"
+	DiagBlockCrashes   = "quedas"
+	DiagBlockProcesses = "processos"
+	DiagBlockDisks     = "discos"
+	DiagBlockBattery   = "bateria"
+)
+
+// DiagNetwork: o caminho para fora da máquina.
+type DiagNetwork struct {
+	Gateway string    `json:"gateway,omitempty"` // o IPv4 do roteador; vazio: sem rota padrão
+	Ping    *DiagPing `json:"ping,omitempty"`    // do gateway; nil: não testado
+	DNS     []DiagDNS `json:"dns,omitempty"`
+	WiFi    *DiagWiFi `json:"wifi,omitempty"`  // só com Wi-Fi conectado
+	Proxy   string    `json:"proxy,omitempty"` // o proxy do sistema, sem usuário nem senha
+}
+
+// DiagPing: a resposta a um ping. O silêncio não prova queda (há roteador que não responde).
+type DiagPing struct {
+	OK     bool    `json:"ok"`
+	Millis float64 `json:"ms,omitempty"`
+}
+
+// DiagDNS: a resolução do nome do servidor do patchd por um servidor de DNS da máquina.
+type DiagDNS struct {
+	Addr   string  `json:"addr"`
+	OK     bool    `json:"ok"`
+	Millis float64 `json:"ms,omitempty"`
+	Error  string  `json:"error,omitempty"`
+}
+
+// DiagWiFi: o sinal da rede sem fio, em %.
+type DiagWiFi struct {
+	SSID   string `json:"ssid,omitempty"`
+	Signal int    `json:"signal"`
+}
+
+// DiagServer: o servidor do patchd visto da máquina. SkewSeconds: o relógio da máquina menos o
+// do servidor (positivo: a máquina está adiantada).
+type DiagServer struct {
+	OK          bool    `json:"ok"`
+	Millis      float64 `json:"ms,omitempty"`
+	SkewSeconds *int64  `json:"skew_seconds,omitempty"`
+	Relay       bool    `json:"relay,omitempty"` // falando pelo relé (fora da rede da instituição)
+	Error       string  `json:"error,omitempty"`
+}
+
+// DiagDomain: a máquina no domínio e o canal seguro com o controlador (nil: não se sabe).
+type DiagDomain struct {
+	Joined        bool   `json:"joined"`
+	Name          string `json:"name,omitempty"`
+	SecureChannel *bool  `json:"secure_channel,omitempty"`
+	Detail        string `json:"detail,omitempty"`
+}
+
+// DiagService: um serviço automático que não está rodando (Windows) ou em falha (Linux).
+type DiagService struct {
+	Name     string `json:"name"`
+	Label    string `json:"label,omitempty"`
+	State    string `json:"state"`
+	ExitCode int64  `json:"exit_code,omitempty"`
+}
+
+// DiagPrinting: o serviço de impressão e a fila.
+type DiagPrinting struct {
+	Running       *bool         `json:"running,omitempty"` // o serviço (spooler, cups)
+	Jobs          int           `json:"jobs"`              // na fila
+	OldestMinutes int           `json:"oldest_minutes,omitempty"`
+	Printers      []DiagPrinter `json:"printers,omitempty"`
+}
+
+// DiagPrinter: uma impressora da máquina.
+type DiagPrinter struct {
+	Name    string `json:"name"`
+	Default bool   `json:"default,omitempty"`
+	Problem string `json:"problem,omitempty"` // vazio: sem problema informado
+	Jobs    int    `json:"jobs,omitempty"`
+}
+
+// DiagEvent: um erro do log do sistema, com quantas vezes apareceu.
+type DiagEvent struct {
+	Log     string    `json:"log,omitempty"` // System, Application, journal
+	Source  string    `json:"source"`
+	ID      int64     `json:"id,omitempty"`
+	Level   string    `json:"level"` // DiagCritical ou DiagError
+	Count   int       `json:"count"`
+	Last    time.Time `json:"last"`
+	Message string    `json:"message,omitempty"`
+}
+
+// Níveis dos eventos.
+const (
+	DiagCritical = "critico"
+	DiagError    = "erro"
+)
+
+// DiagCrash: uma queda.
+type DiagCrash struct {
+	Kind   string    `json:"kind"`           // DiagCrash*
+	Name   string    `json:"name,omitempty"` // o programa; o código da tela azul
+	Count  int       `json:"count"`
+	Last   time.Time `json:"last"`
+	Detail string    `json:"detail,omitempty"`
+}
+
+// Tipos de queda.
+const (
+	DiagCrashSystem = "sistema"     // tela azul, kernel panic
+	DiagCrashPower  = "energia"     // a máquina desligou sem encerrar o sistema
+	DiagCrashApp    = "programa"    // o programa fechou sozinho
+	DiagCrashHang   = "travou"      // o programa parou de responder e foi fechado
+	DiagCrashOOM    = "memoria"     // o sistema matou o programa por falta de memória
+	DiagCrashDisk   = "disco"       // erro de leitura ou escrita no disco
+	DiagCrashFiles  = "arquivos"    // erro no sistema de arquivos
+	DiagCrashDriver = "video"       // o driver de vídeo parou e voltou
+	DiagCrashHeat   = "temperatura" // desligou ou reduziu a velocidade por calor
+)
+
+// DiagProcess: um processo que pesa agora (os maiores em CPU ou memória). Só o nome do
+// executável.
+type DiagProcess struct {
+	Name   string  `json:"name"`
+	PID    int64   `json:"pid"`
+	CPU    float64 `json:"cpu"` // % da máquina inteira (0 a 100)
+	Memory uint64  `json:"memory"`
+}
+
+// DiagLoad: a CPU e a memória no momento da coleta, em %.
+type DiagLoad struct {
+	CPU    float64 `json:"cpu"`
+	Memory float64 `json:"memory"`
+}
+
+// DiagDisk: a saúde de um disco físico como ele mesmo informa.
+type DiagDisk struct {
+	Model   string `json:"model"`
+	Kind    string `json:"kind,omitempty"` // SSD, HDD, NVMe
+	Failing *bool  `json:"failing,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Wear    *int   `json:"wear,omitempty"` // % de vida gasta (SSD)
+	TempC   *int   `json:"temp_c,omitempty"`
+}
+
+// DiagBattery: a bateria do notebook. Health: a carga cheia de hoje em % da de fábrica.
+type DiagBattery struct {
+	Health int `json:"health,omitempty"` // 0: não informada
+	Charge int `json:"charge,omitempty"`
+	Cycles int `json:"cycles,omitempty"`
+}
+
+// Limites do diagnóstico: o agente corta antes de mandar; o servidor corta de novo antes de
+// guardar (Clip), e recusa só o que não tem data.
+const (
+	MaxDiagDNS       = 6
+	MaxDiagServices  = 40
+	MaxDiagPrinters  = 30
+	MaxDiagEvents    = 40
+	MaxDiagCrashes   = 20
+	MaxDiagProcesses = 12
+	MaxDiagDisks     = 16
+	MaxDiagErrors    = 16
+	maxDiagText      = 300
+	maxDiagName      = 160
+)
+
+// Check: o mínimo para o diagnóstico valer.
+func (d Diagnosis) Check() error {
+	if d.CollectedAt.IsZero() {
+		return errors.New("diagnóstico sem a data da coleta")
+	}
+	return nil
+}
+
+func diagLine(s string, n int) string {
+	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)), " ")
+	return texto.Clip(s, n)
+}
+
+func clipList[T any](l []T, n int) []T {
+	if len(l) > n {
+		return l[:n]
+	}
+	return l
+}
+
+func diagPct(v float64) float64 {
+	if v != v || v < 0 {
+		return 0
+	}
+	return min(v, 100)
+}
+
+// Clip corta listas e textos nos limites e tira caracteres de controle. Vale dos dois lados: o
+// agente antes de mandar, e o servidor antes de guardar (uma máquina adulterada manda o que quiser).
+func (d Diagnosis) Clip() Diagnosis {
+	if d.Network != nil {
+		n := *d.Network
+		n.Gateway, n.Proxy = diagLine(n.Gateway, maxDiagName), diagLine(n.Proxy, maxDiagText)
+		n.DNS = append([]DiagDNS(nil), clipList(n.DNS, MaxDiagDNS)...)
+		for i := range n.DNS {
+			n.DNS[i].Addr, n.DNS[i].Error = diagLine(n.DNS[i].Addr, maxDiagName), diagLine(n.DNS[i].Error, maxDiagText)
+		}
+		if n.WiFi != nil {
+			w := *n.WiFi
+			w.SSID, w.Signal = diagLine(w.SSID, maxDiagName), min(max(w.Signal, 0), 100)
+			n.WiFi = &w
+		}
+		d.Network = &n
+	}
+	if d.Server != nil {
+		s := *d.Server
+		s.Error = diagLine(s.Error, maxDiagText)
+		d.Server = &s
+	}
+	if d.Domain != nil {
+		m := *d.Domain
+		m.Name, m.Detail = diagLine(m.Name, maxDiagName), diagLine(m.Detail, maxDiagText)
+		d.Domain = &m
+	}
+	d.Services = append([]DiagService(nil), clipList(d.Services, MaxDiagServices)...)
+	for i := range d.Services {
+		s := &d.Services[i]
+		s.Name, s.Label, s.State = diagLine(s.Name, maxDiagName), diagLine(s.Label, maxDiagName), diagLine(s.State, maxDiagName)
+	}
+	if d.Printing != nil {
+		p := *d.Printing
+		p.Jobs, p.OldestMinutes = max(p.Jobs, 0), max(p.OldestMinutes, 0)
+		p.Printers = append([]DiagPrinter(nil), clipList(p.Printers, MaxDiagPrinters)...)
+		for i := range p.Printers {
+			p.Printers[i].Name, p.Printers[i].Problem = diagLine(p.Printers[i].Name, maxDiagName), diagLine(p.Printers[i].Problem, maxDiagText)
+		}
+		d.Printing = &p
+	}
+	d.Events = append([]DiagEvent(nil), clipList(d.Events, MaxDiagEvents)...)
+	for i := range d.Events {
+		e := &d.Events[i]
+		e.Log, e.Source, e.Message = diagLine(e.Log, maxDiagName), diagLine(e.Source, maxDiagName), diagLine(e.Message, maxDiagText)
+		e.Count = max(e.Count, 1)
+		if e.Level != DiagCritical {
+			e.Level = DiagError
+		}
+	}
+	d.Crashes = append([]DiagCrash(nil), clipList(d.Crashes, MaxDiagCrashes)...)
+	for i := range d.Crashes {
+		c := &d.Crashes[i]
+		c.Kind, c.Name, c.Detail, c.Count = diagLine(c.Kind, maxDiagName), diagLine(c.Name, maxDiagName), diagLine(c.Detail, maxDiagText), max(c.Count, 1)
+	}
+	d.Processes = append([]DiagProcess(nil), clipList(d.Processes, MaxDiagProcesses)...)
+	for i := range d.Processes {
+		d.Processes[i].Name, d.Processes[i].CPU = diagLine(d.Processes[i].Name, maxDiagName), diagPct(d.Processes[i].CPU)
+	}
+	d.DiskHealth = append([]DiagDisk(nil), clipList(d.DiskHealth, MaxDiagDisks)...)
+	for i := range d.DiskHealth {
+		h := &d.DiskHealth[i]
+		h.Model, h.Kind, h.Status = diagLine(h.Model, maxDiagName), diagLine(h.Kind, maxDiagName), diagLine(h.Status, maxDiagText)
+	}
+	if d.Load != nil {
+		d.Load = &DiagLoad{CPU: diagPct(d.Load.CPU), Memory: diagPct(d.Load.Memory)}
+	}
+	d.Errors = append([]string(nil), clipList(d.Errors, MaxDiagErrors)...)
+	for i := range d.Errors {
+		d.Errors[i] = diagLine(d.Errors[i], maxDiagText)
+	}
+	if len(d.Done) > 2*MaxDiagErrors {
+		d.Done = nil
+	}
+	return d
+}
+
+// Fail anota a falha de um bloco.
+func (d *Diagnosis) Fail(block string, err error) {
+	d.Errors = append(d.Errors, fmt.Sprintf("%s: %v", block, err))
+}
