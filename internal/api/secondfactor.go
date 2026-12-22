@@ -179,6 +179,7 @@ type secondStepData struct {
 	Setup                                *totpSetupView
 	Codes                                []string // o cadastro terminou: a única vez em que aparecem
 	Minutes                              int
+	Next                                 string // para onde ir depois de guardar os códigos
 }
 
 func (a *api) renderSecondStep(w http.ResponseWriter, r *http.Request, status int, t factorTicket, msg string) {
@@ -300,7 +301,7 @@ func (a *api) secondStep(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/painel/autenticador?reserva=%d", left), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/painel/", http.StatusSeeOther)
+	http.Redirect(w, r, afterLogin(w, r), http.StatusSeeOther)
 }
 
 // setupInLogin termina o cadastro exigido no login: grava, abre a sessão e mostra os códigos de reserva.
@@ -327,8 +328,9 @@ func (a *api) setupInLogin(w http.ResponseWriter, r *http.Request, t factorTicke
 		return
 	}
 	a.count(loginsOf, "codigo", "ok")
+	next := afterLogin(w, r)
 	pageHeaders(w)
-	_ = secondStepTemplate.Execute(w, secondStepData{Brand: a.brandName(), Logo: a.logoURL(r.Context()), Username: t.User, Codes: codes})
+	_ = secondStepTemplate.Execute(w, secondStepData{Brand: a.brandName(), Logo: a.logoURL(r.Context()), Username: t.User, Codes: codes, Next: next})
 }
 
 // enrollFactor confere o primeiro código e grava. ok falso: o código não confere.
@@ -598,7 +600,7 @@ var secondStepTemplate = template.Must(template.New("codigo").Parse(`<!doctype h
 <title>{{.Brand}} · confirmar</title>` + faviconLink + styleLink + `</head><body class="entrar">
 <div class="entrar-marca">{{if .Logo}}<img src="{{.Logo}}" alt="">{{else}}<span class="escudo">` + shieldSVG + `</span>{{end}}<span>{{.Brand}}</span></div>
 <main class="entrar"><div class="card">
-{{if .Codes}}<h1>Segundo fator cadastrado</h1>` + factorCodesTemplate + `<p><a class="btn" href="/painel/">Já guardei: abrir o painel</a></p>
+{{if .Codes}}<h1>Segundo fator cadastrado</h1>` + factorCodesTemplate + `<p><a class="btn" href="{{.Next}}">Já guardei: abrir o painel</a></p>
 {{else}}<h1>{{if .Setup}}Cadastre o segundo fator{{else}}Digite o código{{end}}</h1>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
 {{if .Setup}}<p>Além da senha, sua conta pede um código do celular. Instale um aplicativo autenticador (Google, Microsoft ou FreeOTP) e leia o QR:</p>

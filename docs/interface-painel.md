@@ -33,6 +33,19 @@ lateral e continuam acessíveis em Configuração. O histórico da Central fica 
 Pedidos de software; a oferta de aplicativos fica em Configuração › Mais
 configurações › Catálogo da Central.
 
+## Voltar ao lugar depois de entrar
+
+A sessão vence com 30 minutos parada, e os avisos do Telegram e do e-mail trazem links para dentro do
+painel. Quem entra volta para a página em que estava, ou para a do link, com os filtros: vale na senha, no
+segundo fator e no RHBK.
+
+- **A sessão venceu com uma resposta escrita?** O texto não foi enviado, mas aparece na página de entrar,
+  para copiar. Só os campos de texto voltam: senha e código, nunca.
+- **Link aberto pelo Telegram Web:** o navegador não manda a sessão num pedido que vem de outro site (é
+  uma proteção). A página de entrar mostra *Já entrou neste navegador? Abrir a página do link*.
+- O lugar fica 15 minutos num cookie do navegador, e só páginas do próprio painel são aceitas: um link
+  montado por alguém não leva para outro site depois do login.
+
 ## Ajuda dentro do servidor
 
 `/painel/ajuda` exige uma sessão do painel e funciona sem consultar uma wiki ou

@@ -69,7 +69,7 @@ func (a *api) appleAction(next func(http.ResponseWriter, *http.Request, panel.Se
 			return
 		}
 		if !ok {
-			http.Redirect(w, r, "/painel/entrar", http.StatusSeeOther)
+			a.toLogin(w, r)
 			return
 		}
 		permission := appleOperationPermissions[r.PathValue("op")]
