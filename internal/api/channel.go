@@ -53,6 +53,19 @@ func (a *api) channelWait(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, http.StatusOK, protocol.ChannelResponse{Enabled: a.channelOn(), Wake: woke, Reason: reason})
 }
 
+// presence: a máquina está ligada agora? Com o canal, quem responde é ela; sem ele, vale o contato das
+// últimas 2 horas, que é o que se sabe. text é a frase para quem atende.
+func (a *api) presence(e equip) (on bool, text string) {
+	last := ago(a.now().Sub(e.LastSeen))
+	switch {
+	case a.channelOn() && a.channel.Present(e.ID), !a.channelOn() && e.Online:
+		return true, "ligado agora"
+	case a.channelOn() && e.Online:
+		return false, "não responde agora; último contato " + last
+	}
+	return false, "sem contato " + last
+}
+
 // waitedFor: há um job por entregar à máquina, ou alguém pediu para saber quando ela ligar. Falha na
 // leitura não derruba a espera: vale o check-in marcado.
 func (a *api) waitedFor(ctx context.Context, id string) bool {

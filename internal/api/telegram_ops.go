@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
+	"github.com/tasantiago/patchd/internal/wakereq"
 )
 
 // O dia a dia pelo robô (docs/telegram.md): /resumo (o parque numa mensagem), "avise quando
@@ -36,6 +37,7 @@ const (
 	tgReturnOn  = "avise"     // avisar quando a máquina ligar
 	tgReturnOff = "nao-avise" // desistir
 	tgReturnTTL = 7 * 24 * time.Hour
+	tgWake      = "ligar" // pede a quem está ligado na mesma rede que mande o pacote mágico
 )
 
 // tgReturnButton: a máquina está sem contato; oferece o aviso (ou a desistência).
@@ -75,6 +77,33 @@ func (a *api) tgReturnToggle(ctx context.Context, c *telegram.Client, chat int64
 	default:
 		a.tgSend(ctx, c, chat, telegram.Fmt("🔕 Não aviso mais de <b>%s</b>.", machineTitle(e)), nil)
 	}
+}
+
+// tgWakeExecute: o "Ligar" do painel (internal/wakereq), e o aviso para quem pediu quando ela responder.
+func (a *api) tgWakeExecute(ctx context.Context, l store.TelegramLink, id string) string {
+	if a.jobKey == nil {
+		return "Sem a chave de jobs neste servidor: nada foi pedido."
+	}
+	now := a.now()
+	res, err := wakereq.Request(ctx, a.store, a.jobKey, id, time.Time{}, now, l.Username)
+	switch {
+	case errors.Is(err, wakereq.ErrNotFound):
+		return "Nada foi pedido: a máquina não está mais no inventário."
+	case err != nil:
+		a.logger.Error("Telegram: ligar pela rede", "error", err, "machine_id", id)
+		return "Erro ao pedir; nada mudou. Tente no painel."
+	case res.Problem != "":
+		return "Nada foi pedido: " + wakeProblem(res.Problem)
+	}
+	n := len(res.Request.JobIDs)
+	a.logger.Info("ligar pela rede pedido", "machine_id", id, "rede", res.Request.Network, "repetidores", n, "username", l.Username, "via", "telegram")
+	a.auditTelegram(ctx, l.Username, l.Source, "maquina.ligar", id, fmt.Sprintf("rede %s · %d repetidor(es): %s · jobs %v · %s", res.Request.Network, n,
+		strings.Join(res.RelayNames, ", "), res.Request.JobIDs, tgViaTelegram))
+	out := fmt.Sprintf("Pedido por %s: %d %s da mesma rede manda%s o sinal para ligar.", l.Username, n, plural(n, "computador", "computadores"), plural(n, "", "m"))
+	if ok, err := a.store.WatchReturn(ctx, store.TelegramReturnWatch{MachineID: id, TelegramID: l.TelegramID, CreatedAt: now, ExpiresAt: now.Add(tgReturnTTL)}); err != nil || !ok {
+		return out
+	}
+	return out + " Aviso aqui quando ela responder; se não ligar em alguns minutos, confira a tomada e o Wake on LAN na BIOS."
 }
 
 // tgReturns: uma passada pelas máquinas esperadas; avisa quem pediu, uma vez, e apaga o pedido.
