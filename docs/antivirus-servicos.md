@@ -16,6 +16,9 @@ conforme, responsabilidade da TI. Todos presentes: conforme neste critério.
 Isso não prova proteção em tempo real, assinaturas atualizadas ou comunicação
 com a console do fabricante.
 
+Sem lista para o sistema, vale o que o Windows informa na Central de Segurança (ou o Defender, no
+Windows Server): [seguranca-dispositivos.md](seguranca-dispositivos.md).
+
 Atualize primeiro servidor e agentes, confira a coleta e só então habilite
 o critério. Não há reinício automático de serviços. A política versionada
 existente guarda os nomes, sem nova migração SQL.

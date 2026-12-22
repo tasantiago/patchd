@@ -314,7 +314,7 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E1 | Diagnóstico da máquina: um botão (painel e robô), o agente só lê, o servidor diz o que está errado e o que fazer (docs/diagnostico.md) | **feito** |
 | E2 | Correções rápidas: catálogo fechado (DNS, impressão, relógio, política de grupo, Windows Update), sem código livre, no painel e no robô (docs/correcoes-rapidas.md) | **feito** |
 | E3 | Segurança do dispositivo: a postura de cada máquina (cifra do disco, firewall, antivírus, administradores locais, RDP, SMBv1, logon automático...), nos três sistemas; página do parque, aba da máquina e CSV (docs/seguranca-dispositivos.md) | **feito** |
-| E4 | Avisos quando a segurança de uma máquina piora (canal e e-mail) e critério do Shield (desligado por padrão) | a fazer |
+| E4 | Avisos quando a segurança de uma máquina piora (canal e e-mail) e critério do Shield (desligado por padrão) | **feito** |
 | E5 | Programas não autorizados: a lista é do admin; quem tem, e aviso quando aparece | a fazer |
 | E6 | Pedir ajuda pela Central: o atendimento chega com o contexto da máquina; fila no painel, aviso no canal com Assumir, robô | a fazer |
 | E7 | Anotações da máquina (a passagem do N1 para o N2), no painel e no robô | a fazer |

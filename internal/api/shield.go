@@ -13,6 +13,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/compliance"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/shield"
 	"github.com/tasantiago/patchd/internal/store"
@@ -192,6 +193,7 @@ type shieldInputs struct {
 	exceptions map[string]map[shield.Criterion]bool
 	offers     map[string]bool // programas que a Central oferece para atualizar
 	published  string
+	device     map[string]postureRow   // a segurança do dispositivo (só com o critério, ou o do antivírus, ligado)
 	places     map[string]shield.Place // o lugar de cada máquina (rankings por lugar)
 	buildingID map[string]int64        // o ID do prédio de cada máquina (o piloto do Shield)
 	floorStart map[string]uint32       // o começo de cada faixa (a ordem dos andares sem nome)
@@ -320,6 +322,43 @@ func shieldEvidenceFor(in *shieldInputs, id string, prev map[shield.Criterion]ti
 	return e
 }
 
+// shieldDevices lê a segurança dos dispositivos do parque (docs/seguranca-dispositivos.md).
+func (a *api) shieldDevices(ctx context.Context, in *shieldInputs) error {
+	rows, err := a.fleetPosture(ctx)
+	if err != nil {
+		return fmt.Errorf("segurança dos dispositivos: %w", err)
+	}
+	in.device = make(map[string]postureRow, len(rows))
+	for _, r := range rows {
+		if r.Has {
+			in.device[r.E.ID] = r
+		}
+	}
+	return nil
+}
+
+// deviceEvidence põe na evidência a segurança do dispositivo, e o antivírus que o sistema
+// informa quando a política não lista serviços (ou eles não puderam ser conferidos).
+func (in *shieldInputs) deviceEvidence(e *shield.Evidence, id string, now time.Time) {
+	d, ok := in.device[id]
+	if !ok || now.Sub(d.SeenAt) > postureStale {
+		return
+	}
+	e.DeviceKnown = true
+	for _, r := range d.Results {
+		switch r.Level {
+		case posture.Bad:
+			e.DeviceBad = append(e.DeviceBad, r.Check.Label)
+		case posture.Warn:
+			e.DeviceWarn = append(e.DeviceWarn, r.Check.Label)
+		}
+		if r.Check.ID == posture.Antivirus && e.Antivirus == nil && r.Level != posture.Unknown {
+			on := r.Level == posture.OK
+			e.Antivirus, e.AntivirusDetail = &on, "pelo sistema: "+r.Detail
+		}
+	}
+}
+
 // shieldRun é uma passada do avaliador.
 func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) error {
 	start := time.Now()
@@ -335,6 +374,9 @@ func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) erro
 	loc := pol.Location(a.panelLocation())
 	today := dateOf(now, loc)
 	in, err := a.shieldGather(ctx, db, now)
+	if err == nil && (pol.Criteria[shield.CritDevice].Enabled || pol.Criteria[shield.CritAntivirus].Enabled) {
+		err = a.shieldDevices(ctx, &in)
+	}
 	if err != nil {
 		a.shieldDone(start, nil, err)
 		return err
@@ -372,6 +414,7 @@ func (a *api) shieldRun(ctx context.Context, db shieldStore, now time.Time) erro
 		}
 		evidence := shieldEvidenceFor(&in, m.ID, since, now)
 		evidence.Antivirus, evidence.AntivirusDetail = pol.AntivirusServices.Evaluate(m.Services, m.StateAt, now)
+		in.deviceEvidence(&evidence, m.ID, now)
 		res := shield.Evaluate(&pol, evidence, now)
 		counts[res.Overall]++
 		place := in.places[m.ID]

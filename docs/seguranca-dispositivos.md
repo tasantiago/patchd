@@ -51,6 +51,23 @@ Em **Configuração › Parâmetros › Segurança dos dispositivos**:
 
 As regras são do servidor: mudam na hora, para todas as máquinas, sem atualizar agente.
 
+## Avisos
+
+Com **computadores menos protegidos** marcado (Parâmetros › Telegram › Avisos no canal, já no
+padrão; e Notificações, no e-mail, fora do padrão), sai um aviso em até 5 minutos quando a
+proteção de um computador cai ou aparece um administrador novo. Vão juntos por conferência: uma
+política que desliga o firewall do parque sai em uma linha, não em mil.
+
+## No Shield
+
+O critério **Computador protegido** (Shield › Política) usa estas conferências. **Nasce
+desligado**: ligue depois que os agentes estiverem atualizados, porque critério sem informação
+impede o selo. Fora do prazo (15 dias por padrão), um item grave é não conforme e um de atenção é
+parcial. A responsabilidade é da TI: a sequência da pessoa não quebra.
+
+O critério **Antivírus ativo** passou a aceitar o que o próprio Windows informa, quando a política
+não lista os serviços do antivírus.
+
 ## Como funciona
 
 - O agente (`internal/posturescan`) coleta a cada 4 horas e manda a última coleta em todo

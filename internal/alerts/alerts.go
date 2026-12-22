@@ -17,6 +17,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/perfeval"
+	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -35,17 +36,20 @@ const (
 	KindSuggestions = "sugestoes"
 	// KindPerf: os alertas de desempenho que abriram (CPU, memória, disco; docs/monitoramento.md).
 	KindPerf = "desempenho"
+	// KindDevices: a segurança de um computador piorou (firewall desligado, antivírus parado,
+	// administrador novo; docs/seguranca-dispositivos.md).
+	KindDevices = "dispositivos"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf}
+var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -55,6 +59,7 @@ type Store interface {
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
+	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -204,7 +209,85 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
+	if w.on(KindDevices) {
+		m, err := w.devices(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
 	return msgs, errs
+}
+
+// deviceRecent: a mudança mais velha que isso não é novidade (a primeira passada depois de
+// ligar o aviso não conta a história).
+const deviceRecent = 24 * time.Hour
+
+// devices: um aviso com os computadores cuja segurança piorou, juntos por conferência: uma
+// política que desliga o firewall do parque sai em uma linha, não em mil.
+func (w *Watcher) devices(ctx context.Context, now time.Time) ([]message, error) {
+	list, err := w.Store.PostureEvents(ctx, store.PostureEventFilter{Since: now.Add(-deviceRecent), Worse: true, Limit: 2000})
+	if err != nil {
+		return nil, fmt.Errorf("segurança dos dispositivos: %w", err)
+	}
+	keys := make([]string, len(list))
+	for i, e := range list {
+		keys[i] = fmt.Sprintf("dispositivo:%d", e.ID)
+	}
+	idx, err := w.fresh(ctx, keys)
+	if err != nil || len(idx) == 0 {
+		return nil, err
+	}
+	names, err := w.machineNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var mk []string
+	byCheck := map[string][]store.PostureEvent{}
+	seen := map[string]bool{}
+	for _, i := range idx {
+		e := list[i]
+		mk = append(mk, keys[i])
+		seen[e.MachineID] = true
+		byCheck[e.Check] = append(byCheck[e.Check], e)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "A segurança de %d computador(es) piorou:\n", len(seen))
+	for _, c := range posture.Checks {
+		evs := byCheck[c.ID]
+		if len(evs) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s (%d)", c.Label, len(evs))
+		for n, e := range evs {
+			if n == maxDeviceLines {
+				fmt.Fprintf(&b, "\n- … e mais %d", len(evs)-n)
+				break
+			}
+			host := names[e.MachineID]
+			if host == "" {
+				host = short(e.MachineID)
+			}
+			fmt.Fprintf(&b, "\n- %s · %s", host, oneLine(cmp.Or(e.Detail, e.To.Label()), 160))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\nO risco e como corrigir: aba Segurança do computador, no painel.")
+	b.WriteString(w.link("/painel/seguranca"))
+	return []message{{kind: KindDevices, subject: fmt.Sprintf("%d computador(es) menos protegido(s)", len(seen)), body: b.String(), keys: mk}}, nil
+}
+
+const maxDeviceLines = 8
+
+// machineNames: o nome de cada máquina, pelo ID.
+func (w *Watcher) machineNames(ctx context.Context) (map[string]string, error) {
+	ms, err := w.Store.Machines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(ms))
+	for _, m := range ms {
+		names[m.ID] = m.Hostname
+	}
+	return names, nil
 }
 
 // fresh tira as chaves já mandadas; devolve os índices dos que ficam.

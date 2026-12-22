@@ -38,9 +38,9 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho`). Vazio, no Telegram: pedidos,
-   campanhas, fontes, **ações sensíveis** e **alertas de desempenho** (o canal é da equipe que
-   atende; no e-mail, o padrão continua sem os dois últimos).
+   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos`). Vazio, no Telegram: pedidos,
+   campanhas, fontes, **ações sensíveis**, **alertas de desempenho** e **computadores menos protegidos** (o canal é da equipe que
+   atende; no e-mail, o padrão continua sem os três últimos).
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
@@ -48,6 +48,11 @@ saída é `api.telegram.org:443`.
    - **Alertas de desempenho** (`desempenho`): os alertas de CPU, memória e disco que abriram
      (docs/monitoramento.md), com a máquina, a medida e o pico; um aviso por alerta. O
      reconhecido no painel não avisa.
+   - **Computadores menos protegidos** (`dispositivos`): a proteção de um computador caiu
+     (firewall desligado, antivírus parado, logon automático...) ou apareceu um **administrador
+     novo**. Um aviso por passada, junto por conferência; a primeira coleta de uma máquina não
+     avisa. Quem já gravou a lista de avisos em Parâmetros precisa marcar este item. Veja
+     [seguranca-dispositivos.md](seguranca-dispositivos.md).
 5. **Resumo das pendências** (`PATCHD_TELEGRAM_RESUMO`, Configuração › Parâmetros › Telegram):
    os horários (`HH:MM`, no fuso do painel, separados por vírgula; padrão `08:00`) em que o
    canal recebe a lista de **tudo** que espera aprovação (correções de qualquer gravidade,
