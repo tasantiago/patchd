@@ -17,6 +17,8 @@ import (
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/notify"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/posture"
@@ -401,6 +403,24 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(helpChoices)},
+		{Key: api.HelpFixesKey, Group: "Atendimento", Label: "Correções que a pessoa pode pedir", Kind: settings.Multi, Options: selfFixChoices(),
+			Help:   "Com o Pedir ajuda ligado, a aba mostra \"Tente resolver agora\" com as marcadas: quem usa o computador pede, o agente faz na hora e, se não resolver, a pessoa abre o pedido ali mesmo (quem atende vê o que ela tentou). São as do catálogo do atendimento que não mexem na segurança. Até 4 por hora em cada computador. Destravar a impressão apaga o que estava na fila, de quem quer que seja. Nenhuma marcada: não aparece. docs/pedir-ajuda.md.",
+			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				l, err := helpdesk.ParseSelfFixes(v)
+				ids := make([]string, len(l))
+				for i, f := range l {
+					ids[i] = f.ID
+				}
+				return strings.Join(ids, ","), err
+			}, Show: func(v string) string {
+				l, _ := helpdesk.ParseSelfFixes(v)
+				names := make([]string, len(l))
+				for i, f := range l {
+					q, _ := jobs.QuickFixByID(f.ID)
+					names[i] = q.Label
+				}
+				return strings.Join(names, ", ")
+			}},
 		{Key: api.HelpNoteKey, Group: "Atendimento", Label: "Aviso na aba Ajuda", Kind: settings.Text,
 			Help:   "Um texto curto que a aba Ajuda mostra sempre: o horário de atendimento, o ramal para urgência. Até 300 caracteres. Vazio: nada.",
 			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
@@ -554,6 +574,16 @@ var neighborsChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Valu
 var screenChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada: ver a tela das máquinas Windows, com o aceite de quem está nela"}}
 
 var telegramN1Choices = []settings.Option{{Value: "0", Label: "só o administrador"}, {Value: "1", Label: "também o atendimento (N1)"}}
+
+// selfFixChoices: as correções que podem ser liberadas para quem usa o computador.
+func selfFixChoices() []settings.Option {
+	var out []settings.Option
+	for _, f := range helpdesk.SelfFixes {
+		q, _ := jobs.QuickFixByID(f.ID)
+		out = append(out, settings.Option{Value: f.ID, Label: q.Label})
+	}
+	return out
+}
 
 var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {Value: api.HelpOn, Label: "ligado, com o diagnóstico automático do computador"},
 	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}

@@ -70,6 +70,11 @@ func (a *Agent) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp)
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelp(ctx, h) })
 }
 
+// SelfServiceHelpFix pede uma das correções que a TI liberou para quem usa o computador.
+func (a *Agent) SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpFix(ctx, h) })
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (a *Agent) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceNotices, error) { return c.SelfServiceNotices(ctx, u) })

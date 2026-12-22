@@ -291,6 +291,13 @@ func (c *Client) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp
 	return out, err
 }
 
+// SelfServiceHelpFix pede uma das correções que a TI liberou para quem usa o computador.
+func (c *Client) SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceHelpFixPath, h, &out)
+	return out, err
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (c *Client) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	var out protocol.SelfServiceNotices

@@ -346,4 +346,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E34 | Robô e avisos com o banco falhando: nada se repete com o banco só de leitura (disco cheio), o robô só promete avisar o que ficou guardado, e a falha não perde a ação em andamento (docs/telegram.md) | **feito** |
 | E35 | Situação da conta: quem tem política de senha própria no AD (PSO) não aparece mais com a senha vencida; a orientação de trocar a senha serve ao sistema da máquina (docs/diagnostico.md) | **feito** |
 | E36 | Computador perdido ou roubado: marcar (N1, painel e robô), o que fazer agora, o que estava protegido, os dados para o boletim, e o aviso com o endereço e quem usa se ele der sinal (docs/desaparecidos.md) | **feito** |
+| E37 | Tente resolver agora: na Central, antes de abrir o pedido, a pessoa pede uma correção rápida que o admin liberou; quem atende vê o que ela tentou, e os números dizem quantas não viraram pedido (docs/pedir-ajuda.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

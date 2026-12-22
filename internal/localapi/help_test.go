@@ -16,6 +16,12 @@ type backendAjuda struct {
 	fecha    protocol.SelfServiceHelpClose
 	vezes    int
 	responde protocol.SelfServiceHelpReply
+	corrige  protocol.SelfServiceHelpFix
+}
+
+func (b *backendAjuda) SelfServiceHelpFix(_ context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error) {
+	b.corrige, b.vezes = h, b.vezes+1
+	return b.res, b.err
 }
 
 func (b *backendAjuda) SelfServiceHelp(_ context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error) {
@@ -59,8 +65,14 @@ func TestServeAjuda(t *testing.T) {
 	if r := s.Serve(ctx, id, Request{Op: OpHelpReply, ID: 3, Detail: " ainda\r\nnão "}); !r.OK || b.responde.ID != 3 || b.responde.Text != "ainda\nnão" || b.responde.Account != id.Account {
 		t.Errorf("responder: %+v %+v", r, b.responde)
 	}
+	b.res.Status = protocol.SelfServiceFixAsked // a correção também adianta o check-in: a pessoa está esperando
+	outra := Identity{Account: `EXEMPLO\bia`, SID: "S-1-5-21-1-2-3-1002"}
+	if r := s.Serve(ctx, outra, Request{Op: OpHelpFix, Name: "impressao"}); !r.OK || b.corrige.Fix != "impressao" || b.corrige.Account != outra.Account || acordou != 2 {
+		t.Errorf("corrigir: %+v %+v", r, b.corrige)
+	}
+	b.res.Status = protocol.SelfServiceHelpOpened
 	antes := b.vezes
-	for _, ruim := range []Request{{Op: OpHelp, Name: "internet", Detail: "oi"}, {Op: OpHelp, Name: "inventado", Detail: "sem rede"}, {Op: OpHelpClose}, {Op: OpHelpReply, ID: 3, Detail: "."}, {Op: OpHelpReply, Detail: "ainda não"}} {
+	for _, ruim := range []Request{{Op: OpHelp, Name: "internet", Detail: "oi"}, {Op: OpHelp, Name: "inventado", Detail: "sem rede"}, {Op: OpHelpClose}, {Op: OpHelpReply, ID: 3, Detail: "."}, {Op: OpHelpReply, Detail: "ainda não"}, {Op: OpHelpFix}, {Op: OpHelpFix, Name: "del *"}} {
 		if r := s.Serve(ctx, id, ruim); r.OK || r.Code != CodeInvalid {
 			t.Errorf("%+v: %+v", ruim, r)
 		}

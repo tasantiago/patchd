@@ -15,6 +15,7 @@ const (
 	SelfServiceHelpPath      = "/api/v1/agent/selfservice/help"
 	SelfServiceHelpClosePath = "/api/v1/agent/selfservice/help/close"
 	SelfServiceHelpReplyPath = "/api/v1/agent/selfservice/help/reply"
+	SelfServiceHelpFixPath   = "/api/v1/agent/selfservice/help/fix" // "tente resolver agora"
 	MinHelpText              = 5
 	MaxHelpText              = 1000 // o que está acontecendo
 	MaxHelpContact           = 60   // ramal ou outro jeito de falar com a pessoa
@@ -29,7 +30,48 @@ const (
 	SelfServiceHelpOpened    = "ajuda-aberta"
 	SelfServiceHelpCancelled = "ajuda-encerrada"
 	SelfServiceHelpAnswered  = "ajuda-respondida"
+	SelfServiceFixAsked      = "correcao-pedida" // JobID: o job, para acompanhar
 )
+
+// Como está a correção que a pessoa pediu.
+const (
+	SelfFixRunning = "andamento"
+	SelfFixDone    = "feito"
+	SelfFixFailed  = "falhou"
+)
+
+// SelfServiceHelpFix: quem usa o computador pede uma das correções que a TI liberou.
+type SelfServiceHelpFix struct {
+	SelfServiceUser
+	Fix string `json:"fix"`
+}
+
+// Check confere o usuário e o nome (se ele está na lista, quem sabe é o servidor).
+func (h SelfServiceHelpFix) Check() error {
+	if err := h.SelfServiceUser.Check(); err != nil {
+		return err
+	}
+	if h.Fix == "" || len(h.Fix) > 40 || strings.Trim(h.Fix, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		return errors.New("escolha o que não está funcionando")
+	}
+	return nil
+}
+
+// SelfServiceFixOption é uma correção oferecida na Central.
+type SelfServiceFixOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Hint  string `json:"hint"`
+}
+
+// SelfServiceFixing é a última correção que a pessoa pediu nesta máquina, na última hora.
+type SelfServiceFixing struct {
+	JobID int64     `json:"job_id"`
+	Label string    `json:"label"`
+	State string    `json:"state"`
+	Text  string    `json:"text,omitempty"` // o que fazer agora
+	At    time.Time `json:"at"`
+}
 
 // HelpCategories: o assunto, na ordem da tela (e a palavra que quem não é da TI usa).
 var HelpCategories = []struct{ ID, Label string }{
@@ -130,6 +172,10 @@ func (h SelfServiceHelpReply) Check() error {
 type SelfServiceHelpState struct {
 	Note    string                `json:"note,omitempty"` // o texto fixo da TI ("urgente? ligue ...")
 	Tickets []SelfServiceHelpView `json:"tickets,omitempty"`
+	// Fixes: o que a pessoa pode tentar antes de pedir (vazio: a TI não liberou, ou o agente é
+	// anterior às correções rápidas). Fixing: a última que ela pediu.
+	Fixes  []SelfServiceFixOption `json:"fixes,omitempty"`
+	Fixing *SelfServiceFixing     `json:"fixing,omitempty"`
 }
 
 // SelfServiceHelpView é um atendimento da pessoa.

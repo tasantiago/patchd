@@ -11,6 +11,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
   lugar e o diagnóstico já feito. Ela responde por ali, e diz se não resolveu.
 - **Na página do pedido:** o roteiro do assunto, as correções que costumam resolver, respostas prontas e
   **Já resolvido assim**, com o que os colegas fizeram em casos parecidos.
+- **Tente resolver agora:** antes de abrir o pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o que
+  você liberar. Quem atende vê o que ela já tentou.
 - **Diagnóstico e correções rápidas:** um botão diz o que está errado; outro resolve o comum (impressão,
   DNS, relógio, política de grupo, Windows Update, bloquear a tela), sem abrir terminal.
 - **Linha do tempo e anotações:** o que mudou no computador, e o recado para o próximo que atender.
@@ -44,6 +46,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 | O quê | Onde | Como está |
 |---|---|---|
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
+| Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
 | Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
 | Robô para o N1 | Parâmetros › Telegram | **desligado** |
 | Administradores esperados | Parâmetros › Segurança dos dispositivos | vazio: toda conta de pessoa aparece como atenção |
@@ -152,7 +155,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #117 | A recusa diz o motivo, e a falha do banco não aparece crua na tela |
 | #118 | Robô e avisos com o banco falhando: nada se repete, nada se promete à toa |
 | #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
-| #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal; e este relatório |
+| #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
+| #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

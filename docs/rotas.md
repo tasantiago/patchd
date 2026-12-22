@@ -29,7 +29,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (23)
+## Agente (24)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -46,6 +46,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | POST | `/api/v1/agent/scan` |
 | POST | `/api/v1/agent/selfservice/catalog` |
 | POST | `/api/v1/agent/selfservice/help/close` |
+| POST | `/api/v1/agent/selfservice/help/fix` |
 | POST | `/api/v1/agent/selfservice/help/reply` |
 | POST | `/api/v1/agent/selfservice/help` |
 | GET | `/api/v1/agent/selfservice/logo` |

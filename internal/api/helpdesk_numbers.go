@@ -60,6 +60,8 @@ type helpNumbersView struct {
 	Hours    []dashboardBar
 	Weekdays []dashboardBar
 	CSVHref  string
+	// FixAsked: as correções que as pessoas pediram sozinhas; FixAlone: as que não viraram pedido.
+	FixAsked, FixAlone int
 }
 
 // helpPeriod: os pedidos abertos nos últimos dias, com o encaminhado ao N2 e o "não resolveu" de cada um.
@@ -113,10 +115,15 @@ func (a *api) helpNumbersPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler os números do atendimento", err)
 		return
 	}
+	asked, alone, err := a.selfFixNumbers(r.Context(), a.now().AddDate(0, 0, -days), list)
+	if err != nil {
+		a.internalError(w, r, "ler as correções que as pessoas pediram", err)
+		return
+	}
 	s := helpdesk.Summarize(list, evs, helpPlace(where), a.panelLocation())
 	v := helpNumbersView{pageBase: a.base(r, "Números do atendimento", "atendimento"), Days: days, S: s, Clipped: len(list) == helpNumbersMax, Take: "—", Resolve: "—",
 		InHour: helpdesk.Percent(s.TakenInHour, s.N), N1Pct: helpdesk.Percent(s.N-s.N2, s.N), BackPct: helpdesk.Percent(s.Returned, s.N),
-		CSVHref: "/painel/atendimento/numeros.csv?dias=" + strconv.Itoa(days)}
+		CSVHref: "/painel/atendimento/numeros.csv?dias=" + strconv.Itoa(days), FixAsked: asked, FixAlone: alone}
 	for _, d := range helpNumbersPeriods {
 		label := fmt.Sprintf("%d dias", d)
 		if d == 365 {
@@ -225,6 +232,7 @@ var _ = template.Must(pages.New("atendimento-numeros").Parse(`{{define "atendime
 <p class="muted">Os pedidos de ajuda abertos no período. Os tempos são os do meio (metade levou menos, metade levou mais) e contam as horas corridas, com noite e fim de semana. <a href="/painel/atendimento">Pedidos de ajuda</a></p>
 <nav class="abas" aria-label="período">{{range .Periods}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{if .Clipped}}<p class="aviso atencao">Muitos pedidos no período: a conta é dos mais novos. Escolha um período menor.</p>{{end}}
+{{if .FixAsked}}<p class="aviso ok">Pela Central, as pessoas tentaram resolver sozinhas {{.FixAsked}} vez(es); em {{.FixAlone}}, não precisaram abrir pedido nas 24 horas seguintes.</p>{{end}}
 {{if .S.N}}<ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Pedidos</span><span class="kpi-val">{{.S.N}}</span>{{if .Before}}<span class="kpi-sub">{{.Before}}</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Take}}</span><span class="kpi-sub">{{.InHour}}% dos pedidos em até uma hora</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Até resolver</span><span class="kpi-val">{{.Resolve}}</span><span class="kpi-sub">{{.S.Resolved}} resolvidos, {{.S.Open}} abertos{{if .S.Canceled}}, {{.S.Canceled}} encerrados pela pessoa{{end}}</span></span></li>

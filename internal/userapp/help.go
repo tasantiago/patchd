@@ -42,6 +42,27 @@ type helpPage struct {
 	Full       bool // já tem pedidos abertos demais
 	MaxText    int
 	MaxContact int
+	Fixes      []protocol.SelfServiceFixOption // o que dá para tentar antes de pedir
+	Fixing     *helpFixing                     // a última tentativa
+}
+
+// helpFixing: a correção que a pessoa pediu, em palavras.
+type helpFixing struct {
+	Text, Class string
+	Running     bool
+}
+
+func helpFixingOf(f *protocol.SelfServiceFixing) *helpFixing {
+	if f == nil {
+		return nil
+	}
+	switch f.State {
+	case protocol.SelfFixDone:
+		return &helpFixing{Text: f.Text + " Não resolveu? Peça ajuda aqui embaixo.", Class: "sucesso"}
+	case protocol.SelfFixFailed:
+		return &helpFixing{Text: f.Text, Class: "atencao"}
+	}
+	return &helpFixing{Text: "O computador está cuidando disto: " + f.Label + ".", Class: "andamento", Running: true}
 }
 
 type helpItem struct {
@@ -74,7 +95,7 @@ func helpLabel(v protocol.SelfServiceHelpView) (label, class string) {
 }
 
 func (a *App) helpView(st *protocol.SelfServiceHelpState, draft *helpDraft) *helpPage {
-	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact}
+	p := &helpPage{Note: st.Note, MaxText: protocol.MaxHelpText, MaxContact: protocol.MaxHelpContact, Fixes: st.Fixes, Fixing: helpFixingOf(st.Fixing)}
 	for _, t := range st.Tickets {
 		it := helpItem{ID: t.ID, Category: protocol.HelpCategoryLabel(t.Category), Text: t.Text, When: t.CreatedAt.In(a.loc()).Format("02/01 15:04"), Response: t.Reply,
 			Open: protocol.HelpOpen(t.State), CanReply: t.CanReply, MaxText: protocol.MaxHelpText}
@@ -206,9 +227,75 @@ func (a *App) help(w http.ResponseWriter, r *http.Request, sub string) {
 	}
 }
 
+const (
+	fixEvery = 3 * time.Second
+	fixWait  = 45 * time.Second
+)
+
+// helpFix: POST ajuda-corrigir (correcao). A página espera o computador terminar (costuma levar
+// segundos) e volta com o resultado; passou do prazo, a aba diz que ele ainda está trabalhando.
+func (a *App) helpFix(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	back := func(f *flash) {
+		a.mu.Lock()
+		a.flash = f
+		a.mu.Unlock()
+		http.Redirect(w, r, a.base()+"?aba="+tabHelp, http.StatusSeeOther)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpHelpFix, Name: r.PostForm.Get("correcao")})
+	switch {
+	case err != nil:
+		back(&flash{"erro", "Não foi possível falar com o patchd neste computador: " + err.Error()})
+		return
+	case !resp.OK && (resp.Code == localapi.CodeInvalid || resp.Code == localapi.CodeServer):
+		back(&flash{"erro", sentence(resp.Error)})
+		return
+	case !resp.OK:
+		back(&flash{"erro", userError(resp)})
+		return
+	case resp.Result == nil || resp.Result.Status != protocol.SelfServiceFixAsked:
+		msg := "Nada foi feito."
+		if resp.Result != nil && resp.Result.Message != "" {
+			msg = resp.Result.Message
+		}
+		back(&flash{"atencao", msg})
+		return
+	}
+	every := a.fixCheck
+	if every <= 0 {
+		every = fixEvery
+	}
+	for end := time.Now().Add(fixWait); time.Now().Before(end); {
+		select {
+		case <-ctx.Done():
+			back(nil)
+			return
+		case <-time.After(every):
+		}
+		c, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
+		if err != nil || !c.OK || c.Catalog.Help == nil || c.Catalog.Help.Fixing == nil {
+			continue // o DNS e a rede podem piscar durante a correção
+		}
+		if f := c.Catalog.Help.Fixing; f.JobID == resp.Result.JobID && f.State != protocol.SelfFixRunning {
+			break
+		}
+	}
+	back(nil) // a aba mostra o resultado, ou que ainda está em andamento
+}
+
 const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 {{if .Note}}<p class="aviso andamento help-aviso">{{.Note}}</p>{{end}}
 {{if .Open}}<section><h1>Seus pedidos abertos</h1><ul class="lista">{{range .Open}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}
+{{if .Fixes}}<section id="tentar"><h1>Tente resolver agora</h1>
+{{with .Fixing}}<p class="aviso {{.Class}}" role="status">{{.Text}}{{if .Running}} <a href="{{$.Base}}?aba=ajuda">Ver se terminou</a>{{end}}</p>{{end}}
+<p class="nota">O computador faz sozinho, em menos de um minuto. Você pode continuar trabalhando.</p>
+<ul class="lista">{{range .Fixes}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div><form method="post" action="{{$.Base}}ajuda-corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit" aria-label="Tentar resolver: {{.Label}}">Tentar</button></form></li>{{end}}</ul></section>{{end}}
 <section class="sugerir" id="pedir"><h1>{{if .Open}}Pedir ajuda com outra coisa{{else}}Pedir ajuda à equipe de TI{{end}}</h1>
 {{if .Full}}<p class="vazio">Você já tem pedidos abertos demais. Espere a resposta da equipe de TI, ou encerre um deles.</p>
 {{else}}<p class="nota">Não precisa dizer o nome do computador nem a versão de nada: a equipe já recebe isso junto.</p>

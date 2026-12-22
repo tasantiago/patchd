@@ -44,6 +44,7 @@ const (
 	OpSuggest               = "suggest"    // sugerir à TI um programa que não está na loja
 	OpHelp                  = "help"       // pedir ajuda à TI
 	OpHelpClose             = "help_close" // "já resolveu"
+	OpHelpFix               = "help_fix"   // "tente resolver agora": uma correção que a TI liberou
 	OpNotices               = "notices"    // os avisos da TI que valem agora
 	OpHelpReply             = "help_reply" // a resposta de quem pediu, ou "não resolveu"
 )
@@ -233,6 +234,7 @@ type HelpBackend interface {
 	SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error)
 	SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error)
 	SelfServiceHelpReply(ctx context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error)
+	SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error)
 }
 
 // LogoBackend (Aula 19.1b): o servidor que entrega o logotipo do painel. Opcional: um
@@ -514,7 +516,7 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 			return s.backendError("avisos", err)
 		}
 		return Response{OK: true, Account: id.Account, Notices: l.Notices}
-	case OpHelp, OpHelpClose, OpHelpReply:
+	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix:
 		return s.help(ctx, id, u, req)
 	default:
 		return fail(CodeInvalid, fmt.Sprintf("operação desconhecida %q", req.Op))
