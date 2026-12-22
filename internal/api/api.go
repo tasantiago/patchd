@@ -543,6 +543,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
+	mux.Handle("GET /painel/atendimento/numeros", a.panelPage(a.helpNumbersPage))
+	mux.Handle("GET /painel/atendimento/numeros.csv", a.panelPage(a.helpNumbersCSV))
 	mux.Handle("GET /painel/atendimento/respostas", a.panelPage(a.helpCannedPage))
 	mux.Handle("POST /painel/atendimento/respostas/incluir", a.sameOrigin(a.adminAction(a.helpCannedAddAction)))
 	mux.Handle("POST /painel/atendimento/respostas/{id}/apagar", a.sameOrigin(a.adminAction(a.helpCannedDeleteAction)))
