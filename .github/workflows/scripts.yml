@@ -3,35 +3,9 @@ name: scripts
 on:
   pull_request:
     paths:
-      - 'internal/api/**'
-      - 'internal/standardization/**'
-      - 'internal/shortcuts/**'
-      - 'internal/protocol/**'
-      - 'internal/agent/**'
-      - 'internal/localapi/**'
-      - 'internal/userapp/**'
-      - 'cmd/agent/**'
-      - 'internal/bundle/**'
-      - 'internal/jobs/**'
-      - 'internal/scriptexec/**'
-      - 'internal/store/**'
-      - 'internal/integrations/applebusiness/**'
-      - 'internal/management/**'
-      - 'internal/campaign/**'
-      - 'internal/catalog/apple/**'
-      - 'cmd/server/**'
-      - 'internal/diag/**'
-      - 'internal/diagnose/**'
-      - 'internal/quickfix/**'
-      - 'internal/posture/**'
-      - 'internal/posturescan/**'
-      - 'internal/wincom/**'
-      - 'internal/softpolicy/**'
-      - 'internal/helpdesk/**'
-      - 'internal/askscreen/**'
-      - 'internal/outage/**'
-      - 'internal/sensor/**'
+      - '**.go'
       - 'go.*'
+      - 'internal/**'
       - '.github/workflows/scripts.yml'
   workflow_dispatch:
 
@@ -45,7 +19,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
         with:
@@ -66,6 +40,16 @@ jobs:
             exit 1
           fi
       - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
+      # Todo o resto. Uma lista escrita à mão esquecia cada pacote novo: o que não está acima roda aqui.
+      - name: Testar os demais pacotes
+        shell: bash
+        env:
+          PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
+        run: |
+          go list ./internal/... ./cmd/... | sort > todos.txt
+          go list ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage ./internal/sensor ./cmd/server | sort > acima.txt
+          comm -23 todos.txt acima.txt | xargs go test -timeout 15m
+          rm todos.txt acima.txt
       - name: Mostrar as coletas do agente neste sistema
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
