@@ -70,7 +70,8 @@ resolveu, ou para ver o que piorou desde o último chamado.
 - A conta é a de quem está **conectado** no computador. Quem não consegue entrar e pede ajuda por outro
   computador não aparece ali. A conta só da nuvem (Entra ID, conta Microsoft) também não.
 - O vencimento da senha vem da política geral do domínio: com uma política por grupo (PSO), a data pode
-  não bater; "venceu" e "bloqueada" vêm da própria conta.
+  não bater; "venceu" e "bloqueada" vêm da própria conta. Quando a data calculada já passou e a
+  conta diz que a senha vale, a data não aparece.
 - O diagnóstico é um retrato do momento: um travamento que só acontece à tarde pede o
   diagnóstico à tarde.
 - O canal seguro falha tanto com a confiança perdida quanto sem rede com o controlador: o texto

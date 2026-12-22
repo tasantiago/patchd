@@ -344,4 +344,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E31 | Clique duplo: o mesmo formulário duas vezes vale uma (painel e Pedir ajuda); testes das missões coletivas do Shield | **feito** |
 | E33 | A recusa diz o motivo (Apple Business), e a falha do banco nunca aparece crua na tela nem vira culpa de quem usa; teste que envia os formulários do painel com cada consulta falhando | **feito** |
 | E34 | Robô e avisos com o banco falhando: nada se repete com o banco só de leitura (disco cheio), o robô só promete avisar o que ficou guardado, e a falha não perde a ação em andamento (docs/telegram.md) | **feito** |
+| E35 | Situação da conta: quem tem política de senha própria no AD (PSO) não aparece mais com a senha vencida; a orientação de trocar a senha serve ao sistema da máquina (docs/diagnostico.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

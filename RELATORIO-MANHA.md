@@ -149,6 +149,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #116 | Clique duplo: o mesmo formulário duas vezes vale uma; e este relatório |
 | #117 | A recusa diz o motivo, e a falha do banco não aparece crua na tela |
 | #118 | Robô e avisos com o banco falhando: nada se repete, nada se promete à toa |
+| #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

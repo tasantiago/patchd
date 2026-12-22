@@ -57,7 +57,11 @@ func netAccount(account string, local bool, flags, expired, age, maxAge, ends ui
 	}
 	if flags&ufDontExpire == 0 && maxAge != 0 && maxAge != timeqForever && maxAge < 10*secondsPerYear && !x.PasswordExpired {
 		at := now.Add(time.Duration(maxAge)*time.Second - time.Duration(age)*time.Second).UTC().Truncate(time.Minute)
-		x.PasswordExpiresAt = &at
+		// A conta diz que a senha vale, e a data feita com a política geral do domínio já passou: esta
+		// pessoa tem uma política própria (a PSO do AD), que daqui não se lê. Vale o que a conta diz.
+		if at.After(now) {
+			x.PasswordExpiresAt = &at
+		}
 	}
 	return x
 }

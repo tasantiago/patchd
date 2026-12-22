@@ -243,4 +243,22 @@ func TestConta(t *testing.T) {
 			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
 		}
 	}
+	// Como trocar depende do sistema, e a VPN só interessa à conta do domínio.
+	d := retrato(func(d *protocol.Diagnosis) {
+		d.Accounts = []protocol.DiagAccount{{Account: "ana", Local: true, PasswordExpired: true}}
+	})
+	for so, quer := range map[string]string{"windows": "Ctrl+Alt+Del", "linux": "passwd"} {
+		n := 0
+		for _, f := range Judge(d, Context{OS: so, Now: agora}) {
+			if f.Area != "Conta" {
+				continue
+			}
+			if n++; !strings.Contains(f.Do, quer) || strings.Contains(f.Do, "VPN") || so == "linux" && strings.Contains(f.Do, "Ctrl") {
+				t.Errorf("%s: %s", so, f.Do)
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d achados", so, n)
+		}
+	}
 }
