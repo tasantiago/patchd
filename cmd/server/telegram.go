@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/alerts"
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
@@ -135,14 +136,31 @@ type channelSender struct {
 	c    *telegram.Client
 	chat string
 	note func(error, time.Time) // o resultado, para o painel (nil: não guarda)
+	hush bool                   // no horário de silêncio: a mensagem chega sem som
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
-	_, err := s.c.SendMessage(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", subject, body), nil)
+	_, err := s.c.SendMessageQuiet(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", subject, body), nil, s.hush)
 	if s.note != nil && ctx.Err() == nil {
 		s.note(err, time.Now())
 	}
 	return err
+}
+
+// quiet: o canal está no horário de silêncio (no fuso do painel).
+func (l *liveTelegram) quiet(now time.Time) bool {
+	v, _ := l.look(api.TelegramQuietKey)
+	r, err := api.ParseTelegramHours(v, false, true)
+	if err != nil {
+		return false
+	}
+	loc := time.Local
+	if tz, _ := l.look("PATCHD_TIMEZONE"); tz != "" {
+		if x, err := time.LoadLocation(tz); err == nil {
+			loc = x
+		}
+	}
+	return r.Has(now.In(loc))
 }
 
 // channel: o canal dos avisos para o alertLoop (nil sem token ou sem canal). Os pedidos do
@@ -154,7 +172,7 @@ func (l *liveTelegram) channel() (alerts.Sender, string, []string, error) {
 	if err != nil || c == nil || chat == "" {
 		return nil, "", kinds, err
 	}
-	return channelSender{c: c, chat: chat, note: l.NoteChannel}, "canal " + chat, kinds, nil
+	return channelSender{c: c, chat: chat, note: l.NoteChannel, hush: l.quiet(time.Now())}, "canal " + chat, kinds, nil
 }
 
 // telegramBotLoop roda o robô de aprovação (internal/api/telegram_bot.go) sob a trava do banco:

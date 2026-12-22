@@ -394,7 +394,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	var tgServe func(run func(context.Context) error)
 	if pg, ok := st.(*store.Postgres); ok {
 		go alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel,
-			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
+			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
 		tgServe = func(run func(context.Context) error) { go telegramBotLoop(ctx, logger, pg, tg, run) }
 	}
 	// O segredo do autenticador de cada admin fica selado com a chave mestra das integrações.

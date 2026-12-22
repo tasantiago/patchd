@@ -465,6 +465,24 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return api.FormatTelegramDigest(mins), nil
 			}},
+		{Key: api.TelegramWeeklyKey, Group: "Telegram", Label: "Relatório da semana", Kind: settings.Text,
+			Default: api.TelegramWeeklyDefault, Help: "O dia e a hora (no fuso do painel) em que o canal recebe o que aconteceu em 7 dias: atendimento, segurança, operação e como o parque está. Ex.: seg 08:00. \"desligado\": sem relatório.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				w, err := api.ParseTelegramWeekly(v)
+				return w.String(), err
+			}},
+		{Key: api.TelegramOutageKey, Group: "Telegram", Label: "Queda em massa: quando avisar", Kind: settings.Text,
+			Default: api.TelegramOutageDefault, Help: "Quando a maior parte dos computadores de um prédio (ou de uma rede) perde o canal em tempo real quase junta, o canal avisa que parece rede ou energia, e avisa de novo quando volta. A faixa vale em dias úteis (ex.: 07:00-17:30); \"sempre\": a qualquer hora; \"desligado\": nunca. Precisa do canal em tempo real ligado.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				r, err := api.ParseTelegramHours(v, true, false)
+				return r.String(), err
+			}},
+		{Key: api.TelegramQuietKey, Group: "Telegram", Label: "Horário de silêncio do canal", Kind: settings.Text,
+			Default: "desligado", Help: "Nesse horário (no fuso do painel), as mensagens chegam ao canal sem som: nada se perde e ninguém acorda. Ex.: 22:00-07:00 ou 22:00-07:00, fim de semana. A queda em massa toca sempre.",
+			Effect: telegramEffect, Check: func(v string) (string, error) {
+				r, err := api.ParseTelegramHours(v, false, true)
+				return r.String(), err
+			}},
 		{Key: "PATCHD_LDAP_ADMIN_GROUPS", Group: "Acesso", Label: "Grupos admin do AD, além do garantido",
 			Help:   adGuaranteed(look) + " Outros grupos com o perfil admin: o sAMAccountName, separados por vírgula. Tirar um grupo encerra as sessões abertas pelo AD (a sua continua).",
 			Effect: "no próximo login", Check: checkGroups, Show: showList("(nenhum além do garantido)"), Locked: adOff(look), Sessions: panel.SourceAD},

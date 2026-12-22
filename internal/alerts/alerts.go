@@ -93,10 +93,12 @@ const (
 
 // Watcher olha o estado e manda o que for novo.
 type Watcher struct {
-	Store     Store
-	Mail      Sender
-	Kinds     []string // vazio: todos
-	PublicURL string   // para os links; vazio: sem links
+	Store Store
+	Mail  Sender
+	Kinds []string // vazio: todos
+	// Resolved: avisa também o que voltou ao normal, do que este canal já tinha avisado.
+	Resolved  bool
+	PublicURL string // para os links; vazio: sem links
 	Logger    *slog.Logger
 	Now       func() time.Time
 }
@@ -231,6 +233,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindHelp) {
 		m, err := w.help(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.Resolved {
+		m, err := w.resolved(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
