@@ -41,7 +41,7 @@ aberto, o título da janela nem o conteúdo da memória. Fica só a última leit
 
 ## Limites conhecidos
 
-- O Windows não mede toda partida, e o Windows Server costuma não medir nenhuma. Sem medida, o computador não
+- O Windows não mede toda partida, e o Windows Server não tem esse registro. Sem medida, o computador não
   entra na conta.
 - Quem só suspende ou fecha a tampa quase não gera partidas.
 - Um programa que fica lento sem parar de responder não aparece.

@@ -173,6 +173,9 @@ patchd-agent selfservice notices                                         # os av
 - **Por onde começar:** o roteiro do assunto (o que perguntar, onde olhar) e as
   [correções rápidas](correcoes-rapidas.md) que costumam resolver. Pedir a correção por ali deixa uma
   nota no histórico: quem receber o caso sabe o que já foi tentado. O assunto *Outro* não tem roteiro.
+- **O que mudou pouco antes:** "ontem funcionava". Até seis mudanças do computador nos três dias antes do pedido: programas
+  instalados, atualizados ou removidos, tarefas da TI, alertas, segurança que piorou. O programa que a pessoa citou vem na
+  frente, com **citado no pedido**. Não aparece quando nada mudou. No robô, as duas primeiras.
 - **Já resolvido assim:** até três soluções de pedidos parecidos do último ano, tiradas do que a equipe
   escreveu ao resolver. Vêm antes as deste computador, as com mais palavras em comum e as que serviram
   mais vezes. **Usar este texto** põe a solução na caixa. Quanto melhor o texto de quem resolve, mais
