@@ -1,7 +1,8 @@
 # Relatório de 22/12/2026: suporte N1 e N2, segurança dos dispositivos e Telegram
 
 Você pediu ideias novas que facilitem a vida do suporte N1 e N2, segurança dos dispositivos e a evolução
-do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, todas com o CI verde.
+do Telegram (robô e canal). O que entrou está na `main`, com o CI verde. Até a #131, uma entrega por PR. As 22 últimas entraram juntas na #133, um commit por
+entrega: o GitHub ficou sem máquinas macOS, e cada PR esperava até uma hora.
 **Nada foi implantado em produção** e o `.env` não foi tocado.
 
 ## O pedido de ajuda e o ITSM de vocês
@@ -124,12 +125,14 @@ investir tanto nele. Como ficou:
 | **Segundo fator no login do painel** | Parâmetros › Acesso | **opcional**. É o que mais protege: cadastre o seu, teste, guarde os códigos de reserva e exija dos administradores |
 | Senha do administrador local | Segurança do computador › Trocar | só a pedido. Teste em alguns computadores; a troca automática do parque fica em Parâmetros. Confira antes se algum serviço usa essa conta |
 | Iscas contra sequestro de arquivos | Parâmetros › Segurança dos dispositivos | **desligadas**; sugiro ligar em "avisar" e só depois de semanas sem alarme falso pensar em "isolar" |
-| Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
+| Botão *Abrir chamado* na Central | Parâmetros › Atendimento | vazio; preencha o nome e o endereço do ITSM de vocês |
+| Pedir ajuda pela Central (a fila do patchd) | Parâmetros › Atendimento | **desligado**; deixe assim, com o ITSM em uso |
+| Anotar os pen drives | Parâmetros › Segurança dos dispositivos | **desligado**; avise as pessoas antes de ligar |
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
 | Não atrapalhar reunião nem apresentação | Parâmetros › Atendimento | **desligado**; sugiro ligar, depois de ver num Windows em uso |
 | Modo escuro | Parâmetros › Aparência | **desligado**; olhe algumas telas antes de ligar para todos |
-| Impressoras da Central | Pedidos de ajuda › Impressoras | nenhuma; dá para colar a lista de uma planilha. Instale antes os drivers nos computadores |
-| Guias Como fazer | Pedidos de ajuda › Como fazer | nenhum; escreva os 3 ou 4 assuntos que mais se repetem e a aba aparece |
+| Impressoras da Central | Avisos e guias › Impressoras | nenhuma; dá para colar a lista de uma planilha. Instale antes os drivers nos computadores |
+| Guias Como fazer | Avisos e guias › Como fazer | nenhum; escreva os 3 ou 4 assuntos que mais se repetem e a aba aparece |
 | Foto da tela no pedido de ajuda | Parâmetros › Atendimento | ligada, junto com o Pedir ajuda |
 | Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
 | Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
@@ -173,11 +176,17 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **Robô e canal** contra um Telegram falso local, que confere os limites do verdadeiro.
 - **Falha provocada:** cada consulta ao banco falhando, uma por vez, em 108 páginas (1.002 falhas): nenhuma quebrou.
   Uma parte disso virou teste permanente.
+- **A atualização das entregas de hoje:** um banco criado pela `main` (#129) subiu para a versão nova (migrações 0122 a 0132) sem erro; o
+  agente antigo continuou falando com o servidor novo, e depois o novo tomou o lugar dele. Um programa seguiu os links do painel: 645
+  páginas, nenhuma com erro, e nenhum menu leva à fila de pedidos com ela desligada.
+- **Entradas aleatórias:** o destino depois do login (90 mil tentativas) e o endereço do ITSM (33 mil) nunca levaram a outro site.
+- **Detector de corrida** no painel, na Central e no agente: nada. Ele revelou um teste do segundo fator que falhava de vez em quando
+  (o código de 30 segundos virava no meio); agora o relógio do teste fica parado.
 - **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
   velho falando com o servidor novo e o novo com o velho.
 - **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
 - **Em cada entrega:** suíte completa com PostgreSQL no Linux, análise nos três sistemas, e o CI em Windows, macOS e Linux.
-  **Correção:** até a #141, o CI só testava uma lista de pacotes escrita à mão. Cerca de 80 nunca rodavam no Windows nem no
+  **Correção:** até a entrega do CI completo (#133), o CI só testava uma lista de pacotes escrita à mão. Cerca de 80 nunca rodavam no Windows nem no
   macOS, entre eles isolamento, senha do administrador local, certificados, iscas, Não atrapalhar e Liberar espaço, e eu
   tinha escrito que rodavam. Agora rodam todos, e passaram no Windows sem mudar uma linha do produto. No fim, a
   suíte inteira com o detector de corrida, sem falha.
@@ -225,7 +234,6 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   para fora é maior que o ganho.
 - **Nenhuma senha de serviço do AD no servidor:** quem pergunta pela conta é o próprio computador. Por isso o
   patchd mostra que a conta está bloqueada, mas não desbloqueia.
-- **Isolar da rede um computador suspeito** ficou só como ideia: sem teste real, pode cortar a máquina de vez.
 - **Bloquear a tela** não existe no macOS: não achei um jeito confiável.
 - Pedidos encerrados, anotações removidas e avisos vencidos seguem a retenção das execuções (400 dias).
 
@@ -279,27 +287,28 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #129 | Modo escuro no painel e na Central |
 | #130 | Impressoras: a do meu andar, com um clique |
 | #131 | Liberar espaço: o que ocupa o disco, na Central |
-| #132 | Isolar da rede um computador suspeito |
+| #133 | Isolar da rede um computador suspeito |
 | #133 | Iscas contra sequestro de arquivos |
-| #134 | Segundo fator no login do painel |
-| #135 | Senha do administrador local, uma por computador |
-| #136 | Pedido por telefone |
-| #137 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho |
-| #138 | Uma resposta para vários pedidos |
-| #139 | "No do colega funciona": comparar dois computadores |
-| #140 | Retorno combinado no pedido de ajuda |
-| #141 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes |
-| #142 | Administrador por tempo limitado, do pedido de ajuda |
-| #143 | O pedido mostra o que mudou no computador pouco antes |
-| #144 | "Como foi o atendimento?", na Central |
-| #145 | Depois de entrar, volta ao lugar; o texto não enviado não se perde |
-| #146 | Etiqueta com QR do computador |
-| #147 | As perguntas certas para cada assunto |
-| #148 | Passar pedidos para um colega |
-| #149 | `/pedido` no robô |
-| #150 | "Meu dia" no privado de quem atende |
-| #151 | Pen drives: por quais computadores passaram |
-| #152 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado; e este relatório |
+| #133 | Segundo fator no login do painel |
+| #133 | Senha do administrador local, uma por computador |
+| #133 | Pedido por telefone |
+| #133 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho |
+| #133 | Uma resposta para vários pedidos |
+| #133 | "No do colega funciona": comparar dois computadores |
+| #133 | Retorno combinado no pedido de ajuda |
+| #133 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes |
+| #133 | Administrador por tempo limitado, do pedido de ajuda |
+| #133 | O pedido mostra o que mudou no computador pouco antes |
+| #133 | "Como foi o atendimento?", na Central |
+| #133 | Depois de entrar, volta ao lugar; o texto não enviado não se perde |
+| #133 | Etiqueta com QR do computador |
+| #133 | As perguntas certas para cada assunto |
+| #133 | Passar pedidos para um colega |
+| #133 | `/pedido` no robô |
+| #133 | "Meu dia" no privado de quem atende |
+| #133 | Pen drives: por quais computadores passaram |
+| #133 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado |
+| #133 | Caça a defeitos: atualização, links, entradas aleatórias, corridas; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

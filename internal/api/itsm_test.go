@@ -65,7 +65,7 @@ func TestComOITSMDaInstituicao(t *testing.T) {
 	}
 	const novo = "/painel/atendimento/novo"
 	for _, u := range []string{"/painel/", "/painel/inventario", "/painel/maquinas/" + maqWin, "/painel/avisos", "/painel/atendimento/guias", "/painel/atendimento/impressoras", "/painel/ajuda"} {
-		if b := ver(u); strings.Contains(b, "Pedidos de ajuda") || strings.Contains(b, novo) || strings.Contains(b, `href="/painel/atendimento"`) {
+		if b := ver(u); strings.Contains(b, "Pedidos de ajuda") || strings.Contains(b, novo) || strings.Contains(b, `href="/painel/atendimento"`) || strings.Contains(b, "/painel/atendimento/numeros") {
 			t.Errorf("%s ainda leva à fila de pedidos", u)
 		}
 	}
