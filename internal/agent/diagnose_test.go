@@ -77,3 +77,19 @@ func TestRunQuickFixes(t *testing.T) {
 		t.Error("a correção de segurança adianta o check-in")
 	}
 }
+
+// O recado: vai à tela, e o resultado diz a quem; a tela sem ninguém é falha.
+func TestRunMessages(t *testing.T) {
+	a := &Agent{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	a.defaults()
+	a.Message = func(_ context.Context, p jobs.MessageParams) (string, error) {
+		if p.Text == "ninguém" {
+			return "", errors.New("ninguém com a sessão aberta")
+		}
+		return "ana", nil
+	}
+	out := a.runMessages(t.Context(), []acceptedMessage{{1, jobs.MessageParams{Text: "bom dia", By: "bia"}}, {2, jobs.MessageParams{Text: "ninguém", By: "bia"}}})
+	if len(out) != 2 || out[0].Result.Status != protocol.JobResultOK || out[0].Result.Detail != "na tela de ana" || out[1].Result.Status != protocol.JobResultFailed || out[1].ID != 2 {
+		t.Errorf("%+v", out)
+	}
+}

@@ -78,6 +78,8 @@ func typeLabel(t string) string {
 		return "remover programa"
 	case jobs.TypeDiagnose:
 		return "diagnóstico da máquina"
+	case jobs.TypeMessage:
+		return "recado na tela"
 	case jobs.TypeQuickFix:
 		return "correção rápida"
 	case "acesso_remoto": // o tipo do RustDesk, que saiu do patchd: só os jobs antigos do histórico
@@ -186,6 +188,8 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = "O diagnóstico não foi pedido: veja o motivo abaixo."
 	case get("erro") == "correcao":
 		b.Error = "A correção não foi pedida: " + get("motivo") + "."
+	case get("erro") == "recado":
+		b.Error = "O recado não foi mandado: " + get("motivo") + "."
 	case get("erro") == "remover":
 		b.Error = "A remoção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "sem-chave":

@@ -97,6 +97,8 @@ type Agent struct {
 	// Command roda o comando do terminal do administrador (docs/terminal.md). nil: o terminal
 	// está desligado nesta máquina (-no-terminal) e o job é recusado.
 	Command func(ctx context.Context, p jobs.CommandParams) (cmdexec.Result, error)
+	// Message mostra o recado da TI na tela e diz a quem (docs/mensagem.md); nil: recusa o job.
+	Message func(ctx context.Context, p jobs.MessageParams) (who string, err error)
 	// TerminalAsk (docs/terminal.md, "Pelo Telegram, com a permissão do usuário") mostra o
 	// pedido do suporte na tela de quem está logado e devolve quem respondeu e se permitiu.
 	// nil (fora do Windows, ou com o terminal desligado): o agente recusa o job
@@ -506,7 +508,8 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 
 	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
 	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
-	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 {
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runMessages(ctx, accepted.messages)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runQuickFixes(ctx, accepted.quickFixes)...)
 		if len(accepted.diagnoses) > 0 {
 			state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)

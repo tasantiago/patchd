@@ -175,6 +175,10 @@ type Store interface {
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
+	// "Avise quando ligar", do robô (telegram_ops.go).
+	WatchReturn(ctx context.Context, w store.TelegramReturnWatch) (bool, error)
+	ReturnWatches(ctx context.Context) ([]store.TelegramReturnWatch, error)
+	UnwatchReturn(ctx context.Context, machineID string, telegramID int64) error
 	// Anotações da máquina (timeline.go).
 	AddMachineNote(ctx context.Context, n store.MachineNote) (int64, bool, error)
 	MachineNotes(ctx context.Context, machineID string) ([]store.MachineNote, error)
@@ -520,6 +524,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.adminAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.adminAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))

@@ -11,6 +11,7 @@ import (
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/diagnose"
 	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
@@ -35,6 +36,9 @@ const (
 // tgNoteWanted: a ação espera um texto antes do código (o motivo, a resposta): o que é, o verbo
 // e os limites.
 func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
+	if act.Kind == tgMessageAct {
+		return "Recado (aparece na tela da máquina)", "pedir", jobs.MinMessage, jobs.MaxMessage, true
+	}
 	if act.Kind == tgMachineNote {
 		return "Anotação da máquina (só a TI lê)", "anotar", 1, store.MaxNote, true
 	}

@@ -248,6 +248,9 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 			fix := st.put(tgAction{Kind: tgFixMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "🔧 Correções rápidas", Data: "m:" + fix}})
 		}
+		if e.Online && slices.Contains(caps, protocol.CapabilityMessage) {
+			kb = append(kb, a.tgActionButton(e, "a:", tgMessageAct, "💬 Recado na tela", "Recado na tela de"))
+		}
 		if _, ok, err := a.store.Posture(ctx, e.ID); err == nil && ok {
 			sec := st.put(tgAction{Kind: tgSecurity, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "🛡 Segurança", Data: "m:" + sec}})
@@ -264,6 +267,11 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 		if why, err := a.tgTerminalRefusal(ctx, e.ID); err == nil && why == "" {
 			tok = st.put(tgAction{Kind: tgTermMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "Terminal (pede permissão ao usuário)", Data: "m:" + tok}})
+		}
+	}
+	if !e.Online {
+		if row := a.tgReturnButton(ctx, e, chat); row != nil {
+			kb = append(kb, row)
 		}
 	}
 	tok := st.put(tgAction{Kind: tgMachineNote, A: e.ID, Label: "Anotar em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)

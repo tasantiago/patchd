@@ -208,6 +208,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"padronizacao.salvar", "Padronização salva"},
 	{"pergunta.criar", "Pergunta ao parque feita"},
 	{"programa.remover", "Remoção de programa pedida"},
+	{"maquina.recado", "Recado na tela da máquina"},
 	{"maquina.anotacao", "Anotação da máquina"},
 	{"ajuda.pedir", "Pedido de ajuda pela Central"},
 	{"ajuda.encerrar", "Pedido de ajuda encerrado por quem pediu"},

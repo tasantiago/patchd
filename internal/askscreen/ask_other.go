@@ -17,3 +17,6 @@ func consoleUser(context.Context) (string, error) { return "", ErrNoUser }
 func uidOf(string) (string, error)                { return "", ErrNoUser }
 
 func sessionXauth(string) string { return "" }
+
+// Tell: neste sistema, o recado vai pelo WTSSendMessage (cmd/agent).
+func (a *Asker) Tell(context.Context, string, string) (string, error) { return "", ErrNoDialog }
