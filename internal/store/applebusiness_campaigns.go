@@ -40,7 +40,7 @@ func (p *Postgres) AppleCampaigns(ctx context.Context) ([]campaign.Campaign, err
 
 func (p *Postgres) CreateAppleCampaign(ctx context.Context, c campaign.Campaign, devices []ab.CampaignDevice) (int64, error) {
 	if c.Provider != "apple_business" || len(devices) == 0 || len(c.ProviderSpec) == 0 {
-		return 0, errors.New("campanha Apple inválida")
+		return 0, ab.UserError("campanha Apple inválida")
 	}
 	projection, err := p.Snapshot(ctx)
 	if err != nil {
@@ -134,7 +134,7 @@ func (p *Postgres) SaveAppleCampaignDevice(ctx context.Context, id int64, d ab.C
 
 func (p *Postgres) ChangeAppleCampaign(ctx context.Context, id int64, from, to, by string) error {
 	if to != campaign.StateRunning && to != campaign.StatePaused && to != campaign.StateCanceled && to != campaign.StateDone {
-		return errors.New("estado inválido")
+		return ab.UserError("estado inválido")
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {

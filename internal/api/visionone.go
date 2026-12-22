@@ -209,6 +209,15 @@ func visionOneFail(w http.ResponseWriter, r *http.Request, err error) {
 	visionOneBack(w, r, "erro=1&motivo="+url.QueryEscape(err.Error()))
 }
 
+// visionOneRefuse: a recusa volta para a tela com o motivo; a falha do banco vai para o log.
+func (a *api) visionOneRefuse(w http.ResponseWriter, r *http.Request, what string, err error) {
+	if errors.Is(err, visionone.ErrStorage) {
+		a.internalError(w, r, what, err)
+		return
+	}
+	visionOneFail(w, r, err)
+}
+
 // visionOneConfigAction: POST /painel/visionone/config (admin): ligar, região, intervalo e,
 // opcional, o token novo (campo de senha: vazio mantém o guardado; nunca volta para a tela).
 func (a *api) visionOneConfigAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
@@ -223,7 +232,7 @@ func (a *api) visionOneConfigAction(w http.ResponseWriter, r *http.Request, s pa
 	}
 	enabled, region, token := r.PostFormValue("ligada") == "1", r.PostFormValue("regiao"), r.PostFormValue("token")
 	if err := a.visionOne.Save(r.Context(), enabled, region, interval, token, s.Username); err != nil {
-		visionOneFail(w, r, err)
+		a.visionOneRefuse(w, r, "gravar a integração do Vision One", err)
 		return
 	}
 	detail := fmt.Sprintf("região %s, a cada %d hora(s), %s", region, interval, map[bool]string{true: "ligada", false: "desligada"}[enabled])
@@ -260,7 +269,7 @@ func (a *api) visionOneTestAction(w http.ResponseWriter, r *http.Request, s pane
 	err := a.visionOne.Test(ctx)
 	a.audit(r, s, "visionone.testar", "Trend Vision One", map[bool]string{true: "token aceito", false: "falhou"}[err == nil])
 	if err != nil {
-		visionOneFail(w, r, err)
+		a.visionOneRefuse(w, r, "testar o Vision One", err)
 		return
 	}
 	visionOneBack(w, r, "teste=1")
@@ -274,6 +283,10 @@ func (a *api) visionOneSyncAction(w http.ResponseWriter, r *http.Request, s pane
 		return
 	}
 	if err := db.RequestVisionOneSync(r.Context()); err != nil {
+		if !errors.Is(err, visionone.ErrNotConfigured) {
+			a.internalError(w, r, "pedir a sincronização do Vision One", err)
+			return
+		}
 		visionOneFail(w, r, err)
 		return
 	}

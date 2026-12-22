@@ -54,7 +54,7 @@ func (p *Postgres) ClearVisionOneToken(ctx context.Context, by string) error {
 func (p *Postgres) RequestVisionOneSync(ctx context.Context) error {
 	tag, err := p.pool.Exec(ctx, `UPDATE visionone_integration SET sync_requested_at = now() WHERE id = 1`)
 	if err == nil && tag.RowsAffected() == 0 {
-		return errors.New("integração Vision One ainda não configurada")
+		return visionone.ErrNotConfigured
 	}
 	return err
 }

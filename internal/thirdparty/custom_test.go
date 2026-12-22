@@ -98,6 +98,15 @@ func TestInstaladorProprioNaRegra(t *testing.T) {
 	if a.Shortcut == nil || a.Shortcut.Name != "IRPF 2026" || a.DesktopShortcut().App != "irpf-2026" {
 		t.Errorf("atalho: %+v", a.Shortcut)
 	}
+	// O motivo conta em caracteres, como o campo do painel: 300 letras com acento cabem.
+	com := in
+	com.UnsignedReason = strings.Repeat("é", 300)
+	if _, err := BuildCustom(com); err != nil {
+		t.Errorf("motivo de 300 caracteres com acento: %v", err)
+	}
+	if com.UnsignedReason += "é"; func() bool { _, err := BuildCustom(com); return err == nil }() {
+		t.Error("motivo de 301 caracteres aceito")
+	}
 	in.ID = "irpf-2026"
 	in.Name = "Imposto de Renda"
 	if b, err := BuildCustom(in); err != nil || b.ID != "irpf-2026" {

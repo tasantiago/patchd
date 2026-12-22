@@ -962,8 +962,8 @@ func (a *api) shieldFloorsAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	ver, err := db.SaveShieldPolicy(r.Context(), pol, "nomes dos andares", s.Username)
-	if err != nil {
-		shieldFail(w, r, "ranking", err)
+	if err != nil { // a política já foi conferida: só o banco falha aqui
+		a.internalError(w, r, "gravar os nomes dos andares", err)
 		return
 	}
 	a.shieldPolicyStale()
@@ -1269,8 +1269,8 @@ func (a *api) shieldPolicyAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	ver, err := db.SaveShieldPolicy(r.Context(), pol, note, s.Username)
-	if err != nil {
-		shieldFail(w, r, "politica", err)
+	if err != nil { // a política e a nota já foram conferidas: só o banco falha aqui
+		a.internalError(w, r, "gravar a política do Shield", err)
 		return
 	}
 	a.shieldPolicyStale()
@@ -1385,6 +1385,10 @@ func (a *api) shieldExceptionAction(w http.ResponseWriter, r *http.Request, s pa
 		return
 	}
 	id, found, err := db.ResolveMachine(r.Context(), prefix)
+	if err != nil && !errors.Is(err, store.ErrMachineAmbiguous) {
+		a.internalError(w, r, "procurar a máquina", err)
+		return
+	}
 	if err != nil {
 		shieldFail(w, r, "excecoes", errors.New("o começo do ID serve para mais de uma máquina: use o ID completo"))
 		return

@@ -248,7 +248,9 @@ func (p *Postgres) LinkDevice(ctx context.Context, device, machine, by string) e
 	}
 	var raw []byte
 	var old *string
-	if err = tx.QueryRow(ctx, `SELECT observation,machine_id FROM apple_business_devices WHERE id=$1 FOR UPDATE`, device).Scan(&raw, &old); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT observation,machine_id FROM apple_business_devices WHERE id=$1 FOR UPDATE`, device).Scan(&raw, &old); errors.Is(err, pgx.ErrNoRows) {
+		return ab.UserError("dispositivo não encontrado")
+	} else if err != nil {
 		return err
 	}
 	var d ab.Device
@@ -257,11 +259,13 @@ func (p *Postgres) LinkDevice(ctx context.Context, device, machine, by string) e
 	}
 	var family string
 	var collision bool
-	if err = tx.QueryRow(ctx, `SELECT coalesce(r.os_family,''),EXISTS(SELECT 1 FROM apple_business_devices d WHERE d.machine_id=m.id AND d.id<>$2) FROM machines m LEFT JOIN inventory_reports r ON r.id=m.current_inventory_id WHERE m.id=$1`, machine, device).Scan(&family, &collision); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT coalesce(r.os_family,''),EXISTS(SELECT 1 FROM apple_business_devices d WHERE d.machine_id=m.id AND d.id<>$2) FROM machines m LEFT JOIN inventory_reports r ON r.id=m.current_inventory_id WHERE m.id=$1`, machine, device).Scan(&family, &collision); errors.Is(err, pgx.ErrNoRows) {
+		return ab.UserError("equipamento não encontrado no PatchD: confira o ID completo")
+	} else if err != nil {
 		return err
 	}
 	if collision || d.IsMac() && family != "darwin" {
-		return errors.New("equipamento já associado ou com plataforma divergente")
+		return ab.UserError("equipamento já associado ou com plataforma divergente")
 	}
 	if old != nil && *old != machine {
 		var credential []byte
@@ -269,7 +273,7 @@ func (p *Postgres) LinkDevice(ctx context.Context, device, machine, by string) e
 			return err
 		}
 		if len(credential) > 0 {
-			return errors.New("o vínculo atual tem agente; confira as identidades antes de substituir")
+			return ab.UserError("o vínculo atual tem agente; confira as identidades antes de substituir")
 		}
 		// Keep the previous Apple-only history, outside the active fleet.
 		if _, err = tx.Exec(ctx, `UPDATE machines SET retired_at=coalesce(retired_at,now()) WHERE id=$1`, *old); err != nil {

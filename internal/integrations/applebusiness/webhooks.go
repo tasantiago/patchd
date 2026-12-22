@@ -60,7 +60,7 @@ func (s *Service) AcceptWebhook(ctx context.Context, raw []byte, signature strin
 		} `json:"data"`
 	}
 	if json.Unmarshal(raw, &body) != nil || !ValidID(body.Data.ID) || body.Data.Type != "webhookDeliveries" {
-		return errors.New("notificação Apple sem WebhookDelivery válido")
+		return userError("notificação Apple sem WebhookDelivery válido")
 	}
 	at := body.Data.Attributes.SentAt
 	if at == nil {

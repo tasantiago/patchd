@@ -572,7 +572,9 @@ func (a *api) appleCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="apple-inventario-compliance.csv"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_ = export.Table(w, []string{"id", "equipamento", "apple_id", "mdm_id", "serial", "nome", "modelo", "modelo_id", "plataforma", "mdm_ativo", "versao_instalada", "build_instalada", "minimo_institucional", "build_minima", "compliance_institucional", "motivos", "filevault", "firewall", "blueprints", "origem", "comunicacao_utc", "sincronizacao_utc"}, rows)
-	_ = a.apple.Repo.Audit(r.Context(), ab.Audit{By: s.Username, Operation: "export_inventory", Result: "exported"})
+	if err := a.apple.Repo.Audit(r.Context(), ab.Audit{By: s.Username, Operation: "export_inventory", Result: "exported"}); err != nil {
+		a.logger.Error("auditoria do Apple Business não gravada", "error", err, "request_id", RequestID(r.Context()))
+	}
 }
 
 type appleActionInput struct {
@@ -600,11 +602,13 @@ func (a *api) appleReadInput(w http.ResponseWriter, r *http.Request) (appleActio
 	var in appleActionInput
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		err := json.NewDecoder(r.Body).Decode(&in)
-		return in, err
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			return in, ab.UserError("Confira o formulário enviado.")
+		}
+		return in, nil
 	}
 	if err := r.ParseForm(); err != nil {
-		return in, errors.New("formulário inválido ou muito grande")
+		return in, ab.UserError("formulário inválido ou muito grande")
 	}
 	in.Until = r.FormValue("until")
 	in.ID, in.Name, in.Description, in.Metadata = r.FormValue("id"), r.FormValue("name"), r.FormValue("description"), r.FormValue("metadata")
@@ -641,17 +645,17 @@ func (a *api) appleReadInput(w http.ResponseWriter, r *http.Request) (appleActio
 	}
 	if raw := r.FormValue("spec"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &in.Spec); err != nil {
-			return in, errors.New("prévia inválida")
+			return in, ab.UserError("prévia inválida")
 		}
 	}
 	if r.PathValue("op") == "campaign_preview" && r.FormValue("spec") == "" {
 		start, e := time.ParseInLocation("2006-01-02T15:04", r.FormValue("starts_at"), a.panelLocation())
 		if e != nil {
-			return in, errors.New("início inválido")
+			return in, ab.UserError("início inválido")
 		}
 		deadline, e := time.ParseInLocation("2006-01-02T15:04", r.FormValue("deadline"), a.panelLocation())
 		if e != nil {
-			return in, errors.New("prazo inválido")
+			return in, ab.UserError("prazo inválido")
 		}
 		in.Spec = ab.CampaignSpec{Name: in.Name, BlueprintID: r.FormValue("blueprint_id"), MinimumVersion: r.FormValue("minimum_version"), MinimumBuild: r.FormValue("minimum_build"), StartsAt: start.UTC(), Deadline: deadline.UTC(), DeviceIDs: r.Form["device_id"], PilotIDs: r.Form["pilot_id"], ExceptionIDs: r.Form["exception_id"], BatchSize: intForm(r, "batch_size"), ObserveHours: intForm(r, "observe_hours")}
 		if err := a.appleResolveSelection(r, &in.Spec); err != nil {
@@ -682,11 +686,11 @@ func (a *api) appleResolveSelection(r *http.Request, spec *ab.CampaignSpec) erro
 		// same semantics as the existing campaign form.
 		sel, problem := selectionFrom(o, readScopeInput(r.Form))
 		if problem != "" {
-			return errors.New(problem)
+			return ab.UserError(problem)
 		}
 		scope, targets, problem := planScope(o, sel)
 		if problem != "" {
-			return errors.New(problem)
+			return ab.UserError(problem)
 		}
 		for _, t := range targets {
 			for _, d := range snapshot.Devices {
@@ -714,10 +718,6 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		return
 	}
 	in, err := a.appleReadInput(w, r)
-	if err != nil {
-		http.Error(w, "Confira o formulário enviado.", http.StatusBadRequest)
-		return
-	}
 	op := r.PathValue("op")
 	if !strings.HasPrefix(r.URL.Path, "/api/") {
 		q := r.URL.Query()
@@ -728,7 +728,12 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		r.URL.RawQuery = q.Encode()
 	}
 	var result any
-	switch op {
+	run := op
+	if err != nil {
+		run = ""
+	}
+	switch run {
+	case "": // o formulário não serve, e err diz por quê
 	case "save":
 		err = a.apple.SaveConfiguration(r.Context(), in.Configuration, []byte(in.PEM), []byte(in.WebhookSecret), s.Username)
 	case "disable":
@@ -828,12 +833,12 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 			}
 		}
 		if !found {
-			err = errors.New("campanha não encontrada")
+			err = ab.UserError("campanha não encontrada")
 		}
 	case "association_preview", "association_execute":
 		result, err = a.apple.Associate(r.Context(), in.ID, in.DeviceIDs, in.Mode, in.Hash, op == "association_execute", s.Username)
 	default:
-		err = errors.New("operação desconhecida")
+		err = ab.UserError("operação desconhecida")
 	}
 	if err != nil {
 		status := 400
@@ -842,6 +847,10 @@ func (a *api) appleDoAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		}
 		if errors.Is(err, ab.ErrReadOnly) || errors.Is(err, ab.ErrConflict) || errors.Is(err, ab.ErrBusy) {
 			status = 409
+		}
+		if !ab.Refused(err) { // o banco ou a rede: não é culpa do formulário
+			status = 500
+			a.logger.Error("operação do Apple Business falhou", "error", err, "op", op, "request_id", RequestID(r.Context()))
 		}
 		// Domain validation errors are safe; database/transport failures are not echoed.
 		message := ab.PublicMessage(err)

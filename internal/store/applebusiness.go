@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -587,8 +588,8 @@ func (p *Postgres) Audits(ctx context.Context, limit int) ([]ab.Audit, error) {
 }
 
 func (p *Postgres) AuthorizeBlueprint(ctx context.Context, id string, enabled bool, metadata, by string) error {
-	if len(metadata) > 4000 {
-		return errors.New("metadados devem ter até 4000 caracteres")
+	if utf8.RuneCountInString(metadata) > 4000 { // em caracteres, como o maxlength do formulário
+		return ab.UserError("metadados devem ter até 4000 caracteres")
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -600,7 +601,7 @@ func (p *Postgres) AuthorizeBlueprint(ctx context.Context, id string, enabled bo
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return errors.New("blueprint não encontrado")
+		return ab.UserError("Blueprint não encontrado")
 	}
 	if err = appleAudit(ctx, tx, ab.Audit{By: by, Operation: "authorize_blueprint", Target: id, Result: map[bool]string{true: "authorized", false: "read_only"}[enabled]}); err != nil {
 		return err
@@ -624,7 +625,7 @@ func (p *Postgres) HasPermission(ctx context.Context, user, permission string) (
 }
 func (p *Postgres) SetPermissions(ctx context.Context, user string, permissions []string, by string) error {
 	if user == "" || len(user) > 255 {
-		return errors.New("usuário inválido")
+		return ab.UserError("usuário inválido")
 	}
 	valid := map[string]bool{}
 	for _, p := range ab.Permissions {
@@ -633,7 +634,7 @@ func (p *Postgres) SetPermissions(ctx context.Context, user string, permissions 
 	seen := map[string]bool{}
 	for _, p := range permissions {
 		if !valid[p] || seen[p] {
-			return errors.New("permissão inválida ou repetida")
+			return ab.UserError("permissão inválida ou repetida")
 		}
 		seen[p] = true
 	}

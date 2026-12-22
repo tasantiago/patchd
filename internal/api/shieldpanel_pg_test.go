@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -141,6 +143,50 @@ func TestPainelDoShield(t *testing.T) {
 	// Exceção para máquina que não existe: recusada.
 	if loc := pagina(h, "POST", "/painel/shield/excecoes", sessaoAdmin, url.Values{"maquina": {"nao-existe"}, "criterio": {"so"}, "motivo": {"x"}, "dias": {"10"}}).Header().Get("Location"); !strings.Contains(loc, "erro=1") {
 		t.Fatalf("exceção sem máquina: %s", loc)
+	}
+	for _, id := range []string{"abc-1", "abc-2"} {
+		_, th := identity.NewSecret(identity.EnrollmentPrefix)
+		_, ch := identity.NewSecret(identity.CredentialPrefix)
+		if _, err := st.CreateEnrollmentToken(ctx, th, "t", agora.Add(time.Hour), 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Enroll(ctx, th, identity.NewMachine{ID: id, CredentialHash: ch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	excecao := func(ctx context.Context, maquina string) (int, string) {
+		f := url.Values{"maquina": {maquina}, "criterio": {string(shield.CritOS)}, "motivo": {"placa em troca"}, "dias": {"10"}}
+		req := httptest.NewRequest("POST", "http://patchd.exemplo/painel/shield/excecoes", strings.NewReader(f.Encode())).WithContext(ctx)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		loc, _ := url.QueryUnescape(w.Header().Get("Location"))
+		return w.Code, loc
+	}
+	if _, loc := excecao(ctx, "abc"); !strings.Contains(loc, "mais de uma máquina") {
+		t.Errorf("o começo de dois IDs: %s", loc)
+	}
+	// O banco falhando não é "serve para mais de uma máquina".
+	if code, loc := excecao(context.WithValue(ctx, chaveFalha{}, &falhaNaConsulta{alvoSQL: "SELECT id FROM machines WHERE id LIKE"}), "abc-1x"); code != http.StatusInternalServerError {
+		t.Errorf("o banco falhou na busca: %d %s", code, loc)
+	}
+	if _, loc := excecao(ctx, "abc-1"); !strings.Contains(loc, "excecao=1") {
+		t.Fatalf("exceção: %s", loc)
+	}
+	ex, err := st.ShieldExceptions(ctx, false, time.Now())
+	if err != nil || len(ex) != 1 || ex[0].MachineID != "abc-1" || ex[0].CreatedBy != "u-admin" {
+		t.Fatalf("%v %+v", err, ex)
+	}
+	revoga := func() string {
+		loc, _ := url.QueryUnescape(pagina(h, "POST", "/painel/shield/excecoes/"+strconv.FormatInt(ex[0].ID, 10)+"/revogar", sessaoAdmin, url.Values{}).Header().Get("Location"))
+		return loc
+	}
+	if loc := revoga(); !strings.Contains(loc, "revogada=1") {
+		t.Errorf("revogar: %s", loc)
+	}
+	if loc := revoga(); !strings.Contains(loc, "já estava revogada") {
+		t.Errorf("revogar de novo: %s", loc)
 	}
 
 	// Ajuste de XP: com motivo, uma vez por formulário; o CSV não deixa passar fórmula.

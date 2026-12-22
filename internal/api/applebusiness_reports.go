@@ -66,5 +66,7 @@ func (a *api) appleCampaignCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="apple-campanha-%d.csv"`, id))
 	w.Header().Set("Cache-Control", "no-store")
 	_ = export.Table(w, []string{"campanha_id", "campanha", "campanha_estado", "dispositivo", "equipamento", "nome", "serial", "estado", "motivo", "blueprints_origem", "blueprint_destino", "versao_desejada", "build_desejada", "versao_instalada", "build_instalada", "origem_evidencia", "evidencia_utc", "inicio_utc", "prazo_utc", "piloto", "fora_do_prazo"}, rows)
-	_ = a.apple.Repo.Audit(r.Context(), ab.Audit{By: s.Username, Operation: "export_campaign", CampaignID: id, Result: "exported"})
+	if err := a.apple.Repo.Audit(r.Context(), ab.Audit{By: s.Username, Operation: "export_campaign", CampaignID: id, Result: "exported"}); err != nil {
+		a.logger.Error("auditoria do Apple Business não gravada", "error", err, "request_id", RequestID(r.Context()))
+	}
 }
