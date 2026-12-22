@@ -48,6 +48,11 @@ func TestNumerosDoAtendimento(t *testing.T) {
 	if de, ate, n := s.Peak(); de != 9 || ate != 12 || n != 4 {
 		t.Errorf("pico: %d %d %d", de, ate, n)
 	}
+	// O pedido por telefone conta em tudo, menos na espera: quem atendeu a ligação já estava com ele.
+	tel := Summarize(append(list, Ticket{ID: 6, Category: "outro", State: protocol.HelpAttending, Level: 1, CreatedAt: base, AssignedAt: em(0), OpenedBy: "bia"}), evs, func(Ticket) string { return "" }, fuso)
+	if tel.N != 6 || tel.Phone != 1 || tel.Taken != 3 || tel.ToTake != s.ToTake {
+		t.Errorf("por telefone: %+v", tel)
+	}
 	vazio := Summarize(nil, nil, func(Ticket) string { return "" }, fuso)
 	if _, _, n := vazio.Peak(); n != 0 || vazio.N != 0 || vazio.ToTake != 0 || len(vazio.Categories) != 0 {
 		t.Errorf("vazio: %+v", vazio)

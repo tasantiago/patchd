@@ -106,7 +106,27 @@ A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, 
 ninguém assumiu, depois os que a pessoa respondeu, depois o resto; em cada grupo, o mais antigo na
 frente.
 
-### Pelo terminal
+## Quando a pessoa liga
+
+**Pedidos de ajuda › Pedido por telefone.** Digite um pedaço do nome de quem ligou ("maria conc"), o nome do
+computador, o IP ou o patrimônio da etiqueta. Aparecem a pessoa, o computador e o lugar, com quem está ligado
+agora na frente. **É este** abre o formulário:
+
+- O assunto, o que está acontecendo e o ramal. O diagnóstico do computador sai na hora, se você deixar marcado.
+- O pedido já nasce **com você**. Para outra pessoa atender, marque *Deixar na fila*.
+- Resolveu na ligação? Escreva em **O que foi feito**: o pedido já nasce resolvido, entra nos números e serve
+  de *Já resolvido assim* para o próximo.
+- Se aquele computador já tem pedido aberto, a página avisa: talvez seja o mesmo caso.
+- Computador novo, celular, impressora: **Abrir sem computador**.
+
+A pessoa acompanha pela Central, como se ela mesma tivesse pedido. Só quem aparece como usuário daquele
+computador entra com a conta; um nome digitado à mão não dá acesso ao pedido a ninguém.
+
+Funciona mesmo com a aba **Pedir ajuda** desligada. Nos números, os pedidos por telefone aparecem à parte e não
+entram no tempo até alguém assumir. A ficha do computador também tem **Abrir pedido**. Na trilha:
+`ajuda.telefone`.
+
+## Pelo terminal
 
 Em Linux sem ambiente gráfico, ou numa sessão remota, o pedido sai pela linha de comando, na sessão
 da pessoa (sem `sudo`: a conta de sistema não usa a Central):

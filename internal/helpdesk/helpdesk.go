@@ -29,7 +29,8 @@ type Ticket struct {
 	AssignedAt *time.Time // a primeira vez que alguém assumiu
 	ClosedAt   *time.Time
 	ClosedBy   string
-	Version    int // sobe a cada mudança; a gravação confere
+	Version    int    // sobe a cada mudança; a gravação confere
+	OpenedBy   string // quem da TI abriu por quem ligou; vazio: a própria pessoa
 }
 
 // Event é uma linha do histórico.
@@ -58,6 +59,7 @@ const (
 // Do sistema e de quem pediu.
 const (
 	Opened    = "aberto"
+	Phoned    = "aberto-telefone" // quem da TI abriu por quem ligou
 	Cancel    = "cancelado"
 	Diagnosis = "diagnostico"
 	Answer    = "pessoa"       // quem pediu respondeu
@@ -85,6 +87,8 @@ func Past(kind string) string {
 	switch kind {
 	case Opened:
 		return "pediu ajuda"
+	case Phoned:
+		return "abriu o pedido por telefone"
 	case Cancel:
 		return "encerrou: já resolveu"
 	case Diagnosis:

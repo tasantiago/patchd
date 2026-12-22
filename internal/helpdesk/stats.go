@@ -26,6 +26,7 @@ type StatRow struct {
 type Stats struct {
 	StatRow            // o total
 	Canceled, Open int // a pessoa encerrou; ainda abertos
+	Phone          int // abertos pela TI, por quem ligou: ficam fora dos tempos de espera
 	Taken          int // alguém assumiu
 	TakenInHour    int // e em até uma hora
 	ToTake         time.Duration
@@ -75,7 +76,9 @@ func Summarize(list []Ticket, evs []Event, place func(Ticket) string, loc *time.
 		case protocol.HelpOpen(t.State):
 			s.Open++
 		}
-		if t.AssignedAt != nil {
+		if t.OpenedBy != "" { // quem atendeu a ligação já estava com ele: não houve espera
+			s.Phone++
+		} else if t.AssignedAt != nil {
 			d := max(t.AssignedAt.Sub(t.CreatedAt), 0)
 			take = append(take, d)
 			if s.Taken++; d <= time.Hour {

@@ -122,7 +122,7 @@ func (a *api) helpNumbersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s := helpdesk.Summarize(list, evs, helpPlace(where), a.panelLocation())
 	v := helpNumbersView{pageBase: a.base(r, "Números do atendimento", "atendimento"), Days: days, S: s, Clipped: len(list) == helpNumbersMax, Take: "—", Resolve: "—",
-		InHour: helpdesk.Percent(s.TakenInHour, s.N), N1Pct: helpdesk.Percent(s.N-s.N2, s.N), BackPct: helpdesk.Percent(s.Returned, s.N),
+		InHour: helpdesk.Percent(s.TakenInHour, s.N-s.Phone), N1Pct: helpdesk.Percent(s.N-s.N2, s.N), BackPct: helpdesk.Percent(s.Returned, s.N),
 		CSVHref: "/painel/atendimento/numeros.csv?dias=" + strconv.Itoa(days), FixAsked: asked, FixAlone: alone}
 	for _, d := range helpNumbersPeriods {
 		label := fmt.Sprintf("%d dias", d)
@@ -202,7 +202,7 @@ func (a *api) helpNumbersCSV(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
 	admin := sess.Role == panel.RoleAdmin
 	place := helpPlace(where)
-	header := []string{"pedido", "aberto_utc", "assunto", "situacao", "nivel", "passou_pelo_n2", "nao_resolveu", "minutos_ate_assumir", "minutos_ate_encerrar", "computador", "lugar"}
+	header := []string{"pedido", "aberto_utc", "assunto", "situacao", "nivel", "passou_pelo_n2", "nao_resolveu", "minutos_ate_assumir", "minutos_ate_encerrar", "computador", "lugar", "por_telefone"}
 	if admin {
 		header = append(header, "encerrado_por")
 	}
@@ -215,7 +215,7 @@ func (a *api) helpNumbersCSV(w http.ResponseWriter, r *http.Request) {
 	rows := make([][]string, 0, len(list))
 	for _, t := range list {
 		row := []string{strconv.FormatInt(t.ID, 10), t.CreatedAt.UTC().Format("2006-01-02 15:04:05"), protocol.HelpCategoryLabel(t.Category), helpdesk.StateLabel(t.State), "N" + strconv.Itoa(t.Level),
-			yesNo(up[t.ID] || t.Level == 2), yesNo(back[t.ID]), minutes(t.CreatedAt, t.AssignedAt), minutes(t.CreatedAt, t.ClosedAt), where[t.MachineID].Name, place(t)}
+			yesNo(up[t.ID] || t.Level == 2), yesNo(back[t.ID]), minutes(t.CreatedAt, t.AssignedAt), minutes(t.CreatedAt, t.ClosedAt), where[t.MachineID].Name, place(t), yesNo(t.OpenedBy != "")}
 		if admin {
 			row = append(row, t.ClosedBy)
 		}
@@ -233,7 +233,7 @@ var _ = template.Must(pages.New("atendimento-numeros").Parse(`{{define "atendime
 <nav class="abas" aria-label="período">{{range .Periods}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{if .Clipped}}<p class="aviso atencao">Muitos pedidos no período: a conta é dos mais novos. Escolha um período menor.</p>{{end}}
 {{if .FixAsked}}<p class="aviso ok">Pela Central, as pessoas tentaram resolver sozinhas {{.FixAsked}} vez(es); em {{.FixAlone}}, não precisaram abrir pedido nas 24 horas seguintes.</p>{{end}}
-{{if .S.N}}<ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Pedidos</span><span class="kpi-val">{{.S.N}}</span>{{if .Before}}<span class="kpi-sub">{{.Before}}</span>{{end}}</span></li>
+{{if .S.N}}<ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Pedidos</span><span class="kpi-val">{{.S.N}}</span>{{if .Before}}<span class="kpi-sub">{{.Before}}</span>{{end}}{{if .S.Phone}}<span class="kpi-sub">{{.S.Phone}} por telefone</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Take}}</span><span class="kpi-sub">{{.InHour}}% dos pedidos em até uma hora</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Até resolver</span><span class="kpi-val">{{.Resolve}}</span><span class="kpi-sub">{{.S.Resolved}} resolvidos, {{.S.Open}} abertos{{if .S.Canceled}}, {{.S.Canceled}} encerrados pela pessoa{{end}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Ficaram no N1</span><span class="kpi-val">{{.N1Pct}}%</span><span class="kpi-sub">{{.S.Returned}} voltaram com “não resolveu” ({{.BackPct}}%)</span></span></li></ul>

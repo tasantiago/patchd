@@ -320,8 +320,9 @@ type helpRow struct {
 	Href, Machine, MachineHref, Person, Account, Place     string
 	Category, Text, State, StateLabel, Class, Assigned, By string
 	When, Wait                                             string
-	N2, Late, Answered                                     bool // Answered: a pessoa respondeu e espera
-	Suspicious                                             bool // possível golpe ou vírus
+	N2, Late, Answered                                     bool   // Answered: a pessoa respondeu e espera
+	Suspicious                                             bool   // possível golpe ou vírus
+	Phone                                                  string // quem da TI abriu, por quem ligou
 }
 
 type helpPageView struct {
@@ -366,7 +367,7 @@ func (a *api) helpRowOf(t helpdesk.Ticket, where map[string]equip) helpRow {
 	e, ok := where[t.MachineID]
 	r := helpRow{ID: t.ID, Href: fmt.Sprintf("/painel/atendimento/%d", t.ID), Machine: "—", Person: cmp.Or(t.Person, t.Account), Account: t.Account,
 		Category: protocol.HelpCategoryLabel(t.Category), Text: texto.Clip(strings.Join(strings.Fields(t.Text), " "), 160), State: t.State, StateLabel: helpdesk.StateLabel(t.State),
-		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2, Suspicious: t.Category == helpdesk.Suspicious,
+		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2, Suspicious: t.Category == helpdesk.Suspicious, Phone: t.OpenedBy,
 		Late: t.State == protocol.HelpNew && a.now().Sub(t.CreatedAt) > helpLate}
 	if t.MachineID != "" {
 		r.Machine, r.MachineHref = short(t.MachineID), machinePath(t.MachineID)
@@ -393,7 +394,7 @@ func (a *api) equipByID(ctx context.Context) (map[string]equip, error) {
 func helpMedian(list []helpdesk.Ticket) (time.Duration, bool) {
 	var d []time.Duration
 	for _, t := range list {
-		if t.AssignedAt != nil {
+		if t.AssignedAt != nil && t.OpenedBy == "" { // na ligação, não houve espera
 			d = append(d, t.AssignedAt.Sub(t.CreatedAt))
 		}
 	}
@@ -872,7 +873,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
 {{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
-<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/impressoras">Impressoras</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
+<p class="acoes">{{if .Support}}<a class="btn" href="/painel/atendimento/novo">Pedido por telefone</a> {{end}}<a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/impressoras">Impressoras</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>
@@ -892,7 +893,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 
 var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .}}
 <h1>Pedido nº {{.T.ID}} <span class="muted">· {{.T.Category}}</span></h1>
-<p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
+<p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .T.Phone}}, por telefone, com {{.T.Phone}}{{end}}{{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
 {{template "quedas" .Outages}}
 <div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p>
 {{if .Photos}}{{if .Support}}<ul class="fotos">{{range .Photos}}<li><a href="{{.Href}}"><img src="{{.Href}}" width="{{.W}}" height="{{.H}}" alt="Foto da tela mandada {{.When}}" loading="lazy"></a><small class="muted">foto da tela · {{.When}}</small></li>{{end}}</ul>{{else}}<p class="muted">{{len .Photos}} foto(s) da tela, só para quem atende.</p>{{end}}{{end}}</div>
