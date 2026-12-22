@@ -38,9 +38,9 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas`). Vazio, no Telegram: pedidos,
-   campanhas, fontes, **ações sensíveis**, **alertas de desempenho**, **computadores menos protegidos** e **programas não autorizados** (o canal é da equipe que
-   atende; no e-mail, o padrão continua sem os quatro últimos).
+   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda`). Vazio, no Telegram: pedidos,
+   campanhas, fontes, **ações sensíveis**, **alertas de desempenho**, **computadores menos protegidos**, **programas não autorizados** e **pedidos de ajuda** (o canal é da equipe que
+   atende; no e-mail, o padrão continua sem os cinco últimos).
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
@@ -56,6 +56,9 @@ saída é `api.telegram.org:443`.
    - **Programas não autorizados** (`programas`): um programa da lista de Inventário › Não
      autorizados apareceu num computador. Veja
      [programas-nao-autorizados.md](programas-nao-autorizados.md).
+   - **Pedidos de ajuda** (`ajuda`): em até um minuto, com o assunto, a pessoa, o computador, o
+     começo do texto e o botão **Abrir e assumir**, que mostra o pedido na conversa privada. Veja
+     [pedir-ajuda.md](pedir-ajuda.md).
 5. **Resumo das pendências** (`PATCHD_TELEGRAM_RESUMO`, Configuração › Parâmetros › Telegram):
    os horários (`HH:MM`, no fuso do painel, separados por vírgula; padrão `08:00`) em que o
    canal recebe a lista de **tudo** que espera aprovação (correções de qualquer gravidade,
@@ -112,6 +115,7 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
 /seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)
 /ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell

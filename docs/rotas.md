@@ -29,7 +29,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (19)
+## Agente (21)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -45,6 +45,8 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/releases/{version}/{file}` |
 | POST | `/api/v1/agent/scan` |
 | POST | `/api/v1/agent/selfservice/catalog` |
+| POST | `/api/v1/agent/selfservice/help/close` |
+| POST | `/api/v1/agent/selfservice/help` |
 | GET | `/api/v1/agent/selfservice/logo` |
 | POST | `/api/v1/agent/selfservice/request` |
 | POST | `/api/v1/agent/selfservice/suggest` |
@@ -55,7 +57,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (45)
+## Sessão (página) (47)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -69,6 +71,8 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/apple.csv` |
 | GET | `/painel/apple/campanhas/{id}/relatorio.csv` |
 | GET | `/painel/apple` |
+| GET | `/painel/atendimento/{id}` |
+| GET | `/painel/atendimento` |
 | GET | `/painel/autoatendimento` |
 | GET | `/painel/buscar` |
 | GET | `/painel/campanhas/{id}/resultado.csv` |
@@ -149,7 +153,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (115)
+## Admin (ação) (116)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -158,6 +162,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/alertas/lote` |
 | POST | `/painel/alertas/{id}/reconhecer` |
 | POST | `/painel/aposentadas/excluir` |
+| POST | `/painel/atendimento/{id}/acao` |
 | POST | `/painel/autoatendimento/pedidos/{id}/aprovar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/recusar` |
 | POST | `/painel/autoatendimento/sugestoes/{id}/responder` |

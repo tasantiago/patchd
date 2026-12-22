@@ -284,6 +284,20 @@ func (c *Client) SelfServiceSuggest(ctx context.Context, sug protocol.SelfServic
 	return out, err
 }
 
+// SelfServiceHelp manda o pedido de ajuda do usuário.
+func (c *Client) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceHelpPath, h, &out)
+	return out, err
+}
+
+// SelfServiceHelpClose encerra o pedido de ajuda do próprio usuário.
+func (c *Client) SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceHelpClosePath, h, &out)
+	return out, err
+}
+
 // SelfServiceLogo baixa o logotipo do painel (Aula 19.1b), até limit bytes. Quem chama confere
 // o SHA-256 e a imagem.
 func (c *Client) SelfServiceLogo(ctx context.Context, limit int64) ([]byte, error) {

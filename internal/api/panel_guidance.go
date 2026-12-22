@@ -45,6 +45,9 @@ var panelGuides = []panelGuide{
 	{ID: "dispositivos", Title: "Encontrar computadores desprotegidos", Summary: "Disco sem cifra, firewall desligado, antivírus parado, administrador a mais.", Keywords: "seguranca bitlocker firewall antivirus administrador local rdp smb postura",
 		Steps: []string{"Abra Proteção › Segurança dos dispositivos. A tabela diz, por conferência, quantos computadores estão expostos; clique no número para ver quais.", "Abra o computador: a aba Segurança mostra o risco e como corrigir cada item. Sem informação não quer dizer em ordem.", "Em Parâmetros, um administrador informa quem pode ser administrador local e quais conferências não valem para a instituição. O quadro das que pioraram mostra o que mudou na semana."},
 		Links: []guideLink{{"Ver segurança dos dispositivos", "/painel/seguranca"}}},
+	{ID: "atendimento", Title: "Atender um pedido de ajuda", Summary: "Quem usa o computador pede pela Central; o pedido chega com a máquina e o diagnóstico.", Keywords: "chamado ticket suporte n1 n2 atendimento ajuda usuario responder resolver encaminhar",
+		Steps: []string{"Abra Pedidos de ajuda. Os que ninguém assumiu vêm primeiro, do mais antigo para o mais novo. Assuma para a equipe saber que é seu.", "O pedido mostra o computador como está agora e o diagnóstico feito na hora. Daí você abre as correções, a segurança e os programas da máquina.", "Responder e Resolver aparecem para a pessoa na Central. Anotar e Encaminhar ao N2 ficam só com a TI: escreva o que já foi feito. Os pedidos pela Central ligam em Configuração › Parâmetros › Atendimento."},
+		Links: []guideLink{{"Ver pedidos de ajuda", "/painel/atendimento"}}},
 	{ID: "nao-autorizados", Title: "Achar programas não autorizados", Summary: "Acesso remoto de fora, torrent, ativador: quem tem, e aviso quando aparece.", Keywords: "programa proibido anydesk teamviewer torrent ativador vpn lista bloqueio software",
 		Steps: []string{"Abra Computadores › Inventário e programas › Não autorizados. Um administrador monta a lista: por grupo de sugestões ou digitando o programa; a prévia mostra o que cada nome pega.", "Quando um programa da lista aparece num computador, o canal avisa e a aba Software do computador mostra o motivo.", "Na página do programa, o administrador remove, ou autoriza naquele computador. Nada é removido sozinho."},
 		Links: []guideLink{{"Ver programas não autorizados", "/painel/inventario/nao-autorizados"}}},
@@ -93,7 +96,7 @@ var panelGuides = []panelGuide{
 }
 
 func (b pageBase) PageGuide() *panelGuide {
-	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "alertas": "alertas", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
+	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "alertas": "alertas", "atendimento": "atendimento", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		id = "ferramentas"
 	}

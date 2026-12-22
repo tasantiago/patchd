@@ -183,6 +183,12 @@ func tgKindLabel(kind string) string {
 		return "ações sensíveis"
 	case "desempenho":
 		return "alertas de desempenho"
+	case "dispositivos":
+		return "computadores menos protegidos"
+	case "programas":
+		return "programas não autorizados"
+	case "ajuda":
+		return "pedidos de ajuda (com o botão)"
 	}
 	return kind
 }

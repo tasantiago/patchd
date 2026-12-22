@@ -42,6 +42,9 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 	if err := a.markNewer(r.Context(), id, &cat); err != nil {
 		a.logger.Warn("autoatendimento: versões novas não conferidas", "machine_id", id, "error", err)
 	}
+	if cat.Help, err = a.helpCatalog(r.Context(), id, u.Account); err != nil { // a loja vale sem ela
+		a.logger.Warn("pedidos de ajuda: não deu para ler", "machine_id", id, "error", err)
+	}
 	cat.Brand = a.brandName() // Aula 19.1b: a Central com o nome e o logotipo do painel
 	cat.AppName = a.appName() // Aula 20.10
 	if l := a.panelLogo(r.Context()); l != nil {
