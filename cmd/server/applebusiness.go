@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/config"
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 	"github.com/tasantiago/patchd/internal/machinebox"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -57,8 +58,8 @@ func appleBusinessOptions(ctx context.Context, pg *store.Postgres, look config.L
 		}
 	}
 	svc := ab.NewService(pg, master)
-	go svc.Run(ctx, logger)
-	go appleBusinessCatalogLoop(ctx, pg, logger)
+	safego.Loop(ctx, logger, "Apple Business", func(ctx context.Context) { svc.Run(ctx, logger) })
+	safego.Loop(ctx, logger, "catálogo da Apple", func(ctx context.Context) { appleBusinessCatalogLoop(ctx, pg, logger) })
 	return []api.Option{api.WithAppleBusiness(svc)}
 }
 

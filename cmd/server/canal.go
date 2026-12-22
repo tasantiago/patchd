@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/canal"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -24,7 +25,7 @@ func startChannel(ctx context.Context, logger *slog.Logger, pg *store.Postgres, 
 		<-ctx.Done()
 		hub.Close() // o Shutdown do HTTP não espera as esperas de 45 s
 	}()
-	go func() {
+	safego.Loop(ctx, logger, "canal: jobs novos", func(ctx context.Context) {
 		wait := listenBackoff
 		for ctx.Err() == nil {
 			ready := func() { wait = listenBackoff; logger.Info("canal em tempo real: escutando os jobs novos no banco") }
@@ -40,8 +41,8 @@ func startChannel(ctx context.Context, logger *slog.Logger, pg *store.Postgres, 
 			}
 			wait = min(2*wait, listenMaxWait)
 		}
-	}()
-	go func() {
+	})
+	safego.Loop(ctx, logger, "canal: jobs agendados", func(ctx context.Context) {
 		last := time.Now()
 		t := time.NewTicker(dueEvery)
 		defer t.Stop()
@@ -63,5 +64,5 @@ func startChannel(ctx context.Context, logger *slog.Logger, pg *store.Postgres, 
 				}
 			}
 		}
-	}()
+	})
 }

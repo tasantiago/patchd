@@ -13,6 +13,7 @@ import (
 	"github.com/tasantiago/patchd/internal/biospw"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -299,13 +300,13 @@ func (a *api) mailReveal(s panel.Session, id, name string, gid int64, reason str
 	body := fmt.Sprintf("%s revelou a senha de administrador da BIOS da máquina %s (%s), guarda #%d, em %s UTC.\n\nMotivo: %s\n\n"+
 		"Se não foi combinado, troque a senha desta máquina e confira a trilha de auditoria (bios.senha.revelar).\n",
 		s.Username, name, id, gid, at.Format("02/01/2006 15:04"), reason)
-	go func() {
+	safego.Go(a.logger, "aviso por e-mail", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := n.Send(ctx, subject, body); err != nil {
 			a.logger.Error("aviso de senha da BIOS revelada não saiu", "machine_id", id, "guarda", gid, "error", err)
 		}
-	}()
+	})
 	return true
 }
 

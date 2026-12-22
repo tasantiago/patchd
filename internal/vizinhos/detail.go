@@ -20,6 +20,7 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 // O detalhe dos vizinhos (docs/vizinhos.md, "O que é cada vizinho"): só com o servidor pedindo
@@ -68,7 +69,8 @@ func (w *Watcher) describe(ctx context.Context, ip netip.Addr, open []int) *prot
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				got := w.Banner(ctx, ip, p)
+				var got map[string]string
+				safego.Do(nil, "cumprimento de "+ip.String(), func() { got = w.Banner(ctx, ip, p) })
 				mu.Lock()
 				defer mu.Unlock()
 				for k, v := range got {

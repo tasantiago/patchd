@@ -13,6 +13,7 @@ import (
 	"github.com/tasantiago/patchd/internal/cmdexec"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 // maxClockSkew: diferença de relógio a partir da qual o agente avisa no log.
@@ -277,12 +278,12 @@ func (a *Agent) Run(ctx context.Context) error {
 		"interval", a.every().String(), "scan_every", a.ScanEvery.String())
 
 	if a.Watch != nil {
-		go a.watchLoop(ctx)
+		safego.Loop(ctx, a.Logger, "vigia do estado", a.watchLoop)
 	}
 	if a.ProgramOpen != nil || a.InCall != nil {
-		go a.blockedLoop(ctx)
+		safego.Loop(ctx, a.Logger, "jobs adiados", a.blockedLoop)
 	}
-	go a.channelLoop(ctx) // espera até o check-in dizer que o servidor tem o canal
+	safego.Loop(ctx, a.Logger, "canal em tempo real", a.channelLoop) // espera até o check-in dizer que o servidor tem o canal
 	failures := 0
 	var last time.Time
 	for {

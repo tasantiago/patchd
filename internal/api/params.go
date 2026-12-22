@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/tpinstall"
@@ -443,13 +444,13 @@ func (a *api) paramsChanged(s panel.Session, lines []string) {
 	if a.publicURL != "" {
 		body += "\n\nPainel: " + strings.TrimRight(a.publicURL, "/") + "/painel/configuracao?aba=parametros"
 	}
-	go func() {
+	safego.Go(a.logger, "aviso por e-mail", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		if err := n.Send(ctx, "Parâmetros alterados", body); err != nil {
 			a.logger.Warn("aviso de parâmetros alterados não enviado", "error", err)
 		}
-	}()
+	})
 }
 
 // renderParams: a aba de novo, com o que foi digitado e os problemas (nada foi gravado).

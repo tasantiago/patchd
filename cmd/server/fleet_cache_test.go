@@ -175,3 +175,43 @@ func TestAvaliacoesPeloTamanhoDoPool(t *testing.T) {
 		}
 	}
 }
+
+// estoura: os dados de uma máquina que causam um pânico na avaliação.
+type estoura struct{ *bancoFrota }
+
+func (e *estoura) LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error) {
+	if id == "m2" {
+		panic("inventário fabricado")
+	}
+	return e.bancoFrota.LatestInventory(ctx, id)
+}
+
+// O que uma máquina manda não derruba o servidor nem esconde as outras: antes, o pânico saía numa
+// goroutine e encerrava o processo.
+func TestUmaMaquinaNaoDerrubaAAvaliacao(t *testing.T) {
+	agora := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	inv := protocol.InventoryReport{SchemaVersion: 1, CollectedAt: agora, OS: protocol.OSInfo{ID: "ubuntu", Name: "Ubuntu", Version: "26.04"}}
+	b := &estoura{&bancoFrota{bancoComplianceFalso: &bancoComplianceFalso{
+		inv: map[string]protocol.InventoryReport{"m1": inv, "m3": inv}, situacao: map[string]store.CatalogSourceStatus{}}}}
+	for _, id := range []string{"m1", "m2", "m3"} {
+		b.maquinas = append(b.maquinas, protocol.MachineSummary{ID: id, LastSeenAt: agora, InventoryHash: "h-" + id})
+	}
+	var log strings.Builder
+	s := newComplianceService(b, slog.New(slog.NewTextHandler(&log, nil)))
+	s.now = func() time.Time { return agora }
+	f, err := s.Fleet(context.Background())
+	if err != nil || len(f.Machines) != 3 {
+		t.Fatalf("%d máquinas, %v", len(f.Machines), err)
+	}
+	for _, m := range f.Machines {
+		if m.State == "" || m.MachineID == "m2" && m.State != "desconhecido" {
+			t.Errorf("%s: %q", m.MachineID, m.State)
+		}
+	}
+	if !strings.Contains(log.String(), "causaram um pânico") || !strings.Contains(log.String(), "machine_id=m2") {
+		t.Errorf("sem o rastro no log:\n%s", log.String())
+	}
+	if _, _, err := s.Detail(context.Background(), "m2"); err == nil {
+		t.Log("a página da própria máquina abriu")
+	}
+}

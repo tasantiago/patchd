@@ -7,6 +7,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -34,7 +35,7 @@ func startServerHealth(ctx context.Context, logger *slog.Logger, st api.Store, c
 		keeper = pg
 	}
 	m := srvhealth.New(keeper, paths, logger)
-	go m.Run(ctx)
+	safego.Loop(ctx, logger, "saúde do servidor", m.Run)
 	return m
 }
 

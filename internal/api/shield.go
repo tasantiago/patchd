@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/shield"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/version"
@@ -863,7 +864,7 @@ func shieldCommitAll(ctx context.Context, db shieldStore, list []store.ShieldCom
 		go func() {
 			defer wg.Done()
 			for c := range work {
-				if _, err := db.CommitShield(ctx, c); err != nil {
+				if err := safego.Try(func() error { _, err := db.CommitShield(ctx, c); return err }); err != nil {
 					errs <- err
 					cancel()
 					return

@@ -538,6 +538,7 @@ func shortDetail(d string) string {
 
 // SecurityActions: as ações da auditoria que geram o aviso de segurança, com o nome no e-mail.
 var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da auditoria e rótulos, não credenciais
+	"login.ataque":            "muitas senhas erradas no painel, vindas do mesmo endereço em 15 minutos: alguém pode estar tentando adivinhar",
 	"login.codigo_bloqueado":  "alguém acertou a senha desta conta e errou o código do autenticador várias vezes: a senha pode ter vazado, troque-a",
 	"login.codigo_reserva":    "login no painel com um código de reserva (sem o autenticador)",
 	"fator.cadastrar":         "segundo fator cadastrado numa conta do painel (se não foi a própria pessoa, a senha dela vazou)",

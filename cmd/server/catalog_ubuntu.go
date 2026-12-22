@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/catalog/osv"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 // ubuntuSource e ubuntuStore são o que a sincronização do Ubuntu usa; os testes passam
@@ -112,7 +113,8 @@ func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, wo
 		go func() {
 			defer wg.Done()
 			for e := range jobs {
-				r, err := src.Record(ctx, e.ID)
+				var r osv.Record
+				err := safego.Try(func() (err error) { r, err = src.Record(ctx, e.ID); return err })
 				if err != nil {
 					report(e, false, err)
 					continue

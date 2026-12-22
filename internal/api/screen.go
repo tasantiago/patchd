@@ -614,7 +614,7 @@ func (a *api) screenAgent(w http.ResponseWriter, r *http.Request, machineID stri
 		sw, sh, ok1 := protocol.ParseScreenSize(r.Header.Get(protocol.ScreenHeaderSize))
 		fw, fh, ok2 := protocol.ParseScreenSize(r.Header.Get(protocol.ScreenHeaderFrame))
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
-		if !ok1 || !ok2 || err != nil || cfg.Width != fw || cfg.Height != fh || state != protocol.ScreenStateActive {
+		if !ok1 || !ok2 || err != nil || cfg.Width != fw || cfg.Height != fh || fw*fh > protocol.MaxScreenPixels || state != protocol.ScreenStateActive {
 			a.logger.Warn("tela remota: quadro recusado", "machine_id", machineID, "error", err)
 			http.Error(w, "quadro inválido (JPEG com o tamanho informado)", http.StatusBadRequest)
 			return

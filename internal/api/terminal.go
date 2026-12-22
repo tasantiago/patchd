@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -373,13 +374,13 @@ func (a *api) mailTerminal(ctx context.Context, s panel.Session, id, reason stri
 		"Os comandos e as saídas ficam em Administração › Auditoria › Terminal. Se não foi combinado, confira a trilha (terminal.abrir, terminal.comando).\n",
 		s.Username, name, id, at.Format("02/01/2006 15:04"), reason)
 	// #nosec G118 -- bounded audit notification must finish even after the HTTP request ends
-	go func() {
+	safego.Go(a.logger, "aviso por e-mail", func() {
 		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := n.Send(c, subject, body); err != nil {
 			a.logger.Error("aviso de terminal aberto não saiu", "machine_id", id, "error", err)
 		}
-	}()
+	})
 }
 
 // terminalFlash: o aviso da volta de um pedido do terminal.

@@ -39,6 +39,11 @@ const (
 // MaxScreenFrame: o maior quadro aceito (bytes).
 const MaxScreenFrame = 2 << 20
 
+// MaxScreenPixels: o maior quadro aceito (largura × altura). O agente manda até 1920 de largura; o
+// tamanho em bytes não basta, porque um JPEG de uma cor só tem 16.384 × 16.384 em 1 MB e, aberto,
+// ocupa mais de 1 GB de memória do servidor.
+const MaxScreenPixels = 16 << 20
+
 // MaxScreenText: o maior texto de uma vez (caracteres).
 const MaxScreenText = 500
 

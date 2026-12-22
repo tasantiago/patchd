@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/httpx"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 // Estados de um arquivo.
@@ -276,7 +277,7 @@ func (c *Cache) Ready(key string) (Meta, bool) {
 func (c *Cache) fetch(u *url.URL, key string) {
 	c.slots <- struct{}{}
 	defer func() { <-c.slots }()
-	err := c.download(u, key)
+	err := safego.Try(func() error { return c.download(u, key) })
 	c.mu.Lock()
 	delete(c.running, key)
 	if err != nil {

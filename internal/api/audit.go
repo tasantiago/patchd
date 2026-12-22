@@ -33,6 +33,19 @@ func (a *api) auditAs(r *http.Request, user, source, action, target, detail stri
 	a.record(r.Context(), e)
 }
 
+// auditRefusal guarda a recusa de quem ainda não entrou. Cada uma é uma linha no banco, e sem senha
+// nenhuma dá para mandar milhares por segundo: passou de refusalsAudited por endereço, o resto fica
+// só no log do servidor, e a última linha diz isso.
+func (a *api) auditRefusal(r *http.Request, user, source, action, detail string) {
+	switch a.limiter.take(a.now(), quota{"aud\x00" + limitAddr(remoteIP(r)), refusalsAudited}) {
+	case 0:
+		return
+	case refusalsAudited:
+		detail += " (as próximas recusas deste endereço, por 15 minutos, ficam só no log do servidor)"
+	}
+	a.auditAs(r, user, source, action, "", detail)
+}
+
 // auditTelegram registra uma ação feita pelo robô do Telegram (docs/telegram.md), em nome da
 // conta do painel vinculada. Remote diz de onde veio: "telegram".
 func (a *api) auditTelegram(ctx context.Context, user, source, action, target, detail string) {
@@ -57,6 +70,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"login.ok", "Login"},
 	{"login.recusado", "Login recusado"},
 	{"login.bloqueado", "Login bloqueado (tentativas)"},
+	{"login.ataque", "Muitas senhas erradas do mesmo endereço"},
 	{"login.codigo_recusado", "Senha certa, código do autenticador errado"},
 	{"login.codigo_bloqueado", "Senha certa, códigos errados demais: travado por 15 minutos"},
 	{"login.codigo_reserva", "Login com código de reserva"},

@@ -26,6 +26,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/agent"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/ui"
 )
 
@@ -351,7 +352,10 @@ func (s *Server) HandleConn(ctx context.Context, c Conn) {
 	default:
 		select {
 		case s.sem <- struct{}{}:
-			resp = s.identified(ctx, c, req)
+			// Quem está do outro lado é um usuário comum: um pedido que causasse um pânico não pode derrubar o
+			// serviço (SYSTEM) nem ficar com a vaga.
+			resp = fail(CodeUnavailable, "o agente não conseguiu atender; tente de novo em instantes")
+			safego.Do(s.Logger, "pedido da Central", func() { resp = s.identified(ctx, c, req) })
 			<-s.sem
 		default:
 			resp = fail(CodeBusy, "o agente está atendendo outros pedidos; tente de novo em instantes")

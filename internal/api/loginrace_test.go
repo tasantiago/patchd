@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 var reDemais = regexp.MustCompile(`Códigos errados demais`)
@@ -99,5 +101,38 @@ func TestSegundoFatorRajadaNaoFuraOLimite(t *testing.T) {
 	}
 	if w := l.codigo(bilhete, certo, "198.51.100.2"); sessaoDe(w) != nil {
 		t.Error("o código certo entrou depois da trava")
+	}
+}
+
+// Sem senha nenhuma, dá para mandar recusas o quanto se queira: elas não podem encher o banco.
+func TestRecusasNaoEnchemAAuditoria(t *testing.T) {
+	h, st, _ := ambientePainel(t)
+	for i := range 300 {
+		entra(h, fmt.Sprintf("pessoa%d", i), "senha errada e longa", "198.51.100.20")
+	}
+	ev, err := st.AuditEvents(t.Context(), store.AuditFilter{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, aviso := 0, 0
+	for _, e := range ev {
+		if e.Remote == "198.51.100.20" {
+			n++
+			if strings.Contains(e.Detail, "ficam só no log") {
+				aviso++
+			}
+		}
+	}
+	if ataque, _ := st.AuditEvents(t.Context(), store.AuditFilter{Action: "login.ataque"}); len(ataque) != 1 || ataque[0].Target != "198.51.100.20" {
+		t.Errorf("o ataque vira um evento só: %+v", ataque)
+	}
+	n-- // o do ataque não conta no limite
+	if n != 40 || aviso != 1 {
+		t.Errorf("%d linhas na auditoria, %d com o aviso; quero 40 e 1", n, aviso)
+	}
+	// Outro endereço continua com o próprio rastro.
+	entra(h, "thyago", "senha errada e longa", "198.51.100.21")
+	if ev, _ = st.AuditEvents(t.Context(), store.AuditFilter{Limit: 1}); len(ev) != 1 || ev[0].Remote != "198.51.100.21" {
+		t.Errorf("o outro endereço ficou sem rastro: %+v", ev)
 	}
 }

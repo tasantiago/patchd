@@ -33,6 +33,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/repocache"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
@@ -241,7 +242,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		logger.Error("parâmetros da tela", "error", err)
 		return exitRuntime
 	}
-	go params.Loop(ctx, settingsRefresh)
+	safego.Loop(ctx, logger, "parâmetros", func(ctx context.Context) { params.Loop(ctx, settingsRefresh) })
 	var apiOpts []api.Option
 	apiOpts = append(apiOpts, api.WithSettings(params))
 	if t, _ := look("PATCHD_PANEL_TITLE"); t != "" {
@@ -303,7 +304,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		logger.Info("login pelo RHBK ligado (código de autorização com PKCE; perfil pelo claim de grupos)",
 			"issuer", oidcCfg.Issuer, "client_id", oidcCfg.ClientID, "claim", oidcCfg.RolesClaim,
 			"papeis_admin", len(must(oidcCfg.Roles())), "papeis_leitura", len(second(oidcCfg.Roles())), "retorno", oidcCfg.RedirectURL)
-		go checkOIDC(ctx, logger, prov)
+		safego.Go(logger, "conferência do RHBK", func() { checkOIDC(ctx, logger, prov) })
 	}
 	checkPanelUsers(ctx, logger, st, adOn)
 	// Jobs pelo painel (Aula 8.2): com a chave de jobs, o servidor assina os jobs que o
@@ -380,7 +381,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// Avisos automáticos (Aula 18.6): só com o PostgreSQL (as chaves mandadas ficam nele). O
 	// laço roda sempre e pula a passada enquanto as notificações estiverem desligadas.
 	if pg, ok := st.(*store.Postgres); ok {
-		go notifyLoop(ctx, logger, pg, live, &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[0]})
+		watcher := &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[0]}
+		safego.Loop(ctx, logger, "avisos por e-mail", func(ctx context.Context) { notifyLoop(ctx, logger, pg, live, watcher) })
 	}
 	// O Telegram (docs/telegram.md): os mesmos avisos no canal da equipe, com as chaves
 	// próprias (um canal fora do ar não dá o aviso por mandado no outro).
@@ -398,9 +400,13 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	// O robô de aprovação (docs/telegram.md): também só com o PostgreSQL (a trava e os vínculos).
 	var tgServe func(run func(context.Context) error)
 	if pg, ok := st.(*store.Postgres); ok {
-		go alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel,
-			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[1]})
-		tgServe = func(run func(context.Context) error) { go telegramBotLoop(ctx, logger, pg, tg, run) }
+		watcher := &alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[1]}
+		safego.Loop(ctx, logger, "avisos no Telegram", func(ctx context.Context) {
+			alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel, watcher)
+		})
+		tgServe = func(run func(context.Context) error) {
+			safego.Loop(ctx, logger, "robô do Telegram", func(ctx context.Context) { telegramBotLoop(ctx, logger, pg, tg, run) })
+		}
 	}
 	// O segredo do autenticador de cada admin fica selado com a chave mestra das integrações.
 	tgKey, tgKeyProblem := integrationsMaster(look)
@@ -409,7 +415,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	}
 	apiOpts = append(apiOpts, api.WithTelegram(tg, tgKey, tgKeyProblem, tgServe))
 	if k, ok := st.(perfKeeper); ok { // docs/monitoramento.md
-		go perfLoop(ctx, logger, k)
+		safego.Loop(ctx, logger, "desempenho", func(ctx context.Context) { perfLoop(ctx, logger, k) })
 	}
 	// Saúde do servidor (docs/saude-servidor.md): mede a si mesmo a cada minuto; com o banco,
 	// guarda as horas por 90 dias. A aba Saúde da Configuração mostra e diz o que aumentar.
@@ -439,10 +445,10 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	retention := liveRetention(params, cfg.Retention)
 	if p, ok := st.(pruner); ok {
 		logger.Info("retenção: " + describeRetention(retention()) + "; aplicada de hora em hora (patchd-server retention mostra antes)")
-		go retentionLoop(ctx, logger, p, retention, retDeleted)
+		safego.Loop(ctx, logger, "retenção", func(ctx context.Context) { retentionLoop(ctx, logger, p, retention, retDeleted) })
 	}
 	if pg, ok := st.(*store.Postgres); ok {
-		go auditAnchorLoop(ctx, logger, pg) // migração 0097: a âncora da trilha, fora do banco
+		safego.Loop(ctx, logger, "âncora da auditoria", func(ctx context.Context) { auditAnchorLoop(ctx, logger, pg) }) // migração 0097: a âncora da trilha, fora do banco
 	}
 	if pg, ok := st.(*store.Postgres); ok { // sem banco não há catálogo
 		srcs := newCatalogSources(look)
@@ -450,15 +456,17 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		if srcs.ContentDirErr != nil {
 			logger.Error("o wsusscn2.cab fica fora do agendamento", "error", srcs.ContentDirErr)
 		}
-		go catalogLoop(ctx, logger, pg, srcs, liveCatalogInterval(params), firstCatalogRun(), params.Changed())
+		safego.Loop(ctx, logger, "catálogos", func(ctx context.Context) {
+			catalogLoop(ctx, logger, pg, srcs, liveCatalogInterval(params), firstCatalogRun(), params.Changed())
+		})
 	}
 
 	// O cache do Windows Update (docs/cache-windows.md): na pasta de conteúdo, com limpeza.
 	winCache := newWinCache(look, info.Version, logger)
 	if winCache != nil {
 		apiOpts = append(apiOpts, api.WithWinCache(winCache))
-		go pruneWinCacheLoop(ctx, logger, winCache, params)
-		go winCache.RunQueue(ctx, wucache.QueueEvery) // a fila do horário para baixar da Microsoft
+		safego.Loop(ctx, logger, "limpeza do cache do Windows", func(ctx context.Context) { pruneWinCacheLoop(ctx, logger, winCache, params) })
+		safego.Loop(ctx, logger, "fila do cache do Windows", func(ctx context.Context) { winCache.RunQueue(ctx, wucache.QueueEvery) }) // a fila do horário para baixar da Microsoft
 		logger.Info("cache do Windows Update disponível", "pasta", winCache.Dir, "modo", params.Value(api.WinCacheKey))
 	}
 
@@ -512,7 +520,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			caps, err := pg.MachineCapabilities(ctx, id)
 			return slices.Contains(caps, protocol.CapabilityShutdown), err
 		}
-		go campaignLoop(ctx, logger, pg, eng)
+		safego.Loop(ctx, logger, "campanhas", func(ctx context.Context) { campaignLoop(ctx, logger, pg, eng) })
 		logger.Info("campanhas ligadas: o servidor libera as etapas a cada minuto")
 	}
 
@@ -521,7 +529,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		apiOpts = append(apiOpts, appleBusinessOptions(ctx, pg, look, logger)...)
 		apiOpts = append(apiOpts, visionOneOptions(ctx, pg, look, logger)...)
 		cs := newComplianceService(pg, logger)
-		go cs.Warm(ctx) // o cache das avaliações quente: as páginas do parque não reavaliam tudo
+		safego.Loop(ctx, logger, "avaliações de compliance", cs.Warm) // o cache das avaliações quente: as páginas do parque não reavaliam tudo
 		// Programas de terceiros no painel (Aula 13.3): o mesmo manifesto de todos os serviços.
 		cs.manifest = tpRules
 		apiOpts = append(apiOpts, api.WithCompliance(cs))
@@ -554,7 +562,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 				sf := newSourceFetcher(pg, packagesDir(dir), info.Version)
 				apiOpts = append(apiOpts, api.WithPackageFetch(sf.fetch))
 				af := &autoFetch{s: sf, rules: tpRules.Get, logger: logger, now: time.Now}
-				go af.run(ctx)
+				safego.Loop(ctx, logger, "download automático", af.run)
 			}
 		}
 	}
@@ -588,7 +596,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			logger.Error("limpeza do cache de repositórios", "error", err)
 			return exitConfig
 		}
-		go pruneRepoCacheLoop(ctx, logger, c, limits)
+		safego.Loop(ctx, logger, "limpeza do cache de repositórios", func(ctx context.Context) { pruneRepoCacheLoop(ctx, logger, c, limits) })
 		// Aula 19.2: a URL anunciada muda pela tela; o anúncio é montado a cada check-in.
 		ann := liveRepoCache(params, cfg.RepoCacheHosts)
 		apiOpts = append(apiOpts, api.WithRepoCacheLive(ann))

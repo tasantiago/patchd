@@ -10,6 +10,7 @@ import (
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/integrations/visionone"
 	"github.com/tasantiago/patchd/internal/machinebox"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -24,7 +25,7 @@ func visionOneOptions(ctx context.Context, pg *store.Postgres, look config.Looku
 	}
 	svc := &visionone.Service{Store: pg, Master: master, MasterProblem: problem, HTTP: &http.Client{Timeout: 2 * time.Minute},
 		Machines: func(ctx context.Context) ([]visionone.Machine, error) { return api.FleetMachines(ctx, pg) }}
-	go svc.Run(ctx, logger)
+	safego.Loop(ctx, logger, "Vision One", func(ctx context.Context) { svc.Run(ctx, logger) })
 	return []api.Option{api.WithVisionOne(svc)}
 }
 

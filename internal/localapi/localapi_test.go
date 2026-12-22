@@ -519,3 +519,16 @@ func TestReinicioDeAgora(t *testing.T) {
 		t.Errorf("sem pendência: %+v", rb)
 	}
 }
+
+// Um pedido que causa um pânico não derruba o agente nem fica com a vaga.
+func TestPedidoQueEstouraNaoDerrubaOAgente(t *testing.T) {
+	s, _, _ := servidor(&backend{})
+	s.now = time.Now
+	s.MyComputer = func(context.Context, string) protocol.MyComputer { panic("defeito") }
+	tok := tokenDe(`EXEMPLO\teste`, interativo)
+	for i := range MaxConns + 1 {
+		if r, _ := chama(t, s, tok, `{"op":"`+OpMyComputer+`"}`+"\n"); r.OK || r.Code != CodeUnavailable {
+			t.Fatalf("pedido %d: %+v", i, r)
+		}
+	}
+}

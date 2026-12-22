@@ -15,6 +15,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/compliance"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 )
@@ -299,7 +300,12 @@ func (s *complianceService) evaluateMissing(ctx context.Context, missing []proto
 		go func() {
 			defer wg.Done()
 			for m := range work {
-				ev, err := s.evaluateOne(ctx, m, catalog, now)
+				// O que uma máquina mandou não derruba a avaliação das outras, nem o servidor.
+				var ev *machineEval
+				err := safego.Try(func() (err error) { ev, err = s.evaluateOne(ctx, m, catalog, now); return err })
+				if pe, ok := errors.AsType[*safego.PanicError](err); ok {
+					s.logger.Error("avaliação de compliance: os dados desta máquina causaram um pânico", "machine_id", m.ID, "panic", fmt.Sprint(pe.Value), "stack", pe.Stack)
+				}
 				results <- done{m.ID, result{ev: ev, err: err}}
 			}
 		}()
