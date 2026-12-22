@@ -71,7 +71,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -159,6 +159,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Atendimento</b>
 /atendimentos — os pedidos de ajuda abertos: assumir, responder, resolver, encaminhar ao N2
+/pedido <i>nome</i> — alguém pediu ajuda a você: abre o pedido por ela
 
 <b>Máquinas</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e as ações do plantão
@@ -414,6 +415,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgHelpQueue(ctx, c, m.Chat.ID)
+	case cmd == "/pedido":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgPhoneCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/avisos" || cmd == "/aviso":
 		if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -576,6 +583,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgMissingPick:
 			a.tgMissingMenu(ctx, c, q.From.ID, act.A)
 			return
+		case tgPhonePick:
+			a.tgPhoneMenu(ctx, c, q.From.ID, act)
+			return
 		case tgSecurity:
 			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)
 			return
@@ -608,7 +618,7 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		// Do canal, a confirmação vai para a conversa privada.
 		if what, _, _, most, ok := tgNoteWanted(act); ok {
 			// Com texto, o texto e o código já confirmam: pede o texto direto.
-			m, err := c.SendMessage(ctx, fmt.Sprint(q.From.ID), tgCard(act.Label, tgNotePrompt(what, most)+telegram.Fmt("\n<i>Vai como %s.</i>", l.Username)),
+			m, err := c.SendMessage(ctx, fmt.Sprint(q.From.ID), tgCard(act.Label, tgNotePrompt(what, most)+tgPhoneAsk(act)+telegram.Fmt("\n<i>Vai como %s.</i>", l.Username)),
 				telegram.Keyboard{{{Text: "Cancelar", Data: "x:" + tok}}})
 			if err != nil {
 				a.logger.Warn("Telegram: mensagem não mandada", "error", err)
@@ -688,7 +698,7 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose:
+	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew:
 		return "Nada mudou"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
@@ -939,6 +949,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgNoticeNew || act.Kind == tgNoticeEnd {
 		return a.tgNoticeExecute(ctx, l, act)
+	}
+	if act.Kind == tgPhoneNew {
+		return a.tgPhoneExecute(ctx, l, act)
 	}
 	if act.Kind == tgHelpText {
 		return a.tgHelpExecute(ctx, l, act)

@@ -53,6 +53,9 @@ func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
 	if act.Kind == tgMachineNote {
 		return "Anotação da máquina (só a TI lê)", "anotar", 1, store.MaxNote, true
 	}
+	if act.Kind == tgPhoneNew {
+		return "O que está acontecendo, com as palavras da pessoa", "abrir o pedido", protocol.MinHelpText, protocol.MaxHelpText, true
+	}
 	if act.Kind == tgMissingOpen {
 		return "Onde, quando e quem avisou", "marcar", minCloseNote, store.MaxMissingNote, true
 	}
