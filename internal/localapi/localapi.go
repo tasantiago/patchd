@@ -44,6 +44,7 @@ const (
 	OpSuggest               = "suggest"    // sugerir à TI um programa que não está na loja
 	OpHelp                  = "help"       // pedir ajuda à TI
 	OpHelpClose             = "help_close" // "já resolveu"
+	OpNotices               = "notices"    // os avisos da TI que valem agora
 	OpHelpReply             = "help_reply" // a resposta de quem pediu, ou "não resolveu"
 )
 
@@ -95,6 +96,8 @@ type Response struct {
 	Result      *protocol.SelfServiceResponse `json:"result,omitempty"`
 	// Shield: no "shield", a "Minha Proteção" (nil: o servidor não tem o Shield).
 	Shield *protocol.ShieldView `json:"shield,omitempty"`
+	// Notices: no "notices", os avisos da TI.
+	Notices []protocol.SelfServiceNotice `json:"notices,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`
@@ -218,6 +221,11 @@ type StandardizationBackend interface {
 // SuggestBackend é o caminho da sugestão de programa (o agente; agentes de teste podem não ter).
 type SuggestBackend interface {
 	SelfServiceSuggest(ctx context.Context, sug protocol.SelfServiceSuggestion) (protocol.SelfServiceResponse, error)
+}
+
+// NoticesBackend lê os avisos da TI.
+type NoticesBackend interface {
+	SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error)
 }
 
 // HelpBackend é o caminho do pedido de ajuda.
@@ -489,6 +497,23 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		s.Logger.Info("autoatendimento: sugestão", "account", id.Account, "status", res.Status, "sugestao", res.SuggestionID)
 		return Response{OK: true, Account: id.Account, Result: &res}
+	case OpNotices:
+		if wait, ok := s.allow("n:"+id.Account, QueryLimit, QueryWindow); !ok {
+			return limited(wait)
+		}
+		backend, ok := s.Backend.(NoticesBackend)
+		if !ok {
+			return fail(CodeOff, "Avisos indisponíveis neste agente.")
+		}
+		l, err := backend.SelfServiceNotices(ctx, u)
+		var re *agent.RejectedError
+		if errors.As(err, &re) && re.Status == http.StatusNotFound {
+			return fail(CodeOff, "O servidor ainda não manda avisos.")
+		}
+		if err != nil {
+			return s.backendError("avisos", err)
+		}
+		return Response{OK: true, Account: id.Account, Notices: l.Notices}
 	case OpHelp, OpHelpClose, OpHelpReply:
 		return s.help(ctx, id, u, req)
 	default:

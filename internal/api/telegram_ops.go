@@ -24,6 +24,7 @@ var tgCommands = []telegram.Command{
 	{Command: "resumo", Description: "o parque agora, numa mensagem"},
 	{Command: "maquina", Description: "uma máquina: situação e ações (nome, IP, usuário)"},
 	{Command: "atendimentos", Description: "pedidos de ajuda abertos"},
+	{Command: "avisos", Description: "avisos da TI na Central: publicar e encerrar"},
 	{Command: "pendencias", Description: "o que espera aprovação"},
 	{Command: "diagnostico", Description: "o que está errado numa máquina"},
 	{Command: "seguranca", Description: "computadores expostos; com o nome, um deles"},

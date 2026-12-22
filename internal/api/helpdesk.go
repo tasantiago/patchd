@@ -324,6 +324,8 @@ type helpPageView struct {
 	Median            string // o tempo até alguém assumir, em 30 dias
 	Done              int
 	Categories        []helpCount
+	Clusters          []clusterView // parecem um problema só
+	Notices           int           // avisos valendo
 }
 
 type helpCount struct {
@@ -515,6 +517,10 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		n         int
 	}{{"abertos", "Abertos", len(open)}, {"meus", "Comigo", nMine}, {"n2", "N2", nN2}, {"encerrados", "Encerrados", -1}} {
 		v.Tabs = append(v.Tabs, programTab{Label: t.label, Href: link(t.id, 1), Count: t.n, Active: v.Tab == t.id})
+	}
+	v.Clusters = clusterViews(a.helpClusters(recent, where), where)
+	if l, err := a.store.ActiveUserNotices(ctx, a.now()); err == nil {
+		v.Notices = len(l)
 	}
 	needle := strings.ToLower(v.Q)
 	var rows []helpRow
@@ -779,6 +785,8 @@ func (a *api) machineHelp(ctx context.Context, id string) ([]helpRow, error) {
 var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
+{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
+<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>

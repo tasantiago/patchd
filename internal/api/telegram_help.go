@@ -48,6 +48,9 @@ func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
 	if act.Kind == tgMachineNote {
 		return "Anotação da máquina (só a TI lê)", "anotar", 1, store.MaxNote, true
 	}
+	if act.Kind == tgNoticeNew {
+		return "Aviso (todos leem na Central)", "publicar", protocol.MinNoticeText, protocol.MaxNoticeText, true
+	}
 	if act.Kind != tgHelpText {
 		return "", "", 0, 0, false
 	}
@@ -383,6 +386,9 @@ func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) e
 	}
 	if !channel {
 		return nil
+	}
+	if err := a.tgHelpClusters(ctx, c, chat); err != nil {
+		return err
 	}
 	return a.tgHelpLate(ctx, c, chat)
 }

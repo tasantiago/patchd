@@ -133,6 +133,8 @@ type SelfServiceCatalog struct {
 	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
 	// Help: os pedidos de ajuda deste usuário (nil: desligado, ou servidor anterior).
 	Help *SelfServiceHelpState `json:"help,omitempty"`
+	// Notices: os avisos da TI que valem agora para esta máquina. Servidores anteriores não mandam.
+	Notices []SelfServiceNotice `json:"notices,omitempty"`
 }
 
 // SelfServiceWindowsState são as atualizações do Windows da máquina para a Central.
