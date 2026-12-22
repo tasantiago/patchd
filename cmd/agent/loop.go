@@ -240,6 +240,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		return detail, err
 	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
+	if fixer.CanLock(runtime.GOOS) {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
+	}
 	// O recado da TI na tela (docs/mensagem.md).
 	if show := newMessage(); show != nil {
 		ag.Message = show

@@ -18,7 +18,7 @@ impressora, pode tentar de novo", "vou reiniciar o servidor de arquivos às 18h"
 
 No Linux e no macOS, a janela some sozinha em 10 minutos.
 
-**Quem pode:** o admin. Pelo robô, com confirmação, texto e o código do autenticador: um Telegram
+**Quem pode:** o atendimento e o admin ([perfis.md](perfis.md)). Pelo robô, o admin, com confirmação, texto e o código do autenticador: um Telegram
 roubado não fala com quem usa os computadores em nome da TI. O job `mensagem` é assinado como os
 outros, e a trilha guarda o texto (`maquina.recado`).
 

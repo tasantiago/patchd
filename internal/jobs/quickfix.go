@@ -20,6 +20,7 @@ const (
 	QuickFixPolicy    = "politica"       // Windows: reaplica as políticas de grupo da máquina
 	QuickFixServices  = "servicos"       // inicia os serviços essenciais que estão parados
 	QuickFixWinUpdate = "windows-update" // Windows: recria a pasta de trabalho do Windows Update
+	QuickFixLock      = "bloquear-tela"  // só para agentes com protocol.CapabilityLockScreen
 	// As da segurança do dispositivo (docs/seguranca-dispositivos.md): só para agentes com
 	// protocol.CapabilitySecurityFix. Cada uma fecha uma conferência (Check).
 	SecurityFixFirewall = "seg-firewall"
@@ -52,6 +53,8 @@ var QuickFixes = []QuickFix{
 	{QuickFixPolicy, "Reaplicar as políticas de grupo", "gpupdate das políticas da máquina.", "", []string{"windows"}, ""},
 	{QuickFixWinUpdate, "Reparar o Windows Update", "Para o serviço, troca a pasta de trabalho dele (SoftwareDistribution) por uma nova e inicia de novo.",
 		"A lista de histórico do Windows Update fica vazia; nenhuma atualização é removida.", []string{"windows"}, ""},
+	{QuickFixLock, "Bloquear a tela", "Bloqueia a sessão de quem está no computador: a tela ficou aberta sem ninguém, ou alguém está mexendo nela de longe.",
+		"Quem está usando digita a senha para voltar. Nada se fecha.", []string{"windows", "linux"}, ""},
 	{SecurityFixFirewall, "Ligar o firewall", "Liga o firewall do sistema em todas as redes.",
 		"Um programa que recebia conexões sem regra no firewall para de recebê-las.", []string{"windows", "darwin"}, "firewall"},
 	{SecurityFixLogon, "Desligar o logon automático", "Tira o logon automático e apaga a senha gravada em texto no Registro.",

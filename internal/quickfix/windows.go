@@ -41,6 +41,7 @@ type windowsSystem struct {
 	reg      winReg
 	// guestOff desativa a conta convidado (pelo RID 501: o nome muda com o idioma).
 	guestOff func() error
+	lock     func(ctx context.Context) (int, error) // bloqueia as sessões ativas; quantas
 }
 
 const (
@@ -154,6 +155,15 @@ func (w windowsSystem) fix(ctx context.Context, f *Fixer, id string) (string, er
 		})
 	case jobs.QuickFixWinUpdate:
 		return w.windowsUpdate(ctx)
+	case jobs.QuickFixLock:
+		n, err := w.lock(ctx)
+		if err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", errors.New("ninguém com a tela aberta neste computador")
+		}
+		return "tela bloqueada (" + plural(n, "sessão", "sessões") + ")", nil
 	}
 	return w.security(ctx, f, id)
 }

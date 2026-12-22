@@ -22,7 +22,7 @@ func newSystem() system {
 	if root == "" {
 		root = `C:\Windows`
 	}
-	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep, reg: hklm{}, guestOff: disableGuest}
+	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep, reg: hklm{}, guestOff: disableGuest, lock: lockSessions}
 }
 
 // spoolDir: a pasta da fila, como o spooler a lê do Registro (só administrador muda).
