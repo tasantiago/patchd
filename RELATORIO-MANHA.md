@@ -1,3 +1,129 @@
+# Relatório de 22/12/2026: suporte N1 e N2, segurança dos dispositivos e Telegram
+
+Você pediu ideias novas que facilitem a vida do suporte N1 e N2, segurança dos dispositivos e a evolução
+do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, todas com o CI verde.
+**Nada foi implantado em produção** e o `.env` não foi tocado.
+
+## O que muda no dia a dia
+
+**Quem atende**
+- **Pedir ajuda:** a pessoa abre o pedido na Central (ou no terminal, no Linux). Chega com o computador, o
+  lugar e o diagnóstico já feito. Ela responde por ali, e diz se não resolveu.
+- **Na página do pedido:** o roteiro do assunto, as correções que costumam resolver, respostas prontas e
+  **Já resolvido assim**, com o que os colegas fizeram em casos parecidos.
+- **Diagnóstico e correções rápidas:** um botão diz o que está errado; outro resolve o comum (impressão,
+  DNS, relógio, política de grupo, Windows Update, bloquear a tela), sem abrir terminal.
+- **Linha do tempo e anotações:** o que mudou no computador, e o recado para o próximo que atender.
+- **Perfil atendimento (N1):** entre a leitura e o admin. Atende sem poder aprovar, instalar nem abrir terminal.
+- **Panes:** o painel mostra o prédio sem contato; vários pedidos iguais viram um quadro só; a TI publica um
+  aviso que todos leem na Central.
+- **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
+
+**Segurança dos dispositivos**
+- Uma página com o que expõe cada computador (cifra, firewall, antivírus, administradores, RDP, SMBv1...),
+  aviso quando piora e botão para corrigir boa parte.
+- **Programas não autorizados:** a lista é sua; o canal avisa quando um aparece.
+- **Início suspeito:** o agente vigia o que volta sozinho depois do reinício, que é onde um golpe se
+  instala. O canal avisa quando surge um item novo.
+- **Investigar:** o que inicia sozinho, as extensões e as pastas compartilhadas de um computador.
+
+**Telegram**
+- **Robô:** `/resumo`, `/diagnostico`, `/seguranca`, `/atendimentos`, `/avisos`; recado na tela, "avise quando
+  ligar", anotação. Errar o código não perde mais o que você escreveu. O N1 também pode usar, se você ligar.
+- **Canal:** pedidos de ajuda, queda em massa e a volta, segurança que piorou, programas não autorizados,
+  relatório da semana e horário de silêncio. Numa pane, uma mensagem em vez de dezenas.
+
+## O que você precisa decidir ou ligar
+
+| O quê | Onde | Como está |
+|---|---|---|
+| Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
+| Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
+| Robô para o N1 | Parâmetros › Telegram | **desligado** |
+| Administradores esperados | Parâmetros › Segurança dos dispositivos | vazio: toda conta de pessoa aparece como atenção |
+| Inícios esperados | mesmo lugar | vazio: ponha os scripts de logon e as tarefas da casa |
+| Lista de programas não autorizados | Inventário › Não autorizados | vazia; há sugestões prontas |
+| Avisos do canal | Parâmetros › Telegram | se você já tinha gravado a lista, marque *computadores menos protegidos*, *programas não autorizados* e *pedidos de ajuda* |
+| Queda em massa | Parâmetros › Telegram | ligada, dias úteis de 07:00 a 17:30; **com mais de um servidor, use `desligado`** |
+
+Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende dele.
+
+## Erros que já existiam e foram corrigidos
+
+- Ordenar o Inventário por **Senha da BIOS** dava erro 500 quando duas máquinas não tinham o dado.
+- A resposta das perguntas ao parque aparecia em JSON na linha do tempo e em Execuções.
+- Quem só lê via links que respondiam "sem permissão". Agora um teste percorre o painel inteiro com os três perfis.
+- Um volume montado só para leitura contava como disco cheio.
+- O aviso de queda em massa se perdia quando o próprio Telegram estava fora.
+- As páginas do pedido e do diagnóstico se recarregavam e apagavam o texto que estava sendo escrito.
+- Na pergunta "O que inicia sozinho" (nova, nunca publicada), uma senha num argumento podia sair sem cobrir.
+
+## O que foi testado, e como
+
+- **Servidor, banco e agente reais** no ambiente de desenvolvimento (Linux, PostgreSQL): registro, pedido de
+  ajuda, conversa, avisos, diagnóstico, correção, perguntas e início suspeito, clicando no painel com o Chromium.
+- **3.480 computadores simulados:** nenhuma das 700 páginas abertas deu erro nem passou de 350 ms; o servidor
+  usou 129 MB. Dois prédios "sem energia" foram percebidos em 3 minutos, no painel e no canal.
+- **Robô e canal** contra um Telegram falso local, que confere os limites do verdadeiro.
+- **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
+  velho falando com o servidor novo e o novo com o velho.
+- **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
+- **Em cada entrega:** suíte completa com PostgreSQL, análise nos três sistemas, e o CI em Windows, macOS e Linux. No fim, a
+  suíte inteira com o detector de corrida, sem falha.
+
+**Não foi testado de verdade** (vale um piloto com poucos computadores antes do parque):
+
+- O perfil N1 vindo do AD e do RHBK; o robô e o canal no Telegram verdadeiro com as novidades.
+- Num Windows em uso: recado e bloqueio da tela, fila de impressão, política de grupo, BitLocker, Central de
+  Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
+- As correções de segurança do macOS, e as correções do Linux e do Mac como root.
+- Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
+- Uma queda em massa real.
+
+## Escolhas que fiz por você
+
+- **O caminho mais seguro em cada dúvida:** o que abre algo a mais nasce desligado, e nada é removido sozinho.
+- **O que muda alguma coisa pelo robô pede o código do autenticador.** Diagnóstico, assumir um pedido e
+  "avise quando ligar" não pedem.
+- **Sem botão** para tirar administrador, cifrar disco ou ligar o firewall do Linux: o risco de trancar alguém
+  para fora é maior que o ganho.
+- **Isolar da rede um computador suspeito** ficou só como ideia: sem teste real, pode cortar a máquina de vez.
+- **Bloquear a tela** não existe no macOS: não achei um jeito confiável.
+- Pedidos encerrados, anotações removidas e avisos vencidos seguem a retenção das execuções (400 dias).
+
+## As entregas
+
+| PR | O que entrou |
+|---|---|
+| #85 | Diagnóstico da máquina para o atendimento (painel e robô) |
+| #86 | Correções rápidas do atendimento (painel e robô) |
+| #87 | Segurança dos dispositivos: cifra, firewall, antivírus, administradores e mais |
+| #88 | Aviso quando um computador fica menos protegido, e critério do Shield |
+| #89 | Corrigir por botão o que a aba Segurança aponta, e /seguranca no robô |
+| #90 | Programas não autorizados: a lista, quem tem, aviso quando aparece |
+| #91 | Pedir ajuda pela Central: fila do atendimento (N1 e N2), canal e robô |
+| #92 | Linha do tempo da máquina, com as anotações da equipe |
+| #93 | Robô: resumo do parque, recado na tela, avise quando ligar e menu de comandos |
+| #94 | Canal: queda em massa, o que voltou ao normal, silêncio e relatório da semana |
+| #95 | Perfil de atendimento (N1) no painel, entre a leitura e o admin |
+| #96 | Queda em massa não se perde com o Telegram fora; retenção dos pedidos de ajuda |
+| #97 | Conversa no pedido de ajuda: a pessoa responde, e a equipe fica sabendo |
+| #98 | Avisos da TI na Central, e quando vários pedidos parecem um problema só |
+| #99 | Atalhos no pedido de ajuda: roteiro do assunto, respostas prontas e golpe na frente |
+| #100 | Bloquear a tela de um computador, pelo painel e pelo robô |
+| #101 | Investigar um computador: o que inicia sozinho, extensões e pastas |
+| #102 | Prova com servidor e agente reais: correções, ajuda pelo terminal e panes sem enxurrada |
+| #103 | Robô do Telegram mais direto: código errado não perde a ação, e menos um toque |
+| #104 | Queda em massa no painel, para quem atende sem Telegram; muitas numa mensagem só |
+| #105 | Já resolvido assim: como pedidos parecidos foram resolvidos, e quem mais pede ajuda |
+| #106 | Início suspeito: o agente vigia o que volta sozinho depois do reinício |
+| #107 | Atendimento (N1) no robô do Telegram, com os limites do painel; desligado de fábrica |
+| #108 | O computador que acabou de ligar atende o suporte em segundos |
+
+O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
+
+---
+
 # Tarde de 16/12/2026: o Shield no Linux e no Mac (a bandeja e o ranking)
 
 Sua pergunta: o Shield foi implantado nos agentes Linux e Mac, com o ícone na bandeja e a
