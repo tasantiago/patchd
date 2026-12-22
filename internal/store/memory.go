@@ -35,6 +35,7 @@ type Memory struct {
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	experience        map[string]MachineExperience
+	tempAdmins        []TempAdmin
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)

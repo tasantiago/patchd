@@ -42,6 +42,7 @@ type acceptedJobs struct {
 	isolations []acceptedIsolate // isolar da rede, ou voltar (docs/isolar.md)
 	// a senha do administrador de fábrica (docs/admin-local.md)
 	localAdmins []acceptedLocalAdmin
+	tempAdmins  []acceptedTempAdmin
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -70,6 +71,11 @@ type acceptedCleanup struct {
 type acceptedMessage struct {
 	id int64
 	p  jobs.MessageParams
+}
+
+type acceptedTempAdmin struct {
+	id int64
+	p  jobs.TempAdminParams
 }
 
 type acceptedLocalAdmin struct {
@@ -364,6 +370,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: senha do administrador local", "job_id", j.ID, "guarda", p.Guard)
 			acc.localAdmins = append(acc.localAdmins, acceptedLocalAdmin{id: j.ID, p: p})
+		case jobs.TypeTempAdmin:
+			p, _ := jobs.ParseTempAdminParams(j.Params) // o Verify já conferiu
+			if a.TempAdmin == nil {
+				why := "este computador não dá administrador por tempo limitado"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: administrador por tempo limitado", "job_id", j.ID, "conta", p.Account, "minutos", p.Minutes)
+			acc.tempAdmins = append(acc.tempAdmins, acceptedTempAdmin{id: j.ID, p: p})
 		case jobs.TypeMessage:
 			p, _ := jobs.ParseMessageParams(j.Params) // o Verify já conferiu
 			if a.Message == nil {
@@ -913,6 +929,27 @@ func (a *Agent) runLocalAdmin(ctx context.Context, list []acceptedLocalAdmin) []
 	}
 	return out
 }
+
+// runTempAdmins dá ou tira o administrador por tempo limitado.
+func (a *Agent) runTempAdmins(ctx context.Context, list []acceptedTempAdmin) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		detail, err := a.TempAdmin(ctx, j.id, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+		}
+		a.Logger.Warn("administrador por tempo limitado", "job_id", j.id, "status", status, "detail", detail)
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// TempAdminChanged: alguém entrou ou saiu do grupo de administradores, e vai já no próximo check-in.
+func (a *Agent) TempAdminChanged() { a.wakeFor(ReasonTempAdmin) }
 
 // IsolationChanged: a situação do isolamento mudou, e vai já no próximo check-in.
 func (a *Agent) IsolationChanged() { a.wakeFor(ReasonIsolation) }

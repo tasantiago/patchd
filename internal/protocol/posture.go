@@ -116,6 +116,7 @@ type PostureAdmin struct {
 	Builtin  bool   `json:"builtin,omitempty"`  // o administrador de fábrica (RID 500, root)
 	Disabled bool   `json:"disabled,omitempty"` // conta desligada
 	Local    bool   `json:"local,omitempty"`    // conta da própria máquina
+	Temp     bool   `json:"temp,omitempty"`     // por tempo limitado, dado pelo patchd: sai sozinho
 }
 
 // Limites da postura: o agente e o servidor cortam (Clip).
