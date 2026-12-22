@@ -530,6 +530,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                              // docs/comparar.md
 	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                 // docs/lentidao.md
 	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                             // docs/seguranca-dispositivos.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                     // docs/desaparecidos.md

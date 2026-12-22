@@ -323,6 +323,7 @@ type helpRow struct {
 	N2, Late, Answered                                     bool   // Answered: a pessoa respondeu e espera
 	Suspicious                                             bool   // possível golpe ou vírus
 	Phone                                                  string // quem da TI abriu, por quem ligou
+	MachineID                                              string
 }
 
 type helpPageView struct {
@@ -369,7 +370,7 @@ func (a *api) helpRowOf(t helpdesk.Ticket, where map[string]equip) helpRow {
 	e, ok := where[t.MachineID]
 	r := helpRow{ID: t.ID, Href: fmt.Sprintf("/painel/atendimento/%d", t.ID), Machine: "—", Person: cmp.Or(t.Person, t.Account), Account: t.Account,
 		Category: protocol.HelpCategoryLabel(t.Category), Text: texto.Clip(strings.Join(strings.Fields(t.Text), " "), 160), State: t.State, StateLabel: helpdesk.StateLabel(t.State),
-		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2, Suspicious: t.Category == helpdesk.Suspicious, Phone: t.OpenedBy,
+		Class: helpClass(t.State), Assigned: t.Assigned, When: a.stamp(t.CreatedAt), Wait: ago(a.now().Sub(t.CreatedAt)), N2: t.Level == 2, Suspicious: t.Category == helpdesk.Suspicious, Phone: t.OpenedBy, MachineID: t.MachineID,
 		Late: t.State == protocol.HelpNew && a.now().Sub(t.CreatedAt) > helpLate}
 	if t.MachineID != "" {
 		r.Machine, r.MachineHref = short(t.MachineID), machinePath(t.MachineID)
@@ -926,7 +927,7 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Diag}}<p class="diag-topo"><span class="diag-resumo nivel-{{.DiagLevel}}">{{.Diag}}</span></p>{{if .DiagTop}}<ul class="achados">{{range .DiagTop}}<li class="{{.Level}}"><b>{{.Title}}</b>{{if .Detail}}: {{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul>{{end}}
 {{else}}<p class="muted">Pedido junto com a ajuda; a máquina responde no próximo contato. {{if .Refresh}}Esta página se atualiza sozinha.{{else}}<a href="/painel/atendimento/{{.T.ID}}">Atualizar a página</a>{{end}}</p>{{end}}</div>{{end}}
 {{if .Facts}}<div class="card"><div class="card-cab"><h2><a href="{{.T.MachineHref}}">{{.T.Machine}}</a></h2><span class="muted">como está agora</span></div><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
-<p class="acoes"><a class="btn sec" href="{{.T.MachineHref}}?aba=diagnostico">Diagnóstico e correções</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=seguranca">Segurança</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=software">Programas</a></p></div>
+<p class="acoes"><a class="btn sec" href="{{.T.MachineHref}}?aba=diagnostico">Diagnóstico e correções</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=seguranca">Segurança</a> <a class="btn sec" href="{{.T.MachineHref}}?aba=software">Programas</a> <a class="btn sec" href="/painel/comparar?a={{.T.MachineID}}">Comparar com outro</a></p></div>
 {{else}}<p class="muted">O computador deste pedido não está mais no parque.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>Histórico</h2></div><ol class="help-hist">{{range .Events}}<li{{if .User}} class="pessoa"{{end}}><span class="muted">{{.When}}</span> <b>{{.By}}</b> {{.What}}{{if and .Text (not .Public)}} <span class="nivel-pill sem_dado">só a TI vê</span>{{end}}{{if .Text}}<p class="help-texto">{{.Text}}</p>{{end}}</li>{{end}}</ol>{{if and .Admin (eq .T.State "resolvido")}}<p class="acoes"><a class="btn sec" href="/painel/atendimento/guias?de={{.T.ID}}#guia">Fazer um guia com esta solução</a></p>{{end}}</div>
 {{if .Others}}<div class="card"><div class="card-cab"><h2>Outros pedidos deste computador</h2></div><div class="tabela"><table><tbody>{{range .Others}}<tr><td class="nowrap"><a href="{{.Href}}">nº {{.ID}}</a></td><td>{{.When}}</td><td>{{.Person}}</td><td class="col-texto">{{.Category}}: {{.Text}}</td><td><span class="job {{.Class}}">{{.StateLabel}}</span></td></tr>{{end}}</tbody></table></div></div>{{end}}
