@@ -99,7 +99,7 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			return exitConfig
 		}
 		req = localapi.Request{Op: localapi.OpSuggest, Name: *name, Detail: *detail}
-	case "help", "help-fix", "help-reply", "help-close", "notices", "guides":
+	case "help", "help-fix", "help-reply", "help-close", "help-rate", "notices", "guides":
 		var err error
 		if req, err = hf.request(args[0], *detail); err != nil {
 			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)

@@ -100,6 +100,11 @@ Sobre a imagem:
 
 Quem pediu pode encerrar: **Já resolveu, pode encerrar**.
 
+**Como foi o atendimento?** No pedido resolvido, por 7 dias, a pessoa responde com um toque: 👍 ou 👎, e um comentário se
+quiser. A avaliação aparece no pedido, na aba Encerrados e em *Números do atendimento* (quantos por cento gostaram, entre
+os que responderam). O 👎 chega no privado de quem atendeu, com o comentário: é a hora de ligar de volta. Se o pedido volta
+com "não resolveu", a avaliação sai e a pessoa pode avaliar de novo. Os números não separam a avaliação por pessoa da TI.
+
 Se duas pessoas mexem no mesmo pedido ao mesmo tempo, a segunda recebe o aviso de que ele mudou.
 
 A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, depois os retornos combinados que
@@ -165,6 +170,7 @@ patchd-agent selfservice help                                            # os se
 patchd-agent selfservice help -subject internet -detail "Sem rede desde cedo" -contact "ramal 1234"
 patchd-agent selfservice help-reply -id 12 -detail "Continua igual"
 patchd-agent selfservice help-close -id 12                               # já resolveu
+patchd-agent selfservice help-rate -id 12 -rating bom                    # o que achou do atendimento
 patchd-agent selfservice notices                                         # os avisos da TI
 ```
 

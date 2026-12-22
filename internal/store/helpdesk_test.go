@@ -173,6 +173,13 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	if y, _, _, _ = st.HelpTicket(ctx, tel); y.ReturnAt != nil {
 		t.Error("o retorno não saiu do banco")
 	}
+	y, e, err = helpdesk.RateByUser(helpdesk.Ticket{ID: y.ID, Version: y.Version, Account: "ana", State: y.State, Level: y.Level, ClosedAt: y.ClosedAt, UpdatedAt: y.UpdatedAt}, "bom", "", agora)
+	if err != nil || st.SaveHelpTicket(ctx, y, e) != nil {
+		t.Fatal(err)
+	}
+	if y, _, _, _ = st.HelpTicket(ctx, tel); y.Rating != "bom" {
+		t.Errorf("avaliação: %q", y.Rating)
+	}
 }
 
 func TestAjudaMemoria(t *testing.T) { testarAjuda(t, NewMemory()) }

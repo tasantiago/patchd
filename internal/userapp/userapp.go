@@ -235,7 +235,7 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.guideVote(w, r)
-		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder" || sub == "ajuda-corrigir") && r.Method == http.MethodPost:
+		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder" || sub == "ajuda-avaliar" || sub == "ajuda-corrigir") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
 				return
@@ -1370,6 +1370,7 @@ section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:
 .talvez{margin:.6rem 0;padding:.5rem .8rem;border-left:3px solid var(--azul);background:#f7f8fa;border-radius:4px;font-size:.9rem}
 .responder .nota{margin:0 0 .5rem}.foto-pronta img{display:block;max-width:100%;height:auto;border:1px solid var(--borda);border-radius:6px;margin:.6rem 0}.foto-acoes{display:flex;flex-wrap:wrap;gap:.5rem}.responder input[type=file]{display:block;margin:.4rem 0;max-width:100%}
 .responder{margin:.5rem 0}.responder summary{cursor:pointer;font-weight:600;font-size:.9rem}.responder form{margin:.4rem 0 0}.responder textarea{display:block;width:100%;max-width:36rem;margin:0 0 .5rem;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;font:inherit}
+.avaliar{margin-top:1rem}.avaliar p{margin:.5rem 0}.avaliar input[type=text]{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;width:100%;max-width:26rem;box-sizing:border-box}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 `
 

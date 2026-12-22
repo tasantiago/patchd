@@ -32,7 +32,7 @@ func TestAjudaNaCentral(t *testing.T) {
 	agora := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
 	loja.Catalog.Help = &protocol.SelfServiceHelpState{Note: "Urgente? Ramal <9999>.", Tickets: []protocol.SelfServiceHelpView{
 		{ID: 5, Category: "impressora", Text: "não imprime\nnada", State: protocol.HelpAttending, By: "bia", Reply: "Já <b>vou</b>", CreatedAt: agora},
-		{ID: 4, Category: "lento", Text: "lento", State: protocol.HelpDone, Reply: "Troquei o disco", CreatedAt: agora}}}
+		{ID: 4, Category: "lento", Text: "lento", State: protocol.HelpDone, Reply: "Troquei o disco", CreatedAt: agora, CanRate: true}}}
 	w := get(a, a.base()+"?aba=ajuda")
 	pg := w.Body.String()
 	for _, quer := range []string{"Urgente? Ramal &lt;9999&gt;.", "Impressora", "não imprime\nnada", "Resposta da TI: Já &lt;b&gt;vou&lt;/b&gt;", "com bia", "Já resolveu, pode encerrar", "Pedidos anteriores",
@@ -43,6 +43,9 @@ func TestAjudaNaCentral(t *testing.T) {
 	}
 	if w.Header().Get("Refresh") != "" {
 		t.Error("recarregar apagaria o texto")
+	}
+	if strings.Count(pg, `action="ajuda-avaliar"`) != 1 || !strings.Contains(pg, "Como foi o atendimento?") {
+		t.Error("só o resolvido se avalia")
 	}
 	if strings.Count(pg, `action="ajuda-encerrar"`) != 1 {
 		t.Error("só o aberto se encerra")
@@ -72,13 +75,17 @@ func TestAjudaNaCentral(t *testing.T) {
 	if post(a, a.base()+"ajuda-encerrar", url.Values{"id": {"5"}}, origem); enviadas[2].Op != localapi.OpHelpClose || enviadas[2].ID != 5 {
 		t.Errorf("%+v", enviadas)
 	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpRated, Message: "Obrigado!"}
+	if post(a, a.base()+"ajuda-avaliar", url.Values{"id": {"4"}, "nota": {"ruim"}, "texto": {" demorou "}}, origem); enviadas[3].Op != localapi.OpHelpClose || enviadas[3].ID != 4 || enviadas[3].Name != "ruim" || enviadas[3].Detail != "demorou" {
+		t.Errorf("%+v", enviadas[3])
+	}
 	if w := post(a, a.base()+"ajuda-encerrar", url.Values{"id": {"x"}}, origem); w.Code != 400 {
 		t.Errorf("ID ruim: %d", w.Code)
 	}
 	for range protocol.MaxOpenHelp {
 		loja.Catalog.Help.Tickets = append(loja.Catalog.Help.Tickets, protocol.SelfServiceHelpView{ID: 10, State: protocol.HelpNew})
 	}
-	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "pedidos abertos demais") || strings.Contains(pg, `name="texto"`) {
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "pedidos abertos demais") || strings.Contains(pg, `name="assunto"`) {
 		t.Error("cheio: sem o formulário")
 	}
 }
