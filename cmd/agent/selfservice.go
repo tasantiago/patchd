@@ -23,6 +23,9 @@ import (
 func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer) {
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
 		DisplayName: hoststate.DisplayName, MyComputer: mine}
+	if ag.InCall != nil {
+		srv.Presenting = ag.Presenting
+	}
 	go func() {
 		logger.Info("autoatendimento: canal local aberto", "canal", localapi.Address())
 		if err := localapi.Listen(ctx, func(c localapi.Conn) { srv.HandleConn(ctx, c) }); err != nil {

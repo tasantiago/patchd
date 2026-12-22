@@ -24,6 +24,7 @@ import (
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/meeting"
 	"github.com/tasantiago/patchd/internal/mycomputer"
 	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/perf"
@@ -396,6 +397,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Restart = restart
 		ag.AbortRestart = newAbortRestart(platform.ExecRunner{}) // Aula 17.6
 		ag.RebootStatus = scanner.Reboot
+	}
+	// Não atrapalhar (docs/nao-atrapalhar.md): só no Windows, que diz quem usa o microfone e a câmera.
+	if meeting.Supported {
+		ag.InCall = meeting.InCall
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityQuiet)
 	}
 	// Terminal do administrador (docs/terminal.md): o job comando só vem a quem anuncia; com
 	// -no-terminal, o agente não anuncia e recusa.

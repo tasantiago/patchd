@@ -62,7 +62,7 @@ type CheckinRequest struct {
 	// "desempenho", "autoatendimento"); vazio: o de hora em hora. Só para o log.
 	Reason string `json:"reason,omitempty"`
 	// Unblocked ("tentar assim que fechar"): jobs adiados por programa aberto cujo programa o
-	// agente viu fechar. A campanha pede de novo na hora. No máximo MaxUnblocked.
+	// agente viu fechar, ou por reunião que ele viu acabar. A campanha pede de novo na hora. No máximo MaxUnblocked.
 	Unblocked []int64 `json:"unblocked,omitempty"`
 }
 
@@ -80,6 +80,10 @@ const CapabilityRegularize = "regularizar-v1"
 // CapabilityTryOpen: o agente entende o "tentar com o programa aberto" do job de terceiros (o
 // campo try_open). Os anteriores recusam o campo: o servidor só o manda a quem anuncia.
 const CapabilityTryOpen = "tentar-aberto-v1"
+
+// CapabilityQuiet (docs/nao-atrapalhar.md): o agente espera a reunião ou a apresentação acabar
+// (o campo quiet dos jobs de campanha). Os anteriores recusam o campo.
+const CapabilityQuiet = "nao-atrapalhar-v1"
 
 // CapabilityUserInstall: o agente instala no perfil do usuário (o campo user do job de
 // terceiros: o programa por usuário pedido na Central). Os anteriores recusam o campo.

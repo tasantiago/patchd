@@ -66,6 +66,9 @@ type ThirdPartyParams struct {
 	// o job volta adiado. Só vai a agentes que anunciam protocol.CapabilityUserInstall.
 	User    string `json:"user,omitempty"`     // DOMINIO\usuario, de quem pediu
 	UserSID string `json:"user_sid,omitempty"` // o SID dele, do token (vazio: acha pela conta)
+	// Quiet (docs/nao-atrapalhar.md): espera a reunião ou a apresentação acabar. Só vai a agentes
+	// que anunciam protocol.CapabilityQuiet: os anteriores recusam o campo.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // ReplaceEntry é a entrada de Programas e Recursos que a regularização remove.

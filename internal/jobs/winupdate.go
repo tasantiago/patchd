@@ -59,6 +59,9 @@ type WinUpdateParams struct {
 	// distribui (ou, sem ele, na Microsoft), pede os arquivos ao servidor e os entrega ao
 	// Windows Update. Vai só para agentes que anunciam protocol.CapabilityWinCache.
 	Cache bool `json:"cache,omitempty"`
+	// Quiet (docs/nao-atrapalhar.md): espera a reunião ou a apresentação acabar. Só vai a agentes
+	// que anunciam protocol.CapabilityQuiet: os anteriores recusam o campo.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // SourceLabel: a fonte em palavras.

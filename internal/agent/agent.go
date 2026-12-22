@@ -136,6 +136,10 @@ type Agent struct {
 	ProgramOpen func(names []string) (bool, error)
 	blockedOnce sync.Once
 	bs          *blockedState
+	// InCall diz se há reunião (microfone ou câmera em uso) agora, para o "não atrapalhar"
+	// (docs/nao-atrapalhar.md). nil: o agente não espera reunião nem anuncia que sabe.
+	InCall func() bool
+	qs     quietState
 	// DesktopShortcuts mantém os atalhos na área de trabalho de todos os usuários que o
 	// servidor manda no check-in (só Windows). nil: não mantém.
 	DesktopShortcuts func(ctx context.Context, list protocol.DesktopShortcuts)
@@ -260,7 +264,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Watch != nil {
 		go a.watchLoop(ctx)
 	}
-	if a.ProgramOpen != nil {
+	if a.ProgramOpen != nil || a.InCall != nil {
 		go a.blockedLoop(ctx)
 	}
 	go a.channelLoop(ctx) // espera até o check-in dizer que o servidor tem o canal
@@ -314,6 +318,7 @@ func (a *Agent) restoreState() {
 	if err != nil {
 		return
 	}
+	a.watchReboot(st.PendingReboot)
 	if protocol.ValidCheckinMinutes(st.ServerCheckinMinutes) {
 		a.serverEvery.Store(int64(st.ServerCheckinMinutes))
 	}

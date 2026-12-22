@@ -43,6 +43,9 @@ type RebootParams struct {
 	// (o aviso do Windows fica aberto até lá); DelayMinutes vale como o aviso mínimo, se a
 	// hora já tiver passado quando o job chegar. Agentes até a v0.17.2 recusam o campo.
 	At *time.Time `json:"at,omitempty"`
+	// Quiet (docs/nao-atrapalhar.md): espera a reunião ou a apresentação acabar. Só vai a agentes
+	// que anunciam protocol.CapabilityQuiet: os anteriores recusam o campo.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // Delay devolve o aviso como duração.

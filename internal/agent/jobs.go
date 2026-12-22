@@ -122,6 +122,7 @@ type acceptedThirdParty struct {
 type acceptedReboot struct {
 	id    int64
 	delay time.Duration
+	quiet bool // não reinicia no meio de uma reunião
 }
 
 type acceptedUpdate struct {
@@ -169,14 +170,20 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			// O Verify já conferiu. Com a hora escolhida pelo usuário (Aula 17.6), espera até ela.
 			p, _ := jobs.ParseRebootParams(j.Params)
 			delay := p.DelayAt(a.now())
+			if a.holdForCall(state, j.ID, p.Quiet) {
+				continue
+			}
 			a.Logger.Info("job aceito: reiniciar com aviso", "job_id", j.ID, "delay", delay.String())
-			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay})
+			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay, quiet: p.Quiet})
 		case jobs.TypeThirdParty:
 			p, _ := jobs.ParseThirdPartyParams(j.Params) // o Verify já conferiu
 			if a.ThirdParty == nil {
 				why := "este sistema não instala programas de terceiros pelo patchd (só Windows)"
 				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
 				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			if a.holdForCall(state, j.ID, p.Quiet) {
 				continue
 			}
 			a.Logger.Info("job aceito: instalar programa de terceiros", "job_id", j.ID, "app", p.App, "version", p.Version,
@@ -209,6 +216,9 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 				why := "este sistema não instala atualizações do Windows (só o agente do Windows)"
 				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
 				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			if a.holdForCall(state, j.ID, p.Quiet) {
 				continue
 			}
 			a.Logger.Info("job aceito: instalar atualizações do Windows", "job_id", j.ID, "updates", strings.Join(p.Labels(), ","))
@@ -731,7 +741,8 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 			a.queueJobResult(state, r.id, protocol.JobResultFailed, "não foi possível agendar o reinício: "+err.Error())
 			continue
 		}
-		state.PendingReboot = &PendingReboot{JobID: r.id, BootBefore: st.LastBoot.UTC(), At: a.now().UTC().Add(r.delay)}
+		state.PendingReboot = &PendingReboot{JobID: r.id, BootBefore: st.LastBoot.UTC(), At: a.now().UTC().Add(r.delay), Quiet: r.quiet}
+		a.watchReboot(state.PendingReboot)
 		a.Logger.Warn("reinício agendado", "job_id", r.id, "at", state.PendingReboot.At.Format(time.RFC3339), "delay", r.delay.String())
 	}
 }
@@ -743,6 +754,11 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 func (a *Agent) resolveReboot(ctx context.Context, state *State) int64 {
 	pr := state.PendingReboot
 	if pr == nil || a.RebootStatus == nil {
+		return 0
+	}
+	if a.quietAborted(pr.JobID) {
+		a.queueJobResult(state, pr.JobID, protocol.JobResultPostponed, jobs.ErrBusy.Error()+" na hora do reinício, que foi cancelado; vai de novo quando terminar")
+		state.PendingReboot = nil
 		return 0
 	}
 	st, err := a.RebootStatus(ctx)
