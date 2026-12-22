@@ -268,6 +268,17 @@ func (a *api) timeline(ctx context.Context, id string, support bool) ([]timeline
 				Href: fmt.Sprintf("%s?regra=%d", softPolicyHref, f.RuleID)})
 		}
 	}
+	miss, err := a.store.MissingCases(ctx, store.MissingFilter{MachineID: id})
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range miss {
+		href := fmt.Sprintf("%s/%d", missingHref, m.ID)
+		out = append(out, timelineItem{At: m.OpenedAt, Kind: "seguranca", Title: "Marcado como " + strings.ToLower(missingLabel(m.Kind)), Text: m.Note, By: m.OpenedBy, Level: "erro", Href: href})
+		if m.ClosedAt != nil {
+			out = append(out, timelineItem{At: *m.ClosedAt, Kind: "seguranca", Title: "Caso encerrado: " + strings.ToLower(missingLabel(m.Kind)), Text: m.CloseNote, By: m.ClosedBy, Level: "ok", Href: href})
+		}
+	}
 	al, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{MachineID: id, Limit: 100})
 	if err != nil {
 		return nil, err

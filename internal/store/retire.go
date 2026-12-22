@@ -11,10 +11,21 @@ import (
 type RetiredMachine = protocol.RetiredMachine
 
 // RetireMachine aposenta a máquina. Devolve false se ela não existe ou já está aposentada.
-// by é quem aposentou: o usuário do painel ou "linha de comando".
+// by é quem aposentou: o usuário do painel ou "linha de comando". ErrMissing: há um caso de
+// desaparecimento aberto (missing.go).
 func (p *Postgres) RetireMachine(ctx context.Context, id, reason, by string) (bool, error) {
-	tag, err := p.pool.Exec(ctx, `UPDATE machines SET retired_at = now(), retired_reason = $2, retired_by = $3 WHERE id = $1 AND retired_at IS NULL`, id, reason, by)
-	return tag.RowsAffected() == 1, err
+	tag, err := p.pool.Exec(ctx, `
+		UPDATE machines SET retired_at = now(), retired_reason = $2, retired_by = $3 WHERE id = $1 AND retired_at IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM missing_cases WHERE machine_id = $1 AND closed_at IS NULL)`, id, reason, by)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err == nil, err
+	}
+	var missing bool
+	err = p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM missing_cases c JOIN machines m ON m.id = c.machine_id WHERE c.machine_id = $1 AND c.closed_at IS NULL AND m.retired_at IS NULL)`, id).Scan(&missing)
+	if err == nil && missing {
+		err = ErrMissing
+	}
+	return false, err
 }
 
 // RestoreMachine devolve a máquina à frota. Devolve false se ela não está aposentada.
@@ -30,6 +41,9 @@ func (m *Memory) RetireMachine(ctx context.Context, id, reason, by string) (bool
 	mm := m.machines[id]
 	if mm == nil || !mm.retiredAt.IsZero() {
 		return false, nil
+	}
+	if m.openMissing(id) >= 0 {
+		return false, ErrMissing
 	}
 	mm.retiredAt, mm.retiredReason, mm.retiredBy = m.now(), reason, by
 	return true, nil

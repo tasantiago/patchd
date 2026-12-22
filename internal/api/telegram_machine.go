@@ -179,6 +179,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 			}
 		}
 	}
+	if h := a.tgMissingLine(ctx, e.ID); h != "" {
+		add(h)
+	}
 	if h := a.tgPinnedNotes(ctx, e.ID); h != "" {
 		add(h)
 	}
@@ -295,6 +298,9 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 
 	tok := st.put(tgAction{Kind: tgMachineNote, A: e.ID, Label: "Anotar em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 	kb = append(kb, []telegram.Button{{Text: "📝 Anotar", Data: "a:" + tok}})
+	if row := a.tgMissingButton(ctx, e); row != nil {
+		kb = append(kb, row)
+	}
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
 }
 

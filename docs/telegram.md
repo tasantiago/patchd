@@ -95,7 +95,9 @@ saída é `api.telegram.org:443`.
    parque está agora. A seção sem nada não aparece.
 9. **Horário de silêncio** (`PATCHD_TELEGRAM_SILENCIO`, padrão `desligado`; ex.: `22:00-07:00` ou
    `22:00-07:00, fim de semana`): as mensagens chegam ao canal **sem som**. Nada se perde nem
-   atrasa. A queda em massa toca sempre.
+   atrasa. A queda em massa e o computador desaparecido tocam sempre.
+10. **Computador perdido ou roubado que deu sinal** ([desaparecidos.md](desaparecidos.md)): o endereço, dentro
+   ou fora da rede, e quem está usando. Sai mesmo com os outros tipos desligados: só avisa do que alguém marcou.
 
 7. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
    Apple Business; veja `apple-business.md`): sela o segredo do autenticador de cada admin. Sem
@@ -115,8 +117,8 @@ Parâmetros › Telegram), quem tem o [perfil atendimento](perfis.md) cadastra o
 própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
 
 - atende os pedidos de ajuda (`/atendimentos`), recebe ali a resposta de quem pediu;
-- faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, e liga
-  o computador pela rede;
+- faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
+  o computador pela rede e o marca como perdido ou roubado;
 - consulta `/maquina`, `/resumo` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança

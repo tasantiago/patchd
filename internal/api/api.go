@@ -184,6 +184,12 @@ type Store interface {
 	MachineNotes(ctx context.Context, machineID string) ([]store.MachineNote, error)
 	PinMachineNote(ctx context.Context, machineID string, id int64, pinned bool) (bool, error)
 	RemoveMachineNote(ctx context.Context, machineID string, id int64, by string, at time.Time) (bool, error)
+	// Computadores roubados, perdidos ou não localizados (missing.go).
+	OpenMissingCase(ctx context.Context, c store.MissingCase) (int64, bool, error)
+	CloseMissingCase(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	MissingCases(ctx context.Context, f store.MissingFilter) ([]store.MissingCase, error)
+	AddMissingSighting(ctx context.Context, machineID string, s store.MissingSighting) error
+	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -418,6 +424,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
 	places      placeCache                           // o prédio de cada máquina (notices.go)
 	tower       tower                                // a queda em massa (outages.go)
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
@@ -475,7 +482,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage)) // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                             // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                     // docs/desaparecidos.md
+	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                    // idem
+	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))   // idem
+	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction))) // idem
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))

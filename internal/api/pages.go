@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/ui"
 )
@@ -351,7 +353,9 @@ type machineView struct {
 	SoftwareCount int
 	Software      softwareView
 	Forbidden     []softFindingRow
-	Notes         []noteRow // anotações fixadas, no topo de todas as abas
+	Notes         []noteRow      // anotações fixadas, no topo de todas as abas
+	Missing       *missingBanner // marcada como roubada, perdida ou não localizada
+	MissingKinds  []struct{ ID, Label string }
 	Time          *timelineView
 	Help          []helpRow    // pedidos de ajuda abertos desta máquina
 	Outages       []outageView // o lugar dela está sem contato
@@ -440,6 +444,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = "Máquina devolvida ao parque; a credencial dela voltou a valer."
 	case q.Get("erro") == "motivo":
 		v.Error = fmt.Sprintf("Informe o motivo da aposentadoria (de %d a %d caracteres).", minReasonLength, maxReasonLength)
+	case q.Get("erro") == "desaparecida":
+		v.Error = "Não foi aposentado: este computador está marcado como desaparecido, e a credencial dele deixaria de valer. Encerre o caso antes."
+	case q.Get("desaparecido-erro") != "":
+		v.Error = "Não foi marcado: " + shortError(q.Get("desaparecido-erro"), 200) + "."
 	case biosFlash(q, &v):
 	case biosConfigFlash(q, &v):
 	case wakeFlash(q, &v.pageBase):
@@ -592,6 +600,15 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		v.Notes = a.noteRows(notes, true)
 	}
+	miss, err := a.machineMissing(ctx, id)
+	if err != nil {
+		a.internalError(w, r, "ler se a máquina está desaparecida", err)
+		return
+	}
+	if miss != nil {
+		v.Missing = a.missingBanner(*miss)
+	}
+	v.MissingKinds = missingKinds
 	v.Outages = a.outagesNow(id)
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
@@ -729,6 +746,10 @@ func (a *api) retireAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		return
 	}
 	changed, err := a.store.RetireMachine(r.Context(), id, reason, s.Username)
+	if errors.Is(err, store.ErrMissing) {
+		http.Redirect(w, r, machinePath(id)+"?erro=desaparecida", http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, "aposentar máquina", err)
 		return
@@ -786,8 +807,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
 <a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>
-<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
-{{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a>{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
+<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
+{{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
 <a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
@@ -1612,6 +1633,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
+{{with .Missing}}<p class="aviso erro" role="alert">🚨 {{.Text}} <a href="{{.Href}}">O que fazer e de onde ele falou</a></p>{{end}}
 {{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
 {{template "quedas" .Outages}}{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
@@ -1664,7 +1686,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Links}}<div class="card"><div class="card-cab"><h2>Alertas de identidade</h2></div><ul>
 {{range .Links}}<li>{{.Relation}}: {{if .Retired}}<code>{{.Short}}</code> (aposentada){{else}}<a href="/painel/maquinas/{{.ID}}"><code>{{.Short}}</code></a>{{end}}</li>{{end}}
 </ul></div>{{end}}
-{{if .Admin}}<section><h2>Aposentar</h2>
+{{if and .Support (not .Missing)}}{{template "desaparecido-marcar" .}}{{end}}
+{{if and .Admin (not .Missing)}}<section><h2>Aposentar</h2>
 <p class="muted">A máquina sai do parque, do compliance e do painel, e a credencial dela deixa de valer. Nada é apagado; dá para restaurar em Aposentadas.</p>
 <form class="acao" method="post" action="/painel/maquinas/{{.D.MachineID}}/aposentar">
 <input name="motivo" required minlength="{{.MinReason}}" maxlength="{{.MaxReason}}" placeholder="Motivo (ex.: registro antigo da VM reinstalada)" aria-label="motivo para aposentar esta máquina">

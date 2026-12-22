@@ -350,6 +350,7 @@ var navHome = map[string]struct {
 	"atendimento":     {crumb{"Pedidos de ajuda", "/painel/atendimento"}, nil},
 	"alertas":         {crumb{"Alertas", "/painel/alertas"}, nil},
 	"shield":          {crumb{"Shield", "/painel/shield"}, nil},
+	"desaparecidos":   {crumb{"Desaparecidos", "/painel/desaparecidos"}, []string{"Computadores desaparecidos"}},
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
 	"campanhas":       {crumb{"Campanhas", "/painel/campanhas"}, []string{"Perguntas ao parque"}},
 	"jobs":            {crumb{"Execuções", "/painel/jobs"}, nil},

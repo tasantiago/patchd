@@ -105,6 +105,10 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 			return res, err
 		}
 		res.Help += notes
+		if err := exec(&notes, "computadores encontrados", `DELETE FROM missing_cases WHERE closed_at < $1`, jobs); err != nil {
+			return res, err
+		}
+		res.Help += notes
 	}
 	if r.Audit > 0 {
 		cut := now.Add(-r.Audit)

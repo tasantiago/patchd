@@ -70,6 +70,7 @@ type Store interface {
 	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
+	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -109,6 +110,7 @@ type Watcher struct {
 type message struct {
 	kind, subject, body string
 	keys                []string
+	urgent              bool // toca mesmo no horário de silêncio
 }
 
 // ParseKinds lê PATCHD_NOTIFY_EVENTS ("pedidos,sugestoes,campanhas,fontes,seguranca"; vazio: os padrão).
@@ -155,7 +157,11 @@ func (w *Watcher) Step(ctx context.Context) (sent int, err error) {
 	now := w.Now().UTC()
 	msgs, errs := w.collect(ctx, now)
 	for _, m := range msgs {
-		if err := w.Mail.Send(ctx, m.subject, m.body); err != nil {
+		send := w.Mail.Send
+		if u, ok := w.Mail.(UrgentSender); ok && m.urgent {
+			send = u.SendUrgent
+		}
+		if err := send(ctx, m.subject, m.body); err != nil {
 			errs = append(errs, fmt.Errorf("e-mail de %s: %w", m.kind, err))
 			continue
 		}
@@ -193,6 +199,9 @@ func (w *Watcher) Preview(ctx context.Context) ([]Mail, error) {
 func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []error) {
 	var msgs []message
 	var errs []error
+	m, err := w.missing(ctx, now) // sai sempre, e antes dos outros
+	errs = append(errs, err)
+	msgs = append(msgs, m...)
 	if w.on(KindRequests) {
 		m, err := w.requests(ctx)
 		errs = append(errs, err)
@@ -526,6 +535,8 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"usuario.senha":           "senha de usuário local trocada",
 	"usuario.remover":         "usuário local do painel removido",
 	"token.criar":             "token de registro de máquinas criado",
+	"desaparecido.abrir":      "computador marcado como roubado, perdido ou não localizado",
+	"desaparecido.encerrar":   "caso de computador desaparecido encerrado",
 	"parametro.alterar":       "parâmetro alterado pela tela",
 	"parametro.restaurar":     "parâmetro restaurado para o .env",
 	"descoberta.credencial":   "credencial da descoberta de rede guardada",
