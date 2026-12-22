@@ -372,7 +372,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F2 | Isca contra sequestro de arquivos: arquivos que ninguém deveria tocar; se mudarem, aviso urgente e, opcional, isolamento em segundos; desligada por padrão (docs/isca.md) | **feito** |
 | F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois; troca automática desligada por padrão (docs/admin-local.md) | **feito** |
 | F4 | Segundo fator no login do painel (aplicativo autenticador), com códigos de reserva; opcional, ou exigido do admin ou de todos; aviso quando a senha está certa e o código, não (docs/segundo-fator.md) | **feito** |
-| F7 | Pedido por telefone: quem atende abre o pedido por quem ligou, com o computador da pessoa já achado e o diagnóstico na hora | a fazer |
+| F7 | Pedido por telefone: quem atende abre o pedido por quem ligou, com o computador da pessoa já achado e o diagnóstico na hora (docs/pedir-ajuda.md) | **feito** |
 | F8 | "Demora para ligar": o tempo de partida e o que atrasa, no diagnóstico e no parque | a fazer |
 | F9 | Uma resposta para vários pedidos: a pane que gerou vinte se responde e se resolve de uma vez | a fazer |
 | F10 | Programas que fecham sozinhos: quais, em quantos computadores e desde qual versão | a fazer |

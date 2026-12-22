@@ -8,7 +8,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
-| Atender os pedidos de ajuda ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
+| Atender os pedidos de ajuda e abrir por quem ligou ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
 | Marcar um computador como perdido ou roubado, e encerrar ([desaparecidos.md](desaparecidos.md)) | não | sim | sim |
 | Cadastrar o próprio [segundo fator](segundo-fator.md) | sim | sim | sim |

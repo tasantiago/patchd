@@ -48,6 +48,9 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 		evs[0].Kind != helpdesk.Opened || !evs[0].Public || !x.CreatedAt.Equal(agora.Add(-48*time.Hour)) {
 		t.Fatalf("%+v %+v %v", x, evs, err)
 	}
+	if x.OpenedBy != "" {
+		t.Errorf("quem abriu foi a pessoa: %q", x.OpenedBy)
+	}
 	n, ev, err := helpdesk.Apply(x, helpdesk.Take, "caio", "", agora)
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +149,14 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	}
 	if _, _, ok, err := st.HelpTicket(ctx, 9999); ok || err != nil {
 		t.Error("inexistente", err)
+	}
+	// Por telefone: fica quem abriu, e o histórico começa por ele.
+	tel, err := st.CreateHelpTicket(ctx, helpdesk.Ticket{Person: "Rui", Category: "outro", Text: "ligou", OpenedBy: "caio", CreatedAt: agora})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if y, h, _, err := st.HelpTicket(ctx, tel); err != nil || y.OpenedBy != "caio" || len(h) != 1 || h[0].Kind != helpdesk.Phoned || h[0].By != "caio" {
+		t.Fatalf("por telefone: %+v %+v %v", y, h, err)
 	}
 }
 

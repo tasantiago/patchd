@@ -28,13 +28,21 @@ type HelpFilter struct {
 	Limit     int       // 0: 200
 }
 
-const helpCols = `id, coalesce(machine_id, ''), account, person, category, body, contact, state, level, assigned, created_at, updated_at, assigned_at, closed_at, closed_by, version`
+const helpCols = `id, coalesce(machine_id, ''), account, person, category, body, contact, state, level, assigned, created_at, updated_at, assigned_at, closed_at, closed_by, version, opened_by`
 
 func scanHelp(r pgx.CollectableRow) (t helpdesk.Ticket, err error) {
 	err = r.Scan(&t.ID, &t.MachineID, &t.Account, &t.Person, &t.Category, &t.Text, &t.Contact, &t.State, &t.Level, &t.Assigned, &t.CreatedAt, &t.UpdatedAt,
-		&t.AssignedAt, &t.ClosedAt, &t.ClosedBy, &t.Version)
+		&t.AssignedAt, &t.ClosedAt, &t.ClosedBy, &t.Version, &t.OpenedBy)
 	t.CreatedAt, t.UpdatedAt, t.AssignedAt, t.ClosedAt = t.CreatedAt.UTC(), t.UpdatedAt.UTC(), utc(t.AssignedAt), utc(t.ClosedAt)
 	return t, err
+}
+
+// openedEvent: a primeira linha do histórico.
+func openedEvent(t helpdesk.Ticket) helpdesk.Event {
+	if t.OpenedBy != "" {
+		return helpdesk.Event{At: t.CreatedAt, By: t.OpenedBy, Kind: helpdesk.Phoned, Public: true}
+	}
+	return helpdesk.Event{At: t.CreatedAt, By: t.Account, Kind: helpdesk.Opened, Public: true}
 }
 
 func insertHelpEvent(ctx context.Context, tx pgx.Tx, ticket int64, e helpdesk.Event) error {
@@ -52,12 +60,12 @@ func (p *Postgres) CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (id 
 	}
 	defer tx.Rollback(ctx)
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO help_tickets (machine_id, account, person, category, body, contact, state, level, created_at, updated_at)
-		VALUES (nullif($1, ''), $2, $3, $4, $5, $6, 'novo', 1, $7, $7) RETURNING id`,
-		t.MachineID, t.Account, t.Person, t.Category, t.Text, t.Contact, t.CreatedAt).Scan(&id); err != nil {
+		INSERT INTO help_tickets (machine_id, account, person, category, body, contact, state, level, created_at, updated_at, opened_by)
+		VALUES (nullif($1, ''), $2, $3, $4, $5, $6, 'novo', 1, $7, $7, $8) RETURNING id`,
+		t.MachineID, t.Account, t.Person, t.Category, t.Text, t.Contact, t.CreatedAt, t.OpenedBy).Scan(&id); err != nil {
 		return 0, err
 	}
-	if err := insertHelpEvent(ctx, tx, id, helpdesk.Event{At: t.CreatedAt, By: t.Account, Kind: helpdesk.Opened, Public: true}); err != nil {
+	if err := insertHelpEvent(ctx, tx, id, openedEvent(t)); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
@@ -193,7 +201,9 @@ func (m *Memory) CreateHelpTicket(_ context.Context, t helpdesk.Ticket) (int64, 
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.UpdatedAt = t.CreatedAt
 	m.help.tickets = append(m.help.tickets, t)
-	m.addHelpEvent(helpdesk.Event{TicketID: t.ID, At: t.CreatedAt, By: t.Account, Kind: helpdesk.Opened, Public: true})
+	e := openedEvent(t)
+	e.TicketID = t.ID
+	m.addHelpEvent(e)
 	return t.ID, nil
 }
 
