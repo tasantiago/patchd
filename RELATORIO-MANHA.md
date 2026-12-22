@@ -144,7 +144,10 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
   velho falando com o servidor novo e o novo com o velho.
 - **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
-- **Em cada entrega:** suíte completa com PostgreSQL, análise nos três sistemas, e o CI em Windows, macOS e Linux. No fim, a
+- **Em cada entrega:** suíte completa com PostgreSQL no Linux, análise nos três sistemas, e o CI em Windows, macOS e Linux.
+  **Correção:** até a #141, o CI só testava uma lista de pacotes escrita à mão. Cerca de 80 nunca rodavam no Windows nem no
+  macOS, entre eles isolamento, senha do administrador local, certificados, iscas, Não atrapalhar e Liberar espaço, e eu
+  tinha escrito que rodavam. Agora rodam todos, e passaram no Windows sem mudar uma linha do produto. No fim, a
   suíte inteira com o detector de corrida, sem falha.
 
 **Não foi testado de verdade** (vale um piloto com poucos computadores antes do parque):
@@ -247,7 +250,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #138 | Uma resposta para vários pedidos |
 | #139 | "No do colega funciona": comparar dois computadores |
 | #140 | Retorno combinado no pedido de ajuda |
-| #141 | Diagnóstico: as pastas de rede da pessoa; e este relatório |
+| #141 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

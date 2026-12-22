@@ -9,7 +9,7 @@ import (
 
 // A consulta de verdade: onde o registro existe, ela não pode ser recusada pelo wevtutil. Quantas
 // partidas ele tem depende do computador.
-func TestPartidaNesteWindows(t *testing.T) {
+func TestPartidaNoWindowsDeVerdade(t *testing.T) {
 	c := New("", nil, nil)
 	if _, err := c.Run.Run(t.Context(), system32("wevtutil.exe"), "gl", bootLog); err != nil {
 		t.Skip("este Windows não tem o registro das partidas:", err)
