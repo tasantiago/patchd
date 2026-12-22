@@ -87,11 +87,11 @@ func (a *api) sealTicket(t factorTicket) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := json.Marshal(t)
+	raw, err := json.Marshal(t) // #nosec G117 -- o segredo do cadastro sai daqui cifrado, na linha do Seal
 	if err != nil {
 		return "", err
 	}
-	return base64.RawURLEncoding.EncodeToString(c.Seal(nil, nil, raw, nil)), nil
+	return base64.RawURLEncoding.EncodeToString(c.Seal(nil, nil, raw, nil)), nil // #nosec G407 -- NewGCMWithRandomNonce sorteia o nonce a cada Seal e exige nil aqui
 }
 
 func (a *api) openTicket(s string) (t factorTicket, ok bool) {
@@ -121,7 +121,7 @@ func (a *api) sealFactor(source, username string, secret []byte) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	return c.Seal(nil, nil, secret, factorAccount(source, username)), nil
+	return c.Seal(nil, nil, secret, factorAccount(source, username)), nil // #nosec G407 -- idem
 }
 
 func (a *api) openFactor(f store.PanelFactor) ([]byte, error) {
