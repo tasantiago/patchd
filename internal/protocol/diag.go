@@ -18,6 +18,10 @@ const CapabilityDiagnose = "diagnostico-v1"
 // fechado das correções do atendimento). Os anteriores recusam o job.
 const CapabilityQuickFix = "correcao-rapida-v1"
 
+// CapabilityLockScreen: o agente sabe bloquear a tela (a correção bloquear-tela do mesmo job). Os
+// anteriores recusam o nome.
+const CapabilityLockScreen = "correcao-bloquear-v1"
+
 // Diagnosis é o retrato de uma máquina para o atendimento (N1 e N2): o que costuma explicar um
 // chamado (rede, DNS, relógio, domínio, serviços, impressão, erros recentes, quedas, o que
 // pesa agora, saúde do disco e da bateria). Só fatos: quem diz se é problema e o que fazer é o

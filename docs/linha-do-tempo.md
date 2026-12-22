@@ -15,7 +15,7 @@ estava espalhado em várias telas, dos últimos 90 dias:
 | Anotações | o que a equipe escreveu | abaixo |
 
 A hora do programa é a do inventário que o trouxe (até algumas horas depois da instalação). O
-detalhe das tarefas, que pode citar arquivos e contas, só aparece para o admin.
+detalhe das tarefas, que pode citar arquivos e contas, só aparece para o atendimento e o admin.
 
 ## Anotações
 
