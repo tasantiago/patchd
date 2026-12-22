@@ -12,6 +12,7 @@ import (
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -108,6 +109,20 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 	pessoa(dois, "")
 	if s := passa(); !strings.HasPrefix(s, "777|✅ <b>A pessoa encerrou") || strings.Contains(s, "canal") {
 		t.Errorf("encerrou: só para quem atende: %s", s)
+	}
+
+	// A avaliação: o 👎 chega a quem atendeu; o 👍 fica nos números.
+	for nota, quer := range map[string]string{protocol.HelpBad: "777|👎 <b>A pessoa não gostou do atendimento</b>", protocol.HelpGood: ""} {
+		id := abre()
+		ti(id, helpdesk.Resolve, "bia", "feito")
+		x, _, _, _ := st.HelpTicket(ctx, id)
+		n, ev, err := helpdesk.RateByUser(x, nota, "demorou", agora)
+		if err != nil || st.SaveHelpTicket(ctx, n, ev) != nil {
+			t.Fatal(err)
+		}
+		if s := passa(); quer == "" && s != "" || !strings.HasPrefix(s, quer) || strings.Contains(s, "canal") {
+			t.Errorf("%s: %s", nota, s)
+		}
 	}
 
 	// N2: com o que já foi feito; assumido antes da passada, não interessa mais.

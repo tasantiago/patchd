@@ -102,6 +102,7 @@ func (a *api) helpCatalog(ctx context.Context, machineID, account string) (*prot
 			v.Talk = l[max(0, len(l)-most):]
 		}
 		v.CanPhoto = a.helpPhotoOn() && protocol.HelpOpen(t.State)
+		v.CanRate = helpdesk.CanRate(t, a.now())
 		out.Tickets = append(out.Tickets, v)
 	}
 	return out, a.selfFixCatalog(ctx, machineID, account, out)
@@ -191,6 +192,10 @@ func (a *api) selfServiceHelpClose(w http.ResponseWriter, r *http.Request, id st
 	if !ok {
 		return
 	}
+	if c.Rating != "" {
+		a.helpRated(w, r, id, t, c)
+		return
+	}
 	n, ev, err := helpdesk.CancelByUser(t, a.now())
 	if err != nil {
 		writeJSON(w, http.StatusOK, helpRefused("Este pedido já foi encerrado."))
@@ -206,6 +211,29 @@ func (a *api) selfServiceHelpClose(w http.ResponseWriter, r *http.Request, id st
 	a.auditAs(r, c.Account, "autoatendimento", "ajuda.encerrar", id, fmt.Sprintf("pedido %d", t.ID))
 	a.chromeStale()
 	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpCancelled, HelpID: t.ID, Message: fmt.Sprintf("Pedido nº %d encerrado. Obrigado por avisar.", t.ID)})
+}
+
+// helpRated guarda o que a pessoa achou do atendimento.
+func (a *api) helpRated(w http.ResponseWriter, r *http.Request, machineID string, t helpdesk.Ticket, c protocol.SelfServiceHelpClose) {
+	n, ev, err := helpdesk.RateByUser(t, c.Rating, c.Text, a.now())
+	if err != nil {
+		msg := err.Error()
+		writeJSON(w, http.StatusOK, helpRefused(strings.ToUpper(msg[:1])+msg[1:]+"."))
+		return
+	}
+	if err := a.store.SaveHelpTicket(r.Context(), n, ev); errors.Is(err, helpdesk.ErrConflict) {
+		writeJSON(w, http.StatusOK, helpRefused("O pedido acabou de mudar: confira e tente de novo."))
+		return
+	} else if err != nil {
+		a.internalError(w, r, "guardar a avaliação do atendimento", err)
+		return
+	}
+	a.auditAs(r, c.Account, "autoatendimento", "ajuda.avaliar", machineID, fmt.Sprintf("pedido %d: %s", t.ID, c.Rating))
+	msg := "Obrigado! A equipe de TI vai ver a sua avaliação."
+	if c.Rating == protocol.HelpBad {
+		msg = "Obrigado por dizer. Se o problema continua, use “Não resolveu?” no mesmo pedido, e ele volta para a TI."
+	}
+	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpRated, HelpID: t.ID, Message: msg})
 }
 
 // ownHelp lê o pedido, se for da própria pessoa (a conta sem domínio, só o desta máquina). Senão,
@@ -326,6 +354,7 @@ type helpRow struct {
 	MachineID                                              string
 	Return                                                 string // o retorno combinado; ReturnDue: chegou a hora
 	ReturnDue                                              bool
+	Rating                                                 string // 👍 ou 👎; vazio: a pessoa não disse
 }
 
 type helpPageView struct {
@@ -380,6 +409,7 @@ func (a *api) helpRowOf(t helpdesk.Ticket, where map[string]equip) helpRow {
 	if ok {
 		r.Machine, r.Place = cmp.Or(e.Name, r.Machine), e.localText()
 	}
+	r.Rating = map[string]string{protocol.HelpGood: "👍", protocol.HelpBad: "👎"}[t.Rating]
 	if t.ReturnAt != nil {
 		r.Return, r.ReturnDue = callbackText(*t.ReturnAt, a.now(), a.panelLocation()), helpdesk.Due(t, a.now())
 	}
@@ -931,7 +961,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 {{range .Rows}}<tr>{{if $.Pick}}<td><input type="checkbox" name="id" value="{{.ID}}" aria-label="marcar o pedido nº {{.ID}}"></td>{{end}}<td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
-<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}{{if .Return}}<br>{{if .ReturnDue}}<span class="nivel-pill grave">retornar agora</span>{{else}}<small class="muted">retorno {{.Return}}</small>{{end}}{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
+<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Rating}} <span title="o que a pessoa achou do atendimento">{{.Rating}}</span>{{end}}{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}{{if .Return}}<br>{{if .ReturnDue}}<span class="nivel-pill grave">retornar agora</span>{{else}}<small class="muted">retorno {{.Return}}</small>{{end}}{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
@@ -940,7 +970,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 
 var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .}}
 <h1>Pedido nº {{.T.ID}} <span class="muted">· {{.T.Category}}</span></h1>
-<p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .T.Phone}}, por telefone, com {{.T.Phone}}{{end}}{{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
+<p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .T.Phone}}, por telefone, com {{.T.Phone}}{{end}}{{if .Closed}} · encerrado {{.Closed}}{{end}}{{with .T.Rating}} · a pessoa avaliou: {{.}}{{end}}</span></p>
 {{template "quedas" .Outages}}
 {{if .Back.When}}<p class="aviso {{if .Back.Due}}erro{{else}}ok{{end}}" role="status">⏰ {{if .Back.Due}}<b>Hora do retorno combinado</b> (era {{.Back.When}}){{else}}Retorno combinado para <b>{{.Back.When}}</b>{{end}}{{if .Contact}} · {{.Contact}}{{end}}</p>{{end}}
 <div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p>

@@ -445,7 +445,7 @@ func (a *api) tgPrivateOf(ctx context.Context, links []store.TelegramLink, usern
 func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) error {
 	channel := chat != "" && a.tgChannelWants(alerts.KindHelp)
 	now := a.now()
-	evs, err := a.store.HelpEventsOf(ctx, []string{helpdesk.Answer, helpdesk.Photo, helpdesk.Unsolved, helpdesk.Cancel, helpdesk.Escalate}, now.Add(-tgHelpRecent), 500)
+	evs, err := a.store.HelpEventsOf(ctx, []string{helpdesk.Answer, helpdesk.Photo, helpdesk.Unsolved, helpdesk.Cancel, helpdesk.Escalate, helpdesk.Rated}, now.Add(-tgHelpRecent), 500)
 	if err != nil {
 		return err
 	}
@@ -512,10 +512,15 @@ func (a *api) tgHelpEvent(ctx context.Context, c *telegram.Client, chat string, 
 		text := "⬆️ <b>Encaminhado ao N2</b>\n" + tgHelpLine(r) + quote + telegram.Fmt("\n<i>%s</i>", e.By)
 		return a.tgChannelSend(ctx, c, chat, text, a.tgHelpOpenButton(t.ID, "Abrir e assumir", tgChannelTTL), false)
 	}
+	if e.Kind == helpdesk.Rated && t.Rating != protocol.HelpBad {
+		return nil // o elogio fica no pedido e nos números
+	}
 	head := telegram.HTML("💬 <b>A pessoa respondeu</b>")
 	switch e.Kind {
 	case helpdesk.Photo: // a imagem não vai para o Telegram: mostra o trabalho de alguém
 		head, quote = "🖼 <b>A pessoa mandou uma foto da tela</b>", "\n\nVeja no painel, na página do pedido."
+	case helpdesk.Rated:
+		head = "👎 <b>A pessoa não gostou do atendimento</b>"
 	case helpdesk.Unsolved:
 		head = "↩️ <b>Não resolveu: o pedido voltou</b>"
 	case helpdesk.Cancel:

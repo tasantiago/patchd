@@ -21,6 +21,8 @@ const selfServiceHelpUsage = `  help                                   os seus p
   help-fix [-fix NOME]                   tenta resolver sem abrir pedido, com o que a TI liberou (sem -fix, mostra a lista)
   help-reply -id N -detail TEXTO         responde à TI, ou diz que ainda não resolveu
   help-close -id N                       encerra: já resolveu
+  help-rate -id N -rating bom|ruim [-detail TEXTO]
+                                         diz o que achou do atendimento de um pedido resolvido
   guides [-name BUSCA]                   os guias "Como fazer" da TI (com -name, só os que combinam)
   notices                                os avisos da TI que valem agora
 `
@@ -37,6 +39,7 @@ func helpSubjects() string {
 type helpFlags struct {
 	subject, contact *string
 	fix              *string
+	rating           *string
 	id               *int64
 }
 
@@ -45,7 +48,8 @@ func newHelpFlags(fs *flag.FlagSet) helpFlags {
 		subject: fs.String("subject", "", "help: o assunto ("+helpSubjects()+")"),
 		contact: fs.String("contact", "", "help: como falar com você, ex.: ramal (opcional)"),
 		fix:     fs.String("fix", "", "help-fix: o nome, como na lista"),
-		id:      fs.Int64("id", 0, "help-reply e help-close: o número do pedido"),
+		id:      fs.Int64("id", 0, "help-reply, help-close e help-rate: o número do pedido"),
+		rating:  fs.String("rating", "", "help-rate: bom ou ruim"),
 	}
 }
 
@@ -80,6 +84,12 @@ func (h helpFlags) request(cmd, detail string) (req localapi.Request, err error)
 		}
 		return localapi.Request{Op: localapi.OpHelpClose, ID: *h.id}, nil
 	}
+	if cmd == "help-rate" {
+		if *h.id <= 0 || *h.rating != protocol.HelpGood && *h.rating != protocol.HelpBad {
+			return req, errors.New("o help-rate leva -id e -rating (bom ou ruim)")
+		}
+		return localapi.Request{Op: localapi.OpHelpClose, ID: *h.id, Name: *h.rating, Detail: detail}, nil
+	}
 	return req, errors.New("comando desconhecido")
 }
 
@@ -95,7 +105,7 @@ func printHelp(w io.Writer, cmd string, r localapi.Response) int {
 		}
 	case r.Result != nil:
 		fmt.Fprintln(w, r.Result.Message)
-		if s := r.Result.Status; s != protocol.SelfServiceHelpOpened && s != protocol.SelfServiceHelpCancelled && s != protocol.SelfServiceHelpAnswered && s != protocol.SelfServiceFixAsked {
+		if s := r.Result.Status; s != protocol.SelfServiceHelpOpened && s != protocol.SelfServiceHelpCancelled && s != protocol.SelfServiceHelpAnswered && s != protocol.SelfServiceHelpRated && s != protocol.SelfServiceFixAsked {
 			return exitRuntime
 		}
 	case r.Catalog == nil || r.Catalog.Help == nil:

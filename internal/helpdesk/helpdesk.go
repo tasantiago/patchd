@@ -32,6 +32,7 @@ type Ticket struct {
 	Version    int        // sobe a cada mudança; a gravação confere
 	OpenedBy   string     // quem da TI abriu por quem ligou; vazio: a própria pessoa
 	ReturnAt   *time.Time // o retorno combinado (callback.go); nil: não há
+	Rating     string     // o que a pessoa achou: protocol.HelpGood, HelpBad ou vazio (rating.go)
 }
 
 // Event é uma linha do histórico.
@@ -92,6 +93,8 @@ func Past(kind string) string {
 		return "abriu o pedido por telefone"
 	case Callback:
 		return "combinou o retorno"
+	case Rated:
+		return "avaliou o atendimento"
 	case Cancel:
 		return "encerrou: já resolveu"
 	case Diagnosis:
@@ -192,7 +195,7 @@ func Apply(t Ticket, action, by, text string, now time.Time) (Ticket, Event, err
 		}
 		t.State, t.ClosedAt, t.ClosedBy = protocol.HelpDone, &now, by
 	case Reopen:
-		t.ClosedAt, t.ClosedBy = nil, ""
+		t.ClosedAt, t.ClosedBy, t.Rating = nil, "", ""
 		take()
 	}
 	t.afterAction(action, now)
@@ -213,7 +216,7 @@ func CancelByUser(t Ticket, now time.Time) (Ticket, Event, error) {
 
 // FromUser: a linha do histórico é de quem pediu.
 func FromUser(kind string) bool {
-	return kind == Opened || kind == Cancel || kind == Answer || kind == Photo || kind == Unsolved
+	return kind == Opened || kind == Cancel || kind == Answer || kind == Photo || kind == Unsolved || kind == Rated
 }
 
 // UserCanAnswer: quem pediu ainda pode escrever: o pedido está aberto, ou encerrou há pouco.
@@ -238,7 +241,7 @@ func AnswerByUser(t Ticket, text string, now time.Time) (Ticket, Event, error) {
 		if t.Assigned == "" {
 			t.State = protocol.HelpNew
 		}
-		t.ClosedAt, t.ClosedBy = nil, ""
+		t.ClosedAt, t.ClosedBy, t.Rating = nil, "", "" // a avaliação era do atendimento que não resolveu
 	}
 	t.UpdatedAt = now
 	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: kind, Text: text, Public: true}, nil

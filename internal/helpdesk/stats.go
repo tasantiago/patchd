@@ -18,6 +18,8 @@ type StatRow struct {
 	Resolved int
 	N2       int // passaram pelo N2
 	Returned int // a pessoa disse que não resolveu
+	Rated    int // a pessoa disse o que achou
+	Good     int // e gostou
 	// ToResolve: o tempo do meio entre o pedido e o encerramento. 0: nenhum resolvido.
 	ToResolve time.Duration
 }
@@ -106,6 +108,12 @@ func (g *group) add(t Ticket, n2, returned bool) {
 	}
 	if returned {
 		g.Returned++
+	}
+	if t.Rating != "" {
+		g.Rated++
+		if t.Rating == protocol.HelpGood {
+			g.Good++
+		}
 	}
 	if t.State == protocol.HelpDone {
 		g.Resolved++

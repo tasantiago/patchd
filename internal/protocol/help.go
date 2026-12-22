@@ -31,6 +31,7 @@ const (
 	SelfServiceHelpOpened    = "ajuda-aberta"
 	SelfServiceHelpCancelled = "ajuda-encerrada"
 	SelfServiceHelpAnswered  = "ajuda-respondida"
+	SelfServiceHelpRated     = "ajuda-avaliada"
 	MaxHelpPhoto             = 400 << 10 // a foto da tela, já reduzida
 	MaxHelpPhotos            = 3         // por pedido
 	SelfServiceHelpPhotoSent = "ajuda-foto"
@@ -107,6 +108,12 @@ const (
 	HelpCancelled = "cancelado" // quem pediu encerrou
 )
 
+// O que a pessoa achou do atendimento.
+const (
+	HelpGood = "bom"
+	HelpBad  = "ruim"
+)
+
 // HelpOpen: o atendimento ainda espera a TI.
 func HelpOpen(state string) bool { return state == HelpNew || state == HelpAttending }
 
@@ -144,6 +151,10 @@ func (h SelfServiceHelp) Check() error {
 type SelfServiceHelpClose struct {
 	SelfServiceUser
 	ID int64 `json:"id"`
+	// Rating e Text: num pedido já resolvido, o que a pessoa achou (HelpGood ou HelpBad). Só vão quando o
+	// servidor diz que aceita (SelfServiceHelpView.CanRate).
+	Rating string `json:"rating,omitempty"`
+	Text   string `json:"text,omitempty"`
 }
 
 // SelfServiceHelpReply: quem pediu responde à TI, ou diz que não resolveu (o pedido encerrado
@@ -223,6 +234,8 @@ type SelfServiceHelpView struct {
 	// CanPhoto: a pessoa pode mandar uma foto da tela (servidor anterior, ou com a opção desligada,
 	// não manda).
 	CanPhoto bool `json:"can_photo,omitempty"`
+	// CanRate: dá para dizer o que achou do atendimento (servidor anterior não manda).
+	CanRate bool `json:"can_rate,omitempty"`
 }
 
 // SelfServiceHelpLine é uma mensagem. By vazio: a própria pessoa.
