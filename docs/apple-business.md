@@ -125,7 +125,7 @@ Exceções temporárias de compliance são autorizadas no detalhe do dispositivo
 
 O percentual desta área explicita os critérios institucionais de versão/build e segurança selecionados. As CVEs e os achados do catálogo continuam na Situação do parque; acrescentar um mínimo institucional não apaga essas pendências nem transforma uma avaliação geral desconhecida em conforme.
 
-O CSV usa o exportador existente, com BOM UTF-8, separador `;` e proteção contra fórmulas. Compliance e observações têm histórico próprio no banco. Retenção padrão: sincronizações finalizadas por 90 dias; auditoria, observações e avaliações por 365 dias. Registros de deduplicação de webhook expiram em sete dias.
+O CSV usa o exportador existente, com BOM UTF-8, separador `;` e proteção contra fórmulas. Compliance e observações têm histórico próprio no banco. Toda mudança mandada à Apple (Blueprint criado ou editado, computador associado ou removido) fica na auditoria, mesmo que o resultado seja incerto ou que quem pediu feche a página antes da resposta. Retenção padrão: sincronizações finalizadas por 90 dias; auditoria, observações e avaliações por 365 dias. Registros de deduplicação de webhook expiram em sete dias.
 
 ## Agendamento, limites e indisponibilidade
 

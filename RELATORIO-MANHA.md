@@ -2,7 +2,7 @@
 
 Você pediu ideias novas que facilitem a vida do suporte N1 e N2, segurança dos dispositivos e a evolução
 do Telegram (robô e canal). O que entrou está na `main`, com o CI verde. Até a #131, uma entrega por PR. As 22 últimas entraram juntas na #133, um commit por
-entrega: o GitHub ficou sem máquinas macOS, e cada PR esperava até uma hora.
+entrega: o GitHub ficou sem máquinas macOS, e cada PR esperava até uma hora. A #134 fecha o que tinha ficado para trás.
 **Nada foi implantado em produção** e o `.env` não foi tocado.
 
 ## O pedido de ajuda e o ITSM de vocês
@@ -166,6 +166,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - O CSV das perguntas que não chegava ao fim parecia inteiro. Agora o download falha à vista.
 - Um teste do robô quebrava em todo CI que rodasse perto das 8h.
 - Na pergunta "O que inicia sozinho" (nova, nunca publicada), uma senha num argumento podia sair sem cobrir.
+- **Apple Business: mudança sem rastro.** Quem fechava a aba logo depois de criar um Blueprint, ou de associar computadores a ele,
+  deixava a mudança feita na Apple e nada na auditoria. O mesmo acontecia quando a conferência seguinte falhava. Agora fica sempre.
 
 ## O que foi testado, e como
 
@@ -309,6 +311,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #133 | Pen drives: por quais computadores passaram |
 | #133 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado |
 | #133 | Caça a defeitos: atualização, links, entradas aleatórias, corridas; e este relatório |
+| #134 | Apple Business: toda mudança mandada à Apple fica na auditoria; os testes que faltavam |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

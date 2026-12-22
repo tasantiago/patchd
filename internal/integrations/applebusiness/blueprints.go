@@ -7,8 +7,15 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
+
+// afterWrite é o contexto do que vem depois de uma escrita na Apple: quem pediu pode ter
+// fechado a aba, mas a mudança já saiu, e o registro e a auditoria têm de ficar.
+func afterWrite(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+}
 
 func (s *Service) writable(ctx context.Context) (Integration, *Client, error) {
 	c, err := s.Repo.Integration(ctx)
@@ -27,7 +34,8 @@ func (s *Service) writable(ctx context.Context) (Integration, *Client, error) {
 
 func (s *Service) SaveBlueprint(ctx context.Context, id, name, description string, authorize bool, by string) (Resource, error) {
 	var result Resource
-	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 255 || utf8.RuneCountInString(description) > 4000 { // em caracteres, como o maxlength do formulário
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 255 || utf8.RuneCountInString(description) > 4000 { // em caracteres, como o maxlength do formulário
 		return result, userError("informe nome de até 255 caracteres e descrição de até 4000")
 	}
 	err := s.Repo.WithAppleLock(ctx, func(ctx context.Context) error {
@@ -46,7 +54,7 @@ func (s *Service) SaveBlueprint(ctx context.Context, id, name, description strin
 				if e != nil {
 					return e
 				}
-				if strings.EqualFold(strings.TrimSpace(a.Name), strings.TrimSpace(name)) {
+				if strings.EqualFold(strings.TrimSpace(a.Name), name) {
 					return userError("já existe um Blueprint com esse nome; sincronize e confira o cadastro antes de repetir a criação")
 				}
 			}
@@ -74,33 +82,43 @@ func (s *Service) SaveBlueprint(ctx context.Context, id, name, description strin
 			}
 			err = client.UpdateBlueprint(ctx, id, name, description)
 		}
+		ctx, cancel := afterWrite(ctx)
+		defer cancel()
+		if err == nil {
+			if id == "" {
+				id = result.ID
+			}
+			result, err = s.confirmBlueprint(ctx, client, id, name, description, operation == "create_blueprint", authorize, by)
+		}
 		if err != nil {
 			_ = s.Repo.Audit(ctx, Audit{By: by, Operation: operation, Target: id, Result: safeError(err)})
 			return err
 		}
-		if id == "" {
-			id = result.ID
-		}
-		result, err = client.Blueprint(ctx, id)
-		if err != nil {
-			return err
-		}
-		a, err := attributes[BlueprintAttributes](result)
-		if err != nil {
-			return err
-		}
-		if a.Name != name || a.Description != description {
-			return ErrConflict
-		}
-		if operation == "create_blueprint" {
-			if err = s.Repo.RecordBlueprint(ctx, Blueprint{ID: id, Attributes: a, Authorized: authorize, CreatedByPatchD: true, SyncedAt: s.Now()}, by); err != nil {
-				return err
-			}
-		}
 		return s.Repo.Audit(ctx, Audit{By: by, Operation: operation, Target: id, Result: "confirmed"})
 	})
 	if err == nil {
-		_ = s.RequestSync(ctx, by)
+		after, cancel := afterWrite(ctx)
+		defer cancel()
+		_ = s.RequestSync(after, by)
+	}
+	return result, err
+}
+
+// confirmBlueprint relê na Apple o que acabou de ser gravado: só vale o que ela devolve.
+func (s *Service) confirmBlueprint(ctx context.Context, client *Client, id, name, description string, created, authorize bool, by string) (Resource, error) {
+	result, err := client.Blueprint(ctx, id)
+	if err != nil {
+		return result, err
+	}
+	a, err := attributes[BlueprintAttributes](result)
+	if err != nil {
+		return result, err
+	}
+	if a.Name != name || a.Description != description {
+		return result, ErrConflict
+	}
+	if created {
+		err = s.Repo.RecordBlueprint(ctx, Blueprint{ID: id, Attributes: a, Authorized: authorize, CreatedByPatchD: true, SyncedAt: s.Now()}, by)
 	}
 	return result, err
 }
@@ -262,6 +280,8 @@ func (s *Service) Associate(ctx context.Context, blueprint string, ids []string,
 				httpStatus, err = client.RemoveDevicesReceipt(ctx, blueprint, remoteIDs)
 			}
 		}
+		ctx, cancel := afterWrite(ctx)
+		defer cancel()
 		status := "acknowledged"
 		if err != nil {
 			status = safeError(err)
@@ -277,7 +297,9 @@ func (s *Service) Associate(ctx context.Context, blueprint string, ids []string,
 		return nil
 	})
 	if err == nil && execute {
-		_ = s.RequestSync(ctx, by)
+		after, cancel := afterWrite(ctx)
+		defer cancel()
+		_ = s.RequestSync(after, by)
 	}
 	return result, err
 }
