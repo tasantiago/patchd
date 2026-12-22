@@ -14,7 +14,7 @@ import (
 // A varredura: sai só o arquivo velho; o novo (em uso) fica; um link para fora da pasta não é
 // seguido (o arquivo do outro lado fica); a subpasta velha que esvaziou sai.
 func TestVarredura(t *testing.T) {
-	base := t.TempDir()
+	base := semNomeCurto(t, t.TempDir())
 	root := filepath.Join(base, "dados")
 	fora := filepath.Join(base, "fora")
 	for _, d := range []string{root, fora, filepath.Join(root, "pacotes", "job-7"), filepath.Join(root, "tmp")} {

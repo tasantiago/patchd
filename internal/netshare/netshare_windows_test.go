@@ -12,7 +12,7 @@ import (
 
 // Abre de verdade, com o token de quem roda o teste: o compartilhamento administrativo desta máquina, um que
 // não existe, e a leitura das unidades mapeadas do Registro.
-func TestAbrirComoAPessoa(t *testing.T) {
+func TestPastaDeRedeDeVerdade(t *testing.T) {
 	var tok windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE, &tok); err != nil {
 		t.Fatal(err)

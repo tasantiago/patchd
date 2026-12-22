@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **Administrador por tempo limitado:** a pessoa precisa instalar um driver e ninguém pode ir até lá. No pedido dela, um clique
+  a deixa administradora do próprio computador por 1 hora, e o computador desfaz sozinho, mesmo sem rede.
 - **Pastas de rede:** o diagnóstico diz qual unidade da pessoa não abre e por quê: servidor fora, nome que não se acha, pasta
   que mudou, permissão, senha velha guardada, relógio. E o que fazer em cada caso.
 - **Retorno combinado:** "ligo amanhã às 9h" deixa de depender da memória. O pedido sai da frente, a pessoa vê a data na
@@ -144,7 +146,10 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
   velho falando com o servidor novo e o novo com o velho.
 - **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
-- **Em cada entrega:** suíte completa com PostgreSQL, análise nos três sistemas, e o CI em Windows, macOS e Linux. No fim, a
+- **Em cada entrega:** suíte completa com PostgreSQL no Linux, análise nos três sistemas, e o CI em Windows, macOS e Linux.
+  **Correção:** até a #141, o CI só testava uma lista de pacotes escrita à mão. Cerca de 80 nunca rodavam no Windows nem no
+  macOS, entre eles isolamento, senha do administrador local, certificados, iscas, Não atrapalhar e Liberar espaço, e eu
+  tinha escrito que rodavam. Agora rodam todos, e passaram no Windows sem mudar uma linha do produto. No fim, a
   suíte inteira com o detector de corrida, sem falha.
 
 **Não foi testado de verdade** (vale um piloto com poucos computadores antes do parque):
@@ -162,6 +167,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
+- **O administrador por tempo limitado com uma conta do domínio:** o CI cria uma conta local no Windows, põe no grupo e tira.
+  Experimente num computador seu: dê 15 minutos, instale algo com a sua senha e veja se sai na hora.
 - **As pastas de rede num domínio de verdade:** o CI abre uma pasta da própria máquina e uma que não existe. Permissão, senha
   guardada e conta bloqueada seguem os códigos de erro documentados da Microsoft.
 - **O tempo de partida num Windows em uso:** o CI só confere que a consulta ao registro do Windows é aceita. Compare um
@@ -247,7 +254,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #138 | Uma resposta para vários pedidos |
 | #139 | "No do colega funciona": comparar dois computadores |
 | #140 | Retorno combinado no pedido de ajuda |
-| #141 | Diagnóstico: as pastas de rede da pessoa; e este relatório |
+| #141 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes |
+| #142 | Administrador por tempo limitado, do pedido de ajuda; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
