@@ -156,6 +156,8 @@ Em Configuração › **Telegram** (só admin):
    nome de qual conta, com **Confirmar** e **Cancelar** (o botão do canal abre a confirmação
    na conversa privada).
 2. **Confirmar** → o robô pede o código de 6 dígitos do autenticador (3 minutos).
+   As ações com texto (responder, anotar, recado, aviso) pulam o Confirmar: o robô pede o texto e
+   depois o código. O código errado não perde o texto: é só mandar o certo.
 3. A mensagem com o código é **apagada** antes de qualquer conferência. Código certo: a
    aprovação é feita e a confirmação vira o resultado ("Aprovado por …", "job N criado", "já
    estava aprovado", "não está mais pendente").
@@ -197,7 +199,8 @@ Regras:
   e um código do mesmo passo (ou de um anterior) é recusado, mesmo com dois servidores.
   Uma aprovação logo depois da outra espera o código seguinte. O relógio do celular tem de
   estar na hora automática.
-- Código errado: nada é aprovado (`telegram.codigo_errado` na trilha). **Cinco erros** travam
+- Código errado: nada é aprovado (`telegram.codigo_errado` na trilha), e o robô espera o código
+  certo por mais 3 minutos, sem perder o texto já escrito. **Cinco erros** travam
   o vínculo por **15 minutos** (`telegram.bloqueado`, que entra no aviso de `seguranca`);
   cadastrar o autenticador de novo no painel destrava.
 - Os botões valem 30 minutos (da lista) ou 24 horas (do canal) e somem quando o servidor

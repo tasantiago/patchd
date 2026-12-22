@@ -65,7 +65,9 @@ func (a *api) tgFindMachines(ctx context.Context, q string) ([]equip, error) {
 	case len(exact) == 1:
 		return exact, nil
 	}
-	return filterEquip(all, equipQuery{Field: "todos", Q: q}), nil
+	found := filterEquip(all, equipQuery{Field: "todos", Q: q})
+	sortEquip(found, "nome", false)
+	return found, nil
 }
 
 // tgMachine: uma máquina pelo ID (o botão da lista).
@@ -95,6 +97,18 @@ func machineTitle(e equip) string {
 		n += " (" + e.IP + ")"
 	}
 	return n
+}
+
+// machineButton: a máquina numa lista de botões, com quem está nela: quem atende procura pela pessoa.
+func machineButton(e equip) string {
+	mark, who := "⚪ ", ""
+	if e.Online {
+		mark = "🟢 "
+	}
+	if u := e.userKey(); u != "" {
+		who = " · " + u
+	}
+	return mark + machineTitle(e) + who
 }
 
 // tgMachineText: o detalhe para o plantonista.
@@ -220,7 +234,7 @@ func (a *api) tgPickMachine(ctx context.Context, c *telegram.Client, chat int64,
 				break
 			}
 			tok := st.put(tgAction{Kind: kind, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
-			kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(machineTitle(e), 60), Data: "m:" + tok}})
+			kb = append(kb, []telegram.Button{{Text: telegram.ClipTo(machineButton(e), 60), Data: "m:" + tok}})
 		}
 		text := telegram.Fmt("🔍 %d máquina(s) com <b>%s</b>. Toque numa:", len(found), q)
 		if len(found) > tgMaxMachineList {

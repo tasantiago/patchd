@@ -85,7 +85,7 @@ func TestRoboRecusaPedido(t *testing.T) {
 	// O segundo: Recusar e /cancelar; o motivo seguinte não vira nada, e o código também não.
 	conf = tgBotoes(f.passo(t, botao(7, 81, npp, 43, true)))
 	f.passo(t, botao(8, 81, conf[1], 44, true))
-	if s := tgTexto(f.passo(t, msgPriv(9, 9, 81, "/cancelar"))); !strings.Contains(s, "Nada em andamento") {
+	if s := tgTexto(f.passo(t, msgPriv(9, 9, 81, "/cancelar"))); !strings.Contains(s, "Cancelado. Nada foi recusado.") {
 		t.Errorf("cancelar:\n%s", s)
 	}
 	if s := tgTexto(f.passo(t, msgPriv(10, 10, 81, "outro motivo"))); !strings.Contains(s, "Não entendi") {

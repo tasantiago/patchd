@@ -290,7 +290,10 @@ func TestRoboDeAprovacao(t *testing.T) {
 	if ap, _ := st.PatchApprovals(ctx); len(ap) != 0 {
 		t.Fatalf("aprovado com código errado: %+v", ap)
 	}
-	// Código sem nada esperando: apagado mesmo assim.
+	// Código sem nada esperando (desistiu): apagado mesmo assim.
+	if cs := f.passo(t, msgPriv(41, 41, ana, "/cancelar")); !strings.Contains(tgTexto(cs), "ancelad") {
+		t.Errorf("cancelar depois do código errado:\n%s", tgTexto(cs))
+	}
 	if cs := f.passo(t, msgPriv(11, 11, ana, codigoAgora(segredo, 0))); !tgTem(cs, "deleteMessage") || !strings.Contains(tgTexto(cs), "Nada esperando o código") {
 		t.Errorf("código solto:\n%s", tgTexto(cs))
 	}

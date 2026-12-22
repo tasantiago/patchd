@@ -329,4 +329,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E16 | Bloquear a tela de um computador, pelo painel e pelo robô (docs/correcoes-rapidas.md) | **feito** |
 | E17 | Investigar um computador: o que inicia sozinho (registro, tarefas, cron, systemd, launchd), extensões e pastas, numa máquina ou no parque (docs/investigar.md) | **feito** |
 | E18 | Prova com servidor e agente reais (PostgreSQL, Linux) e o percurso automático dos links e botões por perfil; pedir ajuda e ver avisos pelo terminal | **feito** |
+| E19 | Robô mais direto: código errado não perde a ação, menos um toque para responder, /cancelar que diz o que cancelou, lista de máquinas com a pessoa | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

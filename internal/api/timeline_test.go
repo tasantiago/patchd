@@ -102,10 +102,9 @@ func TestLinhaDoTempoEAnotacoes(t *testing.T) {
 func TestAnotarNoRobo(t *testing.T) {
 	r := novoRobo(t)
 	b := tgBotao(r.diz(t, "/maquina 60ef97e4"), "Anotar")
-	if s := tgTexto(r.toca(t, b)); !strings.Contains(s, "Anotar como thyago?") {
+	if s := tgTexto(r.toca(t, b)); !strings.Contains(s, "Vai como thyago.") {
 		t.Fatalf("%s", s)
 	}
-	r.toca(t, "c:"+strings.TrimPrefix(b, "a:"))
 	r.diz(t, "troquei a <fonte>")
 	if s := tgTexto(r.diz(t, codigoAgora(r.segredo, 0))); !strings.Contains(s, "Anotado por thyago") {
 		t.Fatalf("%s", s)

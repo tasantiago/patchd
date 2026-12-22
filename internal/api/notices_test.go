@@ -165,10 +165,9 @@ func TestAvisosNoRobo(t *testing.T) {
 		t.Fatalf("%s", s)
 	}
 	b := tgBotao(l, "Publicar para todos")
-	if s := tgTexto(r.toca(t, b)); !strings.Contains(s, "Publicar como thyago?") {
+	if s := tgTexto(r.toca(t, b)); !strings.Contains(s, "Vai como thyago.") {
 		t.Errorf("%s", s)
 	}
-	r.toca(t, "c:"+strings.TrimPrefix(b, "a:"))
 	r.diz(t, "A internet <caiu>")
 	if l, _ := r.st.ActiveUserNotices(ctx, time.Now()); len(l) != 0 {
 		t.Error("nada antes do código")
