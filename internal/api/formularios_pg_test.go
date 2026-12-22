@@ -152,6 +152,18 @@ func TestFormulariosComOBancoFalhando(t *testing.T) {
 	if err := st.ReplaceAssetLocations(ctx, []store.AssetLocation{{Tombo: "900001", Building: "ANEXO TESTE"}}, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
 		t.Fatal(err)
 	}
+	// Um segundo computador, com um caso aberto: a página do caso traz o formulário de encerrar.
+	_, th = identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateEnrollmentToken(ctx, th, "t", agora.Add(time.Hour), 1); err != nil {
+		t.Fatal(err)
+	}
+	_, ch = identity.NewSecret(identity.CredentialPrefix)
+	if _, err := st.Enroll(ctx, th, identity.NewMachine{ID: "sumida-0001", CredentialHash: ch}); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok, err := st.OpenMissingCase(ctx, store.MissingCase{MachineID: "sumida-0001", Kind: store.MissingLost, OpenedAt: agora, OpenedBy: "t"}); id != 1 || !ok || err != nil {
+		t.Fatal(id, ok, err)
+	}
 	_, priv, _ := jobs.GenerateKey()
 	log := &syncBuffer{}
 	master, err := machinebox.Generate()

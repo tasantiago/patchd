@@ -99,7 +99,7 @@ var panelGuides = []panelGuide{
 }
 
 func (b pageBase) PageGuide() *panelGuide {
-	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "alertas": "alertas", "atendimento": "atendimento", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
+	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "desaparecidos": "dispositivos", "alertas": "alertas", "atendimento": "atendimento", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		id = "ferramentas"
 	}

@@ -139,6 +139,12 @@ type channelSender struct {
 	hush bool                   // no horário de silêncio: a mensagem chega sem som
 }
 
+// SendUrgent toca mesmo no horário de silêncio (alerts.UrgentSender).
+func (s channelSender) SendUrgent(ctx context.Context, subject, body string) error {
+	s.hush = false
+	return s.Send(ctx, subject, body)
+}
+
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
 	_, err := s.c.SendMessageQuiet(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body), nil, s.hush)
 	if s.note != nil && ctx.Err() == nil {

@@ -169,6 +169,7 @@ type fleetSummary struct {
 	PerfOpen               int
 	Sources                int
 	Forbidden              int
+	Missing                int // casos de desaparecimento abertos
 	HelpWaiting, HelpDoing int
 	JobsFailed             int // em 24 h
 	Patches, TPs, Requests int // esperando aprovação
@@ -232,6 +233,11 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		}
 	}
 	s.Forbidden = len(seen)
+	miss, err := a.store.MissingCases(ctx, store.MissingFilter{Open: true, Limit: 5000})
+	if err != nil {
+		return s, err
+	}
+	s.Missing = len(miss)
 	help, err := a.store.HelpTickets(ctx, store.HelpFilter{Open: true, Limit: 1000})
 	if err != nil {
 		return s, err
@@ -285,6 +291,7 @@ func (s fleetSummary) text() telegram.HTML {
 	line(s.HelpWaiting, "🙋", "pedido(s) de ajuda sem ninguém")
 	line(s.HelpDoing, "💬", "pedido(s) em atendimento")
 	line(s.SecBad, "🛡", "com problema grave de segurança")
+	line(s.Missing, "🚨", "desaparecido(s): roubado, perdido ou não localizado")
 	line(s.Forbidden, "⛔", "com programa não autorizado")
 	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
 	line(s.Sources, "🔎", "com a busca de atualizações falhando")

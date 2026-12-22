@@ -71,7 +71,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct}
 )
 
@@ -573,6 +573,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgNoticePick:
 			a.tgNoticeBuildings(ctx, c, q.From.ID, "")
 			return
+		case tgMissingPick:
+			a.tgMissingMenu(ctx, c, q.From.ID, act.A)
+			return
 		case tgSecurity:
 			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)
 			return
@@ -685,7 +688,7 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd:
+	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose:
 		return "Nada mudou"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
@@ -927,6 +930,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgMachineNote {
 		return a.tgNoteExecute(ctx, l, act)
+	}
+	if act.Kind == tgMissingOpen || act.Kind == tgMissingClose {
+		return a.tgMissingExecute(ctx, l, act)
 	}
 	if act.Kind == tgNoticeNew || act.Kind == tgNoticeEnd {
 		return a.tgNoticeExecute(ctx, l, act)

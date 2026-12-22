@@ -62,18 +62,20 @@ var publicas = map[string]string{
 // doAtendimento: tudo o que o perfil atendimento muda (docs/perfis.md). Uma rota nova entra aqui de
 // propósito: o que é decisão do administrador fica com o adminAction.
 var doAtendimento = map[string]string{
-	"POST /painel/maquinas/{id}/diagnostico":  "só lê a máquina",
-	"POST /painel/maquinas/{id}/corrigir":     "catálogo fechado; as correções de segurança são só do admin (quickFixAction)",
-	"POST /painel/maquinas/{id}/recado":       "um texto na tela, com o nome de quem mandou",
-	"POST /painel/maquinas/{id}/anotacoes":    "anota e fixa; apagar é só do admin (noteAction)",
-	"POST /painel/maquinas/{id}/buscar":       "a busca que o agente já faz sozinho",
-	"POST /painel/maquinas/{id}/ligar":        "o pacote que liga a máquina",
-	"POST /painel/atendimento/{id}/acao":      "o próprio trabalho do atendimento",
-	"POST /painel/alertas/{id}/reconhecer":    "diz que alguém viu; não fecha",
-	"POST /painel/telegram/autenticador/novo": "o autenticador da própria conta (telegramGate: só com o parâmetro ligado)",
-	"POST /painel/telegram/autenticador":      "idem",
-	"POST /painel/telegram/codigo":            "o código de vínculo da própria conta",
-	"POST /painel/telegram/desvincular":       "só o próprio vínculo; o de outro é do admin",
+	"POST /painel/maquinas/{id}/diagnostico":   "só lê a máquina",
+	"POST /painel/maquinas/{id}/corrigir":      "catálogo fechado; as correções de segurança são só do admin (quickFixAction)",
+	"POST /painel/maquinas/{id}/recado":        "um texto na tela, com o nome de quem mandou",
+	"POST /painel/maquinas/{id}/anotacoes":     "anota e fixa; apagar é só do admin (noteAction)",
+	"POST /painel/maquinas/{id}/desaparecido":  "quem recebe a ligação marca; nada muda no computador",
+	"POST /painel/desaparecidos/{id}/encerrar": "quem recebe de volta encerra, dizendo o que aconteceu",
+	"POST /painel/maquinas/{id}/buscar":        "a busca que o agente já faz sozinho",
+	"POST /painel/maquinas/{id}/ligar":         "o pacote que liga a máquina",
+	"POST /painel/atendimento/{id}/acao":       "o próprio trabalho do atendimento",
+	"POST /painel/alertas/{id}/reconhecer":     "diz que alguém viu; não fecha",
+	"POST /painel/telegram/autenticador/novo":  "o autenticador da própria conta (telegramGate: só com o parâmetro ligado)",
+	"POST /painel/telegram/autenticador":       "idem",
+	"POST /painel/telegram/codigo":             "o código de vínculo da própria conta",
+	"POST /painel/telegram/desvincular":        "só o próprio vínculo; o de outro é do admin",
 }
 
 type rota struct {

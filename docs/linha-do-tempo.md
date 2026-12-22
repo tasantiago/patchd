@@ -9,7 +9,7 @@ estava espalhado em várias telas, dos últimos 90 dias:
 | Programas | instalado, atualizado (de → para), removido; sistema atualizado | os 15 últimos inventários guardados, comparados dois a dois |
 | Tarefas | cada job e como terminou | jobs |
 | Reinícios | quando o computador iniciou | as buscas de atualização |
-| Segurança | proteção que caiu ou voltou; programa não autorizado que apareceu | [segurança dos dispositivos](seguranca-dispositivos.md) e a [lista](programas-nao-autorizados.md) |
+| Segurança | proteção que caiu ou voltou; programa não autorizado que apareceu; marcado como [perdido ou roubado](desaparecidos.md) | [segurança dos dispositivos](seguranca-dispositivos.md) e a [lista](programas-nao-autorizados.md) |
 | Desempenho | alertas de CPU, memória e disco | [monitoramento](monitoramento.md) |
 | Pedidos de ajuda | aberto e encerrado | [pedir ajuda](pedir-ajuda.md) |
 | Anotações | o que a equipe escreveu | abaixo |

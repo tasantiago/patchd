@@ -138,6 +138,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 			return err
 		}
 	}
+	if err := mergeMissing(ctx, tx, source, target, event.Username, at); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, "UPDATE machine_merges SET target_id=$2 WHERE target_id=$1", source, target); err != nil {
 		return err
 	}
@@ -224,6 +227,7 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 			m.notes[i].MachineID = target
 		}
 	}
+	m.mergeMissing(source, target, e.Username, e.At)
 	for i := range m.help.tickets {
 		if m.help.tickets[i].MachineID == source {
 			m.help.tickets[i].MachineID = target
