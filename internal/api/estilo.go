@@ -20,7 +20,7 @@ import (
 // versão nova do servidor muda o endereço.
 
 // panelCSS: o tema (layout das aplicações, theme.go) e o que antes ficava em cada tela.
-var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + neighborsCSS + telegramCSS + diagCSS + postureCSS + timelineCSS
+var panelCSS = themeCSS + loginCSS + paramCSS + selfServiceCSS + dashboardCSS + gaugeCSS + liveCSS + standardizationCSS + widthCSS() + numHeadCSS() + questionCSS() + panelGuidanceCSS + appleBusinessCSS + visionOneCSS + screenCSS + neighborsCSS + telegramCSS + diagCSS + labelsCSS + postureCSS + timelineCSS
 
 // cssVersion: os primeiros 16 hexadecimais do SHA-256 do CSS.
 var cssVersion = func() string {
@@ -29,7 +29,7 @@ var cssVersion = func() string {
 }()
 
 // styleLink vai no <head> de todas as páginas do painel.
-var styleLink = `<link rel="stylesheet" href="/painel/estilo.css?v=` + cssVersion + `"><link rel="stylesheet" href="/painel/escuro.css" media="(prefers-color-scheme: dark)">`
+var styleLink = `<link rel="stylesheet" href="/painel/estilo.css?v=` + cssVersion + `"><link rel="stylesheet" href="/painel/escuro.css" media="screen and (prefers-color-scheme: dark)">`
 
 // DarkKey: o modo escuro do painel e da Central ("1": segue o sistema de cada pessoa).
 const DarkKey = "PATCHD_MODO_ESCURO"

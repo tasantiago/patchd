@@ -567,7 +567,7 @@ type equipView struct {
 	Shown                     string // "1–25 de 132"
 	Prev, Next                string
 	Pages                     []pageLink
-	CSV                       string
+	CSV, Labels               string
 	HasFilter                 bool
 	Buildings                 []optView // Aula 23.6: os prédios do patrimônio com máquina
 	Building                  string
@@ -740,6 +740,7 @@ func (a *api) equipmentPage(w http.ResponseWriter, r *http.Request) {
 	csvQ := q
 	csvQ.Page, csvQ.Per = 1, defaultPerPage
 	v.CSV = csvQ.href("/painel/inventario.csv")
+	v.Labels = csvQ.labelsHref()
 
 	pages := max(1, (len(found)+q.Per-1)/q.Per)
 	if q.Page > pages {
