@@ -74,3 +74,20 @@ func TestHub(t *testing.T) {
 		t.Error("depois de fechar")
 	}
 }
+
+// Arrive: a primeira espera, e a depois de um sumiço, é uma volta; as seguidas, não.
+func TestVoltou(t *testing.T) {
+	h, agora := New(), time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return agora }
+	for i, c := range []struct {
+		passa time.Duration
+		quer  bool
+	}{{0, true}, {time.Second, false}, {HoldFor, false}, {awayFor + time.Second, true}, {HoldFor, false}} {
+		if agora = agora.Add(c.passa); h.Arrive("a") != c.quer {
+			t.Errorf("%d", i)
+		}
+	}
+	if !h.Arrive("b") || (*Hub)(nil).Arrive("a") {
+		t.Error("cada máquina a sua; sem hub, nada")
+	}
+}
