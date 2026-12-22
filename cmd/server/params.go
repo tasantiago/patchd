@@ -472,7 +472,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return w.String(), err
 			}},
 		{Key: api.TelegramOutageKey, Group: "Telegram", Label: "Queda em massa: quando avisar", Kind: settings.Text,
-			Default: api.TelegramOutageDefault, Help: "Quando a maior parte dos computadores de um prédio (ou de uma rede) perde o canal em tempo real quase junta, o canal avisa que parece rede ou energia, e avisa de novo quando volta. A faixa vale em dias úteis (ex.: 07:00-17:30); \"sempre\": a qualquer hora; \"desligado\": nunca. Precisa do canal em tempo real ligado.",
+			Default: api.TelegramOutageDefault, Help: "Quando a maior parte dos computadores de um prédio (ou de uma rede) perde o canal em tempo real quase junta, o canal avisa que parece rede ou energia, e avisa de novo quando volta. A faixa vale em dias úteis (ex.: 07:00-17:30); \"sempre\": a qualquer hora; \"desligado\": nunca, e o painel também não mostra. Fora da faixa, só o painel mostra. Precisa do canal em tempo real ligado.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
 				r, err := api.ParseTelegramHours(v, true, false)
 				return r.String(), err

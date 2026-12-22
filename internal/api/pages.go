@@ -350,7 +350,8 @@ type machineView struct {
 	Forbidden     []softFindingRow
 	Notes         []noteRow // anotações fixadas, no topo de todas as abas
 	Time          *timelineView
-	Help          []helpRow // pedidos de ajuda abertos desta máquina
+	Help          []helpRow    // pedidos de ajuda abertos desta máquina
+	Outages       []outageView // o lugar dela está sem contato
 	Donuts        []donut
 }
 
@@ -588,6 +589,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		v.Notes = a.noteRows(notes, true)
 	}
+	v.Outages = a.outagesNow(id)
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
 		return
@@ -1621,7 +1623,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
 {{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
-{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
+{{template "quedas" .Outages}}{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
 {{if eq .Tab "resumo"}}
@@ -2525,4 +2527,4 @@ PATCHD_DISCOVERY_KEY_FILE=/caminho/seguro/discovery.key</pre>
 {{if eq .Tab "instalacao"}}{{with .Config}}{{template "descoberta-credencial" .}}{{end}}{{if .Installs}}<div class="card"><div class="card-cab"><h2>Instalações automáticas</h2></div><p>Aguardando registro significa que o serviço foi verificado na estação. O registro e o inventário ainda precisam ser recebidos para confirmar a presença do agente.</p><div class="tabela"><table><thead><tr><th>IP</th><th>Resultado</th><th>Atualizado</th><th>Solicitado por</th></tr></thead><tbody>{{range .Installs}}<tr><td>{{.IP}}</td><td>{{.State}}</td><td>{{.At}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if not .Installs}}<div class="card"><h2>Resultados de instalação</h2><p class="muted">Nenhuma tentativa registrada. Configure a credencial e as faixas antes de iniciar uma varredura.</p></div>{{end}}{{end}}
 {{template "fim"}}{{end}}
-` + dashboardTemplates + gaugeTemplates + liveTemplates + standardizationTemplates + panelGuidanceTemplates))
+` + dashboardTemplates + gaugeTemplates + liveTemplates + outageTemplate + standardizationTemplates + panelGuidanceTemplates))

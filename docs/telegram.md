@@ -82,9 +82,11 @@ saída é `api.telegram.org:443`.
    Telegram não responder (a rede que caiu pode ser a do servidor), tenta de novo por 2 horas.
    - O lugar é o prédio do patrimônio; sem ele, a rede (`/24`) do computador.
    - O reinício e o desligamento pedidos pela TI não contam.
-   - Da queda fora do horário não se avisa nem a volta.
+   - Da queda fora do horário não se avisa nem a volta. O painel mostra sempre ([quedas.md](quedas.md)).
+   - Três lugares ou mais ao mesmo tempo saem numa mensagem só. O botão **Avisar quem usa os
+     computadores** abre o aviso da TI na conversa privada.
    - Precisa do canal em tempo real ligado (Configuração › Parâmetros › Agentes). O detector fica
-     na memória do servidor que atende o robô: se ele reiniciar no meio de uma queda, o aviso da
+     na memória do servidor: se ele reiniciar no meio de uma queda, o aviso da
      volta não sai. Com mais de um servidor atrás de um balanceador, use `desligado`: cada um só vê
      os agentes conectados nele.
 8. **Relatório da semana** (`PATCHD_TELEGRAM_SEMANA`, padrão `seg 08:00`; `desligado`): o que
