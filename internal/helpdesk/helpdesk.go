@@ -29,8 +29,9 @@ type Ticket struct {
 	AssignedAt *time.Time // a primeira vez que alguém assumiu
 	ClosedAt   *time.Time
 	ClosedBy   string
-	Version    int    // sobe a cada mudança; a gravação confere
-	OpenedBy   string // quem da TI abriu por quem ligou; vazio: a própria pessoa
+	Version    int        // sobe a cada mudança; a gravação confere
+	OpenedBy   string     // quem da TI abriu por quem ligou; vazio: a própria pessoa
+	ReturnAt   *time.Time // o retorno combinado (callback.go); nil: não há
 }
 
 // Event é uma linha do histórico.
@@ -89,6 +90,8 @@ func Past(kind string) string {
 		return "pediu ajuda"
 	case Phoned:
 		return "abriu o pedido por telefone"
+	case Callback:
+		return "combinou o retorno"
 	case Cancel:
 		return "encerrou: já resolveu"
 	case Diagnosis:
@@ -192,6 +195,7 @@ func Apply(t Ticket, action, by, text string, now time.Time) (Ticket, Event, err
 		t.ClosedAt, t.ClosedBy = nil, ""
 		take()
 	}
+	t.afterAction(action, now)
 	t.UpdatedAt = now
 	return t, Event{TicketID: t.ID, At: now, By: by, Kind: action, Text: text, Public: def.Public}, nil
 }
@@ -203,6 +207,7 @@ func CancelByUser(t Ticket, now time.Time) (Ticket, Event, error) {
 	}
 	now = now.UTC()
 	t.State, t.ClosedAt, t.ClosedBy, t.UpdatedAt = protocol.HelpCancelled, &now, t.Account, now
+	t.ReturnAt = nil
 	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: Cancel, Public: true}, nil
 }
 

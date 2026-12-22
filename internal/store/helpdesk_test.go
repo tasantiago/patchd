@@ -158,6 +158,21 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	if y, h, _, err := st.HelpTicket(ctx, tel); err != nil || y.OpenedBy != "caio" || len(h) != 1 || h[0].Kind != helpdesk.Phoned || h[0].By != "caio" {
 		t.Fatalf("por telefone: %+v %+v %v", y, h, err)
 	}
+	// O retorno combinado vai e volta.
+	quando := agora.Add(time.Hour)
+	y, _, _, _ := st.HelpTicket(ctx, tel)
+	y, e, err := helpdesk.Schedule(y, "caio", quando, "hoje", "", agora)
+	if err != nil || st.SaveHelpTicket(ctx, y, e) != nil {
+		t.Fatal(err)
+	}
+	if y, _, _, _ = st.HelpTicket(ctx, tel); y.ReturnAt == nil || !y.ReturnAt.Equal(quando) {
+		t.Fatalf("retorno: %v", y.ReturnAt)
+	}
+	y, e, _ = helpdesk.Apply(y, helpdesk.Resolve, "caio", "feito", agora)
+	_ = st.SaveHelpTicket(ctx, y, e)
+	if y, _, _, _ = st.HelpTicket(ctx, tel); y.ReturnAt != nil {
+		t.Error("o retorno não saiu do banco")
+	}
 }
 
 func TestAjudaMemoria(t *testing.T) { testarAjuda(t, NewMemory()) }

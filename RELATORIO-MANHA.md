@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **Retorno combinado:** "ligo amanhã às 9h" deixa de depender da memória. O pedido sai da frente, a pessoa vê a data na
+  Central, e na hora ele volta para o começo da fila e o robô lembra quem combinou.
 - **"No do colega funciona":** escolha os dois computadores e veja só o que difere: versões de programas, atualizações,
   serviços, segurança, disco, reinício. O botão **Comparar** está na página do computador e no pedido.
 - **Uma resposta para vários:** a pane que gerou vinte pedidos se responde e se resolve de uma vez, com o nome de cada pessoa
@@ -239,7 +241,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #136 | Pedido por telefone |
 | #137 | Lentidão e quedas: quem demora para ligar e o que fecha sozinho |
 | #138 | Uma resposta para vários pedidos |
-| #139 | "No do colega funciona": comparar dois computadores; e este relatório |
+| #139 | "No do colega funciona": comparar dois computadores |
+| #140 | Retorno combinado no pedido de ajuda; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
