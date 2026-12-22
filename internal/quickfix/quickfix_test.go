@@ -1,0 +1,302 @@
+package quickfix
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/jobs"
+)
+
+// comandos: um Runner de mentira. resp dá a saída e o erro pela linha de comando inteira; o que
+// não está lá sai vazio, sem erro.
+type comandos struct {
+	resp map[string]string
+	erro map[string]error
+	fez  []string
+	// depois muda uma resposta quando a linha roda (a fila que esvazia).
+	depois map[string]func(*comandos)
+}
+
+func (c *comandos) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+	l := strings.Join(append([]string{name}, args...), " ")
+	c.fez = append(c.fez, l)
+	out, err := c.resp[l], c.erro[l]
+	if f := c.depois[l]; f != nil {
+		f(c)
+	}
+	return []byte(out), err
+}
+
+func (c *comandos) rodou(parte string) bool {
+	return slices.ContainsFunc(c.fez, func(s string) bool { return strings.Contains(s, parte) })
+}
+
+func tudoExiste(string) bool { return true }
+
+func pede(t *testing.T, sys system, c *comandos, fix string) (string, error) {
+	t.Helper()
+	f := &Fixer{Run: c, Exists: tudoExiste, sys: sys}
+	return f.Fix(t.Context(), jobs.QuickFixParams{Fix: fix})
+}
+
+func TestForaDoCatalogo(t *testing.T) {
+	c := &comandos{}
+	for _, sys := range []system{linuxSystem{}, macSystem{}, windowsSystem{}} {
+		if _, err := pede(t, sys, c, "rm -rf"); !errors.Is(err, jobs.ErrRefused) {
+			t.Errorf("%T: %v", sys, err)
+		}
+	}
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixPolicy); !errors.Is(err, jobs.ErrRefused) || !errors.Is(err, ErrNotHere) {
+		t.Errorf("política no Linux: %v", err)
+	}
+	if len(c.fez) != 0 {
+		t.Errorf("nada deveria rodar: %q", c.fez)
+	}
+}
+
+// Cada sistema atende tudo o que o catálogo promete para ele.
+func TestCatalogoAtendido(t *testing.T) {
+	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}}} {
+		if len(jobs.QuickFixesFor(so)) == 0 {
+			t.Errorf("%s sem correções", so)
+		}
+		for _, q := range jobs.QuickFixes {
+			_, err := pede(t, sys, &comandos{}, q.ID)
+			if serve := slices.Contains(q.OS, so); serve == errors.Is(err, ErrNotHere) {
+				t.Errorf("%s em %s: serve=%v, erro=%v", q.ID, so, serve, err)
+			}
+		}
+	}
+}
+
+func TestLinuxImpressao(t *testing.T) {
+	c := &comandos{resp: map[string]string{
+		"/usr/bin/lpstat -o": "HP-1 ana 1024 x\nHP-2 ana 1024 x\n",
+		"/usr/bin/lpstat -p": "printer HP disabled since x -\n\tPaused\nprinter Epson is idle.\nprinter -x disabled since y\n",
+	}, depois: map[string]func(*comandos){"/usr/bin/cancel -a -x": func(c *comandos) { c.resp["/usr/bin/lpstat -o"] = "" }}}
+	d, err := pede(t, linuxSystem{}, c, jobs.QuickFixPrint)
+	if err != nil || d != "serviço de impressão reiniciado; fila vazia (2 trabalhos descartados); religada(s): HP" {
+		t.Errorf("%q %v", d, err)
+	}
+	if !c.rodou("systemctl restart cups.service") || !c.rodou("cupsenable -- HP") || c.rodou("cupsenable -- -x") || c.rodou("Epson") {
+		t.Errorf("comandos: %q", c.fez)
+	}
+	// A fila que não esvazia é falha.
+	c = &comandos{resp: map[string]string{"/usr/bin/lpstat -o": "HP-1 ana 1 x\n"}}
+	if _, err := pede(t, macSystem{}, c, jobs.QuickFixPrint); err == nil || !strings.Contains(err.Error(), "a fila ainda tem 1 trabalho") || !c.rodou("kickstart -k system/org.cups.cupsd") {
+		t.Errorf("fila presa: %v %q", err, c.fez)
+	}
+	// Sem o CUPS.
+	f := &Fixer{Run: &comandos{}, Exists: func(string) bool { return false }, sys: linuxSystem{}}
+	if _, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixPrint}); err == nil || !strings.Contains(err.Error(), "CUPS") {
+		t.Errorf("sem CUPS: %v", err)
+	}
+}
+
+func TestLinuxServicosERelogio(t *testing.T) {
+	c := &comandos{resp: map[string]string{
+		"/usr/bin/systemctl is-enabled cups.service": "enabled\n", "/usr/bin/systemctl is-active cups.service": "failed\n",
+		"/usr/bin/systemctl is-enabled sssd.service": "enabled\n", "/usr/bin/systemctl is-active sssd.service": "active\n",
+		"/usr/bin/systemctl is-enabled ufw.service": "disabled\n",
+	}, depois: map[string]func(*comandos){"/usr/bin/systemctl start cups.service": func(c *comandos) { c.resp["/usr/bin/systemctl is-active cups.service"] = "active\n" }}}
+	d, err := pede(t, linuxSystem{}, c, jobs.QuickFixServices)
+	if err != nil || d != "1 serviço iniciado: cups" || c.rodou("start ufw") || c.rodou("start sssd") {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+	// O que não sobe volta como falha, com o nome.
+	c.resp["/usr/bin/systemctl is-active cups.service"] = "failed\n"
+	c.depois = nil
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixServices); err == nil || !strings.Contains(err.Error(), "cups.service: iniciou e parou de novo") {
+		t.Errorf("%v", err)
+	}
+	// Relógio: chrony; sem ele, o timesyncd habilitado; sem nenhum, falha.
+	c = &comandos{resp: map[string]string{"/usr/bin/chronyc -a makestep": "200 OK\n"}}
+	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixClock); err != nil || !strings.Contains(d, "200 OK") {
+		t.Errorf("%q %v", d, err)
+	}
+	c = &comandos{erro: map[string]error{"/usr/bin/chronyc -a makestep": errors.New("x")}, resp: map[string]string{"/usr/bin/systemctl is-enabled systemd-timesyncd.service": "enabled"}}
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixClock); err != nil || !c.rodou("restart systemd-timesyncd.service") {
+		t.Errorf("%v %q", err, c.fez)
+	}
+	c = &comandos{erro: map[string]error{"/usr/bin/chronyc -a makestep": errors.New("x")}}
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixClock); err == nil {
+		t.Error("sem serviço de hora")
+	}
+}
+
+// falsos: um gerenciador de serviços de mentira.
+type falsos struct {
+	rodando map[string]bool
+	manual  map[string]bool
+	deps    map[string][]string
+	naoPara string
+	naoSobe string
+	ordem   []string
+}
+
+func (s *falsos) Status(n string) (bool, bool, bool, error) {
+	r, ok := s.rodando[n]
+	return ok, r, !s.manual[n], nil
+}
+
+func (s *falsos) Stop(_ context.Context, n string) ([]string, error) {
+	if !s.rodando[n] {
+		return nil, nil
+	}
+	if n == s.naoPara {
+		return nil, errors.New("ocupado")
+	}
+	out := []string{n}
+	for _, d := range s.deps[n] {
+		if s.rodando[d] {
+			s.rodando[d] = false
+			s.ordem = append(s.ordem, "para "+d)
+			out = append(out, d)
+		}
+	}
+	s.rodando[n] = false
+	s.ordem = append(s.ordem, "para "+n)
+	return out, nil
+}
+
+func (s *falsos) Start(_ context.Context, n string) error {
+	if n == s.naoSobe {
+		return errors.New("parou logo depois de iniciar (código 1067)")
+	}
+	s.rodando[n] = true
+	s.ordem = append(s.ordem, "inicia "+n)
+	return nil
+}
+
+func winSys(t *testing.T, s *falsos) windowsSystem {
+	t.Helper()
+	root := t.TempDir()
+	spool := filepath.Join(root, "System32", "spool", "PRINTERS")
+	if err := os.MkdirAll(spool, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return windowsSystem{root: root, spool: spool, services: s, sleep: func(time.Duration) {}}
+}
+
+func arquivo(t *testing.T, partes ...string) string {
+	t.Helper()
+	p := filepath.Join(partes...)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func existe(p string) bool { _, err := os.Lstat(p); return err == nil }
+
+func TestWindowsImpressao(t *testing.T) {
+	s := &falsos{rodando: map[string]bool{"Spooler": true, "Fax": true}, deps: map[string][]string{"Spooler": {"Fax"}}}
+	w := winSys(t, s)
+	fora := arquivo(t, w.spool, "leia.txt")
+	a, b := arquivo(t, w.spool, "00012.SPL"), arquivo(t, w.spool, "00012.shd")
+	sub := arquivo(t, w.spool, "pasta.spl", "dentro.spl")
+	d, err := pede(t, w, &comandos{}, jobs.QuickFixPrint)
+	if err != nil || d != "serviço de impressão reiniciado; fila vazia (1 trabalho descartado)" {
+		t.Fatalf("%q %v", d, err)
+	}
+	if existe(a) || existe(b) || !existe(fora) || !existe(sub) {
+		t.Error("só os arquivos da fila saem")
+	}
+	if got := strings.Join(s.ordem, ","); got != "para Fax,para Spooler,inicia Spooler,inicia Fax" {
+		t.Errorf("ordem: %s", got)
+	}
+	// Já parado: inicia assim mesmo.
+	s.rodando["Spooler"], s.rodando["Fax"] = false, false
+	if _, err := pede(t, w, &comandos{}, jobs.QuickFixPrint); err != nil || !s.rodando["Spooler"] {
+		t.Errorf("parado: %v", err)
+	}
+	// Não para: a fila fica como está.
+	s.naoPara = "Spooler"
+	c := arquivo(t, w.spool, "00013.SPL")
+	if _, err := pede(t, w, &comandos{}, jobs.QuickFixPrint); err == nil || !existe(c) {
+		t.Errorf("não parou: %v", err)
+	}
+	// Não volta: a falha diz.
+	s.naoPara, s.naoSobe = "", "Spooler"
+	if _, err := pede(t, w, &comandos{}, jobs.QuickFixPrint); err == nil || !strings.Contains(err.Error(), "a impressão não voltou") {
+		t.Errorf("não voltou: %v", err)
+	}
+}
+
+func TestWindowsUpdate(t *testing.T) {
+	s := &falsos{rodando: map[string]bool{"wuauserv": true, "BITS": false}}
+	w := winSys(t, s)
+	arquivo(t, w.root, "SoftwareDistribution", "DataStore", "novo.edb")
+	velho := arquivo(t, w.root, "SoftwareDistribution.patchd", "velho.edb")
+	if d, err := pede(t, w, &comandos{}, jobs.QuickFixWinUpdate); err != nil || !strings.Contains(d, "recriada") {
+		t.Fatalf("%q %v", d, err)
+	}
+	if existe(velho) || !existe(filepath.Join(w.root, "SoftwareDistribution.patchd", "DataStore", "novo.edb")) || existe(filepath.Join(w.root, "SoftwareDistribution")) {
+		t.Error("a pasta anterior fica guardada no lugar da vez passada")
+	}
+	if !s.rodando["wuauserv"] || s.rodando["BITS"] {
+		t.Errorf("volta só o que estava rodando: %v", s.rodando)
+	}
+	// Sem a pasta: só religa.
+	if d, err := pede(t, w, &comandos{}, jobs.QuickFixWinUpdate); err != nil || !strings.Contains(d, "não existia") {
+		t.Errorf("%q %v", d, err)
+	}
+	// O serviço ocupado: nada muda, e o que parou volta.
+	arquivo(t, w.root, "SoftwareDistribution", "x")
+	s.rodando["BITS"], s.naoPara = true, "BITS"
+	if _, err := pede(t, w, &comandos{}, jobs.QuickFixWinUpdate); err == nil || !existe(filepath.Join(w.root, "SoftwareDistribution", "x")) || !s.rodando["wuauserv"] {
+		t.Errorf("ocupado: %v %v", err, s.rodando)
+	}
+}
+
+func TestWindowsServicosERelogio(t *testing.T) {
+	s := &falsos{rodando: map[string]bool{"Dhcp": true, "Dnscache": false, "WlanSvc": false, "W32Time": false}, manual: map[string]bool{"WlanSvc": true, "W32Time": true}}
+	w := winSys(t, s)
+	if d, err := pede(t, w, &comandos{}, jobs.QuickFixServices); err != nil || d != "1 serviço iniciado: Dnscache" || s.rodando["WlanSvc"] {
+		t.Errorf("%q %v", d, err)
+	}
+	if d, _ := pede(t, w, &comandos{}, jobs.QuickFixServices); d != "nenhum serviço essencial estava parado" {
+		t.Errorf("de novo: %q", d)
+	}
+	linha := w.exe("w32tm.exe") + " /resync /rediscover"
+	c := &comandos{erro: map[string]error{linha: errors.New("sem fonte")}, depois: map[string]func(*comandos){linha: func(c *comandos) { c.erro = nil }}}
+	if d, err := pede(t, w, c, jobs.QuickFixClock); err != nil || d != "relógio sincronizado" || !s.rodando["W32Time"] || len(c.fez) != 2 {
+		t.Errorf("segunda tentativa: %q %v %q", d, err, c.fez)
+	}
+	c = &comandos{erro: map[string]error{linha: errors.New("sem fonte")}}
+	if _, err := pede(t, w, c, jobs.QuickFixClock); err == nil || len(c.fez) != 2 {
+		t.Errorf("sem fonte: %v", err)
+	}
+	delete(s.rodando, "W32Time")
+	if _, err := pede(t, w, &comandos{}, jobs.QuickFixClock); err == nil {
+		t.Error("sem o serviço de hora")
+	}
+}
+
+// As correções de verdade, só no CI (máquina descartável): PATCHD_TEST_CORRECOES=1.
+func TestCorrecoesDeVerdade(t *testing.T) {
+	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
+		t.Skip("PATCHD_TEST_CORRECOES não definido: muda a máquina em que roda (só no CI)")
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("de verdade, só no Windows do CI (o do Linux e o do macOS não rodam como root)")
+	}
+	f := New()
+	for _, q := range []string{jobs.QuickFixDNS, jobs.QuickFixServices, jobs.QuickFixPrint, jobs.QuickFixWinUpdate} {
+		d, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: q})
+		t.Logf("%s: %q %v", q, d, err)
+		if err != nil {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}

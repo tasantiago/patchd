@@ -58,9 +58,10 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 			ok = false
 		}
 		var text telegram.HTML
+		var kb telegram.Keyboard
 		if ok {
 			var ready bool
-			if text, ready, err = a.tgJobResultText(ctx, j); err != nil {
+			if text, kb, ready, err = a.tgJobResultText(ctx, j); err != nil {
 				return err
 			}
 			if !ready && now.Sub(w.CreatedAt) <= tgWatchMaxAge {
@@ -73,7 +74,7 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 				return err
 			}
 			if linked && telegramLinkValid(l, now) {
-				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), text, nil)
+				_, err := c.SendMessage(ctx, fmt.Sprint(w.TelegramID), text, kb)
 				var api *telegram.APIError
 				switch {
 				case err != nil && errors.As(err, &api) && (api.Code == 400 || api.Code == 403):
@@ -93,7 +94,7 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 
 // tgJobResultText: o resultado do job, em poucas linhas. ready falso: ainda não dá para
 // dizer (a saída do terminal não foi gravada); text vazio e ready: nada a mandar.
-func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegram.HTML, ready bool, err error) {
+func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegram.HTML, kb telegram.Keyboard, ready bool, err error) {
 	title := j.MachineID
 	if r := []rune(title); len(r) > 8 {
 		title = string(r[:8])
@@ -102,11 +103,12 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegra
 		title = machineTitle(e)
 	}
 	if j.Type == jobs.TypeTerminalAsk || j.Type == jobs.TypeCommand {
-		return a.tgTermResultText(ctx, j, title)
+		text, ready, err = a.tgTermResultText(ctx, j, title)
+		return text, nil, ready, err
 	}
 	if j.Type == jobs.TypeDiagnose && j.State == jobs.StateDone {
-		if h, ok, err := a.tgDiagnosisText(ctx, j, title); err != nil || ok {
-			return h, true, err
+		if h, kb, ok, err := a.tgDiagnosisText(ctx, j, title); err != nil || ok {
+			return h, kb, true, err
 		}
 	}
 	mark := "✅"
@@ -116,7 +118,13 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegra
 	case jobs.StateExpired, jobs.StateCanceled, jobs.StatePostponed, jobs.StateDismissed:
 		mark = "⚠️"
 	}
-	h := telegram.Fmt("%s <b>Job %d · %s</b>\n🖥 %s: <b>%s</b>", mark, j.ID, typeLabel(j.Type), title, stateLabel(j.State))
+	what := typeLabel(j.Type)
+	if j.Type == jobs.TypeQuickFix {
+		if fix := jobQuickFix(j); fix != "" {
+			what += ": " + quickFixLabel(fix)
+		}
+	}
+	h := telegram.Fmt("%s <b>Job %d · %s</b>\n🖥 %s: <b>%s</b>", mark, j.ID, what, title, stateLabel(j.State))
 	switch j.State {
 	case jobs.StateExpired:
 		h += "\n" + tgHint("A máquina não fez contato a tempo.")
@@ -129,5 +137,5 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegra
 	if a.publicURL != "" {
 		h += "\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(j.MachineID)+"?aba=tarefas", "Ver no painel")
 	}
-	return h, true, nil
+	return h, nil, true, nil
 }

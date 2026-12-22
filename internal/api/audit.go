@@ -85,6 +85,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"script.bundle", "Bundle de script alterado"},
 	{"script.executar", "Bundle de script executado"},
 	{"job.criar", "Job criado"},
+	{"correcao.pedir", "Correção rápida pedida"},
 	{"job.cancelar", "Job cancelado"},
 	{"autoatendimento.oferta", "Oferta do autoatendimento gravada"},
 	{"autoatendimento.remover", "Programa fora do autoatendimento"},

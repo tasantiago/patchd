@@ -230,6 +230,10 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 			diag := st.put(tgAction{Kind: tgDiagnose, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "🩺 Diagnóstico", Data: "m:" + diag}})
 		}
+		if slices.Contains(caps, protocol.CapabilityQuickFix) {
+			fix := st.put(tgAction{Kind: tgFixMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+			kb = append(kb, []telegram.Button{{Text: "🔧 Correções rápidas", Data: "m:" + fix}})
+		}
 		kb = append(kb, []telegram.Button{{Text: "Buscar atualizações agora", Data: "a:" + tok}})
 		if a.tpManifest != nil {
 			tok := st.put(tgAction{Kind: tgInstallMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)

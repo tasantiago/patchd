@@ -127,6 +127,7 @@ type diagView struct {
 	Tables   []diagTable
 	Errors   []string
 	History  []diagHistoryRow
+	Fixes    quickFixView // docs/correcoes-rapidas.md
 }
 
 // diagnosisView monta a aba. refresh: a página se recarrega enquanto espera a resposta.
@@ -159,6 +160,11 @@ func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView
 			break
 		}
 	}
+	fixes, fixing, err := a.quickFixView(ctx, id, admin, js)
+	if err != nil {
+		return nil, false, err
+	}
+	v.Fixes, refresh = fixes, refresh || fixing
 	if len(list) == 0 {
 		return v, refresh, nil
 	}
@@ -314,18 +320,18 @@ func (a *api) tgDiagnoseRequest(ctx context.Context, c *telegram.Client, l store
 
 // tgDiagnosisText: o resultado do diagnóstico para a conversa: só o que está errado, com o que
 // fazer. ok falso: o job não trouxe diagnóstico (falhou, venceu).
-func (a *api) tgDiagnosisText(ctx context.Context, j store.JobRow, title string) (text telegram.HTML, ok bool, err error) {
+func (a *api) tgDiagnosisText(ctx context.Context, j store.JobRow, title string) (text telegram.HTML, kb telegram.Keyboard, ok bool, err error) {
 	list, err := a.store.Diagnostics(ctx, j.MachineID)
 	if err != nil {
-		return "", false, err
+		return "", nil, false, err
 	}
 	i := slices.IndexFunc(list, func(d store.MachineDiagnosis) bool { return d.JobID == j.ID })
 	if i < 0 {
-		return "", false, nil
+		return "", nil, false, nil
 	}
 	c, err := a.diagnosisContext(ctx, j.MachineID)
 	if err != nil {
-		return "", false, err
+		return "", nil, false, err
 	}
 	findings := diagnose.Judge(list[i].Data, c)
 	sum, level := diagnose.Summary(findings)
@@ -354,7 +360,8 @@ func (a *api) tgDiagnosisText(ctx context.Context, j store.JobRow, title string)
 	if a.publicURL != "" {
 		h += "\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+machinePath(j.MachineID)+"?aba=diagnostico", "Ver tudo no painel")
 	}
-	return h, true, nil
+	kb, err = a.tgDiagnosisButtons(ctx, j.MachineID, findings)
+	return h, kb, true, err
 }
 
 const tgDiagFindings = 8
@@ -375,6 +382,9 @@ const diagCSS = `
 .achados .faz{display:block;margin-top:.2rem}.achados .faz::before{content:"→ ";color:var(--azul);font-weight:700}
 .achados .ach-novo{display:inline-block;margin-left:.4rem;padding:0 .4rem;border-radius:999px;background:var(--azul);color:#fff;font-size:.68rem;font-weight:600;vertical-align:middle}
 .achados.bons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:.5rem}.achados.bons li{margin:0;font-size:.9rem}
+.achados form.corrigir{margin:.45rem 0 .1rem}
+.correcoes{list-style:none;margin:0;padding:0}.correcoes li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .9rem;padding:.55rem 0;border-bottom:1px solid var(--borda)}.correcoes li:last-child{border-bottom:0}
+.correcoes form{margin:0;flex:0 0 17rem;max-width:100%}.correcoes form button{width:100%}.correcoes li>span{flex:1 1 18rem;min-width:0;font-size:.9rem;color:var(--muted)}.correcoes b{color:var(--texto);font-weight:600}
 .diag-topo{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem}.diag-topo form{margin:0}.diag-topo .diag-resumo{font-size:1.05rem;font-weight:600}
 `
 
@@ -387,7 +397,8 @@ func init() {
 {{if .V.Waiting}}<p class="aviso ok" role="status">{{.V.Waiting}}; ligada e em tempo real, em menos de um minuto.</p>{{end}}
 {{if and (not .V.Has) (not .V.Refusal)}}<p class="muted">O agente lê, sem mudar nada, o que costuma explicar um chamado: rede e DNS, relógio, domínio, serviços, impressão, erros recentes, quedas, o que pesa agora e a saúde do disco. O patchd diz o que está errado e o que fazer.</p>{{end}}
 </div>
-{{if .V.Problems}}<div class="card"><div class="card-cab"><h2>O que está errado</h2></div><ul class="achados">{{range .V.Problems}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .New}}<span class="ach-novo" title="não aparecia no diagnóstico anterior">novo</span>{{end}}{{if .Detail}}<br>{{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
+{{if .V.Problems}}<div class="card"><div class="card-cab"><h2>O que está errado</h2></div><ul class="achados">{{range .V.Problems}}{{$fix := .Fix}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .New}}<span class="ach-novo" title="não aparecia no diagnóstico anterior">novo</span>{{end}}{{if .Detail}}<br>{{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}{{with index $.V.Fixes.Labels .Fix}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{$fix}}"><button class="sec" type="submit">{{.}}</button></form>{{end}}</li>{{end}}</ul></div>{{end}}
+{{template "correcoes-rapidas" .}}
 {{if .V.Good}}<div class="card"><div class="card-cab"><h2>O que está em ordem</h2></div><ul class="achados bons">{{range .V.Good}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}{{if .Do}}<br><small class="muted">{{.Do}}</small>{{end}}</li>{{end}}</ul></div>{{end}}
 {{range .V.Tables}}<div class="card"><div class="card-cab"><h2>{{.Title}}</h2>{{if .Note}}<span class="muted">{{.Note}}</span>{{end}}</div><div class="tabela"><table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .V.Errors}}<div class="card"><div class="card-cab"><h2>O que o agente não conseguiu ler</h2></div><ul class="motivos">{{range .V.Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}

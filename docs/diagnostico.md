@@ -28,6 +28,11 @@ Entram também o que o servidor já sabia: espaço em disco do último check-in 
 janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede
 no perfil de cada pessoa não aparecem (o agente roda como sistema).
 
+## Corrigir
+
+O problema que tem correção pronta traz o botão ao lado (impressão, DNS, relógio, serviços). Veja
+[correcoes-rapidas.md](correcoes-rapidas.md). Depois, **Diagnosticar de novo** confirma.
+
 ## Quem pode
 
 - Pedir: o admin. No robô, a conta vinculada, **sem o código do autenticador**: é só leitura,

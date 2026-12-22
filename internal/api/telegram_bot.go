@@ -67,6 +67,13 @@ const (
 	tgRefuseRequest = "recusar-pedido"
 )
 
+// tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
+// ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
+var (
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu}
+	tgAskKinds  = []string{tgRescan, tgInstall, tgScript, tgReboot, tgQuickFix}
+)
+
 // tgWait: a confirmação feita, esperando o código do autenticador.
 type tgWait struct {
 	Action        tgAction
@@ -466,6 +473,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgRebootMenu:
 			a.tgRebootMenuSend(ctx, c, q.From.ID, act.A)
 			return
+		case tgFixMenu:
+			a.tgFixMenuSend(ctx, c, q.From.ID, act.A)
+			return
 		case tgDiagnose:
 			a.tgDiagnoseRequest(ctx, c, l, q.From.ID, act.A)
 			return
@@ -487,14 +497,14 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			a.tgSendMachine(ctx, c, q.From.ID, e)
 		}
 	case "a":
-		if act.Kind == tgShow || act.Kind == tgInstallMenu || act.Kind == tgScriptMenu || act.Kind == tgRebootMenu || act.Kind == tgTermMenu || act.Kind == tgTermAsk || act.Kind == tgDiagnose {
+		if slices.Contains(tgMenuKinds, act.Kind) {
 			answer("")
 			return
 		}
 		answer("")
 		// Do canal, a confirmação vai para a conversa privada.
 		verb := "Aprovar"
-		if act.Kind == tgRescan || act.Kind == tgInstall || act.Kind == tgScript || act.Kind == tgReboot {
+		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
 		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
@@ -545,7 +555,10 @@ func tgNothing(act tgAction) string {
 	switch act.Kind {
 	case tgRefuseRequest:
 		return "Nada foi recusado"
-	case tgRescan, tgInstall, tgScript, tgReboot, tgTermAsk:
+	case tgTermAsk:
+		return "Nada foi pedido"
+	}
+	if slices.Contains(tgAskKinds, act.Kind) {
 		return "Nada foi pedido"
 	}
 	return "Nada foi aprovado"
@@ -753,6 +766,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgReboot {
 		return a.tgRebootExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgQuickFix {
+		return a.tgQuickFixExecute(ctx, l, act.A, act.B)
 	}
 	return "Ação desconhecida: nada foi aprovado."
 }

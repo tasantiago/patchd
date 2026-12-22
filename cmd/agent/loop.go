@@ -28,6 +28,7 @@ import (
 	"github.com/tasantiago/patchd/internal/perf"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/quickfix"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/remoteaccess"
 	"github.com/tasantiago/patchd/internal/scriptexec"
@@ -225,6 +226,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// O diagnóstico para o atendimento (docs/diagnostico.md): só leitura, em todo sistema.
 	ag.Diagnose = diag.New(cred.ServerURL, client.HTTP, route.ViaRelay).Collect
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
+	// As correções rápidas do atendimento (docs/correcoes-rapidas.md): um catálogo fechado.
+	ag.QuickFix = quickfix.New().Fix
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix)
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {

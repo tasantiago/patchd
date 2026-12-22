@@ -191,6 +191,10 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		}
 		return jobs.StateDone, res.Detail
 	}
+	if job.Type == jobs.TypeQuickFix {
+		// A correção rápida: o agente confere o efeito na máquina (o serviço de pé, a fila vazia).
+		return jobs.StateDone, res.Detail
+	}
 	if job.Type == jobs.TypeCleanup {
 		// A limpeza: o efeito é o espaço liberado, que o agente mede e conta no detalhe.
 		return jobs.StateDone, res.Detail

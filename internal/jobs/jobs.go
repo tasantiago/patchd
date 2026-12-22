@@ -44,7 +44,7 @@ func KnownType(t string) bool {
 	return t == TypeRescan || t == TypeUpdate || t == TypeReboot || t == TypeServerURL || t == TypeThirdParty || t == TypeWinUpdate ||
 		t == TypeBIOSPassword || t == TypeScript || t == TypeBIOSSettings || t == TypeWakeOnLAN || t == TypeQuery ||
 		t == TypeCleanup || t == TypeShutdown || t == TypeCommand || t == TypeUninstall || t == TypeScreen || t == TypeNeighbors ||
-		t == TypeTerminalAsk || t == TypeDiagnose
+		t == TypeTerminalAsk || t == TypeDiagnose || t == TypeQuickFix
 }
 
 // Estados (RF-25). Vida de um job: pendente → entregue → concluido | falhou | rejeitado |
@@ -233,6 +233,9 @@ func checkParams(j Job) error {
 		return err
 	case TypeScreen:
 		_, err := ParseScreenParams(j.Params)
+		return err
+	case TypeQuickFix:
+		_, err := ParseQuickFixParams(j.Params)
 		return err
 	case TypeTerminalAsk:
 		_, err := ParseTerminalAskParams(j.Params)

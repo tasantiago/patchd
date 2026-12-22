@@ -36,6 +36,8 @@ type acceptedJobs struct {
 	queries []acceptedQuery
 	// diagnoses: os diagnósticos do atendimento (docs/diagnostico.md): o ID de cada job.
 	diagnoses []int64
+	// quickFixes: as correções rápidas do atendimento (docs/correcoes-rapidas.md).
+	quickFixes []acceptedQuickFix
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -59,6 +61,11 @@ type acceptedCommand struct {
 type acceptedCleanup struct {
 	id int64
 	p  jobs.CleanupParams
+}
+
+type acceptedQuickFix struct {
+	id int64
+	p  jobs.QuickFixParams
 }
 
 type acceptedQuery struct {
@@ -298,6 +305,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: pergunta ao parque", "job_id", j.ID, "sensor", p.Sensor)
 			acc.queries = append(acc.queries, acceptedQuery{id: j.ID, p: p})
+		case jobs.TypeQuickFix:
+			p, _ := jobs.ParseQuickFixParams(j.Params) // o Verify já conferiu
+			if a.QuickFix == nil {
+				why := "este agente não faz correções rápidas"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Info("job aceito: correção rápida", "job_id", j.ID, "correcao", p.Fix)
+			acc.quickFixes = append(acc.quickFixes, acceptedQuickFix{id: j.ID, p: p})
 		case jobs.TypeDiagnose:
 			if a.Diagnose == nil {
 				why := "este agente não faz o diagnóstico da máquina"
@@ -776,6 +793,26 @@ func (a *Agent) runQueries(ctx context.Context, list []acceptedQuery) []PendingJ
 		// Os itens (perguntas por usuário) vão ao lado do detalhe: não cabem nele.
 		out = append(out, PendingJobResult{ID: q.id, Result: protocol.JobResult{Status: status, Detail: string(raw), FinishedAt: a.now().UTC(),
 			Items: ans.Items}})
+	}
+	return out
+}
+
+// runQuickFixes faz as correções rápidas, uma por vez.
+func (a *Agent) runQuickFixes(ctx context.Context, list []acceptedQuickFix) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		start := a.now()
+		detail, err := a.QuickFix(ctx, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, joinDetail(err.Error(), detail)
+		case err != nil:
+			status, detail = protocol.JobResultFailed, joinDetail(err.Error(), detail)
+		}
+		a.Logger.Info("correção rápida", "job_id", j.id, "correcao", j.p.Fix, "status", status, "detail", detail,
+			"duration", a.now().Sub(start).Round(time.Second).String())
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
 	}
 	return out
 }

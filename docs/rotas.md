@@ -145,7 +145,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (110)
+## Admin (ação) (111)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -206,6 +206,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/maquinas/{id}/bios/{guarda}/resolver` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/revelar` |
 | POST | `/painel/maquinas/{id}/buscar` |
+| POST | `/painel/maquinas/{id}/corrigir` |
 | POST | `/painel/maquinas/{id}/diagnostico` |
 | POST | `/painel/maquinas/{id}/https` |
 | POST | `/painel/maquinas/{id}/ligar` |
