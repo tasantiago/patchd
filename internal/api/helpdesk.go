@@ -331,6 +331,7 @@ type helpPageView struct {
 	Clusters          []clusterView // parecem um problema só
 	Notices           int           // avisos valendo
 	Outages           []outageView  // lugares sem contato agora
+	Repeats           []helpRepeat  // computadores com muitos pedidos
 }
 
 type helpCount struct {
@@ -526,6 +527,7 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		v.Tabs = append(v.Tabs, programTab{Label: t.label, Href: link(t.id, 1), Count: t.n, Active: v.Tab == t.id})
 	}
 	v.Outages = a.outagesNow("")
+	v.Repeats = a.helpRepeats(recent, where)
 	v.Clusters = clusterViews(a.helpClusters(recent, where), where)
 	if l, err := a.store.ActiveUserNotices(ctx, a.now()); err == nil {
 		v.Notices = len(l)
@@ -580,8 +582,9 @@ type helpTicketView struct {
 	MaxText           int
 	Guide             helpGuideView
 	Canned            []helpdesk.Canned
-	Draft             string       // a resposta pronta escolhida
-	Outages           []outageView // o lugar do computador está sem contato
+	Draft             string          // a resposta pronta escolhida
+	Outages           []outageView    // o lugar do computador está sem contato
+	Lessons           []helpLessonRow // como parecidos foram resolvidos
 }
 
 type helpActionView struct {
@@ -743,6 +746,19 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if protocol.HelpOpen(t.State) {
+		lessons, err := a.helpLessons(ctx, t)
+		if err != nil {
+			a.internalError(w, r, "ler como pedidos parecidos foram resolvidos", err)
+			return
+		}
+		v.Lessons = a.lessonRows(t.ID, lessons)
+		if n, err := strconv.ParseInt(r.URL.Query().Get("como"), 10, 64); err == nil && len(v.Actions) > 0 {
+			if i := slices.IndexFunc(lessons, func(l helpdesk.Lesson) bool { return l.ID == n }); i >= 0 {
+				v.Draft = lessons[i].Fix
+			}
+		}
+	}
 	if len(v.Actions) > 0 {
 		if v.Canned, _, err = a.helpCanned(ctx); err != nil {
 			a.internalError(w, r, "ler as respostas prontas", err)
@@ -834,6 +850,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if .Repeats}}<div class="card"><div class="card-cab"><h2>Computadores que mais pedem</h2><span class="muted">3 pedidos ou mais em 30 dias: vale olhar a causa</span></div><div class="tabela"><table><tbody>{{range .Repeats}}<tr><td><a href="{{.Href}}">{{.Machine}}</a></td><td>{{.Place}}</td><td>{{.What}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}`))
 
 var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .}}
@@ -850,6 +867,8 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Fix.Waiting}}<p class="aviso ok" role="status">{{.Fix.Waiting}}. Esperando a máquina.</p>{{end}}{{if .Fix.Last}}<p class="aviso {{.Fix.Level}}">{{.Fix.Last}}</p>{{end}}
 {{if .Fixes}}<ul class="correcoes">{{range .Fixes}}<li><form method="post" action="{{$.T.MachineHref}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><input type="hidden" name="pedido" value="{{$.T.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}{{if .Effect}} <b>{{.Effect}}</b>{{end}}</span></li>{{end}}</ul>{{end}}
 {{if and $.T.MachineHref $.Support}}<p class="acoes"><a class="btn sec" href="{{$.T.MachineHref}}?aba=tempo">O que mudou neste computador</a></p>{{end}}</div>{{end}}{{end}}
+{{if .Lessons}}<div class="card" id="ja-resolvido"><div class="card-cab"><h2>Já resolvido assim</h2><span class="muted">pedidos parecidos, do último ano</span></div>
+<ul class="achados">{{range .Lessons}}<li class="ok"><b>{{.Fix}}</b>{{if gt .Times 1}} <span class="cont">{{.Times}} vezes</span>{{end}}<span class="faz">{{if .Same}}neste computador · {{end}}<a href="{{.Href}}">nº {{.ID}}</a>, {{.When}}{{if .By}}, {{.By}}{{end}}{{if $.Actions}} · <a href="{{.Use}}">usar este texto</a>{{end}}</span></li>{{end}}</ul></div>{{end}}
 {{if or .Diag .DiagWait}}<div class="card"><div class="card-cab"><h2>Diagnóstico do computador</h2>{{if .T.MachineHref}}<a href="{{.T.MachineHref}}?aba=diagnostico">abrir</a>{{end}}</div>
 {{if .Diag}}<p class="diag-topo"><span class="diag-resumo nivel-{{.DiagLevel}}">{{.Diag}}</span></p>{{if .DiagTop}}<ul class="achados">{{range .DiagTop}}<li class="{{.Level}}"><b>{{.Title}}</b>{{if .Detail}}: {{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul>{{end}}
 {{else}}<p class="muted">Pedido junto com a ajuda; a máquina responde no próximo contato. {{if .Refresh}}Esta página se atualiza sozinha.{{else}}<a href="/painel/atendimento/{{.T.ID}}">Atualizar a página</a>{{end}}</p>{{end}}</div>{{end}}

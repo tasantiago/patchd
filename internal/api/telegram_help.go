@@ -189,6 +189,19 @@ func (a *api) tgHelpTicket(ctx context.Context, c *telegram.Client, chat int64, 
 			h += telegram.Fmt("\n• %s", f.Title)
 		}
 	}
+	if protocol.HelpOpen(t.State) {
+		lessons, err := a.helpLessons(ctx, t)
+		if err != nil {
+			fail(err)
+			return
+		}
+		for i, x := range lessons[:min(len(lessons), 2)] {
+			if i == 0 {
+				h += "\n\n💡 <b>Já resolvido assim</b>"
+			}
+			h += telegram.Fmt("\n• %s <i>(nº %d, %s)</i>", telegram.ClipTo(x.Fix, 200), x.ID, cmp.Or(x.By, "TI"))
+		}
+	}
 	var hist []string
 	for _, x := range evs {
 		if x.Kind != helpdesk.Opened {
