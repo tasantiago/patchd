@@ -53,6 +53,18 @@ Na aba Segurança da máquina, o achado que tem correção traz o botão (só pa
 `/seguranca NOME`. O que cada uma faz, e o que ficou de fora: [correções rápidas](correcoes-rapidas.md).
 O `/seguranca` sem nome mostra o parque: quantos expostos, o que mais expõe e quem piorou em 24 h.
 
+## Evolução
+
+A página mostra quantos computadores tinham problema em cada um dos últimos 30 dias, e a tabela diz
+quanto cada conferência melhorou ou piorou no período. Serve para mostrar que uma correção em massa
+funcionou, ou que algo está voltando.
+
+O servidor não guarda uma foto por dia: refaz a conta a partir do histórico de mudanças de cada
+máquina. Por isso o gráfico só aparece depois da primeira mudança e começa na véspera dela; a máquina
+que entrou no meio do período conta, antes disso, como estava na primeira vez; e as conferências
+desligadas nos Parâmetros ficam de fora do período inteiro. O relatório da semana, no canal do Telegram,
+diz quantos tinham problema grave uma semana antes.
+
 ## Configurar
 
 Em **Configuração › Parâmetros › Segurança dos dispositivos**:
