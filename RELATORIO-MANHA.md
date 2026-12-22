@@ -17,11 +17,15 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Perfil atendimento (N1):** entre a leitura e o admin. Atende sem poder aprovar, instalar nem abrir terminal.
 - **Panes:** o painel mostra o prédio sem contato; vários pedidos iguais viram um quadro só; a TI publica um
   aviso que todos leem na Central.
+- **A conta da pessoa:** o diagnóstico diz se ela está bloqueada, desativada ou com a senha vencida. Com a
+  sessão aberta, isso costuma aparecer como "a impressora sumiu".
+- **Números do atendimento:** quanto chega, de quê, de onde, em que horário e em quanto tempo a TI responde, com CSV.
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
 **Segurança dos dispositivos**
 - Uma página com o que expõe cada computador (cifra, firewall, antivírus, administradores, RDP, SMBv1...),
   aviso quando piora e botão para corrigir boa parte.
+- **Evolução:** um gráfico de 30 dias mostra se o parque está melhorando, e em quê.
 - **Programas não autorizados:** a lista é sua; o canal avisa quando um aparece.
 - **Início suspeito:** o agente vigia o que volta sozinho depois do reinício, que é onde um golpe se
   instala. O canal avisa quando surge um item novo.
@@ -29,7 +33,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 
 **Telegram**
 - **Robô:** `/resumo`, `/diagnostico`, `/seguranca`, `/atendimentos`, `/avisos`; recado na tela, "avise quando
-  ligar", anotação. Errar o código não perde mais o que você escreveu. O N1 também pode usar, se você ligar.
+  ligar", ligar pela rede, aviso para um prédio só, anotação. Errar o código não perde mais o que você escreveu. O N1 também pode usar, se você ligar.
 - **Canal:** pedidos de ajuda, queda em massa e a volta, segurança que piorou, programas não autorizados,
   relatório da semana e horário de silêncio. Numa pane, uma mensagem em vez de dezenas.
 
@@ -56,6 +60,11 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - Um volume montado só para leitura contava como disco cheio.
 - O aviso de queda em massa se perdia quando o próprio Telegram estava fora.
 - As páginas do pedido e do diagnóstico se recarregavam e apagavam o texto que estava sendo escrito.
+- **Uma falha de um segundo do banco virava falha do computador:** o job fechava como "falhou" para sempre, e a
+  campanha podia pausar por isso. Agora o agente manda o resultado de novo.
+- **Clique duplo** fazia tudo duas vezes: dois avisos, dois recados, dois jobs.
+- O CSV das perguntas que não chegava ao fim parecia inteiro. Agora o download falha à vista.
+- Um teste do robô quebrava em todo CI que rodasse perto das 8h.
 - Na pergunta "O que inicia sozinho" (nova, nunca publicada), uma senha num argumento podia sair sem cobrir.
 
 ## O que foi testado, e como
@@ -65,6 +74,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **3.480 computadores simulados:** nenhuma das 700 páginas abertas deu erro nem passou de 350 ms; o servidor
   usou 129 MB. Dois prédios "sem energia" foram percebidos em 3 minutos, no painel e no canal.
 - **Robô e canal** contra um Telegram falso local, que confere os limites do verdadeiro.
+- **Falha provocada:** cada consulta ao banco falhando, uma por vez, em 108 páginas (1.002 falhas): nenhuma quebrou.
+  Uma parte disso virou teste permanente.
 - **A atualização:** um banco criado pela versão anterior a tudo isto (#84) migrou sem erro, com o agente
   velho falando com o servidor novo e o novo com o velho.
 - **Início suspeito** leu Windows, macOS e Linux limpos no CI sem nenhum alarme falso.
@@ -78,7 +89,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
-- Uma queda em massa real.
+- **A situação da conta num domínio de verdade:** o CI só lê uma conta local do Windows.
+- Uma queda em massa real, e ligar pela rede um computador real.
 
 ## Escolhas que fiz por você
 
@@ -87,6 +99,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   "avise quando ligar" não pedem.
 - **Sem botão** para tirar administrador, cifrar disco ou ligar o firewall do Linux: o risco de trancar alguém
   para fora é maior que o ganho.
+- **Nenhuma senha de serviço do AD no servidor:** quem pergunta pela conta é o próprio computador. Por isso o
+  patchd mostra que a conta está bloqueada, mas não desbloqueia.
 - **Isolar da rede um computador suspeito** ficou só como ideia: sem teste real, pode cortar a máquina de vez.
 - **Bloquear a tela** não existe no macOS: não achei um jeito confiável.
 - Pedidos encerrados, anotações removidas e avisos vencidos seguem a retenção das execuções (400 dias).
@@ -119,6 +133,13 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #106 | Início suspeito: o agente vigia o que volta sozinho depois do reinício |
 | #107 | Atendimento (N1) no robô do Telegram, com os limites do painel; desligado de fábrica |
 | #108 | O computador que acabou de ligar atende o suporte em segundos |
+| #110 | Robô: ligar um computador pela rede; e "ligado agora" só para quem responde agora |
+| #111 | Uma falha do banco não vira falha da máquina |
+| #112 | Números do atendimento: quanto chega, de quê, de onde, quando e em quanto tempo a TI responde |
+| #113 | Robô: aviso da TI para um prédio só, e o botão de avisar no alerta de pedidos parecidos |
+| #114 | Evolução da segurança dos dispositivos: 30 dias, por dia e por conferência |
+| #115 | Diagnóstico: a situação da conta de quem está conectado |
+| #116 | Clique duplo: o mesmo formulário duas vezes vale uma; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

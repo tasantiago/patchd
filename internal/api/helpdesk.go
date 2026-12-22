@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/diagnose"
@@ -124,6 +125,10 @@ func (a *api) selfServiceHelp(w http.ResponseWriter, r *http.Request, id string)
 		writeJSON(w, http.StatusOK, helpRefused("A equipe de TI não recebe pedidos de ajuda por aqui."))
 		return
 	}
+	// Um por vez, da conferência à gravação: com o clique duplo, os dois passariam pela conferência.
+	a.helpNew.Lock()
+	unlock := sync.OnceFunc(a.helpNew.Unlock)
+	defer unlock()
 	mine, err := a.store.HelpTickets(ctx, helpScope(id, h.Account, true, protocol.MaxOpenHelp))
 	var here []helpdesk.Ticket
 	if err == nil {
@@ -147,6 +152,7 @@ func (a *api) selfServiceHelp(w http.ResponseWriter, r *http.Request, id string)
 	}
 	n, err := a.store.CreateHelpTicket(ctx, helpdesk.Ticket{MachineID: id, Account: h.Account, Person: person, Category: h.Category, Text: h.Text, Contact: h.Contact,
 		CreatedAt: a.now()})
+	unlock()
 	if err != nil {
 		a.internalError(w, r, "guardar o pedido de ajuda", err)
 		return
