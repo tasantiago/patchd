@@ -5,29 +5,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // As contas de quem está conectado (docs/diagnostico.md): bloqueada, desativada, com a senha vencida ou
 // perto de vencer. Só pergunta; nada muda na conta.
 
-// accountBlock pergunta por cada conta conectada. A que não deu para ler vira a falha do bloco, sem
+// askAccounts pergunta por cada conta conectada. A que não deu para ler vira a falha do bloco, sem
 // segurar as outras. ask devolve errNotHere quando este sistema não sabe dizer daquela conta.
-func accountBlock(ask func(ctx context.Context, c *Collector, account string) (protocol.DiagAccount, error)) func(context.Context, *Collector) (func(*protocol.Diagnosis), error) {
-	return func(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-		users, err := hoststate.LoggedUsers(ctx)
-		if err != nil {
-			return nil, err
-		}
-		names := make([]string, len(users))
-		for i, u := range users {
-			names[i] = u.Account
-		}
-		return askAccounts(ctx, c, names, ask)
-	}
-}
-
 func askAccounts(ctx context.Context, c *Collector, names []string, ask func(context.Context, *Collector, string) (protocol.DiagAccount, error)) (func(*protocol.Diagnosis), error) {
 	var list []protocol.DiagAccount
 	var failed error
