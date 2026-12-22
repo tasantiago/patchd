@@ -16,7 +16,7 @@ import (
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockAccounts, accountBlock(linuxAccount)}, {protocol.DiagBlockServices, linuxServices},
 	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockDisks, linuxDisks},
-	{protocol.DiagBlockBattery, linuxBattery},
+	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot},
 }
 
 func cpuCount() int { return runtime.NumCPU() }
@@ -132,6 +132,28 @@ func linuxEvents(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 		d.Events, d.Crashes = events, crashes
 		d.Done[protocol.DiagBlockCrashes] = true
 	}, nil
+}
+
+// linuxBoot: a última partida, pelo systemd: o tempo e a cadeia que a segurou. O "blame" conta também o
+// que rodou depois, à parte (a atualização da madrugada), e não serve.
+func linuxBoot(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	bin := first("/usr/bin/systemd-analyze", "/bin/systemd-analyze")
+	if bin == "" || first("/run/systemd/system") == "" {
+		return nil, errNotHere
+	}
+	out, err := c.Run.Run(ctx, bin, "time")
+	if err != nil {
+		return nil, errNotHere // a partida ainda não acabou, ou é um contêiner
+	}
+	chain, _ := c.Run.Run(ctx, bin, "critical-chain", "--no-pager")
+	b := parseSystemdBoot(string(out), string(chain))
+	if b == nil {
+		return nil, errNotHere
+	}
+	if up, err := uptime(); err == nil {
+		b.Last = c.Now().Add(-up).UTC().Truncate(time.Second)
+	}
+	return func(d *protocol.Diagnosis) { d.Boot = b }, nil
 }
 
 func linuxDisks(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {

@@ -46,6 +46,7 @@ type Diagnosis struct {
 	DiskHealth  []DiagDisk      `json:"disk_health,omitempty"`
 	Battery     *DiagBattery    `json:"battery,omitempty"`
 	Load        *DiagLoad       `json:"load,omitempty"`
+	Boot        *DiagBoot       `json:"boot,omitempty"` // quanto demora para ligar (docs/lentidao.md)
 	Errors      []string        `json:"errors,omitempty"`
 	Done        map[string]bool `json:"done,omitempty"` // blocos coletados (uma lista vazia coletada é "nada encontrado")
 }
@@ -64,6 +65,7 @@ const (
 	DiagBlockProcesses = "processos"
 	DiagBlockDisks     = "discos"
 	DiagBlockBattery   = "bateria"
+	DiagBlockBoot      = "partida"
 )
 
 // DiagNetwork: o caminho para fora da máquina.
@@ -178,11 +180,12 @@ const (
 
 // DiagCrash: uma queda.
 type DiagCrash struct {
-	Kind   string    `json:"kind"`           // DiagCrash*
-	Name   string    `json:"name,omitempty"` // o programa; o código da tela azul
-	Count  int       `json:"count"`
-	Last   time.Time `json:"last"`
-	Detail string    `json:"detail,omitempty"`
+	Kind    string    `json:"kind"`              // DiagCrash*
+	Name    string    `json:"name,omitempty"`    // o programa; o código da tela azul
+	Version string    `json:"version,omitempty"` // a do programa; cada versão é uma linha
+	Count   int       `json:"count"`
+	Last    time.Time `json:"last"`
+	Detail  string    `json:"detail,omitempty"`
 }
 
 // Tipos de queda.
@@ -197,6 +200,62 @@ const (
 	DiagCrashDriver = "video"       // o driver de vídeo parou e voltou
 	DiagCrashHeat   = "temperatura" // desligou ou reduziu a velocidade por calor
 )
+
+// DiagBoot: quanto o computador demora para ligar, como o próprio sistema mede. O Windows mede quase
+// toda partida, do botão até parar de trabalhar sozinho; o Linux, a última.
+type DiagBoot struct {
+	Seconds int            `json:"seconds"`           // a última partida medida
+	Typical int            `json:"typical"`           // a do meio, entre as medidas (até 10, em 30 dias)
+	Desktop int            `json:"desktop,omitempty"` // a do meio, até a área de trabalho aparecer (Windows)
+	Samples int            `json:"samples"`
+	Last    time.Time      `json:"last"`
+	Slow    []DiagBootSlow `json:"slow,omitempty"` // o que mais atrasa, do maior para o menor
+}
+
+// DiagBootSlow: algo que o sistema apontou como demorado na partida.
+type DiagBootSlow struct {
+	Kind    string `json:"kind"` // BootSlow*
+	Name    string `json:"name,omitempty"`
+	Seconds int    `json:"seconds"` // em média, quando apareceu
+	Count   int    `json:"count"`   // em quantas das partidas medidas
+}
+
+// O que atrasa uma partida.
+const (
+	BootSlowApp     = "programa"  // abre junto com o sistema
+	BootSlowService = "servico"   // um serviço
+	BootSlowDriver  = "driver"    // um driver ou um dispositivo
+	BootSlowPolicy  = "politica"  // as políticas de grupo
+	BootSlowProfile = "perfil"    // o perfil de quem entra
+	BootSlowSystem  = "sistema"   // o próprio sistema
+	maxBootSeconds  = 6 * 60 * 60 // mais que isso não é uma partida
+)
+
+// Experience é o que atrapalha o dia de quem usa: a demora para ligar e os programas que fecham
+// sozinhos (docs/lentidao.md). Vai no check-in, lido a cada 6 horas; o diagnóstico lê o mesmo na hora.
+type Experience struct {
+	CollectedAt time.Time   `json:"collected_at"`
+	Boot        *DiagBoot   `json:"boot,omitempty"`    // nil: o sistema não mede, ou ainda não mediu
+	Crashes     []DiagCrash `json:"crashes,omitempty"` // 7 dias
+}
+
+// Clip corta os textos e as listas no tamanho que o servidor guarda.
+func (e Experience) Clip() Experience {
+	d := Diagnosis{Boot: e.Boot, Crashes: e.Crashes}.Clip()
+	e.Boot, e.Crashes = d.Boot, d.Crashes
+	return e
+}
+
+func (b DiagBoot) clip() *DiagBoot {
+	secs := func(n int) int { return min(max(n, 0), maxBootSeconds) }
+	b.Seconds, b.Typical, b.Desktop, b.Samples = secs(b.Seconds), secs(b.Typical), secs(b.Desktop), min(max(b.Samples, 1), MaxDiagBoots)
+	b.Slow = append([]DiagBootSlow(nil), clipList(b.Slow, MaxDiagBootSlow)...)
+	for i := range b.Slow {
+		s := &b.Slow[i]
+		s.Kind, s.Name, s.Seconds, s.Count = diagLine(s.Kind, maxDiagName), diagLine(s.Name, maxDiagName), secs(s.Seconds), min(max(s.Count, 1), b.Samples)
+	}
+	return &b
+}
 
 // DiagProcess: um processo que pesa agora (os maiores em CPU ou memória). Só o nome do
 // executável.
@@ -243,6 +302,8 @@ const (
 	MaxDiagProcesses = 12
 	MaxDiagDisks     = 16
 	MaxDiagErrors    = 16
+	MaxDiagBoots     = 10
+	MaxDiagBootSlow  = 8
 	maxDiagText      = 300
 	maxDiagName      = 160
 )
@@ -342,6 +403,10 @@ func (d Diagnosis) Clip() Diagnosis {
 	for i := range d.Crashes {
 		c := &d.Crashes[i]
 		c.Kind, c.Name, c.Detail, c.Count = diagLine(c.Kind, maxDiagName), diagLine(c.Name, maxDiagName), diagLine(c.Detail, maxDiagText), max(c.Count, 1)
+		c.Version = diagLine(c.Version, maxDiagName)
+	}
+	if d.Boot != nil {
+		d.Boot = d.Boot.clip()
 	}
 	d.Processes = append([]DiagProcess(nil), clipList(d.Processes, MaxDiagProcesses)...)
 	for i := range d.Processes {

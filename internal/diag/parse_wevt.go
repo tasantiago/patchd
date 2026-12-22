@@ -101,11 +101,23 @@ func winCrashes(system, apps []winEvent) []protocol.DiagCrash {
 		if v := e.Named["AppName"]; v != "" {
 			name = v
 		}
+		version, module := "", ""
+		if len(e.Data) > 1 {
+			version = e.Data[1]
+		}
+		if len(e.Data) > 3 {
+			module = e.Data[3] // o componente em que ele caiu: um suplemento, o driver de vídeo
+		}
 		switch {
 		case e.ID == 1000 && e.Provider == "Application Error":
-			set.add(protocol.DiagCrashApp, name, e.At, "")
+			if module != "" && !strings.EqualFold(module, name) && !strings.EqualFold(module, "unknown") {
+				module = "caiu no componente " + module
+			} else {
+				module = ""
+			}
+			set.addVersion(protocol.DiagCrashApp, name, version, e.At, module)
 		case e.ID == 1002 && e.Provider == "Application Hang":
-			set.add(protocol.DiagCrashHang, name, e.At, "")
+			set.addVersion(protocol.DiagCrashHang, name, version, e.At, "")
 		}
 	}
 	return set.list()

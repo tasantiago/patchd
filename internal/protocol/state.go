@@ -69,6 +69,9 @@ type MachineState struct {
 	// Baits (bait.go, docs/isca.md): as iscas mexidas nas últimas 24 horas. O servidor as guarda à
 	// parte. Ausente: nenhuma (ou o agente é anterior, ou está desligado).
 	Baits []BaitHit `json:"baits,omitempty"`
+	// Experience (diag.go, docs/lentidao.md): a demora para ligar e os programas que fecham sozinhos. O
+	// servidor a guarda à parte. Ausente: ainda não lida (ou o agente é anterior).
+	Experience *Experience `json:"experience,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

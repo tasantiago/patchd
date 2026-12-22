@@ -34,6 +34,7 @@ const (
 	dnsTimeout   = 3 * time.Second
 	eventWindow  = 24 * time.Hour
 	crashWindow  = 7 * 24 * time.Hour
+	bootWindow   = 30 * 24 * time.Hour
 	sampleGap    = time.Second
 	topEach      = 6 // os maiores em CPU e os maiores em memória
 )

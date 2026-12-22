@@ -110,6 +110,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 	judgePrinting(d, add)
 	judgeLoad(d, add)
 	judgeUptime(d, c, add)
+	judgeBoot(d, add)
 	judgeBattery(d, add)
 	slices.SortStableFunc(out, func(a, b Finding) int { return cmp.Compare(rank(a.Level), rank(b.Level)) })
 	return out
@@ -320,7 +321,7 @@ func judgeCrashes(d protocol.Diagnosis, c Context, add adder) {
 		}
 		return s
 	}
-	for _, x := range d.Crashes {
+	for _, x := range mergeVersions(d.Crashes) {
 		switch x.Kind {
 		case protocol.DiagCrashSystem:
 			title := "Tela azul"
@@ -362,6 +363,9 @@ func judgeCrashes(d protocol.Diagnosis, c Context, add adder) {
 			level := LevelInfo
 			if x.Count >= 3 {
 				level = LevelWarn
+			}
+			if x.Version != "" {
+				verb += " (versão " + x.Version + ")"
 			}
 			add(level, "Programas", strings.TrimSpace(x.Name)+" "+verb, when(x), "Atualize ou repare o programa; se só um arquivo faz cair, o problema é o arquivo.")
 		}
