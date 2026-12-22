@@ -165,6 +165,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 			}
 		}
 	}
+	if h := a.tgPinnedNotes(ctx, e.ID); h != "" {
+		add(h)
+	}
 	if l, err := a.machineForbidden(ctx, e.ID); err == nil {
 		var names []string
 		for _, f := range l {
@@ -263,6 +266,8 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 			kb = append(kb, []telegram.Button{{Text: "Terminal (pede permissão ao usuário)", Data: "m:" + tok}})
 		}
 	}
+	tok := st.put(tgAction{Kind: tgMachineNote, A: e.ID, Label: "Anotar em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+	kb = append(kb, []telegram.Button{{Text: "📝 Anotar", Data: "a:" + tok}})
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
 }
 

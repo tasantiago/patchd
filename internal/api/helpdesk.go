@@ -306,18 +306,6 @@ func helpMedian(list []helpdesk.Ticket) (time.Duration, bool) {
 	return d[len(d)/2], true
 }
 
-func helpDuration(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "menos de 1 min"
-	case d < time.Hour:
-		return fmt.Sprintf("%d min", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%d h %02d min", int(d.Hours()), int(d.Minutes())%60)
-	}
-	return fmt.Sprintf("%d dias", int(d.Hours()/24))
-}
-
 // helpPage: GET /painel/atendimento?ver=abertos|meus|n2|encerrados&q=&pagina=.
 func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	ctx, q := r.Context(), r.URL.Query()
@@ -383,7 +371,7 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	slices.SortStableFunc(v.Categories, func(x, y helpCount) int { return cmp.Compare(y.N, x.N) })
 	v.Median = "—"
 	if d, ok := helpMedian(recent); ok {
-		v.Median = helpDuration(d)
+		v.Median = span(d)
 	}
 	link := func(tab string, page int) string {
 		u := url.Values{"ver": {tab}}

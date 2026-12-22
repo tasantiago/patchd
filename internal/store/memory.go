@@ -24,6 +24,8 @@ type Memory struct {
 	posture           memPosture                 // a segurança dos dispositivos (posture.go)
 	soft              memSoftPolicy              // programas não autorizados (softpolicy.go)
 	help              memHelp                    // pedidos de ajuda (helpdesk.go)
+	notes             []MachineNote              // anotações das máquinas (notes.go)
+	noteSeq           int64
 	tgTerminals       []TelegramTerminal         // o terminal pelo Telegram (telegram_terminal.go)
 	devLabels         map[string]DeviceLabel     // etiquetas dos endereços da rede (devicelabels.go)
 	customApps        map[string]CustomApp       // programas incluídos pelo painel (custom_apps.go)

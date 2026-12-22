@@ -597,7 +597,7 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText:
+	case tgHelpText, tgMachineNote:
 		return "Nada mudou"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
@@ -811,6 +811,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgReboot {
 		return a.tgRebootExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgMachineNote {
+		return a.tgNoteExecute(ctx, l, act)
 	}
 	if act.Kind == tgHelpText {
 		return a.tgHelpExecute(ctx, l, act)

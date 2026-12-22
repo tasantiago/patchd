@@ -175,6 +175,11 @@ type Store interface {
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
+	// Anotações da máquina (timeline.go).
+	AddMachineNote(ctx context.Context, n store.MachineNote) (int64, bool, error)
+	MachineNotes(ctx context.Context, machineID string) ([]store.MachineNote, error)
+	PinMachineNote(ctx context.Context, machineID string, id int64, pinned bool) (bool, error)
+	RemoveMachineNote(ctx context.Context, machineID string, id int64, by string, at time.Time) (bool, error)
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -515,6 +520,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.adminAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
 	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.adminAction(a.helpAction)))
