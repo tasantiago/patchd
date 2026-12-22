@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -106,7 +107,7 @@ func Request(ctx context.Context, st Store, key ed25519.PrivateKey, id string, a
 	case errors.Is(err, wake.ErrNoNetwork):
 		return Result{Problem: "ligar-erro=rede"}, nil
 	case errors.As(err, &noRelay):
-		return Result{Problem: "ligar-erro=repetidor&rede=" + url.QueryEscape(fmt.Sprint(noRelay.Networks))}, nil
+		return Result{Problem: "ligar-erro=repetidor&rede=" + url.QueryEscape(strings.ReplaceAll(strings.Trim(fmt.Sprint(noRelay.Networks), "[]"), " ", ", "))}, nil
 	case err != nil:
 		return Result{}, err
 	}

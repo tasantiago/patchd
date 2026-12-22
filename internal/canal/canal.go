@@ -28,7 +28,7 @@ type Hub struct {
 	mu      sync.Mutex
 	waiting map[string]*waiter
 	pending map[string]time.Time
-	seen    map[string]time.Time // a última espera de cada máquina (Arrive)
+	seen    map[string]time.Time // o começo ou o fim da última espera de cada máquina (Arrive, Present)
 	closed  bool
 	now     func() time.Time
 }
@@ -104,6 +104,11 @@ func (h *Hub) Wait(ctx context.Context, machineID string, d time.Duration) (woke
 	if old := h.waiting[machineID]; old != nil {
 		close(old.ch)
 	}
+	defer func() {
+		h.mu.Lock()
+		h.seen[machineID] = h.now()
+		h.mu.Unlock()
+	}()
 	w := &waiter{ch: make(chan string, 1)}
 	h.waiting[machineID] = w
 	h.mu.Unlock()
@@ -142,6 +147,20 @@ func (h *Hub) IsConnected(machineID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.waiting[machineID] != nil
+}
+
+// betweenWaits: o agente abre uma espera logo depois da outra; nesse instante ele continua ligado.
+const betweenWaits = 10 * time.Second
+
+// Present diz se a máquina está ligada agora: esperando, ou entre uma espera e a seguinte.
+func (h *Hub) Present(machineID string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	last, ok := h.seen[machineID]
+	return h.waiting[machineID] != nil || ok && h.now().Sub(last) < betweenWaits
 }
 
 // Close solta todas as esperas (o servidor vai encerrar: o Shutdown do HTTP não espera 45 s).

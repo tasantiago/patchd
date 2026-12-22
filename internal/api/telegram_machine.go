@@ -127,12 +127,12 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	if e.OS != "" {
 		add(telegram.Fmt("💻 %s", e.OS))
 	}
-	now := a.now()
+	on, state := a.presence(e)
 	switch {
-	case e.Online:
-		add("🟢 Online agora")
+	case on:
+		add("🟢 Ligado agora")
 	case !e.LastSeen.IsZero():
-		add(telegram.Fmt("⚪ Último contato: %s (%s)", ago(now.Sub(e.LastSeen)), a.stamp(e.LastSeen)))
+		add(telegram.Fmt("⚪ %s (%s)", strings.ToUpper(state[:1])+state[1:], a.stamp(e.LastSeen)))
 	default:
 		add("⚪ Último contato: nunca")
 	}
@@ -247,7 +247,16 @@ func (a *api) tgPickMachine(ctx context.Context, c *telegram.Client, chat int64,
 // tgSendMachine manda o detalhe com o botão da busca.
 func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64, e equip) {
 	st, now := a.tgStateNow(), a.now()
+	on, _ := a.presence(e)
 	var kb telegram.Keyboard
+	if !on {
+		if a.jobKey != nil {
+			kb = append(kb, a.tgActionButton(e, "a:", tgWake, "⚡ Ligar pela rede", "Ligar pela rede"))
+		}
+		if row := a.tgReturnButton(ctx, e, chat); row != nil {
+			kb = append(kb, row)
+		}
+	}
 	if a.jobKey != nil {
 		tok := st.put(tgAction{Kind: tgRescan, A: e.ID, Label: "Buscar atualizações agora em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 		caps, err := a.store.MachineCapabilities(ctx, e.ID)
@@ -262,7 +271,7 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 			fix := st.put(tgAction{Kind: tgFixMenu, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 			kb = append(kb, []telegram.Button{{Text: "🔧 Correções rápidas", Data: "m:" + fix}})
 		}
-		if e.Online && slices.Contains(caps, protocol.CapabilityMessage) {
+		if on && slices.Contains(caps, protocol.CapabilityMessage) {
 			kb = append(kb, a.tgActionButton(e, "a:", tgMessageAct, "💬 Recado na tela", "Recado na tela de"))
 		}
 		if _, ok, err := a.store.Posture(ctx, e.ID); err == nil && ok {
@@ -283,11 +292,7 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 			kb = append(kb, []telegram.Button{{Text: "Terminal (pede permissão ao usuário)", Data: "m:" + tok}})
 		}
 	}
-	if !e.Online {
-		if row := a.tgReturnButton(ctx, e, chat); row != nil {
-			kb = append(kb, row)
-		}
-	}
+
 	tok := st.put(tgAction{Kind: tgMachineNote, A: e.ID, Label: "Anotar em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 	kb = append(kb, []telegram.Button{{Text: "📝 Anotar", Data: "a:" + tok}})
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)

@@ -637,10 +637,7 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 			out = append(out, helpFact{l, v})
 		}
 	}
-	state := "sem contato " + ago(a.now().Sub(e.LastSeen))
-	if e.Online {
-		state = "ligado agora"
-	}
+	_, state := a.presence(e)
 	add("Situação", state)
 	add("Sistema", e.OS)
 	add("IP", e.IP)

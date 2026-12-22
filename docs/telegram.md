@@ -115,7 +115,8 @@ Parâmetros › Telegram), quem tem o [perfil atendimento](perfis.md) cadastra o
 própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
 
 - atende os pedidos de ajuda (`/atendimentos`), recebe ali a resposta de quem pediu;
-- faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação;
+- faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, e liga
+  o computador pela rede;
 - consulta `/maquina`, `/resumo` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
@@ -252,7 +253,9 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   que resolvem o que ele achou. Veja [correcoes-rapidas.md](correcoes-rapidas.md).
 - **💬 Recado na tela**: um texto para quem está no computador agora, com confirmação e código.
   Só com a máquina ligada. Veja [mensagem.md](mensagem.md).
-- **🔔 Avise quando ligar**: aparece na máquina sem contato. O robô avisa, uma vez, quando ela
+- **⚡ Ligar pela rede**: aparece na máquina que não responde. Com o código, um computador ligado na
+  mesma rede manda o sinal ([wake-on-lan.md](wake-on-lan.md)), e o robô avisa quando ela responder.
+- **🔔 Avise quando ligar**: aparece na máquina que não responde. O robô avisa, uma vez, quando ela
   voltar; vale 7 dias e se desfaz no mesmo botão. Sem código: só quem pediu recebe, e nada muda
   na máquina.
 - **📝 Anotar**: o que o próximo a atender precisa saber. Veja [linha-do-tempo.md](linha-do-tempo.md).
