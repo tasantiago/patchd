@@ -188,7 +188,7 @@ func (a *api) panelPage(next http.HandlerFunc) http.Handler {
 			return
 		}
 		if !ok {
-			http.Redirect(w, r, "/painel/entrar", http.StatusSeeOther)
+			a.toLogin(w, r)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, s)))
@@ -245,6 +245,8 @@ type loginData struct {
 	OIDC     bool // botão "Entrar com o RHBK" (Aula 9.4)
 	Brand    string
 	Logo     string // Aula 19.1: o logotipo enviado pelo admin; vazio: o ícone padrão
+	Back     string // o link veio de outro site: a pessoa pode já ter entrado (goback.go)
+	Kept     string // o texto que não foi enviado porque a sessão venceu
 }
 
 func (a *api) renderLogin(w http.ResponseWriter, status int, d loginData) {
@@ -257,10 +259,10 @@ func (a *api) renderLogin(w http.ResponseWriter, status int, d loginData) {
 // loginForm mostra o formulário; com sessão válida, vai direto ao painel.
 func (a *api) loginForm(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok, err := a.currentSession(r); err == nil && ok {
-		http.Redirect(w, r, "/painel/", http.StatusSeeOther)
+		http.Redirect(w, r, afterLogin(w, r), http.StatusSeeOther)
 		return
 	}
-	a.renderLogin(w, http.StatusOK, loginData{AD: a.directory != nil})
+	a.renderLogin(w, http.StatusOK, loginData{AD: a.directory != nil, Back: alreadyIn(r)})
 }
 
 // login confere usuário e senha e abre a sessão. A mensagem de erro é sempre a mesma:
@@ -308,7 +310,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.count(loginsOf, "senha", "ok")
-	http.Redirect(w, r, "/painel/", http.StatusSeeOther)
+	http.Redirect(w, r, afterLogin(w, r), http.StatusSeeOther)
 }
 
 // openSession abre a sessão e põe o cookie (login por senha e pelo RHBK). name é o nome
@@ -438,10 +440,13 @@ var loginTemplate = template.Must(template.New("entrar").Parse(`<!doctype html>
 <main class="entrar"><div class="card">
 <h1>Entrar</h1>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
+{{if .Kept}}<p class="aviso erro" role="alert"><strong>A sessão venceu e o texto não foi enviado.</strong> Copie-o antes de entrar: você volta para a mesma página.</p>
+<label>O que você escreveu <textarea rows="6" readonly>{{.Kept}}</textarea></label>{{end}}
+{{if .Back}}<p class="aviso">Já entrou neste navegador? <a href="{{.Back}}">Abrir a página do link</a></p>{{end}}
 {{if .OIDC}}<a class="sso" href="/painel/oidc/entrar">Entrar com o RHBK (login único)</a>
 <p class="ou">ou com usuário e senha</p>{{end}}
 <form method="post" action="/painel/entrar">
-<label>Usuário <input name="usuario" value="{{.Username}}" autocomplete="username" required autofocus></label>
+<label>Usuário <input name="usuario" value="{{.Username}}" autocomplete="username" required{{if not .Kept}} autofocus{{end}}></label>
 {{if .AD}}<small>O usuário da rede, sem o domínio.</small>{{end}}
 <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
 <button type="submit">Entrar</button>

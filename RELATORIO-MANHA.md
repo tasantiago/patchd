@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **O link do aviso abre no lugar certo:** antes, quem não estava com a sessão aberta entrava e caía na página inicial. Agora
+  vai direto ao pedido. E se a sessão venceu enquanto escrevia a resposta, o texto aparece para copiar, em vez de sumir.
 - **"Como foi o atendimento?":** depois de resolvido, a pessoa responde com um toque na Central. O 👎 chega no privado de quem
   atendeu, a tempo de ligar de volta, e os números mostram quantos por cento gostaram.
 - **"Ontem funcionava":** o pedido já mostra o que mudou no computador nos três dias antes (programas, atualizações, tarefas).
@@ -261,7 +263,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #141 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes |
 | #142 | Administrador por tempo limitado, do pedido de ajuda |
 | #143 | O pedido mostra o que mudou no computador pouco antes |
-| #144 | "Como foi o atendimento?", na Central; e este relatório |
+| #144 | "Como foi o atendimento?", na Central |
+| #145 | Depois de entrar, volta ao lugar; o texto não enviado não se perde; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
