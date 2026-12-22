@@ -42,7 +42,7 @@ var playbooks = map[string]Playbook{
 	"acesso": {[]string{
 		"Confirme quem é a pessoa antes de mexer em senha: ligue para o ramal que está no cadastro, não para o que ela informou.",
 		"Senha certa e recusada no domínio: relógio errado é causa comum.",
-		"Conta bloqueada ou senha vencida se resolve no diretório, não no computador.",
+		"Conta bloqueada ou senha vencida se resolve no diretório, não no computador. O diagnóstico diz a situação da conta de quem está conectado.",
 	}, []string{jobs.QuickFixClock, jobs.QuickFixPolicy}},
 	Suspicious: {[]string{
 		"Peça para não clicar em mais nada, não digitar senha e não desligar o computador.",

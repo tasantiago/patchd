@@ -36,6 +36,7 @@ type Diagnosis struct {
 	Network     *DiagNetwork    `json:"network,omitempty"`
 	Server      *DiagServer     `json:"server,omitempty"`
 	Domain      *DiagDomain     `json:"domain,omitempty"`
+	Accounts    []DiagAccount   `json:"accounts,omitempty"` // a conta de quem está conectado
 	Services    []DiagService   `json:"services,omitempty"` // automáticos que não estão rodando, ou em falha
 	Printing    *DiagPrinting   `json:"printing,omitempty"`
 	Events      []DiagEvent     `json:"events,omitempty"`  // erros das últimas 24 h, agrupados
@@ -53,6 +54,7 @@ const (
 	DiagBlockNetwork   = "rede"
 	DiagBlockServer    = "servidor"
 	DiagBlockDomain    = "dominio"
+	DiagBlockAccounts  = "contas"
 	DiagBlockServices  = "servicos"
 	DiagBlockPrinting  = "impressao"
 	DiagBlockEvents    = "eventos"
@@ -107,6 +109,18 @@ type DiagDomain struct {
 	Name          string `json:"name,omitempty"`
 	SecureChannel *bool  `json:"secure_channel,omitempty"`
 	Detail        string `json:"detail,omitempty"`
+}
+
+// DiagAccount: a situação da conta de quem está conectado, como o controlador de domínio (ou a própria
+// máquina, na conta local) responde. Nada de senha: só se ela venceu e quando vence.
+type DiagAccount struct {
+	Account           string     `json:"account"` // DOMINIO\usuario
+	Local             bool       `json:"local,omitempty"`
+	Locked            bool       `json:"locked,omitempty"`   // senhas erradas demais
+	Disabled          bool       `json:"disabled,omitempty"` // desativada por um administrador
+	Expired           bool       `json:"expired,omitempty"`  // a validade da conta acabou
+	PasswordExpired   bool       `json:"password_expired,omitempty"`
+	PasswordExpiresAt *time.Time `json:"password_expires_at,omitempty"` // nil: não vence, ou não se sabe
 }
 
 // DiagService: um serviço automático que não está rodando (Windows) ou em falha (Linux).
@@ -208,6 +222,7 @@ type DiagBattery struct {
 // guardar (Clip), e recusa só o que não tem data.
 const (
 	MaxDiagDNS       = 6
+	MaxDiagAccounts  = 6
 	MaxDiagServices  = 40
 	MaxDiagPrinters  = 30
 	MaxDiagEvents    = 40
@@ -277,6 +292,10 @@ func (d Diagnosis) Clip() Diagnosis {
 		m := *d.Domain
 		m.Name, m.Detail = diagLine(m.Name, maxDiagName), diagLine(m.Detail, maxDiagText)
 		d.Domain = &m
+	}
+	d.Accounts = append([]DiagAccount(nil), clipList(d.Accounts, MaxDiagAccounts)...)
+	for i := range d.Accounts {
+		d.Accounts[i].Account = diagLine(d.Accounts[i].Account, maxDiagName)
 	}
 	d.Services = append([]DiagService(nil), clipList(d.Services, MaxDiagServices)...)
 	for i := range d.Services {

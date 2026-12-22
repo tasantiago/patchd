@@ -219,3 +219,28 @@ func TestQuedas(t *testing.T) {
 		}
 	}
 }
+
+func TestConta(t *testing.T) {
+	const conta = `EXEMPLO\ana.souza`
+	vence := func(d time.Duration) *time.Time { return p(agora.Add(d)) }
+	for nome, c := range map[string]struct {
+		x    protocol.DiagAccount
+		quer string
+	}{
+		"em ordem":                  {protocol.DiagAccount{PasswordExpiresAt: vence(40 * 24 * time.Hour)}, LevelOK + " Conta " + conta + " em ordem"},
+		"não vence":                 {protocol.DiagAccount{}, LevelOK + " Conta " + conta + " em ordem"},
+		"bloqueada":                 {protocol.DiagAccount{Locked: true}, LevelError + " A conta " + conta + " está bloqueada"},
+		"desativada ganha do resto": {protocol.DiagAccount{Disabled: true, Locked: true, PasswordExpired: true}, LevelError + " A conta " + conta + " está desativada"},
+		"validade":                  {protocol.DiagAccount{Expired: true}, LevelError + " A validade da conta " + conta + " acabou"},
+		"vencida":                   {protocol.DiagAccount{PasswordExpired: true}, LevelError + " A senha de " + conta + " venceu"},
+		"venceu depois da leitura":  {protocol.DiagAccount{PasswordExpiresAt: vence(-time.Hour)}, LevelError + " A senha de " + conta + " venceu"},
+		"vence hoje":                {protocol.DiagAccount{PasswordExpiresAt: vence(5 * time.Hour)}, LevelWarn + " A senha de " + conta + " vence em menos de um dia"},
+		"vence em dois dias":        {protocol.DiagAccount{PasswordExpiresAt: vence(50 * time.Hour)}, LevelWarn + " A senha de " + conta + " vence em 2 dias"},
+	} {
+		c.x.Account = conta
+		got := achados(retrato(func(d *protocol.Diagnosis) { d.Accounts = []protocol.DiagAccount{c.x} }), "Conta")
+		if len(got) != 1 || !strings.HasPrefix(got[0], c.quer) {
+			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
+		}
+	}
+}
