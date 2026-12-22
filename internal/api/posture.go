@@ -304,6 +304,7 @@ type postureCheckRow struct {
 	BadHref, WarnHref, OKHref string
 	UnknownHref               string
 	Pct                       int // em ordem, do que se sabe
+	Delta, DeltaClass         string
 	Active                    bool
 }
 
@@ -351,6 +352,7 @@ type posturePageView struct {
 	NoAgent    int // máquinas cujo agente ainda não informa
 	Total      int
 	Known      int
+	Trend      *postureTrend
 }
 
 // posturePage: GET /painel/seguranca.
@@ -398,6 +400,10 @@ func (a *api) posturePage(w http.ResponseWriter, r *http.Request) {
 	kpi("Com problema grave", "o computador está exposto", "v-vermelho", posture.Bad, count[posture.Bad])
 	kpi("Com ponto de atenção", "vale corrigir", "v-laranja", posture.Warn, count[posture.Warn])
 	kpi("Em ordem", "tudo que se conferiu", "v-verde", posture.OK, count[posture.OK])
+	if v.Trend, err = a.postureTrend(r.Context(), all); err != nil {
+		a.internalError(w, r, "ler a evolução da segurança", err)
+		return
+	}
 	for _, c := range posture.Checks {
 		n := per[c.ID]
 		if n == nil {
@@ -408,6 +414,9 @@ func (a *api) posturePage(w http.ResponseWriter, r *http.Request) {
 			BadHref: href(posture.Bad), WarnHref: href(posture.Warn), OKHref: href(posture.OK), UnknownHref: href(posture.Unknown)}
 		if sum := row.Bad + row.Warn + row.OK; sum > 0 {
 			row.Pct = row.OK * 100 / sum
+		}
+		if v.Trend != nil {
+			row.Delta, row.DeltaClass = deltaText(v.Trend.First[c.ID], row.Bad+row.Warn)
 		}
 		v.Checks = append(v.Checks, row)
 	}
@@ -748,7 +757,7 @@ const postureCSS = `
 .achados li.grave{border-left-color:var(--vermelho);background:#fdf2f2}.achados li.sem_dado{border-left-color:#c4cad3}
 .nivel-pill{display:inline-block;padding:.08rem .5rem;border-radius:999px;font-size:.74rem;font-weight:600;white-space:nowrap;background:#f1f3f5;color:#4b5563}
 .nivel-pill.grave{background:#fbe9e9;color:#a12424}.nivel-pill.atencao{background:#fff4dc;color:#8a5a00}.nivel-pill.ok{background:#e7f6ec;color:#16692f}
-.seg-itens{list-style:none;margin:0;padding:0}.seg-itens li{margin:0 0 .25rem;overflow-wrap:anywhere}.seg-itens .nivel-pill{margin-right:.35rem}
+.lc .sg{stroke:var(--vermelho)}.lc-legenda .sg::before{background:var(--vermelho)}.seg-itens{list-style:none;margin:0;padding:0}.seg-itens li{margin:0 0 .25rem;overflow-wrap:anywhere}.seg-itens .nivel-pill{margin-right:.35rem}
 td.seg-item{min-width:15rem}td.seg-item small{display:block;color:var(--muted)}tr.seg-ativo td{background:#f2f7fd}
 .seg-busca{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}.seg-busca input[type=search]{flex:1 1 14rem;min-width:0}
 `
@@ -759,12 +768,13 @@ func init() {
 <p class="muted">O que protege o computador de cada pessoa além das atualizações: disco cifrado, firewall, antivírus, quem é administrador, acesso remoto. O agente lê e o patchd julga; não muda o compliance nem o Shield.</p>
 {{if .Known}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><span class="kpi"><span class="kpi-rot">Ainda sem informação</span><span class="kpi-val {{if .NoAgent}}v-cinza{{else}}v-zero{{end}}">{{.NoAgent}}</span><span class="kpi-sub">de {{.Total}}: atualize o agente</span></span></li></ul>
+{{with .Trend}}<div class="card" id="evolucao"><div class="card-cab"><h2>{{.Chart.Title}}</h2><span class="muted">{{.Text}}</span></div>{{with .Chart}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Por conferência</h2><span class="muted">clique num número para ver quem são{{if .Off}} · desligadas nos Parâmetros: {{range $i, $o := .Off}}{{if $i}}, {{end}}{{$o}}{{end}}{{end}}</span></div>
-<div class="tabela"><table><thead><tr><th>Conferência</th><th>Graves</th><th>Atenção</th><th>Em ordem</th><th>Sem informação</th><th>Em ordem, do que se sabe</th></tr></thead><tbody>
+<div class="tabela"><table><thead><tr><th>Conferência</th><th>Graves</th><th>Atenção</th>{{with .Trend}}<th>Desde {{.Since}}</th>{{end}}<th>Em ordem</th><th>Sem informação</th><th>Em ordem, do que se sabe</th></tr></thead><tbody>
 {{range .Checks}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="seg-item"><b>{{.Check.Label}}</b><small>{{.Check.Why}}</small></td>
 <td class="num">{{if .Bad}}<a class="v-vermelho" href="{{.BadHref}}">{{.Bad}}</a>{{else}}<span class="v-zero">0</span>{{end}}</td>
 <td class="num">{{if .Warn}}<a class="v-laranja" href="{{.WarnHref}}">{{.Warn}}</a>{{else}}<span class="v-zero">0</span>{{end}}</td>
-<td class="num">{{if .OK}}<a href="{{.OKHref}}">{{.OK}}</a>{{else}}<span class="v-zero">0</span>{{end}}</td>
+{{if .Delta}}<td class="num"><span class="{{.DeltaClass}}" title="com problema, grave ou de atenção">{{.Delta}}</span></td>{{end}}<td class="num">{{if .OK}}<a href="{{.OKHref}}">{{.OK}}</a>{{else}}<span class="v-zero">0</span>{{end}}</td>
 <td class="num">{{if .Unknown}}<a class="v-cinza" href="{{.UnknownHref}}">{{.Unknown}}</a>{{else}}<span class="v-zero">0</span>{{end}}</td>
 <td>{{if or .Bad .Warn .OK}}<span class="barra" role="img" aria-label="{{.Pct}}% em ordem"><span class="w{{.Pct}}"></span></span> {{.Pct}}%{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card" id="lista"><div class="card-cab"><h2>Computadores · {{.Filter}} <span class="muted">({{.Found}})</span></h2><span class="grupo-btn">{{if or .Q.Check .Q.Level .Q.Q}}<a class="btn" href="/painel/seguranca">Limpar filtro</a>{{end}}<a class="btn" href="{{.CSV}}">CSV</a></span></div>

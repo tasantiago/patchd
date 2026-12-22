@@ -158,6 +158,9 @@ func TestRelatorioDaSemana(t *testing.T) {
 			}
 		}
 	}
+	sim := true
+	fato := protocol.Posture{CollectedAt: agora, OS: "windows", UAC: &sim, Firewall: &protocol.PostureFirewall{Enabled: &sim}}
+	_ = st.SavePosture(ctx, store.MachinePosture{MachineID: "sem-1", Data: fato, SeenAt: agora}, []store.PostureEvent{{At: agora.Add(-26 * time.Hour), Check: posture.Firewall, From: posture.Bad, To: posture.OK}})
 	_ = st.SavePosture(ctx, store.MachinePosture{MachineID: "sem-2", SeenAt: agora}, []store.PostureEvent{{At: agora.Add(-time.Hour), Check: posture.UAC, To: posture.Bad, Worse: true},
 		{At: agora.Add(-9 * 24 * time.Hour), Check: posture.SMB1, To: posture.Bad, Worse: true}})
 	manda := func() int {
@@ -179,7 +182,7 @@ func TestRelatorioDaSemana(t *testing.T) {
 	m := f.enviadas()[0]
 	s := m["text"].(string)
 	for _, quer := range []string{"Relatório da semana</b> · 14/12 a 21/12", "<b>2</b> pedidos de ajuda", "<b>1</b> resolvido", "até alguém assumir: <b>20 min</b>", "o que mais pediram: Impressora (2)",
-		"<b>1</b> computador ficou menos protegido", "🖥 <b>2</b> computadores"} {
+		"<b>1</b> computador ficou menos protegido", "🖥 <b>2</b> computadores", "há uma semana, com problema grave: <b>1</b>"} {
 		if !strings.Contains(s, quer) {
 			t.Errorf("sem %q:\n%s", quer, s)
 		}
