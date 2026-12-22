@@ -125,6 +125,33 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 		}
 	}
 
+	// Passados a um colega: os que foram juntos, numa mensagem; o que já mudou de mãos, nada. Sem o
+	// Telegram de quem recebeu, no canal.
+	entrega := func(id int64, de, para, texto string) {
+		t.Helper()
+		x, _, _, _ := st.HelpTicket(ctx, id)
+		n, ev, err := helpdesk.Pass(x, de, para, texto, agora)
+		if err != nil || st.SaveHelpTicket(ctx, n, ev) != nil {
+			t.Fatal(err)
+		}
+	}
+	x1, x2, x3 := abre(), abre(), abre()
+	entrega(x1, "caio", "bia", "saio às <17h>")
+	entrega(x2, "caio", "bia", "saio às <17h>")
+	entrega(x3, "caio", "bia", "outro caso")
+	ti(x3, helpdesk.Resolve, "bia", "feito")
+	if s := passa(); strings.Count(s, "🤝") != 2 || strings.Contains(s, "canal") || !strings.Contains(s, "<b>caio passou 2 pedidos para você</b>") || !strings.Contains(s, "saio às &lt;17h&gt;") {
+		t.Errorf("passados: %s", s)
+	}
+	entrega(x1, "bia", "eva", "")
+	entrega(x2, "bia", "eva", "")
+	ti(x2, helpdesk.Release, "eva", "")
+	if s := passa(); !strings.HasPrefix(s, "@canal_da_ti|🤝 <b>bia passou um pedido para eva</b>") {
+		t.Errorf("sem o Telegram de quem recebeu: %s", s)
+	}
+	ti(x1, helpdesk.Resolve, "eva", "feito")
+	ti(x2, helpdesk.Resolve, "eva", "feito")
+
 	// N2: com o que já foi feito; assumido antes da passada, não interessa mais.
 	tres, quatro := abre(), abre()
 	ti(tres, helpdesk.Escalate, "caio", "já troquei o <toner>")

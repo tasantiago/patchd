@@ -95,6 +95,8 @@ func Past(kind string) string {
 		return "combinou o retorno"
 	case Rated:
 		return "avaliou o atendimento"
+	case Handover:
+		return "passou o pedido"
 	case Cancel:
 		return "encerrou: já resolveu"
 	case Diagnosis:

@@ -489,6 +489,9 @@ func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) e
 			return err
 		}
 	}
+	if err := a.tgHelpHandovers(ctx, c, chat, channel); err != nil {
+		return err
+	}
 	if err := a.tgHelpCallbacks(ctx, c, chat, channel); err != nil {
 		return err
 	}
