@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/bioslegacy"
@@ -173,6 +174,13 @@ type Store interface {
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
+	// Programas não autorizados (softpolicy.go).
+	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
+	AddSoftwareRule(ctx context.Context, r store.SoftwareRule) (int64, error)
+	DeleteSoftwareRule(ctx context.Context, id int64) (store.SoftwareRule, bool, error)
+	SetSoftwareException(ctx context.Context, ruleID int64, machineID string, allow bool, by string, at time.Time) (bool, error)
+	SaveSoftwareFindings(ctx context.Context, machineID string, list []store.SoftwareFinding, at time.Time) (int, error)
+	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	// Programas duplicados (duplicates.go): a triagem das entradas e os pedidos em aberto.
 	SoftwareDuplicates(ctx context.Context, osFamily string) ([]store.SoftwareEntry, error)
 	OpenJobPayloads(ctx context.Context, typ string) (map[string][]string, error)
@@ -384,6 +392,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
 	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
@@ -497,6 +506,12 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))
+	mux.Handle("GET /painel/inventario/nao-autorizados.csv", a.panelPage(a.softPolicyCSV))
+	mux.Handle("POST /painel/inventario/nao-autorizados/incluir", a.sameOrigin(a.adminAction(a.softPolicyAddAction)))
+	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/tirar", a.sameOrigin(a.adminAction(a.softPolicyDeleteAction)))
+	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/autorizar", a.sameOrigin(a.adminAction(a.softPolicyAllowAction)))
+	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/remover", a.sameOrigin(a.adminAction(a.softPolicyRemoveAction)))
 	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
 	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // a supervisão da Tela remota (docs/tela-remota.md)   // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
@@ -722,6 +737,7 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 	}
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
+		a.checkSoftwarePolicy(r.Context(), id, rep)
 	}
 
 	status, code := "unchanged", http.StatusOK
