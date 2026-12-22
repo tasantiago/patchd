@@ -12,6 +12,7 @@ const (
 	ClusterWindow = time.Hour
 	clusterPlace  = 3 // do mesmo lugar
 	clusterAll    = 5 // do mesmo assunto, em lugares diferentes
+	clusterWide   = 3 // em tantos lugares ao mesmo tempo, o problema é geral: um quadro só
 )
 
 // Cluster são pedidos do mesmo assunto que chegaram juntos.
@@ -48,17 +49,20 @@ func Clusters(list []Ticket, place func(Ticket) string, now time.Time) []Cluster
 		add(key{t.Category, ""}, t)
 	}
 	var out []Cluster
-	byPlace := map[string]int{}
+	byPlace, places := map[string]int{}, map[string]int{}
 	for k, c := range groups {
 		if k.place != "" && len(people[k]) >= clusterPlace {
 			slices.Sort(c.IDs)
 			out = append(out, *c)
 			byPlace[k.category] += len(c.IDs)
+			places[k.category]++
 		}
 	}
+	wide := func(category string) bool { return places[category] >= clusterWide }
+	out = slices.DeleteFunc(out, func(c Cluster) bool { return wide(c.Category) })
 	for k, c := range groups {
 		// O geral só interessa pelo que os lugares já não explicam.
-		if k.place == "" && len(people[k]) >= clusterAll && len(c.IDs)-byPlace[k.category] >= clusterPlace {
+		if k.place == "" && len(people[k]) >= clusterAll && (wide(k.category) || len(c.IDs)-byPlace[k.category] >= clusterPlace) {
 			slices.Sort(c.IDs)
 			out = append(out, *c)
 		}

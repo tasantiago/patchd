@@ -281,7 +281,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 	if chat == "" || !a.tgChannelWants(alerts.KindHelp) {
 		return nil
 	}
-	open, err := a.store.HelpTickets(ctx, store.HelpFilter{Open: true, Since: a.now().Add(-tgHelpRecent), Limit: 200})
+	open, err := a.store.HelpTickets(ctx, store.HelpFilter{Open: true, Since: a.now().Add(-tgHelpRecent), Limit: 500})
 	if err != nil || len(open) == 0 {
 		return err
 	}
@@ -293,39 +293,92 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 	if err != nil {
 		return err
 	}
-	var where map[string]equip
-	st, now := a.tgStateNow(), a.now()
+	now := a.now()
+	var fresh []helpdesk.Ticket
+	var freshKeys, taken []string
 	for i := len(open) - 1; i >= 0; i-- { // o mais antigo primeiro
-		t := open[i]
-		if sent[keys[i]] {
-			continue
+		switch t := open[i]; {
+		case sent[keys[i]]:
+		case t.State != protocol.HelpNew: // alguém já assumiu pelo painel
+			taken = append(taken, keys[i])
+		default:
+			fresh, freshKeys = append(fresh, t), append(freshKeys, keys[i])
 		}
-		if t.State != protocol.HelpNew { // alguém já assumiu pelo painel
-			if err := a.store.MarkNotificationsSent(ctx, []string{keys[i]}, now); err != nil {
-				return err
-			}
-			continue
+	}
+	if len(taken) > 0 {
+		if err := a.store.MarkNotificationsSent(ctx, taken, now); err != nil {
+			return err
 		}
-		if where == nil {
-			if where, err = a.equipByID(ctx); err != nil {
-				return err
-			}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	where, err := a.equipByID(ctx)
+	if err != nil {
+		return err
+	}
+	// Uma pane traz dezenas de pedidos de uma vez: um por mensagem afogaria o canal, e o Telegram
+	// recusa mais de 20 por minuto num grupo.
+	if len(fresh) > tgHelpBurst {
+		if err := a.tgHelpBurstSend(ctx, c, chat, fresh, where); err != nil {
+			return err
 		}
+		return a.store.MarkNotificationsSent(ctx, freshKeys, now)
+	}
+	for i, t := range fresh {
 		r := a.helpRowOf(t, where)
-		tok := st.put(tgAction{Kind: tgHelpShow, ID: t.ID, Label: fmt.Sprintf("Pedido nº %d", t.ID), Expires: now.Add(tgChannelTTL)}, now)
 		head := telegram.HTML("🙋 <b>Pedido de ajuda</b>\n")
 		if r.Suspicious { // possível golpe: toca mesmo no horário de silêncio
 			head = "🚨 <b>Pedido de ajuda: algo suspeito</b>\n"
 		}
 		text := head + tgHelpLine(r) + telegram.Fmt("\n\n%s", telegram.ClipTo(strings.Join(strings.Fields(t.Text), " "), 300))
-		if err := a.tgChannelSend(ctx, c, chat, text, telegram.Keyboard{{{Text: "Abrir e assumir", Data: "m:" + tok}}}, r.Suspicious); err != nil {
+		if err := a.tgChannelSend(ctx, c, chat, text, a.tgHelpOpenButton(t.ID, "Abrir e assumir", tgChannelTTL), r.Suspicious); err != nil {
 			return err
 		}
-		if err := a.store.MarkNotificationsSent(ctx, []string{keys[i]}, now); err != nil {
+		if err := a.store.MarkNotificationsSent(ctx, []string{freshKeys[i]}, now); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// tgHelpBurst: até quantos pedidos novos, numa passada, saem um por mensagem.
+const tgHelpBurst = 4
+
+// tgHelpBurstSend junta muitos pedidos novos numa mensagem: quantos de cada assunto e os primeiros,
+// com os suspeitos na frente.
+func (a *api) tgHelpBurstSend(ctx context.Context, c *telegram.Client, chat string, fresh []helpdesk.Ticket, where map[string]equip) error {
+	suspicious := func(t helpdesk.Ticket) bool { return t.Category == helpdesk.Suspicious }
+	slices.SortStableFunc(fresh, func(x, y helpdesk.Ticket) int { return btoi(suspicious(y)) - btoi(suspicious(x)) })
+	h := telegram.Fmt("🙋 <b>%d pedidos de ajuda novos</b>\n", len(fresh))
+	if suspicious(fresh[0]) {
+		h = telegram.Fmt("🚨 <b>%d pedidos de ajuda novos, com algo suspeito</b>\n", len(fresh))
+	}
+	count := map[string]int{}
+	for _, t := range fresh {
+		count[t.Category]++
+	}
+	var parts []string
+	for _, k := range protocol.HelpCategories {
+		if n := count[k.ID]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%s: %d", k.Label, n))
+		}
+	}
+	list, kb := a.tgHelpTicketList(fresh, where)
+	return a.tgChannelSend(ctx, c, chat, h+telegram.Fmt("<i>%s</i>\n", strings.Join(parts, " · "))+list, kb, suspicious(fresh[0]))
+}
+
+// tgHelpTicketList: os primeiros pedidos, cada um com o botão que o abre.
+func (a *api) tgHelpTicketList(list []helpdesk.Ticket, where map[string]equip) (h telegram.HTML, kb telegram.Keyboard) {
+	for i, t := range list {
+		if i == tgHelpList {
+			return h + telegram.Fmt("\n<i>… e mais %d no painel</i>", len(list)-i), kb
+		}
+		r := a.helpRowOf(t, where)
+		h += "\n• " + tgHelpLine(r)
+		kb = append(kb, a.tgHelpOpenButton(t.ID, telegram.ClipTo(fmt.Sprintf("nº %d · %s", t.ID, r.Person), 60), tgChannelTTL)...)
+	}
+	return h, kb
 }
 
 // tgHelpOpenButton: o botão que abre o pedido na conversa privada.
@@ -481,17 +534,8 @@ func (a *api) tgHelpLate(ctx context.Context, c *telegram.Client, chat string) e
 		return err
 	}
 	slices.SortStableFunc(late, func(x, y helpdesk.Ticket) int { return x.CreatedAt.Compare(y.CreatedAt) })
-	h := telegram.HTML("⏰ <b>Ninguém assumiu em uma hora</b>\n")
-	var kb telegram.Keyboard
-	for i, t := range late {
-		if i == tgHelpList {
-			h += telegram.Fmt("\n<i>… e mais %d no painel</i>", len(late)-i)
-			break
-		}
-		r := a.helpRowOf(t, where)
-		h += "\n• " + tgHelpLine(r)
-		kb = append(kb, a.tgHelpOpenButton(t.ID, telegram.ClipTo(fmt.Sprintf("nº %d · %s", t.ID, r.Person), 60), tgChannelTTL)...)
-	}
+	list, kb := a.tgHelpTicketList(late, where)
+	h := telegram.HTML("⏰ <b>Ninguém assumiu em uma hora</b>\n") + list
 	if err := a.tgChannelSend(ctx, c, chat, h, kb, false); err != nil {
 		return err
 	}

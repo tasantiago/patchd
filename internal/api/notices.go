@@ -289,7 +289,11 @@ type clusterView struct {
 	Text string
 	Href string // o formulário do aviso, já preenchido
 	IDs  []int64
+	More int // pedidos além dos mostrados
 }
+
+// clusterShown: quantos pedidos o quadro cita.
+const clusterShown = 8
 
 // helpClusters: os pedidos parecidos da última hora, com o lugar de cada máquina.
 func (a *api) helpClusters(list []helpdesk.Ticket, where map[string]equip) []helpdesk.Cluster {
@@ -323,7 +327,8 @@ func clusterViews(cs []helpdesk.Cluster, where map[string]equip) []clusterView {
 		if b := building[c.Place]; b != "" {
 			u.Set("predio", b)
 		}
-		out = append(out, clusterView{Text: clusterText(c), Href: "/painel/avisos?" + u.Encode(), IDs: c.IDs})
+		shown := min(len(c.IDs), clusterShown)
+		out = append(out, clusterView{Text: clusterText(c), Href: "/painel/avisos?" + u.Encode(), IDs: c.IDs[:shown], More: len(c.IDs) - shown})
 	}
 	return out
 }

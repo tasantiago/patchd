@@ -83,7 +83,7 @@ O que chega sozinho, uma vez cada:
 
 | O que houve | Para onde vai |
 |---|---|
-| Pedido novo | canal |
+| Pedido novo | canal; mais de quatro de uma vez (uma pane) viram uma mensagem só, com quantos de cada assunto e os suspeitos na frente |
 | A pessoa respondeu, ou disse que não resolveu | conversa privada de quem atende; sem o Telegram dele vinculado, canal |
 | A pessoa encerrou (já resolveu) | conversa privada de quem atende |
 | Encaminhado ao N2, com o que já foi feito | canal; no e-mail, sem o texto |
