@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -39,20 +40,23 @@ const (
 	// KindDevices: a segurança de um computador piorou (firewall desligado, antivírus parado,
 	// administrador novo; docs/seguranca-dispositivos.md).
 	KindDevices = "dispositivos"
+	// KindHelp: um pedido de ajuda novo pela Central (docs/pedir-ajuda.md). No canal, quem manda é
+	// o robô, com o botão.
+	KindHelp = "ajuda"
 	// KindPrograms: um programa da lista de não autorizados apareceu num computador
 	// (docs/programas-nao-autorizados.md).
 	KindPrograms = "programas"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms}
+var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -65,6 +69,7 @@ type Store interface {
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
 	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
+	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -221,6 +226,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindPrograms) {
 		m, err := w.programs(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindHelp) {
+		m, err := w.help(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
 	"github.com/tasantiago/patchd/internal/descoberta"
+	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/installomator"
 	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
@@ -174,6 +175,12 @@ type Store interface {
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
+	// Pedidos de ajuda (helpdesk.go).
+	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
+	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
+	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
+	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
+	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
 	// Programas não autorizados (softpolicy.go).
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	AddSoftwareRule(ctx context.Context, r store.SoftwareRule) (int64, error)
@@ -478,6 +485,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceCatalogPath, a.machineAuth(a.selfServiceCatalog))
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
 	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
+	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
+	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
 	mux.Handle("GET "+protocol.SelfServiceLogoPath, a.machineAuthDownload(a.selfServiceLogo)) // Aula 19.1b
 	mux.Handle("POST "+protocol.ShieldPath, a.machineAuth(a.shieldAgent))                     // Atende+ Shield (docs/shield.md)
 	// Painel (Aula 7.2).
@@ -506,6 +515,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
+	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
+	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.adminAction(a.helpAction)))
 	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))
 	mux.Handle("GET /painel/inventario/nao-autorizados.csv", a.panelPage(a.softPolicyCSV))
 	mux.Handle("POST /painel/inventario/nao-autorizados/incluir", a.sameOrigin(a.adminAction(a.softPolicyAddAction)))

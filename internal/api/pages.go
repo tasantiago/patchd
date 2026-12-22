@@ -347,6 +347,7 @@ type machineView struct {
 	SoftwareCount int
 	Software      softwareView
 	Forbidden     []softFindingRow
+	Help          []helpRow // pedidos de ajuda abertos desta máquina
 	Donuts        []donut
 }
 
@@ -568,6 +569,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Links = append(v.Links, linkView{ID: other, Short: short(other), Relation: relationLabel(l.Relation), Retired: isRetired[other]})
 	}
+	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
+		a.internalError(w, r, "ler os pedidos de ajuda", err)
+		return
+	}
 	v.Tabs = tabsView(id, v.Tab, v.SoftwareCount, d.Pending+len(v.ThirdParty), len(v.Jobs.Rows))
 	if !v.Admin || !a.terminalOn() { // a aba Terminal: só para o admin, e só com o terminal ligado
 		v.Tabs = slices.DeleteFunc(v.Tabs, func(t tabView) bool { return t.Label == "Terminal" })
@@ -733,6 +738,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
+<a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
 {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a>{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
@@ -1576,6 +1582,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
+{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
 
 {{if eq .Tab "resumo"}}

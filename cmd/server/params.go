@@ -392,6 +392,21 @@ func settingDefs(look config.Lookup) []settings.Def {
 		// O Telegram (docs/telegram.md): o canal dos avisos e quais vão para ele. O token do robô
 		// não vem para a tela: fica no PATCHD_TELEGRAM_TOKEN_FILE (ou no .env).
 		// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
+		{Key: api.HelpKey, Group: "Atendimento", Label: "Pedir ajuda pela Central", Kind: settings.Select, Options: helpChoices,
+			Default: api.HelpOff, Help: "Ligado: a Central ganha a aba Ajuda; quem usa o computador diz o que está acontecendo, e o pedido chega em Pedidos de ajuda (e no canal do Telegram) com a máquina, a pessoa e o lugar. Com o diagnóstico automático, o agente já lê o estado do computador na hora (só leitura). Ligue quando houver quem atenda. Só agentes desta versão em diante. docs/pedir-ajuda.md.",
+			Effect: "na hora: a aba aparece (ou some) na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(helpChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0 (desligado), 1 (ligado) ou sem-diagnostico")
+				}
+				return v, nil
+			}, Show: showChoice(helpChoices)},
+		{Key: api.HelpNoteKey, Group: "Atendimento", Label: "Aviso na aba Ajuda", Kind: settings.Text,
+			Help:   "Um texto curto que a aba Ajuda mostra sempre: o horário de atendimento, o ramal para urgência. Até 300 caracteres. Vazio: nada.",
+			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				v = protocol.CleanText(v)
+				return v, protocol.CheckSuggestionText(v, 0, 300, true)
+			}},
 		{Key: api.PostureAdminsKey, Group: "Segurança dos dispositivos", Label: "Administradores esperados", Kind: settings.Text,
 			Help:   `Quem pode estar no grupo local de administradores, separado por vírgula: grupos e contas (EXEMPLO\Suporte, administrador), com * no começo ou no fim. Quem não estiver aqui aparece como atenção, e o aviso sai quando um novo aparece. Vazio: toda conta de pessoa aparece.`,
 			Effect: "na hora", Check: func(v string) (string, error) {
@@ -500,6 +515,9 @@ var neighborsChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Valu
 
 var screenChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada: ver a tela das máquinas Windows, com o aceite de quem está nela"}}
 
+var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {Value: api.HelpOn, Label: "ligado, com o diagnóstico automático do computador"},
+	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}
+
 var terminalChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: comandos pelo painel, com motivo e registro"}}
 
 var selfServiceWindowsChoices = []settings.Option{{Value: "ligado", Label: "ligado: o usuário instala as aprovadas pela TI"}, {Value: "desligado", Label: "desligado: só a TI instala"}}
@@ -528,6 +546,7 @@ var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},
+	{Value: alerts.KindHelp, Label: "pedidos de ajuda pela Central (com o botão, no canal)"},
 	{Value: alerts.KindPrograms, Label: "programas não autorizados que apareceram"},
 	{Value: alerts.KindDevices, Label: "computadores menos protegidos (firewall, antivírus, administrador novo)"},
 }

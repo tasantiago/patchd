@@ -65,6 +65,16 @@ func (a *Agent) SelfServiceSuggest(ctx context.Context, sug protocol.SelfService
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceSuggest(ctx, sug) })
 }
 
+// SelfServiceHelp manda o pedido de ajuda do usuário.
+func (a *Agent) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelp(ctx, h) })
+}
+
+// SelfServiceHelpClose encerra o pedido de ajuda do próprio usuário.
+func (a *Agent) SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpClose(ctx, h) })
+}
+
 // SelfServiceLogo baixa o logotipo do painel para a Central de software (Aula 19.1b).
 func (a *Agent) SelfServiceLogo(ctx context.Context, limit int64) ([]byte, error) {
 	return onDemand(ctx, a, func(c *Client) ([]byte, error) { return c.SelfServiceLogo(ctx, limit) })

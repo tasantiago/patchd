@@ -1,0 +1,139 @@
+package userapp
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+// A aba Pedir ajuda: só com o servidor que recebe; o formulário; o texto não aceito volta; os
+// pedidos com a resposta escapada; a página não se recarrega sozinha enquanto a pessoa escreve.
+func TestAjudaNaCentral(t *testing.T) {
+	loja := lojaDeTeste(7) // uma instalação em andamento: as outras abas se recarregam
+	c := &canal{loja: loja}
+	var enviadas []localapi.Request
+	resposta := localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: 9, Message: "Pedido nº 9 enviado."}}
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op == localapi.OpHelp || r.Op == localapi.OpHelpClose {
+			enviadas = append(enviadas, r)
+			return resposta, nil
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr = "127.0.0.1:5555"
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); strings.Contains(pg, "Pedir ajuda") || !strings.Contains(pg, "Atualizações para você") {
+		t.Error("servidor que não recebe: sem a aba")
+	}
+	agora := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	loja.Catalog.Help = &protocol.SelfServiceHelpState{Note: "Urgente? Ramal <9999>.", Tickets: []protocol.SelfServiceHelpView{
+		{ID: 5, Category: "impressora", Text: "não imprime\nnada", State: protocol.HelpAttending, By: "bia", Reply: "Já <b>vou</b>", CreatedAt: agora},
+		{ID: 4, Category: "lento", Text: "lento", State: protocol.HelpDone, Reply: "Troquei o disco", CreatedAt: agora}}}
+	w := get(a, a.base()+"?aba=ajuda")
+	pg := w.Body.String()
+	for _, quer := range []string{"Urgente? Ramal &lt;9999&gt;.", "Impressora", "não imprime\nnada", "Resposta da TI: Já &lt;b&gt;vou&lt;/b&gt;", "com bia", "Já resolveu, pode encerrar", "Pedidos anteriores",
+		`name="assunto"`, `value="suspeito"`, "Nunca escreva sua senha", `title="a TI respondeu"`} {
+		if !strings.Contains(pg, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+	if w.Header().Get("Refresh") != "" {
+		t.Error("recarregar apagaria o texto")
+	}
+	if strings.Count(pg, `action="ajuda-encerrar"`) != 1 {
+		t.Error("só o aberto se encerra")
+	}
+	origem := "http://127.0.0.1:5555"
+	form := url.Values{"assunto": {"internet"}, "texto": {"  sem rede <x>\r\n"}, "contato": {"ramal 1"}}
+	if w := post(a, a.base()+"ajuda", form, "http://exemplo.invalid"); w.Code != 403 {
+		t.Errorf("de fora: %d", w.Code)
+	}
+	if w := post(a, a.base()+"ajuda", form, origem); w.Code != 303 || len(enviadas) != 1 || enviadas[0].Name != "internet" || enviadas[0].Detail != "sem rede <x>" || enviadas[0].Contact != "ramal 1" {
+		t.Fatalf("%d %+v", w.Code, enviadas)
+	}
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "Pedido nº 9 enviado.") || strings.Contains(pg, "sem rede") {
+		t.Error("aceito: o aviso, e o formulário limpo")
+	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceRefused, Message: "Você já mandou este pedido."}
+	post(a, a.base()+"ajuda", form, origem)
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "Você já mandou") || !strings.Contains(pg, "sem rede &lt;x&gt;</textarea>") || !strings.Contains(pg, `value="internet" selected`) {
+		t.Error("o rascunho não voltou")
+	}
+	form.Set("texto", "oi")
+	post(a, a.base()+"ajuda", form, origem)
+	if len(enviadas) != 2 {
+		t.Error("o texto curto nem sai")
+	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpCancelled, Message: "Encerrado."}
+	if post(a, a.base()+"ajuda-encerrar", url.Values{"id": {"5"}}, origem); enviadas[2].Op != localapi.OpHelpClose || enviadas[2].ID != 5 {
+		t.Errorf("%+v", enviadas)
+	}
+	if w := post(a, a.base()+"ajuda-encerrar", url.Values{"id": {"x"}}, origem); w.Code != 400 {
+		t.Errorf("ID ruim: %d", w.Code)
+	}
+	for range protocol.MaxOpenHelp {
+		loja.Catalog.Help.Tickets = append(loja.Catalog.Help.Tickets, protocol.SelfServiceHelpView{ID: 10, State: protocol.HelpNew})
+	}
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "pedidos abertos demais") || strings.Contains(pg, `name="texto"`) {
+		t.Error("cheio: sem o formulário")
+	}
+}
+
+// O balão: assumido, respondido, resolvido; o que a própria pessoa fez, não.
+func TestAvisoDaAjuda(t *testing.T) {
+	v := func(estado, resp, por string) protocol.SelfServiceHelpView {
+		return protocol.SelfServiceHelpView{ID: 5, State: estado, Reply: resp, By: por}
+	}
+	novo := helpKey(v(protocol.HelpNew, "", ""))
+	atendendo := helpKey(v(protocol.HelpAttending, "já vou", "bia"))
+	for _, c := range []struct {
+		agora protocol.SelfServiceHelpView
+		antes string
+		quer  string
+	}{
+		{v(protocol.HelpAttending, "", "bia"), novo, "Pedido de ajuda nº 5: bia, da TI, está atendendo"},
+		{v(protocol.HelpAttending, "já\nvou", "bia"), novo, "Pedido de ajuda nº 5, resposta da TI: já vou"},
+		{v(protocol.HelpDone, "troquei", "bia"), atendendo, "Pedido de ajuda nº 5 resolvido: troquei"},
+		{v(protocol.HelpDone, "", "bia"), atendendo, "Pedido de ajuda nº 5 resolvido"},
+		{v(protocol.HelpNew, "já vou", ""), atendendo, ""},
+		{v(protocol.HelpCancelled, "já vou", ""), atendendo, ""},
+	} {
+		if got := helpNotice(c.agora, c.antes); got != c.quer {
+			t.Errorf("%+v: %q", c.agora, got)
+		}
+	}
+}
+
+// O ícone avisa a mudança, e não o que já estava lá na primeira conferência.
+func TestIconeAvisaAAjuda(t *testing.T) {
+	loja := lojaDeTeste(0)
+	loja.Catalog.Items = nil
+	est := &protocol.SelfServiceHelpState{Tickets: []protocol.SelfServiceHelpView{{ID: 5, State: protocol.HelpAttending, Reply: "antiga"}}}
+	loja.Catalog.Help = est
+	n := 0
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		if n++; n == 2 {
+			cat := *loja.Catalog
+			cat.Help = &protocol.SelfServiceHelpState{Tickets: []protocol.SelfServiceHelpView{{ID: 5, State: protocol.HelpDone, Reply: "pronto"}}}
+			return localapi.Response{OK: true, Catalog: &cat}, nil
+		}
+		return loja, nil
+	})
+	a.approvalEvery = 10 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	out := make(chan Notice, 4)
+	go a.Watch(ctx, time.Millisecond, time.Hour, out)
+	select {
+	case x := <-out:
+		if len(x.Done) != 1 || x.Done[0] != "Pedido de ajuda nº 5 resolvido: pronto" {
+			t.Errorf("%+v", x)
+		}
+	case <-ctx.Done():
+		t.Fatal("sem aviso")
+	}
+}

@@ -1,0 +1,67 @@
+# Pedir ajuda
+
+Quem usa o computador pede ajuda pela Central (o ícone perto do relógio › **Pedir ajuda**) e a
+equipe de TI recebe o pedido com o computador já identificado: ninguém precisa ditar o nome da
+máquina, o IP ou a versão do sistema. Não substitui o sistema de chamados da instituição: é o
+caminho curto para quem já tem o patchd na máquina.
+
+## Ligar
+
+Vem **desligado**. Em Configuração › Parâmetros › Atendimento:
+
+- **Pedir ajuda pela Central** (`PATCHD_AJUDA`): desligado; ligado com o diagnóstico automático;
+  ou ligado sem ele. Ligue quando houver quem atenda.
+- **Aviso na aba Ajuda** (`PATCHD_AJUDA_AVISO`): um texto curto que a aba mostra sempre, como o
+  horário de atendimento e o ramal para urgência.
+
+A aba aparece nos agentes desta versão em diante. O autoatendimento precisa estar ligado no
+servidor (é ele que abre a Central).
+
+## O caminho de um pedido
+
+1. A pessoa escolhe o assunto, conta o que está acontecendo e, se quiser, deixa o ramal.
+2. O pedido entra em **Pedidos de ajuda** (menu do painel, com o número dos que ninguém assumiu) e
+   no canal do Telegram, com o botão **Abrir e assumir**. No e-mail (`ajuda` em
+   `PATCHD_NOTIFY_EVENTS`) vão só o assunto, a pessoa e o computador, sem o texto.
+3. Com o diagnóstico automático, o agente lê o estado do computador na mesma hora
+   ([diagnostico.md](diagnostico.md): só leitura). O resumo entra no pedido.
+4. A página do pedido mostra o texto, o contato, o computador como está agora (ligado, IP, local,
+   quem está conectado, disco cheio, atualizações, programa não autorizado) e os outros pedidos
+   dele. Os botões levam ao diagnóstico, às correções, à segurança e aos programas.
+5. A resposta aparece na Central, e o ícone avisa em até 5 minutos.
+
+| Ação | O que faz | A pessoa vê |
+|---|---|---|
+| Assumir | O pedido fica com você (dá para assumir o de outra pessoa) | seu usuário |
+| Responder | Manda uma mensagem; se ninguém assumiu, você assume | sim |
+| Anotar | Nota para a equipe | não |
+| Encaminhar ao N2 | Vai para a fila do N2, com o que já foi feito | não |
+| Devolver ao N1, à fila | Volta para alguém assumir | não |
+| Resolver | Encerra, com o que foi feito | sim |
+| Reabrir | Volta com você | sim |
+
+Quem pediu pode encerrar: **Já resolveu, pode encerrar**.
+
+Se duas pessoas mexem no mesmo pedido ao mesmo tempo, a segunda recebe o aviso de que ele mudou.
+
+## No Telegram
+
+`/atendimentos` mostra a fila; o botão de cada pedido abre tudo sobre ele. **Assumir** e
+**Devolver à fila** valem na hora: só dizem à equipe com quem está. Responder, resolver, anotar,
+encaminhar e reabrir pedem o texto e o **código do autenticador**: um Telegram roubado não fala
+com quem usa os computadores em nome da TI.
+
+## Segurança
+
+- Quem pede é a conta do token do sistema de quem abriu a Central, não o que a página diz. Cada
+  pessoa vê só os próprios pedidos; a conta sem domínio (Mac, Linux), só na própria máquina.
+- Até 3 pedidos abertos por pessoa e 6 por computador; pelo canal local, 5 envios em 10 minutos.
+- A aba avisa para nunca escrever a senha. O texto do pedido fica no banco e no canal do
+  Telegram (os primeiros 300 caracteres): quem está no canal lê.
+- Na trilha: `ajuda.pedir`, `ajuda.encerrar` e `ajuda.atender`.
+
+## Limites
+
+- Não anexa arquivo nem foto da tela. Para ver a tela, use a [tela remota](tela-remota.md), com o
+  aceite da pessoa.
+- Computador sem rede não manda pedido: o aviso da aba deve trazer o ramal.

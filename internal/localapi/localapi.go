@@ -40,8 +40,10 @@ const (
 	OpLogo                  = "logo"    // Aula 19.1b: o logotipo do painel, para a Central
 	OpStandardization       = "standardization"
 	OpStandardizationReport = "standardization_report"
-	OpShield                = "shield"  // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
-	OpSuggest               = "suggest" // sugerir à TI um programa que não está na loja
+	OpShield                = "shield"     // Atende+ Shield: a "Minha Proteção" (docs/shield.md)
+	OpSuggest               = "suggest"    // sugerir à TI um programa que não está na loja
+	OpHelp                  = "help"       // pedir ajuda à TI
+	OpHelpClose             = "help_close" // "já resolveu"
 )
 
 // Códigos de erro do canal (Response.Code).
@@ -71,6 +73,10 @@ type Request struct {
 	// Name e Detail: no "suggest", o nome do programa e para que o usuário precisa.
 	Name   string `json:"name,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// No "help": Name é o assunto, Detail o que está acontecendo, Contact como falar com a
+	// pessoa. No "help_close": ID, o pedido.
+	Contact string `json:"contact,omitempty"`
+	ID      int64  `json:"id,omitempty"`
 }
 
 // Response é a resposta do agente: uma linha de JSON, e a conexão termina.
@@ -211,6 +217,12 @@ type StandardizationBackend interface {
 // SuggestBackend é o caminho da sugestão de programa (o agente; agentes de teste podem não ter).
 type SuggestBackend interface {
 	SelfServiceSuggest(ctx context.Context, sug protocol.SelfServiceSuggestion) (protocol.SelfServiceResponse, error)
+}
+
+// HelpBackend é o caminho do pedido de ajuda.
+type HelpBackend interface {
+	SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error)
+	SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error)
 }
 
 // LogoBackend (Aula 19.1b): o servidor que entrega o logotipo do painel. Opcional: um
@@ -475,6 +487,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		s.Logger.Info("autoatendimento: sugestão", "account", id.Account, "status", res.Status, "sugestao", res.SuggestionID)
 		return Response{OK: true, Account: id.Account, Result: &res}
+	case OpHelp, OpHelpClose:
+		return s.help(ctx, id, u, req)
 	default:
 		return fail(CodeInvalid, fmt.Sprintf("operação desconhecida %q", req.Op))
 	}

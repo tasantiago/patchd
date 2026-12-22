@@ -131,6 +131,8 @@ type SelfServiceCatalog struct {
 	// Suggestions: as sugestões de programa deste usuário (de qualquer máquina), a mais nova
 	// primeiro, com a resposta da TI. Servidores anteriores não mandam.
 	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
+	// Help: os pedidos de ajuda deste usuário (nil: desligado, ou servidor anterior).
+	Help *SelfServiceHelpState `json:"help,omitempty"`
 }
 
 // SelfServiceWindowsState são as atualizações do Windows da máquina para a Central.
@@ -284,8 +286,10 @@ type SelfServiceResponse struct {
 	JobID     int64  `json:"job_id,omitempty"`
 	RequestID int64  `json:"request_id,omitempty"` // Aula 18.3: o pedido que espera a TI
 	// SuggestionID: a sugestão de programa registrada (Status SelfServiceSuggested).
-	SuggestionID int64  `json:"suggestion_id,omitempty"`
-	Message      string `json:"message"`
+	SuggestionID int64 `json:"suggestion_id,omitempty"`
+	// HelpID: o atendimento aberto (Status SelfServiceHelpOpened).
+	HelpID  int64  `json:"help_id,omitempty"`
+	Message string `json:"message"`
 }
 
 // StoreCategory é uma categoria da loja da Central de software: o usuário vê "Todos" e cada

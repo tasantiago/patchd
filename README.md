@@ -756,6 +756,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/tls-laboratorio.md](docs/tls-laboratorio.md) | TLS com CA nova para laboratório isolado. |
 | [docs/build-agentes-sem-dev.md](docs/build-agentes-sem-dev.md) | Build, assinatura e publicação de agentes com imagem oficial de Go. |
 | [docs/pacotes-de-scripts.md](docs/pacotes-de-scripts.md) | Cadastro e execução de ZIPs e scripts avulsos, parâmetros, timeout e migração do ITOM. |
+| [docs/pedir-ajuda.md](docs/pedir-ajuda.md) | O pedido de ajuda pela Central, a fila do atendimento (N1 e N2) e o robô. |
 | [docs/programas-nao-autorizados.md](docs/programas-nao-autorizados.md) | A lista de programas que a instituição não quer, quem tem, avisos, exceções e remoção. |
 | [docs/diagnostico.md](docs/diagnostico.md) | Diagnóstico da máquina para o atendimento: o que é lido, o que fazer, limites. |
 | [docs/correcoes-rapidas.md](docs/correcoes-rapidas.md) | Correções rápidas do atendimento: o catálogo, o que cada uma faz e as travas. |

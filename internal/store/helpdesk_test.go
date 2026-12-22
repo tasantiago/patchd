@@ -1,0 +1,97 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+type contratoAjuda interface {
+	SaveInventory(ctx context.Context, id string, rep protocol.InventoryReport) (bool, error)
+	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
+	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
+	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
+	HelpTickets(ctx context.Context, f HelpFilter) ([]helpdesk.Ticket, error)
+	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
+}
+
+// O pedido nasce com o histórico; duas pessoas mexendo ao mesmo tempo: a segunda sabe; os
+// filtros; a ordem.
+func testarAjuda(t *testing.T, st contratoAjuda) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	if _, err := st.SaveInventory(ctx, "aj-a", protocol.InventoryReport{SchemaVersion: 1, Hash: "aj-a"}); err != nil {
+		t.Fatal(err)
+	}
+	abre := func(maq, conta string, at time.Time) int64 {
+		t.Helper()
+		id, err := st.CreateHelpTicket(ctx, helpdesk.Ticket{MachineID: maq, Account: conta, Person: "Ana", Category: "internet", Text: "sem rede\x00\nnada abre", Contact: "ramal 1", CreatedAt: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b := abre("aj-a", `EXEMPLO\ana`, agora.Add(-48*time.Hour)), abre("", `EXEMPLO\bia`, agora)
+	x, evs, ok, err := st.HelpTicket(ctx, a)
+	if err != nil || !ok || x.State != protocol.HelpNew || x.Level != 1 || x.Version != 1 || x.Text != "sem rede\uFFFD\nnada abre" || x.MachineID != "aj-a" || len(evs) != 1 ||
+		evs[0].Kind != helpdesk.Opened || !evs[0].Public || !x.CreatedAt.Equal(agora.Add(-48*time.Hour)) {
+		t.Fatalf("%+v %+v %v", x, evs, err)
+	}
+	n, ev, err := helpdesk.Apply(x, helpdesk.Take, "caio", "", agora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveHelpTicket(ctx, n, ev); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveHelpTicket(ctx, n, ev); !errors.Is(err, helpdesk.ErrConflict) {
+		t.Errorf("a leitura velha: %v", err)
+	}
+	x, evs, _, _ = st.HelpTicket(ctx, a)
+	if x.Assigned != "caio" || x.Version != 2 || x.AssignedAt == nil || !x.AssignedAt.Equal(agora) || len(evs) != 2 || evs[1].By != "caio" || evs[1].Public {
+		t.Errorf("%+v %+v", x, evs)
+	}
+	n, ev, _ = helpdesk.Apply(x, helpdesk.Resolve, "caio", "cabo trocado", agora)
+	if err := st.SaveHelpTicket(ctx, n, ev); err != nil {
+		t.Fatal(err)
+	}
+	conta := func(f HelpFilter, quer ...int64) {
+		t.Helper()
+		l, err := st.HelpTickets(ctx, f)
+		if err != nil || len(l) != len(quer) {
+			t.Fatalf("%+v: %+v %v", f, l, err)
+		}
+		for i := range l {
+			if l[i].ID != quer[i] {
+				t.Errorf("%+v: %d", f, l[i].ID)
+			}
+		}
+	}
+	conta(HelpFilter{}, b, a)
+	conta(HelpFilter{Open: true}, b)
+	conta(HelpFilter{Closed: true}, a)
+	conta(HelpFilter{Account: `exemplo\ANA`}, a)
+	conta(HelpFilter{MachineID: "aj-a"}, a)
+	conta(HelpFilter{Since: agora.Add(-time.Hour)}, b)
+	conta(HelpFilter{Limit: 1}, b)
+	if l, _ := st.HelpEvents(ctx, []int64{a, b}); len(l) != 4 || l[3].Text != "cabo trocado" || !l[3].Public {
+		t.Errorf("histórico: %+v", l)
+	}
+	if _, _, ok, err := st.HelpTicket(ctx, 9999); ok || err != nil {
+		t.Error("inexistente", err)
+	}
+}
+
+func TestAjudaMemoria(t *testing.T) { testarAjuda(t, NewMemory()) }
+
+func TestAjudaPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarAjuda(t, NewPostgres(pool))
+}

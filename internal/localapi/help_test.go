@@ -1,0 +1,75 @@
+package localapi
+
+import (
+	"context"
+	"testing"
+
+	"github.com/tasantiago/patchd/internal/agent"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+type backendAjuda struct {
+	*backend
+	res    protocol.SelfServiceResponse
+	err    error
+	pedido protocol.SelfServiceHelp
+	fecha  protocol.SelfServiceHelpClose
+	vezes  int
+}
+
+func (b *backendAjuda) SelfServiceHelp(_ context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error) {
+	b.pedido, b.vezes = h, b.vezes+1
+	return b.res, b.err
+}
+
+func (b *backendAjuda) SelfServiceHelpClose(_ context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
+	b.fecha, b.vezes = h, b.vezes+1
+	return b.res, b.err
+}
+
+// O pedido de ajuda leva a conta do token (não a que o app diria) e o texto limpo; aberto,
+// adianta o check-in, para o diagnóstico; o texto ruim não sai da máquina.
+func TestServeAjuda(t *testing.T) {
+	ctx, id := context.Background(), Identity{Account: `EXEMPLO\ana`, SID: "S-1-5-21-1-2-3-1001"}
+	pede := Request{Op: OpHelp, Name: "internet", Detail: " sem rede\r\ndesde cedo ", Contact: " ramal  1 "}
+	s, _, _ := servidor(&backend{})
+	if r := s.Serve(ctx, id, pede); r.OK || r.Code != CodeOff {
+		t.Fatalf("agente de teste: %+v", r)
+	}
+	b := &backendAjuda{backend: &backend{}, res: protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: 3}}
+	s, _, _ = servidor(b)
+	acordou := 0
+	s.OnCreated = func() { acordou++ }
+	if r := s.Serve(ctx, id, pede); !r.OK || r.Result.HelpID != 3 || acordou != 1 {
+		t.Fatalf("%+v %d", r, acordou)
+	}
+	if b.pedido.Account != id.Account || b.pedido.SID != id.SID || b.pedido.Text != "sem rede\ndesde cedo" || b.pedido.Contact != "ramal 1" {
+		t.Errorf("%+v", b.pedido)
+	}
+	b.res.Status = protocol.SelfServiceHelpCancelled
+	if r := s.Serve(ctx, id, Request{Op: OpHelpClose, ID: 3}); !r.OK || b.fecha.ID != 3 || b.fecha.Account != id.Account || acordou != 1 {
+		t.Errorf("encerrar: %+v", r)
+	}
+	antes := b.vezes
+	for _, ruim := range []Request{{Op: OpHelp, Name: "internet", Detail: "oi"}, {Op: OpHelp, Name: "inventado", Detail: "sem rede"}, {Op: OpHelpClose}} {
+		if r := s.Serve(ctx, id, ruim); r.OK || r.Code != CodeInvalid {
+			t.Errorf("%+v: %+v", ruim, r)
+		}
+	}
+	if b.vezes != antes {
+		t.Error("o texto ruim foi ao servidor")
+	}
+	b.err = &agent.RejectedError{Status: 404}
+	if r := s.Serve(ctx, id, pede); r.Code != CodeServer {
+		t.Errorf("servidor anterior: %+v", r)
+	}
+	b.err = &agent.RejectedError{Status: 400, Code: "invalid_help", Message: "escolha o assunto"}
+	if r := s.Serve(ctx, id, pede); r.Code != CodeInvalid || r.Error != "escolha o assunto" {
+		t.Errorf("recusado: %+v", r)
+	}
+	b.err = nil
+	s.Serve(ctx, id, pede)
+	if r := s.Serve(ctx, id, pede); r.Code != CodeLimit {
+		t.Errorf("limite: %+v", r)
+	}
+}

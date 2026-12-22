@@ -41,6 +41,7 @@ type navCounts struct {
 	// ThirdParty: programas de terceiros com versão nova para baixar ou com a guardada mais
 	// nova aguardando aprovação (tpbatch.go).
 	ThirdParty int
+	Help       int // pedidos de ajuda que ninguém assumiu (helpdesk.go)
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -100,6 +101,16 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 		for _, s := range l {
 			if s.State == protocol.SuggestionNew { // a sugestão que ninguém da TI respondeu conta junto
 				n.Requests++
+			}
+		}
+	} else {
+		errs = append(errs, err)
+	}
+	if l, err := a.store.HelpTickets(ctx, store.HelpFilter{Open: true, Limit: 500}); err == nil {
+		n.Help = 0
+		for _, t := range l {
+			if t.State == protocol.HelpNew {
+				n.Help++
 			}
 		}
 	} else {
@@ -336,6 +347,7 @@ var navHome = map[string]struct {
 	"frota":           {crumb{"Parque", "/painel/parque"}, nil},
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
+	"atendimento":     {crumb{"Pedidos de ajuda", "/painel/atendimento"}, nil},
 	"alertas":         {crumb{"Alertas", "/painel/alertas"}, nil},
 	"shield":          {crumb{"Shield", "/painel/shield"}, nil},
 	"patch":           {crumb{"Atualizações", "/painel/patch?aba=geral"}, []string{"Patch", "Patch · Terceiros"}},
