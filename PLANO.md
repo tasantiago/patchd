@@ -371,7 +371,7 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F1 | Isolar da rede: o computador suspeito só fala com o servidor do patchd, com prazo e volta sozinho; painel, robô e canal (docs/isolar.md) | **feito** |
 | F2 | Isca contra sequestro de arquivos: arquivos que ninguém deveria tocar; se mudarem, aviso urgente e, opcional, isolamento em segundos; desligada por padrão (docs/isca.md) | **feito** |
 | F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois do uso | a fazer |
-| F4 | Segundo fator no login do painel (aplicativo autenticador), com códigos de reserva | a fazer |
+| F4 | Segundo fator no login do painel (aplicativo autenticador), com códigos de reserva; opcional, ou exigido do admin ou de todos; aviso quando a senha está certa e o código, não (docs/segundo-fator.md) | **feito** |
 | F5 | Administrador por tempo limitado: a pessoa pede pela Central, a TI aprova, e o direito sai sozinho | a fazer |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
 | F9 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |

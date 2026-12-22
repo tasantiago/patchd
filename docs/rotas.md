@@ -21,12 +21,13 @@ Quem pode: qualquer um. Sem sessão: atende.
 | GET | `/painel/oidc/entrar` | início do login pelo RHBK (state, nonce e PKCE) |
 | GET | `/painel/oidc/retorno` | volta do RHBK (confere state, nonce e o ID token) |
 
-## Formulário público (2)
+## Formulário público (3)
 
 Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra origem: 403.
 
 | Método | Caminho | Por que é aberta |
 |---|---|---|
+| POST | `/painel/entrar/codigo` | a segunda etapa do login: exige o bilhete cifrado da primeira (5 minutos) e tem limite de tentativas |
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
@@ -65,7 +66,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (56)
+## Sessão (página) (57)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -86,6 +87,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/atendimento/respostas` |
 | GET | `/painel/atendimento/{id}` |
 | GET | `/painel/atendimento` |
+| GET | `/painel/autenticador` |
 | GET | `/painel/autoatendimento` |
 | GET | `/painel/avisos` |
 | GET | `/painel/buscar` |
@@ -141,6 +143,17 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/inventory` |
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
+
+## Sessão (ação na própria conta) (4)
+
+Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da própria origem. Sem sessão: 303 → /painel/entrar. De outra origem: 403.
+
+| Método | Caminho |
+|---|---|
+| POST | `/painel/autenticador/confirmar` |
+| POST | `/painel/autenticador/novo` |
+| POST | `/painel/autenticador/remover` |
+| POST | `/painel/autenticador/reserva` |
 
 ## Atendimento (ação) (14)
 
@@ -199,7 +212,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (116)
+## Admin (ação) (117)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -213,6 +226,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/atendimento/impressoras/{id}/apagar` |
 | POST | `/painel/atendimento/respostas/incluir` |
 | POST | `/painel/atendimento/respostas/{id}/apagar` |
+| POST | `/painel/autenticador/zerar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/aprovar` |
 | POST | `/painel/autoatendimento/pedidos/{id}/recusar` |
 | POST | `/painel/autoatendimento/sugestoes/{id}/responder` |

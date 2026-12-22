@@ -25,6 +25,9 @@ comandos:
   list      lista os usuários locais (nunca as senhas)
   password  troca a senha de -name NOME e encerra as sessões dele
   delete    remove -name NOME e encerra as sessões dele
+  factor-reset  remove o segundo fator de -name NOME (docs/segundo-fator.md), para
+            quem perdeu o celular e os códigos de reserva; -source ad para a
+            conta do AD (padrão: local). Confirme antes quem está pedindo.
 
 A senha (create, password) vem da primeira linha da entrada padrão, nunca de um
 argumento, que ficaria no histórico do shell e na lista de processos:
@@ -41,6 +44,7 @@ type userStore interface {
 	PanelUsers(ctx context.Context) ([]panel.User, error)
 	SetPanelPassword(ctx context.Context, name, hash string) (bool, error)
 	DeletePanelUser(ctx context.Context, name string) (bool, error)
+	DeletePanelFactor(ctx context.Context, source, username string) (bool, error)
 }
 
 // runUser administra os usuários locais do painel direto no banco, como os tokens.
@@ -85,6 +89,8 @@ func userCommand(ctx context.Context, st userStore, args []string, stdin io.Read
 		return userPassword(ctx, st, args[1:], stdin, stderr)
 	case "delete":
 		return userDelete(ctx, st, args[1:], stderr)
+	case "factor-reset":
+		return userFactorReset(ctx, st, args[1:], stderr)
 	default:
 		fmt.Fprintf(stderr, "patchd-server: comando desconhecido %q\n\n%s", args[0], userUsage)
 		return exitConfig
@@ -214,6 +220,33 @@ func userPassword(ctx context.Context, st userStore, args []string, stdin io.Rea
 		return exitRuntime
 	}
 	fmt.Fprintf(stderr, "senha de %s trocada; as sessões abertas dele foram encerradas\n", name)
+	return exitOK
+}
+
+// userFactorReset é a saída de emergência: o único administrador perdeu o celular e os códigos.
+func userFactorReset(ctx context.Context, st userStore, args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("user factor-reset", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	n := fs.String("name", "", "nome do usuário")
+	src := fs.String("source", panel.SourceLocal, "de onde é a conta: local ou ad")
+	if err := fs.Parse(args); err != nil {
+		return exitConfig
+	}
+	name := panel.NormalizeUsername(*n)
+	if !panel.ValidUsername(name) || *src != panel.SourceLocal && *src != panel.SourceAD {
+		fmt.Fprintf(stderr, "patchd-server: informe -name e -source %s ou %s\n", panel.SourceLocal, panel.SourceAD)
+		return exitConfig
+	}
+	found, err := st.DeletePanelFactor(ctx, *src, name)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: remover o segundo fator: %v\n", err)
+		return exitRuntime
+	}
+	if !found {
+		fmt.Fprintf(stderr, "patchd-server: a conta %s (%s) não tem segundo fator\n", name, *src)
+		return exitRuntime
+	}
+	fmt.Fprintf(stderr, "segundo fator de %s (%s) removido: o próximo login pede só a senha, ou o cadastro de outro, se for exigido\n", name, *src)
 	return exitOK
 }
 
