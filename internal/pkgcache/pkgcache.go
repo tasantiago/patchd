@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/httpx"
 )
 
 const (
@@ -55,7 +57,7 @@ type Fetcher struct {
 
 // NewFetcher devolve um Fetcher que só segue redirecionamentos para https.
 func NewFetcher(userAgent string) *Fetcher {
-	return &Fetcher{HTTP: &http.Client{CheckRedirect: HTTPSOnly}, UserAgent: userAgent}
+	return &Fetcher{HTTP: &http.Client{Transport: httpx.Outbound(), CheckRedirect: HTTPSOnly}, UserAgent: userAgent}
 }
 
 // ErrNotHTTPS: um redirecionamento levou para fora do https.

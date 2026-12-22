@@ -35,6 +35,7 @@ func TestFilaDoHorario(t *testing.T) {
 			t.Fatal(err)
 		}
 		c.Origin = func(u *url.URL) []string { return []string{srv.URL + u.Path} }
+		c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 		c.now = func() time.Time { return agora }
 		c.Schedule = func(now time.Time) (bool, time.Time) { return !now.Before(abre), abre }
 		return c

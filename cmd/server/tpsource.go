@@ -14,6 +14,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/catalog/retry"
 	"github.com/tasantiago/patchd/internal/choco"
+	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
@@ -56,7 +57,7 @@ func newSourceFetcher(st sourceStore, dir, version string) *sourceFetcher {
 	eg := thirdparty.NewClient(ua)
 	eg.HTTP = retry.Wrap(eg.HTTP, nil)
 	return &sourceFetcher{st: st, dir: dir, wg: c, f: pkgcache.NewFetcher(ua),
-		hc: &http.Client{Timeout: 2 * time.Minute, CheckRedirect: pkgcache.HTTPSOnly}, choco: choco.BaseURL, eg: eg}
+		hc: &http.Client{Transport: httpx.Outbound(), Timeout: 2 * time.Minute, CheckRedirect: pkgcache.HTTPSOnly}, choco: choco.BaseURL, eg: eg}
 }
 
 // source: a fonte gravada da regra. Sem linha, o winget; o programa incluído do Chocolatey

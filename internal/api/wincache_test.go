@@ -36,6 +36,7 @@ func TestCacheDoWindowsPelaAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Origin = func(u *url.URL) []string { return []string{origem.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	h, st, _ := ambientePaginas(t, api.WithWinCache(c))
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	if _, err := st.CreateEnrollmentToken(ctx, hash, "t", time.Now().Add(time.Hour), 1); err != nil {
@@ -165,6 +166,7 @@ func TestHorarioParaBaixarDaMicrosoft(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Origin = func(u *url.URL) []string { return []string{origem.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	st0 := store.NewMemory()
 	hhmm := func(t time.Time) string { return t.UTC().Format("15:04") }
 	agora := time.Now()

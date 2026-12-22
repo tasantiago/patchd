@@ -154,6 +154,7 @@ func TestDownloadContadoNaRota(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Origin = func(u *url.URL) []string { return []string{origem.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	st := store.NewMemory()
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	if _, err := st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 5); err != nil {

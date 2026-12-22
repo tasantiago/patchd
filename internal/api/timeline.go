@@ -246,8 +246,8 @@ func (a *api) timelineSince(ctx context.Context, id string, support bool, since 
 		case jobs.StateFailed, jobs.StateRejected:
 			it.Level = "erro"
 		}
-		if support { // o detalhe pode citar arquivos e contas
-			it.Text = texto.Clip(strings.Join(strings.Fields(jobDetail(j.Type, j.Detail)), " "), 300)
+		if support { // o detalhe pode citar arquivos e contas; a resposta de uma pergunta não sai daqui nem para o admin: este texto vai colado no chamado
+			it.Text = texto.Clip(strings.Join(strings.Fields(jobDetail(j.Type, j.Detail, false)), " "), 300)
 		}
 		out = append(out, it)
 	}
