@@ -29,6 +29,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Programas não autorizados:** a lista é sua; o canal avisa quando um aparece.
 - **Início suspeito:** o agente vigia o que volta sozinho depois do reinício, que é onde um golpe se
   instala. O canal avisa quando surge um item novo.
+- **Perdido ou roubado:** quem atende marca o computador; a página diz o que fazer agora, o que estava protegido e os
+  dados para o boletim. Se ele falar com o servidor, de dentro ou de fora, o canal avisa com o endereço e quem usa.
 - **Investigar:** o que inicia sozinho, as extensões e as pastas compartilhadas de um computador.
 
 **Telegram**
@@ -97,7 +99,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
 - **A situação da conta num domínio de verdade:** o CI só lê uma conta local do Windows.
-- Uma queda em massa real, e ligar pela rede um computador real.
+- Uma queda em massa real, ligar pela rede um computador real, e um computador marcado como perdido falando pelo relé.
 
 ## Escolhas que fiz por você
 
@@ -149,7 +151,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #116 | Clique duplo: o mesmo formulário duas vezes vale uma; e este relatório |
 | #117 | A recusa diz o motivo, e a falha do banco não aparece crua na tela |
 | #118 | Robô e avisos com o banco falhando: nada se repete, nada se promete à toa |
-| #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD; e este relatório |
+| #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
+| #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

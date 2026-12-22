@@ -26,14 +26,16 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	// as capacidades, o estado (rede e discos, Aula 12.1) e a resposta ao "ligar pela rede"
 	// (Aula 22.2: o check-in depois do pacote é a resposta da máquina) vão numa ida ao banco.
 	secure := takePosture(req.State) // vai para a tabela dela, não para o estado
+	state := a.checkedState(r, id, req.State)
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
 		AgentVersion: req.AgentVersion, InventoryHash: req.InventoryHash, TLS: r.TLS != nil, Relay: viaRelay(r.Context()),
-		Capabilities: agentCaps(req.Capabilities), State: a.checkedState(r, id, req.State), Addr: remoteIP(r), At: a.now()})
+		Capabilities: agentCaps(req.Capabilities), State: state, Addr: remoteIP(r), At: a.now()})
 	if err != nil {
 		a.internalError(w, r, "registrar check-in", err)
 		return
 	}
 	a.checkClock(r, id, req.SentAt)
+	a.noteMissing(r, id, state)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}

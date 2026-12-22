@@ -52,5 +52,8 @@ func equipBatchFlash(q url.Values, b *pageBase) {
 		if n := q.Get("online"); n != "" && n != "0" {
 			b.Flash += fmt.Sprintf(" %s estava(m) online e ficou(aram).", n)
 		}
+		if n := q.Get("desaparecidas"); n != "" && n != "0" {
+			b.Flash += fmt.Sprintf(" %s marcada(s) como desaparecida(s) ficou(aram): aposentada, ela não daria mais sinal.", n)
+		}
 	}
 }

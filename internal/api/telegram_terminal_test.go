@@ -126,7 +126,7 @@ func TestRoboTerminalComPermissao(t *testing.T) {
 	defer func() { cancel(); <-fim }()
 
 	// A máquina do ambiente (sem o agente que pergunta): sem o botão.
-	if bs := tgBotoes(f.passo(t, msgPriv(1, 1, 81, "/maquina 60ef97e4"))); len(bs) != 4 {
+	if bs := tgBotoes(f.passo(t, msgPriv(1, 1, 81, "/maquina 60ef97e4"))); len(bs) != 5 {
 		t.Errorf("máquina sem a pergunta com botão de terminal: %v", bs)
 	}
 	// Antes de pedir: nenhum terminal.
@@ -136,7 +136,7 @@ func TestRoboTerminalComPermissao(t *testing.T) {
 	pede := func(upd int64, delta int64) string {
 		t.Helper()
 		bs := tgBotoes(f.passo(t, msgPriv(upd, upd, 81, "/maquina "+maq.MachineID[:8])))
-		if len(bs) != 5 {
+		if len(bs) != 6 {
 			t.Fatalf("botões: %v", bs)
 		}
 		if s := tgTexto(f.passo(t, botao(upd+1, 81, bs[3], 60, true))); !strings.Contains(s, "Terminal em nb-teste") || !strings.Contains(s, "Escreva o motivo") {
@@ -236,7 +236,7 @@ func TestRoboTerminalNoLinux(t *testing.T) {
 	defer func() { cancel(); <-fim }()
 
 	bs := tgBotoes(f.passo(t, msgPriv(1, 1, 81, "/maquina "+tr.maq.MachineID[:8])))
-	if len(bs) != 5 {
+	if len(bs) != 6 {
 		t.Fatalf("botões: %v", bs)
 	}
 	f.passo(t, botao(2, 81, bs[3], 60, true))

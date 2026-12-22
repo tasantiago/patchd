@@ -83,7 +83,7 @@ func TestRoboInstalar(t *testing.T) {
 
 	cs := f.passo(t, msgPriv(1, 1, 81, "/maquina 60ef97e4"))
 	bs := tgBotoes(cs)
-	if len(bs) != 5 || !strings.HasPrefix(bs[1], "m:") {
+	if len(bs) != 6 || !strings.HasPrefix(bs[1], "m:") {
 		t.Fatalf("detalhe sem o botão de instalar: %v\n%s", bs, tgTexto(cs))
 	}
 	cs = f.passo(t, botao(2, 81, bs[1], 40, true))
@@ -125,7 +125,7 @@ func TestRoboInstalar(t *testing.T) {
 
 	// A outra "vm", sem inventário: nada liberado.
 	cs = f.passo(t, msgPriv(9, 9, 81, "/maquina 7aa604f7"))
-	if bs := tgBotoes(cs); len(bs) != 5 {
+	if bs := tgBotoes(cs); len(bs) != 6 {
 		t.Fatalf("detalhe da outra: %v", bs)
 	} else if s := tgTexto(f.passo(t, botao(10, 81, bs[1], 41, true))); !strings.Contains(s, "Nada liberado para instalar ou atualizar em vm") {
 		t.Errorf("sem inventário:\n%s", s)

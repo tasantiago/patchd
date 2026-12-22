@@ -67,13 +67,17 @@ func (a *api) equipRetireAction(w http.ResponseWriter, r *http.Request, s panel.
 		back(fmt.Sprintf("erro=lote-mudou&antes=%d&agora=%d", want, len(found)))
 		return
 	}
-	retired, online := 0, 0
+	retired, online, missing := 0, 0, 0
 	for _, e := range found {
 		if e.Online { // a que está falando com o servidor não sai por lote
 			online++
 			continue
 		}
 		changed, err := a.store.RetireMachine(r.Context(), e.ID, reason, s.Username)
+		if errors.Is(err, store.ErrMissing) { // a desaparecida fica: aposentada, nunca mais daria sinal
+			missing++
+			continue
+		}
 		if err != nil {
 			a.internalError(w, r, "aposentar máquina", err)
 			return
@@ -87,8 +91,8 @@ func (a *api) equipRetireAction(w http.ResponseWriter, r *http.Request, s panel.
 	crit := describeEquipFilter(q)
 	a.logger.Info("máquinas aposentadas pelo filtro do Inventário", "filtro", crit, "aposentadas", retired, "online", online,
 		"username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "maquina.aposentar_lote", crit, fmt.Sprintf("%d aposentada(s), %d online ficaram; motivo: %s", retired, online, reason))
-	back(fmt.Sprintf("aposentadas=%d&online=%d", retired, online))
+	a.audit(r, s, "maquina.aposentar_lote", crit, fmt.Sprintf("%d aposentada(s), %d online e %d desaparecida(s) ficaram; motivo: %s", retired, online, missing, reason))
+	back(fmt.Sprintf("aposentadas=%d&online=%d&desaparecidas=%d", retired, online, missing))
 }
 
 // deleteRetiredAction: POST /painel/aposentadas/excluir. As marcadas, com a confirmação.

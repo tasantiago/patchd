@@ -10,13 +10,14 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
 | Atender os pedidos de ajuda ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
+| Marcar um computador como perdido ou roubado, e encerrar ([desaparecidos.md](desaparecidos.md)) | não | sim | sim |
 | Buscar atualizações agora; ligar pela rede | não | sim | sim |
 | Reconhecer um alerta de desempenho | não | sim | sim |
 | Apagar anotação; fechar alertas; ações em lote | não | não | sim |
 | Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
 | Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
 | Configuração, usuários, parâmetros, auditoria, BIOS | não | não | sim |
-| Robô do Telegram: atender, diagnóstico, correção rápida, recado, anotação | não | sim, com o parâmetro ligado | sim |
+| Robô do Telegram: atender, diagnóstico, correção rápida, recado, anotação, perdido ou roubado | não | sim, com o parâmetro ligado | sim |
 | Robô do Telegram: aprovar, instalar, script, reiniciar, terminal, avisos | não | não | sim |
 
 ## Por que existe
