@@ -32,6 +32,9 @@ type Profile struct {
 	Home string
 }
 
+// Profiles: as pastas dos usuários desta máquina.
+func Profiles() ([]Profile, error) { return profiles() }
+
 const (
 	maxProfiles        = 500              // perfis de usuário por máquina
 	maxBrowserProfiles = 300              // pastas olhadas por navegador (a User Data tem muitas que não são perfil)

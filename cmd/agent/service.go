@@ -10,9 +10,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/tasantiago/patchd/internal/bait"
 	"github.com/tasantiago/patchd/internal/buildinfo"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/logging"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 // Nome do serviço e limites do log em arquivo.
@@ -42,7 +44,8 @@ func runService(args []string, look config.Lookup, stdout, stderr io.Writer) int
 	case "uninstall":
 		code := serviceUninstall(stdout, stderr)
 		undoIsolationOnRemoval(look, stdout, stderr) // sem o agente, ninguém soltaria a máquina
-		if err := removeCentralLink(); err != nil {  // a reinstalação (install) não tira o atalho
+		bait.RemoveAll(config.String(look, "PATCHD_DATA_DIR", platform.DataDir()), baitHomes)
+		if err := removeCentralLink(); err != nil { // a reinstalação (install) não tira o atalho
 			fmt.Fprintf(stderr, "patchd-agent: aviso: atalho da Central: %v\n", err)
 		}
 		return code

@@ -72,6 +72,7 @@ type Store interface {
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
+	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -103,6 +104,9 @@ type Watcher struct {
 	PublicURL string // para os links; vazio: sem links
 	Logger    *slog.Logger
 	Now       func() time.Time
+
+	// Wake adianta a próxima passada (Bell): o que não espera os 5 minutos. nil: nunca.
+	Wake chan struct{}
 
 	sent Unsaved // o que saiu e o banco ainda não guardou
 }
@@ -200,7 +204,10 @@ func (w *Watcher) Preview(ctx context.Context) ([]Mail, error) {
 func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []error) {
 	var msgs []message
 	var errs []error
-	m, err := w.missing(ctx, now) // sai sempre, e antes dos outros
+	m, err := w.baits(ctx, now) // sai sempre, e antes de tudo: são minutos
+	errs = append(errs, err)
+	msgs = append(msgs, m...)
+	m, err = w.missing(ctx, now) // sai sempre, e antes dos outros
 	errs = append(errs, err)
 	msgs = append(msgs, m...)
 	m, err = w.isolations(ctx, now) // idem: é um incidente em andamento

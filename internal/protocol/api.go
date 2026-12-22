@@ -249,6 +249,9 @@ type CheckinResponse struct {
 	// (NeighborDetailPorts e Neighbor.Detail). Ausente (servidor anterior): o agente sonda só
 	// as portas de NeighborPorts e não manda o detalhe, que o servidor anterior descartaria.
 	NeighborDetail bool `json:"neighbor_detail,omitempty"`
+	// Bait (docs/isca.md): as iscas contra sequestro de arquivos. Só vai a quem anuncia
+	// CapabilityBait. Ausente: desligado.
+	Bait *BaitPolicy `json:"bait,omitempty"`
 }
 
 // Limites do intervalo de check-in definido no servidor.

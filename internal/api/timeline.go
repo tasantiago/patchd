@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
@@ -278,6 +279,25 @@ func (a *api) timeline(ctx context.Context, id string, support bool) ([]timeline
 		if m.ClosedAt != nil {
 			out = append(out, timelineItem{At: *m.ClosedAt, Kind: "seguranca", Title: "Caso encerrado: " + strings.ToLower(missingLabel(m.Kind)), Text: m.CloseNote, By: m.ClosedBy, Level: "ok", Href: href})
 		}
+	}
+	iso, err := a.store.Isolations(ctx, store.IsolationFilter{MachineID: id, Limit: 50})
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range iso {
+		href := machinePath(id) + "?aba=seguranca#isolar"
+		out = append(out, timelineItem{At: i.RequestedAt, Kind: "seguranca", Title: "Isolamento da rede pedido", Text: i.Reason, By: i.RequestedBy, Level: "erro", Href: href})
+		if i.EndedAt != nil {
+			out = append(out, timelineItem{At: *i.EndedAt, Kind: "seguranca", Title: "Fim do isolamento da rede", Text: alerts.IsolationEndText(i), By: i.ReleaseBy, Href: href})
+		}
+	}
+	hits, err := a.store.BaitHits(ctx, store.BaitFilter{MachineID: id, Limit: 50})
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hits {
+		out = append(out, timelineItem{At: h.At, Kind: "seguranca", Title: "Iscas mexidas: possível sequestro de arquivos", Text: strings.Join(h.What, "; "), Level: "erro",
+			Href: machinePath(id) + "?aba=seguranca"})
 	}
 	al, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{MachineID: id, Limit: 100})
 	if err != nil {

@@ -354,6 +354,7 @@ type posturePageView struct {
 	Known      int
 	Trend      *postureTrend
 	Isolated   []isolatedRow // docs/isolar.md
+	Baits      []baitRow     // docs/isca.md
 }
 
 // posturePage: GET /painel/seguranca.
@@ -394,6 +395,10 @@ func (a *api) posturePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Total = len(all)
+	if v.Baits, err = a.baitRows(r.Context(), "", names); err != nil {
+		a.internalError(w, r, "ler as iscas mexidas", err)
+		return
+	}
 	if v.Isolated, err = a.isolatedNow(r.Context(), names); err != nil {
 		a.internalError(w, r, "ler os computadores isolados", err)
 		return
@@ -576,6 +581,7 @@ type postureTab struct {
 	FixOf     map[string]jobs.QuickFix // pela conferência que a correção fecha
 	Refresh   bool
 	Isolation isolationView  // docs/isolar.md
+	Baits     []baitRow      // docs/isca.md
 	Asks      []sensorOption // perguntas para investigar esta máquina (só o admin)
 }
 
@@ -780,7 +786,7 @@ func init() {
 	template.Must(pages.New("seguranca-dispositivos").Parse(`{{template "topo" .}}
 <h1>{{.Title}}</h1>
 <p class="muted">O que protege o computador de cada pessoa além das atualizações: disco cifrado, firewall, antivírus, quem é administrador, acesso remoto. O agente lê e o patchd julga; não muda o compliance nem o Shield.</p>
-{{template "isolados" .Isolated}}
+{{template "iscas" .Baits}}{{template "isolados" .Isolated}}
 {{if .Known}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><span class="kpi"><span class="kpi-rot">Ainda sem informação</span><span class="kpi-val {{if .NoAgent}}v-cinza{{else}}v-zero{{end}}">{{.NoAgent}}</span><span class="kpi-sub">de {{.Total}}: atualize o agente</span></span></li></ul>
 {{with .Trend}}<div class="card" id="evolucao"><div class="card-cab"><h2>{{.Chart.Title}}</h2><span class="muted">{{.Text}}</span></div>{{with .Chart}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</div>{{end}}
@@ -812,7 +818,7 @@ func init() {
 <div class="card" id="seguranca"><div class="card-cab"><h2>Segurança do dispositivo</h2>{{if .Has}}<span class="muted">conferida {{.Seen}}</span>{{end}}</div>
 {{if .Has}}<p class="diag-topo"><span class="diag-resumo nivel-{{if eq .Level "grave"}}erro{{else}}{{.Level}}{{end}}">{{.Summary}}</span></p>{{if .Stale}}<p class="aviso atencao">A máquina não confirma estes dados há mais de 7 dias.</p>{{end}}
 {{else}}<p class="muted">O agente desta máquina ainda não informa a segurança. Atualize o agente; os dados chegam no primeiro check-in.</p>{{end}}</div>
-{{template "isolar" .Isolation}}
+{{template "iscas" .Baits}}{{template "isolar" .Isolation}}
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
