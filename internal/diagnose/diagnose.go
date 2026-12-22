@@ -108,6 +108,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 	judgeCrashes(d, c, add)
 	judgeServices(d, c, add)
 	judgePrinting(d, add)
+	judgeShares(d, add)
 	judgeLoad(d, add)
 	judgeUptime(d, c, add)
 	judgeBoot(d, add)
@@ -448,6 +449,84 @@ func judgePrinting(d protocol.Diagnosis, add adder) {
 	}
 	if !stuck && p.Jobs == 0 && !slices.ContainsFunc(p.Printers, func(x protocol.DiagPrinter) bool { return x.Problem != "" }) {
 		add(LevelOK, area, "Impressão em ordem", plural(len(p.Printers), "impressora", "impressoras")+", fila vazia", "")
+	}
+}
+
+// shareCauses: o que dizer de cada motivo, e o que fazer.
+var shareCauses = map[string]struct{ title, do, fix string }{
+	protocol.ShareGone:     {"não existe mais no servidor", "A pasta mudou de lugar ou de nome. Descubra o endereço novo e refaça a unidade.", ""},
+	protocol.ShareDenied:   {"recusou a pessoa", "Falta permissão. Se ela acabou de entrar no grupo, precisa sair da conta e entrar de novo; se não, peça a quem cuida da pasta.", ""},
+	protocol.SharePassword: {"recusou a senha", "Há uma senha antiga guardada: Gerenciador de Credenciais do Windows › apagar a deste servidor, e abrir a pasta de novo.", ""},
+	protocol.ShareExpired:  {"recusou: a senha da conta venceu", "Peça para trocar a senha (Ctrl+Alt+Del › Alterar uma senha).", ""},
+	protocol.ShareLocked:   {"recusou: a conta está bloqueada ou desativada", "Desbloqueie a conta no diretório.", ""},
+	protocol.ShareConflict: {"já está aberta com outra conta", "O Windows só aceita uma conta por servidor. Peça para sair da conta do Windows e entrar de novo.", ""},
+	protocol.ShareClock:    {"recusou: o relógio está errado", "Acerte o relógio do computador e tente de novo.", FixClock},
+	protocol.ShareNoDomain: {"não abre: nenhum controlador de domínio respondeu", "Confira a rede e a VPN: sem o domínio, nada da rede abre.", ""},
+	protocol.ShareSlow:     {"não abriu em 15 segundos", "O servidor responde, mas a pasta trava. Veja se outros computadores abrem: se não, é o servidor.", ""},
+	protocol.ShareOther:    {"não abre", "Tente abrir pelo endereço no Explorador e leia a mensagem.", ""},
+}
+
+const slowShare = 3000 // ms
+
+// judgeShares: as pastas de rede. O servidor que não responde é um achado só, com todas as pastas dele.
+func judgeShares(d protocol.Diagnosis, add adder) {
+	const area = "Pastas de rede"
+	host := func(x protocol.DiagShare) string {
+		h := strings.TrimLeft(x.Path, `\/`)
+		if i := strings.IndexAny(h, `\/:`); i > 0 {
+			h = h[:i]
+		}
+		return h
+	}
+	name := func(x protocol.DiagShare) string { return cmp.Or(x.Drive, x.Path) }
+	var down []string // os servidores já citados
+	good := 0
+	for _, x := range d.Shares {
+		who := x.Path
+		if x.Person != "" {
+			who += ", de " + x.Person
+		}
+		switch x.Problem {
+		case "":
+			if x.Millis >= slowShare {
+				add(LevelWarn, area, fmt.Sprintf("%s demora para abrir: %.0f s", name(x), x.Millis/1000), who, "Se só este computador demora, é a rede dele (cabo, Wi-Fi, VPN); se todos, é o servidor.")
+				continue
+			}
+			good++
+		case protocol.ShareNoName, protocol.ShareNoServer:
+			h := host(x)
+			if slices.Contains(down, strings.ToLower(h)) {
+				continue
+			}
+			down = append(down, strings.ToLower(h))
+			var all []string
+			for _, y := range d.Shares {
+				if strings.EqualFold(host(y), h) && !slices.Contains(all, name(y)) {
+					all = append(all, name(y))
+				}
+			}
+			detail := "não abrem: " + strings.Join(all, ", ")
+			if x.Problem == protocol.ShareNoName {
+				add(LevelError, area, "O nome do servidor "+h+" não é encontrado", detail, "Fora da rede da instituição, ligue a VPN. Dentro dela, limpe o DNS; se continuar, o servidor mudou de nome.", FixDNS)
+				continue
+			}
+			if x.Detail != "" {
+				detail += "; " + x.Detail
+			}
+			add(LevelError, area, "O servidor "+h+" não responde", detail, "Teste noutro computador: se abre, é a rede deste (cabo, Wi-Fi, VPN); se ninguém abre, o servidor está fora.")
+		default:
+			c, ok := shareCauses[x.Problem]
+			if !ok {
+				c = shareCauses[protocol.ShareOther]
+			}
+			if x.Detail != "" {
+				who += ": " + x.Detail
+			}
+			add(LevelError, area, name(x)+" "+c.title, who, c.do, c.fix)
+		}
+	}
+	if good > 0 && good == len(d.Shares) {
+		add(LevelOK, area, "Pastas de rede abrindo", plural(good, "pasta conferida", "pastas conferidas"), "")
 	}
 }
 

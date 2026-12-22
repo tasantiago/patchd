@@ -3,6 +3,7 @@ package srvhealth
 import (
 	"context"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func TestTickAndHour(t *testing.T) {
 	if p.PoolInUse != 3 || p.PoolMax != 10 || p.PoolWaits != 5 || p.PoolAcquires != 50 || p.PoolWaitMs != 500 {
 		t.Fatalf("pool: pico %d de %d, esperas %d de %d, %v ms", p.PoolInUse, p.PoolMax, p.PoolWaits, p.PoolAcquires, p.PoolWaitMs)
 	}
-	if p.DiskFreePct == Unknown && strings.Contains("linux darwin", sys.in.OS) {
+	if p.DiskFreePct == Unknown && runtime.GOOS != "windows" {
 		t.Fatal("disco da pasta temporária não medido")
 	}
 	// Minuto 2 fecha às 10:00 (ainda a hora das 9); o 3 (10:01) fecha a hora.

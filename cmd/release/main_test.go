@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestKeygenEAssinatura(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(key); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(key); fi.Mode().Perm() != 0o600 && runtime.GOOS != "windows" { // o Windows não tem estas permissões
 		t.Errorf("permissão da chave: %s", fi.Mode().Perm())
 	}
 	if code := run([]string{"keygen", "-key", key}, &out, &errs); code == exitOK {
@@ -91,7 +92,10 @@ func TestKeygenEAssinatura(t *testing.T) {
 		t.Error("versão já assinada deveria ser recusada")
 	}
 
-	// Chave legível por outros: recusada.
+	// Chave legível por outros: recusada (o Windows não tem estas permissões).
+	if runtime.GOOS == "windows" {
+		return
+	}
 	_ = os.Chmod(key, 0o644)
 	args[6] = "v0.5.2"
 	errs.Reset()
@@ -123,7 +127,7 @@ func TestPubkeyDaPrivada(t *testing.T) {
 		t.Error("a chave privada apareceu na saída")
 	}
 	_ = os.Chmod(key, 0o644)
-	if code := run([]string{"pubkey", "-key", key}, &refeita, &errs); code == exitOK {
+	if code := run([]string{"pubkey", "-key", key}, &refeita, &errs); code == exitOK && runtime.GOOS != "windows" {
 		t.Error("chave legível por outros deveria ser recusada")
 	}
 	if code := run([]string{"pubkey"}, &refeita, &errs); code == exitOK {

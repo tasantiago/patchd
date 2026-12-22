@@ -18,6 +18,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Certificados digitais: o da pessoa (e-CPF, e-CNPJ) e o do computador (VPN, Wi-Fi), vencidos ou vencendo em 30 dias | sim | — | — |
 | Serviços automáticos parados ou em falha | sim | sim (`systemctl`) | — |
 | Impressão: serviço, fila, impressoras | sim | sim (CUPS) | sim (CUPS) |
+| Pastas de rede: cada unidade mapeada abre, com a conta da pessoa? | sim | as montadas, até a porta do servidor | as montadas, até a porta do servidor |
 | Erros do log nas últimas 24 h, agrupados | System e Application | `journalctl` | — |
 | Quedas em 7 dias: tela azul, falta de energia, programa que fecha sozinho, erro de disco, falta de memória | sim | sim | sim (relatórios de falha) |
 | Quanto demora para ligar e o que atrasa ([lentidao.md](lentidao.md)) | sim | sim (`systemd-analyze`) | — |
@@ -38,6 +39,12 @@ com a identidade dela: o agente não abre por conta própria um caminho que a pe
 quem emitiu e a validade: nunca a chave, e o CPF ou CNPJ que a ICP-Brasil põe no nome é cortado antes de
 sair do computador. O vencido que já tem um mais novo com o mesmo nome não é citado, nem os que o próprio
 Windows cria e renova.
+
+**As pastas de rede:** "o M: sumiu" pode ser o servidor fora, o nome que não se acha, a pasta que mudou de lugar,
+a permissão, a senha velha guardada ou o relógio errado, e cada um se resolve de um jeito. O agente vê se o servidor
+responde e, se sim, abre a pasta **com a identidade da pessoa** (nunca com a dele), como ela faria. Diz qual é o caso e
+o que fazer; o servidor que não responde é um achado só, com todas as pastas dele. Só vê as unidades que o Windows
+refaz a cada logon, de quem está com a sessão aberta. O endereço da pasta aparece no resultado; o que há dentro, não.
 
 **O que não é lido:** nome de documento da fila de impressão ou de quem imprimiu, título de
 janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede

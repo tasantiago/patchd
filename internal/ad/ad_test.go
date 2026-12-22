@@ -109,11 +109,11 @@ func TestIndisponivelSemExporOServidor(t *testing.T) {
 	s := servidor(t)
 	ctx := context.Background()
 	casos := map[string]func(*Config){
-		"connection refused": func(c *Config) { c.Host = "127.0.0.1:1" },
-		"CA desconhecida":    func(c *Config) { c.RootCAs = x509.NewCertPool() },
-		"não confere":        func(c *Config) { c.Host = s.Addr() }, // pelo IP: fora do certificado
-		"grupo admin":        func(c *Config) { c.AdminGroup = "grupo.que.nao.existe" },
-		"DNS":                func(c *Config) { c.Host = "dc-inexistente.invalid" },
+		"refused":         func(c *Config) { c.Host = "127.0.0.1:1" }, // "connection refused"; no Windows, "actively refused it"
+		"CA desconhecida": func(c *Config) { c.RootCAs = x509.NewCertPool() },
+		"não confere":     func(c *Config) { c.Host = s.Addr() }, // pelo IP: fora do certificado
+		"grupo admin":     func(c *Config) { c.AdminGroup = "grupo.que.nao.existe" },
+		"DNS":             func(c *Config) { c.Host = "dc-inexistente.invalid" },
 	}
 	for want, mod := range casos {
 		d := diretorio(t, s, mod)

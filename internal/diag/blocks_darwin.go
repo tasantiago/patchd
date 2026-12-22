@@ -16,7 +16,7 @@ import (
 
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, macNetwork}, {protocol.DiagBlockDomain, macDomain},
-	{protocol.DiagBlockPrinting, macPrinting}, {protocol.DiagBlockCrashes, macCrashes},
+	{protocol.DiagBlockPrinting, macPrinting}, {protocol.DiagBlockShares, sharesBlock}, {protocol.DiagBlockCrashes, macCrashes},
 	{protocol.DiagBlockDisks, macDisks}, {protocol.DiagBlockBattery, macBattery},
 }
 
