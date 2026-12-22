@@ -320,6 +320,7 @@ func (a *Agent) restoreState() {
 	if a.Route != nil {
 		a.Route.SetRelay(st.Relay)
 	}
+	a.setChannel(st.Channel)
 }
 
 // applyServerInterval adota o intervalo mandado no check-in (0 ou fora dos limites: volta ao
@@ -417,6 +418,10 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	a.wakeReason.Store("")
 	a.unblockedSent(unblocked)
 	a.setChannel(resp.Channel)
+	if state.Channel != resp.Channel {
+		state.Channel = resp.Channel
+		a.saveStateOrLog(state)
+	}
 	if resp.Relay != nil && a.Route.SetRelay(resp.Relay.Addr) {
 		state.Relay = a.Route.Relay()
 		a.saveStateOrLog(state)

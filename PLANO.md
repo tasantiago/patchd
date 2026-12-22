@@ -334,4 +334,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E21 | "Já resolvido assim": como pedidos parecidos foram resolvidos, no painel e no robô; e os computadores que mais pedem ajuda (docs/pedir-ajuda.md) | **feito** |
 | E22 | Início suspeito: o agente vigia o que volta sozinho depois do reinício, e o canal avisa quando aparece um item novo com cara de golpe (docs/seguranca-dispositivos.md) | **feito** |
 | E23 | O atendimento (N1) no robô do Telegram, com os limites do painel; desligado de fábrica (docs/telegram.md, docs/perfis.md) | **feito** |
+| E24 | O computador que acabou de ligar atende o suporte em segundos: o canal abre na partida e entrega o que já esperava (antes, até 5 minutos) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

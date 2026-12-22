@@ -31,7 +31,8 @@ func (c *Client) Channel(ctx context.Context) (protocol.ChannelResponse, error) 
 
 // setChannel liga ou desliga a espera (o que o check-in disse).
 func (a *Agent) setChannel(on bool) {
-	if a.channelOn.Swap(on) != on && on {
+	// Mesmo já ligada: a espera pode estar no intervalo de uma falha, e o servidor acabou de responder.
+	if a.channelOn.Store(on); on {
 		select {
 		case a.channelKickChan() <- struct{}{}:
 		default:
@@ -42,6 +43,19 @@ func (a *Agent) setChannel(on bool) {
 func (a *Agent) channelKickChan() chan struct{} {
 	a.channelOnce.Do(func() { a.channelKick = make(chan struct{}, 1) })
 	return a.channelKick
+}
+
+// channelPause espera d depois de uma falha, ou menos: um check-in que deu certo diz que a rede voltou.
+func (a *Agent) channelPause(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.channelKickChan():
+	case <-t.C:
+	}
+	return nil
 }
 
 // channelLoop mantém a espera aberta enquanto o canal estiver ligado.
@@ -70,7 +84,7 @@ func (a *Agent) channelLoop(ctx context.Context) {
 			a.Logger.Debug("canal em tempo real: espera falhou; nova tentativa", "error", err, "em", retry.String())
 			a.Route.Invalidate() // saiu da rede (ou voltou): o caminho é testado de novo
 			a.Route.Choose(ctx, a.baseURL())
-			if a.sleep(ctx, retry) != nil {
+			if a.channelPause(ctx, retry) != nil {
 				return
 			}
 			retry = min(2*retry, channelMaxRetry)
