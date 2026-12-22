@@ -22,7 +22,7 @@ import (
 // continua sem script nenhum.
 
 var machineTabs = []struct{ Key, Label string }{
-	{"resumo", "Resumo"}, {"diagnostico", "Diagnóstico"}, {"hardware", "Hardware"}, {"bios", "BIOS"}, {"desempenho", "Desempenho"}, {"software", "Software"},
+	{"resumo", "Resumo"}, {"diagnostico", "Diagnóstico"}, {"seguranca", "Segurança"}, {"hardware", "Hardware"}, {"bios", "BIOS"}, {"desempenho", "Desempenho"}, {"software", "Software"},
 	{"pendencias", "Pendências"}, {"tarefas", "Tarefas"}, {"terminal", "Terminal"},
 }
 

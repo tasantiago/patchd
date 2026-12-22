@@ -758,6 +758,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/pacotes-de-scripts.md](docs/pacotes-de-scripts.md) | Cadastro e execução de ZIPs e scripts avulsos, parâmetros, timeout e migração do ITOM. |
 | [docs/diagnostico.md](docs/diagnostico.md) | Diagnóstico da máquina para o atendimento: o que é lido, o que fazer, limites. |
 | [docs/correcoes-rapidas.md](docs/correcoes-rapidas.md) | Correções rápidas do atendimento: o catálogo, o que cada uma faz e as travas. |
+| [docs/seguranca-dispositivos.md](docs/seguranca-dispositivos.md) | Segurança dos dispositivos: cifra, firewall, antivírus, administradores e o que mais expõe um computador. |
 | [docs/shield.md](docs/shield.md) | Atende+ Shield — Missão 100%: pontuação, selo, gamificação, privacidade e operação. |
 | [docs/rotas.md](docs/rotas.md) | Inventário de rotas, quando presente na revisão utilizada. |
 | [Mapa do repositório](https://github.com/tasantiago/patchd/wiki/Mapa-do-repositorio) | Orientação para localizar entradas e implementações no código. |

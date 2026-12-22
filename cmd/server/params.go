@@ -19,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/notify"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/repocache"
 	"github.com/tasantiago/patchd/internal/settings"
@@ -390,6 +391,25 @@ func settingDefs(look config.Lookup) []settings.Def {
 		// PATCHD_OIDC_ADMIN_ROLE) é o garantido: não aparece como campo e é sempre admin.
 		// O Telegram (docs/telegram.md): o canal dos avisos e quais vão para ele. O token do robô
 		// não vem para a tela: fica no PATCHD_TELEGRAM_TOKEN_FILE (ou no .env).
+		// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
+		{Key: api.PostureAdminsKey, Group: "Segurança dos dispositivos", Label: "Administradores esperados", Kind: settings.Text,
+			Help:   `Quem pode estar no grupo local de administradores, separado por vírgula: grupos e contas (EXEMPLO\Suporte, administrador), com * no começo ou no fim. Quem não estiver aqui aparece como atenção, e o aviso sai quando um novo aparece. Vazio: toda conta de pessoa aparece.`,
+			Effect: "na hora", Check: func(v string) (string, error) {
+				l, err := posture.ParseAdmins(v)
+				return strings.Join(l, ", "), err
+			}},
+		{Key: api.PostureOffKey, Group: "Segurança dos dispositivos", Label: "Conferências que não contam", Kind: settings.Multi, Options: postureChoices,
+			Help:   "As marcadas somem da página, da aba da máquina, do CSV e dos avisos.",
+			Effect: "na hora", Check: func(v string) (string, error) {
+				l, err := posture.ParseOff(v)
+				return strings.Join(l, ","), err
+			}, Show: func(v string) string {
+				l := strings.Split(v, ",")
+				for i, k := range l {
+					l[i] = showChoice(postureChoices)(k)
+				}
+				return strings.Join(l, ", ")
+			}},
 		{Key: "PATCHD_TELEGRAM_CHAT", Group: "Telegram", Label: "Canal dos avisos",
 			Help:   "O canal (ou grupo) da equipe: o ID numérico, ex.: -1001234567890, ou o @nome público. O robô tem de ser administrador do canal. Vazio: só o robô de aprovação, sem avisos no canal.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
@@ -494,6 +514,14 @@ var smtpTLSChoices = []settings.Option{
 	{Value: notify.TLSStart, Label: "STARTTLS (porta 587)"}, {Value: notify.TLSWrap, Label: "TLS direto (porta 465)"},
 	{Value: notify.TLSNone, Label: "sem TLS (relay interno, sem usuário)"},
 }
+
+var postureChoices = func() []settings.Option {
+	var out []settings.Option
+	for _, c := range posture.Checks {
+		out = append(out, settings.Option{Value: c.ID, Label: c.Label})
+	}
+	return out
+}()
 
 var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},

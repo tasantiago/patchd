@@ -23,6 +23,8 @@ on:
       - 'internal/diag/**'
       - 'internal/diagnose/**'
       - 'internal/quickfix/**'
+      - 'internal/posture/**'
+      - 'internal/posturescan/**'
       - 'go.*'
       - '.github/workflows/scripts.yml'
   workflow_dispatch:
@@ -57,18 +59,18 @@ jobs:
             echo "PATCHD_FORMAT_FAILED=1" >> "$GITHUB_ENV"
             exit 1
           fi
-      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix
+      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan
       - name: Mostrar as coletas do agente neste sistema
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
-        run: go test -v -run 'DeVerdade$' ./internal/diag ./internal/quickfix
+        run: go test -v -run 'DeVerdade$' ./internal/diag ./internal/quickfix ./internal/posturescan
       - name: Testar servidor no Linux
         if: runner.os == 'Linux'
         run: go test -race -timeout 10m ./cmd/server
       - name: Testar chave das integrações nas demais plataformas
         if: runner.os != 'Linux'
         run: go test -race -run '^TestIntegrationKeygen' ./cmd/server
-      - run: go vet ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix
+      - run: go vet ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./cmd/server ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan
       - run: go build ./cmd/...
       - name: Exigir formatação
         shell: bash

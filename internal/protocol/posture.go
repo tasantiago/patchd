@@ -1,0 +1,127 @@
+package protocol
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Posture é a segurança de uma máquina (docs/seguranca-dispositivos.md): o que protege o
+// computador da pessoa além das atualizações (cifra do disco, firewall, antivírus, quem é
+// administrador, acesso remoto, protocolos velhos). Vai no estado do check-in; o servidor a
+// guarda à parte e anota cada mudança.
+//
+// Só fatos: o que é problema, e o quanto, é o servidor que diz (internal/posture). Um ponteiro
+// nil é "o agente não conseguiu saber, ou o sistema não tem". Nunca vai senha, hash ou chave:
+// da senha do logon automático vai só o fato de ela estar gravada.
+type Posture struct {
+	CollectedAt time.Time        `json:"collected_at"`
+	OS          string           `json:"os"`                // GOOS: windows, linux ou darwin
+	Volumes     []PostureVolume  `json:"volumes,omitempty"` // os discos internos
+	Firewall    *PostureFirewall `json:"firewall,omitempty"`
+	Antivirus   []PostureAV      `json:"antivirus,omitempty"`
+	AVKnown     bool             `json:"av_known,omitempty"` // o sistema informa os antivírus: a lista vazia é "nenhum"
+	Admins      []PostureAdmin   `json:"admins,omitempty"`   // o grupo local de administradores
+	AdminsKnown bool             `json:"admins_known,omitempty"`
+	RDP         *bool            `json:"rdp,omitempty"` // a Área de Trabalho Remota aceita conexões
+	NLA         *bool            `json:"nla,omitempty"` // e exige o login antes de abrir a sessão
+	SSH         *bool            `json:"ssh,omitempty"` // o servidor SSH atende
+	SSHRoot     *bool            `json:"ssh_root,omitempty"`
+	SSHPassword *bool            `json:"ssh_password,omitempty"`
+	AutoLogon   *bool            `json:"auto_logon,omitempty"`
+	// AutoLogonPassword: há uma senha gravada em texto no Registro (só o fato).
+	AutoLogonPassword *bool    `json:"auto_logon_password,omitempty"`
+	Guest             *bool    `json:"guest,omitempty"` // a conta convidado está ligada
+	NoPassword        []string `json:"no_password,omitempty"`
+	SMB1              *bool    `json:"smb1,omitempty"`
+	UAC               *bool    `json:"uac,omitempty"`
+	WDigest           *bool    `json:"wdigest,omitempty"`   // o Windows guarda a senha em texto na memória
+	LSA               *bool    `json:"lsa,omitempty"`       // o LSASS roda protegido
+	LAPS              *bool    `json:"laps,omitempty"`      // a senha do administrador local é gerida
+	LockSecs          *int     `json:"lock_secs,omitempty"` // política de bloqueio por inatividade (0: não há)
+	SIP               *bool    `json:"sip,omitempty"`       // macOS: proteção da integridade do sistema
+	Gatekeeper        *bool    `json:"gatekeeper,omitempty"`
+	MAC               string   `json:"mac,omitempty"` // Linux: "SELinux", "AppArmor" ou "nenhum"
+	Errors            []string `json:"errors,omitempty"`
+}
+
+// PostureVolume: um volume interno e a cifra dele.
+type PostureVolume struct {
+	Mount     string `json:"mount"`
+	System    bool   `json:"system,omitempty"`
+	Encrypted *bool  `json:"encrypted,omitempty"` // cifrado e com a proteção ligada
+	Detail    string `json:"detail,omitempty"`    // "BitLocker suspenso", "cifrando"
+}
+
+// PostureFirewall: o firewall do sistema. Off: os perfis desligados (Windows).
+type PostureFirewall struct {
+	Name    string   `json:"name,omitempty"`
+	Enabled *bool    `json:"enabled,omitempty"`
+	Off     []string `json:"off,omitempty"`
+}
+
+// PostureAV: um antivírus registrado no sistema.
+type PostureAV struct {
+	Name    string `json:"name"`
+	Active  *bool  `json:"active,omitempty"`   // a proteção em tempo real
+	Updated *bool  `json:"updated,omitempty"`  // as assinaturas
+	AgeDays *int   `json:"age_days,omitempty"` // a idade das assinaturas
+}
+
+// PostureAdmin: um membro do grupo local de administradores.
+type PostureAdmin struct {
+	Name     string `json:"name"`               // DOMINIO\nome (Windows) ou nome
+	Group    bool   `json:"group,omitempty"`    // um grupo, não uma conta
+	Builtin  bool   `json:"builtin,omitempty"`  // o administrador de fábrica (RID 500, root)
+	Disabled bool   `json:"disabled,omitempty"` // conta desligada
+	Local    bool   `json:"local,omitempty"`    // conta da própria máquina
+}
+
+// Limites da postura: o agente e o servidor cortam (Clip).
+const (
+	MaxPostureVolumes = 16
+	MaxPostureAV      = 8
+	MaxPostureAdmins  = 64
+	MaxPostureNames   = 32
+	maxPostureText    = 200
+)
+
+// Clip corta listas e textos nos limites, tira caracteres de controle e ordena o que não tem
+// ordem (para a mesma postura ser sempre igual).
+func (p Posture) Clip() Posture {
+	line := func(s string) string { return diagLine(s, maxPostureText) }
+	p.Volumes = append([]PostureVolume(nil), clipList(p.Volumes, MaxPostureVolumes)...)
+	for i := range p.Volumes {
+		p.Volumes[i].Mount, p.Volumes[i].Detail = line(p.Volumes[i].Mount), line(p.Volumes[i].Detail)
+	}
+	if p.Firewall != nil {
+		f := *p.Firewall
+		f.Name = line(f.Name)
+		f.Off = append([]string(nil), clipList(f.Off, MaxPostureNames)...)
+		for i := range f.Off {
+			f.Off[i] = line(f.Off[i])
+		}
+		p.Firewall = &f
+	}
+	p.Antivirus = append([]PostureAV(nil), clipList(p.Antivirus, MaxPostureAV)...)
+	for i := range p.Antivirus {
+		p.Antivirus[i].Name = line(p.Antivirus[i].Name)
+	}
+	slices.SortStableFunc(p.Antivirus, func(a, b PostureAV) int { return strings.Compare(a.Name, b.Name) })
+	p.Admins = append([]PostureAdmin(nil), clipList(p.Admins, MaxPostureAdmins)...)
+	for i := range p.Admins {
+		p.Admins[i].Name = line(p.Admins[i].Name)
+	}
+	slices.SortStableFunc(p.Admins, func(a, b PostureAdmin) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	p.NoPassword = append([]string(nil), clipList(p.NoPassword, MaxPostureNames)...)
+	for i := range p.NoPassword {
+		p.NoPassword[i] = line(p.NoPassword[i])
+	}
+	slices.Sort(p.NoPassword)
+	p.MAC = line(p.MAC)
+	p.Errors = append([]string(nil), clipList(p.Errors, MaxDiagErrors)...)
+	for i := range p.Errors {
+		p.Errors[i] = line(p.Errors[i])
+	}
+	return p
+}

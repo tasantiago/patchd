@@ -42,6 +42,9 @@ var panelGuides = []panelGuide{
 	{ID: "protecao", Title: "Entender os indicadores de proteção", Summary: "O Shield reúne critérios de proteção e a evolução dos locais.", Keywords: "shield selo pontuacao ranking protecao seguranca",
 		Steps: []string{"Confira a situação e os critérios que impedem o selo de proteção.", "Use os filtros por prédio e andar para investigar as pendências. Um dado desconhecido não deve ser interpretado como proteção confirmada.", "O percentual de computadores no selo e a posição no ranking são medidas diferentes. A pontuação depende das evidências recebidas, não apenas do sucesso de uma tarefa."},
 		Links: []guideLink{{"Ver proteção do ambiente", "/painel/shield"}}},
+	{ID: "dispositivos", Title: "Encontrar computadores desprotegidos", Summary: "Disco sem cifra, firewall desligado, antivírus parado, administrador a mais.", Keywords: "seguranca bitlocker firewall antivirus administrador local rdp smb postura",
+		Steps: []string{"Abra Proteção › Segurança dos dispositivos. A tabela diz, por conferência, quantos computadores estão expostos; clique no número para ver quais.", "Abra o computador: a aba Segurança mostra o risco e como corrigir cada item. Sem informação não quer dizer em ordem.", "Em Parâmetros, um administrador informa quem pode ser administrador local e quais conferências não valem para a instituição. O quadro das que pioraram mostra o que mudou na semana."},
+		Links: []guideLink{{"Ver segurança dos dispositivos", "/painel/seguranca"}}},
 	{ID: "alertas", Title: "Tratar um alerta de desempenho", Summary: "Investigue CPU, memória e disco antes de encerrar o alerta.", Keywords: "desempenho cpu memoria disco limpar reconhecer fechar",
 		Steps: []string{"Abra o alerta e consulte o período, o computador e os gráficos de desempenho.", "Reconhecer registra que a equipe tomou ciência; não resolve nem encerra o problema.", "Um administrador pode fechar manualmente ou solicitar a limpeza dos itens permitidos em um alerta de disco. Confira os itens; um problema persistente pode gerar outro alerta."},
 		Links: []guideLink{{"Ver alertas", "/painel/alertas"}}},
@@ -87,7 +90,7 @@ var panelGuides = []panelGuide{
 }
 
 func (b pageBase) PageGuide() *panelGuide {
-	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "alertas": "alertas", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
+	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "alertas": "alertas", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		id = "ferramentas"
 	}

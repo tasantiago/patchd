@@ -27,6 +27,7 @@ import (
 	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/perf"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/posturescan"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/quickfix"
 	"github.com/tasantiago/patchd/internal/release"
@@ -156,6 +157,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// servidor liga e desliga no check-in.
 	neighbors := vizinhos.New()
 	neighbors.Away = route.ViaRelay // fora da rede, a rede em volta não é da instituição
+	posture := posturescan.New()
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -179,6 +181,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		},
 		// Rede e discos (Aula 12.1): a mesma coleta do "-state".
 		State: func(ctx context.Context) protocol.MachineState {
+			secure := posture.Report(ctx) // docs/seguranca-dispositivos.md: com o prazo dela, e guardada por 4 h
 			ctx, cancel := context.WithTimeout(ctx, stateTimeout)
 			defer cancel()
 			s := hoststate.Collect(ctx)
@@ -190,7 +193,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.BIOSCopy = biosPW != nil                   // docs/bios-senha.md, seção 9: guarda a cópia no Registro
 			s.BIOSLegacy = biosPW != nil && biosLegacy() // seção 11: o marcador do .bat tem a senha em uso
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
-			s.Neighbors = neighbors.Report()             // docs/vizinhos.md: quem está em volta (nil: desligado)
+			s.Posture = secure
+			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
 			return s
 		},
 		DataDir:   opts.DataDir,

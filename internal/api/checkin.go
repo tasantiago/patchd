@@ -25,6 +25,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	// O contato, o canal, por onde a máquina falou (dentro da rede ou pelo relé, docs/rele.md),
 	// as capacidades, o estado (rede e discos, Aula 12.1) e a resposta ao "ligar pela rede"
 	// (Aula 22.2: o check-in depois do pacote é a resposta da máquina) vão numa ida ao banco.
+	secure := takePosture(req.State) // vai para a tabela dela, não para o estado
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
 		AgentVersion: req.AgentVersion, InventoryHash: req.InventoryHash, TLS: r.TLS != nil, Relay: viaRelay(r.Context()),
 		Capabilities: agentCaps(req.Capabilities), State: a.checkedState(r, id, req.State), Addr: remoteIP(r), At: a.now()})
@@ -33,6 +34,9 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	a.checkClock(r, id, req.SentAt)
+	if secure != nil {
+		a.savePosture(r.Context(), id, *secure)
+	}
 	// Tentar assim que fechar: o programa que adiou estes jobs fechou.
 	if n := len(req.Unblocked); n > 0 && n <= protocol.MaxUnblocked {
 		if k, err := a.store.MarkJobsUnblocked(r.Context(), id, req.Unblocked, a.now()); err != nil {
@@ -83,6 +87,16 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 		resp.Jobs = delivered
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// takePosture tira a segurança da máquina do estado (docs/seguranca-dispositivos.md).
+func takePosture(st *protocol.MachineState) *protocol.Posture {
+	if st == nil {
+		return nil
+	}
+	p := st.Posture
+	st.Posture = nil
+	return p
 }
 
 // checkedState: o estado (rede e discos, Aula 12.1) que o check-in grava. É dado de
