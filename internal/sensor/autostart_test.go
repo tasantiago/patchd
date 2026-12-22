@@ -32,6 +32,18 @@ func TestSeparaOComando(t *testing.T) {
 
 // O que chama a atenção, e o que não sai da máquina: os argumentos de programa comum e o que
 // parece senha.
+// O interpretador sem extensão não engole os argumentos: a senha deles continua coberta.
+func TestInterpretadorSemExtensao(t *testing.T) {
+	for cmd, args := range map[string]string{`cscript -senha segredo a.vbs`: `-senha segredo a.vbs`, `powershell -File C:\x\a.ps1`: `-File C:\x\a.ps1`, `C:\Windows\System32\cmd /c a.exe`: `/c a.exe`} {
+		if _, g := splitCommand(cmd); g != args {
+			t.Errorf("%q: %q", cmd, g)
+		}
+	}
+	if it, _ := autoItem(AutoEntry{Name: "x", Command: `cscript -senha segredo a.vbs`}); strings.Contains(it.Where, "segredo") {
+		t.Errorf("%+v", it)
+	}
+}
+
 func TestItemDeInicio(t *testing.T) {
 	for _, c := range []struct {
 		nome    string

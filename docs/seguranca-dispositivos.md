@@ -22,6 +22,7 @@ o risco e como fechar.
 | Antivírus | Central de Segurança e Defender | — | — | grave |
 | Assinaturas do antivírus | assinaturas de até 7 dias | — | — | atenção |
 | Administradores locais | grupo Administradores | sudo, wheel, UID 0 | grupo admin | atenção |
+| Início suspeito | registro, pasta Inicializar, tarefas, Winlogon | cron, systemd, autostart | launchd | atenção |
 | Contas sem senha | — | `/etc/shadow` | — | grave |
 | Logon automático | Winlogon, e se a senha está gravada em texto | GDM, LightDM, SDDM | tela de login | grave |
 | Conta convidado | sim | — | sim | atenção |
@@ -35,6 +36,14 @@ o risco e como fechar.
 | Bloqueio por inatividade | política da máquina, até 15 min | — | — | atenção |
 
 A aba mostra ainda, sem contar como problema: LAPS, LSASS protegido, RDP e SSH ligados.
+
+**Início suspeito** é um programa que volta sozinho depois do reinício e que: roda de uma pasta
+temporária, de downloads ou pública; chama o PowerShell, o `cmd`, o `mshta` e parecidos com um comando
+escondido em base64, para baixar e rodar, ou com um arquivo de pasta temporária; ou troca o que o Windows
+abre ao entrar. No cron, só o que baixa e entrega ao shell ou vem em base64. O agente olha a cada 4
+horas, só lê, e cobre as senhas dos argumentos. A lista inteira do que inicia sozinho, com o que é
+normal, está em [Investigar](investigar.md). Agente anterior a esta versão não mostra a conferência.
+É um indício, não um antivírus: um golpe com nome e pasta comuns passa.
 
 **"Sem informação" não é "em ordem".** O que o agente não conseguiu ler aparece assim, e não soma.
 
@@ -52,6 +61,8 @@ Em **Configuração › Parâmetros › Segurança dos dispositivos**:
   exemplo `EXEMPLO\Suporte, EXEMPLO\Domain Admins, administrador`, com `*` no começo ou no fim. Um
   nome sem a barra vale para qualquer domínio. Sem a lista, toda conta de pessoa aparece como
   atenção (grupos e a conta de fábrica, não).
+- **Inícios esperados** (`PATCHD_SEGURANCA_INICIO`): os itens suspeitos que são da instituição (um script
+  de logon, a tarefa do inventário), pelo nome ou pelo que rodam, com `*` no começo ou no fim.
 - **Conferências que não contam** (`PATCHD_SEGURANCA_IGNORAR`): o que a instituição decidiu não
   exigir some da página, da aba, do CSV e dos avisos.
 
@@ -61,7 +72,7 @@ As regras são do servidor: mudam na hora, para todas as máquinas, sem atualiza
 
 Com **computadores menos protegidos** marcado (Parâmetros › Telegram › Avisos no canal, já no
 padrão; e Notificações, no e-mail, fora do padrão), sai um aviso em até 5 minutos quando a
-proteção de um computador cai ou aparece um administrador novo. Vão juntos por conferência: uma
+proteção de um computador cai, aparece um administrador novo ou um início suspeito novo. Vão juntos por conferência: uma
 política que desliga o firewall do parque sai em uma linha, não em mil.
 
 ## No Shield

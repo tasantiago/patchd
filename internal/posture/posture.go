@@ -71,6 +71,7 @@ const (
 	Integrity   = "integridade"
 	Boot        = "boot-seguro"
 	Lock        = "bloqueio-de-tela"
+	Startup     = "inicio-suspeito"
 )
 
 var all = []string{"windows", "linux", "darwin"}
@@ -82,6 +83,7 @@ var Checks = []Check{
 	{Antivirus, "Antivírus", "Um arquivo malicioso roda sem que nada o pare.", "Confira o antivírus da instituição; se ele saiu, reinstale ou ligue o Microsoft Defender.", []string{"windows"}},
 	{Signatures, "Assinaturas do antivírus", "Um antivírus com assinaturas velhas não conhece os ataques novos.", "Confira se a máquina alcança o servidor de assinaturas e peça a atualização.", []string{"windows"}},
 	{Admins, "Administradores locais", "Com conta de administrador, um clique errado instala qualquer coisa, inclusive o que rouba senha.", "Tire a conta do grupo Administradores (no Linux, sudo ou wheel); use uma conta separada para administrar.", all},
+	{Startup, "Início suspeito", "Um programa que volta sozinho depois do reinício, de uma pasta temporária ou por um comando escondido, é como um golpe costuma ficar no computador.", "Se ninguém da TI pôs, tire o computador da rede e passe o antivírus antes de apagar o item. Se é da instituição, ponha o nome em Inícios esperados (Parâmetros).", all},
 	{NoPassword, "Contas sem senha", "Qualquer pessoa na frente do computador entra nessas contas.", "Defina uma senha ou bloqueie a conta.", []string{"linux"}},
 	{AutoLogon, "Logon automático", "O computador liga já aberto; no Windows, a senha pode ficar gravada em texto no Registro.", "Desligue o logon automático e troque a senha da conta usada nele.", all},
 	{Guest, "Conta convidado", "Dá acesso sem senha e sem dizer quem foi.", "Desligue a conta convidado.", []string{"windows", "darwin"}},
@@ -106,8 +108,9 @@ func ByID(id string) (Check, bool) {
 
 // Policy: as escolhas da instituição (Configuração › Parâmetros › Segurança dos dispositivos).
 type Policy struct {
-	Off    []string // conferências que não contam
-	Admins []string // quem pode estar no grupo de administradores; aceita * no fim ou no começo
+	Off     []string // conferências que não contam
+	Admins  []string // quem pode estar no grupo de administradores; aceita * no fim ou no começo
+	Startup []string // itens de inicialização que são da instituição; aceita *
 }
 
 // ParseOff lê a lista de conferências desligadas; nome desconhecido é erro.
@@ -127,13 +130,20 @@ func ParseOff(v string) ([]string, error) {
 
 // ParseAdmins lê a lista dos administradores esperados.
 func ParseAdmins(v string) ([]string, error) {
+	return parseNames(v, "%q aceitaria qualquer administrador")
+}
+
+// ParseStartup lê a lista dos itens de inicialização da instituição.
+func ParseStartup(v string) ([]string, error) { return parseNames(v, "%q aceitaria qualquer item") }
+
+func parseNames(v, wide string) ([]string, error) {
 	var out []string
 	for _, a := range split(v) {
 		switch {
 		case len(a) > 200:
 			return nil, fmt.Errorf("nome longo demais: %.40s…", a)
 		case strings.Trim(a, "*") == "":
-			return nil, fmt.Errorf("%q aceitaria qualquer administrador", a)
+			return nil, fmt.Errorf(wide, a)
 		case strings.ContainsAny(a, "?[]"):
 			return nil, fmt.Errorf("%q: só o * vale como curinga", a)
 		}
@@ -199,7 +209,7 @@ type Result struct {
 	Check  Check
 	Level  Level
 	Detail string
-	Names  []string // os administradores fora do esperado (só em Admins)
+	Names  []string // os administradores fora do esperado (Admins) ou os itens suspeitos (Startup)
 }
 
 // Evaluate faz as conferências que servem ao sistema da máquina, fora as desligadas.
@@ -216,6 +226,11 @@ func Evaluate(p protocol.Posture, m Machine, pol Policy) []Result {
 		r := Result{Check: c, Level: level, Detail: detail}
 		if c.ID == Admins && level == Warn {
 			r.Names = Unexpected(p, pol)
+		}
+		if c.ID == Startup && level == Warn {
+			for _, x := range SuspectStartup(p, pol) {
+				r.Names = append(r.Names, StartupName(x))
+			}
 		}
 		out = append(out, r)
 	}
@@ -319,6 +334,15 @@ func judge(id string, p protocol.Posture, m Machine, pol Policy) (Level, string)
 		return level, detail
 	case Admins:
 		return judgeAdmins(p, pol)
+	case Startup:
+		if !p.StartupKnown {
+			return NA, "" // agente anterior: não conta como falta de informação
+		}
+		list := SuspectStartup(p, pol)
+		if len(list) == 0 {
+			return OK, "nada fora do comum"
+		}
+		return Warn, joinSome(startupTexts(list), 3)
 	case NoPassword:
 		if !p.AdminsKnown {
 			return Unknown, ""
@@ -437,6 +461,42 @@ func Unexpected(p protocol.Posture, pol Policy) []string {
 	return out
 }
 
+// SuspectStartup: os itens suspeitos fora da lista da instituição. O nome da lista vale para o nome
+// do item ou para o que ele roda.
+func SuspectStartup(p protocol.Posture, pol Policy) []protocol.PostureStartup {
+	var out []protocol.PostureStartup
+	for _, x := range p.Startup {
+		if !slices.ContainsFunc(pol.Startup, func(a string) bool {
+			a = strings.ToLower(a)
+			return match(a, strings.ToLower(x.Name)) || match(a, strings.ToLower(x.Where))
+		}) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func startupTexts(list []protocol.PostureStartup) []string {
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = StartupName(x) + ": " + x.Why
+	}
+	return out
+}
+
+// StartupWhy: os itens com esses nomes (StartupName) e o motivo de cada um.
+func StartupWhy(p protocol.Posture, names []string) []string {
+	return startupTexts(slices.DeleteFunc(slices.Clone(p.Startup), func(x protocol.PostureStartup) bool { return !slices.Contains(names, StartupName(x)) }))
+}
+
+// StartupName identifica o item: dois com o mesmo nome em lugares diferentes são dois.
+func StartupName(x protocol.PostureStartup) string {
+	if x.Source == "" {
+		return x.Name
+	}
+	return x.Name + " (" + x.Source + ")"
+}
+
 func judgeAdmins(p protocol.Posture, pol Policy) (Level, string) {
 	if !p.AdminsKnown {
 		return Unknown, ""
@@ -494,7 +554,7 @@ type Change struct {
 	Check    string
 	From, To Level
 	Detail   string   // o de agora
-	Added    []string // administradores que entraram
+	Added    []string // administradores ou itens de inicialização que entraram
 }
 
 // Worse: a mudança piorou: um problema que não havia, um que ficou mais grave, ou um

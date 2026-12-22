@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -46,7 +47,20 @@ type Posture struct {
 	SIP               *bool    `json:"sip,omitempty"`       // macOS: proteção da integridade do sistema
 	Gatekeeper        *bool    `json:"gatekeeper,omitempty"`
 	MAC               string   `json:"mac,omitempty"` // Linux: "SELinux", "AppArmor" ou "nenhum"
-	Errors            []string `json:"errors,omitempty"`
+	// Startup: o que inicia sozinho e parece um golpe (só os suspeitos). StartupKnown: o agente
+	// olhou; ausente, é anterior ou não conseguiu ler.
+	Startup      []PostureStartup `json:"startup,omitempty"`
+	StartupKnown bool             `json:"startup_known,omitempty"`
+	Errors       []string         `json:"errors,omitempty"`
+}
+
+// PostureStartup: um item de inicialização suspeito. Where: o que roda, sem senhas.
+type PostureStartup struct {
+	Name   string `json:"name"`
+	Source string `json:"source,omitempty"` // "Registro (Run)", "Tarefa agendada"...
+	User   string `json:"user,omitempty"`   // vazio: vale para todos
+	Where  string `json:"where,omitempty"`
+	Why    string `json:"why,omitempty"`
 }
 
 // PostureVolume: um volume interno e a cifra dele.
@@ -87,6 +101,7 @@ const (
 	MaxPostureAV      = 8
 	MaxPostureAdmins  = 64
 	MaxPostureNames   = 32
+	MaxPostureStartup = 20
 	maxPostureText    = 200
 )
 
@@ -122,6 +137,14 @@ func (p Posture) Clip() Posture {
 		p.NoPassword[i] = line(p.NoPassword[i])
 	}
 	slices.Sort(p.NoPassword)
+	p.Startup = append([]PostureStartup(nil), p.Startup...)
+	for i, x := range p.Startup {
+		p.Startup[i] = PostureStartup{Name: line(x.Name), Source: line(x.Source), User: line(x.User), Where: line(x.Where), Why: line(x.Why)}
+	}
+	slices.SortStableFunc(p.Startup, func(a, b PostureStartup) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Source, b.Source), strings.Compare(a.User, b.User), strings.Compare(a.Where, b.Where))
+	})
+	p.Startup = clipList(p.Startup, MaxPostureStartup)
 	p.MAC = line(p.MAC)
 	p.Errors = append([]string(nil), clipList(p.Errors, MaxDiagErrors)...)
 	for i := range p.Errors {

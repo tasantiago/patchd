@@ -332,4 +332,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E19 | Robô mais direto: código errado não perde a ação, menos um toque para responder, /cancelar que diz o que cancelou, lista de máquinas com a pessoa | **feito** |
 | E20 | A queda em massa no painel, para quem atende sem Telegram; muitas quedas numa mensagem só, com o botão de avisar quem usa (docs/quedas.md) | **feito** |
 | E21 | "Já resolvido assim": como pedidos parecidos foram resolvidos, no painel e no robô; e os computadores que mais pedem ajuda (docs/pedir-ajuda.md) | **feito** |
+| E22 | Início suspeito: o agente vigia o que volta sozinho depois do reinício, e o canal avisa quando aparece um item novo com cara de golpe (docs/seguranca-dispositivos.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |
