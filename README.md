@@ -775,6 +775,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/linha-do-tempo.md](docs/linha-do-tempo.md) | A linha do tempo da máquina (o que mudou) e as anotações da equipe. |
 | [docs/pedir-ajuda.md](docs/pedir-ajuda.md) | O pedido de ajuda pela Central, a fila do atendimento (N1 e N2) e o robô. |
 | [docs/programas-nao-autorizados.md](docs/programas-nao-autorizados.md) | A lista de programas que a instituição não quer, quem tem, avisos, exceções e remoção. |
+| [docs/comparar.md](docs/comparar.md) | "No do colega funciona": o que há de diferente entre dois computadores. |
 | [docs/lentidao.md](docs/lentidao.md) | Lentidão e quedas: quanto cada computador demora para ligar, o que atrasa, e os programas que fecham sozinhos. |
 | [docs/diagnostico.md](docs/diagnostico.md) | Diagnóstico da máquina para o atendimento: o que é lido, o que fazer, limites. |
 | [docs/correcoes-rapidas.md](docs/correcoes-rapidas.md) | Correções rápidas do atendimento: o catálogo, o que cada uma faz e as travas. |
