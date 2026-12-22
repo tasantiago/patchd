@@ -61,6 +61,10 @@ func splitCommand(cmd string) (exe, args string) {
 		}
 		return strings.Trim(cmd, `"`), ""
 	}
+	// Um interpretador conhecido na frente: o resto é argumento, mesmo que termine em .ps1 ou .exe.
+	if first, rest, ok := strings.Cut(cmd, " "); ok && slices.Contains(interpreters, strings.TrimSuffix(strings.ToLower(baseName(first)), ".exe")) {
+		return first, strings.TrimSpace(rest)
+	}
 	// Sem aspas e com espaço no caminho: vai até a extensão.
 	low := strings.ToLower(cmd)
 	for _, ext := range []string{".exe", ".com", ".bat", ".cmd", ".scr", ".vbs", ".js", ".ps1"} {

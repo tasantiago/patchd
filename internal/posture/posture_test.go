@@ -211,3 +211,56 @@ func FuzzPolitica(f *testing.F) {
 		Policy{Admins: l}.Allowed(nome)
 	})
 }
+
+// O início suspeito: agente anterior não conta; a lista da instituição tira pelo nome ou pelo que
+// roda; o novo é o que entrou, mesmo com outro já lá.
+func TestInicioSuspeitoNaPostura(t *testing.T) {
+	acha := func(p protocol.Posture, pol Policy) (Result, bool) {
+		for _, r := range Evaluate(p, Machine{OS: "windows"}, pol) {
+			if r.Check.ID == Startup {
+				return r, true
+			}
+		}
+		return Result{}, false
+	}
+	p := protocol.Posture{OS: "windows"}
+	if _, ok := acha(p, Policy{}); ok {
+		t.Error("agente anterior: a conferência não aparece")
+	}
+	p.StartupKnown = true
+	if r, _ := acha(p, Policy{}); r.Level != OK {
+		t.Errorf("%+v", r)
+	}
+	antes, _ := acha(p, Policy{})
+	p.Startup = []protocol.PostureStartup{{Name: "Logon", Source: "Registro (Run)", Where: `powershell -enc AAA \\srv.exemplo.local\x`, Why: "comando escondido"}}
+	r1, _ := acha(p, Policy{})
+	if r1.Level != Warn || r1.Detail != "Logon (Registro (Run)): comando escondido" || len(r1.Names) != 1 {
+		t.Fatalf("%+v", r1)
+	}
+	p.Startup = append(p.Startup, protocol.PostureStartup{Name: "Logon", Source: "Tarefa agendada", Why: "baixar e rodar"})
+	r2, _ := acha(p, Policy{})
+	_, k := Update(nil, []Result{antes})
+	c, k := Update(k, []Result{r1})
+	if len(c) != 1 || !c[0].Worse() {
+		t.Fatalf("%+v", c)
+	}
+	c, _ = Update(k, []Result{r2})
+	if len(c) != 1 || !c[0].Worse() || len(c[0].Added) != 1 || c[0].Added[0] != "Logon (Tarefa agendada)" {
+		t.Fatalf("o segundo item também é novidade: %+v", c)
+	}
+	if w := StartupWhy(p, c[0].Added); len(w) != 1 || w[0] != "Logon (Tarefa agendada): baixar e rodar" {
+		t.Error(w)
+	}
+	for _, lista := range []string{"logon", `*srv.exemplo.local*, Logon`} {
+		l, err := ParseStartup(lista)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := acha(p, Policy{Startup: l}); r.Level != OK {
+			t.Errorf("%q: %+v", lista, r)
+		}
+	}
+	if _, err := ParseStartup("a, **"); err == nil {
+		t.Error("um curinga sozinho esconderia tudo")
+	}
+}

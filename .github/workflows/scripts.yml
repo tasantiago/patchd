@@ -71,7 +71,7 @@ jobs:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: go test -v -run 'DeVerdade$' ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor
       - name: Testar o que inicia sozinho neste sistema
-        run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia' ./internal/sensor
+        run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia|Suspeit|Interpretador' ./internal/sensor
       - name: Testar servidor no Linux
         if: runner.os == 'Linux'
         run: go test -race -timeout 10m ./cmd/server
