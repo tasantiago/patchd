@@ -215,6 +215,9 @@ type Store interface {
 	// As iscas contra sequestro de arquivos (baits.go).
 	SaveBaitHits(ctx context.Context, machineID string, hits []protocol.BaitHit, at time.Time) (int, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
+	CreateTempAdmin(ctx context.Context, t store.TempAdmin) (int64, error) // docs/admin-temporario.md
+	TempAdmins(ctx context.Context, f store.TempAdminFilter) ([]store.TempAdmin, error)
+	UpdateTempAdmin(ctx context.Context, t store.TempAdmin, was string) (bool, error)
 	SaveExperience(ctx context.Context, m store.MachineExperience) error // docs/lentidao.md
 	Experiences(ctx context.Context, since time.Time) ([]store.MachineExperience, error)
 	// Pedidos de ajuda (helpdesk.go).
@@ -530,13 +533,15 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                              // docs/comparar.md
-	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                 // docs/lentidao.md
-	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                             // docs/seguranca-dispositivos.md
-	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                     // docs/desaparecidos.md
-	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                    // idem
-	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))   // idem
-	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction))) // idem
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo", a.sameOrigin(a.adminAction(a.tempAdminGiveAction)))           // docs/admin-temporario.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo/{n}/tirar", a.sameOrigin(a.adminAction(a.tempAdminStopAction))) // idem
+	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                     // docs/comparar.md
+	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                        // docs/lentidao.md
+	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                    // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
+	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
+	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
+	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))        // idem
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))

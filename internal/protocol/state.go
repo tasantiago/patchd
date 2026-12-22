@@ -72,6 +72,9 @@ type MachineState struct {
 	// Experience (diag.go, docs/lentidao.md): a demora para ligar e os programas que fecham sozinhos. O
 	// servidor a guarda à parte. Ausente: ainda não lida (ou o agente é anterior).
 	Experience *Experience `json:"experience,omitempty"`
+	// TempAdmins (tempadmin.go, docs/admin-temporario.md): quem é administrador por tempo limitado agora. O
+	// servidor o guarda à parte. Ausente: ninguém (ou o agente é anterior).
+	TempAdmins []TempAdmin `json:"temp_admins,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

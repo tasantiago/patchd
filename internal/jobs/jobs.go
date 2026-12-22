@@ -45,7 +45,7 @@ func KnownType(t string) bool {
 		t == TypeBIOSPassword || t == TypeScript || t == TypeBIOSSettings || t == TypeWakeOnLAN || t == TypeQuery ||
 		t == TypeCleanup || t == TypeShutdown || t == TypeCommand || t == TypeUninstall || t == TypeScreen || t == TypeNeighbors ||
 		t == TypeTerminalAsk || t == TypeDiagnose || t == TypeQuickFix || t == TypeMessage ||
-		t == TypeIsolate || t == TypeLocalAdmin
+		t == TypeIsolate || t == TypeLocalAdmin || t == TypeTempAdmin
 }
 
 // Estados (RF-25). Vida de um job: pendente → entregue → concluido | falhou | rejeitado |
@@ -246,6 +246,9 @@ func checkParams(j Job) error {
 		return err
 	case TypeLocalAdmin:
 		_, err := ParseLocalAdminParams(j.Params)
+		return err
+	case TypeTempAdmin:
+		_, err := ParseTempAdminParams(j.Params)
 		return err
 	case TypeTerminalAsk:
 		_, err := ParseTerminalAskParams(j.Params)

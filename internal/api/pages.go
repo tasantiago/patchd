@@ -539,6 +539,14 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Security.Refresh = v.Security.Refresh || waiting
+		if v.Security.TempAdmin, waiting, err = a.tempAdminTab(ctx, id, v.Admin); err != nil {
+			a.internalError(w, r, "ler o administrador por tempo limitado", err)
+			return
+		}
+		v.Security.Refresh = v.Security.Refresh || waiting
+		if e := r.URL.Query().Get("admin-tempo-erro"); e != "" {
+			v.Security.TempAdmin.Error = shortError(e, 250)
+		}
 		if e := r.URL.Query().Get("admin-local-erro"); e != "" {
 			v.Security.LocalAdmin.Error = shortError(e, 250)
 		}

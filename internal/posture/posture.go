@@ -460,7 +460,7 @@ func judgeEncryption(p protocol.Posture, m Machine) (Level, string) {
 func Unexpected(p protocol.Posture, pol Policy) []string {
 	var out []string
 	for _, a := range p.Admins {
-		if a.Disabled || pol.Allowed(a.Name) || a.Builtin {
+		if a.Disabled || a.Temp || pol.Allowed(a.Name) || a.Builtin {
 			continue
 		}
 		if len(pol.Admins) == 0 && a.Group {

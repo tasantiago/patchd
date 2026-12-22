@@ -84,6 +84,8 @@ func typeLabel(t string) string {
 		return "correção rápida"
 	case jobs.TypeLocalAdmin:
 		return "trocar a senha do administrador local"
+	case jobs.TypeTempAdmin:
+		return "administrador por tempo limitado"
 	case jobs.TypeIsolate:
 		return "isolar da rede, ou devolver"
 	case "acesso_remoto": // o tipo do RustDesk, que saiu do patchd: só os jobs antigos do histórico

@@ -38,6 +38,7 @@ import (
 	"github.com/tasantiago/patchd/internal/scriptexec"
 	"github.com/tasantiago/patchd/internal/sensor"
 	"github.com/tasantiago/patchd/internal/shortcuts"
+	"github.com/tasantiago/patchd/internal/tempadmin"
 	"github.com/tasantiago/patchd/internal/vizinhos"
 	"github.com/tasantiago/patchd/internal/wol"
 )
@@ -164,6 +165,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	iscas := bait.New(opts.DataDir)
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
+	var temps *tempadmin.Keeper // docs/admin-temporario.md: nil fora do Windows
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -199,7 +201,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.BIOSCopy = biosPW != nil                   // docs/bios-senha.md, seção 9: guarda a cópia no Registro
 			s.BIOSLegacy = biosPW != nil && biosLegacy() // seção 11: o marcador do .bat tem a senha em uso
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
-			s.Posture = secure
+			s.TempAdmins = temps.Report()
+			s.Posture = markTemps(secure, s.TempAdmins)
 			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
 			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
 			s.Baits = iscas.Report()         // docs/isca.md
@@ -274,6 +277,16 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if run := newLocalAdmin(boxPriv); run != nil {
 		ag.LocalAdmin = run
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLocalAdmin)
+	}
+	// O administrador por tempo limitado (docs/admin-temporario.md): o prazo é conferido desde a partida.
+	if temps = tempadmin.New(opts.DataDir, logger.Warn); temps != nil {
+		temps.Changed = func() {
+			posture.Refresh()
+			ag.TempAdminChanged()
+		}
+		ag.TempAdmin = temps.Do
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityTempAdmin)
+		go temps.Run(ctx)
 	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
 	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged

@@ -353,8 +353,9 @@ type posturePageView struct {
 	Total      int
 	Known      int
 	Trend      *postureTrend
-	Isolated   []isolatedRow // docs/isolar.md
-	Baits      []baitRow     // docs/isca.md
+	Isolated   []isolatedRow  // docs/isolar.md
+	Baits      []baitRow      // docs/isca.md
+	Temps      []tempAdminRow // docs/admin-temporario.md
 }
 
 // posturePage: GET /painel/seguranca.
@@ -397,6 +398,10 @@ func (a *api) posturePage(w http.ResponseWriter, r *http.Request) {
 	v.Total = len(all)
 	if v.Baits, err = a.baitRows(r.Context(), "", names); err != nil {
 		a.internalError(w, r, "ler as iscas mexidas", err)
+		return
+	}
+	if v.Temps, err = a.tempAdminsNow(r.Context(), names); err != nil {
+		a.internalError(w, r, "ler os administradores por tempo limitado", err)
 		return
 	}
 	if v.Isolated, err = a.isolatedNow(r.Context(), names); err != nil {
@@ -583,6 +588,7 @@ type postureTab struct {
 	Isolation  isolationView  // docs/isolar.md
 	Baits      []baitRow      // docs/isca.md
 	LocalAdmin localAdminView // docs/admin-local.md
+	TempAdmin  tempAdminView  // docs/admin-temporario.md
 	Asks       []sensorOption // perguntas para investigar esta máquina (só o admin)
 }
 
@@ -787,7 +793,7 @@ func init() {
 	template.Must(pages.New("seguranca-dispositivos").Parse(`{{template "topo" .}}
 <h1>{{.Title}}</h1>
 <p class="muted">O que protege o computador de cada pessoa além das atualizações: disco cifrado, firewall, antivírus, quem é administrador, acesso remoto. O agente lê e o patchd julga; não muda o compliance nem o Shield.</p>
-{{template "iscas" .Baits}}{{template "isolados" .Isolated}}
+{{template "iscas" .Baits}}{{template "isolados" .Isolated}}{{template "admins-agora" .Temps}}
 {{if .Known}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}
 <li><span class="kpi"><span class="kpi-rot">Ainda sem informação</span><span class="kpi-val {{if .NoAgent}}v-cinza{{else}}v-zero{{end}}">{{.NoAgent}}</span><span class="kpi-sub">de {{.Total}}: atualize o agente</span></span></li></ul>
 {{with .Trend}}<div class="card" id="evolucao"><div class="card-cab"><h2>{{.Chart.Title}}</h2><span class="muted">{{.Text}}</span></div>{{with .Chart}}<svg class="lc" viewBox="0 0 600 170" role="img" aria-label="{{.Aria}}">{{template "lc-eixos" .}}{{range .Series}}<path class="lc-linha {{.Class}}" d="{{.Path}}"/>{{end}}</svg><p class="lc-legenda">{{range .Series}}<span class="{{.Class}}">{{.Name}}: <strong>{{.Last}}</strong></span>{{end}}</p>{{end}}</div>{{end}}
@@ -823,6 +829,7 @@ func init() {
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+{{template "admin-tempo" .TempAdmin}}
 {{template "admin-local" .LocalAdmin}}
 {{if .Asks}}<div class="card" id="investigar"><div class="card-cab"><h2>Investigar</h2><span class="muted">o agente só lê; a resposta abre em Perguntas ao parque</span></div><ul class="correcoes">{{range .Asks}}<li><form method="post" action="/painel/perguntas"><input type="hidden" name="sensor" value="{{.Value}}"><input type="hidden" name="arg" value=""><input type="hidden" name="alvo" value="maquina:{{$.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}</span></li>{{end}}</ul></div>{{end}}
 {{if .Good}}<div class="card"><div class="card-cab"><h2>Em ordem</h2></div><ul class="achados bons">{{range .Good}}<li class="ok"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}

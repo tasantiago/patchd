@@ -161,6 +161,9 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	if err := mergeLocalAdmin(ctx, tx, source, target, at); err != nil {
 		return err
 	}
+	if err := mergeTempAdmins(ctx, tx, source, target, at); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, "UPDATE machine_merges SET target_id=$2 WHERE target_id=$1", source, target); err != nil {
 		return err
 	}
@@ -252,6 +255,7 @@ func (m *Memory) MergeMachines(ctx context.Context, source, target, reason strin
 	m.mergeIsolations(source, target, e.At)
 	m.mergeBaits(source, target)
 	m.mergeLocalAdmin(source, target, e.At)
+	m.mergeTempAdmins(source, target, e.At)
 	for i := range m.help.tickets {
 		if m.help.tickets[i].MachineID == source {
 			m.help.tickets[i].MachineID = target

@@ -545,6 +545,7 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"cli.user.factor-reset":   "segundo fator de uma conta removido (terminal)",
 	"tela.abrir":              "tela remota pedida (ver ou controlar a tela de uma máquina)",
 	"admin_local.revelar":     "senha do administrador local de um computador revelada",
+	"admin_tempo.dar":         "uma pessoa ficou administradora do computador dela, por tempo limitado",
 	"bios.senha.revelar":      "senha da BIOS revelada",
 	"bios.senha.padrao":       "senha padrão da BIOS definida",
 	"terminal.abrir":          "terminal do administrador aberto",

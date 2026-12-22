@@ -627,6 +627,7 @@ type helpTicketView struct {
 	Guides            []ticketGuide   // os guias que combinam com o pedido
 	Photos            []helpPhotoRow  // as fotos da tela que a pessoa mandou
 	Back              callbackView    // o retorno combinado
+	TempAdmin         tempAdminView   // docs/admin-temporario.md
 }
 
 type helpActionView struct {
@@ -829,6 +830,13 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Back = a.callbackViewOf(t)
+	if v.TempAdmin, err = a.tempAdminFor(ctx, t, v.Admin); err != nil {
+		a.internalError(w, r, "ler o administrador por tempo limitado", err)
+		return
+	}
+	if e := r.URL.Query().Get("admin-tempo-erro"); e != "" {
+		v.TempAdmin.Error = shortError(e, 250)
+	}
 	if len(v.Actions) > 0 {
 		if v.Canned, _, err = a.helpCanned(ctx); err != nil {
 			a.internalError(w, r, "ler as respostas prontas", err)
@@ -946,6 +954,7 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Guides}}<div class="card" id="guias"><div class="card-cab"><h2>Guias que combinam</h2><a href="/painel/atendimento/guias">todos</a></div><ul class="guias">{{range .Guides}}<li><details><summary><b>{{.Title}}</b>{{if $.Actions}} · <a href="{{.Use}}">indicar à pessoa</a>{{end}}</summary><p class="help-texto">{{.Text}}</p></details></li>{{end}}</ul></div>{{end}}
 {{if .Lessons}}<div class="card" id="ja-resolvido"><div class="card-cab"><h2>Já resolvido assim</h2><span class="muted">pedidos parecidos, do último ano</span></div>
 <ul class="achados">{{range .Lessons}}<li class="ok"><b>{{.Fix}}</b>{{if gt .Times 1}} <span class="cont">{{.Times}} vezes</span>{{end}}<span class="faz">{{if .Same}}neste computador · {{end}}<a href="{{.Href}}">nº {{.ID}}</a>, {{.When}}{{if .By}}, {{.By}}{{end}}{{if $.Actions}} · <a href="{{.Use}}">usar este texto</a>{{end}}</span></li>{{end}}</ul></div>{{end}}
+{{template "admin-tempo" .TempAdmin}}
 {{if or .Diag .DiagWait}}<div class="card"><div class="card-cab"><h2>Diagnóstico do computador</h2>{{if .T.MachineHref}}<a href="{{.T.MachineHref}}?aba=diagnostico">abrir</a>{{end}}</div>
 {{if .Diag}}<p class="diag-topo"><span class="diag-resumo nivel-{{.DiagLevel}}">{{.Diag}}</span></p>{{if .DiagTop}}<ul class="achados">{{range .DiagTop}}<li class="{{.Level}}"><b>{{.Title}}</b>{{if .Detail}}: {{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul>{{end}}
 {{else}}<p class="muted">Pedido junto com a ajuda; a máquina responde no próximo contato. {{if .Refresh}}Esta página se atualiza sozinha.{{else}}<a href="/painel/atendimento/{{.T.ID}}">Atualizar a página</a>{{end}}</p>{{end}}</div>{{end}}

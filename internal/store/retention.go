@@ -126,6 +126,10 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 			return res, err
 		}
 		res.Help += notes
+		if err := exec(&notes, "administradores por tempo limitado", `DELETE FROM temp_admins WHERE ended_at < $1`, jobs); err != nil {
+			return res, err
+		}
+		res.Help += notes
 		if err := exec(&notes, "iscas mexidas", `DELETE FROM bait_hits WHERE received_at < $1`, jobs); err != nil {
 			return res, err
 		}

@@ -29,6 +29,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	isolated := takeIsolation(req.State) // idem
 	baits := takeBaits(req.State)        // idem
 	daily := takeExperience(req.State)   // idem
+	temps, told := takeTempAdmins(req.State)
 	state := a.checkedState(r, id, req.State)
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
 		AgentVersion: req.AgentVersion, InventoryHash: req.InventoryHash, TLS: r.TLS != nil, Relay: viaRelay(r.Context()),
@@ -43,6 +44,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.noteIsolation(r, id, req.Capabilities, isolated)
 	a.noteBaits(r, id, baits)
 	a.noteExperience(r, id, daily)
+	a.noteTempAdmins(r, id, req.Capabilities, temps, told)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}
