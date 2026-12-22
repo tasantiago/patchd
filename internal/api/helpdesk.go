@@ -664,6 +664,11 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 	add("Sistema", e.OS)
 	add("IP", e.IP)
 	add("Local", e.localText())
+	if t.Category == "impressora" {
+		if near, err := a.ticketPrinters(ctx, t.MachineID); err == nil {
+			add("Impressoras de perto", near)
+		}
+	}
 	var us []string
 	for _, u := range e.Users {
 		us = append(us, cmp.Or(u.DisplayName, u.Account))
@@ -867,7 +872,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
 {{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
-<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
+<p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/impressoras">Impressoras</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>

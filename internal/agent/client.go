@@ -305,6 +305,13 @@ func (c *Client) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfServic
 	return out, err
 }
 
+// SelfServicePrinters lê as impressoras, as de perto desta máquina primeiro.
+func (c *Client) SelfServicePrinters(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServicePrinters, error) {
+	var out protocol.SelfServicePrinters
+	_, err := c.post(ctx, protocol.SelfServicePrintersPath, u, &out)
+	return out, err
+}
+
 // SelfServiceGuides lê os guias "Como fazer".
 func (c *Client) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceGuides, error) {
 	var out protocol.SelfServiceGuides

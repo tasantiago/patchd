@@ -763,6 +763,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/nao-atrapalhar.md](docs/nao-atrapalhar.md) | A campanha espera a reunião ou a apresentação da pessoa acabar, com limite. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
+| [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/quedas.md](docs/quedas.md) | Queda em massa de um prédio ou de uma rede: no painel e no canal do Telegram. |
 | [docs/mensagem.md](docs/mensagem.md) | O recado da TI na tela de quem está no computador. |

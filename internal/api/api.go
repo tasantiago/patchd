@@ -205,6 +205,10 @@ type Store interface {
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
+	Printers(ctx context.Context) ([]store.Printer, error)
+	PrinterCount(ctx context.Context) (int, error)
+	SavePrinters(ctx context.Context, list []store.Printer) error
+	DeletePrinter(ctx context.Context, id int64) (bool, error)
 	NoteMachinePeople(ctx context.Context, machineID string, accounts []string, now time.Time) error
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
@@ -535,6 +539,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceRequestPath, a.machineAuth(a.selfServiceRequest))
 	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
+	mux.Handle("POST "+protocol.SelfServicePrintersPath, a.machineAuth(a.selfServicePrinters))
 	mux.Handle("POST "+protocol.SelfServiceGuidesPath, a.machineAuth(a.selfServiceGuides))
 	mux.Handle("POST "+protocol.SelfServiceGuideVotePath, a.machineAuth(a.selfServiceGuideVote))
 	mux.Handle("POST "+protocol.SelfServiceHelpPhotoPath, a.machineAuth(a.selfServiceHelpPhoto))
@@ -576,6 +581,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
 	mux.Handle("GET /painel/atendimento/numeros", a.panelPage(a.helpNumbersPage))
 	mux.Handle("GET /painel/atendimento/numeros.csv", a.panelPage(a.helpNumbersCSV))
+	mux.Handle("GET /painel/atendimento/impressoras", a.panelPage(a.printersPage))
+	mux.Handle("POST /painel/atendimento/impressoras/incluir", a.sameOrigin(a.adminAction(a.printersAddAction)))
+	mux.Handle("POST /painel/atendimento/impressoras/{id}/apagar", a.sameOrigin(a.adminAction(a.printerDeleteAction)))
 	mux.Handle("GET /painel/atendimento/guias", a.panelPage(a.guidesListPage))
 	mux.Handle("POST /painel/atendimento/guias/gravar", a.sameOrigin(a.adminAction(a.guideSaveAction)))
 	mux.Handle("POST /painel/atendimento/guias/{id}/apagar", a.sameOrigin(a.adminAction(a.guideDeleteAction)))
