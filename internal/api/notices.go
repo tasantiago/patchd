@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -313,14 +314,20 @@ func clusterText(c helpdesk.Cluster) string {
 	return fmt.Sprintf("%d pedidos de “%s” %s na última hora", len(c.IDs), protocol.HelpCategoryLabel(c.Category), where)
 }
 
-// clusterViews: o quadro da fila. O prédio só vai preenchido quando o lugar é um prédio.
-func clusterViews(cs []helpdesk.Cluster, where map[string]equip) []clusterView {
-	building := map[string]string{}
+// buildingsByPlace: o prédio do patrimônio de cada lugar (a rede, sem patrimônio, não tem).
+func buildingsByPlace(where map[string]equip) map[string]string {
+	out := map[string]string{}
 	for _, e := range where {
 		if e.Asset.Building != "" {
-			building[placeOf(e)] = e.Asset.Building
+			out[placeOf(e)] = e.Asset.Building
 		}
 	}
+	return out
+}
+
+// clusterViews: o quadro da fila. O prédio só vai preenchido quando o lugar é um prédio.
+func clusterViews(cs []helpdesk.Cluster, where map[string]equip) []clusterView {
+	building := buildingsByPlace(where)
 	var out []clusterView
 	for _, c := range cs {
 		u := url.Values{"nivel": {protocol.NoticeWarn}}
@@ -345,6 +352,7 @@ func (a *api) tgHelpClusters(ctx context.Context, c *telegram.Client, chat strin
 	if err != nil {
 		return err
 	}
+	buildings := buildingsByPlace(where)
 	for _, g := range a.helpClusters(list, where) {
 		key := fmt.Sprintf("telegram:parecidos:%s|%s|%s-%d", g.Category, g.Place, now.UTC().Format("2006-01-02"), now.UTC().Hour()/4)
 		sent, err := a.store.NotificationsSent(ctx, []string{key})
@@ -359,8 +367,12 @@ func (a *api) tgHelpClusters(ctx context.Context, c *telegram.Client, chat strin
 			ids = append(ids, fmt.Sprintf("nº %d", id))
 		}
 		text := telegram.Fmt("🧩 <b>Parece um problema só</b>\n%s: %s.\n\n", clusterText(g), strings.Join(ids, ", ")) +
-			tgHint("/avisos, na conversa com o robô, conta a todos que a TI já sabe.")
-		if err := a.tgChannelSend(ctx, c, chat, text, nil, false); err != nil {
+			tgHint("Um aviso na Central conta que a TI já sabe, antes de o próximo pedido nascer.")
+		kb := telegram.Keyboard{{a.tgNoticeButton("📣 Avisar todos", "", tgChannelTTL)}}
+		if b := buildings[g.Place]; b != "" {
+			kb = append(telegram.Keyboard{{a.tgNoticeButton("📣 Avisar "+texto.PlaceName(b), b, tgChannelTTL)}}, kb...)
+		}
+		if err := a.tgChannelSend(ctx, c, chat, text, kb, false); err != nil {
 			return err
 		}
 		if err := a.store.MarkNotificationsSent(ctx, []string{key}, now); err != nil {
@@ -373,13 +385,60 @@ func (a *api) tgHelpClusters(ctx context.Context, c *telegram.Client, chat strin
 // --- No robô -----------------------------------------------------------------------------
 
 const (
-	tgNoticeNew = "aviso-novo"     // publica para todos, com texto e código
-	tgNoticeEnd = "aviso-encerrar" // encerra (ID), com código
+	tgNoticeNew  = "aviso-novo"     // publica para todos ou para um prédio (A), com texto e código
+	tgNoticeEnd  = "aviso-encerrar" // encerra (ID), com código
+	tgNoticePick = "aviso-predios"  // escolhe o prédio do aviso
 )
 
 // tgNoticeLabel: o que o robô diz que vai publicar.
-func tgNoticeLabel() string {
-	return fmt.Sprintf("Aviso para todos os computadores, por %d horas", tgNoticeHours)
+func tgNoticeLabel(building string) string {
+	return fmt.Sprintf("Aviso para %s, por %d horas", noticeScope(building), tgNoticeHours)
+}
+
+// tgNoticeButton: o botão que publica para todos (building vazio) ou para um prédio.
+func (a *api) tgNoticeButton(text, building string, ttl time.Duration) telegram.Button {
+	now := a.now()
+	tok := a.tgStateNow().put(tgAction{Kind: tgNoticeNew, A: building, Label: tgNoticeLabel(building), Expires: now.Add(ttl)}, now)
+	return telegram.Button{Text: telegram.ClipTo(text, 60), Data: "a:" + tok}
+}
+
+// tgNoticeBuildingsMax: quantos prédios cabem na lista do robô; os outros, pelo nome.
+const tgNoticeBuildingsMax = 20
+
+// tgNoticeBuildings: os prédios para o aviso, um botão cada, os de mais computadores na frente. q:
+// parte do nome (/avisos anexo).
+func (a *api) tgNoticeBuildings(ctx context.Context, c *telegram.Client, chat int64, q string) {
+	all, err := a.fleetEquip(ctx)
+	if err != nil {
+		a.logger.Error("Telegram: prédios do aviso", "error", err)
+		a.tgSend(ctx, c, chat, tgWarn("Não deu para ler os prédios agora; tente de novo em instantes."), nil)
+		return
+	}
+	needle, count := guideSearch(strings.TrimSpace(q)), map[string]int{}
+	for _, e := range all {
+		if b := e.Asset.Building; b != "" && strings.Contains(guideSearch(texto.PlaceName(b)), needle) {
+			count[b]++
+		}
+	}
+	names := slices.SortedFunc(maps.Keys(count), func(x, y string) int { return cmp.Or(cmp.Compare(count[y], count[x]), cmp.Compare(x, y)) })
+	if len(names) == 0 {
+		text := "Nenhum computador tem prédio: importe o patrimônio no painel."
+		if needle != "" {
+			text = fmt.Sprintf("Nenhum prédio com “%s” no nome.", telegram.ClipTo(q, 60))
+		}
+		a.tgSend(ctx, c, chat, tgWarn(text), nil)
+		return
+	}
+	h := telegram.HTML("📣 <b>Aviso para qual prédio?</b>\n")
+	if n := len(names) - tgNoticeBuildingsMax; n > 0 {
+		names = names[:tgNoticeBuildingsMax]
+		h += telegram.Fmt("<i>Os %d com mais computadores. Os outros %d: /avisos e uma parte do nome.</i>\n", len(names), n)
+	}
+	var kb telegram.Keyboard
+	for _, b := range names {
+		kb = append(kb, []telegram.Button{a.tgNoticeButton(fmt.Sprintf("%s (%d)", texto.PlaceName(b), count[b]), b, tgListTTL)})
+	}
+	a.tgSend(ctx, c, chat, h, kb)
 }
 
 // tgNotices: /avisos.
@@ -402,9 +461,9 @@ func (a *api) tgNotices(ctx context.Context, c *telegram.Client, chat int64) {
 		tok := st.put(tgAction{Kind: tgNoticeEnd, ID: n.ID, Label: "Encerrar o aviso: " + texto.Clip(n.Text, 120), Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: telegram.ClipTo("Encerrar: "+n.Text, 60), Data: "a:" + tok}})
 	}
-	tok := st.put(tgAction{Kind: tgNoticeNew, Label: tgNoticeLabel(), Expires: now.Add(tgListTTL)}, now)
-	kb = append(kb, []telegram.Button{{Text: "📣 Publicar para todos", Data: "a:" + tok}})
-	h += "\n" + tgHint("Para um prédio só, ou por outro tempo, use Pedidos de ajuda › Avisos, no painel.")
+	pick := st.put(tgAction{Kind: tgNoticePick, Label: "Escolher o prédio", Expires: now.Add(tgListTTL)}, now)
+	kb = append(kb, []telegram.Button{a.tgNoticeButton("📣 Publicar para todos", "", tgListTTL)}, []telegram.Button{{Text: "🏢 Publicar para um prédio", Data: "m:" + pick}})
+	h += "\n" + tgHint(fmt.Sprintf("Pelo robô, o aviso vale por %d horas. Para outro tempo, use Pedidos de ajuda › Avisos, no painel.", tgNoticeHours))
 	a.tgSend(ctx, c, chat, h, kb)
 }
 
@@ -422,7 +481,7 @@ func (a *api) tgNoticeExecute(ctx context.Context, l store.TelegramLink, act tgA
 		a.auditTelegram(ctx, l.Username, l.Source, "aviso.encerrar", strconv.FormatInt(act.ID, 10), fmt.Sprintf("aviso %d · %s", act.ID, tgViaTelegram))
 		return "Encerrado por " + l.Username + "."
 	}
-	id, refusal, err := a.publishNotice(ctx, store.UserNotice{Text: act.Note, Level: protocol.NoticeWarn, CreatedBy: l.Username}, tgNoticeHours)
+	id, refusal, err := a.publishNotice(ctx, store.UserNotice{Text: act.Note, Level: protocol.NoticeWarn, Building: act.A, CreatedBy: l.Username}, tgNoticeHours)
 	switch {
 	case err != nil:
 		a.logger.Error("Telegram: publicar o aviso", "error", err)
@@ -430,6 +489,6 @@ func (a *api) tgNoticeExecute(ctx context.Context, l store.TelegramLink, act tgA
 	case refusal != "":
 		return "Nada foi publicado: " + refusal + "."
 	}
-	a.auditTelegram(ctx, l.Username, l.Source, "aviso.publicar", strconv.FormatInt(id, 10), noticeAudit(id, act.Note, "")+" · "+tgViaTelegram)
-	return fmt.Sprintf("Publicado por %s, por %d horas. /avisos encerra antes.", l.Username, tgNoticeHours)
+	a.auditTelegram(ctx, l.Username, l.Source, "aviso.publicar", strconv.FormatInt(id, 10), noticeAudit(id, act.Note, act.A)+" · "+tgViaTelegram)
+	return fmt.Sprintf("Publicado por %s para %s, por %d horas. /avisos encerra antes.", l.Username, noticeScope(act.A), tgNoticeHours)
 }
