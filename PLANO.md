@@ -323,4 +323,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E9 | Robô: `/resumo`, "avise quando ligar", recado na tela do usuário (também no painel, docs/mensagem.md), menu de comandos | **feito** |
 | E10 | Canal: queda em massa por local, o que voltou ao normal, horário de silêncio, relatório da semana (docs/telegram.md) | **feito** |
 | E11 | Perfil de atendimento (N1) no painel, entre a leitura e o admin (docs/perfis.md) | **feito** |
+| E13 | Conversa no pedido de ajuda: a pessoa responde e diz que não resolveu; aviso no privado de quem atende, N2 e pedido esquecido (docs/pedir-ajuda.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

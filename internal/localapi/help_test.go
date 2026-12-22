@@ -10,11 +10,12 @@ import (
 
 type backendAjuda struct {
 	*backend
-	res    protocol.SelfServiceResponse
-	err    error
-	pedido protocol.SelfServiceHelp
-	fecha  protocol.SelfServiceHelpClose
-	vezes  int
+	res      protocol.SelfServiceResponse
+	err      error
+	pedido   protocol.SelfServiceHelp
+	fecha    protocol.SelfServiceHelpClose
+	vezes    int
+	responde protocol.SelfServiceHelpReply
 }
 
 func (b *backendAjuda) SelfServiceHelp(_ context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error) {
@@ -24,6 +25,11 @@ func (b *backendAjuda) SelfServiceHelp(_ context.Context, h protocol.SelfService
 
 func (b *backendAjuda) SelfServiceHelpClose(_ context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
 	b.fecha, b.vezes = h, b.vezes+1
+	return b.res, b.err
+}
+
+func (b *backendAjuda) SelfServiceHelpReply(_ context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error) {
+	b.responde, b.vezes = h, b.vezes+1
 	return b.res, b.err
 }
 
@@ -50,8 +56,11 @@ func TestServeAjuda(t *testing.T) {
 	if r := s.Serve(ctx, id, Request{Op: OpHelpClose, ID: 3}); !r.OK || b.fecha.ID != 3 || b.fecha.Account != id.Account || acordou != 1 {
 		t.Errorf("encerrar: %+v", r)
 	}
+	if r := s.Serve(ctx, id, Request{Op: OpHelpReply, ID: 3, Detail: " ainda\r\nnão "}); !r.OK || b.responde.ID != 3 || b.responde.Text != "ainda\nnão" || b.responde.Account != id.Account {
+		t.Errorf("responder: %+v %+v", r, b.responde)
+	}
 	antes := b.vezes
-	for _, ruim := range []Request{{Op: OpHelp, Name: "internet", Detail: "oi"}, {Op: OpHelp, Name: "inventado", Detail: "sem rede"}, {Op: OpHelpClose}} {
+	for _, ruim := range []Request{{Op: OpHelp, Name: "internet", Detail: "oi"}, {Op: OpHelp, Name: "inventado", Detail: "sem rede"}, {Op: OpHelpClose}, {Op: OpHelpReply, ID: 3, Detail: "."}, {Op: OpHelpReply, Detail: "ainda não"}} {
 		if r := s.Serve(ctx, id, ruim); r.OK || r.Code != CodeInvalid {
 			t.Errorf("%+v: %+v", ruim, r)
 		}

@@ -16,6 +16,7 @@ type contratoAjuda interface {
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
 	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f HelpFilter) ([]helpdesk.Ticket, error)
+	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
 }
 
@@ -80,6 +81,26 @@ func testarAjuda(t *testing.T, st contratoAjuda) {
 	conta(HelpFilter{Limit: 1}, b)
 	if l, _ := st.HelpEvents(ctx, []int64{a, b}); len(l) != 4 || l[3].Text != "cabo trocado" || !l[3].Public {
 		t.Errorf("histórico: %+v", l)
+	}
+	x, _, _, _ = st.HelpTicket(ctx, b)
+	n, ev, _ = helpdesk.AnswerByUser(x, "é a do corredor", agora.Add(time.Second))
+	if err := st.SaveHelpTicket(ctx, n, ev); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		tipos []string
+		desde time.Time
+		quer  int
+	}{
+		{[]string{helpdesk.Answer, helpdesk.Unsolved}, agora, 1}, {[]string{helpdesk.Answer}, agora.Add(2 * time.Second), 0},
+		{[]string{helpdesk.Opened}, agora.Add(-72 * time.Hour), 2}, {[]string{helpdesk.Escalate}, time.Time{}, 0},
+	} {
+		if l, err := st.HelpEventsOf(ctx, c.tipos, c.desde, 0); err != nil || len(l) != c.quer {
+			t.Errorf("%v desde %v: %+v %v", c.tipos, c.desde, l, err)
+		}
+	}
+	if l, _ := st.HelpEventsOf(ctx, []string{helpdesk.Opened}, time.Time{}, 1); len(l) != 1 || l[0].TicketID != a || l[0].Text != "" {
+		t.Errorf("limite e ordem: %+v", l)
 	}
 	if _, _, ok, err := st.HelpTicket(ctx, 9999); ok || err != nil {
 		t.Error("inexistente", err)

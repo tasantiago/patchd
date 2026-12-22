@@ -14,6 +14,7 @@ import (
 const (
 	SelfServiceHelpPath      = "/api/v1/agent/selfservice/help"
 	SelfServiceHelpClosePath = "/api/v1/agent/selfservice/help/close"
+	SelfServiceHelpReplyPath = "/api/v1/agent/selfservice/help/reply"
 	MinHelpText              = 5
 	MaxHelpText              = 1000 // o que está acontecendo
 	MaxHelpContact           = 60   // ramal ou outro jeito de falar com a pessoa
@@ -21,8 +22,13 @@ const (
 	MaxHelpShown             = 10
 	MaxOpenHelp              = 3 // abertos por pessoa
 	MaxOpenHelpPerMachine    = 6 // e por máquina (ver MaxOpenSuggestionsPerMachine)
+	MinHelpAnswer            = 2
+	MaxHelpAnswers           = 30 // mensagens de quem pediu, por pedido
+	MaxHelpTalk              = 8  // as últimas mensagens que a Central mostra
+	HelpReopenDays           = 7  // quanto tempo depois de encerrado a pessoa ainda diz "não resolveu"
 	SelfServiceHelpOpened    = "ajuda-aberta"
 	SelfServiceHelpCancelled = "ajuda-encerrada"
+	SelfServiceHelpAnswered  = "ajuda-respondida"
 )
 
 // HelpCategories: o assunto, na ordem da tela (e a palavra que quem não é da TI usa).
@@ -94,6 +100,31 @@ type SelfServiceHelpClose struct {
 	ID int64 `json:"id"`
 }
 
+// SelfServiceHelpReply: quem pediu responde à TI, ou diz que não resolveu (o pedido encerrado
+// há até HelpReopenDays volta para a fila).
+type SelfServiceHelpReply struct {
+	SelfServiceUser
+	ID   int64  `json:"id"`
+	Text string `json:"text"`
+}
+
+// Clean arruma o texto.
+func (h *SelfServiceHelpReply) Clean() { h.Text = CleanText(h.Text) }
+
+// Check confere o usuário, o pedido e o texto (já arrumado por Clean).
+func (h SelfServiceHelpReply) Check() error {
+	if err := h.SelfServiceUser.Check(); err != nil {
+		return err
+	}
+	if h.ID <= 0 {
+		return errors.New("pedido inválido")
+	}
+	if err := CheckSuggestionText(h.Text, MinHelpAnswer, MaxHelpText, true); err != nil {
+		return fmt.Errorf("a resposta: %w", err)
+	}
+	return nil
+}
+
 // SelfServiceHelpState é o que a Central mostra. Servidor anterior, ou com o parâmetro desligado,
 // não manda: a aba não aparece.
 type SelfServiceHelpState struct {
@@ -112,4 +143,15 @@ type SelfServiceHelpView struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	ClosedAt  *time.Time `json:"closed_at,omitempty"`
+	// Talk: as últimas mensagens dos dois lados, em ordem, dos pedidos que ainda aceitam resposta.
+	// CanReply: a pessoa pode responder (servidor anterior não manda, e a Central não oferece).
+	Talk     []SelfServiceHelpLine `json:"talk,omitempty"`
+	CanReply bool                  `json:"can_reply,omitempty"`
+}
+
+// SelfServiceHelpLine é uma mensagem. By vazio: a própria pessoa.
+type SelfServiceHelpLine struct {
+	At   time.Time `json:"at"`
+	By   string    `json:"by,omitempty"`
+	Text string    `json:"text"`
 }

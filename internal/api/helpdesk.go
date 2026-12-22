@@ -78,15 +78,28 @@ func (a *api) helpCatalog(ctx context.Context, machineID, account string) (*prot
 	if err != nil {
 		return nil, err
 	}
-	reply := map[int64]string{}
+	reply, talk := map[int64]string{}, map[int64][]protocol.SelfServiceHelpLine{}
 	for _, e := range evs {
-		if e.Public && e.Text != "" {
-			reply[e.TicketID] = e.Text
+		if !e.Public || e.Text == "" {
+			continue
 		}
+		l := protocol.SelfServiceHelpLine{At: e.At, Text: e.Text}
+		if !helpdesk.FromUser(e.Kind) {
+			l.By, reply[e.TicketID] = e.By, e.Text
+		}
+		talk[e.TicketID] = append(talk[e.TicketID], l)
 	}
 	for _, t := range list {
-		out.Tickets = append(out.Tickets, protocol.SelfServiceHelpView{ID: t.ID, Category: t.Category, Text: t.Text, State: t.State, By: t.Assigned,
-			Reply: reply[t.ID], CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ClosedAt: t.ClosedAt})
+		v := protocol.SelfServiceHelpView{ID: t.ID, Category: t.Category, Text: t.Text, State: t.State, By: t.Assigned,
+			Reply: reply[t.ID], CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ClosedAt: t.ClosedAt}
+		if v.CanReply = helpdesk.UserCanAnswer(t, a.now()); v.CanReply {
+			l, most := talk[t.ID], protocol.MaxHelpTalk
+			if !protocol.HelpOpen(t.State) {
+				most = 2 // no encerrado basta a solução (a loja toda tem limite de tamanho)
+			}
+			v.Talk = l[max(0, len(l)-most):]
+		}
+		out.Tickets = append(out.Tickets, v)
 	}
 	return out, nil
 }
@@ -163,14 +176,8 @@ func (a *api) selfServiceHelpClose(w http.ResponseWriter, r *http.Request, id st
 		writeError(w, http.StatusBadRequest, "invalid_user", err.Error())
 		return
 	}
-	t, _, ok, err := a.store.HelpTicket(r.Context(), c.ID)
-	if err != nil {
-		a.internalError(w, r, "ler o pedido de ajuda", err)
-		return
-	}
-	// Só o próprio pedido (a conta sem domínio, só o desta máquina).
-	if !ok || !strings.EqualFold(t.Account, c.Account) || !strings.Contains(c.Account, `\`) && t.MachineID != id {
-		writeJSON(w, http.StatusOK, helpRefused("Este pedido não existe."))
+	t, _, ok := a.ownHelp(w, r, id, c.ID, c.Account)
+	if !ok {
 		return
 	}
 	n, ev, err := helpdesk.CancelByUser(t, a.now())
@@ -188,6 +195,80 @@ func (a *api) selfServiceHelpClose(w http.ResponseWriter, r *http.Request, id st
 	a.auditAs(r, c.Account, "autoatendimento", "ajuda.encerrar", id, fmt.Sprintf("pedido %d", t.ID))
 	a.chromeStale()
 	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpCancelled, HelpID: t.ID, Message: fmt.Sprintf("Pedido nº %d encerrado. Obrigado por avisar.", t.ID)})
+}
+
+// ownHelp lê o pedido, se for da própria pessoa (a conta sem domínio, só o desta máquina). Senão,
+// já respondeu.
+func (a *api) ownHelp(w http.ResponseWriter, r *http.Request, machineID string, id int64, account string) (helpdesk.Ticket, []helpdesk.Event, bool) {
+	t, evs, ok, err := a.store.HelpTicket(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "ler o pedido de ajuda", err)
+		return t, nil, false
+	}
+	if !ok || !strings.EqualFold(t.Account, account) || !strings.Contains(account, `\`) && t.MachineID != machineID {
+		writeJSON(w, http.StatusOK, helpRefused("Este pedido não existe."))
+		return t, nil, false
+	}
+	return t, evs, true
+}
+
+// selfServiceHelpReply: POST /api/v1/agent/selfservice/help/reply: quem pediu responde, ou diz que
+// não resolveu.
+func (a *api) selfServiceHelpReply(w http.ResponseWriter, r *http.Request, id string) {
+	var c protocol.SelfServiceHelpReply
+	if !decodeJSON(w, r, &c) {
+		return
+	}
+	c.Clean()
+	if err := c.Check(); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_help", err.Error())
+		return
+	}
+	t, evs, ok := a.ownHelp(w, r, id, c.ID, c.Account)
+	if !ok {
+		return
+	}
+	n, ev, err := helpdesk.AnswerByUser(t, c.Text, a.now())
+	if err != nil {
+		writeJSON(w, http.StatusOK, helpRefused("Não foi enviado: "+err.Error()+"."))
+		return
+	}
+	if !a.helpOn() && ev.Kind == helpdesk.Unsolved {
+		writeJSON(w, http.StatusOK, helpRefused("A equipe de TI não recebe mais pedidos de ajuda por aqui."))
+		return
+	}
+	mine, last := 0, ""
+	for _, e := range evs {
+		if e.Kind == helpdesk.Answer || e.Kind == helpdesk.Unsolved {
+			mine, last = mine+1, e.Text
+		} else if e.Public {
+			last = ""
+		}
+	}
+	switch {
+	case last == ev.Text:
+		writeJSON(w, http.StatusOK, helpRefused("Esta mensagem já foi enviada."))
+		return
+	case mine >= protocol.MaxHelpAnswers:
+		writeJSON(w, http.StatusOK, helpRefused("Este pedido já tem mensagens demais: fale com a equipe de TI pelo telefone."))
+		return
+	}
+	if err := a.store.SaveHelpTicket(r.Context(), n, ev); errors.Is(err, helpdesk.ErrConflict) {
+		writeJSON(w, http.StatusOK, helpRefused("O pedido acabou de mudar: confira e tente de novo."))
+		return
+	} else if err != nil {
+		a.internalError(w, r, "guardar a resposta do pedido de ajuda", err)
+		return
+	}
+	a.logger.Info("pedido de ajuda: a pessoa respondeu", "pedido", t.ID, "machine_id", id, "tipo", ev.Kind, "request_id", RequestID(r.Context()))
+	a.auditAs(r, c.Account, "autoatendimento", "ajuda.responder", id, fmt.Sprintf("pedido %d · %s", t.ID, helpdesk.Past(ev.Kind)))
+	a.chromeStale()
+	a.tgKickResults()
+	msg := fmt.Sprintf("Mensagem enviada no pedido nº %d.", t.ID)
+	if ev.Kind == helpdesk.Unsolved {
+		msg = fmt.Sprintf("O pedido nº %d voltou para a equipe de TI.", t.ID)
+	}
+	writeJSON(w, http.StatusOK, protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpAnswered, HelpID: t.ID, Message: msg})
 }
 
 // --- Do lado da TI -----------------------------------------------------------------------
@@ -228,7 +309,7 @@ type helpRow struct {
 	Href, Machine, MachineHref, Person, Account, Place     string
 	Category, Text, State, StateLabel, Class, Assigned, By string
 	When, Wait                                             string
-	N2, Late                                               bool
+	N2, Late, Answered                                     bool // Answered: a pessoa respondeu e espera
 }
 
 type helpPageView struct {
@@ -239,6 +320,7 @@ type helpPageView struct {
 	Rows              []helpRow
 	Shown, Prev, Next string
 	Waiting, Doing    int
+	Answered          int    // em atendimento, com resposta da pessoa
 	Median            string // o tempo até alguém assumir, em 30 dias
 	Done              int
 	Categories        []helpCount
@@ -306,6 +388,46 @@ func helpMedian(list []helpdesk.Ticket) (time.Duration, bool) {
 	return d[len(d)/2], true
 }
 
+// helpAnswered: em quais dos pedidos abertos a última mensagem é da pessoa.
+func (a *api) helpAnswered(ctx context.Context, open []helpdesk.Ticket) (map[int64]bool, error) {
+	ids := make([]int64, len(open))
+	for i, t := range open {
+		ids[i] = t.ID
+	}
+	evs, err := a.store.HelpEvents(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	by := map[int64][]helpdesk.Event{}
+	for _, e := range evs {
+		by[e.TicketID] = append(by[e.TicketID], e)
+	}
+	out := map[int64]bool{}
+	for id, l := range by {
+		if helpdesk.Answered(l) {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+// sortHelp: a fila na ordem de quem espera a TI: sem ninguém, com resposta da pessoa, o resto; em
+// cada grupo, o mais antigo primeiro.
+func sortHelp(open []helpdesk.Ticket, answered map[int64]bool) {
+	rank := func(t helpdesk.Ticket) int {
+		switch {
+		case t.State == protocol.HelpNew:
+			return 0
+		case answered[t.ID]:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(open, func(x, y helpdesk.Ticket) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), x.CreatedAt.Compare(y.CreatedAt))
+	})
+}
+
 // helpPage: GET /painel/atendimento?ver=abertos|meus|n2|encerrados&q=&pagina=.
 func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	ctx, q := r.Context(), r.URL.Query()
@@ -326,10 +448,12 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
 		return
 	}
-	// Quem espera há mais tempo primeiro; os que ninguém assumiu antes dos em atendimento.
-	slices.SortStableFunc(open, func(x, y helpdesk.Ticket) int {
-		return cmp.Or(cmp.Compare(y.State, x.State), x.CreatedAt.Compare(y.CreatedAt)) // "novo" > "atendendo"
-	})
+	answered, err := a.helpAnswered(ctx, open)
+	if err != nil {
+		a.internalError(w, r, "ler as respostas dos pedidos", err)
+		return
+	}
+	sortHelp(open, answered)
 	mine := func(t helpdesk.Ticket) bool { return strings.EqualFold(t.Assigned, v.Session.Username) }
 	nMine, nN2 := 0, 0
 	for _, t := range open {
@@ -337,6 +461,9 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 			v.Waiting++
 		} else {
 			v.Doing++
+			if answered[t.ID] {
+				v.Answered++
+			}
 		}
 		if mine(t) {
 			nMine++
@@ -393,6 +520,7 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	var rows []helpRow
 	for _, t := range list {
 		row := a.helpRowOf(t, where)
+		row.Answered = answered[t.ID]
 		if needle != "" && !strings.Contains(strings.ToLower(strings.Join([]string{strconv.FormatInt(t.ID, 10), row.Machine, t.Person, t.Account, row.Place, row.Category, t.Text, t.Assigned}, "\n")), needle) {
 			continue
 		}
@@ -562,7 +690,7 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range evs {
 		v.Events = append(v.Events, helpEventRow{When: a.stamp(e.At), By: e.By, What: helpdesk.Past(e.Kind), Text: e.Text, Public: e.Public,
-			User: e.Kind == helpdesk.Opened || e.Kind == helpdesk.Cancel})
+			User: helpdesk.FromUser(e.Kind)})
 	}
 	if v.Support {
 		for _, x := range helpdesk.Actions {
@@ -652,7 +780,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
-<li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span></span></li>
+<li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Resolvidos em 30 dias</span><span class="kpi-val">{{.Done}}</span></span></li></ul>
 <nav class="abas" aria-label="quais pedidos">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if ge .Count 0}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
@@ -661,7 +789,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 {{range .Rows}}<tr><td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
-<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>
+<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}

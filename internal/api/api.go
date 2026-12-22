@@ -188,6 +188,7 @@ type Store interface {
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
 	HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Event, error)
+	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
 	// Programas não autorizados (softpolicy.go).
@@ -497,6 +498,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServiceSuggestPath, a.machineAuth(a.selfServiceSuggest))
 	mux.Handle("POST "+protocol.SelfServiceHelpPath, a.machineAuth(a.selfServiceHelp))
 	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
+	mux.Handle("POST "+protocol.SelfServiceHelpReplyPath, a.machineAuth(a.selfServiceHelpReply))
 	mux.Handle("GET "+protocol.SelfServiceLogoPath, a.machineAuthDownload(a.selfServiceLogo)) // Aula 19.1b
 	mux.Handle("POST "+protocol.ShieldPath, a.machineAuth(a.shieldAgent))                     // Atende+ Shield (docs/shield.md)
 	// Painel (Aula 7.2).

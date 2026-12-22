@@ -51,4 +51,16 @@ func TestAvisoDaAjuda(t *testing.T) {
 	if n, _ := w.Step(ctx); n != 0 {
 		t.Error("repetiu")
 	}
+	// Encaminhado ao N2: outra equipe precisa saber, uma vez.
+	tk, _, _, _ = st.HelpTicket(ctx, 1)
+	n, ev, _ = helpdesk.Apply(tk, helpdesk.Escalate, "bia", "já troquei a senha", agora)
+	if err := st.SaveHelpTicket(ctx, n, ev); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.Step(ctx); n != 1 || err != nil || !strings.Contains(cx.msgs[1], "nº 1 · N2 · Senha") || strings.Contains(cx.msgs[1], "troquei") {
+		t.Errorf("N2: %d %v", n, err)
+	}
+	if n, _ := w.Step(ctx); n != 0 {
+		t.Error("N2 repetiu")
+	}
 }

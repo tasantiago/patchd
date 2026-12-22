@@ -70,6 +70,11 @@ func (a *Agent) SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp)
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelp(ctx, h) })
 }
 
+// SelfServiceHelpReply manda a resposta do usuário no pedido de ajuda dele.
+func (a *Agent) SelfServiceHelpReply(ctx context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpReply(ctx, h) })
+}
+
 // SelfServiceHelpClose encerra o pedido de ajuda do próprio usuário.
 func (a *Agent) SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceHelpClose(ctx, h) })

@@ -23,7 +23,11 @@ func (w *Watcher) help(ctx context.Context, now time.Time) ([]message, error) {
 	var keys []string
 	for _, t := range list {
 		if t.State == protocol.HelpNew {
-			news, keys = append(news, t), append(keys, fmt.Sprintf("ajuda:%d", t.ID))
+			k := fmt.Sprintf("ajuda:%d", t.ID)
+			if t.Level == 2 { // encaminhado ao N2: outra equipe precisa saber
+				k = fmt.Sprintf("ajuda-n2:%d", t.ID)
+			}
+			news, keys = append(news, t), append(keys, k)
 		}
 	}
 	idx, err := w.fresh(ctx, keys)
@@ -41,7 +45,11 @@ func (w *Watcher) help(ctx context.Context, now time.Time) ([]message, error) {
 		t := news[i]
 		mk = append(mk, keys[i])
 		if n < maxListed {
-			fmt.Fprintf(&b, "\n- nº %d · %s · %s · %s · %s", t.ID, protocol.HelpCategoryLabel(t.Category), oneLine(cmp.Or(t.Person, t.Account), 80),
+			n2 := ""
+			if t.Level == 2 {
+				n2 = " · N2"
+			}
+			fmt.Fprintf(&b, "\n- nº %d%s · %s · %s · %s · %s", t.ID, n2, protocol.HelpCategoryLabel(t.Category), oneLine(cmp.Or(t.Person, t.Account), 80),
 				cmp.Or(names[t.MachineID], short(t.MachineID)), stamp(t.CreatedAt))
 		}
 	}

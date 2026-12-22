@@ -257,6 +257,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	if err := a.tgHelpChannel(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os pedidos de ajuda não foram ao canal; tento de novo na próxima passada", "error", err)
 	}
+	if err := a.tgHelpNews(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: as novidades dos pedidos de ajuda não saíram; tento de novo na próxima passada", "error", err)
+	}
 	if err := a.tgOutages(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: o aviso de queda em massa falhou", "error", err)
 	}

@@ -9,8 +9,8 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// help manda o pedido de ajuda (OpHelp) ou o encerra (OpHelpClose), com a conta do token de
-// quem chamou.
+// help manda o pedido de ajuda (OpHelp), a resposta de quem pediu (OpHelpReply) ou o encerramento
+// (OpHelpClose), com a conta do token de quem chamou.
 func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUser, req Request) Response {
 	backend, ok := s.Backend.(HelpBackend)
 	if !ok {
@@ -18,12 +18,21 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 	}
 	h := protocol.SelfServiceHelp{SelfServiceUser: u, Category: req.Name, Text: req.Detail, Contact: req.Contact}
 	h.Clean()
-	if req.Op == OpHelp {
+	reply := protocol.SelfServiceHelpReply{SelfServiceUser: u, ID: req.ID, Text: req.Detail}
+	reply.Clean()
+	switch req.Op {
+	case OpHelp:
 		if err := h.Check(); err != nil {
 			return fail(CodeInvalid, err.Error())
 		}
-	} else if req.ID <= 0 {
-		return fail(CodeInvalid, "pedido inválido")
+	case OpHelpReply:
+		if err := reply.Check(); err != nil {
+			return fail(CodeInvalid, err.Error())
+		}
+	default:
+		if req.ID <= 0 {
+			return fail(CodeInvalid, "pedido inválido")
+		}
 	}
 	if wait, ok := s.allow("h:"+id.Account, RequestLimit, RequestWindow); !ok {
 		s.Logger.Warn("autoatendimento: limite de pedidos de ajuda", "account", id.Account)
@@ -31,9 +40,12 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 	}
 	var res protocol.SelfServiceResponse
 	var err error
-	if req.Op == OpHelp {
+	switch req.Op {
+	case OpHelp:
 		res, err = backend.SelfServiceHelp(ctx, h)
-	} else {
+	case OpHelpReply:
+		res, err = backend.SelfServiceHelpReply(ctx, reply)
+	default:
 		res, err = backend.SelfServiceHelpClose(ctx, protocol.SelfServiceHelpClose{SelfServiceUser: u, ID: req.ID})
 	}
 	var re *agent.RejectedError

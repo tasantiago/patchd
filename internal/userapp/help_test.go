@@ -19,7 +19,7 @@ func TestAjudaNaCentral(t *testing.T) {
 	var enviadas []localapi.Request
 	resposta := localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpOpened, HelpID: 9, Message: "Pedido nº 9 enviado."}}
 	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
-		if r.Op == localapi.OpHelp || r.Op == localapi.OpHelpClose {
+		if r.Op == localapi.OpHelp || r.Op == localapi.OpHelpClose || r.Op == localapi.OpHelpReply {
 			enviadas = append(enviadas, r)
 			return resposta, nil
 		}
@@ -80,6 +80,63 @@ func TestAjudaNaCentral(t *testing.T) {
 	}
 	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "pedidos abertos demais") || strings.Contains(pg, `name="texto"`) {
 		t.Error("cheio: sem o formulário")
+	}
+}
+
+// A conversa: as mensagens dos dois lados, escapadas; responder no aberto e "não resolveu" no
+// encerrado há pouco; o que não foi aceito volta; servidor anterior não oferece.
+func TestConversaNaCentral(t *testing.T) {
+	loja := lojaDeTeste(0)
+	agora := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	loja.Catalog.Help = &protocol.SelfServiceHelpState{Tickets: []protocol.SelfServiceHelpView{
+		{ID: 5, Category: "impressora", Text: "não imprime", State: protocol.HelpAttending, By: "bia", Reply: "Qual delas?", CreatedAt: agora, CanReply: true,
+			Talk: []protocol.SelfServiceHelpLine{{At: agora, By: "bia", Text: "Qual delas?"}, {At: agora, Text: "A do <corredor>"}}},
+		{ID: 4, Category: "lento", Text: "lento", State: protocol.HelpDone, Reply: "Troquei o disco", CreatedAt: agora, CanReply: true},
+		{ID: 3, Category: "outro", Text: "velho", State: protocol.HelpDone, CreatedAt: agora}}}
+	c := &canal{loja: loja}
+	var enviadas []localapi.Request
+	resposta := localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpAnswered, HelpID: 5, Message: "Mensagem enviada."}}
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		if r.Op == localapi.OpHelpReply {
+			enviadas = append(enviadas, r)
+			return resposta, nil
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr = "127.0.0.1:5555"
+	pg := get(a, a.base()+"?aba=ajuda").Body.String()
+	for _, quer := range []string{"bia, da TI", "Você · ", "A do &lt;corredor&gt;", "Responder à TI", "Não resolveu? Conte o que falta", "Resposta da TI: Troquei o disco"} {
+		if !strings.Contains(pg, quer) {
+			t.Errorf("sem %q", quer)
+		}
+	}
+	if strings.Count(pg, `action="ajuda-responder"`) != 2 || strings.Contains(pg, "Resposta da TI: Qual delas?") {
+		t.Error("um formulário por pedido que aceita resposta, e a resposta uma vez só")
+	}
+	if strings.Contains(pg, `title="a TI respondeu"`) {
+		t.Error("a última palavra é da pessoa: nada a ver")
+	}
+	origem := "http://127.0.0.1:5555"
+	manda := func(id, texto string) int {
+		return post(a, a.base()+"ajuda-responder", url.Values{"id": {id}, "texto": {texto}}, origem).Code
+	}
+	if manda("5", " é a\r\ncolorida ") != 303 || len(enviadas) != 1 || enviadas[0].ID != 5 || enviadas[0].Detail != "é a\ncolorida" {
+		t.Fatalf("%+v", enviadas)
+	}
+	if pg := get(a, a.base()+"?aba=ajuda").Body.String(); !strings.Contains(pg, "Mensagem enviada.") {
+		t.Error("o aviso")
+	}
+	if manda("5", "."); len(enviadas) != 1 {
+		t.Error("curta demais nem sai")
+	}
+	resposta.Result = &protocol.SelfServiceResponse{Status: protocol.SelfServiceRefused, Message: "O pedido acabou de mudar."}
+	manda("4", "voltou <hoje>")
+	pg = get(a, a.base()+"?aba=ajuda").Body.String()
+	if !strings.Contains(pg, "acabou de mudar") || !strings.Contains(pg, `<details class="responder" open>`) || strings.Count(pg, "voltou &lt;hoje&gt;</textarea>") != 1 {
+		t.Error("o texto volta no pedido certo")
+	}
+	if manda("x", "oi oi") != 400 || post(a, a.base()+"ajuda-responder", url.Values{"id": {"5"}, "texto": {"oi oi"}}, "http://exemplo.invalid").Code != 403 {
+		t.Error("ID ruim e outra origem")
 	}
 }
 

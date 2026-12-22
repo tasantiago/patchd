@@ -1,0 +1,142 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/alerts"
+	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/store"
+)
+
+// As novidades do pedido: a resposta da pessoa vai ao privado de quem atende; sem o Telegram
+// dele, ao canal; o encaminhado ao N2 e o esquecido há uma hora, ao canal. Uma vez cada, e o
+// que o Telegram não recebeu tenta de novo.
+func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
+	ctx := context.Background()
+	agora := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	f, st := novoCanalFalso(t, alerts.KindHelp), store.NewMemory()
+	st.SetClock(func() time.Time { return agora })
+	a := &api{store: st, tg: f, tgKey: make([]byte, 32), params: paramsFalsos{v: map[string]string{"PATCHD_TIMEZONE": "UTC"}}, now: func() time.Time { return agora },
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if err := st.NewTelegramCode(ctx, panel.SourceAD, "bia", "h", agora.Add(time.Hour), agora); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ConsumeTelegramCode(ctx, "h", 777, "Bia", agora); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTelegramTOTP(ctx, panel.SourceAD, "bia", []byte("x"), 1, agora); err != nil {
+		t.Fatal(err)
+	}
+	abre := func() int64 {
+		id, err := st.CreateHelpTicket(ctx, helpdesk.Ticket{Account: `EXEMPLO\\ana`, Person: "Ana <Souza>", Category: "impressora", Text: "não imprime", CreatedAt: agora})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	ti := func(id int64, acao, quem, texto string) {
+		t.Helper()
+		x, _, _, _ := st.HelpTicket(ctx, id)
+		n, ev, err := helpdesk.Apply(x, acao, quem, texto, agora)
+		if err != nil || st.SaveHelpTicket(ctx, n, ev) != nil {
+			t.Fatal(acao, err)
+		}
+	}
+	pessoa := func(id int64, texto string) {
+		t.Helper()
+		x, _, _, _ := st.HelpTicket(ctx, id)
+		n, ev, err := helpdesk.AnswerByUser(x, texto, agora)
+		if texto == "" {
+			n, ev, err = helpdesk.CancelByUser(x, agora)
+		}
+		if err != nil || st.SaveHelpTicket(ctx, n, ev) != nil {
+			t.Fatal(err)
+		}
+	}
+	// passa: uma passada; as mensagens novas como "destino|texto".
+	passa := func() string {
+		t.Helper()
+		antes := len(f.enviadas())
+		if err := a.tgHelpNews(ctx, f.c, f.Chat()); err != nil {
+			t.Fatal(err)
+		}
+		var s []string
+		for _, m := range f.enviadas()[antes:] {
+			s = append(s, fmt.Sprintf("%v|%v|%v", m["chat_id"], m["text"], m["reply_markup"] != nil))
+		}
+		return strings.Join(s, "\n--\n")
+	}
+	um, dois := abre(), abre()
+	ti(um, helpdesk.Take, "BIA", "")
+	ti(dois, helpdesk.Take, "caio", "") // sem Telegram
+	if s := passa(); s != "" {
+		t.Fatalf("assumir não é novidade: %s", s)
+	}
+	pessoa(um, "é a do <corredor>")
+	s := passa()
+	if !strings.HasPrefix(s, "777|💬 <b>A pessoa respondeu</b>") || !strings.Contains(s, "Ana &lt;Souza&gt;") || !strings.Contains(s, "é a do &lt;corredor&gt;") || !strings.HasSuffix(s, "|true") {
+		t.Errorf("no privado: %s", s)
+	}
+	if s := passa(); s != "" {
+		t.Errorf("repetiu: %s", s)
+	}
+	pessoa(dois, "ainda não")
+	if s := passa(); !strings.HasPrefix(s, "@canal_da_ti|💬") || !strings.Contains(s, "com caio") {
+		t.Errorf("sem Telegram, no canal: %s", s)
+	}
+	ti(um, helpdesk.Resolve, "bia", "Troquei o cabo")
+	pessoa(um, "não resolveu")
+	if s := passa(); !strings.HasPrefix(s, "777|↩️ <b>Não resolveu: o pedido voltou</b>") {
+		t.Errorf("voltou: %s", s)
+	}
+	pessoa(um, "")
+	pessoa(dois, "")
+	if s := passa(); !strings.HasPrefix(s, "777|✅ <b>A pessoa encerrou") || strings.Contains(s, "canal") {
+		t.Errorf("encerrou: só para quem atende: %s", s)
+	}
+
+	// N2: com o que já foi feito; assumido antes da passada, não interessa mais.
+	tres, quatro := abre(), abre()
+	ti(tres, helpdesk.Escalate, "caio", "já troquei o <toner>")
+	ti(quatro, helpdesk.Escalate, "caio", "nada feito")
+	ti(quatro, helpdesk.Take, "bia", "")
+	if s := passa(); !strings.HasPrefix(s, "@canal_da_ti|⬆️ <b>Encaminhado ao N2</b>") || !strings.Contains(s, "já troquei o &lt;toner&gt;") || strings.Contains(s, "nada feito") {
+		t.Errorf("N2: %s", s)
+	}
+	// Esquecido: uma hora sem ninguém, num aviso só; o Telegram fora do ar não perde o aviso.
+	cinco := abre()
+	agora = agora.Add(helpLate - time.Second)
+	if s := passa(); s != "" {
+		t.Errorf("antes da hora: %s", s)
+	}
+	agora = agora.Add(time.Second)
+	f.mu.Lock()
+	f.fora = true
+	f.mu.Unlock()
+	if a.tgHelpNews(ctx, f.c, f.Chat()) == nil {
+		t.Error("o erro volta para tentar de novo")
+	}
+	f.mu.Lock()
+	f.fora = false
+	f.mu.Unlock()
+	if s := passa(); strings.Count(s, "Ninguém assumiu em uma hora") != 1 || !strings.Contains(s, fmt.Sprintf("nº %d", tres)) || !strings.Contains(s, fmt.Sprintf("nº %d", cinco)) || strings.Contains(s, fmt.Sprintf("nº %d<", quatro)) {
+		t.Errorf("esquecidos: %s", s)
+	}
+	if s := passa(); s != "" {
+		t.Errorf("lembrete repetido: %s", s)
+	}
+	// Canal sem os pedidos de ajuda: só o privado continua.
+	f.kinds = []string{alerts.KindPerf}
+	pessoa(quatro, "e então?")
+	ti(cinco, helpdesk.Escalate, "caio", "sem peça")
+	if s := passa(); !strings.HasPrefix(s, "777|") || strings.Contains(s, "canal") {
+		t.Errorf("canal desligado para ajuda: %s", s)
+	}
+}
