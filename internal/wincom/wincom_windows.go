@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
+	"unsafe"
 
 	ole "github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows"
 )
 
 // sFalse é o HRESULT S_FALSE: o COM já estava inicializado nesta thread. Não é erro,
@@ -22,6 +25,7 @@ const sFalse = 0x00000001
 // Se ctx terminar antes, Do devolve o erro de ctx, mas a chamada COM em curso continua
 // até terminar: uma chamada COM síncrona não pode ser interrompida de fora.
 func Do(ctx context.Context, fn func() error) error {
+	keepMTA()
 	done := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
@@ -47,6 +51,24 @@ func Do(ctx context.Context, fn func() error) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+var (
+	mtaOnce  sync.Once
+	procMTA  = windows.NewLazySystemDLL("ole32.dll").NewProc("CoIncrementMTAUsage")
+	mtaUsage uintptr // o cookie: o MTA fica de pé até o processo sair
+)
+
+// keepMTA mantém o MTA do processo de pé entre um Do e outro. Sem isto, o CoUninitialize da
+// última thread desmonta o MTA enquanto a próxima leitura já cria o objeto dela, e a criação
+// falha com CO_E_SERVER_STOPPING (0x80080008). Existe desde o Windows 8; sem ela, segue como
+// antes.
+func keepMTA() {
+	mtaOnce.Do(func() {
+		if procMTA.Find() == nil {
+			_, _, _ = procMTA.Call(uintptr(unsafe.Pointer(&mtaUsage))) // #nosec G103 -- a API pede o endereço do cookie
+		}
+	})
 }
 
 // CreateDispatch cria o objeto COM pelo ProgID (o equivalente ao New-Object -ComObject)

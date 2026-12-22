@@ -1,0 +1,142 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
+)
+
+func bp(v bool) *bool { return &v }
+
+// posturaWin: um notebook com Windows, com o que der para mudar no teste.
+func posturaWin(muda func(*protocol.Posture)) *protocol.Posture {
+	p := &protocol.Posture{CollectedAt: time.Now().UTC(), OS: "windows",
+		Volumes:   []protocol.PostureVolume{{Mount: "C:", System: true, Encrypted: bp(true), Detail: "BitLocker"}},
+		Firewall:  &protocol.PostureFirewall{Name: "Firewall do Windows", Enabled: bp(true)},
+		Antivirus: []protocol.PostureAV{{Name: "Antivírus Exemplo", Active: bp(true), Updated: bp(true)}}, AVKnown: true,
+		Admins: []protocol.PostureAdmin{{Name: `PC\Administrador`, Builtin: true}}, AdminsKnown: true,
+		RDP: bp(false), SSH: bp(false), AutoLogon: bp(false), Guest: bp(false), SMB1: bp(false), UAC: bp(true), WDigest: bp(false)}
+	if muda != nil {
+		muda(p)
+	}
+	return p
+}
+
+func checkinCom(t *testing.T, h http.Handler, cred string, p *protocol.Posture) {
+	t.Helper()
+	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now().UTC(), State: &protocol.MachineState{CollectedAt: time.Now().UTC(), Posture: p}})
+	if r := envia(h, "POST", "/api/v1/agent/checkin", cred, b); r.Code != http.StatusOK {
+		t.Fatalf("check-in: %d %s", r.Code, r.Body)
+	}
+}
+
+// Do check-in à tela: a postura vai para a tabela dela (não fica no estado), a mudança vira
+// evento, a página filtra por conferência, o CSV leva tudo e a política dos Parâmetros vale.
+func TestSegurancaDosDispositivos(t *testing.T) {
+	ctx := context.Background()
+	par := parametrosFixos{}
+	h, st, log := ambientePaginas(t, api.WithSettings(par))
+	cred := credencialDe(t, st, maqWin)
+	if _, err := st.SaveInventory(ctx, maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "w", OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: "NB-01"},
+		Hardware: &protocol.Hardware{Manufacturer: "Exemplo", Model: "Book", ChassisType: "10", Firmware: &protocol.Firmware{SecureBoot: bp(true)}}}); err != nil {
+		t.Fatal(err)
+	}
+	ver := func(caminho, sessao string) string {
+		t.Helper()
+		r := pagina(h, "GET", caminho, sessao, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("%s: %d", caminho, r.Code)
+		}
+		return r.Body.String()
+	}
+	if b := ver("/painel/seguranca", sessaoTeste); !strings.Contains(b, "Nenhuma máquina informou ainda") {
+		t.Error("parque sem dados")
+	}
+	if b := ver("/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoTeste); !strings.Contains(b, "ainda não informa a segurança") {
+		t.Error("máquina sem dados")
+	}
+
+	checkinCom(t, h, cred, posturaWin(nil))
+	if hs, _, _ := st.HostState(ctx, maqWin); hs.State == nil || hs.State.Posture != nil {
+		t.Errorf("a postura não fica no estado: %+v", hs.State)
+	}
+	if ev, _ := st.PostureEvents(ctx, store.PostureEventFilter{}); len(ev) != 0 {
+		t.Errorf("a primeira não é mudança: %+v", ev)
+	}
+	if b := ver("/painel/seguranca", sessaoTeste); !strings.Contains(b, "Por conferência") || !strings.Contains(b, "Nenhum computador aqui") {
+		t.Error("tudo em ordem")
+	}
+	// Firewall desligado, um administrador novo (com nome hostil) e o disco aberto.
+	checkinCom(t, h, cred, posturaWin(func(p *protocol.Posture) {
+		p.Firewall.Enabled, p.Firewall.Off = bp(false), []string{"pública"}
+		p.Volumes[0].Encrypted = bp(false)
+		p.Admins = append(p.Admins, protocol.PostureAdmin{Name: `EXEMPLO\<b>ana</b>`})
+	}))
+	ev, _ := st.PostureEvents(ctx, store.PostureEventFilter{Worse: true})
+	if len(ev) != 3 || !strings.Contains(log.String(), "segurança da máquina piorou") {
+		t.Fatalf("eventos: %+v", ev)
+	}
+	b := ver("/painel/seguranca", sessaoTeste)
+	for _, quer := range []string{"NB-01", "desligado: pública", "sem cifra: C:", "novo administrador: EXEMPLO\\&lt;b&gt;ana&lt;/b&gt;", `href="/painel/seguranca?item=firewall&amp;nivel=grave"`, "Sem a lista de administradores esperados"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página sem %q", quer)
+		}
+	}
+	if strings.Contains(b, "<b>ana") {
+		t.Error("escape")
+	}
+	if b := ver("/painel/seguranca?item=firewall&nivel=grave", sessaoTeste); !strings.Contains(b, "Firewall · grave") || !strings.Contains(b, "NB-01") || strings.Contains(b, "sem cifra: C:</li>") {
+		t.Error("filtro da conferência")
+	}
+	if b := ver("/painel/seguranca?item=smb1&nivel=grave", sessaoTeste); !strings.Contains(b, "Nenhum computador aqui") {
+		t.Error("filtro vazio")
+	}
+	if b := ver("/painel/seguranca?q=nb-01&item=smb1", sessaoTeste); !strings.Contains(b, "NB-01") {
+		t.Error("busca")
+	}
+	csv := ver("/painel/seguranca.csv?item=firewall&nivel=grave", sessaoTeste)
+	if !strings.Contains(csv, "logon_automatico") || !strings.Contains(csv, "grave: desligado: pública") || strings.Count(strings.TrimSpace(csv), "\n") != 1 {
+		t.Errorf("CSV: %s", csv)
+	}
+	b = ver("/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoAdmin)
+	for _, quer := range []string{"2 problemas graves e 1 ponto de atenção", "O que corrigir", "fora do esperado", "O que mudou", "BitLocker"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+
+	// A política: a conta esperada some; a conferência desligada some da página e da aba.
+	par[api.PostureAdminsKey], par[api.PostureOffKey] = `EXEMPLO\*`, "firewall"
+	b = ver("/painel/seguranca", sessaoTeste)
+	if strings.Contains(b, "desligado: pública</li>") || !strings.Contains(b, "desligadas nos Parâmetros: Firewall") || strings.Contains(b, "Sem a lista de administradores") {
+		t.Error("política")
+	}
+	// A mesma postura de novo: nada muda. Um administrador que já estava lá, com a lista
+	// encurtada, não vira "novo".
+	antes, _ := st.PostureEvents(ctx, store.PostureEventFilter{})
+	par[api.PostureAdminsKey] = `OUTRO\*`
+	checkinCom(t, h, cred, posturaWin(func(p *protocol.Posture) {
+		p.Volumes[0].Encrypted, p.Firewall.Enabled = bp(false), bp(false)
+		p.Admins = append(p.Admins, protocol.PostureAdmin{Name: `EXEMPLO\<b>ana</b>`})
+		p.UAC = bp(false)
+	}))
+	depois, _ := st.PostureEvents(ctx, store.PostureEventFilter{})
+	if len(depois) != len(antes)+1 || depois[0].Check != "uac" {
+		t.Errorf("só o UAC mudou: %+v", depois[:len(depois)-len(antes)])
+	}
+	// Postura de sistema desconhecido, ou sem data: ignorada, e o check-in segue.
+	checkinCom(t, h, cred, &protocol.Posture{CollectedAt: time.Now(), OS: "plan9"})
+	if p, _, _ := st.Posture(ctx, maqWin); p.Data.OS != "windows" {
+		t.Error("sistema desconhecido")
+	}
+	if r := pagina(h, "GET", "/painel/seguranca", "", nil); r.Code == http.StatusOK {
+		t.Error("sem sessão")
+	}
+}

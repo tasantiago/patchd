@@ -60,6 +60,9 @@ type MachineState struct {
 	// Neighbors (neighbors.go, docs/vizinhos.md): as máquinas em volta. Ausente: o servidor
 	// não pediu (desligado), ou o agente é anterior.
 	Neighbors []Neighbor `json:"neighbors,omitempty"`
+	// Posture (posture.go, docs/seguranca-dispositivos.md): a segurança da máquina. O servidor a
+	// guarda à parte (não fica no estado). Ausente: agente anterior.
+	Posture *Posture `json:"posture,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

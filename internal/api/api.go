@@ -145,6 +145,12 @@ type Store interface {
 	QuestionJobs(ctx context.Context, id int64) ([]store.QuestionJob, error)
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
+	// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
+	Posture(ctx context.Context, machineID string) (store.MachinePosture, bool, error)
+	Postures(ctx context.Context) ([]store.MachinePosture, error)
+	SavePosture(ctx context.Context, m store.MachinePosture, events []store.PostureEvent) error
+	TouchPosture(ctx context.Context, machineID string, at time.Time) error
+	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
 	// O diagnóstico do atendimento (docs/diagnostico.md).
 	SaveDiagnosis(ctx context.Context, d store.MachineDiagnosis) error
 	Diagnostics(ctx context.Context, machineID string) ([]store.MachineDiagnosis, error)
@@ -317,6 +323,7 @@ var hashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type api struct {
 	apple            *ab.Service
+	postureRows      postureCache       // docs/seguranca-dispositivos.md
 	visionOne        *visionone.Service // a integração com o Trend Vision One (visionone.go); nil: sem ela
 	tg               TelegramBot        // o robô do Telegram (telegram_panel.go); nil: sem ele
 	tgServe          func(run func(context.Context) error)
@@ -427,6 +434,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage)) // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))
 	mux.Handle("POST /painel/visionone/config", a.sameOrigin(a.adminAction(a.visionOneConfigAction)))            // Trend Vision One

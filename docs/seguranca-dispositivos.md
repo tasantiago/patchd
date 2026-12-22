@@ -1,0 +1,74 @@
+# Segurança dos dispositivos
+
+As atualizações em dia não bastam: um notebook sem cifra, um firewall desligado "para testar" ou
+uma conta de pessoa no grupo de administradores deixam a máquina exposta com o compliance em 100%.
+O agente lê essas proteções e o patchd diz, por computador e no parque, o que está aberto, qual é
+o risco e como fechar.
+
+- **Proteção › Segurança dos dispositivos** (`/painel/seguranca`): quantos computadores em cada
+  situação, uma linha por conferência (clique no número para ver quais), a lista com busca, o CSV
+  e as máquinas que **pioraram** nos últimos 7 dias.
+- **Aba Segurança** de cada máquina: o que corrigir e como, os administradores, os discos, o
+  antivírus e o histórico das mudanças.
+
+É outra pergunta, separada: **não muda o compliance nem a pontuação do Shield**.
+
+## As conferências
+
+| Conferência | Windows | Linux | macOS | Quando não está em ordem |
+|---|---|---|---|---|
+| Cifra do disco | BitLocker | LUKS (também sob LVM) | FileVault | **grave** no notebook, atenção no de mesa; não se aplica na máquina virtual |
+| Firewall | os três perfis (a política vence) | firewalld, ufw, nftables | Firewall do macOS | grave |
+| Antivírus | Central de Segurança e Defender | — | — | grave |
+| Assinaturas do antivírus | assinaturas de até 7 dias | — | — | atenção |
+| Administradores locais | grupo Administradores | sudo, wheel, UID 0 | grupo admin | atenção |
+| Contas sem senha | — | `/etc/shadow` | — | grave |
+| Logon automático | Winlogon, e se a senha está gravada em texto | GDM, LightDM, SDDM | tela de login | grave |
+| Conta convidado | sim | — | sim | atenção |
+| Acesso remoto | RDP com NLA | root pelo SSH com senha | Login Remoto | grave |
+| SMBv1 | sim | — | — | grave |
+| Controle de Conta de Usuário | sim | — | — | grave |
+| Senha na memória (WDigest) | sim | — | — | grave |
+| SELinux ou AppArmor | — | sim | — | atenção |
+| Proteções do macOS (SIP, Gatekeeper) | — | — | sim | grave |
+| Secure Boot | do inventário | — | — | atenção |
+| Bloqueio por inatividade | política da máquina, até 15 min | — | — | atenção |
+
+A aba mostra ainda, sem contar como problema: LAPS, LSASS protegido, RDP e SSH ligados.
+
+**"Sem informação" não é "em ordem".** O que o agente não conseguiu ler aparece assim, e não soma.
+
+## Configurar
+
+Em **Configuração › Parâmetros › Segurança dos dispositivos**:
+
+- **Administradores esperados** (`PATCHD_SEGURANCA_ADMINS`): quem pode estar no grupo local, por
+  exemplo `EXEMPLO\Suporte, EXEMPLO\Domain Admins, administrador`, com `*` no começo ou no fim. Um
+  nome sem a barra vale para qualquer domínio. Sem a lista, toda conta de pessoa aparece como
+  atenção (grupos e a conta de fábrica, não).
+- **Conferências que não contam** (`PATCHD_SEGURANCA_IGNORAR`): o que a instituição decidiu não
+  exigir some da página, da aba, do CSV e dos avisos.
+
+As regras são do servidor: mudam na hora, para todas as máquinas, sem atualizar agente.
+
+## Como funciona
+
+- O agente (`internal/posturescan`) coleta a cada 4 horas e manda a última coleta em todo
+  check-in, dentro do estado; o servidor a tira do estado e a guarda em `machine_posture`.
+- Só leitura, e **nunca o valor de uma senha**: do logon automático vai só o fato de ela estar
+  gravada; do `/etc/shadow`, só os nomes das contas com o campo vazio.
+- Quando algo muda, o servidor compara com o **último resultado conhecido** de cada conferência e
+  grava um evento (`machine_posture_events`, 400 dias). A primeira coleta não é mudança; uma
+  leitura que falha uma vez, também não.
+- As regras são puras, em `internal/posture`.
+
+## Limites conhecidos
+
+- No Windows Server não há Central de Segurança: sem o Defender, o antivírus fica sem informação.
+- O firewall do Windows pode ser de outro fabricante (com o do Windows desligado de propósito):
+  desligue a conferência, ou trate como exceção.
+- O bloqueio por inatividade é o da política da máquina; o protetor de tela de cada usuário não é
+  lido.
+- No Linux sem firewalld nem ufw, "sem informação": pode haver regras postas por outro programa.
+- O BitLocker, a Central de Segurança e um domínio de verdade não foram testados: o CI roda a
+  coleta em Windows Server, Ubuntu e macOS.

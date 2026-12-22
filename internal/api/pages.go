@@ -336,6 +336,7 @@ type machineView struct {
 	BIOS          *biosCard       // Aula 21.4: a guarda da senha (só na aba Hardware)
 	BIOSConfig    *biosConfigCard // as configurações da BIOS (só na aba BIOS; docs/bios-config.md)
 	Perf          *perfCard       // o desempenho (só na aba Desempenho; docs/monitoramento.md)
+	Security      postureTab      // a segurança do dispositivo (só na aba Segurança; docs/seguranca-dispositivos.md)
 	Diag          diagTab         // o diagnóstico do atendimento (só na aba Diagnóstico; docs/diagnostico.md)
 	Terminal      *terminalView   // o terminal do administrador (só admin, na aba Terminal; docs/terminal.md)
 	Wake          *wakeCard       // Aula 22.1: ligar pela rede
@@ -503,6 +504,12 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			v.Refresh = terminalRefresh
 		}
 		terminalFlash(r.URL.Query(), &v.pageBase)
+	}
+	if v.Tab == "seguranca" {
+		if v.Security, err = a.postureTabView(ctx, id, v.Admin); err != nil {
+			a.internalError(w, r, "ler a segurança da máquina", err)
+			return
+		}
 	}
 	if v.Tab == "diagnostico" {
 		dv, refresh, err := a.diagnosisView(r, id, v.Admin)
@@ -722,8 +729,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
-<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
-{{if and .VisionOneOn (or (eq .Nav "shield") (eq .Nav "visionone"))}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a></div>{{end}}
+<a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
+{{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a>{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
 <a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
@@ -1622,6 +1629,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <button class="perigo" type="submit">Aposentar</button></form></section>{{end}}
 {{end}}
 
+{{if eq .Tab "seguranca"}}{{template "seguranca-aba" .Security}}{{end}}
 {{if eq .Tab "diagnostico"}}{{template "diagnostico-aba" .Diag}}{{end}}
 
 {{if eq .Tab "hardware"}}
