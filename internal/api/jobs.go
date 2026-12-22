@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -71,6 +72,10 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 	}
 
 	state, detail := a.judge(r, job, res)
+	if state == judgeAgain {
+		a.internalError(w, r, "conferir o resultado do job", errors.New(detail))
+		return
+	}
 	// Pergunta em lista: os itens entram antes de o job fechar (a tela não mostra "respondeu"
 	// sem a resposta); se a gravação falhar, o agente manda o resultado de novo.
 	if job.Type == jobs.TypeQuery && state == jobs.StateDone && len(res.Items) > 0 && listQuestion(job) {
@@ -88,6 +93,12 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 			return
 		}
 	}
+	if job.Type == jobs.TypeCommand { // o terminal do administrador: a saída vai para o registro, também antes
+		if err := a.terminalJobFinished(r.Context(), job, res); err != nil {
+			a.internalError(w, r, "gravar a saída do comando", err)
+			return
+		}
+	}
 	changed, err := a.store.FinishJob(r.Context(), id, state, detail, a.now())
 	if err != nil {
 		a.internalError(w, r, "gravar resultado do job", err)
@@ -95,9 +106,6 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 	}
 	if changed {
 		a.count(jobsOf, job.Type, state)
-	}
-	if job.Type == jobs.TypeCommand { // o terminal do administrador: a saída vai para o registro
-		a.terminalJobFinished(r.Context(), job, res)
 	}
 	if job.Type == jobs.TypeTerminalAsk { // o terminal pelo Telegram: com o sim, a sessão abre
 		a.terminalAskSettle(r.Context(), job, state, detail)
@@ -135,6 +143,11 @@ func listQuestion(job store.JobRow) bool {
 	p, err := jobs.ParseQueryParams(payload.Params)
 	return err == nil && jobs.ListSensor(p.Sensor)
 }
+
+// judgeAgain: o banco falhou na conferência. O job não é encerrado (uma falha do servidor não é falha
+// da máquina, e numa campanha pausaria a etapa): o servidor responde erro, e o agente, que guarda o
+// resultado, manda de novo.
+const judgeAgain = ""
 
 // judge decide o estado final a partir do que o agente informou e do efeito conferido.
 func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (string, string) {
@@ -218,8 +231,7 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	// Os outros tipos exigem uma busca recebida depois da entrega: é nela que o efeito aparece.
 	at, err := a.store.ScanReceivedAt(r.Context(), job.MachineID)
 	if err != nil {
-		a.logger.Error("conferir busca do job", "job_id", job.ID, "error", err)
-		return jobs.StateFailed, "o servidor não conseguiu conferir a busca"
+		return judgeAgain, "ler a hora da busca: " + err.Error()
 	}
 	if at == nil || job.DeliveredAt == nil || at.Before(*job.DeliveredAt) {
 		return jobs.StateFailed, "o agente informou sucesso, mas nenhuma busca nova chegou depois da entrega"
@@ -251,7 +263,10 @@ func (a *api) judgeUpdate(r *http.Request, job store.JobRow, when string) (strin
 		return jobs.StateFailed, "pacotes do job ilegíveis: " + err.Error()
 	}
 	rep, found, err := a.store.LatestScan(r.Context(), job.MachineID)
-	if err != nil || !found {
+	if err != nil {
+		return judgeAgain, "ler a busca nova: " + err.Error()
+	}
+	if !found {
 		return jobs.StateFailed, "o servidor não conseguiu ler a busca nova"
 	}
 	still := stillPending(params.Packages, rep)
@@ -275,7 +290,10 @@ func (a *api) judgeWinUpdate(r *http.Request, job store.JobRow, res protocol.Job
 		return jobs.StateFailed, "atualizações do job ilegíveis: " + err.Error()
 	}
 	rep, found, err := a.store.LatestScan(r.Context(), job.MachineID)
-	if err != nil || !found {
+	if err != nil {
+		return judgeAgain, "ler a busca nova: " + err.Error()
+	}
+	if !found {
 		return jobs.StateFailed, "o servidor não conseguiu ler a busca nova"
 	}
 	agent := "agente: " + res.Detail
@@ -299,7 +317,10 @@ func (a *api) judgeWinUpdate(r *http.Request, job store.JobRow, res protocol.Job
 // entrega do job, e a busca não mostra mais reinício pendente.
 func (a *api) judgeReboot(r *http.Request, job store.JobRow, when string) (string, string) {
 	rep, found, err := a.store.LatestScan(r.Context(), job.MachineID)
-	if err != nil || !found {
+	if err != nil {
+		return judgeAgain, "ler a busca nova: " + err.Error()
+	}
+	if !found {
 		return jobs.StateFailed, "o servidor não conseguiu ler a busca nova"
 	}
 	rb := rep.Reboot

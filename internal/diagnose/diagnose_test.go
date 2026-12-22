@@ -143,3 +143,79 @@ func TestEspacoLivreEmVolumePequeno(t *testing.T) {
 	}
 	t.Error("faltou o achado")
 }
+
+// achados junta "nível título · detalhe" dos achados de uma área.
+func achados(d protocol.Diagnosis, area string) []string {
+	var out []string
+	for _, f := range Judge(d, Context{Now: agora, OS: "windows"}) {
+		if f.Area == area {
+			s := f.Level + " " + f.Title
+			if f.Detail != "" {
+				s += " · " + f.Detail
+			}
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func TestImpressao(t *testing.T) {
+	com := func(x protocol.DiagPrinting) protocol.Diagnosis {
+		return retrato(func(d *protocol.Diagnosis) { d.Printing = &x })
+	}
+	for nome, c := range map[string]struct {
+		p    protocol.DiagPrinting
+		quer []string
+	}{
+		"em ordem": {protocol.DiagPrinting{Running: p(true), Printers: []protocol.DiagPrinter{{Name: "A"}, {Name: "B", Default: true}}},
+			[]string{LevelOK + " Impressão em ordem · 2 impressoras, fila vazia"}},
+		"a padrão com problema, a outra só informa": {protocol.DiagPrinting{Running: p(true), Printers: []protocol.DiagPrinter{{Name: "A", Problem: "sem papel", Default: true}, {Name: "B", Problem: "desligada"}}},
+			[]string{LevelWarn + " A: sem papel (é a padrão)", LevelInfo + " B: desligada"}},
+		"a que tem trabalho esperando": {protocol.DiagPrinting{Running: p(true), Jobs: 1, OldestMinutes: 2, Printers: []protocol.DiagPrinter{{Name: "B", Problem: "desligada", Jobs: 1}}},
+			[]string{LevelWarn + " B: desligada"}},
+		"imprimindo agora: nem problema, nem fila vazia": {protocol.DiagPrinting{Running: p(true), Jobs: 1, OldestMinutes: 1, Printers: []protocol.DiagPrinter{{Name: "A", Jobs: 1}}}, nil},
+		"serviço parado sem impressora nem certeza":      {protocol.DiagPrinting{Running: p(false)}, nil},
+		"serviço parado com impressora":                  {protocol.DiagPrinting{Running: p(false), Printers: []protocol.DiagPrinter{{Name: "A"}}}, []string{LevelError + " O serviço de impressão está parado"}},
+	} {
+		if got := achados(com(c.p), "Impressão"); strings.Join(got, "|") != strings.Join(c.quer, "|") {
+			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
+		}
+	}
+}
+
+func TestDesempenho(t *testing.T) {
+	procs := []protocol.DiagProcess{{Name: "navegador", CPU: 12, Memory: 6 << 30}, {Name: "conversor", CPU: 55, Memory: 1 << 30}}
+	for nome, c := range map[string]struct {
+		l    protocol.DiagLoad
+		p    []protocol.DiagProcess
+		quer []string
+	}{
+		"tudo cheio":        {protocol.DiagLoad{CPU: 97, Memory: 95}, procs, []string{LevelWarn + " Processador em 97% · quem mais usa: conversor", LevelWarn + " Memória em 95% · quem mais usa: navegador"}},
+		"cheio sem saber":   {protocol.DiagLoad{CPU: 97, Memory: 40}, nil, []string{LevelWarn + " Processador em 97%"}},
+		"um programa preso": {protocol.DiagLoad{CPU: 60, Memory: 40}, procs, []string{LevelWarn + " conversor usa 55% do processador"}}, // e não "folgados" ao lado
+		"folgado":           {protocol.DiagLoad{CPU: 5, Memory: 40}, procs[:1], []string{LevelOK + " Processador e memória folgados · CPU em 5%, memória em 40%"}},
+	} {
+		got := achados(retrato(func(d *protocol.Diagnosis) { d.Load, d.Processes = &c.l, c.p }), "Desempenho")
+		if strings.Join(got, "|") != strings.Join(c.quer, "|") {
+			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
+		}
+	}
+}
+
+func TestQuedas(t *testing.T) {
+	for nome, c := range map[string]struct {
+		x          protocol.DiagCrash
+		area, quer string
+	}{
+		"disco":         {protocol.DiagCrash{Kind: protocol.DiagCrashDisk, Name: "sda", Count: 2, Last: agora}, "Disco", LevelError + " Erros de leitura ou escrita no disco sda"},
+		"arquivos":      {protocol.DiagCrash{Kind: protocol.DiagCrashFiles, Count: 1, Last: agora}, "Disco", LevelError + " Erro no sistema de arquivos"},
+		"vídeo":         {protocol.DiagCrash{Kind: protocol.DiagCrashDriver, Count: 1, Last: agora}, "Vídeo", LevelWarn + " O driver de vídeo parou e voltou"},
+		"sem nome":      {protocol.DiagCrash{Kind: protocol.DiagCrashOOM, Count: 1, Last: agora}, "Memória", LevelError + " Faltou memória e o sistema fechou programas"},
+		"travou um dia": {protocol.DiagCrash{Kind: protocol.DiagCrashHang, Name: "excel.exe", Count: 1, Last: agora}, "Programas", LevelInfo + " excel.exe parou de responder"},
+	} {
+		got := achados(retrato(func(d *protocol.Diagnosis) { d.Crashes = []protocol.DiagCrash{c.x} }), c.area)
+		if len(got) == 0 || !strings.HasPrefix(got[0], c.quer) {
+			t.Errorf("%s: %q, quero %q", nome, got, c.quer)
+		}
+	}
+}
