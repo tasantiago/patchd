@@ -189,3 +189,40 @@ func TestInicioSuspeitoNoPainel(t *testing.T) {
 		t.Errorf("o que já estava lá não é novo: %+v", ev)
 	}
 }
+
+// Senhas erradas demais: vira evento e aviso com a origem; uma origem nova também, com o nível igual; a
+// aba diz de onde vieram; e quem é atacado não perde ponto no Shield (shield_device_internal_test.go).
+func TestTentativasDeSenhaNaTela(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	manda := func(l ...protocol.PostureGuess) {
+		checkinCom(t, h, cred, posturaWin(func(p *protocol.Posture) { p.GuessesKnown, p.Guesses = true, l }))
+	}
+	eventos := func() []store.PostureEvent {
+		ev, _ := st.PostureEvents(ctx, store.PostureEventFilter{Worse: true})
+		return ev
+	}
+	casa := protocol.PostureGuess{How: protocol.GuessService, Count: 50, Accounts: []string{`EXEMPLO\svc.copia`}}
+	manda()
+	manda(casa)
+	if ev := eventos(); len(ev) != 1 || ev[0].Check != posture.Guesses || !strings.HasPrefix(ev[0].Detail, "50 ou mais senhas erradas em 24 h por um serviço") {
+		t.Fatalf("%+v", ev)
+	}
+	manda(casa)
+	manda(casa, protocol.PostureGuess{From: "192.0.2.50", How: protocol.GuessNetwork, Count: 20, Accounts: []string{"<ana>"}})
+	if ev := eventos(); len(ev) != 2 || strings.Contains(ev[0].Detail, "administrador") || !strings.Contains(ev[0].Detail, "de 192.0.2.50") {
+		t.Fatalf("origem nova: %+v", ev)
+	}
+	b := pagina(h, "GET", "/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoTeste, nil).Body.String()
+	for _, quer := range []string{"De onde vieram as senhas erradas", "192.0.2.50", "este computador", "&lt;ana&gt;", "Tentativas de senha"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("aba sem %q", quer)
+		}
+	}
+	manda()
+	if ev := eventos(); len(ev) != 2 {
+		t.Errorf("parou: não é piora: %+v", ev)
+	}
+}

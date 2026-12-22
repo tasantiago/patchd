@@ -51,8 +51,31 @@ type Posture struct {
 	// olhou; ausente, é anterior ou não conseguiu ler.
 	Startup      []PostureStartup `json:"startup,omitempty"`
 	StartupKnown bool             `json:"startup_known,omitempty"`
-	Errors       []string         `json:"errors,omitempty"`
+	// Guesses: de onde vieram senhas erradas demais nas últimas 24 h. GuessesKnown: o agente olhou;
+	// ausente, é anterior ou não conseguiu ler.
+	Guesses      []PostureGuess `json:"guesses,omitempty"`
+	GuessesKnown bool           `json:"guesses_known,omitempty"`
+	Errors       []string       `json:"errors,omitempty"`
 }
+
+// PostureGuess: senhas erradas demais vindas do mesmo lugar. Count vai arredondado para baixo (20, 50,
+// 100, 500, 1000): a contagem exata mudaria a postura a cada coleta.
+type PostureGuess struct {
+	From     string   `json:"from,omitempty"` // o endereço; vazio: neste computador
+	How      string   `json:"how,omitempty"`  // GuessRemote, GuessNetwork, GuessScreen ou GuessService
+	Count    int      `json:"count"`
+	Accounts []string `json:"accounts,omitempty"` // contas que existem; no máximo MaxGuessAccounts
+	Many     bool     `json:"many,omitempty"`     // tentou várias contas
+	Unknown  bool     `json:"unknown,omitempty"`  // e contas que não existem (o nome não vai: pode ser uma senha digitada no lugar errado)
+}
+
+// Por onde a senha errada chegou.
+const (
+	GuessRemote  = "remoto"  // Área de Trabalho Remota ou SSH
+	GuessNetwork = "rede"    // pasta ou impressora compartilhada, outro serviço de rede
+	GuessScreen  = "tela"    // alguém no teclado
+	GuessService = "servico" // um serviço ou uma tarefa agendada
+)
 
 // PostureStartup: um item de inicialização suspeito. Where: o que roda, sem senhas.
 type PostureStartup struct {
@@ -102,6 +125,8 @@ const (
 	MaxPostureAdmins  = 64
 	MaxPostureNames   = 32
 	MaxPostureStartup = 20
+	MaxPostureGuesses = 10
+	MaxGuessAccounts  = 5
 	maxPostureText    = 200
 )
 
@@ -145,6 +170,15 @@ func (p Posture) Clip() Posture {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Source, b.Source), strings.Compare(a.User, b.User), strings.Compare(a.Where, b.Where))
 	})
 	p.Startup = clipList(p.Startup, MaxPostureStartup)
+	p.Guesses = append([]PostureGuess(nil), clipList(p.Guesses, MaxPostureGuesses)...)
+	for i := range p.Guesses {
+		g := &p.Guesses[i]
+		g.From, g.How, g.Count = line(g.From), line(g.How), max(g.Count, 0)
+		g.Accounts = append([]string(nil), clipList(g.Accounts, MaxGuessAccounts)...)
+		for k := range g.Accounts {
+			g.Accounts[k] = line(g.Accounts[k])
+		}
+	}
 	p.MAC = line(p.MAC)
 	p.Errors = append([]string(nil), clipList(p.Errors, MaxDiagErrors)...)
 	for i := range p.Errors {

@@ -25,7 +25,7 @@ func TestPosturaDeVerdade(t *testing.T) {
 		t.Errorf("sem os administradores: %v", p.Errors)
 	}
 	if runtime.GOOS == "windows" {
-		if p.Firewall == nil || p.Firewall.Enabled == nil || p.RDP == nil || p.UAC == nil || p.SMB1 == nil || p.Guest == nil || len(p.Errors) > 0 {
+		if p.Firewall == nil || p.Firewall.Enabled == nil || p.RDP == nil || p.UAC == nil || p.SMB1 == nil || p.Guest == nil || !p.GuessesKnown || len(p.Errors) > 0 {
 			t.Errorf("faltou leitura: %v", p.Errors)
 		}
 	}

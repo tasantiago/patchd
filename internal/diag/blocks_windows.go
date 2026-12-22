@@ -17,6 +17,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/certs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/wevt"
 	"github.com/tasantiago/patchd/internal/wincom"
 )
 
@@ -150,10 +151,10 @@ func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 	}
 	n := c.network(ctx, gw, dns, suffix, system32("ping.exe"), "-n", "2", "-w", "2000")
 	if out, err := c.Run.Run(ctx, system32("netsh.exe"), "wlan", "show", "interfaces"); err == nil { // sem Wi-Fi, o serviço nem roda
-		n.WiFi = parseNetshWlan(decodeText(out))
+		n.WiFi = parseNetshWlan(wevt.Decode(out))
 	}
 	if out, err := c.Run.Run(ctx, system32("netsh.exe"), "winhttp", "show", "proxy"); err == nil {
-		n.Proxy = parseNetshProxy(decodeText(out))
+		n.Proxy = parseNetshProxy(wevt.Decode(out))
 	}
 	return func(d *protocol.Diagnosis) { d.Network = &n }, nil
 }
@@ -176,7 +177,7 @@ func winDomain(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), er
 	if m.Joined && validDomain(m.Name) {
 		// O nltest sai com código de erro quando o canal está quebrado: vale o texto.
 		out, _ := c.Run.Run(ctx, system32("nltest.exe"), "/sc_query:"+m.Name)
-		m.SecureChannel, m.Detail = parseSecureChannel(decodeText(out))
+		m.SecureChannel, m.Detail = parseSecureChannel(wevt.Decode(out))
 	}
 	return func(d *protocol.Diagnosis) { d.Domain = &m }, nil
 }
@@ -251,18 +252,18 @@ const (
 	winCrashApps   = `(EventID=1000 or EventID=1002)`
 )
 
-// wevt lê os eventos do log, do mais novo para o mais antigo.
-func wevt(ctx context.Context, c *Collector, log, filter string, window time.Duration, limit int) ([]winEvent, error) {
+// events lê os eventos do log, do mais novo para o mais antigo.
+func events(ctx context.Context, c *Collector, log, filter string, window time.Duration, limit int) ([]winEvent, error) {
 	q := fmt.Sprintf("*[System[%s and TimeCreated[timediff(@SystemTime) <= %d]]]", filter, window.Milliseconds())
 	out, err := c.Run.Run(ctx, system32("wevtutil.exe"), "qe", log, "/q:"+q, "/f:RenderedXml", "/rd:true", fmt.Sprintf("/c:%d", limit), "/uni:true")
-	return parseWevt(decodeText(out)), err
+	return wevt.Parse(wevt.Decode(out)), err
 }
 
 func winEvents(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
 	var all []protocol.DiagEvent
 	var errs []error
 	for _, log := range []string{"System", "Application"} {
-		list, err := wevt(ctx, c, log, "(Level=1 or Level=2)", eventWindow, 300)
+		list, err := events(ctx, c, log, "(Level=1 or Level=2)", eventWindow, 300)
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -273,8 +274,8 @@ func winEvents(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), er
 }
 
 func winCrashBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	system, err1 := wevt(ctx, c, "System", winCrashSystem, crashWindow, 200)
-	apps, err2 := wevt(ctx, c, "Application", winCrashApps, crashWindow, 200)
+	system, err1 := events(ctx, c, "System", winCrashSystem, crashWindow, 200)
+	apps, err2 := events(ctx, c, "Application", winCrashApps, crashWindow, 200)
 	list := winCrashes(system, apps)
 	return func(d *protocol.Diagnosis) { d.Crashes = list }, errors.Join(err1, err2)
 }
