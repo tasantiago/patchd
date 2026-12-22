@@ -64,7 +64,7 @@ func (a *api) noteIsolation(r *http.Request, id string, caps []string, i *protoc
 	var rep *store.IsolationReport
 	if i != nil {
 		now := a.now()
-		rep = &store.IsolationReport{JobID: max(i.JobID, 0), Since: i.Since, Until: i.Until, Proven: i.Proven}
+		rep = &store.IsolationReport{JobID: max(i.JobID, 0), Since: i.Since, Until: i.Until, Proven: i.Proven, Bait: i.Bait}
 		// Relógio errado na máquina não vira prazo de anos no painel.
 		if rep.Since.IsZero() || rep.Since.After(now) {
 			rep.Since = now

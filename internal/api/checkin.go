@@ -27,6 +27,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	// (Aula 22.2: o check-in depois do pacote é a resposta da máquina) vão numa ida ao banco.
 	secure := takePosture(req.State)     // vai para a tabela dela, não para o estado
 	isolated := takeIsolation(req.State) // idem
+	baits := takeBaits(req.State)        // idem
 	state := a.checkedState(r, id, req.State)
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
 		AgentVersion: req.AgentVersion, InventoryHash: req.InventoryHash, TLS: r.TLS != nil, Relay: viaRelay(r.Context()),
@@ -39,6 +40,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.noteMissing(r, id, state)
 	a.notePeople(r, id, state)
 	a.noteIsolation(r, id, req.Capabilities, isolated)
+	a.noteBaits(r, id, baits)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}
@@ -78,8 +80,9 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.Channel = a.channelOn() // o agente novo abre a espera do canal em tempo real
 	resp.Relay = a.relayInfo()   // docs/rele.md: o relé, para quando estiver fora da rede
 	resp.DesktopShortcuts = a.desktopShortcuts()
-	resp.Neighbors = a.neighborsOn()     // docs/vizinhos.md: a tabela ARP do agente
-	resp.NeighborDetail = resp.Neighbors // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
+	resp.Neighbors = a.neighborsOn()           // docs/vizinhos.md: a tabela ARP do agente
+	resp.Bait = a.baitPolicy(req.Capabilities) // docs/isca.md
+	resp.NeighborDetail = resp.Neighbors       // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.
 		delivered, err := a.store.DeliverJobs(r.Context(), id, a.now())

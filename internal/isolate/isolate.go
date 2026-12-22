@@ -45,6 +45,7 @@ type state struct {
 	Plan   Plan      `json:"plan"`
 	Undo   []string  `json:"undo,omitempty"`
 	Proven bool      `json:"proven"`
+	Bait   bool      `json:"bait,omitempty"` // a isca isolou (docs/isca.md)
 }
 
 // Isolator isola e solta este computador.
@@ -140,7 +141,26 @@ func (i *Isolator) Report() *protocol.Isolation {
 	if i.cur == nil {
 		return nil
 	}
-	return &protocol.Isolation{JobID: i.cur.JobID, Since: i.cur.Since, Until: i.cur.Until, Proven: i.cur.Proven}
+	return &protocol.Isolation{JobID: i.cur.JobID, Since: i.cur.Since, Until: i.cur.Until, Proven: i.cur.Proven, Bait: i.cur.Bait}
+}
+
+// BaitHours: o prazo do isolamento que a isca faz sozinha.
+const BaitHours = 24 * time.Hour
+
+// Bait isola porque uma isca foi mexida (docs/isca.md), sem esperar o servidor. Já isolado: fica
+// como está.
+func (i *Isolator) Bait(ctx context.Context) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.cur != nil {
+		return nil
+	}
+	_, err := i.isolate(ctx, 0, i.now().Add(BaitHours))
+	if err != nil {
+		return err
+	}
+	i.cur.Bait = true
+	return i.save(*i.cur)
 }
 
 // Do faz o que o job pede.

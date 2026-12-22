@@ -282,6 +282,7 @@ func alertLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, lo
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-w.Wake:
 		}
 	}
 }

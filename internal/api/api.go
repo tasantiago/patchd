@@ -196,6 +196,9 @@ type Store interface {
 	ReleaseIsolation(ctx context.Context, machineID, by string, at time.Time) (bool, error)
 	EndIsolation(ctx context.Context, machineID string, jobID int64, how, detail string, unseen bool, at time.Time) (bool, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
+	// As iscas contra sequestro de arquivos (baits.go).
+	SaveBaitHits(ctx context.Context, machineID string, hits []protocol.BaitHit, at time.Time) (int, error)
+	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -445,6 +448,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	ring        func()                               // adianta os avisos (baits.go); nil: sem avisos
 	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
 	places      placeCache                           // o prédio de cada máquina (notices.go)
 	tower       tower                                // a queda em massa (outages.go)

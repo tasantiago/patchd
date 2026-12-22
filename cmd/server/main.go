@@ -374,10 +374,13 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	default:
 		logger.Info("notificações por e-mail desligadas (sem servidor SMTP no .env nem em Configuração › Parâmetros)")
 	}
+	// O que não espera a passada de 5 minutos (uma isca mexida, docs/isca.md) toca a campainha.
+	bell := alerts.NewBell(2)
+	apiOpts = append(apiOpts, api.WithAlarm(bell.Ring))
 	// Avisos automáticos (Aula 18.6): só com o PostgreSQL (as chaves mandadas ficam nele). O
 	// laço roda sempre e pula a passada enquanto as notificações estiverem desligadas.
 	if pg, ok := st.(*store.Postgres); ok {
-		go notifyLoop(ctx, logger, pg, live, &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
+		go notifyLoop(ctx, logger, pg, live, &alerts.Watcher{Store: pg, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[0]})
 	}
 	// O Telegram (docs/telegram.md): os mesmos avisos no canal da equipe, com as chaves
 	// próprias (um canal fora do ar não dá o aviso por mandado no outro).
@@ -396,7 +399,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	var tgServe func(run func(context.Context) error)
 	if pg, ok := st.(*store.Postgres); ok {
 		go alertLoop(ctx, logger, pg, store.LockTelegram, "Telegram", tg.channel,
-			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now})
+			&alerts.Watcher{Store: alerts.Prefixed{Store: pg, Prefix: "telegram:"}, Resolved: true, PublicURL: cfg.PublicURL, Logger: logger, Now: time.Now, Wake: bell[1]})
 		tgServe = func(run func(context.Context) error) { go telegramBotLoop(ctx, logger, pg, tg, run) }
 	}
 	// O segredo do autenticador de cada admin fica selado com a chave mestra das integrações.

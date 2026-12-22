@@ -534,6 +534,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Security.Refresh = v.Security.Refresh || waiting
+		if v.Security.Baits, err = a.baitRows(ctx, id, map[string]string{id: v.Title}); err != nil {
+			a.internalError(w, r, "ler as iscas mexidas", err)
+			return
+		}
 		if e := r.URL.Query().Get("isolar-erro"); e != "" {
 			v.Security.Isolation.Error = shortError(e, 250)
 		}

@@ -13,4 +13,6 @@ type Isolation struct {
 	Until time.Time `json:"until"`
 	// Proven: uma conexão de teste para fora foi recusada pela própria máquina.
 	Proven bool `json:"proven,omitempty"`
+	// Bait: ninguém pediu; o agente isolou porque uma isca foi mexida (docs/isca.md).
+	Bait bool `json:"bait,omitempty"`
 }

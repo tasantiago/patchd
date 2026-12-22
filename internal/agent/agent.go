@@ -119,6 +119,9 @@ type Agent struct {
 	// QuickFix faz uma correção rápida do catálogo fechado (internal/quickfix,
 	// docs/correcoes-rapidas.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
 	QuickFix func(ctx context.Context, p jobs.QuickFixParams) (string, error)
+	// BaitPolicy recebe a política das iscas em cada check-in (internal/bait, docs/isca.md). nil: o
+	// agente não as põe.
+	BaitPolicy func(p *protocol.BaitPolicy)
 	// Isolate isola a máquina da rede ou a devolve (internal/isolate, docs/isolar.md). nil: o agente
 	// recusa o job. jobs.ErrRefused vira "rejeitado".
 	Isolate func(ctx context.Context, jobID int64, p jobs.IsolateParams) (string, error)
@@ -460,6 +463,9 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// 3. Catálogo offline anunciado pelo servidor (só o agente do Windows o usa). Uma falha
 	// não interrompe o ciclo: a busca segue com o catálogo anterior, e o download continua
 	// de onde parou no próximo check-in.
+	if a.BaitPolicy != nil {
+		a.BaitPolicy(resp.Bait)
+	}
 	if a.MicrosoftFallback != nil {
 		a.MicrosoftFallback(resp.WinUpdateMicrosoft)
 	}
