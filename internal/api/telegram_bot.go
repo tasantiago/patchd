@@ -354,9 +354,15 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		a.tgLink(ctx, c, m, strings.TrimSpace(arg))
 	case cmd == "/cancelar":
 		st.mu.Lock()
+		w, was := st.waits[from.ID]
 		delete(st.waits, from.ID)
 		st.mu.Unlock()
-		a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("Nada em andamento."), nil)
+		if was = was && !a.now().After(w.Expires); !was {
+			a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("Nada em andamento."), nil)
+			return
+		}
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, telegram.Plain("🚫 Cancelado: "+strings.ToLower(tgNothing(w.Action))+".")), nil)
+		a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("🚫 Cancelado. "+tgNothing(w.Action)+"."), nil)
 	case cmd == "/desvincular":
 		l, ok, err := a.store.TelegramLinkByID(ctx, from.ID)
 		if err == nil && ok {
@@ -569,10 +575,20 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		}
 		answer("")
 		// Do canal, a confirmação vai para a conversa privada.
-		verb := "Aprovar"
-		if _, v, _, _, ok := tgNoteWanted(act); ok {
-			verb = strings.ToUpper(v[:1]) + v[1:]
+		if what, _, _, most, ok := tgNoteWanted(act); ok {
+			// Com texto, o texto e o código já confirmam: pede o texto direto.
+			m, err := c.SendMessage(ctx, fmt.Sprint(q.From.ID), tgCard(act.Label, tgNotePrompt(what, most)+telegram.Fmt("\n<i>Vai como %s.</i>", l.Username)),
+				telegram.Keyboard{{{Text: "Cancelar", Data: "x:" + tok}}})
+			if err != nil {
+				a.logger.Warn("Telegram: mensagem não mandada", "error", err)
+				return
+			}
+			st.mu.Lock()
+			st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.From.ID, MsgID: m.MessageID, Expires: now.Add(tgNoteWait), NeedNote: true}
+			st.mu.Unlock()
+			return
 		}
+		verb := "Aprovar"
 		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
@@ -595,7 +611,7 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			st.mu.Lock()
 			st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgNoteWait), NeedNote: true}
 			st.mu.Unlock()
-			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, tgCard(act.Label, telegram.Fmt("✍️ <b>%s:</b> escreva o texto (até %d caracteres).\n", what, most)+tgHint("/cancelar desiste.")), nil)
+			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, tgCard(act.Label, tgNotePrompt(what, most)), nil)
 			return
 		}
 		st.mu.Lock()
@@ -627,6 +643,11 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	default:
 		answer("")
 	}
+}
+
+// tgNotePrompt pede o texto da ação.
+func tgNotePrompt(what string, most int) telegram.HTML {
+	return telegram.Fmt("✍️ <b>%s:</b> escreva o texto (até %d caracteres).\n", what, most) + tgHint("/cancelar desiste.")
 }
 
 // tgNothing: o "nada aconteceu" de cada ação, para as falhas do código e o cancelamento.
@@ -705,6 +726,17 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.tgSend(ctx, c, m.Chat.ID, telegram.Plain("Nada esperando o código (a mensagem foi apagada). Use /pendencias."), nil)
 		return
 	}
+	// again: o erro foi no código, não na ação. Ela continua esperando (com o texto já escrito), se a
+	// pessoa não começou outra; quem limita as tentativas é a trava dos cinco erros.
+	again := func(what string, hint telegram.HTML) {
+		w.Expires = now.Add(tgOTPWait)
+		st.mu.Lock()
+		if _, other := st.waits[id]; !other {
+			st.waits[id] = w
+		}
+		st.mu.Unlock()
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn(what)+"\n<i>"+hint+"</i>"), nil)
+	}
 	l, refusal, err := a.tgAccount(ctx, id)
 	if err != nil || refusal != "" {
 		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -733,7 +765,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 			return
 		}
 		a.auditTelegram(ctx, l.Username, l.Source, "telegram.codigo_errado", l.Username, "")
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn("Código errado. "+tgNothing(w.Action)+"; toque no botão de novo para tentar.")), nil)
+		again("Código errado. "+tgNothing(w.Action)+"; envie o código de novo.", "Cinco erros travam o vínculo por 15 minutos. /cancelar desiste.")
 		return
 	}
 	// O mesmo código (o mesmo passo de 30 s) não vale duas vezes, nem num segundo servidor.
@@ -744,7 +776,7 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn("Erro ao conferir; nada mudou. Tente de novo.")), nil)
 		return
 	case !fresh:
-		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn("Este código já foi usado. Espere o próximo (até 30 s) e toque no botão de novo. "+tgNothing(w.Action)+".")), nil)
+		again("Este código já foi usado. Espere o próximo (até 30 s) e envie.", telegram.Fmt("%s. /cancelar desiste.", tgNothing(w.Action)))
 		return
 	}
 	a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgOutcome(a.tgExecute(ctx, l, w.Action))), nil)

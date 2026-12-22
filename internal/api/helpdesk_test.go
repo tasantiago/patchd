@@ -330,12 +330,11 @@ func TestPedirAjudaNoRobo(t *testing.T) {
 	if tgBotao(depois, "✋ Assumir") != "" {
 		t.Error("já está comigo")
 	}
-	// Responder: confirmar, texto, código.
+	// Responder: texto, código.
 	resp := tgBotao(depois, "Responder à pessoa")
-	if s := tgTexto(r.toca(t, resp)); !strings.Contains(s, "Responder como thyago?") {
+	if s := tgTexto(r.toca(t, resp)); !strings.Contains(s, "Vai como thyago.") {
 		t.Errorf("%s", s)
 	}
-	r.toca(t, "c:"+strings.TrimPrefix(resp, "a:"))
 	if x, _, _, _ := r.st.HelpTicket(ctx, 1); x.State != protocol.HelpAttending {
 		t.Error("nada antes do código")
 	}

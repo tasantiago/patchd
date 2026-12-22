@@ -140,7 +140,7 @@ type channelSender struct {
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
-	_, err := s.c.SendMessageQuiet(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", subject, body), nil, s.hush)
+	_, err := s.c.SendMessageQuiet(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body), nil, s.hush)
 	if s.note != nil && ctx.Err() == nil {
 		s.note(err, time.Now())
 	}
