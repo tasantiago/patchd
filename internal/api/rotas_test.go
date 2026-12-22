@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -385,7 +386,7 @@ func caminhoDeTeste(p string) string {
 
 // TestMatrizDeRotasNaPratica: cada rota, chamada de verdade, recusa quem não pode.
 func TestMatrizDeRotasNaPratica(t *testing.T) {
-	h, st, _ := ambientePaginas(t)
+	h, st, _ := ambientePaginas(t, api.WithSettings(parametrosFixos{api.HelpKey: api.HelpNoDiag}))
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(context.Background(), hash, "teste", time.Now().Add(time.Hour), 1)
 	maq := registra(t, h, tok)

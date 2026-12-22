@@ -18,7 +18,7 @@ import (
 
 // O pedido por telefone (docs/pedir-ajuda.md): a pessoa liga, quem atende digita o nome dela, o computador
 // aparece, e o pedido nasce com o diagnóstico e já com quem atendeu. Sem ele, metade do trabalho do N1
-// não fica registrada, e o próximo a atender começa do zero. Vale mesmo com a aba Ajuda desligada.
+// não fica registrada, e o próximo a atender começa do zero. Só com os pedidos do patchd ligados.
 
 const (
 	maxCallers    = 20
@@ -148,6 +148,9 @@ func (a *api) canDiagnose(ctx context.Context, id string) (bool, error) {
 
 // phonePage: GET /painel/atendimento/novo (q; ou maquina e conta; ou sem=1).
 func (a *api) phonePage(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if a.noTickets(w, r) {
+		return
+	}
 	q, v := r.URL.Query(), a.phoneBase(r, s)
 	var err error
 	switch {
@@ -176,6 +179,9 @@ func (a *api) phonePage(w http.ResponseWriter, r *http.Request, s panel.Session)
 // phoneAction: POST /painel/atendimento/novo (maquina, conta, pessoa, contato, assunto, texto, feito, fila,
 // diagnostico). O erro volta na mesma página, com o que já foi escrito.
 func (a *api) phoneAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if a.noTickets(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "formulário inválido", http.StatusBadRequest)

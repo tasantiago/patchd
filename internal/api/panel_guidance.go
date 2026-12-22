@@ -129,7 +129,7 @@ func (a *api) helpPage(w http.ResponseWriter, r *http.Request) {
 	v := helpView{pageBase: a.base(r, "Ajuda e primeiros passos", "ajuda"), Query: texto.Clip(strings.TrimSpace(r.URL.Query().Get("q")), 100)}
 	words := strings.Fields(guideSearch(v.Query))
 	for _, task := range panelGuides {
-		if task.Admin && !v.Admin || task.ID == "preferencias" && !v.ParamsOn || task.ID == "saude" && a.health == nil || task.ID == "antivirus" && !v.VisionOneOn {
+		if task.Admin && !v.Admin || task.ID == "preferencias" && !v.ParamsOn || task.ID == "saude" && a.health == nil || task.ID == "antivirus" && !v.VisionOneOn || task.ID == "atendimento" && !v.Tickets {
 			continue
 		}
 		text := guideSearch(task.Title + " " + task.Summary + " " + task.Keywords + " " + strings.Join(task.Steps, " "))

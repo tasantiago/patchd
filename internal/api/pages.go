@@ -44,6 +44,7 @@ type pageBase struct {
 	// TelegramMine: a conta pode usar o robô do Telegram, e o robô está ligado.
 	TelegramMine bool
 	Support      bool   // pode atender: o admin e o atendimento (docs/perfis.md)
+	Tickets      bool   // os pedidos de ajuda do patchd estão ligados (docs/itsm.md)
 	Nav          string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
 	Sub          string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
 	Flash        string // mensagem de sucesso (de uma lista fixa)
@@ -72,7 +73,10 @@ func (a *api) base(r *http.Request, title, nav string) pageBase {
 func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) pageBase {
 	a.syncPlaceAcronyms() // os nomes de prédio e sala com as siglas do parâmetro
 	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Support: s.Role == panel.RoleAdmin || s.Role == panel.RoleSupport, Nav: nav,
-		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait()}
+		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait(), Tickets: a.helpOn()}
+	if b.Nav == "atendimento" && !b.Tickets {
+		b.Nav = "comunicacao" // sem os pedidos, sobram os avisos, os guias e as impressoras
+	}
 	b.AppleOn = a.apple != nil
 	b.TelegramMine = a.telegramOn() && a.tgMayUse(s.Role)
 	b.VisionOneOn = a.visionOne != nil
@@ -852,7 +856,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
-<a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>
+{{if .Tickets}}<a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>{{else}}<a href="/painel/avisos" title="Avisos e guias" {{if eq .Nav "comunicacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Avisos e guias</span></a>{{end}}
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
 {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .Support}}<a href="/painel/seguranca/pen-drives"{{if eq .Nav "pen-drives"}} class="sub-ativo" aria-current="page"{{end}}>Pen drives</a>{{end}}{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
 <p class="grupo"><span class="rot">Gerenciar</span></p>
@@ -1675,7 +1679,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "maquina"}}{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}} <span class="estado {{.D.State}}">{{.Label}}</span></h1>
 <ul class="maq-fatos" aria-label="resumo do equipamento">{{if .D.OS}}<li>{{.D.OS}}</li>{{end}}{{if .Host.Has}}<li><span class="muted">IP</span> {{.Host.Primary}}</li>{{end}}{{if .Host.UsersKnown}}<li><span class="muted">Usuário</span> {{if .Host.Users}}{{with index .Host.Users 0}}{{if .Name}}{{.Name}}{{else}}{{.Account}}{{end}}{{end}}{{if gt (len .Host.Users) 1}} <span class="muted">+{{.MoreUsers}}</span>{{end}}{{else}}ninguém{{end}}</li>{{end}}<li><span class="muted">Último contato</span> {{.SeenAgo}}</li><li><span class="muted">ID</span> <code>{{.ShortID}}</code></li></ul></div>
-<div class="maq-acoes">{{if .Support}}<a class="btn" href="/painel/atendimento/novo?maquina={{.D.MachineID}}">Abrir pedido</a>{{end}}<a class="btn" href="/painel/comparar?a={{.D.MachineID}}" title="O que há de diferente entre este computador e outro em que funciona">Comparar</a><a class="btn" href="/painel/etiquetas?id={{.D.MachineID}}" title="Etiqueta com QR para colar no gabinete">Etiqueta</a>{{if .Admin}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/historico">Histórico</a><a class="btn" href="/painel/maquinas/{{.D.MachineID}}/mesclar" title="Junta nesta página um registro duplicado do mesmo equipamento">Mesclar duplicado</a>{{end}}</div></header>
+<div class="maq-acoes">{{if .Support}}{{if .Tickets}}<a class="btn" href="/painel/atendimento/novo?maquina={{.D.MachineID}}">Abrir pedido</a>{{end}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/resumo" title="Os dados deste computador, prontos para colar no chamado">Resumo para o chamado</a>{{end}}<a class="btn" href="/painel/comparar?a={{.D.MachineID}}" title="O que há de diferente entre este computador e outro em que funciona">Comparar</a><a class="btn" href="/painel/etiquetas?id={{.D.MachineID}}" title="Etiqueta com QR para colar no gabinete">Etiqueta</a>{{if .Admin}}<a class="btn" href="/painel/maquinas/{{.D.MachineID}}/historico">Histórico</a><a class="btn" href="/painel/maquinas/{{.D.MachineID}}/mesclar" title="Junta nesta página um registro duplicado do mesmo equipamento">Mesclar duplicado</a>{{end}}</div></header>
 {{if and .Admin .MergedRecords}}<p class="aviso atencao">{{.MergedRecords}} registro(s) anterior(es) incorporado(s), com {{.MergedBIOS}} senha(s) de BIOS preservada(s). <a href="/painel/maquinas/{{.D.MachineID}}/historico">Consultar histórico e senhas anteriores</a>.</p>{{end}}
 {{if .D.Reasons}}<ul class="motivos maq-motivos {{.D.State}}" aria-label="por que a máquina está neste estado">{{range .D.Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}

@@ -89,7 +89,7 @@ func TestRoboCorrecaoEReinicio(t *testing.T) {
 	detalhe := func(upd int64) []string {
 		t.Helper()
 		bs := tgBotoes(f.passo(t, msgPriv(upd, upd, 81, "/maquina 60ef97e4")))
-		if len(bs) != 5 {
+		if len(bs) != 6 {
 			t.Fatalf("botões: %v", bs)
 		}
 		return bs

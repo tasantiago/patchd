@@ -5,6 +5,9 @@ equipe de TI recebe o pedido com o computador já identificado: ninguém precisa
 máquina, o IP ou a versão do sistema. Não substitui o sistema de chamados da instituição: é o
 caminho curto para quem já tem o patchd na máquina.
 
+**Já há um ITSM em uso?** Deixe isto desligado e veja [itsm.md](itsm.md): a Central leva ao sistema de vocês, e nenhuma
+segunda fila aparece.
+
 ## Ligar
 
 Vem **desligado**. Em Configuração › Parâmetros › Atendimento:
@@ -187,7 +190,7 @@ agora na frente. **É este** abre o formulário:
 A pessoa acompanha pela Central, como se ela mesma tivesse pedido. Só quem aparece como usuário daquele
 computador entra com a conta; um nome digitado à mão não dá acesso ao pedido a ninguém.
 
-Funciona mesmo com a aba **Pedir ajuda** desligada. Nos números, os pedidos por telefone aparecem à parte e não
+Só com o **Pedir ajuda** ligado. Nos números, os pedidos por telefone aparecem à parte e não
 entram no tempo até alguém assumir. A ficha do computador também tem **Abrir pedido**. Na trilha:
 `ajuda.telefone`.
 

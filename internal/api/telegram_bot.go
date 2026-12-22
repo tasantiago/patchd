@@ -71,7 +71,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -192,7 +192,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 	}
 	var offset int64
 	var lastAlert, lastResults, lastWeekly time.Time
-	connected := false
+	connected, menuLen := false, 0
 	// O resultado de um job pedido pelo robô sai assim que o agente responde (a saída do
 	// terminal, a permissão): o servidor acorda esta passada (tgKickResults).
 	kctx, stop := context.WithCancel(ctx)
@@ -243,7 +243,10 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			// só mostrava a falha anterior (docs/telegram.md, Operação).
 			connected = true
 			a.logger.Info("robô do Telegram conectado: o Telegram respondeu")
-			if err := c.SetMyCommands(ctx, tgCommands); err != nil && ctx.Err() == nil {
+		}
+		if menu := a.tgMenu(); len(menu) != menuLen { // a primeira vez, ou os pedidos foram ligados ou desligados
+			menuLen = len(menu)
+			if err := c.SetMyCommands(ctx, menu); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: o menu de comandos não foi gravado (o robô funciona sem ele)", "error", err)
 			}
 		}
@@ -371,7 +374,7 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		if l, refusal, err := a.tgAccount(ctx, from.ID); err == nil && refusal == "" && l.Role != panel.RoleAdmin {
 			h = tgHelpSupport
 		}
-		a.tgSend(ctx, c, m.Chat.ID, h, nil)
+		a.tgSend(ctx, c, m.Chat.ID, a.tgHelpText(h), nil)
 	case cmd == "/vincular":
 		a.tgLink(ctx, c, m, strings.TrimSpace(arg))
 	case cmd == "/cancelar":
@@ -418,6 +421,9 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
+		if a.tgNoTickets(ctx, c, m.Chat.ID) {
+			return
+		}
 		a.tgHelpQueue(ctx, c, m.Chat.ID)
 	case cmd == "/meus":
 		l, refusal, err := a.tgAccount(ctx, from.ID)
@@ -425,10 +431,16 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
+		if a.tgNoTickets(ctx, c, m.Chat.ID) {
+			return
+		}
 		a.tgMineCommand(ctx, c, m.Chat.ID, l.Username)
 	case cmd == "/pedido":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		if a.tgNoTickets(ctx, c, m.Chat.ID) {
 			return
 		}
 		a.tgPhoneCommand(ctx, c, m.Chat.ID, arg)
@@ -593,6 +605,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgMissingPick:
 			a.tgMissingMenu(ctx, c, q.From.ID, act.A)
+			return
+		case tgTicketText:
+			a.tgSummaryText(ctx, c, q.From.ID, act.A)
 			return
 		case tgPhonePick:
 			a.tgPhoneMenu(ctx, c, q.From.ID, act)

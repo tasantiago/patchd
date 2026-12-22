@@ -277,7 +277,7 @@ func (a *api) noticeEndAction(w http.ResponseWriter, r *http.Request, s panel.Se
 
 var _ = template.Must(pages.New("avisos").Parse(`{{template "topo" .}}
 <h1>Avisos para quem usa os computadores</h1>
-<p class="muted">Aparecem no topo da Central e num balão perto do relógio. Diga o que houve e quando volta: quem lê não precisa abrir um pedido. <a href="/painel/atendimento">Pedidos de ajuda</a></p>
+<p class="muted">Aparecem no topo da Central e num balão perto do relógio. Diga o que houve e quando volta: quem lê não precisa abrir um pedido. {{if .Tickets}}<a href="/painel/atendimento">Pedidos de ajuda</a>{{else}}Também: <a href="/painel/atendimento/guias">Como fazer</a> · <a href="/painel/atendimento/impressoras">Impressoras</a>{{end}}</p>
 {{if .Admin}}<div class="card" id="publicar"><div class="card-cab"><h2>Publicar um aviso</h2></div><form class="formulario" method="post" action="/painel/avisos/publicar">
 <div class="campo"><label for="av-texto">Texto</label><textarea id="av-texto" name="texto" rows="3" minlength="5" maxlength="{{.MaxText}}" required placeholder="Ex.: A internet do Anexo I caiu. A operadora já foi acionada; a previsão é voltar às 14h.">{{.Text}}</textarea></div>
 <div class="campo"><label for="av-predio">Para quem</label><select id="av-predio" name="predio"><option value="">todos os computadores</option>{{range .Buildings}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
