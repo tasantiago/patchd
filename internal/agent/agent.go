@@ -114,6 +114,9 @@ type Agent struct {
 	// Diagnose faz o diagnóstico da máquina para o atendimento (internal/diag,
 	// docs/diagnostico.md): só leitura. nil: o agente recusa o job.
 	Diagnose func(ctx context.Context) protocol.Diagnosis
+	// QuickFix faz uma correção rápida do catálogo fechado (internal/quickfix,
+	// docs/correcoes-rapidas.md). nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
+	QuickFix func(ctx context.Context, p jobs.QuickFixParams) (string, error)
 
 	// Watch: a sentinela de desempenho e de mudanças (docs/monitoramento.md). nil: sem
 	// amostras de desempenho e sem check-in antecipado por mudança.
@@ -501,9 +504,13 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		}
 	}
 
-	// Diagnóstico para o atendimento: como as perguntas, na hora (quem atende espera na tela).
-	if len(accepted.diagnoses) > 0 {
-		state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)
+	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
+	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runQuickFixes(ctx, accepted.quickFixes)...)
+		if len(accepted.diagnoses) > 0 {
+			state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)
+		}
 		a.saveStateOrLog(state)
 		if !state.InventoryFirst {
 			out := a.flushJobResults(ctx, &state)

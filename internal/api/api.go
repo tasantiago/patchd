@@ -521,6 +521,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
 	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.adminAction(a.diagnosisAction))) // docs/diagnostico.md
+	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.adminAction(a.quickFixAction)))     // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))

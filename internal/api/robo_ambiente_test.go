@@ -22,6 +22,7 @@ type roboTeste struct {
 	st      *store.Memory
 	segredo []byte
 	upd     int64
+	delta   int64
 }
 
 func novoRobo(t *testing.T, opts ...api.Option) *roboTeste {
@@ -37,7 +38,7 @@ func novoRobo(t *testing.T, opts ...api.Option) *roboTeste {
 	_, priv, _ := jobs.GenerateKey()
 	h, st, _ := ambientePaginas(t, append([]api.Option{api.WithJobKey(priv), api.WithPublicURL("https://patchd.exemplo.local:8443"),
 		api.WithTelegram(&tgFalso{c: c}, chave, "", func(r func(context.Context) error) { run = r })}, opts...)...)
-	r := &roboTeste{tgServidor: f, h: h, st: st}
+	r := &roboTeste{tgServidor: f, h: h, st: st, delta: -1}
 	r.segredo = autenticadorDeTeste(t, st, chave, panel.SourceAD, "thyago")
 	_ = st.NewTelegramCode(ctx, panel.SourceAD, "thyago", api.TelegramCodeHash("ROBOROBOR2"), time.Now().Add(time.Minute), time.Now())
 	if _, err := st.ConsumeTelegramCode(ctx, api.TelegramCodeHash("ROBOROBOR2"), 81, "Ana", time.Now()); err != nil {
@@ -62,6 +63,17 @@ func (r *roboTeste) toca(t *testing.T, data string) []tgChamada {
 	t.Helper()
 	r.upd++
 	return r.passo(t, botao(r.upd, 81, data, 1000+r.upd, true))
+}
+
+// confirma aperta o botão de uma ação ("a:"), confirma e manda o código do autenticador (cada
+// código vale uma vez: até três confirmações por teste).
+func (r *roboTeste) confirma(t *testing.T, data string) []tgChamada {
+	t.Helper()
+	r.toca(t, data)
+	r.toca(t, "c:"+strings.TrimPrefix(data, "a:"))
+	d := r.delta
+	r.delta++
+	return r.diz(t, codigoAgora(r.segredo, d))
 }
 
 // tgBotao: o callback_data do botão com o texto; "" se não há.

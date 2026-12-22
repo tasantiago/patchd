@@ -185,6 +185,9 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   um chamado (rede, DNS, relógio, domínio, serviços, impressão, quedas, disco) e o robô manda, em
   cerca de um minuto, só o que está errado, com o que fazer. Sem código do autenticador: é
   leitura. Veja [diagnostico.md](diagnostico.md).
+- **🔧 Correções rápidas**: destravar a impressão, limpar o DNS, acertar o relógio e as outras do
+  catálogo fechado, com confirmação e código. O resultado do diagnóstico já traz os botões das
+  que resolvem o que ele achou. Veja [correcoes-rapidas.md](correcoes-rapidas.md).
 - **Buscar atualizações agora**: o mesmo job do painel (`rescan`, prazo de 3 h), com
   confirmação e o código do autenticador; se já houver uma busca em aberto, nada novo.
 - **Instalar ou atualizar programa**: a lista do que a TI já liberou para aquela máquina, um

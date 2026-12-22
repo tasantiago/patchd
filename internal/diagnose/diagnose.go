@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -32,12 +33,12 @@ type Finding struct {
 	Fix    string
 }
 
-// Correções rápidas sugeridas pelos achados. Os mesmos nomes do job de correção rápida.
+// Correções rápidas sugeridas pelos achados (o catálogo do job correcao).
 const (
-	FixDNS     = "dns"
-	FixPrint   = "impressao"
-	FixClock   = "relogio"
-	FixService = "servicos"
+	FixDNS     = jobs.QuickFixDNS
+	FixPrint   = jobs.QuickFixPrint
+	FixClock   = jobs.QuickFixClock
+	FixService = jobs.QuickFixServices
 )
 
 // Context é o que o servidor já sabia da máquina e entra na leitura.
@@ -383,7 +384,7 @@ func judgeServices(d protocol.Diagnosis, c Context, add adder) {
 			continue // a impressão conta
 		}
 		if effect := importantServices[strings.ToLower(s.Name)]; effect != "" && (!quietExit(s.ExitCode) || s.State == "parado" && !triggered[strings.ToLower(s.Name)]) {
-			add(LevelError, area, "Parado: "+name, "com ele parado, a máquina "+effect, "Inicie o serviço; se parar de novo, veja os erros recentes abaixo.", FixService)
+			add(LevelError, area, "Parado: "+name, "com ele parado: "+effect, "Inicie o serviço; se parar de novo, veja os erros recentes abaixo.", FixService)
 			continue
 		}
 		if !quietExit(s.ExitCode) {
