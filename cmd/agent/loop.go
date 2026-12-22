@@ -222,7 +222,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Watch.SoftwareAsync = true // a lista leva de segundos a minutos: fora do minuto da sentinela
 	}
 	// Perguntas ao parque: o catálogo fechado de leituras (internal/sensor), em todo sistema.
-	ag.Query = sensor.For(collector.Software).Answer
+	sensors := sensor.For(collector.Software)
+	ag.Query, posture.Startup = sensors.Answer, sensors.Suspicious
 	// As perguntas por usuário (extensões dos navegadores, arquivo no perfil) só vão a quem as anuncia.
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).

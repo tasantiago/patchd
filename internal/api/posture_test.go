@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -138,5 +140,52 @@ func TestSegurancaDosDispositivos(t *testing.T) {
 	}
 	if r := pagina(h, "GET", "/painel/seguranca", "", nil); r.Code == http.StatusOK {
 		t.Error("sem sessão")
+	}
+}
+
+// Um item novo que inicia sozinho e parece golpe: vira evento com o motivo; pôr na lista dos
+// esperados tira da conta; o que já estava lá não vira novidade quando sai da lista.
+func TestInicioSuspeitoNoPainel(t *testing.T) {
+	ctx := context.Background()
+	par := parametrosFixos{}
+	h, st, _ := ambientePaginas(t, api.WithSettings(par))
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	manda := func(itens ...protocol.PostureStartup) {
+		checkinCom(t, h, cred, posturaWin(func(p *protocol.Posture) { p.StartupKnown, p.Startup = true, itens }))
+	}
+	eventos := func() []store.PostureEvent {
+		ev, _ := st.PostureEvents(ctx, store.PostureEventFilter{})
+		return slices.DeleteFunc(ev, func(e store.PostureEvent) bool { return e.Check != posture.Startup })
+	}
+	ver := func() string {
+		return pagina(h, "GET", "/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoTeste, nil).Body.String()
+	}
+	a := protocol.PostureStartup{Name: "Atualizador", Source: "Tarefa agendada", Where: `C:\Users\Public\a<b>.exe`, Why: "roda de uma pasta temporária ou de downloads"}
+	b := protocol.PostureStartup{Name: "Logon", Source: "Registro (Run)", User: "ana", Where: "powershell -enc AAAA", Why: "chama o powershell com um comando escondido"}
+	manda()
+	manda(a)
+	if ev := eventos(); len(ev) != 1 || !ev[0].Worse || ev[0].Detail != "novo: Atualizador (Tarefa agendada): roda de uma pasta temporária ou de downloads" {
+		t.Fatalf("%+v", ev)
+	}
+	manda(a, b)
+	if ev := eventos(); len(ev) != 2 || !slices.ContainsFunc(ev, func(e store.PostureEvent) bool {
+		return e.Worse && strings.HasPrefix(e.Detail, "novo: Logon") && !strings.Contains(e.Detail, "Atualizador")
+	}) {
+		t.Fatalf("só o que entrou: %+v", ev)
+	}
+	if x := ver(); !strings.Contains(x, "O que inicia sozinho e parece suspeito") || !strings.Contains(x, `C:\Users\Public\a&lt;b&gt;.exe`) || strings.Count(x, "fora do esperado") < 2 {
+		t.Error("a aba mostra os itens, escapados")
+	}
+	par[api.PostureStartupKey] = "Logon, *atualiza*"
+	if x := ver(); strings.Contains(x, "fora do esperado") {
+		t.Error("na lista, são esperados")
+	}
+	manda(a)
+	delete(par, api.PostureStartupKey)
+	n := len(eventos())
+	manda(a, protocol.PostureStartup{Name: "x", Where: "x", Why: "y"})
+	if ev := eventos(); len(ev) != n+1 || !slices.ContainsFunc(ev, func(e store.PostureEvent) bool { return e.Detail == "novo: x: y" }) {
+		t.Errorf("o que já estava lá não é novo: %+v", ev)
 	}
 }

@@ -32,6 +32,8 @@ type Scanner struct {
 	run     platform.Runner
 	collect func(ctx context.Context, run platform.Runner, p *protocol.Posture) []error
 	now     func() time.Time
+	// Startup lista o que inicia sozinho e é suspeito (sensor.Sensors.Suspicious); nil: não olha.
+	Startup func(ctx context.Context) (list []protocol.PostureStartup, known bool, err error)
 
 	mu   sync.Mutex
 	last *protocol.Posture
@@ -50,6 +52,14 @@ func (s *Scanner) Collect(ctx context.Context) protocol.Posture {
 	p := protocol.Posture{CollectedAt: s.now().UTC().Truncate(time.Second), OS: runtime.GOOS}
 	for _, err := range s.collect(ctx, s.run, &p) {
 		p.Errors = append(p.Errors, err.Error())
+	}
+	if s.Startup != nil {
+		for _, err := range steps(map[string]func() error{"inicialização": func() (err error) {
+			p.Startup, p.StartupKnown, err = s.Startup(ctx)
+			return err
+		}}) {
+			p.Errors = append(p.Errors, err.Error())
+		}
 	}
 	slices.Sort(p.Errors)
 	return p.Clip()

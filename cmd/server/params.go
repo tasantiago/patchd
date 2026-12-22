@@ -413,6 +413,12 @@ func settingDefs(look config.Lookup) []settings.Def {
 				l, err := posture.ParseAdmins(v)
 				return strings.Join(l, ", "), err
 			}},
+		{Key: api.PostureStartupKey, Group: "Segurança dos dispositivos", Label: "Inícios esperados", Kind: settings.Text,
+			Help:   `Os itens que iniciam sozinhos, parecem suspeitos e são da instituição (um script de logon, uma tarefa do inventário), separados por vírgula: o nome do item ou o que ele roda, com * no começo ou no fim (ex.: Inventario EXEMPLO, *logon.exemplo.local*). Os outros aparecem como atenção em Início suspeito, e o aviso sai quando um novo aparece.`,
+			Effect: "na hora", Check: func(v string) (string, error) {
+				l, err := posture.ParseStartup(v)
+				return strings.Join(l, ", "), err
+			}},
 		{Key: api.PostureOffKey, Group: "Segurança dos dispositivos", Label: "Conferências que não contam", Kind: settings.Multi, Options: postureChoices,
 			Help:   "As marcadas somem da página, da aba da máquina, do CSV e dos avisos.",
 			Effect: "na hora", Check: func(v string) (string, error) {

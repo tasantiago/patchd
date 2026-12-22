@@ -32,6 +32,8 @@ import (
 const (
 	PostureOffKey    = "PATCHD_SEGURANCA_IGNORAR"
 	PostureAdminsKey = "PATCHD_SEGURANCA_ADMINS"
+	// PostureStartupKey: os itens de inicialização que são da instituição.
+	PostureStartupKey = "PATCHD_SEGURANCA_INICIO"
 )
 
 const (
@@ -53,6 +55,7 @@ func (a *api) posturePolicy() posture.Policy {
 	}
 	p.Off, _ = posture.ParseOff(a.params.Value(PostureOffKey))
 	p.Admins, _ = posture.ParseAdmins(a.params.Value(PostureAdminsKey))
+	p.Startup, _ = posture.ParseStartup(a.params.Value(PostureStartupKey))
 	return p
 }
 
@@ -109,13 +112,19 @@ func (a *api) savePosture(ctx context.Context, id string, p protocol.Posture) {
 	changes, known := posture.Update(old.Known, results)
 	events := make([]store.PostureEvent, 0, len(changes))
 	for _, c := range changes {
-		// Quem já era administrador e só passou a ficar fora da lista (a política mudou) não é novo.
+		// Quem já estava lá e só passou a ficar fora da lista (a política mudou) não é novo.
 		c.Added = slices.DeleteFunc(c.Added, func(n string) bool {
+			if c.Check == posture.Startup {
+				return slices.ContainsFunc(old.Data.Startup, func(o protocol.PostureStartup) bool { return posture.StartupName(o) == n })
+			}
 			return slices.ContainsFunc(old.Data.Admins, func(o protocol.PostureAdmin) bool { return o.Name == n && !o.Disabled })
 		})
 		detail := c.Detail
 		if len(c.Added) > 0 {
 			detail = "novo administrador: " + strings.Join(c.Added, ", ")
+			if c.Check == posture.Startup {
+				detail = "novo: " + strings.Join(posture.StartupWhy(p, c.Added), ", ")
+			}
 		}
 		events = append(events, store.PostureEvent{At: now, Check: c.Check, From: c.From, To: c.To, Worse: c.Worse(), Detail: texto.Clip(detail, 500)})
 		if c.Worse() {
@@ -670,6 +679,21 @@ func postureTables(p protocol.Posture, pol posture.Policy) []diagTable {
 				state = "fora do esperado"
 			}
 			t.Rows = append(t.Rows, []string{m.Name, kind, state})
+		}
+		out = append(out, t)
+	}
+	if len(p.Startup) > 0 {
+		t := diagTable{Title: "O que inicia sozinho e parece suspeito", Note: "a lista completa: Investigar › O que inicia sozinho", Head: []string{"Item", "Onde está", "Por que", "O que roda", "Situação"}}
+		odd := posture.SuspectStartup(p, pol)
+		for _, x := range p.Startup {
+			state, name := "esperado", x.Name
+			if slices.Contains(odd, x) {
+				state = "fora do esperado"
+			}
+			if x.User != "" {
+				name += " (" + x.User + ")"
+			}
+			t.Rows = append(t.Rows, []string{name, x.Source, x.Why, x.Where, state})
 		}
 		out = append(out, t)
 	}
