@@ -307,6 +307,8 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 	if row := a.tgMissingButton(ctx, e); row != nil {
 		kb = append(kb, row)
 	}
+	tok = st.put(tgAction{Kind: tgTicketText, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)
+	kb = append(kb, []telegram.Button{{Text: "📋 Resumo para o chamado", Data: "m:" + tok}})
 	a.tgSend(ctx, c, chat, a.tgMachineText(ctx, e), kb)
 }
 

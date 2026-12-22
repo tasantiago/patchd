@@ -390,6 +390,9 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F21 | `/pedido` no robô: quem é parado no corredor abre o pedido ali mesmo, por quem pediu (docs/pedir-ajuda.md) | **feito** |
 | F22 | "Meu dia" no privado: de manhã, cada pessoa que atende recebe os próprios pedidos; `/meus` a qualquer hora (docs/telegram.md) | **feito** |
 | F6 | Pen drives: o que foi ligado e em quais computadores, só o modelo e o número de série; desligado de fábrica (docs/pen-drives.md) | **feito** |
+| F23 | Conviver com o ITSM da instituição: com os pedidos do patchd desligados (o padrão), eles somem também para a TI; a Central só leva ao ITSM; o resumo do computador sai pronto para colar no chamado (docs/itsm.md) | **feito** |
 | F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
 
 **Correção de rumo (22/12):** *"Aí está focando muito em segurança e menos em suporte"*. As tarefas de suporte (F7 a F13) passam na frente; F5 e F6 ficam para o fim.
+
+**Segunda correção de rumo (22/12):** *"O pedido de ajuda vai acabar atrapalhando o usuário que já está acostumado a usar o ITSM nosso já consolidado"*. A fila de pedidos do patchd (F1, F7, F9, F12, F16, F19 a F22) fica como está, desligada de fábrica, e **não ganha mais recursos**. Dali em diante, o patchd ajuda quem atende pelo ITSM.

@@ -115,6 +115,9 @@ func (a *api) tgMineCommand(ctx context.Context, c *telegram.Client, chat int64,
 
 // tgMyDay manda o "meu dia", uma vez por pessoa e por horário. Quem não tem pedido não recebe nada.
 func (a *api) tgMyDay(ctx context.Context, c *telegram.Client) error {
+	if !a.helpOn() {
+		return nil
+	}
 	loc := a.tgLocation()
 	now := a.now().In(loc)
 	if d := now.Weekday(); d == time.Saturday || d == time.Sunday {

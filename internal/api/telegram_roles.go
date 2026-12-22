@@ -20,7 +20,7 @@ const TelegramSupportKey = "PATCHD_TELEGRAM_N1"
 
 // tgSupportKinds: o que o atendimento faz pelo robô. O resto é do admin: nega por padrão.
 var tgSupportKinds = []string{tgShow, tgDiagnose, tgFixMenu, tgQuickFix, tgSecurity, tgRescan, tgMessageAct, tgMachineNote,
-	tgMissingPick, tgMissingOpen, tgMissingClose, tgHelpShow, tgHelpNow, tgHelpText, tgReturnOn, tgReturnOff, tgWake, tgPhonePick, tgPhoneNew}
+	tgMissingPick, tgMissingOpen, tgMissingClose, tgHelpShow, tgHelpNow, tgHelpText, tgReturnOn, tgReturnOff, tgWake, tgPhonePick, tgPhoneNew, tgTicketText}
 
 func (a *api) tgSupportOn() bool { return a.params != nil && a.params.Value(TelegramSupportKey) == "1" }
 

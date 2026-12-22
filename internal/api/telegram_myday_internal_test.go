@@ -19,7 +19,7 @@ func TestMeuDiaNoPrivado(t *testing.T) {
 	agora := time.Date(2026, 12, 22, 7, 59, 0, 0, time.UTC) // terça
 	f, st := novoCanalFalso(t), store.NewMemory()
 	st.SetClock(func() time.Time { return agora })
-	par := map[string]string{"PATCHD_TIMEZONE": "UTC", TelegramMyDayKey: "08:00,14:00", TelegramSupportKey: "1"}
+	par := map[string]string{"PATCHD_TIMEZONE": "UTC", TelegramMyDayKey: "08:00,14:00", TelegramSupportKey: "1", HelpKey: HelpNoDiag}
 	a := &api{store: st, tg: f, tgKey: make([]byte, 32), params: paramsFalsos{v: par}, now: func() time.Time { return agora }, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	for i, n := range []string{"bia", "caio", "dora"} {
 		if err := st.NewTelegramCode(ctx, panel.SourceAD, n, n, agora.Add(time.Hour), agora); err != nil {

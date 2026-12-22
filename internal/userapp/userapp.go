@@ -418,6 +418,7 @@ type pageData struct {
 	// Help: a aba Pedir ajuda (Support: o grupo do menu; vazio se o servidor não recebe).
 	Support []tab
 	Help    *helpPage
+	Desk    *deskPage // o sistema de chamados da instituição, no lugar dos pedidos
 	// Mine: a aba Meu computador (mycomputer.go).
 	Mine *minePage
 	Dark bool // o modo escuro ligado no servidor
@@ -615,6 +616,8 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 				d.Help = a.helpView(hs, hdraft)
 				d.Help.Photo = a.photoView(hs)
 			}
+		} else if d.Desk = deskOf(resp.Catalog.Desk); d.Desk != nil {
+			d.Support = []tab{{ID: tabHelp, Label: "Abrir chamado"}}
 		}
 		if rb := resp.Catalog.Reboot; rb != nil {
 			v := &rebootView{Allowed: rb.Allowed, Known: rb.Pending != nil, Pending: rb.Pending != nil && *rb.Pending, JobID: rb.JobID}
@@ -670,7 +673,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	} else if d.Tab == tabReboot && d.Error == "" {
 		d.Tab = tabUpdates
 	}
-	if d.Tab == tabHelp && d.Help == nil && d.Error == "" {
+	if d.Tab == tabHelp && d.Help == nil && d.Desk == nil && d.Error == "" {
 		d.Tab = tabUpdates // o servidor não recebe pedidos de ajuda
 	}
 	for _, l := range [][]tab{d.Protection, d.Tabs, d.Computer, d.Support} {
@@ -1231,7 +1234,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
 {{range .Notices}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}} · vale até {{.Until}}</small><br>{{.Text}}</p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
 {{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{end}}{{end}}
@@ -1295,7 +1298,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl))
+{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
 var pageCSS = ui.LayoutCSS + css + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
@@ -1363,6 +1366,7 @@ section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
+pre.copiar{font:inherit;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:.4rem 0 0;padding:.7rem .9rem;border:1px solid var(--borda);border-radius:6px;background:#f7f8fb;cursor:copy}
 .lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
 .lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}
 .espaco,.fatias meter{width:100%;height:.8rem}.fatias meter::-webkit-meter-optimum-value{background:var(--azul)}.fatias meter::-moz-meter-bar{background:var(--azul)}.fatias{list-style:none;margin:.5rem 0 0;padding:0}.fatias li{display:grid;grid-template-columns:minmax(6rem,11rem) 1fr 4.5rem;gap:.8rem;align-items:center;padding:.3rem 0;overflow-wrap:anywhere}.fatias b{text-align:right;font-variant-numeric:tabular-nums}

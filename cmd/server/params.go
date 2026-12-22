@@ -430,6 +430,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(helpChoices)},
+		{Key: api.ITSMNameKey, Group: "Atendimento", Label: "Sistema de chamados da instituição: nome", Kind: settings.Text,
+			Help:   "Como as pessoas o conhecem (até 40 letras). Aparece no botão da Central. Vazio: \"sistema de chamados\".",
+			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				v = strings.Join(strings.Fields(v), " ")
+				return v, protocol.CheckSuggestionText(v, 0, api.MaxITSMName, false)
+			}},
+		{Key: api.ITSMURLKey, Group: "Atendimento", Label: "Sistema de chamados da instituição: endereço", Kind: settings.Text,
+			Help:   "Com o Pedir ajuda desligado e este endereço preenchido, a Central ganha \"Abrir chamado\": um botão que abre o sistema de vocês, com os dados do computador para copiar. O patchd não recebe nem guarda o chamado. Se o formulário aceitar campos no endereço, use {computador}, {patrimonio} e {usuario}: https://chamados.exemplo.local/novo?equipamento={computador}. Vazio: a Central não mostra nada. docs/itsm.md.",
+			Effect: "na próxima vez que a Central abrir", Check: api.ParseITSMURL},
 		{Key: api.HelpFixesKey, Group: "Atendimento", Label: "Correções que a pessoa pode pedir", Kind: settings.Multi, Options: selfFixChoices(),
 			Help:   "Com o Pedir ajuda ligado, a aba mostra \"Tente resolver agora\" com as marcadas: quem usa o computador pede, o agente faz na hora e, se não resolver, a pessoa abre o pedido ali mesmo (quem atende vê o que ela tentou). São as do catálogo do atendimento que não mexem na segurança. Até 4 por hora em cada computador. Destravar a impressão apaga o que estava na fila, de quem quer que seja. Nenhuma marcada: não aparece. docs/pedir-ajuda.md.",
 			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {

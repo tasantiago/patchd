@@ -254,7 +254,7 @@ func (a *api) ticketGuides(ctx context.Context, t helpdesk.Ticket) ([]ticketGuid
 
 var _ = template.Must(pages.New("guias").Parse(`{{template "topo" .}}
 <h1>Como fazer</h1>
-<p class="muted">Guias curtos que quem usa os computadores pesquisa na Central, antes de pedir ajuda. Os que combinam com um pedido aparecem para a pessoa e para quem atende. <a href="/painel/atendimento">Pedidos de ajuda</a></p>
+<p class="muted">Guias curtos que quem usa os computadores pesquisa na Central, antes de pedir ajuda. Os que combinam com um pedido aparecem para a pessoa e para quem atende. {{if .Tickets}}<a href="/painel/atendimento">Pedidos de ajuda</a>{{else}}Também: <a href="/painel/avisos">Avisos</a> · <a href="/painel/atendimento/impressoras">Impressoras</a>{{end}}</p>
 {{if .Votes}}<p>Em <b>{{.VotesHelped}}</b> de {{.Votes}} avaliações, o guia ajudou.</p>{{end}}
 {{if .Total}}<div class="card"><form class="busca" method="get" action="/painel/atendimento/guias"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="buscar nos guias" aria-label="buscar guia"><button type="submit">Buscar</button></form>
 {{if .List}}<ul class="guias">{{range .List}}<li><details><summary><b>{{.Title}}</b> <span class="muted">{{.Subject}}{{if .Helped}} · ajudou {{.Helped}}{{end}}{{if .Failed}} · não ajudou {{.Failed}}{{end}}</span>{{if .NeedsReview}} <span class="nivel-pill atencao">reveja o texto</span>{{end}}</summary><p class="help-texto">{{.Text}}</p><p class="muted">{{.By}}, {{.When}}</p>

@@ -67,8 +67,8 @@ func TestRoboMaquina(t *testing.T) {
 		}
 	}
 	bs = tgBotoes(cs)
-	if len(bs) != 5 || !strings.HasPrefix(bs[0], "a:") {
-		t.Fatalf("botões (busca, correção, reinício, anotar, perdido): %v", bs)
+	if len(bs) != 6 || !strings.HasPrefix(bs[0], "a:") {
+		t.Fatalf("botões (busca, correção, reinício, anotar, perdido, resumo): %v", bs)
 	}
 	tok := strings.TrimPrefix(bs[0], "a:")
 	pede := func(upd int64, delta int64) string {
