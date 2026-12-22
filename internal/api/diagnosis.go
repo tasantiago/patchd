@@ -408,6 +408,7 @@ form.formulario textarea{font:inherit;width:100%;padding:.5rem .7rem;border:1px 
 .achados form.corrigir{margin:.45rem 0 .1rem}
 .correcoes{list-style:none;margin:0;padding:0}.correcoes li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .9rem;padding:.55rem 0;border-bottom:1px solid var(--borda)}.correcoes li:last-child{border-bottom:0}
 .correcoes form{margin:0;flex:0 0 17rem;max-width:100%}.correcoes form button{width:100%}.correcoes li>span{flex:1 1 18rem;min-width:0;font-size:.9rem;color:var(--muted)}.correcoes b{color:var(--texto);font-weight:600}
+.perguntar span{display:block;color:var(--texto)}.perguntar span::before{content:"• ";color:var(--azul)}
 .diag-topo{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem}.diag-topo form{margin:0}.diag-topo .diag-resumo{font-size:1.05rem;font-weight:600}
 `
 

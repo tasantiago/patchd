@@ -187,3 +187,13 @@ var (
 	IcReinicio    = Icon(`<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>`)
 	IcAbaixo      = Icon(`<path d="M6 9l6 6 6-6"/>`)
 )
+
+// AskCSS mostra, sem JavaScript, só o bloco .perg-ID da opção escolhida no <select> do mesmo
+// formulário. Num navegador sem :has(), nenhum bloco aparece: o formulário fica como era.
+func AskCSS(ids []string) string {
+	b := "\n.perg{display:none}"
+	for _, id := range ids {
+		b += "form:has(option[value=" + id + "]:checked) .perg-" + id + "{display:block}"
+	}
+	return b + "\n"
+}

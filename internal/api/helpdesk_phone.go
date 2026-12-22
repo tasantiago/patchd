@@ -74,6 +74,12 @@ func (a *api) findCallers(ctx context.Context, q string) (rows []callerRow, more
 
 type phoneForm struct{ Person, Contact, Category, Text, Fixed string }
 
+// phoneAsks: as perguntas de um assunto (protocol.HelpAsks); a página mostra só as do escolhido.
+type phoneAsks struct {
+	ID   string
+	Asks []protocol.HelpAsk
+}
+
 type phoneView struct {
 	pageBase
 	Q          string
@@ -86,6 +92,7 @@ type phoneView struct {
 	NoMachine  bool
 	F          phoneForm
 	Categories []struct{ ID, Label string }
+	Asks       []phoneAsks // o que perguntar, conforme o assunto
 	MaxText    int
 	MaxNote    int
 	MaxPerson  int
@@ -94,8 +101,12 @@ type phoneView struct {
 }
 
 func (a *api) phoneBase(r *http.Request, s panel.Session) phoneView {
-	return phoneView{pageBase: a.baseFor(r.Context(), s, "Pedido por telefone", "atendimento"), Categories: protocol.HelpCategories, MaxText: protocol.MaxHelpText,
+	v := phoneView{pageBase: a.baseFor(r.Context(), s, "Pedido por telefone", "atendimento"), Categories: protocol.HelpCategories, MaxText: protocol.MaxHelpText,
 		MaxNote: protocol.MaxHelpNote, MaxPerson: maxCallerName, MaxContact: protocol.MaxHelpContact}
+	for _, id := range protocol.HelpAskCategories() {
+		v.Asks = append(v.Asks, phoneAsks{ID: id, Asks: protocol.HelpAsks(id)})
+	}
+	return v
 }
 
 // phoneChoose preenche o computador e a pessoa escolhidos. found falso: o computador não existe. A
@@ -264,7 +275,8 @@ func init() {
 {{if .Open}}<p class="aviso atencao">Este computador já tem pedido aberto. É o mesmo caso? {{range .Open}}<br><a href="{{.Href}}">nº {{.ID}}</a> de {{.Person}}: {{.Category}} · {{.Text}}{{end}}</p>{{end}}
 <form class="formulario" method="post" action="/painel/atendimento/novo"><input type="hidden" name="maquina" value="{{.MachineID}}">{{with .Chosen}}<input type="hidden" name="conta" value="{{.Account}}">{{end}}
 {{if and .Chosen .Chosen.Account}}<input type="hidden" name="pessoa" value="{{.F.Person}}">{{else}}<div class="campo"><label for="tel-pessoa">Quem ligou</label><input id="tel-pessoa" name="pessoa" value="{{.F.Person}}" minlength="2" maxlength="{{.MaxPerson}}" required></div>{{end}}
-<div class="campo"><label for="tel-assunto">Assunto</label><select id="tel-assunto" name="assunto" required><option value="">escolha</option>{{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.F.Category}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="campo"><label for="tel-assunto">Assunto</label><select id="tel-assunto" name="assunto" required><option value="">escolha</option>{{range .Categories}}<option value="{{.ID}}"{{if eq .ID $.F.Category}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{range .Asks}}<div class="perg perg-{{.ID}}"><p class="muted perguntar">Pergunte:{{range .Asks}} <span>{{.Ask}}</span>{{end}}</p></div>{{end}}</div>
 <div class="campo"><label for="tel-texto">O que está acontecendo</label><textarea id="tel-texto" name="texto" rows="4" minlength="5" maxlength="{{.MaxText}}" required autofocus placeholder="Com as palavras da pessoa. Não escreva senhas.">{{.F.Text}}</textarea></div>
 <div class="campo"><label for="tel-contato">Ramal ou contato</label><input id="tel-contato" name="contato" value="{{.F.Contact}}" maxlength="{{.MaxContact}}"></div>
 <div class="campo"><label for="tel-feito">Já resolveu na ligação? O que foi feito</label><textarea id="tel-feito" name="feito" rows="2" maxlength="{{.MaxNote}}" placeholder="Em branco: o pedido fica aberto, com você.">{{.F.Fixed}}</textarea></div>
