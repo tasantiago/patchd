@@ -336,6 +336,7 @@ type machineView struct {
 	BIOS          *biosCard       // Aula 21.4: a guarda da senha (só na aba Hardware)
 	BIOSConfig    *biosConfigCard // as configurações da BIOS (só na aba BIOS; docs/bios-config.md)
 	Perf          *perfCard       // o desempenho (só na aba Desempenho; docs/monitoramento.md)
+	Diag          diagTab         // o diagnóstico do atendimento (só na aba Diagnóstico; docs/diagnostico.md)
 	Terminal      *terminalView   // o terminal do administrador (só admin, na aba Terminal; docs/terminal.md)
 	Wake          *wakeCard       // Aula 22.1: ligar pela rede
 	WakeOn        *wakeAction     // Aula 22.2: o botão Ligar e os pedidos
@@ -502,6 +503,17 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			v.Refresh = terminalRefresh
 		}
 		terminalFlash(r.URL.Query(), &v.pageBase)
+	}
+	if v.Tab == "diagnostico" {
+		dv, refresh, err := a.diagnosisView(r, id, v.Admin)
+		if err != nil {
+			a.internalError(w, r, "ler o diagnóstico", err)
+			return
+		}
+		v.Diag = diagTab{ID: id, V: dv}
+		if refresh {
+			v.Refresh = diagnosisRefresh
+		}
 	}
 	if v.Tab == "bios" {
 		if v.BIOSConfig, err = a.biosConfigView(r, id, v.Admin); err != nil {
@@ -1609,6 +1621,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <input name="motivo" required minlength="{{.MinReason}}" maxlength="{{.MaxReason}}" placeholder="Motivo (ex.: registro antigo da VM reinstalada)" aria-label="motivo para aposentar esta máquina">
 <button class="perigo" type="submit">Aposentar</button></form></section>{{end}}
 {{end}}
+
+{{if eq .Tab "diagnostico"}}{{template "diagnostico-aba" .Diag}}{{end}}
 
 {{if eq .Tab "hardware"}}
 <div class="card"><div class="card-cab"><h2>Hardware</h2>{{if .HasInventory}}<span class="grupo-btn"><a class="btn" href="/api/v1/machines/{{.D.MachineID}}/inventory">JSON</a></span>{{end}}</div>

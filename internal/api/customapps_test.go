@@ -527,7 +527,8 @@ func TestIncluirDoSiteDoFabricante(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(synced) < 2 || !strings.Contains(synced[len(synced)-1], "evergreen:ExemploApp") {
+	// As duas buscas (a do cadastro e a da edição) rodam em segundo plano: a ordem não é garantida.
+	if len(synced) < 2 || !strings.Contains(strings.Join(synced, "|"), "evergreen:ExemploApp") {
 		t.Errorf("busca da versão: %v", synced)
 	}
 	// Trocar de origem na edição: recusado.

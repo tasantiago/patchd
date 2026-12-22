@@ -104,6 +104,11 @@ func (a *api) tgJobResultText(ctx context.Context, j store.JobRow) (text telegra
 	if j.Type == jobs.TypeTerminalAsk || j.Type == jobs.TypeCommand {
 		return a.tgTermResultText(ctx, j, title)
 	}
+	if j.Type == jobs.TypeDiagnose && j.State == jobs.StateDone {
+		if h, ok, err := a.tgDiagnosisText(ctx, j, title); err != nil || ok {
+			return h, true, err
+		}
+	}
 	mark := "✅"
 	switch j.State {
 	case jobs.StateFailed, jobs.StateRejected:

@@ -80,6 +80,14 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 			return
 		}
 	}
+	// Diagnóstico: o retrato entra antes de o job fechar, pelo mesmo motivo.
+	if job.Type == jobs.TypeDiagnose && state == jobs.StateDone {
+		if err := a.store.SaveDiagnosis(r.Context(), store.MachineDiagnosis{JobID: id, MachineID: machineID, By: job.CreatedBy,
+			ReceivedAt: a.now(), Data: res.Diagnosis.Clip()}); err != nil {
+			a.internalError(w, r, "gravar o diagnóstico", err)
+			return
+		}
+	}
 	changed, err := a.store.FinishJob(r.Context(), id, state, detail, a.now())
 	if err != nil {
 		a.internalError(w, r, "gravar resultado do job", err)
@@ -174,6 +182,13 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	}
 	if job.Type == jobs.TypeShutdown {
 		// O desligar: o agente conta se desligou ou por que não (alguém conectado).
+		return jobs.StateDone, res.Detail
+	}
+	if job.Type == jobs.TypeDiagnose {
+		// O diagnóstico: o efeito é o retrato que veio junto (gravado pelo jobResult).
+		if res.Diagnosis == nil || res.Diagnosis.Check() != nil {
+			return jobs.StateFailed, "o agente respondeu sem o diagnóstico"
+		}
 		return jobs.StateDone, res.Detail
 	}
 	if job.Type == jobs.TypeCleanup {

@@ -227,7 +227,8 @@ func TestRoboDeAprovacao(t *testing.T) {
 	const ana, intruso = 4242, 777
 
 	// O canal recebeu a correção explorada (o curl do ambiente), com o botão, antes de tudo.
-	cs := f.passo(t, msgPriv(1, 1, intruso, "/ajuda"))
+	f.passo(t, msgPriv(1, 1, intruso, "/ajuda"))
+	cs := f.todas() // o aviso do canal pode sair antes de o primeiro passo começar a contar
 	canal := tgTexto(cs)
 	if !strings.Contains(canal, "aprovação(ões) nova(s) esperando") || !strings.Contains(canal, "curl → 8.18.0-1ubuntu2.10") || !strings.Contains(canal, "EXPLORADA") {
 		t.Fatalf("canal:\n%s", canal)

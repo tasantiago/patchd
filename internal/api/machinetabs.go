@@ -22,7 +22,7 @@ import (
 // continua sem script nenhum.
 
 var machineTabs = []struct{ Key, Label string }{
-	{"resumo", "Resumo"}, {"hardware", "Hardware"}, {"bios", "BIOS"}, {"desempenho", "Desempenho"}, {"software", "Software"},
+	{"resumo", "Resumo"}, {"diagnostico", "Diagnóstico"}, {"hardware", "Hardware"}, {"bios", "BIOS"}, {"desempenho", "Desempenho"}, {"software", "Software"},
 	{"pendencias", "Pendências"}, {"tarefas", "Tarefas"}, {"terminal", "Terminal"},
 }
 
@@ -33,7 +33,8 @@ var (
 		"sem-reinicio": "pendencias", "reinicio-form": "pendencias", "reinicio-usuarios": "pendencias",
 		"windows-fonte": "pendencias", "windows-nada": "pendencias", "windows-muitas": "pendencias",
 		"terceiros-nada": "pendencias", "terceiros-nao-aprovado": "pendencias", "terceiros-sem-arquivo": "pendencias", "terceiros-job": "pendencias",
-		"job-aberto": "tarefas", "update-aberto": "tarefas", "https-aberto": "tarefas", "reinicio-aberto": "tarefas", "terceiros-aberto": "tarefas", "windows-aberto": "tarefas",
+		"diagnostico": "diagnostico",
+		"job-aberto":  "tarefas", "update-aberto": "tarefas", "https-aberto": "tarefas", "reinicio-aberto": "tarefas", "terceiros-aberto": "tarefas", "windows-aberto": "tarefas",
 		"sem-chave": "tarefas", "sem-url": "tarefas", "cancelar": "tarefas",
 	}
 )

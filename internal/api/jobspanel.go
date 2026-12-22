@@ -76,6 +76,8 @@ func typeLabel(t string) string {
 		return "limpar temporários"
 	case jobs.TypeUninstall:
 		return "remover programa"
+	case jobs.TypeDiagnose:
+		return "diagnóstico da máquina"
 	case "acesso_remoto": // o tipo do RustDesk, que saiu do patchd: só os jobs antigos do histórico
 		return "acesso remoto sem aprovação (senha temporária do RustDesk, removido)"
 	case jobs.TypeScreen:
@@ -178,6 +180,8 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = tpUpdateFlash(get("erro"), n)
 	case get("erro") == "job-aberto" && n > 0:
 		b.Error = fmt.Sprintf("Já existe uma busca pedida e ainda em aberto para esta máquina (job %d). Espere o resultado ou cancele o job.", n)
+	case get("erro") == "diagnostico":
+		b.Error = "O diagnóstico não foi pedido: veja o motivo abaixo."
 	case get("erro") == "remover":
 		b.Error = "A remoção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "sem-chave":

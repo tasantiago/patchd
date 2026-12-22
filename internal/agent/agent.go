@@ -111,6 +111,9 @@ type Agent struct {
 	LoggedUsers func(ctx context.Context) ([]protocol.LoggedUser, error)
 	// Query responde as perguntas ao parque (internal/sensor). nil: o agente recusa.
 	Query func(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswer
+	// Diagnose faz o diagnóstico da máquina para o atendimento (internal/diag,
+	// docs/diagnostico.md): só leitura. nil: o agente recusa o job.
+	Diagnose func(ctx context.Context) protocol.Diagnosis
 
 	// Watch: a sentinela de desempenho e de mudanças (docs/monitoramento.md). nil: sem
 	// amostras de desempenho e sem check-in antecipado por mudança.
@@ -488,6 +491,19 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// Perguntas ao parque: a resposta vai já, sem esperar a busca e as instalações.
 	if len(accepted.queries) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runQueries(ctx, accepted.queries)...)
+		a.saveStateOrLog(state)
+		if !state.InventoryFirst {
+			out := a.flushJobResults(ctx, &state)
+			a.saveStateOrLog(state)
+			if out != outcomeOK {
+				return out
+			}
+		}
+	}
+
+	// Diagnóstico para o atendimento: como as perguntas, na hora (quem atende espera na tela).
+	if len(accepted.diagnoses) > 0 {
+		state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)
 		a.saveStateOrLog(state)
 		if !state.InventoryFirst {
 			out := a.flushJobResults(ctx, &state)
