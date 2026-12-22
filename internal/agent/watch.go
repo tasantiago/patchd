@@ -25,9 +25,10 @@ const (
 	ReasonSoftware    = "software"
 	ReasonPerf        = "desempenho"
 	ReasonSelfService = "autoatendimento"
-	ReasonSecurity    = "seguranca"  // uma correção de segurança rodou: a postura nova vai já
-	ReasonIsolation   = "isolamento" // a máquina foi isolada da rede, ou voltou
-	ReasonNeighbors   = "vizinhos"   // a varredura da rede terminou: os vizinhos vão já
+	ReasonSecurity    = "seguranca"     // uma correção de segurança rodou: a postura nova vai já
+	ReasonIsolation   = "isolamento"    // a máquina foi isolada da rede, ou voltou
+	ReasonTempAdmin   = "administrador" // alguém ganhou ou perdeu o administrador por tempo limitado
+	ReasonNeighbors   = "vizinhos"      // a varredura da rede terminou: os vizinhos vão já
 )
 
 const (

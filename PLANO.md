@@ -379,7 +379,8 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 | F11 | "No do colega funciona": comparar dois computadores, só com as diferenças (docs/comparar.md) | **feito** |
 | F12 | Retorno combinado: o pedido vai para o fim da fila e volta na hora marcada, com lembrete no robô (docs/pedir-ajuda.md) | **feito** |
 | F13 | Pastas de rede da pessoa no diagnóstico: qual não abre e por quê, aberta com a conta dela (docs/diagnostico.md) | **feito** |
-| F5 | Administrador por tempo limitado: a pessoa pede pela Central, a TI aprova, e o direito sai sozinho | a fazer |
+| F5 | Administrador por tempo limitado: do pedido de ajuda, um clique; o direito sai sozinho na hora marcada (docs/admin-temporario.md) | **feito** |
+| F14 | O CI testava uma lista de pacotes escrita à mão: cerca de 80 nunca rodavam no Windows nem no macOS. Agora rodam todos | **feito** |
 | F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
 | F99 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
 

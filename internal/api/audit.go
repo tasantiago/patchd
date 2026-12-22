@@ -220,6 +220,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"maquina.anotacao", "Anotação da máquina"},
 	{"admin_local.trocar", "Senha do administrador local: troca pedida"},
 	{"admin_local.revelar", "Senha do administrador local revelada"},
+	{"admin_tempo.dar", "Administrador por tempo limitado: dado a uma pessoa"},
+	{"admin_tempo.tirar", "Administrador por tempo limitado: retirado antes do prazo"},
 	{"maquina.isolar", "Computador isolado da rede"},
 	{"maquina.voltar_rede", "Computador devolvido à rede"},
 	{"desaparecido.abrir", "Computador marcado como roubado, perdido ou não localizado"},
