@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,7 +90,7 @@ func linuxSession(dir string) (session, error) {
 		if !e.Type().IsRegular() || strings.Contains(e.Name(), ".") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, e.Name())) // #nosec G304 -- arquivos da pasta fixa do logind
+		b, err := os.ReadFile(path.Join(dir, e.Name())) // #nosec G304 -- arquivos da pasta fixa do logind
 		if err != nil {
 			continue
 		}
@@ -147,8 +147,8 @@ func (a *Asker) first(paths []string) string {
 
 // linuxCommand: o runuser com o zenity, no ambiente da sessão.
 func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
-	run := filepath.Join(a.RuntimeDir, s.UID)
-	env := []string{"LC_ALL=C.UTF-8", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + filepath.Join(run, "bus")}
+	run := path.Join(a.RuntimeDir, s.UID)
+	env := []string{"LC_ALL=C.UTF-8", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + path.Join(run, "bus")}
 	display := s.Display
 	if !validDisplay(display) {
 		display = ":0" // Wayland: o XWayland, se o zenity cair nele
@@ -156,7 +156,7 @@ func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
 	env = append(env, "DISPLAY="+display)
 	if s.Type == "wayland" {
 		for _, w := range []string{"wayland-0", "wayland-1"} {
-			if a.Exists(filepath.Join(run, w)) {
+			if a.Exists(path.Join(run, w)) {
 				env = append(env, "WAYLAND_DISPLAY="+w)
 				break
 			}
@@ -170,9 +170,9 @@ func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
 			xauth = append(xauth, x)
 		}
 	}
-	xauth = append(xauth, filepath.Join(run, "gdm", "Xauthority"))
+	xauth = append(xauth, path.Join(run, "gdm", "Xauthority"))
 	if home := a.HomeOf(s.UID); home != "" {
-		xauth = append(xauth, filepath.Join(home, ".Xauthority"))
+		xauth = append(xauth, path.Join(home, ".Xauthority"))
 	}
 	for _, x := range xauth {
 		if a.Exists(x) {
@@ -242,7 +242,7 @@ func xauthFromEnviron(b []byte) string {
 		if !ok {
 			continue
 		}
-		if !filepath.IsAbs(v) || len(v) > 4096 || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		if !path.IsAbs(v) || len(v) > 4096 || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 			return ""
 		}
 		return v

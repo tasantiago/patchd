@@ -71,8 +71,8 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow}
-	tgAskKinds  = []string{tgRescan, tgInstall, tgScript, tgReboot, tgQuickFix}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff}
+	tgAskKinds  = []string{tgRescan, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct}
 )
 
 // tgWait: a confirmação feita, esperando o código do autenticador.
@@ -147,6 +147,8 @@ func (s *tgState) get(tok string, now time.Time) (tgAction, bool) {
 var tgDigits = regexp.MustCompile(`^[0-9]{4,12}$`)
 
 const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
+
+/resumo — o parque agora, numa mensagem
 
 <b>Aprovações</b>
 /pendencias — o que espera aprovação (correções, terceiros e pedidos), com os botões
@@ -229,6 +231,9 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			// só mostrava a falha anterior (docs/telegram.md, Operação).
 			connected = true
 			a.logger.Info("robô do Telegram conectado: o Telegram respondeu")
+			if err := c.SetMyCommands(ctx, tgCommands); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o menu de comandos não foi gravado (o robô funciona sem ele)", "error", err)
+			}
 		}
 		for _, u := range ups {
 			offset = max(offset, u.UpdateID+1)
@@ -245,6 +250,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	defer st.resultsMu.Unlock()
 	if err := a.tgHelpChannel(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os pedidos de ajuda não foram ao canal; tento de novo na próxima passada", "error", err)
+	}
+	if err := a.tgReturns(ctx, c); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: o aviso de máquina que ligou falhou; tento de novo na próxima passada", "error", err)
 	}
 	if err := a.tgJobResults(ctx, c); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os resultados dos jobs falharam; tento de novo na próxima passada", "error", err)
@@ -358,6 +366,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/resumo":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgSummary(ctx, c, m.Chat.ID)
 	case cmd == "/atendimentos" || cmd == "/ajudas":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -496,6 +510,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgFixMenu:
 			a.tgFixMenuSend(ctx, c, q.From.ID, act.A)
+			return
+		case tgReturnOn, tgReturnOff:
+			a.tgReturnToggle(ctx, c, q.From.ID, act)
 			return
 		case tgHelpShow:
 			a.tgHelpTicket(ctx, c, q.From.ID, l.Username, act.ID)
@@ -811,6 +828,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgReboot {
 		return a.tgRebootExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgMessageAct {
+		return a.tgMessageExecute(ctx, l, act)
 	}
 	if act.Kind == tgMachineNote {
 		return a.tgNoteExecute(ctx, l, act)

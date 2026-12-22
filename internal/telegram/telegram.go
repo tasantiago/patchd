@@ -292,6 +292,17 @@ func (c *Client) DeleteMessage(ctx context.Context, chatID, messageID int64) err
 	return c.call(ctx, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
 }
 
+// Command é uma linha do menu de comandos do robô.
+type Command struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+// SetMyCommands põe o menu de comandos, só nas conversas privadas.
+func (c *Client) SetMyCommands(ctx context.Context, l []Command) error {
+	return c.call(ctx, "setMyCommands", map[string]any{"commands": l, "scope": map[string]string{"type": "all_private_chats"}}, nil)
+}
+
 // ChatTarget valida o destino do canal: o ID numérico (-100…) ou o @nome público.
 func ChatTarget(s string) (string, error) {
 	s = strings.TrimSpace(s)

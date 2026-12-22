@@ -107,6 +107,10 @@ const CapabilityTerminal = "terminal-v1"
 // Só o agente do Windows com o terminal ligado anuncia.
 const CapabilityTerminalAsk = "terminal-pergunta-v1"
 
+// CapabilityMessage (docs/mensagem.md): o agente mostra na tela o recado da TI (job mensagem).
+// No Linux, só com o zenity.
+const CapabilityMessage = "mensagem-v1"
+
 // CapabilityWinCache (docs/cache-windows.md): o agente instala as atualizações do Windows
 // com os arquivos do cache do servidor (o campo cache do job windows_update).
 const CapabilityWinCache = "wucache-v1"

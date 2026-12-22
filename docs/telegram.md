@@ -115,6 +115,7 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
 /seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)
@@ -191,6 +192,8 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 /maquina X   a máquina pelo nome, IP, usuário ou começo do ID
 ```
 
+- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim.
+- O menu do aplicativo (ao digitar `/`) mostra os comandos: o robô o grava ao conectar.
 - Vários resultados: a lista (até 8), um botão por máquina.
 - O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local
   do patrimônio, a situação das atualizações (pendências e exploradas) e o link do painel.
@@ -201,6 +204,12 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 - **🔧 Correções rápidas**: destravar a impressão, limpar o DNS, acertar o relógio e as outras do
   catálogo fechado, com confirmação e código. O resultado do diagnóstico já traz os botões das
   que resolvem o que ele achou. Veja [correcoes-rapidas.md](correcoes-rapidas.md).
+- **💬 Recado na tela**: um texto para quem está no computador agora, com confirmação e código.
+  Só com a máquina ligada. Veja [mensagem.md](mensagem.md).
+- **🔔 Avise quando ligar**: aparece na máquina sem contato. O robô avisa, uma vez, quando ela
+  voltar; vale 7 dias e se desfaz no mesmo botão. Sem código: só quem pediu recebe, e nada muda
+  na máquina.
+- **📝 Anotar**: o que o próximo a atender precisa saber. Veja [linha-do-tempo.md](linha-do-tempo.md).
 - **Buscar atualizações agora**: o mesmo job do painel (`rescan`, prazo de 3 h), com
   confirmação e o código do autenticador; se já houver uma busca em aberto, nada novo.
 - **Instalar ou atualizar programa**: a lista do que a TI já liberou para aquela máquina, um

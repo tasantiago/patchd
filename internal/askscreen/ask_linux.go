@@ -78,3 +78,8 @@ func procXauth(proc, uid string, owner func(path string) (uint32, bool)) string 
 	}
 	return ""
 }
+
+// Tell mostra um recado na tela de quem está na sessão gráfica, sem esperar que o fechem.
+func (a *Asker) Tell(ctx context.Context, title, text string) (string, error) {
+	return a.tellLinux(ctx, title, text)
+}

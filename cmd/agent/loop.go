@@ -240,6 +240,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		return detail, err
 	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
+	// O recado da TI na tela (docs/mensagem.md).
+	if show := newMessage(); show != nil {
+		ag.Message = show
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMessage)
+	}
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {
