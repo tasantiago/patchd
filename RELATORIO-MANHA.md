@@ -4,6 +4,18 @@ Você pediu ideias novas que facilitem a vida do suporte N1 e N2, segurança dos
 do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, todas com o CI verde.
 **Nada foi implantado em produção** e o `.env` não foi tocado.
 
+## O pedido de ajuda e o ITSM de vocês
+
+Você avisou no meio do caminho que o *Pedir ajuda* atrapalharia quem já usa o ITSM. Você tem razão, e eu devia ter perguntado antes de
+investir tanto nele. Como ficou:
+
+- **Ninguém é afetado:** a fila de pedidos do patchd vem **desligada**, e desligada agora some também do painel da TI e do robô.
+- **Se quiser, a Central leva ao ITSM:** preencha o nome e o endereço em *Parâmetros › Atendimento*, e ela ganha só um botão
+  *Abrir chamado*, com os dados do computador para copiar. O patchd não recebe o chamado.
+- **Resumo para o chamado:** na página do computador (e no `/maquina` do robô), os dados, o diagnóstico e o que mudou saem em texto
+  pronto para colar.
+- Abaixo, os itens marcados com **(fila)** só existem para quem ligar os pedidos do patchd. **Pode pular todos.**
+
 ## O que muda no dia a dia
 
 **Quem usa o computador**
@@ -20,45 +32,45 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
   de um pedido vira guia com um clique.
 - **Não atrapalhar:** a instalação e o reinício de uma campanha esperam a videoconferência ou a apresentação acabar, por
   no máximo 4 horas. O servidor não sabe qual programa era.
-- **Mostrar a tela:** no pedido de ajuda, a pessoa fotografa a tela com o erro, confere e manda. Só quem atende abre, e a
+- **(fila) Mostrar a tela:** no pedido de ajuda, a pessoa fotografa a tela com o erro, confere e manda. Só quem atende abre, e a
   foto some 30 dias depois de encerrar.
-- **Tente resolver agora:** antes de abrir um pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o
+- **(fila) Tente resolver agora:** antes de abrir um pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o
   que você liberar. Quem atende vê o que ela já tentou.
 
 **Quem atende**
-- **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
-  com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
-- **"Meu dia" no privado:** às 8h, nos dias úteis, cada pessoa que atende recebe os próprios pedidos: retornos, quem respondeu e o
-  resto. `/meus` mostra a qualquer hora. Quem não tem pedido não recebe nada. *Este já vem ligado*; dá para desligar em Parâmetros.
-- **`/pedido` no robô:** alguém para você no corredor? `/pedido maria conc`, o assunto, o que ela disse e o código. O pedido nasce com
+- **(fila) Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
+  com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora.
+- **(fila) "Meu dia" no privado:** às 8h, nos dias úteis, cada pessoa que atende recebe os próprios pedidos: retornos, quem respondeu e o
+  resto. `/meus` mostra a qualquer hora. Quem não tem pedido não recebe nada. Só sai com a fila ligada.
+- **(fila) `/pedido` no robô:** alguém para você no corredor? `/pedido maria conc`, o assunto, o que ela disse e o código. O pedido nasce com
   você, no computador dela, com o diagnóstico.
-- **Passar para um colega:** fim do turno ou férias, e os seus pedidos vão para outra pessoa num clique, com um recado. O robô avisa
+- **(fila) Passar para um colega:** fim do turno ou férias, e os seus pedidos vão para outra pessoa num clique, com um recado. O robô avisa
   quem recebeu. Antes, só dava para devolver à fila.
-- **As perguntas certas:** quem escolhe *Impressora* na Central já responde qual é e se outra pessoa consegue imprimir. O pedido chega
+- **(fila) As perguntas certas:** quem escolhe *Impressora* na Central já responde qual é e se outra pessoa consegue imprimir. O pedido chega
   completo, sem a primeira ida e volta. No pedido por telefone, quem atende vê o que perguntar.
 - **Etiqueta com QR para colar no computador:** a pessoa lê o nome ao telefone, e quem vai até a mesa aponta a câmera do celular e
   cai na página dele. No Inventário, filtre um prédio e clique em *Etiquetas*: 24 por folha, na ordem das salas.
 - **O link do aviso abre no lugar certo:** antes, quem não estava com a sessão aberta entrava e caía na página inicial. Agora
   vai direto ao pedido. E se a sessão venceu enquanto escrevia a resposta, o texto aparece para copiar, em vez de sumir.
-- **"Como foi o atendimento?":** depois de resolvido, a pessoa responde com um toque na Central. O 👎 chega no privado de quem
+- **(fila) "Como foi o atendimento?":** depois de resolvido, a pessoa responde com um toque na Central. O 👎 chega no privado de quem
   atendeu, a tempo de ligar de volta, e os números mostram quantos por cento gostaram.
-- **"Ontem funcionava":** o pedido já mostra o que mudou no computador nos três dias antes (programas, atualizações, tarefas).
+- **"Ontem funcionava":** o *Resumo para o chamado* já mostra o que mudou no computador nos três dias antes (programas, atualizações, tarefas).
   Se a pessoa falou do Word e o Word foi atualizado, ele vem na frente. No robô também.
 - **Administrador por tempo limitado:** a pessoa precisa instalar um driver e ninguém pode ir até lá. No pedido dela, um clique
   a deixa administradora do próprio computador por 1 hora, e o computador desfaz sozinho, mesmo sem rede.
 - **Pastas de rede:** o diagnóstico diz qual unidade da pessoa não abre e por quê: servidor fora, nome que não se acha, pasta
   que mudou, permissão, senha velha guardada, relógio. E o que fazer em cada caso.
-- **Retorno combinado:** "ligo amanhã às 9h" deixa de depender da memória. O pedido sai da frente, a pessoa vê a data na
+- **(fila) Retorno combinado:** "ligo amanhã às 9h" deixa de depender da memória. O pedido sai da frente, a pessoa vê a data na
   Central, e na hora ele volta para o começo da fila e o robô lembra quem combinou.
 - **"No do colega funciona":** escolha os dois computadores e veja só o que difere: versões de programas, atualizações,
   serviços, segurança, disco, reinício. O botão **Comparar** está na página do computador e no pedido.
-- **Uma resposta para vários:** a pane que gerou vinte pedidos se responde e se resolve de uma vez, com o nome de cada pessoa
+- **(fila) Uma resposta para vários:** a pane que gerou vinte pedidos se responde e se resolve de uma vez, com o nome de cada pessoa
   no texto e o histórico em cada pedido.
 - **Lentidão e quedas:** uma página nova diz quanto cada computador demora para ligar e o que atrasa, quais programas fecham
   sozinhos no parque e se o defeito é de uma versão só, e quais computadores dão tela azul. O diagnóstico traz o mesmo.
-- **Pedir ajuda:** a pessoa abre o pedido na Central (ou no terminal, no Linux). Chega com o computador, o
+- **(fila) Pedir ajuda:** a pessoa abre o pedido na Central (ou no terminal, no Linux). Chega com o computador, o
   lugar e o diagnóstico já feito. Ela responde por ali, e diz se não resolveu.
-- **Na página do pedido:** o roteiro do assunto, as correções que costumam resolver, respostas prontas e
+- **(fila) Na página do pedido:** o roteiro do assunto, as correções que costumam resolver, respostas prontas e
   **Já resolvido assim**, com o que os colegas fizeram em casos parecidos.
 - **Diagnóstico e correções rápidas:** um botão diz o que está errado; outro resolve o comum (impressão,
   DNS, relógio, política de grupo, Windows Update, bloquear a tela), sem abrir terminal.
@@ -71,7 +83,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Certificado digital:** o diagnóstico diz se o da pessoa venceu ou vence em 30 dias ("não consigo assinar"), e o do
   computador, que explica VPN e Wi-Fi recusados. O CPF não sai da máquina.
   Em Perguntas ao parque, a lista de quem vence nos próximos 60 dias, para renovar antes do chamado.
-- **Números do atendimento:** quanto chega, de quê, de onde, em que horário e em quanto tempo a TI responde, com CSV.
+- **(fila) Números do atendimento:** quanto chega, de quê, de onde, em que horário e em quanto tempo a TI responde, com CSV.
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
 **Segurança dos dispositivos**
@@ -286,7 +298,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #148 | Passar pedidos para um colega |
 | #149 | `/pedido` no robô |
 | #150 | "Meu dia" no privado de quem atende |
-| #151 | Pen drives: por quais computadores passaram; e este relatório |
+| #151 | Pen drives: por quais computadores passaram |
+| #152 | Conviver com o ITSM: sem fila de pedidos; resumo para o chamado; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 

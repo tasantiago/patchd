@@ -93,7 +93,7 @@ td.nowrap{white-space:nowrap}.barra{display:inline-block;vertical-align:middle;w
 pre.term-saida{margin:0;padding:.4rem .6rem;background:#020617;color:#cbd5e1;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow-y:auto;font-size:.8rem}pre.term-saida.vazia{color:#64748b}
 details.term-det summary{cursor:pointer;color:#7dd3fc;font-size:.78rem}details.term-det pre{margin-top:.3rem}
 form.term-form{display:flex;gap:.5rem;margin:.9rem 0 .5rem;flex-wrap:wrap}form.term-form input[type=text]{flex:1 1 22rem;min-width:12rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}form.term-form select{width:auto}
-pre.comando{margin:0;padding:.75rem 1rem;background:#0f172a;color:#e2e8f0;border-radius:6px;overflow-x:auto;font-size:.82rem;white-space:pre}
+pre.comando.copiar{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;cursor:copy;font-family:inherit;font-size:.88rem;line-height:1.5}pre.comando{margin:0;padding:.75rem 1rem;background:#0f172a;color:#e2e8f0;border-radius:6px;overflow-x:auto;font-size:.82rem;white-space:pre}
 dd.nivel-atencao,td.nivel-atencao,span.nivel-atencao{color:#8a5a00}dd.nivel-erro,td.nivel-erro,span.nivel-erro{color:var(--vermelho)}dd.nivel-ok{color:var(--verde-ok)}.senha-bios{font-size:1.5rem;letter-spacing:.12em;padding:.2rem .6rem}
 .duas-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(28rem,100%),1fr));gap:0 1.25rem}tr.total td{font-weight:600}
 .motivos{margin:.15rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:.84rem}

@@ -299,7 +299,7 @@ func (a *api) printerDeleteAction(w http.ResponseWriter, r *http.Request, s pane
 
 var _ = template.Must(pages.New("impressoras").Parse(`{{template "topo" .}}
 <h1>Impressoras</h1>
-<p class="muted">Na Central, a pessoa vê primeiro as do andar e do prédio dela e adiciona com um clique, na própria conta do Windows. <a href="/painel/atendimento">Pedidos de ajuda</a></p>
+<p class="muted">Na Central, a pessoa vê primeiro as do andar e do prédio dela e adiciona com um clique, na própria conta do Windows. {{if .Tickets}}<a href="/painel/atendimento">Pedidos de ajuda</a>{{else}}Também: <a href="/painel/avisos">Avisos</a> · <a href="/painel/atendimento/guias">Como fazer</a>{{end}}</p>
 {{if .Problems}}<div class="aviso erro" role="alert"><b>Nada foi gravado.</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .Total}}<div class="card"><form class="busca" method="get" action="/painel/atendimento/impressoras"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, fila, prédio ou andar" aria-label="buscar impressora"><button type="submit">Buscar</button></form>
 {{if .List}}<div class="tabela"><table><thead><tr><th>Impressora</th><th>Onde</th><th>Fila</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>

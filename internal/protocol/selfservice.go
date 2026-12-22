@@ -133,6 +133,9 @@ type SelfServiceCatalog struct {
 	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
 	// Help: os pedidos de ajuda deste usuário (nil: desligado, ou servidor anterior).
 	Help *SelfServiceHelpState `json:"help,omitempty"`
+	// Desk (desk.go, docs/itsm.md): o sistema de chamados da instituição, quando os pedidos do patchd estão
+	// desligados. Ausente: não configurado; o agente anterior ignora.
+	Desk *ServiceDesk `json:"desk,omitempty"`
 	// Notices: os avisos da TI que valem agora para esta máquina. Servidores anteriores não mandam.
 	Notices []SelfServiceNotice `json:"notices,omitempty"`
 	// MyComputer: a aba "Meu computador" (MyComputerOn ou MyComputerBalloon). Servidores anteriores não mandam.

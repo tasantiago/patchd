@@ -110,7 +110,7 @@ func (a *App) guidesPage(ctx context.Context, d *pageData, resp localapi.Respons
 			}
 		}
 	case d.Tab == tabGuides:
-		p := &guidesPage{Help: resp.Catalog.Help != nil, Clear: a.base() + "?aba=" + tabGuides, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
+		p := &guidesPage{Help: d.Desk != nil || resp.Catalog.Help != nil, Clear: a.base() + "?aba=" + tabGuides, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
 		list, voted, ok := a.readGuides(ctx)
 		p.Error, p.Total = !ok, len(list)
 		open, _ := strconv.ParseInt(q.Get("guia"), 10, 64)

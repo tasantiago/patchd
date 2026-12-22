@@ -616,9 +616,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/inventario/aposentar", a.sameOrigin(a.adminAction(a.equipRetireAction))) // aposentar as encontradas que estão offline
 	mux.Handle("POST /painel/aposentadas/excluir", a.sameOrigin(a.adminAction(a.deleteRetiredAction)))
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
-	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))              // docs/etiquetas.md
-	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
-	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
+	mux.Handle("GET /painel/maquinas/{id}/resumo", a.supportAction(a.summaryPage)) // docs/itsm.md
+	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
+	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage))    // os programas instalados, por sistema
+	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))      // um programa: versões e máquinas
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))

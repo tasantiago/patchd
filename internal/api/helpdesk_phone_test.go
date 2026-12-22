@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -16,7 +17,7 @@ import (
 // ligação; sem computador; conta de outro computador não entra; o leitor não abre.
 func TestPedidoPorTelefone(t *testing.T) {
 	ctx := t.Context()
-	h, st, _ := ambientePaginas(t, comLoja(t)...)
+	h, st, _ := ambientePaginas(t, append(comLoja(t), api.WithSettings(parametrosFixos{api.HelpKey: api.HelpNoDiag}))...)
 	abreSessaoDe(t, st, sessaoN1, "bia.lima", panel.RoleSupport)
 	ehWindows(t, st, maqWin)
 	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityDiagnose})
