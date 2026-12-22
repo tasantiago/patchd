@@ -330,6 +330,7 @@ type helpPageView struct {
 	Categories        []helpCount
 	Clusters          []clusterView // parecem um problema só
 	Notices           int           // avisos valendo
+	Outages           []outageView  // lugares sem contato agora
 }
 
 type helpCount struct {
@@ -524,6 +525,7 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	}{{"abertos", "Abertos", len(open)}, {"meus", "Comigo", nMine}, {"n2", "N2", nN2}, {"encerrados", "Encerrados", -1}} {
 		v.Tabs = append(v.Tabs, programTab{Label: t.label, Href: link(t.id, 1), Count: t.n, Active: v.Tab == t.id})
 	}
+	v.Outages = a.outagesNow("")
 	v.Clusters = clusterViews(a.helpClusters(recent, where), where)
 	if l, err := a.store.ActiveUserNotices(ctx, a.now()); err == nil {
 		v.Notices = len(l)
@@ -578,7 +580,8 @@ type helpTicketView struct {
 	MaxText           int
 	Guide             helpGuideView
 	Canned            []helpdesk.Canned
-	Draft             string // a resposta pronta escolhida
+	Draft             string       // a resposta pronta escolhida
+	Outages           []outageView // o lugar do computador está sem contato
 }
 
 type helpActionView struct {
@@ -714,6 +717,9 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if t.MachineID != "" {
+		v.Outages = a.outagesNow(t.MachineID)
+	}
 	e, known := where[t.MachineID]
 	v.Facts = a.helpFacts(ctx, t, e, known)
 	if v.Diag, v.DiagLevel, v.DiagTop, err = a.helpDiagnosis(ctx, t); err != nil {
@@ -812,7 +818,7 @@ func (a *api) machineHelp(ctx context.Context, id string) ([]helpRow, error) {
 var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
-{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
+{{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
 <p class="acoes"><a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
@@ -833,6 +839,7 @@ var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .}}
 <h1>Pedido nº {{.T.ID}} <span class="muted">· {{.T.Category}}</span></h1>
 <p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
+{{template "quedas" .Outages}}
 <div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p></div>
 {{if .Actions}}<div class="card" id="atender"><div class="card-cab"><h2>Atender</h2></div>
 <form method="post" action="/painel/atendimento/{{.T.ID}}/acao" class="formulario"><div class="campo"><label for="at-texto">Texto</label><textarea id="at-texto" name="texto" rows="3" maxlength="{{.MaxText}}" placeholder="a resposta à pessoa, a nota para a equipe ou o que foi feito"{{if .Draft}} autofocus{{end}}>{{.Draft}}</textarea><small class="muted">Responder e Resolver aparecem para a pessoa na Central; anotar e encaminhar, só para a TI.</small></div>

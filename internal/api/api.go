@@ -418,7 +418,7 @@ type api struct {
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
 	places      placeCache                           // o prédio de cada máquina (notices.go)
-	tower       tower                                // a queda em massa (telegram_tower.go), só sob a trava da passada do robô
+	tower       tower                                // a queda em massa (outages.go)
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
@@ -453,6 +453,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 	if a.bg != nil {
 		go a.shieldLoop(a.bg) // Atende+ Shield: sai na hora sem PostgreSQL
+		go a.outageLoop(a.bg) // a queda em massa, para o painel e o canal
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções

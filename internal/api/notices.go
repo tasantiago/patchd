@@ -377,6 +377,11 @@ const (
 	tgNoticeEnd = "aviso-encerrar" // encerra (ID), com código
 )
 
+// tgNoticeLabel: o que o robô diz que vai publicar.
+func tgNoticeLabel() string {
+	return fmt.Sprintf("Aviso para todos os computadores, por %d horas", tgNoticeHours)
+}
+
 // tgNotices: /avisos.
 func (a *api) tgNotices(ctx context.Context, c *telegram.Client, chat int64) {
 	now := a.now()
@@ -397,7 +402,7 @@ func (a *api) tgNotices(ctx context.Context, c *telegram.Client, chat int64) {
 		tok := st.put(tgAction{Kind: tgNoticeEnd, ID: n.ID, Label: "Encerrar o aviso: " + texto.Clip(n.Text, 120), Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: telegram.ClipTo("Encerrar: "+n.Text, 60), Data: "a:" + tok}})
 	}
-	tok := st.put(tgAction{Kind: tgNoticeNew, Label: fmt.Sprintf("Aviso para todos os computadores, por %d horas", tgNoticeHours), Expires: now.Add(tgListTTL)}, now)
+	tok := st.put(tgAction{Kind: tgNoticeNew, Label: tgNoticeLabel(), Expires: now.Add(tgListTTL)}, now)
 	kb = append(kb, []telegram.Button{{Text: "📣 Publicar para todos", Data: "a:" + tok}})
 	h += "\n" + tgHint("Para um prédio só, ou por outro tempo, use Pedidos de ajuda › Avisos, no painel.")
 	a.tgSend(ctx, c, chat, h, kb)

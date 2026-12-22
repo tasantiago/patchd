@@ -33,7 +33,7 @@ type Event struct {
 	Down    []string
 	Total   int       // os que estavam conectados no lugar
 	Since   time.Time // quando o primeiro caiu
-	Partial int       // ao voltar: quantos ainda faltam
+	Partial int       // ao voltar, e em Open: quantos ainda faltam
 }
 
 type open struct {
@@ -60,6 +60,22 @@ func (t *Tracker) together(ids []string) []string {
 		}
 	}
 	return best
+}
+
+// Open: as quedas em curso, em ordem de lugar. Partial: quantos dos que caíram ainda faltam.
+func (t *Tracker) Open(connected func(id string) bool) []Event {
+	out := make([]Event, 0, len(t.open))
+	for place, o := range t.open {
+		e := Event{Place: place, Down: o.down, Total: o.total, Since: o.since}
+		for _, id := range o.down {
+			if !connected(id) {
+				e.Partial++
+			}
+		}
+		out = append(out, e)
+	}
+	slices.SortFunc(out, func(a, b Event) int { return cmp.Compare(a.Place, b.Place) })
+	return out
 }
 
 // Step faz uma passada (uma por minuto). places: o lugar de cada máquina ("" não conta).
