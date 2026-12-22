@@ -14,8 +14,8 @@ import (
 
 // LayoutCSS é a barra lateral, a barra superior e a gaveta, com as cores. Cada página
 // acrescenta o que é dela (cartões, tabelas, listas).
-const LayoutCSS = `:root{--marinho:#1c2541;--marinho-2:#26305a;--marinho-3:#323d6b;--lilas:#a8a5f0;--rosa:#e5487c;--lado-texto:#c3c9de;
---destaque:#4352c9;--fundo:#f1f3f7;--borda:#e3e6ec;--texto:#111827;--muted:#6b7280;--azul:#066fd1;--azul-2:#0559a8;
+const LayoutCSS = `:root{--marinho:#1c2541;--marinho-2:#26305a;--marinho-3:#323d6b;--lilas:#a8a5f0;--rosa:#c9305f;--lado-texto:#c3c9de;
+--destaque:#4352c9;--fundo:#f1f3f7;--borda:#e3e6ec;--texto:#111827;--muted:#636a77;--azul:#066fd1;--azul-2:#0559a8;
 --vermelho:#d63939;--laranja:#f59f00;--verde-ok:#2fb344;--raio:8px;--sombra:0 1px 2px rgba(17,24,39,.05);
 --lado-w:16rem;--lado-mini:4.5rem;--barra-h:3.6rem}
 *{box-sizing:border-box}

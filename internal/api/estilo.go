@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/ui"
 )
 
 // Folha de estilo do painel num arquivo só (Aula 20.4). Até a 20.3 o CSS ia dentro de cada
@@ -27,7 +29,33 @@ var cssVersion = func() string {
 }()
 
 // styleLink vai no <head> de todas as páginas do painel.
-var styleLink = `<link rel="stylesheet" href="/painel/estilo.css?v=` + cssVersion + `">`
+var styleLink = `<link rel="stylesheet" href="/painel/estilo.css?v=` + cssVersion + `"><link rel="stylesheet" href="/painel/escuro.css" media="(prefers-color-scheme: dark)">`
+
+// DarkKey: o modo escuro do painel e da Central ("1": segue o sistema de cada pessoa).
+const DarkKey = "PATCHD_MODO_ESCURO"
+
+// darkCSS: o modo escuro, gerado do próprio CSS do painel (internal/ui/dark.go).
+var darkCSS = sync.OnceValue(func() string { return ui.Dark(panelCSS) })
+
+func (a *api) darkOn() bool { return a.params != nil && a.params.Value(DarkKey) == "1" }
+
+// darkFile: GET /painel/escuro.css. Desligado, vai vazio. O navegador confere a cada página (304): a
+// mudança do parâmetro vale na hora.
+func (a *api) darkFile(w http.ResponseWriter, r *http.Request) {
+	css, tag := "", `"desligado"`
+	if a.darkOn() {
+		css, tag = darkCSS(), `"escuro-`+cssVersion+`"`
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/css; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("ETag", tag)
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	_, _ = w.Write([]byte(css))
+}
 
 // styleFile: GET /painel/estilo.css. Público: a tela de login também usa.
 func styleFile(w http.ResponseWriter, r *http.Request) {

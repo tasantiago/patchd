@@ -547,7 +547,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	// Painel (Aula 7.2).
 	mux.HandleFunc("GET /painel/favicon.svg", favicon)
 	mux.HandleFunc("GET /painel/estilo.css", styleFile) // Aula 20.4: sem sessão, a tela de login também usa
-	mux.HandleFunc("GET /painel/logo", a.logoFile)      // Aula 19.1: sem sessão, a tela de login também mostra
+	mux.HandleFunc("GET /painel/escuro.css", a.darkFile)
+	mux.HandleFunc("GET /painel/logo", a.logoFile) // Aula 19.1: sem sessão, a tela de login também mostra
 	mux.HandleFunc("GET /painel/entrar", a.loginForm)
 	mux.Handle("POST /painel/entrar", a.sameOrigin(a.login))
 	mux.Handle("POST /painel/sair", a.sameOrigin(a.logout))

@@ -355,4 +355,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E43 | Foto da tela no pedido de ajuda: a pessoa fotografa (ou escolhe uma imagem), confere e manda; só quem atende abre, com registro, e a foto some 30 dias depois (docs/pedir-ajuda.md) | **feito** |
 | E44 | Como fazer: guias curtos da TI na Central, com busca; o pedido mostra o guia que combina, para a pessoa e para quem atende, e a solução de um pedido vira guia (docs/como-fazer.md) | **feito** |
 | E45 | Computador novo: a loja mostra os programas que a pessoa tinha no computador anterior e faltam neste; quem atende vê qual era (docs/computador-novo.md) | **feito** |
+| E46 | Modo escuro no painel e na Central, para quem usa o sistema assim: gerado do próprio CSS, com o contraste conferido por teste; desligado por padrão (docs/interface-painel.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
