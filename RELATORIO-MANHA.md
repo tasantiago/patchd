@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **Etiqueta com QR para colar no computador:** a pessoa lê o nome ao telefone, e quem vai até a mesa aponta a câmera do celular e
+  cai na página dele. No Inventário, filtre um prédio e clique em *Etiquetas*: 24 por folha, na ordem das salas.
 - **O link do aviso abre no lugar certo:** antes, quem não estava com a sessão aberta entrava e caía na página inicial. Agora
   vai direto ao pedido. E se a sessão venceu enquanto escrevia a resposta, o texto aparece para copiar, em vez de sumir.
 - **"Como foi o atendimento?":** depois de resolvido, a pessoa responde com um toque na Central. O 👎 chega no privado de quem
@@ -164,6 +166,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   só confere que o firewall aceita as regras. **Faça um teste num computador seu antes de precisar de verdade.**
 - **As iscas num Windows em uso**, com antivírus, OneDrive e backup: é onde um alarme falso pode aparecer. No Linux, um
   "sequestrador" de mentira foi percebido e o computador isolado em 2 a 9 segundos.
+- **As etiquetas numa impressora e com um celular de verdade.** Imprimi em PDF, e um leitor de QR leu as 30. O celular precisa
+  chegar ao endereço do painel.
 - **O segundo fator com um celular de verdade e com o AD de verdade.** O código segue o padrão que todos os aplicativos leem,
   o mesmo já usado no robô do Telegram.
 - **A senha do administrador local num computador do domínio:** o CI troca e testa a senha de uma conta de mentira no Windows
@@ -264,7 +268,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #142 | Administrador por tempo limitado, do pedido de ajuda |
 | #143 | O pedido mostra o que mudou no computador pouco antes |
 | #144 | "Como foi o atendimento?", na Central |
-| #145 | Depois de entrar, volta ao lugar; o texto não enviado não se perde; e este relatório |
+| #145 | Depois de entrar, volta ao lugar; o texto não enviado não se perde |
+| #146 | Etiqueta com QR do computador; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
