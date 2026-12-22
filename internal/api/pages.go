@@ -675,7 +675,7 @@ func (a *api) adminAction(next func(http.ResponseWriter, *http.Request, panel.Se
 
 func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s, _, ok, err := a.currentSession(r)
+		s, session, ok, err := a.currentSession(r)
 		if err != nil {
 			a.internalError(w, r, "conferir sessão", err)
 			return
@@ -686,6 +686,10 @@ func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Re
 		}
 		if !slices.Contains(roles, s.Role) {
 			a.forbidden(w, r, s, "")
+			return
+		}
+		if key, ok := repeatKey(r, session); ok { // o clique duplo não faz duas vezes (repeat.go)
+			a.repeats.do(w, r, key, func(w http.ResponseWriter) { next(w, r, s) })
 			return
 		}
 		next(w, r, s)
