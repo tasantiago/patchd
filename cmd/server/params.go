@@ -478,6 +478,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(baitChoices)},
+		{Key: api.PenDrivesKey, Group: "Segurança dos dispositivos", Label: "Anotar os pen drives", Kind: settings.Select, Options: penDriveChoices,
+			Default: "0", Help: "Ligado: o agente anota o modelo e o número de série dos pen drives e discos USB ligados em cada computador, e quando. Nunca os arquivos. Serve para saber por onde passou um pen drive com vírus: Proteção › Pen drives. É informação sobre o que as pessoas usam: avise antes de ligar. Desligar para a anotação na hora e guarda o que já havia até o fim do prazo de retenção. Só agentes desta versão em diante. docs/pen-drives.md.",
+			Effect: "no próximo contato de cada computador", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(penDriveChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use 0 (não anotar) ou 1 (anotar)")
+				}
+				return v, nil
+			}, Show: showChoice(penDriveChoices)},
 		{Key: api.LocalAdminKey, Group: "Segurança dos dispositivos", Label: "Trocar a senha do administrador local", Kind: settings.Select, Options: localAdminChoices,
 			Default: "0", Help: "Uma senha sorteada para o administrador de fábrica de cada Windows, diferente em cada computador, guardada cifrada e revelada com motivo na aba Segurança. Com um prazo escolhido, o servidor troca a de TODOS os Windows com o agente desta versão em diante, até 300 por hora: a senha de hoje deixa de valer. Antes, confira se algum serviço, tarefa ou script usa essa conta, e comece por alguns computadores com o botão Trocar. Precisa da chave de guarda da BIOS (PATCHD_BIOS_ESCROW_KEY_FILE). Controladores de domínio e computadores com o LAPS da Microsoft ficam de fora. docs/admin-local.md.",
 			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
@@ -670,6 +679,8 @@ var factorChoices = []settings.Option{{Value: api.FactorOptional, Label: "opcion
 
 var baitChoices = []settings.Option{{Value: api.BaitOff, Label: "desligadas"}, {Value: api.BaitWarn, Label: "ligadas: avisar"},
 	{Value: api.BaitIsolate, Label: "ligadas: avisar e isolar o computador da rede na hora"}}
+
+var penDriveChoices = []settings.Option{{Value: "0", Label: "não anotar"}, {Value: "1", Label: "anotar"}}
 
 var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
 

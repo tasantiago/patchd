@@ -587,6 +587,7 @@ type postureTab struct {
 	Refresh    bool
 	Isolation  isolationView  // docs/isolar.md
 	Baits      []baitRow      // docs/isca.md
+	PenDrives  []penDriveRow  // docs/pen-drives.md
 	LocalAdmin localAdminView // docs/admin-local.md
 	TempAdmin  tempAdminView  // docs/admin-temporario.md
 	Asks       []sensorOption // perguntas para investigar esta máquina (só o admin)
@@ -831,6 +832,7 @@ func init() {
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
 {{template "admin-tempo" .TempAdmin}}
 {{template "admin-local" .LocalAdmin}}
+{{template "pen-drives-aba" .PenDrives}}
 {{if .Asks}}<div class="card" id="investigar"><div class="card-cab"><h2>Investigar</h2><span class="muted">o agente só lê; a resposta abre em Perguntas ao parque</span></div><ul class="correcoes">{{range .Asks}}<li><form method="post" action="/painel/perguntas"><input type="hidden" name="sensor" value="{{.Value}}"><input type="hidden" name="arg" value=""><input type="hidden" name="alvo" value="maquina:{{$.ID}}"><button class="sec" type="submit">{{.Label}}</button></form><span>{{.Hint}}</span></li>{{end}}</ul></div>{{end}}
 {{if .Good}}<div class="card"><div class="card-cab"><h2>Em ordem</h2></div><ul class="achados bons">{{range .Good}}<li class="ok"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{if .Unknown}}<div class="card"><div class="card-cab"><h2>Sem informação</h2><span class="muted">não quer dizer que esteja em ordem</span></div><ul class="achados bons">{{range .Unknown}}<li class="sem_dado"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}

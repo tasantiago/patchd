@@ -29,6 +29,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	isolated := takeIsolation(req.State) // idem
 	baits := takeBaits(req.State)        // idem
 	daily := takeExperience(req.State)   // idem
+	drives := a.takeUSB(req.State)       // idem
 	temps, told := takeTempAdmins(req.State)
 	state := a.checkedState(r, id, req.State)
 	known, err := a.store.CheckInAll(r.Context(), id, store.Checkin{
@@ -44,6 +45,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	a.noteIsolation(r, id, req.Capabilities, isolated)
 	a.noteBaits(r, id, baits)
 	a.noteExperience(r, id, daily)
+	a.noteUSB(r, id, drives)
 	a.noteTempAdmins(r, id, req.Capabilities, temps, told)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
@@ -86,6 +88,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.DesktopShortcuts = a.desktopShortcuts()
 	resp.Neighbors = a.neighborsOn()           // docs/vizinhos.md: a tabela ARP do agente
 	resp.Bait = a.baitPolicy(req.Capabilities) // docs/isca.md
+	resp.PenDrives = a.penDrivesOn()           // docs/pen-drives.md
 	resp.NeighborDetail = resp.Neighbors       // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.

@@ -34,6 +34,7 @@ type Memory struct {
 	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
+	usb               []USBDevice            // os pen drives vistos (usb.go)
 	experience        map[string]MachineExperience
 	tempAdmins        []TempAdmin
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1

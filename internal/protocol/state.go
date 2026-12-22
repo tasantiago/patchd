@@ -75,6 +75,9 @@ type MachineState struct {
 	// TempAdmins (tempadmin.go, docs/admin-temporario.md): quem é administrador por tempo limitado agora. O
 	// servidor o guarda à parte. Ausente: ninguém (ou o agente é anterior).
 	TempAdmins []TempAdmin `json:"temp_admins,omitempty"`
+	// USB (usb.go, docs/pen-drives.md): os discos USB vistos nas últimas 24 horas. O servidor os guarda à
+	// parte. Ausente: nenhum (ou o agente é anterior, ou está desligado).
+	USB []USBDevice `json:"usb,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).

@@ -215,6 +215,9 @@ type Store interface {
 	// As iscas contra sequestro de arquivos (baits.go).
 	SaveBaitHits(ctx context.Context, machineID string, hits []protocol.BaitHit, at time.Time) (int, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
+	// Os pen drives vistos nos computadores (pendrives.go).
+	SaveUSBDevices(ctx context.Context, machineID string, l []protocol.USBDevice) error
+	USBDevices(ctx context.Context, f store.USBFilter) ([]store.USBDevice, error)
 	CreateTempAdmin(ctx context.Context, t store.TempAdmin) (int64, error) // docs/admin-temporario.md
 	TempAdmins(ctx context.Context, f store.TempAdminFilter) ([]store.TempAdmin, error)
 	UpdateTempAdmin(ctx context.Context, t store.TempAdmin, was string) (bool, error)
@@ -542,6 +545,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
 	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
 	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))        // idem
+	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                   // docs/pen-drives.md
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))

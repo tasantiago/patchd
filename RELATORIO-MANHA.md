@@ -75,6 +75,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 - **Computador recém-ligado:** responde ao suporte em segundos; antes, levava até 5 minutos.
 
 **Segurança dos dispositivos**
+- **Pen drives (vem desligado):** um pen drive levou um vírus; por onde mais ele passou? O agente anota o modelo e o número de série,
+  nunca os arquivos, e *Proteção › Pen drives* mostra os computadores em ordem. Avise as pessoas antes de ligar.
 - **Isolar da rede:** na suspeita de invasão, um botão (painel ou robô) deixa o computador falando só com o patchd e o DNS.
   O que está nele para de se espalhar, e você continua com o terminal e o diagnóstico. Tem prazo, volta sozinho, e se
   desfaz na hora se, ao isolar, o computador deixar de alcançar o servidor.
@@ -174,6 +176,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   só confere que o firewall aceita as regras. **Faça um teste num computador seu antes de precisar de verdade.**
 - **As iscas num Windows em uso**, com antivírus, OneDrive e backup: é onde um alarme falso pode aparecer. No Linux, um
   "sequestrador" de mentira foi percebido e o computador isolado em 2 a 9 segundos.
+- **Um pen drive de verdade.** A leitura foi testada com dados montados e, no CI, contra o Registro do Windows e o diskutil do Mac,
+  mas sem nenhum aparelho ligado.
 - **As etiquetas numa impressora e com um celular de verdade.** Imprimi em PDF, e um leitor de QR leu as 30. O celular precisa
   chegar ao endereço do painel.
 - **O segundo fator com um celular de verdade e com o AD de verdade.** O código segue o padrão que todos os aplicativos leem,
@@ -281,7 +285,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #147 | As perguntas certas para cada assunto |
 | #148 | Passar pedidos para um colega |
 | #149 | `/pedido` no robô |
-| #150 | "Meu dia" no privado de quem atende; e este relatório |
+| #150 | "Meu dia" no privado de quem atende |
+| #151 | Pen drives: por quais computadores passaram; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
