@@ -337,4 +337,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E24 | O computador que acabou de ligar atende o suporte em segundos: o canal abre na partida e entrega o que já esperava (antes, até 5 minutos) | **feito** |
 | E25 | Robô: ligar um computador pela rede, com o aviso de quando ele responder; e "ligado agora" só para quem responde agora | **feito** |
 | E26 | Caça a bugs com falha provocada: cada consulta ao banco falha, uma por vez, em cada página e rota do agente; uma falha do servidor não encerra mais o job como falha da máquina | **feito** |
+| E27 | Números do atendimento: quanto chega, de quê, de onde, quando, e em quanto tempo a TI responde; com CSV (docs/pedir-ajuda.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
