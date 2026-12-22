@@ -84,6 +84,18 @@ No Telegram, o pedido traz os botões das duas primeiras correções do assunto.
 Na fila, **Computadores que mais pedem** lista os que abriram três pedidos ou mais em 30 dias, com o
 assunto que mais se repete: vale olhar a causa em vez de resolver de novo.
 
+## Números do atendimento
+
+**Pedidos de ajuda › Números do atendimento**, dos últimos 7, 30 e 90 dias ou do último ano: quantos
+pedidos chegaram (e a diferença para o período anterior), o tempo até alguém assumir e até resolver, quanto ficou no N1,
+quantos voltaram com "não resolveu"; de quê, de onde e em que horário chegam. Serve para pôr gente no
+horário de pico e resolver de vez o assunto que mais se repete.
+
+- Os tempos são os do meio (a mediana) e contam as horas corridas: noite e fim de semana entram.
+- **Quem resolveu** só o administrador vê. Quem fica com os casos difíceis resolve menos e demora
+  mais: use para dividir o trabalho, não para comparar pessoas.
+- O CSV tem uma linha por pedido, sem o texto e sem quem pediu. Na trilha: `exportar.csv`.
+
 ## No Telegram
 
 O que chega sozinho, uma vez cada:

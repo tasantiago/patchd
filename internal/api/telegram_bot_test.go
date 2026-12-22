@@ -205,7 +205,9 @@ func TestRoboDeAprovacao(t *testing.T) {
 	}
 	var run func(context.Context) error
 	chave := chaveDeTeste(t)
-	h, st, log := ambientePaginas(t, api.WithTelegram(&tgFalso{c: c, chat: "@alertas_exemplo"}, chave, "", func(r func(context.Context) error) { run = r }))
+	// Sem parâmetros, o resumo das pendências e o relatório da semana ficam desligados: perto das 8h, ou
+	// na segunda, eles contariam como avisos do canal.
+	h, st, log := ambientePaginas(t, api.WithSettings(parametrosFixos{}), api.WithTelegram(&tgFalso{c: c, chat: "@alertas_exemplo"}, chave, "", func(r func(context.Context) error) { run = r }))
 	_ = h
 	if run == nil {
 		t.Fatal("o robô não foi entregue para rodar")
