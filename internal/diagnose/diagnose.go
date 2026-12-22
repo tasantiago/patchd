@@ -68,6 +68,7 @@ const (
 	wearWarn     = 90
 	tempWarn     = 65
 	wifiWeak     = 40
+	passwordSoon = 3 * 24 * time.Hour
 )
 
 // importantServices: os serviços do Windows cuja parada, sozinha, explica um chamado, e o que
@@ -99,6 +100,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 	judgeNetwork(d, add)
 	judgeServer(d, add)
 	judgeDomain(d, add)
+	judgeAccounts(d, c, add)
 	judgeDisks(d, c, add)
 	judgeCrashes(d, c, add)
 	judgeServices(d, c, add)
@@ -483,6 +485,42 @@ func detailOf(prefix, s string) string {
 		return ""
 	}
 	return prefix + s
+}
+
+// judgeAccounts: a conta de quem está conectado. Com a sessão já aberta, a conta bloqueada ou com a
+// senha vencida não aparece como tal: a pessoa diz que a impressora sumiu, ou que a pasta não abre.
+func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
+	const area = "Conta"
+	for _, x := range d.Accounts {
+		where := "no domínio"
+		if x.Local {
+			where = "neste computador"
+		}
+		left := time.Duration(0)
+		if x.PasswordExpiresAt != nil {
+			left = x.PasswordExpiresAt.Sub(c.Now)
+		}
+		switch {
+		case x.Disabled:
+			add(LevelError, area, "A conta "+x.Account+" está desativada", "", "Confirme com a chefia ou com o RH antes de reativar "+where+": pode ser de propósito.")
+		case x.Expired:
+			add(LevelError, area, "A validade da conta "+x.Account+" acabou", "", "Confirme o vínculo da pessoa antes de estender a validade "+where+".")
+		case x.Locked:
+			add(LevelError, area, "A conta "+x.Account+" está bloqueada", "senhas erradas demais; o que já está aberto continua, mas pastas da rede, impressoras e o próximo login são recusados",
+				"Confirme quem é a pessoa e desbloqueie "+where+". Se bloquear de novo, a senha antiga ficou gravada em algum lugar: outro computador, o celular, uma unidade de rede ou uma impressora.")
+		case x.PasswordExpired || x.PasswordExpiresAt != nil && left <= 0:
+			add(LevelError, area, "A senha de "+x.Account+" venceu", "pastas da rede, impressoras e o próximo login são recusados",
+				"Peça para trocar agora: Ctrl+Alt+Del › Alterar uma senha. Fora da rede da instituição, só com a VPN ligada.")
+		case x.PasswordExpiresAt != nil && left <= passwordSoon:
+			when := "em menos de um dia"
+			if n := int(left / (24 * time.Hour)); n > 0 {
+				when = "em " + plural(n, "dia", "dias")
+			}
+			add(LevelWarn, area, "A senha de "+x.Account+" vence "+when, "", "Aproveite o atendimento: peça para trocar agora (Ctrl+Alt+Del › Alterar uma senha).")
+		default:
+			add(LevelOK, area, "Conta "+x.Account+" em ordem", "sem bloqueio e com a senha valendo", "")
+		}
+	}
 }
 
 func judgeUptime(d protocol.Diagnosis, c Context, add adder) {
