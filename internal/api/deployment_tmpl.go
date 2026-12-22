@@ -14,7 +14,7 @@ var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
 {{template "automacao-abas" "aneis"}}
 <div class="ux-locations ux-deploy">
 <header class="ux-hero"><div><span class="ux-eyebrow">Implantação por localização</span><h2>Prédios e implantação</h2><p>Cada prédio do patrimônio tem a sua janela de manutenção, que vale para todos os andares dele. A campanha escolhe os prédios e andares e, se quiser, um piloto.</p></div>
-<div class="ux-hero-side"><span class="ux-status">{{.NAll}} prédio(s)</span>{{if .Admin}}<a class="btn" href="{{.BatchHref}}">Janelas em lote</a>{{end}}<a class="btn sec" href="/painel/configuracao?aba=localizacoes">Configurar andares</a></div></header>
+<div class="ux-hero-side"><span class="ux-status">{{.NAll}} prédio(s)</span>{{if .Admin}}<a class="btn" href="{{.BatchHref}}">Janelas em lote</a>{{end}}{{if .Admin}}<a class="btn sec" href="/painel/configuracao?aba=localizacoes">Configurar andares</a>{{end}}</div></header>
 <div class="deployment-summary"><span><b>{{.Total}}</b> equipamento(s)</span><span><b>{{.NWith}}</b> prédio(s) com janela ativa</span><span><b>{{.NNoWin}}</b> sem janela</span><span><b>{{.Unlocated}}</b> sem localização identificada</span></div>
 <form class="busca deploy-filtro" method="get" action="/painel/implantacao"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="Pesquisar prédio" aria-label="pesquisar prédio">
 <select name="janela" aria-label="janela de manutenção"><option value="">Todos os prédios</option><option value="com" {{if eq .Filter "com"}}selected{{end}}>Com janela ativa</option><option value="sem" {{if eq .Filter "sem"}}selected{{end}}>Sem janela ou desativada</option></select>
@@ -29,7 +29,7 @@ var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
 <dt>Sem andar identificado</dt><dd>{{.Unfloored}}</dd><dt>Com conflito de andar</dt><dd>{{.Conflicts}}</dd>
 <dt>Janela</dt><dd>{{if .HasWindow}}{{.WindowText}}{{if not .WindowOn}} <b>(desativada)</b>{{end}} <small class="muted">{{.WindowBy}}</small>{{else}}sem janela{{end}}</dd>
 <dt>Próxima janela</dt><dd>{{if .WindowOn}}{{.Next}}{{else}}—{{end}}</dd>{{if .RenamedFrom}}<dt>Nome anterior</dt><dd>{{.RenamedFrom}}</dd>{{end}}</dl>
-<p class="deploy-links"><a href="{{.InvHref}}">Inventário do prédio →</a><a href="{{.LocHref}}">Regras de andar →</a></p>
+<p class="deploy-links"><a href="{{.InvHref}}">Inventário do prédio →</a>{{if $.Admin}}<a href="{{.LocHref}}">Regras de andar →</a>{{end}}</p>
 {{if $.Admin}}<form class="location-editor deploy-janela" method="post" action="/painel/implantacao/predios/janela"><input type="hidden" name="predio" value="{{.ID}}">
 <div class="location-section-heading"><h3>Janela de manutenção</h3><small>Vale para todos os andares do prédio. Término antes do início atravessa a meia-noite (ex.: 22:00 a 04:00).</small></div>
 <fieldset class="deploy-dias"><legend>Dias da semana</legend>{{range .Days}}<label><input type="checkbox" name="dia" value="{{.Value}}" {{if .Checked}}checked{{end}}> {{.Label}}</label>{{end}}</fieldset>
@@ -37,7 +37,7 @@ var _ = template.Must(pages.New("aneis").Parse(`{{template "topo" .}}
 <div class="deploy-botoes"><button type="submit" name="op" value="gravar">Gravar janela</button>{{if .HasWindow}}{{if .WindowOn}}<button class="sec" type="submit" name="op" value="desativar" formnovalidate>Desativar</button>{{else}}<button class="sec" type="submit" name="op" value="ativar" formnovalidate>Ativar</button>{{end}}<button class="perigo" type="submit" name="op" value="remover" formnovalidate>Remover</button>{{end}}</div></form>{{end}}
 </div></details>{{end}}</div>
 {{else if or .Q .Filter}}<div class="vazio"><strong>Nenhum prédio com esse filtro.</strong> <a href="/painel/implantacao">Ver todos</a></div>
-{{else}}<div class="vazio"><strong>Nenhum prédio identificado no patrimônio</strong>Importe o <a href="/painel/configuracao?aba=patrimonio">patrimônio</a>: os prédios dele viram as unidades de implantação.</div>{{end}}
+{{else}}<div class="vazio"><strong>Nenhum prédio identificado no patrimônio</strong>{{if .Admin}}Importe o <a href="/painel/configuracao?aba=patrimonio">patrimônio</a>{{else}}Um administrador importa o patrimônio{{end}}: os prédios dele viram as unidades de implantação.</div>{{end}}
 <div class="card deploy-sem-local"><div class="card-cab"><h2>Sem localização identificada</h2><span class="kpi-val">{{.Unlocated}}</span></div>
 <p class="muted">Equipamentos sem bem do patrimônio (o tombo no nome). Não são postos em nenhum prédio nem no piloto e, por padrão, ficam fora das campanhas por localização; a campanha pode incluí-los explicitamente, com prazo ou horário fixo (não há janela de prédio para eles).</p></div>
 </div>{{template "fim"}}`))

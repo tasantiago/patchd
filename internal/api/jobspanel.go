@@ -103,6 +103,19 @@ type jobRowView struct {
 	CanCancel                                        bool
 }
 
+// jobDetail é o detalhe do job como a pessoa lê: a resposta de uma pergunta vem do agente em JSON, e
+// aqui vira "valor · observação" (a lista de achados fica na página da pergunta).
+func jobDetail(typ, detail string) string {
+	if typ != jobs.TypeQuery {
+		return wuerr.Annotate(detail)
+	}
+	ans := jobs.ParseAnswer(detail)
+	if ans.Extra == "" {
+		return ans.Value
+	}
+	return ans.Value + " · " + ans.Extra
+}
+
 func (a *api) jobRows(list []store.JobRow, names map[string]string, admin bool) []jobRowView {
 	now := a.now()
 	at := func(t *time.Time) string {
@@ -121,7 +134,7 @@ func (a *api) jobRows(list []store.JobRow, names map[string]string, admin bool) 
 		rows = append(rows, jobRowView{ID: j.ID, MachineID: j.MachineID, Short: short(j.MachineID), Name: name,
 			Type: typeLabel(j.Type), State: j.State, StateLabel: stateLabel(j.State), Window: windowStart(j.NotBefore, now),
 			Created: at(&created), By: j.CreatedBy,
-			Delivered: at(j.DeliveredAt), Finished: at(j.FinishedAt), Detail: dash(wuerr.Annotate(j.Detail)),
+			Delivered: at(j.DeliveredAt), Finished: at(j.FinishedAt), Detail: dash(jobDetail(j.Type, j.Detail)),
 			CanCancel: admin && j.State == jobs.StatePending})
 	}
 	return rows

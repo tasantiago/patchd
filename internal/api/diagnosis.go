@@ -161,7 +161,7 @@ func (a *api) diagnosisView(r *http.Request, id string, support bool) (v *diagVi
 	}
 	for _, j := range js {
 		if j.Type == jobs.TypeDiagnose && !jobs.Final(j.State) && j.NotAfter.After(a.now()) {
-			v.Waiting = fmt.Sprintf("Diagnóstico pedido por %s %s (job %d). A máquina responde no próximo contato", j.CreatedBy, ago(a.now().Sub(j.CreatedAt)), j.ID)
+			v.Waiting = fmt.Sprintf("Diagnóstico %s %s (job %d). A máquina responde no próximo contato", askedBy(j.CreatedBy), ago(a.now().Sub(j.CreatedAt)), j.ID)
 			refresh = a.now().Sub(j.CreatedAt) < diagnosisRefreshFor
 			break
 		}
@@ -197,7 +197,7 @@ func (a *api) diagnosisView(r *http.Request, id string, support bool) (v *diagVi
 	}
 	d := list[at]
 	findings := judged(at)
-	v.Has, v.When, v.By = true, a.stamp(d.Data.CollectedAt), d.By
+	v.Has, v.When, v.By = true, a.stamp(d.Data.CollectedAt), askedBy(d.By)
 	v.Summary, v.Level = diagnose.Summary(findings)
 	var before map[string]bool
 	if at+1 < len(list) {
@@ -402,7 +402,7 @@ form.formulario textarea{font:inherit;width:100%;padding:.5rem .7rem;border:1px 
 
 func init() {
 	template.Must(pages.New("diagnostico-aba").Parse(`{{define "diagnostico-aba"}}
-<div class="card" id="diagnostico"><div class="card-cab"><h2>Diagnóstico</h2>{{if .V.Has}}<span class="muted">coletado em {{.V.When}}, pedido por {{.V.By}}</span>{{end}}</div>
+<div class="card" id="diagnostico"><div class="card-cab"><h2>Diagnóstico</h2>{{if .V.Has}}<span class="muted">coletado em {{.V.When}}, {{.V.By}}</span>{{end}}</div>
 <div class="diag-topo">{{if .V.Has}}<span class="diag-resumo nivel-{{.V.Level}}">{{.V.Summary}}</span>{{end}}
 {{if and .V.CanAsk (not .V.Refusal) (not .V.Waiting)}}<form method="post" action="/painel/maquinas/{{.ID}}/diagnostico"><button type="submit">{{if .V.Has}}Diagnosticar de novo{{else}}Fazer o diagnóstico{{end}}</button></form>{{end}}</div>
 {{if .V.Refusal}}<p class="muted">{{.V.Refusal}}</p>{{end}}
@@ -429,4 +429,12 @@ type diagTab struct {
 // tgDiagnoseCommand: /diagnostico NOME: com uma máquina só, pede na hora; com várias, a lista.
 func (a *api) tgDiagnoseCommand(ctx context.Context, c *telegram.Client, l store.TelegramLink, chat int64, q string) {
 	a.tgPickMachine(ctx, c, chat, "/diagnostico", q, tgDiagnose, func(e equip) { a.tgDiagnoseRequest(ctx, c, l, chat, e.ID) })
+}
+
+// askedBy escreve quem pediu o diagnóstico: uma pessoa, ou o pedido de ajuda que o trouxe junto.
+func askedBy(by string) string {
+	if strings.HasPrefix(by, "pedido de ajuda") {
+		return "pelo " + by
+	}
+	return "pedido por " + by
 }

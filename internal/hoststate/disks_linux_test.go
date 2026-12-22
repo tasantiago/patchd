@@ -18,6 +18,7 @@ overlay /var/lib/docker/overlay2/abc/merged overlay rw,relatime,lowerdir=/x 0 0
 nas:/export /mnt/nas nfs4 rw,relatime,vers=4.2 0 0
 //fs/publico /mnt/publico cifs rw,relatime 0 0
 /dev/sr0 /media/cdrom iso9660 ro,nosuid,nodev 0 0
+/dev/vdc /opt/ferramentas ext4 ro,nosuid,nodev,relatime 0 0
 /dev/sda2 /var/snap/lxd/common/ns ext4 rw,relatime 0 0
 `
 
@@ -38,6 +39,14 @@ func TestParseMounts(t *testing.T) {
 	// O mesmo dispositivo em dois lugares vira um volume só, o de caminho mais curto.
 	if d := dedupe(got); len(d) != 3 || d[0].Mount != "/" {
 		t.Errorf("dedupe: %+v", d)
+	}
+}
+
+// A raiz só leitura (sistemas de imagem) continua na lista; "errors=remount-ro" não é "ro".
+func TestParseMountsRaizSoLeitura(t *testing.T) {
+	got, err := parseMounts(strings.NewReader("/dev/sda3 / ext4 ro,relatime 0 0\n/dev/sda4 /var ext4 rw,relatime,errors=remount-ro 0 0\n"))
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v, %v", got, err)
 	}
 }
 

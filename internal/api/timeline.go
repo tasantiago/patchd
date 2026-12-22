@@ -239,7 +239,7 @@ func (a *api) timeline(ctx context.Context, id string, support bool) ([]timeline
 			it.Level = "erro"
 		}
 		if support { // o detalhe pode citar arquivos e contas
-			it.Text = texto.Clip(strings.Join(strings.Fields(j.Detail), " "), 300)
+			it.Text = texto.Clip(strings.Join(strings.Fields(jobDetail(j.Type, j.Detail)), " "), 300)
 		}
 		out = append(out, it)
 	}

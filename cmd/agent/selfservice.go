@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -23,17 +24,17 @@ func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent,
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
 		DisplayName: hoststate.DisplayName}
 	go func() {
-		logger.Info("autoatendimento: canal local aberto", "pipe", localapi.PipeName)
+		logger.Info("autoatendimento: canal local aberto", "canal", localapi.Address())
 		if err := localapi.Listen(ctx, func(c localapi.Conn) { srv.HandleConn(ctx, c) }); err != nil {
 			logger.Error("autoatendimento: canal local fechado; o app do usuário não vai conseguir falar com o agente", "error", err)
 		}
 	}()
 }
 
-const selfServiceUsage = `uso: patchd-agent selfservice <comando>
+const selfServiceText = `uso: patchd-agent selfservice <comando>
 
 Fala com o agente desta máquina pelo canal local, como o app do usuário (Aula 17.3). Rode
-na sua sessão, sem elevar: quem pede é você, pelo seu token do Windows.
+na sua sessão, sem elevar: quem pede é você, pela conta com que entrou.
 
 comandos:
   whoami [-groups]                       a conta e os grupos que o agente vê no seu token
@@ -42,7 +43,9 @@ comandos:
                                          pede ao servidor; aceito, o agente faz o check-in na hora
   request -action reiniciar [-at HH:MM]  reinicia agora (com 2 min de aviso) ou na hora escolhida
   suggest -name NOME [-detail TEXTO]     sugere à TI um programa que não está na loja
-`
+` + selfServiceHelpUsage
+
+var selfServiceUsage = fmt.Sprintf(selfServiceText, helpSubjects())
 
 // localCall é o canal local; os testes o substituem.
 var localCall = localapi.Call
@@ -59,7 +62,8 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 	action := fs.String("action", "", "request: atualizar, instalar ou reiniciar")
 	at := fs.String("at", "", "request -action reiniciar: a hora, HH:MM (vazio: agora)")
 	name := fs.String("name", "", "suggest: o nome do programa")
-	detail := fs.String("detail", "", "suggest: para que você precisa (opcional)")
+	detail := fs.String("detail", "", "suggest: para que você precisa (opcional); help: o que está acontecendo; help-reply: a resposta")
+	hf := newHelpFlags(fs)
 	if err := fs.Parse(args[1:]); err != nil {
 		return exitConfig
 	}
@@ -89,6 +93,12 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 			return exitConfig
 		}
 		req = localapi.Request{Op: localapi.OpSuggest, Name: *name, Detail: *detail}
+	case "help", "help-reply", "help-close", "notices":
+		var err error
+		if req, err = hf.request(args[0], *detail); err != nil {
+			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+			return exitConfig
+		}
 	default:
 		fmt.Fprintf(stderr, "patchd-agent: comando desconhecido %q\n\n%s", args[0], selfServiceUsage)
 		return exitConfig
@@ -111,9 +121,15 @@ func runSelfService(args []string, stdout, stderr io.Writer) int {
 	}
 	if !r.OK {
 		fmt.Fprintf(stderr, "patchd-agent: %s (%s)\n", r.Error, r.Code)
+		if r.Code == localapi.CodeIdentity {
+			fmt.Fprintln(stderr, "rode na sessão da pessoa, sem sudo e sem elevar: a conta de sistema não usa a Central")
+		}
 		return exitRuntime
 	}
 
+	if strings.HasPrefix(args[0], "help") || args[0] == "notices" {
+		return printHelp(stdout, args[0], r)
+	}
 	switch req.Op {
 	case localapi.OpWhoami:
 		fmt.Fprintf(stdout, "conta: %s\n", r.Account)

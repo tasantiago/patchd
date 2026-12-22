@@ -470,6 +470,9 @@ func compareEquip(a, b equip, order string) int {
 	case "local":
 		return text(a.localText(), b.localText())
 	case "bios": // não definida antes de definida (o vazio já foi para o fim)
+		if a.FWAdmin == nil || b.FWAdmin == nil {
+			return 0 // duas sem o dado: empate
+		}
 		return cmp.Compare(btoi(*a.FWAdmin), btoi(*b.FWAdmin))
 	}
 	return text(a.Name, b.Name)

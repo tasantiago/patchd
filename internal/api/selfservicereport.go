@@ -333,7 +333,11 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	v.Suggestions, v.SuggestionsHidden, v.Answers = sugs, hidden, ssAnswers()
-	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: "#aprovacao", N: waitingN},
+	waitingHref := ""
+	if len(v.Waiting) > 0 { // o quadro só existe com pedido esperando
+		waitingHref = "#aprovacao"
+	}
+	v.KPIs = append([]ssKPI{{Label: "Aguardando a TI", Sub: "pedidos com aprovação", Color: "v-laranja", Href: waitingHref, N: waitingN},
 		{Label: "Sugestões novas", Sub: "programas que não estão na loja", Color: "v-laranja", Href: "#sugestoes", N: news}}, v.KPIs...)
 	a.render(w, r, status, "autoatendimento-painel", v)
 }

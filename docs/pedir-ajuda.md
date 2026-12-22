@@ -51,6 +51,19 @@ A fila vem na ordem de quem espera a TI: primeiro *Algo suspeito* sem ninguém, 
 ninguém assumiu, depois os que a pessoa respondeu, depois o resto; em cada grupo, o mais antigo na
 frente.
 
+### Pelo terminal
+
+Em Linux sem ambiente gráfico, ou numa sessão remota, o pedido sai pela linha de comando, na sessão
+da pessoa (sem `sudo`: a conta de sistema não usa a Central):
+
+```bash
+patchd-agent selfservice help                                            # os seus pedidos e as respostas
+patchd-agent selfservice help -subject internet -detail "Sem rede desde cedo" -contact "ramal 1234"
+patchd-agent selfservice help-reply -id 12 -detail "Continua igual"
+patchd-agent selfservice help-close -id 12                               # já resolveu
+patchd-agent selfservice notices                                         # os avisos da TI
+```
+
 ## Atalhos na página do pedido
 
 - **Por onde começar:** o roteiro do assunto (o que perguntar, onde olhar) e as

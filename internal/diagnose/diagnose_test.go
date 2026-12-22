@@ -129,3 +129,17 @@ func TestOrdemEResumo(t *testing.T) {
 	// Retrato vazio: não quebra.
 	Judge(protocol.Diagnosis{}, Context{})
 }
+
+// Num volume pequeno, "0 GB livres" não diz nada.
+func TestEspacoLivreEmVolumePequeno(t *testing.T) {
+	c := Context{Now: agora, OS: "linux", Disks: []protocol.Disk{{Mount: "/boot", TotalBytes: 1 << 30, FreeBytes: 60 << 20}}}
+	for _, f := range Judge(retrato(nil), c) {
+		if strings.HasSuffix(f.Title, "/boot") {
+			if f.Detail != "6% livre (60 MB)" {
+				t.Errorf("%q", f.Detail)
+			}
+			return
+		}
+	}
+	t.Error("faltou o achado")
+}
