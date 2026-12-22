@@ -10,6 +10,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -42,6 +43,12 @@ func TestCorrecaoRapidaNoPainel(t *testing.T) {
 	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityDiagnose, protocol.CapabilityQuickFix})
 	b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String()
 	for _, q := range jobs.QuickFixesFor("windows") {
+		if q.Check != "" { // as de segurança ficam na aba Segurança
+			if strings.Contains(b, q.ID) {
+				t.Errorf("%s na aba Diagnóstico", q.ID)
+			}
+			continue
+		}
 		if !strings.Contains(b, `value="`+q.ID+`"`) || !strings.Contains(b, q.Label) {
 			t.Errorf("sem %s", q.ID)
 		}
@@ -127,5 +134,112 @@ func TestCorrecaoRapidaNoRobo(t *testing.T) {
 	all := r.todas()
 	if tgBotao(all, "🔧 Acertar o relógio") == "" {
 		t.Errorf("sem o botão da correção sugerida:\n%s", tgTexto(all))
+	}
+}
+
+// Toda correção de segurança aponta uma conferência que existe, e uma só por sistema.
+func TestCorrecoesDeSegurancaTemConferencia(t *testing.T) {
+	for _, so := range []string{"windows", "darwin", "linux"} {
+		seen := map[string]bool{}
+		for _, q := range jobs.QuickFixesFor(so) {
+			if q.Check == "" {
+				continue
+			}
+			if _, ok := posture.ByID(q.Check); !ok || seen[q.Check] {
+				t.Errorf("%s: %s aponta %q", so, q.ID, q.Check)
+			}
+			seen[q.Check] = true
+		}
+	}
+}
+
+// A aba Segurança corrige o que ela aponta: o botão só no achado, só para quem administra e só
+// no agente que anuncia; o resultado aparece nela, e não na aba Diagnóstico.
+func TestCorrecaoDeSegurancaNoPainel(t *testing.T) {
+	ctx := context.Background()
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	ruim := posturaWin(func(p *protocol.Posture) { p.Firewall.Enabled, p.SMB1 = bp(false), bp(true) })
+	checkinCom(t, h, cred, ruim)
+	ver := func(aba, sessao string) string {
+		return pagina(h, "GET", "/painel/maquinas/"+maqWin+"?aba="+aba, sessao, nil).Body.String()
+	}
+	pede := func(fix string) string {
+		loc, _ := url.QueryUnescape(pagina(h, "POST", "/painel/maquinas/"+maqWin+"/corrigir", sessaoAdmin, url.Values{"correcao": {fix}}).Header().Get("Location"))
+		return loc
+	}
+	// Agente com as correções do atendimento, mas não com as de segurança.
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityQuickFix})
+	if strings.Contains(ver("seguranca", sessaoAdmin), "/corrigir") || !strings.Contains(pede(jobs.SecurityFixFirewall), "não serve") {
+		t.Error("agente anterior às correções de segurança")
+	}
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix})
+	b := ver("seguranca", sessaoAdmin)
+	if strings.Count(b, `name="correcao"`) != 2 || !strings.Contains(b, `value="`+jobs.SecurityFixFirewall+`"`) || !strings.Contains(b, `value="`+jobs.SecurityFixSMB1+`"`) {
+		t.Error("um botão por achado")
+	}
+	if strings.Contains(ver("seguranca", sessaoTeste), "/corrigir") {
+		t.Error("a leitura não vê os botões")
+	}
+	if loc := pede(jobs.SecurityFixFirewall); !strings.HasSuffix(loc, "?aba=seguranca") {
+		t.Fatalf("pedido: %s", loc)
+	}
+	b = ver("seguranca", sessaoAdmin)
+	if strings.Contains(b, "/corrigir") || !strings.Contains(b, `http-equiv="refresh"`) || !strings.Contains(b, "pedido por thyago") {
+		t.Error("esperando")
+	}
+	l, _ := st.Jobs(ctx, maqWin, 1)
+	mandaResultado(t, h, cred, l[0].ID, protocol.JobResult{Status: protocol.JobResultFailed, Detail: "a política de grupo (GPO) manda <b>", FinishedAt: time.Now()})
+	if b = ver("seguranca", sessaoAdmin); !strings.Contains(b, "a política de grupo (GPO) manda &lt;b&gt;") || !strings.Contains(b, "/corrigir") {
+		t.Error("a falha aparece na aba Segurança")
+	}
+	if strings.Contains(ver("diagnostico", sessaoAdmin), "política de grupo (GPO)") {
+		t.Error("o resultado da segurança não vai para a aba Diagnóstico")
+	}
+}
+
+// /seguranca no robô: o parque; um computador, com o botão que pede confirmação e código.
+func TestSegurancaNoRobo(t *testing.T) {
+	ctx := context.Background()
+	r := novoRobo(t)
+	cred := credencialDe(t, r.st, maqWin)
+	ehWindows(t, r.st, maqWin)
+	if s := tgTexto(r.diz(t, "/seguranca")); !strings.Contains(s, "Nenhum computador informou") {
+		t.Errorf("sem dados:\n%s", s)
+	}
+	if s := tgTexto(r.diz(t, "/seguranca 92fc3b93")); !strings.Contains(s, "ainda não informa a segurança") {
+		t.Errorf("máquina sem dados:\n%s", s)
+	}
+	if tgBotao(r.diz(t, "/maquina 92fc3b93"), "Segurança") != "" {
+		t.Error("sem dados não há botão")
+	}
+	checkinCom(t, r.h, cred, posturaWin(nil))
+	checkinCom(t, r.h, cred, posturaWin(func(p *protocol.Posture) {
+		p.Firewall.Enabled = bp(false)
+		p.Admins = append(p.Admins, protocol.PostureAdmin{Name: `EXEMPLO\<b>ana</b>`})
+	}))
+	_ = r.st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix})
+	s := tgTexto(r.diz(t, "/seguranca"))
+	for _, quer := range []string{"🔴 1 com problema grave", "O que mais expõe", "• Firewall: 1", "Pioraram nas últimas 24 h", "EXEMPLO\\<b>ana</b>"} {
+		if !strings.Contains(s, quer) {
+			t.Errorf("parque sem %q:\n%s", quer, s)
+		}
+	}
+	um := r.toca(t, tgBotao(r.diz(t, "/maquina 92fc3b93"), "Segurança"))
+	if s := tgTexto(um); !strings.Contains(s, "🔴 Firewall: desligado") {
+		t.Errorf("máquina:\n%s", s)
+	}
+	q, _ := jobs.QuickFixByID(jobs.SecurityFixFirewall)
+	bt := tgBotao(um, q.Label)
+	if !strings.HasPrefix(bt, "a:") {
+		t.Fatalf("botão da correção: %q\n%s", bt, tgTexto(um))
+	}
+	if s := tgTexto(r.confirma(t, bt)); !strings.Contains(s, "✅ "+q.Label+" pedido por thyago") {
+		t.Errorf("pedido:\n%s", s)
+	}
+	if s := tgTexto(r.diz(t, "/seguranca 92fc3b93")); !strings.Contains(s, "⏳") {
+		t.Errorf("esperando:\n%s", s)
 	}
 }

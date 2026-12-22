@@ -38,6 +38,12 @@ A aba mostra ainda, sem contar como problema: LAPS, LSASS protegido, RDP e SSH l
 
 **"Sem informação" não é "em ordem".** O que o agente não conseguiu ler aparece assim, e não soma.
 
+## Corrigir
+
+Na aba Segurança da máquina, o achado que tem correção traz o botão (só para o admin); no robô,
+`/seguranca NOME`. O que cada uma faz, e o que ficou de fora: [correções rápidas](correcoes-rapidas.md).
+O `/seguranca` sem nome mostra o parque: quantos expostos, o que mais expõe e quem piorou em 24 h.
+
 ## Configurar
 
 Em **Configuração › Parâmetros › Segurança dos dispositivos**:

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -21,7 +22,7 @@ func newSystem() system {
 	if root == "" {
 		root = `C:\Windows`
 	}
-	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep}
+	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep, reg: hklm{}, guestOff: disableGuest}
 }
 
 // spoolDir: a pasta da fila, como o spooler a lê do Registro (só administrador muda).
@@ -137,4 +138,78 @@ func (scm) Start(ctx context.Context, name string) error {
 		return err
 	}
 	return wait(ctx, s, svc.Running)
+}
+
+// hklm grava no HKEY_LOCAL_MACHINE, na visão de 64 bits.
+type hklm struct{}
+
+func (hklm) with(key string, access uint32, fn func(registry.Key) error) error {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, key, access|registry.WOW64_64KEY)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return fn(k)
+}
+
+func (h hklm) Dword(key, name string) (v uint64, ok bool) {
+	err := h.with(key, registry.QUERY_VALUE, func(k registry.Key) (err error) { v, _, err = k.GetIntegerValue(name); return err })
+	return v, err == nil
+}
+
+func (h hklm) SetDword(key, name string, value uint32) error {
+	return h.with(key, registry.SET_VALUE, func(k registry.Key) error { return k.SetDWordValue(name, value) })
+}
+
+func (h hklm) SetString(key, name, value string) error {
+	return h.with(key, registry.SET_VALUE, func(k registry.Key) error { return k.SetStringValue(name, value) })
+}
+
+func (h hklm) Delete(key, name string) error {
+	err := h.with(key, registry.SET_VALUE, func(k registry.Key) error { return k.DeleteValue(name) })
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+var (
+	netapi32           = windows.NewLazySystemDLL("netapi32.dll")
+	procNetUserSetInfo = netapi32.NewProc("NetUserSetInfo")
+)
+
+// userInfo20 é o USER_INFO_20.
+type userInfo20 struct {
+	Name, FullName, Comment *uint16
+	Flags, UserID           uint32
+}
+
+const (
+	guestRID         = 501
+	ufAccountDisable = 0x2
+	filterNormal     = 0x2
+	maxPreferred     = 0xFFFFFFFF
+	levelFlags       = 1008 // USER_INFO_1008: só as opções da conta
+)
+
+// disableGuest desativa a conta convidado, achada pelo RID.
+func disableGuest() error {
+	var buf *byte
+	var n, total uint32
+	if err := windows.NetUserEnum(nil, 20, filterNormal, &buf, maxPreferred, &n, &total, nil); err != nil {
+		return fmt.Errorf("contas locais: %w", err)
+	}
+	defer func() { _ = windows.NetApiBufferFree(buf) }()
+	for _, u := range unsafe.Slice((*userInfo20)(unsafe.Pointer(buf)), n) {
+		if u.UserID != guestRID {
+			continue
+		}
+		flags := u.Flags | ufAccountDisable
+		r, _, _ := procNetUserSetInfo.Call(0, uintptr(unsafe.Pointer(u.Name)), levelFlags, uintptr(unsafe.Pointer(&flags)), 0)
+		if r != 0 {
+			return fmt.Errorf("NetUserSetInfo: erro %d", r)
+		}
+		return nil
+	}
+	return errors.New("esta máquina não tem a conta convidado")
 }

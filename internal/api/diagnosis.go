@@ -160,7 +160,7 @@ func (a *api) diagnosisView(r *http.Request, id string, admin bool) (v *diagView
 			break
 		}
 	}
-	fixes, fixing, err := a.quickFixView(ctx, id, admin, js)
+	fixes, fixing, err := a.quickFixView(ctx, id, admin, false, js)
 	if err != nil {
 		return nil, false, err
 	}

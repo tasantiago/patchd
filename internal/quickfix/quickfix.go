@@ -22,6 +22,7 @@ var ErrNotHere = errors.New("esta correção não serve a este sistema")
 // Fixer faz as correções. Os campos são injetáveis nos testes.
 type Fixer struct {
 	Run    platform.Runner
+	Slow   platform.Runner // para o que demora (DISM); nil: Run
 	Exists func(path string) bool
 	sys    system
 }
@@ -33,7 +34,7 @@ type system interface {
 
 // New monta o Fixer deste sistema.
 func New() *Fixer {
-	return &Fixer{Run: platform.ExecRunner{Timeout: 3 * time.Minute}, Exists: func(p string) bool { _, err := os.Stat(p); return err == nil }, sys: newSystem()}
+	return &Fixer{Run: platform.ExecRunner{Timeout: 3 * time.Minute}, Slow: platform.ExecRunner{Timeout: 15 * time.Minute}, Exists: func(p string) bool { _, err := os.Stat(p); return err == nil }, sys: newSystem()}
 }
 
 // Fix faz a correção. Correção desconhecida ou de outro sistema: jobs.ErrRefused (nada mudou).
