@@ -757,6 +757,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/build-agentes-sem-dev.md](docs/build-agentes-sem-dev.md) | Build, assinatura e publicação de agentes com imagem oficial de Go. |
 | [docs/pacotes-de-scripts.md](docs/pacotes-de-scripts.md) | Cadastro e execução de ZIPs e scripts avulsos, parâmetros, timeout e migração do ITOM. |
 | [docs/perfis.md](docs/perfis.md) | Os três perfis do painel: leitura, atendimento (N1) e admin. |
+| [docs/investigar.md](docs/investigar.md) | Investigar um computador suspeito: o que inicia sozinho, extensões, pastas. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/mensagem.md](docs/mensagem.md) | O recado da TI na tela de quem está no computador. |
 | [docs/linha-do-tempo.md](docs/linha-do-tempo.md) | A linha do tempo da máquina (o que mudou) e as anotações da equipe. |

@@ -103,6 +103,7 @@ func descend(base string, rel ...string) (string, fs.FileInfo, error) {
 	for i, part := range rel {
 		path = filepath.Join(path, part)
 		var err error
+		// #nosec G703 -- a base vem do sistema (perfis, pastas de inicialização) e a descida não segue link; só leitura
 		if info, err = os.Lstat(path); err != nil {
 			return path, nil, err
 		}
@@ -142,7 +143,7 @@ func readSmall(dir, name string, max int64) ([]byte, error) {
 	if !info.Mode().IsRegular() || info.Size() > max {
 		return nil, fmt.Errorf("%s: não é arquivo comum de até %d bytes", name, max)
 	}
-	f, err := os.Open(path) // #nosec G304 -- nome fixo dentro de pasta conferida (descend); só leitura, com teto
+	f, err := os.Open(path) // #nosec G304 G703 -- nome dentro de pasta conferida (descend); só leitura, com teto
 	if err != nil {
 		return nil, err
 	}

@@ -389,3 +389,61 @@ func TestPerguntaDasPastasCompartilhadas(t *testing.T) {
 		t.Errorf("CSV:\n%s", csv)
 	}
 }
+
+// Investigar uma máquina só: os botões na aba Segurança (do admin, do que o agente responde), e a
+// tela do que inicia sozinho.
+func TestInvestigarUmaMaquina(t *testing.T) {
+	ctx := context.Background()
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	checkinCom(t, h, cred, posturaWin(nil))
+	aba := "/painel/maquinas/" + maqWin + "?aba=seguranca"
+	ver := func(u, sessao string) string { return pagina(h, "GET", u, sessao, nil).Body.String() }
+	if strings.Contains(ver(aba, sessaoAdmin), "Investigar") {
+		t.Error("o agente anterior não responde: sem os botões")
+	}
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityJobs, protocol.CapabilityAutostartQueries, protocol.CapabilityUserQueries})
+	b := ver(aba, sessaoAdmin)
+	if !strings.Contains(b, `value="inicializacao"`) || !strings.Contains(b, `value="extensoes"`) || strings.Contains(b, `value="compartilhamentos"`) || !strings.Contains(b, `value="maquina:`+maqWin+`"`) {
+		t.Error("só o que o agente responde, para esta máquina")
+	}
+	if strings.Contains(ver(aba, sessaoTeste), "Investigar") {
+		t.Error("a leitura não pergunta")
+	}
+	pergunta := func(alvo string) string {
+		return local(pagina(h, "POST", "/painel/perguntas", sessaoAdmin, url.Values{"sensor": {"inicializacao"}, "arg": {""}, "alvo": {alvo}}))
+	}
+	for _, alvo := range []string{"maquina:", "maquina:nao-existe", "maquina:../x"} {
+		if l := pergunta(alvo); !strings.Contains(l, "erro=alvo") {
+			t.Errorf("%s: %s", alvo, l)
+		}
+	}
+	if l := pergunta("maquina:" + maqWin); l != "/painel/perguntas/1" {
+		t.Fatal(l)
+	}
+	l, _ := st.Jobs(ctx, "", 10)
+	if len(l) != 1 || l[0].MachineID != maqWin {
+		t.Fatalf("só esta máquina: %+v", l)
+	}
+	ans, _ := json.Marshal(jobs.QueryAnswer{Value: "com item que merece atenção", Extra: "2 item(ns)"})
+	mandaResultado(t, h, cred, l[0].ID, protocol.JobResult{Status: protocol.JobResultOK, Detail: string(ans), FinishedAt: time.Now(), Items: []protocol.AnswerItem{
+		{Key: "x", Name: "Atualizador <x>", User: "ana", Source: "Registro (Run)", Where: `powershell.exe -File C:\x.ps1`, Note: "atenção · chama o powershell com um comando"},
+		{Key: "~/nuvem.exe", Name: "Nuvem", Source: "Tarefa agendada", Where: `C:\nuvem.exe`}}})
+	b = ver("/painel/perguntas/1", sessaoAdmin)
+	for _, quer := range []string{"a máquina vm", "O que inicia sozinho", "2 item(ns) diferente(s), em 1 máquina(s)", "Atualizador &lt;x&gt;", "Atenção não é vírus", `<span class="nivel-atencao">com item que merece atenção</span>`, "uma linha por item de cada máquina"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("tela sem %q", quer)
+		}
+	}
+	if b := ver("/painel/perguntas/1?q=aten%C3%A7%C3%A3o", sessaoAdmin); !strings.Contains(b, "Atualizador") || strings.Contains(b, ">Nuvem</a>") {
+		t.Error("o filtro do que merece atenção")
+	}
+	if b := ver("/painel/perguntas/1/item?k=x", sessaoAdmin); !strings.Contains(b, `powershell.exe -File C:\x.ps1`) || !strings.Contains(b, "<th>O que roda</th>") {
+		t.Error("o item")
+	}
+	if s := ver("/painel/perguntas/1/csv", sessaoAdmin); !strings.Contains(s, "usuario;item;chave;versao;onde;comando;observacao") {
+		t.Errorf("CSV:\n%s", s)
+	}
+}

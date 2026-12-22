@@ -32,7 +32,7 @@ func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensor
 			return out, err
 		},
 		Software: software, Service: service, Registry: readRegistry, FileVersion: fileVersion, Expand: expand,
-		CaseInsensitive: true, Profiles: profiles, OS: "windows", Shares: readShares,
+		CaseInsensitive: true, Profiles: profiles, OS: "windows", Shares: readShares, Autostart: readAutostart,
 	}
 }
 

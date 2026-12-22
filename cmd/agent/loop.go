@@ -226,7 +226,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// As perguntas por usuário (extensões dos navegadores, arquivo no perfil) só vão a quem as anuncia.
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).
-	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries)
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries, protocol.CapabilityAutostartQueries)
 	// O diagnóstico para o atendimento (docs/diagnostico.md): só leitura, em todo sistema.
 	ag.Diagnose = diag.New(cred.ServerURL, client.HTTP, route.ViaRelay).Collect
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
