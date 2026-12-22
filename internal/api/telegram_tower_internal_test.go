@@ -98,7 +98,21 @@ func TestQuedaEmMassaNoCanal(t *testing.T) {
 		t.Fatal(s)
 	}
 	todas(desliga)
-	if s := anda(6); strings.Count(s, "🚨") != 1 || !strings.Contains(s, "rede 192.0.2.0/24: 8 de 8 computadores perderam o contato") || !strings.Contains(s, "às 10:03") {
+	// O Telegram não responde na hora (a rede que caiu é a do servidor também): o aviso espera.
+	poe := func(fora bool) { f.mu.Lock(); f.fora = fora; f.mu.Unlock() }
+	poe(true)
+	falhas := 0
+	for range 5 {
+		agora = agora.Add(time.Minute)
+		if a.tgOutages(ctx, f.c, f.Chat()) != nil {
+			falhas++
+		}
+	}
+	if falhas < 2 {
+		t.Fatalf("tenta a cada passada: %d", falhas)
+	}
+	poe(false)
+	if s := anda(3); strings.Count(s, "🚨") != 1 || !strings.Contains(s, "rede 192.0.2.0/24: 8 de 8 computadores perderam o contato") || !strings.Contains(s, "às 10:03") {
 		t.Fatalf("%s", s)
 	}
 	todas(liga)
@@ -111,6 +125,11 @@ func TestQuedaEmMassaNoCanal(t *testing.T) {
 	if s := anda(8); s != "" {
 		t.Errorf("à noite: %s", s)
 	}
+	todas(liga)
+	if s := anda(3); s != "" {
+		t.Errorf("a volta do que ninguém soube: %s", s)
+	}
+	todas(desliga)
 	par[TelegramOutageKey] = "desligado"
 	todas(liga)
 	if s := anda(5); s != "" {

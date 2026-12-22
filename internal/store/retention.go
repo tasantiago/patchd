@@ -12,7 +12,9 @@ type Retention struct {
 	// atual de cada máquina (que nunca sai, por mais velho que seja).
 	History time.Duration
 	// Jobs: jobs encerrados há mais que isso, e campanhas encerradas que ficaram sem
-	// jobs, são apagados. Zero: guardar sempre (a política de auditoria decide).
+	// jobs, são apagados. Os pedidos de ajuda encerrados (texto e contato de pessoas) e as
+	// anotações que alguém apagou seguem o mesmo prazo. Zero: guardar sempre (a política de
+	// auditoria decide).
 	Jobs time.Duration
 	// Audit (Aula 18.1): eventos da trilha de auditoria mais velhos que isso são apagados, e
 	// a própria limpeza entra na trilha. Zero: guardar sempre.
@@ -25,11 +27,14 @@ type PruneResult struct {
 	Scans       int64
 	Jobs        int64
 	Campaigns   int64
+	Help        int64 // pedidos de ajuda encerrados e anotações apagadas da tela
 	Audit       int64 // eventos da trilha de auditoria (Aula 18.1)
 }
 
 // Total soma todas.
-func (r PruneResult) Total() int64 { return r.Inventories + r.Scans + r.Jobs + r.Campaigns + r.Audit }
+func (r PruneResult) Total() int64 {
+	return r.Inventories + r.Scans + r.Jobs + r.Campaigns + r.Help + r.Audit
+}
 
 // Prune aplica a retenção numa transação só. Com dry, a transação é desfeita no fim: as
 // contagens são exatamente o que seria apagado, inclusive a ordem (jobs antes das
@@ -88,6 +93,14 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 			  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.campaign_id = c.id)`, jobs); err != nil {
 			return res, err
 		}
+		var notes int64
+		if err := exec(&res.Help, "pedidos de ajuda", `DELETE FROM help_tickets WHERE state IN ('resolvido', 'cancelado') AND closed_at < $1`, jobs); err != nil {
+			return res, err
+		}
+		if err := exec(&notes, "anotações apagadas", `DELETE FROM machine_notes WHERE removed_at < $1`, jobs); err != nil {
+			return res, err
+		}
+		res.Help += notes
 	}
 	if r.Audit > 0 {
 		cut := now.Add(-r.Audit)

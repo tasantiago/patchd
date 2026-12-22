@@ -122,7 +122,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 		{Key: "PATCHD_RETENTION_HISTORY_DAYS", Group: "Retenção", Label: "Inventários e buscas", Kind: settings.Number, Unit: "dias",
 			Default: strconv.Itoa(defaultHistoryDays), Help: "Os anteriores ao atual de cada máquina (o atual fica sempre). De 30 a 3650.",
 			Effect: "na próxima passada da retenção (em até 1 hora)", Check: days("PATCHD_RETENTION_HISTORY_DAYS", 30, false), Show: showDays},
-		{Key: "PATCHD_RETENTION_JOBS_DAYS", Group: "Retenção", Label: "Jobs e campanhas encerrados", Kind: settings.Number, Unit: "dias",
+		{Key: "PATCHD_RETENTION_JOBS_DAYS", Group: "Retenção", Label: "Jobs, campanhas e pedidos de ajuda encerrados", Kind: settings.Number, Unit: "dias",
 			Default: strconv.Itoa(defaultJobsDays), Help: "0 guarda sempre; senão, de 90 a 3650.",
 			Effect: "na próxima passada da retenção (em até 1 hora)", Check: days("PATCHD_RETENTION_JOBS_DAYS", 90, true), Show: showDays},
 		{Key: "PATCHD_RETENTION_AUDIT_DAYS", Group: "Retenção", Label: "Trilha de auditoria", Kind: settings.Number, Unit: "dias",

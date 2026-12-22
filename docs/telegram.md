@@ -78,9 +78,11 @@ saída é `api.telegram.org:443`.
    `desligado`): quando pelo menos 5 computadores, e a maior parte (60%) dos que estavam conectados
    num prédio, perdem o canal em tempo real com até 2 minutos de diferença, o canal diz o lugar,
    quantos e quais. Parece rede ou energia, e não gente desligando, que é um de cada vez. Quando a
-   maior parte volta, diz quanto tempo ficou fora. O aviso sai uns 4 minutos depois da queda.
+   maior parte volta, diz quanto tempo ficou fora. O aviso sai uns 4 minutos depois da queda; se o
+   Telegram não responder (a rede que caiu pode ser a do servidor), tenta de novo por 2 horas.
    - O lugar é o prédio do patrimônio; sem ele, a rede (`/24`) do computador.
    - O reinício e o desligamento pedidos pela TI não contam.
+   - Da queda fora do horário não se avisa nem a volta.
    - Precisa do canal em tempo real ligado (Configuração › Parâmetros › Agentes). O detector fica
      na memória do servidor que atende o robô: se ele reiniciar no meio de uma queda, o aviso da
      volta não sai. Com mais de um servidor atrás de um balanceador, use `desligado`: cada um só vê
