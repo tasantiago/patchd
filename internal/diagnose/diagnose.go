@@ -458,12 +458,14 @@ func judgeLoad(d protocol.Diagnosis, add adder) {
 	}
 	cpuBy := who(func(p protocol.DiagProcess) float64 { return p.CPU })
 	memBy := who(func(p protocol.DiagProcess) float64 { return float64(p.Memory) })
+	easy := d.Load.CPU < cpuHigh && d.Load.Memory < memHigh
 	switch {
 	case d.Load.CPU >= cpuHigh:
 		add(LevelWarn, area, fmt.Sprintf("Processador em %.0f%%", d.Load.CPU), detailOf("quem mais usa: ", cpuBy), "Veja os processos abaixo. Durante uma atualização ou o antivírus é normal; fora isso, feche ou reinicie o programa.")
 	default:
 		for _, p := range d.Processes {
 			if p.CPU >= procHigh {
+				easy = false
 				add(LevelWarn, area, fmt.Sprintf("%s usa %.0f%% do processador", p.Name, p.CPU), "", "Se não for uma tarefa esperada, reinicie o programa.")
 			}
 		}
@@ -471,7 +473,7 @@ func judgeLoad(d protocol.Diagnosis, add adder) {
 	if d.Load.Memory >= memHigh {
 		add(LevelWarn, area, fmt.Sprintf("Memória em %.0f%%", d.Load.Memory), detailOf("quem mais usa: ", memBy), "Feche programas e abas; se for sempre assim, a máquina precisa de mais memória.")
 	}
-	if d.Load.CPU < cpuHigh && d.Load.Memory < memHigh {
+	if easy {
 		add(LevelOK, area, "Processador e memória folgados", fmt.Sprintf("CPU em %.0f%%, memória em %.0f%%", d.Load.CPU, d.Load.Memory), "")
 	}
 }
