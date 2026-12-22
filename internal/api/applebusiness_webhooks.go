@@ -1,9 +1,12 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
+
+	ab "github.com/tasantiago/patchd/internal/integrations/applebusiness"
 )
 
 func (a *api) appleWebhookAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -19,7 +22,15 @@ func (a *api) appleWebhookAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if err = a.apple.AcceptWebhook(r.Context(), raw, signature); err != nil {
-			http.Error(w, "Notificação recusada.", http.StatusUnauthorized)
+			switch {
+			case errors.Is(err, ab.ErrForbidden):
+				http.Error(w, "Notificação recusada.", http.StatusUnauthorized)
+			case ab.Refused(err):
+				http.Error(w, "Notificação inválida.", http.StatusBadRequest)
+			default: // falha daqui, não de quem mandou
+				a.logger.Error("notificação da Apple não registrada", "error", err, "request_id", RequestID(r.Context()))
+				http.Error(w, "Tente de novo em instantes.", http.StatusServiceUnavailable)
+			}
 			return
 		}
 		next(w, r)

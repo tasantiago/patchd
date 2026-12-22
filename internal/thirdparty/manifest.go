@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/choco"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -411,7 +412,7 @@ func (a *App) compile() error {
 		case a.Install.Type != "" && !winget.Supported(a.Install.Type):
 			return fmt.Errorf("install.type %q: use msi, wix, nullsoft, inno, burn ou exe", a.Install.Type)
 		case len(a.Install.Signer) > 128 || strings.ContainsAny(a.Install.Signer, "\r\n\t"):
-			return fmt.Errorf("install.signer inválido")
+			return fmt.Errorf("install.signer: uma linha, até 128 bytes (a letra com acento conta como dois)")
 		case a.Install.PerUser && (a.Install.Regularize != "" || a.Install.UninstallFirst):
 			return fmt.Errorf("install.per_user não combina com regularize nem uninstall_first (o usuário não remove a instalação da máquina)")
 		case a.Install.TryOpen && len(a.Install.Processes) == 0:
@@ -430,7 +431,8 @@ func (a *App) compile() error {
 				"(por que ele não tem assinatura): sem nenhum dos dois, o SHA-256 do winget-pkgs seria a única garantia (Aula 20.5)")
 		case a.Install.Signer != "" && a.Install.UnsignedReason != "":
 			return fmt.Errorf("install com signer e unsigned_reason: escolha um")
-		case len(a.Install.UnsignedReason) > 300 || strings.ContainsAny(a.Install.UnsignedReason, "\r\n\t"):
+		case utf8.RuneCountInString(a.Install.UnsignedReason) > 300 || // em caracteres, como o formulário
+			strings.ContainsAny(a.Install.UnsignedReason, "\r\n\t"):
 			return fmt.Errorf("install.unsigned_reason: uma linha, até 300 caracteres")
 		}
 	}

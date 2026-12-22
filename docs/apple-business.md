@@ -142,7 +142,7 @@ Um advisory lock do PostgreSQL, cancelamento ao perder a conexão reservada e va
 
 O receptor é `POST /api/v1/integrations/apple-business/webhook`. Ele fica inutilizável sem integração habilitada e segredo configurado. Valida HMAC-SHA256 dos bytes originais pelo cabeçalho `x-apple-signature: hmacsha256=...`, data recente da entrega e deduplicação persistente. Somente enfileira sincronização; não interpreta notificações como conclusão de atualização.
 
-O receptor aceita o recurso `WebhookDelivery` documentado, com `type=webhookDeliveries`, `id` e `sentDateTime` ou `createdDateTime`. Entregas fora da janela de cinco minutos e formatos insuficientes são recusados. O envelope e as redeliveries precisam ser conferidos com notificações da organização real antes da habilitação. Cadastre o webhook pela API ou pelos mecanismos oficiais da Apple, com o mesmo segredo; a integração não cria webhooks automaticamente.
+O receptor aceita o recurso `WebhookDelivery` documentado, com `type=webhookDeliveries`, `id` e `sentDateTime` ou `createdDateTime`. Entregas fora da janela de cinco minutos e formatos insuficientes são recusados. A resposta diz de quem é o problema: 401 (assinatura ou data), 400 (formato), 503 (o banco do PatchD falhou: a entrega pode ser repetida). O envelope e as redeliveries precisam ser conferidos com notificações da organização real antes da habilitação. Cadastre o webhook pela API ou pelos mecanismos oficiais da Apple, com o mesmo segredo; a integração não cria webhooks automaticamente.
 
 O funcionamento principal não depende de webhooks. Não exponha o PatchD publicamente apenas para ativar esse recurso.
 

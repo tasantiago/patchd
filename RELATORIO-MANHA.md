@@ -63,6 +63,9 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - **Uma falha de um segundo do banco virava falha do computador:** o job fechava como "falhou" para sempre, e a
   campanha podia pausar por isso. Agora o agente manda o resultado de novo.
 - **Clique duplo** fazia tudo duas vezes: dois avisos, dois recados, dois jobs.
+- **Apple Business escondia o motivo da recusa:** "informe um motivo e uma validade" ou "prédio sem equipamentos"
+  viravam "Não foi possível concluir". Agora a tela diz. O texto de 4.000 letras com acento também passou a caber.
+- **O erro do banco aparecia cru** na tela do Vision One e na da política do Shield. Agora vai só para o log.
 - O CSV das perguntas que não chegava ao fim parecia inteiro. Agora o download falha à vista.
 - Um teste do robô quebrava em todo CI que rodasse perto das 8h.
 - Na pergunta "O que inicia sozinho" (nova, nunca publicada), uma senha num argumento podia sair sem cobrir.
@@ -140,6 +143,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #114 | Evolução da segurança dos dispositivos: 30 dias, por dia e por conferência |
 | #115 | Diagnóstico: a situação da conta de quem está conectado |
 | #116 | Clique duplo: o mesmo formulário duas vezes vale uma; e este relatório |
+| #117 | A recusa diz o motivo, e a falha do banco não aparece crua na tela |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

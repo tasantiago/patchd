@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,7 +36,7 @@ func (p *Postgres) SetAppleException(ctx context.Context, id, reason string, unt
 	if until != nil {
 		if utf8.RuneCountInString(strings.TrimSpace(reason)) < 3 || utf8.RuneCountInString(reason) > 400 || // em caracteres, como o formulário
 			!until.After(time.Now()) || time.Until(*until) > 90*24*time.Hour {
-			return errors.New("informe um motivo e uma validade futura de até 90 dias")
+			return ab.UserError("informe um motivo e uma validade futura de até 90 dias")
 		}
 		exception = &ab.Exception{Reason: reason, By: by, Until: *until}
 	}
@@ -55,7 +54,7 @@ func (p *Postgres) SetAppleException(ctx context.Context, id, reason string, unt
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return errors.New("dispositivo não encontrado")
+		return ab.UserError("dispositivo não encontrado")
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO apple_business_device_history(device_id,observed_at,observation) SELECT id,now(),observation FROM apple_business_devices WHERE id=$1`, id); err != nil {
 		return err

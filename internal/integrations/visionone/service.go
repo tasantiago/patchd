@@ -44,6 +44,20 @@ type Service struct {
 // ErrNoMaster: sem a chave mestra das integrações, o token não se guarda nem se abre.
 var ErrNoMaster = errors.New("a chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE) não está configurada ou é inválida")
 
+// ErrStorage: o banco falhou. A causa vai para o log, nunca para a tela.
+var ErrStorage = errors.New("a configuração do Vision One não pôde ser lida ou gravada")
+
+// ErrNotConfigured: a sincronização pedida antes da primeira configuração.
+var ErrNotConfigured = errors.New("integração Vision One ainda não configurada")
+
+// storage marca o erro do banco.
+func storage(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrStorage, err)
+}
+
 // noMaster: o erro com o motivo, quando se sabe.
 func (s *Service) noMaster() error {
 	if s.MasterProblem != "" {
@@ -65,6 +79,9 @@ func (s *Service) now() time.Time {
 // Save grava a configuração; token vazio mantém o guardado. O token é selado aqui e não
 // volta para lugar nenhum.
 func (s *Service) Save(ctx context.Context, enabled bool, region string, interval int, token, by string) error {
+	if _, ok := RegionByID(region); !ok || interval < 1 || interval > 168 {
+		return errors.New("escolha a região e um intervalo de 1 a 168 horas")
+	}
 	var sealed []byte
 	if token = strings.TrimSpace(token); token != "" {
 		if _, err := NewClient(region, token, Options{BaseURL: s.BaseURL}); err != nil {
@@ -81,13 +98,13 @@ func (s *Service) Save(ctx context.Context, enabled bool, region string, interva
 	if enabled {
 		c, err := s.Store.VisionOneConfig(ctx)
 		if err != nil {
-			return err
+			return storage(err)
 		}
 		if !c.HasToken && sealed == nil {
 			return errors.New("informe o token da API para ligar a integração")
 		}
 	}
-	return s.Store.SaveVisionOneConfig(ctx, enabled, region, interval, sealed, by)
+	return storage(s.Store.SaveVisionOneConfig(ctx, enabled, region, interval, sealed, by))
 }
 
 // client: o cliente com o token guardado.
@@ -110,7 +127,7 @@ func (s *Service) client(c Config) (*Client, error) {
 func (s *Service) Test(ctx context.Context) error {
 	c, err := s.Store.VisionOneConfig(ctx)
 	if err != nil {
-		return err
+		return storage(err)
 	}
 	cl, err := s.client(c)
 	if err != nil {
