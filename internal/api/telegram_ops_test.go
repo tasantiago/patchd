@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -158,5 +160,50 @@ func TestResumoNoRobo(t *testing.T) {
 	}
 	if !achou {
 		t.Error("o menu de comandos")
+	}
+}
+
+// Ligar pela rede pelo robô: só com a máquina sem responder; pede confirmação e código; manda o job a
+// quem está ligado na mesma rede e deixa o aviso de quando ela responder; o N1 também pode.
+func TestLigarPeloRobo(t *testing.T) {
+	defer api.SetTelegramResultsEvery(0)()
+	ctx := context.Background()
+	r := novoRobo(t, api.WithSettings(parametrosFixos{api.TelegramSupportKey: "1"}))
+	cred, vizinha := credencialDe(t, r.st, maqWin), credencialDe(t, r.st, "vizinha-0001")
+	ehWindows(t, r.st, maqWin)
+	manda := func(cred, mac, ip string) {
+		corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v", SentAt: time.Now().UTC(), Capabilities: []string{protocol.CapabilityJobs},
+			State: &protocol.MachineState{CollectedAt: time.Now().UTC(), WakeRelay: true, Interfaces: []protocol.NetInterface{{Name: "eth0", MAC: mac, IPv4: []string{ip}, Up: true}}}})
+		if x := envia(r.h, "POST", "/api/v1/agent/checkin", cred, corpo); x.Code != http.StatusOK {
+			t.Fatal(x.Code, x.Body)
+		}
+	}
+	manda(cred, "00:11:22:33:44:55", "192.0.2.20/24")
+	if tgBotao(r.diz(t, "/maquina 92fc3b93"), "Ligar pela rede") != "" {
+		t.Error("ligada, sem o botão")
+	}
+	ultimoContato(t, r.st, time.Now().Add(-3*time.Hour))
+	if err := r.st.SetTelegramRole(ctx, panel.SourceAD, "thyago", panel.RoleSupport); err != nil {
+		t.Fatal(err)
+	}
+	b := tgBotao(r.diz(t, "/maquina 92fc3b93"), "Ligar pela rede")
+	if !strings.HasPrefix(b, "a:") {
+		t.Fatalf("%q", b)
+	}
+	if s := tgTexto(r.confirma(t, b)); !strings.Contains(s, "Nada foi pedido") || !strings.Contains(s, "mesma sub-rede") {
+		t.Errorf("sem ninguém ligado na rede:\n%s", s)
+	}
+	manda(vizinha, "00:aa:00:00:00:01", "192.0.2.30/24")
+	if s := tgTexto(r.confirma(t, tgBotao(r.diz(t, "/maquina 92fc3b93"), "Ligar pela rede"))); !strings.Contains(s, "Pedido por thyago: 1 computador da mesma rede manda o sinal") {
+		t.Fatalf("%s", s)
+	}
+	if l, _ := r.st.Jobs(ctx, "vizinha-0001", 5); len(l) != 1 || l[0].Type != jobs.TypeWakeOnLAN {
+		t.Errorf("%+v", l)
+	}
+	if l, _ := r.st.ReturnWatches(ctx); len(l) != 1 || l[0].MachineID != maqWin {
+		t.Errorf("%+v", l)
+	}
+	if ev, _ := r.st.AuditEvents(ctx, store.AuditFilter{Action: "maquina.ligar"}); len(ev) != 1 || ev[0].Remote != "telegram" {
+		t.Errorf("%+v", ev)
 	}
 }

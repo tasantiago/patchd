@@ -91,3 +91,19 @@ func TestVoltou(t *testing.T) {
 		t.Error("cada máquina a sua; sem hub, nada")
 	}
 }
+
+// Present: esperando, ou logo depois de uma espera; dez segundos depois, não está mais.
+func TestPresente(t *testing.T) {
+	h, agora := New(), time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return agora }
+	if h.Present("a") || (*Hub)(nil).Present("a") {
+		t.Error("nunca veio")
+	}
+	h.Wait(t.Context(), "a", time.Millisecond)
+	if !h.Present("a") {
+		t.Error("entre uma espera e a seguinte")
+	}
+	if agora = agora.Add(betweenWaits); h.Present("a") {
+		t.Error("foi embora")
+	}
+}
