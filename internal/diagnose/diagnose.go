@@ -496,6 +496,13 @@ func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
 		if x.Local {
 			where = "neste computador"
 		}
+		change, away := "Ctrl+Alt+Del › Alterar uma senha", ""
+		if c.OS == "linux" {
+			change = "nas configurações de usuário do sistema, ou com o comando passwd"
+		}
+		if !x.Local {
+			away = " Fora da rede da instituição, só com a VPN ligada."
+		}
 		left := time.Duration(0)
 		if x.PasswordExpiresAt != nil {
 			left = x.PasswordExpiresAt.Sub(c.Now)
@@ -510,13 +517,13 @@ func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
 				"Confirme quem é a pessoa e desbloqueie "+where+". Se bloquear de novo, a senha antiga ficou gravada em algum lugar: outro computador, o celular, uma unidade de rede ou uma impressora.")
 		case x.PasswordExpired || x.PasswordExpiresAt != nil && left <= 0:
 			add(LevelError, area, "A senha de "+x.Account+" venceu", "pastas da rede, impressoras e o próximo login são recusados",
-				"Peça para trocar agora: Ctrl+Alt+Del › Alterar uma senha. Fora da rede da instituição, só com a VPN ligada.")
+				"Peça para trocar agora: "+change+"."+away)
 		case x.PasswordExpiresAt != nil && left <= passwordSoon:
 			when := "em menos de um dia"
 			if n := int(left / (24 * time.Hour)); n > 0 {
 				when = "em " + plural(n, "dia", "dias")
 			}
-			add(LevelWarn, area, "A senha de "+x.Account+" vence "+when, "", "Aproveite o atendimento: peça para trocar agora (Ctrl+Alt+Del › Alterar uma senha).")
+			add(LevelWarn, area, "A senha de "+x.Account+" vence "+when, "", "Aproveite o atendimento: peça para trocar agora ("+change+").")
 		default:
 			add(LevelOK, area, "Conta "+x.Account+" em ordem", "sem bloqueio e com a senha valendo", "")
 		}

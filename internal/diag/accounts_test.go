@@ -18,15 +18,16 @@ func TestSituacaoDaContaNoWindows(t *testing.T) {
 		quer                                  protocol.DiagAccount
 		vence                                 int // dias até vencer; -1: não vence
 	}{
-		"em ordem":             {0x200, 0, 30 * dia, 90 * dia, timeqForever, protocol.DiagAccount{}, 60},
-		"bloqueada":            {0x210, 0, 30 * dia, 90 * dia, timeqForever, protocol.DiagAccount{Locked: true}, 60},
-		"desativada":           {0x202, 0, 0, timeqForever, timeqForever, protocol.DiagAccount{Disabled: true}, -1},
-		"senha vencida":        {0x200, 1, 100 * dia, 90 * dia, timeqForever, protocol.DiagAccount{PasswordExpired: true}, -1},
-		"senha que não vence":  {0x10200, 0, 900 * dia, 90 * dia, timeqForever, protocol.DiagAccount{}, -1},
-		"domínio sem validade": {0x200, 0, 900 * dia, timeqForever, timeqForever, protocol.DiagAccount{}, -1},
-		"validade da conta":    {0x200, 0, 0, 90 * dia, fim - 1, protocol.DiagAccount{Expired: true}, 90},
-		"a conta acaba amanhã": {0x200, 0, 0, 90 * dia, fim + dia, protocol.DiagAccount{}, 90},
-		"zero é nunca, no Win": {0x200, 0, 0, 0, 0, protocol.DiagAccount{}, -1},
+		"em ordem":               {0x200, 0, 30 * dia, 90 * dia, timeqForever, protocol.DiagAccount{}, 60},
+		"bloqueada":              {0x210, 0, 30 * dia, 90 * dia, timeqForever, protocol.DiagAccount{Locked: true}, 60},
+		"desativada":             {0x202, 0, 0, timeqForever, timeqForever, protocol.DiagAccount{Disabled: true}, -1},
+		"senha vencida":          {0x200, 1, 100 * dia, 90 * dia, timeqForever, protocol.DiagAccount{PasswordExpired: true}, -1},
+		"senha que não vence":    {0x10200, 0, 900 * dia, 90 * dia, timeqForever, protocol.DiagAccount{}, -1},
+		"domínio sem validade":   {0x200, 0, 900 * dia, timeqForever, timeqForever, protocol.DiagAccount{}, -1},
+		"validade da conta":      {0x200, 0, 0, 90 * dia, fim - 1, protocol.DiagAccount{Expired: true}, 90},
+		"a conta acaba amanhã":   {0x200, 0, 0, 90 * dia, fim + dia, protocol.DiagAccount{}, 90},
+		"política própria (PSO)": {0x200, 0, 120 * dia, 90 * dia, timeqForever, protocol.DiagAccount{}, -1}, // o controlador diz que vale
+		"zero é nunca, no Win":   {0x200, 0, 0, 0, 0, protocol.DiagAccount{}, -1},
 	} {
 		x := netAccount(`EXEMPLO\ana.souza`, false, c.flags, c.venceu, c.idade, c.validade, c.acaba, agora)
 		if x.Locked != c.quer.Locked || x.Disabled != c.quer.Disabled || x.Expired != c.quer.Expired || x.PasswordExpired != c.quer.PasswordExpired || x.Local {
