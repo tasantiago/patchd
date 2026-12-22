@@ -49,6 +49,7 @@ type dashboardView struct {
 	EmptySelection, CampaignsOn                               bool
 	Campaigns, Security, Communication                        []dashboardBar
 	CampaignTotal                                             int
+	Outages                                                   []outageView // lugares sem contato agora
 }
 
 // homePage preserva links antigos com filtros da frota e retornos de ações.
@@ -63,7 +64,7 @@ func (a *api) homePage(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	now := a.now()
-	v := dashboardView{pageBase: a.base(r, "Início", "inicio"), AsOf: a.stamp(now)}
+	v := dashboardView{pageBase: a.base(r, "Início", "inicio"), AsOf: a.stamp(now), Outages: a.outagesNow("")}
 	a.dashboardPreferences(w, r, &v)
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()

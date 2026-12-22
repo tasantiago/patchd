@@ -136,3 +136,32 @@ func TestComecoEEsquecimento(t *testing.T) {
 		t.Errorf("a volta de ontem: %+v", e)
 	}
 }
+
+// Open diz o que está fora agora e quantos ainda faltam, sem mudar nada.
+func TestAbertas(t *testing.T) {
+	var tr Tracker
+	fora := map[string]bool{}
+	ligada := func(id string) bool { return !fora[id] }
+	lugares := map[string]string{"a": "X", "b": "X", "c": "X", "d": "X", "e": "X", "f": "Y"}
+	agora := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	passa := func() {
+		agora = agora.Add(time.Minute)
+		tr.Step(agora, lugares, ligada, func(string) bool { return false })
+	}
+	if l := tr.Open(ligada); len(l) != 0 {
+		t.Fatal(l)
+	}
+	passa()
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		fora[id] = true
+	}
+	for range 4 {
+		passa()
+	}
+	delete(fora, "a")
+	for range 2 {
+		if l := tr.Open(ligada); len(l) != 1 || l[0].Place != "X" || l[0].Partial != 4 || l[0].Total != 5 || l[0].Back {
+			t.Fatalf("%+v", l)
+		}
+	}
+}
