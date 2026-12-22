@@ -119,8 +119,14 @@ func (a *api) weekReport(ctx context.Context, from, to time.Time) (telegram.HTML
 		return "", err
 	}
 	forb = slices.DeleteFunc(forb, func(f store.SoftwareFinding) bool { return f.Allowed || !f.FirstSeen.Before(to) })
+	var trend telegram.HTML
+	if was, ok, err := a.postureBadBefore(ctx, from); err != nil {
+		return "", err
+	} else if ok && was != s.SecBad {
+		trend = telegram.Fmt("há uma semana, com problema grave: <b>%d</b>", was)
+	}
 	section("Segurança", n(len(worse), "computador ficou menos protegido", "computadores ficaram menos protegidos"), n(len(better), "computador melhorou", "computadores melhoraram"),
-		n(len(forb), "programa não autorizado apareceu", "programas não autorizados apareceram"), n(s.SecBad, "computador com problema grave agora", "computadores com problema grave agora"))
+		n(len(forb), "programa não autorizado apareceu", "programas não autorizados apareceram"), n(s.SecBad, "computador com problema grave agora", "computadores com problema grave agora"), trend)
 
 	js, err := a.store.Jobs(ctx, "", 10000)
 	if err != nil {
