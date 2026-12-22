@@ -53,8 +53,16 @@ func matchSoftware(rules []store.SoftwareRule, machineID, os string, list []prot
 }
 
 // checkSoftwarePolicy compara o inventário que acabou de chegar. Um erro aqui não recusa o
-// inventário: a comparação do parque refaz depois.
+// inventário: o próximo que chegar, de qualquer máquina, refaz a comparação do parque (o agente só
+// manda de novo o que mudou, e o programa ficaria sem aviso até alguém abrir a página).
 func (a *api) checkSoftwarePolicy(ctx context.Context, id string, rep protocol.InventoryReport) {
+	if a.softMissed.CompareAndSwap(true, false) {
+		if err := a.checkSoftwareFleet(context.WithoutCancel(ctx), nil); err != nil {
+			a.softMissed.Store(true)
+			a.logger.Error("programas não autorizados: refazer a comparação do parque", "error", err, "request_id", RequestID(ctx))
+		}
+		return
+	}
 	rules, err := a.store.SoftwareRules(ctx)
 	if err == nil && len(rules) == 0 {
 		return
@@ -64,6 +72,7 @@ func (a *api) checkSoftwarePolicy(ctx context.Context, id string, rep protocol.I
 		added, err = a.store.SaveSoftwareFindings(ctx, id, matchSoftware(rules, id, rep.OS.Family, rep.Software), a.now())
 	}
 	if err != nil {
+		a.softMissed.Store(true)
 		a.logger.Error("programas não autorizados: conferir o inventário", "machine_id", id, "error", err, "request_id", RequestID(ctx))
 		return
 	}

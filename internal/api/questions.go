@@ -745,10 +745,13 @@ func (a *api) questionListCSV(w http.ResponseWriter, r *http.Request, s panel.Se
 	if cerr := tw.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil { // o cabeçalho já saiu: o arquivo fica cortado, e o registro conta por quê
-		a.logger.Error("CSV da pergunta cortado", "error", err, "question_id", q.ID, "request_id", RequestID(r.Context()))
-	}
 	a.audit(r, s, "exportar.csv", r.URL.Path, fmt.Sprintf("%d linha(s)", n))
+	if err != nil {
+		// O cabeçalho já saiu, e um arquivo cortado pareceria inteiro: a conexão cai no meio, e o
+		// navegador mostra o download como falho.
+		a.logger.Error("CSV da pergunta cortado", "error", err, "question_id", q.ID, "request_id", RequestID(r.Context()))
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func jsonParams(p jobs.QueryParams) ([]byte, error) { return json.Marshal(p) }

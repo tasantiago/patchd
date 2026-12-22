@@ -106,7 +106,7 @@ func (a *api) judgeBIOS(r *http.Request, job store.JobRow, res protocol.JobResul
 	agent := strings.TrimSpace(res.Detail)
 	inv, found, err := a.store.LatestInventory(r.Context(), job.MachineID)
 	if err != nil {
-		return jobs.StateFailed, jobs.BIOSUncertain + "o servidor não conseguiu ler o inventário; agente: " + agent
+		return judgeAgain, "ler o inventário: " + err.Error()
 	}
 	if found && inv.Hardware != nil && inv.Hardware.Firmware != nil && inv.Hardware.Firmware.AdminPassword != nil && *inv.Hardware.Firmware.AdminPassword {
 		return jobs.StateDone, "o inventário mostra a senha de administrador definida; agente: " + agent

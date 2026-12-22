@@ -49,6 +49,7 @@ func postgresDeTeste(t *testing.T) *store.Postgres {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	cfg.ConnConfig.Tracer = consultaQueFalha{} // só age no pedido marcado (falhas_pg_test.go)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
