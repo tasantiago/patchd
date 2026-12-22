@@ -34,7 +34,7 @@ func Clusters(list []Ticket, place func(Ticket) string, now time.Time) []Cluster
 			c = &Cluster{Category: k.category, Place: k.place, Since: t.CreatedAt}
 			groups[k], people[k] = c, map[string]bool{}
 		}
-		c.IDs, people[k][t.Account+"\x00"+t.MachineID] = append(c.IDs, t.ID), true
+		c.IDs, people[k][cmp.Or(t.Account, t.Person)+"\x00"+t.MachineID] = append(c.IDs, t.ID), true
 		if t.CreatedAt.Before(c.Since) {
 			c.Since = t.CreatedAt
 		}

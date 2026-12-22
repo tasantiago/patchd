@@ -341,6 +341,8 @@ type helpPageView struct {
 	Notices           int           // avisos valendo
 	Outages           []outageView  // lugares sem contato agora
 	Repeats           []helpRepeat  // computadores com muitos pedidos
+	Pick              bool          // com a caixa de marcar, para responder a vários; PickHref liga e desliga
+	PickHref          string
 }
 
 type helpCount struct {
@@ -562,7 +564,18 @@ func (a *api) helpQueuePage(w http.ResponseWriter, r *http.Request) {
 	if page < pages {
 		v.Next = link(v.Tab, page+1)
 	}
-	if v.Tab != "encerrados" && v.Q == "" {
+	if v.Pick = v.Support && v.Tab != "encerrados" && q.Get("marcar") != ""; v.Pick {
+		v.PickHref = link(v.Tab, page)
+	} else if v.Support && v.Tab != "encerrados" && len(rows) > 1 {
+		u, _ := url.Parse(link(v.Tab, page))
+		p := u.Query()
+		p.Set("marcar", "1")
+		v.PickHref = u.Path + "?" + p.Encode() + "#lista"
+	}
+	if n, _ := strconv.Atoi(q.Get("lote")); n > 0 && n <= maxBatch {
+		v.Flash = fmt.Sprintf("Feito em %d pedido(s).", n)
+	}
+	if v.Tab != "encerrados" && v.Q == "" && !v.Pick { // a página que se atualiza sozinha perderia as marcas
 		v.Refresh = 60 // a fila fica aberta na tela de quem atende
 	}
 	a.render(w, r, http.StatusOK, "atendimento", v)
@@ -872,19 +885,19 @@ func (a *api) machineHelp(ctx context.Context, id string) ([]helpRow, error) {
 var _ = template.Must(pages.New("atendimento").Parse(`{{template "topo" .}}
 <h1>Pedidos de ajuda</h1>
 {{if not .On}}<p class="aviso atencao">Os pedidos de ajuda pela Central estão <b>desligados</b>: a aba Ajuda não aparece para quem usa os computadores.{{if .Admin}} Ligue em <a href="/painel/configuracao?aba=parametros">Configuração › Parâmetros › Atendimento</a>, quando houver quem atenda.{{end}}</p>{{end}}
-{{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Admin}} <a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
+{{template "quedas" .Outages}}{{range .Clusters}}<p class="aviso atencao">🧩 <b>Parece um problema só:</b> {{.Text}} ({{range $i, $id := .IDs}}{{if $i}}, {{end}}<a href="/painel/atendimento/{{$id}}">nº {{$id}}</a>{{end}}{{if .More}} e mais {{.More}}{{end}}).{{if $.Support}} <a href="{{.Batch}}">Responder a todos</a>{{end}}{{if $.Admin}}{{if $.Support}} · {{end}}<a href="{{.Href}}">Avisar quem usa os computadores</a>{{end}}</p>{{end}}
 <p class="acoes">{{if .Support}}<a class="btn" href="/painel/atendimento/novo">Pedido por telefone</a> {{end}}<a class="btn sec" href="/painel/avisos">Avisos para quem usa os computadores{{if .Notices}} ({{.Notices}} valendo){{end}}</a> <a class="btn sec" href="/painel/atendimento/guias">Como fazer: os guias da Central</a> <a class="btn sec" href="/painel/atendimento/impressoras">Impressoras</a> <a class="btn sec" href="/painel/atendimento/numeros">Números do atendimento</a></p>
 <ul class="kpis"><li><span class="kpi"><span class="kpi-rot">Esperando alguém assumir</span><span class="kpi-val {{cor "nivel-atencao" .Waiting}}">{{.Waiting}}</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Em atendimento</span><span class="kpi-val">{{.Doing}}</span>{{if .Answered}}<span class="kpi-sub nivel-atencao">{{.Answered}} com resposta da pessoa</span>{{end}}</span></li>
 <li><span class="kpi"><span class="kpi-rot">Até alguém assumir</span><span class="kpi-val">{{.Median}}</span><span class="kpi-sub">o tempo do meio, em 30 dias</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Resolvidos em 30 dias</span><span class="kpi-val">{{.Done}}</span></span></li></ul>
 <nav class="abas" aria-label="quais pedidos">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if ge .Count 0}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
-<div class="card"><form class="busca" method="get" action="/painel/atendimento"><input type="hidden" name="ver" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="número, pessoa, computador, assunto" aria-label="buscar pedido"><button type="submit">Buscar</button></form>
-{{if .Rows}}<div class="tabela"><table><thead><tr><th>Pedido</th><th>Quem</th><th>O que está acontecendo</th><th>Situação</th><th>Aberto</th></tr></thead><tbody>
-{{range .Rows}}<tr><td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
+<div class="card" id="lista"><form class="busca" method="get" action="/painel/atendimento"><input type="hidden" name="ver" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="número, pessoa, computador, assunto" aria-label="buscar pedido"><button type="submit">Buscar</button></form>
+{{if .Rows}}{{if .Pick}}<form method="get" action="/painel/atendimento/lote">{{end}}<div class="tabela"><table><thead><tr>{{if .Pick}}<th></th>{{end}}<th>Pedido</th><th>Quem</th><th>O que está acontecendo</th><th>Situação</th><th>Aberto</th></tr></thead><tbody>
+{{range .Rows}}<tr>{{if $.Pick}}<td><input type="checkbox" name="id" value="{{.ID}}" aria-label="marcar o pedido nº {{.ID}}"></td>{{end}}<td class="nowrap"><a href="{{.Href}}"><b>nº {{.ID}}</b></a>{{if .N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .Suspicious}}<br><span class="nivel-pill grave">suspeito</span>{{end}}</td>
 <td>{{.Person}}<br><small class="muted">{{if .MachineHref}}<a href="{{.MachineHref}}">{{.Machine}}</a>{{else}}{{.Machine}}{{end}}{{if .Place}} · {{.Place}}{{end}}</small></td>
 <td><b>{{.Category}}</b><br><a href="{{.Href}}">{{.Text}}</a></td>
-<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>
+<td><span class="job {{.Class}}">{{.StateLabel}}</span>{{if .Assigned}}<br><small class="muted">com {{.Assigned}}</small>{{end}}{{if .Answered}}<br><span class="nivel-pill atencao">a pessoa respondeu</span>{{end}}</td><td class="nowrap">{{.When}}<br><span class="{{if .Late}}nivel-erro{{else}}muted{{end}}">{{.Wait}}</span></td></tr>{{end}}</tbody></table></div>{{if .Pick}}<p class="acoes"><button type="submit">Responder aos marcados</button> <a class="btn sec" href="{{.PickHref}}">Cancelar</a></p></form>{{else if .PickHref}}<p class="acoes"><a class="btn sec" href="{{.PickHref}}">Responder a vários de uma vez</a></p>{{end}}
 <nav class="paginas" aria-label="páginas"><span class="muted">{{.Shown}}</span>{{if .Prev}}<a href="{{.Prev}}">‹ anterior</a>{{end}}{{if .Next}}<a href="{{.Next}}">próxima ›</a>{{end}}</nav>
 {{else}}<p class="vazio"><strong>Nenhum pedido aqui</strong>{{if .Q}}Nada com “{{.Q}}”.{{else}}Quando alguém pedir ajuda pela Central, aparece nesta lista.{{end}}</p>{{end}}</div>
 {{if .Categories}}<div class="card"><div class="card-cab"><h2>Do que mais pedem</h2><span class="muted">30 dias</span></div><div class="tabela"><table><tbody>{{range .Categories}}<tr><td>{{.Label}}</td><td class="num">{{.N}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
