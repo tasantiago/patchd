@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -375,3 +376,17 @@ func copyUTF16(dst []uint16, s string) {
 
 // ErrNoTray: o ícone só existe no Windows.
 var ErrNoTray = errors.New("o ícone da área de notificação só existe no Windows")
+
+// RevealFile abre a pasta do arquivo no Explorador, com ele selecionado.
+func RevealFile(path string) {
+	if strings.ContainsAny(path, `"`) { // o Windows não aceita aspas em nome de arquivo
+		return
+	}
+	verb, _ := windows.UTF16PtrFromString("open")
+	exe, _ := windows.UTF16PtrFromString("explorer.exe")
+	args, err := windows.UTF16PtrFromString(`/select,"` + path + `"`)
+	if err != nil {
+		return
+	}
+	_ = windows.ShellExecute(0, verb, exe, args, nil, swShowNormal)
+}

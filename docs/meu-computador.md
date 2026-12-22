@@ -4,6 +4,8 @@ A senha venceu no meio da audiência; o certificado digital parou de assinar no 
 encheu e o editor travou. Quase sempre dava para saber dias antes. A aba **Meu computador**, na Central,
 diz à pessoa o que está para atrapalhar o trabalho dela, sem termos técnicos e com o que fazer.
 
+O disco cheio leva a [Liberar espaço](liberar-espaco.md).
+
 ## O que aparece
 
 | Assunto | Quando pede ação | Sistemas |

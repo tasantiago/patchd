@@ -69,6 +69,9 @@ func (a *App) mineView(m *protocol.MyComputer, d *pageData) *minePage {
 		if label := mineActions[it.Tab]; label != "" && (it.Tab == tabHelp && d.Support != nil || it.Tab == tabReboot && d.Reboot != nil && d.Reboot.Options != nil) {
 			v.Href, v.Action = a.base()+"?aba="+it.Tab, label
 		}
+		if it.ID == "disco" && a.Space != nil {
+			v.Href, v.Action = a.base()+"?aba="+tabSpace, "Liberar espaço"
+		}
 		p.Todo = append(p.Todo, v)
 	}
 	switch {

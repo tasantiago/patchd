@@ -9,6 +9,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem usa o computador**
 - **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
   o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Liberar espaço:** quando o disco enche, a pessoa vê o que ocupa mais, esvazia a Lixeira e limpa os temporários.
+  Nenhum documento é apagado por ali.
 - **Impressoras:** a pessoa vê as do andar e do prédio dela e adiciona com um clique. Se o Windows recusar, o pedido de
   ajuda já vai escrito.
 - **Modo escuro:** a Central e o painel acompanham o modo escuro do sistema de cada pessoa. Vem desligado.
@@ -128,6 +130,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
 - **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
+- **Esvaziar a Lixeira do Windows** pela Central: o CI só lê o tamanho dela.
 - **Adicionar uma impressora de verdade**, com servidor de impressão e driver: o CI só confere que uma fila que não existe é recusada.
 - **Uma troca de computador de verdade:** a contagem de quem usa cada um começa quando você atualizar o servidor.
 - **A foto da tela num Windows em uso**, com um e com dois monitores.
@@ -196,7 +199,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #127 | Como fazer: os guias da TI na Central |
 | #128 | Computador novo: a loja mostra o que a pessoa tinha no anterior |
 | #129 | Modo escuro no painel e na Central |
-| #130 | Impressoras: a do meu andar, com um clique; e este relatório |
+| #130 | Impressoras: a do meu andar, com um clique |
+| #131 | Liberar espaço: o que ocupa o disco, na Central; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

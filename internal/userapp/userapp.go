@@ -34,6 +34,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/myspace"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/ui"
 )
@@ -69,9 +70,13 @@ type App struct {
 	Capture func() (image.Image, error)
 	// Printers mexe nas impressoras da conta de quem usa. nil (fora do Windows): sem a aba.
 	Printers Printers
+	// Space lê o que ocupa o disco na conta. nil: sem a aba Liberar espaço.
+	Space      *myspace.Reader
+	revealFile func(path string) // nil: RevealFile; os testes trocam
 
 	mu          sync.Mutex
 	flash       *flash
+	space       spaceState    // o último retrato do disco (space.go)
 	photo       *helpPhoto    // a foto da tela que a pessoa ainda não mandou (photo.go)
 	helpDraft   *helpDraft    // o pedido de ajuda não aceito (help.go)
 	fixCheck    time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
@@ -212,6 +217,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.helpPhoto(w, r)
+		case sub == "espaco" && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.spaceAction(w, r)
 		case sub == "impressora" && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -414,6 +425,8 @@ type pageData struct {
 	Previous *previousView
 	// Printers: a aba Impressoras (printers.go).
 	Printers *printersPage
+	// Space: a aba Liberar espaço (space.go).
+	Space *spacePage
 	// Guides: a aba Como fazer (guides.go).
 	Guides *guidesPage
 }
@@ -514,7 +527,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	home := d.Tab == ""
 	if home {
 		d.Tab = tabShield
-	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters {
+	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters && d.Tab != tabSpace {
 		d.Tab = tabUpdates
 	}
 	a.mu.Lock()
@@ -644,6 +657,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		d.Tab = tabUpdates // sem falar com o patchd, a página de sempre mostra o erro
 	}
 	a.minePage(ctx, &d, resp)
+	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
 	a.guidesPage(ctx, &d, resp, r.URL.Query())
 	d.Tabs = []tab{
@@ -692,6 +706,12 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	if refresh && d.Tab != tabHelp { // recarregar apagaria o que a pessoa está escrevendo
 		h.Set("Refresh", "15") // a página acompanha a instalação sozinha (sem JavaScript)
+	}
+	if d.Space != nil && d.Space.Running {
+		h.Set("Refresh", "2")
+		a.mu.Lock()
+		a.flash = d.Flash // a página volta já: a mensagem fica até a que a pessoa vai ler
+		a.mu.Unlock()
 	}
 	if d.Tab == tabHelp && d.Help != nil && d.Help.Photo != nil && d.Help.Photo.Wait > 0 {
 		h.Set("Refresh", strconv.Itoa(d.Help.Photo.Wait)) // a foto está para sair: a página volta com ela
@@ -1211,10 +1231,10 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
 {{range .Notices}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}} · vale até {{.Until}}</small><br>{{.Text}}</p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
-{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{end}}{{end}}
+{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{end}}{{end}}
 {{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
 {{define "atualizacoes"}}{{with .Previous}}<p class="aviso andamento">Computador novo? {{if eq (len .Items) 1}}Falta um programa{{else}}Faltam {{len .Items}} programas{{end}} do que você usava antes ({{.Computer}}). <a href="{{$.Base}}?aba=loja#anterior">Ver a lista</a></p>{{end}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
@@ -1275,7 +1295,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl + mineTmpl + guidesTmpl + printersTmpl))
+{{end}}` + helpTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
 var pageCSS = ui.LayoutCSS + css + shieldCSS
@@ -1345,6 +1365,7 @@ section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 .lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
 .lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}
+.espaco,.fatias meter{width:100%;height:.8rem}.fatias meter::-webkit-meter-optimum-value{background:var(--azul)}.fatias meter::-moz-meter-bar{background:var(--azul)}.fatias{list-style:none;margin:.5rem 0 0;padding:0}.fatias li{display:grid;grid-template-columns:minmax(6rem,11rem) 1fr 4.5rem;gap:.8rem;align-items:center;padding:.3rem 0;overflow-wrap:anywhere}.fatias b{text-align:right;font-variant-numeric:tabular-nums}
 .nota+.busca-loja{margin:.7rem 0 1rem}.guias{list-style:none;margin:.6rem 0 0;padding:0}.guias>li{padding:.7rem 0;border-top:1px solid var(--borda)}.guias summary{cursor:pointer;font-weight:600}.guias .passos{white-space:pre-line;overflow-wrap:anywhere;margin:.6rem 0;line-height:1.6}.guias form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .talvez{margin:.6rem 0;padding:.5rem .8rem;border-left:3px solid var(--azul);background:#f7f8fa;border-radius:4px;font-size:.9rem}
 .responder .nota{margin:0 0 .5rem}.foto-pronta img{display:block;max-width:100%;height:auto;border:1px solid var(--borda);border-radius:6px;margin:.6rem 0}.foto-acoes{display:flex;flex-wrap:wrap;gap:.5rem}.responder input[type=file]{display:block;margin:.4rem 0;max-width:100%}
