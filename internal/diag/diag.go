@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/perf"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -178,6 +179,12 @@ func serverBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 
 func millis(d time.Duration) float64 {
 	return math.Round(float64(d.Microseconds())/100) / 10
+}
+
+// sharesBlock: as pastas de rede (internal/netshare).
+func sharesBlock(ctx context.Context, _ *Collector) (func(*protocol.Diagnosis), error) {
+	list, err := netshare.Read(ctx)
+	return func(d *protocol.Diagnosis) { d.Shares = list }, err
 }
 
 // --- processos ------------------------------------------------------------------------
