@@ -9,7 +9,7 @@ import (
 )
 
 // O grupo de verdade: ler sempre; pôr e tirar só no CI, com uma conta criada para o teste.
-func TestGrupoDoWindows(t *testing.T) {
+func TestGrupoDoWindowsDeVerdade(t *testing.T) {
 	g := localAdmins{}
 	if ok, err := g.Has("S-1-5-21-1-2-3-4"); err != nil || ok {
 		t.Fatalf("conta que não existe: %v %v", ok, err)
