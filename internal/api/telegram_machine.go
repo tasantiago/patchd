@@ -256,7 +256,8 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 		if row := a.tgReturnButton(ctx, e, chat); row != nil {
 			kb = append(kb, row)
 		}
-	}	if a.jobKey != nil {
+	}
+	if a.jobKey != nil {
 		tok := st.put(tgAction{Kind: tgRescan, A: e.ID, Label: "Buscar atualizações agora em " + machineTitle(e), Expires: now.Add(tgListTTL)}, now)
 		caps, err := a.store.MachineCapabilities(ctx, e.ID)
 		if err != nil {
