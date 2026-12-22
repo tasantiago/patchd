@@ -144,3 +144,44 @@ func TestSendUDP(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// As redes de verdade desta máquina: só o que serve para mandar o pacote. A lista pode vir
+// vazia (contêiner sem rede), mas nunca com a loopback, IPv6 ou endereço automático.
+func TestRedesDaMaquina(t *testing.T) {
+	ifaces, err := Default().Ifaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range ifaces {
+		a := i.Prefix.Addr()
+		if i.Name == "" || !a.Is4() || a.IsLoopback() || a.IsLinkLocalUnicast() || !i.Prefix.IsValid() {
+			t.Errorf("rede imprópria: %+v", i)
+		}
+	}
+}
+
+func TestWakeInterrompido(t *testing.T) {
+	ifaces := []Iface{{Name: "eth0", Prefix: netip.MustParsePrefix("192.0.2.10/24")}}
+	macs := []net.HardwareAddr{{0, 1, 2, 3, 4, 5}}
+	// O job cancelado para na espera entre as repetições, sem mandar o resto.
+	s, sent := fake(ifaces, nil)
+	s.Sleep = Default().Sleep
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Wake(ctx, macs, netip.Prefix{}); !errors.Is(err, context.Canceled) || len(*sent) != 1 {
+		t.Fatalf("%v, %d enviados", err, len(*sent))
+	}
+	if err := Default().Sleep(context.Background(), time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	// Sem conseguir ler as interfaces, nada sai e o motivo aparece.
+	s, sent = fake(ifaces, nil)
+	s.Ifaces = func() ([]Iface, error) { return nil, errors.New("sem permissão") }
+	if _, err := s.Wake(context.Background(), macs, netip.Prefix{}); err == nil || !strings.Contains(err.Error(), "sem permissão") || len(*sent) != 0 {
+		t.Fatalf("%v, %d enviados", err, len(*sent))
+	}
+	// Mais MACs que o limite: recusado inteiro.
+	if _, err := s.Wake(context.Background(), make([]net.HardwareAddr, MaxMACs+1), netip.Prefix{}); err == nil {
+		t.Fatal("lista grande demais aceita")
+	}
+}
