@@ -39,6 +39,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tasantiago/patchd/internal/httpx"
 )
 
 // Estados de um arquivo.
@@ -180,7 +182,7 @@ func New(dir, userAgent string, logger *slog.Logger) (*Cache, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	return &Cache{Dir: dir, UserAgent: userAgent, Logger: logger, HTTP: &http.Client{}}, nil
+	return &Cache{Dir: dir, UserAgent: userAgent, Logger: logger, HTTP: &http.Client{Transport: httpx.Outbound()}}, nil
 }
 
 func (c *Cache) init() {

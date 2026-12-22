@@ -407,7 +407,7 @@ O modelo de ameaças (docs/seguranca.md) é de antes do terminal, da Tela remota
 | ID | Tarefa | Estado |
 |---|---|---|
 | O1 | Autenticação e sessão (A07): rajada contra o limite de tentativas, IPv6, sessões depois de trocar o segundo fator, conta local recriada com o mesmo nome | **feito** (4 falhas corrigidas) |
-| O2 | Controle de acesso (A01 e API Top 10): uma máquina contra outra, o que cada perfil enxerga, pedidos que o servidor faz para fora | a fazer |
+| O2 | Controle de acesso (A01 e API Top 10): uma máquina contra outra, o que cada perfil enxerga, pedidos que o servidor faz para fora | **feito** (2 falhas corrigidas; as rotas do agente seguraram) |
 | O3 | Injeção (A05): SQL, comando, LDAP, cabeçalho de e-mail, planilha, Telegram, log | a fazer |
 | O4 | Configuração e cadeia de suprimentos (A02, A03): CI, imagens, contêiner, TLS | a fazer |
 | O5 | Criptografia e integridade (A04, A08): chaves, comparações, arquivos compactados, atualização | a fazer |

@@ -16,7 +16,7 @@ func TestDetalheDoJobParaLer(t *testing.T) {
 		{jobs.TypeQuery, "", ""},
 		{jobs.TypeQuickFix, `{"value":"x"}`, `{"value":"x"}`},
 	} {
-		if g := jobDetail(c[0], c[1]); g != c[2] {
+		if g := jobDetail(c[0], c[1], true); g != c[2] {
 			t.Errorf("%s %q: %q", c[0], c[1], g)
 		}
 	}

@@ -87,6 +87,7 @@ func TestBaixaUmaVezConfereEServe(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Origin = func(u *url.URL) []string { return []string{srv.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	bom := "http://download.windowsupdate.com/c/msdownload/" + nome
 	errado := "http://download.windowsupdate.com/c/msdownload/x_0000000000000000000000000000000000000000.cab"
 	sumido := "http://download.windowsupdate.com/c/msdownload/sumiu.cab"
@@ -147,6 +148,7 @@ func TestRetomaDeOndeParou(t *testing.T) {
 	defer srv.Close()
 	c, _ := New(t.TempDir(), "teste", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	c.Origin = func(u *url.URL) []string { return []string{srv.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	u := "http://download.windowsupdate.com/c/a.cab"
 	_, key, _ := Parse(u)
 	if err := os.WriteFile(c.file(key)+".part", conteudo[:40000], 0o600); err != nil {
@@ -165,6 +167,7 @@ func TestLimiteDeTamanho(t *testing.T) {
 	defer srv.Close()
 	c, _ := New(t.TempDir(), "teste", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	c.Origin = func(u *url.URL) []string { return []string{srv.URL + u.Path} }
+	c.HTTP = &http.Client{} // a "Microsoft" do teste é local, e o cliente de verdade recusa isso
 	c.MaxSize = 1000
 	st := esperaPronto(t, c, []string{"http://download.windowsupdate.com/c/grande.cab"})
 	if st[0].State != StateFailed || !strings.Contains(st[0].Detail, "limite") {

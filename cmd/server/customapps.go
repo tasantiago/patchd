@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/catalog/retry"
 	"github.com/tasantiago/patchd/internal/choco"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/httpx"
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
@@ -85,7 +86,7 @@ func wingetDescriber(version string) api.WingetDescriber {
 // repositório da comunidade, lido sem executar o script, e quem assina o instalador do link.
 func chocoDescriber(version string) api.ChocoDescriber {
 	ua := "patchd-server/" + version
-	hc := retry.Wrap(&http.Client{Timeout: time.Minute, CheckRedirect: pkgcache.HTTPSOnly}, nil)
+	hc := retry.Wrap(&http.Client{Transport: httpx.Outbound(), Timeout: time.Minute, CheckRedirect: pkgcache.HTTPSOnly}, nil)
 	return func(ctx context.Context, id string) (api.ChocoDescription, error) {
 		p, err := choco.Fetch(ctx, hc, choco.BaseURL, id, "", ua)
 		if err != nil {
@@ -144,7 +145,7 @@ func evergreenSearch(version string) (api.EvergreenFinder, api.EvergreenDescribe
 // sigHTTP: a leitura da assinatura só por https, inclusive nos redirecionamentos. O que se lê
 // preenche a "organização aceita", que é a regra que o agente confere: por http, quem estivesse
 // no caminho poderia pôr ali uma organização parecida com a verdadeira.
-var sigHTTP = &http.Client{CheckRedirect: pkgcache.HTTPSOnly}
+var sigHTTP = &http.Client{Transport: httpx.Outbound(), CheckRedirect: pkgcache.HTTPSOnly}
 
 // signerOf: quem assinou o instalador do link, só pelos pedaços com a assinatura (Range), sem
 // baixá-lo: a organização (O=) e o Subject, ou uma nota de por que não deu.

@@ -110,10 +110,15 @@ type jobRowView struct {
 }
 
 // jobDetail é o detalhe do job como a pessoa lê: a resposta de uma pergunta vem do agente em JSON, e
-// aqui vira "valor · observação" (a lista de achados fica na página da pergunta).
-func jobDetail(typ, detail string) string {
+// aqui vira "valor · observação" (a lista de achados fica na página da pergunta). As perguntas ao
+// parque são só do administrador (valor de registro, contas, arquivos): para os outros perfis, a
+// resposta também não sai por aqui.
+func jobDetail(typ, detail string, admin bool) string {
 	if typ != jobs.TypeQuery {
 		return wuerr.Annotate(detail)
+	}
+	if detail != "" && !admin {
+		return "a resposta fica em Perguntas ao parque, só para o administrador"
 	}
 	ans := jobs.ParseAnswer(detail)
 	if ans.Extra == "" {
@@ -140,7 +145,7 @@ func (a *api) jobRows(list []store.JobRow, names map[string]string, admin bool) 
 		rows = append(rows, jobRowView{ID: j.ID, MachineID: j.MachineID, Short: short(j.MachineID), Name: name,
 			Type: typeLabel(j.Type), State: j.State, StateLabel: stateLabel(j.State), Window: windowStart(j.NotBefore, now),
 			Created: at(&created), By: j.CreatedBy,
-			Delivered: at(j.DeliveredAt), Finished: at(j.FinishedAt), Detail: dash(jobDetail(j.Type, j.Detail)),
+			Delivered: at(j.DeliveredAt), Finished: at(j.FinishedAt), Detail: dash(jobDetail(j.Type, j.Detail, admin)),
 			CanCancel: admin && j.State == jobs.StatePending})
 	}
 	return rows
