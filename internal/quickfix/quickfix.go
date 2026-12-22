@@ -49,6 +49,11 @@ func (f *Fixer) Fix(ctx context.Context, p jobs.QuickFixParams) (string, error) 
 	return detail, err
 }
 
+// CanLock: a máquina sabe bloquear a tela (o agente só anuncia a capacidade assim).
+func (f *Fixer) CanLock(goos string) bool {
+	return goos == "windows" || goos == "linux" && f.first("/usr/bin/loginctl", "/bin/loginctl") != ""
+}
+
 // first: o primeiro caminho que existe.
 func (f *Fixer) first(paths ...string) string {
 	for _, p := range paths {

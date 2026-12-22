@@ -41,6 +41,10 @@ func TestCorrecaoRapidaNoPainel(t *testing.T) {
 		t.Errorf("agente anterior: %s", loc)
 	}
 	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityDiagnose, protocol.CapabilityQuickFix})
+	if _, loc := pede(sessaoAdmin, jobs.QuickFixLock); !strings.Contains(loc, "não serve") || strings.Contains(pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(), jobs.QuickFixLock) {
+		t.Errorf("agente que ainda não bloqueia a tela: %s", loc)
+	}
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityDiagnose, protocol.CapabilityQuickFix, protocol.CapabilityLockScreen})
 	b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String()
 	for _, q := range jobs.QuickFixesFor("windows") {
 		if q.Check != "" { // as de segurança ficam na aba Segurança

@@ -326,5 +326,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E13 | Conversa no pedido de ajuda: a pessoa responde e diz que não resolveu; aviso no privado de quem atende, N2 e pedido esquecido (docs/pedir-ajuda.md) | **feito** |
 | E14 | Avisos da TI na Central ("a internet do prédio X caiu, volta às 14h") e o canal dizendo quando vários pedidos parecem um problema só (docs/avisos.md) | **feito** |
 | E15 | Atalhos no pedido de ajuda: as correções do assunto ao lado, respostas prontas e o "algo suspeito" na frente de todos (docs/pedir-ajuda.md) | **feito** |
-| E16 | Bloquear a tela de um computador, pelo painel e pelo robô | a fazer |
+| E16 | Bloquear a tela de um computador, pelo painel e pelo robô (docs/correcoes-rapidas.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

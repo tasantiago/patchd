@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 )
@@ -55,6 +58,8 @@ func (linuxSystem) fix(ctx context.Context, f *Fixer, id string) (string, error)
 			}
 		}
 		return "", errors.New("nenhum serviço de hora configurado (chrony, systemd-timesyncd ou ntpd)")
+	case jobs.QuickFixLock:
+		return f.lockLinux(ctx)
 	case jobs.QuickFixServices:
 		if ctl == "" {
 			return "", errors.New("sem systemctl")
@@ -225,3 +230,57 @@ func disabledPrinters(text string) []string {
 	}
 	return out
 }
+
+// lockWait: quanto o ambiente gráfico tem para bloquear (a conferência é a cada quarto disso).
+var lockWait = 4 * time.Second
+
+// lockLinux pede ao logind que bloqueie as sessões gráficas e confere uma a uma: o ambiente que não
+// tem protetor de tela ignora o pedido, e aí não se diz que bloqueou.
+func (f *Fixer) lockLinux(ctx context.Context) (string, error) {
+	ctl := f.first("/usr/bin/loginctl", "/bin/loginctl")
+	if ctl == "" {
+		return "", errors.New("sem loginctl")
+	}
+	out, err := f.Run.Run(ctx, ctl, "list-sessions", "--no-legend")
+	if err != nil {
+		return "", err
+	}
+	prop := func(id, name string) string {
+		b, _ := f.Run.Run(ctx, ctl, "show-session", id, "--value", "-p", name)
+		return strings.TrimSpace(string(b))
+	}
+	var ids []string
+	for line := range strings.Lines(string(out)) {
+		c := strings.Fields(line)
+		if len(c) == 0 || !sessionID.MatchString(c[0]) {
+			continue
+		}
+		if t := prop(c[0], "Type"); (t == "x11" || t == "wayland" || t == "mir") && prop(c[0], "Class") == "user" {
+			ids = append(ids, c[0])
+		}
+	}
+	if len(ids) == 0 {
+		return "", errors.New("ninguém com a tela aberta neste computador")
+	}
+	for _, id := range ids {
+		if _, err := f.Run.Run(ctx, ctl, "lock-session", id); err != nil {
+			return "", err
+		}
+	}
+	for try := 0; ; try++ {
+		ids = slices.DeleteFunc(ids, func(id string) bool { return prop(id, "LockedHint") == "yes" })
+		if len(ids) == 0 {
+			return "tela bloqueada", nil
+		}
+		if try == 4 {
+			return "", errors.New("o ambiente gráfico não atendeu ao pedido de bloqueio (sem protetor de tela?)")
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(lockWait / 4):
+		}
+	}
+}
+
+var sessionID = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)

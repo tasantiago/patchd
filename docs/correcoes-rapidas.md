@@ -7,6 +7,7 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
 | Correção | O que faz | Sistemas |
 |---|---|---|
 | Destravar a impressão | Para o serviço, apaga os arquivos da fila, inicia de novo; no CUPS, religa a impressora que ele tinha desativado. **O que estava na fila se perde** | Windows, Linux, macOS |
+| Bloquear a tela | Windows: desconecta a sessão, e a tela volta à de entrada; Linux: pede ao `logind` e confere. **Os programas continuam abertos**; quem estava usando digita a senha | Windows, Linux |
 | Limpar o cache de DNS | Windows: `ipconfig /flushdns` e `/registerdns`; Linux: systemd-resolved, nscd ou dnsmasq; macOS: `dscacheutil` e mDNSResponder | Windows, Linux, macOS |
 | Acertar o relógio | Sincroniza com a fonte de hora **já configurada** (no domínio, o controlador): W32Time, chrony, systemd-timesyncd, `timed` | Windows, Linux, macOS |
 | Iniciar serviços essenciais parados | Uma lista fixa (rede, DNS, impressão, hora, firewall, áudio, Wi-Fi...). Só os configurados para iniciar sozinhos: o que o administrador desligou fica desligado | Windows, Linux |
@@ -42,9 +43,10 @@ SSH que administra a máquina). Nestes, a aba diz o que fazer.
   volta.
 - **Uma por vez** por máquina, com validade de 30 minutos: a máquina desligada não faz a correção
   horas depois.
-- **Quem pode:** o admin. No robô, com confirmação e o código do autenticador. Na trilha,
+- **Quem pode:** o atendimento e o admin ([perfis.md](perfis.md)); as de segurança, só o admin. No robô, o admin, com confirmação e o código do autenticador. Na trilha,
   `correcao.pedir`.
-- O agente anuncia `correcao-rapida-v1` (e `correcao-seguranca-v1` para as de segurança); ao
+- O agente anuncia `correcao-rapida-v1` (`correcao-seguranca-v1` para as de segurança e
+  `correcao-bloquear-v1` para bloquear a tela); ao
   anterior, o servidor não manda e o botão não aparece.
 
 O que não está no catálogo continua em Automação › Scripts (com o pacote conferido) ou no
@@ -55,5 +57,8 @@ O que não está no catálogo continua em Automação › Scripts (com o pacote 
 A lógica (a ordem, o que fazer quando algo não para ou não volta) tem teste em qualquer sistema,
 com serviços de mentira. No CI, o Windows Server roda de verdade as de DNS, serviços, impressão
 e Windows Update, e as de segurança (menos a remoção do SMBv1) (`PATCHD_TEST_CORRECOES=1`, que não deve ser usado numa máquina de trabalho).
-Não foram testadas de verdade: relógio e política de grupo (pedem domínio), Linux e macOS como
+No macOS não há como bloquear a tela de fora da sessão sem depender da configuração de cada pessoa: o
+botão não aparece.
+
+Não foram testadas de verdade: bloquear a tela, relógio e política de grupo (pedem domínio), Linux e macOS como
 root.

@@ -35,10 +35,10 @@ O problema que tem correção pronta traz o botão ao lado (impressão, DNS, rel
 
 ## Quem pode
 
-- Pedir: o admin. No robô, a conta vinculada, **sem o código do autenticador**: é só leitura,
+- Pedir: o atendimento e o admin ([perfis.md](perfis.md)). No robô, a conta vinculada, **sem o código do autenticador**: é só leitura,
   como o `/maquina`. Cada pedido fica na trilha (`job.criar`).
 - Ver o resultado: qualquer perfil do painel. As mensagens do log do sistema (podem citar
-  arquivos e contas) só aparecem para o admin.
+  arquivos e contas) só aparecem para eles.
 
 ## Comparar
 

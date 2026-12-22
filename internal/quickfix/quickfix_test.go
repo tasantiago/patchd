@@ -63,7 +63,7 @@ func TestForaDoCatalogo(t *testing.T) {
 
 // Cada sistema atende tudo o que o catálogo promete para ele.
 func TestCatalogoAtendido(t *testing.T) {
-	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }}} {
+	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }, lock: func(context.Context) (int, error) { return 1, nil }}} {
 		if len(jobs.QuickFixesFor(so)) == 0 {
 			t.Errorf("%s sem correções", so)
 		}
@@ -97,6 +97,55 @@ func TestLinuxImpressao(t *testing.T) {
 	f := &Fixer{Run: &comandos{}, Exists: func(string) bool { return false }, sys: linuxSystem{}}
 	if _, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixPrint}); err == nil || !strings.Contains(err.Error(), "CUPS") {
 		t.Errorf("sem CUPS: %v", err)
+	}
+}
+
+// Bloquear a tela: só as sessões gráficas de gente; diz que bloqueou só quando o logind confirma.
+func TestBloquearATela(t *testing.T) {
+	antes := lockWait
+	lockWait = 4 * time.Millisecond
+	defer func() { lockWait = antes }()
+	const ctl = "/usr/bin/loginctl "
+	c := &comandos{resp: map[string]string{
+		ctl + "list-sessions --no-legend":            "  2 1000 ana seat0 tty2 active\nc1 120 gdm seat0\n 5 1001 bia - pts/0\n; x\n",
+		ctl + "show-session 2 --value -p Type":       "wayland\n",
+		ctl + "show-session 2 --value -p Class":      "user\n",
+		ctl + "show-session c1 --value -p Type":      "x11\n",
+		ctl + "show-session c1 --value -p Class":     "greeter\n",
+		ctl + "show-session 5 --value -p Type":       "tty\n",
+		ctl + "show-session 5 --value -p Class":      "user\n",
+		ctl + "show-session 2 --value -p LockedHint": "no\n",
+	}, depois: map[string]func(*comandos){ctl + "lock-session 2": func(c *comandos) { c.resp[ctl+"show-session 2 --value -p LockedHint"] = "yes\n" }}}
+	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixLock); err != nil || d != "tela bloqueada" || c.rodou("lock-session c1") || c.rodou("lock-session 5") || c.rodou(";") {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+	// O ambiente que ignora o pedido: não se diz que bloqueou.
+	c.depois, c.resp[ctl+"show-session 2 --value -p LockedHint"] = nil, "no\n"
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixLock); err == nil || !strings.Contains(err.Error(), "não atendeu") {
+		t.Errorf("%v", err)
+	}
+	c.resp[ctl+"list-sessions --no-legend"] = ""
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixLock); err == nil || !strings.Contains(err.Error(), "ninguém") {
+		t.Errorf("%v", err)
+	}
+	if _, err := pede(t, macSystem{}, c, jobs.QuickFixLock); !errors.Is(err, ErrNotHere) {
+		t.Errorf("no Mac não há como: %v", err)
+	}
+	for n, quer := range map[int]string{1: "tela bloqueada (1 sessão)", 2: "tela bloqueada (2 sessões)"} {
+		w := windowsSystem{lock: func(context.Context) (int, error) { return n, nil }}
+		if d, err := pede(t, w, c, jobs.QuickFixLock); d != quer || err != nil {
+			t.Errorf("%q %v", d, err)
+		}
+	}
+	for _, e := range []error{nil, errors.New("acesso negado")} {
+		w := windowsSystem{lock: func(context.Context) (int, error) { return 0, e }}
+		if _, err := pede(t, w, c, jobs.QuickFixLock); err == nil {
+			t.Error("ninguém, ou recusado: falha")
+		}
+	}
+	so := func(existe bool) *Fixer { return &Fixer{Exists: func(string) bool { return existe }} }
+	if !so(false).CanLock("windows") || so(false).CanLock("linux") || !so(true).CanLock("linux") || so(true).CanLock("darwin") {
+		t.Error("quem anuncia")
 	}
 }
 
