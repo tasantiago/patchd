@@ -139,6 +139,21 @@ func (macSystem) fix(ctx context.Context, f *Fixer, id string) (string, error) {
 			return "", err
 		}
 		return "serviço de hora reiniciado: o relógio sincroniza em instantes", nil
+	case jobs.SecurityFixFirewall:
+		if _, err := f.Run.Run(ctx, "/usr/libexec/ApplicationFirewall/socketfilterfw", "--setglobalstate", "on"); err != nil {
+			return "", err
+		}
+		return "firewall do macOS ligado", nil
+	case jobs.SecurityFixGuest:
+		if _, err := f.Run.Run(ctx, "/usr/sbin/sysadminctl", "-guestAccount", "off"); err != nil {
+			return "", err
+		}
+		return "conta convidado desativada", nil
+	case jobs.SecurityFixLogon:
+		if _, err := f.Run.Run(ctx, "/usr/sbin/sysadminctl", "-autologin", "off"); err != nil {
+			return "", err
+		}
+		return "logon automático desligado; troque a senha dessa conta", nil
 	}
 	return "", ErrNotHere
 }

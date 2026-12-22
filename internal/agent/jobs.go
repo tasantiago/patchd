@@ -810,6 +810,9 @@ func (a *Agent) runQuickFixes(ctx context.Context, list []acceptedQuickFix) []Pe
 		case err != nil:
 			status, detail = protocol.JobResultFailed, joinDetail(err.Error(), detail)
 		}
+		if q, ok := jobs.QuickFixByID(j.p.Fix); ok && q.Check != "" {
+			a.wakeFor(ReasonSecurity)
+		}
 		a.Logger.Info("correção rápida", "job_id", j.id, "correcao", j.p.Fix, "status", status, "detail", detail,
 			"duration", a.now().Sub(start).Round(time.Second).String())
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})

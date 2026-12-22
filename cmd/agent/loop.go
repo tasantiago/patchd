@@ -231,8 +231,15 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	ag.Diagnose = diag.New(cred.ServerURL, client.HTTP, route.ViaRelay).Collect
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
 	// As correções rápidas do atendimento (docs/correcoes-rapidas.md): um catálogo fechado.
-	ag.QuickFix = quickfix.New().Fix
-	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix)
+	fixer := quickfix.New()
+	ag.QuickFix = func(ctx context.Context, p jobs.QuickFixParams) (string, error) {
+		detail, err := fixer.Fix(ctx, p)
+		if q, ok := jobs.QuickFixByID(p.Fix); ok && q.Check != "" {
+			posture.Refresh() // a segurança é lida de novo no próximo check-in, que vem logo
+		}
+		return detail, err
+	}
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {

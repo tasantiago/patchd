@@ -510,6 +510,9 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			a.internalError(w, r, "ler a segurança da máquina", err)
 			return
 		}
+		if v.Security.Refresh {
+			v.Refresh = diagnosisRefresh
+		}
 	}
 	if v.Tab == "diagnostico" {
 		dv, refresh, err := a.diagnosisView(r, id, v.Admin)

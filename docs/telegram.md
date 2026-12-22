@@ -109,6 +109,7 @@ Em Configuração › **Telegram** (só admin):
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/seguranca      os computadores expostos do parque; com X, o que corrigir na máquina X
 /diagnostico X  o que está errado na máquina X e o que fazer (só leitura, sem código)
 /ps X         no terminal aberto (com a permissão de quem está na máquina): roda X no PowerShell
 /cmd X        o mesmo, no cmd

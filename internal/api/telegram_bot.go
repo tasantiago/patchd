@@ -70,7 +70,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity}
 	tgAskKinds  = []string{tgRescan, tgInstall, tgScript, tgReboot, tgQuickFix}
 )
 
@@ -155,6 +155,8 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e as ações do plantão
 
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
+
+/seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
 
 <b>Terminal</b> <i>(aberto pelo /maquina, com a permissão de quem está na máquina)</i>
 /ps <i>comando</i> — no PowerShell
@@ -349,6 +351,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/seguranca" || cmd == "/segurança":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgSecurityCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/diagnostico" || cmd == "/diagnóstico":
 		l, refusal, err := a.tgAccount(ctx, from.ID)
 		if err != nil || refusal != "" {
@@ -475,6 +483,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgFixMenu:
 			a.tgFixMenuSend(ctx, c, q.From.ID, act.A)
+			return
+		case tgSecurity:
+			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)
 			return
 		case tgDiagnose:
 			a.tgDiagnoseRequest(ctx, c, l, q.From.ID, act.A)

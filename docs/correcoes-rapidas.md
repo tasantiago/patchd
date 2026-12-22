@@ -13,11 +13,30 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
 | Reaplicar as políticas de grupo | `gpupdate /target:computer /force` | Windows |
 | Reparar o Windows Update | Para o serviço, guarda a pasta `SoftwareDistribution` como `SoftwareDistribution.patchd` (no lugar da vez anterior) e inicia com uma nova. O histórico do Windows Update fica vazio; nenhuma atualização sai | Windows |
 
+## As da segurança do dispositivo
+
+Ficam na aba **Segurança** da máquina, no próprio achado, e no `/seguranca NOME` do robô. Depois
+da correção, o agente lê a segurança de novo e a aba atualiza sozinha.
+
+| Correção | O que faz | Atenção | Sistemas |
+|---|---|---|---|
+| Ligar o firewall | Liga nas três redes; se uma GPO o mantém desligado, diz isso e não muda nada | Programa que recebia conexões sem regra para de recebê-las | Windows, macOS |
+| Desligar o logon automático | Desliga e **apaga a senha gravada em texto** no Registro | O computador passa a pedir o login; troque a senha da conta | Windows, macOS |
+| Desligar a conta convidado | Desativa a conta, achada pelo RID 501 (o nome muda com o idioma) | | Windows, macOS |
+| Exigir login na Área de Trabalho Remota | Liga o NLA; se uma GPO o dispensa, diz isso | Cliente muito antigo não conecta | Windows |
+| Remover o SMBv1 | Desliga o servidor e remove o recurso | Termina no reinício. Impressora ou servidor antigo só com SMBv1 para de funcionar com o computador | Windows |
+| Parar de guardar a senha na memória | `UseLogonCredential` = 0 no WDigest | Vale no próximo logon | Windows |
+| Ligar o Controle de Conta de Usuário | `EnableLUA` = 1 | Vale depois de reiniciar | Windows |
+
+Não há botão, de propósito, para: tirar administrador (pode ser a única conta de quem usa), cifrar
+o disco (exige guardar a chave de recuperação antes) e ligar o firewall no Linux (pode cortar o
+SSH que administra a máquina). Nestes, a aba diz o que fazer.
+
 ## Por que é seguro
 
 - **Catálogo fechado.** O job `correcao` leva só o nome da correção. O agente recusa o que não
   está na lista dele; não há campo para comando, caminho, serviço ou parâmetro. Quem controlasse
-  o servidor não ganharia por aqui nada além destas seis ações.
+  o servidor não ganharia por aqui nada além destas ações.
 - **Confere o efeito.** O agente só diz que deu certo com o serviço de pé e a fila vazia. Se um
   serviço não para (o Windows Update instalando, por exemplo), nada muda e o que tinha parado
   volta.
@@ -25,7 +44,8 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
   horas depois.
 - **Quem pode:** o admin. No robô, com confirmação e o código do autenticador. Na trilha,
   `correcao.pedir`.
-- O agente anuncia `correcao-rapida-v1`; ao anterior, o servidor não manda.
+- O agente anuncia `correcao-rapida-v1` (e `correcao-seguranca-v1` para as de segurança); ao
+  anterior, o servidor não manda e o botão não aparece.
 
 O que não está no catálogo continua em Automação › Scripts (com o pacote conferido) ou no
 [terminal](terminal.md).
@@ -34,6 +54,6 @@ O que não está no catálogo continua em Automação › Scripts (com o pacote 
 
 A lógica (a ordem, o que fazer quando algo não para ou não volta) tem teste em qualquer sistema,
 com serviços de mentira. No CI, o Windows Server roda de verdade as de DNS, serviços, impressão
-e Windows Update (`PATCHD_TEST_CORRECOES=1`, que não deve ser usado numa máquina de trabalho).
+e Windows Update, e as de segurança (menos a remoção do SMBv1) (`PATCHD_TEST_CORRECOES=1`, que não deve ser usado numa máquina de trabalho).
 Não foram testadas de verdade: relógio e política de grupo (pedem domínio), Linux e macOS como
 root.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/export"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -548,6 +549,9 @@ type postureTab struct {
 	Events   []postureEventRow
 	Summary  string
 	Level    posture.Level
+	Fixes    quickFixView
+	FixOf    map[string]jobs.QuickFix // pela conferência que a correção fecha
+	Refresh  bool
 }
 
 // postureTabView monta a aba Segurança da máquina.
@@ -556,6 +560,19 @@ func (a *api) postureTabView(ctx context.Context, id string, admin bool) (postur
 	p, ok, err := a.store.Posture(ctx, id)
 	if err != nil || !ok {
 		return v, err
+	}
+	js, err := a.store.Jobs(ctx, id, openJobsScan)
+	if err != nil {
+		return v, err
+	}
+	if v.Fixes, v.Refresh, err = a.quickFixView(ctx, id, admin, true, js); err != nil {
+		return v, err
+	}
+	v.FixOf = map[string]jobs.QuickFix{}
+	if v.Fixes.Waiting == "" {
+		for _, q := range v.Fixes.List {
+			v.FixOf[q.Check] = q
+		}
 	}
 	inv, _, err := a.store.LatestInventory(ctx, id)
 	if err != nil {
@@ -719,7 +736,9 @@ func init() {
 <div class="card" id="seguranca"><div class="card-cab"><h2>Segurança do dispositivo</h2>{{if .Has}}<span class="muted">conferida {{.Seen}}</span>{{end}}</div>
 {{if .Has}}<p class="diag-topo"><span class="diag-resumo nivel-{{if eq .Level "grave"}}erro{{else}}{{.Level}}{{end}}">{{.Summary}}</span></p>{{if .Stale}}<p class="aviso atencao">A máquina não confirma estes dados há mais de 7 dias.</p>{{end}}
 {{else}}<p class="muted">O agente desta máquina ainda não informa a segurança. Atualize o agente; os dados chegam no primeiro check-in.</p>{{end}}</div>
-{{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span></li>{{end}}</ul></div>{{end}}
+{{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
+{{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
+{{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
 {{if .Good}}<div class="card"><div class="card-cab"><h2>Em ordem</h2></div><ul class="achados bons">{{range .Good}}<li class="ok"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{if .Unknown}}<div class="card"><div class="card-cab"><h2>Sem informação</h2><span class="muted">não quer dizer que esteja em ordem</span></div><ul class="achados bons">{{range .Unknown}}<li class="sem_dado"><b>{{.Check.Label}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{range .Tables}}<div class="card"><div class="card-cab"><h2>{{.Title}}</h2>{{if .Note}}<span class="muted">{{.Note}}</span>{{end}}</div><div class="tabela"><table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
