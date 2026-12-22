@@ -225,10 +225,10 @@ func (a *api) telegramChannelTestAction(w http.ResponseWriter, r *http.Request, 
 	}
 	switch {
 	case c == nil:
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-robo"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-robo"), http.StatusSeeOther)
 		return
 	case chat == "":
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-canal"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-canal"), http.StatusSeeOther)
 		return
 	}
 	_, err := c.SendMessage(r.Context(), chat, telegram.Fmt("🔔 <b>patchd: mensagem de teste</b>\n\nPedida por %s no painel em %s. Se chegou, os avisos e o resumo das pendências chegam a este canal.",
@@ -237,8 +237,8 @@ func (a *api) telegramChannelTestAction(w http.ResponseWriter, r *http.Request, 
 	a.audit(r, s, "telegram.canal_teste", chat, map[bool]string{true: "publicada", false: "recusada"}[err == nil])
 	if err != nil {
 		a.logger.Warn("Telegram: o canal recusou a mensagem de teste", "error", err, "canal", chat)
-		http.Redirect(w, r, telegramBack("telegram-erro=canal-falhou"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=canal-falhou"), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, telegramBack("telegram=canal-ok"), http.StatusSeeOther)
+	http.Redirect(w, r, telegramBack(s, "telegram=canal-ok"), http.StatusSeeOther)
 }

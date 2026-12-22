@@ -301,6 +301,7 @@ type Store interface {
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
 	SetTelegramTOTP(ctx context.Context, source, username string, sealed []byte, step int64, now time.Time) error
+	SetTelegramRole(ctx context.Context, source, username, role string) error
 	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
 	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (store.TelegramLink, error)
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
@@ -694,12 +695,13 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao", a.sameOrigin(a.adminAction(a.setFleetPasswordAction)))            // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/bios/senha-padrao/remover", a.sameOrigin(a.adminAction(a.deleteFleetPasswordAction))) // docs/bios-senha.md, seção 10
 	mux.Handle("POST /painel/configuracao/notificacoes/teste", a.sameOrigin(a.adminAction(a.notifyTestAction)))
-	mux.Handle("POST /painel/configuracao/telegram/autenticador/novo", a.sameOrigin(a.adminAction(a.telegramTOTPNewAction))) // docs/telegram.md
-	mux.Handle("POST /painel/configuracao/telegram/autenticador", a.sameOrigin(a.adminAction(a.telegramTOTPAction)))         // idem
-	mux.Handle("POST /painel/configuracao/telegram/codigo", a.sameOrigin(a.adminAction(a.telegramCodeAction)))               // idem
-	mux.Handle("POST /painel/configuracao/telegram/canal-teste", a.sameOrigin(a.adminAction(a.telegramChannelTestAction)))   // idem
-	mux.Handle("POST /painel/configuracao/telegram/desvincular", a.sameOrigin(a.adminAction(a.telegramUnlinkAction)))        // idem
-	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction)))           // Aula 17.1
+	mux.Handle("GET /painel/telegram", a.panelPage(a.myTelegramPage))                                                      // o vínculo de quem não vê a Configuração
+	mux.Handle("POST /painel/telegram/autenticador/novo", a.sameOrigin(a.supportAction(a.telegramTOTPNewAction)))          // docs/telegram.md
+	mux.Handle("POST /painel/telegram/autenticador", a.sameOrigin(a.supportAction(a.telegramTOTPAction)))                  // idem
+	mux.Handle("POST /painel/telegram/codigo", a.sameOrigin(a.supportAction(a.telegramCodeAction)))                        // idem
+	mux.Handle("POST /painel/configuracao/telegram/canal-teste", a.sameOrigin(a.adminAction(a.telegramChannelTestAction))) // idem
+	mux.Handle("POST /painel/telegram/desvincular", a.sameOrigin(a.supportAction(a.telegramUnlinkAction)))                 // idem
+	mux.Handle("POST /painel/configuracao/autoatendimento", a.sameOrigin(a.adminAction(a.selfServiceOfferAction)))         // Aula 17.1
 	mux.Handle("POST /painel/configuracao/acesso/testar-ad", a.sameOrigin(a.adminAction(a.testADAction)))
 	mux.Handle("POST /painel/configuracao/acesso/testar-oidc", a.sameOrigin(a.adminAction(a.testOIDCAction)))
 	mux.Handle("POST /painel/configuracao/acesso/usuarios", a.sameOrigin(a.adminAction(a.createLocalUserAction)))
