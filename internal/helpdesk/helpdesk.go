@@ -60,6 +60,8 @@ const (
 	Opened    = "aberto"
 	Cancel    = "cancelado"
 	Diagnosis = "diagnostico"
+	Answer    = "pessoa"       // quem pediu respondeu
+	Unsolved  = "nao-resolveu" // o pedido encerrado voltou: a pessoa diz que não resolveu
 )
 
 // Actions: as ações da TI, com o que a tela diz e se o texto é obrigatório.
@@ -86,6 +88,10 @@ func Past(kind string) string {
 		return "encerrou: já resolveu"
 	case Diagnosis:
 		return "diagnóstico automático"
+	case Answer:
+		return "respondeu"
+	case Unsolved:
+		return "disse que não resolveu"
 	}
 	for _, a := range Actions {
 		if a.ID == kind {
@@ -191,6 +197,53 @@ func CancelByUser(t Ticket, now time.Time) (Ticket, Event, error) {
 	now = now.UTC()
 	t.State, t.ClosedAt, t.ClosedBy, t.UpdatedAt = protocol.HelpCancelled, &now, t.Account, now
 	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: Cancel, Public: true}, nil
+}
+
+// FromUser: a linha do histórico é de quem pediu.
+func FromUser(kind string) bool {
+	return kind == Opened || kind == Cancel || kind == Answer || kind == Unsolved
+}
+
+// UserCanAnswer: quem pediu ainda pode escrever: o pedido está aberto, ou encerrou há pouco.
+func UserCanAnswer(t Ticket, now time.Time) bool {
+	return protocol.HelpOpen(t.State) || t.ClosedAt != nil && now.Sub(*t.ClosedAt) < protocol.HelpReopenDays*24*time.Hour
+}
+
+// AnswerByUser: a mensagem de quem pediu. No pedido encerrado, é "não resolveu": ele volta para
+// quem estava com ele (sem ninguém, para a fila).
+func AnswerByUser(t Ticket, text string, now time.Time) (Ticket, Event, error) {
+	text = protocol.CleanText(text)
+	if err := protocol.CheckSuggestionText(text, protocol.MinHelpAnswer, protocol.MaxHelpText, true); err != nil {
+		return t, Event{}, fmt.Errorf("a resposta: %w", err)
+	}
+	if !UserCanAnswer(t, now) {
+		return t, Event{}, fmt.Errorf("este pedido foi encerrado há mais de %d dias: abra um novo", protocol.HelpReopenDays)
+	}
+	now = now.UTC()
+	kind := Answer
+	if !protocol.HelpOpen(t.State) {
+		kind, t.State = Unsolved, protocol.HelpAttending
+		if t.Assigned == "" {
+			t.State = protocol.HelpNew
+		}
+		t.ClosedAt, t.ClosedBy = nil, ""
+	}
+	t.UpdatedAt = now
+	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: kind, Text: text, Public: true}, nil
+}
+
+// Answered: a última mensagem é de quem pediu, e a TI ainda não respondeu (evs em ordem, de um
+// pedido só).
+func Answered(evs []Event) bool {
+	for i := len(evs) - 1; i >= 0; i-- {
+		switch e := evs[i]; {
+		case e.Kind == Answer || e.Kind == Unsolved:
+			return true
+		case e.Public:
+			return false
+		}
+	}
+	return false
 }
 
 // StateLabel: o estado para a tela.

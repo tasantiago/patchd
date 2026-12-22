@@ -82,11 +82,23 @@ func (p *Postgres) HelpEvents(ctx context.Context, ids []int64) ([]helpdesk.Even
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (e helpdesk.Event, err error) {
-		err = r.Scan(&e.ID, &e.TicketID, &e.At, &e.By, &e.Kind, &e.Text, &e.Public)
-		e.At = e.At.UTC()
-		return e, err
-	})
+	return pgx.CollectRows(rows, scanHelpEvent)
+}
+
+// HelpEventsOf: as linhas desses tipos desde since, em ordem, dos pedidos que existem.
+func (p *Postgres) HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT id, ticket_id, at, by_name, kind, body, public FROM help_events WHERE kind = ANY($1) AND at >= $2 ORDER BY id LIMIT $3`, kinds, since, limitOr(limit, 200))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanHelpEvent)
+}
+
+func scanHelpEvent(r pgx.CollectableRow) (e helpdesk.Event, err error) {
+	err = r.Scan(&e.ID, &e.TicketID, &e.At, &e.By, &e.Kind, &e.Text, &e.Public)
+	e.At = e.At.UTC()
+	return e, err
 }
 
 // HelpTickets: os pedidos do filtro, do mais novo para o mais antigo.
@@ -164,6 +176,18 @@ func (m *Memory) HelpEvents(_ context.Context, ids []int64) ([]helpdesk.Event, e
 	out := []helpdesk.Event{}
 	for _, e := range m.help.events {
 		if slices.Contains(ids, e.TicketID) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) HelpEventsOf(_ context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []helpdesk.Event{}
+	for _, e := range m.help.events {
+		if len(out) < limitOr(limit, 200) && slices.Contains(kinds, e.Kind) && !e.At.Before(since) {
 			out = append(out, e)
 		}
 	}

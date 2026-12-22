@@ -192,12 +192,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.suggest(w, r)
-		case (sub == "ajuda" || sub == "ajuda-encerrar") && r.Method == http.MethodPost:
+		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
 				return
 			}
-			a.help(w, r, sub == "ajuda-encerrar")
+			a.help(w, r, sub)
 		case (sub == "atualizar-tudo" || sub == "cancelar-fila") && r.Method == http.MethodPost: // Aula 19.1b
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -1267,6 +1267,9 @@ section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
+.lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
+.lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}
+.responder{margin:.5rem 0}.responder summary{cursor:pointer;font-weight:600;font-size:.9rem}.responder form{margin:.4rem 0 0}.responder textarea{display:block;width:100%;max-width:36rem;margin:0 0 .5rem;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;font:inherit}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 `
 

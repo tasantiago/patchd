@@ -44,6 +44,7 @@ const (
 	OpSuggest               = "suggest"    // sugerir à TI um programa que não está na loja
 	OpHelp                  = "help"       // pedir ajuda à TI
 	OpHelpClose             = "help_close" // "já resolveu"
+	OpHelpReply             = "help_reply" // a resposta de quem pediu, ou "não resolveu"
 )
 
 // Códigos de erro do canal (Response.Code).
@@ -223,6 +224,7 @@ type SuggestBackend interface {
 type HelpBackend interface {
 	SelfServiceHelp(ctx context.Context, h protocol.SelfServiceHelp) (protocol.SelfServiceResponse, error)
 	SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error)
+	SelfServiceHelpReply(ctx context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error)
 }
 
 // LogoBackend (Aula 19.1b): o servidor que entrega o logotipo do painel. Opcional: um
@@ -487,7 +489,7 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		s.Logger.Info("autoatendimento: sugestão", "account", id.Account, "status", res.Status, "sugestao", res.SuggestionID)
 		return Response{OK: true, Account: id.Account, Result: &res}
-	case OpHelp, OpHelpClose:
+	case OpHelp, OpHelpClose, OpHelpReply:
 		return s.help(ctx, id, u, req)
 	default:
 		return fail(CodeInvalid, fmt.Sprintf("operação desconhecida %q", req.Op))
