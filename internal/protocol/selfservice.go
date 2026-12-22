@@ -137,6 +137,8 @@ type SelfServiceCatalog struct {
 	Notices []SelfServiceNotice `json:"notices,omitempty"`
 	// MyComputer: a aba "Meu computador" (MyComputerOn ou MyComputerBalloon). Servidores anteriores não mandam.
 	MyComputer string `json:"my_computer,omitempty"`
+	// Dark: a Central segue o modo escuro do sistema (PATCHD_MODO_ESCURO). Servidores anteriores não mandam.
+	Dark bool `json:"dark,omitempty"`
 	// Previous: o computador que a pessoa usava antes, com o que falta neste (docs/computador-novo.md).
 	// Servidores anteriores não mandam.
 	Previous *SelfServicePrevious `json:"previous,omitempty"`

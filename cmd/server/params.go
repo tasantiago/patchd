@@ -83,6 +83,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return t, nil
 			}},
+		{Key: api.DarkKey, Group: "Aparência", Label: "Modo escuro", Kind: settings.Select, Options: darkChoices, Default: "0",
+			Help:   "Ligado: o painel e a Central ficam escuros para quem usa o Windows, o Mac ou o Linux no modo escuro; para os outros, nada muda. Cada pessoa escolhe no próprio sistema. docs/interface-painel.md.",
+			Effect: "no painel, na próxima página; na Central, na próxima vez que abrir (agentes desta versão em diante)", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v != "0" && v != "1" {
+					return "", errors.New("use 0 (sempre claro) ou 1 (segue o sistema de cada pessoa)")
+				}
+				return v, nil
+			}, Show: showChoice(darkChoices)},
 		// Aula 20.10: o nome da Central de software, que o agente grava na cópia dela (o título
 		// dos avisos do Windows vem da descrição do executável).
 		{Key: "PATCHD_APP_NAME", Group: "Aparência", Label: "Nome da Central de software", Default: protocol.DefaultAppName,
@@ -614,6 +623,8 @@ func selfFixChoices() []settings.Option {
 
 var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: protocol.MyComputerOn, Label: "ligado, sem avisos no ícone"},
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
+
+var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value: "1", Label: "segue o sistema de cada pessoa"}}
 
 var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
 

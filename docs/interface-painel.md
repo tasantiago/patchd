@@ -55,11 +55,24 @@ As alterações são exclusivas do painel do servidor: não mudam a Central de
 software, o agente, o protocolo, os dados ou as permissões. Para disponibilizá-las,
 atualize a imagem do servidor; não é necessária uma nova versão do agente.
 
+## Modo escuro
+
+Em Configuração › Parâmetros › Aparência, **Modo escuro** (`PATCHD_MODO_ESCURO`): *sempre claro*, que é o
+padrão, ou *segue o sistema de cada pessoa*. Ligado, o painel e a Central ficam escuros para quem usa o Windows,
+o Mac ou o Linux no modo escuro. Para os outros, nada muda. Não há botão na página: a escolha é a do sistema.
+
+Não existe uma segunda folha de estilo para manter. O servidor gera o escuro a partir do próprio CSS
+(`internal/ui/dark.go`): fundo claro vira escuro, texto escuro vira claro, e o menu, os botões e os gráficos
+ficam como são. Uma tela nova já nasce com os dois modos. Os testes `TestEscuroLegivel` (painel) e
+`TestCentralNoEscuro` recusam uma regra em que o texto e o fundo tenham menos contraste que 4,5 para 1.
+
+O QR code continua preto no branco, para a câmera ler. O logotipo enviado aparece como é.
+
 ## Homologação visual
 
 Conferir com dados de homologação e com listas vazias: Início, Parque,
 Inventário, Patch, Jobs, Campanhas, Shield (todas as abas), Configuração e
 Localizações. Conferir desktop, janela estreita, zoom a 200%, teclado,
-abas ativas, formulários longos, mensagens de erro e estados desabilitados.
+abas ativas, os dois modos (claro e escuro), formulários longos, mensagens de erro e estados desabilitados.
 Não confundir pontuação de segurança com posição de ranking. Nenhum dado
 simulado deve ser inserido em produção.

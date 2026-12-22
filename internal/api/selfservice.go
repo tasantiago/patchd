@@ -52,6 +52,7 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 		a.logger.Warn("avisos da TI: não deu para ler", "machine_id", id, "error", err)
 	}
 	cat.MyComputer = a.myComputerMode()
+	cat.Dark = a.darkOn()
 	if cat.Guides, err = a.store.HelpGuideCount(r.Context()); err != nil {
 		a.logger.Warn("guias: não deu para ler", "machine_id", id, "error", err)
 	}

@@ -186,6 +186,9 @@ func (a *App) Handler() http.Handler {
 		case sub == "estilo.css" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 			_, _ = io.WriteString(w, pageCSS)
+		case sub == "escuro.css" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			_, _ = io.WriteString(w, darkCSS())
 		case sub == "pedir" && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -397,6 +400,7 @@ type pageData struct {
 	Help    *helpPage
 	// Mine: a aba Meu computador (mycomputer.go).
 	Mine *minePage
+	Dark bool // o modo escuro ligado no servidor
 	// Previous: o computador anterior, com os itens da loja que ele tinha (docs/computador-novo.md).
 	Previous *previousView
 	// Guides: a aba Como fazer (guides.go).
@@ -527,6 +531,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			_, _, d.Initials = splitAccount(n) // as iniciais do nome, não da matrícula
 		}
 		d.Brand = resp.Catalog.Brand
+		d.Dark = resp.Catalog.Dark
 		d.Notices = a.noticeViews(resp.Catalog.Notices)
 		if n := resp.Catalog.AppName; n != "" && protocol.CheckAppName(n) == nil {
 			d.Title = n // Aula 20.10
@@ -1167,7 +1172,7 @@ func (a *App) kickWatch() {
 
 var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if .TabLabel}}{{.TabLabel}} · {{end}}{{.Title}}</title><link rel="stylesheet" href="{{.Base}}estilo.css"></head><body>
+<title>{{if .TabLabel}}{{.TabLabel}} · {{end}}{{.Title}}</title><link rel="stylesheet" href="{{.Base}}estilo.css">{{if .Dark}}<link rel="stylesheet" href="{{.Base}}escuro.css" media="(prefers-color-scheme: dark)">{{end}}</head><body>
 <input type="checkbox" id="menu" class="menu-chk" aria-label="recolher ou abrir o menu lateral">
 <aside class="lado" aria-label="menu lateral">
 <a class="marca" href="{{.Base}}" title="{{.Title}}">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + ui.ShieldSVG + `</span>{{end}}<span class="rot">{{.Title}}{{if .Brand}}<small>{{.Brand}}</small>{{end}}</span></a>
@@ -1263,6 +1268,9 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
 var pageCSS = ui.LayoutCSS + css + shieldCSS
 
+// darkCSS: o modo escuro da Central, gerado do mesmo CSS.
+var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })
+
 // css: o que é da Central, por cima do layout do painel (ui.LayoutCSS, Aula 19.1b).
 const css = `
 body{font-size:15px}
@@ -1274,7 +1282,7 @@ a.btn-atualizar{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem 
 text-decoration:none;font-size:.8rem;background:#fff;white-space:nowrap}a.btn-atualizar:hover{background:#f1f3f7}a.btn-atualizar .ic{width:14px;height:14px}
 .selos{align-items:center}
 @media (max-width:960px){.selos{display:flex}.consulta,.selos .selo{display:none}}
-.lado .cont.alerta{background:var(--laranja)}
+.lado .cont.alerta{background:#b45309}
 .cab{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:0 0 .75rem}.cab h1{margin:0}
 .fila{display:flex;align-items:center;gap:.7rem;padding:.65rem .85rem;border:1px solid #c3dbf5;background:#eef5fd;color:#0b3f73;border-radius:var(--raio);margin:0 0 .75rem}
 a.btn-ir{flex:none;padding:.45rem 1rem;border:1px solid var(--azul);border-radius:6px;color:var(--azul);background:#fff;text-decoration:none;white-space:nowrap}a.btn-ir:hover{background:#eef5fd}
