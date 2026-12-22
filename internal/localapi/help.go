@@ -21,7 +21,12 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 	reply := protocol.SelfServiceHelpReply{SelfServiceUser: u, ID: req.ID, Text: req.Detail}
 	reply.Clean()
 	fix := protocol.SelfServiceHelpFix{SelfServiceUser: u, Fix: req.Name}
+	photo := protocol.SelfServiceHelpPhoto{SelfServiceUser: u, ID: req.ID, JPEG: req.JPEG}
 	switch req.Op {
+	case OpHelpPhoto:
+		if err := photo.Check(); err != nil {
+			return fail(CodeInvalid, err.Error())
+		}
 	case OpHelpFix:
 		if err := fix.Check(); err != nil {
 			return fail(CodeInvalid, err.Error())
@@ -50,6 +55,8 @@ func (s *Server) help(ctx context.Context, id Identity, u protocol.SelfServiceUs
 		res, err = backend.SelfServiceHelp(ctx, h)
 	case OpHelpReply:
 		res, err = backend.SelfServiceHelpReply(ctx, reply)
+	case OpHelpPhoto:
+		res, err = backend.SelfServiceHelpPhoto(ctx, photo)
 	case OpHelpFix:
 		res, err = backend.SelfServiceHelpFix(ctx, fix)
 	default:

@@ -46,3 +46,16 @@ func TestArgumentosDoAuxiliar(t *testing.T) {
 		t.Fatalf("%q", a)
 	}
 }
+
+// A foto do pedido de ajuda, no Windows do CI: o monitor do mouse, do tamanho que o sistema diz. Sem
+// área de trabalho (um serviço), o erro volta em palavras, sem travar.
+func TestCaptureMonitor(t *testing.T) {
+	img, err := CaptureMonitor()
+	if err != nil {
+		t.Skipf("esta sessão não tem tela: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() < 320 || b.Dy() < 200 {
+		t.Errorf("captura de %v", b)
+	}
+	t.Logf("captura de %v", img.Bounds())
+}

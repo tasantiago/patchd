@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"image"
 	"io"
 	"net"
 	"net/http"
@@ -64,12 +65,16 @@ type App struct {
 	Loc   *time.Location // fuso das datas da página; nil: o do computador
 	// Version é a versão do agente, no selo da barra superior (Aula 19.1b); vazio: sem selo.
 	Version string
+	// Capture fotografa a tela desta sessão, para o pedido de ajuda. nil: só o arquivo de imagem.
+	Capture func() (image.Image, error)
 
-	mu        sync.Mutex
-	flash     *flash
-	helpDraft *helpDraft    // o pedido de ajuda não aceito (help.go)
-	fixCheck  time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
-	draft     *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
+	mu         sync.Mutex
+	flash      *flash
+	photo      *helpPhoto    // a foto da tela que a pessoa ainda não mandou (photo.go)
+	helpDraft  *helpDraft    // o pedido de ajuda não aceito (help.go)
+	fixCheck   time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
+	photoDelay time.Duration // zero: photoDelay; os testes encurtam
+	draft      *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
 	// Fila do "Atualizar tudo" (Aula 19.1b, queue.go).
 	life         context.Context // o do Serve: a fila para quando a Central fecha
 	queue        []string
@@ -193,6 +198,14 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.suggest(w, r)
+		case sub == "foto.jpg" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+			a.photoFile(w, r)
+		case sub == "ajuda-foto" && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.helpPhoto(w, r)
 		case (sub == "ajuda" || sub == "ajuda-encerrar" || sub == "ajuda-responder" || sub == "ajuda-corrigir") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -561,6 +574,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Support = []tab{{ID: tabHelp, Label: "Pedir ajuda", Alert: helpAlert(hs)}}
 			if d.Tab == tabHelp {
 				d.Help = a.helpView(hs, hdraft)
+				d.Help.Photo = a.photoView(hs)
 			}
 		}
 		if rb := resp.Catalog.Reboot; rb != nil {
@@ -649,6 +663,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	if refresh && d.Tab != tabHelp { // recarregar apagaria o que a pessoa está escrevendo
 		h.Set("Refresh", "15") // a página acompanha a instalação sozinha (sem JavaScript)
+	}
+	if d.Tab == tabHelp && d.Help != nil && d.Help.Photo != nil && d.Help.Photo.Wait > 0 {
+		h.Set("Refresh", strconv.Itoa(d.Help.Photo.Wait)) // a foto está para sair: a página volta com ela
 	}
 	_ = pageTmpl.Execute(w, d)
 }
@@ -1294,6 +1311,7 @@ section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 .lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
 .lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}
+.responder .nota{margin:0 0 .5rem}.foto-pronta img{display:block;max-width:100%;height:auto;border:1px solid var(--borda);border-radius:6px;margin:.6rem 0}.foto-acoes{display:flex;flex-wrap:wrap;gap:.5rem}.responder input[type=file]{display:block;margin:.4rem 0;max-width:100%}
 .responder{margin:.5rem 0}.responder summary{cursor:pointer;font-weight:600;font-size:.9rem}.responder form{margin:.4rem 0 0}.responder textarea{display:block;width:100%;max-width:36rem;margin:0 0 .5rem;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;font:inherit}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 `

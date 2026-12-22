@@ -77,6 +77,7 @@ var DefaultCanned = []Canned{
 	{-2, "Tente de novo", "Olá, {nome}. Fizemos um ajuste no seu computador. Pode tentar de novo e me dizer aqui se deu certo?"},
 	{-3, "Precisa reiniciar", "Olá, {nome}. Para concluir, o computador precisa reiniciar. Salve o que estiver aberto e reinicie quando puder."},
 	{-4, "Preciso de mais detalhes", "Olá, {nome}. Para ajudar, preciso saber: desde quando acontece, e qual é o texto da mensagem que aparece?"},
+	{-6, "Mande a tela", "Olá, {nome}. Pode me mostrar a mensagem? Aqui na Central, no seu pedido, abra “Mostrar a tela à TI”. Você confere a foto antes de mandar."},
 	{-5, "Vamos até aí", "Olá, {nome}. Este caso precisa de alguém no local. Vamos até a sua mesa; qual é o melhor horário?"},
 }
 

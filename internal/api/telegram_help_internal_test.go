@@ -87,6 +87,14 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 	if s := passa(); s != "" {
 		t.Errorf("repetiu: %s", s)
 	}
+	x, _, _, _ := st.HelpTicket(ctx, um)
+	n, ev, err := helpdesk.PhotoByUser(x, 0, agora)
+	if err != nil || st.SaveHelpPhoto(ctx, n, ev, helpdesk.Screenshot{W: 1, H: 1, JPEG: []byte{1}}) != nil {
+		t.Fatal(err)
+	}
+	if s := passa(); !strings.HasPrefix(s, "777|🖼 <b>A pessoa mandou uma foto da tela</b>") || !strings.Contains(s, "Veja no painel") {
+		t.Errorf("a foto: %s", s)
+	}
 	pessoa(dois, "ainda não")
 	if s := passa(); !strings.HasPrefix(s, "@canal_da_ti|💬") || !strings.Contains(s, "com caio") {
 		t.Errorf("sem Telegram, no canal: %s", s)

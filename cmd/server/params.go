@@ -439,6 +439,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return strings.Join(names, ", ")
 			}},
+		{Key: api.HelpPhotoKey, Group: "Atendimento", Label: "Foto da tela no pedido de ajuda", Kind: settings.Select, Options: helpPhotoChoices,
+			Default: "1", Help: "Ligada: num pedido aberto, a pessoa pode mandar até 3 fotos da tela dela. No Windows, a Central fotografa depois de 8 segundos; em qualquer sistema, dá para escolher um arquivo de imagem. A pessoa sempre vê a foto antes de mandar. Só quem atende (e o admin) abre, a primeira abertura de cada um fica na auditoria, e a foto é apagada 30 dias depois de o pedido encerrar. Não vai para o Telegram. docs/pedir-ajuda.md.",
+			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v != "0" && v != "1" {
+					return "", errors.New("use 0 (desligada) ou 1 (ligada)")
+				}
+				return v, nil
+			}, Show: showChoice(helpPhotoChoices)},
 		{Key: api.HelpNoteKey, Group: "Atendimento", Label: "Aviso na aba Ajuda", Kind: settings.Text,
 			Help:   "Um texto curto que a aba Ajuda mostra sempre: o horário de atendimento, o ramal para urgência. Até 300 caracteres. Vazio: nada.",
 			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
@@ -607,6 +616,8 @@ var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Val
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
 
 var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
+
+var helpPhotoChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada, com a pessoa conferindo antes"}}
 
 var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {Value: api.HelpOn, Label: "ligado, com o diagnóstico automático do computador"},
 	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}

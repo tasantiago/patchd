@@ -352,4 +352,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E40 | Tentativas de senha: 20 senhas erradas ou mais do mesmo lugar em 24 h viram conferência de segurança e aviso, com a origem (ataque, ou a senha velha que trava a conta) (docs/seguranca-dispositivos.md) | **feito** |
 | E41 | Meu computador: na Central, a pessoa vê antes o que vai atrapalhar o trabalho (senha, certificado digital, disco, relógio, bateria), sem termos técnicos; avisos no ícone, opcionais (docs/meu-computador.md) | **feito** |
 | E42 | Não atrapalhar: a instalação e o reinício de uma campanha esperam a reunião (microfone ou câmera em uso) ou a apresentação acabar, com limite de 4 horas; desligado por padrão (docs/nao-atrapalhar.md) | **feito** |
+| E43 | Foto da tela no pedido de ajuda: a pessoa fotografa (ou escolhe uma imagem), confere e manda; só quem atende abre, com registro, e a foto some 30 dias depois (docs/pedir-ajuda.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

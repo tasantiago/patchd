@@ -14,6 +14,7 @@ Vem **desligado**. Em Configuração › Parâmetros › Atendimento:
 - **Aviso na aba Ajuda** (`PATCHD_AJUDA_AVISO`): um texto curto que a aba mostra sempre, como o
   horário de atendimento e o ramal para urgência.
 
+- **Foto da tela no pedido de ajuda** (`PATCHD_AJUDA_FOTO`): ligada. Veja *Mostrar a tela*, abaixo.
 - **Correções que a pessoa pode pedir** (`PATCHD_AJUDA_CORRECOES`): nenhuma, até você marcar. Veja
   *Tente resolver agora*, abaixo.
 
@@ -45,6 +46,29 @@ que fazer em seguida ("Mande imprimir de novo"). Não resolveu? O formulário es
 - **Números do atendimento** diz quantas vezes as pessoas tentaram sozinhas e em quantas não precisaram abrir
   pedido nas 24 horas seguintes. Na trilha: `ajuda.corrigir`.
 - Pelo terminal: `patchd-agent selfservice help-fix` mostra o que está liberado, e `-fix impressao` pede.
+
+## Mostrar a tela
+
+*"Apareceu um erro."* Qual? Num pedido aberto, a pessoa abre **Mostrar a tela à TI** e manda até 3 fotos:
+
+- **No Windows:** clica em **Fotografar a tela em 8 segundos** e abre a janela com o problema. A foto é do
+  monitor em que estiver o mouse.
+- **Em qualquer sistema:** escolhe uma imagem do computador (PNG ou JPEG, até 20 MB).
+
+Nos dois casos ela vê a foto e decide: **Mandar à TI**, **Tirar outra** ou **Não mandar**. Até ali, a imagem
+está só na memória da Central, por no máximo 10 minutos.
+
+Quem atende vê as fotos no topo do pedido. A resposta pronta *Mande a tela* pede uma. O canal e o robô do
+Telegram dizem que chegou uma foto; a imagem não vai para lá.
+
+Sobre a imagem:
+
+- Só o perfil atendimento e o admin abrem. O perfil leitura vê quantas há, e não a imagem. A primeira vez que
+  cada um abre uma foto fica na trilha (`ajuda.foto`).
+- O servidor não guarda o arquivo recebido: abre a imagem e grava outra, sem nada escondido.
+- Some **30 dias** depois de o pedido encerrar, com qualquer prazo de retenção.
+- O agente nunca fotografa sozinho, e a TI não consegue pedir a foto por conta própria. Para ver a tela ao vivo,
+  use a [tela remota](tela-remota.md), com o aceite da pessoa.
 
 ## O caminho de um pedido
 
@@ -103,7 +127,7 @@ patchd-agent selfservice notices                                         # os av
   mais vezes. **Usar este texto** põe a solução na caixa. Quanto melhor o texto de quem resolve, mais
   ele ajuda o próximo; "ok" e "feito" não contam. No robô, as duas primeiras vêm no pedido.
 - **Respostas prontas:** um toque põe o texto na caixa, com o primeiro nome da pessoa no lugar de
-  `{nome}`, para ajustar antes de mandar. O patchd vem com cinco; em **editar**, o admin grava as da
+  `{nome}`, para ajustar antes de mandar. O patchd vem com seis; em **editar**, o admin grava as da
   equipe, e aí ficam só elas. Na trilha: `ajuda.resposta_pronta`.
 - **Algo suspeito** (golpe, vírus): a pessoa recebe na hora o que não fazer (não clicar, não digitar a
   senha, não desligar), o pedido vai para a frente da fila e o canal toca mesmo no horário de silêncio.
@@ -132,7 +156,7 @@ O que chega sozinho, uma vez cada:
 | O que houve | Para onde vai |
 |---|---|
 | Pedido novo | canal; mais de quatro de uma vez (uma pane) viram uma mensagem só, com quantos de cada assunto e os suspeitos na frente |
-| A pessoa respondeu, ou disse que não resolveu | conversa privada de quem atende; sem o Telegram dele vinculado, canal |
+| A pessoa respondeu, mandou uma foto da tela ou disse que não resolveu | conversa privada de quem atende; sem o Telegram dele vinculado, canal |
 | A pessoa encerrou (já resolveu) | conversa privada de quem atende |
 | Encaminhado ao N2, com o que já foi feito | canal; no e-mail, sem o texto |
 | Ninguém assumiu em uma hora | canal, um lembrete só por pedido |
@@ -152,12 +176,12 @@ com quem usa os computadores em nome da TI.
   local, 5 envios em 10 minutos, somando pedidos e mensagens.
 - A aba avisa para nunca escrever a senha. O texto do pedido fica no banco e no canal do
   Telegram (os primeiros 300 caracteres): quem está no canal lê.
-- Na trilha: `ajuda.pedir`, `ajuda.responder`, `ajuda.encerrar` e `ajuda.atender`.
+- Na trilha: `ajuda.pedir`, `ajuda.responder`, `ajuda.foto`, `ajuda.encerrar` e `ajuda.atender`.
 
 ## Limites
 
-- Não anexa arquivo nem foto da tela. Para ver a tela, use a [tela remota](tela-remota.md), com o
-  aceite da pessoa.
+- Só imagem: não anexa documento, planilha nem vídeo.
+- A foto da tela pede o agente e o servidor desta versão em diante.
 - A resposta da pessoa pede o agente e o servidor desta versão em diante; com um dos dois antigo, a
   Central mostra só a última resposta da TI, como antes.
 - Computador sem rede não manda pedido: o aviso da aba deve trazer o ramal.

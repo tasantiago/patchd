@@ -298,6 +298,13 @@ func (c *Client) SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceH
 	return out, err
 }
 
+// SelfServiceHelpPhoto manda a foto da tela num pedido de ajuda do usuário.
+func (c *Client) SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfServiceHelpPhoto) (protocol.SelfServiceResponse, error) {
+	var out protocol.SelfServiceResponse
+	_, err := c.post(ctx, protocol.SelfServiceHelpPhotoPath, h, &out)
+	return out, err
+}
+
 // SelfServiceNotices lê os avisos da TI que valem agora para esta máquina.
 func (c *Client) SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error) {
 	var out protocol.SelfServiceNotices

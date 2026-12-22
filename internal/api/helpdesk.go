@@ -100,6 +100,7 @@ func (a *api) helpCatalog(ctx context.Context, machineID, account string) (*prot
 			}
 			v.Talk = l[max(0, len(l)-most):]
 		}
+		v.CanPhoto = a.helpPhotoOn() && protocol.HelpOpen(t.State)
 		out.Tickets = append(out.Tickets, v)
 	}
 	return out, a.selfFixCatalog(ctx, machineID, account, out)
@@ -591,6 +592,7 @@ type helpTicketView struct {
 	Draft             string          // a resposta pronta escolhida
 	Outages           []outageView    // o lugar do computador está sem contato
 	Lessons           []helpLessonRow // como parecidos foram resolvidos
+	Photos            []helpPhotoRow  // as fotos da tela que a pessoa mandou
 }
 
 type helpActionView struct {
@@ -718,6 +720,10 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 	for _, e := range evs {
 		v.Events = append(v.Events, helpEventRow{When: a.stamp(e.At), By: e.By, What: helpdesk.Past(e.Kind), Text: e.Text, Public: e.Public,
 			User: helpdesk.FromUser(e.Kind)})
+	}
+	if v.Photos, err = a.helpPhotoRows(ctx, t.ID); err != nil {
+		a.internalError(w, r, "ler as fotos do pedido", err)
+		return
 	}
 	if v.Support {
 		for _, x := range helpdesk.Actions {
@@ -863,7 +869,8 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 <h1>Pedido nº {{.T.ID}} <span class="muted">· {{.T.Category}}</span></h1>
 <p><span class="job {{.T.Class}}">{{.T.StateLabel}}</span>{{if .T.N2}} <span class="nivel-pill atencao">N2</span>{{end}}{{if .T.Assigned}} <span class="muted">com {{.T.Assigned}}</span>{{end}} <span class="muted">· aberto {{.T.When}} ({{.T.Wait}}){{if .Closed}} · encerrado {{.Closed}}{{end}}</span></p>
 {{template "quedas" .Outages}}
-<div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p></div>
+<div class="card"><div class="card-cab"><h2>{{.T.Person}}</h2><span class="muted">{{.T.Account}}{{if .Contact}} · <b>{{.Contact}}</b>{{end}}</span></div><p class="help-texto">{{.Text}}</p>
+{{if .Photos}}{{if .Support}}<ul class="fotos">{{range .Photos}}<li><a href="{{.Href}}"><img src="{{.Href}}" width="{{.W}}" height="{{.H}}" alt="Foto da tela mandada {{.When}}" loading="lazy"></a><small class="muted">foto da tela · {{.When}}</small></li>{{end}}</ul>{{else}}<p class="muted">{{len .Photos}} foto(s) da tela, só para quem atende.</p>{{end}}{{end}}</div>
 {{if .Actions}}<div class="card" id="atender"><div class="card-cab"><h2>Atender</h2></div>
 <form method="post" action="/painel/atendimento/{{.T.ID}}/acao" class="formulario"><div class="campo"><label for="at-texto">Texto</label><textarea id="at-texto" name="texto" rows="3" maxlength="{{.MaxText}}" placeholder="a resposta à pessoa, a nota para a equipe ou o que foi feito"{{if .Draft}} autofocus{{end}}>{{.Draft}}</textarea><small class="muted">Responder e Resolver aparecem para a pessoa na Central; anotar e encaminhar, só para a TI.</small></div>
 <div class="acoes help-acoes">{{range .Actions}}<button type="submit" name="acao" value="{{.ID}}"{{if and (ne .ID "assumir") (ne .ID "resolver")}} class="sec"{{end}}>{{.Label}}</button>{{end}}</div></form>

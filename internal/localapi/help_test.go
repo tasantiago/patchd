@@ -1,7 +1,10 @@
 package localapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/agent"
@@ -17,6 +20,12 @@ type backendAjuda struct {
 	vezes    int
 	responde protocol.SelfServiceHelpReply
 	corrige  protocol.SelfServiceHelpFix
+	foto     protocol.SelfServiceHelpPhoto
+}
+
+func (b *backendAjuda) SelfServiceHelpPhoto(_ context.Context, h protocol.SelfServiceHelpPhoto) (protocol.SelfServiceResponse, error) {
+	b.foto, b.vezes = h, b.vezes+1
+	return b.res, b.err
 }
 
 func (b *backendAjuda) SelfServiceHelpFix(_ context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error) {
@@ -121,5 +130,30 @@ func TestServeAvisos(t *testing.T) {
 	b.err = &agent.RejectedError{Status: 500}
 	if r := s.Serve(ctx, id, Request{Op: OpNotices}); r.OK || r.Code == CodeOff {
 		t.Errorf("erro do servidor: %+v", r)
+	}
+}
+
+// A foto da tela passa inteira pelo canal, com a conta do token; o limite maior é só dela.
+func TestServeFoto(t *testing.T) {
+	b := &backendAjuda{backend: &backend{}, res: protocol.SelfServiceResponse{Status: protocol.SelfServiceHelpPhotoSent, HelpID: 3}}
+	s, _, _ := servidor(b)
+	id := Identity{Account: `EXEMPLO\ana`, SID: "S-1-5-21-1-2-3-1001"}
+	cheia := bytes.Repeat([]byte{0xff}, protocol.MaxHelpPhoto)
+	linha, _ := json.Marshal(Request{Op: OpHelpPhoto, ID: 3, JPEG: cheia})
+	req, err := readRequest(bytes.NewReader(append(linha, '\n')))
+	if err != nil || len(req.JPEG) != len(cheia) {
+		t.Fatalf("a maior foto não passa: %v", err)
+	}
+	if r := s.Serve(context.Background(), id, req); !r.OK || b.foto.ID != 3 || b.foto.Account != id.Account || len(b.foto.JPEG) != len(cheia) {
+		t.Errorf("%+v", r)
+	}
+	for _, ruim := range []Request{{Op: OpHelpPhoto, ID: 3}, {Op: OpHelpPhoto, JPEG: []byte{1}}, {Op: OpHelpPhoto, ID: 3, JPEG: append(cheia, 1)}} {
+		if r := s.Serve(context.Background(), id, ruim); r.OK || r.Code != CodeInvalid {
+			t.Errorf("%d bytes: %+v", len(ruim.JPEG), r)
+		}
+	}
+	linha, _ = json.Marshal(Request{Op: OpHelp, Detail: strings.Repeat("x", maxPlainRequest)})
+	if _, err := readRequest(bytes.NewReader(append(linha, '\n'))); err == nil {
+		t.Error("os outros pedidos continuam pequenos")
 	}
 }

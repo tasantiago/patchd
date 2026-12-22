@@ -21,6 +21,10 @@ type Retention struct {
 	Audit time.Duration
 }
 
+// PhotoRetention: a foto da tela de um pedido de ajuda sai este tanto depois de ele encerrar, com
+// qualquer prazo configurado: mostra o trabalho de alguém e já cumpriu o que tinha de cumprir.
+const PhotoRetention = 30 * 24 * time.Hour
+
 // PruneResult conta as linhas apagadas (ou que seriam, na simulação) por tabela.
 type PruneResult struct {
 	Inventories int64
@@ -28,12 +32,13 @@ type PruneResult struct {
 	Jobs        int64
 	Campaigns   int64
 	Help        int64 // pedidos de ajuda encerrados, anotações apagadas da tela e avisos vencidos
+	Photos      int64 // fotos da tela de pedidos encerrados há mais de PhotoRetention
 	Audit       int64 // eventos da trilha de auditoria (Aula 18.1)
 }
 
 // Total soma todas.
 func (r PruneResult) Total() int64 {
-	return r.Inventories + r.Scans + r.Jobs + r.Campaigns + r.Help + r.Audit
+	return r.Inventories + r.Scans + r.Jobs + r.Campaigns + r.Help + r.Photos + r.Audit
 }
 
 // Prune aplica a retenção numa transação só. Com dry, a transação é desfeita no fim: as
@@ -66,6 +71,10 @@ func (p *Postgres) Prune(ctx context.Context, r Retention, now time.Time, dry bo
 		DELETE FROM scan_reports s
 		WHERE s.received_at < $1
 		  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.current_scan_id = s.id)`, history); err != nil {
+		return res, err
+	}
+	if err := exec(&res.Photos, "fotos da tela", `
+		DELETE FROM help_photos f USING help_tickets t WHERE t.id = f.ticket_id AND t.closed_at < $1`, now.Add(-PhotoRetention)); err != nil {
 		return res, err
 	}
 	if r.Jobs > 0 {

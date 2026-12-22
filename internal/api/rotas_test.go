@@ -42,6 +42,7 @@ const (
 	clAdmin        = "admin (leitura)"
 	clAdminAc      = "admin (ação)"
 	clAtende       = "atendimento (ação)"
+	clAtendeLe     = "atendimento (leitura)"
 	clAppleAc      = "Apple Business (permissão da operação)"
 )
 
@@ -96,12 +97,13 @@ var constantes = map[string]string{
 	"SelfServiceSuggestPath": protocol.SelfServiceSuggestPath,
 	"SelfServiceHelpPath":    protocol.SelfServiceHelpPath, "SelfServiceHelpClosePath": protocol.SelfServiceHelpClosePath,
 	"SelfServiceHelpReplyPath": protocol.SelfServiceHelpReplyPath, "SelfServiceHelpFixPath": protocol.SelfServiceHelpFixPath,
-	"SelfServiceLogoPath":    protocol.SelfServiceLogoPath,
-	"SelfServiceNoticesPath": protocol.SelfServiceNoticesPath,
-	"ChannelPath":            protocol.ChannelPath,
-	"WinCachePath":           protocol.WinCachePath,
-	"ShieldPath":             protocol.ShieldPath,
-	"ScreenPath":             protocol.ScreenPath,
+	"SelfServiceHelpPhotoPath": protocol.SelfServiceHelpPhotoPath,
+	"SelfServiceLogoPath":      protocol.SelfServiceLogoPath,
+	"SelfServiceNoticesPath":   protocol.SelfServiceNoticesPath,
+	"ChannelPath":              protocol.ChannelPath,
+	"WinCachePath":             protocol.WinCachePath,
+	"ShieldPath":               protocol.ShieldPath,
+	"ScreenPath":               protocol.ScreenPath,
 }
 
 func avaliaCaminho(t *testing.T, e ast.Expr) string {
@@ -158,6 +160,8 @@ func classe(g []string) string {
 		return clAdminAc
 	case "sameOrigin>supportAction":
 		return clAtende
+	case "supportAction": // só GET: a tela que a pessoa mandou, que a leitura não vê
+		return clAtendeLe
 	case "appleWebhookAuth":
 		return clAppleWebhook
 	case "sameOrigin>appleAction":
@@ -224,6 +228,8 @@ func TestMatrizDeRotas(t *testing.T) {
 			t.Errorf("api.go:%d: %s muda alguma coisa no painel sem sameOrigin(adminAction(...))", r.Linha, chave)
 		case strings.HasPrefix(r.Caminho, "/painel/configuracao") && r.Classe != clAdmin && r.Classe != clAdminAc:
 			t.Errorf("api.go:%d: %s é da Configuração e não é só de admin", r.Linha, chave)
+		case r.Classe == clAtendeLe && r.Metodo != "GET":
+			t.Errorf("api.go:%d: %s muda alguma coisa sem sameOrigin", r.Linha, chave)
 		case r.Metodo != "GET" && r.Metodo != "POST":
 			t.Errorf("api.go:%d: %s: só GET e POST (o painel não usa outros métodos)", r.Linha, chave)
 		}
@@ -262,7 +268,8 @@ var quemPode = map[string]string{
 	clAppleWebhook: "assinatura HMAC-SHA256 Apple, data recente e deduplicação persistente",
 	clPublica:      "qualquer um", clForm: "qualquer um, só da própria origem", clAgente: "máquina registrada (credencial)",
 	clSessao: "sessão do painel (leitura ou admin)", clSessaoAP: "sessão do painel (leitura ou admin)",
-	clAdmin: "sessão de admin", clAdminAc: "sessão de admin, só da própria origem",
+	clAtendeLe: "sessão de atendimento ou de admin",
+	clAdmin:    "sessão de admin", clAdminAc: "sessão de admin, só da própria origem",
 	clAtende:  "sessão de atendimento ou de admin, só da própria origem",
 	clAppleAc: "sessão de admin ou permissão Apple específica da operação, só da própria origem",
 }
@@ -270,7 +277,8 @@ var quemPode = map[string]string{
 var semSessao = map[string]string{
 	clAppleWebhook: "401",
 	clPublica:      "atende", clForm: "atende", clAgente: "401", clSessao: "303 → /painel/entrar", clSessaoAP: "401",
-	clAdmin: "303 → /painel/entrar", clAdminAc: "303 → /painel/entrar",
+	clAtendeLe: "303 → /painel/entrar",
+	clAdmin:    "303 → /painel/entrar", clAdminAc: "303 → /painel/entrar",
 	clAtende:  "303 → /painel/entrar",
 	clAppleAc: "303 → /painel/entrar",
 }
@@ -283,7 +291,7 @@ func matrizMarkdown(rotas []rota) string {
 	b.WriteString("chama cada rota sem sessão, com a credencial de uma máquina, com sessão de leitura e, nos formulários,\n")
 	b.WriteString("de outra origem. As rotas do processo (`/healthz`, `/repo/`, o proxy do apt e a porta de métricas)\n")
 	b.WriteString("ficam em cmd/server e estão no modelo de ameaças (docs/seguranca.md).\n\n")
-	ordem := []string{clPublica, clForm, clAgente, clSessao, clSessaoAP, clAtende, clAdmin, clAdminAc, clAppleAc, clAppleWebhook}
+	ordem := []string{clPublica, clForm, clAgente, clSessao, clSessaoAP, clAtende, clAtendeLe, clAdmin, clAdminAc, clAppleAc, clAppleWebhook}
 	for _, c := range ordem {
 		var l []rota
 		for _, r := range rotas {
@@ -296,9 +304,9 @@ func matrizMarkdown(rotas []rota) string {
 		}
 		slices.SortFunc(l, func(a, b rota) int { return strings.Compare(a.Caminho+a.Metodo, b.Caminho+b.Metodo) })
 		fmt.Fprintf(&b, "## %s (%d)\n\nQuem pode: %s. Sem sessão: %s.", strings.ToUpper(c[:1])+c[1:], len(l), quemPode[c], semSessao[c])
-		if c == clAdmin || c == clAdminAc || c == clAtende {
+		if c == clAdmin || c == clAdminAc || c == clAtende || c == clAtendeLe {
 			quem := "leitura"
-			if c != clAtende {
+			if c != clAtende && c != clAtendeLe {
 				quem = "leitura ou de atendimento"
 			}
 			b.WriteString(" Sessão de " + quem + ": 403, com o evento acesso.negado na auditoria.")
@@ -419,6 +427,13 @@ func TestMatrizDeRotasNaPratica(t *testing.T) {
 			recusa(r, "com sessão de leitura", chama(r, cookie(sessaoTeste)), 403)
 			recusa(r, "de outra origem, com sessão de atendimento", chama(r, cookie(sessaoN1), deFora), 403)
 			if w := chama(r, cookie(sessaoN1)); w.Code == 401 || w.Code == 403 || w.Header().Get("Location") == "/painel/entrar" {
+				t.Errorf("%s %s: a sessão de atendimento foi recusada: %d", r.Metodo, r.Caminho, w.Code)
+			}
+		case clAtendeLe:
+			recusa(r, "sem sessão", chama(r), 303)
+			recusa(r, "com a credencial da máquina", chama(r, maquina), 303)
+			recusa(r, "com sessão de leitura", chama(r, cookie(sessaoTeste)), 403)
+			if w := chama(r, cookie(sessaoN1)); w.Code == 303 || w.Code == 401 || w.Code == 403 {
 				t.Errorf("%s %s: a sessão de atendimento foi recusada: %d", r.Metodo, r.Caminho, w.Code)
 			}
 		case clAdmin, clAdminAc, clAppleAc:

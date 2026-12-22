@@ -61,6 +61,7 @@ const (
 	Cancel    = "cancelado"
 	Diagnosis = "diagnostico"
 	Answer    = "pessoa"       // quem pediu respondeu
+	Photo     = "foto"         // quem pediu mandou uma foto da tela
 	Unsolved  = "nao-resolveu" // o pedido encerrado voltou: a pessoa diz que não resolveu
 )
 
@@ -90,6 +91,8 @@ func Past(kind string) string {
 		return "diagnóstico automático"
 	case Answer:
 		return "respondeu"
+	case Photo:
+		return "mandou uma foto da tela"
 	case Unsolved:
 		return "disse que não resolveu"
 	}
@@ -201,7 +204,7 @@ func CancelByUser(t Ticket, now time.Time) (Ticket, Event, error) {
 
 // FromUser: a linha do histórico é de quem pediu.
 func FromUser(kind string) bool {
-	return kind == Opened || kind == Cancel || kind == Answer || kind == Unsolved
+	return kind == Opened || kind == Cancel || kind == Answer || kind == Photo || kind == Unsolved
 }
 
 // UserCanAnswer: quem pediu ainda pode escrever: o pedido está aberto, ou encerrou há pouco.
@@ -232,12 +235,33 @@ func AnswerByUser(t Ticket, text string, now time.Time) (Ticket, Event, error) {
 	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: kind, Text: text, Public: true}, nil
 }
 
+// Screenshot é a foto da tela de um pedido. JPEG só vem na leitura de uma foto.
+type Screenshot struct {
+	ID   int64
+	At   time.Time
+	W, H int
+	JPEG []byte
+}
+
+// PhotoByUser: a foto de quem pediu, com have fotos já no pedido.
+func PhotoByUser(t Ticket, have int, now time.Time) (Ticket, Event, error) {
+	switch {
+	case !protocol.HelpOpen(t.State):
+		return t, Event{}, errors.New("este pedido já foi encerrado")
+	case have >= protocol.MaxHelpPhotos:
+		return t, Event{}, fmt.Errorf("este pedido já tem %d fotos", have)
+	}
+	now = now.UTC()
+	t.UpdatedAt = now
+	return t, Event{TicketID: t.ID, At: now, By: t.Account, Kind: Photo, Text: "Foto da tela", Public: true}, nil
+}
+
 // Answered: a última mensagem é de quem pediu, e a TI ainda não respondeu (evs em ordem, de um
 // pedido só).
 func Answered(evs []Event) bool {
 	for i := len(evs) - 1; i >= 0; i-- {
 		switch e := evs[i]; {
-		case e.Kind == Answer || e.Kind == Unsolved:
+		case e.Kind == Answer || e.Kind == Photo || e.Kind == Unsolved:
 			return true
 		case e.Public:
 			return false

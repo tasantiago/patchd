@@ -45,6 +45,7 @@ const (
 	OpHelp                  = "help"        // pedir ajuda à TI
 	OpHelpClose             = "help_close"  // "já resolveu"
 	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
+	OpHelpPhoto             = "help_photo"  // a foto da tela que a pessoa escolheu mandar
 	OpNotices               = "notices"     // os avisos da TI que valem agora
 	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
 	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
@@ -62,8 +63,12 @@ const (
 	CodeServer      = "servidor"     // o servidor recusou (credencial, versão etc.)
 )
 
-// MaxRequestSize: o pedido é uma linha de JSON pequena; mais que isso é recusado.
-const MaxRequestSize = 64 << 10
+// MaxRequestSize: o pedido é uma linha de JSON; mais que isso é recusado. Só a foto da tela passa
+// de maxPlainRequest (a imagem vai em base64, um terço maior).
+const (
+	MaxRequestSize  = protocol.MaxHelpPhoto*4/3 + maxPlainRequest
+	maxPlainRequest = 64 << 10
+)
 
 // Request é o que o app manda: uma linha de JSON por conexão.
 type Request struct {
@@ -82,6 +87,8 @@ type Request struct {
 	// pessoa. No "help_close": ID, o pedido.
 	Contact string `json:"contact,omitempty"`
 	ID      int64  `json:"id,omitempty"`
+	// JPEG: no "help_photo", a imagem já reduzida; ID é o pedido.
+	JPEG []byte `json:"jpeg,omitempty"`
 }
 
 // Response é a resposta do agente: uma linha de JSON, e a conexão termina.
@@ -239,6 +246,7 @@ type HelpBackend interface {
 	SelfServiceHelpClose(ctx context.Context, h protocol.SelfServiceHelpClose) (protocol.SelfServiceResponse, error)
 	SelfServiceHelpReply(ctx context.Context, h protocol.SelfServiceHelpReply) (protocol.SelfServiceResponse, error)
 	SelfServiceHelpFix(ctx context.Context, h protocol.SelfServiceHelpFix) (protocol.SelfServiceResponse, error)
+	SelfServiceHelpPhoto(ctx context.Context, h protocol.SelfServiceHelpPhoto) (protocol.SelfServiceResponse, error)
 }
 
 // LogoBackend (Aula 19.1b): o servidor que entrega o logotipo do painel. Opcional: um
@@ -544,7 +552,7 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		s.Presenting()
 		return Response{OK: true, Account: id.Account}
-	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix:
+	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix, OpHelpPhoto:
 		return s.help(ctx, id, u, req)
 	default:
 		return fail(CodeInvalid, fmt.Sprintf("operação desconhecida %q", req.Op))
@@ -706,9 +714,8 @@ func fail(code, msg string) Response { return Response{Code: code, Error: msg} }
 
 // readRequest lê uma linha de JSON, até MaxRequestSize.
 func readRequest(r io.Reader) (Request, error) {
-	br := bufio.NewReaderSize(io.LimitReader(r, MaxRequestSize+1), MaxRequestSize+1)
-	line, err := br.ReadSlice('\n')
-	if errors.Is(err, bufio.ErrBufferFull) || len(line) > MaxRequestSize {
+	line, err := bufio.NewReader(io.LimitReader(r, MaxRequestSize+1)).ReadBytes('\n')
+	if len(line) > MaxRequestSize {
 		return Request{}, errors.New("grande demais")
 	}
 	if err != nil && !(errors.Is(err, io.EOF) && len(line) > 0) {
@@ -719,6 +726,9 @@ func readRequest(r io.Reader) (Request, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		return Request{}, errors.New("JSON inválido")
+	}
+	if len(line) > maxPlainRequest && req.Op != OpHelpPhoto {
+		return Request{}, errors.New("grande demais")
 	}
 	return req, nil
 }

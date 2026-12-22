@@ -113,13 +113,14 @@ func retentionLoop(ctx context.Context, logger *slog.Logger, p pruner, cur func(
 			logger.Error("retenção falhou", "error", err)
 		case res.Total() > 0:
 			logger.Info("retenção: linhas antigas apagadas",
-				"inventarios", res.Inventories, "buscas", res.Scans, "jobs", res.Jobs, "campanhas", res.Campaigns, "ajuda", res.Help, "auditoria", res.Audit)
+				"inventarios", res.Inventories, "buscas", res.Scans, "jobs", res.Jobs, "campanhas", res.Campaigns, "ajuda", res.Help, "fotos", res.Photos, "auditoria", res.Audit)
 			deleted.Add(float64(res.Audit), "auditoria")
 			deleted.Add(float64(res.Inventories), "inventarios")
 			deleted.Add(float64(res.Scans), "buscas")
 			deleted.Add(float64(res.Jobs), "jobs")
 			deleted.Add(float64(res.Campaigns), "campanhas")
 			deleted.Add(float64(res.Help), "ajuda")
+			deleted.Add(float64(res.Photos), "fotos")
 		}
 		select {
 		case <-ctx.Done():
@@ -210,7 +211,7 @@ func retentionCommand(ctx context.Context, st retentionStore, r store.Retention,
 	for _, l := range []struct {
 		name string
 		n    int64
-	}{{"inventarios", res.Inventories}, {"buscas", res.Scans}, {"jobs", res.Jobs}, {"campanhas", res.Campaigns}, {"ajuda", res.Help}, {"auditoria", res.Audit}} {
+	}{{"inventarios", res.Inventories}, {"buscas", res.Scans}, {"jobs", res.Jobs}, {"campanhas", res.Campaigns}, {"ajuda", res.Help}, {"fotos", res.Photos}, {"auditoria", res.Audit}} {
 		fmt.Fprintf(w, "  %s\t%d\n", l.name, l.n)
 	}
 	_ = w.Flush()
