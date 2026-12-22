@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/api"
@@ -21,7 +22,7 @@ import (
 func TestAtendimentoNoRobo(t *testing.T) {
 	defer api.SetTelegramResultsEvery(0)()
 	ctx := context.Background()
-	par := parametrosFixos{api.HelpKey: api.HelpNoDiag}
+	par := &parametrosVivos{parametrosFixos: parametrosFixos{api.HelpKey: api.HelpNoDiag}}
 	r := novoRobo(t, api.WithSettings(par))
 	cred := credencialDe(t, r.st, maqWin)
 	ehWindows(t, r.st, maqWin)
@@ -44,7 +45,7 @@ func TestAtendimentoNoRobo(t *testing.T) {
 	if s := tgTexto(r.diz(t, "/maquina 92fc3b93")); !strings.Contains(s, "ainda não atende o perfil atendimento") || strings.Contains(s, "Windows") {
 		t.Errorf("parâmetro desligado:\n%s", s)
 	}
-	par[api.TelegramSupportKey] = "1"
+	par.muda(api.TelegramSupportKey, "1")
 	cs := r.diz(t, "/maquina 92fc3b93")
 	for _, tem := range []string{"Diagnóstico", "Correções rápidas", "Recado na tela", "Segurança", "Anotar"} {
 		if tgBotao(cs, tem) == "" {
@@ -98,7 +99,7 @@ func TestAtendimentoNoRobo(t *testing.T) {
 // e o parâmetro desligado não têm como. O login atualiza o perfil do vínculo.
 func TestMeuTelegram(t *testing.T) {
 	ctx := context.Background()
-	par := parametrosFixos{}
+	par := &parametrosVivos{parametrosFixos: parametrosFixos{}}
 	r := novoRobo(t, api.WithSettings(par))
 	abreSessaoDe(t, r.st, sessaoN1, "bia.lima", panel.RoleSupport)
 	ver := func(sessao string) string {
@@ -115,7 +116,7 @@ func TestMeuTelegram(t *testing.T) {
 	if _, loc, _ := manda(sessaoN1, "autenticador/novo", nil); !strings.HasPrefix(loc, "/painel/telegram?telegram-erro=n1-desligado") {
 		t.Error(loc)
 	}
-	par[api.TelegramSupportKey] = "1"
+	par.muda(api.TelegramSupportKey, "1")
 	if b := ver(sessaoTeste); !strings.Contains(b, "O perfil leitura não usa") {
 		t.Error("leitura")
 	}
@@ -172,4 +173,22 @@ func segredoDoTexto(t *testing.T, s string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// parametrosVivos: parâmetros que mudam com o robô rodando ao lado.
+type parametrosVivos struct {
+	parametrosFixos
+	mu sync.RWMutex
+}
+
+func (p *parametrosVivos) Value(k string) string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.parametrosFixos.Value(k)
+}
+
+func (p *parametrosVivos) muda(k, v string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.parametrosFixos[k] = v
 }
