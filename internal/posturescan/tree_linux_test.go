@@ -3,6 +3,7 @@ package posturescan
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -38,13 +39,17 @@ func TestColetaDoLinux(t *testing.T) {
 		"/etc/shadow":                             "root:*:1::\n",
 		"/etc/gdm3/custom.conf":                   "[daemon]\nAutomaticLoginEnable=true\n",
 		"/sys/module/apparmor/parameters/enabled": "Y\n",
-		"/usr/bin/systemctl":                      "", "/usr/sbin/sshd": "",
+		"/usr/bin/systemctl":                      "", "/usr/sbin/sshd": "", "/usr/bin/journalctl": "",
 	})
 	var p protocol.Posture
 	errs := collectLinux(t.Context(), roteiro{"/usr/bin/systemctl is-active ssh.service": "active\n",
+		"/usr/bin/journalctl -q --no-pager -o cat -t sshd -t sshd-session --since -24h -n 10000": strings.Repeat("Failed password for root from 203.0.113.9 port 22 ssh2\n", 30),
 		"/usr/sbin/sshd -T": "permitrootlogin yes\npasswordauthentication yes\n"}, root, &p)
 	if len(errs) != 0 {
 		t.Fatal(errs)
+	}
+	if !p.GuessesKnown || len(p.Guesses) != 1 || p.Guesses[0].From != "203.0.113.9" {
+		t.Errorf("tentativas: %+v", p.Guesses)
 	}
 	if len(p.Volumes) != 2 || !*p.Volumes[0].Encrypted || *p.Volumes[1].Encrypted {
 		t.Errorf("volumes: %+v", p.Volumes)

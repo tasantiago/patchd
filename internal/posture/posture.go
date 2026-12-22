@@ -72,6 +72,7 @@ const (
 	Boot        = "boot-seguro"
 	Lock        = "bloqueio-de-tela"
 	Startup     = "inicio-suspeito"
+	Guesses     = "tentativas-de-senha" // #nosec G101 -- nome de uma conferência, não uma senha
 )
 
 var all = []string{"windows", "linux", "darwin"}
@@ -84,6 +85,7 @@ var Checks = []Check{
 	{Signatures, "Assinaturas do antivírus", "Um antivírus com assinaturas velhas não conhece os ataques novos.", "Confira se a máquina alcança o servidor de assinaturas e peça a atualização.", []string{"windows"}},
 	{Admins, "Administradores locais", "Com conta de administrador, um clique errado instala qualquer coisa, inclusive o que rouba senha.", "Tire a conta do grupo Administradores (no Linux, sudo ou wheel); use uma conta separada para administrar.", all},
 	{Startup, "Início suspeito", "Um programa que volta sozinho depois do reinício, de uma pasta temporária ou por um comando escondido, é como um golpe costuma ficar no computador.", "Se ninguém da TI pôs, tire o computador da rede e passe o antivírus antes de apagar o item. Se é da instituição, ponha o nome em Inícios esperados (Parâmetros).", all},
+	{Guesses, "Tentativas de senha", "Muitas senhas erradas do mesmo lugar são alguém testando senhas, ou uma senha velha gravada que vai travando a conta da pessoa.", "Se o endereço é de fora ou de um computador que ninguém reconhece, bloqueie-o no firewall e investigue a origem. Se é da casa, procure nela a senha antiga: unidade de rede, tarefa agendada, serviço, celular.", []string{"windows", "linux"}},
 	{NoPassword, "Contas sem senha", "Qualquer pessoa na frente do computador entra nessas contas.", "Defina uma senha ou bloqueie a conta.", []string{"linux"}},
 	{AutoLogon, "Logon automático", "O computador liga já aberto; no Windows, a senha pode ficar gravada em texto no Registro.", "Desligue o logon automático e troque a senha da conta usada nele.", all},
 	{Guest, "Conta convidado", "Dá acesso sem senha e sem dizer quem foi.", "Desligue a conta convidado.", []string{"windows", "darwin"}},
@@ -209,7 +211,7 @@ type Result struct {
 	Check  Check
 	Level  Level
 	Detail string
-	Names  []string // os administradores fora do esperado (Admins) ou os itens suspeitos (Startup)
+	Names  []string // os administradores fora do esperado (Admins), os itens suspeitos (Startup) ou as origens (Guesses)
 }
 
 // Evaluate faz as conferências que servem ao sistema da máquina, fora as desligadas.
@@ -231,6 +233,12 @@ func Evaluate(p protocol.Posture, m Machine, pol Policy) []Result {
 			for _, x := range SuspectStartup(p, pol) {
 				r.Names = append(r.Names, StartupName(x))
 			}
+		}
+		if c.ID == Guesses && level != OK { // uma origem a mais é notícia, mesmo com o nível igual
+			for _, g := range p.Guesses {
+				r.Names = append(r.Names, strings.TrimSpace(g.From+" "+g.How))
+			}
+			slices.Sort(r.Names)
 		}
 		out = append(out, r)
 	}
@@ -343,6 +351,8 @@ func judge(id string, p protocol.Posture, m Machine, pol Policy) (Level, string)
 			return OK, "nada fora do comum"
 		}
 		return Warn, joinSome(startupTexts(list), 3)
+	case Guesses:
+		return judgeGuesses(p)
 	case NoPassword:
 		if !p.AdminsKnown {
 			return Unknown, ""
@@ -482,6 +492,55 @@ func startupTexts(list []protocol.PostureStartup) []string {
 		out[i] = StartupName(x) + ": " + x.Why
 	}
 	return out
+}
+
+// guessBad: a partir daqui, de outro computador, é ataque e não engano.
+const guessBad = 100
+
+func judgeGuesses(p protocol.Posture) (Level, string) {
+	if !p.GuessesKnown {
+		return NA, "" // agente anterior: não conta como falta de informação
+	}
+	level, texts := OK, []string{}
+	for _, g := range p.Guesses {
+		if g.From != "" && (g.Count >= guessBad || g.Many) {
+			level = Bad
+		} else if level == OK {
+			level = Warn
+		}
+		texts = append(texts, GuessText(g))
+	}
+	if level == OK {
+		return OK, "nada fora do comum em 24 h"
+	}
+	return level, joinSome(texts, 3)
+}
+
+var guessHow = map[string]string{protocol.GuessRemote: "pelo acesso remoto", protocol.GuessNetwork: "pela rede", protocol.GuessScreen: "no teclado", protocol.GuessService: "por um serviço ou tarefa agendada"}
+
+// GuessText: de onde vieram as senhas erradas, numa linha.
+func GuessText(g protocol.PostureGuess) string {
+	s := fmt.Sprintf("%d ou mais senhas erradas em 24 h", g.Count)
+	if how := guessHow[g.How]; how != "" {
+		s += " " + how
+	}
+	if g.From != "" {
+		s += ", de " + g.From
+	}
+	who := strings.Join(g.Accounts, ", ")
+	switch {
+	case g.Many && who != "":
+		who += " e outras"
+	case g.Many:
+		who = "várias contas"
+	}
+	if g.Unknown {
+		who = strings.TrimPrefix(who+", contas que não existem", ", ")
+	}
+	if who != "" {
+		s += " (" + who + ")"
+	}
+	return s
 }
 
 // StartupWhy: os itens com esses nomes (StartupName) e o motivo de cada um.

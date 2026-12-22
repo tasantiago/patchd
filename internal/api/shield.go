@@ -346,6 +346,9 @@ func (in *shieldInputs) deviceEvidence(e *shield.Evidence, id string, now time.T
 	}
 	e.DeviceKnown = true
 	for _, r := range d.Results {
+		if r.Check.ID == posture.Guesses {
+			continue // quem é atacado não perde ponto por isso
+		}
 		switch r.Level {
 		case posture.Bad:
 			e.DeviceBad = append(e.DeviceBad, r.Check.Label)

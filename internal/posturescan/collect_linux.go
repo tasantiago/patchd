@@ -3,6 +3,7 @@ package posturescan
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +72,20 @@ func collectLinux(ctx context.Context, run platform.Runner, root string, p *prot
 				return errAbsent // sem firewall instalado: pode haver regras postas por outro programa
 			}
 			return nil
+		},
+		"tentativas de senha": func() error {
+			for _, jctl := range []string{"/usr/bin/journalctl", "/bin/journalctl"} {
+				if !exists(jctl) {
+					continue
+				}
+				out, err := run.Run(ctx, jctl, "-q", "--no-pager", "-o", "cat", "-t", "sshd", "-t", "sshd-session", "--since", "-24h", "-n", fmt.Sprint(5*guessRead))
+				if err != nil {
+					return err
+				}
+				p.Guesses, p.GuessesKnown = groupFailures(sshFailures(string(out))), true
+				return nil
+			}
+			return errAbsent
 		},
 		"administradores": func() error {
 			passwd := read("/etc/passwd")

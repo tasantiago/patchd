@@ -17,6 +17,7 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/wevt"
 )
 
 // A coleta de verdade no sistema em que o teste roda (no CI: Linux, Windows e macOS). Não exige
@@ -319,7 +320,7 @@ func TestEventosDoWindows(t *testing.T) {
 		evento("Service Control Manager", 7031, 2, "2026-12-22T11:00:00.0000000Z", "O serviço Ação terminou de novo.", "") +
 		evento("Microsoft-Windows-Kernel-Power", 41, 1, "2026-12-22T09:00:00.0000000Z", "", "<Data Name='BugcheckCode'>0</Data>") + "<Event><quebrado"
 	for _, b := range [][]byte{[]byte(txt), utf16le(txt, true), utf16le(txt, false)} {
-		list := parseWevt(decodeText(b))
+		list := wevt.Parse(wevt.Decode(b))
 		if len(list) != 3 {
 			t.Fatalf("%d eventos", len(list))
 		}
@@ -331,7 +332,7 @@ func TestEventosDoWindows(t *testing.T) {
 }
 
 func TestQuedasDoWindows(t *testing.T) {
-	sis := parseWevt(
+	sis := wevt.Parse(
 		evento("Microsoft-Windows-Kernel-Power", 41, 1, "2026-12-22T09:00:00Z", "", "<Data Name='BugcheckCode'>0</Data>") +
 			evento("EventLog", 6008, 2, "2026-12-22T09:01:00Z", "", "<Data>08:59</Data>") + // o mesmo desligamento
 			evento("EventLog", 6008, 2, "2026-12-20T09:01:00Z", "", "<Data>08:59</Data>") + // outro, sem 41
@@ -341,7 +342,7 @@ func TestQuedasDoWindows(t *testing.T) {
 			evento("Outro", 7, 2, "2026-12-21T10:00:00Z", "", "") +
 			evento("Microsoft-Windows-Ntfs", 98, 4, "2026-12-21T10:00:00Z", "volume íntegro", "") +
 			evento("Display", 4101, 3, "2026-12-21T11:00:00Z", "", ""))
-	apps := parseWevt(evento("Application Error", 1000, 2, "2026-12-22T08:00:00Z", "", "<Data Name='AppName'>winword.exe</Data><Data>16</Data>") +
+	apps := wevt.Parse(evento("Application Error", 1000, 2, "2026-12-22T08:00:00Z", "", "<Data Name='AppName'>winword.exe</Data><Data>16</Data>") +
 		evento("Application Error", 1000, 2, "2026-12-22T08:30:00Z", "", "<Data>winword.exe</Data><Data>16</Data>") +
 		evento("Application Hang", 1002, 2, "2026-12-22T08:40:00Z", "", "<Data>excel.exe</Data>") +
 		evento("Outra Origem", 1000, 2, "2026-12-22T08:40:00Z", "", "<Data>x</Data>"))
@@ -483,7 +484,7 @@ func FuzzParsers(f *testing.F) {
 		parseSecureChannel(s)
 		parseLpstat(s, time.Unix(0, 0))
 		parseJournal(s)
-		winCrashes(parseWevt(decodeText([]byte(s))), parseWevt(s))
+		winCrashes(wevt.Parse(wevt.Decode([]byte(s))), wevt.Parse(s))
 		parseSmart([]byte(s))
 		parseIoregBattery(s)
 		parseStat(s, 4096)

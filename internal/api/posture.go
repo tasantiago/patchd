@@ -120,7 +120,7 @@ func (a *api) savePosture(ctx context.Context, id string, p protocol.Posture) {
 			return slices.ContainsFunc(old.Data.Admins, func(o protocol.PostureAdmin) bool { return o.Name == n && !o.Disabled })
 		})
 		detail := c.Detail
-		if len(c.Added) > 0 {
+		if len(c.Added) > 0 && c.Check != posture.Guesses {
 			detail = "novo administrador: " + strings.Join(c.Added, ", ")
 			if c.Check == posture.Startup {
 				detail = "novo: " + strings.Join(posture.StartupWhy(p, c.Added), ", ")
@@ -704,6 +704,13 @@ func postureTables(p protocol.Posture, pol posture.Policy) []diagTable {
 				name += " (" + x.User + ")"
 			}
 			t.Rows = append(t.Rows, []string{name, x.Source, x.Why, x.Where, state})
+		}
+		out = append(out, t)
+	}
+	if len(p.Guesses) > 0 {
+		t := diagTable{Title: "De onde vieram as senhas erradas", Note: "nas 24 h antes da última conferência", Head: []string{"Origem", "Situação"}}
+		for _, g := range p.Guesses {
+			t.Rows = append(t.Rows, []string{cmp.Or(g.From, "este computador"), posture.GuessText(g)})
 		}
 		out = append(out, t)
 	}

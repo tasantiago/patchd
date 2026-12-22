@@ -264,3 +264,35 @@ func TestInicioSuspeitoNaPostura(t *testing.T) {
 		t.Error("um curinga sozinho esconderia tudo")
 	}
 }
+
+// De outro computador, muitas ou em várias contas, é grave; daqui, ou poucas, é atenção; o agente
+// anterior não conta.
+func TestTentativasDeSenha(t *testing.T) {
+	julga := func(l ...protocol.PostureGuess) (Level, string) {
+		for _, r := range Evaluate(protocol.Posture{OS: "windows", GuessesKnown: true, Guesses: l}, Machine{OS: "windows"}, Policy{}) {
+			if r.Check.ID == Guesses {
+				return r.Level, r.Detail
+			}
+		}
+		return "", ""
+	}
+	fora := protocol.PostureGuess{From: "203.0.113.9", How: protocol.GuessNetwork, Count: 20, Accounts: []string{"ana"}}
+	if n, d := julga(); n != OK {
+		t.Errorf("%s %s", n, d)
+	}
+	if n, d := julga(fora); n != Warn || d != "20 ou mais senhas erradas em 24 h pela rede, de 203.0.113.9 (ana)" {
+		t.Errorf("%s %s", n, d)
+	}
+	fora.Many, fora.Unknown = true, true
+	if n, d := julga(protocol.PostureGuess{How: protocol.GuessService, Count: 500}, fora); n != Bad || !strings.HasSuffix(d, "(ana e outras, contas que não existem)") {
+		t.Errorf("%s %s", n, d)
+	}
+	if n, _ := julga(protocol.PostureGuess{How: protocol.GuessService, Count: 1000, Accounts: []string{"svc"}}); n != Warn {
+		t.Errorf("daqui: %s", n)
+	}
+	for _, r := range Evaluate(protocol.Posture{OS: "windows"}, Machine{OS: "windows"}, Policy{}) {
+		if r.Check.ID == Guesses {
+			t.Errorf("agente anterior: %+v", r)
+		}
+	}
+}

@@ -23,6 +23,7 @@ o risco e como fechar.
 | Assinaturas do antivírus | assinaturas de até 7 dias | — | — | atenção |
 | Administradores locais | grupo Administradores | sudo, wheel, UID 0 | grupo admin | atenção |
 | Início suspeito | registro, pasta Inicializar, tarefas, Winlogon | cron, systemd, autostart | launchd | atenção |
+| Tentativas de senha | log de segurança (evento 4625) | SSH, no journal | — | atenção; grave se vem de outro computador, 100 vezes ou mais, ou em várias contas |
 | Contas sem senha | — | `/etc/shadow` | — | grave |
 | Logon automático | Winlogon, e se a senha está gravada em texto | GDM, LightDM, SDDM | tela de login | grave |
 | Conta convidado | sim | — | sim | atenção |
@@ -44,6 +45,14 @@ abre ao entrar. No cron, só o que baixa e entrega ao shell ou vem em base64. O 
 horas, só lê, e cobre as senhas dos argumentos. A lista inteira do que inicia sozinho, com o que é
 normal, está em [Investigar](investigar.md). Agente anterior a esta versão não mostra a conferência.
 É um indício, não um antivírus: um golpe com nome e pasta comuns passa.
+
+**Tentativas de senha** são 20 senhas erradas ou mais, em 24 horas, vindas do mesmo lugar. Pode ser alguém
+testando senhas (de fora, ou de um computador já invadido na rede), ou uma senha velha gravada numa unidade
+de rede, tarefa ou serviço, que vai travando a conta da pessoa: a aba diz a origem, o caminho e as contas,
+e é por ali que se acha de onde vem o bloqueio que sempre volta. A contagem vai arredondada para baixo. O
+nome digitado que não é de uma conta existente nunca sai do computador: às vezes é a senha, escrita no
+campo errado. Um verificador de vulnerabilidades da própria instituição também aparece; se for o caso,
+desligue a conferência nos Parâmetros. No Shield ela não conta: quem é atacado não perde ponto.
 
 **"Sem informação" não é "em ordem".** O que o agente não conseguiu ler aparece assim, e não soma.
 
@@ -84,7 +93,7 @@ As regras são do servidor: mudam na hora, para todas as máquinas, sem atualiza
 
 Com **computadores menos protegidos** marcado (Parâmetros › Telegram › Avisos no canal, já no
 padrão; e Notificações, no e-mail, fora do padrão), sai um aviso em até 5 minutos quando a
-proteção de um computador cai, aparece um administrador novo ou um início suspeito novo. Vão juntos por conferência: uma
+proteção de um computador cai, aparece um administrador novo, um início suspeito novo ou uma origem nova de senhas erradas. Vão juntos por conferência: uma
 política que desliga o firewall do parque sai em uma linha, não em mil.
 
 ## No Shield

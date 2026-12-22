@@ -11,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/wevt"
 	"github.com/tasantiago/patchd/internal/wincom"
 )
 
@@ -90,8 +91,21 @@ func rowInt(v any) int64 {
 
 func rowText(v any) string { s, _ := v.(string); return strings.TrimSpace(s) }
 
-func collect(ctx context.Context, _ platform.Runner, p *protocol.Posture) []error {
+func collect(ctx context.Context, run platform.Runner, p *protocol.Posture) []error {
 	return steps(map[string]func() error{
+		"tentativas de senha": func() error {
+			exe, err := windows.GetSystemDirectory()
+			if err != nil {
+				return err
+			}
+			out, err := run.Run(ctx, exe+`\wevtutil.exe`, "qe", "Security", "/q:*[System[EventID=4625 and TimeCreated[timediff(@SystemTime) <= 86400000]]]",
+				"/f:XML", "/rd:true", fmt.Sprintf("/c:%d", guessRead), "/uni:true")
+			if err != nil {
+				return err
+			}
+			p.Guesses, p.GuessesKnown = groupFailures(winFailures(wevt.Parse(wevt.Decode(out)))), true
+			return nil
+		},
 		"BitLocker":       func() error { return bitlocker(ctx, p) },
 		"antivírus":       func() error { return antivirus(ctx, p) },
 		"administradores": func() error { return admins(p) },

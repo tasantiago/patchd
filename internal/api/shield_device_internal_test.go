@@ -39,3 +39,15 @@ func TestEvidenciaDoDispositivo(t *testing.T) {
 		}
 	}
 }
+
+// Quem é atacado não perde ponto: as tentativas de senha não entram na evidência do dispositivo.
+func TestTentativasForaDoShield(t *testing.T) {
+	agora := time.Now()
+	c, _ := posture.ByID(posture.Guesses)
+	in := &shieldInputs{device: map[string]postureRow{"m": {Has: true, SeenAt: agora, Results: []posture.Result{{Check: c, Level: posture.Bad}}}}}
+	var e shield.Evidence
+	in.deviceEvidence(&e, "m", agora)
+	if !e.DeviceKnown || len(e.DeviceBad)+len(e.DeviceWarn) != 0 {
+		t.Errorf("%+v", e)
+	}
+}

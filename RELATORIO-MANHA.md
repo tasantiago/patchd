@@ -36,6 +36,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
   instala. O canal avisa quando surge um item novo.
 - **Perdido ou roubado:** quem atende marca o computador; a página diz o que fazer agora, o que estava protegido e os
   dados para o boletim. Se ele falar com o servidor, de dentro ou de fora, o canal avisa com o endereço e quem usa.
+- **Tentativas de senha:** alguém testando senhas num computador, ou a senha velha que vive travando a conta de uma
+  pessoa, vira aviso no canal com o endereço de onde vem.
 - **Investigar:** o que inicia sozinho, as extensões e as pastas compartilhadas de um computador.
 
 **Telegram**
@@ -161,7 +163,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #119 | Situação da conta: sem o falso "a senha venceu" de quem tem política própria no AD |
 | #120 | Computador perdido ou roubado: o que fazer agora, e o aviso se ele der sinal |
 | #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
-| #122 | Certificados digitais que vencem: no diagnóstico e no parque; e este relatório |
+| #122 | Certificados digitais que vencem: no diagnóstico e no parque |
+| #123 | Tentativas de senha: ataque ou senha velha gravada, com a origem; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 
