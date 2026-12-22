@@ -173,8 +173,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Experimente num computador seu: dê 15 minutos, instale algo com a sua senha e veja se sai na hora.
 - **As pastas de rede num domínio de verdade:** o CI abre uma pasta da própria máquina e uma que não existe. Permissão, senha
   guardada e conta bloqueada seguem os códigos de erro documentados da Microsoft.
-- **O tempo de partida num Windows em uso:** o CI só confere que a consulta ao registro do Windows é aceita. Compare um
-  computador lento com o relógio antes de confiar nos números.
+- **O tempo de partida num Windows de verdade:** o Windows Server do CI não tem esse registro. A leitura foi testada só com
+  eventos no formato que a Microsoft documenta. Compare um computador lento com o relógio antes de confiar nos números.
 - **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
 - **Esvaziar a Lixeira do Windows** pela Central: o CI só lê o tamanho dela.
 - **Adicionar uma impressora de verdade**, com servidor de impressão e driver: o CI só confere que uma fila que não existe é recusada.

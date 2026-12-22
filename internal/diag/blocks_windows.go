@@ -289,14 +289,18 @@ func winCrashBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis)
 // --- partida --------------------------------------------------------------------------
 
 // bootLog: onde o Windows anota quanto cada partida demorou e o que a atrasou.
-const bootLog = "Microsoft-Windows-Diagnostics-Performance/Operational"
+const (
+	bootLog       = "Microsoft-Windows-Diagnostics-Performance/Operational"
+	bootQuery     = "(EventID=100)"
+	bootSlowQuery = "(EventID>=101 and EventID<=110)"
+)
 
 func winBootBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	boots, err := events(ctx, c, bootLog, "(EventID=100)", bootWindow, 2*protocol.MaxDiagBoots)
+	boots, err := events(ctx, c, bootLog, bootQuery, bootWindow, 2*protocol.MaxDiagBoots)
 	if err != nil && len(boots) == 0 {
 		return nil, errNotHere // o Windows Server não tem este registro, e uma instituição pode desligá-lo
 	}
-	slow, err := events(ctx, c, bootLog, "(EventID>=101 and EventID<=110)", bootWindow, 200)
+	slow, err := events(ctx, c, bootLog, bootSlowQuery, bootWindow, 200)
 	b := winBoot(boots, slow)
 	if b == nil {
 		return nil, errNotHere
