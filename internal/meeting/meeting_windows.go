@@ -29,7 +29,7 @@ var (
 func InCall() bool {
 	now := time.Now()
 	ms, _, _ := procGetTickCount64.Call()
-	boot := now.Add(-time.Duration(ms) * time.Millisecond)
+	boot := now.Add(-time.Duration(ms) * time.Millisecond) // #nosec G115 -- milissegundos desde o início: cabem com folga
 	names, err := registry.USERS.ReadSubKeyNames(-1)
 	if err != nil {
 		return false
