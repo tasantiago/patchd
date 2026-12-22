@@ -525,11 +525,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
-	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.adminAction(a.messageAction)))
-	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.adminAction(a.noteAction)))
+	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
+	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
-	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.adminAction(a.helpAction)))
+	mux.Handle("POST /painel/atendimento/{id}/acao", a.sameOrigin(a.supportAction(a.helpAction)))
 	mux.Handle("GET /painel/inventario/nao-autorizados", a.panelPage(a.softPolicyPage))
 	mux.Handle("GET /painel/inventario/nao-autorizados.csv", a.panelPage(a.softPolicyCSV))
 	mux.Handle("POST /painel/inventario/nao-autorizados/incluir", a.sameOrigin(a.adminAction(a.softPolicyAddAction)))
@@ -568,8 +568,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/abrir", a.sameOrigin(a.adminAction(a.terminalOpenAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
-	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.adminAction(a.diagnosisAction))) // docs/diagnostico.md
-	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.adminAction(a.quickFixAction)))     // docs/correcoes-rapidas.md
+	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction))) // docs/diagnostico.md
+	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))     // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).
 	mux.Handle("POST /painel/maquinas/{id}/tela", a.sameOrigin(a.adminAction(a.screenOpenAction)))
@@ -608,7 +608,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/ao-vivo", a.panelPage(a.livePage))                                                                             // live.go: dashboards ao vivo
 	mux.Handle("GET /painel/alertas", a.panelPage(a.alertsPage))                                                                           // docs/monitoramento.md
 	mux.Handle("POST /painel/alertas/lote", a.sameOrigin(a.adminAction(a.staleAfter(a.alertBatchAction))))                                 // fechar ou reconhecer em lote
-	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.adminAction(a.staleAfter(a.ackAlertAction))))                        // docs/monitoramento.md
+	mux.Handle("POST /painel/alertas/{id}/reconhecer", a.sameOrigin(a.supportAction(a.staleAfter(a.ackAlertAction))))                      // docs/monitoramento.md
 	mux.Handle("GET /painel/autoatendimento", a.panelPage(a.selfServiceReportPage))                                                        // Aula 17.7
 	mux.Handle("POST /painel/autoatendimento/pedidos/{id}/aprovar", a.sameOrigin(a.adminAction(a.staleAfter(a.approveSelfServiceAction)))) // Aula 18.3
 	mux.Handle("POST /painel/autoatendimento/pedidos/{id}/recusar", a.sameOrigin(a.adminAction(a.staleAfter(a.refuseSelfServiceAction))))
@@ -625,8 +625,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/implantacao/janelas", a.sameOrigin(a.adminAction(a.windowBatchAction)))
 	mux.Handle("GET /painel/grupos-implantacao", a.panelPage(movedTo("/painel/implantacao"))) // os endereços antigos (eram os grupos de implantação)
 	mux.Handle("GET /painel/aneis", a.panelPage(movedTo("/painel/implantacao")))
-	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.adminAction(a.rescanAction)))
-	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.adminAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
+	mux.Handle("POST /painel/maquinas/{id}/buscar", a.sameOrigin(a.supportAction(a.rescanAction)))
+	mux.Handle("POST /painel/maquinas/{id}/ligar", a.sameOrigin(a.supportAction(a.wakeOnLANAction))) // docs/wake-on-lan.md, Aula 22.2
 	mux.Handle("POST /painel/jobs/{id}/cancelar", a.sameOrigin(a.adminAction(a.cancelJobAction)))
 	mux.Handle("POST /painel/maquinas/{id}/atualizar", a.sameOrigin(a.adminAction(a.updateAction)))
 	mux.Handle("POST /painel/maquinas/{id}/reiniciar", a.sameOrigin(a.adminAction(a.rebootAction)))

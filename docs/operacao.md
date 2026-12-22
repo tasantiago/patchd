@@ -1228,13 +1228,13 @@ macOS, as de `/Users`.
 
 ### Grupos de acesso pela tela (Aula 19.4)
 
-- Cartão Acesso: grupos admin do AD além do garantido, grupos de leitura do AD, papéis admin
-  do RHBK além do garantido e papéis de leitura do RHBK (sAMAccountName ou o valor do claim,
+- Cartão Acesso: grupos admin do AD além do garantido, grupos de atendimento (N1) e de leitura
+  do AD, e o mesmo com os papéis do RHBK ([perfis.md](perfis.md): o que cada perfil faz) (sAMAccountName ou o valor do claim,
   separados por vírgula). Travados com o AD ou o RHBK desligados.
 - O garantido fica no .env e é sempre admin: `PATCHD_LDAP_ADMIN_GROUP` e
   `PATCHD_OIDC_ADMIN_ROLE`. A tela não tira; assim sempre existe um caminho de admin (e a
   conta local de contingência, para o AD fora do ar).
-- Conferências: um grupo não pode estar nas duas listas; o AD não pode ficar sem grupo
+- Conferências: um grupo não pode estar em duas listas; o AD não pode ficar sem grupo
   nenhum; no máximo 20 por lista. Um grupo da tela que o AD não acha fica de fora (o login
   segue, com aviso no teste de Acesso); o do .env que não existe torna o AD indisponível,
   como antes.

@@ -124,6 +124,10 @@ func adCheck(ctx context.Context, dir *ad.Directory, cfg ad.Config, user, pw str
 	}
 	admins, reads := cfg.GroupLists()
 	fmt.Fprintf(stdout, "grupos admin (%d): %s\n", len(admins), grupo(len(admins) > 0, rep.Admin))
+	if cfg.SupportGroups != nil {
+		support := cfg.SupportGroups()
+		fmt.Fprintf(stdout, "grupos atendimento (%d): %s\n", len(support), grupo(len(support) > 0, rep.Support))
+	}
 	fmt.Fprintf(stdout, "grupos leitura (%d): %s\n", len(reads), grupo(len(reads) > 0, rep.Read))
 	// Aula 19.4: só a quantidade; os nomes ficam no painel (a saída pode ir para um chamado).
 	if len(rep.Missing) > 0 {
@@ -174,6 +178,10 @@ func adCheckResult(cfg ad.Config, check func() (ad.Report, error)) (api.ADCheckR
 	case err != nil:
 		return res, err
 	}
+	if cfg.SupportGroups != nil {
+		res.SupportSet = len(cfg.SupportGroups()) > 0
+	}
+	res.Support, res.SupportVia = rep.Support, rep.SupportVia
 	res.Admin, res.Read, res.Role = rep.Admin, rep.Read, rep.Role()
 	res.AdminVia, res.ReadVia, res.Missing = rep.AdminVia, rep.ReadVia, rep.Missing
 	return res, nil

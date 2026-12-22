@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +91,18 @@ func TestLinhaDoTempoDosRelatorios(t *testing.T) {
 		"21 12 Programa removido|Z", "19 09 O computador iniciou|"}
 	if !reflect.DeepEqual(got, quer) {
 		t.Errorf("%q", got)
+	}
+}
+
+// As anotações fixadas vêm antes, na ordem delas; as outras, depois, na ordem delas.
+func TestAnotacoesFixadasPrimeiro(t *testing.T) {
+	a := &api{store: store.NewMemory(), now: time.Now}
+	l := []store.MachineNote{{ID: 4}, {ID: 3, Pinned: true}, {ID: 2}, {ID: 1, Pinned: true}}
+	var ids []int64
+	for _, n := range a.noteRows(l, false) {
+		ids = append(ids, n.ID)
+	}
+	if !slices.Equal(ids, []int64{3, 1, 4, 2}) || len(a.noteRows(l, true)) != 2 {
+		t.Errorf("%v", ids)
 	}
 }

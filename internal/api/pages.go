@@ -39,6 +39,7 @@ type pageBase struct {
 	Title       string
 	Session     panel.Session
 	Admin       bool
+	Support     bool   // pode atender: o admin e o atendimento (docs/perfis.md)
 	Nav         string // o item do menu: frota, inventario, patch, campanhas, jobs, aneis, autoatendimento...
 	Sub         string // Aula 19.1: o subitem (geral, so, terceiros em Patch; auditoria em Configuração)
 	Flash       string // mensagem de sucesso (de uma lista fixa)
@@ -66,7 +67,7 @@ func (a *api) base(r *http.Request, title, nav string) pageBase {
 // adminAction, não do contexto).
 func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) pageBase {
 	a.syncPlaceAcronyms() // os nomes de prédio e sala com as siglas do parâmetro
-	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Nav: nav,
+	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Support: s.Role == panel.RoleAdmin || s.Role == panel.RoleSupport, Nav: nav,
 		ServerVersion: a.serverVersion, Logo: a.logoURL(ctx), ParamsOn: a.params != nil, CheckinWait: a.checkinWait()}
 	b.AppleOn = a.apple != nil
 	b.VisionOneOn = a.visionOne != nil
@@ -488,7 +489,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.Tab == "desempenho" {
-		if v.Perf, err = a.perfView(r, id, v.Admin); err != nil {
+		if v.Perf, err = a.perfView(r, id); err != nil {
 			a.internalError(w, r, "ler o desempenho", err)
 			return
 		}
@@ -519,7 +520,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.Tab == "diagnostico" {
-		dv, refresh, err := a.diagnosisView(r, id, v.Admin)
+		dv, refresh, err := a.diagnosisView(r, id, v.Support)
 		if err != nil {
 			a.internalError(w, r, "ler o diagnóstico", err)
 			return
@@ -577,7 +578,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Tab == "tempo" {
-		if v.Time, err = a.timelineTab(r.Context(), id, v.Admin, notes, r.URL.Query()); err != nil {
+		if v.Time, err = a.timelineTab(r.Context(), id, v.Admin, v.Support, notes, r.URL.Query()); err != nil {
 			a.internalError(w, r, "montar a linha do tempo", err)
 			return
 		}
@@ -655,9 +656,19 @@ func (a *api) retiredPage(w http.ResponseWriter, r *http.Request) {
 
 // --- Ações do admin ----------------------------------------------------------------
 
+// supportAction exige o perfil atendimento ou admin (docs/perfis.md). Só as rotas do atendimento
+// a usam: tudo o mais continua sendo adminAction, que recusa o atendimento como recusa a leitura.
+func (a *api) supportAction(next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
+	return a.roleAction([]string{panel.RoleAdmin, panel.RoleSupport}, next)
+}
+
 // adminAction exige sessão com o perfil admin. Leitura recebe 403, e a tentativa vai
 // para o log (alguém montou o pedido à mão: o botão nem aparece para esse perfil).
 func (a *api) adminAction(next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
+	return a.roleAction([]string{panel.RoleAdmin}, next)
+}
+
+func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Request, panel.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, _, ok, err := a.currentSession(r)
 		if err != nil {
@@ -668,16 +679,25 @@ func (a *api) adminAction(next func(http.ResponseWriter, *http.Request, panel.Se
 			http.Redirect(w, r, "/painel/entrar", http.StatusSeeOther)
 			return
 		}
-		if s.Role != panel.RoleAdmin {
-			a.logger.Warn("ação de admin recusada", "username", s.Username, "role", s.Role, "path", r.URL.Path,
-				"request_id", RequestID(r.Context()))
-			a.audit(r, s, "acesso.negado", r.URL.Path, "perfil "+s.Role)
-			b := a.baseFor(r.Context(), s, "Sem permissão", "frota")
-			a.render(w, r, http.StatusForbidden, "proibido", b)
+		if !slices.Contains(roles, s.Role) {
+			a.forbidden(w, r, s, "")
 			return
 		}
 		next(w, r, s)
 	}
+}
+
+// forbidden responde 403 e deixa a tentativa no log e na auditoria. what: o que foi pedido,
+// quando o caminho não basta.
+func (a *api) forbidden(w http.ResponseWriter, r *http.Request, s panel.Session, what string) {
+	a.logger.Warn("ação recusada pelo perfil", "username", s.Username, "role", s.Role, "path", r.URL.Path,
+		"request_id", RequestID(r.Context()))
+	detail := "perfil " + s.Role
+	if what != "" {
+		detail += " · " + what
+	}
+	a.audit(r, s, "acesso.negado", r.URL.Path, detail)
+	a.render(w, r, http.StatusForbidden, "proibido", a.baseFor(r.Context(), s, "Sem permissão", "frota"))
 }
 
 func machinePath(id string) string { return "/painel/maquinas/" + url.PathEscape(id) }
@@ -1189,7 +1209,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <h3>Novo usuário local</h3>
 <form class="grade" method="post" action="/painel/configuracao/acesso/usuarios">
 <label for="nome">Nome</label><input id="nome" name="nome" required maxlength="64" placeholder="ex.: contingencia.seat">
-<span>Perfil</span><span><label><input type="radio" name="perfil" value="admin"> admin</label> <label><input type="radio" name="perfil" value="leitura" checked> leitura</label></span>
+<span>Perfil</span><span><label><input type="radio" name="perfil" value="admin"> admin</label> <label><input type="radio" name="perfil" value="atendimento"> atendimento (N1)</label> <label><input type="radio" name="perfil" value="leitura" checked> leitura</label></span>
 <span></span><span><button type="submit">Criar</button> <span class="muted">A senha é gerada pelo servidor e aparece uma única vez.</span></span>
 </form></div>
 {{end}}{{end}}
@@ -1865,7 +1885,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{if eq .Tab "tarefas"}}
 <div class="card"><div class="card-cab"><h2>Tarefas</h2></div>
-{{if .Admin}}{{if .JobsOn}}<form class="acao" method="post" action="/painel/maquinas/{{.D.MachineID}}/buscar">
+{{if .Support}}{{if .JobsOn}}<form class="acao" method="post" action="/painel/maquinas/{{.D.MachineID}}/buscar">
 <button type="submit">Buscar atualizações agora</button>
 <span class="muted">Cria um job assinado; o agente busca no próximo check-in e o resultado aparece aqui.</span></form>
 {{else}}<p class="muted">Pedir a busca pelo painel exige a chave de jobs no servidor (PATCHD_JOB_SIGNING_KEY_FILE).</p>{{end}}{{end}}
@@ -2108,10 +2128,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "alertas-tabela"}}<div class="tabela"><table>
-<thead><tr>{{if $.Batch}}<th></th>{{end}}<th>Máquina</th><th>Medida</th><th>Aberto em</th><th>Duração</th><th>Pico</th><th>Último</th><th>Estado</th>{{if $.Admin}}<th></th>{{end}}</tr></thead>
+<thead><tr>{{if $.Batch}}<th></th>{{end}}<th>Máquina</th><th>Medida</th><th>Aberto em</th><th>Duração</th><th>Pico</th><th>Último</th><th>Estado</th>{{if $.Support}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr>{{if $.Batch}}<td>{{if .Open}}<input type="checkbox" name="alerta" value="{{.ID}}" form="alertas-lote" aria-label="marcar o alerta {{.ID}}">{{end}}</td>{{end}}<td><a href="/painel/maquinas/{{.MachineID}}?aba=desempenho">{{if .Name}}{{.Name}}{{else}}<code>{{.Short}}</code>{{end}}</a></td><td>{{.Label}}</td><td>{{.Opened}}</td><td>{{.Duration}}</td><td class="num">{{.Peak}}</td><td class="num">{{.Last}}</td>
 <td><span class="nivel-{{.Level}}">{{.State}}</span>{{if .Closed}}<br><span class="muted">{{.Closed}}</span>{{end}}{{if .Ack}}<br><span class="muted">{{.Ack}}</span>{{end}}</td>
-{{if $.Admin}}<td>{{if .CanClean}}<form class="inline" method="post" action="/painel/alertas/lote"><input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="marcados"><input type="hidden" name="alerta" value="{{.ID}}"><button class="sec" type="submit">Limpar temporários</button></form> {{end}}{{if .CanAck}}<form class="inline" method="post" action="/painel/alertas/{{.ID}}/reconhecer"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="nota (opcional)" aria-label="nota do reconhecimento do alerta {{.ID}}"> <button class="sec" type="submit">Reconhecer</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
+{{if $.Support}}<td>{{if .CanClean}}<form class="inline" method="post" action="/painel/alertas/lote"><input type="hidden" name="acao" value="limpar"><input type="hidden" name="quais" value="marcados"><input type="hidden" name="alerta" value="{{.ID}}"><button class="sec" type="submit">Limpar temporários</button></form> {{end}}{{if .CanAck}}<form class="inline" method="post" action="/painel/alertas/{{.ID}}/reconhecer"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="nota (opcional)" aria-label="nota do reconhecimento do alerta {{.ID}}"> <button class="sec" type="submit">Reconhecer</button></form>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
 
 {{define "alertas-lote"}}{{template "topo" .}}
 <p><a href="/painel/alertas{{if .Metric}}?medida={{.Metric}}{{end}}">← Alertas</a></p>
@@ -2354,7 +2374,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 
 {{define "proibido"}}{{template "topo" .}}
 <h1>Sem permissão</h1>
-<p class="card">Esta ação é do perfil admin. <a href="/painel/parque">Voltar ao parque</a>.</p>
+<p class="card">O seu perfil ({{.RoleLabel}}) não faz isto{{if .Support}}: é do administrador. O atendimento diagnostica, corrige, responde e anota; aprovar, instalar, reiniciar e configurar ficam com o administrador{{end}}. <a href="/painel/parque">Voltar ao parque</a>.</p>
 {{template "fim"}}{{end}}
 
 {{define "scripts"}}{{template "topo" .}}

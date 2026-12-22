@@ -86,7 +86,7 @@ func sessionCommand(ctx context.Context, st sessionStore, args []string, now tim
 	var hours *int
 	switch args[0] {
 	case "create":
-		role = fs.String("role", panel.RoleRead, "perfil: leitura ou admin")
+		role = fs.String("role", panel.RoleRead, "perfil: leitura, atendimento ou admin")
 		hours = fs.Int("hours", defaultScanHours, "prazo em horas, de 1 a 8")
 	case "end":
 	default:
@@ -111,7 +111,7 @@ func sessionCommand(ctx context.Context, st sessionStore, args []string, now tim
 		return exitOK
 	}
 	if !panel.ValidRole(*role) {
-		fmt.Fprintf(stderr, "patchd-server: -role deve ser %s ou %s\n", panel.RoleRead, panel.RoleAdmin)
+		fmt.Fprintf(stderr, "patchd-server: -role deve ser %s, %s ou %s\n", panel.RoleRead, panel.RoleSupport, panel.RoleAdmin)
 		return exitConfig
 	}
 	if *hours < 1 || *hours > maxScanHours {

@@ -58,11 +58,21 @@ func TestGruposDeAcessoPelaTela(t *testing.T) {
 		t.Errorf("da tela, o garantido primeiro e sem repetir: %v %v", a, r)
 	}
 
+	// O atendimento não pode repetir grupo de nenhuma das outras duas listas.
+	for grupo, quer := range map[string]string{"gg-infra": "admin e atendimento", "GG-Patchd-Admin": "admin e atendimento", "gg-gabinetes": "atendimento e leitura"} {
+		if _, err := s.Apply(ctx, map[string]string{"PATCHD_LDAP_SUPPORT_GROUPS": grupo}, "admin"); err == nil || !strings.Contains(err.Error(), quer) {
+			t.Errorf("%s no atendimento: %v", grupo, err)
+		}
+	}
+	if _, err := s.Apply(ctx, map[string]string{"PATCHD_LDAP_SUPPORT_GROUPS": "GG-Suporte-N1"}, "admin"); err != nil || s.Value("PATCHD_LDAP_SUPPORT_GROUPS") != "GG-Suporte-N1" {
+		t.Errorf("grupo próprio do atendimento: %v", err)
+	}
+
 	// Sem o RHBK, os campos dele ficam travados; o help mostra o garantido do AD.
 	for _, g := range s.Groups() {
 		for _, f := range g.Fields {
 			switch f.Key {
-			case "PATCHD_OIDC_ADMIN_ROLES", "PATCHD_OIDC_READ_ROLE":
+			case "PATCHD_OIDC_ADMIN_ROLES", "PATCHD_OIDC_SUPPORT_ROLES", "PATCHD_OIDC_READ_ROLE":
 				if f.LockedWhy == "" {
 					t.Errorf("%s sem o RHBK: travado", f.Key)
 				}
@@ -89,6 +99,9 @@ func TestGruposDeAcessoPelaTela(t *testing.T) {
 	s3, _ := newSettings(ctx, envDeTeste(env3), store.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := s3.Apply(ctx, map[string]string{"PATCHD_OIDC_ADMIN_ROLES": "/ti/infra", "PATCHD_OIDC_READ_ROLE": "patchd-leitura, gabinetes"}, "admin"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s3.Apply(ctx, map[string]string{"PATCHD_OIDC_SUPPORT_ROLES": "ti/n1, gabinetes"}, "admin"); err == nil || !strings.Contains(err.Error(), "atendimento e leitura") {
+		t.Errorf("papel repetido no atendimento: %v", err)
 	}
 	if a, r := oidcRoles(envDeTeste(env3), s3.Value)(); strings.Join(a, "|") != "patchd-admin|ti/infra" || strings.Join(r, "|") != "patchd-leitura|gabinetes" {
 		t.Errorf("papéis: %v %v", a, r)

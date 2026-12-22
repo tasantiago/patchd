@@ -416,8 +416,11 @@ func (b pageBase) Initials() string {
 
 // RoleLabel: o perfil como a tela fala.
 func (b pageBase) RoleLabel() string {
-	if b.Session.Role == panel.RoleAdmin {
+	switch b.Session.Role {
+	case panel.RoleAdmin:
 		return "Administrador"
+	case panel.RoleSupport:
+		return "Atendimento"
 	}
 	return "Leitura"
 }
