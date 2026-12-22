@@ -21,6 +21,8 @@ Vem **desligado**. Em Configuração › Parâmetros › Atendimento:
 A aba aparece nos agentes desta versão em diante. O autoatendimento precisa estar ligado no
 servidor (é ele que abre a Central).
 
+Antes de pedir, a pessoa pode procurar em [Como fazer](como-fazer.md), os guias que a TI escreve.
+
 ## Tente resolver agora
 
 Boa parte dos pedidos é "a impressora não imprime" e "o site não abre", e se resolve com a mesma

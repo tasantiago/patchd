@@ -353,4 +353,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E41 | Meu computador: na Central, a pessoa vê antes o que vai atrapalhar o trabalho (senha, certificado digital, disco, relógio, bateria), sem termos técnicos; avisos no ícone, opcionais (docs/meu-computador.md) | **feito** |
 | E42 | Não atrapalhar: a instalação e o reinício de uma campanha esperam a reunião (microfone ou câmera em uso) ou a apresentação acabar, com limite de 4 horas; desligado por padrão (docs/nao-atrapalhar.md) | **feito** |
 | E43 | Foto da tela no pedido de ajuda: a pessoa fotografa (ou escolhe uma imagem), confere e manda; só quem atende abre, com registro, e a foto some 30 dias depois (docs/pedir-ajuda.md) | **feito** |
+| E44 | Como fazer: guias curtos da TI na Central, com busca; o pedido mostra o guia que combina, para a pessoa e para quem atende, e a solução de um pedido vira guia (docs/como-fazer.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |

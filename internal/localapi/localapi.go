@@ -46,6 +46,8 @@ const (
 	OpHelpClose             = "help_close"  // "já resolveu"
 	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
 	OpHelpPhoto             = "help_photo"  // a foto da tela que a pessoa escolheu mandar
+	OpGuides                = "guides"      // os guias "Como fazer" que a TI escreveu
+	OpGuideVote             = "guide_vote"  // o guia ajudou (Action "sim") ou não ("nao")
 	OpNotices               = "notices"     // os avisos da TI que valem agora
 	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
 	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
@@ -108,6 +110,8 @@ type Response struct {
 	Shield *protocol.ShieldView `json:"shield,omitempty"`
 	// Notices: no "notices", os avisos da TI.
 	Notices []protocol.SelfServiceNotice `json:"notices,omitempty"`
+	// Guides: no "guides".
+	Guides []protocol.SelfServiceGuide `json:"guides,omitempty"`
 	// MyComputer: no "my_computer". Só o que é de quem chamou, e do computador.
 	MyComputer *protocol.MyComputer `json:"my_computer,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
@@ -238,6 +242,12 @@ type SuggestBackend interface {
 // NoticesBackend lê os avisos da TI.
 type NoticesBackend interface {
 	SelfServiceNotices(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceNotices, error)
+}
+
+// GuidesBackend é o caminho dos guias "Como fazer".
+type GuidesBackend interface {
+	SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceGuides, error)
+	SelfServiceGuideVote(ctx context.Context, v protocol.SelfServiceGuideVote) (protocol.SelfServiceResponse, error)
 }
 
 // HelpBackend é o caminho do pedido de ajuda.
@@ -533,6 +543,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 			return s.backendError("avisos", err)
 		}
 		return Response{OK: true, Account: id.Account, Notices: l.Notices}
+	case OpGuides, OpGuideVote:
+		return s.guides(ctx, id, u, req)
 	case OpMyComputer:
 		if wait, ok := s.allow("q:"+id.Account, QueryLimit, QueryWindow); !ok {
 			return limited(wait)

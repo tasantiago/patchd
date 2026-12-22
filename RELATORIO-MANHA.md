@@ -9,6 +9,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem usa o computador**
 - **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
   o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Como fazer:** guias curtos que você escreve, com busca. O pedido já mostra à pessoa o guia que combina, e a solução
+  de um pedido vira guia com um clique.
 - **Não atrapalhar:** a instalação e o reinício de uma campanha esperam a videoconferência ou a apresentação acabar, por
   no máximo 4 horas. O servidor não sabe qual programa era.
 - **Mostrar a tela:** no pedido de ajuda, a pessoa fotografa a tela com o erro, confere e manda. Só quem atende abre, e a
@@ -61,6 +63,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
 | Não atrapalhar reunião nem apresentação | Parâmetros › Atendimento | **desligado**; sugiro ligar, depois de ver num Windows em uso |
+| Guias Como fazer | Pedidos de ajuda › Como fazer | nenhum; escreva os 3 ou 4 assuntos que mais se repetem e a aba aparece |
 | Foto da tela no pedido de ajuda | Parâmetros › Atendimento | ligada, junto com o Pedir ajuda |
 | Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
 | Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
@@ -180,7 +183,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #123 | Tentativas de senha: ataque ou senha velha gravada, com a origem |
 | #124 | Meu computador: a pessoa vê antes o que vai atrapalhar o trabalho |
 | #125 | Não atrapalhar: a campanha espera a reunião ou a apresentação acabar |
-| #126 | Mostrar a tela: a foto do erro no pedido de ajuda; e este relatório |
+| #126 | Mostrar a tela: a foto do erro no pedido de ajuda |
+| #127 | Como fazer: os guias da TI na Central; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 

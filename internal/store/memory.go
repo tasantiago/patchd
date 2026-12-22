@@ -23,6 +23,7 @@ type Memory struct {
 	diagnostics       []MachineDiagnosis         // diagnósticos do atendimento (diagnostics.go)
 	posture           memPosture                 // a segurança dos dispositivos (posture.go)
 	soft              memSoftPolicy              // programas não autorizados (softpolicy.go)
+	guides            memGuides                  // os guias Como fazer (guides.go)
 	help              memHelp                    // pedidos de ajuda (helpdesk.go)
 	notes             []MachineNote              // anotações das máquinas (notes.go)
 	noteSeq           int64

@@ -47,7 +47,7 @@ var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", 
 // words: as palavras que dizem do que o texto trata, sem acento, sem plural e sem repetir.
 func words(s string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(semAcento.Replace(strings.ToLower(s)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range strings.FieldsFunc(plain(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		if utf8.RuneCountInString(w) < pastWord || comuns[w] {
 			continue
 		}
