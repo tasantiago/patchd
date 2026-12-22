@@ -71,6 +71,27 @@ saída é `api.telegram.org:443`.
    canal), robô sem permissão de publicar (ponha-o como administrador), token recusado.
    **Mandar mensagem de teste** publica uma mensagem agora (só admin; fica na auditoria como
    `telegram.canal_teste`).
+6. **O que voltou ao normal**: o canal avisa também, num aviso só, o alerta de desempenho que
+   fechou e a proteção que voltou, do que ele mesmo tinha avisado. O que ninguém tinha avisado não
+   se comenta.
+7. **Queda em massa** (`PATCHD_TELEGRAM_QUEDA`, padrão `07:00-17:30`, em dias úteis; `sempre`;
+   `desligado`): quando pelo menos 5 computadores, e a maior parte (60%) dos que estavam conectados
+   num prédio, perdem o canal em tempo real com até 2 minutos de diferença, o canal diz o lugar,
+   quantos e quais. Parece rede ou energia, e não gente desligando, que é um de cada vez. Quando a
+   maior parte volta, diz quanto tempo ficou fora. O aviso sai uns 4 minutos depois da queda.
+   - O lugar é o prédio do patrimônio; sem ele, a rede (`/24`) do computador.
+   - O reinício e o desligamento pedidos pela TI não contam.
+   - Precisa do canal em tempo real ligado (Configuração › Parâmetros › Agentes). O detector fica
+     na memória do servidor que atende o robô: se ele reiniciar no meio de uma queda, o aviso da
+     volta não sai. Com mais de um servidor atrás de um balanceador, use `desligado`: cada um só vê
+     os agentes conectados nele.
+8. **Relatório da semana** (`PATCHD_TELEGRAM_SEMANA`, padrão `seg 08:00`; `desligado`): o que
+   aconteceu em 7 dias (pedidos de ajuda e o tempo até alguém assumir, computadores que ficaram
+   menos protegidos, programas não autorizados, tarefas, alertas e quem mais alertou) e como o
+   parque está agora. A seção sem nada não aparece.
+9. **Horário de silêncio** (`PATCHD_TELEGRAM_SILENCIO`, padrão `desligado`; ex.: `22:00-07:00` ou
+   `22:00-07:00, fim de semana`): as mensagens chegam ao canal **sem som**. Nada se perde nem
+   atrasa. A queda em massa toca sempre.
 
 7. **Chave mestra das integrações** (`PATCHD_INTEGRATIONS_KEY_FILE`, a mesma do Vision One e do
    Apple Business; veja `apple-business.md`): sela o segredo do autenticador de cada admin. Sem

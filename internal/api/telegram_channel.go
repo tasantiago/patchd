@@ -130,9 +130,7 @@ func (a *api) tgDigest(ctx context.Context, c *telegram.Client, chat string) err
 			return err
 		}
 		if kb != nil {
-			_, err = c.SendMessage(ctx, chat, text, kb)
-			a.tgNoteChannel(err)
-			if err != nil {
+			if err := a.tgChannelSend(ctx, c, chat, text, kb, false); err != nil {
 				return err
 			}
 		}

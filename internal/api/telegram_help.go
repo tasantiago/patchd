@@ -288,9 +288,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 		r := a.helpRowOf(t, where)
 		tok := st.put(tgAction{Kind: tgHelpShow, ID: t.ID, Label: fmt.Sprintf("Pedido nº %d", t.ID), Expires: now.Add(tgChannelTTL)}, now)
 		text := "🙋 <b>Pedido de ajuda</b>\n" + tgHelpLine(r) + telegram.Fmt("\n\n%s", telegram.ClipTo(strings.Join(strings.Fields(t.Text), " "), 300))
-		_, err := c.SendMessage(ctx, chat, text, telegram.Keyboard{{{Text: "Abrir e assumir", Data: "m:" + tok}}})
-		a.tgNoteChannel(err)
-		if err != nil {
+		if err := a.tgChannelSend(ctx, c, chat, text, telegram.Keyboard{{{Text: "Abrir e assumir", Data: "m:" + tok}}}, false); err != nil {
 			return err
 		}
 		if err := a.store.MarkNotificationsSent(ctx, []string{keys[i]}, now); err != nil {

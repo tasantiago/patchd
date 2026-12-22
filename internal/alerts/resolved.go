@@ -1,0 +1,92 @@
+package alerts
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/posture"
+	"github.com/tasantiago/patchd/internal/store"
+)
+
+// resolved: o que este canal avisou e já passou: o alerta de desempenho que fechou e a proteção
+// que voltou. Um aviso só. O que ninguém tinha avisado não se comenta.
+func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error) {
+	type cand struct{ alerted, key, machine, line string }
+	var all []cand
+	if w.on(KindPerf) {
+		l, err := w.Store.PerfAlerts(ctx, store.PerfAlertFilter{Limit: 1000})
+		if err != nil {
+			return nil, fmt.Errorf("resolvidos: %w", err)
+		}
+		for _, a := range l {
+			if a.ClosedAt == nil || now.Sub(*a.ClosedAt) > perfRecent {
+				continue
+			}
+			line := perfMetricLabel(a.Metric, a.Target) + " de volta ao normal"
+			if a.CloseBy != "" {
+				line = perfMetricLabel(a.Metric, a.Target) + ": alerta fechado por " + oneLine(a.CloseBy, 60)
+			}
+			all = append(all, cand{fmt.Sprintf("desempenho:%d", a.ID), fmt.Sprintf("desempenho-fim:%d", a.ID), a.MachineID, line})
+		}
+	}
+	if w.on(KindDevices) {
+		// Do mais novo para o mais velho: a volta de uma conferência fica à espera da piora
+		// anterior dela, que é a que o canal avisou.
+		l, err := w.Store.PostureEvents(ctx, store.PostureEventFilter{Since: now.Add(-7 * 24 * time.Hour), Limit: 5000})
+		if err != nil {
+			return nil, fmt.Errorf("resolvidos: %w", err)
+		}
+		back, newest := map[string]store.PostureEvent{}, map[string]bool{}
+		for _, e := range l {
+			k := e.MachineID + "|" + e.Check
+			if !newest[k] {
+				newest[k] = true
+				if !e.Worse && e.To == posture.OK && now.Sub(e.At) <= deviceRecent {
+					back[k] = e
+				}
+				continue
+			}
+			if b, ok := back[k]; ok && e.Worse {
+				label := e.Check
+				if c, ok := posture.ByID(e.Check); ok {
+					label = c.Label
+				}
+				all = append(all, cand{fmt.Sprintf("dispositivo:%d", e.ID), fmt.Sprintf("dispositivo-fim:%d", b.ID), e.MachineID, label + " em ordem de novo"})
+				delete(back, k)
+			}
+		}
+	}
+	keys := make([]string, 0, 2*len(all))
+	for _, c := range all {
+		keys = append(keys, c.alerted, c.key)
+	}
+	sent, err := w.Store.NotificationsSent(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	var mk []string
+	var names map[string]string
+	var b strings.Builder
+	for _, c := range all {
+		if !sent[c.alerted] || sent[c.key] {
+			continue
+		}
+		if names == nil {
+			if names, err = w.machineNames(ctx); err != nil {
+				return nil, err
+			}
+		}
+		if len(mk) < maxListed {
+			fmt.Fprintf(&b, "\n- %s · %s", cmp.Or(names[c.machine], short(c.machine)), c.line)
+		}
+		mk = append(mk, c.key)
+	}
+	if len(mk) == 0 {
+		return nil, nil
+	}
+	b.WriteString(more(len(mk)))
+	return []message{{kind: "resolvido", subject: fmt.Sprintf("✅ %d resolvido(s)", len(mk)), body: strings.TrimPrefix(b.String(), "\n"), keys: mk}}, nil
+}

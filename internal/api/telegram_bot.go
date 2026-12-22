@@ -185,7 +185,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		return nil
 	}
 	var offset int64
-	var lastAlert, lastResults time.Time
+	var lastAlert, lastResults, lastWeekly time.Time
 	connected := false
 	// O resultado de um job pedido pelo robô sai assim que o agente responde (a saída do
 	// terminal, a permissão): o servidor acorda esta passada (tgKickResults).
@@ -219,6 +219,12 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 				a.logger.Warn("Telegram: o resumo das pendências no canal falhou; tento de novo na próxima passada", "error", err)
 			}
 		}
+		if chat := a.tg.Chat(); chat != "" && a.now().Sub(lastWeekly) >= tgAlertEvery {
+			lastWeekly = a.now()
+			if err := a.tgWeekly(ctx, c, chat); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o relatório da semana não saiu; tento de novo na próxima passada", "error", err)
+			}
+		}
 		ups, err := c.GetUpdates(ctx, offset, tgPoll)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -250,6 +256,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	defer st.resultsMu.Unlock()
 	if err := a.tgHelpChannel(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os pedidos de ajuda não foram ao canal; tento de novo na próxima passada", "error", err)
+	}
+	if err := a.tgOutages(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: o aviso de queda em massa falhou", "error", err)
 	}
 	if err := a.tgReturns(ctx, c); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: o aviso de máquina que ligou falhou; tento de novo na próxima passada", "error", err)
@@ -1119,9 +1128,7 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 		kb = append(kb, tgButton(x.btn, st.put(x.act, now)))
 	}
 	b.WriteString("\n<i>Só admins vinculados aprovam: o botão abre a confirmação na conversa privada com o robô, com o código do autenticador.</i>")
-	_, err = c.SendMessage(ctx, chat, telegram.HTML(b.String()), kb)
-	a.tgNoteChannel(err)
-	if err != nil {
+	if err := a.tgChannelSend(ctx, c, chat, telegram.HTML(b.String()), kb, false); err != nil {
 		return err
 	}
 	fk := make([]string, len(fresh))

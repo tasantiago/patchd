@@ -246,9 +246,17 @@ func (c *Client) GetUpdates(ctx context.Context, offset int64, wait time.Duratio
 // pelo Plain) para o chat (o ID numérico ou o @nome do canal). Se o Telegram recusar a
 // marcação, manda o mesmo texto sem formatação.
 func (c *Client) SendMessage(ctx context.Context, chat string, text HTML, kb Keyboard) (Message, error) {
+	return c.SendMessageQuiet(ctx, chat, text, kb, false)
+}
+
+// SendMessageQuiet: com quiet, a mensagem chega sem som (o horário de silêncio do canal).
+func (c *Client) SendMessageQuiet(ctx context.Context, chat string, text HTML, kb Keyboard, quiet bool) (Message, error) {
 	p := map[string]any{"chat_id": chat, "text": string(ClipHTML(text)), "parse_mode": "HTML", "disable_web_page_preview": true}
 	if kb != nil {
 		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
+	}
+	if quiet {
+		p["disable_notification"] = true
 	}
 	var m Message
 	err := c.call(ctx, "sendMessage", p, &m)

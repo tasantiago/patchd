@@ -408,6 +408,7 @@ type api struct {
 	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
 	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
 	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	tower       tower                                // a queda em massa (telegram_tower.go), só sob a trava da passada do robô
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
