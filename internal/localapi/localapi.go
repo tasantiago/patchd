@@ -47,6 +47,7 @@ const (
 	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
 	OpNotices               = "notices"     // os avisos da TI que valem agora
 	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
+	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
 	OpHelpReply             = "help_reply"  // a resposta de quem pediu, ou "não resolveu"
 )
 
@@ -273,6 +274,9 @@ type Server struct {
 	DisplayName func(account string) string
 	// MyComputer: o retrato do computador para a própria pessoa (internal/mycomputer). nil: não há.
 	MyComputer func(ctx context.Context, account string) protocol.MyComputer
+	// Presenting: a Central diz que há uma apresentação em tela cheia (docs/nao-atrapalhar.md): os
+	// jobs de campanha esperam, com limite. nil: o agente não usa.
+	Presenting func()
 	Backend    Backend
 	Logger     *slog.Logger
 	OnCreated  func()
@@ -530,6 +534,16 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		m := s.MyComputer(ctx, id.Account)
 		return Response{OK: true, Account: id.Account, MyComputer: &m}
+	case OpPresenting:
+		// Um limite próprio (uma por minuto, com folga): não gasta o das consultas da pessoa.
+		if wait, ok := s.allow("p:"+id.Account, 2*QueryLimit, QueryWindow); !ok {
+			return limited(wait)
+		}
+		if s.Presenting == nil {
+			return fail(CodeOff, "Este agente não espera apresentação.")
+		}
+		s.Presenting()
+		return Response{OK: true, Account: id.Account}
 	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix:
 		return s.help(ctx, id, u, req)
 	default:

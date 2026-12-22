@@ -89,8 +89,11 @@ func (a *Agent) blockedLoop(ctx context.Context) {
 		if err := a.sleep(ctx, blockedTick); err != nil {
 			return
 		}
-		if a.checkBlocked() {
+		if a.ProgramOpen != nil && a.checkBlocked() {
 			a.wakeFor(ReasonProgramClosed)
+		}
+		if a.checkQuietReboot(ctx) || a.checkQuiet() {
+			a.wakeFor(ReasonQuiet)
 		}
 	}
 }

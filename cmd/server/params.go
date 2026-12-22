@@ -403,6 +403,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(myComputerChoices)},
+		{Key: api.QuietKey, Group: "Atendimento", Label: "Não atrapalhar reunião nem apresentação", Kind: settings.Select, Options: quietChoices,
+			Default: "0", Help: "Ligado: a instalação, a atualização do Windows e o reinício de uma campanha não começam enquanto a pessoa está numa reunião (microfone ou câmera em uso) ou com uma apresentação em tela cheia. O job volta adiado e vai de novo quando ela termina. A espera tem limite de 4 horas: nenhum computador fica para trás por causa disso. O servidor sabe só que o computador estava em reunião ou apresentação, nunca o programa. O que a própria pessoa pede na Central, e o que é pedido para uma máquina só, não espera. Só o Windows, com agentes desta versão em diante. docs/nao-atrapalhar.md.",
+			Effect: "nos próximos jobs de campanha", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v != "0" && v != "1" {
+					return "", errors.New("use 0 (desligado) ou 1 (ligado)")
+				}
+				return v, nil
+			}, Show: showChoice(quietChoices)},
 		{Key: api.HelpKey, Group: "Atendimento", Label: "Pedir ajuda pela Central", Kind: settings.Select, Options: helpChoices,
 			Default: api.HelpOff, Help: "Ligado: a Central ganha a aba Ajuda; quem usa o computador diz o que está acontecendo, e o pedido chega em Pedidos de ajuda (e no canal do Telegram) com a máquina, a pessoa e o lugar. Com o diagnóstico automático, o agente já lê o estado do computador na hora (só leitura). Ligue quando houver quem atenda. Só agentes desta versão em diante. docs/pedir-ajuda.md.",
 			Effect: "na hora: a aba aparece (ou some) na próxima vez que a Central abrir", Check: func(v string) (string, error) {
@@ -596,6 +605,8 @@ func selfFixChoices() []settings.Option {
 
 var myComputerChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: protocol.MyComputerOn, Label: "ligado, sem avisos no ícone"},
 	{Value: protocol.MyComputerBalloon, Label: "ligado, e o ícone avisa do que precisa de ação"}}
+
+var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
 
 var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {Value: api.HelpOn, Label: "ligado, com o diagnóstico automático do computador"},
 	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}

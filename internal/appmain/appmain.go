@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/buildinfo"
+	"github.com/tasantiago/patchd/internal/meeting"
 	"github.com/tasantiago/patchd/internal/userapp"
 	"github.com/tasantiago/patchd/internal/winres"
 )
@@ -134,6 +135,7 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	go app.Watch(ctx, appFirstCheck, appCheckEvery, notices)
 	go app.WatchNotices(ctx, appFirstCheck/2, appNoticesEvery, notices)
 	go app.WatchComputer(ctx, 2*appFirstCheck, userapp.ComputerEvery, notices)
+	go app.WatchPresenting(ctx, time.Minute, meeting.Presenting)
 	go app.WatchShield(ctx, appFirstCheck+time.Minute, appShieldEvery, notices) // Atende+ Shield: o estado no ícone e os avisos
 	// Aula 18.8: a cópia em disco trocada pela atualização do agente reabre o app com ela.
 	renew := make(chan userapp.Renewal, 1)

@@ -66,6 +66,7 @@ func isAll(t string) bool { return t == TypeOSAll || t == TypeThirdPartyAll }
 // a da última etapa cujos jobs já foram criados (-1: nenhuma); AcceptedIdx, a da etapa cujas
 // falhas o admin aceitou ao retomar (-1: nenhuma).
 type Campaign struct {
+	quietSpent bool // só durante a nova tentativa: esta máquina já esperou reunião o bastante
 	// Provider selects an orchestration mechanism. Empty means the historical agent.
 	Provider     string
 	ProviderSpec json.RawMessage
@@ -327,6 +328,9 @@ type Engine struct {
 	MicrosoftAllowed func() bool
 	// CanCloseApps: o agente da máquina anunciou que fecha o programa com aviso. nil: ninguém.
 	CanCloseApps func(ctx context.Context, machineID string) (bool, error)
+	// Quiet (docs/nao-atrapalhar.md): o administrador ligou o "não atrapalhar" e o agente da
+	// máquina sabe esperar a reunião acabar. nil: ninguém espera.
+	Quiet func(ctx context.Context, machineID string) (bool, error)
 	// Wake liga a máquina pela rede (Aula 22.3, o pedido do internal/wakereq): o ID do pedido,
 	// ou, sem ele, por que não saiu. nil: as campanhas com Wake não ligam ninguém.
 	Wake func(ctx context.Context, machineID, by string) (requestID int64, problem string, err error)
@@ -341,6 +345,32 @@ type Engine struct {
 	// nil: nenhuma.
 	WinCache func(ctx context.Context, machineID string) (bool, error)
 	Logger   *slog.Logger
+}
+
+// quiet põe o "não atrapalhar" no job, quando o administrador ligou e o agente sabe esperar.
+func (e *Engine) quiet(ctx context.Context, c *Campaign, req *jobs.Request) error {
+	if e.Quiet == nil || c.quietSpent || !jobs.CanQuiet(req.Type) {
+		return nil
+	}
+	ok, err := e.Quiet(ctx, req.MachineID)
+	if err != nil || !ok {
+		return err
+	}
+	req.Params, err = jobs.WithQuiet(req.Type, req.Params)
+	return err
+}
+
+// quietSpent: a máquina (e o programa) já esperou reunião jobs.MaxQuietAttempts vezes nesta
+// etapa. Dali em diante o job vai sem o "não atrapalhar": a espera nunca esgota as tentativas da
+// campanha.
+func quietSpent(all []JobState, j JobState) bool {
+	n := 0
+	for _, o := range all {
+		if o.MachineID == j.MachineID && o.Slot == j.Slot && o.State == jobs.StatePostponed && strings.Contains(o.Detail, jobs.ErrBusy.Error()) {
+			n++
+		}
+	}
+	return n >= jobs.MaxQuietAttempts
 }
 
 // closeApps põe o "fechar o programa com aviso" no job de terceiros, quando a campanha pede,
@@ -466,7 +496,7 @@ func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error 
 					pick = append(pick, f.job)
 				}
 			}
-			n, err := e.retry(ctx, c, pick, now)
+			n, err := e.retry(ctx, c, pick, list, now)
 			if err != nil {
 				return err
 			}
@@ -482,7 +512,7 @@ func (e *Engine) Advance(ctx context.Context, c *Campaign, now time.Time) error 
 			st = ringStatus(list, now, c.AutoResend)
 		}
 		if len(st.retry) > 0 {
-			reissued, err := e.retry(ctx, c, st.retry, now)
+			reissued, err := e.retry(ctx, c, st.retry, list, now)
 			if err != nil {
 				return err
 			}
@@ -781,6 +811,9 @@ func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.R
 		req.NotBefore = start
 		req.TTL = end.Sub(later(now, start))
 	}
+	if err := e.quiet(ctx, c, &req); err != nil {
+		return false, "", err
+	}
 	if _, err := jobs.Issue(ctx, e.Store, e.Key, req, now); err != nil {
 		if errors.Is(err, jobs.ErrMachineUnavailable) {
 			return false, "aposentada", nil
@@ -938,8 +971,9 @@ func (st ringState) failedSummary() string {
 
 // retry pede de novo às máquinas adiadas cujo intervalo passou. O plano é refeito: se a
 // máquina não precisa mais (em dia, sem o programa, sem pendência), o adiado vira
-// "dispensado" e ela sai da etapa resolvida. Devolve quantos jobs novos foram criados.
-func (e *Engine) retry(ctx context.Context, c *Campaign, list []JobState, now time.Time) (int, error) {
+// "dispensado" e ela sai da etapa resolvida. all: todos os jobs da etapa. Devolve quantos jobs
+// novos foram criados.
+func (e *Engine) retry(ctx context.Context, c *Campaign, list, all []JobState, now time.Time) (int, error) {
 	if ok, err := e.ready(ctx, c, c.stage()+": nova tentativa suspensa"); err != nil || !ok {
 		return 0, err
 	}
@@ -958,7 +992,9 @@ func (e *Engine) retry(ctx context.Context, c *Campaign, list []JobState, now ti
 			return 0, err
 		}
 	}
+	defer func() { c.quietSpent = false }()
 	for _, j := range list {
+		c.quietSpent = e.Quiet != nil && quietSpent(all, j)
 		var ok bool
 		var skip string
 		var err error

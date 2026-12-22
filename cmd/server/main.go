@@ -488,6 +488,10 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			caps, err := pg.MachineCapabilities(ctx, id)
 			return slices.Contains(caps, protocol.CapabilityCloseApps), err
 		}
+		// Não atrapalhar (docs/nao-atrapalhar.md): lido a cada máquina, a mudança na tela vale na hora.
+		eng.Quiet = func(ctx context.Context, id string) (bool, error) {
+			return api.QuietFor(ctx, params.Value(api.QuietKey), pg, id)
+		}
 		// Ligar pela rede na janela e desligar depois (Aula 22.3): o mesmo pedido do painel.
 		eng.Wake = func(ctx context.Context, id, by string) (int64, string, error) {
 			res, err := wakereq.Request(ctx, pg, jobKey, id, time.Time{}, time.Now(), by)

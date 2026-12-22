@@ -9,6 +9,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem usa o computador**
 - **Meu computador:** a Central avisa antes, em português simples: a senha vence em 3 dias, o certificado digital em 20,
   o disco está quase cheio, a bateria está gasta. Nada disso sai da máquina.
+- **Não atrapalhar:** a instalação e o reinício de uma campanha esperam a videoconferência ou a apresentação acabar, por
+  no máximo 4 horas. O servidor não sabe qual programa era.
 - **Tente resolver agora:** antes de abrir um pedido, a pessoa destrava a impressão, o DNS ou o relógio sozinha, com o
   que você liberar. Quem atende vê o que ela já tentou.
 
@@ -56,6 +58,7 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 |---|---|---|
 | Pedir ajuda pela Central | Parâmetros › Atendimento | **desligado**; ligue quando houver quem atenda |
 | Avisos do Meu computador no ícone | Parâmetros › Atendimento | a aba está **ligada**; os balões, desligados |
+| Não atrapalhar reunião nem apresentação | Parâmetros › Atendimento | **desligado**; sugiro ligar, depois de ver num Windows em uso |
 | Correções que a pessoa pode pedir | Parâmetros › Atendimento | nenhuma; comece por destravar a impressão e DNS |
 | Grupo do AD (ou papel do RHBK) do N1 | Parâmetros › Acesso | vazio: ninguém tem o perfil |
 | Robô para o N1 | Parâmetros › Telegram | **desligado** |
@@ -111,6 +114,7 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
   Segurança, remoção do SMBv1 e as outras correções de segurança. O CI só confere em máquinas limpas.
 - As correções de segurança do macOS, e as correções do Linux e do Mac como root.
 - Alarmes falsos de **Início suspeito** no seu parque: é a primeira coisa a olhar depois de atualizar os agentes.
+- **O Não atrapalhar numa videoconferência de verdade:** o CI só grava no registro do Windows um uso de microfone de mentira.
 - **O certificado digital de uma pessoa de verdade**, em token ou no computador: o CI instala um de mentira no Windows e lê.
 - **A situação da conta num domínio de verdade:** o CI só lê uma conta local do Windows.
 - Uma queda em massa real, ligar pela rede um computador real, e um computador marcado como perdido falando pelo relé.
@@ -170,7 +174,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #121 | Tente resolver agora: a pessoa corrige o comum pela Central, antes de abrir o pedido |
 | #122 | Certificados digitais que vencem: no diagnóstico e no parque |
 | #123 | Tentativas de senha: ataque ou senha velha gravada, com a origem |
-| #124 | Meu computador: a pessoa vê antes o que vai atrapalhar o trabalho; e este relatório |
+| #124 | Meu computador: a pessoa vê antes o que vai atrapalhar o trabalho |
+| #125 | Não atrapalhar: a campanha espera a reunião ou a apresentação acabar; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fase 12. A branch `autonomo-2026-12-10` continua como estava.
 
