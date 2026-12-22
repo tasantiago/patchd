@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -70,3 +71,6 @@ func desktopNotify(ctx context.Context, title, text string) {
 		_ = runDetached(ctx, argv)
 	}
 }
+
+// RevealFile abre a pasta do arquivo.
+func RevealFile(path string) { OpenURL(filepath.Dir(path)) }
