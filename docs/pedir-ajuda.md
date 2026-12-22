@@ -260,6 +260,11 @@ O que chega sozinho, uma vez cada:
 encaminhar e reabrir pedem o texto e o **código do autenticador**: um Telegram roubado não fala
 com quem usa os computadores em nome da TI.
 
+**Pedido no corredor:** `/pedido maria conc` acha a pessoa pelo nome (ou o computador). Um toque escolhe quem é, outro
+o assunto; o robô mostra o que perguntar, você escreve com as palavras dela e manda o código do autenticador. O pedido
+nasce com você, no computador dela, com o diagnóstico, e ela vê na Central. Se já houver um aberto, o robô avisa antes.
+Sem um computador no patchd, abra pelo painel.
+
 ## Segurança
 
 - Quem pede é a conta do token do sistema de quem abriu a Central, não o que a página diz. Cada

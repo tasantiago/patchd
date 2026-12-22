@@ -20,7 +20,7 @@ const TelegramSupportKey = "PATCHD_TELEGRAM_N1"
 
 // tgSupportKinds: o que o atendimento faz pelo robô. O resto é do admin: nega por padrão.
 var tgSupportKinds = []string{tgShow, tgDiagnose, tgFixMenu, tgQuickFix, tgSecurity, tgRescan, tgMessageAct, tgMachineNote,
-	tgMissingPick, tgMissingOpen, tgMissingClose, tgHelpShow, tgHelpNow, tgHelpText, tgReturnOn, tgReturnOff, tgWake}
+	tgMissingPick, tgMissingOpen, tgMissingClose, tgHelpShow, tgHelpNow, tgHelpText, tgReturnOn, tgReturnOff, tgWake, tgPhonePick, tgPhoneNew}
 
 func (a *api) tgSupportOn() bool { return a.params != nil && a.params.Value(TelegramSupportKey) == "1" }
 
@@ -49,6 +49,7 @@ const tgHelpSupport telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Atendimento</b>
 /atendimentos — os pedidos de ajuda abertos: assumir, responder, resolver, encaminhar ao N2
+/pedido <i>nome</i> — alguém pediu ajuda a você: abre o pedido por ela
 
 <b>Máquinas</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, correções rápidas, recado na tela, anotação

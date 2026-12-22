@@ -28,6 +28,7 @@ const (
 // callerRow: uma pessoa num computador. Conta vazia: o computador, sem ninguém conhecido.
 type callerRow struct {
 	Href, Person, Account, Machine, Place, Seen string
+	MachineID                                   string
 	On                                          bool
 }
 
@@ -40,7 +41,7 @@ func (a *api) findCallers(ctx context.Context, q string) (rows []callerRow, more
 	var on, off []callerRow // ligado agora vem antes: é dele que a pessoa costuma estar falando
 	add := func(e equip, person, account string) {
 		live, seen := a.presence(e)
-		r := callerRow{Href: "/painel/atendimento/novo?" + url.Values{"maquina": {e.ID}, "conta": {account}}.Encode(), Person: person, Account: account,
+		r := callerRow{Href: "/painel/atendimento/novo?" + url.Values{"maquina": {e.ID}, "conta": {account}}.Encode(), Person: person, Account: account, MachineID: e.ID,
 			Machine: cmp.Or(e.Name, short(e.ID)), Place: e.localText(), Seen: seen, On: live}
 		if live {
 			on = append(on, r)
