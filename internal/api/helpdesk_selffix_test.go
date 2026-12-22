@@ -124,6 +124,9 @@ func TestTenteResolverAgora(t *testing.T) {
 	if b := numeros(); !strings.Contains(b, "4 vez(es); em 1, não precisaram") {
 		t.Error("números sem pedido")
 	}
+	if b := pagina(h, "GET", "/painel/autoatendimento", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Pedidos atendidos") || strings.Contains(b, contaAna) {
+		t.Error("a correção não é um pedido de programa")
+	}
 	if r := pedeAjuda(t, h, cred, contaAna, "impressora", "continua sem imprimir"); r.HelpID != 1 {
 		t.Fatalf("%+v", r)
 	}

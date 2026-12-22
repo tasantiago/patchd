@@ -180,6 +180,8 @@ func (a *api) renderSSReport(w http.ResponseWriter, r *http.Request, status int,
 		a.internalError(w, r, "listar pedidos do autoatendimento", err)
 		return
 	}
+	// "Tente resolver agora" (helpdesk_selffix.go) também sai pela Central, mas não é um programa.
+	list = slices.DeleteFunc(list, func(j store.JobRow) bool { return j.Type == jobs.TypeQuickFix })
 	if len(list) > ssReportJobs { // há mais no período: os números contam os mais recentes, e a página diz
 		list, v.JobsCapped = list[:ssReportJobs], ssReportJobs
 	}
