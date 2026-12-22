@@ -292,6 +292,9 @@ func (a *api) tgHandle(ctx context.Context, c *telegram.Client, u telegram.Updat
 }
 
 func (a *api) tgSend(ctx context.Context, c *telegram.Client, chat int64, text telegram.HTML, kb telegram.Keyboard) {
+	if kb != nil {
+		kb = a.tgOnlyMine(ctx, chat, kb)
+	}
 	if _, err := c.SendMessage(ctx, fmt.Sprint(chat), text, kb); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: mensagem não mandada", "error", err)
 	}
@@ -321,11 +324,11 @@ func (a *api) tgAccount(ctx context.Context, id int64) (l store.TelegramLink, re
 	now := a.now()
 	switch {
 	case !ok:
-		return l, "Este Telegram não está vinculado. No painel: Configuração › Telegram (cadastre o autenticador e gere o código).", nil
+		return l, "Este Telegram não está vinculado. No painel, no menu da sua conta: Meu Telegram (cadastre o autenticador e gere o código).", nil
 	case !telegramLinkValid(l, now):
-		return l, fmt.Sprintf("O vínculo venceu (vale %d dias). Gere um código novo em Configuração › Telegram.", int(telegramLinkTTL/(24*time.Hour))), nil
+		return l, fmt.Sprintf("O vínculo venceu (vale %d dias). Gere um código novo no painel, em Meu Telegram.", int(telegramLinkTTL/(24*time.Hour))), nil
 	case !l.HasTOTP:
-		return l, "A conta está sem autenticador. Cadastre em Configuração › Telegram.", nil
+		return l, "A conta está sem autenticador. Cadastre no painel, em Meu Telegram.", nil
 	case len(a.tgKey) == 0:
 		return l, "O servidor está sem a chave mestra das integrações: não confere o autenticador.", nil
 	case l.Source == panel.SourceScan:
@@ -335,9 +338,16 @@ func (a *api) tgAccount(ctx context.Context, id int64) (l store.TelegramLink, re
 		if err != nil {
 			return l, "", err
 		}
-		if !slices.ContainsFunc(users, func(u panel.User) bool { return u.Name == l.Username && u.Role == panel.RoleAdmin }) {
-			return l, "A conta " + l.Username + " não é admin no painel: o robô não aprova por ela.", nil
+		l.Role = "" // na conta local, vale o perfil de agora
+		if i := slices.IndexFunc(users, func(u panel.User) bool { return u.Name == l.Username }); i >= 0 {
+			l.Role = users[i].Role
 		}
+	}
+	if !a.tgMayUse(l.Role) {
+		if l.Role == panel.RoleSupport {
+			return l, "O robô ainda não atende o perfil atendimento. Um administrador liga em Configuração › Parâmetros › Telegram.", nil
+		}
+		return l, "A conta " + l.Username + " não é admin no painel: o robô não aprova por ela.", nil
 	}
 	return l, "", nil
 }
@@ -349,7 +359,11 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 	st := a.tgStateNow()
 	switch {
 	case cmd == "/start" || cmd == "/ajuda" || cmd == "/help":
-		a.tgSend(ctx, c, m.Chat.ID, tgHelp, nil)
+		h := telegram.HTML(tgHelp)
+		if l, refusal, err := a.tgAccount(ctx, from.ID); err == nil && refusal == "" && l.Role != panel.RoleAdmin {
+			h = tgHelpSupport
+		}
+		a.tgSend(ctx, c, m.Chat.ID, h, nil)
 	case cmd == "/vincular":
 		a.tgLink(ctx, c, m, strings.TrimSpace(arg))
 	case cmd == "/cancelar":
@@ -398,7 +412,7 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 		}
 		a.tgHelpQueue(ctx, c, m.Chat.ID)
 	case cmd == "/avisos" || cmd == "/aviso":
-		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+		if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
 		}
@@ -425,7 +439,7 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 	case cmd == "/fim":
 		a.tgTermEnd(ctx, c, m)
 	case cmd == "/pendencias" || cmd == "/pendências":
-		l, refusal, err := a.tgAccount(ctx, from.ID)
+		l, refusal, err := a.tgAdminAccount(ctx, from.ID)
 		if err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
 			return
@@ -516,6 +530,10 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			refusal = "Não deu para conferir a conta agora."
 		}
 		answer(telegram.ClipTo(refusal, 190))
+		return
+	}
+	if op != "x" && !tgMay(l.Role, act) {
+		answer(tgAdminOnly)
 		return
 	}
 	private := q.Message != nil && q.Message.Chat.Type == "private" && q.Message.Chat.ID == q.From.ID
@@ -740,6 +758,10 @@ func (a *api) tgOTP(ctx context.Context, c *telegram.Client, m telegram.Message,
 	l, refusal, err := a.tgAccount(ctx, id)
 	if err != nil || refusal != "" {
 		a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+		return
+	}
+	if !tgMay(l.Role, w.Action) { // o perfil mudou no meio
+		a.tgEdit(ctx, c, w.ChatID, w.MsgID, tgCard(w.Action.Label, tgWarn(tgAdminOnly+" "+tgNothing(w.Action)+".")), nil)
 		return
 	}
 	if l.LockedUntil != nil && now.Before(*l.LockedUntil) {

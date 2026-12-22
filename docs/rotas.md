@@ -59,7 +59,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (49)
+## Sessão (página) (50)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -111,6 +111,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/shield/equipamentos.csv` |
 | GET | `/painel/shield/pessoas.csv` |
 | GET | `/painel/shield` |
+| GET | `/painel/telegram` |
 | GET | `/painel/visionone/equipamentos.csv` |
 | GET | `/painel/visionone` |
 | GET | `/painel/{$}` |
@@ -129,7 +130,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 401.
 | GET | `/api/v1/machines/{id}/scan` |
 | GET | `/api/v1/machines` |
 
-## Atendimento (ação) (8)
+## Atendimento (ação) (12)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -143,6 +144,10 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/maquinas/{id}/diagnostico` |
 | POST | `/painel/maquinas/{id}/ligar` |
 | POST | `/painel/maquinas/{id}/recado` |
+| POST | `/painel/telegram/autenticador/novo` |
+| POST | `/painel/telegram/autenticador` |
+| POST | `/painel/telegram/codigo` |
+| POST | `/painel/telegram/desvincular` |
 
 ## Admin (leitura) (21)
 
@@ -172,7 +177,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (114)
+## Admin (ação) (110)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -212,11 +217,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/configuracao/parametros/restaurar` |
 | POST | `/painel/configuracao/parametros` |
 | POST | `/painel/configuracao/patrimonio` |
-| POST | `/painel/configuracao/telegram/autenticador/novo` |
-| POST | `/painel/configuracao/telegram/autenticador` |
 | POST | `/painel/configuracao/telegram/canal-teste` |
-| POST | `/painel/configuracao/telegram/codigo` |
-| POST | `/painel/configuracao/telegram/desvincular` |
 | POST | `/painel/descoberta/etiqueta` |
 | POST | `/painel/descoberta/faixas/{id}/{op}` |
 | POST | `/painel/descoberta/faixas` |

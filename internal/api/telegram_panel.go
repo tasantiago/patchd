@@ -238,15 +238,26 @@ func telegramFlash(q url.Values, v *settingsView) {
 		"sem-canal":        "Sem canal dos avisos: informe-o em Configuração › Parâmetros › Telegram.",
 		"canal-falhou":     "O canal recusou a mensagem de teste. Veja o motivo e o que fazer no quadro Canal dos avisos.",
 		"desvincular":      "Informe a conta a desvincular.",
+		"n1-desligado":     "O robô ainda não atende o perfil atendimento. Um administrador liga em Configuração › Parâmetros › Telegram.",
 	}[q.Get("telegram-erro")]; ok {
 		v.Error = msg
 	}
 }
 
-func telegramBack(q string) string { return "/painel/configuracao?aba=telegram&" + q }
+// telegramBack: a página do vínculo de cada perfil.
+func telegramBack(s panel.Session, q string) string {
+	if s.Role != panel.RoleAdmin {
+		return "/painel/telegram?" + q
+	}
+	return "/painel/configuracao?aba=telegram&" + q
+}
 
 // renderTelegram: a aba Telegram com o que a ação mostra (o código ou o cadastro).
 func (a *api) renderTelegram(w http.ResponseWriter, r *http.Request, s panel.Session, status int, edit func(*telegramView)) {
+	if s.Role != panel.RoleAdmin {
+		a.renderMyTelegram(w, r, s, status, edit)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	v := settingsView{pageBase: a.baseFor(r.Context(), s, "Configuração", "configuracao"), Tab: "telegram"}
 	v.Sub, v.HealthOn = v.Tab, a.health != nil
@@ -275,9 +286,12 @@ func (a *api) totpSetup(s panel.Session, secret []byte, sealed string) (*totpSet
 // telegramTOTPNewAction começa o cadastro do autenticador: sorteia o segredo e mostra o QR
 // (na resposta, sem cache; nada é gravado até a confirmação com um código certo).
 func (a *api) telegramTOTPNewAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !a.telegramGate(w, r, s) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if len(a.tgKey) == 0 {
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-chave"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-chave"), http.StatusSeeOther)
 		return
 	}
 	secret := totp.NewSecret()
@@ -297,17 +311,20 @@ func (a *api) telegramTOTPNewAction(w http.ResponseWriter, r *http.Request, s pa
 // telegramTOTPAction confirma o cadastro com o código que o autenticador mostra e grava o
 // segredo selado. Código errado: o mesmo QR de novo, com o aviso.
 func (a *api) telegramTOTPAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !a.telegramGate(w, r, s) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if len(a.tgKey) == 0 {
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-chave"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-chave"), http.StatusSeeOther)
 		return
 	}
 	now := a.now()
 	sealed := r.PostFormValue("selado")
 	secret, ok := a.openSetup(s.Source, s.Username, sealed, now)
 	if !ok {
-		http.Redirect(w, r, telegramBack("telegram-erro=cadastro-vencido"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=cadastro-vencido"), http.StatusSeeOther)
 		return
 	}
 	step, ok := totp.Verify(secret, r.PostFormValue("codigo"), now)
@@ -330,17 +347,24 @@ func (a *api) telegramTOTPAction(w http.ResponseWriter, r *http.Request, s panel
 		a.internalError(w, r, "gravar o autenticador do Telegram", err)
 		return
 	}
+	if err := a.store.SetTelegramRole(r.Context(), s.Source, s.Username, s.Role); err != nil {
+		a.internalError(w, r, "gravar o perfil do vínculo do Telegram", err)
+		return
+	}
 	a.logger.Info("autenticador do Telegram cadastrado", "username", s.Username, "source", s.Source, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "telegram.autenticador", s.Username, "")
-	http.Redirect(w, r, telegramBack("telegram=autenticador"), http.StatusSeeOther)
+	http.Redirect(w, r, telegramBack(s, "telegram=autenticador"), http.StatusSeeOther)
 }
 
 // telegramCodeAction gera o código de vínculo e mostra na própria resposta (nunca na URL,
 // que vai para o histórico do navegador e para os logs de acesso).
 func (a *api) telegramCodeAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !a.telegramGate(w, r, s) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if !a.telegramOn() {
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-robo"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-robo"), http.StatusSeeOther)
 		return
 	}
 	links, err := a.store.TelegramLinks(r.Context())
@@ -355,7 +379,12 @@ func (a *api) telegramCodeAction(w http.ResponseWriter, r *http.Request, s panel
 		}
 	}
 	if !has {
-		http.Redirect(w, r, telegramBack("telegram-erro=sem-autenticador"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=sem-autenticador"), http.StatusSeeOther)
+		return
+	}
+	// Antes do código: sem o perfil certo gravado, o vínculo não pode nascer.
+	if err := a.store.SetTelegramRole(r.Context(), s.Source, s.Username, s.Role); err != nil {
+		a.internalError(w, r, "gravar o perfil do vínculo do Telegram", err)
 		return
 	}
 	code, now := newTelegramCode(), a.now()
@@ -368,12 +397,20 @@ func (a *api) telegramCodeAction(w http.ResponseWriter, r *http.Request, s panel
 	a.renderTelegram(w, r, s, http.StatusOK, func(tv *telegramView) { tv.Code = code })
 }
 
-// telegramUnlinkAction desfaz um vínculo (o próprio ou o de outro admin).
+// telegramUnlinkAction desfaz um vínculo: o próprio ou, para o admin, o de qualquer conta.
 func (a *api) telegramUnlinkAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !a.telegramGate(w, r, s) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	source, user := r.PostFormValue("source"), r.PostFormValue("usuario")
 	if source == "" || user == "" {
-		http.Redirect(w, r, telegramBack("telegram-erro=desvincular"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=desvincular"), http.StatusSeeOther)
+		return
+	}
+	if s.Role != panel.RoleAdmin && (source != s.Source || user != s.Username) {
+		a.audit(r, s, "acesso.negado", user, "desvincular o Telegram de outra conta")
+		http.Error(w, "só um administrador desfaz o vínculo de outra conta", http.StatusForbidden)
 		return
 	}
 	found, err := a.store.DeleteTelegramLink(r.Context(), source, user)
@@ -382,13 +419,13 @@ func (a *api) telegramUnlinkAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	if !found {
-		http.Redirect(w, r, telegramBack("telegram-erro=inexistente"), http.StatusSeeOther)
+		http.Redirect(w, r, telegramBack(s, "telegram-erro=inexistente"), http.StatusSeeOther)
 		return
 	}
 	a.logger.Warn("vínculo do Telegram desfeito", "linked_user", user, "linked_source", source, "username", s.Username,
 		"request_id", RequestID(r.Context()))
 	a.audit(r, s, "telegram.desvincular", user, "origem "+source)
-	http.Redirect(w, r, telegramBack(url.Values{"telegram": {"desvinculado"}, "de": {user}}.Encode()), http.StatusSeeOther)
+	http.Redirect(w, r, telegramBack(s, url.Values{"telegram": {"desvinculado"}, "de": {user}}.Encode()), http.StatusSeeOther)
 }
 
 // telegramCSS: o cadastro do autenticador (o QR sempre em fundo branco, legível no tema escuro).

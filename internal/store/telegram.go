@@ -25,6 +25,7 @@ type TelegramLink struct {
 	Failures         int
 	LockedUntil      *time.Time
 	LinkedAt         *time.Time
+	Role             string // o perfil no último login da conta (na local, vale o do cadastro)
 }
 
 // ErrTelegramCode: código desconhecido, vencido ou já usado.
@@ -33,12 +34,12 @@ var ErrTelegramCode = errors.New("código de vínculo inválido ou vencido")
 // ErrTelegramTaken: o Telegram já está vinculado a outra conta.
 var ErrTelegramTaken = errors.New("este Telegram já está vinculado a outra conta do painel")
 
-const tgCols = `source, username, coalesce(telegram_id, 0), telegram_name, totp_secret, totp_step, totp_at, code_expires, failures, locked_until, linked_at`
+const tgCols = `source, username, coalesce(telegram_id, 0), telegram_name, totp_secret, totp_step, totp_at, code_expires, failures, locked_until, linked_at, role`
 
 func scanTelegram(r pgx.Row) (TelegramLink, error) {
 	var l TelegramLink
 	err := r.Scan(&l.Source, &l.Username, &l.TelegramID, &l.TelegramName, &l.TOTPSecret, &l.TOTPStep, &l.TOTPAt, &l.CodeExpires, &l.Failures,
-		&l.LockedUntil, &l.LinkedAt)
+		&l.LockedUntil, &l.LinkedAt, &l.Role)
 	l.HasTOTP = len(l.TOTPSecret) > 0
 	l.CodeExpires, l.LockedUntil, l.LinkedAt, l.TOTPAt = utc(l.CodeExpires), utc(l.LockedUntil), utc(l.LinkedAt), utc(l.TOTPAt)
 	return l, err
@@ -68,6 +69,12 @@ func (p *Postgres) SetTelegramTOTP(ctx context.Context, source, username string,
 	_, err := p.pool.Exec(ctx, `INSERT INTO telegram_links (source, username, totp_secret, totp_step, totp_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)
 		ON CONFLICT (source, username) DO UPDATE SET totp_secret = $3, totp_step = $4, totp_at = $5, failures = 0, locked_until = NULL, updated_at = $5`,
 		source, username, sealed, step, now)
+	return err
+}
+
+// SetTelegramRole anota o perfil da conta, se ela tem linha (o login no painel e o cadastro chamam).
+func (p *Postgres) SetTelegramRole(ctx context.Context, source, username, role string) error {
+	_, err := p.pool.Exec(ctx, `UPDATE telegram_links SET role = $3 WHERE source = $1 AND username = $2 AND role <> $3`, source, username, role)
 	return err
 }
 
@@ -197,7 +204,7 @@ func (m *Memory) entry(source, username string) *memTelegram {
 	k := tgKey(source, username)
 	l := m.tg()[k]
 	if l == nil {
-		l = &memTelegram{TelegramLink: TelegramLink{Source: source, Username: username}}
+		l = &memTelegram{TelegramLink: TelegramLink{Source: source, Username: username, Role: "admin"}}
 		m.tg()[k] = l
 	}
 	return l
@@ -210,6 +217,15 @@ func (m *Memory) SetTelegramTOTP(ctx context.Context, source, username string, s
 	at := now.UTC()
 	l.TOTPSecret, l.HasTOTP, l.TOTPStep, l.TOTPAt = append([]byte(nil), sealed...), len(sealed) > 0, step, &at
 	l.Failures, l.LockedUntil = 0, nil
+	return nil
+}
+
+func (m *Memory) SetTelegramRole(_ context.Context, source, username, role string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if l := m.tgLinks[tgKey(source, username)]; l != nil {
+		l.Role = role
+	}
 	return nil
 }
 

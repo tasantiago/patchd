@@ -333,4 +333,5 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E20 | A queda em massa no painel, para quem atende sem Telegram; muitas quedas numa mensagem só, com o botão de avisar quem usa (docs/quedas.md) | **feito** |
 | E21 | "Já resolvido assim": como pedidos parecidos foram resolvidos, no painel e no robô; e os computadores que mais pedem ajuda (docs/pedir-ajuda.md) | **feito** |
 | E22 | Início suspeito: o agente vigia o que volta sozinho depois do reinício, e o canal avisa quando aparece um item novo com cara de golpe (docs/seguranca-dispositivos.md) | **feito** |
+| E23 | O atendimento (N1) no robô do Telegram, com os limites do painel; desligado de fábrica (docs/telegram.md, docs/perfis.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório | a fazer |

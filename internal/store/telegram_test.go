@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -11,6 +12,7 @@ type contratoTelegram interface {
 	TelegramLinks(ctx context.Context) ([]TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (TelegramLink, bool, error)
 	SetTelegramTOTP(ctx context.Context, source, username string, sealed []byte, step int64, now time.Time) error
+	SetTelegramRole(ctx context.Context, source, username, role string) error
 	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
 	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (TelegramLink, error)
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
@@ -80,6 +82,21 @@ func testarTelegram(t *testing.T, st contratoTelegram) {
 		t.Errorf("acerto: %+v", got)
 	}
 	// Um autenticador novo destrava e recomeça os passos.
+	// O perfil: quem já tinha linha é admin; muda só a conta certa e não cria linha.
+	if got, _, _ := st.TelegramLinkByID(ctx, 777); got.Role != "admin" {
+		t.Errorf("perfil inicial: %q", got.Role)
+	}
+	for _, u := range []string{"admin", "ninguem"} {
+		if err := st.SetTelegramRole(ctx, "local", u, "atendimento"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _, _ := st.TelegramLinkByID(ctx, 777); got.Role != "atendimento" {
+		t.Errorf("perfil: %q", got.Role)
+	}
+	if l, _ := st.TelegramLinks(ctx); slices.ContainsFunc(l, func(x TelegramLink) bool { return x.Username == "ninguem" }) {
+		t.Error("anotar o perfil não cria vínculo")
+	}
 	_ = st.SetTelegramTOTP(ctx, "local", "admin", []byte("selado-2"), 50, agora)
 	if got, _, _ := st.TelegramLinkByID(ctx, 777); got.LockedUntil != nil || string(got.TOTPSecret) != "selado-2" || got.TOTPStep != 50 || got.TOTPAt == nil {
 		t.Errorf("autenticador novo: %+v", got)

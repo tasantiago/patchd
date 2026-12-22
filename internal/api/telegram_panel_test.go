@@ -70,14 +70,14 @@ func TestAbaTelegram(t *testing.T) {
 	if r := pagina(h, "GET", cfg, sessaoTeste, nil); r.Code != http.StatusForbidden {
 		t.Errorf("leitura vê a aba: %d", r.Code)
 	}
-	if r := pagina(h, "POST", "/painel/configuracao/telegram/autenticador/novo", sessaoTeste, url.Values{}); r.Code != http.StatusForbidden {
+	if r := pagina(h, "POST", "/painel/telegram/autenticador/novo", sessaoTeste, url.Values{}); r.Code != http.StatusForbidden {
 		t.Errorf("leitura cadastra: %d", r.Code)
 	}
-	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/codigo", sessaoAdmin, url.Values{})); r != cfg+"&telegram-erro=sem-autenticador" {
+	if r := local(pagina(h, "POST", "/painel/telegram/codigo", sessaoAdmin, url.Values{})); r != cfg+"&telegram-erro=sem-autenticador" {
 		t.Errorf("código sem autenticador: %s", r)
 	}
 	// O QR: SVG montado no servidor, sem style; a chave para digitar; o segredo selado no formulário.
-	r := pagina(h, "POST", "/painel/configuracao/telegram/autenticador/novo", sessaoAdmin, url.Values{})
+	r := pagina(h, "POST", "/painel/telegram/autenticador/novo", sessaoAdmin, url.Values{})
 	body := r.Body.String()
 	chaveTxt := regexp.MustCompile(`<code class="totp-chave">([A-Z2-7 ]+)</code>`).FindStringSubmatch(body)
 	selado := regexp.MustCompile(`name="selado" value="([A-Za-z0-9_-]+)"`).FindStringSubmatch(body)
@@ -93,7 +93,7 @@ func TestAbaTelegram(t *testing.T) {
 		t.Fatalf("gravou antes de confirmar: %+v", links)
 	}
 	confirma := func(sel, codigo string) *httptest.ResponseRecorder {
-		return pagina(h, "POST", "/painel/configuracao/telegram/autenticador", sessaoAdmin, url.Values{"selado": {sel}, "codigo": {codigo}})
+		return pagina(h, "POST", "/painel/telegram/autenticador", sessaoAdmin, url.Values{"selado": {sel}, "codigo": {codigo}})
 	}
 	agora := totp.Step(time.Now())
 	errado := totp.Code(segredo, agora+5)
@@ -117,7 +117,7 @@ func TestAbaTelegram(t *testing.T) {
 		t.Errorf("depois do cadastro:\n%s", b)
 	}
 
-	r = pagina(h, "POST", "/painel/configuracao/telegram/codigo", sessaoAdmin, url.Values{})
+	r = pagina(h, "POST", "/painel/telegram/codigo", sessaoAdmin, url.Values{})
 	m := regexp.MustCompile(`/vincular ([A-Z2-9]{10})`).FindStringSubmatch(r.Body.String())
 	if r.Code != http.StatusOK || m == nil || r.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("código: %d %v\n%s", r.Code, r.Header(), r.Body.String())
@@ -147,16 +147,16 @@ func TestAbaTelegram(t *testing.T) {
 	}
 	// Outro admin desfaz; a leitura não.
 	des := url.Values{"source": {panel.SourceAD}, "usuario": {"thyago"}}
-	if r := pagina(h, "POST", "/painel/configuracao/telegram/desvincular", sessaoTeste, des); r.Code != http.StatusForbidden {
+	if r := pagina(h, "POST", "/painel/telegram/desvincular", sessaoTeste, des); r.Code != http.StatusForbidden {
 		t.Errorf("leitura desvincula: %d", r.Code)
 	}
-	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/desvincular", sessaoAdmin, des)); r != cfg+"&de=thyago&telegram=desvinculado" {
+	if r := local(pagina(h, "POST", "/painel/telegram/desvincular", sessaoAdmin, des)); r != cfg+"&de=thyago&telegram=desvinculado" {
 		t.Fatalf("desvincular: %s", r)
 	}
 	if _, ok, _ := st.TelegramLinkByID(ctx, 77); ok {
 		t.Error("vínculo continua")
 	}
-	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/desvincular", sessaoAdmin, des)); r != cfg+"&telegram-erro=inexistente" {
+	if r := local(pagina(h, "POST", "/painel/telegram/desvincular", sessaoAdmin, des)); r != cfg+"&telegram-erro=inexistente" {
 		t.Errorf("de novo: %s", r)
 	}
 	for _, acao := range []string{"telegram.autenticador", "telegram.codigo", "telegram.desvincular"} {
@@ -174,10 +174,10 @@ func TestAbaTelegramSemRobo(t *testing.T) {
 	if !strings.Contains(b, "Robô desligado") || !strings.Contains(b, "PATCHD_TELEGRAM_TOKEN") || !strings.Contains(b, "PATCHD_INTEGRATIONS_KEY_FILE") {
 		t.Fatalf("aba:\n%s", b)
 	}
-	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/autenticador/novo", sessaoAdmin, url.Values{})); r != "/painel/configuracao?aba=telegram&telegram-erro=sem-chave" {
+	if r := local(pagina(h, "POST", "/painel/telegram/autenticador/novo", sessaoAdmin, url.Values{})); r != "/painel/configuracao?aba=telegram&telegram-erro=sem-chave" {
 		t.Errorf("cadastro sem chave: %s", r)
 	}
-	if r := local(pagina(h, "POST", "/painel/configuracao/telegram/codigo", sessaoAdmin, url.Values{})); r != "/painel/configuracao?aba=telegram&telegram-erro=sem-robo" {
+	if r := local(pagina(h, "POST", "/painel/telegram/codigo", sessaoAdmin, url.Values{})); r != "/painel/configuracao?aba=telegram&telegram-erro=sem-robo" {
 		t.Errorf("código sem robô: %s", r)
 	}
 }

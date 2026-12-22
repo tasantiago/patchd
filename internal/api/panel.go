@@ -302,6 +302,10 @@ func (a *api) openSession(w http.ResponseWriter, r *http.Request, user, name, ro
 		a.internalError(w, r, "abrir sessão do painel", err)
 		return false
 	}
+	// O robô do Telegram segue o perfil do último login: quem saiu do grupo perde o robô aqui.
+	if err := a.store.SetTelegramRole(r.Context(), source, user, role); err != nil {
+		a.logger.Error("gravar o perfil do vínculo do Telegram", "error", err, "username", user)
+	}
 	// #nosec G124 -- Secure segue o TLS da conexão (o laboratório roda sem TLS)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: plain, Path: "/",
