@@ -65,9 +65,10 @@ type App struct {
 	// Version é a versão do agente, no selo da barra superior (Aula 19.1b); vazio: sem selo.
 	Version string
 
-	mu    sync.Mutex
-	flash *flash
-	draft *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
+	mu        sync.Mutex
+	flash     *flash
+	helpDraft *helpDraft    // o pedido de ajuda não aceito (help.go)
+	draft     *suggestDraft // a sugestão não aceita, para o formulário voltar preenchido
 	// Fila do "Atualizar tudo" (Aula 19.1b, queue.go).
 	life         context.Context // o do Serve: a fila para quando a Central fecha
 	queue        []string
@@ -191,6 +192,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.suggest(w, r)
+		case (sub == "ajuda" || sub == "ajuda-encerrar") && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.help(w, r, sub == "ajuda-encerrar")
 		case (sub == "atualizar-tudo" || sub == "cancelar-fila") && r.Method == http.MethodPost: // Aula 19.1b
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -360,6 +367,9 @@ type pageData struct {
 	// Shield: a aba "Minha Proteção" (Protection: o grupo do menu; vazio sem o Shield).
 	Protection []tab
 	Shield     *shieldPage
+	// Help: a aba Pedir ajuda (Support: o grupo do menu; vazio se o servidor não recebe).
+	Support []tab
+	Help    *helpPage
 }
 
 // maxStoreSearch: o tamanho da busca na loja.
@@ -458,13 +468,17 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	home := d.Tab == ""
 	if home {
 		d.Tab = tabShield
-	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield {
+	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp {
 		d.Tab = tabUpdates
 	}
 	a.mu.Lock()
 	d.Flash, a.flash = a.flash, nil
 	draft := a.draft
 	a.draft = nil
+	hdraft := a.helpDraft
+	if d.Tab == tabHelp {
+		a.helpDraft = nil
+	}
 	a.mu.Unlock()
 
 	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
@@ -534,6 +548,12 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Requests = append(d.Requests, v)
 		}
 		d.Suggestions = a.suggestionViews(resp.Catalog.Suggestions)
+		if hs := resp.Catalog.Help; hs != nil {
+			d.Support = []tab{{ID: tabHelp, Label: "Pedir ajuda", Alert: helpAlert(hs)}}
+			if d.Tab == tabHelp {
+				d.Help = a.helpView(hs, hdraft)
+			}
+		}
 		if rb := resp.Catalog.Reboot; rb != nil {
 			v := &rebootView{Allowed: rb.Allowed, Known: rb.Pending != nil, Pending: rb.Pending != nil && *rb.Pending, JobID: rb.JobID}
 			if rb.At != nil {
@@ -583,7 +603,10 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	} else if d.Tab == tabReboot && d.Error == "" {
 		d.Tab = tabUpdates
 	}
-	for _, l := range [][]tab{d.Protection, d.Tabs, d.Computer} {
+	if d.Tab == tabHelp && d.Help == nil && d.Error == "" {
+		d.Tab = tabUpdates // o servidor não recebe pedidos de ajuda
+	}
+	for _, l := range [][]tab{d.Protection, d.Tabs, d.Computer, d.Support} {
 		for i := range l {
 			l[i].Href = a.base() + "?aba=" + l[i].ID
 			if l[i].Active = l[i].ID == d.Tab; l[i].Active {
@@ -614,7 +637,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	if refresh {
+	if refresh && d.Tab != tabHelp { // recarregar apagaria o que a pessoa está escrevendo
 		h.Set("Refresh", "15") // a página acompanha a instalação sozinha (sem JavaScript)
 	}
 	_ = pageTmpl.Execute(w, d)
@@ -962,6 +985,7 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 	waiting := map[int64]protocol.SelfServiceJob{} // Aula 18.4: pedidos com a TI na última conferência
 	var rebootSaid time.Time                       // último aviso de reinício pendente (repete a cada every)
 	var sugSeen map[int64]string                   // o estado das sugestões na última conferência (nil: ainda nenhuma)
+	var helpSeen map[int64]string                  // os pedidos de ajuda na última conferência
 	for {
 		select {
 		case <-ctx.Done():
@@ -1039,6 +1063,20 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 			}
 		}
 		sugSeen = sugNow
+		// O mesmo com os pedidos de ajuda: a TI assumiu, respondeu ou resolveu.
+		helpNow := map[int64]string{}
+		if hs := resp.Catalog.Help; hs != nil {
+			for _, t := range hs.Tickets {
+				helpNow[t.ID] = helpKey(t)
+				sugOpen = sugOpen || protocol.HelpOpen(t.State)
+				if prev, ok := helpSeen[t.ID]; helpSeen != nil && ok && prev != helpNow[t.ID] {
+					if s := helpNotice(t, prev); s != "" {
+						n.Done = append(n.Done, s)
+					}
+				}
+			}
+		}
+		helpSeen = helpNow
 		if sugOpen && wait > approval {
 			wait = approval // a resposta leva horas, como a aprovação
 		}
@@ -1090,6 +1128,8 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{range .Tabs}}{{template "item" .}}{{end}}
 {{if .Computer}}<p class="grupo"><span class="rot">Computador</span></p>
 {{range .Computer}}{{template "item" .}}{{end}}{{end}}
+{{if .Support}}<p class="grupo"><span class="rot">Equipe de TI</span></p>
+{{range .Support}}{{template "item" .}}{{end}}{{end}}
 </nav></aside>
 <label for="menu" class="veu" aria-hidden="true"></label>
 <div class="area">
@@ -1102,11 +1142,11 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{template "ajuda" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
-{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{end}}{{end}}
-{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
+{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{end}}{{end}}
+{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
 {{define "atualizacoes"}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
 {{if .Failed}}<ul class="falhas">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
@@ -1164,7 +1204,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}`))
+{{end}}` + helpTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
 var pageCSS = ui.LayoutCSS + css + shieldCSS
@@ -1225,7 +1265,7 @@ form.busca-loja{display:flex;align-items:center;gap:.5rem}
 section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
 section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
-section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
+section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
 `

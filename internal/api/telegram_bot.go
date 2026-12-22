@@ -37,6 +37,7 @@ const (
 	tgListTTL      = 30 * time.Minute // os botões do /pendencias
 	tgChannelTTL   = 24 * time.Hour   // os botões do canal
 	tgOTPWait      = 3 * time.Minute  // a espera do código do autenticador depois do "Confirmar"
+	tgNoteWait     = 10 * time.Minute // a espera do texto de uma resposta (escreve-se devagar)
 	tgAuthFailures = 5
 	tgAuthLock     = 15 * time.Minute
 	tgCodeFailures = 5 // códigos de vínculo errados por Telegram, por tgAuthLock
@@ -70,7 +71,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow}
 	tgAskKinds  = []string{tgRescan, tgInstall, tgScript, tgReboot, tgQuickFix}
 )
 
@@ -150,6 +151,9 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 <b>Aprovações</b>
 /pendencias — o que espera aprovação (correções, terceiros e pedidos), com os botões
 /cancelar — desiste da aprovação (ou da recusa) em andamento
+
+<b>Atendimento</b>
+/atendimentos — os pedidos de ajuda abertos: assumir, responder, resolver, encaminhar ao N2
 
 <b>Máquinas</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e as ações do plantão
@@ -239,6 +243,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	st := a.tgStateNow()
 	st.resultsMu.Lock()
 	defer st.resultsMu.Unlock()
+	if err := a.tgHelpChannel(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: os pedidos de ajuda não foram ao canal; tento de novo na próxima passada", "error", err)
+	}
 	if err := a.tgJobResults(ctx, c); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os resultados dos jobs falharam; tento de novo na próxima passada", "error", err)
 	}
@@ -351,6 +358,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/atendimentos" || cmd == "/ajudas":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgHelpQueue(ctx, c, m.Chat.ID)
 	case cmd == "/seguranca" || cmd == "/segurança":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -484,6 +497,12 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		case tgFixMenu:
 			a.tgFixMenuSend(ctx, c, q.From.ID, act.A)
 			return
+		case tgHelpShow:
+			a.tgHelpTicket(ctx, c, q.From.ID, l.Username, act.ID)
+			return
+		case tgHelpNow:
+			a.tgHelpNowExecute(ctx, c, l, q.From.ID, act)
+			return
 		case tgSecurity:
 			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)
 			return
@@ -515,6 +534,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		answer("")
 		// Do canal, a confirmação vai para a conversa privada.
 		verb := "Aprovar"
+		if _, v, _, _, ok := tgNoteWanted(act); ok {
+			verb = strings.ToUpper(v[:1]) + v[1:]
+		}
 		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
@@ -530,6 +552,13 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		}
 		answer("")
+		if what, _, _, most, ok := tgNoteWanted(act); ok { // primeiro o texto, depois o código
+			st.mu.Lock()
+			st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgNoteWait), NeedNote: true}
+			st.mu.Unlock()
+			a.tgEdit(ctx, c, q.Message.Chat.ID, q.Message.MessageID, tgCard(act.Label, telegram.Fmt("✍️ <b>%s:</b> escreva o texto (até %d caracteres).\n", what, most)+tgHint("/cancelar desiste.")), nil)
+			return
+		}
 		st.mu.Lock()
 		st.waits[q.From.ID] = tgWait{Action: act, ChatID: q.Message.Chat.ID, MsgID: q.Message.MessageID, Expires: now.Add(tgOTPWait)}
 		st.mu.Unlock()
@@ -568,6 +597,8 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
+	case tgHelpText:
+		return "Nada mudou"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
 		return "Nada foi pedido"
@@ -588,6 +619,9 @@ func (a *api) tgNote(ctx context.Context, c *telegram.Client, m telegram.Message
 	what, verb, minLen, maxLen := "Motivo da recusa", "recusar", 1, selfservice.MaxNote
 	if w.Action.Kind == tgTermAsk {
 		what, verb, minLen, maxLen = "Motivo", "pedir", minTerminalReason, maxTerminalReason
+	}
+	if x, v, least, most, ok := tgNoteWanted(w.Action); ok {
+		what, verb, minLen, maxLen = x, v, least, most
 	}
 	note := strings.TrimSpace(text)
 	if tgDigits.MatchString(note) {
@@ -777,6 +811,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgReboot {
 		return a.tgRebootExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgHelpText {
+		return a.tgHelpExecute(ctx, l, act)
 	}
 	if act.Kind == tgQuickFix {
 		return a.tgQuickFixExecute(ctx, l, act.A, act.B)
