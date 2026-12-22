@@ -64,6 +64,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 			return runService(args[1:], look, stdout, stderr)
 		case "verify-cab":
 			return runVerifyCab(args[1:], look, stdout, stderr)
+		case "isolamento": // docs/isolar.md: ver ou desfazer, por quem está no computador
+			return runIsolation(args[1:], look, stdout, stderr)
 		case "repo-cache":
 			return runRepoCache(args[1:], stdout, stderr)
 		case "selfservice":

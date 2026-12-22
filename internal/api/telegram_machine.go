@@ -179,6 +179,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 			}
 		}
 	}
+	if h := a.tgIsolationLine(ctx, e.ID); h != "" {
+		add(h)
+	}
 	if h := a.tgMissingLine(ctx, e.ID); h != "" {
 		add(h)
 	}
@@ -276,6 +279,9 @@ func (a *api) tgSendMachine(ctx context.Context, c *telegram.Client, chat int64,
 		}
 		if on && slices.Contains(caps, protocol.CapabilityMessage) {
 			kb = append(kb, a.tgActionButton(e, "a:", tgMessageAct, "💬 Recado na tela", "Recado na tela de"))
+		}
+		if row := a.tgIsolationButton(ctx, e, caps); row != nil {
+			kb = append(kb, row)
 		}
 		if _, ok, err := a.store.Posture(ctx, e.ID); err == nil && ok {
 			sec := st.put(tgAction{Kind: tgSecurity, A: e.ID, Label: machineTitle(e), Expires: now.Add(tgListTTL)}, now)

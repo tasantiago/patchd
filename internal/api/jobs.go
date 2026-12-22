@@ -113,6 +113,9 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 	if changed {
 		a.tgKickResults() // o robô manda o resultado já, sem esperar a passada de 1 minuto
 	}
+	if job.Type == jobs.TypeIsolate && changed { // docs/isolar.md: o que falhou não fica "esperando"
+		a.isolationJobFinished(r.Context(), job, state, detail)
+	}
 	if job.Type == jobs.TypeWakeOnLAN { // Aula 22.2: o pedido de ligar anota quem mandou o pacote
 		a.wakeJobFinished(r.Context(), job, state)
 	}
@@ -202,6 +205,10 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		if res.Diagnosis == nil || res.Diagnosis.Check() != nil {
 			return jobs.StateFailed, "o agente respondeu sem o diagnóstico"
 		}
+		return jobs.StateDone, res.Detail
+	}
+	if job.Type == jobs.TypeIsolate {
+		// O isolamento: o agente só responde sucesso depois de alcançar o servidor já isolado.
 		return jobs.StateDone, res.Detail
 	}
 	if job.Type == jobs.TypeQuickFix {

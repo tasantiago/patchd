@@ -190,6 +190,12 @@ type Store interface {
 	MissingCases(ctx context.Context, f store.MissingFilter) ([]store.MissingCase, error)
 	AddMissingSighting(ctx context.Context, machineID string, s store.MissingSighting) error
 	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
+	// Computadores isolados da rede (isolate.go).
+	SaveIsolation(ctx context.Context, i store.Isolation) (int64, bool, error)
+	ReportIsolation(ctx context.Context, machineID string, r *store.IsolationReport, at time.Time) error
+	ReleaseIsolation(ctx context.Context, machineID, by string, at time.Time) (bool, error)
+	EndIsolation(ctx context.Context, machineID string, jobID int64, how, detail string, unseen bool, at time.Time) (bool, error)
+	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -635,6 +641,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
 	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction))) // docs/diagnostico.md
+	mux.Handle("POST /painel/maquinas/{id}/isolar", a.sameOrigin(a.adminAction(a.isolateAction)))          // docs/isolar.md
+	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))   // idem
 	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))     // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).

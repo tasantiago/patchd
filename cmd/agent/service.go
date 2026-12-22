@@ -41,7 +41,8 @@ func runService(args []string, look config.Lookup, stdout, stderr io.Writer) int
 		return serviceInstall(args[1:], look, stdout, stderr)
 	case "uninstall":
 		code := serviceUninstall(stdout, stderr)
-		if err := removeCentralLink(); err != nil { // a reinstalação (install) não tira o atalho
+		undoIsolationOnRemoval(look, stdout, stderr) // sem o agente, ninguém soltaria a máquina
+		if err := removeCentralLink(); err != nil {  // a reinstalação (install) não tira o atalho
 			fmt.Fprintf(stderr, "patchd-agent: aviso: atalho da Central: %v\n", err)
 		}
 		return code

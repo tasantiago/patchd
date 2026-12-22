@@ -359,3 +359,19 @@ A linha que liga as ideias: quem atende precisa, nesta ordem, **saber o que est�
 | E47 | Impressoras: a pessoa vê as do andar e do prédio dela na Central e adiciona com um clique; se o Windows recusar, o pedido de ajuda já vai escrito (docs/impressoras.md) | **feito** |
 | E48 | Liberar espaço: na Central, o que ocupa o disco na conta da pessoa, com esvaziar a Lixeira e limpar os temporários antigos; nenhum documento se apaga por ali, e nada sai do computador (docs/liberar-espaco.md) | **feito** |
 | E12 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | **feito** |
+
+## Fase 13: segurança e inovação (22 a 24/12/2026)
+
+Pedido: *"Você trabalha esse 2 dias sozinhos [...] Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas. Uma tarefa por vez: termina, testa e faz commit no main. [...] Não apaga arquivo, não mexe no .env, não publica nada [...] Foque em segurança e inovação"*. As mesmas regras da Fase 12: por PR com o CI verde, nada de pergunta (na dúvida, o caminho mais seguro, anotado), três tentativas e pula, nada de deploy.
+
+A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está desprotegido. Esta faz o patchd **agir no incidente** (F1, F2), **tirar do atacante o que ele usa para se espalhar** (F3, F5) e **proteger a chave de tudo, que é o próprio painel** (F4). O que pode surpreender alguém nasce desligado.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| F1 | Isolar da rede: o computador suspeito só fala com o servidor do patchd, com prazo e volta sozinho; painel, robô e canal (docs/isolar.md) | **feito** |
+| F2 | Isca contra sequestro de arquivos: arquivos que ninguém deveria tocar; se mudarem, aviso urgente (e, opcional, isolamento) | a fazer |
+| F3 | Senha do administrador local: uma por computador, sorteada, guardada cifrada, revelada com motivo e trocada depois do uso | a fazer |
+| F4 | Segundo fator no login do painel (aplicativo autenticador), com códigos de reserva | a fazer |
+| F5 | Administrador por tempo limitado: a pessoa pede pela Central, a TI aprova, e o direito sai sozinho | a fazer |
+| F6 | Pen drives: o que foi ligado e em qual computador | a fazer |
+| F9 | Caça a bugs, testes que faltam e o relatório (RELATORIO-MANHA.md) | a fazer |
