@@ -36,6 +36,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	a.checkClock(r, id, req.SentAt)
 	a.noteMissing(r, id, state)
+	a.notePeople(r, id, state)
 	if secure != nil {
 		a.savePosture(r.Context(), id, *secure)
 	}

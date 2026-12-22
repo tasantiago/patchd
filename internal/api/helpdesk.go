@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/selfservice"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -650,6 +651,15 @@ func (a *api) helpFacts(ctx context.Context, t helpdesk.Ticket, e equip, known b
 	add("Situação", state)
 	if tried, err := a.selfFixTriedText(ctx, t); err == nil {
 		add("A pessoa já tentou", tried)
+	}
+	if l, err := a.store.MachinesOfAccount(ctx, t.Account); err == nil && strings.Contains(t.Account, `\`) {
+		if m, ok := selfservice.Previous(l, t.MachineID, a.now().UTC()); ok { // é novo para a pessoa
+			name := short(m.MachineID)
+			if inv, ok, err := a.store.LatestInventory(ctx, m.MachineID); err == nil && ok {
+				name = cmp.Or(inv.OS.Hostname, name)
+			}
+			add("Computador anterior", fmt.Sprintf("%s, até %s", name, m.Last.Format("02/01/2006")))
+		}
 	}
 	add("Sistema", e.OS)
 	add("IP", e.IP)

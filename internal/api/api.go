@@ -205,6 +205,8 @@ type Store interface {
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
+	NoteMachinePeople(ctx context.Context, machineID string, accounts []string, now time.Time) error
+	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
 	HelpGuideCount(ctx context.Context) (int, error)
 	SaveHelpGuide(ctx context.Context, g helpdesk.Guide) (int64, error)
@@ -439,6 +441,7 @@ type api struct {
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
 	repeats     repeats                              // o clique duplo nos formulários do painel (repeat.go)
+	peopleSeen  peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
 	photoSeen   sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
 	helpNew     sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)

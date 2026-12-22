@@ -137,8 +137,19 @@ type SelfServiceCatalog struct {
 	Notices []SelfServiceNotice `json:"notices,omitempty"`
 	// MyComputer: a aba "Meu computador" (MyComputerOn ou MyComputerBalloon). Servidores anteriores não mandam.
 	MyComputer string `json:"my_computer,omitempty"`
+	// Previous: o computador que a pessoa usava antes, com o que falta neste (docs/computador-novo.md).
+	// Servidores anteriores não mandam.
+	Previous *SelfServicePrevious `json:"previous,omitempty"`
 	// Guides: quantos guias "Como fazer" há (a aba só aparece com algum). Servidores anteriores não mandam.
 	Guides int `json:"guides,omitempty"`
+}
+
+// SelfServicePrevious é o computador anterior da pessoa. Apps: os programas que ele tinha, este não
+// tem e a loja oferece agora (o App de cada item).
+type SelfServicePrevious struct {
+	Computer string    `json:"computer"`
+	Last     time.Time `json:"last"` // o último dia em que ela o usou
+	Apps     []string  `json:"apps"`
 }
 
 // SelfServiceWindowsState são as atualizações do Windows da máquina para a Central.

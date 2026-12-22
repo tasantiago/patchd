@@ -397,6 +397,8 @@ type pageData struct {
 	Help    *helpPage
 	// Mine: a aba Meu computador (mycomputer.go).
 	Mine *minePage
+	// Previous: o computador anterior, com os itens da loja que ele tinha (docs/computador-novo.md).
+	Previous *previousView
 	// Guides: a aba Como fazer (guides.go).
 	Guides *guidesPage
 }
@@ -607,6 +609,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Reboot = v
 		}
 	}
+	d.Previous = a.previousView(resp.Catalog, d.Install)
 	if d.Tab == tabStore {
 		a.storeFilter(&d, r.URL.Query())
 		suggestPrefill(&d, draft)
@@ -1196,7 +1199,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </main></div></body></html>
 {{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{end}}{{end}}
 {{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
-{{define "atualizacoes"}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
+{{define "atualizacoes"}}{{with .Previous}}<p class="aviso andamento">Computador novo? {{if eq (len .Items) 1}}Falta um programa{{else}}Faltam {{len .Items}} programas{{end}} do que você usava antes ({{.Computer}}). <a href="{{$.Base}}?aba=loja#anterior">Ver a lista</a></p>{{end}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
 {{if .Failed}}<ul class="falhas">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
 {{if .Updates}}<ul class="lista">{{range .Updates}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}} → <b>{{.Target}}</b>{{if .Approval}} · com aprovação da TI{{end}}</span>{{if .Replaces}}<span class="det">Troca a instalação: a atual sai e o programa volta na versão nova em alguns minutos.</span>{{end}}</div>
@@ -1215,6 +1218,8 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{else}}<p>A versão <b>{{.Target}}</b> será instalada neste computador, em segundo plano, aprovada pela equipe de TI. Leva poucos minutos; você pode continuar trabalhando.</p>{{end}}
 <div class="botoes"><form method="post" action="{{$.Base}}pedir"><input type="hidden" name="app" value="{{.App}}"><input type="hidden" name="action" value="instalar">
 <button type="submit"{{if and $.Busy (not .Approval)}} disabled{{end}}>{{if .Approval}}Pedir à TI{{else}}Instalar agora{{end}}</button></form><a class="sec" href="{{$.Base}}?aba=loja">Cancelar</a></div></section>{{end}}
+{{if and .Previous (not .Filtered)}}<section id="anterior"><h1>Do seu computador anterior</h1><p class="nota">Estavam no {{.Previous.Computer}}, que você usou até {{.Previous.Last}}, e faltam neste. Instale só o que ainda precisa.</p><ul class="lista">{{range .Previous.Items}}<li><div><strong>{{.Name}}</strong><span class="ver">versão {{.Target}}{{if .PerUser}} · só no seu usuário{{end}}{{if .Approval}} · com aprovação da TI{{end}}</span></div>
+{{if .Pending}}<span class="selo atencao">Com a TI (pedido nº {{.Pending}})</span>{{else}}<a class="btn" href="{{$.Base}}?aba=loja&amp;confirmar={{.App}}">{{if .Approval}}Pedir à TI{{else}}Instalar{{end}}</a>{{end}}</li>{{end}}</ul></section>{{end}}
 {{if or .Cats .Install .Installed .Unavailable .Search}}<div class="loja-filtro">{{if .Cats}}<nav class="cats" aria-label="categorias da loja">{{range .Cats}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}<span class="n">{{.Count}}</span></a>{{end}}</nav>{{end}}
 <form class="busca-loja" method="get" action="{{$.Base}}" role="search"><input type="hidden" name="aba" value="loja">{{if .Category}}<input type="hidden" name="categoria" value="{{.Category}}">{{end}}<label for="busca-loja" class="sr">Buscar programa pelo nome</label><input id="busca-loja" type="search" name="busca" value="{{.Search}}" placeholder="Buscar programa pelo nome" maxlength="60"><button type="submit">Buscar</button>{{if .Search}}<a class="sec" href="{{.StoreClear}}">Limpar</a>{{end}}</form></div>{{end}}
 <section><h1>Programas para instalar</h1>
