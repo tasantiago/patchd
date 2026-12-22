@@ -101,6 +101,8 @@ type Watcher struct {
 	PublicURL string // para os links; vazio: sem links
 	Logger    *slog.Logger
 	Now       func() time.Time
+
+	sent Unsaved // o que saiu e o banco ainda não guardou
 }
 
 // message é um e-mail a mandar e as chaves que ele cobre.
@@ -157,8 +159,8 @@ func (w *Watcher) Step(ctx context.Context) (sent int, err error) {
 			errs = append(errs, fmt.Errorf("e-mail de %s: %w", m.kind, err))
 			continue
 		}
-		if err := w.Store.MarkNotificationsSent(ctx, m.keys, now); err != nil {
-			// Mandado e não guardado: sai de novo na próxima passada. Melhor repetido que perdido.
+		if err := w.sent.Mark(ctx, w.Store, m.keys, now); err != nil {
+			// Mandado e não guardado: fica na memória e não sai de novo (só depois de reiniciar o servidor).
 			errs = append(errs, fmt.Errorf("guardar o aviso de %s: %w", m.kind, err))
 			continue
 		}
@@ -319,7 +321,7 @@ func (w *Watcher) machineNames(ctx context.Context) (map[string]string, error) {
 
 // fresh tira as chaves já mandadas; devolve os índices dos que ficam.
 func (w *Watcher) fresh(ctx context.Context, keys []string) ([]int, error) {
-	done, err := w.Store.NotificationsSent(ctx, keys)
+	done, err := w.sent.Sent(ctx, w.Store, keys)
 	if err != nil {
 		return nil, err
 	}

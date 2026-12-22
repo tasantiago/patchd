@@ -28,15 +28,20 @@ const (
 )
 
 // tgWatchJob guarda o job pedido pelo robô para avisar o resultado. Falhar aqui não desfaz o
-// job: só não haverá o aviso.
-func (a *api) tgWatchJob(ctx context.Context, l store.TelegramLink, machineID string, jobID int64) {
+// job: só não haverá o aviso, e a frase devolvida diz isso em vez da promessa.
+func (a *api) tgWatchJob(ctx context.Context, l store.TelegramLink, machineID string, jobID int64, promise string) string {
 	if l.TelegramID == 0 {
-		return
+		return tgNoWatch
 	}
 	if err := a.store.WatchTelegramJob(ctx, store.TelegramJobWatch{JobID: jobID, MachineID: machineID, TelegramID: l.TelegramID, CreatedAt: a.now()}); err != nil {
 		a.logger.Warn("Telegram: guardar o job para avisar o resultado", "error", err, "job_id", jobID)
+		return tgNoWatch
 	}
+	return promise
 }
+
+// tgNoWatch: no lugar da promessa de avisar, quando ela não ficou guardada.
+const tgNoWatch = "Não deu para guardar o aviso: acompanhe na página da máquina, no painel."
 
 // tgJobResults: uma passada pelos jobs esperando. Erro do banco ou do Telegram (fora uma
 // recusa definitiva da conversa) devolve o erro e deixa a linha para a próxima passada.
@@ -45,8 +50,16 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 	if err != nil {
 		return err
 	}
-	now := a.now()
+	now, held := a.now(), &a.tgStateNow().held
 	for _, w := range ws {
+		key := fmt.Sprintf("job:%d", w.JobID)
+		if held.Has(key) { // já saiu; faltou apagar o pedido
+			if err := a.store.DeleteTelegramJobWatch(ctx, w.JobID); err != nil {
+				return err
+			}
+			held.Forget(key)
+			continue
+		}
 		j, ok, err := a.store.JobForMachine(ctx, w.MachineID, w.JobID)
 		if err != nil {
 			return err
@@ -86,6 +99,7 @@ func (a *api) tgJobResults(ctx context.Context, c *telegram.Client) error {
 			}
 		}
 		if err := a.store.DeleteTelegramJobWatch(ctx, w.JobID); err != nil {
+			held.Remember(key, now)
 			return err
 		}
 	}

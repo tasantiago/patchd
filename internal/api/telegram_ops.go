@@ -101,7 +101,10 @@ func (a *api) tgWakeExecute(ctx context.Context, l store.TelegramLink, id string
 		strings.Join(res.RelayNames, ", "), res.Request.JobIDs, tgViaTelegram))
 	out := fmt.Sprintf("Pedido por %s: %d %s da mesma rede manda%s o sinal para ligar.", l.Username, n, plural(n, "computador", "computadores"), plural(n, "", "m"))
 	if ok, err := a.store.WatchReturn(ctx, store.TelegramReturnWatch{MachineID: id, TelegramID: l.TelegramID, CreatedAt: now, ExpiresAt: now.Add(tgReturnTTL)}); err != nil || !ok {
-		return out
+		if err != nil {
+			a.logger.Warn("Telegram: guardar o aviso de máquina que ligou", "error", err, "machine_id", id)
+		}
+		return out + " Não vou avisar aqui (o aviso não ficou guardado): confira em /maquina daqui a alguns minutos."
 	}
 	return out + " Aviso aqui quando ela responder; se não ligar em alguns minutos, confira a tomada e o Wake on LAN na BIOS."
 }
@@ -112,8 +115,17 @@ func (a *api) tgReturns(ctx context.Context, c *telegram.Client) error {
 	if err != nil {
 		return err
 	}
-	now := a.now()
+	now, held := a.now(), &a.tgStateNow().held
 	for _, w := range ws {
+		// O instante do pedido entra na chave: pedir de novo a mesma máquina é outro aviso.
+		key := fmt.Sprintf("volta:%s:%d:%d", w.MachineID, w.TelegramID, w.CreatedAt.UnixMicro())
+		if held.Has(key) { // já saiu; faltou apagar o pedido
+			if err := a.store.UnwatchReturn(ctx, w.MachineID, w.TelegramID); err != nil {
+				return err
+			}
+			held.Forget(key)
+			continue
+		}
 		back := w.LastSeen.After(w.CreatedAt)
 		if !back && now.Before(w.ExpiresAt) {
 			continue
@@ -140,6 +152,7 @@ func (a *api) tgReturns(ctx context.Context, c *telegram.Client) error {
 			}
 		}
 		if err := a.store.UnwatchReturn(ctx, w.MachineID, w.TelegramID); err != nil {
+			held.Remember(key, now)
 			return err
 		}
 	}

@@ -29,8 +29,9 @@ import (
 type falhaNaConsulta struct {
 	mu      sync.Mutex
 	alvo, n int
-	alvoSQL string // em vez do número: a primeira que tem este texto
-	sql     string // a consulta que falhou
+	alvoSQL string   // em vez do número: a primeira que tem este texto
+	sql     string   // a consulta que falhou
+	sempre  []string // as que têm um destes textos falham sempre: o banco só de leitura
 }
 
 type chaveFalha struct{}
@@ -52,6 +53,13 @@ func falhaSeForAVez(ctx context.Context, sql string) context.Context {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for _, x := range f.sempre {
+		if strings.Contains(sql, x) {
+			c, cancel := context.WithCancel(ctx)
+			cancel()
+			return c
+		}
+	}
 	if f.n++; f.sql != "" || f.n != f.alvo && (f.alvoSQL == "" || !strings.Contains(sql, f.alvoSQL)) {
 		return ctx
 	}

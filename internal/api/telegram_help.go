@@ -302,7 +302,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 	for i, t := range open {
 		keys[i] = fmt.Sprintf("%s%d", tgHelpKey, t.ID)
 	}
-	sent, err := a.store.NotificationsSent(ctx, keys)
+	sent, err := a.tgStateNow().sent.Sent(ctx, a.store, keys)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 		}
 	}
 	if len(taken) > 0 {
-		if err := a.store.MarkNotificationsSent(ctx, taken, now); err != nil {
+		if err := a.tgStateNow().sent.Mark(ctx, a.store, taken, now); err != nil {
 			return err
 		}
 	}
@@ -336,7 +336,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 		if err := a.tgHelpBurstSend(ctx, c, chat, fresh, where); err != nil {
 			return err
 		}
-		return a.store.MarkNotificationsSent(ctx, freshKeys, now)
+		return a.tgStateNow().sent.Mark(ctx, a.store, freshKeys, now)
 	}
 	for i, t := range fresh {
 		r := a.helpRowOf(t, where)
@@ -348,7 +348,7 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 		if err := a.tgChannelSend(ctx, c, chat, text, a.tgHelpOpenButton(t.ID, "Abrir e assumir", tgChannelTTL), r.Suspicious); err != nil {
 			return err
 		}
-		if err := a.store.MarkNotificationsSent(ctx, []string{freshKeys[i]}, now); err != nil {
+		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{freshKeys[i]}, now); err != nil {
 			return err
 		}
 	}
@@ -432,7 +432,7 @@ func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) e
 	}
 	sent := map[string]bool{}
 	if len(keys) > 0 {
-		if sent, err = a.store.NotificationsSent(ctx, keys); err != nil {
+		if sent, err = a.tgStateNow().sent.Sent(ctx, a.store, keys); err != nil {
 			return err
 		}
 	}
@@ -462,7 +462,7 @@ func (a *api) tgHelpNews(ctx context.Context, c *telegram.Client, chat string) e
 				return err
 			}
 		}
-		if err := a.store.MarkNotificationsSent(ctx, []string{keys[i]}, now); err != nil {
+		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{keys[i]}, now); err != nil {
 			return err
 		}
 	}
@@ -528,7 +528,7 @@ func (a *api) tgHelpLate(ctx context.Context, c *telegram.Client, chat string) e
 	for i, t := range open {
 		keys[i] = fmt.Sprintf("%s%d", tgHelpLateKey, t.ID)
 	}
-	sent, err := a.store.NotificationsSent(ctx, keys)
+	sent, err := a.tgStateNow().sent.Sent(ctx, a.store, keys)
 	if err != nil {
 		return err
 	}
@@ -552,5 +552,5 @@ func (a *api) tgHelpLate(ctx context.Context, c *telegram.Client, chat string) e
 	if err := a.tgChannelSend(ctx, c, chat, h, kb, false); err != nil {
 		return err
 	}
-	return a.store.MarkNotificationsSent(ctx, fresh, now)
+	return a.tgStateNow().sent.Mark(ctx, a.store, fresh, now)
 }

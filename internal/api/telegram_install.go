@@ -192,9 +192,8 @@ func (a *api) tgInstallExecute(ctx context.Context, l store.TelegramLink, id, ap
 	a.logger.Info("job criado pelo Telegram", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "app", p.App, "version", p.Version, "username", l.Username)
 	a.auditTelegram(ctx, l.Username, l.Source, "job.criar", id,
 		fmt.Sprintf("job %d · %s · %s %s · %s", rec.ID, typeLabel(rec.Type), p.App, p.Version, tgViaTelegram))
-	a.tgWatchJob(ctx, l, id, rec.ID)
-	return fmt.Sprintf("Pedido por %s: job %d (%s %s). A máquina instala no próximo contato; se o programa estiver aberto, a instalação espera ele fechar. Aviso aqui quando terminar.",
-		l.Username, rec.ID, p.App, p.Version)
+	return fmt.Sprintf("Pedido por %s: job %d (%s %s). A máquina instala no próximo contato; se o programa estiver aberto, a instalação espera ele fechar. %s",
+		l.Username, rec.ID, p.App, p.Version, a.tgWatchJob(ctx, l, id, rec.ID, "Aviso aqui quando terminar."))
 }
 
 // tgInstallRefusal: o motivo da recusa, nas palavras do plantão.

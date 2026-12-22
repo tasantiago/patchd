@@ -63,7 +63,7 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 	for _, c := range all {
 		keys = append(keys, c.alerted, c.key)
 	}
-	sent, err := w.Store.NotificationsSent(ctx, keys)
+	sent, err := w.sent.Sent(ctx, w.Store, keys)
 	if err != nil {
 		return nil, err
 	}
