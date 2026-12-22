@@ -18,8 +18,9 @@ os outros perfis veem a lista.
 Valem até 10 avisos ao mesmo tempo no parque, e cada computador mostra no máximo 5. Publicar e
 encerrar ficam na auditoria (`aviso.publicar`, `aviso.encerrar`).
 
-No Telegram, `/avisos` mostra os que estão valendo, encerra e publica para todos, por 4 horas. Os dois
-pedem o código do autenticador.
+No Telegram, `/avisos` mostra os que estão valendo, encerra e publica, por 4 horas, para todos ou para
+um prédio. `/avisos anexo` já mostra só os prédios com "anexo" no nome. Publicar e encerrar pedem o
+código do autenticador.
 
 ## Onde a pessoa vê
 
@@ -38,8 +39,8 @@ Quando três ou mais lugares passam do limite ao mesmo tempo, o problema é gera
 lugar de um por prédio.
 
 A fila mostra um quadro com os números dos pedidos e, para o admin, o link do aviso já endereçado ao
-prédio. O canal do Telegram recebe a mesma notícia, uma vez a cada 4 horas por assunto e lugar. O
-assunto *Outro* não conta. Vários pedidos de *Algo suspeito* costumam ser o mesmo golpe por e-mail.
+prédio. O canal do Telegram recebe a mesma notícia, uma vez a cada 4 horas por assunto e lugar, com os
+botões **Avisar** o prédio e **Avisar todos**, que continuam na conversa privada de quem tocar. O assunto *Outro* não conta. Vários pedidos de *Algo suspeito* costumam ser o mesmo golpe por e-mail.
 
 ## Limites
 

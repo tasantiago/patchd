@@ -172,7 +172,7 @@ func TestAvisosNoRobo(t *testing.T) {
 	if l, _ := r.st.ActiveUserNotices(ctx, time.Now()); len(l) != 0 {
 		t.Error("nada antes do código")
 	}
-	if s := tgTexto(r.diz(t, codigoAgora(r.segredo, 0))); !strings.Contains(s, "Publicado por thyago, por 4 horas") {
+	if s := tgTexto(r.diz(t, codigoAgora(r.segredo, 0))); !strings.Contains(s, "Publicado por thyago para todos os computadores, por 4 horas") {
 		t.Fatalf("%s", s)
 	}
 	l = r.diz(t, "/avisos")
@@ -191,6 +191,46 @@ func TestAvisosNoRobo(t *testing.T) {
 		t.Error("encerrado")
 	}
 	if ev, _ := r.st.AuditEvents(ctx, store.AuditFilter{Action: "aviso.publicar"}); len(ev) != 1 || !strings.Contains(ev[0].Detail, "via Telegram") {
+		t.Errorf("trilha: %+v", ev)
+	}
+}
+
+// O aviso para um prédio só: a lista com quantos computadores, a busca pelo nome sem acento, e o que
+// fica no banco e na trilha.
+func TestAvisoDeUmPredioNoRobo(t *testing.T) {
+	ctx := t.Context()
+	vazio := novoRobo(t)
+	if s := tgTexto(vazio.toca(t, tgBotao(vazio.diz(t, "/avisos"), "Publicar para um prédio"))); !strings.Contains(s, "importe o patrimônio") {
+		t.Errorf("sem patrimônio: %s", s)
+	}
+	r := novoRobo(t)
+	parquePorPredio(t, r.st)
+	l := r.toca(t, tgBotao(r.diz(t, "/avisos"), "Publicar para um prédio"))
+	if s := tgTexto(l); !strings.Contains(s, "Aviso para qual prédio?") || tgBotao(l, "Predio Sede (5)") == "" || tgBotao(l, "Forum Geral (2)") == "" {
+		t.Fatalf("lista: %+v", l)
+	}
+	if tgBotao(l, "Anexo Vazio") != "" {
+		t.Error("prédio sem computador não entra")
+	}
+	if s := tgTexto(r.diz(t, "/avisos torre")); !strings.Contains(s, "Nenhum prédio com “torre” no nome") {
+		t.Errorf("%s", s)
+	}
+	l = r.diz(t, "/avisos fórum")
+	if tgBotao(l, "Predio Sede") != "" {
+		t.Error("a busca não filtrou")
+	}
+	b := tgBotao(l, "Forum Geral (2)")
+	if s := tgTexto(r.toca(t, b)); !strings.Contains(s, "Aviso para Forum Geral, por 4 horas") {
+		t.Errorf("%s", s)
+	}
+	r.diz(t, "Sem internet no fórum")
+	if s := tgTexto(r.diz(t, codigoAgora(r.segredo, 0))); !strings.Contains(s, "Publicado por thyago para Forum Geral, por 4 horas") {
+		t.Fatalf("%s", s)
+	}
+	if l, _ := r.st.ActiveUserNotices(ctx, time.Now()); len(l) != 1 || l[0].Building != "FORUM GERAL" {
+		t.Errorf("%+v", l)
+	}
+	if ev, _ := r.st.AuditEvents(ctx, store.AuditFilter{Action: "aviso.publicar"}); len(ev) != 1 || !strings.Contains(ev[0].Detail, "Forum Geral") {
 		t.Errorf("trilha: %+v", ev)
 	}
 }

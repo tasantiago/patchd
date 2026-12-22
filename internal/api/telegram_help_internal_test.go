@@ -139,7 +139,7 @@ func TestNovidadesDosPedidosDeAjuda(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if s := passa(); strings.Count(s, "Parece um problema só") != 1 || !strings.Contains(s, "5 pedidos de “Algo suspeito") {
+	if s := passa(); strings.Count(s, "Parece um problema só") != 1 || !strings.Contains(s, "5 pedidos de “Algo suspeito") || !strings.HasSuffix(s, "|true") {
 		t.Errorf("parecidos: %s", s)
 	}
 	if s := passa(); s != "" {
