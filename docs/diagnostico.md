@@ -14,6 +14,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Rede: roteador, ping dele, cada DNS da placa respondendo pelo nome do servidor, Wi-Fi, proxy | sim | sim (sem proxy) | sim (sem Wi-Fi e proxy) |
 | Servidor do patchd: responde? em quanto tempo? o relógio bate? | sim | sim | sim |
 | Domínio e canal seguro (relação de confiança) | sim (`nltest`) | só se está no domínio (`realm`) | só se está no domínio |
+| A conta de quem está conectado: bloqueada, desativada, com a senha vencida ou perto de vencer | sim (domínio e local) | só a local, a senha (`passwd -S`) | — |
 | Serviços automáticos parados ou em falha | sim | sim (`systemctl`) | — |
 | Impressão: serviço, fila, impressoras | sim | sim (CUPS) | sim (CUPS) |
 | Erros do log nas últimas 24 h, agrupados | System e Application | `journalctl` | — |
@@ -23,6 +24,11 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Bateria do notebook | sim | sim | sim |
 
 Entram também o que o servidor já sabia: espaço em disco do último check-in e reinício pendente.
+
+**A conta:** com a sessão já aberta, a conta bloqueada ou com a senha vencida se esconde: a pessoa diz que
+a impressora sumiu ou que a pasta não abre. O agente pergunta ao controlador de domínio com a conta da
+própria máquina, como o `net user /domain`: nenhuma senha de serviço no servidor, e nada muda na conta.
+Desbloquear continua sendo no diretório.
 
 **O que não é lido:** nome de documento da fila de impressão ou de quem imprimiu, título de
 janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede
@@ -61,6 +67,10 @@ resolveu, ou para ver o que piorou desde o último chamado.
 
 ## Limites conhecidos
 
+- A conta é a de quem está **conectado** no computador. Quem não consegue entrar e pede ajuda por outro
+  computador não aparece ali. A conta só da nuvem (Entra ID, conta Microsoft) também não.
+- O vencimento da senha vem da política geral do domínio: com uma política por grupo (PSO), a data pode
+  não bater; "venceu" e "bloqueada" vêm da própria conta.
 - O diagnóstico é um retrato do momento: um travamento que só acontece à tarde pede o
   diagnóstico à tarde.
 - O canal seguro falha tanto com a confiança perdida quanto sem rede com o controlador: o texto

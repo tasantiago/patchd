@@ -14,7 +14,7 @@ import (
 )
 
 var systemBlocks = []block{
-	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockServices, linuxServices},
+	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockAccounts, accountBlock(linuxAccount)}, {protocol.DiagBlockServices, linuxServices},
 	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockDisks, linuxDisks},
 	{protocol.DiagBlockBattery, linuxBattery},
 }
