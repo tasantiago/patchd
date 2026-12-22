@@ -289,3 +289,31 @@ func TestMeuSegundoFator(t *testing.T) {
 		t.Errorf("trilha: %+v", ev)
 	}
 }
+
+// Trocar o autenticador tira quem estava com outra sessão da conta; e um QR aberto antes não troca o
+// autenticador cadastrado depois dele sem pedir o código.
+func TestTrocarOSegundoFatorEncerraAsOutrasSessoes(t *testing.T) {
+	ctx := context.Background()
+	l := novoLoginFator(t, api.FactorOptional, true)
+	roubada := sessaoDe(entra(l.h, "thyago", senhaAdmin, "198.51.100.66"))
+	dona := sessaoDe(entra(l.h, "thyago", senhaAdmin, "198.51.100.1"))
+	velho := l.manda("/painel/autenticador/novo", "198.51.100.66", roubada, nil) // o QR de quem roubou
+	w := l.manda("/painel/autenticador/novo", "198.51.100.1", dona, nil)
+	segredo := segredoDe(t, w)
+	w = l.manda("/painel/autenticador/confirmar", "198.51.100.1", dona, url.Values{"bilhete": {acha(t, reBilhete, w)}, "codigo": {l.agora(segredo, 0)}})
+	if !strings.Contains(w.Body.String(), "outras sessões abertas desta conta (1) foram encerradas") {
+		t.Errorf("a tela não diz: %d", w.Code)
+	}
+	if _, ok, _ := l.st.PanelSession(ctx, identity.Hash(roubada.Value)); ok {
+		t.Error("a sessão roubada continua")
+	}
+	if _, ok, _ := l.st.PanelSession(ctx, identity.Hash(dona.Value)); !ok {
+		t.Error("a sessão de quem trocou caiu")
+	}
+	f, _, _ := l.st.PanelFactor(ctx, panel.SourceLocal, "thyago")
+	l.now = l.now.Add(time.Minute)
+	w = l.manda("/painel/autenticador/confirmar", "198.51.100.1", dona, url.Values{"bilhete": {acha(t, reBilhete, velho)}, "codigo": {l.agora(segredoDe(t, velho), 0)}})
+	if g, _, _ := l.st.PanelFactor(ctx, panel.SourceLocal, "thyago"); !g.EnabledAt.Equal(f.EnabledAt) || !strings.Contains(w.Header().Get("Location"), "mudou+depois") {
+		t.Errorf("o QR antigo trocou o autenticador: %d %s", w.Code, w.Header().Get("Location"))
+	}
+}

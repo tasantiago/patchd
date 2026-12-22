@@ -143,7 +143,16 @@ func TestRoboContaLocalRemovida(t *testing.T) {
 	if _, err := st.DeletePanelUser(ctx, "maria"); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.passo(t, msgPriv(2, 2, 66, "/pendencias")); !strings.Contains(tgTexto(cs), "não é admin no painel") {
+	if cs := f.passo(t, msgPriv(2, 2, 66, "/pendencias")); !strings.Contains(tgTexto(cs), "não está vinculado") {
 		t.Errorf("removida:\n%s", tgTexto(cs))
+	}
+	// Um vínculo que sobrasse (feito por fora) também não basta: a conta é conferida a cada pedido.
+	autenticadorDeTeste(t, st, chave, panel.SourceLocal, "maria")
+	_ = st.NewTelegramCode(ctx, panel.SourceLocal, "maria", api.TelegramCodeHash("MMMMMMMM55"), time.Now().Add(time.Minute), time.Now())
+	if _, err := st.ConsumeTelegramCode(ctx, api.TelegramCodeHash("MMMMMMMM55"), 66, "Maria", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if cs := f.passo(t, msgPriv(3, 3, 66, "/pendencias")); !strings.Contains(tgTexto(cs), "não é admin no painel") {
+		t.Errorf("vínculo de conta que não existe:\n%s", tgTexto(cs))
 	}
 }

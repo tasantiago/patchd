@@ -20,6 +20,9 @@ type contratoFator interface {
 	DeletePanelFactor(ctx context.Context, source, username string) (bool, error)
 	CreatePanelUser(ctx context.Context, u panel.User) error
 	DeletePanelUser(ctx context.Context, name string) (bool, error)
+	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
+	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (TelegramLink, error)
+	TelegramLinks(ctx context.Context) ([]TelegramLink, error)
 }
 
 func testarSegundoFator(t *testing.T, st contratoFator) {
@@ -80,10 +83,18 @@ func testarSegundoFator(t *testing.T, st contratoFator) {
 	if err := st.CreatePanelUser(ctx, panel.User{Name: "ana", Role: panel.RoleAdmin, PasswordHash: "x"}); err != nil {
 		t.Fatal(err)
 	}
+	_ = st.NewTelegramCode(ctx, "local", "ana", "hash-do-codigo", agora.Add(time.Minute), agora)
+	_ = st.NewTelegramCode(ctx, "ad", "ana", "hash-do-codigo-do-ad", agora.Add(time.Minute), agora)
+	if _, err := st.ConsumeTelegramCode(ctx, "hash-do-codigo", 77, "Ana", agora); err != nil {
+		t.Fatal(err)
+	}
 	ok, err = st.DeletePanelUser(ctx, "ana")
 	quer("apagar a conta", ok, true, err)
 	if l, err := st.PanelFactors(ctx); err != nil || len(l) != 1 || l[0].Source != "ad" {
 		t.Errorf("%+v %v", l, err)
+	}
+	if l, err := st.TelegramLinks(ctx); err != nil || len(l) != 1 || l[0].Source != "ad" {
+		t.Errorf("o robô continuou vinculado à conta apagada: %+v %v", l, err)
 	}
 	ok, err = st.DeletePanelFactor(ctx, "ad", "ana")
 	quer("remover", ok, true, err)

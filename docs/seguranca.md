@@ -71,7 +71,7 @@ quem resolve.
 
 | | Ameaça | Controle | Lacuna |
 |---|---|---|---|
-| S | Senha adivinhada | Limite por usuário+IP e por IP (7.2); AD por LDAPS com bind do próprio usuário (7.3); RHBK com PKCE e nonce (9.4) | — |
+| S | Senha adivinhada | Limite por usuário+IP e por IP (7.2), que vale também para rajadas simultâneas e conta a rede IPv6 inteira como um endereço ([seguranca-owasp.md](seguranca-owasp.md), W1 e W2); AD por LDAPS com bind do próprio usuário (7.3); RHBK com PKCE e nonce (9.4) | — |
 | S | Sessão roubada | Cookie `HttpOnly`, `Secure` com TLS, `SameSite=Strict`; 8 h e 30 min parado; só o hash no banco (7.2) | Sem amarração ao IP ou ao navegador (aceitável; registrar) |
 | T | Formulário de outro site (CSRF) | `CrossOriginProtection` em todo POST; `SameSite=Strict`; **matriz de rotas testada (20.1)** | — |
 | T | Script injetado (XSS) | `html/template` com escape; CSP sem `script-src` (nenhum JavaScript roda), sem `'unsafe-inline'` nem no CSS, e `frame-ancestors 'none'` (7.2, 11.3, 20.4); varredura do ZAP (20.4) | — |

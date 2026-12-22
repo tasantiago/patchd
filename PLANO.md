@@ -397,3 +397,19 @@ A linha que liga as ideias: a Fase 12 deixou o patchd **ver** o que está despro
 **Correção de rumo (22/12):** *"Aí está focando muito em segurança e menos em suporte"*. As tarefas de suporte (F7 a F13) passam na frente; F5 e F6 ficam para o fim.
 
 **Segunda correção de rumo (22/12):** *"O pedido de ajuda vai acabar atrapalhando o usuário que já está acostumado a usar o ITSM nosso já consolidado"*. A fila de pedidos do patchd (F1, F7, F9, F12, F16, F19 a F22) fica como está, desligada de fábrica, e **não ganha mais recursos**. Dali em diante, o patchd ajuda quem atende pelo ITSM.
+
+## Fase 14: testes de segurança pela OWASP (noite de 22 para 23/12/2026)
+
+Pedido: *"Faça testes de segurança e corrija falhas encontradas baseada na owasp top 10 e demais frameworks existentes"*. As mesmas regras da Fase 13, e o relatório em `RELATORIO-2026-12-23.md`.
+
+O modelo de ameaças (docs/seguranca.md) é de antes do terminal, da Tela remota, do robô, do relé e do segundo fator. A noite ataca primeiro essas partes. Cada falha ganha um teste que falha no código anterior; a matriz e os achados ficam em docs/seguranca-owasp.md.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| O1 | Autenticação e sessão (A07): rajada contra o limite de tentativas, IPv6, sessões depois de trocar o segundo fator, conta local recriada com o mesmo nome | **feito** (4 falhas corrigidas) |
+| O2 | Controle de acesso (A01 e API Top 10): uma máquina contra outra, o que cada perfil enxerga, pedidos que o servidor faz para fora | a fazer |
+| O3 | Injeção (A05): SQL, comando, LDAP, cabeçalho de e-mail, planilha, Telegram, log | a fazer |
+| O4 | Configuração e cadeia de suprimentos (A02, A03): CI, imagens, contêiner, TLS | a fazer |
+| O5 | Criptografia e integridade (A04, A08): chaves, comparações, arquivos compactados, atualização | a fazer |
+| O6 | Registro e exceções (A09, A10, A06): auditoria, falha aberta, consumo de recurso | a fazer |
+| O7 | Varredura dinâmica com servidor e agente de verdade; modelo de ameaças atualizado; relatório | a fazer |

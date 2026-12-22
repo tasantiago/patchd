@@ -391,6 +391,7 @@ type Store interface {
 	DeleteDeviceLabel(ctx context.Context, key string) (bool, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	DeleteUserSessions(ctx context.Context, username string) (int64, error)
+	EndOtherSessions(ctx context.Context, source, username string, keep []byte) (int64, error)
 	JobCounts(ctx context.Context, since time.Time) ([]store.JobCount, error)
 	JobsFinishedSince(ctx context.Context, states []string, since time.Time) (int, error)
 	// Logotipo do painel (Aula 19.1).

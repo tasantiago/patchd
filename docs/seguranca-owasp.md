@@ -1,0 +1,17 @@
+# Testes de segurança pela OWASP
+
+O que foi atacado, o que segurou e o que falhou e foi corrigido, pelas listas da OWASP (Top 10 de
+2025 e API Security Top 10 de 2023), com o ASVS 5.0 e o CWE como referência de cada achado. O
+modelo de ameaças fica em [seguranca.md](seguranca.md); este documento é a prova de cada controle.
+
+Toda falha corrigida tem um teste que falha no código anterior.
+
+## Achados
+
+| # | Gravidade | O que era | Referência | Correção e teste |
+|---|---|---|---|---|
+| W1 | **Alta** | **O limite de tentativas de senha caía numa rajada.** O painel conferia o limite antes e anotava a falha só depois de testar a senha: 40 pedidos ao mesmo tempo tinham as 40 senhas conferidas, com limite de 5. No segundo fator, 24 códigos em vez de 5 | A07 · CWE-307, CWE-362 · ASVS 6.3.1 | A tentativa é reservada antes da conferência e devolvida se deu certo (`loginLimiter.take`). `TestLoginRajadaNaoFuraOLimite`, `TestSegundoFatorRajadaNaoFuraOLimite` |
+| W2 | Média | **IPv6 fugia do limite por IP.** Um computador escolhe entre bilhões de endereços da própria rede; cada um contava como outra pessoa | A07 · CWE-307 | A rede /64 conta como um endereço só (`limitAddr`), também nos logins pelo RHBK em andamento |
+| W3 | Média | **Trocar o autenticador não tirava quem estava com outra sessão da conta.** Quem troca por desconfiar de alguém deixava esse alguém dentro por até 8 horas | A07 · CWE-613 · ASVS 7.4.3 | Cadastrar, trocar, remover ou zerar o segundo fator encerra as outras sessões daquela conta, e a tela diz quantas. `TestTrocarOSegundoFatorEncerraAsOutrasSessoes` |
+| W4 | Média | **Um QR de cadastro aberto antes trocava o autenticador cadastrado depois**, em até 15 minutos, sem pedir o código do atual | A07 · CWE-308 · ASVS 7.5.1 | O bilhete leva o cadastro que ele substitui; se a conta mudou, não serve. No mesmo teste |
+| W5 | Baixa | **Conta local apagada e recriada com o mesmo nome** devolvia o robô do Telegram à pessoa anterior (o vínculo ficava no banco) | A01 · CWE-672 | Apagar a conta local apaga o vínculo, como já fazia com o segundo fator. `TestSegundoFatorPostgres`, `TestRoboContaLocalRemovida` |
