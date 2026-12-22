@@ -223,6 +223,18 @@ func (a *api) tgHelpTicket(ctx context.Context, c *telegram.Client, chat int64, 
 		icon := map[string]string{helpdesk.Take: "✋ ", helpdesk.Reply: "💬 ", helpdesk.Resolve: "✅ ", helpdesk.Note: "📝 ", helpdesk.Escalate: "⬆️ "}[x.ID]
 		kb = append(kb, []telegram.Button{{Text: icon + x.Label, Data: op + st.put(act, now)}})
 	}
+	if p, ok := helpdesk.PlaybookFor(t.Category); ok && known && protocol.HelpOpen(t.State) {
+		list, err := a.quickFixesOf(ctx, t.MachineID)
+		if err != nil {
+			fail(err)
+			return
+		}
+		for _, id := range p.Fixes[:min(len(p.Fixes), 2)] {
+			if i := slices.IndexFunc(list, func(q jobs.QuickFix) bool { return q.ID == id }); i >= 0 {
+				kb = append(kb, a.tgFixButton(e, list[i]))
+			}
+		}
+	}
 	if known {
 		tok := st.put(tgAction{Kind: tgShow, A: t.MachineID, Label: r.Machine, Expires: exp}, now)
 		kb = append(kb, []telegram.Button{{Text: "🖥 Abrir o computador", Data: "m:" + tok}})
@@ -301,8 +313,12 @@ func (a *api) tgHelpChannel(ctx context.Context, c *telegram.Client, chat string
 		}
 		r := a.helpRowOf(t, where)
 		tok := st.put(tgAction{Kind: tgHelpShow, ID: t.ID, Label: fmt.Sprintf("Pedido nº %d", t.ID), Expires: now.Add(tgChannelTTL)}, now)
-		text := "🙋 <b>Pedido de ajuda</b>\n" + tgHelpLine(r) + telegram.Fmt("\n\n%s", telegram.ClipTo(strings.Join(strings.Fields(t.Text), " "), 300))
-		if err := a.tgChannelSend(ctx, c, chat, text, telegram.Keyboard{{{Text: "Abrir e assumir", Data: "m:" + tok}}}, false); err != nil {
+		head := telegram.HTML("🙋 <b>Pedido de ajuda</b>\n")
+		if r.Suspicious { // possível golpe: toca mesmo no horário de silêncio
+			head = "🚨 <b>Pedido de ajuda: algo suspeito</b>\n"
+		}
+		text := head + tgHelpLine(r) + telegram.Fmt("\n\n%s", telegram.ClipTo(strings.Join(strings.Fields(t.Text), " "), 300))
+		if err := a.tgChannelSend(ctx, c, chat, text, telegram.Keyboard{{{Text: "Abrir e assumir", Data: "m:" + tok}}}, r.Suspicious); err != nil {
 			return err
 		}
 		if err := a.store.MarkNotificationsSent(ctx, []string{keys[i]}, now); err != nil {

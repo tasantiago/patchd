@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -139,8 +141,10 @@ func (p *Postgres) SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e help
 
 // memHelp: o mesmo, na memória.
 type memHelp struct {
-	tickets []helpdesk.Ticket // o ID é a posição + 1
-	events  []helpdesk.Event
+	tickets   []helpdesk.Ticket // o ID é a posição + 1
+	events    []helpdesk.Event
+	canned    []helpdesk.Canned
+	cannedSeq int64
 }
 
 func (m *Memory) CreateHelpTicket(_ context.Context, t helpdesk.Ticket) (int64, error) {
@@ -221,4 +225,69 @@ func (m *Memory) SaveHelpTicket(_ context.Context, t helpdesk.Ticket, e helpdesk
 	e.TicketID = t.ID
 	m.addHelpEvent(e)
 	return nil
+}
+
+// --- Respostas prontas (migração 0113) -----------------------------------------------------
+
+// ErrCannedExists: já há uma resposta pronta com esse título.
+var ErrCannedExists = errors.New("já há uma resposta com esse título")
+
+// HelpCanned: as respostas prontas, pelo título.
+func (p *Postgres) HelpCanned(ctx context.Context) ([]helpdesk.Canned, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, title, body FROM help_canned ORDER BY lower(title), id LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c helpdesk.Canned, err error) {
+		err = r.Scan(&c.ID, &c.Title, &c.Text)
+		return c, err
+	})
+}
+
+// AddHelpCanned grava a resposta pronta. Título repetido: ErrCannedExists.
+func (p *Postgres) AddHelpCanned(ctx context.Context, c helpdesk.Canned, by string, at time.Time) (id int64, err error) {
+	texto.CleanAll(&c)
+	err = p.pool.QueryRow(ctx, `INSERT INTO help_canned (title, body, created_at, created_by) VALUES ($1, $2, $3, $4) RETURNING id`, c.Title, c.Text, at, texto.Clean(by)).Scan(&id)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == pgUniqueViolation {
+		return 0, ErrCannedExists
+	}
+	return id, err
+}
+
+// DeleteHelpCanned tira a resposta pronta.
+func (p *Postgres) DeleteHelpCanned(ctx context.Context, id int64) (bool, error) {
+	t, err := p.pool.Exec(ctx, `DELETE FROM help_canned WHERE id = $1`, id)
+	return t.RowsAffected() > 0, err
+}
+
+func (m *Memory) HelpCanned(context.Context) ([]helpdesk.Canned, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := append([]helpdesk.Canned{}, m.help.canned...)
+	slices.SortFunc(out, func(a, b helpdesk.Canned) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+func (m *Memory) AddHelpCanned(_ context.Context, c helpdesk.Canned, _ string, _ time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&c)
+	if slices.ContainsFunc(m.help.canned, func(o helpdesk.Canned) bool { return strings.EqualFold(o.Title, c.Title) }) {
+		return 0, ErrCannedExists
+	}
+	m.help.cannedSeq++
+	c.ID = m.help.cannedSeq
+	m.help.canned = append(m.help.canned, c)
+	return c.ID, nil
+}
+
+func (m *Memory) DeleteHelpCanned(_ context.Context, id int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := len(m.help.canned)
+	m.help.canned = slices.DeleteFunc(m.help.canned, func(c helpdesk.Canned) bool { return c.ID == id })
+	return len(m.help.canned) < n, nil
 }
