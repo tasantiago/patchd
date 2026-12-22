@@ -1,0 +1,146 @@
+package api
+
+import (
+	"cmp"
+	"html/template"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/tasantiago/patchd/internal/qr"
+)
+
+// Etiqueta com QR (docs/etiquetas.md): colada no gabinete, a pessoa lê o nome do computador ao telefone
+// e quem vai até a mesa aponta a câmera do celular e cai na página dele. O QR só tem o endereço da
+// página: sem entrar no painel, ele não mostra nada.
+
+// labelsPerPage: dez folhas A4 de 24 etiquetas (3 por 8).
+const (
+	labelsPerSheet = 24
+	labelsPerPage  = 10 * labelsPerSheet
+)
+
+type labelItem struct {
+	Name, Tombo, Local string
+	Long               bool // o nome não cabe no tamanho grande
+	QR                 template.HTML
+}
+
+type labelsView struct {
+	pageBase
+	Items         []labelItem
+	Found, Sheets int
+	Shown         string
+	Prev, Next    string
+	Back          string
+	NoAddress     bool // sem endereço anunciado: o QR leva ao usado agora
+	Address       string
+}
+
+// panelAddress: o endereço do painel que vai no QR: o anunciado, ou o que a pessoa está usando.
+func (a *api) panelAddress(r *http.Request) (address string, announced bool) {
+	if a.publicURL != "" {
+		return strings.TrimRight(a.publicURL, "/"), true
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host, false
+}
+
+// labelsPage: GET /painel/etiquetas?id=ID, ou com o filtro do Inventário (q, campo, predio...).
+func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
+	q := parseEquipQuery(params)
+	v := labelsView{pageBase: a.base(r, "Etiquetas", "inventario")}
+	all, err := a.fleetEquip(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler os computadores", err)
+		return
+	}
+	var list []equip
+	if id := params.Get("id"); id != "" {
+		i := slices.IndexFunc(all, func(e equip) bool { return e.ID == id })
+		if i < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		list, v.Back = all[i:i+1], machinePath(id)
+	} else {
+		list = filterEquip(all, q)
+		back := q
+		back.Page = 1
+		v.Back = back.href("/painel/inventario")
+		// Na ordem de andar: prédio, sala e nome. Quem cola não volta à mesma sala.
+		slices.SortStableFunc(list, func(x, y equip) int {
+			return cmp.Or(compareText(x.localText(), y.localText()), compareText(x.Name, y.Name), cmp.Compare(x.ID, y.ID))
+		})
+	}
+	v.Found = len(list)
+	pages := max(1, (len(list)+labelsPerPage-1)/labelsPerPage)
+	q.Page = min(q.Page, pages)
+	link := func(n int) string {
+		vals := q.values()
+		vals.Set("pagina", strconv.Itoa(n))
+		return "/painel/etiquetas?" + vals.Encode()
+	}
+	if q.Page > 1 {
+		v.Prev = link(q.Page - 1)
+	}
+	if q.Page < pages {
+		v.Next = link(q.Page + 1)
+	}
+	from := (q.Page - 1) * labelsPerPage
+	list = list[from:min(from+labelsPerPage, len(list))]
+	if pages > 1 {
+		v.Shown = strconv.Itoa(from+1) + "–" + strconv.Itoa(from+len(list)) + " de " + strconv.Itoa(v.Found)
+	}
+	v.Sheets = (len(list) + labelsPerSheet - 1) / labelsPerSheet
+	address, announced := a.panelAddress(r)
+	v.Address, v.NoAddress = address, !announced
+	for _, e := range list {
+		code, err := qr.Encode([]byte(address + machinePath(e.ID)))
+		if err != nil {
+			a.internalError(w, r, "montar o QR da etiqueta", err)
+			return
+		}
+		name := cmp.Or(e.Name, short(e.ID))
+		// #nosec G203 -- o SVG é montado por internal/qr só com números; o título é fixo
+		v.Items = append(v.Items, labelItem{Name: name, Long: len(name) > 15, Tombo: e.Asset.Tombo, Local: e.localText(), QR: template.HTML(code.SVG("QR da página do computador"))})
+	}
+	a.render(w, r, http.StatusOK, "etiquetas", v)
+}
+
+// compareText: ordem de texto com o vazio no fim, sem diferença de maiúsculas.
+func compareText(x, y string) int {
+	if c, ok := emptyLast(x == "", y == ""); ok {
+		return c
+	}
+	return cmp.Compare(strings.ToLower(x), strings.ToLower(y))
+}
+
+// labelsHref: as etiquetas do que o Inventário está mostrando.
+func (q equipQuery) labelsHref() string {
+	return "/painel/etiquetas?" + q.values().Encode()
+}
+
+const labelsCSS = `
+.etiquetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem;list-style:none;margin:0;padding:0}
+.etiqueta{display:flex;align-items:center;gap:.6rem;padding:.5rem;border:1px dashed var(--borda);border-radius:4px;background:#fff;break-inside:avoid;overflow:hidden}
+.etiqueta svg.qr{flex:0 0 5.5rem;width:5.5rem;height:5.5rem}.etiqueta div{min-width:0;font-size:.75rem;line-height:1.3;overflow-wrap:anywhere}.etiqueta b{display:block;font-size:1.05rem;line-height:1.15}.etiqueta b.longo{font-size:.85rem}.etiqueta .onde{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media print{@page{size:A4;margin:8mm}.lado,.barra-topo,body:has(.etiquetas) main>:not(.etiquetas){display:none!important}body:has(.etiquetas),body:has(.etiquetas) main{background:#fff;margin:0;padding:0;max-width:none}
+.etiquetas{grid-template-columns:repeat(3,1fr);gap:0}.etiqueta{height:35mm;padding:2mm;border:1px dashed #bbb;border-radius:0;color:#000}.etiqueta svg.qr{flex-basis:26mm;width:26mm;height:26mm}.etiqueta div{font-size:8pt}.etiqueta b{font-size:12pt}.etiqueta b.longo{font-size:9pt}.etiqueta .muted{color:#333}}
+`
+
+func init() {
+	template.Must(pages.New("etiquetas").Parse(`{{template "topo" .}}
+<div><h1>Etiquetas</h1>
+<p class="muted">Cole no gabinete ou no monitor: a pessoa lê o nome ao telefone, e a câmera do celular abre a página do computador no painel. Para imprimir, use Ctrl+P (⌘P no Mac), papel A4, sem margens extras.</p>
+{{if .NoAddress}}<p class="aviso atencao">O servidor não tem endereço HTTPS configurado (PATCHD_PUBLIC_URL). O QR leva a <code>{{.Address}}</code>, o endereço que você está usando agora: confira se o celular chega nele.</p>{{end}}
+<div class="card"><div class="card-cab"><h2>{{.Found}} etiqueta(s){{if .Shown}} <span class="muted">({{.Shown}})</span>{{end}}</h2><span class="grupo-btn">{{if .Prev}}<a class="btn" href="{{.Prev}}">‹ anteriores</a>{{end}}{{if .Next}}<a class="btn" href="{{.Next}}">próximas ›</a>{{end}}<a class="btn" href="{{.Back}}">Voltar</a></span></div>
+<p class="muted">{{if .Items}}{{.Sheets}} folha(s) A4 nesta página, 24 por folha, na ordem de prédio e sala.{{else}}Nenhum computador com este filtro.{{end}}</p></div></div>
+{{if .Items}}<ul class="etiquetas">{{range .Items}}<li class="etiqueta">{{.QR}}<div><b{{if .Long}} class="longo"{{end}}>{{.Name}}</b>{{if .Tombo}}Tombo {{.Tombo}}<br>{{end}}{{if .Local}}<span class="muted onde">{{.Local}}</span>{{end}}<span class="muted">Precisou de ajuda? Diga este nome.</span></div></li>{{end}}</ul>{{end}}
+{{template "fim" .}}`))
+}

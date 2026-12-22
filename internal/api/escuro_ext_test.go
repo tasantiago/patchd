@@ -37,7 +37,7 @@ func TestModoEscuroLigaEDesliga(t *testing.T) {
 	if !strings.HasPrefix(css2, ":root{color-scheme:dark}") || tag2 == tag || !naCentral() {
 		t.Error("ligado")
 	}
-	if pg := pagina(h, "GET", "/painel/entrar", "", nil).Body.String(); !strings.Contains(pg, `href="/painel/escuro.css" media="(prefers-color-scheme: dark)"`) {
+	if pg := pagina(h, "GET", "/painel/entrar", "", nil).Body.String(); !strings.Contains(pg, `href="/painel/escuro.css" media="screen and (prefers-color-scheme: dark)"`) {
 		t.Error("a tela de login também")
 	}
 }
