@@ -628,6 +628,7 @@ type helpTicketView struct {
 	Photos            []helpPhotoRow  // as fotos da tela que a pessoa mandou
 	Back              callbackView    // o retorno combinado
 	TempAdmin         tempAdminView   // docs/admin-temporario.md
+	Before            []beforeRow     // o que mudou no computador pouco antes
 }
 
 type helpActionView struct {
@@ -830,6 +831,12 @@ func (a *api) helpTicketPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Back = a.callbackViewOf(t)
+	if v.Support && protocol.HelpOpen(t.State) {
+		if v.Before, err = a.changedBefore(ctx, t); err != nil {
+			a.internalError(w, r, "ler o que mudou no computador", err)
+			return
+		}
+	}
 	if v.TempAdmin, err = a.tempAdminFor(ctx, t, v.Admin); err != nil {
 		a.internalError(w, r, "ler o administrador por tempo limitado", err)
 		return
@@ -954,6 +961,7 @@ var _ = template.Must(pages.New("atendimento-pedido").Parse(`{{template "topo" .
 {{if .Guides}}<div class="card" id="guias"><div class="card-cab"><h2>Guias que combinam</h2><a href="/painel/atendimento/guias">todos</a></div><ul class="guias">{{range .Guides}}<li><details><summary><b>{{.Title}}</b>{{if $.Actions}} · <a href="{{.Use}}">indicar à pessoa</a>{{end}}</summary><p class="help-texto">{{.Text}}</p></details></li>{{end}}</ul></div>{{end}}
 {{if .Lessons}}<div class="card" id="ja-resolvido"><div class="card-cab"><h2>Já resolvido assim</h2><span class="muted">pedidos parecidos, do último ano</span></div>
 <ul class="achados">{{range .Lessons}}<li class="ok"><b>{{.Fix}}</b>{{if gt .Times 1}} <span class="cont">{{.Times}} vezes</span>{{end}}<span class="faz">{{if .Same}}neste computador · {{end}}<a href="{{.Href}}">nº {{.ID}}</a>, {{.When}}{{if .By}}, {{.By}}{{end}}{{if $.Actions}} · <a href="{{.Use}}">usar este texto</a>{{end}}</span></li>{{end}}</ul></div>{{end}}
+{{if .Before}}<div class="card" id="mudou"><div class="card-cab"><h2>O que mudou pouco antes</h2><a href="{{.T.MachineHref}}?aba=tempo">linha do tempo</a></div><ul class="achados">{{range .Before}}<li class="{{if .Cited}}atencao{{else}}info{{end}}">{{.Icon}} <b>{{.Title}}</b> <span class="muted">{{.When}}</span>{{if .Cited}} <span class="nivel-pill atencao">citado no pedido</span>{{end}}{{if .Text}}<span class="faz">{{.Text}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
 {{template "admin-tempo" .TempAdmin}}
 {{if or .Diag .DiagWait}}<div class="card"><div class="card-cab"><h2>Diagnóstico do computador</h2>{{if .T.MachineHref}}<a href="{{.T.MachineHref}}?aba=diagnostico">abrir</a>{{end}}</div>
 {{if .Diag}}<p class="diag-topo"><span class="diag-resumo nivel-{{.DiagLevel}}">{{.Diag}}</span></p>{{if .DiagTop}}<ul class="achados">{{range .DiagTop}}<li class="{{.Level}}"><b>{{.Title}}</b>{{if .Detail}}: {{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}</li>{{end}}</ul>{{end}}

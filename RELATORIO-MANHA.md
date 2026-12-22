@@ -28,6 +28,8 @@ do Telegram (robô e canal). O que entrou está na `main`, uma entrega por PR, t
 **Quem atende**
 - **Pedido por telefone:** a pessoa liga, quem atende digita um pedaço do nome dela e o computador aparece. O pedido nasce
   com o diagnóstico, já com quem atendeu, ou já resolvido se foi na hora. Funciona mesmo sem ligar o *Pedir ajuda*.
+- **"Ontem funcionava":** o pedido já mostra o que mudou no computador nos três dias antes (programas, atualizações, tarefas).
+  Se a pessoa falou do Word e o Word foi atualizado, ele vem na frente. No robô também.
 - **Administrador por tempo limitado:** a pessoa precisa instalar um driver e ninguém pode ir até lá. No pedido dela, um clique
   a deixa administradora do próprio computador por 1 hora, e o computador desfaz sozinho, mesmo sem rede.
 - **Pastas de rede:** o diagnóstico diz qual unidade da pessoa não abre e por quê: servidor fora, nome que não se acha, pasta
@@ -255,7 +257,8 @@ Depois de atualizar o servidor, publique o agente novo: quase tudo acima depende
 | #139 | "No do colega funciona": comparar dois computadores |
 | #140 | Retorno combinado no pedido de ajuda |
 | #141 | Diagnóstico: as pastas de rede da pessoa; o CI testa todos os pacotes |
-| #142 | Administrador por tempo limitado, do pedido de ajuda; e este relatório |
+| #142 | Administrador por tempo limitado, do pedido de ajuda |
+| #143 | O pedido mostra o que mudou no computador pouco antes; e este relatório |
 
 O plano, com cada item, está em `PLANO.md`, Fases 12 e 13. A branch `autonomo-2026-12-10` continua como estava.
 
