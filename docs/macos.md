@@ -253,7 +253,7 @@ versão que o fabricante publicou para eles.
 | Para | Programas |
 |---|---|
 | Navegar | Google Chrome, Mozilla Firefox, Microsoft Edge, Opera |
-| Escritório | Microsoft Word, Microsoft Excel, Microsoft PowerPoint, Microsoft OneNote, Adobe Acrobat Reader, Foxit PDF Reader, LibreOffice, ONLYOFFICE, Notion, draw.io |
+| Escritório | Microsoft Word, Microsoft Excel, Microsoft PowerPoint, Microsoft OneNote, Adobe Acrobat Reader, Foxit PDF Reader, ONLYOFFICE, Notion, draw.io |
 | Conversar | Microsoft Teams, Microsoft Outlook, Mozilla Thunderbird, Zoom, Webex, Slack, WhatsApp, Telegram, Signal |
 | Arquivos | Microsoft OneDrive, Google Drive, Dropbox, Nextcloud, Cyberduck, Keka, The Unarchiver |
 | Senhas | KeePassXC, Bitwarden, 1Password |
@@ -261,8 +261,12 @@ versão que o fabricante publicou para eles.
 | Imagem, som e vídeo | VLC, OBS Studio, HandBrake, GIMP, Inkscape, Figma, Canva, Spotify |
 | Desenvolvimento | Visual Studio Code, GitHub Desktop, DBeaver, Postman, iTerm2 |
 
+- **O idioma se mantém.** O Firefox e o Thunderbird têm um instalador para cada idioma: a atualização vem no do programa que já está no
+  Mac. Num Mac que ainda não tem o Firefox, vem no idioma de quem está com a sessão aberta.
 - **O Firefox ESR tem o mesmo nome do Firefox no Mac.** Aprovar o Firefox troca a ESR pela versão comum. Se os seus Macs usam a ESR,
   não aprove o Firefox aqui.
+- **O LibreOffice ficou de fora por causa do português.** No Mac, ele é um pacote à parte, que mora dentro do programa e sai a cada
+  atualização: a pessoa abriria o LibreOffice em inglês. Atualize-o com ela, e instale o pacote de idioma logo depois.
 - **Ficaram de fora depois do teste:** o TeamViewer, porque o rótulo dele no Installomator 10.10 não baixa; Docker, Audacity, Brave,
   Sublime Text, OpenVPN Connect e Logi Options+, porque a versão que o Homebrew publica não é comparável à que o Mac mostra. Eles
   apareceriam desatualizados para sempre, ou nunca.

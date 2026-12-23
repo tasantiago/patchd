@@ -42,6 +42,10 @@ compactador)
     name="Compactador"
     type="dmg"
     ;;
+libreoffice)
+    name="LibreOffice"
+    type="dmg"
+    ;;
 notas)
     name="Notas de Campo"
     type="pkg"
@@ -181,6 +185,15 @@ func TestConferirProgramaDeMac(t *testing.T) {
 		if pode := strings.Contains(html, `method="post"`); pode != c.pode {
 			t.Errorf("%s: dá para incluir = %v", c.nome, pode)
 		}
+	}
+	// O que se sabe de um programa e pode fazer a TI desistir aparece antes de incluir.
+	brew.casks["libreoffice"] = thirdparty.Cask{Name: "LibreOffice", Version: "26.8.4", Apps: []string{"LibreOffice.app"}}
+	p.poe(t, "mac-6", "macOS 26.7.3", "LibreOffice 26.8.3.1")
+	if s := soTexto(p.incluir(url.Values{"programa": {"LibreOffice"}})); !strings.Contains(s, "quem o usa abriria o LibreOffice em inglês") || !strings.Contains(s, "Já aprovar a 26.8.4") {
+		t.Errorf("sem o aviso do idioma: %q", s)
+	}
+	if s := soTexto(p.incluir(url.Values{"programa": {"Prancheta"}})); strings.Contains(s, "em inglês") {
+		t.Error("o aviso do LibreOffice apareceu em outro programa")
 	}
 	brew.fora = true
 	if s := soTexto(p.incluir(url.Values{"programa": {"Prancheta"}})); !strings.Contains(s, "O Homebrew não respondeu agora") || strings.Contains(s, "conexão recusada") {
