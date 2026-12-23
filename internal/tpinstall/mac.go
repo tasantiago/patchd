@@ -8,6 +8,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/version"
 )
@@ -16,6 +17,38 @@ import (
 // rótulo), o servidor guarda o script (internal/installomator) e o job thirdparty leva o
 // script e o rótulo. O Installomator instala a versão mais nova do fabricante; o job leva a
 // versão aprovada como a mínima que o servidor confere no inventário de depois.
+
+// macSuffix marca a aprovação que vale só para os Macs, como em thirdparty.App.Key. O fabricante não usa o mesmo número nos dois
+// sistemas: gravada como a do Windows, a versão do Mac tiraria os Windows das campanhas, ou aprovaria neles um instalador que
+// ninguém olhou.
+const macSuffix = "/macos"
+
+// MacApproval: sob que programa se grava a aprovação só dos Macs.
+func MacApproval(app string) string { return app + macSuffix }
+
+// MacOnly: "google-chrome/macos" → "google-chrome", true.
+func MacOnly(app string) (string, bool) { return strings.CutSuffix(app, macSuffix) }
+
+// MacTargets: a versão a alcançar em cada programa dos Macs. É a aprovada mais nova, só para os Macs ou para o programa todo (a do
+// Windows vale para os dois), e nunca passa da que o fabricante publicou para o Mac: com um número maior só no Windows, o Mac que
+// acabou de receber a mais nova contaria como falha.
+func MacTargets(approvals []store.ThirdPartyApproval, refs []thirdparty.Ref) map[string]string {
+	out := map[string]string{}
+	for _, a := range approvals {
+		app, _ := MacOnly(a.AppID)
+		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
+		if cur, ok := out[app]; !ok || thirdparty.CompareVersions(a.Version, cur) > 0 {
+			out[app] = a.Version
+		}
+	}
+	for _, r := range refs {
+		v, ok := thirdparty.Normalize(out[r.App])
+		if ref, readable := thirdparty.Normalize(r.Version); r.OS == "macos" && ok && readable && version.CompareDigits(v, ref) > 0 {
+			out[r.App] = r.Version
+		}
+	}
+	return out
+}
 
 // MacScript: o Installomator do cache do servidor, já conferido.
 type MacScript struct {

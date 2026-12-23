@@ -17,7 +17,6 @@ import (
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
-	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpinstall"
 )
 
@@ -102,22 +101,19 @@ func (a *api) tpPlanWith(ctx context.Context, id string, o *tpinstall.Options) (
 	return tpinstall.PlanWith(inv.Software, a.tpManifest.Get(), pkgs, arch, opts), approved, true, nil
 }
 
-// tpPlanMac: o plano do Mac (Installomator), com a versão aprovada mais nova de cada programa
-// como alvo.
+// tpPlanMac: o plano do Mac (Installomator), com o alvo de cada programa pelas aprovações
+// (tpinstall.MacTargets). O alvo conta como aprovado: é a versão aprovada, ou a do fabricante
+// para o Mac quando a aprovada é maior.
 func (a *api) tpPlanMac(ctx context.Context, inv protocol.InventoryReport) ([]tpinstall.Decision, map[string]bool, bool, error) {
-	approvals, err := a.store.ThirdPartyApprovals(ctx)
+	targets, err := a.macTargets(ctx)
 	if err != nil {
 		return nil, nil, false, err
 	}
-	approved, newest := map[string]bool{}, map[string]string{}
-	for _, ap := range approvals {
-		approved[store.TPApprovalKey(ap.AppID, ap.Version)] = true
-		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
-		if cur, ok := newest[ap.AppID]; !ok || thirdparty.CompareVersions(ap.Version, cur) > 0 {
-			newest[ap.AppID] = ap.Version
-		}
+	approved := map[string]bool{}
+	for app, ver := range targets {
+		approved[store.TPApprovalKey(app, ver)] = true
 	}
-	return tpinstall.PlanMac(inv.Software, a.tpManifest.Get(), func(app string) string { return newest[app] }), approved, true, nil
+	return tpinstall.PlanMac(inv.Software, a.tpManifest.Get(), func(app string) string { return targets[app] }), approved, true, nil
 }
 
 // macScript: o Installomator no cache, conferido; why diz o que falta.

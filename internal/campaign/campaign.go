@@ -53,6 +53,12 @@ const (
 // AppVersion é um programa e a versão aprovada que a campanha leva.
 type AppVersion struct{ App, Version string }
 
+// slot: o programa como ele vai no job. A versão aprovada só para os Macs leva o sistema no nome ("google-chrome/macos").
+func (a AppVersion) slot() string {
+	app, _, _ := strings.Cut(a.App, "/")
+	return app
+}
+
 // ThirdPartyCatalog lista os programas aprovados (a versão aprovada mais nova de cada um), para
 // a campanha TypeThirdPartyAll. O ThirdPartyPlanner que também for um catálogo serve a ela.
 type ThirdPartyCatalog interface {
@@ -1213,7 +1219,7 @@ func (e *Engine) issueApps(ctx context.Context, c *Campaign, sc *stageCtx, id st
 	created := 0
 	reasons := map[string]bool{}
 	for _, a := range apps {
-		if only != "" && a.App != only {
+		if only != "" && a.slot() != only {
 			continue
 		}
 		p, skip, err := e.ThirdParty.Job(ctx, id, a.App, a.Version)

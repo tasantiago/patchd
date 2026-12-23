@@ -24,6 +24,7 @@ type Store interface {
 	SelfServiceOffers(ctx context.Context) ([]store.SelfServiceOffer, error)
 	ThirdPartyPackages(ctx context.Context) ([]store.ThirdPartyPackage, error)
 	ThirdPartyApprovals(ctx context.Context) ([]store.ThirdPartyApproval, error)
+	ThirdPartyVersions(ctx context.Context) ([]thirdparty.Ref, error)
 	LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error)
 	HostState(ctx context.Context, id string) (store.HostState, bool, error)
 	Jobs(ctx context.Context, machineID string, limit int) ([]store.JobRow, error)
