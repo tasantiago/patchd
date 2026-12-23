@@ -33,12 +33,12 @@ C -D "$D/cab" -o "$D/baixado.pkg" --data-urlencode "token=$T" $U/painel/configur
 xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" "$D/$P"; pkgutil --check-signature "$D/$P" | head -3; installer -pkginfo -pkg "$D/$P"
 passo "instalar, como a documentação manda"; sudo -n installer -pkg "$D/$P" -target /; echo "saida $?"; sudo -n cat /Library/Logs/patchd-instalacao.log | cut -c1-300; pkgutil --pkgs | grep -i patchd
 [ -x /usr/local/sbin/patchd-agent ] || exit 1
-MAQ=; for i in $(seq 90); do MAQ=$(Q "SELECT id FROM machines WHERE current_scan_id IS NOT NULL LIMIT 1"); [ -n "$MAQ" ] && break; sleep 2; done; echo "maquina=$MAQ, depois de $((i*2)) s"
+MAQ=; for i in $(seq 150); do MAQ=$(Q "SELECT id FROM machines WHERE current_scan_id IS NOT NULL LIMIT 1"); [ -n "$MAQ" ] && break; sleep 2; done; echo "maquina=$MAQ, depois de $((i*2)) s"
 A=/usr/local/sbin/patchd-agent; situacao() { "$A" -version; codesign --verify --strict "$A" && echo "assinatura boa"; codesign -d -r- "$A" 2>&1 | grep designated; codesign -d --verbose=2 "$A" 2>&1 | grep -E 'flags|Authority'; sudo -n launchctl print system/io.github.tasantiago.patchd.agent 2>/dev/null | grep -E '^	(state|pid|runs|last exit)'; Q "SELECT agent_version FROM machines WHERE id='$MAQ'"; }
 situacao; Q "SELECT state->'mac' FROM machines WHERE id='$MAQ'" | cut -c1-500
 passo "recado na tela"; a=$(Q "SELECT coalesce(max(id),0) FROM jobs"); C -o /dev/null -w '%{http_code}\n' --data-urlencode 'texto=Teste do patchd: pode fechar.' "$U/painel/maquinas/$MAQ/recado"; for i in $(seq 60); do l=$(Q "SELECT id, type, state, coalesce(detail,'') FROM jobs WHERE id > $a ORDER BY id DESC LIMIT 1"); case "$l" in *"| pendente |"*|*"| entregue |"*|"") sleep 2;; *) break;; esac; done; echo "   $l"
 passo "a versão seguinte: o agente se atualiza sozinho"; versao v0.90.2; C -o /dev/null -w 'buscar agora: %{http_code}\n' -d x=1 "$U/painel/maquinas/$MAQ/buscar"
-for i in $(seq 60); do [ "$(Q "SELECT agent_version FROM machines WHERE id='$MAQ'")" = v0.90.2 ] && break; sleep 4; done; echo "depois de $((i*4)) s"; situacao
+for i in $(seq 90); do [ "$(Q "SELECT agent_version FROM machines WHERE id='$MAQ'")" = v0.90.2 ] && break; sleep 4; done; echo "depois de $((i*4)) s"; situacao
 passo "log do agente"; sudo -n cat "/Library/Application Support/patchd/logs/agent.log" | python3 -c '
 import json,sys
 for l in sys.stdin:
