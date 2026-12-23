@@ -1,3 +1,3 @@
 #!/bin/bash
-# Sonda temporária dos fatos do macOS sem MDM (décima sétima leva): do instalador do painel à versão seguinte. Sai antes da PR.
-bash sonda/pacote.sh 2>&1
+# Sonda temporária dos fatos do macOS sem MDM (décima oitava leva): todos os pedidos que o servidor sabe fazer. Sai antes da PR.
+bash sonda/varre.sh 2>&1
