@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,9 @@ func TestPfDeVerdade(t *testing.T) {
 			plano.DNS = append(plano.DNS, a)
 		}
 	}
-	plano = plano.Normalize()
+	if plano = plano.Normalize(); len(plano.DNS) == 0 {
+		t.Fatal("nenhum servidor de DNS neste Mac: o isolamento cortaria o DNS junto")
+	}
 	undo, err := fw.Apply(ctx, plano)
 	t.Cleanup(func() { _ = fw.Remove(context.Background(), undo) })
 	inicio := time.Now()
@@ -78,8 +81,15 @@ func TestPfDeVerdade(t *testing.T) {
 		out, _ := pfctl(ctx, "", "-a", pfAnchor, "-vsr")
 		t.Errorf("a prova não viu o bloqueio:\n%s", out)
 	}
+	// O nome que este Mac já perguntou estaria na memória dele, e o DNS barrado não apareceria.
+	for _, c := range [][]string{{"/usr/bin/dscacheutil", "-flushcache"}, {"/usr/bin/killall", "-HUP", "mDNSResponder"}} {
+		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("esquecer os nomes: %v %s", err, out)
+		}
+	}
 	if _, err := net.DefaultResolver.LookupNetIP(ctx, "ip", "github.com"); err != nil {
-		t.Errorf("o DNS parou: %v", err)
+		out, _ := pfctl(ctx, "", "-a", pfAnchor, "-vsr")
+		t.Errorf("o DNS parou (%v): %v\n%s", plano.DNS, err, out)
 	}
 	_ = velha.SetDeadline(time.Now().Add(2 * time.Second))
 	if _, err := velha.Write([]byte("x")); err == nil {
