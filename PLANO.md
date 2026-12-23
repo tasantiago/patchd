@@ -428,7 +428,7 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U2 | Resolver um problema: na Central, a pessoa escolhe o que está acontecendo, o computador confere ali mesmo e diz o que fazer; as correções liberadas deixam de depender da fila (docs/resolver.md) | **feito** |
 | U3 | Chamado já escrito: o que foi conferido e tentado vai no endereço do ITSM (`{resumo}`) e no texto para colar | **feito** |
 | U4 | Quem está ligando? A página da pessoa: onde ela está agora, os computadores dela, a conta, o que mudou; no painel, na busca do topo e no robô (docs/quem-ligou.md) | **feito** |
-| U5 | O que quer dizer este erro? O código que aparece na tela, em português, com o que fazer; no painel, no robô e na Central | a fazer |
+| U5 | O que quer dizer este erro? O código que aparece na tela, em português, com o que fazer; no painel, no robô e na Central (docs/codigos.md) | **feito** |
 | U6 | Está lento, ou travou: na Central, o que pesa agora, o programa que não responde e como fechar | a fazer |
 | U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião | a fazer |
 | U8 | O que mudou no meu computador: a pessoa vê o que a TI instalou, reiniciou e acessou | a fazer |

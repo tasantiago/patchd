@@ -170,6 +170,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 
 /sistemas — os sistemas da instituição estão no ar?
+/erro <i>código</i> — o que quer dizer, o que fazer e o que dizer à pessoa (vale a mensagem inteira)
 /avisos — o que quem usa os computadores lê na Central: publicar para todos ou para um prédio, encerrar
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
 
@@ -463,6 +464,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgSystemsCommand(ctx, c, m.Chat.ID)
+	case cmd == "/erro" || cmd == "/erros" || cmd == "/codigo" || cmd == "/código":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgCodeCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/avisos" || cmd == "/aviso":
 		if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)

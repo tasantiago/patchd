@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -13,12 +14,17 @@ import (
 // A busca rápida do topo (em todas as telas): o nome, o IP, o usuário conectado, o número de
 // série, o tombo ou o começo do ID de uma máquina. Um resultado só abre a máquina direto;
 // vários (ou nenhum) caem na lista de equipamentos já filtrada, onde dá para refinar. Quando o que
-// se digitou só casa com gente, quem atende cai em "Quem está ligando?" (person.go).
+// se digitou só casa com gente, quem atende cai em "Quem está ligando?" (person.go). Um código de erro, ou a
+// mensagem com ele, abre o que ele quer dizer (codes.go).
 
 // quickSearch: GET /painel/buscar?q=.
 func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
-	q := texto.Clip(strings.TrimSpace(r.URL.Query().Get("q")), maxSearchLen)
-	if q == "" {
+	q := texto.Clip(strings.TrimSpace(r.URL.Query().Get("q")), maxCodeText)
+	if errcode.Looks(q) {
+		http.Redirect(w, r, codeURL(q), http.StatusFound)
+		return
+	}
+	if q = texto.Clip(q, maxSearchLen); q == "" {
 		http.Redirect(w, r, "/painel/inventario", http.StatusFound)
 		return
 	}
@@ -67,6 +73,9 @@ func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
 			case len(people) > 1:
 				list = peopleURL + "?" + url.Values{"q": {q}}.Encode()
 			}
+		}
+		if len(found) == 0 && strings.HasPrefix(list, "/painel/inventario") && errcode.Mentions(q) && len(errcode.Lookup(q)) > 0 {
+			list = codeURL(q) // "1603", "erro 691": nenhum computador, e ninguém, com esse nome
 		}
 		http.Redirect(w, r, list, http.StatusFound)
 	}

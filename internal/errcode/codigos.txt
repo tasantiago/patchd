@@ -1,0 +1,390 @@
+# O dicionário dos códigos de erro (docs/codigos.md). Uma linha por código:
+#
+#   código | nome oficial | o que quer dizer | o que a TI faz | o que a pessoa pode fazer
+#
+# Nome "-": não há um oficial, ou não deu para confirmar. Os do Windows são conferidos por um teste contra a lista
+# do golang.org/x/sys; os outros foram conferidos com os cabeçalhos do Windows e do Chromium em 23/12/2026. A última
+# coluna vazia vira "Anote o código e abra um chamado". Um $dns, $impressao, $relogio ou $servicos no fim da coluna da
+# TI é a correção rápida que resolve (docs/correcoes-rapidas.md).
+
+[windows]
+1 | ERROR_INVALID_FUNCTION | O programa ou o dispositivo não aceita essa operação. | Quase sempre é o programa: repare ou reinstale. Num script, é só "terminou com erro". |
+2 | ERROR_FILE_NOT_FOUND | O arquivo não está onde o programa procurou. | Confira o atalho e se o programa está mesmo instalado; repare ou reinstale. | O atalho pode apontar para algo que mudou de lugar. Abra o programa pelo menu Iniciar.
+3 | ERROR_PATH_NOT_FOUND | A pasta do caminho não existe. | Confira a letra de rede e o caminho do atalho. | Se é uma pasta de rede, veja se ela está ligada, em Resolver um problema.
+5 | ERROR_ACCESS_DENIED | A conta não tem permissão para fazer isso. | Veja a permissão da pasta, do serviço ou da chave. Numa instalação, faltou ser administrador. Antivírus e regra de aplicativos respondem com o mesmo código. | A sua conta não pode fazer isto. No chamado, diga o que você estava tentando abrir.
+6 | ERROR_INVALID_HANDLE | O programa perdeu o acesso a algo que estava usando. | Feche e abra o programa; se repetir, atualize-o. | Feche o programa e abra de novo.
+8 | ERROR_NOT_ENOUGH_MEMORY | Faltou memória para terminar. | Veja em Desempenho o que consome; reinicie o computador. | Feche os programas que não está usando e tente de novo.
+13 | ERROR_INVALID_DATA | Os dados estão estragados ou em outro formato. | O arquivo ou o instalador veio incompleto: copie ou baixe de novo. | Baixe ou copie o arquivo de novo.
+14 | ERROR_OUTOFMEMORY | Faltou memória para terminar. | Veja em Desempenho o que consome; reinicie o computador. | Feche os programas que não está usando e tente de novo.
+19 | ERROR_WRITE_PROTECT | O disco ou o pen drive está protegido contra gravação. | Veja a política de pen drives e a trava do próprio cartão. | Alguns pen drives e cartões têm uma trava lateral. No computador da instituição, gravar pode ser proibido.
+21 | ERROR_NOT_READY | O dispositivo não está pronto. | O disco, o pen drive ou o CD não está encaixado, ou a letra aponta para algo que saiu. | Tire o pen drive, espere alguns segundos e encaixe de novo.
+23 | ERROR_CRC | O disco leu um dado que não confere: há um pedaço ruim. | Copie o que importa antes de qualquer coisa. Depois, a saúde do disco no diagnóstico, o cabo e o chkdsk. | Copie agora o que é importante para a rede, e abra um chamado: o disco pode estar falhando.
+32 | ERROR_SHARING_VIOLATION | O arquivo está aberto em outro programa, ou por outra pessoa. | Feche o programa que segura o arquivo; na pasta de rede, veja no servidor quem está com ele aberto. | Feche o programa que usa o arquivo. Se ele é da rede, um colega pode estar com ele aberto.
+33 | ERROR_LOCK_VIOLATION | Outro programa travou um pedaço do arquivo. | O mesmo do 32: alguém está gravando nele. | Espere um pouco e tente de novo.
+50 | ERROR_NOT_SUPPORTED | O outro lado não sabe fazer isso. | Comum entre versões diferentes do Windows, ou com o SMBv1 desligado e um servidor antigo. |
+53 | ERROR_BAD_NETPATH | O servidor da pasta de rede não foi encontrado. | Confira o DNS, a porta 445 e o firewall; teste pelo IP. Servidor que só fala SMBv1 também cai aqui. $dns | Fora da instituição, ligue a VPN. Dentro, use Resolver um problema › Uma pasta de rede não abre.
+54 | ERROR_NETWORK_BUSY | A rede está ocupada. | Servidor sobrecarregado, ou perda de pacotes no caminho. | Espere um minuto e tente de novo.
+59 | ERROR_UNEXP_NET_ERR | A rede falhou no meio da cópia. | Cabo, Wi-Fi, switch ou o disco do servidor. Teste com um arquivo pequeno. | Se está no Wi-Fi, tente pelo cabo.
+64 | ERROR_NETNAME_DELETED | A conexão com o servidor caiu no meio. | O serviço do servidor reiniciou, ou a rede oscilou. Se repete, veja a placa de rede e o antivírus. | Espere um minuto e abra de novo.
+65 | ERROR_NETWORK_ACCESS_DENIED | A rede recusou o acesso. | Permissão no compartilhamento, e não só na pasta. |
+67 | ERROR_BAD_NET_NAME | O servidor existe, mas não tem uma pasta com esse nome. | Confira o nome do compartilhamento: ele pode ter mudado de servidor. | A pasta pode ter mudado de lugar. Pergunte a um colega qual é o caminho dele.
+85 | ERROR_ALREADY_ASSIGNED | A letra já está em uso. | net use X: /delete, e mapeie de novo. |
+86 | ERROR_INVALID_PASSWORD | A senha usada na rede está errada. | Apague a senha guardada: cmdkey /list, ou Gerenciador de Credenciais. | Se você trocou a senha há pouco, saia da sessão e entre de novo.
+87 | ERROR_INVALID_PARAMETER | O programa pediu algo de um jeito que o Windows não entende. | Versão errada do programa ou do driver para este Windows. |
+112 | ERROR_DISK_FULL | O disco está cheio. | Limpe temporários e o cache; veja quem ocupa mais. | Abra Liberar espaço, na Central.
+121 | ERROR_SEM_TIMEOUT | O dispositivo ou a rede demorou demais para responder. | Cabo, Wi-Fi, porta USB ou a placa de rede. Atualize o driver dela. | Tente em outra porta USB, ou pelo cabo de rede.
+123 | ERROR_INVALID_NAME | O nome tem um caractere que não vale. | Tire barras, dois-pontos, aspas e asteriscos do nome. | Troque o nome: barra, dois-pontos, asterisco, interrogação e aspas não podem.
+126 | ERROR_MOD_NOT_FOUND | Falta um pedaço do programa (uma DLL). | Repare o programa e o Visual C++; na impressora, reinstale o driver. |
+127 | ERROR_PROC_NOT_FOUND | Um pedaço do programa é de outra versão. | Reinstale o programa inteiro: ficou uma DLL antiga. |
+145 | ERROR_DIR_NOT_EMPTY | A pasta não está vazia. | Há arquivo oculto, ou aberto por alguém. | Veja se há algo aberto dentro dela.
+183 | ERROR_ALREADY_EXISTS | Já existe um com esse nome. | Apague ou renomeie o antigo. | Escolha outro nome.
+193 | ERROR_BAD_EXE_FORMAT | O arquivo não é um programa que este Windows saiba abrir. | Programa de 64 bits em Windows de 32, ou download incompleto. | Baixe o arquivo de novo: ele pode ter vindo pela metade.
+206 | ERROR_FILENAME_EXCED_RANGE | O nome do arquivo, somado ao das pastas, ficou comprido demais. | O limite é de 260 letras: encurte uma pasta do caminho, ou mapeie uma letra mais perto dela. | Encurte o nome do arquivo ou das pastas onde ele está.
+225 | ERROR_VIRUS_INFECTED | O antivírus bloqueou o arquivo. | Veja na quarentena do antivírus o que foi e de onde veio. | Não tente abrir de novo. Se o arquivo é do seu trabalho, diga no chamado de quem você o recebeu.
+267 | ERROR_DIRECTORY | O caminho não é o de uma pasta. | Atalho para uma unidade que não existe mais. |
+433 | ERROR_NO_SUCH_DEVICE | O dispositivo não está mais ligado. | Pen drive ou disco que soltou: porta, cabo ou economia de energia do USB. | Encaixe de novo, em outra porta USB.
+483 | ERROR_DEVICE_HARDWARE_ERROR | O disco deu erro de hardware. | Copie os dados já e troque o disco. | Copie agora o que é importante para a rede, e abra um chamado: o disco está falhando.
+995 | ERROR_OPERATION_ABORTED | A operação foi interrompida. | O programa ou o serviço parou no meio: reinicie o serviço e tente de novo. | Tente de novo.
+998 | ERROR_NOACCESS | O programa mexeu onde não podia. | Driver ou programa com defeito, ou bloqueado pelo antivírus: atualize-o. |
+1005 | ERROR_UNRECOGNIZED_VOLUME | O Windows não reconhece o conteúdo do disco. | Não formate: pode ser um disco de Linux ou de Mac, com o BitLocker, ou com defeito. | Não aceite formatar: isso apaga tudo. Abra um chamado.
+1053 | ERROR_SERVICE_REQUEST_TIMEOUT | O serviço demorou demais para iniciar. | Máquina lenta na partida, ou o serviço preso: veja o log de Aplicativo. | Reinicie o computador.
+1058 | ERROR_SERVICE_DISABLED | O serviço está desativado. | Ponha a inicialização de volta em automático e veja quem desativou (política de grupo?). $servicos |
+1060 | ERROR_SERVICE_DOES_NOT_EXIST | O serviço não está instalado. | O programa saiu, ou foi instalado pela metade: reinstale. |
+1067 | ERROR_PROCESS_ABORTED | O serviço fechou sozinho ao iniciar. | O motivo está no log de Aplicativo; configuração ou arquivo do programa estragado. |
+1068 | ERROR_SERVICE_DEPENDENCY_FAIL | Um serviço de que este depende não iniciou. | Na aba Dependências, inicie o que está parado. $servicos | Reinicie o computador.
+1069 | ERROR_SERVICE_LOGON_FAILED | A senha da conta do serviço não serve mais. | Alguém trocou a senha da conta: atualize na aba Logon do serviço. |
+1117 | ERROR_IO_DEVICE | O disco ou o pen drive falhou ao ler ou gravar. | Copie os dados já; depois, cabo, porta e a saúde do disco. | Copie agora o que é importante, e abra um chamado: o disco pode estar falhando.
+1168 | ERROR_NOT_FOUND | O item procurado não existe. | No Windows Update, repare os componentes: DISM /Online /Cleanup-Image /RestoreHealth. |
+1202 | ERROR_DEVICE_ALREADY_REMEMBERED | A letra está guardada para outra pasta. | net use X: /delete, e mapeie de novo. |
+1219 | ERROR_SESSION_CREDENTIAL_CONFLICT | O computador já entrou nesse servidor com outra conta. | O Windows só aceita uma por servidor: net use \\servidor\* /delete, ou use o IP no lugar do nome. | Reinicie o computador e abra a pasta antes de qualquer outra coisa.
+1222 | ERROR_NO_NETWORK | O computador está sem rede. | Cabo, Wi-Fi ou o driver da placa. | Confira o cabo ou o Wi-Fi.
+1223 | ERROR_CANCELLED | Alguém cancelou. | A pessoa respondeu Não na pergunta do administrador (UAC), ou fechou a janela. | Tente de novo e responda Sim, se a pergunta for sua.
+1231 | ERROR_NETWORK_UNREACHABLE | Não há caminho até a rede do servidor. | Rota, VPN ou a placa errada em uso. | Fora da instituição, ligue a VPN.
+1232 | ERROR_HOST_UNREACHABLE | Não há caminho até o servidor. | Servidor desligado, ou o firewall no caminho. | Fora da instituição, ligue a VPN.
+1236 | ERROR_CONNECTION_ABORTED | A rede cortou a conexão. | Perda de pacotes, ou o servidor derrubou. |
+1260 | ERROR_ACCESS_DISABLED_BY_POLICY | A TI bloqueou este programa. | Política de grupo, AppLocker ou restrição de software: veja a regra antes de liberar. | Este programa não é permitido no computador da instituição. Se precisa dele, sugira na Loja da Central.
+1265 | ERROR_DOWNGRADE_DETECTED | O computador não conseguiu confirmar quem é com o controlador de domínio. | Controlador fora do alcance ou relógio errado: teste nltest /sc_query. Depois de uma troca de senha, saia e entre. $relogio | Fora da instituição, ligue a VPN. Dentro, saia da sessão e entre de novo.
+1311 | ERROR_NO_LOGON_SERVERS | Nenhum controlador de domínio respondeu. | Rede, DNS ou a VPN: nltest /dsgetdc. | Entre com o cabo de rede ligado, ou com a VPN.
+1314 | ERROR_PRIVILEGE_NOT_HELD | Isso exige um administrador. | Rode elevado; criar atalho simbólico também pede. |
+1326 | ERROR_LOGON_FAILURE | O usuário ou a senha não confere. | Senha antiga guardada no computador, no celular ou numa tarefa agendada. | Confira o Caps Lock. Se trocou a senha há pouco, saia da sessão e entre de novo.
+1327 | ERROR_ACCOUNT_RESTRICTION | A conta tem uma restrição. | Senha em branco pela rede, ou conta protegida (Protected Users). |
+1328 | ERROR_INVALID_LOGON_HOURS | A conta não pode entrar neste horário. | Horário de logon da conta, no AD. | A sua conta só entra no horário permitido.
+1329 | ERROR_INVALID_WORKSTATION | A conta não pode entrar neste computador. | "Fazer logon em", na conta do AD. |
+1330 | ERROR_PASSWORD_EXPIRED | A senha venceu. | Peça a troca; fora da rede, só com a VPN. | Troque a senha: Ctrl+Alt+Del › Alterar uma senha.
+1331 | ERROR_ACCOUNT_DISABLED | A conta está desativada. | Confirme com a chefia ou com o RH antes de reativar. |
+1332 | ERROR_NONE_MAPPED | O Windows não reconhece o nome da conta ou do grupo. | Conta apagada do domínio, ou nome escrito errado. |
+1355 | ERROR_NO_SUCH_DOMAIN | O domínio não foi encontrado. | O DNS do computador não é o do domínio, ou ele está fora da rede. $dns | Fora da instituição, ligue a VPN.
+1385 | ERROR_LOGON_TYPE_NOT_GRANTED | A conta não pode entrar deste jeito. | Falta o direito de logon local, ou por Área de Trabalho Remota, na política. |
+1392 | ERROR_FILE_CORRUPT | O arquivo ou a pasta está corrompido. | Copie o que der e rode chkdsk; veja a saúde do disco. | Se é um pen drive, copie o que conseguir e não o use mais.
+1396 | ERROR_WRONG_TARGET_NAME | O servidor respondeu com outra identidade. | SPN duplicado, ou o nome aponta para o servidor errado. |
+1398 | ERROR_TIME_SKEW | O relógio do computador está longe do relógio do servidor. | Acerte o relógio: acima de 5 minutos, o domínio recusa. $relogio | Use Resolver um problema: ele confere o relógio.
+1450 | ERROR_NO_SYSTEM_RESOURCES | O Windows ficou sem recursos. | Reinicie; se repete, procure o programa ou o driver que vaza memória. | Reinicie o computador.
+1455 | ERROR_COMMITMENT_LIMIT | O arquivo de paginação é pequeno demais. | Deixe o tamanho por conta do Windows e libere disco. | Feche os programas que não está usando e tente de novo.
+1460 | ERROR_TIMEOUT | O tempo de espera acabou. | O outro lado não respondeu: rede ou serviço. | Tente de novo em alguns minutos.
+1722 | RPC_S_SERVER_UNAVAILABLE | O outro computador não atendeu. | Desligado, firewall (porta 135) ou o serviço parado. |
+1726 | RPC_S_CALL_FAILED | O outro lado parou de responder no meio. | O serviço caiu durante a chamada; na impressão, é o driver derrubando o spooler. $impressao |
+1753 | EPT_S_NOT_REGISTERED | O serviço do outro lado não está no ar. | Serviço parado, ou o Firewall do Windows desligado (o compartilhamento de impressora depende dele). $servicos |
+1787 | ERROR_NO_TRUST_SAM_ACCOUNT | O computador não tem mais conta no domínio. | A conta foi apagada ou o nome repetido: tire do domínio e ponha de novo. |
+1789 | ERROR_TRUSTED_RELATIONSHIP_FAILURE | O computador e o domínio perderam a confiança um no outro. | Test-ComputerSecureChannel -Repair, com uma conta do domínio. Comum depois de restaurar uma imagem antiga. | Se consegue entrar, não reinicie nem saia da sessão antes de falar com a TI.
+1792 | ERROR_NETLOGON_NOT_STARTED | O serviço que fala com o domínio está parado. | Inicie o Logon de Rede (Netlogon). $servicos | Reinicie o computador.
+1907 | ERROR_PASSWORD_MUST_CHANGE | A senha precisa ser trocada antes de entrar. | Marca "alterar no próximo logon": na Área de Trabalho Remota com NLA, ela não consegue trocar. | Entre num computador da instituição e troque a senha.
+1909 | ERROR_ACCOUNT_LOCKED_OUT | A conta está bloqueada: senhas erradas demais. | Desbloqueie e procure quem guarda a senha antiga: celular, outra sessão, unidade de rede, tarefa. | Peça o desbloqueio à equipe de TI. Se trocou a senha há pouco, troque também no celular.
+2202 | ERROR_BAD_USERNAME | O nome de usuário não vale. | Caractere proibido, ou o domínio escrito errado: use DOMINIO\usuario. | Confira o nome de usuário, sem espaços.
+2221 | NERR_UserNotFound | Não existe conta com esse nome. | Confira o nome e se a conta é local ou do domínio. | Confira o nome de usuário.
+2224 | NERR_UserExists | Já existe uma conta com esse nome. | Use a que existe, ou outro nome. |
+2245 | NERR_PasswordTooShort | A senha não cumpre a regra: tamanho, tipos de caractere ou repetição. | Veja a política de senhas do domínio, ou a local. | Crie uma senha mais comprida, que você ainda não usou.
+2250 | ERROR_NOT_CONNECTED | Essa pasta de rede não está ligada. | net use mostra as que estão; mapeie de novo. | Use Resolver um problema › Uma pasta de rede não abre.
+10013 | WSAEACCES | A conexão foi proibida. | Firewall ou antivírus deste computador. |
+10048 | WSAEADDRINUSE | A porta já está em uso por outro programa. | netstat -abno diz qual é. | Feche o programa inteiro e abra de novo.
+10051 | WSAENETUNREACH | Não há caminho até a rede do outro lado. | Rota ou VPN. | Fora da instituição, ligue a VPN.
+10053 | WSAECONNABORTED | O próprio computador cortou a conexão. | Antivírus, firewall ou tempo esgotado. |
+10054 | WSAECONNRESET | O outro lado cortou a conexão. | O serviço reiniciou, ou um firewall no caminho derrubou. | Tente de novo em alguns minutos.
+10060 | WSAETIMEDOUT | O outro lado não respondeu. | Servidor desligado, ou porta bloqueada sem aviso. | Tente de novo em alguns minutos; fora da instituição, ligue a VPN.
+10061 | WSAECONNREFUSED | O outro lado recusou a conexão. | A máquina está ligada, e o serviço, parado (ou em outra porta). | O serviço parece parado. Veja a aba Sistemas da Central.
+10065 | WSAEHOSTUNREACH | Não há caminho até o servidor. | Rota, VPN ou servidor desligado. | Fora da instituição, ligue a VPN.
+11001 | WSAHOST_NOT_FOUND | O nome não existe para o DNS. | Nome errado, DNS errado ou o sufixo que falta. $dns | Confira o endereço letra por letra.
+12002 | ERROR_INTERNET_TIMEOUT | O site não respondeu a tempo. | Firewall, proxy ou o site lento. | Tente de novo em alguns minutos.
+12007 | ERROR_INTERNET_NAME_NOT_RESOLVED | O nome do site não foi encontrado. | DNS ou proxy. $dns | Confira o endereço letra por letra.
+12029 | ERROR_INTERNET_CANNOT_CONNECT | O site não aceitou a conexão. | Firewall, proxy ou o site fora do ar. | Tente de novo em alguns minutos.
+12030 | ERROR_INTERNET_CONNECTION_ABORTED | A conexão com o site foi cortada. | Proxy, antivírus que abre o HTTPS, ou TLS antigo. |
+12152 | ERROR_HTTP_INVALID_SERVER_RESPONSE | O site respondeu algo que não se entende. | Proxy no meio, ou a porta errada. |
+12175 | ERROR_WINHTTP_SECURE_FAILURE | A conexão segura com o site falhou. | Relógio errado, TLS 1.2 desligado ou CA desconhecida. $relogio | Confira a hora do computador.
+
+[hresult]
+0x80004001 | E_NOTIMPL | O programa não sabe fazer o que foi pedido. | Versão errada do programa ou do complemento. |
+0x80004002 | E_NOINTERFACE | Um pedaço do programa não é o esperado. | Repare o programa; no Explorer, um complemento quebrado. |
+0x80004004 | E_ABORT | A operação foi cancelada. | O programa desistiu no meio: tente de novo e veja o log dele. | Tente de novo.
+0x80004005 | E_FAIL | Erro sem detalhe. | Não diz a causa: olhe o contexto. Em pasta de rede, SMBv1 ou acesso de convidado; ao extrair, arquivo com senha ou estragado. | Conte no chamado exatamente o que você estava fazendo.
+0x8000FFFF | E_UNEXPECTED | Falha inesperada. | Arquivos do Windows estragados: DISM /Online /Cleanup-Image /RestoreHealth e sfc /scannow. | Reinicie o computador e tente de novo.
+0x80040154 | REGDB_E_CLASSNOTREG | Um componente não está registrado no Windows. | Reinstale o programa que o traz (32 ou 64 bits, conforme quem chama). |
+0x800401F0 | CO_E_NOTINITIALIZED | O programa tem um defeito ao iniciar. | Atualize o programa. |
+0x80070035 | ERROR_BAD_NETPATH | O servidor da pasta de rede não foi encontrado. | Confira o DNS, a porta 445 e o firewall; teste pelo IP. Servidor que só fala SMBv1 também cai aqui. $dns | Fora da instituição, ligue a VPN. Dentro, use Resolver um problema › Uma pasta de rede não abre.
+0x80073CF3 | ERROR_INSTALL_RESOLVE_DEPENDENCY_FAILED | Falta um componente para instalar este aplicativo. | Atualize as dependências (VCLibs, framework) ou use a versão certa para o processador. |
+0x80073CF9 | ERROR_INSTALL_FAILED | A instalação do aplicativo da Microsoft Store falhou. | Limpe o cache da Loja (wsreset) e veja o disco. |
+0x80073D02 | ERROR_PACKAGES_IN_USE | O aplicativo está aberto e não pode ser atualizado. | Feche o aplicativo e instale de novo. | Feche o aplicativo e tente de novo.
+0x80131500 | COR_E_EXCEPTION | O programa (.NET) encontrou um erro e não disse qual. | O detalhe está no log de Aplicativo, em .NET Runtime. |
+
+[impressao]
+0x00000002 | ERROR_FILE_NOT_FOUND | Falta um arquivo do driver da impressora. | Remova a impressora e o driver (printui /s /t2) e instale de novo. |
+0x00000005 | ERROR_ACCESS_DENIED | A sua conta não tem permissão nesta impressora, ou nesse servidor. | Permissão na fila do servidor; para instalar o driver, só administrador. | Peça no chamado a permissão, dizendo o nome da impressora.
+0x00000040 | ERROR_NETNAME_DELETED | O servidor de impressão cortou a conexão. | O spooler do servidor reiniciou. Confira o serviço lá. | Espere um minuto e tente de novo.
+0x00000057 | ERROR_INVALID_PARAMETER | O driver da impressora não combina com o do servidor. | Remova o driver antigo (printui /s /t2) e conecte de novo. |
+0x0000007E | ERROR_MOD_NOT_FOUND | Falta um pedaço do driver da impressora. | Reinstale o driver no computador; se vem do servidor, atualize o pacote dele. |
+0x0000011B | - | O computador e o servidor de impressão não se acertaram na segurança da conexão. | Ponha os dois em dia com as atualizações do Windows. Desligar RpcAuthnLevelPrivacyEnabled no servidor funciona, mas reabre uma falha corrigida em 2021: só como último recurso. |
+0x000003E3 | ERROR_OPERATION_ABORTED | A instalação da impressora foi interrompida. | Reinicie o spooler e tente de novo; veja o driver. $impressao | Tente adicionar de novo pela aba Impressoras.
+0x0000052E | ERROR_LOGON_FAILURE | O servidor de impressão não aceitou a sua senha. | Senha antiga guardada para esse servidor: cmdkey /list. | Se você trocou a senha há pouco, saia da sessão e entre de novo.
+0x000006BA | RPC_S_SERVER_UNAVAILABLE | O serviço de impressão não atendeu. | O spooler está parado, aqui ou no servidor. $impressao | Use Resolver um problema › A impressora não imprime.
+0x000006BE | RPC_S_CALL_FAILED | O serviço de impressão caiu no meio. | Um driver está derrubando o spooler: remova os que não se usam. $impressao | Use Resolver um problema › A impressora não imprime.
+0x000006D9 | EPT_S_NOT_REGISTERED | O compartilhamento da impressora não pôde ser feito. | O Firewall do Windows está desligado: ligue o serviço dele para compartilhar. |
+0x00000709 | ERROR_INVALID_PRINTER_NAME | O Windows não aceitou a impressora: o nome não responde, ou a padrão não pôde ser trocada. | Confira \\servidor\fila. Depois das atualizações de 2021, os dois lados precisam da mesma política de RPC da impressão. Para a padrão, desligue "Permitir que o Windows gerencie a minha impressora padrão". | Adicione a impressora de novo pela aba Impressoras da Central.
+0x00000771 | ERROR_PRINTER_DELETED | A impressora foi apagada do servidor. | Remova-a do computador e conecte à nova. | Escolha outra na aba Impressoras da Central.
+0x00000BC4 | ERROR_PRINTER_NOT_FOUND | Nenhuma impressora foi encontrada. | Conecte pelo caminho \\servidor\fila em vez de procurar. | Escolha a sua na aba Impressoras da Central.
+0x00000BCB | ERROR_PRINTER_DRIVER_DOWNLOAD_NEEDED | O driver da impressora precisa de um administrador para ser instalado. | Desde 2021, só administrador instala driver de impressora: distribua o driver antes. | Quem instala é a equipe de TI: diga no chamado o nome da impressora.
+
+[instalador]
+1601 | ERROR_INSTALL_SERVICE_FAILURE | O serviço de instalação do Windows não respondeu. | Reinicie o Windows Installer (msiserver) ou o computador. | Reinicie o computador e tente de novo.
+1602 | ERROR_INSTALL_USEREXIT | A instalação foi cancelada por quem estava na tela. | Peça para tentar de novo. | Tente de novo e vá até o fim.
+1603 | ERROR_INSTALL_FAILURE | A instalação falhou, e o instalador não disse por quê. | O motivo está no log do MSI, perto de "Return value 3". Os mais comuns: programa aberto, reinício pendente, disco cheio, versão antiga corrompida. | Feche o programa, reinicie o computador e tente de novo.
+1605 | ERROR_UNKNOWN_PRODUCT | Este programa não está instalado. | Já saiu, ou foi instalado só na conta de outra pessoa. |
+1612 | ERROR_INSTALL_SOURCE_ABSENT | O instalador original não está mais onde estava. | Aponte para o MSI da mesma versão, ou remova com a ferramenta do fabricante. |
+1618 | ERROR_INSTALL_ALREADY_RUNNING | Já há outra instalação em andamento. | Espere terminar; se não termina, um msiexec ficou preso: reinicie. | Espere alguns minutos e tente de novo.
+1619 | ERROR_INSTALL_PACKAGE_OPEN_FAILED | O arquivo de instalação não pôde ser aberto. | Caminho errado, ou a conta do sistema não lê a pasta de rede. |
+1620 | ERROR_INSTALL_PACKAGE_INVALID | O arquivo de instalação está estragado. | Baixe de novo e confira o SHA-256. | Baixe o arquivo de novo.
+1622 | ERROR_INSTALL_LOG_FAILURE | O instalador não conseguiu gravar o log. | A pasta do log não existe, ou falta permissão. |
+1624 | ERROR_INSTALL_TRANSFORM_FAILURE | O ajuste (MST) da instalação não serviu. | O MST não é desta versão do MSI. |
+1625 | ERROR_INSTALL_PACKAGE_REJECTED | A instalação é proibida pela política da instituição. | Política do Windows Installer ou AppLocker. | Se precisa do programa, sugira na Loja da Central.
+1632 | ERROR_INSTALL_TEMP_UNWRITABLE | A pasta de temporários está cheia ou protegida. | Libere disco e confira a permissão da pasta Temp. | Abra Liberar espaço, na Central.
+1633 | ERROR_INSTALL_PLATFORM_UNSUPPORTED | O programa não é para este tipo de computador. | Instalador de 64 bits em Windows de 32, ou de ARM. |
+1635 | ERROR_PATCH_PACKAGE_OPEN_FAILED | O arquivo da correção não pôde ser aberto. | Caminho errado ou sem permissão. |
+1638 | ERROR_PRODUCT_VERSION | Já há outra versão deste programa instalada. | Remova a atual antes, ou use o instalador que atualiza. |
+1639 | ERROR_INVALID_COMMAND_LINE | O instalador não entendeu os parâmetros. | Confira os argumentos silenciosos: barra, maiúsculas e aspas. |
+1641 | ERROR_SUCCESS_REBOOT_INITIATED | Deu certo, e o computador vai reiniciar. | Nada a fazer. | Salve o que está aberto: o computador vai reiniciar.
+1642 | ERROR_PATCH_TARGET_NOT_FOUND | A correção é para um programa que não está aqui, ou de outra versão. | Confira a versão instalada. |
+3010 | ERROR_SUCCESS_REBOOT_REQUIRED | Deu certo; falta reiniciar para valer. | Combine o reinício. | Reinicie o computador quando puder.
+
+[atualizacao]
+0x80070020 | ERROR_SHARING_VIOLATION | Um arquivo da atualização está em uso. | Antivírus ou outra instalação segurando o arquivo: reinicie e tente de novo. | Reinicie o computador e tente de novo.
+0x80070070 | ERROR_DISK_FULL | Não há espaço no disco para a atualização. | Limpe temporários; a atualização grande pede uns 20 GB livres. | Abra Liberar espaço, na Central.
+0x80070422 | ERROR_SERVICE_DISABLED | O serviço do Windows Update está desativado. | Ponha de volta em Manual e veja quem desativou. $servicos |
+0x80070490 | ERROR_NOT_FOUND | Os componentes do Windows estão incompletos. | DISM /Online /Cleanup-Image /RestoreHealth e sfc /scannow. |
+0x80070643 | ERROR_INSTALL_FAILURE | Um instalador dentro da atualização falhou. | Comum no .NET e na partição de recuperação (WinRE) pequena demais. Veja qual KB foi e o log dele. | Reinicie o computador e tente de novo.
+0x80070BC2 | ERROR_SUCCESS_REBOOT_REQUIRED | A atualização entrou; falta reiniciar. | Combine o reinício. | Reinicie o computador quando puder.
+0x80070BC9 | ERROR_FAIL_REBOOT_REQUIRED | A atualização não entra enquanto o computador não reiniciar. | Reinicie e instale de novo. | Reinicie o computador e tente de novo.
+0x80072EE2 | ERROR_INTERNET_TIMEOUT | O servidor de atualizações não respondeu a tempo. | Proxy, firewall ou o WSUS lento. | Tente de novo mais tarde.
+0x80072EE7 | ERROR_INTERNET_NAME_NOT_RESOLVED | O nome do servidor de atualizações não foi encontrado. | DNS, ou o endereço do WSUS na política aponta para um servidor que não existe mais. $dns |
+0x80072EFD | ERROR_INTERNET_CANNOT_CONNECT | Não deu para conectar ao servidor de atualizações. | Porta 8530/8531 do WSUS, ou a saída para a internet. |
+0x80072EFE | ERROR_INTERNET_CONNECTION_ABORTED | A conexão com o servidor de atualizações foi cortada. | TLS 1.2 desligado no computador, proxy ou antivírus que abre o HTTPS. |
+0x80072F8F | WININET_E_DECODING_FAILED | A conexão segura com o servidor falhou. | Relógio errado, TLS 1.2 desligado ou certificado que o computador não conhece. $relogio | Confira a hora do computador.
+0x80073701 | ERROR_SXS_ASSEMBLY_MISSING | Falta um componente do Windows. | DISM /Online /Cleanup-Image /RestoreHealth; se não resolver, reparo pela imagem da mesma versão. |
+0x80073712 | ERROR_SXS_COMPONENT_STORE_CORRUPT | O depósito de componentes do Windows está corrompido. | DISM /Online /Cleanup-Image /RestoreHealth, com /Source se não houver internet. |
+0x8024000B | WU_E_CALL_CANCELLED | A atualização foi cancelada. | O serviço parou ou alguém cancelou: mande de novo. | Tente de novo.
+0x80240016 | WU_E_INSTALL_NOT_ALLOWED | Há outra instalação em andamento, ou um reinício pendente. | Reinicie e instale de novo. | Reinicie o computador e tente de novo.
+0x80240017 | WU_E_NOT_APPLICABLE | A atualização não serve para este computador. | Já está instalada, substituída, ou é de outra edição. | Nada a fazer: ela não é para este computador.
+0x8024001E | WU_E_SERVICE_STOP | O Windows Update parou no meio. | O computador estava desligando: costuma passar sozinho. | Tente de novo.
+0x80240020 | WU_E_NO_INTERACTIVE_USER | A atualização precisa de alguém na tela. | Instale com a pessoa conectada. |
+0x80240022 | WU_E_ALL_UPDATES_FAILED | Nenhuma das atualizações foi instalada. | O motivo de cada uma está no histórico do Windows Update. |
+0x8024002E | WU_E_WU_DISABLED | O acesso ao Windows Update está bloqueado pela política. | É o esperado com o WSUS ou o patchd cuidando; veja a política. |
+0x80240034 | WU_E_DOWNLOAD_FAILED | O download da atualização falhou. | Disco cheio, proxy ou arquivo que falta no WSUS. | Tente de novo mais tarde.
+0x80240438 | WU_E_PT_ENDPOINT_UNREACHABLE | O servidor de atualizações não foi alcançado. | Proxy, firewall ou WSUS fora do ar. |
+0x80244007 | WU_E_PT_SOAPCLIENT_SOAPFAULT | O WSUS recusou a sincronização. | O motivo está no WindowsUpdate.log; costuma pedir a limpeza do WSUS. |
+0x80244010 | WU_E_PT_EXCEEDED_MAX_SERVER_TRIPS | A busca precisou de idas demais ao WSUS. | Comum na primeira vez: rode de novo. Se persiste, recuse as atualizações antigas no WSUS. |
+0x80244017 | WU_E_PT_HTTP_STATUS_DENIED | O servidor de atualizações pediu uma conta. | Proxy que exige usuário, ou permissão no IIS do WSUS. |
+0x80244018 | WU_E_PT_HTTP_STATUS_FORBIDDEN | O servidor de atualizações recusou o acesso. | Proxy ou firewall com filtro. |
+0x80244019 | WU_E_PT_HTTP_STATUS_NOT_FOUND | O servidor não tem o que foi pedido. | O endereço do WSUS na política está errado (falta a porta?). |
+0x8024401C | WU_E_PT_HTTP_STATUS_REQUEST_TIMEOUT | O WSUS demorou demais. | WSUS sobrecarregado: aumente a memória do pool do IIS e faça a limpeza. |
+0x8024401F | WU_E_PT_HTTP_STATUS_SERVER_ERROR | O WSUS teve um erro interno. | Veja o log do IIS e o banco do WSUS. |
+0x80244022 | WU_E_PT_HTTP_STATUS_SERVICE_UNAVAIL | O WSUS está fora do ar. | O pool WsusPool do IIS parou: inicie e aumente o limite de memória. |
+0x8024402C | WU_E_PT_WINHTTP_NAME_NOT_RESOLVED | O nome do servidor de atualizações não foi encontrado. | DNS ou proxy (netsh winhttp show proxy). $dns |
+0x80246007 | WU_E_DM_NOTDOWNLOADED | A atualização ainda não foi baixada. | Limpe a pasta SoftwareDistribution e busque de novo. |
+0x80246008 | WU_E_DM_FAILTOCONNECTTOBITS | O serviço de download do Windows não respondeu. | Inicie o BITS. $servicos | Reinicie o computador.
+0x800F081F | CBS_E_SOURCE_MISSING | Faltam os arquivos para instalar este recurso do Windows. | Aponte /Source para a imagem da mesma versão (comum no .NET 3.5). |
+0x800F0831 | CBS_E_STORE_CORRUPTION | Falta uma atualização anterior de que esta depende. | O CBS.log diz qual KB: instale-a à mão. |
+0x800F0906 | CBS_E_DOWNLOAD_FAILURE | Os arquivos do recurso não puderam ser baixados. | Política de reparo pela internet, ou use /Source. |
+0x800F0922 | CBS_E_INSTALLERS_FAILED | A atualização não terminou de se instalar. | Partição do sistema (EFI) ou de recuperação cheia, ou VPN ligada durante a instalação. |
+0xC1900101 | - | A mudança de versão do Windows falhou por causa de um driver. | Atualize a BIOS e os drivers, tire os dispositivos USB e rode o SetupDiag. |
+0xC1900107 | - | Há uma limpeza da tentativa anterior pendente. | Reinicie e rode a Limpeza de Disco (arquivos do sistema). | Reinicie o computador.
+0xC1900200 | MOSETUP_E_COMPAT_SYSREQ_BLOCK | O computador não tem o mínimo para esta versão do Windows. | TPM 2.0, Inicialização Segura, processador ou memória. |
+0xC190020E | MOSETUP_E_INSTALLDISKSPACE_BLOCK | Não há espaço no disco para a versão nova do Windows. | Limpe temporários e a versão anterior (Limpeza de Disco, arquivos do sistema). | Abra Liberar espaço, na Central.
+0xC1900208 | MOSETUP_E_COMPAT_INSTALLREQ_BLOCK | Um programa instalado impede a mudança de versão. | O compat.xml, em $WINDOWS.~BT, diz qual é: atualize ou remova. |
+
+[ativacao]
+0xC004C003 | - | A chave do Windows ou do Office foi bloqueada. | Chave errada para o contrato, ou usada além do permitido. |
+0xC004C008 | - | A chave já foi usada em computadores demais. | Peça mais ativações, ou use o KMS. |
+0xC004F034 | - | A chave não é desta edição do Windows. | Confira a edição: a chave do Pro não ativa o Enterprise. |
+0xC004F050 | - | A chave digitada não vale. | Confira a chave e a edição. |
+0xC004F069 | - | O produto que se quer ativar não está instalado. | Chave de outra edição. |
+0xC004F074 | - | O servidor de ativação da instituição não respondeu. | KMS fora do alcance (porta 1688), ou relógio com mais de 4 horas de diferença: slmgr /ato. $relogio | Ligue o computador na rede da instituição, ou a VPN, por alguns minutos.
+0x8007232B | DNS_ERROR_RCODE_NAME_ERROR | O computador procurou o servidor de ativação e ele não existe no DNS. | Falta o registro _vlmcs._tcp; ou use uma chave MAK. | Ligue o computador na rede da instituição, ou a VPN.
+
+[certificado]
+0x80090010 | NTE_PERM | O programa não tem permissão para usar a chave do certificado. | Permissão na chave privada, ou antivírus segurando. |
+0x80090016 | NTE_BAD_KEYSET | O certificado aparece, mas a chave dele não está aqui. | O token está fora, ou o certificado foi instalado sem a chave. No login do Teams e do Office, o TPM foi limpo: desconecte a conta de trabalho e conecte de novo. | Ligue o token e abra o programa de novo.
+0x80090030 | NTE_DEVICE_NOT_READY | O chip de segurança (TPM) ou o token não está pronto. | Reinicie; veja o TPM em tpm.msc e na BIOS. | Tire o token, espere 10 segundos e ligue de novo.
+0x8009030C | SEC_E_LOGON_DENIED | O outro lado não aceitou a sua conta. | Senha antiga guardada, ou conta bloqueada. | Se você trocou a senha há pouco, saia da sessão e entre de novo.
+0x80090324 | SEC_E_TIME_SKEW | O relógio está longe do relógio do servidor. | Acerte o relógio. $relogio | Use Resolver um problema: ele confere o relógio.
+0x80090325 | SEC_E_UNTRUSTED_ROOT | O computador não conhece quem emitiu o certificado do servidor. | Instale a CA raiz (a da instituição ou a da ICP-Brasil). |
+0x80090328 | SEC_E_CERT_EXPIRED | O certificado venceu. | Renove o do servidor; se é o da pessoa, ela renova na certificadora. | Se é o seu certificado digital, renove na certificadora.
+0x80092004 | CRYPT_E_NOT_FOUND | O certificado procurado não está no computador. | Token fora, ou o programa dele não instalado. | Ligue o token e abra o programa de novo.
+0x80092012 | CRYPT_E_NO_REVOCATION_CHECK | Não deu para conferir se o certificado foi cancelado. | A lista (CRL) não está acessível: proxy ou firewall. |
+0x80092013 | CRYPT_E_REVOCATION_OFFLINE | O servidor que diz se o certificado foi cancelado não respondeu. | Libere o endereço da CRL e do OCSP da certificadora. |
+0x80096010 | TRUST_E_BAD_DIGEST | A assinatura não confere: o arquivo mudou depois de assinado. | Baixe de novo da origem; não ignore. | Não abra: baixe de novo do site oficial.
+0x8010000C | SCARD_E_NO_SMARTCARD | Não há cartão na leitora. | Cartão mal encaixado, ou leitora com defeito. | Encaixe o cartão com o chip para dentro, até o fim.
+0x8010001D | SCARD_E_NO_SERVICE | O serviço de cartão do Windows está parado. | Inicie o serviço Cartão Inteligente (SCardSvr). $servicos | Ligue o token e espere alguns segundos.
+0x8010001E | SCARD_E_SERVICE_STOPPED | O serviço de cartão do Windows parou. | Reinicie o Cartão Inteligente (SCardSvr). $servicos | Tire o token, espere 10 segundos e ligue de novo.
+0x8010002E | SCARD_E_NO_READERS_AVAILABLE | O computador não vê token nem leitora. | Porta USB, driver do token ou a sessão remota sem o redirecionamento do cartão. | Ligue o token direto no computador, sem extensão, em outra entrada USB.
+0x80100066 | SCARD_W_UNRESPONSIVE_CARD | O cartão não responde. | Cartão sujo, mal encaixado ou com defeito. | Tire o cartão, limpe o chip com um pano seco e encaixe de novo.
+0x80100069 | SCARD_W_REMOVED_CARD | O cartão ou o token saiu no meio. | Mau contato na porta USB. | Ligue o token de novo e repita.
+0x8010006B | SCARD_W_WRONG_CHV | O PIN está errado. | O contador do token está baixando: depois de algumas, ele bloqueia. | Confira o PIN com calma: depois de poucas tentativas erradas, o token se bloqueia.
+0x8010006C | SCARD_W_CHV_BLOCKED | O token se bloqueou: PIN errado vezes demais. | Só com o PUK, pelo programa do token, ou uma nova emissão. | Só a certificadora, ou quem tem o PUK, desbloqueia. Não tente mais.
+0x8010006E | SCARD_W_CANCELLED_BY_USER | A janela do PIN foi fechada. | Peça para repetir. | Repita e digite o PIN na janela.
+0x800B0100 | TRUST_E_NOSIGNATURE | O arquivo não tem assinatura. | Confirme a origem antes de instalar. | Não abra se você não sabe de onde veio.
+0x800B0101 | CERT_E_EXPIRED | O certificado está fora da validade. | Relógio errado, ou certificado vencido mesmo. $relogio | Confira a data do computador.
+0x800B0109 | CERT_E_UNTRUSTEDROOT | O computador não conhece quem emitiu o certificado. | Instale a CA raiz (a da instituição ou a da ICP-Brasil). |
+0x800B010A | CERT_E_CHAINING | Falta um certificado do meio do caminho. | Instale a CA intermediária, ou corrija a cadeia no servidor. |
+0x800B010C | CERT_E_REVOKED | O certificado foi cancelado por quem o emitiu. | Não use: emita outro. | Se é o seu certificado digital, procure a certificadora.
+0x800B010F | CERT_E_CN_NO_MATCH | O certificado é de outro nome. | O endereço usado não está no certificado do servidor. | Confira se o endereço está certo.
+
+[vpn]
+619 | ERROR_PORT_DISCONNECTED | A VPN caiu antes de conectar. | Firewall no caminho, ou o protocolo bloqueado pela operadora. | Tente por outra internet, como a do celular.
+628 | ERROR_DISCONNECTION | O servidor da VPN desligou a conexão. | Política do servidor, ou a sessão anterior ainda aberta. | Espere um minuto e tente de novo.
+633 | ERROR_PORT_NOT_AVAILABLE | A conexão já está em uso, ou não está pronta. | Outra VPN ou sessão presa: reinicie. | Reinicie o computador.
+691 | ERROR_AUTHENTICATION_FAILURE | A VPN não aceitou o usuário ou a senha. | Senha vencida, conta bloqueada ou sem permissão de VPN. | Confira o usuário e a senha. Se trocou a senha há pouco, use a nova.
+718 | ERROR_PPP_TIMEOUT | A VPN não respondeu a tempo. | Servidor sobrecarregado ou firewall. | Tente de novo em alguns minutos.
+720 | ERROR_PPP_NO_PROTOCOLS_CONFIGURED | A VPN conectou, mas não combinou como falar. | Redefina a rede do Windows (netsh int ip reset) ou reinstale as placas WAN Miniport. | Reinicie o computador e tente de novo.
+734 | ERROR_PPP_LCP_TERMINATED | O servidor da VPN encerrou a negociação. | Protocolo de autenticação diferente nos dois lados. |
+789 | ERROR_OAKLEY_GENERAL_PROCESSING | A segurança da VPN (IPsec) não se formou. | Chave ou certificado errado; roteador que bloqueia UDP 500 e 4500. | Tente por outra internet, como a do celular.
+800 | ERROR_AUTOMATIC_VPN_FAILED | A VPN não alcançou o servidor. | Endereço errado, servidor fora ou porta bloqueada. | Veja se a sua internet está funcionando e tente de novo.
+806 | ERROR_VPN_GRE_BLOCKED | O roteador bloqueia um pedaço da VPN (GRE). | Troque o PPTP por IKEv2 ou SSTP. | Tente por outra internet, como a do celular.
+807 | ERROR_VPN_DISCONNECT | A VPN caiu. | Perda de pacotes, ou o servidor derrubou. | Tente de novo; se está no Wi-Fi, chegue mais perto do roteador.
+809 | ERROR_VPN_TIMEOUT | O servidor da VPN não respondeu. | UDP 500 e 4500 bloqueadas no caminho, ou o servidor atrás de NAT. | Tente por outra internet, como a do celular.
+812 | ERROR_SERVER_POLICY | A VPN recusou a conexão pela política. | Conta fora do grupo da VPN, ou autenticação diferente da exigida (NPS). | Peça no chamado a liberação da VPN.
+868 | ERROR_DNSNAME_NOT_RESOLVABLE | O nome do servidor da VPN não foi encontrado. | DNS da internet da pessoa, ou o nome errado na conexão. $dns | Veja se a sua internet está funcionando.
+13801 | ERROR_IPSEC_IKE_AUTH_FAIL | O certificado da VPN não foi aceito. | Certificado do servidor vencido ou de outro nome, ou a CA que falta no computador. |
+13806 | ERROR_IPSEC_IKE_NO_CERT | O computador não tem o certificado que a VPN pede. | Emita ou renove o certificado de máquina. |
+13868 | ERROR_IPSEC_IKE_POLICY_MATCH | Os dois lados da VPN usam cifras diferentes. | Combine a política do IKEv2 (grupo DH e cifra). |
+
+[login]
+0xC000005E | STATUS_NO_LOGON_SERVERS | Nenhum controlador de domínio respondeu. | Rede, DNS ou a VPN. $dns | Entre com o cabo de rede ligado, ou com a VPN.
+0xC0000064 | STATUS_NO_SUCH_USER | O usuário não existe. | Nome digitado errado, ou conta apagada. | Confira o nome de usuário.
+0xC000006A | STATUS_WRONG_PASSWORD | A senha está errada. | Senha antiga guardada em algum aparelho. | Confira o Caps Lock e o Num Lock.
+0xC000006D | STATUS_LOGON_FAILURE | O usuário ou a senha não confere. | O subcódigo do evento 4625 diz qual dos dois. | Confira o usuário e o Caps Lock.
+0xC000006E | STATUS_ACCOUNT_RESTRICTION | A conta tem uma restrição. | Senha em branco pela rede, ou conta protegida. |
+0xC000006F | STATUS_INVALID_LOGON_HOURS | A conta não pode entrar neste horário. | Horário de logon da conta, no AD. | A sua conta só entra no horário permitido.
+0xC0000070 | STATUS_INVALID_WORKSTATION | A conta não pode entrar neste computador. | "Fazer logon em", na conta do AD. |
+0xC0000071 | STATUS_PASSWORD_EXPIRED | A senha venceu. | Peça a troca; fora da rede, só com a VPN. | Troque a senha: Ctrl+Alt+Del › Alterar uma senha.
+0xC0000072 | STATUS_ACCOUNT_DISABLED | A conta está desativada. | Confirme com a chefia ou com o RH antes de reativar. |
+0xC0000133 | STATUS_TIME_DIFFERENCE_AT_DC | O relógio do computador está longe do relógio do domínio. | Acerte o relógio. $relogio | Use Resolver um problema: ele confere o relógio.
+0xC000015B | STATUS_LOGON_TYPE_NOT_GRANTED | A conta não pode entrar deste jeito. | Falta o direito de logon local ou por Área de Trabalho Remota. |
+0xC000018B | STATUS_NO_TRUST_SAM_ACCOUNT | O computador não tem mais conta no domínio. | Tire do domínio e ponha de novo. |
+0xC000018D | STATUS_TRUSTED_RELATIONSHIP_FAILURE | O computador e o domínio perderam a confiança um no outro. | Test-ComputerSecureChannel -Repair, com uma conta do domínio. |
+0xC0000193 | STATUS_ACCOUNT_EXPIRED | A validade da conta acabou. | Confirme o vínculo da pessoa antes de estender. |
+0xC0000224 | STATUS_PASSWORD_MUST_CHANGE | A senha precisa ser trocada antes de entrar. | Na Área de Trabalho Remota com NLA, ela não consegue trocar. | Entre num computador da instituição e troque a senha.
+0xC0000234 | STATUS_ACCOUNT_LOCKED_OUT | A conta está bloqueada: senhas erradas demais. | Desbloqueie e procure quem guarda a senha antiga: celular, outra sessão, unidade de rede, tarefa. | Peça o desbloqueio à equipe de TI.
+
+[programa]
+0xC0000005 | STATUS_ACCESS_VIOLATION | O programa mexeu onde não podia, e o Windows o fechou. | Atualize o programa e os complementos; se são vários programas, teste a memória. | Atualize o programa pela Central.
+0xC0000017 | STATUS_NO_MEMORY | Faltou memória para o programa. | Veja em Desempenho o que consome. | Feche os programas que não está usando.
+0xC000001D | STATUS_ILLEGAL_INSTRUCTION | O programa usa uma instrução que este processador não tem. | Programa feito para processador mais novo: use a versão antiga. |
+0xC0000022 | STATUS_ACCESS_DENIED | O programa não tem permissão para iniciar. | Permissão na pasta do programa, ou antivírus. |
+0xC000007B | STATUS_INVALID_IMAGE_FORMAT | O programa mistura pedaços de 32 e de 64 bits. | Reinstale o Visual C++ (x86 e x64) e o programa. |
+0xC0000094 | STATUS_INTEGER_DIVIDE_BY_ZERO | O programa tem um defeito de conta. | Atualize o programa. | Atualize o programa pela Central.
+0xC00000FD | STATUS_STACK_OVERFLOW | O programa se perdeu num laço. | Defeito do programa: atualize, ou tire o complemento novo. |
+0xC0000135 | STATUS_DLL_NOT_FOUND | Falta um pedaço para o programa abrir. | O .NET ou o Visual C++ que ele pede; reinstale. |
+0xC0000139 | STATUS_ENTRYPOINT_NOT_FOUND | Um pedaço do programa é de outra versão. | Reinstale o programa inteiro. |
+0xC0000142 | STATUS_DLL_INIT_FAILED | O programa não conseguiu iniciar. | Sessão cheia (muitos programas abertos), ou antivírus bloqueando uma DLL. | Reinicie o computador e tente de novo.
+0xC0000374 | STATUS_HEAP_CORRUPTION | O programa estragou a própria memória. | Atualize o programa e os complementos. | Atualize o programa pela Central.
+0xC0000409 | STATUS_STACK_BUFFER_OVERRUN | O programa se fechou por segurança. | Defeito do programa ou de um complemento: atualize. | Atualize o programa pela Central.
+
+[tela-azul]
+0x0000000A | IRQL_NOT_LESS_OR_EQUAL | Um driver usou a memória do jeito errado. | Driver novo ou memória com defeito: veja o que mudou antes da primeira queda. |
+0x00000019 | BAD_POOL_HEADER | Um driver estragou a memória do Windows. | Tire o último dispositivo ou antivírus instalado; teste a memória. |
+0x0000001A | MEMORY_MANAGEMENT | Falha grave de memória. | Teste a memória (mdsched) e recoloque os pentes. |
+0x0000001E | KMODE_EXCEPTION_NOT_HANDLED | Um driver encontrou um erro e não tratou. | O arquivo citado na tela diz qual driver: atualize. |
+0x00000024 | NTFS_FILE_SYSTEM | O sistema de arquivos do disco está com erro. | Copie os dados, chkdsk /r e a saúde do disco. | Copie o que é importante assim que o computador ligar.
+0x0000003B | SYSTEM_SERVICE_EXCEPTION | Um driver ou serviço do sistema falhou. | Comum com driver de vídeo e antivírus: atualize. |
+0x00000050 | PAGE_FAULT_IN_NONPAGED_AREA | O Windows procurou na memória algo que não estava lá. | Memória com defeito, driver ou disco. |
+0x0000007A | KERNEL_DATA_INPAGE_ERROR | O Windows não conseguiu ler o próprio disco. | Disco ou cabo falhando: copie os dados já. | Copie o que é importante assim que o computador ligar.
+0x0000007B | INACCESSIBLE_BOOT_DEVICE | O Windows não achou o disco de onde inicia. | BIOS que mudou de AHCI para RAID, driver do disco ou disco com defeito. |
+0x0000007E | SYSTEM_THREAD_EXCEPTION_NOT_HANDLED | Um driver do sistema falhou. | O arquivo citado na tela diz qual: atualize. |
+0x0000007F | UNEXPECTED_KERNEL_MODE_TRAP | O processador encontrou um erro que não esperava. | Memória, aquecimento ou processador forçado. |
+0x0000009F | DRIVER_POWER_STATE_FAILURE | Um driver travou ao suspender ou voltar. | Driver de rede, vídeo ou USB: atualize; teste sem a dock. | Em vez de fechar a tampa, desligue o computador até resolver.
+0x000000C2 | BAD_POOL_CALLER | Um driver pediu memória do jeito errado. | Atualize os drivers e o antivírus. |
+0x000000D1 | DRIVER_IRQL_NOT_LESS_OR_EQUAL | Um driver usou a memória do jeito errado. | Quase sempre a placa de rede: o arquivo citado na tela diz qual. |
+0x000000ED | UNMOUNTABLE_BOOT_VOLUME | O Windows não conseguiu abrir o disco dele. | chkdsk /r pelo ambiente de recuperação; disco com defeito. |
+0x000000EF | CRITICAL_PROCESS_DIED | Um pedaço essencial do Windows parou. | sfc /scannow, DISM e a saúde do disco. |
+0x000000F4 | CRITICAL_OBJECT_TERMINATION | Um pedaço essencial do Windows foi encerrado. | Disco que some por um instante: cabo, porta ou o próprio SSD. |
+0x00000101 | CLOCK_WATCHDOG_TIMEOUT | Um núcleo do processador parou de responder. | BIOS antiga, aquecimento ou processador com defeito. |
+0x00000109 | CRITICAL_STRUCTURE_CORRUPTION | O núcleo do Windows foi alterado. | Driver incompatível, memória ou programa malicioso. |
+0x00000116 | VIDEO_TDR_FAILURE | A placa de vídeo parou de responder. | Driver de vídeo, aquecimento ou a placa. |
+0x00000124 | WHEA_UNCORRECTABLE_ERROR | O próprio hardware acusou um erro. | Processador, memória, aquecimento ou alimentação: não é programa. |
+0x00000133 | DPC_WATCHDOG_VIOLATION | Um driver demorou demais. | Firmware do SSD e driver do controlador de disco. |
+0x00000139 | KERNEL_SECURITY_CHECK_FAILURE | O Windows achou a memória estragada e parou. | Driver recente ou memória com defeito. |
+0x00000154 | UNEXPECTED_STORE_EXCEPTION | O Windows não conseguiu ler um dado do disco. | A saúde do SSD, o firmware e o cabo. |
+0xC000021A | WINLOGON_FATAL_ERROR | O pedaço do Windows que faz o login parou. | Atualização pela metade: desfaça pelo ambiente de recuperação. |
+
+[navegador]
+ERR_ADDRESS_UNREACHABLE | ERR_ADDRESS_UNREACHABLE | Não há caminho até o site. | Rota, VPN ou firewall. | Fora da instituição, ligue a VPN.
+ERR_BAD_SSL_CLIENT_AUTH_CERT | ERR_BAD_SSL_CLIENT_AUTH_CERT | O site não aceitou o seu certificado digital. | Certificado vencido, cancelado ou de uma certificadora que o site não aceita. | Veja se escolheu o certificado certo, e não um vencido. Feche o navegador inteiro para escolher de novo.
+ERR_BLOCKED_BY_ADMINISTRATOR | ERR_BLOCKED_BY_ADMINISTRATOR | O site é bloqueado pela instituição. | Política do navegador (URLBlocklist). | Se precisa dele no trabalho, peça a liberação num chamado.
+ERR_BLOCKED_BY_CLIENT | ERR_BLOCKED_BY_CLIENT | Uma extensão do navegador bloqueou a página. | Bloqueador de anúncios: libere o site nele. | Desligue o bloqueador de anúncios para este site e recarregue.
+ERR_CACHE_MISS | ERR_CACHE_MISS | A página pede para enviar o formulário de novo. | Nada a corrigir. | Volte ao começo do formulário e preencha de novo.
+ERR_CERT_AUTHORITY_INVALID | ERR_CERT_AUTHORITY_INVALID | O navegador não conhece quem emitiu o certificado do site. | Falta a CA da instituição ou da ICP-Brasil no computador; ou o site usa um certificado próprio. | Não prossiga se não é um site da instituição.
+ERR_CERT_COMMON_NAME_INVALID | ERR_CERT_COMMON_NAME_INVALID | O certificado do site é de outro endereço. | O nome usado não está no certificado. | Confira o endereço: pode faltar o "www", ou não ser o site verdadeiro.
+ERR_CERT_DATE_INVALID | ERR_CERT_DATE_INVALID | O certificado do site venceu, ou o relógio do computador está errado. | Confira o relógio primeiro. $relogio | Confira a data e a hora do computador. Se estão certas, o problema é do site.
+ERR_CERT_REVOKED | ERR_CERT_REVOKED | O certificado do site foi cancelado. | O dono do site precisa emitir outro. | Não prossiga: o site não é mais confiável.
+ERR_CONNECTION_ABORTED | ERR_CONNECTION_ABORTED | A conexão com o site foi interrompida. | Antivírus, proxy ou o site. | Recarregue a página.
+ERR_CONNECTION_CLOSED | ERR_CONNECTION_CLOSED | O site desligou sem responder. | Servidor, proxy ou antivírus que abre o HTTPS. | Recarregue a página.
+ERR_CONNECTION_REFUSED | ERR_CONNECTION_REFUSED | O site recusou a conexão: parece parado. | O serviço está parado, ou em outra porta. | Veja a aba Sistemas da Central: a TI pode já saber.
+ERR_CONNECTION_RESET | ERR_CONNECTION_RESET | A conexão com o site foi cortada. | Firewall, proxy ou o site. | Recarregue a página; se continua, use Resolver um problema.
+ERR_CONNECTION_TIMED_OUT | ERR_CONNECTION_TIMED_OUT | O site não respondeu. | Firewall, rota ou o site fora do ar. | Fora da instituição, ligue a VPN. Dentro, use Resolver um problema.
+ERR_EMPTY_RESPONSE | ERR_EMPTY_RESPONSE | O site respondeu vazio. | O servidor caiu ao montar a página. | Espere um pouco e recarregue.
+ERR_HTTP2_PROTOCOL_ERROR | ERR_HTTP2_PROTOCOL_ERROR | O site e o navegador se desentenderam. | Proxy ou antivírus no caminho; servidor web mal configurado. | Tente numa janela anônima, ou em outro navegador.
+ERR_INTERNET_DISCONNECTED | ERR_INTERNET_DISCONNECTED | O computador está sem rede. | Cabo, Wi-Fi ou driver. | Confira o cabo ou o Wi-Fi.
+ERR_INVALID_AUTH_CREDENTIALS | ERR_INVALID_AUTH_CREDENTIALS | O site não aceitou o usuário ou a senha. | Senha antiga guardada no navegador. | Entre de novo com a senha atual.
+ERR_NAME_NOT_RESOLVED | ERR_NAME_NOT_RESOLVED | O endereço do site não foi encontrado. | DNS, ou o nome errado. $dns | Confira o endereço letra por letra. Está certo? Use Resolver um problema.
+ERR_NETWORK_CHANGED | ERR_NETWORK_CHANGED | A rede mudou no meio (Wi-Fi, cabo ou VPN). | Placa que oscila, ou VPN reconectando. | Recarregue a página.
+ERR_PROXY_CONNECTION_FAILED | ERR_PROXY_CONNECTION_FAILED | A saída para a internet (o proxy) não respondeu. | Proxy fora do ar, ou configurado num computador que está fora da rede. | Fora da instituição, ligue a VPN.
+ERR_SSL_CLIENT_AUTH_CERT_NEEDED | ERR_SSL_CLIENT_AUTH_CERT_NEEDED | O site só abre com o certificado digital. | Token fora, ou o certificado não apareceu na escolha. | Ligue o token, feche o navegador inteiro e abra de novo.
+ERR_SSL_CLIENT_AUTH_SIGNATURE_FAILED | ERR_SSL_CLIENT_AUTH_SIGNATURE_FAILED | O token não assinou o pedido do site. | PIN errado, token que soltou ou driver antigo. | Tire o token, ligue de novo e abra o navegador outra vez.
+ERR_SSL_PROTOCOL_ERROR | ERR_SSL_PROTOCOL_ERROR | A conexão segura com o site falhou. | Antivírus que abre o HTTPS, ou a porta errada. | Confira a data do computador e tente numa janela anônima.
+ERR_SSL_VERSION_OR_CIPHER_MISMATCH | ERR_SSL_VERSION_OR_CIPHER_MISMATCH | O site só fala uma versão de segurança que o navegador não aceita mais. | O servidor precisa do TLS 1.2 ou mais novo. |
+ERR_TOO_MANY_REDIRECTS | ERR_TOO_MANY_REDIRECTS | O site fica mandando de uma página para outra. | Cookie velho, ou login único em laço. | Limpe os dados deste site no navegador, ou tente numa janela anônima.
+ERR_TUNNEL_CONNECTION_FAILED | ERR_TUNNEL_CONNECTION_FAILED | O proxy não deixou chegar ao site. | Regra do proxy, ou ele não alcança o destino. |
+DNS_PROBE_FINISHED_NXDOMAIN | DNS_PROBE_FINISHED_NXDOMAIN | O endereço do site não existe. | DNS, ou o nome errado. $dns | Confira o endereço letra por letra.
+DNS_PROBE_FINISHED_NO_INTERNET | DNS_PROBE_FINISHED_NO_INTERNET | O computador está sem internet. | Rede ou DNS. | Confira o cabo ou o Wi-Fi.
+SEC_ERROR_UNKNOWN_ISSUER | SEC_ERROR_UNKNOWN_ISSUER | O Firefox não conhece quem emitiu o certificado do site. | Ligue security.enterprise_roots.enabled, para ele usar as CAs do Windows. | Não prossiga se não é um site da instituição. Tente em outro navegador.
+SEC_ERROR_EXPIRED_CERTIFICATE | SEC_ERROR_EXPIRED_CERTIFICATE | O certificado do site venceu, ou o relógio está errado. | Confira o relógio primeiro. $relogio | Confira a data e a hora do computador.
+SSL_ERROR_BAD_CERT_DOMAIN | SSL_ERROR_BAD_CERT_DOMAIN | O certificado do site é de outro endereço. | O nome usado não está no certificado. | Confira se o endereço está certo.
+
+[http]
+400 | Bad Request | O site não entendeu o pedido. | Cookie grande ou estragado, ou proxy no caminho. | Limpe os dados deste site no navegador e tente de novo.
+401 | Unauthorized | O site quer saber quem você é. | Login que venceu; no login integrado, o site fora da zona Intranet. | Entre de novo no site.
+403 | Forbidden | O site sabe quem você é, e não deixa. | Permissão na aplicação, ou filtro de conteúdo. | A sua conta não tem acesso a esta página: peça a quem cuida do sistema.
+404 | Not Found | A página não existe mais. | Link antigo. | Comece pela página inicial do site.
+407 | Proxy Authentication Required | A saída para a internet pede usuário e senha. | O programa não sabe se identificar no proxy. |
+408 | Request Timeout | O site cansou de esperar. | Rede lenta ou envio grande. | Tente de novo.
+413 | Payload Too Large | O arquivo é grande demais para este site. | Limite de envio no servidor web. | Diminua o arquivo, ou divida em partes.
+429 | Too Many Requests | O site recebeu pedidos demais em pouco tempo. | Muita gente saindo pelo mesmo endereço, ou um robô. | Espere alguns minutos.
+500 | Internal Server Error | O sistema teve um erro. O problema é nele. | Log da aplicação. | Não é o seu computador. Espere um pouco e tente de novo.
+502 | Bad Gateway | O sistema não respondeu ao servidor da frente. | A aplicação caiu atrás do proxy reverso. | Não é o seu computador. Veja a aba Sistemas da Central.
+503 | Service Unavailable | O sistema está fora do ar, ou em manutenção. | Aplicação parada ou sobrecarregada. | Não é o seu computador. Veja a aba Sistemas da Central.
+504 | Gateway Timeout | O sistema demorou demais para responder. | Banco lento ou aplicação presa. | Não é o seu computador. Espere um pouco antes de repetir a operação.
+
+[evento]
+7 | disk | O disco tem um setor ruim. | Copie os dados e troque o disco. |
+41 | Kernel-Power | O computador desligou sem encerrar o Windows. | Falta de energia, travamento ou botão: veja se há tela azul no mesmo horário. |
+51 | disk | O disco falhou ao ler ou gravar por um instante. | Cabo, porta ou o disco. |
+55 | Ntfs | O sistema de arquivos do disco está com erro. | chkdsk, e a saúde do disco. |
+129 | storahci | O disco parou de responder e foi reiniciado. | Firmware do SSD, cabo ou economia de energia. |
+153 | disk | O Windows precisou repetir uma leitura do disco. | Disco ou cabo começando a falhar. |
+1000 | Application Error | Um programa fechou sozinho. | O módulo com falha, no evento, diz se é o programa ou um complemento. |
+1001 | BugCheck | O Windows gravou uma tela azul. | O código do evento está neste dicionário, em Tela azul. |
+1002 | Application Hang | Um programa parou de responder. | Complemento, rede lenta ou disco. |
+1014 | DNS Client Events | Um nome demorou demais para ser encontrado. | DNS do computador ou da rede. $dns |
+4625 | Security-Auditing | Alguém errou a senha. | O subcódigo (0xC000...) diz o motivo; o endereço, de onde veio. |
+4740 | Security-Auditing | Uma conta foi bloqueada. | O campo Computador de origem diz de onde vieram as senhas erradas. |
+5719 | NETLOGON | O computador não conseguiu falar com o domínio ao ligar. | Rede que demora a subir: portfast no switch, ou "aguardar a rede" na política. |
+6008 | EventLog | O desligamento anterior foi inesperado. | Falta de energia, travamento ou botão. |
+7000 | Service Control Manager | Um serviço não iniciou. | O erro no evento diz por quê. $servicos |
+7031 | Service Control Manager | Um serviço caiu e foi reiniciado. | Atualize o programa dono do serviço. |
+7034 | Service Control Manager | Um serviço caiu. | Atualize o programa dono do serviço. |

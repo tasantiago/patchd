@@ -80,6 +80,7 @@ type App struct {
 	flash       *flash
 	space       spaceState        // o último retrato do disco (space.go)
 	solving     solveState        // a conferência em andamento, ou a última (solve.go)
+	sawError    solveError        // a mensagem de erro que a pessoa procurou
 	catalog     localapi.Response // a loja lida por último, e quando (solveReuse)
 	catalogAt   time.Time
 	photo       *helpPhoto    // a foto da tela que a pessoa ainda não mandou (photo.go)
@@ -1424,6 +1425,7 @@ pre.copiar{font:inherit;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywh
 .responder{margin:.5rem 0}.responder summary{cursor:pointer;font-weight:600;font-size:.9rem}.responder form{margin:.4rem 0 0}.responder textarea{display:block;width:100%;max-width:36rem;margin:0 0 .5rem;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;font:inherit}
 .avaliar{margin-top:1rem}.avaliar p{margin:.5rem 0}.avaliar input[type=text]{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;width:100%;max-width:26rem;box-sizing:border-box}
 form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
+@media (max-width:600px){form.busca-loja{flex-wrap:wrap}form.busca-loja input[type=search]{flex:1 1 100%}}
 `
 
 // windowsCount: as atualizações do Windows que contam no número do menu.

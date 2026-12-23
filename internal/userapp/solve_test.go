@@ -367,3 +367,65 @@ func TestLeituraDeVerdade(t *testing.T) {
 		t.Error("servidor que não existe")
 	}
 }
+
+// A mensagem de erro colada na busca: o que quer dizer, o que a pessoa pode fazer, a correção que a TI liberou, e
+// o chamado já com a mensagem.
+func TestResolverUmCodigoDeErro(t *testing.T) {
+	c, a := novoComputador(t)
+	busca := func(v string) string {
+		return get(a, a.base()+"?aba=resolver&busca="+url.QueryEscape(v)).Body.String()
+	}
+	quer(t, "sem o ITSM", busca("0x80070005"), "A conta não tem permissão para fazer isso.", "<code>0x80070005</code> · Windows", "Fale com a equipe de TI")
+	c.loja.Desk = &protocol.ServiceDesk{Name: "Portal da TI", URL: "https://chamados.exemplo.local/novo?d=", Fill: "https://chamados.exemplo.local/novo?d={resumo}", Facts: []protocol.DeskFact{{Label: "Computador", Value: "SALA-1"}}}
+	pg := busca("O site <disse> ERR_CERT_DATE_INVALID")
+	quer(t, "o certificado", pg, "O certificado do site venceu", "Confira a data e a hora do computador.", "já abre com a mensagem de erro",
+		"Erro na tela: O site &lt;disse&gt; ERR_CERT_DATE_INVALID", "Computador: SALA-1", url.QueryEscape("ERR_CERT_DATE_INVALID"))
+	if strings.Contains(pg, "Resolver agora") || strings.Contains(pg, "Nada com") {
+		t.Error("a TI não liberou correção nenhuma, e houve resposta")
+	}
+	// Liberada, o botão corrige e conta no chamado.
+	c.loja.Fixes = []protocol.SelfServiceFixOption{{ID: "relogio", Label: "Acertar o relógio"}}
+	c.corrige = func(c *computador, fix string) localapi.Response {
+		c.loja.Fixing = &protocol.SelfServiceFixing{JobID: 7, Label: "Acertar o relógio", State: protocol.SelfFixDone, Text: "O relógio foi acertado."}
+		return localapi.Response{OK: true, Result: &protocol.SelfServiceResponse{Status: protocol.SelfServiceFixAsked, JobID: 7}}
+	}
+	quer(t, "o botão", busca("ERR_CERT_DATE_INVALID"), `name="erro" value="ERR_CERT_DATE_INVALID"`, `name="correcao" value="relogio"`)
+	w := manda(t, a, "resolver-corrigir", url.Values{"correcao": {"relogio"}, "erro": {"ERR_CERT_DATE_INVALID"}})
+	if l := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasSuffix(l, "?aba=resolver&busca=ERR_CERT_DATE_INVALID") {
+		t.Fatalf("%d %s", w.Code, l)
+	}
+	quer(t, "corrigido", get(a, w.Header().Get("Location")).Body.String(), "O relógio foi acertado. Tente de novo o que você estava fazendo.", "Já tentado: ", "(feito às ")
+	// Outra mensagem começa do zero.
+	if pg := busca("0x80070005"); strings.Contains(pg, "Já tentado") {
+		t.Error("o que se tentou era da outra mensagem")
+	}
+	// Uma conferência depois: o chamado leva as duas coisas.
+	manda(t, a, "resolver", url.Values{"problema": {"impressora"}})
+	quer(t, "junto com a conferência", resultado(t, a), "o que foi conferido aqui", "Erro na tela: 0x80070005")
+	// Passadas duas horas, a mensagem não é mais a história de agora.
+	a.Now = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	if text, _ := a.solveText(); text != "" {
+		t.Errorf("velho: %q", text)
+	}
+}
+
+// O que o dicionário não tem, o próprio Windows explica; o que ele também não sabe, fica dito.
+func TestResolverUmCodigoDesconhecido(t *testing.T) {
+	_, a := novoComputador(t)
+	busca := func(v string) string {
+		return get(a, a.base()+"?aba=resolver&busca="+url.QueryEscape(v)).Body.String()
+	}
+	quer(t, "sem o Windows", busca("0x8007FFFE"), "É o erro nº 65534 do Windows. Não está no dicionário.", "leve o código no chamado")
+	a.Solve.Message = func(v uint32) string {
+		if v == 0x8007FFFE {
+			return "O <recurso> não existe."
+		}
+		return ""
+	}
+	quer(t, "o Windows sabe", busca("0x8007FFFE"), "O Windows diz: “O &lt;recurso&gt; não existe.”")
+	quer(t, "não sabe", busca("0x8007FFFD"), "É o erro nº 65533 do Windows.")
+	quer(t, "conhecido", busca("0x80070005"), "A conta não tem permissão")
+	if pg := busca("o wi-fi cai 2 vezes por dia"); strings.Contains(pg, "O que quer dizer") {
+		t.Error("um número qualquer não é um código")
+	}
+}

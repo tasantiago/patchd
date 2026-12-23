@@ -836,8 +836,9 @@ func (a *api) restoreAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 
 // --- Modelos -----------------------------------------------------------------------
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel}).Parse(`
-{{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{end}}
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel}).Parse(`
+{{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{template "que-erro" .Full}}{{end}}
+{{define "que-erro"}}{{with codigo .}} <a class="que-erro" href="{{.}}">o que quer dizer?</a>{{end}}{{end}}
 {{define "topo"}}<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} · {{.Brand}}</title>{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}` + faviconLink + `
@@ -847,7 +848,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <aside class="lado" aria-label="menu lateral">
 <a class="marca" href="/painel/" title="{{.Brand}}">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + shieldSVG + `</span>{{end}}<span class="rot">{{.Brand}}</span></a>
 <div class="usuario" title="{{.Session.Greeting}} · {{.RoleLabel}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="rot"><strong>{{.Session.Greeting}}</strong><small>{{.RoleLabel}} · {{.Session.SourceLabel}}</small></span></div>
-<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar máquina</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Buscar máquina" maxlength="100" autocomplete="off"></form>
+<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar máquina</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Buscar máquina" maxlength="300" autocomplete="off"></form>
 <nav aria-label="principal">
 <p class="grupo"><span class="rot">Navegação</span></p>
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Início</span></a>
@@ -872,6 +873,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>
 <p class="grupo"><span class="rot">Administração</span></p>
 <a href="/painel/configuracao" title="Configuração" {{if eq .Nav "configuracao"}}class="ativo" aria-current="location"{{end}}>` + ui.IcConfig + `<span class="rot">Configuração</span></a>{{end}}
+<a href="/painel/erros" title="O que quer dizer este erro? Os códigos do Windows, dos instaladores, da impressora, da VPN e do navegador" {{if eq .Nav "erros"}}class="ativo" aria-current="page"{{end}}>` + ui.IcErros + `<span class="rot">Códigos de erro</span></a>
 <a href="/painel/ajuda" title="Ajuda e primeiros passos" {{if eq .Nav "ajuda"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Ajuda e primeiros passos</span></a>
 </nav></aside>
 <label for="menu" class="veu" aria-hidden="true"></label>
@@ -879,7 +881,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <header class="barra-topo">
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
 <nav class="trilha" aria-label="onde você está">{{with .Section}}<span class="secao">{{.}}</span><span class="sep" aria-hidden="true">›</span>{{end}}{{with .Parent}}<a class="secao" href="{{.Href}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end}}<span class="titulo">{{.Leaf}}</span></nav>
-<form class="busca-topo" method="get" action="/painel/buscar" role="search"><label for="busca-topo" class="sr">Buscar computador ou pessoa por nome, IP, série, tombo ou ID</label>` + ui.IcBusca + `<input id="busca-topo" type="search" name="q" placeholder="Buscar: computador, IP, pessoa, série…" maxlength="100" autocomplete="off" accesskey="k" title="Nome do computador, IP, pessoa, número de série, tombo ou começo do ID. Um resultado só abre direto."><button type="submit" class="sr">Buscar</button></form>
+<form class="busca-topo" method="get" action="/painel/buscar" role="search"><label for="busca-topo" class="sr">Buscar computador ou pessoa por nome, IP, série, tombo ou ID, ou um código de erro</label>` + ui.IcBusca + `<input id="busca-topo" type="search" name="q" placeholder="Buscar: computador, pessoa, IP, erro…" maxlength="300" autocomplete="off" accesskey="k" title="Nome do computador, IP, pessoa, número de série, tombo ou começo do ID; ou um código de erro. Um resultado só abre direto."><button type="submit" class="sr">Buscar</button></form>
 <a class="header-help" href="/painel/ajuda{{with .PageGuide}}#{{.ID}}{{end}}">Ajuda</a>
 <span class="selos">{{if .ServerVersion}}<span class="selo" title="versão do servidor">Servidor <b>{{.ServerVersion}}</b></span>{{end}}{{if .AgentVersion}}<span class="selo" title="versão do agente publicada para as máquinas">Agente <b>{{.AgentVersion}}</b></span>{{end}}</span>
 <details class="conta"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome">{{.Session.Greeting}}</span>` + ui.IcAbaixo + `</summary>
@@ -1989,11 +1991,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "fim"}}{{end}}
 
 {{define "jobs-tabela"}}<div class="tabela"><table>
-<thead><tr><th>Execução</th>{{if not .MachineID}}<th>Máquina</th><th>Nome</th>{{end}}<th>Tipo</th><th>Estado</th><th>Janela</th><th>Criado</th><th>Por</th><th>Entregue</th><th>Encerrado</th><th>Detalhe</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
+<thead><tr><th>Execução</th>{{if not .MachineID}}<th>Máquina</th>{{end}}<th>Tipo</th><th>Estado</th><th>Resultado</th><th>Pedida</th><th>Janela</th><th>Entregue</th><th>Encerrada</th>{{if .Admin}}<th></th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr><td class="num">{{.ID}}</td>
-{{if not $.MachineID}}<td><a href="/painel/maquinas/{{.MachineID}}"><code>{{.Short}}</code></a></td><td>{{.Name}}</td>{{end}}
-<td>{{.Type}}</td><td><span class="job {{.State}}">{{.StateLabel}}</span></td><td>{{.Window}}</td><td>{{.Created}}</td><td>{{.By}}</td>
-<td>{{.Delivered}}</td><td>{{.Finished}}</td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td>
+{{if not $.MachineID}}<td><a href="/painel/maquinas/{{.MachineID}}">{{.Name}}</a><br><small class="muted"><code>{{.Short}}</code></small></td>{{end}}
+<td>{{.Type}}</td><td><span class="job {{.State}}">{{.StateLabel}}</span></td><td class="detalhe">{{template "leia-mais" (leia .Detail)}}</td>
+<td>{{.Created}}<br><small class="muted">{{.By}}</small></td><td>{{.Window}}</td><td>{{.Delivered}}</td><td>{{.Finished}}</td>
 {{if $.Admin}}<td>{{if .CanCancel}}<form method="post" action="/painel/jobs/{{.ID}}/cancelar">{{if $.MachineID}}<input type="hidden" name="maquina" value="{{$.MachineID}}">{{end}}<button class="perigo" type="submit">Cancelar</button></form>{{end}}</td>{{end}}
 </tr>{{end}}</tbody></table></div>{{end}}
 
