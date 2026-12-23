@@ -242,10 +242,10 @@ versão que o fabricante publicou para eles.
 **O que segura a atualização:**
 
 - **O programa está aberto.** O pedido volta *adiado*; numa campanha, o Mac avisa quando ele fechar, e o pedido vai de novo na hora.
-  A campanha com horário também pode **fechar com aviso**: a pessoa vê a hora e tem o prazo para salvar, e o programa fecha como o
-  *Encerrar* do menu. Com algo por salvar, ele continua aberto, e o pedido fica adiado. Quem diz se está aberto é o próprio programa, o
-  da pasta Aplicativos, em qualquer sessão: o Installomator procura por um nome, e alguns rodam com outro (o GIMP roda como `gimp`). O
-  que o Installomator sabe trocar aberto, como uma VPN que roda sempre, não espera.
+  A campanha com horário também pode **fechar com aviso**: a pessoa vê a hora e tem o prazo para salvar, o programa fecha como o
+  *Encerrar* do menu, e abre de novo depois. Com algo por salvar, ele continua aberto, e o pedido fica adiado. Quem diz se está aberto
+  é o próprio programa, o da pasta Aplicativos, em qualquer sessão: o Installomator procura por um nome, e alguns rodam com outro (o
+  GIMP roda como `gimp`). O que o Installomator sabe trocar aberto, como uma VPN que roda sempre, não espera.
 - **Uma apresentação ou chamada com vídeo.** Espera, por até 4 horas: o Mac que mostra um painel o dia inteiro também se atualiza. Um
   programa que só mantém a tela acesa (Amphetamine, Caffeine) não conta. O servidor não fica sabendo qual é o programa.
 - **O programa veio da App Store.** Ela cuida da atualização dele.

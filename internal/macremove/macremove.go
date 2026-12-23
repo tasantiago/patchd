@@ -222,7 +222,7 @@ func (r *Remover) close(ctx context.Context, people []macsession.Session, p jobs
 	if !r.Sleep(ctx, notice) {
 		return false, later("%w; nada foi removido", ctx.Err())
 	}
-	still, err := r.Mac.CloseInside(ctx, people, p.Key, r.Sleep)
+	_, still, err := r.Mac.CloseInside(ctx, people, p.Key, r.Sleep)
 	if err != nil {
 		return false, later("%w; nada foi removido", err)
 	}

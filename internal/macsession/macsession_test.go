@@ -91,13 +91,15 @@ func TestFecharDeDentro(t *testing.T) {
 		ainda    int
 		falha    bool
 		esperou  time.Duration
+		fechou   []Session // onde abrir de novo depois
 	}{
-		{"fecham na hora", 1, false, "", 0, false, 0},
-		{"um demora", 4, false, "", 0, false, 6 * time.Second},
-		{"um não fecha", 0, false, "", 1, false, time.Minute},
-		{"reabre sozinho", 1, true, "", 0, false, 0},
-		{"o pedido não chega", 1, false, "502 true", 0, true, 0},
-		{"a olhada falha", 1, false, "502 false", 0, true, 0},
+		{"fecham na hora", 1, false, "", 0, false, 0, pessoas},
+		{"um demora", 4, false, "", 0, false, 6 * time.Second, pessoas},
+		{"um não fecha", 0, false, "", 1, false, time.Minute, pessoas[:1]},
+		{"reabre sozinho", 1, true, "", 0, false, 0, pessoas},
+		{"o pedido não chega", 1, false, "502 true", 0, true, 0, pessoas[:1]},
+		{"a olhada falha", 1, false, "502 false", 0, true, 0, pessoas},
+		{"só um estava com ele aberto", 1, false, "501 nada", 0, false, 0, pessoas[1:]},
 	} {
 		olhadas, pediu, esperou := 0, 0, time.Duration(0)
 		m := Mac{Run: comando(func(_ string, args []string) (string, error) {
@@ -107,6 +109,12 @@ func TestFecharDeDentro(t *testing.T) {
 				return "", errors.New("falhou")
 			}
 			lista := []App{{"com.exemplo.leitor", "Leitor", app, 100}}
+			if c.quebrado == uid+" nada" {
+				if pede {
+					pediu++
+				}
+				return "[]", nil
+			}
 			if uid == "502" {
 				lista[0].PID = 200
 			}
@@ -122,9 +130,12 @@ func TestFecharDeDentro(t *testing.T) {
 			b, err := json.Marshal(lista)
 			return string(b), err
 		})}
-		ainda, err := m.CloseInside(t.Context(), pessoas, app, func(_ context.Context, d time.Duration) bool { esperou += d; return true })
+		fechou, ainda, err := m.CloseInside(t.Context(), pessoas, app, func(_ context.Context, d time.Duration) bool { esperou += d; return true })
 		if len(ainda) != c.ainda || (err != nil) != c.falha || esperou != c.esperou || !c.falha && pediu != 2 {
 			t.Errorf("%s: ainda %+v, erro %v, esperou %s, pediu %d", c.nome, ainda, err, esperou, pediu)
+		}
+		if !slices.Equal(fechou, c.fechou) {
+			t.Errorf("%s: fechou em %+v", c.nome, fechou)
 		}
 	}
 
@@ -132,8 +143,21 @@ func TestFecharDeDentro(t *testing.T) {
 	m := Mac{Run: comando(func(string, []string) (string, error) {
 		return `[{"id":"x","name":"Leitor","path":"/Applications/Leitor.app","pid":7}]`, nil
 	})}
-	if ainda, err := m.CloseInside(ctx, pessoas, app, func(context.Context, time.Duration) bool { cancela(); return false }); !errors.Is(err, context.Canceled) || ainda != nil {
-		t.Errorf("o agente parou no meio: %+v %v", ainda, err)
+	if fechou, ainda, err := m.CloseInside(ctx, pessoas, app, func(context.Context, time.Duration) bool { cancela(); return false }); !errors.Is(err, context.Canceled) || ainda != nil || fechou != nil {
+		t.Errorf("o agente parou no meio: %+v %+v %v", fechou, ainda, err)
+	}
+
+	// Abrir de novo: na sessão da pessoa, com a conta dela, sem passar à frente do que ela faz.
+	var comando1 string
+	m.Run = comando(func(name string, args []string) (string, error) {
+		comando1 = name + " " + strings.Join(args, "|")
+		return "", nil
+	})
+	if err := m.Open(t.Context(), pessoas[1], app); err != nil || comando1 != "/bin/launchctl asuser|502|/usr/bin/sudo|-u|#502|/usr/bin/open|-g|"+app {
+		t.Errorf("abrir: %q %v", comando1, err)
+	}
+	if comando1 = ""; m.Open(t.Context(), Session{Account: "x", UID: "501; rm"}, app) == nil || comando1 != "" {
+		t.Errorf("sessão que não é uma: %q", comando1)
 	}
 }
 

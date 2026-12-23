@@ -89,7 +89,10 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 		if p.Close == nil || e.Closer == nil {
 			return "", open
 		}
-		if note, err = e.close(ctx, exe, p.Close.NoticeMinutes, run); err != nil {
+		var reopen func()
+		note, reopen, err = e.close(ctx, exe, p.Close.NoticeMinutes, run)
+		defer reopen()
+		if err != nil {
 			return "", fmt.Errorf("%w: %w", open, err)
 		}
 	}

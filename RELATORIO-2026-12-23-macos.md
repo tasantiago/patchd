@@ -29,7 +29,7 @@ opcional.
 | Saber quem está atrasado, e por quê | *Computadores › Macs*: a versão, o que falta, com quem está, o pedido em lote e o CSV |
 | Reiniciar | Com aviso. Se houver algo por salvar, o reinício é cancelado |
 | Instalar e atualizar programas | *Macs › Programas*: aprova e pede, sem guardar instalador. 50 já vêm prontos; os outros se incluem ali mesmo, sem editar arquivo no servidor |
-| Atualizar o programa que a pessoa nunca fecha | A campanha com horário pode *fechar com aviso*, como no Windows. No Mac nada fecha à força: com algo por salvar, ele fica aberto, e o pedido é adiado |
+| Atualizar o programa que a pessoa nunca fecha | A campanha com horário pode *fechar com aviso*, como no Windows, e o programa abre de novo depois. No Mac nada fecha à força: com algo por salvar, ele fica aberto, e o pedido é adiado |
 | Remover programa | A mesma tela dos outros sistemas, com os serviços que eram só dele |
 | FileVault com a chave guardada | Liga a distância, ou na próxima entrada da pessoa. A chave é conferida todo mês e trocada depois de vista |
 | Senha de administrador por Mac | Uma para cada um, guardada cifrada e trocada depois de revelada |
