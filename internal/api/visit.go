@@ -28,6 +28,7 @@ const (
 	visitURL       = "/painel/visita"
 	visitSilent    = 7 * 24 * time.Hour  // sem contato há isto: precisa de alguém na frente dele
 	visitHealthAge = 60 * 24 * time.Hour // o disco com defeito e a bateria gasta não melhoram sozinhos
+	visitDropsAge  = 14 * 24 * time.Hour // e a rede que caía há mais tempo pode já ter sido consertada
 	visitBattery   = 50                  // % da carga de nova
 	visitNoPlace   = "-"                 // sem prédio no patrimônio
 	tgVisitRows    = 15
@@ -102,6 +103,12 @@ func (a *api) visitReasons(ctx context.Context, fleet []locatedEquip) (map[strin
 		}
 		if b := h.Battery; b != nil && b.Health > 0 && b.Health < visitBattery {
 			add(h.MachineID, "info", fmt.Sprintf("Bateria gasta: segura %d%% da carga de nova", b.Health), "Leve uma bateria do modelo.")
+		}
+		const cable = "Leve um cabo de rede. Continua? Teste outra tomada e outra porta do switch."
+		if h.LinkMbps > 0 && h.LinkMbps <= 10 {
+			add(h.MachineID, "atencao", fmt.Sprintf("Cabo de rede a %d Mbps", h.LinkMbps), cable)
+		} else if h.Drops >= diagnose.ManyDrops && now.Sub(h.ReceivedAt) < visitDropsAge { // mais velho, pode já ter sido resolvido
+			add(h.MachineID, "atencao", fmt.Sprintf("A rede caiu e voltou %d vezes em %d dias", h.Drops, protocol.DiagDropDays), cable)
 		}
 	}
 	exp, err := a.store.Experiences(ctx, now.Add(-slowFresh))
@@ -235,7 +242,7 @@ func placeOrNone(b string) string {
 // bring: o que levar, somado: "2 discos", "1 bateria".
 func bring(rows []visitRow) (out []string) {
 	for _, x := range []struct{ do, one, many string }{{"troque o disco", "um disco, para trocar o que vai falhar", "%d discos, para trocar os que vão falhar"}, {"leve um SSD", "um SSD, no lugar do disco mecânico", "%d SSDs, no lugar dos discos mecânicos"},
-		{"Leve uma bateria", "uma bateria de notebook", "%d baterias de notebook"}, {"Limpe a ventoinha", "ar comprimido", "ar comprimido"}} {
+		{"Leve uma bateria", "uma bateria de notebook", "%d baterias de notebook"}, {"Leve um cabo de rede", "um cabo de rede", "%d cabos de rede"}, {"Limpe a ventoinha", "ar comprimido", "ar comprimido"}} {
 		n := 0
 		for _, r := range rows {
 			if slices.ContainsFunc(r.Reasons, func(y visitReason) bool { return strings.Contains(y.Do, x.do) }) {
@@ -277,12 +284,12 @@ const visitCSS = `
 func init() {
 	template.Must(pages.New("visita").Parse(`{{template "topo" .}}<div class="visita">
 {{if .Building}}<h1>Visita: {{.Building}}</h1>
-<p class="muted">{{if .Rows}}{{len .Rows}} de {{.Total}} computadores precisam de alguém na frente deles{{if .Urgent}}; <b>{{.Urgent}}</b> com urgência{{end}}. Na ordem de andar.{{else}}Nenhum dos {{.Total}} computadores precisa de visita.{{end}} <span class="so-tela"><a href="/painel/visita">Outro prédio</a>{{if .Rows}}. Para o papel: Ctrl+P (⌘P no Mac).{{end}}</span></p>
+<p class="muted">{{if .Rows}}{{if eq (len .Rows) 1}}1 de {{.Total}} computador{{if gt .Total 1}}es{{end}} precisa de alguém na frente dele{{else}}{{len .Rows}} de {{.Total}} computadores precisam de alguém na frente deles{{end}}{{if .Urgent}}; <b>{{.Urgent}}</b> com urgência{{end}}. Na ordem de andar.{{else if eq .Total 1}}O único computador daqui não precisa de visita.{{else}}Nenhum dos {{.Total}} computadores precisa de visita.{{end}} <span class="so-tela"><a href="/painel/visita">Outro prédio</a>{{if .Rows}}. Para o papel: Ctrl+P (⌘P no Mac).{{end}}</span></p>
 {{if .Bring}}<p class="aviso ok"><b>Leve:</b> {{range $i, $b := .Bring}}{{if $i}}; {{end}}{{$b}}{{end}}.</p>{{end}}
 {{if .Rows}}<div class="card"><div class="tabela lista-v"><table><thead><tr><th><span class="sr">Feito</span></th><th>Onde</th><th>Computador</th><th>Por que ir</th></tr></thead><tbody>
 {{range .Rows}}<tr><td class="feito"><span aria-hidden="true"></span></td><td>{{if .Floor}}{{.Floor}}<br>{{end}}{{if .Room}}{{.Room}}{{else if not .Floor}}<span class="muted">—</span>{{end}}</td><td><a href="/painel/maquinas/{{.ID}}">{{.Name}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}{{if .User}}<br><small class="muted">{{.User}}</small>{{end}}</td>
 <td><ul class="motivos-v">{{range .Reasons}}<li><span class="nivel-{{.Level}}">{{.Text}}</span>{{if .Do}}<small class="muted">{{.Do}}</small>{{end}}</li>{{end}}</ul></td></tr>{{end}}</tbody></table></div></div>{{end}}
-{{else}}<h1>Visita ao prédio</h1><p class="muted">Vai a algum lugar? Veja o que mais precisa de mão por lá: disco que vai falhar, computador que cai, sem contato há {{.Days}} dias, bateria gasta, anotações fixadas.</p>
+{{else}}<h1>Visita ao prédio</h1><p class="muted">Vai a algum lugar? Veja o que mais precisa de mão por lá: disco que vai falhar, computador que cai, rede que cai, sem contato há {{.Days}} dias, bateria gasta, anotações fixadas.</p>
 {{if .Places}}<div class="card"><div class="tabela"><table><thead><tr><th>Prédio</th><th>Precisam de visita</th><th>Com urgência</th><th>Computadores</th></tr></thead><tbody>
 {{range .Places}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td class="num">{{.N}}</td><td class="num">{{if .Urgent}}<b class="nivel-erro">{{.Urgent}}</b>{{else}}—{{end}}</td><td class="num">{{.Total}}</td></tr>{{end}}</tbody></table></div></div>
 {{else}}<p class="vazio"><strong>Nenhum computador precisa de visita.</strong></p>{{end}}{{end}}</div>

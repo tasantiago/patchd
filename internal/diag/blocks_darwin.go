@@ -32,15 +32,21 @@ func uptime() (time.Duration, error) {
 
 var (
 	macGateway = regexp.MustCompile(`(?m)^\s*gateway:\s*(\S+)`)
+	macDevice  = regexp.MustCompile(`(?m)^\s*interface:\s*([a-z0-9]{1,16})\s*$`)
 	macDNS     = regexp.MustCompile(`(?m)^\s*nameserver\[\d+\]\s*:\s*(\S+)`)
 	macADName  = regexp.MustCompile(`(?m)^Active Directory Domain\s*=\s*(\S+)`)
 )
 
 func macNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	gw := ""
+	gw, mbps := "", 0
 	if out, err := c.Run.Run(ctx, "/sbin/route", "-n", "get", "default"); err == nil {
 		if m := macGateway.FindSubmatch(out); m != nil {
 			gw = string(m[1])
+		}
+		if m := macDevice.FindSubmatch(out); m != nil {
+			if out, err := c.Run.Run(ctx, "/sbin/ifconfig", string(m[1])); err == nil {
+				mbps = macLink(string(out))
+			}
 		}
 	}
 	var dns []string
@@ -49,6 +55,7 @@ func macNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 		dns = append(dns, strings.SplitN(string(m[1]), "%", 2)[0])
 	}
 	n := c.network(ctx, gw, dns, "", "/sbin/ping", "-n", "-c", "2", "-W", "2000")
+	n.LinkMbps = mbps
 	return func(d *protocol.Diagnosis) { d.Network = &n }, err
 }
 

@@ -13,7 +13,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | A pessoa escolhe | O computador confere |
 |---|---|
 | Um site ou sistema não abre | O caminho inteiro: a rede, o nome, a conexão, o certificado do site e a resposta. Compara com a lista de [Sistemas](sistemas.md): *está fora para todo mundo* ou *só não abre daqui* |
-| Estou sem internet, ou ela cai | O cabo ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio |
+| Estou sem internet, ou ela cai | O cabo (e a velocidade dele) ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio, e **quantas vezes a rede caiu em 7 dias**, com a hora de cada queda no chamado |
 | A VPN não conecta | A internet de quem está em casa, o servidor da VPN, se o programa dela está parado, a última tentativa e o que o erro quer dizer. Dentro da instituição, avisa que ela não é necessária |
 | O computador está lento, ou travou | O que parou de responder (Windows), quem usa o processador e a memória, há quantos dias ele não reinicia, reinício pendente, disco cheio. O que é do sistema é dito pelo que é: *o antivírus está conferindo os arquivos* |
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |

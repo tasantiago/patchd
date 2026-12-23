@@ -113,12 +113,70 @@ func (j *judge) internet() (fine string, try []string) {
 	if fine = "A rede deste computador está funcionando"; j.Net == nil {
 		fine = ""
 	}
+	when := "Ela cai de vez em quando? Anote a hora: a TI procura nos registros daquele momento."
+	if j.drops() {
+		when = "Abra o chamado daqui: ele já leva a hora de cada queda, que é o que a TI precisa para achar a causa."
+	}
 	return fine, []string{
 		"É um site só? Volte e escolha “Um site ou sistema não abre”.",
-		"Ela cai de vez em quando? Anote a hora: a TI procura nos registros daquele momento.",
-		"No Wi-Fi, desligue e ligue. No cabo, experimente outra tomada de rede.",
+		"No Wi-Fi, desligue e ligue. No cabo, experimente outro cabo ou outra tomada de rede.",
+		when,
 	}
 }
+
+// drops: quantas vezes a rede caiu e voltou, pelo registro do próprio computador. fell: caiu.
+func (j *judge) drops() (fell bool) {
+	if j.Net == nil || j.Net.Network == nil {
+		return false
+	}
+	n := j.Net.Network
+	if m := n.LinkMbps; m > 0 && m <= 10 {
+		j.add(Warn, fmt.Sprintf("O cabo de rede está muito lento (%d Mbps)", m), "Experimente outro cabo, ou outra tomada de rede: é quase sempre um fio rompido por dentro.").Note = "o normal é 1.000 Mbps"
+	}
+	d := n.Drops
+	if d == nil {
+		return false
+	}
+	if d.Count == 0 {
+		j.add(OK, fmt.Sprintf("A rede não caiu neste computador em %d dias", protocol.DiagDropDays), "")
+		return false
+	}
+	title, today, times := "A rede caiu e voltou uma vez", 0, []string{}
+	for i, x := range d.List {
+		if strings.HasPrefix(dayOf(x.At, j.Now, j.Loc), "hoje") {
+			today++
+		}
+		if i < maxDropTimes {
+			times = append(times, clockOf(x.At, j.Now, j.Loc)+" ("+span(time.Duration(x.Seconds)*time.Second)+")")
+		}
+	}
+	if d.Count > 1 {
+		title = fmt.Sprintf("A rede caiu e voltou %d vezes", d.Count)
+	}
+	title += fmt.Sprintf(" em %d dias", protocol.DiagDropDays)
+	switch {
+	case today == 1 && d.Count > 1:
+		title += ", uma delas hoje"
+	case today > 1 && today < d.Count:
+		title += fmt.Sprintf(", %d delas hoje", today)
+	case today > 1:
+		title = fmt.Sprintf("A rede caiu e voltou %d vezes hoje", d.Count)
+	}
+	do := ""
+	if len(d.List) > 0 {
+		do = "A última foi " + dayOf(d.List[0].At, j.Now, j.Loc) + ", e ela voltou em " + span(time.Duration(max(d.List[0].Seconds, 1))*time.Second) + ". "
+	}
+	if n.WiFi != nil {
+		do += "Chegue mais perto do ponto de acesso, ou use o cabo."
+	} else {
+		do += "Veja se o cabo está bem encaixado, no computador e na parede; se puder, troque-o."
+	}
+	j.add(Warn, title, do+" Quem está perto também cai? Então é a rede do andar, e não o seu computador.").Note = strings.Join(times, "; ")
+	return true
+}
+
+// maxDropTimes: quantas horas de queda vão no chamado.
+const maxDropTimes = 10
 
 // SiteProbe é a tentativa de abrir um site ou sistema, deste computador.
 type SiteProbe struct {
