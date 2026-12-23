@@ -18,7 +18,7 @@ Assertion status system-wide:
    PreventUserIdleDisplaySleep    1
    PreventUserIdleSystemSleep     1
 Listed by owning process:
-   pid 456(addonsd): [0x0000000100018a2b] 00:00:05 PreventUserIdleDisplaySleep named: "com.apple.addonsd"
+   pid 456(vigia): [0x0000000100018a2b] 00:00:05 NoDisplaySleepAssertion named: "Exemplo sleeplessness"
    pid 138(WindowServer): [0x0000000900098b1f] 00:00:00 UserIsActive named: "com.apple.iohideventsystem.queue.tickle"
 	Timeout will fire in 600 secs Action=TurnOff
    pid 512(coreaudiod): [0x0000000100018a2c] 01:00:05 PreventUserIdleSystemSleep named: "com.apple.audio.context.preventuseridlesleep"
@@ -28,7 +28,7 @@ No kernel assertions.
 `
 
 var executaveis = map[string]string{
-	"456": "/usr/libexec/addonsd", "700": "/usr/bin/caffeinate", "701": "/Applications/Amphetamine.app/Contents/MacOS/Amphetamine",
+	"456": "/Library/Application Support/Exemplo/vigia", "700": "/usr/bin/caffeinate", "701": "/Applications/Amphetamine.app/Contents/MacOS/Amphetamine",
 	"812": "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/159/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)",
 	"813": "/System/Volumes/Preboot/Cryptexes/App/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
 	"814": "/System/Applications/FaceTime.app/Contents/MacOS/FaceTime",
@@ -60,7 +60,7 @@ func TestApresentacao(t *testing.T) {
 		pmset string
 		quer  bool
 	}{
-		"só o sistema e quem mantém a tela acesa": {seguram, false},
+		"um serviço e quem mantém a tela acesa":   {seguram, false},
 		"o macOS não respondeu":                   {"", false},
 		"vídeo no Chrome":                         {linha("812", "NoDisplaySleepAssertion"), true},
 		"vídeo no Safari":                         {linha("813", "PreventUserIdleDisplaySleep"), true},
@@ -108,6 +108,19 @@ func TestEsperaAApresentacaoComLimite(t *testing.T) {
 	tela += "   pid 814(FaceTime): [0x01] 00:12:33 NoDisplaySleepAssertion named: \"x\"\n"
 	agora = agora.Add(time.Hour)
 	instala(false, "a espera é outra")
+	// A que acaba e recomeça antes das 4 horas também é outra.
+	tela = seguram
+	instala(true, "acabou de novo")
+	com := seguram + "   pid 814(FaceTime): [0x01] 00:12:33 NoDisplaySleepAssertion named: \"x\"\n"
+	tela = com
+	for range 4 {
+		instala(false, "chamada longa")
+		agora = agora.Add(time.Hour)
+	}
+	tela = seguram
+	instala(true, "a chamada longa acabou")
+	tela = com
+	instala(false, "logo depois, outra chamada")
 	outro := p
 	outro.App = "vscode"
 	agora = agora.Add(time.Hour)
@@ -119,6 +132,7 @@ func TestEsperaAApresentacaoComLimite(t *testing.T) {
 // O programa aberto: o agente recebe o nome para vigiar, e a TI lê qual é.
 func TestQualProgramaEstaAberto(t *testing.T) {
 	saida := "2026-12-23 19:50:01 : INFO  : slack : found blocking process Slack\n" +
+		"2026-12-23 19:50:01 : ERROR : slack : ERROR: blocking process 'Slack' found, aborting\n" +
 		"2026-12-23 19:50:01 : ERROR : slack : ERROR: blocking process 'Slack' found, aborting\n" +
 		"2026-12-23 19:50:01 : REQ   : slack : ################## End Installomator, exit code 12 \n"
 	last, err := result("slack", 12, []byte(saida))

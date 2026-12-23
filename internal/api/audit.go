@@ -96,6 +96,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"patch.revogar", "Aprovação revogada"},
 	{"terceiros.aprovar", "Instalador aprovado"},
 	{"terceiros.revogar", "Aprovação de instalador revogada"},
+	{"terceiros.macs", "Atualização de programas pedida aos Macs"},
 	{"terceiros.baixar", "Download de instalador pedido"},
 	{"terceiros.excluir", "Versão de instalador excluída"},
 	{"patrimonio.importar", "Patrimônio importado"},

@@ -230,6 +230,10 @@ type Source struct {
 	// Filter (só evergreen): as linhas da resposta que contam, por campo e valor, sem
 	// diferença de maiúsculas ({"Architecture": "x64", "Channel": "Stable"}).
 	Filter map[string]string `json:"filter,omitempty"`
+	// Parts (só homebrew): quantas partes da versão o aplicativo mostra. O Homebrew guarda o
+	// Word como "16.118.26121439", e o Mac diz "16.118": comparados inteiros, o Word mais novo
+	// contaria como desatualizado para sempre. Zero: a versão inteira.
+	Parts int `json:"parts,omitempty"`
 }
 
 func (s Source) String() string {
@@ -265,6 +269,9 @@ func (s *Source) validate() error {
 		}
 	default:
 		return fmt.Errorf("fonte %q desconhecida (use chrome, firefox, winget, homebrew, evergreen, chocolatey, upload ou manual)", s.Type)
+	}
+	if s.Parts != 0 && (s.Type != SourceHomebrew || s.Parts < 1 || s.Parts > 4) {
+		return fmt.Errorf("parts só vale para a fonte homebrew, de 1 a 4")
 	}
 	if len(s.Filter) > 0 && s.Type != SourceEvergreen {
 		return fmt.Errorf("filter só vale para a fonte evergreen")

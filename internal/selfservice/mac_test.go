@@ -6,6 +6,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
+	"github.com/tasantiago/patchd/internal/tpinstall"
 )
 
 // A loja do Mac: só programas com o Installomator no manifesto do macOS e oferecidos; a
@@ -25,7 +26,7 @@ func TestLojaDoMac(t *testing.T) {
 	approvals := []store.ThirdPartyApproval{{AppID: "google-chrome", Version: "154.0.8037.93"}, {AppID: "google-chrome", Version: "155.0.8059.40"},
 		{AppID: "mozilla-firefox", Version: "157.0.1"}, {AppID: "vscode", Version: "1.107.0"}}
 	nobody := func(string) bool { return false }
-	items := MacCatalog(offers, nobody, sw, m, approvals)
+	items := MacCatalog(offers, nobody, sw, m, tpinstall.MacTargets(approvals, nil))
 	got := map[string]Item{}
 	for _, it := range items {
 		got[it.AppID] = it
@@ -41,7 +42,7 @@ func TestLojaDoMac(t *testing.T) {
 	}
 	// No grupo: o VS Code aparece para instalar.
 	dev := func(g string) bool { return g == "GG-Dev" }
-	items = MacCatalog(offers, dev, sw, m, approvals)
+	items = MacCatalog(offers, dev, sw, m, tpinstall.MacTargets(approvals, nil))
 	i := -1
 	for k, it := range items {
 		if it.AppID == "vscode" {
@@ -52,14 +53,14 @@ func TestLojaDoMac(t *testing.T) {
 		t.Fatalf("vscode no grupo: %+v", items)
 	}
 	// Sem versão aprovada: bloqueado, com o motivo.
-	items = MacCatalog(offers, dev, sw, m, approvals[:3])
+	items = MacCatalog(offers, dev, sw, m, tpinstall.MacTargets(approvals[:3], nil))
 	for _, it := range items {
 		if it.AppID == "vscode" && (it.Action != ActionBlocked || it.Reason != "nenhuma versão aprovada para esta máquina") {
 			t.Errorf("vscode sem aprovação: %+v", it)
 		}
 	}
 	// A oferta só de atualizar, com o programa instalado: aparece como instalado.
-	items = MacCatalog([]store.SelfServiceOffer{{AppID: "google-chrome", CanInstall: true}}, nobody, sw, m, approvals)
+	items = MacCatalog([]store.SelfServiceOffer{{AppID: "google-chrome", CanInstall: true}}, nobody, sw, m, tpinstall.MacTargets(approvals, nil))
 	if len(items) != 1 || items[0].Action != ActionInstalled {
 		t.Errorf("só instalar, já instalado: %+v", items)
 	}
@@ -74,7 +75,7 @@ func TestLojaDoMacRevisao(t *testing.T) {
 	}
 	sw := []protocol.Software{{Name: "Google Chrome", Version: "154.0.8037.93", Scope: "user", User: "ana.souza"}}
 	approvals := []store.ThirdPartyApproval{{AppID: "google-chrome", Version: "155.0.8059.40"}}
-	items := MacCatalog([]store.SelfServiceOffer{{AppID: "google-chrome", CanInstall: true}}, func(string) bool { return false }, sw, m, approvals)
+	items := MacCatalog([]store.SelfServiceOffer{{AppID: "google-chrome", CanInstall: true}}, func(string) bool { return false }, sw, m, tpinstall.MacTargets(approvals, nil))
 	if len(items) != 1 || items[0].Action != ActionInstall || items[0].Target != "155.0.8059.40" {
 		t.Fatalf("só na pasta do usuário, oferta só de instalar: %+v", items)
 	}

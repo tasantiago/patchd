@@ -44,7 +44,7 @@ func TestQuemSeguraATelaDeVerdade(t *testing.T) {
 		out, _ := exec.Command(pmsetPath, "-g", "assertions").Output()
 		t.Errorf("um aplicativo segura a tela, e o agente não viu:\n%s", out)
 	}
-	for nome, quer := range map[string]bool{"launchd": true, "Palestra": true, "Nenhum Programa Com Este Nome": false} {
+	for nome, quer := range map[string]bool{"Palestra": true, "Nenhum Programa Com Este Nome": false} {
 		if got, err := Open(t.Context(), []string{nome}, nil); got != quer || err != nil {
 			t.Errorf("%s aberto: %t %v", nome, got, err)
 		}

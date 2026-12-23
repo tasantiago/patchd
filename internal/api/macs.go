@@ -429,6 +429,8 @@ type macsView struct {
 	Flash      string
 	FlashBad   bool
 	Support    macSupportView
+	// Os programas dos Macs (tpmac.go): quantos o patchd atualiza, os que esperam aprovação e os Macs com algum atrasado.
+	ProgTotal, ProgWaiting, ProgBehind int
 }
 
 func (a *api) macListRow(m macRow) macListRow {
@@ -526,6 +528,16 @@ func (a *api) macsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.CSV = macsQuery{Situation: v.Q.Situation, Version: v.Q.Version, Disk: v.Q.Disk, Need: v.Q.Need, Q: v.Q.Q}.href(macsPath + ".csv")
 	v.Filter = v.Q.text()
+	programs, err := a.macPrograms(r.Context())
+	if a.canceled(r, err) {
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "ler os programas dos Macs", err)
+		return
+	}
+	v.ProgTotal = len(programs)
+	v.ProgWaiting, v.ProgBehind = macProgramCounts(programs)
 	if v.Support, err = a.macSupportViewOf(r.Context(), v.Admin && len(all) > 0); err != nil {
 		a.internalError(w, r, "ler a conta de suporte dos Macs", err)
 		return
@@ -715,6 +727,7 @@ func init() {
 {{else}}<p class="muted">Nada falta em nenhum: a TI cuida de todos sem ir até eles.</p>{{end}}</div>
 <div class="card"><div class="card-cab"><h2>Disco dos Macs</h2><span class="muted">o FileVault, sem MDM: ligue e guarde a chave na aba Segurança de cada um{{if .Admin}}, ou peça a todos em <a href="/painel/configuracao?aba=parametros">Parâmetros</a>{{end}}</span></div><div class="tabela"><table><thead><tr><th>Disco</th><th>Macs</th><th>O que quer dizer</th></tr></thead><tbody>
 {{range .Disks}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="nowrap">{{if .N}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</td><td class="num {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</td><td>{{.Sub}}</td></tr>{{end}}</tbody></table></div></div>
+{{template "macs-programas-resumo" .}}
 {{template "conta-de-suporte" .Support}}
 <div class="card"><div class="card-cab"><h2>Versões do macOS</h2><span class="muted">{{.Total}} {{if eq .Total 1}}Mac{{else}}Macs{{end}}</span></div><div class="tabela"><table><thead><tr><th>Versão</th><th>Macs</th><th>Do total</th></tr></thead><tbody>
 {{range .Versions}}<tr{{if .Active}} class="seg-ativo"{{end}}><td><a href="{{.Href}}">{{.Version}}</a></td><td class="num">{{.N}}</td><td><span class="barra" role="img" aria-label="{{.Pct}}%"><span class="w{{.Pct}}"></span></span> {{.Pct}}%</td></tr>{{end}}</tbody></table></div></div>

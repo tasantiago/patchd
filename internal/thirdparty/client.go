@@ -125,6 +125,9 @@ func (c *Client) Latest(ctx context.Context, s Source) (string, error) {
 		}
 		// Alguns casks guardam "versão,build": vale a versão.
 		ver, _, _ := strings.Cut(v.Version, ",")
+		if parts := strings.Split(ver, "."); s.Parts > 0 && len(parts) > s.Parts {
+			ver = strings.Join(parts[:s.Parts], ".")
+		}
 		versions = []string{ver}
 	case SourceEvergreen:
 		var raw json.RawMessage

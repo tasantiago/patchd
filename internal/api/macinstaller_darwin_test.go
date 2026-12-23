@@ -93,7 +93,8 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(dados, credential.ServerCAFile)); err != nil || string(b) != string(ca) {
 		t.Errorf("a CA guardada pelo agente: %v", err)
 	}
-	if out, _ := roda("/usr/sbin/pkgutil", "--pkgs=com.patchd.agente.instalador"); out != "com.patchd.agente.instalador" {
+	// O pacote só roda um script: não deixa recibo, que ficaria no Mac para sempre com um número velho.
+	if out, _ := roda("/usr/sbin/pkgutil", "--pkgs=com.patchd.agente.instalador"); out != "" {
 		t.Errorf("recibo do instalador: %q", out)
 	}
 }

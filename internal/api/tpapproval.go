@@ -209,9 +209,21 @@ func (a *api) approveThirdPartyAction(w http.ResponseWriter, r *http.Request, s 
 	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
 }
 
+// canApproveTP: o programa tem regra de instalação, no Windows ou, com "/macos", nos Macs.
+func (a *api) canApproveTP(app string) bool {
+	if base, mac := tpinstall.MacOnly(app); mac {
+		return a.macRules()[base].ID != ""
+	}
+	return a.installRule(app) != nil
+}
+
 // approveTPVersion: a aprovação do painel e do robô do Telegram (o programa já tem regra de
-// instalação). problem: "nao-guardado" (a versão não tem instalador guardado) ou "ja-aprovado".
+// instalação). problem: "nao-guardado" (a versão não tem instalador guardado) ou "ja-aprovado";
+// nos Macs ("/macos"), "mudou" no lugar do primeiro.
 func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string) (problem string, err error) {
+	if base, mac := tpinstall.MacOnly(app); mac {
+		return a.approveMacProgram(ctx, base, ver, by, note)
+	}
 	pkgs, err := a.store.ThirdPartyPackages(ctx)
 	if err != nil {
 		return "", err

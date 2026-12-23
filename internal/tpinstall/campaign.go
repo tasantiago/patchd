@@ -21,6 +21,7 @@ type CampaignStore interface {
 	LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error)
 	ThirdPartyPackages(ctx context.Context) ([]store.ThirdPartyPackage, error)
 	ThirdPartyApprovals(ctx context.Context) ([]store.ThirdPartyApproval, error)
+	ThirdPartyVersions(ctx context.Context) ([]thirdparty.Ref, error)
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
 }
 
@@ -64,8 +65,9 @@ func (c Campaigner) rules() thirdparty.Manifest {
 	return c.Manifest
 }
 
-// macRule: a regra do macOS do programa, com o rótulo do Installomator.
+// macRule: a regra do macOS do programa (também "google-chrome/macos"), com o rótulo do Installomator.
 func (c Campaigner) macRule(app string) *thirdparty.App {
+	app, _ = MacOnly(app)
 	for _, r := range c.rules().For("macos") {
 		if r.ID == app && r.Install != nil && r.Install.Installomator != "" {
 			return &r
@@ -170,7 +172,7 @@ func (c Campaigner) Job(ctx context.Context, machineID, app, version string) (*j
 	case err != nil:
 		return nil, "", err
 	case found && inv.OS.ID == "macos":
-		return c.macJob(ctx, machineID, inv, app, version)
+		return c.macJob(ctx, machineID, inv, app)
 	case !found || inv.OS.ID != "windows":
 		return nil, "sem inventário do Windows ou do macOS", nil
 	}
@@ -202,11 +204,13 @@ func (c Campaigner) Job(ctx context.Context, machineID, app, version string) (*j
 	return nil, "sem o programa", nil
 }
 
-// macJob decide um Mac: o job do Installomator, ou por que ele fica fora.
-func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.InventoryReport, app, version string) (*jobs.ThirdPartyParams, string, error) {
+// macJob decide um Mac: o job do Installomator, ou por que ele fica fora. O Installomator instala sempre a mais nova do
+// fabricante: o que se confere depois é a versão a alcançar nos Macs (MacTargets), e não a da campanha, que pode ser a do Windows.
+func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.InventoryReport, app string) (*jobs.ThirdPartyParams, string, error) {
 	if c.macRule(app) == nil {
 		return nil, "sem regra do Installomator para o macOS", nil
 	}
+	app, _ = MacOnly(app)
 	caps, err := c.Store.MachineCapabilities(ctx, machineID)
 	if err != nil {
 		return nil, "", err
@@ -218,7 +222,16 @@ func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.I
 	if script == nil {
 		return nil, why, nil
 	}
-	for _, d := range PlanMac(inv.Software, c.rules(), func(string) string { return version }) {
+	approvals, err := c.Store.ThirdPartyApprovals(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	refs, err := c.Store.ThirdPartyVersions(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	targets := MacTargets(approvals, refs)
+	for _, d := range PlanMac(inv.Software, c.rules(), func(app string) string { return targets[app] }) {
 		if d.App.ID != app {
 			continue
 		}
@@ -251,6 +264,11 @@ func (c Campaigner) Approved(ctx context.Context) ([]campaign.AppVersion, error)
 		// dependia da ordem das aprovações).
 		if cur, ok := best[a.AppID]; !ok || thirdparty.CompareVersions(a.Version, cur) > 0 {
 			best[a.AppID] = a.Version
+		}
+	}
+	for app := range best {
+		if base, mac := MacOnly(app); mac && best[base] != "" {
+			delete(best, app) // a do programa já leva os Macs junto: dois pedidos seriam o mesmo
 		}
 	}
 	out := make([]campaign.AppVersion, 0, len(best))

@@ -125,6 +125,13 @@ func (a *api) selfServiceTab(r *http.Request, v *settingsView) error {
 	for _, rule := range a.offerRules() {
 		row := ssOfferRow{AppID: rule.ID, Name: rule.Name, Approved: newestApproved(approvals, rule.ID), Systems: rule.systems(),
 			AutoCategory: protocol.StoreCategoryLabel(thirdparty.DefaultStoreCategory(rule.ID))}
+		if mac := newestApproved(approvals, tpinstall.MacApproval(rule.ID)); rule.Mac && mac != dash("") {
+			if row.Approved == dash("") {
+				row.Approved = mac + " (só nos Macs)"
+			} else {
+				row.Approved += " · nos Macs, " + mac
+			}
+		}
 		if o, ok := byApp[rule.ID]; ok {
 			row.Active, row.CanUpdate, row.CanInstall, row.NeedsApproval = true, o.CanUpdate, o.CanInstall, o.NeedsApproval
 			row.Category = o.Category

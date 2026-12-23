@@ -171,4 +171,17 @@ func TestAprovarSoMac(t *testing.T) {
 	if l, _ := st.ThirdPartyApprovals(ctx); len(l) != 1 || l[0].AppID != "zoom" {
 		t.Errorf("aprovações: %+v", l)
 	}
+	// O programa que também tem regra no Windows: só para os Macs, com o sistema no nome.
+	if code, out := approve("-app", "google-chrome", "-version", "159.0"); code != exitRuntime || !strings.Contains(out, "nenhum instalador") {
+		t.Errorf("sem instalador do Windows: %d %s", code, out)
+	}
+	if code, out := approve("-app", "google-chrome/macos", "-version", "159.0"); code != exitOK || !strings.Contains(out, "para os Macs") {
+		t.Errorf("só para os Macs: %d %s", code, out)
+	}
+	if code, out := approve("-app", "7zip/macos", "-version", "26.04"); code != exitConfig {
+		t.Errorf("sem regra no Mac: %d %s", code, out)
+	}
+	if l, _ := st.ThirdPartyApprovals(ctx); len(l) != 2 || l[0].AppID != "google-chrome/macos" {
+		t.Errorf("aprovações: %+v", l)
+	}
 }
