@@ -239,8 +239,8 @@ func TestSegundaFonte(t *testing.T) {
 	}
 }
 
-// No Mac, o Zoom é o arquivo "zoom.us.app", e o macOS o mostra com outro nome; e o nome mostrado pode mudar com o idioma do Mac. A
-// regra reconhece pelo nome do arquivo também. No Windows, o caminho não conta.
+// No Mac, o Zoom é o arquivo "zoom.us.app", e os agentes anteriores o chamam de "zoom", como o system_profiler; e o nome mostrado pode
+// mudar com o idioma do Mac. A regra reconhece pelo nome do arquivo também. No Windows, o caminho não conta.
 func TestReconhecePeloArquivoNoMac(t *testing.T) {
 	m, err := Default()
 	if err != nil {
@@ -261,6 +261,7 @@ func TestReconhecePeloArquivoNoMac(t *testing.T) {
 		quer string
 	}{
 		"o nome mostrado":             {"macos", protocol.Software{Name: "zoom.us", Version: "7.3.0 (93366)", Source: "/Applications/zoom.us.app"}, "zoom em dia"},
+		"cortado no ponto":            {"macos", protocol.Software{Name: "zoom", Version: "7.3.0 (93366)", Source: "/Applications/zoom.us.app"}, "zoom em dia"},
 		"outro nome, o mesmo arquivo": {"macos", protocol.Software{Name: "Zoom Workplace", Version: "7.2.5 (90000)", Source: "/Applications/zoom.us.app"}, "zoom DESATUALIZADO"},
 		"traduzido":                   {"macos", protocol.Software{Name: "O Desarquivador", Version: "4.3.9", Source: "/Applications/The Unarchiver.app"}, "the-unarchiver em dia"},
 		"o arquivo renomeado":         {"macos", protocol.Software{Name: "zoom.us", Version: "7.3.0", Source: "/Applications/Reuniões.app"}, "zoom em dia"},
