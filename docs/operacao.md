@@ -1290,6 +1290,10 @@ Roteiro da chave de **release**:
 5. A chave antiga sai do uso: os agentes que atualizaram no passo 4 já não a aceitam. Destrua
    as cópias só depois de "release <antiga>" sumir de Chaves no parque.
 
+**Nos Macs**, a chave de release também dá ao agente a identidade que o macOS guarda junto das permissões
+([docs/macos.md](macos.md#acesso-total-ao-disco)). No passo 4, a identidade muda: o Acesso Total ao Disco tem de ser dado de novo em
+cada Mac. O quadro *Cuidar de longe* mostra em quais falta.
+
 Roteiro da chave de **jobs**:
 
 1. `patchd-server job keygen -out <arquivo>` gera a seguinte (o arquivo fica offline até o

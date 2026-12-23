@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/macsign"
 	"github.com/tasantiago/patchd/internal/release"
 )
 
@@ -42,7 +43,8 @@ comandos:
   keygen -key ARQUIVO                 gera o par de chaves; grava a privada e imprime a pública
   pubkey -key ARQUIVO                 imprime a pública da chave privada (para refazer o PATCHD_UPDATE_PUBKEY)
   sign -key ARQUIVO -version VERSÃO -dist PASTA -out PASTA
-                                      copia os executáveis do dist/ para PASTA/VERSÃO e assina o manifesto
+                                      copia os executáveis do dist/ para PASTA/VERSÃO, assina os do Mac
+                                      para o macOS e assina o manifesto
 `
 
 func main() {
@@ -134,10 +136,7 @@ func sign(args []string, stdout, stderr io.Writer) int {
 	m := release.Manifest{SchemaVersion: release.ManifestSchemaVersion, Version: *version, CreatedAt: time.Now().UTC().Truncate(time.Second)}
 	contents := map[string][]byte{}
 	for _, t := range targets {
-		name := "patchd-agent-" + t[0] + "-" + t[1]
-		if t[0] == "windows" {
-			name += ".exe"
-		}
+		name := agentName(t[0], t[1])
 		data, err := os.ReadFile(filepath.Join(*dist, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -147,9 +146,8 @@ func sign(args []string, stdout, stderr io.Writer) int {
 			return exitRuntime
 		}
 		contents[name] = data
-		m.Files = append(m.Files, release.File{OS: t[0], Arch: t[1], Name: name, SHA256: release.HashBytes(data), Size: int64(len(data))})
 	}
-	if len(m.Files) == 0 {
+	if len(contents) == 0 {
 		fmt.Fprintf(stderr, "patchd-release: nenhum executável do agente em %s (rode o scripts/build.sh)\n", *dist)
 		return exitConfig
 	}
@@ -158,6 +156,27 @@ func sign(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-release: %v\nnada foi assinado: rode o scripts/build.sh %s, espere ele terminar e assine de novo\n", err, *version)
 		return exitConfig
+	}
+	// Os do Mac levam a assinatura que o macOS confere, e só depois o manifesto os resume (docs/macos.md).
+	mac, err := macsign.New(priv.Seed())
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-release: %v\n", err)
+		return exitRuntime
+	}
+	for _, t := range targets {
+		name := agentName(t[0], t[1])
+		data, ok := contents[name]
+		if !ok {
+			continue
+		}
+		if t[0] == "darwin" {
+			if data, err = mac.Sign(data, macName); err != nil {
+				fmt.Fprintf(stderr, "patchd-release: assinar o %s para o macOS: %v\n", name, err)
+				return exitConfig
+			}
+			contents[name] = data
+		}
+		m.Files = append(m.Files, release.File{OS: t[0], Arch: t[1], Name: name, SHA256: release.HashBytes(data), Size: int64(len(data))})
 	}
 
 	vdir := filepath.Join(*out, *version)
@@ -195,7 +214,20 @@ func sign(args []string, stdout, stderr io.Writer) int {
 		return exitRuntime
 	}
 	fmt.Fprintf(stdout, "versão %s assinada em %s (%d executáveis, commit %s, chave %s)\n", *version, vdir, len(m.Files), commit, release.KeyID(pub))
+	fmt.Fprintf(stdout, "identidade no macOS (codesign -d -r- /usr/local/sbin/patchd-agent): %s\n", mac.Requirement(macName))
 	return exitOK
+}
+
+// macName é o nome do agente na assinatura do macOS. Não muda: cada Mac pediria as permissões de novo.
+const macName = "patchd-agent"
+
+// agentName: o executável do agente no dist/ e na pasta da versão.
+func agentName(goos, arch string) string {
+	name := "patchd-agent-" + goos + "-" + arch
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name
 }
 
 // checkBuild confere os executáveis antes de assinar (Aula 14.7). Na v0.14.2 o sign rodou
