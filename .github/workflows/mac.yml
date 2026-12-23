@@ -1,0 +1,39 @@
+# O Mac com Apple Silicon, em cada entrada no main. Fica fora da PR de propósito: a fila desse executor no GitHub passa de 15
+# minutos nos dias cheios (e o GitHub cancela), e o do Mac com Intel, que a PR usa (scripts.yml), atende na hora.
+name: mac-apple-silicon
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.go'
+      - 'go.*'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-apple-silicon
+  cancel-in-progress: true # vale a última
+
+jobs:
+  agente:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build ./cmd/...
+      - name: O que o agente lê e faz neste Mac
+        env:
+          PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
+        run: go test -v -run 'DeVerdade$' -timeout 15m ./internal/... ./cmd/...
+      - name: O agente e a Central
+        run: go test -timeout 15m ./cmd/agent ./internal/agent ./internal/localapi ./internal/userapp ./internal/macupdate ./internal/macinstall ./internal/quickfix ./internal/posturescan ./internal/hoststate ./internal/askscreen
