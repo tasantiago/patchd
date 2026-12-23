@@ -63,8 +63,9 @@ resolver.
 É a única permissão que o macOS só dá com a mão de alguém, no próprio Mac. Só um MDM a concederia de longe.
 
 1. Abra Ajustes do Sistema › Privacidade e Segurança › **Acesso Total ao Disco**, com um administrador.
-2. Clique em **+**, tecle ⇧⌘G, digite `/usr/local/sbin/patchd-agent` e confirme.
-3. Deixe a chave do `patchd-agent` ligada. O painel mostra no próximo contato.
+2. Se o `patchd-agent` já está na lista, ligue a chave dele. Senão, clique em **+**, tecle ⇧⌘G, digite
+   `/usr/local/sbin/patchd-agent` e confirme.
+3. O painel mostra no próximo contato.
 
 Sem ela, a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas devem continuar
 funcionando: nada disso lê os arquivos das pessoas.

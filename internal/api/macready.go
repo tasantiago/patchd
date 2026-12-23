@@ -42,7 +42,7 @@ var macNeeds = []macNeed{
 	{macNeedDisk, "FileVault com a chave na guarda", "O FileVault está ligado, com a chave na guarda", "FileVault desligado, ou sem a chave na guarda", "quem levar o Mac lê o disco, ou uma senha esquecida leva os arquivos",
 		"Ligue, ou guarde a chave, no quadro do FileVault.", "?aba=seguranca#filevault"},
 	{macNeedAccess, "Acesso Total ao Disco", "O agente tem o Acesso Total ao Disco", "O agente está sem o Acesso Total ao Disco", "o macOS pode recusar a troca e a remoção de programas",
-		"Só no próprio Mac: Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco › +, tecle ⇧⌘G e escolha /usr/local/sbin/patchd-agent.", ""},
+		"Só no próprio Mac: Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco, e ligue o patchd-agent. Se ele não está na lista: +, tecle ⇧⌘G e escolha /usr/local/sbin/patchd-agent.", ""},
 	{macNeedApple, "proteções automáticas da Apple", "As proteções automáticas da Apple estão ligadas", "Proteções automáticas da Apple desligadas", "as correções rápidas de segurança não entram sozinhas",
 		"Há uma correção rápida para isso.", "?aba=diagnostico#correcoes"},
 	{macNeedLock, "soltar o Bloqueio de Ativação", "O Mac não está preso a uma Conta Apple", "O Mac está preso à Conta Apple de alguém", "se a pessoa sair ou o Mac for apagado, só a senha da Conta Apple dela o libera",
