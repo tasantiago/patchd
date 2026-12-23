@@ -200,3 +200,29 @@ func TestPedidoDoMac(t *testing.T) {
 		}
 	}
 }
+
+// O dscl sai com 0 mesmo quando falha: quem diz é o texto. E, quando a conta não nasce, a resposta traz a última linha do comando.
+func TestOQueOMacOSResponde(t *testing.T) {
+	for texto, falhou := range map[string]bool{
+		"":        false,
+		"Goodbye": false,
+		"New Password: Permission denied. Please enter user's old password:": true,
+		"<dscl_cmd> DS Error: -14090 (eDSAuthFailed)":                        true,
+		"<dscl_cmd> DS Error: -14120 (eDSPermissionError)\nGoodbye":          true,
+		"Authentication for node /Local/Default failed. (-14090)":            true,
+	} {
+		m := macSupport{exec: func(context.Context, string, string, ...string) (string, error) { return texto, nil }}
+		if err := m.dscl(t.Context(), "x"); (err != nil) != falhou {
+			t.Errorf("%q: %v", texto, err)
+		}
+	}
+	m := macSupport{exec: func(_ context.Context, _, name string, _ ...string) (string, error) {
+		if name == sysadminPath {
+			return "Creating user record…\n### Error: -14120\n", nil
+		}
+		return "", errors.New("exit status 1")
+	}}
+	if _, err := m.set(t.Context(), "suporte", adminpw.Generate(), nil); err == nil || !strings.Contains(err.Error(), "não foi criada: ### Error: -14120") {
+		t.Errorf("a conta não nasceu: %v", err)
+	}
+}
