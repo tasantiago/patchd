@@ -284,6 +284,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"shield.missao_estado", "Shield: situação da missão alterada"},
 	{"shield.politica", "Shield: política alterada"},
 	{"shield.zerar", "Shield: pontuação zerada"},
+	{"terceiros.incluir", "Programa de terceiros incluído"},
 	{"terceiros.editar", "Programa de terceiros editado"},
 	{"terceiros.enviar", "Instalador próprio enviado"},
 	{"terceiros.excluir_programa", "Programa de terceiros excluído"},

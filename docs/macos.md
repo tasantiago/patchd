@@ -266,8 +266,26 @@ versão que o fabricante publicou para eles.
 - **Ficaram de fora depois do teste:** o TeamViewer, porque o rótulo dele no Installomator 10.10 não baixa; Docker, Audacity, Brave,
   Sublime Text, OpenVPN Connect e Logi Options+, porque a versão que o Homebrew publica não é comparável à que o Mac mostra. Eles
   apareceriam desatualizados para sempre, ou nunca.
-- **Outros programas** entram pelo manifesto local, com o rótulo da lista do Installomator e o nome do *cask* no Homebrew
-  ([Programas de terceiros no Mac](operacao.md#programas-de-terceiros-no-mac-pelo-installomator)).
+
+### Incluir outro programa
+
+O Installomator sabe instalar mais de mil programas, e o patchd traz prontos os que foram conferidos num Mac. Os outros, inclua em
+**Macs › Programas › Incluir outro programa**, sem editar arquivo no servidor:
+
+1. **Escolha na lista.** Ela mostra o que os seus Macs têm e o patchd ainda não acompanha. O programa precisa estar na pasta
+   *Aplicativos* de pelo menos um Mac: é pela versão que ele mostra que se sabe se dá para comparar com a do fabricante.
+2. **Confira.** O patchd procura o programa no Homebrew, de onde vem a versão mais nova, e preenche o formulário. Se não achar, escreva o
+   nome dele lá: é o fim do endereço em formulae.brew.sh/cask.
+3. **Inclua.** Ele passa a valer na hora, como os que já vêm prontos. Marque *Já aprovar* para os Macs atrasados poderem receber a
+   atualização; sem isso, ele entra na lista esperando a aprovação.
+
+Atualize um Mac antes dos outros: a assinatura do fabricante é sempre conferida, mas este programa ninguém testou aqui.
+
+**Quando não dá.** O Brave mostra 159.1.101.68 no Mac, e o Homebrew publica 1.101.68. Comparados, ele nunca apareceria desatualizado. Em
+casos assim, ou quando o Homebrew parou de acompanhar o programa, o patchd não inclui e diz por quê.
+
+**Para tirar** um programa que você incluiu, vá ao fim da mesma página. Antes, revogue a aprovação dele e tire-o do autoatendimento e da
+Padronização. Nos Macs, nada muda.
 
 ## Reiniciar
 

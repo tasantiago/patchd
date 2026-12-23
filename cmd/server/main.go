@@ -548,7 +548,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			logger.Error("Installomator", "error", err)
 			return exitConfig
 		}
-		apiOpts = append(apiOpts, api.WithInstallomator(script))
+		apiOpts = append(apiOpts, api.WithInstallomator(script), api.WithMacCask(macCask(look)))
 	}
 	// O catálogo offline do Windows é distribuído pelo servidor que o baixa (o mesmo banco
 	// e a mesma pasta), mesmo com o agendamento desligado (o catalog sync manual também baixa).

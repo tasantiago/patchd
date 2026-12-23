@@ -2288,8 +2288,9 @@ da assinatura da Apple e instala.
 
 - **A regra.** No manifesto, a regra do macOS ganha `"install": {"installomator": "<rótulo>"}`. O
   manifesto embutido já traz os programas da [tabela](macos.md#programas-dos-macs), cada um
-  conferido num Mac; outros entram pelo manifesto local (`PATCHD_THIRDPARTY_MANIFEST`), com o rótulo
-  da lista do Installomator. A versão do fabricante vem do Homebrew
+  conferido num Mac. Os outros entram pelo painel ([Incluir outro programa](macos.md#incluir-outro-programa))
+  ou pelo manifesto local (`PATCHD_THIRDPARTY_MANIFEST`), com o rótulo da lista do Installomator. A
+  versão do fabricante vem do Homebrew
   (`"source": {"type": "homebrew", "id": "<cask>"}`). Se o aplicativo mostra só o começo dela (o Word
   diz 16.118, e o Homebrew, 16.118.26121439), acrescente `"parts": 2`: sem isso, o programa mais novo
   contaria como desatualizado para sempre.
