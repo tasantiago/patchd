@@ -32,11 +32,17 @@ func TestNextCheckinEInitialDelay(t *testing.T) {
 	if lo, hi := nextCheckin(menor, time.Hour), nextCheckin(maior, time.Hour); lo != 54*time.Minute || hi != 66*time.Minute {
 		t.Errorf("check-in: [%v, %v], esperado [54m, 66m]", lo, hi)
 	}
-	if hi := initialDelay(maior, time.Hour); hi != 5*time.Minute {
+	if hi := initialDelay(maior, time.Hour, false); hi != 5*time.Minute {
 		t.Errorf("espera inicial máxima: %v", hi)
 	}
-	if hi := initialDelay(maior, 2*time.Minute); hi != 2*time.Minute {
+	if hi := initialDelay(maior, 2*time.Minute, false); hi != 2*time.Minute {
 		t.Errorf("espera inicial nunca passa do intervalo: %v", hi)
+	}
+	if lo, hi := initialDelay(menor, time.Hour, true), initialDelay(maior, time.Hour, true); lo != 0 || hi != 30*time.Second {
+		t.Errorf("recém-instalado: [%v, %v], esperado [0, 30s]", lo, hi)
+	}
+	if hi := initialDelay(maior, 10*time.Second, true); hi != 10*time.Second {
+		t.Errorf("recém-instalado, com intervalo curto: %v", hi)
 	}
 }
 

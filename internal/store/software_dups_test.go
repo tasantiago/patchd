@@ -35,6 +35,21 @@ func TestTriagemDosDuplicadosNoBanco(t *testing.T) {
 	if _, err := pg.SaveInventory(ctx, "lnx-1", protocol.InventoryReport{SchemaVersion: 1, Hash: "b", OS: protocol.OSInfo{Family: "linux", Hostname: "srv"}, Software: soft[:2]}); err != nil {
 		t.Fatal(err)
 	}
+	// Os recibos dos instaladores do Mac se repetem a cada versão: não são programas duplicados.
+	recibos := protocol.InventoryReport{SchemaVersion: 1, Hash: "c", OS: protocol.OSInfo{Family: "darwin", Hostname: "mac"}, Software: []protocol.Software{
+		{Name: "com.exemplo.suite.2025", Version: "1", Scope: "machine", Source: protocol.SourceMacReceipt}, {Name: "com.exemplo.suite.2026", Version: "2", Scope: "machine", Source: protocol.SourceMacReceipt}}}
+	mem := NewMemory()
+	for nome, st := range map[string]interface {
+		SaveInventory(ctx context.Context, id string, rep protocol.InventoryReport) (bool, error)
+		SoftwareDuplicates(ctx context.Context, osFamily string) ([]SoftwareEntry, error)
+	}{"banco": pg, "memória": mem} {
+		if _, err := st.SaveInventory(ctx, "mac-1", recibos); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := st.SoftwareDuplicates(ctx, "darwin"); err != nil || len(l) != 0 {
+			t.Errorf("%s: recibos: %+v %v", nome, l, err)
+		}
+	}
 	got, err := pg.SoftwareDuplicates(ctx, "windows")
 	if err != nil {
 		t.Fatal(err)

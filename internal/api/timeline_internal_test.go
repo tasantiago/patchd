@@ -30,8 +30,11 @@ func relatorioCom(t *testing.T, sw ...protocol.Software) (r timelineReport) {
 // nome) e a segunda versão lado a lado; as entradas de atualização não contam.
 func TestDiferencaDosInventarios(t *testing.T) {
 	p := func(n, v string) protocol.Software { return protocol.Software{Name: n, Version: v} }
-	a := relatorioCom(t, p("LibreOffice 25.2.1.1", "25.2.1.1"), p("Zoom", "6.0"), p("Editor", "1.0"), p("Runtime", "8.0"), p("Igual", ""), protocol.Software{Name: "KB1", IsUpdate: true})
-	b := relatorioCom(t, p("LibreOffice 25.8.0.4", "25.8.0.4"), p("Runtime", "8.0"), p("Runtime", "9.0"), p("AnyDesk", "8.1"), p("Igual", ""), p("editor novo", ""))
+	recibo := func(n, v string) protocol.Software { // no Mac, cada instalador deixa um: não é programa
+		return protocol.Software{Name: n, Version: v, Source: protocol.SourceMacReceipt}
+	}
+	a := relatorioCom(t, p("LibreOffice 25.2.1.1", "25.2.1.1"), p("Zoom", "6.0"), p("Editor", "1.0"), p("Runtime", "8.0"), p("Igual", ""), protocol.Software{Name: "KB1", IsUpdate: true}, recibo("com.exemplo.zoom", "6.0"), recibo("com.exemplo.saiu", "1"))
+	b := relatorioCom(t, recibo("com.exemplo.zoom", "6.1"), recibo("com.exemplo.entrou", "1"), p("LibreOffice 25.8.0.4", "25.8.0.4"), p("Runtime", "8.0"), p("Runtime", "9.0"), p("AnyDesk", "8.1"), p("Igual", ""), p("editor novo", ""))
 	quer := reportDiff{Added: []string{"AnyDesk 8.1", "editor novo", "Runtime 9.0"}, Removed: []string{"Editor", "Zoom"}, Changed: []string{"LibreOffice (25.2.1.1 → 25.8.0.4)"},
 		names: map[string]string{"AnyDesk 8.1": "AnyDesk", "editor novo": "editor novo", "Runtime 9.0": "Runtime", "Editor": "Editor", "Zoom": "Zoom", "LibreOffice (25.2.1.1 → 25.8.0.4)": "LibreOffice"}}
 	diferenca := func(old, now timelineReport) (d reportDiff) {

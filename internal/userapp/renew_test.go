@@ -74,7 +74,8 @@ func TestRenovacao(t *testing.T) {
 	}()
 	waitCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
-	r := s3.Wait(waitCtx, 5*time.Millisecond)
+	// Entre os dois renames, um executor carregado passa de 5 ms: a conferência é mais espaçada, como a de verdade.
+	r := s3.Wait(waitCtx, 250*time.Millisecond)
 	// Espera a goroutine antes de o TempDir ser apagado (no Windows, arquivo aberto não sai).
 	if err := <-replaced; err != nil {
 		t.Fatal(err)

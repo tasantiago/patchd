@@ -65,6 +65,8 @@ Quando a melhor fonte falha, o agente usa a próxima e registra qual usou (P-03)
 - Fornecedor pelo certificado Developer ID, sem o Team ID; apps da Mac App Store não expõem o desenvolvedor na assinatura.
 - `/Applications/Safari.app` é link simbólico para o cryptex de apps (`/System/Cryptexes/App/System/Applications`), e o `system_profiler` **não** lista esse app: a pasta do cryptex é lida diretamente.
 - Recibo do `pkgutil` é evidência de instalação, não de estado atual: persiste depois de o conteúdo mudar (dezenas de recibos do XProtect convivem).
+  Por isso ele fica no inventário e não conta como programa: não acusa um não autorizado que já saiu, não entra na linha do tempo, nos
+  duplicados nem na comparação de computadores, e em *Programas instalados* aparece junto dos componentes do sistema.
 
 ## Comparação de versões
 
