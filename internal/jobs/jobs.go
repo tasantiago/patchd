@@ -95,7 +95,7 @@ func (e *OpenError) Error() string {
 	}
 	names := slices.Clone(e.Names)
 	for i, n := range names {
-		if app, _, ok := strings.Cut(n, ".app/"); ok { // o do Visual Studio Code se chama "Electron"
+		if app, _, ok := strings.Cut(n, ".app/"); ok { // o executável do VSCodium se chama "Electron"
 			names[i] = path.Base(app)
 		}
 	}
