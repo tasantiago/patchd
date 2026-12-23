@@ -43,15 +43,14 @@ func TestMantemOIdioma(t *testing.T) {
 		jars         jars
 		quer         string
 	}{
-		{"em português", "firefoxpkg_intl", jars{noFirefox + "browser/omni.ja": {"update.locale": "pt-BR"}}, firefox + "pt-BR"},
-		{"em inglês, num Mac em português", "firefoxpkg_intl", jars{noFirefox + "browser/omni.ja": {"update.locale": "en-US\n"}}, firefox + "en-US"},
-		{"no outro arquivo", "firefoxpkg_intl", jars{noFirefox + "browser/omni.ja": {"outro": "x"}, noFirefox + "omni.ja": {"update.locale": "de"}}, firefox + "de"},
-		{"só a lista de idiomas", "thunderbird_intl", jars{noThunderbird + "omni.ja": {"res/multilocale.txt": "pt-BR,en-US"}}, thunderbird + "pt-BR"},
-		{"o idioma de outro programa não conta", "thunderbird_intl", jars{noFirefox + "browser/omni.ja": {"update.locale": "pt-BR"}}, ""},
+		{"em português", "firefoxpkg_intl", jars{noFirefox + "omni.ja": {"res/multilocale.txt": "pt-BR,en-US"}}, firefox + "pt-BR"},
+		{"em inglês, num Mac em português", "firefoxpkg_intl", jars{noFirefox + "omni.ja": {"res/multilocale.txt": "en-US\n"}}, firefox + "en-US"},
+		{"idioma sem região", "thunderbird_intl", jars{noThunderbird + "omni.ja": {"res/multilocale.txt": "de,en-US"}}, thunderbird + "de"},
+		{"o idioma de outro programa não conta", "thunderbird_intl", jars{noFirefox + "omni.ja": {"res/multilocale.txt": "pt-BR"}}, ""},
 		{"sem o Firefox", "firefoxpkg_intl", nil, ""},
 		{"sem dizer o idioma", "firefoxpkg_intl", jars{noFirefox + "omni.ja": {"outro": "pt-BR"}}, ""},
-		{"arquivo mexido", "firefoxpkg_intl", jars{noFirefox + "browser/omni.ja": {"update.locale": "pt-BR'; touch /tmp/x; '"}}, ""},
-		{"outro rótulo", "googlechromepkg", jars{noFirefox + "browser/omni.ja": {"update.locale": "pt-BR"}}, ""},
+		{"arquivo mexido", "firefoxpkg_intl", jars{noFirefox + "omni.ja": {"res/multilocale.txt": "pt-BR'; touch /tmp/x; '"}}, ""},
+		{"outro rótulo", "googlechromepkg", jars{noFirefox + "omni.ja": {"res/multilocale.txt": "pt-BR"}}, ""},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			e, p, _ := montar(t)

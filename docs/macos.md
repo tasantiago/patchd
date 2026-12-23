@@ -383,8 +383,9 @@ conta de suporte assumida em lote, o FileVault ligado, conferido e com a chave t
 desinstalação. Também passaram a releitura do inventário, as perguntas ao parque, o comando e o terminal pelo painel, o pacote de
 scripts e a mensagem na tela; e o instalador baixado do painel, num servidor com CA própria, é conferido a cada mudança do código.
 
-Os [programas dos Macs](#programas-dos-macs) foram instalados um a um pelo Installomator, como o agente faz, num Mac do CI (Intel).
-Depois de cada um, o inventário foi lido de novo, e a regra tinha de reconhecer o programa na versão do fabricante.
+Os [programas dos Macs](#programas-dos-macs) foram instalados um a um pelo Installomator, como o agente faz, num Mac do CI (Intel), em
+inglês e em português. Depois de cada um, o inventário foi lido de novo, e a regra tinha de reconhecer o programa na versão do
+fabricante. O Firefox e o Thunderbird em português, atualizados com o Mac em inglês, continuaram em português.
 
 **Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas. No CI ela vem desligada:
 as recusas por falta do Acesso Total ao Disco não aparecem, e o macOS deixa uma biblioteca de fora entrar em qualquer programa, até
