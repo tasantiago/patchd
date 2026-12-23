@@ -53,7 +53,7 @@ resolver.
 | [conta de suporte na guarda](admin-local.md#nos-macs) | a TI não entra no Mac, nem liga o FileVault ou atualiza o macOS sem a pessoa |
 | conta de suporte que abra o disco | o FileVault e, no Apple Silicon, a atualização do macOS dependem da pessoa |
 | [FileVault com a chave na guarda](filevault.md) | quem levar o Mac lê o disco, ou uma senha esquecida leva os arquivos |
-| Acesso Total ao Disco para o agente | o macOS pode recusar a remoção de programas |
+| [Acesso Total ao Disco para o agente](#acesso-total-ao-disco) | o macOS pode recusar a troca e a remoção de programas |
 | proteções automáticas da Apple | as correções rápidas de segurança não entram sozinhas |
 | sair do outro MDM | dois cuidam do mesmo Mac, e um troca a chave do FileVault do outro |
 
@@ -69,8 +69,9 @@ Sem ela, a atualização do macOS, a conta de suporte, o FileVault, o isolamento
 funcionando: nada disso lê os arquivos das pessoas.
 
 **Pense antes de dar.** A permissão vale para tudo o que o agente roda. Com ela, um comando do Terminal remoto ou um pacote de scripts
-da TI também alcança as pastas que o macOS protege: Mail, Mensagens, Documentos. Se a instituição não quer isso, não a conceda: a
-remoção de um programa pode falhar, e o resto segue.
+da TI também alcança as pastas que o macOS protege: Mail, Mensagens, Documentos. Se a instituição não quer isso, não a conceda:
+atualizar ou remover um programa pode falhar, e o resto segue. O meio-termo é ligar o `patchd-agent` só em Privacidade e Segurança ›
+**Gerenciamento de Apps**; ele aparece nessa lista depois da primeira recusa.
 
 **A permissão continua depois de o agente se atualizar.** O macOS a guarda pela assinatura do programa, e o `patchd-release sign`
 assina o agente do Mac sempre com a mesma identidade. Ela sai da chave de release: não há conta de desenvolvedor na Apple, nem
