@@ -481,4 +481,4 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC18 | Incluir pelo painel um programa de Mac que não vem pronto: o que os Macs têm e o Installomator sabe instalar, com o rótulo, a versão do Homebrew e a parte dela que o Mac mostra já achados (docs/macos.md) | **feito** |
 | MAC19 | O Firefox e o Thunderbird atualizados no idioma que já está no Mac: os rótulos de antes traziam o inglês. O LibreOffice sai da lista pronta, porque o português dele se perde na troca (docs/macos.md) | **feito** |
 | MAC98 | Caça a bugs e testes que faltam no macOS, com o agente inteiro num Mac de verdade: o instalador do painel falhava com CA própria, o removedor protegia o serviço errado do agente, o recibo de um instalador contava como programa (docs/macos.md) | **feito** |
-| MAC99 | `RELATORIO-2026-12-23-macos.md` | |
+| MAC99 | `RELATORIO-2026-12-23-macos.md` | **feito** |
