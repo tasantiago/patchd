@@ -48,17 +48,6 @@ func (m *macDoFV) encomendada() (p jobs.MacUpdateParams, senha string) {
 	return p, senha
 }
 
-// guardaSenha põe na guarda, como a que vale, a senha da conta de suporte.
-func (m *macDoFV) guardaSenha(conta, pw string, pub []byte) {
-	m.t.Helper()
-	ctx := context.Background()
-	env, _ := adminpw.Seal(pub, maqWin, pw)
-	n, _, _ := m.st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: maqWin, Account: conta, Escrow: env, EscrowKeyID: machinebox.KeyID(pub), CreatedAt: time.Now(), CreatedBy: "x"})
-	if ok, err := m.st.SettleLocalAdmin(ctx, n, 0, store.BIOSActive, "", time.Now()); err != nil || !ok {
-		m.t.Fatal(ok, err)
-	}
-}
-
 // docs/macos.md: no Apple Silicon em que a conta de suporte abre o disco, quem pede pode deixar o Mac instalar e reiniciar sozinho.
 // A senha vai fechada para aquele Mac; sem a conta, nada muda: é a vez da pessoa.
 func TestAppleSiliconSozinho(t *testing.T) {
@@ -97,7 +86,7 @@ func TestAppleSiliconSozinho(t *testing.T) {
 	umMac, sozinho := "/painel/maquinas/"+maqWin+"/macos/atualizar", url.Values{"sozinho": {"1"}}
 
 	m, senha := novo(t)
-	m.guardaSenha("suporte", senha, m.guardaPub)
+	m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
 	m.contata(caps...)
 	if b := cartao(m); !strings.Contains(b, "o patchd autoriza com a conta suporte.") || !strings.Contains(b, "Também pode autorizar, na janela do próprio macOS: ana.souza.") || !strings.Contains(b, `name="sozinho"`) {
 		t.Errorf("o cartão: %s", b[:min(len(b), 900)])
@@ -127,30 +116,30 @@ func TestAppleSiliconSozinho(t *testing.T) {
 	outraPub, _ := machinebox.Public(outra)
 	for nome, muda := range map[string]func(m *macDoFV, senha string) []string{
 		"o agente anterior": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("suporte", senha, m.guardaPub)
+			m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
 			return caps[:1]
 		},
 		"a conta não abre o disco": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("suporte", senha, m.guardaPub)
+			m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
 			m.estado.Owners = []string{"ana.souza"}
 			return caps
 		},
 		"a senha não está na guarda": func(*macDoFV, string) []string { return caps },
 		"a senha é de outra chave de guarda": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("suporte", senha, outraPub)
+			m.guardaSenha("suporte", senha, store.BIOSActive, outraPub)
 			return caps
 		},
 		"a senha é de outra conta": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("ti", senha, m.guardaPub)
+			m.guardaSenha("ti", senha, store.BIOSActive, m.guardaPub)
 			return caps
 		},
 		"nenhuma conta escolhida": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("suporte", senha, m.guardaPub)
+			m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
 			m.par[api.LocalAdminMacKey] = ""
 			return caps
 		},
 		"é um Intel": func(m *macDoFV, senha string) []string {
-			m.guardaSenha("suporte", senha, m.guardaPub)
+			m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
 			m.estado.AppleSilicon = &nao
 			return caps
 		},
