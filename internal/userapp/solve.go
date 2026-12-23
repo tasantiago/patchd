@@ -606,7 +606,7 @@ func (a *App) runSolve(ctx context.Context, ask solveAsk, resp localapi.Response
 
 // gather lê tudo ao mesmo tempo, só o que o problema pede.
 func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) solve.Evidence {
-	e := solve.Evidence{Now: a.now(), Loc: a.loc(), OS: runtime.GOOS}
+	e := solve.Evidence{Now: a.now(), Loc: a.loc(), OS: cmp.Or(a.system, runtime.GOOS)}
 	if ask.Symptom == solve.File {
 		e.FileWords = ask.Typed
 	}

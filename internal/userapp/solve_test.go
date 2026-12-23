@@ -331,7 +331,19 @@ func TestResolverAOutraTela(t *testing.T) {
 // O que um atalho sem querer ligou: a pessoa vê, desliga com um clique, e a Central confere de novo. Só vale o que saiu
 // da conferência.
 func TestResolverOTecladoEATela(t *testing.T) {
+	for _, sistema := range []string{"windows", "linux", "darwin"} {
+		t.Run(sistema, func(t *testing.T) { oTecladoEATela(t, sistema) })
+	}
+	for _, w := range []string{ease.SlowKeys, ease.Sticky, ease.MouseKeys, ease.Swapped, ease.Magnifier, ease.Reader, ease.Contrast} {
+		if actLabel("desligar:"+w) == "" || easeOff[w].done == "" {
+			t.Errorf("%s: sem botão", w)
+		}
+	}
+}
+
+func oTecladoEATela(t *testing.T, sistema string) {
 	_, a := novoComputador(t)
+	a.system = sistema
 	br := ease.Layout{ID: "f0110416", Name: "Português (Brasil ABNT2)", Ours: true}
 	eua := ease.Layout{ID: "04090409", Name: "Inglês (Estados Unidos)"}
 	agora := ease.State{Read: true, On: []string{ease.SlowKeys, ease.Magnifier}, Layout: &eua, Others: []ease.Layout{br}, CanOff: []string{ease.SlowKeys}, CanUse: true, Pages: []string{ease.Magnifier, ease.OnScreen}}
@@ -357,9 +369,13 @@ func TestResolverOTecladoEATela(t *testing.T) {
 	}
 	manda(t, a, "resolver", url.Values{"problema": {solve.Keyboard}})
 	pg := resultado(t, a)
-	quer(t, "o teclado", pg, "As teclas de filtragem estão ligadas", ">Desligar as teclas de filtragem<", "O teclado está em Inglês (Estados Unidos)", ">Trocar o teclado<", ">Abrir o teclado virtual<", `id="res-tecla"`)
+	quer(t, "o teclado", pg, "As teclas de filtragem estão ligadas", ">Desligar as teclas de filtragem<", "O teclado está em Inglês (Estados Unidos)", ">Abrir o teclado virtual<", `id="res-tecla"`)
 	if strings.Contains(pg, "name=\"res-tecla") || strings.Contains(pg, "Lupa") {
 		t.Error("a caixa de experimentar não envia nada, e a Lupa é do outro problema")
+	}
+	troca := strings.Contains(pg, ">Trocar o teclado<")
+	if troca != (sistema != "darwin") { // o Mac daqui costuma vir com o americano
+		t.Errorf("trocar o teclado: %v", troca)
 	}
 	for _, x := range []string{"desligar:lupa", "configurar:calc.exe", "arranjo:deadbeef", "desvirar:DISPLAY1"} { // não saíram desta conferência
 		manda(t, a, "resolver-agir", url.Values{"acao": {x}})
@@ -368,8 +384,13 @@ func TestResolverOTecladoEATela(t *testing.T) {
 	if pg := resultado(t, a); !strings.Contains(pg, "As teclas de filtragem foram desligadas. Conferi de novo:") || strings.Contains(pg, "estão ligadas") {
 		t.Error("desligada")
 	}
+	certo := []string{"desliga filtragem", "arranjo f0110416", "abre teclado-virtual", "desvira DISPLAY1", "desvira DISPLAY1"}
 	manda(t, a, "resolver-agir", url.Values{"acao": {"arranjo:f0110416"}})
-	quer(t, "trocado", resultado(t, a), "O teclado foi trocado. Experimente na caixa abaixo.", "O teclado está em Português (Brasil ABNT2)", "Então troque para Inglês (Estados Unidos).")
+	if troca {
+		quer(t, "trocado", resultado(t, a), "O teclado foi trocado. Experimente na caixa abaixo.", "O teclado está em Português (Brasil ABNT2)", "Então troque para Inglês (Estados Unidos).")
+	} else {
+		certo = slices.Delete(certo, 1, 2)
+	}
 	manda(t, a, "resolver-agir", url.Values{"acao": {"configurar:teclado-virtual"}})
 	quer(t, "teclado virtual", resultado(t, a), "O teclado virtual abriu.")
 	manda(t, a, "resolver", url.Values{"problema": {solve.Looks}})
@@ -386,13 +407,8 @@ func TestResolverOTecladoEATela(t *testing.T) {
 	if pg := resultado(t, a); !strings.Contains(pg, "A tela foi desvirada. Conferi de novo:") || strings.Contains(pg, "cabeça para baixo") {
 		t.Error("desvirada")
 	}
-	if !slices.Equal(fez, []string{"desliga filtragem", "arranjo f0110416", "abre teclado-virtual", "desvira DISPLAY1", "desvira DISPLAY1"}) {
+	if !slices.Equal(fez, certo) {
 		t.Errorf("%q", fez)
-	}
-	for _, w := range []string{ease.SlowKeys, ease.Sticky, ease.MouseKeys, ease.Swapped, ease.Magnifier, ease.Reader, ease.Contrast} {
-		if actLabel("desligar:"+w) == "" || easeOff[w].done == "" {
-			t.Errorf("%s: sem botão", w)
-		}
 	}
 }
 

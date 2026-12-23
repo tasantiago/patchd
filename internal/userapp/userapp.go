@@ -77,6 +77,7 @@ type App struct {
 	// Memory é a pasta em que a Central guarda o que precisa para funcionar sem o servidor (offline.go). Vazio: não guarda.
 	Memory     string
 	revealFile func(path string) // nil: RevealFile; os testes trocam
+	system     string            // vazio: o deste computador; os testes trocam
 
 	mu          sync.Mutex
 	flash       *flash
