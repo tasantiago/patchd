@@ -312,7 +312,10 @@ Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026)
 
 O agente inteiro, instalado como serviço e contra um servidor de verdade, também rodou num Mac do CI (Intel): as correções rápidas, a
 conta de suporte assumida em lote, o FileVault ligado, conferido e com a chave trocada, um programa removido, o diagnóstico e a
-desinstalação. **Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas. No CI ela vem desligada:
+desinstalação. Também passaram a releitura do inventário, as perguntas ao parque, o comando e o terminal pelo painel, o pacote de
+scripts e a mensagem na tela; e o instalador baixado do painel, num servidor com CA própria, é conferido a cada mudança do código.
+
+**Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas. No CI ela vem desligada:
 as recusas por falta do Acesso Total ao Disco não aparecem, e o macOS deixa uma biblioteca de fora entrar em qualquer programa, até
 nos dele.
 
