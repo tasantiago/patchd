@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"debug/macho"
 	"encoding/asn1"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,12 +233,26 @@ func TestAMesmaIdentidadeSempre(t *testing.T) {
 	}
 }
 
+// O requisito compilado, como o macOS o lê: o codesign de um Mac de verdade mostrou estes bytes como o texto do Requirement.
+func TestRequisito(t *testing.T) {
+	quer := "fade0c01" + "00000058" + "00000001" + "00000003" + "00000014" + // um requisito, o que identifica o programa
+		"fade0c00" + "00000044" + "00000001" + "00000006" + // uma expressão: E
+		"00000002" + "0000000c" + hex.EncodeToString([]byte("patchd-agent")) + // o identificador
+		"00000004" + "00000000" + "00000014" + "5e0ab93082e0a2b2b0a287a4982ef322282fb0ad" // o certificado de quem assinou
+	if got := hex.EncodeToString(quem(t).requirements("patchd-agent")); got != quer {
+		t.Errorf("%s\n%s", got, quer)
+	}
+}
+
 func TestNaoAssina(t *testing.T) {
 	i := quem(t)
 	bom := executavel(cpuARM64, 5000, true)
 	muda := func(f func(b []byte) []byte) []byte { return f(slices.Clone(bom)) }
 	cheio := executavel(cpuARM64, 5000, false)
 	copy(cheio[headerSize+le.Uint32(cheio[20:]):], "algo aqui")
+	// O programa começa logo depois dos comandos, e com zeros: parece espaço livre, e não é.
+	colado := executavel(cpuARM64, 5000, false)
+	le.PutUint32(colado[headerSize+segmentSize+sectionSize+48:], headerSize+le.Uint32(colado[20:]))
 	for nome, c := range map[string]struct {
 		exe  []byte
 		quer string
@@ -250,6 +265,7 @@ func TestNaoAssina(t *testing.T) {
 		"com algo no fim":        {append(slices.Clone(bom), 0), "no fim do executável"},
 		"sem assinatura e sobra": {append(executavel(cpuARM64, 5000, false), 0), "depois do fim"},
 		"sem espaço":             {cheio, "não há espaço"},
+		"o programa vem colado":  {colado, "não há espaço"},
 		"comando sem tamanho":    {muda(func(b []byte) []byte { le.PutUint32(b[36:], 0); return b }), "tamanho inválido"},
 		"comando que passa":      {muda(func(b []byte) []byte { le.PutUint32(b[36:], 1<<30); return b }), "tamanho inválido"},
 		"sem o __TEXT":           {muda(func(b []byte) []byte { b[42] = 'X'; return b }), "sem as partes"},
