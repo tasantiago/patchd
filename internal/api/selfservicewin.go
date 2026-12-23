@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/selfservice"
+	"github.com/tasantiago/patchd/internal/wuerr"
 )
 
 // Atualizações do Windows pela Central de software: o usuário instala, quando quiser, o que
@@ -68,6 +70,12 @@ func (a *api) selfServiceWindows(ctx context.Context, id string) (*selfservice.W
 		}
 	}
 	if len(kbs) == 0 {
+		if plan.State.Problem == "" {
+			plan.State.Problem = winUnanswered(rep)
+		}
+		if plan.State.Problem == "" && plan.State.Waiting == 0 {
+			plan.State.Others = winOthers(rep, c.Rows)
+		}
 		return plan, nil
 	}
 	plan.State.Problem = "" // a fonte da política falhou, mas a Microsoft (ou o cache) entrega
@@ -90,6 +98,37 @@ func (a *api) selfServiceWindows(ctx context.Context, id string) (*selfservice.W
 		plan.State.Updates = append(plan.State.Updates, u)
 	}
 	return plan, nil
+}
+
+// winUnanswered: por que não se sabe se falta algo ("": alguma busca respondeu, a da política ou a direta na
+// Microsoft). O catálogo offline não basta: só traz as de segurança. Sem isto, a Central diria "em dia" quando a
+// busca falha e nenhuma CVE está pendente.
+func winUnanswered(rep protocol.PatchScanReport) string {
+	if slices.ContainsFunc(rep.Scans, func(s protocol.ScanResult) bool { return s.Source == "wua-microsoft" && s.Missing != nil }) {
+		return ""
+	}
+	if p := jobs.PolicySourceProblem(rep); p != "" {
+		return wuerr.Annotate(p)
+	}
+	return ""
+}
+
+// winOthers conta o que as buscas mostram pendente e nenhuma CVE do catálogo explica (o .NET, a versão nova do
+// Windows): quem cuida é a TI. As definições do antivírus, que entram sozinhas, e os drivers não contam.
+func winOthers(rep protocol.PatchScanReport, rows []winKBRow) int {
+	ids := map[string]bool{}
+	for _, sc := range rep.Scans {
+		if !strings.HasPrefix(sc.Source, "wua-") {
+			continue
+		}
+		for _, m := range sc.Missing {
+			if m.Type != "driver" && m.Classification != "definition" && m.Classification != "driver" &&
+				!slices.ContainsFunc(rows, func(r winKBRow) bool { return slices.Contains(m.KBs, r.KB) }) {
+				ids[cmp.Or(m.ID, m.Title)] = true
+			}
+		}
+	}
+	return len(ids)
 }
 
 // selfServiceWinJob escolhe o job da Central e os KBs dele, entre os aprovados em Patch que

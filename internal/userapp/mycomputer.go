@@ -37,6 +37,7 @@ type minePage struct {
 // changesPage: "O que mudou neste computador", por dia.
 type changesPage struct {
 	Back, Error string
+	Since       string // o dia, quando a TI não tem registro dos 30 inteiros
 	Days        []changesDay
 	More        int
 }
@@ -68,6 +69,9 @@ func (a *App) changesPage(ctx context.Context) *changesPage {
 		return p
 	}
 	p.More = r.Changes.More
+	if s := r.Changes.Since; s != nil {
+		p.Since = s.In(a.loc()).Format("02/01/2006")
+	}
 	today := a.now().In(a.loc())
 	for _, c := range r.Changes.Changes {
 		at := c.At.In(a.loc())
@@ -202,10 +206,10 @@ func (a *App) WatchComputer(ctx context.Context, first, every time.Duration, out
 }
 
 const mineTmpl = `{{define "computador"}}{{with .Mine}}{{with .Changes}}<section class="mudancas"><p class="volta"><a href="{{.Back}}">‹ Meu computador</a></p><h1>O que mudou neste computador</h1>
-{{if .Error}}<p class="aviso atencao" role="status">{{.Error}}</p>{{else if .Days}}<p class="nota">Nos últimos 30 dias, do mais novo para o mais antigo.</p>
+{{if .Error}}<p class="aviso atencao" role="status">{{.Error}}</p>{{else if .Days}}<p class="nota">{{if .Since}}Desde {{.Since}}, até onde o registro alcança, do mais novo para o mais antigo.{{else}}Nos últimos 30 dias, do mais novo para o mais antigo.{{end}}</p>
 {{range .Days}}<h2>{{.Label}}</h2><ul class="lista">{{range .Rows}}<li><div><strong>{{.Title}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .By}}<span class="ver">{{.By}}</span>{{end}}</div><span class="hora">{{.When}}</span></li>{{end}}</ul>{{end}}
 {{if .More}}<p class="nota">E mais {{.More}}, mais antigas.</p>{{end}}<p class="nota">Sem dizer por quem: o programa se atualizou sozinho, ou não foi pelo patchd. A hora é a de quando o computador contou.</p>
-{{else}}<p class="aviso sucesso" role="status">Nada mudou neste computador nos últimos 30 dias.</p>{{end}}</section>
+{{else}}<p class="aviso sucesso" role="status">Nada mudou neste computador {{if .Since}}desde {{.Since}}, até onde o registro alcança{{else}}nos últimos 30 dias{{end}}.</p>{{end}}</section>
 {{else}}<section><h1>Meu computador</h1>
 <p class="aviso {{.Class}}" role="status">{{.Head}}</p>
 {{if .Todo}}<ul class="lista">{{range .Todo}}<li><div><strong>{{.Title}}</strong><span class="det">{{.Do}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{else if eq .Class "atencao"}}<span class="selo atencao">precisa de você</span>{{end}}</li>{{end}}</ul>{{end}}

@@ -187,7 +187,7 @@ func (j *judge) site() (fine string, try []string) {
 		j.add(Unknown, "Não dá para conferir "+name+" daqui", "Volte e escreva o endereço dele, copiado da barra do navegador.")
 		return "", nil
 	}
-	if p.Hidden && (r.Step == uptime.StepName || r.Step == uptime.StepConnect) {
+	if p.Hidden && (r.Step == uptime.StepName || r.Step == uptime.StepConnect || r.Step == uptime.StepBlocked) {
 		return j.cannotTell(name) // o caminho direto não é o do navegador
 	}
 	upForIT := p.State == protocol.SystemUp || p.State == protocol.SystemSlow
@@ -205,6 +205,8 @@ func (j *judge) site() (fine string, try []string) {
 			return j.cannotTell(name)
 		}
 		j.add(Bad, "A saída para a internet não respondeu", "Nenhum site de fora vai abrir, e não é só no seu computador. Avise a equipe de TI.")
+	case uptime.StepBlocked:
+		j.add(Bad, "Este computador não deixou a conexão com "+name+" sair", "Quem barra é o firewall ou o antivírus daqui, e só a equipe de TI muda. No chamado, diga o endereço e para que você precisa dele.")
 	case uptime.StepConnect:
 		if upForIT {
 			j.add(Bad, name+" está no ar para a TI, mas não responde a este computador", j.away("O problema está entre este computador e o sistema.")).Fix = jobs.QuickFixDNS

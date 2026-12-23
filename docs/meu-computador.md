@@ -42,6 +42,9 @@ ganha o link para cá.
 diagnósticos e as anotações da equipe. São assunto da TI, e às vezes de uma apuração em andamento. O que a TI escreveu no
 resultado de uma tarefa também não vai.
 
+Os programas que **outra pessoa** instalou só para ela, no mesmo computador, também não aparecem. E o computador que a TI
+acompanha há menos de 30 dias diz desde quando: *Nada mudou neste computador desde 09/12/2026, até onde o registro alcança*.
+
 Quem monta a lista é o servidor, com o que já guarda na [linha do tempo](linha-do-tempo.md); nada novo é lido do computador.
 
 ## O ícone também avisa (opcional)

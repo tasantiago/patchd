@@ -48,6 +48,17 @@ func TestAtualizacoesDoWindowsNaCentral(t *testing.T) {
 	if b := get(a, a.base()).Body.String(); !strings.Contains(b, "O Windows está em dia (busca de 17/10") {
 		t.Error("em dia")
 	}
+	// A busca mostra outras, que a TI não aprova por aqui, ou falhou: não é "em dia".
+	for others, want := range map[int]string{1: "Há uma atualização do Windows pendente, e quem cuida dela é a equipe de TI.", 4: "Há 4 atualizações do Windows pendentes, e quem cuida delas é a equipe de TI."} {
+		c.loja.Catalog.Windows = &protocol.SelfServiceWindowsState{Others: others, ScanAt: &scan}
+		if b := get(a, a.base()).Body.String(); !strings.Contains(b, want) || strings.Contains(b, "O Windows está em dia") {
+			t.Errorf("outras: %d", others)
+		}
+	}
+	c.loja.Catalog.Windows = &protocol.SelfServiceWindowsState{Problem: "0x80244007", ScanAt: &scan}
+	if b := get(a, a.base()).Body.String(); !strings.Contains(b, "A última busca de atualizações deste computador falhou") || strings.Contains(b, "O Windows está em dia") {
+		t.Error("a busca falhou")
+	}
 	// Sem a seção (servidor anterior ou desligado): nada do Windows.
 	c.loja.Catalog.Windows = nil
 	if b := get(a, a.base()).Body.String(); strings.Contains(b, "<h2>Windows</h2>") {

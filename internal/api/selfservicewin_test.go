@@ -240,3 +240,50 @@ func TestCentralInstalaPelaMicrosoftQuandoOWSUSNaoOferece(t *testing.T) {
 		t.Fatalf("job: %+v %v", p, err)
 	}
 }
+
+// "O Windows está em dia" só quando uma busca completa respondeu e não falta nada: com ela falhando, ou com
+// atualização pendente que nenhuma CVE explica, a Central diz o que há.
+func TestCentralNaoDizEmDiaSemSaber(t *testing.T) {
+	ctx := context.Background()
+	src := &complianceFalso{}
+	m, _ := thirdparty.Default()
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv), api.WithCompliance(src), api.WithThirdPartyManifest(thirdparty.NewLive(m)))
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	maq := registra(t, h, tok)
+	id, agora := maq.MachineID, time.Now().UTC()
+	_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "w", OS: protocol.OSInfo{ID: "windows", Name: "Windows 11 Pro", Arch: "amd64"}})
+	src.fleet = protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: id, State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora}}}
+	src.itens = map[string][]protocol.PendingItem{id: {}}
+	falta := func(l ...protocol.MissingUpdate) []protocol.MissingUpdate {
+		return append([]protocol.MissingUpdate{}, l...)
+	}
+	net := protocol.MissingUpdate{ID: "net", Title: ".NET", Classification: "update", Type: "software"}
+	so := []protocol.MissingUpdate{{ID: "def", Title: "Definições", Classification: "definition", Type: "software"}, {ID: "drv", Title: "Vídeo", Type: "driver"}}
+	for _, c := range []struct {
+		nome    string
+		buscas  []protocol.ScanResult
+		others  int
+		problem string
+	}{
+		{"em dia", []protocol.ScanResult{{Source: "wua-default", Missing: falta()}}, 0, ""},
+		{"só o que entra sozinho", []protocol.ScanResult{{Source: "wua-default", Missing: falta(so...)}}, 0, ""},
+		{"a busca falhou", []protocol.ScanResult{{Source: "wua-default", Error: "0x80244007"}, {Source: "wua-offline", Missing: falta()}}, 0, "0x80244007"},
+		{"a direta na Microsoft respondeu", []protocol.ScanResult{{Source: "wua-default", Error: "0x80244007"}, {Source: "wua-microsoft", Missing: falta()}}, 0, ""},
+		{"falta o .NET, nas duas fontes", []protocol.ScanResult{{Source: "wua-default", Missing: falta(net)}, {Source: "wua-microsoft", Missing: falta(net, so[1])}}, 1, ""},
+	} {
+		if err := st.SaveScan(ctx, id, protocol.PatchScanReport{SchemaVersion: protocol.PatchSchemaVersion, ScannedAt: agora, Scans: c.buscas}); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(protocol.SelfServiceUser{Account: `EXEMPLO\ana`, Groups: []string{}})
+		r := envia(h, "POST", protocol.SelfServiceCatalogPath, maq.Credential, body)
+		var loja protocol.SelfServiceCatalog
+		if r.Code != http.StatusOK || json.Unmarshal(r.Body.Bytes(), &loja) != nil || loja.Windows == nil {
+			t.Fatalf("%s: %d %s", c.nome, r.Code, r.Body)
+		}
+		if w := loja.Windows; w.Others != c.others || w.Waiting != 0 || len(w.Updates) != 0 || (w.Problem == "") != (c.problem == "") || !strings.Contains(w.Problem, c.problem) {
+			t.Errorf("%s: %+v", c.nome, w)
+		}
+	}
+}

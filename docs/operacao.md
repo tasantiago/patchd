@@ -2721,8 +2721,11 @@ mostra pendentes — o mesmo plano do botão "Instalar" da aba Pendências da m�
   botão: sem CVE aprovada em Patch, ou aprovados que nenhuma fonte disponível entrega (o WSUS não
   oferece e a fonte reserva está desligada). Antes, o KB que só o catálogo offline mostrava não
   contava, e a Central dizia "em dia" com o computador pendente no Shield. "Em dia" só quando
-  nenhuma busca mostra KB pendente. Busca com falha na política e sem a Microsoft: só a TI
-  instala, até a próxima busca boa.
+  uma busca completa respondeu (a da política ou a direta na Microsoft) e nenhuma mostra
+  atualização pendente. As que não corrigem CVE nenhuma (o .NET, a versão nova do Windows)
+  aparecem como "quem cuida delas é a equipe de TI"; as definições do antivírus e os drivers não
+  contam. Busca com falha na política e sem a Microsoft: a Central diz que a busca falhou, e só a
+  TI instala, até a próxima busca boa.
 - **Patch Tuesday:** a avaliação do patchd vê o mês novo assim que o catálogo da Microsoft
   muda, mas a Central oferece o que a **busca da máquina** mostra. O agente refaz a busca assim
   que recebe o catálogo offline novo do servidor, sem esperar as 24 h da busca anterior (agente

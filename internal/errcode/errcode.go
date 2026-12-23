@@ -172,32 +172,31 @@ func Lookup(text string) []Entry {
 	for _, w := range nameWord.FindAllString(strings.ToUpper(text), -1) {
 		add(d.byName[w]...)
 	}
-	rest := text
+	rest := []byte(text) // o que já foi lido vira espaço, para não contar de novo como outro número
+	blank := func(m []int) { copy(rest[m[0]:m[1]], strings.Repeat(" ", m[1]-m[0])) }
 	for _, m := range hexWord.FindAllStringSubmatchIndex(text, -1) {
 		if v, err := strconv.ParseUint(text[m[2]:m[3]], 16, 32); err == nil {
 			add(d.hex(uint32(v), hint)...)
 		}
-		rest = blank(rest, m[0], m[1])
+		blank(m)
 	}
-	for _, m := range bareHex.FindAllStringIndex(rest, -1) {
-		w := rest[m[0]:m[1]]
+	for _, m := range bareHex.FindAllIndex(rest, -1) {
+		w := string(rest[m[0]:m[1]])
 		if !strings.ContainsAny(strings.ToLower(w), "abcdef") && w[0] != '0' && (w[0] != '8' || w[1] != '0') {
 			continue // oito algarismos quaisquer: um telefone, uma data
 		}
 		if v, err := strconv.ParseUint(w, 16, 32); err == nil {
 			add(d.hex(uint32(v), hint)...)
 		}
-		rest = blank(rest, m[0], m[1])
+		blank(m)
 	}
-	for _, w := range decimal.FindAllString(rest, -1) {
+	for _, w := range decimal.FindAllString(string(rest), -1) {
 		if v, err := strconv.ParseInt(w, 10, 64); err == nil {
 			add(d.decimal(v, hint)...)
 		}
 	}
 	return out
 }
-
-func blank(s string, from, to int) string { return s[:from] + strings.Repeat(" ", to-from) + s[to:] }
 
 // pick procura o número nas seções, as que o texto sugere na frente.
 func (d *dictionary) pick(v uint32, hint map[string]bool, sections ...string) (out []Entry) {

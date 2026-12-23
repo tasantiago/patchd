@@ -103,9 +103,14 @@ func (p *Postgres) SetSoftwareException(ctx context.Context, ruleID int64, machi
 	return t.RowsAffected() > 0, err
 }
 
+// closedSession: o programa instalado só para uma conta sai do inventário com a sessão dela fechada, e volta quando
+// ela entra. Enquanto a conta não aparece no inventário da máquina, o achado dela fica, até isto depois da última
+// vez: sem isso, ele seria novidade, com aviso, toda manhã.
+const closedSession = 30 * 24 * time.Hour
+
 // SaveSoftwareFindings troca os achados da máquina (ou, com machineID vazio, os do parque todo)
-// pelos da lista: quem continua mantém a data em que apareceu; quem saiu, some. A regra que foi
-// tirada no meio é ignorada. Devolve quantos são novos.
+// pelos da lista: quem continua mantém a data em que apareceu; quem saiu, some (menos o de uma conta
+// com a sessão fechada: closedSession). A regra que foi tirada no meio é ignorada. Devolve quantos são novos.
 func (p *Postgres) SaveSoftwareFindings(ctx context.Context, machineID string, list []SoftwareFinding, at time.Time) (added int, err error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -140,7 +145,12 @@ func (p *Postgres) SaveSoftwareFindings(ctx context.Context, machineID string, l
 			return 0, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM software_findings WHERE ($1 = '' OR machine_id = $1) AND last_seen < $2`, machineID, at); err != nil {
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM software_findings f WHERE ($1 = '' OR f.machine_id = $1) AND f.last_seen < $2
+			AND NOT (f.scope = 'user' AND f.user_name <> '' AND f.last_seen > $3 AND NOT EXISTS (
+				SELECT 1 FROM machines m JOIN inventory_reports i ON i.id = m.current_inventory_id
+				CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array' THEN i.report->'software' ELSE '[]'::jsonb END) s
+				WHERE m.id = f.machine_id AND s->>'user' = f.user_name))`, machineID, at, at.Add(-closedSession)); err != nil {
 		return 0, err
 	}
 	return added, tx.Commit(ctx)
@@ -260,7 +270,13 @@ func (m *Memory) SaveSoftwareFindings(_ context.Context, machineID string, list 
 		added++
 	}
 	m.soft.findings = slices.DeleteFunc(m.soft.findings, func(f SoftwareFinding) bool {
-		return (machineID == "" || f.MachineID == machineID) && f.LastSeen.Before(at)
+		if machineID != "" && f.MachineID != machineID || !f.LastSeen.Before(at) {
+			return false
+		}
+		inv := m.machines[f.MachineID].inventory
+		closed := f.Software.Scope == "user" && f.Software.User != "" && f.LastSeen.After(at.Add(-closedSession)) &&
+			(inv == nil || !slices.ContainsFunc(inv.Software, func(s protocol.Software) bool { return s.User == f.Software.User }))
+		return !closed
 	})
 	return added, nil
 }

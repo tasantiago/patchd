@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -117,7 +118,81 @@ func testarNaoAutorizados(t *testing.T, st contratoNaoAutorizados) {
 	}
 }
 
+// O programa que a pessoa instalou só para ela some do inventário quando ela sai da sessão: o achado fica (e não é
+// novidade quando ela volta), até a conta reaparecer sem ele ou passar tempo demais.
+func testarNaoAutorizadoDaConta(t *testing.T, st contratoNaoAutorizados) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	const ana, bia = "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"
+	regra, err := st.AddSoftwareRule(ctx, SoftwareRule{Rule: softpolicy.Rule{Name: "Remoto"}, CreatedBy: "ana", CreatedAt: agora})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog := func(nome, dono string) protocol.Software {
+		s := protocol.Software{Name: nome, Version: "1", Scope: "machine", Source: "hklm:" + nome}
+		if dono != "" {
+			s.Scope, s.User, s.Source = "user", dono, "hku:"+dono+nome
+		}
+		return s
+	}
+	// chega: o inventário novo da máquina e o que dele está na lista. novos é o que vira aviso.
+	chega := func(m string, at time.Time, novos int, sw ...protocol.Software) {
+		t.Helper()
+		if _, err := st.SaveInventory(ctx, m, protocol.InventoryReport{SchemaVersion: 1, Hash: at.String(), OS: protocol.OSInfo{Family: "windows"}, Software: sw}); err != nil {
+			t.Fatal(err)
+		}
+		var l []SoftwareFinding
+		for _, s := range sw {
+			if s.Name == "Remoto" {
+				l = append(l, SoftwareFinding{MachineID: m, RuleID: regra, Software: s})
+			}
+		}
+		if n, err := st.SaveSoftwareFindings(ctx, m, l, at); err != nil || n != novos {
+			t.Fatalf("novos: %d (era %d) %v", n, novos, err)
+		}
+	}
+	tem := func(m string, quer ...string) {
+		t.Helper()
+		l, err := st.SoftwareFindings(ctx, SoftwareFindingFilter{MachineID: m})
+		donos := []string{}
+		for _, f := range l {
+			donos = append(donos, f.Software.User)
+		}
+		slices.Sort(donos)
+		if err != nil || !slices.Equal(donos, quer) {
+			t.Fatalf("achados de %v, era %v (%v)", donos, quer, err)
+		}
+	}
+	dia := func(n int) time.Time { return agora.AddDate(0, 0, n) }
+	chega("conta-a", dia(0), 2, prog("Editor", ""), prog("Remoto", ana), prog("Remoto", ""))
+	chega("conta-b", dia(0), 1, prog("Remoto", ana))
+	chega("conta-a", dia(1), 0, prog("Editor", "")) // a sessão fechou; o do computador saiu mesmo
+	tem("conta-a", ana)
+	chega("conta-a", dia(2), 0, prog("Editor", ""), prog("Remoto", ana)) // voltou: não é novidade
+	chega("conta-a", dia(3), 1, prog("Remoto", bia))                     // outra pessoa entrou, com o dela
+	tem("conta-a", ana, bia)
+	if _, err := st.SaveSoftwareFindings(ctx, "", []SoftwareFinding{{MachineID: "conta-a", RuleID: regra, Software: prog("Remoto", bia)}}, dia(4)); err != nil {
+		t.Fatal(err)
+	}
+	tem("conta-a", ana, bia)                        // a comparação do parque também espera, e não troca uma máquina pela outra
+	tem("conta-b")                                  // esta tem a conta aberta no inventário atual, e a lista diz que o programa saiu
+	chega("conta-a", dia(5), 0, prog("Notas", ana)) // a Ana entrou, sem ele
+	tem("conta-a", bia)
+	chega("conta-a", dia(40), 0, prog("Editor", "")) // a Bia não volta há mais de 30 dias
+	tem("conta-a")
+}
+
 func TestNaoAutorizadosMemoria(t *testing.T) { testarNaoAutorizados(t, NewMemory()) }
+
+func TestNaoAutorizadoDaContaMemoria(t *testing.T) { testarNaoAutorizadoDaConta(t, NewMemory()) }
+
+func TestNaoAutorizadoDaContaPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarNaoAutorizadoDaConta(t, NewPostgres(pool))
+}
 
 func TestNaoAutorizadosPostgres(t *testing.T) {
 	pool := bancoDeTeste(t)

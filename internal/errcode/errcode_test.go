@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -237,4 +238,33 @@ func TestMensagemDoWindowsArrumada(t *testing.T) {
 			t.Errorf("%q: %q, quero %q", cru, g, quer)
 		}
 	}
+}
+
+// O texto vem colado de qualquer tela, e o resultado das tarefas, de qualquer programa: nunca quebra, e o código que
+// uma página oferece explicar tem explicação.
+func FuzzTextoColado(f *testing.F) {
+	for _, s := range []string{"", "0x80070005", "erro 1603 ao instalar", "ERR_NAME_NOT_RESOLVED", "código -2147024891 (0x80070005)", "exit status 3221225477", "0X8007 0005 80070005 é ação\x00", "0x1", "evento 7 no disco", "18446744073709551616 0xfffffffff"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		l := Lookup(text)
+		if len(l) > maxFound {
+			t.Fatalf("%d achados", len(l))
+		}
+		vistos := map[string]bool{}
+		for _, e := range l {
+			if k := e.Where + "|" + e.Code; e.Code == "" || e.Where == "" || e.Means == "" || e.Do == "" || vistos[k] {
+				t.Fatalf("%+v", e)
+			} else {
+				vistos[k] = true
+			}
+		}
+		if c := In(text); c != "" && !slices.ContainsFunc(Lookup(c), func(e Entry) bool { return e.Known && e.Code == c }) {
+			t.Fatalf("o link leva a nada: %q", c)
+		}
+		if s := tidy(text); s != tidy(s) && !strings.HasPrefix(s, "{") {
+			t.Fatalf("arrumar de novo muda: %q", s)
+		}
+		_ = System(uint32(len(text)))
+	})
 }
