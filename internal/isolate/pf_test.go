@@ -140,6 +140,9 @@ func TestPf(t *testing.T) {
 	if err := fw.Remove(ctx, append(undo, append(mais, "regra de outro sistema")...)); err != nil || fw.Active(ctx) || f.regras != "" || !slices.Equal(f.fichas, []string{"de-outro-programa"}) {
 		t.Errorf("soltar: %v; ficaram as fichas %q", err, f.fichas)
 	}
+	if slices.ContainsFunc(f.comandos, func(c string) bool { return strings.HasPrefix(c, "-X ") && !strings.HasPrefix(c, "-X 100") }) {
+		t.Errorf("devolveu o que não é uma ficha: %q", f.comandos)
+	}
 	f.trocadas = true
 	if why := fw.Refusal(); !strings.Contains(why, "foram trocadas") {
 		t.Errorf("o trecho não seria lido, e o agente aceitou: %q", why)
@@ -227,13 +230,21 @@ func TestIsolarUmMac(t *testing.T) {
 	if !i.Able() {
 		t.Fatal("o Mac não anuncia o isolamento")
 	}
+	parado, cancela := context.WithCancel(t.Context())
+	cancela() // a tentativa de sair desiste na hora: aqui só importa quem prova
+	f.regras = pfRules(Plan{})
+	newIsolator(pfFirewall{run: f.run}, t.TempDir(), func(string, ...any) {}).blocked(parado, ap("192.0.2.10:8443"))
+	if !slices.Contains(f.comandos, "-a com.apple/000.patchd -vsr") {
+		t.Error("no Mac, a prova é a conta da regra")
+	}
+	f.regras = ""
 	d, err := i.Do(t.Context(), 7, jobs.IsolateParams{Until: agora.Add(4 * time.Hour)})
 	if err != nil || i.Report() == nil || !strings.HasPrefix(d, "isolado da rede") {
 		t.Fatalf("%q %v", d, err)
 	}
 	f.regras, f.fichas = "", nil // reiniciou
 	i = liga()
-	if i.Tick(t.Context()) || !pfFirewall(i.fw.(pfFirewall)).Active(t.Context()) {
+	if i.Tick(t.Context()) || !i.fw.Active(t.Context()) {
 		t.Error("o agente não repôs as regras na partida")
 	}
 	agora = agora.Add(5 * time.Hour)
