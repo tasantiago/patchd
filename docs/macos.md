@@ -142,7 +142,8 @@ Segurança).
 - **Para a pessoa, por um tempo:** [administrador por tempo limitado](admin-temporario.md). Ela instala o que precisa com a
   própria senha, e o direito sai na hora marcada, com o Mac na rede ou fora dela.
 - **Para a equipe:** uma [conta de suporte em cada Mac](admin-local.md#nos-macs), com senha sorteada, guardada cifrada e trocada
-  depois de revelada. É o que um MDM faria com o administrador gerenciado.
+  depois de revelada. É o que um MDM faria com o administrador gerenciado. A conta que você já tem em todos os Macs serve: o
+  patchd a assume com a senha de hoje, sem ninguém ir até eles.
 
 ## Cifrar o disco, com a chave guardada
 
