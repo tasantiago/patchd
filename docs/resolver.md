@@ -13,7 +13,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | A pessoa escolhe | O computador confere |
 |---|---|
 | Um site ou sistema não abre | O caminho inteiro: a rede, o nome, a conexão, o certificado do site e a resposta. Compara com a lista de [Sistemas](sistemas.md): *está fora para todo mundo*, *está em manutenção até as 22:00* ou *só não abre daqui* |
-| Estou sem internet, ou ela cai | O cabo (e a velocidade dele) ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio, e **quantas vezes a rede caiu em 7 dias**, com a hora de cada queda no chamado |
+| Estou sem internet, ou ela cai | O cabo (e a velocidade dele) ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio, **se a rede pede uma confirmação antes** (hotel, visitantes) ou está sem internet, e **quantas vezes ela caiu em 7 dias**, com a hora de cada queda no chamado |
 | A VPN não conecta | A internet de quem está em casa, o servidor da VPN, se o programa dela está parado, a última tentativa e o que o erro quer dizer. Dentro da instituição, avisa que ela não é necessária |
 | O computador está lento, ou travou | O que parou de responder (Windows), quem usa o processador e a memória, há quantos dias ele não reinicia, reinício pendente, disco cheio. O que é do sistema é dito pelo que é: *o antivírus está conferindo os arquivos* |
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que falta ou que grava PDF |
@@ -192,6 +192,9 @@ desta versão em diante.
 
 - **Proxy que pede a conta, ou que vem de um script** que não respondeu: a Central diz que não dá para conferir daqui, e não
   que o site caiu.
+- **A rede de hotel, e a que está sem internet:** quem diz é o Windows, ou o NetworkManager no Linux, que conferem sozinhos a
+  cada mudança de rede; a Central não manda nada para fora. No macOS, essa linha não aparece. Se o firewall da casa barra a
+  conferência do Windows, a Central só comenta, porque o servidor da TI responde.
 - **Impressora:** o que ela avisa depende do driver; muitas não dizem que estão sem papel.
 - **Token:** só no Windows. No Linux e no macOS a linha não aparece.
 - **Conta e senha:** quem responde é o controlador de domínio, dentro da rede ou com a VPN.

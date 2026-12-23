@@ -37,6 +37,9 @@ func (j *judge) network() (up bool) {
 			j.add(Bad, "Este computador está sem rede", "Veja se o cabo está bem encaixado, no computador e na parede. No Wi-Fi, veja se ele está ligado e se o modo avião está desligado.")
 			return false
 		case namesDown(n) == len(n.DNS) && len(n.DNS) > 0:
+			if j.gated() {
+				return false
+			}
 			j.add(Bad, "O computador está ligado à rede, mas não chega a lugar nenhum", "Desligue e ligue o Wi-Fi, ou tire e ponha o cabo. Se quem está perto também ficou sem rede, ligue para a TI: é o andar, e não o seu computador.")
 			return false
 		}
@@ -52,12 +55,38 @@ func (j *judge) network() (up bool) {
 	}
 	switch {
 	case srv == nil:
+	case !srv.OK && n != nil && (n.Internet == protocol.DiagInternetPortal || n.Internet == protocol.DiagInternetNone): // gated diz por quê
 	case !srv.OK:
 		j.add(Warn, "O servidor da TI não responde a este computador", useVPN)
 	case srv.Relay:
 		j.add(OK, "Você está fora da rede da instituição", "")
 	}
 	return true
+}
+
+// gated diz que a rede em que o computador está não deixa passar, e conta se disse. Quem confere a saída para a internet é
+// o próprio sistema, e ele às vezes se engana: vale menos do que o servidor da TI respondendo.
+func (j *judge) gated() bool {
+	if j.Net == nil || j.Net.Network == nil {
+		return false
+	}
+	srv := j.Net.Server
+	reached := srv != nil && srv.OK
+	switch j.Net.Network.Internet {
+	case protocol.DiagInternetPortal:
+		if reached && srv.Relay { // o relé fica na internet: já passou
+			return false
+		}
+		j.add(Bad, "Esta rede pede uma confirmação antes de liberar a internet", "É comum em hotel, aeroporto, café e rede de visitantes. Abra o navegador e entre em um site qualquer: no lugar dele aparece a página da rede. Confirme nela, e confira de novo aqui.")
+		return true
+	case protocol.DiagInternetNone:
+		if reached {
+			return false
+		}
+		j.add(Bad, "O computador está ligado à rede, mas ela está sem internet", "Em casa, tire o roteador da tomada, espere 30 segundos e ligue de novo; se nenhum outro aparelho abre nada, é a operadora. Na instituição, veja se quem está perto também ficou sem: é o andar, e não o seu computador.")
+		return true
+	}
+	return false
 }
 
 func namesDown(n *protocol.DiagNetwork) (down int) {
@@ -112,6 +141,12 @@ func (j *judge) internet() (fine string, try []string) {
 	}
 	if fine = "A rede deste computador está funcionando"; j.Net == nil {
 		fine = ""
+	}
+	if j.gated() {
+		return "", nil
+	}
+	if n := j.Net; n != nil && n.Network != nil && n.Network.Internet == protocol.DiagInternetNone && !j.outside() { // o servidor da TI responde, de dentro
+		j.add(Unknown, "O próprio sistema não acha a saída para a internet", "Os sistemas da casa abrem, e os sites de fora não? Então ela parou para todo mundo: avise a equipe de TI.")
 	}
 	when := "Ela cai de vez em quando? Anote a hora: a TI procura nos registros daquele momento."
 	if j.drops() {
@@ -256,6 +291,9 @@ func (j *judge) site() (fine string, try []string) {
 	if p.Address == "" { // saiu da lista da TI enquanto a pessoa escolhia
 		j.add(Unknown, "Não dá para conferir "+name+" daqui", "Volte e escreva o endereço dele, copiado da barra do navegador.")
 		return "", nil
+	}
+	if known := j.Net != nil && j.Net.Server != nil && j.Net.Server.OK && p.Name != ""; !known && r.Step != "" && j.gated() {
+		return "", nil // o que o site respondeu veio da rede, e não dele
 	}
 	if p.Hidden && (r.Step == uptime.StepName || r.Step == uptime.StepConnect || r.Step == uptime.StepBlocked) {
 		return j.cannotTell(name) // o caminho direto não é o do navegador

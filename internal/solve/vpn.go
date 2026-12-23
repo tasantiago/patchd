@@ -82,6 +82,9 @@ func (j *judge) vpn() (fine string, try []string) {
 	}
 	inside := reached && !srv.Relay
 	answers := slices.ContainsFunc(j.VPNs, VPNProbe.answers)
+	if !reached && !answers && j.gated() {
+		return "", nil
+	}
 	bad := Bad
 	switch {
 	case inside: // daqui de dentro, a VPN não responder é o normal

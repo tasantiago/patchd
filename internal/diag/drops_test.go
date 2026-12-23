@@ -99,12 +99,21 @@ func TestVelocidadeDoCabo(t *testing.T) {
 			t.Errorf("%q: %d", texto, g)
 		}
 	}
-	d := protocol.Diagnosis{Network: &protocol.DiagNetwork{LinkMbps: -5, Drops: &protocol.DiagDrops{Count: -1, List: make([]protocol.DiagDrop, 200)}}}
+	d := protocol.Diagnosis{Network: &protocol.DiagNetwork{LinkMbps: -5, Internet: "lixo", Drops: &protocol.DiagDrops{Count: -1, List: make([]protocol.DiagDrop, 200)}}}
 	d.Network.Drops.List[0] = protocol.DiagDrop{Name: "a\nb" + strings.Repeat("x", 900), Seconds: -3}
-	if n := d.Clip().Network; n.LinkMbps != 0 || len(n.Drops.List) != protocol.MaxDiagDrops || n.Drops.Count != protocol.MaxDiagDrops || n.Drops.List[0].Seconds != 0 || strings.Contains(n.Drops.List[0].Name, "\n") || len(n.Drops.List[0].Name) > 200 {
+	if n := d.Clip().Network; n.LinkMbps != 0 || n.Internet != "" || len(n.Drops.List) != protocol.MaxDiagDrops || n.Drops.Count != protocol.MaxDiagDrops || n.Drops.List[0].Seconds != 0 || strings.Contains(n.Drops.List[0].Name, "\n") || len(n.Drops.List[0].Name) > 200 {
 		t.Errorf("%+v", n.Drops)
 	}
 	if len(d.Network.Drops.List) != 200 {
 		t.Error("o corte mexeu no original")
+	}
+}
+
+func TestOQueONetworkManagerDiz(t *testing.T) {
+	for out, quer := range map[string]string{"full\n": protocol.DiagInternetOK, "portal\n": protocol.DiagInternetPortal, "limited\n": protocol.DiagInternetNone, "none\n": protocol.DiagInternetNone, "unknown\n": "", "": "", "Error: x": ""} {
+		got := parseConnectivity(out)
+		if d := (protocol.Diagnosis{Network: &protocol.DiagNetwork{Internet: got}}); got != quer || d.Clip().Network.Internet != quer {
+			t.Errorf("%q: %q", out, got)
+		}
 	}
 }

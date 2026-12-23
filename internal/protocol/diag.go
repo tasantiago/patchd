@@ -80,7 +80,16 @@ type DiagNetwork struct {
 	// LinkMbps: a velocidade do cabo que leva ao roteador; 0: é Wi-Fi, ou não se sabe.
 	LinkMbps int        `json:"link_mbps,omitempty"`
 	Drops    *DiagDrops `json:"drops,omitempty"` // nil: não deu para ler
+	// Internet: o que o próprio sistema acha da saída para a internet (DiagInternet*). Vazio: ele não diz.
+	Internet string `json:"internet,omitempty"`
 }
+
+// O sistema confere sozinho a saída para a internet, a cada mudança de rede: aqui vai só o que ele achou.
+const (
+	DiagInternetOK     = "ok"
+	DiagInternetPortal = "portal" // a rede pede uma confirmação antes: hotel, aeroporto, visitantes, firewall
+	DiagInternetNone   = "sem"    // está na rede, e ela não leva à internet
+)
 
 // DiagDropDays: de quantos dias são as quedas.
 const DiagDropDays = 7
@@ -407,6 +416,9 @@ func (d Diagnosis) Clip() Diagnosis {
 		}
 		if n.LinkMbps < 0 || n.LinkMbps > 1_000_000 {
 			n.LinkMbps = 0
+		}
+		if n.Internet != DiagInternetOK && n.Internet != DiagInternetPortal && n.Internet != DiagInternetNone {
+			n.Internet = ""
 		}
 		if n.Drops != nil {
 			w := *n.Drops

@@ -158,8 +158,10 @@ func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 	if err != nil {
 		return nil, err
 	}
+	internet := make(chan string, 1)
+	go func() { internet <- winInternet(ctx) }()
 	n := c.network(ctx, gw, dns, suffix, system32("ping.exe"), "-n", "2", "-w", "2000")
-	n.LinkMbps, n.Drops = mbps, readWinDrops(ctx, c)
+	n.LinkMbps, n.Drops, n.Internet = mbps, readWinDrops(ctx, c), <-internet
 	if out, err := c.Run.Run(ctx, system32("netsh.exe"), "wlan", "show", "interfaces"); err == nil { // sem Wi-Fi, o serviço nem roda
 		n.WiFi = parseNetshWlan(wevt.Decode(out))
 	}

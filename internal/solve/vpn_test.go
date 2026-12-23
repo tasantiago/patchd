@@ -51,6 +51,9 @@ func TestAVPNNaoConecta(t *testing.T) {
 		{nome: "o relógio", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Server.Relay = true; atrasado(-4000)(n) }), VPNs: lista(forti("", ""))}, estado: Bad, cabeca: "atrasado", correca: jobs.QuickFixClock},
 		{nome: "a senha venceu", e: Evidence{Net: pelaRele, VPNs: lista(forti("", "")), Mine: []protocol.MyItem{{ID: "senha", Level: protocol.MyAct, Title: "Sua senha venceu", Do: "Troque."}, {ID: "conta", Level: protocol.MyFine, Title: "x"}}}, estado: Bad, cabeca: "Sua senha venceu"},
 		{nome: "sem leitura da rede", e: Evidence{VPNs: lista(forti("", ""))}, estado: OK, cabeca: "falta ela aceitar"},
+		{nome: "no hotel", e: Evidence{Net: acha(protocol.DiagInternetPortal, semServidor), VPNs: lista(forti(uptime.StepConnect, ""))}, estado: Bad, cabeca: "Esta rede pede uma confirmação", naoTem: []string{"não respondeu"}},
+		{nome: "a operadora caiu", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor), VPNs: lista(forti(uptime.StepName, ""))}, estado: Bad, cabeca: "ela está sem internet", naoTem: []string{"não acha o servidor"}},
+		{nome: "o servidor dela responde: o sistema se enganou", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor), VPNs: lista(forti("", ""))}, estado: OK, cabeca: "falta ela aceitar"},
 	})
 	// O chamado leva o que quem atende precisa: o programa, a conexão, o servidor e o motivo.
 	r := Judge(VPN, Evidence{Now: agora, Loc: agora.Location(), Net: casa, VPNs: lista(forti(uptime.StepConnect, "recusou a conexão: o serviço parece parado"), udp)})

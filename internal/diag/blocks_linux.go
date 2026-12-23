@@ -85,6 +85,11 @@ func linuxNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis),
 		}
 	}
 	n.Drops = readLinuxDrops(ctx, c)
+	if nmcli := first("/usr/bin/nmcli", "/bin/nmcli"); nmcli != "" {
+		if out, err := c.Run.Run(ctx, nmcli, "networking", "connectivity"); err == nil {
+			n.Internet = parseConnectivity(string(out))
+		}
+	}
 	return func(d *protocol.Diagnosis) { d.Network = &n }, nil
 }
 

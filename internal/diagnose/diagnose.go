@@ -196,6 +196,15 @@ func judgeNetwork(d protocol.Diagnosis, c Context, add adder) {
 	default:
 		add(LevelOK, "DNS", "DNS responde", strings.Join(good, ", "), "")
 	}
+	switch n.Internet {
+	case protocol.DiagInternetPortal:
+		add(LevelInfo, area, "A rede pede uma confirmação antes de liberar a internet", "é o que o próprio sistema acha: rede de hotel ou de visitantes, ou o firewall à espera de a pessoa entrar",
+			"Peça para abrir um site qualquer no navegador e confirmar na página que aparece no lugar dele.")
+	case protocol.DiagInternetNone:
+		add(LevelInfo, area, "O próprio sistema não acha a saída para a internet", "", "Os sites de fora abrem? Então é só o teste dele que o firewall barra. Não abrem? Veja a saída do prédio.")
+	case protocol.DiagInternetOK:
+		add(LevelOK, area, "O sistema acha a saída para a internet", "", "")
+	}
 	if w := n.WiFi; w != nil {
 		name := w.SSID
 		if name == "" {

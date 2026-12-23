@@ -121,6 +121,23 @@ func TestOQueENormalNaoAlarma(t *testing.T) {
 	}
 }
 
+// O que o próprio sistema acha da internet é uma pista, e não um defeito: o firewall costuma barrar só o teste dele.
+func TestOQueOSistemaAchaDaInternet(t *testing.T) {
+	for internet, quer := range map[string]string{protocol.DiagInternetPortal: "A rede pede uma confirmação", protocol.DiagInternetNone: "O próprio sistema não acha a saída", protocol.DiagInternetOK: "O sistema acha a saída", "": ""} {
+		var got []Finding
+		for _, f := range Judge(retrato(func(d *protocol.Diagnosis) {
+			d.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", Internet: internet}
+		}), Context{Now: agora, OS: "windows"}) {
+			if strings.Contains(f.Title, "internet") {
+				got = append(got, f)
+			}
+		}
+		if len(got) != min(len(quer), 1) || quer != "" && (!strings.HasPrefix(got[0].Title, quer) || got[0].Level == LevelWarn || got[0].Level == LevelError || (got[0].Do == "") != (internet == protocol.DiagInternetOK)) {
+			t.Errorf("%q: %+v", internet, got)
+		}
+	}
+}
+
 func TestCaboEQuedas(t *testing.T) {
 	ver := func(mbps int, d *protocol.DiagDrops) string {
 		var out []string

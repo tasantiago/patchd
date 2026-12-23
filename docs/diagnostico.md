@@ -12,6 +12,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Bloco | Windows | Linux | macOS |
 |---|---|---|---|
 | Rede: roteador, ping dele, cada DNS da placa respondendo pelo nome do servidor, Wi-Fi, velocidade do cabo, proxy | sim | sim (sem proxy) | sim (sem Wi-Fi e proxy) |
+| O que o próprio sistema acha da saída para a internet: há, não há, ou a rede pede uma confirmação antes (hotel, visitantes, firewall) | sim | sim (NetworkManager) | — |
 | Quedas da rede em 7 dias: quantas, a hora de cada uma e em quanto tempo voltou | sim | sim (NetworkManager, systemd-networkd) | — |
 | Servidor do patchd: responde? em quanto tempo? o relógio bate? | sim | sim | sim |
 | Domínio e canal seguro (relação de confiança) | sim (`nltest`) | só se está no domínio (`realm`) | só se está no domínio |

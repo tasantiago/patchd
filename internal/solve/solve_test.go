@@ -41,6 +41,20 @@ func caiu(horas ...int) *protocol.DiagDrops {
 
 func semServidor(n *protocol.MyNetwork) { n.Server = &protocol.DiagServer{Error: "sem resposta"} }
 
+// acha: o que o próprio sistema diz da saída para a internet.
+func acha(internet string, outros ...func(*protocol.MyNetwork)) *protocol.MyNetwork {
+	return rede(func(n *protocol.MyNetwork) {
+		n.Network.Internet = internet
+		for _, f := range outros {
+			f(n)
+		}
+	})
+}
+
+func semNomes(n *protocol.MyNetwork) { n.Network.DNS[0].OK, n.Network.DNS[1].OK = false, false }
+
+func peloRele(n *protocol.MyNetwork) { n.Server.Relay = true }
+
 type caso struct {
 	nome    string
 	e       Evidence
@@ -121,6 +135,14 @@ func TestInternet(t *testing.T) {
 		{nome: "o cabo ruim", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 10 })}, estado: Warn, cabeca: "O cabo de rede está muito lento (10 Mbps)"},
 		{nome: "o cabo a 100", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 100 })}, estado: OK, cabeca: "está funcionando", naoTem: []string{"Mbps"}},
 		{nome: "ipv6 só", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Gateway = "" })}, estado: OK, cabeca: "está funcionando"},
+		{nome: "no hotel", e: Evidence{Net: acha(protocol.DiagInternetPortal, semServidor)}, estado: Bad, cabeca: "Esta rede pede uma confirmação", tem: []string{"Abra o navegador", "aparece a página da rede"}, naoTem: []string{"VPN", "roteador"}},
+		{nome: "dentro, com o firewall à espera", e: Evidence{Net: acha(protocol.DiagInternetPortal)}, estado: Bad, cabeca: "Esta rede pede uma confirmação"},
+		{nome: "a operadora caiu", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor)}, estado: Bad, cabeca: "ligado à rede, mas ela está sem internet", tem: []string{"tire o roteador da tomada", "é o andar"}, naoTem: []string{"VPN"}},
+		{nome: "a operadora caiu, e os nomes também", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor, semNomes)}, estado: Bad, cabeca: "ligado à rede, mas ela está sem internet", naoTem: []string{"não chega a lugar nenhum", "está na rede"}},
+		{nome: "dentro, só a internet parou", e: Evidence{Net: acha(protocol.DiagInternetNone)}, estado: OK, cabeca: "está funcionando", tem: []string{"nao-sei: O próprio sistema não acha a saída", "ela parou para todo mundo"}},
+		{nome: "o sistema se engana: o relé fica na internet", e: Evidence{Net: acha(protocol.DiagInternetPortal, peloRele)}, estado: OK, cabeca: "está funcionando", naoTem: []string{"confirmação"}},
+		{nome: "idem, sem internet", e: Evidence{Net: acha(protocol.DiagInternetNone, peloRele)}, estado: OK, cabeca: "está funcionando", naoTem: []string{"não acha a saída"}},
+		{nome: "o sistema acha a internet, e a TI não responde", e: Evidence{Net: acha(protocol.DiagInternetOK, semServidor)}, estado: Warn, cabeca: "servidor da TI não responde", tem: []string{"ligue a VPN"}},
 	})
 }
 
@@ -180,6 +202,10 @@ func TestSite(t *testing.T) {
 		{nome: "autoridade desconhecida", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, Code: 200, UnknownCA: true})}, estado: Warn, cabeca: "não é seguro"},
 		{nome: "lento", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, Code: 200, Took: 6200 * time.Millisecond})}, estado: Warn, cabeca: "demorou 6 segundos"},
 		{nome: "pede certificado", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, AsksCert: true})}, estado: OK, cabeca: "abre deste computador", tem: []string{"Ligue o token antes"}},
+		{nome: "no hotel: o certificado é o da rede, e não o do site", e: Evidence{Net: acha(protocol.DiagInternetPortal, semServidor), Site: digitado(uptime.Result{Step: uptime.StepSecure, CertBad: uptime.CertName})}, estado: Bad, cabeca: "Esta rede pede uma confirmação", naoTem: []string{"certificado", "VPN"}},
+		{nome: "sem internet: o endereço não está errado", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor), Site: digitado(parou(uptime.StepName, 0))}, estado: Bad, cabeca: "ela está sem internet", naoTem: []string{"escrito errado"}},
+		{nome: "o site abre: o sistema se enganou", e: Evidence{Net: acha(protocol.DiagInternetPortal), Site: digitado(abriu)}, estado: OK, cabeca: "deve estar no navegador", naoTem: []string{"confirmação"}},
+		{nome: "o sistema da casa não depende da internet", e: Evidence{Net: acha(protocol.DiagInternetPortal), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "está no ar para a TI", correca: jobs.QuickFixDNS, naoTem: []string{"confirmação"}},
 	})
 	r := Judge(Site, Evidence{Now: agora, Loc: agora.Location(), Net: rede(nil), Site: digitado(abriu)})
 	if s := r.Text(agora.Location()); s != "Um site ou sistema não abre: intranet.exemplo.local/pagina\nConferido no computador em 23/12/2026 09:41:\n- [ok] Este computador está na rede\n- [ok] intranet.exemplo.local abre deste computador\n" {

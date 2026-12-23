@@ -32,7 +32,7 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 
 Alguns exemplos do que ela lê: *Plantão.xlsx está com Ana Souza desde 09:12*. *As teclas de filtragem estão ligadas, e por isso
 parece que o teclado parou*, com o botão que desliga. *Não clique em Formatar: apaga tudo*. *A TI não permite pen drive neste
-computador: não é defeito*.
+computador: não é defeito*. *Esta rede pede uma confirmação antes de liberar a internet*, no Wi-Fi do hotel.
 
 **Para quem atende, no painel e no robô**
 
@@ -73,7 +73,7 @@ Os três primeiros só apareceram com o servidor, os agentes e as Centrais ligad
 - Um Windows de domínio, com conta bloqueada ou senha vencida.
 - VPN, token, pen drive, projetor e fone **de verdade**: as leituras seguem a documentação, e foram conferidas com dados de teste.
 - Arquivo aberto por outra pessoa com o Office de verdade, numa pasta de rede.
-- Rede caindo de fato; proxy que pede senha; som no macOS.
+- Rede caindo de fato, Wi-Fi de hotel, proxy que pede senha; som no macOS.
 
 **Dez minutos num Windows real que valem por tudo isso:** abra a Central e, em Resolver um problema, (1) ligue as teclas de
 filtragem segurando o Shift da direita por 8 segundos e desligue pelo botão; (2) aperte Windows+Espaço e volte o teclado pelo

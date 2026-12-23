@@ -37,6 +37,19 @@ func parseResolvConf(text string) []string {
 	return uniq(out)
 }
 
+// parseConnectivity: o que o NetworkManager acha da saída para a internet. Sem a conferência ligada, ele diz "unknown".
+func parseConnectivity(out string) string {
+	switch strings.TrimSpace(out) {
+	case "full":
+		return protocol.DiagInternetOK
+	case "portal":
+		return protocol.DiagInternetPortal
+	case "limited", "none":
+		return protocol.DiagInternetNone
+	}
+	return ""
+}
+
 // parseProcRoute: o roteador padrão do /proc/net/route (o endereço em hexadecimal, na ordem da
 // memória), o de menor métrica.
 func parseProcRoute(text string) (best, dev string) {
