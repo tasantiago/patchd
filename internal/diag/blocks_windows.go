@@ -99,7 +99,7 @@ func boolean(v any) bool { b, _ := v.(bool); return b }
 // --- rede -----------------------------------------------------------------------------
 
 // adapters lê o roteador (IPv4) e os DNS das placas ligadas; a de menor métrica dá o roteador.
-func adapters() (gateway string, dns []string, suffix string, err error) {
+func adapters() (gateway string, dns []string, suffix string, mbps int, err error) {
 	size := uint32(15000)
 	var buf []byte
 	for range 4 {
@@ -111,7 +111,7 @@ func adapters() (gateway string, dns []string, suffix string, err error) {
 		}
 	}
 	if err != nil {
-		return "", nil, "", fmt.Errorf("GetAdaptersAddresses: %w", err)
+		return "", nil, "", 0, fmt.Errorf("GetAdaptersAddresses: %w", err)
 	}
 	best := ^uint32(0)
 	for a := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])); a != nil; a = a.Next {
@@ -127,7 +127,10 @@ func adapters() (gateway string, dns []string, suffix string, err error) {
 			hasGateway = true
 			if a.Ipv4Metric < best {
 				best, gateway = a.Ipv4Metric, ip.String()
-				suffix = windows.UTF16PtrToString(a.DnsSuffix)
+				suffix, mbps = windows.UTF16PtrToString(a.DnsSuffix), 0
+				if a.IfType == windows.IF_TYPE_ETHERNET_CSMACD && a.ReceiveLinkSpeed < 1<<40 { // sem saber, vem tudo em um
+					mbps = int(a.ReceiveLinkSpeed / 1e6) // #nosec G115 -- conferido acima
+				}
 			}
 		}
 		for s := a.FirstDnsServerAddress; s != nil; s = s.Next {
@@ -141,21 +144,24 @@ func adapters() (gateway string, dns []string, suffix string, err error) {
 			}
 		}
 	}
-	return gateway, dns, suffix, nil
+	return gateway, dns, suffix, mbps, nil
 }
 
 // DNSServers: os servidores de DNS que esta máquina usa.
 func DNSServers() []string {
-	_, dns, _, _ := adapters()
+	_, dns, _, _, _ := adapters()
 	return dns
 }
 
 func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
-	gw, dns, suffix, err := adapters()
+	gw, dns, suffix, mbps, err := adapters()
 	if err != nil {
 		return nil, err
 	}
+	internet := make(chan string, 1)
+	go func() { internet <- winInternet(ctx) }()
 	n := c.network(ctx, gw, dns, suffix, system32("ping.exe"), "-n", "2", "-w", "2000")
+	n.LinkMbps, n.Drops, n.Internet = mbps, readWinDrops(ctx, c), <-internet
 	if out, err := c.Run.Run(ctx, system32("netsh.exe"), "wlan", "show", "interfaces"); err == nil { // sem Wi-Fi, o serviço nem roda
 		n.WiFi = parseNetshWlan(wevt.Decode(out))
 	}
@@ -163,6 +169,30 @@ func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 		n.Proxy = parseNetshProxy(wevt.Decode(out))
 	}
 	return func(d *protocol.Diagnosis) { d.Network = &n }, nil
+}
+
+// Os eventos do Windows. A rede conectou (10000) e desconectou (10001), no log do NetworkProfile, que vale para
+// qualquer placa; e os de energia, no do sistema.
+const (
+	winLinkLog    = "Microsoft-Windows-NetworkProfile/Operational"
+	winLinkQuery  = "(EventID=10000 or EventID=10001)"
+	winPowerQuery = "Provider[@Name='Microsoft-Windows-Kernel-Power' or @Name='Microsoft-Windows-Kernel-General' or @Name='Microsoft-Windows-Power-Troubleshooter' or @Name='EventLog'] and " +
+		"(EventID=1 or EventID=12 or EventID=13 or EventID=42 or EventID=107 or EventID=109 or EventID=506 or EventID=507 or EventID=6005 or EventID=6006)"
+)
+
+// readWinDrops: as quedas da rede. Sem os eventos de energia, não se sabe o que foi suspender: nada é dito.
+func readWinDrops(ctx context.Context, c *Collector) *protocol.DiagDrops {
+	ctx, cancel := context.WithTimeout(ctx, dropLimit)
+	defer cancel()
+	links, err := events(ctx, c, winLinkLog, winLinkQuery, dropWindow, 1000)
+	if err != nil {
+		return nil
+	}
+	power, err := events(ctx, c, "System", winPowerQuery, dropWindow, 1000)
+	if err != nil {
+		return nil
+	}
+	return winDrops(links, power)
 }
 
 func winDomain(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {

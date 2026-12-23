@@ -86,6 +86,21 @@ func TestServidorForaDoAr(t *testing.T) {
 	}
 }
 
+// O servidor que aceita a conexão e não responde não gasta o prazo da coleta: o achado chega, e a rede com ele.
+func TestServidorMudo(t *testing.T) {
+	solta := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-solta }))
+	defer srv.Close()
+	defer close(solta)
+	c := New(srv.URL, srv.Client(), nil).Only(protocol.DiagBlockServer)
+	c.serverWait = 50 * time.Millisecond
+	t0 := time.Now()
+	d := c.Collect(t.Context())
+	if d.Server == nil || d.Server.OK || !strings.Contains(d.Server.Error, "não respondeu em") || time.Since(t0) > 5*time.Second {
+		t.Errorf("%+v %v em %v", d.Server, d.Errors, time.Since(t0))
+	}
+}
+
 func TestRelogioAdiantado(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()
@@ -194,10 +209,10 @@ func TestRotaEResolv(t *testing.T) {
 		"wlan0\t00000000\t0102000A\t0003\t0\t0\t600\t00000000\n" +
 		"eth0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\n" +
 		"eth0\t000200C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\n"
-	if got := parseProcRoute(rota); got != "192.0.2.1" {
+	if got, dev := parseProcRoute(rota); got != "192.0.2.1" || dev != "eth0" {
 		t.Errorf("rota: %q", got)
 	}
-	if got := parseProcRoute(""); got != "" {
+	if got, dev := parseProcRoute(""); got != "" || dev != "" {
 		t.Errorf("sem rota: %q", got)
 	}
 	if got := parseResolvConf("# x\nnameserver 192.0.2.53\nnameserver fe80::1%eth0\nsearch exemplo.local\nnameserver 192.0.2.53\n"); strings.Join(got, " ") != "192.0.2.53 fe80::1" {
@@ -526,7 +541,9 @@ func FuzzParsers(f *testing.F) {
 	f.Fuzz(func(_ *testing.T, s string) {
 		parsePing(s)
 		parseResolvConf(s)
-		parseProcRoute(s)
+		_, _ = parseProcRoute(s)
+		linuxDrops(s)
+		macLink(s)
 		parseWireless(s)
 		parseNetshWlan(s)
 		parseNetshProxy(s)

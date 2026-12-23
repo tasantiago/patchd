@@ -64,6 +64,11 @@ func (j *judge) printer() (fine string, try []string) {
 		}
 	case paper >= 0:
 		j.usual(p.Printers[paper])
+	case j.Default == "":
+		c := j.add(Warn, "Nenhuma das suas impressoras é a padrão", "Ao imprimir, escolha uma na lista. Sem a padrão, há programa que não imprime.")
+		if j.Offered {
+			c.Tab = TabPrinters
+		}
 	}
 	switch {
 	case p.Jobs > 0 && p.OldestMinutes >= queueStuck:
@@ -155,7 +160,7 @@ func (j *judge) folder() (fine string, try []string) {
 	}
 	return fine, []string{
 		enter + ": um atalho antigo pode apontar para um lugar que mudou.",
-		"É só um arquivo que não abre? Outra pessoa pode estar com ele aberto.",
+		"É só um arquivo? Outra pessoa pode estar com ele: confira " + other(Busy) + ".",
 		"A pasta que falta não está na lista acima? Abra um chamado dizendo o nome dela.",
 	}
 }
@@ -222,6 +227,7 @@ func (j *judge) share(name, problem string) *Check {
 func (j *judge) password() (fine string, try []string) {
 	account, pass := j.takeMine("conta"), j.takeMine("senha")
 	j.clock()
+	j.typing()
 	fine = "A sua conta não está bloqueada, e a senha está valendo"
 	if !account && !pass {
 		fine = ""
@@ -229,8 +235,12 @@ func (j *judge) password() (fine string, try []string) {
 	} else if j.outside() {
 		j.add(Warn, "Você está fora da rede da instituição", "A senha nova só chega a este computador com a VPN ligada: até lá, ele pede a antiga.")
 	}
+	typed := "Veja se o Caps Lock está desligado e o Num Lock, ligado."
+	if j.Ease != nil && j.Ease.Read { // já foi visto
+		typed = "Clique no desenho do olho, ao lado da senha, e veja se sai o que você digita."
+	}
 	return fine, []string{
-		"Veja se o Caps Lock está desligado e o Num Lock, ligado.",
+		typed,
 		"Trocou a senha há pouco? Saia da sessão e entre de novo, e troque também no celular: um aparelho com a senha antiga bloqueia a conta.",
 		"Veja qual senha a tela pede: há sistemas com uma senha só deles.",
 	}
@@ -299,7 +309,11 @@ func (j *judge) program() (fine string, try []string) {
 		case protocol.DiagCrashOOM:
 			what, do = " foi fechado por falta de memória ", "Feche outros programas antes de abri-lo."
 		}
-		x := j.add(Bad, name+what+times(c.Count)+" nesta semana, a última em "+clockOf(c.Last, j.Now, j.Loc), do)
+		when := dayOf(c.Last, j.Now, j.Loc) // "hoje às 09:12", "em 20/12"
+		if c.Count > 1 {
+			when = times(c.Count) + " nesta semana, a última " + when
+		}
+		x := j.add(Bad, name+what+when, do)
 		if hasUpdate(name, j.Updates) {
 			x.Do, x.Tab = "Há uma versão nova dele na Central, e é o que costuma resolver.", TabUpdates
 		}

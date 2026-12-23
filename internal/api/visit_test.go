@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -73,7 +74,7 @@ func TestVisitaAoPredio(t *testing.T) {
 	if strings.Contains(b, "SALA-900003") {
 		t.Error("o que está em ordem fica de fora")
 	}
-	if b := ver("/painel/visita?predio=SEDE"); !strings.Contains(b, "Nenhum dos 1 computadores precisa de visita") {
+	if b := ver("/painel/visita?predio=SEDE"); !strings.Contains(b, "O único computador daqui não precisa de visita.") {
 		t.Errorf("prédio em ordem:\n%s", b)
 	}
 	if b := ver("/painel/visita?predio=-"); !strings.Contains(b, "AVULSO") {
@@ -87,6 +88,39 @@ func TestVisitaAoPredio(t *testing.T) {
 	}
 	if b := pagina(h, "GET", "/painel/parque", sessaoTeste, nil).Body.String(); strings.Contains(b, "/painel/visita") {
 		t.Error("a leitura não vê o item do menu")
+	}
+}
+
+// A rede que cai e o cabo ruim também são motivo de visita; a queda de um diagnóstico velho, não.
+func TestVisitaPelaRede(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	ctx, agora := t.Context(), time.Now().UTC()
+	var tombos []store.AssetLocation
+	for i, d := range []struct {
+		ha   int // dias
+		rede protocol.DiagNetwork
+	}{{0, protocol.DiagNetwork{LinkMbps: 1000, Drops: &protocol.DiagDrops{Count: 5}}}, {20, protocol.DiagNetwork{Drops: &protocol.DiagDrops{Count: 5}}}, {20, protocol.DiagNetwork{LinkMbps: 10}}, {0, protocol.DiagNetwork{LinkMbps: 100, Drops: &protocol.DiagDrops{Count: 2}}}} {
+		id, tombo := fmt.Sprint("r-", i), fmt.Sprintf("90001%d", i)
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Family: "windows", Hostname: "SALA-" + tombo}}); err != nil {
+			t.Fatal(err)
+		}
+		tombos = append(tombos, store.AssetLocation{Tombo: tombo, Building: "ANEXO", Room: fmt.Sprint("SALA ", i)})
+		_ = st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: int64(i + 1), MachineID: id, ReceivedAt: agora.AddDate(0, 0, -d.ha), Data: protocol.Diagnosis{Network: &d.rede}})
+	}
+	if err := st.ReplaceAssetLocations(ctx, tombos, store.AssetImport{By: "t", File: "p.csv"}); err != nil {
+		t.Fatal(err)
+	}
+	abreSessaoDe(t, st, sessaoN1, "bia.lima", panel.RoleSupport)
+	b := pagina(h, "GET", "/painel/visita?predio=ANEXO", sessaoN1, nil).Body.String()
+	for _, s := range []string{"2 de 4 computadores precisam de alguém", "Leve:</b> 2 cabos de rede.", "SALA-900010", "A rede caiu e voltou 5 vezes em 7 dias", "SALA-900012", "Cabo de rede a 10 Mbps", "Teste outra tomada e outra porta do switch."} {
+		if !strings.Contains(b, s) {
+			t.Errorf("falta %q", s)
+		}
+	}
+	for _, s := range []string{"SALA-900011", "SALA-900013"} {
+		if strings.Contains(b, s) {
+			t.Errorf("sobra %q", s)
+		}
 	}
 }
 

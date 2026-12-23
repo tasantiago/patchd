@@ -113,6 +113,7 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	app.Capture = telaremota.CaptureMonitor // a foto da tela do pedido de ajuda (nil fora do Windows)
 	app.Printers = userapp.SystemPrinters() // nil fora do Windows
 	app.Solve = userapp.SystemSolveTools()  // Resolver um problema (docs/resolver.md)
+	app.Memory = userapp.MemoryDir()        // para funcionar sem o servidor
 	if s, err := myspace.New(); err == nil {
 		app.Space = s
 	}

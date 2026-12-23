@@ -15,9 +15,14 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
+	"github.com/tasantiago/patchd/internal/inuse"
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/pendrive"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/solve"
 	"github.com/tasantiago/patchd/internal/sound"
@@ -38,6 +43,7 @@ type computador struct {
 	religa  func(string) error
 	site    func(uptime.Address) (uptime.Result, bool)
 	espera  chan struct{} // segura a leitura
+	guias   []protocol.SelfServiceGuide
 }
 
 func (c *computador) call(ctx context.Context, r localapi.Request) (localapi.Response, error) {
@@ -55,6 +61,8 @@ func (c *computador) call(ctx context.Context, r localapi.Request) (localapi.Res
 		return localapi.Response{OK: true, MyComputer: &protocol.MyComputer{Items: []protocol.MyItem{{ID: "senha", Level: protocol.MyFine, Title: "Sua senha está valendo"}}}}, nil
 	case localapi.OpHelpFix:
 		return c.corrige(c, r.Name), nil
+	case localapi.OpGuides:
+		return localapi.Response{OK: true, Guides: c.guias}, nil
 	}
 	return localapi.Response{Code: localapi.CodeInvalid, Error: "operação desconhecida"}, nil
 }
@@ -247,6 +255,9 @@ func TestResolverUmSite(t *testing.T) {
 	if strings.Join(viu, " ") != "https://processo.exemplo.local/" {
 		t.Errorf("conferiu %q", viu)
 	}
+	c.loja.Systems[1].Maint = &protocol.SystemMaintenance{From: desde, Until: time.Now().Add(time.Hour), Note: "Volta com a versão nova.", Now: true}
+	manda(t, a, "resolver", url.Values{"problema": {"site"}, "sistema": {"Ponto"}})
+	quer(t, "em manutenção", resultado(t, a), "Ponto está em manutenção programada até ", "não precisa ligar. Volta com a versão nova.")
 	viu = nil
 	manda(t, a, "resolver", url.Values{"problema": {"site"}, "endereco": {" intranet.exemplo.local/pagina?segredo=1 "}})
 	pg = resultado(t, a)
@@ -267,6 +278,281 @@ func TestResolverUmSite(t *testing.T) {
 			t.Errorf("%q: %d %s", v, w.Code, l)
 		}
 		quer(t, v, get(a, w.Header().Get("Location")).Body.String(), erro, "Outro site")
+	}
+}
+
+// O projetor que o computador vê e não usa: um clique repete a tela, e a Central confere de novo.
+func TestResolverAOutraTela(t *testing.T) {
+	_, a := novoComputador(t)
+	proj := screens.Screen{Name: "EPSON PJ", Plug: "HDMI"}
+	agora := screens.State{CanSet: true, Screens: []screens.Screen{{Own: true, Active: true}, proj}}
+	pos, erro := []string{}, error(nil)
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return agora, nil }
+	a.Solve.SetScreen = func(_ context.Context, m string) error {
+		if pos = append(pos, m); erro == nil {
+			proj.Active = true
+			agora.Mode, agora.Screens = m, []screens.Screen{{Own: true, Active: true}, proj}
+		}
+		return erro
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
+	pg := resultado(t, a)
+	quer(t, "vê e não usa", pg, "O computador vê a outra tela (EPSON PJ, pelo HDMI), mas não a está usando", ">Repetir a tela<", ">Estender a tela<")
+	if runtime.GOOS == "windows" {
+		quer(t, "o atalho", pg, "Aperte Windows&#43;P e escolha Duplicar")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:apagar"}}) // não saiu da conferência
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:repetir"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A outra tela mostra o mesmo que esta. Conferi de novo:") || !strings.Contains(pg, "As duas telas mostram a mesma imagem") || strings.Contains(pg, ">Repetir a tela<") {
+		t.Error("repetida")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:estender"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A outra tela agora é uma continuação desta.") || !strings.Contains(pg, "está ligada, como continuação desta") {
+		t.Error("estendida")
+	}
+	erro = errors.New("o Windows não deixou")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:repetir"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para trocar daqui.") {
+		t.Error("recusada")
+	}
+	if !slices.Equal(pos, []string{"repetir", "estender", "repetir"}) {
+		t.Errorf("%v", pos)
+	}
+	if l := actLabel("tela:apagar"); l != "" {
+		t.Error(l)
+	}
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return screens.State{}, screens.ErrUnknown }
+	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para ver as telas deste computador") {
+		t.Error("sem leitura")
+	}
+}
+
+// O que um atalho sem querer ligou: a pessoa vê, desliga com um clique, e a Central confere de novo. Só vale o que saiu
+// da conferência.
+func TestResolverOTecladoEATela(t *testing.T) {
+	for _, sistema := range []string{"windows", "linux", "darwin"} {
+		t.Run(sistema, func(t *testing.T) { oTecladoEATela(t, sistema) })
+	}
+	for _, w := range []string{ease.SlowKeys, ease.Sticky, ease.MouseKeys, ease.Swapped, ease.Magnifier, ease.Reader, ease.Contrast} {
+		if actLabel("desligar:"+w) == "" || easeOff[w].done == "" {
+			t.Errorf("%s: sem botão", w)
+		}
+	}
+}
+
+func oTecladoEATela(t *testing.T, sistema string) {
+	_, a := novoComputador(t)
+	a.system = sistema
+	br := ease.Layout{ID: "f0110416", Name: "Português (Brasil ABNT2)", Ours: true}
+	eua := ease.Layout{ID: "04090409", Name: "Inglês (Estados Unidos)"}
+	agora := ease.State{Read: true, On: []string{ease.SlowKeys, ease.Magnifier}, Layout: &eua, Others: []ease.Layout{br}, CanOff: []string{ease.SlowKeys}, CanUse: true, Pages: []string{ease.Magnifier, ease.OnScreen}}
+	var fez []string
+	erro := error(nil)
+	a.Solve.Ease = func(context.Context) ease.State { return agora }
+	a.Solve.EaseOff = func(_ context.Context, w string) error {
+		fez, agora.On = append(fez, "desliga "+w), []string{ease.Magnifier}
+		return erro
+	}
+	a.Solve.Layout = func(_ context.Context, id string) error {
+		fez, agora.Layout, agora.Others = append(fez, "arranjo "+id), &br, []ease.Layout{eua}
+		return erro
+	}
+	a.Solve.EasePage = func(_ context.Context, p string) error { fez = append(fez, "abre "+p); return erro }
+	virada := screens.State{Screens: []screens.Screen{{Active: true, Device: "DISPLAY1", Turned: 180}}}
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return virada, nil }
+	a.Solve.Upright = func(_ context.Context, d string) error {
+		if fez = append(fez, "desvira "+d); erro == nil {
+			virada.Screens[0].Turned = 0
+		}
+		return erro
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Keyboard}})
+	pg := resultado(t, a)
+	quer(t, "o teclado", pg, "As teclas de filtragem estão ligadas", ">Desligar as teclas de filtragem<", "O teclado está em Inglês (Estados Unidos)", ">Abrir o teclado virtual<", `id="res-tecla"`)
+	if strings.Contains(pg, "name=\"res-tecla") || strings.Contains(pg, "Lupa") {
+		t.Error("a caixa de experimentar não envia nada, e a Lupa é do outro problema")
+	}
+	troca := strings.Contains(pg, ">Trocar o teclado<")
+	if troca != (sistema != "darwin") { // o Mac daqui costuma vir com o americano
+		t.Errorf("trocar o teclado: %v", troca)
+	}
+	for _, x := range []string{"desligar:lupa", "configurar:calc.exe", "arranjo:deadbeef", "desvirar:DISPLAY1"} { // não saíram desta conferência
+		manda(t, a, "resolver-agir", url.Values{"acao": {x}})
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desligar:filtragem"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "As teclas de filtragem foram desligadas. Conferi de novo:") || strings.Contains(pg, "estão ligadas") {
+		t.Error("desligada")
+	}
+	certo := []string{"desliga filtragem", "arranjo f0110416", "abre teclado-virtual", "desvira DISPLAY1", "desvira DISPLAY1"}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"arranjo:f0110416"}})
+	if troca {
+		quer(t, "trocado", resultado(t, a), "O teclado foi trocado. Experimente na caixa abaixo.", "O teclado está em Português (Brasil ABNT2)", "Então troque para Inglês (Estados Unidos).")
+	} else {
+		certo = slices.Delete(certo, 1, 2)
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"configurar:teclado-virtual"}})
+	quer(t, "teclado virtual", resultado(t, a), "O teclado virtual abriu.")
+	manda(t, a, "resolver", url.Values{"problema": {solve.Looks}})
+	pg = resultado(t, a)
+	quer(t, "a tela", pg, "A tela está de cabeça para baixo", ">Desvirar a tela<", "A Lupa está ligada", ">Abrir as configurações<")
+	if strings.Contains(pg, `id="res-tecla"`) {
+		t.Error("a caixa é só do teclado")
+	}
+	erro = errors.New("não deixou")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desvirar:DISPLAY1"}})
+	quer(t, "recusada", resultado(t, a), "Não deu para desvirar daqui.", "Paisagem")
+	erro = nil
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desvirar:DISPLAY1"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A tela foi desvirada. Conferi de novo:") || strings.Contains(pg, "cabeça para baixo") {
+		t.Error("desvirada")
+	}
+	if !slices.Equal(fez, certo) {
+		t.Errorf("%q", fez)
+	}
+}
+
+// A dica que cita outro problema leva a ele num clique; o que pede uma resposta antes, à pergunta.
+func TestResolverDicaQueLevaAOutro(t *testing.T) {
+	_, a := novoComputador(t)
+	manda(t, a, "resolver", url.Values{"problema": {solve.Slow}})
+	quer(t, "as dicas", resultado(t, a), `<button type="submit" name="problema" value="programa">Um programa fecha sozinho ou não abre</button>`, `aba=resolver&amp;problema=site">Um site ou sistema não abre</a>`)
+}
+
+// O botão que leva à aba certa só aparece quando ela existe para a pessoa.
+func TestResolverLevaAAba(t *testing.T) {
+	c, a := novoComputador(t)
+	sim := true
+	c.fila.Printers[0].Default = false // nenhuma é a padrão
+	c.quedas = []protocol.DiagCrash{{Kind: protocol.DiagCrashApp, Name: "soffice.bin", Count: 2, Last: time.Now().Add(-time.Hour)}}
+	abre := func(problema string) string {
+		manda(t, a, "resolver", url.Values{"problema": {problema}})
+		return resultado(t, a)
+	}
+	nenhuma := func(quando string) {
+		t.Helper()
+		for _, x := range []string{">Ver as impressoras<", ">Ver a atualização<", ">Escolher a hora<", ">Liberar espaço</a>"} {
+			for _, p := range []string{solve.Printer, solve.Program, solve.Slow} {
+				if strings.Contains(abre(p), x) {
+					t.Errorf("%s: %s em %s", quando, x, p)
+				}
+			}
+		}
+	}
+	nenhuma("sem as abas")
+	c.loja.Reboot = &protocol.SelfServiceRebootState{Pending: &sim} // pendente, mas a TI não deixa a pessoa escolher
+	nenhuma("reinício só pela TI")
+	c.loja.Reboot.Allowed = true
+	c.loja.Printers, a.Printers = 3, &impressorasFalsas{}
+	c.loja.Items = []protocol.SelfServiceItem{{App: "libreoffice", Name: "LibreOffice", Action: protocol.SelfServiceUpdate}}
+	quer(t, "a impressora", abre(solve.Printer), `aba=impressoras">Ver as impressoras</a>`)
+	quer(t, "o programa", abre(solve.Program), `aba=atualizacoes">Ver a atualização</a>`, `aba=reinicio">Escolher a hora</a>`)
+}
+
+func TestResolverOPenDrive(t *testing.T) {
+	_, a := novoComputador(t)
+	agora := pendrive.State{Read: true, Drives: []pendrive.Drive{{Name: "Kingston <1>", At: "/media/ana/PEN"}}}
+	a.Solve.Sticks = func(context.Context) pendrive.State { return agora }
+	var mostrou []string
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return nil }
+	manda(t, a, "resolver", url.Values{"problema": {solve.Stick}})
+	quer(t, "aberto", resultado(t, a), "Kingston &lt;1&gt; está em /media/ana/PEN", ">Abrir a pasta<")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/etc/."}})
+	manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/media/ana/PEN"}, "x": {"1"}})
+	if runtime.GOOS != "windows" {
+		manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/media/ana/PEN/."}})
+	}
+	if len(mostrou) != 1 || !strings.HasPrefix(mostrou[0], "/media/ana/PEN") {
+		t.Errorf("só o que saiu da conferência: %q", mostrou)
+	}
+	agora.Blocked = true
+	manda(t, a, "resolver", url.Values{"problema": {solve.Stick}})
+	quer(t, "bloqueado", resultado(t, a), "A TI não permite pen drive neste computador", "Não é defeito.")
+}
+
+// Quem está com o arquivo: sem perguntar nada, dos últimos que a pessoa abriu. O marcado como somente leitura abre a pasta.
+func TestResolverOArquivoEmUso(t *testing.T) {
+	_, a := novoComputador(t)
+	var mostrou []string
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return nil }
+	a.Solve.InUse = func(context.Context, time.Time) ([]inuse.File, bool) {
+		return []inuse.File{{Path: `\\arquivos.exemplo.local\setor\Plantão <1>.xlsx`, Locked: true, Mark: &inuse.Mark{Name: "Ana <b>", Account: `EXEMPLO\ana.souza`}}, {Path: `C:\x\marcado.docx`, ReadOnly: true}}, true
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Busy}})
+	pg := resultado(t, a)
+	quer(t, "em uso", pg, `Plantão &lt;1&gt;.xlsx está com Ana &lt;b&gt; (EXEMPLO\ana.souza)`, "marcado.docx está marcado como somente leitura", ">Abrir a pasta<")
+	manda(t, a, "resolver-agir", url.Values{"acao": {`mostrar:C:\x\outro.docx`}}) // não saiu da conferência
+	manda(t, a, "resolver-agir", url.Values{"acao": {`mostrar:C:\x\marcado.docx`}})
+	if !slices.Equal(mostrou, []string{`C:\x\marcado.docx`}) {
+		t.Errorf("%q", mostrou)
+	}
+	a.Solve.InUse = nil
+	manda(t, a, "resolver", url.Values{"problema": {solve.Busy}})
+	quer(t, "sem leitura", resultado(t, a), "não vê os arquivos que você abriu")
+}
+
+// O arquivo: a pessoa escreve um pedaço do nome (ou nada), vê onde ele está e abre a pasta. Só se abre o que saiu da
+// lista, e o chamado não leva o nome dos arquivos dela.
+func TestResolverOArquivo(t *testing.T) {
+	c, a := novoComputador(t)
+	c.loja.Desk = &protocol.ServiceDesk{Name: "Portal da TI", URL: "https://chamados.exemplo.local/novo?d={resumo}"}
+	procurou, mostrou, erro := []string{}, []string{}, error(nil)
+	a.Solve.Files = func(_ context.Context, words string, _ time.Time) lostfile.Result {
+		procurou = append(procurou, words)
+		return lostfile.Result{TrashOK: true, OpenedOK: true, Searched: words != "", Files: []lostfile.File{
+			{Kind: lostfile.Trash, Name: "Ata <b>.docx", Folder: "Documentos", At: a.now()},
+			{Kind: lostfile.Opened, Name: "Relatório secreto.docx", Folder: "Documentos › 2026", Path: `C:\Users\ana\Documents\2026\Relatório "x" & y.docx`, At: a.now()}}}
+	}
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return erro }
+	a.Solve.ShowTrash = func(context.Context) error { mostrou = append(mostrou, "lixeira"); return erro }
+	// O cartão leva à pergunta; em branco também vale.
+	if pg := get(a, a.base()+"?aba=resolver").Body.String(); !strings.Contains(pg, "Não acho um arquivo") || !strings.Contains(pg, "problema=arquivo") {
+		t.Error("o cartão")
+	}
+	if pg := get(a, a.base()+"?aba=resolver&problema=arquivo").Body.String(); !strings.Contains(pg, "Um pedaço do nome, se você lembra") || strings.Contains(pg, "required") {
+		t.Error("a pergunta")
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.File}, "endereco": {"  relatório\n  de   maio " + strings.Repeat("x", 300)}, "sistema": {"Processo"}})
+	pg := resultado(t, a)
+	for _, x := range []string{"Achei 2 arquivos", "<h2>Na Lixeira</h2>", "Ata &lt;b&gt;.docx", "Relatório secreto.docx", "Documentos › 2026 · aberto hoje às", ">Abrir a pasta<", ">Abrir a Lixeira<", "Não é nenhum destes?", "Abrir o Portal da TI"} {
+		if !strings.Contains(pg, x) {
+			t.Errorf("falta %q", x)
+		}
+	}
+	if len(procurou) != 1 || !strings.HasPrefix(procurou[0], "relatório de maio xxx") || len([]rune(procurou[0])) > maxFileWords {
+		t.Errorf("procurou %q", procurou)
+	}
+	i := strings.Index(pg, "Não resolveu?")
+	if i < 0 || strings.Contains(pg[i:], "secreto") || strings.Contains(pg[i:], "Ata") || !strings.Contains(pg[i:], "1 na Lixeira, 1 aberto há pouco") {
+		t.Error("o chamado")
+	}
+	// Os botões: só o que está na lista.
+	const este = `mostrar:C:\Users\ana\Documents\2026\Relatório "x" & y.docx`
+	manda(t, a, "resolver-agir", url.Values{"acao": {este}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Abriu em outra janela.") || !strings.Contains(pg, "Relatório secreto.docx") {
+		t.Error("abriu")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"lixeira"}})
+	for _, x := range []string{`mostrar:C:\Windows`, "mostrar:", "lixeira:x", "mostrar"} {
+		manda(t, a, "resolver-agir", url.Values{"acao": {x}})
+	}
+	if q := []string{strings.TrimPrefix(este, "mostrar:"), "lixeira"}; !slices.Equal(mostrou, q) {
+		t.Errorf("mostrou %q", mostrou)
+	}
+	erro = errors.New("não abriu")
+	resultado(t, a)
+	manda(t, a, "resolver-agir", url.Values{"acao": {este}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para abrir daqui.") {
+		t.Error("não abriu")
+	}
+	if len(procurou) != 1 {
+		t.Errorf("abrir a pasta não procura de novo: %d", len(procurou))
+	}
+	// Em branco, e num computador que não sabe abrir.
+	a.Solve.ShowFile, a.Solve.ShowTrash = nil, nil
+	manda(t, a, "resolver", url.Values{"problema": {solve.File}})
+	if pg := resultado(t, a); !strings.Contains(pg, "O que você abriu, apagou ou deixou sem salvar há pouco") || strings.Contains(pg, ">Abrir a pasta<") || strings.Contains(pg, ">Abrir a Lixeira<") || procurou[1] != "" {
+		t.Error("em branco")
 	}
 }
 
@@ -323,6 +609,10 @@ func TestResolverAVPN(t *testing.T) {
 	c.loja.Systems[1].State, c.loja.Systems[1].Site = protocol.SystemDown, ""
 	if pg := ver(); !strings.Contains(pg, "A VPN está fora do ar, para todo mundo") {
 		t.Error("fora do ar")
+	}
+	c.loja.Systems[1].Maint = &protocol.SystemMaintenance{Until: time.Now().Add(time.Hour), Now: true}
+	if pg := ver(); !strings.Contains(pg, "A VPN está em manutenção programada até ") {
+		t.Error("em manutenção")
 	}
 	c.loja.Systems = nil
 	if pg := ver(); !strings.Contains(pg, "não dá para conferir a VPN") {
@@ -454,7 +744,7 @@ func TestCadaProblemaDeVerdade(t *testing.T) {
 				a.mu.Unlock()
 				if !run && r != nil {
 					t.Logf("%s (%s)\n%s", r.Head, r.State, r.Text(time.UTC))
-					if r.Head == "" || r.Head == "Não deu para conferir agora" || len(r.Checks) == 0 {
+					if r.Head == "" || r.Head == "Não deu para conferir agora" || !strings.Contains(r.Text(time.UTC), ":\n- [") {
 						t.Errorf("%+v", r)
 					}
 					break

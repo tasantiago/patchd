@@ -54,6 +54,7 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 	if cat.Help != nil { // a Central anterior só as procura aqui
 		cat.Help.Fixes, cat.Help.Fixing = cat.Fixes, cat.Fixing
 	}
+	cat.Phone = a.supportPhone()
 	if cat.Desk, err = a.serviceDesk(r.Context(), id, u.Account); err != nil {
 		a.logger.Warn("sistema de chamados: não deu para montar", "machine_id", id, "error", err)
 	}

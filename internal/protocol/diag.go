@@ -77,6 +77,34 @@ type DiagNetwork struct {
 	DNS     []DiagDNS `json:"dns,omitempty"`
 	WiFi    *DiagWiFi `json:"wifi,omitempty"`  // só com Wi-Fi conectado
 	Proxy   string    `json:"proxy,omitempty"` // o proxy do sistema, sem usuário nem senha
+	// LinkMbps: a velocidade do cabo que leva ao roteador; 0: é Wi-Fi, ou não se sabe.
+	LinkMbps int        `json:"link_mbps,omitempty"`
+	Drops    *DiagDrops `json:"drops,omitempty"` // nil: não deu para ler
+	// Internet: o que o próprio sistema acha da saída para a internet (DiagInternet*). Vazio: ele não diz.
+	Internet string `json:"internet,omitempty"`
+}
+
+// O sistema confere sozinho a saída para a internet, a cada mudança de rede: aqui vai só o que ele achou.
+const (
+	DiagInternetOK     = "ok"
+	DiagInternetPortal = "portal" // a rede pede uma confirmação antes: hotel, aeroporto, visitantes, firewall
+	DiagInternetNone   = "sem"    // está na rede, e ela não leva à internet
+)
+
+// DiagDropDays: de quantos dias são as quedas.
+const DiagDropDays = 7
+
+// DiagDrops: as vezes em que a rede caiu e voltou logo. Suspender, desligar e sair do lugar não contam.
+type DiagDrops struct {
+	Count int        `json:"count"`
+	List  []DiagDrop `json:"list,omitempty"` // as mais novas, até MaxDiagDrops
+}
+
+// DiagDrop é uma queda.
+type DiagDrop struct {
+	At      time.Time `json:"at"`
+	Seconds int       `json:"seconds"`        // até voltar
+	Name    string    `json:"name,omitempty"` // a rede ou a placa
 }
 
 // DiagPing: a resposta a um ping. O silêncio não prova queda (há roteador que não responde).
@@ -322,6 +350,7 @@ type DiagBattery struct {
 // guardar (Clip), e recusa só o que não tem data.
 const (
 	MaxDiagDNS       = 6
+	MaxDiagDrops     = 30
 	MaxDiagAccounts  = 6
 	MaxDiagCerts     = 30
 	MaxDiagServices  = 40
@@ -384,6 +413,21 @@ func (d Diagnosis) Clip() Diagnosis {
 			w := *n.WiFi
 			w.SSID, w.Signal = diagLine(w.SSID, maxDiagName), min(max(w.Signal, 0), 100)
 			n.WiFi = &w
+		}
+		if n.LinkMbps < 0 || n.LinkMbps > 1_000_000 {
+			n.LinkMbps = 0
+		}
+		if n.Internet != DiagInternetOK && n.Internet != DiagInternetPortal && n.Internet != DiagInternetNone {
+			n.Internet = ""
+		}
+		if n.Drops != nil {
+			w := *n.Drops
+			w.List = append([]DiagDrop(nil), clipList(w.List, MaxDiagDrops)...)
+			for i := range w.List {
+				w.List[i].Name, w.List[i].Seconds = diagLine(w.List[i].Name, maxDiagName), max(w.List[i].Seconds, 0)
+			}
+			w.Count = min(max(w.Count, len(w.List)), 100_000)
+			n.Drops = &w
 		}
 		d.Network = &n
 	}

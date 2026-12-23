@@ -37,10 +37,23 @@ func parseResolvConf(text string) []string {
 	return uniq(out)
 }
 
+// parseConnectivity: o que o NetworkManager acha da saída para a internet. Sem a conferência ligada, ele diz "unknown".
+func parseConnectivity(out string) string {
+	switch strings.TrimSpace(out) {
+	case "full":
+		return protocol.DiagInternetOK
+	case "portal":
+		return protocol.DiagInternetPortal
+	case "limited", "none":
+		return protocol.DiagInternetNone
+	}
+	return ""
+}
+
 // parseProcRoute: o roteador padrão do /proc/net/route (o endereço em hexadecimal, na ordem da
 // memória), o de menor métrica.
-func parseProcRoute(text string) string {
-	best, bestMetric := "", int64(-1)
+func parseProcRoute(text string) (best, dev string) {
+	bestMetric := int64(-1)
 	for i, l := range strings.Split(text, "\n") {
 		f := strings.Fields(l)
 		if i == 0 || len(f) < 8 || f[1] != "00000000" || f[7] != "00000000" {
@@ -54,10 +67,10 @@ func parseProcRoute(text string) string {
 		if bestMetric < 0 || metric < bestMetric {
 			best = strings.Join([]string{strconv.FormatUint(v&0xff, 10), strconv.FormatUint(v>>8&0xff, 10),
 				strconv.FormatUint(v>>16&0xff, 10), strconv.FormatUint(v>>24&0xff, 10)}, ".")
-			bestMetric = metric
+			bestMetric, dev = metric, f[0]
 		}
 	}
-	return best
+	return best, dev
 }
 
 // parseWireless: o /proc/net/wireless; a qualidade do link é de 0 a 70 nos drivers de hoje.

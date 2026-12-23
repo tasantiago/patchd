@@ -73,8 +73,11 @@ type App struct {
 	// Space lê o que ocupa o disco na conta. nil: sem a aba Liberar espaço.
 	Space *myspace.Reader
 	// Solve lê o computador para a aba Resolver um problema (solve.go). nil: sem a aba.
-	Solve      *SolveTools
+	Solve *SolveTools
+	// Memory é a pasta em que a Central guarda o que precisa para funcionar sem o servidor (offline.go). Vazio: não guarda.
+	Memory     string
 	revealFile func(path string) // nil: RevealFile; os testes trocam
+	system     string            // vazio: o deste computador; os testes trocam
 
 	mu          sync.Mutex
 	flash       *flash
@@ -83,6 +86,7 @@ type App struct {
 	sawError    solveError        // a mensagem de erro que a pessoa procurou
 	catalog     localapi.Response // a loja lida por último, e quando (solveReuse)
 	catalogAt   time.Time
+	memory      memory        // o que se lembra sem o servidor (offline.go)
 	photo       *helpPhoto    // a foto da tela que a pessoa ainda não mandou (photo.go)
 	helpDraft   *helpDraft    // o pedido de ajuda não aceito (help.go)
 	fixCheck    time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
@@ -447,6 +451,9 @@ type pageData struct {
 	// Mine: a aba Meu computador (mycomputer.go).
 	Mine *minePage
 	Dark bool // o modo escuro ligado no servidor
+	// Offline: ninguém respondeu, e a aba Resolver um problema funciona com o que a Central lembra (offline.go).
+	Offline   bool
+	HasGuides bool // e há guias guardados
 	// Previous: o computador anterior, com os itens da loja que ele tinha (docs/computador-novo.md).
 	Previous *previousView
 	// Printers: a aba Impressoras (printers.go).
@@ -571,10 +578,27 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 
 	var err error
+	var known localapi.Response // o que se lembra, sem o servidor
 	resp, reused := a.lastCatalog(d.Tab)
-	if !reused {
-		if resp, err = a.Call(ctx, localapi.Request{Op: localapi.OpCatalog}); err == nil && resp.OK && resp.Catalog != nil {
+	alone := d.Tab == tabSolve || d.Tab == tabGuides                       // funcionam sem o servidor
+	if !reused && alone && a.lost() && r.URL.Query().Get("de") != "novo" { // há pouco ele não respondeu: não espera de novo
+		if known, d.Offline = a.recall(); d.Offline {
+			resp = localapi.Response{Code: localapi.CodeUnavailable}
+		}
+	}
+	if !reused && !d.Offline {
+		wait := otherWait
+		if (home || alone) && r.URL.Query().Get("de") != "novo" {
+			wait = solveWait
+		}
+		switch resp, err = a.askCatalog(ctx, wait); {
+		case err == nil && resp.OK && resp.Catalog != nil:
 			a.keepCatalog(resp)
+		case err == nil && resp.Code == localapi.CodeOff: // a TI desligou: também sem o servidor
+			a.remember(&protocol.SelfServiceCatalog{})
+		case noAnswer(resp, err):
+			a.lose()
+			known, d.Offline = a.recall()
 		}
 	}
 	refresh := false
@@ -680,6 +704,14 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Reboot = v
 		}
 	}
+	if d.Offline {
+		d.Account, d.Brand, d.Dark = known.Account, known.Catalog.Brand, known.Catalog.Dark
+		d.User, d.Domain, d.Initials = splitAccount(known.Account)
+		if known.Catalog.AppName != "" {
+			d.Title = known.Catalog.AppName
+		}
+		d.Desk, d.HasGuides = a.deskOf(known.Catalog.Desk), known.Catalog.Guides > 0
+	}
 	d.Previous = a.previousView(resp.Catalog, d.Install)
 	if d.Tab == tabStore {
 		a.storeFilter(&d, r.URL.Query())
@@ -696,11 +728,16 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Tab = tabUpdates // sem Shield (agente, servidor ou política): a aba não existe
 		}
 	} else if home {
-		d.Tab = tabUpdates // sem falar com o patchd, a página de sempre mostra o erro
+		if d.Tab = tabUpdates; d.Offline { // sem falar com o patchd, a página de sempre mostra o erro; ou o que ainda funciona
+			d.Tab = tabSolve
+		}
 	}
 	a.minePage(ctx, &d, resp, r.URL.Query())
 	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
+	if d.Offline {
+		resp = known
+	}
 	a.guidesPage(ctx, &d, resp, r.URL.Query())
 	a.solvePage(ctx, &d, resp, r.URL.Query())
 	d.Tabs = []tab{
@@ -1139,6 +1176,7 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 		if err != nil || !resp.OK {
 			continue
 		}
+		a.remember(resp.Catalog) // quem nunca abriu a página também precisa dela sem a rede
 		var n Notice
 		var ids []string
 		for _, it := range resp.Catalog.Items {
@@ -1276,11 +1314,12 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <header class="barra-topo">
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
 <span class="trilha"><span class="secao">{{.Title}}</span>{{if .TabLabel}}<span class="sep" aria-hidden="true">›</span><span class="titulo">{{.TabLabel}}</span>{{end}}</span>
-<span class="selos"><span class="consulta">Consultado às {{.Checked}}</span><a class="btn-atualizar" href="{{.Base}}?aba={{.Tab}}" title="consultar de novo">` + ui.IcAtualizar + `<span>Atualizar</span></a>{{if .Version}}<span class="selo" title="versão do patchd neste computador">Agente <b>{{.Version}}</b></span>{{end}}</span>
+<span class="selos"><span class="consulta">Consultado às {{.Checked}}</span><a class="btn-atualizar" href="{{.Base}}?aba={{.Tab}}{{if .Offline}}&amp;de=novo{{end}}" title="consultar de novo">` + ui.IcAtualizar + `<span>Atualizar</span></a>{{if .Version}}<span class="selo" title="versão do patchd neste computador">Agente <b>{{.Version}}</b></span>{{end}}</span>
 </header>
 <main>
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
-{{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
+{{if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
+{{else if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}{{else}}
 {{range .Notices}}{{if not (and .System (eq $.Tab "sistemas"))}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}}{{with .Until}} · vale até {{.}}{{end}}</small><br>{{.Text}}</p>{{end}}{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
 {{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else if eq .Tab "sistemas"}}{{template "sistemas" .}}{{else if eq .Tab "resolver"}}{{template "resolver" .}}{{else}}{{template "pedidos" .}}{{end}}
@@ -1400,7 +1439,7 @@ form.horas label{display:flex;align-items:center;gap:.55rem;padding:.55rem .75re
 form.horas label:has(input:checked){border-color:var(--azul);background:#eef5fd}
 .vazio,.nota{color:var(--muted);margin:.25rem 0 0}.nota{font-size:.85rem;margin-top:.75rem}
 .aviso{padding:.75rem .9rem;border-radius:var(--raio);margin:0 0 1rem;border:1px solid transparent}
-.aviso.sucesso{background:#eaf7ee;border-color:#bfe5c9;color:#14532d}.aviso.atencao{background:#fff6e0;border-color:#f6d68b;color:#7a4b00}
+.aviso.sucesso{background:#eaf7ee;border-color:#bfe5c9;color:#14532d}.aviso.atencao{background:#fff6e0;border-color:#f6d68b;color:#7a4b00}.aviso.neutro{background:#f3f5f8;border-color:var(--borda)}
 .aviso.erro{background:#fbe9e9;border-color:#ecb3b3;color:#7f1d1d}.aviso.andamento{background:#eef5fd;border-color:#c3dbf5;color:#0b3f73;display:flex;align-items:center;gap:.6rem}
 .gira{width:14px;height:14px;border:2px solid #9cc3ec;border-top-color:var(--azul);border-radius:50%;animation:g 1s linear infinite;flex:none}
 @keyframes g{to{transform:rotate(360deg)}}
@@ -1413,7 +1452,7 @@ form.busca-loja{display:flex;align-items:center;gap:.5rem}
 section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
 section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}section.sugerir .perg label,section.sugerir .perg input{display:block;width:100%}section.sugerir .perg label{margin:.35rem 0}
 section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
-section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
+section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.aviso.aviso-ti,.aviso.sem-ti{display:block}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
 .resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
 pre.copiar{font:inherit;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:.4rem 0 0;padding:.7rem .9rem;border:1px solid var(--borda);border-radius:6px;background:#f7f8fb;cursor:copy}
 .lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}

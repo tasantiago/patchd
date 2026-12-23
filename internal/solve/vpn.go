@@ -59,7 +59,10 @@ func (j *judge) vpn() (fine string, try []string) {
 		net, srv = j.Net.Network, j.Net.Server
 	}
 	reached := srv != nil && srv.OK
-	if p := j.Site; p != nil && p.State == protocol.SystemDown { // a TI já sabe
+	if p := j.Site; p != nil && p.Until != nil {
+		j.add(Bad, "A VPN está em manutenção programada até "+clockOf(*p.Until, j.Now, j.Loc), strings.TrimSpace(plannedByIT+p.Hint))
+		return "", nil
+	} else if p != nil && p.State == protocol.SystemDown { // a TI já sabe
 		since := ""
 		if p.Since != nil {
 			since = " desde " + clockOf(*p.Since, j.Now, j.Loc)
@@ -79,6 +82,9 @@ func (j *judge) vpn() (fine string, try []string) {
 	}
 	inside := reached && !srv.Relay
 	answers := slices.ContainsFunc(j.VPNs, VPNProbe.answers)
+	if !reached && !answers && j.gated() {
+		return "", nil
+	}
 	bad := Bad
 	switch {
 	case inside: // daqui de dentro, a VPN não responder é o normal
@@ -130,7 +136,7 @@ func (j *judge) connected(v VPNProbe, srv *protocol.DiagServer) (fine string, tr
 		j.add(Warn, "A VPN está ligada, mas o servidor da TI não responde por ela", "Desligue a VPN, espere dez segundos e ligue de novo.")
 	}
 	return "A VPN está ligada: o problema deve ser no que você quer abrir", []string{
-		"É um sistema, ou uma pasta? Volte e escolha “Um site ou sistema não abre”, ou “Uma pasta de rede não abre”.",
+		"É um sistema, ou uma pasta? Confira " + other(Site) + ", ou " + other(Folder) + ".",
 		"Ela cai de vez em quando? No Wi-Fi, chegue mais perto do ponto de acesso, ou use o cabo.",
 		"Desligue a VPN, espere dez segundos e ligue de novo.",
 	}

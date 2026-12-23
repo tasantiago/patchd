@@ -30,7 +30,30 @@ func atrasado(s int64) func(*protocol.MyNetwork) {
 	return func(n *protocol.MyNetwork) { n.Server.SkewSeconds = &s }
 }
 
+// caiu: uma queda de 40 segundos há tantas horas, cada uma.
+func caiu(horas ...int) *protocol.DiagDrops {
+	d := &protocol.DiagDrops{Count: len(horas)}
+	for _, h := range horas {
+		d.List = append(d.List, protocol.DiagDrop{At: agora.Add(-time.Duration(h) * time.Hour), Seconds: 40, Name: "Rede"})
+	}
+	return d
+}
+
 func semServidor(n *protocol.MyNetwork) { n.Server = &protocol.DiagServer{Error: "sem resposta"} }
+
+// acha: o que o próprio sistema diz da saída para a internet.
+func acha(internet string, outros ...func(*protocol.MyNetwork)) *protocol.MyNetwork {
+	return rede(func(n *protocol.MyNetwork) {
+		n.Network.Internet = internet
+		for _, f := range outros {
+			f(n)
+		}
+	})
+}
+
+func semNomes(n *protocol.MyNetwork) { n.Network.DNS[0].OK, n.Network.DNS[1].OK = false, false }
+
+func peloRele(n *protocol.MyNetwork) { n.Server.Relay = true }
 
 type caso struct {
 	nome    string
@@ -68,6 +91,9 @@ func confere(t *testing.T, problema string, casos []caso) {
 				t.Errorf("%s: texto malformado: %q %q", c.nome, x.Title, x.Do)
 			}
 		}
+		if s := r.Text(agora.Location()); !strings.Contains(s, ":\n- ") {
+			t.Errorf("%s: o chamado não diz o que foi conferido:\n%s", c.nome, s)
+		}
 		if r.Head == "" || r.State != c.estado || !strings.Contains(r.Head, c.cabeca) || fix != c.correca || aba != c.aba {
 			t.Errorf("%s: %s %q (correção %q, aba %q)\n%s", c.nome, r.State, r.Head, fix, aba, tudo)
 		}
@@ -99,13 +125,40 @@ func TestInternet(t *testing.T) {
 		{nome: "servidor mudo", e: Evidence{Net: rede(semServidor)}, estado: Warn, cabeca: "servidor da TI não responde", tem: []string{"ligue a VPN"}},
 		{nome: "relógio", e: Evidence{Net: rede(atrasado(-400))}, estado: Bad, cabeca: "atrasado 6 minutos", correca: jobs.QuickFixClock},
 		{nome: "adiantado um dia", e: Evidence{Net: rede(atrasado(3 * 86400))}, estado: Bad, cabeca: "adiantado 3 dias", correca: jobs.QuickFixClock},
+		{nome: "caiu hoje", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 2, 30, 50, 51) })}, estado: Warn, cabeca: "A rede caiu e voltou 5 vezes em 7 dias, 2 delas hoje", tem: []string{"A última foi hoje às 08:41, e ela voltou em 40 segundos.", "o cabo está bem encaixado", "leva a hora de cada queda"}, naoTem: []string{"Anote a hora"}},
+		{nome: "caiu hoje, no Wi-Fi", e: Evidence{Net: rede(func(n *protocol.MyNetwork) {
+			n.Network.Drops, n.Network.WiFi = caiu(1, 2, 3), &protocol.DiagWiFi{Signal: 80}
+		})}, estado: Warn, cabeca: "A rede caiu e voltou 3 vezes hoje", tem: []string{"ponto de acesso"}, naoTem: []string{"cabo está bem encaixado"}},
+		{nome: "caiu uma vez, ontem", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(24) })}, estado: Warn, cabeca: "A rede caiu e voltou uma vez em 7 dias", tem: []string{"A última foi ontem às 09:41"}},
+		{nome: "caiu, e uma foi hoje", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 48) })}, estado: Warn, cabeca: "2 vezes em 7 dias, uma delas hoje"},
+		{nome: "não caiu", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu() })}, estado: OK, cabeca: "está funcionando", tem: []string{"ok: A rede não caiu neste computador em 7 dias", "Anote a hora"}},
+		{nome: "o cabo ruim", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 10 })}, estado: Warn, cabeca: "O cabo de rede está muito lento (10 Mbps)"},
+		{nome: "o cabo a 100", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 100 })}, estado: OK, cabeca: "está funcionando", naoTem: []string{"Mbps"}},
 		{nome: "ipv6 só", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Gateway = "" })}, estado: OK, cabeca: "está funcionando"},
+		{nome: "no hotel", e: Evidence{Net: acha(protocol.DiagInternetPortal, semServidor)}, estado: Bad, cabeca: "Esta rede pede uma confirmação", tem: []string{"Abra o navegador", "aparece a página da rede"}, naoTem: []string{"VPN", "roteador"}},
+		{nome: "dentro, com o firewall à espera", e: Evidence{Net: acha(protocol.DiagInternetPortal)}, estado: Bad, cabeca: "Esta rede pede uma confirmação"},
+		{nome: "a operadora caiu", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor)}, estado: Bad, cabeca: "ligado à rede, mas ela está sem internet", tem: []string{"tire o roteador da tomada", "é o andar"}, naoTem: []string{"VPN"}},
+		{nome: "a operadora caiu, e os nomes também", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor, semNomes)}, estado: Bad, cabeca: "ligado à rede, mas ela está sem internet", naoTem: []string{"não chega a lugar nenhum", "está na rede"}},
+		{nome: "dentro, só a internet parou", e: Evidence{Net: acha(protocol.DiagInternetNone)}, estado: OK, cabeca: "está funcionando", tem: []string{"nao-sei: O próprio sistema não acha a saída", "ela parou para todo mundo"}},
+		{nome: "o sistema se engana: o relé fica na internet", e: Evidence{Net: acha(protocol.DiagInternetPortal, peloRele)}, estado: OK, cabeca: "está funcionando", naoTem: []string{"confirmação"}},
+		{nome: "idem, sem internet", e: Evidence{Net: acha(protocol.DiagInternetNone, peloRele)}, estado: OK, cabeca: "está funcionando", naoTem: []string{"não acha a saída"}},
+		{nome: "o sistema acha a internet, e a TI não responde", e: Evidence{Net: acha(protocol.DiagInternetOK, semServidor)}, estado: Warn, cabeca: "servidor da TI não responde", tem: []string{"ligue a VPN"}},
 	})
+}
+
+// O chamado leva a hora de cada queda: é com ela que a TI procura no switch e no ponto de acesso.
+func TestQuedasNoChamado(t *testing.T) {
+	r := Judge(Internet, Evidence{Now: agora, Loc: agora.Location(), Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40) })})
+	s := r.Text(agora.Location())
+	if !strings.Contains(s, "- [atenção] A rede caiu e voltou 12 vezes em 7 dias, uma delas hoje (08:41 (40 segundos); 22/12 03:41 (40 segundos); ") || strings.Count(s, "40 segundos") != maxDropTimes {
+		t.Error(s)
+	}
 }
 
 func TestSite(t *testing.T) {
 	desde := agora.Add(-29 * time.Minute)
 	ontem := agora.Add(-20 * time.Hour)
+	volta := agora.Add(6 * time.Hour)
 	digitado := func(r uptime.Result) *SiteProbe {
 		return &SiteProbe{Address: "https://intranet.exemplo.local/pagina/", Result: r}
 	}
@@ -121,6 +174,10 @@ func TestSite(t *testing.T) {
 			estado: Bad, cabeca: "Processo está fora do ar desde 09:12, para todo mundo", tem: []string{"não precisa ligar", "Prazos: use o formulário."}},
 		{nome: "fora desde ontem", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &ontem}}, estado: Bad, cabeca: "desde 22/12 13:41"},
 		{nome: "fora, mas abriu", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &desde, Result: abriu}}, estado: Warn, cabeca: "está instável"},
+		{nome: "em manutenção", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &desde, Until: &volta, Hint: "Prazos suspensos."}}, estado: Bad, cabeca: "Processo está em manutenção programada até 15:41",
+			tem: []string{"Foi a equipe de TI que marcou: não é este computador, e não precisa ligar. Prazos suspensos."}, naoTem: []string{"fora do ar"}},
+		{nome: "começou agora: a TI ainda o vê no ar", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemUp, Until: &volta, Result: parou(uptime.StepConnect, 0)}}, estado: Bad, cabeca: "em manutenção programada até 15:41", naoTem: []string{"este computador:"}},
+		{nome: "em manutenção, e abre", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemUp, Until: &volta, Result: abriu}}, estado: Warn, cabeca: "Processo abre, mas está em manutenção programada até 15:41", tem: []string{"pode parar no meio"}},
 		{nome: "só daqui", e: Evidence{Net: rede(nil), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "está no ar para a TI, mas não responde a este computador", correca: jobs.QuickFixDNS, naoTem: []string{"VPN"}},
 		{nome: "só daqui, em casa", e: Evidence{Net: rede(semServidor), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "não responde a este computador", correca: jobs.QuickFixDNS, tem: []string{"ligue a VPN"}},
 		{nome: "nome da lista não achado", e: Evidence{Net: rede(nil), Site: daLista(protocol.SystemUp, parou(uptime.StepName, 0))}, estado: Bad, cabeca: "não acha o endereço de Processo", correca: jobs.QuickFixDNS},
@@ -145,6 +202,10 @@ func TestSite(t *testing.T) {
 		{nome: "autoridade desconhecida", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, Code: 200, UnknownCA: true})}, estado: Warn, cabeca: "não é seguro"},
 		{nome: "lento", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, Code: 200, Took: 6200 * time.Millisecond})}, estado: Warn, cabeca: "demorou 6 segundos"},
 		{nome: "pede certificado", e: Evidence{Net: rede(nil), Site: digitado(uptime.Result{Up: true, AsksCert: true})}, estado: OK, cabeca: "abre deste computador", tem: []string{"Ligue o token antes"}},
+		{nome: "no hotel: o certificado é o da rede, e não o do site", e: Evidence{Net: acha(protocol.DiagInternetPortal, semServidor), Site: digitado(uptime.Result{Step: uptime.StepSecure, CertBad: uptime.CertName})}, estado: Bad, cabeca: "Esta rede pede uma confirmação", naoTem: []string{"certificado", "VPN"}},
+		{nome: "sem internet: o endereço não está errado", e: Evidence{Net: acha(protocol.DiagInternetNone, semServidor), Site: digitado(parou(uptime.StepName, 0))}, estado: Bad, cabeca: "ela está sem internet", naoTem: []string{"escrito errado"}},
+		{nome: "o site abre: o sistema se enganou", e: Evidence{Net: acha(protocol.DiagInternetPortal), Site: digitado(abriu)}, estado: OK, cabeca: "deve estar no navegador", naoTem: []string{"confirmação"}},
+		{nome: "o sistema da casa não depende da internet", e: Evidence{Net: acha(protocol.DiagInternetPortal), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "está no ar para a TI", correca: jobs.QuickFixDNS, naoTem: []string{"confirmação"}},
 	})
 	r := Judge(Site, Evidence{Now: agora, Loc: agora.Location(), Net: rede(nil), Site: digitado(abriu)})
 	if s := r.Text(agora.Location()); s != "Um site ou sistema não abre: intranet.exemplo.local/pagina\nConferido no computador em 23/12/2026 09:41:\n- [ok] Este computador está na rede\n- [ok] intranet.exemplo.local abre deste computador\n" {
@@ -173,6 +234,8 @@ func TestImpressora(t *testing.T) {
 		{nome: "fila andando", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: uma(""), Jobs: 1, OldestMinutes: 1}), Default: padrao}, estado: Warn, cabeca: "1 documento na fila"},
 		{nome: "padrão em pdf", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}}), Default: "Microsoft Print to PDF", Offered: true}, estado: Warn, cabeca: "não usa papel", aba: TabPrinters},
 		{nome: "sem nome da padrão", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: uma("papel atolado")})}, estado: Bad, cabeca: "papel atolado", tem: []string{"puxe o papel devagar"}},
+		{nome: "nenhuma é a padrão, com a aba", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}}), Offered: true}, estado: Warn, cabeca: "Nenhuma das suas impressoras é a padrão", aba: TabPrinters, tem: []string{"escolha uma na lista"}},
+		{nome: "nenhuma é a padrão, sem a aba", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}})}, estado: Warn, cabeca: "Nenhuma das suas impressoras é a padrão", tem: []string{"escolha uma na lista"}},
 	})
 }
 
@@ -242,8 +305,8 @@ func TestProgramaQueFecha(t *testing.T) {
 	confere(t, Program, []caso{
 		{nome: "nada", e: Evidence{CrashesOK: true}, estado: OK, cabeca: "Nenhum programa fechou sozinho", tem: []string{"fotografe a tela"}},
 		{nome: "sem leitura, com o disco lido", e: Evidence{Mine: []protocol.MyItem{{ID: "disco", Level: protocol.MyFine, Title: "Disco com espaço"}}}, estado: Unknown, cabeca: "Não deu para ver o que fechou", tem: []string{"ok: Disco com espaço"}, naoTem: []string{"Nenhum programa"}},
-		{nome: "fechou, com versão nova", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashApp, "soffice.bin", 4)}, Updates: []string{"LibreOffice"}}, estado: Bad, cabeca: "LibreOffice fechou sozinho 4 vezes nesta semana, a última em 08:41", aba: TabUpdates},
-		{nome: "travou", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashHang, "EXCEL.EXE", 1)}, Updates: []string{"Excelente"}}, estado: Bad, cabeca: "Excel parou de responder uma vez"},
+		{nome: "fechou, com versão nova", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashApp, "soffice.bin", 4)}, Updates: []string{"LibreOffice"}}, estado: Bad, cabeca: "LibreOffice fechou sozinho 4 vezes nesta semana, a última hoje às 08:41", aba: TabUpdates},
+		{nome: "travou", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashHang, "EXCEL.EXE", 1)}, Updates: []string{"Excelente"}}, estado: Bad, cabeca: "Excel parou de responder hoje às 08:41"},
 		{nome: "memória", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashOOM, "firefox", 2)}}, estado: Bad, cabeca: "por falta de memória 2 vezes"},
 		{nome: "só três", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashApp, "a.exe", 1), q(protocol.DiagCrashApp, "b.exe", 1), q(protocol.DiagCrashApp, "c.exe", 1), q(protocol.DiagCrashApp, "dd.exe", 1)}}, estado: Bad, cabeca: "a fechou", naoTem: []string{"dd fechou"}},
 		{nome: "o computador", e: Evidence{CrashesOK: true, Crashes: []protocol.DiagCrash{q(protocol.DiagCrashSystem, "", 2), q(protocol.DiagCrashDisk, "", 9)}}, estado: Warn, cabeca: "travou ou desligou 2 vezes"},

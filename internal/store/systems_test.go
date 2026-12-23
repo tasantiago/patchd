@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +17,132 @@ type contratoSistemas interface {
 	DeleteSystem(ctx context.Context, id int64) (bool, error)
 	SaveSystemChecks(ctx context.Context, list []SystemCheck) error
 	SystemOutages(ctx context.Context, since time.Time, limit int) ([]SystemOutage, error)
+	SetSystemMaintenance(ctx context.Context, id int64, m *Maintenance, by string, at time.Time) error
+}
+
+// A queda dentro da manutenção é prevista; se a janela acaba e ele não volta, a prevista termina ali e começa outra.
+func testarManutencao(t *testing.T, st contratoSistemas) {
+	ctx, t0 := context.Background(), time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	min := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
+	const end = "https://processo.exemplo.local/"
+	id, err := st.SaveSystem(ctx, System{Name: "Processo", Address: end, UpdatedAt: t0, UpdatedBy: "ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	marca := func(m *Maintenance) {
+		t.Helper()
+		if err := st.SetSystemMaintenance(ctx, id, m, "bia\x00", t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	confere := func(status string, desde, em int, c uptime.Change) {
+		t.Helper()
+		if err := st.SaveSystemChecks(ctx, []SystemCheck{{ID: id, Address: end, State: uptime.State{Status: status, Since: min(desde), CheckedAt: min(em), Reason: "parado"}, Change: c}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quedas := func(quer string) {
+		t.Helper()
+		l, err := st.SystemOutages(ctx, t0, 10)
+		s := ""
+		for _, o := range slices.Backward(l) {
+			fim := "aberta"
+			if o.End != nil {
+				fim = fmt.Sprint(int(o.End.Sub(t0).Minutes()))
+			}
+			s += fmt.Sprintf("[%d-%s %v %s]", int(o.Start.Sub(t0).Minutes()), fim, o.Planned, o.Reason)
+		}
+		if err != nil || s != quer {
+			t.Fatalf("quedas %s, era %s (%v)", s, quer, err)
+		}
+	}
+	marca(&Maintenance{From: min(60), Until: min(120), Note: "Versão nova.\x00"})
+	l, err := st.Systems(ctx)
+	if m := l[0].Maint; err != nil || m == nil || !m.From.Equal(min(60)) || !m.Until.Equal(min(120)) || m.Note != "Versão nova.\uFFFD" || l[0].UpdatedBy != "bia\uFFFD" || !m.Ahead(min(59)) || m.Ahead(min(60)) || m.During(min(59)) || !m.During(min(60)) || m.During(min(120)) {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if _, err := st.SaveSystem(ctx, System{ID: id, Name: "Processo", Address: end, Hint: "outro", UpdatedAt: t0, UpdatedBy: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.Systems(ctx); l[0].Maint == nil {
+		t.Error("alterar o cadastro não desmarca")
+	}
+	confere(uptime.Down, 20, 22, uptime.Fell) // antes da janela: é uma queda
+	confere(uptime.Up, 30, 30, uptime.Back)
+	confere(uptime.Down, 55, 57, uptime.Fell) // um pouco antes da hora: já é a manutenção
+	quedas("[20-30 false parado][55-aberta true parado]")
+	confere(uptime.Up, 80, 80, uptime.Back)
+	confere(uptime.Down, 90, 92, uptime.Fell)
+	confere(uptime.Down, 90, 119, uptime.None)
+	quedas("[20-30 false parado][55-80 true parado][90-aberta true parado]")
+	confere(uptime.Down, 90, 121, uptime.None) // passou da hora
+	confere(uptime.Down, 90, 122, uptime.None)
+	quedas("[20-30 false parado][55-80 true parado][90-120 true parado][120-aberta false " + overrun + "parado]")
+	confere(uptime.Up, 130, 130, uptime.Back)
+	quedas("[20-30 false parado][55-80 true parado][90-120 true parado][120-130 false " + overrun + "parado]")
+	// Cancelada no meio, a queda em aberto deixa de ser prevista.
+	marca(&Maintenance{From: min(200), Until: min(300)})
+	confere(uptime.Down, 210, 212, uptime.Fell)
+	marca(nil)
+	if l, _ := st.Systems(ctx); l[0].Maint != nil {
+		t.Errorf("%+v", l[0].Maint)
+	}
+	confere(uptime.Down, 210, 400, uptime.None)
+	quedas("[20-30 false parado][55-80 true parado][90-120 true parado][120-130 false " + overrun + "parado][210-aberta false parado]")
+	if err := st.SetSystemMaintenance(ctx, 999, nil, "ana", t0); !errors.Is(err, ErrNoSystem) {
+		t.Error(err)
+	}
+	confere(uptime.Up, 410, 410, uptime.Back)
+	// Esticada com o sistema parado, segue prevista; remarcada para outro dia, não: ele está fora, e agora não é hora dela.
+	remarca := func(em, de, ate int) {
+		t.Helper()
+		if err := st.SetSystemMaintenance(ctx, id, &Maintenance{From: min(de), Until: min(ate)}, "bia", min(em)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ultima := func(quer string) {
+		t.Helper()
+		l, err := st.SystemOutages(ctx, t0, 1)
+		if err != nil || fmt.Sprintf("%d %v %v", int(l[0].Start.Sub(t0).Minutes()), l[0].End == nil, l[0].Planned) != quer {
+			t.Fatalf("%+v %v, era %s", l, err, quer)
+		}
+	}
+	remarca(420, 500, 560)
+	confere(uptime.Down, 505, 507, uptime.Fell)
+	remarca(550, 500, 620)
+	confere(uptime.Down, 505, 600, uptime.None)
+	ultima("505 true true")
+	remarca(601, 3000, 3060)
+	ultima("505 true false")
+	s := System{Maint: &Maintenance{From: min(60), Until: min(120)}, State: uptime.State{Status: uptime.Down, Since: min(55)}}
+	for em, quer := range map[int][2]bool{49: {false, false}, 55: {true, false}, 119: {true, false}, 120: {false, true}, 500: {false, true}} {
+		if s.Maintaining(min(em)) != quer[0] || s.Overran(min(em)) != quer[1] {
+			t.Errorf("aos %d min: %v %v", em, s.Maintaining(min(em)), s.Overran(min(em)))
+		}
+	}
+	if s.State.Since = min(20); s.Overran(min(130)) || !s.Maintaining(min(61)) { // já estava fora antes dela
+		t.Error("caiu antes da manutenção: não foi ela")
+	}
+	if s.State.Status = uptime.Up; s.Maintaining(min(55)) || !s.Maintaining(min(60)) || s.Overran(min(130)) {
+		t.Error("no ar, só na hora marcada")
+	}
+	if s.Maint = nil; s.Maintaining(t0) || s.Overran(t0) || s.Maint.During(t0) || s.Maint.Ahead(t0) || s.Maint.covers(t0) {
+		t.Error("sem manutenção")
+	}
+}
+
+func TestManutencaoMemoria(t *testing.T) { testarManutencao(t, NewMemory()) }
+
+func TestManutencaoPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarManutencao(t, NewPostgres(pool))
+	// O banco também recusa a janela ao contrário.
+	if err := NewPostgres(pool).SetSystemMaintenance(context.Background(), 1, &Maintenance{From: time.Now(), Until: time.Now().Add(-time.Hour)}, "ana", time.Now()); err == nil {
+		t.Error("janela ao contrário")
+	}
 }
 
 func testarSistemas(t *testing.T, st contratoSistemas) {

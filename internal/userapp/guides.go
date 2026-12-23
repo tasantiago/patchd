@@ -68,10 +68,22 @@ func linkify(s string) template.HTML {
 	return template.HTML(b.String()) // #nosec G203 -- tudo o que entra passou por HTMLEscapeString
 }
 
+// readGuides lê os guias; sem o servidor, os que ficaram guardados (offline.go).
 func (a *App) readGuides(ctx context.Context) ([]helpdesk.Guide, map[int64]string, bool) {
-	r, err := a.Call(ctx, localapi.Request{Op: localapi.OpGuides})
-	if err != nil || !r.OK {
+	r := localapi.Response{Code: localapi.CodeUnavailable}
+	var err error
+	if !a.lost() {
+		r, err = a.Call(ctx, localapi.Request{Op: localapi.OpGuides})
+	}
+	switch {
+	case noAnswer(r, err):
+		if r.Guides = a.recallGuides(); len(r.Guides) == 0 {
+			return nil, nil, false
+		}
+	case !r.OK:
 		return nil, nil, false
+	default:
+		a.rememberGuides(r.Guides)
 	}
 	list, voted := make([]helpdesk.Guide, 0, len(r.Guides)), map[int64]string{}
 	for _, g := range r.Guides {
@@ -82,7 +94,7 @@ func (a *App) readGuides(ctx context.Context) ([]helpdesk.Guide, map[int64]strin
 
 // guidesPage preenche a aba e, na de ajuda, os guias que combinam com os pedidos que ninguém pegou.
 func (a *App) guidesPage(ctx context.Context, d *pageData, resp localapi.Response, q url.Values) {
-	if d.Error != "" || resp.Catalog == nil || resp.Catalog.Guides == 0 {
+	if d.Error != "" && !d.Offline || resp.Catalog == nil || resp.Catalog.Guides == 0 {
 		if d.Tab == tabGuides && d.Error == "" {
 			d.Tab = tabUpdates // sem guias, sem aba
 		}
@@ -110,7 +122,7 @@ func (a *App) guidesPage(ctx context.Context, d *pageData, resp localapi.Respons
 			}
 		}
 	case d.Tab == tabGuides:
-		p := &guidesPage{Help: d.Desk != nil || resp.Catalog.Help != nil, Clear: a.base() + "?aba=" + tabGuides, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
+		p := &guidesPage{Help: !d.Offline && (d.Desk != nil || resp.Catalog.Help != nil), Clear: a.base() + "?aba=" + tabGuides, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
 		list, voted, ok := a.readGuides(ctx)
 		p.Error, p.Total = !ok, len(list)
 		open, _ := strconv.ParseInt(q.Get("guia"), 10, 64)
@@ -174,5 +186,5 @@ const guidesTmpl = `{{define "guias"}}{{with .Guides}}<section><h1>Como fazer</h
 {{else}}<p class="nota">Passo a passo escrito pela sua equipe de TI.</p>
 <form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="guias"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Ex.: impressora, senha, wi-fi" aria-label="Buscar nos guias"><button type="submit">Buscar</button>{{if .Search}} <a href="{{.Clear}}">ver todos</a>{{end}}</form>
 {{if .List}}<ul class="guias">{{range .List}}<li><details{{if .Open}} open{{end}}><summary>{{.Title}} <span class="ver">{{.Subject}}</span></summary><p class="passos">{{.Text}}</p>
-{{if .Voted}}<p class="nota">{{if eq .Voted "sim"}}Você disse que este guia ajudou.{{else}}Você disse que este guia não ajudou.{{end}}</p>{{else}}<form method="post" action="{{$.Base}}guia-ajudou"><input type="hidden" name="id" value="{{.ID}}">{{if $.Guides.Help}}<input type="hidden" name="pedir" value="1">{{end}}<span class="nota">Resolveu?</span><button class="sec" type="submit" name="ajudou" value="sim">Sim</button><button class="sec" type="submit" name="ajudou" value="nao">Não{{if $.Guides.Help}}, quero pedir ajuda{{end}}</button></form>{{end}}</details></li>{{end}}</ul>
+{{if $.Offline}}{{else if .Voted}}<p class="nota">{{if eq .Voted "sim"}}Você disse que este guia ajudou.{{else}}Você disse que este guia não ajudou.{{end}}</p>{{else}}<form method="post" action="{{$.Base}}guia-ajudou"><input type="hidden" name="id" value="{{.ID}}">{{if $.Guides.Help}}<input type="hidden" name="pedir" value="1">{{end}}<span class="nota">Resolveu?</span><button class="sec" type="submit" name="ajudou" value="sim">Sim</button><button class="sec" type="submit" name="ajudou" value="nao">Não{{if $.Guides.Help}}, quero pedir ajuda{{end}}</button></form>{{end}}</details></li>{{end}}</ul>
 {{else}}<p class="vazio">Nada com “{{.Search}}”. Tente outra palavra{{if .Help}}, ou <a href="{{$.Base}}?aba=ajuda">peça ajuda à TI</a>{{end}}.</p>{{end}}{{end}}</section>{{end}}{{end}}`

@@ -68,6 +68,7 @@ func (h *Hub) Notify(machineID, reason string) {
 	defer h.mu.Unlock()
 	if w := h.waiting[machineID]; w != nil {
 		delete(h.waiting, machineID)
+		h.seen[machineID] = h.now() // na mesma vez: senão, por um instante ela pareceria desligada
 		w.ch <- reason
 		close(w.ch)
 		return
@@ -104,11 +105,6 @@ func (h *Hub) Wait(ctx context.Context, machineID string, d time.Duration) (woke
 	if old := h.waiting[machineID]; old != nil {
 		close(old.ch)
 	}
-	defer func() {
-		h.mu.Lock()
-		h.seen[machineID] = h.now()
-		h.mu.Unlock()
-	}()
 	w := &waiter{ch: make(chan string, 1)}
 	h.waiting[machineID] = w
 	h.mu.Unlock()
@@ -117,16 +113,17 @@ func (h *Hub) Wait(ctx context.Context, machineID string, d time.Duration) (woke
 	defer t.Stop()
 	select {
 	case r, ok := <-w.ch:
-		return ok && r != "", r
+		woke, reason = ok && r != "", r
 	case <-t.C:
 	case <-ctx.Done():
 	}
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.seen[machineID] = h.now()
 	if h.waiting[machineID] == w {
 		delete(h.waiting, machineID)
 	}
-	h.mu.Unlock()
-	return false, ""
+	return woke, reason
 }
 
 // Connected: quantas máquinas estão esperando agora (conectadas ao canal).

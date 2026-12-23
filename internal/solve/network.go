@@ -37,6 +37,9 @@ func (j *judge) network() (up bool) {
 			j.add(Bad, "Este computador está sem rede", "Veja se o cabo está bem encaixado, no computador e na parede. No Wi-Fi, veja se ele está ligado e se o modo avião está desligado.")
 			return false
 		case namesDown(n) == len(n.DNS) && len(n.DNS) > 0:
+			if j.gated() {
+				return false
+			}
 			j.add(Bad, "O computador está ligado à rede, mas não chega a lugar nenhum", "Desligue e ligue o Wi-Fi, ou tire e ponha o cabo. Se quem está perto também ficou sem rede, ligue para a TI: é o andar, e não o seu computador.")
 			return false
 		}
@@ -52,12 +55,38 @@ func (j *judge) network() (up bool) {
 	}
 	switch {
 	case srv == nil:
+	case !srv.OK && n != nil && (n.Internet == protocol.DiagInternetPortal || n.Internet == protocol.DiagInternetNone): // gated diz por quê
 	case !srv.OK:
 		j.add(Warn, "O servidor da TI não responde a este computador", useVPN)
 	case srv.Relay:
 		j.add(OK, "Você está fora da rede da instituição", "")
 	}
 	return true
+}
+
+// gated diz que a rede em que o computador está não deixa passar, e conta se disse. Quem confere a saída para a internet é
+// o próprio sistema, e ele às vezes se engana: vale menos do que o servidor da TI respondendo.
+func (j *judge) gated() bool {
+	if j.Net == nil || j.Net.Network == nil {
+		return false
+	}
+	srv := j.Net.Server
+	reached := srv != nil && srv.OK
+	switch j.Net.Network.Internet {
+	case protocol.DiagInternetPortal:
+		if reached && srv.Relay { // o relé fica na internet: já passou
+			return false
+		}
+		j.add(Bad, "Esta rede pede uma confirmação antes de liberar a internet", "É comum em hotel, aeroporto, café e rede de visitantes. Abra o navegador e entre em um site qualquer: no lugar dele aparece a página da rede. Confirme nela, e confira de novo aqui.")
+		return true
+	case protocol.DiagInternetNone:
+		if reached {
+			return false
+		}
+		j.add(Bad, "O computador está ligado à rede, mas ela está sem internet", "Em casa, tire o roteador da tomada, espere 30 segundos e ligue de novo; se nenhum outro aparelho abre nada, é a operadora. Na instituição, veja se quem está perto também ficou sem: é o andar, e não o seu computador.")
+		return true
+	}
+	return false
 }
 
 func namesDown(n *protocol.DiagNetwork) (down int) {
@@ -113,12 +142,76 @@ func (j *judge) internet() (fine string, try []string) {
 	if fine = "A rede deste computador está funcionando"; j.Net == nil {
 		fine = ""
 	}
+	if j.gated() {
+		return "", nil
+	}
+	if n := j.Net; n != nil && n.Network != nil && n.Network.Internet == protocol.DiagInternetNone && !j.outside() { // o servidor da TI responde, de dentro
+		j.add(Unknown, "O próprio sistema não acha a saída para a internet", "Os sistemas da casa abrem, e os sites de fora não? Então ela parou para todo mundo: avise a equipe de TI.")
+	}
+	when := "Ela cai de vez em quando? Anote a hora: a TI procura nos registros daquele momento."
+	if j.drops() {
+		when = "Abra o chamado daqui: ele já leva a hora de cada queda, que é o que a TI precisa para achar a causa."
+	}
 	return fine, []string{
-		"É um site só? Volte e escolha “Um site ou sistema não abre”.",
-		"Ela cai de vez em quando? Anote a hora: a TI procura nos registros daquele momento.",
-		"No Wi-Fi, desligue e ligue. No cabo, experimente outra tomada de rede.",
+		"É um site só? Confira " + other(Site) + ".",
+		"No Wi-Fi, desligue e ligue. No cabo, experimente outro cabo ou outra tomada de rede.",
+		when,
 	}
 }
+
+// drops: quantas vezes a rede caiu e voltou, pelo registro do próprio computador. fell: caiu.
+func (j *judge) drops() (fell bool) {
+	if j.Net == nil || j.Net.Network == nil {
+		return false
+	}
+	n := j.Net.Network
+	if m := n.LinkMbps; m > 0 && m <= 10 {
+		j.add(Warn, fmt.Sprintf("O cabo de rede está muito lento (%d Mbps)", m), "Experimente outro cabo, ou outra tomada de rede: é quase sempre um fio rompido por dentro.").Note = "o normal é 1.000 Mbps"
+	}
+	d := n.Drops
+	if d == nil {
+		return false
+	}
+	if d.Count == 0 {
+		j.add(OK, fmt.Sprintf("A rede não caiu neste computador em %d dias", protocol.DiagDropDays), "")
+		return false
+	}
+	title, today, times := "A rede caiu e voltou uma vez", 0, []string{}
+	for i, x := range d.List {
+		if strings.HasPrefix(dayOf(x.At, j.Now, j.Loc), "hoje") {
+			today++
+		}
+		if i < maxDropTimes {
+			times = append(times, clockOf(x.At, j.Now, j.Loc)+" ("+span(time.Duration(x.Seconds)*time.Second)+")")
+		}
+	}
+	if d.Count > 1 {
+		title = fmt.Sprintf("A rede caiu e voltou %d vezes", d.Count)
+	}
+	title += fmt.Sprintf(" em %d dias", protocol.DiagDropDays)
+	switch {
+	case today == 1 && d.Count > 1:
+		title += ", uma delas hoje"
+	case today > 1 && today < d.Count:
+		title += fmt.Sprintf(", %d delas hoje", today)
+	case today > 1:
+		title = fmt.Sprintf("A rede caiu e voltou %d vezes hoje", d.Count)
+	}
+	do := ""
+	if len(d.List) > 0 {
+		do = "A última foi " + dayOf(d.List[0].At, j.Now, j.Loc) + ", e ela voltou em " + span(time.Duration(max(d.List[0].Seconds, 1))*time.Second) + ". "
+	}
+	if n.WiFi != nil {
+		do += "Chegue mais perto do ponto de acesso, ou use o cabo."
+	} else {
+		do += "Veja se o cabo está bem encaixado, no computador e na parede; se puder, troque-o."
+	}
+	j.add(Warn, title, do+" Quem está perto também cai? Então é a rede do andar, e não o seu computador.").Note = strings.Join(times, "; ")
+	return true
+}
+
+// maxDropTimes: quantas horas de queda vão no chamado.
+const maxDropTimes = 10
 
 // SiteProbe é a tentativa de abrir um site ou sistema, deste computador.
 type SiteProbe struct {
@@ -127,6 +220,7 @@ type SiteProbe struct {
 	// State, Since e Hint: como a TI vê o sistema (protocol.System*); vazio: não está na lista dela.
 	State, Hint string
 	Since       *time.Time
+	Until       *time.Time // está em manutenção programada até então
 	Result      uptime.Result
 	Hidden      bool // o caminho até a internet só o navegador conhece (o proxy por script)
 }
@@ -156,6 +250,8 @@ func (p SiteProbe) host() string {
 	return u.Hostname()
 }
 
+const plannedByIT = "Foi a equipe de TI que marcou: não é este computador, e não precisa ligar. "
+
 func (j *judge) site() (fine string, try []string) {
 	up := j.network()
 	wrongTime := j.clock()
@@ -166,6 +262,15 @@ func (j *judge) site() (fine string, try []string) {
 	name := p.About()
 	if p.Name == "" {
 		name = p.host()
+	}
+	if p.Until != nil { // foi a TI que marcou
+		until := " em manutenção programada até " + clockOf(*p.Until, j.Now, j.Loc)
+		if p.Result.Up {
+			j.add(Warn, name+" abre, mas está"+until, strings.TrimSpace("A equipe de TI está mexendo nele: ele pode parar no meio do que você estiver fazendo. "+p.Hint))
+			return "", []string{"Escreva os textos longos fora dele e cole depois."}
+		}
+		j.list = append([]Check{{State: Bad, Title: name + " está" + until, Do: strings.TrimSpace(plannedByIT + p.Hint)}}, j.list...)
+		return "", nil
 	}
 	if p.State == protocol.SystemDown {
 		since := ""
@@ -186,6 +291,9 @@ func (j *judge) site() (fine string, try []string) {
 	if p.Address == "" { // saiu da lista da TI enquanto a pessoa escolhia
 		j.add(Unknown, "Não dá para conferir "+name+" daqui", "Volte e escreva o endereço dele, copiado da barra do navegador.")
 		return "", nil
+	}
+	if known := j.Net != nil && j.Net.Server != nil && j.Net.Server.OK && p.Name != ""; !known && r.Step != "" && j.gated() {
+		return "", nil // o que o site respondeu veio da rede, e não dele
 	}
 	if p.Hidden && (r.Step == uptime.StepName || r.Step == uptime.StepConnect || r.Step == uptime.StepBlocked) {
 		return j.cannotTell(name) // o caminho direto não é o do navegador

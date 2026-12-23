@@ -25,7 +25,7 @@ Comece pelos três ou quatro que mais geram ligação quando caem. Cabem até 60
 | Quem | Onde | O quê |
 |---|---|---|
 | Quem usa o computador | Topo da Central | "Processo está fora do ar desde 10:12. A equipe de TI já sabe." Vale também para os agentes das versões anteriores |
-| | Aba **Sistemas** da Central | Todos os mostrados: no ar, lento, fora do ar |
+| | Aba **Sistemas** da Central | Todos os mostrados: no ar, lento, fora do ar, em manutenção |
 | | Balão perto do relógio | Só os marcados, em até 15 minutos |
 | Quem atende | Faixa no Início, no computador e nos pedidos; número no menu | O que está fora agora, e por quê |
 | | Página Sistemas | Situação, tempo de resposta, 30 dias, certificado e as quedas |
@@ -37,6 +37,25 @@ Comece pelos três ou quatro que mais geram ligação quando caem. Cabem até 60
 No canal, o tipo **sistemas** vem ligado. Quem já gravou a lista de avisos em Parâmetros › Telegram precisa marcá-lo.
 
 Três sistemas ou mais ao mesmo tempo viram um aviso só na Central.
+
+## Manutenção programada
+
+Quando a TI vai mexer num sistema, marque antes: **Sistemas › Alterar › Manutenção programada**, com o começo, o fim e
+o que dizer a quem usa ("Volta com a versão nova. Use o plantão nesse período."). Só o admin marca; fica na trilha
+(`sistema.manutencao`).
+
+| Quando | Quem usa | Quem atende |
+|---|---|---|
+| Até 14 dias antes | A aba **Sistemas** da Central conta o dia e a hora | A linha do sistema, no painel e no `/sistemas` do robô |
+| Da véspera em diante | Aviso no topo da Central: "manutenção programada amanhã, das 20:00 às 22:00. Salve o que estiver fazendo nele antes disso." Com o balão marcado, também perto do relógio | |
+| Durante | "Processo está em manutenção programada até 22:00". Em **Resolver um problema**, a mesma resposta: não é o computador, e não precisa ligar | Faixa amarela, e não vermelha. **O canal e o e-mail não avisam**, e a parada não conta nos 30 dias nem no relatório da semana |
+| Passou da hora, e não voltou | "Ainda não voltou: a manutenção passou da hora prevista. A equipe de TI já sabe." | O canal avisa como em qualquer queda, a partir da hora em que devia ter voltado |
+
+- Vale quem cai a partir de **10 minutos antes** da hora: costuma-se derrubar o sistema um pouco antes.
+- Vai demorar mais? Remarque o fim, e nada dispara. Terminou antes? **Cancelar a manutenção**, e uma queda volta a ser queda.
+- O que já estava fora quando a manutenção foi marcada continua contando como queda: ninguém tinha sido avisado.
+- Vai até 14 dias, marcada com até 180 de antecedência. Uma por sistema: a próxima se marca quando a anterior acabar.
+- A manutenção **não desliga nada**: quem mexe no sistema é a TI. O patchd só conta.
 
 ## O que conta como fora do ar
 
@@ -50,8 +69,10 @@ Três sistemas ou mais ao mesmo tempo viram um aviso só na Central.
 
 ## Sem alarme falso
 
-- **Quando nenhum responde** (com três cadastrados ou mais), quem perdeu a rede foi este servidor: ninguém é avisado, e
-  a página diz.
+- **Quando nada chega de nenhum** (com três cadastrados ou mais), quem perdeu a rede foi este servidor: ninguém é avisado,
+  e a página diz. Todos respondendo **com erro** é outra coisa: a rede funciona, e o que caiu serve a todos (o banco, o
+  balanceador, o certificado da casa que venceu). Aí são quedas, num aviso só.
+- **Com o relógio deste servidor errado**, todos os certificados parecem vencidos: também não vira queda.
 - **O que nunca respondeu** é um endereço errado, e não uma queda: só a TI vê.
 - **Conferência com mais de 5 minutos** não diz nada de agora: a Central mostra "sem informação".
 - Trocar o endereço recomeça do zero.
@@ -74,4 +95,4 @@ Três sistemas ou mais ao mesmo tempo viram um aviso só na Central.
 - Com mais de um servidor no mesmo banco, um confere por vez; se ele parar, outro assume em cerca de um minuto.
 - Pelo proxy do ambiente (`HTTPS_PROXY`), quem responde é o proxy: ponha os sistemas internos no `NO_PROXY`.
 
-A situação fica em `systems` e as quedas em `system_outages` (migração 0133); a retenção as apaga no prazo dos jobs.
+A situação fica em `systems` e as quedas em `system_outages` (migrações 0133 e 0135); a retenção as apaga no prazo dos jobs.

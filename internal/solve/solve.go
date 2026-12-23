@@ -13,8 +13,13 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
+	"github.com/tasantiago/patchd/internal/inuse"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/pendrive"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/sound"
 )
@@ -32,6 +37,12 @@ const (
 	Sound       = "som"
 	Webcam      = "camera"
 	VPN         = "vpn"
+	File        = "arquivo"
+	Display     = "tela"
+	Keyboard    = "teclado"
+	Looks       = "aparencia"
+	Busy        = "ocupado"
+	Stick       = "pendrive"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -41,7 +52,18 @@ type Symptom struct {
 	words           string // o que a pessoa costuma escrever, sem acento
 }
 
-// Symptoms: na ordem da tela.
+// Groups: a lista inteira, na ordem da tela. Todo problema está em um grupo.
+var Groups = []struct {
+	Title string
+	IDs   []string
+}{
+	{"Internet e sistemas", []string{Site, Internet, VPN, Folder}},
+	{"O computador", []string{Slow, Keyboard, Looks, Display, Sound, Webcam, Printer, Stick}},
+	{"Arquivos e programas", []string{File, Busy, Program}},
+	{"Senha e certificado", []string{Password, Certificate}},
+}
+
+// Symptoms são todos.
 var Symptoms = []Symptom{
 	{Site, "Um site ou sistema não abre", "O computador tenta abrir e diz onde parou: aqui, na rede ou no próprio site.", "internet",
 		"site sistema pagina navegador portal intranet abre abrir entrar chrome edge firefox link endereco processo"},
@@ -54,7 +76,11 @@ var Symptoms = []Symptom{
 	{Printer, "A impressora não imprime", "Confere a sua impressora padrão, a fila e o servidor de impressão.", "impressora",
 		"impressora imprimir imprime impressao papel fila toner scanner digitalizar"},
 	{Folder, "Uma pasta de rede não abre", "Confere cada pasta da sua conta e diz por que não abre.", "acesso",
-		"pasta pastas rede unidade letra arquivos servidor compartilhada compartilhamento disco sumiu"},
+		"pasta pastas rede unidade letra servidor compartilhada compartilhamento disco sumiu"},
+	{File, "Não acho um arquivo", "Mostra o que você abriu há pouco, o que foi para a Lixeira e o que ficou sem salvar.", "programa",
+		"arquivo arquivos documento sumiu sumiram perdi perdido apaguei apagado apagar excluir excluido deletei lixeira salvei salvar salvo rascunho recuperar restaurar planilha acho achar encontro encontrar onde"},
+	{Busy, "Um arquivo só abre para leitura, ou está em uso", "Confere os últimos que você abriu, e diz quem está com eles.", "programa",
+		"arquivo planilha documento leitura somente uso usando aberto bloqueado bloqueada trancado travado edicao editar outro usuario ocupado protegido protegida copia gravar permissao"},
 	{Password, "Minha senha não é aceita", "Confere se a conta está bloqueada e se a senha venceu.", "acesso",
 		"senha login logar entrar conta usuario bloqueada bloqueado bloqueio acesso esqueci expirou venceu"},
 	{Certificate, "O certificado digital ou o token não funciona", "Confere a validade e se o computador vê o token.", "acesso",
@@ -63,6 +89,14 @@ var Symptoms = []Symptom{
 		"som audio volume mudo ouco ouve ouvir escuta escuto escutar fone headset alto-falante caixa microfone mic reuniao teams zoom meet"},
 	{Webcam, "A câmera não aparece", "Confere se o computador vê a câmera e quem a está usando.", "equipamento",
 		"camera webcam video imagem reuniao teams zoom meet"},
+	{Display, "O projetor ou o segundo monitor não aparece", "Confere se o computador vê a outra tela e como a está usando.", "equipamento",
+		"projetor datashow monitor tela telas televisao tv hdmi vga displayport duplicar estender espelhar repetir segunda apresentacao preta reuniao sala"},
+	{Keyboard, "O teclado ou o mouse está estranho", "Troca as letras, não escreve, botões trocados: confere o que ficou ligado.", "equipamento",
+		"teclado tecla teclas letra letras escreve escrever digita digitar acento acentos cedilha interrogacao maiuscula maiusculas caps numero numeros numerico mouse botao botoes clique cursor setinha trocado trocando"},
+	{Looks, "A tela ficou estranha", "Virou, mudou de cor ou de tamanho, sumiram os ícones: confere o que mudou.", "equipamento",
+		"tela virou virada cabeca lado invertida invertido cor cores preto branco cinza contraste lupa zoom enorme grande grandes pequena pequenas letras ampliada resolucao borrada embacada icones barra tarefas sumiu sumiram narrador falando sozinho"},
+	{Stick, "O pen drive não aparece", "Confere se o computador o vê, se dá para ler e se a TI o permite aqui.", "equipamento",
+		"pen drive pendrive usb hd externo disco reconhece reconhecido reconhecer formatar formatado memoria cartao entrada espetar"},
 	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana, o que parou de responder e se há versão nova.", "programa",
 		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
 }
@@ -74,6 +108,40 @@ func ByID(id string) (Symptom, bool) {
 		return Symptom{}, false
 	}
 	return Symptoms[i], true
+}
+
+// other cita outro problema da lista numa dica; Tips o acha de novo, e a tela faz dele um botão.
+func other(id string) string {
+	s, _ := ByID(id)
+	return "“" + s.Label + "”"
+}
+
+// Tip é um pedaço de dica. ID: leva a esse problema.
+type Tip struct{ Text, ID string }
+
+// Tips separa os problemas citados numa dica.
+func Tips(s string) (out []Tip) {
+	text := ""
+	for s != "" {
+		before, rest, ok := strings.Cut(s, "“")
+		name, after, closed := strings.Cut(rest, "”")
+		i := slices.IndexFunc(Symptoms, func(x Symptom) bool { return x.Label == name })
+		switch {
+		case !ok || !closed:
+			text, s = text+s, ""
+		case i < 0:
+			text, s = text+before+"“"+name+"”", after
+		default:
+			if text += before; text != "" {
+				out = append(out, Tip{Text: text})
+			}
+			out, text, s = append(out, Tip{Text: name, ID: Symptoms[i].ID}), "", after
+		}
+	}
+	if text != "" {
+		out = append(out, Tip{Text: text})
+	}
+	return out
 }
 
 var noAccent = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
@@ -137,6 +205,7 @@ type Check struct {
 	Drive        string // a letra que dá para ligar de novo
 	Act          string // o que a Central faz com um clique ("encerrar:excel.exe")
 	Note         string // o que só interessa a quem atende: vai no chamado
+	Tip          bool   // é uma ajuda, e não algo conferido: não vai no chamado
 }
 
 // O que vem antes dos dois-pontos em Check.Act.
@@ -145,6 +214,13 @@ const (
 	ActOpen   = "abrir"    // a tela do sistema que cuida disto
 	ActClose  = "fechar"   // um programa, que ainda pergunta se é para salvar
 	ActKill   = "encerrar" // um programa que parou de responder
+	ActShow   = "mostrar"  // a pasta, com o arquivo marcado
+	ActTrash  = "lixeira"
+	ActScreen = "tela"       // repetir ou estender
+	ActTurn   = "desvirar"   // a tela que está virada
+	ActOff    = "desligar"   // um recurso que um atalho ligou (internal/ease)
+	ActLayout = "arranjo"    // outro teclado, dos que a conta já tem
+	ActPage   = "configurar" // a tela do sistema que cuida disto, ou o teclado virtual
 )
 
 // Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
@@ -172,6 +248,14 @@ type Evidence struct {
 	VPNs      []VPNProbe
 	VPNsErr   error
 
+	Screens   *screens.State   // nil: não deu
+	Ease      *ease.State      // idem
+	Files     *lostfile.Result // nil: este sistema não diz
+	FileWords string           // o que a pessoa lembra do nome
+	InUse     []inuse.File     // os últimos abertos, e quem está com eles
+	InUseOK   bool
+	Sticks    *pendrive.State // nil: não deu
+
 	Load     *protocol.DiagLoad // nil: não deu
 	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
 	Open     []deskapps.App     // os que têm janela na tela da pessoa (Windows)
@@ -188,6 +272,8 @@ type Report struct {
 	State   string
 	Checks  []Check
 	Try     []string
+	Files   []FileGroup
+	found   []string // quantos arquivos em cada lugar
 }
 
 // Judge decide. Cada problema devolve o que dizer quando nada o explica (vazio: faltou ler o principal) e o
@@ -209,6 +295,18 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.internet()
 	case VPN:
 		fine, r.Try = j.vpn()
+	case File:
+		fine, r.Try = j.file(&r)
+	case Busy:
+		fine, r.Try = j.busy()
+	case Display:
+		fine, r.Try = j.screen()
+	case Keyboard:
+		fine, r.Try = j.keyboard()
+	case Stick:
+		fine, r.Try = j.stick()
+	case Looks:
+		fine, r.Try = j.looks()
 	case Printer:
 		fine, r.Try = j.printer()
 	case Folder:
@@ -264,14 +362,28 @@ func (r Report) Text(loc *time.Location) string {
 		b.WriteString(": " + r.About)
 	}
 	fmt.Fprintf(&b, "\nConferido no computador em %s:\n", r.At.In(loc).Format("02/01/2006 15:04"))
+	if r.Symptom != File && !slices.ContainsFunc(r.Checks, func(c Check) bool { return !c.Tip }) { // nada de errado para listar: vai a conclusão
+		fmt.Fprintf(&b, "- [%s] %s\n", stateWords[r.State], r.Head)
+	}
 	for _, c := range r.Checks {
+		if c.Tip {
+			continue
+		}
 		fmt.Fprintf(&b, "- [%s] %s", stateWords[c.State], c.Title)
 		if c.Note != "" {
 			b.WriteString(" (" + c.Note + ")")
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(r.filesText())
 	return b.String()
+}
+
+// Offers diz se a ação saiu deste resultado: o que não saiu dele não se faz.
+func (r *Report) Offers(act string) bool {
+	return r != nil && act != "" && (slices.ContainsFunc(r.Checks, func(c Check) bool { return c.Act == act }) || slices.ContainsFunc(r.Files, func(g FileGroup) bool {
+		return g.Act == act || slices.ContainsFunc(g.Rows, func(x FileRow) bool { return x.Act == act })
+	}))
 }
 
 // mine: a leitura do agente com este nome.

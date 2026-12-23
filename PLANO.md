@@ -435,8 +435,15 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U9 | Visita ao prédio: o que precisa de mão naquele lugar, numa lista só, e o que levar; no painel, no papel e no robô (docs/visita.md) | **feito** |
 | U10 | Caça a bugs e testes que faltam: agente e Central de Windows executados no Wine contra um servidor de verdade; "em dia" com a busca falhando, programa da conta com a sessão fechada, erro de rede no Windows em português | **feito** |
 | U11 | A VPN não conecta: a Central acha as VPNs do computador, testa o servidor, vê se o programa parou e traduz o erro da última tentativa (docs/resolver.md) | **feito** |
-| U12 | Não acho um arquivo: os últimos abertos, e o que foi para a Lixeira; tudo no próprio computador | a fazer |
-| U13 | A rede cai toda hora: quantas vezes, quando, e a velocidade do cabo; na Central, no diagnóstico e no chamado | a fazer |
-| U14 | O projetor ou o segundo monitor não aparece: quantas telas o computador vê, e os botões Repetir e Estender | a fazer |
-| U15 | Manutenção programada: a pessoa sabe antes, e o canal não alarma durante | a fazer |
-| U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |
+| U12 | Não acho um arquivo: os últimos abertos, a Lixeira, o que ficou sem salvar e a busca pelo nome; o anexo editado de dentro do e-mail ganha aviso; tudo no próprio computador (docs/resolver.md) | **feito** |
+| U13 | A rede cai toda hora: quantas vezes, a hora de cada queda e a velocidade do cabo; na Central, no diagnóstico, no chamado e na visita ao prédio (docs/diagnostico.md) | **feito** |
+| U14 | O projetor ou o segundo monitor não aparece: o que o computador vê e como usa, e os botões Repetir e Estender (docs/resolver.md) | **feito** |
+| U15 | Manutenção programada dos sistemas: quem usa sabe na véspera, lê até quando vai durante, e o canal só avisa se ela passar da hora (docs/sistemas.md) | **feito** |
+| U16 | Apertei algo sem querer: o teclado em inglês, as teclas de filtragem, a tela virada, em preto e branco ou enorme; o que está ligado, por quê, e o botão (ou o atalho) que desliga; Caps Lock e teclado também na senha que não entra (docs/resolver.md) | **feito** |
+| U17 | Um arquivo só abre para leitura, ou está em uso: quem está com ele e desde quando, ou o que impede de gravar, dos últimos que a pessoa abriu (docs/resolver.md) | **feito** |
+| U18 | O pen drive não aparece: se a TI o bloqueia, se o computador o vê, onde está e se dá para ler (docs/resolver.md) | **feito** |
+| U19 | Segunda caça a bugs, com o servidor, os agentes e as Centrais vivos: todos os sistemas respondendo com erro não viravam queda; a página Sistemas esperava a conferência de quem não responde; um erro no cadastro escondia a manutenção marcada; as dicas levam ao outro problema num clique; varredura do painel (3.494 pedidos) e da Central (926) sem erro 500; agente e Central da versão anterior com o servidor novo | **feito** |
+| U20 | Terceira caça a bugs: a Central só diz que um arquivo está livre, ou que sumiu, se conferiu; a rede de hotel que pede uma confirmação e a que está sem internet são ditas pelo que são, em vez de "ligue a VPN" (docs/resolver.md) | **feito** |
+| U21 | A Central sem o servidor: Resolver um problema funciona sem internet, no hotel e com a VPN fora, em vez de mostrar só um erro; lembra o essencial na pasta da pessoa e não espera por quem não responde; o diagnóstico ganhou prazo próprio para o servidor (docs/resolver.md) | **feito** |
+| U22 | Os guias Como fazer também sem o servidor: "como ligar a VPN de casa" é o que falta a quem está sem rede (docs/resolver.md) | **feito** |
+| U99 | `RELATORIO-2026-12-23-suporte.md` | **feito** |

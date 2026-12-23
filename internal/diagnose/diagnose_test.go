@@ -71,6 +71,12 @@ func TestCasosDoAtendimento(t *testing.T) {
 		"Wi-Fi fraco": {retrato(func(d *protocol.Diagnosis) {
 			d.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", WiFi: &protocol.DiagWiFi{SSID: "Rede", Signal: 20}}
 		}), win, "Wi-Fi fraco: 20%", LevelWarn, ""},
+		"a rede cai": {retrato(func(d *protocol.Diagnosis) {
+			d.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", LinkMbps: 1000, Drops: &protocol.DiagDrops{Count: 4, List: []protocol.DiagDrop{{At: agora, Seconds: 40, Name: "Rede"}, {At: agora.Add(-time.Hour), Seconds: 300}}}}
+		}), win, "A rede caiu e voltou 4 vezes em 7 dias", LevelWarn, ""},
+		"cabo a 10 Mbps": {retrato(func(d *protocol.Diagnosis) {
+			d.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", LinkMbps: 10}
+		}), win, "Cabo a 10 Mbps", LevelWarn, ""},
 	} {
 		t.Run(nome, func(t *testing.T) {
 			list := Judge(c.d, c.ctx)
@@ -112,6 +118,58 @@ func TestOQueENormalNaoAlarma(t *testing.T) {
 	}
 	if s, l := Summary(Judge(d, Context{Now: agora, OS: "windows"})); l != LevelOK || !strings.Contains(s, "nada de errado") {
 		t.Errorf("resumo: %q %s", s, l)
+	}
+}
+
+// O que o próprio sistema acha da internet é uma pista, e não um defeito: o firewall costuma barrar só o teste dele.
+func TestOQueOSistemaAchaDaInternet(t *testing.T) {
+	for internet, quer := range map[string]string{protocol.DiagInternetPortal: "A rede pede uma confirmação", protocol.DiagInternetNone: "O próprio sistema não acha a saída", protocol.DiagInternetOK: "O sistema acha a saída", "": ""} {
+		var got []Finding
+		for _, f := range Judge(retrato(func(d *protocol.Diagnosis) {
+			d.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", Internet: internet}
+		}), Context{Now: agora, OS: "windows"}) {
+			if strings.Contains(f.Title, "internet") {
+				got = append(got, f)
+			}
+		}
+		if len(got) != min(len(quer), 1) || quer != "" && (!strings.HasPrefix(got[0].Title, quer) || got[0].Level == LevelWarn || got[0].Level == LevelError || (got[0].Do == "") != (internet == protocol.DiagInternetOK)) {
+			t.Errorf("%q: %+v", internet, got)
+		}
+	}
+}
+
+func TestCaboEQuedas(t *testing.T) {
+	ver := func(mbps int, d *protocol.DiagDrops) string {
+		var out []string
+		for _, f := range Judge(retrato(func(x *protocol.Diagnosis) {
+			x.Network = &protocol.DiagNetwork{Gateway: "192.0.2.1", LinkMbps: mbps, Drops: d}
+		}), Context{Now: agora, OS: "windows"}) {
+			if strings.HasPrefix(f.Title, "Cabo") || strings.HasPrefix(f.Title, "A rede") {
+				out = append(out, f.Level+": "+f.Title+" ["+f.Detail+"]")
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	muitas := &protocol.DiagDrops{Count: 9}
+	for i := range 9 {
+		muitas.List = append(muitas.List, protocol.DiagDrop{At: agora.Add(-time.Duration(i) * time.Hour), Seconds: 119 + i})
+	}
+	for _, c := range []struct {
+		mbps int
+		d    *protocol.DiagDrops
+		quer string
+	}{
+		{0, nil, ""},
+		{1000, &protocol.DiagDrops{}, "ok: Cabo a 1 Gbps []\nok: A rede não caiu em 7 dias []"},
+		{2500, nil, "ok: Cabo a 2,5 Gbps []"},
+		{100, &protocol.DiagDrops{Count: 1, List: []protocol.DiagDrop{{At: agora, Seconds: 5, Name: "Wi-Fi"}}}, "info: Cabo a 100 Mbps [o normal de hoje é 1.000 Mbps]\ninfo: A rede caiu e voltou 1 vez em 7 dias [" + agora.Format("02/01 15:04") + " (5 s, Wi-Fi)]"},
+	} {
+		if g := ver(c.mbps, c.d); g != c.quer {
+			t.Errorf("tem %q\nquero %q", g, c.quer)
+		}
+	}
+	if g := ver(0, muitas); !strings.Contains(g, "9 vezes") || !strings.Contains(g, "(119 s); ") || !strings.Contains(g, "(2 min); ") || !strings.HasSuffix(g, "; e mais 3]") {
+		t.Error(g)
 	}
 }
 
