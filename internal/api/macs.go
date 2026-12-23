@@ -63,12 +63,46 @@ var macSituations = []macSituation{
 	{macCurrent, "Em dia", "a Apple não oferece nada da versão dele", "ok", "v-verde"},
 }
 
-func macSituationOf(id string) (macSituation, int) {
-	i := slices.IndexFunc(macSituations, func(s macSituation) bool { return s.ID == id })
+func macSituationOf(id string) (macSituation, int) { return findSituation(macSituations, id) }
+
+func findSituation(list []macSituation, id string) (macSituation, int) {
+	i := slices.IndexFunc(list, func(s macSituation) bool { return s.ID == id })
 	if i < 0 {
 		return macSituation{}, -1
 	}
-	return macSituations[i], i
+	return list[i], i
+}
+
+// O disco de um Mac (docs/filevault.md).
+const (
+	macDiskOpen    = "sem-cifra"
+	macDiskNoKey   = "sem-chave"
+	macDiskWaiting = "esperando"
+	macDiskUnknown = "nao-se-sabe"
+	macDiskKept    = "guardada"
+)
+
+var macDisks = []macSituation{
+	{macDiskOpen, "Sem cifra", "quem levar o Mac lê tudo o que está nele", "grave", "v-vermelho"},
+	{macDiskNoKey, "Cifrado, sem a chave", "se a pessoa esquecer a senha, os arquivos se perdem", "atencao", "v-laranja"},
+	{macDiskWaiting, "Esperando a pessoa", "o macOS pergunta quando ela entrar de novo na conta", "sem_dado", "v-cinza"},
+	{macDiskUnknown, "Sem informação", "o agente ainda não disse", "sem_dado", "v-cinza"},
+	{macDiskKept, "Cifrado, chave guardada", "a TI abre o disco se ninguém souber a senha", "ok", "v-verde"},
+}
+
+// diskOf: on é o que o agente disse; key, se a guarda tem a chave que vale.
+func (m macRow) diskOf(on *bool, key bool) string {
+	switch fv := m.State.FileVault; {
+	case on == nil:
+		return macDiskUnknown
+	case *on && key:
+		return macDiskKept
+	case *on:
+		return macDiskNoKey
+	case fv != nil && fv.Problem == "":
+		return macDiskWaiting
+	}
+	return macDiskOpen
 }
 
 // macRow é um Mac do parque.
@@ -89,6 +123,7 @@ type macRow struct {
 	Silent                       time.Duration
 
 	Situation, Text string
+	Disk            string // um de macDisks
 }
 
 // major: "26" de "26.7.5".
@@ -235,6 +270,26 @@ func (a *api) fleetMacs(ctx context.Context) ([]macRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ler os pedidos abertos: %w", err)
 	}
+	disks := map[string]*bool{}
+	postures, err := a.store.Postures(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ler a segurança dos computadores: %w", err)
+	}
+	for _, p := range postures {
+		for _, v := range p.Data.Volumes {
+			if v.System {
+				disks[p.MachineID] = v.Encrypted
+			}
+		}
+	}
+	guarded, err := a.store.ActiveDiskKeys(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ler as chaves do FileVault: %w", err)
+	}
+	kept := map[string]bool{}
+	for _, k := range guarded {
+		kept[k.MachineID] = true
+	}
 	items := map[string][]protocol.PendingItem{}
 	if a.compliance != nil {
 		list, err := a.complianceItems(ctx)
@@ -254,6 +309,7 @@ func (a *api) fleetMacs(ctx context.Context) ([]macRow, error) {
 		if rep, ok := scans[r.ID]; ok {
 			m.read(rep, items[r.ID], approvals)
 		}
+		m.Disk = m.diskOf(disks[r.ID], kept[r.ID])
 		a.judgeMac(&m)
 		out[i] = m
 	}
@@ -261,14 +317,17 @@ func (a *api) fleetMacs(ctx context.Context) ([]macRow, error) {
 }
 
 type macsQuery struct {
-	Situation, Version, Q string
-	Page                  int
+	Situation, Version, Disk, Q string
+	Page                        int
 }
 
 func parseMacsQuery(v url.Values) macsQuery {
 	q := macsQuery{Q: texto.Clip(strings.TrimSpace(v.Get("q")), maxSearchLen), Version: texto.Clip(strings.TrimSpace(v.Get("versao")), 20), Page: 1}
 	if _, i := macSituationOf(v.Get("situacao")); i >= 0 {
 		q.Situation = v.Get("situacao")
+	}
+	if _, i := findSituation(macDisks, v.Get("disco")); i >= 0 {
+		q.Disk = v.Get("disco")
 	}
 	if n, _ := strconv.Atoi(v.Get("pagina")); n > 1 {
 		q.Page = n
@@ -278,7 +337,7 @@ func parseMacsQuery(v url.Values) macsQuery {
 
 func (q macsQuery) href(path string) string {
 	v := url.Values{}
-	for k, s := range map[string]string{"situacao": q.Situation, "versao": q.Version, "q": q.Q} {
+	for k, s := range map[string]string{"situacao": q.Situation, "versao": q.Version, "disco": q.Disk, "q": q.Q} {
 		if s != "" {
 			v.Set(k, s)
 		}
@@ -297,7 +356,7 @@ func (q macsQuery) filter(all []macRow) []macRow {
 	needle := strings.ToLower(q.Q)
 	out := []macRow{}
 	for _, m := range all {
-		if q.Situation != "" && m.Situation != q.Situation || q.Version != "" && m.Version != q.Version {
+		if q.Situation != "" && m.Situation != q.Situation || q.Version != "" && m.Version != q.Version || q.Disk != "" && m.Disk != q.Disk {
 			continue
 		}
 		if needle != "" && !slices.ContainsFunc(m.E.texts("todos"), func(s string) bool { return strings.Contains(strings.ToLower(s), needle) }) {
@@ -327,7 +386,7 @@ type macVersionRow struct {
 
 type macListRow struct {
 	ID, Name, Model, Local, User, Version, Offered, Newest, Chip, Seen string
-	Situation                                                          macSituation
+	Situation, Disk                                                    macSituation
 	Text                                                               string
 	Notes                                                              []string
 	CanAsk                                                             bool
@@ -338,6 +397,7 @@ type macsView struct {
 	Total      int
 	KPIs       []macKPI
 	Versions   []macVersionRow
+	Disks      []macKPI
 	Rows       []macListRow
 	Found      int
 	Range      string
@@ -354,8 +414,9 @@ type macsView struct {
 
 func (a *api) macListRow(m macRow) macListRow {
 	s, _ := macSituationOf(m.Situation)
+	d, _ := findSituation(macDisks, m.Disk)
 	r := macListRow{ID: m.E.ID, Name: cmp.Or(m.E.Name, short(m.E.ID)), Model: m.E.Model, Local: m.E.localText(), Version: cmp.Or(m.Version, "—"), Offered: m.Offered,
-		Seen: ago(m.Silent), Situation: s, Text: m.Text, CanAsk: m.Situation == macToAsk}
+		Seen: ago(m.Silent), Situation: s, Disk: d, Text: m.Text, CanAsk: m.Situation == macToAsk}
 	if len(m.E.Users) > 0 {
 		r.User = cmp.Or(m.E.Users[0].DisplayName, m.E.Users[0].Account)
 	}
@@ -390,10 +451,14 @@ func (a *api) macsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Total = len(all)
-	per, versions := map[string]int{}, map[string]int{}
+	per, versions, disks := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, m := range all {
 		per[m.Situation]++
 		versions[m.Version]++
+		disks[m.Disk]++
+	}
+	for _, d := range macDisks {
+		v.Disks = append(v.Disks, macKPI{Label: d.Label, Sub: d.Sub, Class: d.Color, N: disks[d.ID], Href: macsQuery{Disk: d.ID}.href(macsPath) + "#lista", Active: v.Q.Disk == d.ID})
 	}
 	for _, s := range macSituations {
 		v.KPIs = append(v.KPIs, macKPI{Label: s.Label, Sub: s.Sub, Class: s.Color, N: per[s.ID], Href: macsQuery{Situation: s.ID}.href(macsPath) + "#lista", Active: v.Q.Situation == s.ID})
@@ -428,7 +493,7 @@ func (a *api) macsPage(w http.ResponseWriter, r *http.Request) {
 	if v.Q.Page < pages {
 		v.Next = link(v.Q.Page + 1)
 	}
-	v.CSV = macsQuery{Situation: v.Q.Situation, Version: v.Q.Version, Q: v.Q.Q}.href(macsPath + ".csv")
+	v.CSV = macsQuery{Situation: v.Q.Situation, Version: v.Q.Version, Disk: v.Q.Disk, Q: v.Q.Q}.href(macsPath + ".csv")
 	v.Filter = v.Q.text()
 	v.Flash, v.FlashBad = macsFlash(r.URL.Query())
 	a.render(w, r, http.StatusOK, "macs", v)
@@ -442,6 +507,9 @@ func (q macsQuery) text() string {
 	}
 	if q.Version != "" {
 		parts = append(parts, "macOS "+q.Version)
+	}
+	if d, i := findSituation(macDisks, q.Disk); i >= 0 {
+		parts = append(parts, "disco: "+strings.ToLower(d.Label))
 	}
 	if q.Q != "" {
 		parts = append(parts, "“"+q.Q+"”")
@@ -460,7 +528,7 @@ func (a *api) macsCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	header := []string{"id", "computador", "modelo", "chip", "local", "usuario", "macos", "versao_oferecida", "maior_versao_para_o_modelo", "situacao", "detalhe",
-		"outras_atualizacoes", "cves_aprovadas", "cves_exploradas", "cves_a_aprovar", "quem_autoriza", "prazo_utc", "visto_em_utc"}
+		"outras_atualizacoes", "cves_aprovadas", "cves_exploradas", "cves_a_aprovar", "quem_autoriza", "prazo_utc", "visto_em_utc", "disco"}
 	found := parseMacsQuery(r.URL.Query()).filter(all)
 	data := make([][]string, 0, len(found))
 	for _, m := range found {
@@ -476,7 +544,7 @@ func (a *api) macsCSV(w http.ResponseWriter, r *http.Request) {
 			due = export.When(*u.Deadline)
 		}
 		data = append(data, []string{l.ID, l.Name, l.Model, l.Chip, l.Local, l.User, m.Version, m.Offered, m.Newest, l.Situation.Label, l.Text, strings.Join(m.SmallNames, ", "),
-			strconv.Itoa(m.Approved), strconv.Itoa(m.Exploited), strconv.Itoa(m.Waiting), owners, due, export.When(m.E.LastSeen)})
+			strconv.Itoa(m.Approved), strconv.Itoa(m.Exploited), strconv.Itoa(m.Waiting), owners, due, export.When(m.E.LastSeen), l.Disk.Label})
 	}
 	a.sendCSV(w, r, "patchd-macs-"+a.now().UTC().Format("20060102-1504")+".csv", len(data), func(b *bytes.Buffer) error { return export.Table(b, header, data) })
 }
@@ -602,15 +670,17 @@ func init() {
 <p class="muted">Cada Mac, a versão dele, o que falta e por que ainda não atualizou. Vem do agente: não precisa do Apple Business nem de MDM.</p>
 {{if .Flash}}<p class="aviso {{if .FlashBad}}erro{{else}}ok{{end}}" role="status">{{.Flash}}</p>{{end}}
 {{if .Total}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
+<div class="card"><div class="card-cab"><h2>Disco dos Macs</h2><span class="muted">o FileVault, sem MDM: ligue e guarde a chave na aba Segurança de cada um{{if .Admin}}, ou peça a todos em <a href="/painel/configuracao?aba=parametros">Parâmetros</a>{{end}}</span></div><div class="tabela"><table><thead><tr><th>Disco</th><th>Macs</th><th>O que quer dizer</th></tr></thead><tbody>
+{{range .Disks}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="nowrap">{{if .N}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</td><td class="num {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</td><td>{{.Sub}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card"><div class="card-cab"><h2>Versões do macOS</h2><span class="muted">{{.Total}} {{if eq .Total 1}}Mac{{else}}Macs{{end}}</span></div><div class="tabela"><table><thead><tr><th>Versão</th><th>Macs</th><th>Do total</th></tr></thead><tbody>
 {{range .Versions}}<tr{{if .Active}} class="seg-ativo"{{end}}><td><a href="{{.Href}}">{{.Version}}</a></td><td class="num">{{.N}}</td><td><span class="barra" role="img" aria-label="{{.Pct}}%"><span class="w{{.Pct}}"></span></span> {{.Pct}}%</td></tr>{{end}}</tbody></table></div></div>
 <div class="card" id="lista"><div class="card-cab"><h2>Macs{{if .Filter}} · {{.Filter}}{{end}} <span class="muted">({{.Found}})</span></h2><span class="grupo-btn">{{if .Filter}}<a class="btn" href="/painel/macs">Limpar filtro</a>{{end}}<a class="btn" href="{{.CSV}}">CSV</a></span></div>
-<form class="seg-busca" method="get" action="/painel/macs">{{if .Q.Situation}}<input type="hidden" name="situacao" value="{{.Q.Situation}}">{{end}}{{if .Q.Version}}<input type="hidden" name="versao" value="{{.Q.Version}}">{{end}}<input type="search" name="q" value="{{.Q.Q}}" maxlength="100" placeholder="nome, usuário, serial, modelo, local" aria-label="buscar na lista"><button class="sec" type="submit">Buscar</button></form>
-{{if .Rows}}{{if .CanAsk}}<form method="post" action="/painel/macs/atualizar">{{end}}<div class="tabela"><table><thead><tr>{{if .CanAsk}}<th>Pedir</th>{{end}}<th>Mac</th><th>Pessoa</th><th>macOS</th><th>Situação</th><th>Contato</th></tr></thead><tbody>
+<form class="seg-busca" method="get" action="/painel/macs">{{if .Q.Situation}}<input type="hidden" name="situacao" value="{{.Q.Situation}}">{{end}}{{if .Q.Version}}<input type="hidden" name="versao" value="{{.Q.Version}}">{{end}}{{if .Q.Disk}}<input type="hidden" name="disco" value="{{.Q.Disk}}">{{end}}<input type="search" name="q" value="{{.Q.Q}}" maxlength="100" placeholder="nome, usuário, serial, modelo, local" aria-label="buscar na lista"><button class="sec" type="submit">Buscar</button></form>
+{{if .Rows}}{{if .CanAsk}}<form method="post" action="/painel/macs/atualizar">{{end}}<div class="tabela"><table><thead><tr>{{if .CanAsk}}<th>Pedir</th>{{end}}<th>Mac</th><th>Pessoa</th><th>macOS</th><th>Situação</th><th>Disco</th><th>Contato</th></tr></thead><tbody>
 {{range .Rows}}<tr>{{if $.CanAsk}}<td>{{if .CanAsk}}<input type="checkbox" name="mac" value="{{.ID}}" aria-label="pedir a atualização de {{.Name}}">{{end}}</td>{{end}}<td><a href="/painel/maquinas/{{.ID}}?aba=pendencias#macos">{{.Name}}</a><br><small class="muted">{{if .Model}}{{.Model}}{{end}}{{if and .Model .Chip}} · {{end}}{{.Chip}}</small></td>
 <td>{{if .User}}{{.User}}{{else}}—{{end}}{{if .Local}}<br><small class="muted">{{.Local}}</small>{{end}}</td>
 <td class="nowrap">{{.Version}}{{if .Offered}} → <b>{{.Offered}}</b>{{end}}{{if .Newest}}<br><small class="muted">aceita a {{.Newest}}</small>{{end}}</td>
-<td class="mac-sit"><span class="nivel-pill {{.Situation.Pill}}">{{.Situation.Label}}</span> {{.Text}}{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
+<td class="mac-sit"><span class="nivel-pill {{.Situation.Pill}}">{{.Situation.Label}}</span> {{.Text}}{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}</td><td><a href="/painel/maquinas/{{.ID}}?aba=seguranca#filevault"><span class="nivel-pill {{.Disk.Pill}}">{{.Disk.Label}}</span></a></td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
 {{if .CanAsk}}<div class="lote"><label><input type="radio" name="quando" value="agora" checked> agora</label><label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>
 <label><input type="checkbox" name="pequenas" value="1" checked> leva também o que não reinicia (Safari e ferramentas da Apple)</label>
 <label><input type="checkbox" name="sozinho" value="1"> os Macs com Intel podem instalar e reiniciar, se ninguém estiver com a sessão aberta</label>

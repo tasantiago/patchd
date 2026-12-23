@@ -789,6 +789,7 @@ const postureCSS = `
 .nivel-pill.grave{background:#fbe9e9;color:#a12424}.nivel-pill.atencao{background:#fff4dc;color:#8a5a00}.nivel-pill.ok{background:#e7f6ec;color:#16692f}
 .lc .sg{stroke:var(--vermelho)}.lc-legenda .sg::before{background:var(--vermelho)}.seg-itens{list-style:none;margin:0;padding:0}.seg-itens li{margin:0 0 .25rem;overflow-wrap:anywhere}.seg-itens .nivel-pill{margin-right:.35rem}
 td.seg-item{min-width:15rem}td.seg-item small{display:block;color:var(--muted)}tr.seg-ativo td{background:#f2f7fd}
+.fv-botoes{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}
 .seg-busca{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}.seg-busca input[type=search]{flex:1 1 14rem;min-width:0}
 `
 

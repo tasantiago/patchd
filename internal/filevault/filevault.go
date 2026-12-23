@@ -316,7 +316,7 @@ func (k *Keeper) ask(ctx context.Context, jobID int64, p jobs.FileVaultParams) (
 			front = u.Account
 		}
 	}
-	if front != "" && !slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, front) }) {
+	if front != "" && !slices.Contains(owners, front) {
 		return "", refuse("quem está usando o Mac (%s) não abre o disco dele; quem abre: %s", front, strings.Join(owners, ", "))
 	}
 	escrow, err := p.EscrowKey()
@@ -498,6 +498,7 @@ func (k *Keeper) Tick(ctx context.Context) {
 	defer k.mu.Unlock()
 	k.collect(ctx)
 	k.insist(ctx)
+	k.view.Store(k.look()) // o arquivo da chave pode ter aparecido, ainda pela metade
 	if k.order == nil || k.order.Waiting != protocol.FileVaultLogin || k.stuck() {
 		return
 	}

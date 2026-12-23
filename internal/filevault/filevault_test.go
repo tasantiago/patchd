@@ -33,6 +33,7 @@ type mac struct {
 	naTela      string
 	erroUsuario error
 	morre       bool // o comando escreve a chave e sai com erro, como se o agente parasse no meio
+	mudo        bool // o macOS não responde o que se espera
 	guardaPriv  []byte
 	guardaPub   []byte
 	caixaPriv   []byte
@@ -123,6 +124,9 @@ func (m *mac) exec(_ context.Context, stdin, out, name string, args ...string) (
 		}
 		return m.chave != "" && entrada["Password"] == m.chave
 	}
+	if m.mudo {
+		return "", nil
+	}
 	switch {
 	case name == plutilPath:
 		b, err := os.ReadFile(args[len(args)-1])
@@ -156,8 +160,8 @@ func (m *mac) exec(_ context.Context, stdin, out, name string, args ...string) (
 		}
 		return "false\n", errors.New("exit status 11")
 	case args[0] == "enable" || args[0] == "changerecovery":
-		if out == "" {
-			m.t.Fatalf("a chave não vai para um arquivo: %s", linha)
+		if out == "" || !strings.HasSuffix(linha, " enable -inputplist -outputplist") && !strings.HasSuffix(linha, " changerecovery -personal -inputplist -outputplist") {
+			m.t.Fatalf("a chave não vai para um arquivo, ou o pedido é outro: %s", linha)
 		}
 		if err := os.WriteFile(out, nil, 0o600); err != nil {
 			m.t.Fatal(err)
@@ -196,7 +200,7 @@ func (m *mac) liga() *Keeper {
 		if m.naTela == "" || m.erroUsuario != nil {
 			return nil, m.erroUsuario
 		}
-		return []protocol.LoggedUser{{Account: "rui.lima", Session: protocol.SessionConsole}, {Account: m.naTela, Session: protocol.SessionConsole, Active: true}, {Account: "de.fora", Session: protocol.SessionSSH, Active: true}}, nil
+		return []protocol.LoggedUser{{Account: m.naTela, Session: protocol.SessionConsole, Active: true}, {Account: "rui.lima", Session: protocol.SessionConsole}, {Account: "de.fora", Session: protocol.SessionSSH, Active: true}}, nil
 	}
 	k.Tell = func(context.Context, string, string) (string, error) { m.recados++; return "", nil }
 	k.Send = func(_ context.Context, d protocol.DiskKey) error {
@@ -354,6 +358,16 @@ func TestComAContaDeSuporte(t *testing.T) {
 		if _, err := k.Do(t.Context(), 11, m.comChave(acao, velha)); !errors.Is(err, jobs.ErrRefused) || !errors.Is(err, jobs.ErrStaleDiskKey) || m.chave != atual {
 			t.Errorf("%s com a chave velha: %v", acao, err)
 		}
+		if k.Report() != nil || m.liga().Report() != nil {
+			t.Errorf("%s recusado, e ficou um pedido: %+v", acao, k.Report())
+		}
+	}
+	m.mudo = true
+	if d, err := k.Do(t.Context(), 12, m.comChave(jobs.FileVaultCheck, m.chave)); err == nil || d != "" {
+		t.Errorf("o macOS não disse nada, e a resposta foi %q", d)
+	}
+	if err := k.valid(t.Context(), m.chave); err == nil || errors.Is(err, jobs.ErrStaleDiskKey) {
+		t.Errorf("sem resposta, a chave não é boa nem velha: %v", err)
 	}
 	m.limpo(k)
 }
@@ -548,8 +562,10 @@ func TestProblemas(t *testing.T) {
 			t.Fatal(err)
 		}
 		c.acontece(m)
-		k.Tick(t.Context())
-		if r := k.Report(); r.Problem != "" {
+		for range 3 {
+			k.Tick(t.Context())
+		}
+		if r := k.Report(); r.Problem != "" || r.Unsent != (nome == "arquivo que não se lê") {
 			t.Errorf("%s: reclamou cedo: %+v", nome, r)
 		}
 		mudou := m.mudou
@@ -600,6 +616,9 @@ func TestInsistirNaEntrega(t *testing.T) {
 	if m.guardada() != m.chave || k.Report() != nil {
 		t.Errorf("não entregou: %+v", k.Report())
 	}
+	if k.wait != 0 || !k.next.IsZero() {
+		t.Errorf("entregou, e a próxima chave ainda esperaria %s", k.wait)
+	}
 
 	if _, err := k.Do(t.Context(), 8, jobs.FileVaultParams{Action: jobs.FileVaultKeep, Escrow: m.escrow()}); err != nil {
 		t.Fatal(err)
@@ -610,5 +629,44 @@ func TestInsistirNaEntrega(t *testing.T) {
 		return nil
 	}); err != nil || m.guardada() != m.chave {
 		t.Errorf("o serviço recolheu a chave antes de o comando terminar: %v", err)
+	}
+}
+
+// Um arquivo com algo dentro que o agente não entende pode ser uma chave: nenhum pedido novo escreve por cima dele.
+func TestNaoEscrevePorCima(t *testing.T) {
+	m := novo(t)
+	m.on = true
+	m.nova()
+	k := m.liga()
+	arq := filepath.Join(Dir(m.dados), freshFile)
+	if err := os.MkdirAll(Dir(m.dados), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(arq, []byte("lixo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := k.Do(t.Context(), 7, m.comChave(jobs.FileVaultRotate, m.chave)); !errors.Is(err, jobs.ErrRefused) || !strings.Contains(err.Error(), "ainda não foi fechada") || d != "" {
+		t.Errorf("%q %v", d, err)
+	}
+	if b, _ := os.ReadFile(arq); string(b) != "lixo" || m.n != 1 {
+		t.Errorf("no arquivo %q; %d chaves feitas", b, m.n)
+	}
+}
+
+// O macOS não aceita o pedido: vale o que valia antes.
+func TestOMacOSNaoAceitaOPedido(t *testing.T) {
+	m := novo(t)
+	k := m.liga()
+	k.Exec = func(ctx context.Context, stdin, out, name string, args ...string) (string, error) {
+		if args[0] == "enable" {
+			return "Error: not permitted", errors.New("exit status 1")
+		}
+		return m.exec(ctx, stdin, out, name, args...)
+	}
+	if d, err := k.Do(t.Context(), 7, jobs.FileVaultParams{Action: jobs.FileVaultOn, Escrow: m.escrow()}); err == nil || errors.Is(err, jobs.ErrRefused) || d != "" || !strings.Contains(err.Error(), "not permitted") || m.recados != 0 {
+		t.Errorf("%q %v", d, err)
+	}
+	if k.Report() != nil || m.liga().Report() != nil {
+		t.Errorf("ficou um pedido que o macOS não tem: %+v", k.Report())
 	}
 }
