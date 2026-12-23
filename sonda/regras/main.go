@@ -29,6 +29,12 @@ func main() {
 		panic(err)
 	}
 	parte, _ := strconv.Atoi(os.Args[2]) // 1..3
+	so := map[string]bool{}
+	if len(os.Args) > 3 {
+		for _, id := range strings.Split(os.Args[3], ",") {
+			so[id] = true
+		}
+	}
 	soma := sha256.Sum256(script)
 	sha := hex.EncodeToString(soma[:])
 	dir, _ := os.MkdirTemp("", "inst")
@@ -49,7 +55,7 @@ func main() {
 			continue
 		}
 		n++
-		if n%3 != parte%3 {
+		if len(so) > 0 && !so[a.ID] || len(so) == 0 && n%3 != parte%3 {
 			continue
 		}
 		ref, err := cli.Latest(ctx, *a.Source)
@@ -68,6 +74,9 @@ func main() {
 		estado := "NÃO RECONHECIDO"
 		for _, f := range res.Findings {
 			estado = fmt.Sprintf("%s · %q %s (o Mac diz %q)", f.State, f.Software.Name, f.Installed, f.Software.Version)
+			if b := f.Software.MacBundle(); b != f.Software.Name {
+				estado += fmt.Sprintf(" ARQUIVO %q", b)
+			}
 			if f.State == thirdparty.StateCurrent && err == nil {
 				ok++
 				estado = "OK " + estado

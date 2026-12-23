@@ -9,10 +9,19 @@ programa)
   bash sonda/programa.sh 2>&1;;
 incluir)
   bash sonda/incluir.sh 2>&1;;
+poucas)
+  sudo -n defaults write /Library/Preferences/.GlobalPreferences AppleLanguages -array pt-BR en-US; sudo -n defaults write /Library/Preferences/.GlobalPreferences AppleLocale pt_BR; sudo -n -H defaults write -g AppleLanguages -array pt-BR en-US
+  curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh
+  go build -o /private/tmp/regras ./sonda/regras && sudo -n -H /private/tmp/regras /private/tmp/Installomator.sh 0 zoom,drawio,the-unarchiver,obs-studio 2>&1 | cut -c1-900
+  sudo -n -H system_profiler SPApplicationsDataType -json | python3 -c 'import json,sys
+for a in json.load(sys.stdin)["SPApplicationsDataType"]:
+    f=a.get("path","").split("/")[-1].removesuffix(".app")
+    if a["_name"]!=f: print("  nome diferente do arquivo:",repr(a["_name"]),"|",a.get("path"))' | sort | head -90;;
 regras*)
+  sudo -n defaults write /Library/Preferences/.GlobalPreferences AppleLanguages -array pt-BR en-US; sudo -n defaults write /Library/Preferences/.GlobalPreferences AppleLocale pt_BR; sudo -n -H defaults write -g AppleLanguages -array pt-BR en-US
   sw_vers -productVersion; uname -m
   curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
-  go build -o /private/tmp/regras ./sonda/regras && sudo -n /private/tmp/regras /private/tmp/Installomator.sh "${1#regras}" 2>&1 | cut -c1-900;;
+  go build -o /private/tmp/regras ./sonda/regras && sudo -n -H /private/tmp/regras /private/tmp/Installomator.sh "${1#regras}" 2>&1 | cut -c1-900;;
 programas*)
   sw_vers -productVersion; uname -m; df -h / | tail -1
   curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
