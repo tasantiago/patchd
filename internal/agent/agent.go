@@ -77,6 +77,10 @@ type Agent struct {
 	// nil: o agente recusa esses jobs (só o Windows). Erro com jobs.ErrNotPending vira
 	// "rejeitado"; com jobs.ErrRetry, "adiado". Nunca reinicia.
 	WinUpdate func(ctx context.Context, jobID int64, p jobs.WinUpdateParams) (string, error)
+	// MacUpdate recebe a encomenda de uma atualização da Apple (job macos_update, internal/macupdate,
+	// docs/macos.md) e volta logo: o andamento vai no estado. nil: o agente recusa (só o macOS). Erro com
+	// jobs.ErrNotPending ou jobs.ErrRefused vira "rejeitado".
+	MacUpdate func(ctx context.Context, jobID int64, p jobs.MacUpdateParams) (string, error)
 	// Script executa o job script (Aula 23.8): baixa o bundle (ZIP), confere o SHA-256,
 	// extrai e roda o ponto de entrada. nil: o agente recusa esses jobs. Erro com
 	// jobs.ErrRefused vira "rejeitado" (nada foi executado na máquina).
@@ -578,6 +582,8 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	updateResults := a.runUpdates(ctx, accepted.updates)
 	// Atualizações do Windows (Aula 16.1): mesma regra; o resultado vai depois da busca.
 	updateResults = append(updateResults, a.runWinUpdates(ctx, accepted.winUpdates)...)
+	// Atualizações da Apple (docs/macos.md): o Mac aceita a encomenda e cuida dela em segundo plano.
+	updateResults = append(updateResults, a.runMacUpdates(ctx, accepted.macUpdates)...)
 	if ctx.Err() != nil {
 		state.PendingJobResults = append(state.PendingJobResults, updateResults...)
 		if rebooted != 0 {

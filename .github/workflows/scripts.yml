@@ -53,7 +53,7 @@ jobs:
       - name: Mostrar as coletas do agente neste sistema
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
-        run: go test -v -run 'DeVerdade$' ./internal/usbstore ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor ./internal/certs ./internal/netshare ./internal/smartcard ./internal/sysproxy ./internal/userapp ./internal/errcode ./internal/sound ./internal/deskapps ./internal/vpn ./internal/lostfile ./internal/inuse ./internal/pendrive ./internal/screens ./internal/ease ./internal/isolate ./internal/localadmin ./internal/tempadmin
+        run: go test -v -run 'DeVerdade$' ./internal/usbstore ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor ./internal/certs ./internal/netshare ./internal/smartcard ./internal/sysproxy ./internal/userapp ./internal/errcode ./internal/sound ./internal/deskapps ./internal/vpn ./internal/lostfile ./internal/inuse ./internal/pendrive ./internal/screens ./internal/ease ./internal/isolate ./internal/localadmin ./internal/tempadmin ./internal/macupdate
       - name: Testar o que inicia sozinho neste sistema
         run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia|Suspeit|Interpretador' ./internal/sensor
       - name: Testar servidor no Linux

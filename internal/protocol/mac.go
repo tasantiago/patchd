@@ -1,0 +1,109 @@
+package protocol
+
+import (
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/texto"
+)
+
+// CapabilityMacUpdate (docs/macos.md): o agente do macOS cuida da atualização da Apple que o job
+// macos_update pede, e conta o andamento no estado (MachineState.Mac). Os anteriores recusam o job.
+const CapabilityMacUpdate = "macos-atualizar-v1"
+
+// MacState é o que só existe num Mac, no estado de cada check-in.
+type MacState struct {
+	// AppleSilicon: nele, a atualização do sistema precisa da autorização de um dono do volume. null: não
+	// deu para saber.
+	AppleSilicon *bool `json:"apple_silicon,omitempty"`
+	// Owners: as contas deste Mac que podem autorizar (as que têm o token seguro). null: não deu para ler;
+	// []: nenhuma.
+	Owners []string `json:"owners"`
+	// Auto: as preferências de atualização automática do próprio macOS. null: não lidas.
+	Auto *MacAuto `json:"auto,omitempty"`
+	// Update: a atualização que a TI encomendou. null: nenhuma.
+	Update *MacUpdate `json:"update,omitempty"`
+}
+
+// MacAuto são as preferências de Ajustes › Geral › Atualização de Software › Automática. null: o Mac usa o
+// valor de fábrica, que não está gravado.
+type MacAuto struct {
+	Check    *bool `json:"check,omitempty"`    // procurar sozinho
+	Download *bool `json:"download,omitempty"` // baixar sozinho
+	Install  *bool `json:"install,omitempty"`  // instalar as atualizações do macOS
+	Security *bool `json:"security,omitempty"` // respostas de segurança e arquivos do sistema
+}
+
+// Fases da atualização encomendada.
+const (
+	MacWaiting     = "esperando"  // espera a hora ou a condição; Blockers diz qual
+	MacDownloading = "baixando"   // Percent diz quanto
+	MacInstalling  = "instalando" // o Mac reinicia em seguida, se for o sistema
+	MacPerson      = "pessoa"     // é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS
+	MacInstalled   = "instalada"  // a versão instalada já é a pedida
+	MacFailed      = "falhou"     // depois das tentativas; Detail diz o que o macOS respondeu
+)
+
+// O que segura a atualização, ou falta para ela.
+const (
+	MacBlockTime    = "horario"  // a janela ainda não abriu
+	MacBlockBattery = "bateria"  // fora da tomada
+	MacBlockSpace   = "espaco"   // falta espaço no disco
+	MacBlockHotspot = "celular"  // a internet vem do celular da pessoa
+	MacBlockInUse   = "em-uso"   // alguém com a sessão aberta
+	MacBlockNoOwner = "sem-dono" // nenhuma conta deste Mac pode autorizar (Apple Silicon)
+)
+
+// MacUpdate é o andamento da atualização encomendada.
+type MacUpdate struct {
+	JobID    int64     `json:"job_id"`
+	Title    string    `json:"title"`
+	Version  string    `json:"version,omitempty"`
+	Phase    string    `json:"phase"`
+	Since    time.Time `json:"since"` // quando entrou nesta fase
+	Percent  int       `json:"percent,omitempty"`
+	Blockers []string  `json:"blockers,omitempty"`
+	Detail   string    `json:"detail,omitempty"` // o que o macOS respondeu da última vez
+	// Downloaded: a versão nova já está no disco: autorizada, a instalação começa na hora.
+	Downloaded bool       `json:"downloaded,omitempty"`
+	Deadline   *time.Time `json:"deadline,omitempty"`
+	Size       int64      `json:"size,omitempty"`     // bytes do download
+	Free       int64      `json:"free,omitempty"`     // bytes livres no disco do sistema
+	Need       int64      `json:"need,omitempty"`     // bytes livres que a instalação pede
+	Reminded   int        `json:"reminded,omitempty"` // quantas vezes a Central lembrou
+}
+
+// Limites do que o servidor guarda.
+const (
+	maxMacOwners   = 50
+	maxMacBlockers = 10
+	maxMacText     = 500
+)
+
+// normalize corta o que passa dos limites e tira as quebras de linha: o estado vem da máquina.
+func (m *MacState) normalize() {
+	if m == nil {
+		return
+	}
+	m.Owners = clipTexts(m.Owners, maxMacOwners, 100)
+	u := m.Update
+	if u == nil {
+		return
+	}
+	u.Title, u.Version, u.Phase = texto.Clip(oneLine(u.Title), 200), texto.Clip(oneLine(u.Version), 40), texto.Clip(oneLine(u.Phase), 20)
+	u.Detail = strings.TrimSpace(texto.Clip(strings.Join(strings.Fields(u.Detail), " "), maxMacText))
+	u.Blockers = clipTexts(u.Blockers, maxMacBlockers, 20)
+	u.Percent = min(max(u.Percent, 0), 100)
+	u.Size, u.Free, u.Need = max(u.Size, 0), max(u.Free, 0), max(u.Need, 0)
+}
+
+// clipTexts corta a lista em n itens de até size bytes. nil continua nil (não lido).
+func clipTexts(list []string, n, size int) []string {
+	if len(list) > n {
+		list = list[:n]
+	}
+	for i := range list {
+		list[i] = texto.Clip(oneLine(list[i]), size)
+	}
+	return list
+}

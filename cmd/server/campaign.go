@@ -50,7 +50,9 @@ comandos:
 
 sistema_todas: cada máquina recebe tudo o que está pendente nela e aprovado em Patch (Linux: um
 update com os pacotes, até 100; Windows: um windows_update com os KBs que a fonte da política
-mostra, até 20). macOS fica fora.
+mostra, até 20; macOS: uma encomenda (docs/macos.md). Com -window, o Mac com Intel instala e
+reinicia sozinho se ninguém estiver usando; nos outros casos, a versão nova é baixada e a pessoa
+autoriza na hora que escolher).
 terceiros_todos: cada programa com versão aprovada e instalador pronto vai para a versão aprovada
 mais nova, um job por programa, só onde já está instalado em versão antiga.
 
@@ -103,6 +105,10 @@ func newCampaignEngine(pg *store.Postgres, key ed25519.PrivateKey, tp campaign.T
 			return approvedPending(ctx, cs.Detail, pg.PatchApprovals, id)
 		},
 		Scan: pg.LatestScan, // Aula 16.4: a campanha do Windows usa a busca atual da máquina
+		// docs/macos.md: a atualização do macOS, pelo próprio agente.
+		MacUpdates: func(ctx context.Context, id string) ([]jobs.MacUpdate, string, error) {
+			return api.MacUpdatesFor(ctx, pg, cs.Detail, id)
+		},
 		// A campanha de remoção acha no inventário atual a entrada a remover, e só a manda ao
 		// agente que remove.
 		Inventory: pg.LatestInventory,

@@ -20,6 +20,7 @@ type MissingUpdate struct {
 	Type             string   `json:"type"`                       // software ou driver
 	ReleasedAt       string   `json:"released_at,omitempty"`      // AAAA-MM-DD
 	Downloaded       bool     `json:"downloaded,omitempty"`       // já baixada, aguardando instalação
+	SizeBytes        int64    `json:"size_bytes,omitempty"`       // o tamanho do download, quando a fonte informa (macOS)
 	RestartRequired  bool     `json:"restart_required,omitempty"` // instalar este item VAI exigir reinício (futuro)
 	// Campos de pacote (Linux) e de produto (macOS).
 	Package          string `json:"package,omitempty"`           // pacote binário ou produto (macOS, Safari...)

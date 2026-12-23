@@ -54,6 +54,10 @@ flowchart TB
 
 Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetura) e [Fluxos principais](https://github.com/tasantiago/patchd/wiki/Fluxos-principais).
 
+### Macs, sem o Apple Business
+
+O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM: inventário, vulnerabilidades, programas e a atualização do próprio macOS, em que a pessoa só escolhe a hora. O que dá para fazer, o que a Apple exige e os limites estão em [docs/macos.md](docs/macos.md).
+
 ### Apple Business (opcional)
 
 A integração nativa usa o MDM hospedado pela Apple para importar dispositivos, associar Blueprints autorizados e acompanhar campanhas de atualização do macOS pela versão efetivamente instalada. Reutiliza PostgreSQL, inventário e campanhas do PatchD, sem novo servidor MDM ou contêiner obrigatório. O agente continua complementar; a correlação por serial evita duplicar o mesmo equipamento.
@@ -778,6 +782,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/resolver.md](docs/resolver.md) | Resolver um problema: a Central confere o computador, corrige o que a TI liberou e deixa o chamado escrito. |
 | [docs/quem-ligou.md](docs/quem-ligou.md) | Quem está ligando? A pessoa pelo nome: onde está, a conta, os computadores e o resumo do chamado. |
 | [docs/codigos.md](docs/codigos.md) | O que quer dizer este erro? 350 códigos em português, com o que fazer: no painel, no robô e na Central. |
+| [docs/macos.md](docs/macos.md) | Macs sem o Apple Business nem MDM: atualizar o macOS pelo agente, o que a Apple exige e os limites. |
 | [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |
 | [docs/sistemas.md](docs/sistemas.md) | Os sistemas da instituição estão no ar? O servidor confere, e a Central avisa antes de o telefone tocar. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |

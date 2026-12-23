@@ -241,6 +241,13 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(selfServiceWindowsChoices)},
+		{Key: api.MacDaysKey, Group: "Agentes", Label: "Atualização do macOS: prazo para a pessoa escolher a hora", Kind: settings.Select,
+			Options: macDaysChoices, Default: "7",
+			Help:   "O agente baixa a versão nova do macOS; quem usa o Mac escolhe quando instalar, porque o Mac reinicia e, no Apple Silicon, a Apple exige a senha de uma conta dele. A Central lembra a pessoa, mais vezes perto do fim. Depois do prazo nada é forçado: o Mac aparece como atrasado, para o suporte procurar a pessoa. Vale para as campanhas e já vem escolhido no botão da página do Mac.",
+			Effect: "na próxima encomenda", Check: func(v string) (string, error) {
+				n, err := api.MacDays(v)
+				return strconv.Itoa(n), err
+			}, Show: showChoice(macDaysChoices)},
 		{Key: api.WinCacheFetchKey, Group: "Agentes", Label: "Horário para baixar da Microsoft (cache do Windows Update)", Kind: settings.Text,
 			Default: "", Help: "Vazio: o servidor baixa cada pacote da Microsoft na hora em que a primeira máquina pede. Com um horário (HH:MM-HH:MM, no fuso do painel; pode passar da meia-noite, como 22:00-06:00), o servidor só baixa da Microsoft dentro dele: o pacote pedido fora do horário fica na fila, o job da máquina fica adiado e a campanha tenta de novo depois que o horário abrir. A entrega às máquinas do que já está no cache não muda: vale a qualquer hora. O download em curso quando o horário fecha vai até o fim.",
 			Effect: "na hora: o próximo pacote que faltar já segue o horário; esvaziar o campo baixa a fila em até 1 minuto", Check: func(v string) (string, error) {
@@ -702,6 +709,8 @@ var helpChoices = []settings.Option{{Value: api.HelpOff, Label: "desligado"}, {V
 	{Value: api.HelpNoDiag, Label: "ligado, sem o diagnóstico"}}
 
 var terminalChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: comandos pelo painel, com motivo e registro"}}
+
+var macDaysChoices = []settings.Option{{Value: "3", Label: "3 dias"}, {Value: "7", Label: "7 dias"}, {Value: "14", Label: "14 dias"}, {Value: "30", Label: "30 dias"}}
 
 var selfServiceWindowsChoices = []settings.Option{{Value: "ligado", Label: "ligado: o usuário instala as aprovadas pela TI"}, {Value: "desligado", Label: "desligado: só a TI instala"}}
 

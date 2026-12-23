@@ -231,6 +231,11 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		// A correção rápida: o agente confere o efeito na máquina (o serviço de pé, a fila vazia).
 		return jobs.StateDone, res.Detail
 	}
+	if job.Type == jobs.TypeMacUpdate {
+		// A encomenda da atualização do macOS (docs/macos.md): o Mac a aceitou. O andamento vem no estado, e o
+		// efeito, na versão instalada (a avaliação do parque).
+		return jobs.StateDone, res.Detail
+	}
 	if job.Type == jobs.TypeCleanup {
 		// A limpeza: o efeito é o espaço liberado, que o agente mede e conta no detalhe.
 		return jobs.StateDone, res.Detail

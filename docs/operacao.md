@@ -358,8 +358,11 @@ com o reinício escolhido.
   recebe, no próximo check-in (ou na janela), tudo o que está pendente nela **e aprovado em
   Patch**. Linux: um job de atualizar pacotes com os pacotes (até 100, as exploradas primeiro);
   Windows: um job de atualizações do Windows com os KBs que a fonte da política mostra (até 20;
-  nunca reinicia). O macOS fica fora ("sem instalação pelo patchd"). Para liberar tudo de uma
-  vez, aprove em lote em Patch antes.
+  nunca reinicia); macOS: uma encomenda, que o Mac leva em segundo plano. Com janela ou horário
+  fixo, o Mac com Intel instala e reinicia sozinho, só sem ninguém com a sessão aberta; nos
+  outros casos, a pessoa autoriza na hora que escolher ([macos.md](macos.md)). O job conclui
+  quando o Mac aceita a encomenda, e não quando ele atualiza: quem ainda falta aparece na
+  situação do parque. Para liberar tudo de uma vez, aprove em lote em Patch antes.
 - **Todos os programas de terceiros aprovados** (`terceiros_todos`, com as regras de
   terceiros): cada programa vai para a versão aprovada mais nova, **só onde já está
   instalado** em versão antiga; um job por programa. Programa aprovado sem instalador pronto

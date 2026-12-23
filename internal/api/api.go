@@ -775,6 +775,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/atualizar", a.sameOrigin(a.adminAction(a.updateAction)))
 	mux.Handle("POST /painel/maquinas/{id}/reiniciar", a.sameOrigin(a.adminAction(a.rebootAction)))
 	mux.Handle("POST /painel/maquinas/{id}/windows/instalar", a.sameOrigin(a.adminAction(a.winUpdateAction))) // Aula 16.3
+	mux.Handle("POST /painel/maquinas/{id}/macos/atualizar", a.sameOrigin(a.adminAction(a.macOrderAction)))   // docs/macos.md
 	mux.Handle("POST /painel/maquinas/{id}/https", a.sameOrigin(a.adminAction(a.serverURLAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terceiros/atualizar", a.sameOrigin(a.adminAction(a.thirdPartyUpdateAction)))
 	mux.Handle("POST /painel/maquinas/{id}/software/remover", a.sameOrigin(a.adminAction(a.removeSoftwareAction)))    // remover um programa (job desinstalar)

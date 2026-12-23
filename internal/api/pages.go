@@ -336,6 +336,7 @@ type machineView struct {
 	Host                                 hostView       // rede e discos (Aula 12.1)
 	SourceAlerts                         []sourceAlert  // fontes de busca falhando (Aula 16.2)
 	WinUpdate                            *winUpdateCard // atualizações do Windows pelo patchd (Aula 16.3)
+	MacUpdate                            *macUpdateCard // atualizações do macOS pelo agente (docs/macos.md)
 	// Abas (Aula 12.3).
 	Tab           string
 	Tabs          []tabView
@@ -492,6 +493,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.WinUpdate, err = a.winUpdateView(r.Context(), d, v.Admin); err != nil {
 		a.internalError(w, r, "montar as atualizações do Windows", err)
+		return
+	}
+	if v.MacUpdate, err = a.macUpdateView(r.Context(), d, v.Admin); err != nil {
+		a.internalError(w, r, "montar as atualizações do macOS", err)
 		return
 	}
 	v.Donuts = donuts(v.Host.Disks)
@@ -1920,6 +1925,27 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <button type="submit">Instalar {{range $i, $k := .Installable}}{{if $i}}, {{end}}KB{{$k}}{{end}}</button>
 <span class="muted">Instala pelo Windows Update da própria máquina, da fonte da política (WSUS), só os KBs com CVE aprovada em Patch que a busca mostra pendentes. Não reinicia: o reinício é o bloco abaixo. O resultado vem da busca seguinte.</span>
 </form>{{end}}
+</div>{{end}}
+{{with .MacUpdate}}<div class="card" id="macos"><div class="card-cab"><h2>Atualizações do macOS</h2><span class="muted">busca de {{.ScanAt}}</span></div>
+{{if .Problem}}<p class="aviso erro">{{.Problem}}</p>{{end}}
+{{with .Order}}<p class="aviso {{.Class}}"><b>{{.Title}}:</b> {{.Text}}</p>{{end}}
+{{if .Rows}}<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/macos/atualizar">
+<div class="tabela"><table>
+<thead><tr>{{if .CanAsk}}<th>Atualizar</th>{{end}}<th>Atualização</th><th>Tamanho</th><th>Reinicia</th><th>CVEs aprovadas</th><th>Aguardando aprovação</th><th>Situação</th></tr></thead>
+<tbody>{{$ask := .CanAsk}}{{range .Rows}}<tr>{{if $ask}}<td>{{if .CanAsk}}<input type="checkbox" name="item" value="{{.Label}}" aria-label="atualizar {{.Name}}"{{if .Checked}} checked{{end}}>{{end}}</td>{{end}}<td>{{.Name}}</td><td class="num">{{if .Size}}{{.Size}}{{else}}—{{end}}</td><td>{{if .Restart}}sim{{else}}não{{end}}</td>
+<td class="num">{{if .System}}{{.Approved}}{{if .Exploit}} <span class="expl">{{.Exploit}} explorada(s)</span>{{end}}{{else}}—{{end}}</td><td class="num">{{if .Waiting}}<a href="{{.WaitingHref}}">{{.Waiting}}</a>{{else if .System}}0{{else}}—{{end}}</td>
+<td><span class="estado {{.Class}}">{{.State}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .CanAsk}}<div class="lote"><label><input type="radio" name="quando" value="agora" checked> agora</label>
+{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio{{if .Intel}} (instala e reinicia se ninguém estiver com a sessão aberta){{end}}</label>{{end}}
+{{if .Intel}}<label><input type="checkbox" name="sozinho" value="1"> agora, pode instalar e reiniciar se ninguém estiver com a sessão aberta</label>{{end}}
+<label>A pessoa escolhe a hora em até <select name="prazo">{{$day := .Day}}{{range .Days}}<option value="{{.}}"{{if eq . $day}} selected{{end}}>{{.}} dias</option>{{end}}</select></label>
+<button type="submit">Atualizar o que está marcado</button>
+<span class="muted">O Mac cuida do resto em segundo plano: instala o que não reinicia e baixa a versão nova na tomada, com espaço e fora do celular da pessoa. O sistema, quem usa o Mac autoriza na hora que escolher; a Central lembra. Ninguém digita senha no patchd.</span></div>{{end}}
+</form>
+{{else if not .Problem}}<p class="muted">A lista da Apple não mostra nada para este Mac.</p>{{end}}
+{{if .Open}}<p class="muted">Encomenda a caminho do Mac: <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tarefas">job {{.Open}}</a>.</p>{{end}}
+{{if .Old}}<p class="aviso atencao">O agente deste Mac ainda não cuida da atualização do macOS: atualize o agente.</p>{{end}}
+{{if .Who}}<p class="{{if .NoOwner}}aviso erro{{else}}muted{{end}}">{{.Who}}</p>{{end}}
 </div>{{end}}
 {{if or .ThirdParty .ThirdPartyCurrent}}<div class="card"><div class="card-cab"><h2>Programas de terceiros</h2><span class="muted">{{.ThirdPartyCurrent}} em dia</span></div>
 {{if .ThirdParty}}<div class="tabela"><table>

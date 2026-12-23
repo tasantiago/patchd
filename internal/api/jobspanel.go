@@ -62,6 +62,8 @@ func typeLabel(t string) string {
 		return "instalar programa de terceiros"
 	case jobs.TypeWinUpdate:
 		return "instalar atualizações do Windows"
+	case jobs.TypeMacUpdate:
+		return "atualizar o macOS"
 	case jobs.TypeBIOSPassword:
 		return "gravar a senha da BIOS"
 	case jobs.TypeBIOSSettings:
@@ -228,6 +230,14 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = "Nenhuma atualização do Windows aprovada aparece pendente na busca desta máquina; nada foi pedido."
 	case get("erro") == "windows-muitas":
 		b.Error = fmt.Sprintf("Atualizações demais para um job (até %d); veja o log do servidor. Nada foi pedido.", jobs.MaxWinUpdates)
+	case get("erro") == "macos-aberto" && n > 0:
+		b.Error = fmt.Sprintf("Já existe uma atualização do macOS a caminho deste Mac (job %d). Espere ele aceitar, ou cancele o job.", n)
+	case get("erro") == "macos-nada":
+		b.Error = "Marque ao menos uma atualização aprovada que a busca deste Mac ainda mostre; nada foi pedido."
+	case get("erro") == "macos-agente":
+		b.Error = "O agente deste Mac ainda não cuida da atualização do macOS: atualize o agente; nada foi pedido."
+	case get("erro") == "macos-prazo":
+		b.Error = "Escolha em quantos dias a pessoa decide a hora; nada foi pedido."
 	case get("erro") == "https-aberto" && n > 0:
 		b.Error = fmt.Sprintf("Já existe uma troca para HTTPS pedida e ainda em aberto para esta máquina (job %d). Espere o resultado ou cancele o job.", n)
 	case get("erro") == "sem-url":

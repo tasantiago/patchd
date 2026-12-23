@@ -22,6 +22,16 @@ func Clean(s string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", "�")
 }
 
+// Capital põe a primeira letra em maiúscula, sem mexer no resto.
+func Capital(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
+}
+
 // Clip limpa s (Clean) e corta em no máximo n bytes sem partir um caractere: s[:n] pode
 // cortar o "ç" ao meio, e meio "ç" é UTF-8 inválido.
 func Clip(s string, n int) string {
