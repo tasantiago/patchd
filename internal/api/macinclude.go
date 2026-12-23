@@ -40,6 +40,11 @@ func WithMacCask(find MacCaskFinder) Option {
 	return func(a *api) { a.macInclude.cask = find }
 }
 
+// macCaveats: o que a TI precisa saber antes de incluir, por rótulo do Installomator.
+var macCaveats = map[string]string{
+	"libreoffice": "O português do LibreOffice é um pacote à parte, que mora dentro do programa e sai a cada atualização: quem o usa abriria o LibreOffice em inglês, até alguém instalar o pacote de novo.",
+}
+
 type macIncluder struct {
 	cask   MacCaskFinder
 	mu     sync.Mutex
@@ -67,7 +72,7 @@ func (a *api) macLabels() (map[string][]string, string) {
 
 // macCandidate é um programa que algum Mac tem na pasta Aplicativos e que o patchd ainda não acompanha.
 type macCandidate struct {
-	Name     string
+	Name     string // o do arquivo: o que o macOS mostra pode mudar com o idioma
 	Macs     int
 	Versions []string // da mais nova para a mais velha
 	Labels   []string // no Installomator; vazio: ele não conhece
@@ -79,21 +84,21 @@ func (c macCandidate) Href() string {
 
 // macCandidates lista os programas dos Macs sem regra, os que estão em mais Macs primeiro.
 func (a *api) macCandidates(ctx context.Context, labels map[string][]string) ([]macCandidate, error) {
-	rows, err := a.store.FleetSoftware(ctx)
+	rows, err := a.store.MacPrograms(ctx)
 	if err != nil {
 		return nil, err
 	}
 	rules := a.tpManifest.For("macos")
 	by := map[string]*macCandidate{}
 	for _, r := range rows {
-		sw := protocol.Software{Name: r.Name, Publisher: r.Publisher, Version: r.Version}
-		if r.OSFamily != "darwin" || r.System || r.Scope == "user" || slices.ContainsFunc(rules, func(x thirdparty.App) bool { return x.MatchesSoftware(sw) }) {
+		sw := protocol.Software{Name: r.Name, Publisher: r.Publisher, Version: r.Version, Source: "/Applications/" + r.File + ".app"}
+		if slices.ContainsFunc(rules, func(x thirdparty.App) bool { return x.MatchesSoftware(sw) }) {
 			continue
 		}
-		c := by[r.Name]
+		c := by[r.File]
 		if c == nil {
-			c = &macCandidate{Name: r.Name, Labels: labels[installomator.AppKey(r.Name)]}
-			by[r.Name] = c
+			c = &macCandidate{Name: r.File, Labels: labels[installomator.AppKey(r.File)]}
+			by[r.File] = c
 		}
 		c.Macs += r.Machines
 		if r.Version != "" && !slices.Contains(c.Versions, r.Version) {
@@ -121,6 +126,9 @@ type macPick struct {
 	Parts               int
 	Trouble             string // por que ainda não dá para incluir
 }
+
+// Caveat: o que se sabe deste programa e pode fazer a TI desistir.
+func (p macPick) Caveat() string { return macCaveats[p.Label] }
 
 // Shown: as versões vistas, sem encher a tela.
 func (p macPick) Shown() string {
@@ -349,7 +357,10 @@ func (a *api) macExcludeAction(w http.ResponseWriter, r *http.Request, s panel.S
 			a.internalError(w, r, "tirar o programa de Mac", err)
 			return
 		}
-		if back.Set("tirado", id); ok {
+		if !ok {
+			back.Set("erro", "nao-incluido")
+		} else {
+			back.Set("tirado", id)
 			a.audit(r, s, "terceiros.excluir_programa", id, "programa de Mac incluído pelo painel")
 		}
 	}
@@ -371,6 +382,8 @@ func macIncludeFlash(q url.Values) (text string, bad bool) {
 	switch {
 	case q.Get("erro") == "em-uso":
 		return "O programa está em uso: revogue a aprovação dele, e tire-o do autoatendimento e da Padronização, antes de tirá-lo daqui.", true
+	case q.Get("erro") == "nao-incluido":
+		return "Esse programa não está entre os incluídos pelo painel.", true
 	case q.Has("erro"):
 		return "Nada foi incluído: esse programa já entrou, ou saiu dos Macs.", true
 	case q.Has("tirado"):
@@ -394,7 +407,7 @@ func init() {
 <dl class="dados"><dt>Nos Macs</dt><dd>{{.Macs}} {{if eq .Macs 1}}Mac tem{{else}}Macs têm{{end}} o programa{{with .Shown}}, na versão {{.}}{{end}}</dd>
 {{if .Found}}<dt>Versão mais nova</dt><dd>{{.Published}}{{if and .Parts (ne .Ref .Published)}} <span class="muted">· o Mac mostra só o começo dela: o patchd compara {{.Ref}}</span>{{end}}</dd>{{end}}
 {{if and .Found (not .Same)}}<dt>Confira</dt><dd>O Homebrew não diz que <code>{{.Token}}</code> instala o aplicativo {{.Name}}. Se for outro programa, troque o nome abaixo.</dd>{{end}}</dl>
-{{with .Trouble}}<p class="aviso atencao" role="alert">{{.}}</p>{{end}}
+{{with .Caveat}}<p class="aviso atencao">{{.}}</p>{{end}}{{with .Trouble}}<p class="aviso atencao" role="alert">{{.}}</p>{{end}}
 <form class="formulario" method="{{if .Trouble}}get{{else}}post{{end}}" action="/painel/macs/programas/incluir"><input type="hidden" name="programa" value="{{.Name}}">
 <div class="campo"><label for="mi-nome">Nome no painel e na Central</label><input id="mi-nome" name="nome" value="{{.Title}}" maxlength="80"></div>
 <div class="campo"><label for="mi-cask">Nome no Homebrew</label><input id="mi-cask" name="cask" value="{{.Token}}" maxlength="80" placeholder="visual-studio-code"><small class="muted">de onde vem a versão mais nova; é o fim do endereço em formulae.brew.sh/cask</small></div>
@@ -406,7 +419,7 @@ func init() {
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Programa</th><th>Macs</th><th>Mais nova nos Macs</th><th></th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Name}}</td><td class="num">{{.Macs}}</td><td>{{with .Versions}}{{index . 0}}{{else}}—{{end}}</td><td><a class="btn" href="{{.Href}}" aria-label="incluir {{.Name}}">Incluir</a></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nada a incluir</strong>O patchd já acompanha todos os programas dos Macs que o Installomator sabe instalar.</p>{{end}}
-{{with .Unknown}}<details><summary>{{len .}} {{if eq (len .) 1}}programa que o Installomator não conhece{{else}}programas que o Installomator não conhece{{end}}</summary><p class="muted">Quem os atualiza é a App Store ou o próprio programa: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.</p></details>{{end}}</div>
+{{with .Unknown}}<details><summary>{{len .}} {{if eq (len .) 1}}programa{{else}}programas{{end}} que o Installomator não conhece</summary><p class="muted">Quem os atualiza é a App Store ou o próprio programa: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.</p></details>{{end}}</div>
 {{if .Included}}<div class="card" id="incluidos"><div class="card-cab"><h2>Incluídos pelo painel <span class="muted">({{len .Included}})</span></h2></div>
 <div class="tabela"><table><thead><tr><th>Programa</th><th>No Mac</th><th>Installomator</th><th>Homebrew</th><th>Incluído por</th><th></th></tr></thead><tbody>
 {{range .Included}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.App}}</td><td><code>{{.Label}}</code></td><td><code>{{.Token}}</code></td><td class="muted">{{.Updated}}</td>

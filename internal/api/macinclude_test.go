@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/installomator"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 )
@@ -30,6 +32,18 @@ catalogadoresr)
     ;;
 navegadorvalente)
     name="Navegador Valente"
+    type="dmg"
+    ;;
+agenda)
+    name="Agenda Local"
+    type="dmg"
+    ;;
+compactador)
+    name="Compactador"
+    type="dmg"
+    ;;
+libreoffice)
+    name="LibreOffice"
     type="dmg"
     ;;
 notas)
@@ -67,6 +81,8 @@ func parqueParaIncluir(t *testing.T) (*parqueDeMacs, *homebrewFalso) {
 		"prancheta":         {Name: "Prancheta", Version: "126.13.7", Apps: []string{"Prancheta.app"}},
 		"navegador-valente": {Name: "Navegador Valente", Version: "1.101.68.0,201.68", Apps: []string{"Navegador Valente.app"}},
 		"catalogador":       {Name: "Catalogador", Version: "9.0.1.2212", Apps: []string{"Catalogador.app"}},
+		"agenda-local":      {Name: "Agenda", Version: "5.0", Apps: []string{"Agenda de Outra Empresa.app"}},
+		"compactador":       {Name: "7zip", Version: "3.1", Apps: []string{"Compactador.app"}},
 		"notas":             {Name: "Outro Programa", Version: "3.0", Apps: []string{"Outro.app"}},
 		"notas-de-campo":    {Name: "Notas de Campo", Version: "2.5", Apps: nil}, // vem num pacote
 		"aposentado":        {Name: "Prancheta", Version: "126.13.7", Apps: []string{"Prancheta.app"}, Retired: true},
@@ -132,7 +148,7 @@ func TestProgramasDeMacParaIncluir(t *testing.T) {
 // O formulário já vem preenchido, e diz por que não dá quando não dá.
 func TestConferirProgramaDeMac(t *testing.T) {
 	p, brew := parqueParaIncluir(t)
-	p.poe(t, "mac-4", "macOS 26.7.3", "Notas de Campo 2.0")
+	p.poe(t, "mac-4", "macOS 26.7.3", "Notas de Campo 2.0", "Agenda Local 4.0")
 	for _, c := range []struct {
 		nome, programa, cask, rotulo string
 		diz, naoDiz                  []string
@@ -144,6 +160,8 @@ func TestConferirProgramaDeMac(t *testing.T) {
 		{"outra numeração", "Navegador Valente", "", "", []string{"os Macs mostram 159.1.101.60, e o Homebrew publica 1.101.68.0: as duas numerações são diferentes"}, []string{"Já aprovar"}, "navegador-valente", false},
 		{"vem num pacote: pede para conferir", "Notas de Campo", "", "", []string{"O Homebrew não diz que notas-de-campo instala o aplicativo Notas de Campo"}, nil, "notas-de-campo notas notas-de-campo-app notasdecampo", true},
 		{"o nome escrito à mão vale", "Notas de Campo", "notas", "", []string{"O Homebrew não diz que notas instala"}, nil, "notas", true},
+		{"um de mesmo nome que é outro programa não serve", "Agenda Local", "", "", []string{"Não achei este programa no Homebrew"}, []string{"Já aprovar"}, "agenda-local agenda agenda-local-app agendalocal", false},
+		{"escrito à mão, serve, e pede para conferir", "Agenda Local", "agenda-local", "", []string{"O Homebrew não diz que agenda-local instala o aplicativo Agenda Local"}, nil, "agenda-local", true},
 		{"nome errado", "Prancheta", "pranchetta", "", []string{"Não achei este programa no Homebrew"}, []string{"Já aprovar"}, "pranchetta", false},
 		{"descontinuado", "Prancheta", "aposentado", "", []string{"O Homebrew parou de acompanhar"}, []string{"Já aprovar"}, "aposentado", false},
 		{"rótulo de outro programa", "Prancheta", "", "catalogador", []string{"O Installomator não tem esse rótulo"}, []string{"Já aprovar"}, "", false},
@@ -167,6 +185,15 @@ func TestConferirProgramaDeMac(t *testing.T) {
 		if pode := strings.Contains(html, `method="post"`); pode != c.pode {
 			t.Errorf("%s: dá para incluir = %v", c.nome, pode)
 		}
+	}
+	// O que se sabe de um programa e pode fazer a TI desistir aparece antes de incluir.
+	brew.casks["libreoffice"] = thirdparty.Cask{Name: "LibreOffice", Version: "26.8.4", Apps: []string{"LibreOffice.app"}}
+	p.poe(t, "mac-6", "macOS 26.7.3", "LibreOffice 26.8.3.1")
+	if s := soTexto(p.incluir(url.Values{"programa": {"LibreOffice"}})); !strings.Contains(s, "quem o usa abriria o LibreOffice em inglês") || !strings.Contains(s, "Já aprovar a 26.8.4") {
+		t.Errorf("sem o aviso do idioma: %q", s)
+	}
+	if s := soTexto(p.incluir(url.Values{"programa": {"Prancheta"}})); strings.Contains(s, "em inglês") {
+		t.Error("o aviso do LibreOffice apareceu em outro programa")
 	}
 	brew.fora = true
 	if s := soTexto(p.incluir(url.Values{"programa": {"Prancheta"}})); !strings.Contains(s, "O Homebrew não respondeu agora") || strings.Contains(s, "conexão recusada") {
@@ -279,6 +306,67 @@ func TestIncluirProgramaDeMac(t *testing.T) {
 	}
 	if !slices.Equal(guardados(), []string{"prancheta/macos"}) {
 		t.Errorf("guardados: %q", guardados())
+	}
+}
+
+// O que segura um programa é a decisão tomada para ele nos Macs. A do Windows com o mesmo identificador é de outra regra.
+func TestTirarProgramaDeMacEmUso(t *testing.T) {
+	p, _ := parqueParaIncluir(t)
+	ctx := context.Background()
+	p.poe(t, "mac-5", "macOS 26.7.3", "Compactador 3.0")
+	manda := func(acao string, form url.Values) string {
+		t.Helper()
+		return local(pagina(p.h, "POST", "/painel/macs/programas/"+acao, sessaoAdmin, form))
+	}
+	for _, x := range []string{"Prancheta", "Compactador"} {
+		if l := manda("incluir", url.Values{"programa": {x}}); !strings.Contains(l, "incluido=") {
+			t.Fatalf("incluir %s: %q", x, l)
+		}
+	}
+	_, _ = p.st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "7zip", Version: "26.04", ApprovedBy: "ana"}) // o 7-Zip do Windows
+	if err := p.st.SetSelfServiceOffer(ctx, store.SelfServiceOffer{AppID: "prancheta", CanInstall: true, UpdatedBy: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	if l := manda("tirar", url.Values{"id": {"prancheta"}}); !strings.Contains(l, "erro=em-uso") {
+		t.Errorf("tirou o que a Central oferece: %q", l)
+	}
+	if l := manda("tirar", url.Values{"id": {"7zip"}}); !strings.Contains(l, "tirado=7zip") {
+		t.Errorf("a aprovação do Windows segurou o de Mac: %q", l)
+	}
+	if l := manda("tirar", url.Values{"id": {"7zip"}}); !strings.Contains(l, "erro=nao-incluido") {
+		t.Errorf("tirou de novo o que já saiu: %q", l)
+	}
+	if l, _ := p.st.CustomApps(ctx); len(l) != 1 || l[0].ID != "prancheta/macos" {
+		t.Errorf("ficaram: %+v", l)
+	}
+}
+
+// O nome que o macOS mostra pode mudar com o idioma: a lista, o rótulo e a regra saem do nome do arquivo.
+func TestIncluirDeMacPeloNomeDoArquivo(t *testing.T) {
+	p, _ := parqueParaIncluir(t)
+	ctx := context.Background()
+	traduzido := protocol.Software{Name: "Quadro de Desenho", Version: "126.12.5", Scope: "machine", Source: "/Applications/Prancheta.app"}
+	if _, err := p.st.SaveInventory(ctx, "mac-pt", protocol.InventoryReport{SchemaVersion: 1, Hash: "pt", OS: protocol.OSInfo{Family: "darwin", ID: "macos"}, Software: []protocol.Software{traduzido,
+		{Name: "Ajudante", Version: "1.0", Scope: "machine", Source: "/Applications/Prancheta.app/Contents/Helpers/Ajudante.app"},
+		{Name: "Safari", Version: "27.3", Scope: "machine", Source: "/System/Cryptexes/App/System/Applications/Safari.app"}}}); err != nil {
+		t.Fatal(err)
+	}
+	faltam := soTexto(entre(p.incluir(nil), "faltam"))
+	if !strings.Contains(faltam, "Prancheta 4 126.13.7 Incluir") {
+		t.Errorf("o traduzido não entrou na conta: %q", faltam)
+	}
+	for _, fora := range []string{"Quadro de Desenho", "Ajudante", "Safari"} {
+		if strings.Contains(faltam, fora) {
+			t.Errorf("%s não devia aparecer: %q", fora, faltam)
+		}
+	}
+	if r := pagina(p.h, "POST", "/painel/macs/programas/incluir", sessaoAdmin, url.Values{"programa": {"Prancheta"}}); !strings.Contains(local(r), "incluido=prancheta") {
+		t.Fatalf("incluir: %d %s", r.Code, local(r))
+	}
+	l, _ := p.st.CustomApps(ctx)
+	m, errs := thirdparty.WithCustom(thirdparty.Manifest{Version: 1}, []json.RawMessage{l[0].Rule})
+	if len(errs) != 0 || !m.Apps[0].MatchesSoftware(traduzido) {
+		t.Errorf("a regra não reconhece o traduzido: %s %v", l[0].Rule, errs)
 	}
 }
 

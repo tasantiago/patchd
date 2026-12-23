@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Os programas instalados no parque (Inventário › Programas): o software do inventário atual
@@ -79,6 +81,67 @@ func (p *Postgres) SoftwareInstalls(ctx context.Context, osFamily string, names 
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// MacProgramRow é um programa da pasta Aplicativos dos Macs, pelo nome do arquivo, que é o mesmo em qualquer idioma.
+type MacProgramRow struct {
+	File, Name, Publisher, Version string // o arquivo sem .app, e o nome como o macOS o mostra
+	Machines                       int
+}
+
+// MacPrograms lista os programas da pasta Aplicativos dos Macs do parque: sem os do macOS, os da pasta de uma pessoa e os que moram
+// dentro de outro (protocol.MacApp).
+func (p *Postgres) MacPrograms(ctx context.Context) ([]MacProgramRow, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT substring(s->>'source' from '([^/]+)\.app$'), s->>'name', coalesce(s->>'publisher', ''), coalesce(s->>'version', ''), count(DISTINCT m.id)
+		FROM machines m
+		JOIN inventory_reports i ON i.id = m.current_inventory_id
+		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
+		                                             THEN i.report->'software' ELSE '[]'::jsonb END) s
+		WHERE m.retired_at IS NULL AND i.os_family = 'darwin' AND coalesce(s->>'name', '') <> ''
+		  AND s->>'source' ~ '^/Applications/([^/.][^/]*/)?[^/.][^/]*\.app$' AND s->>'source' !~ '\.app/'
+		GROUP BY 1, 2, 3, 4`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MacProgramRow{}
+	for rows.Next() {
+		var r MacProgramRow
+		if err := rows.Scan(&r.File, &r.Name, &r.Publisher, &r.Version, &r.Machines); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MacPrograms na memória.
+func (m *Memory) MacPrograms(ctx context.Context) ([]MacProgramRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	count := map[MacProgramRow]map[string]bool{}
+	for id, mm := range m.machines {
+		if mm.inventory == nil || !mm.retiredAt.IsZero() || mm.inventory.OS.Family != "darwin" {
+			continue
+		}
+		for _, s := range mm.inventory.Software {
+			if s.Name == "" || !protocol.MacApp(s.Source) {
+				continue
+			}
+			k := MacProgramRow{File: s.MacBundle(), Name: s.Name, Publisher: s.Publisher, Version: s.Version}
+			if count[k] == nil {
+				count[k] = map[string]bool{}
+			}
+			count[k][id] = true
+		}
+	}
+	out := []MacProgramRow{}
+	for k, ids := range count {
+		k.Machines = len(ids)
+		out = append(out, k)
+	}
+	return out, nil
 }
 
 // FleetSoftware na memória.
