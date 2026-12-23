@@ -477,5 +477,6 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC14 | Pôr um Mac no patchd sem o Apple Business: o painel monta um `.pkg` com o agente dos dois processadores, a CA e o token; o roteiro de um Mac novo, do zero (docs/macos.md) | **feito** |
 | MAC15 | O agente do Mac com a mesma identidade em toda versão: o Acesso Total ao Disco, dado à mão, continua valendo depois de o agente se atualizar, sem conta de desenvolvedor na Apple (docs/macos.md) | **feito** |
 | MAC16 | Bloqueio de Ativação: o agente diz se o Mac está preso à Conta Apple de alguém, e o quadro *Cuidar de longe* mostra quais, antes de a pessoa sair; passar o Mac para outra pessoa (docs/macos.md) | **feito** |
+| MAC17 | Os programas dos Macs pelo painel: aprovar e atualizar sem o instalador do Windows, com 51 programas prontos, cada um instalado e reconhecido num Mac. A atualização não espera mais para sempre por um processo que só segura a tela acesa, e o Mac avisa quando a pessoa fecha o programa (docs/macos.md) | **feito** |
 | MAC98 | Caça a bugs e testes que faltam no macOS, com o agente inteiro num Mac de verdade: o instalador do painel falhava com CA própria, o removedor protegia o serviço errado do agente, o recibo de um instalador contava como programa (docs/macos.md) | **feito** |
 | MAC99 | `RELATORIO-2026-12-23-macos.md` | |
