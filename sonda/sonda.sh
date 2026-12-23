@@ -7,6 +7,8 @@ pacote)
   bash sonda/pacote.sh 2>&1;;
 programa)
   bash sonda/programa.sh 2>&1;;
+idioma)
+  bash sonda/idioma.sh 2>&1;;
 incluir)
   bash sonda/incluir.sh 2>&1;;
 poucas)

@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26-intel]
-        alvo: [poucas, regras1, regras2, regras3]
+        alvo: [idioma]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 70
     steps:
