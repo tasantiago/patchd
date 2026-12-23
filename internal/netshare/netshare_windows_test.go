@@ -2,6 +2,7 @@ package netshare
 
 import (
 	"os"
+	"os/exec"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -48,5 +49,50 @@ func TestPastaDeRedeDeVerdade(t *testing.T) {
 	l, err := mapped("p", sid)
 	if err != nil || len(l) != 1 || l[0].Drive != "Q:" || l[0].Host != "arq01.exemplo.local" {
 		t.Errorf("%+v %v", l, err)
+	}
+}
+
+// A Central lê as unidades da própria conta e liga de novo a letra que ficou desligada. No CI, com uma
+// unidade de teste apontada para o compartilhamento administrativo desta máquina.
+func TestPastasDaPropriaContaDeVerdade(t *testing.T) {
+	if _, err := ReadOwn(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reconnect("X:"); err == nil {
+		t.Error("uma letra que a pessoa não mapeou")
+	}
+	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
+		t.Skip("PATCHD_TEST_CORRECOES não definido: grava uma unidade de teste no Registro (só no CI)")
+	}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, `Network\T`, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer registry.DeleteKey(registry.CURRENT_USER, `Network\T`)
+	err = k.SetStringValue("RemotePath", `\\127.0.0.1\C$`)
+	_ = k.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := ReadOwn(t.Context())
+	if err != nil || len(l) != 1 || l[0].Drive != "T:" || !l[0].Off {
+		t.Fatalf("a letra desligada: %+v %v", l, err)
+	}
+	if l[0].Problem != "" {
+		t.Skipf("este computador não abre o próprio C$ (%s): não há o que ligar", l[0].Problem)
+	}
+	if err := Reconnect("T:"); err != nil {
+		t.Fatalf("ligar de novo: %v", err)
+	}
+	defer func() {
+		if out, err := exec.Command("net", "use", "T:", "/delete", "/y").CombinedOutput(); err != nil {
+			t.Errorf("desligar a unidade de teste: %v %s", err, out)
+		}
+	}()
+	if l, err := ReadOwn(t.Context()); err != nil || len(l) != 1 || l[0].Off || l[0].Problem != "" {
+		t.Errorf("ligada: %+v %v", l, err)
+	}
+	if err := Reconnect("T:"); err != nil {
+		t.Errorf("ligar a que já está ligada não é erro: %v", err)
 	}
 }

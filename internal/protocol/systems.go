@@ -17,10 +17,13 @@ const (
 	SystemNoticeBase = 1 << 40
 )
 
-// SelfServiceSystem é um sistema, como a Central mostra. O endereço não vai: ele é de quem atende.
+// SelfServiceSystem é um sistema, como a Central mostra. O endereço conferido não vai: ele é de quem atende.
 type SelfServiceSystem struct {
 	Name  string     `json:"name"`
 	State string     `json:"state"`
 	Since *time.Time `json:"since,omitempty"` // fora: desde quando
 	Hint  string     `json:"hint,omitempty"`  // fora: o que fazer enquanto isso
+	// Site: só o começo do endereço (https://servidor:porta), para a Central ver se ele também abre deste
+	// computador ("Resolver um problema"). Vazio: é só uma porta, ou o servidor é anterior.
+	Site string `json:"site,omitempty"`
 }

@@ -52,6 +52,7 @@ const (
 	OpGuideVote             = "guide_vote"  // o guia ajudou (Action "sim") ou não ("nao")
 	OpNotices               = "notices"     // os avisos da TI que valem agora
 	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
+	OpNetwork               = "network"     // a rede e o servidor, vistos pelo agente agora
 	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
 	OpHelpReply             = "help_reply"  // a resposta de quem pediu, ou "não resolveu"
 )
@@ -118,6 +119,8 @@ type Response struct {
 	Guides []protocol.SelfServiceGuide `json:"guides,omitempty"`
 	// MyComputer: no "my_computer". Só o que é de quem chamou, e do computador.
 	MyComputer *protocol.MyComputer `json:"my_computer,omitempty"`
+	// Network: no "network".
+	Network *protocol.MyNetwork `json:"network,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`
@@ -301,6 +304,8 @@ type Server struct {
 	DisplayName func(account string) string
 	// MyComputer: o retrato do computador para a própria pessoa (internal/mycomputer). nil: não há.
 	MyComputer func(ctx context.Context, account string) protocol.MyComputer
+	// Network: a rede lida na hora, para "Resolver um problema". nil: não há.
+	Network func(ctx context.Context) protocol.MyNetwork
 	// Presenting: a Central diz que há uma apresentação em tela cheia (docs/nao-atrapalhar.md): os
 	// jobs de campanha esperam, com limite. nil: o agente não usa.
 	Presenting func()
@@ -568,6 +573,15 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		m := s.MyComputer(ctx, id.Account)
 		return Response{OK: true, Account: id.Account, MyComputer: &m}
+	case OpNetwork: // um limite próprio: conferir o computador não gasta as consultas da pessoa
+		if wait, ok := s.allow("net:"+id.Account, QueryLimit, QueryWindow); !ok {
+			return limited(wait)
+		}
+		if s.Network == nil {
+			return fail(CodeOff, "A leitura da rede não existe neste agente.")
+		}
+		n := s.Network(ctx)
+		return Response{OK: true, Account: id.Account, Network: &n}
 	case OpPresenting:
 		// Um limite próprio (uma por minuto, com folga): não gasta o das consultas da pessoa.
 		if wait, ok := s.allow("p:"+id.Account, 2*QueryLimit, QueryWindow); !ok {

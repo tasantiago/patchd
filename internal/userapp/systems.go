@@ -29,7 +29,19 @@ func (a *App) systemsPage(d *pageData, list []protocol.SelfServiceSystem) {
 		}
 		return
 	}
-	p := &systemsPage{}
+	p := &systemsPage{List: a.systemItems(list)}
+	for _, s := range list {
+		if s.State == protocol.SystemDown {
+			p.Down++
+		}
+	}
+	d.Support = append(d.Support, tab{ID: tabSystems, Label: "Sistemas", Alert: p.Down > 0})
+	if d.Tab == tabSystems {
+		d.Systems = p
+	}
+}
+
+func (a *App) systemItems(list []protocol.SelfServiceSystem) (out []systemItem) {
 	now := a.now().In(a.loc())
 	for _, s := range list {
 		v := systemItem{Name: clip(s.Name, 80), Label: "no ar", Class: "sucesso"}
@@ -38,7 +50,6 @@ func (a *App) systemsPage(d *pageData, list []protocol.SelfServiceSystem) {
 		case protocol.SystemSlow:
 			v.Label, v.Class, v.Detail = "lento", "atencao", "Está respondendo devagar agora. Espere um pouco antes de repetir a operação."
 		case protocol.SystemDown:
-			p.Down++
 			v.Label, v.Class, v.Detail = "fora do ar", "erro", "A equipe de TI já sabe."
 			if s.Since != nil {
 				at := s.Since.In(a.loc())
@@ -52,12 +63,9 @@ func (a *App) systemsPage(d *pageData, list []protocol.SelfServiceSystem) {
 		default:
 			v.Label, v.Class = "sem informação agora", "neutro"
 		}
-		p.List = append(p.List, v)
+		out = append(out, v)
 	}
-	d.Support = append(d.Support, tab{ID: tabSystems, Label: "Sistemas", Alert: p.Down > 0})
-	if d.Tab == tabSystems {
-		d.Systems = p
-	}
+	return out
 }
 
 const systemsTmpl = `{{define "sistemas"}}{{with .Systems}}<section><h1>Os sistemas estão no ar?</h1>

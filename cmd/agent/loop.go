@@ -255,6 +255,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	mine := &mycomputer.Reader{OS: runtime.GOOS, Now: time.Now,
 		Diagnose: diagnoser.Only(protocol.DiagBlockAccounts, protocol.DiagBlockCerts, protocol.DiagBlockServer, protocol.DiagBlockBattery).Collect,
 		Disks:    func(ctx context.Context) []protocol.Disk { return hoststate.CollectWatch(ctx).Disks }}
+	// A rede, para "Resolver um problema" (docs/resolver.md): lida na hora em que a pessoa pede.
+	network := func(ctx context.Context) protocol.MyNetwork {
+		d := diagnoser.Only(protocol.DiagBlockNetwork, protocol.DiagBlockServer).Collect(ctx)
+		return protocol.MyNetwork{Network: d.Network, Server: d.Server}
+	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityDiagnose)
 	// As correções rápidas do atendimento (docs/correcoes-rapidas.md): um catálogo fechado.
 	fixer := quickfix.New()
@@ -505,7 +510,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if opts.AutoUpdate && opts.UserApp {
 		namer.apply = userAppRenamer(logger)
 	}
-	startSelfService(ctx, logger, ag, namer.Set, mine.Read)
+	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network)
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report

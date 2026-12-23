@@ -4,6 +4,7 @@
 package uptime
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -13,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 const (
@@ -81,6 +84,55 @@ func checkPort(p string) error {
 	return nil
 }
 
+// Typed lê o endereço como quem usa o computador o escreve, ou copia da barra do navegador: com ou sem
+// https://, com acento no nome, com a página. O que vem depois do "?" fica de fora: pode ter um dado da
+// pessoa, e não muda se o site abre. Sem o https:// escrito, o http:// vem como segunda tentativa.
+func Typed(v string) ([]Address, error) {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "":
+		return nil, errors.New("escreva o endereço do site, ou escolha um sistema da lista")
+	case strings.HasPrefix(v, `\\`) || len(v) > 2 && v[1] == ':' && v[2] == '\\':
+		return nil, errors.New("isso é uma pasta, e não um site")
+	case len(v) > 4*MaxAddress || strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r == 0x7f }):
+		return nil, errors.New("isso não parece um endereço: copie da barra do navegador, como intranet.exemplo.local")
+	}
+	scheme, rest, found := strings.Cut(v, "://")
+	if !found {
+		if strings.Contains(strings.SplitN(v, "/", 2)[0], "@") {
+			return nil, errors.New("isso parece um e-mail, e não um site")
+		}
+		scheme, rest = "https", v
+	}
+	scheme = strings.ToLower(scheme)
+	u, err := url.Parse(scheme + "://" + rest)
+	if err != nil || u.Host == "" || scheme != "https" && scheme != "http" {
+		return nil, errors.New("isso não parece um endereço de site: use algo como intranet.exemplo.local")
+	}
+	host := u.Hostname()
+	if _, err := netip.ParseAddr(host); err != nil {
+		if host, err = idna.Lookup.ToASCII(host); err != nil || !hostName.MatchString(host) || strings.Contains(host, "..") {
+			return nil, errors.New("o nome do site tem um caractere que não vale: confira letra por letra")
+		}
+	} else if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if p := u.Port(); p != "" {
+		if err := checkPort(p); err != nil {
+			return nil, err
+		}
+		host += ":" + p
+	}
+	at := url.URL{Scheme: scheme, Host: host, Path: cmp.Or(u.Path, "/"), RawPath: u.RawPath}
+	list := []Address{{URL: &at}}
+	if !found {
+		plain := at
+		plain.Scheme = "http"
+		list = append(list, Address{URL: &plain})
+	}
+	return list, nil
+}
+
 // Parse lê o endereço digitado: https://nome/caminho, http://nome ou nome:porta (só a porta).
 func Parse(v string) (Address, error) {
 	v = strings.TrimSpace(v)
@@ -138,7 +190,20 @@ type Result struct {
 	Note   string // está no ar, mas há algo a olhar
 	// CertUntil: até quando vale o certificado; zero: sem HTTPS, ou não deu para ver.
 	CertUntil time.Time
+	// O mesmo em pedaços, para quem escreve outro texto (docs/resolver.md): Step diz onde parou (Step*; vazio:
+	// abriu), Code é o que o servidor respondeu, e CertBad, por que o navegador recusaria o certificado (Cert*).
+	Step, CertBad string
+	Code          int
+	UnknownCA     bool // quem assinou o certificado não é conhecido daqui
+	AsksCert      bool // só abre com o certificado digital de quem entra
 }
+
+// Por que o certificado de um site não serve.
+const (
+	CertExpired = "vencido"
+	CertFuture  = "futuro"
+	CertName    = "nome"
+)
 
 // Change é o que uma conferência mudou.
 type Change int

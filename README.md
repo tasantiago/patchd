@@ -774,6 +774,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
 | [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |
 | [docs/liberar-espaco.md](docs/liberar-espaco.md) | A pessoa vê o que ocupa o disco e limpa a Lixeira e os temporários. |
+| [docs/resolver.md](docs/resolver.md) | Resolver um problema: a Central confere o computador, corrige o que a TI liberou e deixa o chamado escrito. |
 | [docs/sistemas.md](docs/sistemas.md) | Os sistemas da instituição estão no ar? O servidor confere, e a Central avisa antes de o telefone tocar. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/quedas.md](docs/quedas.md) | Queda em massa de um prédio ou de uma rede: no painel e no canal do Telegram. |

@@ -60,6 +60,11 @@ func mapped(person, sid string) (list []Share, err error) {
 // openAs abre a pasta como a pessoa e pede um nome só, que não sai daqui: é o que diz se ela consegue ler.
 func openAs(ctx context.Context, tok windows.Token, path string) (problem, detail string) {
 	_, err := platform.AsUser(ctx, tok, func() (struct{}, error) { return struct{}{}, readable(path) })
+	return problemOf(err)
+}
+
+// problemOf traduz o que a abertura disse.
+func problemOf(err error) (problem, detail string) {
 	var code syscall.Errno
 	switch {
 	case err == nil:

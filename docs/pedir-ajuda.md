@@ -33,6 +33,9 @@ Boa parte dos pedidos é "a impressora não imprime" e "o site não abre", e se 
 correções antes do formulário: a pessoa toca em **Tentar**, o computador faz em segundos e a página diz o
 que fazer em seguida ("Mande imprimir de novo"). Não resolveu? O formulário está logo abaixo.
 
+As mesmas correções aparecem em [Resolver um problema](resolver.md), onde o computador confere antes qual delas serve. Ali
+elas valem também com os pedidos de ajuda desligados.
+
 | Pode ser liberada | O que a pessoa lê |
 |---|---|
 | Destravar a impressão (`impressao`) | A impressora não imprime |

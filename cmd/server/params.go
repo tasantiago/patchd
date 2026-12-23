@@ -437,10 +437,10 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, protocol.CheckSuggestionText(v, 0, api.MaxITSMName, false)
 			}},
 		{Key: api.ITSMURLKey, Group: "Atendimento", Label: "Sistema de chamados da instituição: endereço", Kind: settings.Text,
-			Help:   "Com o Pedir ajuda desligado e este endereço preenchido, a Central ganha \"Abrir chamado\": um botão que abre o sistema de vocês, com os dados do computador para copiar. O patchd não recebe nem guarda o chamado. Se o formulário aceitar campos no endereço, use {computador}, {patrimonio} e {usuario}: https://chamados.exemplo.local/novo?equipamento={computador}. Vazio: a Central não mostra nada. docs/itsm.md.",
+			Help:   "Com o Pedir ajuda desligado e este endereço preenchido, a Central ganha \"Abrir chamado\": um botão que abre o sistema de vocês, com os dados do computador para copiar. O patchd não recebe nem guarda o chamado. Se o formulário aceitar campos no endereço, use {computador}, {patrimonio}, {usuario} e {resumo} (o que a Central já conferiu, para a descrição): https://chamados.exemplo.local/novo?equipamento={computador}&descricao={resumo}. Vazio: a Central não mostra nada. docs/itsm.md.",
 			Effect: "na próxima vez que a Central abrir", Check: api.ParseITSMURL},
 		{Key: api.HelpFixesKey, Group: "Atendimento", Label: "Correções que a pessoa pode pedir", Kind: settings.Multi, Options: selfFixChoices(),
-			Help:   "Com o Pedir ajuda ligado, a aba mostra \"Tente resolver agora\" com as marcadas: quem usa o computador pede, o agente faz na hora e, se não resolver, a pessoa abre o pedido ali mesmo (quem atende vê o que ela tentou). São as do catálogo do atendimento que não mexem na segurança. Até 4 por hora em cada computador. Destravar a impressão apaga o que estava na fila, de quem quer que seja. Nenhuma marcada: não aparece. docs/pedir-ajuda.md.",
+			Help:   "A aba Resolver um problema, da Central, confere o computador e, quando a causa é uma destas, oferece o botão Resolver agora: o agente faz na hora e confere de novo. Vale com o Pedir ajuda ligado ou desligado. São as do catálogo do atendimento que não mexem na segurança. Até 4 por hora em cada computador. Destravar a impressão apaga o que estava na fila, de quem quer que seja. Nenhuma marcada: a Central só diz o que achou. docs/resolver.md.",
 			Effect: "na próxima vez que a Central abrir", Check: func(v string) (string, error) {
 				l, err := helpdesk.ParseSelfFixes(v)
 				ids := make([]string, len(l))

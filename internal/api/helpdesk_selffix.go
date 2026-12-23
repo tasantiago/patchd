@@ -15,9 +15,9 @@ import (
 	"github.com/tasantiago/patchd/internal/store"
 )
 
-// "Tente resolver agora" (docs/pedir-ajuda.md): quem usa o computador pede, na Central, uma das
-// correções rápidas que o administrador liberou, antes de abrir um pedido. É o mesmo job do
-// atendimento, do mesmo catálogo fechado; o que muda é quem pede e a lista, que nasce vazia.
+// "Tente resolver agora" (docs/resolver.md): quem usa o computador pede, na Central, uma das correções
+// rápidas que o administrador liberou. É o mesmo job do atendimento, do mesmo catálogo fechado; o que muda é
+// quem pede e a lista, que nasce vazia. Não depende dos pedidos de ajuda: quem tem um ITSM também libera.
 
 // HelpFixesKey: as correções liberadas ("impressao,dns"); vazio: nenhuma.
 const HelpFixesKey = "PATCHD_AJUDA_CORRECOES"
@@ -31,7 +31,7 @@ const (
 
 // selfFixesOf: o que a Central oferece nesta máquina (liberado e que o agente faz).
 func (a *api) selfFixesOf(ctx context.Context, id string) ([]helpdesk.SelfFix, error) {
-	if a.params == nil || !a.helpOn() {
+	if a.params == nil {
 		return nil, nil
 	}
 	list, err := helpdesk.ParseSelfFixes(a.params.Value(HelpFixesKey))
@@ -76,18 +76,18 @@ func (a *api) selfFixJobs(ctx context.Context, id, account string, since time.Ti
 	return out, nil
 }
 
-// selfFixCatalog põe na aba Pedir ajuda o que dá para tentar e a última que a pessoa pediu.
-func (a *api) selfFixCatalog(ctx context.Context, id, account string, out *protocol.SelfServiceHelpState) error {
+// selfFixCatalog: o que dá para tentar e a última que a pessoa pediu.
+func (a *api) selfFixCatalog(ctx context.Context, id, account string) (fixes []protocol.SelfServiceFixOption, fixing *protocol.SelfServiceFixing, err error) {
 	list, err := a.selfFixesOf(ctx, id)
 	if err != nil || len(list) == 0 {
-		return err
+		return nil, nil, err
 	}
 	for _, f := range list {
-		out.Fixes = append(out.Fixes, protocol.SelfServiceFixOption{ID: f.ID, Label: f.Label, Hint: f.Hint})
+		fixes = append(fixes, protocol.SelfServiceFixOption{ID: f.ID, Label: f.Label, Hint: f.Hint})
 	}
 	last, err := a.selfFixJobs(ctx, id, account, a.now().Add(-selfFixWindow))
 	if err != nil || len(last) == 0 {
-		return err
+		return fixes, nil, err
 	}
 	j := last[0]
 	v := protocol.SelfServiceFixing{JobID: j.ID, Label: j.Fix.Label, State: helpdesk.SelfFixState(j.State), At: j.CreatedAt}
@@ -95,10 +95,17 @@ func (a *api) selfFixCatalog(ctx context.Context, id, account string, out *proto
 	case v.State == protocol.SelfFixDone:
 		v.Text = j.Fix.Done
 	case v.State == protocol.SelfFixFailed || j.NotAfter.Before(a.now()): // o motivo técnico fica com a TI
-		v.State, v.Text = protocol.SelfFixFailed, "Não deu certo desta vez. Peça ajuda aqui embaixo: a equipe de TI já vê o que você tentou."
+		v.State, v.Text = protocol.SelfFixFailed, "Não deu certo desta vez. "+a.askForHelp("a equipe de TI já vê o que você tentou.")
 	}
-	out.Fixing = &v
-	return nil
+	return fixes, &v, nil
+}
+
+// askForHelp: para onde ir quando a correção não basta. then: o que dizer com os pedidos do patchd ligados.
+func (a *api) askForHelp(then string) string {
+	if a.helpOn() {
+		return "Peça ajuda aqui embaixo: " + then
+	}
+	return "Fale com a equipe de TI."
 }
 
 // selfServiceHelpFix: POST /api/v1/agent/selfservice/help/fix.
@@ -126,17 +133,17 @@ func (a *api) selfServiceHelpFix(w http.ResponseWriter, r *http.Request, id stri
 	}
 	i := slices.IndexFunc(list, func(f helpdesk.SelfFix) bool { return f.ID == h.Fix })
 	if i < 0 {
-		writeJSON(w, http.StatusOK, helpRefused("Isso não está disponível neste computador. Peça ajuda à equipe de TI aqui embaixo."))
+		writeJSON(w, http.StatusOK, helpRefused("Isso não está disponível neste computador. "+a.askForHelp("a equipe de TI resolve.")))
 		return
 	}
 	for _, j := range done {
 		if j.Fix.ID == h.Fix && j.State == jobs.StateDone && j.FinishedAt != nil && a.now().Sub(*j.FinishedAt) < selfFixAgain {
-			writeJSON(w, http.StatusOK, helpRefused("Isso acabou de ser feito neste computador. Se não resolveu, peça ajuda à equipe de TI aqui embaixo."))
+			writeJSON(w, http.StatusOK, helpRefused("Isso acabou de ser feito neste computador, e repetir não muda nada. "+a.askForHelp("a equipe de TI vê o que foi tentado.")))
 			return
 		}
 	}
 	if len(done) >= selfFixMax {
-		writeJSON(w, http.StatusOK, helpRefused("Você já tentou bastante. Peça ajuda à equipe de TI aqui embaixo: ela vê o que foi tentado."))
+		writeJSON(w, http.StatusOK, helpRefused("Você já tentou bastante. "+a.askForHelp("a equipe de TI vê o que foi tentado.")))
 		return
 	}
 	rec, refusal, err := a.requestQuickFix(ctx, id, h.Fix, selfservice.Author(h.Account))

@@ -32,16 +32,27 @@ endereço, a Central não mostra nada.
 Se o formulário do ITSM aceitar campos no endereço, ele já abre preenchido:
 
 ```text
-https://chamados.exemplo.local/novo?equipamento={computador}&patrimonio={patrimonio}&usuario={usuario}
+https://chamados.exemplo.local/novo?equipamento={computador}&patrimonio={patrimonio}&usuario={usuario}&descricao={resumo}
 ```
 
-Os três campos só valem depois do nome do servidor. Confira num computador antes de anunciar.
+| Campo | Vira |
+|---|---|
+| `{computador}`, `{patrimonio}`, `{usuario}` | o nome do computador, o tombo e a conta |
+| `{resumo}` | o que a Central conferiu em [Resolver um problema](resolver.md) e os dados do computador, para a descrição. Quem escreve é a Central: o texto não passa pelo servidor do patchd |
+
+Os campos só valem depois do nome do servidor. Confira num computador antes de anunciar.
+
+## Antes do chamado
+
+A aba [Resolver um problema](resolver.md) confere o computador, diz o que achou, corrige o que você liberou e, se não
+bastar, deixa o chamado escrito. Quem atende começa de onde a pessoa parou. Não depende dos pedidos do patchd.
 
 ## Resumo para o chamado
 
 Na página do computador, **Resumo para o chamado** monta, em texto puro, o que quem recebe o chamado perguntaria: patrimônio,
 local, quem está conectado, IP, sistema, modelo, último início, disco cheio, o último diagnóstico (de até 7 dias) e o que mudou
-nos últimos 3 dias. Um clique seleciona tudo. No robô, o botão fica em `/maquina`, e um toque copia.
+nos últimos 3 dias. Um clique seleciona tudo. No robô, o botão fica em `/maquina`, e um toque copia. Com `{resumo}` no
+endereço, o botão do painel já abre o chamado com ele.
 
 O texto tem o nome de quem está conectado e o endereço do computador: cole só no chamado. O perfil leitura não o monta.
 

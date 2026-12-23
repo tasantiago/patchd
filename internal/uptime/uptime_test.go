@@ -142,3 +142,51 @@ func TestQuemPerdeuARedeFoiEsteServidor(t *testing.T) {
 		}
 	}
 }
+
+// O endereço como uma pessoa o escreve: o que vem depois do "?" não entra, e o http só como segunda tentativa.
+func TestEnderecoDigitado(t *testing.T) {
+	for v, quer := range map[string]string{
+		"intranet":                           "https://intranet/ http://intranet/",
+		" www.exemplo.org/a%20b/ ":           "https://www.exemplo.org/a%20b/ http://www.exemplo.org/a%20b/",
+		"https://x.exemplo.org/p?t=1#topo":   "https://x.exemplo.org/p",
+		"HTTP://X.exemplo.org":               "http://x.exemplo.org/",
+		"https://ana:segredo@x.exemplo.org/": "https://x.exemplo.org/",
+		"x.exemplo.org:8443":                 "https://x.exemplo.org:8443/ http://x.exemplo.org:8443/",
+		"ação.exemplo.org":                   "https://xn--ao-siap.exemplo.org/ http://xn--ao-siap.exemplo.org/",
+		"192.0.2.7/painel":                   "https://192.0.2.7/painel http://192.0.2.7/painel",
+		"https://[2001:db8::1]:8443/":        "https://[2001:db8::1]:8443/",
+	} {
+		l, err := Typed(v)
+		var g []string
+		for _, a := range l {
+			g = append(g, a.String())
+		}
+		if s := strings.Join(g, " "); err != nil || !strings.EqualFold(s, quer) {
+			t.Errorf("%q: %q %v, quero %q", v, s, err, quer)
+		}
+	}
+	for v, quer := range map[string]string{"": "escreva", "o sistema": "não parece", "ana@exemplo.org": "e-mail", `\\arq\x`: "pasta", `C:\x`: "pasta", "ftp://x": "não parece", "javascript:alert(1)": "", "https://": "não parece",
+		"a..b": "letra por letra", "x.exemplo.org:99999": "porta", "https://x_y!.org": "letra por letra", strings.Repeat("a", 2000): "não parece", "-": "letra por letra"} {
+		if l, err := Typed(v); err == nil || !strings.Contains(err.Error(), quer) {
+			t.Errorf("%q: %v %v", v, l, err)
+		}
+	}
+}
+
+func FuzzTyped(f *testing.F) {
+	for _, v := range []string{"intranet", "https://x/y?z", "a@b", `\\a\b`, "[::1]", "ção.org", "x:1/%zz"} {
+		f.Add(v)
+	}
+	f.Fuzz(func(t *testing.T, v string) {
+		l, err := Typed(v)
+		if err != nil {
+			return
+		}
+		for _, a := range l {
+			u := a.URL
+			if u == nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, "/") {
+				t.Errorf("%q: %+v", v, a)
+			}
+		}
+	})
+}

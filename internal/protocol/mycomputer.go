@@ -24,6 +24,13 @@ type MyComputer struct {
 	Items []MyItem  `json:"items"`
 }
 
+// MyNetwork é a rede vista pelo agente, lida na hora para "Resolver um problema" (docs/resolver.md): se há
+// caminho para fora, e se o servidor da TI responde. Nada disto vai ao servidor.
+type MyNetwork struct {
+	Network *DiagNetwork `json:"network,omitempty"`
+	Server  *DiagServer  `json:"server,omitempty"`
+}
+
 // MyItem é uma coisa conferida. Tab: a aba da Central que ajuda a resolver ("ajuda", "reinicio").
 type MyItem struct {
 	ID    string `json:"id"`
