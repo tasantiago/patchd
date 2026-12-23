@@ -173,6 +173,7 @@ type solvePage struct {
 	Confirm      *solveConfirm
 	ChangesHref  string // "ontem funcionava": o que mudou explica
 	Offline      bool   // sem o servidor (offline.go)
+	Phone        string // como ligar para a TI
 }
 
 // lastCatalog devolve a loja lida há pouco, na aba que acabou de lê-la para conferir.
@@ -272,7 +273,7 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 		return
 	}
 	base := a.base() + "?aba=" + tabSolve
-	p := &solvePage{Clear: base, Offline: d.Offline}
+	p := &solvePage{Clear: base, Offline: d.Offline, Phone: clip(texto.Clean(resp.Catalog.Phone), 80)}
 	d.Solve = p
 	a.mu.Lock()
 	s := a.solving
@@ -1097,8 +1098,8 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{else if not (or .Codes .Systems .Guides)}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
 {{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{if .Codes}}{{template "resolver-chamado" .}}{{end}}{{end}}{{end}}{{end}}
 {{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
-{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}{{if $.Offline}} Se ele não abrir, por falta de rede, ligue para a equipe de TI e conte o que esta página diz.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
-{{else}}{{if .Offline}}<p>Ligue para a equipe de TI e conte o que esta página diz.</p>{{else if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
+{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}{{if $.Offline}} Se ele não abrir, por falta de rede, ligue para a equipe de TI{{with $.Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
+{{else}}{{if .Offline}}<p>Ligue para a equipe de TI{{with .Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.</p>{{else if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI{{with .Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
 {{define "resolver-botao"}}{{if .Act}}<form method="post" action="resolver-agir"><button{{if eq .Class "sucesso"}} class="sec"{{end}} type="submit" name="acao" value="{{.Act}}">{{.ActLabel}}</button></form>{{end}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
 
 const solveCSS = `

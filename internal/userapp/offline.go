@@ -50,10 +50,10 @@ type memory struct {
 	wait   time.Duration // zero: solveWait e otherWait; os testes encurtam
 }
 
-// essentials é o que se guarda da loja: se a TI oferece a aba, a cara da Central, o sistema de chamados e o nome dos
-// sistemas. O estado deles não: sem o servidor, não se sabe.
+// essentials é o que se guarda da loja: se a TI oferece a aba, a cara da Central, o sistema de chamados, o telefone e o nome
+// dos sistemas. O estado deles não: sem o servidor, não se sabe.
 func essentials(c protocol.SelfServiceCatalog) protocol.SelfServiceCatalog {
-	out := protocol.SelfServiceCatalog{MyComputer: c.MyComputer, AppName: c.AppName, Brand: c.Brand, Dark: c.Dark, Desk: c.Desk}
+	out := protocol.SelfServiceCatalog{MyComputer: c.MyComputer, AppName: c.AppName, Brand: c.Brand, Dark: c.Dark, Desk: c.Desk, Phone: c.Phone}
 	for _, s := range c.Systems {
 		out.Systems = append(out.Systems, protocol.SelfServiceSystem{Name: s.Name, Site: s.Site})
 	}

@@ -16,8 +16,10 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 3. **Liberar as correções que a pessoa pode pedir** (Parâmetros › Atendimento). Vem sem nenhuma, e sem isso o botão *Resolver
    agora* não aparece. Sugiro as três primeiras: destravar a impressão, limpar o cache de DNS, acertar o relógio.
 4. **Pôr `{resumo}` no endereço do ITSM** (`PATCHD_ITSM_URL`), se o formulário aceitar a descrição. O chamado abre preenchido.
-5. **Marcar "sistemas"** em Parâmetros › Telegram, se a lista de avisos já foi gravada alguma vez, e no e-mail, se quiser.
-6. **Dar dez minutos num Windows real**, com a lista do fim deste relatório.
+5. **Pôr o telefone do atendimento** (`PATCHD_SUPORTE_TELEFONE`, em Parâmetros › Atendimento). A Central só o mostra a quem está
+   sem rede, ou se não houver ITSM configurado.
+6. **Marcar "sistemas"** em Parâmetros › Telegram, se a lista de avisos já foi gravada alguma vez, e no e-mail, se quiser.
+7. **Dar dez minutos num Windows real**, com a lista do fim deste relatório.
 
 ## O que há de novo
 

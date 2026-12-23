@@ -140,6 +140,9 @@ type SelfServiceCatalog struct {
 	// Desk (desk.go, docs/itsm.md): o sistema de chamados da instituição, quando os pedidos do patchd estão
 	// desligados. Ausente: não configurado; o agente anterior ignora.
 	Desk *ServiceDesk `json:"desk,omitempty"`
+	// Phone: como ligar para a equipe de TI ("ramal 1234, das 8h às 18h"). A Central o mostra quando o jeito é ligar: sem
+	// rede, ou sem sistema de chamados. Servidores anteriores não mandam.
+	Phone string `json:"phone,omitempty"`
 	// Notices: os avisos da TI que valem agora para esta máquina. Servidores anteriores não mandam.
 	Notices []SelfServiceNotice `json:"notices,omitempty"`
 	// MyComputer: a aba "Meu computador" (MyComputerOn ou MyComputerBalloon). Servidores anteriores não mandam.

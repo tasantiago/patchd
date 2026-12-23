@@ -24,10 +24,14 @@ Em **Configuração › Parâmetros › Atendimento**:
 |---|---|
 | `PATCHD_ITSM_NOME` | `Portal da TI` |
 | `PATCHD_ITSM_URL` | `https://chamados.exemplo.local/novo` |
+| `PATCHD_SUPORTE_TELEFONE` (opcional) | `ramal 1234, das 8h às 18h` |
 
 A Central ganha **Abrir chamado**: um botão que abre o sistema de vocês no navegador e os dados do computador (nome,
 patrimônio, local, IP, sistema) para copiar, se pedirem. O patchd não recebe, não guarda e não acompanha o chamado. Sem o
 endereço, a Central não mostra nada.
+
+**O telefone só aparece quando o jeito é ligar:** o computador está sem rede, e o ITSM pode não abrir, ou não há ITSM
+configurado. Com ele ao alcance, a Central não puxa ligação.
 
 Se o formulário do ITSM aceitar campos no endereço, ele já abre preenchido:
 

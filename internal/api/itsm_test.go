@@ -85,7 +85,14 @@ func TestComOITSMDaInstituicao(t *testing.T) {
 	}
 	par.muda(api.ITSMNameKey, "Portal da TI")
 	par.muda(api.ITSMURLKey, "https://chamados.exemplo.local/novo?eq={computador}&p={patrimonio}&u={usuario}")
+	if c := loja(); c.Phone != "" {
+		t.Errorf("sem o telefone: %q", c.Phone)
+	}
+	par.muda(api.SupportPhoneKey, " ramal 1234,  das 8h às 18h ")
 	c := loja()
+	if c.Phone != "ramal 1234, das 8h às 18h" {
+		t.Errorf("o telefone: %q", c.Phone)
+	}
 	if c.Help != nil || c.Desk == nil || c.Desk.Name != "Portal da TI" || c.Desk.URL != "https://chamados.exemplo.local/novo?eq=SALA-900001&p=900001&u=ana.souza" ||
 		len(c.Desk.Facts) < 4 || c.Desk.Facts[0] != (protocol.DeskFact{Label: "Computador", Value: "SALA-900001"}) {
 		t.Fatalf("%+v", c.Desk)
@@ -119,6 +126,19 @@ func TestComOITSMDaInstituicao(t *testing.T) {
 	}
 	if b := ver("/painel/"); !strings.Contains(b, "Pedidos de ajuda") {
 		t.Error("ligado, o menu volta")
+	}
+}
+
+func TestTelefoneDoAtendimento(t *testing.T) {
+	for v, quer := range map[string]string{"": "", " (00)  0000-0000 ": "(00) 0000-0000", "ramal 1234, das 8h às 18h": "ramal 1234, das 8h às 18h"} {
+		if g, err := api.ParseSupportPhone(v); err != nil || g != quer {
+			t.Errorf("%q: %q %v", v, g, err)
+		}
+	}
+	for _, v := range []string{strings.Repeat("1", api.MaxSupportPhone+1), "1234\x00", "1\u202e2"} {
+		if g, err := api.ParseSupportPhone(v); err == nil {
+			t.Errorf("%q aceito: %q", v, g)
+		}
 	}
 }
 

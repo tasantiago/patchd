@@ -52,7 +52,7 @@ func comLoja(t *testing.T) (*computador, *App) {
 	c, a := novoComputador(t)
 	desde := time.Now().Add(-time.Hour)
 	a.Memory = filepath.Join(t.TempDir(), "patchd")
-	c.loja = protocol.SelfServiceCatalog{MyComputer: protocol.MyComputerOn, AppName: "Central da Casa", Brand: "Casa Exemplo", Guides: 3, Printers: 2, Changes: true,
+	c.loja = protocol.SelfServiceCatalog{MyComputer: protocol.MyComputerOn, AppName: "Central da Casa", Brand: "Casa Exemplo", Guides: 3, Printers: 2, Changes: true, Phone: "ramal 1234, das 8h às 18h",
 		Fixes:   []protocol.SelfServiceFixOption{{ID: "dns", Label: "Limpar"}},
 		Notices: []protocol.SelfServiceNotice{{ID: 1, Text: "Aviso reservado"}},
 		Desk:    &protocol.ServiceDesk{Name: "Portal da TI", URL: "https://chamados.exemplo.local/novo", Facts: []protocol.DeskFact{{Label: "Computador", Value: "SALA-1"}}},
@@ -83,7 +83,7 @@ func confereSemServidor(t *testing.T, c *computador, a *App) {
 	}
 	manda(t, a, "resolver", url.Values{"problema": {solve.Internet}})
 	pg = resultado(t, a)
-	quer(t, "o hotel", pg, "Esta rede pede uma confirmação", "não está falando com o servidor da TI", "Se ele não abrir, por falta de rede, ligue para a equipe de TI e conte o que esta página diz.",
+	quer(t, "o hotel", pg, "Esta rede pede uma confirmação", "não está falando com o servidor da TI", "Se ele não abrir, por falta de rede, ligue para a equipe de TI (<b>ramal 1234, das 8h às 18h</b>) e conte o que esta página diz.",
 		"Computador: SALA-1", "[problema] Esta rede pede uma confirmação")
 	if n := c.vezes(localapi.OpCatalog) - antes; n != 1 {
 		t.Errorf("perguntou %d vezes a um servidor que não responde", n)
@@ -150,6 +150,23 @@ func TestCentralSemOServidor(t *testing.T) {
 	if pg := resultado(t, a); strings.Contains(pg, "sem-ti") || !strings.Contains(pg, "A rede deste computador está funcionando") {
 		t.Error("a conferência viu o servidor responder")
 	}
+}
+
+// O telefone só aparece quando o jeito é ligar: com o sistema de chamados ao alcance, ele não puxa ligação.
+func TestTelefoneDoAtendimento(t *testing.T) {
+	c, a := comLoja(t)
+	diz := func(quer bool) {
+		t.Helper()
+		manda(t, a, "resolver", url.Values{"problema": {solve.Printer}})
+		if pg := resultado(t, a); strings.Contains(pg, "ramal 1234") != quer {
+			t.Errorf("o telefone, %v:\n%s", !quer, pg[strings.Index(pg, "Não resolveu?"):])
+		}
+	}
+	diz(false)
+	c.loja.Desk = nil
+	diz(true)
+	derruba(c, a)
+	diz(true)
 }
 
 func TestMemoriaDaCentral(t *testing.T) {

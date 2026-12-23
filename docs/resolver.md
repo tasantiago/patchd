@@ -145,11 +145,12 @@ Quem está sem internet, no Wi-Fi do hotel ou com a VPN fora é quem mais precis
 responde. A conferência é toda do computador, então **a Central funciona assim mesmo**: abre direto em Resolver um problema, com
 um aviso no alto. As outras abas voltam quando ele responder.
 
-- Do servidor, ela só precisa lembrar se a TI oferece a aba, o nome da Central, o sistema de chamados e o nome dos sistemas. Fica
-  num arquivo pequeno na pasta da própria pessoa (`central.json`, no cache do usuário), renovado sempre que a loja chega.
+- Do servidor, ela só precisa lembrar se a TI oferece a aba, o nome da Central, o sistema de chamados, o telefone e o nome dos
+  sistemas. Fica num arquivo pequeno na pasta da própria pessoa (`central.json`, no cache do usuário), renovado sempre que a loja chega.
 - O estado dos sistemas não é guardado: sem o servidor, não se sabe, e a página não diz.
 - O botão **Resolver agora** não aparece: quem manda a correção é o servidor.
-- O chamado sai escrito do mesmo jeito. Se o ITSM não abrir, a página manda ligar para a TI e contar o que ela diz.
+- O chamado sai escrito do mesmo jeito. Se o ITSM não abrir, a página manda ligar para a TI e contar o que ela diz. Com
+  `PATCHD_SUPORTE_TELEFONE` ([itsm.md](itsm.md)), diz também o número.
 - Com o servidor mudo (aceita a conexão e não responde), a página espera até 8 segundos, e não pergunta de novo por 45. **Atualizar**
   pergunta na hora.
 

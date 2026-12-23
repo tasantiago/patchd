@@ -28,8 +28,12 @@ const (
 	ITSMNameKey = "PATCHD_ITSM_NOME"
 	ITSMURLKey  = "PATCHD_ITSM_URL"
 
-	MaxITSMName = 40
-	maxITSMURL  = 500
+	// SupportPhoneKey: o telefone ou ramal do atendimento, para quando o jeito é ligar.
+	SupportPhoneKey = "PATCHD_SUPORTE_TELEFONE"
+
+	MaxITSMName     = 40
+	maxITSMURL      = 500
+	MaxSupportPhone = 80
 )
 
 // itsmFields: o que o endereço pode levar, para o formulário do chamado já abrir preenchido. O resumo é a
@@ -68,6 +72,23 @@ func ParseITSMURL(v string) (string, error) {
 // (protocol.DeskFill).
 func itsmFill(v, computer, tombo, user string) string {
 	return strings.NewReplacer("{computador}", protocol.DeskEscape(computer), "{patrimonio}", protocol.DeskEscape(tombo), "{usuario}", protocol.DeskEscape(user)).Replace(v)
+}
+
+// ParseSupportPhone confere o telefone do atendimento: uma linha curta, com o horário se quiserem.
+func ParseSupportPhone(v string) (string, error) {
+	v = strings.Join(strings.Fields(v), " ")
+	return v, protocol.CheckSuggestionText(v, 0, MaxSupportPhone, false)
+}
+
+func (a *api) supportPhone() string {
+	if a.params == nil {
+		return ""
+	}
+	v, err := ParseSupportPhone(a.params.Value(SupportPhoneKey))
+	if err != nil {
+		return ""
+	}
+	return v
 }
 
 // itsm: o nome e o endereço (com os campos). ok falso: não configurado.
