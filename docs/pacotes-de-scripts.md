@@ -52,8 +52,9 @@ encerra a árvore controlada: grupo de processos em Linux/macOS e Job Object no 
 Isso não é uma sandbox contra um script administrativo malicioso; um daemon Unix que
 deliberadamente cria outra sessão pode sair do grupo. Filhos remanescentes também são
 encerrados ao finalizar o job. A saída combinada mantém somente o fim do log, com memória
-limitada, e informa truncamento. Código zero continua indicando término do script;
-a confirmação da instalação deve usar o inventário e as evidências apropriadas.
+limitada, e informa truncamento. Código zero indica o término do script, e o job aparece
+como concluído; a confirmação da instalação deve usar o inventário e as evidências
+apropriadas.
 
 ## Plantão (robô do Telegram)
 

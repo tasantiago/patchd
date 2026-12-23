@@ -3,6 +3,43 @@
 O patchd cuida dos Macs só com o agente dele. Não é preciso conta na Apple, perfil de configuração nem MDM. O módulo do
 [Apple Business](apple-business.md) continua existindo, opcional, para quem já usa o MDM da Apple.
 
+## Pôr um Mac no patchd
+
+1. No painel, em **Configuração › Agente**, crie um token de registro: a validade e para quantos Macs.
+2. Na página do token, clique em **Baixar o instalador para Mac (.pkg)**. Ele serve para Intel e Apple Silicon e leva dentro o
+   agente, a CA do servidor e o token. **Trate o arquivo como o token**: quem o tem registra um Mac.
+3. Instale:
+
+| Como o arquivo chegou ao Mac | Como instalar |
+|---|---|
+| pen drive ou pasta da rede | dois cliques, e a senha de um administrador do Mac |
+| navegador, e-mail ou AirDrop | no Terminal, na pasta do arquivo: `sudo installer -pkg patchd-0.90.0.pkg -target /` |
+| a distância, com o Acesso Remoto ligado em Compartilhamento | `scp` do arquivo, e o mesmo comando pelo `ssh` |
+
+O pacote não é assinado na Apple, porque isso exige uma conta paga de desenvolvedor. O macOS não abre com dois cliques o que veio
+da internet sem essa assinatura; pelo Terminal, instala.
+
+O macOS avisa que um item em segundo plano foi adicionado: é o agente. Quem o desligar em Ajustes do Sistema › Geral › Itens de
+Início de Sessão e Extensões tira o Mac do patchd.
+
+**Falhou?** O Instalador só diz que falhou. O motivo está em `/Library/Logs/patchd-instalacao.log`: o token venceu ou acabou, ou o
+Mac não alcança o servidor. Corrija e instale de novo: o Mac já registrado não gasta outro uso do token.
+
+## Um Mac novo, do zero
+
+Uma vez por Mac, com ele na mesa. Depois disso, a TI faz o resto de longe.
+
+1. **Crie a primeira conta: a de suporte.** No assistente que aparece ao ligar, use o nome curto que está em Parâmetros › Conta de
+   suporte dos Macs (`suporte`, por exemplo) e uma senha provisória. A primeira conta é a que abre o disco e autoriza a
+   atualização do macOS. Pule a conta Apple. Se ele oferecer o FileVault, recuse: ligado depois, a chave vai para a guarda.
+2. **Instale o agente**, como acima.
+3. **Crie a conta da pessoa**, sem direito de administrador, em Ajustes do Sistema › Usuários e Grupos. Criada com a conta de
+   suporte aberta, ela também abre o disco.
+4. **Saia da conta de suporte.** No painel, na aba Segurança do Mac, escreva a senha provisória e clique em **Cuidar da conta
+   suporte neste Mac**. A provisória deixa de valer: a nova é só daquele Mac e fica na [guarda](admin-local.md#nos-macs).
+5. **Ligue o FileVault** no mesmo lugar, com **Ligar agora**. A chave de recuperação também vai para a [guarda](filevault.md).
+6. Entregue o Mac à pessoa.
+
 ## Atualizar o macOS
 
 Na página do Mac, aba **Pendências › Atualizações do macOS**: o que a Apple oferece àquele Mac, quantas CVEs de cada
