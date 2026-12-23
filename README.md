@@ -56,7 +56,7 @@ Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetur
 
 ### Macs, sem o Apple Business
 
-O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM: inventário, vulnerabilidades, programas e a atualização do próprio macOS, em que a pessoa só escolhe a hora. O que dá para fazer, o que a Apple exige e os limites estão em [docs/macos.md](docs/macos.md).
+O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM: inventário, vulnerabilidades, programas e a atualização do próprio macOS, em que a pessoa só escolhe a hora. Em **Computadores → Macs** estão todos eles, com o que falta e por que cada um ainda não atualizou. O que dá para fazer, o que a Apple exige e os limites estão em [docs/macos.md](docs/macos.md).
 
 ### Apple Business (opcional)
 

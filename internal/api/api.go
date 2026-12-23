@@ -74,6 +74,8 @@ type Store interface {
 	MachinePlatform(ctx context.Context, machineID string) (string, bool, error)
 	SaveScan(ctx context.Context, machineID string, rep protocol.PatchScanReport) error
 	LatestScan(ctx context.Context, machineID string) (protocol.PatchScanReport, bool, error)
+	LatestScans(ctx context.Context, ids []string) (map[string]protocol.PatchScanReport, error)
+	MacCount(ctx context.Context) (int, error)
 	// Autoatendimento (Aula 17.1).
 	SelfServiceOffers(ctx context.Context) ([]store.SelfServiceOffer, error)
 	SetSelfServiceOffer(ctx context.Context, o store.SelfServiceOffer) error
@@ -556,6 +558,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                     // docs/comparar.md
 	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                        // docs/lentidao.md
 	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                    // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                            // docs/macos.md
+	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                         // idem
+	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
 	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem

@@ -69,6 +69,30 @@ sudo sysadminctl -secureTokenOn CONTA -password - -adminUser QUEM_TEM -adminPass
 Os traços fazem o macOS perguntar as senhas, em vez de deixá-las no histórico. Se nenhuma conta do Mac tem o token, siga o
 [guia da Apple](https://support.apple.com/pt-br/guide/deployment/dep24dbdcf9e/web).
 
+## Todos os Macs num lugar só
+
+**Computadores › Macs** mostra cada Mac do parque: a versão, o que falta, com quem está e por que ainda não atualizou. O item
+só aparece no menu quando há algum Mac.
+
+| Situação | Quer dizer |
+|---|---|
+| Precisa da TI | a atualização falhou, nenhuma conta do Mac pode autorizar, ou o agente é anterior |
+| Passou do prazo | é a vez da pessoa, e o prazo acabou: vale procurá-la |
+| Falta pedir | pode ir, e ninguém pediu |
+| Com a pessoa | ela escolhe a hora e autoriza; a Central lembra |
+| Espera aprovação | saiu versão nova, e ela não foi aprovada em Patch |
+| Em andamento | o Mac está cuidando: na janela, baixando ou instalando |
+| Sem informação | sem contato há mais de 14 dias, sem busca, ou a busca falhou |
+| Em dia | a Apple não oferece nada da versão dele |
+
+Quem administra marca os que faltam pedir e pede de uma vez: do sistema, vai só a versão aprovada para cada um; o que não
+reinicia (Safari, ferramentas) vai junto, se a caixa ficar marcada. Para o parque todo, com piloto e etapas, use uma campanha.
+
+*Aceita a 27.3.1* quer dizer que a Apple oferece aquela versão principal ao modelo. Um Mac sem essa linha, com os outros já
+nela, é um Mac que a Apple não leva adiante: entra na conta da próxima compra.
+
+O CSV leva o mesmo filtro, com quem autoriza e o prazo de cada um.
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.

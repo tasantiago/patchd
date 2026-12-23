@@ -383,48 +383,71 @@ func (a *api) macOrderAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 		stop("macos-nada")
 		return
 	}
-	now := a.now()
-	deadline := macDeadline(now, a.panelLocation(), days).UTC()
-	p.Deadline = &deadline
+	job, code, err := a.orderMac(r, s, id, p.Updates, macOrderWant{Days: days, Window: when == "janela", Alone: r.PostFormValue("sozinho") == "1"})
 	switch {
-	case when == "janela":
+	case err != nil:
+		a.internalError(w, r, "criar o pedido do Mac", err)
+	case code == macOrderGone:
+		http.Redirect(w, r, back, http.StatusSeeOther)
+	case code != "":
+		stop(code)
+	default:
+		http.Redirect(w, r, fmt.Sprintf("%s?criado=1&job=%d", back, job), http.StatusSeeOther)
+	}
+}
+
+// macOrderWant é o que quem pede escolhe, além das atualizações.
+type macOrderWant struct {
+	Days   int  // até quando a pessoa escolhe a hora
+	Window bool // espera a janela do prédio
+	Alone  bool // o Mac com Intel instala e reinicia sozinho, se ninguém estiver com a sessão aberta
+}
+
+// macOrderGone: a máquina saiu do parque enquanto a página estava aberta.
+const macOrderGone = "sumiu"
+
+// orderMac cria a encomenda de um Mac. code: por que não criou, para a mensagem da página.
+func (a *api) orderMac(r *http.Request, s panel.Session, id string, updates []jobs.MacUpdate, want macOrderWant) (job int64, code string, err error) {
+	now := a.now()
+	deadline := macDeadline(now, a.panelLocation(), want.Days).UTC()
+	p := jobs.MacUpdateParams{Updates: updates, Deadline: &deadline}
+	switch {
+	case want.Window:
 		start, end, ok, err := a.nextWindow(r, id)
 		if err != nil {
-			a.internalError(w, r, "ler janela", err)
-			return
+			return 0, "", fmt.Errorf("ler a janela: %w", err)
 		}
 		if !ok {
-			stop("sem-janela")
-			return
+			return 0, "sem-janela", nil
 		}
 		start, end = start.UTC(), end.UTC()
 		p.Start, p.AloneUntil = &start, &end
-	case r.PostFormValue("sozinho") == "1":
+	case want.Alone:
 		until := now.Add(panelUpdateTTL).UTC()
 		p.AloneUntil = &until
 	}
 	if err := p.Validate(); err != nil {
 		a.logger.Warn("macos_update pelo painel recusado", "machine_id", id, "error", err, "request_id", RequestID(r.Context()))
-		stop("macos-nada")
-		return
+		return 0, "macos-nada", nil
 	}
-	raw, _ := json.Marshal(p)
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return 0, "", err
+	}
 	// O Mac pode estar fechado na mochila: a encomenda o espera até o prazo da pessoa.
 	rec, err := jobs.Issue(r.Context(), a.store, a.jobKey, jobs.Request{MachineID: id, Type: jobs.TypeMacUpdate,
 		TTL: min(deadline.Sub(now), jobs.MaxTTL), By: s.Username, Params: raw}, now)
 	if errors.Is(err, jobs.ErrMachineUnavailable) {
-		http.Redirect(w, r, back, http.StatusSeeOther)
-		return
+		return 0, macOrderGone, nil
 	}
 	if err != nil {
-		a.internalError(w, r, "criar job", err)
-		return
+		return 0, "", err
 	}
 	names := strings.Join(p.Labels(), ", ")
 	a.logger.Info("job criado pelo painel", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "updates", names,
-		"window", when == "janela", "username", s.Username, "request_id", RequestID(r.Context()))
+		"window", want.Window, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · %s", rec.ID, typeLabel(rec.Type), names))
-	http.Redirect(w, r, fmt.Sprintf("%s?criado=1&job=%d", back, rec.ID), http.StatusSeeOther)
+	return rec.ID, "", nil
 }
 
 // MacUpdatesFor: o que vai no job de um Mac numa campanha: o que a lista da Apple dele mostra e as aprovações

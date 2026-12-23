@@ -67,7 +67,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (62)
+## Sessão (página) (64)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -118,6 +118,8 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/inventario` |
 | GET | `/painel/jobs` |
 | GET | `/painel/lentidao` |
+| GET | `/painel/macs.csv` |
+| GET | `/painel/macs` |
 | GET | `/painel/maquinas/{id}/pendencias.csv` |
 | GET | `/painel/maquinas/{id}` |
 | GET | `/painel/parque.csv` |
@@ -229,7 +231,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (125)
+## Admin (ação) (126)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -290,6 +292,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/inventario/nao-autorizados/{id}/remover` |
 | POST | `/painel/inventario/nao-autorizados/{id}/tirar` |
 | POST | `/painel/jobs/{id}/cancelar` |
+| POST | `/painel/macs/atualizar` |
 | POST | `/painel/maquinas/{id}/admin-local/trocar` |
 | POST | `/painel/maquinas/{id}/admin-local/{guarda}/revelar` |
 | POST | `/painel/maquinas/{id}/admin-tempo/{n}/tirar` |

@@ -463,7 +463,7 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC0 | Sonda: os fatos do macOS 26, no Intel e no Apple Silicon, com o serviço rodando como o agente roda (docs/macos.md). O macOS 15 ficou de fora: a fila do CI não o entregou | **feito** |
 | MAC1 | Atualizar o macOS pelo agente: o que não reinicia entra sozinho; a versão nova é baixada antes; no Intel, instala na janela sem ninguém usando; no Apple Silicon, fica pronta e pede a autorização da pessoa. No painel e na campanha de todas as atualizações (docs/macos.md) | **feito** |
 | MAC2 | Atualizar o meu Mac, na Central: o que falta, o que impede (espaço, tomada, rede), o botão que abre a tela certa do macOS e o lembrete com prazo. Funciona sem o servidor e sem o autoatendimento (docs/macos.md) | **feito** |
-| MAC3 | Macs, no painel, sem o módulo da Apple: cada Mac, a versão que o modelo aceita, o que falta e por que não atualiza | |
+| MAC3 | Macs, no painel, sem o módulo da Apple: cada Mac, a versão que o modelo aceita, o que falta e por que não atualiza; o pedido em lote e o CSV (docs/macos.md) | **feito** |
 | MAC4 | Reiniciar o Mac pelo patchd, com aviso, e a recusa explicada quando o FileVault o deixaria fora da rede | |
 | MAC5 | Correções rápidas que só o Mac não tinha: bloquear a tela, reparar a Atualização de Software, ligar as atualizações automáticas | |
 | MAC6 | Remover programa do Mac, pela mesma tela dos outros | |
