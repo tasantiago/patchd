@@ -158,9 +158,10 @@ func TestComandoSSHRoda(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(bin, "ssh", "#!/bin/bash\n[ \"$1\" = -t ] && shift\nshift\nTMPDIR="+remote+" exec bash -c \"$*\"\n")
+	write(bin, "ssh", "#!/bin/bash\n[ \"$1\" = -t ] && shift\nshift\nexec bash -c \"$*\"\n")
 	write(bin, "scp", "#!/bin/bash\na=(\"$@\"); n=$((${#a[@]}-1)); exec cp \"${a[@]:0:$n}\" \"${a[$n]#*:}\"\n")
 	write(bin, "sudo", "#!/bin/bash\n[ \"$1\" = install ] && exit 0\nexec \"$@\"\n")
+	write(bin, "mktemp", "#!/bin/bash\nexec /usr/bin/mktemp -d "+remote+"/XXXXXX\n") // o do macOS não olha o TMPDIR
 	// O instalador de mentira anota as opções, a permissão da pasta e o token que leu.
 	write(work, "patchd-agent-linux-amd64", "#!/bin/bash\necho \"$*\" > "+work+"/opcoes\nls -ld \"$PWD\" | cut -c1-10 > "+work+"/pasta\ncat \"$5\" > "+work+"/token\nexit 1\n")
 	write(work, "patchd-token.txt", "token-de-teste")
