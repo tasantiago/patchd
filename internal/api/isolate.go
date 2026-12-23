@@ -106,7 +106,7 @@ func (a *api) requestIsolation(ctx context.Context, id string, hours int, reason
 	case a.jobKey == nil:
 		return rec, "o servidor está sem a chave de jobs", nil
 	case !ok:
-		return rec, "o agente deste computador não isola a rede: atualize o agente (macOS, e Linux sem o nftables, não têm)", nil
+		return rec, "o agente deste computador não isola a rede: atualize o agente (o Linux sem o nftables não tem como)", nil
 	case !slices.ContainsFunc(isolationHours, func(h isolationTerm) bool { return h.Hours == hours }):
 		return rec, "prazo inválido", nil
 	}

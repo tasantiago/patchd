@@ -53,7 +53,7 @@ serve de prova, e as iscas voltam numa pasta nova. Apague a antiga quando não p
 - As iscas ficam na pasta de cada usuário do computador. Não há iscas nas pastas compartilhadas dos servidores
   nem em outros discos.
 - Um antivírus que ponha uma isca em quarentena faz só ela sumir: não dispara.
-- No macOS, sem a pista de quem gravava e sem o isolamento.
+- No macOS, sem a pista de quem gravava.
 - Testada no Linux com servidor, agente e um "sequestrador" de mentira. No Windows, os testes rodam no CI, sem um
   programa desses de verdade.
 

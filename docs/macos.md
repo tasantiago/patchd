@@ -149,6 +149,11 @@ Segurança).
 O [FileVault](filevault.md), ligado a distância ou pela própria pessoa, e a chave de recuperação de cada Mac guardada cifrada no
 patchd. Num MDM, é o perfil de FileVault com a guarda da chave.
 
+## Isolar da rede
+
+Na suspeita de invasão, o Mac passa a falar só com o patchd e com o DNS, por um prazo: [isolar da rede](isolar.md), na aba
+Segurança. É o que os outros sistemas já tinham.
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.
