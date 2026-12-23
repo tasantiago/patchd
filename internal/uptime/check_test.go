@@ -76,16 +76,16 @@ func TestConferePagina(t *testing.T) {
 		"/corta":            {reason: "fechou a conexão sem responder"},
 	} {
 		r := confere(t, c, srv.URL+p)
-		if r.Up != quer.up || !strings.Contains(r.Reason, quer.reason) || !strings.Contains(r.Note, quer.note) || r.Up && r.Reason != "" || quer.note == "" && r.Note != "" || !r.CertUntil.IsZero() {
+		if r.Up != quer.up || !strings.Contains(r.Reason, quer.reason) || !strings.Contains(r.Note, quer.note) || r.Up && r.Reason != "" || quer.note == "" && r.Note != "" || !r.CertUntil.IsZero() || !r.Answered {
 			t.Errorf("%s: %+v", p, r)
 		}
 	}
 	c.timeout = 200 * time.Millisecond
-	if r := confere(t, c, srv.URL+"/preso"); r.Up || !strings.Contains(r.Reason, "não respondeu em") || r.Took < c.timeout {
+	if r := confere(t, c, srv.URL+"/preso"); r.Up || !strings.Contains(r.Reason, "não respondeu em") || r.Took < c.timeout || r.Answered {
 		t.Errorf("preso: %+v", r)
 	}
 	c.timeout = 10 * time.Second // o Windows insiste uns 2 s numa porta fechada antes de dizer que ela recusou
-	if r := confere(t, c, strings.Replace(srv.URL, "http://", "https://", 1)+"/ok"); r.Up || !strings.Contains(r.Reason, "não fala HTTPS") {
+	if r := confere(t, c, strings.Replace(srv.URL, "http://", "https://", 1)+"/ok"); r.Up || !strings.Contains(r.Reason, "não fala HTTPS") || !r.Answered {
 		t.Errorf("https num servidor http: %+v", r)
 	}
 	// Só a porta: aberta, e fechada.
@@ -95,11 +95,11 @@ func TestConferePagina(t *testing.T) {
 	}
 	srv.Close()
 	for _, v := range []string{porta, "http://" + porta + "/ok"} {
-		if r := confere(t, c, v); r.Up || !strings.Contains(r.Reason, "recusou a conexão") {
+		if r := confere(t, c, v); r.Up || !strings.Contains(r.Reason, "recusou a conexão") || !r.Answered {
 			t.Errorf("%s fechada: %+v", v, r)
 		}
 	}
-	if r := confere(t, c, "http://nao-existe.exemplo.invalid/"); r.Up || !strings.Contains(r.Reason, "DNS") {
+	if r := confere(t, c, "http://nao-existe.exemplo.invalid/"); r.Up || !strings.Contains(r.Reason, "DNS") || r.Answered {
 		t.Errorf("nome que não existe: %+v", r)
 	}
 	// Em produção, o nome que aponta para o próprio servidor não é conferido.

@@ -18,9 +18,9 @@ func (e traduzido) Unwrap() error { return e.Errno }
 
 func TestFalhaDeRedePeloNumero(t *testing.T) {
 	quer := map[failure]Result{
-		refused: {Step: StepConnect, Reason: "recusou a conexão: o serviço parece parado"},
+		refused: {Step: StepConnect, Reason: "recusou a conexão: o serviço parece parado", Answered: true},
 		noPath:  {Step: StepConnect, Reason: "não há caminho de rede até ele"},
-		cut:     {Step: StepAnswer, Reason: "fechou a conexão sem responder"},
+		cut:     {Step: StepAnswer, Reason: "fechou a conexão sem responder", Answered: true},
 		blocked: {Step: StepBlocked, Reason: "o firewall desta máquina não deixou a conexão sair"},
 	}
 	c := daqui(nil)

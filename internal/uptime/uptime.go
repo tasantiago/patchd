@@ -194,6 +194,7 @@ type Result struct {
 	// abriu), Code é o que o servidor respondeu, e CertBad, por que o navegador recusaria o certificado (Cert*).
 	Step, CertBad string
 	Code          int
+	Answered      bool // do outro lado veio alguma coisa, nem que seja um erro ou a recusa: há rede até ele
 	UnknownCA     bool // quem assinou o certificado não é conhecido daqui
 	AsksCert      bool // só abre com o certificado digital de quem entra
 }
@@ -283,18 +284,38 @@ func (s State) Next(r Result, at time.Time) (State, Change) {
 	return s, change
 }
 
-// Blind: nenhum dos sistemas que já responderam alguma vez respondeu desta. Com BlindMin ou mais, quem
-// está sem rede é este servidor, e dizer que tudo caiu seria um alarme falso para a instituição inteira.
-func Blind(states []State, results []Result) bool {
-	known := 0
+// sameCert: até quanto tempo depois de vencer um certificado ainda se acredita na data.
+const sameCert = 7 * 24 * time.Hour
+
+// reached diz se o resultado prova que este servidor tem rede. O certificado que não vale pela data não prova nada: com
+// o relógio daqui errado, todos teriam vencido. Vencido há poucos dias, é o certificado mesmo: um só costuma servir a
+// todos os sistemas da casa.
+func (r Result) reached(now time.Time) bool {
+	switch r.CertBad {
+	case CertFuture:
+		return false
+	case CertExpired:
+		return now.Sub(r.CertUntil) < sameCert
+	}
+	return r.Up || r.Answered
+}
+
+// Blind: nada chegou de nenhum dos sistemas que já responderam alguma vez. Com BlindMin ou mais, quem está sem rede é
+// este servidor, e dizer que tudo caiu seria um alarme falso para a instituição inteira. Todos respondendo com erro é
+// outra coisa: a rede funciona, e o que caiu serve a todos (o banco, o balanceador). Se todos já estavam fora, não há o
+// que proteger.
+func Blind(states []State, results []Result, now time.Time) bool {
+	known, up := 0, 0
 	for i, s := range states {
 		if s.Status == "" {
 			continue
 		}
-		if results[i].Up {
+		if results[i].reached(now) {
 			return false
 		}
-		known++
+		if known++; s.Status != Down {
+			up++
+		}
 	}
-	return known >= BlindMin
+	return known >= BlindMin && up > 0
 }
