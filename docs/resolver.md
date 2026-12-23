@@ -27,6 +27,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | O projetor ou o segundo monitor não aparece | Se o computador vê a outra tela, por qual cabo, e se a usa repetindo ou estendendo |
 | O teclado ou o mouse está estranho | O que um atalho sem querer liga: teclas de filtragem ("o teclado parou") e de aderência, setinha no teclado numérico, Caps Lock, botões trocados; em que língua o teclado está; se o computador vê algum teclado |
 | A tela ficou estranha | Virada, em tamanho menor que o dela, com a Lupa, em preto e branco ou outro filtro, em alto contraste, com o leitor de tela falando, sem os ícones da área de trabalho, com a barra de tarefas escondida ou em outro lugar |
+| O pen drive não aparece | Se a TI o permite neste computador, se o computador o vê, onde ele está, se dá para ler, se está protegido por senha |
 | Um programa fecha sozinho ou não abre | O que parou de responder agora, o que fechou, travou ou ficou sem memória em 7 dias, versão nova na Central, reinício pendente, disco cheio |
 
 No alto da aba, a pessoa também pode escrever ("o wi-fi cai toda hora"): a busca acha o problema, os guias
@@ -121,6 +122,20 @@ quando o arquivo foi visto, que é o que a TI precisa para achá-lo na cópia de
 O nome é o que o próprio Office mostraria; a conta vem do dono da marca, que numa pasta de rede é quem abriu o arquivo. O
 chamado leva o caminho, a conta e desde quando: é o que a TI precisa para soltar o arquivo no servidor. Dos arquivos livres,
 nada.
+
+## O pen drive não aparece
+
+| O que a Central acha | O que ela diz |
+|---|---|
+| A TI bloqueou, por política do Windows, pelo driver ou, no Linux, pelo `modprobe` | *A TI não permite pen drive neste computador. Não é defeito*, e como passar o arquivo ou pedir a liberação |
+| Só leitura, também por política | Que dá para copiar dele, e não para ele |
+| O computador o vê, e ele abre | *Kingston está em* `E:\`, com o botão que o mostra |
+| Vê, e ninguém o abriu (sem letra) | Pôr de novo; depois, a TI |
+| Vê, e não consegue ler | **Não clique em Formatar: apaga tudo** |
+| Protegido por senha (BitLocker) | Onde escrever a senha |
+| Não vê nenhum | Outra entrada, outro cabo, outro computador, nesta ordem |
+
+Lê só as regras, o nome do aparelho e onde ele está: nenhum arquivo dele é aberto. Não muda o que a TI decidiu.
 
 ## O chamado já escrito
 

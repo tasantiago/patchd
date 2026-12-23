@@ -20,6 +20,7 @@ import (
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/pendrive"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -394,6 +395,27 @@ func TestResolverOTecladoEATela(t *testing.T) {
 			t.Errorf("%s: sem botão", w)
 		}
 	}
+}
+
+func TestResolverOPenDrive(t *testing.T) {
+	_, a := novoComputador(t)
+	agora := pendrive.State{Read: true, Drives: []pendrive.Drive{{Name: "Kingston <1>", At: "/media/ana/PEN"}}}
+	a.Solve.Sticks = func(context.Context) pendrive.State { return agora }
+	var mostrou []string
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return nil }
+	manda(t, a, "resolver", url.Values{"problema": {solve.Stick}})
+	quer(t, "aberto", resultado(t, a), "Kingston &lt;1&gt; está em /media/ana/PEN", ">Abrir a pasta<")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/etc/."}})
+	manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/media/ana/PEN"}, "x": {"1"}})
+	if runtime.GOOS != "windows" {
+		manda(t, a, "resolver-agir", url.Values{"acao": {"mostrar:/media/ana/PEN/."}})
+	}
+	if len(mostrou) != 1 || !strings.HasPrefix(mostrou[0], "/media/ana/PEN") {
+		t.Errorf("só o que saiu da conferência: %q", mostrou)
+	}
+	agora.Blocked = true
+	manda(t, a, "resolver", url.Values{"problema": {solve.Stick}})
+	quer(t, "bloqueado", resultado(t, a), "A TI não permite pen drive neste computador", "Não é defeito.")
 }
 
 // Quem está com o arquivo: sem perguntar nada, dos últimos que a pessoa abriu. O marcado como somente leitura abre a pasta.
