@@ -67,7 +67,7 @@ func parseSPApplications(data []byte) ([]Software, error) {
 	return list, nil
 }
 
-// macAppName: o system_profiler corta o nome no último ponto, como se fosse uma extensão, e "zoom.us.app" vira "zoom". Aí vale o
+// macAppName: o system_profiler corta o nome no último ponto, como se fosse uma extensão, e "draw.io.app" vira "draw". Aí vale o
 // nome do arquivo, que é o que o Finder mostra.
 func macAppName(name, path string) string {
 	file := strings.TrimSuffix(path[strings.LastIndexByte(path, '/')+1:], ".app")

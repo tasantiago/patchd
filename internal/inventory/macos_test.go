@@ -134,10 +134,10 @@ const spAppsAmostra = `{
   ]
 }`
 
-// O corte no último ponto, medido em dois programas num Mac de verdade: zoom.us e draw.io.
+// O corte no último ponto, do draw.io. O Zoom não é corte: "Zoom" é o nome de exibição do "zoom.us.app", e fica.
 func TestNomeDoAplicativoDoMac(t *testing.T) {
 	for _, c := range []struct{ nome, caminho, quer string }{
-		{"zoom", "/Applications/zoom.us.app", "zoom.us"},
+		{"Zoom", "/Applications/zoom.us.app", "Zoom"},
 		{"draw", "/Applications/draw.io.app", "draw.io"},
 		{"Leitor 2026", "/Applications/Leitor 2026.3.app", "Leitor 2026.3"},
 		{"Leitor", "/Applications/Leitor.app", "Leitor"},
@@ -150,8 +150,8 @@ func TestNomeDoAplicativoDoMac(t *testing.T) {
 			t.Errorf("%q em %q: %q, e devia ser %q", c.nome, c.caminho, got, c.quer)
 		}
 	}
-	l, err := parseSPApplications([]byte(`{"SPApplicationsDataType": [{"_name": "zoom", "path": "/Applications/zoom.us.app", "version": "7.3.0 (93366)"}]}`))
-	if err != nil || len(l) != 1 || l[0].Name != "zoom.us" {
+	l, err := parseSPApplications([]byte(`{"SPApplicationsDataType": [{"_name": "draw", "path": "/Applications/draw.io.app", "version": "33.0.6"}]}`))
+	if err != nil || len(l) != 1 || l[0].Name != "draw.io" {
 		t.Errorf("%+v %v", l, err)
 	}
 }

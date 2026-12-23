@@ -41,8 +41,14 @@ func TestCampaigner(t *testing.T) {
 	pronta("libreoffice", "26.8.1.1", "")
 	pronta("vcredist-2008", "9.0", `não tem "install"`)
 	st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "libreoffice", Version: "27.0", ApprovedBy: "ana"})
-	// Falta baixar o instalador desta versão: a campanha não sai pulando os Windows, e diz como levar só aos Macs.
-	pronta("libreoffice", "27.0", "nenhum instalador de libreoffice 27.0 guardado (package fetch); para levar só aos Macs, aprove em Macs › Programas")
+	pronta("libreoffice", "27.0", "nenhum instalador de libreoffice 27.0 guardado (package fetch)")
+	// Dos dois sistemas, sem o instalador desta versão: a campanha não sai pulando os Windows, e diz como levar só aos Macs.
+	if _, err := st.SaveThirdPartyPackage(ctx, store.ThirdPartyPackage{AppID: "adobe-acrobat", WingetID: "Adobe.Acrobat.Reader.64-bit", Version: "26.1", Architecture: "x64",
+		Type: "msi", URL: "https://x", SHA256: strings.Repeat("d", 64), Size: 1, Arguments: "/quiet"}); err != nil {
+		t.Fatal(err)
+	}
+	st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "adobe-acrobat", Version: "26.2", ApprovedBy: "ana"})
+	pronta("adobe-acrobat", "26.2", "nenhum instalador de adobe-acrobat 26.2 guardado (package fetch); para levar só aos Macs, aprove em Macs › Programas")
 	if r, _ := (Campaigner{Store: st, Manifest: m}).Ready(ctx, "libreoffice", "26.8.1.1"); !strings.Contains(r, "PATCHD_CONTENT_DIR") {
 		t.Errorf("sem pasta: %q", r)
 	}

@@ -12,6 +12,7 @@ package macinstall
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +47,7 @@ type Executor struct {
 	// Run executa e devolve a saída (stdout e stderr juntos) e o código de saída; nil: exec.
 	Run     runner
 	Timeout time.Duration
+	Root    string // "/"; os testes usam uma pasta (language.go)
 
 	mu    sync.Mutex
 	waits map[string]wait // por programa (presenting.go)
@@ -94,7 +97,7 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 			}
 		}
 	}
-	out, code, err := run(ctx, e.Shell, append([]string{script, label}, args...), logw)
+	out, code, err := run(ctx, e.Shell, slices.Concat([]string{script, label}, args, keepLanguage(cmp.Or(e.Root, "/"), label)), logw)
 	if ctx.Err() == context.DeadlineExceeded {
 		return lastLine(out), fmt.Errorf("o Installomator passou de %s", timeout)
 	}
