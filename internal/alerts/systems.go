@@ -35,6 +35,7 @@ func (w *Watcher) systems(ctx context.Context, now time.Time) ([]message, error)
 	var names, downKeys, upKeys []string
 	for _, o := range list {
 		switch {
+		case o.Planned: // dentro da manutenção programada: ninguém se surpreende
 		case o.End == nil && !sent[fell(o)] && now.Sub(o.Start) < systemRecent:
 			fmt.Fprintf(&down, "\n- %s · desde %s · %s", oneLine(o.Name, 80), stamp(o.Start), oneLine(o.Reason, 200))
 			names, downKeys = append(names, o.Name), append(downKeys, fell(o))

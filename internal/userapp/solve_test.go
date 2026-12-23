@@ -249,6 +249,9 @@ func TestResolverUmSite(t *testing.T) {
 	if strings.Join(viu, " ") != "https://processo.exemplo.local/" {
 		t.Errorf("conferiu %q", viu)
 	}
+	c.loja.Systems[1].Maint = &protocol.SystemMaintenance{From: desde, Until: time.Now().Add(time.Hour), Note: "Volta com a versão nova.", Now: true}
+	manda(t, a, "resolver", url.Values{"problema": {"site"}, "sistema": {"Ponto"}})
+	quer(t, "em manutenção", resultado(t, a), "Ponto está em manutenção programada até ", "não precisa ligar. Volta com a versão nova.")
 	viu = nil
 	manda(t, a, "resolver", url.Values{"problema": {"site"}, "endereco": {" intranet.exemplo.local/pagina?segredo=1 "}})
 	pg = resultado(t, a)
@@ -441,6 +444,10 @@ func TestResolverAVPN(t *testing.T) {
 	c.loja.Systems[1].State, c.loja.Systems[1].Site = protocol.SystemDown, ""
 	if pg := ver(); !strings.Contains(pg, "A VPN está fora do ar, para todo mundo") {
 		t.Error("fora do ar")
+	}
+	c.loja.Systems[1].Maint = &protocol.SystemMaintenance{Until: time.Now().Add(time.Hour), Now: true}
+	if pg := ver(); !strings.Contains(pg, "A VPN está em manutenção programada até ") {
+		t.Error("em manutenção")
 	}
 	c.loja.Systems = nil
 	if pg := ver(); !strings.Contains(pg, "não dá para conferir a VPN") {

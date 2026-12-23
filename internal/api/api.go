@@ -239,6 +239,7 @@ type Store interface {
 	// Os sistemas da instituição que o servidor confere (systems.go).
 	Systems(ctx context.Context) ([]store.System, error)
 	SaveSystem(ctx context.Context, s store.System) (int64, error)
+	SetSystemMaintenance(ctx context.Context, id int64, m *store.Maintenance, by string, at time.Time) error
 	DeleteSystem(ctx context.Context, id int64) (bool, error)
 	SaveSystemChecks(ctx context.Context, list []store.SystemCheck) error
 	SystemOutages(ctx context.Context, since time.Time, limit int) ([]store.SystemOutage, error)
@@ -663,6 +664,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/sistemas", a.panelPage(a.systemsPage)) // docs/sistemas.md
 	mux.Handle("POST /painel/sistemas/gravar", a.sameOrigin(a.adminAction(a.systemSaveAction)))
 	mux.Handle("POST /painel/sistemas/{id}/apagar", a.sameOrigin(a.adminAction(a.systemDeleteAction)))
+	mux.Handle("POST /painel/sistemas/{id}/manutencao", a.sameOrigin(a.adminAction(a.systemMaintenanceAction)))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
 	mux.Handle("GET /painel/atendimento/{id}/foto/{foto}", a.supportAction(a.helpPhotoFile))
 	mux.Handle("POST /painel/atendimento/{id}/passar", a.sameOrigin(a.supportAction(a.handoverAction)))

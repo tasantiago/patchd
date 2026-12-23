@@ -59,7 +59,10 @@ func (j *judge) vpn() (fine string, try []string) {
 		net, srv = j.Net.Network, j.Net.Server
 	}
 	reached := srv != nil && srv.OK
-	if p := j.Site; p != nil && p.State == protocol.SystemDown { // a TI já sabe
+	if p := j.Site; p != nil && p.Until != nil {
+		j.add(Bad, "A VPN está em manutenção programada até "+clockOf(*p.Until, j.Now, j.Loc), strings.TrimSpace(plannedByIT+p.Hint))
+		return "", nil
+	} else if p != nil && p.State == protocol.SystemDown { // a TI já sabe
 		since := ""
 		if p.Since != nil {
 			since = " desde " + clockOf(*p.Since, j.Now, j.Loc)
