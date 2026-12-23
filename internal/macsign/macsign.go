@@ -105,7 +105,8 @@ const (
 	directoryVersion = 0x20500 // a que tem o runtime protegido
 	directorySize    = 96
 	// flagRuntime é o "hardened runtime". Sem ele, qualquer programa da pessoa abriria o agente com uma biblioteca sua dentro
-	// (DYLD_INSERT_LIBRARIES) e herdaria as permissões que o agente recebeu.
+	// (DYLD_INSERT_LIBRARIES) e herdaria as permissões que o agente recebeu. Com a proteção de integridade do macOS desligada, como
+	// nos Macs do CI, ele não segura nada, nem nos programas da Apple.
 	flagRuntime = 0x10000
 	execMain    = 1 // o trecho executável é o do programa principal
 
