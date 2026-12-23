@@ -64,7 +64,7 @@ type Finding struct {
 // Result é a avaliação dos programas de terceiros de uma máquina.
 type Result struct {
 	Rules     int                 // regras do manifesto para o SO
-	Programs  int                 // programas no inventário (sem componentes do sistema e atualizações)
+	Programs  int                 // programas no inventário (sem componentes do sistema, atualizações e recibos do Mac)
 	Findings  []Finding           // identificados (sem os auxiliares)
 	Auxiliary int                 // entradas auxiliares reconhecidas (categoria ignore)
 	Unmatched []protocol.Software // programas sem regra
@@ -102,7 +102,7 @@ func EvaluateWith(osID string, sw []protocol.Software, m Manifest, d Data) Resul
 		cycles[c.Product] = append(cycles[c.Product], c)
 	}
 	for _, s := range sw {
-		if s.SystemComponent || s.IsUpdate {
+		if s.Auxiliary() {
 			continue
 		}
 		res.Programs++

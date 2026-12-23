@@ -134,6 +134,28 @@ const spAppsAmostra = `{
   ]
 }`
 
+// O corte no último ponto, medido em dois programas num Mac de verdade: zoom.us e draw.io.
+func TestNomeDoAplicativoDoMac(t *testing.T) {
+	for _, c := range []struct{ nome, caminho, quer string }{
+		{"zoom", "/Applications/zoom.us.app", "zoom.us"},
+		{"draw", "/Applications/draw.io.app", "draw.io"},
+		{"Leitor 2026", "/Applications/Leitor 2026.3.app", "Leitor 2026.3"},
+		{"Leitor", "/Applications/Leitor.app", "Leitor"},
+		{"Calculadora", "/System/Applications/Calculator.app", "Calculadora"}, // traduzido: fica o que a pessoa vê
+		{"Leitor", "/Applications/Leitor Pro.app", "Leitor"},
+		{"Leitor", "", "Leitor"},
+		{"", "/Applications/.leitor.app", ""},
+	} {
+		if got := macAppName(c.nome, c.caminho); got != c.quer {
+			t.Errorf("%q em %q: %q, e devia ser %q", c.nome, c.caminho, got, c.quer)
+		}
+	}
+	l, err := parseSPApplications([]byte(`{"SPApplicationsDataType": [{"_name": "zoom", "path": "/Applications/zoom.us.app", "version": "7.3.0 (93366)"}]}`))
+	if err != nil || len(l) != 1 || l[0].Name != "zoom.us" {
+		t.Errorf("%+v %v", l, err)
+	}
+}
+
 func TestParseSPApplications(t *testing.T) {
 	list, err := parseSPApplications([]byte(spAppsAmostra))
 	if err != nil {

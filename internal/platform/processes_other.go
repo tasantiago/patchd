@@ -2,5 +2,5 @@
 
 package platform
 
-// Processes: fora do Windows, o agente não precisa (o job thirdparty é só do Windows).
+// Processes: fora do Windows, o agente não precisa (no Mac, quem procura pelo nome é o pgrep: internal/macinstall).
 func Processes() ([]Process, error) { return nil, ErrNoProcessList }

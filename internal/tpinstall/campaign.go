@@ -21,6 +21,7 @@ type CampaignStore interface {
 	LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error)
 	ThirdPartyPackages(ctx context.Context) ([]store.ThirdPartyPackage, error)
 	ThirdPartyApprovals(ctx context.Context) ([]store.ThirdPartyApproval, error)
+	ThirdPartyVersions(ctx context.Context) ([]thirdparty.Ref, error)
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
 }
 
@@ -64,8 +65,9 @@ func (c Campaigner) rules() thirdparty.Manifest {
 	return c.Manifest
 }
 
-// macRule: a regra do macOS do programa, com o rótulo do Installomator.
+// macRule: a regra do macOS do programa (também "google-chrome/macos"), com o rótulo do Installomator.
 func (c Campaigner) macRule(app string) *thirdparty.App {
+	app, _ = MacOnly(app)
 	for _, r := range c.rules().For("macos") {
 		if r.ID == app && r.Install != nil && r.Install.Installomator != "" {
 			return &r
@@ -139,13 +141,16 @@ func (c Campaigner) Ready(ctx context.Context, app, version string) (string, err
 		return "", err
 	}
 	pkgs := versionPackages(all, app, version)
-	if len(pkgs) == 0 && mac != nil {
-		// Sem instalador do Windows guardado, a campanha anda pelos Macs (os do Windows ficam
-		// "sem pacote"), se o Installomator estiver no cache.
+	if len(pkgs) == 0 && mac != nil && !slices.ContainsFunc(all, func(p store.ThirdPartyPackage) bool { return p.AppID == app }) {
+		// Sem nenhum instalador do Windows guardado, o programa só é cuidado nos Macs: a campanha anda por eles (os do Windows
+		// ficam "sem pacote"), se o Installomator estiver no cache.
 		_, why := c.MacScript()
 		return why, nil
 	}
 	switch {
+	case len(pkgs) == 0 && mac != nil:
+		// Guarda o de outra versão: faltou baixar o desta. Sem parar aqui, a campanha pularia todos os Windows em silêncio.
+		return fmt.Sprintf("nenhum instalador de %s %s guardado (package fetch); para levar só aos Macs, aprove em Macs › Programas", app, version), nil
 	case len(pkgs) == 0:
 		return fmt.Sprintf("nenhum instalador de %s %s guardado (package fetch)", app, version), nil
 	case c.Dir == "":
@@ -170,13 +175,13 @@ func (c Campaigner) Job(ctx context.Context, machineID, app, version string) (*j
 	case err != nil:
 		return nil, "", err
 	case found && inv.OS.ID == "macos":
-		return c.macJob(ctx, machineID, inv, app, version)
+		return c.macJob(ctx, machineID, inv, app)
 	case !found || inv.OS.ID != "windows":
-		return nil, "sem inventário do Windows ou do macOS", nil
+		return nil, campaign.SkipNoInventory, nil
 	}
 	arch, ok := MachineArch(inv.OS.Arch)
 	if !ok {
-		return nil, "arquitetura desconhecida", nil
+		return nil, campaign.SkipNoArch, nil
 	}
 	all, err := c.Store.ThirdPartyPackages(ctx)
 	if err != nil {
@@ -199,14 +204,16 @@ func (c Campaigner) Job(ctx context.Context, machineID, app, version string) (*j
 		}
 		return &p, "", nil
 	}
-	return nil, "sem o programa", nil
+	return nil, campaign.SkipNoProgram, nil
 }
 
-// macJob decide um Mac: o job do Installomator, ou por que ele fica fora.
-func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.InventoryReport, app, version string) (*jobs.ThirdPartyParams, string, error) {
+// macJob decide um Mac: o job do Installomator, ou por que ele fica fora. O Installomator instala sempre a mais nova do
+// fabricante: o que se confere depois é a versão a alcançar nos Macs (MacTargets), e não a da campanha, que pode ser a do Windows.
+func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.InventoryReport, app string) (*jobs.ThirdPartyParams, string, error) {
 	if c.macRule(app) == nil {
-		return nil, "sem regra do Installomator para o macOS", nil
+		return nil, campaign.SkipNoMacRule, nil
 	}
+	app, _ = MacOnly(app)
 	caps, err := c.Store.MachineCapabilities(ctx, machineID)
 	if err != nil {
 		return nil, "", err
@@ -218,7 +225,16 @@ func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.I
 	if script == nil {
 		return nil, why, nil
 	}
-	for _, d := range PlanMac(inv.Software, c.rules(), func(string) string { return version }) {
+	approvals, err := c.Store.ThirdPartyApprovals(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	refs, err := c.Store.ThirdPartyVersions(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	targets := MacTargets(approvals, refs)
+	for _, d := range PlanMac(inv.Software, c.rules(), func(app string) string { return targets[app] }) {
 		if d.App.ID != app {
 			continue
 		}
@@ -231,12 +247,13 @@ func (c Campaigner) macJob(ctx context.Context, machineID string, inv protocol.I
 		}
 		return &p, "", nil
 	}
-	return nil, "sem o programa", nil
+	return nil, campaign.SkipNoProgram, nil
 }
 
 // Approved lista, para a campanha de todos os programas aprovados, a versão aprovada mais nova
 // de cada programa que tem "install" nas regras (implementa campaign.ThirdPartyCatalog). Se a
-// versão está pronta, quem decide é o Ready, a cada etapa.
+// versão está pronta, quem decide é o Ready, a cada etapa. O programa vem antes da aprovação só
+// dos Macs ("google-chrome" antes de "google-chrome/macos").
 func (c Campaigner) Approved(ctx context.Context) ([]campaign.AppVersion, error) {
 	approvals, err := c.Store.ThirdPartyApprovals(ctx)
 	if err != nil {

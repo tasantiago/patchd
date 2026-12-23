@@ -60,7 +60,7 @@ func TestInstalarPeloInstallomator(t *testing.T) {
 		t.Fatalf("instalar: %q %v", detail, err)
 	}
 	log, err := os.ReadFile(filepath.Join(e.LogDir, "installomator-job-7.log"))
-	if err != nil || !bytes.Contains(log, []byte("googlechromepkg DEBUG=0 NOTIFY=silent BLOCKING_PROCESS_ACTION=silent_fail REOPEN=no INTERRUPT_DND=no")) {
+	if err != nil || !bytes.Contains(log, []byte("googlechromepkg DEBUG=0 NOTIFY=silent BLOCKING_PROCESS_ACTION=silent_fail REOPEN=no INTERRUPT_DND=yes LOGO=appstore IGNORE_APP_STORE_APPS=no SYSTEMOWNER=0 updateTool=\n")) {
 		t.Errorf("log: %s %v", log, err)
 	}
 	// O script fica, conferido, só para root: a segunda vez não baixa de novo.
@@ -139,6 +139,9 @@ func TestUltimaLinha(t *testing.T) {
 	out := []byte("2026-11-16 10:00:00 : INFO  : x : baixando\n2026-11-16 10:00:05 : REQ   : x : All done!\n\n")
 	if l := lastLine(out); l != "All done!" {
 		t.Errorf("%q", l)
+	}
+	if l := lastLine(append(out, "2026-11-16 10:00:06 : REQ   : x : ################## End Installomator, exit code 0 \n"...)); l != "All done!" {
+		t.Errorf("com a linha de enfeite: %q", l)
 	}
 	if l := lastLine([]byte("sem carimbo")); l != "sem carimbo" {
 		t.Errorf("%q", l)

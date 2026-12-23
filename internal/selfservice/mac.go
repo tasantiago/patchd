@@ -15,20 +15,14 @@ import (
 
 // A loja do Mac (docs/operacao.md, "Loja no Mac, pelo Installomator"): as mesmas ofertas do autoatendimento
 // (a oferta é por programa, e o manifesto tem uma regra por sistema), para os programas com
-// a etiqueta do Installomator no manifesto do macOS. A versão é a aprovada mais nova do
-// programa, como no painel (tpPlanMac): o Installomator instala a do fabricante, e o servidor
-// confere depois. O job é o do botão Atualizar do painel (tpinstall.MacJobParams).
+// a etiqueta do Installomator no manifesto do macOS. A versão é a do painel (tpinstall.MacTargets):
+// o Installomator instala a do fabricante, e o servidor confere depois. O job é o do botão
+// Atualizar do painel (tpinstall.MacJobParams).
 
-// MacCatalog monta a loja de um usuário num Mac, pelo inventário dele e pelas versões
-// aprovadas. member diz se o usuário está no grupo da oferta.
+// MacCatalog monta a loja de um usuário num Mac, pelo inventário dele e pela versão a alcançar em
+// cada programa (tpinstall.MacTargets). member diz se o usuário está no grupo da oferta.
 func MacCatalog(offers []store.SelfServiceOffer, member func(group string) bool, sw []protocol.Software, manifest thirdparty.Manifest,
-	approvals []store.ThirdPartyApproval) []Item {
-	newest := map[string]string{}
-	for _, ap := range approvals {
-		if cur, ok := newest[ap.AppID]; !ok || thirdparty.CompareVersions(ap.Version, cur) > 0 {
-			newest[ap.AppID] = ap.Version
-		}
-	}
+	newest map[string]string) []Item {
 	plan := tpinstall.PlanMac(sw, manifest, func(app string) string { return newest[app] })
 	rules := manifest.For("macos")
 	var out []Item
@@ -97,7 +91,11 @@ func (s *Service) macItems(ctx context.Context, machineID string, inv protocol.I
 	if err != nil {
 		return nil, err
 	}
-	return MacCatalog(offers, TokenMember(u.Groups), inv.Software, s.Manifest.Get(), approvals), nil
+	refs, err := s.Store.ThirdPartyVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return MacCatalog(offers, TokenMember(u.Groups), inv.Software, s.Manifest.Get(), tpinstall.MacTargets(approvals, refs)), nil
 }
 
 // macParams: o job do Installomator, com o script conferido no servidor.

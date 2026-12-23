@@ -25,6 +25,9 @@ func TestParseRecusa(t *testing.T) {
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "feed", "match": "x"}]}`:                                                               "exige source",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "feed", "match": "x", "source": {"type": "ftp", "id": "a"}}]}`:                         "fonte \"ftp\"",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "minimum", "match": "x", "min_version": "Auto"}]}`:                                     "min_version numérica",
+		`{"version": 1, "apps": [{"id": "x", "os": "macos", "category": "feed", "match": "x", "source": {"type": "chrome", "id": "mac", "parts": 2}}]}`:          "parts só vale",
+		`{"version": 1, "apps": [{"id": "x", "os": "macos", "category": "feed", "match": "x", "source": {"type": "homebrew", "id": "x", "parts": 5}}]}`:          "parts só vale",
+		`{"version": 1, "apps": [{"id": "x", "os": "macos", "category": "feed", "match": "x", "source": {"type": "homebrew", "id": "x", "parts": -1}}]}`:         "parts só vale",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "eol", "match": "(x"}]}`:                                                               "match:",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "eol", "match": "x", "version_from": "name"}]}`:                                        "exige um grupo",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "talvez", "match": "x"}]}`:                                                             "categoria \"talvez\"",
@@ -193,5 +196,40 @@ func TestInstall(t *testing.T) {
 	}
 	if _, err := Parse([]byte(regra(`, "install": {"winget": "Empresa.Sistema", "type": "msi", "signer": "Empresa Ltda"}`))); err != nil {
 		t.Errorf("regra local com install: %v", err)
+	}
+}
+
+// A tabela do guia do Mac é a lista das regras: quem acrescenta um programa acrescenta lá, e quem tira, tira.
+func TestProgramasDosMacsNoGuia(t *testing.T) {
+	b, err := os.ReadFile("../../docs/macos.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, resto, _ := strings.Cut(string(b), "| Para | Programas |\n|---|---|\n")
+	noGuia := map[string]bool{}
+	for l := range strings.Lines(resto) {
+		celulas := strings.Split(l, "|")
+		if len(celulas) != 4 {
+			break
+		}
+		for p := range strings.SplitSeq(celulas[2], ",") {
+			noGuia[strings.TrimSpace(p)] = true
+		}
+	}
+	m, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.For("macos") {
+		if a.Install == nil {
+			continue
+		}
+		if !noGuia[a.Name] {
+			t.Errorf("%s não está na tabela de docs/macos.md", a.Name)
+		}
+		delete(noGuia, a.Name)
+	}
+	for p := range noGuia {
+		t.Errorf("%q está na tabela de docs/macos.md e não tem regra", p)
 	}
 }

@@ -125,7 +125,7 @@ func (c *Client) Latest(ctx context.Context, s Source) (string, error) {
 		}
 		// Alguns casks guardam "versão,build": vale a versão.
 		ver, _, _ := strings.Cut(v.Version, ",")
-		versions = []string{ver}
+		versions = []string{s.cut(ver)}
 	case SourceEvergreen:
 		var raw json.RawMessage
 		if err := c.getJSON(ctx, fmt.Sprintf("%s/app/%s", c.EvergreenURL, url.PathEscape(s.ID)), &raw); err != nil {

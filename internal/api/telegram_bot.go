@@ -21,6 +21,7 @@ import (
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/totp"
+	"github.com/tasantiago/patchd/internal/tpinstall"
 )
 
 // O robô de aprovação do Telegram (docs/telegram.md). Só saída: o servidor pergunta ao
@@ -933,7 +934,7 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		a.auditTelegram(ctx, l.Username, l.Source, "patch.aprovar", act.A, "correção "+act.B+" · "+tgViaTelegram)
 		return "Aprovado por " + l.Username + "."
 	case tgThirdParty:
-		if a.installRule(act.A) == nil {
+		if !a.canApproveTP(act.A) {
 			return "Não aprovado: o programa não tem mais regra de instalação."
 		}
 		problem, err := a.approveTPVersion(ctx, act.A, act.B, l.Username, tgViaTelegram)
@@ -943,6 +944,8 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 			return "Erro ao aprovar; nada mudou. Tente no painel."
 		case problem == "nao-guardado":
 			return "Não aprovado: esta versão não tem mais instalador guardado."
+		case problem == "mudou":
+			return "Não aprovado: o fabricante já publicou outra versão para o Mac."
 		case problem == "ja-aprovado":
 			return "Já estava aprovada; a aprovação original foi mantida."
 		}
@@ -1106,6 +1109,16 @@ func (a *api) tgThirdPartyWaiting(ctx context.Context) ([]tgThirdPartyWait, erro
 			name = r.Name
 		}
 		out = append(out, tgThirdPartyWait{App: id, Name: name, Version: in.Newest})
+	}
+	// Nos Macs, só o programa que a TI já aprovou uma vez: o que ninguém gerencia não vira aviso.
+	macs, err := a.macPrograms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range macs {
+		if p.Own && p.Waiting() {
+			out = append(out, tgThirdPartyWait{App: tpinstall.MacApproval(p.ID), Name: p.Name + " (Macs)", Version: p.Reference})
+		}
 	}
 	slices.SortFunc(out, func(x, y tgThirdPartyWait) int { return cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
 	return out, nil

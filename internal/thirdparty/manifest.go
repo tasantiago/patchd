@@ -230,6 +230,25 @@ type Source struct {
 	// Filter (só evergreen): as linhas da resposta que contam, por campo e valor, sem
 	// diferença de maiúsculas ({"Architecture": "x64", "Channel": "Stable"}).
 	Filter map[string]string `json:"filter,omitempty"`
+	// Parts (só homebrew): quantas partes da versão o aplicativo mostra. O Homebrew guarda o
+	// Word como "16.118.26121439", e o Mac diz "16.118": comparados inteiros, o Word mais novo
+	// contaria como desatualizado para sempre. Zero: a versão inteira.
+	Parts int `json:"parts,omitempty"`
+}
+
+// cut deixa na versão do Homebrew só o que o aplicativo mostra: as primeiras Parts partes, sem o
+// que vier colado depois do número ("4.0.1-53be01da", do GitHub Desktop, é "4.0.1").
+func (s Source) cut(ver string) string {
+	if s.Parts == 0 {
+		return ver
+	}
+	parts := strings.Split(ver, ".")
+	parts = parts[:min(s.Parts, len(parts))]
+	last := parts[len(parts)-1]
+	if i := strings.IndexFunc(last, func(r rune) bool { return r < '0' || r > '9' }); i > 0 {
+		parts[len(parts)-1] = last[:i]
+	}
+	return strings.Join(parts, ".")
 }
 
 func (s Source) String() string {
@@ -265,6 +284,9 @@ func (s *Source) validate() error {
 		}
 	default:
 		return fmt.Errorf("fonte %q desconhecida (use chrome, firefox, winget, homebrew, evergreen, chocolatey, upload ou manual)", s.Type)
+	}
+	if s.Parts != 0 && (s.Type != SourceHomebrew || s.Parts < 1 || s.Parts > 4) {
+		return fmt.Errorf("parts só vale para a fonte homebrew, de 1 a 4")
 	}
 	if len(s.Filter) > 0 && s.Type != SourceEvergreen {
 		return fmt.Errorf("filter só vale para a fonte evergreen")
@@ -542,8 +564,10 @@ func (a App) MatchesName(name string) bool { return a.match != nil && a.match.Ma
 // MatchesSoftware diz se a regra reconhece a entrada: o nome e o fabricante (Matches), a
 // versão (version_match) e a arquitetura (arch). Sem a arquitetura no inventário (agente
 // anterior), a regra com arch não reconhece: a entrada fica para a regra geral do programa.
+// No Mac, vale também o nome do arquivo: o "zoom.us.app" chega dos agentes anteriores como
+// "zoom", e o nome mostrado pode mudar com o idioma.
 func (a App) MatchesSoftware(s protocol.Software) bool {
-	if !a.Matches(s.Name, s.Publisher) {
+	if !a.Matches(s.Name, s.Publisher) && (a.OS != "macos" || s.MacBundle() == "" || !a.Matches(s.MacBundle(), s.Publisher)) {
 		return false
 	}
 	if a.versionMatch != nil && !a.versionMatch.MatchString(s.Version) {

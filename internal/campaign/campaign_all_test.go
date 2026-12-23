@@ -1,6 +1,7 @@
 package campaign_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"strings"
@@ -150,7 +151,7 @@ func TestTodosOsProgramasMaquinaForaContaUmaVez(t *testing.T) {
 	cat := &semWindows{catalogoFalso{aprovados: []campaign.AppVersion{{App: "7zip", Version: "26.04"}, {App: "chrome", Version: "142.0"}}}}
 	a.e.ThirdParty = cat
 	id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(1), TTL: time.Hour, CreatedBy: "t"})
-	if c := a.passo(id, 0); len(c.Notes) != 1 || c.Notes[0] != "etapa 1: 0 job(s); fora: 2 sem inventário do Windows" {
+	if c := a.passo(id, 0); len(c.Notes) != 1 || c.Notes[0] != "etapa 1: 0 job(s); fora: 2 "+campaign.SkipNoInventory {
 		t.Fatalf("%q", c.Notes)
 	}
 }
@@ -158,5 +159,77 @@ func TestTodosOsProgramasMaquinaForaContaUmaVez(t *testing.T) {
 type semWindows struct{ catalogoFalso }
 
 func (semWindows) Job(context.Context, string, string, string) (*jobs.ThirdPartyParams, string, error) {
-	return nil, "sem inventário do Windows", nil
+	return nil, campaign.SkipNoInventory, nil
+}
+
+// O programa aprovado só para os Macs leva o sistema no nome, e o job não: a nova tentativa do adiado acha o programa mesmo assim.
+func TestTodosOsProgramasNovaTentativaDosMacs(t *testing.T) {
+	a := novoAmbiente(t)
+	cat := &soMacs{catalogoFalso{aprovados: []campaign.AppVersion{{App: "7zip", Version: "26.04"}, {App: "chrome/macos", Version: "159.0"}}}}
+	a.e.ThirdParty = cat
+	id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(0), TTL: 24 * time.Hour, CreatedBy: "t"})
+	a.passo(id, 0)
+	l, _ := a.st.CampaignJobs(context.Background(), id, 0)
+	if len(l) != 1 || l[0].Slot != "chrome" {
+		t.Fatalf("jobs: %+v", l)
+	}
+	if ok, _ := a.st.FinishJob(context.Background(), l[0].ID, jobs.StatePostponed, "programa aberto (Google Chrome)", a.agora); !ok {
+		t.Fatal("encerrar")
+	}
+	a.passo(id, campaign.RetryAfter+time.Minute)
+	if l, _ = a.st.CampaignJobs(context.Background(), id, 0); len(l) != 2 || l[1].Slot != "chrome" || l[1].State != jobs.StatePending {
+		t.Fatalf("nova tentativa: %+v", l)
+	}
+}
+
+// Aprovado para o parque e também só para os Macs: um pedido só, o do parque. Se o do parque não está pronto (falta o
+// instalador do Windows), os Macs não esperam por ele. Programa só do Windows, num Mac, não vira motivo na nota.
+func TestTodosOsProgramasDuasAprovacoes(t *testing.T) {
+	for _, c := range []struct {
+		nome, naoPronto, skip string
+		pedidos, nota         string
+	}{
+		{"as duas prontas", "", "", "chrome", ""},
+		{"falta o instalador do Windows", "chrome", "", "chrome/macos", "chrome 158.9 não pronto"},
+		{"nada a atualizar", "", campaign.SkipNoMacRule, "", "nenhum programa aprovado para atualizar"},
+	} {
+		a := novoAmbiente(t)
+		cat := &doisPedidos{skip: c.skip, catalogoFalso: catalogoFalso{pronto: map[string]string{c.naoPronto: "nenhum instalador guardado"},
+			aprovados: []campaign.AppVersion{{App: "7zip", Version: "26.04"}, {App: "chrome", Version: "158.9"}, {App: "chrome/macos", Version: "159.0"}}}}
+		a.e.ThirdParty = cat
+		id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(0), TTL: 24 * time.Hour, CreatedBy: "t"})
+		notas := strings.Join(a.passo(id, 0).Notes, " ")
+		if got := strings.Join(cat.pedidos, " "); got != c.pedidos {
+			t.Errorf("%s: pedidos %q, e devia ser %q", c.nome, got, c.pedidos)
+		}
+		if !strings.Contains(notas, c.nota) || strings.Contains(notas, "Installomator") {
+			t.Errorf("%s: nota %q", c.nome, notas)
+		}
+	}
+}
+
+// doisPedidos: a máquina só tem o Chrome; anota sob qual aprovação ele foi pedido.
+type doisPedidos struct {
+	catalogoFalso
+	skip    string
+	pedidos []string
+}
+
+func (c *doisPedidos) Job(ctx context.Context, id, app, version string) (*jobs.ThirdPartyParams, string, error) {
+	base, _ := strings.CutSuffix(app, "/macos")
+	if c.skip != "" || base != "chrome" {
+		return nil, cmp.Or(c.skip, campaign.SkipNoProgram), nil
+	}
+	c.pedidos = append(c.pedidos, app)
+	return c.planejadorFalso.Job(ctx, id, base, version)
+}
+
+type soMacs struct{ catalogoFalso }
+
+func (c *soMacs) Job(ctx context.Context, id, app, version string) (*jobs.ThirdPartyParams, string, error) {
+	base, mac := strings.CutSuffix(app, "/macos")
+	if !mac {
+		return nil, "sem o programa", nil
+	}
+	return c.planejadorFalso.Job(ctx, id, base, version)
 }

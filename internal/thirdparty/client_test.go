@@ -41,6 +41,10 @@ func TestLatest(t *testing.T) {
 			w.Write([]byte(`[{"name": "8.9.8", "type": "dir"}, {"name": "8.9.8.1", "type": "dir"}]`))
 		case "/api/cask/visual-studio-code.json":
 			w.Write([]byte(`{"token": "visual-studio-code", "version": "1.140.0,abc123"}`))
+		case "/api/cask/microsoft-word.json":
+			w.Write([]byte(`{"token": "microsoft-word", "version": "16.118.26121439"}`))
+		case "/api/cask/github.json":
+			w.Write([]byte(`{"token": "github", "version": "4.0.1-53be01da"}`))
 		case "/package/notepadplusplus.install":
 			w.Write(chocoPkg(t, "notepadplusplus.install", "8.9.8.20261101"))
 		case "/repos/microsoft/winget-pkgs/contents/manifests/v/Vazio/Pacote":
@@ -66,6 +70,10 @@ func TestLatest(t *testing.T) {
 		{Source{Type: SourceWinget, ID: "Mozilla.Firefox"}, "157.0.1"},
 		{Source{Type: SourceWinget, ID: "Notepad++.Notepad++"}, "8.9.8.1"},
 		{Source{Type: SourceHomebrew, ID: "visual-studio-code"}, "1.140.0"},
+		{Source{Type: SourceHomebrew, ID: "microsoft-word"}, "16.118.26121439"},
+		{Source{Type: SourceHomebrew, ID: "microsoft-word", Parts: 2}, "16.118"}, // o que o aplicativo mostra no Mac
+		{Source{Type: SourceHomebrew, ID: "visual-studio-code", Parts: 4}, "1.140.0"},
+		{Source{Type: SourceHomebrew, ID: "github", Parts: 3}, "4.0.1"},          // sem o que vem colado no número
 		{Source{Type: SourceChocolatey, ID: "notepadplusplus.install"}, "8.9.8"}, // sem a data da correção do pacote
 	} {
 		if got, err := c.Latest(ctx, tc.src); err != nil || got != tc.want {

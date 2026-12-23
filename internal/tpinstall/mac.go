@@ -8,6 +8,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/version"
 )
@@ -16,6 +17,38 @@ import (
 // rótulo), o servidor guarda o script (internal/installomator) e o job thirdparty leva o
 // script e o rótulo. O Installomator instala a versão mais nova do fabricante; o job leva a
 // versão aprovada como a mínima que o servidor confere no inventário de depois.
+
+// macSuffix marca a aprovação que vale só para os Macs, como em thirdparty.App.Key. O fabricante não usa o mesmo número nos dois
+// sistemas: gravada como a do Windows, a versão do Mac tiraria os Windows das campanhas, ou aprovaria neles um instalador que
+// ninguém olhou.
+const macSuffix = "/macos"
+
+// MacApproval: sob que programa se grava a aprovação só dos Macs.
+func MacApproval(app string) string { return app + macSuffix }
+
+// MacOnly: "google-chrome/macos" → "google-chrome", true.
+func MacOnly(app string) (string, bool) { return strings.CutSuffix(app, macSuffix) }
+
+// MacTargets: a versão a alcançar em cada programa dos Macs. É a aprovada mais nova, só para os Macs ou para o programa todo (a do
+// Windows vale para os dois), e nunca passa da que o fabricante publicou para o Mac: com um número maior só no Windows, o Mac que
+// acabou de receber a mais nova contaria como falha.
+func MacTargets(approvals []store.ThirdPartyApproval, refs []thirdparty.Ref) map[string]string {
+	out := map[string]string{}
+	for _, a := range approvals {
+		app, _ := MacOnly(a.AppID)
+		// thirdparty.CompareVersions: uma ordem (a primeira versão ilegível não fica presa).
+		if cur, ok := out[app]; !ok || thirdparty.CompareVersions(a.Version, cur) > 0 {
+			out[app] = a.Version
+		}
+	}
+	for _, r := range refs {
+		v, ok := thirdparty.Normalize(out[r.App])
+		if ref, readable := thirdparty.Normalize(r.Version); r.OS == "macos" && ok && readable && version.CompareDigits(v, ref) > 0 {
+			out[r.App] = r.Version
+		}
+	}
+	return out
+}
 
 // MacScript: o Installomator do cache do servidor, já conferido.
 type MacScript struct {
@@ -26,7 +59,38 @@ type MacScript struct {
 // PlanMac decide os programas com install.installomator encontrados no inventário de um Mac.
 // target devolve a versão a alcançar de cada programa (a aprovada); vazia: nenhuma.
 func PlanMac(sw []protocol.Software, m thirdparty.Manifest, target func(app string) string) []Decision {
-	groups := groupFor("macos", sw, m)
+	return decideMacs(groupFor("macos", sw, m), target)
+}
+
+// PlanMacItems decide pelos programas que a avaliação do parque já reconheceu, sem comparar nomes de novo: o item não traz o nome do
+// arquivo, e é por ele que alguns se reconhecem (thirdparty.App.MatchesSoftware).
+func PlanMacItems(items []protocol.ThirdPartyItem, m thirdparty.Manifest, target func(app string) string) []Decision {
+	rules := m.For("macos")
+	by := map[string]*Decision{}
+	var groups []*Decision
+	for _, it := range items {
+		i := slices.IndexFunc(rules, func(a thirdparty.App) bool { return a.ID == it.AppID && a.Install != nil })
+		if i < 0 {
+			continue
+		}
+		d := by[it.AppID]
+		if d == nil {
+			d = &Decision{App: rules[i]}
+			by[it.AppID] = d
+			groups = append(groups, d)
+		}
+		e := Entry{Software: protocol.Software{Name: it.Name, Version: it.Installed, Scope: it.Scope}, Kind: KindApp}
+		e.Installed, _ = d.App.InstalledVersion(it.Name, it.Installed)
+		if it.Scope == "user" {
+			d.User = append(d.User, e)
+		} else {
+			d.Entries = append(d.Entries, e)
+		}
+	}
+	return decideMacs(groups, target)
+}
+
+func decideMacs(groups []*Decision, target func(app string) string) []Decision {
 	out := make([]Decision, 0, len(groups))
 	for _, d := range groups {
 		decideMac(d, target(d.App.ID))
@@ -64,7 +128,7 @@ func decideMac(d *Decision, target string) {
 	t, ok := thirdparty.Normalize(target)
 	if !ok {
 		d.State = StateNoPackage
-		d.Reason = "nenhuma versão aprovada: aprove na página do programa (o Installomator instala a mais nova do fabricante)"
+		d.Reason = "nenhuma versão aprovada: aprove em Computadores › Macs › Programas (o Installomator instala a mais nova do fabricante)"
 		return
 	}
 	d.Target = target
