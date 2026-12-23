@@ -54,7 +54,7 @@ func (a *api) giveTempAdmin(ctx context.Context, t store.TempAdmin) (refusal str
 		return "o servidor está sem a chave de jobs", nil
 	}
 	if !protocol.ValidTempAdmin(t.Account) {
-		return "a conta precisa ser a de uma pessoa, com o domínio (DOMINIO\\usuario)", nil
+		return "a conta precisa ser a de uma pessoa (no Windows, DOMINIO\\usuario)", nil
 	}
 	if !slices.ContainsFunc(tempAdminTimes, func(x struct {
 		Minutes int
@@ -72,7 +72,7 @@ func (a *api) giveTempAdmin(ctx context.Context, t store.TempAdmin) (refusal str
 		return "", err
 	}
 	if !slices.Contains(caps, protocol.CapabilityTempAdmin) {
-		return "este computador não aceita: agente anterior, outro sistema, ou controlador de domínio", nil
+		return "este computador não aceita: agente anterior, Linux, ou controlador de domínio", nil
 	}
 	if err := a.settleTempAdmins(ctx, t.MachineID); err != nil {
 		return "", err
@@ -400,7 +400,7 @@ func (a *api) tempAdminGiveAction(w http.ResponseWriter, r *http.Request, s pane
 		a.logger.Warn("administrador por tempo limitado: dado", "machine_id", id, "conta", t.Account, "minutos", minutes, "username", s.Username, "request_id", RequestID(ctx))
 		a.audit(r, s, "admin_tempo.dar", id, fmt.Sprintf("%s por %s; motivo: %s", t.Account, tempAdminSpan(minutes), t.Reason))
 		if ticket > 0 {
-			text := fmt.Sprintf("Em um minuto, e por %s, você será administrador deste computador. Quando o Windows pedir a senha de um administrador, digite o seu próprio usuário (%s) e a sua senha. Não precisa sair da conta. Depois do prazo, volta ao normal sozinho.", tempAdminSpan(minutes), t.Account)
+			text := fmt.Sprintf("Em um minuto, e por %s, você será administrador deste computador. Quando o computador pedir a senha de um administrador, digite o seu próprio usuário (%s) e a sua senha. Não precisa sair da conta. Depois do prazo, volta ao normal sozinho.", tempAdminSpan(minutes), t.Account)
 			if _, why, err := a.helpAct(ctx, ticket, helpdesk.Reply, s.Username, text); err != nil || why != "" {
 				a.logger.Warn("administrador por tempo limitado: a pessoa não foi avisada no pedido", "pedido", ticket, "motivo", why, "error", err)
 			}
@@ -450,7 +450,7 @@ func init() {
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi feito: {{.Error}}.</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Quem</th><th>Situação</th><th>Até</th><th>Dado por</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Account}}</td><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.Until}}{{if .CanStop}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-tempo/{{.ID}}/tirar">{{if $.Ticket}}<input type="hidden" name="pedido" value="{{$.Ticket}}">{{end}}<button class="sec" type="submit">Tirar agora</button></form>{{end}}</td><td class="col-texto">{{.By}}, {{.When}}<br><small class="muted">{{if .Ticket}}<a href="{{.Ticket}}">{{.Reason}}</a>{{else}}{{.Reason}}{{end}}</small></td></tr>{{end}}</tbody></table></div>{{end}}
 {{if and .Admin .Can}}{{if or .Account .People}}{{if not (and .Account .Rows)}}<form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/admin-tempo">
-{{if .Account}}<input type="hidden" name="pedido" value="{{.Ticket}}"><p>Deixa <b>{{.Person}}</b> instalar o que precisa neste computador, sem ninguém ir até lá. A pessoa é avisada aqui no pedido: quando o Windows pedir a senha de administrador, ela usa a dela.</p>
+{{if .Account}}<input type="hidden" name="pedido" value="{{.Ticket}}"><p>Deixa <b>{{.Person}}</b> instalar o que precisa neste computador, sem ninguém ir até lá. A pessoa é avisada aqui no pedido: quando o computador pedir a senha de um administrador, ela usa a dela.</p>
 {{else}}<div class="campo"><label for="at-conta">Quem</label><select id="at-conta" name="conta">{{range .People}}<option>{{.}}</option>{{end}}</select></div>{{end}}
 <div class="campo"><label for="at-motivo">Motivo</label><input id="at-motivo" name="motivo" value="{{.Reason}}" required minlength="5" maxlength="300" placeholder="o chamado, o que vai instalar"></div>
 <div class="campo"><label for="at-tempo">Por quanto tempo</label><select id="at-tempo" name="minutos">{{range .Times}}<option value="{{.Minutes}}"{{if eq .Minutes 60}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>

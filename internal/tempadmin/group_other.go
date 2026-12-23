@@ -1,6 +1,6 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package tempadmin
 
-// New: nil, porque só o Windows tem este grupo.
+// New: nil, porque no Linux o administrador é outra coisa (o sudo).
 func New(string, func(string, ...any)) *Keeper { return nil }

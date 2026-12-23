@@ -134,44 +134,62 @@ func TestBloquearATelaDoMac(t *testing.T) {
 
 func TestDestravarAMesaDoMac(t *testing.T) {
 	rapido(t)
-	pid := map[string]string{"Dock": "10", "Finder": "11", "ControlCenter": "13"} // o SystemUIServer não está de pé
-	volta, morre := true, true
-	r := &responde{f: func(l string) (string, error) {
-		switch {
-		case l == "/usr/bin/id -u ana.souza":
-			return "501", nil
-		case strings.HasPrefix(l, "/usr/bin/pgrep -x "):
-			if p := pid[strings.TrimPrefix(l, "/usr/bin/pgrep -x ")]; p != "" {
-				return p + "\n", nil
-			}
-			return "", errors.New("exit status 1")
-		case strings.HasPrefix(l, "/usr/bin/killall -u ana.souza "):
-			p := strings.TrimPrefix(l, "/usr/bin/killall -u ana.souza ")
-			if morre {
-				if pid[p] += "0"; !volta {
-					pid[p] = ""
+	const certo = "Finder, Dock e barra de menus reiniciados na sessão de ana.souza"
+	for nome, c := range map[string]struct {
+		antes        map[string]string // o SystemUIServer nunca está de pé
+		morre, volta bool              // com o killall
+		forca        bool              // o launchctl resolve
+		erro         string
+		usou         []string // o que passou pelo launchctl
+	}{
+		"volta sozinho":            {map[string]string{"Dock": "10", "Finder": "11", "ControlCenter": "13"}, true, true, false, "", nil},
+		"não sai com educação":     {map[string]string{"Dock": "10", "Finder": "11"}, false, true, true, "", []string{"Dock.agent", "Finder"}},
+		"sai e não volta":          {map[string]string{"Dock": "10", "Finder": "11"}, true, false, true, "", []string{"Dock.agent", "Finder"}},
+		"o Finder nem estava lá":   {map[string]string{"Dock": "10"}, true, true, true, "", []string{"Finder"}},
+		"nem à força":              {map[string]string{"Dock": "10", "Finder": "11"}, false, true, false, `o Dock não reiniciou (antes "10", agora "10")`, []string{"Dock.agent"}},
+		"nem à força, e não volta": {map[string]string{"Dock": "10", "Finder": "11"}, true, false, false, `o Dock não reiniciou (antes "10", agora "")`, []string{"Dock.agent"}},
+	} {
+		pid := c.antes
+		var usou []string
+		r := &responde{f: func(l string) (string, error) {
+			switch {
+			case l == "/usr/bin/id -u ana.souza":
+				return "501", nil
+			case strings.HasPrefix(l, "/usr/bin/pgrep -x "):
+				if p := pid[strings.TrimPrefix(l, "/usr/bin/pgrep -x ")]; p != "" {
+					return p + "\n", nil
 				}
+				return "", errors.New("exit status 1")
+			case strings.HasPrefix(l, "/usr/bin/killall -u ana.souza "):
+				p := strings.TrimPrefix(l, "/usr/bin/killall -u ana.souza ")
+				if pid[p] == "" {
+					t.Errorf("%s: encerrou o que não estava de pé: %s", nome, p)
+				}
+				if c.morre {
+					if pid[p] += "0"; !c.volta {
+						pid[p] = ""
+					}
+				}
+				return "", nil
+			case strings.HasPrefix(l, "/bin/launchctl kickstart -k gui/501/com.apple."):
+				s := strings.TrimPrefix(l, "/bin/launchctl kickstart -k gui/501/com.apple.")
+				usou = append(usou, s)
+				if !c.forca {
+					return "", errors.New("Operation not permitted")
+				}
+				pid[strings.TrimSuffix(s, ".agent")] = "99"
+				return "", nil
 			}
-			return "", nil
+			return "", errors.New("comando que não conheço: " + l)
+		}}
+		d, err := corrige(t, macCom("ana.souza"), r, jobs.QuickFixMacDesk)
+		if (err == nil) != (c.erro == "") || err == nil && d != certo || err != nil && (!strings.Contains(err.Error(), c.erro) || !strings.Contains(err.Error(), "not permitted")) || !slices.Equal(usou, c.usou) {
+			t.Errorf("%s: %q %v; pela força: %q", nome, d, err, usou)
 		}
-		return "", errors.New("comando que não conheço: " + l)
-	}}
-	if d, err := corrige(t, macCom("ana.souza"), r, jobs.QuickFixMacDesk); err != nil || d != "Finder, Dock e barra de menus reiniciados na sessão de ana.souza" {
-		t.Errorf("%q %v", d, err)
 	}
-	if slices.Contains(r.fez, "/usr/bin/killall -u ana.souza SystemUIServer") || !slices.Contains(r.fez, "/usr/bin/killall -u ana.souza ControlCenter") {
-		t.Errorf("comandos: %q", r.fez)
-	}
-	morre = false
-	if _, err := corrige(t, macCom("ana.souza"), r, jobs.QuickFixMacDesk); err == nil || !strings.Contains(err.Error(), "não reiniciou") {
-		t.Errorf("o Finder é o mesmo de antes, e não disse: %v", err)
-	}
-	morre, volta = true, false
-	if _, err := corrige(t, macCom("ana.souza"), r, jobs.QuickFixMacDesk); err == nil || !strings.Contains(err.Error(), "não reiniciou") {
-		t.Errorf("o Finder não voltou, e não disse: %v", err)
-	}
-	if d, err := corrige(t, macVazio, r, jobs.QuickFixMacDesk); !errors.Is(err, errNobody) || d != "" {
-		t.Errorf("ninguém: %q %v", d, err)
+	r := &responde{f: func(string) (string, error) { return "", errors.New("não devia pedir nada") }}
+	if d, err := corrige(t, macVazio, r, jobs.QuickFixMacDesk); !errors.Is(err, errNobody) || d != "" || len(r.fez) > 0 {
+		t.Errorf("ninguém: %q %v %q", d, err, r.fez)
 	}
 }
 

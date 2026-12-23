@@ -42,7 +42,10 @@ func TestRemoverDeVerdade(t *testing.T) {
 	}
 	ana := people[0]
 	r := &Remover{Run: run, Mac: mac, Root: "/", Tell: func(_ context.Context, _, text string) (string, error) { t.Log("aviso:", text); return "", nil },
-		Sleep: func(ctx context.Context, d time.Duration) bool { time.Sleep(min(d, 2*time.Second)); return ctx.Err() == nil }}
+		Sleep: func(ctx context.Context, d time.Duration) bool {
+			time.Sleep(min(d, 2*time.Second))
+			return ctx.Err() == nil
+		}}
 	software := func() []inventory.Software {
 		t.Helper()
 		rep, err := inventory.New(platform.ExecRunner{Timeout: 3 * time.Minute}).Software(ctx)

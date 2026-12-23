@@ -303,13 +303,16 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 		if v.Forbidden, err = a.machineForbidden(r.Context(), id); err != nil {
 			return err
 		}
-		if v.Admin && (inv.OS.Family == "windows" || inv.OS.Family == "linux") {
+		if v.Admin {
 			if v.Software.CanRemove, v.Software.RemoveNote, err = a.canRemove(r.Context(), id); err != nil {
 				return err
 			}
 			v.Software.RemoveHow = "em silêncio, pelo desinstalador do próprio programa"
-			if inv.OS.Family == "linux" {
+			switch inv.OS.Family {
+			case "linux":
 				v.Software.RemoveHow = "pelo apt ou pelo rpm, só se nenhum outro pacote sair junto"
+			case "darwin":
+				v.Software.RemoveHow = "aberto, ele fecha com aviso; com algo por salvar, nada sai. Os arquivos da pessoa ficam"
 			}
 		}
 	}

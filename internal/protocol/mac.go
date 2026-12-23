@@ -143,7 +143,7 @@ func MacApp(path string) bool {
 		return false
 	}
 	for i, p := range parts {
-		if strings.Trim(p, ". ") == "" || p[0] == '.' || strings.HasSuffix(p, ".app") != (i == len(parts)-1) {
+		if p == "" || p[0] == '.' || strings.HasSuffix(p, ".app") != (i == len(parts)-1) {
 			return false
 		}
 	}

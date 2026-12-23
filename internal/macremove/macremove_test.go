@@ -39,6 +39,7 @@ type mac struct {
 	contas   map[string]string // conta → número
 	quebrado string            // o comando que falha
 	antes    func(cmd string)  // roda antes de cada comando
+	esperou  time.Duration
 }
 
 func novo(t *testing.T) *mac {
@@ -194,6 +195,7 @@ func (m *mac) remover() *Remover {
 		m.feito = append(m.feito, "avisa: "+text)
 		return "", nil
 	}, Sleep: func(ctx context.Context, d time.Duration) bool {
+		m.esperou += d
 		if d >= time.Minute {
 			m.feito = append(m.feito, "espera "+d.String())
 		}
@@ -217,6 +219,8 @@ func TestRemover(t *testing.T) {
 	servico("LaunchDaemons/com.exemplo.acesso.ajudante.plist", map[string]any{"Label": "com.exemplo.acesso.ajudante", "ProgramArguments": []string{"/Library/PrivilegedHelperTools/com.exemplo.acesso.ajudante"},
 		"AssociatedBundleIdentifiers": []string{"com.exemplo.acesso"}})
 	m.grava("/Library/PrivilegedHelperTools/com.exemplo.acesso.ajudante", "x")
+	servico("LaunchAgents/com.exemplo.acesso.esperto.plist", map[string]any{"Label": "com.exemplo.acesso.esperto", "Program": "/Library/PrivilegedHelperTools/../fica", "AssociatedBundleIdentifiers": "com.exemplo.acesso"})
+	m.grava("/Library/fica", "x")
 	ficam := map[string]map[string]any{
 		"LaunchDaemons/dois.plist":     {"Label": "dois", "ProgramArguments": []string{"/Library/PrivilegedHelperTools/dois"}, "AssociatedBundleIdentifiers": []string{"com.exemplo.acesso", "com.exemplo.outro"}},
 		"LaunchDaemons/outro.plist":    {"Label": "outro", "ProgramArguments": []string{"/Applications/Acesso Remoto.app.app/Contents/MacOS/principal"}},
@@ -246,12 +250,12 @@ func TestRemover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const quer = "Acesso Remoto 7.1 removido; estava aberto e fechou, com aviso; serviços dele apagados: 3; o instalador com.exemplo.suite.pkg pôs mais coisas no Mac, que ficaram (/Library/Fontes/exemplo.ttf)"
+	const quer = "Acesso Remoto 7.1 removido; estava aberto e fechou, com aviso; serviços dele apagados: 4; o instalador com.exemplo.suite.pkg pôs mais coisas no Mac, que ficaram (/Library/Fontes/exemplo.ttf)"
 	if got != quer {
 		t.Errorf("resposta:\n%s\nquero:\n%s", got, quer)
 	}
 	for _, p := range []string{app, "/Applications/" + leaving + "77", "/Applications/" + leaving + "12", "/Library/LaunchDaemons/com.exemplo.acesso.servico.plist",
-		"/Library/LaunchDaemons/com.exemplo.acesso.ajudante.plist", "/Library/LaunchAgents/com.exemplo.acesso.janela.plist", "/Library/PrivilegedHelperTools/com.exemplo.acesso.ajudante"} {
+		"/Library/LaunchDaemons/com.exemplo.acesso.ajudante.plist", "/Library/LaunchAgents/com.exemplo.acesso.janela.plist", "/Library/LaunchAgents/com.exemplo.acesso.esperto.plist", "/Library/PrivilegedHelperTools/com.exemplo.acesso.ajudante"} {
 		if m.tem(p) {
 			t.Errorf("ficou: %s", p)
 		}
@@ -261,7 +265,7 @@ func TestRemover(t *testing.T) {
 			t.Errorf("apagou o que não é dele: %s", p)
 		}
 	}
-	for _, p := range []string{"/Applications/Acesso Remoto.app.app/Contents/Info.plist", "/Library/PrivilegedHelperTools/dois", "/Library/LaunchDaemons/quebrado.plist", "/Applications/" + leaving + "12b/fica", "/Library/Fontes/exemplo.ttf"} {
+	for _, p := range []string{"/Applications/Acesso Remoto.app.app/Contents/Info.plist", "/Library/PrivilegedHelperTools/dois", "/Library/LaunchDaemons/quebrado.plist", "/Applications/" + leaving + "12b/fica", "/Library/Fontes/exemplo.ttf", "/Library/fica"} {
 		if !m.tem(p) {
 			t.Errorf("apagou o que não é dele: %s", p)
 		}
@@ -278,6 +282,7 @@ pede para fechar em 501
 launchctl bootout system/com.exemplo.acesso.ajudante
 launchctl bootout system/com.exemplo.acesso.servico
 launchctl bootout system/com.exemplo.acesso.dentro
+launchctl bootout gui/501/com.exemplo.acesso.esperto
 launchctl bootout gui/501/com.exemplo.acesso.janela
 kill -TERM 41 42
 kill -KILL 42
@@ -384,6 +389,7 @@ func TestAindaAberto(t *testing.T) {
 		r := m.remover()
 		if c.desiste {
 			r.Sleep = func(context.Context, time.Duration) bool { cancel(); return false }
+			m.quebrado = "CLOSE = true" // depois disso, nem pede para fechar
 		}
 		_, err := r.Remove(ctx, 5, pedido(app, "2.0"))
 		cancel()
@@ -392,6 +398,9 @@ func TestAindaAberto(t *testing.T) {
 		}
 		if m.arvore() != antes || len(m.procs) != 1 || slices.ContainsFunc(m.feito, func(f string) bool { return strings.HasPrefix(f, "launchctl") || strings.HasPrefix(f, "kill") }) {
 			t.Errorf("%s: não removeu, mas mexeu: %q", nome, m.feito)
+		}
+		if m.esperou > notice+closing+poll {
+			t.Errorf("%s: esperou %s", nome, m.esperou)
 		}
 	}
 }

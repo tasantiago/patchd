@@ -102,7 +102,14 @@ func (f *Fixer) pid(ctx context.Context, process string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// desk reinicia o Finder, o Dock e a barra de menus de quem está usando, e confere que voltaram.
+// deskParts: o que forma a mesa de trabalho, e o serviço de cada um na sessão. must: sempre está de pé.
+var deskParts = []struct {
+	process, service string
+	must             bool
+}{{"Dock", "com.apple.Dock.agent", true}, {"Finder", "com.apple.Finder", true}, {"SystemUIServer", "com.apple.systemuiserver.agent", false}, {"ControlCenter", "com.apple.controlcenter", false}}
+
+// desk reinicia o Finder, o Dock e a barra de menus de quem está usando, e confere que voltaram. Nenhum deles guarda trabalho
+// de ninguém: o que não sai com educação, ou não volta sozinho, o launchd recomeça à força.
 func (m macSystem) desk(ctx context.Context, f *Fixer) (string, error) {
 	s, ok, err := m.front(ctx, f)
 	if err != nil {
@@ -111,26 +118,27 @@ func (m macSystem) desk(ctx context.Context, f *Fixer) (string, error) {
 	if !ok {
 		return "", errNobody
 	}
-	procs := []string{"Dock", "Finder", "SystemUIServer", "ControlCenter"}
 	before := map[string]string{}
-	for _, p := range procs {
-		if before[p] = f.pid(ctx, p); before[p] == "" {
+	for _, p := range deskParts {
+		if before[p.process] = f.pid(ctx, p.process); before[p.process] == "" {
 			continue
 		}
-		if _, err := f.Run.Run(ctx, "/usr/bin/killall", "-u", s.Account, p); err != nil && !strings.Contains(err.Error(), "No matching processes") {
-			return "", fmt.Errorf("reiniciar o %s: %w", p, err)
+		if _, err := f.Run.Run(ctx, "/usr/bin/killall", "-u", s.Account, p.process); err != nil && !strings.Contains(err.Error(), "No matching processes") {
+			return "", fmt.Errorf("reiniciar o %s: %w", p.process, err)
 		}
 	}
-	back := waitFor(ctx, func() bool {
-		for _, p := range procs[:2] { // os que sempre estão de pé
-			if now := f.pid(ctx, p); now == "" || now == before[p] {
-				return false
-			}
+	for _, p := range deskParts {
+		if !p.must {
+			continue
 		}
-		return true
-	})
-	if !back {
-		return "", errors.New("o Finder ou o Dock não reiniciou: peça à pessoa para sair e entrar de novo")
+		back := func() bool { now := f.pid(ctx, p.process); return now != "" && now != before[p.process] }
+		if waitFor(ctx, back) {
+			continue
+		}
+		_, kick := f.Run.Run(ctx, "/bin/launchctl", "kickstart", "-k", "gui/"+s.UID+"/"+p.service)
+		if !waitFor(ctx, back) {
+			return "", errors.Join(fmt.Errorf("o %s não reiniciou (antes %q, agora %q): peça à pessoa para sair e entrar de novo", p.process, before[p.process], f.pid(ctx, p.process)), kick)
+		}
 	}
 	return "Finder, Dock e barra de menus reiniciados na sessão de " + s.Account, nil
 }
