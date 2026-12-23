@@ -137,7 +137,7 @@ func TestFechaComAvisoDeVerdade(t *testing.T) {
 		t.Errorf("a vigia ainda vê o programa que fechou: %t %v", open, err)
 	}
 	abre("1")
-	if _, instalou, err = pede(true); !errors.Is(err, jobs.ErrRetry) || !strings.Contains(err.Error(), "pode haver algo por salvar") || instalou != "" {
+	if _, instalou, err = pede(true); !errors.Is(err, jobs.ErrRetry) || !strings.Contains(err.Error(), "há algo por salvar") || instalou != "" {
 		t.Errorf("com algo por salvar: %v; na hora da troca: %q", err, instalou)
 	}
 	if open, err := Open(ctx, aberto.Names, nil); !open || err != nil {

@@ -135,7 +135,7 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		{"um ajudante que não sai não segura", macComGIMP{aberto: true, naSessao: true, ajudante: true}, true, "avisou pediu instalou abriu", 5*time.Minute + 10*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
 		{"já estava fechado", macComGIMP{}, true, "instalou", 0, "Installomator gimp: All done!", ""},
 		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", 0, "", "programa aberto (GIMP)"},
-		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
+		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min: há algo por salvar, ou uma pergunta dele na tela"},
 		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
 		{"o ps para de responder: sem saber, conta como aberto", macComGIMP{aberto: true, naSessao: true, semPs: time.Minute}, true, "avisou pediu abriu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
 		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", 0, "", "ver quem está usando o Mac"},

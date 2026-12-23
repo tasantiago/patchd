@@ -11,8 +11,8 @@ import (
 	"github.com/tasantiago/patchd/internal/macsession"
 )
 
-// Closer fecha o programa aberto na campanha que pede isso, com aviso (docs/macos.md). Nada fecha à força: quem tem algo por salvar
-// continua aberto, e o pedido é adiado. O que o agente fechou abre de novo depois: o OneDrive fechado de madrugada não sincronizaria
+// Closer fecha o programa aberto na campanha que pede isso, com aviso (docs/macos.md). Nada fecha à força: quem tem algo por salvar, ou uma
+// pergunta na tela, continua aberto, e o pedido é adiado. O que o agente fechou abre de novo depois: o OneDrive fechado de madrugada não sincronizaria
 // mais nada até alguém notar.
 type Closer struct {
 	Mac macsession.Mac
@@ -67,7 +67,7 @@ func (e *Executor) close(ctx context.Context, exe string, minutes int, run runne
 		return "", reopen, err
 	}
 	if len(still) > 0 {
-		return "", reopen, fmt.Errorf("continuou aberto depois do aviso de %d min, e pode haver algo por salvar", minutes)
+		return "", reopen, fmt.Errorf("continuou aberto depois do aviso de %d min: há algo por salvar, ou uma pergunta dele na tela", minutes)
 	}
 	// O processo e os ajudantes dele levam um instante para sair. O ajudante que fica não segura: quem decide é o Installomator.
 	inside := func(p string) bool { return strings.HasPrefix(p, app+"/") }
