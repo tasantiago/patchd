@@ -51,7 +51,7 @@ O diagnóstico também passou a contar **quantas vezes a rede caiu em 7 dias**, 
 
 ## Defeitos achados e corrigidos
 
-| O que acontecia | |
+| O que acontecia | Agora |
 |---|---|
 | **Todos os sistemas davam erro ao mesmo tempo, e ninguém era avisado.** Se o banco que serve a todos caía, o servidor desconfiava da própria rede | Quem responde com erro prova que a rede funciona: agora é queda |
 | A página Sistemas levava até 10 segundos para abrir quando um sistema não respondia, justo na queda | Abre na hora |
@@ -59,16 +59,18 @@ O diagnóstico também passou a contar **quantas vezes a rede caiu em 7 dias**, 
 | Teams, Zoom e outros programas instalados só para uma pessoa apareciam como removidos à noite, e o não autorizado virava aviso novo toda manhã | A comparação é por conta, e espera a pessoa voltar |
 | "Reparar o Windows Update" falhava com a pasta presa por outro programa | Insiste, e devolve tudo se não der |
 | Num Windows em português, o motivo de um site não abrir saía errado | Usa o número do erro, e não o texto |
+| Com o servidor sem responder, a conferência da rede levava 40 segundos e não dizia que o problema era ele | 8 segundos, e diz |
 | O diagnóstico do Linux mostrava uma tarefa do sistema gastando processador que não gastava | Corrigido |
 | O "Aviso da TI" informativo saía espremido em três colunas na Central | Corrigido |
 
-Os três primeiros só apareceram com o servidor, os agentes e as Centrais ligados de verdade.
+Os três primeiros, e o do servidor sem resposta, só apareceram com tudo ligado de verdade.
 
 ## Como foi testado
 
-- Mais de 170 testes novos, e o CI verde (Linux, Windows, macOS e PostgreSQL) antes de cada entrega entrar na `main`.
+- Mais de 180 testes novos, e o CI verde (Linux, Windows, macOS e PostgreSQL) antes de cada entrega entrar na `main`.
 - O agente e a Central de **Windows rodaram no Wine**, contra um servidor de verdade: os 17 problemas, os cliques e a manutenção
-  programada do começo ao fim.
+  programada do começo ao fim. As leituras novas também rodaram no Windows Server do CI, sem Wine.
+- A Central de Linux funcionou com o servidor desligado, congelado e com os pacotes perdidos, e voltou sozinha.
 - Varredura do painel e da Central: 4.420 pedidos, a maioria com valores estranhos, e nenhum erro 500.
 
 ## O que não foi testado de verdade
@@ -93,8 +95,10 @@ um pen drive; (6) desligue o Wi-Fi e abra a Central. Se algo sair errado, o text
 - Pessoas: o nome fica guardado 180 dias depois da última vez em que ela apareceu. O perfil de leitura não vê a página.
 - Manutenção: só o administrador marca. Vale para o que cai a partir de 10 minutos antes da hora.
 - Recursos de acessibilidade são ditos, e não desligados sozinhos: há quem precise deles.
-- As nove últimas entregas entraram numa PR só, com um commit para cada: o executor de macOS do GitHub levou mais de meia hora
-  por PR esta noite.
+- Para funcionar sem o servidor, a Central guarda um arquivo pequeno na pasta da pessoa, com o próprio nome, o endereço do ITSM,
+  o telefone e o nome dos sistemas. Nada da pessoa, dos pedidos nem dos avisos.
+- Nove entregas entraram numa PR só (#150), com um commit para cada: o executor de macOS do GitHub levou mais de meia hora por PR
+  esta noite.
 
 ## Ideias para depois
 
