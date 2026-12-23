@@ -406,7 +406,7 @@ func init() {
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Programa</th><th>Macs</th><th>Mais nova nos Macs</th><th></th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Name}}</td><td class="num">{{.Macs}}</td><td>{{with .Versions}}{{index . 0}}{{else}}—{{end}}</td><td><a class="btn" href="{{.Href}}" aria-label="incluir {{.Name}}">Incluir</a></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nada a incluir</strong>O patchd já acompanha todos os programas dos Macs que o Installomator sabe instalar.</p>{{end}}
-{{with .Unknown}}<details><summary>{{len .}} {{if eq (len .) 1}}programa que o Installomator não conhece{{else}}programas que o Installomator não conhece{{end}}</summary><p class="muted">Quem os atualiza é a App Store ou o próprio programa: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.</p></details>{{end}}</div>
+{{with .Unknown}}<details><summary>{{len .}} {{if eq (len .) 1}}programa{{else}}programas{{end}} que o Installomator não conhece</summary><p class="muted">Quem os atualiza é o macOS, a App Store ou o próprio programa: {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.</p></details>{{end}}</div>
 {{if .Included}}<div class="card" id="incluidos"><div class="card-cab"><h2>Incluídos pelo painel <span class="muted">({{len .Included}})</span></h2></div>
 <div class="tabela"><table><thead><tr><th>Programa</th><th>No Mac</th><th>Installomator</th><th>Homebrew</th><th>Incluído por</th><th></th></tr></thead><tbody>
 {{range .Included}}<tr><td><a href="{{.Href}}">{{.Name}}</a></td><td>{{.App}}</td><td><code>{{.Label}}</code></td><td><code>{{.Token}}</code></td><td class="muted">{{.Updated}}</td>
