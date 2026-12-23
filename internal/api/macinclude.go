@@ -40,6 +40,11 @@ func WithMacCask(find MacCaskFinder) Option {
 	return func(a *api) { a.macInclude.cask = find }
 }
 
+// macCaveats: o que a TI precisa saber antes de incluir, por rótulo do Installomator.
+var macCaveats = map[string]string{
+	"libreoffice": "O português do LibreOffice é um pacote à parte, que mora dentro do programa e sai a cada atualização: quem o usa abriria o LibreOffice em inglês, até alguém instalar o pacote de novo.",
+}
+
 type macIncluder struct {
 	cask   MacCaskFinder
 	mu     sync.Mutex
@@ -121,6 +126,9 @@ type macPick struct {
 	Parts               int
 	Trouble             string // por que ainda não dá para incluir
 }
+
+// Caveat: o que se sabe deste programa e pode fazer a TI desistir.
+func (p macPick) Caveat() string { return macCaveats[p.Label] }
 
 // Shown: as versões vistas, sem encher a tela.
 func (p macPick) Shown() string {
@@ -399,7 +407,7 @@ func init() {
 <dl class="dados"><dt>Nos Macs</dt><dd>{{.Macs}} {{if eq .Macs 1}}Mac tem{{else}}Macs têm{{end}} o programa{{with .Shown}}, na versão {{.}}{{end}}</dd>
 {{if .Found}}<dt>Versão mais nova</dt><dd>{{.Published}}{{if and .Parts (ne .Ref .Published)}} <span class="muted">· o Mac mostra só o começo dela: o patchd compara {{.Ref}}</span>{{end}}</dd>{{end}}
 {{if and .Found (not .Same)}}<dt>Confira</dt><dd>O Homebrew não diz que <code>{{.Token}}</code> instala o aplicativo {{.Name}}. Se for outro programa, troque o nome abaixo.</dd>{{end}}</dl>
-{{with .Trouble}}<p class="aviso atencao" role="alert">{{.}}</p>{{end}}
+{{with .Caveat}}<p class="aviso atencao">{{.}}</p>{{end}}{{with .Trouble}}<p class="aviso atencao" role="alert">{{.}}</p>{{end}}
 <form class="formulario" method="{{if .Trouble}}get{{else}}post{{end}}" action="/painel/macs/programas/incluir"><input type="hidden" name="programa" value="{{.Name}}">
 <div class="campo"><label for="mi-nome">Nome no painel e na Central</label><input id="mi-nome" name="nome" value="{{.Title}}" maxlength="80"></div>
 <div class="campo"><label for="mi-cask">Nome no Homebrew</label><input id="mi-cask" name="cask" value="{{.Token}}" maxlength="80" placeholder="visual-studio-code"><small class="muted">de onde vem a versão mais nova; é o fim do endereço em formulae.brew.sh/cask</small></div>

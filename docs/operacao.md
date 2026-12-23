@@ -2282,7 +2282,7 @@ Update 351 (64-bit)" e "Java 8 Update 401" são o mesmo programa, "Java 8".
 
 No macOS, o patchd instala e atualiza programas de terceiros pelo **Installomator**
 (<https://github.com/Installomator/Installomator>, licença Apache 2.0), o script que a comunidade
-de administradores de Mac mantém: um rótulo por programa (`googlechromepkg`, `firefoxpkg`,
+de administradores de Mac mantém: um rótulo por programa (`googlechromepkg`, `firefoxpkg_intl`,
 `visualstudiocode`), que baixa a versão mais nova **do próprio fabricante**, confere o **Team ID**
 da assinatura da Apple e instala.
 
