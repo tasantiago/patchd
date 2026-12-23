@@ -1,5 +1,7 @@
 # Apple Business no PatchD
 
+> Opcional. O agente cuida dos Macs sozinho, inclusive da atualização do macOS, sem conta na Apple nem MDM: veja [Macs sem o Apple Business](macos.md).
+
 A integração usa o servidor Go e o PostgreSQL já existentes. O PatchD consulta a API REST oficial e associa equipamentos a Blueprints autorizados; a comunicação MDM e a instalação das atualizações continuam sob responsabilidade do serviço Apple. Nenhum NanoMDM, MicroMDM, servidor ou contêiner adicional é necessário.
 
 O cadastro na organização e o gerenciamento pelo MDM são consultas distintas. Um Mac pode ter somente agente, somente Apple Business, os dois mecanismos ou apenas um cadastro na organização. Um serial ausente, genérico ou duplicado impede a associação automática. Nome e IP nunca são usados para fundir identidades.

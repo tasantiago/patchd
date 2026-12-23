@@ -44,6 +44,7 @@ type navCounts struct {
 	ThirdParty int
 	Help       int        // pedidos de ajuda que ninguém assumiu (helpdesk.go)
 	Down       systemsOut // sistemas da instituição fora do ar agora (systems.go)
+	Macs       int        // quantos Macs há: sem nenhum, a página deles não aparece no menu (macs.go)
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -146,6 +147,11 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	}
 	if _, unacked, err := a.store.PerfAlertCounts(ctx); err == nil {
 		n.Alerts = unacked
+	} else {
+		errs = append(errs, err)
+	}
+	if k, err := a.store.MacCount(ctx); err == nil {
+		n.Macs = k
 	} else {
 		errs = append(errs, err)
 	}
@@ -355,6 +361,7 @@ var navHome = map[string]struct {
 	"inventario":      {crumb{"Inventário", "/painel/inventario"}, []string{"Equipamentos"}},
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
+	"macs":            {crumb{"Macs", "/painel/macs"}, nil},
 	"pessoas":         {crumb{"Pessoas", "/painel/pessoas"}, []string{"Quem está ligando?"}},
 	"atendimento":     {crumb{"Pedidos de ajuda", "/painel/atendimento"}, nil},
 	"comunicacao":     {crumb{"Avisos e guias", "/painel/avisos"}, []string{"Avisos para quem usa os computadores"}},

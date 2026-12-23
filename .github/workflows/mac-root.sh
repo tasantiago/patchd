@@ -1,0 +1,9 @@
+#!/bin/bash
+# Os testes de verdade do que o agente só faz como root num Mac. Só num executor descartável: mudam a máquina.
+set -euo pipefail
+[ "${PATCHD_TEST_CORRECOES:-}" = 1 ] || { echo "PATCHD_TEST_CORRECOES não é 1: nada a fazer"; exit 1; }
+tmp=$(mktemp -d)
+for p in macsession macrestart quickfix; do # o quickfix por último: ele bloqueia a tela
+  go test -c -o "$tmp/$p.test" "./internal/$p"
+  (cd "internal/$p" && sudo -n --preserve-env=PATCHD_TEST_CORRECOES "$tmp/$p.test" -test.run 'DeVerdade$' -test.v -test.timeout 5m)
+done

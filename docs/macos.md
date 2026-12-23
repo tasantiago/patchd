@@ -1,0 +1,134 @@
+# Macs sem o Apple Business
+
+O patchd cuida dos Macs só com o agente dele. Não é preciso conta na Apple, perfil de configuração nem MDM. O módulo do
+[Apple Business](apple-business.md) continua existindo, opcional, para quem já usa o MDM da Apple.
+
+## Atualizar o macOS
+
+Na página do Mac, aba **Pendências › Atualizações do macOS**: o que a Apple oferece àquele Mac, quantas CVEs de cada
+versão já foram aprovadas em [Patch](operacao.md) e o que a segura. Marque, escolha quando e peça. Para o parque, a campanha
+**Todas as atualizações do sistema** leva os Macs junto com o Windows e o Linux.
+
+O pedido é uma **encomenda**: o Mac a guarda e cuida dela, mesmo desligando no meio e sem falar com o servidor.
+
+| O quê | Quem faz |
+|---|---|
+| Safari, ferramentas de linha de comando e o mais que não reinicia | o agente instala na hora |
+| Versão nova do macOS, Mac com **Intel** | o agente baixa. Com permissão sua (na janela do prédio, ou marcando a caixa), instala e reinicia se **ninguém** estiver com a sessão aberta. Senão, a pessoa escolhe a hora |
+| Versão nova do macOS, **Apple Silicon** | o agente baixa antes. A pessoa escolhe a hora e digita a senha dela **na janela do próprio macOS** |
+| Outra versão principal (do 26 para o 27) | ninguém: o patchd só mostra que existe |
+
+A senha é exigência da Apple: no Apple Silicon, só um *dono do volume* autoriza a atualização, e nem o root nem o
+administrador passam por cima disso. Qualquer conta com o *token seguro* serve; não precisa ser administradora. O cartão diz
+quais contas daquele Mac podem.
+
+### O que segura a encomenda
+
+| Aparece | Quer dizer |
+|---|---|
+| a janela de manutenção | espera a hora; o Mac de mesa acorda sozinho para ela |
+| o Mac na tomada | na bateria, o agente não baixa nem instala |
+| espaço no disco | precisa de 15 GiB livres, ou mais, conforme o tamanho da versão |
+| uma rede que não seja a do celular | a internet vem do Acesso Pessoal de um iPhone: o agente não gasta a franquia da pessoa |
+| ninguém com a sessão aberta | só no Intel, na janela em que ele pode reiniciar sozinho. Sessão bloqueada conta como aberta |
+| uma conta que possa autorizar | nenhuma conta do Mac tem o token seguro: veja abaixo |
+| uma pessoa que possa autorizar | há contas com o token seguro, e quem está usando o Mac não é nenhuma delas |
+
+Baixar antes é só um adianto. Se falhar quatro vezes, ou se o Mac passar um dia sem condição, a vez passa para a pessoa do
+mesmo jeito, e o macOS baixa na hora.
+
+O prazo da pessoa é de 7 dias (Configuração › Parâmetros › Agentes, `PATCHD_MAC_PRAZO_DIAS`). **Depois dele nada é forçado**:
+o Mac aparece como atrasado, para alguém procurar a pessoa.
+
+### O que a pessoa vê
+
+Na Central, a aba **Atualizar o Mac** existe enquanto há uma encomenda. Ela diz em que pé está e, quando é a vez da pessoa:
+
+- o que resolver antes (a tomada, o espaço no disco com o caminho para liberar, salvar o que está aberto);
+- o botão que abre a **Atualização de Software** na tela certa, e os passos até o fim;
+- quando ser lembrada: daqui a 1 hora, no fim do dia ou amanhã cedo.
+
+A página conversa só com o agente: funciona sem o servidor e com o autoatendimento desligado.
+
+O ícone lembra uma vez por dia. Faltando 3 dias, a cada 8 horas; no último, a cada 2; vencido o prazo, a cada 4. O lembrete
+espera a reunião ou a apresentação acabar e não aparece na sessão de quem não está na tela. Quem não pode autorizar é avisado
+uma vez só, com o nome de quem pode.
+
+**A versão principal seguinte.** No macOS em português, o botão é o mesmo, *Atualizar Agora*, para a versão que a TI pediu e
+para a principal seguinte (do 26 para o 27). A página avisa para olhar o número. Sem MDM, não há como esconder a outra.
+
+### Nenhuma conta pode autorizar
+
+Acontece quando as contas foram criadas por script ou por um domínio, sem passar por alguém que já tivesse o token. Num
+Terminal daquele Mac, com uma conta que o tenha:
+
+```bash
+sudo sysadminctl -secureTokenOn CONTA -password - -adminUser QUEM_TEM -adminPassword -
+```
+
+Os traços fazem o macOS perguntar as senhas, em vez de deixá-las no histórico. Se nenhuma conta do Mac tem o token, siga o
+[guia da Apple](https://support.apple.com/pt-br/guide/deployment/dep24dbdcf9e/web).
+
+## Todos os Macs num lugar só
+
+**Computadores › Macs** mostra cada Mac do parque: a versão, o que falta, com quem está e por que ainda não atualizou. O item
+só aparece no menu quando há algum Mac.
+
+| Situação | Quer dizer |
+|---|---|
+| Precisa da TI | a atualização falhou, nenhuma conta do Mac pode autorizar, ou o agente é anterior |
+| Passou do prazo | é a vez da pessoa, e o prazo acabou: vale procurá-la |
+| Falta pedir | pode ir, e ninguém pediu |
+| Com a pessoa | ela escolhe a hora e autoriza; a Central lembra |
+| Espera aprovação | saiu versão nova, e ela não foi aprovada em Patch |
+| Em andamento | o Mac está cuidando: na janela, baixando ou instalando |
+| Sem informação | sem contato há mais de 14 dias, sem busca, ou a busca falhou |
+| Em dia | a Apple não oferece nada da versão dele |
+
+Quem administra marca os que faltam pedir e pede de uma vez: do sistema, vai só a versão aprovada para cada um; o que não
+reinicia (Safari, ferramentas) vai junto, se a caixa ficar marcada. Para o parque todo, com piloto e etapas, use uma campanha.
+
+*Aceita a 27.3.1* quer dizer que a Apple oferece aquela versão principal ao modelo. Um Mac sem essa linha, com os outros já
+nela, é um Mac que a Apple não leva adiante: entra na conta da próxima compra.
+
+O CSV leva o mesmo filtro, com quem autoriza e o prazo de cada um.
+
+## Reiniciar
+
+Na página do Mac, **Pendências › Reiniciar** (ou pelo robô do Telegram). O macOS não diz se há um reinício pendente, então aqui
+quem decide é quem pede.
+
+1. O agente mostra o aviso na tela, com a hora, e de novo faltando 5 minutos.
+2. Um minuto e meio antes, pede aos programas que fechem, como o *Encerrar* do menu. Quem tem algo por salvar pergunta à pessoa.
+3. Tudo fechado, reinicia. **Se algum programa continuar aberto, o reinício é cancelado**, a pessoa é avisada, e o resultado
+   diz qual foi. Trabalho de ninguém se perde por um reinício do patchd.
+
+*Reiniciar mesmo com algo por salvar* pula os passos 2 e 3: é para quando não há outro jeito, e fica na auditoria.
+
+**Com o FileVault ligado**, o Mac pede a senha antes de o macOS subir. Até alguém digitá-la, ele fica fora da rede: nem o patchd
+nem ninguém o alcança de longe. Por isso, sem ninguém na frente do Mac, o agente recusa e diz por quê.
+
+Para cancelar no próprio Mac: `sudo pkill -x shutdown`.
+
+## O que o patchd não faz, com ou sem MDM
+
+- **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.
+- **Não reinicia um Mac em uso para atualizar.** O reinício que a TI pede é outra coisa: avisa antes e desiste se houver algo por
+  salvar.
+- **Não troca a versão principal** do macOS.
+
+## Conferido num Mac de verdade
+
+Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026), com o serviço rodando como o agente roda:
+
+- `softwareupdate --list` e `--download` funcionam a partir do serviço, sem terminal.
+- **Apple Silicon:** o programa escreve *Password:* e segue sem ela. O download foi até 100% e parou na etapa final, que a
+  máquina virtual não tem como fazer (falta o volume de recuperação). **Falta conferir num Mac físico** que essa etapa termina
+  sem a senha; se não terminar, vale o que está acima: a pessoa atualiza e o macOS baixa na hora.
+- **Intel:** nem o download nem a instalação pedem senha. O preparo é longo: o `--download` passou de 20 minutos, a maior
+  parte parado em 80%, e não é defeito. O próprio macOS calculou perto de 10 GB livres para uma versão de 1,3 GB.
+  **Falta conferir** a instalação até o fim, com o reinício: a sonda parou antes para não perder a máquina.
+- A janela **Atualização de Software** abre dizendo "O Mac está atualizado" mesmo com uma versão nova disponível: é preciso
+  clicar em *Buscar Atualizações*. Os nomes dos botões vieram dos textos em português do próprio sistema.
+
+Para ver o que o agente lê num Mac: `sudo patchd-agent -state`, no fim da saída, em `mac`.

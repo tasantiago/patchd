@@ -1,0 +1,12 @@
+//go:build !darwin
+
+package main
+
+import (
+	"log/slog"
+
+	"github.com/tasantiago/patchd/internal/macupdate"
+)
+
+// newMacUpdate: nil, porque só o macOS tem a lista de atualizações da Apple.
+func newMacUpdate(string, *slog.Logger) *macupdate.Keeper { return nil }

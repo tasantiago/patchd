@@ -43,7 +43,7 @@ const (
 const (
 	// TypeOSAll: todas as atualizações do sistema pendentes e aprovadas em Patch. Linux: um
 	// update com os pacotes; Windows: um windows_update com os KBs (o que a fonte da política
-	// mostra). O macOS fica fora (o patchd não instala atualização do macOS).
+	// mostra); macOS: um macos_update, a encomenda que o Mac leva em segundo plano (docs/macos.md).
 	TypeOSAll = "sistema_todas"
 	// TypeThirdPartyAll: todos os programas de terceiros aprovados, cada um na versão aprovada
 	// mais nova e só onde já está instalado em versão antiga (um job por programa).
@@ -165,6 +165,8 @@ func (c Campaign) Validate() error {
 		return errors.New("ligar pela rede vai com a janela do prédio ou o horário fixo (de madrugada), não com o prazo")
 	case c.AutoResend < 0 || c.AutoResend > MaxAutoResend:
 		return fmt.Errorf("os reenvios automáticos vão de 0 a %d", MaxAutoResend)
+	case c.Type == jobs.TypeMacUpdate:
+		return errors.New("a atualização do macOS vai na campanha de todas as atualizações do sistema")
 	case c.Type == jobs.TypeServerURL:
 		return errors.New("campanha de troca de endereço ainda não existe: use o painel (Jobs) ou job create -type server_url -machine")
 	case c.Type == jobs.TypeBIOSPassword:
@@ -344,7 +346,12 @@ type Engine struct {
 	// WinCache: o job do Windows desta máquina vai pelo cache do servidor (docs/cache-windows.md).
 	// nil: nenhuma.
 	WinCache func(ctx context.Context, machineID string) (bool, error)
-	Logger   *slog.Logger
+	// MacUpdates (docs/macos.md): o que vai no job do Mac: o que a lista da Apple dele mostra e as
+	// aprovações deixam; skip: por que ele fica fora. nil: os Macs ficam fora.
+	MacUpdates func(ctx context.Context, machineID string) (list []jobs.MacUpdate, skip string, err error)
+	// MacDeadline: até quando a pessoa pode escolher a hora. nil: sem prazo.
+	MacDeadline func(now time.Time) time.Time
+	Logger      *slog.Logger
 }
 
 // quiet põe o "não atrapalhar" no job, quando o administrador ligou e o agente sabe esperar.
@@ -790,27 +797,44 @@ func (e *Engine) issue(ctx context.Context, c *Campaign, sc *stageCtx, id string
 	return e.send(ctx, c, sc, req, id, now)
 }
 
-// send cria o job pedido (na janela do prédio, ou do grupo na legada, se a campanha usa janela).
-func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.Request, id string, now time.Time) (bool, string, error) {
-	if c.UseWindow && sc != nil {
-		w, ok := sc.window(id)
-		if !ok {
+// slot: a janela em que o job vale: a do prédio, ou o horário fixo. windowed falso: a campanha só tem prazo.
+// ok falso: o prédio ficou sem janela, e a campanha pausou.
+func (e *Engine) slot(c *Campaign, sc *stageCtx, id string, now time.Time) (start, end time.Time, windowed, ok bool) {
+	switch {
+	case c.UseWindow && sc != nil:
+		w, found := sc.window(id)
+		if !found {
 			// A janela do prédio foi removida ou desativada no meio da campanha: nada sai fora
 			// dela, nem em outro horário; a campanha espera o admin.
 			c.State = StatePaused
 			c.Detail = fmt.Sprintf("%s: %s sem janela de manutenção ativa; defina em Automação › Prédios e implantação e retome", c.stage(), sc.buildingName(id))
 			e.log(c, "campanha pausada", "etapa", c.stage(), "motivo", "prédio sem janela")
-			return false, "", nil
+			return start, end, false, false
 		}
-		start, end := w.Next(now, jobs.MinTTL)
+		start, end = w.Next(now, jobs.MinTTL)
+		return start, end, true, true
+	case c.Daily != nil:
+		start, end = c.Daily.Next(now, jobs.MinTTL)
+		return start, end, true, true
+	}
+	return start, end, false, true
+}
+
+// send cria o job pedido (na janela do prédio, ou do grupo na legada, se a campanha usa janela).
+func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.Request, id string, now time.Time) (bool, string, error) {
+	start, end, windowed, ok := e.slot(c, sc, id, now)
+	if !ok {
+		return false, "", nil
+	}
+	if windowed {
 		req.NotBefore = start
 		req.TTL = end.Sub(later(now, start))
 	}
-	if c.Daily != nil {
-		start, end := c.Daily.Next(now, jobs.MinTTL)
-		req.NotBefore = start
-		req.TTL = end.Sub(later(now, start))
-	}
+	return e.issueJob(ctx, c, req, now)
+}
+
+// issueJob assina e grava o job.
+func (e *Engine) issueJob(ctx context.Context, c *Campaign, req jobs.Request, now time.Time) (bool, string, error) {
 	if err := e.quiet(ctx, c, &req); err != nil {
 		return false, "", err
 	}
@@ -1066,9 +1090,41 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
+// issueMac: a encomenda da atualização do macOS (docs/macos.md). Vai já, mesmo com janela: o Mac a guarda e
+// espera a hora, e só nela instala e reinicia sozinho, sem ninguém usando. Sem janela, ele nunca reinicia por
+// conta própria: baixa, e a pessoa escolhe a hora.
+func (e *Engine) issueMac(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.Request, id string, now time.Time) (bool, string, error) {
+	if e.MacUpdates == nil {
+		return false, "sem instalação pelo patchd (macOS)", nil
+	}
+	list, skip, err := e.MacUpdates(ctx, id)
+	if err != nil || len(list) == 0 {
+		return false, skip, err
+	}
+	p := jobs.MacUpdateParams{Updates: list}
+	if e.MacDeadline != nil {
+		d := e.MacDeadline(now).UTC()
+		p.Deadline = &d
+	}
+	start, end, windowed, ok := e.slot(c, sc, id, now)
+	if !ok {
+		return false, "", nil
+	}
+	if windowed {
+		start, end = start.UTC(), end.UTC()
+		p.Start, p.AloneUntil = &start, &end
+		req.TTL = min(max(end.Sub(now), jobs.MinTTL), jobs.MaxTTL)
+	}
+	req.Type = jobs.TypeMacUpdate
+	if req.Params, err = json.Marshal(p); err != nil {
+		return false, "", err
+	}
+	return e.issueJob(ctx, c, req, now)
+}
+
 // issueOSAll: o job do sistema da máquina com todas as pendências aprovadas dela. Linux: os
 // pacotes (até jobs.MaxPackages, as exploradas primeiro); Windows: os KBs que a fonte da
-// política mostra (até jobs.MaxWinUpdates).
+// política mostra (até jobs.MaxWinUpdates); macOS: a encomenda (issueMac).
 func (e *Engine) issueOSAll(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.Request, id string, now time.Time) (bool, string, error) {
 	items, found, err := e.Pending(ctx, id)
 	if err != nil {
@@ -1089,7 +1145,7 @@ func (e *Engine) issueOSAll(ctx context.Context, c *Campaign, sc *stageCtx, req 
 	}
 	kbs := jobs.KBsInPendingAll(items)
 	if len(kbs) == 0 {
-		return false, "sem instalação pelo patchd (macOS)", nil
+		return e.issueMac(ctx, c, sc, req, id, now)
 	}
 	if e.Scan == nil {
 		return false, "sem busca", nil

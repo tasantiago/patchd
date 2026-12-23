@@ -447,3 +447,30 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U21 | A Central sem o servidor: Resolver um problema funciona sem internet, no hotel e com a VPN fora, em vez de mostrar só um erro; lembra o essencial na pasta da pessoa e não espera por quem não responde; o diagnóstico ganhou prazo próprio para o servidor (docs/resolver.md) | **feito** |
 | U22 | Os guias Como fazer também sem o servidor: "como ligar a VPN de casa" é o que falta a quem está sem rede (docs/resolver.md) | **feito** |
 | U99 | `RELATORIO-2026-12-23-suporte.md` | **feito** |
+
+## Fase 16: macOS sem depender do Apple Business (23/12/2026)
+
+Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As mesmas regras das fases 13 a 15: uma tarefa por vez, testada, no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy, de `.env` nem de arquivo apagado; nenhum Mac travado. O relatório fica em `RELATORIO-2026-12-23-macos.md` (já há dois do mesmo dia: o da segurança e o do suporte).
+
+**De onde se parte.** O levantamento no código, em 23/12: sem o Apple Business, o patchd sabe tudo do Mac e quase não age nele. Lê versão, CVEs, programas, FileVault e firewall; instala programas pelo Installomator; e para aí. A atualização do macOS só anda por campanha do Apple Business. Ficam sem equivalente: reiniciar, bloquear a tela, remover programa, administrador por um tempo, isolar da rede. A tela de Macs só existe dentro do módulo da Apple.
+
+**O limite que é da Apple, e não nosso.** No Apple Silicon, só um *dono do volume* (uma conta com o token seguro; não precisa ser administradora) autoriza a atualização do sistema. O root sozinho não basta; a única exceção é o token que o macOS entrega a um MDM. Então o caminho sem MDM é: tudo o que dá para fazer sozinho, o agente faz; o que precisa da pessoa, a Central pede do jeito mais fácil e na hora certa, com a senha digitada **só na janela do próprio macOS**, nunca numa tela do patchd.
+
+**O que orienta a escolha.** (1) Nada exige conta na Apple, perfil nem MDM; o módulo do Apple Business continua, opcional e intocado. (2) Mac em uso não reinicia, não perde janela aberta e não baixa 4 GB na bateria ou no celular da pessoa. (3) O que o macOS reserva ao MDM é dito com todas as letras, em vez de falhar calado. (4) Cada fato do macOS é conferido num Mac de verdade (o do CI, descartável), não em fórum.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| MAC0 | Sonda: os fatos do macOS 26, no Intel e no Apple Silicon, com o serviço rodando como o agente roda (docs/macos.md). O macOS 15 ficou de fora: a fila do CI não o entregou | **feito** |
+| MAC1 | Atualizar o macOS pelo agente: o que não reinicia entra sozinho; a versão nova é baixada antes; no Intel, instala na janela sem ninguém usando; no Apple Silicon, fica pronta e pede a autorização da pessoa. No painel e na campanha de todas as atualizações (docs/macos.md) | **feito** |
+| MAC2 | Atualizar o meu Mac, na Central: o que falta, o que impede (espaço, tomada, rede), o botão que abre a tela certa do macOS e o lembrete com prazo. Funciona sem o servidor e sem o autoatendimento (docs/macos.md) | **feito** |
+| MAC3 | Macs, no painel, sem o módulo da Apple: cada Mac, a versão que o modelo aceita, o que falta e por que não atualiza; o pedido em lote e o CSV (docs/macos.md) | **feito** |
+| MAC4 | Reiniciar o Mac pelo patchd (painel e robô), com aviso: os programas fecham com educação, algo por salvar cancela o reinício, e o FileVault que deixaria o Mac fora da rede vira recusa explicada (docs/macos.md) | **feito** |
+| MAC5 | Correções rápidas no Mac: bloquear a tela, destravar som, Bluetooth e Finder, reparar a Atualização de Software, ligar as proteções automáticas da Apple. Todas testadas de verdade nos Macs do CI (docs/correcoes-rapidas.md) | **feito** |
+| MAC6 | Remover programa do Mac, pela mesma tela dos outros | |
+| MAC7 | Administrador por tempo limitado e senha do administrador local, no Mac | |
+| MAC8 | FileVault sem MDM: ligar no próximo login e guardar a chave de recuperação cifrada | |
+| MAC9 | Isolar o Mac da rede | |
+| MAC10 | As permissões que o macOS só dá com a mão (acesso total ao disco): o que funciona sem elas, quem está sem e o passo a passo para conceder na entrega do Mac | |
+| MAC11 | Preparar um Mac novo sem o Apple Business: o roteiro inteiro (docs/macos.md) | |
+| MAC98 | Caça a bugs e testes que faltam no macOS | |
+| MAC99 | `RELATORIO-2026-12-23-macos.md` | |

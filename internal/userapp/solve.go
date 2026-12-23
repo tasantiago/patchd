@@ -995,7 +995,7 @@ func (a *App) freshCatalog(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if !a.lost() {
-		r, err := a.askCatalog(ctx, solveWait)
+		r, err := a.askCatalog(ctx, solveWait, false)
 		if err == nil && r.OK && r.Catalog != nil {
 			a.keepCatalog(r)
 		}

@@ -35,14 +35,14 @@ func (s darwinScanner) scanSoftwareUpdate(ctx context.Context) protocol.ScanResu
 		r.DurationMS = time.Since(start).Milliseconds()
 		return r
 	}
-	out, err := s.run.Run(ctx, softwareUpdatePath, "--list")
+	out, err := s.run.Run(ctx, SoftwareUpdatePath, "--list")
 	r.DurationMS = time.Since(start).Milliseconds()
 	if err != nil {
 		r.Error = err.Error()
 		return r
 	}
 
-	list := parseSoftwareUpdateList(out, strings.TrimSpace(string(ver)))
+	list := ParseSoftwareUpdateList(out, strings.TrimSpace(string(ver)))
 	if list == nil {
 		list = []protocol.MissingUpdate{}
 	}

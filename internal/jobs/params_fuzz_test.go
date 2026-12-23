@@ -35,6 +35,7 @@ func FuzzParametrosDosJobs(f *testing.F) {
 		`{"delay_seconds":120}`,
 		`{"kbs":["KB5066835"]}`,
 		`{"target":"x","macs":["00:15:5d:01:02:03"],"network":"192.0.2.0/24"}`,
+		`{"updates":[{"label":"macOS Tahoe 26.7.5-25G450","version":"26.7.5"}],"deadline":"2026-12-30T21:00:00Z"}`,
 		`{}`, `null`, `[]`,
 	} {
 		f.Add([]byte(s))
@@ -44,6 +45,7 @@ func FuzzParametrosDosJobs(f *testing.F) {
 		roundtrip(t, "bios_settings", ParseBIOSSettingsParams, raw)
 		roundtrip(t, "cleanup", ParseCleanupParams, raw)
 		roundtrip(t, "command", ParseCommandParams, raw)
+		roundtrip(t, "macos_update", ParseMacUpdateParams, raw)
 		roundtrip(t, "query", ParseQueryParams, raw)
 		roundtrip(t, "reboot", ParseRebootParams, raw)
 		roundtrip(t, "screen", ParseScreenParams, raw)

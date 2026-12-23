@@ -121,48 +121,6 @@ func startStopped(names []string, start func(name string) (started bool, err err
 	return detail, nil
 }
 
-type macSystem struct{}
-
-func (macSystem) fix(ctx context.Context, f *Fixer, id string) (string, error) {
-	kick := func(service string) error {
-		_, err := f.Run.Run(ctx, "/bin/launchctl", "kickstart", "-k", "system/"+service)
-		return err
-	}
-	switch id {
-	case jobs.QuickFixDNS:
-		if _, err := f.Run.Run(ctx, "/usr/bin/dscacheutil", "-flushcache"); err != nil {
-			return "", err
-		}
-		if _, err := f.Run.Run(ctx, "/usr/bin/killall", "-HUP", "mDNSResponder"); err != nil {
-			return "", err
-		}
-		return "cache de DNS limpo", nil
-	case jobs.QuickFixPrint:
-		return f.cupsFix(ctx, func() error { return kick("org.cups.cupsd") })
-	case jobs.QuickFixClock:
-		if err := kick("com.apple.timed"); err != nil {
-			return "", err
-		}
-		return "serviço de hora reiniciado: o relógio sincroniza em instantes", nil
-	case jobs.SecurityFixFirewall:
-		if _, err := f.Run.Run(ctx, "/usr/libexec/ApplicationFirewall/socketfilterfw", "--setglobalstate", "on"); err != nil {
-			return "", err
-		}
-		return "firewall do macOS ligado", nil
-	case jobs.SecurityFixGuest:
-		if _, err := f.Run.Run(ctx, "/usr/sbin/sysadminctl", "-guestAccount", "off"); err != nil {
-			return "", err
-		}
-		return "conta convidado desativada", nil
-	case jobs.SecurityFixLogon:
-		if _, err := f.Run.Run(ctx, "/usr/sbin/sysadminctl", "-autologin", "off"); err != nil {
-			return "", err
-		}
-		return "logon automático desligado; troque a senha dessa conta", nil
-	}
-	return "", ErrNotHere
-}
-
 // cupsFix: esvazia a fila, reinicia o CUPS e religa as impressoras que ele tinha desativado.
 func (f *Fixer) cupsFix(ctx context.Context, restart func() error) (string, error) {
 	lpstat, cancel := f.first("/usr/bin/lpstat"), f.first("/usr/bin/cancel")
