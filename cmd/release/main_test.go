@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/tasantiago/patchd/internal/macsign"
 	"github.com/tasantiago/patchd/internal/release"
 )
 
@@ -153,5 +155,78 @@ func TestSignRecusaNaoGo(t *testing.T) {
 	}
 	if shortRev("962696cb6ecbb63278041f3601ae5ad215dc12b0") != "962696cb6ecb" || shortRev("") != "sem commit gravado" {
 		t.Error("shortRev")
+	}
+}
+
+// O agente do Mac sai do sign com a assinatura que o macOS confere, sempre da mesma identidade (docs/macos.md), e o manifesto
+// resume o arquivo já assinado. Os outros saem como o build os fez.
+func TestSignDoMac(t *testing.T) {
+	dir := t.TempDir()
+	key, dist, rel := filepath.Join(dir, "release.key"), filepath.Join(dir, "dist"), filepath.Join(dir, "releases")
+	var out, errs bytes.Buffer
+	if code := run([]string{"keygen", "-key", key}, &out, &errs); code != exitOK {
+		t.Fatalf("keygen: %d %s", code, errs.String())
+	}
+	pub := strings.TrimSpace(out.String())
+	fonte := filepath.Join(dir, "fonte")
+	_ = os.MkdirAll(dist, 0o755)
+	_ = os.MkdirAll(fonte, 0o755)
+	_ = os.WriteFile(filepath.Join(fonte, "go.mod"), []byte("module exemplo.local/agente\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(fonte, "main.go"), []byte("package main\n\nvar versao, chave string\n\nfunc main() { println(versao, chave) }\n"), 0o600)
+	compila := func(goos, arch string) []byte {
+		exe := filepath.Join(dist, agentName(goos, arch))
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-trimpath", "-ldflags", "-s -w -X main.versao=v0.6.0 -X main.chave="+pub, "-o", exe, ".")
+		cmd.Dir, cmd.Env = fonte, append(os.Environ(), "GOOS="+goos, "GOARCH="+arch, "CGO_ENABLED=0", "GOFLAGS=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go build: %v: %s", err, out)
+		}
+		b, err := os.ReadFile(exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	mac, linux := compila("darwin", "arm64"), compila("linux", "arm64")
+	out.Reset()
+	if code := run([]string{"sign", "-key", key, "-version", "v0.6.0", "-dist", dist, "-out", rel}, &out, &errs); code != exitOK {
+		t.Fatalf("sign: %d %s", code, errs.String())
+	}
+
+	raw, _ := os.ReadFile(key)
+	priv, err := release.ParsePrivateKey(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := macsign.New(priv.Seed())
+	if err != nil {
+		t.Fatal(err)
+	}
+	quer, err := id.Sign(mac, "patchd-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(rel, "v0.6.0", "patchd-agent-darwin-arm64")); !bytes.Equal(got, quer) || bytes.Equal(got, mac) {
+		t.Error("o executável do Mac não saiu com a nossa assinatura")
+	}
+	if got, _ := os.ReadFile(filepath.Join(rel, "v0.6.0", "patchd-agent-linux-arm64")); !bytes.Equal(got, linux) {
+		t.Error("o executável do Linux mudou")
+	}
+	if !strings.Contains(out.String(), id.Requirement("patchd-agent")) || !strings.Contains(out.String(), "2 executáveis") {
+		t.Errorf("a saída não diz a identidade: %s", out.String())
+	}
+	// A conferência do servidor antes de publicar: o manifesto é do arquivo já assinado.
+	if _, err := release.Dir(rel).Check("v0.6.0"); err != nil {
+		t.Error(err)
+	}
+
+	// Um executável de Mac estragado depois do build: nada é assinado.
+	exe := filepath.Join(dist, "patchd-agent-darwin-arm64")
+	_ = os.WriteFile(exe, append(mac, 0), 0o755)
+	errs.Reset()
+	if code := run([]string{"sign", "-key", key, "-version", "v0.6.0", "-dist", dist, "-out", filepath.Join(dir, "outra")}, &out, &errs); code != exitConfig || !strings.Contains(errs.String(), "patchd-agent-darwin-arm64 para o macOS") {
+		t.Errorf("estragado: %d %s", code, errs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "outra")); !os.IsNotExist(err) {
+		t.Error("a pasta da versão recusada foi criada")
 	}
 }
