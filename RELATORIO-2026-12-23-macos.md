@@ -29,6 +29,7 @@ opcional.
 | Saber quem está atrasado, e por quê | *Computadores › Macs*: a versão, o que falta, com quem está, o pedido em lote e o CSV |
 | Reiniciar | Com aviso. Se houver algo por salvar, o reinício é cancelado |
 | Instalar e atualizar programas | *Macs › Programas*: aprova e pede, sem guardar instalador. 50 já vêm prontos; os outros se incluem ali mesmo, sem editar arquivo no servidor |
+| Atualizar o programa que a pessoa nunca fecha | A campanha com horário pode *fechar com aviso*, como no Windows. No Mac nada fecha à força: com algo por salvar, ele fica aberto, e o pedido é adiado |
 | Remover programa | A mesma tela dos outros sistemas, com os serviços que eram só dele |
 | FileVault com a chave guardada | Liga a distância, ou na próxima entrada da pessoa. A chave é conferida todo mês e trocada depois de vista |
 | Senha de administrador por Mac | Uma para cada um, guardada cifrada e trocada depois de revelada |
@@ -64,7 +65,7 @@ proteções automáticas da Apple.
 
 ## Como foi testado
 
-- **204 testes novos.** Antes de entrar no main, cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três
+- **209 testes novos.** Antes de entrar no main, cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três
   sistemas, e pelo CI no Linux, no Windows e no Mac.
 - **Macs de verdade do CI, descartáveis** (macOS 26.7.3, Intel e Apple Silicon): o agente como serviço, contra um servidor de verdade.
   Do instalador baixado do painel até a versão seguinte do agente, que se instalou sozinha; o FileVault ligado e com a chave trocada; a
@@ -107,9 +108,5 @@ com um texto por salvar: ele tem de ser cancelado. Se algo sair errado, me mande
 - O teste em Apple Silicon do main depende de o GitHub ter um Mac livre. Se aparecer com falha ou cancelado sem nenhum teste ter
   rodado, é isso: repita a execução.
 
-## Ideias para depois
-
-- Fechar o programa com aviso, nas campanhas, também no Mac.
-
-As entregas são as PRs #154 a #171. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
+As entregas são as PRs #154 a #172. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
 [docs/admin-local.md](docs/admin-local.md).

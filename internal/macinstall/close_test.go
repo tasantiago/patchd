@@ -31,6 +31,7 @@ type macComGIMP struct {
 	demora           int           // quantas olhadas o processo ainda leva para sair
 	ajudante         bool          // um ajudante de dentro do programa nunca sai
 	fecha            time.Duration // a pessoa o fecha neste ponto do prazo
+	semPs            time.Duration // o ps para de responder neste ponto
 	quebrado         string
 	feito            []string // o que aconteceu, na ordem
 	esperou          time.Duration
@@ -48,7 +49,10 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 			case plutilPath:
 				return []byte("gimp\n"), 0, nil
 			case psPath:
-				lista := "/sbin/launchd\n"
+				if m.semPs > 0 && m.esperou >= m.semPs {
+					return nil, -1, errors.New("prazo")
+				}
+				lista := "/sbin/launchd\n/Applications/GIMP.app.velho/Contents/MacOS/gimp\n" // a cópia de outra pasta não é ele
 				if m.aberto || m.demora > 0 {
 					if !m.aberto {
 						m.demora--
@@ -125,6 +129,7 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", 0, "", "programa aberto (GIMP)"},
 		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
 		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
+		{"o ps para de responder: sem saber, conta como aberto", macComGIMP{aberto: true, naSessao: true, semPs: time.Minute}, true, "avisou pediu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
 		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", 0, "", "ver quem está usando o Mac"},
 		{"o pedido não chega", macComGIMP{aberto: true, naSessao: true, quebrado: "CLOSE = true"}, true, "avisou", 5 * time.Minute, "", "ver os programas abertos de ana.souza"},
 	} {
