@@ -673,7 +673,7 @@ func TestOutroMDM(t *testing.T) {
 	m := &mac{arm: "1"}
 	k := novo(t, m)
 	estado := func() *string { return k.State(t.Context()).MDM }
-	if estado() != nil || estado() != nil || m.leuMDM != 2 {
+	if a, b := estado(), estado(); a != nil || b != nil || m.leuMDM != 2 {
 		t.Errorf("sem resposta: leu %d vezes", m.leuMDM)
 	}
 	m.mdm = "MDM enrollment: No\n"
