@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/sysproxy"
 	"github.com/tasantiago/patchd/internal/uptime"
+	"github.com/tasantiago/patchd/internal/vpn"
 )
 
 // SystemSolveTools lê este computador, com a conta de quem abriu a Central.
@@ -26,6 +27,7 @@ func SystemSolveTools() *SolveTools {
 		Diagnose: func(ctx context.Context, blocks ...string) protocol.Diagnosis { return c.Only(blocks...).Collect(ctx) },
 		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
 		Programs: diag.Programs, Sound: sound.Read, Unmute: sound.Unmute, Settings: sound.OpenSettings,
+		VPNs: vpn.Read, ReachVPN: reachVPN,
 	}
 	if runtime.GOOS == "windows" {
 		t.Reconnect, t.Message = netshare.Reconnect, errcode.System
@@ -39,6 +41,15 @@ func SystemSolveTools() *SolveTools {
 func checkSite(ctx context.Context, at uptime.Address) (r uptime.Result, hidden bool) {
 	proxy, err := sysproxy.For(ctx, at.URL)
 	return uptime.ForComputer(http.ProxyURL(proxy)).Check(ctx, at), errors.Is(err, sysproxy.ErrScript)
+}
+
+// reachVPN: o servidor da VPN atende, sem o proxy: o programa dela não passa por ele.
+func reachVPN(ctx context.Context, at vpn.Server) uptime.Result {
+	c := uptime.ForComputer(nil)
+	if at.Port == 0 {
+		return c.Name(ctx, at.Host)
+	}
+	return c.Check(ctx, uptime.Address{Host: at.String()})
 }
 
 // reachPrintServer: a porta do compartilhamento do servidor de impressão responde.
