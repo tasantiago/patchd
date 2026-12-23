@@ -1,0 +1,48 @@
+package userapp
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"runtime"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/smartcard"
+	"github.com/tasantiago/patchd/internal/sysproxy"
+	"github.com/tasantiago/patchd/internal/uptime"
+)
+
+// SystemSolveTools lê este computador, com a conta de quem abriu a Central.
+func SystemSolveTools() *SolveTools {
+	c := diag.New("", nil, nil)
+	t := &SolveTools{
+		Diagnose: func(ctx context.Context, blocks ...string) protocol.Diagnosis { return c.Only(blocks...).Collect(ctx) },
+		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
+	}
+	if runtime.GOOS == "windows" {
+		t.Reconnect = netshare.Reconnect
+	}
+	return t
+}
+
+// checkSite abre o endereço pelo caminho do navegador. hidden: o caminho vem de um script, e o que se viu foi
+// pelo caminho direto.
+func checkSite(ctx context.Context, at uptime.Address) (r uptime.Result, hidden bool) {
+	proxy, err := sysproxy.For(ctx, at.URL)
+	return uptime.ForComputer(http.ProxyURL(proxy)).Check(ctx, at), errors.Is(err, sysproxy.ErrScript)
+}
+
+// reachPrintServer: a porta do compartilhamento do servidor de impressão responde.
+func reachPrintServer(ctx context.Context, host string) bool {
+	d := net.Dialer{Timeout: 3 * time.Second}
+	c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, "445"))
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}

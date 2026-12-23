@@ -136,8 +136,42 @@ func TestTenteResolverAgora(t *testing.T) {
 	if b := numeros(); !strings.Contains(b, "4 vez(es); em 0, não precisaram") {
 		t.Error("números com pedido")
 	}
-	par[api.HelpKey] = api.HelpOff
-	if r := tentaResolver(t, h, cred, contaAna, jobs.QuickFixDNS); r.Status != protocol.SelfServiceRefused {
-		t.Errorf("ajuda desligada: %+v", r)
+}
+
+// Quem tem um ITSM não liga os pedidos do patchd, e as correções liberadas valem do mesmo jeito: vão na loja
+// da Central (Resolver um problema), e nenhum texto manda pedir ajuda onde não há pedido.
+func TestCorrecaoSemAFilaDePedidos(t *testing.T) {
+	ctx := t.Context()
+	_, priv, _ := jobs.GenerateKey()
+	par := parametrosFixos{api.HelpKey: api.HelpOff, api.HelpFixesKey: "dns"}
+	h, st, _ := ambientePaginas(t, append(comLoja(t), api.WithJobKey(priv), api.WithSettings(par))...)
+	cred := credencialDe(t, st, maqWin)
+	ehWindows(t, st, maqWin)
+	_ = st.SetMachineCapabilities(ctx, maqWin, []string{protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix})
+	loja := func() (c protocol.SelfServiceCatalog) {
+		t.Helper()
+		b, _ := json.Marshal(protocol.SelfServiceUser{Account: contaAna})
+		if r := envia(h, "POST", protocol.SelfServiceCatalogPath, cred, b); r.Code != http.StatusOK || json.Unmarshal(r.Body.Bytes(), &c) != nil {
+			t.Fatalf("%d %s", r.Code, r.Body)
+		}
+		return c
+	}
+	if c := loja(); c.Help != nil || len(c.Fixes) != 1 || c.Fixes[0].ID != jobs.QuickFixDNS || c.Fixing != nil {
+		t.Fatalf("%+v %+v", c.Help, c.Fixes)
+	}
+	if r := tentaResolver(t, h, cred, contaAna, jobs.QuickFixPrint); r.Status != protocol.SelfServiceRefused || strings.Contains(r.Message, "aqui embaixo") || !strings.Contains(r.Message, "Fale com a equipe de TI") {
+		t.Errorf("não liberada: %+v", r)
+	}
+	r := tentaResolver(t, h, cred, contaAna, jobs.QuickFixDNS)
+	if r.Status != protocol.SelfServiceFixAsked {
+		t.Fatalf("%+v", r)
+	}
+	mandaResultado(t, h, cred, r.JobID, protocol.JobResult{Status: protocol.JobResultFailed, Detail: "x", FinishedAt: time.Now()})
+	if f := loja().Fixing; f == nil || f.JobID != r.JobID || f.State != protocol.SelfFixFailed || !strings.Contains(f.Text, "Fale com a equipe de TI") {
+		t.Errorf("%+v", f)
+	}
+	par[api.HelpFixesKey] = ""
+	if c := loja(); c.Fixes != nil || c.Fixing != nil {
+		t.Error("nenhuma liberada, nada aparece")
 	}
 }

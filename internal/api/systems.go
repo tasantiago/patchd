@@ -225,7 +225,7 @@ func (a *api) centralSystems(ctx context.Context) ([]protocol.SelfServiceSystem,
 		if !s.Shown || s.State.Status == "" { // o que nunca respondeu é um endereço a conferir, e não uma queda
 			continue
 		}
-		v := protocol.SelfServiceSystem{Name: s.Name, State: protocol.SystemUp}
+		v := protocol.SelfServiceSystem{Name: s.Name, State: protocol.SystemUp, Site: systemSite(s.Address)}
 		switch {
 		case !s.State.Fresh(a.now()):
 			v.State = protocol.SystemUnknown
@@ -239,6 +239,16 @@ func (a *api) centralSystems(ctx context.Context) ([]protocol.SelfServiceSystem,
 	}
 	slices.SortStableFunc(out, func(x, y protocol.SelfServiceSystem) int { return cmp.Compare(rank[x.State], rank[y.State]) })
 	return out, nil
+}
+
+// systemSite: só o servidor do endereço (https://servidor:porta/), para a Central conferir do computador da
+// pessoa. O caminho fica aqui; e uma porta só (um banco) não é coisa que alguém abra.
+func systemSite(address string) string {
+	at, err := uptime.Parse(address)
+	if err != nil || at.URL == nil {
+		return ""
+	}
+	return at.URL.Scheme + "://" + at.URL.Host + "/"
 }
 
 // systemNotices: cada queda como um aviso da TI. Assim vale também para a Central das versões anteriores,

@@ -1,0 +1,253 @@
+// Package solve é o "Resolver um problema" da Central (docs/resolver.md): a pessoa diz o que não funciona com
+// as palavras dela, e o computador confere sozinho o que costuma explicar aquilo. Aqui fica só a decisão, sem
+// ler nada: quem lê é a Central, com a conta da própria pessoa, e o agente deste computador. Nada do que é
+// conferido vai ao servidor.
+package solve
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/smartcard"
+)
+
+// Os problemas.
+const (
+	Site        = "site"
+	Internet    = "internet"
+	Printer     = "impressora"
+	Folder      = "pasta"
+	Password    = "senha"
+	Certificate = "certificado"
+	Program     = "programa"
+)
+
+// Symptom é um problema nas palavras de quem usa o computador.
+type Symptom struct {
+	ID, Label, Hint string
+	Category        string // o assunto, num pedido de ajuda (protocol.HelpCategories)
+	words           string // o que a pessoa costuma escrever, sem acento
+}
+
+// Symptoms: na ordem da tela.
+var Symptoms = []Symptom{
+	{Site, "Um site ou sistema não abre", "O computador tenta abrir e diz onde parou: aqui, na rede ou no próprio site.", "internet",
+		"site sistema pagina navegador portal intranet abre abrir entrar chrome edge firefox link endereco processo"},
+	{Internet, "Estou sem internet, ou ela cai", "Confere o cabo ou o Wi-Fi e o caminho até a rede.", "internet",
+		"internet rede wifi wi-fi sem-fio cabo conexao caiu cai desconecta sinal vpn"},
+	{Printer, "A impressora não imprime", "Confere a sua impressora padrão, a fila e o servidor de impressão.", "impressora",
+		"impressora imprimir imprime impressao papel fila toner scanner digitalizar"},
+	{Folder, "Uma pasta de rede não abre", "Confere cada pasta da sua conta e diz por que não abre.", "acesso",
+		"pasta pastas rede unidade letra arquivos servidor compartilhada compartilhamento disco sumiu"},
+	{Password, "Minha senha não é aceita", "Confere se a conta está bloqueada e se a senha venceu.", "acesso",
+		"senha login logar entrar conta usuario bloqueada bloqueado bloqueio acesso esqueci expirou venceu"},
+	{Certificate, "O certificado digital ou o token não funciona", "Confere a validade e se o computador vê o token.", "acesso",
+		"certificado token cartao leitora assinar assinatura assinador digital pin"},
+	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana e se há versão nova.", "programa",
+		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
+}
+
+// ByID acha o problema.
+func ByID(id string) (Symptom, bool) {
+	i := slices.IndexFunc(Symptoms, func(s Symptom) bool { return s.ID == id })
+	if i < 0 {
+		return Symptom{}, false
+	}
+	return Symptoms[i], true
+}
+
+var noAccent = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
+
+func plain(s string) string { return noAccent.Replace(strings.ToLower(s)) }
+
+// Find: os problemas que combinam com o que a pessoa escreveu, o melhor na frente. A busca é aqui: o que ela
+// escreve não sai do computador.
+func Find(text string) []Symptom {
+	type hit struct {
+		s     Symptom
+		score int
+	}
+	var hits []hit
+	asked := strings.FieldsFunc(plain(text), func(r rune) bool { return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz0123456789-", r) })
+	for _, s := range Symptoms {
+		score := 0
+		for _, w := range asked {
+			if len(w) < 3 {
+				continue
+			}
+			for _, k := range strings.Fields(s.words) {
+				if w == k {
+					score += 2
+				} else if len(w) >= 5 && len(k) >= 5 && (strings.HasPrefix(k, w[:5]) || strings.HasPrefix(w, k[:5])) {
+					score++
+				} else {
+					continue
+				}
+				break
+			}
+		}
+		if score > 0 {
+			hits = append(hits, hit{s, score})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	out := make([]Symptom, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, h.s)
+	}
+	return out
+}
+
+// Como está uma conferência, da pior para a melhor.
+const (
+	Bad     = "problema"
+	Warn    = "atencao"
+	Unknown = "nao-sei"
+	OK      = "ok"
+)
+
+func rank(state string) int { return slices.Index([]string{Bad, Warn, Unknown, OK}, state) }
+
+// Check é uma coisa conferida.
+type Check struct {
+	State, Title string
+	Do           string // o que fazer
+	Fix          string // a correção rápida que resolve (a tela só a oferece se a TI liberou)
+	Tab          string // a aba da Central que ajuda
+	Drive        string // a letra que dá para ligar de novo
+}
+
+// Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
+type Evidence struct {
+	Now  time.Time
+	Loc  *time.Location
+	OS   string              // GOOS
+	Net  *protocol.MyNetwork // a rede, pelo agente; nil: não deu
+	Mine []protocol.MyItem   // a conta, a senha, o certificado e o disco, pelo agente
+
+	Printing *protocol.DiagPrinting // com a conta da pessoa: as impressoras dela
+	Default  string                 // a impressora padrão
+	Server   string                 // o servidor dela, quando não respondeu
+	Offered  bool                   // a Central tem a aba Impressoras
+
+	Shares    []netshare.Own
+	SharesErr error
+	Readers   []smartcard.Reader
+	ReadersOK bool // o sistema sabe dizer
+	Crashes   []protocol.DiagCrash
+	CrashesOK bool
+	Updates   []string // os programas com versão nova na Central
+	Reboot    bool     // há um reinício pendente
+	Site      *SiteProbe
+}
+
+// Report é o resultado: o que explica o problema na frente, e o que tentar quando nada explicou.
+type Report struct {
+	Symptom string
+	About   string // o site, quando é um
+	At      time.Time
+	Head    string
+	State   string
+	Checks  []Check
+	Try     []string
+}
+
+// Judge decide. Cada problema devolve o que dizer quando nada o explica (vazio: faltou ler o principal) e o
+// que tentar então.
+func Judge(symptom string, e Evidence) Report {
+	if e.Loc == nil {
+		e.Loc = time.Local
+	}
+	r := Report{Symptom: symptom, At: e.Now}
+	j := &judge{Evidence: e}
+	var fine string
+	switch symptom {
+	case Site:
+		if e.Site != nil {
+			r.About = e.Site.About()
+		}
+		fine, r.Try = j.site()
+	case Internet:
+		fine, r.Try = j.internet()
+	case Printer:
+		fine, r.Try = j.printer()
+	case Folder:
+		fine, r.Try = j.folder()
+	case Password:
+		fine, r.Try = j.password()
+	case Certificate:
+		fine, r.Try = j.certificate()
+	case Program:
+		fine, r.Try = j.program()
+	}
+	slices.SortStableFunc(j.list, func(a, b Check) int { return cmp.Compare(rank(a.State), rank(b.State)) })
+	r.Checks, r.Head, r.State = j.list, fine, OK
+	if len(j.list) == 0 {
+		return r
+	}
+	switch top := j.list[0]; {
+	case top.State == Bad:
+		r.Head, r.State, r.Try = top.Title, Bad, nil
+	case top.State == Warn:
+		r.Head, r.State = top.Title, Warn
+	case fine == "": // o que decidiria não foi lido: não se diz que está tudo bem
+		r.Head, r.State = top.Title, Unknown
+	}
+	return r
+}
+
+type judge struct {
+	Evidence
+	list []Check
+}
+
+func (j *judge) add(state, title, do string) *Check {
+	j.list = append(j.list, Check{State: state, Title: title, Do: do})
+	return &j.list[len(j.list)-1]
+}
+
+// words dos estados, no texto do chamado.
+var stateWords = map[string]string{Bad: "problema", Warn: "atenção", Unknown: "não deu para conferir", OK: "ok"}
+
+// Text é o resultado em texto puro, para o chamado: quem atende começa de onde a pessoa parou.
+func (r Report) Text(loc *time.Location) string {
+	var b strings.Builder
+	s, _ := ByID(r.Symptom)
+	b.WriteString(s.Label)
+	if r.About != "" {
+		b.WriteString(": " + r.About)
+	}
+	fmt.Fprintf(&b, "\nConferido no computador em %s:\n", r.At.In(loc).Format("02/01/2006 15:04"))
+	for _, c := range r.Checks {
+		fmt.Fprintf(&b, "- [%s] %s\n", stateWords[c.State], c.Title)
+	}
+	return b.String()
+}
+
+// mine: a leitura do agente com este nome.
+func (j *judge) mine(id string) (protocol.MyItem, bool) {
+	i := slices.IndexFunc(j.Mine, func(x protocol.MyItem) bool { return x.ID == id })
+	if i < 0 {
+		return protocol.MyItem{}, false
+	}
+	return j.Mine[i], true
+}
+
+// takeMine leva uma leitura do agente para o resultado. ok falso: não veio.
+func (j *judge) takeMine(id string) bool {
+	x, ok := j.mine(id)
+	if !ok {
+		return false
+	}
+	state := map[string]string{protocol.MyAct: Bad, protocol.MyWarn: Warn, protocol.MyFine: OK}[x.Level]
+	c := j.add(cmp.Or(state, Unknown), x.Title, x.Do)
+	if id == "disco" && c.State != OK {
+		c.Tab = "espaco"
+	}
+	return true
+}

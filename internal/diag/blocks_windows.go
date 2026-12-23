@@ -239,7 +239,7 @@ func winPrinting(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 		rows, err = query(`root\cimv2`, "Win32_Printer", "", "Name", "Default", "WorkOffline", "DetectedErrorState", "PrinterStatus")
 		for _, r := range rows {
 			name := text(r["Name"])
-			if name == "" || virtualPrinter(name) {
+			if name == "" || VirtualPrinter(name) {
 				continue
 			}
 			p.Printers = append(p.Printers, protocol.DiagPrinter{Name: name, Default: boolean(r["Default"]), Jobs: jobs[name],

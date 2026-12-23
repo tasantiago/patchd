@@ -20,9 +20,9 @@ import (
 // startSelfService abre o canal local do autoatendimento (Aula 17.3), só no Windows: o
 // app do usuário pede a loja e os pedidos por ele, e o agente fala com o servidor. Um
 // pedido que vira job antecipa o check-in. O canal fecha com o serviço.
-func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer) {
+func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer, network func(context.Context) protocol.MyNetwork) {
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
-		DisplayName: hoststate.DisplayName, MyComputer: mine}
+		DisplayName: hoststate.DisplayName, MyComputer: mine, Network: network}
 	if ag.InCall != nil {
 		srv.Presenting = ag.Presenting
 	}

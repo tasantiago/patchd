@@ -133,6 +133,10 @@ type SelfServiceCatalog struct {
 	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
 	// Help: os pedidos de ajuda deste usuário (nil: desligado, ou servidor anterior).
 	Help *SelfServiceHelpState `json:"help,omitempty"`
+	// Fixes: as correções que a TI liberou para a pessoa pedir, e Fixing, a última que ela pediu. Valem com os
+	// pedidos de ajuda ligados ou não (docs/resolver.md). Servidores anteriores só as mandam em Help.
+	Fixes  []SelfServiceFixOption `json:"fixes,omitempty"`
+	Fixing *SelfServiceFixing     `json:"fixing,omitempty"`
 	// Desk (desk.go, docs/itsm.md): o sistema de chamados da instituição, quando os pedidos do patchd estão
 	// desligados. Ausente: não configurado; o agente anterior ignora.
 	Desk *ServiceDesk `json:"desk,omitempty"`

@@ -12,7 +12,9 @@ a TI já sabe.
 - **Endereço:** a página (`https://processo.exemplo.local/`) ou `servidor:porta`, para conferir só se a porta responde
   (um banco, um servidor de arquivos). Use o endereço interno, o que o servidor do patchd alcança.
 - **O que fazer enquanto isso** (opcional): uma frase que acompanha o aviso.
-- **Mostrar na Central:** desmarque o que só interessa à TI.
+- **Mostrar na Central:** desmarque o que só interessa à TI. A Central recebe o nome e só o começo do endereço
+  (`https://servidor/`), para dizer se ele também abre daquele computador ([resolver.md](resolver.md)). De uma porta só, não
+  recebe nada.
 - **Avisar num balão:** quando cair, o ícone perto do relógio também avisa. Vem desmarcado.
 
 Comece pelos três ou quatro que mais geram ligação quando caem. Cabem até 60. Cada mudança fica na trilha

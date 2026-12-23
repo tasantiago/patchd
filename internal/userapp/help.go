@@ -289,45 +289,13 @@ func (a *App) helpFix(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 		http.Redirect(w, r, a.base()+"?aba="+tabHelp, http.StatusSeeOther)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
-	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpHelpFix, Name: r.PostForm.Get("correcao")})
-	switch {
-	case err != nil:
-		back(&flash{"erro", "Não foi possível falar com o patchd neste computador: " + err.Error()})
-		return
-	case !resp.OK && (resp.Code == localapi.CodeInvalid || resp.Code == localapi.CodeServer):
-		back(&flash{"erro", sentence(resp.Error)})
-		return
-	case !resp.OK:
-		back(&flash{"erro", userError(resp)})
-		return
-	case resp.Result == nil || resp.Result.Status != protocol.SelfServiceFixAsked:
-		msg := "Nada foi feito."
-		if resp.Result != nil && resp.Result.Message != "" {
-			msg = resp.Result.Message
+	if f := a.askFix(r.Context(), r.PostForm.Get("correcao")); f.fix == nil {
+		kind := "atencao"
+		if !f.refused {
+			kind = "erro"
 		}
-		back(&flash{"atencao", msg})
+		back(&flash{kind, f.text})
 		return
-	}
-	every := a.fixCheck
-	if every <= 0 {
-		every = fixEvery
-	}
-	for end := time.Now().Add(fixWait); time.Now().Before(end); {
-		select {
-		case <-ctx.Done():
-			back(nil)
-			return
-		case <-time.After(every):
-		}
-		c, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
-		if err != nil || !c.OK || c.Catalog.Help == nil || c.Catalog.Help.Fixing == nil {
-			continue // o DNS e a rede podem piscar durante a correção
-		}
-		if f := c.Catalog.Help.Fixing; f.JobID == resp.Result.JobID && f.State != protocol.SelfFixRunning {
-			break
-		}
 	}
 	back(nil) // a aba mostra o resultado, ou que ainda está em andamento
 }

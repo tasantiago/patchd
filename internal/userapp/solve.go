@@ -1,0 +1,618 @@
+package userapp
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/smartcard"
+	"github.com/tasantiago/patchd/internal/solve"
+	"github.com/tasantiago/patchd/internal/ui"
+	"github.com/tasantiago/patchd/internal/uptime"
+)
+
+// "Resolver um problema" (docs/resolver.md): a pessoa diz o que não funciona, o computador confere sozinho o
+// que costuma explicar, corrige o que a TI liberou e, se não bastar, o chamado já sai escrito. Quem confere é
+// a própria Central, com a conta da pessoa: nada do que ela vê vai ao servidor.
+
+const (
+	tabSolve = "resolver"
+	// solveLimit: o prazo de uma conferência inteira. O que não respondeu vira "não deu para conferir".
+	solveLimit = 50 * time.Second
+	// solveKeep: por quanto tempo o resultado ainda conta a história de agora (a tela e o texto do chamado).
+	solveKeep = 2 * time.Hour
+	// solveReuse: enquanto confere, a página se renova sem perguntar tudo de novo ao servidor. solveJust: e a do
+	// resultado aproveita a leitura feita para conferir.
+	solveReuse  = 2 * time.Minute
+	solveJust   = 20 * time.Second
+	reconnectIn = 40 * time.Second
+)
+
+// IcResolver: a chave de boca.
+var IcResolver = ui.Icon(`<path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7.5 2 2 .5L22 8a4 4 0 0 1-5.5 4.7L8 21.2a2 2 0 0 1-2.8-2.8l8.5-8.5a4 4 0 0 1 .8-3.4Z" transform="translate(-1.6 -.6)"/>`)
+
+// SolveTools lê o computador com a conta da pessoa. Um campo nil: aquilo não é conferido.
+type SolveTools struct {
+	Diagnose  func(ctx context.Context, blocks ...string) protocol.Diagnosis
+	Shares    func(ctx context.Context) ([]netshare.Own, error)
+	Reconnect func(drive string) error
+	Readers   func() ([]smartcard.Reader, error)
+	Check     func(ctx context.Context, at uptime.Address) (r uptime.Result, hidden bool)
+	Reach     func(ctx context.Context, host string) bool // o servidor de impressão responde?
+}
+
+// solveAsk é o que conferir.
+type solveAsk struct {
+	Symptom string
+	System  string           // o nome do sistema da lista
+	Typed   string           // o endereço que a pessoa escreveu
+	at      []uptime.Address // o mesmo, já lido
+}
+
+type solveState struct {
+	running bool
+	ask     solveAsk
+	report  *solve.Report
+	tried   []string // as correções pedidas daqui, para o chamado
+	fixed   []string // as que já deram certo nesta conferência: pedir de novo não muda nada
+	done    string   // o que a última correção fez
+}
+
+type solveCard struct{ ID, Label, Hint, Href string }
+
+type solveCheck struct {
+	Title, Do, Class, Mark string
+	Fix, Drive             string
+	Href, Action           string
+}
+
+type solvePage struct {
+	// A escolha.
+	Search      string
+	Searched    bool
+	Cards       []solveCard
+	Guides      []guideLink
+	Systems     []systemItem
+	Last        string // a última conferência, para voltar a ela
+	AskSite     bool
+	Choices     []string // os sistemas da lista
+	Typed       string
+	Clear       string
+	SpaceHref   string
+	SystemsHref string
+	// O resultado.
+	Running      bool
+	Ask          solveAsk
+	Label, About string
+	Done         bool // há resultado
+	Fixed        string
+	Class        string
+	Main         *solveCheck
+	Head         string
+	Rest         []solveCheck
+	Try          []string
+	Desk         *deskPage
+	HelpHref     string
+	When         string
+}
+
+// lastCatalog devolve a loja lida há pouco, na aba que acabou de lê-la para conferir.
+func (a *App) lastCatalog(tab string) (localapi.Response, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	limit := solveJust
+	if a.solving.running {
+		limit = solveReuse
+	}
+	if tab != tabSolve || a.solving.ask.Symptom == "" || a.catalogAt.IsZero() || time.Since(a.catalogAt) > limit {
+		return localapi.Response{}, false
+	}
+	return a.catalog, true
+}
+
+func (a *App) keepCatalog(r localapi.Response) {
+	a.mu.Lock()
+	a.catalog, a.catalogAt = r, time.Now()
+	a.mu.Unlock()
+}
+
+// solveOn: a aba existe com o "Meu computador" ligado no servidor.
+func (a *App) solveOn(resp localapi.Response) bool {
+	return a.Solve != nil && resp.Catalog != nil && resp.Catalog.MyComputer != ""
+}
+
+// solveText: o último resultado em texto, se ainda conta a história de agora.
+func (a *App) solveText() (text string, category string) {
+	a.mu.Lock()
+	s := a.solving
+	a.mu.Unlock()
+	if s.report == nil || a.now().Sub(s.report.At).Abs() > solveKeep {
+		return "", ""
+	}
+	text = s.report.Text(a.loc())
+	if len(s.tried) > 0 {
+		text += "Já tentado: " + strings.Join(s.tried, "; ") + "\n"
+	}
+	x, _ := solve.ByID(s.report.Symptom)
+	return text, x.Category
+}
+
+func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response, q url.Values) {
+	if d.Error != "" || !a.solveOn(resp) {
+		if d.Tab == tabSolve && d.Error == "" {
+			d.Tab = tabUpdates
+		}
+		return
+	}
+	d.Support = append([]tab{{ID: tabSolve, Label: "Resolver um problema"}}, d.Support...)
+	if d.Tab != tabSolve {
+		return
+	}
+	base := a.base() + "?aba=" + tabSolve
+	p := &solvePage{Clear: base}
+	d.Solve = p
+	a.mu.Lock()
+	s := a.solving
+	a.mu.Unlock()
+	p.Ask = s.ask
+	x, _ := solve.ByID(s.ask.Symptom)
+	p.Label = x.Label
+	if s.running {
+		p.Running = true
+		return
+	}
+	fresh := s.report != nil && a.now().Sub(s.report.At).Abs() <= solveKeep
+	if fresh && q.Get("ver") == "resultado" {
+		a.solveResult(ctx, p, d, resp, s)
+		return
+	}
+	if fresh {
+		p.Last = x.Label + ", às " + s.report.At.In(a.loc()).Format("15:04")
+	}
+	if resp.Catalog.Systems != nil {
+		p.SystemsHref = a.base() + "?aba=" + tabSystems
+	}
+	if a.Space != nil {
+		p.SpaceHref = a.base() + "?aba=" + tabSpace
+	}
+	if q.Get("problema") == solve.Site {
+		p.AskSite, p.Typed = true, clip(q.Get("endereco"), 4*uptime.MaxAddress)
+		x, _ = solve.ByID(solve.Site)
+		p.Label = x.Label
+		for _, s := range resp.Catalog.Systems {
+			if s.Site != "" || s.State == protocol.SystemDown {
+				p.Choices = append(p.Choices, s.Name)
+			}
+		}
+		return
+	}
+	list := solve.Symptoms
+	if p.Search = clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch); p.Search != "" {
+		p.Searched, list = true, solve.Find(p.Search)
+		if resp.Catalog.Guides > 0 {
+			guides, _, _ := a.readGuides(ctx)
+			found := helpdesk.SearchGuides(p.Search, guides)
+			if len(found) == 0 {
+				found = helpdesk.MatchGuides("", p.Search, guides, 3)
+			}
+			for _, g := range found[:min(len(found), 3)] {
+				p.Guides = append(p.Guides, guideLink{Title: g.Title, Href: a.guideHref(g.ID)})
+			}
+		}
+		needle := fold(p.Search)
+		for _, s := range a.systemItems(resp.Catalog.Systems) {
+			if n := fold(s.Name); strings.Contains(n, needle) || strings.Contains(needle, n) {
+				p.Systems = append(p.Systems, s)
+			}
+		}
+	}
+	for _, s := range list {
+		c := solveCard{ID: s.ID, Label: s.Label, Hint: s.Hint}
+		if s.ID == solve.Site { // precisa dizer qual
+			c.Href = base + "&problema=" + solve.Site
+		}
+		p.Cards = append(p.Cards, c)
+	}
+}
+
+var solveMarks = map[string]struct{ mark, class string }{solve.Bad: {"✗", "erro"}, solve.Warn: {"!", "atencao"}, solve.Unknown: {"?", "neutro"}, solve.OK: {"✓", "sucesso"}}
+
+// solveTabs: o botão de cada aba que ajuda.
+var solveTabs = map[string]string{tabPrinters: "Ver as impressoras", tabUpdates: "Ver a atualização", tabReboot: "Escolher a hora", tabSpace: "Liberar espaço"}
+
+func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp localapi.Response, s solveState) {
+	r := s.report
+	p.Done, p.About, p.Fixed, p.Try, p.Head = true, r.About, s.done, r.Try, r.Head
+	p.When = r.At.In(a.loc()).Format("15:04")
+	p.Class = solveMarks[r.State].class
+	fixes, _ := fixesOf(resp.Catalog)
+	for i, c := range r.Checks {
+		m := solveMarks[c.State]
+		v := solveCheck{Title: c.Title, Do: c.Do, Mark: m.mark, Class: m.class}
+		if slices.Contains(s.fixed, c.Fix) {
+			v.Do = "A correção já foi feita, e o problema continua: abra o chamado."
+		} else if slices.ContainsFunc(fixes, func(f protocol.SelfServiceFixOption) bool { return f.ID == c.Fix }) {
+			v.Fix = c.Fix
+		}
+		if a.Solve.Reconnect != nil {
+			v.Drive = c.Drive
+		}
+		if label := solveTabs[c.Tab]; label != "" && a.tabThere(c.Tab, d, resp) {
+			v.Href, v.Action = a.base()+"?aba="+c.Tab, label
+		}
+		if i == 0 && c.Title == r.Head { // já está no alto
+			p.Main = &v
+			continue
+		}
+		p.Rest = append(p.Rest, v)
+	}
+	x, _ := solve.ByID(r.Symptom)
+	if resp.Catalog.Guides > 0 {
+		guides, _, _ := a.readGuides(ctx)
+		for _, g := range helpdesk.MatchGuides(x.Category, x.Label, guides, maxMaybe) {
+			p.Guides = append(p.Guides, guideLink{Title: g.Title, Href: a.guideHref(g.ID)})
+		}
+	}
+	switch {
+	case d.Desk != nil:
+		p.Desk = d.Desk
+	case resp.Catalog.Help != nil:
+		p.HelpHref = a.base() + "?aba=" + tabHelp + "&de=" + tabSolve + "#pedir"
+	}
+}
+
+// tabThere: a aba existe para esta pessoa?
+func (a *App) tabThere(id string, d *pageData, resp localapi.Response) bool {
+	switch id {
+	case tabPrinters:
+		return resp.Catalog.Printers > 0 && a.Printers != nil
+	case tabReboot:
+		return d.Reboot != nil && d.Reboot.Options != nil
+	case tabSpace:
+		return a.Space != nil
+	}
+	return true
+}
+
+// fixesOf: as correções liberadas e a última pedida. O servidor anterior só as manda com os pedidos de ajuda.
+func fixesOf(c *protocol.SelfServiceCatalog) ([]protocol.SelfServiceFixOption, *protocol.SelfServiceFixing) {
+	if c.Fixes == nil && c.Help != nil {
+		return c.Help.Fixes, c.Help.Fixing
+	}
+	return c.Fixes, c.Fixing
+}
+
+// --- a conferência --------------------------------------------------------------------
+
+// startSolve começa, se não houver outra em andamento.
+func (a *App) startSolve(ask solveAsk, done string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.solving.running {
+		return
+	}
+	if !sameAsk(a.solving.ask, ask) {
+		a.solving.tried, a.solving.fixed = nil, nil
+	}
+	a.solving.running, a.solving.ask, a.solving.done = true, ask, done
+	resp := a.catalog
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), solveLimit)
+		defer cancel()
+		r := a.runSolve(ctx, ask, resp)
+		a.mu.Lock()
+		a.solving.running, a.solving.report = false, &r
+		a.mu.Unlock()
+	}()
+}
+
+func sameAsk(x, y solveAsk) bool {
+	return x.Symptom == y.Symptom && x.System == y.System && x.Typed == y.Typed
+}
+
+func (a *App) runSolve(ctx context.Context, ask solveAsk, resp localapi.Response) (r solve.Report) {
+	defer func() { // uma leitura com defeito não derruba a Central
+		if recover() != nil {
+			r = solve.Report{Symptom: ask.Symptom, At: a.now(), Head: "Não deu para conferir agora", State: solve.Unknown}
+		}
+	}()
+	return solve.Judge(ask.Symptom, a.gather(ctx, ask, resp))
+}
+
+// gather lê tudo ao mesmo tempo, só o que o problema pede.
+func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) solve.Evidence {
+	e := solve.Evidence{Now: a.now(), Loc: a.loc(), OS: runtime.GOOS}
+	c := resp.Catalog
+	if c == nil {
+		c = &protocol.SelfServiceCatalog{}
+	}
+	e.Offered = c.Printers > 0 && a.Printers != nil
+	e.Reboot = c.Reboot != nil && c.Reboot.Pending != nil && *c.Reboot.Pending
+	for _, it := range c.Items {
+		if it.Action == protocol.SelfServiceUpdate {
+			e.Updates = append(e.Updates, it.Name)
+		}
+	}
+	var wg sync.WaitGroup
+	var trouble any
+	var once sync.Once
+	also := func(when bool, fn func()) {
+		if !when {
+			return
+		}
+		wg.Go(func() {
+			defer func() {
+				if p := recover(); p != nil {
+					once.Do(func() { trouble = p })
+				}
+			}()
+			fn()
+		})
+	}
+	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
+	also(!is(solve.Program), func() {
+		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
+			e.Net = r.Network
+		}
+	})
+	also(is(solve.Password, solve.Certificate, solve.Program), func() {
+		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpMyComputer}); err == nil && r.OK && r.MyComputer != nil {
+			e.Mine = r.MyComputer.Items
+		}
+	})
+	also(is(solve.Folder) && a.Solve.Shares != nil, func() { e.Shares, e.SharesErr = a.Solve.Shares(ctx) })
+	also(is(solve.Certificate) && a.Solve.Readers != nil, func() {
+		var err error
+		e.Readers, err = a.Solve.Readers()
+		e.ReadersOK = err == nil
+	})
+	also(is(solve.Program) && a.Solve.Diagnose != nil, func() {
+		d := a.Solve.Diagnose(ctx, protocol.DiagBlockCrashes)
+		e.Crashes, e.CrashesOK = d.Crashes, d.Done[protocol.DiagBlockCrashes]
+	})
+	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
+	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
+	wg.Wait()
+	if trouble != nil {
+		panic(trouble) // quem chamou diz que não deu
+	}
+	return e
+}
+
+func (a *App) gatherPrinter(ctx context.Context, e *solve.Evidence) {
+	e.Printing = a.Solve.Diagnose(ctx, protocol.DiagBlockPrinting).Printing
+	if a.Printers != nil {
+		_, e.Default, _ = a.Printers.Installed()
+	}
+	if e.Default == "" && e.Printing != nil {
+		if i := slices.IndexFunc(e.Printing.Printers, func(p protocol.DiagPrinter) bool { return p.Default }); i >= 0 {
+			e.Default = e.Printing.Printers[i].Name
+		}
+	}
+	host, _, ok := strings.Cut(strings.TrimPrefix(e.Default, `\\`), `\`)
+	if ok && strings.HasPrefix(e.Default, `\\`) && host != "" && a.Solve.Reach != nil && !a.Solve.Reach(ctx, host) {
+		e.Server = host
+	}
+}
+
+// probe tenta abrir o site como o navegador abriria. O endereço digitado que é o de um sistema da lista ganha
+// o nome e a situação dele.
+func (a *App) probe(ctx context.Context, ask solveAsk, systems []protocol.SelfServiceSystem) *solve.SiteProbe {
+	p := &solve.SiteProbe{Name: ask.System}
+	at := ask.at
+	var found []protocol.SelfServiceSystem
+	for _, s := range systems {
+		site, err := uptime.Parse(s.Site)
+		if s.Name == ask.System || err == nil && site.URL != nil && len(ask.at) > 0 && strings.EqualFold(site.URL.Host, ask.at[0].URL.Host) {
+			found = append(found, s)
+			if len(at) == 0 && err == nil && site.URL != nil {
+				at = []uptime.Address{site}
+			}
+		}
+	}
+	if len(found) == 1 { // dois sistemas no mesmo servidor: o endereço digitado não diz qual é
+		s := found[0]
+		p.Name, p.State, p.Since, p.Hint = s.Name, s.State, s.Since, clip(s.Hint, protocol.MaxSystemHint)
+	}
+	for i, x := range at {
+		r, hidden := a.Solve.Check(ctx, x)
+		if i == 0 || r.Up {
+			p.Address, p.Result, p.Hidden = x.String(), r, hidden
+		}
+		if r.Up || r.Step == uptime.StepName || r.Step == uptime.StepProxy {
+			break // o http não muda isto
+		}
+	}
+	return p
+}
+
+// --- os botões ------------------------------------------------------------------------
+
+// solveAction: POST resolver (problema, sistema e endereco), resolver-corrigir (correcao) e resolver-religar
+// (letra). O que se confere e o que se corrige saem de listas fechadas.
+func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if err := r.ParseForm(); err != nil || a.Solve == nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	result := a.base() + "?aba=" + tabSolve + "&ver=resultado"
+	switch sub {
+	case "resolver":
+		ask := solveAsk{Symptom: r.PostForm.Get("problema"), System: strings.TrimSpace(clip(r.PostForm.Get("sistema"), 80)), Typed: strings.TrimSpace(clip(r.PostForm.Get("endereco"), 4*uptime.MaxAddress))}
+		if _, ok := solve.ByID(ask.Symptom); !ok {
+			http.Error(w, "problema inválido", http.StatusBadRequest)
+			return
+		}
+		if ask.Symptom != solve.Site {
+			ask.System, ask.Typed = "", ""
+		} else if ask.System != "" {
+			ask.Typed = ""
+		} else {
+			var err error
+			if ask.at, err = uptime.Typed(ask.Typed); err != nil {
+				a.setFlash(flash{"erro", sentence(err.Error())})
+				http.Redirect(w, r, a.base()+"?"+url.Values{"aba": {tabSolve}, "problema": {solve.Site}, "endereco": {ask.Typed}}.Encode(), http.StatusSeeOther)
+				return
+			}
+			ask.Typed = ask.at[0].String() // sem o que vem depois do "?"
+		}
+		a.freshCatalog(r.Context())
+		a.startSolve(ask, "")
+	case "resolver-corrigir":
+		a.mu.Lock()
+		s := a.solving
+		a.mu.Unlock()
+		if s.ask.Symptom == "" || s.running {
+			break
+		}
+		f := a.askFix(r.Context(), r.PostForm.Get("correcao"))
+		if f.fix != nil {
+			state, name := "não deu certo", f.fix.Label
+			if q, ok := jobs.QuickFixByID(f.fix.ID); ok { // no chamado, o nome que a TI usa
+				name = q.Label
+			}
+			a.mu.Lock()
+			if f.ok {
+				state, a.solving.fixed = "feito", append(a.solving.fixed, f.fix.ID)
+			}
+			a.solving.tried = append(a.solving.tried, fmt.Sprintf("%s (%s às %s)", name, state, a.now().In(a.loc()).Format("15:04")))
+			a.mu.Unlock()
+		}
+		if !f.ok {
+			if f.text != "" {
+				a.setFlash(flash{"atencao", f.text})
+			}
+			break
+		}
+		a.freshCatalog(r.Context())
+		a.startSolve(s.ask, f.text) // confere de novo sozinho: deu certo mesmo?
+	case "resolver-religar":
+		drive := r.PostForm.Get("letra")
+		a.mu.Lock()
+		s := a.solving
+		a.mu.Unlock()
+		if a.Solve.Reconnect == nil || s.running || s.report == nil || !slices.ContainsFunc(s.report.Checks, func(c solve.Check) bool { return c.Drive != "" && c.Drive == drive }) {
+			break
+		}
+		ch := make(chan error, 1) // o Windows pode esperar bastante por um servidor mudo
+		go func() { ch <- a.Solve.Reconnect(drive) }()
+		select {
+		case err := <-ch:
+			if err != nil {
+				a.setFlash(flash{"erro", "O Windows não ligou a " + drive + " de novo: " + err.Error() + "."})
+				break
+			}
+			a.startSolve(s.ask, "A "+drive+" foi ligada de novo.")
+		case <-time.After(reconnectIn):
+			a.setFlash(flash{"atencao", "O Windows ainda está ligando a " + drive + ". Confira de novo daqui a pouco."})
+		}
+	}
+	http.Redirect(w, r, result, http.StatusSeeOther)
+}
+
+// freshCatalog lê a loja para a conferência: os sistemas, as atualizações e as correções de agora.
+func (a *App) freshCatalog(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog}); err == nil && r.OK && r.Catalog != nil {
+		a.keepCatalog(r)
+	}
+}
+
+// askedFix é o fim de uma correção pedida. fix nil: não chegou a ser pedida.
+type askedFix struct {
+	ok      bool
+	refused bool // o servidor não aceitou o pedido
+	fix     *protocol.SelfServiceFixOption
+	text    string // o que dizer
+}
+
+// askFix pede uma correção liberada e espera o computador terminar (costuma levar segundos).
+func (a *App) askFix(ctx context.Context, id string) askedFix {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpHelpFix, Name: id})
+	switch {
+	case err != nil:
+		return askedFix{text: "Não foi possível falar com o patchd neste computador: " + err.Error()}
+	case !resp.OK && (resp.Code == localapi.CodeInvalid || resp.Code == localapi.CodeServer):
+		return askedFix{text: sentence(resp.Error)}
+	case !resp.OK:
+		return askedFix{text: userError(resp)}
+	case resp.Result == nil || resp.Result.Status != protocol.SelfServiceFixAsked:
+		msg := "Nada foi feito."
+		if resp.Result != nil && resp.Result.Message != "" {
+			msg = resp.Result.Message
+		}
+		return askedFix{refused: true, text: msg}
+	}
+	out := askedFix{fix: &protocol.SelfServiceFixOption{ID: id, Label: id}}
+	for end := time.Now().Add(fixWait); time.Now().Before(end); {
+		select {
+		case <-ctx.Done():
+			return out
+		case <-time.After(cmp.Or(max(a.fixCheck, 0), fixEvery)):
+		}
+		c, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
+		if err != nil || !c.OK || c.Catalog == nil {
+			continue // o DNS e a rede podem piscar durante a correção
+		}
+		_, f := fixesOf(c.Catalog)
+		if f == nil || f.JobID != resp.Result.JobID {
+			continue
+		}
+		out.fix.Label = f.Label
+		if f.State != protocol.SelfFixRunning {
+			out.ok, out.text = f.State == protocol.SelfFixDone, f.Text
+			return out
+		}
+	}
+	out.text = "O computador ainda está cuidando disto. Confira de novo daqui a pouco."
+	return out
+}
+
+const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><h1>{{.Label}}</h1><p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Conferindo este computador. Leva alguns segundos, e esta página volta sozinha.</p></section>
+{{else if .Done}}<section class="resultado"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>{{if .About}}<p class="ver">{{.About}}</p>{{end}}
+{{if .Fixed}}<p class="aviso sucesso" role="status"><b>Feito.</b> {{.Fixed}} Conferi de novo:</p>{{end}}
+<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>
+{{if .Try}}<h2>Tente, nesta ordem</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
+{{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
+<form method="post" action="resolver" class="de-novo"><input type="hidden" name="problema" value="{{.Ask.Symptom}}"><input type="hidden" name="sistema" value="{{.Ask.System}}"><input type="hidden" name="endereco" value="{{.Ask.Typed}}"><button class="sec" type="submit">Conferir de novo</button> <span class="nota">Conferido às {{.When}}</span></form></section>
+<section><h2>Não resolveu?</h2>
+{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com o que foi conferido aqui; confira antes de enviar.{{else}}O texto abaixo já conta o que foi conferido: cole na descrição.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
+{{else}}{{if .HelpHref}}<p>O pedido para a TI já sai escrito com o que foi conferido aqui.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>
+{{else if .AskSite}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>
+{{if .Choices}}<h2>Qual sistema?</h2><ul class="escolhe">{{range .Choices}}<li><form method="post" action="resolver"><input type="hidden" name="problema" value="site"><button class="sec" type="submit" name="sistema" value="{{.}}">{{.}}</button></form></li>{{end}}</ul>{{end}}
+<form method="post" action="resolver"><input type="hidden" name="problema" value="site"><label for="res-endereco">{{if .Choices}}Outro site{{else}}Qual site{{end}}</label><input id="res-endereco" type="text" name="endereco" value="{{.Typed}}" maxlength="1200" required autocomplete="off" spellcheck="false" placeholder="Ex.: intranet.exemplo.local"><p class="nota">Copie da barra do navegador. O que vem depois do “?” não é usado.</p><button type="submit">Conferir</button></form></section>
+{{else}}<section><h1>O que não está funcionando?</h1><p class="nota">O computador confere sozinho o que costuma explicar, e diz o que fazer. Nada disto é enviado.</p>
+<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Conte com as suas palavras. Ex.: o wi-fi cai toda hora" aria-label="Conte com as suas palavras"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">ver tudo</a>{{end}}</form>
+{{if .Last}}<p class="nota">Última conferência: <a href="{{.Clear}}&amp;ver=resultado">{{.Last}}</a></p>{{end}}
+{{if .Systems}}<ul class="lista">{{range .Systems}}<li><div><strong>{{.Name}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
+{{if .Guides}}<p class="talvez">A sua equipe de TI escreveu: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
+{{if .Cards}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>
+{{else}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
+{{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{end}}{{end}}{{end}}
+{{define "resolver-botao"}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
+
+const solveCSS = `
+.volta{margin:0 0 .5rem;font-size:.88rem}.resultado .aviso p{margin:0}.resultado .aviso p+p{margin-top:.35rem}.resultado .aviso form,.resultado .aviso .btn-ir{display:inline-block;margin-top:.7rem}
+.resultado h1+.ver{margin:-.5rem 0 .75rem;overflow-wrap:anywhere}.resultado h2{margin-top:1.2rem}ol.tente{margin:.3rem 0 0;padding-left:1.3rem;line-height:1.6}ol.tente li{margin:.25rem 0}
+.conferido .marca-erro{color:#a12424}.conferido .marca-atencao{color:#8a5a00}.conferido .marca-sucesso{color:#16692f}.conferido .marca-neutro{color:var(--muted)}.conferido strong{font-weight:500}
+.conferido li{padding:.5rem 0}.de-novo{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:1rem}.de-novo .nota{margin:0}
+.escolhe{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1.2rem;padding:0}section.sugerir .escolhe form{margin:0}section.sugerir .escolhe button{margin:0}
+.problemas .btn-ir{font-size:.9rem;padding:.45rem 1.1rem}ul.problemas li form,ul.conferido li form{margin:0}.problemas{margin-top:.6rem}
+`

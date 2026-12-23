@@ -32,8 +32,9 @@ const (
 	maxITSMURL  = 500
 )
 
-// itsmFields: o que o endereço pode levar, para o formulário do chamado já abrir preenchido.
-var itsmFields = []string{"{computador}", "{patrimonio}", "{usuario}"}
+// itsmFields: o que o endereço pode levar, para o formulário do chamado já abrir preenchido. O resumo é a
+// Central que põe: o que ela conferiu no computador não passa pelo servidor.
+var itsmFields = []string{"{computador}", "{patrimonio}", "{usuario}", protocol.DeskSummary}
 
 // ParseITSMURL confere o endereço. Os campos só valem depois do nome do servidor.
 func ParseITSMURL(v string) (string, error) {
@@ -55,7 +56,7 @@ func ParseITSMURL(v string) (string, error) {
 	case u.User != nil:
 		return "", errors.New("o endereço não pode levar usuário nem senha")
 	case strings.ContainsAny(plain, "{}\"'<>\\ ") || strings.ContainsFunc(plain, func(r rune) bool { return r < ' ' }):
-		return "", errors.New("os campos aceitos são {computador}, {patrimonio} e {usuario}")
+		return "", errors.New("os campos aceitos são {computador}, {patrimonio}, {usuario} e {resumo}")
 	}
 	if rest, ok := strings.CutPrefix(v, u.Scheme+"://"); !ok || strings.Contains(strings.SplitN(rest, "/", 2)[0], "{") {
 		return "", errors.New("os campos só valem depois do nome do servidor")
@@ -63,9 +64,10 @@ func ParseITSMURL(v string) (string, error) {
 	return v, nil
 }
 
+// itsmFill preenche os campos do computador e da pessoa. O do resumo fica: quem tem o texto o põe
+// (protocol.DeskFill).
 func itsmFill(v, computer, tombo, user string) string {
-	esc := func(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
-	return strings.NewReplacer("{computador}", esc(computer), "{patrimonio}", esc(tombo), "{usuario}", esc(user)).Replace(v)
+	return strings.NewReplacer("{computador}", protocol.DeskEscape(computer), "{patrimonio}", protocol.DeskEscape(tombo), "{usuario}", protocol.DeskEscape(user)).Replace(v)
 }
 
 // itsm: o nome e o endereço (com os campos). ok falso: não configurado.
@@ -96,6 +98,9 @@ func (a *api) serviceDesk(ctx context.Context, id, account string) (*protocol.Se
 		user = account
 	}
 	d := &protocol.ServiceDesk{Name: name, URL: itsmFill(address, e.Name, e.Asset.Tombo, user)}
+	if strings.Contains(d.URL, protocol.DeskSummary) {
+		d.Fill, d.URL = d.URL, protocol.DeskFill(d.URL, "")
+	}
 	add := func(l, v string) {
 		if v != "" {
 			d.Facts = append(d.Facts, protocol.DeskFact{Label: l, Value: v})
@@ -125,7 +130,7 @@ func (a *api) tgNoTickets(ctx context.Context, c *telegram.Client, chat int64) b
 	}
 	h := telegram.HTML("Os pedidos de ajuda do patchd estão desligados neste servidor.")
 	if name, address, ok := a.itsm(); ok {
-		h += "\nOs chamados ficam no " + telegram.Link(itsmFill(address, "", "", ""), name) + "."
+		h += "\nOs chamados ficam no " + telegram.Link(protocol.DeskFill(itsmFill(address, "", "", ""), ""), name) + "."
 	}
 	a.tgSend(ctx, c, chat, h+"\n"+tgHint("Em /maquina, o Resumo para o chamado traz os dados do computador prontos para colar."), nil)
 	return true
@@ -253,7 +258,7 @@ func (a *api) summaryPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 			if len(e.Users) == 1 { // com mais de uma pessoa, não se adivinha de quem é o chamado
 				user = e.Users[0].Account[strings.LastIndex(e.Users[0].Account, `\`)+1:]
 			}
-			v.ITSM, v.URL = name, itsmFill(address, e.Name, e.Asset.Tombo, user)
+			v.ITSM, v.URL = name, protocol.DeskFill(itsmFill(address, e.Name, e.Asset.Tombo, user), text)
 		}
 	}
 	a.render(w, r, http.StatusOK, "resumo-chamado", v)

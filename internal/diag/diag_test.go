@@ -440,7 +440,7 @@ func TestUnidadesEmFalha(t *testing.T) {
 }
 
 func TestImpressoraVirtualEProblema(t *testing.T) {
-	if !virtualPrinter("Microsoft Print to PDF") || virtualPrinter("HP Sala 3") {
+	if !VirtualPrinter("Microsoft Print to PDF") || VirtualPrinter("HP Sala 3") {
 		t.Error("virtual")
 	}
 	if printerProblem(8, 3, false) != "papel atolado" || printerProblem(0, 7, false) == "" || printerProblem(2, 3, true) == "" || printerProblem(2, 3, false) != "" {

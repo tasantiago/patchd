@@ -105,7 +105,7 @@ func (a *api) helpCatalog(ctx context.Context, machineID, account string) (*prot
 		v.CanRate = helpdesk.CanRate(t, a.now())
 		out.Tickets = append(out.Tickets, v)
 	}
-	return out, a.selfFixCatalog(ctx, machineID, account, out)
+	return out, nil
 }
 
 func helpRefused(msg string) protocol.SelfServiceResponse {

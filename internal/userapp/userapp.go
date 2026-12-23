@@ -71,12 +71,17 @@ type App struct {
 	// Printers mexe nas impressoras da conta de quem usa. nil (fora do Windows): sem a aba.
 	Printers Printers
 	// Space lê o que ocupa o disco na conta. nil: sem a aba Liberar espaço.
-	Space      *myspace.Reader
+	Space *myspace.Reader
+	// Solve lê o computador para a aba Resolver um problema (solve.go). nil: sem a aba.
+	Solve      *SolveTools
 	revealFile func(path string) // nil: RevealFile; os testes trocam
 
 	mu          sync.Mutex
 	flash       *flash
-	space       spaceState    // o último retrato do disco (space.go)
+	space       spaceState        // o último retrato do disco (space.go)
+	solving     solveState        // a conferência em andamento, ou a última (solve.go)
+	catalog     localapi.Response // a loja lida por último, e quando (solveReuse)
+	catalogAt   time.Time
 	photo       *helpPhoto    // a foto da tela que a pessoa ainda não mandou (photo.go)
 	helpDraft   *helpDraft    // o pedido de ajuda não aceito (help.go)
 	fixCheck    time.Duration // de quanto em quanto a correção pedida é acompanhada (zero: fixEvery)
@@ -236,6 +241,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.spaceAction(w, r)
+		case (sub == "resolver" || sub == "resolver-corrigir" || sub == "resolver-religar") && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.solveAction(w, r, sub)
 		case sub == "impressora" && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -445,6 +456,8 @@ type pageData struct {
 	Guides *guidesPage
 	// Systems: a aba Sistemas (systems.go).
 	Systems *systemsPage
+	// Solve: a aba Resolver um problema (solve.go).
+	Solve *solvePage
 }
 
 // maxStoreSearch: o tamanho da busca na loja.
@@ -543,7 +556,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	home := d.Tab == ""
 	if home {
 		d.Tab = tabShield
-	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters && d.Tab != tabSpace && d.Tab != tabSystems {
+	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters && d.Tab != tabSpace && d.Tab != tabSystems && d.Tab != tabSolve {
 		d.Tab = tabUpdates
 	}
 	a.mu.Lock()
@@ -556,7 +569,13 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 
-	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog})
+	var err error
+	resp, reused := a.lastCatalog(d.Tab)
+	if !reused {
+		if resp, err = a.Call(ctx, localapi.Request{Op: localapi.OpCatalog}); err == nil && resp.OK && resp.Catalog != nil {
+			a.keepCatalog(resp)
+		}
+	}
 	refresh := false
 	switch {
 	case err != nil:
@@ -628,10 +647,13 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		if hs := resp.Catalog.Help; hs != nil {
 			d.Support = []tab{{ID: tabHelp, Label: "Pedir ajuda", Alert: helpAlert(hs)}}
 			if d.Tab == tabHelp {
+				if text, category := a.solveText(); hdraft == nil && text != "" && r.URL.Query().Get("de") == tabSolve { // já conta o que foi conferido
+					hdraft = &helpDraft{Category: category, Text: clip(text, protocol.MaxHelpText)}
+				}
 				d.Help = a.helpView(hs, hdraft)
 				d.Help.Photo = a.photoView(hs)
 			}
-		} else if d.Desk = deskOf(resp.Catalog.Desk); d.Desk != nil {
+		} else if d.Desk = a.deskOf(resp.Catalog.Desk); d.Desk != nil {
 			d.Support = []tab{{ID: tabHelp, Label: "Abrir chamado"}}
 		}
 		a.systemsPage(&d, resp.Catalog.Systems)
@@ -679,6 +701,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
 	a.guidesPage(ctx, &d, resp, r.URL.Query())
+	a.solvePage(ctx, &d, resp, r.URL.Query())
 	d.Tabs = []tab{
 		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows)},
 		{ID: tabStore, Label: "Loja"},
@@ -733,6 +756,12 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		h.Set("Refresh", "2")
 		a.mu.Lock()
 		a.flash = d.Flash // a página volta já: a mensagem fica até a que a pessoa vai ler
+		a.mu.Unlock()
+	}
+	if d.Solve != nil && d.Solve.Running {
+		h.Set("Refresh", "2; url="+a.base()+"?aba="+tabSolve+"&ver=resultado")
+		a.mu.Lock()
+		a.flash = d.Flash // como no Liberar espaço: a mensagem espera a página que a pessoa vai ler
 		a.mu.Unlock()
 	}
 	if d.Tab == tabHelp && d.Help != nil && d.Help.Photo != nil && d.Help.Photo.Wait > 0 {
@@ -1253,10 +1282,10 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{else}}
 {{range .Notices}}{{if not (and .System (eq $.Tab "sistemas"))}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}}{{with .Until}} · vale até {{.}}{{end}}</small><br>{{.Text}}</p>{{end}}{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else if eq .Tab "sistemas"}}{{template "sistemas" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else if eq .Tab "sistemas"}}{{template "sistemas" .}}{{else if eq .Tab "resolver"}}{{template "resolver" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
-{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{else if eq . "sistemas"}}` + IcSistemas + `{{end}}{{end}}
+{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{else if eq . "sistemas"}}` + IcSistemas + `{{else if eq . "resolver"}}` + IcResolver + `{{end}}{{end}}
 {{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else if eq .ID "sistemas"}}há sistema fora do ar{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
 {{define "atualizacoes"}}{{with .Previous}}<p class="aviso andamento">Computador novo? {{if eq (len .Items) 1}}Falta um programa{{else}}Faltam {{len .Items}} programas{{end}} do que você usava antes ({{.Computer}}). <a href="{{$.Base}}?aba=loja#anterior">Ver a lista</a></p>{{end}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
@@ -1317,10 +1346,10 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl))
+{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + solveCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })

@@ -143,3 +143,35 @@ func TestRoboSemAFilaDePedidos(t *testing.T) {
 		t.Error("ligado, os comandos voltam")
 	}
 }
+
+// O resumo que a Central escreve entra no endereço lá, e não aqui: o servidor só avisa onde ele cabe, e a
+// Central anterior recebe um endereço que já funciona sem ele.
+func TestResumoNoEnderecoDoITSM(t *testing.T) {
+	ctx := t.Context()
+	par := &parametrosVivos{parametrosFixos: parametrosFixos{api.ITSMURLKey: "https://chamados.exemplo.local/novo?eq={computador}&d={resumo}"}}
+	h, st, _ := ambientePaginas(t, append(comLoja(t), api.WithSettings(par))...)
+	cred := credencialDe(t, st, maqWin)
+	if _, err := st.SaveInventory(ctx, maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "h", OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: "SALA-{resumo}"}}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(protocol.SelfServiceUser{Account: contaAna})
+	loja := func() (c protocol.SelfServiceCatalog) {
+		_ = json.Unmarshal(envia(h, "POST", protocol.SelfServiceCatalogPath, cred, b).Body.Bytes(), &c)
+		return c
+	}
+	c := loja()
+	if c.Desk == nil || strings.Contains(c.Desk.URL, protocol.DeskSummary) || !strings.HasSuffix(c.Desk.URL, "&d=") || strings.Count(c.Desk.Fill, protocol.DeskSummary) != 1 {
+		t.Fatalf("%+v", c.Desk)
+	}
+	if u := protocol.DeskFill(c.Desk.Fill, "a & b\n#1"); !strings.HasSuffix(u, "&d=a%20%26%20b%0A%231") {
+		t.Error(u)
+	}
+	// No painel, o botão já leva o resumo que está na tela.
+	if b := html.UnescapeString(pagina(h, "GET", "/painel/maquinas/"+maqWin+"/resumo", sessaoAdmin, nil).Body.String()); !strings.Contains(b, "&d=Computador%3A%20SALA-") {
+		t.Error("o botão do painel vai sem o resumo")
+	}
+	par.muda(api.ITSMURLKey, "https://chamados.exemplo.local/novo?eq={computador}")
+	if c := loja(); c.Desk == nil || c.Desk.Fill != "" {
+		t.Errorf("sem o campo, nada a preencher: %+v", c.Desk)
+	}
+}

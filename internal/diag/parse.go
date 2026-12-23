@@ -232,8 +232,8 @@ func printerProblem(detected, status int64, offline bool) string {
 	return ""
 }
 
-// virtualPrinter: as impressoras que não são de papel (não entram no diagnóstico).
-func virtualPrinter(name string) bool {
+// VirtualPrinter: as impressoras que não são de papel (não entram no diagnóstico).
+func VirtualPrinter(name string) bool {
 	n := strings.ToLower(name)
 	for _, v := range []string{"print to pdf", "xps document", "onenote", "fax", "pdfcreator", "pdf24", "cutepdf"} {
 		if strings.Contains(n, v) {
