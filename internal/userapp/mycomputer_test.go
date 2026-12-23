@@ -111,3 +111,56 @@ func TestIconeAvisaDoComputador(t *testing.T) {
 		t.Errorf("%q", texto)
 	}
 }
+
+// "O que mudou": por dia, com quem pediu; só com o servidor que sabe contar, e lido só quando se abre.
+func TestOQueMudouNoComputador(t *testing.T) {
+	agora := time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)
+	loja := lojaDeTeste(0)
+	loja.Catalog.MyComputer = protocol.MyComputerOn
+	resposta, vezes := localapi.Response{OK: true, Changes: &protocol.SelfServiceChanges{More: 3, Changes: []protocol.SelfServiceChange{
+		{At: agora.Add(-time.Hour), Title: "7-Zip 24.08 instalado", By: protocol.ChangeByYou}, {At: agora.Add(-2 * time.Hour), Title: "Programas atualizados", Detail: "<Edge>; Java"},
+		{At: agora.Add(-20 * time.Hour), Title: "Computador reiniciado", By: protocol.ChangeByIT}, {At: agora.Add(-10 * 24 * time.Hour), Title: "Correção feita: x", By: protocol.ChangeByOther}, {At: agora.Add(-10 * 24 * time.Hour), Title: "y", By: "inventado"}}}}, 0
+	c := &canal{loja: loja}
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		switch r.Op {
+		case localapi.OpChanges:
+			vezes++
+			return resposta, nil
+		case localapi.OpMyComputer:
+			return localapi.Response{OK: true, MyComputer: &protocol.MyComputer{}}, nil
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr, a.Loc, a.Now = "127.0.0.1:5555", time.UTC, func() time.Time { return agora }
+	ver := func(q string) string { return get(a, a.base()+"?aba="+q).Body.String() }
+	if pg := ver("computador"); strings.Contains(pg, "O que mudou") {
+		t.Error("servidor anterior: sem o link")
+	}
+	if pg := ver("computador&ver=mudancas"); vezes != 0 || !strings.Contains(pg, "Tudo certo") {
+		t.Error("nem pelo endereço")
+	}
+	loja.Catalog.Changes = true
+	if pg := ver("computador"); !strings.Contains(pg, "aba=computador&amp;ver=mudancas") || vezes != 0 {
+		t.Error("o link, sem ler nada")
+	}
+	pg := ver("computador&ver=mudancas")
+	i := 0
+	for _, quer := range []string{"<h2>Hoje</h2>", "7-Zip 24.08 instalado", "a seu pedido", "14:00", "&lt;Edge&gt;; Java", "<h2>Ontem</h2>", "pela equipe de TI", "<h2>13/12/2026</h2>", "a pedido de outra pessoa", "E mais 3, mais antigas."} {
+		n := strings.Index(pg[i:], quer)
+		if n < 0 {
+			t.Fatalf("falta %q, nesta ordem, em\n%s", quer, pg[strings.Index(pg, "<main"):])
+		}
+		i += n
+	}
+	if strings.Contains(pg, "inventado") || strings.Count(pg, "13/12/2026") != 1 {
+		t.Error("quem pediu sai de uma lista; o dia aparece uma vez")
+	}
+	resposta.Changes = &protocol.SelfServiceChanges{}
+	if !strings.Contains(ver("computador&ver=mudancas"), "Nada mudou neste computador nos últimos 30 dias.") {
+		t.Error("vazia")
+	}
+	resposta = localapi.Response{Code: localapi.CodeUnavailable}
+	if !strings.Contains(ver("computador&ver=mudancas"), "Não foi possível ler agora.") {
+		t.Error("sem resposta")
+	}
+}

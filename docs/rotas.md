@@ -31,7 +31,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (28)
+## Agente (29)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -47,6 +47,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/releases/{version}/{file}` |
 | POST | `/api/v1/agent/scan` |
 | POST | `/api/v1/agent/selfservice/catalog` |
+| POST | `/api/v1/agent/selfservice/changes` |
 | POST | `/api/v1/agent/selfservice/guides/vote` |
 | POST | `/api/v1/agent/selfservice/guides` |
 | POST | `/api/v1/agent/selfservice/help/close` |
@@ -185,7 +186,7 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (7)
+## Atendimento (leitura) (8)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -198,6 +199,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/pessoas/ver` |
 | GET | `/painel/pessoas` |
 | GET | `/painel/seguranca/pen-drives` |
+| GET | `/painel/visita` |
 
 ## Admin (leitura) (21)
 

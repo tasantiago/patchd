@@ -126,7 +126,7 @@ própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
   retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
-- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro` e `/seguranca`.
+- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro`, `/visita` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
 continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
@@ -180,6 +180,7 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
 /sistemas       os sistemas da instituição estão no ar? (sistemas.md)
 /erro CÓDIGO    o que quer dizer um código de erro, o que fazer e o que dizer à pessoa (codigos.md)
+/visita PRÉDIO  o que precisa de mão num prédio, e o que levar; sem o nome, todos os prédios (visita.md)
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver

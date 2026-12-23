@@ -57,7 +57,10 @@ type timelineItem struct {
 }
 
 // reportDiff: o que mudou de um inventário para o seguinte.
-type reportDiff struct{ Added, Removed, Changed []string }
+type reportDiff struct {
+	Added, Removed, Changed []string
+	names                   map[string]string // a linha ("Editor (1 → 2)") → o programa
+}
 
 type timelineReport struct {
 	OS struct {
@@ -101,21 +104,27 @@ func diffReports(old, now timelineReport) reportDiff {
 		return strings.Join(l, ", ")
 	}
 	var d reportDiff
+	add := func(l *[]string, name, line string) {
+		if d.names == nil {
+			d.names = map[string]string{}
+		}
+		*l, d.names[line] = append(*l, line), name
+	}
 	for n, v := range b {
 		old, had := a[n]
 		if !had {
-			d.Added = append(d.Added, strings.TrimSpace(n+" "+strings.TrimSuffix(versions(v, nil), "sem versão")))
+			add(&d.Added, n, strings.TrimSpace(n+" "+strings.TrimSuffix(versions(v, nil), "sem versão")))
 		} else if from, to := versions(old, v), versions(v, old); from != "" && to != "" {
-			d.Changed = append(d.Changed, fmt.Sprintf("%s (%s → %s)", n, from, to))
+			add(&d.Changed, n, fmt.Sprintf("%s (%s → %s)", n, from, to))
 		} else if to != "" { // mais uma versão do mesmo programa
-			d.Added = append(d.Added, n+" "+to)
+			add(&d.Added, n, n+" "+to)
 		} else if from != "" {
-			d.Removed = append(d.Removed, n+" "+from)
+			add(&d.Removed, n, n+" "+from)
 		}
 	}
 	for n := range a {
 		if _, still := b[n]; !still {
-			d.Removed = append(d.Removed, n)
+			add(&d.Removed, n, n)
 		}
 	}
 	for _, l := range [][]string{d.Added, d.Removed, d.Changed} {
@@ -136,13 +145,20 @@ func clipNames(l []string) string {
 	return s
 }
 
-// timelineSoftware: os programas que mudaram, dos relatórios guardados (do mais novo ao mais velho).
-func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) ([]timelineItem, error) {
+// softwareDiff é o que mudou entre dois inventários seguidos.
+type softwareDiff struct {
+	reportDiff
+	At           time.Time // quando chegou o que mostra a mudança
+	OSFrom, OSTo string    // vazios: o sistema é o mesmo
+}
+
+// softwareDiffs compara os inventários guardados, do mais novo ao mais velho.
+func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time) ([]softwareDiff, error) {
 	recs, err := a.store.MachineReportHistory(ctx, id, "inventario", 0)
 	if err != nil {
 		return nil, err
 	}
-	var out []timelineItem
+	var out []softwareDiff
 	var newer timelineReport
 	for i, rec := range recs[:min(len(recs), timelineReports+1)] {
 		raw, err := a.store.MachineReportByID(ctx, id, "inventario", rec.ID)
@@ -154,29 +170,43 @@ func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) 
 			return nil, err
 		}
 		if i > 0 { // recs[i-1] é o relatório seguinte a este
-			at := recs[i-1].At
-			d := diffReports(r, newer)
-			for _, x := range []struct {
-				one, many string
-				l         []string
-			}{{"Programa instalado", "Programas instalados", d.Added}, {"Programa atualizado", "Programas atualizados", d.Changed}, {"Programa removido", "Programas removidos", d.Removed}} {
-				if n := len(x.l); n > 0 {
-					t := x.one
-					if n > 1 {
-						t = fmt.Sprintf("%s (%d)", x.many, n)
-					}
-					out = append(out, timelineItem{At: at, Kind: "programas", Title: t, Text: clipNames(x.l), Href: machinePath(id) + "?aba=software"})
-				}
+			d := softwareDiff{reportDiff: diffReports(r, newer), At: recs[i-1].At}
+			if was, is := osText(r), osText(newer); was != is && was != "" && is != "" {
+				d.OSFrom, d.OSTo = was, is
 			}
-			was, is := osText(r), osText(newer)
-			if was != is && was != "" && is != "" {
-				out = append(out, timelineItem{At: at, Kind: "programas", Title: "Sistema atualizado", Text: was + " → " + is})
-			}
+			out = append(out, d)
 		}
 		if rec.At.Before(since) {
 			break
 		}
 		newer = r
+	}
+	return out, nil
+}
+
+// timelineSoftware: os programas que mudaram, dos relatórios guardados (do mais novo ao mais velho).
+func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) ([]timelineItem, error) {
+	diffs, err := a.softwareDiffs(ctx, id, since)
+	if err != nil {
+		return nil, err
+	}
+	var out []timelineItem
+	for _, d := range diffs {
+		for _, x := range []struct {
+			one, many string
+			l         []string
+		}{{"Programa instalado", "Programas instalados", d.Added}, {"Programa atualizado", "Programas atualizados", d.Changed}, {"Programa removido", "Programas removidos", d.Removed}} {
+			if n := len(x.l); n > 0 {
+				t := x.one
+				if n > 1 {
+					t = fmt.Sprintf("%s (%d)", x.many, n)
+				}
+				out = append(out, timelineItem{At: d.At, Kind: "programas", Title: t, Text: clipNames(x.l), Href: machinePath(id) + "?aba=software"})
+			}
+		}
+		if d.OSFrom != "" {
+			out = append(out, timelineItem{At: d.At, Kind: "programas", Title: "Sistema atualizado", Text: d.OSFrom + " → " + d.OSTo})
+		}
 	}
 	return out, nil
 }

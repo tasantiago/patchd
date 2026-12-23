@@ -12,7 +12,7 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
 | Acertar o relógio | Sincroniza com a fonte de hora **já configurada** (no domínio, o controlador): W32Time, chrony, systemd-timesyncd, `timed` | Windows, Linux, macOS |
 | Iniciar serviços essenciais parados | Uma lista fixa (rede, DNS, impressão, hora, firewall, áudio, Wi-Fi...). Só os configurados para iniciar sozinhos: o que o administrador desligou fica desligado | Windows, Linux |
 | Reaplicar as políticas de grupo | `gpupdate /target:computer /force` | Windows |
-| Reparar o Windows Update | Para o serviço, guarda a pasta `SoftwareDistribution` como `SoftwareDistribution.patchd` (no lugar da vez anterior) e inicia com uma nova. O histórico do Windows Update fica vazio; nenhuma atualização sai | Windows |
+| Reparar o Windows Update | Para o serviço, guarda a pasta `SoftwareDistribution` como `SoftwareDistribution.patchd` (no lugar da vez anterior) e inicia com uma nova. O histórico do Windows Update fica vazio; nenhuma atualização sai. Com a pasta presa por outro programa, insiste por 15 segundos e, se preciso, troca só o banco e o que já foi baixado; se nem isso der, nada muda | Windows |
 
 ## As da segurança do dispositivo
 

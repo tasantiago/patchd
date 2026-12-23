@@ -319,6 +319,13 @@ func (c *Client) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUs
 	return out, err
 }
 
+// SelfServiceChanges lê o que mudou neste computador.
+func (c *Client) SelfServiceChanges(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceChanges, error) {
+	var out protocol.SelfServiceChanges
+	_, err := c.post(ctx, protocol.SelfServiceChangesPath, u, &out)
+	return out, err
+}
+
 // SelfServiceGuideVote diz se o guia ajudou.
 func (c *Client) SelfServiceGuideVote(ctx context.Context, v protocol.SelfServiceGuideVote) (protocol.SelfServiceResponse, error) {
 	var out protocol.SelfServiceResponse

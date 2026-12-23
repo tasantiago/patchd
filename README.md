@@ -777,6 +777,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/resolver.md](docs/resolver.md) | Resolver um problema: a Central confere o computador, corrige o que a TI liberou e deixa o chamado escrito. |
 | [docs/quem-ligou.md](docs/quem-ligou.md) | Quem está ligando? A pessoa pelo nome: onde está, a conta, os computadores e o resumo do chamado. |
 | [docs/codigos.md](docs/codigos.md) | O que quer dizer este erro? 350 códigos em português, com o que fazer: no painel, no robô e na Central. |
+| [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |
 | [docs/sistemas.md](docs/sistemas.md) | Os sistemas da instituição estão no ar? O servidor confere, e a Central avisa antes de o telefone tocar. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |
 | [docs/quedas.md](docs/quedas.md) | Queda em massa de um prédio ou de uma rede: no painel e no canal do Telegram. |

@@ -3,6 +3,7 @@ package userapp
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,12 +29,68 @@ type minePage struct {
 	Class string
 	Todo  []mineItem
 	Fine  []string
+
+	ChangesHref string
+	Changes     *changesPage
+}
+
+// changesPage: "O que mudou neste computador", por dia.
+type changesPage struct {
+	Back, Error string
+	Days        []changesDay
+	More        int
+}
+
+type changesDay struct {
+	Label string
+	Rows  []changeRow
+}
+
+type changeRow struct{ When, Title, Detail, By string }
+
+// seeChanges: ver=mudancas, na aba do computador.
+const seeChanges = "mudancas"
+
+var changeBy = map[string]string{protocol.ChangeByIT: "pela equipe de TI", protocol.ChangeByYou: "a seu pedido", protocol.ChangeByOther: "a pedido de outra pessoa"}
+
+func (a *App) changesHref(resp localapi.Response) string {
+	if resp.Catalog == nil || !resp.Catalog.Changes || resp.Catalog.MyComputer == "" {
+		return ""
+	}
+	return a.base() + "?aba=" + tabMine + "&ver=" + seeChanges
+}
+
+func (a *App) changesPage(ctx context.Context) *changesPage {
+	p := &changesPage{Back: a.base() + "?aba=" + tabMine}
+	r, err := a.Call(ctx, localapi.Request{Op: localapi.OpChanges})
+	if err != nil || !r.OK || r.Changes == nil {
+		p.Error = "Não foi possível ler agora. Tente de novo em alguns minutos."
+		return p
+	}
+	p.More = r.Changes.More
+	today := a.now().In(a.loc())
+	for _, c := range r.Changes.Changes {
+		at := c.At.In(a.loc())
+		label := at.Format("02/01/2006")
+		switch label {
+		case today.Format("02/01/2006"):
+			label = "Hoje"
+		case today.AddDate(0, 0, -1).Format("02/01/2006"):
+			label = "Ontem"
+		}
+		if n := len(p.Days); n == 0 || p.Days[n-1].Label != label {
+			p.Days = append(p.Days, changesDay{Label: label})
+		}
+		d := &p.Days[len(p.Days)-1]
+		d.Rows = append(d.Rows, changeRow{When: at.Format("15:04"), Title: clip(c.Title, 300), Detail: clip(c.Detail, 600), By: changeBy[c.By]})
+	}
+	return p
 }
 
 var mineActions = map[string]string{tabHelp: "Pedir ajuda", tabReboot: "Escolher a hora"}
 
 // minePage preenche a aba (e o "!" do menu, só com ela aberta: a leitura leva alguns segundos).
-func (a *App) minePage(ctx context.Context, d *pageData, resp localapi.Response) {
+func (a *App) minePage(ctx context.Context, d *pageData, resp localapi.Response, q url.Values) {
 	if d.Error != "" || resp.Catalog == nil || resp.Catalog.MyComputer == "" {
 		if d.Tab == tabMine && d.Error == "" {
 			d.Tab = tabUpdates // o servidor não oferece
@@ -41,12 +98,15 @@ func (a *App) minePage(ctx context.Context, d *pageData, resp localapi.Response)
 		return
 	}
 	t := tab{ID: tabMine, Label: "Meu computador"}
-	if d.Tab == tabMine {
+	if href := a.changesHref(resp); d.Tab == tabMine && href != "" && q.Get("ver") == seeChanges {
+		d.Mine = &minePage{Changes: a.changesPage(ctx)}
+	} else if d.Tab == tabMine {
 		p := &minePage{Head: "Não foi possível conferir este computador agora. Tente de novo em alguns minutos.", Class: "atencao"}
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpMyComputer}); err == nil && r.OK && r.MyComputer != nil {
 			p = a.mineView(r.MyComputer, d)
 			t.Alert = p.Class == "atencao"
 		}
+		p.ChangesHref = href
 		d.Mine = p
 	}
 	d.Computer = append(d.Computer, t)
@@ -141,8 +201,18 @@ func (a *App) WatchComputer(ctx context.Context, first, every time.Duration, out
 	}
 }
 
-const mineTmpl = `{{define "computador"}}{{with .Mine}}<section><h1>Meu computador</h1>
+const mineTmpl = `{{define "computador"}}{{with .Mine}}{{with .Changes}}<section class="mudancas"><p class="volta"><a href="{{.Back}}">‹ Meu computador</a></p><h1>O que mudou neste computador</h1>
+{{if .Error}}<p class="aviso atencao" role="status">{{.Error}}</p>{{else if .Days}}<p class="nota">Nos últimos 30 dias, do mais novo para o mais antigo.</p>
+{{range .Days}}<h2>{{.Label}}</h2><ul class="lista">{{range .Rows}}<li><div><strong>{{.Title}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .By}}<span class="ver">{{.By}}</span>{{end}}</div><span class="hora">{{.When}}</span></li>{{end}}</ul>{{end}}
+{{if .More}}<p class="nota">E mais {{.More}}, mais antigas.</p>{{end}}<p class="nota">Sem dizer por quem: o programa se atualizou sozinho, ou não foi pelo patchd. A hora é a de quando o computador contou.</p>
+{{else}}<p class="aviso sucesso" role="status">Nada mudou neste computador nos últimos 30 dias.</p>{{end}}</section>
+{{else}}<section><h1>Meu computador</h1>
 <p class="aviso {{.Class}}" role="status">{{.Head}}</p>
 {{if .Todo}}<ul class="lista">{{range .Todo}}<li><div><strong>{{.Title}}</strong><span class="det">{{.Do}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{else if eq .Class "atencao"}}<span class="selo atencao">precisa de você</span>{{end}}</li>{{end}}</ul>{{end}}
 {{if .Fine}}<h2>Em ordem</h2><ul class="em-ordem">{{range .Fine}}<li>✓ {{.}}</li>{{end}}</ul>{{end}}
-<p class="nota">Só você vê esta página, e nada dela é enviado. Quando você pede ajuda, a equipe de TI pode conferir o mesmo pelo diagnóstico.</p></section>{{end}}{{end}}`
+{{if .ChangesHref}}<p><a href="{{.ChangesHref}}">O que mudou neste computador nos últimos 30 dias</a></p>{{end}}
+<p class="nota">Só você vê esta página, e nada dela é enviado. Quando você pede ajuda, a equipe de TI pode conferir o mesmo pelo diagnóstico.</p></section>{{end}}{{end}}{{end}}`
+
+const changesCSS = `
+.mudancas h2{margin:1.1rem 0 0}.mudancas .lista{margin-top:.2rem}.mudancas li{padding:.45rem 0}.mudancas strong{font-weight:500;overflow-wrap:anywhere}.mudancas .hora{flex:none;color:var(--muted);font-size:.84rem}
+`
