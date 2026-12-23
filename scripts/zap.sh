@@ -15,7 +15,7 @@
 # Precisa de:
 #   PATCHD_ZAP_URL      endereço do painel no lab, como o navegador do host o abre
 #                       (ex.: https://127.0.0.1:18443). Nada de host da produção.
-#   PATCHD_ZAP_SESSAO   arquivo com o valor do cookie patchd_sessao (padrão: zap/relatorios/.sessao,
+#   PATCHD_ZAP_SESSAO   arquivo com o valor do cookie da sessão (padrão: zap/relatorios/.sessao,
 #                       fora do git), criado no container, na pasta do repositório:
 #                         (umask 077; patchd-server session create -role leitura > zap/relatorios/.sessao)
 #                       No fim: patchd-server session end, e apague o arquivo.
@@ -76,7 +76,10 @@ esac
 # -k: só aqui e só no lab (o endereço já foi conferido acima: 127.0.0.1 ou localhost).
 hdr=$(mktemp)
 chmod 600 "$hdr"
-printf 'Cookie: patchd_sessao=%s\n' "$valor" >"$hdr"
+# Por HTTPS, o nome do cookie leva o prefixo __Host- (docs/seguranca-owasp.md).
+cookie=patchd_sessao
+case "$url" in https://*) cookie=__Host-patchd_sessao ;; esac
+printf 'Cookie: %s=%s\n' "$cookie" "$valor" >"$hdr"
 sessao_vale() {
 	[ "$(curl -sk -o /dev/null -w '%{http_code}' -H @"$hdr" "$url/painel/")" = 200 ]
 }
@@ -98,7 +101,7 @@ chmod 600 "$envfile"
 trap 'rm -f "$envfile" "$hdr"' EXIT
 {
 	echo "ZAP_AUTH_HEADER=Cookie"
-	echo "ZAP_AUTH_HEADER_VALUE=patchd_sessao=$valor"
+	echo "ZAP_AUTH_HEADER_VALUE=$cookie=$valor"
 } >"$envfile"
 
 opcoes="-config spider.postform=false"

@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-    await context.addCookies([{ name: 'patchd_sessao', value: cookie, url: pageURL }]);
+    await context.addCookies([{ name: (pageURL.startsWith('https:') ? '__Host-' : '') + 'patchd_sessao', value: cookie, url: pageURL, secure: pageURL.startsWith('https:') }]);
     const page = await context.newPage();
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

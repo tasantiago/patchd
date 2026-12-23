@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   try {
     for (const width of [390, 1280]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
-      await context.addCookies([{ name: 'patchd_sessao', value: cookie, url: base }]);
+      await context.addCookies([{ name: (base.startsWith('https:') ? '__Host-' : '') + 'patchd_sessao', value: cookie, url: base, secure: base.startsWith('https:') }]);
       const page = await context.newPage();
       const errors = [];
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

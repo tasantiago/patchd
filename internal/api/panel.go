@@ -18,6 +18,25 @@ import (
 // sessionCookie é o cookie da sessão do painel. Leva o segredo; o banco guarda o hash.
 const sessionCookie = "patchd_sessao"
 
+// sessionCookieName: com TLS, o nome leva o prefixo __Host-. O navegador só aceita um cookie assim se ele
+// vier por HTTPS, deste endereço exato, sem Domain: outro site do mesmo domínio (ou uma página em HTTP)
+// não consegue plantar aqui a sessão de outra conta.
+func sessionCookieName(r *http.Request) string {
+	if r.TLS != nil {
+		return "__Host-" + sessionCookie
+	}
+	return sessionCookie
+}
+
+// sessionSecret: o segredo da sessão que o navegador mandou.
+func sessionSecret(r *http.Request) (string, bool) {
+	c, err := r.Cookie(sessionCookieName(r))
+	if err != nil || !strings.HasPrefix(c.Value, panel.SessionPrefix) {
+		return "", false
+	}
+	return c.Value, true
+}
+
 // Limites do login (Aula 7.2). As falhas contam por usuário+IP (quem erra a própria
 // senha) e por IP (quem testa muitos nomes). A janela é a mesma: 15 minutos.
 const (
@@ -158,11 +177,11 @@ func SessionFrom(ctx context.Context) (panel.Session, bool) {
 
 // currentSession lê o cookie e devolve a sessão válida. Sessão vencida é apagada.
 func (a *api) currentSession(r *http.Request) (panel.Session, []byte, bool, error) {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil || !strings.HasPrefix(c.Value, panel.SessionPrefix) {
+	secret, ok := sessionSecret(r)
+	if !ok {
 		return panel.Session{}, nil, false, nil
 	}
-	hash := identity.Hash(c.Value)
+	hash := identity.Hash(secret)
 	s, found, err := a.store.PanelSession(r.Context(), hash)
 	if err != nil || !found {
 		return panel.Session{}, nil, false, err
@@ -359,7 +378,7 @@ func (a *api) openSession(w http.ResponseWriter, r *http.Request, user, name, ro
 	}
 	// #nosec G124 -- Secure segue o TLS da conexão (o laboratório roda sem TLS)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: plain, Path: "/",
+		Name: sessionCookieName(r), Value: plain, Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
 	})
 	a.logger.Info("login no painel", "username", s.Username, "role", s.Role, "source", s.Source,
@@ -451,7 +470,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.audit(r, s, "sessao.sair", "", "")
 	}
 	// #nosec G124 -- apaga o cookie da sessão; os atributos repetem os de quem o criou
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(r), Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil})
 	http.Redirect(w, r, "/painel/entrar", http.StatusSeeOther)
 }

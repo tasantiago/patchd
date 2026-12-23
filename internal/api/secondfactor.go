@@ -548,8 +548,8 @@ func (a *api) factorConfirmAction(w http.ResponseWriter, r *http.Request, s pane
 // autenticador porque desconfia de alguém espera que esse alguém saia. Devolve a frase para a tela.
 func (a *api) endOthers(r *http.Request, by panel.Session, source, user string, keepThis bool) string {
 	var keep []byte
-	if c, err := r.Cookie(sessionCookie); err == nil && keepThis {
-		keep = identity.Hash(c.Value)
+	if secret, ok := sessionSecret(r); ok && keepThis {
+		keep = identity.Hash(secret)
 	}
 	n, err := a.store.EndOtherSessions(r.Context(), source, user, keep)
 	switch {

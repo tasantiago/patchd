@@ -33,6 +33,19 @@ services:
       start_period: 10s
     # Sem "ports": o banco não é exposto no host, só na rede interna do compose. A conexão
     # servidor → banco não tem TLS: ela não sai dessa rede (pendência: TLS também aqui).
+    # Endurecimento: as capabilities são só as da partida da imagem (acertar o dono da pasta e
+    # trocar para o usuário postgres); depois dela o processo fica sem nenhuma.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
     restart: unless-stopped
 
   server:
@@ -131,7 +144,7 @@ services:
       - conteudo:/var/lib/patchd/conteudo
       - repocache:/var/lib/patchd/repocache
     tmpfs:
-      - /tmp
+      - /tmp:noexec,nosuid,nodev
     depends_on:
       postgres:
         condition: service_healthy
@@ -149,6 +162,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    pids_limit: 512
     # Maior que o shutdownTimeout do servidor (10 s), para o Docker não matar no meio do encerramento.
     stop_grace_period: 15s
     restart: unless-stopped

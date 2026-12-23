@@ -93,7 +93,7 @@ const check = () => {
   try {
     for (const scheme of ['light', 'dark']) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
-      await context.addCookies([{ name: 'patchd_sessao', value: cookie, url: base }]);
+      await context.addCookies([{ name: (base.startsWith('https:') ? '__Host-' : '') + 'patchd_sessao', value: cookie, url: base, secure: base.startsWith('https:') }]);
       const page = await context.newPage();
       for (const p of paths) {
         await page.goto(base + p);

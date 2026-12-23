@@ -139,8 +139,8 @@ func (a *api) sessionRows(r *http.Request, s panel.Session, acc *accessView) err
 		return err
 	}
 	var mine []byte
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		mine = identity.Hash(c.Value)
+	if secret, ok := sessionSecret(r); ok {
+		mine = identity.Hash(secret)
 	}
 	now := a.now()
 	users := map[string]string{} // usuário → nome de exibição
@@ -175,7 +175,7 @@ func (a *api) endSessionAction(w http.ResponseWriter, r *http.Request, s panel.S
 		http.NotFound(w, r)
 		return
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil && bytes.Equal(identity.Hash(c.Value), hash) {
+	if secret, ok := sessionSecret(r); ok && bytes.Equal(identity.Hash(secret), hash) {
 		http.Redirect(w, r, "/painel/configuracao?aba=acesso&erro=propria-sessao", http.StatusSeeOther)
 		return
 	}

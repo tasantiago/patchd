@@ -409,7 +409,7 @@ O modelo de ameaças (docs/seguranca.md) é de antes do terminal, da Tela remota
 | O1 | Autenticação e sessão (A07): rajada contra o limite de tentativas, IPv6, sessões depois de trocar o segundo fator, conta local recriada com o mesmo nome | **feito** (4 falhas corrigidas) |
 | O2 | Controle de acesso (A01 e API Top 10): uma máquina contra outra, o que cada perfil enxerga, pedidos que o servidor faz para fora | **feito** (2 falhas corrigidas; as rotas do agente seguraram) |
 | O3 | Injeção (A05): SQL, comando, LDAP, cabeçalho de e-mail, planilha, Telegram, log | **feito** (1 falha corrigida, no desinstalador do Windows; o resto segurou, com teste-guarda do SQL) |
-| O4 | Configuração e cadeia de suprimentos (A02, A03): CI, imagens, contêiner, TLS | a fazer |
+| O4 | Configuração e cadeia de suprimentos (A02, A03): CI, imagens, contêiner, TLS | **feito** (3 corrigidas; TLS e portas seguraram no servidor de pé) |
 | O5 | Criptografia e integridade (A04, A08): chaves, comparações, arquivos compactados, atualização | a fazer |
 | O6 | Registro e exceções (A09, A10, A06): auditoria, falha aberta, consumo de recurso | a fazer |
 | O7 | Varredura dinâmica com servidor e agente de verdade; modelo de ameaças atualizado; relatório | a fazer |

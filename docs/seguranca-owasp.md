@@ -18,6 +18,9 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W6 | **Alta** | **A resposta das Perguntas ao parque aparecia para quem só lê.** A página é só do administrador (valor de registro, contas, pastas), mas a mesma resposta saía em *Execuções* e no resumo para o chamado, para os perfis de leitura e atendimento | A01 · API3:2023 · CWE-200, CWE-862 | Fora do administrador, o detalhe diz onde a resposta fica. `TestSegredosDoAdminNaoVazamParaOutrosPerfis` marca cada segredo com um texto único e percorre todas as páginas (perto de 350) com cada perfil |
 | W7 | Média | **O servidor buscava endereços dele mesmo.** O link do instalador digitado no painel, ou um redirecionamento, podia apontar para o próprio servidor (loopback) ou para o serviço de metadados das nuvens (169.254.169.254) | A01 (SSRF) · API7:2023 · CWE-918 | `httpx.Outbound` recusa no endereço IP da conexão, depois do DNS; a rede interna e o proxy do ambiente continuam valendo. `TestOutboundRecusaOProprioServidor` |
 | W8 | **Alta** | **Um usuário comum podia virar SYSTEM pela desinstalação.** Ao remover um programa (o botão, a regularização), o agente roda como SYSTEM o desinstalador que está no disco. Num programa instalado em `C:\Programa`, com as permissões de fábrica de `C:\`, qualquer usuário autenticado troca esse arquivo e espera | A08, A01 · CWE-732, CWE-427 | Antes de rodar, o agente lê as permissões do arquivo, da pasta dele e das de cima; se quem não é administrador pode trocá-lo, recusa e diz quem e onde. `TestDesinstaladorTrocavelNaoRoda` e, no Windows do CI, `TestWritableByUsers` |
+| W9 | Média | **Outro site do mesmo domínio podia plantar a sessão.** O cookie da sessão tinha um nome que qualquer endereço de `*.exemplo.local`, ou uma página em HTTP, consegue gravar no navegador: a pessoa passaria a usar o painel na conta de quem plantou | A07 · CWE-384 · ASVS 3.3.1 | Por HTTPS, o nome leva o prefixo `__Host-`, que o navegador só aceita deste endereço exato, por HTTPS. `TestCookieDaSessaoPresoAoEndereco` |
+| W10 | Média | **O CI usava ações do GitHub pela etiqueta** (`@v5`), que o dono da ação pode apontar para outro código | A03 · CWE-829 · SLSA | Todas presas ao commit, com a versão no comentário. `TestCadeiaDeSuprimentosFixada` confere, e também que o token do CI só lê e que o Go das imagens é o do go.mod |
+| W11 | Baixa | **O contêiner do banco rodava com as permissões de fábrica do Docker** (o do servidor já era endurecido) | A02 · CIS Docker 5.3, 5.25, 5.28 | `cap_drop: ALL` com as cinco da partida, `no-new-privileges` e limite de processos; `/tmp` do servidor sem execução. Testado com o compose inteiro de pé, volume novo e volume já criado |
 
 ## O que foi atacado e segurou
 
@@ -30,6 +33,17 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | Fórmula em planilha (CWE-1236) | Um só escritor de CSV, com proteção e fuzz |
 | HTML no Telegram e no painel (CWE-79) | `telegram.Fmt` e `html/template` escapam tudo; os três usos de `template.HTML` recebem só texto do próprio código |
 | Uma máquina no lugar de outra (API1:2023) | O ID vem da credencial; job, Tela remota e pedido de outra máquina são recusados, com teste em cada um |
+| TLS (A04) | Contra o servidor de pé: 1.0 e 1.1 recusados; no 1.2, só cifras com sigilo direto; HSTS presente |
+| Portas (A02) | A porta HTTP recusa o painel e a API, também com `..`, `%2f` e maiúsculas no caminho; o cache recusa CONNECT, porta e origem fora da lista, e `usuario@host`; as métricas recusam sem o token; TRACE, OPTIONS, PUT, DELETE e PATCH dão 405 |
+| Segredo no repositório público (CWE-798) | O histórico inteiro (1.120 commits) com o gitleaks: 22 alertas, todos valores de teste ou o alfabeto do gerador de senhas |
 
 **Limite conhecido:** quem está na máquina é dito pelo agente dela. Uma máquina tomada pode dizer que é outra pessoa do
 domínio e ler os pedidos de ajuda dessa pessoa. A fila de pedidos vem desligada.
+
+## O que depende do dono do repositório ou do servidor
+
+- **Proteger a branch `main` no GitHub.** Hoje ela não é protegida: qualquer credencial com escrita empurra direto. Exija PR
+  com o CI verde e proíba o push forçado (Settings › Branches).
+- **Ligar os alertas do Dependabot** (Settings › Code security). A varredura de segredos já está ligada.
+- **Podman:** o endurecimento do contêiner do banco (W11) entrou só no compose. No pod, `NoNewPrivileges=true` e as mesmas
+  capabilities em `patchd-postgres.container` são o equivalente, mas não havia Podman para testar aqui.

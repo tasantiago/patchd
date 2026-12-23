@@ -279,3 +279,43 @@ func TestLoginEscapaOHTML(t *testing.T) {
 		t.Error("nome fora do padrão não vai para o log")
 	}
 }
+
+// Por HTTPS, o cookie da sessão leva o prefixo __Host-: o navegador recusa um com esse nome que venha de
+// outro site do domínio ou por HTTP. Um cookie com o nome sem o prefixo, que esses conseguem plantar,
+// não vale por HTTPS.
+func TestCookieDaSessaoPresoAoEndereco(t *testing.T) {
+	h, _, _ := ambientePainel(t)
+	pede := func(metodo, alvo string, corpo url.Values, c *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(metodo, alvo, strings.NewReader(corpo.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if c != nil {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	const base = "https://patchd.exemplo.local"
+	w := pede("POST", base+"/painel/entrar", url.Values{"usuario": {"thyago"}, "senha": {senhaAdmin}}, nil)
+	var c *http.Cookie
+	for _, x := range w.Result().Cookies() {
+		if strings.HasSuffix(x.Name, "patchd_sessao") {
+			c = x
+		}
+	}
+	if c == nil || c.Name != "__Host-patchd_sessao" || !c.Secure || !c.HttpOnly || c.Path != "/" || c.Domain != "" || c.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("cookie: %+v", c)
+	}
+	if w := pede("GET", base+"/painel/autenticador", nil, c); w.Code != http.StatusOK {
+		t.Errorf("a sessão não abre: %d", w.Code)
+	}
+	if w := pede("GET", base+"/painel/autenticador", nil, &http.Cookie{Name: "patchd_sessao", Value: c.Value}); w.Code != http.StatusSeeOther {
+		t.Errorf("o cookie plantado abriu: %d", w.Code)
+	}
+	if w := pede("POST", base+"/painel/sair", nil, c); !strings.Contains(w.Header().Get("Set-Cookie"), "__Host-patchd_sessao=;") {
+		t.Errorf("sair não apaga o cookie: %q", w.Header().Get("Set-Cookie"))
+	}
+	if w := pede("GET", base+"/painel/autenticador", nil, c); w.Code != http.StatusSeeOther {
+		t.Errorf("a sessão encerrada abre: %d", w.Code)
+	}
+}

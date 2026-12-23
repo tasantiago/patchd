@@ -24,7 +24,8 @@ const sessionUsage = `uso: patchd-server session <comando> [opções]
 
 comandos:
   create  abre uma sessão do painel para uma ferramenta de varredura e imprime o valor do
-          cookie patchd_sessao (só ele, na saída padrão, uma vez):
+          cookie da sessão (só ele, na saída padrão, uma vez; por HTTPS o
+          nome é __Host-patchd_sessao, e sem TLS, patchd_sessao):
             -role leitura|admin   perfil (padrão: leitura)
             -hours N              prazo, de 1 a 8 horas (padrão: 2)
             -name NOME            usuário que aparece nas sessões e na trilha (padrão: varredura)
