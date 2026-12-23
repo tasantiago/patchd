@@ -7,6 +7,8 @@ pacote)
   bash sonda/pacote.sh 2>&1;;
 programa)
   bash sonda/programa.sh 2>&1;;
+incluir)
+  bash sonda/incluir.sh 2>&1;;
 regras*)
   sw_vers -productVersion; uname -m
   curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
