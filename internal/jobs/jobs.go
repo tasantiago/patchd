@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -84,14 +85,21 @@ func Transient(err error) bool {
 // agente vigia o programa e avisa o servidor quando ele fechar ("tentar assim que fechar").
 var ErrProgramOpen = errors.New("programa aberto")
 
-// OpenError é o ErrProgramOpen de quem só descobre qual programa na hora (o Installomator, no Mac): Names é o que o agente vigia.
+// OpenError é o ErrProgramOpen de quem só descobre qual programa na hora (no Mac). Names é o que o agente vigia: o nome do processo, ou o
+// caminho do executável do aplicativo.
 type OpenError struct{ Names []string }
 
 func (e *OpenError) Error() string {
 	if len(e.Names) == 0 {
 		return ErrProgramOpen.Error()
 	}
-	return ErrProgramOpen.Error() + " (" + strings.Join(e.Names, ", ") + ")"
+	names := slices.Clone(e.Names)
+	for i, n := range names {
+		if app, _, ok := strings.Cut(n, ".app/"); ok { // o do Visual Studio Code se chama "Electron"
+			names[i] = path.Base(app)
+		}
+	}
+	return ErrProgramOpen.Error() + " (" + strings.Join(names, ", ") + ")"
 }
 
 func (e *OpenError) Unwrap() error { return ErrProgramOpen }

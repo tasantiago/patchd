@@ -12,13 +12,18 @@ import (
 )
 
 // Label é um rótulo do Installomator e o aplicativo que ele instala, como aparece no Mac.
-type Label struct{ ID, App string }
+type Label struct {
+	ID, App string
+	// WhileOpen: quem escreveu o rótulo diz que o programa pode ser trocado aberto (uma VPN que roda sempre).
+	WhileOpen bool
+}
 
 var (
 	labelLine = regexp.MustCompile(`^([a-z0-9_-]{1,64})(\||\))`)
 	labelApp  = regexp.MustCompile(`(?m)^\s*appName="([^"$` + "`" + `]+)"`)
 	labelName = regexp.MustCompile(`(?m)^\s*name="([^"$` + "`" + `]+)"`)
 	labelType = regexp.MustCompile(`(?m)^\s*type="([^"]*)"`)
+	labelNone = regexp.MustCompile(`(?m)^\s*blockingProcesses=\(\s*"?NONE"?\s*\)`)
 )
 
 // ReadLabels lê os rótulos do script do cache, conferido pelo SHA-256 (quem lê é o painel, para sugerir o rótulo de um programa).
@@ -66,9 +71,9 @@ func Labels(script []byte) []Label {
 			body = append(body, line)
 			continue
 		}
-		if app := appOf(strings.Join(body, "")); app != "" {
+		if text := strings.Join(body, ""); appOf(text) != "" {
 			for _, id := range ids {
-				out = append(out, Label{ID: id, App: app})
+				out = append(out, Label{ID: id, App: appOf(text), WhileOpen: labelNone.MatchString(text)})
 			}
 		}
 		ids, body, inside = nil, nil, false
