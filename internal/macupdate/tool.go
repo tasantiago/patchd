@@ -18,14 +18,17 @@ import (
 )
 
 // softwareUpdate roda o softwareupdate e entrega cada linha assim que ela sai (a porcentagem do download).
-// Sem entrada: no Apple Silicon ele escreve "Password:" e segue sem ela.
-func softwareUpdate(ctx context.Context, line func(string), args ...string) error {
+// Sem entrada, no Apple Silicon ele escreve "Password:" e segue sem ela.
+func softwareUpdate(ctx context.Context, stdin string, line func(string), args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
 	defer cancel()
 	r, w := io.Pipe()
 	cmd := exec.CommandContext(ctx, patch.SoftwareUpdatePath, args...) // #nosec G204 -- caminho fixo; o rótulo é um que a lista da Apple mostrou
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	cmd.Stdout, cmd.Stderr = w, w
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin) // a senha da conta de suporte: nunca nos argumentos
+	}
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
 		return err

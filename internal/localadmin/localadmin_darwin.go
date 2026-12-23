@@ -18,8 +18,13 @@ const (
 	Capability = protocol.CapabilityLocalAdminMac
 )
 
+var mac = macSupport{exec: runInput, users: hoststate.LoggedUsers}
+
 // SetMac põe a senha na conta de suporte.
-var SetMac = macSupport{exec: runInput, users: hoststate.LoggedUsers}.set
+var SetMac = mac.set
+
+// Valid confere que a senha sorteada vale agora na conta de suporte.
+var Valid = mac.valid
 
 // Refusal: todo Mac troca; o que impede é da conta, e quem diz é o SetMac.
 func Refusal() string { return "" }

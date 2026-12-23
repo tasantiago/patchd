@@ -213,4 +213,93 @@ func TestSenhaDeHojeDeOutraGuarda(t *testing.T) {
 	if !strings.Contains(local(r), "assumidos=1") || len(senhasDeAntes(t, m, maqWin)) != 0 {
 		t.Errorf("%s: %q", local(r), senhasDeAntes(t, m, maqWin))
 	}
+	if strings.Contains(m.log.String(), "não abre") {
+		t.Error("a de outra chave de guarda nem é tentada")
+	}
+}
+
+// guardaSenha põe na guarda deste Mac uma senha da conta, na situação dada, fechada para a chave pub.
+func (m *macDoFV) guardaSenha(conta, pw, situacao string, pub []byte) {
+	m.t.Helper()
+	ctx := context.Background()
+	env, _ := adminpw.Seal(pub, maqWin, pw)
+	n, _, _ := m.st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: maqWin, Account: conta, Escrow: env, EscrowKeyID: machinebox.KeyID(pub), CreatedAt: time.Now(), CreatedBy: "x"})
+	if ok, err := m.st.SettleLocalAdmin(ctx, n, 0, situacao, "", time.Now()); err != nil || !ok {
+		m.t.Fatal(ok, err)
+	}
+}
+
+// A TI trocou a conta de suporte nos parâmetros: a senha guardada é da outra, e a nova ainda está por assumir.
+func TestAssumirDepoisDeTrocarAConta(t *testing.T) {
+	ctx := context.Background()
+	m := novoMacDoFV(t)
+	m.par[api.LocalAdminMacKey] = "suporte"
+	_, _ = m.st.SaveInventory(ctx, maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", OS: protocol.OSInfo{ID: "macos", Name: "macOS", Version: "26.7.5"}})
+	m.contata(protocol.CapabilityLocalAdminMac, protocol.CapabilityMacTakeOver)
+	m.guardaSenha("ti", adminpw.Generate(), store.BIOSActive, m.guardaPub)
+	if b := pagina(m.h, "GET", "/painel/macs", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "com a senha na guarda: 0 · sem ela: 1") {
+		t.Error("a senha de outra conta contou como a desta")
+	}
+	if b := pagina(m.h, "GET", "/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `name="senha"`) {
+		t.Error("falta o campo da senha de hoje da conta nova")
+	}
+	if r := pagina(m.h, "POST", "/painel/macs/conta-de-suporte/assumir", sessaoAdmin, nil); !strings.Contains(local(r), "assumidos=1") || len(senhasDeAntes(t, m, maqWin)) != 0 {
+		t.Errorf("a senha da outra conta foi junto: %s %q", local(r), senhasDeAntes(t, m, maqWin))
+	}
+}
+
+// Há mais senhas possíveis do que o pedido leva: a digitada vai na frente, sem repetir. O agente anterior não recebe a de hoje: ele
+// recusaria o pedido inteiro.
+func TestSenhasDeAntesNoPedido(t *testing.T) {
+	ctx := context.Background()
+	m := novoMacDoFV(t)
+	m.par[api.LocalAdminMacKey] = "suporte"
+	env, _ := adminpw.SealShared(m.guardaPub, "suporte", deHoje)
+	_ = m.st.SetMacSupportPassword(ctx, store.MacSupportPassword{Account: "suporte", Escrow: env, EscrowKeyID: machinebox.KeyID(m.guardaPub), SetAt: time.Now(), SetBy: "ana"})
+	incertas := []string{adminpw.Generate(), adminpw.Generate(), adminpw.Generate()}
+	m.guardaSenha("suporte", incertas[0], store.BIOSUncertain, m.guardaPub)
+	m.contata(protocol.CapabilityLocalAdminMac)
+	pede := func(senha string) []string {
+		t.Helper()
+		if r := pagina(m.h, "POST", "/painel/maquinas/"+maqWin+"/admin-local/trocar", sessaoAdmin, url.Values{"senha": {senha}}); strings.Contains(local(r), "erro") {
+			t.Fatal(local(r))
+		}
+		antes := senhasDeAntes(t, m, maqWin)
+		l, _ := m.st.LocalAdminPasswords(ctx, maqWin)
+		_, _ = m.st.CancelJob(ctx, l[0].JobID, "teste")
+		if ok, err := m.st.SettleLocalAdmin(ctx, l[0].ID, l[0].JobID, store.BIOSFailed, "", time.Now()); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return antes
+	}
+	if antes := pede(""); !slices.Equal(antes, incertas[:1]) {
+		t.Errorf("agente anterior: %q", antes)
+	}
+	m.contata(protocol.CapabilityLocalAdminMac, protocol.CapabilityMacTakeOver)
+	if antes := pede(incertas[0]); !slices.Equal(antes, []string{incertas[0], deHoje}) {
+		t.Errorf("a digitada já estava na guarda: %q", antes)
+	}
+	for _, pw := range incertas[1:] {
+		m.guardaSenha("suporte", pw, store.BIOSUncertain, m.guardaPub)
+	}
+	if antes := pede("a digitada"); len(antes) != jobs.MaxOldPasswords || antes[0] != "a digitada" || slices.Contains(antes, deHoje) {
+		t.Errorf("além do limite: %q", antes)
+	}
+}
+
+// O resultado vem no endereço: um número inventado não aparece, e "nada feito" não sai como sucesso.
+func TestAvisoDeAssumirAConta(t *testing.T) {
+	m := novoMacDoFV(t)
+	_, _ = m.st.SaveInventory(context.Background(), maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", OS: protocol.OSInfo{ID: "macos", Name: "macOS", Version: "26.7.5"}})
+	for q, quer := range map[string]string{
+		"assumidos=1&recusados=0":      `<p class="aviso ok" role="status">Troca pedida em 1 Mac. Ele a faz no próximo contato.</p>`,
+		"assumidos=99999&recusados=-1": `<p class="aviso ok" role="status">Troca pedida em 200 Macs. Cada um a faz no próximo contato.</p>`,
+		"assumidos=0&recusados=2":      `<p class="aviso erro" role="status">Nenhuma troca pedida. 2 ficaram de fora: veja a aba Segurança deles.</p>`,
+		"suporte-erro=x%3Cb%3E":        `<p class="aviso erro" role="status">Nada foi feito: x&lt;b&gt;.</p>`,
+	} {
+		if b := pagina(m.h, "GET", "/painel/macs?"+q, sessaoAdmin, nil).Body.String(); !strings.Contains(b, quer) {
+			i := max(strings.Index(b, `role="status"`), 60)
+			t.Errorf("%s: %s", q, b[i-60:min(i+200, len(b))])
+		}
+	}
 }

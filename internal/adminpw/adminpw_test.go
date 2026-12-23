@@ -87,6 +87,10 @@ func TestSenhaDeHoje(t *testing.T) {
 	if _, err := Open(priv, "suporte", env); err == nil {
 		t.Error("abriu como a senha guardada de um computador")
 	}
+	quebrada, _ := machinebox.Seal(pub, PurposeShared, []byte("suporte\numa linha\noutra"))
+	if _, err := OpenShared(priv, "suporte", quebrada); !errors.Is(err, ErrOld) {
+		t.Errorf("abriu uma senha que não serve: %v", err)
+	}
 	for conta, pw := range map[string]string{"": "x", "a\nb": "x", "suporte": ""} {
 		if _, err := SealShared(pub, conta, pw); err == nil {
 			t.Errorf("fechou %q para a conta %q", pw, conta)

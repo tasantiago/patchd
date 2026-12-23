@@ -54,6 +54,14 @@ func (m macSupport) works(ctx context.Context, account, pw string) error {
 	return m.dscl(ctx, "authonly "+account+" "+pw)
 }
 
+// valid: works, para quem vem de fora do pacote: a linha do dscl só recebe o que é do formato.
+func (m macSupport) valid(ctx context.Context, account, pw string) error {
+	if !protocol.ValidMacSupport(account) || adminpw.Check(pw) != nil {
+		return errors.New("conta ou senha fora do formato")
+	}
+	return m.works(ctx, account, pw)
+}
+
 // odScript confere ou troca a senha pelo OpenDirectory, que é o que o dscl usa por dentro. Serve para a senha que uma pessoa
 // escolheu: espaço, aspas e acento não cabem na linha do dscl. O script inteiro vai pela entrada, com os valores em JSON.
 const odScript = `ObjC.import('OpenDirectory');
