@@ -41,6 +41,19 @@ func TestRotasComNumerosExtremos(t *testing.T) {
 			continue
 		}
 		base := caminhoDeTeste(r.Caminho)
+		// O número no próprio caminho (/painel/desaparecidos/{id}), também acima do int4.
+		if strings.Contains(r.Caminho, "{") {
+			for _, v := range []string{"2147483648", "9223372036854775807", "-1", "0"} {
+				req := httptest.NewRequest("GET", "http://patchd.exemplo"+parametro.ReplaceAllString(strings.ReplaceAll(r.Caminho, "{$}", ""), v), nil)
+				req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				n++
+				if w.Code >= 500 {
+					t.Errorf("GET %s com %s: %d %s", r.Caminho, v, w.Code, strings.TrimSpace(w.Body.String()))
+				}
+			}
+		}
 		for _, v := range []string{"9223372036854775807", "-9223372036854775808", "-1", "0", "99999999999999999999"} {
 			for _, aba := range abas {
 				var qs []string
@@ -72,6 +85,19 @@ func TestRotasComNumerosExtremos(t *testing.T) {
 			continue
 		}
 		base := caminhoDeTeste(r.Caminho)
+		if strings.Contains(r.Caminho, "{") {
+			for _, v := range []string{"2147483648", "9223372036854775807"} {
+				req := httptest.NewRequest("POST", "http://patchd.exemplo"+parametro.ReplaceAllString(r.Caminho, v), strings.NewReader("motivo=motivo+de+teste+longo&texto=texto+longo&resultado=achado"))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.AddCookie(&http.Cookie{Name: "patchd_sessao", Value: sessaoAdmin})
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				n++
+				if w.Code >= 500 && w.Code != http.StatusServiceUnavailable {
+					t.Errorf("POST %s com %s: %d %s", r.Caminho, v, w.Code, strings.TrimSpace(w.Body.String()))
+				}
+			}
+		}
 		for _, v := range []string{"9223372036854775807", "-9223372036854775808", "-1", "99999999999999999999"} {
 			var kv []string
 			for _, c := range campos {

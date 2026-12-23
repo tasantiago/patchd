@@ -296,7 +296,7 @@ Espere HTTP 200 e os dois serviços saudáveis. Libere o acesso à porta HTTPS n
 Não há usuário ou senha padrão. Crie uma conta local, passando a senha pela entrada padrão:
 
 ```bash
-read -r -s -p 'Senha do administrador (mínimo de 12 caracteres): ' PATCHD_ADMIN_PASSWORD
+read -r -s -p 'Senha do administrador (12 ou mais, sem palavras óbvias): ' PATCHD_ADMIN_PASSWORD
 printf '\n'
 printf '%s\n' "$PATCHD_ADMIN_PASSWORD" | \
   ./deploy/compose.sh exec -T server /patchd-server user create -name admin -role admin
@@ -506,7 +506,7 @@ O servidor em uso é `localhost/patchd-server:atual`, apontado pelo `atualizar.s
 #### P6. Criar administrador e registrar um piloto
 
 ```bash
-read -r -s -p 'Senha do administrador (mínimo de 12 caracteres): ' PATCHD_ADMIN_PASSWORD
+read -r -s -p 'Senha do administrador (12 ou mais, sem palavras óbvias): ' PATCHD_ADMIN_PASSWORD
 printf '\n'
 printf '%s\n' "$PATCHD_ADMIN_PASSWORD" | \
   podman exec -i patchd-server /patchd-server user create -name admin -role admin

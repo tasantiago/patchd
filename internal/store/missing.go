@@ -100,7 +100,7 @@ func (p *Postgres) MissingCases(ctx context.Context, f MissingFilter) ([]Missing
 	rows, err := p.pool.Query(ctx, `
 		SELECT c.id, c.machine_id, c.kind, c.note, c.opened_at, c.opened_by, c.closed_at, c.closed_by, c.close_note, count(s.id), max(s.last_at)
 		FROM missing_cases c LEFT JOIN missing_sightings s ON s.case_id = c.id
-		WHERE ($1 = 0 OR c.id = $1) AND ($2 = '' OR c.machine_id = $2) AND (NOT $3 OR c.closed_at IS NULL)
+		WHERE ($1::bigint = 0 OR c.id = $1) AND ($2 = '' OR c.machine_id = $2) AND (NOT $3 OR c.closed_at IS NULL)
 		GROUP BY c.id ORDER BY (c.closed_at IS NULL) DESC, c.id DESC LIMIT $4`, f.ID, f.MachineID, f.Open, limitOr(f.Limit, 500))
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (p *Postgres) MissingSightings(ctx context.Context, f SightingFilter) ([]Mi
 	rows, err := p.pool.Query(ctx, `
 		SELECT s.id, s.case_id, c.machine_id, c.kind, s.first_at, s.last_at, s.contacts, s.relay, s.addr, s.net, s.people
 		FROM missing_sightings s JOIN missing_cases c ON c.id = s.case_id
-		WHERE ($1 = 0 OR s.case_id = $1) AND (NOT $2 OR c.closed_at IS NULL) AND ($3::timestamptz IS NULL OR s.first_at >= $3)
+		WHERE ($1::bigint = 0 OR s.case_id = $1) AND (NOT $2 OR c.closed_at IS NULL) AND ($3::timestamptz IS NULL OR s.first_at >= $3)
 		ORDER BY s.last_at DESC, s.id DESC LIMIT $4`, f.CaseID, f.Open, since, limitOr(f.Limit, maxSightings))
 	if err != nil {
 		return nil, err

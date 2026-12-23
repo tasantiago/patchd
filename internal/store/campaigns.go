@@ -310,7 +310,7 @@ func (p *Postgres) CampaignJobs(ctx context.Context, id int64, idx int) ([]campa
 func (p *Postgres) CampaignTargets(ctx context.Context, id int64, idx int) ([]campaign.Target, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT machine_id, stage_idx, coalesce(building_id, 0), building_name, floor_key, floor_name, via
-		FROM campaign_targets WHERE campaign_id = $1 AND ($2 < 0 OR stage_idx = $2) ORDER BY machine_id`, id, idx)
+		FROM campaign_targets WHERE campaign_id = $1 AND ($2::bigint < 0 OR stage_idx = $2) ORDER BY machine_id`, id, idx)
 	if err != nil {
 		return nil, err
 	}
@@ -636,7 +636,7 @@ func (p *Postgres) CampaignWakes(ctx context.Context, id int64, idx int) ([]camp
 		FROM campaign_wakes w
 		LEFT JOIN wake_requests r ON r.id = w.wake_request_id
 		LEFT JOIN jobs j ON j.id = w.shutdown_job_id
-		WHERE w.campaign_id = $1 AND ($2 < 0 OR w.campaign_idx = $2)
+		WHERE w.campaign_id = $1 AND ($2::bigint < 0 OR w.campaign_idx = $2)
 		ORDER BY w.campaign_idx, w.machine_id`, id, idx)
 	if err != nil {
 		return nil, err

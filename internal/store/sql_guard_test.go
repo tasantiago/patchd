@@ -5,7 +5,9 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -103,5 +105,26 @@ func TestConsultasSemTextoDeFora(t *testing.T) {
 	}
 	if n < 300 {
 		t.Errorf("só %d consultas conferidas: a leitura do código mudou?", n)
+	}
+}
+
+// "$1 = 0 OR id = $1" faz o PostgreSQL tratar o parâmetro como int4: um número maior que 2147483647 na URL
+// virava erro interno, e não "não existe". O tipo vai escrito.
+func TestParametroOpcionalComTipo(t *testing.T) {
+	re := regexp.MustCompile(`\$\d+ (=|<>|>|<) 0\b`)
+	files, _ := filepath.Glob("*.go")
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, l := range strings.Split(string(b), "\n") {
+			if re.MatchString(l) {
+				t.Errorf("%s:%d: escreva o tipo ($1::bigint = 0): %s", f, i+1, strings.TrimSpace(l))
+			}
+		}
 	}
 }
