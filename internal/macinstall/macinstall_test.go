@@ -60,7 +60,7 @@ func TestInstalarPeloInstallomator(t *testing.T) {
 		t.Fatalf("instalar: %q %v", detail, err)
 	}
 	log, err := os.ReadFile(filepath.Join(e.LogDir, "installomator-job-7.log"))
-	if err != nil || !bytes.Contains(log, []byte("googlechromepkg DEBUG=0 NOTIFY=silent BLOCKING_PROCESS_ACTION=silent_fail REOPEN=no INTERRUPT_DND=yes")) {
+	if err != nil || !bytes.Contains(log, []byte("googlechromepkg DEBUG=0 NOTIFY=silent BLOCKING_PROCESS_ACTION=silent_fail REOPEN=no INTERRUPT_DND=yes LOGO=appstore IGNORE_APP_STORE_APPS=no SYSTEMOWNER=0 updateTool=\n")) {
 		t.Errorf("log: %s %v", log, err)
 	}
 	// O script fica, conferido, só para root: a segunda vez não baixa de novo.

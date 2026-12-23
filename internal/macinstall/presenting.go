@@ -12,8 +12,8 @@ import (
 )
 
 // Apresentação ou chamada com vídeo: o programa pede ao macOS que não apague a tela, e o pmset diz quem pediu. A conferência do próprio
-// Installomator (INTERRUPT_DND=no) conta qualquer processo, e adiaria a atualização para sempre: por um serviço do macOS, que não
-// apresenta nada, ou por um programa que só existe para manter a tela acesa. Aqui contam os aplicativos e o vídeo do Safari.
+// Installomator (INTERRUPT_DND=no) conta qualquer processo, e adiaria a atualização para sempre: por um serviço que roda por trás, sem
+// janela, ou por um programa que só existe para manter a tela acesa. Aqui contam os aplicativos e o vídeo do Safari.
 
 const (
 	pmsetPath = "/usr/bin/pmset"

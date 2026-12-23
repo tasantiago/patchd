@@ -140,15 +140,20 @@ func TestProgramasDosMacs(t *testing.T) {
 	}
 
 	b := ver(sessaoAdmin)
-	diz("sem aprovação", linha(b, "google-chrome"), "Google Chrome 4 "+nova+" — Espera aprovação A "+nova+" atualizaria 2 Macs. 1 Mac precisa da TI")
-	diz("nada a fazer", linha(b, "mozilla-firefox"), "Firefox 1 162.0.2 — Em dia")
+	diz("sem aprovação", linha(b, "google-chrome"), "Google Chrome Espera aprovação A "+nova+" atualizaria 2 Macs. 1 Mac precisa da TI: há duas cópias, a cópia fica na pasta da pessoa, ou a versão não se lê 4 "+nova+" —")
+	diz("nada a fazer", linha(b, "mozilla-firefox"), "Firefox Em dia 1 162.0.2 —")
 	if linha(b, "vscode") != "" || strings.Contains(b, "atualizar\">Atualizar agora") || strings.Contains(linha(b, "mozilla-firefox"), `name="sel"`) {
 		t.Errorf("sem aprovação, não há o que pedir:\n%s", b)
 	}
 	diz("na página dos Macs", pagina(p.h, "GET", "/painel/macs", sessaoAdmin, nil).Body.String(), "1 programa espera aprovação.")
+	if b := ver(sessaoTeste); !strings.Contains(b, "Espera aprovação") || strings.Contains(b, `name="sel"`) || strings.Contains(b, "Aprovar a versão") {
+		t.Error("a leitura vê o que falta, e não o botão")
+	}
 
 	// Só a versão que a tela mostrou, e só de programa que os Macs instalam.
 	diz("a versão mudou", pede("aprovar", url.Values{"sel": {marca("google-chrome", "158.9"), marca("7zip", "26.04"), "lixo"}}), "Nada foi aprovado. 3 ficaram de fora")
+	p.fabricante("saiu-do-manifesto", "1.0")
+	diz("sem regra", pede("aprovar", url.Values{"sel": {marca("saiu-do-manifesto", "1.0")}}), "Nada foi aprovado. 1 ficou de fora")
 	diz("nada marcado", pede("aprovar", url.Values{}), "Nenhum programa marcado.")
 	diz("observação longa", pede("aprovar", url.Values{"sel": {marca("google-chrome", nova)}, "nota": {strings.Repeat("a", 501)}}), "no máximo 500")
 	diz("nada aprovado, nada a pedir", pede("atualizar", url.Values{"sel": {marca("google-chrome", nova)}}), "Nada foi pedido.")
@@ -156,7 +161,9 @@ func TestProgramasDosMacs(t *testing.T) {
 		t.Fatalf("aprovou: %+v", l)
 	}
 
-	diz("aprovar", pede("aprovar", url.Values{"sel": {marca("google-chrome", nova), marca("google-chrome", nova)}, "nota": {"testado num Mac"}}), "1 programa aprovado para os Macs.")
+	if s := pede("aprovar", url.Values{"sel": {marca("google-chrome", nova), marca("google-chrome", nova)}, "nota": {"testado num Mac"}}); !strings.Contains(s, "1 programa aprovado para os Macs.") || strings.Contains(s, "já estava") {
+		t.Errorf("aprovar, com o mesmo programa duas vezes no pedido: %s", s)
+	}
 	diz("de novo", pede("aprovar", url.Values{"sel": {marca("google-chrome", nova)}}), "Nada foi aprovado. 1 já estava aprovado.")
 	// A aprovação não vale para o Windows.
 	if l, _ := p.st.ThirdPartyApprovals(ctx); len(l) != 1 || l[0].AppID != "google-chrome/macos" || l[0].Version != nova || l[0].Note != "testado num Mac" || l[0].ApprovedBy != "thyago" {
@@ -164,7 +171,8 @@ func TestProgramasDosMacs(t *testing.T) {
 	}
 	b = ver(sessaoAdmin)
 	diz("aprovada", linha(b, "google-chrome"), nova+" thyago")
-	diz("aprovada", linha(b, "google-chrome"), "testado num Mac Revogar Para atualizar 2 Macs têm uma versão menor que a aprovada.")
+	diz("aprovada", linha(b, "google-chrome"), "Para atualizar 2 Macs têm uma versão menor que a aprovada.")
+	diz("aprovada", linha(b, "google-chrome"), "testado num Mac Revogar")
 	diz("na página dos Macs", pagina(p.h, "GET", "/painel/macs", sessaoAdmin, nil).Body.String(), "2 Macs têm algum abaixo da versão aprovada.")
 	diz("na página do programa", pagina(p.h, "GET", "/painel/patch/programa?app=google-chrome", sessaoAdmin, nil).Body.String(), "4 com o programa, 2 para atualizar")
 	// O Enter na observação vale pelo primeiro botão do formulário: não pode ser o de revogar.
@@ -226,15 +234,24 @@ func TestProgramasDosMacs(t *testing.T) {
 func TestProgramasDosMacsComOWindows(t *testing.T) {
 	p := novoParqueDeMacs(t)
 	ctx := context.Background()
-	p.poe(t, "mac-1", "macOS 26.7.3", "Google Chrome 158.0")
+	p.poe(t, "mac-1", "macOS 26.7.3", "Google Chrome 158.0", "Visual Studio Code 1.0", "Firefox 162.0")
 	p.fabricante("google-chrome", "159.0.8154.113")
+	p.fabricante("vscode", "mais nova") // não se compara: conta como sem versão
 	_, _ = p.st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "google-chrome", Version: "159.0.8154.200", ApprovedBy: "ana"})
+	// Aprovadas depois: uma versão menor do Chrome, que não vale mais que a outra; o VS Code, que ninguém pediu; o Firefox, já em dia.
+	time.Sleep(2 * time.Millisecond)
+	for _, a := range [][2]string{{"google-chrome/macos", "158.5"}, {"vscode/macos", "1.151.1"}, {"mozilla-firefox/macos", "162.0"}} {
+		_, _ = p.st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: a[0], Version: a[1], ApprovedBy: "rui"})
+	}
 	b := pagina(p.h, "GET", "/painel/macs/programas", sessaoAdmin, nil).Body.String()
-	if s := soTexto(linha(b, "google-chrome")); !strings.Contains(s, "159.0.8154.200 ana") || !strings.Contains(s, "a do Windows Para atualizar 1 Mac tem uma versão menor") || strings.Contains(s, "Revogar") {
+	if s := soTexto(linha(b, "google-chrome")); !strings.Contains(s, "159.0.8154.200 ana") || !strings.Contains(s, "a do Windows") || !strings.Contains(s, "Para atualizar 1 Mac tem uma versão menor") || strings.Contains(s, "Revogar") {
 		t.Errorf("%s", s)
 	}
-	if r := pagina(p.h, "POST", "/painel/macs/programas/atualizar", sessaoAdmin, url.Values{"sel": {marca("google-chrome", "159.0.8154.113")}}); !strings.Contains(local(r), "pedidos=1") {
-		t.Fatalf("pedido: %s", local(r))
+	if s := soTexto(linha(b, "vscode")); !strings.Contains(s, "Para atualizar 1 Mac") || !strings.Contains(s, "1 — 1.151.1 rui") {
+		t.Errorf("a versão que não se compara não aparece: %s", s)
+	}
+	if r := pagina(p.h, "POST", "/painel/macs/programas/atualizar", sessaoAdmin, url.Values{"sel": {marca("google-chrome", "159.0.8154.113"), marca("mozilla-firefox", "162.0")}}); r.Code != http.StatusSeeOther || !strings.Contains(local(r), "pedidos=1") {
+		t.Fatalf("pedido: %d %s", r.Code, local(r))
 	}
 	env, _ := p.st.DeliverJobs(ctx, "mac-1", time.Now())
 	j, err := jobs.Verify(p.pub, env[0], "mac-1", time.Now(), 0)
