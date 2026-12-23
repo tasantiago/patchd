@@ -467,7 +467,7 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC4 | Reiniciar o Mac pelo patchd (painel e robô), com aviso: os programas fecham com educação, algo por salvar cancela o reinício, e o FileVault que deixaria o Mac fora da rede vira recusa explicada (docs/macos.md) | **feito** |
 | MAC5 | Correções rápidas no Mac: bloquear a tela, destravar som, Bluetooth e Finder, reparar a Atualização de Software, ligar as proteções automáticas da Apple. Todas testadas de verdade nos Macs do CI (docs/correcoes-rapidas.md) | **feito** |
 | MAC6 | Remover programa do Mac, pela mesma tela dos outros (botão, campanha, duplicados, não autorizados): fecha com aviso, desiste se houver algo por salvar, leva os serviços que eram só dele e recusa o que é da Apple ou traz extensão de sistema (docs/macos.md) | **feito** |
-| MAC7 | Administrador por tempo limitado e senha do administrador local, no Mac | |
+| MAC7 | Administrador por tempo limitado e senha do administrador local, no Mac: a pessoa entra no grupo e sai na hora marcada; a conta de suporte que a TI escolher nasce em cada Mac com senha própria, guardada e trocada (docs/admin-temporario.md, docs/admin-local.md) | **feito** |
 | MAC8 | FileVault sem MDM: ligar no próximo login e guardar a chave de recuperação cifrada | |
 | MAC9 | Isolar o Mac da rede | |
 | MAC10 | As permissões que o macOS só dá com a mão (acesso total ao disco): o que funciona sem elas, quem está sem e o passo a passo para conceder na entrega do Mac | |

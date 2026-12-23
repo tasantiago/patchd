@@ -174,7 +174,7 @@ func (a *api) oldLocalAdmin(ctx context.Context, id, account string, box []byte)
 		if l.Account != account || l.State != store.BIOSActive && l.State != store.BIOSUncertain || l.EscrowKeyID != a.escrow.id || len(old) >= jobs.MaxOldPasswords {
 			continue
 		}
-		pw, err := adminpw.Open(a.escrow.priv, id, l.Escrow)
+		pw, err := a.openLocalAdmin(ctx, id, l.Escrow)
 		if err != nil {
 			a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", l.ID, "error", err)
 			continue
@@ -186,6 +186,25 @@ func (a *api) oldLocalAdmin(ctx context.Context, id, account string, box []byte)
 		old = append(old, base64.StdEncoding.EncodeToString(sealed))
 	}
 	return old, nil
+}
+
+// openLocalAdmin abre a senha guardada. O envelope diz de que computador é, para ninguém trocar um pelo outro no banco; depois
+// de uma mescla (o agente reinstalado vira outro registro), vale também o dos registros incorporados a este.
+func (a *api) openLocalAdmin(ctx context.Context, id string, sealed []byte) (string, error) {
+	pw, err := adminpw.Open(a.escrow.priv, id, sealed)
+	if !errors.Is(err, adminpw.ErrOtherMachine) {
+		return pw, err
+	}
+	members, merr := a.store.MachineMergeMembers(ctx, id)
+	if merr != nil {
+		return "", errors.Join(err, merr)
+	}
+	for _, m := range members {
+		if pw, merr := adminpw.Open(a.escrow.priv, m.SourceID, sealed); merr == nil {
+			return pw, nil
+		}
+	}
+	return "", err
 }
 
 // localAdminOutcome: o que o job diz da senha. done falso: ainda não terminou.
@@ -504,7 +523,7 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		back("esta senha foi guardada com uma chave que o servidor não tem")
 		return
 	}
-	pw, err := adminpw.Open(a.escrow.priv, id, l.Escrow)
+	pw, err := a.openLocalAdmin(r.Context(), id, l.Escrow)
 	if err != nil {
 		a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", gid, "error", err, "request_id", RequestID(r.Context()))
 		back("o envelope desta senha não abre: ele foi alterado ou trocado no banco. Nada foi revelado; veja o log do servidor")
