@@ -28,8 +28,12 @@ import (
 // chave de guarda (a da senha da BIOS), e só então a manda, fechada para a caixa daquele computador, num
 // job assinado. Quem precisa dela a revela com motivo; revelada, ela é trocada.
 
-// LocalAdminKey: de quantos em quantos dias a senha de cada computador é trocada. "0": só a pedido.
-const LocalAdminKey = "PATCHD_ADMIN_LOCAL_DIAS"
+const (
+	// LocalAdminKey: de quantos em quantos dias a senha de cada computador é trocada. "0": só a pedido.
+	LocalAdminKey = "PATCHD_ADMIN_LOCAL_DIAS"
+	// LocalAdminMacKey: a conta de suporte dos Macs, que não têm uma de fábrica. "": nenhuma.
+	LocalAdminMacKey = "PATCHD_ADMIN_LOCAL_MAC"
+)
 
 const (
 	localAdminTTL = 24 * time.Hour
@@ -49,6 +53,17 @@ func (a *api) localAdminDays() int {
 	}
 	n, _ := strconv.Atoi(a.params.Value(LocalAdminKey))
 	return max(n, 0)
+}
+
+// localAdminMac: a conta de suporte dos Macs.
+func (a *api) localAdminMac() string {
+	if a.params == nil {
+		return ""
+	}
+	if v := a.params.Value(LocalAdminMacKey); protocol.ValidMacSupport(v) {
+		return v
+	}
+	return ""
 }
 
 // localAdminReady: por que o servidor não troca senhas; "" se troca.
@@ -84,8 +99,14 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 	if err != nil {
 		return 0, "", err
 	}
+	account := ""
 	if !slices.Contains(caps, protocol.CapabilityLocalAdmin) {
-		return 0, "este computador não troca a senha: agente anterior, outro sistema, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
+		if !slices.Contains(caps, protocol.CapabilityLocalAdminMac) {
+			return 0, "este computador não troca a senha: agente anterior, outro sistema, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
+		}
+		if account = a.localAdminMac(); account == "" {
+			return 0, noMacSupport, nil
+		}
 	}
 	box, err := a.machineBoxKey(ctx, id)
 	if err != nil {
@@ -97,13 +118,17 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
 		return 0, "", err
 	}
+	old, err := a.oldLocalAdmin(ctx, id, account, box)
+	if err != nil {
+		return 0, "", err
+	}
 	pw := adminpw.Generate()
 	escrow, err := adminpw.Seal(a.escrow.pub, id, pw)
 	if err != nil {
 		return 0, "", err
 	}
 	// A guarda vem antes: se o servidor parar depois daqui, nenhuma senha se perde.
-	guard, ok, err := a.store.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: id, Escrow: escrow, EscrowKeyID: a.escrow.id, CreatedAt: a.now(), CreatedBy: by})
+	guard, ok, err := a.store.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: id, Account: account, Escrow: escrow, EscrowKeyID: a.escrow.id, CreatedAt: a.now(), CreatedBy: by})
 	if err != nil {
 		return 0, "", err
 	}
@@ -118,7 +143,7 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 	if err != nil {
 		return fail("a senha não pôde ser fechada para o computador", err)
 	}
-	raw, err := json.Marshal(jobs.LocalAdminParams{Guard: guard, BoxKey: machinebox.KeyID(box), New: base64.StdEncoding.EncodeToString(sealed)})
+	raw, err := json.Marshal(jobs.LocalAdminParams{Guard: guard, BoxKey: machinebox.KeyID(box), New: base64.StdEncoding.EncodeToString(sealed), Account: account, Old: old})
 	if err != nil {
 		return fail("o job não pôde ser montado", err)
 	}
@@ -131,6 +156,55 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 		return fail("o job não foi ligado à guarda", err)
 	}
 	return rec.ID, "", nil
+}
+
+const noMacSupport = "escolha antes a conta de suporte dos Macs, em Configuração › Parâmetros › Segurança dos dispositivos"
+
+// oldLocalAdmin: as senhas que podem estar valendo na conta de suporte de um Mac, fechadas para ele. O macOS só troca a senha
+// de uma conta que abre o disco com a de antes.
+func (a *api) oldLocalAdmin(ctx context.Context, id, account string, box []byte) (old []string, err error) {
+	if account == "" {
+		return nil, nil
+	}
+	list, err := a.store.LocalAdminPasswords(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range list {
+		if l.Account != account || l.State != store.BIOSActive && l.State != store.BIOSUncertain || l.EscrowKeyID != a.escrow.id || len(old) >= jobs.MaxOldPasswords {
+			continue
+		}
+		pw, err := a.openLocalAdmin(ctx, id, l.Escrow)
+		if err != nil {
+			a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", l.ID, "error", err)
+			continue
+		}
+		sealed, err := machinebox.Seal(box, adminpw.PurposeMachine, []byte(pw))
+		if err != nil {
+			return nil, err
+		}
+		old = append(old, base64.StdEncoding.EncodeToString(sealed))
+	}
+	return old, nil
+}
+
+// openLocalAdmin abre a senha guardada. O envelope diz de que computador é, para ninguém trocar um pelo outro no banco; depois
+// de uma mescla (o agente reinstalado vira outro registro), vale também o dos registros incorporados a este.
+func (a *api) openLocalAdmin(ctx context.Context, id string, sealed []byte) (string, error) {
+	pw, err := adminpw.Open(a.escrow.priv, id, sealed)
+	if !errors.Is(err, adminpw.ErrOtherMachine) {
+		return pw, err
+	}
+	members, merr := a.store.MachineMergeMembers(ctx, id)
+	if merr != nil {
+		return "", errors.Join(err, merr)
+	}
+	for _, m := range members {
+		if pw, merr := adminpw.Open(a.escrow.priv, m.SourceID, sealed); merr == nil {
+			return pw, nil
+		}
+	}
+	return "", err
 }
 
 // localAdminOutcome: o que o job diz da senha. done falso: ainda não terminou.
@@ -223,6 +297,14 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	account := a.localAdminMac()
+	if account != "" {
+		macs, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityLocalAdminMac)
+		if err != nil {
+			return 0, err
+		}
+		ids = append(ids, macs...)
+	}
 	machines, err := a.store.Machines(ctx)
 	if err != nil {
 		return 0, err
@@ -249,7 +331,11 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 			errs = append(errs, a.settleLocalAdmin(ctx, id))
 			continue
 		}
-		if !localAdminDue(active[id], l, days, now) || now.Sub(seen[id]) > localAdminSeen {
+		vale := active[id]
+		if vale.Account != "" && vale.Account != account { // a TI trocou a conta de suporte: a nova ainda não existe neste Mac
+			vale = store.LocalAdminPassword{}
+		}
+		if !localAdminDue(vale, l, days, now) || now.Sub(seen[id]) > localAdminSeen {
 			continue
 		}
 		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto)
@@ -294,6 +380,7 @@ type localAdminView struct {
 	ID       string
 	Admin    bool
 	Can      bool
+	Mac      bool   // a conta é a de suporte que a TI escolheu
 	Problem  string // por que o servidor não troca
 	Account  string // o nome da conta de fábrica, da segurança do computador
 	Off      bool
@@ -319,7 +406,13 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 	if err != nil {
 		return v, false, err
 	}
-	v.Can = slices.Contains(caps, protocol.CapabilityLocalAdmin)
+	v.Can, v.Mac = slices.Contains(caps, protocol.CapabilityLocalAdmin), slices.Contains(caps, protocol.CapabilityLocalAdminMac)
+	if v.Mac {
+		v.Can, v.Account = true, a.localAdminMac()
+		if v.Problem == "" && v.Account == "" {
+			v.Problem = noMacSupport
+		}
+	}
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
 		return v, false, err
 	}
@@ -329,7 +422,7 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 	}
 	if p, ok, err := a.store.Posture(ctx, id); err != nil {
 		return v, false, err
-	} else if ok {
+	} else if ok && !v.Mac {
 		for _, m := range p.Data.Admins {
 			if m.Builtin && !m.Group {
 				v.Account, v.Off = m.Name, m.Disabled
@@ -342,6 +435,9 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 		}
 		st := localAdminStates[l.State]
 		row := localAdminRow{ID: l.ID, State: st.label, Class: st.class, When: a.stamp(l.UpdatedAt), Result: l.Result, Reveals: "nunca revelada"}
+		if l.Account != v.Account && l.Account != "" {
+			row.State += ", na conta " + l.Account
+		}
 		if l.LastRevealedAt != nil {
 			row.Reveals = fmt.Sprintf("revelada %d vez(es), a última por %s em %s", l.Reveals, l.LastRevealedBy, a.stamp(*l.LastRevealedAt))
 			if l.State == store.BIOSActive {
@@ -393,6 +489,7 @@ type localAdminRevealView struct {
 	pageBase
 	MachineID, Name, Account, Password, State string
 	Hours                                     int
+	Mac                                       bool
 }
 
 // localAdminRevealAction: POST /painel/maquinas/{id}/admin-local/{guarda}/revelar (motivo). Sem o registro na
@@ -426,7 +523,7 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 		back("esta senha foi guardada com uma chave que o servidor não tem")
 		return
 	}
-	pw, err := adminpw.Open(a.escrow.priv, id, l.Escrow)
+	pw, err := a.openLocalAdmin(r.Context(), id, l.Escrow)
 	if err != nil {
 		a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", gid, "error", err, "request_id", RequestID(r.Context()))
 		back("o envelope desta senha não abre: ele foi alterado ou trocado no banco. Nada foi revelado; veja o log do servidor")
@@ -452,7 +549,9 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok && inv.OS.Hostname != "" {
 		v.Name = inv.OS.Hostname
 	}
-	if p, ok, err := a.store.Posture(ctx, id); err == nil && ok {
+	if v.Mac = l.Account != ""; v.Mac {
+		v.Account = l.Account
+	} else if p, ok, err := a.store.Posture(ctx, id); err == nil && ok {
 		for _, m := range p.Data.Admins {
 			if m.Builtin && !m.Group {
 				v.Account = m.Name
@@ -469,11 +568,11 @@ func init() {
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
 {{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas.</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar"><button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else}}Trocar a senha deste computador{{end}}</button>{{if not .Rows}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
+{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar"><button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Mac}}Cuidar da conta {{.Account}} neste Mac{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Mac}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
 	template.Must(pages.New("admin-local-revelada").Parse(`{{template "topo" .}}
 <h1>Senha do administrador local</h1>
-<div class="card"><dl class="dados"><dt>Computador</dt><dd>{{.Name}}</dd><dt>Conta</dt><dd><code>{{.Account}}</code> <span class="muted">(no login, <code>.\</code> antes do nome)</span></dd><dt>Situação</dt><dd>{{.State}}</dd></dl>
+<div class="card"><dl class="dados"><dt>Computador</dt><dd>{{.Name}}</dd><dt>Conta</dt><dd><code>{{.Account}}</code>{{if not .Mac}} <span class="muted">(no login, <code>.\</code> antes do nome)</span>{{end}}</dd><dt>Situação</dt><dd>{{.State}}</dd></dl>
 <pre class="comando">{{.Password}}</pre>
 <p class="muted">Os hífens fazem parte da senha. Não há zero, um, O, I nem L: se parecer um deles, é outra letra.</p>
 <p>A revelação ficou na auditoria, com o motivo. Esta senha será trocada daqui a {{.Hours}} horas, no primeiro contato do computador.</p>

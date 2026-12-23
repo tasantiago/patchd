@@ -515,6 +515,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(localAdminChoices)},
+		{Key: api.LocalAdminMacKey, Group: "Segurança dos dispositivos", Label: "Conta de suporte dos Macs", Kind: settings.Text,
+			Help:   "O Mac não tem um administrador de fábrica como o do Windows. Escreva aqui o nome curto da conta que a equipe usa neles (ex.: suporte), e a senha dela passa a ser sorteada, uma para cada Mac, guardada e revelada como a do Windows, com o mesmo prazo acima. O Mac que não tem a conta ganha uma, administradora, quando a troca é pedida ou chega a hora. Não use a conta de uma pessoa: a senha dela mudaria. Vazio: os Macs ficam de fora. docs/admin-local.md.",
+			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v != "" && !protocol.ValidMacSupport(v) {
+					return "", errors.New("use o nome curto, de 2 a 31 letras minúsculas, números, hífen ou sublinhado, começando por letra; não pode ser uma conta do sistema")
+				}
+				return v, nil
+			}},
 		{Key: api.PostureStartupKey, Group: "Segurança dos dispositivos", Label: "Inícios esperados", Kind: settings.Text,
 			Help:   `Os itens que iniciam sozinhos, parecem suspeitos e são da instituição (um script de logon, uma tarefa do inventário), separados por vírgula: o nome do item ou o que ele roda, com * no começo ou no fim (ex.: Inventario EXEMPLO, *logon.exemplo.local*). Os outros aparecem como atenção em Início suspeito, e o aviso sai quando um novo aparece.`,
 			Effect: "na hora", Check: func(v string) (string, error) {

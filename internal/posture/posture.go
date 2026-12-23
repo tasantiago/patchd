@@ -112,6 +112,7 @@ func ByID(id string) (Check, bool) {
 type Policy struct {
 	Off     []string // conferências que não contam
 	Admins  []string // quem pode estar no grupo de administradores; aceita * no fim ou no começo
+	Support string   // a conta de suporte dos Macs, de que o patchd cuida (docs/admin-local.md)
 	Startup []string // itens de inicialização que são da instituição; aceita *
 }
 
@@ -460,7 +461,7 @@ func judgeEncryption(p protocol.Posture, m Machine) (Level, string) {
 func Unexpected(p protocol.Posture, pol Policy) []string {
 	var out []string
 	for _, a := range p.Admins {
-		if a.Disabled || a.Temp || pol.Allowed(a.Name) || a.Builtin {
+		if a.Disabled || a.Temp || pol.Allowed(a.Name) || a.Builtin || p.OS == "darwin" && pol.Support != "" && a.Name == pol.Support {
 			continue
 		}
 		if len(pol.Admins) == 0 && a.Group {

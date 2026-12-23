@@ -25,6 +25,7 @@ import (
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/localadmin"
 	"github.com/tasantiago/patchd/internal/meeting"
 	"github.com/tasantiago/patchd/internal/mycomputer"
 	"github.com/tasantiago/patchd/internal/patch"
@@ -168,7 +169,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
-	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil fora do Windows
+	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil no Linux
 	mac := newMacUpdate(opts.DataDir, logger) // docs/macos.md: nil fora do macOS
 	ag := &agent.Agent{
 		Client: client,
@@ -286,11 +287,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Isolate = iso.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityIsolate)
 	}
-	// A senha do administrador local (docs/admin-local.md): só no Windows, com a caixa, fora do
-	// controlador de domínio e sem o LAPS da Microsoft.
+	// A senha do administrador local (docs/admin-local.md): no Windows, fora do controlador de domínio e
+	// sem o LAPS da Microsoft, a da conta de fábrica; no Mac, a da conta de suporte que a TI escolheu.
 	if run := newLocalAdmin(boxPriv); run != nil {
 		ag.LocalAdmin = run
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityLocalAdmin)
+		client.Capabilities = append(client.Capabilities, localadmin.Capability)
 	}
 	// O administrador por tempo limitado (docs/admin-temporario.md): o prazo é conferido desde a partida.
 	if temps = tempadmin.New(opts.DataDir, logger.Warn); temps != nil {

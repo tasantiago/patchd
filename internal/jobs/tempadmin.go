@@ -24,7 +24,7 @@ type TempAdminParams struct {
 func (p TempAdminParams) Validate() error {
 	switch {
 	case !protocol.ValidTempAdmin(p.Account):
-		return errors.New("admin-tempo: conta fora do formato DOMINIO\\usuario")
+		return errors.New("admin-tempo: a conta não parece a de uma pessoa")
 	case p.Minutes < 0 || p.Minutes > protocol.MaxTempAdminMinutes:
 		return fmt.Errorf("admin-tempo: de 0 a %d minutos", protocol.MaxTempAdminMinutes)
 	}

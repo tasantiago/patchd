@@ -3,6 +3,7 @@ package tempadmin
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,6 +53,9 @@ func (localAdmins) name() (*uint16, error) {
 }
 
 func (localAdmins) Person(account string) (id, refusal string, err error) {
+	if !strings.Contains(account, `\`) { // o Windows procuraria em vários lugares, e podia achar outra pessoa
+		return "", "no Windows, a conta vai com o domínio (DOMINIO\\usuario)", nil
+	}
 	sid, _, kind, err := windows.LookupSID("", account)
 	if err != nil {
 		return "", "", err

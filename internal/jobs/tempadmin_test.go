@@ -6,7 +6,7 @@ import (
 )
 
 func TestParametrosDoAdminTemporario(t *testing.T) {
-	for raw, ok := range map[string]bool{`{"account":"EXEMPLO\\ana.souza","minutes":60}`: true, `{"account":"SALA-01\\ana","minutes":0}`: true, `{"account":"ana","minutes":60}`: false,
+	for raw, ok := range map[string]bool{`{"account":"EXEMPLO\\ana.souza","minutes":60}`: true, `{"account":"SALA-01\\ana","minutes":0}`: true, `{"account":"ana.souza","minutes":60}`: true, `{"account":"_www","minutes":60}`: false, `{"account":"-a","minutes":60}`: false, `{"account":"ana souza","minutes":60}`: false,
 		`{"account":"EXEMPLO\\ana","minutes":481}`: false, `{"account":"EXEMPLO\\ana","minutes":-1}`: false, `{"account":"EXEMPLO\\ana\\x","minutes":1}`: false, `{"account":"EXEMPLO\\a\nb","minutes":1}`: false,
 		`{"account":"EXEMPLO\\ana ","minutes":1}`: false, `{"account":"EXEMPLO\\ana","minutes":1,"group":"x"}`: false, `{}`: false, `x`: false} {
 		if _, err := ParseTempAdminParams(json.RawMessage(raw)); (err == nil) != ok {

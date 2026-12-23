@@ -13,11 +13,12 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-// LocalAdminPassword é uma senha guardada do administrador de fábrica de um computador (migração 0125,
+// LocalAdminPassword é uma senha guardada do administrador local de um computador (migração 0125,
 // docs/admin-local.md). Os estados são os da senha da BIOS (BIOSPending...).
 type LocalAdminPassword struct {
 	ID             int64
 	MachineID      string
+	Account        string // a conta de suporte de um Mac; "" é a de fábrica do Windows
 	State          string
 	Escrow         []byte // o envelope (adminpw.Seal)
 	EscrowKeyID    string
@@ -31,10 +32,10 @@ type LocalAdminPassword struct {
 	LastRevealedBy string
 }
 
-const localAdminColumns = `id, machine_id, state, escrow, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by`
+const localAdminColumns = `id, machine_id, account, state, escrow, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by`
 
 func scanLocalAdmin(r pgx.CollectableRow) (l LocalAdminPassword, err error) {
-	err = r.Scan(&l.ID, &l.MachineID, &l.State, &l.Escrow, &l.EscrowKeyID, &l.CreatedAt, &l.CreatedBy, &l.UpdatedAt, &l.JobID, &l.Result, &l.Reveals, &l.LastRevealedAt, &l.LastRevealedBy)
+	err = r.Scan(&l.ID, &l.MachineID, &l.Account, &l.State, &l.Escrow, &l.EscrowKeyID, &l.CreatedAt, &l.CreatedBy, &l.UpdatedAt, &l.JobID, &l.Result, &l.Reveals, &l.LastRevealedAt, &l.LastRevealedBy)
 	l.CreatedAt, l.UpdatedAt, l.LastRevealedAt = l.CreatedAt.UTC(), l.UpdatedAt.UTC(), utc(l.LastRevealedAt)
 	return l, err
 }
@@ -43,9 +44,9 @@ func scanLocalAdmin(r pgx.CollectableRow) (l LocalAdminPassword, err error) {
 // pendente, ou o computador não está no parque.
 func (p *Postgres) CreateLocalAdmin(ctx context.Context, l LocalAdminPassword) (id int64, ok bool, err error) {
 	err = p.pool.QueryRow(ctx, `
-		INSERT INTO local_admin_passwords (machine_id, state, escrow, escrow_key_id, created_at, created_by, updated_at)
-		SELECT id, 'pendente', $2, $3, $4, $5, $4 FROM machines WHERE id = $1 AND retired_at IS NULL
-		ON CONFLICT (machine_id) WHERE state = 'pendente' DO NOTHING RETURNING id`, l.MachineID, l.Escrow, l.EscrowKeyID, l.CreatedAt, texto.Clean(l.CreatedBy)).Scan(&id)
+		INSERT INTO local_admin_passwords (machine_id, state, escrow, escrow_key_id, created_at, created_by, updated_at, account)
+		SELECT id, 'pendente', $2, $3, $4, $5, $4, $6 FROM machines WHERE id = $1 AND retired_at IS NULL
+		ON CONFLICT (machine_id) WHERE state = 'pendente' DO NOTHING RETURNING id`, l.MachineID, l.Escrow, l.EscrowKeyID, l.CreatedAt, texto.Clean(l.CreatedBy), l.Account).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -103,7 +104,7 @@ func (p *Postgres) LocalAdminPasswords(ctx context.Context, machineID string) ([
 // o que a troca automática olha.
 func (p *Postgres) LocalAdminLatest(ctx context.Context) ([]LocalAdminPassword, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, machine_id, state, ''::bytea, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by
+		SELECT id, machine_id, account, state, ''::bytea, escrow_key_id, created_at, created_by, updated_at, job_id, result, reveals, last_revealed_at, last_revealed_by
 		FROM local_admin_passwords l
 		WHERE state IN ('ativa', 'pendente') OR id = (SELECT max(id) FROM local_admin_passwords x WHERE x.machine_id = l.machine_id) ORDER BY id`)
 	if err != nil {
@@ -145,7 +146,7 @@ func (m *Memory) CreateLocalAdmin(_ context.Context, l LocalAdminPassword) (int6
 	if mm == nil || !mm.retiredAt.IsZero() || slices.ContainsFunc(m.localAdmin, func(x LocalAdminPassword) bool { return x.MachineID == l.MachineID && x.State == BIOSPending }) {
 		return 0, false, nil
 	}
-	l = LocalAdminPassword{ID: int64(len(m.localAdmin) + 1), MachineID: l.MachineID, State: BIOSPending, Escrow: slices.Clone(l.Escrow), EscrowKeyID: l.EscrowKeyID,
+	l = LocalAdminPassword{ID: int64(len(m.localAdmin) + 1), MachineID: l.MachineID, Account: l.Account, State: BIOSPending, Escrow: slices.Clone(l.Escrow), EscrowKeyID: l.EscrowKeyID,
 		CreatedAt: l.CreatedAt.UTC(), CreatedBy: texto.Clean(l.CreatedBy), UpdatedAt: l.CreatedAt.UTC()}
 	m.localAdmin = append(m.localAdmin, l)
 	return l.ID, true, nil

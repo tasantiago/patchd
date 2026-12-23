@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -88,6 +90,68 @@ func TestPassadaDaSenhaLocal(t *testing.T) {
 	if l, _ := st.LocalAdminPasswords(ctx, "note-a"); len(l) != 1 || l[0].CreatedBy != localAdminAuto || l[0].JobID == 0 {
 		t.Errorf("%+v", l)
 	}
+}
+
+// Os Macs só entram na passada com a conta de suporte escolhida; trocada a conta, a nova vence já, e a do Windows não muda.
+func TestPassadaDaSenhaDosMacs(t *testing.T) {
+	ctx := t.Context()
+	st := store.NewMemory()
+	guarda, _ := machinebox.Generate()
+	caixa, _ := machinebox.Generate()
+	pub, _ := machinebox.Public(caixa)
+	_, priv, _ := jobs.GenerateKey()
+	par := parametros{LocalAdminKey: "30"}
+	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: time.Now, params: par, jobKey: priv}
+	WithBIOSEscrow(guarda)(a)
+	for id, caps := range map[string][]string{"mac-ana": {protocol.CapabilityLocalAdminMac}, "note-rui": {protocol.CapabilityLocalAdmin}} {
+		_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
+		if _, err := st.CheckInAll(ctx, id, store.Checkin{Capabilities: caps, At: time.Now(), State: &protocol.MachineState{CollectedAt: time.Now(), BoxKey: machinebox.EncodePublic(pub)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// passa confere quem troca, e deixa a troca como feita há idade dias. quer: o computador e a conta dele.
+	passa := func(nome string, idade int, quer map[string]string) {
+		t.Helper()
+		antes := map[string]int{}
+		for _, id := range []string{"mac-ana", "note-rui"} {
+			l, _ := st.LocalAdminPasswords(ctx, id)
+			antes[id] = len(l)
+		}
+		if n, err := a.localAdminPass(ctx); err != nil || n != len(quer) {
+			t.Errorf("%s: %d trocas, %v; quero %d", nome, n, err, len(quer))
+		}
+		for id := range antes {
+			l, _ := st.LocalAdminPasswords(ctx, id)
+			conta, devia := quer[id]
+			if (len(l) > antes[id]) != devia || devia && l[0].Account != conta {
+				t.Fatalf("%s: %s: %d guardadas, eram %d", nome, id, len(l), antes[id])
+			}
+			if devia {
+				if ok, err := st.SettleLocalAdmin(ctx, l[0].ID, l[0].JobID, store.BIOSActive, "", time.Now().AddDate(0, 0, -idade)); !ok || err != nil {
+					t.Fatal(ok, err)
+				}
+			}
+		}
+	}
+	passa("sem a conta dos Macs", 2, map[string]string{"note-rui": ""})
+	par[LocalAdminMacKey] = "suporte"
+	passa("com a conta", 2, map[string]string{"mac-ana": "suporte"})
+	passa("no prazo", 0, nil)
+	par[LocalAdminMacKey] = "ti"
+	passa("outra conta", 31, map[string]string{"mac-ana": "ti"})
+	passa("a do Mac venceu", 2, map[string]string{"mac-ana": "ti"})
+	passa("no prazo de novo", 0, nil)
+}
+
+type parametros map[string]string
+
+func (p parametros) Value(k string) string  { return p[k] }
+func (parametros) Groups() []settings.Group { return nil }
+func (parametros) Apply(context.Context, map[string]string, string) ([]settings.Change, error) {
+	return nil, nil
+}
+func (parametros) Reset(context.Context, string, string) (settings.Change, bool, error) {
+	return settings.Change{}, false, nil
 }
 
 // prazoFixo: o parâmetro da troca, e mais nenhum.

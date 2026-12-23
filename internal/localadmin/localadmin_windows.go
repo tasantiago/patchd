@@ -1,16 +1,26 @@
 package localadmin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// Supported: o Windows tem a conta de fábrica.
-const Supported = true
+const (
+	// Supported: o Windows tem a conta de fábrica.
+	Supported = true
+	// Capability: o que o agente anuncia.
+	Capability = protocol.CapabilityLocalAdmin
+)
+
+// SetMac: só no Mac.
+var SetMac func(ctx context.Context, account, pw string, old []string) (string, error)
 
 var (
 	netapi32           = windows.NewLazySystemDLL("netapi32.dll")

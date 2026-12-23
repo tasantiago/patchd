@@ -26,7 +26,7 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 	registra("note-b")
 	cria := func(id string, quer bool) int64 {
 		t.Helper()
-		n, ok, err := st.CreateLocalAdmin(ctx, LocalAdminPassword{MachineID: id, Escrow: []byte("env-" + id), EscrowKeyID: "k1", CreatedAt: agora, CreatedBy: "ana"})
+		n, ok, err := st.CreateLocalAdmin(ctx, LocalAdminPassword{MachineID: id, Account: "conta-" + id, Escrow: []byte("env-" + id), EscrowKeyID: "k1", CreatedAt: agora, CreatedBy: "ana"})
 		if err != nil || ok != quer {
 			t.Fatalf("criar em %s: %v %v, quero %v", id, ok, err, quer)
 		}
@@ -56,6 +56,9 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 		s := ""
 		for _, x := range l {
 			s += x.State + " "
+			if x.Account != "conta-note-a" && x.Account != "conta-note-b" {
+				t.Errorf("a senha perdeu a conta: %+v", x)
+			}
 		}
 		return s
 	}
@@ -88,7 +91,7 @@ func testarAdminLocal(t *testing.T, st contratoAdminLocal, registra func(id stri
 	}
 	cria("note-b", true)
 	l, err := st.LocalAdminLatest(ctx)
-	if err != nil || len(l) != 2 || l[0].ID != b || l[0].Reveals != 1 || l[0].LastRevealedBy != "bia" || len(l[0].Escrow) != 0 || l[1].State != BIOSPending {
+	if err != nil || len(l) != 2 || l[0].ID != b || l[0].Account != "conta-note-a" || l[0].Reveals != 1 || l[0].LastRevealedBy != "bia" || len(l[0].Escrow) != 0 || l[1].State != BIOSPending {
 		t.Errorf("as que valem: %+v %v", l, err)
 	}
 	// Na mescla, uma ativa só; a pendente do outro registro fica como não confirmada, e continua guardada.
