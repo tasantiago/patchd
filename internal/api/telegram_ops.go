@@ -24,6 +24,7 @@ import (
 var tgCommands = []telegram.Command{
 	{Command: "resumo", Description: "o parque agora, numa mensagem"},
 	{Command: "maquina", Description: "uma máquina: situação e ações (nome, IP, usuário)"},
+	{Command: "pessoa", Description: "quem está ligando: onde está, a conta, os computadores"},
 	{Command: "atendimentos", Description: "pedidos de ajuda abertos"},
 	{Command: "meus", Description: "os pedidos que estão com você"},
 	{Command: "pedido", Description: "abre um pedido por quem falou com você"},

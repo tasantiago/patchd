@@ -56,6 +56,11 @@ endereço, o botão do painel já abre o chamado com ele.
 
 O texto tem o nome de quem está conectado e o endereço do computador: cole só no chamado. O perfil leitura não o monta.
 
+## Do chamado para o patchd
+
+Um link com o nome de quem abriu, ou do computador, leva do ITSM à página certa: `/painel/buscar?q=ana.souza`. Veja
+[Quem está ligando?](quem-ligou.md).
+
 ## Ligar os pedidos do patchd
 
 Só faz sentido onde não há ITSM: [pedir-ajuda.md](pedir-ajuda.md). Com eles ligados, o *Abrir chamado* sai da Central: é um ou

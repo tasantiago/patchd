@@ -38,6 +38,7 @@ type hostView struct {
 type userRow struct {
 	Name, Account, Session string
 	Active                 bool
+	Href                   string // a página da pessoa, para quem atende; vazio: conta só desta máquina
 }
 
 // sessionLabels: o tipo de sessão como o suporte fala.
@@ -124,7 +125,11 @@ func (a *api) hostView(r *http.Request, id string, v *machineView) error {
 	hv.Errors = s.Errors
 	hv.UsersKnown = s.Users != nil
 	for _, u := range s.Users {
-		hv.Users = append(hv.Users, userRow{Name: u.DisplayName, Account: u.Account, Session: sessionLabels[u.Session], Active: u.Active})
+		x := userRow{Name: u.DisplayName, Account: u.Account, Session: sessionLabels[u.Session], Active: u.Active}
+		if personAccount(u, strings.ToLower(u.Account)) {
+			x.Href = personURL(u.Account)
+		}
+		hv.Users = append(hv.Users, x)
 	}
 	hv.Active = activeSessions(s.Users)
 	hv.SignersKnown, hv.Signers = s.AllowedSigners != nil, strings.Join(s.AllowedSigners, ", ")

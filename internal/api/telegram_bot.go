@@ -72,7 +72,7 @@ const (
 // tgMenuKinds: os botões que só mostram algo ("m:"), sem confirmação nem código. tgAskKinds: as
 // ações que pedem um job à máquina ("Pedir", não "Aprovar"), com confirmação e código.
 var (
-	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText}
+	tgMenuKinds = []string{tgShow, tgInstallMenu, tgScriptMenu, tgRebootMenu, tgTermMenu, tgTermAsk, tgDiagnose, tgFixMenu, tgSecurity, tgHelpShow, tgHelpNow, tgReturnOn, tgReturnOff, tgNoticePick, tgMissingPick, tgPhonePick, tgTicketText, tgPerson}
 	tgAskKinds  = []string{tgRescan, tgWake, tgInstall, tgScript, tgReboot, tgQuickFix, tgMessageAct, tgIsolate, tgRelease}
 )
 
@@ -165,6 +165,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Máquinas</b>
 /maquina <i>nome</i> — pelo nome, IP, usuário ou começo do ID: situação, contato, pendências e as ações do plantão
+/pessoa <i>nome</i> — quem está ligando: onde está agora, a conta e os computadores dela
 
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 
@@ -416,6 +417,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgMachineCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/pessoa" || cmd == "/pessoas" || cmd == "/quem":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgPersonCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/resumo":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -623,6 +630,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 			return
 		case tgPhonePick:
 			a.tgPhoneMenu(ctx, c, q.From.ID, act)
+			return
+		case tgPerson:
+			a.tgSendPerson(ctx, c, q.From.ID, act.A)
 			return
 		case tgSecurity:
 			a.tgMachineSecurity(ctx, c, q.From.ID, act.A)

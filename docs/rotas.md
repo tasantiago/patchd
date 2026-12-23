@@ -184,7 +184,7 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (5)
+## Atendimento (leitura) (7)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -194,6 +194,8 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/atendimento/novo` |
 | GET | `/painel/atendimento/{id}/foto/{foto}` |
 | GET | `/painel/maquinas/{id}/resumo` |
+| GET | `/painel/pessoas/ver` |
+| GET | `/painel/pessoas` |
 | GET | `/painel/seguranca/pen-drives` |
 
 ## Admin (leitura) (21)

@@ -57,7 +57,7 @@ func TestProgramasDoComputadorAnterior(t *testing.T) {
 		t.Errorf("sem outro computador: %+v", p)
 	}
 	for d := 40; d > 2; d-- {
-		_ = st.NoteMachinePeople(ctx, velho.MachineID, []string{strings.ToLower(contaAna), "ana"}, time.Now().AddDate(0, 0, -d))
+		_ = st.NoteMachinePeople(ctx, velho.MachineID, []store.PersonSeen{{Account: strings.ToLower(contaAna), Name: "Ana Souza"}, {Account: "ana"}}, time.Now().AddDate(0, 0, -d))
 	}
 	// O check-in conta a pessoa do domínio na frente do computador, e mais ninguém.
 	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now().UTC(), State: &protocol.MachineState{CollectedAt: time.Now().UTC(), Users: []protocol.LoggedUser{
