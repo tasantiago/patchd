@@ -159,6 +159,16 @@ func TestOQueMudouNoComputador(t *testing.T) {
 	if !strings.Contains(ver("computador&ver=mudancas"), "Nada mudou neste computador nos últimos 30 dias.") {
 		t.Error("vazia")
 	}
+	// O servidor conhece o computador há menos tempo: a página diz desde quando, com e sem mudanças.
+	desde := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+	resposta.Changes.Since = &desde
+	if pg := ver("computador&ver=mudancas"); !strings.Contains(pg, "Nada mudou neste computador desde 09/12/2026, até onde o registro alcança.") || strings.Contains(pg, "últimos 30 dias") {
+		t.Error("vazia e recente")
+	}
+	resposta.Changes.Changes = []protocol.SelfServiceChange{{At: desde.Add(time.Hour), Title: "Editor instalado"}}
+	if pg := ver("computador&ver=mudancas"); !strings.Contains(pg, "Desde 09/12/2026, até onde o registro alcança, do mais novo") || strings.Contains(pg, "últimos 30 dias") {
+		t.Error("recente")
+	}
 	resposta = localapi.Response{Code: localapi.CodeUnavailable}
 	if !strings.Contains(ver("computador&ver=mudancas"), "Não foi possível ler agora.") {
 		t.Error("sem resposta")

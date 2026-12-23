@@ -42,6 +42,9 @@ Na trilha: `programa.regra_incluir`, `programa.regra_tirar`, `programa.excecao` 
 
 - Vê o que está no inventário: programa instalado. Um executável copiado para uma pasta (portátil)
   não aparece.
+- O programa instalado só para uma pessoa só é visto com a sessão dela aberta. Com ela fechada, ele continua na página, por
+  até 30 dias, e não é avisado de novo quando ela volta. O que já estava na conta de alguém ausente quando a regra foi criada
+  aparece, com aviso, no dia em que a pessoa entra.
 - Não bloqueia a execução. Para isso, use AppLocker ou WDAC por política de grupo.
 - A comparação é no inventário novo da máquina; a do parque inteiro é refeita ao mudar a lista e,
   no máximo a cada hora, ao abrir a página.

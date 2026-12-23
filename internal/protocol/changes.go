@@ -29,4 +29,6 @@ type SelfServiceChange struct {
 type SelfServiceChanges struct {
 	Changes []SelfServiceChange `json:"changes"`
 	More    int                 `json:"more,omitempty"` // as que não couberam
+	// Since: o servidor só conhece o computador desde então, menos que ChangesDays. Ausente: os dias todos.
+	Since *time.Time `json:"since,omitempty"`
 }

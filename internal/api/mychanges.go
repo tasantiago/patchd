@@ -46,12 +46,13 @@ func (p *changeProgram) owns(name string, at time.Time, removed bool) bool {
 	return strings.EqualFold(name, programName(p.name)) || slices.ContainsFunc(p.rules, func(r thirdparty.App) bool { return r.MatchesName(name) })
 }
 
-// myChanges junta as mudanças da máquina, a mais nova primeiro.
-func (a *api) myChanges(ctx context.Context, id, account string) (out []protocol.SelfServiceChange, err error) {
+// myChanges junta as mudanças da máquina, a mais nova primeiro. Dos programas instalados só para uma conta, vão os
+// de quem pergunta: os das outras não são assunto dela. from: desde quando se sabe (zero: os ChangesDays inteiros).
+func (a *api) myChanges(ctx context.Context, id string, u protocol.SelfServiceUser) (out []protocol.SelfServiceChange, from time.Time, err error) {
 	since := a.now().AddDate(0, 0, -protocol.ChangesDays)
 	js, err := a.store.Jobs(ctx, id, timelineJobs)
 	if err != nil {
-		return nil, err
+		return nil, from, err
 	}
 	rules := map[string][]thirdparty.App{}
 	if a.tpManifest != nil {
@@ -66,7 +67,7 @@ func (a *api) myChanges(ctx context.Context, id, account string) (out []protocol
 		}
 		by := protocol.ChangeByIT
 		if who, own := strings.CutPrefix(j.CreatedBy, store.SelfServiceAuthorPrefix); own {
-			if by = protocol.ChangeByOther; strings.EqualFold(who, account) {
+			if by = protocol.ChangeByOther; strings.EqualFold(who, u.Account) {
 				by = protocol.ChangeByYou
 			}
 		}
@@ -74,7 +75,7 @@ func (a *api) myChanges(ctx context.Context, id, account string) (out []protocol
 		case jobs.TypeThirdParty, jobs.TypeUninstall, jobs.TypeQuickFix:
 			full, ok, err := a.store.JobForMachine(ctx, id, j.ID)
 			if err != nil {
-				return nil, err
+				return nil, from, err
 			}
 			if !ok {
 				continue
@@ -91,9 +92,17 @@ func (a *api) myChanges(ctx context.Context, id, account string) (out []protocol
 			}
 		}
 	}
-	diffs, err := a.softwareDiffs(ctx, id, since)
+	diffs, from, err := a.softwareDiffs(ctx, id, since, func(owner string) bool {
+		return owner == "" || strings.EqualFold(owner, cmp.Or(u.SID, u.Account)) // o SID, no Windows; o nome, no Mac
+	})
 	if err != nil {
-		return nil, err
+		return nil, from, err
+	}
+	switch {
+	case from.IsZero():
+		from = a.now()
+	case !from.After(since):
+		from = time.Time{}
 	}
 	for _, d := range diffs {
 		for _, x := range []struct {
@@ -135,7 +144,10 @@ func (a *api) myChanges(ctx context.Context, id, account string) (out []protocol
 	slices.SortStableFunc(out, func(x, y protocol.SelfServiceChange) int {
 		return cmp.Or(y.At.Compare(x.At), strings.Compare(x.Title, y.Title))
 	})
-	return out, nil
+	if n := len(out); n > 0 && !from.IsZero() && out[n-1].At.Before(from) {
+		from = out[n-1].At
+	}
+	return out, from, nil
 }
 
 // jobProgram: o programa da tarefa, com o nome que a loja usa; nil: não dá para saber.
@@ -176,7 +188,7 @@ func (a *api) selfServiceChanges(w http.ResponseWriter, r *http.Request, id stri
 		writeError(w, http.StatusNotFound, "off", "a aba Meu computador está desligada")
 		return
 	}
-	l, err := a.myChanges(r.Context(), id, u.Account)
+	l, from, err := a.myChanges(r.Context(), id, u)
 	if err != nil {
 		a.internalError(w, r, "ler o que mudou no computador", err)
 		return
@@ -184,6 +196,9 @@ func (a *api) selfServiceChanges(w http.ResponseWriter, r *http.Request, id stri
 	out := protocol.SelfServiceChanges{Changes: l[:min(len(l), protocol.MaxChanges)], More: max(len(l)-protocol.MaxChanges, 0)}
 	if out.Changes == nil {
 		out.Changes = []protocol.SelfServiceChange{}
+	}
+	if !from.IsZero() {
+		out.Since = &from
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -172,6 +172,7 @@ type SelfServicePrevious struct {
 type SelfServiceWindowsState struct {
 	Updates []SelfServiceWinUpdate `json:"updates"`           // instaláveis agora (aprovadas e pendentes na busca)
 	Waiting int                    `json:"waiting,omitempty"` // pendentes que ainda esperam a aprovação da TI
+	Others  int                    `json:"others,omitempty"`  // pendentes na busca, fora do que a TI aprova em Patch: não é "em dia"
 	JobID   int64                  `json:"job_id,omitempty"`  // instalação do Windows em andamento
 	Problem string                 `json:"problem,omitempty"` // a busca da máquina falhou: nada a instalar por aqui
 	ScanAt  *time.Time             `json:"scan_at,omitempty"`

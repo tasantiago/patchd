@@ -72,9 +72,13 @@ func TestOQueMudouNoComputador(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &api{now: func() time.Time { return agora }, store: h, logger: slog.New(slog.DiscardHandler), tpManifest: thirdparty.NewLive(regras)}
-	l, err := a.myChanges(t.Context(), "m", `exemplo\ANA`)
+	ela := protocol.SelfServiceUser{Account: `exemplo\ANA`, SID: "S-1-5-21-1-2-3-1001"}
+	l, desde, err := a.myChanges(t.Context(), "m", ela)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !desde.Equal(agora.AddDate(0, 0, -2)) { // o primeiro inventário
+		t.Errorf("desde %v", desde)
 	}
 	var tela []string
 	for _, c := range l {
@@ -113,7 +117,24 @@ func TestOQueMudouNoComputador(t *testing.T) {
 	if c, _ := pede(""); c != http.StatusNotFound {
 		t.Errorf("desligada: %d", c)
 	}
-	if c, b := pede(protocol.MyComputerOn); c != http.StatusOK || strings.Count(b, `"title"`) != 12 || strings.Contains(b, `"more"`) {
+	if c, b := pede(protocol.MyComputerOn); c != http.StatusOK || strings.Count(b, `"title"`) != 12 || strings.Contains(b, `"more"`) || !strings.Contains(b, `"since":"2026-12-20T12:00:00Z"`) {
 		t.Errorf("%d %s", c, b)
+	}
+
+	// Os programas que outra conta instalou só para ela não são assunto de quem pergunta.
+	mem2 := store.NewMemory()
+	meu, dela := protocol.Software{Name: "Zoom", Version: "6", User: ela.SID, InstallDate: "2026-12-22"}, protocol.Software{Name: "Jogo", Version: "1", User: "S-1-5-21-1-2-3-1002", InstallDate: "2026-12-22"}
+	a.store = historicoFalso{Store: mem2, at: agora, rep: map[string][]any{"inventario": {protocol.InventoryReport{Software: []protocol.Software{meu, dela}}, protocol.InventoryReport{Software: []protocol.Software{}}}}}
+	if l, _, err := a.myChanges(t.Context(), "m", ela); err != nil || len(l) != 1 || l[0].Title != "Zoom 6 instalado" {
+		t.Errorf("os programas de cada conta: %+v %v", l, err)
+	}
+	// Conhecido há mais de 30 dias: vale o período inteiro. Sem inventário: desde agora.
+	a.store = historicoFalso{Store: mem2, at: agora.AddDate(0, 0, -31), rep: map[string][]any{"inventario": {protocol.InventoryReport{Software: []protocol.Software{}}}}}
+	if l, desde, err := a.myChanges(t.Context(), "m", ela); err != nil || len(l) != 0 || !desde.IsZero() {
+		t.Errorf("conhecido há tempo: %v %v %v", l, desde, err)
+	}
+	a.store = historicoFalso{Store: mem2}
+	if l, desde, err := a.myChanges(t.Context(), "m", ela); err != nil || len(l) != 0 || !desde.Equal(agora) {
+		t.Errorf("sem inventário: %v %v %v", l, desde, err)
 	}
 }

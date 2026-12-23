@@ -433,5 +433,5 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião, com o botão de ligar (docs/resolver.md) | **feito** |
 | U8 | O que mudou no meu computador: a pessoa vê o que entrou, saiu e foi corrigido, e se foi a TI (docs/meu-computador.md) | **feito** |
 | U9 | Visita ao prédio: o que precisa de mão naquele lugar, numa lista só, e o que levar; no painel, no papel e no robô (docs/visita.md) | **feito** |
-| U10 | Caça a bugs e testes que faltam | a fazer |
+| U10 | Caça a bugs e testes que faltam: agente e Central de Windows executados no Wine contra um servidor de verdade; "em dia" com a busca falhando, programa da conta com a sessão fechada, erro de rede no Windows em português | **feito** |
 | U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |

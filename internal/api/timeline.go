@@ -33,7 +33,8 @@ import (
 
 const (
 	timelineDays    = 90
-	timelineReports = 15 // relatórios de inventário (e de busca) comparados
+	timelineReports = 15      // buscas lidas
+	timelineBytes   = 8 << 20 // inventários lidos: no Windows, os 51 que o banco devolve; no Linux, uns 15
 	timelineJobs    = 100
 	timelinePerPage = 60
 	timelineNames   = 8 // programas por linha
@@ -72,65 +73,95 @@ type timelineReport struct {
 		Name    string `json:"name"`
 		Version string `json:"version"`
 		Update  bool   `json:"is_update"`
+		User    string `json:"user"`         // de quem é a instalação; vazio: do computador
+		Date    string `json:"install_date"` // AAAA-MM-DD, quando o instalador diz
 	} `json:"software"`
+	Errors []string `json:"errors"`
 }
 
-// diffReports compara os programas pelo nome sem a versão: a versão nova é mudança, não uma
+// softwareErrors: o que falhou na leitura dos programas.
+func (r timelineReport) softwareErrors() string {
+	return strings.Join(slices.DeleteFunc(slices.Clone(r.Errors), func(e string) bool { return !strings.HasPrefix(e, "software: ") }), "\n")
+}
+
+// programSet: programa (sem a versão no nome) → versões → a data da instalação.
+type programSet map[string]map[string]string
+
+// byOwner separa os programas do computador ("") dos de cada conta: os da conta só aparecem no inventário com a
+// sessão dela aberta.
+func (r timelineReport) byOwner() map[string]programSet {
+	out := map[string]programSet{"": {}}
+	for _, s := range r.Software {
+		if s.Name == "" || s.Update {
+			continue
+		}
+		if out[s.User] == nil {
+			out[s.User] = programSet{}
+		}
+		n := programName(s.Name)
+		if out[s.User][n] == nil {
+			out[s.User][n] = map[string]string{}
+		}
+		out[s.User][n][cmp.Or(s.Version, "sem versão")] = s.Date
+	}
+	return out
+}
+
+func (d *reportDiff) add(l *[]string, name, line string) {
+	if d.names == nil {
+		d.names = map[string]string{}
+	}
+	*l, d.names[line] = append(*l, line), name
+}
+
+// addNew: o programa com as versões que not não tem.
+func (d *reportDiff) addNew(name string, v, not map[string]string) {
+	d.add(&d.Added, name, strings.TrimSpace(name+" "+strings.TrimSuffix(versionsNotIn(v, not), "sem versão")))
+}
+
+func versionsNotIn(m, not map[string]string) string {
+	var l []string
+	for v := range m {
+		if _, ok := not[v]; !ok {
+			l = append(l, v)
+		}
+	}
+	slices.Sort(l)
+	return strings.Join(l, ", ")
+}
+
+// compare soma o que mudou de um conjunto para o outro, pelo nome sem a versão: a versão nova é mudança, não uma
 // saída e uma entrada.
-func diffReports(old, now timelineReport) reportDiff {
-	index := func(r timelineReport) map[string]map[string]bool { // nome → versões
-		m := map[string]map[string]bool{}
-		for _, s := range r.Software {
-			if s.Name == "" || s.Update {
-				continue
-			}
-			n := programName(s.Name)
-			if m[n] == nil {
-				m[n] = map[string]bool{}
-			}
-			m[n][cmp.Or(s.Version, "sem versão")] = true
-		}
-		return m
-	}
-	a, b := index(old), index(now)
-	versions := func(m map[string]bool, not map[string]bool) string {
-		var l []string
-		for v := range m {
-			if !not[v] {
-				l = append(l, v)
-			}
-		}
-		slices.Sort(l)
-		return strings.Join(l, ", ")
-	}
-	var d reportDiff
-	add := func(l *[]string, name, line string) {
-		if d.names == nil {
-			d.names = map[string]string{}
-		}
-		*l, d.names[line] = append(*l, line), name
-	}
-	for n, v := range b {
-		old, had := a[n]
-		if !had {
-			add(&d.Added, n, strings.TrimSpace(n+" "+strings.TrimSuffix(versions(v, nil), "sem versão")))
-		} else if from, to := versions(old, v), versions(v, old); from != "" && to != "" {
-			add(&d.Changed, n, fmt.Sprintf("%s (%s → %s)", n, from, to))
-		} else if to != "" { // mais uma versão do mesmo programa
-			add(&d.Added, n, n+" "+to)
-		} else if from != "" {
-			add(&d.Removed, n, n+" "+from)
+func (d *reportDiff) compare(old, now programSet) {
+	for n, v := range now {
+		was, had := old[n]
+		from, to := versionsNotIn(was, v), versionsNotIn(v, was)
+		switch {
+		case !had:
+			d.addNew(n, v, nil)
+		case from != "" && to != "":
+			d.add(&d.Changed, n, fmt.Sprintf("%s (%s → %s)", n, from, to))
+		case to != "": // mais uma versão do mesmo programa
+			d.add(&d.Added, n, n+" "+to)
+		case from != "":
+			d.add(&d.Removed, n, n+" "+from)
 		}
 	}
-	for n := range a {
-		if _, still := b[n]; !still {
-			add(&d.Removed, n, n)
+	for n := range old {
+		if _, still := now[n]; !still {
+			d.add(&d.Removed, n, n)
 		}
 	}
-	for _, l := range [][]string{d.Added, d.Removed, d.Changed} {
-		slices.SortFunc(l, func(x, y string) int { return cmp.Compare(strings.ToLower(x), strings.ToLower(y)) })
+}
+
+// tidy põe em ordem, sem repetir (o mesmo programa, do computador e de uma conta).
+func (d *reportDiff) tidy() {
+	for _, l := range []*[]string{&d.Added, &d.Removed, &d.Changed} {
+		slices.SortFunc(*l, func(x, y string) int {
+			return cmp.Or(cmp.Compare(strings.ToLower(x), strings.ToLower(y)), cmp.Compare(x, y))
+		})
+		*l = slices.Compact(*l)
 	}
-	return d
 }
 
 func osText(r timelineReport) string {
@@ -152,41 +183,84 @@ type softwareDiff struct {
 	OSFrom, OSTo string    // vazios: o sistema é o mesmo
 }
 
-// softwareDiffs compara os inventários guardados, do mais novo ao mais velho.
-func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time) ([]softwareDiff, error) {
+// softwareDiffs compara os inventários guardados, do mais novo ao mais velho. mine diz de quem são os programas que
+// entram ("": do computador; nil: de todos). from é o mais velho que entrou na conta: antes dele, nada se sabe (zero:
+// nenhum inventário).
+func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time, mine func(owner string) bool) (out []softwareDiff, from time.Time, err error) {
 	recs, err := a.store.MachineReportHistory(ctx, id, "inventario", 0)
 	if err != nil {
-		return nil, err
+		return nil, from, err
 	}
-	var out []softwareDiff
-	var newer timelineReport
-	for i, rec := range recs[:min(len(recs), timelineReports+1)] {
+	type seen struct {
+		at       int // o inventário mais velho em que ele já estava assim
+		programs programSet
+	}
+	all, last := make([]softwareDiff, len(recs)), map[string]seen{}
+	var newestErrors, newerOS string
+	newerAt, read := 0, 0
+	for i, rec := range recs {
 		raw, err := a.store.MachineReportByID(ctx, id, "inventario", rec.ID)
 		if err != nil {
-			return nil, err
+			return nil, from, err
 		}
 		var r timelineReport
 		if err := json.Unmarshal(raw, &r); err != nil {
-			return nil, err
+			return nil, from, err
 		}
-		if i > 0 { // recs[i-1] é o relatório seguinte a este
-			d := softwareDiff{reportDiff: diffReports(r, newer), At: recs[i-1].At}
-			if was, is := osText(r), osText(newer); was != is && was != "" && is != "" {
-				d.OSFrom, d.OSTo = was, is
+		all[i].At, from = rec.At, rec.At
+		if i == 0 {
+			newestErrors = r.softwareErrors()
+		}
+		// A leitura que falhou no meio não conta: o que faltou nela não saiu do computador. A que falha sempre
+		// do mesmo jeito falta igual em todas.
+		if e := r.softwareErrors(); r.Software != nil && (e == "" || e == newestErrors) {
+			for owner, now := range r.byOwner() {
+				if mine != nil && !mine(owner) {
+					continue
+				}
+				if l, ok := last[owner]; ok {
+					all[l.at].compare(now, l.programs)
+				}
+				last[owner] = seen{i, now}
 			}
-			out = append(out, d)
 		}
-		if rec.At.Before(since) {
+		if os := osText(r); os != "" {
+			if newerOS != "" && os != newerOS {
+				all[newerAt].OSFrom, all[newerAt].OSTo = os, newerOS
+			}
+			newerOS, newerAt = os, i
+		}
+		if read += len(raw); rec.At.Before(since) || read > timelineBytes {
 			break
 		}
-		newer = r
 	}
-	return out, nil
+	for owner, l := range last {
+		// A conta não aparece antes: ou não tinha programa, ou a sessão dela estava fechada. Vale a data que o
+		// instalador gravou, se é daqueles dias.
+		at := all[l.at].At
+		if owner == "" || at.Before(since) {
+			continue
+		}
+		for n, v := range l.programs {
+			for _, date := range v {
+				if day, err := time.Parse(time.DateOnly, date); err == nil && at.Sub(day) > -24*time.Hour && at.Sub(day) < 72*time.Hour {
+					all[l.at].addNew(n, v, nil)
+					break
+				}
+			}
+		}
+	}
+	for _, d := range all {
+		if d.tidy(); len(d.Added)+len(d.Removed)+len(d.Changed) > 0 || d.OSFrom != "" {
+			out = append(out, d)
+		}
+	}
+	return out, from, nil
 }
 
 // timelineSoftware: os programas que mudaram, dos relatórios guardados (do mais novo ao mais velho).
 func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) ([]timelineItem, error) {
-	diffs, err := a.softwareDiffs(ctx, id, since)
+	diffs, _, err := a.softwareDiffs(ctx, id, since, nil)
 	if err != nil {
 		return nil, err
 	}

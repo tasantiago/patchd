@@ -34,10 +34,15 @@ func TestDiferencaDosInventarios(t *testing.T) {
 	b := relatorioCom(t, p("LibreOffice 25.8.0.4", "25.8.0.4"), p("Runtime", "8.0"), p("Runtime", "9.0"), p("AnyDesk", "8.1"), p("Igual", ""), p("editor novo", ""))
 	quer := reportDiff{Added: []string{"AnyDesk 8.1", "editor novo", "Runtime 9.0"}, Removed: []string{"Editor", "Zoom"}, Changed: []string{"LibreOffice (25.2.1.1 → 25.8.0.4)"},
 		names: map[string]string{"AnyDesk 8.1": "AnyDesk", "editor novo": "editor novo", "Runtime 9.0": "Runtime", "Editor": "Editor", "Zoom": "Zoom", "LibreOffice (25.2.1.1 → 25.8.0.4)": "LibreOffice"}}
-	if d := diffReports(a, b); !reflect.DeepEqual(d, quer) {
+	diferenca := func(old, now timelineReport) (d reportDiff) {
+		d.compare(old.byOwner()[""], now.byOwner()[""])
+		d.tidy()
+		return d
+	}
+	if d := diferenca(a, b); !reflect.DeepEqual(d, quer) {
 		t.Errorf("%+v", d)
 	}
-	if d := diffReports(b, b); !reflect.DeepEqual(d, reportDiff{}) {
+	if d := diferenca(b, b); !reflect.DeepEqual(d, reportDiff{}) {
 		t.Errorf("iguais: %+v", d)
 	}
 	if s := clipNames(strings.Split("a b c d e f g h i j", " ")); s != "a; b; c; d; e; f; g; h e mais 2" {
@@ -92,6 +97,55 @@ func TestLinhaDoTempoDosRelatorios(t *testing.T) {
 		"21 12 Programa removido|Z", "19 09 O computador iniciou|"}
 	if !reflect.DeepEqual(got, quer) {
 		t.Errorf("%q", got)
+	}
+}
+
+// O que uma pessoa instalou só para ela sai do inventário quando ela sai da sessão e volta no dia seguinte: não é
+// programa removido nem instalado. E a leitura que falhou no meio não tira programa do computador.
+func TestProgramasDaContaComASessaoFechada(t *testing.T) {
+	const ana, bia = "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"
+	agora := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	p := func(nome, versao, dono, data string) protocol.Software {
+		return protocol.Software{Name: nome, Version: versao, User: dono, InstallDate: data}
+	}
+	inv := func(erro string, sw ...protocol.Software) protocol.InventoryReport {
+		r := protocol.InventoryReport{OS: protocol.OSInfo{Name: "Windows 11 Pro"}, Software: append([]protocol.Software{p("Editor", "1", "", "")}, sw...)}
+		if erro != "" {
+			r.Errors = []string{"hardware: sem bateria", "software: " + erro}
+		}
+		return r
+	}
+	tempo := func(rep ...any) string {
+		t.Helper()
+		a := &api{now: func() time.Time { return agora }, store: historicoFalso{Store: store.NewMemory(), at: agora, rep: map[string][]any{"inventario": rep}}}
+		l, err := a.timelineSoftware(t.Context(), "m", agora.AddDate(0, 0, -30))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range l {
+			out = append(out, x.At.Format("02")+" "+x.Title+"|"+x.Text)
+		}
+		return strings.Join(out, "\n")
+	}
+	zoom := p("Zoom", "6.0", ana, "2025-01-10")
+	for _, c := range []struct {
+		nome, quer string
+		rep        []any // do mais novo para o mais velho, um por dia
+	}{
+		{"todo dia, a sessão fecha e abre", "", []any{inv("", zoom), inv(""), inv("", zoom), inv(""), inv("", zoom)}},
+		{"mudou entre uma sessão e outra", "22 Programa atualizado|Zoom (6.0 → 6.1)\n22 Programa removido|Teams",
+			[]any{inv("", p("Zoom", "6.1", ana, "")), inv(""), inv(""), inv("", zoom, p("Teams", "1", ana, ""))}},
+		{"o primeiro programa da conta", "22 Programa instalado|Notas 1.0", []any{inv("", zoom, p("Notas", "1.0", ana, "2026-12-21")), inv(""), inv("")}},
+		{"o mesmo nas duas contas", "22 Programa atualizado|Zoom (6.0 → 6.1)",
+			[]any{inv("", p("Zoom", "6.1", ana, ""), p("Zoom", "6.1", bia, "")), inv("", zoom, p("Zoom", "6.0", bia, ""))}},
+		{"a leitura do meio falhou", "", []any{inv("", p("Loja", "1", "", "")), protocol.InventoryReport{Software: []protocol.Software{}, Errors: []string{"software: context deadline exceeded"}}, inv("", p("Loja", "1", "", ""))}},
+		{"não leu os programas", "", []any{inv(""), protocol.InventoryReport{Errors: []string{"software: acesso negado"}}, inv("")}},
+		{"falha sempre igual: compara o resto", "22 Programa instalado|Loja 1", []any{inv("chave X", p("Loja", "1", "", "")), inv("chave X")}},
+	} {
+		if got := tempo(c.rep...); got != c.quer {
+			t.Errorf("%s:\ntem   %q\nquero %q", c.nome, got, c.quer)
+		}
 	}
 }
 

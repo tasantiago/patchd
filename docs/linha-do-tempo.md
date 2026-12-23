@@ -6,7 +6,7 @@ estava espalhado em várias telas, dos últimos 90 dias:
 
 | Tipo | O que entra | De onde |
 |---|---|---|
-| Programas | instalado, atualizado (de → para), removido; sistema atualizado | os 15 últimos inventários guardados, comparados dois a dois |
+| Programas | instalado, atualizado (de → para), removido; sistema atualizado | os inventários guardados, comparados um com o seguinte (até 51; num Linux com milhares de pacotes, uns 15) |
 | Tarefas | cada job e como terminou | jobs |
 | Reinícios | quando o computador iniciou | as buscas de atualização |
 | Segurança | proteção que caiu ou voltou; programa não autorizado que apareceu; marcado como [perdido ou roubado](desaparecidos.md); [isolado da rede](isolar.md) e a volta; [iscas](isca.md) mexidas; [pen drive](pen-drives.md) ligado pela primeira vez | [segurança dos dispositivos](seguranca-dispositivos.md) e a [lista](programas-nao-autorizados.md) |
@@ -16,6 +16,11 @@ estava espalhado em várias telas, dos últimos 90 dias:
 
 A hora do programa é a do inventário que o trouxe (até algumas horas depois da instalação). O
 detalhe das tarefas, que pode citar arquivos e contas, só aparece para o atendimento e o admin.
+
+**Programa instalado só para uma pessoa** (Teams, Zoom e outros): o Windows só o mostra com a sessão dela aberta, e ele sai
+do inventário toda noite. A comparação é com a última vez em que a conta apareceu: fechar a sessão não é remover. O primeiro
+programa de uma conta que nunca tinha aparecido entra pela data que o instalador gravou; sem data, não aparece aqui. A leitura
+que falhou no meio também não conta como programa removido.
 
 ## Anotações
 

@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/httpx"
@@ -39,6 +38,7 @@ type Checker struct {
 const (
 	StepName    = "nome"      // o nome não foi encontrado
 	StepProxy   = "proxy"     // a saída para a internet não respondeu, ou pediu a conta
+	StepBlocked = "saida"     // o firewall da máquina que confere não deixou sair
 	StepConnect = "conexao"   // o servidor não respondeu, ou recusou
 	StepSecure  = "seguranca" // a conexão segura não se formou, ou o certificado não serve
 	StepAnswer  = "resposta"  // conectou, e a resposta não veio ou é um erro
@@ -214,11 +214,11 @@ func (c *Checker) fault(err error) Result {
 	var ne net.Error
 	var record tls.RecordHeaderError
 	var op *net.OpError
-	var refused proxyRefused
-	text := strings.ToLower(err.Error())
+	var denied proxyRefused
+	text, kind := strings.ToLower(err.Error()), failureOf(err)
 	switch {
-	case errors.As(err, &refused):
-		return Result{Step: StepProxy, Code: int(refused), Reason: refused.Error()}
+	case errors.As(err, &denied):
+		return Result{Step: StepProxy, Code: int(denied), Reason: denied.Error()}
 	case errors.As(err, &op) && op.Op == "proxyconnect":
 		return Result{Step: StepProxy, Reason: "o proxy não respondeu"}
 	case errors.Is(err, httpx.ErrInternalAddress):
@@ -229,15 +229,17 @@ func (c *Checker) fault(err error) Result {
 		return Result{Step: StepName, Reason: "o DNS não respondeu"}
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return Result{Step: StepConnect, Reason: fmt.Sprintf("não respondeu em %d segundos", int(c.timeout/time.Second))}
-	case errors.Is(err, syscall.ECONNREFUSED), strings.Contains(text, "refused"):
+	case kind == refused:
 		return Result{Step: StepConnect, Reason: "recusou a conexão: o serviço parece parado"}
-	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH), strings.Contains(text, "unreachable"):
+	case kind == noPath:
 		return Result{Step: StepConnect, Reason: "não há caminho de rede até ele"}
+	case kind == blocked:
+		return Result{Step: StepBlocked, Reason: "o firewall desta máquina não deixou a conexão sair"}
 	case errors.As(err, &record), strings.Contains(text, "server gave http response to https client"):
 		return Result{Step: StepSecure, Reason: "não fala HTTPS nesta porta"}
 	case strings.Contains(text, "tls: "):
 		return Result{Step: StepSecure, Reason: "não aceitou a conexão segura (TLS)"}
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), strings.Contains(text, "forcibly closed"), strings.Contains(text, "aborted"):
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), kind == cut:
 		return Result{Step: StepAnswer, Reason: "fechou a conexão sem responder"}
 	}
 	var ue *url.Error
