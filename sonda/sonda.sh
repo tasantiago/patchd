@@ -8,5 +8,7 @@ pacote)
 programas*)
   sw_vers -productVersion; uname -m; df -h / | tail -1
   curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
+  pmset -g assertions | grep -E "Display" ; for p in $(pmset -g assertions | grep -oE "pid [0-9]+" | cut -c5- | sort -u); do ps -o comm= -p $p; done
+  go test ./internal/macinstall -run "DeVerdade" -v 2>&1 | tail -30
   go build -o /private/tmp/programas ./sonda/programas && sudo -n /private/tmp/programas /private/tmp/Installomator.sh "sonda/programas/lista${1#programas}.txt" remove 2>&1 | cut -c1-900;;
 esac
