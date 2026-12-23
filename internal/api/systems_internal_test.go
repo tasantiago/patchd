@@ -28,6 +28,7 @@ type sistemasDeTeste struct {
 	ruins map[string]string // endereço → motivo
 	n     int               // conferências feitas
 	certs map[string]time.Time
+	erro  bool // os ruins respondem com erro, em vez de não responder
 }
 
 func novosSistemas(t *testing.T, canal TelegramBot) *sistemasDeTeste {
@@ -40,7 +41,7 @@ func novosSistemas(t *testing.T, canal TelegramBot) *sistemasDeTeste {
 		defer x.mu.Unlock()
 		x.n++
 		if why := x.ruins[a.String()]; why != "" {
-			return uptime.Result{Reason: why}
+			return uptime.Result{Reason: why, Answered: x.erro}
 		}
 		return uptime.Result{Up: true, Took: 80 * time.Millisecond, CertUntil: x.certs[a.String()]}
 	}
@@ -171,6 +172,33 @@ func TestSistemasServidorSemRede(t *testing.T) {
 	x.passa(2 * time.Minute)
 	if d, _ := x.systemsDown(t.Context()); len(d) != 2 {
 		t.Errorf("os que caíram de verdade: %+v", d)
+	}
+}
+
+// Todos respondem com erro (o banco que serve a todos caiu): a rede deste servidor funciona, e é queda mesmo.
+func TestTodosOsSistemasRespondemComErro(t *testing.T) {
+	f := novoCanalFalso(t, alerts.KindSystems)
+	x := novosSistemas(t, f)
+	x.erro = true
+	for _, n := range []string{"Processo", "Correio", "Ponto"} {
+		x.poe(n, true, true)
+	}
+	x.passa(3 * time.Minute)
+	for _, n := range []string{"processo", "correio", "ponto"} {
+		x.ruins["https://"+n+".exemplo.local/"] = "respondeu com o erro 503"
+	}
+	x.passa(2 * time.Minute)
+	if d, _ := x.systemsDown(t.Context()); len(d) != 3 {
+		t.Errorf("os três caíram: %+v", d)
+	}
+	if s := x.avisos(false); !strings.HasPrefix(s, "3 sistemas estão fora do ar: ") {
+		t.Errorf("a Central: %s", s)
+	}
+	if err := x.tgSystems(t.Context(), f.c, "@canal_da_ti"); err != nil || len(f.enviadas()) != 1 || strings.Count(fmt.Sprint(f.enviadas()[0]["text"]), "está fora do ar") != 3 {
+		t.Errorf("o canal: %v %v", f.enviadas(), err)
+	}
+	if v, _ := x.systemsData(t.Context(), pageBase{}, 0); v.Blind != "" {
+		t.Error("a tela não põe a culpa na rede deste servidor")
 	}
 }
 

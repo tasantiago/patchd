@@ -69,8 +69,10 @@ o que dizer a quem usa ("Volta com a versão nova. Use o plantão nesse período
 
 ## Sem alarme falso
 
-- **Quando nenhum responde** (com três cadastrados ou mais), quem perdeu a rede foi este servidor: ninguém é avisado, e
-  a página diz.
+- **Quando nada chega de nenhum** (com três cadastrados ou mais), quem perdeu a rede foi este servidor: ninguém é avisado,
+  e a página diz. Todos respondendo **com erro** é outra coisa: a rede funciona, e o que caiu serve a todos (o banco, o
+  balanceador, o certificado da casa que venceu). Aí são quedas, num aviso só.
+- **Com o relógio deste servidor errado**, todos os certificados parecem vencidos: também não vira queda.
 - **O que nunca respondeu** é um endereço errado, e não uma queda: só a TI vê.
 - **Conferência com mais de 5 minutos** não diz nada de agora: a Central mostra "sem informação".
 - Trocar o endereço recomeça do zero.
