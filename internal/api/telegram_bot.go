@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/selfservice"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
@@ -204,7 +205,7 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			case <-kctx.Done():
 				return
 			case <-st.kick:
-				a.tgResultsPass(kctx, c)
+				safego.Do(a.logger, "resultados do robô", func() { a.tgResultsPass(kctx, c) })
 			}
 		}
 	}()
@@ -252,7 +253,8 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 		}
 		for _, u := range ups {
 			offset = max(offset, u.UpdateID+1)
-			a.tgHandle(ctx, c, u)
+			// Uma mensagem que derrubasse o robô voltaria na próxima leitura, e o derrubaria para sempre.
+			safego.Do(a.logger, "mensagem ao robô", func() { a.tgHandle(ctx, c, u) })
 		}
 	}
 	return nil

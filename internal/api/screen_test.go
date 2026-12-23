@@ -43,6 +43,19 @@ func quadroJPEG(t *testing.T, w, h int) []byte {
 }
 
 // enviaTela: o envio do agente (estado, quadro opcional).
+// quadroCinza: uma imagem de uma cor só, enorme e com poucos bytes.
+func quadroCinza(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, w, h)), &jpeg.Options{Quality: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if b.Len() > protocol.MaxScreenFrame {
+		t.Fatalf("o quadro de prova tem %d bytes: o limite de bytes já o recusaria", b.Len())
+	}
+	return b.Bytes()
+}
+
 func enviaTela(t *testing.T, h http.Handler, cred, sessao, estado string, quadro []byte, cab ...string) (int, protocol.ScreenReply) {
 	t.Helper()
 	req := httptest.NewRequest("POST", protocol.ScreenPath+sessao, bytes.NewReader(quadro))
@@ -210,6 +223,11 @@ func TestTelaRemota(t *testing.T) {
 	if c, _ := enviaTela(t, h, maq.Credential, sessao, protocol.ScreenStateActive, q, protocol.ScreenHeaderSize, "1920x1080",
 		protocol.ScreenHeaderFrame, "640x360"); c != http.StatusBadRequest {
 		t.Errorf("quadro com tamanho errado: %d", c)
+	}
+	// Poucos bytes, muitos pontos: aberto no fim da sessão, ocuparia centenas de megabytes no servidor.
+	if c, _ := enviaTela(t, h, maq.Credential, sessao, protocol.ScreenStateActive, quadroCinza(t, 8192, 4096), protocol.ScreenHeaderSize, "16384x8192",
+		protocol.ScreenHeaderFrame, "8192x4096"); c != http.StatusBadRequest {
+		t.Errorf("quadro gigante de uma cor só: %d", c)
 	}
 	if c, rep := enviaTela(t, h, maq.Credential, sessao, protocol.ScreenStateActive, q, tam...); c != http.StatusOK || rep.End {
 		t.Fatalf("quadro: %d %+v", c, rep)

@@ -35,6 +35,7 @@ import (
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/release"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/standardization"
 	"github.com/tasantiago/patchd/internal/store"
@@ -517,9 +518,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		a.compliance = appleCompliance{base: a.compliance, service: a.apple, now: a.now}
 	}
 	if a.bg != nil {
-		go a.shieldLoop(a.bg)     // Atende+ Shield: sai na hora sem PostgreSQL
-		go a.outageLoop(a.bg)     // a queda em massa, para o painel e o canal
-		go a.localAdminLoop(a.bg) // a senha do administrador local: as vencidas e as reveladas
+		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
+		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
+		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -529,7 +530,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	a.screen.Now = func() time.Time { return a.now() }
 	a.screen.OnEnd = a.screenEnded
 	if a.bg != nil {
-		go a.screen.Run(a.bg)
+		safego.Loop(a.bg, a.logger, "Tela remota", a.screen.Run)
 	}
 	if a.winCache != nil && a.params != nil {
 		// O horário para baixar da Microsoft (o parâmetro WinCacheFetchKey), lido a cada pedido.

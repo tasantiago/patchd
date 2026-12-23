@@ -35,6 +35,7 @@ import (
 	"github.com/tasantiago/patchd/internal/quickfix"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/remoteaccess"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/scriptexec"
 	"github.com/tasantiago/patchd/internal/sensor"
 	"github.com/tasantiago/patchd/internal/shortcuts"
@@ -289,7 +290,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		}
 		ag.TempAdmin = temps.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityTempAdmin)
-		go temps.Run(ctx)
+		safego.Loop(ctx, logger, "administrador temporário", temps.Run)
 	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
 	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged
@@ -299,7 +300,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	ag.BaitPolicy = iscas.SetPolicy
 	ag.PenDrivePolicy = drives.SetPolicy
 	drives.Log = logger
-	go drives.Run(ctx)
+	safego.Loop(ctx, logger, "pen drives", drives.Run)
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityBait)
 	// O recado da TI na tela (docs/mensagem.md).
 	if show := newMessage(); show != nil {
@@ -508,9 +509,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report
-		go iso.Watch(ctx, ag.IsolationChanged)
+		safego.Loop(ctx, logger, "isolamento da rede", func(ctx context.Context) { iso.Watch(ctx, ag.IsolationChanged) })
 	}
-	go iscas.Run(ctx)
+	safego.Loop(ctx, logger, "iscas", iscas.Run)
 	if err := ag.Run(ctx); err != nil {
 		logger.Error("laço de check-in parou com erro", "error", err)
 		return exitRuntime

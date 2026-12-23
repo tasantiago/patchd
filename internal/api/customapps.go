@@ -14,6 +14,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/choco"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpfetch"
@@ -550,7 +551,8 @@ func (a *api) customSaveAction(w http.ResponseWriter, r *http.Request, s panel.S
 	a.logger.Info("programa de terceiros incluído pelo painel", "app", rule.ID, "origem", origin, "username", s.Username,
 		"request_id", RequestID(r.Context()))
 	if a.custom.sync != nil && !rule.Uploaded() {
-		go a.custom.sync(context.WithoutCancel(r.Context()), rule) // a versão de referência, já
+		base := context.WithoutCancel(r.Context())
+		safego.Go(a.logger, "versão de referência", func() { a.custom.sync(base, rule) }) // já
 	}
 	q := url.Values{"salvo": {rule.ID}}
 	switch {

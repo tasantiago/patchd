@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 // Os prazos.
@@ -89,7 +90,7 @@ func (w *Watcher) SetEnabled(ctx context.Context, on bool) {
 	switch {
 	case on && !w.started:
 		w.started, w.kick = true, make(chan struct{}, 1)
-		go w.loop(ctx)
+		safego.Loop(ctx, nil, "vizinhos da rede", w.loop)
 	case on && !was:
 		// Religado: atualiza já, e não só no próximo tique (que pode estar a 6 h).
 		select {
@@ -268,10 +269,14 @@ func (w *Watcher) probeAll(ctx context.Context, list []Entry, detail bool) map[n
 		go func(ip netip.Addr) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			r := probed{ports: w.ports(ctx, ip, detail), name: cleanName(w.Lookup(ctx, ip))}
-			if detail {
-				r.detail = w.describe(ctx, ip, r.ports)
-			}
+			// O que um aparelho da rede responde não derruba o agente, que roda como SYSTEM.
+			var r probed
+			safego.Do(nil, "vizinho "+ip.String(), func() {
+				r = probed{ports: w.ports(ctx, ip, detail), name: cleanName(w.Lookup(ctx, ip))}
+				if detail {
+					r.detail = w.describe(ctx, ip, r.ports)
+				}
+			})
 			mu.Lock()
 			out[ip] = r
 			mu.Unlock()

@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/devclass"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -495,7 +496,8 @@ func (a *api) scanAction(w http.ResponseWriter, r *http.Request, s panel.Session
 
 	// Em segundo plano: o contexto da requisição morre no redirect, então um novo, só com o
 	// teto de tempo (gosec G118: nada de context.Background sozinho).
-	go a.runScan(context.WithoutCancel(r.Context()), specs, s.Username)
+	base := context.WithoutCancel(r.Context())
+	safego.Go(a.logger, "varredura da rede", func() { a.runScan(base, specs, s.Username) })
 	back("iniciada=1")
 }
 

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"net"
 	"net/http"
@@ -47,6 +48,8 @@ const (
 	// limite, uma rajada de logins pararia o servidor.
 	loginConcurrent = 4
 	maxLoginBody    = 8 << 10
+	// Recusas de quem ainda não entrou, por IP, que vão para a auditoria em loginWindow.
+	refusalsAudited = 40
 	touchEvery      = time.Minute // o uso da sessão é gravado no máximo uma vez por minuto
 )
 
@@ -322,10 +325,11 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	perUser, perIP := loginQuotas(user, ip)
-	if a.limiter.take(now, perUser, perIP) == 0 {
+	tries := a.limiter.take(now, perIP, perUser)
+	if tries == 0 {
 		a.count(loginsOf, "senha", "bloqueado")
 		a.logger.Warn("login bloqueado: tentativas demais", "username", logUser, "remote", ip, "request_id", RequestID(r.Context()))
-		a.auditAs(r, logUser, "", "login.bloqueado", "", "tentativas demais")
+		a.auditRefusal(r, logUser, "", "login.bloqueado", "tentativas demais")
 		a.renderLogin(w, http.StatusTooManyRequests, loginData{Username: user, Error: "Tentativas demais. Aguarde 15 minutos.", AD: a.directory != nil})
 		return
 	}
@@ -339,7 +343,11 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	if !res.ok {
 		a.count(loginsOf, "senha", "recusado")
 		a.logger.Warn("login recusado", "username", logUser, "reason", res.reason, "remote", ip, "request_id", RequestID(r.Context()))
-		a.auditAs(r, logUser, "", "login.recusado", "", res.reason)
+		a.auditRefusal(r, logUser, "", "login.recusado", res.reason)
+		if tries == loginFailsPerIP { // uma vez por ataque: vira aviso de segurança (internal/alerts)
+			a.logger.Warn("muitas senhas erradas do mesmo endereço", "remote", ip, "request_id", RequestID(r.Context()))
+			a.auditAs(r, "", "", "login.ataque", ip, fmt.Sprintf("%d senhas erradas em 15 minutos, a última para %s", tries, logUser))
+		}
 		a.renderLogin(w, http.StatusUnauthorized, loginData{Username: user, Error: "Usuário ou senha inválidos.", AD: a.directory != nil})
 		return
 	}

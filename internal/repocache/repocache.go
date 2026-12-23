@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/httpx"
+	"github.com/tasantiago/patchd/internal/safego"
 )
 
 const (
@@ -523,7 +524,11 @@ func (c *Cache) fillAsync(host string, origins []string, file, sum string) {
 	c.mu.Unlock()
 	go func() {
 		start := c.clock()
-		n, err := c.fetchObject(context.Background(), nil, host, origins, file, sum)
+		var n int64
+		err := safego.Try(func() (err error) {
+			n, err = c.fetchObject(context.Background(), nil, host, origins, file, sum)
+			return err
+		})
 		cl.err = err
 		c.mu.Lock()
 		delete(c.inflight, file)

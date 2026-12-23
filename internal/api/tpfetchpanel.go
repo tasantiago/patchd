@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/tpinstall"
@@ -215,14 +216,16 @@ func (a *api) fetchThirdPartyAction(w http.ResponseWriter, r *http.Request, s pa
 	// WithoutCancel: o download continua depois da resposta (e se o admin fechar a página),
 	// com o prazo próprio.
 	base := context.WithoutCancel(r.Context())
-	go func(rule thirdparty.App) {
+	run := func(rule thirdparty.App) {
 		ctx, cancel := context.WithTimeout(base, fetchTimeout)
 		defer cancel()
-		ok := a.tpFetch(ctx, rule, ver, types, boardWriter{b: &a.fetches, st: st})
+		ok := false
+		safego.Do(a.logger, "download de instalador", func() { ok = a.tpFetch(ctx, rule, ver, types, boardWriter{b: &a.fetches, st: st}) })
 		a.fetches.finish(st, ok, a.now())
 		a.logger.Info("download de instalador pelo painel terminado", "app", rule.ID, "version", pedido, "ok", ok,
 			"username", st.By)
-	}(*rule)
+	}
+	safego.Go(a.logger, "download de instalador", func() { run(*rule) })
 	http.Redirect(w, r, back+"&baixando=1", http.StatusSeeOther)
 }
 
