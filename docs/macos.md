@@ -223,6 +223,52 @@ nela, é um Mac que a Apple não leva adiante: entra na conta da próxima compra
 
 O CSV leva o mesmo filtro, com quem autoriza e o prazo de cada um.
 
+## Programas dos Macs
+
+Computadores › Macs › **Programas**: os programas que os Macs têm e o patchd sabe atualizar. Cada Mac baixa a versão mais nova do
+próprio fabricante, e o [Installomator](operacao.md#programas-de-terceiros-no-mac-pelo-installomator) confere a assinatura dele antes
+de instalar. Não há instalador a guardar no servidor.
+
+1. **Aprovar.** A página mostra a versão do fabricante e quantos Macs ela atualizaria. Marque os programas e clique em **Aprovar a
+   versão dos marcados**. A aprovação diz a partir de que versão o Mac conta como em dia.
+2. **Atualizar.** **Atualizar agora nos Macs** pede aos que têm uma versão menor que a aprovada, até 200 por vez. Para insistir até
+   conseguir, com piloto e etapas, use uma [campanha](operacao.md): ela lista o programa com *(só nos Macs)*, e a de todos os
+   programas aprovados leva os Macs junto.
+
+**A aprovação dos Macs é à parte da do Windows.** O fabricante usa números diferentes nos dois sistemas: a versão do Mac, aprovada para
+os dois, tiraria os Windows de uma campanha. A do Windows, feita em Atualizações, continua valendo também para os Macs, sem passar da
+versão que o fabricante publicou para eles.
+
+**O que segura a atualização:**
+
+- **O programa está aberto.** O patchd não fecha o programa de ninguém. O pedido volta *adiado*; numa campanha, o Mac avisa quando ele
+  fechar, e o pedido vai de novo na hora.
+- **Uma apresentação ou chamada com vídeo.** Espera, por até 4 horas: o Mac que mostra um painel o dia inteiro também se atualiza. Um
+  programa que só mantém a tela acesa (Amphetamine, Caffeine) não conta. O servidor não fica sabendo qual é o programa.
+- **O programa veio da App Store.** Ela cuida da atualização dele.
+- **O macOS não deixou trocar o programa.** Falta o [Acesso Total ao Disco](#acesso-total-ao-disco) do agente.
+
+**Os programas que já vêm prontos**, cada um instalado e reconhecido num Mac de verdade:
+
+| Para | Programas |
+|---|---|
+| Navegar | Google Chrome, Mozilla Firefox, Microsoft Edge, Opera |
+| Escritório | Microsoft Word, Microsoft Excel, Microsoft PowerPoint, Microsoft OneNote, Adobe Acrobat Reader, Foxit PDF Reader, LibreOffice, ONLYOFFICE, Notion, draw.io |
+| Conversar | Microsoft Teams, Microsoft Outlook, Mozilla Thunderbird, Zoom, Webex, Slack, WhatsApp, Telegram, Signal |
+| Arquivos | Microsoft OneDrive, Google Drive, Dropbox, Nextcloud, Cyberduck, Keka, The Unarchiver |
+| Senhas | KeePassXC, Bitwarden, 1Password |
+| Acesso remoto e VPN | Windows App, Citrix Workspace, AnyDesk, RustDesk, Tailscale |
+| Imagem, som e vídeo | VLC, OBS Studio, HandBrake, GIMP, Inkscape, Figma, Canva, Spotify |
+| Desenvolvimento | Visual Studio Code, GitHub Desktop, DBeaver, Postman, iTerm2 |
+
+- **O Firefox ESR tem o mesmo nome do Firefox no Mac.** Aprovar o Firefox troca a ESR pela versão comum. Se os seus Macs usam a ESR,
+  não aprove o Firefox aqui.
+- **Ficaram de fora depois do teste:** o TeamViewer, porque o rótulo dele no Installomator 10.10 não baixa; Docker, Audacity, Brave,
+  Sublime Text, OpenVPN Connect e Logi Options+, porque a versão que o Homebrew publica não é comparável à que o Mac mostra. Eles
+  apareceriam desatualizados para sempre, ou nunca.
+- **Outros programas** entram pelo manifesto local, com o rótulo da lista do Installomator e o nome do *cask* no Homebrew
+  ([Programas de terceiros no Mac](operacao.md#programas-de-terceiros-no-mac-pelo-installomator)).
+
 ## Reiniciar
 
 Na página do Mac, **Pendências › Reiniciar** (ou pelo robô do Telegram). O macOS não diz se há um reinício pendente, então aqui
@@ -314,6 +360,9 @@ O agente inteiro, instalado como serviço e contra um servidor de verdade, tamb�
 conta de suporte assumida em lote, o FileVault ligado, conferido e com a chave trocada, um programa removido, o diagnóstico e a
 desinstalação. Também passaram a releitura do inventário, as perguntas ao parque, o comando e o terminal pelo painel, o pacote de
 scripts e a mensagem na tela; e o instalador baixado do painel, num servidor com CA própria, é conferido a cada mudança do código.
+
+Os [programas dos Macs](#programas-dos-macs) foram instalados um a um pelo Installomator, como o agente faz, num Mac do CI (Intel).
+Depois de cada um, o inventário foi lido de novo, e a regra tinha de reconhecer o programa na versão do fabricante.
 
 **Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas. No CI ela vem desligada:
 as recusas por falta do Acesso Total ao Disco não aparecem, e o macOS deixa uma biblioteca de fora entrar em qualquer programa, até

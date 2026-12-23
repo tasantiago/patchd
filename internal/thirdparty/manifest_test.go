@@ -198,3 +198,38 @@ func TestInstall(t *testing.T) {
 		t.Errorf("regra local com install: %v", err)
 	}
 }
+
+// A tabela do guia do Mac é a lista das regras: quem acrescenta um programa acrescenta lá, e quem tira, tira.
+func TestProgramasDosMacsNoGuia(t *testing.T) {
+	b, err := os.ReadFile("../../docs/macos.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, resto, _ := strings.Cut(string(b), "| Para | Programas |\n|---|---|\n")
+	noGuia := map[string]bool{}
+	for l := range strings.Lines(resto) {
+		celulas := strings.Split(l, "|")
+		if len(celulas) != 4 {
+			break
+		}
+		for p := range strings.SplitSeq(celulas[2], ",") {
+			noGuia[strings.TrimSpace(p)] = true
+		}
+	}
+	m, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.For("macos") {
+		if a.Install == nil {
+			continue
+		}
+		if !noGuia[a.Name] {
+			t.Errorf("%s não está na tabela de docs/macos.md", a.Name)
+		}
+		delete(noGuia, a.Name)
+	}
+	for p := range noGuia {
+		t.Errorf("%q está na tabela de docs/macos.md e não tem regra", p)
+	}
+}

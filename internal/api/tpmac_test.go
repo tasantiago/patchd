@@ -197,7 +197,7 @@ func TestProgramasDosMacs(t *testing.T) {
 	diz("atualizar", pede("atualizar", url.Values{"sel": {marca("google-chrome", nova)}}), "1 atualização pedida, em 1 Mac.")
 	diz("o agente antigo", pede("atualizar", url.Values{"sel": {marca("google-chrome", nova)}}), "Nada foi pedido. 1 já tinha um pedido a caminho. 1 Mac ficou de fora: atualize o agente dele.")
 	l, _ := p.st.Jobs(ctx, "mac-velho", 10)
-	if len(l) != 1 || l[0].Type != jobs.TypeThirdParty || l[0].NotAfter.Sub(time.Now()) < 6*24*time.Hour {
+	if len(l) != 1 || l[0].Type != jobs.TypeThirdParty || time.Until(l[0].NotAfter) < 6*24*time.Hour {
 		t.Fatalf("job: %+v", l)
 	}
 	env, _ := p.st.DeliverJobs(ctx, "mac-velho", time.Now())

@@ -28,4 +28,10 @@ func TestCategoriaPadrao(t *testing.T) {
 			t.Errorf("%s: categoria fora da lista", a.ID)
 		}
 	}
+	// Os programas dos Macs têm nome conhecido: nenhum cai em "outros".
+	for _, a := range m.For("macos") {
+		if got := DefaultStoreCategory(a.ID); a.Install != nil && got == protocol.StoreOther {
+			t.Errorf("%s (macOS): sem categoria na loja", a.ID)
+		}
+	}
 }

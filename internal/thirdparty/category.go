@@ -15,6 +15,7 @@ var storeByID = map[string]string{
 	"adobe-acrobat": "escritorio", "libreoffice": "escritorio",
 	"7zip": "utilitarios", "notepad-plus-plus": "utilitarios",
 	"vscode": "desenvolvimento", "powershell-7": "desenvolvimento",
+	"google-drive": "utilitarios", "microsoft-windows-app": "utilitarios",
 }
 
 // As pistas pelo identificador (o do catálogo ou o que o painel gerou do nome), na ordem.
@@ -23,11 +24,12 @@ var storeHints = []struct {
 	words    []string
 }{
 	{"navegadores", []string{"chrome", "firefox", "edge", "brave", "opera", "vivaldi", "browser", "navegador"}},
-	{"comunicacao", []string{"zoom", "teams", "slack", "skype", "webex", "whatsapp", "telegram", "thunderbird", "outlook", "jitsi", "discord"}},
-	{"escritorio", []string{"office", "word", "excel", "pdf", "acrobat", "foxit", "libreoffice", "openoffice", "onlyoffice", "sumatra"}},
-	{"multimidia", []string{"vlc", "gimp", "inkscape", "audacity", "obs", "spotify", "paint", "krita", "irfanview", "handbrake", "media", "video", "audio", "player"}},
-	{"desenvolvimento", []string{"python", "node", "nodejs", "temurin", "jdk", "java", "git", "vscode", "code", "putty", "winscp", "dbeaver", "postman", "powershell", "sql"}},
-	{"utilitarios", []string{"7zip", "zip", "rar", "notepad", "jre", "runtime", "redist", "vcredist", "keepass", "greenshot", "everything", "treesize", "anydesk", "teamviewer"}},
+	{"comunicacao", []string{"zoom", "teams", "slack", "skype", "webex", "whatsapp", "telegram", "thunderbird", "outlook", "jitsi", "discord", "signal"}},
+	{"escritorio", []string{"office", "word", "excel", "pdf", "acrobat", "foxit", "libreoffice", "openoffice", "onlyoffice", "sumatra", "powerpoint", "onenote", "notion", "drawio"}},
+	{"multimidia", []string{"vlc", "gimp", "inkscape", "audacity", "obs", "spotify", "paint", "krita", "irfanview", "handbrake", "media", "video", "audio", "player", "figma", "canva"}},
+	{"desenvolvimento", []string{"python", "node", "nodejs", "temurin", "jdk", "java", "git", "vscode", "code", "putty", "winscp", "dbeaver", "postman", "powershell", "sql", "github", "iterm2", "docker"}},
+	{"utilitarios", []string{"7zip", "zip", "rar", "notepad", "jre", "runtime", "redist", "vcredist", "keepass", "greenshot", "everything", "treesize", "anydesk", "teamviewer",
+		"rustdesk", "onedrive", "dropbox", "nextcloud", "keka", "unarchiver", "cyberduck", "keepassxc", "bitwarden", "1password", "tailscale", "citrix"}},
 	{"sistemas", []string{"irpf", "receita", "sistema", "esocial", "sped", "certificado", "token", "assinador", "pje"}},
 }
 

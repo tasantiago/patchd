@@ -59,7 +59,15 @@ func (a AppVersion) slot() string {
 	return app
 }
 
-// ThirdPartyCatalog lista os programas aprovados (a versão aprovada mais nova de cada um), para
+// Por que o ThirdPartyPlanner deixa uma máquina fora: os motivos que a campanha de todos os programas trata à parte.
+const (
+	SkipNoProgram   = "sem o programa"
+	SkipNoInventory = "sem inventário do Windows ou do macOS"
+	SkipNoArch      = "arquitetura desconhecida"
+	SkipNoMacRule   = "sem regra do Installomator para o macOS"
+)
+
+// ThirdPartyCatalog lista os programas aprovados (a versão aprovada mais nova de cada um; a só dos Macs, à parte), para
 // a campanha TypeThirdPartyAll. O ThirdPartyPlanner que também for um catálogo serve a ela.
 type ThirdPartyCatalog interface {
 	Approved(ctx context.Context) ([]AppVersion, error)
@@ -1208,6 +1216,11 @@ func (e *Engine) readyApps(ctx context.Context) (apps []AppVersion, notReady []s
 			notReady = append(notReady, a.App+" "+a.Version+" não pronto")
 			continue
 		}
+		// Aprovado para o parque e também só para os Macs: o primeiro já leva os Macs junto, e dois pedidos seriam o mesmo. Se ele
+		// não está pronto (falta o instalador do Windows), os Macs vão pela aprovação deles.
+		if slices.ContainsFunc(apps, func(x AppVersion) bool { return x.slot() == a.slot() }) {
+			continue
+		}
 		apps = append(apps, a)
 	}
 	return apps, notReady, nil
@@ -1228,9 +1241,9 @@ func (e *Engine) issueApps(ctx context.Context, c *Campaign, sc *stageCtx, id st
 		}
 		if p == nil {
 			switch skip {
-			case "", "sem o programa":
-			case "sem inventário do Windows", "arquitetura desconhecida":
-				// Da máquina, não do programa (Linux, macOS, sem inventário): conta uma vez.
+			case "", SkipNoProgram, SkipNoMacRule: // um programa só do Windows, num Mac, não é notícia
+			case SkipNoInventory, SkipNoArch:
+				// Da máquina, não do programa (Linux, sem inventário): conta uma vez.
 				return 0, []string{skip}, nil
 			default:
 				reasons[a.App+": "+skip] = true

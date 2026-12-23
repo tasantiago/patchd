@@ -30,7 +30,8 @@ novo depois, com o aviso completo.
 
 - O que a própria pessoa pede na Central, inclusive o reinício na hora que ela escolheu.
 - O que a TI pede para uma máquina só: instalar, corrigir, reiniciar.
-- Desinstalações, scripts e o Linux e o macOS.
+- Desinstalações, scripts, o Linux e o macOS. No Mac, só a atualização de programas espera a apresentação ou a
+  chamada com vídeo acabar: sempre, por até 4 horas ([Programas dos Macs](macos.md#programas-dos-macs)).
 
 ## Nenhum computador fica para trás
 

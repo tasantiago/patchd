@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -212,9 +213,10 @@ func TestCampanhaSoDosMacs(t *testing.T) {
 	if l, _ := c.Approved(ctx); len(l) != 1 || l[0] != (campaign.AppVersion{App: soMac, Version: "159.0"}) {
 		t.Errorf("aprovados: %+v", l)
 	}
-	// Com o Windows também aprovado, uma linha só, com a versão dele: os Macs vão junto, pela versão deles.
+	// Com o Windows também aprovado, as duas aprovações, a do programa primeiro (é a que vale, se estiver pronta): os Macs vão
+	// junto, pela versão deles.
 	_, _ = st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "google-chrome", Version: "158.9", ApprovedBy: "ana"})
-	if l, _ := c.Approved(ctx); len(l) != 1 || l[0] != (campaign.AppVersion{App: "google-chrome", Version: "158.9"}) {
+	if l, _ := c.Approved(ctx); !slices.Equal(l, []campaign.AppVersion{{App: "google-chrome", Version: "158.9"}, {App: soMac, Version: "159.0"}}) {
 		t.Errorf("aprovados nos dois: %+v", l)
 	}
 	if p, _, _ := c.Job(ctx, "mac", "google-chrome", "158.9"); p == nil || p.Version != "159.0" {
