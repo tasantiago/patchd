@@ -63,7 +63,7 @@ func (m *macDoFV) contata(caps ...string) {
 	s := estadoFora("ana.souza")
 	s.BoxKey, s.Mac = machinebox.EncodePublic(m.caixaPub), &m.estado
 	s.Posture = &protocol.Posture{CollectedAt: time.Now().UTC(), OS: "darwin", Volumes: []protocol.PostureVolume{{Mount: "/Volumes/Copia", Encrypted: new(false)}, {Mount: "/", System: true, Encrypted: m.ligado}, {Mount: "/Volumes/Fotos", Encrypted: new(false)}}}
-	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: append(caps, protocol.CapabilityJobs), State: s})
+	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: append(slices.Clone(caps), protocol.CapabilityJobs), State: s})
 	if r := envia(m.h, "POST", "/api/v1/agent/checkin", m.cred, b); r.Code != http.StatusOK {
 		m.t.Fatalf("%d %s", r.Code, r.Body)
 	}

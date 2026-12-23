@@ -55,3 +55,27 @@ func TestLinhaDoMac(t *testing.T) {
 		t.Errorf("ligadas, e reclamou: %v", l.Notes)
 	}
 }
+
+// A vez da pessoa não resolve nada quando quem está na frente do Mac não autoriza a atualização. A sessão por fora (SSH) não conta.
+func TestQuemUsaOMacNaoAutoriza(t *testing.T) {
+	u := func(conta, sessao string) protocol.LoggedUser {
+		return protocol.LoggedUser{Account: conta, Session: sessao}
+	}
+	for nome, c := range map[string]struct {
+		quem []protocol.LoggedUser
+		quer bool
+	}{
+		"ninguém":                        {nil, false},
+		"autoriza":                       {[]protocol.LoggedUser{u("ana.souza", protocol.SessionConsole)}, false},
+		"autoriza, do domínio":           {[]protocol.LoggedUser{u(`EXEMPLO\Ana.Souza`, protocol.SessionConsole)}, false},
+		"não autoriza":                   {[]protocol.LoggedUser{u(`EXEMPLO\rui.lima`, protocol.SessionConsole)}, true},
+		"dois, e um autoriza":            {[]protocol.LoggedUser{u("rui.lima", protocol.SessionConsole), u("ana.souza", protocol.SessionConsole)}, false},
+		"só por fora":                    {[]protocol.LoggedUser{u("rui.lima", protocol.SessionSSH)}, false},
+		"quem autoriza está só por fora": {[]protocol.LoggedUser{u("ana.souza", protocol.SessionSSH), u("rui.lima", protocol.SessionConsole)}, true},
+	} {
+		s := &protocol.MachineState{Users: c.quem, Mac: &protocol.MacState{Owners: []string{"ana.souza", "suporte"}}}
+		if got := macStranger(s); got != c.quer {
+			t.Errorf("%s: %t", nome, got)
+		}
+	}
+}
