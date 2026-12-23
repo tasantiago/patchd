@@ -8,6 +8,13 @@ go build -o $D/lingua ./sonda/lingua || exit 1
 v() { echo "   $1 $(defaults read "/Applications/$1.app/Contents/Info" CFBundleShortVersionString 2>/dev/null) | aberto: $(pgrep -lf "/Applications/$1.app/Contents/MacOS/" | head -3 | tr '\n' ' ')"; }
 curl -fsSL -m 300 -o $D/v.dmg https://download.videolan.org/pub/videolan/vlc/3.0.21/macosx/vlc-3.0.21-intel64.dmg
 yes | hdiutil attach -nobrowse -quiet -noautoopen -mountpoint $D/v $D/v.dmg; sudo -n rm -rf /Applications/VLC.app; sudo -n cp -R $D/v/VLC.app /Applications/; hdiutil detach -quiet $D/v
-echo "### VLC [$(date +%T)]"; v VLC; open -g -a VLC; sleep 20; v VLC
-(sleep 40; screencapture -x $D/aviso.png; sips -Z 900 $D/aviso.png --out $D/a.jpg -s format jpeg -s formatOptions 45 >/dev/null 2>&1; echo "TELA $(base64 < $D/a.jpg | tr -d '\n')") &
+abre() { open -g "/Applications/$1.app"; sleep 20; v "$1"; }
+echo "### VLC, e ninguém o fecha [$(date +%T)]"; abre VLC
+(sleep 40; screencapture -x $D/aviso.png; sips -Z 1100 $D/aviso.png --out $D/a.jpg -s format jpeg -s formatOptions 50 >/dev/null 2>&1; echo "TELA $(base64 < $D/a.jpg | tr -d '\n')") &
 date +%T; sudo -n FECHAR=2 $D/lingua $I vlc; date +%T; v VLC; wait
+echo "### de novo o velho, e a pessoa o fecha aos 30 s [$(date +%T)]"
+yes | hdiutil attach -nobrowse -quiet -noautoopen -mountpoint $D/v $D/v.dmg; sudo -n rm -rf /Applications/VLC.app; sudo -n cp -R $D/v/VLC.app /Applications/; hdiutil detach -quiet $D/v; abre VLC
+(sleep 30; pkill -x VLC; echo "fechado pela pessoa $(date +%T)") &
+date +%T; sudo -n FECHAR=5 $D/lingua $I vlc; date +%T; v VLC
+echo "### sem a opção: adia"; yes | hdiutil attach -nobrowse -quiet -noautoopen -mountpoint $D/v $D/v.dmg; sudo -n rm -rf /Applications/VLC.app; sudo -n cp -R $D/v/VLC.app /Applications/; hdiutil detach -quiet $D/v; abre VLC
+sudo -n $D/lingua $I vlc; v VLC
