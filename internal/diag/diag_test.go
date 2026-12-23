@@ -215,6 +215,10 @@ func TestRotaEResolv(t *testing.T) {
 	if got, dev := parseProcRoute(""); got != "" || dev != "" {
 		t.Errorf("sem rota: %q", got)
 	}
+	scutil := "DNS configuration\n\nresolver #1\n  search domain[0] : exemplo.local\n  nameserver[0] : 192.0.2.53\n  nameserver[1] : fe80::1%en0\n  if_index : 11 (en0)\n  flags    : Request A records\n  reach    : 0x00020002 (Reachable,Directly Reachable Address)\n\nresolver #2\n  domain   : local\n  options  : mdns\n  timeout  : 5\n\nDNS configuration (for scoped queries)\n\nresolver #1\n  nameserver[0] : 192.0.2.53\n  if_index : 11 (en0)\n\nresolver #2\n  nameserver[0] : 198.51.100.7\n  if_index : 19 (utun4)\n"
+	if got := parseScutilDNS(scutil); strings.Join(got, " ") != "192.0.2.53 fe80::1 198.51.100.7" {
+		t.Errorf("scutil --dns: %q", got)
+	}
 	if got := parseResolvConf("# x\nnameserver 192.0.2.53\nnameserver fe80::1%eth0\nsearch exemplo.local\nnameserver 192.0.2.53\n"); strings.Join(got, " ") != "192.0.2.53 fe80::1" {
 		t.Errorf("resolv.conf: %q", got)
 	}
