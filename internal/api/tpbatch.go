@@ -101,8 +101,6 @@ type tpInstaller struct {
 	// instalador próprio (a referência dele é o próprio envio).
 	Download  bool
 	Reference string
-	// Mac: o programa só tem regra no Mac. Newest é a versão de referência do fabricante, que o Installomator baixa (tpmac.go).
-	Mac bool
 }
 
 // tpInstDownload: o filtro "versão nova para baixar" (não é um estado: o programa pode
@@ -132,11 +130,6 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 			uploaded[r.ID] = r.Uploaded()
 		}
 	}
-	for id := range a.macRules() {
-		if _, windows := out[id]; !windows {
-			out[id] = tpInstaller{State: tpInstNone, Mac: true}
-		}
-	}
 	if len(out) == 0 {
 		return out, nil
 	}
@@ -154,25 +147,17 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 	}
 	ref := map[string]string{}
 	for _, r := range refs {
-		switch in := out[r.App]; {
-		case r.OS == "windows":
+		if r.OS == "windows" {
 			ref[r.App] = r.Version
-		case in.Mac && tpVersionReadable(r.Version):
-			in.Newest = r.Version
-			out[r.App] = in
 		}
 	}
 	ok := map[string]bool{}
 	for _, ap := range approvals {
 		ok[store.TPApprovalKey(ap.AppID, ap.Version)] = true
-		if in := out[ap.AppID]; in.Mac && (in.Approved == "" || compareTPVersion(ap.Version, in.Approved) > 0) {
-			in.Approved = ap.Version
-			out[ap.AppID] = in
-		}
 	}
 	for _, p := range pkgs {
 		in, has := out[p.AppID]
-		if !has || in.Mac {
+		if !has {
 			continue
 		}
 		if in.Newest == "" || compareTPVersion(p.Version, in.Newest) > 0 {
@@ -187,13 +172,13 @@ func (a *api) tpInstallers(ctx context.Context) (map[string]tpInstaller, error) 
 		switch {
 		case in.Newest == "":
 			in.State = tpInstNone
-		case in.Newest == in.Approved, in.Mac && in.Approved != "" && !newerTPVersion(in.Newest, in.Approved):
+		case in.Newest == in.Approved:
 			in.State = tpInstApproved
 		default:
 			in.State = tpInstWaiting
 		}
 		in.Reference = ref[id]
-		in.Download = in.Newest != "" && !uploaded[id] && !in.Mac && newerTPVersion(in.Reference, in.Newest)
+		in.Download = in.Newest != "" && !uploaded[id] && newerTPVersion(in.Reference, in.Newest)
 		out[id] = in
 	}
 	return out, nil
@@ -370,17 +355,9 @@ func (a *api) tpBatchAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 			a.internalError(w, r, "listar aprovações", err)
 			return
 		}
-		macs, err := a.macRefs(r.Context())
-		if err != nil {
-			a.internalError(w, r, "ler as versões dos Macs", err)
-			return
-		}
 		stored, done := map[string]bool{}, map[string]bool{}
 		for _, p := range pkgs {
-			stored[store.TPApprovalKey(p.AppID, p.Version)] = a.installRule(p.AppID) != nil
-		}
-		for app, ver := range macs {
-			stored[store.TPApprovalKey(app, ver)] = true
+			stored[store.TPApprovalKey(p.AppID, p.Version)] = true
 		}
 		for _, ap := range approvals {
 			done[store.TPApprovalKey(ap.AppID, ap.Version)] = true
@@ -394,7 +371,7 @@ func (a *api) tpBatchAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 			}
 			seen[k] = true
 			p, inFleet := byApp[app]
-			if !inFleet || !stored[k] || done[k] {
+			if !inFleet || a.installRule(app) == nil || !stored[k] || done[k] {
 				skipped++ // aprovado por outra pessoa, excluído, ou o programa saiu do parque
 				continue
 			}

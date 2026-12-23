@@ -280,14 +280,8 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 			row.Installer, row.InstallerClass = "aprovado "+in.Approved, "em_dia"
 		case tpInstNone:
 			row.Installer, row.InstallerClass = "nada guardado", "sem_dado_recente"
-			if in.Mac {
-				row.Installer = "sem a versão do fabricante"
-			}
 		default:
 			row.Installer, row.InstallerNote = "", "o patchd não instala"
-		}
-		if in.Mac {
-			row.InstallerNote = strings.TrimSuffix("só no Mac, pelo Installomator; "+row.InstallerNote, "; ")
 		}
 		v.Rows = append(v.Rows, row)
 	}
@@ -320,7 +314,6 @@ type tpProgramView struct {
 	Custom bool // incluído pelo painel (customapps.go)
 	// Instaladores guardados e aprovação (Aula 14.5); Install nil: a regra não tem install.
 	Install  *tpInstallInfo
-	Mac      *tpMacCard // nos Macs, pelo Installomator; nil: sem regra
 	Versions []tpVersionRow
 	MaxNote  int
 	// Aula 23.3: baixar pelo painel e o andamento do download deste programa.
@@ -373,8 +366,6 @@ func (a *api) thirdPartyProgramPage(w http.ResponseWriter, r *http.Request) {
 		if v.P.Program == "" {
 			v.P.Program = app
 		}
-	case a.macRules()[app].ID != "":
-		v.P = tpProgram{AppID: app, Program: a.macRules()[app].Name}
 	default:
 		a.render(w, r, http.StatusNotFound, "patch-nao-encontrado", v.pageBase)
 		return

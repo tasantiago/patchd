@@ -57,6 +57,15 @@ func newThirdParty(client *agent.Client, dataDir string, allowed []string) func(
 	return e.Install
 }
 
+// programOpen: algum dos executáveis está rodando, em qualquer sessão.
+func programOpen(names []string) (bool, error) {
+	list, err := platform.Processes()
+	if err != nil {
+		return false, err
+	}
+	return len(platform.Running(list, names)) > 0, nil
+}
+
 // newUninstall liga o job desinstalar no Windows: a mesma remoção silenciosa da regularização.
 func newUninstall(dataDir string) func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error) {
 	root := os.Getenv("SystemRoot")

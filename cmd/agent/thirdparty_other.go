@@ -18,6 +18,9 @@ func newThirdParty(*agent.Client, string, []string) func(ctx context.Context, jo
 	return nil
 }
 
+// programOpen: sem job de terceiros, não há programa aberto a vigiar.
+func programOpen([]string) (bool, error) { return false, platform.ErrNoProcessList }
+
 // newUninstall: no Linux, o pacote sai pelo apt ou pelo rpm, só ele (internal/patch,
 // PackageRemover). 40 min: o apt pode esperar outro apt (o lock) e rodar os scripts do pacote.
 func newUninstall(string) func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error) {

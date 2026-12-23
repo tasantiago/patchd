@@ -5,8 +5,9 @@
 // O Installomator baixa do fabricante, confere o Team ID da assinatura da Apple e instala. O
 // patchd o chama sempre do mesmo jeito: sem aviso na tela (NOTIFY=silent), sem fechar programa
 // aberto de ninguém (BLOCKING_PROCESS_ACTION=silent_fail: com o programa aberto, sai e o job
-// volta adiado, como no Windows), sem interromper apresentação (INTERRUPT_DND=no) e sem reabrir
-// nada. A saída inteira vai para logs/installomator-job-N.log.
+// volta adiado, como no Windows), nem pela ferramenta de atualização do fabricante (updateTool
+// vazio: ela ignora o programa aberto), e sem reabrir nada. Quem confere se há uma apresentação
+// é o agente (presenting.go). A saída inteira vai para logs/installomator-job-N.log.
 package macinstall
 
 import (
@@ -21,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -41,13 +43,19 @@ type Executor struct {
 	LogDir   string
 	Shell    string // /bin/zsh (o Installomator é zsh)
 	// Run executa e devolve a saída (stdout e stderr juntos) e o código de saída; nil: exec.
-	Run     func(ctx context.Context, name string, args []string, log io.Writer) (out []byte, code int, err error)
+	Run     runner
 	Timeout time.Duration
+
+	mu    sync.Mutex
+	waits map[string]wait // por programa (presenting.go)
+	now   func() time.Time
 }
 
+type runner = func(ctx context.Context, name string, args []string, log io.Writer) (out []byte, code int, err error)
+
 // args: as variáveis fixas do Installomator, depois do rótulo.
-var args = []string{"DEBUG=0", "NOTIFY=silent", "BLOCKING_PROCESS_ACTION=silent_fail", "REOPEN=no", "INTERRUPT_DND=no",
-	"LOGO=appstore", "IGNORE_APP_STORE_APPS=no", "SYSTEMOWNER=0"}
+var args = []string{"DEBUG=0", "NOTIFY=silent", "BLOCKING_PROCESS_ACTION=silent_fail", "REOPEN=no", "INTERRUPT_DND=yes",
+	"LOGO=appstore", "IGNORE_APP_STORE_APPS=no", "SYSTEMOWNER=0", "updateTool="}
 
 // Install executa o job. O erro segue as convenções do agente: jobs.ErrRefused (recusado),
 // jobs.ErrNotStarted (nada rodou), jobs.ErrRetry (adiado).
@@ -59,6 +67,13 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 		return "", fmt.Errorf("%w: %v", jobs.ErrRefused, err)
 	}
 	label := p.Args[0]
+	run := e.Run
+	if run == nil {
+		run = execRun
+	}
+	if e.busy(ctx, p.App, run) {
+		return "", fmt.Errorf("%w: %w", jobs.ErrRetry, jobs.ErrBusy)
+	}
 	script, err := e.fetch(ctx, p)
 	if err != nil {
 		return "", err
@@ -79,10 +94,6 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 			}
 		}
 	}
-	run := e.Run
-	if run == nil {
-		run = execRun
-	}
 	out, code, err := run(ctx, e.Shell, append([]string{script, label}, args...), logw)
 	if ctx.Err() == context.DeadlineExceeded {
 		return lastLine(out), fmt.Errorf("o Installomator passou de %s", timeout)
@@ -100,11 +111,16 @@ func result(label string, code int, out []byte) (string, error) {
 	case 0:
 		return "Installomator " + label + ": " + last, nil
 	case 1:
+		if bytes.Contains(out, []byte("need to provide")) {
+			return last, fmt.Errorf("%w: o Installomator não achou o programa no site do fabricante (o endereço mudou, ou a rede deste Mac não chega a ele)", jobs.ErrNotStarted)
+		}
 		return last, fmt.Errorf("%w: esta versão do Installomator não conhece o rótulo %q", jobs.ErrRefused, label)
 	case 10, 11, 12:
-		return last, fmt.Errorf("%w: %w: o programa está aberto (o patchd não fecha programa de quem está trabalhando)", jobs.ErrRetry, jobs.ErrProgramOpen)
+		return last, fmt.Errorf("%w: %w", jobs.ErrRetry, &jobs.OpenError{Names: openNames(out)})
+	case 14: // o GitHub limita os pedidos por endereço: muitos Macs atrás do mesmo esgotam a cota da hora
+		return last, fmt.Errorf("%w: o GitHub não disse qual é a versão mais nova (ele limita os pedidos por hora de cada rede)", jobs.ErrRetry)
 	case 24, 25:
-		return last, fmt.Errorf("%w: há uma apresentação ou chamada em tela cheia", jobs.ErrRetry)
+		return last, fmt.Errorf("%w: %w", jobs.ErrRetry, jobs.ErrBusy)
 	case 2, 77:
 		return last, fmt.Errorf("%w: o Installomator não conseguiu baixar do fabricante (código %d)", jobs.ErrNotStarted, code)
 	case 5:
@@ -178,7 +194,7 @@ func lastLine(out []byte) string {
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		l := strings.TrimSpace(lines[i])
-		if l == "" {
+		if l == "" || strings.Contains(l, "####") { // o Installomator fecha a saída com uma linha de enfeite
 			continue
 		}
 		// "2026-11-16 10:00:01 : REQ   : googlechromepkg : All done!" → "All done!"

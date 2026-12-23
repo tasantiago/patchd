@@ -67,11 +67,6 @@ func (a *api) installRule(app string) *thirdparty.App {
 
 // fillInstallers monta o cartão de instaladores da página do programa.
 func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
-	var err error
-	if v.Mac, err = a.tpMacCardOf(r.Context(), v.P.AppID, v.Admin); err != nil {
-		return err
-	}
-	v.MaxNote = maxNoteLen
 	rule := a.installRule(v.P.AppID)
 	if rule == nil {
 		return nil
@@ -86,6 +81,7 @@ func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
 			v.Install.Shortcut += " (ícone " + sc.Icon + ")"
 		}
 	}
+	v.MaxNote = maxNoteLen
 	if all, err := a.tpInstallers(r.Context()); err == nil {
 		if in := tpInstallerOf(all, v.P.AppID); in.Download {
 			v.NewVersion = &in
@@ -220,11 +216,7 @@ func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string) (
 	if err != nil {
 		return "", err
 	}
-	macs, err := a.macRefs(ctx) // o Mac não tem instalador guardado: o Installomator baixa do fabricante
-	if err != nil {
-		return "", err
-	}
-	if macs[app] != ver && !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == app && p.Version == ver }) {
+	if !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == app && p.Version == ver }) {
 		return "nao-guardado", nil
 	}
 	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note})

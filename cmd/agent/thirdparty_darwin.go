@@ -28,6 +28,11 @@ func newThirdParty(client *agent.Client, dataDir string, _ []string) func(ctx co
 	return e.Install
 }
 
+// programOpen: algum dos programas que adiaram a instalação continua aberto.
+func programOpen(names []string) (bool, error) {
+	return macinstall.Open(context.Background(), names, nil)
+}
+
 // newUninstall: no Mac, o aplicativo sai da pasta Aplicativos, com os serviços que eram só dele (docs/macos.md).
 func newUninstall(string) func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error) {
 	run := platform.ExecRunner{Timeout: time.Minute}
