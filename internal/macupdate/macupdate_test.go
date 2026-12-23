@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -46,6 +47,9 @@ type mac struct {
 	gateway  string
 	donos    string
 	semDonos bool // o dscl não respondeu
+	mdm      string
+	leuMDM   int
+	tcc      error // o que o macOS responde ao abrir o arquivo guardado
 	livre    int64
 	usuarios []protocol.LoggedUser
 	reuniao  bool // um programa pede para a tela não apagar
@@ -90,6 +94,11 @@ func (m *mac) Run(_ context.Context, name string, args ...string) ([]byte, error
 			return []byte(m.donos), errors.New("exit status 1")
 		}
 		return []byte(m.donos), nil
+	case "/usr/bin/profiles status -type enrollment":
+		if m.leuMDM++; m.mdm == "" {
+			return nil, errors.New("exit status 1")
+		}
+		return []byte(m.mdm), nil
 	}
 	return nil, fmt.Errorf("comando fora do combinado: %s %v", name, args)
 }
@@ -124,6 +133,7 @@ func (m *mac) ligar(t *testing.T, k *Keeper) {
 	k.Free = func() (int64, error) { return m.livre, nil }
 	k.Changed = func() { m.mudou++ }
 	k.Log = func(msg string, args ...any) { t.Log(append([]any{msg}, args...)...) }
+	k.OpenTCC = func() error { return m.tcc }
 	k.BoxKeyID = caixa
 	k.Open = func(sealed []byte) ([]byte, error) {
 		if s, ok := strings.CutPrefix(string(sealed), "fechada:"); ok {
@@ -634,6 +644,57 @@ func TestLinhasDoSoftwareupdate(t *testing.T) {
 	o.line("tab: No such update") // sem começar pela recusa: o código de saída é que vale
 	if err := o.err(errors.New("exit status 1")); err == nil || err.Error() != "exit status 1" {
 		t.Errorf("%v", err)
+	}
+}
+
+// O que o "profiles status -type enrollment" escreve: o primeiro texto é o de um Mac de verdade (macOS 26.7.3).
+func TestOutroMDM(t *testing.T) {
+	for text, quer := range map[string]string{
+		"Enrolled via DEP: No\nMDM enrollment: No\n": "",
+		"Enrolled via DEP: Yes\nMDM enrollment: Yes (User Approved)\nMDM server: https://mdm.exemplo.local:443/mdm/ServerURL\n": "mdm.exemplo.local:443",
+		"Enrolled via DEP: No\nMDM enrollment: Yes\nMDM server: mdm-antigo\n":                                                   "mdm-antigo",
+		"Enrolled via DEP: No\nMDM enrollment: Yes\n":                                                                           "servidor não informado",
+	} {
+		if got := parseEnrollment(text); got == nil || *got != quer {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+	if got := parseEnrollment("Error: something\n"); got != nil {
+		t.Errorf("sem resposta: %q", *got)
+	}
+	// Uma vez por hora: o registro só muda quando alguém mexe nele. O que falhou é lido de novo no próximo contato.
+	m := &mac{arm: "1"}
+	k := novo(t, m)
+	estado := func() *string { return k.State(t.Context()).MDM }
+	if estado() != nil || estado() != nil || m.leuMDM != 2 {
+		t.Errorf("sem resposta: leu %d vezes", m.leuMDM)
+	}
+	m.mdm = "MDM enrollment: No\n"
+	if a, b := estado(), estado(); a == nil || *a != "" || b == nil || m.leuMDM != 3 {
+		t.Errorf("%v %v, leu %d vezes", a, b, m.leuMDM)
+	}
+	m.mdm = "MDM enrollment: Yes\nMDM server: https://mdm.exemplo.local/x\n"
+	m.agora = m.agora.Add(59 * time.Minute)
+	if a := estado(); *a != "" {
+		t.Errorf("antes da hora: %q", *a)
+	}
+	m.agora = m.agora.Add(time.Minute)
+	if a := estado(); a == nil || *a != "mdm.exemplo.local" {
+		t.Errorf("depois: %v", a)
+	}
+}
+
+func TestAcessoTotalAoDisco(t *testing.T) {
+	m := &mac{arm: "1"}
+	k := novo(t, m)
+	for nome, c := range map[string]struct {
+		err  error
+		quer *bool
+	}{"tem": {nil, new(true)}, "não tem": {&os.PathError{Op: "open", Path: tccPath, Err: syscall.EPERM}, new(false)}, "não se sabe": {os.ErrNotExist, nil}} {
+		m.tcc = c.err
+		if got := k.State(t.Context()).FullDisk; (got == nil) != (c.quer == nil) || got != nil && *got != *c.quer {
+			t.Errorf("%s: %v", nome, got)
+		}
 	}
 }
 
