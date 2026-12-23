@@ -3,10 +3,16 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/agent"
+	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/macinstall"
+	"github.com/tasantiago/patchd/internal/macremove"
+	"github.com/tasantiago/patchd/internal/macrestart"
+	"github.com/tasantiago/patchd/internal/macsession"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 // newThirdParty liga o job thirdparty no macOS: o Installomator, que o servidor entrega preso
@@ -22,7 +28,9 @@ func newThirdParty(client *agent.Client, dataDir string, _ []string) func(ctx co
 	return e.Install
 }
 
-// newUninstall: só o Windows remove programas pelo patchd.
+// newUninstall: no Mac, o aplicativo sai da pasta Aplicativos, com os serviços que eram só dele (docs/macos.md).
 func newUninstall(string) func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error) {
-	return nil
+	run := platform.ExecRunner{Timeout: time.Minute}
+	r := &macremove.Remover{Run: run, Mac: macsession.Mac{Run: run, Users: hoststate.LoggedUsers}, Tell: macTell(), Sleep: macrestart.Sleep, Root: "/"}
+	return r.Remove
 }

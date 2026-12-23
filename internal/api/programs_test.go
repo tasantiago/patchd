@@ -297,3 +297,99 @@ func TestRemoverPacoteDoLinuxPeloPainel(t *testing.T) {
 		t.Errorf("auditoria: %+v", ev)
 	}
 }
+
+// No Mac: o aplicativo da pasta Aplicativos tem o botão, a campanha e o lote dos duplicados; o recibo de instalação e o que é
+// da Apple não. O job leva o caminho, e só conclui quando o inventário seguinte não mostra mais o programa.
+func TestRemoverProgramaDoMacPeloPainel(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv))
+	ctx := context.Background()
+	const id, app, velho = "92fc3b93-0003", "/Applications/\u200eLeitor X.app", "/Applications/Antigos/\u200eLeitor X.app"
+	leitor := func(versao, caminho string) protocol.Software {
+		return protocol.Software{Name: "\u200eLeitor X", Version: versao, Publisher: "Fab", Scope: "machine", Uninstall: "app", Source: caminho}
+	}
+	inventario := func(hash string, sw ...protocol.Software) {
+		t.Helper()
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: hash, OS: protocol.OSInfo{Family: "darwin", ID: "macos", Name: "macOS", Version: "26.1", Hostname: "mac-<x>"}, Software: append(sw,
+			protocol.Software{Name: "com.exemplo.leitor.pkg", Version: "3.1", Scope: "machine", Source: "pkgutil (recibo de instalação)"},
+			protocol.Software{Name: "Ferramentas da Apple", Version: "26.1", Publisher: "Apple", Scope: "machine", Source: "/Applications/Ferramentas da Apple.app"})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inventario("m1", leitor("3.1", app), leitor("2.0", velho))
+	aba := "/painel/maquinas/" + id + "?aba=software"
+	_ = st.SetMachineCapabilities(ctx, id, []string{protocol.CapabilityJobs})
+	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); strings.Contains(b, "/software/remover") || !strings.Contains(b, "atualize o agente") {
+		t.Error("agente antigo com o botão")
+	}
+	_ = st.SetMachineCapabilities(ctx, id, []string{protocol.CapabilityJobs, protocol.CapabilityUninstall})
+	b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String()
+	if strings.Count(b, `/software/remover"`) != 2 || strings.Count(b, "aberto, ele fecha com aviso; com algo por salvar, nada sai") != 2 {
+		t.Errorf("botões:\n%s", b)
+	}
+	if strings.Contains(pagina(h, "GET", aba, sessaoTeste, nil).Body.String(), "/software/remover") {
+		t.Error("quem só lê vê o botão")
+	}
+	remover := func(nome, chave string) string {
+		return local(pagina(h, "POST", "/painel/maquinas/"+id+"/software/remover", sessaoAdmin, url.Values{"nome": {nome}, "chave": {chave}}))
+	}
+	if l := remover("Ferramentas da Apple", "/Applications/Ferramentas da Apple.app"); !strings.Contains(l, "erro=remover") || !strings.Contains(l, "Apple") {
+		t.Errorf("da Apple: %s", l)
+	}
+
+	// A lista e a página do programa, com o que sai e o que não.
+	b = pagina(h, "GET", "/painel/inventario/programas?so=darwin", sessaoAdmin, nil).Body.String()
+	if !strings.Contains(b, `<th>Remoção</th>`) || !strings.Contains(b, `<td class="muted">pelo patchd</td>`) || !strings.Contains(b, `<td class="muted">não sai pelo patchd</td>`) {
+		t.Errorf("lista:\n%s", b)
+	}
+	prog := "/painel/inventario/programa?" + url.Values{"so": {"darwin"}, "nome": {"\u200eleitor x"}, "fab": {"Fab"}}.Encode()
+	b = pagina(h, "GET", prog, sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"o patchd consegue remover 2", "o aplicativo e os serviços dele", "Remover desta máquina", `id="campanha"`, "Aberto, o programa fecha com aviso"} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("página do programa: faltou %q", quer)
+		}
+	}
+	if c := pagina(h, "GET", strings.Replace(prog, "/programa?", "/programa.csv?", 1), sessaoAdmin, nil).Body.String(); !strings.Contains(c, "removivel_pelo_patchd") || !strings.Contains(c, app) {
+		t.Errorf("CSV: %s", c)
+	}
+
+	// A campanha: a conferência fala de Mac, e a criada guarda o sistema.
+	form := formCampanha("nome", "remover leitor", "tipo", "desinstalar", "remover_so", "darwin", "remover_nome", "\u200eleitor x", "remover_fab", "Fab", "versao", "3.1")
+	b = pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, form).Body.String()
+	if !strings.Contains(b, "cada Mac da etapa") || strings.Contains(b, "o agente roda o desinstalador do próprio programa") || !strings.Contains(b, "(Fab) dos Macs, versões 3.1") {
+		t.Errorf("conferência:\n%s", b)
+	}
+	if l := local(pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, confirmado(t, h, form))); l != "/painel/campanhas/1?criada=1" {
+		t.Fatalf("criar: %s", l)
+	}
+	if c, _, _ := st.Campaign(ctx, 1); c.Remove == nil || c.Remove.OS != "darwin" || len(c.Remove.Names) != 1 {
+		t.Errorf("criada: %+v", c.Remove)
+	}
+
+	// Os duplicados: a cópia antiga, noutra pasta, sai pelo lote.
+	dup := url.Values{"so": {"darwin"}, "nome": {"\u200eleitor x"}, "fab": {"Fab"}, "arq": {""}}
+	if b := pagina(h, "GET", "/painel/inventario/duplicado?"+dup.Encode(), sessaoAdmin, nil).Body.String(); !strings.Contains(b, `value="`+id+"|"+velho+`"`) {
+		t.Errorf("duplicado:\n%s", b)
+	}
+	dup.Set("modo", "todas")
+	dup.Set("n", "1")
+	if l := local(pagina(h, "POST", "/painel/inventario/duplicado/remover", sessaoAdmin, dup)); !strings.Contains(l, "criados=1&puladas=0") {
+		t.Errorf("remover duplicado: %s", l)
+	}
+	dup.Set("so", "linux")
+	if l := local(pagina(h, "POST", "/painel/inventario/duplicado/remover", sessaoAdmin, dup)); !strings.Contains(l, "erro=") || !strings.Contains(l, "Linux") {
+		t.Errorf("no Linux: %s", l)
+	}
+
+	l := remover("\u200eLeitor X", app)
+	if !strings.Contains(l, "criado=1&job=") {
+		t.Fatalf("remover: %s", l)
+	}
+	n, _ := strconv.ParseInt(l[strings.LastIndex(l, "job=")+4:], 10, 64)
+	job, _, _ := st.JobForMachine(ctx, id, n)
+	var payload jobs.Job
+	_ = json.Unmarshal([]byte(job.Payload), &payload)
+	if p, err := jobs.ParseUninstallParams(payload.Params); err != nil || p.Method != protocol.UninstallApp || p.Key != app || p.Version != "3.1" {
+		t.Fatalf("job: %+v %v", p, err)
+	}
+}

@@ -475,7 +475,11 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 		if preview, err = a.removePreview(r, f, c, groups); err != nil {
 			return v, err
 		}
-		v.Warnings = append(v.Warnings, "Na remoção, cada máquina da etapa recebe o job na hora em que a etapa for liberada, se o inventário dela mostrar o programa instalado para a máquina toda e com desinstalação silenciosa: o agente roda o desinstalador do próprio programa, sem nada na tela, e confere antes que a entrada ainda é dele. Instalações por usuário, sem desinstalação silenciosa e agentes antigos ficam de fora, com o motivo nas liberações. A coluna \"Hoje\" é a previsão de agora. Programa aberto: o desinstalador pode fechá-lo ou falhar; prefira a janela ou o horário fixo.")
+		how := "Na remoção, cada máquina da etapa recebe o job na hora em que a etapa for liberada, se o inventário dela mostrar o programa instalado para a máquina toda e com desinstalação silenciosa: o agente roda o desinstalador do próprio programa, sem nada na tela, e confere antes que a entrada ainda é dele. Instalações por usuário, sem desinstalação silenciosa e agentes antigos ficam de fora, com o motivo nas liberações. A coluna \"Hoje\" é a previsão de agora. Programa aberto: o desinstalador pode fechá-lo ou falhar; prefira a janela ou o horário fixo."
+		if c.Remove.OS == "darwin" {
+			how = "Na remoção, cada Mac da etapa recebe o job na hora em que a etapa for liberada, se o inventário dele mostrar o programa na pasta Aplicativos. Aberto, o programa avisa a pessoa e fecha um minuto depois; com algo por salvar, nada sai, e a campanha tenta de novo mais tarde. Saem o aplicativo e os serviços que eram só dele; os documentos e os ajustes das pessoas ficam. O que é da Apple, o que traz extensão de sistema (antivírus, VPN), as instalações por usuário e os agentes antigos ficam de fora, com o motivo. A coluna \"Hoje\" é a previsão de agora."
+		}
+		v.Warnings = append(v.Warnings, how)
 	}
 	if c.Type == jobs.TypeThirdParty {
 		v.ProgramL = "programa: " + c.Target()

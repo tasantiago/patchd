@@ -113,6 +113,19 @@ const spAppsAmostra = `{
       "version" : "140.0.1"
     },
     {
+      "_name" : "Ferramentas da Apple",
+      "obtained_from" : "apple",
+      "path" : "/Applications/Ferramentas da Apple.app",
+      "signed_by" : ["Software Signing", "Apple Code Signing Certification Authority", "Apple Root CA"],
+      "version" : "26.1"
+    },
+    {
+      "_name" : "Ajudante",
+      "obtained_from" : "identified_developer",
+      "path" : "/Library/Application Support/Exemplo/Ajudante.app",
+      "version" : "1.0"
+    },
+    {
       "_name" : "Ferramenta Pessoal",
       "arch_kind" : "arch_i64",
       "obtained_from" : "unknown",
@@ -126,8 +139,8 @@ func TestParseSPApplications(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	if len(list) != 4 {
-		t.Fatalf("esperados 4 apps, vieram %d", len(list))
+	if len(list) != 6 {
+		t.Fatalf("esperados 6 apps, vieram %d", len(list))
 	}
 	porNome := map[string]Software{}
 	for _, s := range list {
@@ -145,6 +158,13 @@ func TestParseSPApplications(t *testing.T) {
 	n := porNome["Navegador Exemplo"]
 	if n.Publisher != "Empresa Exemplo LLC" || n.SystemComponent || n.Arch != "arm64" {
 		t.Errorf("app de terceiro errado (fornecedor sem Team ID, fora de /System): %+v", n)
+	}
+
+	// Só o que está na pasta Aplicativos e não é da Apple diz que sai pelo patchd.
+	for _, s := range list {
+		if quer := map[bool]string{true: "app"}[s.Name == "Navegador Exemplo"]; s.Uninstall != quer {
+			t.Errorf("%s sai por %q, quero %q", s.Source, s.Uninstall, quer)
+		}
 	}
 
 	f := porNome["Ferramenta Pessoal"]
@@ -182,7 +202,7 @@ func TestUserFromPath(t *testing.T) {
 func TestCollectDarwinAppsComando(t *testing.T) {
 	run := runnerFalso{comandoSPApps: {saida: spAppsAmostra}}
 	list, err := collectDarwinApps(context.Background(), run)
-	if err != nil || len(list) != 4 {
-		t.Errorf("esperados 4 apps sem erro: %d, %v", len(list), err)
+	if err != nil || len(list) != 6 {
+		t.Errorf("esperados 6 apps sem erro: %d, %v", len(list), err)
 	}
 }

@@ -11,10 +11,11 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// RemoveTarget é o programa que a campanha de remoção (jobs.TypeUninstall) tira do parque: os
-// nomes exatos de Programas e Recursos (os de Inventário › Programas instalados), o fabricante
+// RemoveTarget é o programa que a campanha de remoção (jobs.TypeUninstall) tira do parque: o
+// sistema, os nomes exatos do inventário (os de Inventário › Programas instalados), o fabricante
 // e, opcionalmente, só algumas versões.
 type RemoveTarget struct {
+	OS        string   `json:"os,omitempty"`       // "darwin"; vazio é o Windows
 	Program   string   `json:"program"`            // o nome mostrado (LibreOffice)
 	Publisher string   `json:"publisher"`          // o fabricante, como no inventário ("" vale)
 	Names     []string `json:"names"`              // os nomes exatos da entrada
@@ -27,13 +28,16 @@ const (
 	MaxRemoveVersions = 50
 )
 
+// printableText: sem caracteres de controle. As marcas invisíveis valem: há programa com uma no nome (o WhatsApp do Mac).
 func printableText(s string, max int) bool {
-	return len(s) <= max && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0
+	return len(s) <= max && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // Validate confere o alvo.
 func (t RemoveTarget) Validate() error {
 	switch {
+	case t.OS != "" && t.OS != "darwin":
+		return errors.New("a campanha de remoção é só no Windows e no macOS")
 	case strings.TrimSpace(t.Program) == "" || !printableText(t.Program, 200):
 		return errors.New("o programa a remover não tem nome")
 	case !printableText(t.Publisher, 200):
@@ -67,6 +71,9 @@ func (t RemoveTarget) Label() string {
 	if t.Publisher != "" {
 		s += " (" + t.Publisher + ")"
 	}
+	if t.OS == "darwin" {
+		s += " dos Macs"
+	}
 	if len(t.Versions) == 0 {
 		return s + ", todas as versões"
 	}
@@ -81,13 +88,17 @@ func (e *Engine) uninstallJob(ctx context.Context, c *Campaign, id string) (*job
 		return nil, "sem inventário", nil
 	}
 	inv, ok, err := e.Inventory(ctx, id)
+	family, other, silent := "windows", "não é Windows", "sem desinstalação silenciosa"
+	if c.Remove.OS == "darwin" {
+		family, other, silent = "darwin", "não é um Mac", "não sai pelo patchd (da Apple, ou fora da pasta Aplicativos)"
+	}
 	switch {
 	case err != nil:
 		return nil, "", err
 	case !ok:
 		return nil, "sem inventário", nil
-	case inv.OS.Family != "windows":
-		return nil, "não é Windows", nil
+	case inv.OS.Family != family:
+		return nil, other, nil
 	}
 	skip := "sem o programa"
 	for _, s := range inv.Software {
@@ -99,7 +110,7 @@ func (e *Engine) uninstallJob(ctx context.Context, c *Campaign, id string) (*job
 			if s.Scope != "machine" {
 				skip = "instalação por usuário"
 			} else {
-				skip = "sem desinstalação silenciosa"
+				skip = silent
 			}
 			continue
 		}

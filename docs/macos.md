@@ -110,6 +110,33 @@ nem ninguém o alcança de longe. Por isso, sem ninguém na frente do Mac, o age
 
 Para cancelar no próprio Mac: `sudo pkill -x shutdown`.
 
+## Remover um programa
+
+No mesmo lugar dos outros sistemas: o **Remover** da aba Software do Mac, a página do programa (**Inventário › Programas
+instalados › macOS**), a campanha de remoção, os duplicados e os não autorizados. Sai o que está na pasta **Aplicativos**.
+
+1. Se o programa estiver aberto, a pessoa é avisada, e ele fecha um minuto depois, como o *Encerrar* do menu. **Com algo por
+   salvar, ele continua aberto, nada é removido** e o pedido fica adiado (a campanha tenta de novo mais tarde).
+2. O agente desliga os serviços que eram só dele e tira o aplicativo do lugar de uma vez.
+3. Apaga os arquivos desses serviços e esquece o recibo de instalação, se nada do pacote sobrou. O que sobrou, a resposta diz.
+4. O pedido só conclui quando o inventário seguinte não mostra mais o programa.
+
+São **só dele** os serviços que rodam algo de dentro do aplicativo e os que o fabricante declara serem daquele programa e de
+nenhum outro. Um serviço dividido com outros programas do mesmo fabricante fica.
+
+Os documentos e os ajustes das pessoas ficam: reinstalado, o programa volta como estava.
+
+| Não sai | Por quê |
+|---|---|
+| o que é da Apple e não veio da App Store | pode ser parte do macOS |
+| antivírus, VPN e o que mais tiver extensão de sistema | a extensão ficaria para trás: use o desinstalador do fabricante, por um [pacote de scripts](pacotes-de-scripts.md) |
+| o instalado na pasta de uma pessoa | como nos outros sistemas, o patchd remove só o que é do computador |
+| a versão que não é mais a do pedido | o programa se atualizou no meio do caminho: peça de novo |
+| os de iPhone e iPad | tire pelo Finder |
+
+Se a resposta disser que **o macOS não deixou**, falta ao agente o Acesso Total ao Disco (Ajustes do Sistema › Privacidade e
+Segurança).
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.

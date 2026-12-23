@@ -99,3 +99,45 @@ func TestRemocaoDePacoteDoLinux(t *testing.T) {
 		t.Error("a regularização aceitou o método pacote")
 	}
 }
+
+// A remoção no Mac: o método app sai do inventário, com o caminho do aplicativo; o que é da Apple, da pasta de uma pessoa ou
+// de dentro de outro programa não; a regularização do Windows não aceita o método app.
+func TestRemocaoDeAplicativoDoMac(t *testing.T) {
+	leitor := protocol.Software{Name: "\u200eLeitor", Version: "3.0.21", Publisher: "Exemplo", Scope: "machine", Uninstall: protocol.UninstallApp, Source: "/Applications/\u200eLeitor.app"}
+	p, err := UninstallParamsFor(leitor)
+	if err != nil || p.Method != protocol.UninstallApp || p.Key != leitor.Source || p.Name != leitor.Name || p.Version != "3.0.21" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	raw, _ := json.Marshal(p)
+	if q, err := ParseUninstallParams(raw); err != nil || q != p {
+		t.Errorf("ida e volta: %+v %v", q, err)
+	}
+	for nome, muda := range map[string]func(*protocol.Software){
+		"por usuário":    func(s *protocol.Software) { s.Scope = "user" },
+		"do sistema":     func(s *protocol.Software) { s.SystemComponent = true },
+		"sem dizer como": func(s *protocol.Software) { s.Uninstall = "" },
+	} {
+		s := leitor
+		muda(&s)
+		if _, err := UninstallParamsFor(s); err == nil {
+			t.Errorf("%s: aceitou", nome)
+		} else if s.Uninstall == "" && !strings.Contains(err.Error(), "pasta Aplicativos") {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
+	for nome, e := range map[string]ReplaceEntry{
+		"sem nome":        {Name: " ", Key: "/Applications/X.app", Method: protocol.UninstallApp},
+		"nome quebrado":   {Name: "X\nY", Key: "/Applications/X.app", Method: protocol.UninstallApp},
+		"nome enorme":     {Name: strings.Repeat("x", 261), Key: "/Applications/X.app", Method: protocol.UninstallApp},
+		"versão":          {Name: "X", Version: "1\x00", Key: "/Applications/X.app", Method: protocol.UninstallApp},
+		"fora da pasta":   {Name: "X", Key: "/System/Applications/X.app", Method: protocol.UninstallApp},
+		"com productcode": {Name: "X", Key: "/Applications/X.app", Method: protocol.UninstallApp, ProductCode: "{12345678-1234-1234-1234-123456789012}"},
+	} {
+		if err := (UninstallParams{ReplaceEntry: e}).Validate(); err == nil {
+			t.Errorf("%s: aceitou", nome)
+		}
+	}
+	if err := (ReplaceEntry{Name: "X", Key: "/Applications/X.app", Method: protocol.UninstallApp}).Validate(); err == nil {
+		t.Error("a regularização aceitou o método app")
+	}
+}
