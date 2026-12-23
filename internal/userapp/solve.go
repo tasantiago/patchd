@@ -16,6 +16,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
 	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -80,6 +81,11 @@ type SolveTools struct {
 	ShowTrash func(ctx context.Context) error
 	Screens   func(ctx context.Context) (screens.State, error)
 	SetScreen func(ctx context.Context, mode string) error
+	Upright   func(ctx context.Context, device string) error
+	Ease      func(ctx context.Context) ease.State // o que um atalho sem querer liga
+	EaseOff   func(ctx context.Context, what string) error
+	Layout    func(ctx context.Context, id string) error
+	EasePage  func(ctx context.Context, page string) error
 }
 
 // solveAsk é o que conferir.
@@ -108,6 +114,11 @@ type solveError struct {
 
 type solveCard struct{ ID, Label, Hint, Href string }
 
+type solveGroup struct {
+	Title string
+	Cards []solveCard
+}
+
 // solveCode é um código de erro, com o que a pessoa pode fazer.
 type solveCode struct{ Code, Where, Means, You, Fix string }
 
@@ -126,7 +137,7 @@ type solvePage struct {
 	Search      string
 	Searched    bool
 	Codes       []solveCode
-	Cards       []solveCard
+	Groups      []solveGroup // sem título: é o que a busca achou
 	Guides      []guideLink
 	Systems     []systemItem
 	Last        string // a última conferência, para voltar a ela
@@ -300,9 +311,9 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 		p.Label = x.Label
 		return
 	}
-	list := solve.Symptoms
+	var found []solve.Symptom
 	if p.Search = clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxSolveSearch); p.Search != "" {
-		p.Searched, list = true, solve.Find(p.Search)
+		p.Searched, found = true, solve.Find(p.Search)
 		if p.Codes = a.codesOf(p.Search, resp); len(p.Codes) > 0 {
 			a.noteError(p.Search)
 			d.Desk = a.deskOf(resp.Catalog.Desk) // agora com a mensagem
@@ -325,12 +336,29 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 			}
 		}
 	}
-	for _, s := range list {
+	card := func(s solve.Symptom) solveCard {
 		c := solveCard{ID: s.ID, Label: s.Label, Hint: s.Hint}
 		if s.ID == solve.Site || s.ID == solve.File { // precisa dizer qual
 			c.Href = base + "&problema=" + s.ID
 		}
-		p.Cards = append(p.Cards, c)
+		return c
+	}
+	if p.Searched {
+		if g := (solveGroup{}); len(found) > 0 {
+			for _, s := range found {
+				g.Cards = append(g.Cards, card(s))
+			}
+			p.Groups = append(p.Groups, g)
+		}
+		return
+	}
+	for _, x := range solve.Groups {
+		g := solveGroup{Title: x.Title}
+		for _, id := range x.IDs {
+			s, _ := solve.ByID(id)
+			g.Cards = append(g.Cards, card(s))
+		}
+		p.Groups = append(p.Groups, g)
 	}
 }
 
@@ -410,8 +438,30 @@ func actLabel(act string) string {
 		return "Abrir a Lixeira"
 	case solve.ActScreen:
 		return map[string]string{screens.Repeat: "Repetir a tela", screens.Extend: "Estender a tela"}[what]
+	case solve.ActTurn:
+		return "Desvirar a tela"
+	case solve.ActOff:
+		return easeOff[what].button
+	case solve.ActLayout:
+		return "Trocar o teclado"
+	case solve.ActPage:
+		if what == ease.OnScreen {
+			return "Abrir o teclado virtual"
+		}
+		return "Abrir as configurações"
 	}
 	return ""
+}
+
+// easeOff: o botão de cada recurso que se desliga daqui, e o que dizer depois.
+var easeOff = map[string]struct{ button, done string }{
+	ease.SlowKeys:  {"Desligar as teclas de filtragem", "As teclas de filtragem foram desligadas."},
+	ease.Sticky:    {"Desligar as teclas de aderência", "As teclas de aderência foram desligadas."},
+	ease.MouseKeys: {"Voltar a escrever os números", "O teclado numérico voltou a escrever."},
+	ease.Swapped:   {"Destrocar os botões", "Os botões do mouse foram destrocados."},
+	ease.Magnifier: {"Desligar a Lupa", "A Lupa foi desligada."},
+	ease.Reader:    {"Desligar o leitor de tela", "O leitor de tela foi desligado."},
+	ease.Contrast:  {"Desligar o alto contraste", "O alto contraste foi desligado."},
 }
 
 // screenWait: quanto a tela leva para se acertar depois de trocar o modo. Nos testes, nada.
@@ -439,6 +489,14 @@ func (a *App) can(act string) bool {
 		return a.Solve.ShowTrash != nil
 	case solve.ActScreen:
 		return a.Solve.SetScreen != nil
+	case solve.ActTurn:
+		return a.Solve.Upright != nil
+	case solve.ActOff:
+		return a.Solve.EaseOff != nil
+	case solve.ActLayout:
+		return a.Solve.Layout != nil
+	case solve.ActPage:
+		return a.Solve.EasePage != nil
 	}
 	return false
 }
@@ -545,7 +603,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Display), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Display, solve.Keyboard, solve.Looks), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
@@ -577,7 +635,11 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	})
 	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
 	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
-	also(is(solve.Display) && a.Solve.Screens != nil, func() {
+	also(is(solve.Keyboard, solve.Looks, solve.Password) && a.Solve.Ease != nil, func() {
+		s := a.Solve.Ease(ctx)
+		e.Ease = &s
+	})
+	also(is(solve.Display, solve.Looks) && a.Solve.Screens != nil, func() {
 		if s, err := a.Solve.Screens(ctx); err == nil {
 			e.Screens = &s
 		}
@@ -843,6 +905,25 @@ func (a *App) act(ctx context.Context, ask solveAsk, act string) {
 			done = "A outra tela agora é uma continuação desta."
 		}
 		time.Sleep(a.screenWait()) // as telas piscam antes de o Windows dizer como ficaram
+	case solve.ActTurn:
+		if err = a.Solve.Upright(ctx, what); err != nil {
+			a.setFlash(flash{"atencao", "Não deu para desvirar daqui. Clique com o botão direito na área de trabalho, em Configurações de exibição, e em Orientação escolha Paisagem."})
+			return
+		}
+		done = "A tela foi desvirada."
+		time.Sleep(a.screenWait())
+	case solve.ActOff:
+		done, err = easeOff[what].done, a.Solve.EaseOff(ctx, what)
+	case solve.ActLayout:
+		done, err = "O teclado foi trocado. Experimente na caixa abaixo.", a.Solve.Layout(ctx, what)
+	case solve.ActPage:
+		if err = a.Solve.EasePage(ctx, what); err == nil {
+			if done = "As configurações abriram numa janela do sistema. Depois de mudar, volte aqui e confira de novo."; what == ease.OnScreen {
+				done = "O teclado virtual abriu. Clique onde quer escrever, e depois nas teclas dele."
+			}
+			a.setFlash(flash{"sucesso", done})
+			return
+		}
 	case solve.ActClose:
 		done, err = name+" foi fechado.", a.Solve.Close(ctx, what)
 	case solve.ActKill:
@@ -948,6 +1029,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{if .Fixed}}<p class="aviso sucesso" role="status">{{.Fixed}} Conferi de novo:</p>{{end}}
 {{if .Confirm}}{{with .Confirm}}<div class="aviso atencao" role="alert"><p><b>Fechar {{.Name}} à força?</b></p><p>O que não foi salvo nele se perde. O resto continua aberto.</p><form method="post" action="resolver-agir"><button type="submit" name="acao" value="{{.Act}}">Fechar mesmo assim</button></form> <a class="btn-ir" href="{{.Back}}">Esperar mais</a></div>{{end}}
 {{else}}<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>{{end}}
+{{if eq .Ask.Symptom "teclado"}}<p class="experimente"><label for="res-tecla">Experimente aqui</label><input id="res-tecla" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ç ã é / ? 123"></p>{{end}}
 {{range .Files}}<h2>{{.Title}}</h2>{{if .Hint}}<p class="nota">{{.Hint}}</p>{{end}}<ul class="lista conferido arquivos">{{range .Rows}}<li><div><strong>{{.Name}}</strong><span class="det">{{.Where}}</span></div>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}" aria-label="Abrir a pasta de {{.Name}}">Abrir a pasta</button></form>{{end}}</li>{{end}}</ul>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}">Abrir a Lixeira</button></form>{{end}}{{end}}
 {{if .Try}}<h2>{{if .Files}}Não é nenhum destes?{{else}}Tente, nesta ordem{{end}}</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
@@ -966,7 +1048,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{if .Codes}}<h2>O que quer dizer</h2><ul class="lista codigos">{{range .Codes}}<li><div><strong>{{.Means}}</strong><span class="det">{{.You}}</span><span class="nota"><code>{{.Code}}</code> · {{.Where}}</span></div>{{if .Fix}}<form method="post" action="resolver-corrigir"><input type="hidden" name="erro" value="{{$.Solve.Search}}"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}</li>{{end}}</ul>{{end}}
 {{if .Systems}}<ul class="lista">{{range .Systems}}<li><div><strong>{{.Name}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
-{{if .Cards}}{{if .Codes}}<h2>Conferir este computador</h2>{{end}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>
+{{if .Groups}}{{if .Codes}}<h2>Conferir este computador</h2>{{end}}{{range .Groups}}{{if .Title}}<h2>{{.Title}}</h2>{{end}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}" aria-label="Conferir: {{.Label}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>{{end}}
 {{else if not (or .Codes .Systems .Guides)}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
 {{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{if .Codes}}{{template "resolver-chamado" .}}{{end}}{{end}}{{end}}{{end}}
 {{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
@@ -978,6 +1060,7 @@ const solveCSS = `
 .volta{margin:0 0 .5rem;font-size:.88rem}.resultado .aviso p{margin:0}.resultado .aviso p+p{margin-top:.35rem}.resultado .aviso form,.resultado .aviso .btn-ir{display:inline-block;margin-top:.7rem}
 .resultado h1+.ver{margin:-.5rem 0 .75rem;overflow-wrap:anywhere}.resultado h2{margin-top:1.2rem}ol.tente{margin:.3rem 0 0;padding-left:1.3rem;line-height:1.6}ol.tente li{margin:.25rem 0}
 .conferido .marca-erro{color:#a12424}.conferido .marca-atencao{color:#8a5a00}.conferido .marca-sucesso{color:#16692f}.conferido .marca-neutro{color:var(--muted)}.conferido strong{font-weight:500}
+.experimente{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.9rem 0 0}.experimente input{flex:1 1 14rem;max-width:24rem;font:inherit;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit}
 .arquivos strong{overflow-wrap:anywhere}.arquivos li>div{min-width:0}.arquivos .det{overflow-wrap:anywhere}
 .conferido li{padding:.5rem 0}.de-novo{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:1rem}.de-novo .nota{margin:0}
 .escolhe{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1.2rem;padding:0}section.sugerir .escolhe form{margin:0}section.sugerir .escolhe button{margin:0}

@@ -1,11 +1,13 @@
 // Package screens diz quais telas o computador vê e como as usa, para "O projetor ou o segundo monitor não aparece" da
 // Central (docs/resolver.md), e troca entre repetir e estender, como o Windows+P. Nunca apaga a tela da pessoa: os
-// modos "só o computador" e "só a outra" ficam com ela.
+// modos "só o computador" e "só a outra" ficam com ela. Também diz a que está virada, e a desvira.
 package screens
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -24,7 +26,19 @@ type Screen struct {
 	Plug   string // por onde: "HDMI", "VGA"; vazio: não se sabe
 	Own    bool   // a do próprio notebook
 	Active bool   // mostra alguma coisa agora
+	Device string // DISPLAY1; vazio: não se sabe, e não dá para desvirar
+	Turned int    // quantos graus está virada: 90, 180 ou 270
+	Size   Size   // o tamanho de agora
+	Best   Size   // o que ela pede
 }
+
+// Size é a largura e a altura, em pontos; zero: não se sabe.
+type Size struct{ W, H int }
+
+func (s Size) String() string { return fmt.Sprintf("%d × %d", s.W, s.H) }
+
+// Small diz se a tela está bem abaixo do tamanho dela: tudo sai grande e borrado.
+func (s Screen) Small() bool { return s.Size.W > 0 && s.Size.W*s.Size.H*10 < s.Best.W*s.Best.H*6 }
 
 // State é o que o sistema vê.
 type State struct {
@@ -65,7 +79,21 @@ var (
 	ErrUnknown = errors.New("não dá para ver as telas neste computador")
 	// ErrMode: o modo não é Repeat nem Extend.
 	ErrMode = errors.New("modo de tela desconhecido")
+	// ErrUpright: não há tela virada com este nome.
+	ErrUpright = errors.New("esta tela não está virada")
 )
+
+// Upright desvira uma tela que está virada agora.
+func Upright(ctx context.Context, device string) error {
+	s, err := Read(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(s.Screens, func(x Screen) bool { return x.Device == device && device != "" && x.Turned != 0 }) {
+		return ErrUpright
+	}
+	return upright(device)
+}
 
 const maxScreens = 8
 
@@ -156,19 +184,24 @@ type route struct {
 	source, target point
 	tech           uint32 // DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY
 	there          bool   // a tela está ligada
+	rotation       uint32 // DISPLAYCONFIG_ROTATION: 1 é em pé; 2, 3 e 4, um quarto de volta a mais cada um
 }
 
 // join junta as rotas em uso com todas as possíveis: o que está em all, com a tela ligada, e não em active, o
-// computador vê e não usa. Duas telas com a mesma origem mostram a mesma imagem.
-func join(active, all []route, name func(point) string) (s State) {
+// computador vê e não usa. Duas telas com a mesma origem mostram a mesma imagem. see completa a tela.
+func join(active, all []route, see func(route, *Screen)) (s State) {
 	seen, sources := map[point]bool{}, map[point]int{}
 	add := func(r route, on bool) {
 		if seen[r.target] {
 			return
 		}
 		seen[r.target] = true
-		x := Screen{Name: name(r.target), Active: on}
+		x := Screen{Active: on}
 		x.Plug, x.Own = winPlug(r.tech)
+		if on && r.rotation >= 2 && r.rotation <= 4 {
+			x.Turned = int(r.rotation-1) * 90
+		}
+		see(r, &x)
 		s.Screens = append(s.Screens, x)
 	}
 	repeated := false

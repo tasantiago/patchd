@@ -36,7 +36,8 @@ func (j *judge) screen() (fine string, try []string) {
 	}
 	also := func(title, mode string) {
 		if s.CanSet {
-			j.add(OK, title, "").Act = act(mode)
+			c := j.add(OK, title, "")
+			c.Act, c.Tip = act(mode), true
 		}
 	}
 	idle, on := s.Idle(), s.Active()

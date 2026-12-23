@@ -19,11 +19,13 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |
 | Uma pasta de rede não abre | Cada pasta mapeada na conta: servidor, permissão, senha trocada, conta bloqueada, letra desligada |
 | Não acho um arquivo | Os últimos abertos e onde estão, o que foi para a Lixeira, o que o Word e o Excel guardaram sem a pessoa salvar e, com um pedaço do nome, as pastas dela |
-| Minha senha não é aceita | Conta bloqueada ou vencida, senha vencida, relógio errado, fora da rede sem VPN |
+| Minha senha não é aceita | Conta bloqueada ou vencida, senha vencida, relógio errado, fora da rede sem VPN, **Caps Lock ligado e teclado em inglês** (os símbolos da senha saem trocados) |
 | O certificado digital ou o token não funciona | A validade do certificado, se o computador vê o token ou a leitora, se há cartão nela, o relógio |
 | Não ouço nada, ou ninguém me ouve | Por onde o som sai e por onde entra, o que está mudo ou baixo demais (o aparelho e, no Windows, cada programa no mixer), microfone proibido nas configurações |
 | A câmera não aparece | Se o computador vê a câmera, se ela está desativada ou proibida, e quem a está usando agora |
 | O projetor ou o segundo monitor não aparece | Se o computador vê a outra tela, por qual cabo, e se a usa repetindo ou estendendo |
+| O teclado ou o mouse está estranho | O que um atalho sem querer liga: teclas de filtragem ("o teclado parou") e de aderência, setinha no teclado numérico, Caps Lock, botões trocados; em que língua o teclado está; se o computador vê algum teclado |
+| A tela ficou estranha | Virada, em tamanho menor que o dela, com a Lupa, em preto e branco ou outro filtro, em alto contraste, com o leitor de tela falando, sem os ícones da área de trabalho, com a barra de tarefas escondida ou em outro lugar |
 | Um programa fecha sozinho ou não abre | O que parou de responder agora, o que fechou, travou ou ficou sem memória em 7 dias, versão nova na Central, reinício pendente, disco cheio |
 
 No alto da aba, a pessoa também pode escrever ("o wi-fi cai toda hora"): a busca acha o problema, os guias
@@ -59,6 +61,10 @@ Isto não depende de a TI liberar nada: é o que a pessoa já pode fazer na cont
 | **Ligar o som**, **Ligar o microfone** | Tira do mudo (o aparelho e os programas silenciados no mixer) e, se o volume está perto de zero, sobe até dar para ouvir. A Central confere de novo |
 | **Escolher a saída**, **Abrir as configurações** | Abre a tela do próprio sistema, no lugar certo (Windows e macOS) |
 | **Repetir a tela**, **Estender a tela** | O mesmo que o Windows+P. *A outra tela mostra só o fundo* é a tela estendida: repetir resolve. A tela da pessoa nunca é desligada (Windows) |
+| **Desvirar a tela** | Põe em pé a tela que virou (Windows) |
+| **Desligar as teclas de filtragem**, **as de aderência**, **Destrocar os botões**… | Desliga o que um atalho ligou, e deixa assim para os próximos inícios (Windows e GNOME). São recursos de acessibilidade: a Central diz o que está ligado e o que ele faz, e quem precisa dele não clica |
+| **Trocar o teclado** | Passa para outro teclado que a conta já tem, o do Brasil na frente, como o Windows+Espaço. A página tem uma caixa para experimentar o Ç e o ? (Windows) |
+| **Abrir o teclado virtual** | Para escrever com o mouse enquanto o teclado não volta (Windows) |
 | **Fechar Excel** | O mesmo que o X da janela: o programa ainda pergunta se é para salvar (Windows) |
 | **Fechar Excel…** | Só para o que parou de responder, e depois de uma pergunta: o que não foi salvo nele se perde (Windows) |
 
@@ -142,6 +148,7 @@ desta versão em diante.
 - Do token, só a presença: nada do cartão é lido, e nenhum PIN é pedido.
 - Do som e da câmera, só o estado (nome do aparelho, volume, mudo, em uso): nada é gravado, e nenhum microfone ou câmera é
   aberto para conferir.
+- Do teclado, só como ele está configurado: nenhuma tecla é lida, e a caixa de experimentar não envia nada.
 - O que está aberto e o que pesa fica na tela da pessoa. No chamado, só o que explica o problema: quem travou e os três
   que mais usam a memória, sem o título das janelas.
 
@@ -152,6 +159,9 @@ desta versão em diante.
 - **Impressora:** o que ela avisa depende do driver; muitas não dizem que estão sem papel.
 - **Token:** só no Windows. No Linux e no macOS a linha não aparece.
 - **Conta e senha:** quem responde é o controlador de domínio, dentro da rede ou com a VPN.
+- **Teclado e tela estranhos:** a leitura completa é do Windows. No Linux, vale para o GNOME; no macOS, diz o que está ligado e
+  abre a tela da Acessibilidade. Lupa, leitor, contraste e filtro de cores, no Windows, desligam-se pelo atalho que a página
+  mostra. O teclado virado para o inglês só se percebe pelo que o sistema diz: ele não sabe o que está desenhado nas teclas.
 - **Programa travado e fechar:** só no Windows, onde o sistema diz quem parou de responder. No macOS e no Linux, a Central
   mostra o que pesa.
 - **VPN de um programa que não está na lista acima**, ou com o endereço escondido por ele: a Central diz que não a achou, ou
