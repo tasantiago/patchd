@@ -66,6 +66,9 @@ whatsapp)
     name="Fora da lista"
     ;;
 esac
+depois)
+    name="Depois da lista"
+    ;;
 `
 
 func TestRotulos(t *testing.T) {
