@@ -113,6 +113,40 @@ func TestSenhaEOTeclado(t *testing.T) {
 	})
 }
 
+// O problema citado numa dica vira um botão; o resto, com aspas ou sem, continua texto.
+func TestDicasQueLevamAOutroProblema(t *testing.T) {
+	mostra := func(s string) string {
+		out := ""
+		for _, x := range Tips(s) {
+			out += "[" + x.Text + "|" + x.ID + "]"
+		}
+		return out
+	}
+	for s, quer := range map[string]string{
+		"Reinicie.": "[Reinicie.|]", "": "",
+		"Confira " + other(Site) + ", ou " + other(Folder) + ".": "[Confira |][Um site ou sistema não abre|site][, ou |][Uma pasta de rede não abre|pasta][.|]",
+		other(Busy):                        "[Um arquivo só abre para leitura, ou está em uso|ocupado]",
+		"Escolha “Paisagem” e reinicie.":   "[Escolha “Paisagem” e reinicie.|]",
+		"Diz “bloqueado, e não fecha":      "[Diz “bloqueado, e não fecha|]",
+		"“a” e “b” e " + other(File) + "!": "[“a” e “b” e |][Não acho um arquivo|arquivo][!|]",
+	} {
+		if got := mostra(s); got != quer {
+			t.Errorf("%q: %s, era %s", s, got, quer)
+		}
+	}
+	// Toda dica que cita um problema cita um que existe, com o nome de agora.
+	for _, s := range Symptoms {
+		for _, e := range []Evidence{{OS: "windows"}, {OS: "darwin", CrashesOK: true, InUseOK: true}, {OS: "linux", Net: rede(nil), CrashesOK: true}} {
+			e.Now = agora
+			for _, d := range Judge(s.ID, e).Try {
+				if strings.Contains(d, "Volte e escolha") {
+					t.Errorf("%s: %q", s.ID, d)
+				}
+			}
+		}
+	}
+}
+
 // Todo problema está na tela, uma vez só, e a dica não vai no chamado.
 func TestGruposEDicas(t *testing.T) {
 	n := map[string]int{}

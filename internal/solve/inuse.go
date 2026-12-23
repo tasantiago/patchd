@@ -46,7 +46,7 @@ func (j *judge) busy() (fine string, try []string) {
 		j.add(OK, "Veio da internet ou do e-mail: "+list(web[:min(len(web), 3)]), "O Office abre protegido, com uma faixa amarela no alto. Confia em quem mandou? Clique em Habilitar Edição.")
 	}
 	if len(silent) > 0 {
-		j.add(Unknown, "A pasta não respondeu a tempo: "+list(silent[:min(len(silent), 3)]), "Confira em Uma pasta de rede não abre.")
+		j.add(Unknown, "A pasta não respondeu a tempo: "+list(silent[:min(len(silent), 3)]), "Confira também "+other(Folder)+".")
 	}
 	switch len(silent) {
 	case 0:

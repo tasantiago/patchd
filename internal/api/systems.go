@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/alerts"
@@ -50,10 +51,10 @@ const (
 
 // systemsWatch: o que só quem confere sabe (as contagens de cada sistema entre uma passada e outra).
 type systemsWatch struct {
-	mu     sync.Mutex
+	mu     sync.Mutex // preso durante a conferência inteira: até 10 segundos por um sistema mudo
 	states map[int64]systemSeen
 	check  func(ctx context.Context, a uptime.Address) uptime.Result
-	blind  time.Time // desde quando nenhum responde a este servidor
+	blind  atomic.Pointer[time.Time] // desde quando nenhum responde a este servidor; a página lê sem esperar
 }
 
 type systemSeen struct {
@@ -151,13 +152,12 @@ func (a *api) systemsPass(ctx context.Context) error {
 		return nil // encerrando: um pedido cancelado não é um sistema fora do ar
 	}
 	if now = a.now(); uptime.Blind(states, results, now) {
-		if w.blind.IsZero() {
-			w.blind = now
+		if w.blind.CompareAndSwap(nil, &now) {
 			a.logger.Warn("sistemas: nenhum respondeu; parece a rede deste servidor, e nada foi dado como fora do ar", "sistemas", len(list), "motivo", results[0].Reason)
 		}
 		return nil
 	}
-	w.blind = time.Time{}
+	w.blind.Store(nil)
 	checks, changed := make([]store.SystemCheck, len(list)), false
 	for i, s := range list {
 		st, change := states[i].Next(results[i], now)
@@ -531,11 +531,9 @@ func (a *api) systemsData(ctx context.Context, b pageBase, edit int64) (systemsV
 		}
 		v.Outages = append(v.Outages, row)
 	}
-	a.systems.mu.Lock()
-	if t := a.systems.blind; !t.IsZero() {
-		v.Blind = a.clock(t)
+	if t := a.systems.blind.Load(); t != nil {
+		v.Blind = a.clock(*t)
 	}
-	a.systems.mu.Unlock()
 	return v, nil
 }
 
@@ -609,13 +607,15 @@ func (a *api) systemSaveAction(w http.ResponseWriter, r *http.Request, s panel.S
 		}
 	}
 	if problem != nil {
-		v, err := a.systemsData(r.Context(), a.baseFor(r.Context(), s, "Sistemas da instituição", "sistemas"), 0)
+		v, err := a.systemsData(r.Context(), a.baseFor(r.Context(), s, "Sistemas da instituição", "sistemas"), x.ID)
 		if err != nil {
 			a.internalError(w, r, "ler os sistemas", err)
 			return
 		}
+		if !v.Editing { // é novo, ou acabou de ser apagado
+			v.Maint = a.maintFormOf(nil)
+		}
 		v.Form, v.Editing, v.Problem, v.Refresh = x, x.ID > 0, problem.Error(), 0
-		v.Maint = a.maintFormOf(nil)
 		a.render(w, r, http.StatusUnprocessableEntity, "sistemas", v)
 		return
 	}
