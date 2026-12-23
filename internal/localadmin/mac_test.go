@@ -176,6 +176,9 @@ func TestContaDeSuporteDoMac(t *testing.T) {
 		if s := m.contas["suporte"]; c.troca != (s != nil && s.senha == nova) {
 			t.Errorf("%s: a senha nova vale? %+v", nome, s)
 		}
+		if openDirectory := slices.Contains(m.pediu, osascriptPath+" -l JavaScript -"); openDirectory != slices.Contains(c.antes, deGente) {
+			t.Errorf("%s: o OpenDirectory é só para a senha que uma pessoa escolheu: %q", nome, m.pediu)
+		}
 	}
 	m := macFalso{t: t, contas: suporte(nil)}
 	for nome, erra := range map[string]func() (string, error){
@@ -270,5 +273,16 @@ func TestOpenDirectoryRecusa(t *testing.T) {
 	}
 	if err := m.change(t.Context(), "suporte", deGente, adminpw.Generate()); err == nil || !strings.Contains(err.Error(), "does not meet policy") || strings.Contains(err.Error(), deGente) {
 		t.Errorf("%v", err)
+	}
+	mac := macFalso{t: t, contas: map[string]*conta{"suporte": {uid: "501", senha: deGente, admin: true, token: true}}}
+	inteiro := mac.mac()
+	inteiro.exec = func(ctx context.Context, stdin, name string, args ...string) (string, error) {
+		if name == osascriptPath {
+			return m.exec(ctx, stdin, name)
+		}
+		return mac.exec(ctx, stdin, name, args...)
+	}
+	if d, err := inteiro.set(t.Context(), "suporte", adminpw.Generate(), []string{deGente}); err == nil || !strings.Contains(err.Error(), "does not meet policy") {
+		t.Errorf("o motivo do macOS se perdeu: %q %v", d, err)
 	}
 }
