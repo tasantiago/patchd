@@ -1,0 +1,162 @@
+package macinstall
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/macsession"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+type naSessao func(name string, args []string) (string, error)
+
+func (f naSessao) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+	out, err := f(name, args)
+	return []byte(out), err
+}
+
+// macComGIMP é um Mac com o GIMP aberto na sessão de uma pessoa.
+type macComGIMP struct {
+	aberto, naSessao bool // o processo existe; e é da sessão dela
+	teimoso          bool // tem algo por salvar: não fecha com o pedido
+	demora           int  // quantas olhadas o processo ainda leva para sair
+	quebrado         string
+	feito            []string // o que aconteceu, na ordem
+	esperou          time.Duration
+	recado           string
+}
+
+func (m *macComGIMP) executor(t *testing.T) *Executor {
+	const exe = "/Applications/GIMP.app/Contents/MacOS/gimp"
+	return &Executor{Dir: t.TempDir(), Shell: "/bin/zsh", Root: t.TempDir(), now: func() time.Time { return time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC) },
+		Download: func(_ context.Context, _ string, w io.Writer, _ int64) (int64, error) {
+			return io.Copy(w, strings.NewReader(rotulosDoGIMP))
+		},
+		Run: func(_ context.Context, nome string, _ []string, _ io.Writer) ([]byte, int, error) {
+			switch nome {
+			case plutilPath:
+				return []byte("gimp\n"), 0, nil
+			case psPath:
+				if m.aberto || m.demora > 0 {
+					if !m.aberto {
+						m.demora--
+					}
+					return []byte("/sbin/launchd\n" + exe + "\n"), 0, nil
+				}
+				return []byte("/sbin/launchd\n"), 0, nil
+			case "/bin/zsh":
+				m.feito = append(m.feito, "instalou")
+				return []byte("All done!"), 0, nil
+			}
+			return nil, 0, nil
+		},
+		Closer: &Closer{
+			Mac: macsession.Mac{Users: func(context.Context) ([]protocol.LoggedUser, error) {
+				return []protocol.LoggedUser{{Account: "ana.souza", Session: protocol.SessionConsole, Active: true}}, nil
+			}, Run: naSessao(func(nome string, args []string) (string, error) {
+				js := args[len(args)-1]
+				if m.quebrado != "" && strings.Contains(nome+js, m.quebrado) {
+					return "", errors.New("falhou")
+				}
+				if nome == "/usr/bin/id" {
+					return "501\n", nil
+				}
+				if !strings.Contains(js, `INSIDE = "/Applications/GIMP.app"`) {
+					t.Errorf("olhou outro programa: %s", js)
+				}
+				lista := "[]"
+				if m.aberto && m.naSessao {
+					lista = fmt.Sprintf(`[{"id":"org.gimp.gimp","name":"GIMP","path":"/Applications/GIMP.app","pid":%d}]`, 42)
+				}
+				if strings.Contains(js, "CLOSE = true") {
+					m.feito = append(m.feito, "pediu")
+					m.aberto = m.aberto && (m.teimoso || !m.naSessao)
+				}
+				return lista, nil
+			})},
+			Tell: func(_ context.Context, titulo, texto string) (string, error) {
+				m.feito = append(m.feito, "avisou")
+				m.recado = titulo + "|" + texto
+				return "", errors.New("ninguém na tela") // o recado que não sai não segura nada
+			},
+			Sleep: func(ctx context.Context, d time.Duration) bool {
+				m.esperou += d
+				return ctx.Err() == nil
+			},
+		},
+	}
+}
+
+// A campanha que pede para fechar com aviso, num Mac: avisa, espera o prazo, pede que o programa feche como o Encerrar do menu, e só
+// então atualiza. O que tem algo por salvar continua aberto, e o pedido é adiado.
+func TestFechaComAvisoNoMac(t *testing.T) {
+	soma := sha256.Sum256([]byte(rotulosDoGIMP))
+	for _, c := range []struct {
+		nome    string
+		mac     macComGIMP
+		pede    bool
+		feito   string
+		detalhe string
+		erro    string
+	}{
+		{"fechou", macComGIMP{aberto: true, naSessao: true}, true, "avisou pediu instalou", "GIMP estava aberto e fechou, com aviso de 5 min; Installomator gimp: All done!", ""},
+		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou", "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"já estava fechado", macComGIMP{}, true, "instalou", "Installomator gimp: All done!", ""},
+		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", "", "programa aberto (GIMP)"},
+		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
+		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
+		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", "", "ver quem está usando o Mac"},
+		{"o pedido não chega", macComGIMP{aberto: true, naSessao: true, quebrado: "CLOSE = true"}, true, "avisou", "", "ver os programas abertos de ana.souza"},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			m := &c.mac
+			p := jobs.ThirdPartyParams{App: "gimp", Version: "3.2.8", SHA256: hex.EncodeToString(soma[:]), Size: int64(len(rotulosDoGIMP)), Installer: jobs.InstallerInstallomator, Args: []string{"gimp"}}
+			if c.pede {
+				p.Close = &jobs.CloseApps{NoticeMinutes: 5}
+			}
+			detalhe, err := m.executor(t).Install(t.Context(), 1, p)
+			if got := strings.Join(m.feito, " "); got != c.feito || !strings.HasPrefix(detalhe, c.detalhe) {
+				t.Errorf("fez %q, e disse %q", got, detalhe)
+			}
+			if slices.Contains(m.feito, "avisou") && (m.recado != CloseTitle+"|O programa GIMP fecha sozinho às 02:05, em 5 minutos, para ser atualizado.\n\n"+
+				"Salve agora o que estiver aberto nele. Depois da atualização, é só abrir de novo." || m.esperou < 5*time.Minute || m.esperou > 7*time.Minute) {
+				t.Errorf("recado %q, e esperou %s", m.recado, m.esperou)
+			}
+			if c.erro == "" {
+				if err != nil {
+					t.Errorf("%v", err)
+				}
+				return
+			}
+			// O adiado diz qual programa vigiar, para o pedido ir de novo quando ele fechar.
+			var aberto *jobs.OpenError
+			if !errors.Is(err, jobs.ErrRetry) || !errors.As(err, &aberto) || !strings.Contains(err.Error(), c.erro) || errors.Is(err, jobs.ErrRefused) {
+				t.Errorf("%v", err)
+			}
+			if c.nome == "não é da sessão de ninguém" && strings.Contains(err.Error(), "salvar") {
+				t.Errorf("não há o que salvar: %v", err)
+			}
+		})
+	}
+
+	// O agente parou durante o aviso: ninguém recebeu o pedido de fechar.
+	m := &macComGIMP{aberto: true, naSessao: true}
+	e := m.executor(t)
+	ctx, cancela := context.WithCancel(t.Context())
+	defer cancela()
+	e.Closer.Sleep = func(context.Context, time.Duration) bool { cancela(); return false }
+	p := jobs.ThirdPartyParams{App: "gimp", Version: "3.2.8", SHA256: hex.EncodeToString(soma[:]), Size: int64(len(rotulosDoGIMP)), Installer: jobs.InstallerInstallomator,
+		Args: []string{"gimp"}, Close: &jobs.CloseApps{NoticeMinutes: 5}}
+	if _, err := e.Install(ctx, 1, p); !errors.Is(err, jobs.ErrRetry) || !errors.Is(err, context.Canceled) || strings.Join(m.feito, " ") != "avisou" {
+		t.Errorf("%v; fez %q", err, m.feito)
+	}
+}

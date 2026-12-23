@@ -399,7 +399,7 @@ func TestAindaAberto(t *testing.T) {
 		if m.arvore() != antes || len(m.procs) != 1 || slices.ContainsFunc(m.feito, func(f string) bool { return strings.HasPrefix(f, "launchctl") || strings.HasPrefix(f, "kill") }) {
 			t.Errorf("%s: não removeu, mas mexeu: %q", nome, m.feito)
 		}
-		if m.esperou > notice+closing+poll {
+		if m.esperou > notice+time.Minute+poll {
 			t.Errorf("%s: esperou %s", nome, m.esperou)
 		}
 	}

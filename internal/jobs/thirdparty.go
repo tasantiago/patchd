@@ -221,8 +221,10 @@ func (p ThirdPartyParams) Validate() error {
 		return fmt.Errorf("tipo de instalador %q (use msi, wix, nullsoft, inno, burn, exe ou installomator)", p.Installer)
 	case p.Installer == InstallerInstallomator && (len(p.Args) != 1 || !ValidInstallomatorLabel(p.Args[0])):
 		return errors.New("o installomator leva um argumento só: o rótulo do programa (googlechromepkg)")
-	case p.Installer == InstallerInstallomator && (len(p.ReturnCodes) > 0 || p.Signer != "" || len(p.Processes) > 0 || p.Close != nil):
-		return errors.New("o installomator não leva códigos de saída, assinante, processos nem o fechar com aviso: ele confere o Team ID e adia com o programa aberto")
+	case p.Installer == InstallerInstallomator && (len(p.ReturnCodes) > 0 || p.Signer != "" || len(p.Processes) > 0):
+		return errors.New("o installomator não leva códigos de saída, assinante nem processos: ele confere o Team ID e sabe qual é o programa")
+	case p.Installer == InstallerInstallomator && p.Close != nil && p.Close.User != "":
+		return errors.New("fechar a pedido do usuário é do Windows")
 	case len(p.Args) > maxArgs:
 		return fmt.Errorf("mais de %d argumentos", maxArgs)
 	case len(p.ReturnCodes) > maxReturnCodes:
@@ -238,7 +240,7 @@ func (p ThirdPartyParams) Validate() error {
 		return errors.New("fechar: user_sid sem user")
 	case p.Close != nil && p.Close.User == "" && (p.Close.NoticeMinutes < MinCloseNotice || p.Close.NoticeMinutes > MaxCloseNotice):
 		return fmt.Errorf("aviso antes de fechar o programa fora de %d a %d minutos", MinCloseNotice, MaxCloseNotice)
-	case p.Close != nil && len(p.Processes) == 0:
+	case p.Close != nil && len(p.Processes) == 0 && p.Installer != InstallerInstallomator:
 		return errors.New("fechar o programa precisa da lista de processos da regra")
 	case p.User == "" && p.UserSID != "":
 		return errors.New("user_sid sem user")

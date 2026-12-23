@@ -539,7 +539,7 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	}
 	if c.CloseDelay > 0 {
 		v.Extra = fmt.Sprintf("programa aberto: fecha com aviso de %d min", int(c.CloseDelay/time.Minute))
-		v.Warnings = append(v.Warnings, fmt.Sprintf("Programa aberto: no horário da campanha, quem estiver na sessão vê o aviso \"o programa será fechado em %d minutos para atualizar; salve seu trabalho\". Depois o agente pede para o programa fechar e, se ele não fechar em 2 minutos (uma pergunta de salvar sem resposta, por exemplo), fecha à força: o que não foi salvo se perde. Em sessão desconectada (ninguém vê o aviso), fecha sem esperar. Agentes antigos (sem a capacidade) e programas sem a lista de processos na regra continuam adiando, como hoje.", int(c.CloseDelay/time.Minute)))
+		v.Warnings = append(v.Warnings, fmt.Sprintf("Programa aberto: no horário da campanha, quem estiver na sessão vê o aviso \"o programa será fechado em %d minutos para atualizar; salve seu trabalho\". Depois o agente pede para o programa fechar e, se ele não fechar em 2 minutos (uma pergunta de salvar sem resposta, por exemplo), fecha à força: o que não foi salvo se perde. Em sessão desconectada (ninguém vê o aviso), fecha sem esperar. Num Mac, nada fecha à força: com algo por salvar, o programa continua aberto e o job é adiado. Agentes antigos (sem a capacidade) e programas sem a lista de processos na regra continuam adiando, como hoje.", int(c.CloseDelay/time.Minute)))
 	}
 	if c.Type == jobs.TypeThirdParty || c.Type == campaign.TypeThirdPartyAll {
 		v.Warnings = append(v.Warnings, "Programa aberto e o job adiado: assim que o programa fechar, o agente avisa e a nova tentativa sai em minutos (agentes novos); senão, de hora em hora, até 24.")

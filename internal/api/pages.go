@@ -2088,7 +2088,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div class="campo so-reinicio"><label for="aviso">Aviso do reinício</label><select id="aviso" name="aviso">{{range .Form.Delays}}<option value="{{.}}" {{if eq . $.Form.Delay}}selected{{end}}>{{.}} min</option>{{end}}</select>
 <small class="muted">quanto tempo quem estiver conectado tem para salvar o trabalho</small></div>
 <div class="campo so-fechar"><label for="fechar">Programa aberto na hora</label><select id="fechar" name="fechar"><option value="0" {{if eq .Form.Close 0}}selected{{end}}>adiar e tentar de novo quando fechar</option>{{range .Form.Delays}}<option value="{{.}}" {{if eq . $.Form.Close}}selected{{end}}>fechar com aviso de {{.}} min</option>{{end}}</select>
-<small class="muted">fechar só em horário fixo (de madrugada) ou na janela do prédio; quem estiver na sessão vê o aviso, e o programa fecha à força se não fechar sozinho</small></div>
+<small class="muted">fechar só em horário fixo (de madrugada) ou na janela do prédio; quem estiver na sessão vê o aviso, e o programa fecha à força se não fechar sozinho. Num Mac, nada fecha à força: com algo por salvar, adia</small></div>
 <fieldset class="campo so-windows"><legend>Fonte do Windows</legend><label class="opcao"><input type="checkbox" name="microsoft" value="1" {{if .Form.Microsoft}}checked{{end}}><span><b>Se a fonte da política falhar ou não oferecer o KB, instalar direto da Microsoft</b>
 <small>só o que está aprovado em Patch; muda de onde o arquivo vem{{if not .Form.MicrosoftOn}} · hoje sem efeito: a fonte reserva está desligada em Configuração › Parâmetros{{end}}</small></span></label></fieldset>
 {{template "campanha-escopo" .Form.Scope}}
