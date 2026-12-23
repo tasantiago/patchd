@@ -37,6 +37,7 @@ type macComGIMP struct {
 	feito            []string // o que aconteceu, na ordem
 	esperou          time.Duration
 	recado           string
+	semAviso         bool // a janela do aviso não abre
 }
 
 func (m *macComGIMP) executor(t *testing.T) *Executor {
@@ -104,7 +105,10 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 			Tell: func(_ context.Context, titulo, texto string) (string, error) {
 				m.feito = append(m.feito, "avisou")
 				m.recado = titulo + "|" + texto
-				return "", errors.New("ninguém na tela") // o recado que não sai não segura nada
+				if m.semAviso {
+					return "", errors.New("ninguém na tela")
+				}
+				return "ana.souza", nil
 			},
 			Sleep: func(ctx context.Context, d time.Duration) bool {
 				if m.esperou += d; m.fecha > 0 && m.esperou >= m.fecha {
@@ -133,6 +137,7 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou abriu", 5*time.Minute + 6*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
 		{"a pessoa fecha antes: segue na hora, e não o abre de novo", macComGIMP{aberto: true, naSessao: true, fecha: 40 * time.Second}, true, "avisou pediu instalou", 45 * time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
 		{"um ajudante que não sai não segura", macComGIMP{aberto: true, naSessao: true, ajudante: true}, true, "avisou pediu instalou abriu", 5*time.Minute + 10*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"sem ninguém na tela: fecha do mesmo jeito, e o detalhe diz", macComGIMP{aberto: true, naSessao: true, semAviso: true}, true, "avisou pediu instalou abriu", 5 * time.Minute, "GIMP estava aberto e fechou; o aviso não apareceu na tela (ninguém na tela); Installomator gimp: All done!", ""},
 		{"já estava fechado", macComGIMP{}, true, "instalou", 0, "Installomator gimp: All done!", ""},
 		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", 0, "", "programa aberto (GIMP)"},
 		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min: há algo por salvar, ou uma pergunta dele na tela"},
@@ -178,6 +183,31 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 	m := &macComGIMP{aberto: true, naSessao: true, falha: true}
 	if detalhe, err := m.executor(t).Install(t.Context(), 1, p); !errors.Is(err, jobs.ErrNotStarted) || strings.Join(m.feito, " ") != "avisou pediu instalou abriu" || !strings.Contains(detalhe, "GIMP estava aberto e fechou") {
 		t.Errorf("falhou depois de fechar: %q %v; fez %q", detalhe, err, m.feito)
+	}
+
+	// Com prazo longo, o aviso volta 5 minutos antes: a janela do primeiro some sozinha, e quem voltou do almoço não o viu.
+	for minutos, quer := range map[int][]string{2: {"em 2 minutos"}, 10: {"em 10 minutos"}, 15: {"em 15 minutos", "em 5 minutos"}, 60: {"em 60 minutos", "em 5 minutos"}} {
+		m := &macComGIMP{aberto: true, naSessao: true}
+		e, recados, quando := m.executor(t), []string(nil), []time.Duration(nil)
+		e.Closer.Tell = func(_ context.Context, _, texto string) (string, error) {
+			recados, quando = append(recados, texto), append(quando, m.esperou)
+			return "", nil
+		}
+		longo := p
+		longo.Close = &jobs.CloseApps{NoticeMinutes: minutos}
+		if _, err := e.Install(t.Context(), 1, longo); err != nil || len(recados) != len(quer) {
+			t.Errorf("%d min: %v; recados %q", minutos, err, recados)
+			continue
+		}
+		hora := time.Date(2026, 12, 23, 2, minutos, 0, 0, time.UTC).Format("15:04")
+		for i, r := range recados {
+			if !strings.Contains(r, "fecha sozinho às "+hora+", "+quer[i]+",") {
+				t.Errorf("%d min: recado %d %q", minutos, i, r)
+			}
+		}
+		if len(quer) == 2 && quando[1] != time.Duration(minutos-5)*time.Minute {
+			t.Errorf("%d min: o segundo aviso saiu aos %s", minutos, quando[1])
+		}
 	}
 
 	// O agente parou durante o aviso: ninguém recebeu o pedido de fechar.

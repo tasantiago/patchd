@@ -243,10 +243,10 @@ versão que o fabricante publicou para eles.
 
 - **O programa está aberto.** O pedido volta *adiado*; numa campanha, o Mac avisa quando ele fechar, e o pedido vai de novo na hora.
   A campanha com horário também pode **fechar com aviso**: a pessoa vê a hora e tem o prazo para salvar, o programa fecha como o
-  *Encerrar* do menu, e abre de novo depois. Com algo por salvar, ou com uma pergunta dele na tela, ele continua aberto, e o pedido
-  fica adiado. Quem diz se está aberto é o próprio programa, o da pasta Aplicativos, em qualquer sessão: o Installomator procura por um
-  nome, e alguns rodam com outro (o GIMP roda como `gimp`). O que o Installomator sabe trocar aberto, como uma VPN que roda sempre, não
-  espera.
+  *Encerrar* do menu, e abre de novo depois. Com prazo de mais de 10 minutos, o aviso volta 5 minutos antes. Com algo por salvar, ou
+  com uma pergunta dele na tela, o programa continua aberto, e o pedido fica adiado. Quem diz se está aberto é o próprio programa, o da
+  pasta Aplicativos, em qualquer sessão: o Installomator procura por um nome, e alguns rodam com outro (o GIMP roda como `gimp`). O que
+  o Installomator sabe trocar aberto, como uma VPN que roda sempre, não espera.
 - **Uma apresentação ou chamada com vídeo.** Espera, por até 4 horas: o Mac que mostra um painel o dia inteiro também se atualiza. Um
   programa que só mantém a tela acesa (Amphetamine, Caffeine) não conta. O servidor não fica sabendo qual é o programa.
 - **O programa veio da App Store.** Ela cuida da atualização dele.
@@ -389,7 +389,9 @@ scripts e a mensagem na tela; e o instalador baixado do painel, num servidor com
 
 Os [programas dos Macs](#programas-dos-macs) foram instalados um a um pelo Installomator, como o agente faz, num Mac do CI (Intel), em
 inglês e em português. Depois de cada um, o inventário foi lido de novo, e a regra tinha de reconhecer o programa na versão do
-fabricante. O Firefox e o Thunderbird em português, atualizados com o Mac em inglês, continuaram em português.
+fabricante. O Firefox e o Thunderbird em português, atualizados com o Mac em inglês, continuaram em português. Com o *fechar com
+aviso*, o GIMP 3.0.4 e o Firefox 160.0 abertos receberam o aviso, fecharam, foram para a versão nova e abriram de novo; o VLC, com uma
+pergunta dele na tela, continuou aberto, e o pedido foi adiado.
 
 **Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas. No CI ela vem desligada:
 as recusas por falta do Acesso Total ao Disco não aparecem, e o macOS deixa uma biblioteca de fora entrar em qualquer programa, até
