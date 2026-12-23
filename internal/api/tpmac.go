@@ -112,11 +112,7 @@ func (a *api) macPrograms(ctx context.Context) ([]macProgram, error) {
 		if !macOSName(m.OS) {
 			continue
 		}
-		sw := make([]protocol.Software, 0, len(m.ThirdParty))
-		for _, t := range m.ThirdParty {
-			sw = append(sw, protocol.Software{Name: t.Name, Version: t.Installed, Scope: t.Scope})
-		}
-		for _, d := range tpinstall.PlanMac(sw, manifest, func(app string) string { return refs[app] }) {
+		for _, d := range tpinstall.PlanMacItems(m.ThirdParty, manifest, func(app string) string { return refs[app] }) {
 			p := by[d.App.ID]
 			if p == nil {
 				p = &macProgram{ID: d.App.ID, Name: d.App.Name, Label: d.App.Install.Installomator, Reference: refs[d.App.ID], Target: targets[d.App.ID]}
@@ -127,7 +123,7 @@ func (a *api) macPrograms(ctx context.Context) ([]macProgram, error) {
 				p.Behind++
 			}
 		}
-		for _, d := range tpinstall.PlanMac(sw, manifest, func(app string) string { return targets[app] }) {
+		for _, d := range tpinstall.PlanMacItems(m.ThirdParty, manifest, func(app string) string { return targets[app] }) {
 			switch p := by[d.App.ID]; d.State {
 			case tpinstall.StateUpdate:
 				p.Update = append(p.Update, m.MachineID)

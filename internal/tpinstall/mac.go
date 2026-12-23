@@ -59,7 +59,38 @@ type MacScript struct {
 // PlanMac decide os programas com install.installomator encontrados no inventário de um Mac.
 // target devolve a versão a alcançar de cada programa (a aprovada); vazia: nenhuma.
 func PlanMac(sw []protocol.Software, m thirdparty.Manifest, target func(app string) string) []Decision {
-	groups := groupFor("macos", sw, m)
+	return decideMacs(groupFor("macos", sw, m), target)
+}
+
+// PlanMacItems decide pelos programas que a avaliação do parque já reconheceu, sem comparar nomes de novo: o item não traz o nome do
+// arquivo, e é por ele que alguns se reconhecem (thirdparty.App.MatchesSoftware).
+func PlanMacItems(items []protocol.ThirdPartyItem, m thirdparty.Manifest, target func(app string) string) []Decision {
+	rules := m.For("macos")
+	by := map[string]*Decision{}
+	var groups []*Decision
+	for _, it := range items {
+		i := slices.IndexFunc(rules, func(a thirdparty.App) bool { return a.ID == it.AppID && a.Install != nil })
+		if i < 0 {
+			continue
+		}
+		d := by[it.AppID]
+		if d == nil {
+			d = &Decision{App: rules[i]}
+			by[it.AppID] = d
+			groups = append(groups, d)
+		}
+		e := Entry{Software: protocol.Software{Name: it.Name, Version: it.Installed, Scope: it.Scope}, Kind: KindApp}
+		e.Installed, _ = d.App.InstalledVersion(it.Name, it.Installed)
+		if it.Scope == "user" {
+			d.User = append(d.User, e)
+		} else {
+			d.Entries = append(d.Entries, e)
+		}
+	}
+	return decideMacs(groups, target)
+}
+
+func decideMacs(groups []*Decision, target func(app string) string) []Decision {
 	out := make([]Decision, 0, len(groups))
 	for _, d := range groups {
 		decideMac(d, target(d.App.ID))
