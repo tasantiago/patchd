@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/sound"
 )
@@ -34,6 +35,7 @@ const (
 	Webcam      = "camera"
 	VPN         = "vpn"
 	File        = "arquivo"
+	Display     = "tela"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -67,6 +69,8 @@ var Symptoms = []Symptom{
 		"som audio volume mudo ouco ouve ouvir escuta escuto escutar fone headset alto-falante caixa microfone mic reuniao teams zoom meet"},
 	{Webcam, "A câmera não aparece", "Confere se o computador vê a câmera e quem a está usando.", "equipamento",
 		"camera webcam video imagem reuniao teams zoom meet"},
+	{Display, "O projetor ou o segundo monitor não aparece", "Confere se o computador vê a outra tela e como a está usando.", "equipamento",
+		"projetor datashow monitor tela telas televisao tv hdmi vga displayport duplicar estender espelhar repetir segunda apresentacao preta reuniao sala"},
 	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana, o que parou de responder e se há versão nova.", "programa",
 		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
 }
@@ -151,6 +155,7 @@ const (
 	ActKill   = "encerrar" // um programa que parou de responder
 	ActShow   = "mostrar"  // a pasta, com o arquivo marcado
 	ActTrash  = "lixeira"
+	ActScreen = "tela" // repetir ou estender
 )
 
 // Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
@@ -178,6 +183,7 @@ type Evidence struct {
 	VPNs      []VPNProbe
 	VPNsErr   error
 
+	Screens   *screens.State   // nil: não deu
 	Files     *lostfile.Result // nil: este sistema não diz
 	FileWords string           // o que a pessoa lembra do nome
 
@@ -222,6 +228,8 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.vpn()
 	case File:
 		fine, r.Try = j.file(&r)
+	case Display:
+		fine, r.Try = j.screen()
 	case Printer:
 		fine, r.Try = j.printer()
 	case Folder:

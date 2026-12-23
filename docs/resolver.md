@@ -23,6 +23,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | O certificado digital ou o token não funciona | A validade do certificado, se o computador vê o token ou a leitora, se há cartão nela, o relógio |
 | Não ouço nada, ou ninguém me ouve | Por onde o som sai e por onde entra, o que está mudo ou baixo demais (o aparelho e, no Windows, cada programa no mixer), microfone proibido nas configurações |
 | A câmera não aparece | Se o computador vê a câmera, se ela está desativada ou proibida, e quem a está usando agora |
+| O projetor ou o segundo monitor não aparece | Se o computador vê a outra tela, por qual cabo, e se a usa repetindo ou estendendo |
 | Um programa fecha sozinho ou não abre | O que parou de responder agora, o que fechou, travou ou ficou sem memória em 7 dias, versão nova na Central, reinício pendente, disco cheio |
 
 No alto da aba, a pessoa também pode escrever ("o wi-fi cai toda hora"): a busca acha o problema, os guias
@@ -57,6 +58,7 @@ Isto não depende de a TI liberar nada: é o que a pessoa já pode fazer na cont
 |---|---|
 | **Ligar o som**, **Ligar o microfone** | Tira do mudo (o aparelho e os programas silenciados no mixer) e, se o volume está perto de zero, sobe até dar para ouvir. A Central confere de novo |
 | **Escolher a saída**, **Abrir as configurações** | Abre a tela do próprio sistema, no lugar certo (Windows e macOS) |
+| **Repetir a tela**, **Estender a tela** | O mesmo que o Windows+P. *A outra tela mostra só o fundo* é a tela estendida: repetir resolve. A tela da pessoa nunca é desligada (Windows) |
 | **Fechar Excel** | O mesmo que o X da janela: o programa ainda pergunta se é para salvar (Windows) |
 | **Fechar Excel…** | Só para o que parou de responder, e depois de uma pergunta: o que não foi salvo nele se perde (Windows) |
 
@@ -158,6 +160,8 @@ desta versão em diante.
 - **Arquivos:** Windows e Linux. O macOS pergunta à pessoa antes de deixar um programa ver a Mesa, os Documentos e a Lixeira:
   lá a Central não olha, e ensina o Spotlight e os Itens Recentes. O arquivo aberto na rede não é conferido (a resposta
   dependeria do servidor). Com a política que apaga o histórico de documentos abertos, essa parte fica vazia.
+- **A outra tela:** no Linux, a Central diz se o computador a vê e a usa, sem saber se repete ou estende; no macOS, só vê as
+  que já estão em uso. Trocar o modo com um clique, só no Windows.
 - **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler.
 - **Permissão do navegador para o microfone e a câmera** é de cada site, e a Central não a vê: a dica do cadeado aparece
   sempre.
