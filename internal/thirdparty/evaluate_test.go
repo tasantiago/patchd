@@ -238,3 +238,39 @@ func TestSegundaFonte(t *testing.T) {
 		t.Errorf("atrás: %+v", f)
 	}
 }
+
+// No Mac, o Zoom é o arquivo "zoom.us.app", e o macOS o mostra com outro nome; e o nome mostrado pode mudar com o idioma do Mac. A
+// regra reconhece pelo nome do arquivo também. No Windows, o caminho não conta.
+func TestReconhecePeloArquivoNoMac(t *testing.T) {
+	m, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := []Ref{{App: "zoom", OS: "macos", Version: "7.3.0"}, {App: "the-unarchiver", OS: "macos", Version: "4.3.9"}}
+	estado := func(so string, s protocol.Software) string {
+		t.Helper()
+		r := Evaluate(so, []protocol.Software{s}, m, refs)
+		if len(r.Findings) == 0 {
+			return "não reconhecido"
+		}
+		return r.Findings[0].App.ID + " " + r.Findings[0].State
+	}
+	for nome, c := range map[string]struct {
+		so   string
+		sw   protocol.Software
+		quer string
+	}{
+		"o nome mostrado":             {"macos", protocol.Software{Name: "zoom.us", Version: "7.3.0 (93366)", Source: "/Applications/zoom.us.app"}, "zoom em dia"},
+		"outro nome, o mesmo arquivo": {"macos", protocol.Software{Name: "Zoom Workplace", Version: "7.2.5 (90000)", Source: "/Applications/zoom.us.app"}, "zoom DESATUALIZADO"},
+		"traduzido":                   {"macos", protocol.Software{Name: "O Desarquivador", Version: "4.3.9", Source: "/Applications/The Unarchiver.app"}, "the-unarchiver em dia"},
+		"o arquivo renomeado":         {"macos", protocol.Software{Name: "zoom.us", Version: "7.3.0", Source: "/Applications/Reuniões.app"}, "zoom em dia"},
+		"dentro de outro programa":    {"macos", protocol.Software{Name: "Ajudante", Version: "7.0", Source: "/Applications/Outro.app/Contents/zoom.us.app"}, "não reconhecido"},
+		"outro programa":              {"macos", protocol.Software{Name: "Outro", Version: "7.0", Source: "/Applications/Outro.app"}, "não reconhecido"},
+		"sem o caminho":               {"macos", protocol.Software{Name: "Zoom Workplace", Version: "7.0"}, "não reconhecido"},
+		"no Windows não vale":         {"windows", protocol.Software{Name: "Outro", Version: "7.0", Source: "/Applications/7-Zip.app"}, "não reconhecido"},
+	} {
+		if got := estado(c.so, c.sw); got != c.quer {
+			t.Errorf("%s: %q, e devia ser %q", nome, got, c.quer)
+		}
+	}
+}

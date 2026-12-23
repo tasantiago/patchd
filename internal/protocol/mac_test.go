@@ -39,6 +39,26 @@ func TestEstadoDoMacCortado(t *testing.T) {
 	sem.NormalizeTexts()
 }
 
+// O nome do arquivo é o mesmo em qualquer idioma; só o de um programa inteiro.
+func TestMacBundle(t *testing.T) {
+	for caminho, quer := range map[string]string{
+		"/Applications/zoom.us.app":                                    "zoom.us",
+		"/Applications/Utilities/Leitor.app":                           "Leitor",
+		"/Applications/\u200eWhatsApp.app":                             "\u200eWhatsApp",
+		"/Users/ana.souza/Applications/Leitor.app":                     "Leitor",
+		"/Applications/Leitor.app/Contents/Library/Login/Ajudante.app": "",
+		"/Applications/Leitor":                                         "",
+		"":                                                             "",
+		"Leitor.app":                                                   "",
+		SourceMacReceipt:                                               "",
+		`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zoom.app`: "",
+	} {
+		if got := (Software{Name: "Outro nome", Source: caminho}).MacBundle(); got != quer {
+			t.Errorf("%q: %q, e devia ser %q", caminho, got, quer)
+		}
+	}
+}
+
 func TestMacApp(t *testing.T) {
 	for _, p := range []string{"/Applications/Leitor.app", "/Applications/Fabricante 2026/Leitor 2026.app", "/Applications/Utilities/Leitor.app", "/Applications/\u200eWhatsApp.app", "/Applications/a..b.app"} {
 		if !MacApp(p) {

@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"path"
 	"strings"
 	"time"
 	"unicode"
@@ -149,6 +150,17 @@ func clipTexts(list []string, n, size int) []string {
 		list[i] = texto.Clip(oneLine(list[i]), size)
 	}
 	return list
+}
+
+// MacBundle: o nome do arquivo de um programa do Mac ("/Applications/zoom.us.app" → "zoom.us"). O nome que o macOS mostra pode ser
+// outro, e mudar com o idioma do Mac; o do arquivo, não. Vazio quando não é um programa, ou mora dentro de outro.
+func (s Software) MacBundle() string {
+	dir, file := path.Split(s.Source)
+	name, ok := strings.CutSuffix(file, ".app")
+	if !ok || !strings.HasPrefix(dir, "/") || strings.Contains(dir, ".app/") {
+		return ""
+	}
+	return name
 }
 
 // MacApp: path é o caminho de um programa inteiro da pasta Aplicativos, direto nela ou na pasta do fabricante
