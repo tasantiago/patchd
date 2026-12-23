@@ -74,7 +74,8 @@ proteções automáticas da Apple.
   inventário e conferir que o patchd o reconhece na versão do fabricante. Foi assim que apareceram o Zoom, que instalava e não era
   reconhecido, e o Firefox em inglês.
 - **O caminho inteiro, com programas em versão velha:** aprovar no painel, adiar com o Firefox aberto, atualizar sozinho quando ele fecha;
-  e incluir pelo painel um que não vem pronto (o BBEdit) e atualizá-lo.
+  e incluir pelo painel um que não vem pronto (o BBEdit) e atualizá-lo. Com o *fechar com aviso*, o GIMP e o Firefox abertos fecharam,
+  foram para a versão nova e abriram de novo.
 - Conferência dos testes por mutação: troquei trechos do código e conferi que algum teste percebe.
 
 ## O que não foi testado de verdade
@@ -108,5 +109,5 @@ com um texto por salvar: ele tem de ser cancelado. Se algo sair errado, me mande
 - O teste em Apple Silicon do main depende de o GitHub ter um Mac livre. Se aparecer com falha ou cancelado sem nenhum teste ter
   rodado, é isso: repita a execução.
 
-As entregas são as PRs #154 a #172. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
+As entregas são as PRs #154 a #173. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
 [docs/admin-local.md](docs/admin-local.md).
