@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/ui"
 	"github.com/tasantiago/patchd/internal/uptime"
+	"github.com/tasantiago/patchd/internal/vpn"
 )
 
 // "Resolver um problema" (docs/resolver.md): a pessoa diz o que não funciona, o computador confere sozinho o
@@ -67,6 +69,8 @@ type SolveTools struct {
 	Sound     func(ctx context.Context) sound.State
 	Unmute    func(ctx context.Context, side string) error
 	Settings  func(ctx context.Context, side string) error
+	VPNs      func(ctx context.Context) ([]vpn.VPN, error)
+	ReachVPN  func(ctx context.Context, at vpn.Server) uptime.Result
 }
 
 // solveAsk é o que conferir.
@@ -499,7 +503,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 			e.Net = r.Network
 		}
 	})
-	also(is(solve.Password, solve.Certificate, solve.Program, solve.Slow), func() {
+	also(is(solve.Password, solve.Certificate, solve.Program, solve.Slow, solve.VPN), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpMyComputer}); err == nil && r.OK && r.MyComputer != nil {
 			e.Mine = r.MyComputer.Items
 		}
@@ -526,11 +530,74 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	})
 	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
 	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
+	also(is(solve.VPN) && a.Solve.VPNs != nil, func() { a.gatherVPN(ctx, &e, c.Systems) })
 	wg.Wait()
 	if trouble != nil {
 		panic(trouble) // quem chamou diz que não deu
 	}
 	return e
+}
+
+// gatherVPN acha as VPNs do computador e confere o servidor de cada uma. A que está na lista de sistemas da TI, com
+// "VPN" no nome, diz se está fora para todo mundo, e empresta o endereço quando o programa não o mostra.
+func (a *App) gatherVPN(ctx context.Context, e *solve.Evidence, systems []protocol.SelfServiceSystem) {
+	list, err := a.Solve.VPNs(ctx)
+	e.VPNsErr = err
+	seen, probes := map[string]bool{}, make([]*solve.VPNProbe, 0, len(list))
+	var wg sync.WaitGroup
+	for _, v := range list {
+		p := &solve.VPNProbe{VPN: v}
+		i := slices.IndexFunc(v.Servers, func(s vpn.Server) bool { return !seen[s.String()] })
+		switch {
+		case i >= 0:
+			at := v.Servers[i]
+			seen[at.String()] = true
+			if p.Server, p.NameOnly = at.String(), at.Port == 0; !v.Up && a.Solve.ReachVPN != nil {
+				wg.Go(func() { p.Result = a.Solve.ReachVPN(ctx, at) })
+			}
+		case len(v.Servers) > 0 && !v.Up && v.Last == nil:
+			continue // outra conexão, do mesmo servidor
+		}
+		if v.Last != nil {
+			p.Means = a.vpnError(v.Last.Code)
+		}
+		probes = append(probes, p)
+	}
+	wg.Wait()
+	for _, p := range probes {
+		e.VPNs = append(e.VPNs, *p)
+	}
+	for _, s := range systems {
+		if !vpnWord.MatchString(s.Name) {
+			continue
+		}
+		e.Site = &solve.SiteProbe{Name: s.Name, State: s.State, Since: s.Since, Hint: clip(s.Hint, protocol.MaxSystemHint)}
+		if at, err := uptime.Parse(s.Site); err == nil && len(seen) == 0 && a.Solve.Check != nil {
+			r, _ := a.Solve.Check(ctx, at)
+			e.VPNs = append(e.VPNs, solve.VPNProbe{VPN: vpn.VPN{Client: s.Name}, Server: hostOf(at), Result: r})
+			e.VPNsErr = nil
+		}
+		break
+	}
+}
+
+var vpnWord = regexp.MustCompile(`(?i)\bvpn\b`)
+
+func hostOf(at uptime.Address) string {
+	if at.URL != nil {
+		return at.URL.Host
+	}
+	return at.Host
+}
+
+// vpnError explica o erro da última tentativa, nas palavras de quem usa.
+func (a *App) vpnError(code uint32) string {
+	for _, e := range errcode.Lookup(fmt.Sprintf("VPN erro %d", code)) {
+		if e.Known {
+			return strings.TrimSpace(e.Means + " " + cmp.Or(e.You, "Leve o número no chamado."))
+		}
+	}
+	return "Leve o número no chamado."
 }
 
 func (a *App) gatherPrinter(ctx context.Context, e *solve.Evidence) {

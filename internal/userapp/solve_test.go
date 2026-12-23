@@ -22,6 +22,7 @@ import (
 	"github.com/tasantiago/patchd/internal/solve"
 	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/uptime"
+	"github.com/tasantiago/patchd/internal/vpn"
 )
 
 // computador é o computador de mentira: o que o agente e a conta da pessoa leem.
@@ -266,6 +267,69 @@ func TestResolverUmSite(t *testing.T) {
 			t.Errorf("%q: %d %s", v, w.Code, l)
 		}
 		quer(t, v, get(a, w.Header().Get("Location")).Body.String(), erro, "Outro site")
+	}
+}
+
+// A VPN: cada servidor é conferido uma vez, os do programa ligado não são; a lista de sistemas da TI diz se está fora
+// para todos e empresta o endereço quando o programa não o mostra.
+func TestResolverAVPN(t *testing.T) {
+	c, a := novoComputador(t)
+	c.rede.Server = &protocol.DiagServer{Error: "sem resposta"}
+	var mu sync.Mutex
+	var foram []string
+	vpns, erro := []vpn.VPN{}, error(nil)
+	a.Solve.VPNs = func(context.Context) ([]vpn.VPN, error) { return vpns, erro }
+	a.Solve.ReachVPN = func(_ context.Context, at vpn.Server) uptime.Result {
+		mu.Lock()
+		defer mu.Unlock()
+		foram = append(foram, at.String())
+		return uptime.Result{Up: true}
+	}
+	ver := func() string {
+		t.Helper()
+		foram = nil
+		manda(t, a, "resolver", url.Values{"problema": {solve.VPN}})
+		pg := resultado(t, a)
+		slices.Sort(foram)
+		return pg
+	}
+	sede := vpn.Server{Host: "vpn.exemplo.org", Port: 443}
+	vpns = []vpn.VPN{{Client: "Windows", Name: "Sede", Servers: []vpn.Server{{Host: "vpn.exemplo.org"}}, Last: &vpn.Failure{At: a.now().Add(-time.Hour), Code: 691}},
+		{Client: "FortiClient", Name: "Um", Servers: []vpn.Server{sede}}, {Client: "FortiClient", Name: "Dois", Servers: []vpn.Server{sede}}, {Client: "OpenVPN", Name: "Tres", Servers: []vpn.Server{sede, {Host: "b.exemplo.org", Port: 1194}}}}
+	pg := ver()
+	for _, x := range []string{"A VPN não conecta", "parou no erro 691", "não aceitou o usuário ou a senha", "O servidor da VPN responde a este computador (vpn.exemplo.org)", "(b.exemplo.org)"} {
+		if !strings.Contains(pg, x) {
+			t.Errorf("falta %q", x)
+		}
+	}
+	if q := []string{"b.exemplo.org:1194", "vpn.exemplo.org", "vpn.exemplo.org:443"}; !slices.Equal(foram, q) {
+		t.Errorf("conferiu %v", foram)
+	}
+	vpns = []vpn.VPN{{Client: "FortiClient", Name: "Um", Servers: []vpn.Server{sede}, Up: true}}
+	if pg := ver(); !strings.Contains(pg, "A VPN está ligada, mas o servidor da TI não responde por ela") || len(foram) != 0 {
+		t.Errorf("ligada: %v", foram)
+	}
+	// O programa desconhecido, com a VPN na lista de sistemas da TI.
+	vpns, erro = nil, vpn.ErrUnknown
+	c.loja.Systems = []protocol.SelfServiceSystem{{Name: "Processo", Site: "processo.exemplo.org"}, {Name: "VPN do teletrabalho", Site: "https://acesso.exemplo.org/", State: protocol.SystemUp}}
+	var abriu []string
+	c.site = func(at uptime.Address) (uptime.Result, bool) {
+		abriu = append(abriu, at.String())
+		return uptime.Result{Step: uptime.StepConnect, Reason: "não respondeu"}, false
+	}
+	if pg := ver(); !strings.Contains(pg, "O servidor da VPN (acesso.exemplo.org) não respondeu") || strings.Contains(pg, "não dá para conferir a VPN") || !slices.Equal(abriu, []string{"https://acesso.exemplo.org/"}) {
+		t.Errorf("pela lista: %v", abriu)
+	}
+	c.loja.Systems[1].State, c.loja.Systems[1].Site = protocol.SystemDown, ""
+	if pg := ver(); !strings.Contains(pg, "A VPN está fora do ar, para todo mundo") {
+		t.Error("fora do ar")
+	}
+	c.loja.Systems = nil
+	if pg := ver(); !strings.Contains(pg, "não dá para conferir a VPN") {
+		t.Error("sem leitura")
+	}
+	if s := a.vpnError(4242); s != "Leve o número no chamado." {
+		t.Error(s)
 	}
 }
 

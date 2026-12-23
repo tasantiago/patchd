@@ -14,6 +14,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 |---|---|
 | Um site ou sistema não abre | O caminho inteiro: a rede, o nome, a conexão, o certificado do site e a resposta. Compara com a lista de [Sistemas](sistemas.md): *está fora para todo mundo* ou *só não abre daqui* |
 | Estou sem internet, ou ela cai | O cabo ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio |
+| A VPN não conecta | A internet de quem está em casa, o servidor da VPN, se o programa dela está parado, a última tentativa e o que o erro quer dizer. Dentro da instituição, avisa que ela não é necessária |
 | O computador está lento, ou travou | O que parou de responder (Windows), quem usa o processador e a memória, há quantos dias ele não reinicia, reinício pendente, disco cheio. O que é do sistema é dito pelo que é: *o antivírus está conferindo os arquivos* |
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |
 | Uma pasta de rede não abre | Cada pasta mapeada na conta: servidor, permissão, senha trocada, conta bloqueada, letra desligada |
@@ -61,6 +62,23 @@ Isto não depende de a TI liberar nada: é o que a pessoa já pode fazer na cont
 A Central só fecha programa com janela na tela da própria pessoa. O navegador não ganha botão (ela pode estar aberta nele), nem
 o Explorador de Arquivos, que é também a barra de tarefas.
 
+## A VPN não conecta
+
+A Central acha sozinha as VPNs do computador e testa o servidor de cada uma, sem senha e sem conectar:
+
+| De onde | O que ela lê |
+|---|---|
+| VPN do próprio Windows | As conexões da pessoa e as do computador, e a última tentativa: *parou no erro 691: não aceitou o usuário ou a senha* |
+| FortiClient, GlobalProtect, Cisco Secure Client (AnyConnect), OpenVPN | O servidor configurado, se está ligada e se o serviço do programa parou |
+| WireGuard, Check Point, Ivanti, SonicWall, Sophos, F5 | Se está ligada; de alguns, se o serviço parou |
+| Linux (NetworkManager) e macOS | As conexões da tela de redes do sistema |
+
+**Ponha a VPN na lista de [Sistemas](sistemas.md)**, com "VPN" no nome e o endereço que as pessoas usam de casa. Com ela lá, a Central diz *a VPN está fora do ar desde
+09h11, para todo mundo* em vez de mandar a pessoa conferir a senha, e usa esse endereço quando o programa não mostra o dele.
+
+A VPN por UDP (IKEv2, L2TP, WireGuard, a do OpenVPN na configuração comum) não responde a quem não é dela: a Central confere
+só o nome, e diz isso. O chamado leva o programa, a conexão, o servidor e o motivo.
+
 ## O chamado já escrito
 
 Com o [ITSM configurado](itsm.md), o botão abre o sistema de vocês, e o texto está pronto para colar:
@@ -99,6 +117,7 @@ desta versão em diante.
 - **O resumo só sai do computador se a pessoa abrir o chamado.** Com `{resumo}`, ele vai no endereço do ITSM de vocês, e
   fica no registro de acesso dele. O servidor do patchd não o recebe.
 - O problema, a correção e a letra vêm de listas fechadas; o formulário só vale vindo da própria página.
+- Da VPN, só o nome da conexão e o servidor: nenhuma senha, chave ou certificado é lido.
 - Do token, só a presença: nada do cartão é lido, e nenhum PIN é pedido.
 - Do som e da câmera, só o estado (nome do aparelho, volume, mudo, em uso): nada é gravado, e nenhum microfone ou câmera é
   aberto para conferir.
@@ -114,6 +133,9 @@ desta versão em diante.
 - **Conta e senha:** quem responde é o controlador de domínio, dentro da rede ou com a VPN.
 - **Programa travado e fechar:** só no Windows, onde o sistema diz quem parou de responder. No macOS e no Linux, a Central
   mostra o que pesa.
+- **VPN de um programa que não está na lista acima**, ou com o endereço escondido por ele: a Central diz que não a achou, ou
+  que não vê o servidor. Os caminhos seguem a documentação dos fabricantes e foram conferidos com configurações de teste, e
+  não com os programas instalados.
 - **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler.
 - **Permissão do navegador para o microfone e a câmera** é de cada site, e a Central não a vê: a dica do cadeado aparece
   sempre.

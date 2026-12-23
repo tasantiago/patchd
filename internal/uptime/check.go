@@ -111,6 +111,16 @@ func (c *Checker) Check(ctx context.Context, a Address) Result {
 	return r
 }
 
+// Name confere só se o nome existe: o que atende por UDP não responde a estranhos.
+func (c *Checker) Name(ctx context.Context, host string) Result {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	if _, err := net.DefaultResolver.LookupHost(ctx, host); err != nil {
+		return c.fault(err)
+	}
+	return Result{Up: true}
+}
+
 func (c *Checker) port(ctx context.Context, addr string) Result {
 	conn, err := c.dial(ctx, "tcp", addr)
 	if err != nil {

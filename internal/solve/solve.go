@@ -31,6 +31,7 @@ const (
 	Slow        = "lento"
 	Sound       = "som"
 	Webcam      = "camera"
+	VPN         = "vpn"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -45,7 +46,9 @@ var Symptoms = []Symptom{
 	{Site, "Um site ou sistema não abre", "O computador tenta abrir e diz onde parou: aqui, na rede ou no próprio site.", "internet",
 		"site sistema pagina navegador portal intranet abre abrir entrar chrome edge firefox link endereco processo"},
 	{Internet, "Estou sem internet, ou ela cai", "Confere o cabo ou o Wi-Fi e o caminho até a rede.", "internet",
-		"internet rede wifi wi-fi sem-fio cabo conexao caiu cai desconecta sinal vpn"},
+		"internet rede wifi wi-fi sem-fio cabo conexao caiu cai desconecta sinal"},
+	{VPN, "A VPN não conecta", "Confere a sua internet, o servidor da VPN, o programa e a última tentativa.", "acesso",
+		"vpn conecta conectar conexao casa remoto remota teletrabalho home office forticlient fortinet globalprotect anyconnect cisco openvpn wireguard tunel"},
 	{Slow, "O computador está lento, ou travou", "Confere o que está pesando, o que parou de responder e há quanto tempo ele não reinicia.", "lento",
 		"lento lentidao devagar travou trava travando travado congelou congela demora demorado pesado memoria processador esquenta barulho responde"},
 	{Printer, "A impressora não imprime", "Confere a sua impressora padrão, a fila e o servidor de impressão.", "impressora",
@@ -163,9 +166,11 @@ type Evidence struct {
 	ReadersOK bool // o sistema sabe dizer
 	Crashes   []protocol.DiagCrash
 	CrashesOK bool
-	Updates   []string // os programas com versão nova na Central
-	Reboot    bool     // há um reinício pendente
-	Site      *SiteProbe
+	Updates   []string   // os programas com versão nova na Central
+	Reboot    bool       // há um reinício pendente
+	Site      *SiteProbe // o site; na VPN, o que a TI vê dela, se está na lista de sistemas
+	VPNs      []VPNProbe
+	VPNsErr   error
 
 	Load     *protocol.DiagLoad // nil: não deu
 	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
@@ -202,6 +207,8 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.site()
 	case Internet:
 		fine, r.Try = j.internet()
+	case VPN:
+		fine, r.Try = j.vpn()
 	case Printer:
 		fine, r.Try = j.printer()
 	case Folder:
