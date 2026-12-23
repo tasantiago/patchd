@@ -105,3 +105,50 @@ func TestCampanhaProgramaAberto(t *testing.T) {
 		t.Errorf("etapa 1: %v", got)
 	}
 }
+
+// planejadorDoMac: num Mac, a regra não lista processos: quem sabe qual é o programa é o agente.
+type planejadorDoMac struct{ planejadorFalso }
+
+func (p *planejadorDoMac) Job(ctx context.Context, id, app, version string) (*jobs.ThirdPartyParams, string, error) {
+	j, skip, err := p.planejadorFalso.Job(ctx, id, app, version)
+	if j != nil {
+		j.Installer, j.Args, j.ReturnCodes, j.Signer = jobs.InstallerInstallomator, []string{"firefoxpkg_intl"}, nil, ""
+	}
+	return j, skip, err
+}
+
+// O "fechar com aviso" da campanha vale também para o Mac cujo agente sabe fazer; o do agente antigo continua só adiando.
+func TestCampanhaFechaComAvisoNoMac(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	a.e.ThirdParty = &planejadorDoMac{}
+	a.e.CanCloseApps = func(_ context.Context, id string) (bool, error) { return id == "a1", nil }
+	madrugada := &window.Window{Days: window.AllDays, Start: 0, Duration: 23 * time.Hour, Location: time.UTC}
+	id := a.cria(campaign.Campaign{Name: "firefox", Type: jobs.TypeThirdParty, App: "firefox", Version: "145.0", Scope: etapas(0, 1),
+		TTL: 6 * time.Hour, CreatedBy: "t", CloseDelay: 15 * time.Minute, Daily: madrugada})
+	a.passo(id, 0)
+	a.encerra(id, 0, jobs.StateDone)
+	a.passo(id, 30*time.Hour)
+	minutos := map[string]int{}
+	for etapa := range 2 {
+		l, _ := a.st.CampaignJobs(ctx, id, etapa)
+		for _, j := range l {
+			row, _, _ := a.st.JobForMachine(ctx, j.MachineID, j.ID)
+			var job jobs.Job
+			if err := json.Unmarshal([]byte(row.Payload), &job); err != nil {
+				t.Fatal(err)
+			}
+			p, err := jobs.ParseThirdPartyParams(job.Params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			minutos[j.MachineID] = 0
+			if p.Close != nil {
+				minutos[j.MachineID] = p.Close.NoticeMinutes
+			}
+		}
+	}
+	if minutos["a1"] != 15 || minutos["a2"] != 0 || minutos["p1"] != 0 || len(minutos) < 3 {
+		t.Errorf("aviso de cada um: %v", minutos)
+	}
+}

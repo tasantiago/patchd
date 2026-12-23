@@ -398,9 +398,10 @@ func quietSpent(all []JobState, j JobState) bool {
 }
 
 // closeApps põe o "fechar o programa com aviso" no job de terceiros, quando a campanha pede,
-// a regra lista os processos e o agente sabe fazer. Senão, o job vai como sempre (adia).
+// a regra lista os processos (no Mac, quem sabe qual é o programa é o agente) e o agente sabe
+// fazer. Senão, o job vai como sempre (adia).
 func (e *Engine) closeApps(ctx context.Context, c *Campaign, id string, p *jobs.ThirdPartyParams) error {
-	if c.CloseDelay == 0 || len(p.Processes) == 0 || e.CanCloseApps == nil {
+	if c.CloseDelay == 0 || len(p.Processes) == 0 && p.Installer != jobs.InstallerInstallomator || e.CanCloseApps == nil {
 		return nil
 	}
 	ok, err := e.CanCloseApps(ctx, id)

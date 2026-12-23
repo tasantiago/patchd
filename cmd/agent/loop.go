@@ -425,8 +425,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			// E o com close a pedido do usuário (o "Fechar e instalar" da Central).
 			client.Capabilities = append(client.Capabilities, protocol.CapabilityCloseByUser)
 		case "darwin":
-			// No macOS, o job de terceiros é o Installomator; só vem a quem anuncia.
-			client.Capabilities = append(client.Capabilities, protocol.CapabilityInstallomator)
+			// No macOS, o job de terceiros é o Installomator; só vem a quem anuncia. E o com close, da campanha.
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityInstallomator, protocol.CapabilityCloseApps)
 		}
 	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityStandardization)

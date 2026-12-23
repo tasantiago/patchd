@@ -101,7 +101,7 @@ func openNames(out []byte) (names []string) {
 	return names
 }
 
-// Open diz se algum dos programas está aberto, com a mesma pergunta que o Installomator faz.
+// Open diz se algum dos programas continua aberto: o caminho que openApp achou, ou, pelo nome, a mesma pergunta que o Installomator faz.
 func Open(ctx context.Context, names []string, run runner) (bool, error) {
 	if run == nil {
 		run = execRun
@@ -109,6 +109,12 @@ func Open(ctx context.Context, names []string, run runner) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, askLimit)
 	defer cancel()
 	for _, n := range names {
+		if path.IsAbs(n) {
+			if open, err := running(ctx, n, run); open || err != nil {
+				return open, err
+			}
+			continue
+		}
 		_, code, err := run(ctx, pgrepPath, []string{"-x", "--", n}, io.Discard)
 		switch {
 		case err != nil:

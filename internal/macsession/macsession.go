@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -148,6 +150,46 @@ func (m Mac) Inside(ctx context.Context, s Session, app string) ([]App, error) {
 // QuitInside pede que feche a tudo o que roda de dentro do aplicativo app.
 func (m Mac) QuitInside(ctx context.Context, s Session, app string) ([]App, error) {
 	return m.apps(ctx, s, true, app, nil)
+}
+
+// O que CloseInside espera depois do pedido, e de quanto em quanto olha.
+const (
+	closing = time.Minute
+	poll    = 2 * time.Second
+)
+
+// CloseInside pede que feche tudo o que roda de dentro do aplicativo app, nas sessões people, e espera um minuto. Devolve o que
+// recebeu o pedido e continua aberto: quem tem algo por salvar pergunta à pessoa e fica. Um serviço pode reabrir o programa; esse
+// outro não tem nada por salvar, e não conta. sleep: falso se ctx acabou antes.
+func (m Mac) CloseInside(ctx context.Context, people []Session, app string, sleep func(context.Context, time.Duration) bool) ([]App, error) {
+	var asked []App
+	for _, s := range people {
+		l, err := m.QuitInside(ctx, s, app)
+		if err != nil {
+			return nil, err
+		}
+		asked = append(asked, l...)
+	}
+	for waited := time.Duration(0); ; waited += poll {
+		var still []App
+		for _, s := range people {
+			l, err := m.Inside(ctx, s, app)
+			if err != nil {
+				return nil, err
+			}
+			for _, a := range l {
+				if slices.ContainsFunc(asked, func(b App) bool { return a.PID == b.PID }) {
+					still = append(still, a)
+				}
+			}
+		}
+		if len(still) == 0 || waited >= closing {
+			return still, nil
+		}
+		if !sleep(ctx, poll) {
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // lockScript bloqueia a tela como o Bloquear Tela do menu Apple. A função é do próprio macOS e não pede permissão.

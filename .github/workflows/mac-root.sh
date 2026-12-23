@@ -3,7 +3,7 @@
 set -euo pipefail
 [ "${PATCHD_TEST_CORRECOES:-}" = 1 ] || { echo "PATCHD_TEST_CORRECOES não é 1: nada a fazer"; exit 1; }
 tmp=$(mktemp -d)
-for p in macpkg macsession macrestart macremove isolate tempadmin localadmin filevault quickfix; do # o isolate corta a rede por alguns segundos; o quickfix por último: ele bloqueia a tela
+for p in macpkg macsession macrestart macremove macinstall isolate tempadmin localadmin filevault quickfix; do # o isolate corta a rede por alguns segundos; o quickfix por último: ele bloqueia a tela
   go test -c -o "$tmp/$p.test" "./internal/$p"
   (cd "internal/$p" && sudo -n --preserve-env=PATCHD_TEST_CORRECOES "$tmp/$p.test" -test.run 'DeVerdade$' -test.v -test.timeout 10m)
 done
