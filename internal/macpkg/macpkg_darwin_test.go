@@ -14,7 +14,7 @@ func TestPacoteDeVerdade(t *testing.T) {
 	dir := t.TempDir()
 	marca := filepath.Join(dir, "instalado.txt")
 	p := Package{ID: "com.exemplo.teste-patchd-pkg", Version: "1.2.3", Title: "Teste do patchd", Welcome: "Teste.", At: time.Now(),
-		Script: "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\n{ id -u; cat segredo; stat -f '%Lp %u' segredo; ./programa; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null; } > '" + marca + "' 2>&1\n",
+		Script: "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\n{ id -u; cat segredo; stat -f '%Lp %u' segredo; ./programa; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null; } > '" + marca + "' 2>&1\nexit 0\n",
 		Files:  []File{{Name: "segredo", Size: 4, Data: strings.NewReader("tok\n")}, {Name: "programa", Exec: true, Size: 21, Data: strings.NewReader("#!/bin/sh\necho rodou\n")}}}
 	pkg := filepath.Join(dir, "teste.pkg")
 	f, err := os.Create(pkg)
