@@ -23,6 +23,7 @@ import (
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/solve"
 	"github.com/tasantiago/patchd/internal/sound"
@@ -77,6 +78,8 @@ type SolveTools struct {
 	Files     func(ctx context.Context, words string, now time.Time) lostfile.Result
 	ShowFile  func(ctx context.Context, path string) error
 	ShowTrash func(ctx context.Context) error
+	Screens   func(ctx context.Context) (screens.State, error)
+	SetScreen func(ctx context.Context, mode string) error
 }
 
 // solveAsk é o que conferir.
@@ -405,8 +408,18 @@ func actLabel(act string) string {
 		return "Abrir a pasta"
 	case solve.ActTrash:
 		return "Abrir a Lixeira"
+	case solve.ActScreen:
+		return map[string]string{screens.Repeat: "Repetir a tela", screens.Extend: "Estender a tela"}[what]
 	}
 	return ""
+}
+
+// screenWait: quanto a tela leva para se acertar depois de trocar o modo. Nos testes, nada.
+func (a *App) screenWait() time.Duration {
+	if a.fixCheck > 0 {
+		return a.fixCheck
+	}
+	return 2 * time.Second
 }
 
 // can: este computador sabe fazer isto.
@@ -424,6 +437,8 @@ func (a *App) can(act string) bool {
 		return a.Solve.ShowFile != nil
 	case solve.ActTrash:
 		return a.Solve.ShowTrash != nil
+	case solve.ActScreen:
+		return a.Solve.SetScreen != nil
 	}
 	return false
 }
@@ -530,7 +545,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Display), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
@@ -562,6 +577,11 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	})
 	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
 	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
+	also(is(solve.Display) && a.Solve.Screens != nil, func() {
+		if s, err := a.Solve.Screens(ctx); err == nil {
+			e.Screens = &s
+		}
+	})
 	also(is(solve.File) && a.Solve.Files != nil, func() {
 		r := a.Solve.Files(ctx, ask.Typed, a.now())
 		e.Files = &r
@@ -813,6 +833,15 @@ func (a *App) act(ctx context.Context, ask solveAsk, act string) {
 		}
 		a.setFlash(flash{"sucesso", "Abriu em outra janela."})
 		return
+	case solve.ActScreen:
+		if err = a.Solve.SetScreen(ctx, what); err != nil {
+			a.setFlash(flash{"atencao", "Não deu para trocar daqui. Aperte Windows+P e escolha Duplicar, ou Estender."})
+			return
+		}
+		if done = "A outra tela mostra o mesmo que esta."; what == screens.Extend {
+			done = "A outra tela agora é uma continuação desta."
+		}
+		time.Sleep(a.screenWait()) // as telas piscam antes de o Windows dizer como ficaram
 	case solve.ActClose:
 		done, err = name+" foi fechado.", a.Solve.Close(ctx, what)
 	case solve.ActKill:

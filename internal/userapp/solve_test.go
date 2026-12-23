@@ -19,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/solve"
 	"github.com/tasantiago/patchd/internal/sound"
@@ -268,6 +269,57 @@ func TestResolverUmSite(t *testing.T) {
 			t.Errorf("%q: %d %s", v, w.Code, l)
 		}
 		quer(t, v, get(a, w.Header().Get("Location")).Body.String(), erro, "Outro site")
+	}
+}
+
+// O projetor que o computador vê e não usa: um clique repete a tela, e a Central confere de novo.
+func TestResolverAOutraTela(t *testing.T) {
+	_, a := novoComputador(t)
+	proj := screens.Screen{Name: "EPSON PJ", Plug: "HDMI"}
+	agora := screens.State{CanSet: true, Screens: []screens.Screen{{Own: true, Active: true}, proj}}
+	pos, erro := []string{}, error(nil)
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return agora, nil }
+	a.Solve.SetScreen = func(_ context.Context, m string) error {
+		if pos = append(pos, m); erro == nil {
+			proj.Active = true
+			agora.Mode, agora.Screens = m, []screens.Screen{{Own: true, Active: true}, proj}
+		}
+		return erro
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
+	pg := resultado(t, a)
+	for _, x := range []string{"O computador vê a outra tela (EPSON PJ, pelo HDMI), mas não a está usando", ">Repetir a tela<", ">Estender a tela<", "Windows+P"} {
+		if x == "Windows+P" && runtime.GOOS != "windows" {
+			continue
+		}
+		if !strings.Contains(pg, x) {
+			t.Errorf("falta %q", x)
+		}
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:apagar"}}) // não saiu da conferência
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:repetir"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A outra tela mostra o mesmo que esta. Conferi de novo:") || !strings.Contains(pg, "As duas telas mostram a mesma imagem") || strings.Contains(pg, ">Repetir a tela<") {
+		t.Error("repetida")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:estender"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A outra tela agora é uma continuação desta.") || !strings.Contains(pg, "está ligada, como continuação desta") {
+		t.Error("estendida")
+	}
+	erro = errors.New("o Windows não deixou")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:repetir"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para trocar daqui.") {
+		t.Error("recusada")
+	}
+	if !slices.Equal(pos, []string{"repetir", "estender", "repetir"}) {
+		t.Errorf("%v", pos)
+	}
+	if l := actLabel("tela:apagar"); l != "" {
+		t.Error(l)
+	}
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return screens.State{}, screens.ErrUnknown }
+	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para ver as telas deste computador") {
+		t.Error("sem leitura")
 	}
 }
 
