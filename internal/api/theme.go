@@ -203,6 +203,7 @@ span.nivel-critico{color:var(--st-erro)}span.nivel-ok{color:#0a7d0a}
 @media (max-width:700px){.rec{grid-template-columns:1fr;gap:.4rem}.rec-tag{justify-self:start}}
 /* Formulário empilhado (Scripts): rótulo em cima, campo na largura do bloco, dica embaixo. */
 form.formulario{display:flex;flex-direction:column;gap:1rem}
+form.separado{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--borda)}
 form.formulario .campo{display:flex;flex-direction:column;gap:.3rem;max-width:46rem}
 form.formulario .campo>label{font-weight:600;font-size:.88rem}
 form.formulario .campo input:not([type=checkbox]):not([type=radio]),form.formulario .campo select{width:100%}

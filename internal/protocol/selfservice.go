@@ -149,6 +149,9 @@ type SelfServiceCatalog struct {
 	Printers int `json:"printers,omitempty"`
 	// Guides: quantos guias "Como fazer" há (a aba só aparece com algum). Servidores anteriores não mandam.
 	Guides int `json:"guides,omitempty"`
+	// Systems: os sistemas da instituição que a TI mostra, os fora do ar na frente (systems.go). Servidores
+	// anteriores não mandam.
+	Systems []SelfServiceSystem `json:"systems,omitempty"`
 }
 
 // SelfServicePrevious é o computador anterior da pessoa. Apps: os programas que ele tinha, este não

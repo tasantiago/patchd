@@ -415,3 +415,23 @@ O modelo de ameaças (docs/seguranca.md) é de antes do terminal, da Tela remota
 | O7 | Varredura dinâmica com servidor e agente de verdade; modelo de ameaças atualizado | **feito** (2 corrigidas: senha fácil da conta local e erro 500 com número grande; ZAP e varredura própria sem outro achado) |
 | O8 | Caça a bugs e testes que faltam, conferindo com o ASVS 5.0, o CIS e o MITRE ATT&CK | **feito** (5 corrigidas: Central no Linux, comandos de instalação, CA do agente, comando que prendia o agente, prazo gravado antes do disco) |
 | O9 | `RELATORIO-2026-12-23.md` | **feito** |
+
+## Fase 15: evoluir o suporte a quem usa o computador (noite de 23/12/2026)
+
+Pedido: *"busque evoluir no que e implementar o que você achar de útil para suporte a usuário"*. As mesmas regras das fases 13 e 14: uma tarefa por vez, testada, no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy, de `.env` nem de arquivo apagado. O relatório fica em `RELATORIO-2026-12-23-suporte.md` (o de mesmo dia sem o sufixo é o da segurança).
+
+**O que orienta a escolha.** A instituição atende pelo ITSM, e a fila de pedidos do patchd fica desligada. O levantamento mostrou que, com ela, somem também coisas que não têm nada a ver com fila: "Tente resolver agora", por exemplo, só aparece com os pedidos ligados. Então: (1) a pessoa resolve sozinha o que é comum, **sem fila nenhuma**; (2) o que não se resolve chega ao ITSM já explicado; (3) quem atende acha em segundos quem ligou e o que está errado. Nada aqui cria uma segunda fila.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| U1 | Os sistemas estão no ar? A TI cadastra os sistemas da casa; o servidor confere a cada minuto, e a Central diz "o sistema X está fora do ar desde 10h12, a TI já sabe" antes de o telefone tocar; painel, canal, robô, histórico e certificado que vai vencer (docs/sistemas.md) | **feito** |
+| U2 | Resolver um problema: na Central, a pessoa escolhe o que está acontecendo, o computador confere ali mesmo e diz o que fazer; as correções liberadas deixam de depender da fila | a fazer |
+| U3 | Chamado já escrito: o que foi conferido e tentado vai no endereço do ITSM e no texto para colar | a fazer |
+| U4 | Quem está ligando? A página da pessoa: onde ela está agora, os computadores dela, a conta, o que mudou; no painel e no robô | a fazer |
+| U5 | O que quer dizer este erro? O código que aparece na tela, em português, com o que fazer; no painel, no robô e na Central | a fazer |
+| U6 | Está lento, ou travou: na Central, o que pesa agora, o programa que não responde e como fechar | a fazer |
+| U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião | a fazer |
+| U8 | O que mudou no meu computador: a pessoa vê o que a TI instalou, reiniciou e acessou | a fazer |
+| U9 | Visita ao prédio: o que precisa de mão naquele lugar, numa lista só | a fazer |
+| U10 | Caça a bugs e testes que faltam | a fazer |
+| U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |

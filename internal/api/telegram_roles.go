@@ -57,6 +57,7 @@ const tgHelpSupport telegram.HTML = `🤖 <b>Robô do patchd</b>
 /diagnostico <i>nome</i> — o que está errado na máquina e o que fazer (só leitura)
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que está fora do lugar num deles
 /resumo — o parque agora, numa mensagem
+/sistemas — os sistemas da instituição estão no ar?
 
 <b>Conta</b>
 /cancelar — desiste do que está em andamento

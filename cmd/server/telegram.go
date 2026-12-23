@@ -171,10 +171,12 @@ func (l *liveTelegram) quiet(now time.Time) bool {
 
 // channel: o canal dos avisos para o alertLoop (nil sem token ou sem canal). Os pedidos do
 // autoatendimento saem pelo robô, com o botão de aprovar (internal/api, tgChannelAlerts): o
-// aviso comum deles não vai, para não chegar duas vezes. O mesmo com os pedidos de ajuda.
+// aviso comum deles não vai, para não chegar duas vezes. O mesmo com os pedidos de ajuda e os sistemas.
 func (l *liveTelegram) channel() (alerts.Sender, string, []string, error) {
 	c, chat, kinds, err := l.current()
-	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return k == alerts.KindRequests || k == alerts.KindHelp })
+	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k string) bool {
+		return k == alerts.KindRequests || k == alerts.KindHelp || k == alerts.KindSystems
+	})
 	if err != nil || c == nil || chat == "" {
 		return nil, "", kinds, err
 	}

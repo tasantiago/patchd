@@ -65,8 +65,9 @@ func (a *api) placeOfMachine(ctx context.Context, id string) (machineLoc, error)
 	return c.places[id], nil
 }
 
-// machineNotices: os avisos que valem agora para a máquina, os de problema antes.
-func (a *api) machineNotices(ctx context.Context, id string) ([]protocol.SelfServiceNotice, error) {
+// machineNotices: os avisos que valem agora para a máquina, os de problema antes. Os sistemas fora do ar
+// entram junto (systems.go); balloon: só os que saem no balão perto do relógio.
+func (a *api) machineNotices(ctx context.Context, id string, balloon bool) ([]protocol.SelfServiceNotice, error) {
 	list, err := a.store.ActiveUserNotices(ctx, a.now())
 	if err != nil {
 		return nil, err
@@ -84,6 +85,11 @@ func (a *api) machineNotices(ctx context.Context, id string) ([]protocol.SelfSer
 		}
 		out = append(out, protocol.SelfServiceNotice{ID: n.ID, Text: n.Text, Level: n.Level, At: n.CreatedAt, Until: n.Until})
 	}
+	down, err := a.systemNotices(ctx, balloon)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, down...)
 	rank := map[string]int{protocol.NoticeWarn: 0, protocol.NoticeInfo: 1}
 	slices.SortStableFunc(out, func(x, y protocol.SelfServiceNotice) int { return cmp.Compare(rank[x.Level], rank[y.Level]) })
 	return out[:min(len(out), protocol.MaxNotices)], nil
@@ -100,7 +106,7 @@ func (a *api) selfServiceNotices(w http.ResponseWriter, r *http.Request, id stri
 		writeError(w, http.StatusBadRequest, "invalid_user", err.Error())
 		return
 	}
-	l, err := a.machineNotices(r.Context(), id)
+	l, err := a.machineNotices(r.Context(), id, true)
 	if err != nil {
 		a.internalError(w, r, "ler os avisos da TI", err)
 		return

@@ -248,6 +248,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"ajuda.foto", "Foto da tela num pedido de ajuda: mandada ou aberta"},
 	{"ajuda.corrigir", "Correção pedida por quem usa o computador, pela Central"},
 	{"ajuda.resposta_pronta", "Resposta pronta do atendimento"},
+	{"sistema.cadastro", "Sistema da instituição conferido: incluído, alterado ou apagado"},
 	{"aviso.publicar", "Aviso da TI publicado"},
 	{"aviso.encerrar", "Aviso da TI encerrado"},
 	{"ajuda.responder", "Resposta de quem pediu ajuda"},

@@ -236,6 +236,12 @@ type Store interface {
 	ActiveUserNotices(ctx context.Context, now time.Time) ([]store.UserNotice, error)
 	UserNotices(ctx context.Context, limit int) ([]store.UserNotice, error)
 	EndUserNotice(ctx context.Context, id int64, by string, at time.Time) (bool, error)
+	// Os sistemas da instituição que o servidor confere (systems.go).
+	Systems(ctx context.Context) ([]store.System, error)
+	SaveSystem(ctx context.Context, s store.System) (int64, error)
+	DeleteSystem(ctx context.Context, id int64) (bool, error)
+	SaveSystemChecks(ctx context.Context, list []store.SystemCheck) error
+	SystemOutages(ctx context.Context, since time.Time, limit int) ([]store.SystemOutage, error)
 	HelpEventsOf(ctx context.Context, kinds []string, since time.Time, limit int) ([]helpdesk.Event, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
@@ -479,6 +485,7 @@ type api struct {
 	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
 	places      placeCache                           // o prédio de cada máquina (notices.go)
 	tower       tower                                // a queda em massa (outages.go)
+	systems     systemsWatch                         // os sistemas da instituição estão no ar? (systems.go)
 	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
 	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
 	repeats     repeats                              // o clique duplo nos formulários do painel (repeat.go)
@@ -521,6 +528,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
 		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
+		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -643,6 +651,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/avisos", a.panelPage(a.noticesPage)) // docs/avisos.md
 	mux.Handle("POST /painel/avisos/publicar", a.sameOrigin(a.adminAction(a.noticePublishAction)))
 	mux.Handle("POST /painel/avisos/{id}/encerrar", a.sameOrigin(a.adminAction(a.noticeEndAction)))
+	mux.Handle("GET /painel/sistemas", a.panelPage(a.systemsPage)) // docs/sistemas.md
+	mux.Handle("POST /painel/sistemas/gravar", a.sameOrigin(a.adminAction(a.systemSaveAction)))
+	mux.Handle("POST /painel/sistemas/{id}/apagar", a.sameOrigin(a.adminAction(a.systemDeleteAction)))
 	mux.Handle("GET /painel/atendimento/{id}", a.panelPage(a.helpTicketPage))
 	mux.Handle("GET /painel/atendimento/{id}/foto/{foto}", a.supportAction(a.helpPhotoFile))
 	mux.Handle("POST /painel/atendimento/{id}/passar", a.sameOrigin(a.supportAction(a.handoverAction)))

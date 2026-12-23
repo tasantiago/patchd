@@ -187,6 +187,8 @@ func tgKindLabel(kind string) string {
 		return "programas não autorizados"
 	case "ajuda":
 		return "pedidos de ajuda (com o botão)"
+	case "sistemas":
+		return "sistemas fora do ar"
 	}
 	return kind
 }

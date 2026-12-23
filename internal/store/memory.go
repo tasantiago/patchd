@@ -30,6 +30,7 @@ type Memory struct {
 	notes             []MachineNote              // anotações das máquinas (notes.go)
 	noteSeq           int64
 	userNotices       []UserNotice
+	systems           memSystems // os sistemas conferidos (systems.go)
 	missing           memMissing
 	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1

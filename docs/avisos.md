@@ -22,6 +22,8 @@ No Telegram, `/avisos` mostra os que estão valendo, encerra e publica, por 4 ho
 um prédio. `/avisos anexo` já mostra só os prédios com "anexo" no nome. Publicar e encerrar pedem o
 código do autenticador.
 
+Quando o que caiu é um sistema cadastrado em [Sistemas](sistemas.md), o aviso sai sozinho, e some quando ele volta.
+
 ## Onde a pessoa vê
 
 - No topo de todas as abas da Central, até vencer.

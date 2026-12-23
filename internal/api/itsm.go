@@ -188,6 +188,11 @@ func (a *api) ticketSummary(ctx context.Context, id string) (text string, diag b
 		}
 	}
 	line("Número de série", e.Serial)
+	if down, err := a.systemsDown(ctx); err != nil { // o resumo do computador vale sem isto
+		a.logger.Warn("resumo para o chamado: não deu para ler os sistemas", "error", err)
+	} else if len(down) > 0 {
+		line("Sistemas fora do ar agora", systemNames(down))
+	}
 	list, err := a.store.Diagnostics(ctx, id)
 	if err != nil {
 		return "", false, err

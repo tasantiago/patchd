@@ -51,8 +51,11 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 	if cat.Desk, err = a.serviceDesk(r.Context(), id, u.Account); err != nil {
 		a.logger.Warn("sistema de chamados: não deu para montar", "machine_id", id, "error", err)
 	}
-	if cat.Notices, err = a.machineNotices(r.Context(), id); err != nil {
+	if cat.Notices, err = a.machineNotices(r.Context(), id, false); err != nil {
 		a.logger.Warn("avisos da TI: não deu para ler", "machine_id", id, "error", err)
+	}
+	if cat.Systems, err = a.centralSystems(r.Context()); err != nil {
+		a.logger.Warn("sistemas da instituição: não deu para ler", "machine_id", id, "error", err)
 	}
 	cat.MyComputer = a.myComputerMode()
 	cat.Dark = a.darkOn()

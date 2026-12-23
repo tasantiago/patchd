@@ -100,6 +100,12 @@ func (a *api) weekReport(ctx context.Context, from, to time.Time) (telegram.HTML
 	}
 	section("Atendimento", n(len(asked), "pedido de ajuda", "pedidos de ajuda"), n(solved, "resolvido", "resolvidos"), wait, most, n(s.HelpWaiting, "ainda sem ninguém", "ainda sem ninguém"))
 
+	fell, err := a.store.SystemOutages(ctx, from, 2000)
+	if err != nil {
+		return "", err
+	}
+	section("Sistemas", systemWeek(fell, from, to)...)
+
 	pe, err := a.store.PostureEvents(ctx, store.PostureEventFilter{Since: from, Limit: 10000})
 	if err != nil {
 		return "", err
