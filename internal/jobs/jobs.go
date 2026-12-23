@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,14 +40,15 @@ const (
 	TypeRescan = "rescan" // coleta o inventário e faz a busca de atualizações agora
 )
 
+var types = []string{TypeRescan, TypeUpdate, TypeReboot, TypeServerURL, TypeThirdParty, TypeWinUpdate, TypeBIOSPassword, TypeScript, TypeBIOSSettings,
+	TypeWakeOnLAN, TypeQuery, TypeCleanup, TypeShutdown, TypeCommand, TypeUninstall, TypeScreen, TypeNeighbors, TypeTerminalAsk, TypeDiagnose, TypeQuickFix,
+	TypeMessage, TypeIsolate, TypeLocalAdmin, TypeTempAdmin, TypeMacUpdate, TypeFileVault}
+
+// Types devolve todos os tipos.
+func Types() []string { return slices.Clone(types) }
+
 // KnownType diz se o tipo existe.
-func KnownType(t string) bool {
-	return t == TypeRescan || t == TypeUpdate || t == TypeReboot || t == TypeServerURL || t == TypeThirdParty || t == TypeWinUpdate ||
-		t == TypeBIOSPassword || t == TypeScript || t == TypeBIOSSettings || t == TypeWakeOnLAN || t == TypeQuery ||
-		t == TypeCleanup || t == TypeShutdown || t == TypeCommand || t == TypeUninstall || t == TypeScreen || t == TypeNeighbors ||
-		t == TypeTerminalAsk || t == TypeDiagnose || t == TypeQuickFix || t == TypeMessage ||
-		t == TypeIsolate || t == TypeLocalAdmin || t == TypeTempAdmin || t == TypeMacUpdate || t == TypeFileVault
-}
+func KnownType(t string) bool { return slices.Contains(types, t) }
 
 // Estados (RF-25). Vida de um job: pendente → entregue → concluido | falhou | rejeitado |
 // adiado; pendente ou entregue → cancelado (pelo operador) | expirado (passou de NotAfter);

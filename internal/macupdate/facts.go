@@ -3,10 +3,14 @@ package macupdate
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -22,6 +26,9 @@ const (
 	routePath   = "/sbin/route"
 	plutilPath  = "/usr/bin/plutil"
 	updatePlist = "/Library/Preferences/com.apple.SoftwareUpdate.plist"
+
+	profilesPath = "/usr/bin/profiles"
+	tccPath      = "/Library/Application Support/com.apple.TCC/TCC.db"
 )
 
 const (
@@ -187,12 +194,78 @@ func parseAuto(text string) protocol.MacAuto {
 	return a
 }
 
+var (
+	enrolled  = regexp.MustCompile(`(?m)^MDM enrollment: (Yes|No)`)
+	mdmServer = regexp.MustCompile(`(?m)^MDM server: *(\S+)`)
+)
+
+// parseEnrollment lê o "profiles status -type enrollment".
+func parseEnrollment(text string) *string {
+	m := enrolled.FindStringSubmatch(text)
+	if m == nil {
+		return nil
+	}
+	if m[1] == "No" {
+		return new("")
+	}
+	host := "servidor não informado"
+	if s := mdmServer.FindStringSubmatch(text); s != nil {
+		host = s[1]
+		if u, err := url.Parse(s[1]); err == nil && u.Host != "" {
+			host = u.Host
+		}
+	}
+	return &host
+}
+
+// mdmEvery: o registro num MDM só muda quando alguém mexe nele.
+const mdmEvery = time.Hour
+
+// mdm: o servidor de MDM em que este Mac está registrado; "" nenhum. nil: não deu para ler.
+func (k *Keeper) mdm(ctx context.Context) *string {
+	k.mu.Lock()
+	known, fresh := k.enrolled, k.Now().Sub(k.enrolledAt) < mdmEvery
+	k.mu.Unlock()
+	if fresh {
+		return known
+	}
+	out, err := k.Run.Run(ctx, profilesPath, "status", "-type", "enrollment")
+	if err != nil {
+		return nil
+	}
+	v := parseEnrollment(string(out))
+	k.mu.Lock()
+	k.enrolled, k.enrolledAt = v, k.Now()
+	k.mu.Unlock()
+	return v
+}
+
+// openTCC: o macOS só deixa abrir este arquivo quem tem o Acesso Total ao Disco, mesmo sendo root. Nada é lido.
+func openTCC() error {
+	f, err := os.Open(tccPath)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// fullDisk: o agente tem o Acesso Total ao Disco. nil: não deu para saber.
+func (k *Keeper) fullDisk() *bool {
+	switch err := k.OpenTCC(); {
+	case err == nil:
+		return new(true)
+	case errors.Is(err, fs.ErrPermission):
+		return new(false)
+	}
+	return nil
+}
+
 // State monta o que vai no estado de cada check-in.
 func (k *Keeper) State(ctx context.Context) *protocol.MacState {
 	if k == nil {
 		return nil
 	}
-	s := &protocol.MacState{AppleSilicon: k.appleSilicon(ctx), Auto: k.Auto(ctx), Update: k.Report()}
+	s := &protocol.MacState{AppleSilicon: k.appleSilicon(ctx), Auto: k.Auto(ctx), Update: k.Report(), MDM: k.mdm(ctx), FullDisk: k.fullDisk()}
 	if owners, ok := k.Owners(ctx); ok {
 		s.Owners = owners
 	}

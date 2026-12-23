@@ -291,7 +291,7 @@ func TestDiscoDosMacs(t *testing.T) {
 			t.Errorf("%s: falta o resumo, o CSV ou o nome do filtro", filtro)
 		}
 		csv := pagina(h, "GET", "/painel/macs.csv?disco="+filtro, sessaoTeste, nil).Body.String()
-		if strings.Count(strings.ReplaceAll(csv, "\r", "")+"\n", ";"+disco+"\n") != len(so) || strings.Count(csv, "mac-") != 2*len(so) {
+		if strings.Count(csv, ";"+disco+";agente atual, ") != len(so) || strings.Count(csv, "mac-") != 2*len(so) {
 			t.Errorf("%s: o CSV:\n%s", filtro, csv)
 		}
 	}

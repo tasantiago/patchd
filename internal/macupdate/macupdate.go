@@ -90,6 +90,11 @@ type order struct {
 	Password string `json:"password,omitempty"`
 }
 
+// encode: como ela fica no arquivo.
+func (o *order) encode() ([]byte, error) {
+	return json.Marshal(o) // #nosec G117 -- a senha está fechada para a caixa deste Mac
+}
+
 // system: a atualização que reinicia (a do macOS), se houver.
 func (o *order) system() *item {
 	for i := range o.Items {
@@ -115,6 +120,8 @@ type Keeper struct {
 	Open     func(sealed []byte) ([]byte, error)
 	BoxKeyID string
 	Valid    func(ctx context.Context, account, pw string) error
+	// OpenTCC abre o arquivo que só abre com o Acesso Total ao Disco.
+	OpenTCC func() error
 	// Users: quem está com a sessão aberta. Boot: a última inicialização. Free: bytes livres no disco do
 	// sistema.
 	Users func(ctx context.Context) ([]protocol.LoggedUser, error)
@@ -133,12 +140,15 @@ type Keeper struct {
 	percent   int
 	silicon   *bool
 	versionAt time.Time
+
+	enrolled   *string // o que o mdm leu da última vez
+	enrolledAt time.Time
 }
 
 // New monta o Keeper com a encomenda guardada em dir.
 func New(dir string) *Keeper {
 	k := &Keeper{dir: dir, kick: make(chan struct{}, 1), Now: time.Now, Log: func(string, ...any) {},
-		Run: platform.ExecRunner{Timeout: ListTimeout}, Tool: softwareUpdate}
+		Run: platform.ExecRunner{Timeout: ListTimeout}, Tool: softwareUpdate, OpenTCC: openTCC}
 	raw, err := os.ReadFile(k.path()) // #nosec G304 -- a pasta de dados do próprio agente
 	if err == nil {
 		var o order
@@ -159,7 +169,7 @@ func (k *Keeper) save() error {
 		}
 		return nil
 	}
-	raw, err := json.Marshal(k.order)
+	raw, err := k.order.encode()
 	if err != nil {
 		return err
 	}
@@ -291,14 +301,14 @@ func (k *Keeper) set(jobID int64, change func(o *order)) bool {
 	if k.order == nil || k.order.JobID != jobID {
 		return false
 	}
-	before, _ := json.Marshal(k.order)
+	before, _ := k.order.encode()
 	phase, blockers := k.order.Phase, slices.Clone(k.order.Blockers)
 	change(k.order)
 	moved := k.order.Phase != phase
 	if moved {
 		k.order.Since = k.Now().UTC()
 	}
-	after, _ := json.Marshal(k.order)
+	after, _ := k.order.encode()
 	if string(before) != string(after) { // o passo que não muda nada não gasta o disco
 		if err := k.save(); err != nil {
 			k.Log("atualização do macOS: guardar o andamento", "error", err)

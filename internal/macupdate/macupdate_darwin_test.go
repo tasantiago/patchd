@@ -34,6 +34,9 @@ func TestEstadoDoMacDeVerdade(t *testing.T) {
 	if has := strings.Contains(string(out), "is ENABLED"); has != slices.Contains(s.Owners, me.Username) {
 		t.Errorf("%s: o sysadminctl diz %v, e a lista é %v", me.Username, has, s.Owners)
 	}
+	if s.MDM == nil || *s.MDM != "" {
+		t.Errorf("o executor do CI não está em MDM nenhum: %v", s.MDM)
+	}
 	if v, err := k.osVersion(ctx); err != nil || !strings.Contains(v, ".") {
 		t.Errorf("versão do macOS: %q %v", v, err)
 	}

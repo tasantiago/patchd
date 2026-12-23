@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,32 @@ func apiDoJulgamento(t *testing.T, scanAt time.Time, rep *protocol.PatchScanRepo
 
 func ok(detail string) protocol.JobResult {
 	return protocol.JobResult{Status: protocol.JobResultOK, Detail: detail}
+}
+
+// Todo tipo de job tem quem o julgue: sem isto, o que deu certo na máquina aparece no painel como falha. Só quatro dependem de uma
+// busca nova, porque é nela que o efeito deles aparece.
+func TestTodoTipoDeJobTemJulgamento(t *testing.T) {
+	entregue := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	busca := &protocol.PatchScanReport{SchemaVersion: 1, ScannedAt: entregue.Add(time.Minute), Scans: []protocol.ScanResult{{Source: "apt", Missing: []protocol.MissingUpdate{}}}}
+	esperam := []string{jobs.TypeRescan, jobs.TypeUpdate, jobs.TypeReboot, jobs.TypeWinUpdate}
+	feito := []string{jobs.TypeScript, jobs.TypeMessage, jobs.TypeScreen, jobs.TypeNeighbors, jobs.TypeQuickFix, jobs.TypeCleanup, jobs.TypeShutdown, jobs.TypeCommand,
+		jobs.TypeIsolate, jobs.TypeLocalAdmin, jobs.TypeTempAdmin, jobs.TypeMacUpdate, jobs.TypeFileVault}
+	for _, tipo := range jobs.Types() {
+		job := jobComParametros(t, tipo, nil, entregue)
+		julga := func(rep *protocol.PatchScanReport) (string, string) {
+			return apiDoJulgamento(t, entregue.Add(time.Minute), rep).judge(httptest.NewRequest("POST", "/", nil), job, ok("feito"))
+		}
+		estado, detalhe := julga(nil)
+		if strings.Contains(detalhe, "nenhuma busca nova") != slices.Contains(esperam, tipo) {
+			t.Errorf("%s, sem busca nova: %s: %s", tipo, estado, detalhe)
+		}
+		if slices.Contains(feito, tipo) && (estado != jobs.StateDone || detalhe != "feito") {
+			t.Errorf("%s deu certo, e o painel diz %s: %s", tipo, estado, detalhe)
+		}
+		if _, detalhe := julga(busca); strings.Contains(detalhe, "sem conferência") {
+			t.Errorf("%s: %s", tipo, detalhe)
+		}
+	}
 }
 
 func TestJulgamentoDoUpdate(t *testing.T) {
