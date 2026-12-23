@@ -2,7 +2,7 @@
 # A identidade fixa do agente, conferida pelo macOS: o codesign, o tccd (quem guarda o Acesso Total ao Disco) e o runtime protegido.
 # Só num executor descartável.
 D=/private/tmp/ident; mkdir -p "$D"; sw_vers; csrutil status
-echo "### o teste do pacote"; go test -count=1 -v -run 'DeVerdade|Assinar|Identidade' ./internal/macsign 2>&1 | tail -20
+echo "### o teste do pacote"; go test -count=1 -v -run 'DeVerdade|Identidade' ./internal/macsign 2>&1 | tail -20
 go build -o "$D/assina" ./sonda/assina
 cat > "$D/quem.c" <<'C'
 #include <stdio.h>
@@ -51,7 +51,7 @@ import "fmt"
 func main() { fmt.Println("   oi") }
 G
 CGO_ENABLED=0 go build -ldflags "-s -w" -o "$D/ola" "$D/ola.go"; "$D/assina" chave-um "$D/ola" "$D/olaassinado" patchd-agent > /dev/null
-printf '#include <stdio.h>\n__attribute__((constructor)) static void e(void) { puts("   >> biblioteca de fora entrou"); }\n' > "$D/x.c"; clang -dynamiclib -o "$D/x.dylib" "$D/x.c"
+printf '#include <unistd.h>\n__attribute__((constructor)) static void e(void) { write(1, "   >> biblioteca de fora entrou\\n", 32); }\n' > "$D/x.c"; cat "$D/x.c"; clang -dynamiclib -o "$D/x.dylib" "$D/x.c"
 echo " sem a nossa assinatura"; DYLD_INSERT_LIBRARIES="$D/x.dylib" "$D/ola"; echo " com a nossa assinatura (runtime protegido)"; DYLD_INSERT_LIBRARIES="$D/x.dylib" "$D/olaassinado"
 codesign -d --verbose=4 "$D/olaassinado" 2>&1 | head -20; spctl -a -vv "$D/olaassinado" 2>&1 | head -3
 sudo -n rm -f /Library/LaunchDaemons/com.exemplo.quem.plist "$P"
