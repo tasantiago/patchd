@@ -67,8 +67,23 @@ resolver.
 3. Deixe a chave do `patchd-agent` ligada. O painel mostra no próximo contato.
 
 Sem ela, a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas devem continuar
-funcionando: nada disso lê os arquivos das pessoas. Depois de atualizar o agente, o macOS pode esquecer a permissão, porque o programa mudou. Se
-acontecer, o quadro volta a mostrar que ela falta.
+funcionando: nada disso lê os arquivos das pessoas.
+
+**Pense antes de dar.** A permissão vale para tudo o que o agente roda. Com ela, um comando do Terminal remoto ou um pacote de scripts
+da TI também alcança as pastas que o macOS protege: Mail, Mensagens, Documentos. Se a instituição não quer isso, não a conceda: a
+remoção de um programa pode falhar, e o resto segue.
+
+**A permissão continua depois de o agente se atualizar.** O macOS a guarda pela assinatura do programa, e o `patchd-release sign`
+assina o agente do Mac sempre com a mesma identidade. Ela sai da chave de release: não há conta de desenvolvedor na Apple, nem
+outra chave para guardar. Para conferir num Mac, a linha tem de ser a que o `sign` escreveu ao publicar:
+
+```bash
+codesign -d -r- /usr/local/sbin/patchd-agent
+# designated => identifier "patchd-agent" and certificate leaf = H"…"
+```
+
+Só é preciso dar a permissão de novo em dois casos: ao sair de um agente anterior a esta assinatura, e ao
+[trocar a chave de release](operacao.md#troca-das-chaves-de-jobs-e-de-release-aula-207).
 
 ### Bloqueio de Ativação
 
@@ -288,6 +303,8 @@ Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026)
 - **Intel:** nem o download nem a instalação pedem senha. O preparo é longo: o `--download` passou de 20 minutos, a maior
   parte parado em 80%, e não é defeito. O próprio macOS calculou perto de 10 GB livres para uma versão de 1,3 GB.
   **Falta conferir** a instalação até o fim, com o reinício: a sonda parou antes para não perder a máquina.
+- O Acesso Total ao Disco dado a uma versão do agente vale para a seguinte, e não vale para um programa com o mesmo nome assinado
+  por outra chave. Com a assinatura que o compilador do Go põe, ele se perdia na primeira atualização.
 - A janela **Atualização de Software** abre dizendo "O Mac está atualizado" mesmo com uma versão nova disponível: é preciso
   clicar em *Buscar Atualizações*. Os nomes dos botões vieram dos textos em português do próprio sistema.
 
