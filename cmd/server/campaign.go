@@ -50,9 +50,9 @@ comandos:
 
 sistema_todas: cada máquina recebe tudo o que está pendente nela e aprovado em Patch (Linux: um
 update com os pacotes, até 100; Windows: um windows_update com os KBs que a fonte da política
-mostra, até 20; macOS: uma encomenda (docs/macos.md). Com -window, o Mac com Intel instala e
-reinicia sozinho se ninguém estiver usando; nos outros casos, a versão nova é baixada e a pessoa
-autoriza na hora que escolher).
+mostra, até 20; macOS: uma encomenda (docs/macos.md). Com -window, o Mac com Intel, e o com Apple
+Silicon em que a conta de suporte autoriza, instala e reinicia sozinho se ninguém estiver usando;
+nos outros casos, a versão nova é baixada e a pessoa autoriza na hora que escolher).
 terceiros_todos: cada programa com versão aprovada e instalador pronto vai para a versão aprovada
 mais nova, um job por programa, só onde já está instalado em versão antiga.
 

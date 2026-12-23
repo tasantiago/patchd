@@ -454,7 +454,7 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 
 **De onde se parte.** O levantamento no código, em 23/12: sem o Apple Business, o patchd sabe tudo do Mac e quase não age nele. Lê versão, CVEs, programas, FileVault e firewall; instala programas pelo Installomator; e para aí. A atualização do macOS só anda por campanha do Apple Business. Ficam sem equivalente: reiniciar, bloquear a tela, remover programa, administrador por um tempo, isolar da rede. A tela de Macs só existe dentro do módulo da Apple.
 
-**O limite que é da Apple, e não nosso.** No Apple Silicon, só um *dono do volume* (uma conta com o token seguro; não precisa ser administradora) autoriza a atualização do sistema. O root sozinho não basta; a única exceção é o token que o macOS entrega a um MDM. Então o caminho sem MDM é: tudo o que dá para fazer sozinho, o agente faz; o que precisa da pessoa, a Central pede do jeito mais fácil e na hora certa, com a senha digitada **só na janela do próprio macOS**, nunca numa tela do patchd.
+**O limite que é da Apple, e não nosso.** No Apple Silicon, só um *dono do volume* (uma conta com o token seguro; não precisa ser administradora) autoriza a atualização do sistema. O root sozinho não basta; a única exceção é o token que o macOS entrega a um MDM. Então o caminho sem MDM é: tudo o que dá para fazer sozinho, o agente faz; o que precisa da pessoa, a Central pede do jeito mais fácil e na hora certa, com a senha digitada **só na janela do próprio macOS**, nunca numa tela do patchd. No meio do caminho apareceu uma terceira saída (MAC13): a conta de suporte de que o patchd cuida também é uma dona do volume, quando abre o disco, e autoriza pela TI.
 
 **O que orienta a escolha.** (1) Nada exige conta na Apple, perfil nem MDM; o módulo do Apple Business continua, opcional e intocado. (2) Mac em uso não reinicia, não perde janela aberta e não baixa 4 GB na bateria ou no celular da pessoa. (3) O que o macOS reserva ao MDM é dito com todas as letras, em vez de falhar calado. (4) Cada fato do macOS é conferido num Mac de verdade (o do CI, descartável), não em fórum.
 
@@ -473,6 +473,6 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC10 | As permissões que o macOS só dá com a mão (acesso total ao disco): o que funciona sem elas, quem está sem e o passo a passo para conceder na entrega do Mac | |
 | MAC11 | Preparar um Mac novo sem o Apple Business: o roteiro inteiro (docs/macos.md) | |
 | MAC12 | Assumir a distância a conta de suporte que já existe em todos os Macs, com a senha de hoje, guardada cifrada uma vez: cada um fica com a sua e continua abrindo o disco (docs/admin-local.md) | **feito** |
-| MAC13 | Atualizar um Mac com Apple Silicon sem ninguém na frente, com a conta de suporte que abre o disco dele (docs/macos.md) | |
+| MAC13 | Atualizar um Mac com Apple Silicon sem ninguém na frente, com a conta de suporte que abre o disco dele (docs/macos.md) | **feito**, menos a prova num Mac físico: a máquina virtual do CI não chega ao fim da instalação |
 | MAC98 | Caça a bugs e testes que faltam no macOS | |
 | MAC99 | `RELATORIO-2026-12-23-macos.md` | |

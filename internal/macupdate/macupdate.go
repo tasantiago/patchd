@@ -1,8 +1,9 @@
 // Package macupdate cuida, no próprio Mac, da atualização da Apple que a TI encomendou (job macos_update,
 // docs/macos.md), sem MDM nem Apple Business. O que dá para fazer sozinho, o agente faz: instala o que não
-// reinicia, baixa a versão nova e, num Mac com Intel, se a TI deixou e ninguém está usando, instala e
-// reinicia. No Apple Silicon, a Apple exige a autorização de um dono do volume: é a vez da pessoa, que
-// escolhe a hora e autoriza na janela do próprio macOS. Nada aqui pede, recebe ou guarda a senha de alguém.
+// reinicia, baixa a versão nova e, se a TI deixou e ninguém está usando, instala e reinicia. No Apple
+// Silicon, a Apple exige a autorização de um dono do volume: a conta de suporte de que o patchd cuida, se
+// ela é um; senão, é a vez da pessoa, que escolhe a hora e autoriza na janela do próprio macOS. Nada aqui
+// pede, recebe ou guarda a senha de uma pessoa.
 //
 // A encomenda fica num arquivo do agente: vale depois de reiniciar e sem o servidor. Fora da tomada, sem
 // espaço ou com a internet vindo do celular da pessoa, ela espera. Baixar antes é só um adianto: se não der,
@@ -11,6 +12,7 @@ package macupdate
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +85,9 @@ type order struct {
 	Reminded   int        `json:"reminded,omitempty"`
 	RemindedAt time.Time  `json:"reminded_at,omitzero"`
 	Snooze     time.Time  `json:"snooze,omitzero"` // a pessoa pediu para lembrar a esta hora
+	// Account e Password (o envelope, em base64): quem autoriza no Apple Silicon, enquanto o Mac pode instalar sozinho.
+	Account  string `json:"account,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 // system: a atualização que reinicia (a do macOS), se houver.
@@ -103,8 +108,13 @@ func (o order) clone() order {
 // Keeper cuida da encomenda. Os campos são injetáveis nos testes.
 type Keeper struct {
 	Run platform.Runner // os comandos curtos
-	// Tool roda o softwareupdate, que leva de minutos a horas, e entrega cada linha que ele escreve.
-	Tool func(ctx context.Context, line func(string), args ...string) error
+	// Tool roda o softwareupdate, que leva de minutos a horas, com a entrada dada, e entrega cada linha que ele escreve.
+	Tool func(ctx context.Context, stdin string, line func(string), args ...string) error
+	// Open abre a senha da conta de suporte, fechada para a caixa BoxKeyID deste Mac; Valid confere que ela vale agora. nil: este
+	// agente não autoriza por ninguém.
+	Open     func(sealed []byte) ([]byte, error)
+	BoxKeyID string
+	Valid    func(ctx context.Context, account, pw string) error
 	// Users: quem está com a sessão aberta. Boot: a última inicialização. Free: bytes livres no disco do
 	// sistema.
 	Users func(ctx context.Context) ([]protocol.LoggedUser, error)
@@ -184,6 +194,17 @@ func (k *Keeper) Do(ctx context.Context, jobID int64, p jobs.MacUpdateParams) (s
 	if len(o.Items) == 0 {
 		return "", fmt.Errorf("%w: a lista da Apple neste Mac não mostra %s (já instalada, ou trocada por uma mais nova)", jobs.ErrNotPending, strings.Join(missing, ", "))
 	}
+	note := ""
+	if p.Account != "" && o.system() != nil {
+		o.Account, o.Password = p.Account, p.Password
+		why := "a senha dela foi fechada para outra chave deste Mac"
+		if p.BoxKey == k.BoxKeyID {
+			_, why = k.authority(ctx, *o)
+		}
+		if note = "; instala e reinicia com a conta " + p.Account + ", quando ninguém estiver com a sessão aberta"; why != "" {
+			o.Account, o.Password, note = "", "", "; a conta "+p.Account+" não autoriza: "+why
+		}
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	prev := k.order
@@ -201,7 +222,7 @@ func (k *Keeper) Do(ctx context.Context, jobID int64, p jobs.MacUpdateParams) (s
 		return "", fmt.Errorf("guardar a encomenda: %w", err)
 	}
 	k.wakeLoop()
-	return o.promise(missing), nil
+	return o.promise(missing) + note, nil
 }
 
 // promise: o que vai acontecer, para quem pediu.
@@ -424,7 +445,7 @@ func (k *Keeper) finish(jobID int64, detail string) {
 		for i := range o.Items {
 			o.Items[i].Done = true
 		}
-		o.Phase, o.Blockers, o.Detail = protocol.MacInstalled, nil, detail
+		o.Phase, o.Blockers, o.Detail, o.Account, o.Password = protocol.MacInstalled, nil, detail, "", ""
 	}) {
 		k.Log("atualização do macOS: feita", "job_id", jobID, "detail", detail)
 	}
@@ -444,13 +465,13 @@ func (k *Keeper) failed(jobID int64, what string, err error) (tries int) {
 }
 
 // tool roda o softwareupdate e traduz a resposta.
-func (k *Keeper) tool(ctx context.Context, args ...string) error {
+func (k *Keeper) tool(ctx context.Context, stdin string, args ...string) error {
 	o := output{last: -1, percent: func(n int) {
 		k.mu.Lock()
 		k.percent = n
 		k.mu.Unlock()
 	}}
-	return o.err(k.Tool(ctx, o.line, args...))
+	return o.err(k.Tool(ctx, stdin, o.line, args...))
 }
 
 // installSmall instala o que não reinicia, um de cada vez. false: falhou, ou espera a próxima tentativa.
@@ -465,7 +486,7 @@ func (k *Keeper) installSmall(ctx context.Context, o order) bool {
 		if !k.set(o.JobID, func(o *order) { o.Phase, o.Blockers, o.Detail = protocol.MacInstalling, nil, it.name() }) {
 			return false
 		}
-		err := k.tool(ctx, "--install", it.Label)
+		err := k.tool(ctx, "", "--install", it.Label)
 		if ctx.Err() != nil {
 			return false
 		}
@@ -511,7 +532,7 @@ func (k *Keeper) download(ctx context.Context, o order, s item) bool {
 	if !k.set(o.JobID, func(o *order) { o.Phase, o.Blockers, o.Detail = protocol.MacDownloading, nil, "" }) {
 		return false
 	}
-	err := k.tool(ctx, "--download", s.Label)
+	err := k.tool(ctx, "", "--download", s.Label)
 	if ctx.Err() != nil {
 		return false // o agente está parando: a encomenda continua na volta
 	}
@@ -523,12 +544,16 @@ func (k *Keeper) download(ctx context.Context, o order, s item) bool {
 	return k.set(o.JobID, func(o *order) { o.Downloaded, o.Tries, o.NotBefore, o.Detail = true, 0, time.Time{}, "" })
 }
 
-// alone instala e reinicia sem a pessoa: só num Mac com Intel, dentro do prazo que a TI deu, na tomada e sem
-// ninguém com a sessão aberta. true: está cuidando disso (instalando, ou esperando a condição).
+// alone instala e reinicia sem a pessoa: dentro do prazo que a TI deu, na tomada e sem ninguém com a sessão aberta. No Apple
+// Silicon, só com a conta que autoriza. true: está cuidando disso (instalando, ou esperando a condição).
 func (k *Keeper) alone(ctx context.Context, o order, s item) bool {
 	now := k.Now()
 	silicon := k.appleSilicon(ctx)
-	if silicon == nil || *silicon || o.AloneUntil == nil || !now.Before(o.AloneUntil.Add(-aloneSlack)) || o.Tries >= maxTries {
+	if silicon == nil {
+		return false
+	}
+	if *silicon && o.Account == "" || o.AloneUntil == nil || !now.Before(o.AloneUntil.Add(-aloneSlack)) || o.Tries >= maxTries {
+		k.set(o.JobID, func(o *order) { o.Account, o.Password = "", "" }) // não vai mais precisar dela
 		return false
 	}
 	if now.Before(o.NotBefore) {
@@ -548,17 +573,58 @@ func (k *Keeper) alone(ctx context.Context, o order, s item) bool {
 		k.failed(o.JobID, "ler a hora em que o Mac ligou", err)
 		return true
 	}
+	args, stdin := []string{"--install", s.Label, "--restart"}, ""
+	if *silicon {
+		pw, why := k.authority(ctx, o)
+		if why != "" {
+			why = "a conta " + o.Account + " não autoriza mais: " + why
+			k.Log("atualização do macOS: "+why, "job_id", o.JobID)
+			k.set(o.JobID, func(o *order) { o.Account, o.Password, o.Detail = "", "", why })
+			return false
+		}
+		args, stdin = append(args, "--user", o.Account, "--stdinpass"), pw+"\n"
+	}
 	if !k.set(o.JobID, func(o *order) {
 		o.Phase, o.Blockers, o.Detail, o.BootBefore = protocol.MacInstalling, nil, s.name(), boot.UTC()
 	}) {
 		return true
 	}
 	k.Log("atualização do macOS: instalando e reiniciando, sem ninguém usando", "job_id", o.JobID, "item", s.Label)
-	err = k.tool(ctx, "--install", s.Label, "--restart")
+	err = k.tool(ctx, stdin, args...)
 	if ctx.Err() == nil && err != nil { // sem erro, o Mac reinicia; a volta confere a versão
 		k.failed(o.JobID, "instalar "+s.name(), err)
 	}
 	return true
+}
+
+// authority: a senha da conta de suporte que autoriza a atualização neste Mac. why: por que ela não serve.
+func (k *Keeper) authority(ctx context.Context, o order) (pw, why string) {
+	if k.Open == nil || k.Valid == nil {
+		return "", "este agente não abre a senha dela"
+	}
+	sealed, err := base64.StdEncoding.DecodeString(o.Password)
+	if err != nil {
+		return "", "o envelope da senha é ilegível"
+	}
+	raw, err := k.Open(sealed)
+	if err != nil {
+		return "", "o envelope da senha não abre neste Mac"
+	}
+	defer clear(raw)
+	if owners, ok := k.Owners(ctx); !ok || !slices.Contains(owners, o.Account) {
+		return "", "ela não tem o token seguro neste Mac"
+	}
+	if err := k.Valid(ctx, o.Account, string(raw)); err != nil {
+		return "", "a senha dela neste Mac não é a que está na guarda"
+	}
+	return string(raw), ""
+}
+
+// Renewed: a senha da conta de suporte mudou neste Mac (o job admin-local). sealed: o envelope da nova, em base64.
+func (k *Keeper) Renewed(account, sealed string) {
+	if o, ok := k.current(); ok && o.Account == account {
+		k.set(o.JobID, func(o *order) { o.Password = sealed })
+	}
 }
 
 // unfinished: a instalação estava em andamento e a versão ainda é a antiga.

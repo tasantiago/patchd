@@ -8,13 +8,20 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/hoststate"
+	"github.com/tasantiago/patchd/internal/localadmin"
+	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/macupdate"
 )
 
 // newMacUpdate: quem cuida, no Mac, da atualização da Apple encomendada (docs/macos.md).
-func newMacUpdate(dataDir string, logger *slog.Logger) *macupdate.Keeper {
+func newMacUpdate(dataDir string, boxPriv []byte, logger *slog.Logger) *macupdate.Keeper {
 	k := macupdate.New(dataDir)
+	if pub, err := machinebox.Public(boxPriv); err == nil {
+		k.BoxKeyID, k.Valid = machinebox.KeyID(pub), localadmin.Valid
+		k.Open = func(sealed []byte) ([]byte, error) { return machinebox.Open(boxPriv, adminpw.PurposeMachine, sealed) }
+	}
 	k.Log = logger.Info
 	k.Users = hoststate.LoggedUsers
 	k.Boot = func(context.Context) (time.Time, error) {

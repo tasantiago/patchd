@@ -3,6 +3,7 @@ package campaign_test
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,19 @@ func TestCampanhaLevaOMac(t *testing.T) {
 	j, p := job("p1")
 	if !j.NotBefore.IsZero() || p.Start == nil || !p.Start.Equal(ini) || p.AloneUntil == nil || !p.AloneUntil.Equal(fim) || j.NotAfter.Before(fim.Add(-time.Minute)) {
 		t.Errorf("na janela de %s a %s: %+v %+v", ini, fim, j, p)
+	}
+	if p.Account != "" {
+		t.Errorf("sem quem autorize: %+v", p.MacAuthority)
+	}
+	// Na janela, vai junto quem autoriza no Apple Silicon. Sem janela, a pessoa escolhe a hora, e a senha não viaja à toa.
+	quem := jobs.MacAuthority{Account: "suporte", Password: base64.StdEncoding.EncodeToString(make([]byte, 80)), BoxKey: "0123456789ab"}
+	a.e.MacAuthority = func(context.Context, string) (jobs.MacAuthority, error) { return quem, nil }
+	for nome, c := range map[string]campaign.Campaign{"com janela": {Daily: noite}, "de novo sem janela": {TTL: 24 * time.Hour}} {
+		c.Name, c.Type, c.Scope, c.CreatedBy = nome, campaign.TypeOSAll, etapas(0, 1, 2), "t"
+		a.passo(a.cria(c), 4*time.Minute)
+		if _, p := job("p1"); (p.MacAuthority == quem) != (nome == "com janela") || (p.AloneUntil != nil) != (nome == "com janela") {
+			t.Errorf("%s: %+v", nome, p)
+		}
 	}
 
 	bad := campaign.Campaign{Name: "x", Type: jobs.TypeMacUpdate, Scope: etapas(0, 1, 2), TTL: 24 * time.Hour, CreatedBy: "t"}

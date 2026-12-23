@@ -24,7 +24,7 @@ func printState(ctx context.Context, w io.Writer) int {
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	s := hoststate.Collect(ctx)
-	s.Mac = newMacUpdate(platform.DataDir(), slog.New(slog.DiscardHandler)).State(ctx) // docs/macos.md: nil fora do macOS
+	s.Mac = newMacUpdate(platform.DataDir(), nil, slog.New(slog.DiscardHandler)).State(ctx) // docs/macos.md: nil fora do macOS
 	if err := enc.Encode(s); err != nil {
 		return exitRuntime
 	}

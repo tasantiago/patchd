@@ -53,7 +53,8 @@ dela com a de hoje. Diga-a ao patchd uma vez, em **Computadores › Macs**, no q
 
 1. **Guardar a senha de hoje.** Ela fica cifrada na guarda, não volta a aparecer e só serve para a primeira troca de cada Mac.
 2. **Assumir a conta nos que faltam**, até 200 por clique. Cada Mac faz a troca no próximo contato, fica com uma senha só dele e
-   **continua abrindo o disco**. Com isso, o patchd liga o [FileVault](filevault.md) a distância.
+   **continua abrindo o disco**. Com isso, o patchd liga o [FileVault](filevault.md) a distância e
+   [atualiza o Mac com Apple Silicon](macos.md#apple-silicon-sem-ninguém-na-frente) sem depender da pessoa.
 3. Todos trocados? **Apague a senha de hoje**, no mesmo quadro.
 
 É um Mac só, ou a senha dele é outra? Escreva-a na aba Segurança daquele Mac, ao lado do botão de cuidar da conta.

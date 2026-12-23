@@ -2,8 +2,11 @@ package macupdate
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -47,9 +50,11 @@ type mac struct {
 	reuniao  bool // um programa pede para a tela não apagar
 	boot     time.Time
 	agora    time.Time
-	desperta []string         // os despertares marcados
-	falhas   map[string]error // o que o softwareupdate responde a "--download" e "--install"
-	pedidos  []string         // os argumentos do softwareupdate, menos o --list
+	desperta []string          // os despertares marcados
+	falhas   map[string]error  // o que o softwareupdate responde a "--download" e "--install"
+	pedidos  []string          // os argumentos do softwareupdate, menos o --list
+	entradas []string          // o que ele recebeu pela entrada
+	senhas   map[string]string // a senha que vale em cada conta
 	mudou    int
 	semUsers error
 }
@@ -115,9 +120,24 @@ func (m *mac) ligar(t *testing.T, k *Keeper) {
 	k.Free = func() (int64, error) { return m.livre, nil }
 	k.Changed = func() { m.mudou++ }
 	k.Log = func(msg string, args ...any) { t.Log(append([]any{msg}, args...)...) }
-	k.Tool = func(_ context.Context, line func(string), args ...string) error {
-		m.pedidos = append(m.pedidos, strings.Join(args, " "))
-		line("Password: Software Update Tool")
+	k.BoxKeyID = caixa
+	k.Open = func(sealed []byte) ([]byte, error) {
+		if s, ok := strings.CutPrefix(string(sealed), "fechada:"); ok {
+			return []byte(s), nil
+		}
+		return nil, errors.New("o envelope é de outra caixa")
+	}
+	k.Valid = func(_ context.Context, account, pw string) error {
+		if m.senhas[account] != pw {
+			return errors.New("o macOS recusou a senha")
+		}
+		return nil
+	}
+	k.Tool = func(_ context.Context, stdin string, line func(string), args ...string) error {
+		m.pedidos, m.entradas = append(m.pedidos, strings.Join(args, " ")), append(m.entradas, stdin)
+		if stdin == "" {
+			line("Password: Software Update Tool")
+		}
 		line("Downloading: 45.10%")
 		if err := m.falhas[args[0]]; err != nil {
 			line(err.Error())
@@ -127,6 +147,10 @@ func (m *mac) ligar(t *testing.T, k *Keeper) {
 		return nil
 	}
 }
+
+const caixa = "0123456789ab"
+
+func fechada(pw string) string { return base64.StdEncoding.EncodeToString([]byte("fechada:" + pw)) }
 
 func (m *mac) anda(k *Keeper, d time.Duration) *protocol.MacUpdate {
 	m.agora = m.agora.Add(d)
@@ -168,7 +192,7 @@ func TestAppleSiliconVaiAteAPessoa(t *testing.T) {
 	p := pedido(safari, tahoe)
 	p.Deadline = &prazo
 	alone := m0(m).Add(8 * time.Hour)
-	p.AloneUntil = &alone // a TI deixou, mas no Apple Silicon ninguém instala sem o dono do volume
+	p.AloneUntil = &alone // a TI deixou, mas no Apple Silicon ninguém instala sem um dono do volume
 	if d := encomenda(t, k, 7, p); d != "encomenda aceita: instala sem reiniciar: Safari 27.3.1; cuida de macOS Tahoe 26.7.5 (3,0 GB); o andamento aparece na página do Mac" {
 		t.Errorf("resposta: %q", d)
 	}
@@ -282,6 +306,125 @@ func TestIntelInstalaSozinhoSemNinguem(t *testing.T) {
 	m.boot, m.versao = m.agora.Add(25*time.Minute), "26.7.5"
 	m.ligar(t, volta)
 	confere(t, m.anda(volta, 30*time.Minute), protocol.MacInstalled)
+}
+
+const senhaDoSuporte = "abCD-2efg-HJ3k-mnpq"
+
+// siliconComSuporte: um Mac com Apple Silicon em que a conta de suporte abre o disco, e a encomenda que a leva.
+func siliconComSuporte(t *testing.T) (*mac, *Keeper, jobs.MacUpdateParams) {
+	t.Helper()
+	m := &mac{arm: "1", senhas: map[string]string{"suporte": senhaDoSuporte}}
+	k := novo(t, m)
+	m.donos = "ana.souza ;ShadowHash; ;SecureToken;\nsuporte ;ShadowHash; ;SecureToken;\n"
+	p := pedido(tahoe)
+	ate := m.agora.Add(6 * time.Hour)
+	p.AloneUntil = &ate
+	p.MacAuthority = jobs.MacAuthority{Account: "suporte", Password: fechada(senhaDoSuporte), BoxKey: caixa}
+	return m, k, p
+}
+
+// noDisco: o que a encomenda guarda da conta.
+func noDisco(t *testing.T, k *Keeper) string {
+	t.Helper()
+	b, err := os.ReadFile(k.path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), senhaDoSuporte) {
+		t.Errorf("a senha está aberta no disco: %s", b)
+	}
+	var o order
+	if err := json.Unmarshal(b, &o); err != nil || (o.Account == "") != (o.Password == "") {
+		t.Fatalf("%v %s", err, b)
+	}
+	return o.Account
+}
+
+// No Apple Silicon, a conta de suporte de que o patchd cuida autoriza: a senha vai pela entrada, nunca nos argumentos, e só quando
+// ninguém está usando.
+func TestSiliconComAContaDeSuporte(t *testing.T) {
+	m, k, p := siliconComSuporte(t)
+	if d := encomenda(t, k, 1, p); !strings.HasSuffix(d, "; o andamento aparece na página do Mac; instala e reinicia com a conta suporte, quando ninguém estiver com a sessão aberta") {
+		t.Errorf("resposta: %q", d)
+	}
+	m.usuarios = []protocol.LoggedUser{{Account: "ana.souza", Active: true}}
+	confere(t, m.anda(k, time.Minute), protocol.MacWaiting, protocol.MacBlockInUse)
+	if !slices.Equal(m.pedidos, []string{"--download " + tahoe}) || noDisco(t, k) != "suporte" {
+		t.Fatalf("comandos: %q", m.pedidos)
+	}
+	// A senha foi trocada enquanto ele esperava: a encomenda segue com a nova. A de outra conta não a muda.
+	k.Renewed("outra", fechada("x"))
+	m.senhas["suporte"] = "nova-senha"
+	k.Renewed("suporte", fechada("nova-senha"))
+	m.usuarios = nil
+	confere(t, m.anda(k, time.Minute), protocol.MacInstalling)
+	if m.pedidos[1] != "--install "+tahoe+" --restart --user suporte --stdinpass" || m.entradas[1] != "nova-senha\n" || m.entradas[0] != "" {
+		t.Fatalf("comandos: %q, entradas: %q", m.pedidos, m.entradas)
+	}
+	volta := New(k.dir)
+	m.boot, m.versao = m.agora.Add(25*time.Minute), "26.7.5"
+	m.ligar(t, volta)
+	confere(t, m.anda(volta, 30*time.Minute), protocol.MacInstalled)
+	if c := noDisco(t, volta); c != "" {
+		t.Errorf("depois de instalada, a encomenda ainda guarda a conta %s", c)
+	}
+}
+
+// A conta que não autoriza não atrapalha: é a vez da pessoa, e a resposta diz por quê.
+func TestSiliconComContaQueNaoAutoriza(t *testing.T) {
+	for nome, c := range map[string]struct {
+		muda func(*mac, *Keeper, *jobs.MacUpdateParams)
+		diz  string
+	}{
+		"fechada para outra caixa": {func(_ *mac, _ *Keeper, p *jobs.MacUpdateParams) { p.BoxKey = "ba9876543210" }, "a senha dela foi fechada para outra chave deste Mac"},
+		"o envelope não abre": {func(_ *mac, _ *Keeper, p *jobs.MacUpdateParams) {
+			p.Password = base64.StdEncoding.EncodeToString([]byte("de outra caixa"))
+		}, "o envelope da senha não abre neste Mac"},
+		"sem o token": {func(m *mac, _ *Keeper, _ *jobs.MacUpdateParams) {
+			m.donos = "ana.souza ;SecureToken;\nsuporte ;ShadowHash;\n"
+		}, "ela não tem o token seguro neste Mac"},
+		"trocaram a senha":  {func(m *mac, _ *Keeper, _ *jobs.MacUpdateParams) { m.senhas["suporte"] = "outra" }, "a senha dela neste Mac não é a que está na guarda"},
+		"o agente não sabe": {func(_ *mac, k *Keeper, _ *jobs.MacUpdateParams) { k.Open = nil }, "este agente não abre a senha dela"},
+	} {
+		m, k, p := siliconComSuporte(t)
+		c.muda(m, k, &p)
+		if d := encomenda(t, k, 1, p); !strings.HasSuffix(d, "; a conta suporte não autoriza: "+c.diz) || strings.Contains(d, senhaDoSuporte) {
+			t.Errorf("%s: %q", nome, d)
+		}
+		if noDisco(t, k) != "" {
+			t.Errorf("%s: guardou a conta que não serve", nome)
+		}
+		confere(t, m.anda(k, time.Minute), protocol.MacPerson)
+		if !slices.Equal(m.pedidos, []string{"--download " + tahoe}) {
+			t.Errorf("%s: %q", nome, m.pedidos)
+		}
+	}
+	// Servia quando o pedido chegou, e na hora de instalar não serve mais.
+	m, k, p := siliconComSuporte(t)
+	encomenda(t, k, 1, p)
+	m.senhas["suporte"] = "trocada à mão"
+	r := m.anda(k, time.Minute)
+	confere(t, r, protocol.MacPerson)
+	if r.Detail != "a conta suporte não autoriza mais: a senha dela neste Mac não é a que está na guarda" || len(m.pedidos) != 1 || noDisco(t, k) != "" {
+		t.Errorf("%+v %q", r, m.pedidos)
+	}
+}
+
+// Acabou a hora em que o Mac podia instalar sozinho: a senha sai do disco, e é a vez da pessoa.
+func TestSiliconNoFimDaJanela(t *testing.T) {
+	m, k, p := siliconComSuporte(t)
+	encomenda(t, k, 1, p)
+	m.usuarios = []protocol.LoggedUser{{Account: "ana.souza", Session: protocol.SessionConsole, Active: true}}
+	confere(t, m.anda(k, 5*time.Hour), protocol.MacWaiting, protocol.MacBlockInUse)
+	confere(t, m.anda(k, 16*time.Minute), protocol.MacPerson)
+	if noDisco(t, k) != "" {
+		t.Error("a senha ficou no disco sem ter mais uso")
+	}
+	// Só o que não reinicia: a conta não faz falta, e não é guardada.
+	p.Updates = pedido(safari).Updates
+	if d := encomenda(t, k, 2, p); strings.Contains(d, "suporte") || noDisco(t, k) != "" {
+		t.Errorf("sem atualização do sistema: %q", d)
+	}
 }
 
 func TestIntelQueNaoConsegueSozinhoFicaComAPessoa(t *testing.T) {

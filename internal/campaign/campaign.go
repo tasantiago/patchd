@@ -349,6 +349,9 @@ type Engine struct {
 	// MacUpdates (docs/macos.md): o que vai no job do Mac: o que a lista da Apple dele mostra e as
 	// aprovações deixam; skip: por que ele fica fora. nil: os Macs ficam fora.
 	MacUpdates func(ctx context.Context, machineID string) (list []jobs.MacUpdate, skip string, err error)
+	// MacAuthority: a conta que autoriza a atualização no Mac com Apple Silicon, para ele a fazer sozinho na janela. nil, ou
+	// vazia: não há, e é a vez da pessoa.
+	MacAuthority func(ctx context.Context, machineID string) (jobs.MacAuthority, error)
 	// MacDeadline: até quando a pessoa pode escolher a hora. nil: sem prazo.
 	MacDeadline func(now time.Time) time.Time
 	Logger      *slog.Logger
@@ -1114,9 +1117,14 @@ func (e *Engine) issueMac(ctx context.Context, c *Campaign, sc *stageCtx, req jo
 		start, end = start.UTC(), end.UTC()
 		p.Start, p.AloneUntil = &start, &end
 		req.TTL = min(max(end.Sub(now), jobs.MinTTL), jobs.MaxTTL)
+		if e.MacAuthority != nil {
+			if p.MacAuthority, err = e.MacAuthority(ctx, id); err != nil {
+				return false, "", err
+			}
+		}
 	}
 	req.Type = jobs.TypeMacUpdate
-	if req.Params, err = json.Marshal(p); err != nil {
+	if req.Params, err = json.Marshal(p); err != nil { // #nosec G117 -- a senha vai fechada para a caixa daquele Mac
 		return false, "", err
 	}
 	return e.issueJob(ctx, c, req, now)
