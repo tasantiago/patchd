@@ -104,11 +104,16 @@ func TestSyncThirdParty(t *testing.T) {
 		t.Errorf("gravadas: %v", banco.gravadas)
 	}
 	// As fontes sem resposta falham sem gravar nada; a limpeza mantém todas as regras com fonte.
-	// Falhas: 19 fontes principais (5, mais as 14 das linhas do Python 3.11 a 3.13, do Node.js 22
-	// e do Temurin), nenhuma conferência (a do 7-Zip respondeu; as outras nem são pedidas sem a
-	// principal) e 6 dos 7 produtos do endoflife.date.
-	if salvas != 6 || falhas != 25 || len(banco.mantidas) != 25 {
-		t.Errorf("salvas %d, falhas %d, mantidas %d", salvas, falhas, len(banco.mantidas))
+	comFonte := 0
+	for _, a := range m.Apps {
+		if a.Category == thirdparty.CategoryFeed && a.Source != nil {
+			comFonte++
+		}
+	}
+	// Respondem 6 (o Chrome e o Firefox nos dois sistemas, o Firefox ESR e o 7-Zip). Falham todas as outras fontes principais,
+	// nenhuma conferência (a do 7-Zip respondeu; as outras nem são pedidas sem a principal) e 6 dos 7 produtos do endoflife.date.
+	if salvas != 6 || falhas != comFonte-6+6 || len(banco.mantidas) != comFonte {
+		t.Errorf("salvas %d, falhas %d, mantidas %d de %d", salvas, falhas, len(banco.mantidas), comFonte)
 	}
 	if banco.conferida["7zip/windows"] != "26.05 evergreen:7zip" || len(banco.conferida) != 1 {
 		t.Errorf("conferência: %v", banco.conferida)
