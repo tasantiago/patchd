@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,8 +53,15 @@ func TestFotoNaCentral(t *testing.T) {
 	if manda("tela"); a.photo != nil {
 		t.Error("sem captura, nada sai")
 	}
-	falha := error(nil)
-	a.Capture = func() (image.Image, error) { return image.NewRGBA(image.Rect(0, 0, 300, 200)), falha }
+	var bloqueada atomic.Bool
+	var capturas atomic.Int32
+	a.Capture = func() (image.Image, error) {
+		capturas.Add(1)
+		if bloqueada.Load() {
+			return nil, errors.New("tela bloqueada")
+		}
+		return image.NewRGBA(image.Rect(0, 0, 300, 200)), nil
+	}
 	a.photoDelay = 300 * time.Millisecond
 	if w := post(a, a.base()+"ajuda-foto", url.Values{"id": {"5"}, "acao": {"tela"}}, "http://exemplo.invalid"); w.Code != 403 {
 		t.Errorf("de outra origem: %d", w.Code)
@@ -103,14 +111,15 @@ func TestFotoNaCentral(t *testing.T) {
 		t.Error("mandada: some daqui")
 	}
 
-	// Desistir enquanto espera: a foto não aparece depois.
+	// Desistir enquanto espera: a tela nem é fotografada.
+	antes := capturas.Load()
 	manda("tela")
 	manda("descartar")
 	time.Sleep(400 * time.Millisecond)
-	if a.photo != nil {
-		t.Error("desistiu, e a foto voltou")
+	if a.photo != nil || capturas.Load() != antes {
+		t.Error("desistiu, e a tela foi fotografada")
 	}
-	falha = errors.New("tela bloqueada")
+	bloqueada.Store(true)
 	manda("tela")
 	espera()
 	if pg, _ := aba(); !strings.Contains(pg, "Não foi possível fotografar") || strings.Contains(pg, "Mandar à TI") {

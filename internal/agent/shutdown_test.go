@@ -19,10 +19,10 @@ func TestRunShutdowns(t *testing.T) {
 		Shutdown: func(context.Context, int64) error { desligou++; return nil }}
 	a.defaults()
 	a.LoggedUsers = func(context.Context) ([]protocol.LoggedUser, error) {
-		return []protocol.LoggedUser{{Account: `TJ\fulano`, Active: false}}, nil
+		return []protocol.LoggedUser{{Account: `EXEMPLO\fulano`, Active: false}}, nil
 	}
 	out := a.runShutdowns(context.Background(), []int64{7})
-	if desligou != 0 || out[0].Result.Status != protocol.JobResultOK || !strings.Contains(out[0].Result.Detail, `não desligou: sessão aberta de TJ\fulano`) {
+	if desligou != 0 || out[0].Result.Status != protocol.JobResultOK || !strings.Contains(out[0].Result.Detail, `não desligou: sessão aberta de EXEMPLO\fulano`) {
 		t.Fatalf("com alguém: %d %+v", desligou, out)
 	}
 	a.LoggedUsers = func(context.Context) ([]protocol.LoggedUser, error) { return nil, nil }

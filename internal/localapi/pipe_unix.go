@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 )
 
 var ErrUnsupported = errors.New("canal local indisponível neste sistema")
@@ -93,7 +94,15 @@ func Listen(ctx context.Context, handle func(Conn)) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return err
+			if errors.Is(err, net.ErrClosed) {
+				return err
+			}
+			select { // falha passageira (descritores esgotados): o canal não pode ficar fechado até o próximo boot
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Second):
+			}
+			continue
 		}
 		select {
 		case sem <- struct{}{}:

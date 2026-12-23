@@ -149,14 +149,14 @@ func TestFecharAPedidoDoUsuario(t *testing.T) {
 		e, _ := executor(t, inst, run, google, nil)
 		e.Processes, e.Closer, e.Sleep = f.lista, f.closer(), f.sleep
 		e.Closer.UserSession = func(sid, account string) (uint32, string, error) {
-			if account != `TJ\ana` {
+			if account != `EXEMPLO\ana` {
 				return 0, "", platform.ErrNoUserSession
 			}
 			return 4, "S-1-5-21-1-2-3-1001", nil
 		}
 		p := params(inst, "nullsoft", "/S")
 		p.Processes = []string{"notepad++.exe"}
-		p.Close = &jobs.CloseApps{User: `TJ\ana`, UserSID: "S-1-5-21-1-2-3-1001"}
+		p.Close = &jobs.CloseApps{User: `EXEMPLO\ana`, UserSID: "S-1-5-21-1-2-3-1001"}
 		if err := p.Validate(); err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestFecharAPedidoDoUsuario(t *testing.T) {
 	e, run, p := prepara(f)
 	d, err := e.Install(ctx, 1, p)
 	if err != nil || run.prog == "" || len(f.avisos) != 0 || !slices.Equal(f.pedidos, []uint32{4}) || !slices.Equal(f.mortos, []uint32{41}) ||
-		f.esperado > time.Minute || !strings.Contains(d, `fechado a pedido de TJ\ana, pela Central: fechado à força`) {
+		f.esperado > time.Minute || !strings.Contains(d, `fechado a pedido de EXEMPLO\ana, pela Central: fechado à força`) {
 		t.Fatalf("na sessão dela: %q %v (pedidos %v, mortos %v, esperou %v)", d, err, f.pedidos, f.mortos, f.esperado)
 	}
 	// Aberto também na sessão de outra pessoa: nada fecha, adia.
@@ -180,7 +180,7 @@ func TestFecharAPedidoDoUsuario(t *testing.T) {
 	}
 	// O job: com user, sem aviso; o aviso com user não passa.
 	q := p
-	q.Close = &jobs.CloseApps{User: `TJ\ana`, NoticeMinutes: 5}
+	q.Close = &jobs.CloseApps{User: `EXEMPLO\ana`, NoticeMinutes: 5}
 	if err := q.Validate(); err == nil {
 		t.Error("close com user e aviso passou")
 	}

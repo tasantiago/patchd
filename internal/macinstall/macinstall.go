@@ -202,6 +202,9 @@ func (c *capped) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// lingerWait: quanto se espera a saída fechar depois de o comando terminar (os testes encurtam).
+var lingerWait = 10 * time.Second
+
 // execRun roda o comando sem entrada, com a saída para o log e o fim dela na memória. code -1:
 // não chegou a rodar.
 func execRun(ctx context.Context, name string, argv []string, log io.Writer) ([]byte, int, error) {
@@ -214,12 +217,13 @@ func execRun(ctx context.Context, name string, argv []string, log io.Writer) ([]
 	cmd.Stdout = io.MultiWriter(&out, log)
 	cmd.Stderr = cmd.Stdout
 	cmd.Dir = "/"
-	cmd.WaitDelay = 10 * time.Second
+	cmd.WaitDelay = lingerWait
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case errors.As(err, &exit):
 		return out.Bytes(), exit.ExitCode(), nil
+	case errors.Is(err, exec.ErrWaitDelay): // terminou bem; o aplicativo que ele reabriu ficou com a saída
 	case err != nil:
 		return out.Bytes(), -1, err
 	}

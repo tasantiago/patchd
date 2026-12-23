@@ -28,7 +28,7 @@ func TestParametrosConferidosComoNaPartida(t *testing.T) {
 		key, in, out string
 		ok           bool
 	}{
-		{"PATCHD_PANEL_TITLE", `"patchd · TJ"`, "patchd · TJ", true},
+		{"PATCHD_PANEL_TITLE", `"patchd · EXEMPLO"`, "patchd · EXEMPLO", true},
 		{"PATCHD_PANEL_TITLE", strings.Repeat("x", 41), "", false},
 		{"PATCHD_APP_NAME", ` "Atualizações da TI" `, "Atualizações da TI", true}, // Aula 20.10
 		{"PATCHD_APP_NAME", strings.Repeat("x", 41), "", false},

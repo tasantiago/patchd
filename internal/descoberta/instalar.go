@@ -32,43 +32,48 @@ func InstallHints(ip, server, osGuess string, ca bool) []Hint {
 	return out
 }
 
+// Os arquivos passam por uma pasta nova, criada na hora, com nome que ninguém adivinha: com nomes fixos em
+// C:\Windows\Temp ou no /tmp, onde qualquer usuário cria arquivos, alguém da máquina podia deixar o
+// "instalador" lá antes, continuar dono dele e trocá-lo antes de rodar como administrador; no /tmp, também
+// lia o token. O install guarda a CA na pasta de dados: a pasta de passagem pode sumir.
 func winHints(ip, server string, ca bool) []Hint {
-	caFiles, caCopy, caFlag := "", "", ""
+	const exe = "patchd-agent-windows-amd64.exe"
+	caCopy, caRemote, caTemp, caShare := "", "", "", ""
 	if ca {
-		caFiles = ", ca.crt"
 		caCopy = ", ca.crt"
-		caFlag = " -ca-file C:\\Windows\\Temp\\ca.crt"
+		caRemote = ` -ca-file "$using:d\ca.crt"`
+		caTemp = ` -ca-file "C:\$d\ca.crt"`
+		caShare = ` -ca-file \\servidor\patchd$\ca.crt`
 	}
 	// PowerShell remoto (WinRM): copia os arquivos pela sessão e roda o install.
 	ps := strings.Join([]string{
 		"# PowerShell; crie um token em Configuração › Agente e salve patchd-token.txt na pasta atual",
 		"$ip = '" + ip + "'",
 		"$s = New-PSSession -ComputerName $ip -Credential (Get-Credential)   # usuário com admin local na máquina",
-		"Copy-Item patchd-agent-windows-amd64.exe, patchd-token.txt" + caCopy + " -Destination C:\\Windows\\Temp\\ -ToSession $s",
-		"Invoke-Command -Session $s { C:\\Windows\\Temp\\patchd-agent-windows-amd64.exe install -server " + server + " -enroll-token-file C:\\Windows\\Temp\\patchd-token.txt" + caFlag + " }",
-		"Invoke-Command -Session $s { Remove-Item C:\\Windows\\Temp\\patchd-token.txt }; Remove-PSSession $s",
+		`$d = Invoke-Command -Session $s { (New-Item -ItemType Directory "C:\Windows\Temp\patchd-$([guid]::NewGuid())").FullName }`,
+		"Copy-Item " + exe + ", patchd-token.txt" + caCopy + " -Destination $d -ToSession $s",
+		`Invoke-Command -Session $s { & "$using:d\` + exe + `" install -server ` + server + ` -enroll-token-file "$using:d\patchd-token.txt"` + caRemote + " }",
+		"Invoke-Command -Session $s { Remove-Item $using:d -Recurse -Force }; Remove-PSSession $s",
 	}, "\n")
 	// PsExec: estaciona os arquivos no C$ e executa.
 	pe := strings.Join([]string{
-		"# PsExec (Sysinternals) no PATH; patchd-agent-windows-amd64.exe, patchd-token.txt" + caFiles + " na pasta atual",
+		"# PsExec (Sysinternals) no PATH; " + exe + ", patchd-token.txt" + caCopy + " na pasta atual",
 		"$ip = '" + ip + "'",
-		"Copy-Item patchd-agent-windows-amd64.exe, patchd-token.txt" + caCopy + " -Destination \\\\$ip\\C$\\Windows\\Temp\\",
-		"PsExec.exe \\\\$ip -u DOMINIO\\SEU_USUARIO -h C:\\Windows\\Temp\\patchd-agent-windows-amd64.exe install -server " + server + " -enroll-token-file C:\\Windows\\Temp\\patchd-token.txt" + caFlag,
+		`$d = "Windows\Temp\patchd-$([guid]::NewGuid())"; New-Item -ItemType Directory "\\$ip\C$\$d" | Out-Null`,
+		"Copy-Item " + exe + ", patchd-token.txt" + caCopy + ` -Destination "\\$ip\C$\$d"`,
+		`PsExec.exe \\$ip -u DOMINIO\SEU_USUARIO -h "C:\$d\` + exe + `" install -server ` + server + ` -enroll-token-file "C:\$d\patchd-token.txt"` + caTemp,
+		`Remove-Item "\\$ip\C$\$d" -Recurse -Force`,
 	}, "\n")
-	caGPO := ""
-	if ca {
-		caGPO = " O ca.crt entra numa GPO de certificados confiáveis (ou -ca-file apontando para o compartilhamento)."
-	}
 	gpo := strings.Join([]string{
-		"1. Copie patchd-agent-windows-amd64.exe" + caFiles + " para um compartilhamento que as máquinas leiam (ex.: \\\\servidor\\patchd$).",
+		"1. Copie " + exe + caCopy + ` para um compartilhamento que só as contas de computador (Domain Computers) leiam e só vocês gravem (ex.: \\servidor\patchd$).`,
 		"2. Em Configuração › Agente, crie um token de validade curta e vários usos; salve patchd-token.txt no mesmo compartilhamento.",
 		"3. Numa GPO de Script de Inicialização (Computador) na OU das máquinas, chame:",
-		"   \\\\servidor\\patchd$\\patchd-agent-windows-amd64.exe install -server " + server + " -enroll-token-file \\\\servidor\\patchd$\\patchd-token.txt" + caFlag,
-		"4. Tire a GPO e troque o token depois que as máquinas se registrarem." + caGPO,
+		`   \\servidor\patchd$\` + exe + " install -server " + server + ` -enroll-token-file \\servidor\patchd$\patchd-token.txt` + caShare,
+		"4. Tire a GPO e troque o token depois que as máquinas se registrarem.",
 	}, "\n")
 	return []Hint{
 		{Method: "powershell", Label: "PowerShell remoto (WinRM)", Command: ps, Note: "Pede WinRM ligado na máquina (Enable-PSRemoting). O token some ao final; nenhuma senha fica no servidor."},
-		{Method: "psexec", Label: "PsExec", Command: pe, Note: "Pede o compartilhamento C$ e admin local. O token fica em arquivo, não na linha de comando."},
+		{Method: "psexec", Label: "PsExec", Command: pe, Note: "Pede o compartilhamento C$ e admin local. Rode no PowerShell. O token fica em arquivo, não na linha de comando, e some ao final."},
 		{Method: "gpo", Label: "GPO (em massa)", Command: gpo, Note: "Para muitas máquinas de uma OU de uma vez, sem tocar em cada uma."},
 	}
 }
@@ -77,14 +82,15 @@ func sshHint(ip, server string, ca bool) Hint {
 	caScp, caInstall, caFlag := "", "", ""
 	if ca {
 		caScp = " ca.crt"
-		caInstall = "sudo install -d -m 0755 /etc/patchd && sudo install -m 0644 /tmp/ca.crt /etc/patchd/ca.crt && "
+		caInstall = "sudo install -d -m 0755 /etc/patchd && sudo install -m 0644 ca.crt /etc/patchd/ca.crt && "
 		caFlag = " -ca-file /etc/patchd/ca.crt"
 	}
 	cmd := strings.Join([]string{
 		"# crie um token em Configuração › Agente e salve patchd-token.txt na pasta atual",
 		"ip=" + ip,
-		"scp patchd-agent-linux-amd64 patchd-token.txt" + caScp + " SEU_USUARIO@$ip:/tmp/",
-		"ssh SEU_USUARIO@$ip 'chmod +x /tmp/patchd-agent-linux-amd64 && " + caInstall + "sudo /tmp/patchd-agent-linux-amd64 install -server " + server + " -enroll-token-file /tmp/patchd-token.txt" + caFlag + " && rm -f /tmp/patchd-token.txt'",
+		`d=$(ssh SEU_USUARIO@$ip 'mktemp -d') &&`,
+		"scp patchd-agent-linux-amd64 patchd-token.txt" + caScp + ` SEU_USUARIO@$ip:"$d/" &&`,
+		`ssh -t SEU_USUARIO@$ip "cd $d && chmod +x patchd-agent-linux-amd64 && ` + caInstall + "sudo ./patchd-agent-linux-amd64 install -server " + server + " -enroll-token-file $d/patchd-token.txt" + caFlag + `; cd / && rm -rf $d"`,
 	}, "\n")
 	return Hint{Method: "ssh", Label: "SSH", Command: cmd, Note: "Para Linux ou macOS. Pede um usuário com sudo. O token é apagado ao final."}
 }

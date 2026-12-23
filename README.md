@@ -753,6 +753,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/operacao.md](docs/operacao.md) | Orientações operacionais vinculadas ao código. |
 | [docs/seguranca.md](docs/seguranca.md) | Modelo de ameaças e decisões de segurança. |
 | [docs/seguranca-owasp.md](docs/seguranca-owasp.md) | Testes de segurança pela OWASP: o que foi atacado, o que falhou e a correção. |
+| [RELATORIO-2026-12-23.md](RELATORIO-2026-12-23.md) | Relatório da noite de testes de segurança: o que fazer, o que foi corrigido e o que não foi testado. |
 | [docs/podman.md](docs/podman.md) | Operação com Podman sem root, Quadlet, agentes e diagnóstico. |
 | [docs/tls-laboratorio.md](docs/tls-laboratorio.md) | TLS com CA nova para laboratório isolado. |
 | [docs/build-agentes-sem-dev.md](docs/build-agentes-sem-dev.md) | Build, assinatura e publicação de agentes com imagem oficial de Go. |

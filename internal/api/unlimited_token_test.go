@@ -9,7 +9,7 @@ import (
 
 func TestPanelUnlimitedEnrollmentToken(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
-	r := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"ISO TJ"}, "validade": {"0"}, "usos": {"0"}})
+	r := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"ISO EXEMPLO"}, "validade": {"0"}, "usos": {"0"}})
 	if r.Code != 200 || !strings.Contains(r.Body.String(), "sem vencimento") || !strings.Contains(r.Body.String(), "usos ilimitados") {
 		t.Fatalf("unlimited token form: %d", r.Code)
 	}

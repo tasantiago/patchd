@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/config"
@@ -109,19 +108,7 @@ func prepareOfflineInstall(cfg agentConfig, args []string, look config.Lookup) (
 			return nil, err
 		}
 	}
-	filtered := serviceArgs(args)
-	out := []string{}
-	for i := 0; i < len(filtered); i++ {
-		a := filtered[i]
-		name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if strings.HasPrefix(a, "-") && (name == "ca-file" || name == "data-dir") {
-			if !hasValue {
-				i++
-			}
-			continue
-		}
-		out = append(out, a)
-	}
+	out := withoutOption(withoutOption(serviceArgs(args), "ca-file"), "data-dir")
 	out = append(out, "-data-dir", cfg.DataDir)
 	if p.CAFile != "" {
 		out = append(out, "-ca-file", p.CAFile)

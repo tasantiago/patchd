@@ -154,11 +154,24 @@ func (a *App) Serve(ctx context.Context, ln net.Listener) error {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
-	err := srv.Serve(ln)
+	err := srv.Serve(ownListener{ln})
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
+}
+
+// ownListener só entrega as conexões de processos da própria pessoa (peer_linux.go).
+type ownListener struct{ net.Listener }
+
+func (l ownListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil || ownPeer(c) {
+			return c, err
+		}
+		_ = c.Close()
+	}
 }
 
 // Handler confere o Host, o segredo e a origem dos formulários antes de qualquer coisa.

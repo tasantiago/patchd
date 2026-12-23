@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -144,10 +145,7 @@ func New(dataDir string) *Watcher {
 func (w *Watcher) save() {
 	raw, err := json.Marshal(w.st)
 	if err == nil {
-		tmp := filepath.Join(w.dir, stateFile+".tmp")
-		if err = os.WriteFile(tmp, raw, 0o600); err == nil {
-			err = os.Rename(tmp, filepath.Join(w.dir, stateFile))
-		}
+		err = platform.WriteAtomic(filepath.Join(w.dir, stateFile), raw)
 	}
 	if err != nil {
 		w.Log.Warn("isca: guardar o estado", "error", err)

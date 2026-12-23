@@ -35,6 +35,10 @@ func loadCAFile(path string) (*x509.CertPool, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("-ca-file: %w", err)
 	}
+	return parseCA(data)
+}
+
+func parseCA(data []byte) (*x509.CertPool, int, error) {
 	pool := x509.NewCertPool()
 	n := 0
 	for {

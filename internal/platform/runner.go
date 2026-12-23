@@ -3,6 +3,7 @@ package platform
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,6 +22,9 @@ type Runner interface {
 
 // defaultTimeout é o prazo usado quando ExecRunner.Timeout não é definido.
 const defaultTimeout = 30 * time.Second
+
+// lingerWait: quanto o agente espera a saída fechar depois de o comando terminar.
+const lingerWait = 3 * time.Second
 
 // maxStderr limita quanto da saída de erro entra na mensagem de erro.
 const maxStderr = 500
@@ -52,7 +56,14 @@ func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byt
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
+	// Um comando que deixa um processo em segundo plano (um serviço que ele iniciou) com a saída aberta
+	// prenderia o agente enquanto esse processo existisse, até depois do prazo.
+	cmd.WaitDelay = lingerWait
+
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) { // o comando terminou bem; só a saída ficou aberta
+		return out, nil
+	}
 	if ctx.Err() == context.DeadlineExceeded {
 		return out, fmt.Errorf("%s: prazo de %s esgotado", name, timeout)
 	}

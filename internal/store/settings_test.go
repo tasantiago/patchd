@@ -32,7 +32,7 @@ func testarParametros(t *testing.T, st contratoParametros) {
 		t.Fatal("recusado gravou alguma coisa")
 	}
 	if err := st.SetSettings(ctx, []Setting{{Key: "PATCHD_TIMEZONE", Value: "America/Porto_Velho", UpdatedBy: "admin"},
-		{Key: "PATCHD_PANEL_TITLE", Value: "patchd · TJ", UpdatedBy: "admin"}}); err != nil {
+		{Key: "PATCHD_PANEL_TITLE", Value: "patchd · EXEMPLO", UpdatedBy: "admin"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetSettings(ctx, []Setting{{Key: "PATCHD_TIMEZONE", Value: "America/Manaus", UpdatedBy: "outro"}}); err != nil {

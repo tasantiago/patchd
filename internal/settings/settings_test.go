@@ -50,7 +50,7 @@ func servico(env map[string]string, st Store) *Service {
 func TestTelaVenceEnvEhOPadrao(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewMemory()
-	env := map[string]string{"PATCHD_PANEL_TITLE": `"patchd · TJ"`, "PATCHD_RETENTION_HISTORY_DAYS": "abc"}
+	env := map[string]string{"PATCHD_PANEL_TITLE": `"patchd · EXEMPLO"`, "PATCHD_RETENTION_HISTORY_DAYS": "abc"}
 	s := servico(env, st)
 	mudou := s.Changed()
 	if err := s.Refresh(ctx); err != nil {
@@ -61,14 +61,14 @@ func TestTelaVenceEnvEhOPadrao(t *testing.T) {
 		g[2].Fields[0].LockedWhy == "" {
 		t.Fatalf("partida: %+v", g)
 	}
-	if v, ok := s.Lookup("PATCHD_PANEL_TITLE"); !ok || v != `"patchd · TJ"` {
+	if v, ok := s.Lookup("PATCHD_PANEL_TITLE"); !ok || v != `"patchd · EXEMPLO"` {
 		t.Errorf("Lookup sem tela = .env cru: %q", v)
 	}
 
 	// Tudo ou nada: um inválido, nada grava.
 	_, err := s.Apply(ctx, map[string]string{"PATCHD_PANEL_TITLE": "Novo", "PATCHD_RETENTION_HISTORY_DAYS": "10"}, "admin")
 	var fe FieldErrors
-	if !errors.As(err, &fe) || fe["PATCHD_RETENTION_HISTORY_DAYS"] == "" || s.Value("PATCHD_PANEL_TITLE") != "patchd · TJ" {
+	if !errors.As(err, &fe) || fe["PATCHD_RETENTION_HISTORY_DAYS"] == "" || s.Value("PATCHD_PANEL_TITLE") != "patchd · EXEMPLO" {
 		t.Fatalf("tudo ou nada: %v", err)
 	}
 	if l, _ := st.Settings(ctx); len(l) != 0 {
@@ -82,7 +82,7 @@ func TestTelaVenceEnvEhOPadrao(t *testing.T) {
 	}
 
 	ch, err := s.Apply(ctx, map[string]string{"PATCHD_PANEL_TITLE": "  Painel  ", "PATCHD_RETENTION_HISTORY_DAYS": " 120 "}, "admin")
-	if err != nil || len(ch) != 2 || ch[0].String() != "Nome do painel (PATCHD_PANEL_TITLE): patchd · TJ → Painel" ||
+	if err != nil || len(ch) != 2 || ch[0].String() != "Nome do painel (PATCHD_PANEL_TITLE): patchd · EXEMPLO → Painel" ||
 		ch[1].Before != "90" || ch[1].After != "120" {
 		t.Fatalf("aplicar: %v %v", ch, err)
 	}
@@ -98,7 +98,7 @@ func TestTelaVenceEnvEhOPadrao(t *testing.T) {
 		t.Error("igual ao que vale: nada muda")
 	}
 	f := s.Groups()[0].Fields[0]
-	if f.Source != FromScreen || f.UpdatedBy != "admin" || f.EnvValue != "patchd · TJ" || f.UpdatedAt.IsZero() {
+	if f.Source != FromScreen || f.UpdatedBy != "admin" || f.EnvValue != "patchd · EXEMPLO" || f.UpdatedAt.IsZero() {
 		t.Errorf("campo: %+v", f)
 	}
 
