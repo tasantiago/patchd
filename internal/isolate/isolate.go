@@ -94,6 +94,11 @@ func newIsolator(fw firewall, dir string, warn func(msg string, args ...any)) *I
 			case <-time.After(d):
 			}
 		}}
+	if f, ok := fw.(pfFirewall); ok {
+		i.blocked = func(ctx context.Context, server netip.AddrPort) bool {
+			return f.Proven(ctx, server, func(ctx context.Context, addr string) { tryOut(ctx, addr) })
+		}
+	}
 	raw, err := os.ReadFile(i.path()) // #nosec G304 -- a pasta de dados do próprio agente
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -122,7 +127,7 @@ func (i *Isolator) save(s state) error {
 }
 
 // Able: vale anunciar ao servidor. O Linux sem o nftables não isola; o que é recusa de um momento
-// (uma política de grupo) aparece no resultado do job.
+// (uma política de grupo, as regras do pf trocadas) aparece no resultado do job.
 func (i *Isolator) Able() bool {
 	n, ok := i.fw.(nftFirewall)
 	return !ok || n.exists

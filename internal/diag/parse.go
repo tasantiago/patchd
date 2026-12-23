@@ -37,6 +37,16 @@ func parseResolvConf(text string) []string {
 	return uniq(out)
 }
 
+var scutilServer = regexp.MustCompile(`(?m)^\s*nameserver\[\d+\]\s*:\s*([^\s%]+)`)
+
+// parseScutilDNS: os servidores do "scutil --dns" do macOS, de todas as redes do Mac (a da VPN, inclusive).
+func parseScutilDNS(text string) (dns []string) {
+	for _, m := range scutilServer.FindAllStringSubmatch(text, -1) {
+		dns = append(dns, m[1])
+	}
+	return uniq(dns)
+}
+
 // parseConnectivity: o que o NetworkManager acha da saída para a internet. Sem a conferência ligada, ele diz "unknown".
 func parseConnectivity(out string) string {
 	switch strings.TrimSpace(out) {

@@ -29,7 +29,8 @@ As conexões que já estavam abertas caem também.
   nova. Se não conseguir, desfaz tudo e responde que falhou, em vez de deixar o computador perdido.
 - **No próprio computador**, como administrador, se nada mais funcionar:
   `patchd-agent isolamento -desfazer`. Sem o agente: `netsh advfirewall firewall delete rule
-  name="patchd-isolamento"` no Windows, `nft delete table inet patchd_isolamento` no Linux.
+  name="patchd-isolamento"` no Windows, `nft delete table inet patchd_isolamento` no Linux,
+  `sudo pfctl -a com.apple/000.patchd -F rules` no Mac.
 
 ## Avisos
 
@@ -48,7 +49,9 @@ O agente recusa, e o painel mostra o motivo:
 - o controlador de domínio: pararia o login de todo mundo;
 - o Windows em que uma política de grupo desliga o firewall ou manda ignorar as regras locais: as regras
   não valeriam;
-- o macOS (o agente ainda não isola) e o Linux sem o `nftables`.
+- o Mac em que as regras principais do `pf` foram trocadas (outro firewall, ou o `/etc/pf.conf` mudado): o
+  isolamento não valeria;
+- o Linux sem o `nftables`.
 
 Outros servidores **podem** ser isolados. Confira o que depende dele antes.
 
@@ -62,10 +65,14 @@ Outros servidores **podem** ser isolados. Confira o que depende dele antes.
   é ligado, e volta a como estava no fim. As regras ficam depois do reinício.
 - **Linux**: uma tabela própria do `nftables`; as regras do `firewalld` e do `ufw` não são tocadas. Depois
   do reinício, o agente repõe a tabela na partida.
+- **Mac**: um trecho próprio do `pf`, o filtro do sistema, dentro do que as regras da Apple já chamam. Nenhum
+  arquivo muda. O `pf` é ligado se estava desligado, e desliga no fim se ninguém mais o usa. Depois do
+  reinício, o agente repõe o trecho na partida.
 - A cada minuto o agente confere o prazo, se as regras continuam lá e se o endereço do servidor ou a rede
   mudaram.
-- Depois de isolar, ele tenta uma conexão para fora. Se ela não for recusada pela própria máquina, o painel
-  diz que o **bloqueio não foi confirmado**: outro firewall pode estar no lugar do sistema.
+- Depois de isolar, ele tenta uma conexão para fora. Se ela não for barrada pela própria máquina, o painel
+  diz que o **bloqueio não foi confirmado**: outro firewall pode estar no lugar do sistema. No Mac, a conexão
+  barrada espera em vez de ser recusada, então a prova é a conta de pacotes da própria regra.
 
 ## Limites conhecidos
 
@@ -73,9 +80,12 @@ Outros servidores **podem** ser isolados. Confira o que depende dele antes.
 - **Não é um antivírus**: impede que se espalhe, não limpa. O que já rodava continua rodando.
 - Quem é administrador do computador consegue desfazer. O canal avisa.
 - Se uma instalação longa estiver em andamento, o isolamento começa quando ela terminar.
-- No Linux, há alguns segundos entre o computador ligar e o agente repor as regras.
+- No Linux e no Mac, há alguns segundos entre o computador ligar e o agente repor as regras.
+- No Mac com o FileVault, um reinício o deixa parado na tela de senha, sem falar com ninguém: nem isolado, nem
+  ao alcance do patchd.
 - O DNS continua: um programa malicioso feito para conversar por perguntas de DNS ainda consegue. Para esse
   caso, desligue o cabo.
 - O firewall do Windows em uso (com política de grupo, com o de outro fabricante) não foi testado: o CI
-  confere se o Windows aceita as regras, sem ligá-las. No Linux foi, com servidor e agente reais. Faça um
-  teste num computador seu antes de precisar.
+  confere se o Windows aceita as regras, sem ligá-las. No Linux foi, com servidor e agente reais. No Mac, o CI
+  isola e solta uma máquina de verdade a cada mudança do agente. Faça um teste num computador seu antes de
+  precisar.
