@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -183,6 +185,10 @@ func TestRunEsperaCrescenteEVolta(t *testing.T) {
 	a := agenteDeTeste(t, srv, cred, &buscas, io.Discard)
 	a.rand = maior
 	srv.fora.Store(true)
+	// Já fez uma busca antes: não é um agente recém-instalado (TestRecemInstalado).
+	if err := saveState(a.DataDir, State{NextScanAt: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var esperas []time.Duration
@@ -214,6 +220,43 @@ func TestRunEsperaCrescenteEVolta(t *testing.T) {
 	for i := range quer {
 		if esperas[i] != quer[i] {
 			t.Errorf("espera %d = %v, esperado %v (todas: %v)", i, esperas[i], quer[i], esperas)
+		}
+	}
+}
+
+// Quem acabou de instalar o agente espera o computador aparecer no painel: o primeiro contato sai em até 30 segundos. Vale também com
+// o relé guardado pela instalação. Com a primeira busca feita, volta o sorteio de 5 minutos, que protege o servidor quando a frota liga.
+func TestRecemInstalado(t *testing.T) {
+	for nome, c := range map[string]struct {
+		prepara func(dir string) error
+		quer    time.Duration
+	}{
+		"nada guardado":        {func(string) error { return nil }, 30 * time.Second},
+		"só o relé":            {func(dir string) error { return SeedRelay(dir, "rele.exemplo.local:443") }, 30 * time.Second},
+		"já fez uma busca":     {func(dir string) error { return saveState(dir, State{NextScanAt: time.Now()}) }, 5 * time.Minute},
+		"arquivo que não abre": {func(dir string) error { return os.WriteFile(filepath.Join(dir, stateFile), []byte("{"), 0o600) }, 5 * time.Minute},
+	} {
+		srv, _, cred := novoServidor(t)
+		var buscas atomic.Int32
+		a := agenteDeTeste(t, srv, cred, &buscas, io.Discard)
+		a.rand = maior
+		if err := c.prepara(a.DataDir); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		var espera time.Duration
+		a.sleep = func(_ context.Context, d time.Duration) error {
+			if espera == 0 {
+				espera = d
+			}
+			cancel()
+			return context.Canceled
+		}
+		if err := a.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if espera != c.quer {
+			t.Errorf("%s: a primeira espera foi de %v, e devia ser de %v", nome, espera, c.quer)
 		}
 	}
 }

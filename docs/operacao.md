@@ -1084,7 +1084,8 @@ check-in na hora. Sem novidade, a espera volta e o agente abre outra.
 - **Ao ligar o computador**, o agente abre a espera já na partida (ele guarda, do último check-in, que o
   servidor tem o canal). Se havia um job esperando, ou alguém pediu no robô para ser avisado quando ela
   ligasse, o servidor chama na hora; sem nada esperando, o primeiro check-in continua sorteado em até 5
-  minutos, para mil máquinas ligando juntas não virarem uma rajada.
+  minutos, para mil máquinas ligando juntas não virarem uma rajada. Num agente **recém-instalado**, ele sai
+  em até 30 segundos: quem instala vê o computador no painel, com o inventário, em um ou dois minutos.
 - **Na máquina**, o Resumo mostra "Tempo real: conectado" ou "não conectado agora".
 - **Limites:** a espera tem a classe própria no limite de requisições por máquina (20 de uma
   vez, depois 1 a cada 10 s). 2.000 esperas abertas não ocupam conexão do PostgreSQL. Se a escuta

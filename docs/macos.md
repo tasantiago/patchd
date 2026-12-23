@@ -32,7 +32,7 @@ Uma vez por Mac, com ele na mesa. Depois disso, a TI faz o resto de longe.
 1. **Crie a primeira conta: a de suporte.** No assistente que aparece ao ligar, use o nome curto que está em Parâmetros › Conta de
    suporte dos Macs (`suporte`, por exemplo) e uma senha provisória. A primeira conta é a que abre o disco e autoriza a
    atualização do macOS. Pule a conta Apple. Se ele oferecer o FileVault, recuse: ligado depois, a chave vai para a guarda.
-2. **Instale o agente**, como acima.
+2. **Instale o agente**, como acima. O Mac aparece no painel na hora, e o inventário chega em um ou dois minutos.
 3. **Crie a conta da pessoa**, sem direito de administrador, em Ajustes do Sistema › Usuários e Grupos. Criada com a conta de
    suporte aberta, ela também abre o disco.
 4. **Saia da conta de suporte.** No painel, na aba Segurança do Mac, escreva a senha provisória e clique em **Cuidar da conta
