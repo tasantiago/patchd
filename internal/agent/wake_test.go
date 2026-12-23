@@ -41,7 +41,7 @@ func TestWakeAntecipaCheckIn(t *testing.T) {
 	if n := srv.conta("/api/v1/agent/checkin"); n != 2 {
 		t.Errorf("check-ins = %d, esperado 2 (os dois antecipados)", n)
 	}
-	if len(esperas) != 4 || esperas[0] != 5*time.Minute || esperas[1] != 66*time.Minute || esperas[2] != MinWakeGap || esperas[3] != 66*time.Minute {
+	if len(esperas) != 4 || esperas[0] != firstSplayMax || esperas[1] != 66*time.Minute || esperas[2] != MinWakeGap || esperas[3] != 66*time.Minute {
 		t.Errorf("esperas = %v: espera inicial, intervalo interrompido, o mínimo de %v e o intervalo normal", esperas, MinWakeGap)
 	}
 }

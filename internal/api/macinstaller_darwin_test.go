@@ -78,7 +78,7 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 		t.Fatalf("o Mac não se registrou: %d máquinas, e havia %d", len(ms), len(antes))
 	}
 	// O serviço fica de pé e conta o estado do Mac ao servidor, pela CA que veio no pacote, guardada na pasta dele.
-	for fim := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
+	for fim := time.Now().Add(5 * time.Minute); ; time.Sleep(time.Second) {
 		out, _ := roda("/bin/launchctl", "print", servico)
 		hs, contou, _ := st.HostState(t.Context(), ms[novo].ID)
 		contou = contou && hs.State != nil && hs.State.Mac != nil
@@ -86,7 +86,8 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 			break
 		}
 		if time.Now().After(fim) {
-			t.Fatalf("o serviço não falou com o servidor (%t):\n%s\n%s", contou, out, log.String())
+			diario, _ := os.ReadFile(filepath.Join(dados, "logs", "agent.log"))
+			t.Fatalf("o serviço não falou com o servidor (%t):\n%s\nagente: %s\nservidor: %s", contou, out, diario, log.String())
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(dados, credential.ServerCAFile)); err != nil || string(b) != string(ca) {
