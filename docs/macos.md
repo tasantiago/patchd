@@ -55,6 +55,7 @@ resolver.
 | [FileVault com a chave na guarda](filevault.md) | quem levar o Mac lê o disco, ou uma senha esquecida leva os arquivos |
 | [Acesso Total ao Disco para o agente](#acesso-total-ao-disco) | o macOS pode recusar a troca e a remoção de programas |
 | proteções automáticas da Apple | as correções rápidas de segurança não entram sozinhas |
+| [soltar o Bloqueio de Ativação](#bloqueio-de-ativação) | se a pessoa sair ou o Mac for apagado, só a senha da Conta Apple dela o libera |
 | sair do outro MDM | dois cuidam do mesmo Mac, e um troca a chave do FileVault do outro |
 
 ### Acesso Total ao Disco
@@ -62,8 +63,9 @@ resolver.
 É a única permissão que o macOS só dá com a mão de alguém, no próprio Mac. Só um MDM a concederia de longe.
 
 1. Abra Ajustes do Sistema › Privacidade e Segurança › **Acesso Total ao Disco**, com um administrador.
-2. Clique em **+**, tecle ⇧⌘G, digite `/usr/local/sbin/patchd-agent` e confirme.
-3. Deixe a chave do `patchd-agent` ligada. O painel mostra no próximo contato.
+2. Se o `patchd-agent` já está na lista, ligue a chave dele. Senão, clique em **+**, tecle ⇧⌘G, digite
+   `/usr/local/sbin/patchd-agent` e confirme.
+3. O painel mostra no próximo contato.
 
 Sem ela, a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas devem continuar
 funcionando: nada disso lê os arquivos das pessoas.
@@ -85,12 +87,34 @@ codesign -d -r- /usr/local/sbin/patchd-agent
 Só é preciso dar a permissão de novo em dois casos: ao sair de um agente anterior a esta assinatura, e ao
 [trocar a chave de release](operacao.md#troca-das-chaves-de-jobs-e-de-release-aula-207).
 
+### Bloqueio de Ativação
+
+Quem entra no iCloud com a própria Conta Apple e liga o **Buscar Mac** prende o Mac a ela. Apagado, ele só volta a funcionar com a
+senha dessa conta. Com o Apple Business, a TI tira o bloqueio de longe; sem ele, é preciso descobrir **antes** de a pessoa sair. O
+quadro diz quais Macs estão presos. Um Mac antigo, sem o chip de segurança da Apple, não tem o bloqueio.
+
+- **Com a pessoa:** Ajustes do Sistema › o nome dela › iCloud › Ver Tudo › **Buscar Mac** › Desativar. O macOS pede a senha da
+  Conta Apple.
+- **Ela já saiu:** peça que tire o Mac da conta em `icloud.com/find`, de qualquer lugar.
+- **Sem ela:** só o suporte da Apple, com a nota fiscal em nome da instituição. Guarde as notas dos Macs.
+
 ### Tirar um Mac de outro MDM
 
 O quadro diz em que servidor ele está. Tire o registro **lá**, no MDM antigo: é o caminho que também leva os perfis embora. Se o Mac
 foi comprado com registro automático no Apple Business, libere-o também lá, ou ele volta a se registrar quando for apagado.
 
 Enquanto os dois convivem, deixe o FileVault com um só: `PATCHD_FILEVAULT` em *só a pedido*, e sem *Guardar a chave* neste Mac.
+
+## Passar o Mac para outra pessoa
+
+1. **Com quem devolve:** copie o que for dela, tire o [Bloqueio de Ativação](#bloqueio-de-ativação) e a Conta Apple. No painel, a
+   linha do bloqueio some no contato seguinte (o agente lê uma vez por hora).
+2. Confira na aba Segurança que a senha da conta de suporte está na guarda, e entre com ela.
+3. Em Ajustes do Sistema › Geral › **Transferir ou Redefinir**, apague o conteúdo e os ajustes. Vale para os Macs com Apple Silicon
+   ou com o chip T2; nos outros, reinstale o macOS pela recuperação. Apagar também tira o agente.
+4. Siga [Um Mac novo, do zero](#um-mac-novo-do-zero).
+5. O Mac volta ao painel com um registro novo. Para manter a história num só,
+   [mescle os dois](operacao.md#mesclar-registros-duplicados-de-um-equipamento).
 
 ## Atualizar o macOS
 

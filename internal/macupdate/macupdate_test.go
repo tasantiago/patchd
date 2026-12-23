@@ -49,6 +49,8 @@ type mac struct {
 	semDonos bool // o dscl não respondeu
 	mdm      string
 	leuMDM   int
+	trava    string // o que o system_profiler diz do aparelho; "": não respondeu
+	leuTrava int
 	tcc      error // o que o macOS responde ao abrir o arquivo guardado
 	livre    int64
 	usuarios []protocol.LoggedUser
@@ -99,6 +101,11 @@ func (m *mac) Run(_ context.Context, name string, args ...string) ([]byte, error
 			return nil, errors.New("exit status 1")
 		}
 		return []byte(m.mdm), nil
+	case "/usr/sbin/system_profiler SPHardwareDataType -json":
+		if m.leuTrava++; m.trava == "" {
+			return nil, errors.New("exit status 1")
+		}
+		return []byte(m.trava), nil
 	}
 	return nil, fmt.Errorf("comando fora do combinado: %s %v", name, args)
 }
@@ -681,6 +688,40 @@ func TestOutroMDM(t *testing.T) {
 	m.agora = m.agora.Add(time.Minute)
 	if a := estado(); a == nil || *a != "mdm.exemplo.local" {
 		t.Errorf("depois: %v", a)
+	}
+}
+
+// O Bloqueio de Ativação, como o system_profiler o diz: a linha é a de um Mac de verdade. O modelo que não tem o bloqueio não diz
+// nada, e não é perguntado a cada contato.
+func TestBloqueioDeAtivacao(t *testing.T) {
+	com := func(linha string) string {
+		return `{"SPHardwareDataType" : [{"_name" : "hardware_overview", ` + linha + `"machine_model" : "Mac14,14"}]}`
+	}
+	for texto, quer := range map[string]*bool{
+		com(`"activation_lock_status" : "activation_lock_enabled", `):  new(true),
+		com(`"activation_lock_status" : "activation_lock_disabled", `): new(false),
+		com(`"activation_lock_status" : "outra coisa", `):              nil,
+		com(""):                       nil,
+		`{"SPHardwareDataType" : []}`: nil,
+		"não é JSON":                  nil,
+	} {
+		if got := parseActivationLock([]byte(texto)); (got == nil) != (quer == nil) || got != nil && *got != *quer {
+			t.Errorf("%s: %v", texto, got)
+		}
+	}
+	m := &mac{arm: "1"}
+	k := novo(t, m)
+	estado := func() *bool { return k.State(t.Context()).ActivationLock }
+	if a, b := estado(), estado(); a != nil || b != nil || m.leuTrava != 2 {
+		t.Errorf("sem resposta: leu %d vezes", m.leuTrava)
+	}
+	m.trava = com("")
+	if a, b := estado(), estado(); a != nil || b != nil || m.leuTrava != 3 {
+		t.Errorf("modelo sem o bloqueio: leu %d vezes", m.leuTrava)
+	}
+	m.trava, m.agora = com(`"activation_lock_status" : "activation_lock_enabled", `), m.agora.Add(time.Hour)
+	if a := estado(); a == nil || !*a || m.leuTrava != 4 {
+		t.Errorf("depois: %v, leu %d vezes", a, m.leuTrava)
 	}
 }
 

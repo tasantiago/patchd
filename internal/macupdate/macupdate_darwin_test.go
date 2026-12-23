@@ -37,6 +37,13 @@ func TestEstadoDoMacDeVerdade(t *testing.T) {
 	if s.MDM == nil || *s.MDM != "" {
 		t.Errorf("o executor do CI não está em MDM nenhum: %v", s.MDM)
 	}
+	hw, err := exec.CommandContext(ctx, "/usr/sbin/system_profiler", "SPHardwareDataType", "-json").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diz := strings.Contains(string(hw), `"activation_lock_status"`); diz != (s.ActivationLock != nil) {
+		t.Errorf("Bloqueio de Ativação: %v, e o system_profiler o diz: %v", s.ActivationLock, diz)
+	}
 	if v, err := k.osVersion(ctx); err != nil || !strings.Contains(v, ".") {
 		t.Errorf("versão do macOS: %q %v", v, err)
 	}
