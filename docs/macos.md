@@ -14,7 +14,7 @@ O patchd cuida dos Macs só com o agente dele. Não é preciso conta na Apple, p
 |---|---|
 | pen drive ou pasta da rede | dois cliques, e a senha de um administrador do Mac |
 | navegador, e-mail ou AirDrop | no Terminal, na pasta do arquivo: `sudo installer -pkg patchd-0.90.0.pkg -target /` |
-| a distância, com o Login Remoto ligado | `scp` do arquivo, e o mesmo comando pelo `ssh` |
+| a distância, com o Acesso Remoto ligado em Compartilhamento | `scp` do arquivo, e o mesmo comando pelo `ssh` |
 
 O pacote não é assinado na Apple, porque isso exige uma conta paga de desenvolvedor. O macOS não abre com dois cliques o que veio
 da internet sem essa assinatura; pelo Terminal, instala.
