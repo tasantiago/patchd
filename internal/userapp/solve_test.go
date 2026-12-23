@@ -397,6 +397,13 @@ func TestResolverOTecladoEATela(t *testing.T) {
 	}
 }
 
+// A dica que cita outro problema leva a ele num clique; o que pede uma resposta antes, à pergunta.
+func TestResolverDicaQueLevaAOutro(t *testing.T) {
+	_, a := novoComputador(t)
+	manda(t, a, "resolver", url.Values{"problema": {solve.Slow}})
+	quer(t, "as dicas", resultado(t, a), `<button type="submit" name="problema" value="programa">Um programa fecha sozinho ou não abre</button>`, `aba=resolver&amp;problema=site">Um site ou sistema não abre</a>`)
+}
+
 func TestResolverOPenDrive(t *testing.T) {
 	_, a := novoComputador(t)
 	agora := pendrive.State{Read: true, Drives: []pendrive.Drive{{Name: "Kingston <1>", At: "/media/ana/PEN"}}}

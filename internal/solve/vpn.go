@@ -133,7 +133,7 @@ func (j *judge) connected(v VPNProbe, srv *protocol.DiagServer) (fine string, tr
 		j.add(Warn, "A VPN está ligada, mas o servidor da TI não responde por ela", "Desligue a VPN, espere dez segundos e ligue de novo.")
 	}
 	return "A VPN está ligada: o problema deve ser no que você quer abrir", []string{
-		"É um sistema, ou uma pasta? Volte e escolha “Um site ou sistema não abre”, ou “Uma pasta de rede não abre”.",
+		"É um sistema, ou uma pasta? Confira " + other(Site) + ", ou " + other(Folder) + ".",
 		"Ela cai de vez em quando? No Wi-Fi, chegue mais perto do ponto de acesso, ou use o cabo.",
 		"Desligue a VPN, espere dez segundos e ligue de novo.",
 	}

@@ -118,6 +118,9 @@ type solveError struct {
 
 type solveCard struct{ ID, Label, Hint, Href string }
 
+// solveTip é um pedaço de dica: o texto, ou outro problema da lista.
+type solveTip struct{ Text, ID, Href string }
+
 type solveGroup struct {
 	Title string
 	Cards []solveCard
@@ -162,7 +165,7 @@ type solvePage struct {
 	Main         *solveCheck
 	Head         string
 	Rest         []solveCheck
-	Try          []string
+	Try          [][]solveTip
 	Files        []solve.FileGroup
 	Desk         *deskPage
 	HelpHref     string
@@ -342,7 +345,7 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 	}
 	card := func(s solve.Symptom) solveCard {
 		c := solveCard{ID: s.ID, Label: s.Label, Hint: s.Hint}
-		if s.ID == solve.Site || s.ID == solve.File { // precisa dizer qual
+		if asksFirst(s.ID) {
 			c.Href = base + "&problema=" + s.ID
 		}
 		return c
@@ -373,7 +376,18 @@ var solveTabs = map[string]string{tabPrinters: "Ver as impressoras", tabUpdates:
 
 func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp localapi.Response, s solveState) {
 	r := s.report
-	p.Done, p.About, p.Fixed, p.Try, p.Head = true, r.About, s.done, r.Try, r.Head
+	p.Done, p.About, p.Fixed, p.Head = true, r.About, s.done, r.Head
+	for _, l := range r.Try {
+		var tips []solveTip
+		for _, t := range solve.Tips(l) {
+			v := solveTip{Text: t.Text, ID: t.ID}
+			if asksFirst(t.ID) {
+				v.Href = a.base() + "?aba=" + tabSolve + "&problema=" + t.ID
+			}
+			tips = append(tips, v)
+		}
+		p.Try = append(p.Try, tips)
+	}
 	for _, g := range r.Files { // só os botões que este computador sabe fazer
 		g.Rows = slices.Clone(g.Rows)
 		for i := range g.Rows {
@@ -426,6 +440,9 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 	}
 	a.solveDesk(p, d, resp)
 }
+
+// asksFirst: antes de conferir, a pessoa diz qual site, ou qual arquivo.
+func asksFirst(id string) bool { return id == solve.Site || id == solve.File }
 
 // actLabel: o que o botão diz; vazio: não há esta ação.
 func actLabel(act string) string {
@@ -1040,7 +1057,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{else}}<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>{{end}}
 {{if eq .Ask.Symptom "teclado"}}<p class="experimente"><label for="res-tecla">Experimente aqui</label><input id="res-tecla" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ç ã é / ? 123"></p>{{end}}
 {{range .Files}}<h2>{{.Title}}</h2>{{if .Hint}}<p class="nota">{{.Hint}}</p>{{end}}<ul class="lista conferido arquivos">{{range .Rows}}<li><div><strong>{{.Name}}</strong><span class="det">{{.Where}}</span></div>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}" aria-label="Abrir a pasta de {{.Name}}">Abrir a pasta</button></form>{{end}}</li>{{end}}</ul>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}">Abrir a Lixeira</button></form>{{end}}{{end}}
-{{if .Try}}<h2>{{if .Files}}Não é nenhum destes?{{else}}Tente, nesta ordem{{end}}</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{if .Try}}<h2>{{if .Files}}Não é nenhum destes?{{else}}Tente, nesta ordem{{end}}</h2><ol class="tente">{{range .Try}}<li>{{range .}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else if .ID}}<form method="post" action="resolver"><button type="submit" name="problema" value="{{.ID}}">{{.Text}}</button></form>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ol>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
 {{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
 {{if .ChangesHref}}<p class="nota">Começou há pouco? Veja <a href="{{.ChangesHref}}">o que mudou neste computador</a>.</p>{{end}}
@@ -1067,7 +1084,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 
 const solveCSS = `
 .volta{margin:0 0 .5rem;font-size:.88rem}.resultado .aviso p{margin:0}.resultado .aviso p+p{margin-top:.35rem}.resultado .aviso form,.resultado .aviso .btn-ir{display:inline-block;margin-top:.7rem}
-.resultado h1+.ver{margin:-.5rem 0 .75rem;overflow-wrap:anywhere}.resultado h2{margin-top:1.2rem}ol.tente{margin:.3rem 0 0;padding-left:1.3rem;line-height:1.6}ol.tente li{margin:.25rem 0}
+.resultado h1+.ver{margin:-.5rem 0 .75rem;overflow-wrap:anywhere}.resultado h2{margin-top:1.2rem}ol.tente{margin:.3rem 0 0;padding-left:1.3rem;line-height:1.6}ol.tente li{margin:.25rem 0}ol.tente form{display:inline}ol.tente button{display:inline;margin:0;padding:0;border:0;background:none;color:var(--azul);font:inherit;text-align:left;text-decoration:underline;white-space:normal}
 .conferido .marca-erro{color:#a12424}.conferido .marca-atencao{color:#8a5a00}.conferido .marca-sucesso{color:#16692f}.conferido .marca-neutro{color:var(--muted)}.conferido strong{font-weight:500}
 .experimente{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.9rem 0 0}.experimente input{flex:1 1 14rem;max-width:24rem;font:inherit;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit}
 .arquivos strong{overflow-wrap:anywhere}.arquivos li>div{min-width:0}.arquivos .det{overflow-wrap:anywhere}

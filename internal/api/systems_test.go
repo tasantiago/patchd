@@ -185,6 +185,11 @@ func TestManutencaoNoPainel(t *testing.T) {
 	if b := ver(sessaoAdmin, "/painel/sistemas?editar=1"); !strings.Contains(b, `value="`+campo(2*time.Hour)+`"`) || !strings.Contains(b, ">Remarcar</button>") || !strings.Contains(b, "Cancelar a manutenção") {
 		t.Error("alterar: preenchido")
 	}
+	// Um erro no cadastro não esconde a manutenção marcada: o formulário dela volta como estava.
+	r := pagina(h, "POST", "/painel/sistemas/gravar", sessaoAdmin, url.Values{"id": {"1"}, "nome": {"x"}, "endereco": {"https://processo.exemplo.local/"}})
+	if b := r.Body.String(); r.Code != http.StatusUnprocessableEntity || !strings.Contains(b, `value="x"`) || !strings.Contains(b, `value="`+campo(2*time.Hour)+`"`) || !strings.Contains(b, ">Remarcar</button>") {
+		t.Errorf("erro no cadastro: %d", r.Code)
+	}
 	// Dentro dela, a faixa das páginas é outra, e o menu não conta como queda.
 	if c, _ := manda(sessaoAdmin, "1", url.Values{"inicio": {campo(-time.Hour)}, "fim": {campo(time.Hour)}}); c != http.StatusSeeOther {
 		t.Fatal("em andamento")

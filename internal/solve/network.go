@@ -118,7 +118,7 @@ func (j *judge) internet() (fine string, try []string) {
 		when = "Abra o chamado daqui: ele já leva a hora de cada queda, que é o que a TI precisa para achar a causa."
 	}
 	return fine, []string{
-		"É um site só? Volte e escolha “Um site ou sistema não abre”.",
+		"É um site só? Confira " + other(Site) + ".",
 		"No Wi-Fi, desligue e ligue. No cabo, experimente outro cabo ou outra tomada de rede.",
 		when,
 	}

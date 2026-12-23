@@ -110,6 +110,40 @@ func ByID(id string) (Symptom, bool) {
 	return Symptoms[i], true
 }
 
+// other cita outro problema da lista numa dica; Tips o acha de novo, e a tela faz dele um botão.
+func other(id string) string {
+	s, _ := ByID(id)
+	return "“" + s.Label + "”"
+}
+
+// Tip é um pedaço de dica. ID: leva a esse problema.
+type Tip struct{ Text, ID string }
+
+// Tips separa os problemas citados numa dica.
+func Tips(s string) (out []Tip) {
+	text := ""
+	for s != "" {
+		before, rest, ok := strings.Cut(s, "“")
+		name, after, closed := strings.Cut(rest, "”")
+		i := slices.IndexFunc(Symptoms, func(x Symptom) bool { return x.Label == name })
+		switch {
+		case !ok || !closed:
+			text, s = text+s, ""
+		case i < 0:
+			text, s = text+before+"“"+name+"”", after
+		default:
+			if text += before; text != "" {
+				out = append(out, Tip{Text: text})
+			}
+			out, text, s = append(out, Tip{Text: name, ID: Symptoms[i].ID}), "", after
+		}
+	}
+	if text != "" {
+		out = append(out, Tip{Text: text})
+	}
+	return out
+}
+
 var noAccent = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
 
 func plain(s string) string { return noAccent.Replace(strings.ToLower(s)) }

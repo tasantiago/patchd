@@ -175,6 +175,38 @@ func TestSistemasServidorSemRede(t *testing.T) {
 	}
 }
 
+// Enquanto um sistema mudo prende a conferência, a página abre: é nessa hora que todo mundo corre para ela.
+func TestAPaginaNaoEsperaAConferencia(t *testing.T) {
+	x := novosSistemas(t, nil)
+	x.poe("Processo", true, true)
+	entrou, solta := make(chan struct{}), make(chan struct{})
+	x.systems.check = func(context.Context, uptime.Address) uptime.Result {
+		close(entrou)
+		<-solta
+		return uptime.Result{Up: true}
+	}
+	fim := make(chan error, 1)
+	go func() { fim <- x.systemsPass(context.Background()) }()
+	<-entrou
+	abriu := make(chan error, 1)
+	go func() {
+		_, err := x.systemsData(context.Background(), pageBase{}, 0)
+		abriu <- err
+	}()
+	select {
+	case err := <-abriu:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a página ficou presa na conferência")
+	}
+	close(solta)
+	if err := <-fim; err != nil {
+		t.Error(err)
+	}
+}
+
 // Todos respondem com erro (o banco que serve a todos caiu): a rede deste servidor funciona, e é queda mesmo.
 func TestTodosOsSistemasRespondemComErro(t *testing.T) {
 	f := novoCanalFalso(t, alerts.KindSystems)
