@@ -320,7 +320,7 @@ func (j *judge) program() (fine string, try []string) {
 	return fine, []string{
 		"Feche o programa e abra de novo. Se ele não fecha, reinicie o computador.",
 		"Abre com um arquivo e com outro não? O problema é o arquivo: peça a quem mandou para mandar de novo.",
-		"Apareceu uma mensagem? Copie o texto dela, ou fotografe a tela, e leve ao chamado.",
+		"Apareceu uma mensagem de erro? Cole o texto na busca, em Outro problema: muitos códigos têm explicação. Se não der para copiar, fotografe a tela.",
 	}
 }
 

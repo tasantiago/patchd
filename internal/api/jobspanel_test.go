@@ -96,7 +96,7 @@ func TestBuscarAgoraPeloPainel(t *testing.T) {
 
 	// Lista da frota, para o perfil leitura: os dois jobs, com a máquina e sem cancelar.
 	b = pagina(h, "GET", "/painel/jobs", sessaoTeste, nil).Body.String()
-	if !strings.Contains(b, `<a href="/painel/maquinas/60ef97e4-0001"><code>60ef97e4</code></a>`) || !strings.Contains(b, "<td>vm</td>") ||
+	if !strings.Contains(b, `<a href="/painel/maquinas/60ef97e4-0001">vm</a><br><small class="muted"><code>60ef97e4</code></small>`) ||
 		strings.Count(b, `<td class="num">`) != 2 || strings.Contains(b, "/cancelar") {
 		t.Errorf("lista (leitura):\n%s", b)
 	}

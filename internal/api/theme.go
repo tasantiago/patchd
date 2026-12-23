@@ -158,6 +158,7 @@ td.detalhe{min-width:16rem;max-width:42rem}
 details.leia-mais summary{cursor:pointer;list-style:none}details.leia-mais summary::-webkit-details-marker{display:none}
 details.leia-mais .mais,details.leia-mais .menos{color:var(--azul);font-size:.84rem;white-space:nowrap}
 details.leia-mais .menos,details.leia-mais[open] .curto,details.leia-mais[open] .mais{display:none}details.leia-mais[open] .menos{display:inline}
+.que-erro{white-space:nowrap;font-size:.86rem}.erro-diz{font-size:1.06rem;font-weight:600;margin:.1rem 0 .8rem}details.dicionario summary{cursor:pointer}
 details.leia-mais .todo{margin-top:.3rem;max-height:20rem;overflow-y:auto;overflow-wrap:anywhere}
 form.grade{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.65rem 1rem;align-items:center;max-width:46rem}form.grade>*{min-width:0}@media (max-width:600px){form.grade{grid-template-columns:minmax(0,1fr);gap:.3rem}}
 form.grade input[type=text]{width:100%}

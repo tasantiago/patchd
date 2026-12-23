@@ -252,6 +252,7 @@ type Store interface {
 	NoteMachinePeople(ctx context.Context, machineID string, people []store.PersonSeen, now time.Time) error
 	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
+	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
 	HelpGuideCount(ctx context.Context) (int, error)
 	SaveHelpGuide(ctx context.Context, g helpdesk.Guide) (int64, error)
@@ -615,6 +616,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/{$}", a.panelPage(a.homePage))
 	mux.Handle("GET /painel/parque", a.panelPage(a.fleetPage))
 	mux.Handle("GET /painel/ajuda", a.panelPage(a.helpPage))
+	mux.Handle("GET /painel/erros", a.panelPage(a.codesPage)) // docs/codigos.md
 	// "Frota" virou "Parque": o endereço antigo leva ao novo (favoritos e links salvos).
 	mux.Handle("GET /painel/frota", a.panelPage(movedTo("/painel/parque")))
 	mux.Handle("GET /painel/frota.csv", a.panelPage(movedTo("/painel/parque.csv")))

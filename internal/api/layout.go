@@ -371,6 +371,7 @@ var navHome = map[string]struct {
 	"scripts":         {crumb{"Scripts", "/painel/scripts"}, nil},
 	"descoberta":      {crumb{"Descoberta", "/painel/descoberta"}, []string{"Descoberta de rede"}},
 	"configuracao":    {crumb{"Configuração", "/painel/configuracao"}, nil},
+	"erros":           {crumb{"Códigos de erro", "/painel/erros"}, []string{"O que quer dizer este erro?"}},
 }
 
 // Parent: o degrau de volta, nas telas de dentro. Vazio na página de entrada do menu.

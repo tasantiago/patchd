@@ -21,7 +21,8 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | Um programa fecha sozinho ou não abre | O que fechou, travou ou ficou sem memória em 7 dias, versão nova na Central, reinício pendente, disco cheio |
 
 No alto da aba, a pessoa também pode escrever ("o wi-fi cai toda hora"): a busca acha o problema, os guias
-[Como fazer](como-fazer.md) e os sistemas que combinam.
+[Como fazer](como-fazer.md) e os sistemas que combinam. Colar a mensagem de erro também vale: a Central diz
+[o que o código quer dizer](codigos.md), e o chamado já abre com ela.
 
 A resposta tem três partes:
 

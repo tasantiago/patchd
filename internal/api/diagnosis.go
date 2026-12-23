@@ -103,6 +103,9 @@ type diagFindingRow struct {
 	New bool // não estava no diagnóstico anterior
 }
 
+// Coded: onde um código pode estar ("Tela azul 0x00000133", "Spooler (erro 1067)").
+func (r diagFindingRow) Coded() string { return r.Title + " " + r.Detail }
+
 type diagHistoryRow struct {
 	Href, When, By, Summary, Level string
 	Current                        bool
@@ -421,7 +424,7 @@ func init() {
 {{if .V.Waiting}}<p class="aviso ok" role="status">{{.V.Waiting}}; ligada e em tempo real, em menos de um minuto.</p>{{end}}
 {{if and (not .V.Has) (not .V.Refusal)}}<p class="muted">O agente lê, sem mudar nada, o que costuma explicar um chamado: rede e DNS, relógio, domínio, serviços, impressão, erros recentes, quedas, o que pesa agora e a saúde do disco. O patchd diz o que está errado e o que fazer.</p>{{end}}
 </div>
-{{if .V.Problems}}<div class="card"><div class="card-cab"><h2>O que está errado</h2></div><ul class="achados">{{range .V.Problems}}{{$fix := .Fix}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .New}}<span class="ach-novo" title="não aparecia no diagnóstico anterior">novo</span>{{end}}{{if .Detail}}<br>{{.Detail}}{{end}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}{{with index $.V.Fixes.Labels .Fix}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{$fix}}"><button class="sec" type="submit">{{.}}</button></form>{{end}}</li>{{end}}</ul></div>{{end}}
+{{if .V.Problems}}<div class="card"><div class="card-cab"><h2>O que está errado</h2></div><ul class="achados">{{range .V.Problems}}{{$fix := .Fix}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .New}}<span class="ach-novo" title="não aparecia no diagnóstico anterior">novo</span>{{end}}{{if .Detail}}<br>{{.Detail}}{{end}}{{template "que-erro" .Coded}}{{if .Do}}<span class="faz">{{.Do}}</span>{{end}}{{with index $.V.Fixes.Labels .Fix}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{$fix}}"><button class="sec" type="submit">{{.}}</button></form>{{end}}</li>{{end}}</ul></div>{{end}}
 {{template "correcoes-rapidas" .}}
 {{if .V.Message}}<div class="card" id="recado"><div class="card-cab"><h2>Recado na tela</h2><span class="muted">aparece agora para quem está no computador, com o seu usuário; não tem resposta</span></div><form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/recado"><div class="campo"><label for="rec-texto">Texto</label><textarea id="rec-texto" name="texto" rows="2" minlength="3" maxlength="500" required placeholder="Ex.: Já arrumei a impressora, pode tentar de novo."></textarea></div><p class="acoes"><button type="submit">Mostrar na tela</button></p></form></div>{{end}}
 {{if .V.Good}}<div class="card"><div class="card-cab"><h2>O que está em ordem</h2></div><ul class="achados bons">{{range .V.Good}}<li class="{{.Level}}"><span class="ach-area">{{.Area}}</span><b>{{.Title}}</b>{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}{{if .Do}}<br><small class="muted">{{.Do}}</small>{{end}}</li>{{end}}</ul></div>{{end}}

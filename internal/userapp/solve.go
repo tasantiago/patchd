@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/localapi"
@@ -38,6 +39,9 @@ const (
 	solveReuse  = 2 * time.Minute
 	solveJust   = 20 * time.Second
 	reconnectIn = 40 * time.Second
+	// maxSolveSearch: cabe a mensagem de erro inteira.
+	maxSolveSearch = 300
+	maxSolveCodes  = 3
 )
 
 // IcResolver: a chave de boca.
@@ -51,6 +55,7 @@ type SolveTools struct {
 	Readers   func() ([]smartcard.Reader, error)
 	Check     func(ctx context.Context, at uptime.Address) (r uptime.Result, hidden bool)
 	Reach     func(ctx context.Context, host string) bool // o servidor de impressão responde?
+	Message   func(code uint32) string                    // o que o Windows diz de um código (docs/codigos.md)
 }
 
 // solveAsk é o que conferir.
@@ -70,7 +75,17 @@ type solveState struct {
 	done    string   // o que a última correção fez
 }
 
+// solveError é a mensagem de erro que a pessoa procurou: vai para o chamado.
+type solveError struct {
+	text  string
+	at    time.Time
+	tried []string
+}
+
 type solveCard struct{ ID, Label, Hint, Href string }
+
+// solveCode é um código de erro, com o que a pessoa pode fazer.
+type solveCode struct{ Code, Where, Means, You, Fix string }
 
 type solveCheck struct {
 	Title, Do, Class, Mark string
@@ -82,6 +97,7 @@ type solvePage struct {
 	// A escolha.
 	Search      string
 	Searched    bool
+	Codes       []solveCode
 	Cards       []solveCard
 	Guides      []guideLink
 	Systems     []systemItem
@@ -133,20 +149,63 @@ func (a *App) solveOn(resp localapi.Response) bool {
 	return a.Solve != nil && resp.Catalog != nil && resp.Catalog.MyComputer != ""
 }
 
-// solveText: o último resultado em texto, se ainda conta a história de agora.
+// solveText: o último resultado em texto, se ainda conta a história de agora, e a mensagem de erro que a pessoa
+// procurou.
 func (a *App) solveText() (text string, category string) {
 	a.mu.Lock()
-	s := a.solving
+	s, e := a.solving, a.sawError
 	a.mu.Unlock()
-	if s.report == nil || a.now().Sub(s.report.At).Abs() > solveKeep {
-		return "", ""
+	tried := func(l []string) {
+		if len(l) > 0 {
+			text += "Já tentado: " + strings.Join(l, "; ") + "\n"
+		}
 	}
-	text = s.report.Text(a.loc())
-	if len(s.tried) > 0 {
-		text += "Já tentado: " + strings.Join(s.tried, "; ") + "\n"
+	if s.report != nil && a.now().Sub(s.report.At).Abs() <= solveKeep {
+		x, _ := solve.ByID(s.report.Symptom)
+		text, category = s.report.Text(a.loc()), x.Category
+		tried(s.tried)
 	}
-	x, _ := solve.ByID(s.report.Symptom)
-	return text, x.Category
+	if e.text != "" && a.now().Sub(e.at).Abs() <= solveKeep {
+		text += "Erro na tela: " + e.text + "\n"
+		if l := errcode.Lookup(e.text); len(l) > 0 && l[0].Known {
+			text += l[0].Code + ": " + l[0].Means + "\n"
+		}
+		tried(e.tried)
+	}
+	return text, category
+}
+
+// codesOf explica os códigos da mensagem, com o botão do que a TI liberou.
+func (a *App) codesOf(text string, resp localapi.Response) (out []solveCode) {
+	if !errcode.Mentions(text) {
+		return nil
+	}
+	fixes, _ := fixesOf(resp.Catalog)
+	for _, e := range errcode.Lookup(text) {
+		c := solveCode{Code: e.Code, Where: e.Where, Means: e.Means, You: cmp.Or(e.You, "Isto é com a equipe de TI: leve o código no chamado.")}
+		if !e.Known && a.Solve.Message != nil {
+			if s := a.Solve.Message(e.Value); s != "" {
+				c.Means = "O Windows diz: “" + clip(s, 300) + "”"
+			}
+		}
+		if e.Fix != "" && slices.ContainsFunc(fixes, func(f protocol.SelfServiceFixOption) bool { return f.ID == e.Fix }) {
+			c.Fix = e.Fix
+		}
+		if out = append(out, c); len(out) == maxSolveCodes {
+			break
+		}
+	}
+	return out
+}
+
+// noteError guarda a mensagem para o chamado; a mesma de antes não esquece o que já se tentou.
+func (a *App) noteError(text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sawError.text != text {
+		a.sawError = solveError{text: text}
+	}
+	a.sawError.at = a.now()
 }
 
 func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response, q url.Values) {
@@ -199,8 +258,13 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 		return
 	}
 	list := solve.Symptoms
-	if p.Search = clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch); p.Search != "" {
+	if p.Search = clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxSolveSearch); p.Search != "" {
 		p.Searched, list = true, solve.Find(p.Search)
+		if p.Codes = a.codesOf(p.Search, resp); len(p.Codes) > 0 {
+			a.noteError(p.Search)
+			d.Desk = a.deskOf(resp.Catalog.Desk) // agora com a mensagem
+			a.solveDesk(p, d, resp)
+		}
 		if resp.Catalog.Guides > 0 {
 			guides, _, _ := a.readGuides(ctx)
 			found := helpdesk.SearchGuides(p.Search, guides)
@@ -265,6 +329,11 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 			p.Guides = append(p.Guides, guideLink{Title: g.Title, Href: a.guideHref(g.ID)})
 		}
 	}
+	a.solveDesk(p, d, resp)
+}
+
+// solveDesk: para onde ir se não bastou.
+func (a *App) solveDesk(p *solvePage, d *pageData, resp localapi.Response) {
 	switch {
 	case d.Desk != nil:
 		p.Desk = d.Desk
@@ -440,8 +509,8 @@ func (a *App) probe(ctx context.Context, ask solveAsk, systems []protocol.SelfSe
 
 // --- os botões ------------------------------------------------------------------------
 
-// solveAction: POST resolver (problema, sistema e endereco), resolver-corrigir (correcao) e resolver-religar
-// (letra). O que se confere e o que se corrige saem de listas fechadas.
+// solveAction: POST resolver (problema, sistema e endereco), resolver-corrigir (correcao; erro: a mensagem de onde
+// ela veio) e resolver-religar (letra). O que se confere e o que se corrige saem de listas fechadas.
 func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	if err := r.ParseForm(); err != nil || a.Solve == nil {
@@ -475,22 +544,29 @@ func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 		a.mu.Lock()
 		s := a.solving
 		a.mu.Unlock()
+		if e := strings.Join(strings.Fields(clip(r.PostForm.Get("erro"), maxSolveSearch)), " "); e != "" {
+			result = a.base() + "?" + url.Values{"aba": {tabSolve}, "busca": {e}}.Encode()
+			f := a.askFix(r.Context(), r.PostForm.Get("correcao"))
+			a.noteError(e)
+			a.mu.Lock()
+			a.sawError.tried = append(a.sawError.tried, f.tried(a.now().In(a.loc()))...)
+			a.mu.Unlock()
+			if f.ok {
+				a.setFlash(flash{"sucesso", f.text + " Tente de novo o que você estava fazendo."})
+			} else if f.text != "" {
+				a.setFlash(flash{"atencao", f.text})
+			}
+			break
+		}
 		if s.ask.Symptom == "" || s.running {
 			break
 		}
 		f := a.askFix(r.Context(), r.PostForm.Get("correcao"))
-		if f.fix != nil {
-			state, name := "não deu certo", f.fix.Label
-			if q, ok := jobs.QuickFixByID(f.fix.ID); ok { // no chamado, o nome que a TI usa
-				name = q.Label
-			}
-			a.mu.Lock()
-			if f.ok {
-				state, a.solving.fixed = "feito", append(a.solving.fixed, f.fix.ID)
-			}
-			a.solving.tried = append(a.solving.tried, fmt.Sprintf("%s (%s às %s)", name, state, a.now().In(a.loc()).Format("15:04")))
-			a.mu.Unlock()
+		a.mu.Lock()
+		if a.solving.tried = append(a.solving.tried, f.tried(a.now().In(a.loc()))...); f.ok {
+			a.solving.fixed = append(a.solving.fixed, f.fix.ID)
 		}
+		a.mu.Unlock()
 		if !f.ok {
 			if f.text != "" {
 				a.setFlash(flash{"atencao", f.text})
@@ -538,6 +614,21 @@ type askedFix struct {
 	refused bool // o servidor não aceitou o pedido
 	fix     *protocol.SelfServiceFixOption
 	text    string // o que dizer
+}
+
+// tried conta a correção para o chamado, com o nome que a TI usa; vazio: não chegou a ser pedida.
+func (f askedFix) tried(at time.Time) []string {
+	if f.fix == nil {
+		return nil
+	}
+	state, name := "não deu certo", f.fix.Label
+	if q, ok := jobs.QuickFixByID(f.fix.ID); ok {
+		name = q.Label
+	}
+	if f.ok {
+		state = "feito"
+	}
+	return []string{fmt.Sprintf("%s (%s às %s)", name, state, at.Format("15:04"))}
 }
 
 // askFix pede uma correção liberada e espera o computador terminar (costuma levar segundos).
@@ -592,20 +683,22 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
 {{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
 <form method="post" action="resolver" class="de-novo"><input type="hidden" name="problema" value="{{.Ask.Symptom}}"><input type="hidden" name="sistema" value="{{.Ask.System}}"><input type="hidden" name="endereco" value="{{.Ask.Typed}}"><button class="sec" type="submit">Conferir de novo</button> <span class="nota">Conferido às {{.When}}</span></form></section>
-<section><h2>Não resolveu?</h2>
-{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com o que foi conferido aqui; confira antes de enviar.{{else}}O texto abaixo já conta o que foi conferido: cole na descrição.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
-{{else}}{{if .HelpHref}}<p>O pedido para a TI já sai escrito com o que foi conferido aqui.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>
+{{template "resolver-chamado" .}}
 {{else if .AskSite}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>
 {{if .Choices}}<h2>Qual sistema?</h2><ul class="escolhe">{{range .Choices}}<li><form method="post" action="resolver"><input type="hidden" name="problema" value="site"><button class="sec" type="submit" name="sistema" value="{{.}}">{{.}}</button></form></li>{{end}}</ul>{{end}}
 <form method="post" action="resolver"><input type="hidden" name="problema" value="site"><label for="res-endereco">{{if .Choices}}Outro site{{else}}Qual site{{end}}</label><input id="res-endereco" type="text" name="endereco" value="{{.Typed}}" maxlength="1200" required autocomplete="off" spellcheck="false" placeholder="Ex.: intranet.exemplo.local"><p class="nota">Copie da barra do navegador. O que vem depois do “?” não é usado.</p><button type="submit">Conferir</button></form></section>
-{{else}}<section><h1>O que não está funcionando?</h1><p class="nota">O computador confere sozinho o que costuma explicar, e diz o que fazer. Nada disto é enviado.</p>
-<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Conte com as suas palavras. Ex.: o wi-fi cai toda hora" aria-label="Conte com as suas palavras"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">ver tudo</a>{{end}}</form>
+{{else}}<section><h1>O que não está funcionando?</h1><p class="nota">O computador confere sozinho o que costuma explicar, e diz o que fazer. Apareceu uma mensagem de erro? Cole o texto ou o código dela na busca. Nada disto é enviado.</p>
+<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="300" placeholder="Conte com as suas palavras. Ex.: o wi-fi cai toda hora" aria-label="Conte com as suas palavras"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">ver tudo</a>{{end}}</form>
 {{if .Last}}<p class="nota">Última conferência: <a href="{{.Clear}}&amp;ver=resultado">{{.Last}}</a></p>{{end}}
+{{if .Codes}}<h2>O que quer dizer</h2><ul class="lista codigos">{{range .Codes}}<li><div><strong>{{.Means}}</strong><span class="det">{{.You}}</span><span class="nota"><code>{{.Code}}</code> · {{.Where}}</span></div>{{if .Fix}}<form method="post" action="resolver-corrigir"><input type="hidden" name="erro" value="{{$.Solve.Search}}"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}</li>{{end}}</ul>{{end}}
 {{if .Systems}}<ul class="lista">{{range .Systems}}<li><div><strong>{{.Name}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
-{{if .Cards}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>
-{{else}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
-{{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{end}}{{end}}{{end}}
+{{if .Cards}}{{if .Codes}}<h2>Conferir este computador</h2>{{end}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>
+{{else if not (or .Codes .Systems .Guides)}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
+{{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{if .Codes}}{{template "resolver-chamado" .}}{{end}}{{end}}{{end}}{{end}}
+{{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
+{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
+{{else}}{{if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
 {{define "resolver-botao"}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
 
 const solveCSS = `
@@ -614,5 +707,6 @@ const solveCSS = `
 .conferido .marca-erro{color:#a12424}.conferido .marca-atencao{color:#8a5a00}.conferido .marca-sucesso{color:#16692f}.conferido .marca-neutro{color:var(--muted)}.conferido strong{font-weight:500}
 .conferido li{padding:.5rem 0}.de-novo{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:1rem}.de-novo .nota{margin:0}
 .escolhe{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1.2rem;padding:0}section.sugerir .escolhe form{margin:0}section.sugerir .escolhe button{margin:0}
+.codigos li>div{min-width:0}.codigos .nota{display:block;margin:.25rem 0 0}ul.codigos li form{margin:0}
 .problemas .btn-ir{font-size:.9rem;padding:.45rem 1.1rem}ul.problemas li form,ul.conferido li form{margin:0}.problemas{margin-top:.6rem}
 `

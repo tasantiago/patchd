@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -24,7 +25,7 @@ func SystemSolveTools() *SolveTools {
 		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
 	}
 	if runtime.GOOS == "windows" {
-		t.Reconnect = netshare.Reconnect
+		t.Reconnect, t.Message = netshare.Reconnect, errcode.System
 	}
 	return t
 }
