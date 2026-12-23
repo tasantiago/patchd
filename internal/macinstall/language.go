@@ -1,35 +1,65 @@
 package macinstall
 
 import (
-	"os"
+	"archive/zip"
+	"io"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
-// O Firefox tem um instalador para cada idioma. O rótulo firefoxpkg_intl escolhe o da pessoa que está com a sessão aberta; sem ninguém,
-// ou com o Mac num idioma e o Firefox em outro, a atualização trocaria o idioma dele, e a pessoa abriria o navegador em inglês. Quando já
-// há um Firefox no Mac, o pedido vai com o endereço do idioma dele. (O rótulo do Thunderbird, thunderbird_intl, já faz isso sozinho.)
-const (
-	firefoxLabel  = "firefoxpkg_intl"
-	firefoxLocale = "/Applications/Firefox.app/Contents/Resources/locale.ini"
-	firefoxURL    = "https://download.mozilla.org/?product=firefox-pkg-latest-ssl&os=osx&lang="
-)
+// O Firefox e o Thunderbird têm um instalador para cada idioma, e os rótulos do Installomator escolhem o da pessoa que está com a sessão
+// aberta. Sem ninguém, ou com o Mac num idioma e o programa em outro, a atualização trocaria o idioma dele, e a pessoa abriria o navegador
+// em inglês. Quando o programa já está no Mac, o pedido vai com o endereço do idioma dele.
+var mozillaApps = map[string]struct{ app, url string }{
+	"firefoxpkg_intl":  {"/Applications/Firefox.app", "https://download.mozilla.org/?product=firefox-pkg-latest-ssl&os=osx&lang="},
+	"thunderbird_intl": {"/Applications/Thunderbird.app", "https://download.mozilla.org/?product=thunderbird-latest&os=osx&lang="},
+}
 
-// installedLocale: "locale=pt-BR" no locale.ini. Só o que tem a forma de um idioma: o valor entra num argumento que o Installomator avalia.
-var installedLocale = regexp.MustCompile(`(?m)^locale=([a-z]{2,3}(?:-[A-Za-z]{2,8})?)\s*$`)
+// localeForm: o valor entra num argumento que o Installomator avalia, e só passa o que tem a forma de um idioma ("pt-BR", "de").
+var localeForm = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,8})?$`)
 
 // keepLanguage: os argumentos que mantêm o idioma do programa instalado; nenhum quando não há o que manter.
 func keepLanguage(root, label string) []string {
-	if label != firefoxLabel {
+	m, ok := mozillaApps[label]
+	if !ok {
 		return nil
 	}
-	b, err := os.ReadFile(filepath.Join(root, firefoxLocale)) // #nosec G304 -- caminho fixo
+	lang := installedLanguage(filepath.Join(root, m.app))
+	if lang == "" {
+		return nil
+	}
+	return []string{"downloadURL='" + m.url + lang + "'"}
+}
+
+// installedLanguage lê o idioma de um programa da Mozilla. Ele fica dentro do omni.ja, que é um zip.
+func installedLanguage(app string) string {
+	for _, f := range []struct{ jar, name string }{{"browser/omni.ja", "update.locale"}, {"omni.ja", "update.locale"}, {"omni.ja", "res/multilocale.txt"}} {
+		if l := localeIn(filepath.Join(app, "Contents/Resources", f.jar), f.name); l != "" {
+			return l
+		}
+	}
+	return ""
+}
+
+func localeIn(jar, name string) string {
+	z, err := zip.OpenReader(jar)
 	if err != nil {
-		return nil
+		return ""
 	}
-	m := installedLocale.FindSubmatch(b)
-	if m == nil {
-		return nil
+	defer z.Close()
+	f, err := z.Open(name)
+	if err != nil {
+		return ""
 	}
-	return []string{"downloadURL='" + firefoxURL + string(m[1]) + "'"}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 256))
+	if err != nil {
+		return ""
+	}
+	lang, _, _ := strings.Cut(string(b), ",") // o multilocale.txt pode trazer mais de um; o primeiro é o do programa
+	if lang = strings.TrimSpace(lang); !localeForm.MatchString(lang) {
+		return ""
+	}
+	return lang
 }
