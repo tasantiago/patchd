@@ -17,3 +17,19 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W5 | Baixa | **Conta local apagada e recriada com o mesmo nome** devolvia o robô do Telegram à pessoa anterior (o vínculo ficava no banco) | A01 · CWE-672 | Apagar a conta local apaga o vínculo, como já fazia com o segundo fator. `TestSegundoFatorPostgres`, `TestRoboContaLocalRemovida` |
 | W6 | **Alta** | **A resposta das Perguntas ao parque aparecia para quem só lê.** A página é só do administrador (valor de registro, contas, pastas), mas a mesma resposta saía em *Execuções* e no resumo para o chamado, para os perfis de leitura e atendimento | A01 · API3:2023 · CWE-200, CWE-862 | Fora do administrador, o detalhe diz onde a resposta fica. `TestSegredosDoAdminNaoVazamParaOutrosPerfis` marca cada segredo com um texto único e percorre todas as páginas (perto de 350) com cada perfil |
 | W7 | Média | **O servidor buscava endereços dele mesmo.** O link do instalador digitado no painel, ou um redirecionamento, podia apontar para o próprio servidor (loopback) ou para o serviço de metadados das nuvens (169.254.169.254) | A01 (SSRF) · API7:2023 · CWE-918 | `httpx.Outbound` recusa no endereço IP da conexão, depois do DNS; a rede interna e o proxy do ambiente continuam valendo. `TestOutboundRecusaOProprioServidor` |
+| W8 | **Alta** | **Um usuário comum podia virar SYSTEM pela desinstalação.** Ao remover um programa (o botão, a regularização), o agente roda como SYSTEM o desinstalador que está no disco. Num programa instalado em `C:\Programa`, com as permissões de fábrica de `C:\`, qualquer usuário autenticado troca esse arquivo e espera | A08, A01 · CWE-732, CWE-427 | Antes de rodar, o agente lê as permissões do arquivo, da pasta dele e das de cima; se quem não é administrador pode trocá-lo, recusa e diz quem e onde. `TestDesinstaladorTrocavelNaoRoda` e, no Windows do CI, `TestWritableByUsers` |
+
+## O que foi atacado e segurou
+
+| Ataque | Como foi conferido |
+|---|---|
+| Injeção de SQL (A05, CWE-89) | Todas as consultas lidas pelo código: cada uma é texto fixo, ou montada com pedaços de lista fechada. `TestConsultasSemTextoDeFora` quebra se surgir outra |
+| Injeção de comando no agente (CWE-78, CWE-88) | Programas por caminho fixo e argumentos separados; nome de pacote, versão, conta e etiqueta conferidos por expressão que não aceita `-` no começo, aspas nem operadores; o `cmd.exe` recusa operadores e variáveis |
+| Injeção de LDAP (CWE-90) | O filtro é montado em BER, com o valor como dado: não há texto de filtro para escapar |
+| Injeção de cabeçalho no e-mail (CWE-93) | O assunto sai codificado (RFC 2047) quando tem controle ou acento |
+| Fórmula em planilha (CWE-1236) | Um só escritor de CSV, com proteção e fuzz |
+| HTML no Telegram e no painel (CWE-79) | `telegram.Fmt` e `html/template` escapam tudo; os três usos de `template.HTML` recebem só texto do próprio código |
+| Uma máquina no lugar de outra (API1:2023) | O ID vem da credencial; job, Tela remota e pedido de outra máquina são recusados, com teste em cada um |
+
+**Limite conhecido:** quem está na máquina é dito pelo agente dela. Uma máquina tomada pode dizer que é outra pessoa do
+domínio e ler os pedidos de ajuda dessa pessoa. A fila de pedidos vem desligada.

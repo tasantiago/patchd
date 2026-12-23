@@ -47,7 +47,7 @@ func newThirdParty(client *agent.Client, dataDir string, allowed []string) func(
 	// Regularização: a instalação de outro tipo sai antes da aprovada (o comando vem do
 	// registro desta máquina, lido na hora).
 	u := &tpexec.Uninstaller{Run: platform.SilentRunner{Timeout: 40 * time.Minute}, Msiexec: e.Msiexec,
-		Lookup: tpexec.LookupUninstall, Split: tpexec.SplitCommandLine}
+		Lookup: tpexec.LookupUninstall, Split: tpexec.SplitCommandLine, Writable: platform.WritableByUsers}
 	e.Remove = u.Remove
 	// O programa por usuário (pedido na Central): roda como o usuário, na sessão dele, com a
 	// cópia do instalador numa pasta da pasta de dados que só ele (e SYSTEM) lê.
@@ -65,7 +65,7 @@ func newUninstall(dataDir string) func(ctx context.Context, jobID int64, p jobs.
 	}
 	msiexec := filepath.Join(root, "System32", "msiexec.exe")
 	u := &tpexec.Uninstaller{Run: platform.SilentRunner{Timeout: 40 * time.Minute}, Msiexec: msiexec,
-		Lookup: tpexec.LookupUninstall, Split: tpexec.SplitCommandLine}
+		Lookup: tpexec.LookupUninstall, Split: tpexec.SplitCommandLine, Writable: platform.WritableByUsers}
 	e := &tpexec.Executor{LogDir: filepath.Join(dataDir, "logs"), Msiexec: msiexec, InstallerBusy: platform.WindowsInstallerBusy, Remove: u.Remove}
 	return e.Uninstall
 }

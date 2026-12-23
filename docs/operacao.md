@@ -2145,7 +2145,9 @@ campo):
 
 O agente confere na hora que a entrada ainda é a mesma (o nome que o servidor viu): se outro
 programa ocupou a chave, recusa. A remoção só usa as chaves de máquina do HKLM e o `msiexec` do
-sistema; o desinstalador precisa ser um caminho absoluto que existe no disco. O programa aberto
+sistema; o desinstalador precisa ser um caminho absoluto que existe no disco. Se quem não é
+administrador pode trocar esse arquivo (um programa em `C:\Programa`, com as permissões de fábrica
+de `C:\`), o job volta **recusado** e diz quem pode: rodá-lo como SYSTEM daria a máquina a essa pessoa. O programa aberto
 segue a mesma regra das atualizações (adia, ou fecha com aviso na campanha).
 
 ## Programas instalados e a remoção

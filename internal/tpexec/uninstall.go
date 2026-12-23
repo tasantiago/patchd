@@ -33,11 +33,13 @@ type Uninstaller struct {
 	// Lookup lê a entrada (a chave do job); found false: ela não existe.
 	Lookup func(key string) (UninstallEntry, bool, error)
 	// Split separa a linha de comando do registro (windows.DecomposeCommandLine).
-	Split   func(line string) ([]string, error)
-	Timeout time.Duration // o prazo do desinstalador (0: 30 min)
-	Wait    time.Duration // quanto esperar a entrada sair depois que ele volta (0: 15 min)
-	Poll    time.Duration // de quanto em quanto conferir (0: 5 s)
-	Sleep   func(ctx context.Context, d time.Duration) error
+	Split func(line string) ([]string, error)
+	// Writable diz quem, sem ser administrador, pode trocar o arquivo (platform.WritableByUsers); nil: não confere.
+	Writable func(path string) (string, error)
+	Timeout  time.Duration // o prazo do desinstalador (0: 30 min)
+	Wait     time.Duration // quanto esperar a entrada sair depois que ele volta (0: 15 min)
+	Poll     time.Duration // de quanto em quanto conferir (0: 5 s)
+	Sleep    func(ctx context.Context, d time.Duration) error
 }
 
 // Códigos de saída que dizem "removido" (ou "já não estava": 1605 do msiexec).
@@ -70,6 +72,15 @@ func (u *Uninstaller) command(r jobs.ReplaceEntry, e UninstallEntry, log string)
 		}
 		if info, err := os.Stat(prog); err != nil || !info.Mode().IsRegular() {
 			return "", nil, fmt.Errorf("o desinstalador registrado não está no disco: %s", prog)
+		}
+		// O agente é SYSTEM: um desinstalador que qualquer usuário troca (um programa em C:\Programa, com as
+		// permissões de fábrica de C:\) daria a máquina a quem trocasse.
+		if u.Writable != nil {
+			if who, err := u.Writable(prog); err != nil {
+				return "", nil, fmt.Errorf("%w: não deu para conferir quem pode trocar o desinstalador: %v", jobs.ErrRefused, err)
+			} else if who != "" {
+				return "", nil, fmt.Errorf("%w: o desinstalador pode ser trocado por quem não é administrador (%s): rodar como SYSTEM daria a máquina a essa pessoa; corrija as permissões da pasta ou remova à mão", jobs.ErrRefused, who)
+			}
 		}
 		args := parts[1:]
 		if r.Method == "inno" {
