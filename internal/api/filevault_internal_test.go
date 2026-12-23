@@ -169,6 +169,17 @@ func TestPassadaDoFileVault(t *testing.T) {
 			return fez
 		}
 		contatam()
+		// O pedido que uma pessoa fez hoje, e um job de outro tipo a caminho, não seguram a passada.
+		for id, j := range map[string]jobs.Request{"conferir": {Type: jobs.TypeFileVault, Params: json.RawMessage(`{"action":"cancelar"}`)}, "revelada": {Type: jobs.TypeRescan}} {
+			j.MachineID, j.TTL, j.By = id, time.Hour, "bia"
+			rec, err := jobs.Issue(ctx, st, priv, j, agora)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if j.Type == jobs.TypeFileVault {
+				_, _ = st.FinishJob(ctx, rec.ID, jobs.StateDone, "", agora)
+			}
+		}
 		if fez := passa(0); !slices.Equal(fez, c.quer) {
 			t.Errorf("modo %q:\n%q\nqueria:\n%q", c.modo, fez, c.quer)
 		}

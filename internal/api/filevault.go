@@ -658,7 +658,6 @@ func (a *api) diskKeyRevealAction(w http.ResponseWriter, r *http.Request, s pane
 	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok && inv.OS.Hostname != "" {
 		v.Name = inv.OS.Hostname
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, r, http.StatusOK, "filevault-revelada", v)
 }
 
