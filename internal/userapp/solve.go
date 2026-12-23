@@ -19,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/ease"
 	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/inuse"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/lostfile"
@@ -79,6 +80,7 @@ type SolveTools struct {
 	Files     func(ctx context.Context, words string, now time.Time) lostfile.Result
 	ShowFile  func(ctx context.Context, path string) error
 	ShowTrash func(ctx context.Context) error
+	InUse     func(ctx context.Context, now time.Time) (list []inuse.File, ok bool) // os últimos abertos, e quem está com eles
 	Screens   func(ctx context.Context) (screens.State, error)
 	SetScreen func(ctx context.Context, mode string) error
 	Upright   func(ctx context.Context, device string) error
@@ -603,7 +605,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Display, solve.Keyboard, solve.Looks), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Busy, solve.Display, solve.Keyboard, solve.Looks), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
@@ -648,6 +650,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		r := a.Solve.Files(ctx, ask.Typed, a.now())
 		e.Files = &r
 	})
+	also(is(solve.Busy) && a.Solve.InUse != nil, func() { e.InUse, e.InUseOK = a.Solve.InUse(ctx, a.now()) })
 	also(is(solve.VPN) && a.Solve.VPNs != nil, func() { a.gatherVPN(ctx, &e, c.Systems) })
 	wg.Wait()
 	if trouble != nil {

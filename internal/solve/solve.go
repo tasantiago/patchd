@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/ease"
+	"github.com/tasantiago/patchd/internal/inuse"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -39,6 +40,7 @@ const (
 	Display     = "tela"
 	Keyboard    = "teclado"
 	Looks       = "aparencia"
+	Busy        = "ocupado"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -55,7 +57,7 @@ var Groups = []struct {
 }{
 	{"Internet e sistemas", []string{Site, Internet, VPN, Folder}},
 	{"O computador", []string{Slow, Keyboard, Looks, Display, Sound, Webcam, Printer}},
-	{"Arquivos e programas", []string{File, Program}},
+	{"Arquivos e programas", []string{File, Busy, Program}},
 	{"Senha e certificado", []string{Password, Certificate}},
 }
 
@@ -75,6 +77,8 @@ var Symptoms = []Symptom{
 		"pasta pastas rede unidade letra servidor compartilhada compartilhamento disco sumiu"},
 	{File, "Não acho um arquivo", "Mostra o que você abriu há pouco, o que foi para a Lixeira e o que ficou sem salvar.", "programa",
 		"arquivo arquivos documento sumiu sumiram perdi perdido apaguei apagado apagar excluir excluido deletei lixeira salvei salvar salvo rascunho recuperar restaurar planilha acho achar encontro encontrar onde"},
+	{Busy, "Um arquivo só abre para leitura, ou está em uso", "Confere os últimos que você abriu, e diz quem está com eles.", "programa",
+		"arquivo planilha documento leitura somente uso usando aberto bloqueado bloqueada trancado travado edicao editar outro usuario ocupado protegido protegida copia gravar permissao"},
 	{Password, "Minha senha não é aceita", "Confere se a conta está bloqueada e se a senha venceu.", "acesso",
 		"senha login logar entrar conta usuario bloqueada bloqueado bloqueio acesso esqueci expirou venceu"},
 	{Certificate, "O certificado digital ou o token não funciona", "Confere a validade e se o computador vê o token.", "acesso",
@@ -210,6 +214,8 @@ type Evidence struct {
 	Ease      *ease.State      // idem
 	Files     *lostfile.Result // nil: este sistema não diz
 	FileWords string           // o que a pessoa lembra do nome
+	InUse     []inuse.File     // os últimos abertos, e quem está com eles
+	InUseOK   bool
 
 	Load     *protocol.DiagLoad // nil: não deu
 	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
@@ -252,6 +258,8 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.vpn()
 	case File:
 		fine, r.Try = j.file(&r)
+	case Busy:
+		fine, r.Try = j.busy()
 	case Display:
 		fine, r.Try = j.screen()
 	case Keyboard:

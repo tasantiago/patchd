@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/ease"
+	"github.com/tasantiago/patchd/internal/inuse"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
@@ -393,6 +394,27 @@ func TestResolverOTecladoEATela(t *testing.T) {
 			t.Errorf("%s: sem botão", w)
 		}
 	}
+}
+
+// Quem está com o arquivo: sem perguntar nada, dos últimos que a pessoa abriu. O marcado como somente leitura abre a pasta.
+func TestResolverOArquivoEmUso(t *testing.T) {
+	_, a := novoComputador(t)
+	var mostrou []string
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return nil }
+	a.Solve.InUse = func(context.Context, time.Time) ([]inuse.File, bool) {
+		return []inuse.File{{Path: `\\arquivos.exemplo.local\setor\Plantão <1>.xlsx`, Locked: true, Mark: &inuse.Mark{Name: "Ana <b>", Account: `EXEMPLO\ana.souza`}}, {Path: `C:\x\marcado.docx`, ReadOnly: true}}, true
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Busy}})
+	pg := resultado(t, a)
+	quer(t, "em uso", pg, `Plantão &lt;1&gt;.xlsx está com Ana &lt;b&gt; (EXEMPLO\ana.souza)`, "marcado.docx está marcado como somente leitura", ">Abrir a pasta<")
+	manda(t, a, "resolver-agir", url.Values{"acao": {`mostrar:C:\x\outro.docx`}}) // não saiu da conferência
+	manda(t, a, "resolver-agir", url.Values{"acao": {`mostrar:C:\x\marcado.docx`}})
+	if !slices.Equal(mostrou, []string{`C:\x\marcado.docx`}) {
+		t.Errorf("%q", mostrou)
+	}
+	a.Solve.InUse = nil
+	manda(t, a, "resolver", url.Values{"problema": {solve.Busy}})
+	quer(t, "sem leitura", resultado(t, a), "não vê os arquivos que você abriu")
 }
 
 // O arquivo: a pessoa escreve um pedaço do nome (ou nada), vê onde ele está e abre a pasta. Só se abre o que saiu da

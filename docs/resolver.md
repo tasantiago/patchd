@@ -19,6 +19,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |
 | Uma pasta de rede não abre | Cada pasta mapeada na conta: servidor, permissão, senha trocada, conta bloqueada, letra desligada |
 | Não acho um arquivo | Os últimos abertos e onde estão, o que foi para a Lixeira, o que o Word e o Excel guardaram sem a pessoa salvar e, com um pedaço do nome, as pastas dela |
+| Um arquivo só abre para leitura, ou está em uso | Os últimos que a pessoa abriu: **quem está com cada um e desde quando**, se é a própria conta que só pode ler, se está marcado como somente leitura, se é um anexo aberto de dentro do e-mail |
 | Minha senha não é aceita | Conta bloqueada ou vencida, senha vencida, relógio errado, fora da rede sem VPN, **Caps Lock ligado e teclado em inglês** (os símbolos da senha saem trocados) |
 | O certificado digital ou o token não funciona | A validade do certificado, se o computador vê o token ou a leitora, se há cartão nela, o relógio |
 | Não ouço nada, ou ninguém me ouve | Por onde o som sai e por onde entra, o que está mudo ou baixo demais (o aparelho e, no Windows, cada programa no mixer), microfone proibido nas configurações |
@@ -104,6 +105,23 @@ limpa. **Abrir a pasta** leva até ele, para copiar enquanto existe.
 O que se apaga numa pasta da rede não passa pela Lixeira: a página manda abrir o chamado no mesmo dia, com o nome, a pasta e
 quando o arquivo foi visto, que é o que a TI precisa para achá-lo na cópia de segurança.
 
+## Um arquivo só abre para leitura
+
+*"Bloqueado para edição por…"* A Central olha os últimos arquivos que a pessoa abriu, sem perguntar qual é, e diz:
+
+| O que ela acha | O que a página diz |
+|---|---|
+| A marca que o Word, o Excel, o PowerPoint e o LibreOffice deixam ao lado do arquivo aberto | *Plantão.xlsx está com Ana Souza (EXEMPLO\ana.souza) desde 09:12*, e como seguir enquanto isso |
+| A marca é da própria pessoa | Já está aberto por ela, talvez em outro computador; ou ficou presa de quando o programa fechou sozinho |
+| Preso, e sem marca (um PDF, por exemplo) | O programa deste computador que está com ele (Windows) ou, se ninguém diz, o que pedir à TI |
+| A conta só pode ler a pasta; o arquivo está marcado como somente leitura | A quem pedir o acesso; onde desmarcar |
+| Anexo aberto de dentro do e-mail | Que se perde, e para salvar numa pasta antes |
+| Baixado da internet | Que o Office abre protegido: *Habilitar Edição* |
+
+O nome é o que o próprio Office mostraria; a conta vem do dono da marca, que numa pasta de rede é quem abriu o arquivo. O
+chamado leva o caminho, a conta e desde quando: é o que a TI precisa para soltar o arquivo no servidor. Dos arquivos livres,
+nada.
+
 ## O chamado já escrito
 
 Com o [ITSM configurado](itsm.md), o botão abre o sistema de vocês, e o texto está pronto para colar:
@@ -148,6 +166,7 @@ desta versão em diante.
 - Do token, só a presença: nada do cartão é lido, e nenhum PIN é pedido.
 - Do som e da câmera, só o estado (nome do aparelho, volume, mudo, em uso): nada é gravado, e nenhum microfone ou câmera é
   aberto para conferir.
+- De um arquivo em uso, só a marca ao lado dele e o que o sistema responde a quem pede para gravar: ele não é lido nem mudado.
 - Do teclado, só como ele está configurado: nenhuma tecla é lida, e a caixa de experimentar não envia nada.
 - O que está aberto e o que pesa fica na tela da pessoa. No chamado, só o que explica o problema: quem travou e os três
   que mais usam a memória, sem o título das janelas.
@@ -159,6 +178,8 @@ desta versão em diante.
 - **Impressora:** o que ela avisa depende do driver; muitas não dizem que estão sem papel.
 - **Token:** só no Windows. No Linux e no macOS a linha não aparece.
 - **Conta e senha:** quem responde é o controlador de domínio, dentro da rede ou com a VPN.
+- **Arquivo em uso:** Windows e Linux, e só dos 12 últimos que o sistema registrou como abertos. Numa pasta do OneDrive ou do
+  SharePoint não há marca: quem diz quem está nele é o próprio Office.
 - **Teclado e tela estranhos:** a leitura completa é do Windows. No Linux, vale para o GNOME; no macOS, diz o que está ligado e
   abre a tela da Acessibilidade. Lupa, leitor, contraste e filtro de cores, no Windows, desligam-se pelo atalho que a página
   mostra. O teclado virado para o inglês só se percebe pelo que o sistema diz: ele não sabe o que está desenhado nas teclas.
