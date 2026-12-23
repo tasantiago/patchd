@@ -26,6 +26,9 @@ type Device struct {
 	Bytes        uint64
 }
 
+// Attached são os ligados agora.
+func Attached(ctx context.Context) ([]Device, error) { return attached(ctx) }
+
 func (d Device) key() string { return strings.ToLower(d.Serial + "\x00" + d.Name) }
 
 type seen struct {
