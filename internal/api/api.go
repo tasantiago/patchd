@@ -462,6 +462,7 @@ type api struct {
 	stdRecent   map[string]time.Time
 	// installomator: a versão do script dos Macs; nil: o painel não pede instalação no Mac.
 	installomator *installomator.Script
+	macInclude    macIncluder   // incluir programas de Mac pelo painel (macinclude.go)
 	content       ContentSource // a versão atual de cada arquivo distribuído
 
 	repoCache *protocol.RepoCache // nil: o check-in não anuncia o cache de repositórios
@@ -573,6 +574,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
 	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                           // idem
 	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                 // idem
+	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
+	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
+	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
 	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem

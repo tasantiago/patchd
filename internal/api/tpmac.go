@@ -496,7 +496,7 @@ func init() {
 {{if .Rows}}<ul class="kpis"><li><div class="kpi"><span class="kpi-rot">Esperam aprovação</span><span class="kpi-val {{if .Waiting}}v-laranja{{else}}v-zero{{end}}">{{.Waiting}}</span><span class="kpi-sub">programas com versão nova do fabricante</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Macs para atualizar</span><span class="kpi-val {{if .Behind}}v-laranja{{else}}v-zero{{end}}">{{.Behind}}</span><span class="kpi-sub">com programa abaixo da versão aprovada</span></div></li>
 <li><div class="kpi"><span class="kpi-rot">Em dia</span><span class="kpi-val v-verde">{{.ProgramsUpToDate}}</span><span class="kpi-sub">de {{.Programs}} programas</span></div></li></ul>
-<div class="card" id="lista"><div class="card-cab"><h2>Programas <span class="muted">({{.Programs}})</span></h2></div>
+<div class="card" id="lista"><div class="card-cab"><h2>Programas <span class="muted">({{.Programs}})</span></h2>{{if .Admin}}<span class="grupo-btn"><a class="btn" href="/painel/macs/programas/incluir">Incluir outro programa</a></span>{{end}}</div>
 <form method="post" action="/painel/macs/programas/aprovar"><div class="tabela"><table><thead><tr>{{if .Admin}}<th>Marcar</th>{{end}}<th>Programa</th><th>Situação</th><th>Macs</th><th>Do fabricante</th><th>Aprovada</th></tr></thead><tbody>
 {{range .Rows}}<tr id="{{.ID}}">{{if $.Admin}}<td>{{if and .Reference (or .Waiting .Update)}}<input type="checkbox" name="sel" value="{{.Sel}}" aria-label="marcar {{.Name}}">{{end}}</td>{{end}}
 <td><a href="/painel/patch/programa?app={{.ID}}">{{.Name}}</a></td>
@@ -505,7 +505,7 @@ func init() {
 <td>{{if .Approved}}{{.Approved}}<br><small class="muted">{{.By}} · {{.At}}{{if not .Own}} · a do Windows{{end}}</small>{{with .Note}}<br><small class="muted">{{.}}</small>{{end}}{{if and $.Admin .Own}}<br><button class="perigo" type="submit" form="revogar" name="revogar" value="{{.RevokeSel}}" aria-label="revogar a aprovação de {{.Name}}">Revogar</button>{{end}}{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if or .CanApprove .CanAsk}}<div class="lote">{{if .CanApprove}}<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado num Mac" aria-label="observação da aprovação"><button type="submit">Aprovar a versão dos marcados</button>{{end}}{{if .CanAsk}}<button type="submit" class="sec" formaction="/painel/macs/programas/atualizar">Atualizar agora nos Macs</button>{{end}}
 <span class="muted">O patchd não fecha programa de ninguém nem interrompe apresentação: nesses casos, o Mac adia. Para insistir até conseguir, com piloto e etapas, use uma <a href="/painel/campanhas">campanha</a>.</span></div>{{end}}</form>{{if .Admin}}<form id="revogar" method="post" action="/painel/macs/programas/revogar"></form>{{end}}</div>
-{{else}}<p class="vazio"><strong>Nada para mostrar</strong>Quando um Mac tiver um dos programas que o patchd sabe atualizar, ele aparece aqui.</p>{{end}}
+{{else}}<p class="vazio"><strong>Nada para mostrar</strong>Quando um Mac tiver um dos programas que o patchd sabe atualizar, ele aparece aqui.{{if .Admin}} <a href="/painel/macs/programas/incluir">Ver o que mais os Macs têm</a>{{end}}</p>{{end}}
 {{template "fim" .}}`))
 	template.Must(pages.New("programa-nos-macs").Parse(`{{define "programa-nos-macs"}}{{with .Mac}}<div class="card" id="macs"><div class="card-cab"><h2>Nos Macs</h2><span class="muted">pelo Installomator, rótulo <code>{{.Label}}</code></span></div>
 <p class="muted">Cada Mac baixa a versão mais nova do próprio fabricante: não há instalador a guardar.</p>

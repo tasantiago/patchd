@@ -45,7 +45,7 @@ func novoParqueDeMacs(t *testing.T, opts ...api.Option) *parqueDeMacs {
 	p := &parqueDeMacs{st: store.NewMemory(), src: &complianceFalso{itens: map[string][]protocol.PendingItem{}, terceiros: map[string][]protocol.ThirdPartyItem{}}, dir: t.TempDir()}
 	abreSessao(t, p.st, sessaoTeste, agora)
 	_ = p.st.CreatePanelSession(ctx, identity.Hash(sessaoAdmin), panel.Session{Username: "thyago", Role: panel.RoleAdmin, Source: panel.SourceAD, CreatedAt: agora, ExpiresAt: agora.Add(time.Hour), LastSeenAt: agora})
-	script := []byte("#!/bin/zsh\n# Installomator de teste\n")
+	script := []byte("#!/bin/zsh\n# Installomator de teste\ncase $label in\n" + rotulosDeTeste + "*)\n    ;;\nesac\n")
 	soma := sha256.Sum256(script)
 	p.sc = installomator.Script{Version: "10.10", SHA256: hex.EncodeToString(soma[:])}
 	_ = os.MkdirAll(filepath.Join(p.dir, "pacotes"), 0o750)
@@ -63,9 +63,9 @@ func novoParqueDeMacs(t *testing.T, opts ...api.Option) *parqueDeMacs {
 // poe põe um computador no parque: "Google Chrome 158.0" na pasta Aplicativos, "~Google Chrome 158.0" na pasta da pessoa.
 func (p *parqueDeMacs) poe(t *testing.T, id, sistema string, programas ...string) {
 	t.Helper()
-	so, ids := protocol.OSInfo{ID: "macos", Name: "macOS", Version: "26.7.3", Arch: "arm64", Hostname: id}, map[string]string{"Google Chrome": "google-chrome", "Firefox": "mozilla-firefox", "Visual Studio Code": "vscode"}
+	so, ids := protocol.OSInfo{Family: "darwin", ID: "macos", Name: "macOS", Version: "26.7.3", Arch: "arm64", Hostname: id}, map[string]string{"Google Chrome": "google-chrome", "Firefox": "mozilla-firefox", "Visual Studio Code": "vscode"}
 	if !strings.HasPrefix(sistema, "macOS") {
-		so = protocol.OSInfo{ID: "windows", Name: sistema, Arch: "amd64", Hostname: id}
+		so = protocol.OSInfo{Family: "windows", ID: "windows", Name: sistema, Arch: "amd64", Hostname: id}
 	}
 	inv := protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: so}
 	for _, s := range programas {
