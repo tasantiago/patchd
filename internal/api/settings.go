@@ -135,6 +135,8 @@ func (a *api) settingsPage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		v.Flash = fmt.Sprintf("Token %s revogado: nenhuma máquina nova se registra com ele.", q.Get("revogado"))
 	case q.Get("erro") == "revogar":
 		v.Error = "Esse token não existe; nada mudou."
+	case q.Has("instalador-erro"):
+		v.Error = "Sem o instalador do Mac: " + shortError(q.Get("instalador-erro"), 250) + "."
 	}
 	var err error
 	switch v.Tab {
@@ -405,6 +407,7 @@ type tokenCreatedView struct {
 	Version                string
 	Relay                  string // token pelo relé: o endereço do relé (-relay)
 	Both                   bool   // vale na rede interna e pelo relé
+	Mac                    macInstallerView
 }
 
 // relayTokenMaxHours: a validade máxima do token pelo relé (ele é aceito pela porta que a
@@ -499,6 +502,7 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	v.Version, _ = a.publishedVersion()
 	v.WinCommand, v.LinCommand = installCommands(v.Server, plain, v.CA, relayAddr)
+	v.Mac = a.macInstaller(plain, relayAddr != "")
 	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, r, http.StatusOK, "token-criado", v)
 }
