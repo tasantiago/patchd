@@ -65,8 +65,8 @@ resolver.
 2. Clique em **+**, tecle ⇧⌘G, digite `/usr/local/sbin/patchd-agent` e confirme.
 3. Deixe a chave do `patchd-agent` ligada. O painel mostra no próximo contato.
 
-Sem ela, continuam funcionando a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas:
-nada disso lê os arquivos das pessoas. Depois de atualizar o agente, o macOS pode esquecer a permissão, porque o programa mudou. Se
+Sem ela, a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas devem continuar
+funcionando: nada disso lê os arquivos das pessoas. Depois de atualizar o agente, o macOS pode esquecer a permissão, porque o programa mudou. Se
 acontecer, o quadro volta a mostrar que ela falta.
 
 ### Tirar um Mac de outro MDM
