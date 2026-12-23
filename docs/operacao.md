@@ -440,7 +440,8 @@ baixado nem executado. Duas ajudas:
 
   Num **Mac**, os passos são os mesmos até o pedido de fechar, que é o *Encerrar* do menu, e **nada
   fecha à força**: com algo por salvar, o macOS pergunta à pessoa, o programa continua aberto e o job
-  é adiado.
+  é adiado. Quando ele fecha, abre de novo depois da atualização, na mesma sessão: o OneDrive fechado
+  de madrugada não fica parado.
 
   Em **sessão desconectada** ninguém vê o aviso: o agente pede e força sem esperar. Se nem à
   força fechar, o job volta adiado. Só vai para agentes que anunciam a capacidade

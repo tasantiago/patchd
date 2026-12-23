@@ -31,6 +31,8 @@ type macComGIMP struct {
 	demora           int           // quantas olhadas o processo ainda leva para sair
 	ajudante         bool          // um ajudante de dentro do programa nunca sai
 	fecha            time.Duration // a pessoa o fecha neste ponto do prazo
+	semPs            time.Duration // o ps para de responder neste ponto
+	falha            bool          // o Installomator não consegue baixar
 	quebrado         string
 	feito            []string // o que aconteceu, na ordem
 	esperou          time.Duration
@@ -48,7 +50,10 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 			case plutilPath:
 				return []byte("gimp\n"), 0, nil
 			case psPath:
-				lista := "/sbin/launchd\n"
+				if m.semPs > 0 && m.esperou >= m.semPs {
+					return nil, -1, errors.New("prazo")
+				}
+				lista := "/sbin/launchd\n/Applications/GIMP.app.velho/Contents/MacOS/gimp\n" // a cópia de outra pasta não é ele
 				if m.aberto || m.demora > 0 {
 					if !m.aberto {
 						m.demora--
@@ -61,6 +66,9 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 				return []byte(lista), 0, nil
 			case "/bin/zsh":
 				m.feito = append(m.feito, "instalou")
+				if m.falha {
+					return []byte("ERROR: error downloading"), 2, nil
+				}
 				return []byte("All done!"), 0, nil
 			}
 			return nil, 0, nil
@@ -75,6 +83,10 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 				}
 				if nome == "/usr/bin/id" {
 					return "501\n", nil
+				}
+				if strings.Join(args, " ") == "asuser 501 /usr/bin/sudo -u #501 /usr/bin/open -g /Applications/GIMP.app" {
+					m.feito = append(m.feito, "abriu")
+					return "", nil
 				}
 				if !strings.Contains(js, `INSIDE = "/Applications/GIMP.app"`) {
 					t.Errorf("olhou outro programa: %s", js)
@@ -117,14 +129,15 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		detalhe string
 		erro    string
 	}{
-		{"fechou", macComGIMP{aberto: true, naSessao: true}, true, "avisou pediu instalou", 5 * time.Minute, "GIMP estava aberto e fechou, com aviso de 5 min; Installomator gimp: All done!", ""},
-		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou", 5*time.Minute + 6*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
-		{"a pessoa fecha antes: segue na hora", macComGIMP{aberto: true, naSessao: true, fecha: 40 * time.Second}, true, "avisou pediu instalou", 45 * time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
-		{"um ajudante que não sai não segura", macComGIMP{aberto: true, naSessao: true, ajudante: true}, true, "avisou pediu instalou", 5*time.Minute + 10*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"fechou", macComGIMP{aberto: true, naSessao: true}, true, "avisou pediu instalou abriu", 5 * time.Minute, "GIMP estava aberto e fechou, com aviso de 5 min; Installomator gimp: All done!", ""},
+		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou abriu", 5*time.Minute + 6*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"a pessoa fecha antes: segue na hora, e não o abre de novo", macComGIMP{aberto: true, naSessao: true, fecha: 40 * time.Second}, true, "avisou pediu instalou", 45 * time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"um ajudante que não sai não segura", macComGIMP{aberto: true, naSessao: true, ajudante: true}, true, "avisou pediu instalou abriu", 5*time.Minute + 10*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
 		{"já estava fechado", macComGIMP{}, true, "instalou", 0, "Installomator gimp: All done!", ""},
 		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", 0, "", "programa aberto (GIMP)"},
-		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
+		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min: há algo por salvar, ou uma pergunta dele na tela"},
 		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
+		{"o ps para de responder: sem saber, conta como aberto", macComGIMP{aberto: true, naSessao: true, semPs: time.Minute}, true, "avisou pediu abriu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
 		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", 0, "", "ver quem está usando o Mac"},
 		{"o pedido não chega", macComGIMP{aberto: true, naSessao: true, quebrado: "CLOSE = true"}, true, "avisou", 5 * time.Minute, "", "ver os programas abertos de ana.souza"},
 	} {
@@ -139,7 +152,7 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 				t.Errorf("fez %q, disse %q, e esperou %s", got, detalhe, m.esperou)
 			}
 			if slices.Contains(m.feito, "avisou") && m.recado != CloseTitle+"|O programa GIMP fecha sozinho às 02:05, em 5 minutos, para ser atualizado.\n\n"+
-				"Salve agora o que estiver aberto nele. Depois da atualização, é só abrir de novo." {
+				"Salve agora o que estiver aberto nele. Se ele fechar sozinho, abre de novo depois da atualização." {
 				t.Errorf("recado %q", m.recado)
 			}
 			if c.erro == "" {
@@ -159,15 +172,36 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		})
 	}
 
+	p := jobs.ThirdPartyParams{App: "gimp", Version: "3.2.8", SHA256: hex.EncodeToString(soma[:]), Size: int64(len(rotulosDoGIMP)), Installer: jobs.InstallerInstallomator,
+		Args: []string{"gimp"}, Close: &jobs.CloseApps{NoticeMinutes: 5}}
+	// O que o agente fechou volta a abrir mesmo quando a atualização falha, e o detalhe do job diz as duas coisas.
+	m := &macComGIMP{aberto: true, naSessao: true, falha: true}
+	if detalhe, err := m.executor(t).Install(t.Context(), 1, p); !errors.Is(err, jobs.ErrNotStarted) || strings.Join(m.feito, " ") != "avisou pediu instalou abriu" || !strings.Contains(detalhe, "GIMP estava aberto e fechou") {
+		t.Errorf("falhou depois de fechar: %q %v; fez %q", detalhe, err, m.feito)
+	}
+
 	// O agente parou durante o aviso: ninguém recebeu o pedido de fechar.
-	m := &macComGIMP{aberto: true, naSessao: true}
+	m = &macComGIMP{aberto: true, naSessao: true}
 	e := m.executor(t)
 	ctx, cancela := context.WithCancel(t.Context())
 	defer cancela()
 	e.Closer.Sleep = func(context.Context, time.Duration) bool { cancela(); return false }
-	p := jobs.ThirdPartyParams{App: "gimp", Version: "3.2.8", SHA256: hex.EncodeToString(soma[:]), Size: int64(len(rotulosDoGIMP)), Installer: jobs.InstallerInstallomator,
-		Args: []string{"gimp"}, Close: &jobs.CloseApps{NoticeMinutes: 5}}
 	if _, err := e.Install(ctx, 1, p); !errors.Is(err, jobs.ErrRetry) || !errors.Is(err, context.Canceled) || strings.Join(m.feito, " ") != "avisou" {
+		t.Errorf("%v; fez %q", err, m.feito)
+	}
+	// Parou com o programa saindo: ele já recebeu o pedido, e abre de novo mesmo assim.
+	m = &macComGIMP{aberto: true, naSessao: true, demora: 9}
+	e = m.executor(t)
+	ctx, cancela = context.WithCancel(t.Context())
+	defer cancela()
+	dorme := e.Closer.Sleep
+	e.Closer.Sleep = func(ctx context.Context, d time.Duration) bool {
+		if m.esperou >= 5*time.Minute {
+			cancela()
+		}
+		return dorme(ctx, d)
+	}
+	if _, err := e.Install(ctx, 1, p); !errors.Is(err, context.Canceled) || strings.Join(m.feito, " ") != "avisou pediu abriu" {
 		t.Errorf("%v; fez %q", err, m.feito)
 	}
 }

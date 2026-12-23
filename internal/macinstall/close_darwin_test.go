@@ -74,8 +74,10 @@ func TestFechaComAvisoDeVerdade(t *testing.T) {
 		t.Fatal("o programa de teste não abriu")
 	}
 
+	// O roteiro anota se o programa ainda estava aberto na hora da troca.
 	marca := filepath.Join(t.TempDir(), "instalou")
-	roteiro := []byte("#!/bin/zsh\nlabel=$1\ncase $label in\navisodopatchd)\n    name=\"Aviso do patchd\"\n    type=\"dmg\"\n    ;;\n*)\n    exit 1\n    ;;\nesac\n: > \"" + marca + "\"\necho \"All done!\"\n")
+	roteiro := []byte("#!/bin/zsh\nlabel=$1\ncase $label in\navisodopatchd)\n    name=\"Aviso do patchd\"\n    type=\"dmg\"\n    ;;\n*)\n    exit 1\n    ;;\nesac\n" +
+		"if /usr/bin/pgrep -qf \"" + exe + "\"; then echo aberto; else echo fechado; fi > \"" + marca + "\"\necho \"All done!\"\n")
 	soma := sha256.Sum256(roteiro)
 	aviso := ""
 	e := &Executor{Dir: t.TempDir(), Shell: "/bin/zsh", Root: "/",
@@ -87,39 +89,56 @@ func TestFechaComAvisoDeVerdade(t *testing.T) {
 				time.Sleep(min(d, time.Second))
 				return ctx.Err() == nil
 			}}}
-	pede := func(fecha bool) (string, bool, error) {
+	pede := func(fecha bool) (detalhe, instalou string, err error) {
 		t.Helper()
 		p := jobs.ThirdPartyParams{App: "aviso", Version: "2.0", SHA256: hex.EncodeToString(soma[:]), Size: int64(len(roteiro)), Installer: jobs.InstallerInstallomator, Args: []string{"avisodopatchd"}}
 		if fecha {
 			p.Close = &jobs.CloseApps{NoticeMinutes: 5}
 		}
 		_ = os.Remove(marca)
-		detalhe, err := e.Install(ctx, 1, p)
-		_, falta := os.Stat(marca)
-		t.Logf("%q %v", detalhe, err)
-		return detalhe, falta == nil, err
+		detalhe, err = e.Install(ctx, 1, p)
+		b, _ := os.ReadFile(marca)
+		t.Logf("%q %v; na hora da troca: %q", detalhe, err, b)
+		return detalhe, strings.TrimSpace(string(b)), err
+	}
+	esperaAberto := func() bool {
+		for range 20 {
+			if open, err := Open(ctx, []string{exe}, nil); open && err == nil {
+				return true
+			}
+			time.Sleep(time.Second)
+		}
+		return false
 	}
 
 	abre("0")
 	_, instalou, err := pede(false)
 	var aberto *jobs.OpenError
-	if !errors.Is(err, jobs.ErrRetry) || !errors.As(err, &aberto) || !slices.Equal(aberto.Names, []string{exe}) || !strings.Contains(err.Error(), "programa aberto (Aviso do patchd)") || instalou {
+	if !errors.Is(err, jobs.ErrRetry) || !errors.As(err, &aberto) || !slices.Equal(aberto.Names, []string{exe}) || !strings.Contains(err.Error(), "programa aberto (Aviso do patchd)") || instalou != "" {
 		t.Fatalf("aberto, e a campanha não pede para fechar: %v", err)
 	}
 	if open, err := Open(ctx, aberto.Names, nil); !open || err != nil {
 		t.Errorf("a vigia não vê o programa aberto: %t %v", open, err)
 	}
 	detalhe, instalou, err := pede(true)
-	if err != nil || !instalou || !strings.HasPrefix(detalhe, "Aviso do patchd estava aberto e fechou, com aviso de 5 min; ") || !strings.Contains(aviso, "Aviso do patchd fecha sozinho às ") {
-		t.Errorf("fechar com aviso: %q %v; instalou: %t; aviso: %q", detalhe, err, instalou, aviso)
+	if err != nil || instalou != "fechado" || !strings.HasPrefix(detalhe, "Aviso do patchd estava aberto e fechou, com aviso de 5 min; ") || !strings.Contains(aviso, "Aviso do patchd fecha sozinho às ") {
+		t.Errorf("fechar com aviso: %q %v; na hora da troca: %q; aviso: %q", detalhe, err, instalou, aviso)
 	}
+	if !esperaAberto() {
+		t.Error("o programa que o agente fechou não abriu de novo")
+	}
+	if l, err := mac.Inside(ctx, pessoas[0], app); err != nil || len(l) == 0 {
+		t.Errorf("abriu fora da sessão da pessoa: %+v %v", l, err)
+	}
+
+	mata()
+	time.Sleep(2 * time.Second)
 	if open, err := Open(ctx, aberto.Names, nil); open || err != nil {
 		t.Errorf("a vigia ainda vê o programa que fechou: %t %v", open, err)
 	}
-
 	abre("1")
-	if _, instalou, err = pede(true); !errors.Is(err, jobs.ErrRetry) || !strings.Contains(err.Error(), "pode haver algo por salvar") || instalou {
-		t.Errorf("com algo por salvar: %v; instalou: %t", err, instalou)
+	if _, instalou, err = pede(true); !errors.Is(err, jobs.ErrRetry) || !strings.Contains(err.Error(), "há algo por salvar") || instalou != "" {
+		t.Errorf("com algo por salvar: %v; na hora da troca: %q", err, instalou)
 	}
 	if open, err := Open(ctx, aberto.Names, nil); !open || err != nil {
 		t.Errorf("o que tem algo por salvar foi fechado: %t %v", open, err)
