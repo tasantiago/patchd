@@ -42,8 +42,8 @@ type navCounts struct {
 	// ThirdParty: programas de terceiros com versão nova para baixar ou com a guardada mais
 	// nova aguardando aprovação (tpbatch.go).
 	ThirdParty int
-	Help       int          // pedidos de ajuda que ninguém assumiu (helpdesk.go)
-	Down       []systemDown // sistemas da instituição fora do ar agora (systems.go)
+	Help       int        // pedidos de ajuda que ninguém assumiu (helpdesk.go)
+	Down       systemsOut // sistemas da instituição fora do ar agora (systems.go)
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.

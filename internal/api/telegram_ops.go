@@ -175,8 +175,8 @@ type fleetSummary struct {
 	PerfOpen               int
 	Sources                int
 	Forbidden              int
-	Missing                int          // casos de desaparecimento abertos
-	Down                   []systemDown // sistemas da instituição fora do ar
+	Missing                int        // casos de desaparecimento abertos
+	Down                   systemsOut // sistemas da instituição fora do ar
 	HelpWaiting, HelpDoing int
 	JobsFailed             int // em 24 h
 	Patches, TPs, Requests int // esperando aprovação
@@ -298,8 +298,10 @@ func (s fleetSummary) text() telegram.HTML {
 	}
 	h += "\n"
 	quiet := h
-	if len(s.Down) > 0 {
+	if s.Down.Surprise() > 0 {
 		h += telegram.Fmt("\n🔴 <b>Fora do ar:</b> %s", systemNames(s.Down))
+	} else if len(s.Down) > 0 {
+		h += telegram.Fmt("\n🔧 <b>Sistemas parados:</b> %s", systemNames(s.Down))
 	}
 	line(s.HelpWaiting, "🙋", "pedido(s) de ajuda sem ninguém")
 	line(s.HelpDoing, "💬", "pedido(s) em atendimento")

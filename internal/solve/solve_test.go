@@ -133,6 +133,7 @@ func TestQuedasNoChamado(t *testing.T) {
 func TestSite(t *testing.T) {
 	desde := agora.Add(-29 * time.Minute)
 	ontem := agora.Add(-20 * time.Hour)
+	volta := agora.Add(6 * time.Hour)
 	digitado := func(r uptime.Result) *SiteProbe {
 		return &SiteProbe{Address: "https://intranet.exemplo.local/pagina/", Result: r}
 	}
@@ -148,6 +149,10 @@ func TestSite(t *testing.T) {
 			estado: Bad, cabeca: "Processo está fora do ar desde 09:12, para todo mundo", tem: []string{"não precisa ligar", "Prazos: use o formulário."}},
 		{nome: "fora desde ontem", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &ontem}}, estado: Bad, cabeca: "desde 22/12 13:41"},
 		{nome: "fora, mas abriu", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &desde, Result: abriu}}, estado: Warn, cabeca: "está instável"},
+		{nome: "em manutenção", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemDown, Since: &desde, Until: &volta, Hint: "Prazos suspensos."}}, estado: Bad, cabeca: "Processo está em manutenção programada até 15:41",
+			tem: []string{"Foi a equipe de TI que marcou: não é este computador, e não precisa ligar. Prazos suspensos."}, naoTem: []string{"fora do ar"}},
+		{nome: "começou agora: a TI ainda o vê no ar", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemUp, Until: &volta, Result: parou(uptime.StepConnect, 0)}}, estado: Bad, cabeca: "em manutenção programada até 15:41", naoTem: []string{"este computador:"}},
+		{nome: "em manutenção, e abre", e: Evidence{Net: rede(nil), Site: &SiteProbe{Name: "Processo", State: protocol.SystemUp, Until: &volta, Result: abriu}}, estado: Warn, cabeca: "Processo abre, mas está em manutenção programada até 15:41", tem: []string{"pode parar no meio"}},
 		{nome: "só daqui", e: Evidence{Net: rede(nil), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "está no ar para a TI, mas não responde a este computador", correca: jobs.QuickFixDNS, naoTem: []string{"VPN"}},
 		{nome: "só daqui, em casa", e: Evidence{Net: rede(semServidor), Site: daLista(protocol.SystemUp, parou(uptime.StepConnect, 0))}, estado: Bad, cabeca: "não responde a este computador", correca: jobs.QuickFixDNS, tem: []string{"ligue a VPN"}},
 		{nome: "nome da lista não achado", e: Evidence{Net: rede(nil), Site: daLista(protocol.SystemUp, parou(uptime.StepName, 0))}, estado: Bad, cabeca: "não acha o endereço de Processo", correca: jobs.QuickFixDNS},

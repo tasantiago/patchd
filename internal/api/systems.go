@@ -39,8 +39,13 @@ const (
 	systemNoticeFor = 30 * time.Minute
 	// systemsTogether: a partir de quantos fora do ar a Central mostra um aviso só.
 	systemsTogether = 3
-	certSoon        = 30 * 24 * time.Hour
-	certUrgent      = 7 * 24 * time.Hour
+	// A manutenção programada: com quanto tempo de antecedência a Central a mostra na lista, e quando vira aviso.
+	maintShown  = 14 * 24 * time.Hour
+	maintNotice = 24 * time.Hour
+	maintAhead  = 180 * 24 * time.Hour // até quando dá para marcar
+	maintLimit  = 14 * 24 * time.Hour  // e por quanto tempo
+	certSoon    = 30 * 24 * time.Hour
+	certUrgent  = 7 * 24 * time.Hour
 )
 
 // systemsWatch: o que só quem confere sabe (as contagens de cada sistema entre uma passada e outra).
@@ -178,9 +183,22 @@ func (a *api) systemsPass(ctx context.Context) error {
 	return nil
 }
 
-// systemDown é um sistema fora do ar agora, para as faixas do painel.
+// systemDown é um sistema fora do ar agora, para as faixas do painel. Until: está em manutenção programada até então.
 type systemDown struct {
-	Name, Since, For, Reason string
+	Name, Since, For, Reason, Until string
+}
+
+// systemsOut: os de surpresa na frente dos que estão em manutenção.
+type systemsOut []systemDown
+
+// Surprise: quantos caíram sem ninguém ter marcado.
+func (l systemsOut) Surprise() (n int) {
+	for _, d := range l {
+		if d.Until == "" {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *api) clock(t time.Time) string {
@@ -191,24 +209,52 @@ func (a *api) clock(t time.Time) string {
 }
 
 // systemsDown: os que estão fora do ar agora. Uma conferência velha não diz nada de agora.
-func (a *api) systemsDown(ctx context.Context) ([]systemDown, error) {
+func (a *api) systemsDown(ctx context.Context) (systemsOut, error) {
 	list, err := a.store.Systems(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []systemDown
+	var out systemsOut
 	for _, s := range list {
 		if s.State.Status == uptime.Down && s.State.Fresh(a.now()) {
-			out = append(out, systemDown{Name: s.Name, Since: a.clock(s.State.Since), For: span(a.now().Sub(s.State.Since)), Reason: s.State.Reason})
+			d := systemDown{Name: s.Name, Since: a.clock(s.State.Since), For: span(a.now().Sub(s.State.Since)), Reason: s.State.Reason}
+			switch {
+			case s.Maintaining(a.now()):
+				d.Until = a.clock(s.Maint.Until)
+			case s.Overran(a.now()):
+				d.Reason += " (a manutenção ia até " + a.clock(s.Maint.Until) + ")"
+			}
+			out = append(out, d)
 		}
 	}
+	slices.SortStableFunc(out, func(x, y systemDown) int { return cmp.Compare(min(len(x.Until), 1), min(len(y.Until), 1)) })
 	return out, nil
 }
 
-func systemNames(l []systemDown) string {
+// maintSpan: "hoje, das 20:00 às 22:00"; "24/12, das 20:00 às 22:00"; "de 24/12 20:00 a 25/12 06:00".
+func (a *api) maintSpan(m store.Maintenance) string {
+	loc, now := a.tgLocation(), a.now()
+	from, until := m.From.In(loc), m.Until.In(loc)
+	const day = "02/01/2006"
+	if from.Format(day) != until.Format(day) {
+		return "de " + from.Format("02/01 15:04") + " a " + until.Format("02/01 15:04")
+	}
+	when := from.Format("02/01")
+	switch from.Format(day) {
+	case now.In(loc).Format(day):
+		when = "hoje"
+	case now.In(loc).AddDate(0, 0, 1).Format(day):
+		when = "amanhã"
+	}
+	return when + ", das " + from.Format("15:04") + " às " + until.Format("15:04")
+}
+
+func systemNames(l systemsOut) string {
 	names := make([]string, len(l))
 	for i, s := range l {
-		names[i] = s.Name + " (desde " + s.Since + ")"
+		if names[i] = s.Name + " (desde " + s.Since + ")"; s.Until != "" {
+			names[i] = s.Name + " (em manutenção até " + s.Until + ")"
+		}
 	}
 	return strings.Join(names, ", ")
 }
@@ -232,8 +278,21 @@ func (a *api) centralSystems(ctx context.Context) ([]protocol.SelfServiceSystem,
 		case s.State.Status == uptime.Down:
 			since := s.State.Since
 			v.State, v.Since, v.Hint = protocol.SystemDown, &since, s.Hint
+			switch {
+			case s.Maintaining(a.now()):
+				v.Hint = "Em manutenção programada até " + a.clock(s.Maint.Until) + ". " + cmp.Or(s.Maint.Note, s.Hint)
+			case s.Overran(a.now()):
+				v.Hint = "A manutenção passou da hora prevista (" + a.clock(s.Maint.Until) + "). " + s.Hint
+			}
+			v.Hint = texto.Clip(strings.TrimSpace(v.Hint), protocol.MaxSystemHint)
 		case s.State.Slow:
 			v.State = protocol.SystemSlow
+		}
+		if m, on := s.Maint, s.Maintaining(a.now()); on || m.Ahead(a.now()) && m.From.Sub(a.now()) < maintShown {
+			v.Maint = &protocol.SystemMaintenance{From: m.From, Until: m.Until, Note: m.Note, Now: on}
+			if on && v.State == protocol.SystemDown {
+				v.Maint.Note = cmp.Or(m.Note, s.Hint)
+			}
 		}
 		out = append(out, v)
 	}
@@ -255,33 +314,34 @@ func systemSite(address string) string {
 // que já mostra os avisos. balloon: só as que saem no balão perto do relógio.
 func (a *api) systemNotices(ctx context.Context, balloon bool) ([]protocol.SelfServiceNotice, error) {
 	now := a.now()
-	open, err := a.store.SystemOutages(ctx, now, store.MaxSystems)
+	list, err := a.store.Systems(ctx)
 	if err != nil {
 		return nil, err
 	}
-	open = slices.DeleteFunc(open, func(o store.SystemOutage) bool { return o.End != nil || !o.Shown })
-	if len(open) == 0 {
-		return nil, nil
+	maint := a.maintNotices(list, balloon)
+	fell := func(s store.System) bool {
+		return s.Shown && (s.Balloon || !balloon) && s.State.Status == uptime.Down && s.State.Fresh(now) && !s.Maintaining(now)
 	}
-	list, err := a.store.Systems(ctx)
+	if !slices.ContainsFunc(list, fell) {
+		return maint, nil
+	}
+	open, err := a.store.SystemOutages(ctx, now, store.MaxSystems)
 	if err != nil {
 		return nil, err
 	}
 	type down struct {
 		store.SystemOutage
-		hint string
+		sys store.System
 	}
 	var out []protocol.SelfServiceNotice
 	var all []down
 	for _, o := range open {
-		i := slices.IndexFunc(list, func(s store.System) bool { return s.ID == o.SystemID })
-		if i < 0 || list[i].State.Status != uptime.Down || !list[i].State.Fresh(now) || balloon && !list[i].Balloon {
-			continue
+		if i := slices.IndexFunc(list, func(s store.System) bool { return s.ID == o.SystemID && fell(s) }); i >= 0 && o.End == nil && !o.Planned {
+			all = append(all, down{o, list[i]})
 		}
-		all = append(all, down{o, list[i].Hint})
 	}
 	add := func(id int64, at time.Time, text string) {
-		out = append(out, protocol.SelfServiceNotice{ID: protocol.SystemNoticeBase + id, Text: texto.Clip(text, protocol.MaxNoticeText), Level: protocol.NoticeWarn, At: at, Until: now.Add(systemNoticeFor)})
+		out = append(out, protocol.SelfServiceNotice{ID: protocol.SystemNoticeBase + id, Text: texto.Clip(strings.TrimSpace(text), protocol.MaxNoticeText), Level: protocol.NoticeWarn, At: at, Until: now.Add(systemNoticeFor)})
 	}
 	if len(all) >= systemsTogether { // a mais nova dá o número: caindo mais um, o balão sai de novo
 		names := make([]string, len(all))
@@ -289,12 +349,38 @@ func (a *api) systemNotices(ctx context.Context, balloon bool) ([]protocol.SelfS
 			names[i] = d.Name
 		}
 		add(all[0].ID, all[len(all)-1].Start, fmt.Sprintf("%d sistemas estão fora do ar: %s. A equipe de TI já sabe.", len(all), strings.Join(names, ", ")))
-		return out, nil
+		return append(out, maint...), nil
 	}
 	for _, d := range all {
-		add(d.ID, d.Start, strings.TrimSpace(fmt.Sprintf("%s está fora do ar desde %s. A equipe de TI já sabe. %s", d.Name, a.clock(d.Start), d.hint)))
+		what := "está fora do ar desde " + a.clock(d.Start)
+		if d.sys.Overran(now) {
+			what = "ainda não voltou: a manutenção passou da hora prevista (" + a.clock(d.sys.Maint.Until) + ")"
+		}
+		add(d.ID, d.Start, d.Name+" "+what+". A equipe de TI já sabe. "+d.sys.Hint)
 	}
-	return out, nil
+	return append(out, maint...), nil
+}
+
+// maintNotices: a manutenção de hoje ou de amanhã, antes e durante. Remarcada para outra hora, é outro aviso.
+func (a *api) maintNotices(list []store.System, balloon bool) (out []protocol.SelfServiceNotice) {
+	now := a.now()
+	for _, s := range list {
+		m, on := s.Maint, s.Maintaining(now)
+		if !s.Shown || balloon && !s.Balloon || !on && !(m.Ahead(now) && m.From.Sub(now) < maintNotice) {
+			continue
+		}
+		text := s.Name + ": manutenção programada " + a.maintSpan(*m) + ". Salve o que estiver fazendo nele antes disso. " + m.Note
+		if on {
+			text = s.Name + " está em manutenção programada até " + a.clock(m.Until) + ". " + m.Note
+		}
+		at := m.From.Add(-maintNotice)
+		if s.UpdatedAt.After(at) { // marcada em cima da hora
+			at = s.UpdatedAt
+		}
+		out = append(out, protocol.SelfServiceNotice{ID: protocol.MaintNoticeBase + m.From.Unix()/60*1024 + s.ID%1024, Text: texto.Clip(strings.TrimSpace(text), protocol.MaxNoticeText),
+			Level: protocol.NoticeInfo, At: at, Until: m.Until})
+	}
+	return out
 }
 
 // --- No painel ------------------------------------------------------------------------------
@@ -305,11 +391,18 @@ type systemRow struct {
 	Shown, Balloon                           bool
 	State, Class, Detail, Note, Took         string
 	Cert, CertClass, Uptime, UptimeNote, Who string
+	Maint                                    string // a manutenção que vem, ou a de agora
 }
 
 type systemOutageRow struct {
 	Name, Start, For, Reason string
-	Open                     bool
+	Open, Planned            bool
+}
+
+// maintForm é a manutenção no formulário.
+type maintForm struct {
+	From, Until, Note, Zone string
+	Set                     bool // há uma marcada, que ainda não acabou
 }
 
 type systemsView struct {
@@ -319,6 +412,7 @@ type systemsView struct {
 	Form    store.System
 	Editing bool
 	Problem string
+	Maint   maintForm
 	Blind   string // desde quando nenhum responde a este servidor
 	MaxHint int
 }
@@ -338,14 +432,22 @@ func (a *api) systemRowOf(s store.System, outages []store.SystemOutage) systemRo
 		v.State, v.Class, v.Detail, v.Took = "sem conferência", "expirado", "a última foi em "+a.stamp(st.CheckedAt), ""
 	case st.Status == "":
 		v.State, v.Class, v.Detail = "nunca respondeu", "adiado", st.Reason
+	case st.Status == uptime.Down && s.Maintaining(now):
+		v.State, v.Class, v.Detail = "em manutenção", "adiado", "fora do ar desde "+a.clock(st.Since)
 	case st.Status == uptime.Down:
 		v.State, v.Class, v.Detail = "fora do ar", "falhou", "desde "+a.clock(st.Since)+" (há "+span(now.Sub(st.Since))+"): "+st.Reason
+		if s.Overran(now) {
+			v.Detail += ". A manutenção ia até " + a.clock(s.Maint.Until)
+		}
 	case st.Pending():
 		v.State, v.Class, v.Detail = "conferindo de novo", "adiado", st.Reason
 	case st.Slow:
 		v.State, v.Class, v.Detail = "lento", "adiado", "respondendo devagar"
 	default:
 		v.State, v.Class = "no ar", "concluido"
+	}
+	if m := s.Maint; m.During(now) || m.Ahead(now) {
+		v.Maint = strings.TrimSpace("Manutenção " + a.maintSpan(*m) + ". " + m.Note)
 	}
 	if c := st.CertUntil; !c.IsZero() {
 		left := c.Sub(now)
@@ -366,7 +468,7 @@ func (a *api) systemRowOf(s store.System, outages []store.SystemOutage) systemRo
 	var out time.Duration
 	n := 0
 	for _, o := range outages {
-		if o.SystemID != s.ID {
+		if o.SystemID != s.ID || o.Planned {
 			continue
 		}
 		start, end := o.Start, now
@@ -412,7 +514,7 @@ func (a *api) systemsData(ctx context.Context, b pageBase, edit int64) (systemsV
 			v.Refresh = 10 // a página acompanha a primeira conferência
 		}
 		if s.ID == edit && v.Admin {
-			v.Form, v.Editing = s, true
+			v.Form, v.Editing, v.Maint = s, true, a.maintFormOf(s.Maint)
 		}
 	}
 	sortSystems(v.Rows)
@@ -423,7 +525,7 @@ func (a *api) systemsData(ctx context.Context, b pageBase, edit int64) (systemsV
 		v.Refresh = 0 // não apaga o que está sendo digitado
 	}
 	for _, o := range outages[:min(len(outages), systemsListed)] {
-		row := systemOutageRow{Name: o.Name, Start: a.stamp(o.Start), Reason: o.Reason, Open: o.End == nil, For: span(a.now().Sub(o.Start))}
+		row := systemOutageRow{Name: o.Name, Start: a.stamp(o.Start), Reason: o.Reason, Open: o.End == nil, Planned: o.Planned, For: span(a.now().Sub(o.Start))}
 		if o.End != nil {
 			row.For = span(o.End.Sub(o.Start))
 		}
@@ -451,6 +553,10 @@ func (a *api) systemsPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = "Gravado. A primeira conferência sai em até 15 segundos."
 	case "apagado":
 		v.Flash = "Apagado, com o histórico dele. Some da Central na próxima consulta."
+	case "marcada":
+		v.Flash = "Manutenção marcada. A Central já conta a quem abre a aba Sistemas, e avisa no alto a partir da véspera."
+	case "cancelada":
+		v.Flash = "Manutenção cancelada. Se o sistema cair, volta a ser aviso."
 	}
 	a.render(w, r, http.StatusOK, "sistemas", v)
 }
@@ -509,6 +615,7 @@ func (a *api) systemSaveAction(w http.ResponseWriter, r *http.Request, s panel.S
 			return
 		}
 		v.Form, v.Editing, v.Problem, v.Refresh = x, x.ID > 0, problem.Error(), 0
+		v.Maint = a.maintFormOf(nil)
 		a.render(w, r, http.StatusUnprocessableEntity, "sistemas", v)
 		return
 	}
@@ -522,6 +629,100 @@ func (a *api) systemSaveAction(w http.ResponseWriter, r *http.Request, s panel.S
 	a.audit(r, s, "sistema.cadastro", x.Name, x.Address+" · "+shown)
 	a.chromeStale()
 	http.Redirect(w, r, systemsURL+"?feito=gravado", http.StatusSeeOther)
+}
+
+// maintFormOf preenche o formulário: a marcada, ou a sugestão de hoje à noite. O fuso é o das horas desta página.
+func (a *api) maintFormOf(m *store.Maintenance) maintForm {
+	loc, now := a.tgLocation(), a.now()
+	f := maintForm{Zone: "fuso " + loc.String()}
+	if loc == time.Local {
+		f.Zone = "fuso do servidor"
+	}
+	if m != nil && now.Before(m.Until) {
+		f.From, f.Until, f.Note, f.Set = m.From.In(loc).Format(scheduleInput), m.Until.In(loc).Format(scheduleInput), m.Note, true
+		return f
+	}
+	n := now.In(loc)
+	start := time.Date(n.Year(), n.Month(), n.Day(), 20, 0, 0, 0, loc)
+	if !start.After(n) {
+		start = start.AddDate(0, 0, 1)
+	}
+	f.From, f.Until = start.Format(scheduleInput), start.Add(2*time.Hour).Format(scheduleInput)
+	return f
+}
+
+// readMaintenance lê a manutenção do formulário.
+func (a *api) readMaintenance(from, until, note string) (store.Maintenance, error) {
+	loc, now := a.tgLocation(), a.now()
+	m := store.Maintenance{Note: strings.Join(strings.Fields(protocol.CleanText(note)), " ")}
+	var err1, err2 error
+	m.From, err1 = time.ParseInLocation(scheduleInput, from, loc)
+	m.Until, err2 = time.ParseInLocation(scheduleInput, until, loc)
+	switch {
+	case err1 != nil || err2 != nil:
+		return m, errors.New("diga o dia e a hora do começo e do fim")
+	case !m.Until.After(m.From):
+		return m, errors.New("o fim tem de ser depois do começo")
+	case !m.Until.After(now):
+		return m, errors.New("essa hora já passou")
+	case m.Until.Sub(m.From) > maintLimit:
+		return m, fmt.Errorf("uma manutenção vai até %d dias; para mais que isso, desmarque “Mostrar na Central”", int(maintLimit.Hours()/24))
+	case m.From.Sub(now) > maintAhead:
+		return m, fmt.Errorf("dá para marcar com até %d dias de antecedência", int(maintAhead.Hours()/24))
+	}
+	if m.Note != "" {
+		if err := protocol.CheckSuggestionText(m.Note, 2, protocol.MaxSystemHint, false); err != nil {
+			return m, fmt.Errorf("o que dizer a quem usa: %w", err)
+		}
+	}
+	return m, nil
+}
+
+// systemMaintenanceAction: POST /painel/sistemas/{id}/manutencao (inicio, fim e recado; ou cancelar=1).
+func (a *api) systemMaintenanceAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	id, ok := helpID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	list, err := a.store.Systems(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler os sistemas", err)
+		return
+	}
+	i := slices.IndexFunc(list, func(x store.System) bool { return x.ID == id })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var maint *store.Maintenance
+	done, detail := "cancelada", "cancelada"
+	if r.PostFormValue("cancelar") != "1" {
+		m, problem := a.readMaintenance(r.PostFormValue("inicio"), r.PostFormValue("fim"), r.PostFormValue("recado"))
+		if problem != nil {
+			v, err := a.systemsData(r.Context(), a.baseFor(r.Context(), s, "Sistemas da instituição", "sistemas"), id)
+			if err != nil {
+				a.internalError(w, r, "ler os sistemas", err)
+				return
+			}
+			v.Problem, v.Maint.From, v.Maint.Until, v.Maint.Note = problem.Error(), r.PostFormValue("inicio"), r.PostFormValue("fim"), r.PostFormValue("recado")
+			a.render(w, r, http.StatusUnprocessableEntity, "sistemas", v)
+			return
+		}
+		maint, done, detail = &m, "marcada", a.stamp(m.From)+" a "+a.stamp(m.Until)
+	}
+	if err := a.store.SetSystemMaintenance(r.Context(), id, maint, s.Username, a.now()); err != nil {
+		a.internalError(w, r, "marcar a manutenção", err)
+		return
+	}
+	a.audit(r, s, "sistema.manutencao", list[i].Name, detail)
+	a.chromeStale()
+	http.Redirect(w, r, systemsURL+"?"+url.Values{"feito": {done}}.Encode(), http.StatusSeeOther)
 }
 
 // systemDeleteAction: POST /painel/sistemas/{id}/apagar.
@@ -548,7 +749,8 @@ func (a *api) systemDeleteAction(w http.ResponseWriter, r *http.Request, s panel
 }
 
 // systemsStrip: a faixa das páginas de quem atende.
-const systemsStrip = `{{define "sistemas-fora"}}{{if .}}<p class="aviso erro" role="status">🔴 {{if gt (len .) 1}}<b>{{len .}} sistemas estão fora do ar:</b> {{range $i, $s := .}}{{if $i}}; {{end}}{{$s.Name}}, desde {{$s.Since}}{{end}}.{{else}}{{range .}}<b>{{.Name}} está fora do ar</b> desde {{.Since}} (há {{.For}}): {{.Reason}}.{{end}}{{end}} <a href="/painel/sistemas">Ver os sistemas</a></p>{{end}}{{end}}`
+// As de surpresa vêm antes (systemsDown): a primeira diz a cor da faixa.
+const systemsStrip = `{{define "sistemas-fora"}}{{with .}}{{$first := index . 0}}<p class="aviso {{if $first.Until}}atencao{{else}}erro{{end}}" role="status">{{if $first.Until}}🔧{{else}}🔴{{end}} {{if gt (len .) 1}}<b>{{len .}} sistemas {{if $first.Until}}em manutenção{{else}}fora do ar{{end}}:</b> {{range $i, $s := .}}{{if $i}}; {{end}}{{$s.Name}}, {{if $s.Until}}em manutenção até {{$s.Until}}{{else}}desde {{$s.Since}}{{end}}{{end}}.{{else}}{{with $first}}{{if .Until}}<b>{{.Name}} está em manutenção programada</b> até {{.Until}}.{{else}}<b>{{.Name}} está fora do ar</b> desde {{.Since}} (há {{.For}}): {{.Reason}}.{{end}}{{end}}{{end}} <a href="/painel/sistemas">Ver os sistemas</a></p>{{end}}{{end}}`
 
 var _ = template.Must(pages.New("sistemas").Parse(`{{template "topo" .}}
 <h1>Os sistemas estão no ar?</h1>
@@ -556,7 +758,7 @@ var _ = template.Must(pages.New("sistemas").Parse(`{{template "topo" .}}
 {{if .Blind}}<p class="aviso atencao" role="status"><b>Nenhum sistema responde a este servidor desde {{.Blind}}.</b> Parece a rede dele, e não os sistemas: nada foi dado como fora do ar, e ninguém foi avisado.</p>{{end}}
 {{if .Rows}}<div class="card"><div class="tabela"><table><thead><tr><th>Sistema</th><th>Situação</th><th>Resposta</th><th>Últimos 30 dias</th><th>Certificado</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
 {{range .Rows}}<tr><td><b>{{.Name}}</b><br><small class="muted">{{.Address}}</small>{{if not .Shown}}<br><small class="muted">só para a TI</small>{{end}}</td>
-<td class="col-texto"><span class="job {{.Class}}">{{.State}}</span>{{with .Detail}}<br><small>{{.}}</small>{{end}}{{with .Note}}<br><small class="muted">{{.}}</small>{{end}}</td>
+<td class="col-texto"><span class="job {{.Class}}">{{.State}}</span>{{with .Detail}}<br><small>{{.}}</small>{{end}}{{with .Note}}<br><small class="muted">{{.}}</small>{{end}}{{with .Maint}}<br><small>🔧 {{.}}</small>{{end}}</td>
 <td class="nowrap">{{or .Took "—"}}</td><td class="nowrap">{{or .Uptime "—"}}{{with .UptimeNote}}<br><small class="muted">{{.}}</small>{{end}}</td>
 <td class="nowrap">{{if .CertClass}}<span class="job {{.CertClass}}">{{.Cert}}</span>{{else}}{{or .Cert "—"}}{{end}}</td>
 {{if $.Admin}}<td class="nowrap"><a class="btn sec" href="/painel/sistemas?editar={{.ID}}#cadastro" aria-label="Alterar {{.Name}}">Alterar</a></td>{{end}}</tr>{{end}}</tbody></table></div></div>
@@ -570,9 +772,14 @@ var _ = template.Must(pages.New("sistemas").Parse(`{{template "topo" .}}
 <div class="campo"><label class="caixa"><input type="checkbox" name="central" value="1"{{if .Form.Shown}} checked{{end}}> Mostrar na Central, para quem usa os computadores</label>
 <label class="caixa"><input type="checkbox" name="balao" value="1"{{if .Form.Balloon}} checked{{end}}> Quando cair, avisar também num balão perto do relógio</label></div>
 <p class="acoes"><button type="submit">Gravar</button>{{if .Editing}} <a class="btn sec" href="/painel/sistemas">Cancelar</a>{{end}}</p></form>
-{{if .Editing}}<form class="formulario separado" method="post" action="/painel/sistemas/{{.Form.ID}}/apagar"><p class="acoes"><button class="perigo" type="submit">Apagar este sistema</button> <span class="muted">Deixa de ser conferido, some da Central e leva junto o histórico de quedas.</span></p></form>{{end}}</div>{{end}}
+{{if .Editing}}<form class="formulario separado" method="post" action="/painel/sistemas/{{.Form.ID}}/manutencao" id="manutencao"><h3>Manutenção programada</h3><p class="muted">Quem usa fica sabendo antes, e a queda dentro desse horário não vira aviso no canal nem conta nos 30 dias. Se a hora passar e ele não voltar, o canal avisa.</p>
+<div class="campo"><label for="si-inicio">Começa <span class="muted">({{.Maint.Zone}})</span></label><input id="si-inicio" type="datetime-local" name="inicio" value="{{.Maint.From}}" required></div>
+<div class="campo"><label for="si-fim">Termina</label><input id="si-fim" type="datetime-local" name="fim" value="{{.Maint.Until}}" required></div>
+<div class="campo"><label for="si-recado">O que dizer a quem usa <span class="muted">(opcional)</span></label><input id="si-recado" name="recado" value="{{.Maint.Note}}" maxlength="{{.MaxHint}}" placeholder="Ex.: Volta com a versão nova. Prazos não correm nesse período."></div>
+<p class="acoes"><button type="submit">{{if .Maint.Set}}Remarcar{{else}}Marcar{{end}}</button>{{if .Maint.Set}} <button class="sec" type="submit" name="cancelar" value="1" formnovalidate>Cancelar a manutenção</button>{{end}}</p></form>
+<form class="formulario separado" method="post" action="/painel/sistemas/{{.Form.ID}}/apagar"><p class="acoes"><button class="perigo" type="submit">Apagar este sistema</button> <span class="muted">Deixa de ser conferido, some da Central e leva junto o histórico de quedas.</span></p></form>{{end}}</div>{{end}}
 {{if .Outages}}<div class="card"><div class="card-cab"><h2>Quedas nos últimos 30 dias</h2></div><div class="tabela"><table><thead><tr><th>Sistema</th><th>Começou</th><th>Durou</th><th>Motivo</th></tr></thead><tbody>
-{{range .Outages}}<tr><td>{{.Name}}</td><td class="nowrap">{{.Start}}</td><td class="nowrap">{{if .Open}}<span class="job falhou">há {{.For}}</span>{{else}}{{.For}}{{end}}</td><td class="col-texto">{{.Reason}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{range .Outages}}<tr><td>{{.Name}}</td><td class="nowrap">{{.Start}}</td><td class="nowrap">{{if .Open}}<span class="job {{if .Planned}}adiado{{else}}falhou{{end}}">há {{.For}}</span>{{else}}{{.For}}{{end}}</td><td class="col-texto">{{if .Planned}}<b>Manutenção programada.</b> {{end}}{{.Reason}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}`))
 
 // --- No Telegram ----------------------------------------------------------------------------
@@ -596,7 +803,8 @@ func (a *api) tgSystems(ctx context.Context, c *telegram.Client, chat string) er
 	if err != nil {
 		return err
 	}
-	slices.Reverse(list) // a mais antiga primeiro
+	list = slices.DeleteFunc(list, func(o store.SystemOutage) bool { return o.Planned }) // dentro da manutenção, ninguém se surpreende
+	slices.Reverse(list)                                                                 // a mais antiga primeiro
 	var keys []string
 	for _, o := range list {
 		keys = append(keys, fmt.Sprintf("%s%d:fora", tgSystemKey, o.ID), fmt.Sprintf("%s%d:voltou", tgSystemKey, o.ID))
@@ -714,6 +922,9 @@ func systemWeek(list []store.SystemOutage, from, to time.Time) []telegram.HTML {
 	}
 	var all []total
 	for _, o := range list {
+		if o.Planned {
+			continue
+		}
 		start, end := o.Start, to
 		if o.End != nil && o.End.Before(to) {
 			end = *o.End
@@ -764,6 +975,9 @@ func (a *api) tgSystemsCommand(ctx context.Context, c *telegram.Client, chat int
 		h += telegram.Fmt("\n%s <b>%s</b>: %s", cmp.Or(icon[r.Class], "⚪️"), r.Name, r.State)
 		if r.Detail != "" {
 			h += telegram.Fmt("\n<i>%s</i>", r.Detail)
+		}
+		if r.Maint != "" {
+			h += telegram.Fmt("\n🔧 %s", r.Maint)
 		}
 		if r.CertClass != "" {
 			h += telegram.Fmt("\n🔐 certificado %s", r.Cert)

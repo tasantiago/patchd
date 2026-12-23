@@ -185,6 +185,7 @@ type SiteProbe struct {
 	// State, Since e Hint: como a TI vê o sistema (protocol.System*); vazio: não está na lista dela.
 	State, Hint string
 	Since       *time.Time
+	Until       *time.Time // está em manutenção programada até então
 	Result      uptime.Result
 	Hidden      bool // o caminho até a internet só o navegador conhece (o proxy por script)
 }
@@ -214,6 +215,8 @@ func (p SiteProbe) host() string {
 	return u.Hostname()
 }
 
+const plannedByIT = "Foi a equipe de TI que marcou: não é este computador, e não precisa ligar. "
+
 func (j *judge) site() (fine string, try []string) {
 	up := j.network()
 	wrongTime := j.clock()
@@ -224,6 +227,15 @@ func (j *judge) site() (fine string, try []string) {
 	name := p.About()
 	if p.Name == "" {
 		name = p.host()
+	}
+	if p.Until != nil { // foi a TI que marcou
+		until := " em manutenção programada até " + clockOf(*p.Until, j.Now, j.Loc)
+		if p.Result.Up {
+			j.add(Warn, name+" abre, mas está"+until, strings.TrimSpace("A equipe de TI está mexendo nele: ele pode parar no meio do que você estiver fazendo. "+p.Hint))
+			return "", []string{"Escreva os textos longos fora dele e cole depois."}
+		}
+		j.list = append([]Check{{State: Bad, Title: name + " está" + until, Do: strings.TrimSpace(plannedByIT + p.Hint)}}, j.list...)
+		return "", nil
 	}
 	if p.State == protocol.SystemDown {
 		since := ""
