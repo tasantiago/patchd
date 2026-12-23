@@ -6,16 +6,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/deskapps"
+	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
+	"github.com/tasantiago/patchd/internal/solve"
+	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/uptime"
 )
 
@@ -368,6 +373,39 @@ func TestLeituraDeVerdade(t *testing.T) {
 	}
 }
 
+// Cada problema, do botão ao resultado, com as leituras de verdade deste computador: nenhuma quebra, nem deixa a
+// pessoa sem resposta.
+func TestCadaProblemaDeVerdade(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("oi")) }))
+	defer srv.Close()
+	for _, x := range solve.Symptoms {
+		t.Run(x.ID, func(t *testing.T) {
+			t.Parallel()
+			_, a := novoComputador(t)
+			a.Solve = SystemSolveTools()
+			manda(t, a, "resolver", url.Values{"problema": {x.ID}, "endereco": {srv.URL}})
+			for end := time.Now().Add(solveLimit + 10*time.Second); ; time.Sleep(50 * time.Millisecond) {
+				a.mu.Lock()
+				r, run := a.solving.report, a.solving.running
+				a.mu.Unlock()
+				if !run && r != nil {
+					t.Logf("%s (%s)\n%s", r.Head, r.State, r.Text(time.UTC))
+					if r.Head == "" || r.Head == "Não deu para conferir agora" || len(r.Checks) == 0 {
+						t.Errorf("%+v", r)
+					}
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatal("não terminou")
+				}
+			}
+			if w := get(a, a.base()+"?aba=resolver&ver=resultado"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "O que foi conferido") && !strings.Contains(w.Body.String(), `role="status"`) {
+				t.Errorf("a página: %d", w.Code)
+			}
+		})
+	}
+}
+
 // A mensagem de erro colada na busca: o que quer dizer, o que a pessoa pode fazer, a correção que a TI liberou, e
 // o chamado já com a mensagem.
 func TestResolverUmCodigoDeErro(t *testing.T) {
@@ -428,4 +466,97 @@ func TestResolverUmCodigoDesconhecido(t *testing.T) {
 	if pg := busca("o wi-fi cai 2 vezes por dia"); strings.Contains(pg, "O que quer dizer") {
 		t.Error("um número qualquer não é um código")
 	}
+}
+
+// O programa travado: só se encerra depois da pergunta, e só o que a conferência achou.
+func TestResolverUmProgramaTravado(t *testing.T) {
+	c, a := novoComputador(t)
+	c.loja.Desk = &protocol.ServiceDesk{Name: "Portal da TI", URL: "https://chamados.exemplo.local/novo"}
+	abertos := []deskapps.App{{Exe: "EXCEL.EXE", Title: "Folha", Hung: true}}
+	var fez []string
+	a.Solve.Open = func() ([]deskapps.App, error) { return abertos, nil }
+	a.Solve.Programs = func(context.Context) ([]diag.Program, error) {
+		return []diag.Program{{Name: "EXCEL.EXE", Memory: 900 << 20, Count: 1, Mine: true}, {Name: "cad.exe", CPU: 80, Memory: 800 << 20, Count: 1, Mine: true}}, nil
+	}
+	resposta := error(nil)
+	a.Solve.Kill = func(_ context.Context, exe string) error {
+		fez = append(fez, "encerrar "+exe)
+		abertos = nil
+		return resposta
+	}
+	a.Solve.Close = func(_ context.Context, exe string) error { fez = append(fez, "fechar "+exe); return resposta }
+	a.Solve.Diagnose = func(_ context.Context, b ...string) protocol.Diagnosis {
+		boot := time.Now().Add(-10*24*time.Hour - time.Minute)
+		return protocol.Diagnosis{Load: &protocol.DiagLoad{CPU: 90, Memory: 50}, BootAt: &boot, Done: map[string]bool{b[0]: true}}
+	}
+	manda(t, a, "resolver", url.Values{"problema": {"lento"}})
+	pg := resultado(t, a)
+	quer(t, "travado", pg, "Excel parou de responder", "Fechar Excel…", "confirmar=encerrar%3AEXCEL.EXE", "cad está usando 80% do processador")
+	if strings.Contains(pg, "há 10 dias sem reiniciar") != (runtime.GOOS != "linux") {
+		t.Error("o tempo ligado: no Linux não explica a lentidão")
+	}
+	if strings.Contains(pg, `value="encerrar:`) {
+		t.Error("encerrar pede a pergunta antes")
+	}
+	quer(t, "a pergunta", get(a, a.base()+"?aba=resolver&ver=resultado&confirmar=encerrar%3AEXCEL.EXE").Body.String(), "Fechar Excel à força?", `value="encerrar:EXCEL.EXE">Fechar mesmo assim`, "Esperar mais")
+	// O que não saiu da conferência não se faz.
+	for _, act := range []string{"encerrar:winword.exe", "encerrar:cad.exe", "fechar:EXCEL.EXE", "ligar:som", "abrir:som", "", ":", "formatar:c"} {
+		manda(t, a, "resolver-agir", url.Values{"acao": {act}})
+		if pg := get(a, a.base()+"?aba=resolver&ver=resultado&confirmar="+url.QueryEscape(act)).Body.String(); strings.Contains(pg, "à força?") {
+			t.Errorf("perguntou sobre %q", act)
+		}
+	}
+	if len(fez) != 0 {
+		t.Fatalf("fez o que não ofereceu: %v", fez)
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"encerrar:EXCEL.EXE"}})
+	quer(t, "encerrado", resultado(t, a), "Excel foi fechado. Conferi de novo", "Já tentado: Fechar Excel (feito às ")
+	if !slices.Equal(fez, []string{"encerrar EXCEL.EXE"}) {
+		t.Errorf("%v", fez)
+	}
+	// Fechar com jeito: o programa pode perguntar se é para salvar, e isso é dito.
+	abertos = []deskapps.App{{Exe: "cad.exe", Title: "Planta"}}
+	manda(t, a, "resolver", url.Values{"problema": {"lento"}})
+	quer(t, "o botão", resultado(t, a), `name="acao" value="fechar:cad.exe">Fechar cad<`)
+	for quando, tem := range map[error]string{deskapps.ErrStillOpen: "pode estar perguntando se é para salvar", deskapps.ErrElevated: "aberto como administrador", errors.New("<defeito>"): "Não deu certo: &lt;defeito&gt;."} {
+		resposta = quando
+		manda(t, a, "resolver-agir", url.Values{"acao": {"fechar:cad.exe"}})
+		quer(t, quando.Error(), resultado(t, a), tem)
+	}
+	for quando, tem := range map[error]string{deskapps.ErrNotOpen: "cad já estava fechado.", deskapps.ErrAnswered: "voltou a responder"} {
+		resposta = quando
+		manda(t, a, "resolver-agir", url.Values{"acao": {"fechar:cad.exe"}})
+		quer(t, quando.Error(), resultado(t, a), tem, "Conferi de novo")
+	}
+}
+
+// O microfone mudo volta com um clique; a tela das configurações é a do sistema.
+func TestResolverOSom(t *testing.T) {
+	_, a := novoComputador(t)
+	s := sound.State{OutRead: true, MicRead: true, CamRead: true, Settings: true, Out: &sound.Device{Name: "Monitor <LG>", Volume: 50}, Others: []string{"Fone"}, Mic: &sound.Device{Name: "Mic", Muted: true, Volume: 80}}
+	a.Solve.Sound = func(context.Context) sound.State { return s }
+	quer(t, "a escolha", get(a, a.base()+"?aba=resolver").Body.String(), "Não ouço nada, ou ninguém me ouve", "A câmera não aparece", "O computador está lento, ou travou")
+	manda(t, a, "resolver", url.Values{"problema": {"som"}})
+	pg := resultado(t, a)
+	quer(t, "mudo", pg, "O microfone está desligado no computador", "Monitor &lt;LG&gt;, a 50%")
+	if strings.Contains(pg, `name="acao"`) {
+		t.Error("sem as ações neste computador, sem os botões")
+	}
+	ligou, abriu := "", ""
+	a.Solve.Unmute = func(_ context.Context, lado string) error {
+		ligou = lado
+		s.Mic = &sound.Device{Name: "Mic", Volume: 80}
+		return nil
+	}
+	a.Solve.Settings = func(_ context.Context, lado string) error { abriu = lado; return nil }
+	quer(t, "os botões", resultado(t, a), `value="ligar:microfone">Ligar o microfone`, `value="abrir:som">Escolher a saída`)
+	manda(t, a, "resolver-agir", url.Values{"acao": {"ligar:microfone"}})
+	quer(t, "ligado", resultado(t, a), "O microfone foi ligado. Conferi de novo", "em ordem neste computador")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"abrir:som"}})
+	quer(t, "aberto", resultado(t, a), "As configurações abriram numa janela do sistema")
+	if ligou != "microfone" || abriu != "som" {
+		t.Errorf("%q %q", ligou, abriu)
+	}
+	manda(t, a, "resolver", url.Values{"problema": {"camera"}})
+	quer(t, "câmera", resultado(t, a), "não acha nenhuma câmera")
 }

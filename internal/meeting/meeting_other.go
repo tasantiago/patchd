@@ -10,3 +10,6 @@ func InCall() bool { return false }
 
 // Presenting: nunca, fora do Windows.
 func Presenting() bool { return false }
+
+// Using: ninguém, fora do Windows.
+func Using(string) []string { return nil }

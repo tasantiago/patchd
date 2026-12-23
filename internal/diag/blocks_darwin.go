@@ -108,6 +108,6 @@ func macBattery(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 }
 
 func readProcesses(ctx context.Context) ([]proc, error) {
-	out, err := platform.ExecRunner{}.Run(ctx, "/bin/ps", "-Aceo", "pid=,pcpu=,rss=,comm=")
-	return parsePS(string(out), cpuCount()), err
+	out, err := platform.ExecRunner{}.Run(ctx, "/bin/ps", "-Aceo", "pid=,uid=,pcpu=,rss=,comm=")
+	return parsePS(string(out), cpuCount(), os.Getuid()), err
 }

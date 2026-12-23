@@ -3,6 +3,7 @@ package userapp
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/deskapps"
+	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -20,6 +23,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/solve"
+	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/ui"
 	"github.com/tasantiago/patchd/internal/uptime"
 )
@@ -56,6 +60,13 @@ type SolveTools struct {
 	Check     func(ctx context.Context, at uptime.Address) (r uptime.Result, hidden bool)
 	Reach     func(ctx context.Context, host string) bool // o servidor de impressão responde?
 	Message   func(code uint32) string                    // o que o Windows diz de um código (docs/codigos.md)
+	Programs  func(ctx context.Context) ([]diag.Program, error)
+	Open      func() ([]deskapps.App, error) // os que têm janela na tela da pessoa
+	Close     func(ctx context.Context, exe string) error
+	Kill      func(ctx context.Context, exe string) error
+	Sound     func(ctx context.Context) sound.State
+	Unmute    func(ctx context.Context, side string) error
+	Settings  func(ctx context.Context, side string) error
 }
 
 // solveAsk é o que conferir.
@@ -90,8 +101,12 @@ type solveCode struct{ Code, Where, Means, You, Fix string }
 type solveCheck struct {
 	Title, Do, Class, Mark string
 	Fix, Drive             string
+	Act, ActLabel          string
 	Href, Action           string
 }
+
+// solveConfirm: antes de encerrar um programa à força.
+type solveConfirm struct{ Act, Name, Back string }
 
 type solvePage struct {
 	// A escolha.
@@ -122,6 +137,7 @@ type solvePage struct {
 	Desk         *deskPage
 	HelpHref     string
 	When         string
+	Confirm      *solveConfirm
 }
 
 // lastCatalog devolve a loja lida há pouco, na aba que acabou de lê-la para conferir.
@@ -235,6 +251,11 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 	fresh := s.report != nil && a.now().Sub(s.report.At).Abs() <= solveKeep
 	if fresh && q.Get("ver") == "resultado" {
 		a.solveResult(ctx, p, d, resp, s)
+		if act := q.Get("confirmar"); act != "" && offered(s.report, act) {
+			if verb, exe, _ := strings.Cut(act, ":"); verb == solve.ActKill {
+				p.Confirm = &solveConfirm{Act: act, Name: solve.AppName(exe), Back: base + "&ver=resultado"}
+			}
+		}
 		return
 	}
 	if fresh {
@@ -316,6 +337,11 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 		if label := solveTabs[c.Tab]; label != "" && a.tabThere(c.Tab, d, resp) {
 			v.Href, v.Action = a.base()+"?aba="+c.Tab, label
 		}
+		if label := actLabel(c.Act); label != "" && a.can(c.Act) {
+			if v.Act, v.ActLabel = c.Act, label; strings.HasPrefix(c.Act, solve.ActKill+":") { // pergunta antes
+				v.Act, v.Href, v.Action = "", a.base()+"?"+url.Values{"aba": {tabSolve}, "ver": {"resultado"}, "confirmar": {c.Act}}.Encode(), label+"…"
+			}
+		}
 		if i == 0 && c.Title == r.Head { // já está no alto
 			p.Main = &v
 			continue
@@ -330,6 +356,39 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 		}
 	}
 	a.solveDesk(p, d, resp)
+}
+
+// offered: a ação saiu da última conferência. O que não saiu dela não se faz.
+func offered(r *solve.Report, act string) bool {
+	return r != nil && act != "" && slices.ContainsFunc(r.Checks, func(c solve.Check) bool { return c.Act == act })
+}
+
+// actLabel: o que o botão diz; vazio: não há esta ação.
+func actLabel(act string) string {
+	switch verb, what, _ := strings.Cut(act, ":"); verb {
+	case solve.ActUnmute:
+		return map[string]string{sound.Out: "Ligar o som", sound.Mic: "Ligar o microfone"}[what]
+	case solve.ActOpen:
+		return map[string]string{sound.Out: "Escolher a saída", sound.Mic: "Abrir as configurações", sound.Cam: "Abrir as configurações"}[what]
+	case solve.ActClose, solve.ActKill:
+		return "Fechar " + solve.AppName(what)
+	}
+	return ""
+}
+
+// can: este computador sabe fazer isto.
+func (a *App) can(act string) bool {
+	switch verb, _, _ := strings.Cut(act, ":"); verb {
+	case solve.ActUnmute:
+		return a.Solve.Unmute != nil
+	case solve.ActOpen:
+		return a.Solve.Settings != nil
+	case solve.ActClose:
+		return a.Solve.Close != nil
+	case solve.ActKill:
+		return a.Solve.Kill != nil
+	}
+	return false
 }
 
 // solveDesk: para onde ir se não bastou.
@@ -431,12 +490,12 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
 	})
-	also(is(solve.Password, solve.Certificate, solve.Program), func() {
+	also(is(solve.Password, solve.Certificate, solve.Program, solve.Slow), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpMyComputer}); err == nil && r.OK && r.MyComputer != nil {
 			e.Mine = r.MyComputer.Items
 		}
@@ -450,6 +509,16 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	also(is(solve.Program) && a.Solve.Diagnose != nil, func() {
 		d := a.Solve.Diagnose(ctx, protocol.DiagBlockCrashes)
 		e.Crashes, e.CrashesOK = d.Crashes, d.Done[protocol.DiagBlockCrashes]
+	})
+	also(is(solve.Slow) && a.Solve.Diagnose != nil, func() {
+		d := a.Solve.Diagnose(ctx, protocol.DiagBlockProcesses)
+		e.Load, e.BootAt = d.Load, d.BootAt
+	})
+	also(is(solve.Slow) && a.Solve.Programs != nil, func() { e.Programs, _ = a.Solve.Programs(ctx) })
+	also(is(solve.Slow, solve.Program) && a.Solve.Open != nil, func() { e.Open, _ = a.Solve.Open() })
+	also(is(solve.Sound, solve.Webcam) && a.Solve.Sound != nil, func() {
+		s := a.Solve.Sound(ctx)
+		e.Sound = &s
 	})
 	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
 	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
@@ -510,7 +579,8 @@ func (a *App) probe(ctx context.Context, ask solveAsk, systems []protocol.SelfSe
 // --- os botões ------------------------------------------------------------------------
 
 // solveAction: POST resolver (problema, sistema e endereco), resolver-corrigir (correcao; erro: a mensagem de onde
-// ela veio) e resolver-religar (letra). O que se confere e o que se corrige saem de listas fechadas.
+// ela veio), resolver-religar (letra) e resolver-agir (acao). O que se confere e o que se corrige saem de listas
+// fechadas; a letra e a ação, da última conferência.
 func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 	if err := r.ParseForm(); err != nil || a.Solve == nil {
@@ -574,7 +644,14 @@ func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 			break
 		}
 		a.freshCatalog(r.Context())
-		a.startSolve(s.ask, f.text) // confere de novo sozinho: deu certo mesmo?
+		a.startSolve(s.ask, "Feito. "+f.text) // confere de novo sozinho: deu certo mesmo?
+	case "resolver-agir":
+		a.mu.Lock()
+		s := a.solving
+		a.mu.Unlock()
+		if act := r.PostForm.Get("acao"); !s.running && offered(s.report, act) && a.can(act) {
+			a.act(r.Context(), s.ask, act)
+		}
 	case "resolver-religar":
 		drive := r.PostForm.Get("letra")
 		a.mu.Lock()
@@ -597,6 +674,46 @@ func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 		}
 	}
 	http.Redirect(w, r, result, http.StatusSeeOther)
+}
+
+// act faz o que o botão diz e confere de novo.
+func (a *App) act(ctx context.Context, ask solveAsk, act string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	verb, what, _ := strings.Cut(act, ":")
+	name, done, err := solve.AppName(what), "", error(nil)
+	switch verb {
+	case solve.ActUnmute:
+		if done, err = "O som foi ligado.", a.Solve.Unmute(ctx, what); what == sound.Mic {
+			done = "O microfone foi ligado."
+		}
+	case solve.ActOpen:
+		if err = a.Solve.Settings(ctx, what); err == nil {
+			a.setFlash(flash{"sucesso", "As configurações abriram numa janela do sistema. Depois de mudar, volte aqui e confira de novo."})
+			return
+		}
+	case solve.ActClose:
+		done, err = name+" foi fechado.", a.Solve.Close(ctx, what)
+	case solve.ActKill:
+		done, err = name+" foi fechado.", a.Solve.Kill(ctx, what)
+	}
+	switch {
+	case err == nil:
+		a.mu.Lock()
+		a.solving.tried = append(a.solving.tried, fmt.Sprintf("%s (feito às %s)", actLabel(act), a.now().In(a.loc()).Format("15:04")))
+		a.mu.Unlock()
+		a.startSolve(ask, done)
+	case errors.Is(err, deskapps.ErrNotOpen):
+		a.startSolve(ask, name+" já estava fechado.")
+	case errors.Is(err, deskapps.ErrAnswered):
+		a.startSolve(ask, name+" voltou a responder, e continua aberto.")
+	case errors.Is(err, deskapps.ErrStillOpen) && verb == solve.ActClose:
+		a.setFlash(flash{"atencao", name + " continua aberto: pode estar perguntando se é para salvar. Responda na janela dele."})
+	case errors.Is(err, deskapps.ErrElevated):
+		a.setFlash(flash{"atencao", name + " foi aberto como administrador, e só fecha pela janela dele."})
+	default:
+		a.setFlash(flash{"erro", "Não deu certo: " + err.Error() + "."})
+	}
 }
 
 // freshCatalog lê a loja para a conferência: os sistemas, as atualizações e as correções de agora.
@@ -677,8 +794,9 @@ func (a *App) askFix(ctx context.Context, id string) askedFix {
 
 const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><h1>{{.Label}}</h1><p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Conferindo este computador. Leva alguns segundos, e esta página volta sozinha.</p></section>
 {{else if .Done}}<section class="resultado"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>{{if .About}}<p class="ver">{{.About}}</p>{{end}}
-{{if .Fixed}}<p class="aviso sucesso" role="status"><b>Feito.</b> {{.Fixed}} Conferi de novo:</p>{{end}}
-<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>
+{{if .Fixed}}<p class="aviso sucesso" role="status">{{.Fixed}} Conferi de novo:</p>{{end}}
+{{if .Confirm}}{{with .Confirm}}<div class="aviso atencao" role="alert"><p><b>Fechar {{.Name}} à força?</b></p><p>O que não foi salvo nele se perde. O resto continua aberto.</p><form method="post" action="resolver-agir"><button type="submit" name="acao" value="{{.Act}}">Fechar mesmo assim</button></form> <a class="btn-ir" href="{{.Back}}">Esperar mais</a></div>{{end}}
+{{else}}<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>{{end}}
 {{if .Try}}<h2>Tente, nesta ordem</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
 {{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
@@ -699,7 +817,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
 {{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
 {{else}}{{if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
-{{define "resolver-botao"}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
+{{define "resolver-botao"}}{{if .Act}}<form method="post" action="resolver-agir"><button{{if eq .Class "sucesso"}} class="sec"{{end}} type="submit" name="acao" value="{{.Act}}">{{.ActLabel}}</button></form>{{end}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
 
 const solveCSS = `
 .volta{margin:0 0 .5rem;font-size:.88rem}.resultado .aviso p{margin:0}.resultado .aviso p+p{margin-top:.35rem}.resultado .aviso form,.resultado .aviso .btn-ir{display:inline-block;margin-top:.7rem}

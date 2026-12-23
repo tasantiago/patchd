@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -207,7 +208,7 @@ func readProcesses(context.Context) ([]proc, error) {
 	if err != nil {
 		return nil, err
 	}
-	page := uint64(os.Getpagesize()) // #nosec G115 -- o tamanho da página é positivo
+	page, me := uint64(os.Getpagesize()), os.Getuid() // #nosec G115 -- o tamanho da página é positivo
 	var out []proc
 	for _, e := range entries {
 		pid, err := strconv.ParseInt(e.Name(), 10, 64)
@@ -215,7 +216,12 @@ func readProcesses(context.Context) ([]proc, error) {
 			continue
 		}
 		if p, ok := parseStat(readText("/proc/"+e.Name()+"/stat"), page); ok {
-			p.pid = pid
+			p.pid, p.own = pid, parseStatm(readText("/proc/"+e.Name()+"/statm"), page)
+			if fi, err := e.Info(); err == nil {
+				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+					p.mine = int(st.Uid) == me
+				}
+			}
 			if exe, err := os.Readlink("/proc/" + e.Name() + "/exe"); err == nil { // o comm corta em 15
 				p.name = filepath.Base(strings.TrimSuffix(exe, " (deleted)"))
 			}
