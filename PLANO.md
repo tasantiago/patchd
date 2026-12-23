@@ -439,4 +439,5 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U13 | A rede cai toda hora: quantas vezes, a hora de cada queda e a velocidade do cabo; na Central, no diagnóstico, no chamado e na visita ao prédio (docs/diagnostico.md) | **feito** |
 | U14 | O projetor ou o segundo monitor não aparece: o que o computador vê e como usa, e os botões Repetir e Estender (docs/resolver.md) | **feito** |
 | U15 | Manutenção programada dos sistemas: quem usa sabe na véspera, lê até quando vai durante, e o canal só avisa se ela passar da hora (docs/sistemas.md) | **feito** |
+| U16 | Apertei algo sem querer: o teclado em inglês, as teclas de filtragem, a tela virada, em preto e branco ou enorme; o que está ligado, por quê, e o botão (ou o atalho) que desliga; Caps Lock e teclado também na senha que não entra (docs/resolver.md) | **feito** |
 | U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |

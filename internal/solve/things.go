@@ -222,6 +222,7 @@ func (j *judge) share(name, problem string) *Check {
 func (j *judge) password() (fine string, try []string) {
 	account, pass := j.takeMine("conta"), j.takeMine("senha")
 	j.clock()
+	j.typing()
 	fine = "A sua conta não está bloqueada, e a senha está valendo"
 	if !account && !pass {
 		fine = ""
@@ -229,8 +230,12 @@ func (j *judge) password() (fine string, try []string) {
 	} else if j.outside() {
 		j.add(Warn, "Você está fora da rede da instituição", "A senha nova só chega a este computador com a VPN ligada: até lá, ele pede a antiga.")
 	}
+	typed := "Veja se o Caps Lock está desligado e o Num Lock, ligado."
+	if j.Ease != nil && j.Ease.Read { // já foi visto
+		typed = "Clique no desenho do olho, ao lado da senha, e veja se sai o que você digita."
+	}
 	return fine, []string{
-		"Veja se o Caps Lock está desligado e o Num Lock, ligado.",
+		typed,
 		"Trocou a senha há pouco? Saia da sessão e entre de novo, e troque também no celular: um aparelho com a senha antiga bloqueia a conta.",
 		"Veja qual senha a tela pede: há sistemas com uma senha só deles.",
 	}
