@@ -35,6 +35,8 @@ O detalhe de cada uma, com o teste, está em [docs/seguranca-owasp.md](docs/segu
   energia podia deixar o administrador temporário sem prazo; o certificado da CA ficava em pasta de passagem.
 - **Instalação e Central:** o comando da Descoberta usava nomes fixos em pastas de todos; no Linux, outro usuário da mesma máquina
   podia usar a Central de alguém.
+- **Fora da conta:** na foto da tela do *Pedir ajuda*, quem desistia durante a contagem ainda tinha a tela fotografada. A foto era
+  jogada fora e nunca saía do computador; agora nem é tirada.
 - **CI e contêiner:** ações do GitHub sem versão presa; contêiner do banco com permissões de fábrica.
 
 ## O que foi atacado

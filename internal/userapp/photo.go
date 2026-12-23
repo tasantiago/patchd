@@ -92,9 +92,15 @@ func (a *App) setPhoto(p *helpPhoto) {
 }
 
 // shoot tira a foto depois de delay e a deixa para conferir, se a pessoa não desistiu nem pediu
-// outra.
+// outra: quem desistiu nem tem a tela fotografada.
 func (a *App) shoot(p *helpPhoto, delay time.Duration) {
 	time.Sleep(delay)
+	a.mu.Lock()
+	gone := a.photo != p
+	a.mu.Unlock()
+	if gone {
+		return
+	}
 	img, err := a.Capture()
 	var b []byte
 	if err == nil {
@@ -184,15 +190,18 @@ func (a *App) photoBack(w http.ResponseWriter, r *http.Request, f *flash) {
 
 func (a *App) photoSend(w http.ResponseWriter, r *http.Request, id int64) {
 	a.mu.Lock()
-	p := a.photo
+	var jpeg []byte
+	if p := a.photo; p != nil && p.id == id {
+		jpeg = p.jpeg
+	}
 	a.mu.Unlock()
-	if p == nil || p.id != id || len(p.jpeg) == 0 {
+	if len(jpeg) == 0 {
 		a.photoBack(w, r, &flash{"atencao", "Não há foto para mandar: tire outra."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpHelpPhoto, ID: id, JPEG: p.jpeg})
+	resp, err := a.Call(ctx, localapi.Request{Op: localapi.OpHelpPhoto, ID: id, JPEG: jpeg})
 	switch {
 	case err != nil:
 		a.photoBack(w, r, &flash{"erro", fmt.Sprintf("Não foi possível falar com o patchd neste computador: %v", err)})
