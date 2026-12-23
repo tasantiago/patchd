@@ -102,6 +102,12 @@ func TestInstaladorDoMac(t *testing.T) {
 			t.Errorf("no pacote, faltou %q", quer)
 		}
 	}
+	// O agente roda, e só o root lê o token (no cpio, o modo está 58 bytes antes do nome).
+	for nome, modo := range map[string]string{"./postinstall": "100755", "./patchd-agent-darwin-arm64": "100755", "./patchd-agent-darwin-amd64": "100755", "./registro.token": "100600", "./ca.crt": "100600"} {
+		if i := strings.Index(dentro, nome+"\x00"); i < 76 || dentro[i-58:i-52] != modo {
+			t.Errorf("%s com o modo %q", nome, dentro[max(i-58, 0):max(i-52, 0)])
+		}
+	}
 	if strings.Contains(dentro, "corpo linux") || strings.Contains(log.String(), token) {
 		t.Error("levou o agente de outro sistema, ou o token foi para o log")
 	}
