@@ -174,7 +174,7 @@ func groupDuplicates(osID string, entries []store.SoftwareEntry, removable func(
 			case e.Scope != "machine":
 				d.Why = "instalação por usuário: o patchd remove só o que está instalado para a máquina toda"
 			case !readable:
-				d.Why = "há versões que o patchd não sabe comparar nesta máquina: ele não sabe qual é a mais nova; remova pelo Windows"
+				d.Why = "há versões que o patchd não sabe comparar nesta máquina: ele não sabe qual é a mais nova; remova na própria máquina"
 			default:
 				d.Removable, d.Why = removable(e)
 			}
@@ -202,8 +202,8 @@ func groupDuplicates(osID string, entries []store.SoftwareEntry, removable func(
 // dupRemovable: a regra de cada entrada a sair: o sistema, a entrada (para a máquina toda, com
 // desinstalação silenciosa), o agente que remove e nenhum pedido igual em aberto.
 func (a *api) dupRemovable(ctx context.Context, osID string) (func(store.SoftwareEntry) (bool, string), error) {
-	if osID != "windows" {
-		return func(store.SoftwareEntry) (bool, string) { return false, "a remoção pelo patchd é só no Windows" }, nil
+	if !bulkRemoval(osID) {
+		return func(store.SoftwareEntry) (bool, string) { return false, noBulkRemoval }, nil
 	}
 	return a.uninstallable(ctx)
 }
@@ -456,7 +456,7 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Name, v.Total, v.Extra, v.Removable = p.Name, len(p.Machines), p.Extra, p.Removable
-	v.CanRemove = v.Admin && a.jobKey != nil && osID == "windows" && p.Removable > 0
+	v.CanRemove = v.Admin && a.jobKey != nil && bulkRemoval(osID) && p.Removable > 0
 	page, pages := pageOf(q.Get("pagina"), len(p.Machines), dupsPerPage)
 	from, to := (page-1)*dupsPerPage, min(page*dupsPerPage, len(p.Machines))
 	v.Shown = fmt.Sprintf("%d–%d de %d", from+1, to, len(p.Machines))
@@ -470,7 +470,7 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 	for _, m := range p.Machines[from:to] {
 		row := dupMachineRow{ID: m.MachineID, Name: cmp.Or(m.Hostname, m.MachineID), Href: "/painel/maquinas/" + url.PathEscape(m.MachineID) + "?aba=software"}
 		if m.Keep != nil {
-			row.KeepVersion, row.KeepName, row.KeepMethod = dash(m.Keep.Version), m.Keep.Name, removalLabel(m.Keep.Uninstall)
+			row.KeepVersion, row.KeepName, row.KeepMethod = dash(m.Keep.Version), m.Keep.Name, removalLabel(osID, m.Keep.Uninstall)
 		}
 		for _, e := range m.Others {
 			scope := "máquina"
@@ -478,7 +478,7 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 				scope = "usuário"
 			}
 			row.Others = append(row.Others, dupOtherRow{Value: m.MachineID + "|" + e.Source, Name: e.Name, Version: dash(e.Version), Scope: scope,
-				Method: removalLabel(e.Uninstall), Why: e.Why, Removable: e.Removable})
+				Method: removalLabel(osID, e.Uninstall), Why: e.Why, Removable: e.Removable})
 		}
 		v.Machines = append(v.Machines, row)
 	}
@@ -504,8 +504,8 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	case a.jobKey == nil:
 		fail("o servidor está sem a chave de jobs")
 		return
-	case osID != "windows":
-		fail("a remoção pelo patchd é só no Windows")
+	case !bulkRemoval(osID):
+		fail(noBulkRemoval)
 		return
 	}
 	list, err := a.computeDuplicates(r.Context(), osID)

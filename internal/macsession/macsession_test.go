@@ -49,11 +49,18 @@ func TestProgramasDaSessao(t *testing.T) {
 	})}
 	ana := Session{Account: "ana.souza", UID: "501"}
 	l, err := m.Apps(t.Context(), ana)
-	if err != nil || len(l) != 1 || l[0] != (App{"com.apple.TextEdit", "TextEdit", "/System/Applications/TextEdit.app", 12}) || !strings.HasPrefix(js, "const ONLY = [], CLOSE = false;\n") {
+	if err != nil || len(l) != 1 || l[0] != (App{"com.apple.TextEdit", "TextEdit", "/System/Applications/TextEdit.app", 12}) || !strings.HasPrefix(js, `const ONLY = [], INSIDE = "", CLOSE = false;`+"\n") {
 		t.Errorf("listar: %+v %v\n%s", l, err, js)
 	}
-	if _, err := m.Quit(t.Context(), ana, "com.apple.TextEdit", "org.mozilla.firefox"); err != nil || !strings.HasPrefix(js, `const ONLY = ["com.apple.TextEdit","org.mozilla.firefox"], CLOSE = true;`) {
+	if _, err := m.Quit(t.Context(), ana, "com.apple.TextEdit", "org.mozilla.firefox"); err != nil || !strings.HasPrefix(js, `const ONLY = ["com.apple.TextEdit","org.mozilla.firefox"], INSIDE = "", CLOSE = true;`) {
 		t.Errorf("fechar: %v\n%s", err, js)
+	}
+	const app = `/Applications/Notas "</script>\ do Rui.app`
+	if l, err := m.Inside(t.Context(), ana, app); err != nil || len(l) != 1 || !strings.HasPrefix(js, `const ONLY = [], INSIDE = "/Applications/Notas \"\u003c/script\u003e\\ do Rui.app", CLOSE = false;`) {
+		t.Errorf("o que roda de dentro: %+v %v\n%s", l, err, js)
+	}
+	if _, err := m.QuitInside(t.Context(), ana, "/Applications/X.app"); err != nil || !strings.HasPrefix(js, `const ONLY = [], INSIDE = "/Applications/X.app", CLOSE = true;`) {
+		t.Errorf("fechar o que roda de dentro: %v\n%s", err, js)
 	}
 	js = ""
 	if _, err := m.Quit(t.Context(), ana, `x"]; $.exit(0); ["`); err == nil || js != "" {

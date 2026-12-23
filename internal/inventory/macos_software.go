@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // spApplications é o recorte de "system_profiler SPApplicationsDataType -json" usado pelo inventário.
@@ -57,6 +58,9 @@ func parseSPApplications(data []byte) ([]Software, error) {
 		if user, ok := userFromPath(a.Path); ok {
 			s.Scope = "user"
 			s.User = user
+		}
+		if s.Publisher != "Apple" && protocol.MacApp(a.Path) {
+			s.Uninstall = protocol.UninstallApp
 		}
 		list = append(list, s)
 	}

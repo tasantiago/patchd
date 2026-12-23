@@ -76,7 +76,7 @@ type Agent struct {
 	// jobs.ErrRefused vira "rejeitado" (nada foi executado).
 	ThirdParty func(ctx context.Context, jobID int64, p jobs.ThirdPartyParams) (string, error)
 	// Uninstall remove um programa em silêncio (job desinstalar). nil: o agente recusa esses
-	// jobs (só o Windows remove). jobs.ErrRefused vira "rejeitado"; jobs.ErrRetry, "adiado".
+	// jobs. jobs.ErrRefused vira "rejeitado"; jobs.ErrRetry, "adiado".
 	Uninstall func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error)
 	// WinUpdate instala atualizações do Windows pelo WUA (job windows_update, Aula 16.1).
 	// nil: o agente recusa esses jobs (só o Windows). Erro com jobs.ErrNotPending vira

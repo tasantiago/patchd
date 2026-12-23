@@ -7,17 +7,19 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// TypeUninstall (Inventário › Programas instalados): o agente do Windows remove em silêncio
-// um programa instalado para a máquina toda. O job leva a entrada de Programas e Recursos
+// TypeUninstall (Inventário › Programas instalados): o agente remove em silêncio um programa
+// instalado para a máquina toda. No Windows, o job leva a entrada de Programas e Recursos
 // (nome, versão, a subchave Uninstall do HKLM e o método: msi, quiet ou inno), a mesma da
 // regularização (ReplaceEntry); o comando sai do registro da própria máquina, lido na hora, e o
-// agente confere que a entrada ainda é do programa (o nome) antes de executar. Instalação por
-// usuário não sai (o agente roda como SYSTEM). Só vai a agentes que anunciam
-// protocol.CapabilityUninstall.
+// agente confere que a entrada ainda é do programa (o nome) antes de executar. No Linux, o
+// pacote (método pacote); no macOS, o aplicativo (método app, e Key é o caminho dele).
+// Instalação por usuário não sai (o agente roda como SYSTEM ou root). Só vai a agentes que
+// anunciam protocol.CapabilityUninstall.
 const TypeUninstall = "desinstalar"
 
 // UninstallParams: a entrada a remover.
@@ -28,7 +30,11 @@ type UninstallParams struct {
 // Validate confere a entrada. O pacote do Linux (método pacote) tem a sua conferência: a
 // regularização (ReplaceEntry) é só do Windows.
 func (p UninstallParams) Validate() error {
-	if p.Method != protocol.UninstallPackage {
+	switch p.Method {
+	case protocol.UninstallPackage:
+	case protocol.UninstallApp:
+		return p.validateApp()
+	default:
 		return p.ReplaceEntry.Validate()
 	}
 	switch {
@@ -42,6 +48,23 @@ func (p UninstallParams) Validate() error {
 		return errors.New("remoção: ProductCode só no msi")
 	case ProtectedLinuxPackage(p.Name):
 		return fmt.Errorf("remoção: %s é parte do sistema e não sai pelo patchd", p.Name)
+	}
+	return nil
+}
+
+// validateApp confere o aplicativo do Mac: Key é o caminho dele. Alguns nomes trazem marcas invisíveis (o do WhatsApp
+// começa com uma), e valem; caractere de controle, não.
+func (p UninstallParams) validateApp() error {
+	bad := func(s string, max int) bool { return len(s) > max || strings.ContainsFunc(s, unicode.IsControl) }
+	switch {
+	case strings.TrimSpace(p.Name) == "" || bad(p.Name, 260):
+		return errors.New("remoção: nome do programa inválido")
+	case bad(p.Version, 128):
+		return errors.New("remoção: versão do programa inválida")
+	case !protocol.MacApp(p.Key):
+		return errors.New("remoção: no Mac, só o que está na pasta Aplicativos")
+	case p.ProductCode != "":
+		return errors.New("remoção: ProductCode só no msi")
 	}
 	return nil
 }
@@ -99,6 +122,8 @@ func UninstallParamsFor(s protocol.Software) (UninstallParams, error) {
 		return UninstallParams{}, errors.New("instalação por usuário: o patchd remove só o que está instalado para a máquina toda")
 	case s.SystemComponent || s.IsUpdate:
 		return UninstallParams{}, errors.New("componente do sistema ou atualização: sai com o programa principal")
+	case s.Uninstall == "" && strings.HasPrefix(s.Source, "/"): // o caminho de um aplicativo do Mac
+		return UninstallParams{}, errors.New("no Mac, sai pelo patchd só o programa da pasta Aplicativos que não é da Apple (ou o agente ainda não informou que ele sai)")
 	case s.Uninstall == "":
 		return UninstallParams{}, errors.New("o programa não registrou desinstalação silenciosa (ou o agente ainda não informou como ele sai)")
 	}

@@ -2194,7 +2194,8 @@ conclui quando o inventário seguinte não mostra mais a entrada. O log fica em
 
 - no **Windows**, só instalação **para a máquina toda** (HKLM); a instalação por usuário e a
   sem desinstalação silenciosa aparecem sem o botão, com o motivo;
-- no **Linux**, só pela **aba Software da máquina** (veja abaixo); no Mac, não há remoção;
+- no **Linux**, só pela **aba Software da máquina** (veja abaixo);
+- no **Mac**, o que está na pasta Aplicativos e não é da Apple ([docs/macos.md](macos.md));
 - só o **agente desta versão em diante** (anuncia `desinstalar-v1`): com o anterior, a página
   mostra "atualize o agente" (`./deploy/atualizar.sh` e `./deploy/agente.sh`, e espere os
   agentes se atualizarem).
@@ -2222,7 +2223,7 @@ job só conclui quando o inventário seguinte não mostra mais o pacote. Sem cam
 duplicados no Linux, por ora: é uma remoção por vez, de propósito.
 
 **Campanha de remoção** (a estratégia para o parque todo). No fim da página do programa
-(Windows), o cartão **Campanha de remoção** monta a campanha: as versões a remover (todas
+(Windows ou macOS), o cartão **Campanha de remoção** monta a campanha: as versões a remover (todas
 marcadas valem também para as versões que aparecerem depois), os prédios e andares do escopo
 (com piloto opcional), os reenvios, a observação e quando (horário fixo de madrugada, a janela
 de cada prédio ou já, com prazo). **Conferir** mostra, por etapa, quantas máquinas têm o programa e
@@ -2253,7 +2254,7 @@ a mais fica, com o motivo ao lado, quando:
 - o agente é **anterior** à remoção (não anuncia `desinstalar-v1`);
 - já há uma **remoção pedida** para ela, aguardando a máquina.
 
-O administrador (com a chave de jobs no servidor) tem dois botões, só no **Windows**:
+O administrador (com a chave de jobs no servidor) tem dois botões, no **Windows** e no **macOS**:
 
 - **Remover as marcadas desta página**: as instalações removíveis vêm marcadas; desmarque o que
   deve ficar;

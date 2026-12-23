@@ -309,11 +309,22 @@ func filterPrograms(list []fleetProgram, osID, search string, system bool) (show
 	return shown, counts, hidden
 }
 
-// programRemoval: como o programa sai, no Windows ("" nos outros sistemas).
+// bulkRemoval: os sistemas em que o patchd remove em lote (a campanha, os duplicados). No Linux, uma máquina por vez.
+func bulkRemoval(osID string) bool { return osID == "windows" || osID == "darwin" }
+
+const noBulkRemoval = "no Linux, o patchd remove uma máquina por vez, pela aba Software dela"
+
+// programRemoval: como o programa sai ("" no Linux).
 func programRemoval(p fleetProgram) string {
 	switch {
-	case p.OS != "windows":
+	case !bulkRemoval(p.OS):
 		return ""
+	case p.OS == "darwin" && p.Silent == p.Installs:
+		return "pelo patchd"
+	case p.OS == "darwin" && p.Silent > 0:
+		return fmt.Sprintf("pelo patchd em %d de %d", p.Silent, p.Installs)
+	case p.OS == "darwin":
+		return "não sai pelo patchd"
 	case p.Silent == p.Installs:
 		return "silenciosa"
 	case p.Silent > 0:
@@ -365,13 +376,13 @@ func (a *api) programsCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		row := []string{programOSLabel(p.OS), p.Name, p.Publisher, strconv.Itoa(p.Installs), strconv.Itoa(len(p.Versions)),
 			strings.Join(versions, ", "), strconv.Itoa(p.User), yesNo(p.System), strings.Join(p.Names, " | ")}
-		if osID == "windows" {
+		if bulkRemoval(osID) {
 			row = append(row, strconv.Itoa(p.Silent), programRemoval(p))
 		}
 		rows = append(rows, row)
 	}
 	header := []string{"sistema", "programa", "fabricante", "instalacoes", "qtd_versoes", "versoes", "por_usuario", "componente_do_sistema", "nomes_no_inventario"}
-	if osID == "windows" {
+	if bulkRemoval(osID) {
 		header = append(header, "com_desinstalacao_silenciosa", "remocao")
 	}
 	suffix := ""
@@ -407,7 +418,7 @@ func (a *api) programCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	header := []string{"maquina", "id", "programa", "fabricante", "nome_no_inventario", "versao", "escopo", "usuario"}
-	if osID == "windows" {
+	if bulkRemoval(osID) {
 		header = append(header, "remocao", "removivel_pelo_patchd", "product_code", "chave")
 	}
 	rows := make([][]string, 0, len(installs))
@@ -417,10 +428,10 @@ func (a *api) programCSV(w http.ResponseWriter, r *http.Request) {
 			scope = "usuário"
 		}
 		row := []string{in.Hostname, in.MachineID, p.Name, p.Publisher, in.Name, in.Version, scope, in.User}
-		if osID == "windows" {
+		if bulkRemoval(osID) {
 			ok := removableEntry(protocol.Software{Name: in.Name, Version: in.Version, Scope: in.Scope, Uninstall: in.Uninstall,
 				Source: in.Source, ProductCode: in.ProductCode}) == nil
-			row = append(row, removalLabel(in.Uninstall), yesNo(ok), in.ProductCode, in.Source)
+			row = append(row, removalLabel(osID, in.Uninstall), yesNo(ok), in.ProductCode, in.Source)
 		}
 		rows = append(rows, row)
 	}
@@ -475,21 +486,27 @@ type programView struct {
 	NotFound        bool
 	CanRemove       bool   // admin com a chave de jobs: o Remover de cada máquina
 	Self            string // esta página (o voltar do formulário)
-	// A campanha de remoção: o formulário (só admin, Windows, com a chave de jobs).
+	// A campanha de remoção: o formulário (só admin, com a chave de jobs, onde a remoção em lote vale).
 	Campaign *campaignForm
+	SilentL  string // quantas instalações o patchd consegue remover
 	Key      string // a chave do nome do programa (o campo remover_nome)
 	CSVHref  string // as máquinas em CSV (todas)
 }
 
-// removalLabel: como a entrada sai sem perguntar nada (Windows).
-func removalLabel(method string) string {
+// removalLabel: como a entrada sai sem perguntar nada.
+func removalLabel(osID, method string) string {
 	switch method {
+	case protocol.UninstallApp:
+		return "o aplicativo e os serviços dele"
 	case "msi":
 		return "MSI (msiexec /x)"
 	case "quiet":
 		return "silenciosa do fabricante"
 	case "inno":
 		return "Inno Setup (/VERYSILENT)"
+	}
+	if osID == "darwin" {
+		return "não sai pelo patchd"
 	}
 	return "sem desinstalação silenciosa"
 }
@@ -509,7 +526,7 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.At = a.stamp(at)
-	v.CanRemove = v.Admin && a.jobKey != nil && osID == "windows"
+	v.CanRemove = v.Admin && a.jobKey != nil && bulkRemoval(osID)
 	v.Self = "/painel/inventario/programa?" + url.Values{"so": {osID}, "nome": {key}, "fab": {pub}, "pagina": {q.Get("pagina")}}.Encode()
 	if n := q.Get("job"); q.Get("criado") != "" && n != "" {
 		v.Flash = "Remoção pedida (job " + n + "). O agente remove no próximo check-in e manda o inventário; a máquina sai desta lista quando a lista do parque for recalculada (até 10 minutos)."
@@ -530,6 +547,12 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 	}
 	p := list[i]
 	v.Name, v.Publisher, v.Installs, v.Names, v.Silent, v.User = p.Name, p.Publisher, p.Installs, p.Names, p.Silent, p.User
+	switch osID {
+	case "windows":
+		v.SilentL = fmt.Sprintf("desinstalação silenciosa registrada em %d", p.Silent)
+	case "darwin":
+		v.SilentL = fmt.Sprintf("o patchd consegue remover %d", p.Silent)
+	}
 	for ver, n := range p.Versions {
 		v.Versions = append(v.Versions, programVersion{Version: dash(ver), Installs: n})
 	}
@@ -575,8 +598,8 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 		if in.Scope == "user" {
 			m.Scope = "usuário"
 		}
-		if osID == "windows" {
-			m.Removal = removalLabel(in.Uninstall)
+		if bulkRemoval(osID) {
+			m.Removal = removalLabel(osID, in.Uninstall)
 			m.Removable = removableEntry(protocol.Software{Name: in.Name, Version: in.Version, Scope: in.Scope, Uninstall: in.Uninstall,
 				Source: in.Source, ProductCode: in.ProductCode}) == nil
 		}
@@ -590,8 +613,8 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 // não do formulário. As versões marcadas; todas marcadas: todas (também as que aparecerem).
 func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.RemoveTarget, string) {
 	f.RemoveOS, f.RemoveKey, f.RemovePub = r.PostFormValue("remover_so"), r.PostFormValue("remover_nome"), r.PostFormValue("remover_fab")
-	if f.RemoveOS != "windows" {
-		return nil, "A remoção pelo patchd é só no Windows."
+	if !bulkRemoval(f.RemoveOS) {
+		return nil, "A campanha de remoção é só no Windows e no macOS: " + noBulkRemoval + "."
 	}
 	list, _, err := a.fleetPrograms(r.Context())
 	if err != nil {
@@ -621,7 +644,11 @@ func (a *api) removeTargetFromForm(r *http.Request, f *campaignForm) (*campaign.
 	if len(p.Names) > campaign.MaxRemoveNames {
 		return nil, fmt.Sprintf("O programa aparece com %d nomes diferentes no inventário; a campanha leva até %d. Remova por versão.", len(p.Names), campaign.MaxRemoveNames)
 	}
-	return &campaign.RemoveTarget{Program: p.Name, Publisher: p.Publisher, Names: slices.Clone(p.Names), Versions: versions}, ""
+	t := &campaign.RemoveTarget{Program: p.Name, Publisher: p.Publisher, Names: slices.Clone(p.Names), Versions: versions}
+	if f.RemoveOS != "windows" {
+		t.OS = f.RemoveOS
+	}
+	return t, ""
 }
 
 // removePreview: em cada etapa, quantas máquinas têm o programa e quantas o patchd consegue
