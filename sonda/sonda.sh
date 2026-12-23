@@ -1,3 +1,3 @@
 #!/bin/bash
-# Sonda temporária dos fatos do macOS sem MDM (décima segunda leva): o .pkg. Sai antes da PR.
-bash sonda/pkg.sh 2>&1
+# Sonda temporária dos fatos do macOS sem MDM (décima terceira leva): o preparo do Mac. Sai antes da PR.
+bash sonda/preparo.sh 2>&1
