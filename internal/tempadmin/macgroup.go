@@ -18,7 +18,8 @@ type macAdmins struct{ run platform.Runner }
 const (
 	macGroupTool = "/usr/sbin/dseditgroup"
 	macGroup     = "admin"
-	macFirstUID  = 501 // abaixo disto ficam as contas do sistema e a de convidado
+	// As contas das pessoas; abaixo ficam as do sistema e a de convidado, e acima, a nobody (o -2, que o id mostra sem sinal).
+	macFirstUID, macLastUID = 501, 1<<31 - 1
 )
 
 // uid: o número da conta. ok falso: ela não existe.
@@ -35,7 +36,7 @@ func (g macAdmins) Person(account string) (id, refusal string, err error) {
 	switch n, ok := g.uid(account); {
 	case !ok:
 		return "", "a conta " + account + " não existe neste Mac", nil
-	case n < macFirstUID:
+	case n < macFirstUID || n > macLastUID:
 		return "", account + " não é a conta de uma pessoa", nil
 	}
 	return account, "", nil

@@ -53,9 +53,9 @@ func (m *macFalso) Run(_ context.Context, name string, args ...string) ([]byte, 
 }
 
 func TestGrupoDoMac(t *testing.T) {
-	m := &macFalso{contas: map[string]string{"ana.souza": "501", "rui.lima": "1702938475", "root": "0", "Guest": "201", "_www": "70"}, membros: []string{"root"}, aninha: "rui.lima"}
+	m := &macFalso{contas: map[string]string{"ana.souza": "501", "rui.lima": "1702938475", "bia.reis": "2147483647", "root": "0", "Guest": "201", "_www": "70", "nobody": "4294967294"}, membros: []string{"root"}, aninha: "rui.lima"}
 	g := macAdmins{run: m}
-	for conta, quer := range map[string]string{"ana.souza": "", "rui.lima": "", "root": "não é a conta de uma pessoa", "Guest": "não é a conta de uma pessoa", "ninguem": "não existe neste Mac", `EXEMPLO\ana.souza`: "sem o domínio"} {
+	for conta, quer := range map[string]string{"ana.souza": "", "rui.lima": "", "bia.reis": "", "root": "não é a conta de uma pessoa", "nobody": "não é a conta de uma pessoa", "Guest": "não é a conta de uma pessoa", "ninguem": "não existe neste Mac", `EXEMPLO\ana.souza`: "sem o domínio"} {
 		id, refusal, err := g.Person(conta)
 		if err != nil || (quer == "") != (id == conta) || (quer == "") != (refusal == "") || !strings.Contains(refusal, quer) {
 			t.Errorf("%s: %q %q %v", conta, id, refusal, err)
