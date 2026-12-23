@@ -18,6 +18,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | O computador está lento, ou travou | O que parou de responder (Windows), quem usa o processador e a memória, há quantos dias ele não reinicia, reinício pendente, disco cheio. O que é do sistema é dito pelo que é: *o antivírus está conferindo os arquivos* |
 | A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |
 | Uma pasta de rede não abre | Cada pasta mapeada na conta: servidor, permissão, senha trocada, conta bloqueada, letra desligada |
+| Não acho um arquivo | Os últimos abertos e onde estão, o que foi para a Lixeira, o que o Word e o Excel guardaram sem a pessoa salvar e, com um pedaço do nome, as pastas dela |
 | Minha senha não é aceita | Conta bloqueada ou vencida, senha vencida, relógio errado, fora da rede sem VPN |
 | O certificado digital ou o token não funciona | A validade do certificado, se o computador vê o token ou a leitora, se há cartão nela, o relógio |
 | Não ouço nada, ou ninguém me ouve | Por onde o som sai e por onde entra, o que está mudo ou baixo demais (o aparelho e, no Windows, cada programa no mixer), microfone proibido nas configurações |
@@ -79,6 +80,22 @@ A Central acha sozinha as VPNs do computador e testa o servidor de cada uma, sem
 A VPN por UDP (IKEv2, L2TP, WireGuard, a do OpenVPN na configuração comum) não responde a quem não é dela: a Central confere
 só o nome, e diz isso. O chamado leva o programa, a conexão, o servidor e o motivo.
 
+## Não acho um arquivo
+
+"Apaguei sem querer", "fechei sem salvar", "salvei e não sei onde". A pessoa escreve um pedaço do nome, ou nada, e vê:
+
+- **Guardados pelo programa, sem salvar:** os rascunhos do Word, do Excel e do PowerPoint, e as cópias do LibreOffice.
+- **Na Lixeira:** de que pasta saiu e quando, e o botão **Abrir a Lixeira**.
+- **Abertos há pouco:** o que o sistema registra ao abrir e salvar, com a pasta. O que não está mais no lugar é dito.
+- **Nas suas pastas:** com o nome, a busca passa por Área de Trabalho, Documentos, Downloads, Imagens e OneDrive, por até 10
+  segundos. Se não chegar ao fim, a página diz.
+
+**O anexo aberto direto do e-mail** ganha um aviso no alto: o que se muda nele fica numa pasta temporária, que o computador
+limpa. **Abrir a pasta** leva até ele, para copiar enquanto existe.
+
+O que se apaga numa pasta da rede não passa pela Lixeira: a página manda abrir o chamado no mesmo dia, com o nome, a pasta e
+quando o arquivo foi visto, que é o que a TI precisa para achá-lo na cópia de segurança.
+
 ## O chamado já escrito
 
 Com o [ITSM configurado](itsm.md), o botão abre o sistema de vocês, e o texto está pronto para colar:
@@ -117,6 +134,8 @@ desta versão em diante.
 - **O resumo só sai do computador se a pessoa abrir o chamado.** Com `{resumo}`, ele vai no endereço do ITSM de vocês, e
   fica no registro de acesso dele. O servidor do patchd não o recebe.
 - O problema, a correção e a letra vêm de listas fechadas; o formulário só vale vindo da própria página.
+- Dos arquivos, só o nome, o lugar e a data: nenhum é aberto. A lista fica na tela; o chamado leva o que a pessoa escreveu na
+  busca e quantos foram achados, sem o nome deles. O botão só abre a pasta do que está na lista.
 - Da VPN, só o nome da conexão e o servidor: nenhuma senha, chave ou certificado é lido.
 - Do token, só a presença: nada do cartão é lido, e nenhum PIN é pedido.
 - Do som e da câmera, só o estado (nome do aparelho, volume, mudo, em uso): nada é gravado, e nenhum microfone ou câmera é
@@ -136,6 +155,9 @@ desta versão em diante.
 - **VPN de um programa que não está na lista acima**, ou com o endereço escondido por ele: a Central diz que não a achou, ou
   que não vê o servidor. Os caminhos seguem a documentação dos fabricantes e foram conferidos com configurações de teste, e
   não com os programas instalados.
+- **Arquivos:** Windows e Linux. O macOS pergunta à pessoa antes de deixar um programa ver a Mesa, os Documentos e a Lixeira:
+  lá a Central não olha, e ensina o Spotlight e os Itens Recentes. O arquivo aberto na rede não é conferido (a resposta
+  dependeria do servidor). Com a política que apaga o histórico de documentos abertos, essa parte fica vazia.
 - **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler.
 - **Permissão do navegador para o microfone e a câmera** é de cada site, e a Central não a vê: a dica do cadeado aparece
   sempre.

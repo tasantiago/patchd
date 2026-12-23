@@ -435,7 +435,7 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U9 | Visita ao prédio: o que precisa de mão naquele lugar, numa lista só, e o que levar; no painel, no papel e no robô (docs/visita.md) | **feito** |
 | U10 | Caça a bugs e testes que faltam: agente e Central de Windows executados no Wine contra um servidor de verdade; "em dia" com a busca falhando, programa da conta com a sessão fechada, erro de rede no Windows em português | **feito** |
 | U11 | A VPN não conecta: a Central acha as VPNs do computador, testa o servidor, vê se o programa parou e traduz o erro da última tentativa (docs/resolver.md) | **feito** |
-| U12 | Não acho um arquivo: os últimos abertos, e o que foi para a Lixeira; tudo no próprio computador | a fazer |
+| U12 | Não acho um arquivo: os últimos abertos, a Lixeira, o que ficou sem salvar e a busca pelo nome; o anexo editado de dentro do e-mail ganha aviso; tudo no próprio computador (docs/resolver.md) | **feito** |
 | U13 | A rede cai toda hora: quantas vezes, quando, e a velocidade do cabo; na Central, no diagnóstico e no chamado | a fazer |
 | U14 | O projetor ou o segundo monitor não aparece: quantas telas o computador vê, e os botões Repetir e Estender | a fazer |
 | U15 | Manutenção programada: a pessoa sabe antes, e o canal não alarma durante | a fazer |

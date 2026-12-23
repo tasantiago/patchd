@@ -13,6 +13,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -32,6 +33,7 @@ const (
 	Sound       = "som"
 	Webcam      = "camera"
 	VPN         = "vpn"
+	File        = "arquivo"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -54,7 +56,9 @@ var Symptoms = []Symptom{
 	{Printer, "A impressora não imprime", "Confere a sua impressora padrão, a fila e o servidor de impressão.", "impressora",
 		"impressora imprimir imprime impressao papel fila toner scanner digitalizar"},
 	{Folder, "Uma pasta de rede não abre", "Confere cada pasta da sua conta e diz por que não abre.", "acesso",
-		"pasta pastas rede unidade letra arquivos servidor compartilhada compartilhamento disco sumiu"},
+		"pasta pastas rede unidade letra servidor compartilhada compartilhamento disco sumiu"},
+	{File, "Não acho um arquivo", "Mostra o que você abriu há pouco, o que foi para a Lixeira e o que ficou sem salvar.", "programa",
+		"arquivo arquivos documento sumiu sumiram perdi perdido apaguei apagado apagar excluir excluido deletei lixeira salvei salvar salvo rascunho recuperar restaurar planilha acho achar encontro encontrar onde"},
 	{Password, "Minha senha não é aceita", "Confere se a conta está bloqueada e se a senha venceu.", "acesso",
 		"senha login logar entrar conta usuario bloqueada bloqueado bloqueio acesso esqueci expirou venceu"},
 	{Certificate, "O certificado digital ou o token não funciona", "Confere a validade e se o computador vê o token.", "acesso",
@@ -145,6 +149,8 @@ const (
 	ActOpen   = "abrir"    // a tela do sistema que cuida disto
 	ActClose  = "fechar"   // um programa, que ainda pergunta se é para salvar
 	ActKill   = "encerrar" // um programa que parou de responder
+	ActShow   = "mostrar"  // a pasta, com o arquivo marcado
+	ActTrash  = "lixeira"
 )
 
 // Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
@@ -172,6 +178,9 @@ type Evidence struct {
 	VPNs      []VPNProbe
 	VPNsErr   error
 
+	Files     *lostfile.Result // nil: este sistema não diz
+	FileWords string           // o que a pessoa lembra do nome
+
 	Load     *protocol.DiagLoad // nil: não deu
 	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
 	Open     []deskapps.App     // os que têm janela na tela da pessoa (Windows)
@@ -188,6 +197,8 @@ type Report struct {
 	State   string
 	Checks  []Check
 	Try     []string
+	Files   []FileGroup
+	found   []string // quantos arquivos em cada lugar
 }
 
 // Judge decide. Cada problema devolve o que dizer quando nada o explica (vazio: faltou ler o principal) e o
@@ -209,6 +220,8 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.internet()
 	case VPN:
 		fine, r.Try = j.vpn()
+	case File:
+		fine, r.Try = j.file(&r)
 	case Printer:
 		fine, r.Try = j.printer()
 	case Folder:
@@ -271,7 +284,15 @@ func (r Report) Text(loc *time.Location) string {
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(r.filesText())
 	return b.String()
+}
+
+// Offers diz se a ação saiu deste resultado: o que não saiu dele não se faz.
+func (r *Report) Offers(act string) bool {
+	return r != nil && act != "" && (slices.ContainsFunc(r.Checks, func(c Check) bool { return c.Act == act }) || slices.ContainsFunc(r.Files, func(g FileGroup) bool {
+		return g.Act == act || slices.ContainsFunc(g.Rows, func(x FileRow) bool { return x.Act == act })
+	}))
 }
 
 // mine: a leitura do agente com este nome.
