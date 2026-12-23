@@ -15,7 +15,9 @@ Na página do Mac, aba **Segurança › FileVault** (só o admin):
 | cifrado, chave guardada | **Conferir**, **Trocar** ou **Revelar** a chave |
 
 - **Ligar agora** acontece a distância, em até dois minutos, com a [conta de suporte dos Macs](admin-local.md#nos-macs). Ela precisa do
-  token seguro e da senha guardada no patchd. Quem usa o Mac continua entrando com a senha de sempre.
+  token seguro e da senha guardada no patchd. Se ela já existe nos Macs, o patchd
+  [a assume com a senha de hoje](admin-local.md#assumir-a-conta-que-já-existe-em-todos). Quem usa o Mac continua entrando com a
+  senha de sempre.
 - **Pedir à pessoa** mostra um recado na tela. Quando ela sair da conta e entrar de novo, o próprio macOS pergunta. Você escolhe se
   ele só pergunta, a cada entrada, ou se passa a exigir depois de 1, 3 ou 5 recusas: aí ela só entra na conta com o FileVault
   ligado. O macOS mostra a chave de recuperação à pessoa; ela não precisa anotar.

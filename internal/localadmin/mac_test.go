@@ -3,6 +3,7 @@ package localadmin
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -65,6 +66,9 @@ func (m *macFalso) exec(_ context.Context, stdin, name string, args ...string) (
 		}
 		return "AuthenticationAuthority: ;ShadowHash; ;Kerberosv5;\n", nil
 	}
+	if name == osascriptPath {
+		return m.openDirectory(stdin, args)
+	}
 	const abre = "No entry for terminal type \"unknown\";\nusing dumb terminal settings.\n" // o texto do macOS 26, sem terminal
 	pedido, ok := strings.CutSuffix(stdin, "\nquit\n")
 	f := strings.Fields(pedido)
@@ -89,6 +93,26 @@ func (m *macFalso) exec(_ context.Context, stdin, name string, args ...string) (
 	return abre + "Goodbye\n", nil
 }
 
+// openDirectory faz o que o script pede, com os valores que ele leva em JSON.
+func (m *macFalso) openDirectory(script string, args []string) (string, error) {
+	linha, resto, _ := strings.Cut(script, ";\n")
+	var p struct{ Account, Old, Pw string }
+	valores, ok := strings.CutPrefix(linha, "const P = ")
+	if err := json.Unmarshal([]byte(valores), &p); !ok || err != nil || resto != odScript || !slices.Equal(args, []string{"-l", "JavaScript", "-"}) {
+		m.t.Fatalf("o script mudou: %v %q %q", err, args, linha)
+	}
+	c := m.contas[p.Account]
+	switch {
+	case c == nil:
+		return "sem a conta\n", nil
+	case c.senha != p.Old:
+		return "Credentials could not be verified, username or password is invalid.\n", nil
+	case p.Pw != "" && !m.surdo:
+		c.senha = p.Pw
+	}
+	return "feito\n", nil
+}
+
 func (m *macFalso) mac() macSupport {
 	return macSupport{exec: m.exec, users: func(context.Context) (l []protocol.LoggedUser, err error) {
 		if m.quebrado == "quem" {
@@ -103,6 +127,7 @@ func (m *macFalso) mac() macSupport {
 
 func TestContaDeSuporteDoMac(t *testing.T) {
 	nova, velha, incerta := adminpw.Generate(), adminpw.Generate(), adminpw.Generate()
+	const deGente = `Suporte é "2026" 'dois' \ $x </script>`
 	suporte := func(muda func(*conta)) map[string]*conta {
 		c := &conta{uid: "501", senha: velha, admin: true}
 		if muda != nil {
@@ -132,6 +157,10 @@ func TestContaDeSuporteDoMac(t *testing.T) {
 		"não leu a conta":                      {macFalso{contas: suporte(nil), quebrado: dsclPath + " . -read"}, nil, "não deu para ler a conta", true, false},
 		"o macOS aceitou, e não mudou":         {macFalso{contas: suporte(nil), surdo: true}, []string{velha}, "não abre a conta suporte", false, false},
 		"o macOS aceitou assumir, e não mudou": {macFalso{contas: suporte(nil), surdo: true}, nil, "não abre a conta suporte", false, false},
+		"assume com a que uma pessoa escolheu": {macFalso{contas: suporte(func(c *conta) { c.token, c.senha = true, deGente })}, []string{incerta, deGente}, "senha de suporte trocada", false, true},
+		"a que a pessoa escolheu não é esta":   {macFalso{contas: suporte(func(c *conta) { c.token, c.senha = true, "outra" })}, []string{deGente}, "abre o disco deste Mac", true, false},
+		"o macOS aceitou a dela, e não mudou":  {macFalso{contas: suporte(func(c *conta) { c.senha = deGente }), surdo: true}, []string{deGente}, "não abre a conta suporte", false, false},
+		"o OpenDirectory não roda":             {macFalso{contas: suporte(func(c *conta) { c.token, c.senha = true, deGente }), quebrado: osascriptPath}, []string{deGente}, "abre o disco deste Mac", true, false},
 		"não criou":                            {macFalso{contas: map[string]*conta{}, quebrado: sysadminPath}, nil, "não foi criada", false, false},
 	} {
 		m := c.m
@@ -141,11 +170,14 @@ func TestContaDeSuporteDoMac(t *testing.T) {
 		if err != nil {
 			texto = err.Error()
 		}
-		if !strings.Contains(texto, c.diz) || (err == nil) != c.troca || errors.Is(err, jobs.ErrRefused) != c.recusa || strings.Contains(texto, nova) || strings.Contains(texto, velha) {
+		if !strings.Contains(texto, c.diz) || (err == nil) != c.troca || errors.Is(err, jobs.ErrRefused) != c.recusa || strings.Contains(texto, nova) || strings.Contains(texto, velha) || strings.Contains(texto, deGente) {
 			t.Errorf("%s: %q %v", nome, d, err)
 		}
 		if s := m.contas["suporte"]; c.troca != (s != nil && s.senha == nova) {
 			t.Errorf("%s: a senha nova vale? %+v", nome, s)
+		}
+		if openDirectory := slices.Contains(m.pediu, osascriptPath+" -l JavaScript -"); openDirectory != slices.Contains(c.antes, deGente) {
+			t.Errorf("%s: o OpenDirectory é só para a senha que uma pessoa escolheu: %q", nome, m.pediu)
 		}
 	}
 	m := macFalso{t: t, contas: suporte(nil)}
@@ -153,7 +185,7 @@ func TestContaDeSuporteDoMac(t *testing.T) {
 		"conta":        func() (string, error) { return m.mac().set(t.Context(), "Ana Souza", nova, nil) },
 		"root":         func() (string, error) { return m.mac().set(t.Context(), "root", nova, nil) },
 		"senha nova":   func() (string, error) { return m.mac().set(t.Context(), "suporte", "x y\nquit", nil) },
-		"senha antiga": func() (string, error) { return m.mac().set(t.Context(), "suporte", nova, []string{"a b"}) },
+		"senha antiga": func() (string, error) { return m.mac().set(t.Context(), "suporte", nova, []string{"a\nb"}) },
 	} {
 		if _, err := erra(); !errors.Is(err, jobs.ErrRefused) || len(m.pediu) > 0 {
 			t.Errorf("%s fora do formato: %v; pediu %q", nome, err, m.pediu)
@@ -224,5 +256,33 @@ func TestOQueOMacOSResponde(t *testing.T) {
 	}}
 	if _, err := m.set(t.Context(), "suporte", adminpw.Generate(), nil); err == nil || !strings.Contains(err.Error(), "não foi criada: ### Error: -14120") {
 		t.Errorf("a conta não nasceu: %v", err)
+	}
+}
+
+// O macOS confere a de hoje e recusa a troca: o motivo aparece, e a senha não.
+func TestOpenDirectoryRecusa(t *testing.T) {
+	const deGente = "senha da equipe"
+	m := macSupport{exec: func(_ context.Context, stdin, name string, _ ...string) (string, error) {
+		if name == osascriptPath && strings.Contains(stdin, `"pw":""`) {
+			return "feito\n", nil
+		}
+		return "Password does not meet policy.\n", nil
+	}}
+	if !m.opens(t.Context(), "suporte", deGente) {
+		t.Fatal("a de hoje vale")
+	}
+	if err := m.change(t.Context(), "suporte", deGente, adminpw.Generate()); err == nil || !strings.Contains(err.Error(), "does not meet policy") || strings.Contains(err.Error(), deGente) {
+		t.Errorf("%v", err)
+	}
+	mac := macFalso{t: t, contas: map[string]*conta{"suporte": {uid: "501", senha: deGente, admin: true, token: true}}}
+	inteiro := mac.mac()
+	inteiro.exec = func(ctx context.Context, stdin, name string, args ...string) (string, error) {
+		if name == osascriptPath {
+			return m.exec(ctx, stdin, name)
+		}
+		return mac.exec(ctx, stdin, name, args...)
+	}
+	if d, err := inteiro.set(t.Context(), "suporte", adminpw.Generate(), []string{deGente}); err == nil || !strings.Contains(err.Error(), "does not meet policy") {
+		t.Errorf("o motivo do macOS se perdeu: %q %v", d, err)
 	}
 }

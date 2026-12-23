@@ -90,8 +90,9 @@ func (a *api) machineBoxKey(ctx context.Context, id string) ([]byte, error) {
 	return pub, nil
 }
 
-// rotateLocalAdmin sorteia, guarda e só então manda a senha nova. refusal: por que nada foi pedido.
-func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64, refusal string, err error) {
+// rotateLocalAdmin sorteia, guarda e só então manda a senha nova. today: a que a conta de suporte de um Mac tem hoje, se alguém a
+// digitou. refusal: por que nada foi pedido.
+func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID int64, refusal string, err error) {
 	if why := a.localAdminReady(); why != "" {
 		return 0, why, nil
 	}
@@ -99,7 +100,10 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 	if err != nil {
 		return 0, "", err
 	}
-	account := ""
+	account, takeOver := "", slices.Contains(caps, protocol.CapabilityMacTakeOver)
+	if today != "" && !takeOver {
+		return 0, "o agente deste computador ainda não assume uma conta com a senha de hoje: atualize o agente", nil
+	}
 	if !slices.Contains(caps, protocol.CapabilityLocalAdmin) {
 		if !slices.Contains(caps, protocol.CapabilityLocalAdminMac) {
 			return 0, "este computador não troca a senha: agente anterior, outro sistema, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
@@ -118,7 +122,7 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
 		return 0, "", err
 	}
-	old, err := a.oldLocalAdmin(ctx, id, account, box)
+	old, err := a.oldLocalAdmin(ctx, id, account, today, takeOver, box)
 	if err != nil {
 		return 0, "", err
 	}
@@ -160,9 +164,10 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by string) (jobID int64,
 
 const noMacSupport = "escolha antes a conta de suporte dos Macs, em Configuração › Parâmetros › Segurança dos dispositivos"
 
-// oldLocalAdmin: as senhas que podem estar valendo na conta de suporte de um Mac, fechadas para ele. O macOS só troca a senha
+// oldLocalAdmin: as senhas que podem estar valendo na conta de suporte de um Mac, fechadas para ele: a que alguém digitou agora
+// (today), as da guarda e, se o agente assume a conta (takeOver), a que a TI guardou como a de hoje em todos. O macOS só troca a senha
 // de uma conta que abre o disco com a de antes.
-func (a *api) oldLocalAdmin(ctx context.Context, id, account string, box []byte) (old []string, err error) {
+func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, takeOver bool, box []byte) (old []string, err error) {
 	if account == "" {
 		return nil, nil
 	}
@@ -170,13 +175,27 @@ func (a *api) oldLocalAdmin(ctx context.Context, id, account string, box []byte)
 	if err != nil {
 		return nil, err
 	}
+	plain := []string{today}
 	for _, l := range list {
-		if l.Account != account || l.State != store.BIOSActive && l.State != store.BIOSUncertain || l.EscrowKeyID != a.escrow.id || len(old) >= jobs.MaxOldPasswords {
+		if l.Account != account || l.State != store.BIOSActive && l.State != store.BIOSUncertain || l.EscrowKeyID != a.escrow.id {
 			continue
 		}
 		pw, err := a.openLocalAdmin(ctx, id, l.Escrow)
 		if err != nil {
 			a.logger.Error("senha do administrador local: o envelope não abre", "machine_id", id, "guarda", l.ID, "error", err)
+			continue
+		}
+		plain = append(plain, pw)
+	}
+	if takeOver {
+		shared, err := a.macSupportToday(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		plain = append(plain, shared)
+	}
+	for i, pw := range plain {
+		if pw == "" || slices.Contains(plain[:i], pw) || len(old) >= jobs.MaxOldPasswords {
 			continue
 		}
 		sealed, err := machinebox.Seal(box, adminpw.PurposeMachine, []byte(pw))
@@ -338,7 +357,7 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 		if !localAdminDue(vale, l, days, now) || now.Sub(seen[id]) > localAdminSeen {
 			continue
 		}
-		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto)
+		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto, "")
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", short(id), err))
 			if len(errs) > 5 {
@@ -381,6 +400,8 @@ type localAdminView struct {
 	Admin    bool
 	Can      bool
 	Mac      bool   // a conta é a de suporte que a TI escolheu
+	TakeOver bool   // ainda sem a senha na guarda, e o agente assume a conta com a de hoje
+	Size     int    // o tamanho dela
 	Problem  string // por que o servidor não troca
 	Account  string // o nome da conta de fábrica, da segurança do computador
 	Off      bool
@@ -429,6 +450,8 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 			}
 		}
 	}
+	v.Size = adminpw.MaxOld
+	v.TakeOver = v.Mac && slices.Contains(caps, protocol.CapabilityMacTakeOver) && !slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive && l.Account == v.Account })
 	for _, l := range list {
 		if l.State == store.BIOSFailed && len(v.Rows) >= 3 || len(v.Rows) >= 8 {
 			continue
@@ -470,7 +493,13 @@ func (a *api) localAdminRotateAction(w http.ResponseWriter, r *http.Request, s p
 		http.NotFound(w, r)
 		return
 	}
-	job, refusal, err := a.rotateLocalAdmin(r.Context(), id, s.Username)
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	today := r.PostFormValue("senha")
+	if today != "" && adminpw.CheckOld(today) != nil {
+		http.Redirect(w, r, localAdminBack(id, adminpw.ErrOld.Error()), http.StatusSeeOther)
+		return
+	}
+	job, refusal, err := a.rotateLocalAdmin(r.Context(), id, s.Username, today)
 	if errors.Is(err, jobs.ErrMachineUnavailable) {
 		http.NotFound(w, r)
 		return
@@ -480,7 +509,11 @@ func (a *api) localAdminRotateAction(w http.ResponseWriter, r *http.Request, s p
 		return
 	}
 	if refusal == "" {
-		a.audit(r, s, "admin_local.trocar", id, fmt.Sprintf("job %d", job))
+		detail := fmt.Sprintf("job %d", job)
+		if today != "" {
+			detail += ", com a senha de hoje digitada"
+		}
+		a.audit(r, s, "admin_local.trocar", id, detail)
 	}
 	http.Redirect(w, r, localAdminBack(id, refusal), http.StatusSeeOther)
 }
@@ -568,7 +601,7 @@ func init() {
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
 {{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas.</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar"><button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Mac}}Cuidar da conta {{.Account}} neste Mac{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Mac}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
+{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Mac}}Cuidar da conta {{.Account}} neste Mac{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Mac}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
 	template.Must(pages.New("admin-local-revelada").Parse(`{{template "topo" .}}
 <h1>Senha do administrador local</h1>

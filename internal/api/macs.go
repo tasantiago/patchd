@@ -410,6 +410,7 @@ type macsView struct {
 	Day        int
 	Flash      string
 	FlashBad   bool
+	Support    macSupportView
 }
 
 func (a *api) macListRow(m macRow) macListRow {
@@ -495,7 +496,13 @@ func (a *api) macsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.CSV = macsQuery{Situation: v.Q.Situation, Version: v.Q.Version, Disk: v.Q.Disk, Q: v.Q.Q}.href(macsPath + ".csv")
 	v.Filter = v.Q.text()
-	v.Flash, v.FlashBad = macsFlash(r.URL.Query())
+	if v.Support, err = a.macSupportViewOf(r.Context(), v.Admin && len(all) > 0); err != nil {
+		a.internalError(w, r, "ler a conta de suporte dos Macs", err)
+		return
+	}
+	if v.Flash, v.FlashBad = macsFlash(r.URL.Query()); v.Flash == "" {
+		v.Flash, v.FlashBad = macSupportFlash(r.URL.Query())
+	}
 	a.render(w, r, http.StatusOK, "macs", v)
 }
 
@@ -672,6 +679,7 @@ func init() {
 {{if .Total}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 <div class="card"><div class="card-cab"><h2>Disco dos Macs</h2><span class="muted">o FileVault, sem MDM: ligue e guarde a chave na aba Segurança de cada um{{if .Admin}}, ou peça a todos em <a href="/painel/configuracao?aba=parametros">Parâmetros</a>{{end}}</span></div><div class="tabela"><table><thead><tr><th>Disco</th><th>Macs</th><th>O que quer dizer</th></tr></thead><tbody>
 {{range .Disks}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="nowrap">{{if .N}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</td><td class="num {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</td><td>{{.Sub}}</td></tr>{{end}}</tbody></table></div></div>
+{{template "conta-de-suporte" .Support}}
 <div class="card"><div class="card-cab"><h2>Versões do macOS</h2><span class="muted">{{.Total}} {{if eq .Total 1}}Mac{{else}}Macs{{end}}</span></div><div class="tabela"><table><thead><tr><th>Versão</th><th>Macs</th><th>Do total</th></tr></thead><tbody>
 {{range .Versions}}<tr{{if .Active}} class="seg-ativo"{{end}}><td><a href="{{.Href}}">{{.Version}}</a></td><td class="num">{{.N}}</td><td><span class="barra" role="img" aria-label="{{.Pct}}%"><span class="w{{.Pct}}"></span></span> {{.Pct}}%</td></tr>{{end}}</tbody></table></div></div>
 <div class="card" id="lista"><div class="card-cab"><h2>Macs{{if .Filter}} · {{.Filter}}{{end}} <span class="muted">({{.Found}})</span></h2><span class="grupo-btn">{{if .Filter}}<a class="btn" href="/painel/macs">Limpar filtro</a>{{end}}<a class="btn" href="{{.CSV}}">CSV</a></span></div>

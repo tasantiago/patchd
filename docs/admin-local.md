@@ -41,27 +41,43 @@ mesmo do Windows.
 | Naquele Mac | O que acontece |
 |---|---|
 | a conta não existe | é criada, administradora, com a senha sorteada |
-| existe, e é administradora | o patchd assume: a senha de hoje deixa de valer |
-| existe, e **abre o disco** (tem o token seguro) | só com a senha de agora: veja abaixo |
+| existe, é administradora e não abre o disco | o patchd assume: a senha de hoje deixa de valer |
+| existe, é administradora e **abre o disco** (tem o token seguro) | o patchd assume com a senha de hoje: veja abaixo |
 | existe, e não é administradora | recusa: pode ser de uma pessoa |
 | está com a sessão aberta | recusa; peça de novo depois |
 
-**A conta que já abre o disco.** O macOS só troca a senha dela com a de antes: sem isso, ela deixaria de abrir o FileVault. Para
-o patchd assumir, tire dela o token, no Terminal daquele Mac, com outra conta que também o tenha:
+### Assumir a conta que já existe em todos
+
+É o caso mais comum: a TI criou a mesma conta em todos os Macs, com a mesma senha, e ela abre o disco. O macOS só troca a senha
+dela com a de hoje. Diga-a ao patchd uma vez, em **Computadores › Macs**, no quadro *Conta de suporte dos Macs*:
+
+1. **Guardar a senha de hoje.** Ela fica cifrada na guarda, não volta a aparecer e só serve para a primeira troca de cada Mac.
+2. **Assumir a conta nos que faltam**, até 200 por clique. Cada Mac faz a troca no próximo contato, fica com uma senha só dele e
+   **continua abrindo o disco**. Com isso, o patchd liga o [FileVault](filevault.md) a distância.
+3. Todos trocados? **Apague a senha de hoje**, no mesmo quadro.
+
+É um Mac só, ou a senha dele é outra? Escreva-a na aba Segurança daquele Mac, ao lado do botão de cuidar da conta.
+
+Se a senha não for a daquele Mac, nada muda nele: a troca falha, e o quadro diz. **Ninguém sabe a senha de hoje?** Tire o token
+da conta, no Terminal daquele Mac, com outra que também o tenha, e peça a troca no painel:
 
 ```bash
 sudo sysadminctl -secureTokenOff suporte -password - -adminUser OUTRA_CONTA -adminPassword -
 ```
 
-O comando pede duas senhas, nesta ordem: a da OUTRA_CONTA e a da conta suporte. Depois, peça a troca no painel.
+O comando pede duas senhas, nesta ordem: a da OUTRA_CONTA e a da conta suporte.
 
-**A conta criada pelo patchd não tem o token**, nem a que o perdeu assim. Ela instala programa e muda ajuste, mas não abre o disco
-ao ligar nem autoriza a atualização do macOS no Apple Silicon. Se precisar disso, revele a senha no painel e dê o token, no
+### A conta que não abre o disco
+
+A que o patchd cria nasce sem o token seguro, e a que o perdeu também não o tem. Ela instala programa e muda ajuste, mas não abre
+o disco ao ligar nem autoriza a atualização do macOS no Apple Silicon. Se precisar disso, revele a senha no painel e dê o token, no
 Terminal daquele Mac. As senhas são pedidas na mesma ordem, e as próximas trocas mantêm o token:
 
 ```bash
 sudo sysadminctl -secureTokenOn suporte -password - -adminUser OUTRA_CONTA -adminPassword -
 ```
+
+### No dia a dia
 
 A conta aparece na tela de entrada do Mac, de propósito: quem usa o computador vê que ela existe. Em *Administradores locais*, na
 segurança dos dispositivos, ela não conta como fora do esperado.
@@ -93,6 +109,8 @@ caminho nem em log nenhum. O agente só aceita senhas no formato do sorteio, ent
 senha escolhida por alguém. No banco (`local_admin_passwords`, migrações 0125 e 0136) fica só o envelope.
 
 No Mac, o pedido diz a conta e leva também a senha de antes, fechada do mesmo jeito. O agente a passa ao macOS pela entrada do
-comando, nunca pelos argumentos, que qualquer pessoa daquele Mac poderia ler.
+comando, nunca pelos argumentos, que qualquer pessoa daquele Mac poderia ler. A senha de hoje, a que você guarda para assumir a
+conta em todos, fica no banco só fechada (`mac_support_passwords`, migração 0138), e só o servidor a abre, na hora de pedir a
+troca.
 
 A máquina aposentada com uma senha guardada não pode ser excluída: ela ainda abre o computador.

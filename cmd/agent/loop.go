@@ -295,6 +295,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if run := newLocalAdmin(boxPriv); run != nil {
 		ag.LocalAdmin = run
 		client.Capabilities = append(client.Capabilities, localadmin.Capability)
+		if localadmin.Capability == protocol.CapabilityLocalAdminMac {
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityMacTakeOver)
+		}
 	}
 	// O administrador por tempo limitado (docs/admin-temporario.md): o prazo é conferido desde a partida.
 	if temps = tempadmin.New(opts.DataDir, logger.Warn); temps != nil {
