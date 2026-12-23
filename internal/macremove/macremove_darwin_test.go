@@ -19,6 +19,15 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
+// O programa de teste: um aplicativo de Mac com ícone no Dock. PRESO: responde que não pode fechar, como quem tem algo por
+// salvar.
+const fonte = `#import <Cocoa/Cocoa.h>
+@interface D : NSObject <NSApplicationDelegate> @end
+@implementation D
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a { return PRESO ? NSTerminateCancel : NSTerminateNow; }
+@end
+int main(void) { @autoreleasepool { NSApplication *a = [NSApplication sharedApplication]; static D *d; d = [D new]; a.delegate = d; [a run]; } return 0; }`
+
 // Num Mac de verdade: instala um programa de teste com um pacote, com um serviço dele rodando e a janela aberta, e o remove.
 func TestRemoverDeVerdade(t *testing.T) {
 	if os.Geteuid() != 0 || os.Getenv("PATCHD_TEST_CORRECOES") != "1" {
@@ -62,17 +71,23 @@ func TestRemoverDeVerdade(t *testing.T) {
 		_ = exec.Command("/usr/sbin/pkgutil", "--forget", id+".pkg").Run()
 		_, _ = os.RemoveAll(app), os.Remove(plist)
 	})
-	// install põe o programa no lugar por um pacote (.pkg), liga o serviço dele e abre a janela.
-	install := func(script string) {
+	// install põe o programa no lugar por um pacote (.pkg), liga o serviço dele e o abre.
+	install := func(preso string) {
 		t.Helper()
 		dir := t.TempDir()
 		built := filepath.Join(dir, "raiz", filepath.Base(app))
-		if err := os.MkdirAll(filepath.Dir(built), 0o755); err != nil {
-			t.Fatal(err)
+		for _, d := range []string{"MacOS", "Resources"} {
+			if err := os.MkdirAll(built+"/Contents/"+d, 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
-		sh("/usr/bin/osacompile", "-s", "-o", built, "-e", script)
-		sh("/usr/bin/plutil", "-replace", "CFBundleIdentifier", "-string", id, built+"/Contents/Info.plist")
-		sh("/usr/bin/plutil", "-replace", "CFBundleShortVersionString", "-string", "1.2", built+"/Contents/Info.plist")
+		for f, b := range map[string]string{dir + "/main.m": fonte, built + "/Contents/Info.plist": `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>` + id +
+			`</string><key>CFBundleShortVersionString</key><string>1.2</string><key>CFBundleExecutable</key><string>principal</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleName</key><string>Teste do patchd</string></dict></plist>`} {
+			if err := os.WriteFile(f, []byte(b), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sh("/usr/bin/clang", "-fobjc-arc", "-framework", "Cocoa", "-DPRESO="+preso, "-o", built+"/Contents/MacOS/principal", dir+"/main.m")
 		if err := os.WriteFile(built+"/Contents/Resources/servico.sh", []byte("#!/bin/sh\nwhile true; do sleep 5; done\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +114,7 @@ func TestRemoverDeVerdade(t *testing.T) {
 		t.Fatal("o programa de teste não abriu")
 	}
 
-	install("on idle\nreturn 5\nend idle")
+	install("0")
 	antes := software()
 	conferidos := 0
 	for _, s := range antes {
@@ -158,7 +173,7 @@ func TestRemoverDeVerdade(t *testing.T) {
 	}
 
 	// O que tem algo por salvar não fecha: nada muda, e o serviço dele continua ligado.
-	install("on quit\nend quit\non idle\nreturn 5\nend idle")
+	install("1")
 	got, err = r.Remove(ctx, 902, p)
 	t.Logf("com algo por salvar: %q %v", got, err)
 	if !errors.Is(err, jobs.ErrRetry) || !errors.Is(err, jobs.ErrNotStarted) {
