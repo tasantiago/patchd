@@ -43,6 +43,9 @@ type MacState struct {
 	FullDisk *bool `json:"full_disk,omitempty"`
 	// MDM: o servidor de MDM em que este Mac está registrado; "" nenhum. null: não deu para ler.
 	MDM *string `json:"mdm,omitempty"`
+	// ActivationLock: o Bloqueio de Ativação está ligado: só a Conta Apple de quem o ligou libera o Mac depois de apagado. null: o
+	// modelo não tem, ou não deu para ler.
+	ActivationLock *bool `json:"activation_lock,omitempty"`
 }
 
 // MacAuto são as preferências de Ajustes › Geral › Atualização de Software › Automática. null: o Mac usa o

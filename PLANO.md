@@ -475,5 +475,6 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC12 | Assumir a distância a conta de suporte que já existe em todos os Macs, com a senha de hoje, guardada cifrada uma vez: cada um fica com a sua e continua abrindo o disco (docs/admin-local.md) | **feito** |
 | MAC13 | Atualizar um Mac com Apple Silicon sem ninguém na frente, com a conta de suporte que abre o disco dele (docs/macos.md) | **feito**, menos a prova num Mac físico: a máquina virtual do CI não chega ao fim da instalação |
 | MAC14 | Pôr um Mac no patchd sem o Apple Business: o painel monta um `.pkg` com o agente dos dois processadores, a CA e o token; o roteiro de um Mac novo, do zero (docs/macos.md) | **feito** |
+| MAC16 | Bloqueio de Ativação: o agente diz se o Mac está preso à Conta Apple de alguém, e o quadro *Cuidar de longe* mostra quais, antes de a pessoa sair; passar o Mac para outra pessoa (docs/macos.md) | **feito** |
 | MAC98 | Caça a bugs e testes que faltam no macOS | |
 | MAC99 | `RELATORIO-2026-12-23-macos.md` | |

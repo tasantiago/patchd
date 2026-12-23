@@ -141,8 +141,8 @@ type Keeper struct {
 	silicon   *bool
 	versionAt time.Time
 
-	enrolled   *string // o que o mdm leu da última vez
-	enrolledAt time.Time
+	enrolled slow[string]
+	locked   slow[bool]
 }
 
 // New monta o Keeper com a encomenda guardada em dir.
