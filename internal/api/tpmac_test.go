@@ -63,18 +63,19 @@ func novoParqueDeMacs(t *testing.T, opts ...api.Option) *parqueDeMacs {
 // poe põe um computador no parque: "Google Chrome 158.0" na pasta Aplicativos, "~Google Chrome 158.0" na pasta da pessoa.
 func (p *parqueDeMacs) poe(t *testing.T, id, sistema string, programas ...string) {
 	t.Helper()
-	so, ids := protocol.OSInfo{Family: "darwin", ID: "macos", Name: "macOS", Version: "26.7.3", Arch: "arm64", Hostname: id}, map[string]string{"Google Chrome": "google-chrome", "Firefox": "mozilla-firefox", "Visual Studio Code": "vscode"}
+	so, ids := protocol.OSInfo{Family: "darwin", ID: "macos", Name: "macOS", Version: "26.7.3", Arch: "arm64", Hostname: id}, map[string]string{"Google Chrome": "google-chrome", "Firefox": "mozilla-firefox", "Visual Studio Code": "vscode",
+		"Prancheta": "prancheta", "Catalogador": "catalogador-biblioteca"}
 	if !strings.HasPrefix(sistema, "macOS") {
 		so = protocol.OSInfo{Family: "windows", ID: "windows", Name: sistema, Arch: "amd64", Hostname: id}
 	}
 	inv := protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: so}
 	for _, s := range programas {
-		scope := "machine"
+		scope, pasta := "machine", "/Applications/"
 		if nome, pessoa := strings.CutPrefix(s, "~"); pessoa {
-			s, scope = nome, "user"
+			s, scope, pasta = nome, "user", "/Users/ana.souza/Applications/"
 		}
 		i := strings.LastIndex(s, " ")
-		inv.Software = append(inv.Software, protocol.Software{Name: s[:i], Version: s[i+1:], Scope: scope, Publisher: "Google LLC"})
+		inv.Software = append(inv.Software, protocol.Software{Name: s[:i], Version: s[i+1:], Scope: scope, Publisher: "Google LLC", Source: pasta + s[:i] + ".app"})
 		p.src.terceiros[id] = append(p.src.terceiros[id], protocol.ThirdPartyItem{AppID: ids[s[:i]], Program: s[:i], Name: s[:i], Installed: s[i+1:], Scope: scope, State: "DESATUALIZADO"})
 	}
 	if _, err := p.st.SaveInventory(context.Background(), id, inv); err != nil {

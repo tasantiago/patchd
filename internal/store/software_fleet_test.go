@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ type contratoSoftwareParque interface {
 	RetireMachine(ctx context.Context, id, reason, by string) (bool, error)
 	FleetSoftware(ctx context.Context) ([]SoftwareRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]SoftwareInstall, error)
+	MacPrograms(ctx context.Context) ([]MacProgramRow, error)
 }
 
 // Os programas do parque: do inventário atual de cada máquina, sem as aposentadas.
@@ -76,7 +79,62 @@ func testarSoftwareParque(t *testing.T, st contratoSoftwareParque) {
 	}
 }
 
-func TestSoftwareParqueMemoria(t *testing.T) { testarSoftwareParque(t, NewMemory()) }
+// Os programas dos Macs pelo nome do arquivo: só os da pasta Aplicativos e das pastas de fabricante dentro dela, dos Macs da frota.
+func testarProgramasDosMacs(t *testing.T, st contratoSoftwareParque) {
+	ctx := context.Background()
+	_, tok := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateEnrollmentToken(ctx, tok, "t", time.Now().Add(time.Hour), 5); err != nil {
+		t.Fatal(err)
+	}
+	inv := func(host, familia string, sw ...protocol.Software) string {
+		t.Helper()
+		m, _ := novaMaquina()
+		m.Evidence.InstallID = "guid-" + host
+		if _, err := st.Enroll(ctx, tok, m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.SaveInventory(ctx, m.ID, protocol.InventoryReport{SchemaVersion: 1, Hash: "h-" + host, CollectedAt: time.Now().UTC(),
+			OS: protocol.OSInfo{Family: familia, Hostname: host}, Software: sw}); err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	app := func(nome, versao, caminho string) protocol.Software {
+		return protocol.Software{Name: nome, Version: versao, Publisher: "Exemplo", Scope: "machine", Source: caminho}
+	}
+	inv("mac-a", "darwin", app("zoom", "7.3.0 (93366)", "/Applications/zoom.us.app"), app("Editor", "1.0", "/Applications/Fabricante 2026/Editor.app"),
+		app("Calculadora", "11", "/System/Applications/Calculator.app"), app("Ajudante", "1.0", "/Applications/Editor.app/Contents/Ajudante.app"), app("Fundo", "1.0", "/Applications/A/B/Fundo.app"),
+		app("Escondido", "1.0", "/Applications/.escondido.app"), app("Da pessoa", "1.0", "/Users/ana.souza/Applications/Da pessoa.app"),
+		app("com.exemplo", "1.0", protocol.SourceMacReceipt), app("Sem ponto", "1.0", "/Applications/Leitorxapp"))
+	inv("mac-b", "darwin", app("zoom", "7.3.0 (93366)", "/Applications/zoom.us.app"), app("Bearbeiter", "1.0", "/Applications/Fabricante 2026/Editor.app"))
+	inv("pc-a", "windows", app("Intruso", "1.0", "/Applications/Intruso.app"))
+	velho := inv("mac-c", "darwin", app("zoom", "7.3.0 (93366)", "/Applications/zoom.us.app"))
+	if _, err := st.RetireMachine(ctx, velho, "teste", "t"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.MacPrograms(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(rows, func(x, y MacProgramRow) int { return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Name, y.Name)) })
+	quer := []MacProgramRow{{"Editor", "Bearbeiter", "Exemplo", "1.0", 1}, {"Editor", "Editor", "Exemplo", "1.0", 1}, {"zoom.us", "zoom", "Exemplo", "7.3.0 (93366)", 2}}
+	if !slices.Equal(rows, quer) {
+		t.Errorf("%+v, e devia ser %+v", rows, quer)
+	}
+}
+
+func TestSoftwareParqueMemoria(t *testing.T) {
+	testarSoftwareParque(t, NewMemory())
+	testarProgramasDosMacs(t, NewMemory())
+}
+
+func TestProgramasDosMacsPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	testarProgramasDosMacs(t, NewPostgres(pool))
+}
 
 func TestSoftwareParquePostgres(t *testing.T) {
 	pool := bancoDeTeste(t)

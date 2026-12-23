@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/installomator"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 )
@@ -318,8 +320,40 @@ func TestTirarProgramaDeMacEmUso(t *testing.T) {
 	if l := manda("tirar", url.Values{"id": {"7zip"}}); !strings.Contains(l, "tirado=7zip") {
 		t.Errorf("a aprovação do Windows segurou o de Mac: %q", l)
 	}
+	if l := manda("tirar", url.Values{"id": {"7zip"}}); !strings.Contains(l, "erro=nao-incluido") {
+		t.Errorf("tirou de novo o que já saiu: %q", l)
+	}
 	if l, _ := p.st.CustomApps(ctx); len(l) != 1 || l[0].ID != "prancheta/macos" {
 		t.Errorf("ficaram: %+v", l)
+	}
+}
+
+// O nome que o macOS mostra pode mudar com o idioma: a lista, o rótulo e a regra saem do nome do arquivo.
+func TestIncluirDeMacPeloNomeDoArquivo(t *testing.T) {
+	p, _ := parqueParaIncluir(t)
+	ctx := context.Background()
+	traduzido := protocol.Software{Name: "Quadro de Desenho", Version: "126.12.5", Scope: "machine", Source: "/Applications/Prancheta.app"}
+	if _, err := p.st.SaveInventory(ctx, "mac-pt", protocol.InventoryReport{SchemaVersion: 1, Hash: "pt", OS: protocol.OSInfo{Family: "darwin", ID: "macos"}, Software: []protocol.Software{traduzido,
+		{Name: "Ajudante", Version: "1.0", Scope: "machine", Source: "/Applications/Prancheta.app/Contents/Helpers/Ajudante.app"},
+		{Name: "Safari", Version: "27.3", Scope: "machine", Source: "/System/Cryptexes/App/System/Applications/Safari.app"}}}); err != nil {
+		t.Fatal(err)
+	}
+	faltam := soTexto(entre(p.incluir(nil), "faltam"))
+	if !strings.Contains(faltam, "Prancheta 4 126.13.7 Incluir") {
+		t.Errorf("o traduzido não entrou na conta: %q", faltam)
+	}
+	for _, fora := range []string{"Quadro de Desenho", "Ajudante", "Safari"} {
+		if strings.Contains(faltam, fora) {
+			t.Errorf("%s não devia aparecer: %q", fora, faltam)
+		}
+	}
+	if r := pagina(p.h, "POST", "/painel/macs/programas/incluir", sessaoAdmin, url.Values{"programa": {"Prancheta"}}); !strings.Contains(local(r), "incluido=prancheta") {
+		t.Fatalf("incluir: %d %s", r.Code, local(r))
+	}
+	l, _ := p.st.CustomApps(ctx)
+	m, errs := thirdparty.WithCustom(thirdparty.Manifest{Version: 1}, []json.RawMessage{l[0].Rule})
+	if len(errs) != 0 || !m.Apps[0].MatchesSoftware(traduzido) {
+		t.Errorf("a regra não reconhece o traduzido: %s %v", l[0].Rule, errs)
 	}
 }
 

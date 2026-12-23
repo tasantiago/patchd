@@ -178,6 +178,8 @@ type Store interface {
 	InventoryList(ctx context.Context) ([]store.InventoryRow, error)
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
+	// MacPrograms: os programas da pasta Aplicativos dos Macs (incluir programa de Mac).
+	MacPrograms(ctx context.Context) ([]store.MacProgramRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
 	// "Avise quando ligar", do robô (telegram_ops.go).
 	WatchReturn(ctx context.Context, w store.TelegramReturnWatch) (bool, error)
