@@ -73,10 +73,9 @@ var (
 
 // output acompanha o que o softwareupdate escreve.
 type output struct {
-	percent  func(int)
-	last     int
-	trouble  string // a linha em que ele diz que não fez
-	restarts bool
+	percent func(int)
+	last    int
+	trouble string // a linha em que ele diz que não fez
 }
 
 // refusals: como começam as linhas em que ele diz que não fez, às vezes saindo com o código 0.

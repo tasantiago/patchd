@@ -403,7 +403,7 @@ func TestSoOQueNaoReinicia(t *testing.T) {
 	m.pedidos = nil
 	encomenda(t, k, 2, pedido(safari, tahoe))
 	for range maxTries {
-		r = m.anda(k, 17*time.Hour)
+		m.anda(k, 17*time.Hour)
 	}
 	confere(t, m.anda(k, time.Minute), protocol.MacPerson)
 }
