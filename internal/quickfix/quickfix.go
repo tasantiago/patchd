@@ -52,7 +52,7 @@ func (f *Fixer) Fix(ctx context.Context, p jobs.QuickFixParams) (string, error) 
 // CanLock: a máquina sabe bloquear a tela (o agente só anuncia a capacidade assim). No Linux, quem
 // bloqueia é o logind: sem o systemd no comando (contêiner, outro init), o loginctl existe e não faz nada.
 func (f *Fixer) CanLock(goos string) bool {
-	return goos == "windows" || goos == "linux" && f.Exists("/run/systemd/system") && f.first("/usr/bin/loginctl", "/bin/loginctl") != ""
+	return goos == "windows" || goos == "darwin" || goos == "linux" && f.Exists("/run/systemd/system") && f.first("/usr/bin/loginctl", "/bin/loginctl") != ""
 }
 
 // first: o primeiro caminho que existe.

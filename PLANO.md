@@ -465,7 +465,7 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC2 | Atualizar o meu Mac, na Central: o que falta, o que impede (espaço, tomada, rede), o botão que abre a tela certa do macOS e o lembrete com prazo. Funciona sem o servidor e sem o autoatendimento (docs/macos.md) | **feito** |
 | MAC3 | Macs, no painel, sem o módulo da Apple: cada Mac, a versão que o modelo aceita, o que falta e por que não atualiza; o pedido em lote e o CSV (docs/macos.md) | **feito** |
 | MAC4 | Reiniciar o Mac pelo patchd (painel e robô), com aviso: os programas fecham com educação, algo por salvar cancela o reinício, e o FileVault que deixaria o Mac fora da rede vira recusa explicada (docs/macos.md) | **feito** |
-| MAC5 | Correções rápidas que só o Mac não tinha: bloquear a tela, reparar a Atualização de Software, ligar as atualizações automáticas | |
+| MAC5 | Correções rápidas no Mac: bloquear a tela, destravar som, Bluetooth e Finder, reparar a Atualização de Software, ligar as proteções automáticas da Apple. Todas testadas de verdade nos Macs do CI (docs/correcoes-rapidas.md) | **feito** |
 | MAC6 | Remover programa do Mac, pela mesma tela dos outros | |
 | MAC7 | Administrador por tempo limitado e senha do administrador local, no Mac | |
 | MAC8 | FileVault sem MDM: ligar no próximo login e guardar a chave de recuperação cifrada | |

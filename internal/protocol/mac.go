@@ -15,6 +15,10 @@ const CapabilityMacUpdate = "macos-atualizar-v1"
 // não diz se há um). Os anteriores recusam o job.
 const CapabilityMacRestart = "macos-reiniciar-v1"
 
+// CapabilityMacFixes (docs/correcoes-rapidas.md): o agente do macOS conhece as correções que só o Mac tem
+// (jobs.MacFixes). Os anteriores recusam o job.
+const CapabilityMacFixes = "correcao-macos-v1"
+
 // MacState é o que só existe num Mac, no estado de cada check-in.
 type MacState struct {
 	// AppleSilicon: nele, a atualização do sistema precisa da autorização de um dono do volume. null: não

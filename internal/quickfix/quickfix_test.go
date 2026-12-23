@@ -63,7 +63,7 @@ func TestForaDoCatalogo(t *testing.T) {
 
 // Cada sistema atende tudo o que o catálogo promete para ele.
 func TestCatalogoAtendido(t *testing.T) {
-	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macSystem{}, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }, lock: func(context.Context) (int, error) { return 1, nil }}} {
+	for so, sys := range map[string]system{"linux": linuxSystem{}, "darwin": macVazio, "windows": windowsSystem{root: t.TempDir(), services: &falsos{rodando: map[string]bool{}}, sleep: func(time.Duration) {}, reg: registroFalso{}, guestOff: func() error { return nil }, lock: func(context.Context) (int, error) { return 1, nil }}} {
 		if len(jobs.QuickFixesFor(so)) == 0 {
 			t.Errorf("%s sem correções", so)
 		}
@@ -128,9 +128,6 @@ func TestBloquearATela(t *testing.T) {
 	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixLock); err == nil || !strings.Contains(err.Error(), "ninguém") {
 		t.Errorf("%v", err)
 	}
-	if _, err := pede(t, macSystem{}, c, jobs.QuickFixLock); !errors.Is(err, ErrNotHere) {
-		t.Errorf("no Mac não há como: %v", err)
-	}
 	for n, quer := range map[int]string{1: "tela bloqueada (1 sessão)", 2: "tela bloqueada (2 sessões)"} {
 		w := windowsSystem{lock: func(context.Context) (int, error) { return n, nil }}
 		if d, err := pede(t, w, c, jobs.QuickFixLock); d != quer || err != nil {
@@ -144,7 +141,7 @@ func TestBloquearATela(t *testing.T) {
 		}
 	}
 	so := func(existe bool) *Fixer { return &Fixer{Exists: func(string) bool { return existe }} }
-	if !so(false).CanLock("windows") || so(false).CanLock("linux") || !so(true).CanLock("linux") || so(true).CanLock("darwin") {
+	if !so(false).CanLock("windows") || so(false).CanLock("linux") || !so(true).CanLock("linux") || !so(false).CanLock("darwin") {
 		t.Error("quem anuncia")
 	}
 	semSystemd := &Fixer{Exists: func(p string) bool { return p != "/run/systemd/system" }}
@@ -430,12 +427,22 @@ func TestCorrecoesDeVerdade(t *testing.T) {
 	if os.Getenv("PATCHD_TEST_CORRECOES") == "" {
 		t.Skip("PATCHD_TEST_CORRECOES não definido: muda a máquina em que roda (só no CI)")
 	}
-	if runtime.GOOS != "windows" {
-		t.Skip("de verdade, só no Windows do CI (o do Linux e o do macOS não rodam como root)")
+	fixes := []string{jobs.QuickFixDNS, jobs.QuickFixServices, jobs.QuickFixPrint, jobs.QuickFixWinUpdate,
+		jobs.SecurityFixFirewall, jobs.SecurityFixLogon, jobs.SecurityFixGuest, jobs.SecurityFixNLA, jobs.SecurityFixWDigest, jobs.SecurityFixUAC}
+	switch {
+	case runtime.GOOS == "darwin" && os.Geteuid() == 0: // no CI, pelo mac-root.sh
+		fixes = nil
+		for _, q := range jobs.QuickFixesFor("darwin") {
+			if q.ID != jobs.QuickFixLock {
+				fixes = append(fixes, q.ID)
+			}
+		}
+		fixes = append(fixes, jobs.QuickFixLock) // por último: as outras não precisam da tela bloqueada
+	case runtime.GOOS != "windows":
+		t.Skip("de verdade, só no Windows e no macOS do CI (o do Linux não roda como root)")
 	}
 	f := New()
-	for _, q := range []string{jobs.QuickFixDNS, jobs.QuickFixServices, jobs.QuickFixPrint, jobs.QuickFixWinUpdate,
-		jobs.SecurityFixFirewall, jobs.SecurityFixLogon, jobs.SecurityFixGuest, jobs.SecurityFixNLA, jobs.SecurityFixWDigest, jobs.SecurityFixUAC} {
+	for _, q := range fixes {
 		d, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: q})
 		t.Logf("%s: %q %v", q, d, err)
 		if err != nil {

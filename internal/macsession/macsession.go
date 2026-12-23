@@ -135,6 +135,33 @@ func (m Mac) Quit(ctx context.Context, s Session, only ...string) ([]App, error)
 	return m.apps(ctx, s, true, only)
 }
 
+// lockScript bloqueia a tela como o Bloquear Tela do menu Apple. A função é do próprio macOS e não pede permissão.
+const lockScript = `ObjC.import('Foundation');
+$.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/login.framework').load;
+ObjC.bindFunction('SACLockScreenImmediate', ['int', []]);
+$.SACLockScreenImmediate();`
+
+// Lock bloqueia a tela da sessão. Pedir não é bloquear: quem chama confere com Locked.
+func (m Mac) Lock(ctx context.Context, s Session) error {
+	_, err := m.script(ctx, s, lockScript)
+	return err
+}
+
+var lockedPattern = regexp.MustCompile(`<key>IOConsoleLocked</key>\s*<(true|false)/>`)
+
+// Locked: a tela está bloqueada, ou na tela de entrada.
+func (m Mac) Locked(ctx context.Context) (bool, error) {
+	out, err := m.Run.Run(ctx, "/usr/sbin/ioreg", "-n", "Root", "-d1", "-a")
+	if err != nil {
+		return false, err
+	}
+	v := lockedPattern.FindSubmatch(out)
+	if v == nil {
+		return false, errors.New("o macOS não diz se a tela está bloqueada")
+	}
+	return string(v[1]) == "true", nil
+}
+
 // Names: "TextEdit e Pages", para dizer à pessoa e ao painel.
 func Names(list []App) string {
 	seen := map[string]bool{}

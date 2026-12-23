@@ -273,6 +273,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		return detail, err
 	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
+	if runtime.GOOS == "darwin" {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacFixes)
+	}
 	if fixer.CanLock(runtime.GOOS) {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
 	}
