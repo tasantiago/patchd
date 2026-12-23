@@ -50,11 +50,12 @@ func abre(t *testing.T, pkg []byte) map[string][]byte {
 	}
 	var toc struct {
 		TOC struct {
-			Files []arquivoXar `xml:"file"`
+			Quando string       `xml:"creation-time"`
+			Files  []arquivoXar `xml:"file"`
 		} `xml:"toc"`
 	}
-	if err := xml.Unmarshal(raw, &toc); err != nil {
-		t.Fatal(err)
+	if err := xml.Unmarshal(raw, &toc); err != nil || toc.TOC.Quando != "2026-12-23T14:00:00" {
+		t.Fatalf("%v, feito em %q", err, toc.TOC.Quando)
 	}
 	out, fim := map[string][]byte{}, int64(20)
 	var anda func(string, []arquivoXar)
@@ -121,7 +122,7 @@ func abreCpio(t *testing.T, b []byte) map[string]noCpio {
 }
 
 func exemplo(muda func(*Package)) Package {
-	p := Package{ID: "com.exemplo.agente", Version: "0.90.0", Title: "Agente <da TI> & cia", Welcome: "Olá, Ana.\n", Script: "#!/bin/sh\necho oi\n", At: time.Date(2026, 12, 23, 14, 0, 0, 0, time.UTC),
+	p := Package{ID: "com.exemplo.agente", Version: "0.90.0", Title: "Agente <da TI> & cia", Welcome: "Olá, Ana.\n", Script: "#!/bin/sh\necho oi\n", At: time.Date(2026, 12, 23, 11, 0, 0, 0, time.FixedZone("Brasília", -3*3600)),
 		Files: []File{{Name: "agente-arm64", Exec: true, Size: 5, Data: strings.NewReader("corpo")}, {Name: "segredo", Size: 3, Data: strings.NewReader("tok")}, {Name: "vazio", Data: strings.NewReader("")}}}
 	if muda != nil {
 		muda(&p)
@@ -168,6 +169,11 @@ func TestPacote(t *testing.T) {
 }
 
 func TestPacoteRecusado(t *testing.T) {
+	for nome, tam := range map[string]int64{"tamanho negativo": -1, "não cabe": maxCpioFile + 1} {
+		if err := exemplo(func(p *Package) { p.Files[0].Size = tam }).Write(io.Discard); err == nil || !strings.Contains(err.Error(), "fora do formato") {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
 	for nome, muda := range map[string]func(*Package){
 		"identificador":      func(p *Package) { p.ID = `x"y` },
 		"versão":             func(p *Package) { p.Version = "v0.90.0" },
@@ -177,8 +183,6 @@ func TestPacoteRecusado(t *testing.T) {
 		"nome do script":     func(p *Package) { p.Files[1].Name = "postinstall" },
 		"menor que o dito":   func(p *Package) { p.Files[0].Size = 6 },
 		"maior que o dito":   func(p *Package) { p.Files[0].Size = 4 },
-		"tamanho negativo":   func(p *Package) { p.Files[0].Size = -1 },
-		"não cabe":           func(p *Package) { p.Files[0].Size = maxCpioFile + 1 },
 		"a leitura falhou":   func(p *Package) { p.Files[0].Data = io.MultiReader(strings.NewReader("cor"), quebrado{}) },
 		"não há onde gravar": nil,
 	} {
