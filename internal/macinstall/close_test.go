@@ -26,9 +26,11 @@ func (f naSessao) Run(_ context.Context, name string, args ...string) ([]byte, e
 
 // macComGIMP é um Mac com o GIMP aberto na sessão de uma pessoa.
 type macComGIMP struct {
-	aberto, naSessao bool // o processo existe; e é da sessão dela
-	teimoso          bool // tem algo por salvar: não fecha com o pedido
-	demora           int  // quantas olhadas o processo ainda leva para sair
+	aberto, naSessao bool          // o processo existe; e é da sessão dela
+	teimoso          bool          // tem algo por salvar: não fecha com o pedido
+	demora           int           // quantas olhadas o processo ainda leva para sair
+	ajudante         bool          // um ajudante de dentro do programa nunca sai
+	fecha            time.Duration // a pessoa o fecha neste ponto do prazo
 	quebrado         string
 	feito            []string // o que aconteceu, na ordem
 	esperou          time.Duration
@@ -46,13 +48,17 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 			case plutilPath:
 				return []byte("gimp\n"), 0, nil
 			case psPath:
+				lista := "/sbin/launchd\n"
 				if m.aberto || m.demora > 0 {
 					if !m.aberto {
 						m.demora--
 					}
-					return []byte("/sbin/launchd\n" + exe + "\n"), 0, nil
+					lista += exe + "\n"
 				}
-				return []byte("/sbin/launchd\n"), 0, nil
+				if m.ajudante {
+					lista += "/Applications/GIMP.app/Contents/Helpers/ajudante\n"
+				}
+				return []byte(lista), 0, nil
 			case "/bin/zsh":
 				m.feito = append(m.feito, "instalou")
 				return []byte("All done!"), 0, nil
@@ -89,7 +95,9 @@ func (m *macComGIMP) executor(t *testing.T) *Executor {
 				return "", errors.New("ninguém na tela") // o recado que não sai não segura nada
 			},
 			Sleep: func(ctx context.Context, d time.Duration) bool {
-				m.esperou += d
+				if m.esperou += d; m.fecha > 0 && m.esperou >= m.fecha {
+					m.aberto = false
+				}
 				return ctx.Err() == nil
 			},
 		},
@@ -105,17 +113,20 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 		mac     macComGIMP
 		pede    bool
 		feito   string
+		espera  time.Duration
 		detalhe string
 		erro    string
 	}{
-		{"fechou", macComGIMP{aberto: true, naSessao: true}, true, "avisou pediu instalou", "GIMP estava aberto e fechou, com aviso de 5 min; Installomator gimp: All done!", ""},
-		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou", "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
-		{"já estava fechado", macComGIMP{}, true, "instalou", "Installomator gimp: All done!", ""},
-		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", "", "programa aberto (GIMP)"},
-		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
-		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
-		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", "", "ver quem está usando o Mac"},
-		{"o pedido não chega", macComGIMP{aberto: true, naSessao: true, quebrado: "CLOSE = true"}, true, "avisou", "", "ver os programas abertos de ana.souza"},
+		{"fechou", macComGIMP{aberto: true, naSessao: true}, true, "avisou pediu instalou", 5 * time.Minute, "GIMP estava aberto e fechou, com aviso de 5 min; Installomator gimp: All done!", ""},
+		{"leva um instante para sair", macComGIMP{aberto: true, naSessao: true, demora: 3}, true, "avisou pediu instalou", 5*time.Minute + 6*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"a pessoa fecha antes: segue na hora", macComGIMP{aberto: true, naSessao: true, fecha: 40 * time.Second}, true, "avisou pediu instalou", 45 * time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"um ajudante que não sai não segura", macComGIMP{aberto: true, naSessao: true, ajudante: true}, true, "avisou pediu instalou", 5*time.Minute + 10*time.Second, "GIMP estava aberto e fechou, com aviso de 5 min; ", ""},
+		{"já estava fechado", macComGIMP{}, true, "instalou", 0, "Installomator gimp: All done!", ""},
+		{"a campanha não pede", macComGIMP{aberto: true, naSessao: true}, false, "", 0, "", "programa aberto (GIMP)"},
+		{"por salvar", macComGIMP{aberto: true, naSessao: true, teimoso: true}, true, "avisou pediu", 6 * time.Minute, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min, e pode haver algo por salvar"},
+		{"não é da sessão de ninguém", macComGIMP{aberto: true}, true, "avisou pediu", 5*time.Minute + 10*time.Second, "", "programa aberto (GIMP): continuou aberto depois do aviso de 5 min"},
+		{"sem saber quem usa o Mac", macComGIMP{aberto: true, naSessao: true, quebrado: "/usr/bin/id"}, true, "", 0, "", "ver quem está usando o Mac"},
+		{"o pedido não chega", macComGIMP{aberto: true, naSessao: true, quebrado: "CLOSE = true"}, true, "avisou", 5 * time.Minute, "", "ver os programas abertos de ana.souza"},
 	} {
 		t.Run(c.nome, func(t *testing.T) {
 			m := &c.mac
@@ -124,12 +135,12 @@ func TestFechaComAvisoNoMac(t *testing.T) {
 				p.Close = &jobs.CloseApps{NoticeMinutes: 5}
 			}
 			detalhe, err := m.executor(t).Install(t.Context(), 1, p)
-			if got := strings.Join(m.feito, " "); got != c.feito || !strings.HasPrefix(detalhe, c.detalhe) {
-				t.Errorf("fez %q, e disse %q", got, detalhe)
+			if got := strings.Join(m.feito, " "); got != c.feito || !strings.HasPrefix(detalhe, c.detalhe) || m.esperou != c.espera {
+				t.Errorf("fez %q, disse %q, e esperou %s", got, detalhe, m.esperou)
 			}
-			if slices.Contains(m.feito, "avisou") && (m.recado != CloseTitle+"|O programa GIMP fecha sozinho às 02:05, em 5 minutos, para ser atualizado.\n\n"+
-				"Salve agora o que estiver aberto nele. Depois da atualização, é só abrir de novo." || m.esperou < 5*time.Minute || m.esperou > 7*time.Minute) {
-				t.Errorf("recado %q, e esperou %s", m.recado, m.esperou)
+			if slices.Contains(m.feito, "avisou") && m.recado != CloseTitle+"|O programa GIMP fecha sozinho às 02:05, em 5 minutos, para ser atualizado.\n\n"+
+				"Salve agora o que estiver aberto nele. Depois da atualização, é só abrir de novo." {
+				t.Errorf("recado %q", m.recado)
 			}
 			if c.erro == "" {
 				if err != nil {

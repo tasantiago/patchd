@@ -66,6 +66,11 @@ func TestReplaceEntry(t *testing.T) {
 	if p.Close = (&CloseApps{User: `EXEMPLO\ana.souza`}); p.Validate() == nil {
 		t.Error("installomator, fechar a pedido da pessoa")
 	}
+	p = tpValido()
+	p.Processes, p.Close = nil, &CloseApps{NoticeMinutes: 15}
+	if p.Validate() == nil {
+		t.Error("no Windows, fechar sem a lista de processos")
+	}
 }
 
 // Os parâmetros do job desinstalar: a entrada da regularização, campo a campo, sem campo

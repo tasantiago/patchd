@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/installomator"
@@ -37,26 +38,31 @@ func openApp(ctx context.Context, script, label string, run runner) string {
 	if err != nil || code != 0 {
 		return "" // não está instalado
 	}
-	exe := app + "/Contents/MacOS/" + strings.TrimSpace(string(out))
-	if open, err := running(ctx, exe, run); err != nil || !open {
-		return ""
-	}
+	exe, _ := running(ctx, app+"/Contents/MacOS/"+strings.TrimSpace(string(out)), run)
 	return exe
 }
 
-// running diz se alguém, em qualquer sessão, está com o executável aberto. O disco do Mac não distingue maiúsculas.
-func running(ctx context.Context, exe string, run runner) (bool, error) {
+// running acha o processo que roda o executável exe, em qualquer sessão, e devolve o caminho dele como o macOS o escreve; "" se não há. O
+// disco do Mac não distingue maiúsculas.
+func running(ctx context.Context, exe string, run runner) (string, error) {
+	list, err := processes(ctx, run)
+	if i := slices.IndexFunc(list, func(p string) bool { return strings.EqualFold(p, exe) }); i >= 0 {
+		return list[i], nil
+	}
+	return "", err
+}
+
+// processes: o caminho de cada processo do Mac.
+func processes(ctx context.Context, run runner) (list []string, err error) {
 	out, code, err := run(ctx, psPath, []string{"-axww", "-o", "comm="}, io.Discard)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if code != 0 {
-		return false, fmt.Errorf("ps saiu com o código %d", code)
+		return nil, fmt.Errorf("ps saiu com o código %d", code)
 	}
 	for line := range strings.Lines(string(out)) {
-		if strings.EqualFold(strings.TrimSpace(line), exe) {
-			return true, nil
-		}
+		list = append(list, strings.TrimSpace(line))
 	}
-	return false, nil
+	return list, nil
 }
