@@ -96,7 +96,7 @@ um pen drive; (6) desligue o Wi-Fi e abra a Central. Se algo sair errado, o text
 - Manutenção: só o administrador marca. Vale para o que cai a partir de 10 minutos antes da hora.
 - Recursos de acessibilidade são ditos, e não desligados sozinhos: há quem precise deles.
 - Para funcionar sem o servidor, a Central guarda um arquivo pequeno na pasta da pessoa, com o próprio nome, o endereço do ITSM,
-  o telefone e o nome dos sistemas. Nada da pessoa, dos pedidos nem dos avisos.
+  o telefone e o nome dos sistemas. Os pedidos e os avisos não ficam nele.
 - Nove entregas entraram numa PR só (#150), com um commit para cada: o executor de macOS do GitHub levou mais de meia hora por PR
   esta noite.
 

@@ -191,8 +191,8 @@ desta versão em diante.
   rede e a conta são lidas pelo agente daquele computador. O resultado fica na memória, por 2 horas.
 - **O endereço digitado** é usado sem o que vem depois do `?`, que pode ter um dado da pessoa, e sem usuário e senha. A
   Central faz o que o navegador faria: uma visita à página, sem conta, sem cookie e pelo proxy configurado.
-- **O que fica guardado no computador** é só o que está em [Sem falar com o servidor](#sem-falar-com-o-servidor): nada da pessoa,
-  dos pedidos dela nem dos avisos da TI.
+- **O que fica guardado no computador** é só o que está em [Sem falar com o servidor](#sem-falar-com-o-servidor), numa pasta que
+  só a pessoa abre: nem os pedidos dela, nem os avisos da TI. Da pessoa, só a conta, se o endereço do ITSM a leva (`{usuario}`).
 - **O resumo só sai do computador se a pessoa abrir o chamado.** Com `{resumo}`, ele vai no endereço do ITSM de vocês, e
   fica no registro de acesso dele. O servidor do patchd não o recebe.
 - O problema, a correção e a letra vêm de listas fechadas; o formulário só vale vindo da própria página.
