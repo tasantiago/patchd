@@ -32,6 +32,9 @@ type MacState struct {
 	Auto *MacAuto `json:"auto,omitempty"`
 	// Update: a atualização que a TI encomendou. null: nenhuma.
 	Update *MacUpdate `json:"update,omitempty"`
+	// FileVault: o pedido do FileVault que ainda espera alguém, ou uma chave que ainda não chegou à guarda
+	// (docs/filevault.md). null: nada.
+	FileVault *MacFileVault `json:"filevault,omitempty"`
 }
 
 // MacAuto são as preferências de Ajustes › Geral › Atualização de Software › Automática. null: o Mac usa o
@@ -111,6 +114,7 @@ func (m *MacState) normalize() {
 		return
 	}
 	m.Owners = clipTexts(m.Owners, maxMacOwners, 100)
+	m.FileVault.normalize()
 	u := m.Update
 	if u == nil {
 		return
