@@ -40,6 +40,7 @@ func (p *Postgres) SoftwareDuplicates(ctx context.Context, osFamily string) ([]S
 			                                             THEN i.report->'software' ELSE '[]'::jsonb END) s
 			WHERE m.retired_at IS NULL AND i.os_family = $1 AND coalesce(s->>'name', '') <> ''
 			  AND NOT coalesce((s->>'system_component')::boolean, false) AND NOT coalesce((s->>'is_update')::boolean, false)
+			  AND coalesce(s->>'source', '') <> 'pkgutil (recibo de instalação)'
 		)
 		SELECT id, host, name, pub, ver, scope, arch, un, src, pc, usr, idate
 		FROM (SELECT e.*, count(*) OVER (PARTITION BY id, pub, arch, k) AS n FROM e) x
@@ -71,7 +72,7 @@ func (m *Memory) SoftwareDuplicates(ctx context.Context, osFamily string) ([]Sof
 			continue
 		}
 		for _, s := range mm.inventory.Software {
-			if s.Name == "" || s.SystemComponent || s.IsUpdate {
+			if s.Name == "" || s.Auxiliary() {
 				continue
 			}
 			out = append(out, SoftwareEntry{MachineID: id, Hostname: mm.inventory.OS.Hostname, Name: s.Name, Publisher: s.Publisher,

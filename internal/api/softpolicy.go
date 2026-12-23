@@ -42,8 +42,8 @@ func matchSoftware(rules []store.SoftwareRule, machineID, os string, list []prot
 	for _, r := range rules {
 		for _, s := range list {
 			k := fmt.Sprint(r.ID, "\x00", s.Name, "\x00", s.Source)
-			if s.Name == "" || s.IsUpdate || seen[k] || !r.Match(os, s.Name, s.Publisher) {
-				continue
+			if s.Name == "" || s.IsUpdate || s.Source == protocol.SourceMacReceipt || seen[k] || !r.Match(os, s.Name, s.Publisher) {
+				continue // o recibo continua no Mac depois de o programa sair
 			}
 			seen[k] = true
 			out = append(out, store.SoftwareFinding{MachineID: machineID, RuleID: r.ID, Software: s})

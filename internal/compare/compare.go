@@ -161,7 +161,7 @@ type product struct {
 func products(list []protocol.Software) map[string]*product {
 	out := map[string]*product{}
 	for _, x := range list {
-		if x.SystemComponent || x.IsUpdate || x.Name == "" {
+		if x.Auxiliary() || x.Name == "" {
 			continue
 		}
 		k := cmp.Or(Key(x.Name, x.Version), strings.ToLower(x.Name))
