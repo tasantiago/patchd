@@ -2287,9 +2287,12 @@ de administradores de Mac mantém: um rótulo por programa (`googlechromepkg`, `
 da assinatura da Apple e instala.
 
 - **A regra.** No manifesto, a regra do macOS ganha `"install": {"installomator": "<rótulo>"}`. O
-  manifesto embutido já traz Chrome (`googlechromepkg`), Firefox (`firefoxpkg`) e VS Code
-  (`visualstudiocode`); outros entram pelo manifesto local (`PATCHD_THIRDPARTY_MANIFEST`), com o
-  rótulo da lista do Installomator.
+  manifesto embutido já traz os programas da [tabela](macos.md#programas-dos-macs), cada um
+  conferido num Mac; outros entram pelo manifesto local (`PATCHD_THIRDPARTY_MANIFEST`), com o rótulo
+  da lista do Installomator. A versão do fabricante vem do Homebrew
+  (`"source": {"type": "homebrew", "id": "<cask>"}`). Se o aplicativo mostra só o começo dela (o Word
+  diz 16.118, e o Homebrew, 16.118.26121439), acrescente `"parts": 2`: sem isso, o programa mais novo
+  contaria como desatualizado para sempre.
 - **O script.** O patchd fixa a versão (hoje a **10.10**, de 12/11/2026) e o SHA-256 dela. O
   `catalog sync -source terceiros` baixa o `Installomator.sh` da tag no GitHub e só guarda em
   `PATCHD_CONTENT_DIR/pacotes/<sha256>.sh` se o hash for o fixado; os agentes baixam de lá, com a
@@ -2300,26 +2303,32 @@ da assinatura da Apple e instala.
   nome `<sha256>.sh`: o servidor confere o conteúdo, não o nome.
 - **Como o agente roda.** Como root, com o rótulo e sempre as mesmas opções: `NOTIFY=silent` (sem
   aviso na tela), `BLOCKING_PROCESS_ACTION=silent_fail` (com o programa aberto, não fecha nada:
-  o job volta **adiado** e a campanha tenta de novo, como no Windows), `INTERRUPT_DND=no` (não
-  interrompe apresentação ou chamada em tela cheia: também adiado) e `REOPEN=no`. A saída inteira
-  fica em `logs/installomator-job-N.log` na pasta de dados do agente. Só vai a Macs cujo agente
-  anuncia `installomator-v1`; os anteriores aparecem como "agente do Mac sem o Installomator".
+  o job volta **adiado**, e a campanha tenta de novo quando ele fechar, como no Windows),
+  `updateTool=` (não usa a ferramenta de atualização do fabricante, que ignora o programa aberto) e
+  `REOPEN=no`. Apresentação e chamada com vídeo, quem confere é o agente, pelo `pmset`: também adiado,
+  por até 4 horas. A conferência do próprio Installomator (`INTERRUPT_DND`) fica desligada, porque conta
+  até um serviço sem janela que segure a tela acesa, e adiaria para sempre. A saída inteira fica em
+  `logs/installomator-job-N.log` na pasta de dados do agente. Só vai a Macs cujo agente anuncia
+  `installomator-v1`; os anteriores aparecem como "agente do Mac sem o Installomator".
 - **A versão.** O Installomator instala sempre a mais nova do fabricante; a versão do job é a
-  **aprovada** em Patch (a mesma aprovação do Windows), e o servidor só dá o job por concluído
-  se o inventário de depois mostrar essa versão ou uma mais nova. Um programa que só tem regra
-  do Mac (sem instalador do Windows guardado) é aprovado pela linha de comando:
-  `patchd-server package approve -app <id> -version <versão>`.
-- **Onde pedir.** Na página da máquina (aba Pendências, cartão "Atualização pelo patchd", um botão
-  por programa) e nas campanhas de terceiros: numa campanha, os Macs do grupo recebem o job do
-  Installomator e os Windows o instalador guardado; sem instalador do Windows guardado, a campanha
-  anda só pelos Macs.
+  **aprovada**, e o servidor só dá o job por concluído se o inventário de depois mostrar essa versão
+  ou uma mais nova. Aprova-se em Computadores › Macs › **Programas**, sem instalador guardado, só para
+  os Macs; a aprovação do Windows vale também para eles, sem passar da versão que o fabricante
+  publicou para o Mac. Pela linha de comando:
+  `patchd-server package approve -app <id>/macos -version <versão>`.
+- **Onde pedir.** Em Macs › Programas, na página da máquina (aba Pendências, cartão "Atualização pelo
+  patchd", um botão por programa) e nas campanhas de terceiros: numa campanha, os Macs do grupo
+  recebem o job do Installomator e os Windows o instalador guardado. Se o servidor guarda
+  instaladores do programa para o Windows, mas não o desta versão, a campanha pausa e pede para
+  baixá-lo, em vez de pular os Windows; se não guarda nenhum, ela anda só pelos Macs. Na campanha de
+  todos os programas, os Macs não esperam pelo instalador do Windows: vão pela aprovação deles.
 - **Códigos do Installomator** no detalhe do job: rótulo desconhecido (1) e App Store (23) =
-  recusado; programa aberto (10, 11, 12) e tela cheia (24, 25) = adiado; download do fabricante
-  (2, 77) = falhou sem instalar; Team ID diferente (5) = falhou, e vale olhar o log: o arquivo do
-  fabricante não é o esperado.
+  recusado; programa aberto (10, 11, 12) e o GitHub sem responder a versão (14: ele limita os pedidos
+  por hora de cada rede) = adiado; download do fabricante (2, 77) = falhou sem instalar; Team ID
+  diferente (5) = falhou, e vale olhar o log: o arquivo do fabricante não é o esperado.
 - **Limites.** O patchd não fecha programa aberto no Mac (o "fechar o programa com aviso" é só do
-  Windows) e não atualiza apps da App Store. Testado com um script falso no laboratório (Linux);
-  confira num Mac piloto antes de levar ao parque.
+  Windows) e não atualiza apps da App Store. Conferido num Mac do CI com a proteção de integridade
+  (SIP) desligada; comece por um Mac piloto antes de levar ao parque.
 
 ## Aprovação em lote e filtros em Patch
 

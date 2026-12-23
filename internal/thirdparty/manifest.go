@@ -236,6 +236,21 @@ type Source struct {
 	Parts int `json:"parts,omitempty"`
 }
 
+// cut deixa na versão do Homebrew só o que o aplicativo mostra: as primeiras Parts partes, sem o
+// que vier colado depois do número ("4.0.1-53be01da", do GitHub Desktop, é "4.0.1").
+func (s Source) cut(ver string) string {
+	if s.Parts == 0 {
+		return ver
+	}
+	parts := strings.Split(ver, ".")
+	parts = parts[:min(s.Parts, len(parts))]
+	last := parts[len(parts)-1]
+	if i := strings.IndexFunc(last, func(r rune) bool { return r < '0' || r > '9' }); i > 0 {
+		parts[len(parts)-1] = last[:i]
+	}
+	return strings.Join(parts, ".")
+}
+
 func (s Source) String() string {
 	out := s.Type + ":" + s.ID
 	if len(s.Filter) > 0 {
