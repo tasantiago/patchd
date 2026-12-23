@@ -10,6 +10,7 @@
 package diag
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -51,7 +52,9 @@ type Collector struct {
 	Run      platform.Runner
 	Now      func() time.Time
 	timeout  time.Duration
-	list     []block
+	// serverWait: zero: serverLimit; os testes encurtam.
+	serverWait time.Duration
+	list       []block
 }
 
 // block é um pedaço da coleta: devolve a função que põe o achado no diagnóstico.
@@ -145,6 +148,10 @@ func (c *Collector) Collect(ctx context.Context) protocol.Diagnosis {
 
 // --- servidor -------------------------------------------------------------------------
 
+// serverLimit: quanto se espera pelo servidor. Sem um prazo próprio, o servidor mudo gastaria o da coleta inteira, e o achado
+// se perderia; a pessoa que confere a rede na Central esperaria junto.
+const serverLimit = 8 * time.Second
+
 // serverBlock: o /healthz do servidor pelo cliente do agente: responde? em quanto tempo? o
 // relógio da máquina bate com o dele?
 func serverBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
@@ -153,14 +160,19 @@ func serverBlock(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 	}
 	s := protocol.DiagServer{Relay: c.ViaRelay != nil && c.ViaRelay()}
 	set := func(d *protocol.Diagnosis) { d.Server = &s }
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.ServerURL, "/")+"/healthz", nil)
+	limit := cmp.Or(c.serverWait, serverLimit)
+	ask, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ask, http.MethodGet, strings.TrimRight(c.ServerURL, "/")+"/healthz", nil)
 	if err != nil {
 		return nil, err
 	}
 	start := time.Now()
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		s.Error = err.Error()
+		if s.Error = err.Error(); ask.Err() != nil && ctx.Err() == nil {
+			s.Error = fmt.Sprintf("não respondeu em %.0f segundos", limit.Seconds())
+		}
 		return set, nil // não responder é o achado, não uma falha da coleta
 	}
 	took := time.Since(start)

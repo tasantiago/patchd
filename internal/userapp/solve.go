@@ -172,6 +172,7 @@ type solvePage struct {
 	When         string
 	Confirm      *solveConfirm
 	ChangesHref  string // "ontem funcionava": o que mudou explica
+	Offline      bool   // sem o servidor (offline.go)
 }
 
 // lastCatalog devolve a loja lida há pouco, na aba que acabou de lê-la para conferir.
@@ -192,6 +193,7 @@ func (a *App) keepCatalog(r localapi.Response) {
 	a.mu.Lock()
 	a.catalog, a.catalogAt = r, time.Now()
 	a.mu.Unlock()
+	a.remember(r.Catalog)
 }
 
 // solveOn: a aba existe com o "Meu computador" ligado no servidor.
@@ -259,7 +261,7 @@ func (a *App) noteError(text string) {
 }
 
 func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response, q url.Values) {
-	if d.Error != "" || !a.solveOn(resp) {
+	if d.Error != "" && !d.Offline || !a.solveOn(resp) {
 		if d.Tab == tabSolve && d.Error == "" {
 			d.Tab = tabUpdates
 		}
@@ -270,7 +272,7 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 		return
 	}
 	base := a.base() + "?aba=" + tabSolve
-	p := &solvePage{Clear: base}
+	p := &solvePage{Clear: base, Offline: d.Offline}
 	d.Solve = p
 	a.mu.Lock()
 	s := a.solving
@@ -295,10 +297,10 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 	if fresh {
 		p.Last = x.Label + ", às " + s.report.At.In(a.loc()).Format("15:04")
 	}
-	if resp.Catalog.Systems != nil {
+	if resp.Catalog.Systems != nil && !d.Offline {
 		p.SystemsHref = a.base() + "?aba=" + tabSystems
 	}
-	if a.Space != nil {
+	if a.tabThere(tabSpace, d, resp) {
 		p.SpaceHref = a.base() + "?aba=" + tabSpace
 	}
 	if q.Get("problema") == solve.Site {
@@ -338,7 +340,7 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 		}
 		needle := fold(p.Search)
 		for _, s := range a.systemItems(resp.Catalog.Systems) {
-			if n := fold(s.Name); strings.Contains(n, needle) || strings.Contains(needle, n) {
+			if n := fold(s.Name); !d.Offline && (strings.Contains(n, needle) || strings.Contains(needle, n)) {
 				p.Systems = append(p.Systems, s)
 			}
 		}
@@ -534,6 +536,9 @@ func (a *App) solveDesk(p *solvePage, d *pageData, resp localapi.Response) {
 
 // tabThere: a aba existe para esta pessoa?
 func (a *App) tabThere(id string, d *pageData, resp localapi.Response) bool {
+	if d.Offline { // só esta funciona sem o servidor
+		return false
+	}
 	switch id {
 	case tabPrinters:
 		return resp.Catalog.Printers > 0 && a.Printers != nil
@@ -626,7 +631,9 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
 	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Busy, solve.Display, solve.Keyboard, solve.Looks, solve.Stick), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
-			e.Net = r.Network
+			if e.Net = r.Network; e.Net != nil && e.Net.Server != nil && e.Net.Server.OK {
+				a.found() // o servidor voltou a responder: a próxima página já pergunta a ele
+			}
 		}
 	})
 	also(is(solve.Password, solve.Certificate, solve.Program, solve.Slow, solve.VPN), func() {
@@ -978,8 +985,20 @@ func (a *App) act(ctx context.Context, ask solveAsk, act string) {
 func (a *App) freshCatalog(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpCatalog}); err == nil && r.OK && r.Catalog != nil {
-		a.keepCatalog(r)
+	if !a.lost() {
+		r, err := a.askCatalog(ctx, solveWait)
+		if err == nil && r.OK && r.Catalog != nil {
+			a.keepCatalog(r)
+		}
+		if !noAnswer(r, err) {
+			return
+		}
+		a.lose()
+	}
+	if known, ok := a.recall(); ok { // sem o servidor, com o que se lembra: o estado dos sistemas não é o de agora
+		a.mu.Lock()
+		a.catalog, a.catalogAt = known, time.Time{}
+		a.mu.Unlock()
 	}
 }
 
@@ -1078,8 +1097,8 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{else if not (or .Codes .Systems .Guides)}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
 {{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{if .Codes}}{{template "resolver-chamado" .}}{{end}}{{end}}{{end}}{{end}}
 {{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
-{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
-{{else}}{{if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
+{{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}{{if $.Offline}} Se ele não abrir, por falta de rede, ligue para a equipe de TI e conte o que esta página diz.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
+{{else}}{{if .Offline}}<p>Ligue para a equipe de TI e conte o que esta página diz.</p>{{else if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
 {{define "resolver-botao"}}{{if .Act}}<form method="post" action="resolver-agir"><button{{if eq .Class "sucesso"}} class="sec"{{end}} type="submit" name="acao" value="{{.Act}}">{{.ActLabel}}</button></form>{{end}}{{if .Fix}}<form method="post" action="resolver-corrigir"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}{{if .Drive}}<form method="post" action="resolver-religar"><button type="submit" name="letra" value="{{.Drive}}">Ligar de novo</button></form>{{end}}{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{end}}{{end}}`
 
 const solveCSS = `

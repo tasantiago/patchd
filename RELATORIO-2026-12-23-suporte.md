@@ -29,6 +29,7 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 | Os sistemas estão no ar? | "O Processo está fora do ar desde 10:12. A TI já sabe", antes de a pessoa ligar |
 | O que quer dizer este erro? | Cola a mensagem e lê em português: cerca de 350 códigos |
 | O que mudou neste computador | 30 dias de programas, atualizações e reinícios, e se foi a TI |
+| **Funciona sem internet** | Sem falar com o servidor, a Central abre direto em Resolver um problema. Antes, ela mostrava só um erro, justo para quem estava sem rede |
 
 Alguns exemplos do que ela lê: *Plantão.xlsx está com Ana Souza desde 09:12*. *As teclas de filtragem estão ligadas, e por isso
 parece que o teclado parou*, com o botão que desliga. *Não clique em Formatar: apaga tudo*. *A TI não permite pen drive neste
@@ -78,7 +79,7 @@ Os três primeiros só apareceram com o servidor, os agentes e as Centrais ligad
 **Dez minutos num Windows real que valem por tudo isso:** abra a Central e, em Resolver um problema, (1) ligue as teclas de
 filtragem segurando o Shift da direita por 8 segundos e desligue pelo botão; (2) aperte Windows+Espaço e volte o teclado pelo
 botão; (3) abra uma planilha da rede em dois computadores e confira o arquivo no segundo; (4) desligue a VPN e confira; (5) ponha
-um pen drive. Se algo sair errado, o texto do chamado que a página monta me diz o que ela leu.
+um pen drive; (6) desligue o Wi-Fi e abra a Central. Se algo sair errado, o texto do chamado que a página monta me diz o que ela leu.
 
 ## Escolhas que fiz sozinho
 

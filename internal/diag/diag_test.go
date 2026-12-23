@@ -86,6 +86,21 @@ func TestServidorForaDoAr(t *testing.T) {
 	}
 }
 
+// O servidor que aceita a conexão e não responde não gasta o prazo da coleta: o achado chega, e a rede com ele.
+func TestServidorMudo(t *testing.T) {
+	solta := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-solta }))
+	defer srv.Close()
+	defer close(solta)
+	c := New(srv.URL, srv.Client(), nil).Only(protocol.DiagBlockServer)
+	c.serverWait = 50 * time.Millisecond
+	t0 := time.Now()
+	d := c.Collect(t.Context())
+	if d.Server == nil || d.Server.OK || !strings.Contains(d.Server.Error, "não respondeu em") || time.Since(t0) > 5*time.Second {
+		t.Errorf("%+v %v em %v", d.Server, d.Errors, time.Since(t0))
+	}
+}
+
 func TestRelogioAdiantado(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()

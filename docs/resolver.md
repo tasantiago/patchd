@@ -139,6 +139,22 @@ nada.
 
 Lê só as regras, o nome do aparelho e onde ele está: nenhum arquivo dele é aberto. Não muda o que a TI decidiu.
 
+## Sem falar com o servidor
+
+Quem está sem internet, no Wi-Fi do hotel ou com a VPN fora é quem mais precisa desta aba, e é justo quando o servidor não
+responde. A conferência é toda do computador, então **a Central funciona assim mesmo**: abre direto em Resolver um problema, com
+um aviso no alto. As outras abas voltam quando ele responder.
+
+- Do servidor, ela só precisa lembrar se a TI oferece a aba, o nome da Central, o sistema de chamados e o nome dos sistemas. Fica
+  num arquivo pequeno na pasta da própria pessoa (`central.json`, no cache do usuário), renovado sempre que a loja chega.
+- O estado dos sistemas não é guardado: sem o servidor, não se sabe, e a página não diz.
+- O botão **Resolver agora** não aparece: quem manda a correção é o servidor.
+- O chamado sai escrito do mesmo jeito. Se o ITSM não abrir, a página manda ligar para a TI e contar o que ela diz.
+- Com o servidor mudo (aceita a conexão e não responde), a página espera até 8 segundos, e não pergunta de novo por 45. **Atualizar**
+  pergunta na hora.
+
+Precisa que a Central tenha falado com o servidor pelo menos uma vez nesta conta. Se a TI desligou a aba, ela também não aparece aqui.
+
 ## O chamado já escrito
 
 Com o [ITSM configurado](itsm.md), o botão abre o sistema de vocês, e o texto está pronto para colar:
@@ -174,6 +190,8 @@ desta versão em diante.
   rede e a conta são lidas pelo agente daquele computador. O resultado fica na memória, por 2 horas.
 - **O endereço digitado** é usado sem o que vem depois do `?`, que pode ter um dado da pessoa, e sem usuário e senha. A
   Central faz o que o navegador faria: uma visita à página, sem conta, sem cookie e pelo proxy configurado.
+- **O que fica guardado no computador** é só o que está em [Sem falar com o servidor](#sem-falar-com-o-servidor): nada da pessoa,
+  dos pedidos dela nem dos avisos da TI.
 - **O resumo só sai do computador se a pessoa abrir o chamado.** Com `{resumo}`, ele vai no endereço do ITSM de vocês, e
   fica no registro de acesso dele. O servidor do patchd não o recebe.
 - O problema, a correção e a letra vêm de listas fechadas; o formulário só vale vindo da própria página.
