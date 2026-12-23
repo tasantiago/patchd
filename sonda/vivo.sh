@@ -4,11 +4,10 @@ D=/private/tmp/vivo; U=http://127.0.0.1:18080; M=github.com/tasantiago/patchd; m
 V=${V:-}
 passo() { echo; echo "### $* [$(date +%H:%M:%S)]"; }
 passo "PostgreSQL"
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
-PG=
-for v in 18 17 16 15 14; do p=$(brew --prefix postgresql@$v 2>/dev/null); [ -x "$p/bin/initdb" ] && { PG=$p; break; }; done
-[ -n "$PG" ] || { brew install -q postgresql@16 2>&1 | tail -2; PG=$(brew --prefix postgresql@16); }
-echo "PG=$PG"
+PG="$D/pgsql"
+for v in 17.6-1 17.5-1 17.4-1 17.2-1 16.6-1 16.4-1 16.2-1; do
+  curl -fsSL -m 240 -o "$D/pg.zip" "https://get.enterprisedb.com/postgresql/postgresql-$v-osx-binaries.zip" && unzip -q -o "$D/pg.zip" 'pgsql/bin/*' 'pgsql/lib/*' 'pgsql/share/*' -d "$D" && { echo "versao=$v"; break; }
+done; rm -f "$D/pg.zip"; "$PG/bin/postgres" --version || exit 1
 "$PG/bin/initdb" -D "$D/pg" -U postgres -A trust > "$D/initdb.log" 2>&1 || tail -3 "$D/initdb.log"
 "$PG/bin/pg_ctl" -D "$D/pg" -o "-p 5439 -c listen_addresses=127.0.0.1 -k /private/tmp" -l "$D/pg.log" -w start > /dev/null || tail -5 "$D/pg.log"
 "$PG/bin/createdb" -h 127.0.0.1 -p 5439 -U postgres patchd
@@ -25,7 +24,7 @@ SENHA=$(head -c 18 /dev/urandom | base64 | tr -d '/+='); echo "$SENHA" | "$D/srv
 "$D/srv" token create -note vivo > "$D/tok.txt" 2>&1; grep -oE '[A-Za-z0-9_-]{30,}' "$D/tok.txt" | head -1 > "$D/tok"; chmod 600 "$D/tok"
 curl -s -c "$D/jar" -o /dev/null -w 'entrar: %{http_code}\n' --data-urlencode usuario=adm --data-urlencode "senha=$SENHA" $U/painel/entrar
 passo "instalar o agente como serviço"
-sudo -n "$D/ag" install -server $U -enroll-token-file "$D/tok" -checkin-interval 1m 2>&1 | tail -5
+mkdir -p "$D"; sudo -n "$D/ag" install -server $U -enroll-token-file "$D/tok" -checkin-interval 1m 2>&1 | tail -5
 MAQ=; for i in $(seq 90); do MAQ=$(Q "SELECT id FROM machines WHERE current_scan_id IS NOT NULL LIMIT 1"); [ -n "$MAQ" ] && break; sleep 2; done
 echo "maquina=$MAQ"; sudo -n launchctl print system/com.patchd.agent 2>/dev/null | grep -E 'state|pid|last exit' | head -4
 LOG="/Library/Application Support/patchd/logs/agent.log"
@@ -47,11 +46,17 @@ sudo -n sysadminctl -addUser pessoa -password 'Zk4w-9rTq-mmPL-22xy' 2>&1 | sed '
 pede dar admin-tempo -d conta=pessoa -d minutos=15 --data-urlencode 'motivo=instalar o driver do scanner'
 dseditgroup -o checkmember -m pessoa admin
 pede tirar admin-tempo/1/tirar -d x=1; dseditgroup -o checkmember -m pessoa admin
-passo "conta de suporte"
-pede criar admin-local/trocar -d x=1; id suporte
+passo "conta de suporte que já existe, com a senha de hoje"
+HOJE='Suporte é "2026" $x'
+printf '%s\n%s\n' "$HOJE" "$V" > /dev/null
+sudo -n sysadminctl -addUser suporte -password "$HOJE" -admin -adminUser runner -adminPassword "$V" 2>&1 | sed 's/.*] //' | tail -1; sysadminctl -secureTokenStatus suporte 2>&1 | sed 's/.*] //'
+pede "assumir sem a senha de hoje" admin-local/trocar -d x=1
+C=$U/painel/macs/conta-de-suporte
+echo "guardar: $(curl -s -b "$D/jar" -o /dev/null -w '%{http_code} %{redirect_url}' --data-urlencode "senha=$HOJE" --data-urlencode "confirmacao=$HOJE" --data-urlencode 'motivo=a mesma em todos' "$C/guardar")"
+a=$(Q "SELECT coalesce(max(id),0) FROM jobs"); echo "assumir: $(curl -s -b "$D/jar" -o /dev/null -w '%{http_code} %{redirect_url}' -d x=1 "$C/assumir")"; espera "$a"
+echo "continua com o token: $(sysadminctl -secureTokenStatus suporte 2>&1 | sed 's/.*] //')"; dscl . -authonly suporte "$HOJE" 2>&1 | head -1
 revela() { curl -s -b "$D/jar" --data-urlencode 'motivo=chamado 1234 do teste' "$P/$1" | sed -n 's/.*<pre class="comando">\([^<]*\)<.*/\1/p' | head -1; }
 N=$(Q "SELECT id FROM local_admin_passwords WHERE state='ativa'"); X=$(revela "admin-local/$N/revelar"); [ -n "$X" ] && echo "::add-mask::$X"; dscl . -authonly suporte "$X" && echo "a senha revelada vale"
-printf '%s\n%s\n' "$V" "$X" | sudo -n sysadminctl -secureTokenOn suporte -password - -adminUser runner -adminPassword - 2>&1 | sed 's/.*] //' | tail -1
 pede "trocar, com o token" admin-local/trocar -d x=1; sysadminctl -secureTokenStatus suporte 2>&1 | sed 's/.*] //'
 passo "FileVault"
 for i in $(seq 60); do estado | grep -q '"suporte"' && break; sleep 2; done; estado
