@@ -40,7 +40,7 @@ func (c *Client) Cask(ctx context.Context, token string) (Cask, error) {
 	}
 	var v struct {
 		Token      string           `json:"token"`
-		Name       []string         `json:"name"`
+		Names      []string         `json:"name"`
 		Version    string           `json:"version"`
 		Artifacts  []map[string]any `json:"artifacts"`
 		Deprecated bool             `json:"deprecated"`
@@ -55,8 +55,8 @@ func (c *Client) Cask(ctx context.Context, token string) (Cask, error) {
 		return Cask{}, err
 	}
 	out := Cask{Token: cmp.Or(v.Token, token), Version: v.Version, Retired: v.Deprecated || v.Disabled}
-	if len(v.Name) > 0 {
-		out.Name = v.Name[0]
+	if len(v.Names) > 0 {
+		out.Name = v.Names[0]
 	}
 	for _, a := range v.Artifacts {
 		list, _ := a["app"].([]any)
