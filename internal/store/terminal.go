@@ -108,7 +108,7 @@ func (p *Postgres) TerminalCommands(ctx context.Context, f TerminalFilter) ([]Te
 		FROM terminal_commands c
 		JOIN terminal_sessions s ON s.id = c.session_id
 		LEFT JOIN jobs j ON j.id = c.job_id
-		WHERE ($1 = '' OR c.machine_id = $1) AND ($2 = '' OR c.username = $2) AND ($5 = 0 OR c.job_id = $5)
+		WHERE ($1 = '' OR c.machine_id = $1) AND ($2 = '' OR c.username = $2) AND ($5::bigint = 0 OR c.job_id = $5)
 		ORDER BY c.id DESC LIMIT $3 OFFSET $4`, f.MachineID, f.Username, max(f.Limit, 1), max(f.Offset, 0), f.JobID)
 	if err != nil {
 		return nil, err

@@ -20,11 +20,11 @@ func TestComandosDeUsuario(t *testing.T) {
 		return code, out.String(), errOut.String()
 	}
 
-	if code, _, e := roda("senha-do-administrador\n", "create", "-name", "Thyago", "-role", "admin"); code != exitOK || !strings.Contains(e, "thyago criado") {
+	if code, _, e := roda("cavalo-bateria-grampo\n", "create", "-name", "Thyago", "-role", "admin"); code != exitOK || !strings.Contains(e, "thyago criado") {
 		t.Fatalf("create: %d %s", code, e)
 	}
 	u, found, _ := st.PanelUser(ctx, "thyago")
-	if !found || u.Role != panel.RoleAdmin || !panel.CheckPassword(u.PasswordHash, "senha-do-administrador") {
+	if !found || u.Role != panel.RoleAdmin || !panel.CheckPassword(u.PasswordHash, "cavalo-bateria-grampo") {
 		t.Fatalf("usuário gravado: %+v", u)
 	}
 	// Recusas: perfil, nome, senha curta, sem senha, nome repetido.
@@ -34,11 +34,12 @@ func TestComandosDeUsuario(t *testing.T) {
 		code    int
 		msg     string
 	}{
-		{"senha-do-administrador\n", []string{"create", "-name", "x2", "-role", "root"}, exitConfig, "-role"},
-		{"senha-do-administrador\n", []string{"create", "-name", "dominio\\x", "-role", "leitura"}, exitConfig, "-name"},
+		{"cavalo-bateria-grampo\n", []string{"create", "-name", "x2", "-role", "root"}, exitConfig, "-role"},
+		{"cavalo-bateria-grampo\n", []string{"create", "-name", "dominio\\x", "-role", "leitura"}, exitConfig, "-name"},
 		{"curta\n", []string{"create", "-name", "x2", "-role", "leitura"}, exitConfig, "12 caracteres"},
+		{"Password@2026\n", []string{"create", "-name", "x2", "-role", "leitura"}, exitConfig, "palavras comuns"},
 		{"", []string{"create", "-name", "x2", "-role", "leitura"}, exitConfig, "nenhuma senha"},
-		{"outra-senha-longa\n", []string{"create", "-name", "thyago", "-role", "leitura"}, exitRuntime, "já existe"},
+		{"telhado-gato-laranja\n", []string{"create", "-name", "thyago", "-role", "leitura"}, exitRuntime, "já existe"},
 		{"", []string{"remove"}, exitConfig, "desconhecido"},
 	} {
 		if code, _, e := roda(c.entrada, c.args...); code != c.code || !strings.Contains(e, c.msg) {
@@ -47,10 +48,10 @@ func TestComandosDeUsuario(t *testing.T) {
 	}
 
 	// \r\n (senha colada de um arquivo do Windows) é tirado; espaço nas pontas, recusado.
-	if code, _, e := roda("senha-de-leitura-ok\r\n", "create", "-name", "consulta", "-role", "leitura"); code != exitOK {
+	if code, _, e := roda("janela-violeta-trem\r\n", "create", "-name", "consulta", "-role", "leitura"); code != exitOK {
 		t.Fatalf("create com CRLF: %s", e)
 	}
-	if u, _, _ := st.PanelUser(ctx, "consulta"); !panel.CheckPassword(u.PasswordHash, "senha-de-leitura-ok") {
+	if u, _, _ := st.PanelUser(ctx, "consulta"); !panel.CheckPassword(u.PasswordHash, "janela-violeta-trem") {
 		t.Error("o \\r não faz parte da senha")
 	}
 
@@ -59,13 +60,13 @@ func TestComandosDeUsuario(t *testing.T) {
 		t.Errorf("list: %d\n%s", code, out)
 	}
 
-	if code, _, e := roda("senha-nova-do-admin\n", "password", "-name", "thyago"); code != exitOK || !strings.Contains(e, "encerradas") {
+	if code, _, e := roda("lagoa-parafuso-vento\n", "password", "-name", "thyago"); code != exitOK || !strings.Contains(e, "encerradas") {
 		t.Errorf("password: %d %s", code, e)
 	}
-	if u, _, _ := st.PanelUser(ctx, "thyago"); !panel.CheckPassword(u.PasswordHash, "senha-nova-do-admin") {
+	if u, _, _ := st.PanelUser(ctx, "thyago"); !panel.CheckPassword(u.PasswordHash, "lagoa-parafuso-vento") {
 		t.Error("senha não trocada")
 	}
-	if code, _, _ := roda("senha-nova-do-admin\n", "password", "-name", "ninguem"); code != exitRuntime {
+	if code, _, _ := roda("lagoa-parafuso-vento\n", "password", "-name", "ninguem"); code != exitRuntime {
 		t.Error("password de usuário inexistente")
 	}
 
@@ -83,7 +84,7 @@ func TestSenhaNaoVemDoTerminal(t *testing.T) {
 		t.Skip("sem terminal neste ambiente")
 	}
 	defer tty.Close()
-	if _, err := readPassword(tty); err == nil || !strings.Contains(err.Error(), "não do terminal") {
+	if _, err := readPassword("ana", tty); err == nil || !strings.Contains(err.Error(), "não do terminal") {
 		t.Errorf("terminal: %v", err)
 	}
 }

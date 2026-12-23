@@ -125,12 +125,18 @@ func parseUserFlags(cmd string, args []string, withRole bool, stderr io.Writer) 
 }
 
 // readPassword lê a senha da primeira linha da entrada padrão e confere a política.
-func readPassword(stdin io.Reader) (string, error) {
+func readPassword(user string, stdin io.Reader) (string, error) {
 	pw, err := readSecret(stdin)
 	if err != nil {
 		return "", err
 	}
-	return pw, panel.CheckPasswordPolicy(pw)
+	if err := panel.CheckPasswordPolicy(pw); err != nil {
+		return "", err
+	}
+	if why := panel.WeakPassword(user, pw); why != "" {
+		return "", errors.New(why + ": escolha uma frase de algumas palavras sem ligação entre si, ou uma sorteada")
+	}
+	return pw, nil
 }
 
 // readSecret lê a primeira linha da entrada padrão, sem o fim de linha. Recusa o
@@ -157,7 +163,7 @@ func userCreate(ctx context.Context, st userStore, args []string, stdin io.Reade
 	if !ok {
 		return exitConfig
 	}
-	pw, err := readPassword(stdin)
+	pw, err := readPassword(name, stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitConfig
@@ -200,7 +206,7 @@ func userPassword(ctx context.Context, st userStore, args []string, stdin io.Rea
 	if !ok {
 		return exitConfig
 	}
-	pw, err := readPassword(stdin)
+	pw, err := readPassword(name, stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitConfig

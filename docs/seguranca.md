@@ -5,6 +5,9 @@ máquinas do parque. Este documento diz o que proteger, de quem, por onde cada u
 que já segura cada caminho e o que falta. É o mapa do bloco de segurança (S1 a S9): cada
 lacuna tem um dono no plano do fim do documento.
 
+Os testes de ataque pela OWASP, com cada falha achada e a correção (W1 em diante), ficam em
+[seguranca-owasp.md](seguranca-owasp.md).
+
 Revisar este documento a cada aula que acrescente uma rota, um tipo de job, um segredo ou uma
 fronteira nova. A matriz de rotas (docs/rotas.md) é gerada pelo teste e não precisa de revisão
 à mão.
@@ -135,6 +138,41 @@ quem resolve.
 | T | Release adulterada | Chave de release fora do servidor; manifesto assinado conferido pelo agente; o agente só aceita versão mais nova (5.4, 15.x); a chave gira sem parar o parque (20.7) | — |
 | D | Chave de release perdida | **Chave seguinte** embutida nos agentes, com a privada só offline (20.7) | — |
 | T | **Agente feito no servidor** (23.2) | O `deploy/agente.sh` compila num container descartável a partir de um clone do commit; a chave de release chega só na hora, em `/dev/shm` (memória), entra no container pela entrada padrão para um tmpfs e é apagada no fim; o script recusa a chave dentro do repositório e avisa se ela estiver gravada em disco | Durante a assinatura, quem já controlasse o servidor leria a chave: assine com o servidor íntegro e gire a chave (20.7) se houver suspeita |
+
+### 4.7 Telegram ↔ servidor (docs/telegram.md)
+
+| | Ameaça | Controle | Lacuna |
+|---|---|---|---|
+| S | Alguém com o celular do plantonista desbloqueado | Toda ação que muda algo pede o código do autenticador, de uso único; cinco erros travam o vínculo por 15 minutos | O que só consulta não pede o código |
+| S | Quem saiu da equipe continua no robô | Conta local: conferida a cada pedido, e o vínculo sai com ela; AD e RHBK: o perfil do último login, com fim em 90 dias | Ao tirar alguém do grupo, desvincule também (Configuração › Telegram) |
+| T | Nome de máquina ou de programa com HTML na mensagem | `telegram.Fmt` escapa tudo | — |
+| I | Token do robô vazado | Só em arquivo, nunca no log nem na tela; o robô só atende conversa privada de quem está vinculado | Quem tem o token lê o que for mandado ao robô: troque-o no BotFather |
+| D | Mensagem que derruba o robô a cada leitura | Cada mensagem é tratada à parte ([seguranca-owasp.md](seguranca-owasp.md), W12) | — |
+
+### 4.8 Relé na internet ↔ servidor (docs/rele.md)
+
+| | Ameaça | Controle | Lacuna |
+|---|---|---|---|
+| S | Relé tomado se passa pelo servidor | Só repassa bytes: o TLS é entre o agente e o servidor, com a CA interna | — |
+| E | O painel exposto pela porta do relé | Porta própria, que só atende as rotas do agente; `..`, `%2f` e pedido de proxy testados | — |
+| S | Token de registro usado de fora da rede | Só o token "pelo relé", de uso único, vale ali; 30 registros simultâneos com o mesmo token deixam passar um | — |
+
+### 4.9 Ações fortes na máquina: terminal, Tela remota, isolamento, senha do administrador
+
+| | Ameaça | Controle | Lacuna |
+|---|---|---|---|
+| E | Sessão de administrador roubada abre o terminal do parque | Desligado de fábrica; motivo, registro de cada comando gravado antes, aviso por e-mail; segundo fator no login (W3: trocar o autenticador encerra as outras sessões) | O registro detecta, não impede |
+| I | Ver a tela de alguém sem a pessoa saber | Quem está na máquina aceita; aviso na tela o tempo todo; modo ver recusado em três camadas; só o dono da sessão vê o vídeo | — |
+| D | Isolar a rede de tudo ao mesmo tempo | Um computador por vez, com prazo e volta sozinho; servidor, relé e controlador de domínio recusam; o job não diz o que fica liberado | — |
+| I | Senha do administrador local lida no banco ou no caminho | Fechada para a chave da máquina (HPKE) e para a de guarda; revelar pede motivo e gera aviso | Quem toma o processo do servidor lê, como a da BIOS (D1) |
+| I | Resposta das Perguntas ao parque (registro, contas, arquivos) | Só do administrador, em todas as telas (W6) | — |
+
+### 4.10 O agente (SYSTEM ou root) ↔ o que está em volta dele
+
+| | Ameaça | Controle | Lacuna |
+|---|---|---|---|
+| E | Desinstalador registrado que qualquer usuário troca | O agente confere as permissões do arquivo e das pastas antes de rodar (W8) | Um programa em pasta aberta não sai pelo patchd até a permissão ser corrigida |
+| D | Pedido malicioso no canal local, ou aparelho malicioso na rede | Um pânico não para o serviço (W13) | — |
 
 ## 5. Achados desta revisão
 

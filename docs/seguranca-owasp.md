@@ -26,6 +26,8 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W14 | Média | **Dava para encher o banco sem senha nenhuma.** Cada tentativa de login já bloqueada, e cada volta falsa do RHBK, gravava uma linha na auditoria, guardada por 400 dias | A06, A09 · API4:2023 · CWE-770, CWE-779 | 40 linhas por endereço a cada 15 minutos; a última diz que o resto está no log. `TestRecusasNaoEnchemAAuditoria` |
 | W15 | Média | **Ninguém era avisado de um ataque de adivinhação** contra o painel: só quem abrisse a auditoria veria | A09 · CWE-778 · ASVS 16.3 | 20 senhas erradas do mesmo endereço em 15 minutos viram `login.ataque`, um por ataque, que entra no aviso `seguranca` do e-mail e do Telegram (**esse aviso vem desligado**: marque em Parâmetros › Notificações e Telegram) |
 | W16 | Média | **Um quadro da Tela remota podia gastar mais de 1 GB de memória do servidor.** O limite era só em bytes, e uma imagem de uma cor só de 16.384 × 16.384 cabe em 1 MB | A06 · CWE-409, CWE-789 | Limite também em pontos (`MaxScreenPixels`), no teste da Tela remota |
+| W17 | Baixa | **A senha da conta local do painel só era conferida pelo tamanho:** `password1234` e `Admin@123456` passavam, na conta que entra quando o AD está fora | A07 · CWE-521 · ASVS 6.2.4 | Recusa senha feita só de palavras das listas vazadas, do nome da conta, de sequência ou de repetição. As que o painel gera nunca caem na regra (2 mil sorteios). `TestSenhaFacil` |
+| W18 | Baixa | **Um número grande demais no endereço da página dava erro 500** (o campo é de 32 bits no banco): três telas de máquinas desaparecidas e do inventário, e os filtros da auditoria. Não expunha dado, só enchia o log de erro | A10 · CWE-190, CWE-755 | A consulta compara em 64 bits: o número que não existe dá "não encontrado". Achado pelo ZAP. `TestRotasComNumerosExtremos`, `TestParametroOpcionalComTipo` |
 
 ## O que foi atacado e segurou
 
@@ -44,6 +46,24 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | Job e atualização forjados (A08, CWE-347) | Assinatura Ed25519 conferida antes de interpretar; máquina, prazo, ordem e tipo; versão igual ou mais velha recusada; o manifesto tem de ser o da versão pedida |
 | ZIP malicioso (CWE-22, CWE-409) | Caminho, link, quantidade, tamanho e taxa de compressão conferidos no servidor e de novo no agente |
 | Criptografia (A04) | Nenhum sorteio de segurança com `math/rand`; segredos comparados em tempo constante ou pelo hash; senha com PBKDF2 de 600 mil iterações; TLS sempre conferido, menos a leitura de cumprimento de vizinhos, que não manda nada |
+
+## Varredura com o servidor de pé
+
+O servidor de verdade, com TLS e PostgreSQL, e um parque inventado com nomes de máquina, programa, usuário e etiqueta cheios de
+HTML, fórmulas e caracteres que invertem o texto.
+
+| Varredura | Tamanho | Resultado |
+|---|---|---|
+| Todas as páginas, com os três perfis, à procura de texto sem escape | 4.180 páginas | nada |
+| Parâmetros de endereço (XSS, SQL, redirecionamento, cabeçalho, demora) | perto de 980 | nada |
+| Formulários: corpo inteiro e um campo de cada vez | 1.469 e 4.752 envios, e 462 páginas seguintes | nenhum erro 500, nenhum texto executável |
+| OWASP ZAP 2.17.1, ataque ativo com sessão de administrador | 696 endereços, perto de 80 mil pedidos | W18 |
+| Token de cadastro disputado ao mesmo tempo (30 pedidos) | uso único e três usos | 1 e 3 aceitos |
+| Fuzz de tudo o que lê dado de fora | 48 alvos, 12 segundos cada | nada |
+
+**Alarmes falsos do ZAP**, conferidos um a um: *Path Traversal* no campo `maquina` do cancelamento (só aceita o formato do ID da
+máquina, e não abre arquivo); *Absence of Anti-CSRF Tokens* (o controle é pela origem do pedido, `CrossOriginProtection`
+em todo POST, e pelo cookie `SameSite=Strict`, não por token); *Private IP Disclosure* (os endereços das máquinas são o assunto do painel).
 
 **Limite conhecido:** quem está na máquina é dito pelo agente dela. Uma máquina tomada pode dizer que é outra pessoa do
 domínio e ler os pedidos de ajuda dessa pessoa. A fila de pedidos vem desligada.

@@ -99,7 +99,7 @@ func (p *Postgres) AuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent
 		WHERE ($1 = '' OR username = $1)
 		  AND ($2 = '' OR (CASE WHEN $3 THEN action LIKE $2 ELSE action = $2 END))
 		  AND ($4::timestamptz IS NULL OR at >= $4)
-		  AND ($5 = 0 OR id < $5)
+		  AND ($5::bigint = 0 OR id < $5)
 		  AND (cardinality($7::text[]) = 0 OR action = ANY($7))
 		ORDER BY id DESC
 		LIMIT $6`, f.Username, action, prefix, since, f.BeforeID, f.limit(), append([]string{}, f.Actions...))

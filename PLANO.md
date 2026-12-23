@@ -412,4 +412,6 @@ O modelo de ameaças (docs/seguranca.md) é de antes do terminal, da Tela remota
 | O4 | Configuração e cadeia de suprimentos (A02, A03): CI, imagens, contêiner, TLS | **feito** (3 corrigidas; TLS e portas seguraram no servidor de pé) |
 | O5 | Criptografia e integridade (A04, A08): chaves, comparações, arquivos compactados, atualização | **feito** (1 corrigida; assinaturas, chaves e pacotes seguraram) |
 | O6 | Registro e exceções (A09, A10, A06): auditoria, falha aberta, consumo de recurso | **feito** (4 corrigidas) |
-| O7 | Varredura dinâmica com servidor e agente de verdade; modelo de ameaças atualizado; relatório | a fazer |
+| O7 | Varredura dinâmica com servidor e agente de verdade; modelo de ameaças atualizado | **feito** (2 corrigidas: senha fácil da conta local e erro 500 com número grande; ZAP e varredura própria sem outro achado) |
+| O8 | Caça a bugs e testes que faltam, conferindo com o ASVS 5.0, o CIS e o MITRE ATT&CK | a fazer |
+| O9 | `RELATORIO-2026-12-23.md` | a fazer |

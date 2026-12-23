@@ -154,7 +154,7 @@ func (p *Postgres) SoftwareFindings(ctx context.Context, f SoftwareFindingFilter
 		FROM software_findings f JOIN machines m ON m.id = f.machine_id
 		LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id
 		LEFT JOIN software_exceptions x ON x.rule_id = f.rule_id AND x.machine_id = f.machine_id
-		WHERE m.retired_at IS NULL AND ($1 = '' OR f.machine_id = $1) AND ($2 = 0 OR f.rule_id = $2) AND ($3::timestamptz IS NULL OR f.first_seen >= $3 AND NOT f.at_rule)
+		WHERE m.retired_at IS NULL AND ($1 = '' OR f.machine_id = $1) AND ($2::bigint = 0 OR f.rule_id = $2) AND ($3::timestamptz IS NULL OR f.first_seen >= $3 AND NOT f.at_rule)
 		ORDER BY f.first_seen DESC, f.id DESC`, f.MachineID, f.RuleID, nullTime(f.Since))
 	if err != nil {
 		return nil, err
