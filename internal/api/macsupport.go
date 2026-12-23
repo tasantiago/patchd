@@ -233,5 +233,5 @@ func init() {
 {{else if .Set}}<p>Todos os Macs já têm a própria senha: a de hoje não serve para mais nada. Apague-a.</p>
 {{else}}<p class="muted">Todos os Macs com o agente têm a própria senha, guardada e trocada.</p>{{end}}
 {{if .Set}}<p class="muted">Senha de hoje guardada em {{.SetAt}} por {{.SetBy}}.{{if .OtherKey}} <b>Foi fechada com uma chave de guarda que o servidor não tem: guarde de novo.</b>{{end}}</p>
-<form class="acao" method="post" action="/painel/macs/conta-de-suporte/apagar"><input name="motivo" required minlength="{{.Min}}" maxlength="{{.Max}}" placeholder="Motivo" aria-label="motivo para apagar a senha de hoje"><button class="sec" type="submit">Apagar a senha de hoje</button></form>{{end}}{{end}}</div>{{end}}{{end}}`))
+<form class="acao" method="post" action="/painel/macs/conta-de-suporte/apagar"><input name="motivo" required minlength="{{.Min}}" maxlength="{{.Max}}" placeholder="Motivo" aria-label="motivo para apagar a senha de hoje"><button class="perigo" type="submit">Apagar a senha de hoje</button></form>{{end}}{{end}}</div>{{end}}{{end}}`))
 }
