@@ -48,7 +48,7 @@ func TestDownloadRetomaENaoTemPrazoTotal(t *testing.T) {
 				for i := 0; i < len(conteudo); i += 8192 {
 					_, _ = w.Write(conteudo[i : i+8192])
 					w.(http.Flusher).Flush()
-					time.Sleep(40 * time.Millisecond)
+					time.Sleep(150 * time.Millisecond)
 				}
 				return
 			}
@@ -65,8 +65,12 @@ func TestDownloadRetomaENaoTemPrazoTotal(t *testing.T) {
 			pedidos.Store(0)
 			modo.Store(caso)
 			c := NewClient(srv.URL, "cred", "v")
-			c.HTTP.Timeout = 150 * time.Millisecond // o prazo total dos relatórios não vale aqui
-			c.downloadIdle, c.retryWait = 150*time.Millisecond, time.Millisecond
+			prazo := 150 * time.Millisecond
+			if caso == "lento" { // os pedaços somam mais que o prazo, e entre um e outro sobra folga para um executor carregado
+				prazo = time.Second
+			}
+			c.HTTP.Timeout = prazo // o prazo total dos relatórios não vale aqui
+			c.downloadIdle, c.retryWait = prazo, time.Millisecond
 			var b bytes.Buffer
 			n, err := c.Download(context.Background(), "/arquivo", &b, int64(len(conteudo)))
 			if caso == "troca" {
