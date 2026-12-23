@@ -6,11 +6,12 @@ import (
 	"os"
 )
 
-// Software junta três fontes: os aplicativos do system_profiler, os aplicativos do
-// cryptex (Safari, que o system_profiler não lista) e os recibos do pkgutil.
+// Software junta três fontes: os aplicativos do system_profiler, conferidos com o disco
+// (reconcileApps), os do cryptex (Safari, que o system_profiler não lista) e os recibos do pkgutil.
 // Nenhuma basta sozinha, e cada uma pode falhar sem derrubar as outras.
 func (c *darwinCollector) Software(ctx context.Context) ([]Software, error) {
 	apps, errApps := collectDarwinApps(ctx, c.run)
+	apps = reconcileApps(ctx, c.run, "/", apps)
 	cryptex, errCryptex := collectCryptexApps(ctx, c.run, listDirNames)
 	receipts, errReceipts := collectDarwinReceipts(ctx, c.run)
 
