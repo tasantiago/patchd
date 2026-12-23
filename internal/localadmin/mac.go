@@ -2,6 +2,7 @@ package localadmin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -27,6 +28,7 @@ const (
 	dsclPath      = "/usr/bin/dscl"
 	dsGroupPath   = "/usr/sbin/dseditgroup"
 	sysadminPath  = "/usr/sbin/sysadminctl"
+	osascriptPath = "/usr/bin/osascript"
 	firstMacUID   = 501
 	macSupportGCN = "Suporte de TI"
 )
@@ -52,6 +54,46 @@ func (m macSupport) works(ctx context.Context, account, pw string) error {
 	return m.dscl(ctx, "authonly "+account+" "+pw)
 }
 
+// odScript confere ou troca a senha pelo OpenDirectory, que é o que o dscl usa por dentro. Serve para a senha que uma pessoa
+// escolheu: espaço, aspas e acento não cabem na linha do dscl. O script inteiro vai pela entrada, com os valores em JSON.
+const odScript = `ObjC.import('OpenDirectory');
+const e = Ref(), node = $.ODNode.nodeWithSessionTypeError($.ODSession.defaultSession, $.kODNodeTypeLocalNodes, e);
+const rec = node.recordWithRecordTypeNameAttributesError($.kODRecordTypeUsers, P.account, null, e);
+let out = 'sem a conta';
+if (!rec.isNil()) {
+	const ok = P.pw ? rec.changePasswordToPasswordError(P.old, P.pw, e) : rec.verifyPasswordError(P.old, e);
+	out = ok ? 'feito' : e[0].isNil() ? 'recusado' : ObjC.unwrap(e[0].localizedDescription);
+}
+out;
+`
+
+func (m macSupport) od(ctx context.Context, account, old, pw string) error {
+	values, err := json.Marshal(map[string]string{"account": account, "old": old, "pw": pw})
+	if err != nil {
+		return err
+	}
+	out, err := m.exec(ctx, "const P = "+string(values)+";\n"+odScript, osascriptPath, "-l", "JavaScript", "-")
+	if out = strings.TrimSpace(out); err == nil && out != "feito" {
+		err = errors.New("o macOS recusou: " + out)
+	}
+	return err
+}
+
+// opens: a senha de antes vale agora.
+func (m macSupport) opens(ctx context.Context, account, old string) bool {
+	if adminpw.Check(old) == nil {
+		return m.works(ctx, account, old) == nil
+	}
+	return m.od(ctx, account, old, "") == nil
+}
+
+func (m macSupport) change(ctx context.Context, account, old, pw string) error {
+	if adminpw.Check(old) == nil {
+		return m.dscl(ctx, "passwd /Users/"+account+" "+old+" "+pw)
+	}
+	return m.od(ctx, account, old, pw)
+}
+
 func (m macSupport) uid(ctx context.Context, account string) (int, bool) {
 	out, err := m.exec(ctx, "", macIDPath, "-u", account)
 	n, perr := strconv.Atoi(strings.TrimSpace(out))
@@ -69,8 +111,8 @@ func (m macSupport) hasToken(ctx context.Context, account string) (bool, error) 
 
 // set põe a senha na conta; sem a conta, cria. old: as que podem estar valendo.
 func (m macSupport) set(ctx context.Context, account, pw string, old []string) (string, error) {
-	// As senhas vão numa linha do dscl: só entram as do sorteio, sem espaço nem aspas.
-	if !protocol.ValidMacSupport(account) || slices.ContainsFunc(append([]string{pw}, old...), func(s string) bool { return adminpw.Check(s) != nil }) {
+	// A nova vai numa linha do dscl: só entra a do sorteio, sem espaço nem aspas. A de antes pode ser a que uma pessoa escolheu.
+	if !protocol.ValidMacSupport(account) || adminpw.Check(pw) != nil || slices.ContainsFunc(old, func(s string) bool { return adminpw.CheckOld(s) != nil }) {
 		return "", macRefuse("conta ou senha fora do formato")
 	}
 	n, exists := m.uid(ctx, account)
@@ -91,10 +133,10 @@ func (m macSupport) set(ctx context.Context, account, pw string, old []string) (
 		return "", macRefuse("a conta %s está com a sessão aberta neste Mac", account)
 	}
 	for _, o := range old {
-		if m.works(ctx, account, o) != nil {
+		if !m.opens(ctx, account, o) {
 			continue
 		}
-		if err := m.dscl(ctx, "passwd /Users/"+account+" "+o+" "+pw); err != nil {
+		if err := m.change(ctx, account, o, pw); err != nil {
 			return "", err
 		}
 		return m.confirm(ctx, account, pw, "senha de "+account+" trocada")

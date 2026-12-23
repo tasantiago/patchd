@@ -207,6 +207,9 @@ type Store interface {
 	LocalAdminPasswords(ctx context.Context, machineID string) ([]store.LocalAdminPassword, error)
 	LocalAdminLatest(ctx context.Context) ([]store.LocalAdminPassword, error)
 	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at time.Time) error
+	MacSupportPassword(ctx context.Context, account string) (store.MacSupportPassword, bool, error)
+	SetMacSupportPassword(ctx context.Context, m store.MacSupportPassword) error
+	DeleteMacSupportPassword(ctx context.Context, account string) (bool, error)
 	// As chaves do FileVault dos Macs (docs/filevault.md).
 	AddDiskKey(ctx context.Context, k store.DiskKey) (added bool, err error)
 	DiskKeys(ctx context.Context, machineID string) ([]store.DiskKey, error)
@@ -568,6 +571,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                            // docs/macos.md
 	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                         // idem
 	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
+	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
 	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
