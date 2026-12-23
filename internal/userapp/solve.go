@@ -20,11 +20,13 @@ import (
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
 	"github.com/tasantiago/patchd/internal/solve"
 	"github.com/tasantiago/patchd/internal/sound"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/ui"
 	"github.com/tasantiago/patchd/internal/uptime"
 	"github.com/tasantiago/patchd/internal/vpn"
@@ -48,6 +50,7 @@ const (
 	// maxSolveSearch: cabe a mensagem de erro inteira.
 	maxSolveSearch = 300
 	maxSolveCodes  = 3
+	maxFileWords   = 100
 )
 
 // IcResolver: a chave de boca.
@@ -71,13 +74,16 @@ type SolveTools struct {
 	Settings  func(ctx context.Context, side string) error
 	VPNs      func(ctx context.Context) ([]vpn.VPN, error)
 	ReachVPN  func(ctx context.Context, at vpn.Server) uptime.Result
+	Files     func(ctx context.Context, words string, now time.Time) lostfile.Result
+	ShowFile  func(ctx context.Context, path string) error
+	ShowTrash func(ctx context.Context) error
 }
 
 // solveAsk é o que conferir.
 type solveAsk struct {
 	Symptom string
 	System  string           // o nome do sistema da lista
-	Typed   string           // o endereço que a pessoa escreveu
+	Typed   string           // o endereço que a pessoa escreveu, ou o pedaço do nome do arquivo
 	at      []uptime.Address // o mesmo, já lido
 }
 
@@ -122,6 +128,7 @@ type solvePage struct {
 	Systems     []systemItem
 	Last        string // a última conferência, para voltar a ela
 	AskSite     bool
+	AskFile     bool
 	Choices     []string // os sistemas da lista
 	Typed       string
 	Clear       string
@@ -138,6 +145,7 @@ type solvePage struct {
 	Head         string
 	Rest         []solveCheck
 	Try          []string
+	Files        []solve.FileGroup
 	Desk         *deskPage
 	HelpHref     string
 	When         string
@@ -256,7 +264,7 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 	fresh := s.report != nil && a.now().Sub(s.report.At).Abs() <= solveKeep
 	if fresh && q.Get("ver") == "resultado" {
 		a.solveResult(ctx, p, d, resp, s)
-		if act := q.Get("confirmar"); act != "" && offered(s.report, act) {
+		if act := q.Get("confirmar"); act != "" && s.report.Offers(act) {
 			if verb, exe, _ := strings.Cut(act, ":"); verb == solve.ActKill {
 				p.Confirm = &solveConfirm{Act: act, Name: solve.AppName(exe), Back: base + "&ver=resultado"}
 			}
@@ -281,6 +289,12 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 				p.Choices = append(p.Choices, s.Name)
 			}
 		}
+		return
+	}
+	if q.Get("problema") == solve.File {
+		p.AskFile = true
+		x, _ = solve.ByID(solve.File)
+		p.Label = x.Label
 		return
 	}
 	list := solve.Symptoms
@@ -310,8 +324,8 @@ func (a *App) solvePage(ctx context.Context, d *pageData, resp localapi.Response
 	}
 	for _, s := range list {
 		c := solveCard{ID: s.ID, Label: s.Label, Hint: s.Hint}
-		if s.ID == solve.Site { // precisa dizer qual
-			c.Href = base + "&problema=" + solve.Site
+		if s.ID == solve.Site || s.ID == solve.File { // precisa dizer qual
+			c.Href = base + "&problema=" + s.ID
 		}
 		p.Cards = append(p.Cards, c)
 	}
@@ -325,6 +339,18 @@ var solveTabs = map[string]string{tabPrinters: "Ver as impressoras", tabUpdates:
 func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp localapi.Response, s solveState) {
 	r := s.report
 	p.Done, p.About, p.Fixed, p.Try, p.Head = true, r.About, s.done, r.Try, r.Head
+	for _, g := range r.Files { // só os botões que este computador sabe fazer
+		g.Rows = slices.Clone(g.Rows)
+		for i := range g.Rows {
+			if !a.can(g.Rows[i].Act) {
+				g.Rows[i].Act = ""
+			}
+		}
+		if !a.can(g.Act) {
+			g.Act = ""
+		}
+		p.Files = append(p.Files, g)
+	}
 	p.When = r.At.In(a.loc()).Format("15:04")
 	p.Class = solveMarks[r.State].class
 	fixes, _ := fixesOf(resp.Catalog)
@@ -366,11 +392,6 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 	a.solveDesk(p, d, resp)
 }
 
-// offered: a ação saiu da última conferência. O que não saiu dela não se faz.
-func offered(r *solve.Report, act string) bool {
-	return r != nil && act != "" && slices.ContainsFunc(r.Checks, func(c solve.Check) bool { return c.Act == act })
-}
-
 // actLabel: o que o botão diz; vazio: não há esta ação.
 func actLabel(act string) string {
 	switch verb, what, _ := strings.Cut(act, ":"); verb {
@@ -380,6 +401,10 @@ func actLabel(act string) string {
 		return map[string]string{sound.Out: "Escolher a saída", sound.Mic: "Abrir as configurações", sound.Cam: "Abrir as configurações"}[what]
 	case solve.ActClose, solve.ActKill:
 		return "Fechar " + solve.AppName(what)
+	case solve.ActShow:
+		return "Abrir a pasta"
+	case solve.ActTrash:
+		return "Abrir a Lixeira"
 	}
 	return ""
 }
@@ -395,6 +420,10 @@ func (a *App) can(act string) bool {
 		return a.Solve.Close != nil
 	case solve.ActKill:
 		return a.Solve.Kill != nil
+	case solve.ActShow:
+		return a.Solve.ShowFile != nil
+	case solve.ActTrash:
+		return a.Solve.ShowTrash != nil
 	}
 	return false
 }
@@ -470,6 +499,9 @@ func (a *App) runSolve(ctx context.Context, ask solveAsk, resp localapi.Response
 // gather lê tudo ao mesmo tempo, só o que o problema pede.
 func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) solve.Evidence {
 	e := solve.Evidence{Now: a.now(), Loc: a.loc(), OS: runtime.GOOS}
+	if ask.Symptom == solve.File {
+		e.FileWords = ask.Typed
+	}
 	c := resp.Catalog
 	if c == nil {
 		c = &protocol.SelfServiceCatalog{}
@@ -498,7 +530,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
@@ -530,6 +562,10 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	})
 	also(is(solve.Printer) && a.Solve.Diagnose != nil, func() { a.gatherPrinter(ctx, &e) })
 	also(is(solve.Site) && a.Solve.Check != nil, func() { e.Site = a.probe(ctx, ask, c.Systems) })
+	also(is(solve.File) && a.Solve.Files != nil, func() {
+		r := a.Solve.Files(ctx, ask.Typed, a.now())
+		e.Files = &r
+	})
 	also(is(solve.VPN) && a.Solve.VPNs != nil, func() { a.gatherVPN(ctx, &e, c.Systems) })
 	wg.Wait()
 	if trouble != nil {
@@ -666,7 +702,9 @@ func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 			http.Error(w, "problema inválido", http.StatusBadRequest)
 			return
 		}
-		if ask.Symptom != solve.Site {
+		if ask.Symptom == solve.File {
+			ask.System, ask.Typed = "", clip(strings.Join(strings.Fields(texto.Clean(ask.Typed)), " "), maxFileWords)
+		} else if ask.Symptom != solve.Site {
 			ask.System, ask.Typed = "", ""
 		} else if ask.System != "" {
 			ask.Typed = ""
@@ -720,7 +758,7 @@ func (a *App) solveAction(w http.ResponseWriter, r *http.Request, sub string) {
 		a.mu.Lock()
 		s := a.solving
 		a.mu.Unlock()
-		if act := r.PostForm.Get("acao"); !s.running && offered(s.report, act) && a.can(act) {
+		if act := r.PostForm.Get("acao"); !s.running && s.report.Offers(act) && a.can(act) {
 			a.act(r.Context(), s.ask, act)
 		}
 	case "resolver-religar":
@@ -763,6 +801,18 @@ func (a *App) act(ctx context.Context, ask solveAsk, act string) {
 			a.setFlash(flash{"sucesso", "As configurações abriram numa janela do sistema. Depois de mudar, volte aqui e confira de novo."})
 			return
 		}
+	case solve.ActShow, solve.ActTrash:
+		if verb == solve.ActShow {
+			err = a.Solve.ShowFile(ctx, what)
+		} else {
+			err = a.Solve.ShowTrash(ctx)
+		}
+		if err != nil {
+			a.setFlash(flash{"atencao", "Não deu para abrir daqui. Abra pelo gerenciador de arquivos, no lugar que a lista diz."})
+			return
+		}
+		a.setFlash(flash{"sucesso", "Abriu em outra janela."})
+		return
 	case solve.ActClose:
 		done, err = name+" foi fechado.", a.Solve.Close(ctx, what)
 	case solve.ActKill:
@@ -868,7 +918,8 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{if .Fixed}}<p class="aviso sucesso" role="status">{{.Fixed}} Conferi de novo:</p>{{end}}
 {{if .Confirm}}{{with .Confirm}}<div class="aviso atencao" role="alert"><p><b>Fechar {{.Name}} à força?</b></p><p>O que não foi salvo nele se perde. O resto continua aberto.</p><form method="post" action="resolver-agir"><button type="submit" name="acao" value="{{.Act}}">Fechar mesmo assim</button></form> <a class="btn-ir" href="{{.Back}}">Esperar mais</a></div>{{end}}
 {{else}}<div class="aviso {{.Class}}" role="status"><p><b>{{.Head}}</b></p>{{with .Main}}{{if .Do}}<p>{{.Do}}</p>{{end}}{{template "resolver-botao" .}}{{end}}</div>{{end}}
-{{if .Try}}<h2>Tente, nesta ordem</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{range .Files}}<h2>{{.Title}}</h2>{{if .Hint}}<p class="nota">{{.Hint}}</p>{{end}}<ul class="lista conferido arquivos">{{range .Rows}}<li><div><strong>{{.Name}}</strong><span class="det">{{.Where}}</span></div>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}" aria-label="Abrir a pasta de {{.Name}}">Abrir a pasta</button></form>{{end}}</li>{{end}}</ul>{{if .Act}}<form method="post" action="resolver-agir"><button class="sec" type="submit" name="acao" value="{{.Act}}">Abrir a Lixeira</button></form>{{end}}{{end}}
+{{if .Try}}<h2>{{if .Files}}Não é nenhum destes?{{else}}Tente, nesta ordem{{end}}</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
 {{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
 {{if .ChangesHref}}<p class="nota">Começou há pouco? Veja <a href="{{.ChangesHref}}">o que mudou neste computador</a>.</p>{{end}}
@@ -877,6 +928,8 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{else if .AskSite}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>
 {{if .Choices}}<h2>Qual sistema?</h2><ul class="escolhe">{{range .Choices}}<li><form method="post" action="resolver"><input type="hidden" name="problema" value="site"><button class="sec" type="submit" name="sistema" value="{{.}}">{{.}}</button></form></li>{{end}}</ul>{{end}}
 <form method="post" action="resolver"><input type="hidden" name="problema" value="site"><label for="res-endereco">{{if .Choices}}Outro site{{else}}Qual site{{end}}</label><input id="res-endereco" type="text" name="endereco" value="{{.Typed}}" maxlength="1200" required autocomplete="off" spellcheck="false" placeholder="Ex.: intranet.exemplo.local"><p class="nota">Copie da barra do navegador. O que vem depois do “?” não é usado.</p><button type="submit">Conferir</button></form></section>
+{{else if .AskFile}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>
+<form method="post" action="resolver"><input type="hidden" name="problema" value="arquivo"><label for="res-nome">Um pedaço do nome, se você lembra</label><input id="res-nome" type="text" name="endereco" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Ex.: relatório"><p class="nota">Em branco, aparece o que você abriu, apagou ou deixou sem salvar há pouco. Só nomes, lugares e datas são lidos: nenhum arquivo é aberto, e nada sai deste computador.</p><button type="submit">Procurar</button></form></section>
 {{else}}<section><h1>O que não está funcionando?</h1><p class="nota">O computador confere sozinho o que costuma explicar, e diz o que fazer. Apareceu uma mensagem de erro? Cole o texto ou o código dela na busca. Nada disto é enviado.</p>
 <form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="300" placeholder="Conte com as suas palavras. Ex.: o wi-fi cai toda hora" aria-label="Conte com as suas palavras"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">ver tudo</a>{{end}}</form>
 {{if .Last}}<p class="nota">Última conferência: <a href="{{.Clear}}&amp;ver=resultado">{{.Last}}</a></p>{{end}}
@@ -895,6 +948,7 @@ const solveCSS = `
 .volta{margin:0 0 .5rem;font-size:.88rem}.resultado .aviso p{margin:0}.resultado .aviso p+p{margin-top:.35rem}.resultado .aviso form,.resultado .aviso .btn-ir{display:inline-block;margin-top:.7rem}
 .resultado h1+.ver{margin:-.5rem 0 .75rem;overflow-wrap:anywhere}.resultado h2{margin-top:1.2rem}ol.tente{margin:.3rem 0 0;padding-left:1.3rem;line-height:1.6}ol.tente li{margin:.25rem 0}
 .conferido .marca-erro{color:#a12424}.conferido .marca-atencao{color:#8a5a00}.conferido .marca-sucesso{color:#16692f}.conferido .marca-neutro{color:var(--muted)}.conferido strong{font-weight:500}
+.arquivos strong{overflow-wrap:anywhere}.arquivos li>div{min-width:0}.arquivos .det{overflow-wrap:anywhere}
 .conferido li{padding:.5rem 0}.de-novo{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:1rem}.de-novo .nota{margin:0}
 .escolhe{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1.2rem;padding:0}section.sugerir .escolhe form{margin:0}section.sugerir .escolhe button{margin:0}
 .codigos li>div{min-width:0}.codigos .nota{display:block;margin:.25rem 0 0}ul.codigos li form{margin:0}
