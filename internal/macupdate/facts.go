@@ -224,7 +224,7 @@ const mdmEvery = time.Hour
 // mdm: o servidor de MDM em que este Mac está registrado; "" nenhum. nil: não deu para ler.
 func (k *Keeper) mdm(ctx context.Context) *string {
 	k.mu.Lock()
-	known, fresh := k.enrolled, !k.enrolledAt.IsZero() && k.Now().Sub(k.enrolledAt) < mdmEvery
+	known, fresh := k.enrolled, k.Now().Sub(k.enrolledAt) < mdmEvery
 	k.mu.Unlock()
 	if fresh {
 		return known
