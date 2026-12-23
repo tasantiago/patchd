@@ -15,6 +15,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
@@ -323,6 +324,74 @@ func TestResolverAOutraTela(t *testing.T) {
 	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
 	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para ver as telas deste computador") {
 		t.Error("sem leitura")
+	}
+}
+
+// O que um atalho sem querer ligou: a pessoa vê, desliga com um clique, e a Central confere de novo. Só vale o que saiu
+// da conferência.
+func TestResolverOTecladoEATela(t *testing.T) {
+	_, a := novoComputador(t)
+	br := ease.Layout{ID: "f0110416", Name: "Português (Brasil ABNT2)", Ours: true}
+	eua := ease.Layout{ID: "04090409", Name: "Inglês (Estados Unidos)"}
+	agora := ease.State{Read: true, On: []string{ease.SlowKeys, ease.Magnifier}, Layout: &eua, Others: []ease.Layout{br}, CanOff: []string{ease.SlowKeys}, CanUse: true, Pages: []string{ease.Magnifier, ease.OnScreen}}
+	var fez []string
+	erro := error(nil)
+	a.Solve.Ease = func(context.Context) ease.State { return agora }
+	a.Solve.EaseOff = func(_ context.Context, w string) error {
+		fez, agora.On = append(fez, "desliga "+w), []string{ease.Magnifier}
+		return erro
+	}
+	a.Solve.Layout = func(_ context.Context, id string) error {
+		fez, agora.Layout, agora.Others = append(fez, "arranjo "+id), &br, []ease.Layout{eua}
+		return erro
+	}
+	a.Solve.EasePage = func(_ context.Context, p string) error { fez = append(fez, "abre "+p); return erro }
+	virada := screens.State{Screens: []screens.Screen{{Active: true, Device: "DISPLAY1", Turned: 180}}}
+	a.Solve.Screens = func(context.Context) (screens.State, error) { return virada, nil }
+	a.Solve.Upright = func(_ context.Context, d string) error {
+		if fez = append(fez, "desvira "+d); erro == nil {
+			virada.Screens[0].Turned = 0
+		}
+		return erro
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.Keyboard}})
+	pg := resultado(t, a)
+	quer(t, "o teclado", pg, "As teclas de filtragem estão ligadas", ">Desligar as teclas de filtragem<", "O teclado está em Inglês (Estados Unidos)", ">Trocar o teclado<", ">Abrir o teclado virtual<", `id="res-tecla"`)
+	if strings.Contains(pg, "name=\"res-tecla") || strings.Contains(pg, "Lupa") {
+		t.Error("a caixa de experimentar não envia nada, e a Lupa é do outro problema")
+	}
+	for _, x := range []string{"desligar:lupa", "configurar:calc.exe", "arranjo:deadbeef", "desvirar:DISPLAY1"} { // não saíram desta conferência
+		manda(t, a, "resolver-agir", url.Values{"acao": {x}})
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desligar:filtragem"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "As teclas de filtragem foram desligadas. Conferi de novo:") || strings.Contains(pg, "estão ligadas") {
+		t.Error("desligada")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"arranjo:f0110416"}})
+	quer(t, "trocado", resultado(t, a), "O teclado foi trocado. Experimente na caixa abaixo.", "O teclado está em Português (Brasil ABNT2)", "Então troque para Inglês (Estados Unidos).")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"configurar:teclado-virtual"}})
+	quer(t, "teclado virtual", resultado(t, a), "O teclado virtual abriu.")
+	manda(t, a, "resolver", url.Values{"problema": {solve.Looks}})
+	pg = resultado(t, a)
+	quer(t, "a tela", pg, "A tela está de cabeça para baixo", ">Desvirar a tela<", "A Lupa está ligada", ">Abrir as configurações<")
+	if strings.Contains(pg, `id="res-tecla"`) {
+		t.Error("a caixa é só do teclado")
+	}
+	erro = errors.New("não deixou")
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desvirar:DISPLAY1"}})
+	quer(t, "recusada", resultado(t, a), "Não deu para desvirar daqui.", "Paisagem")
+	erro = nil
+	manda(t, a, "resolver-agir", url.Values{"acao": {"desvirar:DISPLAY1"}})
+	if pg := resultado(t, a); !strings.Contains(pg, "A tela foi desvirada. Conferi de novo:") || strings.Contains(pg, "cabeça para baixo") {
+		t.Error("desvirada")
+	}
+	if !slices.Equal(fez, []string{"desliga filtragem", "arranjo f0110416", "abre teclado-virtual", "desvira DISPLAY1", "desvira DISPLAY1"}) {
+		t.Errorf("%q", fez)
+	}
+	for _, w := range []string{ease.SlowKeys, ease.Sticky, ease.MouseKeys, ease.Swapped, ease.Magnifier, ease.Reader, ease.Contrast} {
+		if actLabel("desligar:"+w) == "" || easeOff[w].done == "" {
+			t.Errorf("%s: sem botão", w)
+		}
 	}
 }
 

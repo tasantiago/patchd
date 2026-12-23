@@ -10,6 +10,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
 	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
@@ -30,7 +31,8 @@ func SystemSolveTools() *SolveTools {
 		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
 		Programs: diag.Programs, Sound: sound.Read, Unmute: sound.Unmute, Settings: sound.OpenSettings,
 		VPNs: vpn.Read, ReachVPN: reachVPN, Files: lostfile.Look, ShowFile: lostfile.Show, ShowTrash: lostfile.ShowTrash,
-		Screens: screens.Read, SetScreen: screens.Set,
+		Screens: screens.Read, SetScreen: screens.Set, Upright: screens.Upright,
+		Ease: ease.Read, EaseOff: ease.Off, Layout: ease.Use, EasePage: ease.Open,
 	}
 	if runtime.GOOS == "windows" {
 		t.Reconnect, t.Message = netshare.Reconnect, errcode.System

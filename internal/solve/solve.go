@@ -13,6 +13,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
+	"github.com/tasantiago/patchd/internal/ease"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -36,6 +37,8 @@ const (
 	VPN         = "vpn"
 	File        = "arquivo"
 	Display     = "tela"
+	Keyboard    = "teclado"
+	Looks       = "aparencia"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -45,7 +48,18 @@ type Symptom struct {
 	words           string // o que a pessoa costuma escrever, sem acento
 }
 
-// Symptoms: na ordem da tela.
+// Groups: a lista inteira, na ordem da tela. Todo problema está em um grupo.
+var Groups = []struct {
+	Title string
+	IDs   []string
+}{
+	{"Internet e sistemas", []string{Site, Internet, VPN, Folder}},
+	{"O computador", []string{Slow, Keyboard, Looks, Display, Sound, Webcam, Printer}},
+	{"Arquivos e programas", []string{File, Program}},
+	{"Senha e certificado", []string{Password, Certificate}},
+}
+
+// Symptoms são todos.
 var Symptoms = []Symptom{
 	{Site, "Um site ou sistema não abre", "O computador tenta abrir e diz onde parou: aqui, na rede ou no próprio site.", "internet",
 		"site sistema pagina navegador portal intranet abre abrir entrar chrome edge firefox link endereco processo"},
@@ -71,6 +85,10 @@ var Symptoms = []Symptom{
 		"camera webcam video imagem reuniao teams zoom meet"},
 	{Display, "O projetor ou o segundo monitor não aparece", "Confere se o computador vê a outra tela e como a está usando.", "equipamento",
 		"projetor datashow monitor tela telas televisao tv hdmi vga displayport duplicar estender espelhar repetir segunda apresentacao preta reuniao sala"},
+	{Keyboard, "O teclado ou o mouse está estranho", "Troca as letras, não escreve, botões trocados: confere o que ficou ligado.", "equipamento",
+		"teclado tecla teclas letra letras escreve escrever digita digitar acento acentos cedilha interrogacao maiuscula maiusculas caps numero numeros numerico mouse botao botoes clique cursor setinha trocado trocando"},
+	{Looks, "A tela ficou estranha", "Virou, mudou de cor ou de tamanho, sumiram os ícones: confere o que mudou.", "equipamento",
+		"tela virou virada cabeca lado invertida invertido cor cores preto branco cinza contraste lupa zoom enorme grande grandes pequena pequenas letras ampliada resolucao borrada embacada icones barra tarefas sumiu sumiram narrador falando sozinho"},
 	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana, o que parou de responder e se há versão nova.", "programa",
 		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
 }
@@ -145,6 +163,7 @@ type Check struct {
 	Drive        string // a letra que dá para ligar de novo
 	Act          string // o que a Central faz com um clique ("encerrar:excel.exe")
 	Note         string // o que só interessa a quem atende: vai no chamado
+	Tip          bool   // é uma ajuda, e não algo conferido: não vai no chamado
 }
 
 // O que vem antes dos dois-pontos em Check.Act.
@@ -155,7 +174,11 @@ const (
 	ActKill   = "encerrar" // um programa que parou de responder
 	ActShow   = "mostrar"  // a pasta, com o arquivo marcado
 	ActTrash  = "lixeira"
-	ActScreen = "tela" // repetir ou estender
+	ActScreen = "tela"       // repetir ou estender
+	ActTurn   = "desvirar"   // a tela que está virada
+	ActOff    = "desligar"   // um recurso que um atalho ligou (internal/ease)
+	ActLayout = "arranjo"    // outro teclado, dos que a conta já tem
+	ActPage   = "configurar" // a tela do sistema que cuida disto, ou o teclado virtual
 )
 
 // Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
@@ -184,6 +207,7 @@ type Evidence struct {
 	VPNsErr   error
 
 	Screens   *screens.State   // nil: não deu
+	Ease      *ease.State      // idem
 	Files     *lostfile.Result // nil: este sistema não diz
 	FileWords string           // o que a pessoa lembra do nome
 
@@ -230,6 +254,10 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.file(&r)
 	case Display:
 		fine, r.Try = j.screen()
+	case Keyboard:
+		fine, r.Try = j.keyboard()
+	case Looks:
+		fine, r.Try = j.looks()
 	case Printer:
 		fine, r.Try = j.printer()
 	case Folder:
@@ -286,6 +314,9 @@ func (r Report) Text(loc *time.Location) string {
 	}
 	fmt.Fprintf(&b, "\nConferido no computador em %s:\n", r.At.In(loc).Format("02/01/2006 15:04"))
 	for _, c := range r.Checks {
+		if c.Tip {
+			continue
+		}
 		fmt.Fprintf(&b, "- [%s] %s", stateWords[c.State], c.Title)
 		if c.Note != "" {
 			b.WriteString(" (" + c.Note + ")")
