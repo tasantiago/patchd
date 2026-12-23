@@ -11,6 +11,8 @@ aberto1)
   bash sonda/aberto.sh gimp inkscape nextcloud visualstudiocode foxitpdfreader onlyofficedesktop opera rustdesk handbrake obs canva spotify keepassxc 2>&1;;
 aberto2)
   bash sonda/aberto.sh citrixworkspace microsoftwindowsapp tailscale githubdesktop postman dbeaverce iterm2 drawio anydesk keka cyberduck theunarchiver vlc whatsapp telegram signal bitwarden figma notion slack webex dropbox googledrive zoom adobereaderdc 1password8 2>&1;;
+fechar1)
+  bash sonda/fechar.sh 2>&1;;
 aberto3)
   bash sonda/aberto3.sh 2>&1;;
 idioma)
