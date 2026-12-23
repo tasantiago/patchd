@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -227,5 +228,28 @@ func TestCampanhaSoDosMacs(t *testing.T) {
 	_ = st.SaveThirdPartyVersion(ctx, "google-chrome", "macos", "159.0", "teste")
 	if p, _, _ := c.Job(ctx, "mac", "google-chrome", "160.0"); p == nil || p.Version != "159.0" {
 		t.Errorf("acima da do fabricante para o Mac: %+v", p)
+	}
+}
+
+// Pelos itens da avaliação do parque, a decisão é a mesma que pelo inventário, sem comparar nomes.
+func TestDecidirPelaAvaliacao(t *testing.T) {
+	m, _ := thirdparty.Default()
+	alvo := func(app string) string {
+		return map[string]string{"zoom": "7.3.0", "slack": "4.53.304", "vlc": "3.0.24", "microsoft-word": "16.118"}[app]
+	}
+	item := func(app, nome, versao, escopo string) protocol.ThirdPartyItem {
+		return protocol.ThirdPartyItem{AppID: app, Name: nome, Installed: versao, Scope: escopo}
+	}
+	got := map[string]string{}
+	for _, d := range PlanMacItems([]protocol.ThirdPartyItem{
+		item("zoom", "Zoom Workplace", "7.2.5", "machine"), item("slack", "Slack", "4.53.304", "machine"), item("vlc", "VLC", "3.0.21", "user"),
+		item("microsoft-word", "Microsoft Word", "16.117", "machine"), item("microsoft-word", "Microsoft Word", "16.90", "machine"),
+		item("telegram", "Telegram", "13.5.0", "machine"), item("signal", "Signal", "beta", "machine"), item("7zip", "7-Zip", "26.02", "machine"), item("", "Programa Interno", "1.0", "machine"),
+	}, m, alvo) {
+		got[d.App.ID] = d.State
+	}
+	quer := map[string]string{"zoom": StateUpdate, "slack": StateCurrent, "vlc": StateUserOnly, "microsoft-word": StateDuplicate, "telegram": StateNoPackage, "signal": StateBadVersion}
+	if !maps.Equal(got, quer) {
+		t.Errorf("%v, e devia ser %v", got, quer)
 	}
 }

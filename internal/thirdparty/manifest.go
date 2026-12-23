@@ -564,8 +564,10 @@ func (a App) MatchesName(name string) bool { return a.match != nil && a.match.Ma
 // MatchesSoftware diz se a regra reconhece a entrada: o nome e o fabricante (Matches), a
 // versão (version_match) e a arquitetura (arch). Sem a arquitetura no inventário (agente
 // anterior), a regra com arch não reconhece: a entrada fica para a regra geral do programa.
+// No Mac, vale também o nome do arquivo: o "zoom.us.app" chega dos agentes anteriores como
+// "zoom", e o nome mostrado pode mudar com o idioma.
 func (a App) MatchesSoftware(s protocol.Software) bool {
-	if !a.Matches(s.Name, s.Publisher) {
+	if !a.Matches(s.Name, s.Publisher) && (a.OS != "macos" || s.MacBundle() == "" || !a.Matches(s.MacBundle(), s.Publisher)) {
 		return false
 	}
 	if a.versionMatch != nil && !a.versionMatch.MatchString(s.Version) {

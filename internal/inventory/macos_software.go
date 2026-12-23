@@ -42,7 +42,7 @@ func parseSPApplications(data []byte) ([]Software, error) {
 	}
 	list := make([]Software, 0, len(sp.Items))
 	for _, a := range sp.Items {
-		name := strings.TrimSpace(a.Name)
+		name := macAppName(strings.TrimSpace(a.Name), a.Path)
 		if name == "" {
 			continue
 		}
@@ -65,6 +65,16 @@ func parseSPApplications(data []byte) ([]Software, error) {
 		list = append(list, s)
 	}
 	return list, nil
+}
+
+// macAppName: o system_profiler corta o nome no último ponto, como se fosse uma extensão, e "zoom.us.app" vira "zoom". Aí vale o
+// nome do arquivo, que é o que o Finder mostra.
+func macAppName(name, path string) string {
+	file := strings.TrimSuffix(path[strings.LastIndexByte(path, '/')+1:], ".app")
+	if name != "" && strings.HasPrefix(file, name+".") {
+		return file
+	}
+	return name
 }
 
 // publisherFromSigning deduz o fornecedor: "Apple" para apps da Apple; para os demais,
