@@ -182,7 +182,7 @@ func TestProgramasDosMacs(t *testing.T) {
 	}
 
 	// Quem só lê vê a página, sem nenhum botão, e não consegue pedir.
-	if b := ver(sessaoTeste); strings.Contains(b, `name="sel"`) || strings.Contains(b, "/painel/macs/programas/revogar") || strings.Contains(b, "Aprovar a versão") {
+	if b := ver(sessaoTeste); strings.Contains(b, `name="sel"`) || strings.Contains(b, "/painel/macs/programas/revogar") || strings.Contains(b, "Aprovar a versão") || strings.Contains(b, "Atualizar agora") {
 		t.Error("a leitura vê botões")
 	}
 	for _, acao := range []string{"aprovar", "revogar", "atualizar"} {
