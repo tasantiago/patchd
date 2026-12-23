@@ -757,6 +757,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/operacao.md](docs/operacao.md) | Orientações operacionais vinculadas ao código. |
 | [docs/seguranca.md](docs/seguranca.md) | Modelo de ameaças e decisões de segurança. |
 | [docs/seguranca-owasp.md](docs/seguranca-owasp.md) | Testes de segurança pela OWASP: o que foi atacado, o que falhou e a correção. |
+| [RELATORIO-2026-12-23-macos.md](RELATORIO-2026-12-23-macos.md) | Relatório do dia dos Macs sem o Apple Business: o que fazer, o que há de novo, os limites da Apple e a meia hora de teste num Mac de verdade. |
 | [RELATORIO-2026-12-23-suporte.md](RELATORIO-2026-12-23-suporte.md) | Relatório da noite de suporte a quem usa o computador: o que configurar, o que há de novo e o que falta testar num Windows real. |
 | [RELATORIO-2026-12-23.md](RELATORIO-2026-12-23.md) | Relatório da noite de testes de segurança: o que fazer, o que foi corrigido e o que não foi testado. |
 | [docs/podman.md](docs/podman.md) | Operação com Podman sem root, Quadlet, agentes e diagnóstico. |
