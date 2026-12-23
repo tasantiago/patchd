@@ -23,5 +23,6 @@ func newLocalAdmin(boxPriv []byte) func(context.Context, int64, jobs.LocalAdminP
 		Open:     func(purpose string, sealed []byte) ([]byte, error) { return machinebox.Open(boxPriv, purpose, sealed) },
 		Refusal:  localadmin.Refusal,
 		Set:      localadmin.Set,
+		SetMac:   localadmin.SetMac,
 	}.Run
 }

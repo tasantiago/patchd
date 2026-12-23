@@ -112,3 +112,133 @@ func TestSenhaDoAdministradorLocal(t *testing.T) {
 		t.Errorf("outra chave: %d %s", outra, loc)
 	}
 }
+
+// Num Mac, a conta é a que a TI escolheu; o job a diz e leva a senha de antes, fechada, porque sem ela o macOS não troca a de
+// uma conta que abre o disco.
+func TestSenhaDaContaDeSuporteDoMac(t *testing.T) {
+	ctx := context.Background()
+	_, chaveJobs, _ := jobs.GenerateKey()
+	guarda, _ := machinebox.Generate()
+	caixa, _ := machinebox.Generate()
+	caixaPub, _ := machinebox.Public(caixa)
+	par := parametrosFixos{api.LocalAdminKey: "0"}
+	h, st, log := ambientePaginas(t, api.WithJobKey(chaveJobs), api.WithBIOSEscrow(guarda), api.WithSettings(par))
+	cred := credencialDe(t, st, maqWin)
+	maq := "/painel/maquinas/" + maqWin
+	contata := func() {
+		t.Helper()
+		s := estadoFora("ana.souza")
+		s.BoxKey = machinebox.EncodePublic(caixaPub)
+		b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityLocalAdminMac}, State: s})
+		if r := envia(h, "POST", "/api/v1/agent/checkin", cred, b); r.Code != http.StatusOK {
+			t.Fatalf("%d %s", r.Code, r.Body)
+		}
+	}
+	trocar := func() string {
+		l, _ := url.QueryUnescape(local(pagina(h, "POST", maq+"/admin-local/trocar", sessaoAdmin, nil)))
+		return l
+	}
+	aba := func() string { return pagina(h, "GET", maq+"?aba=seguranca", sessaoAdmin, nil).Body.String() }
+	guardadas := func() []store.LocalAdminPassword { l, _ := st.LocalAdminPasswords(ctx, maqWin); return l }
+	senha := func(g store.LocalAdminPassword) string {
+		t.Helper()
+		pw, err := adminpw.Open(guarda, maqWin, g.Escrow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pw
+	}
+	// params: o que o Mac recebe, com as senhas de antes já abertas.
+	params := func(g store.LocalAdminPassword) (jobs.LocalAdminParams, []string) {
+		t.Helper()
+		j, _, _ := st.JobForMachine(ctx, maqWin, g.JobID)
+		var job jobs.Job
+		_ = json.Unmarshal([]byte(j.Payload), &job)
+		p, err := jobs.ParseLocalAdminParams(job.Params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envelopes, err := p.SealedOld()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var antes []string
+		for _, e := range envelopes {
+			pw, err := machinebox.Open(caixa, adminpw.PurposeMachine, e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			antes = append(antes, string(pw))
+		}
+		if strings.Contains(j.Payload, senha(g)) {
+			t.Error("a senha está legível no job")
+		}
+		return p, antes
+	}
+	contata()
+	if l := trocar(); !strings.Contains(l, "escolha antes a conta de suporte dos Macs") || len(guardadas()) != 0 {
+		t.Errorf("sem a conta escolhida: %s", l)
+	}
+	if b := aba(); !strings.Contains(b, "Ainda não dá para trocar por aqui: escolha antes a conta") || strings.Contains(b, "/admin-local/trocar") {
+		t.Error("sem a conta, o quadro oferece a troca")
+	}
+	par[api.LocalAdminMacKey] = "Ana Souza" // só pelo .env: a tela confere
+	if l := trocar(); !strings.Contains(l, "escolha antes") {
+		t.Errorf("conta inválida: %s", l)
+	}
+	par[api.LocalAdminMacKey] = "suporte"
+	if b := aba(); !strings.Contains(b, "Cuidar da conta suporte neste Mac") || !strings.Contains(b, "é criada como administradora") {
+		t.Error("o botão não diz o que faz")
+	}
+	if l := trocar(); strings.Contains(l, "erro") {
+		t.Fatal(l)
+	}
+	um := guardadas()[0]
+	if p, antes := params(um); um.Account != "suporte" || p.Account != "suporte" || len(antes) != 0 {
+		t.Errorf("a primeira: %+v %q", um, antes)
+	}
+	mandaResultado(t, h, cred, um.JobID, protocol.JobResult{Status: protocol.JobResultOK, Detail: "conta suporte criada", FinishedAt: time.Now()})
+	contata()
+
+	// A segunda leva a de antes. Sem confirmação, a terceira leva as duas, a mais nova primeiro.
+	if l := trocar(); strings.Contains(l, "erro") {
+		t.Fatal(l)
+	}
+	dois := guardadas()[0]
+	if _, antes := params(dois); len(antes) != 1 || antes[0] != senha(um) {
+		t.Errorf("a segunda não leva a de antes: %q", antes)
+	}
+	if ok, err := st.SettleLocalAdmin(ctx, dois.ID, dois.JobID, store.BIOSUncertain, "sem resposta", time.Now()); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if l := trocar(); strings.Contains(l, "erro") {
+		t.Fatal(l)
+	}
+	tres := guardadas()[0]
+	if _, antes := params(tres); len(antes) != 2 || antes[0] != senha(dois) || antes[1] != senha(um) {
+		t.Errorf("a terceira: %q", antes)
+	}
+	mandaResultado(t, h, cred, tres.JobID, protocol.JobResult{Status: protocol.JobResultOK, Detail: "senha de suporte trocada", FinishedAt: time.Now()})
+
+	// A tela mostra a conta, sem o jeito de entrar do Windows.
+	r := pagina(h, "POST", maq+"/admin-local/3/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}})
+	if b := r.Body.String(); !strings.Contains(b, "<code>suporte</code>") || strings.Contains(b, "antes do nome") || !strings.Contains(b, senha(tres)) {
+		t.Errorf("revelar: %s", b)
+	}
+	// A TI troca de conta: a nova começa do zero, e a senha da outra continua à mão, com o nome dela.
+	par[api.LocalAdminMacKey] = "ti"
+	if b := aba(); !strings.Contains(b, "vale agora, na conta suporte") {
+		t.Error("o quadro não diz de que conta é a senha guardada")
+	}
+	if l := trocar(); strings.Contains(l, "erro") {
+		t.Fatal(l)
+	}
+	if p, antes := params(guardadas()[0]); p.Account != "ti" || len(antes) != 0 {
+		t.Errorf("a conta nova: %s %q", p.Account, antes)
+	}
+	for _, g := range guardadas() {
+		if strings.Contains(log.String(), senha(g)) {
+			t.Error("a senha foi para o log")
+		}
+	}
+}

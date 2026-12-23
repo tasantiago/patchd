@@ -56,6 +56,7 @@ func (a *api) posturePolicy() posture.Policy {
 	p.Off, _ = posture.ParseOff(a.params.Value(PostureOffKey))
 	p.Admins, _ = posture.ParseAdmins(a.params.Value(PostureAdminsKey))
 	p.Startup, _ = posture.ParseStartup(a.params.Value(PostureStartupKey))
+	p.Support = a.localAdminMac()
 	return p
 }
 
