@@ -472,5 +472,7 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC9 | Isolar o Mac da rede com o `pf` do próprio sistema: só o patchd e o DNS passam, com prazo, prova do bloqueio e desfazer sozinho (docs/isolar.md) | **feito** |
 | MAC10 | As permissões que o macOS só dá com a mão (acesso total ao disco): o que funciona sem elas, quem está sem e o passo a passo para conceder na entrega do Mac | |
 | MAC11 | Preparar um Mac novo sem o Apple Business: o roteiro inteiro (docs/macos.md) | |
+| MAC12 | Assumir a distância a conta de suporte que já existe em todos os Macs, com a senha de hoje, guardada cifrada uma vez: cada um fica com a sua e continua abrindo o disco (docs/admin-local.md) | **feito** |
+| MAC13 | Atualizar um Mac com Apple Silicon sem ninguém na frente, com a conta de suporte que abre o disco dele (docs/macos.md) | |
 | MAC98 | Caça a bugs e testes que faltam no macOS | |
 | MAC99 | `RELATORIO-2026-12-23-macos.md` | |

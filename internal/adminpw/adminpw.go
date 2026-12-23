@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/machinebox"
 )
@@ -15,6 +17,8 @@ const (
 	// PurposeEscrow: o envelope da guarda. PurposeMachine: o que vai ao computador, no job.
 	PurposeEscrow  = "admin-local-guarda"
 	PurposeMachine = "admin-local"
+	// PurposeShared: o da senha que a conta de suporte tem hoje em todos os Macs.
+	PurposeShared = "admin-local-de-hoje"
 
 	lower   = "abcdefghjkmnpqrstuvwxyz" // sem i, l, o
 	upper   = "ABCDEFGHJKMNPQRSTUVWXYZ" // sem I, L, O
@@ -70,6 +74,44 @@ func Check(s string) error {
 		}
 	}
 	return nil
+}
+
+// MaxOld: o tamanho da senha que uma pessoa escolheu, em letras.
+const MaxOld = 128
+
+// ErrOld: não serve como a senha de hoje.
+var ErrOld = errors.New("a senha de hoje precisa ter de 1 a 128 letras, sem quebra de linha")
+
+// CheckOld confere a senha que a conta tem hoje, escolhida por uma pessoa: serve só para trocá-la, nunca para pô-la.
+func CheckOld(s string) error {
+	if n := utf8.RuneCountInString(s); n < 1 || n > MaxOld || !utf8.ValidString(s) || strings.ContainsFunc(s, unicode.IsControl) {
+		return ErrOld
+	}
+	return nil
+}
+
+// SealShared fecha para a guarda a senha que a conta tem hoje em todos os Macs, com o nome da conta dentro.
+func SealShared(escrowPub []byte, account, pw string) ([]byte, error) {
+	if err := CheckOld(pw); err != nil {
+		return nil, err
+	}
+	if account == "" || strings.ContainsAny(account, "\n\x00") {
+		return nil, errors.New("conta inválida")
+	}
+	return machinebox.Seal(escrowPub, PurposeShared, []byte(account+"\n"+pw))
+}
+
+// OpenShared abre o envelope e confere a conta.
+func OpenShared(escrowPriv []byte, account string, sealed []byte) (string, error) {
+	pt, err := machinebox.Open(escrowPriv, PurposeShared, sealed)
+	if err != nil {
+		return "", err
+	}
+	name, pw, ok := strings.Cut(string(pt), "\n")
+	if !ok || name != account {
+		return "", errors.New("o envelope é da senha de outra conta")
+	}
+	return pw, CheckOld(pw)
 }
 
 // ErrOtherMachine: o envelope é de outro computador (alguém trocou envelopes no banco).

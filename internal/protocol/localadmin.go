@@ -13,6 +13,10 @@ const CapabilityLocalAdmin = "admin-local-v1"
 // dela. Os outros recusam o job com a conta.
 const CapabilityLocalAdminMac = "admin-local-macos-v1"
 
+// CapabilityMacTakeOver (docs/admin-local.md): o agente do macOS assume a conta de suporte com a senha que ela tem hoje, escolhida por
+// uma pessoa. Os anteriores só aceitam as do sorteio, e recusam o job com outra.
+const CapabilityMacTakeOver = "admin-local-assumir-v1"
+
 var macSupportAccount = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,30}$`)
 
 // ValidMacSupport: o nome curto que a conta de suporte dos Macs pode ter: o que o macOS aceita, sem as contas do sistema.

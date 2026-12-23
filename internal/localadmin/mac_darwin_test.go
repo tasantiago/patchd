@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,40 @@ import (
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/jobs"
 )
+
+// contaComToken: a conta que já existia e abre o disco, como a que a TI cria ao preparar um Mac. Com a senha de hoje, o patchd a
+// assume, e ela não perde o token.
+func contaComToken(t *testing.T, m macSupport, deHoje string) {
+	t.Helper()
+	b, err := os.ReadFile("/etc/kcpassword") // o login automático do executor da CI: a senha de quem dá o token
+	people, uerr := m.users(t.Context())
+	if err != nil || uerr != nil || len(people) == 0 {
+		t.Logf("sem quem dê o token: %v %v", err, uerr)
+		return
+	}
+	for i, k := 0, []byte{0x7D, 0x89, 0x52, 0x23, 0xD2, 0xBC, 0xDD, 0xEA, 0xA3, 0xB9, 0x1F}; i < len(b); i++ {
+		b[i] ^= k[i%len(k)]
+	}
+	senha, _, _ := strings.Cut(string(b), "\x00")
+	const conta = "patchd-token"
+	if err := exec.Command("/usr/sbin/sysadminctl", "-addUser", conta, "-password", deHoje, "-admin", "-adminUser", people[0].Account, "-adminPassword", senha).Run(); err != nil {
+		t.Fatal("criar a conta com o token: ", err)
+	}
+	t.Cleanup(func() { _ = exec.Command("/usr/sbin/sysadminctl", "-deleteUser", conta).Run() })
+	if tem, err := m.hasToken(t.Context(), conta); err != nil || !tem {
+		t.Fatalf("a conta nasceu sem o token: %v", err)
+	}
+	nova := adminpw.Generate()
+	if d, err := m.set(t.Context(), conta, nova, nil); !errors.Is(err, jobs.ErrRefused) {
+		t.Errorf("sem a senha de hoje: %q %v", d, err)
+	}
+	d, err := m.set(t.Context(), conta, nova, []string{deHoje})
+	tem, terr := m.hasToken(t.Context(), conta)
+	t.Logf("assumir a conta com o token: %q %v; continua com ele: %v %v", d, err, tem, terr)
+	if err != nil || !tem || m.works(t.Context(), conta, nova) != nil {
+		t.Error("a conta não foi assumida, ou perdeu o token")
+	}
+}
 
 // Num Mac de verdade: cria a conta, troca a senha com a de antes, assume a que alguém mudou à mão, e recusa a de uma pessoa.
 func TestContaDeSuporteDeVerdade(t *testing.T) {
@@ -42,6 +77,18 @@ func TestContaDeSuporteDeVerdade(t *testing.T) {
 			}
 		}
 	}
+	// A que uma pessoa escolheu, com tudo o que não cabe numa linha do dscl.
+	const deGente = `Suporte é "2026" 'x' \ $y`
+	if err := m.od(ctx, conta, um, deGente); err != nil {
+		t.Fatalf("pôr a senha de uma pessoa: %v", err)
+	}
+	if !m.opens(ctx, conta, deGente) || m.opens(ctx, conta, "outra senha") {
+		t.Error("a conferência da senha de hoje errou")
+	}
+	if d, err := m.set(ctx, conta, dois, []string{"outra senha", deGente}); err != nil || d != "senha de "+conta+" trocada" || m.works(ctx, conta, dois) != nil {
+		t.Errorf("assumir com a senha de hoje: %q %v", d, err)
+	}
+	contaComToken(t, m, deGente)
 	if tem, err := m.hasToken(ctx, conta); err != nil {
 		t.Errorf("token: %v", err)
 	} else {

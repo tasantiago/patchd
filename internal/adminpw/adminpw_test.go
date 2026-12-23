@@ -64,3 +64,32 @@ func TestGuarda(t *testing.T) {
 		}
 	}
 }
+
+// A senha de hoje, escolhida por uma pessoa: qualquer letra, menos quebra de linha; e o envelope diz de que conta é.
+func TestSenhaDeHoje(t *testing.T) {
+	for s, serve := range map[string]bool{"a": true, `Suporte é "2026" 'x' \ $y`: true, strings.Repeat("é", MaxOld): true, "": false, strings.Repeat("a", MaxOld+1): false, "a\nb": false, "a\x00": false, "a\xff": false} {
+		if (CheckOld(s) == nil) != serve {
+			t.Errorf("%q: %v", s, CheckOld(s))
+		}
+	}
+	priv, _ := machinebox.Generate()
+	pub, _ := machinebox.Public(priv)
+	env, err := SealShared(pub, "suporte", "a de hoje")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := OpenShared(priv, "suporte", env); err != nil || got != "a de hoje" {
+		t.Errorf("%q %v", got, err)
+	}
+	if _, err := OpenShared(priv, "ti", env); err == nil {
+		t.Error("abriu como a de outra conta")
+	}
+	if _, err := Open(priv, "suporte", env); err == nil {
+		t.Error("abriu como a senha guardada de um computador")
+	}
+	for conta, pw := range map[string]string{"": "x", "a\nb": "x", "suporte": ""} {
+		if _, err := SealShared(pub, conta, pw); err == nil {
+			t.Errorf("fechou %q para a conta %q", pw, conta)
+		}
+	}
+}
