@@ -39,7 +39,6 @@ const (
 	helpersDir = "/Library/PrivilegedHelperTools/"
 
 	notice   = time.Minute // do aviso na tela até pedir que o programa feche
-	closing  = time.Minute // quanto ele tem para fechar
 	stopping = 10 * time.Second
 	poll     = 2 * time.Second
 
@@ -207,47 +206,30 @@ func names(apps *os.Root, dir string) []string {
 // close avisa quem está usando o programa e pede que ele feche. Falso: não estava aberto. O programa que continua aberto tem
 // algo por salvar: nada é removido, e o pedido volta para outra hora.
 func (r *Remover) close(ctx context.Context, people []macsession.Session, p jobs.UninstallParams) (bool, error) {
-	each := func(f func(context.Context, macsession.Session, string) ([]macsession.App, error)) (list []macsession.App, err error) {
-		for _, s := range people {
-			l, err := f(ctx, s, p.Key)
-			if err != nil {
-				return nil, later("%w; nada foi removido", err)
-			}
-			list = append(list, l...)
+	open := false
+	for _, s := range people {
+		l, err := r.Mac.Inside(ctx, s, p.Key)
+		if err != nil {
+			return false, later("%w; nada foi removido", err)
 		}
-		return list, nil
+		open = open || len(l) > 0
 	}
-	open, err := each(r.Mac.Inside)
-	if err != nil || len(open) == 0 {
-		return false, err
+	if !open {
+		return false, nil
 	}
 	// Sem ninguém na tela, não há a quem avisar; fechar com educação continua valendo.
 	_, _ = r.Tell(ctx, Title, fmt.Sprintf("O programa %s vai ser removido deste Mac e fecha sozinho em 1 minuto.\n\nSalve agora o que estiver aberto nele. Os seus arquivos continuam no lugar.", p.Name))
 	if !r.Sleep(ctx, notice) {
 		return false, later("%w; nada foi removido", ctx.Err())
 	}
-	asked, err := each(r.Mac.QuitInside)
+	_, still, err := r.Mac.CloseInside(ctx, people, p.Key, r.Sleep)
 	if err != nil {
-		return false, err
+		return false, later("%w; nada foi removido", err)
 	}
-	for waited := time.Duration(0); ; waited += poll {
-		now, err := each(r.Mac.Inside)
-		if err != nil {
-			return false, err
-		}
-		// Só conta quem recebeu o pedido: um serviço pode reabrir o programa, e esse outro não tem nada por salvar.
-		now = slices.DeleteFunc(now, func(a macsession.App) bool {
-			return !slices.ContainsFunc(asked, func(b macsession.App) bool { return a.PID == b.PID })
-		})
-		switch {
-		case len(now) == 0:
-			return true, nil
-		case waited >= closing:
-			return false, later("%s continuou aberto, e pode haver algo por salvar; nada foi removido", macsession.Names(now))
-		case !r.Sleep(ctx, poll):
-			return false, later("%w; nada foi removido", ctx.Err())
-		}
+	if len(still) > 0 {
+		return false, later("%s continuou aberto, e pode haver algo por salvar; nada foi removido", macsession.Names(still))
 	}
+	return true, nil
 }
 
 // service é um serviço do launchd que era só do programa.

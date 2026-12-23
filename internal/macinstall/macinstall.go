@@ -48,6 +48,8 @@ type Executor struct {
 	Run     runner
 	Timeout time.Duration
 	Root    string // "/"; os testes usam uma pasta (language.go)
+	// Closer: a campanha pode pedir para fechar o programa aberto, com aviso (close.go). nil: ele só adia.
+	Closer *Closer
 
 	mu    sync.Mutex
 	waits map[string]wait // por programa (presenting.go)
@@ -81,8 +83,18 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 	if err != nil {
 		return "", err
 	}
+	note := ""
 	if exe := openApp(ctx, script, label, run); exe != "" {
-		return "", fmt.Errorf("%w: %w", jobs.ErrRetry, &jobs.OpenError{Names: []string{exe}})
+		open := fmt.Errorf("%w: %w", jobs.ErrRetry, &jobs.OpenError{Names: []string{exe}})
+		if p.Close == nil || e.Closer == nil {
+			return "", open
+		}
+		var reopen func()
+		note, reopen, err = e.close(ctx, exe, p.Close.NoticeMinutes, run)
+		defer reopen()
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", open, err)
+		}
 	}
 	timeout := e.Timeout
 	if timeout <= 0 {
@@ -102,12 +114,13 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 	}
 	out, code, err := run(ctx, e.Shell, slices.Concat([]string{script, label}, args, keepLanguage(cmp.Or(e.Root, "/"), label)), logw)
 	if ctx.Err() == context.DeadlineExceeded {
-		return lastLine(out), fmt.Errorf("o Installomator passou de %s", timeout)
+		return note + lastLine(out), fmt.Errorf("o Installomator passou de %s", timeout)
 	}
 	if err != nil && code < 0 {
-		return "", fmt.Errorf("%w: o Installomator não rodou: %v", jobs.ErrNotStarted, err)
+		return note, fmt.Errorf("%w: o Installomator não rodou: %v", jobs.ErrNotStarted, err)
 	}
-	return result(label, code, out)
+	detail, err := result(label, code, out)
+	return note + detail, err
 }
 
 // result traduz o código de saída do Installomator (a lista do próprio script).

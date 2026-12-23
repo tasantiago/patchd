@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -21,6 +23,7 @@ const (
 	sudoPath      = "/usr/bin/sudo"
 	osascriptPath = "/usr/bin/osascript"
 	idPath        = "/usr/bin/id"
+	openPath      = "/usr/bin/open"
 )
 
 // Session é a sessão gráfica de uma pessoa.
@@ -148,6 +151,63 @@ func (m Mac) Inside(ctx context.Context, s Session, app string) ([]App, error) {
 // QuitInside pede que feche a tudo o que roda de dentro do aplicativo app.
 func (m Mac) QuitInside(ctx context.Context, s Session, app string) ([]App, error) {
 	return m.apps(ctx, s, true, app, nil)
+}
+
+// O que CloseInside espera depois do pedido, e de quanto em quanto olha.
+const (
+	closing = time.Minute
+	poll    = 2 * time.Second
+)
+
+// CloseInside pede que feche tudo o que roda de dentro do aplicativo app, nas sessões people, e espera um minuto. closed: as sessões em
+// que ele estava aberto e fechou. still: o que recebeu o pedido e continua aberto, porque quem tem algo por salvar pergunta à pessoa e
+// fica. Um serviço pode reabrir o programa; esse outro não tem nada por salvar, e não conta. sleep: falso se ctx acabou antes.
+func (m Mac) CloseInside(ctx context.Context, people []Session, app string, sleep func(context.Context, time.Duration) bool) (closed []Session, still []App, err error) {
+	asked := map[string][]App{}
+	for _, s := range people {
+		l, err := m.QuitInside(ctx, s, app)
+		if err != nil {
+			return closed, nil, err
+		}
+		if len(l) > 0 {
+			asked[s.UID], closed = l, append(closed, s)
+		}
+	}
+	for waited := time.Duration(0); ; waited += poll {
+		var gone []Session
+		still = nil
+		for _, s := range people {
+			if asked[s.UID] == nil {
+				continue
+			}
+			l, err := m.Inside(ctx, s, app)
+			if err != nil {
+				return closed, nil, err
+			}
+			l = slices.DeleteFunc(l, func(a App) bool {
+				return !slices.ContainsFunc(asked[s.UID], func(b App) bool { return a.PID == b.PID })
+			})
+			if len(l) == 0 {
+				gone = append(gone, s)
+			}
+			still = append(still, l...)
+		}
+		if len(still) == 0 || waited >= closing {
+			return gone, still, nil
+		}
+		if !sleep(ctx, poll) {
+			return gone, nil, ctx.Err()
+		}
+	}
+}
+
+// Open abre o aplicativo app na sessão s, sem passá-lo à frente do que a pessoa está fazendo.
+func (m Mac) Open(ctx context.Context, s Session, app string) error {
+	if !uidPattern.MatchString(s.UID) {
+		return errors.New("sessão sem o número da conta")
+	}
+	_, err := m.Run.Run(ctx, launchctlPath, "asuser", s.UID, sudoPath, "-u", "#"+s.UID, openPath, "-g", app)
+	return err
 }
 
 // lockScript bloqueia a tela como o Bloquear Tela do menu Apple. A função é do próprio macOS e não pede permissão.

@@ -438,6 +438,11 @@ baixado nem executado. Duas ajudas:
   5. instala. O resultado do job diz o que aconteceu ("aviso de 15 min em 1 sessão(ões);
      fechado à força...").
 
+  Num **Mac**, os passos são os mesmos até o pedido de fechar, que é o *Encerrar* do menu, e **nada
+  fecha à força**: com algo por salvar, o macOS pergunta à pessoa, o programa continua aberto e o job
+  é adiado. Quando ele fecha, abre de novo depois da atualização, na mesma sessão: o OneDrive fechado
+  de madrugada não fica parado.
+
   Em **sessão desconectada** ninguém vê o aviso: o agente pede e força sem esperar. Se nem à
   força fechar, o job volta adiado. Só vai para agentes que anunciam a capacidade
   `fechar-programa-v1` no check-in (o servidor guarda as capacidades da máquina); para os
@@ -2327,9 +2332,10 @@ da assinatura da Apple e instala.
   recusado; programa aberto (10, 11, 12) e o GitHub sem responder a versão (14: ele limita os pedidos
   por hora de cada rede) = adiado; download do fabricante (2, 77) = falhou sem instalar; Team ID
   diferente (5) = falhou, e vale olhar o log: o arquivo do fabricante não é o esperado.
-- **Limites.** O patchd não fecha programa aberto no Mac (o "fechar o programa com aviso" é só do
-  Windows) e não atualiza apps da App Store. Conferido num Mac do CI com a proteção de integridade
-  (SIP) desligada; comece por um Mac piloto antes de levar ao parque.
+- **Limites.** O patchd não fecha à força um programa no Mac (veja [Programa
+  aberto](#programa-aberto-na-instalação-de-terceiros)) e não atualiza apps da App Store. Conferido num
+  Mac do CI com a proteção de integridade (SIP) desligada; comece por um Mac piloto antes de levar ao
+  parque.
 
 ## Aprovação em lote e filtros em Patch
 

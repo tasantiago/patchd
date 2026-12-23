@@ -110,8 +110,8 @@ func Open(ctx context.Context, names []string, run runner) (bool, error) {
 	defer cancel()
 	for _, n := range names {
 		if path.IsAbs(n) {
-			if open, err := running(ctx, n, run); open || err != nil {
-				return open, err
+			if exe, err := running(ctx, n, run); exe != "" || err != nil {
+				return exe != "", err
 			}
 			continue
 		}

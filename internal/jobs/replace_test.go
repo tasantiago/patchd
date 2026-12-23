@@ -56,6 +56,21 @@ func TestReplaceEntry(t *testing.T) {
 	if p.Validate() == nil {
 		t.Error("installomator com replace")
 	}
+	// No Mac, o fechar com aviso não leva processos: quem sabe qual é o programa é o agente. A pedido da pessoa é só do Windows.
+	for minutos, serve := range map[int]bool{MinCloseNotice: true, 15: true, MaxCloseNotice: true, 0: false, MaxCloseNotice + 1: false} {
+		p.Replace, p.Close = nil, &CloseApps{NoticeMinutes: minutos}
+		if err := p.Validate(); (err == nil) != serve {
+			t.Errorf("installomator, aviso de %d min: %v", minutos, err)
+		}
+	}
+	if p.Close = (&CloseApps{User: `EXEMPLO\ana.souza`}); p.Validate() == nil {
+		t.Error("installomator, fechar a pedido da pessoa")
+	}
+	p = tpValido()
+	p.Processes, p.Close = nil, &CloseApps{NoticeMinutes: 15}
+	if p.Validate() == nil {
+		t.Error("no Windows, fechar sem a lista de processos")
+	}
 }
 
 // Os parâmetros do job desinstalar: a entrada da regularização, campo a campo, sem campo

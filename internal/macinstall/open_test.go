@@ -100,10 +100,10 @@ func TestProgramaAbertoPeloExecutavel(t *testing.T) {
 			}
 			// Na tela, o nome do programa; para o agente vigiar, o caminho que ele achou.
 			var aberto *jobs.OpenError
-			if !errors.Is(err, jobs.ErrRetry) || !errors.As(err, &aberto) || !strings.EqualFold(err.Error()[strings.Index(err.Error(), "programa aberto"):], "programa aberto (GIMP)") {
+			if !errors.Is(err, jobs.ErrRetry) || !errors.As(err, &aberto) || !strings.HasSuffix(err.Error(), "programa aberto (GIMP)") {
 				t.Fatalf("%v", err)
 			}
-			if len(aberto.Names) != 1 || !strings.EqualFold(aberto.Names[0], gimp) || !strings.EqualFold(leu, "/Applications/GIMP.app/Contents/Info.plist") {
+			if !slices.Equal(aberto.Names, []string{gimp}) || !strings.EqualFold(leu, "/Applications/GIMP.app/Contents/Info.plist") { // como o macOS o escreve
 				t.Errorf("vigia %q, leu %q", aberto.Names, leu)
 			}
 		})
