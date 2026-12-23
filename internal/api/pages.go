@@ -555,6 +555,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Security.Refresh = v.Security.Refresh || waiting
+		if v.Security.Ready, err = a.macReadyOf(ctx, id); err != nil {
+			a.internalError(w, r, "ler o que falta neste Mac", err)
+			return
+		}
 		if v.Security.FileVault, waiting, err = a.fileVaultView(ctx, id, v.Admin); err != nil {
 			a.internalError(w, r, "ler o FileVault", err)
 			return

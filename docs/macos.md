@@ -38,7 +38,43 @@ Uma vez por Mac, com ele na mesa. Depois disso, a TI faz o resto de longe.
 4. **Saia da conta de suporte.** No painel, na aba Segurança do Mac, escreva a senha provisória e clique em **Cuidar da conta
    suporte neste Mac**. A provisória deixa de valer: a nova é só daquele Mac e fica na [guarda](admin-local.md#nos-macs).
 5. **Ligue o FileVault** no mesmo lugar, com **Ligar agora**. A chave de recuperação também vai para a [guarda](filevault.md).
-6. Entregue o Mac à pessoa.
+6. **Dê ao agente o Acesso Total ao Disco** ([por quê e como](#o-que-falta-para-cuidar-de-longe)), e confira no painel que nada falta.
+7. Entregue o Mac à pessoa.
+
+## O que falta para cuidar de longe
+
+Em **Computadores › Macs**, o quadro *Cuidar de longe* diz quantos Macs a TI já cuida sem precisar ir até eles, e o que falta nos
+outros. Cada linha filtra a lista, e o CSV leva a mesma coluna. Na página de um Mac, aba **Segurança**, o mesmo quadro diz como
+resolver.
+
+| Falta | Sem isso |
+|---|---|
+| agente atual | ele não faz tudo o que está aqui |
+| [conta de suporte na guarda](admin-local.md#nos-macs) | a TI não entra no Mac, nem liga o FileVault ou atualiza o macOS sem a pessoa |
+| conta de suporte que abra o disco | o FileVault e, no Apple Silicon, a atualização do macOS dependem da pessoa |
+| [FileVault com a chave na guarda](filevault.md) | quem levar o Mac lê o disco, ou uma senha esquecida leva os arquivos |
+| Acesso Total ao Disco para o agente | o macOS pode recusar a remoção de programas |
+| proteções automáticas da Apple | as correções rápidas de segurança não entram sozinhas |
+| sair do outro MDM | dois cuidam do mesmo Mac, e um troca a chave do FileVault do outro |
+
+### Acesso Total ao Disco
+
+É a única permissão que o macOS só dá com a mão de alguém, no próprio Mac. Só um MDM a concederia de longe.
+
+1. Abra Ajustes do Sistema › Privacidade e Segurança › **Acesso Total ao Disco**, com um administrador.
+2. Clique em **+**, tecle ⇧⌘G, digite `/usr/local/sbin/patchd-agent` e confirme.
+3. Deixe a chave do `patchd-agent` ligada. O painel mostra no próximo contato.
+
+Sem ela, continuam funcionando a atualização do macOS, a conta de suporte, o FileVault, o isolamento da rede e as correções rápidas:
+nada disso lê os arquivos das pessoas. Depois de atualizar o agente, o macOS pode esquecer a permissão, porque o programa mudou. Se
+acontecer, o quadro volta a mostrar que ela falta.
+
+### Tirar um Mac de outro MDM
+
+O quadro diz em que servidor ele está. Tire o registro **lá**, no MDM antigo: é o caminho que também leva os perfis embora. Se o Mac
+foi comprado com registro automático no Apple Business, libere-o também lá, ou ele volta a se registrar quando for apagado.
+
+Enquanto os dois convivem, deixe o FileVault com um só: `PATCHD_FILEVAULT` em *só a pedido*, e sem *Guardar a chave* neste Mac.
 
 ## Atualizar o macOS
 
@@ -188,8 +224,7 @@ Os documentos e os ajustes das pessoas ficam: reinstalado, o programa volta como
 | a versão que não é mais a do pedido | o programa se atualizou no meio do caminho: peça de novo |
 | os de iPhone e iPad | tire pelo Finder |
 
-Se a resposta disser que **o macOS não deixou**, falta ao agente o Acesso Total ao Disco (Ajustes do Sistema › Privacidade e
-Segurança).
+Se a resposta disser que **o macOS não deixou**, falta ao agente o [Acesso Total ao Disco](#acesso-total-ao-disco).
 
 ## Administrador, sem dar a senha da TI
 
@@ -232,5 +267,10 @@ Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026)
   **Falta conferir** a instalação até o fim, com o reinício: a sonda parou antes para não perder a máquina.
 - A janela **Atualização de Software** abre dizendo "O Mac está atualizado" mesmo com uma versão nova disponível: é preciso
   clicar em *Buscar Atualizações*. Os nomes dos botões vieram dos textos em português do próprio sistema.
+
+O agente inteiro, instalado como serviço e contra um servidor de verdade, também rodou num Mac do CI (Intel): as correções rápidas, a
+conta de suporte assumida em lote, o FileVault ligado, conferido e com a chave trocada, um programa removido, o diagnóstico e a
+desinstalação. **Falta conferir** num Mac com a proteção de integridade (SIP) ligada, como os das pessoas: no CI ela vem desligada, e
+as recusas por falta do Acesso Total ao Disco não aparecem.
 
 Para ver o que o agente lê num Mac: `sudo patchd-agent -state`, no fim da saída, em `mac`.
