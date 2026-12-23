@@ -442,4 +442,5 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U16 | Apertei algo sem querer: o teclado em inglês, as teclas de filtragem, a tela virada, em preto e branco ou enorme; o que está ligado, por quê, e o botão (ou o atalho) que desliga; Caps Lock e teclado também na senha que não entra (docs/resolver.md) | **feito** |
 | U17 | Um arquivo só abre para leitura, ou está em uso: quem está com ele e desde quando, ou o que impede de gravar, dos últimos que a pessoa abriu (docs/resolver.md) | **feito** |
 | U18 | O pen drive não aparece: se a TI o bloqueia, se o computador o vê, onde está e se dá para ler (docs/resolver.md) | **feito** |
+| U19 | Segunda caça a bugs, com o servidor, os agentes e as Centrais vivos: todos os sistemas respondendo com erro não viravam queda; a página Sistemas esperava a conferência de quem não responde; um erro no cadastro escondia a manutenção marcada; as dicas levam ao outro problema num clique; varredura do painel (3.494 pedidos) e da Central (926) sem erro 500; agente e Central da versão anterior com o servidor novo | **feito** |
 | U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |

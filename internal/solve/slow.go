@@ -71,8 +71,8 @@ func (j *judge) slow() (fine string, try []string) {
 	}
 	j.takeMine("disco")
 	return fine, []string{
-		"É um programa só? Feche e abra de novo; se continua, confira Um programa fecha sozinho ou não abre.",
-		"É só a internet, ou um sistema? Confira Um site ou sistema não abre.",
+		"É um programa só? Feche e abra de novo. Se continua, confira " + other(Program) + ".",
+		"É só a internet, ou um sistema? Confira " + other(Site) + ".",
 		"Feche as abas e os programas que não está usando, e reinicie o computador no fim do dia.",
 		"Demora para ligar, ou acontece sempre na mesma hora? Diga isso no chamado: a TI vê o que mudou.",
 	}

@@ -155,7 +155,7 @@ func (j *judge) folder() (fine string, try []string) {
 	}
 	return fine, []string{
 		enter + ": um atalho antigo pode apontar para um lugar que mudou.",
-		"É só um arquivo que não abre? Outra pessoa pode estar com ele aberto.",
+		"É só um arquivo? Outra pessoa pode estar com ele: confira " + other(Busy) + ".",
 		"A pasta que falta não está na lista acima? Abra um chamado dizendo o nome dela.",
 	}
 }
@@ -304,7 +304,11 @@ func (j *judge) program() (fine string, try []string) {
 		case protocol.DiagCrashOOM:
 			what, do = " foi fechado por falta de memória ", "Feche outros programas antes de abri-lo."
 		}
-		x := j.add(Bad, name+what+times(c.Count)+" nesta semana, a última em "+clockOf(c.Last, j.Now, j.Loc), do)
+		when := dayOf(c.Last, j.Now, j.Loc) // "hoje às 09:12", "em 20/12"
+		if c.Count > 1 {
+			when = times(c.Count) + " nesta semana, a última " + when
+		}
+		x := j.add(Bad, name+what+when, do)
 		if hasUpdate(name, j.Updates) {
 			x.Do, x.Tab = "Há uma versão nova dele na Central, e é o que costuma resolver.", TabUpdates
 		}
