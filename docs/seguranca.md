@@ -165,6 +165,8 @@ quem resolve.
 | I | Ver a tela de alguém sem a pessoa saber | Quem está na máquina aceita; aviso na tela o tempo todo; modo ver recusado em três camadas; só o dono da sessão vê o vídeo | — |
 | D | Isolar a rede de tudo ao mesmo tempo | Um computador por vez, com prazo e volta sozinho; servidor, relé e controlador de domínio recusam; o job não diz o que fica liberado | — |
 | I | Senha do administrador local lida no banco ou no caminho | Fechada para a chave da máquina (HPKE) e para a de guarda; revelar pede motivo e gera aviso | Quem toma o processo do servidor lê, como a da BIOS (D1) |
+| I | Chave do FileVault lida no banco, no caminho ou no Mac | Sai do Mac fechada para a de guarda (HPKE, com o ID da máquina dentro); no Mac, só o root a lê, e só até fechá-la; revelar pede motivo, gera aviso, e ela é trocada em 8 horas | Quem toma o processo do servidor lê, como a da BIOS (D1) |
+| T/D | Agente comprometido manda chave falsa, ou muitas | O servidor abre o envelope antes de guardar e recusa o que não é daquela máquina; no máximo 20 por dia; a de antes fica, como anterior | A máquina comprometida pode mentir sobre a própria chave: a conferência de todo mês passa por ela |
 | I | Resposta das Perguntas ao parque (registro, contas, arquivos) | Só do administrador, em todas as telas (W6) | — |
 
 ### 4.10 O agente (SYSTEM ou root) ↔ o que está em volta dele

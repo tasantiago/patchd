@@ -29,6 +29,7 @@ const (
 	ReasonIsolation   = "isolamento"    // a máquina foi isolada da rede, ou voltou
 	ReasonTempAdmin   = "administrador" // alguém ganhou ou perdeu o administrador por tempo limitado
 	ReasonMacUpdate   = "macos"         // a atualização da Apple encomendada mudou de fase
+	ReasonFileVault   = "filevault"     // o disco foi cifrado, ou a chave dele andou (docs/filevault.md)
 	ReasonNeighbors   = "vizinhos"      // a varredura da rede terminou: os vizinhos vão já
 )
 

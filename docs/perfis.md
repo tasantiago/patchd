@@ -16,6 +16,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Cadastrar o próprio [segundo fator](segundo-fator.md) | sim | sim | sim |
 | Remover o segundo fator de outra pessoa | não | não | sim |
 | Trocar e revelar a senha do administrador local ([admin-local.md](admin-local.md)) | não | não | sim |
+| Ligar o FileVault de um Mac; revelar, conferir e trocar a chave dele ([filevault.md](filevault.md)) | não | não | sim |
 | Dar administrador por tempo limitado a quem usa o computador ([admin-temporario.md](admin-temporario.md)) | não | não | sim |
 | Isolar um computador da rede, e devolver ([isolar.md](isolar.md)) | não | não | sim |
 | Buscar atualizações agora; ligar pela rede | não | sim | sim |

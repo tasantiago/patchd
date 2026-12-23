@@ -124,6 +124,8 @@ func (a *api) deleteRetiredAction(w http.ResponseWriter, r *http.Request, s pane
 			a.audit(r, s, "maquina.excluir", id, "excluída de vez (aposentada)")
 		case errors.Is(err, store.ErrKeepsBIOS):
 			kept["bios"]++
+		case errors.Is(err, store.ErrKeepsDiskKey):
+			kept["disco"]++
 		case errors.Is(err, store.ErrMerged):
 			kept["mescla"]++
 		case errors.Is(err, store.ErrHasTerminal):
@@ -160,7 +162,8 @@ func retiredFlash(q url.Values, b *pageBase) {
 	}
 	b.Flash = fmt.Sprintf("%s máquina(s) excluída(s) de vez.", q.Get("excluidas"))
 	for _, k := range []struct{ key, text string }{
-		{"ficou_bios", "com a senha da BIOS guardada (o registro guarda a cópia)"},
+		{"ficou_bios", "com uma senha guardada, da BIOS ou do administrador local (o registro guarda a cópia)"},
+		{"ficou_disco", "com a chave do FileVault guardada (sem ela, ninguém abre o disco do Mac)"},
 		{"ficou_mescla", "que participam de uma mescla"},
 		{"ficou_terminal", "com sessões do Terminal (auditoria)"},
 		{"ficou_outras", "que não estavam aposentadas ou já não existiam"},

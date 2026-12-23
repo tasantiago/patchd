@@ -44,6 +44,7 @@ type acceptedJobs struct {
 	// a senha do administrador de fábrica (docs/admin-local.md)
 	localAdmins []acceptedLocalAdmin
 	tempAdmins  []acceptedTempAdmin
+	fileVaults  []acceptedFileVault // docs/filevault.md
 	// Limpeza de temporários.
 	cleanups []acceptedCleanup
 	// Desligar (Aula 22.3): o ID de cada job.
@@ -77,6 +78,11 @@ type acceptedMessage struct {
 type acceptedTempAdmin struct {
 	id int64
 	p  jobs.TempAdminParams
+}
+
+type acceptedFileVault struct {
+	id int64
+	p  jobs.FileVaultParams
 }
 
 type acceptedLocalAdmin struct {
@@ -398,6 +404,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Warn("job aceito: administrador por tempo limitado", "job_id", j.ID, "conta", p.Account, "minutos", p.Minutes)
 			acc.tempAdmins = append(acc.tempAdmins, acceptedTempAdmin{id: j.ID, p: p})
+		case jobs.TypeFileVault:
+			p, _ := jobs.ParseFileVaultParams(j.Params) // o Verify já conferiu
+			if a.FileVault == nil {
+				why := "este computador não tem o FileVault"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Warn("job aceito: FileVault", "job_id", j.ID, "pedido", p.Action)
+			acc.fileVaults = append(acc.fileVaults, acceptedFileVault{id: j.ID, p: p})
 		case jobs.TypeMessage:
 			p, _ := jobs.ParseMessageParams(j.Params) // o Verify já conferiu
 			if a.Message == nil {
@@ -1012,6 +1028,27 @@ func (a *Agent) runTempAdmins(ctx context.Context, list []acceptedTempAdmin) []P
 	}
 	return out
 }
+
+// runFileVaults cuida do FileVault. O detalhe nunca traz a chave.
+func (a *Agent) runFileVaults(ctx context.Context, list []acceptedFileVault) []PendingJobResult {
+	var out []PendingJobResult
+	for _, j := range list {
+		detail, err := a.FileVault(ctx, j.id, j.p)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, err.Error()
+		case err != nil:
+			status, detail = protocol.JobResultFailed, err.Error()
+		}
+		a.Logger.Warn("FileVault", "job_id", j.id, "pedido", j.p.Action, "status", status, "detail", detail)
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out
+}
+
+// FileVaultChanged: o pedido do FileVault andou, e vai já no próximo check-in.
+func (a *Agent) FileVaultChanged() { a.wakeFor(ReasonFileVault) }
 
 // TempAdminChanged: alguém entrou ou saiu do grupo de administradores, e vai já no próximo check-in.
 func (a *Agent) TempAdminChanged() { a.wakeFor(ReasonTempAdmin) }

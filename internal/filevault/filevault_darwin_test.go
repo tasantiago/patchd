@@ -34,8 +34,8 @@ func senhaDeEntrada(t *testing.T) string {
 	return s
 }
 
-// Num Mac de verdade: o pedido à pessoa e o desfazer; ligar com a conta de suporte, conferir, trocar e guardar de novo. Deixa o
-// disco como estava.
+// Num Mac de verdade: o pedido à pessoa e o desfazer; ligar com a conta de suporte, conferir, trocar e guardar de novo. No fim, pede
+// para desligar.
 func TestFileVaultDeVerdade(t *testing.T) {
 	if os.Geteuid() != 0 || os.Getenv("PATCHD_TEST_CORRECOES") != "1" {
 		t.Skip("precisa de root e de um Mac descartável (PATCHD_TEST_CORRECOES=1)")
@@ -92,7 +92,7 @@ func TestFileVaultDeVerdade(t *testing.T) {
 	}
 	var velha string
 	t.Cleanup(func() {
-		out, err := run(context.Background(), plist(entry("Password", m.guardada())), "", fdesetupPath, "disable", "-inputplist")
+		out, err := run(context.Background(), plist(login(conta, senha)), "", fdesetupPath, "disable", "-inputplist")
 		t.Logf("desligar: %s %v", strings.TrimSpace(out), err)
 	})
 	for i, passo := range []struct {

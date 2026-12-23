@@ -3,6 +3,7 @@ package filevault
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -38,6 +39,17 @@ func run(ctx context.Context, stdin, out, name string, args ...string) (string, 
 	err = cmd.Run()
 	_, _ = f.Sync(), f.Close()
 	return text.String(), err
+}
+
+// attached roda o comando ligado ao terminal de quem chamou, com a saída no arquivo.
+func attached(ctx context.Context, out, name string, args ...string) error {
+	f, err := create(out)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- idem
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, f, os.Stderr
+	return errors.Join(cmd.Run(), f.Close())
 }
 
 // create abre um arquivo novo, só do root. Um que já tem algo dentro é uma chave que ainda não foi para a guarda: não se escreve

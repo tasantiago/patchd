@@ -44,6 +44,8 @@ const (
 
 	// Every: de quanto em quanto tempo o agente procura uma chave nova e insiste na entrega.
 	Every = time.Minute
+	// maxWait: o mais que ele espera entre uma entrega que falhou e a próxima.
+	maxWait = 10 * time.Minute
 	// settle: quanto o macOS tem para escrever a chave depois de o disco aparecer cifrado, e uma escrita para terminar.
 	settle = 5 * time.Minute
 	// never: o valor com que o macOS pergunta a cada entrada na conta, sem nunca exigir.
@@ -79,6 +81,9 @@ type Keeper struct {
 	order *order
 	// view é o que o estado do check-in mostra: lido sem esperar uma entrega que demora.
 	view atomic.Pointer[protocol.MacFileVault]
+	// wait e next: quanto esperar, e até quando, depois de uma entrega que falhou.
+	wait time.Duration
+	next time.Time
 }
 
 // order é o pedido que espera, gravado: vale depois de reiniciar.
@@ -311,7 +316,7 @@ func (k *Keeper) ask(ctx context.Context, jobID int64, p jobs.FileVaultParams) (
 			front = u.Account
 		}
 	}
-	if front != "" && !slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, front) }) {
+	if front != "" && !slices.Contains(owners, front) {
 		return "", refuse("quem está usando o Mac (%s) não abre o disco dele; quem abre: %s", front, strings.Join(owners, ", "))
 	}
 	escrow, err := p.EscrowKey()
@@ -474,12 +479,26 @@ func (k *Keeper) deliver(ctx context.Context) bool {
 	return true
 }
 
+// insist tenta a entrega. Se falha, espera cada vez mais até a próxima.
+func (k *Keeper) insist(ctx context.Context) {
+	now := k.Now()
+	switch {
+	case now.Before(k.next):
+	case k.deliver(ctx):
+		k.wait, k.next = 0, time.Time{}
+	default:
+		k.wait = min(max(2*k.wait, Every), maxWait)
+		k.next = now.Add(k.wait)
+	}
+}
+
 // Tick procura uma chave nova, insiste na entrega e confere se o pedido ainda está de pé.
 func (k *Keeper) Tick(ctx context.Context) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.collect(ctx)
-	k.deliver(ctx)
+	k.insist(ctx)
+	k.view.Store(k.look()) // o arquivo da chave pode ter aparecido, ainda pela metade
 	if k.order == nil || k.order.Waiting != protocol.FileVaultLogin || k.stuck() {
 		return
 	}
@@ -535,14 +554,23 @@ func (k *Keeper) look() *protocol.MacFileVault {
 	return &protocol.MacFileVault{JobID: k.order.JobID, Waiting: k.order.Waiting, Since: k.order.Since, Unsent: unsent, Problem: k.order.Problem}
 }
 
-// ErrNoOrder: ninguém pediu, no painel, para guardar a chave deste Mac.
-var ErrNoOrder = errors.New("o painel ainda não pediu a chave deste Mac: peça em Segurança › FileVault › Guardar a chave, e espere um minuto")
+var (
+	// ErrNoOrder: ninguém pediu, no painel, para guardar a chave deste Mac.
+	ErrNoOrder = errors.New("o painel ainda não pediu a chave deste Mac: peça em Segurança › FileVault › Guardar a chave, e espere um minuto")
+	// ErrOnTheWay: a chave feita há pouco ainda não foi recolhida pelo serviço.
+	ErrOnTheWay = errors.New("uma chave nova já foi feita e está a caminho da guarda: espere um minuto e veja no painel")
+)
 
-// Terminal faz uma chave nova com alguém no Terminal: o próprio macOS pergunta a conta e a senha, e o patchd não as vê. ask roda
-// o fdesetup ligado ao terminal, com a saída no arquivo. O serviço acha a chave e a entrega.
-func Terminal(ctx context.Context, dataDir string, ask func(ctx context.Context, out, name string, args ...string) error) error {
+// Terminal faz uma chave nova com alguém no Terminal: o próprio macOS pergunta a conta e a senha, e o patchd não as vê. O serviço
+// acha a chave no arquivo e a entrega.
+func Terminal(ctx context.Context, dataDir string) error { return terminal(ctx, dataDir, attached) }
+
+func terminal(ctx context.Context, dataDir string, ask func(ctx context.Context, out, name string, args ...string) error) error {
 	k := New(dataDir)
-	if k.order == nil || k.order.Waiting != protocol.FileVaultTerminal {
+	switch {
+	case k.stuck():
+		return ErrOnTheWay
+	case k.order == nil || k.order.Waiting != protocol.FileVaultTerminal:
 		return ErrNoOrder
 	}
 	tmp := k.at(freshFile + partial)
@@ -552,7 +580,10 @@ func Terminal(ctx context.Context, dataDir string, ask func(ctx context.Context,
 		}
 		return err
 	}
-	return os.Rename(tmp, k.at(freshFile))
+	if err := os.Rename(tmp, k.at(freshFile)); err != nil && !errors.Is(err, fs.ErrNotExist) { // não existe: o serviço já a recolheu
+		return err
+	}
+	return nil
 }
 
 // login: a conta e a senha, para a entrada do fdesetup.

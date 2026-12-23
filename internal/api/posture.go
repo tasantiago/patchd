@@ -590,6 +590,7 @@ type postureTab struct {
 	Baits      []baitRow      // docs/isca.md
 	PenDrives  []penDriveRow  // docs/pen-drives.md
 	LocalAdmin localAdminView // docs/admin-local.md
+	FileVault  fileVaultView  // docs/filevault.md
 	TempAdmin  tempAdminView  // docs/admin-temporario.md
 	Asks       []sensorOption // perguntas para investigar esta máquina (só o admin)
 }
@@ -788,6 +789,7 @@ const postureCSS = `
 .nivel-pill.grave{background:#fbe9e9;color:#a12424}.nivel-pill.atencao{background:#fff4dc;color:#8a5a00}.nivel-pill.ok{background:#e7f6ec;color:#16692f}
 .lc .sg{stroke:var(--vermelho)}.lc-legenda .sg::before{background:var(--vermelho)}.seg-itens{list-style:none;margin:0;padding:0}.seg-itens li{margin:0 0 .25rem;overflow-wrap:anywhere}.seg-itens .nivel-pill{margin-right:.35rem}
 td.seg-item{min-width:15rem}td.seg-item small{display:block;color:var(--muted)}tr.seg-ativo td{background:#f2f7fd}
+.fv-botoes{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}
 .seg-busca{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}.seg-busca input[type=search]{flex:1 1 14rem;min-width:0}
 `
 
@@ -831,6 +833,7 @@ func init() {
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+{{template "filevault" .FileVault}}
 {{template "admin-tempo" .TempAdmin}}
 {{template "admin-local" .LocalAdmin}}
 {{template "pen-drives-aba" .PenDrives}}

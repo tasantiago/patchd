@@ -6,6 +6,9 @@ import "time"
 // recuperação à guarda, já fechada. Os anteriores recusam o job filevault.
 const CapabilityFileVault = "filevault-v1"
 
+// DiskKeyPath recebe a chave de recuperação já fechada (DiskKey).
+const DiskKeyPath = "/api/v1/agent/disk-key"
+
 // O que o pedido do FileVault espera, no Mac.
 const (
 	// FileVaultLogin: a pessoa sair da conta e entrar de novo; o macOS pede para ligar.
@@ -36,8 +39,8 @@ func (m *MacFileVault) normalize() {
 	m.Problem = diagLine(m.Problem, maxDiagText)
 }
 
-// DiskKey é a chave de recuperação a caminho da guarda (POST /api/v1/agent/disk-key). O agente a fecha antes de guardá-la no
-// próprio disco, e só a apaga depois de o servidor confirmar.
+// DiskKey é a chave de recuperação a caminho da guarda (POST DiskKeyPath). O agente a fecha antes de guardá-la no próprio disco,
+// e só a apaga depois de o servidor confirmar.
 type DiskKey struct {
 	JobID  int64     `json:"job_id"`
 	KeyID  string    `json:"key_id"` // a impressão da chave da guarda que fechou
