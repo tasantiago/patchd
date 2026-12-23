@@ -168,7 +168,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
-	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil fora do Windows
+	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil no Linux
 	mac := newMacUpdate(opts.DataDir, logger) // docs/macos.md: nil fora do macOS
 	ag := &agent.Agent{
 		Client: client,

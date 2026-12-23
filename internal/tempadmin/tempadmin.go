@@ -27,7 +27,7 @@ const (
 	clockBack = 5 * time.Minute
 )
 
-// group é o grupo de administradores do sistema. id é o SID da conta.
+// group é o grupo de administradores do sistema. id é o SID da conta; no Mac, o nome dela.
 type group interface {
 	// Person acha a conta. refusal: por que ela não pode entrar.
 	Person(account string) (id, refusal string, err error)

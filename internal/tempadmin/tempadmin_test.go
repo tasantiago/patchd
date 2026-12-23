@@ -20,7 +20,7 @@ type grupoFalso struct {
 
 func (g *grupoFalso) Person(conta string) (string, string, error) {
 	switch {
-	case strings.HasSuffix(conta, `\grupo`):
+	case !strings.Contains(conta, `\`), strings.HasSuffix(conta, `\grupo`):
 		return "", conta + " não é a conta de uma pessoa", nil
 	case strings.HasSuffix(conta, `\ninguem`):
 		return "", "", errors.New("conta não encontrada")
