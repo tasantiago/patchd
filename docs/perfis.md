@@ -4,7 +4,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 
 | | leitura | atendimento (N1) | admin (N2) |
 |---|---|---|---|
-| Ver o parque, os inventários, os alertas e os relatórios | sim | sim | sim |
+| Ver o parque, os inventários, os alertas, os [sistemas](sistemas.md) e os relatórios | sim | sim | sim |
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |

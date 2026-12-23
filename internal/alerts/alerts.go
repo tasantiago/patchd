@@ -46,17 +46,20 @@ const (
 	// KindPrograms: um programa da lista de não autorizados apareceu num computador
 	// (docs/programas-nao-autorizados.md).
 	KindPrograms = "programas"
+	// KindSystems: um sistema da instituição caiu ou voltou, ou o certificado dele vai vencer
+	// (docs/sistemas.md). No canal, quem manda é o robô, que não espera os 5 minutos.
+	KindSystems = "sistemas"
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp}
+var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp}
+var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -70,6 +73,7 @@ type Store interface {
 	SoftwareFindings(ctx context.Context, f store.SoftwareFindingFilter) ([]store.SoftwareFinding, error)
 	SoftwareRules(ctx context.Context) ([]store.SoftwareRule, error)
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
+	SystemOutages(ctx context.Context, since time.Time, limit int) ([]store.SystemOutage, error)
 	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
@@ -255,6 +259,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindHelp) {
 		m, err := w.help(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindSystems) {
+		m, err := w.systems(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

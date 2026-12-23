@@ -27,6 +27,7 @@ var tgCommands = []telegram.Command{
 	{Command: "atendimentos", Description: "pedidos de ajuda abertos"},
 	{Command: "meus", Description: "os pedidos que estão com você"},
 	{Command: "pedido", Description: "abre um pedido por quem falou com você"},
+	{Command: "sistemas", Description: "os sistemas da instituição estão no ar?"},
 	{Command: "avisos", Description: "avisos da TI na Central: publicar e encerrar"},
 	{Command: "pendencias", Description: "o que espera aprovação"},
 	{Command: "diagnostico", Description: "o que está errado numa máquina"},
@@ -171,7 +172,8 @@ type fleetSummary struct {
 	PerfOpen               int
 	Sources                int
 	Forbidden              int
-	Missing                int // casos de desaparecimento abertos
+	Missing                int          // casos de desaparecimento abertos
+	Down                   []systemDown // sistemas da instituição fora do ar
 	HelpWaiting, HelpDoing int
 	JobsFailed             int // em 24 h
 	Patches, TPs, Requests int // esperando aprovação
@@ -251,6 +253,9 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 			s.HelpDoing++
 		}
 	}
+	if s.Down, err = a.systemsDown(ctx); err != nil {
+		return s, err
+	}
 	js, err := a.store.Jobs(ctx, "", 1000)
 	if err != nil {
 		return s, err
@@ -290,6 +295,9 @@ func (s fleetSummary) text() telegram.HTML {
 	}
 	h += "\n"
 	quiet := h
+	if len(s.Down) > 0 {
+		h += telegram.Fmt("\n🔴 <b>Fora do ar:</b> %s", systemNames(s.Down))
+	}
 	line(s.HelpWaiting, "🙋", "pedido(s) de ajuda sem ninguém")
 	line(s.HelpDoing, "💬", "pedido(s) em atendimento")
 	line(s.SecBad, "🛡", "com problema grave de segurança")

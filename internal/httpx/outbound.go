@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -23,11 +24,29 @@ type directKey struct{}
 // moram os serviços que confiam em quem fala de dentro. A conferência é no endereço IP da conexão,
 // depois do DNS: um nome que aponta para 127.0.0.1 também não passa. A rede interna continua valendo
 // (a instituição pode ter o seu espelho). Pelo proxy do ambiente, quem decide é o proxy.
-func Outbound() http.RoundTripper {
+func Outbound() http.RoundTripper { return outboundTransport() }
+
+// OutboundTLS é o Outbound com a configuração de TLS de quem chama, e uma conexão nova a cada pedido: quem
+// confere se um sistema está no ar quer o caminho inteiro, e não a conexão que já estava aberta.
+func OutboundTLS(cfg *tls.Config) http.RoundTripper {
+	o := outboundTransport()
+	o.t.TLSClientConfig, o.t.DisableKeepAlives = cfg, true
+	return o
+}
+
+func outboundTransport() *outbound {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, ControlContext: refuseInternal}
-	t.DialContext = d.DialContext
+	t.DialContext = outboundDialer().DialContext
 	return &outbound{t: t}
+}
+
+func outboundDialer() *net.Dialer {
+	return &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, ControlContext: refuseInternal}
+}
+
+// DialOutbound abre uma conexão com a mesma regra do Outbound, sem HTTP e sem proxy.
+func DialOutbound(ctx context.Context, network, addr string) (net.Conn, error) {
+	return outboundDialer().DialContext(context.WithValue(ctx, directKey{}, true), network, addr)
 }
 
 type outbound struct{ t *http.Transport }

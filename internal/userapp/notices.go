@@ -11,7 +11,10 @@ import (
 // Os avisos da TI (docs/avisos.md): no topo de todas as abas enquanto valem, e um balão quando
 // aparece um novo.
 
-type itNotice struct{ Text, When, Until, Class string }
+type itNotice struct {
+	Text, When, Until, Class string
+	System                   bool // a queda de um sistema: a aba Sistemas já conta
+}
 
 func (a *App) noticeViews(l []protocol.SelfServiceNotice) []itNotice {
 	var out []itNotice
@@ -23,6 +26,9 @@ func (a *App) noticeViews(l []protocol.SelfServiceNotice) []itNotice {
 		v := itNotice{Text: n.Text, When: n.At.In(a.loc()).Format("02/01 15:04"), Until: n.Until.In(a.loc()).Format("02/01 15:04"), Class: "andamento"}
 		if n.Level == protocol.NoticeWarn {
 			v.Class = "atencao"
+		}
+		if n.ID >= protocol.SystemNoticeBase { // a queda de um sistema acaba quando ele volta, e não numa hora marcada
+			v.Until, v.System = "", true
 		}
 		out = append(out, v)
 	}

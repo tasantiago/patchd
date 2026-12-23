@@ -42,7 +42,8 @@ type navCounts struct {
 	// ThirdParty: programas de terceiros com versão nova para baixar ou com a guardada mais
 	// nova aguardando aprovação (tpbatch.go).
 	ThirdParty int
-	Help       int // pedidos de ajuda que ninguém assumiu (helpdesk.go)
+	Help       int          // pedidos de ajuda que ninguém assumiu (helpdesk.go)
+	Down       []systemDown // sistemas da instituição fora do ar agora (systems.go)
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -135,6 +136,11 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 			}
 		}
 		n.Sources = len(seen)
+	} else {
+		errs = append(errs, err)
+	}
+	if l, err := a.systemsDown(ctx); err == nil {
+		n.Down = l
 	} else {
 		errs = append(errs, err)
 	}

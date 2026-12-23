@@ -38,7 +38,7 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda`). Vazio, no Telegram: pedidos,
+   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: pedidos,
    campanhas, fontes, **ações sensíveis**, **alertas de desempenho**, **computadores menos protegidos**, **programas não autorizados** e **pedidos de ajuda** (o canal é da equipe que
    atende; no e-mail, o padrão continua sem os cinco últimos).
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
@@ -56,6 +56,8 @@ saída é `api.telegram.org:443`.
    - **Programas não autorizados** (`programas`): um programa da lista de Inventário › Não
      autorizados apareceu num computador. Veja
      [programas-nao-autorizados.md](programas-nao-autorizados.md).
+   - **Sistemas da instituição** (`sistemas`): o que caiu, o que voltou e o certificado que vai vencer, em até um
+     minuto. Quem já gravou a lista precisa marcar este item. Veja [sistemas.md](sistemas.md).
    - **Pedidos de ajuda** (`ajuda`): em até um minuto, com o assunto, a pessoa, o computador, o
      começo do texto e o botão **Abrir e assumir**, que mostra o pedido na conversa privada. Veja
      [pedir-ajuda.md](pedir-ajuda.md).
@@ -124,7 +126,7 @@ própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
   retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
-- consulta `/maquina`, `/resumo` e `/seguranca`.
+- consulta `/maquina`, `/resumo`, `/sistemas` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
 continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
@@ -176,6 +178,7 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/sistemas       os sistemas da instituição estão no ar? (sistemas.md)
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
 /atendimentos   os pedidos de ajuda abertos, com os botões para assumir, responder e resolver
