@@ -62,7 +62,7 @@ func (m *macDoFV) contata(caps ...string) {
 	m.t.Helper()
 	s := estadoFora("ana.souza")
 	s.BoxKey, s.Mac = machinebox.EncodePublic(m.caixaPub), &m.estado
-	s.Posture = &protocol.Posture{CollectedAt: time.Now().UTC(), OS: "darwin", Volumes: []protocol.PostureVolume{{Mount: "/Volumes/Copia", Encrypted: new(false)}, {Mount: "/", System: true, Encrypted: m.ligado}}}
+	s.Posture = &protocol.Posture{CollectedAt: time.Now().UTC(), OS: "darwin", Volumes: []protocol.PostureVolume{{Mount: "/Volumes/Copia", Encrypted: new(false)}, {Mount: "/", System: true, Encrypted: m.ligado}, {Mount: "/Volumes/Fotos", Encrypted: new(false)}}}
 	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: append(caps, protocol.CapabilityJobs), State: s})
 	if r := envia(m.h, "POST", "/api/v1/agent/checkin", m.cred, b); r.Code != http.StatusOK {
 		m.t.Fatalf("%d %s", r.Code, r.Body)
@@ -305,10 +305,15 @@ func TestFileVaultPedidoAPessoa(t *testing.T) {
 		t.Errorf("trilha: %+v", ev)
 	}
 	m.confere("revelada", m.aba(sessaoAdmin), []string{"revelada 1 vez(es), a última por thyago"}, []string{"será trocada"}) // a que não vale mais não se troca
-	velha := m.chave(maqWin, chaveUm)
-	velha.KeyID = "ffffffffffff"
+	outraGuarda, _ := machinebox.Generate()
+	outraPub, _ := machinebox.Public(outraGuarda)
+	env, _ := diskkey.Seal(outraPub, maqWin, chaveUm)
+	velha := protocol.DiskKey{JobID: 1, KeyID: machinebox.KeyID(outraPub), Sealed: base64.StdEncoding.EncodeToString(env), MadeAt: time.Now().Add(48 * time.Hour)}
 	if r := m.entrega(velha); r.Code != http.StatusOK {
 		t.Fatalf("de uma guarda anterior: %d %s", r.Code, r.Body)
+	}
+	if l, _ := m.st.DiskKeys(context.Background(), maqWin); l[0].MadeAt.After(time.Now()) {
+		t.Errorf("o relógio adiantado do Mac entrou na guarda: %s", l[0].MadeAt)
 	}
 	if b := m.aba(sessaoAdmin); strings.Contains(b, "/filevault/3/revelar") {
 		t.Error("oferece revelar a que não abre")
@@ -357,6 +362,8 @@ func TestFileVaultComAContaDeSuporte(t *testing.T) {
 	}
 	// A conta perde o token, ou a TI escolhe outra: não há mais como fazer a distância.
 	m.par[api.LocalAdminMacKey] = "ti"
+	m.estado.Owners = []string{"ana.souza", "suporte", "ti"}
+	m.contata(protocol.CapabilityFileVault)
 	m.confere("outra conta", m.aba(sessaoAdmin), []string{"Precisa de uma pessoa no Terminal"}, nil)
 	m.par[api.LocalAdminMacKey] = "suporte"
 	m.estado.Owners = []string{"ana.souza"}
@@ -414,5 +421,41 @@ func TestChavesDemaisNumDia(t *testing.T) {
 	}
 	if r := m.entrega(primeira); r.Code != http.StatusOK {
 		t.Errorf("a repetida: %d", r.Code)
+	}
+	// As de outros dias não contam.
+	m = novoMacDoFV(t)
+	for i := range 25 {
+		if _, err := m.st.AddDiskKey(context.Background(), store.DiskKey{MachineID: maqWin, Escrow: []byte{byte(i)}, EscrowKeyID: "k", JobID: 1, MadeAt: time.Now().AddDate(0, 0, -2), CreatedAt: time.Now().AddDate(0, 0, -2)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := m.entrega(m.chave(maqWin, chaveUm)); r.Code != http.StatusOK {
+		t.Errorf("a de hoje: %d %s", r.Code, r.Body)
+	}
+}
+
+// Só a conferência que deu certo conta como conferida: nem a que falhou, nem uma troca.
+func TestConferenciaDaChave(t *testing.T) {
+	m := novoMacDoFV(t)
+	m.ligado = new(true)
+	m.contata(protocol.CapabilityFileVault)
+	if r := m.entrega(m.chave(maqWin, chaveUm)); r.Code != http.StatusOK {
+		t.Fatal(r.Body)
+	}
+	for _, c := range []struct {
+		botao, fim, detalhe string
+		conferida           bool
+	}{
+		{"conferir", protocol.JobResultFailed, "o macOS não respondeu", false},
+		{"trocar", protocol.JobResultOK, "chave trocada; a chave vai para a guarda no próximo contato com o servidor", false},
+		{"conferir", protocol.JobResultOK, "a chave guardada abre este disco", true},
+	} {
+		if e := m.clica(c.botao, nil); e != "" {
+			t.Fatal(c.botao, e)
+		}
+		m.responde(c.fim, c.detalhe)
+		if l, _ := m.st.DiskKeys(context.Background(), maqWin); (l[0].CheckedAt != nil) != c.conferida || l[0].State != store.DiskKeyActive {
+			t.Errorf("%s, %s: %+v", c.botao, c.fim, l[0])
+		}
 	}
 }
