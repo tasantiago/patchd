@@ -135,7 +135,7 @@ button:hover{background:var(--azul-2);border-color:var(--azul-2)}
 button.sec{background:#fff;color:var(--azul)}button.sec:hover{background:#eef5fd}
 button.perigo{background:#fff;color:var(--vermelho);border-color:#ecb3b3}button.perigo:hover{background:#fbe9e9}
 a.btn{display:inline-block;padding:.32rem .75rem;border:1px solid var(--azul);border-radius:6px;color:var(--azul);text-decoration:none;font-size:.84rem;background:#fff}
-a.btn:hover{background:#eef5fd}.grupo-btn{display:inline-flex}.grupo-btn a.btn{border-radius:0}.grupo-btn a.btn:first-child{border-radius:6px 0 0 6px}.grupo-btn a.btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+a.btn:hover{background:#eef5fd}.grupo-btn{display:inline-flex}.grupo-btn a.btn{border-radius:0}.grupo-btn a.btn:first-child{border-radius:6px 0 0 6px}.grupo-btn a.btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}.grupo-btn a.btn:only-child{border-radius:6px;margin-left:0}
 input,select{font:inherit;font-size:.9rem;padding:.38rem .6rem;border:1px solid #d5dae1;border-radius:6px;background:#fff;color:var(--texto)}
 input:focus,select:focus{outline:2px solid rgba(6,111,209,.25);border-color:var(--azul)}
 input[type=checkbox],input[type=radio]{padding:0}

@@ -141,6 +141,8 @@ type Agent struct {
 	// TempAdmin põe alguém no grupo de administradores por um tempo, ou o tira (internal/tempadmin,
 	// docs/admin-temporario.md). nil: o agente recusa.
 	TempAdmin func(ctx context.Context, jobID int64, p jobs.TempAdminParams) (string, error)
+	// FileVault liga o FileVault de um Mac ou cuida da chave dele (internal/filevault, docs/filevault.md). nil: o agente recusa.
+	FileVault func(ctx context.Context, jobID int64, p jobs.FileVaultParams) (string, error)
 	// Isolate isola a máquina da rede ou a devolve (internal/isolate, docs/isolar.md). nil: o agente
 	// recusa o job. jobs.ErrRefused vira "rejeitado".
 	Isolate func(ctx context.Context, jobID int64, p jobs.IsolateParams) (string, error)
@@ -549,11 +551,13 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 
 	// Correções rápidas e diagnóstico do atendimento: como as perguntas, na hora (quem atende
 	// espera na tela). A correção vem antes: o diagnóstico pedido junto já mostra o efeito.
-	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 || len(accepted.localAdmins) > 0 || len(accepted.tempAdmins) > 0 {
+	if len(accepted.quickFixes) > 0 || len(accepted.diagnoses) > 0 || len(accepted.messages) > 0 || len(accepted.isolations) > 0 || len(accepted.localAdmins) > 0 || len(accepted.tempAdmins) > 0 ||
+		len(accepted.fileVaults) > 0 {
 		state.PendingJobResults = append(state.PendingJobResults, a.runMessages(ctx, accepted.messages)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runIsolations(ctx, accepted.isolations)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runLocalAdmin(ctx, accepted.localAdmins)...)
 		state.PendingJobResults = append(state.PendingJobResults, a.runTempAdmins(ctx, accepted.tempAdmins)...)
+		state.PendingJobResults = append(state.PendingJobResults, a.runFileVaults(ctx, accepted.fileVaults)...) // depois da senha da conta de suporte
 		state.PendingJobResults = append(state.PendingJobResults, a.runQuickFixes(ctx, accepted.quickFixes)...)
 		if len(accepted.diagnoses) > 0 {
 			state.PendingJobResults = append(state.PendingJobResults, a.runDiagnoses(ctx, accepted.diagnoses)...)

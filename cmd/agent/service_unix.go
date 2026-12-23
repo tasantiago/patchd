@@ -43,7 +43,7 @@ func runAsService(logger *slog.Logger, loop func(context.Context) int) int {
 // requireAdmin recusa instalar ou remover o serviço sem root.
 func requireAdmin(stderr io.Writer) bool {
 	if os.Geteuid() != 0 {
-		fmt.Fprintln(stderr, "patchd-agent: instalar ou remover o serviço exige root (use sudo)")
+		fmt.Fprintln(stderr, "patchd-agent: este comando exige root (use sudo)")
 		return false
 	}
 	return true

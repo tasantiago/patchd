@@ -144,6 +144,11 @@ Segurança).
 - **Para a equipe:** uma [conta de suporte em cada Mac](admin-local.md#nos-macs), com senha sorteada, guardada cifrada e trocada
   depois de revelada. É o que um MDM faria com o administrador gerenciado.
 
+## Cifrar o disco, com a chave guardada
+
+O [FileVault](filevault.md), ligado a distância ou pela própria pessoa, e a chave de recuperação de cada Mac guardada cifrada no
+patchd. Num MDM, é o perfil de FileVault com a guarda da chave.
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.

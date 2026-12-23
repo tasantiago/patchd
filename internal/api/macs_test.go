@@ -5,8 +5,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/csv"
+	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +223,79 @@ func TestParqueSemMacs(t *testing.T) {
 	}
 	if b := pagina(h, "GET", "/painel/parque", sessaoTeste, nil).Body.String(); strings.Contains(b, `href="/painel/macs"`) {
 		t.Error("o menu mostra a página sem nenhum Mac")
+	}
+}
+
+// docs/filevault.md: o disco de cada Mac na página, no filtro e no CSV.
+func TestDiscoDosMacs(t *testing.T) {
+	ctx, agora := context.Background(), time.Now().UTC()
+	h, st, _ := ambientePaginas(t)
+	sim, nao := true, false
+	espera := protocol.MacFileVault{JobID: 1, Waiting: protocol.FileVaultLogin, Since: agora}
+	desfeito := espera
+	desfeito.Problem = "alguém o desfez"
+	quer := map[string]string{}
+	for _, c := range []struct {
+		id, disco string
+		cifrado   *bool
+		fv        *protocol.MacFileVault
+		chave     string // o estado dela na guarda
+	}{
+		{"mac-aberto", "Sem cifra", &nao, nil, ""},
+		{"mac-desfeito", "Sem cifra", &nao, &desfeito, ""},
+		{"mac-desligou", "Sem cifra", &nao, nil, "ativa"}, // alguém desligou o FileVault depois
+		{"mac-espera", "Esperando a pessoa", &nao, &espera, ""},
+		{"mac-sem-chave", "Cifrado, sem a chave", &sim, nil, ""},
+		{"mac-trocada", "Cifrado, sem a chave", &sim, nil, "invalida"},
+		{"mac-guardado", "Cifrado, chave guardada", &sim, nil, "ativa"},
+		{"mac-calado", "Sem informação", nil, nil, ""},
+	} {
+		quer[c.id] = c.disco
+		_, _ = st.SaveInventory(ctx, c.id, protocol.InventoryReport{SchemaVersion: 1, Hash: c.id, OS: protocol.OSInfo{ID: "macos", Name: "macOS", Version: "26.7.5", Hostname: c.id}})
+		if _, err := st.CheckInAll(ctx, c.id, store.Checkin{AgentVersion: "v1", At: agora, State: &protocol.MachineState{CollectedAt: agora, Mac: &protocol.MacState{FileVault: c.fv}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SavePosture(ctx, store.MachinePosture{MachineID: c.id, Data: protocol.Posture{CollectedAt: agora, OS: "darwin",
+			Volumes: []protocol.PostureVolume{{Mount: "/Volumes/Copia", Encrypted: &sim}, {Mount: "/", System: true, Encrypted: c.cifrado}}}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if c.chave != "" {
+			if _, err := st.AddDiskKey(ctx, store.DiskKey{MachineID: c.id, Escrow: []byte(c.id), EscrowKeyID: "k1", JobID: 1, MadeAt: agora, CreatedAt: agora}); err != nil {
+				t.Fatal(err)
+			}
+			if l, _ := st.DiskKeys(ctx, c.id); c.chave == store.DiskKeyStale {
+				_ = st.MarkDiskKeyChecked(ctx, c.id, l[0].ID, false, agora)
+			}
+		}
+	}
+	// discos lê, de cada linha da lista, o que a coluna do disco diz.
+	reLinha := regexp.MustCompile(`<a href="/painel/maquinas/([a-z-]+)\?aba=seguranca#filevault"><span class="nivel-pill [a-z_]+">([^<]+)</span>`)
+	discos := func(q string) map[string]string {
+		out := map[string]string{}
+		for _, m := range reLinha.FindAllStringSubmatch(pagina(h, "GET", "/painel/macs"+q, sessaoTeste, nil).Body.String(), -1) {
+			out[m[1]] = m[2]
+		}
+		return out
+	}
+	if got := discos(""); !maps.Equal(got, quer) {
+		t.Errorf("a lista: %v", got)
+	}
+	for filtro, disco := range map[string]string{"sem-cifra": "Sem cifra", "sem-chave": "Cifrado, sem a chave", "esperando": "Esperando a pessoa", "nao-se-sabe": "Sem informação", "guardada": "Cifrado, chave guardada"} {
+		so := maps.Clone(quer)
+		maps.DeleteFunc(so, func(_, d string) bool { return d != disco })
+		if got := discos("?disco=" + filtro); !maps.Equal(got, so) {
+			t.Errorf("%s: %v", filtro, got)
+		}
+		b := pagina(h, "GET", "/painel/macs?disco="+filtro, sessaoTeste, nil).Body.String()
+		if n := fmt.Sprintf(`">%s</a></td><td class="num `, disco); !strings.Contains(b, n) || !strings.Contains(b, `/painel/macs.csv?disco=`+filtro) || !strings.Contains(b, "disco: "+strings.ToLower(disco)) {
+			t.Errorf("%s: falta o resumo, o CSV ou o nome do filtro", filtro)
+		}
+		csv := pagina(h, "GET", "/painel/macs.csv?disco="+filtro, sessaoTeste, nil).Body.String()
+		if strings.Count(strings.ReplaceAll(csv, "\r", "")+"\n", ";"+disco+"\n") != len(so) || strings.Count(csv, "mac-") != 2*len(so) {
+			t.Errorf("%s: o CSV:\n%s", filtro, csv)
+		}
+	}
+	if got := discos("?disco=lixo"); len(got) != len(quer) {
+		t.Errorf("filtro desconhecido: %v", got)
 	}
 }

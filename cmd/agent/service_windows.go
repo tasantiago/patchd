@@ -231,7 +231,7 @@ func waitServiceGone(m *mgr.Mgr, limit time.Duration) {
 // como usuário comum e aplicaria nela uma DACL que tira o acesso do próprio usuário.
 func requireAdmin(stderr io.Writer) bool {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		fmt.Fprintln(stderr, "patchd-agent: instalar o agente exige um prompt elevado (Executar como administrador) ou a conta SYSTEM")
+		fmt.Fprintln(stderr, "patchd-agent: este comando exige um prompt elevado (Executar como administrador) ou a conta SYSTEM")
 		return false
 	}
 	return true

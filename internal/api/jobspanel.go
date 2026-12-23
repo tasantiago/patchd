@@ -86,6 +86,8 @@ func typeLabel(t string) string {
 		return "correção rápida"
 	case jobs.TypeLocalAdmin:
 		return "trocar a senha do administrador local"
+	case jobs.TypeFileVault:
+		return "FileVault: ligar, ou cuidar da chave"
 	case jobs.TypeTempAdmin:
 		return "administrador por tempo limitado"
 	case jobs.TypeIsolate:
