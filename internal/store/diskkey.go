@@ -92,11 +92,11 @@ func (p *Postgres) ActiveDiskKeys(ctx context.Context) ([]DiskKey, error) {
 
 // MarkDiskKeyChecked guarda o que o Mac respondeu da chave: ela abre o disco, ou não abre mais.
 func (p *Postgres) MarkDiskKeyChecked(ctx context.Context, machineID string, id int64, opens bool, at time.Time) error {
-	q := `UPDATE disk_keys SET checked_at = $3 WHERE machine_id = $1 AND id = $2`
-	if !opens {
-		q = `UPDATE disk_keys SET state = 'invalida', updated_at = $3 WHERE machine_id = $1 AND id = $2 AND state <> 'invalida'`
+	if opens {
+		_, err := p.pool.Exec(ctx, `UPDATE disk_keys SET checked_at = $3 WHERE machine_id = $1 AND id = $2`, machineID, id, at)
+		return err
 	}
-	_, err := p.pool.Exec(ctx, q, machineID, id, at)
+	_, err := p.pool.Exec(ctx, `UPDATE disk_keys SET state = 'invalida', updated_at = $3 WHERE machine_id = $1 AND id = $2 AND state <> 'invalida'`, machineID, id, at)
 	return err
 }
 
@@ -110,16 +110,13 @@ func (p *Postgres) MarkDiskKeyRevealed(ctx context.Context, id int64, by string,
 func mergeDiskKeys(ctx context.Context, tx interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }, source, target string, at time.Time) error {
-	for _, q := range []string{
-		`UPDATE disk_keys SET state = 'substituida', updated_at = $3 WHERE machine_id IN ($1, $2) AND state = 'ativa'
-		   AND id < (SELECT max(id) FROM disk_keys WHERE machine_id IN ($1, $2) AND state = 'ativa')`,
-		`UPDATE disk_keys SET machine_id = $2 WHERE machine_id = $1 AND $3::timestamptz IS NOT NULL`,
-	} {
-		if _, err := tx.Exec(ctx, q, source, target, at); err != nil {
-			return err
-		}
+	if _, err := tx.Exec(ctx, `
+		UPDATE disk_keys SET state = 'substituida', updated_at = $3 WHERE machine_id IN ($1, $2) AND state = 'ativa'
+		   AND id < (SELECT max(id) FROM disk_keys WHERE machine_id IN ($1, $2) AND state = 'ativa')`, source, target, at); err != nil {
+		return err
 	}
-	return nil
+	_, err := tx.Exec(ctx, `UPDATE disk_keys SET machine_id = $2 WHERE machine_id = $1`, source, target)
+	return err
 }
 
 // --- Memória --------------------------------------------------------------------------------
