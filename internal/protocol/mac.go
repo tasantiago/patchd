@@ -39,6 +39,10 @@ type MacState struct {
 	// FileVault: o pedido do FileVault que ainda espera alguém, ou uma chave que ainda não chegou à guarda
 	// (docs/filevault.md). null: nada.
 	FileVault *MacFileVault `json:"filevault,omitempty"`
+	// FullDisk: o agente tem o Acesso Total ao Disco, que o macOS só dá com a mão de alguém. null: não deu para saber.
+	FullDisk *bool `json:"full_disk,omitempty"`
+	// MDM: o servidor de MDM em que este Mac está registrado; "" nenhum. null: não deu para ler.
+	MDM *string `json:"mdm,omitempty"`
 }
 
 // MacAuto são as preferências de Ajustes › Geral › Atualização de Software › Automática. null: o Mac usa o
@@ -119,6 +123,9 @@ func (m *MacState) normalize() {
 	}
 	m.Owners = clipTexts(m.Owners, maxMacOwners, 100)
 	m.FileVault.normalize()
+	if m.MDM != nil {
+		m.MDM = new(texto.Clip(oneLine(*m.MDM), 200))
+	}
 	u := m.Update
 	if u == nil {
 		return

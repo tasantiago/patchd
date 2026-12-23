@@ -120,6 +120,8 @@ type Keeper struct {
 	Open     func(sealed []byte) ([]byte, error)
 	BoxKeyID string
 	Valid    func(ctx context.Context, account, pw string) error
+	// OpenTCC abre o arquivo que só abre com o Acesso Total ao Disco.
+	OpenTCC func() error
 	// Users: quem está com a sessão aberta. Boot: a última inicialização. Free: bytes livres no disco do
 	// sistema.
 	Users func(ctx context.Context) ([]protocol.LoggedUser, error)
@@ -138,12 +140,15 @@ type Keeper struct {
 	percent   int
 	silicon   *bool
 	versionAt time.Time
+
+	enrolled   *string // o que o mdm leu da última vez
+	enrolledAt time.Time
 }
 
 // New monta o Keeper com a encomenda guardada em dir.
 func New(dir string) *Keeper {
 	k := &Keeper{dir: dir, kick: make(chan struct{}, 1), Now: time.Now, Log: func(string, ...any) {},
-		Run: platform.ExecRunner{Timeout: ListTimeout}, Tool: softwareUpdate}
+		Run: platform.ExecRunner{Timeout: ListTimeout}, Tool: softwareUpdate, OpenTCC: openTCC}
 	raw, err := os.ReadFile(k.path()) // #nosec G304 -- a pasta de dados do próprio agente
 	if err == nil {
 		var o order

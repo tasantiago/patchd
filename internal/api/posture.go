@@ -591,6 +591,7 @@ type postureTab struct {
 	PenDrives  []penDriveRow  // docs/pen-drives.md
 	LocalAdmin localAdminView // docs/admin-local.md
 	FileVault  fileVaultView  // docs/filevault.md
+	Ready      macReadyView   // docs/macos.md: o que falta para cuidar deste Mac de longe
 	TempAdmin  tempAdminView  // docs/admin-temporario.md
 	Asks       []sensorOption // perguntas para investigar esta máquina (só o admin)
 }
@@ -829,7 +830,7 @@ func init() {
 <div class="card" id="seguranca"><div class="card-cab"><h2>Segurança do dispositivo</h2>{{if .Has}}<span class="muted">conferida {{.Seen}}</span>{{end}}</div>
 {{if .Has}}<p class="diag-topo"><span class="diag-resumo nivel-{{if eq .Level "grave"}}erro{{else}}{{.Level}}{{end}}">{{.Summary}}</span></p>{{if .Stale}}<p class="aviso atencao">A máquina não confirma estes dados há mais de 7 dias.</p>{{end}}
 {{else}}<p class="muted">O agente desta máquina ainda não informa a segurança. Atualize o agente; os dados chegam no primeiro check-in.</p>{{end}}</div>
-{{template "iscas" .Baits}}{{template "isolar" .Isolation}}
+{{template "cuidar-de-longe" .Ready}}{{template "iscas" .Baits}}{{template "isolar" .Isolation}}
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
