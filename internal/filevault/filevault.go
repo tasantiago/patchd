@@ -96,7 +96,7 @@ func Dir(dataDir string) string { return filepath.Join(dataDir, "filevault") }
 
 // New lê o pedido que ficou de antes.
 func New(dataDir string) *Keeper {
-	k := &Keeper{dir: Dir(dataDir), Now: time.Now, Warn: func(string, ...any) {}, Changed: func() {}}
+	k := &Keeper{Exec: run, dir: Dir(dataDir), Now: time.Now, Warn: func(string, ...any) {}, Changed: func() {}}
 	k.order = readOrder(k.dir)
 	k.view.Store(k.look())
 	return k
@@ -538,15 +538,15 @@ func (k *Keeper) look() *protocol.MacFileVault {
 // ErrNoOrder: ninguém pediu, no painel, para guardar a chave deste Mac.
 var ErrNoOrder = errors.New("o painel ainda não pediu a chave deste Mac: peça em Segurança › FileVault › Guardar a chave, e espere um minuto")
 
-// Terminal faz uma chave nova com alguém no Terminal: o próprio macOS pergunta a conta e a senha, e o patchd não as vê. run roda
+// Terminal faz uma chave nova com alguém no Terminal: o próprio macOS pergunta a conta e a senha, e o patchd não as vê. ask roda
 // o fdesetup ligado ao terminal, com a saída no arquivo. O serviço acha a chave e a entrega.
-func Terminal(ctx context.Context, dataDir string, run func(ctx context.Context, out, name string, args ...string) error) error {
+func Terminal(ctx context.Context, dataDir string, ask func(ctx context.Context, out, name string, args ...string) error) error {
 	k := New(dataDir)
 	if k.order == nil || k.order.Waiting != protocol.FileVaultTerminal {
 		return ErrNoOrder
 	}
 	tmp := k.at(freshFile + partial)
-	if err := run(ctx, tmp, fdesetupPath, "changerecovery", "-personal", "-outputplist"); err != nil {
+	if err := ask(ctx, tmp, fdesetupPath, "changerecovery", "-personal", "-outputplist"); err != nil {
 		if st, serr := os.Stat(tmp); serr == nil && st.Size() == 0 {
 			_ = os.Remove(tmp)
 		}
