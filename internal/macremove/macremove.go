@@ -258,8 +258,15 @@ type service struct {
 	helper string // o executável dele, fora do aplicativo
 }
 
+// Untouchable: o serviço com este nome é do macOS ou do próprio patchd, e nenhum programa o leva embora. Um programa mal-intencionado
+// pode trazer dentro dele um serviço com um desses nomes, para desligar o agente que o remove.
+func Untouchable(label string) bool {
+	return slices.ContainsFunc([]string{"com.apple.", "com.patchd.", "io.github.tasantiago.patchd."}, func(p string) bool { return strings.HasPrefix(label, p) })
+}
+
 // services acha os serviços do programa: os que rodam algo de dentro dele e os que se declaram só dele.
 func (r *Remover) services(ctx context.Context, apps *os.Root, rel, app, id string) (out []service) {
+	others := map[string]bool{} // os nomes dos serviços de outros programas
 	read := func(file string) (s service, mine bool) {
 		b, err := r.Run.Run(ctx, plutilPath, "-convert", "json", "-r", "-o", "-", "--", file)
 		var pl struct {
@@ -267,7 +274,7 @@ func (r *Remover) services(ctx context.Context, apps *os.Root, rel, app, id stri
 			ProgramArguments []string
 			Associated       any `json:"AssociatedBundleIdentifiers"`
 		}
-		if err != nil || json.Unmarshal(b, &pl) != nil || pl.Label == "" || strings.HasPrefix(pl.Label, "com.patchd.") {
+		if err != nil || json.Unmarshal(b, &pl) != nil || pl.Label == "" || Untouchable(pl.Label) {
 			return s, false
 		}
 		program := pl.Program
@@ -293,10 +300,13 @@ func (r *Remover) services(ctx context.Context, apps *os.Root, rel, app, id stri
 			if !strings.HasSuffix(e.Name(), ".plist") || strings.HasPrefix(e.Name(), ".") {
 				continue
 			}
-			if s, mine := read(file); mine {
-				s.daemon, s.file = d.daemon, file
-				out = append(out, s)
+			s, mine := read(file)
+			if !mine {
+				others[s.label] = true
+				continue
 			}
+			s.daemon, s.file = d.daemon, file
+			out = append(out, s)
 		}
 		for _, n := range names(apps, rel+"/Contents/Library/"+d.dir) {
 			if s, _ := read(app + "/Contents/Library/" + d.dir + "/" + n); s.label != "" {
@@ -304,7 +314,8 @@ func (r *Remover) services(ctx context.Context, apps *os.Root, rel, app, id stri
 			}
 		}
 	}
-	return out
+	// Trazer dentro dele um serviço com o nome do de outro não dá a este programa o direito de desligá-lo.
+	return slices.DeleteFunc(out, func(s service) bool { return s.file == "" && others[s.label] })
 }
 
 // onlyOf: o serviço se declara de um programa só, o de identificador id.

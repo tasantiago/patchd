@@ -20,10 +20,14 @@ import (
 // softwareUpdate roda o softwareupdate e entrega cada linha assim que ela sai (a porcentagem do download).
 // Sem entrada, no Apple Silicon ele escreve "Password:" e segue sem ela.
 func softwareUpdate(ctx context.Context, stdin string, line func(string), args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	return follow(ctx, FetchTimeout, patch.SoftwareUpdatePath, stdin, line, args...)
+}
+
+func follow(ctx context.Context, limit time.Duration, path, stdin string, line func(string), args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	r, w := io.Pipe()
-	cmd := exec.CommandContext(ctx, patch.SoftwareUpdatePath, args...) // #nosec G204 -- caminho fixo; o rótulo é um que a lista da Apple mostrou
+	cmd := exec.CommandContext(ctx, path, args...) // #nosec G204 -- caminho fixo; o rótulo é um que a lista da Apple mostrou
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	cmd.Stdout, cmd.Stderr = w, w
 	if stdin != "" {
@@ -48,7 +52,7 @@ func softwareUpdate(ctx context.Context, stdin string, line func(string), args .
 	_ = w.Close()
 	<-read
 	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Errorf("passou de %d horas", int(FetchTimeout/time.Hour))
+		return fmt.Errorf("passou de %d horas", int(limit/time.Hour))
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
 		return nil

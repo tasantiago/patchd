@@ -7,3 +7,8 @@ for p in macpkg macsession macrestart macremove isolate tempadmin localadmin fil
   go test -c -o "$tmp/$p.test" "./internal/$p"
   (cd "internal/$p" && sudo -n --preserve-env=PATCHD_TEST_CORRECOES "$tmp/$p.test" -test.run 'DeVerdade$' -test.v -test.timeout 10m)
 done
+# O instalador que o painel entrega, com o agente de verdade.
+export PATCHD_TEST_AGENTE="$tmp/agente"
+go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$PATCHD_TEST_AGENTE" ./cmd/agent
+go test -c -o "$tmp/api.test" ./internal/api
+(cd internal/api && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/api.test" -test.run 'DeVerdade$' -test.v -test.timeout 10m)

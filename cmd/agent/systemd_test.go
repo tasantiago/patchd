@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"strings"
 	"testing"
+
+	"github.com/tasantiago/patchd/internal/macremove"
 )
 
 func TestSystemdQuote(t *testing.T) {
@@ -66,5 +68,18 @@ func TestLaunchdPlistEXMLValidoComEscape(t *testing.T) {
 		if !strings.Contains(p, trecho) {
 			t.Errorf("o plist deveria conter %q", trecho)
 		}
+	}
+}
+
+// Remover um programa do Mac nunca desliga o próprio agente, mesmo que o programa traga um serviço com o nome dele.
+func TestORemovedorConheceOServicoDoAgente(t *testing.T) {
+	if !macremove.Untouchable(launchdLabel) {
+		t.Errorf("o removedor levaria embora o serviço %s", launchdLabel)
+	}
+	if !strings.Contains(launchdPlist("/x", nil, "/y"), "<string>"+launchdLabel+"</string>") {
+		t.Error("o serviço não se chama como o launchdLabel diz")
+	}
+	if macremove.Untouchable("com.exemplo.servico") {
+		t.Error("o serviço de um programa comum ficaria para trás")
 	}
 }

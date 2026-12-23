@@ -109,6 +109,11 @@ func result(label string, code int, out []byte) (string, error) {
 		return last, fmt.Errorf("%w: o Installomator não conseguiu baixar do fabricante (código %d)", jobs.ErrNotStarted, code)
 	case 5:
 		return last, fmt.Errorf("o Team ID da assinatura do arquivo baixado não é o esperado: o Installomator recusou instalar")
+	case 7:
+		if bytes.Contains(out, []byte("Operation not permitted")) {
+			return last, errors.New("o macOS não deixou trocar o programa: dê ao agente do patchd o Acesso Total ao Disco (docs/macos.md)")
+		}
+		return last, errors.New("o Installomator não conseguiu copiar o programa para a pasta Aplicativos")
 	case 15:
 		return last, fmt.Errorf("%w: o macOS desta máquina é antigo demais para o programa", jobs.ErrRefused)
 	case 23:

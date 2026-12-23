@@ -105,7 +105,8 @@ const (
 	directoryVersion = 0x20500 // a que tem o runtime protegido
 	directorySize    = 96
 	// flagRuntime é o "hardened runtime". Sem ele, qualquer programa da pessoa abriria o agente com uma biblioteca sua dentro
-	// (DYLD_INSERT_LIBRARIES) e herdaria as permissões que o agente recebeu.
+	// (DYLD_INSERT_LIBRARIES) e herdaria as permissões que o agente recebeu. Com a proteção de integridade do macOS desligada, como
+	// nos Macs do CI, ele não segura nada, nem nos programas da Apple.
 	flagRuntime = 0x10000
 	execMain    = 1 // o trecho executável é o do programa principal
 
@@ -228,15 +229,15 @@ func (i *Identity) Sign(exe []byte, name string) ([]byte, error) {
 	if limit+size > 1<<31 {
 		return nil, errors.New("executável grande demais")
 	}
-	le.PutUint32(out[m.signature+8:], uint32(limit))
-	le.PutUint32(out[m.signature+12:], uint32(size))
+	le.PutUint32(out[m.signature+8:], u32(limit))
+	le.PutUint32(out[m.signature+12:], u32(size))
 	link := limit + size - m.linkedit.off
 	le.PutUint64(out[m.linkedit.at+48:], link)
 	le.PutUint64(out[m.linkedit.at+32:], up(link, 1<<14)) // na memória, em páginas de 16 KB, a maior das duas arquiteturas
 
 	dir := make([]byte, 0, dirSize)
 	for _, v := range []uint64{magicDirectory, dirSize, directoryVersion, flagRuntime, hashes, directorySize, slotRequirements, pages, limit} {
-		dir = be.AppendUint32(dir, uint32(v)) // #nosec G115 -- todos cabem: o executável tem menos de 2 GB
+		dir = be.AppendUint32(dir, u32(v))
 	}
 	dir = append(dir, sha256.Size, 2, 0, pageBits) // 2: SHA-256
 	dir = append(dir, make([]byte, 4+4+4+4+8)...)  // reservado, pedaços, equipe, reservado, limite de 64 bits
@@ -266,15 +267,18 @@ func (i *Identity) Sign(exe []byte, name string) ([]byte, error) {
 		data []byte
 	}{{slotDirectory, dir}, {slotRequirements, req}, {slotCMS, blob(magicWrapper, cms)}}
 	var toc, body []byte
-	toc = be.AppendUint32(toc, uint32(len(parts)))
+	toc = be.AppendUint32(toc, u32(len(parts)))
 	for _, p := range parts {
 		toc = be.AppendUint32(toc, p.slot)
-		toc = be.AppendUint32(toc, uint32(index+len(body))) // #nosec G115 -- idem
+		toc = be.AppendUint32(toc, u32(index+len(body)))
 		body = append(body, p.data...)
 	}
 	out = append(out, blob(magicSignature, append(toc, body...))...)
 	return append(out, make([]byte, limit+size-uint64(len(out)))...), nil
 }
+
+// u32 é um tamanho ou uma posição dentro do executável assinado. Cabe: o Sign recusa o que passa de 2 GB.
+func u32[T int | uint64](n T) uint32 { return uint32(n) } // #nosec G115 -- idem
 
 // up arredonda para cima, até um múltiplo de to.
 func up(n, to uint64) uint64 { return (n + to - 1) / to * to }
@@ -282,7 +286,7 @@ func up(n, to uint64) uint64 { return (n + to - 1) / to * to }
 // blob: o formato de todo pedaço da assinatura: o tipo, o tamanho e o conteúdo.
 func blob(magic uint32, data []byte) []byte {
 	out := be.AppendUint32(nil, magic)
-	out = be.AppendUint32(out, uint32(8+len(data))) // #nosec G115 -- menos de 2 GB
+	out = be.AppendUint32(out, u32(8+len(data)))
 	return append(out, data...)
 }
 
@@ -297,7 +301,7 @@ func (i *Identity) requirements(name string) []byte {
 		kindDesignated = 3
 	)
 	text := func(b, s []byte) []byte {
-		b = be.AppendUint32(b, uint32(len(s))) // #nosec G115 -- um nome curto ou um resumo
+		b = be.AppendUint32(b, u32(len(s)))
 		b = append(b, s...)
 		return append(b, make([]byte, up(uint64(len(s)), 4)-uint64(len(s)))...)
 	}

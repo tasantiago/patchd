@@ -123,6 +123,18 @@ func TestRecusasAntesDeRodar(t *testing.T) {
 	}
 }
 
+// O programa não foi trocado: a TI lê o motivo e o que fazer, e não só o código 7.
+func TestNaoTrocouOPrograma(t *testing.T) {
+	for saida, quer := range map[string]string{
+		"INFO : x : Copy a to /Applications\nditto: /Applications/Exemplo.app/Contents: Operation not permitted\nERROR : x : ERROR: Error while copying:": "Acesso Total ao Disco",
+		"ditto: /Applications/Exemplo.app: No space left on device":                                                                                       "não conseguiu copiar",
+	} {
+		if _, err := result("x", 7, []byte(saida)); err == nil || !strings.Contains(err.Error(), quer) || errors.Is(err, jobs.ErrRetry) || errors.Is(err, jobs.ErrRefused) {
+			t.Errorf("%q: %v", saida, err)
+		}
+	}
+}
+
 func TestUltimaLinha(t *testing.T) {
 	out := []byte("2026-11-16 10:00:00 : INFO  : x : baixando\n2026-11-16 10:00:05 : REQ   : x : All done!\n\n")
 	if l := lastLine(out); l != "All done!" {

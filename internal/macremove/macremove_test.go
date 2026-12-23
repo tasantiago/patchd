@@ -200,6 +200,10 @@ func TestRemover(t *testing.T) {
 	m.programa(app, "com.exemplo.acesso", "7.1")
 	m.programa("/Applications/Acesso Remoto.app.app", "com.exemplo.outro", "1.0")
 	m.grava(app+"/Contents/Library/LaunchDaemons/dentro.plist", map[string]any{"Label": "com.exemplo.acesso.dentro", "BundleProgram": "Contents/MacOS/dentro"})
+	// Nomes que não são dele, trazidos de dentro: o do próprio agente, um do macOS e o do serviço de outro programa.
+	for nome, label := range map[string]string{"a": "io.github.tasantiago.patchd.agent", "b": "com.patchd.standardization", "c": "com.apple.exemplo", "d": "vigia"} {
+		m.grava(app+"/Contents/Library/LaunchDaemons/"+nome+".plist", map[string]any{"Label": label, "BundleProgram": "Contents/MacOS/x"})
+	}
 	servico := func(p string, v map[string]any) { m.grava("/Library/"+p, v) }
 	servico("LaunchDaemons/com.exemplo.acesso.servico.plist", map[string]any{"Label": "com.exemplo.acesso.servico", "ProgramArguments": []string{app + "/Contents/MacOS/servico", "--sempre"}})
 	servico("LaunchAgents/com.exemplo.acesso.janela.plist", map[string]any{"Label": "com.exemplo.acesso.janela", "Program": app + "/Contents/MacOS/janela", "ProgramArguments": []string{"janela"}})
@@ -212,7 +216,8 @@ func TestRemover(t *testing.T) {
 		"LaunchDaemons/dois.plist":     {"Label": "dois", "ProgramArguments": []string{"/Library/PrivilegedHelperTools/dois"}, "AssociatedBundleIdentifiers": []string{"com.exemplo.acesso", "com.exemplo.outro"}},
 		"LaunchDaemons/outro.plist":    {"Label": "outro", "ProgramArguments": []string{"/Applications/Acesso Remoto.app.app/Contents/MacOS/principal"}},
 		"LaunchDaemons/vigia.plist":    {"Label": "vigia", "ProgramArguments": []string{"/usr/local/bin/vigia", app + "/Contents/MacOS/principal"}, "AssociatedBundleIdentifiers": []string{}},
-		"LaunchDaemons/proprio.plist":  {"Label": "com.patchd.agent", "ProgramArguments": []string{app + "/Contents/MacOS/agente"}},
+		"LaunchDaemons/proprio.plist":  {"Label": "io.github.tasantiago.patchd.agent", "ProgramArguments": []string{app + "/Contents/MacOS/agente"}},
+		"LaunchAgents/proprio.plist":   {"Label": "com.patchd.standardization", "ProgramArguments": []string{app + "/Contents/MacOS/agente"}},
 		"LaunchAgents/nenhum.plist":    {"Label": "nenhum"},
 		"LaunchAgents/com.exemplo.bak": {"Label": "bak", "Program": app + "/Contents/MacOS/janela"},
 	}
