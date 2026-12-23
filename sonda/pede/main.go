@@ -32,8 +32,12 @@ func main() {
 		if len(p) != 3 {
 			continue
 		}
+		params := json.RawMessage(p[2])
+		if p[2] == "" {
+			params = nil
+		}
 		ini := time.Now()
-		rec, err := jobs.Issue(ctx, st, key, jobs.Request{MachineID: maquina, Type: p[1], TTL: time.Hour, By: "sonda", Params: json.RawMessage(p[2])}, time.Now())
+		rec, err := jobs.Issue(ctx, st, key, jobs.Request{MachineID: maquina, Type: p[1], TTL: time.Hour, By: "sonda", Params: params}, time.Now())
 		if err != nil {
 			fmt.Printf("%-34s NÃO CRIOU: %v\n", p[0], err)
 			continue
