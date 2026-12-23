@@ -11,6 +11,7 @@ import (
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/errcode"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -27,7 +28,7 @@ func SystemSolveTools() *SolveTools {
 		Diagnose: func(ctx context.Context, blocks ...string) protocol.Diagnosis { return c.Only(blocks...).Collect(ctx) },
 		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
 		Programs: diag.Programs, Sound: sound.Read, Unmute: sound.Unmute, Settings: sound.OpenSettings,
-		VPNs: vpn.Read, ReachVPN: reachVPN,
+		VPNs: vpn.Read, ReachVPN: reachVPN, Files: lostfile.Look, ShowFile: lostfile.Show, ShowTrash: lostfile.ShowTrash,
 	}
 	if runtime.GOOS == "windows" {
 		t.Reconnect, t.Message = netshare.Reconnect, errcode.System

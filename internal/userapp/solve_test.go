@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -267,6 +268,71 @@ func TestResolverUmSite(t *testing.T) {
 			t.Errorf("%q: %d %s", v, w.Code, l)
 		}
 		quer(t, v, get(a, w.Header().Get("Location")).Body.String(), erro, "Outro site")
+	}
+}
+
+// O arquivo: a pessoa escreve um pedaço do nome (ou nada), vê onde ele está e abre a pasta. Só se abre o que saiu da
+// lista, e o chamado não leva o nome dos arquivos dela.
+func TestResolverOArquivo(t *testing.T) {
+	c, a := novoComputador(t)
+	c.loja.Desk = &protocol.ServiceDesk{Name: "Portal da TI", URL: "https://chamados.exemplo.local/novo?d={resumo}"}
+	procurou, mostrou, erro := []string{}, []string{}, error(nil)
+	a.Solve.Files = func(_ context.Context, words string, _ time.Time) lostfile.Result {
+		procurou = append(procurou, words)
+		return lostfile.Result{TrashOK: true, OpenedOK: true, Searched: words != "", Files: []lostfile.File{
+			{Kind: lostfile.Trash, Name: "Ata <b>.docx", Folder: "Documentos", At: a.now()},
+			{Kind: lostfile.Opened, Name: "Relatório secreto.docx", Folder: "Documentos › 2026", Path: `C:\Users\ana\Documents\2026\Relatório "x" & y.docx`, At: a.now()}}}
+	}
+	a.Solve.ShowFile = func(_ context.Context, p string) error { mostrou = append(mostrou, p); return erro }
+	a.Solve.ShowTrash = func(context.Context) error { mostrou = append(mostrou, "lixeira"); return erro }
+	// O cartão leva à pergunta; em branco também vale.
+	if pg := get(a, a.base()+"?aba=resolver").Body.String(); !strings.Contains(pg, "Não acho um arquivo") || !strings.Contains(pg, "problema=arquivo") {
+		t.Error("o cartão")
+	}
+	if pg := get(a, a.base()+"?aba=resolver&problema=arquivo").Body.String(); !strings.Contains(pg, "Um pedaço do nome, se você lembra") || strings.Contains(pg, "required") {
+		t.Error("a pergunta")
+	}
+	manda(t, a, "resolver", url.Values{"problema": {solve.File}, "endereco": {"  relatório\n  de   maio " + strings.Repeat("x", 300)}, "sistema": {"Processo"}})
+	pg := resultado(t, a)
+	for _, x := range []string{"Achei 2 arquivos", "<h2>Na Lixeira</h2>", "Ata &lt;b&gt;.docx", "Relatório secreto.docx", "Documentos › 2026 · aberto hoje às", ">Abrir a pasta<", ">Abrir a Lixeira<", "Não é nenhum destes?", "Abrir o Portal da TI"} {
+		if !strings.Contains(pg, x) {
+			t.Errorf("falta %q", x)
+		}
+	}
+	if len(procurou) != 1 || !strings.HasPrefix(procurou[0], "relatório de maio xxx") || len([]rune(procurou[0])) > maxFileWords {
+		t.Errorf("procurou %q", procurou)
+	}
+	i := strings.Index(pg, "Não resolveu?")
+	if i < 0 || strings.Contains(pg[i:], "secreto") || strings.Contains(pg[i:], "Ata") || !strings.Contains(pg[i:], "1 na Lixeira, 1 aberto há pouco") {
+		t.Error("o chamado")
+	}
+	// Os botões: só o que está na lista.
+	const este = `mostrar:C:\Users\ana\Documents\2026\Relatório "x" & y.docx`
+	manda(t, a, "resolver-agir", url.Values{"acao": {este}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Abriu em outra janela.") || !strings.Contains(pg, "Relatório secreto.docx") {
+		t.Error("abriu")
+	}
+	manda(t, a, "resolver-agir", url.Values{"acao": {"lixeira"}})
+	for _, x := range []string{`mostrar:C:\Windows`, "mostrar:", "lixeira:x", "mostrar"} {
+		manda(t, a, "resolver-agir", url.Values{"acao": {x}})
+	}
+	if q := []string{strings.TrimPrefix(este, "mostrar:"), "lixeira"}; !slices.Equal(mostrou, q) {
+		t.Errorf("mostrou %q", mostrou)
+	}
+	erro = errors.New("não abriu")
+	resultado(t, a)
+	manda(t, a, "resolver-agir", url.Values{"acao": {este}})
+	if pg := resultado(t, a); !strings.Contains(pg, "Não deu para abrir daqui.") {
+		t.Error("não abriu")
+	}
+	if len(procurou) != 1 {
+		t.Errorf("abrir a pasta não procura de novo: %d", len(procurou))
+	}
+	// Em branco, e num computador que não sabe abrir.
+	a.Solve.ShowFile, a.Solve.ShowTrash = nil, nil
+	manda(t, a, "resolver", url.Values{"problema": {solve.File}})
+	if pg := resultado(t, a); !strings.Contains(pg, "O que você abriu, apagou ou deixou sem salvar há pouco") || strings.Contains(pg, ">Abrir a pasta<") || strings.Contains(pg, ">Abrir a Lixeira<") || procurou[1] != "" {
+		t.Error("em branco")
 	}
 }
 
