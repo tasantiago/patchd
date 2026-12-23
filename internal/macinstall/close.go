@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,13 @@ type Closer struct {
 // CloseTitle: o título da janela do aviso.
 const CloseTitle = "A equipe de TI vai atualizar um programa"
 
+// De quanto em quanto se olha se a pessoa já fechou, e se tudo do programa já saiu.
+const (
+	watch  = 15 * time.Second
+	leave  = 2 * time.Second
+	leaves = 5
+)
+
 // close avisa, espera o prazo e pede que o programa do executável exe feche. note: o que aconteceu, para o detalhe do job. O erro é o
 // motivo de ele continuar aberto.
 func (e *Executor) close(ctx context.Context, exe string, minutes int, run runner) (note string, err error) {
@@ -39,8 +47,11 @@ func (e *Executor) close(ctx context.Context, exe string, minutes int, run runne
 	// Sem ninguém na tela, não há a quem avisar; esperar e fechar com educação continuam valendo.
 	_, _ = c.Tell(ctx, CloseTitle, fmt.Sprintf("O programa %s fecha sozinho às %s, em %d minutos, para ser atualizado.\n\nSalve agora o que estiver aberto nele. Depois da atualização, é só abrir de novo.",
 		name, now.Add(notice).Format("15:04"), minutes))
-	if !c.Sleep(ctx, notice) {
-		return "", ctx.Err()
+	open := func() bool { p, err := running(ctx, exe, run); return p != "" || err != nil } // sem saber, conta como aberto
+	for waited := time.Duration(0); waited < notice && open(); waited += watch {
+		if !c.Sleep(ctx, watch) {
+			return "", ctx.Err()
+		}
 	}
 	still, err := c.Mac.CloseInside(ctx, people, app, c.Sleep)
 	if err != nil {
@@ -49,14 +60,18 @@ func (e *Executor) close(ctx context.Context, exe string, minutes int, run runne
 	if len(still) > 0 {
 		return "", fmt.Errorf("continuou aberto depois do aviso de %d min, e pode haver algo por salvar", minutes)
 	}
-	// O processo leva um instante para sair; e o que não é da sessão de ninguém não recebeu o pedido.
-	for range 5 {
-		if open, err := running(ctx, exe, run); err == nil && !open {
-			return fmt.Sprintf("%s estava aberto e fechou, com aviso de %d min; ", name, minutes), nil
+	// O processo e os ajudantes dele levam um instante para sair. O ajudante que fica não segura: quem decide é o Installomator.
+	inside := func(p string) bool { return strings.HasPrefix(p, app+"/") }
+	for range leaves {
+		if list, err := processes(ctx, run); err == nil && !slices.ContainsFunc(list, inside) {
+			break
 		}
-		if !c.Sleep(ctx, 2*time.Second) {
+		if !c.Sleep(ctx, leave) {
 			return "", ctx.Err()
 		}
 	}
-	return "", fmt.Errorf("continuou aberto depois do aviso de %d min", minutes)
+	if open() { // o que não é da sessão de ninguém não recebeu o pedido
+		return "", fmt.Errorf("continuou aberto depois do aviso de %d min", minutes)
+	}
+	return fmt.Sprintf("%s estava aberto e fechou, com aviso de %d min; ", name, minutes), nil
 }

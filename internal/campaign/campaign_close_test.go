@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +151,23 @@ func TestCampanhaFechaComAvisoNoMac(t *testing.T) {
 	}
 	if minutos["a1"] != 15 || minutos["a2"] != 0 || minutos["p1"] != 0 || len(minutos) < 3 {
 		t.Errorf("aviso de cada um: %v", minutos)
+	}
+}
+
+// No Windows, a regra sem a lista de processos não diz o que fechar: o job vai como sempre, e adia.
+func TestCampanhaSemProcessosNaoFecha(t *testing.T) {
+	a := novoAmbiente(t)
+	ctx := context.Background()
+	a.e.ThirdParty = &planejadorFalso{}
+	a.e.CanCloseApps = func(context.Context, string) (bool, error) { return true, nil }
+	id := a.cria(campaign.Campaign{Name: "firefox", Type: jobs.TypeThirdParty, App: "firefox", Version: "145.0", Scope: etapas(0),
+		TTL: 6 * time.Hour, CreatedBy: "t", CloseDelay: 15 * time.Minute, Daily: &window.Window{Days: window.AllDays, Start: 0, Duration: 23 * time.Hour, Location: time.UTC}})
+	c := a.passo(id, 0)
+	l, _ := a.st.CampaignJobs(ctx, id, 0)
+	if len(l) == 0 {
+		t.Fatalf("sem job: %s", c.Detail)
+	}
+	if row, _, _ := a.st.JobForMachine(ctx, l[0].MachineID, l[0].ID); strings.Contains(row.Payload, "notice_minutes") {
+		t.Errorf("job: %s", row.Payload)
 	}
 }
