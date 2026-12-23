@@ -96,7 +96,8 @@ só o nome, e diz isso. O chamado leva o programa, a conexão, o servidor e o mo
 
 - **Guardados pelo programa, sem salvar:** os rascunhos do Word, do Excel e do PowerPoint, e as cópias do LibreOffice.
 - **Na Lixeira:** de que pasta saiu e quando, e o botão **Abrir a Lixeira**.
-- **Abertos há pouco:** o que o sistema registra ao abrir e salvar, com a pasta. O que não está mais no lugar é dito.
+- **Abertos há pouco:** o que o sistema registra ao abrir e salvar, com a pasta. O que não está mais no lugar é dito, e o que
+  estava num pen drive que foi tirado também: não se perdeu, está nele.
 - **Nas suas pastas:** com o nome, a busca passa por Área de Trabalho, Documentos, Downloads, Imagens e OneDrive, por até 10
   segundos. Se não chegar ao fim, a página diz.
 
@@ -118,6 +119,7 @@ quando o arquivo foi visto, que é o que a TI precisa para achá-lo na cópia de
 | A conta só pode ler a pasta; o arquivo está marcado como somente leitura | A quem pedir o acesso; onde desmarcar |
 | Anexo aberto de dentro do e-mail | Que se perde, e para salvar numa pasta antes |
 | Baixado da internet | Que o Office abre protegido: *Habilitar Edição* |
+| O servidor da pasta não responde | Que não deu para conferir aquele arquivo: nunca que está livre |
 
 O nome é o que o próprio Office mostraria; a conta vem do dono da marca, que numa pasta de rede é quem abriu o arquivo. O
 chamado leva o caminho, a conta e desde quando: é o que a TI precisa para soltar o arquivo no servidor. Dos arquivos livres,
@@ -205,7 +207,8 @@ desta versão em diante.
   não com os programas instalados.
 - **Arquivos:** Windows e Linux. O macOS pergunta à pessoa antes de deixar um programa ver a Mesa, os Documentos e a Lixeira:
   lá a Central não olha, e ensina o Spotlight e os Itens Recentes. O arquivo aberto na rede não é conferido (a resposta
-  dependeria do servidor). Com a política que apaga o histórico de documentos abertos, essa parte fica vazia.
+  dependeria do servidor). Com o histórico de documentos abertos desligado, pela pessoa ou pela TI, a Central diz que o
+  computador não guarda essa lista, e não que nada foi aberto.
 - **A outra tela:** no Linux, a Central diz se o computador a vê e a usa, sem saber se repete ou estende; no macOS, só vê as
   que já estão em uso. Trocar o modo com um clique, só no Windows.
 - **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler.

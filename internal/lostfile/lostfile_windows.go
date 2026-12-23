@@ -11,10 +11,11 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 func here() place {
-	p := place{trash: recycleBin, opened: recentLinks, remote: onNetwork, same: strings.EqualFold,
+	p := place{trash: recycleBin, opened: recentLinks, remote: onNetwork, away: unplugged, same: strings.EqualFold,
 		temp: []string{`\content.outlook\`, `\inetcache\`, `\temporary internet files\`, `\appdata\local\temp\`, `\olk\attachments\`}}
 	add := func(label, path string) {
 		if filepath.IsAbs(path) {
@@ -49,12 +50,49 @@ func onNetwork(path string) bool {
 	return err == nil && windows.GetDriveType(root) == windows.DRIVE_REMOTE
 }
 
-// recentLinks lê os atalhos que o Windows e o Office guardam do que a pessoa abriu e salvou.
+// unplugged: a letra do disco não existe agora, ou é de uma leitora sem o cartão.
+func unplugged(path string, err error) bool {
+	if errors.Is(err, windows.ERROR_NOT_READY) {
+		return true
+	}
+	root, e := windows.UTF16PtrFromString(filepath.VolumeName(path) + `\`)
+	return e == nil && windows.GetDriveType(root) == windows.DRIVE_NO_ROOT_DIR
+}
+
+// untracked: o Windows não está guardando o que a pessoa abre, por escolha dela (Personalização › Iniciar) ou da TI. O que
+// ele já tinha guardado pode continuar na pasta.
+func untracked() bool {
+	const explorer = `Software\Microsoft\Windows\CurrentVersion\`
+	for _, x := range []struct {
+		root       registry.Key
+		path, name string
+		want       uint64
+	}{
+		{registry.CURRENT_USER, explorer + `Explorer\Advanced`, "Start_TrackDocs", 0},
+		{registry.CURRENT_USER, explorer + `Policies\Explorer`, "NoRecentDocsHistory", 1},
+		{registry.LOCAL_MACHINE, explorer + `Policies\Explorer`, "NoRecentDocsHistory", 1},
+	} {
+		k, err := registry.OpenKey(x.root, x.path, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetIntegerValue(x.name)
+		_ = k.Close()
+		if err == nil && v == x.want {
+			return true
+		}
+	}
+	return false
+}
+
+// recentLinks lê os atalhos que o Windows e o Office guardam do que a pessoa abriu e salvou. Se nenhum dos dois está
+// guardando, isso é um erro, e não "nada foi aberto".
 func recentLinks(ctx context.Context) (out []File, err error) {
 	base := os.Getenv("APPDATA")
 	if !filepath.IsAbs(base) {
 		return nil, errors.New("sem a pasta do perfil")
 	}
+	stopped, kept := untracked(), false
 	for i, dir := range []string{`Microsoft\Windows\Recent`, `Microsoft\Office\Recent`} {
 		l, e := os.ReadDir(filepath.Join(base, dir)) // #nosec G304 G703 -- a pasta da própria pessoa, com a conta dela
 		if e != nil {
@@ -81,8 +119,12 @@ func recentLinks(ctx context.Context) (out []File, err error) {
 			if k, ok := parseLink(b); ok && !k.Dir {
 				folder, name := split(k.Target)
 				out = append(out, File{Kind: Opened, Name: name, Folder: folder, Path: k.Target, At: fi.ModTime()})
+				kept = kept || i == 1 || !stopped
 			}
 		}
+	}
+	if err == nil && !kept {
+		err = errors.New("o Windows não está guardando os últimos arquivos abertos")
 	}
 	return out, err
 }

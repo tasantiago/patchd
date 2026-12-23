@@ -138,12 +138,20 @@ func TestQuemEstaComOArquivo(t *testing.T) {
 		}
 		got = append(got, s)
 	}
-	quer := []string{"livre.docx", "Plantão.xlsx=Ana de Souza/", "Relatório.docx=Bia/", "Ata.odt=Caio Lima/", "Meu.ods=/eu", "sumiu.docx!", filepath.Base(dir)}
+	quer := []string{"livre.docx", "Plantão.xlsx=Ana de Souza/", "Relatório.docx=Bia/", "Ata.odt=Caio Lima/", "Meu.ods=/eu", "sumiu.docx!", filepath.Base(dir) + "!"}
 	if runtime.GOOS == "windows" { // a marca é desta conta; mas o que um administrador cria pode ser "dos administradores"
 		got[1], got[2] = strings.TrimSuffix(got[1], "eu"), strings.TrimSuffix(got[2], "eu")
 	}
 	if !slices.Equal(got, quer) {
 		t.Errorf("%q\nera %q", got, quer)
+	}
+	// O que não deu para conferir não vira "livre", nem "sumiu".
+	mudo := filepath.Join(dir, strings.Repeat("n", 300)+".docx")
+	if runtime.GOOS == "windows" {
+		mudo = `\\patchd-nao-existe.invalid\setor\a.docx`
+	}
+	if f := Look(t.Context(), []string{mudo})[0]; !f.Silent || f.Gone {
+		t.Errorf("sem resposta: %+v", f)
 	}
 	if len(Look(t.Context(), slices.Repeat([]string{livre}, 40))) != maxFiles || len(Look(t.Context(), nil)) != 0 {
 		t.Error("o limite")

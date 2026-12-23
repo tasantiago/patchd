@@ -29,6 +29,7 @@ func probe(f *File) {
 	}
 	attrs, err := windows.GetFileAttributes(name)
 	if err != nil {
+		f.Silent = true
 		return
 	}
 	f.Web = fromWeb(f.Path)
@@ -45,7 +46,20 @@ func probe(f *File) {
 		f.Programs = holders(f.Path)
 	case errors.Is(err, windows.ERROR_ACCESS_DENIED), errors.Is(err, windows.ERROR_WRITE_PROTECT):
 		f.Denied = true
+	default:
+		f.Silent = true
 	}
+}
+
+// unreachable: nem a pasta compartilhada responde: o que falta é o servidor, e não o arquivo. O Windows diz "não existe" nos
+// dois casos.
+func unreachable(path string) bool {
+	share := filepath.VolumeName(path)
+	if !strings.HasPrefix(share, `\\`) {
+		return false
+	}
+	_, err := os.Stat(share + `\`) // #nosec G304 G703 -- só confere, com a conta da própria pessoa
+	return err != nil
 }
 
 // fromWeb: a marca que o Windows põe no que foi baixado.

@@ -47,7 +47,7 @@ type File struct {
 	Web      bool     // veio da internet ou do e-mail: o Office abre protegido
 	Temp     bool     // foi aberto de dentro do e-mail; quem chama é que sabe
 	Gone     bool     // não está mais lá
-	Silent   bool     // não respondeu a tempo: o servidor da pasta
+	Silent   bool     // não deu para conferir: o servidor da pasta não respondeu, ou não deixou ver
 }
 
 const (
@@ -90,12 +90,18 @@ wait:
 
 func look(path string) File {
 	f := File{Path: path}
-	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() { // #nosec G304 G703 -- só confere, com a conta da própria pessoa
-		f.Gone = err != nil && os.IsNotExist(err)
+	fi, err := os.Stat(path) // #nosec G304 G703 -- só confere, com a conta da própria pessoa
+	if err != nil || !fi.Mode().IsRegular() {
+		f.Silent = err != nil && (!os.IsNotExist(err) || unreachable(path))
+		f.Gone = !f.Silent
 		return f
 	}
 	probe(&f)
-	if f.Mark = markOf(path); f.Mark != nil && f.Mark.Mine && len(f.Programs) == 0 {
+	if f.Mark = markOf(path); f.Mark == nil {
+		return f
+	}
+	f.Silent = false // a marca já diz quem está com ele
+	if f.Mark.Mine && len(f.Programs) == 0 {
 		f.Programs = openHere()
 	}
 	return f

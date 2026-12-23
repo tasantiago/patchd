@@ -14,9 +14,9 @@ import (
 func here() place {
 	home, _ := os.UserHomeDir()
 	if !filepath.IsAbs(home) {
-		return place{remote: func(string) bool { return false }, same: func(a, b string) bool { return a == b }}
+		return place{remote: func(string) bool { return false }, away: unplugged, same: func(a, b string) bool { return a == b }}
 	}
-	p := place{trash: trashInfos, opened: recentlyUsed, same: func(a, b string) bool { return a == b },
+	p := place{trash: trashInfos, opened: recentlyUsed, away: unplugged, same: func(a, b string) bool { return a == b },
 		remote: func(path string) bool { return strings.Contains(path, "/gvfs/") }, // a pasta de rede aberta pelo gerenciador
 		temp:   []string{"/tmp/", "/.cache/"},
 		drafts: []string{filepath.Join(home, ".config/libreoffice/4/user/backup/*")}}
@@ -30,6 +30,19 @@ func here() place {
 		p.folders = []folder{{"Pasta pessoal", home}}
 	}
 	return p
+}
+
+// unplugged: o arquivo ficava num disco que o gerenciador montou (/media/ana/PEN), e que não está mais ali.
+func unplugged(path string, _ error) bool {
+	for _, root := range []string{"/media/", "/run/media/"} {
+		if rest, ok := strings.CutPrefix(path, root); ok {
+			if at := strings.SplitN(rest, "/", 3); len(at) == 3 {
+				_, err := os.Stat(filepath.Join(root, at[0], at[1])) // #nosec G304 G703 -- só confere se existe
+				return errors.Is(err, os.ErrNotExist)
+			}
+		}
+	}
+	return false
 }
 
 // userDirs lê o user-dirs.dirs: o nome das pastas muda com a língua do sistema.

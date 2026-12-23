@@ -15,6 +15,9 @@ import (
 // probe pergunta ao sistema se a conta pode gravar. Aqui um arquivo aberto não impede outro programa: só a marca conta.
 func probe(f *File) { f.Denied = unix.Access(f.Path, unix.W_OK) != nil }
 
+// unreachable: aqui a falta do servidor não se confunde com a do arquivo.
+func unreachable(string) bool { return false }
+
 // openHere: o LibreOffice desta conta está aberto? Então a marca dela é de agora, e não de quando ele fechou sozinho.
 func openHere() []string {
 	l, _ := filepath.Glob("/proc/[0-9]*/comm")

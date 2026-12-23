@@ -34,10 +34,12 @@ func TestArquivoEmUso(t *testing.T) {
 		{nome: "marcado", e: lista(f("a.xlsx", func(x *inuse.File) { x.ReadOnly, x.Web = true, true })), estado: Warn, cabeca: "a.xlsx está marcado como somente leitura", naoTem: []string{"Veio da internet"}},
 		{nome: "anexo", e: lista(f("a.xlsx", func(x *inuse.File) { x.ReadOnly, x.Temp = true, true })), estado: Warn, cabeca: "a.xlsx é o anexo aberto de dentro do e-mail", tem: []string{"Salvar como"}},
 		{nome: "da internet", e: lista(f("a.xlsx", func(x *inuse.File) { x.Web = true }), f("b.docx", func(x *inuse.File) { x.Web = true })), estado: OK, cabeca: "estão livres para mudar", tem: []string{"ok: Veio da internet ou do e-mail: a.xlsx e b.docx", "Habilitar Edição"}},
-		{nome: "servidor mudo", e: lista(f("a.xlsx", func(x *inuse.File) { x.Silent = true })), estado: Unknown, cabeca: "A pasta não respondeu a tempo: a.xlsx", naoTem: []string{"livres"}},
-		{nome: "um servidor mudo", e: lista(f("a.xlsx", func(x *inuse.File) { x.Silent = true }), f("b.xlsx", nil)), estado: OK, cabeca: "Os que responderam estão livres", tem: []string{"nao-sei: A pasta não respondeu a tempo: a.xlsx"}},
+		{nome: "servidor mudo", e: lista(f("a.xlsx", func(x *inuse.File) { x.Silent = true })), estado: Unknown, cabeca: "Não deu para conferir a.xlsx", tem: []string{"Uma pasta de rede não abre"}, naoTem: []string{"livres"}},
+		{nome: "um servidor mudo", e: lista(f("a.xlsx", func(x *inuse.File) { x.Silent = true }), f("b.xlsx", nil)), estado: OK, cabeca: "Os outros que você abriu há pouco estão livres", tem: []string{"nao-sei: Não deu para conferir a.xlsx"}},
 		{nome: "nada aberto", e: lista(), estado: OK, cabeca: "Você não abriu nenhum arquivo há pouco", tem: []string{"Abra-o uma vez"}},
-		{nome: "o que sumiu não conta", e: lista(f("a.xlsx", func(x *inuse.File) { x.Gone = true })), estado: OK, cabeca: "livres"},
+		{nome: "o que sumiu não conta", e: lista(f("a.xlsx", func(x *inuse.File) { x.Gone = true }), f("b.xlsx", nil)), estado: OK, cabeca: "livres"},
+		{nome: "todos sumiram", e: lista(f("a.xlsx", func(x *inuse.File) { x.Gone = true })), estado: OK, cabeca: "não estão mais onde estavam", tem: []string{"Confira “Não acho um arquivo”"}, naoTem: []string{"livres"}},
+		{nome: "um sumiu, e o outro não respondeu", e: lista(f("a.xlsx", func(x *inuse.File) { x.Gone = true }), f("b.xlsx", func(x *inuse.File) { x.Silent = true })), estado: Unknown, cabeca: "Não deu para conferir b.xlsx", naoTem: []string{"livres"}},
 		{nome: "sem leitura", e: Evidence{}, estado: Unknown, cabeca: "não vê os arquivos que você abriu", tem: []string{"bloqueado para edição por"}},
 	})
 	// Para quem atende: onde está e quem está com ele. Dos livres, nada.

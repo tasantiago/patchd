@@ -52,6 +52,50 @@ func TestAtalhoDeVerdade(t *testing.T) {
 	}
 }
 
+// Sem atalho nenhum, o Windows não está guardando o que se abre: é "não sei", e não "nada foi aberto".
+func TestListaDosAbertosDesligada(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("APPDATA", base)
+	win, office := filepath.Join(base, `Microsoft\Windows\Recent`), filepath.Join(base, `Microsoft\Office\Recent`)
+	for _, d := range []string{win, office} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err := recentLinks(t.Context()); err == nil || len(l) != 0 {
+		t.Errorf("sem atalhos: %v %v", l, err)
+	}
+	lnk := atalho(0x20, bloco(1, false, map[int][]byte{0x10: []byte("C:\\ata.txt\x00"), 0x18: {0}}))
+	if err := os.WriteFile(filepath.Join(win, "ata.lnk"), lnk, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := recentLinks(t.Context()); len(l) != 1 || (err != nil) != untracked() {
+		t.Errorf("com um do Windows: %v %v (desligada: %v)", l, err, untracked())
+	}
+	if err := os.WriteFile(filepath.Join(office, "ata.lnk"), lnk, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := recentLinks(t.Context()); len(l) != 2 || err != nil {
+		t.Errorf("o Office guarda os dele: %v %v", l, err)
+	}
+}
+
+func TestLetraQueNaoExiste(t *testing.T) {
+	mask, err := windows.GetLogicalDrives()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 26 {
+		path := string(rune('A'+i)) + `:\ata.txt`
+		if got, quer := unplugged(path, os.ErrNotExist), mask&(1<<i) == 0; got != quer {
+			t.Errorf("%s: %v", path, got)
+		}
+	}
+	if !unplugged(`C:\ata.txt`, windows.ERROR_NOT_READY) {
+		t.Error("a leitora sem o cartão")
+	}
+}
+
 type shFileOp struct {
 	hwnd     uintptr
 	fn       uint32

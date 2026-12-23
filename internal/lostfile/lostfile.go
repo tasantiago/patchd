@@ -36,6 +36,7 @@ type File struct {
 	Path   string    // para mostrar na pasta; vazio na Lixeira e quando não está mais lá
 	At     time.Time // quando foi aberto, apagado ou gravado
 	Gone   bool      // foi aberto, e não está mais lá
+	Away   bool      // o pen drive, ou o disco, em que estava não está ligado agora
 	Temp   bool      // foi aberto de dentro do e-mail ou do navegador: a pasta é temporária, e some
 }
 
@@ -43,7 +44,7 @@ type File struct {
 type Result struct {
 	Files    []File
 	TrashOK  bool // deu para olhar a Lixeira
-	OpenedOK bool // o sistema diz o que foi aberto
+	OpenedOK bool // o sistema guarda, e diz, o que foi aberto
 	Searched bool // procurou o nome nas pastas da pessoa
 	Stopped  bool // a busca pelo nome não chegou ao fim
 }
@@ -70,10 +71,11 @@ type place struct {
 	folders []folder
 	trash   func(ctx context.Context) ([]File, error)
 	opened  func(ctx context.Context) ([]File, error)
-	drafts  []string               // padrões das pastas de rascunho
-	remote  func(path string) bool // o arquivo está na rede: não se confere se existe, para não esperar o servidor
-	same    func(a, b string) bool // o mesmo caminho
-	temp    []string               // pedaços de caminho das pastas temporárias, em minúsculas
+	drafts  []string                          // padrões das pastas de rascunho
+	remote  func(path string) bool            // o arquivo está na rede: não se confere se existe, para não esperar o servidor
+	away    func(path string, err error) bool // o arquivo não foi achado (err) porque o disco dele não está ligado
+	same    func(a, b string) bool            // o mesmo caminho
+	temp    []string                          // pedaços de caminho das pastas temporárias, em minúsculas
 }
 
 // Look procura. words é o que a pessoa lembra do nome; vazio: só o que é recente.
@@ -137,7 +139,10 @@ func (p place) known(l []File) (out []File) {
 			if err == nil && fi.IsDir() {
 				continue
 			}
-			if errors.Is(err, fs.ErrNotExist) {
+			switch {
+			case err != nil && p.away(f.Path, err):
+				f.Away, f.Path = true, ""
+			case errors.Is(err, fs.ErrNotExist):
 				f.Gone, f.Path = true, ""
 			}
 		}

@@ -56,6 +56,8 @@ func (j *judge) file(r *Report) (fine string, try []string) {
 			switch {
 			case x.Kind == lostfile.Draft: // a pasta é do programa, e não diz nada a ela
 				row.Where = "Guardado " + dayOf(x.At, j.Now, j.Loc)
+			case x.Away:
+				row.Where += ". O disco em que ele estava (pen drive ou pasta da rede) não está ligado agora"
 			case x.Gone:
 				row.Where += ". Não está mais aí: foi movido, mudou de nome ou foi apagado"
 			case x.Temp:
@@ -98,8 +100,10 @@ func (j *judge) file(r *Report) (fine string, try []string) {
 			where = strings.Join(looked[:n], ", ") + " nem " + where
 		}
 		j.add(Warn, "Nada com esse nome "+where, "Tente só um pedaço do nome, sem o final (.docx, .pdf).")
-	case n == 0:
+	case n == 0 && f.OpenedOK:
 		j.add(Unknown, "Nada foi aberto nem apagado há pouco neste computador", "Volte e escreva um pedaço do nome, para procurar nas suas pastas.")
+	case n == 0:
+		j.add(Unknown, "Nada foi apagado há pouco, e este computador não guarda o que foi aberto", "Volte e escreva um pedaço do nome, para procurar nas suas pastas.")
 	case !asked:
 		fine = "O que você abriu, apagou ou deixou sem salvar há pouco"
 	case n == 1:
@@ -112,6 +116,9 @@ func (j *judge) file(r *Report) (fine string, try []string) {
 	}
 	if !f.TrashOK {
 		j.add(Unknown, "Não deu para olhar a Lixeira", "Abra a Lixeira na Área de Trabalho e procure por lá.")
+	}
+	if !f.OpenedOK && !asked && len(f.Files) > 0 {
+		j.add(Unknown, "Este computador não guarda a lista dos últimos arquivos abertos", "Volte e escreva um pedaço do nome, para procurar nas suas pastas.")
 	}
 	return fine, j.fileTips()
 }

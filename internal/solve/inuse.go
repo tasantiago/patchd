@@ -24,7 +24,7 @@ func (j *judge) busy() (fine string, try []string) {
 		return "", try
 	}
 	var web, silent []string
-	n := 0
+	n, seen := 0, 0
 	for _, f := range j.InUse {
 		name := baseName(f.Path)
 		switch {
@@ -34,6 +34,7 @@ func (j *judge) busy() (fine string, try []string) {
 		case f.Gone:
 			continue
 		}
+		seen++
 		if n < maxBusy && j.holds(f, name) {
 			n++
 			continue
@@ -46,18 +47,19 @@ func (j *judge) busy() (fine string, try []string) {
 		j.add(OK, "Veio da internet ou do e-mail: "+list(web[:min(len(web), 3)]), "O Office abre protegido, com uma faixa amarela no alto. Confia em quem mandou? Clique em Habilitar Edição.")
 	}
 	if len(silent) > 0 {
-		j.add(Unknown, "A pasta não respondeu a tempo: "+list(silent[:min(len(silent), 3)]), "Confira também "+other(Folder)+".")
+		j.add(Unknown, "Não deu para conferir "+list(silent[:min(len(silent), 3)]), "Fica numa pasta da rede? Confira também "+other(Folder)+".")
 	}
-	switch len(silent) {
-	case 0:
-		if len(j.InUse) == 0 {
-			return "Você não abriu nenhum arquivo há pouco", try
-		}
-		return "Os últimos arquivos que você abriu estão livres para mudar", try
-	case len(j.InUse):
+	switch {
+	case len(j.InUse) == 0:
+		return "Você não abriu nenhum arquivo há pouco", try
+	case seen == 0 && len(silent) > 0:
 		return "", try
+	case seen == 0:
+		return "Os últimos arquivos que você abriu não estão mais onde estavam", append([]string{"Não sabe para onde ele foi? Confira " + other(File) + "."}, try...)
+	case len(silent) > 0:
+		return "Os outros que você abriu há pouco estão livres para mudar", try
 	}
-	return "Os que responderam estão livres para mudar", try
+	return "Os últimos arquivos que você abriu estão livres para mudar", try
 }
 
 // holds diz o que impede de mudar um arquivo; falso: nada.

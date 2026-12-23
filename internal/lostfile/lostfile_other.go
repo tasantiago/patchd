@@ -11,7 +11,7 @@ import (
 // O macOS pergunta à pessoa antes de deixar um programa ver a mesa, os documentos e a Lixeira: a Central não olha, e
 // ensina o caminho do próprio sistema.
 func here() place {
-	return place{remote: func(string) bool { return false }, same: func(a, b string) bool { return a == b }}
+	return place{remote: func(string) bool { return false }, away: func(string, error) bool { return false }, same: func(a, b string) bool { return a == b }}
 }
 
 // Show abre a pasta com o arquivo marcado.

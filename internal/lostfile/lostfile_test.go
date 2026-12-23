@@ -168,7 +168,7 @@ func casa(t *testing.T) (place, func(partes string, idade time.Duration) string)
 		}
 		return p
 	}
-	p := place{remote: func(p string) bool { return strings.HasPrefix(p, `\\`) }, same: strings.EqualFold, temp: []string{strings.ToLower(filepath.FromSlash("/content.outlook/"))},
+	p := place{remote: func(p string) bool { return strings.HasPrefix(p, `\\`) }, away: func(p string, _ error) bool { return strings.Contains(p, "PEN") }, same: strings.EqualFold, temp: []string{strings.ToLower(filepath.FromSlash("/content.outlook/"))},
 		folders: []folder{{"Documentos", filepath.Join(base, "docs")}, {"Downloads", filepath.Join(base, "baixados")}, {"OneDrive", filepath.Join(base, "docs", "nuvem")}},
 		drafts:  []string{filepath.Join(base, "rascunhos", "*.asd")}}
 	return p, cria
@@ -181,10 +181,13 @@ func tela(r Result) string {
 		if f.Gone {
 			s += " | sumiu"
 		}
+		if f.Away {
+			s += " | fora"
+		}
 		if f.Temp {
 			s += " | temporário"
 		}
-		if (f.Path == "") != (f.Gone || f.Kind == Trash) {
+		if (f.Path == "") != (f.Gone || f.Away || f.Kind == Trash) {
 			s += " | caminho " + f.Path
 		}
 		out = append(out, s)
@@ -213,10 +216,10 @@ func TestProcuraOArquivo(t *testing.T) {
 			d, n := split(path)
 			return File{Kind: Opened, Name: n, Folder: d, Path: path, At: agora.Add(-time.Duration(h) * time.Hour)}
 		}
-		return []File{f(rel, 5), f(rel, 2), f(email, 1), f(sumido, 3), f(pasta, 4), f(`\\servidor\setor\ata do relatorio.pdf`, 6)}, nil
+		return []File{f(rel, 5), f(rel, 2), f(email, 1), f(sumido, 3), f(pasta, 4), f(filepath.Join(pasta, "PEN", "foto.png"), 7), f(`\\servidor\setor\ata do relatorio.pdf`, 6)}, nil
 	}
 	quer := strings.Join([]string{"lixeira planilha.xlsx | Documentos › 2026", "rascunho Relatorio sem salvar.asd | " + filepath.Join(dir(dir(pasta)), "rascunhos"),
-		"aberto relatorio do email.docx | " + dir(email) + " | temporário", "aberto Relatório Final.docx | Documentos › 2026", "aberto sumiu.xlsx | Documentos › 2026 | sumiu", `aberto ata do relatorio.pdf | \\servidor\setor`}, "\n")
+		"aberto relatorio do email.docx | " + dir(email) + " | temporário", "aberto Relatório Final.docx | Documentos › 2026", "aberto sumiu.xlsx | Documentos › 2026 | sumiu", `aberto ata do relatorio.pdf | \\servidor\setor`, "aberto foto.png | Documentos › 2026 › PEN | fora"}, "\n")
 	r := p.look(t.Context(), "", agora)
 	if g := tela(r); g != quer || !r.TrashOK || !r.OpenedOK || r.Stopped {
 		t.Errorf("recentes:\n%s\n\nquero:\n%s", g, quer)
