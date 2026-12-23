@@ -47,17 +47,21 @@ mesmo do Windows.
 | está com a sessão aberta | recusa; peça de novo depois |
 
 **A conta que já abre o disco.** O macOS só troca a senha dela com a de antes: sem isso, ela deixaria de abrir o FileVault. Para
-o patchd assumir, entre no Mac com essa conta e tire dela o token, com outra conta que também o tenha:
+o patchd assumir, tire dela o token, no Terminal daquele Mac, com outra conta que também o tenha:
 
 ```bash
 sudo sysadminctl -secureTokenOff suporte -password - -adminUser OUTRA_CONTA -adminPassword -
 ```
 
-Peça a troca no painel. Daí em diante o patchd sabe a senha de antes, e você pode devolver o token (`-secureTokenOn`, com a
-senha revelada): as próximas trocas o mantêm.
+O comando pede duas senhas, nesta ordem: a da OUTRA_CONTA e a da conta suporte. Depois, peça a troca no painel.
 
-**A conta criada pelo patchd não tem o token.** Ela instala programa e muda ajuste, mas não abre o disco ao ligar nem autoriza a
-atualização do macOS no Apple Silicon. Se precisar disso, dê o token como acima.
+**A conta criada pelo patchd não tem o token**, nem a que o perdeu assim. Ela instala programa e muda ajuste, mas não abre o disco
+ao ligar nem autoriza a atualização do macOS no Apple Silicon. Se precisar disso, revele a senha no painel e dê o token, no
+Terminal daquele Mac. As senhas são pedidas na mesma ordem, e as próximas trocas mantêm o token:
+
+```bash
+sudo sysadminctl -secureTokenOn suporte -password - -adminUser OUTRA_CONTA -adminPassword -
+```
 
 A conta aparece na tela de entrada do Mac, de propósito: quem usa o computador vê que ela existe. Em *Administradores locais*, na
 segurança dos dispositivos, ela não conta como fora do esperado.
