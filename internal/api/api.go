@@ -541,6 +541,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "Shield", a.shieldLoop)                           // Atende+ Shield: sai na hora sem PostgreSQL
 		safego.Loop(a.bg, a.logger, "queda em massa", a.outageLoop)                   // para o painel e o canal
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
+		safego.Loop(a.bg, a.logger, "FileVault", a.fileVaultLoop)                     // docs/filevault.md
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
 	}
 	if a.tg != nil && a.tgServe != nil {
@@ -600,6 +601,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET "+protocol.PackagesPath+"{file}", a.machineAuthDownload(a.packageFile))
 	mux.Handle("GET "+protocol.BundlesPath+"{file}", a.machineAuthDownload(a.bundleFile)) // Aula 23.8
 	mux.Handle("POST "+protocol.JobResultPath+"{id}/result", a.machineAuth(a.jobResult))
+	mux.Handle("POST "+protocol.DiskKeyPath, a.machineAuth(a.submitDiskKey))                 // docs/filevault.md
 	mux.Handle("POST "+protocol.WinCachePath, a.machineAuth(a.winCacheEnsure))               // docs/cache-windows.md
 	mux.Handle("GET "+protocol.WinCachePath+"/{key}", a.machineAuthDownload(a.winCacheFile)) // idem
 	// Autoatendimento (Aula 17.2).
@@ -724,6 +726,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))                         // idem
 	mux.Handle("POST /painel/maquinas/{id}/admin-local/trocar", a.sameOrigin(a.adminAction(a.localAdminRotateAction)))           // docs/admin-local.md
 	mux.Handle("POST /painel/maquinas/{id}/admin-local/{guarda}/revelar", a.sameOrigin(a.adminAction(a.localAdminRevealAction))) // idem
+	mux.Handle("POST /painel/maquinas/{id}/filevault/{acao}", a.sameOrigin(a.adminAction(a.fileVaultAction)))                    // docs/filevault.md
+	mux.Handle("POST /painel/maquinas/{id}/filevault/{chave}/revelar", a.sameOrigin(a.adminAction(a.diskKeyRevealAction)))       // idem
 	mux.Handle("POST /painel/maquinas/{id}/corrigir", a.sameOrigin(a.supportAction(a.quickFixAction)))                           // docs/correcoes-rapidas.md
 	mux.Handle("GET /painel/terminal", a.adminAction(a.terminalHistoryPage))
 	// Tela remota (docs/tela-remota.md).

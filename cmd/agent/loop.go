@@ -169,8 +169,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
-	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil no Linux
-	mac := newMacUpdate(opts.DataDir, logger) // docs/macos.md: nil fora do macOS
+	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md: nil no Linux
+	mac := newMacUpdate(opts.DataDir, logger)                            // docs/macos.md: nil fora do macOS
+	vault := newFileVault(opts.DataDir, cred.MachineID, boxPriv, logger) // docs/filevault.md: idem
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -208,12 +209,14 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.WakeRelay = true                           // docs/wake-on-lan.md, Aula 22.2: repete o pacote mágico
 			s.TempAdmins = temps.Report()
 			s.Posture = markTemps(secure, s.TempAdmins)
-			s.Neighbors = neighbors.Report() // docs/vizinhos.md: quem está em volta (nil: desligado)
-			s.Isolation = isolation()        // docs/isolar.md: nil: não está isolada
-			s.Baits = iscas.Report()         // docs/isca.md
-			s.Experience = experience()      // docs/lentidao.md: nil: ainda não lida
-			s.USB = drives.Report()          // docs/pen-drives.md: nil: desligado, ou nenhum
-			s.Mac = mac.State(ctx)           // docs/macos.md: nil fora do macOS
+			s.Neighbors = neighbors.Report()          // docs/vizinhos.md: quem está em volta (nil: desligado)
+			s.Isolation = isolation()                 // docs/isolar.md: nil: não está isolada
+			s.Baits = iscas.Report()                  // docs/isca.md
+			s.Experience = experience()               // docs/lentidao.md: nil: ainda não lida
+			s.USB = drives.Report()                   // docs/pen-drives.md: nil: desligado, ou nenhum
+			if s.Mac = mac.State(ctx); s.Mac != nil { // docs/macos.md: nil fora do macOS
+				s.Mac.FileVault = vault.Report()
+			}
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -309,6 +312,17 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.MacUpdate = mac.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacUpdate)
 		safego.Loop(ctx, logger, "atualização do macOS", mac.Loop)
+	}
+	// O FileVault, também sem MDM: a chave de recuperação que ficou no disco é procurada desde a partida.
+	if vault != nil && mac != nil {
+		vault.Owners, vault.Send = mac.Owners, client.SendDiskKey
+		vault.Changed = func() {
+			posture.Refresh()
+			ag.FileVaultChanged()
+		}
+		ag.FileVault = vault.Do
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityFileVault)
+		safego.Loop(ctx, logger, "FileVault", vault.Loop)
 	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
 	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged

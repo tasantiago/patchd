@@ -118,6 +118,9 @@ func (a *api) jobResult(w http.ResponseWriter, r *http.Request, machineID string
 			a.logger.Error("senha do administrador local: guarda não fechada (o quadro fecha depois)", "job_id", id, "error", err)
 		}
 	}
+	if job.Type == jobs.TypeFileVault && changed { // docs/filevault.md
+		a.fileVaultJobFinished(r.Context(), job, state, detail)
+	}
 	if job.Type == jobs.TypeTempAdmin && changed { // docs/admin-temporario.md
 		a.tempAdminJobFinished(r.Context(), job, state, detail)
 	}
@@ -217,6 +220,10 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	}
 	if job.Type == jobs.TypeLocalAdmin {
 		// A senha do administrador local: o Windows aceitou a troca (a chamada não tem meio-termo).
+		return jobs.StateDone, res.Detail
+	}
+	if job.Type == jobs.TypeFileVault {
+		// O FileVault: o agente confere no macOS. A chave vem à parte (submitDiskKey).
 		return jobs.StateDone, res.Detail
 	}
 	if job.Type == jobs.TypeTempAdmin {

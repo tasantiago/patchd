@@ -590,6 +590,7 @@ type postureTab struct {
 	Baits      []baitRow      // docs/isca.md
 	PenDrives  []penDriveRow  // docs/pen-drives.md
 	LocalAdmin localAdminView // docs/admin-local.md
+	FileVault  fileVaultView  // docs/filevault.md
 	TempAdmin  tempAdminView  // docs/admin-temporario.md
 	Asks       []sensorOption // perguntas para investigar esta máquina (só o admin)
 }
@@ -831,6 +832,7 @@ func init() {
 {{if .Fixes.Waiting}}<p class="aviso ok" role="status">{{.Fixes.Waiting}}. Esperando a máquina.</p>{{end}}
 {{if .Fixes.Last}}<p class="aviso {{.Fixes.Level}}">{{.Fixes.Last}}</p>{{end}}
 {{if .Problems}}<div class="card"><div class="card-cab"><h2>O que corrigir</h2></div><ul class="achados">{{range .Problems}}<li class="{{.Level}}"><span class="nivel-pill {{.Level}}">{{.Level.Label}}</span> <b>{{.Check.Label}}</b>{{if .Detail}}: {{.Detail}}{{end}}<br><span class="muted">{{.Check.Why}}</span><span class="faz">{{.Check.How}}</span>{{with index $.FixOf .Check.ID}}{{if .ID}}<form class="corrigir" method="post" action="/painel/maquinas/{{$.ID}}/corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit">{{.Label}}</button>{{if .Effect}} <small class="muted">{{.Effect}}</small>{{end}}</form>{{end}}{{end}}</li>{{end}}</ul></div>{{end}}
+{{template "filevault" .FileVault}}
 {{template "admin-tempo" .TempAdmin}}
 {{template "admin-local" .LocalAdmin}}
 {{template "pen-drives-aba" .PenDrives}}

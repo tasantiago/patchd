@@ -418,7 +418,7 @@ func TestNoTerminal(t *testing.T) {
 	m.on = true
 	m.nova()
 	roda := func(erro error, escreve bool) error {
-		return Terminal(t.Context(), m.dados, func(_ context.Context, out, name string, args ...string) error {
+		return terminal(t.Context(), m.dados, func(_ context.Context, out, name string, args ...string) error {
 			if name != fdesetupPath || strings.Join(args, " ") != "changerecovery -personal -outputplist" {
 				t.Errorf("rodou %s %q", name, args)
 			}
@@ -448,6 +448,9 @@ func TestNoTerminal(t *testing.T) {
 	}
 	if err := roda(nil, true); err != nil {
 		t.Fatal(err)
+	}
+	if err := roda(nil, true); !errors.Is(err, ErrOnTheWay) {
+		t.Errorf("a chave que o serviço ainda não recolheu se perderia: %v", err)
 	}
 	k.Tick(t.Context())
 	if m.guardada() != m.chave || k.Report() != nil {
@@ -557,5 +560,55 @@ func TestProblemas(t *testing.T) {
 		if r := m.liga().Report(); r == nil || !strings.Contains(r.Problem, c.diz) || m.mudou != mudou+1 {
 			t.Errorf("%s: %+v; avisou %d vezes", nome, r, m.mudou-mudou)
 		}
+	}
+}
+
+// Sem servidor, a entrega espera cada vez mais, até 10 minutos; a chave nova que o Terminal fez não some se o serviço a pega antes.
+func TestInsistirNaEntrega(t *testing.T) {
+	m := novo(t)
+	k := m.liga()
+	tentou := 0
+	k.Send = func(_ context.Context, d protocol.DiskKey) error {
+		if tentou++; m.fora {
+			return errors.New("sem resposta")
+		}
+		m.chegou = append(m.chegou, d)
+		return nil
+	}
+	if _, err := k.Do(t.Context(), 7, jobs.FileVaultParams{Action: jobs.FileVaultOn, Escrow: m.escrow()}); err != nil {
+		t.Fatal(err)
+	}
+	m.aPessoaLiga()
+	m.fora = true
+	var quando []int
+	for i := range 45 {
+		antes := tentou
+		k.Tick(t.Context())
+		if tentou > antes {
+			quando = append(quando, i)
+		}
+		m.agora = m.agora.Add(Every)
+	}
+	if fmt.Sprint(quando) != "[0 1 3 7 15 25 35]" {
+		t.Errorf("tentou nos minutos %v", quando)
+	}
+	m.fora = false
+	for range 11 {
+		k.Tick(t.Context())
+		m.agora = m.agora.Add(Every)
+	}
+	if m.guardada() != m.chave || k.Report() != nil {
+		t.Errorf("não entregou: %+v", k.Report())
+	}
+
+	if _, err := k.Do(t.Context(), 8, jobs.FileVaultParams{Action: jobs.FileVaultKeep, Escrow: m.escrow()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := terminal(t.Context(), m.dados, func(_ context.Context, out, _ string, _ ...string) error {
+		m.escreve(out)
+		k.Tick(t.Context())
+		return nil
+	}); err != nil || m.guardada() != m.chave {
+		t.Errorf("o serviço recolheu a chave antes de o comando terminar: %v", err)
 	}
 }

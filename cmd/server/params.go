@@ -524,6 +524,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}},
+		{Key: api.FileVaultKey, Group: "Segurança dos dispositivos", Label: "Cifrar o disco dos Macs", Kind: settings.Select, Options: fileVaultChoices,
+			Default: api.FileVaultByHand, Help: "O FileVault cifra o disco do Mac, e a chave que o abre fica guardada aqui, cifrada: sem Apple Business e sem MDM. Pedindo a todos, cada Mac sem cifra recebe o pedido. Se a conta de suporte acima abre o disco dele, o FileVault é ligado na hora; senão, o macOS pergunta à pessoa quando ela entrar de novo na conta. No Mac que já estava cifrado e tem a conta de suporte, uma chave nova é feita e guardada, e a que a pessoa tenha anotado deixa de valer. Não use junto de outro MDM que guarde essa chave: um trocaria a do outro. Precisa da chave de guarda (PATCHD_BIOS_ESCROW_KEY_FILE). docs/filevault.md.",
+			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if !slices.ContainsFunc(fileVaultChoices, func(o settings.Option) bool { return o.Value == v }) {
+					return "", errors.New("use pedido, sozinho ou exigir")
+				}
+				return v, nil
+			}, Show: showChoice(fileVaultChoices)},
 		{Key: api.PostureStartupKey, Group: "Segurança dos dispositivos", Label: "Inícios esperados", Kind: settings.Text,
 			Help:   `Os itens que iniciam sozinhos, parecem suspeitos e são da instituição (um script de logon, uma tarefa do inventário), separados por vírgula: o nome do item ou o que ele roda, com * no começo ou no fim (ex.: Inventario EXEMPLO, *logon.exemplo.local*). Os outros aparecem como atenção em Início suspeito, e o aviso sai quando um novo aparece.`,
 			Effect: "na hora", Check: func(v string) (string, error) {
@@ -701,6 +710,10 @@ var darkChoices = []settings.Option{{Value: "0", Label: "sempre claro"}, {Value:
 
 var localAdminChoices = []settings.Option{{Value: "0", Label: "só a pedido, na página do computador"}, {Value: "7", Label: "a cada 7 dias"},
 	{Value: "30", Label: "a cada 30 dias"}, {Value: "60", Label: "a cada 60 dias"}}
+
+var fileVaultChoices = []settings.Option{{Value: api.FileVaultByHand, Label: "só a pedido, na página do Mac"},
+	{Value: api.FileVaultAsk, Label: "pedir a todo Mac sem cifra; a pessoa pode deixar para depois"},
+	{Value: api.FileVaultRequire, Label: "pedir a todo Mac sem cifra; depois de 3 recusas, o macOS exige"}}
 
 var factorChoices = []settings.Option{{Value: api.FactorOptional, Label: "opcional: cadastra quem quiser"},
 	{Value: api.FactorAdmins, Label: "exigido dos administradores"}, {Value: api.FactorAll, Label: "exigido de todos"}}

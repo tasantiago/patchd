@@ -189,6 +189,13 @@ func (c *Client) SendJobResult(ctx context.Context, id int64, res protocol.JobRe
 	return out, err
 }
 
+// SendDiskKey entrega à guarda a chave de recuperação do disco, já fechada (docs/filevault.md). Sem erro: o servidor a tem.
+func (c *Client) SendDiskKey(ctx context.Context, k protocol.DiskKey) error {
+	var out protocol.SubmitResponse
+	_, err := c.post(ctx, protocol.DiskKeyPath, k, &out)
+	return err
+}
+
 // Screen manda o estado (e o quadro, se houver) de uma sessão da Tela remota e devolve as
 // entradas. O quadro vai como veio (JPEG não ganha nada com gzip). 404: a sessão acabou do
 // lado do servidor (telaremota.ErrSessionGone).

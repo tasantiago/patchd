@@ -31,7 +31,7 @@ Quem pode: qualquer um, só da própria origem. Sem sessão: atende. De outra or
 | POST | `/painel/entrar` | login (conferência de origem, limite de tentativas) |
 | POST | `/painel/sair` | saída (conferência de origem) |
 
-## Agente (29)
+## Agente (30)
 
 Quem pode: máquina registrada (credencial). Sem sessão: 401.
 
@@ -42,6 +42,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/content/bundles/{file}` |
 | GET | `/api/v1/agent/content/pacotes/{file}` |
 | GET | `/api/v1/agent/content/wsusscn2/{sha256}` |
+| POST | `/api/v1/agent/disk-key` |
 | POST | `/api/v1/agent/inventory` |
 | POST | `/api/v1/agent/jobs/{id}/result` |
 | GET | `/api/v1/agent/releases/{version}/{file}` |
@@ -231,7 +232,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (126)
+## Admin (ação) (128)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -304,6 +305,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/maquinas/{id}/bios/{guarda}/gravar` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/resolver` |
 | POST | `/painel/maquinas/{id}/bios/{guarda}/revelar` |
+| POST | `/painel/maquinas/{id}/filevault/{acao}` |
+| POST | `/painel/maquinas/{id}/filevault/{chave}/revelar` |
 | POST | `/painel/maquinas/{id}/https` |
 | POST | `/painel/maquinas/{id}/isolar/voltar` |
 | POST | `/painel/maquinas/{id}/isolar` |
