@@ -242,7 +242,7 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.spaceAction(w, r)
-		case (sub == "resolver" || sub == "resolver-corrigir" || sub == "resolver-religar") && r.Method == http.MethodPost:
+		case (sub == "resolver" || sub == "resolver-corrigir" || sub == "resolver-religar" || sub == "resolver-agir") && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
 				return

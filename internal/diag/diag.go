@@ -196,6 +196,18 @@ type proc struct {
 	cpu  time.Duration
 	pct  float64 // já pronta (macOS); senão, a diferença entre duas leituras
 	mem  uint64
+	own  uint64 // só dele, sem o que divide com outros; 0: o sistema não diz
+	born uint64 // quando nasceu, na conta do sistema; 0: ele não diz
+	mine bool   // da pessoa: da conta (Linux e macOS) ou da sessão (Windows) de quem lê
+}
+
+// same: o mesmo processo nas duas leituras, e não outro com o PID reaproveitado. O nome não basta: o núcleo do
+// Linux troca o dos trabalhadores dele no meio do caminho.
+func (p proc) same(b proc) bool {
+	if p.born != 0 || b.born != 0 {
+		return p.born == b.born
+	}
+	return p.name == b.name
 }
 
 func processBlock(ctx context.Context, _ *Collector) (func(*protocol.Diagnosis), error) {
@@ -230,8 +242,8 @@ func topProcesses(ctx context.Context) ([]protocol.DiagProcess, error) {
 	return top(before, after, time.Since(start), cpuCount()), nil
 }
 
-// top escolhe os maiores em CPU (na janela entre as duas leituras) e em memória. O mesmo nome
-// com o mesmo PID nas duas leituras é o mesmo processo; o que nasceu no meio conta o que gastou.
+// top escolhe os maiores em CPU (na janela entre as duas leituras) e em memória. O que nasceu no meio
+// conta o que gastou.
 func top(before, after []proc, window time.Duration, cpus int) []protocol.DiagProcess {
 	prev := map[int64]proc{}
 	for _, p := range before {
@@ -239,15 +251,7 @@ func top(before, after []proc, window time.Duration, cpus int) []protocol.DiagPr
 	}
 	all := make([]protocol.DiagProcess, 0, len(after))
 	for _, p := range after {
-		pct := p.pct
-		if p.cpu > 0 && window > 0 && cpus > 0 {
-			used := p.cpu
-			if b, ok := prev[p.pid]; ok && b.name == p.name && b.cpu <= p.cpu {
-				used -= b.cpu
-			}
-			pct = float64(used) * 100 / (float64(window) * float64(cpus))
-		}
-		all = append(all, protocol.DiagProcess{Name: p.name, PID: p.pid, CPU: math.Round(min(pct, 100)*10) / 10, Memory: p.mem})
+		all = append(all, protocol.DiagProcess{Name: p.name, PID: p.pid, CPU: math.Round(min(usage(p, prev, window, cpus), 100)*10) / 10, Memory: p.mem})
 	}
 	slices.SortStableFunc(all, func(a, b protocol.DiagProcess) int {
 		if a.CPU != b.CPU {
@@ -274,6 +278,18 @@ func top(before, after []proc, window time.Duration, cpus int) []protocol.DiagPr
 		}
 	}
 	return out
+}
+
+// usage: a parte da máquina, em %, que o processo gastou na janela.
+func usage(p proc, prev map[int64]proc, window time.Duration, cpus int) float64 {
+	if p.cpu <= 0 || window <= 0 || cpus <= 0 {
+		return p.pct
+	}
+	used := p.cpu
+	if b, ok := prev[p.pid]; ok && p.same(b) && b.cpu <= p.cpu {
+		used -= b.cpu
+	}
+	return float64(used) * 100 / (float64(window) * float64(cpus))
 }
 
 func compareMem(a, b protocol.DiagProcess) int {

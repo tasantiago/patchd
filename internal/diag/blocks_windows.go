@@ -390,6 +390,8 @@ func readProcesses(context.Context) ([]proc, error) {
 		}
 		size = max(need+64<<10, size*2)
 	}
+	var session uint32
+	_ = windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) // a 0 é a dos serviços
 	var out []proc
 	for off := uint32(0); ; {
 		p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&buf[off]))
@@ -399,7 +401,8 @@ func readProcesses(context.Context) ([]proc, error) {
 				name = "System"
 			}
 			out = append(out, proc{name: name, pid: int64(p.UniqueProcessID), // #nosec G115 -- o PID cabe
-				cpu: time.Duration(p.UserTime+p.KernelTime) * 100, mem: uint64(p.WorkingSetSize)})
+				cpu: time.Duration(p.UserTime+p.KernelTime) * 100, mem: uint64(p.WorkingSetSize), own: uint64(max(p.WorkingSetPrivateSize, 0)), // #nosec G115 -- sem negativos
+				born: uint64(max(p.CreateTime, 0)), mine: p.SessionID == session && session != 0}) // #nosec G115 -- idem
 		}
 		if p.NextEntryOffset == 0 || off+p.NextEntryOffset >= size {
 			break

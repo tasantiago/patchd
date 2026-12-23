@@ -8,11 +8,13 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/deskapps"
 	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/errcode"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
+	"github.com/tasantiago/patchd/internal/sound"
 	"github.com/tasantiago/patchd/internal/sysproxy"
 	"github.com/tasantiago/patchd/internal/uptime"
 )
@@ -23,9 +25,11 @@ func SystemSolveTools() *SolveTools {
 	t := &SolveTools{
 		Diagnose: func(ctx context.Context, blocks ...string) protocol.Diagnosis { return c.Only(blocks...).Collect(ctx) },
 		Shares:   netshare.ReadOwn, Readers: smartcard.Readers, Check: checkSite, Reach: reachPrintServer,
+		Programs: diag.Programs, Sound: sound.Read, Unmute: sound.Unmute, Settings: sound.OpenSettings,
 	}
 	if runtime.GOOS == "windows" {
 		t.Reconnect, t.Message = netshare.Reconnect, errcode.System
+		t.Open, t.Close, t.Kill = deskapps.Open, deskapps.Close, deskapps.Kill
 	}
 	return t
 }

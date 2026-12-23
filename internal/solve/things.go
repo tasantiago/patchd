@@ -277,6 +277,7 @@ func (j *judge) certificate() (fine string, try []string) {
 // --- programa -------------------------------------------------------------------------
 
 func (j *judge) program() (fine string, try []string) {
+	j.hung()
 	shown, broken := 0, 0
 	for _, c := range j.Crashes {
 		switch c.Kind {
@@ -334,7 +335,8 @@ func times(n int) string {
 // appNames: os executáveis que não dizem o nome do programa.
 var appNames = map[string]string{"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "olk": "Outlook", "msaccess": "Access", "onenote": "OneNote", "ms-teams": "Teams",
 	"msteams": "Teams", "chrome": "Google Chrome", "msedge": "Microsoft Edge", "firefox": "Firefox", "acrobat": "Adobe Acrobat", "acrord32": "Adobe Reader", "soffice.bin": "LibreOffice", "soffice": "LibreOffice",
-	"explorer": "Explorador de Arquivos", "javaw": "Java", "java": "Java", "thunderbird": "Thunderbird", "code": "Visual Studio Code"}
+	"explorer": "Explorador de Arquivos", "javaw": "Java", "java": "Java", "thunderbird": "Thunderbird", "code": "Visual Studio Code",
+	"msedgewebview2": "Microsoft Edge, dentro de outro programa", "zoom": "Zoom", "windowscamera": "Câmera", "notepad": "Bloco de Notas", "systemsettings": "Configurações", "whatsapp.root": "WhatsApp"}
 
 // AppName: o nome que a pessoa conhece.
 func AppName(exe string) string {

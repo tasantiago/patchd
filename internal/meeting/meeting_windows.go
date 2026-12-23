@@ -1,6 +1,7 @@
 package meeting
 
 import (
+	"strings"
 	"time"
 	"unsafe"
 
@@ -48,6 +49,24 @@ func InCall() bool {
 	return false
 }
 
+// Using: as chaves dos programas que estão com o microfone ("microphone") ou a câmera ("webcam") agora, na conta
+// de quem chama. Fica no próprio computador: é a Central que mostra à pessoa.
+func Using(device string) (apps []string) {
+	now := time.Now()
+	ms, _, _ := procGetTickCount64.Call()
+	boot := now.Add(-time.Duration(ms) * time.Millisecond) // #nosec G115 -- idem
+	root := strings.TrimPrefix(consentKey, `\`) + device
+	for _, path := range []string{root, root + `\NonPackaged`} {
+		names, _ := subkeysOf(registry.CURRENT_USER, path)
+		for _, n := range names {
+			if n != "NonPackaged" && usedIn(registry.CURRENT_USER, path+`\`+n, boot, now) {
+				apps = append(apps, n)
+			}
+		}
+	}
+	return apps
+}
+
 func anyActive(path string, boot, now time.Time) bool {
 	apps, err := subkeys(path)
 	if err != nil {
@@ -61,8 +80,10 @@ func anyActive(path string, boot, now time.Time) bool {
 	return false
 }
 
-func used(path string, boot, now time.Time) bool {
-	k, err := registry.OpenKey(registry.USERS, path, registry.QUERY_VALUE)
+func used(path string, boot, now time.Time) bool { return usedIn(registry.USERS, path, boot, now) }
+
+func usedIn(root registry.Key, path string, boot, now time.Time) bool {
+	k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
 	if err != nil {
 		return false
 	}
@@ -75,8 +96,10 @@ func used(path string, boot, now time.Time) bool {
 	return err == nil && active(start, stop, boot, now)
 }
 
-func subkeys(path string) ([]string, error) {
-	k, err := registry.OpenKey(registry.USERS, path, registry.ENUMERATE_SUB_KEYS)
+func subkeys(path string) ([]string, error) { return subkeysOf(registry.USERS, path) }
+
+func subkeysOf(root registry.Key, path string) ([]string, error) {
+	k, err := registry.OpenKey(root, path, registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return nil, err
 	}

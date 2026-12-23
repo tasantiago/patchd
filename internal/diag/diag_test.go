@@ -415,19 +415,68 @@ func TestMaioresProcessos(t *testing.T) {
 	if len(got) != 1 || got[0].CPU != 10 {
 		t.Errorf("PID reaproveitado: %+v", got)
 	}
+	// O trabalhador do núcleo que mudou de nome no meio é o mesmo: não ganha de uma vez o que gastou desde o início.
+	got = top([]proc{{name: "kworker/u16:2-events", pid: 9, cpu: time.Hour, born: 7}}, []proc{{name: "kworker/u16:2-writeback", pid: 9, cpu: time.Hour + 100*time.Millisecond, born: 7, mem: 1}}, time.Second, 1)
+	if len(got) != 1 || got[0].CPU != 10 {
+		t.Errorf("mudou de nome: %+v", got)
+	}
+	got = top([]proc{{name: "a", pid: 9, cpu: time.Hour, born: 7}}, []proc{{name: "a", pid: 9, cpu: 200 * time.Millisecond, born: 8, mem: 1}}, time.Second, 1)
+	if len(got) != 1 || got[0].CPU != 20 {
+		t.Errorf("outro com o mesmo nome e o mesmo PID: %+v", got)
+	}
+}
+
+// O navegador inteiro conta como um programa só.
+func TestProgramasInteiros(t *testing.T) {
+	antes := []proc{{name: "chrome.exe", pid: 1, cpu: time.Second}, {name: "Chrome.exe", pid: 2, cpu: time.Second}}
+	depois := []proc{{name: "chrome.exe", pid: 1, cpu: 2 * time.Second, mem: 900 << 20, own: 400 << 20}, {name: "Chrome.exe", pid: 2, cpu: 1500 * time.Millisecond, mem: 800 << 20, own: 100 << 20},
+		{name: "excel.exe", pid: 3, mem: 300 << 20, mine: true}, {name: "Google Chrome Helper (Renderer)", pid: 4, mem: 2 << 20, pct: 10}, {name: "Google Chrome", pid: 5, mem: 3 << 20, pct: 5}, {name: "nada", pid: 6, mem: 1000}}
+	l := byProgram(antes, depois, time.Second, 2)
+	if len(l) != 3 || l[0] != (Program{"chrome.exe", 75, 500 << 20, 2, false}) || l[1] != (Program{"excel.exe", 0, 300 << 20, 1, true}) || l[2].Count != 2 || l[2].CPU != 15 || l[2].Memory != 5<<20 {
+		t.Errorf("%+v", l)
+	}
+	if v := parseStatm("1000 250 50 1 0 20 0", 4096); v != 200*4096 {
+		t.Errorf("statm: %d", v)
+	}
+	for _, ruim := range []string{"", "1 2", "1 x 2", "1 2 3"} {
+		if v := parseStatm(ruim, 4096); v != 0 {
+			t.Errorf("%q: %d", ruim, v)
+		}
+	}
+}
+
+// Neste computador, seja ele qual for: a leitura vem, e nenhum programa passa da máquina inteira.
+func TestProgramasDeVerdade(t *testing.T) {
+	l, err := Programs(t.Context())
+	if err != nil || len(l) == 0 {
+		t.Fatal(err, l)
+	}
+	for _, p := range l[:min(len(l), 5)] {
+		t.Logf("%s: %d processo(s), %.1f%%, %d MB", p.Name, p.Count, p.CPU, p.Memory>>20)
+	}
+	mine := 0
+	for _, p := range l {
+		if p.Name == "" || p.Count < 1 || p.CPU < 0 || p.CPU > 100 {
+			t.Errorf("%+v", p)
+		}
+		if p.Mine {
+			mine++
+		}
+	}
+	t.Logf("%d programas, %d da pessoa", len(l), mine)
 }
 
 func TestProcStatEPS(t *testing.T) {
 	linha := "42 (nome (com) espaço) S 1 42 42 0 -1 0 0 0 0 0 150 50 0 0 20 0 1 0 100 1000 25 0 0"
 	p, ok := parseStat(linha, 4096)
-	if !ok || p.name != "nome (com) espaço" || p.cpu != 2*time.Second || p.mem != 25*4096 {
+	if !ok || p.name != "nome (com) espaço" || p.cpu != 2*time.Second || p.mem != 25*4096 || p.born != 100 {
 		t.Errorf("%+v %v", p, ok)
 	}
 	if _, ok := parseStat("lixo", 1); ok {
 		t.Error("lixo")
 	}
-	l := parsePS("  1   0.0  1024 launchd\n 200 160.0 2048 Google Chrome Helper\nlixo\n", 8)
-	if len(l) != 2 || l[1].name != "Google Chrome Helper" || l[1].pct != 20 || l[1].mem != 2048*1024 {
+	l := parsePS("  1     0   0.0  1024 launchd\n 200   501 160.0 2048 Google Chrome Helper\nlixo\n1 2 3 4\n", 8, 501)
+	if len(l) != 2 || l[0].mine || !l[1].mine || l[1].name != "Google Chrome Helper" || l[1].pct != 20 || l[1].mem != 2048*1024 {
 		t.Errorf("%+v", l)
 	}
 }

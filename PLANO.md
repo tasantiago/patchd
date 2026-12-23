@@ -429,8 +429,8 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U3 | Chamado já escrito: o que foi conferido e tentado vai no endereço do ITSM (`{resumo}`) e no texto para colar | **feito** |
 | U4 | Quem está ligando? A página da pessoa: onde ela está agora, os computadores dela, a conta, o que mudou; no painel, na busca do topo e no robô (docs/quem-ligou.md) | **feito** |
 | U5 | O que quer dizer este erro? O código que aparece na tela, em português, com o que fazer; no painel, no robô e na Central (docs/codigos.md) | **feito** |
-| U6 | Está lento, ou travou: na Central, o que pesa agora, o programa que não responde e como fechar | a fazer |
-| U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião | a fazer |
+| U6 | Está lento, ou travou: na Central, o que pesa agora, o programa que não responde e como fechar (docs/resolver.md) | **feito** |
+| U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião, com o botão de ligar (docs/resolver.md) | **feito** |
 | U8 | O que mudou no meu computador: a pessoa vê o que a TI instalou, reiniciou e acessou | a fazer |
 | U9 | Visita ao prédio: o que precisa de mão naquele lugar, numa lista só | a fazer |
 | U10 | Caça a bugs e testes que faltam | a fazer |

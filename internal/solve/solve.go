@@ -11,9 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/deskapps"
+	"github.com/tasantiago/patchd/internal/diag"
 	"github.com/tasantiago/patchd/internal/netshare"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/smartcard"
+	"github.com/tasantiago/patchd/internal/sound"
 )
 
 // Os problemas.
@@ -25,6 +28,9 @@ const (
 	Password    = "senha"
 	Certificate = "certificado"
 	Program     = "programa"
+	Slow        = "lento"
+	Sound       = "som"
+	Webcam      = "camera"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -40,6 +46,8 @@ var Symptoms = []Symptom{
 		"site sistema pagina navegador portal intranet abre abrir entrar chrome edge firefox link endereco processo"},
 	{Internet, "Estou sem internet, ou ela cai", "Confere o cabo ou o Wi-Fi e o caminho até a rede.", "internet",
 		"internet rede wifi wi-fi sem-fio cabo conexao caiu cai desconecta sinal vpn"},
+	{Slow, "O computador está lento, ou travou", "Confere o que está pesando, o que parou de responder e há quanto tempo ele não reinicia.", "lento",
+		"lento lentidao devagar travou trava travando travado congelou congela demora demorado pesado memoria processador esquenta barulho responde"},
 	{Printer, "A impressora não imprime", "Confere a sua impressora padrão, a fila e o servidor de impressão.", "impressora",
 		"impressora imprimir imprime impressao papel fila toner scanner digitalizar"},
 	{Folder, "Uma pasta de rede não abre", "Confere cada pasta da sua conta e diz por que não abre.", "acesso",
@@ -48,7 +56,11 @@ var Symptoms = []Symptom{
 		"senha login logar entrar conta usuario bloqueada bloqueado bloqueio acesso esqueci expirou venceu"},
 	{Certificate, "O certificado digital ou o token não funciona", "Confere a validade e se o computador vê o token.", "acesso",
 		"certificado token cartao leitora assinar assinatura assinador digital pin"},
-	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana e se há versão nova.", "programa",
+	{Sound, "Não ouço nada, ou ninguém me ouve", "Confere o som, o fone e o microfone.", "equipamento",
+		"som audio volume mudo ouco ouve ouvir escuta escuto escutar fone headset alto-falante caixa microfone mic reuniao teams zoom meet"},
+	{Webcam, "A câmera não aparece", "Confere se o computador vê a câmera e quem a está usando.", "equipamento",
+		"camera webcam video imagem reuniao teams zoom meet"},
+	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana, o que parou de responder e se há versão nova.", "programa",
 		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
 }
 
@@ -120,7 +132,17 @@ type Check struct {
 	Fix          string // a correção rápida que resolve (a tela só a oferece se a TI liberou)
 	Tab          string // a aba da Central que ajuda
 	Drive        string // a letra que dá para ligar de novo
+	Act          string // o que a Central faz com um clique ("encerrar:excel.exe")
+	Note         string // o que só interessa a quem atende: vai no chamado
 }
+
+// O que vem antes dos dois-pontos em Check.Act.
+const (
+	ActUnmute = "ligar"    // o som ou o microfone (internal/sound)
+	ActOpen   = "abrir"    // a tela do sistema que cuida disto
+	ActClose  = "fechar"   // um programa, que ainda pergunta se é para salvar
+	ActKill   = "encerrar" // um programa que parou de responder
+)
 
 // Evidence é o que se leu. O que não foi lido fica vazio, e o texto diz que não deu para conferir.
 type Evidence struct {
@@ -144,6 +166,12 @@ type Evidence struct {
 	Updates   []string // os programas com versão nova na Central
 	Reboot    bool     // há um reinício pendente
 	Site      *SiteProbe
+
+	Load     *protocol.DiagLoad // nil: não deu
+	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
+	Open     []deskapps.App     // os que têm janela na tela da pessoa (Windows)
+	BootAt   *time.Time
+	Sound    *sound.State
 }
 
 // Report é o resultado: o que explica o problema na frente, e o que tentar quando nada explicou.
@@ -184,6 +212,12 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.certificate()
 	case Program:
 		fine, r.Try = j.program()
+	case Slow:
+		fine, r.Try = j.slow()
+	case Sound:
+		fine, r.Try = j.sound()
+	case Webcam:
+		fine, r.Try = j.webcam()
 	}
 	slices.SortStableFunc(j.list, func(a, b Check) int { return cmp.Compare(rank(a.State), rank(b.State)) })
 	r.Checks, r.Head, r.State = j.list, fine, OK
@@ -224,7 +258,11 @@ func (r Report) Text(loc *time.Location) string {
 	}
 	fmt.Fprintf(&b, "\nConferido no computador em %s:\n", r.At.In(loc).Format("02/01/2006 15:04"))
 	for _, c := range r.Checks {
-		fmt.Fprintf(&b, "- [%s] %s\n", stateWords[c.State], c.Title)
+		fmt.Fprintf(&b, "- [%s] %s", stateWords[c.State], c.Title)
+		if c.Note != "" {
+			b.WriteString(" (" + c.Note + ")")
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }
