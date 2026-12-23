@@ -437,7 +437,15 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 	}
 	if resp.Catalog.Guides > 0 {
 		guides, _, _ := a.readGuides(ctx)
-		for _, g := range helpdesk.MatchGuides(x.Category, x.Label, guides, maxMaybe) {
+		found := helpdesk.MatchGuides(x.Category, x.Label, guides, maxMaybe)
+		if r.Symptom == solve.Internet || r.Symptom == solve.VPN { // "Entrar no Wi-Fi": o título não diz internet, e o assunto sim
+			for _, g := range guides {
+				if len(found) < maxMaybe+1 && g.Category == x.Category && !slices.ContainsFunc(found, func(o helpdesk.Guide) bool { return o.ID == g.ID }) {
+					found = append(found, g)
+				}
+			}
+		}
+		for _, g := range found {
 			p.Guides = append(p.Guides, guideLink{Title: g.Title, Href: a.guideHref(g.ID)})
 		}
 	}

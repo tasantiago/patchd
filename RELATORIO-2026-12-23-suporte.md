@@ -16,8 +16,8 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 3. **Liberar as correções que a pessoa pode pedir** (Parâmetros › Atendimento). Vem sem nenhuma, e sem isso o botão *Resolver
    agora* não aparece. Sugiro as três primeiras: destravar a impressão, limpar o cache de DNS, acertar o relógio.
 4. **Pôr `{resumo}` no endereço do ITSM** (`PATCHD_ITSM_URL`), se o formulário aceitar a descrição. O chamado abre preenchido.
-5. **Pôr o telefone do atendimento** (`PATCHD_SUPORTE_TELEFONE`, em Parâmetros › Atendimento). A Central só o mostra a quem está
-   sem rede, ou se não houver ITSM configurado.
+5. **Pensar em quem está sem rede.** Ponha o telefone do atendimento (`PATCHD_SUPORTE_TELEFONE`, em Parâmetros › Atendimento; só
+   aparece a quem precisa ligar) e escreva um guia *Como fazer* de como ligar a VPN de casa. Os dois funcionam sem o servidor.
 6. **Marcar "sistemas"** em Parâmetros › Telegram, se a lista de avisos já foi gravada alguma vez, e no e-mail, se quiser.
 7. **Dar dez minutos num Windows real**, com a lista do fim deste relatório.
 
@@ -31,7 +31,7 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 | Os sistemas estão no ar? | "O Processo está fora do ar desde 10:12. A TI já sabe", antes de a pessoa ligar |
 | O que quer dizer este erro? | Cola a mensagem e lê em português: cerca de 350 códigos |
 | O que mudou neste computador | 30 dias de programas, atualizações e reinícios, e se foi a TI |
-| **Funciona sem internet** | Sem falar com o servidor, a Central abre direto em Resolver um problema. Antes, ela mostrava só um erro, justo para quem estava sem rede |
+| **Funciona sem internet** | Sem falar com o servidor, a Central abre direto em Resolver um problema, com os guias da TI e o telefone. Antes, ela mostrava só um erro, justo para quem estava sem rede |
 
 Alguns exemplos do que ela lê: *Plantão.xlsx está com Ana Souza desde 09:12*. *As teclas de filtragem estão ligadas, e por isso
 parece que o teclado parou*, com o botão que desliga. *Não clique em Formatar: apaga tudo*. *A TI não permite pen drive neste

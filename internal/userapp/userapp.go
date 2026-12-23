@@ -451,7 +451,8 @@ type pageData struct {
 	Mine *minePage
 	Dark bool // o modo escuro ligado no servidor
 	// Offline: ninguém respondeu, e a aba Resolver um problema funciona com o que a Central lembra (offline.go).
-	Offline bool
+	Offline   bool
+	HasGuides bool // e há guias guardados
 	// Previous: o computador anterior, com os itens da loja que ele tinha (docs/computador-novo.md).
 	Previous *previousView
 	// Printers: a aba Impressoras (printers.go).
@@ -578,14 +579,15 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var known localapi.Response // o que se lembra, sem o servidor
 	resp, reused := a.lastCatalog(d.Tab)
-	if !reused && d.Tab == tabSolve && a.lost() && r.URL.Query().Get("de") != "novo" { // há pouco ele não respondeu: não espera de novo
+	alone := d.Tab == tabSolve || d.Tab == tabGuides                       // funcionam sem o servidor
+	if !reused && alone && a.lost() && r.URL.Query().Get("de") != "novo" { // há pouco ele não respondeu: não espera de novo
 		if known, d.Offline = a.recall(); d.Offline {
 			resp = localapi.Response{Code: localapi.CodeUnavailable}
 		}
 	}
 	if !reused && !d.Offline {
 		wait := otherWait
-		if (home || d.Tab == tabSolve) && r.URL.Query().Get("de") != "novo" {
+		if (home || alone) && r.URL.Query().Get("de") != "novo" {
 			wait = solveWait
 		}
 		switch resp, err = a.askCatalog(ctx, wait); {
@@ -707,7 +709,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		if known.Catalog.AppName != "" {
 			d.Title = known.Catalog.AppName
 		}
-		d.Desk = a.deskOf(known.Catalog.Desk)
+		d.Desk, d.HasGuides = a.deskOf(known.Catalog.Desk), known.Catalog.Guides > 0
 	}
 	d.Previous = a.previousView(resp.Catalog, d.Install)
 	if d.Tab == tabStore {
@@ -732,10 +734,10 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	a.minePage(ctx, &d, resp, r.URL.Query())
 	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
-	a.guidesPage(ctx, &d, resp, r.URL.Query())
 	if d.Offline {
 		resp = known
 	}
+	a.guidesPage(ctx, &d, resp, r.URL.Query())
 	a.solvePage(ctx, &d, resp, r.URL.Query())
 	d.Tabs = []tab{
 		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows)},
@@ -1315,7 +1317,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </header>
 <main>
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
-{{if and .Offline (eq .Tab "resolver")}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador funciona assim mesmo.</b></p>{{template "resolver" .}}
+{{if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
 {{else if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}{{else}}
 {{range .Notices}}{{if not (and .System (eq $.Tab "sistemas"))}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}}{{with .Until}} · vale até {{.}}{{end}}</small><br>{{.Text}}</p>{{end}}{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}

@@ -28,9 +28,9 @@ type caido struct {
 
 func (c *caido) call(ctx context.Context, r localapi.Request) (localapi.Response, error) {
 	switch {
-	case r.Op != localapi.OpCatalog && c.loja == nil:
+	case r.Op != localapi.OpCatalog && r.Op != localapi.OpGuides && c.loja == nil:
 		return c.computador.call(ctx, r)
-	case r.Op != localapi.OpCatalog:
+	case r.Op != localapi.OpCatalog && r.Op != localapi.OpGuides:
 		return localapi.Response{}, c.loja
 	}
 	c.mu.Lock()
@@ -167,6 +167,79 @@ func TestTelefoneDoAtendimento(t *testing.T) {
 	diz(true)
 	derruba(c, a)
 	diz(true)
+}
+
+// Os guias da TI fazem mais falta a quem está sem rede: a cópia de ontem ensina a ligar a VPN de casa.
+func TestGuiasSemOServidor(t *testing.T) {
+	c, a := comLoja(t)
+	c.guias = []protocol.SelfServiceGuide{{ID: 1, Title: "Ligar a VPN de casa", Text: "1. Abra o programa.\n2. Veja https://vpn.exemplo.org/ajuda", Category: "internet", Voted: "sim"},
+		{ID: 2, Title: "Trocar o toner", Text: "Abra a tampa da frente.", Category: "impressora"}}
+	quer(t, "com o servidor", get(a, a.base()+"?aba=guias").Body.String(), "Trocar o toner", "Você disse que este guia ajudou")
+	path := filepath.Join(a.Memory, guidesFile)
+	if b, err := os.ReadFile(path); err != nil || strings.Contains(string(b), "voted") || !strings.Contains(string(b), "Ligar a VPN de casa") {
+		t.Errorf("o que ficou guardado: %s %v", b, err)
+	}
+	x := derruba(c, a)
+	novo := func() *App {
+		b := New(x.call)
+		b.Addr, b.Loc, b.fixCheck, b.Solve, b.Memory = a.Addr, a.Loc, a.fixCheck, a.Solve, a.Memory
+		return b
+	}
+	b := novo()
+	quer(t, "o aviso", get(b, b.base()).Body.String(), "conferir o computador e ler os guias funciona assim mesmo", ">Como fazer</span>")
+	antes := c.vezes(localapi.OpGuides) + c.vezes(localapi.OpCatalog)
+	pg := get(b, b.base()+"?aba=guias").Body.String()
+	quer(t, "os guias", pg, "Ligar a VPN de casa", "Trocar o toner", `<a href="https://vpn.exemplo.org/ajuda"`, "sem-ti")
+	if strings.Contains(pg, "guia-ajudou") || strings.Contains(pg, "ajudou") {
+		t.Error("o voto é do servidor")
+	}
+	if pg := get(b, b.base()+"?aba=guias&busca=vpn").Body.String(); !strings.Contains(pg, "Ligar a VPN") || strings.Contains(pg, "Trocar o toner") {
+		t.Error("a busca é da Central")
+	}
+	manda(t, b, "resolver", url.Values{"problema": {solve.Internet}})
+	pg = resultado(t, b)
+	quer(t, "no resultado", pg, "A sua equipe de TI escreveu sobre isso", ">Ligar a VPN de casa</a>")
+	if strings.Contains(pg, "Trocar o toner") {
+		t.Error("outro assunto")
+	}
+	if n := c.vezes(localapi.OpGuides) + c.vezes(localapi.OpCatalog) - antes; n != 0 {
+		t.Errorf("perguntou %d vezes a um servidor que não responde", n)
+	}
+	// Do arquivo, só o que o servidor aceitaria.
+	if err := os.WriteFile(path, []byte(`[{"id":0,"title":"Sem número","text":"Um texto qualquer, comprido.","category":"internet"},{"id":5,"title":"Assunto que não há","text":"Um texto qualquer, comprido.","category":"x"},{"id":6,"title":"Este vale","text":"Um texto qualquer, comprido.","category":"internet"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b = novo()
+	if pg := get(b, b.base()+"?aba=guias").Body.String(); !strings.Contains(pg, "Este vale") || strings.Contains(pg, "Sem número") || strings.Contains(pg, "Assunto que não há") {
+		t.Error("o que não valeria no servidor")
+	}
+	// A TI tirou todos: sem o servidor, também não há.
+	a.Call, c.loja.Guides = c.call, 0
+	a.found()
+	get(a, a.base()+"?aba=loja")
+	b = novo()
+	if pg := get(b, b.base()+"?aba=guias").Body.String(); strings.Contains(pg, "Este vale") || strings.Contains(pg, "Como fazer</span>") || !strings.Contains(pg, "Conferir este computador") {
+		t.Error("os guias saíram do ar")
+	}
+	// Quem nunca abriu a aba também os tem: com a Central no ar, a cópia se renova sozinha, uma vez por dia.
+	c.loja.Guides = 2
+	vivo, fecha := context.WithCancel(t.Context())
+	defer fecha()
+	b = novo()
+	b.Call, b.life = c.call, vivo
+	antes = c.vezes(localapi.OpGuides)
+	for range 3 {
+		get(b, b.base()+"?aba=loja")
+	}
+	for range 200 {
+		if len(b.recallGuides()) == 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := c.vezes(localapi.OpGuides) - antes; n != 1 || len(b.recallGuides()) != 2 {
+		t.Errorf("%d pedidos, %d guias", n, len(b.recallGuides()))
+	}
 }
 
 func TestMemoriaDaCentral(t *testing.T) {

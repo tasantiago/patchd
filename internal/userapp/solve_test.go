@@ -43,6 +43,7 @@ type computador struct {
 	religa  func(string) error
 	site    func(uptime.Address) (uptime.Result, bool)
 	espera  chan struct{} // segura a leitura
+	guias   []protocol.SelfServiceGuide
 }
 
 func (c *computador) call(ctx context.Context, r localapi.Request) (localapi.Response, error) {
@@ -60,6 +61,8 @@ func (c *computador) call(ctx context.Context, r localapi.Request) (localapi.Res
 		return localapi.Response{OK: true, MyComputer: &protocol.MyComputer{Items: []protocol.MyItem{{ID: "senha", Level: protocol.MyFine, Title: "Sua senha está valendo"}}}}, nil
 	case localapi.OpHelpFix:
 		return c.corrige(c, r.Name), nil
+	case localapi.OpGuides:
+		return localapi.Response{OK: true, Guides: c.guias}, nil
 	}
 	return localapi.Response{Code: localapi.CodeInvalid, Error: "operação desconhecida"}, nil
 }

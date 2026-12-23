@@ -25,6 +25,10 @@ Todos os computadores veem todos os guias: não ponha senha nem dado de ninguém
   próprio computador: o que a pessoa procura não vai ao servidor.
 - No **pedido que ninguém assumiu ainda**: até dois guias que combinam com o que ela escreveu.
 - Na aba **Pedir ajuda**, um lembrete antes do formulário.
+- Em [Resolver um problema](resolver.md), junto do resultado. No *Estou sem internet* e no *A VPN não conecta*, os do assunto
+  *Internet ou rede* aparecem mesmo sem palavra em comum.
+- **Sem rede:** a Central guarda uma cópia, renovada uma vez por dia, e a aba funciona sem o servidor. Vale escrever ao menos o de
+  como ligar a VPN de casa.
 - Pelo terminal: `patchd-agent selfservice guides`, ou `guides -name impressora` para buscar.
 
 ## Saber se serve

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,6 +25,11 @@ import (
 const (
 	memoryFile = "central.json"
 	maxMemory  = 256 << 10
+	// Os guias da TI ("como ligar a VPN de casa") fazem mais falta a quem está sem rede. guidesEvery: de quanto em quanto
+	// tempo a cópia se renova, sem a pessoa abrir a aba.
+	guidesFile  = "guias.json"
+	maxGuides   = 2 << 20 // cabem todos, no maior tamanho
+	guidesEvery = 24 * time.Hour
 	// lostFor: depois de uma pergunta sem resposta, por quanto tempo a aba Resolver não espera de novo pelo servidor.
 	lostFor = 45 * time.Second
 	// solveWait e otherWait: quanto a página espera pela loja, se há o que mostrar sem ela. A resposta costuma levar menos
@@ -46,6 +52,8 @@ func MemoryDir() string {
 type memory struct {
 	mu     sync.Mutex
 	saved  []byte // o que está no arquivo
+	guides []byte // e no dos guias
+	asked  time.Time
 	lostAt time.Time
 	wait   time.Duration // zero: solveWait e otherWait; os testes encurtam
 }
@@ -62,20 +70,68 @@ func essentials(c protocol.SelfServiceCatalog) protocol.SelfServiceCatalog {
 
 // remember guarda o essencial da loja que acabou de chegar, se mudou.
 func (a *App) remember(c *protocol.SelfServiceCatalog) {
+	a.mu.Lock()
+	life := a.life
+	a.mu.Unlock()
 	a.memory.mu.Lock()
 	defer a.memory.mu.Unlock()
 	a.memory.lostAt = time.Time{}
 	b, err := json.Marshal(essentials(*c))
-	if err != nil || a.Memory == "" || len(b) > maxMemory {
+	if err != nil || a.Memory == "" {
 		return
 	}
-	path := filepath.Join(a.Memory, memoryFile)
-	if a.memory.saved == nil {
-		a.memory.saved = readMemory(path)
+	a.memory.keep(filepath.Join(a.Memory, memoryFile), &a.memory.saved, b, maxMemory)
+	switch {
+	case c.Guides == 0: // a TI tirou todos, ou desligou
+		a.memory.keep(filepath.Join(a.Memory, guidesFile), &a.memory.guides, []byte("[]"), maxGuides)
+	case life != nil && time.Since(a.memory.asked) > guidesEvery: // só com a Central no ar
+		a.memory.asked = time.Now()
+		go a.renewGuides(life)
 	}
-	if !bytes.Equal(b, a.memory.saved) && writeMemory(path, b) == nil {
-		a.memory.saved = b
+}
+
+// keep grava o que mudou. saved é o que se sabe que está no arquivo.
+func (m *memory) keep(path string, saved *[]byte, b []byte, limit int) {
+	if *saved == nil {
+		*saved = readMemory(path, limit)
 	}
+	if len(b) <= limit && !bytes.Equal(b, *saved) && writeMemory(path, b) == nil {
+		*saved = b
+	}
+}
+
+// renewGuides pede os guias só para guardá-los.
+func (a *App) renewGuides(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	_, _, _ = a.readGuides(ctx)
+}
+
+// rememberGuides guarda os guias que acabaram de chegar, sem o que a pessoa respondeu.
+func (a *App) rememberGuides(list []protocol.SelfServiceGuide) {
+	list = slices.Clone(list)
+	for i := range list {
+		list[i].Voted = ""
+	}
+	b, err := json.Marshal(list)
+	if err != nil || a.Memory == "" {
+		return
+	}
+	a.memory.mu.Lock()
+	defer a.memory.mu.Unlock()
+	a.memory.asked = time.Now()
+	a.memory.keep(filepath.Join(a.Memory, guidesFile), &a.memory.guides, b, maxGuides)
+}
+
+// recallGuides são os guias guardados. O que não valeria no servidor não vale aqui.
+func (a *App) recallGuides() (list []protocol.SelfServiceGuide) {
+	if a.Memory == "" || json.Unmarshal(readMemory(filepath.Join(a.Memory, guidesFile), maxGuides), &list) != nil {
+		return nil
+	}
+	list = slices.DeleteFunc(list, func(g protocol.SelfServiceGuide) bool {
+		return g.ID <= 0 || protocol.CheckGuide(g.Title, g.Text, g.Category) != nil
+	})
+	return list[:min(len(list), protocol.MaxGuides)]
 }
 
 // recall devolve o que se lembra, no lugar da loja. ok falso: a Central ainda não falou com o servidor, ou a TI não oferece
@@ -86,7 +142,7 @@ func (a *App) recall() (localapi.Response, bool) {
 	a.mu.Unlock()
 	if last == nil && a.Memory != "" {
 		var c protocol.SelfServiceCatalog
-		if json.Unmarshal(readMemory(filepath.Join(a.Memory, memoryFile)), &c) == nil {
+		if json.Unmarshal(readMemory(filepath.Join(a.Memory, memoryFile), maxMemory), &c) == nil {
 			last = &c
 		}
 	}
@@ -97,6 +153,7 @@ func (a *App) recall() (localapi.Response, bool) {
 	if c.Brand = clip(texto.Clean(c.Brand), 80); protocol.CheckAppName(c.AppName) != nil {
 		c.AppName = ""
 	}
+	c.Guides = len(a.recallGuides())
 	return localapi.Response{OK: true, Account: account, Catalog: &c}, c.MyComputer != ""
 }
 
@@ -141,14 +198,14 @@ func (a *App) found() {
 	a.memory.mu.Unlock()
 }
 
-func readMemory(path string) []byte {
+func readMemory(path string, limit int) []byte {
 	f, err := os.Open(path) // #nosec G304 -- um nome fixo, na pasta da própria pessoa
 	if err != nil {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(io.LimitReader(f, maxMemory+1))
-	if err != nil || len(b) > maxMemory {
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil || len(b) > limit {
 		return nil
 	}
 	return b

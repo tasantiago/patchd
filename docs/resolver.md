@@ -143,10 +143,13 @@ Lê só as regras, o nome do aparelho e onde ele está: nenhum arquivo dele é a
 
 Quem está sem internet, no Wi-Fi do hotel ou com a VPN fora é quem mais precisa desta aba, e é justo quando o servidor não
 responde. A conferência é toda do computador, então **a Central funciona assim mesmo**: abre direto em Resolver um problema, com
-um aviso no alto. As outras abas voltam quando ele responder.
+um aviso no alto. As outras abas voltam quando ele responder; os guias [Como fazer](como-fazer.md) ficam.
 
 - Do servidor, ela só precisa lembrar se a TI oferece a aba, o nome da Central, o sistema de chamados, o telefone e o nome dos
   sistemas. Fica num arquivo pequeno na pasta da própria pessoa (`central.json`, no cache do usuário), renovado sempre que a loja chega.
+- **Os guias da TI** ficam em outro arquivo (`guias.json`), na mesma pasta. A cópia se renova uma vez por dia, mesmo se a pessoa
+  nunca abriu a aba: "como ligar a VPN de casa" aparece junto do resultado de *Estou sem internet*. Só não dá para dizer se
+  ajudou.
 - O estado dos sistemas não é guardado: sem o servidor, não se sabe, e a página não diz.
 - O botão **Resolver agora** não aparece: quem manda a correção é o servidor.
 - O chamado sai escrito do mesmo jeito. Se o ITSM não abrir, a página manda ligar para a TI e contar o que ela diz. Com
