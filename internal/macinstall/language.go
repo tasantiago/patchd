@@ -32,23 +32,15 @@ func keepLanguage(root, label string) []string {
 	return []string{"downloadURL='" + m.url + lang + "'"}
 }
 
-// installedLanguage lê o idioma de um programa da Mozilla. Ele fica dentro do omni.ja, que é um zip.
+// installedLanguage lê o idioma de um programa da Mozilla: o primeiro do res/multilocale.txt ("pt-BR,en-US"), dentro do omni.ja, que é
+// um zip. Vazio quando não dá para saber: a atualização segue, com o idioma da pessoa.
 func installedLanguage(app string) string {
-	for _, f := range []struct{ jar, name string }{{"browser/omni.ja", "update.locale"}, {"omni.ja", "update.locale"}, {"omni.ja", "res/multilocale.txt"}} {
-		if l := localeIn(filepath.Join(app, "Contents/Resources", f.jar), f.name); l != "" {
-			return l
-		}
-	}
-	return ""
-}
-
-func localeIn(jar, name string) string {
-	z, err := zip.OpenReader(jar)
+	z, err := zip.OpenReader(filepath.Join(app, "Contents/Resources/omni.ja"))
 	if err != nil {
 		return ""
 	}
 	defer z.Close()
-	f, err := z.Open(name)
+	f, err := z.Open("res/multilocale.txt")
 	if err != nil {
 		return ""
 	}
@@ -57,7 +49,7 @@ func localeIn(jar, name string) string {
 	if err != nil {
 		return ""
 	}
-	lang, _, _ := strings.Cut(string(b), ",") // o multilocale.txt pode trazer mais de um; o primeiro é o do programa
+	lang, _, _ := strings.Cut(string(b), ",")
 	if lang = strings.TrimSpace(lang); !localeForm.MatchString(lang) {
 		return ""
 	}
