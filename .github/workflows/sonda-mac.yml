@@ -12,9 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26-intel]
-        alvo: [programa]
+        alvo: [regras1, regras2, regras3]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

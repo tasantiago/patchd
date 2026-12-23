@@ -7,6 +7,10 @@ pacote)
   bash sonda/pacote.sh 2>&1;;
 programa)
   bash sonda/programa.sh 2>&1;;
+regras*)
+  sw_vers -productVersion; uname -m
+  curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
+  go build -o /private/tmp/regras ./sonda/regras && sudo -n /private/tmp/regras /private/tmp/Installomator.sh "${1#regras}" 2>&1 | cut -c1-900;;
 programas*)
   sw_vers -productVersion; uname -m; df -h / | tail -1
   curl -fsSL -o /private/tmp/Installomator.sh https://raw.githubusercontent.com/Installomator/Installomator/v10.10/Installomator.sh; shasum -a 256 /private/tmp/Installomator.sh
