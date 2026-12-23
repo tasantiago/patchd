@@ -14,15 +14,19 @@ import (
 	"github.com/tasantiago/patchd/internal/agent"
 	"github.com/tasantiago/patchd/internal/hoststate"
 	"github.com/tasantiago/patchd/internal/localapi"
+	"github.com/tasantiago/patchd/internal/macupdate"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // startSelfService abre o canal local do autoatendimento (Aula 17.3), só no Windows: o
 // app do usuário pede a loja e os pedidos por ele, e o agente fala com o servidor. Um
 // pedido que vira job antecipa o check-in. O canal fecha com o serviço.
-func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer, network func(context.Context) protocol.MyNetwork) {
+func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer, network func(context.Context) protocol.MyNetwork, mac *macupdate.Keeper) {
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
 		DisplayName: hoststate.DisplayName, MyComputer: mine, Network: network}
+	if mac != nil { // docs/macos.md; um *Keeper nil dentro da interface não seria nil
+		srv.MyMac = mac
+	}
 	if ag.InCall != nil {
 		srv.Presenting = ag.Presenting
 	}

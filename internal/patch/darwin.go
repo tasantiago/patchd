@@ -14,21 +14,21 @@ import (
 // Fonte e caminhos absolutos do macOS (o Runner recusa nomes relativos).
 const (
 	SourceSoftwareUpdate    = "softwareupdate"
-	softwareUpdatePath      = "/usr/sbin/softwareupdate"
+	SoftwareUpdatePath      = "/usr/sbin/softwareupdate"
 	swVersPath              = "/usr/bin/sw_vers"
 	darwinProfilerPath      = "/usr/sbin/system_profiler"
 	darwinHistorySource     = "system_profiler SPInstallHistoryDataType"
 	softwareUpdateItemStart = "* Label:"
 )
 
-// parseSoftwareUpdateList lê a saída do "softwareupdate --list". Cada item tem duas linhas:
+// ParseSoftwareUpdateList lê a saída do "softwareupdate --list". Cada item tem duas linhas:
 //
 //   - Label: macOS Tahoe 26.7.1-25G241
 //     Title: macOS Tahoe 26.7.1, Version: 26.7.1, Size: 3852999KiB, Recommended: YES, Action: restart,
 //
 // currentOS é a versão do macOS da máquina (sw_vers -productVersion): um item do macOS com
 // versão principal maior que a atual é troca de versão ("upgrade"); os demais são "update".
-func parseSoftwareUpdateList(data []byte, currentOS string) []protocol.MissingUpdate {
+func ParseSoftwareUpdateList(data []byte, currentOS string) []protocol.MissingUpdate {
 	var list []protocol.MissingUpdate
 	var cur *protocol.MissingUpdate
 	currentMajor := majorOf(currentOS)
@@ -58,6 +58,7 @@ func parseSoftwareUpdateList(data []byte, currentOS string) []protocol.MissingUp
 		cur.Title = f["Title"]
 		cur.FixedVersion = f["Version"]
 		cur.RestartRequired = strings.EqualFold(f["Action"], "restart")
+		cur.SizeBytes = kibSize(f["Size"])
 		cur.Package = cur.Title
 		if strings.HasPrefix(cur.Title, "macOS") {
 			cur.Package = "macOS"
@@ -88,6 +89,16 @@ func parseSoftwareUpdateFields(line string) map[string]string {
 		}
 	}
 	return out
+}
+
+// kibSize: "3852999KiB" em bytes; 0 se não for esse o formato.
+func kibSize(s string) int64 {
+	digits, ok := strings.CutSuffix(strings.TrimSpace(s), "KiB")
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if !ok || err != nil || n < 0 || n > 1<<40 {
+		return 0
+	}
+	return n << 10
 }
 
 // majorOf devolve a versão principal ("26" em "26.7.1"); 0 se não for numérica.

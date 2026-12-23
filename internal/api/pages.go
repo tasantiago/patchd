@@ -323,6 +323,7 @@ type machineView struct {
 	ThirdPartyCurrent                    int
 	TPUpdate                             *tpUpdateCard // o plano de terceiros e o botão Atualizar (Aula 14.6)
 	CanReboot                            bool          // admin, chave, Linux com reinício pendente (Aula 8.6)
+	MacRestart, FileVault                bool          // o reinício que a TI pede num Mac, e se o disco dele pede a senha antes (docs/macos.md)
 	Delays                               []int
 	RebootAt                             string           // sugestão do horário marcado (a próxima 02:00), como o datetime-local
 	RebootValid                          []durationOption // por quanto tempo o reinício marcado vale
@@ -336,6 +337,7 @@ type machineView struct {
 	Host                                 hostView       // rede e discos (Aula 12.1)
 	SourceAlerts                         []sourceAlert  // fontes de busca falhando (Aula 16.2)
 	WinUpdate                            *winUpdateCard // atualizações do Windows pelo patchd (Aula 16.3)
+	MacUpdate                            *macUpdateCard // atualizações do macOS pelo agente (docs/macos.md)
 	// Abas (Aula 12.3).
 	Tab           string
 	Tabs          []tabView
@@ -467,9 +469,15 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	if v.Admin && v.JobsOn {
 		v.CanUpdate = slices.ContainsFunc(v.Items, func(it pendingRow) bool { return it.CanPick })
 		v.NeedApproval = !v.CanUpdate && slices.ContainsFunc(v.Items, func(it pendingRow) bool { return len(it.Packages) > 0 })
-		if v.CanReboot, err = a.canReboot(r.Context(), id); err != nil {
+		if v.CanReboot, v.MacRestart, err = a.canRestart(r.Context(), id); err != nil {
 			a.internalError(w, r, "conferir reinício pendente", err)
 			return
+		}
+		if v.MacRestart {
+			if v.FileVault, err = a.fileVaultOn(r.Context(), id); err != nil {
+				a.internalError(w, r, "ler a cifra do disco", err)
+				return
+			}
 		}
 		v.Delays = rebootDelays
 		loc := a.panelLocation()
@@ -492,6 +500,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.WinUpdate, err = a.winUpdateView(r.Context(), d, v.Admin); err != nil {
 		a.internalError(w, r, "montar as atualizações do Windows", err)
+		return
+	}
+	if v.MacUpdate, err = a.macUpdateView(r.Context(), d, v.Admin); err != nil {
+		a.internalError(w, r, "montar as atualizações do macOS", err)
 		return
 	}
 	v.Donuts = donuts(v.Host.Disks)
@@ -852,8 +864,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <nav aria-label="principal">
 <p class="grupo"><span class="rot">Navegação</span></p>
 <a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Início</span></a>
-<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
-{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a><a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
+<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "macs")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
+{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "macs")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
 {{if .Support}}<a href="/painel/pessoas" title="Quem está ligando? Ache a pessoa, os computadores dela e o resumo para o chamado" {{if eq .Nav "pessoas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPessoas + `<span class="rot">Pessoas</span></a>{{end}}
 {{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
@@ -1921,6 +1933,27 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <span class="muted">Instala pelo Windows Update da própria máquina, da fonte da política (WSUS), só os KBs com CVE aprovada em Patch que a busca mostra pendentes. Não reinicia: o reinício é o bloco abaixo. O resultado vem da busca seguinte.</span>
 </form>{{end}}
 </div>{{end}}
+{{with .MacUpdate}}<div class="card" id="macos"><div class="card-cab"><h2>Atualizações do macOS</h2><span class="muted">busca de {{.ScanAt}}</span></div>
+{{if .Problem}}<p class="aviso erro">{{.Problem}}</p>{{end}}
+{{with .Order}}<p class="aviso {{.Class}}"><b>{{.Title}}:</b> {{.Text}}</p>{{end}}
+{{if .Rows}}<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/macos/atualizar">
+<div class="tabela"><table>
+<thead><tr>{{if .CanAsk}}<th>Atualizar</th>{{end}}<th>Atualização</th><th>Tamanho</th><th>Reinicia</th><th>CVEs aprovadas</th><th>Aguardando aprovação</th><th>Situação</th></tr></thead>
+<tbody>{{$ask := .CanAsk}}{{range .Rows}}<tr>{{if $ask}}<td>{{if .CanAsk}}<input type="checkbox" name="item" value="{{.Label}}" aria-label="atualizar {{.Name}}"{{if .Checked}} checked{{end}}>{{end}}</td>{{end}}<td>{{.Name}}</td><td class="num">{{if .Size}}{{.Size}}{{else}}—{{end}}</td><td>{{if .Restart}}sim{{else}}não{{end}}</td>
+<td class="num">{{if .System}}{{.Approved}}{{if .Exploit}} <span class="expl">{{.Exploit}} explorada(s)</span>{{end}}{{else}}—{{end}}</td><td class="num">{{if .Waiting}}<a href="{{.WaitingHref}}">{{.Waiting}}</a>{{else if .System}}0{{else}}—{{end}}</td>
+<td><span class="estado {{.Class}}">{{.State}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .CanAsk}}<div class="lote"><label><input type="radio" name="quando" value="agora" checked> agora</label>
+{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio{{if .Intel}} (instala e reinicia se ninguém estiver com a sessão aberta){{end}}</label>{{end}}
+{{if .Intel}}<label><input type="checkbox" name="sozinho" value="1"> agora, pode instalar e reiniciar se ninguém estiver com a sessão aberta</label>{{end}}
+<label>A pessoa escolhe a hora em até <select name="prazo">{{$day := .Day}}{{range .Days}}<option value="{{.}}"{{if eq . $day}} selected{{end}}>{{.}} dias</option>{{end}}</select></label>
+<button type="submit">Atualizar o que está marcado</button>
+<span class="muted">O Mac cuida do resto em segundo plano: instala o que não reinicia e baixa a versão nova na tomada, com espaço e fora do celular da pessoa. O sistema, quem usa o Mac autoriza na hora que escolher; a Central lembra. Ninguém digita senha no patchd.</span></div>{{end}}
+</form>
+{{else if not .Problem}}<p class="muted">A lista da Apple não mostra nada para este Mac.</p>{{end}}
+{{if .Open}}<p class="muted">Encomenda a caminho do Mac: <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tarefas">job {{.Open}}</a>.</p>{{end}}
+{{if .Old}}<p class="aviso atencao">O agente deste Mac ainda não cuida da atualização do macOS: atualize o agente.</p>{{end}}
+{{if .Who}}<p class="{{if .NoOwner}}aviso erro{{else}}muted{{end}}">{{.Who}}</p>{{end}}
+</div>{{end}}
 {{if or .ThirdParty .ThirdPartyCurrent}}<div class="card"><div class="card-cab"><h2>Programas de terceiros</h2><span class="muted">{{.ThirdPartyCurrent}} em dia</span></div>
 {{if .ThirdParty}}<div class="tabela"><table>
 <thead><tr><th>Programa</th><th>Como aparece no inventário</th><th>Instalada</th><th>Referência</th><th>Situação</th><th>Escopo</th></tr></thead>
@@ -1938,10 +1971,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{else}}<p class="muted">O plano usa o último inventário e os instaladores guardados no servidor (o mesmo do <code>package plan</code>). Atualizar cria um job assinado: o agente baixa o instalador do servidor, confere o SHA-256 e a assinatura, instala em silêncio e manda o inventário; o job só conclui se o inventário mostrar a versão nova. Só versão aprovada na página do programa, uma instalação por vez.</p>{{end}}
 </div>{{end}}
 {{if .CanReboot}}<section><h2>Reiniciar</h2>
-<p class="muted">A última busca mostra reinício pendente. O agente confere de novo, avisa quem estiver na máquina (Windows: aviso na tela com o prazo; Linux: mensagem nos terminais e bloqueio de login nos 5 minutos finais) e reinicia; o resultado vem da busca depois do boot. Um administrador na máquina pode cancelar (<code>shutdown /a</code> no Windows, <code>shutdown -c</code> no Linux).</p>
+{{if .MacRestart}}<p class="muted">O agente avisa quem estiver usando o Mac e, um minuto e meio antes, pede aos programas que fechem. Se algum pedir para salvar e continuar aberto, o reinício é cancelado, e o resultado diz qual foi.{{if .FileVault}} <b>O FileVault está ligado:</b> depois de reiniciar, este Mac só volta à rede quando alguém digitar a senha na tela. Sem ninguém na frente dele, o agente recusa.{{end}}</p>
+{{else}}<p class="muted">A última busca mostra reinício pendente. O agente confere de novo, avisa quem estiver na máquina (Windows: aviso na tela com o prazo; Linux: mensagem nos terminais e bloqueio de login nos 5 minutos finais) e reinicia; o resultado vem da busca depois do boot. Um administrador na máquina pode cancelar (<code>shutdown /a</code> no Windows, <code>shutdown -c</code> no Linux).</p>{{end}}
 {{if .Host.UsersKnown}}<p>{{if .Host.Users}}Conectados agora <span class="muted">(coletado {{.Host.Age}})</span>: {{range $i, $u := .Host.Users}}{{if $i}}; {{end}}{{if $u.Name}}{{$u.Name}}{{else}}<code>{{$u.Account}}</code>{{end}} <span class="muted">({{$u.Session}}{{if not $u.Active}}, desconectada{{end}})</span>{{end}}{{else}}Ninguém conectado <span class="muted">(coletado {{.Host.Age}})</span>.{{end}}</p>{{end}}
 <form class="lote" method="post" action="/painel/maquinas/{{.D.MachineID}}/reiniciar">
 {{if .Host.Active}}<label><input type="checkbox" name="ciente" value="1"> sei que há gente conectada ({{.Host.Active}} {{if eq .Host.Active 1}}sessão ativa{{else}}sessões ativas{{end}}) e quero reiniciar agora</label>{{end}}
+{{if .MacRestart}}<label><input type="checkbox" name="forcar" value="1"> reiniciar mesmo com algo por salvar{{if .FileVault}}, e mesmo sem ninguém para digitar a senha{{end}}</label>{{end}}
 <label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}" {{if eq . 15}}selected{{end}}>{{.}} min</option>{{end}}</select></label>
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
 {{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}

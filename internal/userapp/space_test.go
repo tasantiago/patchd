@@ -46,7 +46,9 @@ func TestLiberarEspaco(t *testing.T) {
 		if r.Op == localapi.OpMyComputer {
 			return localapi.Response{OK: true, MyComputer: &protocol.MyComputer{Items: []protocol.MyItem{{ID: "disco", Level: protocol.MyAct, Title: "Disco quase cheio", Tab: tabHelp}}}}, nil
 		}
-		if r.Op != localapi.OpCatalog && r.Op != localapi.OpShield {
+		switch {
+		case r.Op == localapi.OpCatalog, r.Op == localapi.OpShield, r.Op == localapi.OpMacUpdate && r.Action == "" && r.At == nil: // o que toda aba pergunta
+		default:
 			chamadas++
 		}
 		return c.call(ctx, r)

@@ -21,6 +21,12 @@ const (
 	QuickFixServices  = "servicos"       // inicia os serviços essenciais que estão parados
 	QuickFixWinUpdate = "windows-update" // Windows: recria a pasta de trabalho do Windows Update
 	QuickFixLock      = "bloquear-tela"  // só para agentes com protocol.CapabilityLockScreen
+	// As que só o Mac tem (docs/macos.md): só para agentes com protocol.CapabilityMacFixes.
+	QuickFixMacUpdate    = "atualizacao-mac"
+	QuickFixMacAuto      = "protecoes-mac"
+	QuickFixMacSound     = "som-mac"
+	QuickFixMacDesk      = "mesa-mac"
+	QuickFixMacBluetooth = "bluetooth-mac"
 	// As da segurança do dispositivo (docs/seguranca-dispositivos.md): só para agentes com
 	// protocol.CapabilitySecurityFix. Cada uma fecha uma conferência (Check).
 	SecurityFixFirewall = "seg-firewall"
@@ -54,7 +60,17 @@ var QuickFixes = []QuickFix{
 	{QuickFixWinUpdate, "Reparar o Windows Update", "Para o serviço, troca a pasta de trabalho dele (SoftwareDistribution) por uma nova e inicia de novo.",
 		"A lista de histórico do Windows Update fica vazia; nenhuma atualização é removida.", []string{"windows"}, ""},
 	{QuickFixLock, "Bloquear a tela", "Bloqueia a sessão de quem está no computador: a tela ficou aberta sem ninguém, ou alguém está mexendo nela de longe.",
-		"Quem está usando digita a senha para voltar. Nada se fecha.", []string{"windows", "linux"}, ""},
+		"Quem está usando digita a senha para voltar. Nada se fecha.", []string{"windows", "linux", "darwin"}, ""},
+	{QuickFixMacSound, "Destravar o som", "Reinicia o serviço de som do macOS.",
+		"O som para por alguns segundos. Numa chamada, pode ser preciso escolher o fone de novo.", []string{"darwin"}, ""},
+	{QuickFixMacBluetooth, "Destravar o Bluetooth", "Reinicia o serviço de Bluetooth do macOS.",
+		"Mouse, teclado e fone sem fio param por alguns segundos e voltam sozinhos.", []string{"darwin"}, ""},
+	{QuickFixMacDesk, "Destravar o Finder, o Dock e a barra de menus", "Reinicia os três, na sessão de quem está usando.",
+		"As janelas do Finder fecham, e uma cópia de arquivos em andamento é interrompida. Os outros programas continuam abertos.", []string{"darwin"}, ""},
+	{QuickFixMacUpdate, "Reparar a Atualização de Software", "Reinicia o serviço de atualização do macOS e procura de novo.",
+		"Um download da Apple em andamento pode recomeçar.", []string{"darwin"}, ""},
+	{QuickFixMacAuto, "Ligar as proteções automáticas da Apple", "O Mac volta a procurar atualização sozinho e a instalar as Proteções Rápidas e os arquivos de segurança.",
+		"Nenhuma versão nova do macOS entra por causa disto.", []string{"darwin"}, ""},
 	{SecurityFixFirewall, "Ligar o firewall", "Liga o firewall do sistema em todas as redes.",
 		"Um programa que recebia conexões sem regra no firewall para de recebê-las.", []string{"windows", "darwin"}, "firewall"},
 	{SecurityFixLogon, "Desligar o logon automático", "Tira o logon automático e apaga a senha gravada em texto no Registro.",
@@ -68,6 +84,9 @@ var QuickFixes = []QuickFix{
 		"Vale a partir do próximo logon.", []string{"windows"}, "senha-na-memoria"},
 	{SecurityFixUAC, "Ligar o Controle de Conta de Usuário", "Liga o UAC (EnableLUA).", "Vale depois de reiniciar.", []string{"windows"}, "uac"},
 }
+
+// MacFixes: as que só o Mac tem.
+var MacFixes = []string{QuickFixMacUpdate, QuickFixMacAuto, QuickFixMacSound, QuickFixMacDesk, QuickFixMacBluetooth}
 
 // QuickFixByID: a correção pelo nome.
 func QuickFixByID(id string) (QuickFix, bool) {

@@ -78,6 +78,9 @@ type MachineState struct {
 	// USB (usb.go, docs/pen-drives.md): os discos USB vistos nas últimas 24 horas. O servidor os guarda à
 	// parte. Ausente: nenhum (ou o agente é anterior, ou está desligado).
 	USB []USBDevice `json:"usb,omitempty"`
+	// Mac (mac.go, docs/macos.md): o que só existe num Mac: quem pode autorizar a atualização, as
+	// preferências e o andamento da que a TI encomendou. Ausente: outro sistema, ou agente anterior.
+	Mac *MacState `json:"mac,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).
@@ -400,6 +403,7 @@ func (s *MachineState) NormalizeTexts() {
 	for i := range s.Errors {
 		s.Errors[i] = oneLine(s.Errors[i])
 	}
+	s.Mac.normalize()
 }
 
 func oneLine(v string) string {

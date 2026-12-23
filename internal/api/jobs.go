@@ -231,6 +231,11 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		// A correção rápida: o agente confere o efeito na máquina (o serviço de pé, a fila vazia).
 		return jobs.StateDone, res.Detail
 	}
+	if job.Type == jobs.TypeMacUpdate {
+		// A encomenda da atualização do macOS (docs/macos.md): o Mac a aceitou. O andamento vem no estado, e o
+		// efeito, na versão instalada (a avaliação do parque).
+		return jobs.StateDone, res.Detail
+	}
 	if job.Type == jobs.TypeCleanup {
 		// A limpeza: o efeito é o espaço liberado, que o agente mede e conta no detalhe.
 		return jobs.StateDone, res.Detail
@@ -354,6 +359,9 @@ func (a *api) judgeReboot(r *http.Request, job store.JobRow, when string) (strin
 		return jobs.StateFailed, fmt.Sprintf("o último boot (%s UTC) é anterior à entrega do job: a máquina não reiniciou", rb.LastBoot.UTC().Format("2006-01-02 15:04"))
 	case rb.Pending != nil && *rb.Pending:
 		return jobs.StateFailed, fmt.Sprintf("reiniciou às %s UTC, mas a busca de %s UTC ainda mostra reinício pendente", rb.LastBoot.UTC().Format("15:04"), when)
+	}
+	if rb.Pending == nil { // o macOS não diz se há um pendente
+		return jobs.StateDone, fmt.Sprintf("reiniciou às %s UTC", rb.LastBoot.UTC().Format("2006-01-02 15:04"))
 	}
 	return jobs.StateDone, fmt.Sprintf("reiniciou às %s UTC; a busca de %s UTC não mostra reinício pendente", rb.LastBoot.UTC().Format("2006-01-02 15:04"), when)
 }

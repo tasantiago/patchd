@@ -168,7 +168,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
-	var temps *tempadmin.Keeper // docs/admin-temporario.md: nil fora do Windows
+	var temps *tempadmin.Keeper               // docs/admin-temporario.md: nil fora do Windows
+	mac := newMacUpdate(opts.DataDir, logger) // docs/macos.md: nil fora do macOS
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -211,6 +212,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			s.Baits = iscas.Report()         // docs/isca.md
 			s.Experience = experience()      // docs/lentidao.md: nil: ainda não lida
 			s.USB = drives.Report()          // docs/pen-drives.md: nil: desligado, ou nenhum
+			s.Mac = mac.State(ctx)           // docs/macos.md: nil fora do macOS
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -271,6 +273,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		return detail, err
 	}
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityQuickFix, protocol.CapabilitySecurityFix)
+	if runtime.GOOS == "darwin" {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacFixes)
+	}
 	if fixer.CanLock(runtime.GOOS) {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
 	}
@@ -296,6 +301,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.TempAdmin = temps.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityTempAdmin)
 		safego.Loop(ctx, logger, "administrador temporário", temps.Run)
+	}
+	// A atualização da Apple que a TI encomenda (docs/macos.md): só no macOS, sem MDM.
+	if mac != nil {
+		mac.Changed = ag.MacUpdateChanged
+		ag.MacUpdate = mac.Do
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacUpdate)
+		safego.Loop(ctx, logger, "atualização do macOS", mac.Loop)
 	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
 	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged
@@ -451,6 +463,12 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.AbortRestart = newAbortRestart(platform.ExecRunner{}) // Aula 17.6
 		ag.RebootStatus = scanner.Reboot
 	}
+	// No macOS, o reinício vai quando a TI pede (docs/macos.md): o sistema não diz se há um pendente.
+	if mr := newMacRestart(logger); mr != nil {
+		mr.Held = ag.Wake
+		ag.RestartAsked, ag.RestartHeld, ag.AbortRestart, ag.RebootStatus = mr.Schedule, mr.TakeHeld, mr.Abort, scanner.Reboot
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacRestart)
+	}
 	// Não atrapalhar (docs/nao-atrapalhar.md): só no Windows, que diz quem usa o microfone e a câmera.
 	if meeting.Supported {
 		ag.InCall = meeting.InCall
@@ -510,7 +528,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if opts.AutoUpdate && opts.UserApp {
 		namer.apply = userAppRenamer(logger)
 	}
-	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network)
+	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network, mac)
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report

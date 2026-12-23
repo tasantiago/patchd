@@ -77,6 +77,7 @@ type App struct {
 	// Memory é a pasta em que a Central guarda o que precisa para funcionar sem o servidor (offline.go). Vazio: não guarda.
 	Memory     string
 	revealFile func(path string) // nil: RevealFile; os testes trocam
+	openPane   func(url string)  // nil: OpenURL; os testes trocam (mac.go)
 	system     string            // vazio: o deste computador; os testes trocam
 
 	mu          sync.Mutex
@@ -252,6 +253,12 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			a.solveAction(w, r, sub)
+		case (sub == "mac-abrir" || sub == "mac-depois") && r.Method == http.MethodPost:
+			if !a.sameOrigin(r) {
+				http.Error(w, "origem recusada", http.StatusForbidden)
+				return
+			}
+			a.macAction(w, r, sub)
 		case sub == "impressora" && r.Method == http.MethodPost:
 			if !a.sameOrigin(r) {
 				http.Error(w, "origem recusada", http.StatusForbidden)
@@ -466,6 +473,9 @@ type pageData struct {
 	Systems *systemsPage
 	// Solve: a aba Resolver um problema (solve.go).
 	Solve *solvePage
+	// Mac: a aba Atualizar o Mac (mac.go). MacAsk: o pedido da TI, no alto das outras abas.
+	Mac    *macPage
+	MacAsk string
 }
 
 // maxStoreSearch: o tamanho da busca na loja.
@@ -564,7 +574,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	home := d.Tab == ""
 	if home {
 		d.Tab = tabShield
-	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters && d.Tab != tabSpace && d.Tab != tabSystems && d.Tab != tabSolve {
+	} else if d.Tab != tabStore && d.Tab != tabRequests && d.Tab != tabReboot && d.Tab != tabShield && d.Tab != tabHelp && d.Tab != tabMine && d.Tab != tabGuides && d.Tab != tabPrinters && d.Tab != tabSpace && d.Tab != tabSystems && d.Tab != tabSolve && d.Tab != tabMac {
 		d.Tab = tabUpdates
 	}
 	a.mu.Lock()
@@ -577,10 +587,11 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 
+	mac := a.readMac(ctx) // antes da loja: vale sem ela
 	var err error
 	var known localapi.Response // o que se lembra, sem o servidor
 	resp, reused := a.lastCatalog(d.Tab)
-	alone := d.Tab == tabSolve || d.Tab == tabGuides                       // funcionam sem o servidor
+	alone := d.Tab == tabSolve || d.Tab == tabGuides || d.Tab == tabMac    // funcionam sem o servidor
 	if !reused && alone && a.lost() && r.URL.Query().Get("de") != "novo" { // há pouco ele não respondeu: não espera de novo
 		if known, d.Offline = a.recall(); d.Offline {
 			resp = localapi.Response{Code: localapi.CodeUnavailable}
@@ -591,7 +602,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		if (home || alone) && r.URL.Query().Get("de") != "novo" {
 			wait = solveWait
 		}
-		switch resp, err = a.askCatalog(ctx, wait); {
+		switch resp, err = a.askCatalog(ctx, wait, mac != nil && d.Tab == tabMac); {
 		case err == nil && resp.OK && resp.Catalog != nil:
 			a.keepCatalog(resp)
 		case err == nil && resp.Code == localapi.CodeOff: // a TI desligou: também sem o servidor
@@ -732,6 +743,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			d.Tab = tabSolve
 		}
 	}
+	a.macPage(&d, mac, home)
 	a.minePage(ctx, &d, resp, r.URL.Query())
 	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
@@ -744,6 +756,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows)},
 		{ID: tabStore, Label: "Loja"},
 		{ID: tabRequests, Label: "Meus pedidos"},
+	}
+	if d.Reboot != nil && a.onMac() && !d.Reboot.Known && d.Reboot.JobID == 0 {
+		d.Reboot = nil // o macOS não diz se há um pendente: a aba só diria que não sabe
 	}
 	if d.Reboot != nil { // agentes até a v0.17.2 não trazem o reinício
 		d.Computer = append(d.Computer, tab{ID: tabReboot, Label: "Reinício", Alert: d.Reboot.Options != nil})
@@ -789,6 +804,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == tabSystems {
 		h.Set("Refresh", "60") // quem deixou aberta vê quando voltar
+	}
+	if d.Mac != nil && d.Mac.Bar {
+		h.Set("Refresh", "20") // o download anda
 	}
 	if d.Space != nil && d.Space.Running {
 		h.Set("Refresh", "2")
@@ -1027,11 +1045,14 @@ type Notice struct {
 	Help   bool                        // os Done são todos de pedidos de ajuda
 	IT     *protocol.SelfServiceNotice // um aviso da TI (notices.go)
 	Mine   []protocol.MyItem           // o que precisa de ação neste computador (mycomputer.go)
+	Mac    string                      // o lembrete da atualização do macOS (mac.go)
 }
 
 // Tab é a aba que o clique no aviso abre.
 func (n Notice) Tab() string {
 	switch {
+	case n.Mac != "":
+		return tabMac
 	case len(n.Mine) > 0:
 		return tabMine
 	case n.Help && len(n.Done) > 0:
@@ -1083,6 +1104,8 @@ func clipBalloon(s string, max int) string {
 
 func noticeRaw(n Notice) (title, text string) {
 	switch {
+	case n.Mac != "":
+		return "Atualização do Mac", n.Mac
 	case len(n.Mine) > 0:
 		return mineNotice(n.Mine)
 	case n.IT != nil:
@@ -1318,15 +1341,17 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </header>
 <main>
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
-{{if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
+{{if and .Mac .Error}}<p class="aviso atencao sem-ti" role="status">{{.Error}} <b>Atualizar o Mac funciona assim mesmo.</b></p>{{template "mac" .}}
+{{else if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
 {{else if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}{{else}}
 {{range .Notices}}{{if not (and .System (eq $.Tab "sistemas"))}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}}{{with .Until}} · vale até {{.}}{{end}}</small><br>{{.Text}}</p>{{end}}{{end}}
+{{with .MacAsk}}<p class="aviso atencao pedido-mac" role="status">{{.}} <a href="{{$.Base}}?aba=mac">Ver como fazer</a></p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
-{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else if eq .Tab "sistemas"}}{{template "sistemas" .}}{{else if eq .Tab "resolver"}}{{template "resolver" .}}{{else}}{{template "pedidos" .}}{{end}}
+{{if eq .Tab "atualizacoes"}}{{template "atualizacoes" .}}{{else if eq .Tab "loja"}}{{template "loja" .}}{{else if eq .Tab "reinicio"}}{{template "reinicio" .}}{{else if eq .Tab "protecao"}}{{template "protecao" .}}{{else if eq .Tab "ajuda"}}{{if .Desk}}{{template "chamado" .}}{{else}}{{template "ajuda" .}}{{end}}{{else if eq .Tab "computador"}}{{template "computador" .}}{{else if eq .Tab "guias"}}{{template "guias" .}}{{else if eq .Tab "impressoras"}}{{template "impressoras" .}}{{else if eq .Tab "espaco"}}{{template "espaco" .}}{{else if eq .Tab "sistemas"}}{{template "sistemas" .}}{{else if eq .Tab "resolver"}}{{template "resolver" .}}{{else if eq .Tab "mac"}}{{template "mac" .}}{{else}}{{template "pedidos" .}}{{end}}
 {{end}}
 </main></div></body></html>
-{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{else if eq . "sistemas"}}` + IcSistemas + `{{else if eq . "resolver"}}` + IcResolver + `{{end}}{{end}}
-{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else if eq .ID "sistemas"}}há sistema fora do ar{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
+{{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{else if eq . "sistemas"}}` + IcSistemas + `{{else if eq . "resolver"}}` + IcResolver + `{{else if eq . "mac"}}` + IcMac + `{{end}}{{end}}
+{{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else if eq .ID "sistemas"}}há sistema fora do ar{{else if eq .ID "mac"}}é a sua vez{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
 {{define "atualizacoes"}}{{with .Previous}}<p class="aviso andamento">Computador novo? {{if eq (len .Items) 1}}Falta um programa{{else}}Faltam {{len .Items}} programas{{end}} do que você usava antes ({{.Computer}}). <a href="{{$.Base}}?aba=loja#anterior">Ver a lista</a></p>{{end}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
 {{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
 {{if .Failed}}<ul class="falhas">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
@@ -1386,10 +1411,10 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl))
+{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl + macTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + solveCSS + changesCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: [ubuntu-24.04, windows-2025, macos-26-intel] # o Mac com Apple Silicon: mac.yml
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -39,7 +39,9 @@ jobs:
             echo "PATCHD_FORMAT_FAILED=1" >> "$GITHUB_ENV"
             exit 1
           fi
-      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
+      # O servidor não roda em Mac nenhum: lá, os testes dele vão sem o detector de corrida, que os levava a 10 minutos.
+      - run: go test ${{ runner.os != 'macOS' && '-race' || '' }} -timeout 10m ./internal/api
+      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
       # Todo o resto. Uma lista escrita à mão esquecia cada pacote novo: o que não está acima roda aqui.
       - name: Testar os demais pacotes
         shell: bash
@@ -53,7 +55,12 @@ jobs:
       - name: Mostrar as coletas do agente neste sistema
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
-        run: go test -v -run 'DeVerdade$' ./internal/usbstore ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor ./internal/certs ./internal/netshare ./internal/smartcard ./internal/sysproxy ./internal/userapp ./internal/errcode ./internal/sound ./internal/deskapps ./internal/vpn ./internal/lostfile ./internal/inuse ./internal/pendrive ./internal/screens ./internal/ease ./internal/isolate ./internal/localadmin ./internal/tempadmin
+        run: go test -v -run 'DeVerdade$' ./internal/usbstore ./internal/diag ./internal/quickfix ./internal/posturescan ./internal/sensor ./internal/certs ./internal/netshare ./internal/smartcard ./internal/sysproxy ./internal/userapp ./internal/errcode ./internal/sound ./internal/deskapps ./internal/vpn ./internal/lostfile ./internal/inuse ./internal/pendrive ./internal/screens ./internal/ease ./internal/isolate ./internal/localadmin ./internal/tempadmin ./internal/macupdate
+      - name: O que o agente faz como root neste Mac
+        if: runner.os == 'macOS'
+        env:
+          PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
+        run: bash .github/workflows/mac-root.sh
       - name: Testar o que inicia sozinho neste sistema
         run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia|Suspeit|Interpretador' ./internal/sensor
       - name: Testar servidor no Linux

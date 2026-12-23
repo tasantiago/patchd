@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/hoststate"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 // stateTimeout: a coleta de rede e discos leva milissegundos; o prazo só protege o
@@ -21,7 +23,9 @@ func printState(ctx context.Context, w io.Writer) int {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(hoststate.Collect(ctx)); err != nil {
+	s := hoststate.Collect(ctx)
+	s.Mac = newMacUpdate(platform.DataDir(), slog.New(slog.DiscardHandler)).State(ctx) // docs/macos.md: nil fora do macOS
+	if err := enc.Encode(s); err != nil {
 		return exitRuntime
 	}
 	return exitOK

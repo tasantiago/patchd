@@ -494,6 +494,8 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		}
 		// A fonte reserva do Windows: lida a cada máquina, a mudança na tela vale na hora.
 		eng.MicrosoftAllowed = func() bool { return params.Value(api.MicrosoftFallbackKey) == "1" }
+		// A atualização do macOS (docs/macos.md): o prazo da pessoa, lido a cada máquina.
+		eng.MacDeadline = func(now time.Time) time.Time { return api.MacDeadlineFor(params, now) }
 		// Fechar o programa com aviso: só para o agente que anunciou que sabe.
 		eng.CanCloseApps = func(ctx context.Context, id string) (bool, error) {
 			caps, err := pg.MachineCapabilities(ctx, id)

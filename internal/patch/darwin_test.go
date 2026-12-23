@@ -20,7 +20,7 @@ Software Update found the following new or updated software:
 `
 
 func TestParseSoftwareUpdateListReal(t *testing.T) {
-	list := parseSoftwareUpdateList([]byte(softwareUpdateReal), "26.5.2")
+	list := ParseSoftwareUpdateList([]byte(softwareUpdateReal), "26.5.2")
 	if len(list) != 3 {
 		t.Fatalf("esperados 3 itens, vieram %d: %+v", len(list), list)
 	}
@@ -43,7 +43,7 @@ func TestParseSoftwareUpdateListReal(t *testing.T) {
 
 func TestParseSoftwareUpdateListSemNada(t *testing.T) {
 	saida := "Software Update Tool\n\nFinding available software\nNo new software available.\n"
-	if list := parseSoftwareUpdateList([]byte(saida), "26.7.1"); list != nil {
+	if list := ParseSoftwareUpdateList([]byte(saida), "26.7.1"); list != nil {
 		t.Errorf("sem itens, o parser devolve nil (o scanner troca por []): %+v", list)
 	}
 }

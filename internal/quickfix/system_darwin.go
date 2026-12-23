@@ -1,3 +1,5 @@
 package quickfix
 
-func newSystem() system { return macSystem{} }
+import "github.com/tasantiago/patchd/internal/hoststate"
+
+func newSystem() system { return macSystem{users: hoststate.LoggedUsers} }
