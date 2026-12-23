@@ -691,7 +691,7 @@ func init() {
 <td class="mac-sit"><span class="nivel-pill {{.Situation.Pill}}">{{.Situation.Label}}</span> {{.Text}}{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}</td><td><a href="/painel/maquinas/{{.ID}}?aba=seguranca#filevault"><span class="nivel-pill {{.Disk.Pill}}">{{.Disk.Label}}</span></a></td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
 {{if .CanAsk}}<div class="lote"><label><input type="radio" name="quando" value="agora" checked> agora</label><label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>
 <label><input type="checkbox" name="pequenas" value="1" checked> leva também o que não reinicia (Safari e ferramentas da Apple)</label>
-<label><input type="checkbox" name="sozinho" value="1"> os Macs com Intel podem instalar e reiniciar, se ninguém estiver com a sessão aberta</label>
+<label><input type="checkbox" name="sozinho" value="1"> podem instalar e reiniciar sozinhos, se ninguém estiver com a sessão aberta (os Macs com Intel, e os com Apple Silicon em que a conta de suporte autoriza)</label>
 <label>A pessoa escolhe a hora em até <select name="prazo">{{$day := .Day}}{{range .Days}}<option value="{{.}}"{{if eq . $day}} selected{{end}}>{{.}} dias</option>{{end}}</select></label>
 <button type="submit">Pedir a atualização dos marcados</button><span class="muted">Do sistema, vai só a versão aprovada para cada Mac. Para o parque todo, com piloto e etapas, use uma <a href="/painel/campanhas">campanha</a>.</span></div></form>{{end}}
 <p class="paginas"><span class="muted">{{.Range}}</span>{{if .Prev}} <a class="btn sec" href="{{.Prev}}#lista">Anterior</a>{{end}}{{if .Next}} <a class="btn sec" href="{{.Next}}#lista">Próxima</a>{{end}}</p>

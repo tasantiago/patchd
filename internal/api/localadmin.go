@@ -207,23 +207,42 @@ func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, take
 	return old, nil
 }
 
+func (a *api) openLocalAdmin(ctx context.Context, id string, sealed []byte) (string, error) {
+	return openLocalAdmin(ctx, a.store, a.escrow.priv, id, sealed)
+}
+
 // openLocalAdmin abre a senha guardada. O envelope diz de que computador é, para ninguém trocar um pelo outro no banco; depois
 // de uma mescla (o agente reinstalado vira outro registro), vale também o dos registros incorporados a este.
-func (a *api) openLocalAdmin(ctx context.Context, id string, sealed []byte) (string, error) {
-	pw, err := adminpw.Open(a.escrow.priv, id, sealed)
+func openLocalAdmin(ctx context.Context, st Store, escrow []byte, id string, sealed []byte) (string, error) {
+	pw, err := adminpw.Open(escrow, id, sealed)
 	if !errors.Is(err, adminpw.ErrOtherMachine) {
 		return pw, err
 	}
-	members, merr := a.store.MachineMergeMembers(ctx, id)
+	members, merr := st.MachineMergeMembers(ctx, id)
 	if merr != nil {
 		return "", errors.Join(err, merr)
 	}
 	for _, m := range members {
-		if pw, merr := adminpw.Open(a.escrow.priv, m.SourceID, sealed); merr == nil {
+		if pw, merr := adminpw.Open(escrow, m.SourceID, sealed); merr == nil {
 			return pw, nil
 		}
 	}
 	return "", err
+}
+
+// supportKept: o envelope da senha que vale na conta de suporte deste Mac. nil: ela não está na guarda, ou foi fechada para uma
+// chave que não é a keyID.
+func supportKept(ctx context.Context, st Store, keyID, account, id string) ([]byte, error) {
+	list, err := st.LocalAdminPasswords(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range list {
+		if l.State == store.BIOSActive && l.Account == account && l.EscrowKeyID == keyID {
+			return l.Escrow, nil
+		}
+	}
+	return nil, nil
 }
 
 // localAdminOutcome: o que o job diz da senha. done falso: ainda não terminou.

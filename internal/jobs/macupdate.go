@@ -15,8 +15,9 @@ import (
 )
 
 // TypeMacUpdate (docs/macos.md) pede ao Mac que cuide de uma atualização da Apple, sem MDM nem Apple
-// Business. O job leva só o rótulo que a busca do próprio Mac mostrou (softwareupdate --list) e os
-// prazos; o agente procura o rótulo de novo antes de usá-lo. Nenhum comando ou endereço vem do servidor.
+// Business. O job leva o rótulo que a busca do próprio Mac mostrou (softwareupdate --list), os prazos e,
+// se for o caso, a conta que autoriza; o agente procura o rótulo de novo antes de usá-lo. Nenhum comando ou
+// endereço vem do servidor.
 //
 // O job é a encomenda, e não a entrega: baixar, esperar a tomada, esperar ninguém estar usando ou esperar
 // a pessoa autorizar leva de minutos a dias. O andamento vai no estado de cada check-in
@@ -47,6 +48,22 @@ type MacUpdateParams struct {
 	AloneUntil *time.Time `json:"alone_until,omitempty"`
 	// Deadline: até quando a pessoa escolhe a hora. A Central lembra; nada é forçado depois dele.
 	Deadline *time.Time `json:"deadline,omitempty"`
+	MacAuthority
+}
+
+// MacAuthority é quem autoriza a atualização do sistema num Mac com Apple Silicon quando ele a faz sozinho (AloneUntil): a conta de
+// suporte de que o patchd cuida (docs/admin-local.md). Só vai a quem anuncia protocol.CapabilityMacAlone.
+type MacAuthority struct {
+	Account  string `json:"account,omitempty"`
+	Password string `json:"password,omitempty"` // fechada para a caixa daquele Mac, em base64
+	BoxKey   string `json:"box_key,omitempty"`  // a impressão dessa caixa
+}
+
+func (a MacAuthority) validate(alone bool) error {
+	if a == (MacAuthority{}) || alone && protocol.ValidMacSupport(a.Account) && sealedOK(a.Password) && boxKeyIDPattern.MatchString(a.BoxKey) {
+		return nil
+	}
+	return errors.New("a conta que autoriza o macos_update sobra, falta ou é inválida")
 }
 
 // macLabel: o rótulo vira argumento do softwareupdate. Nunca começa com "-" (viraria opção), e só leva o
@@ -92,7 +109,7 @@ func (p MacUpdateParams) Validate() error {
 	if p.Start != nil && p.AloneUntil != nil && !p.AloneUntil.After(*p.Start) {
 		return errors.New("a janela do macos_update termina antes de começar")
 	}
-	return nil
+	return p.validate(p.AloneUntil != nil)
 }
 
 // Labels devolve os rótulos, na ordem.

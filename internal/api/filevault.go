@@ -109,16 +109,10 @@ func (a *api) macDiskOf(ctx context.Context, id string) (d macDisk, err error) {
 	if account == "" || a.escrow == nil || !slices.Contains(d.State.Owners, account) {
 		return d, nil
 	}
-	list, err := a.store.LocalAdminPasswords(ctx, id)
-	if err != nil {
-		return d, err
+	if d.escrow, err = supportKept(ctx, a.store, a.escrow.id, account, id); d.escrow != nil {
+		d.Support = account
 	}
-	for _, l := range list {
-		if l.State == store.BIOSActive && l.Account == account && l.EscrowKeyID == a.escrow.id {
-			d.Support, d.escrow = account, l.Escrow
-		}
-	}
-	return d, nil
+	return d, err
 }
 
 // active: a chave que vale. nil: nenhuma.

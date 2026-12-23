@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/settings"
@@ -85,7 +88,7 @@ type macUpdateCard struct {
 	ScanAt  string
 	Who     string // quem pode autorizar, ou que o agente instala sozinho
 	NoOwner bool
-	Intel   bool
+	Alone   bool // o agente instala e reinicia sozinho, se a TI deixar: Mac com Intel, ou a conta de suporte autoriza
 	Old     bool // o agente deste Mac não sabe cuidar da atualização
 	Order   *macOrderView
 	Open    int64
@@ -194,8 +197,12 @@ func (a *api) macUpdateView(ctx context.Context, d protocol.ComplianceDetail, ad
 	}
 	if found && h.State != nil && h.State.Mac != nil {
 		m := h.State.Mac
-		c.Who, c.NoOwner = macWho(m)
-		c.Intel = m.AppleSilicon != nil && !*m.AppleSilicon
+		auth, err := a.macAuthority(ctx, d.MachineID)
+		if err != nil {
+			return nil, err
+		}
+		c.Who, c.NoOwner = macWho(m, auth.Account)
+		c.Alone = auth.Account != "" || m.AppleSilicon != nil && !*m.AppleSilicon
 		if m.Update != nil {
 			v := a.macOrder(*m.Update)
 			c.Order = &v
@@ -213,13 +220,81 @@ func (a *api) macUpdateView(ctx context.Context, d protocol.ComplianceDetail, ad
 	return c, nil
 }
 
-// macWho: quem autoriza a atualização do sistema neste Mac.
-func macWho(m *protocol.MacState) (text string, none bool) {
+func (a *api) macAuthority(ctx context.Context, id string) (jobs.MacAuthority, error) {
+	if a.escrow == nil {
+		return jobs.MacAuthority{}, nil
+	}
+	return MacAuthority(ctx, a.store, a.escrow.priv, a.localAdminMac(), id)
+}
+
+// MacAuthority: a conta de suporte de que o patchd cuida (account), com a senha fechada para este Mac, se ele tem Apple Silicon e
+// ela autoriza a atualização do sistema. Vazia: não há. escrow: a chave de guarda, privada.
+func MacAuthority(ctx context.Context, st Store, escrow []byte, account, id string) (auth jobs.MacAuthority, err error) {
+	if escrow == nil || account == "" {
+		return auth, nil
+	}
+	caps, err := st.MachineCapabilities(ctx, id)
+	if err != nil || !slices.Contains(caps, protocol.CapabilityMacAlone) {
+		return auth, err
+	}
+	h, found, err := st.HostState(ctx, id)
+	if err != nil || !found || h.State == nil || h.State.Mac == nil || h.State.Mac.AppleSilicon == nil || !*h.State.Mac.AppleSilicon ||
+		!slices.Contains(h.State.Mac.Owners, account) {
+		return auth, err
+	}
+	box, err := machinebox.ParsePublic(h.State.BoxKey)
+	if err != nil {
+		return auth, nil //nolint:nilerr // sem chave, ou ilegível: o agente a manda de novo no próximo contato
+	}
+	pub, err := machinebox.Public(escrow)
+	if err != nil {
+		return auth, err
+	}
+	kept, err := supportKept(ctx, st, machinebox.KeyID(pub), account, id)
+	if err != nil || kept == nil {
+		return auth, err
+	}
+	pw, err := openLocalAdmin(ctx, st, escrow, id, kept)
+	if err != nil {
+		return auth, fmt.Errorf("abrir a senha da conta de suporte: %w", err)
+	}
+	sealed, err := machinebox.Seal(box, adminpw.PurposeMachine, []byte(pw))
+	if err != nil {
+		return auth, err
+	}
+	return jobs.MacAuthority{Account: account, Password: base64.StdEncoding.EncodeToString(sealed), BoxKey: machinebox.KeyID(box)}, nil
+}
+
+// macStranger: há gente na frente deste Mac, e a conta dela não autoriza a atualização.
+func macStranger(s *protocol.MachineState) bool {
+	seen := false
+	for _, u := range s.Users {
+		if u.Session != protocol.SessionConsole {
+			continue
+		}
+		name := u.Account[strings.LastIndexByte(u.Account, '\\')+1:]
+		if slices.ContainsFunc(s.Mac.Owners, func(o string) bool { return strings.EqualFold(o, name) }) {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
+
+// macWho: quem autoriza a atualização do sistema neste Mac. support: a conta de suporte, se ela pode.
+func macWho(m *protocol.MacState, support string) (text string, none bool) {
 	switch {
 	case m.AppleSilicon == nil:
 		return "", false
 	case !*m.AppleSilicon:
 		return "Mac com Intel: o agente instala e reinicia sozinho, se você deixar e ninguém estiver com a sessão aberta.", false
+	case support != "":
+		people := slices.DeleteFunc(slices.Clone(m.Owners), func(o string) bool { return o == support })
+		text = "Apple Silicon: o patchd autoriza com a conta " + support + ". O agente instala e reinicia sozinho, se você deixar e ninguém estiver com a sessão aberta."
+		if len(people) > 0 {
+			text += " Também " + plural(len(people), "pode autorizar", "podem autorizar") + ", na janela do próprio macOS: " + strings.Join(people, ", ") + "."
+		}
+		return text, false
 	case m.Owners == nil:
 		return "Apple Silicon: a atualização do sistema precisa da senha de uma conta deste Mac, na janela do próprio macOS.", false
 	case len(m.Owners) == 0:
@@ -400,7 +475,7 @@ func (a *api) macOrderAction(w http.ResponseWriter, r *http.Request, s panel.Ses
 type macOrderWant struct {
 	Days   int  // até quando a pessoa escolhe a hora
 	Window bool // espera a janela do prédio
-	Alone  bool // o Mac com Intel instala e reinicia sozinho, se ninguém estiver com a sessão aberta
+	Alone  bool // o Mac que pode instala e reinicia sozinho, se ninguém estiver com a sessão aberta
 }
 
 // macOrderGone: a máquina saiu do parque enquanto a página estava aberta.
@@ -411,6 +486,11 @@ func (a *api) orderMac(r *http.Request, s panel.Session, id string, updates []jo
 	now := a.now()
 	deadline := macDeadline(now, a.panelLocation(), want.Days).UTC()
 	p := jobs.MacUpdateParams{Updates: updates, Deadline: &deadline}
+	if want.Window || want.Alone {
+		if p.MacAuthority, err = a.macAuthority(r.Context(), id); err != nil {
+			return 0, "", err
+		}
+	}
 	switch {
 	case want.Window:
 		start, end, ok, err := a.nextWindow(r, id)
@@ -424,13 +504,20 @@ func (a *api) orderMac(r *http.Request, s panel.Session, id string, updates []jo
 		p.Start, p.AloneUntil = &start, &end
 	case want.Alone:
 		until := now.Add(panelUpdateTTL).UTC()
+		h, ok, err := a.store.HostState(r.Context(), id)
+		if err != nil {
+			return 0, "", err
+		}
+		if ok && p.Account != "" && macStranger(h.State) { // a vez da pessoa não resolveria nada: a permissão vale até o prazo
+			until = deadline
+		}
 		p.AloneUntil = &until
 	}
 	if err := p.Validate(); err != nil {
 		a.logger.Warn("macos_update pelo painel recusado", "machine_id", id, "error", err, "request_id", RequestID(r.Context()))
 		return 0, "macos-nada", nil
 	}
-	raw, err := json.Marshal(p)
+	raw, err := json.Marshal(p) // #nosec G117 -- a senha vai fechada para a caixa daquele Mac
 	if err != nil {
 		return 0, "", err
 	}

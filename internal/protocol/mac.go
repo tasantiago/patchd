@@ -12,6 +12,10 @@ import (
 // macos_update pede, e conta o andamento no estado (MachineState.Mac). Os anteriores recusam o job.
 const CapabilityMacUpdate = "macos-atualizar-v1"
 
+// CapabilityMacAlone (docs/macos.md): num Mac com Apple Silicon, o agente autoriza a atualização do sistema com a conta de suporte
+// de que o patchd cuida (jobs.MacAuthority), quando a TI deixa e ninguém está usando. Os anteriores recusam o job que a traz.
+const CapabilityMacAlone = "macos-atualizar-sozinho-v1"
+
 // CapabilityMacRestart (docs/macos.md): o agente do macOS reinicia quando a TI pede, mesmo sem reinício pendente (o macOS
 // não diz se há um). Os anteriores recusam o job.
 const CapabilityMacRestart = "macos-reiniciar-v1"

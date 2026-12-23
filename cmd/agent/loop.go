@@ -170,7 +170,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
 	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md: nil no Linux
-	mac := newMacUpdate(opts.DataDir, logger)                            // docs/macos.md: nil fora do macOS
+	mac := newMacUpdate(opts.DataDir, boxPriv, logger)                   // docs/macos.md: nil fora do macOS
 	vault := newFileVault(opts.DataDir, cred.MachineID, boxPriv, logger) // docs/filevault.md: idem
 	ag := &agent.Agent{
 		Client: client,
@@ -293,7 +293,13 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// A senha do administrador local (docs/admin-local.md): no Windows, fora do controlador de domínio e
 	// sem o LAPS da Microsoft, a da conta de fábrica; no Mac, a da conta de suporte que a TI escolheu.
 	if run := newLocalAdmin(boxPriv); run != nil {
-		ag.LocalAdmin = run
+		ag.LocalAdmin = func(ctx context.Context, id int64, p jobs.LocalAdminParams) (string, error) {
+			detail, err := run(ctx, id, p)
+			if err == nil && mac != nil {
+				mac.Renewed(p.Account, p.New) // a atualização do macOS encomendada com ela segue com a senha nova
+			}
+			return detail, err
+		}
 		client.Capabilities = append(client.Capabilities, localadmin.Capability)
 		if localadmin.Capability == protocol.CapabilityLocalAdminMac {
 			client.Capabilities = append(client.Capabilities, protocol.CapabilityMacTakeOver)
@@ -314,6 +320,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		mac.Changed = ag.MacUpdateChanged
 		ag.MacUpdate = mac.Do
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacUpdate)
+		if mac.Open != nil {
+			client.Capabilities = append(client.Capabilities, protocol.CapabilityMacAlone)
+		}
 		safego.Loop(ctx, logger, "atualização do macOS", mac.Loop)
 	}
 	// O FileVault, também sem MDM: a chave de recuperação que ficou no disco é procurada desde a partida.

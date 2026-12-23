@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -13,8 +14,10 @@ func TestMacUpdateParams(t *testing.T) {
 	ini, fim := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 24, 5, 0, 0, 0, time.UTC)
 	bom := MacUpdateParams{Updates: []MacUpdate{{Label: "macOS Tahoe 26.7.5-25G450", Version: "26.7.5"}, {Label: "Command Line Tools for Xcode 26.6-26.6"}},
 		Start: &ini, AloneUntil: &fim, Deadline: &fim}
+	envelope := base64.StdEncoding.EncodeToString(make([]byte, 80))
+	bom.MacAuthority = MacAuthority{Account: "suporte", Password: envelope, BoxKey: "0123456789ab"}
 	raw, _ := json.Marshal(bom)
-	if p, err := ParseMacUpdateParams(raw); err != nil || strings.Join(p.Labels(), "|") != "macOS Tahoe 26.7.5-25G450|Command Line Tools for Xcode 26.6-26.6" {
+	if p, err := ParseMacUpdateParams(raw); err != nil || p.MacAuthority != bom.MacAuthority || strings.Join(p.Labels(), "|") != "macOS Tahoe 26.7.5-25G450|Command Line Tools for Xcode 26.6-26.6" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	for nome, ruim := range map[string]string{
@@ -33,6 +36,12 @@ func TestMacUpdateParams(t *testing.T) {
 		"onze":                `{"updates":[` + strings.TrimSuffix(strings.Repeat(`{"label":"x"},`, 11), ",") + `]}`,
 		"não é uma lista":     `{"updates":"tudo"}`,
 		"rótulo longo demais": `{"updates":[{"label":"` + strings.Repeat("a", 201) + `"}]}`,
+		"conta sem a senha":   `{"updates":[{"label":"Safari-1"}],"alone_until":"2026-12-24T05:00:00Z","account":"suporte"}`,
+		"senha sem a conta":   `{"updates":[{"label":"Safari-1"}],"alone_until":"2026-12-24T05:00:00Z","password":"` + envelope + `","box_key":"0123456789ab"}`,
+		"conta sem a hora":    `{"updates":[{"label":"Safari-1"}],"account":"suporte","password":"` + envelope + `","box_key":"0123456789ab"}`,
+		"conta do sistema":    `{"updates":[{"label":"Safari-1"}],"alone_until":"2026-12-24T05:00:00Z","account":"root","password":"` + envelope + `","box_key":"0123456789ab"}`,
+		"senha aberta":        `{"updates":[{"label":"Safari-1"}],"alone_until":"2026-12-24T05:00:00Z","account":"suporte","password":"abCD-2efg","box_key":"0123456789ab"}`,
+		"caixa":               `{"updates":[{"label":"Safari-1"}],"alone_until":"2026-12-24T05:00:00Z","account":"suporte","password":"` + envelope + `","box_key":"x"}`,
 	} {
 		if _, err := ParseMacUpdateParams([]byte(ruim)); err == nil {
 			t.Errorf("%s: aceito", nome)

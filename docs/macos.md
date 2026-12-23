@@ -15,12 +15,29 @@ O pedido é uma **encomenda**: o Mac a guarda e cuida dela, mesmo desligando no 
 |---|---|
 | Safari, ferramentas de linha de comando e o mais que não reinicia | o agente instala na hora |
 | Versão nova do macOS, Mac com **Intel** | o agente baixa. Com permissão sua (na janela do prédio, ou marcando a caixa), instala e reinicia se **ninguém** estiver com a sessão aberta. Senão, a pessoa escolhe a hora |
-| Versão nova do macOS, **Apple Silicon** | o agente baixa antes. A pessoa escolhe a hora e digita a senha dela **na janela do próprio macOS** |
+| Versão nova do macOS, **Apple Silicon** com a [conta de suporte](#apple-silicon-sem-ninguém-na-frente) | o mesmo do Intel: quem autoriza é a conta de suporte |
+| Versão nova do macOS, **Apple Silicon** sem ela | o agente baixa antes. A pessoa escolhe a hora e digita a senha dela **na janela do próprio macOS** |
 | Outra versão principal (do 26 para o 27) | ninguém: o patchd só mostra que existe |
 
 A senha é exigência da Apple: no Apple Silicon, só um *dono do volume* autoriza a atualização, e nem o root nem o
 administrador passam por cima disso. Qualquer conta com o *token seguro* serve; não precisa ser administradora. O cartão diz
 quais contas daquele Mac podem.
+
+### Apple Silicon sem ninguém na frente
+
+O patchd autoriza pela TI, com a [conta de suporte](admin-local.md#nos-macs) de que ele cuida. Precisa de três coisas: a conta
+escolhida em Parâmetros, a senha dela na guarda, e o token seguro (é a conta que abre o disco). Quando o Mac tem as três, o cartão
+diz **o patchd autoriza com a conta suporte**, e valem as mesmas escolhas do Intel: marcar a caixa, ou esperar a janela do prédio.
+Na campanha com janela, é automático.
+
+- O Mac só instala e reinicia **sem ninguém com a sessão aberta**, na tomada e com espaço. Ninguém perde trabalho.
+- A permissão da caixa dura 6 horas. Se a conta de quem usa o Mac não autoriza a atualização, dura até o prazo: a vez da pessoa não
+  resolveria nada. Peça a ela que saia da conta no fim do dia e deixe o Mac na tomada; a Central também diz isso.
+- A senha vai fechada para aquele Mac. Fica no disco dele, fechada, só enquanto ele pode instalar sozinho, e entra pela entrada do
+  comando, nunca nos argumentos. Trocada no meio do caminho, a encomenda segue com a nova.
+- Se a conta não servir (sem o token, ou com a senha trocada à mão), a resposta do pedido diz, e a vez passa para a pessoa.
+- **Com o FileVault ligado**, o Mac atualizado para na tela de entrada, fora da rede, até alguém digitar a senha. Até lá, o painel
+  mostra *instalando*.
 
 ### O que segura a encomenda
 
@@ -30,7 +47,7 @@ quais contas daquele Mac podem.
 | o Mac na tomada | na bateria, o agente não baixa nem instala |
 | espaço no disco | precisa de 15 GiB livres, ou mais, conforme o tamanho da versão |
 | uma rede que não seja a do celular | a internet vem do Acesso Pessoal de um iPhone: o agente não gasta a franquia da pessoa |
-| ninguém com a sessão aberta | só no Intel, na janela em que ele pode reiniciar sozinho. Sessão bloqueada conta como aberta |
+| ninguém com a sessão aberta | só enquanto ele pode instalar e reiniciar sozinho. Sessão bloqueada conta como aberta |
 | uma conta que possa autorizar | nenhuma conta do Mac tem o token seguro: veja abaixo |
 | uma pessoa que possa autorizar | há contas com o token seguro, e quem está usando o Mac não é nenhuma delas |
 
@@ -170,6 +187,9 @@ Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026)
 - **Apple Silicon:** o programa escreve *Password:* e segue sem ela. O download foi até 100% e parou na etapa final, que a
   máquina virtual não tem como fazer (falta o volume de recuperação). **Falta conferir num Mac físico** que essa etapa termina
   sem a senha; se não terminar, vale o que está acima: a pessoa atualiza e o macOS baixa na hora.
+- **Apple Silicon, com a conta de suporte:** o `softwareupdate` aceita a conta e a senha pela entrada e não pergunta mais nada. Ele
+  parou na mesma etapa final da máquina virtual. **Falta conferir num Mac físico** a instalação até o fim: experimente num, com a
+  caixa marcada e a sessão fechada, antes de deixar para o parque.
 - **Intel:** nem o download nem a instalação pedem senha. O preparo é longo: o `--download` passou de 20 minutos, a maior
   parte parado em 80%, e não é defeito. O próprio macOS calculou perto de 10 GB livres para uma versão de 1,3 GB.
   **Falta conferir** a instalação até o fim, com o reinício: a sonda parou antes para não perder a máquina.

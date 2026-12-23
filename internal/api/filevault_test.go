@@ -42,14 +42,14 @@ type macDoFV struct {
 
 func novoMacDoFV(t *testing.T) *macDoFV { return macDoFVCom(t, true) }
 
-func macDoFVCom(t *testing.T, chaves bool) *macDoFV {
+func macDoFVCom(t *testing.T, chaves bool, mais ...api.Option) *macDoFV {
 	m := &macDoFV{t: t, par: parametrosFixos{api.LocalAdminKey: "0"}, estado: protocol.MacState{Owners: []string{"ana.souza"}}}
 	_, chaveJobs, _ := jobs.GenerateKey()
 	m.guarda, _ = machinebox.Generate()
 	m.guardaPub, _ = machinebox.Public(m.guarda)
 	m.caixa, _ = machinebox.Generate()
 	m.caixaPub, _ = machinebox.Public(m.caixa)
-	opts := []api.Option{api.WithSettings(m.par), api.WithBIOSEscrow(m.guarda)}
+	opts := append(mais, api.WithSettings(m.par), api.WithBIOSEscrow(m.guarda))
 	if chaves {
 		opts = append(opts, api.WithJobKey(chaveJobs))
 	}
@@ -63,7 +63,7 @@ func (m *macDoFV) contata(caps ...string) {
 	s := estadoFora("ana.souza")
 	s.BoxKey, s.Mac = machinebox.EncodePublic(m.caixaPub), &m.estado
 	s.Posture = &protocol.Posture{CollectedAt: time.Now().UTC(), OS: "darwin", Volumes: []protocol.PostureVolume{{Mount: "/Volumes/Copia", Encrypted: new(false)}, {Mount: "/", System: true, Encrypted: m.ligado}, {Mount: "/Volumes/Fotos", Encrypted: new(false)}}}
-	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: append(caps, protocol.CapabilityJobs), State: s})
+	b, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v1", SentAt: time.Now(), Capabilities: append(slices.Clone(caps), protocol.CapabilityJobs), State: s})
 	if r := envia(m.h, "POST", "/api/v1/agent/checkin", m.cred, b); r.Code != http.StatusOK {
 		m.t.Fatalf("%d %s", r.Code, r.Body)
 	}

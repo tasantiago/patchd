@@ -496,6 +496,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		eng.MicrosoftAllowed = func() bool { return params.Value(api.MicrosoftFallbackKey) == "1" }
 		// A atualização do macOS (docs/macos.md): o prazo da pessoa, lido a cada máquina.
 		eng.MacDeadline = func(now time.Time) time.Time { return api.MacDeadlineFor(params, now) }
+		eng.MacAuthority = func(ctx context.Context, id string) (jobs.MacAuthority, error) {
+			return api.MacAuthority(ctx, pg, escrow, params.Value(api.LocalAdminMacKey), id)
+		}
 		// Fechar o programa com aviso: só para o agente que anunciou que sabe.
 		eng.CanCloseApps = func(ctx context.Context, id string) (bool, error) {
 			caps, err := pg.MachineCapabilities(ctx, id)

@@ -1951,11 +1951,11 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <td class="num">{{if .System}}{{.Approved}}{{if .Exploit}} <span class="expl">{{.Exploit}} explorada(s)</span>{{end}}{{else}}—{{end}}</td><td class="num">{{if .Waiting}}<a href="{{.WaitingHref}}">{{.Waiting}}</a>{{else if .System}}0{{else}}—{{end}}</td>
 <td><span class="estado {{.Class}}">{{.State}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .CanAsk}}<div class="lote"><label><input type="radio" name="quando" value="agora" checked> agora</label>
-{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio{{if .Intel}} (instala e reinicia se ninguém estiver com a sessão aberta){{end}}</label>{{end}}
-{{if .Intel}}<label><input type="checkbox" name="sozinho" value="1"> agora, pode instalar e reiniciar se ninguém estiver com a sessão aberta</label>{{end}}
+{{if $.Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio{{if .Alone}} (instala e reinicia se ninguém estiver com a sessão aberta){{end}}</label>{{end}}
+{{if .Alone}}<label><input type="checkbox" name="sozinho" value="1"> agora, pode instalar e reiniciar se ninguém estiver com a sessão aberta</label>{{end}}
 <label>A pessoa escolhe a hora em até <select name="prazo">{{$day := .Day}}{{range .Days}}<option value="{{.}}"{{if eq . $day}} selected{{end}}>{{.}} dias</option>{{end}}</select></label>
 <button type="submit">Atualizar o que está marcado</button>
-<span class="muted">O Mac cuida do resto em segundo plano: instala o que não reinicia e baixa a versão nova na tomada, com espaço e fora do celular da pessoa. O sistema, quem usa o Mac autoriza na hora que escolher; a Central lembra. Ninguém digita senha no patchd.</span></div>{{end}}
+<span class="muted">O Mac cuida do resto em segundo plano: instala o que não reinicia e baixa a versão nova na tomada, com espaço e fora do celular da pessoa. O sistema, quem usa o Mac autoriza na hora que escolher{{if .Alone}}, se ele não puder instalar sozinho{{end}}; a Central lembra. Ninguém digita senha no patchd.</span></div>{{end}}
 </form>
 {{else if not .Problem}}<p class="muted">A lista da Apple não mostra nada para este Mac.</p>{{end}}
 {{if .Open}}<p class="muted">Encomenda a caminho do Mac: <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tarefas">job {{.Open}}</a>.</p>{{end}}
