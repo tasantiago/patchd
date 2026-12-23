@@ -150,7 +150,7 @@ func (a *api) systemsPass(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nil // encerrando: um pedido cancelado não é um sistema fora do ar
 	}
-	if now = a.now(); uptime.Blind(states, results) {
+	if now = a.now(); uptime.Blind(states, results, now) {
 		if w.blind.IsZero() {
 			w.blind = now
 			a.logger.Warn("sistemas: nenhum respondeu; parece a rede deste servidor, e nada foi dado como fora do ar", "sistemas", len(list), "motivo", results[0].Reason)

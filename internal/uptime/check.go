@@ -156,9 +156,10 @@ func (c *Checker) page(ctx context.Context, u *url.URL) Result {
 	_, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
 	var r Result
 	if resp.TLS != nil {
-		if r = c.cert(resp.TLS, resp.Request.URL.Hostname()); r.CertBad != "" {
-			return r
-		}
+		r = c.cert(resp.TLS, resp.Request.URL.Hostname())
+	}
+	if r.Answered = true; r.CertBad != "" {
+		return r
 	}
 	r.Code = resp.StatusCode
 	switch code := resp.StatusCode; {
@@ -240,17 +241,17 @@ func (c *Checker) fault(err error) Result {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return Result{Step: StepConnect, Reason: fmt.Sprintf("não respondeu em %d segundos", int(c.timeout/time.Second))}
 	case kind == refused:
-		return Result{Step: StepConnect, Reason: "recusou a conexão: o serviço parece parado"}
+		return Result{Step: StepConnect, Reason: "recusou a conexão: o serviço parece parado", Answered: true}
 	case kind == noPath:
 		return Result{Step: StepConnect, Reason: "não há caminho de rede até ele"}
 	case kind == blocked:
 		return Result{Step: StepBlocked, Reason: "o firewall desta máquina não deixou a conexão sair"}
 	case errors.As(err, &record), strings.Contains(text, "server gave http response to https client"):
-		return Result{Step: StepSecure, Reason: "não fala HTTPS nesta porta"}
+		return Result{Step: StepSecure, Reason: "não fala HTTPS nesta porta", Answered: true}
 	case strings.Contains(text, "tls: "):
-		return Result{Step: StepSecure, Reason: "não aceitou a conexão segura (TLS)"}
+		return Result{Step: StepSecure, Reason: "não aceitou a conexão segura (TLS)", Answered: true}
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), kind == cut:
-		return Result{Step: StepAnswer, Reason: "fechou a conexão sem responder"}
+		return Result{Step: StepAnswer, Reason: "fechou a conexão sem responder", Answered: true}
 	}
 	var ue *url.Error
 	if errors.As(err, &ue) { // sem o endereço, que já está na tela

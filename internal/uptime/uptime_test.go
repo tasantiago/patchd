@@ -123,8 +123,13 @@ func TestCaiEVolta(t *testing.T) {
 }
 
 func TestQuemPerdeuARedeFoiEsteServidor(t *testing.T) {
-	up, novo := State{Status: Up}, State{}
-	ok, ruim := Result{Up: true}, Result{}
+	up, novo, fora := State{Status: Up}, State{}, State{Status: Down}
+	ok, ruim, erro := Result{Up: true}, Result{}, Result{Answered: true, Code: 503}
+	agora := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	venceu := func(ha time.Duration) Result {
+		return Result{Answered: true, CertBad: CertExpired, CertUntil: agora.Add(-ha)}
+	}
+	futuro, outroNome := Result{Answered: true, CertBad: CertFuture, CertUntil: agora.Add(time.Hour)}, Result{Answered: true, CertBad: CertName}
 	for _, c := range []struct {
 		s    []State
 		r    []Result
@@ -136,8 +141,19 @@ func TestQuemPerdeuARedeFoiEsteServidor(t *testing.T) {
 		{[]State{up, up}, []Result{ruim, ruim}, false}, // com dois, não dá para saber
 		{[]State{up, up, novo}, []Result{ruim, ruim, ruim}, false},
 		{nil, nil, false},
+		// O banco caiu, e tudo responde 503: a rede daqui funciona, e todos caíram mesmo. Um só já prova.
+		{[]State{up, up, up}, []Result{erro, erro, erro}, false},
+		{[]State{up, up, up}, []Result{ruim, ruim, erro}, false},
+		{[]State{up, up, up}, []Result{outroNome, outroNome, outroNome}, false},
+		// O certificado que serve a todos venceu hoje: é queda. Com o relógio daqui anos à frente (ou atrás), não.
+		{[]State{up, up, up}, []Result{venceu(time.Minute), venceu(time.Minute), venceu(time.Minute)}, false},
+		{[]State{up, up, up}, []Result{venceu(400 * 24 * time.Hour), venceu(90 * 24 * time.Hour), ruim}, true},
+		{[]State{up, up, up}, []Result{futuro, futuro, futuro}, true},
+		// Todos já fora: nada a proteger, e a conferência segue contando.
+		{[]State{fora, fora, fora}, []Result{ruim, ruim, ruim}, false},
+		{[]State{fora, fora, up}, []Result{ruim, ruim, ruim}, true},
 	} {
-		if got := Blind(c.s, c.r); got != c.quer {
+		if got := Blind(c.s, c.r, agora); got != c.quer {
 			t.Errorf("%+v: %v", c, got)
 		}
 	}
