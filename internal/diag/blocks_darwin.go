@@ -5,7 +5,6 @@ import (
 	"os"
 	"regexp"
 	"runtime"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -33,7 +32,6 @@ func uptime() (time.Duration, error) {
 var (
 	macGateway = regexp.MustCompile(`(?m)^\s*gateway:\s*(\S+)`)
 	macDevice  = regexp.MustCompile(`(?m)^\s*interface:\s*([a-z0-9]{1,16})\s*$`)
-	macDNS     = regexp.MustCompile(`(?m)^\s*nameserver\[\d+\]\s*:\s*(\S+)`)
 	macADName  = regexp.MustCompile(`(?m)^Active Directory Domain\s*=\s*(\S+)`)
 )
 
@@ -49,14 +47,21 @@ func macNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 			}
 		}
 	}
-	var dns []string
-	out, err := c.Run.Run(ctx, "/usr/sbin/scutil", "--dns")
-	for _, m := range macDNS.FindAllSubmatch(out, -1) {
-		dns = append(dns, strings.SplitN(string(m[1]), "%", 2)[0])
-	}
+	dns, err := macDNS(ctx, c.Run)
 	n := c.network(ctx, gw, dns, "", "/sbin/ping", "-n", "-c", "2", "-W", "2000")
 	n.LinkMbps = mbps
 	return func(d *protocol.Diagnosis) { d.Network = &n }, err
+}
+
+func macDNS(ctx context.Context, run platform.Runner) ([]string, error) {
+	out, err := run.Run(ctx, "/usr/sbin/scutil", "--dns")
+	return parseScutilDNS(string(out)), err
+}
+
+// DNSServers: os servidores de DNS que este Mac usa.
+func DNSServers() []string {
+	dns, _ := macDNS(context.Background(), platform.ExecRunner{Timeout: 10 * time.Second})
+	return dns
 }
 
 func macDomain(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {

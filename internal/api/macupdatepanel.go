@@ -486,6 +486,11 @@ func (a *api) orderMac(r *http.Request, s panel.Session, id string, updates []jo
 	now := a.now()
 	deadline := macDeadline(now, a.panelLocation(), want.Days).UTC()
 	p := jobs.MacUpdateParams{Updates: updates, Deadline: &deadline}
+	if want.Window || want.Alone {
+		if p.MacAuthority, err = a.macAuthority(r.Context(), id); err != nil {
+			return 0, "", err
+		}
+	}
 	switch {
 	case want.Window:
 		start, end, ok, err := a.nextWindow(r, id)
@@ -499,18 +504,14 @@ func (a *api) orderMac(r *http.Request, s panel.Session, id string, updates []jo
 		p.Start, p.AloneUntil = &start, &end
 	case want.Alone:
 		until := now.Add(panelUpdateTTL).UTC()
+		h, ok, err := a.store.HostState(r.Context(), id)
+		if err != nil {
+			return 0, "", err
+		}
+		if ok && p.Account != "" && macStranger(h.State) { // a vez da pessoa não resolveria nada: a permissão vale até o prazo
+			until = deadline
+		}
 		p.AloneUntil = &until
-	}
-	if p.AloneUntil != nil {
-		if p.MacAuthority, err = a.macAuthority(r.Context(), id); err != nil {
-			return 0, "", err
-		}
-		// A conta de quem usa o Mac não autoriza: a vez da pessoa não resolveria nada. A permissão vale até o prazo.
-		if h, ok, err := a.store.HostState(r.Context(), id); err != nil {
-			return 0, "", err
-		} else if ok && p.Account != "" && !want.Window && macStranger(h.State) {
-			p.AloneUntil = &deadline
-		}
 	}
 	if err := p.Validate(); err != nil {
 		a.logger.Warn("macos_update pelo painel recusado", "machine_id", id, "error", err, "request_id", RequestID(r.Context()))

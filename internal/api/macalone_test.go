@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/window"
 )
 
 // encomendada: a última encomenda do Mac, e a senha da conta que autoriza, aberta por ele. Fecha o job, para caber outro.
@@ -60,6 +61,7 @@ func TestAppleSiliconSozinho(t *testing.T) {
 	novo := func(t *testing.T) (*macDoFV, string) {
 		m := macDoFVCom(t, true, api.WithCompliance(src))
 		m.par[api.LocalAdminMacKey] = "suporte"
+		predioComJanela(t, m.st, window.Window{Days: window.AllDays, Start: 2 * time.Hour, Duration: 3 * time.Hour, Location: time.UTC})
 		m.estado = protocol.MacState{AppleSilicon: &sim, Owners: []string{"ana.souza", "suporte"}}
 		_, _ = m.st.SaveInventory(ctx, maqWin, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", OS: protocol.OSInfo{ID: "macos", Name: "macOS", Version: "26.7.3", Hostname: "mac-ana"}})
 		_ = m.st.SaveScan(ctx, maqWin, protocol.PatchScanReport{SchemaVersion: protocol.PatchSchemaVersion, ScannedAt: agora, Scans: []protocol.ScanResult{{Source: "softwareupdate", Missing: []protocol.MissingUpdate{
@@ -104,6 +106,11 @@ func TestAppleSiliconSozinho(t *testing.T) {
 	m.contata(caps...)
 	if p, pw := pede(m, umMac, sozinho); pw != senha || p.AloneUntil == nil || !p.AloneUntil.Equal(*p.Deadline) {
 		t.Errorf("quem usa não autoriza: %+v", p)
+	}
+	// Na janela do prédio, vale a janela, e não o prazo.
+	paraOPredio(t, m.st, maqWin)
+	if p, pw := pede(m, umMac, url.Values{"quando": {"janela"}}); pw != senha || p.Start == nil || p.AloneUntil == nil || !p.AloneUntil.After(*p.Start) || p.AloneUntil.Sub(*p.Start) > 24*time.Hour {
+		t.Errorf("na janela: %+v", p)
 	}
 	// Só a conta de suporte abre o disco: a frase não sobra.
 	m.estado.Owners = []string{"suporte"}
