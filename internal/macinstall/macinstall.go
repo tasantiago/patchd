@@ -81,6 +81,9 @@ func (e *Executor) Install(ctx context.Context, jobID int64, p jobs.ThirdPartyPa
 	if err != nil {
 		return "", err
 	}
+	if exe := openApp(ctx, script, label, run); exe != "" {
+		return "", fmt.Errorf("%w: %w", jobs.ErrRetry, &jobs.OpenError{Names: []string{exe}})
+	}
 	timeout := e.Timeout
 	if timeout <= 0 {
 		timeout = Timeout

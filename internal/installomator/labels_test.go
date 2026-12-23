@@ -42,6 +42,17 @@ firefoxpkg_intl)
 firefox)
     name="Firefox"
     type="dmg"
+    blockingProcesses=( firefox )
+    ;;
+vpnexemplo)
+    name="VPN Exemplo"
+    type="pkg"
+    blockingProcesses=( NONE )
+    ;;
+vpnexemplo2)
+    name="VPN Exemplo 2"
+    type="pkg"
+    blockingProcesses=( "NONE" )
     ;;
 zoom)
     # o nome do pacote não é o do aplicativo
@@ -73,7 +84,8 @@ depois)
 
 func TestRotulos(t *testing.T) {
 	l := Labels([]byte(scriptDeTeste))
-	quer := []Label{{"figma", "Figma"}, {"firefox", "Firefox"}, {"firefoxpkg", "Firefox"}, {"firefoxpkg_intl", "Firefox"}, {"whatsapp", "WhatsApp"}, {"zoom", "zoom.us"}}
+	quer := []Label{{"figma", "Figma", false}, {"firefox", "Firefox", false}, {"firefoxpkg", "Firefox", false}, {"firefoxpkg_intl", "Firefox", false},
+		{"vpnexemplo", "VPN Exemplo", true}, {"vpnexemplo2", "VPN Exemplo 2", true}, {"whatsapp", "WhatsApp", false}, {"zoom", "zoom.us", false}}
 	if !slices.Equal(l, quer) {
 		t.Errorf("rótulos: %v", l)
 	}
@@ -88,7 +100,7 @@ func TestRotulos(t *testing.T) {
 		t.Errorf("do nome do aplicativo, e não do pacote: %v", got)
 	}
 	// O rótulo com o nome do programa vem antes de um mais curto.
-	if got := ByApp([]Label{{"ff", "Fire Fox"}, {"firefox", "Fire Fox"}})["fire fox"]; got[0] != "firefox" {
+	if got := ByApp([]Label{{ID: "ff", App: "Fire Fox"}, {ID: "firefox", App: "Fire Fox"}})["fire fox"]; got[0] != "firefox" {
 		t.Errorf("ordem: %v", got)
 	}
 	if Labels([]byte("#!/bin/sh\necho outro script\n")) != nil {
@@ -108,7 +120,7 @@ func TestRotulosDoCache(t *testing.T) {
 	if err := os.WriteFile(arq, []byte(scriptDeTeste), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := ReadLabels(dir, s); err != nil || len(l) != 6 {
+	if l, err := ReadLabels(dir, s); err != nil || len(l) != 8 {
 		t.Errorf("%v %v", l, err)
 	}
 	if err := os.WriteFile(arq, []byte(strings.Replace(scriptDeTeste, "Figma", "Outro", 1)), 0o600); err != nil {
