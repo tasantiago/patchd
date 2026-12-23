@@ -198,7 +198,7 @@ func (a *api) requestFileVault(ctx context.Context, id string, want fileVaultWan
 			return 0, "", err
 		}
 	}
-	raw, err := json.Marshal(p)
+	raw, err := json.Marshal(p) // #nosec G117 -- a senha vai fechada para a caixa daquele Mac
 	if err != nil {
 		return 0, "", err
 	}
