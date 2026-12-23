@@ -418,12 +418,12 @@ func shaHex(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(
 // o que passou; o que falha não é tentado de novo a cada página.
 func TestLogotipoParaACentral(t *testing.T) {
 	logo := pngMinimo(t)
-	b := &backendComLogo{backend: &backend{loja: &protocol.SelfServiceCatalog{Brand: "patchd · TJ", Logo: shaHex(logo)}}, logo: logo}
+	b := &backendComLogo{backend: &backend{loja: &protocol.SelfServiceCatalog{Brand: "patchd · EXEMPLO", Logo: shaHex(logo)}}, logo: logo}
 	s, _, agora := servidor(b)
 	ctx := context.Background()
 	id := Identity{Account: `EXEMPLO\teste`}
 	r := s.Serve(ctx, id, Request{Op: OpCatalog})
-	if !r.OK || r.Catalog.Logo != shaHex(logo) || r.Catalog.Brand != "patchd · TJ" || b.pegou.Load() != 1 {
+	if !r.OK || r.Catalog.Logo != shaHex(logo) || r.Catalog.Brand != "patchd · EXEMPLO" || b.pegou.Load() != 1 {
 		t.Fatalf("loja: %+v (baixou %d)", r.Catalog, b.pegou.Load())
 	}
 	if r := s.Serve(ctx, id, Request{Op: OpLogo}); !r.OK || !bytes.Equal(r.Logo, logo) || r.LogoType != "image/png" {

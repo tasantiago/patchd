@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -121,37 +122,14 @@ func removePendingScan(dir string) error {
 	return err
 }
 
-// writeJSONAtomic grava num temporário da mesma pasta e renomeia: nunca deixa um arquivo
-// pela metade. São dados de agenda e de relatório, não segredos: 0600 basta.
+// writeJSONAtomic grava sem nunca deixar um arquivo pela metade (platform.WriteAtomic). São dados de agenda
+// e de relatório, não segredos: 0600 basta.
 func writeJSONAtomic(path string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		os.Remove(name)
-		return err
-	}
-	return nil
+	return platform.WriteAtomic(path, data)
 }
 
 // SeedRelay grava o relé no estado (o -relay do install, docs/rele.md), se ainda não houver

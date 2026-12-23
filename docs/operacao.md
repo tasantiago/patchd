@@ -1421,7 +1421,7 @@ O registro só é liberado por `activate`, depois da implantação/Sysprep.
    **Validade = Sem vencimento**. Alternativamente, no servidor:
 
    ```bash
-   podman exec patchd-server /patchd-server token create -uses 0 -ttl 0 -note "ISO padrão TJ"
+   podman exec patchd-server /patchd-server token create -uses 0 -ttl 0 -note "ISO padrão"
    ```
 
    Salve o token apresentado uma única vez em `C:\Preparacao\patchd-token.txt`.
@@ -1442,7 +1442,7 @@ O registro só é liberado por `activate`, depois da implantação/Sysprep.
    ou chave privada do agente: não capture uma estação anteriormente registrada.
 
 3. Integre ao `C:\Windows\Setup\Scripts\SetupComplete.cmd` existente, sem sobrescrever
-   as outras ações do TJ:
+   as outras ações da instituição:
 
    ```bat
    "%ProgramFiles%\patchd\patchd-agent.exe" activate
@@ -1450,11 +1450,11 @@ O registro só é liberado por `activate`, depois da implantação/Sysprep.
 
    Esse comando deve executar **nas estações implantadas, depois do Sysprep**, com privilégios
    administrativos/SYSTEM. Não o execute na referência antes de capturar a imagem.
-   Se o processo de implantação do TJ não executar SetupComplete (conforme edição,
+   Se o processo de implantação da instituição não executar SetupComplete (conforme edição,
    licenciamento e automação do Windows), use a etapa equivalente pós-implantação.
    Para pasta de dados personalizada, informe o mesmo `-data-dir` no activate.
 
-4. Execute o Sysprep e capture a imagem pelo processo habitual do TJ. Após a implantação,
+4. Execute o Sysprep e capture a imagem pelo processo habitual da instituição. Após a implantação,
    cada estação registra uma identidade própria e só então gera sua chave privada.
    A URL e o token da imagem não se tornam uma identidade compartilhada.
 
@@ -1463,6 +1463,17 @@ no Windows. Ele é removido da estação depois do registro bem-sucedido; a CA p
 a comunicação normal. A cópia distribuída na imagem continua reutilizável. Para instalações
 offline individuais, omita `-image`: o serviço tenta registrar imediatamente em segundo plano,
 sem precisar de activate.
+
+### Onde o agente guarda a CA do servidor
+
+O `-ca-file` do `install` pode apontar para qualquer lugar: a pasta do instalador, um compartilhamento, os
+temporários. O install copia o certificado para a pasta protegida do agente (`ca-servidor.crt`), e o original
+pode sumir. Para trocar a CA, rode de novo o `install` com o arquivo novo (o script de inicialização da GPO já
+faz isso a cada boot).
+
+O caminho só fica como foi informado quando já é definitivo: a própria pasta de dados, `Arquivos de Programas`
+no Windows; `/etc`, `/usr`, `/opt`, `/Library` e `/var/lib` nos outros. Aí, trocar a CA é trocar o arquivo e
+reiniciar o serviço.
 
 ### Offline, registrando pelo servidor ou pelo relé
 
@@ -2512,7 +2523,8 @@ instalar nelas.
 5. Para cada host, **Instalar** também abre o comando manual conforme o SO: **PowerShell remoto
    (WinRM)**, **PsExec** e **GPO** para Windows, **SSH** para Linux/macOS. O IP e o endereço
    do servidor vão preenchidos; o usuário administrador e o token ficam a preencher. Crie um token em Configuração › Agente e salve o
-   `patchd-token.txt` junto do instalador.
+   `patchd-token.txt` junto do instalador. Os arquivos passam por uma pasta nova, com nome sorteado, apagada
+   no fim: em nomes fixos de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocar o instalador.
 
 A cada varredura os hosts são regravados por inteiro (uma foto da rede). As faixas e as
 últimas 50 varreduras ficam. Cada varredura e cada mudança de faixa entram na auditoria

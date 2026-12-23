@@ -101,10 +101,20 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 			return exitConfig
 		}
 	}
+	newCA := false
+	if !cfg.OfflineInstall { // o -offline guarda a CA dele
+		if svcArgs, newCA, err = pinCA(&cfg, svcArgs); err != nil {
+			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+			return exitConfig
+		}
+	}
 	state, err := installedState(cfg, svcArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: conferir o serviço instalado: %v\n", err)
 		return exitRuntime
+	}
+	if newCA && state == serviceCurrent {
+		state = serviceOutdated // o serviço só lê a CA ao subir
 	}
 
 	fmt.Fprintf(stdout, "patchd-agent %s\n", agentVersion)

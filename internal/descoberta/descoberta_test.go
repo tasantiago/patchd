@@ -3,6 +3,10 @@ package descoberta
 import (
 	"context"
 	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -127,5 +131,59 @@ func TestInstallHints(t *testing.T) {
 	}
 	if !strings.Contains(amb[0].Command, "-ca-file") || !strings.Contains(amb[3].Command, "/etc/patchd/ca.crt") {
 		t.Error("CA não entrou nos comandos")
+	}
+}
+
+// Nomes fixos numa pasta em que qualquer usuário cria arquivos deixariam alguém da máquina trocar o
+// instalador que o administrador vai rodar, ou ler o token.
+func TestInstallHintsSemNomeFixoEmPastaDeTodos(t *testing.T) {
+	for _, h := range InstallHints("192.0.2.5", "https://patchd.exemplo.local", "", true) {
+		for _, ruim := range []string{`Temp\patchd-agent`, `Temp\patchd-token`, `Temp\ca.crt`, "/tmp/"} {
+			if strings.Contains(h.Command, ruim) {
+				t.Errorf("%s: %q em\n%s", h.Method, ruim, h.Command)
+			}
+		}
+	}
+}
+
+// O comando do SSH rodado de verdade, com ssh, scp e sudo de mentira nesta máquina.
+func TestComandoSSHRoda(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("sem bash")
+	}
+	bin, work, remote := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(dir, name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(bin, "ssh", "#!/bin/bash\n[ \"$1\" = -t ] && shift\nshift\nTMPDIR="+remote+" exec bash -c \"$*\"\n")
+	write(bin, "scp", "#!/bin/bash\na=(\"$@\"); n=$((${#a[@]}-1)); exec cp \"${a[@]:0:$n}\" \"${a[$n]#*:}\"\n")
+	write(bin, "sudo", "#!/bin/bash\n[ \"$1\" = install ] && exit 0\nexec \"$@\"\n")
+	// O instalador de mentira anota as opções, a permissão da pasta e o token que leu.
+	write(work, "patchd-agent-linux-amd64", "#!/bin/bash\necho \"$*\" > "+work+"/opcoes\nls -ld \"$PWD\" | cut -c1-10 > "+work+"/pasta\ncat \"$5\" > "+work+"/token\nexit 1\n")
+	write(work, "patchd-token.txt", "token-de-teste")
+	write(work, "ca.crt", "ca")
+	cmd := exec.Command(bash, "-c", InstallHints("192.0.2.5", "https://patchd.exemplo.local", "ssh", true)[0].Command)
+	cmd.Dir, cmd.Env = work, append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	read := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(work, name))
+		return strings.TrimSpace(string(b))
+	}
+	if o := read("opcoes"); !strings.HasPrefix(o, "install -server https://patchd.exemplo.local -enroll-token-file "+remote) || !strings.HasSuffix(o, "-ca-file /etc/patchd/ca.crt") {
+		t.Errorf("opções: %q", o)
+	}
+	if p := read("pasta"); p != "drwx------" {
+		t.Errorf("pasta de passagem: %q", p)
+	}
+	if read("token") != "token-de-teste" {
+		t.Error("o instalador não leu o token")
+	}
+	if rest, _ := os.ReadDir(remote); len(rest) != 0 {
+		t.Error("a pasta com o token ficou, mesmo com a instalação falhando")
 	}
 }

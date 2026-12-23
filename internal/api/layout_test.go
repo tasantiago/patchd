@@ -255,7 +255,7 @@ func TestLogotipoDoPainel(t *testing.T) {
 func TestLogotipoParaOAgente(t *testing.T) {
 	m, _ := thirdparty.Default()
 	_, priv, _ := jobs.GenerateKey()
-	h, st, _ := ambientePaginas(t, api.WithJobKey(priv), api.WithContent(t.TempDir(), nil), api.WithThirdPartyManifest(thirdparty.NewLive(m)), api.WithBrand("patchd · TJ"))
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv), api.WithContent(t.TempDir(), nil), api.WithThirdPartyManifest(thirdparty.NewLive(m)), api.WithBrand("patchd · EXEMPLO"))
 	ctx := context.Background()
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
@@ -269,7 +269,7 @@ func TestLogotipoParaOAgente(t *testing.T) {
 		}
 		return c
 	}
-	if c := loja(); c.Brand != "patchd · TJ" || c.Logo != "" || c.AppName != protocol.DefaultAppName {
+	if c := loja(); c.Brand != "patchd · EXEMPLO" || c.Logo != "" || c.AppName != protocol.DefaultAppName {
 		t.Errorf("sem logotipo: %+v", c)
 	}
 	if r := envia(h, "GET", protocol.SelfServiceLogoPath, maq.Credential, nil); r.Code != http.StatusNotFound {

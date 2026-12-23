@@ -496,7 +496,7 @@ func TestLayoutDaCentral(t *testing.T) {
 	sum := sha256.Sum256(logo)
 	sha := hex.EncodeToString(sum[:])
 	var pediuLogo int
-	loja := localapi.Response{OK: true, Account: `EXEMPLO\joao.silva`, Catalog: &protocol.SelfServiceCatalog{Brand: "patchd · TJ", Logo: sha,
+	loja := localapi.Response{OK: true, Account: `EXEMPLO\joao.silva`, Catalog: &protocol.SelfServiceCatalog{Brand: "patchd · EXEMPLO", Logo: sha,
 		Items:  []protocol.SelfServiceItem{{App: "7zip", Name: "7-Zip", Installed: "26.01", Target: "26.04", Action: "atualizar"}},
 		Reboot: &protocol.SelfServiceRebootState{Allowed: true}}}
 	entrega := logo
@@ -514,7 +514,7 @@ func TestLayoutDaCentral(t *testing.T) {
 	src := a.base() + "logo?v=" + sha[:16]
 	for _, tr := range []string{
 		`<aside class="lado"`, `<input type="checkbox" id="menu" class="menu-chk"`, `<img src="` + src + `"`,
-		`Central de software<small>patchd · TJ</small>`, `<span class="avatar" aria-hidden="true">JS</span>`,
+		`Central de software<small>patchd · EXEMPLO</small>`, `<span class="avatar" aria-hidden="true">JS</span>`,
 		`<strong>joao.silva</strong><small>EXEMPLO · este computador</small>`,
 		`<p class="grupo"><span class="rot">Software</span></p>`, `<p class="grupo"><span class="rot">Computador</span></p>`,
 		`title="Atualizações" class="ativo" aria-current="page">`, `<span class="cont" title="atualizações disponíveis">1</span>`,

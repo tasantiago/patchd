@@ -540,7 +540,7 @@ func TestInstalarNoPerfilDoUsuario(t *testing.T) {
 	inst := []byte("MZ instalador nsis do canva")
 	ctx := context.Background()
 	p := params(inst, "nullsoft", "/S")
-	p.User, p.UserSID, p.Processes = `TJ\ana`, "S-1-5-21-1-2-3-1001", []string{"Canva.exe"}
+	p.User, p.UserSID, p.Processes = `EXEMPLO\ana`, "S-1-5-21-1-2-3-1001", []string{"Canva.exe"}
 	if err := p.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +578,7 @@ func TestInstalarNoPerfilDoUsuario(t *testing.T) {
 	}
 	d, err := e.Install(ctx, 60, p)
 	if err != nil || rodou.session != 2 || rodou.prog != staged || strings.Join(rodou.args, " ") != "/S" || !limpou || run.rodadas != 0 ||
-		!strings.Contains(d, `como TJ\ana (sessão 2)`) || strings.Contains(d, "log do") {
+		!strings.Contains(d, `como EXEMPLO\ana (sessão 2)`) || strings.Contains(d, "log do") {
 		t.Fatalf("usuário: %q %v %+v (limpou %t)", d, err, rodou, limpou)
 	}
 	// Na sessão dele, aberto: adia, sem baixar.
@@ -605,7 +605,7 @@ func TestInstalarNoPerfilDoUsuario(t *testing.T) {
 		t.Errorf("desconectado: %v", err)
 	}
 	// O MSI como o usuário: msiexec /i com a cópia, sem /l*v.
-	if prog, args := e.command(1, staged, jobs.ThirdPartyParams{Installer: "msi", User: `TJ\ana`, Args: []string{"/qn"}}); prog != e.Msiexec ||
+	if prog, args := e.command(1, staged, jobs.ThirdPartyParams{Installer: "msi", User: `EXEMPLO\ana`, Args: []string{"/qn"}}); prog != e.Msiexec ||
 		strings.Join(args, " ") != "/i "+staged+" /qn" {
 		t.Errorf("msi: %s %v", prog, args)
 	}
@@ -614,8 +614,8 @@ func TestInstalarNoPerfilDoUsuario(t *testing.T) {
 		t.Errorf("sem AsUser: %v", err)
 	}
 	// O job: usuário fora do formato, ou com close/replace, não passa.
-	for _, ruim := range []jobs.ThirdPartyParams{{User: `a"b`}, {User: `TJ\ana`, UserSID: "x"}, {UserSID: "S-1-5-21-1"},
-		{User: `TJ\ana`, Close: &jobs.CloseApps{NoticeMinutes: 5}, Processes: []string{"a.exe"}}} {
+	for _, ruim := range []jobs.ThirdPartyParams{{User: `a"b`}, {User: `EXEMPLO\ana`, UserSID: "x"}, {UserSID: "S-1-5-21-1"},
+		{User: `EXEMPLO\ana`, Close: &jobs.CloseApps{NoticeMinutes: 5}, Processes: []string{"a.exe"}}} {
 		r := p
 		r.User, r.UserSID, r.Close = ruim.User, ruim.UserSID, ruim.Close
 		if ruim.Processes != nil {

@@ -16,7 +16,7 @@ import (
 // leva as amostras e traz os limites.
 func TestSentinela(t *testing.T) {
 	agora := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	usuarios := []protocol.LoggedUser{{Account: `TJ\ana`, Session: protocol.SessionConsole, Active: true}}
+	usuarios := []protocol.LoggedUser{{Account: `EXEMPLO\ana`, Session: protocol.SessionConsole, Active: true}}
 	ip := "10.0.0.5/24"
 	software := []protocol.Software{{Name: "7-Zip", Version: "24.08"}}
 	cpu := 10.0
@@ -52,7 +52,7 @@ func TestSentinela(t *testing.T) {
 	if r := minuto(); r != "" {
 		t.Fatalf("a base não pode adiantar: %s", r)
 	}
-	usuarios = append(usuarios, protocol.LoggedUser{Account: `TJ\bruno`, Session: protocol.SessionRDP})
+	usuarios = append(usuarios, protocol.LoggedUser{Account: `EXEMPLO\bruno`, Session: protocol.SessionRDP})
 	if r := minuto(); r != ReasonUser {
 		t.Fatalf("usuário: %q", r)
 	}

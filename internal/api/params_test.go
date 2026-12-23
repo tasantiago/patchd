@@ -97,7 +97,7 @@ func TestParametrosPelaTela(t *testing.T) {
 
 	// Um cartão por vez: campos de outro cartão no mesmo envio não entram.
 	r = pagina(h, "POST", "/painel/configuracao/parametros", sessaoAdmin, url.Values{"grupo": {"Aparência"},
-		"PATCHD_PANEL_TITLE": {"  Painel do TJ  "}, "PATCHD_RETENTION_HISTORY_DAYS": {"120"}})
+		"PATCHD_PANEL_TITLE": {"  Painel do EXEMPLO  "}, "PATCHD_RETENTION_HISTORY_DAYS": {"120"}})
 	if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/painel/configuracao?aba=parametros&gravado=PATCHD_PANEL_TITLE" {
 		t.Fatalf("gravar: %d %s", r.Code, r.Header().Get("Location"))
 	}
@@ -105,18 +105,18 @@ func TestParametrosPelaTela(t *testing.T) {
 		t.Error("campo de outro cartão gravou")
 	}
 	b = pagina(h, "GET", r.Header().Get("Location"), sessaoAdmin, nil).Body.String()
-	for _, tr := range []string{"Gravado: Nome do painel.", `<span class="rot">Painel do TJ</span>`, `<title>Configuração · Painel do TJ</title>`,
-		`<span class="fonte tela">tela</span>vale <b>Painel do TJ</b> · gravado por thyago em`, "Sem a tela: patchd · lab (.env)",
+	for _, tr := range []string{"Gravado: Nome do painel.", `<span class="rot">Painel do EXEMPLO</span>`, `<title>Configuração · Painel do EXEMPLO</title>`,
+		`<span class="fonte tela">tela</span>vale <b>Painel do EXEMPLO</b> · gravado por thyago em`, "Sem a tela: patchd · lab (.env)",
 		`formaction="/painel/configuracao/parametros/restaurar" name="parametro" value="PATCHD_PANEL_TITLE"`} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("depois de gravar: faltou %q", tr)
 		}
 	}
-	if b := pagina(h, "GET", "/painel/entrar", "", nil).Body.String(); !strings.Contains(b, "<span>Painel do TJ</span>") {
+	if b := pagina(h, "GET", "/painel/entrar", "", nil).Body.String(); !strings.Contains(b, "<span>Painel do EXEMPLO</span>") {
 		t.Error("o login também muda na hora")
 	}
 	ev, _ := st.AuditEvents(ctx, store.AuditFilter{})
-	if len(ev) == 0 || ev[0].Action != "parametro.alterar" || ev[0].Target != "PATCHD_PANEL_TITLE" || ev[0].Detail != "patchd · lab → Painel do TJ" {
+	if len(ev) == 0 || ev[0].Action != "parametro.alterar" || ev[0].Target != "PATCHD_PANEL_TITLE" || ev[0].Detail != "patchd · lab → Painel do EXEMPLO" {
 		t.Errorf("auditoria: %+v", ev)
 	}
 	esperaCarta := func(trecho string) {
@@ -136,10 +136,10 @@ func TestParametrosPelaTela(t *testing.T) {
 		}
 	}
 	esperaCarta("Parâmetros alterados\nParâmetros do patchd alterados por thyago (AD)")
-	esperaCarta("Nome do painel (PATCHD_PANEL_TITLE): patchd · lab → Painel do TJ")
+	esperaCarta("Nome do painel (PATCHD_PANEL_TITLE): patchd · lab → Painel do EXEMPLO")
 
 	// O mesmo valor de novo: nada muda, nada na auditoria.
-	r = pagina(h, "POST", "/painel/configuracao/parametros", sessaoAdmin, url.Values{"grupo": {"Aparência"}, "PATCHD_PANEL_TITLE": {"Painel do TJ"}})
+	r = pagina(h, "POST", "/painel/configuracao/parametros", sessaoAdmin, url.Values{"grupo": {"Aparência"}, "PATCHD_PANEL_TITLE": {"Painel do EXEMPLO"}})
 	if r.Header().Get("Location") != "/painel/configuracao?aba=parametros&nada=1" {
 		t.Errorf("igual: %s", r.Header().Get("Location"))
 	}
@@ -171,7 +171,7 @@ func TestParametrosPelaTela(t *testing.T) {
 		t.Error("aviso do restaurar")
 	}
 	ev, _ = st.AuditEvents(ctx, store.AuditFilter{})
-	if ev[0].Action != "parametro.restaurar" || ev[0].Detail != "Painel do TJ → patchd · lab (.env)" {
+	if ev[0].Action != "parametro.restaurar" || ev[0].Detail != "Painel do EXEMPLO → patchd · lab (.env)" {
 		t.Errorf("auditoria do restaurar: %+v", ev[0])
 	}
 	if r := pagina(h, "POST", "/painel/configuracao/parametros/restaurar", sessaoAdmin, url.Values{"parametro": {"PATCHD_LDAP_HOST"}}); r.Code != http.StatusBadRequest {

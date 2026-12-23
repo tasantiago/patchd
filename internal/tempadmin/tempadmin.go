@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -75,11 +76,7 @@ func (k *Keeper) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := k.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, k.path())
+	return platform.WriteAtomic(k.path(), raw)
 }
 
 func (k *Keeper) changed() {

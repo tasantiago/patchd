@@ -92,12 +92,16 @@ func Save(dataDir string, c Credential) error {
 // a chave da caixa da máquina. Esses ficam com a DACL própria (só SYSTEM e Administradores,
 // protegida) também na varredura da pasta (Aula 20.6).
 func Secret(name string) bool {
-	return name == FileName || name == BoxKeyFile || name == "offline-enrollment.json" || name == "enrollment-ca.crt"
+	return name == FileName || name == BoxKeyFile || name == "offline-enrollment.json" || name == "enrollment-ca.crt" || name == ServerCAFile
 }
 
 // BoxKeyFile: o arquivo da chave privada da caixa (machinebox.FileName; repetido aqui para
 // este pacote não depender daquele).
 const BoxKeyFile = "chave-cifragem.key"
+
+// ServerCAFile: a cópia da CA do servidor. Não é segredo, mas quem a troca escolhe em que servidor o
+// agente confia: a mesma proteção.
+const ServerCAFile = "ca-servidor.crt"
 
 // SaveSecret grava um segredo na pasta de dados do mesmo jeito que a credencial (Aula 21.3).
 func SaveSecret(dataDir, name string, data []byte) error {

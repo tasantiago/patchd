@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -117,11 +118,7 @@ func (i *Isolator) save(s state) error {
 	if err != nil {
 		return err
 	}
-	tmp := i.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, i.path())
+	return platform.WriteAtomic(i.path(), raw)
 }
 
 // Able: vale anunciar ao servidor. O Linux sem o nftables não isola; o que é recusa de um momento
