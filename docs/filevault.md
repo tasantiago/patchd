@@ -14,7 +14,7 @@ Na página do Mac, aba **Segurança › FileVault** (só o admin):
 | cifrado, sem a chave | **Guardar a chave** |
 | cifrado, chave guardada | **Conferir**, **Trocar** ou **Revelar** a chave |
 
-- **Ligar agora** acontece a distância, em segundos, com a [conta de suporte dos Macs](admin-local.md#nos-macs). Ela precisa do
+- **Ligar agora** acontece a distância, em até dois minutos, com a [conta de suporte dos Macs](admin-local.md#nos-macs). Ela precisa do
   token seguro e da senha guardada no patchd. Quem usa o Mac continua entrando com a senha de sempre.
 - **Pedir à pessoa** mostra um recado na tela. Quando ela sair da conta e entrar de novo, o próprio macOS pergunta. Você escolhe se
   ele só pergunta, a cada entrada, ou se passa a exigir depois de 1, 3 ou 5 recusas: aí ela só entra na conta com o FileVault
@@ -90,9 +90,9 @@ trocou no próprio Mac: o quadro avisa, e **Guardar a chave** resolve.
 
 ## Conferido num Mac de verdade
 
-macOS 26.7.3, num Mac com Intel do CI, em cada mudança do agente: o pedido adiado e o desfazer; ligar com a conta de suporte (9
-segundos), conferir, trocar e guardar a chave de novo; a chave de antes deixa de abrir o disco. O comando do Terminal foi conferido à
-parte: as perguntas do macOS aparecem na tela, e a chave vai só para o arquivo.
+macOS 26.7.3, num Mac com Intel do CI, em cada mudança do agente: o pedido adiado e o desfazer; ligar com a conta de suporte (de 9
+segundos a 2 minutos), conferir, trocar e guardar a chave de novo; a chave de antes deixa de abrir o disco. O comando do Terminal foi
+conferido à parte: as perguntas do macOS aparecem na tela, e a chave vai só para o arquivo.
 
 **Não conferido:** a janela que o macOS mostra à pessoa na entrada da conta, que o CI não tem como abrir. Experimente num Mac antes de
 pedir a todos.

@@ -127,7 +127,7 @@ func (i *Isolator) save(s state) error {
 }
 
 // Able: vale anunciar ao servidor. O Linux sem o nftables não isola; o que é recusa de um momento
-// (uma política de grupo) aparece no resultado do job.
+// (uma política de grupo, as regras do pf trocadas) aparece no resultado do job.
 func (i *Isolator) Able() bool {
 	n, ok := i.fw.(nftFirewall)
 	return !ok || n.exists
