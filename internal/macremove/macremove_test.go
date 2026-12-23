@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -34,7 +35,7 @@ type mac struct {
 	t        *testing.T
 	root     string
 	procs    []processo
-	recibos  map[string][]string // o que cada recibo pôs, a partir de /
+	recibos  map[string][]string // a pasta de cada recibo, e o que ele pôs a partir dela
 	feito    []string
 	contas   map[string]string // conta → número
 	quebrado string            // o comando que falha
@@ -133,26 +134,12 @@ func (m *mac) Run(_ context.Context, name string, args ...string) ([]byte, error
 		return nil, nil
 	case "pkgutil":
 		switch args[0] {
-		case "--file-info":
-			out := "volume: /\npath: " + ultimo + "\n"
-			for id, files := range m.recibos {
-				if slices.Contains(files, ultimo) {
-					out += "\npkgid: " + id + "\npkg-version: 1.0\n"
-				}
-			}
-			return []byte(out), nil
+		case "--pkgs":
+			return []byte(strings.Join(slices.Sorted(maps.Keys(m.recibos)), "\n") + "\n"), nil
 		case "--pkg-info":
-			return []byte("package-id: " + ultimo + "\nversion: 1.0\nvolume: /\nlocation: Applications\ninstall-time: 1\n"), nil
+			return []byte("package-id: " + ultimo + "\nversion: 1.0\nvolume: /\nlocation: " + m.recibos[ultimo][0] + "\ninstall-time: 1\n"), nil
 		case "--only-files":
-			var out string
-			for _, f := range m.recibos[ultimo] {
-				rel, ok := strings.CutPrefix(f, "/Applications/")
-				if !ok {
-					rel = ".." + f
-				}
-				out += rel + "\n"
-			}
-			return []byte(out), nil
+			return []byte(strings.Join(m.recibos[ultimo][1:], "\n") + "\n"), nil
 		}
 		m.feito = append(m.feito, cmd)
 		return nil, nil
@@ -237,10 +224,15 @@ func TestRemover(t *testing.T) {
 	m.procs = []processo{{pid: 40, program: app + "/Contents/MacOS/principal", janela: "ana.souza"}, {pid: 41, program: app + "/Contents/MacOS/servico"},
 		{pid: 42, program: app + "/Contents/MacOS/ajudante", surdo: true}, {pid: 43, program: "/Applications/Acesso Remoto.app.app/Contents/MacOS/principal"}}
 	m.recibos = map[string][]string{
-		"com.exemplo.acesso.pkg":  {app + "/Contents/Info.plist", app + "/Contents/MacOS/principal"},
-		"com.exemplo.suite.pkg":   {app + "/Contents/Info.plist", "/Library/Fontes/exemplo.ttf"},
-		"com.apple.pkg.qualquer":  {app + "/Contents/Info.plist"},
-		"com.exemplo.nada.a.ver.": {"/Applications/Outro.app/Contents/Info.plist"},
+		"com.exemplo.acesso.pkg":     {"Applications", "Acesso Remoto.app/Contents/Info.plist", "", "Acesso Remoto.app/Contents/MacOS/principal"},
+		"com.exemplo.acesso.proprio": {"Applications/Acesso Remoto.app", "Contents/Info.plist"},
+		"com.exemplo.acesso.dentro":  {"Applications/Acesso Remoto.app/Contents", "Resources/extra.txt"},
+		"com.exemplo.acesso.caixa":   {"/APPLICATIONS/", "acesso remoto.app/Contents/PkgInfo"},
+		"com.exemplo.suite.pkg":      {"", "Applications/Acesso Remoto.app/Contents/Info.plist", "Library/Fontes/exemplo.ttf"},
+		"com.apple.pkg.qualquer":     {"", "Applications/Acesso Remoto.app/Contents/Info.plist"},
+		"com.exemplo.outro.parecido": {"Applications", "Acesso Remoto.app.app/Contents/Info.plist"},
+		"com.exemplo.fontes":         {"Library/Fontes", "Acesso Remoto.app/Contents/Info.plist"},
+		"-forget":                    {"", "Applications/Acesso Remoto.app/Contents/Info.plist"},
 	}
 	m.grava("/Library/Fontes/exemplo.ttf", "x")
 	m.grava("/Applications/"+leaving+"12/Contents/resto", "x")
@@ -286,7 +278,10 @@ launchctl bootout gui/501/com.exemplo.acesso.esperto
 launchctl bootout gui/501/com.exemplo.acesso.janela
 kill -TERM 41 42
 kill -KILL 42
-pkgutil --forget com.exemplo.acesso.pkg`
+pkgutil --forget com.exemplo.acesso.caixa
+pkgutil --forget com.exemplo.acesso.dentro
+pkgutil --forget com.exemplo.acesso.pkg
+pkgutil --forget com.exemplo.acesso.proprio`
 	if feito != passos {
 		t.Errorf("passos:\n%s\nquero:\n%s", feito, passos)
 	}
@@ -450,12 +445,13 @@ func TestNaoDeixouTirar(t *testing.T) {
 // Sem conseguir ler ou esquecer o recibo, o programa saiu do mesmo jeito, e a resposta diz.
 func TestReciboQueNaoSai(t *testing.T) {
 	const app = "/Applications/Leitor.app"
-	for quebrado, diz := range map[string]string{"--pkg-info": "não deu para ler o recibo com.x", "--only-files": "não deu para ler o recibo com.x", "--forget": "não deu para esquecer o recibo com.x"} {
+	for quebrado, diz := range map[string]string{"--pkgs": "; não deu para ler os recibos de instalação: o inventário pode continuar mostrando o pacote", "--pkg-info": "",
+		"--only-files": "; não deu para ler o recibo com.x", "--forget": "; não deu para esquecer o recibo com.x"} {
 		m := novo(t)
 		m.programa(app, "com.exemplo.leitor", "2.0")
-		m.recibos["com.x"] = []string{app + "/Contents/Info.plist"}
+		m.recibos["com.x"] = []string{"Applications", "Leitor.app/Contents/Info.plist"}
 		m.quebrado = quebrado
-		if got, err := m.remover().Remove(t.Context(), 5, pedido(app, "")); err != nil || got != "Leitor removido; "+diz || m.tem(app) {
+		if got, err := m.remover().Remove(t.Context(), 5, pedido(app, "")); err != nil || got != "Leitor removido"+diz || m.tem(app) {
 			t.Errorf("%s: %q %v", quebrado, got, err)
 		}
 	}
