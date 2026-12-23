@@ -39,7 +39,8 @@ func (noRules) Job(context.Context, string, string, string) (*jobs.ThirdPartyPar
 }
 
 // programChoices preenche as versões que podem virar campanha: aprovadas, com instalador
-// guardado e regra com install. A escolhida (f.Program) fica marcada.
+// guardado e regra com install, e as aprovadas só para os Macs. A escolhida (f.Program) fica
+// marcada.
 func (a *api) programChoices(r *http.Request, f *campaignForm) error {
 	f.TPOn = a.tpManifest != nil
 	if !f.TPOn {
@@ -54,13 +55,20 @@ func (a *api) programChoices(r *http.Request, f *campaignForm) error {
 		return err
 	}
 	f.Programs = nil
+	macs := a.macRules()
 	for _, ap := range approvals {
-		rule := a.installRule(ap.AppID)
-		if rule == nil || !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == ap.AppID && p.Version == ap.Version }) {
+		app, _ := tpinstall.MacOnly(ap.AppID)
+		rule, label := a.installRule(ap.AppID), ""
+		switch {
+		case rule == nil && macs[app].ID != "":
+			label = macs[app].Name + " " + ap.Version + " (só nos Macs)"
+		case rule == nil || !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == ap.AppID && p.Version == ap.Version }):
 			continue
+		default:
+			label = rule.Name + " " + ap.Version
 		}
 		v := ap.AppID + " " + ap.Version
-		f.Programs = append(f.Programs, programOption{Value: v, Label: rule.Name + " " + ap.Version, Selected: v == f.Program})
+		f.Programs = append(f.Programs, programOption{Value: v, Label: label, Selected: v == f.Program})
 	}
 	slices.SortFunc(f.Programs, func(x, y programOption) int { return strings.Compare(x.Label, y.Label) })
 	return nil

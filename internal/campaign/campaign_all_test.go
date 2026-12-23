@@ -160,3 +160,33 @@ type semWindows struct{ catalogoFalso }
 func (semWindows) Job(context.Context, string, string, string) (*jobs.ThirdPartyParams, string, error) {
 	return nil, "sem inventário do Windows", nil
 }
+
+// O programa aprovado só para os Macs leva o sistema no nome, e o job não: a nova tentativa do adiado acha o programa mesmo assim.
+func TestTodosOsProgramasNovaTentativaDosMacs(t *testing.T) {
+	a := novoAmbiente(t)
+	cat := &soMacs{catalogoFalso{aprovados: []campaign.AppVersion{{App: "7zip", Version: "26.04"}, {App: "chrome/macos", Version: "159.0"}}}}
+	a.e.ThirdParty = cat
+	id := a.cria(campaign.Campaign{Name: "x", Type: campaign.TypeThirdPartyAll, Scope: etapas(0), TTL: 24 * time.Hour, CreatedBy: "t"})
+	a.passo(id, 0)
+	l, _ := a.st.CampaignJobs(context.Background(), id, 0)
+	if len(l) != 1 || l[0].Slot != "chrome" {
+		t.Fatalf("jobs: %+v", l)
+	}
+	if ok, _ := a.st.FinishJob(context.Background(), l[0].ID, jobs.StatePostponed, "programa aberto (Google Chrome)", a.agora); !ok {
+		t.Fatal("encerrar")
+	}
+	a.passo(id, campaign.RetryAfter+time.Minute)
+	if l, _ = a.st.CampaignJobs(context.Background(), id, 0); len(l) != 2 || l[1].Slot != "chrome" || l[1].State != jobs.StatePending {
+		t.Fatalf("nova tentativa: %+v", l)
+	}
+}
+
+type soMacs struct{ catalogoFalso }
+
+func (c *soMacs) Job(ctx context.Context, id, app, version string) (*jobs.ThirdPartyParams, string, error) {
+	base, mac := strings.CutSuffix(app, "/macos")
+	if !mac {
+		return nil, "sem o programa", nil
+	}
+	return c.planejadorFalso.Job(ctx, id, base, version)
+}

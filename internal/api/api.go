@@ -571,6 +571,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                            // docs/macos.md
 	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                         // idem
 	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
+	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                           // idem
+	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                 // idem
 	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem

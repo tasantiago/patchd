@@ -250,6 +250,7 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 	if page < pages {
 		v.Next = at(page + 1)
 	}
+	macRules := a.macRules()
 	for _, p := range shown[from:to] {
 		var vers []string
 		for _, in := range p.Installs {
@@ -282,6 +283,9 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 			row.Installer, row.InstallerClass = "nada guardado", "sem_dado_recente"
 		default:
 			row.Installer, row.InstallerNote = "", "o patchd não instala"
+			if macRules[p.AppID].ID != "" {
+				row.InstallerNote = "nos Macs, em Computadores › Macs › Programas"
+			}
 		}
 		v.Rows = append(v.Rows, row)
 	}
@@ -314,6 +318,7 @@ type tpProgramView struct {
 	Custom bool // incluído pelo painel (customapps.go)
 	// Instaladores guardados e aprovação (Aula 14.5); Install nil: a regra não tem install.
 	Install  *tpInstallInfo
+	Mac      *macProgram // nos Macs, pelo Installomator (tpmac.go); nil: sem regra, ou nenhum Mac o tem
 	Versions []tpVersionRow
 	MaxNote  int
 	// Aula 23.3: baixar pelo painel e o andamento do download deste programa.
@@ -366,9 +371,19 @@ func (a *api) thirdPartyProgramPage(w http.ResponseWriter, r *http.Request) {
 		if v.P.Program == "" {
 			v.P.Program = app
 		}
+	case a.macRules()[app].ID != "":
+		v.P = tpProgram{AppID: app, Program: a.macRules()[app].Name}
 	default:
 		a.render(w, r, http.StatusNotFound, "patch-nao-encontrado", v.pageBase)
 		return
+	}
+	macs, err := a.macPrograms(ctx)
+	if err != nil {
+		a.internalError(w, r, "ler os programas dos Macs", err)
+		return
+	}
+	if i := slices.IndexFunc(macs, func(p macProgram) bool { return p.ID == app }); i >= 0 {
+		v.Mac = &macs[i]
 	}
 	v.Custom = a.isCustom(app)
 	v.Title = v.P.Program

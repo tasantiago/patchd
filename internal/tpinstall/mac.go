@@ -97,7 +97,7 @@ func decideMac(d *Decision, target string) {
 	t, ok := thirdparty.Normalize(target)
 	if !ok {
 		d.State = StateNoPackage
-		d.Reason = "nenhuma versão aprovada: aprove na página do programa (o Installomator instala a mais nova do fabricante)"
+		d.Reason = "nenhuma versão aprovada: aprove em Computadores › Macs › Programas (o Installomator instala a mais nova do fabricante)"
 		return
 	}
 	d.Target = target

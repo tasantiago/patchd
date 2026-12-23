@@ -10,6 +10,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
+	"github.com/tasantiago/patchd/internal/tpinstall"
 )
 
 // approveStore: o que approve e revoke usam.
@@ -28,7 +29,8 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 	if !ok {
 		return exitConfig
 	}
-	mac := hasMacInstallRule(manifest, app)
+	base, _ := tpinstall.MacOnly(app) // "google-chrome/macos": só para os Macs, também do programa que tem regra no Windows
+	mac := hasMacInstallRule(manifest, base)
 	if !hasInstallRule(manifest, app) {
 		if !mac {
 			fmt.Fprintf(stderr, "patchd-server: a regra %q do Windows não existe ou não tem \"install\" (nem a do macOS, com o Installomator)\n", app)

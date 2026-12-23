@@ -140,7 +140,7 @@ func (a *api) tgTPBatchExecute(ctx context.Context, l store.TelegramLink, act tg
 	ok, already, skipped := 0, 0, 0
 	for _, it := range act.Items {
 		app, ver := it[0], it[1]
-		if a.installRule(app) == nil {
+		if !a.canApproveTP(app) {
 			skipped++
 			continue
 		}
@@ -149,7 +149,7 @@ func (a *api) tgTPBatchExecute(ctx context.Context, l store.TelegramLink, act tg
 		case err != nil:
 			a.logger.Error("Telegram: aprovar o instalador do lote", "error", err, "app", app)
 			return fmt.Sprintf("Erro no meio do lote: %d aprovada(s) até aqui; o resto ficou como estava. Tente no painel.", ok)
-		case problem == "nao-guardado":
+		case problem == "nao-guardado", problem == "mudou":
 			skipped++
 		case problem == "ja-aprovado":
 			already++

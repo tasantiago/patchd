@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/installomator"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -140,5 +141,89 @@ func TestEntradasPorSistema(t *testing.T) {
 	}
 	if win, _ := Entries("windows", sw, m, "google-chrome"); len(win) != 0 {
 		t.Errorf("a regra do Windows reconheceu o app do Mac: %+v", win) // a do Windows exige o fabricante Google LLC
+	}
+}
+
+// A versão a alcançar nos Macs: a aprovada mais nova, só deles ou do programa todo, sem passar da que o fabricante publicou para o Mac.
+func TestAlvoDosMacs(t *testing.T) {
+	ap := func(app, v string) store.ThirdPartyApproval { return store.ThirdPartyApproval{AppID: app, Version: v} }
+	ref := func(so, v string) thirdparty.Ref { return thirdparty.Ref{App: "x", OS: so, Version: v} }
+	for nome, c := range map[string]struct {
+		aprovadas []store.ThirdPartyApproval
+		refs      []thirdparty.Ref
+		quer      string
+	}{
+		"nada aprovado":                            {nil, []thirdparty.Ref{ref("macos", "5.0")}, ""},
+		"a do Windows vale para os dois":           {[]store.ThirdPartyApproval{ap("x", "1.2")}, nil, "1.2"},
+		"só dos Macs":                              {[]store.ThirdPartyApproval{ap(MacApproval("x"), "1.3")}, nil, "1.3"},
+		"a mais nova, em qualquer ordem":           {[]store.ThirdPartyApproval{ap("x", "1.9"), ap("x/macos", "1.10"), ap("x", "1.2")}, nil, "1.10"},
+		"a do Windows é a mais nova":               {[]store.ThirdPartyApproval{ap("x/macos", "1.3"), ap("x", "1.4")}, nil, "1.4"},
+		"não passa da do fabricante no Mac":        {[]store.ThirdPartyApproval{ap("x", "1.4.200")}, []thirdparty.Ref{ref("windows", "1.4.200"), ref("macos", "1.4.113")}, "1.4.113"},
+		"a do fabricante é mais nova: a aprovada":  {[]store.ThirdPartyApproval{ap("x", "1.4")}, []thirdparty.Ref{ref("macos", "1.5")}, "1.4"},
+		"a do Windows não limita o Mac":            {[]store.ThirdPartyApproval{ap("x/macos", "1.4")}, []thirdparty.Ref{ref("windows", "1.1")}, "1.4"},
+		"a do fabricante que não se lê não limita": {[]store.ThirdPartyApproval{ap("x", "1.4")}, []thirdparty.Ref{ref("macos", "nova")}, "1.4"},
+	} {
+		if got := MacTargets(c.aprovadas, c.refs)["x"]; got != c.quer {
+			t.Errorf("%s: %q, e devia ser %q", nome, got, c.quer)
+		}
+	}
+}
+
+// A aprovação só dos Macs numa campanha: leva os Macs, não toca nos Windows, e não vira dois pedidos do mesmo programa.
+func TestCampanhaSoDosMacs(t *testing.T) {
+	ctx := t.Context()
+	m, _ := thirdparty.Default()
+	st := store.NewMemory()
+	dir := t.TempDir()
+	conteudo := []byte("#!/bin/zsh\n# Installomator de teste\n")
+	h := sha256.Sum256(conteudo)
+	script := installomator.Script{Version: "10.10", SHA256: hex.EncodeToString(h[:])}
+	if err := os.WriteFile(filepath.Join(dir, installomator.FileName(script.SHA256)), conteudo, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	c := Campaigner{Store: st, Manifest: m, Dir: dir, Installomator: &script}
+	_, _ = st.SaveInventory(ctx, "mac", protocol.InventoryReport{SchemaVersion: 1, Hash: "mac", OS: protocol.OSInfo{ID: "macos", Arch: "arm64"},
+		Software: []protocol.Software{appMac("Google Chrome", "158.0", "machine")}})
+	st.SetMachineCapabilities(ctx, "mac", []string{protocol.CapabilityInstallomator})
+	win := appMac("Google Chrome", "158.0", "machine")
+	win.Publisher, win.ProductCode = "Google LLC", "{C1A1}"
+	_, _ = st.SaveInventory(ctx, "win", protocol.InventoryReport{SchemaVersion: 1, Hash: "win", OS: protocol.OSInfo{ID: "windows", Arch: "amd64"}, Software: []protocol.Software{win}})
+	// O instalador do Windows desta versão está guardado, e ninguém o aprovou.
+	_, _ = st.SaveThirdPartyPackage(ctx, store.ThirdPartyPackage{AppID: "google-chrome", Version: "159.0", Type: "wix", Architecture: "x64", SHA256: strings.Repeat("c", 64), Size: 1, Arguments: "/quiet"})
+
+	const soMac = "google-chrome/macos"
+	if r, _ := c.Ready(ctx, soMac, "159.0"); !strings.Contains(r, "não está aprovado") {
+		t.Errorf("sem aprovação: %q", r)
+	}
+	_, _ = st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: soMac, Version: "159.0", ApprovedBy: "ana"})
+	if r, err := c.Ready(ctx, soMac, "159.0"); r != "" || err != nil {
+		t.Errorf("pronta: %q %v", r, err)
+	}
+	if r, _ := c.Ready(ctx, "google-chrome", "159.0"); !strings.Contains(r, "não está aprovado") {
+		t.Errorf("a aprovação dos Macs valeu para o Windows: %q", r)
+	}
+	p, skip, err := c.Job(ctx, "mac", soMac, "159.0")
+	if err != nil || p == nil || p.App != "google-chrome" || p.Version != "159.0" || p.Installer != jobs.InstallerInstallomator {
+		t.Fatalf("Mac: %+v %q %v", p, skip, err)
+	}
+	if p, skip, _ := c.Job(ctx, "win", soMac, "159.0"); p != nil || skip != "sem o programa" {
+		t.Errorf("Windows: %+v %q", p, skip)
+	}
+	if l, _ := c.Approved(ctx); len(l) != 1 || l[0] != (campaign.AppVersion{App: soMac, Version: "159.0"}) {
+		t.Errorf("aprovados: %+v", l)
+	}
+	// Com o Windows também aprovado, uma linha só, com a versão dele: os Macs vão junto, pela versão deles.
+	_, _ = st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "google-chrome", Version: "158.9", ApprovedBy: "ana"})
+	if l, _ := c.Approved(ctx); len(l) != 1 || l[0] != (campaign.AppVersion{App: "google-chrome", Version: "158.9"}) {
+		t.Errorf("aprovados nos dois: %+v", l)
+	}
+	if p, _, _ := c.Job(ctx, "mac", "google-chrome", "158.9"); p == nil || p.Version != "159.0" {
+		t.Errorf("o Mac pela campanha do programa: %+v", p)
+	}
+	// O número maior que só existe no Windows não vira uma versão impossível no Mac.
+	_, _ = st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "google-chrome", Version: "160.0", ApprovedBy: "ana"})
+	_ = st.SaveThirdPartyVersion(ctx, "google-chrome", "macos", "159.0", "teste")
+	if p, _, _ := c.Job(ctx, "mac", "google-chrome", "160.0"); p == nil || p.Version != "159.0" {
+		t.Errorf("acima da do fabricante para o Mac: %+v", p)
 	}
 }
