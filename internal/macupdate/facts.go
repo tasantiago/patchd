@@ -2,6 +2,7 @@ package macupdate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/url"
@@ -28,6 +29,7 @@ const (
 	updatePlist = "/Library/Preferences/com.apple.SoftwareUpdate.plist"
 
 	profilesPath = "/usr/bin/profiles"
+	profilerPath = "/usr/sbin/system_profiler"
 	tccPath      = "/Library/Application Support/com.apple.TCC/TCC.db"
 )
 
@@ -218,26 +220,67 @@ func parseEnrollment(text string) *string {
 	return &host
 }
 
-// mdmEvery: o registro num MDM só muda quando alguém mexe nele.
-const mdmEvery = time.Hour
+// slowEvery: o que só muda quando alguém mexe no Mac é lido uma vez por hora, e não a cada contato.
+const slowEvery = time.Hour
 
-// mdm: o servidor de MDM em que este Mac está registrado; "" nenhum. nil: não deu para ler.
-func (k *Keeper) mdm(ctx context.Context) *string {
+// slow é um desses fatos. v nil, com at: o Mac respondeu e não diz.
+type slow[T any] struct {
+	v  *T
+	at time.Time
+}
+
+// get devolve o que já se sabe ou lê de novo. O que falhou é lido outra vez no próximo contato.
+func (f *slow[T]) get(k *Keeper, read func() (*T, error)) *T {
 	k.mu.Lock()
-	known, fresh := k.enrolled, k.Now().Sub(k.enrolledAt) < mdmEvery
+	v, fresh := f.v, k.Now().Sub(f.at) < slowEvery
 	k.mu.Unlock()
 	if fresh {
-		return known
+		return v
 	}
-	out, err := k.Run.Run(ctx, profilesPath, "status", "-type", "enrollment")
+	v, err := read()
 	if err != nil {
 		return nil
 	}
-	v := parseEnrollment(string(out))
 	k.mu.Lock()
-	k.enrolled, k.enrolledAt = v, k.Now()
+	f.v, f.at = v, k.Now()
 	k.mu.Unlock()
 	return v
+}
+
+// mdm: o servidor de MDM em que este Mac está registrado; "" nenhum. nil: não deu para ler.
+func (k *Keeper) mdm(ctx context.Context) *string {
+	return k.enrolled.get(k, func() (*string, error) {
+		out, err := k.Run.Run(ctx, profilesPath, "status", "-type", "enrollment")
+		return parseEnrollment(string(out)), err
+	})
+}
+
+// activationLock: o Mac está preso à Conta Apple de alguém, que ligou o Buscar Mac. nil: este modelo não tem o bloqueio, ou não deu
+// para ler.
+func (k *Keeper) activationLock(ctx context.Context) *bool {
+	return k.locked.get(k, func() (*bool, error) {
+		out, err := k.Run.Run(ctx, profilerPath, "SPHardwareDataType", "-json")
+		return parseActivationLock(out), err
+	})
+}
+
+// parseActivationLock lê o "system_profiler SPHardwareDataType -json".
+func parseActivationLock(data []byte) *bool {
+	var sp struct {
+		Items []struct {
+			Status string `json:"activation_lock_status"`
+		} `json:"SPHardwareDataType"`
+	}
+	if json.Unmarshal(data, &sp) != nil || len(sp.Items) == 0 {
+		return nil
+	}
+	switch sp.Items[0].Status {
+	case "activation_lock_enabled":
+		return new(true)
+	case "activation_lock_disabled":
+		return new(false)
+	}
+	return nil
 }
 
 // openTCC: o macOS só deixa abrir este arquivo quem tem o Acesso Total ao Disco, mesmo sendo root. Nada é lido.
@@ -265,7 +308,7 @@ func (k *Keeper) State(ctx context.Context) *protocol.MacState {
 	if k == nil {
 		return nil
 	}
-	s := &protocol.MacState{AppleSilicon: k.appleSilicon(ctx), Auto: k.Auto(ctx), Update: k.Report(), MDM: k.mdm(ctx), FullDisk: k.fullDisk()}
+	s := &protocol.MacState{AppleSilicon: k.appleSilicon(ctx), Auto: k.Auto(ctx), Update: k.Report(), MDM: k.mdm(ctx), FullDisk: k.fullDisk(), ActivationLock: k.activationLock(ctx)}
 	if owners, ok := k.Owners(ctx); ok {
 		s.Owners = owners
 	}

@@ -20,6 +20,7 @@ const (
 	macNeedDisk    = "disco"
 	macNeedAccess  = "acesso"
 	macNeedApple   = "apple"
+	macNeedLock    = "ativacao"
 	macNeedMDM     = "mdm"
 )
 
@@ -44,6 +45,8 @@ var macNeeds = []macNeed{
 		"Só no próprio Mac: Ajustes do Sistema › Privacidade e Segurança › Acesso Total ao Disco › +, tecle ⇧⌘G e escolha /usr/local/sbin/patchd-agent.", ""},
 	{macNeedApple, "proteções automáticas da Apple", "As proteções automáticas da Apple estão ligadas", "Proteções automáticas da Apple desligadas", "as correções rápidas de segurança não entram sozinhas",
 		"Há uma correção rápida para isso.", "?aba=diagnostico#correcoes"},
+	{macNeedLock, "soltar o Bloqueio de Ativação", "O Mac não está preso a uma Conta Apple", "O Mac está preso à Conta Apple de alguém", "se a pessoa sair ou o Mac for apagado, só a senha da Conta Apple dela o libera",
+		"Com a pessoa: Ajustes do Sistema › o nome dela › iCloud › Ver Tudo › Buscar Mac › Desativar. O macOS pede a senha da Conta Apple dela.", ""},
 	{macNeedMDM, "sair do outro MDM", "O Mac não está em outro MDM", "O Mac ainda está em outro MDM", "dois cuidam do mesmo Mac, e um troca a chave do FileVault do outro",
 		"Tire o registro lá, ou deixe o FileVault com um só.", ""},
 }
@@ -81,6 +84,9 @@ func (f macFacts) needs() map[string]bool {
 	if a := f.State.Auto; a != nil {
 		off := func(v *bool) bool { return v != nil && !*v } // sem valor gravado, vale o de fábrica: ligado
 		n[macNeedApple] = !off(a.Security) && !off(a.Check)
+	}
+	if v := f.State.ActivationLock; v != nil {
+		n[macNeedLock] = !*v
 	}
 	if v := f.State.MDM; v != nil {
 		n[macNeedMDM] = *v == ""
@@ -148,6 +154,7 @@ func (a *api) macReadyOf(ctx context.Context, id string) (v macReadyView, err er
 	for _, n := range macNeeds {
 		switch ok, known := done[n.ID]; {
 		case !known && n.ID == macNeedOwner && account == "": // o que falta é escolher a conta
+		case !known && n.ID == macNeedLock && m.State.MDM != nil: // este agente diz, e este modelo não tem o bloqueio
 		case !known:
 			v.Unknown = append(v.Unknown, n.OK)
 		case ok:

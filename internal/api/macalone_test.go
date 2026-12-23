@@ -147,7 +147,7 @@ func TestAppleSiliconSozinho(t *testing.T) {
 		},
 		"é um Intel": func(m *macDoFV, senha string) []string {
 			m.guardaSenha("suporte", senha, store.BIOSActive, m.guardaPub)
-			m.estado.AppleSilicon = &nao
+			m.estado.AppleSilicon, m.estado.Owners = &nao, []string{"rui.lima", "suporte"}
 			return caps
 		},
 	} {
@@ -158,6 +158,8 @@ func TestAppleSiliconSozinho(t *testing.T) {
 		}
 		if p, pw := pede(m, umMac, sozinho); p.Account != "" || pw != "" {
 			t.Errorf("%s: mandou a senha: %+v", nome, p)
+		} else if nome == "é um Intel" && (p.AloneUntil == nil || p.AloneUntil.Sub(agora) > 7*time.Hour) { // sem precisar de quem autorize, a vez da pessoa chega
+			t.Errorf("%s: sozinho até %v", nome, p.AloneUntil)
 		}
 	}
 }
