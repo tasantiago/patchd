@@ -249,7 +249,8 @@ type Store interface {
 	PrinterCount(ctx context.Context) (int, error)
 	SavePrinters(ctx context.Context, list []store.Printer) error
 	DeletePrinter(ctx context.Context, id int64) (bool, error)
-	NoteMachinePeople(ctx context.Context, machineID string, accounts []string, now time.Time) error
+	NoteMachinePeople(ctx context.Context, machineID string, people []store.PersonSeen, now time.Time) error
+	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
 	HelpGuideCount(ctx context.Context) (int, error)
@@ -627,6 +628,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/aposentadas/excluir", a.sameOrigin(a.adminAction(a.deleteRetiredAction)))
 	mux.Handle("GET /painel/inventario.csv", a.panelPage(a.equipmentCSV))
 	mux.Handle("GET /painel/maquinas/{id}/resumo", a.supportAction(a.summaryPage)) // docs/itsm.md
+	mux.Handle("GET /painel/pessoas", a.supportAction(a.peoplePage))               // docs/quem-ligou.md
+	mux.Handle("GET /painel/pessoas/ver", a.supportAction(a.personPage))           // idem
 	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage))    // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))      // um programa: versões e máquinas

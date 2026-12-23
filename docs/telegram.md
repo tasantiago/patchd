@@ -126,7 +126,7 @@ própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
   retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
-- consulta `/maquina`, `/resumo`, `/sistemas` e `/seguranca`.
+- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
 continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
@@ -260,6 +260,7 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 
 ```
 /maquina X   a máquina pelo nome, IP, usuário ou começo do ID
+/pessoa X    quem está ligando: onde está agora, a conta e os computadores dela
 ```
 
 - **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim.

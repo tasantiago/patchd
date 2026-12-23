@@ -7,6 +7,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Ver o parque, os inventários, os alertas, os [sistemas](sistemas.md) e os relatórios | sim | sim | sim |
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
+| Achar a pessoa que ligou, os computadores e a conta dela ([quem-ligou.md](quem-ligou.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
 | Atender os pedidos de ajuda e abrir por quem ligou ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |

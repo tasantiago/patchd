@@ -167,8 +167,9 @@ const (
 	maxSummaryDiag = 6
 )
 
-// ticketSummary: o computador em texto puro, com o que quem recebe o chamado perguntaria.
-func (a *api) ticketSummary(ctx context.Context, id string) (text string, diag bool, err error) {
+// ticketSummary: o computador em texto puro, com o que quem recebe o chamado perguntaria. account: o chamado é
+// desta pessoa, e a conta de outra que use o mesmo computador não entra nele; vazio: de todas.
+func (a *api) ticketSummary(ctx context.Context, id, account string) (text string, diag bool, err error) {
 	where, err := a.equipByID(ctx)
 	if err != nil {
 		return "", false, err
@@ -207,8 +208,12 @@ func (a *api) ticketSummary(ctx context.Context, id string) (text string, diag b
 		if err != nil {
 			return "", false, err
 		}
-		diag, c.Now = true, list[0].Data.CollectedAt
-		all := diagnose.Judge(list[0].Data, c)
+		data := list[0].Data
+		if account != "" {
+			data = onlyPerson(data, account)
+		}
+		diag, c.Now = true, data.CollectedAt
+		all := diagnose.Judge(data, c)
 		sum, _ := diagnose.Summary(all)
 		fmt.Fprintf(&b, "\nDiagnóstico de %s: %s\n", a.stamp(list[0].ReceivedAt), sum)
 		n := 0
@@ -242,7 +247,7 @@ type summaryView struct {
 // summaryPage: GET /painel/maquinas/{id}/resumo.
 func (a *api) summaryPage(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	ctx, id := r.Context(), r.PathValue("id")
-	text, diag, err := a.ticketSummary(ctx, id)
+	text, diag, err := a.ticketSummary(ctx, id, "")
 	if err != nil {
 		a.internalError(w, r, "montar o resumo do computador", err)
 		return
@@ -268,7 +273,7 @@ func (a *api) summaryPage(w http.ResponseWriter, r *http.Request, s panel.Sessio
 const tgTicketText = "resumo-chamado"
 
 func (a *api) tgSummaryText(ctx context.Context, c *telegram.Client, chat int64, id string) {
-	text, _, err := a.ticketSummary(ctx, id)
+	text, _, err := a.ticketSummary(ctx, id, "")
 	switch {
 	case err != nil:
 		a.logger.Error("Telegram: montar o resumo do computador", "error", err, "machine_id", id)

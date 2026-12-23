@@ -140,9 +140,10 @@ func (p *Postgres) MergeMachines(ctx context.Context, source, target, reason str
 	}
 	// Quem usava o registro antigo usava o mesmo equipamento: os dias se somam.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO machine_people AS mp (machine_id, account, days, first_day, last_day)
-		SELECT $2, account, days, first_day, last_day FROM machine_people WHERE machine_id = $1
-		ON CONFLICT (machine_id, account) DO UPDATE SET days = mp.days + excluded.days, first_day = least(mp.first_day, excluded.first_day), last_day = greatest(mp.last_day, excluded.last_day)`,
+		INSERT INTO machine_people AS mp (machine_id, account, name, days, first_day, last_day)
+		SELECT $2, account, name, days, first_day, last_day FROM machine_people WHERE machine_id = $1
+		ON CONFLICT (machine_id, account) DO UPDATE SET days = mp.days + excluded.days, first_day = least(mp.first_day, excluded.first_day), last_day = greatest(mp.last_day, excluded.last_day),
+			name = CASE WHEN mp.name = '' THEN excluded.name ELSE mp.name END`,
 		source, target); err != nil {
 		return err
 	}

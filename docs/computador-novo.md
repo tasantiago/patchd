@@ -16,8 +16,9 @@ Quem atende vê, no pedido de ajuda, **Computador anterior**, com o nome e o úl
 ## Como o servidor sabe
 
 A cada check-in, o agente já diz quem está com a sessão aberta. O servidor soma um dia para cada conta do
-domínio na frente do computador (ou na Área de Trabalho Remota), uma vez por dia. Guarda só isto: a conta, o
-computador, quantos dias, o primeiro e o último. Sem horário. Some depois de 180 dias sem uso.
+domínio na frente do computador (ou na Área de Trabalho Remota), uma vez por dia. Guarda só isto: a conta, o nome
+que o sistema mostra, o computador, quantos dias, o primeiro e o último. Sem horário. Some depois de 180 dias sem uso.
+É também de onde sai [Quem está ligando?](quem-ligou.md).
 
 O computador anterior é o que a pessoa:
 

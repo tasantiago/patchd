@@ -3,14 +3,17 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
+	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // A busca rápida do topo (em todas as telas): o nome, o IP, o usuário conectado, o número de
 // série, o tombo ou o começo do ID de uma máquina. Um resultado só abre a máquina direto;
-// vários (ou nenhum) caem na lista de equipamentos já filtrada, onde dá para refinar.
+// vários (ou nenhum) caem na lista de equipamentos já filtrada, onde dá para refinar. Quando o que
+// se digitou só casa com gente, quem atende cai em "Quem está ligando?" (person.go).
 
 // quickSearch: GET /painel/buscar?q=.
 func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +58,22 @@ func (a *api) quickSearch(w http.ResponseWriter, r *http.Request) {
 	case len(found) == 1:
 		http.Redirect(w, r, machinePath(found[0].ID), http.StatusFound)
 	default:
+		if s, _ := SessionFrom(r.Context()); (s.Role == panel.RoleAdmin || s.Role == panel.RoleSupport) && !slices.ContainsFunc(found, func(e equip) bool { return onlyMachine(e, q) }) {
+			switch people, _, err := a.findPeople(r.Context(), q); {
+			case err != nil: // a lista de equipamentos ainda serve
+				a.logger.Warn("busca rápida: não deu para procurar a pessoa", "error", err)
+			case len(people) == 1:
+				list = people[0].Href
+			case len(people) > 1:
+				list = peopleURL + "?" + url.Values{"q": {q}}.Encode()
+			}
+		}
 		http.Redirect(w, r, list, http.StatusFound)
 	}
+}
+
+// onlyMachine: a busca casa com algo do computador, e não só com quem está nele.
+func onlyMachine(e equip, q string) bool {
+	e.Users = nil
+	return len(filterEquip([]equip{e}, equipQuery{Field: "todos", Q: q})) > 0
 }

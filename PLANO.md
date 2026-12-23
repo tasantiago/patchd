@@ -427,7 +427,7 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U1 | Os sistemas estão no ar? A TI cadastra os sistemas da casa; o servidor confere a cada minuto, e a Central diz "o sistema X está fora do ar desde 10h12, a TI já sabe" antes de o telefone tocar; painel, canal, robô, histórico e certificado que vai vencer (docs/sistemas.md) | **feito** |
 | U2 | Resolver um problema: na Central, a pessoa escolhe o que está acontecendo, o computador confere ali mesmo e diz o que fazer; as correções liberadas deixam de depender da fila (docs/resolver.md) | **feito** |
 | U3 | Chamado já escrito: o que foi conferido e tentado vai no endereço do ITSM (`{resumo}`) e no texto para colar | **feito** |
-| U4 | Quem está ligando? A página da pessoa: onde ela está agora, os computadores dela, a conta, o que mudou; no painel e no robô | a fazer |
+| U4 | Quem está ligando? A página da pessoa: onde ela está agora, os computadores dela, a conta, o que mudou; no painel, na busca do topo e no robô (docs/quem-ligou.md) | **feito** |
 | U5 | O que quer dizer este erro? O código que aparece na tela, em português, com o que fazer; no painel, no robô e na Central | a fazer |
 | U6 | Está lento, ou travou: na Central, o que pesa agora, o programa que não responde e como fechar | a fazer |
 | U7 | Ninguém me ouve: som, microfone e câmera conferidos antes da reunião | a fazer |

@@ -7,10 +7,11 @@ import (
 	"sync"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
-// Quem usa cada computador, por dia (docs/computador-novo.md): só a conta do domínio com a sessão
-// aberta na hora do check-in, uma vez por dia.
+// Quem usa cada computador, por dia (docs/computador-novo.md, docs/quem-ligou.md): só a conta do domínio com a
+// sessão aberta na hora do check-in, uma vez por dia, com o nome que o sistema mostra.
 
 type peopleSeen struct {
 	mu   sync.Mutex
@@ -25,7 +26,7 @@ func (a *api) notePeople(r *http.Request, id string, st *protocol.MachineState) 
 	}
 	now := a.now().UTC()
 	day := now.Format("2006-01-02")
-	var fresh []string
+	var fresh []store.PersonSeen
 	p := &a.peopleSeen
 	p.mu.Lock()
 	if p.day != day {
@@ -33,8 +34,8 @@ func (a *api) notePeople(r *http.Request, id string, st *protocol.MachineState) 
 	}
 	for _, u := range st.Users {
 		k := strings.ToLower(u.Account)
-		if personAccount(u, k) && !p.seen[id+"\x00"+k] && !slices.Contains(fresh, k) {
-			fresh = append(fresh, k)
+		if personAccount(u, k) && !p.seen[id+"\x00"+k] && !slices.ContainsFunc(fresh, func(x store.PersonSeen) bool { return x.Account == k }) {
+			fresh = append(fresh, store.PersonSeen{Account: k, Name: strings.TrimSpace(u.DisplayName)})
 		}
 	}
 	p.mu.Unlock()
@@ -48,8 +49,8 @@ func (a *api) notePeople(r *http.Request, id string, st *protocol.MachineState) 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.day == day {
-		for _, k := range fresh {
-			p.seen[id+"\x00"+k] = true
+		for _, x := range fresh {
+			p.seen[id+"\x00"+x.Account] = true
 		}
 	}
 }
