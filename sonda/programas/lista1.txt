@@ -1,0 +1,12 @@
+microsoftedge microsoft-edge
+microsoftteams microsoft-teams
+microsoftonedrive onedrive
+microsoftword microsoft-word
+microsoftexcel microsoft-excel
+microsoftpowerpoint microsoft-powerpoint
+microsoftoutlook microsoft-outlook
+microsoftonenote microsoft-onenote
+microsoftwindowsapp windows-app
+zoom zoom
+webex webex
+slack slack
