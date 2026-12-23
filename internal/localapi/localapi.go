@@ -56,6 +56,13 @@ const (
 	OpNetwork               = "network"     // a rede e o servidor, vistos pelo agente agora
 	OpPresenting            = "presenting"  // a pessoa está com uma apresentação em tela cheia
 	OpHelpReply             = "help_reply"  // a resposta de quem pediu, ou "não resolveu"
+	OpMacUpdate             = "mac_update"  // a atualização do macOS que a TI encomendou (docs/macos.md)
+)
+
+// O que se faz no OpMacUpdate, além de ler (Action vazia).
+const (
+	MacRemind = "lembrete" // o ícone pergunta se está na hora de lembrar a pessoa
+	MacLater  = "depois"   // a pessoa pede para lembrar mais tarde (At)
 )
 
 // Códigos de erro do canal (Response.Code).
@@ -124,6 +131,8 @@ type Response struct {
 	MyComputer *protocol.MyComputer `json:"my_computer,omitempty"`
 	// Network: no "network".
 	Network *protocol.MyNetwork `json:"network,omitempty"`
+	// MyMac: no "mac_update" (nil: não há atualização para esta pessoa).
+	MyMac *protocol.MyMac `json:"my_mac,omitempty"`
 	// Aula 19.1b: no "logo", a imagem já conferida pelo agente (vazia: nenhuma).
 	Logo     []byte `json:"logo,omitempty"`
 	LogoType string `json:"logo_type,omitempty"`
@@ -312,9 +321,11 @@ type Server struct {
 	// Presenting: a Central diz que há uma apresentação em tela cheia (docs/nao-atrapalhar.md): os
 	// jobs de campanha esperam, com limite. nil: o agente não usa.
 	Presenting func()
-	Backend    Backend
-	Logger     *slog.Logger
-	OnCreated  func()
+	// MyMac: a atualização do macOS para quem chamou (internal/macupdate). nil: não é um Mac.
+	MyMac     MyMac
+	Backend   Backend
+	Logger    *slog.Logger
+	OnCreated func()
 	// RebootStatus (Aula 17.6): o reinício pendente lido na hora; a loja do servidor traz o
 	// da última busca, que pode ter um dia. nil: fica o do servidor.
 	RebootStatus func(ctx context.Context) (protocol.RebootStatus, error)
@@ -334,6 +345,13 @@ type Server struct {
 	logoData  []byte
 	logoFail  string // o SHA-256 que falhou por último, e quando
 	logoFailT time.Time
+}
+
+// MyMac responde à pessoa sobre a atualização do Mac dela.
+type MyMac interface {
+	Mine(ctx context.Context, account string) *protocol.MyMac
+	Remind(ctx context.Context, account string) bool
+	Later(at time.Time) bool
 }
 
 func (s *Server) init() {
@@ -597,6 +615,21 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		}
 		s.Presenting()
 		return Response{OK: true, Account: id.Account}
+	case OpMacUpdate: // só lê o próprio Mac; o servidor não entra nisto
+		if wait, ok := s.allow("mac:"+id.Account, 2*QueryLimit, QueryWindow); !ok {
+			return limited(wait)
+		}
+		if s.MyMac == nil {
+			return fail(CodeOff, "Este computador não é um Mac.")
+		}
+		if req.Action == MacLater && (req.At == nil || !s.MyMac.Later(*req.At)) {
+			return fail(CodeInvalid, "Não deu para adiar o lembrete para essa hora.")
+		}
+		m := s.MyMac.Mine(ctx, id.Account)
+		if m != nil && req.Action == MacRemind {
+			m.Remind = s.MyMac.Remind(ctx, id.Account)
+		}
+		return Response{OK: true, Account: id.Account, MyMac: m}
 	case OpHelp, OpHelpClose, OpHelpReply, OpHelpFix, OpHelpPhoto:
 		return s.help(ctx, id, u, req)
 	default:

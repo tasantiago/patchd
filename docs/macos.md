@@ -32,12 +32,30 @@ quais contas daquele Mac podem.
 | uma rede que não seja a do celular | a internet vem do Acesso Pessoal de um iPhone: o agente não gasta a franquia da pessoa |
 | ninguém com a sessão aberta | só no Intel, na janela em que ele pode reiniciar sozinho. Sessão bloqueada conta como aberta |
 | uma conta que possa autorizar | nenhuma conta do Mac tem o token seguro: veja abaixo |
+| uma pessoa que possa autorizar | há contas com o token seguro, e quem está usando o Mac não é nenhuma delas |
 
 Baixar antes é só um adianto. Se falhar quatro vezes, ou se o Mac passar um dia sem condição, a vez passa para a pessoa do
 mesmo jeito, e o macOS baixa na hora.
 
 O prazo da pessoa é de 7 dias (Configuração › Parâmetros › Agentes, `PATCHD_MAC_PRAZO_DIAS`). **Depois dele nada é forçado**:
 o Mac aparece como atrasado, para alguém procurar a pessoa.
+
+### O que a pessoa vê
+
+Na Central, a aba **Atualizar o Mac** existe enquanto há uma encomenda. Ela diz em que pé está e, quando é a vez da pessoa:
+
+- o que resolver antes (a tomada, o espaço no disco com o caminho para liberar, salvar o que está aberto);
+- o botão que abre a **Atualização de Software** na tela certa, e os passos até o fim;
+- quando ser lembrada: daqui a 1 hora, no fim do dia ou amanhã cedo.
+
+A página conversa só com o agente: funciona sem o servidor e com o autoatendimento desligado.
+
+O ícone lembra uma vez por dia. Faltando 3 dias, a cada 8 horas; no último, a cada 2; vencido o prazo, a cada 4. O lembrete
+espera a reunião ou a apresentação acabar e não aparece na sessão de quem não está na tela. Quem não pode autorizar é avisado
+uma vez só, com o nome de quem pode.
+
+**A versão principal seguinte.** No macOS em português, o botão é o mesmo, *Atualizar Agora*, para a versão que a TI pediu e
+para a principal seguinte (do 26 para o 27). A página avisa para olhar o número. Sem MDM, não há como esconder a outra.
 
 ### Nenhuma conta pode autorizar
 
@@ -59,13 +77,16 @@ Os traços fazem o macOS perguntar as senhas, em vez de deixá-las no histórico
 
 ## Conferido num Mac de verdade
 
-Num Mac descartável do CI (Apple Silicon, macOS 26.7.3, em 23/12/2026), com o serviço rodando como o agente roda:
+Em Macs descartáveis do CI (macOS 26.7.3, Apple Silicon e Intel, em 23/12/2026), com o serviço rodando como o agente roda:
 
-- `softwareupdate --list` e `--download` funcionam a partir do serviço, sem terminal. O programa escreve *Password:* e segue sem
-  ela. O download foi até 100% e parou na etapa final, que a máquina virtual não tem como fazer (falta o volume de
-  recuperação). **Falta conferir num Mac físico** que essa etapa termina sem a senha; se não terminar, vale o que está
-  acima: a pessoa atualiza e o macOS baixa na hora.
+- `softwareupdate --list` e `--download` funcionam a partir do serviço, sem terminal.
+- **Apple Silicon:** o programa escreve *Password:* e segue sem ela. O download foi até 100% e parou na etapa final, que a
+  máquina virtual não tem como fazer (falta o volume de recuperação). **Falta conferir num Mac físico** que essa etapa termina
+  sem a senha; se não terminar, vale o que está acima: a pessoa atualiza e o macOS baixa na hora.
+- **Intel:** nem o download nem a instalação pedem senha. O preparo é longo: o `--download` passou de 20 minutos, a maior
+  parte parado em 80%, e não é defeito. O próprio macOS calculou perto de 10 GB livres para uma versão de 1,3 GB.
+  **Falta conferir** a instalação até o fim, com o reinício: a sonda parou antes para não perder a máquina.
 - A janela **Atualização de Software** abre dizendo "O Mac está atualizado" mesmo com uma versão nova disponível: é preciso
-  clicar em *Buscar Atualizações*.
+  clicar em *Buscar Atualizações*. Os nomes dos botões vieram dos textos em português do próprio sistema.
 
 Para ver o que o agente lê num Mac: `sudo patchd-agent -state`, no fim da saída, em `mac`.

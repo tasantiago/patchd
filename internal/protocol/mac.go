@@ -52,6 +52,7 @@ const (
 	MacBlockHotspot = "celular"  // a internet vem do celular da pessoa
 	MacBlockInUse   = "em-uso"   // alguém com a sessão aberta
 	MacBlockNoOwner = "sem-dono" // nenhuma conta deste Mac pode autorizar (Apple Silicon)
+	MacBlockAccount = "conta"    // há quem possa autorizar, e não é quem está usando o Mac
 )
 
 // MacUpdate é o andamento da atualização encomendada.
@@ -59,6 +60,7 @@ type MacUpdate struct {
 	JobID    int64     `json:"job_id"`
 	Title    string    `json:"title"`
 	Version  string    `json:"version,omitempty"`
+	Restart  bool      `json:"restart,omitempty"` // é o sistema: o Mac reinicia. Falso: a pessoa nem percebe
 	Phase    string    `json:"phase"`
 	Since    time.Time `json:"since"` // quando entrou nesta fase
 	Percent  int       `json:"percent,omitempty"`
@@ -71,6 +73,20 @@ type MacUpdate struct {
 	Free       int64      `json:"free,omitempty"`     // bytes livres no disco do sistema
 	Need       int64      `json:"need,omitempty"`     // bytes livres que a instalação pede
 	Reminded   int        `json:"reminded,omitempty"` // quantas vezes a Central lembrou
+}
+
+// MyMac é a atualização do macOS para quem usa o Mac: a Central pergunta ao agente, sem o servidor.
+type MyMac struct {
+	Update       MacUpdate `json:"update"`
+	AppleSilicon *bool     `json:"apple_silicon,omitempty"`
+	// CanAuthorize: a conta de quem perguntou autoriza a atualização. null: não precisa, ou não deu para saber.
+	CanAuthorize *bool    `json:"can_authorize,omitempty"`
+	Owners       []string `json:"owners,omitempty"`     // quem pode, quando ela não pode
+	OnBattery    *bool    `json:"on_battery,omitempty"` // null: Mac de mesa
+	// Start: quando a janela de manutenção abre, se a encomenda espera por ela.
+	Start *time.Time `json:"start,omitempty"`
+	// Remind: está na hora de lembrar esta pessoa (só na pergunta que o ícone faz).
+	Remind bool `json:"remind,omitempty"`
 }
 
 // Limites do que o servidor guarda.

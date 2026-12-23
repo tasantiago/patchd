@@ -82,6 +82,7 @@ type order struct {
 	Woken      bool       `json:"woken,omitempty"` // o despertar na janela já foi marcado
 	Reminded   int        `json:"reminded,omitempty"`
 	RemindedAt time.Time  `json:"reminded_at,omitzero"`
+	Snooze     time.Time  `json:"snooze,omitzero"` // a pessoa pediu para lembrar a esta hora
 }
 
 // system: a atualização que reinicia (a do macOS), se houver.
@@ -318,8 +319,12 @@ func (k *Keeper) Step(ctx context.Context) {
 	case protocol.MacFailed:
 		return // só outra encomenda recomeça
 	}
+	due := k.versionDue(now)
+	if o.Phase == protocol.MacPerson && !due {
+		return // a pessoa leva dias: não vale perguntar ao sistema a cada minuto
+	}
 	// A pessoa pode ter atualizado por conta própria, e o Mac pode ter acabado de reiniciar.
-	if s := o.system(); s != nil && (o.Phase == protocol.MacInstalling || k.versionDue(now)) {
+	if s := o.system(); s != nil && (o.Phase == protocol.MacInstalling || due) {
 		v, err := k.osVersion(ctx)
 		if err != nil {
 			k.Log("atualização do macOS: ler a versão instalada", "error", err)
@@ -573,8 +578,12 @@ func (k *Keeper) unfinished(ctx context.Context, o order, s item, v string) {
 func (k *Keeper) person(ctx context.Context, o order, s item) {
 	why := k.blockers(ctx, s.Size, false)
 	if silicon := k.appleSilicon(ctx); silicon != nil && *silicon {
-		if owners, ok := k.Owners(ctx); ok && len(owners) == 0 {
+		switch owners, ok := k.Owners(ctx); {
+		case !ok:
+		case len(owners) == 0:
 			why = append(why, protocol.MacBlockNoOwner)
+		case k.strangers(ctx, owners):
+			why = append(why, protocol.MacBlockAccount)
 		}
 	}
 	k.set(o.JobID, func(o *order) { o.Phase, o.Blockers = protocol.MacPerson, why })
@@ -593,7 +602,7 @@ func (k *Keeper) Report() *protocol.MacUpdate {
 	if i := slices.IndexFunc(o.Items, func(it item) bool { return it.Restart }); i >= 0 {
 		main = o.Items[i]
 	}
-	r := &protocol.MacUpdate{JobID: o.JobID, Title: main.name(), Version: main.Version, Phase: o.Phase, Since: o.Since,
+	r := &protocol.MacUpdate{JobID: o.JobID, Title: main.name(), Version: main.Version, Restart: main.Restart, Phase: o.Phase, Since: o.Since,
 		Blockers: o.Blockers, Detail: o.Detail, Downloaded: o.Downloaded, Deadline: o.Deadline, Size: main.Size, Reminded: o.Reminded}
 	if o.Phase == protocol.MacDownloading {
 		k.mu.Lock()

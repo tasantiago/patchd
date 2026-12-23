@@ -157,9 +157,9 @@ func (a *App) recall() (localapi.Response, bool) {
 	return localapi.Response{OK: true, Account: account, Catalog: &c}, c.MyComputer != ""
 }
 
-// askCatalog pede a loja, sem esperar mais do que wait se há o que mostrar sem ela.
-func (a *App) askCatalog(ctx context.Context, wait time.Duration) (localapi.Response, error) {
-	if _, ok := a.recall(); ok {
+// askCatalog pede a loja, sem esperar mais do que wait se há o que mostrar sem ela. alone: há, além do que se lembra.
+func (a *App) askCatalog(ctx context.Context, wait time.Duration, alone bool) (localapi.Response, error) {
+	if _, ok := a.recall(); ok || alone {
 		if a.memory.wait > 0 {
 			wait = a.memory.wait
 		}

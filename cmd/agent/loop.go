@@ -519,7 +519,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if opts.AutoUpdate && opts.UserApp {
 		namer.apply = userAppRenamer(logger)
 	}
-	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network)
+	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network, mac)
 	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report

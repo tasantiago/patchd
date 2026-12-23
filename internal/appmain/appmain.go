@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -145,6 +146,9 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	go app.WatchNotices(ctx, appFirstCheck/2, appNoticesEvery, notices)
 	go app.WatchComputer(ctx, 2*appFirstCheck, userapp.ComputerEvery, notices)
 	go app.WatchPresenting(ctx, time.Minute, meeting.Presenting)
+	if runtime.GOOS == "darwin" { // a atualização do macOS que a TI pediu (docs/macos.md)
+		go app.WatchMac(ctx, 2*appFirstCheck, userapp.MacEvery, notices)
+	}
 	go app.WatchShield(ctx, appFirstCheck+time.Minute, appShieldEvery, notices) // Atende+ Shield: o estado no ícone e os avisos
 	// Aula 18.8: a cópia em disco trocada pela atualização do agente reabre o app com ela.
 	renew := make(chan userapp.Renewal, 1)

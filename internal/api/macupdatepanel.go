@@ -246,6 +246,8 @@ func macBlockText(b string, u protocol.MacUpdate) string {
 		return "ninguém com a sessão aberta"
 	case protocol.MacBlockNoOwner:
 		return "uma conta que possa autorizar (nenhuma deste Mac tem o token seguro)"
+	case protocol.MacBlockAccount:
+		return "uma pessoa que possa autorizar (a conta de quem está usando não pode)"
 	}
 	return b
 }
@@ -280,6 +282,12 @@ func (a *api) macOrder(u protocol.MacUpdate) macOrderView {
 			} else {
 				v.Text += "; prazo: " + a.stamp(*u.Deadline)
 			}
+		}
+		switch {
+		case u.Reminded == 1:
+			v.Text += "; já lembrada uma vez pela Central"
+		case u.Reminded > 1:
+			v.Text += fmt.Sprintf("; já lembrada %d vezes pela Central", u.Reminded)
 		}
 		if len(need) > 0 {
 			v.Text += ". Antes, falta " + strings.Join(need, ", ")

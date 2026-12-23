@@ -44,6 +44,7 @@ type mac struct {
 	donos    string
 	livre    int64
 	usuarios []protocol.LoggedUser
+	reuniao  bool // um programa pede para a tela não apagar
 	boot     time.Time
 	agora    time.Time
 	desperta []string         // os despertares marcados
@@ -70,6 +71,12 @@ func (m *mac) Run(_ context.Context, name string, args ...string) ([]byte, error
 		return []byte(m.arm + "\n"), nil
 	case "/usr/bin/pmset -g batt":
 		return []byte(m.bateria), nil
+	case "/usr/bin/pmset -g assertions":
+		n := 0
+		if m.reuniao {
+			n = 1
+		}
+		return fmt.Appendf(nil, "2026-12-23 14:00:00 +0000 \nAssertion status system-wide:\n   BackgroundTask                 0\n   UserIsActive                   1\n   PreventUserIdleDisplaySleep    %d\n   PreventUserIdleSystemSleep     1\nListed by owning process:\n", n), nil
 	case "/sbin/route -n get default":
 		return []byte("   route to: default\ndestination: default\n    gateway: " + m.gateway + "\n  interface: en0\n"), nil
 	case "/usr/bin/dscl . -list /Users AuthenticationAuthority":
@@ -238,7 +245,7 @@ func TestEsperaATomadaOEspacoEARede(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	m.livre = 200 * gib
-	r = m.anda(k, time.Minute)
+	r = m.anda(k, 11*time.Minute)
 	confere(t, r, protocol.MacPerson)
 	if !r.Downloaded {
 		t.Errorf("com espaço, não baixou: %+v %q", r, m.pedidos)
