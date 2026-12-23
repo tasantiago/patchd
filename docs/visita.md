@@ -22,6 +22,7 @@ numa lista só, na ordem de andar, com o motivo e o que levar.
 | Demora 5 minutos ou mais para ligar | A mesma leitura | Um SSD, se o disco é mecânico |
 | Disco quase cheio | [Alertas](monitoramento.md) abertos | Ver com a pessoa o que pode sair |
 | Sem contato há 7 dias ou mais | O último check-in | Ligar, conferir o cabo, ver se ainda é usado |
+| A rede caiu e voltou 3 vezes ou mais em 7 dias, ou o cabo está a 10 Mbps | O diagnóstico (as quedas, de até 14 dias) | Um cabo de rede; se continuar, outra tomada e outra porta do switch |
 | Bateria com menos da metade da carga de nova | O diagnóstico | Uma bateria do modelo |
 | Pedido de ajuda aberto | A [fila do patchd](pedir-ajuda.md), se ligada | |
 | Anotação fixada | A [linha do tempo](linha-do-tempo.md) do computador | O que a equipe escreveu |

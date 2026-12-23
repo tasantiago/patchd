@@ -73,10 +73,34 @@ func linuxNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis),
 			break
 		}
 	}
-	n := c.network(ctx, parseProcRoute(readText("/proc/net/route")), dns, domain,
+	gw, dev := parseProcRoute(readText("/proc/net/route"))
+	n := c.network(ctx, gw, dns, domain,
 		first("/usr/bin/ping", "/bin/ping", "/usr/sbin/ping"), "-n", "-c", "2", "-W", "2")
 	n.WiFi = parseWireless(readText("/proc/net/wireless"))
+	if dev != "" && filepath.Base(dev) == dev {
+		if _, err := os.Stat(filepath.Join("/sys/class/net", dev, "wireless")); err != nil {
+			if v, err := strconv.Atoi(strings.TrimSpace(readText(filepath.Join("/sys/class/net", dev, "speed")))); err == nil && v > 0 {
+				n.LinkMbps = v
+			}
+		}
+	}
+	n.Drops = readLinuxDrops(ctx, c)
 	return func(d *protocol.Diagnosis) { d.Network = &n }, nil
+}
+
+// readLinuxDrops: as quedas da rede, pelo registro do NetworkManager ou do systemd-networkd.
+func readLinuxDrops(ctx context.Context, c *Collector) *protocol.DiagDrops {
+	jctl := first("/usr/bin/journalctl", "/bin/journalctl")
+	if jctl == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, dropLimit)
+	defer cancel()
+	out, err := c.Run.Run(ctx, jctl, "-u", "NetworkManager", "-u", "systemd-networkd", "--since", fmt.Sprintf("-%dd", protocol.DiagDropDays), "-o", "short-unix", "-n", "20000", "--no-pager", "-q")
+	if err != nil || len(out) == 0 { // sem nenhuma linha, ninguém anota: não é o mesmo que nenhuma queda
+		return nil
+	}
+	return linuxDrops(string(out))
 }
 
 func linuxDomain(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {

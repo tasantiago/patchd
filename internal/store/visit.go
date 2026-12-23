@@ -20,19 +20,22 @@ type MachineHealth struct {
 	ReceivedAt time.Time
 	Disks      []protocol.DiagDisk
 	Battery    *protocol.DiagBattery
+	LinkMbps   int // a velocidade do cabo; 0: não se sabe
+	Drops      int // quantas vezes a rede caiu e voltou em protocol.DiagDropDays dias
 }
 
 // HealthReadings: o do diagnóstico mais novo de cada máquina, desde since.
 func (p *Postgres) HealthReadings(ctx context.Context, since time.Time) ([]MachineHealth, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT DISTINCT ON (machine_id) machine_id, received_at, coalesce(data->'disk_health', '[]'), coalesce(data->'battery', 'null')
+		SELECT DISTINCT ON (machine_id) machine_id, received_at, coalesce(data->'disk_health', '[]'), coalesce(data->'battery', 'null'),
+		       coalesce((data#>>'{network,link_mbps}')::int, 0), coalesce((data#>>'{network,drops,count}')::int, 0)
 		FROM machine_diagnostics WHERE received_at >= $1 ORDER BY machine_id, received_at DESC, job_id DESC`, since)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (h MachineHealth, err error) {
 		var disks, battery []byte
-		if err = r.Scan(&h.MachineID, &h.ReceivedAt, &disks, &battery); err != nil {
+		if err = r.Scan(&h.MachineID, &h.ReceivedAt, &disks, &battery, &h.LinkMbps, &h.Drops); err != nil {
 			return h, err
 		}
 		h.ReceivedAt = h.ReceivedAt.UTC()
@@ -68,7 +71,13 @@ func (m *Memory) HealthReadings(_ context.Context, since time.Time) ([]MachineHe
 	}
 	out := []MachineHealth{}
 	for id, d := range last {
-		out = append(out, MachineHealth{MachineID: id, ReceivedAt: d.ReceivedAt, Disks: d.Data.DiskHealth, Battery: d.Data.Battery})
+		h := MachineHealth{MachineID: id, ReceivedAt: d.ReceivedAt, Disks: d.Data.DiskHealth, Battery: d.Data.Battery}
+		if n := d.Data.Network; n != nil {
+			if h.LinkMbps = n.LinkMbps; n.Drops != nil {
+				h.Drops = n.Drops.Count
+			}
+		}
+		out = append(out, h)
 	}
 	slices.SortFunc(out, func(a, b MachineHealth) int { return strings.Compare(a.MachineID, b.MachineID) })
 	return out, nil

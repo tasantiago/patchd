@@ -99,7 +99,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 		}
 		out = append(out, f)
 	}
-	judgeNetwork(d, add)
+	judgeNetwork(d, c, add)
 	judgeServer(d, add)
 	judgeDomain(d, add)
 	judgeAccounts(d, c, add)
@@ -147,7 +147,7 @@ func plural(n int, one, many string) string {
 
 type adder = func(level, area, title, detail, do string, fix ...string)
 
-func judgeNetwork(d protocol.Diagnosis, add adder) {
+func judgeNetwork(d protocol.Diagnosis, c Context, add adder) {
 	n := d.Network
 	if n == nil {
 		return
@@ -207,9 +207,61 @@ func judgeNetwork(d protocol.Diagnosis, add adder) {
 			add(LevelInfo, area, fmt.Sprintf("No Wi-Fi, sinal de %d%%", w.Signal), name, "")
 		}
 	}
+	switch m := n.LinkMbps; {
+	case m == 0:
+	case m <= 10:
+		add(LevelWarn, area, fmt.Sprintf("Cabo a %d Mbps", m), "o normal de hoje é 1.000 Mbps", "Troque o cabo. Continua? Teste outra tomada e outra porta do switch: é quase sempre um par rompido.")
+	case m < 1000:
+		add(LevelInfo, area, fmt.Sprintf("Cabo a %d Mbps", m), "o normal de hoje é 1.000 Mbps", "Se os vizinhos estão a 1.000, é sinal de cabo com defeito, ou de um telefone IP ou switch antigo no meio.")
+	default:
+		add(LevelOK, area, "Cabo a "+gbps(m), "", "")
+	}
+	if n.Drops != nil {
+		days := protocol.DiagDropDays
+		switch k := n.Drops.Count; {
+		case k >= ManyDrops:
+			add(LevelWarn, area, fmt.Sprintf("A rede caiu e voltou %d vezes em %d dias", k, days), dropTimes(n.Drops.List, c.Now.Location()),
+				"No cabo: troque-o, e teste outra tomada e outra porta do switch. No Wi-Fi: veja o sinal e o ponto de acesso. Os vizinhos caem nas mesmas horas? Então é o switch, e não este computador.")
+		case k > 0:
+			add(LevelInfo, area, fmt.Sprintf("A rede caiu e voltou %s em %d dias", plural(k, "vez", "vezes"), days), dropTimes(n.Drops.List, c.Now.Location()), "")
+		default:
+			add(LevelOK, area, fmt.Sprintf("A rede não caiu em %d dias", days), "", "")
+		}
+	}
 	if n.Proxy != "" {
 		add(LevelInfo, area, "Proxy do sistema configurado", n.Proxy, "")
 	}
+}
+
+// ManyDrops: a partir de quantas quedas em uma semana vale mexer no cabo.
+const ManyDrops = 3
+
+func gbps(mbps int) string {
+	return strings.TrimSuffix(strings.Replace(fmt.Sprintf("%.1f", float64(mbps)/1000), ".", ",", 1), ",0") + " Gbps"
+}
+
+// dropTimes: as horas das últimas quedas, para comparar com os vizinhos e com o que a pessoa contou.
+func dropTimes(l []protocol.DiagDrop, loc *time.Location) string {
+	const show = 6
+	var out []string
+	for _, x := range l[:min(len(l), show)] {
+		s := x.At.In(loc).Format("02/01 15:04") + " (" + span(x.Seconds)
+		if x.Name != "" {
+			s += ", " + x.Name
+		}
+		out = append(out, s+")")
+	}
+	if n := len(l) - show; n > 0 {
+		out = append(out, fmt.Sprintf("e mais %d", n))
+	}
+	return strings.Join(out, "; ")
+}
+
+func span(sec int) string {
+	if sec < 120 {
+		return fmt.Sprintf("%d s", sec)
+	}
+	return fmt.Sprintf("%d min", sec/60)
 }
 
 func judgeServer(d protocol.Diagnosis, add adder) {

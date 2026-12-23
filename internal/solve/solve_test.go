@@ -30,6 +30,15 @@ func atrasado(s int64) func(*protocol.MyNetwork) {
 	return func(n *protocol.MyNetwork) { n.Server.SkewSeconds = &s }
 }
 
+// caiu: uma queda de 40 segundos há tantas horas, cada uma.
+func caiu(horas ...int) *protocol.DiagDrops {
+	d := &protocol.DiagDrops{Count: len(horas)}
+	for _, h := range horas {
+		d.List = append(d.List, protocol.DiagDrop{At: agora.Add(-time.Duration(h) * time.Hour), Seconds: 40, Name: "Rede"})
+	}
+	return d
+}
+
 func semServidor(n *protocol.MyNetwork) { n.Server = &protocol.DiagServer{Error: "sem resposta"} }
 
 type caso struct {
@@ -99,8 +108,26 @@ func TestInternet(t *testing.T) {
 		{nome: "servidor mudo", e: Evidence{Net: rede(semServidor)}, estado: Warn, cabeca: "servidor da TI não responde", tem: []string{"ligue a VPN"}},
 		{nome: "relógio", e: Evidence{Net: rede(atrasado(-400))}, estado: Bad, cabeca: "atrasado 6 minutos", correca: jobs.QuickFixClock},
 		{nome: "adiantado um dia", e: Evidence{Net: rede(atrasado(3 * 86400))}, estado: Bad, cabeca: "adiantado 3 dias", correca: jobs.QuickFixClock},
+		{nome: "caiu hoje", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 2, 30, 50, 51) })}, estado: Warn, cabeca: "A rede caiu e voltou 5 vezes em 7 dias, 2 delas hoje", tem: []string{"A última foi hoje às 08:41, e ela voltou em 40 segundos.", "o cabo está bem encaixado", "leva a hora de cada queda"}, naoTem: []string{"Anote a hora"}},
+		{nome: "caiu hoje, no Wi-Fi", e: Evidence{Net: rede(func(n *protocol.MyNetwork) {
+			n.Network.Drops, n.Network.WiFi = caiu(1, 2, 3), &protocol.DiagWiFi{Signal: 80}
+		})}, estado: Warn, cabeca: "A rede caiu e voltou 3 vezes hoje", tem: []string{"ponto de acesso"}, naoTem: []string{"cabo está bem encaixado"}},
+		{nome: "caiu uma vez, ontem", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(24) })}, estado: Warn, cabeca: "A rede caiu e voltou uma vez em 7 dias", tem: []string{"A última foi ontem às 09:41"}},
+		{nome: "caiu, e uma foi hoje", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 48) })}, estado: Warn, cabeca: "2 vezes em 7 dias, uma delas hoje"},
+		{nome: "não caiu", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu() })}, estado: OK, cabeca: "está funcionando", tem: []string{"ok: A rede não caiu neste computador em 7 dias", "Anote a hora"}},
+		{nome: "o cabo ruim", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 10 })}, estado: Warn, cabeca: "O cabo de rede está muito lento (10 Mbps)"},
+		{nome: "o cabo a 100", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.LinkMbps = 100 })}, estado: OK, cabeca: "está funcionando", naoTem: []string{"Mbps"}},
 		{nome: "ipv6 só", e: Evidence{Net: rede(func(n *protocol.MyNetwork) { n.Network.Gateway = "" })}, estado: OK, cabeca: "está funcionando"},
 	})
+}
+
+// O chamado leva a hora de cada queda: é com ela que a TI procura no switch e no ponto de acesso.
+func TestQuedasNoChamado(t *testing.T) {
+	r := Judge(Internet, Evidence{Now: agora, Loc: agora.Location(), Net: rede(func(n *protocol.MyNetwork) { n.Network.Drops = caiu(1, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40) })})
+	s := r.Text(agora.Location())
+	if !strings.Contains(s, "- [atenção] A rede caiu e voltou 12 vezes em 7 dias, uma delas hoje (08:41 (40 segundos); 22/12 03:41 (40 segundos); ") || strings.Count(s, "40 segundos") != maxDropTimes {
+		t.Error(s)
+	}
 }
 
 func TestSite(t *testing.T) {
