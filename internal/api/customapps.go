@@ -278,8 +278,9 @@ func (a *api) customPage(w http.ResponseWriter, r *http.Request, s panel.Session
 		return
 	}
 	for _, c := range list {
-		rule := rules[c.ID]
-		v.Rows = append(v.Rows, a.customRowOf(c, rule))
+		if rule := rules[c.ID]; !rule.ForMac() { // os dos Macs têm a página deles (macinclude.go)
+			v.Rows = append(v.Rows, a.customRowOf(c, rule))
+		}
 	}
 	q := r.URL.Query()
 	v.Upload = q.Get("proprio") == "1"
@@ -574,6 +575,10 @@ func (a *api) customDeleteAction(w http.ResponseWriter, r *http.Request, s panel
 	id := strings.TrimSpace(r.PostFormValue("id"))
 	if a.custom == nil || a.tpManifest == nil {
 		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
+	if strings.Contains(id, "/") { // "figma/macos": os dos Macs saem pela página deles, que confere se estão em uso lá
+		http.Redirect(w, r, back+"?erro=nao-encontrado", http.StatusSeeOther)
 		return
 	}
 	inUse, err := a.customInUse(r.Context(), id)

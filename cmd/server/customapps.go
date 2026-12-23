@@ -170,6 +170,15 @@ func signerOf(ctx context.Context, link, ua string) (org, subject, note string) 
 // signerTimeout: a leitura da assinatura do instalador na busca do "Incluir programa".
 const signerTimeout = 20 * time.Second
 
+// macCask: a procura de um programa de Mac no Homebrew (Macs › Programas › Incluir outro programa), pelo cliente do catálogo.
+func macCask(look config.Lookup) api.MacCaskFinder {
+	c, ok := newCatalogSources(look).Third.(*thirdparty.Client)
+	if !ok {
+		return nil
+	}
+	return c.Cask
+}
+
 // customAppSync: a versão de referência do programa recém-incluído, sem esperar a próxima
 // sincronização do catálogo (que pode estar a horas). Grava só a versão dele: o
 // syncThirdParty com um manifesto de um programa só apagaria a de todos os outros.

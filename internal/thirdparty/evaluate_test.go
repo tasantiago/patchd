@@ -268,7 +268,8 @@ func TestReconhecePeloArquivoNoMac(t *testing.T) {
 		"dentro de outro programa":    {"macos", protocol.Software{Name: "Ajudante", Version: "7.0", Source: "/Applications/Outro.app/Contents/zoom.us.app"}, "não reconhecido"},
 		"outro programa":              {"macos", protocol.Software{Name: "Outro", Version: "7.0", Source: "/Applications/Outro.app"}, "não reconhecido"},
 		"sem o caminho":               {"macos", protocol.Software{Name: "Zoom Workplace", Version: "7.0"}, "não reconhecido"},
-		"no Windows não vale":         {"windows", protocol.Software{Name: "Outro", Version: "7.0", Source: "/Applications/7-Zip.app"}, "não reconhecido"},
+		"no Windows não vale":         {"windows", protocol.Software{Name: "Outro", Version: "26.02", Publisher: "Igor Pavlov", Source: "/Applications/7-Zip 26.02 (x64).app"}, "não reconhecido"},
+		"no Windows, pelo nome":       {"windows", protocol.Software{Name: "7-Zip 26.02 (x64)", Version: "26.02", Publisher: "Igor Pavlov"}, "7zip " + StateNoReference},
 	} {
 		if got := estado(c.so, c.sw); got != c.quer {
 			t.Errorf("%s: %q, e devia ser %q", nome, got, c.quer)

@@ -178,6 +178,8 @@ type Store interface {
 	InventoryList(ctx context.Context) ([]store.InventoryRow, error)
 	// Programas instalados no parque (programs.go).
 	FleetSoftware(ctx context.Context) ([]store.SoftwareRow, error)
+	// MacPrograms: os programas da pasta Aplicativos dos Macs (incluir programa de Mac).
+	MacPrograms(ctx context.Context) ([]store.MacProgramRow, error)
 	SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]store.SoftwareInstall, error)
 	// "Avise quando ligar", do robô (telegram_ops.go).
 	WatchReturn(ctx context.Context, w store.TelegramReturnWatch) (bool, error)
@@ -462,6 +464,7 @@ type api struct {
 	stdRecent   map[string]time.Time
 	// installomator: a versão do script dos Macs; nil: o painel não pede instalação no Mac.
 	installomator *installomator.Script
+	macInclude    macIncluder   // incluir programas de Mac pelo painel (macinclude.go)
 	content       ContentSource // a versão atual de cada arquivo distribuído
 
 	repoCache *protocol.RepoCache // nil: o check-in não anuncia o cache de repositórios
@@ -573,6 +576,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
 	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                           // idem
 	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                 // idem
+	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
+	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
+	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
 	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem

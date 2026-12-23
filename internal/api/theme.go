@@ -109,7 +109,7 @@ dd.nivel-atencao,td.nivel-atencao,span.nivel-atencao{color:#8a5a00}dd.nivel-erro
 .maq-fatos{flex-direction:column;gap:.15rem}.maq-fatos li{border:0;margin:0;padding:0}}
 .aviso{padding:.7rem .9rem;border-radius:var(--raio);margin:0 0 1rem;border:1px solid transparent}
 .ok{background:#e7f6ec;border-color:#b4e1c1;color:#14532d}.erro{background:#fbe9e9;border-color:#f3c4c4;color:#8a1c1c}.atencao{background:#fff4dc;border-color:#f6d68f;color:#7a4a00}
-dl.dados{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1.4rem;margin:0}dl.dados dt{color:var(--muted)}dl.dados dd{margin:0;min-width:0;overflow-wrap:anywhere}
+dl.dados{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1.4rem;margin:0}dl.dados+.aviso,dl.dados+form.formulario{margin-top:1.1rem}dl.dados dt{color:var(--muted)}dl.dados dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .expl{color:var(--vermelho);font-weight:600}.muted{color:var(--muted)}
 .nota{font-size:.78rem;max-width:34rem;margin-top:.15rem}
 .abas{display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--borda);margin:0 0 1.2rem}

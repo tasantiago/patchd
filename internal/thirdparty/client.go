@@ -172,6 +172,11 @@ func newest(s Source, versions []string) (string, error) {
 	return best, nil
 }
 
+// notThere: a fonte respondeu que aquilo não existe (HTTP 404).
+type notThere string
+
+func (e notThere) Error() string { return string(e) }
+
 func (c *Client) getJSON(ctx context.Context, u string, v any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -188,6 +193,9 @@ func (c *Client) getJSON(ctx context.Context, u string, v any) error {
 		msg := fmt.Sprintf("%s: HTTP %d", u, resp.StatusCode)
 		if resp.StatusCode == http.StatusForbidden && strings.Contains(u, "api.github.com") {
 			msg += " (a API do GitHub aceita 60 pedidos por hora sem autenticação)"
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return notThere(msg)
 		}
 		return fmt.Errorf("%s", msg)
 	}
