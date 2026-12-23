@@ -78,7 +78,8 @@ func TestCentralSemIconeNoUnix(t *testing.T) {
 	notices <- Notice{Tip: "Proteção: 80%"} // só o texto do ícone: sem notificação
 	done := make(chan error, 1)
 	go func() { done <- RunTray(ctx, TrayOptions{Notices: notices}) }()
-	deadline := time.Now().Add(3 * time.Second)
+	// No Mac, o ícone de verdade aparece antes do primeiro aviso, e pode levar o prazo inteiro dele.
+	deadline := time.Now().Add(helperReady + 5*time.Second)
 	for {
 		mu.Lock()
 		n := len(rodou)
