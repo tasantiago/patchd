@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Reinício pelo painel (Aula 8.6; Windows na 8.7): o admin pede "reiniciar com aviso" numa
@@ -64,6 +66,35 @@ func (a *api) canReboot(ctx context.Context, id string) (bool, error) {
 	return *rep.Reboot.Pending, nil
 }
 
+// canRestart: dá para pedir o reinício desta máquina. asked: é um Mac, que não diz se há um pendente; quem decide é quem pede
+// (docs/macos.md).
+func (a *api) canRestart(ctx context.Context, id string) (ok, asked bool, err error) {
+	if ok, err = a.canReboot(ctx, id); ok || err != nil {
+		return ok, false, err
+	}
+	caps, err := a.store.MachineCapabilities(ctx, id)
+	asked = slices.Contains(caps, protocol.CapabilityMacRestart)
+	return asked, asked, err
+}
+
+// restartParams: os parâmetros do reinício. force só vale para o Mac.
+func restartParams(delay int, asked, force bool) (json.RawMessage, error) {
+	d := time.Duration(delay) * time.Minute
+	if asked {
+		return jobs.RebootAskedParamsJSON(d, force)
+	}
+	return jobs.RebootParamsJSON(d)
+}
+
+// fileVaultOn: a última coleta diz que o disco deste Mac pede a senha antes de o macOS subir.
+func (a *api) fileVaultOn(ctx context.Context, id string) (bool, error) {
+	p, ok, err := a.store.Posture(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	return slices.ContainsFunc(p.Data.Volumes, func(v protocol.PostureVolume) bool { return v.System && v.Encrypted != nil && *v.Encrypted }), nil
+}
+
 func (a *api) rebootAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	id := r.PathValue("id")
 	if !machineIDPattern.MatchString(id) {
@@ -99,7 +130,7 @@ func (a *api) rebootAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 			return
 		}
 	}
-	ok, err := a.canReboot(r.Context(), id)
+	ok, asked, err := a.canRestart(r.Context(), id)
 	if err != nil {
 		a.internalError(w, r, "conferir reinício pendente", err)
 		return
@@ -135,7 +166,8 @@ func (a *api) rebootAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		http.Redirect(w, r, fmt.Sprintf("%s?erro=reinicio-aberto&job=%d", back, open), http.StatusSeeOther)
 		return
 	}
-	params, err := jobs.RebootParamsJSON(time.Duration(delay) * time.Minute)
+	force := asked && r.PostFormValue("forcar") == "1"
+	params, err := restartParams(delay, asked, force)
 	if err != nil {
 		a.internalError(w, r, "montar o reinício", err)
 		return
@@ -167,13 +199,17 @@ func (a *api) rebootAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	}
 	a.logger.Info("job criado pelo painel", "job_id", rec.ID, "machine_id", id, "type", rec.Type, "delay_min", delay,
 		"window", when == "janela", "sessoes_ativas", active, "username", s.Username, "request_id", RequestID(r.Context()))
+	extra := ""
+	if force {
+		extra = " · mesmo com algo por salvar"
+	}
 	if when != "horario" {
-		a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · aviso %d min · sessões ativas %d", rec.ID, typeLabel(rec.Type), delay, active))
+		a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · aviso %d min · sessões ativas %d%s", rec.ID, typeLabel(rec.Type), delay, active, extra))
 		http.Redirect(w, r, fmt.Sprintf("%s?criado=1&job=%d", back, rec.ID), http.StatusSeeOther)
 		return
 	}
-	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · aviso %d min · a partir de %s por %d min", rec.ID, typeLabel(rec.Type), delay,
-		at.Format("02/01/2006 15:04 MST"), valid))
+	a.audit(r, s, "job.criar", id, fmt.Sprintf("job %d · %s · aviso %d min · a partir de %s por %d min%s", rec.ID, typeLabel(rec.Type), delay,
+		at.Format("02/01/2006 15:04 MST"), valid, extra))
 	q := url.Values{"criado": {"1"}, "job": {strconv.FormatInt(rec.ID, 10)}, "reinicio": {"agendado"}, "em": {strconv.FormatInt(at.Unix(), 10)}}
 	// Ligar pela rede antes: o pacote sai wakeBefore antes do horário, pelos repetidores da
 	// sub-rede. Não dar para ligar não desfaz o reinício: só avisa.

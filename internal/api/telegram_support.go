@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/store"
@@ -148,9 +147,9 @@ func (a *api) tgScriptExecute(ctx context.Context, l store.TelegramLink, id stri
 // tgRebootMenuSend: o reinício da máquina, com quem está usando e os avisos.
 func (a *api) tgRebootMenuSend(ctx context.Context, c *telegram.Client, chat int64, id string) {
 	e, found, err := a.tgMachine(ctx, id)
-	pending := false
+	pending, asked := false, false
 	if err == nil && found {
-		pending, err = a.canReboot(ctx, id)
+		pending, asked, err = a.canRestart(ctx, id)
 	}
 	active := 0
 	if err == nil && found && pending {
@@ -177,6 +176,13 @@ func (a *api) tgRebootMenuSend(ctx context.Context, c *telegram.Client, chat int
 	if active > 0 {
 		who = fmt.Sprintf("Atenção: %d sessão(ões) ativa(s) na última coleta. Quem está usando vê o aviso na tela e perde o que não salvar.", active)
 	}
+	title := "Reinício pendente em"
+	if asked { // docs/macos.md
+		title = "Reiniciar o Mac"
+		if active > 0 {
+			who = fmt.Sprintf("%d sessão(ões) ativa(s) na última coleta. Quem está usando vê o aviso; se algo ficar por salvar, o Mac não reinicia, e o resultado diz qual programa segurou.", active)
+		}
+	}
 	st, now := a.tgStateNow(), a.now()
 	var kb telegram.Keyboard
 	for _, d := range tgRebootDelays {
@@ -184,7 +190,7 @@ func (a *api) tgRebootMenuSend(ctx context.Context, c *telegram.Client, chat int
 		tok := st.put(tgAction{Kind: tgReboot, A: e.ID, B: strconv.Itoa(d), Label: label, Expires: now.Add(tgListTTL)}, now)
 		kb = append(kb, []telegram.Button{{Text: fmt.Sprintf("Reiniciar com aviso de %d min", d), Data: "a:" + tok}})
 	}
-	a.tgSend(ctx, c, chat, telegram.Fmt("🔄 <b>Reinício pendente em %s</b>\n%s\n\nO aviso aparece na tela e o reinício sai no fim dele:", machineTitle(e), who), kb)
+	a.tgSend(ctx, c, chat, telegram.Fmt("🔄 <b>%s %s</b>\n%s\n\nO aviso aparece na tela e o reinício sai no fim dele:", title, machineTitle(e), who), kb)
 }
 
 // tgRebootExecute: o job reboot do painel ("agora", com o aviso escolhido), conferido de novo.
@@ -196,7 +202,7 @@ func (a *api) tgRebootExecute(ctx context.Context, l store.TelegramLink, id, del
 	if err != nil || !slices.Contains(tgRebootDelays, delay) {
 		return "Aviso inválido: nada foi pedido."
 	}
-	pending, err := a.canReboot(ctx, id)
+	pending, asked, err := a.canRestart(ctx, id)
 	if err != nil {
 		a.logger.Error("Telegram: conferir reinício pendente", "error", err, "machine_id", id)
 		return "Erro ao conferir a máquina; nada foi pedido. Tente no painel."
@@ -216,7 +222,7 @@ func (a *api) tgRebootExecute(ctx context.Context, l store.TelegramLink, id, del
 	if h, ok, err := a.store.HostState(ctx, id); err == nil && ok && h.State != nil {
 		active = activeSessions(h.State.Users)
 	}
-	params, err := jobs.RebootParamsJSON(time.Duration(delay) * time.Minute)
+	params, err := restartParams(delay, asked, false)
 	if err != nil {
 		a.logger.Error("Telegram: montar o reinício", "error", err)
 		return "Erro ao montar o reinício; nada foi pedido."

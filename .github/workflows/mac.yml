@@ -35,5 +35,9 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: go test -v -run 'DeVerdade$' -timeout 15m ./internal/... ./cmd/...
+      - name: O que o agente faz como root neste Mac
+        env:
+          PATCHD_TEST_CORRECOES: '1'
+        run: bash .github/workflows/mac-root.sh
       - name: O agente e a Central
         run: go test -timeout 15m ./cmd/agent ./internal/agent ./internal/localapi ./internal/userapp ./internal/macupdate ./internal/macinstall ./internal/quickfix ./internal/posturescan ./internal/hoststate ./internal/askscreen

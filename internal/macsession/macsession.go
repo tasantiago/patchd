@@ -1,0 +1,158 @@
+// Package macsession conversa com a sessão gráfica das pessoas num Mac, a partir do agente (root): quais programas estão
+// abertos, e fechá-los com educação. Tudo pelo osascript do próprio sistema, dentro da sessão (launchctl asuser), com
+// chamadas que não passam pelas permissões de Automação nem de Acessibilidade (docs/macos.md). O código não depende do
+// sistema em que compila, para ser testado em qualquer um.
+package macsession
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/protocol"
+)
+
+const (
+	launchctlPath = "/bin/launchctl"
+	sudoPath      = "/usr/bin/sudo"
+	osascriptPath = "/usr/bin/osascript"
+	idPath        = "/usr/bin/id"
+)
+
+// Session é a sessão gráfica de uma pessoa.
+type Session struct {
+	Account, UID string
+	Active       bool // é a que está na tela; as outras ficaram abertas na troca rápida de usuário
+}
+
+// App é um programa aberto, dos que têm janela e ícone no Dock.
+type App struct {
+	ID   string `json:"id"` // o bundle: com.apple.TextEdit
+	Name string `json:"name"`
+	Path string `json:"path"`
+	PID  int    `json:"pid"`
+}
+
+// Mac é o sistema; os testes trocam os dois.
+type Mac struct {
+	Run   platform.Runner
+	Users func(ctx context.Context) ([]protocol.LoggedUser, error)
+}
+
+var (
+	uidPattern     = regexp.MustCompile(`^[0-9]{1,10}$`)
+	accountPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+\\-]{0,254}$`)
+	bundlePattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$`)
+)
+
+// Sessions lista as sessões gráficas abertas, a da tela primeiro. Vazia: só a tela de entrada.
+func (m Mac) Sessions(ctx context.Context) ([]Session, error) {
+	users, err := m.Users(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Session
+	for _, u := range users {
+		if u.Session != protocol.SessionConsole || !accountPattern.MatchString(u.Account) {
+			continue
+		}
+		b, err := m.Run.Run(ctx, idPath, "-u", u.Account)
+		if err != nil {
+			return nil, fmt.Errorf("achar o número da conta %s: %w", u.Account, err)
+		}
+		uid := strings.TrimSpace(string(b))
+		if !uidPattern.MatchString(uid) || uid == "0" {
+			continue
+		}
+		s := Session{Account: u.Account, UID: uid, Active: u.Active}
+		if s.Active {
+			out = append([]Session{s}, out...)
+		} else {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// script roda um trecho de JavaScript (JXA) na sessão s e devolve o que ele escreveu.
+func (m Mac) script(ctx context.Context, s Session, js string) (string, error) {
+	if !uidPattern.MatchString(s.UID) {
+		return "", errors.New("sessão sem o número da conta")
+	}
+	out, err := m.Run.Run(ctx, launchctlPath, "asuser", s.UID, sudoPath, "-u", "#"+s.UID, osascriptPath, "-l", "JavaScript", "-e", js)
+	return strings.TrimSpace(string(out)), err
+}
+
+// appsScript lista os programas com ícone no Dock; com CLOSE, pede a cada um que feche, como o Encerrar do menu: quem tem
+// algo por salvar pergunta à pessoa e continua aberto. O Finder não fecha.
+const appsScript = `ObjC.import('AppKit');
+const out = [];
+for (const a of ObjC.unwrap($.NSWorkspace.sharedWorkspace.runningApplications)) {
+	if (a.activationPolicy != 0) continue;
+	const id = ObjC.unwrap(a.bundleIdentifier) || '';
+	if (id === 'com.apple.finder' || (ONLY.length && ONLY.indexOf(id) < 0)) continue;
+	if (CLOSE) a.terminate;
+	out.push({id: id, name: ObjC.unwrap(a.localizedName) || id, path: a.bundleURL.isNil() ? '' : ObjC.unwrap(a.bundleURL.path), pid: a.processIdentifier});
+}
+JSON.stringify(out);`
+
+func (m Mac) apps(ctx context.Context, s Session, ask bool, only []string) ([]App, error) {
+	if only == nil {
+		only = []string{}
+	}
+	for _, id := range only {
+		if !bundlePattern.MatchString(id) {
+			return nil, fmt.Errorf("identificador de programa fora do formato: %q", id)
+		}
+	}
+	ids, err := json.Marshal(only)
+	if err != nil {
+		return nil, err
+	}
+	out, err := m.script(ctx, s, fmt.Sprintf("const ONLY = %s, CLOSE = %t;\n%s", ids, ask, appsScript))
+	if err != nil {
+		return nil, fmt.Errorf("ver os programas abertos de %s: %w", s.Account, err)
+	}
+	var list []App
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		return nil, fmt.Errorf("ver os programas abertos de %s: resposta que não entendi", s.Account)
+	}
+	return list, nil
+}
+
+// Apps: os programas abertos na sessão; com only, só os desses identificadores.
+func (m Mac) Apps(ctx context.Context, s Session, only ...string) ([]App, error) {
+	return m.apps(ctx, s, false, only)
+}
+
+// Quit pede aos programas da sessão que fechem e devolve a quem pediu; com only, só aos desses identificadores. Pedir não é
+// fechar: quem chama confere com Apps.
+func (m Mac) Quit(ctx context.Context, s Session, only ...string) ([]App, error) {
+	return m.apps(ctx, s, true, only)
+}
+
+// Names: "TextEdit e Pages", para dizer à pessoa e ao painel.
+func Names(list []App) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, a := range list {
+		if n := strings.TrimSpace(a.Name); n != "" && !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	switch n := len(names); {
+	case n == 0:
+		return "um programa"
+	case n == 1:
+		return names[0]
+	case n > 5:
+		return strings.Join(names[:5], ", ") + fmt.Sprintf(" e mais %d", n-5)
+	default:
+		return strings.Join(names[:n-1], ", ") + " e " + names[n-1]
+	}
+}

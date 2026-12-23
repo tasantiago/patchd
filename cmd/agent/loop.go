@@ -460,6 +460,12 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.AbortRestart = newAbortRestart(platform.ExecRunner{}) // Aula 17.6
 		ag.RebootStatus = scanner.Reboot
 	}
+	// No macOS, o reinício vai quando a TI pede (docs/macos.md): o sistema não diz se há um pendente.
+	if mr := newMacRestart(logger); mr != nil {
+		mr.Held = ag.Wake
+		ag.RestartAsked, ag.RestartHeld, ag.AbortRestart, ag.RebootStatus = mr.Schedule, mr.TakeHeld, mr.Abort, scanner.Reboot
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacRestart)
+	}
 	// Não atrapalhar (docs/nao-atrapalhar.md): só no Windows, que diz quem usa o microfone e a câmera.
 	if meeting.Supported {
 		ag.InCall = meeting.InCall

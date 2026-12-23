@@ -255,7 +255,7 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 	case get("erro") == "reinicio-aberto" && n > 0:
 		b.Error = fmt.Sprintf("Já existe um reinício pedido e ainda em aberto para esta máquina (job %d).", n)
 	case get("erro") == "sem-reinicio":
-		b.Error = "A última busca desta máquina não mostra reinício pendente (ou ela é macOS); nada foi pedido."
+		b.Error = "A última busca desta máquina não mostra reinício pendente (num Mac: o agente ainda não reinicia; atualize-o); nada foi pedido."
 	case get("erro") == "reinicio-usuarios":
 		k, _ := strconv.Atoi(get("n"))
 		b.Error = fmt.Sprintf("Há %d %s na máquina agora. Para reiniciar mesmo assim, marque \"sei que há gente conectada\"; ou escolha a janela do prédio. Nada foi pedido.",

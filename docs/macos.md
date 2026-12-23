@@ -93,10 +93,28 @@ nela, é um Mac que a Apple não leva adiante: entra na conta da próxima compra
 
 O CSV leva o mesmo filtro, com quem autoriza e o prazo de cada um.
 
+## Reiniciar
+
+Na página do Mac, **Pendências › Reiniciar** (ou pelo robô do Telegram). O macOS não diz se há um reinício pendente, então aqui
+quem decide é quem pede.
+
+1. O agente mostra o aviso na tela, com a hora, e de novo faltando 5 minutos.
+2. Um minuto e meio antes, pede aos programas que fechem, como o *Encerrar* do menu. Quem tem algo por salvar pergunta à pessoa.
+3. Tudo fechado, reinicia. **Se algum programa continuar aberto, o reinício é cancelado**, a pessoa é avisada, e o resultado
+   diz qual foi. Trabalho de ninguém se perde por um reinício do patchd.
+
+*Reiniciar mesmo com algo por salvar* pula os passos 2 e 3: é para quando não há outro jeito, e fica na auditoria.
+
+**Com o FileVault ligado**, o Mac pede a senha antes de o macOS subir. Até alguém digitá-la, ele fica fora da rede: nem o patchd
+nem ninguém o alcança de longe. Por isso, sem ninguém na frente do Mac, o agente recusa e diz por quê.
+
+Para cancelar no próprio Mac: `sudo pkill -x shutdown`.
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.
-- **Não reinicia um Mac em uso**, nem fecha o que está aberto.
+- **Não reinicia um Mac em uso para atualizar.** O reinício que a TI pede é outra coisa: avisa antes e desiste se houver algo por
+  salvar.
 - **Não troca a versão principal** do macOS.
 
 ## Conferido num Mac de verdade

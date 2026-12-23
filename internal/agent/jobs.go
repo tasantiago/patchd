@@ -148,6 +148,8 @@ type acceptedReboot struct {
 	id    int64
 	delay time.Duration
 	quiet bool // não reinicia no meio de uma reunião
+	asked bool // a TI pediu, com ou sem reinício pendente (docs/macos.md)
+	force bool
 }
 
 type acceptedUpdate struct {
@@ -199,7 +201,7 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 				continue
 			}
 			a.Logger.Info("job aceito: reiniciar com aviso", "job_id", j.ID, "delay", delay.String())
-			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay, quiet: p.Quiet})
+			acc.reboots = append(acc.reboots, acceptedReboot{id: j.ID, delay: delay, quiet: p.Quiet, asked: p.Asked, force: p.Force})
 		case jobs.TypeThirdParty:
 			p, _ := jobs.ParseThirdPartyParams(j.Params) // o Verify já conferiu
 			if a.ThirdParty == nil {
@@ -780,8 +782,21 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 			a.Logger.Warn("job recusado", "job_id", r.id, "reason", why)
 			a.queueJobResult(state, r.id, protocol.JobResultRejected, why)
 		}
-		if a.Restart == nil || a.RebootStatus == nil {
-			reject("este sistema não reinicia pelo patchd (Linux e Windows, por enquanto)")
+		restart := a.Restart
+		if r.asked && a.RestartAsked != nil {
+			restart = func(ctx context.Context, id int64, delay time.Duration) error {
+				return a.RestartAsked(ctx, id, delay, r.force)
+			}
+		}
+		switch {
+		case r.asked && a.RestartAsked == nil:
+			reject("este sistema só reinicia pelo patchd quando há um reinício pendente")
+			continue
+		case restart == nil && a.RestartAsked != nil:
+			reject("neste sistema não dá para saber se há reinício pendente: peça o reinício na página da máquina")
+			continue
+		case restart == nil || a.RebootStatus == nil:
+			reject("este sistema não reinicia pelo patchd (só macOS, Linux e Windows)")
 			continue
 		}
 		// Já há um reinício agendado (Aula 17.6: o usuário escolhe a hora, e a TI pode pedir
@@ -803,13 +818,15 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 		case err != nil:
 			reject("não foi possível verificar o reinício pendente: " + err.Error())
 			continue
+		case r.asked: // não depende do sinal
 		case st.Pending == nil:
 			reject("não dá para saber se há reinício pendente nesta máquina (" + strings.TrimSpace(st.Note) + ")")
 			continue
 		case !*st.Pending:
 			reject(jobs.RebootNothingPending)
 			continue
-		case st.LastBoot == nil:
+		}
+		if st.LastBoot == nil {
 			reject("sem a hora do último boot, o agente não conseguiria conferir o reinício")
 			continue
 		}
@@ -823,7 +840,10 @@ func (a *Agent) scheduleReboots(ctx context.Context, state *State, reboots []acc
 			a.queueJobResult(state, replaced.JobID, protocol.JobResultRejected, jobs.RebootAlreadyScheduled)
 			state.PendingReboot = nil
 		}
-		if err := a.Restart(ctx, r.id, r.delay); err != nil {
+		if err := restart(ctx, r.id, r.delay); errors.Is(err, jobs.ErrRefused) {
+			reject(strings.TrimPrefix(err.Error(), jobs.ErrRefused.Error()+": "))
+			continue
+		} else if err != nil {
 			a.Logger.Error("reinício não agendado", "job_id", r.id, "error", err)
 			a.queueJobResult(state, r.id, protocol.JobResultFailed, "não foi possível agendar o reinício: "+err.Error())
 			continue
@@ -847,6 +867,13 @@ func (a *Agent) resolveReboot(ctx context.Context, state *State) int64 {
 		a.queueJobResult(state, pr.JobID, protocol.JobResultPostponed, jobs.ErrBusy.Error()+" na hora do reinício, que foi cancelado; vai de novo quando terminar")
 		state.PendingReboot = nil
 		return 0
+	}
+	if a.RestartHeld != nil {
+		if why := a.RestartHeld(); why != "" {
+			a.queueJobResult(state, pr.JobID, protocol.JobResultPostponed, why)
+			state.PendingReboot = nil
+			return 0
+		}
 	}
 	st, err := a.RebootStatus(ctx)
 	if err == nil && st.LastBoot != nil && st.LastBoot.After(pr.BootBefore.Add(time.Minute)) {

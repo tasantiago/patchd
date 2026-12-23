@@ -11,6 +11,10 @@ import (
 // macos_update pede, e conta o andamento no estado (MachineState.Mac). Os anteriores recusam o job.
 const CapabilityMacUpdate = "macos-atualizar-v1"
 
+// CapabilityMacRestart (docs/macos.md): o agente do macOS reinicia quando a TI pede, mesmo sem reinício pendente (o macOS
+// não diz se há um). Os anteriores recusam o job.
+const CapabilityMacRestart = "macos-reiniciar-v1"
+
 // MacState é o que só existe num Mac, no estado de cada check-in.
 type MacState struct {
 	// AppleSilicon: nele, a atualização do sistema precisa da autorização de um dono do volume. null: não

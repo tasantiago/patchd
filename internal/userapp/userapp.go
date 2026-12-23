@@ -757,6 +757,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		{ID: tabStore, Label: "Loja"},
 		{ID: tabRequests, Label: "Meus pedidos"},
 	}
+	if d.Reboot != nil && a.onMac() && !d.Reboot.Known && d.Reboot.JobID == 0 {
+		d.Reboot = nil // o macOS não diz se há um pendente: a aba só diria que não sabe
+	}
 	if d.Reboot != nil { // agentes até a v0.17.2 não trazem o reinício
 		d.Computer = append(d.Computer, tab{ID: tabReboot, Label: "Reinício", Alert: d.Reboot.Options != nil})
 	} else if d.Tab == tabReboot && d.Error == "" {

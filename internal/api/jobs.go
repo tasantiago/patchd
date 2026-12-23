@@ -360,6 +360,9 @@ func (a *api) judgeReboot(r *http.Request, job store.JobRow, when string) (strin
 	case rb.Pending != nil && *rb.Pending:
 		return jobs.StateFailed, fmt.Sprintf("reiniciou às %s UTC, mas a busca de %s UTC ainda mostra reinício pendente", rb.LastBoot.UTC().Format("15:04"), when)
 	}
+	if rb.Pending == nil { // o macOS não diz se há um pendente
+		return jobs.StateDone, fmt.Sprintf("reiniciou às %s UTC", rb.LastBoot.UTC().Format("2006-01-02 15:04"))
+	}
 	return jobs.StateDone, fmt.Sprintf("reiniciou às %s UTC; a busca de %s UTC não mostra reinício pendente", rb.LastBoot.UTC().Format("2006-01-02 15:04"), when)
 }
 

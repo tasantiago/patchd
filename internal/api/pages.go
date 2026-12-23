@@ -323,6 +323,7 @@ type machineView struct {
 	ThirdPartyCurrent                    int
 	TPUpdate                             *tpUpdateCard // o plano de terceiros e o botão Atualizar (Aula 14.6)
 	CanReboot                            bool          // admin, chave, Linux com reinício pendente (Aula 8.6)
+	MacRestart, FileVault                bool          // o reinício que a TI pede num Mac, e se o disco dele pede a senha antes (docs/macos.md)
 	Delays                               []int
 	RebootAt                             string           // sugestão do horário marcado (a próxima 02:00), como o datetime-local
 	RebootValid                          []durationOption // por quanto tempo o reinício marcado vale
@@ -468,9 +469,15 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 	if v.Admin && v.JobsOn {
 		v.CanUpdate = slices.ContainsFunc(v.Items, func(it pendingRow) bool { return it.CanPick })
 		v.NeedApproval = !v.CanUpdate && slices.ContainsFunc(v.Items, func(it pendingRow) bool { return len(it.Packages) > 0 })
-		if v.CanReboot, err = a.canReboot(r.Context(), id); err != nil {
+		if v.CanReboot, v.MacRestart, err = a.canRestart(r.Context(), id); err != nil {
 			a.internalError(w, r, "conferir reinício pendente", err)
 			return
+		}
+		if v.MacRestart {
+			if v.FileVault, err = a.fileVaultOn(r.Context(), id); err != nil {
+				a.internalError(w, r, "ler a cifra do disco", err)
+				return
+			}
 		}
 		v.Delays = rebootDelays
 		loc := a.panelLocation()
@@ -1964,10 +1971,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{else}}<p class="muted">O plano usa o último inventário e os instaladores guardados no servidor (o mesmo do <code>package plan</code>). Atualizar cria um job assinado: o agente baixa o instalador do servidor, confere o SHA-256 e a assinatura, instala em silêncio e manda o inventário; o job só conclui se o inventário mostrar a versão nova. Só versão aprovada na página do programa, uma instalação por vez.</p>{{end}}
 </div>{{end}}
 {{if .CanReboot}}<section><h2>Reiniciar</h2>
-<p class="muted">A última busca mostra reinício pendente. O agente confere de novo, avisa quem estiver na máquina (Windows: aviso na tela com o prazo; Linux: mensagem nos terminais e bloqueio de login nos 5 minutos finais) e reinicia; o resultado vem da busca depois do boot. Um administrador na máquina pode cancelar (<code>shutdown /a</code> no Windows, <code>shutdown -c</code> no Linux).</p>
+{{if .MacRestart}}<p class="muted">O agente avisa quem estiver usando o Mac e, um minuto e meio antes, pede aos programas que fechem. Se algum pedir para salvar e continuar aberto, o reinício é cancelado, e o resultado diz qual foi.{{if .FileVault}} <b>O FileVault está ligado:</b> depois de reiniciar, este Mac só volta à rede quando alguém digitar a senha na tela. Sem ninguém na frente dele, o agente recusa.{{end}}</p>
+{{else}}<p class="muted">A última busca mostra reinício pendente. O agente confere de novo, avisa quem estiver na máquina (Windows: aviso na tela com o prazo; Linux: mensagem nos terminais e bloqueio de login nos 5 minutos finais) e reinicia; o resultado vem da busca depois do boot. Um administrador na máquina pode cancelar (<code>shutdown /a</code> no Windows, <code>shutdown -c</code> no Linux).</p>{{end}}
 {{if .Host.UsersKnown}}<p>{{if .Host.Users}}Conectados agora <span class="muted">(coletado {{.Host.Age}})</span>: {{range $i, $u := .Host.Users}}{{if $i}}; {{end}}{{if $u.Name}}{{$u.Name}}{{else}}<code>{{$u.Account}}</code>{{end}} <span class="muted">({{$u.Session}}{{if not $u.Active}}, desconectada{{end}})</span>{{end}}{{else}}Ninguém conectado <span class="muted">(coletado {{.Host.Age}})</span>.{{end}}</p>{{end}}
 <form class="lote" method="post" action="/painel/maquinas/{{.D.MachineID}}/reiniciar">
 {{if .Host.Active}}<label><input type="checkbox" name="ciente" value="1"> sei que há gente conectada ({{.Host.Active}} {{if eq .Host.Active 1}}sessão ativa{{else}}sessões ativas{{end}}) e quero reiniciar agora</label>{{end}}
+{{if .MacRestart}}<label><input type="checkbox" name="forcar" value="1"> reiniciar mesmo com algo por salvar{{if .FileVault}}, e mesmo sem ninguém para digitar a senha{{end}}</label>{{end}}
 <label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}" {{if eq . 15}}selected{{end}}>{{.}} min</option>{{end}}</select></label>
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
 {{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}

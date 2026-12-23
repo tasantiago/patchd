@@ -3,6 +3,7 @@ package jobs
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -46,6 +47,12 @@ type RebootParams struct {
 	// Quiet (docs/nao-atrapalhar.md): espera a reunião ou a apresentação acabar. Só vai a agentes
 	// que anunciam protocol.CapabilityQuiet: os anteriores recusam o campo.
 	Quiet bool `json:"quiet,omitempty"`
+	// Asked (docs/macos.md): a TI pediu, e vai mesmo sem reinício pendente: o macOS não diz se há um. Só vai a agentes que
+	// anunciam protocol.CapabilityMacRestart.
+	Asked bool `json:"asked,omitempty"`
+	// Force, com Asked: reinicia mesmo com algo por salvar, e mesmo que o Mac fique fora da rede até alguém digitar a senha
+	// do FileVault.
+	Force bool `json:"force,omitempty"`
 }
 
 // Delay devolve o aviso como duração.
@@ -78,7 +85,19 @@ func ParseRebootParams(raw json.RawMessage) (RebootParams, error) {
 	if d := p.Delay(); d < MinRebootDelay || d > MaxRebootDelay {
 		return p, fmt.Errorf("aviso do reinício fora de %v a %v", MinRebootDelay, MaxRebootDelay)
 	}
+	if p.Force && !p.Asked {
+		return p, errors.New("reinício forçado sem ter sido pedido")
+	}
 	return p, nil
+}
+
+// RebootAskedParamsJSON monta os parâmetros do reinício que a TI pediu, sem depender do sinal de pendente.
+func RebootAskedParamsJSON(delay time.Duration, force bool) (json.RawMessage, error) {
+	raw, _ := json.Marshal(RebootParams{DelayMinutes: int(delay / time.Minute), Asked: true, Force: force})
+	if _, err := ParseRebootParams(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 // RebootAtParamsJSON monta os parâmetros do reinício na hora escolhida (Aula 17.6).
