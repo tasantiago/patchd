@@ -698,7 +698,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	} else if home {
 		d.Tab = tabUpdates // sem falar com o patchd, a página de sempre mostra o erro
 	}
-	a.minePage(ctx, &d, resp)
+	a.minePage(ctx, &d, resp, r.URL.Query())
 	a.spacePage(&d, resp, r.URL.Query())
 	a.printersPage(ctx, &d, resp, r.URL.Query())
 	a.guidesPage(ctx, &d, resp, r.URL.Query())
@@ -1350,7 +1350,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + solveCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + solveCSS + changesCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })

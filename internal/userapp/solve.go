@@ -138,6 +138,7 @@ type solvePage struct {
 	HelpHref     string
 	When         string
 	Confirm      *solveConfirm
+	ChangesHref  string // "ontem funcionava": o que mudou explica
 }
 
 // lastCatalog devolve a loja lida há pouco, na aba que acabou de lê-la para conferir.
@@ -349,6 +350,9 @@ func (a *App) solveResult(ctx context.Context, p *solvePage, d *pageData, resp l
 		p.Rest = append(p.Rest, v)
 	}
 	x, _ := solve.ByID(r.Symptom)
+	if slices.Contains([]string{solve.Program, solve.Slow, solve.Printer}, r.Symptom) {
+		p.ChangesHref = a.changesHref(resp)
+	}
 	if resp.Catalog.Guides > 0 {
 		guides, _, _ := a.readGuides(ctx)
 		for _, g := range helpdesk.MatchGuides(x.Category, x.Label, guides, maxMaybe) {
@@ -800,6 +804,7 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 {{if .Try}}<h2>Tente, nesta ordem</h2><ol class="tente">{{range .Try}}<li>{{.}}</li>{{end}}</ol>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu sobre isso: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
 {{if .Rest}}<h2>O que foi conferido</h2><ul class="lista conferido">{{range .Rest}}<li><div><strong><span class="marca-{{.Class}}" aria-hidden="true">{{.Mark}}</span> {{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>{{template "resolver-botao" .}}</li>{{end}}</ul>{{end}}
+{{if .ChangesHref}}<p class="nota">Começou há pouco? Veja <a href="{{.ChangesHref}}">o que mudou neste computador</a>.</p>{{end}}
 <form method="post" action="resolver" class="de-novo"><input type="hidden" name="problema" value="{{.Ask.Symptom}}"><input type="hidden" name="sistema" value="{{.Ask.System}}"><input type="hidden" name="endereco" value="{{.Ask.Typed}}"><button class="sec" type="submit">Conferir de novo</button> <span class="nota">Conferido às {{.When}}</span></form></section>
 {{template "resolver-chamado" .}}
 {{else if .AskSite}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>

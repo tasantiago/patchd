@@ -312,6 +312,31 @@ func TestWindowsUpdate(t *testing.T) {
 	}
 }
 
+// A pasta presa por outro programa: o que importa sai de dentro dela; nem isso, nada muda.
+func TestWindowsUpdateComAPastaPresa(t *testing.T) {
+	dir := t.TempDir()
+	pasta, guardada := filepath.Join(dir, "SoftwareDistribution"), filepath.Join(dir, "SoftwareDistribution.patchd")
+	arquivo(t, pasta, "DataStore", "banco.edb")
+	arquivo(t, pasta, "Download", "a.cab")
+	arquivo(t, pasta, "ReportingEvents.log")
+	arquivo(t, guardada, "impede") // a pasta inteira não troca de nome por cima de outra com algo dentro
+	if err := setAside(pasta, guardada); err != nil {
+		t.Fatal(err)
+	}
+	if existe(filepath.Join(pasta, "DataStore")) || existe(filepath.Join(pasta, "Download")) || !existe(filepath.Join(guardada, "DataStore", "banco.edb")) || !existe(filepath.Join(guardada, "Download", "a.cab")) || !existe(filepath.Join(pasta, "ReportingEvents.log")) {
+		t.Error("o banco e os baixados vão para o lado; o resto fica")
+	}
+	// Pela metade: volta tudo.
+	arquivo(t, pasta, "Download", "novo.cab")
+	if err := setAside(pasta, guardada); err == nil {
+		t.Error("o Download já está guardado: não dá para guardar outro")
+	}
+	putBack(pasta, guardada)
+	if !existe(filepath.Join(pasta, "DataStore", "banco.edb")) || !existe(filepath.Join(pasta, "Download", "novo.cab")) {
+		t.Error("o que saiu voltou, e o novo ficou")
+	}
+}
+
 func TestWindowsServicosERelogio(t *testing.T) {
 	s := &falsos{rodando: map[string]bool{"Dhcp": true, "Dnscache": false, "WlanSvc": false, "W32Time": false}, manual: map[string]bool{"WlanSvc": true, "W32Time": true}}
 	w := winSys(t, s)

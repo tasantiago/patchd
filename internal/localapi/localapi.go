@@ -50,6 +50,7 @@ const (
 	OpPrinters              = "printers"    // as impressoras que a TI cadastrou
 	OpGuides                = "guides"      // os guias "Como fazer" que a TI escreveu
 	OpGuideVote             = "guide_vote"  // o guia ajudou (Action "sim") ou não ("nao")
+	OpChanges               = "changes"     // o que mudou neste computador
 	OpNotices               = "notices"     // os avisos da TI que valem agora
 	OpMyComputer            = "my_computer" // o que está para atrapalhar quem usa este computador
 	OpNetwork               = "network"     // a rede e o servidor, vistos pelo agente agora
@@ -117,6 +118,8 @@ type Response struct {
 	Printers []protocol.SelfServicePrinter `json:"printers,omitempty"`
 	// Guides: no "guides".
 	Guides []protocol.SelfServiceGuide `json:"guides,omitempty"`
+	// Changes: no "changes".
+	Changes *protocol.SelfServiceChanges `json:"changes,omitempty"`
 	// MyComputer: no "my_computer". Só o que é de quem chamou, e do computador.
 	MyComputer *protocol.MyComputer `json:"my_computer,omitempty"`
 	// Network: no "network".
@@ -564,6 +567,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		return s.printers(ctx, id, u)
 	case OpGuides, OpGuideVote:
 		return s.guides(ctx, id, u, req)
+	case OpChanges:
+		return s.changes(ctx, id, u)
 	case OpMyComputer:
 		if wait, ok := s.allow("q:"+id.Account, QueryLimit, QueryWindow); !ok {
 			return limited(wait)

@@ -156,6 +156,8 @@ type SelfServiceCatalog struct {
 	// Systems: os sistemas da instituição que a TI mostra, os fora do ar na frente (systems.go). Servidores
 	// anteriores não mandam.
 	Systems []SelfServiceSystem `json:"systems,omitempty"`
+	// Changes: o servidor conta o que mudou neste computador (changes.go). Servidores anteriores não mandam.
+	Changes bool `json:"changes,omitempty"`
 }
 
 // SelfServicePrevious é o computador anterior da pessoa. Apps: os programas que ele tinha, este não

@@ -22,6 +22,28 @@ O disco cheio leva a [Liberar espaço](liberar-espaco.md). Quando algo já não 
 O que está em ordem aparece embaixo, numa linha cada. O botão ao lado leva a **Pedir ajuda** ou a
 **Reinício**, quando a pessoa tem essas abas. No terminal: `patchd-agent selfservice computer`.
 
+## O que mudou neste computador
+
+*"Ontem funcionava." "Sumiu um programa." "Quem reiniciou o meu computador?"* No fim da aba, **O que mudou neste computador**
+responde sem ligação: os últimos 30 dias, por dia, com quem pediu.
+
+| Aparece | Exemplo |
+|---|---|
+| Programa que entrou, mudou de versão ou saiu | *Google Chrome (131 → 132) atualizado*, pela equipe de TI |
+| Atualizações e versão do sistema | *Atualizações do Windows instaladas* |
+| O que a TI, ou alguém pela Central, mandou fazer | *Computador reiniciado*, *Correção feita: Destravar a impressão* |
+| Acesso à tela | Só o que teve a permissão dada no próprio computador |
+
+*Pela equipe de TI*, *a seu pedido* ou *a pedido de outra pessoa* (sem o nome dela). Sem nada escrito: o programa se atualizou
+sozinho, ou não foi pelo patchd. Quem abre **Resolver um problema** por causa de um programa, da lentidão ou da impressora
+ganha o link para cá.
+
+**O que não aparece**, de propósito: comandos do terminal, perguntas ao parque, isolamento da rede, alertas de segurança,
+diagnósticos e as anotações da equipe. São assunto da TI, e às vezes de uma apuração em andamento. O que a TI escreveu no
+resultado de uma tarefa também não vai.
+
+Quem monta a lista é o servidor, com o que já guarda na [linha do tempo](linha-do-tempo.md); nada novo é lido do computador.
+
 ## O ícone também avisa (opcional)
 
 Em Configuração › Parâmetros › Atendimento, **Meu computador, na Central** (`PATCHD_MEU_COMPUTADOR`):
@@ -36,7 +58,7 @@ Em Configuração › Parâmetros › Atendimento, **Meu computador, na Central*
 
 - O agente lê e responde só a quem perguntou, pela conta do token do sistema. A situação de outra pessoa
   com a sessão aberta no mesmo computador não aparece.
-- **Nada disto vai ao servidor.** Ele só diz se a aba existe. A TI vê a mesma situação quando faz o
+- **Nada do que a aba confere vai ao servidor.** Ele só diz se a aba existe, e conta o que mudou. A TI vê a mesma situação quando faz o
   [diagnóstico](diagnostico.md), e a página conta isso à pessoa.
 - O CPF do certificado é cortado antes de qualquer coisa. Nenhuma senha ou chave é lida.
 

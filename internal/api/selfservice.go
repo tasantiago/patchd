@@ -64,6 +64,7 @@ func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id stri
 		a.logger.Warn("sistemas da instituição: não deu para ler", "machine_id", id, "error", err)
 	}
 	cat.MyComputer = a.myComputerMode()
+	cat.Changes = cat.MyComputer != ""
 	cat.Dark = a.darkOn()
 	if cat.Printers, err = a.store.PrinterCount(r.Context()); err != nil {
 		a.logger.Warn("impressoras: não deu para ler", "machine_id", id, "error", err)

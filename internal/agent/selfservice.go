@@ -90,6 +90,11 @@ func (a *Agent) SelfServiceGuides(ctx context.Context, u protocol.SelfServiceUse
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceGuides, error) { return c.SelfServiceGuides(ctx, u) })
 }
 
+// SelfServiceChanges lê o que mudou neste computador.
+func (a *Agent) SelfServiceChanges(ctx context.Context, u protocol.SelfServiceUser) (protocol.SelfServiceChanges, error) {
+	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceChanges, error) { return c.SelfServiceChanges(ctx, u) })
+}
+
 // SelfServiceGuideVote diz se o guia ajudou.
 func (a *Agent) SelfServiceGuideVote(ctx context.Context, v protocol.SelfServiceGuideVote) (protocol.SelfServiceResponse, error) {
 	return onDemand(ctx, a, func(c *Client) (protocol.SelfServiceResponse, error) { return c.SelfServiceGuideVote(ctx, v) })

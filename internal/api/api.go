@@ -253,6 +253,8 @@ type Store interface {
 	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
+	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
+	PinnedNotes(ctx context.Context) ([]store.MachineNote, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
 	HelpGuideCount(ctx context.Context) (int, error)
 	SaveHelpGuide(ctx context.Context, g helpdesk.Guide) (int64, error)
@@ -596,6 +598,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST "+protocol.SelfServicePrintersPath, a.machineAuth(a.selfServicePrinters))
 	mux.Handle("POST "+protocol.SelfServiceGuidesPath, a.machineAuth(a.selfServiceGuides))
 	mux.Handle("POST "+protocol.SelfServiceGuideVotePath, a.machineAuth(a.selfServiceGuideVote))
+	mux.Handle("POST "+protocol.SelfServiceChangesPath, a.machineAuth(a.selfServiceChanges)) // docs/meu-computador.md
 	mux.Handle("POST "+protocol.SelfServiceHelpPhotoPath, a.machineAuth(a.selfServiceHelpPhoto))
 	mux.Handle("POST "+protocol.SelfServiceHelpFixPath, a.machineAuth(a.selfServiceHelpFix))
 	mux.Handle("POST "+protocol.SelfServiceHelpClosePath, a.machineAuth(a.selfServiceHelpClose))
@@ -633,6 +636,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/pessoas", a.supportAction(a.peoplePage))               // docs/quem-ligou.md
 	mux.Handle("GET /painel/pessoas/ver", a.supportAction(a.personPage))           // idem
 	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
+	mux.Handle("GET /painel/visita", a.supportAction(a.visitPage))                 // docs/visita.md
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage))    // os programas instalados, por sistema
 	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))      // um programa: versões e máquinas
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))

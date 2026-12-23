@@ -245,6 +245,43 @@ func (w windowsSystem) clock(ctx context.Context, f *Fixer) (string, error) {
 	}
 }
 
+// updateTries: um programa pode segurar a pasta por alguns segundos (o antivírus, o próprio Windows Update).
+const updateTries = 8
+
+// updateParts: o que importa dentro da pasta de trabalho: o banco das buscas e o que já foi baixado.
+var updateParts = []string{"DataStore", "Download"}
+
+// setAside leva a pasta para o lado. Presa por alguém, leva o que importa de dentro dela.
+func setAside(dir, old string) error {
+	err := os.Rename(dir, old)
+	if err == nil {
+		return nil
+	}
+	for _, p := range updateParts {
+		from := filepath.Join(dir, p)
+		if _, e := os.Lstat(from); errors.Is(e, os.ErrNotExist) {
+			continue
+		}
+		if e := os.MkdirAll(old, 0o700); e != nil {
+			return errors.Join(err, e)
+		}
+		if e := os.Rename(from, filepath.Join(old, p)); e != nil {
+			return errors.Join(err, e)
+		}
+	}
+	return nil
+}
+
+// putBack devolve o que setAside levou pela metade.
+func putBack(dir, old string) {
+	for _, p := range updateParts {
+		to := filepath.Join(dir, p)
+		if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
+			_ = os.Rename(filepath.Join(old, p), to)
+		}
+	}
+}
+
 // windowsUpdate: a pasta de trabalho do Windows Update vai para o lado (SoftwareDistribution.
 // patchd, que substitui a da vez anterior) e o serviço cria outra. Se algo não para, nada muda.
 func (w windowsSystem) windowsUpdate(ctx context.Context) (string, error) {
@@ -252,7 +289,8 @@ func (w windowsSystem) windowsUpdate(ctx context.Context) (string, error) {
 	fail := func(what string, err error) (string, error) {
 		return "", errors.Join(fmt.Errorf("%s: %w", what, err), w.restart(ctx, stopped))
 	}
-	for _, s := range []string{"wuauserv", "BITS"} {
+	names := []string{"wuauserv", "BITS"}
+	for _, s := range names {
 		exists, _, _, err := w.services.Status(s)
 		if err != nil {
 			return fail(s, err)
@@ -281,13 +319,19 @@ func (w windowsSystem) windowsUpdate(ctx context.Context) (string, error) {
 		return fail("tirar a pasta guardada da vez anterior", err)
 	}
 	var err error
-	for range 5 { // um arquivo ainda preso logo depois de parar o serviço
-		if err = os.Rename(dir, old); err == nil {
+	for range updateTries {
+		if err = setAside(dir, old); err == nil {
 			break
 		}
 		w.sleep(2 * time.Second)
+		for _, s := range names { // o Windows religa o serviço sozinho quando algo pergunta por atualizações
+			if _, running, _, e := w.services.Status(s); e == nil && running {
+				_, _ = w.services.Stop(ctx, s)
+			}
+		}
 	}
 	if err != nil {
+		putBack(dir, old)
 		return fail("trocar a pasta de trabalho", err)
 	}
 	if err := w.restart(ctx, stopped); err != nil {
