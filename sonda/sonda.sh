@@ -7,6 +7,10 @@ pacote)
   bash sonda/pacote.sh 2>&1;;
 programa)
   bash sonda/programa.sh 2>&1;;
+aberto1)
+  bash sonda/aberto.sh gimp inkscape nextcloud visualstudiocode foxitpdfreader onlyofficedesktop opera rustdesk handbrake obs canva spotify keepassxc 2>&1;;
+aberto2)
+  bash sonda/aberto.sh citrixworkspace microsoftwindowsapp tailscale githubdesktop postman dbeaverce iterm2 drawio anydesk keka cyberduck theunarchiver vlc whatsapp telegram signal bitwarden figma notion slack webex dropbox googledrive zoom adobereaderdc 1password8 2>&1;;
 idioma)
   bash sonda/idioma.sh 2>&1;;
 incluir)
