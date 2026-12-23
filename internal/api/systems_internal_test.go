@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -315,6 +316,179 @@ func TestSistemasNoCanal(t *testing.T) {
 		x.agora.Add(-7*24*time.Hour), x.agora)
 	if len(h) != 2 || h[0] != "<b>Processo</b>: 2 quedas, 2 h 30 min fora do ar" || h[1] != "<b>Banco</b>: 1 queda, 2 h 0 min fora do ar" {
 		t.Errorf("semana: %q", h)
+	}
+}
+
+// A manutenção programada, do aviso na véspera à hora em que ela passa do previsto: durante, ninguém é acordado; depois
+// da hora marcada, o canal avisa como em qualquer queda.
+func TestManutencaoDoSistema(t *testing.T) {
+	f := novoCanalFalso(t, alerts.KindSystems)
+	x := novosSistemas(t, f)
+	id, pje := x.poe("Processo", true, true)
+	x.poe("Correio", true, false)
+	canal := func() string {
+		t.Helper()
+		antes := len(f.enviadas())
+		if err := x.tgSystems(t.Context(), f.c, "@canal_da_ti"); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range f.enviadas()[antes:] {
+			out = append(out, fmt.Sprint(m["text"]))
+		}
+		return strings.Join(out, "|")
+	}
+	aviso := func(balao bool) (protocol.SelfServiceNotice, int) {
+		t.Helper()
+		l, err := x.systemNotices(t.Context(), balao)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(l) == 0 {
+			return protocol.SelfServiceNotice{}, 0
+		}
+		return l[0], len(l)
+	}
+	central := func() protocol.SelfServiceSystem {
+		t.Helper()
+		l, err := x.centralSystems(t.Context())
+		i := slices.IndexFunc(l, func(s protocol.SelfServiceSystem) bool { return s.Name == "Processo" })
+		if err != nil || i < 0 {
+			t.Fatal(l, err)
+		}
+		return l[i]
+	}
+	linha := func() systemRow {
+		t.Helper()
+		v, err := x.systemsData(t.Context(), pageBase{}, 0)
+		i := slices.IndexFunc(v.Rows, func(r systemRow) bool { return r.ID == id })
+		if err != nil || i < 0 {
+			t.Fatal(v.Rows, err)
+		}
+		return v.Rows[i]
+	}
+	as := func(dia, h, m int) time.Time { return time.Date(2026, 12, dia, h+3, m, 0, 0, time.UTC) } // a hora de São Paulo
+	x.agora = as(20, 10, 0)
+	x.passa(3 * time.Minute)
+	if err := x.st.SetSystemMaintenance(t.Context(), id, &store.Maintenance{From: as(23, 11, 0), Until: as(23, 12, 0), Note: "Volta com a versão nova."}, "ana", x.agora); err != nil {
+		t.Fatal(err)
+	}
+	// Três dias antes, só a lista conta; na véspera, vira aviso.
+	if c := central(); c.Maint == nil || c.Maint.Now || !c.Maint.From.Equal(as(23, 11, 0)) || c.Maint.Note != "Volta com a versão nova." || c.State != protocol.SystemUp || c.Hint != "" {
+		t.Errorf("a lista, dias antes: %+v", c)
+	}
+	if _, n := aviso(false); n != 0 {
+		t.Error("três dias antes não é hora de aviso")
+	}
+	if l := linha(); l.Maint != "Manutenção 23/12, das 11:00 às 12:00. Volta com a versão nova." || l.State != "no ar" {
+		t.Errorf("o painel: %+v", l)
+	}
+	x.agora = as(22, 11, 1)
+	antes, n := aviso(true)
+	if n != 1 || antes.Text != "Processo: manutenção programada amanhã, das 11:00 às 12:00. Salve o que estiver fazendo nele antes disso. Volta com a versão nova." || antes.Level != protocol.NoticeInfo ||
+		antes.ID <= protocol.MaintNoticeBase || antes.ID >= 1<<53 || !antes.At.Equal(as(22, 11, 0)) || !antes.Until.Equal(as(23, 12, 0)) {
+		t.Errorf("na véspera: %d %+v", n, antes)
+	}
+	x.agora = as(23, 10, 40)
+	x.passa(11 * time.Minute)
+	if a, _ := aviso(false); a.ID != antes.ID || !strings.Contains(a.Text, "programada hoje, das 11:00 às 12:00") {
+		t.Errorf("no dia, o mesmo aviso: %+v", a)
+	}
+	// Derrubado sete minutos antes da hora, como costuma ser.
+	x.ruins[pje] = "recusou a conexão"
+	x.passa(4 * time.Minute)
+	d, err := x.systemsDown(t.Context())
+	if err != nil || len(d) != 1 || d[0].Until != "12:00" || d.Surprise() != 0 || systemNames(d) != "Processo (em manutenção até 12:00)" {
+		t.Errorf("às 10:55 já é a manutenção: %+v %v", d, err)
+	}
+	if c := central(); c.State != protocol.SystemDown || c.Maint == nil || !c.Maint.Now || c.Hint != "Em manutenção programada até 12:00. Volta com a versão nova." {
+		t.Errorf("a Central: %+v", c)
+	}
+	x.agora = as(23, 11, 0)
+	x.passa(55 * time.Minute)
+	if a, n := aviso(true); n != 1 || a.ID != antes.ID || a.Text != "Processo está em manutenção programada até 12:00. Volta com a versão nova." || a.Level != protocol.NoticeInfo {
+		t.Errorf("durante: %d %+v", n, a)
+	}
+	if l := linha(); l.State != "em manutenção" || l.Class != "adiado" || l.Detail != "fora do ar desde 10:51" || l.Maint != "Manutenção hoje, das 11:00 às 12:00. Volta com a versão nova." || l.UptimeNote != "" {
+		t.Errorf("durante, no painel: %+v", l)
+	}
+	if s := canal(); s != "" {
+		t.Errorf("ninguém é acordado: %s", s)
+	}
+	// Passou da hora, e ele não voltou.
+	x.passa(8 * time.Minute)
+	if s := canal(); !strings.Contains(s, "🔴 <b>Processo está fora do ar</b> desde 12:00\na manutenção programada acabou, e ele não voltou: recusou a conexão") || strings.Contains(s, "|") {
+		t.Errorf("passou da hora: %s", s)
+	}
+	a, n := aviso(true)
+	if n != 1 || a.Text != "Processo ainda não voltou: a manutenção passou da hora prevista (12:00). A equipe de TI já sabe." || a.Level != protocol.NoticeWarn || a.ID == antes.ID {
+		t.Errorf("passou da hora, na Central: %d %+v", n, a)
+	}
+	if c := central(); c.State != protocol.SystemDown || c.Maint != nil || c.Hint != "A manutenção passou da hora prevista (12:00)." {
+		t.Errorf("passou da hora, na lista: %+v", c)
+	}
+	if d, _ := x.systemsDown(t.Context()); len(d) != 1 || d.Surprise() != 1 || d[0].Until != "" || d[0].Reason != "recusou a conexão (a manutenção ia até 12:00)" {
+		t.Errorf("passou da hora, na faixa: %+v", d)
+	}
+	if l := linha(); l.State != "fora do ar" || !strings.HasSuffix(l.Detail, "recusou a conexão. A manutenção ia até 12:00") || l.Maint != "" {
+		t.Errorf("passou da hora, no painel: %+v", l)
+	}
+	delete(x.ruins, pje)
+	x.passa(3 * time.Minute)
+	if s := canal(); !strings.Contains(s, "🟢 <b>Processo voltou</b> às ") || strings.Contains(s, "|") {
+		t.Errorf("voltou: %s", s)
+	}
+	// Só o que passou da hora conta como fora do ar.
+	if l := linha(); !strings.HasPrefix(l.UptimeNote, "1 queda, ") || strings.Contains(l.UptimeNote, " h ") {
+		t.Errorf("a conta dos 30 dias: %+v", l)
+	}
+	q, _ := x.st.SystemOutages(t.Context(), as(20, 0, 0), 10)
+	if h := systemWeek(q, as(17, 0, 0), x.agora); len(q) != 2 || len(h) != 1 || !strings.HasPrefix(string(h[0]), "<b>Processo</b>: 1 queda, ") || strings.Contains(string(h[0]), " h ") {
+		t.Errorf("a semana: %q %+v", h, q)
+	}
+	// A que atravessa a meia-noite, e a remarcada em cima da hora.
+	if s := x.maintSpan(store.Maintenance{From: as(23, 22, 0), Until: as(24, 6, 0)}); s != "de 23/12 22:00 a 24/12 06:00" {
+		t.Error(s)
+	}
+	if err := x.st.SetSystemMaintenance(t.Context(), id, &store.Maintenance{From: x.agora.Add(time.Hour), Until: x.agora.Add(2 * time.Hour)}, "ana", x.agora); err != nil {
+		t.Fatal(err)
+	}
+	if b, n := aviso(false); n != 1 || b.ID == antes.ID || !b.At.Equal(x.agora) {
+		t.Errorf("remarcada: %d %+v", n, b)
+	}
+}
+
+// Já estava fora quando a manutenção foi marcada: a Central diz a manutenção, e não as duas coisas; o canal, que
+// contou a queda, conta também a volta.
+func TestManutencaoMarcadaComOSistemaFora(t *testing.T) {
+	f := novoCanalFalso(t, alerts.KindSystems)
+	x := novosSistemas(t, f)
+	id, pje := x.poe("Processo", true, true)
+	x.poe("Correio", true, false)
+	x.passa(3 * time.Minute)
+	x.ruins[pje] = "recusou a conexão"
+	x.passa(3 * time.Minute)
+	if err := x.tgSystems(t.Context(), f.c, "@canal_da_ti"); err != nil || len(f.enviadas()) != 1 {
+		t.Fatal(err, f.enviadas())
+	}
+	if err := x.st.SetSystemMaintenance(t.Context(), id, &store.Maintenance{From: x.agora, Until: x.agora.Add(time.Hour)}, "ana", x.agora); err != nil {
+		t.Fatal(err)
+	}
+	x.passa(5 * time.Minute)
+	l, err := x.systemNotices(t.Context(), false)
+	if err != nil || len(l) != 1 || l[0].Text != "Processo está em manutenção programada até 11:06." {
+		t.Errorf("um aviso só: %+v %v", l, err)
+	}
+	delete(x.ruins, pje)
+	x.passa(3 * time.Minute)
+	if err := x.tgSystems(t.Context(), f.c, "@canal_da_ti"); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.enviadas(); len(m) != 2 || !strings.Contains(fmt.Sprint(m[1]["text"]), "Processo voltou") {
+		t.Errorf("a volta: %v", m)
+	}
+	if c, _ := x.centralSystems(t.Context()); c[0].State != protocol.SystemUp && c[1].State != protocol.SystemUp {
+		t.Errorf("%+v", c)
 	}
 }
 

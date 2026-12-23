@@ -438,5 +438,5 @@ Pedido: *"busque evoluir no que e implementar o que você achar de útil para su
 | U12 | Não acho um arquivo: os últimos abertos, a Lixeira, o que ficou sem salvar e a busca pelo nome; o anexo editado de dentro do e-mail ganha aviso; tudo no próprio computador (docs/resolver.md) | **feito** |
 | U13 | A rede cai toda hora: quantas vezes, a hora de cada queda e a velocidade do cabo; na Central, no diagnóstico, no chamado e na visita ao prédio (docs/diagnostico.md) | **feito** |
 | U14 | O projetor ou o segundo monitor não aparece: o que o computador vê e como usa, e os botões Repetir e Estender (docs/resolver.md) | **feito** |
-| U15 | Manutenção programada: a pessoa sabe antes, e o canal não alarma durante | a fazer |
+| U15 | Manutenção programada dos sistemas: quem usa sabe na véspera, lê até quando vai durante, e o canal só avisa se ela passar da hora (docs/sistemas.md) | **feito** |
 | U99 | `RELATORIO-2026-12-23-suporte.md` | a fazer |

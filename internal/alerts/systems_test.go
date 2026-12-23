@@ -58,3 +58,35 @@ func TestSistemasPorEmail(t *testing.T) {
 		t.Errorf("de novo: %q", m)
 	}
 }
+
+// A queda dentro da manutenção programada não vira e-mail; a que passa da hora, sim.
+func TestManutencaoSemEmail(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	agora := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	c := &caixa{}
+	w := &Watcher{Store: st, Mail: c, Kinds: []string{KindSystems}, Now: func() time.Time { return agora }}
+	if _, err := st.SaveSystem(ctx, store.System{Name: "Processo", Address: "processo.exemplo.local:443", UpdatedAt: agora, UpdatedBy: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSystemMaintenance(ctx, 1, &store.Maintenance{From: agora, Until: agora.Add(time.Hour)}, "ana", agora); err != nil {
+		t.Fatal(err)
+	}
+	passa := func(m uptime.Change, quer string) {
+		t.Helper()
+		if err := st.SaveSystemChecks(ctx, []store.SystemCheck{{ID: 1, Address: "processo.exemplo.local:443", State: uptime.State{Status: uptime.Down, Since: agora, CheckedAt: agora, Reason: "parado"}, Change: m}}); err != nil {
+			t.Fatal(err)
+		}
+		antes := len(c.msgs)
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(c.msgs[antes:], "|"); quer == "" && got != "" || !strings.Contains(got, quer) {
+			t.Errorf("era %q: %q", quer, got)
+		}
+	}
+	agora = agora.Add(5 * time.Minute)
+	passa(uptime.Fell, "")
+	agora = agora.Add(56 * time.Minute)
+	passa(uptime.None, "Processo · desde 23/12 11:00 UTC · a manutenção programada acabou, e ele não voltou: parado")
+}

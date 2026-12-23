@@ -27,6 +27,38 @@ type System struct {
 	UpdatedAt time.Time
 	UpdatedBy string
 	State     uptime.State
+	Maint     *Maintenance // a última marcada, mesmo que já tenha passado
+}
+
+// Maintenance é uma manutenção programada (migração 0135): a queda dentro dela é prevista.
+type Maintenance struct {
+	From, Until time.Time
+	Note        string // o que dizer a quem usa
+}
+
+// During diz se a manutenção acontece em at; Ahead, se ainda vai acontecer.
+func (m *Maintenance) During(at time.Time) bool {
+	return m != nil && !at.Before(m.From) && at.Before(m.Until)
+}
+
+func (m *Maintenance) Ahead(at time.Time) bool { return m != nil && at.Before(m.From) }
+
+// maintEarly: quem vai mexer costuma derrubar o sistema um pouco antes da hora.
+const maintEarly = 10 * time.Minute
+
+// covers diz se a queda que começou em at é a da manutenção.
+func (m *Maintenance) covers(at time.Time) bool {
+	return m != nil && !at.Before(m.From.Add(-maintEarly)) && at.Before(m.Until)
+}
+
+// Maintaining diz se o que se passa com o sistema em at é a manutenção: está na hora dela ou, se ele já caiu, quase.
+func (s System) Maintaining(at time.Time) bool {
+	return s.Maint.During(at) || s.State.Status == uptime.Down && s.Maint.covers(at)
+}
+
+// Overran diz se o sistema caiu na manutenção, a hora dela passou e ele não voltou.
+func (s System) Overran(at time.Time) bool {
+	return s.State.Status == uptime.Down && s.Maint.covers(s.State.Since) && !at.Before(s.Maint.Until)
 }
 
 // SystemCheck é o resultado de uma conferência, para gravar. Address: o endereço conferido; se o cadastro
@@ -46,7 +78,11 @@ type SystemOutage struct {
 	Start        time.Time
 	End          *time.Time
 	Reason       string
+	Planned      bool // dentro de uma manutenção programada
 }
+
+// overrun começa o motivo da queda que sobrou de uma manutenção.
+const overrun = "a manutenção programada acabou, e ele não voltou: "
 
 // MaxSystems: quantos cabem no cadastro.
 const MaxSystems = 60
@@ -60,16 +96,21 @@ var (
 // Systems: todos, por nome.
 func (p *Postgres) Systems(ctx context.Context) ([]System, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, name, address, hint, shown, balloon, created_at, updated_at, updated_by, status, since, checked_at, took_ms, slow, reason, note, cert_until
+		SELECT id, name, address, hint, shown, balloon, created_at, updated_at, updated_by, status, since, checked_at, took_ms, slow, reason, note, cert_until,
+			maint_from, maint_until, maint_note
 		FROM systems ORDER BY lower(name), id LIMIT $1`, MaxSystems)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (s System, err error) {
-		var since, checked, cert *time.Time
+		var since, checked, cert, from, until *time.Time
 		var took int64
+		var note string
 		err = r.Scan(&s.ID, &s.Name, &s.Address, &s.Hint, &s.Shown, &s.Balloon, &s.CreatedAt, &s.UpdatedAt, &s.UpdatedBy,
-			&s.State.Status, &since, &checked, &took, &s.State.Slow, &s.State.Reason, &s.State.Note, &cert)
+			&s.State.Status, &since, &checked, &took, &s.State.Slow, &s.State.Reason, &s.State.Note, &cert, &from, &until, &note)
+		if from != nil && until != nil {
+			s.Maint = &Maintenance{From: from.UTC(), Until: until.UTC(), Note: note}
+		}
 		s.CreatedAt, s.UpdatedAt = s.CreatedAt.UTC(), s.UpdatedAt.UTC()
 		s.State.Took = time.Duration(took) * time.Millisecond
 		for _, x := range []struct {
@@ -134,6 +175,34 @@ func (p *Postgres) SaveSystem(ctx context.Context, s System) (id int64, err erro
 	return id, tx.Commit(ctx)
 }
 
+// SetSystemMaintenance marca a manutenção programada; nil cancela. Se agora já não é hora dela, a queda em aberto
+// deixa de ser prevista.
+func (p *Postgres) SetSystemMaintenance(ctx context.Context, id int64, m *Maintenance, by string, at time.Time) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var from, until *time.Time
+	note := ""
+	if m != nil {
+		from, until, note = &m.From, &m.Until, texto.Clean(m.Note)
+	}
+	t, err := tx.Exec(ctx, `UPDATE systems SET maint_from = $2, maint_until = $3, maint_note = $4, updated_at = $5, updated_by = $6 WHERE id = $1`, id, from, until, note, at, texto.Clean(by))
+	if err != nil {
+		return err
+	}
+	if t.RowsAffected() == 0 {
+		return ErrNoSystem
+	}
+	if !m.covers(at) {
+		if _, err := tx.Exec(ctx, `UPDATE system_outages SET planned = false WHERE system_id = $1 AND ended_at IS NULL`, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // DeleteSystem tira do cadastro, com o histórico dele.
 func (p *Postgres) DeleteSystem(ctx context.Context, id int64) (bool, error) {
 	t, err := p.pool.Exec(ctx, `DELETE FROM systems WHERE id = $1`, id)
@@ -161,12 +230,30 @@ func (p *Postgres) SaveSystemChecks(ctx context.Context, list []SystemCheck) err
 		}
 		switch c.Change {
 		case uptime.Fell:
-			_, err = tx.Exec(ctx, `INSERT INTO system_outages (system_id, started_at, reason) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, c.ID, c.State.Since, c.State.Reason)
+			_, err = tx.Exec(ctx, `
+				INSERT INTO system_outages (system_id, started_at, reason, planned)
+				SELECT id, $2, $3, coalesce($2 >= maint_from - $4::interval AND $2 < maint_until, false) FROM systems WHERE id = $1 ON CONFLICT DO NOTHING`, c.ID, c.State.Since, c.State.Reason, maintEarly)
 		case uptime.Back:
 			_, err = tx.Exec(ctx, `UPDATE system_outages SET ended_at = greatest($2, started_at) WHERE system_id = $1 AND ended_at IS NULL`, c.ID, c.State.Since)
 		}
 		if err != nil {
 			return err
+		}
+		if c.State.Status == uptime.Down { // a janela acabou, e ele não voltou: daqui em diante é uma queda
+			var until time.Time
+			var reason string
+			err := tx.QueryRow(ctx, `
+				UPDATE system_outages o SET ended_at = s.maint_until FROM systems s
+				WHERE s.id = $1 AND o.system_id = s.id AND o.ended_at IS NULL AND o.planned AND s.maint_until <= $2 RETURNING s.maint_until, o.reason`, c.ID, c.State.CheckedAt).Scan(&until, &reason)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `INSERT INTO system_outages (system_id, started_at, reason) VALUES ($1, $2, $3)`, c.ID, until, overrun+reason)
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)
@@ -175,13 +262,13 @@ func (p *Postgres) SaveSystemChecks(ctx context.Context, list []SystemCheck) err
 // SystemOutages: as quedas em aberto e as que terminaram depois de since, da mais nova para a mais antiga.
 func (p *Postgres) SystemOutages(ctx context.Context, since time.Time, limit int) ([]SystemOutage, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT o.id, o.system_id, s.name, s.shown, o.started_at, o.ended_at, o.reason FROM system_outages o JOIN systems s ON s.id = o.system_id
+		SELECT o.id, o.system_id, s.name, s.shown, o.started_at, o.ended_at, o.reason, o.planned FROM system_outages o JOIN systems s ON s.id = o.system_id
 		WHERE o.ended_at IS NULL OR o.ended_at > $1 ORDER BY o.started_at DESC, o.id DESC LIMIT $2`, since, limitOr(limit, 200))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o SystemOutage, err error) {
-		err = r.Scan(&o.ID, &o.SystemID, &o.Name, &o.Shown, &o.Start, &o.End, &o.Reason)
+		err = r.Scan(&o.ID, &o.SystemID, &o.Name, &o.Shown, &o.Start, &o.End, &o.Reason, &o.Planned)
 		o.Start, o.End = o.Start.UTC(), utc(o.End)
 		return o, err
 	})
@@ -216,7 +303,7 @@ func (m *Memory) SaveSystem(_ context.Context, s System) (int64, error) {
 			return 0, ErrSystemsFull
 		}
 		m.systems.seq++
-		s.ID, s.CreatedAt, s.State = m.systems.seq, s.UpdatedAt, uptime.State{}
+		s.ID, s.CreatedAt, s.State, s.Maint = m.systems.seq, s.UpdatedAt, uptime.State{}, nil
 		m.systems.list = append(m.systems.list, s)
 		return s.ID, nil
 	}
@@ -225,7 +312,7 @@ func (m *Memory) SaveSystem(_ context.Context, s System) (int64, error) {
 		return 0, ErrNoSystem
 	}
 	old := m.systems.list[i]
-	s.CreatedAt, s.State = old.CreatedAt, old.State
+	s.CreatedAt, s.State, s.Maint = old.CreatedAt, old.State, old.Maint
 	if old.Address != s.Address {
 		s.State = uptime.State{}
 		m.closeOutage(s.ID, s.UpdatedAt)
@@ -244,6 +331,29 @@ func (m *Memory) closeOutage(system int64, at time.Time) {
 			o.End = &at
 		}
 	}
+}
+
+func (m *Memory) SetSystemMaintenance(_ context.Context, id int64, x *Maintenance, by string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.systems.list, func(o System) bool { return o.ID == id })
+	if i < 0 {
+		return ErrNoSystem
+	}
+	s := &m.systems.list[i]
+	s.UpdatedAt, s.UpdatedBy, s.Maint = at.UTC(), texto.Clean(by), nil
+	if x != nil {
+		s.Maint = &Maintenance{From: x.From.UTC(), Until: x.Until.UTC(), Note: texto.Clean(x.Note)}
+	}
+	if x.covers(at) {
+		return nil
+	}
+	for j := range m.systems.outages {
+		if o := &m.systems.outages[j]; o.SystemID == id && o.End == nil {
+			o.Planned = false
+		}
+	}
+	return nil
 }
 
 func (m *Memory) DeleteSystem(_ context.Context, id int64) (bool, error) {
@@ -269,10 +379,16 @@ func (m *Memory) SaveSystemChecks(_ context.Context, list []SystemCheck) error {
 		switch c.Change {
 		case uptime.Fell:
 			if !slices.ContainsFunc(m.systems.outages, func(o SystemOutage) bool { return o.SystemID == c.ID && o.End == nil }) {
-				m.systems.outages = append(m.systems.outages, SystemOutage{ID: int64(len(m.systems.outages) + 1), SystemID: c.ID, Start: c.State.Since.UTC(), Reason: c.State.Reason})
+				m.systems.outages = append(m.systems.outages, SystemOutage{ID: int64(len(m.systems.outages) + 1), SystemID: c.ID, Start: c.State.Since.UTC(), Reason: c.State.Reason, Planned: s.Maint.covers(c.State.Since)})
 			}
 		case uptime.Back:
 			m.closeOutage(c.ID, c.State.Since)
+		}
+		if j := slices.IndexFunc(m.systems.outages, func(o SystemOutage) bool { return o.SystemID == c.ID && o.End == nil && o.Planned }); j >= 0 &&
+			c.State.Status == uptime.Down && s.Maint != nil && !c.State.CheckedAt.Before(s.Maint.Until) {
+			until, reason := s.Maint.Until, m.systems.outages[j].Reason
+			m.systems.outages[j].End = &until
+			m.systems.outages = append(m.systems.outages, SystemOutage{ID: int64(len(m.systems.outages) + 1), SystemID: c.ID, Start: until, Reason: overrun + reason})
 		}
 	}
 	return nil

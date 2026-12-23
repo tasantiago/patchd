@@ -627,7 +627,8 @@ func (a *App) gatherVPN(ctx context.Context, e *solve.Evidence, systems []protoc
 		if !vpnWord.MatchString(s.Name) {
 			continue
 		}
-		e.Site = &solve.SiteProbe{Name: s.Name, State: s.State, Since: s.Since, Hint: clip(s.Hint, protocol.MaxSystemHint)}
+		e.Site = &solve.SiteProbe{Name: s.Name, State: s.State}
+		e.Site.Since, e.Site.Until, e.Site.Hint = systemNews(s)
 		if at, err := uptime.Parse(s.Site); err == nil && len(seen) == 0 && a.Solve.Check != nil {
 			r, _ := a.Solve.Check(ctx, at)
 			e.VPNs = append(e.VPNs, solve.VPNProbe{VPN: vpn.VPN{Client: s.Name}, Server: hostOf(at), Result: r})
@@ -688,8 +689,8 @@ func (a *App) probe(ctx context.Context, ask solveAsk, systems []protocol.SelfSe
 		}
 	}
 	if len(found) == 1 { // dois sistemas no mesmo servidor: o endereço digitado não diz qual é
-		s := found[0]
-		p.Name, p.State, p.Since, p.Hint = s.Name, s.State, s.Since, clip(s.Hint, protocol.MaxSystemHint)
+		p.Name, p.State = found[0].Name, found[0].State
+		p.Since, p.Until, p.Hint = systemNews(found[0])
 	}
 	for i, x := range at {
 		r, hidden := a.Solve.Check(ctx, x)
