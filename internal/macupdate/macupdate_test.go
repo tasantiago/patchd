@@ -712,11 +712,11 @@ func TestBloqueioDeAtivacao(t *testing.T) {
 	m := &mac{arm: "1"}
 	k := novo(t, m)
 	estado := func() *bool { return k.State(t.Context()).ActivationLock }
-	if estado() != nil || estado() != nil || m.leuTrava != 2 {
+	if a, b := estado(), estado(); a != nil || b != nil || m.leuTrava != 2 {
 		t.Errorf("sem resposta: leu %d vezes", m.leuTrava)
 	}
 	m.trava = com("")
-	if estado() != nil || estado() != nil || m.leuTrava != 3 {
+	if a, b := estado(), estado(); a != nil || b != nil || m.leuTrava != 3 {
 		t.Errorf("modelo sem o bloqueio: leu %d vezes", m.leuTrava)
 	}
 	m.trava, m.agora = com(`"activation_lock_status" : "activation_lock_enabled", `), m.agora.Add(time.Hour)
