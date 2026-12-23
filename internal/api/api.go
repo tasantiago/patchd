@@ -207,6 +207,12 @@ type Store interface {
 	LocalAdminPasswords(ctx context.Context, machineID string) ([]store.LocalAdminPassword, error)
 	LocalAdminLatest(ctx context.Context) ([]store.LocalAdminPassword, error)
 	MarkLocalAdminRevealed(ctx context.Context, id int64, by string, at time.Time) error
+	// As chaves do FileVault dos Macs (docs/filevault.md).
+	AddDiskKey(ctx context.Context, k store.DiskKey) (added bool, err error)
+	DiskKeys(ctx context.Context, machineID string) ([]store.DiskKey, error)
+	ActiveDiskKeys(ctx context.Context) ([]store.DiskKey, error)
+	MarkDiskKeyChecked(ctx context.Context, machineID string, id int64, opens bool, at time.Time) error
+	MarkDiskKeyRevealed(ctx context.Context, id int64, by string, at time.Time) error
 	// O segundo fator do login do painel (secondfactor.go).
 	PanelFactor(ctx context.Context, source, username string) (store.PanelFactor, bool, error)
 	PanelFactors(ctx context.Context) ([]store.PanelFactor, error)

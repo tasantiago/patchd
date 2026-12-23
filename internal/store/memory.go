@@ -34,6 +34,7 @@ type Memory struct {
 	missing           memMissing
 	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
+	diskKeys          []DiskKey              // as chaves do FileVault (diskkey.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	usb               []USBDevice            // os pen drives vistos (usb.go)
 	experience        map[string]MachineExperience
