@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/inuse"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/pendrive"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -41,6 +42,7 @@ const (
 	Keyboard    = "teclado"
 	Looks       = "aparencia"
 	Busy        = "ocupado"
+	Stick       = "pendrive"
 )
 
 // Symptom é um problema nas palavras de quem usa o computador.
@@ -56,7 +58,7 @@ var Groups = []struct {
 	IDs   []string
 }{
 	{"Internet e sistemas", []string{Site, Internet, VPN, Folder}},
-	{"O computador", []string{Slow, Keyboard, Looks, Display, Sound, Webcam, Printer}},
+	{"O computador", []string{Slow, Keyboard, Looks, Display, Sound, Webcam, Printer, Stick}},
 	{"Arquivos e programas", []string{File, Busy, Program}},
 	{"Senha e certificado", []string{Password, Certificate}},
 }
@@ -93,6 +95,8 @@ var Symptoms = []Symptom{
 		"teclado tecla teclas letra letras escreve escrever digita digitar acento acentos cedilha interrogacao maiuscula maiusculas caps numero numeros numerico mouse botao botoes clique cursor setinha trocado trocando"},
 	{Looks, "A tela ficou estranha", "Virou, mudou de cor ou de tamanho, sumiram os ícones: confere o que mudou.", "equipamento",
 		"tela virou virada cabeca lado invertida invertido cor cores preto branco cinza contraste lupa zoom enorme grande grandes pequena pequenas letras ampliada resolucao borrada embacada icones barra tarefas sumiu sumiram narrador falando sozinho"},
+	{Stick, "O pen drive não aparece", "Confere se o computador o vê, se dá para ler e se a TI o permite aqui.", "equipamento",
+		"pen drive pendrive usb hd externo disco reconhece reconhecido reconhecer formatar formatado memoria cartao entrada espetar"},
 	{Program, "Um programa fecha sozinho ou não abre", "Confere o que fechou nesta semana, o que parou de responder e se há versão nova.", "programa",
 		"programa aplicativo fecha fechou trava travou abre erro excel word outlook office pdf"},
 }
@@ -216,6 +220,7 @@ type Evidence struct {
 	FileWords string           // o que a pessoa lembra do nome
 	InUse     []inuse.File     // os últimos abertos, e quem está com eles
 	InUseOK   bool
+	Sticks    *pendrive.State // nil: não deu
 
 	Load     *protocol.DiagLoad // nil: não deu
 	Programs []diag.Program     // o que está rodando, somado por programa, o maior em memória na frente
@@ -264,6 +269,8 @@ func Judge(symptom string, e Evidence) Report {
 		fine, r.Try = j.screen()
 	case Keyboard:
 		fine, r.Try = j.keyboard()
+	case Stick:
+		fine, r.Try = j.stick()
 	case Looks:
 		fine, r.Try = j.looks()
 	case Printer:

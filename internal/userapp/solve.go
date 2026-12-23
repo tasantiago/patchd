@@ -24,6 +24,7 @@ import (
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/lostfile"
 	"github.com/tasantiago/patchd/internal/netshare"
+	"github.com/tasantiago/patchd/internal/pendrive"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/screens"
 	"github.com/tasantiago/patchd/internal/smartcard"
@@ -84,6 +85,7 @@ type SolveTools struct {
 	Screens   func(ctx context.Context) (screens.State, error)
 	SetScreen func(ctx context.Context, mode string) error
 	Upright   func(ctx context.Context, device string) error
+	Sticks    func(ctx context.Context) pendrive.State
 	Ease      func(ctx context.Context) ease.State // o que um atalho sem querer liga
 	EaseOff   func(ctx context.Context, what string) error
 	Layout    func(ctx context.Context, id string) error
@@ -605,7 +607,7 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 		})
 	}
 	is := func(ids ...string) bool { return slices.Contains(ids, ask.Symptom) }
-	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Busy, solve.Display, solve.Keyboard, solve.Looks), func() {
+	also(!is(solve.Program, solve.Slow, solve.Sound, solve.Webcam, solve.File, solve.Busy, solve.Display, solve.Keyboard, solve.Looks, solve.Stick), func() {
 		if r, err := a.Call(ctx, localapi.Request{Op: localapi.OpNetwork}); err == nil && r.OK {
 			e.Net = r.Network
 		}
@@ -640,6 +642,10 @@ func (a *App) gather(ctx context.Context, ask solveAsk, resp localapi.Response) 
 	also(is(solve.Keyboard, solve.Looks, solve.Password) && a.Solve.Ease != nil, func() {
 		s := a.Solve.Ease(ctx)
 		e.Ease = &s
+	})
+	also(is(solve.Stick) && a.Solve.Sticks != nil, func() {
+		s := a.Solve.Sticks(ctx)
+		e.Sticks = &s
 	})
 	also(is(solve.Display, solve.Looks) && a.Solve.Screens != nil, func() {
 		if s, err := a.Solve.Screens(ctx); err == nil {
