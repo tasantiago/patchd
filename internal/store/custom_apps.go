@@ -13,7 +13,8 @@ import (
 // manifesto, que o servidor soma ao embutido e ao local. Quem confere a regra é o pacote
 // thirdparty; aqui só se guarda.
 
-// CustomApp é um programa incluído pelo painel.
+// CustomApp é um programa incluído pelo painel. O ID é o da regra; a dos Macs leva o sistema no nome ("figma/macos"), porque o mesmo
+// programa pode ser incluído nos dois.
 type CustomApp struct {
 	ID        string
 	Rule      json.RawMessage
