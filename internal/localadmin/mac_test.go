@@ -191,6 +191,15 @@ func TestContaDeSuporteDoMac(t *testing.T) {
 			t.Errorf("%s fora do formato: %v; pediu %q", nome, err, m.pediu)
 		}
 	}
+	// Quem vem de fora do pacote só confere uma senha: o que não é do formato não chega ao dscl.
+	for _, c := range [][2]string{{"Ana Souza", velha}, {"root", velha}, {"suporte", "x y\nquit"}} {
+		if m.mac().valid(t.Context(), c[0], c[1]) == nil || len(m.pediu) > 0 {
+			t.Errorf("%q fora do formato; pediu %q", c, m.pediu)
+		}
+	}
+	if m.mac().valid(t.Context(), "suporte", velha) != nil || m.mac().valid(t.Context(), "suporte", nova) == nil {
+		t.Error("a que vale não valeu, ou a outra valeu")
+	}
 }
 
 // O pedido do Mac traz a conta e a senha de antes; o do Windows, nenhuma das duas. Um não serve para o outro.

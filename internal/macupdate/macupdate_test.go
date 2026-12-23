@@ -45,6 +45,7 @@ type mac struct {
 	bateria  string
 	gateway  string
 	donos    string
+	semDonos bool // o dscl não respondeu
 	livre    int64
 	usuarios []protocol.LoggedUser
 	reuniao  bool // um programa pede para a tela não apagar
@@ -85,6 +86,9 @@ func (m *mac) Run(_ context.Context, name string, args ...string) ([]byte, error
 	case "/sbin/route -n get default":
 		return []byte("   route to: default\ndestination: default\n    gateway: " + m.gateway + "\n  interface: en0\n"), nil
 	case "/usr/bin/dscl . -list /Users AuthenticationAuthority":
+		if m.semDonos {
+			return []byte(m.donos), errors.New("exit status 1")
+		}
 		return []byte(m.donos), nil
 	}
 	return nil, fmt.Errorf("comando fora do combinado: %s %v", name, args)
@@ -353,9 +357,9 @@ func TestSiliconComAContaDeSuporte(t *testing.T) {
 		t.Fatalf("comandos: %q", m.pedidos)
 	}
 	// A senha foi trocada enquanto ele esperava: a encomenda segue com a nova. A de outra conta não a muda.
-	k.Renewed("outra", fechada("x"))
 	m.senhas["suporte"] = "nova-senha"
 	k.Renewed("suporte", fechada("nova-senha"))
+	k.Renewed("outra", fechada("x"))
 	m.usuarios = nil
 	confere(t, m.anda(k, time.Minute), protocol.MacInstalling)
 	if m.pedidos[1] != "--install "+tahoe+" --restart --user suporte --stdinpass" || m.entradas[1] != "nova-senha\n" || m.entradas[0] != "" {
@@ -407,6 +411,23 @@ func TestSiliconComContaQueNaoAutoriza(t *testing.T) {
 	confere(t, r, protocol.MacPerson)
 	if r.Detail != "a conta suporte não autoriza mais: a senha dela neste Mac não é a que está na guarda" || len(m.pedidos) != 1 || noDisco(t, k) != "" {
 		t.Errorf("%+v %q", r, m.pedidos)
+	}
+}
+
+// Sem saber o processador, ou sem ler quem tem o token, o Mac não instala sozinho.
+func TestSemSaberNaoInstalaSozinho(t *testing.T) {
+	m, k, p := siliconComSuporte(t)
+	m.arm = "?"
+	encomenda(t, k, 1, p)
+	confere(t, m.anda(k, time.Minute), protocol.MacPerson)
+	m, k, p = siliconComSuporte(t)
+	m.semDonos = true
+	if d := encomenda(t, k, 1, p); !strings.HasSuffix(d, "a conta suporte não autoriza: ela não tem o token seguro neste Mac") {
+		t.Errorf("sem ler as contas: %q", d)
+	}
+	confere(t, m.anda(k, time.Minute), protocol.MacPerson)
+	if len(m.pedidos) != 1 {
+		t.Errorf("%q", m.pedidos)
 	}
 }
 

@@ -110,8 +110,8 @@ type Keeper struct {
 	Run platform.Runner // os comandos curtos
 	// Tool roda o softwareupdate, que leva de minutos a horas, com a entrada dada, e entrega cada linha que ele escreve.
 	Tool func(ctx context.Context, stdin string, line func(string), args ...string) error
-	// Open abre a senha da conta de suporte, fechada para a caixa BoxKeyID deste Mac; Valid confere que ela vale agora. nil: este
-	// agente não autoriza por ninguém.
+	// Open abre a senha da conta de suporte, fechada para a caixa BoxKeyID deste Mac (nil: este agente não autoriza por ninguém), e
+	// Valid confere que ela vale agora.
 	Open     func(sealed []byte) ([]byte, error)
 	BoxKeyID string
 	Valid    func(ctx context.Context, account, pw string) error
@@ -599,7 +599,7 @@ func (k *Keeper) alone(ctx context.Context, o order, s item) bool {
 
 // authority: a senha da conta de suporte que autoriza a atualização neste Mac. why: por que ela não serve.
 func (k *Keeper) authority(ctx context.Context, o order) (pw, why string) {
-	if k.Open == nil || k.Valid == nil {
+	if k.Open == nil {
 		return "", "este agente não abre a senha dela"
 	}
 	sealed, err := base64.StdEncoding.DecodeString(o.Password)
