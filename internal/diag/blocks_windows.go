@@ -169,6 +169,15 @@ func winNetwork(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 	return func(d *protocol.Diagnosis) { d.Network = &n }, nil
 }
 
+// Os eventos do Windows. A rede conectou (10000) e desconectou (10001), no log do NetworkProfile, que vale para
+// qualquer placa; e os de energia, no do sistema.
+const (
+	winLinkLog    = "Microsoft-Windows-NetworkProfile/Operational"
+	winLinkQuery  = "(EventID=10000 or EventID=10001)"
+	winPowerQuery = "Provider[@Name='Microsoft-Windows-Kernel-Power' or @Name='Microsoft-Windows-Kernel-General' or @Name='Microsoft-Windows-Power-Troubleshooter' or @Name='EventLog'] and " +
+		"(EventID=1 or EventID=12 or EventID=13 or EventID=42 or EventID=107 or EventID=109 or EventID=506 or EventID=507 or EventID=6005 or EventID=6006)"
+)
+
 // readWinDrops: as quedas da rede. Sem os eventos de energia, não se sabe o que foi suspender: nada é dito.
 func readWinDrops(ctx context.Context, c *Collector) *protocol.DiagDrops {
 	ctx, cancel := context.WithTimeout(ctx, dropLimit)

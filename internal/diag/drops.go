@@ -75,15 +75,6 @@ func countDrops(links []linkEvent, power []powerEvent) *protocol.DiagDrops {
 	return out
 }
 
-// Os eventos do Windows. A rede conectou (10000) e desconectou (10001), no log do NetworkProfile, que vale para
-// qualquer placa; e os de energia, no do sistema.
-const (
-	winLinkLog    = "Microsoft-Windows-NetworkProfile/Operational"
-	winLinkQuery  = "(EventID=10000 or EventID=10001)"
-	winPowerQuery = "Provider[@Name='Microsoft-Windows-Kernel-Power' or @Name='Microsoft-Windows-Kernel-General' or @Name='Microsoft-Windows-Power-Troubleshooter' or @Name='EventLog'] and " +
-		"(EventID=1 or EventID=12 or EventID=13 or EventID=42 or EventID=107 or EventID=109 or EventID=506 or EventID=507 or EventID=6005 or EventID=6006)"
-)
-
 // winPower: o que cada evento de energia quer dizer. O número sozinho não basta: outras origens usam os mesmos.
 var winPower = map[string]map[int64]bool{ // origem → número → está saindo
 	"microsoft-windows-kernel-power":         {42: true, 107: false, 109: true, 506: true, 507: false},
