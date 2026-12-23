@@ -59,11 +59,12 @@ proteções automáticas da Apple.
 | O computador recém-instalado, em qualquer sistema, levava até 5 minutos para dar sinal | Até 30 segundos |
 | A versão do Windows, quando maior, fazia o Mac recém-atualizado contar como falha | Cada sistema tem a sua versão |
 | **A atualização do Firefox no Mac o passava para o inglês**, mesmo quando a pessoa o usava em português | Vem no idioma que já está no Mac. O Thunderbird, que entrou hoje, também |
+| **O GIMP e o Inkscape podiam ser trocados com a pessoa dentro deles.** O Installomator procura o programa aberto por um nome, e o processo desses dois tem outro. Num Mac do CI, o GIMP 3.0.4 virou o 3.2.8 aberto | O agente confere pelo próprio programa, e espera ele fechar |
 | O nome de um programa com ponto chegava cortado: o `draw.io` virava *draw* | O nome inteiro, e o patchd reconhece o programa pelo arquivo, que é igual em qualquer idioma |
 
 ## Como foi testado
 
-- **202 testes novos.** Antes de entrar no main, cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três
+- **204 testes novos.** Antes de entrar no main, cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três
   sistemas, e pelo CI no Linux, no Windows e no Mac.
 - **Macs de verdade do CI, descartáveis** (macOS 26.7.3, Intel e Apple Silicon): o agente como serviço, contra um servidor de verdade.
   Do instalador baixado do painel até a versão seguinte do agente, que se instalou sozinha; o FileVault ligado e com a chave trocada; a
@@ -110,5 +111,5 @@ com um texto por salvar: ele tem de ser cancelado. Se algo sair errado, me mande
 
 - Fechar o programa com aviso, nas campanhas, também no Mac.
 
-As entregas são as PRs #154 a #170. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
+As entregas são as PRs #154 a #171. A documentação está em [docs/macos.md](docs/macos.md), [docs/filevault.md](docs/filevault.md) e
 [docs/admin-local.md](docs/admin-local.md).
