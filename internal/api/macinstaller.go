@@ -76,9 +76,9 @@ func (a *api) macInstaller(token string, relay bool) macInstallerView {
 
 // macInstallScript roda como root, na pasta dos arquivos. O que dá errado fica num arquivo, porque o Instalador só diz que falhou.
 func macInstallScript(server, relay string, ca bool) string {
-	args := "-server " + shellQuote(server) + " -enroll-token-file ./registro.token"
+	args := "-server " + shellQuote(server) + ` -enroll-token-file "$PWD/registro.token"`
 	if ca {
-		args += " -ca-file ./ca.crt"
+		args += ` -ca-file "$PWD/ca.crt"` // o agente só aceita o caminho completo
 	}
 	if relay != "" {
 		args += " -relay " + shellQuote(relay)

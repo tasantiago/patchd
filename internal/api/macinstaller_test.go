@@ -97,7 +97,7 @@ func TestInstaladorDoMac(t *testing.T) {
 		t.Fatalf("%d %v", r.Code, r.Header())
 	}
 	dentro := dentroDoPkg(t, r.Body.Bytes())
-	for _, quer := range []string{"install -server 'https://patchd.exemplo:8443' -enroll-token-file ./registro.token -ca-file ./ca.crt > \"$log\"", "./registro.token\x00" + token, "./ca.crt\x00" + caDeTeste, "./patchd-agent-darwin-arm64\x00corpo arm64", "./patchd-agent-darwin-amd64\x00corpo amd64"} {
+	for _, quer := range []string{"install -server 'https://patchd.exemplo:8443' -enroll-token-file \"$PWD/registro.token\" -ca-file \"$PWD/ca.crt\" > \"$log\"", "./registro.token\x00" + token, "./ca.crt\x00" + caDeTeste, "./patchd-agent-darwin-arm64\x00corpo arm64", "./patchd-agent-darwin-amd64\x00corpo amd64"} {
 		if !strings.Contains(dentro, quer) {
 			t.Errorf("no pacote, faltou %q", quer)
 		}
