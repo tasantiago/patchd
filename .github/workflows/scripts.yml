@@ -39,7 +39,9 @@ jobs:
             echo "PATCHD_FORMAT_FAILED=1" >> "$GITHUB_ENV"
             exit 1
           fi
-      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/api ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
+      # O servidor não roda em Mac nenhum: lá, os testes dele vão sem o detector de corrida, que os levava a 10 minutos.
+      - run: go test ${{ runner.os != 'macOS' && '-race' || '' }} -timeout 10m ./internal/api
+      - run: go test -race -timeout 10m ./internal/bundle ./internal/jobs ./internal/scriptexec ./internal/store ./internal/standardization ./internal/shortcuts ./internal/protocol ./internal/agent ./internal/localapi ./internal/userapp ./cmd/agent ./internal/integrations/applebusiness ./internal/management ./internal/campaign ./internal/catalog/apple ./internal/tela ./internal/telaremota ./internal/vizinhos ./internal/devclass ./internal/diag ./internal/diagnose ./internal/quickfix ./internal/posture ./internal/posturescan ./internal/wincom ./internal/softpolicy ./internal/helpdesk ./internal/askscreen ./internal/outage
       # Todo o resto. Uma lista escrita à mão esquecia cada pacote novo: o que não está acima roda aqui.
       - name: Testar os demais pacotes
         shell: bash

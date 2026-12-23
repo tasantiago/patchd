@@ -498,7 +498,7 @@ func TestLayoutDaCentral(t *testing.T) {
 	var pediuLogo int
 	loja := localapi.Response{OK: true, Account: `EXEMPLO\joao.silva`, Catalog: &protocol.SelfServiceCatalog{Brand: "patchd · EXEMPLO", Logo: sha,
 		Items:  []protocol.SelfServiceItem{{App: "7zip", Name: "7-Zip", Installed: "26.01", Target: "26.04", Action: "atualizar"}},
-		Reboot: &protocol.SelfServiceRebootState{Allowed: true}}}
+		Reboot: &protocol.SelfServiceRebootState{Allowed: true, Pending: new(false)}}}
 	entrega := logo
 	a := New(func(_ context.Context, r localapi.Request) (localapi.Response, error) {
 		if r.Op == localapi.OpLogo {

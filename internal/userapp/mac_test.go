@@ -326,3 +326,16 @@ func TestVigiaDoMac(t *testing.T) {
 		t.Fatal("não avisou")
 	}
 }
+
+// O macOS não diz se há reinício pendente: a aba que só diria "não sei" não aparece. Com um reinício marcado, sim.
+func TestAbaReinicioNoMac(t *testing.T) {
+	m := &macDeTeste{catalogo: protocol.SelfServiceCatalog{Reboot: &protocol.SelfServiceRebootState{Allowed: true}}}
+	a := macApp(m)
+	contem(t, "sem o sinal", get(a, a.base()), nil, `title="Reinício"`)
+	contem(t, "pela URL", get(a, a.base()+"?aba=reinicio"), []string{"Atualizações para você"}, "não sabe se este computador")
+	m.catalogo.Reboot = &protocol.SelfServiceRebootState{Allowed: true, JobID: 9, At: prazo(23, 18)}
+	contem(t, "marcado", get(a, a.base()+"?aba=reinicio"), []string{`title="Reinício"`, "Reinício agendado para as <b>18:00</b>"})
+	a.system = "linux"
+	m.catalogo.Reboot = &protocol.SelfServiceRebootState{Allowed: true}
+	contem(t, "nos outros sistemas, continua", get(a, a.base()+"?aba=reinicio"), []string{"ainda não sabe se este computador precisa reiniciar"})
+}
