@@ -36,12 +36,12 @@ func testarVisita(t *testing.T, st contratoVisita) {
 		}
 	}
 	salva("vi-a", 48*time.Hour, protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "velho"}}})
-	salva("vi-a", time.Hour, protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "novo", Failing: &ruim}}, Battery: &protocol.DiagBattery{Health: 38}})
-	salva("vi-b", time.Hour, protocol.Diagnosis{})
+	salva("vi-a", time.Hour, protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "novo", Failing: &ruim}}, Battery: &protocol.DiagBattery{Health: 38}, Network: &protocol.DiagNetwork{Gateway: "192.0.2.1", LinkMbps: 10, Drops: &protocol.DiagDrops{Count: 7}}})
+	salva("vi-b", time.Hour, protocol.Diagnosis{Network: &protocol.DiagNetwork{Gateway: "192.0.2.1"}})
 	salva("vi-c", 90*24*time.Hour, protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "antigo demais", Failing: &ruim}}})
 	l, err := st.HealthReadings(ctx, agora.Add(-60*24*time.Hour))
 	if err != nil || len(l) != 2 || l[0].MachineID != "vi-a" || len(l[0].Disks) != 1 || l[0].Disks[0].Model != "novo" || l[0].Disks[0].Failing == nil || l[0].Battery == nil || l[0].Battery.Health != 38 ||
-		len(l[1].Disks) != 0 || l[1].Battery != nil || !l[0].ReceivedAt.Equal(agora.Add(-time.Hour)) {
+		len(l[1].Disks) != 0 || l[1].Battery != nil || !l[0].ReceivedAt.Equal(agora.Add(-time.Hour)) || l[0].LinkMbps != 10 || l[0].Drops != 7 || l[1].LinkMbps != 0 || l[1].Drops != 0 {
 		t.Fatalf("%+v %v", l, err)
 	}
 

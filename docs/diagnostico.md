@@ -11,7 +11,8 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 
 | Bloco | Windows | Linux | macOS |
 |---|---|---|---|
-| Rede: roteador, ping dele, cada DNS da placa respondendo pelo nome do servidor, Wi-Fi, proxy | sim | sim (sem proxy) | sim (sem Wi-Fi e proxy) |
+| Rede: roteador, ping dele, cada DNS da placa respondendo pelo nome do servidor, Wi-Fi, velocidade do cabo, proxy | sim | sim (sem proxy) | sim (sem Wi-Fi e proxy) |
+| Quedas da rede em 7 dias: quantas, a hora de cada uma e em quanto tempo voltou | sim | sim (NetworkManager, systemd-networkd) | — |
 | Servidor do patchd: responde? em quanto tempo? o relógio bate? | sim | sim | sim |
 | Domínio e canal seguro (relação de confiança) | sim (`nltest`) | só se está no domínio (`realm`) | só se está no domínio |
 | A conta de quem está conectado: bloqueada, desativada, com a senha vencida ou perto de vencer | sim (domínio e local) | só a local, a senha (`passwd -S`) | — |
@@ -45,6 +46,13 @@ a permissão, a senha velha guardada ou o relógio errado, e cada um se resolve 
 responde e, se sim, abre a pasta **com a identidade da pessoa** (nunca com a dele), como ela faria. Diz qual é o caso e
 o que fazer; o servidor que não responde é um achado só, com todas as pastas dele. Só vê as unidades que o Windows
 refaz a cada logon, de quem está com a sessão aberta. O endereço da pasta aparece no resultado; o que há dentro, não.
+
+**A rede que cai:** "cai toda hora" é difícil de provar, e quem atende chega quando já voltou. O próprio sistema anota cada vez
+que a rede some e volta; o agente conta as de 7 dias, com a hora e quanto durou. Só conta a que **voltou em até 10 minutos, na
+mesma rede**: quem levou o notebook para a reunião demora mais. Suspender, desligar, reiniciar e desligar o Wi-Fi de propósito
+não contam. A partir de três, vira atenção. **Compare as horas com as dos vizinhos:** iguais, é o switch ou o ponto de acesso;
+só neste, é o cabo, a tomada ou a placa. O cabo a 10 Mbps também é dito: é quase sempre um par rompido. A 100, a placa pode
+estar atrás de um telefone IP ou de um switch antigo, e fica só como informação.
 
 **O que não é lido:** nome de documento da fila de impressão ou de quem imprimiu, título de
 janela, linha de comando de processo, conteúdo de arquivo. As impressoras conectadas pela rede
