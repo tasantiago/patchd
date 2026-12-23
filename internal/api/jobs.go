@@ -203,6 +203,14 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 		// O comando do terminal: rodou; o código de saída e a saída ficam no registro do terminal.
 		return jobs.StateDone, res.Detail
 	}
+	if job.Type == jobs.TypeScript {
+		// O pacote de scripts: terminou com o código zero. Se instalou o que devia, quem diz é o inventário (docs/pacotes-de-scripts.md).
+		return jobs.StateDone, res.Detail
+	}
+	if job.Type == jobs.TypeMessage || job.Type == jobs.TypeScreen || job.Type == jobs.TypeNeighbors {
+		// O recado apareceu, a tela remota abriu, a rede foi varrida: só o agente vê.
+		return jobs.StateDone, res.Detail
+	}
 	if job.Type == jobs.TypeTerminalAsk {
 		// O pedido do terminal pelo Telegram: o agente diz quem permitiu (terminalAskSettle).
 		return jobs.StateDone, res.Detail
