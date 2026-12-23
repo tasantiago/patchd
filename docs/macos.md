@@ -137,6 +137,13 @@ Os documentos e os ajustes das pessoas ficam: reinstalado, o programa volta como
 Se a resposta disser que **o macOS não deixou**, falta ao agente o Acesso Total ao Disco (Ajustes do Sistema › Privacidade e
 Segurança).
 
+## Administrador, sem dar a senha da TI
+
+- **Para a pessoa, por um tempo:** [administrador por tempo limitado](admin-temporario.md). Ela instala o que precisa com a
+  própria senha, e o direito sai na hora marcada, com o Mac na rede ou fora dela.
+- **Para a equipe:** uma [conta de suporte em cada Mac](admin-local.md#nos-macs), com senha sorteada, guardada cifrada e trocada
+  depois de revelada. É o que um MDM faria com o administrador gerenciado.
+
 ## O que o patchd não faz, com ou sem MDM
 
 - **Não pede senha de ninguém.** Uma tela do patchd pedindo a senha do Mac é golpe.

@@ -242,3 +242,50 @@ func TestSenhaDaContaDeSuporteDoMac(t *testing.T) {
 		}
 	}
 }
+
+// O agente reinstalado vira outro registro, e a mescla junta os dois: a senha guardada antes continua abrindo.
+func TestSenhaLocalDepoisDaMescla(t *testing.T) {
+	ctx := context.Background()
+	_, chaveJobs, _ := jobs.GenerateKey()
+	guarda, _ := machinebox.Generate()
+	guardaPub, _ := machinebox.Public(guarda)
+	h, st, _ := ambientePaginas(t, api.WithJobKey(chaveJobs), api.WithBIOSEscrow(guarda), api.WithSettings(parametrosFixos{api.LocalAdminKey: "0"}))
+	for _, id := range []string{"aaaaaaaa-0001", "bbbbbbbb-0002", "cccccccc-0003"} {
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Family: "windows", ID: "windows", Hostname: "pc"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pw := adminpw.Generate()
+	env, err := adminpw.Seal(guardaPub, "aaaaaaaa-0001", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _, err := st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: "aaaaaaaa-0001", Escrow: env, EscrowKeyID: machinebox.KeyID(guardaPub), CreatedAt: time.Now(), CreatedBy: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SettleLocalAdmin(ctx, n, 0, store.BIOSActive, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range [][2]string{{"aaaaaaaa-0001", "bbbbbbbb-0002"}, {"bbbbbbbb-0002", "cccccccc-0003"}} { // reinstalado duas vezes
+		if err := st.MergeMachines(ctx, m[0], m[1], "o mesmo equipamento, reinstalado", store.AuditEvent{Username: "ana", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := pagina(h, "POST", "/painel/maquinas/cccccccc-0003/admin-local/1/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}})
+	if m := reSenhaLocal.FindStringSubmatch(r.Body.String()); m == nil || m[1] != pw {
+		l, _ := url.QueryUnescape(local(r))
+		t.Errorf("a senha se perdeu na mescla: %d %s", r.Code, l)
+	}
+	// O envelope de um computador que não foi incorporado continua sem abrir: alguém o trocou no banco.
+	if _, err := st.SaveInventory(ctx, "dddddddd-0004", protocol.InventoryReport{SchemaVersion: 1, Hash: "d", OS: protocol.OSInfo{Family: "windows", ID: "windows", Hostname: "outro"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: "dddddddd-0004", Escrow: env, EscrowKeyID: machinebox.KeyID(guardaPub), CreatedAt: time.Now(), CreatedBy: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	r = pagina(h, "POST", "/painel/maquinas/dddddddd-0004/admin-local/2/revelar", sessaoAdmin, url.Values{"motivo": {"chamado 1234 do suporte"}})
+	if l, _ := url.QueryUnescape(local(r)); strings.Contains(r.Body.String(), pw) || !strings.Contains(l, "não abre") {
+		t.Errorf("abriu a senha de outro computador: %d %s", r.Code, l)
+	}
+}

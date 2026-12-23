@@ -104,6 +104,7 @@ func (r *Remover) Remove(ctx context.Context, jobID int64, p jobs.UninstallParam
 		return "", later("ver quem está usando o Mac: %w", err)
 	}
 	done := []string{strings.TrimSpace(p.Name+" "+p.Version) + " removido"}
+	receipts, unread := r.receipts(ctx, p.Key) // leva alguns segundos: antes de fechar, para ninguém o reabrir no meio
 	closed, err := r.close(ctx, people, p)
 	if err != nil {
 		return "", err
@@ -113,7 +114,6 @@ func (r *Remover) Remove(ctx context.Context, jobID int64, p jobs.UninstallParam
 	}
 
 	services := r.services(ctx, apps, rel, p.Key, id)
-	receipts := r.receipts(ctx, p.Key)
 	r.launchctl(ctx, people, services, "bootout")
 	r.stop(ctx, p.Key)
 	r.sweep(apps)
@@ -131,7 +131,7 @@ func (r *Remover) Remove(ctx context.Context, jobID int64, p jobs.UninstallParam
 		}
 		done = append(done, left...)
 	}
-	return strings.Join(append(done, r.forget(ctx, receipts)...), "; "), nil
+	return strings.Join(slices.Concat(done, unread, r.forget(ctx, receipts)), "; "), nil
 }
 
 // sweep apaga o que ficou de uma remoção interrompida no meio (o Mac desligou enquanto o agente apagava).
@@ -392,48 +392,72 @@ func (r *Remover) clean(list []service) (n int, left []string) {
 }
 
 var (
-	packagePattern  = regexp.MustCompile(`(?m)^pkgid: ([A-Za-z0-9][A-Za-z0-9._-]{0,254})\s*$`)
+	packagePattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$`)
 	locationPattern = regexp.MustCompile(`(?m)^location: (.*)$`)
 )
 
-// receipts: os recibos (pkgutil) dos instaladores que puseram o aplicativo no lugar.
-func (r *Remover) receipts(ctx context.Context, app string) (ids []string) {
-	out, _ := r.Run.Run(ctx, pkgutilPath, "--file-info", app+"/Contents/Info.plist")
-	for _, m := range packagePattern.FindAllStringSubmatch(string(out), -1) {
-		if !strings.HasPrefix(m[1], "com.apple.") && !slices.Contains(ids, m[1]) {
-			ids = append(ids, m[1])
+// receipt é o recibo de um instalador, e o que ele pôs no disco.
+type receipt struct {
+	id    string
+	files []string
+}
+
+// receipts: os recibos (pkgutil) dos instaladores que puseram algo dentro do aplicativo. Lê um por um, porque o --file-info, que
+// responderia de uma vez, não acha o arquivo que um pacote acabou de pôr.
+func (r *Remover) receipts(ctx context.Context, app string) (found []receipt, notes []string) {
+	out, err := r.Run.Run(ctx, pkgutilPath, "--pkgs")
+	if err != nil {
+		return nil, []string{"não deu para ler os recibos de instalação: o inventário pode continuar mostrando o pacote"}
+	}
+	for id := range strings.Lines(string(out)) {
+		id = strings.TrimSpace(id)
+		if !packagePattern.MatchString(id) || strings.HasPrefix(id, "com.apple.") {
+			continue
+		}
+		info, _ := r.Run.Run(ctx, pkgutilPath, "--pkg-info", id)
+		m := locationPattern.FindSubmatch(info)
+		if m == nil {
+			continue
+		}
+		at := path.Join("/", strings.TrimSpace(string(m[1])))
+		if !under(app, at) && !under(at, app) {
+			continue
+		}
+		list, err := r.Run.Run(ctx, pkgutilPath, "--only-files", "--files", id)
+		if err != nil {
+			notes = append(notes, "não deu para ler o recibo "+id)
+			continue
+		}
+		rc, its := receipt{id: id}, false
+		for f := range strings.Lines(string(list)) {
+			if f = strings.TrimSpace(f); f != "" {
+				rc.files = append(rc.files, path.Join(at, f))
+				its = its || under(path.Join(at, f), app)
+			}
+		}
+		if its {
+			found = append(found, rc)
 		}
 	}
-	return ids
+	return found, notes
+}
+
+// under: p é a pasta dir, ou está dentro dela. O disco do Mac não distingue maiúsculas.
+func under(p, dir string) bool {
+	dir = strings.TrimSuffix(dir, "/")
+	return strings.EqualFold(p, dir) || len(p) > len(dir) && p[len(dir)] == '/' && strings.EqualFold(p[:len(dir)], dir)
 }
 
 // forget esquece os recibos que ficaram sem nenhum arquivo no disco; do que ainda tem, diz qual. Sem isto, o inventário
 // continuaria mostrando um programa que já saiu.
-func (r *Remover) forget(ctx context.Context, ids []string) (notes []string) {
-	for _, id := range ids {
-		info, err := r.Run.Run(ctx, pkgutilPath, "--pkg-info", id)
-		files, err2 := r.Run.Run(ctx, pkgutilPath, "--only-files", "--files", id)
-		m := locationPattern.FindSubmatch(info)
-		if err != nil || err2 != nil || m == nil {
-			notes = append(notes, "não deu para ler o recibo "+id)
+func (r *Remover) forget(ctx context.Context, list []receipt) (notes []string) {
+	for _, rc := range list {
+		if i := slices.IndexFunc(rc.files, func(f string) bool { _, err := os.Lstat(r.disk(f)); return err == nil }); i >= 0 {
+			notes = append(notes, fmt.Sprintf("o instalador %s pôs mais coisas no Mac, que ficaram (%s)", rc.id, rc.files[i]))
 			continue
 		}
-		at, left := "/"+strings.TrimSpace(string(m[1])), ""
-		for f := range strings.Lines(string(files)) {
-			if f = strings.TrimSpace(f); f == "" {
-				continue
-			}
-			if _, err := os.Lstat(r.disk(path.Join(at, f))); err == nil {
-				left = path.Join(at, f)
-				break
-			}
-		}
-		if left != "" {
-			notes = append(notes, fmt.Sprintf("o instalador %s pôs mais coisas no Mac, que ficaram (%s)", id, left))
-			continue
-		}
-		if _, err := r.Run.Run(ctx, pkgutilPath, "--forget", id); err != nil {
-			notes = append(notes, "não deu para esquecer o recibo "+id)
+		if _, err := r.Run.Run(ctx, pkgutilPath, "--forget", rc.id); err != nil {
+			notes = append(notes, "não deu para esquecer o recibo "+rc.id)
 		}
 	}
 	return notes
