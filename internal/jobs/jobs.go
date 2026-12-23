@@ -84,6 +84,18 @@ func Transient(err error) bool {
 // agente vigia o programa e avisa o servidor quando ele fechar ("tentar assim que fechar").
 var ErrProgramOpen = errors.New("programa aberto")
 
+// OpenError é o ErrProgramOpen de quem só descobre qual programa na hora (o Installomator, no Mac): Names é o que o agente vigia.
+type OpenError struct{ Names []string }
+
+func (e *OpenError) Error() string {
+	if len(e.Names) == 0 {
+		return ErrProgramOpen.Error()
+	}
+	return ErrProgramOpen.Error() + " (" + strings.Join(e.Names, ", ") + ")"
+}
+
+func (e *OpenError) Unwrap() error { return ErrProgramOpen }
+
 // Final diz se o estado não muda mais.
 func Final(s string) bool {
 	return s != StatePending && s != StateDelivered

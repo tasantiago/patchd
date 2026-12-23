@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -73,5 +74,35 @@ func TestTentarAssimQueFechar(t *testing.T) {
 	}
 	if len(a.blockedInit().watch) != 0 {
 		t.Error("vigiando o adiado por outro instalador")
+	}
+}
+
+// No Mac, quem descobre o programa aberto é o Installomator, na hora: o agente vigia o nome que ele deu, e não uma lista do job.
+func TestVigiaOProgramaQueOInstallomatorAchou(t *testing.T) {
+	srv, id, cred := novoServidor(t)
+	pub, priv, _ := jobs.GenerateKey()
+	var buscas atomic.Int32
+	a := agenteDeTeste(t, srv, cred, &buscas, &bytes.Buffer{})
+	a.MachineID, a.JobKey = id, pub
+	a.CheckIn(t.Context())
+	aberto, vigiado := true, ""
+	a.ProgramOpen = func(names []string) (bool, error) { vigiado = strings.Join(names, "|"); return aberto, nil }
+	a.ThirdParty = func(context.Context, int64, jobs.ThirdPartyParams) (string, error) {
+		return "", fmt.Errorf("%w: %w", jobs.ErrRetry, &jobs.OpenError{Names: []string{"Google Chrome"}})
+	}
+	raw, _ := json.Marshal(jobs.ThirdPartyParams{App: "google-chrome", Version: "145.0", SHA256: strings.Repeat("ab", 32), Size: 10,
+		Installer: jobs.InstallerInstallomator, Args: []string{"googlechromepkg"}})
+	job := criaJob(t, srv, priv, id, func(j *jobs.Job) { j.Type, j.Params = jobs.TypeThirdParty, raw })
+	a.CheckIn(t.Context())
+	row, _, _ := srv.st.JobForMachine(t.Context(), id, job)
+	if row.State != jobs.StatePostponed || !strings.Contains(row.Detail, "programa aberto (Google Chrome)") {
+		t.Fatalf("job: %s %q", row.State, row.Detail)
+	}
+	if a.checkBlocked() || vigiado != "Google Chrome" {
+		t.Errorf("vigiado: %q", vigiado)
+	}
+	aberto = false
+	if !a.checkBlocked() || !slices.Equal(a.takeUnblocked(), []int64{job}) {
+		t.Errorf("fechou: %v", a.takeUnblocked())
 	}
 }
