@@ -362,6 +362,9 @@ func (r Report) Text(loc *time.Location) string {
 		b.WriteString(": " + r.About)
 	}
 	fmt.Fprintf(&b, "\nConferido no computador em %s:\n", r.At.In(loc).Format("02/01/2006 15:04"))
+	if r.Symptom != File && !slices.ContainsFunc(r.Checks, func(c Check) bool { return !c.Tip }) { // nada de errado para listar: vai a conclusão
+		fmt.Fprintf(&b, "- [%s] %s\n", stateWords[r.State], r.Head)
+	}
 	for _, c := range r.Checks {
 		if c.Tip {
 			continue

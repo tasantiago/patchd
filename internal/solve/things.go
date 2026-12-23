@@ -64,6 +64,11 @@ func (j *judge) printer() (fine string, try []string) {
 		}
 	case paper >= 0:
 		j.usual(p.Printers[paper])
+	case j.Default == "":
+		c := j.add(Warn, "Nenhuma das suas impressoras é a padrão", "Ao imprimir, escolha uma na lista. Sem a padrão, há programa que não imprime.")
+		if j.Offered {
+			c.Tab = TabPrinters
+		}
 	}
 	switch {
 	case p.Jobs > 0 && p.OldestMinutes >= queueStuck:

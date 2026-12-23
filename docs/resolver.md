@@ -16,7 +16,7 @@ Não é uma fila. Funciona com os [pedidos de ajuda](pedir-ajuda.md) do patchd d
 | Estou sem internet, ou ela cai | O cabo (e a velocidade dele) ou o Wi-Fi (e o sinal), o roteador, os servidores de nomes, o servidor da TI, o relógio, e **quantas vezes a rede caiu em 7 dias**, com a hora de cada queda no chamado |
 | A VPN não conecta | A internet de quem está em casa, o servidor da VPN, se o programa dela está parado, a última tentativa e o que o erro quer dizer. Dentro da instituição, avisa que ela não é necessária |
 | O computador está lento, ou travou | O que parou de responder (Windows), quem usa o processador e a memória, há quantos dias ele não reinicia, reinício pendente, disco cheio. O que é do sistema é dito pelo que é: *o antivírus está conferindo os arquivos* |
-| A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que grava PDF |
+| A impressora não imprime | O serviço de impressão, a impressora padrão e o que ela avisa, a fila presa, o servidor de impressão, a padrão que falta ou que grava PDF |
 | Uma pasta de rede não abre | Cada pasta mapeada na conta: servidor, permissão, senha trocada, conta bloqueada, letra desligada |
 | Não acho um arquivo | Os últimos abertos e onde estão, o que foi para a Lixeira, o que o Word e o Excel guardaram sem a pessoa salvar e, com um pedaço do nome, as pastas dela |
 | Um arquivo só abre para leitura, ou está em uso | Os últimos que a pessoa abriu: **quem está com cada um e desde quando**, se é a própria conta que só pode ler, se está marcado como somente leitura, se é um anexo aberto de dentro do e-mail |

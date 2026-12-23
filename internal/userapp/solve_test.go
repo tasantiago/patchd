@@ -294,13 +294,9 @@ func TestResolverAOutraTela(t *testing.T) {
 	}
 	manda(t, a, "resolver", url.Values{"problema": {solve.Display}})
 	pg := resultado(t, a)
-	for _, x := range []string{"O computador vê a outra tela (EPSON PJ, pelo HDMI), mas não a está usando", ">Repetir a tela<", ">Estender a tela<", "Windows+P"} {
-		if x == "Windows+P" && runtime.GOOS != "windows" {
-			continue
-		}
-		if !strings.Contains(pg, x) {
-			t.Errorf("falta %q", x)
-		}
+	quer(t, "vê e não usa", pg, "O computador vê a outra tela (EPSON PJ, pelo HDMI), mas não a está usando", ">Repetir a tela<", ">Estender a tela<")
+	if runtime.GOOS == "windows" {
+		quer(t, "o atalho", pg, "Aperte Windows&#43;P e escolha Duplicar")
 	}
 	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:apagar"}}) // não saiu da conferência
 	manda(t, a, "resolver-agir", url.Values{"acao": {"tela:repetir"}})
@@ -402,6 +398,36 @@ func TestResolverDicaQueLevaAOutro(t *testing.T) {
 	_, a := novoComputador(t)
 	manda(t, a, "resolver", url.Values{"problema": {solve.Slow}})
 	quer(t, "as dicas", resultado(t, a), `<button type="submit" name="problema" value="programa">Um programa fecha sozinho ou não abre</button>`, `aba=resolver&amp;problema=site">Um site ou sistema não abre</a>`)
+}
+
+// O botão que leva à aba certa só aparece quando ela existe para a pessoa.
+func TestResolverLevaAAba(t *testing.T) {
+	c, a := novoComputador(t)
+	sim := true
+	c.fila.Printers[0].Default = false // nenhuma é a padrão
+	c.quedas = []protocol.DiagCrash{{Kind: protocol.DiagCrashApp, Name: "soffice.bin", Count: 2, Last: time.Now().Add(-time.Hour)}}
+	abre := func(problema string) string {
+		manda(t, a, "resolver", url.Values{"problema": {problema}})
+		return resultado(t, a)
+	}
+	nenhuma := func(quando string) {
+		t.Helper()
+		for _, x := range []string{">Ver as impressoras<", ">Ver a atualização<", ">Escolher a hora<", ">Liberar espaço</a>"} {
+			for _, p := range []string{solve.Printer, solve.Program, solve.Slow} {
+				if strings.Contains(abre(p), x) {
+					t.Errorf("%s: %s em %s", quando, x, p)
+				}
+			}
+		}
+	}
+	nenhuma("sem as abas")
+	c.loja.Reboot = &protocol.SelfServiceRebootState{Pending: &sim} // pendente, mas a TI não deixa a pessoa escolher
+	nenhuma("reinício só pela TI")
+	c.loja.Reboot.Allowed = true
+	c.loja.Printers, a.Printers = 3, &impressorasFalsas{}
+	c.loja.Items = []protocol.SelfServiceItem{{App: "libreoffice", Name: "LibreOffice", Action: protocol.SelfServiceUpdate}}
+	quer(t, "a impressora", abre(solve.Printer), `aba=impressoras">Ver as impressoras</a>`)
+	quer(t, "o programa", abre(solve.Program), `aba=atualizacoes">Ver a atualização</a>`, `aba=reinicio">Escolher a hora</a>`)
 }
 
 func TestResolverOPenDrive(t *testing.T) {
@@ -699,7 +725,7 @@ func TestCadaProblemaDeVerdade(t *testing.T) {
 				a.mu.Unlock()
 				if !run && r != nil {
 					t.Logf("%s (%s)\n%s", r.Head, r.State, r.Text(time.UTC))
-					if r.Head == "" || r.Head == "Não deu para conferir agora" || len(r.Checks) == 0 {
+					if r.Head == "" || r.Head == "Não deu para conferir agora" || !strings.Contains(r.Text(time.UTC), ":\n- [") {
 						t.Errorf("%+v", r)
 					}
 					break

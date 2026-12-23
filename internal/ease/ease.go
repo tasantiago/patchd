@@ -92,8 +92,10 @@ var (
 const maxLayouts = 8
 
 // Read lê o que dá, sem mudar nada.
-func Read(ctx context.Context) State {
-	s := read(ctx)
+func Read(ctx context.Context) State { return neat(read(ctx)) }
+
+// neat tira o que não está na lista, o arranjo repetido e o que não cabe num nome.
+func neat(s State) State {
 	s.On = slices.DeleteFunc(slices.Clone(s.On), func(x string) bool { return !slices.Contains(Features, x) })
 	if s.Layout != nil {
 		s.Layout.Name = tidy(s.Layout.Name)

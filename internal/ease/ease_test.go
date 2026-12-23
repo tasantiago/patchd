@@ -40,6 +40,21 @@ func TestQualTecladoOferecer(t *testing.T) {
 	}
 }
 
+func TestSoOQueSeEntende(t *testing.T) {
+	agora := Layout{"1", " Português\t(Brasil ABNT2) ", true}
+	s := State{On: []string{Sticky, "calc.exe", Gray}, Layout: &agora, Others: []Layout{agora, {ID: "2", Name: "Inglês\n(EUA)"}, {ID: "2", Name: "de novo"}, {ID: "3"}, {ID: "4", Name: strings.Repeat("a", 500)}}}
+	for i := range 20 {
+		s.Others = append(s.Others, Layout{ID: fmt.Sprint("x", i), Name: "X"})
+	}
+	s = neat(s)
+	if !slices.Equal(s.On, []string{Sticky, Gray}) || s.Layout.Name != "Português (Brasil ABNT2)" || len(s.Others) != maxLayouts || s.Others[0].Name != "Inglês (EUA)" || s.Others[1].ID != "4" || len(s.Others[1].Name) > 61 {
+		t.Errorf("%+v %+v", s, *s.Layout)
+	}
+	if !s.Has(Gray) || s.Has(Magnifier) {
+		t.Error("o que está ligado")
+	}
+}
+
 func TestLeOsComandosDoMac(t *testing.T) {
 	saida := `{
     closeViewZoomedIn = 1;

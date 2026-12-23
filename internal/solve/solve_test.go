@@ -77,6 +77,9 @@ func confere(t *testing.T, problema string, casos []caso) {
 				t.Errorf("%s: texto malformado: %q %q", c.nome, x.Title, x.Do)
 			}
 		}
+		if s := r.Text(agora.Location()); !strings.Contains(s, ":\n- ") {
+			t.Errorf("%s: o chamado não diz o que foi conferido:\n%s", c.nome, s)
+		}
 		if r.Head == "" || r.State != c.estado || !strings.Contains(r.Head, c.cabeca) || fix != c.correca || aba != c.aba {
 			t.Errorf("%s: %s %q (correção %q, aba %q)\n%s", c.nome, r.State, r.Head, fix, aba, tudo)
 		}
@@ -205,6 +208,8 @@ func TestImpressora(t *testing.T) {
 		{nome: "fila andando", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: uma(""), Jobs: 1, OldestMinutes: 1}), Default: padrao}, estado: Warn, cabeca: "1 documento na fila"},
 		{nome: "padrão em pdf", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}}), Default: "Microsoft Print to PDF", Offered: true}, estado: Warn, cabeca: "não usa papel", aba: TabPrinters},
 		{nome: "sem nome da padrão", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: uma("papel atolado")})}, estado: Bad, cabeca: "papel atolado", tem: []string{"puxe o papel devagar"}},
+		{nome: "nenhuma é a padrão, com a aba", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}}), Offered: true}, estado: Warn, cabeca: "Nenhuma das suas impressoras é a padrão", aba: TabPrinters, tem: []string{"escolha uma na lista"}},
+		{nome: "nenhuma é a padrão, sem a aba", e: Evidence{Printing: p(protocol.DiagPrinting{Running: &sim, Printers: []protocol.DiagPrinter{{Name: "HP"}}})}, estado: Warn, cabeca: "Nenhuma das suas impressoras é a padrão", tem: []string{"escolha uma na lista"}},
 	})
 }
 
