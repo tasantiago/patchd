@@ -3,6 +3,7 @@ package protocol
 import (
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -130,4 +131,21 @@ func clipTexts(list []string, n, size int) []string {
 		list[i] = texto.Clip(oneLine(list[i]), size)
 	}
 	return list
+}
+
+// MacApp: path é o caminho de um programa inteiro da pasta Aplicativos, direto nela ou na pasta do fabricante
+// ("/Applications/X.app", "/Applications/Fabricante/X.app"). Não valem os do macOS (/System), os da pasta de uma pessoa nem
+// um programa que mora dentro de outro.
+func MacApp(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/Applications/")
+	parts := strings.Split(rest, "/")
+	if !ok || len(path) > 500 || len(parts) > 2 || strings.ContainsFunc(path, unicode.IsControl) {
+		return false
+	}
+	for i, p := range parts {
+		if strings.Trim(p, ". ") == "" || p[0] == '.' || strings.HasSuffix(p, ".app") != (i == len(parts)-1) {
+			return false
+		}
+	}
+	return true
 }

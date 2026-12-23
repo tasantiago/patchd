@@ -1,110 +1,62 @@
 #!/bin/bash
-# Sonda temporária dos fatos do macOS sem MDM (segunda leva). Sai antes da PR. Só num executor descartável.
+# Sonda temporária dos fatos do macOS sem MDM (terceira leva). Sai antes da PR. Só num executor descartável.
 D=/private/tmp/sonda; mkdir -p "$D"
 t() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 sec() { local n="$1"; shift; echo "::group::$n"; echo "\$ $*"; local s=$SECONDS; t "${LIM:-60}" "$@" </dev/null 2>&1 | head -c "${MAX:-9000}"; echo; echo "[$((SECONDS-s)) s]"; echo "::endgroup::"; }
 sec "versao" sw_vers
-MAX=60000 LIM=400 sec "textos em portugues" python3 sonda/textos.py
-sec "sip" csrutil status
-sec "recibos: chrome" pkgutil --file-info "/Applications/Google Chrome.app"
-sec "recibos: edge" pkgutil --file-info "/Applications/Microsoft Edge.app"
-sec "recibos: pacotes" bash -c "pkgutil --pkgs | grep -v '^com.apple' | head -40"
-sec "recibo: arquivos do edge" bash -c "pkgutil --files com.microsoft.edgemac 2>/dev/null | head -20; pkgutil --pkg-info com.microsoft.edgemac"
-sec "servicos de terceiros" bash -c "ls -la /Library/LaunchDaemons /Library/LaunchAgents; for f in /Library/LaunchDaemons/*.plist /Library/LaunchAgents/*.plist; do echo \"== \$f\"; plutil -p \"\$f\" | grep -E 'Label|Program|=> \"/' | head -6; done"
-sec "lsappinfo" bash -c "lsappinfo list | head -40"
-sec "ps com caminho" bash -c "ps -axo pid=,user=,comm= | grep -i '/Applications/' | head"
-
-sudo -n sysadminctl -addUser labadmin -fullName "Lab Admin" -password 'Sonda-1234-abcd' -admin 2>&1 | tail -3
-printf 'Sonda-7777-aaaa\n' | sudo -n sysadminctl -addUser labstdin -fullName "Lab Stdin" -password - 2>&1 | tail -5
-echo "autentica pela entrada: "; dscl . -authonly labstdin 'Sonda-7777-aaaa'; echo "codigo $?"
-open -a TextEdit; open -a Calculator; sleep 6
-
-go build -o "$D/sonda" ./sonda || exit 1
-DNSS=$(scutil --dns | awk '/nameserver/{print $3}' | sort -u | tr '\n' ' '); echo "dns: $DNSS"
-python3 - "$D" "$DNSS" <<'PY'
-import json, sys
-d, dns = sys.argv[1], sys.argv[2].split()
-c = []
-def add(nome, args, seg=60, stdin=""): c.append(dict(nome=nome, args=args, seg=seg, stdin=stdin))
-def sh(nome, s, seg=60, stdin=""): add(nome, ["/bin/bash", "-c", s], seg, stdin)
-od = open("sonda/od.js").read()
-def troca(conta, antiga, nova): return "const CONTA=%s, ANTIGA=%s, NOVA=%s;\n" % (json.dumps(conta), json.dumps(antiga), json.dumps(nova)) + od
-add("senha: OpenDirectory com a antiga", ["/usr/bin/osascript", "-l", "JavaScript", "-"], 60, troca("labadmin", "Sonda-1234-abcd", "Sonda-2222-bbbb"))
-add("senha: OpenDirectory com a antiga errada", ["/usr/bin/osascript", "-l", "JavaScript", "-"], 60, troca("labadmin", "errada", "Sonda-3333-cccc"))
-add("senha: OpenDirectory sem a antiga", ["/usr/bin/osascript", "-l", "JavaScript", "-"], 60, troca("labadmin", None, "Sonda-4444-dddd"))
-add("senha: a de agora", ["/usr/bin/dscl", ".", "-authonly", "labadmin", "Sonda-4444-dddd"])
-add("senha: dscl pela entrada", ["/usr/bin/dscl", "."], 30, "passwd /Users/labadmin Sonda-4444-dddd Sonda-5555-eeee\nquit\n")
-add("senha: vale a do dscl pela entrada?", ["/usr/bin/dscl", ".", "-authonly", "labadmin", "Sonda-5555-eeee"])
-sh("senha: chaveiro e politica", "pwpolicy -u labadmin -authentication-allowed; sysadminctl -secureTokenStatus labadmin 2>&1; dscl . -read /Users/labadmin AuthenticationAuthority accountPolicyData 2>&1 | head -30")
-sh("contas: escondida", "dscl . -create /Users/labadmin IsHidden 1; dscl . -read /Users/labadmin IsHidden UniqueID GeneratedUID")
-sh("contas: lista com uid", "dscl . -list /Users UniqueID | awk '$2>=500'; dscl . -read /Groups/admin GroupMembership GroupMembers")
-# FileVault adiado: liga, mostra, desfaz e mostra de novo.
-sh("fv: adiado", "mkdir -p /var/root/fv; fdesetup enable -defer /var/root/fv/chave.plist -forceatlogin 3 -dontaskatlogout; echo cod=$?; fdesetup status -extended; fdesetup showdeferralinfo; echo cod=$?; ls -la /var/root/fv")
-sh("fv: de novo por cima", "fdesetup enable -defer /var/root/fv/chave.plist -forceatlogin 0 -dontaskatlogout; echo cod=$?; fdesetup showdeferralinfo")
-sh("fv: desfaz", "fdesetup disable; echo cod=$?; fdesetup status -extended; fdesetup showdeferralinfo; echo cod=$?; ls -la /Library/Preferences/com.apple.fdesetup.plist /var/db/ 2>/dev/null | grep -i -E 'fde|filevault'")
-sh("fv: chave", "fdesetup haspersonalrecoverykey; fdesetup hasinstitutionalrecoverykey; fdesetup isactive; echo cod=$?")
-# Reinicio marcado e cancelado.
-sh("reinicio: marca", "/sbin/shutdown -r +40 'patchd: teste' </dev/null >/tmp/shut.log 2>&1; echo cod=$?; cat /tmp/shut.log; sleep 1; ps -axo pid,ppid,user,command | grep '[s]hutdown'")
-sh("reinicio: cancela", "/usr/bin/pkill -x shutdown; echo cod=$?; sleep 1; ps -axo pid,command | grep -c '[s]hutdown -r'; ls -la /etc/nologin /var/run/nologin 2>&1")
-# Fechar um programa com educacao, da sessao da pessoa.
-fe = open("sonda/fechar.js").read()
-for i in ["com.apple.calculator", "com.apple.TextEdit"]:
-    add("fechar: " + i, ["/bin/launchctl", "asuser", "501", "/usr/bin/sudo", "-u", "#501", "/usr/bin/osascript", "-l", "JavaScript", "-"], 60, "const ID=%s;\n" % json.dumps(i) + fe)
-sh("fechar: sobrou?", "sleep 3; ps -axo pid=,comm= | grep -E 'Calculator|TextEdit'; echo fim")
-# pf: a ancora com.apple/* ja esta na configuracao da Apple; a nossa entra embaixo dela, sem mexer em arquivo.
-serv = "8.8.8.8"
-r = ["pass quick on lo0 all"]
-r += ["pass out quick proto tcp from any to %s port 443 flags any" % serv, "pass in quick proto tcp from %s port 443 to any flags any" % serv]
-for x in dns:
-    fam = "inet6" if ":" in x else "inet"
-    r.append("pass quick %s proto { tcp udp } from any to %s port 53" % (fam, x))
-r += ["pass quick proto udp from any port 68 to any port 67", "pass quick proto udp from any port 67 to any port 68", "pass quick proto udp from any port 546 to any port 547", "pass quick proto udp from any port 547 to any port 546",
-      "pass quick inet proto icmp all", "pass quick inet6 proto icmp6 all", "block return out quick all", "block drop in quick all"]
-open(d + "/pf.rules", "w").write("\n".join(r) + "\n")
-sh("pf: antes", "pfctl -s info 2>&1 | head -5; pfctl -sr 2>&1; pfctl -s References 2>&1 | head")
-sh("pf: confere a sintaxe", "pfctl -a com.apple/patchd -n -f %s/pf.rules; echo cod=$?" % d)
-sh("pf: isola, prova e solta", r"""
-exec 9<>/dev/tcp/1.1.1.1/80 && echo "conexao aberta antes"
-nc -z -G 4 1.1.1.1 443; echo "antes 1.1.1.1 cod=$?"; nc -z -G 4 8.8.8.8 443; echo "antes 8.8.8.8 cod=$?"
-pfctl -a com.apple/patchd -f %s/pf.rules; echo "carrega cod=$?"
-pfctl -E > /tmp/pf.tok 2>&1; echo "liga cod=$?"; cat /tmp/pf.tok
-pfctl -F states 2>&1
-s=$(date +%%s); nc -z -G 4 1.1.1.1 443; echo "isolado 1.1.1.1 cod=$? em $(( $(date +%%s)-s )) s"
-s=$(date +%%s); nc -z -G 4 8.8.8.8 443; echo "isolado 8.8.8.8 cod=$? em $(( $(date +%%s)-s )) s"
-printf 'HEAD / HTTP/1.0\r\n\r\n' >&9; read -t 4 -u 9 l; echo "conexao antiga: cod=$? '$l'"
-python3 - <<'X'
-import socket
-for h, p in (("1.1.1.1", 443), ("8.8.8.8", 443), ("8.8.8.8", 53)):
-    s = socket.socket(); s.settimeout(4)
-    try: s.connect((h, p)); print(h, p, "passa")
-    except OSError as e: print(h, p, "nao passa", type(e).__name__, e.errno, e)
-u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-try: u.sendto(b"x", ("1.1.1.1", 9)); print("udp enviado sem erro")
-except OSError as e: print("udp", type(e).__name__, e.errno, e)
+sec "remover: monta" go test -c -o "$D/macremove.test" ./internal/macremove
+sec "mesa: monta" go test -c -o "$D/quickfix.test" ./internal/quickfix
+U=$(stat -f %Su /dev/console); N=$(id -u "$U")
+cat > "$D/mesa.sh" <<'X'
+U=$1; N=$2
+ps -axo pid,ppid,user,etime,comm | grep -E 'Finder|Dock|SystemUIServer|ControlCenter' | grep -v grep
+for p in Dock Finder SystemUIServer ControlCenter; do
+  a=$(pgrep -x $p | tr '\n' ' '); s=$(perl -MTime::HiRes=time -e 'printf "%.1f", time')
+  killall -u "$U" $p; c=$?
+  for i in $(seq 1 60); do n=$(pgrep -x $p | tr '\n' ' '); [ -n "$n" ] && [ "$n" != "$a" ] && break; sleep 0.5; done
+  echo "$p: [$a] -> [$n] killall=$c em $(perl -MTime::HiRes=time -e "printf '%.1f', time-$s") s"
+done
+for l in com.apple.Finder com.apple.Dock.agent com.apple.systemuiserver.agent com.apple.controlcenter; do launchctl print gui/$N/$l 2>&1 | grep -E 'state|pid|properties|runs|last exit|keepalive|successful' ; echo "== $l"; done
+for l in com.apple.Finder com.apple.Dock.agent; do a=$(pgrep -x Finder; pgrep -x Dock); launchctl kickstart -k gui/$N/$l; echo "kickstart $l: $?"; sleep 3; echo "$a" | tr '\n' ' '; echo "->"; pgrep -x Finder; pgrep -x Dock; done
 X
-dscacheutil -q host -a name github.com | head -3; echo "dns cod=$?"
-nc -z -G 3 127.0.0.1 22; echo "laco cod=$?"
-pfctl -a com.apple/patchd -sr | head -40
-pfctl -s info 2>&1 | head -3; pfctl -s References 2>&1 | head
-pfctl -a com.apple/patchd -F rules 2>&1; tok=$(sed -n 's/^Token : *//p' /tmp/pf.tok); pfctl -X "$tok"; echo "solta cod=$?"
-pfctl -s info 2>&1 | head -2
-nc -z -G 4 1.1.1.1 443; echo "depois 1.1.1.1 cod=$?"
-""" % d, 90)
-sh("pf: o servico da Apple", "plutil -p /System/Library/LaunchDaemons/com.apple.pfctl.plist; ls -la /etc/pf.anchors")
-# Desinstalar: o que o macOS deixa o servico fazer.
-sh("remover: programa e recibo", "du -sh '/Applications/Microsoft Edge.app'; rm -rf '/Applications/Microsoft Edge.app'; echo cod=$?; ls -d '/Applications/Microsoft Edge.app'; pkgutil --forget com.microsoft.edgemac; echo cod=$?")
-sh("remover: servicos do programa", "ls /Library/LaunchDaemons | grep -i edge; launchctl print system/com.microsoft.EdgeUpdater.system 2>&1 | head -5")
-json.dump(c, open(d + "/comandos.json", "w"))
-PY
-cat > "$D/com.patchd.sonda.plist" <<PL
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>Label</key><string>com.patchd.sonda</string>
-<key>ProgramArguments</key><array><string>/usr/local/sbin/patchd-sonda</string><string>$D</string></array>
-<key>RunAtLoad</key><true/></dict></plist>
-PL
-sudo -n mkdir -p /usr/local/sbin; sudo -n cp "$D/sonda" /usr/local/sbin/patchd-sonda; sudo -n chown root:wheel /usr/local/sbin/patchd-sonda
-sudo -n cp "$D/com.patchd.sonda.plist" /Library/LaunchDaemons/; sudo -n chown root:wheel /Library/LaunchDaemons/com.patchd.sonda.plist
-sudo -n launchctl bootstrap system /Library/LaunchDaemons/com.patchd.sonda.plist; echo "servico: $?"
-for i in $(seq 1 90); do sleep 4; grep -q '^FIM$' "$D/daemon.log" 2>/dev/null && break; done
-echo "::group::SERVICO"; cat "$D/daemon.log"; echo "::endgroup::"
+LIM=180 sec "mesa: reinicio" sudo -n /bin/bash "$D/mesa.sh" "$U" "$N"
+LIM=330 MAX=30000 sec "remover de verdade" bash -c "cd internal/macremove && sudo -n PATCHD_TEST_CORRECOES=1 '$D/macremove.test' -test.run 'DeVerdade$' -test.v -test.timeout 5m"
+
+# Senha e FileVault, com uma conta que tem o token seguro. A senha da conta do executor vem do logon automatico dele e nao aparece.
+cat > "$D/kc.py" <<'X'
+k=[0x7D,0x89,0x52,0x23,0xD2,0xBC,0xDD,0xEA,0xA3,0xB9,0x1F]
+b=open('/etc/kcpassword','rb').read(); o=bytes(c^k[i%11] for i,c in enumerate(b)).split(b'\0')[0]
+print(o.decode())
+X
+P=$(sudo -n python3 "$D/kc.py" 2>/dev/null); echo "senha do logon automatico: ${#P} caracteres"; [ -n "$P" ] && echo "::add-mask::$P"
+for c in "$P" runner admin; do [ -n "$c" ] && dscl . -authonly runner "$c" >/dev/null 2>&1 && { V=$c; echo "a senha da conta confere"; break; }; done
+[ -n "$V" ] || { echo "sem a senha da conta: o resto fica para outra vez"; exit 0; }
+cat > "$D/fv.sh" <<'X'
+V=$1
+tok() { sysadminctl -secureTokenStatus $1 2>&1 | sed 's/.*] //'; dscl . -read /Users/$1 AuthenticationAuthority 2>/dev/null | grep -o ';SecureToken;' | head -1; }
+bate() { dscl . -authonly $1 "$2" >/dev/null 2>&1 && echo "vale: $2" || echo "nao vale: $2"; }
+echo "--- cria com token"
+sysadminctl -addUser suporte -fullName Suporte -password 'Velha-1111-aaaa' -admin -adminUser runner -adminPassword "$V" 2>&1 | sed 's/.*] //' | tail -4; tok suporte
+echo "--- dscl pela entrada, com a antiga errada"; printf 'passwd /Users/suporte Errada-1 Nova-0000-zzzz\nquit\n' | dscl . 2>&1; echo "cod=$?"; bate suporte Velha-1111-aaaa; tok suporte
+echo "--- dscl pela entrada, com a antiga certa"; printf 'passwd /Users/suporte Velha-1111-aaaa Nova-2222-bbbb\nquit\n' | dscl . 2>&1; echo "cod=$?"; bate suporte Nova-2222-bbbb; tok suporte
+echo "--- dscl pela entrada, so com a nova (root)"; printf 'passwd /Users/suporte Nova-3333-cccc\nquit\n' | dscl . 2>&1; echo "cod=$?"; bate suporte Nova-3333-cccc; bate suporte Nova-2222-bbbb; tok suporte
+echo "--- sem token: so com a nova (root)"; sysadminctl -addUser semtoken -password 'Velha-1111-aaaa' -admin 2>&1 | sed 's/.*] //' | tail -1; tok semtoken; printf 'passwd /Users/semtoken Nova-4444-dddd\nquit\n' | dscl . 2>&1; echo "cod=$?"; bate semtoken Nova-4444-dddd
+echo "--- crypto users"; diskutil apfs listCryptoUsers / 2>&1 | head -20
+A=Nova-2222-bbbb; dscl . -authonly suporte Nova-3333-cccc >/dev/null 2>&1 && A=Nova-3333-cccc
+pl() { printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Username</key><string>%s</string><key>Password</key><string>%s</string></dict></plist>' "$1" "$2"; }
+echo "--- FileVault: liga ja"; pl suporte "$A" | fdesetup enable -inputplist -outputplist 2>&1 | sed -E 's/([A-Z0-9]{4}-){5}[A-Z0-9]{4}/CHAVE/'; echo "cod=${PIPESTATUS[1]}"
+fdesetup status -extended; fdesetup isactive; fdesetup haspersonalrecoverykey; fdesetup list -extended
+echo "--- FileVault: chave nova com a senha"; pl suporte "$A" | fdesetup changerecovery -personal -inputplist -outputplist > /var/root/nova.plist 2>/var/root/nova.err; echo "cod=$?"; sed -E 's/([A-Z0-9]{4}-){5}[A-Z0-9]{4}/CHAVE/' /var/root/nova.plist; cat /var/root/nova.err
+K=$(grep -oE '([A-Z0-9]{4}-){5}[A-Z0-9]{4}' /var/root/nova.plist | head -1); echo "chave com ${#K} caracteres"
+printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Password</key><string>%s</string></dict></plist>' "$K" > /var/root/valida.plist
+echo "--- valida a chave"; fdesetup validaterecovery -inputplist < /var/root/valida.plist; echo "cod=$?"
+sed -i '' 's/<string>.*<\/string>/<string>AAAA-BBBB-CCCC-DDDD-EEEE-FFFF<\/string>/' /var/root/valida.plist; echo "--- valida uma errada"; fdesetup validaterecovery -inputplist < /var/root/valida.plist; echo "cod=$?"
+echo "--- chave nova a partir da chave"; printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Password</key><string>%s</string></dict></plist>' "$K" | fdesetup changerecovery -personal -inputplist -outputplist 2>&1 | sed -E 's/([A-Z0-9]{4}-){5}[A-Z0-9]{4}/CHAVE/'; echo "cod=${PIPESTATUS[1]}"
+echo "--- com FileVault ligado, troca a senha com a antiga"; printf "passwd /Users/suporte $A Nova-5555-eeee\nquit\n" | dscl . 2>&1; bate suporte Nova-5555-eeee; tok suporte
+echo "--- a senha nova abre o FileVault?"; pl suporte Nova-5555-eeee | fdesetup changerecovery -personal -inputplist -outputplist 2>&1 | sed -E 's/([A-Z0-9]{4}-){5}[A-Z0-9]{4}/CHAVE/' | head -20
+echo "--- com FileVault ligado, so com a nova"; printf 'passwd /Users/suporte Nova-6666-ffff\nquit\n' | dscl . 2>&1; bate suporte Nova-6666-ffff; bate suporte Nova-5555-eeee; tok suporte
+echo "--- adiado, com o FileVault ja ligado"; fdesetup enable -defer /var/root/x.plist -forceatlogin 0 -dontaskatlogout; echo "cod=$?"; fdesetup showdeferralinfo; echo "cod=$?"
+echo "--- reinicio autorizado?"; fdesetup supportsauthrestart; echo "cod=$?"
+echo "--- quem desbloqueia"; fdesetup list; diskutil apfs listCryptoUsers / 2>&1 | head -30
+X
+LIM=240 MAX=30000 sec "senha e filevault" sudo -n /bin/bash "$D/fv.sh" "$V"

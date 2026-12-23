@@ -48,16 +48,16 @@ type Software struct {
 	SourcePackage        string `json:"source_package,omitempty"`         // Linux: pacote fonte (unidade dos avisos do Ubuntu)
 	SourcePackageVersion string `json:"source_package_version,omitempty"` // Linux: versão do pacote fonte
 	SystemComponent      bool   `json:"system_component,omitempty"`       // parte do SO, oculto nas listas de programas
-	// Uninstall (Windows): como a entrada se desinstala sem perguntar nada, para a
-	// regularização (o patchd troca a instalação pelo instalador aprovado): UninstallMSI,
-	// UninstallQuiet ou UninstallInno; vazio: não se sabe (agente anterior) ou não há.
+	// Uninstall: como a entrada sai sem perguntar nada. No Windows, também para a regularização (o
+	// patchd troca a instalação pelo instalador aprovado): UninstallMSI, UninstallQuiet ou
+	// UninstallInno. No macOS, UninstallApp. Vazio: não se sabe (agente anterior) ou não há como.
 	Uninstall string `json:"uninstall,omitempty"`
 	IsUpdate  bool   `json:"is_update,omitempty"` // entrada que representa atualização de outro produto
 	Held      bool   `json:"held,omitempty"`      // travado no gerenciador de pacotes: não será atualizado
 	Source    string `json:"source"`              // de onde o dado veio (P-03)
 }
 
-// Como uma entrada do Windows se desinstala em silêncio (Software.Uninstall).
+// Como uma entrada se desinstala em silêncio (Software.Uninstall).
 const (
 	UninstallMSI   = "msi"   // msiexec /x com o ProductCode
 	UninstallQuiet = "quiet" // o QuietUninstallString que o instalador registrou
@@ -65,6 +65,8 @@ const (
 	// UninstallPackage (Linux): o pacote sai pelo gerenciador da distribuição (apt-get remove
 	// ou rpm -e), só se nada mais sair junto. Não vem do agente: o servidor escolhe pela origem.
 	UninstallPackage = "pacote"
+	// UninstallApp (macOS): o aplicativo sai da pasta Aplicativos, com os serviços que eram só dele.
+	UninstallApp = "app"
 )
 
 // As origens dos pacotes do Linux no inventário (internal/inventory).

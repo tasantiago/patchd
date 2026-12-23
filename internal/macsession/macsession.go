@@ -87,20 +87,21 @@ func (m Mac) script(ctx context.Context, s Session, js string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// appsScript lista os programas com ícone no Dock; com CLOSE, pede a cada um que feche, como o Encerrar do menu: quem tem
-// algo por salvar pergunta à pessoa e continua aberto. O Finder não fecha.
+// appsScript lista os programas com ícone no Dock; com INSIDE, os que rodam de dentro desse aplicativo, com ícone ou sem. Com
+// CLOSE, pede a cada um que feche, como o Encerrar do menu: quem tem algo por salvar pergunta à pessoa e continua aberto. O
+// Finder não fecha.
 const appsScript = `ObjC.import('AppKit');
-const out = [];
+const out = [], root = INSIDE.normalize();
 for (const a of ObjC.unwrap($.NSWorkspace.sharedWorkspace.runningApplications)) {
-	if (a.activationPolicy != 0) continue;
-	const id = ObjC.unwrap(a.bundleIdentifier) || '';
-	if (id === 'com.apple.finder' || (ONLY.length && ONLY.indexOf(id) < 0)) continue;
+	const id = ObjC.unwrap(a.bundleIdentifier) || '', path = a.bundleURL.isNil() ? '' : ObjC.unwrap(a.bundleURL.path);
+	if (id === 'com.apple.finder') continue;
+	if (root ? (path.normalize() + '/').indexOf(root + '/') !== 0 : a.activationPolicy != 0 || (ONLY.length && ONLY.indexOf(id) < 0)) continue;
 	if (CLOSE) a.terminate;
-	out.push({id: id, name: ObjC.unwrap(a.localizedName) || id, path: a.bundleURL.isNil() ? '' : ObjC.unwrap(a.bundleURL.path), pid: a.processIdentifier});
+	out.push({id: id, name: ObjC.unwrap(a.localizedName) || id, path: path, pid: a.processIdentifier});
 }
 JSON.stringify(out);`
 
-func (m Mac) apps(ctx context.Context, s Session, ask bool, only []string) ([]App, error) {
+func (m Mac) apps(ctx context.Context, s Session, ask bool, inside string, only []string) ([]App, error) {
 	if only == nil {
 		only = []string{}
 	}
@@ -113,7 +114,11 @@ func (m Mac) apps(ctx context.Context, s Session, ask bool, only []string) ([]Ap
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.script(ctx, s, fmt.Sprintf("const ONLY = %s, CLOSE = %t;\n%s", ids, ask, appsScript))
+	root, err := json.Marshal(inside)
+	if err != nil {
+		return nil, err
+	}
+	out, err := m.script(ctx, s, fmt.Sprintf("const ONLY = %s, INSIDE = %s, CLOSE = %t;\n%s", ids, root, ask, appsScript))
 	if err != nil {
 		return nil, fmt.Errorf("ver os programas abertos de %s: %w", s.Account, err)
 	}
@@ -126,13 +131,23 @@ func (m Mac) apps(ctx context.Context, s Session, ask bool, only []string) ([]Ap
 
 // Apps: os programas abertos na sessão; com only, só os desses identificadores.
 func (m Mac) Apps(ctx context.Context, s Session, only ...string) ([]App, error) {
-	return m.apps(ctx, s, false, only)
+	return m.apps(ctx, s, false, "", only)
 }
 
 // Quit pede aos programas da sessão que fechem e devolve a quem pediu; com only, só aos desses identificadores. Pedir não é
 // fechar: quem chama confere com Apps.
 func (m Mac) Quit(ctx context.Context, s Session, only ...string) ([]App, error) {
-	return m.apps(ctx, s, true, only)
+	return m.apps(ctx, s, true, "", only)
+}
+
+// Inside: o que está aberto e roda de dentro do aplicativo app (o caminho dele), também o que só tem ícone na barra de menus.
+func (m Mac) Inside(ctx context.Context, s Session, app string) ([]App, error) {
+	return m.apps(ctx, s, false, app, nil)
+}
+
+// QuitInside pede que feche a tudo o que roda de dentro do aplicativo app.
+func (m Mac) QuitInside(ctx context.Context, s Session, app string) ([]App, error) {
+	return m.apps(ctx, s, true, app, nil)
 }
 
 // lockScript bloqueia a tela como o Bloquear Tela do menu Apple. A função é do próprio macOS e não pede permissão.
