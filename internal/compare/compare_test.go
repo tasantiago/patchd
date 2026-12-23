@@ -47,7 +47,7 @@ func texto(s Section) string {
 func TestSoAsDiferencas(t *testing.T) {
 	agora := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	sim, nao, antes := true, false, agora.Add(-40*24*time.Hour)
-	a := lado([]protocol.Software{{Name: "Editor 2.0", Version: "2.0"}, {Name: "Igual", Version: "1"}, {Name: "Só aqui", Version: "3"}, {Name: "Peça", SystemComponent: true}, {Name: "KB1", IsUpdate: true}})
+	a := lado([]protocol.Software{{Name: "Editor 2.0", Version: "2.0"}, {Name: "Igual", Version: "1"}, {Name: "Só aqui", Version: "3"}, {Name: "Peça", SystemComponent: true}, {Name: "KB1", IsUpdate: true}, {Name: "com.exemplo.editor", Source: protocol.SourceMacReceipt}})
 	b := lado([]protocol.Software{{Name: "Editor 2.1", Version: "2.1"}, {Name: "Igual", Version: "1"}, {Name: "Só lá"}})
 	a.Inventory.Hardware.MemoryBytes, b.Inventory.Hardware.MemoryBytes = 8<<30, 16<<30
 	a.Scan = &protocol.PatchScanReport{Reboot: &protocol.RebootStatus{Pending: &sim, LastBoot: &antes}, Scans: []protocol.ScanResult{{Missing: []protocol.MissingUpdate{{ID: "x", KBs: []string{"5001"}, Title: "Correção de dezembro"}, {ID: "v", Title: "Vacina", Classification: "definition"}}}, {Error: "falhou"}}}

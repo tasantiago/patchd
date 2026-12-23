@@ -57,6 +57,15 @@ type Software struct {
 	Source    string `json:"source"`              // de onde o dado veio (P-03)
 }
 
+// SourceMacReceipt: o recibo que um instalador (.pkg) deixa no Mac. Prova que algo foi instalado, e não que ainda está lá: sobrevive ao
+// aplicativo apagado, e tem outro nome e outro número.
+const SourceMacReceipt = "pkgutil (recibo de instalação)"
+
+// Auxiliary: a entrada não é um programa por si só: é parte do sistema, atualização de outro ou recibo de um instalador do Mac.
+func (s Software) Auxiliary() bool {
+	return s.SystemComponent || s.IsUpdate || s.Source == SourceMacReceipt
+}
+
 // Como uma entrada se desinstala em silêncio (Software.Uninstall).
 const (
 	UninstallMSI   = "msi"   // msiexec /x com o ProductCode

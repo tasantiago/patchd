@@ -75,6 +75,7 @@ type timelineReport struct {
 		Update  bool   `json:"is_update"`
 		User    string `json:"user"`         // de quem é a instalação; vazio: do computador
 		Date    string `json:"install_date"` // AAAA-MM-DD, quando o instalador diz
+		Source  string `json:"source"`
 	} `json:"software"`
 	Errors []string `json:"errors"`
 }
@@ -92,7 +93,7 @@ type programSet map[string]map[string]string
 func (r timelineReport) byOwner() map[string]programSet {
 	out := map[string]programSet{"": {}}
 	for _, s := range r.Software {
-		if s.Name == "" || s.Update {
+		if s.Name == "" || s.Update || s.Source == protocol.SourceMacReceipt { // cada atualização do macOS e de um programa deixa vários recibos
 			continue
 		}
 		if out[s.User] == nil {

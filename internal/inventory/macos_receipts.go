@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // Recibos de instalação do macOS.
 const (
 	pkgutilPath    = "/usr/sbin/pkgutil"
-	receiptsSource = "pkgutil (recibo de instalação)"
+	receiptsSource = protocol.SourceMacReceipt
 )
 
 // receiptToSoftware converte um recibo (plist do pkgutil --pkg-info-plist) em Software.

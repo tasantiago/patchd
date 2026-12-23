@@ -209,12 +209,17 @@ func (s Sensors) program(ctx context.Context, needle string) jobs.QueryAnswer {
 		return jobs.QueryAnswer{Value: "erro ao listar", Extra: err.Error()}
 	}
 	n := strings.ToLower(needle)
+	list = slices.DeleteFunc(slices.Clone(list), func(sw protocol.Software) bool {
+		// O marcador do .bat de senha da BIOS não é programa (docs/bios-senha.md, seção 11).
+		return bioslegacy.IsMarker(sw.Name, "") || !strings.Contains(strings.ToLower(sw.Name), n)
+	})
+	// No Mac, o recibo do instalador só responde por um programa que não tem aplicativo: ao lado dele, seria outra versão do mesmo.
+	receipt := func(sw protocol.Software) bool { return sw.Source == protocol.SourceMacReceipt }
+	if slices.ContainsFunc(list, func(sw protocol.Software) bool { return !receipt(sw) }) {
+		list = slices.DeleteFunc(list, receipt)
+	}
 	var versions, names []string
 	for _, sw := range list {
-		// O marcador do .bat de senha da BIOS não é programa (docs/bios-senha.md, seção 11).
-		if bioslegacy.IsMarker(sw.Name, "") || !strings.Contains(strings.ToLower(sw.Name), n) {
-			continue
-		}
 		v := sw.Version
 		if v == "" {
 			v = "sem versão"

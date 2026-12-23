@@ -30,7 +30,8 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.os_family, s->>'name', coalesce(s->>'publisher', ''), coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
 		       coalesce(s->>'uninstall', ''),
-		       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false),
+		       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false)
+		         OR coalesce(s->>'source', '') = 'pkgutil (recibo de instalação)',
 		       count(DISTINCT m.id)
 		FROM machines m
 		JOIN inventory_reports i ON i.id = m.current_inventory_id
@@ -97,7 +98,7 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 			if s.Name == "" {
 				continue
 			}
-			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.SystemComponent || s.IsUpdate}
+			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.Auxiliary()}
 			if count[k] == nil {
 				count[k] = map[string]bool{}
 			}

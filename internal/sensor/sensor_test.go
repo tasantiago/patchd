@@ -25,7 +25,9 @@ func TestSensores(t *testing.T) {
 		Software: func(context.Context) ([]protocol.Software, error) {
 			return []protocol.Software{{Name: "LibreOffice 25.2", Version: "25.2.1.1"}, {Name: "LibreOffice Help Pack", Version: "25.2.1.1"},
 				{Name: "libreoffice (x86)", Version: "24.8.0"}, {Name: "7-Zip", Version: "24.09"},
-				{Name: "BIOS_password", Version: "Exemplo@12345678"}, {Name: "HP BIOS Config", Version: "4.0"}}, nil
+				{Name: "BIOS_password", Version: "Exemplo@12345678"}, {Name: "HP BIOS Config", Version: "4.0"},
+				{Name: "Leitor", Version: "2.0", Source: "/Applications/Leitor.app"}, {Name: "com.exemplo.leitor", Version: "2.0.0.1", Source: protocol.SourceMacReceipt},
+				{Name: "com.exemplo.comando", Version: "3.1", Source: protocol.SourceMacReceipt}}, nil
 		},
 		Registry: func(path, name string) (string, bool, bool, error) {
 			switch {
@@ -53,6 +55,9 @@ func TestSensores(t *testing.T) {
 		// O marcador do .bat de senha da BIOS não é programa: fica fora da resposta.
 		{jobs.QueryParams{Sensor: jobs.SensorProgram, Arg: "bios"}, "4.0", "HP BIOS Config 4.0"},
 		{jobs.QueryParams{Sensor: jobs.SensorProgram, Arg: "bios_password"}, "não instalado", ""},
+		// No Mac, o recibo do instalador não é outra versão do aplicativo; sem aplicativo, é ele que responde.
+		{jobs.QueryParams{Sensor: jobs.SensorProgram, Arg: "leitor"}, "2.0", "Leitor 2.0"},
+		{jobs.QueryParams{Sensor: jobs.SensorProgram, Arg: "comando"}, "3.1", "com.exemplo.comando 3.1"},
 		{jobs.QueryParams{Sensor: jobs.SensorRegistry, Arg: `HKLM\SOFTWARE\Nada`}, "chave não existe", ""},
 		{jobs.QueryParams{Sensor: jobs.SensorRegistry, Arg: `HKLM\SOFTWARE\X`, Name: "Falta"}, "valor não existe", ""},
 		{jobs.QueryParams{Sensor: jobs.SensorRegistry, Arg: `HKLM\SOFTWARE\X`, Name: "DefaultPassword"}, "existe (conteúdo oculto: o nome parece de senha)", ""},

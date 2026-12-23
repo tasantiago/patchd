@@ -15,8 +15,9 @@ import (
 func TestScriptDoInstaladorDoMac(t *testing.T) {
 	const url = "https://patchd.exemplo:8443/a'b $(x) c"
 	for nome, sai := range map[string]string{"deu certo": "0", "não deu": "3"} {
-		dir := t.TempDir()
-		log := filepath.Join(dir, "log.txt")
+		dir := filepath.Join(t.TempDir(), "pasta com espaço")
+		_ = os.Mkdir(dir, 0o700)
+		log := filepath.Join(t.TempDir(), "log.txt")
 		s := macInstallScript(url, "203.0.113.10:8443", true)
 		if n := strings.Count(s, "/Library/Logs/patchd-instalacao.log"); n != 1 {
 			t.Fatalf("o registro aparece %d vezes", n)
@@ -32,7 +33,8 @@ func TestScriptDoInstaladorDoMac(t *testing.T) {
 			t.Errorf("%s: saiu com %d", nome, got)
 		}
 		b, _ := os.ReadFile(log)
-		quer := "[install]\n[-server]\n[" + url + "]\n[-enroll-token-file]\n[./registro.token]\n[-ca-file]\n[./ca.crt]\n[-relay]\n[203.0.113.10:8443]\nfalhou aqui\n"
+		// Os arquivos vão com o caminho completo: o agente recusa a CA de outro jeito.
+		quer := "[install]\n[-server]\n[" + url + "]\n[-enroll-token-file]\n[" + dir + "/registro.token]\n[-ca-file]\n[" + dir + "/ca.crt]\n[-relay]\n[203.0.113.10:8443]\nfalhou aqui\n"
 		if string(b) != quer || !strings.HasSuffix(string(out), "falhou aqui\n") {
 			t.Errorf("%s: %q; na tela %q", nome, b, out)
 		}

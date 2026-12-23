@@ -5,6 +5,7 @@ import "time"
 // Tempos da agenda. RNF-03: check-in de hora em hora com sorteio, busca uma vez por dia.
 const (
 	initialSplayMax = 5 * time.Minute  // espera aleatória na partida: a frota não liga toda junta
+	firstSplayMax   = 30 * time.Second // na primeira partida depois de instalar: quem instala espera o computador aparecer no painel
 	checkinJitter   = 0.10             // ±10% no intervalo de check-in
 	backoffMin      = 30 * time.Second // primeira nova tentativa depois de falha transitória
 	scanJitter      = 2 * time.Hour    // ±2 h na próxima busca: as buscas da frota se espalham no dia
@@ -21,9 +22,13 @@ func between(r randFn, lo, hi time.Duration) time.Duration {
 	return lo + time.Duration(r(int64(hi-lo)+1))
 }
 
-// initialDelay é a espera antes do primeiro check-in: até 5 min, nunca mais que o intervalo.
-func initialDelay(r randFn, interval time.Duration) time.Duration {
-	return between(r, 0, min(initialSplayMax, interval))
+// initialDelay é a espera antes do primeiro check-in: até 5 min, ou 30 s num agente recém-instalado, nunca mais que o intervalo.
+func initialDelay(r randFn, interval time.Duration, fresh bool) time.Duration {
+	splay := initialSplayMax
+	if fresh {
+		splay = firstSplayMax
+	}
+	return between(r, 0, min(splay, interval))
 }
 
 // nextCheckin é a espera normal: o intervalo com ±10%.

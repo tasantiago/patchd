@@ -42,6 +42,8 @@ func testarSoftwareParque(t *testing.T, st contratoSoftwareParque) {
 		ProductCode: "{11111111-2222-3333-4444-555555555555}", Source: `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{11111111-2222-3333-4444-555555555555}`}
 	inv("pc-a", lo, protocol.Software{Name: "KB123", Version: "1", Scope: "machine", IsUpdate: true})
 	inv("pc-b", lo)
+	inv("mac-a", protocol.Software{Name: "Leitor", Version: "2.0", Scope: "machine", Source: "/Applications/Leitor.app"},
+		protocol.Software{Name: "com.exemplo.leitor", Version: "2.0.0.1", Scope: "machine", Source: protocol.SourceMacReceipt})
 	velha := inv("pc-c", lo)
 	if _, err := st.RetireMachine(ctx, velha, "teste", "t"); err != nil {
 		t.Fatal(err)
@@ -59,6 +61,10 @@ func testarSoftwareParque(t *testing.T, st contratoSoftwareParque) {
 	}
 	if r := got["KB123"]; !r.System || r.Machines != 1 {
 		t.Errorf("atualização: %+v", r)
+	}
+	// O recibo do instalador do Mac não é programa: continua lá depois de ele sair.
+	if app, recibo := got["Leitor"], got["com.exemplo.leitor"]; app.System || app.Machines != 1 || !recibo.System || recibo.Machines != 1 {
+		t.Errorf("Mac: %+v %+v", app, recibo)
 	}
 	ins, err := st.SoftwareInstalls(ctx, "windows", []string{"LibreOffice 26.8.3.1"}, "The Document Foundation")
 	if err != nil || len(ins) != 2 || ins[0].Hostname != "pc-a" || ins[1].Hostname != "pc-b" || ins[0].Uninstall != "msi" ||
