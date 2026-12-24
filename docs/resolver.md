@@ -222,8 +222,10 @@ desta versão em diante.
 - **Conta e senha:** quem responde é o controlador de domínio, dentro da rede ou com a VPN.
 - **Arquivo em uso:** Windows e Linux, e só dos 12 últimos que o sistema registrou como abertos. Numa pasta do OneDrive ou do
   SharePoint não há marca: quem diz quem está nele é o próprio Office.
-- **Teclado e tela estranhos:** a leitura completa é do Windows. No Linux, vale para o GNOME; no macOS, diz o que está ligado e
-  abre a tela da Acessibilidade. Lupa, leitor, contraste e filtro de cores, no Windows, desligam-se pelo atalho que a página
+- **Teclado e tela estranhos:** a leitura completa é do Windows. No Linux, o GNOME (Wayland ou Xorg) e as áreas de trabalho com
+  X11 (Cinnamon, Xfce, MATE, KDE) dizem o arranjo em uso, e um clique o troca por outro que a pessoa já tem; a lupa, o leitor e o
+  contraste, só no GNOME. No KDE com Wayland, só o Caps Lock e o Num Lock. No macOS, diz o que está ligado e abre a tela da
+  Acessibilidade. Lupa, leitor, contraste e filtro de cores, no Windows, desligam-se pelo atalho que a página
   mostra. O teclado virado para o inglês só se percebe pelo que o sistema diz: ele não sabe o que está desenhado nas teclas.
 - **Programa travado e fechar:** só no Windows, onde o sistema diz quem parou de responder. No macOS e no Linux, a Central
   mostra o que pesa.
@@ -236,7 +238,11 @@ desta versão em diante.
   computador não guarda essa lista, e não que nada foi aberto.
 - **A outra tela:** no Linux, a Central diz se o computador a vê e a usa, sem saber se repete ou estende; no macOS, só vê as
   que já estão em uso. Trocar o modo com um clique, só no Windows.
-- **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler.
+- **Som no Linux:** pelo PulseAudio ou PipeWire (`pactl` ou `wpctl`). Sem eles, a Central diz que não deu para ler. Sem placa de
+  som, o sistema mostra uma saída que não toca nada (*Dummy Output*), e a põe também no lugar do microfone: a Central diz que não há.
+- **O botão das configurações, no Linux:** abre na tela certa no GNOME, Cinnamon, KDE, Xfce, MATE, LXQt e Budgie. Só aparece quando o
+  programa delas está instalado.
 - **Permissão do navegador para o microfone e a câmera** é de cada site, e a Central não a vê: a dica do cadeado aparece
   sempre.
-- **Programas que fecharam:** no Linux, a Central não vê o registro sem ser administrador, e diz isso.
+- **Programas que fecharam, no Linux:** a Central lê só o que é da pessoa, onde a distribuição guarda ([linux.md](linux.md#programa-que-fecha-e-computador-que-desliga)). No
+  Debian sem o `systemd-coredump`, ninguém guarda de um jeito que ela possa ver, e a Central diz que não sabe; o painel vê.
