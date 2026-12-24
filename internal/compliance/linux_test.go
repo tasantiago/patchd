@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -175,5 +176,125 @@ func TestEcossistemas(t *testing.T) {
 	}
 	if _, ok := FedoraRelease("42", []string{"F43", "F44"}); ok {
 		t.Error("F42 fora do catálogo")
+	}
+}
+
+// O Debian 12 pela busca do apt: o apt não dá o aviso nem a CVE, e diz a versão de cada binário.
+func TestEvaluateOwnSearchDebian(t *testing.T) {
+	inv := []protocol.Software{
+		deb("util-linux", "2.38.1-5+deb12u1", "util-linux", "2.38.1-5+deb12u1"),
+		deb("mount", "2.38.1-5+deb12u1", "util-linux", "2.38.1-5+deb12u1"),
+		deb("bsdutils", "1:2.38.1-5+deb12u1", "util-linux", "2.38.1-5+deb12u1"), // a versão própria, com época
+		{Name: "libc6", Version: "2.36-9+deb12u8", Arch: "amd64", SourcePackage: "glibc", SourcePackageVersion: "2.36-9+deb12u8"},
+		{Name: "libc6", Version: "2.36-9+deb12u8", Arch: "i386", SourcePackage: "glibc", SourcePackageVersion: "2.36-9+deb12u8"},
+		deb("libxml2", "2.9.14+dfsg-1.3~deb12u1+b2", "libxml2", "2.9.14+dfsg-1.3~deb12u1"), // recompilado: é a mesma fonte
+		deb("curl", "7.88.1-10+deb12u12", "curl", "7.88.1-10+deb12u12"),
+		deb("tzdata", "2024a-0+deb12u1", "tzdata", "2024a-0+deb12u1"),
+		deb("linux-image-6.1.0-28-amd64", "6.1.119-1", "linux-signed-amd64", "6.1.119+1"),
+		deb("linux-image-amd64", "6.1.119-1", "linux-signed-amd64", "6.1.119+1"),
+	}
+	seg := func(pkg, de, para string) protocol.MissingUpdate {
+		return protocol.MissingUpdate{ID: pkg, Title: pkg, Package: pkg, InstalledVersion: de, FixedVersion: para, Classification: "security", Source: "apt"}
+	}
+	comum := seg("tzdata", "2024a-0+deb12u1", "2024b-0+deb12u1")
+	comum.Classification = "update"
+	r := EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", []protocol.MissingUpdate{
+		seg("bsdutils", "1:2.38.1-5+deb12u1", "1:2.38.1-5+deb12u3"),
+		seg("util-linux", "2.38.1-5+deb12u1", "2.38.1-5+deb12u3"),
+		seg("mount", "2.38.1-5+deb12u1", "2.38.1-5+deb12u3"),
+		seg("libc6:i386", "2.36-9+deb12u8", "2.36-9+deb12u10"),
+		seg("libc6", "2.36-9+deb12u8", "2.36-9+deb12u10"),
+		seg("libxml2", "2.9.14+dfsg-1.3~deb12u1+b2", "2.9.14+dfsg-1.3~deb12u2"),
+		seg("linux-image-amd64", "6.1.119-1", "6.1.128-1"),
+		seg("linux-image-6.1.0-31-amd64", "", "6.1.128-1"),     // pacote novo: vem com o linux-image-amd64
+		seg("curl", "7.88.1-10+deb12u8", "7.88.1-10+deb12u12"), // atualizado depois da busca
+		comum,
+	}, map[string]bool{"CVE-2026-1111": true})
+
+	type item struct{ fonte, instalada, alvo, pacotes string }
+	quer := []item{
+		{"bsdutils", "1:2.38.1-5+deb12u1", "1:2.38.1-5+deb12u3", "bsdutils"},
+		{"glibc", "2.36-9+deb12u8", "2.36-9+deb12u10", "libc6:i386 libc6"},
+		{"libxml2", "2.9.14+dfsg-1.3~deb12u1+b2", "2.9.14+dfsg-1.3~deb12u2", "libxml2"},
+		{"linux-image-amd64", "6.1.119-1", "6.1.128-1", "linux-image-amd64"},
+		{"util-linux", "2.38.1-5+deb12u1", "2.38.1-5+deb12u3", "util-linux mount"},
+	}
+	var veio []item
+	for _, f := range r.Findings {
+		veio = append(veio, item{f.Source, f.Installed, f.Target, strings.Join(f.Binaries, " ")})
+		if len(f.Advisories) != 1 || f.Advisories[0].ID != OwnSearch || f.Exploited() {
+			t.Errorf("%s: %+v", f.Source, f.Advisories)
+		}
+	}
+	if !slices.Equal(veio, quer) {
+		t.Errorf("veio     %v\nesperado %v", veio, quer)
+	}
+	if r.Kernel.Source != "linux-signed-amd64" || r.Kernel.Version != "6.1.119+1" || len(r.Kernel.Newer) != 0 || r.Sources != 6 {
+		t.Errorf("kernel e fontes: %+v %d", r.Kernel, r.Sources)
+	}
+
+	// Depois da atualização, antes de reiniciar: o kernel novo está instalado, e o antigo é o que roda.
+	inv = append(inv, deb("linux-image-6.1.0-31-amd64", "6.1.128-1", "linux-signed-amd64", "6.1.128+1"))
+	if r = EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", nil, nil); len(r.Findings) != 0 || !slices.Equal(r.Kernel.Newer, []string{"6.1.128+1"}) {
+		t.Errorf("kernel novo à espera do reinício: %+v", r)
+	}
+}
+
+// O Rocky 9 pela busca do dnf: um aviso por linha, com a severidade e, quando deu para ler, as CVEs.
+func TestEvaluateOwnSearchRocky(t *testing.T) {
+	rpm := func(name, ver, src, srcVer string) protocol.Software {
+		return protocol.Software{Name: name, Version: ver, SourcePackage: src, SourcePackageVersion: srcVer}
+	}
+	inv := []protocol.Software{
+		rpm("openssl", "1:3.0.7-24.el9", "openssl", "3.0.7-24.el9"),
+		rpm("openssl-libs", "1:3.0.7-24.el9", "openssl", "3.0.7-24.el9"),
+		rpm("xz-libs", "5.2.5-8.el9_0", "xz", "5.2.5-8.el9_0"),
+		rpm("perl-libs", "4:5.32.1-480.el9", "perl", "5.32.1-480.el9"),
+		rpm("perl-Errno", "1.30-480.el9", "perl", "5.32.1-480.el9"),
+		rpm("vim-minimal", "2:8.2.2637-20.el9_1", "vim", "8.2.2637-20.el9_1"),
+		rpm("kernel-core", "5.14.0-427.el9", "kernel", "5.14.0-427.el9"),
+		rpm("kernel-core", "5.14.0-503.el9", "kernel", "5.14.0-503.el9"),
+	}
+	seg := func(id, pkg, para, sev, dia string, cves ...string) protocol.MissingUpdate {
+		return protocol.MissingUpdate{ID: id, Title: pkg + "-" + para + ".x86_64", Package: pkg, FixedVersion: para, Classification: "security", Severity: sev, ReleasedAt: dia, CVEs: cves, Source: "dnf"}
+	}
+	missing := []protocol.MissingUpdate{
+		seg("RLSA-2026:10", "openssl-libs", "1:3.0.7-27.el9", "Moderate", "2026-10-01", "CVE-2026-10"),
+		seg("RLSA-2026:30", "openssl-libs", "1:3.2.2-6.el9", "Low", "2026-12-01"),
+		seg("RLSA-2026:30", "openssl", "1:3.2.2-6.el9", "Low", "2026-12-01"),
+		seg("RLSA-2026:20", "xz-libs", "5.2.5-8.el9_9.1", "Important", ""),
+		seg("RLSA-2026:40", "perl-libs", "4:5.32.1-481.el9", "Moderate", ""),
+		seg("RLSA-2026:40", "perl-Errno", "1.30-481.el9", "Moderate", ""),
+		seg("RLSA-2026:50", "vim-minimal", "2:8.2.2637-22.el9", "Low", "", "CVE-2026-50", "CVE-2026-51"),
+		seg("RLSA-2026:60", "kernel-core", "5.14.0-503.el9", "Critical", ""), // já instalado, à espera do reinício
+		seg("RLSA-2026:70", "nao-instalado", "1.0-1.el9", "Critical", ""),
+	}
+	r := EvaluateOwnSearch(version.RPM, inv, "5.14.0-427.el9.x86_64", missing, map[string]bool{"CVE-2026-51": true})
+	var veio []string
+	for _, f := range r.Findings {
+		var avisos []string
+		for _, a := range f.Advisories {
+			avisos = append(avisos, a.ID+"/"+a.Severity)
+		}
+		veio = append(veio, f.Source+" "+f.Target+" ("+strings.Join(f.Binaries, ",")+") "+strings.Join(avisos, " "))
+	}
+	quer := []string{ // a explorada, e depois da mais grave para a mais leve
+		"vim 2:8.2.2637-22.el9 (vim-minimal) RLSA-2026:50/Low",
+		"xz 5.2.5-8.el9_9.1 (xz-libs) RLSA-2026:20/Important",
+		"openssl 1:3.2.2-6.el9 (openssl-libs,openssl) RLSA-2026:10/Moderate RLSA-2026:30/Low",
+		"perl 4:5.32.1-481.el9 (perl-libs) RLSA-2026:40/Moderate",
+		"perl-Errno 1.30-481.el9 (perl-Errno) RLSA-2026:40/Moderate",
+	}
+	if !slices.Equal(veio, quer) {
+		t.Errorf("veio\n%s\nesperado\n%s", strings.Join(veio, "\n"), strings.Join(quer, "\n"))
+	}
+	if f := r.Findings[0]; !slices.Equal(f.Advisories[0].KEV, []string{"CVE-2026-51"}) || !f.Exploited() {
+		t.Errorf("explorada: %+v", f)
+	}
+	if a := r.Findings[2].Advisories[0]; !a.Published.Equal(dia(2026, 10, 1)) || a.Fixed != "1:3.0.7-27.el9" {
+		t.Errorf("a data e a versão do aviso: %+v", a)
+	}
+	if r.Kernel.Version != "0:5.14.0-427.el9" || !slices.Equal(r.Kernel.Newer, []string{"0:5.14.0-503.el9"}) {
+		t.Errorf("kernel: %+v", r.Kernel)
 	}
 }

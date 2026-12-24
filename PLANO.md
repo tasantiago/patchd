@@ -496,7 +496,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | ID | Tarefa | Estado |
 |---|---|---|
 | LIN0 | Sonda: o agente de hoje em 13 distribuições, e como serviço num Ubuntu de verdade | em andamento |
-| LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam | em andamento |
+| LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam. Conferido em seis delas, buscando, instalando e buscando de novo (docs/linux.md) | **feito** |
 | LIN2 | O que o serviço do agente não alcança no Linux por causa das próprias proteções: a mensagem na tela, a limpeza do `/tmp`, as iscas | a fazer |
 | LIN3 | Reparar o gerenciador de pacotes: instalação pela metade, dependência quebrada, `/boot` cheio de kernel velho; e o diagnóstico que aponta para ela | a fazer |
 | LIN4 | Correções rápidas do Linux: som, rede, Bluetooth, área de trabalho, login do domínio, conta travada por senha errada | a fazer |
@@ -508,7 +508,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN10 | Tela remota no Linux (X11), com a pergunta a quem está na máquina | a fazer |
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
-| LIN13 | Debian, Mint, RHEL, Rocky e Alma deixam de aparecer como *desconhecido*: a avaliação das correções de segurança deles | a fazer |
+| LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
 | LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | a fazer |
 | LIN98 | Caça a bugs e testes que faltam no Linux | a fazer |
 | LIN99 | `RELATORIO-2026-12-24-linux.md` | a fazer |

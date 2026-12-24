@@ -20,6 +20,7 @@ import (
 type bancoComplianceFalso struct {
 	mu       sync.Mutex // o cache avalia em paralelo; pedidoEc e pedidoW são anotados
 	inv      map[string]protocol.InventoryReport
+	buscas   map[string]protocol.PatchScanReport
 	ubuntu   []compliance.Advisory
 	fedora   []compliance.Advisory
 	kevs     []kev.Vuln
@@ -104,6 +105,11 @@ func (b *bancoComplianceFalso) ResolveMachine(_ context.Context, prefix string) 
 func (b *bancoComplianceFalso) LatestInventory(_ context.Context, id string) (protocol.InventoryReport, bool, error) {
 	r, ok := b.inv[id]
 	return r, ok && r.SchemaVersion > 0, nil
+}
+
+func (b *bancoComplianceFalso) LatestScan(_ context.Context, id string) (protocol.PatchScanReport, bool, error) {
+	r, ok := b.buscas[id]
+	return r, ok, nil
 }
 
 func (b *bancoComplianceFalso) UbuntuEcosystemsKnown(context.Context) ([]string, error) {
@@ -222,6 +228,71 @@ func TestEvaluateMachine(t *testing.T) {
 	}
 	if _, err := evaluateMachine(ctx, banco, "7aa6", evalOptions{Assume: "25H2"}); err == nil || !strings.Contains(err.Error(), "só valem para máquinas Windows") {
 		t.Errorf("-como no Ubuntu: %v", err)
+	}
+}
+
+// Debian, Mint, RHEL, Rocky, Alma: sem catálogo no patchd, quem diz o que falta é a busca da própria máquina.
+func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
+	agora := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	ontem, mesPassado := agora.Add(-24*time.Hour), agora.Add(-30*24*time.Hour)
+	inv := func(id, nome, ver, kernel string, sw ...protocol.Software) protocol.InventoryReport {
+		return protocol.InventoryReport{SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{Family: "linux", ID: id, Name: nome, Version: ver, Kernel: kernel}, Software: sw}
+	}
+	curl := protocol.Software{Name: "curl", Version: "7.88.1-10+deb12u8", SourcePackage: "curl", SourcePackageVersion: "7.88.1-10+deb12u8"}
+	vim := protocol.Software{Name: "vim-minimal", Version: "2:8.2.2637-20.el9_1", SourcePackage: "vim", SourcePackageVersion: "8.2.2637-20.el9_1"}
+	busca := func(quando time.Time, r protocol.ScanResult) protocol.PatchScanReport {
+		return protocol.PatchScanReport{SchemaVersion: 1, ScannedAt: quando, Scans: []protocol.ScanResult{r}}
+	}
+	curlNovo := protocol.MissingUpdate{ID: "curl", Package: "curl", InstalledVersion: "7.88.1-10+deb12u8", FixedVersion: "7.88.1-10+deb12u12", Classification: "security"}
+	banco := &bancoComplianceFalso{
+		inv: map[string]protocol.InventoryReport{
+			"deb-1":   inv("debian", "Debian GNU/Linux", "12", "6.1.0-28-amd64", curl),
+			"deb-2":   inv("debian", "Debian GNU/Linux", "12", "", curl),
+			"deb-3":   inv("debian", "Debian GNU/Linux", "13", "", curl),
+			"deb-4":   inv("linuxmint", "Linux Mint", "22", "", curl),
+			"deb-5":   inv("debian", "Debian GNU/Linux", "12", "", curl),
+			"rocky-1": inv("rocky", "Rocky Linux", "9.4", "", vim),
+			"suse-1":  inv("opensuse-leap", "openSUSE Leap", "15.6", ""),
+			"bsd-1":   {SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{ID: "freebsd", Name: "FreeBSD", Version: "14"}},
+		},
+		buscas: map[string]protocol.PatchScanReport{
+			"deb-1":   busca(ontem, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{curlNovo}, CatalogCheckedAt: &ontem}),
+			"deb-2":   busca(ontem, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{}, CatalogCheckedAt: &mesPassado}),
+			"deb-3":   busca(mesPassado, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{}, CatalogCheckedAt: &mesPassado, Error: "apt-get: 1 linha(s) Inst fora do formato"}),
+			"deb-4":   busca(ontem, protocol.ScanResult{Source: "apt", Error: "E: dpkg was interrupted"}),
+			"rocky-1": busca(ontem, protocol.ScanResult{Source: "dnf", Missing: []protocol.MissingUpdate{{ID: "RLSA-2026:50", Package: "vim-minimal", FixedVersion: "2:8.2.2637-22.el9", Severity: "Low", Classification: "security", CVEs: []string{"CVE-2026-51"}}}}),
+			"suse-1":  busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "opensuse-leap" sem busca de atualizações`}),
+		},
+		kevs: []kev.Vuln{{CVE: "CVE-2026-51"}},
+	}
+	for id, trechos := range map[string][]string{
+		"deb-1":   {"Catálogo: busca da própria máquina (apt)", "1 com correção pendente (0 com CVE explorada", "7.88.1-10+deb12u12", "1 (repositório de segurança)"},
+		"deb-2":   {"0 com correção pendente", "ATENÇÃO: as listas de pacotes desta máquina são de 24/11/2026"},
+		"deb-3":   {"0 com correção pendente", "ATENÇÃO: a última busca desta máquina é de 24/11/2026", "ATENÇÃO: a busca desta máquina veio com erro"},
+		"deb-4":   {"Sem avaliação: Linux Mint 22: a busca de atualizações da máquina falhou (apt: E: dpkg was interrupted)"},
+		"deb-5":   {"Sem avaliação: Debian GNU/Linux 12: a máquina ainda não mandou a busca de atualizações"},
+		"rocky-1": {"Catálogo: busca da própria máquina (dnf)", "1 com CVE explorada no KEV", "1 (RLSA-2026:50)"},
+		"suse-1":  {"Sem avaliação: openSUSE Leap 15.6: o patchd não tem busca de atualizações para esta distribuição"},
+		"bsd-1":   {"Sem avaliação: FreeBSD 14: o patchd não tem catálogo para este sistema"},
+	} {
+		ev, err := evaluateMachine(context.Background(), banco, id, evalOptions{Now: agora})
+		var out bytes.Buffer
+		printEval(ev, true, agora, &out)
+		for _, trecho := range trechos {
+			if err != nil || !strings.Contains(out.String(), trecho) {
+				t.Errorf("%s: faltou %q (%v) em:\n%s", id, trecho, err, out.String())
+			}
+		}
+		if avisou := strings.Contains(out.String(), "listas de pacotes desta máquina"); avisou != (id == "deb-2") {
+			t.Errorf("%s: aviso das listas %v", id, avisou)
+		}
+	}
+
+	// O painel recebe o item com os pacotes: é o que se aprova, e o que o job leva.
+	ev, _ := evaluateMachine(context.Background(), banco, "rocky-1", evalOptions{Now: agora})
+	if _, items := pendingItems(ev); len(items) != 1 || items[0].ID != "vim" || !items[0].Exploited || items[0].Severity != "Low" || items[0].FixedIn != "2:8.2.2637-22.el9" ||
+		items[0].Note != "RLSA-2026:50" || !slices.Equal(items[0].Packages, []string{"vim-minimal"}) {
+		t.Errorf("item: %+v", items)
 	}
 }
 

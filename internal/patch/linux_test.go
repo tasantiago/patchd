@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,6 +106,34 @@ ELSA-2026-121299 Important/Sec. shadow-utils-2:4.9-17.el9_9.1.x86_64
 ELSA-2026-119875 Low/Sec.       gnutls-3.8.10-10.el9_9.x86_64
 RLSA-2026:98119  Unknown/Sec.   vim-minimal-2:8.0.1763-34.el8_10.x86_64
 `
+
+// O mesmo dnf 4, com --with-cve: vêm também os outros números do aviso (o da Red Hat e o da própria distribuição).
+const dnf4CVEs = `RHSA-2025:20155  Moderate/Sec.  binutils-gold-2.41-58.el10.alma.1.x86_64
+CVE-2025-5244    Moderate/Sec.  binutils-gold-2.41-58.el10.alma.1.x86_64
+ALSA-2025:20155  Moderate/Sec.  binutils-gold-2.41-58.el10.alma.1.x86_64
+CVE-2026-127039 Low/Sec.       gnutls-3.8.10-10.el9_9.x86_64
+CVE-2026-127040 Low/Sec.       gnutls-3.8.10-10.el9_9.x86_64
+CVE-2026-127040 Low/Sec.       gnutls-3.8.10-10.el9_9.x86_64
+CVE-2026-1      Important/Sec. shadow-utils-2:4.9-17.el9_9.1.x86_64
+CVE-2026-150246 Important/Sec. shadow-utils-2:4.9-17.el9_9.1.x86_64
+`
+
+func TestAddCVEs(t *testing.T) {
+	list, err := parseDnf4Advisories([]byte(dnf4Real))
+	if err != nil {
+		t.Fatal(err)
+	}
+	addCVEs(list, []byte(dnf4CVEs))
+	for i, quer := range [][]string{nil, nil, {"CVE-2025-5244"}, {"CVE-2026-150246"}, {"CVE-2026-127039", "CVE-2026-127040"}, nil} {
+		if !slices.Equal(list[i].CVEs, quer) {
+			t.Errorf("%s: %v, esperado %v", list[i].Title, list[i].CVEs, quer)
+		}
+	}
+	addCVEs(list, nil)
+	if list[3].CVEs != nil {
+		t.Errorf("sem as CVEs: %v", list[3].CVEs)
+	}
+}
 
 func TestParseDnf4Advisories(t *testing.T) {
 	list, err := parseDnf4Advisories([]byte(dnf4Real))

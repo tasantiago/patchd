@@ -51,12 +51,25 @@ func (s linuxScanner) Scan(ctx context.Context, opts Options) []protocol.ScanRes
 	return results
 }
 
-// scanApt simula a atualização completa, sem atualizar as listas nem instalar nada.
-// As datas do catálogo vão no resultado: listas velhas produzem falso negativo.
+// aptListsMaxAge: com listas mais velhas que isto, a busca as atualiza antes, como o dnf faz sozinho. O Ubuntu as renova todo dia; o Debian,
+// de fábrica, não: sem isto ele pareceria em dia para sempre.
+const aptListsMaxAge = time.Hour
+
+// scanApt simula a atualização completa, sem instalar nada. As datas do catálogo vão no resultado: listas velhas produzem falso negativo.
 func (s linuxScanner) scanApt(ctx context.Context) protocol.ScanResult {
 	start := time.Now()
 	r := protocol.ScanResult{Source: SourceApt}
+	refreshed := false
+	if _, checked := aptMetadataDates(s.readFile, s.listDir, s.modTime); checked == nil || start.Sub(*checked) > aptListsMaxAge {
+		// Um repositório fora do ar não impede a busca nos outros: quem conta a falha é o diagnóstico.
+		_, err := s.run.Run(ctx, aptGetPath, "update", "-qq", "-o", "DPkg::Lock::Timeout=60")
+		refreshed = err == nil
+	}
 	r.CatalogModifiedAt, r.CatalogCheckedAt = aptMetadataDates(s.readFile, s.listDir, s.modTime)
+	if refreshed {
+		now := time.Now().UTC()
+		r.CatalogCheckedAt = &now
+	}
 
 	out, err := s.run.Run(ctx, aptGetPath, "-s", "dist-upgrade")
 	r.DurationMS = time.Since(start).Milliseconds()
