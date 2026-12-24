@@ -109,7 +109,9 @@ uma conta. Nos dois casos, ela costuma ser a mesma em todos.
 
 **Usar na mesa da pessoa, sem fechar nada dela:**
 
-- **Numa janela que pede um administrador**, escolha *Suporte de TI* na lista e digite a senha revelada.
+- **Numa janela que pede um administrador**, digite a senha revelada. Se houver uma lista de contas, escolha *Suporte de TI*. No GNOME e no
+  Cinnamon não há lista: a janela já pede a da conta de suporte, mesmo que o computador tenha outro administrador.
+- **A pessoa também é administradora?** Aí a janela pede a senha dela, como sempre.
 - **No terminal**, `su - suporte`, e depois `sudo`. Com o `root`, só `su -`.
 - **O computador não abre a área de trabalho?** `Ctrl` `Alt` `F3` leva a uma tela de texto, onde a conta entra. No modo de emergência, o
   sistema pede a senha do `root`: é a melhor razão para escolher o `root`.
@@ -145,6 +147,7 @@ conta em todos, fica no banco só fechada (`mac_support_passwords`, migração 0
 troca.
 
 No Linux, a senha passa ao `chpasswd` pela entrada dele, fora das proteções do serviço do agente. Depois, o agente confere que a conta mudou e
-pergunta ao PAM se a senha nova abre; se ele disser que não, o quadro avisa.
+pergunta ao PAM se a senha nova abre; se ele disser que não, o quadro avisa. Uma regra do polkit (`/etc/polkit-1`) põe a conta de suporte no
+começo da lista de administradores, para quem não é um deles; o que o computador já aceitava continua valendo.
 
 A máquina aposentada com uma senha guardada não pode ser excluída: ela ainda abre o computador.
