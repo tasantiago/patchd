@@ -55,7 +55,7 @@ func TestCorrecoesDoLinuxNoPainel(t *testing.T) {
 			t.Errorf("faltou %q", id)
 		}
 	}
-	if strings.Contains(b, "Destravar o Bluetooth") || strings.Contains(b, "Reparar o Windows Update") {
+	if strings.Contains(b, `value="bluetooth-mac"`) || strings.Contains(b, "Reparar o Windows Update") {
 		t.Error("correção de outro sistema num Linux")
 	}
 	if l := pede(jobs.QuickFixPackages); strings.Contains(l, "erro") {

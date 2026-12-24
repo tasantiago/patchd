@@ -60,3 +60,29 @@ conta própria depois da busca sai da lista no inventário seguinte.
 - **Um pacote com versão própria é um item à parte**: o `bsdutils` vem do mesmo código do `util-linux`, mas é numerado de outro jeito.
 - **"A busca de atualizações da máquina falhou"**: o motivo vem junto. Os mais comuns são o `dpkg` parado no meio de uma instalação e um
   repositório que não responde.
+
+## Quando nada instala nem atualiza
+
+O **diagnóstico** (aba Diagnóstico da máquina, ou o robô) confere o gerenciador de pacotes e diz o que o trava. A correção **Reparar o
+gerenciador de pacotes** fica ao lado do achado:
+
+| O que o diagnóstico diz | De onde vem | O que a correção faz |
+|---|---|---|
+| *N pacotes ficaram pela metade* | O computador desligou, ou o instalador falhou, no meio de uma instalação | Termina a instalação |
+| *Falta uma dependência* | Um `.deb` instalado à mão | Instala o que falta. Se o acerto exigir tirar um programa, diz qual e não tira |
+| *O gerenciador de pacotes não funciona* | A lista de pacotes se estragou numa queda de energia | Volta com a cópia que o próprio sistema guarda; a estragada fica ao lado, em `/var/lib/dpkg/status.estragado-DATA` |
+| *O /boot está quase cheio* | Kernels antigos acumulados | Tira os antigos. Ficam o que está rodando e o mais novo |
+| *O gerenciador de pacotes está preso há N horas* | Quase sempre uma pergunta numa janela que ninguém vê | Não encerra o processo dos outros: diz o número dele, e quem atende decide |
+
+O diagnóstico também avisa do que a correção não resolve: o disco que **passou para só leitura** (o sistema achou erro nele: copie os
+arquivos antes de tudo) e a partição onde **não cabe mais nenhum arquivo**, embora haja espaço.
+
+**No RHEL, no Rocky, no Alma e na Fedora**, a correção refaz o banco de pacotes quando ele não abre e tira os kernels antigos do `/boot`.
+Um pacote em duas versões ao mesmo tempo (uma atualização interrompida) ela só aponta, com o comando que resolve.
+
+## Um repositório que não responde
+
+O `apt` e o `dnf` se recusam a trabalhar enquanto um repositório qualquer falha: basta a chave de um programa de terceiros vencer, ou o
+endereço dele mudar. O agente deixa **esse repositório** de fora e segue com os outros. O aviso, com o nome dele e o motivo, aparece na
+página da máquina e no resultado da atualização. Os repositórios da própria distribuição são obrigatórios: sem eles, a busca falha, e a
+página diz.
