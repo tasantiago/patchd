@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
 )
@@ -44,7 +45,7 @@ func TestGrupoDoMacDeVerdade(t *testing.T) {
 	}
 	tem(false)
 	for range 2 {
-		if err := g.Add(id); err != nil {
+		if err := g.Add(id, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +56,7 @@ func TestGrupoDoMacDeVerdade(t *testing.T) {
 		}
 	}
 	tem(false)
-	if err := g.Add(id); err != nil {
+	if err := g.Add(id, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command("/usr/sbin/sysadminctl", "-deleteUser", conta).CombinedOutput(); err != nil {

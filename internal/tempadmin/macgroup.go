@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
 )
@@ -69,5 +70,5 @@ func (g macAdmins) edit(verb, id string, want bool) error {
 	return cmp.Or(err, herr, errors.New("o macOS aceitou o pedido, e o grupo de administradores não mudou"))
 }
 
-func (g macAdmins) Add(id string) error    { return g.edit("-a", id, true) }
-func (g macAdmins) Remove(id string) error { return g.edit("-d", id, false) }
+func (g macAdmins) Add(id string, _ time.Time) error { return g.edit("-a", id, true) }
+func (g macAdmins) Remove(id string) error           { return g.edit("-d", id, false) }
