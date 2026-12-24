@@ -72,7 +72,7 @@ func (a *api) giveTempAdmin(ctx context.Context, t store.TempAdmin) (refusal str
 		return "", err
 	}
 	if !slices.Contains(caps, protocol.CapabilityTempAdmin) {
-		return "este computador não aceita: agente anterior, Linux sem o sudo, ou controlador de domínio", nil
+		return "este computador não aceita: agente anterior, Linux sem o sudo (instale-o), ou controlador de domínio", nil
 	}
 	if err := a.settleTempAdmins(ctx, t.MachineID); err != nil {
 		return "", err
@@ -238,8 +238,9 @@ type tempAdminView struct {
 	ID, Error string
 	Admin     bool
 	Can       bool
-	People    []string // quem está conectado: a escolha do formulário
-	Account   string   // já escolhida (a do pedido)
+	Lack      *linuxPiece // o que falta para dar, no Linux
+	People    []string    // quem está conectado: a escolha do formulário
+	Account   string      // já escolhida (a do pedido)
 	Person    string
 	Ticket    int64
 	Reason    string
@@ -285,6 +286,9 @@ func (a *api) tempAdminTab(ctx context.Context, id string, admin bool) (v tempAd
 		return v, false, err
 	}
 	v.Can = a.jobKey != nil && slices.Contains(caps, protocol.CapabilityTempAdmin)
+	if v.Lack, err = a.linuxLack(ctx, id, caps, protocol.CapabilityTempAdmin); err != nil {
+		return v, false, err
+	}
 	if err := a.settleTempAdmins(ctx, id); err != nil {
 		return v, false, err
 	}
@@ -446,10 +450,10 @@ func (a *api) tempAdminStopAction(w http.ResponseWriter, r *http.Request, s pane
 }
 
 func init() {
-	template.Must(pages.New("admin-tempo").Parse(`{{define "admin-tempo"}}{{if or .Can .Rows .Error}}<div class="card" id="admin-tempo"><div class="card-cab"><h2>Administrador por tempo limitado</h2><span class="muted">sai sozinho na hora marcada</span></div>
+	template.Must(pages.New("admin-tempo").Parse(`{{define "admin-tempo"}}{{if or .Can .Rows .Error (and .Admin .Lack)}}<div class="card" id="admin-tempo"><div class="card-cab"><h2>Administrador por tempo limitado</h2><span class="muted">sai sozinho na hora marcada</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi feito: {{.Error}}.</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Quem</th><th>Situação</th><th>Até</th><th>Dado por</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{.Account}}</td><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.Until}}{{if .CanStop}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-tempo/{{.ID}}/tirar">{{if $.Ticket}}<input type="hidden" name="pedido" value="{{$.Ticket}}">{{end}}<button class="sec" type="submit">Tirar agora</button></form>{{end}}</td><td class="col-texto">{{.By}}, {{.When}}<br><small class="muted">{{if .Ticket}}<a href="{{.Ticket}}">{{.Reason}}</a>{{else}}{{.Reason}}{{end}}</small></td></tr>{{end}}</tbody></table></div>{{end}}
-{{if and .Admin .Can}}{{if or .Account .People}}{{if not (and .Account .Rows)}}<form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/admin-tempo">
+{{if .Admin}}{{template "peca-linux" .Lack}}{{end}}{{if and .Admin .Can}}{{if or .Account .People}}{{if not (and .Account .Rows)}}<form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/admin-tempo">
 {{if .Account}}<input type="hidden" name="pedido" value="{{.Ticket}}"><p>Deixa <b>{{.Person}}</b> instalar o que precisa neste computador, sem ninguém ir até lá. A pessoa é avisada aqui no pedido: quando o computador pedir a senha de um administrador, ela usa a dela.</p>
 {{else}}<div class="campo"><label for="at-conta">Quem</label><select id="at-conta" name="conta">{{range .People}}<option>{{.}}</option>{{end}}</select></div>{{end}}
 <div class="campo"><label for="at-motivo">Motivo</label><input id="at-motivo" name="motivo" value="{{.Reason}}" required minlength="5" maxlength="300" placeholder="o chamado, o que vai instalar"></div>

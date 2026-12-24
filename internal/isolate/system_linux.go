@@ -14,18 +14,21 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-func newFirewall() firewall {
-	bin := ""
+// nft: onde ele está; "" se este computador não o tem.
+func nft() string {
 	for _, p := range []string{"/usr/sbin/nft", "/sbin/nft"} {
 		if _, err := os.Stat(p); err == nil {
-			bin = p
-			break
+			return p
 		}
 	}
-	return nftFirewall{exists: bin != "", run: func(ctx context.Context, stdin string, args ...string) error {
+	return ""
+}
+
+func newFirewall() firewall {
+	return nftFirewall{exists: func() bool { return nft() != "" }, run: func(ctx context.Context, stdin string, args ...string) error {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- caminho e argumentos fixos daqui
+		cmd := exec.CommandContext(ctx, nft(), args...) // #nosec G204 -- caminho e argumentos fixos daqui
 		cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 		cmd.Stdin = strings.NewReader(stdin)
 		var stderr bytes.Buffer

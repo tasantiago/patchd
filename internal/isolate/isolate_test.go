@@ -420,3 +420,15 @@ func TestServerAddr(t *testing.T) {
 		}
 	}
 }
+
+// O nftables instalado depois do agente vale sem reiniciar o serviço.
+func TestNftablesInstaladoDepoisDoAgente(t *testing.T) {
+	tem := false
+	i := newIsolator(nftFirewall{exists: func() bool { return tem }}, t.TempDir(), func(string, ...any) {})
+	if _, err := i.Do(t.Context(), 1, jobs.IsolateParams{Until: time.Now().Add(time.Hour)}); i.Able() || err == nil || !strings.Contains(err.Error(), "nftables") {
+		t.Errorf("sem o nftables: %v %v", i.Able(), err)
+	}
+	if tem = true; !i.Able() {
+		t.Error("com o nftables, ainda diz que não isola")
+	}
+}

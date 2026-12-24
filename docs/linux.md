@@ -103,7 +103,9 @@ anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com
 
 **Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
 pergunta do terminal e o aviso de reinício. Sem ele, o recado e o aviso ainda saem pelo KDE ou como notificação; a pergunta, não. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
-todos, por campanha.
+todos, por campanha. Num computador só, o próprio cartão (*Tela remota*, *Isolar da rede*, *Administrador por tempo limitado*) diz que programa
+falta e traz o botão *Instalar*. O agente confere a cada contato o que o computador passou a ter, e o contato vem logo depois da instalação: não
+é preciso reiniciar nada.
 
 **Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
 X11 ou Wayland, e o domínio.

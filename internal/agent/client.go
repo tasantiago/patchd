@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,9 +72,29 @@ type Client struct {
 	// Capabilities vão em cada check-in (Aula 8.1): o servidor só entrega jobs a quem
 	// anuncia que sabe recebê-los.
 	Capabilities []string
+	// Late: as que dependem de um programa do computador, conferidas a cada check-in.
+	Late []LateCapability
 
 	// Injetáveis nos testes do download.
 	downloadIdle, retryWait time.Duration
+}
+
+// LateCapability é o que o agente só faz com um programa do computador, que pode chegar ou sair depois da partida: no Linux, a janela das
+// perguntas é a do zenity, e quem o instala é o próprio painel.
+type LateCapability struct {
+	Name  string
+	Ready func() bool
+}
+
+// announced: as capacidades de agora.
+func (c *Client) announced() []string {
+	out := slices.Clone(c.Capabilities)
+	for _, l := range c.Late {
+		if l.Ready() {
+			out = append(out, l.Name)
+		}
+	}
+	return out
 }
 
 // NewClient monta o cliente com o prazo padrão.
@@ -176,7 +197,7 @@ func (c *Client) CheckInFull(ctx context.Context, inventoryHash string, state *p
 	reason string, unblocked []int64) (protocol.CheckinResponse, error) {
 	var out protocol.CheckinResponse
 	_, err := c.post(ctx, "/api/v1/agent/checkin", protocol.CheckinRequest{
-		AgentVersion: c.AgentVersion, InventoryHash: inventoryHash, SentAt: time.Now().UTC(), Capabilities: c.Capabilities,
+		AgentVersion: c.AgentVersion, InventoryHash: inventoryHash, SentAt: time.Now().UTC(), Capabilities: c.announced(),
 		State: state, Perf: perf, Reason: reason, Unblocked: unblocked,
 	}, &out)
 	return out, err

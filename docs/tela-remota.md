@@ -199,7 +199,8 @@ para todos, confira numa máquina de laboratório:
 
 É a mesma Tela remota: mesmo cartão, mesma pergunta, mesma auditoria. O Ubuntu já vem com tudo. O que ela usa é o **zenity**, que mostra a
 pergunta, e, só no GNOME com Wayland, o **GStreamer com o leitor do PipeWire**, que lê a imagem. A página **Computadores › Linux** diz em quais
-falta, com o botão que instala em todos.
+falta, com o botão que instala em todos; o cartão *Tela remota* de cada computador também diz, e instala só nele. O Fedora e o RHEL 10 não trazem
+o zenity.
 
 | Sessão da pessoa | Funciona? |
 |---|---|
