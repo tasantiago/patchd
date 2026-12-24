@@ -496,7 +496,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | ID | Tarefa | Estado |
 |---|---|---|
 | LIN0 | Sonda: o agente de hoje em 13 distribuições, e como serviço num Ubuntu de verdade | em andamento |
-| LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam | em andamento |
+| LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam. Conferido em seis delas, buscando, instalando e buscando de novo (docs/linux.md) | **feito** |
 | LIN2 | O que o serviço do agente não alcança no Linux por causa das próprias proteções: a mensagem na tela, a limpeza do `/tmp`, as iscas | a fazer |
 | LIN3 | Reparar o gerenciador de pacotes: instalação pela metade, dependência quebrada, `/boot` cheio de kernel velho; e o diagnóstico que aponta para ela | a fazer |
 | LIN4 | Correções rápidas do Linux: som, rede, Bluetooth, área de trabalho, login do domínio, conta travada por senha errada | a fazer |
