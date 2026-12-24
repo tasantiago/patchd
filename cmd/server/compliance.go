@@ -17,8 +17,10 @@ import (
 	"github.com/tasantiago/patchd/internal/compliance"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/export"
+	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/thirdparty"
 	"github.com/tasantiago/patchd/internal/version"
 )
@@ -38,6 +40,8 @@ Avalia o inventário atual de uma máquina contra o catálogo. ID pode ser o com
 máquina, desde que case com uma só.
   Ubuntu e Fedora: os pacotes fonte com correção pendente, o kernel em execução e as CVEs
   exploradas (KEV). -v lista os avisos pendentes de cada pacote.
+  Debian, Mint, RHEL, Rocky, Alma, Oracle...: o mesmo, a partir da última busca de atualizações
+  da própria máquina (apt ou dnf), que o patchd não tem o catálogo dessas distribuições.
   Windows: as CVEs do produto do MSRC acima do build da máquina, por CVE. -v lista todas
   as pendentes, as corrigidas com correção relançada e as sem atualização cumulativa.
     -como VERSÃO  avalia como outra versão do mesmo Windows (ex.: 25H2), para versões que o
@@ -60,6 +64,7 @@ A URL do banco vem da mesma configuração do servidor (PATCHD_DATABASE_URL ou _
 type complianceStore interface {
 	ResolveMachine(ctx context.Context, prefix string) (string, bool, error)
 	LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error)
+	LatestScan(ctx context.Context, id string) (protocol.PatchScanReport, bool, error)
 	UbuntuEcosystemsKnown(ctx context.Context) ([]string, error)
 	UbuntuAdvisories(ctx context.Context, ecosystem string, sources []string) ([]compliance.Advisory, error)
 	FedoraReleasesKnown(ctx context.Context) ([]string, error)
@@ -339,7 +344,13 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 			return ev, err
 		}
 	default:
-		ev.Note = fmt.Sprintf("%s %s: o patchd não tem catálogo para este sistema", inv.OS.Name, inv.OS.Version)
+		if inv.OS.Family != "linux" {
+			ev.Note = fmt.Sprintf("%s %s: o patchd não tem catálogo para este sistema", inv.OS.Name, inv.OS.Version)
+			break
+		}
+		if err := evaluateOwnSearch(ctx, st, inv, opts.Now, &ev); err != nil {
+			return ev, err
+		}
 	}
 
 	// Programas de terceiros (Windows e macOS), mesmo quando o SO ficou sem avaliação.
@@ -357,6 +368,58 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		ev.Third = &r
 	}
 	return ev, nil
+}
+
+// ownSearchStale: a busca (ou a lista de pacotes que ela consultou) mais velha que isto vira aviso.
+const ownSearchStale = 7 * 24 * time.Hour
+
+// evaluateOwnSearch: o Debian, o Mint, o RHEL, o Rocky, o Alma... O patchd não tem catálogo deles, e quem diz o que falta é a busca da
+// própria máquina, nos repositórios da distribuição.
+func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.InventoryReport, now time.Time, ev *machineEval) error {
+	name := strings.TrimSpace(inv.OS.Name + " " + inv.OS.Version)
+	rep, ok, err := st.LatestScan(ctx, ev.ID)
+	switch {
+	case err != nil:
+		return err
+	case !ok || len(rep.Scans) == 0:
+		ev.Note = name + ": a máquina ainda não mandou a busca de atualizações"
+		return nil
+	}
+	scan := rep.Scans[0]
+	scheme := map[string]version.Scheme{patch.SourceApt: version.Dpkg, patch.SourceDnf: version.RPM}[scan.Source]
+	switch {
+	case scheme == "":
+		ev.Note = name + ": o patchd não tem busca de atualizações para esta distribuição"
+		return nil
+	case scan.Missing == nil:
+		ev.Note = fmt.Sprintf("%s: a busca de atualizações da máquina falhou (%s: %s)", name, scan.Source, texto.Clip(scan.Error, 200))
+		return nil
+	}
+	kevs := map[string]bool{}
+	if scheme == version.RPM { // o apt não diz as CVEs
+		if err := checkCatalog(ctx, st, []string{"kev"}, now, ev); err != nil {
+			return err
+		}
+		vulns, err := st.KEVEntries(ctx)
+		if err != nil {
+			return err
+		}
+		for _, v := range vulns {
+			kevs[v.CVE] = true
+		}
+	}
+	r := compliance.EvaluateOwnSearch(scheme, inv.Software, inv.OS.Kernel, scan.Missing, kevs)
+	ev.Catalog, ev.Linux = "busca da própria máquina ("+scan.Source+")", &r
+	if scan.Error != "" {
+		ev.Warnings = append(ev.Warnings, "a busca desta máquina veio com erro, e a lista pode estar incompleta: "+texto.Clip(scan.Error, 200))
+	}
+	switch checked := scan.CatalogCheckedAt; {
+	case now.Sub(rep.ScannedAt) > ownSearchStale:
+		ev.Warnings = append(ev.Warnings, fmt.Sprintf("a última busca desta máquina é de %s: pode faltar o que saiu depois", rep.ScannedAt.UTC().Format("02/01/2006")))
+	case checked != nil && now.Sub(*checked) > ownSearchStale:
+		ev.Warnings = append(ev.Warnings, fmt.Sprintf("as listas de pacotes desta máquina são de %s: pode faltar o que saiu depois", checked.UTC().Format("02/01/2006")))
+	}
+	return nil
 }
 
 // catalogSourcesFor devolve as fontes do catálogo que a avaliação de um SO usa.

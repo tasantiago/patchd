@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,8 +62,16 @@ func TestLinuxScanRHELUsaODnf4(t *testing.T) {
 		run := runnerFalso{"/usr/bin/dnf --version": {saida: "4.14.0\n  Installed: dnf-0:4.14.0-8.el9.noarch at Mon Nov 20 03:00:00 2023\n"},
 			"/usr/bin/dnf -q updateinfo list --security": {saida: dnf4Real}}
 		r := scannerFalso(os, run).Scan(context.Background(), Options{})
-		if len(r) != 1 || r[0].Source != SourceDnf || len(r[0].Missing) != 6 || r[0].Error != "" {
+		if len(r) != 1 || r[0].Source != SourceDnf || len(r[0].Missing) != 6 || r[0].Error != "" || r[0].Missing[0].CVEs != nil {
 			t.Errorf("%q: %+v", os, r)
+		}
+		run["/usr/bin/dnf -q -C updateinfo list --security --with-cve"] = struct {
+			saida string
+			err   error
+		}{saida: dnf4CVEs}
+		r = scannerFalso(os, run).Scan(context.Background(), Options{})
+		if l := r[0].Missing; len(l) != 6 || !slices.Equal(l[4].CVEs, []string{"CVE-2026-127039", "CVE-2026-127040"}) || l[0].CVEs != nil {
+			t.Errorf("%q, com as CVEs: %+v", os, r)
 		}
 	}
 	// O dnf que não responde: a lista fica nula, e o motivo aparece.
@@ -74,6 +83,48 @@ func TestLinuxScanRHELUsaODnf4(t *testing.T) {
 		"/usr/bin/dnf -q updateinfo list --security": {err: errors.New("Error: Failed to download metadata for repo 'baseos'")}}).Scan(context.Background(), Options{})
 	if r[0].Missing != nil || !strings.Contains(r[0].Error, "baseos") {
 		t.Errorf("sem os repositórios: %+v", r[0])
+	}
+}
+
+// runnerQueAnota guarda a ordem dos comandos.
+type runnerQueAnota struct {
+	runnerFalso
+	linhas *[]string
+}
+
+func (r runnerQueAnota) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	*r.linhas = append(*r.linhas, strings.Join(append([]string{name}, args...), " "))
+	return r.runnerFalso.Run(ctx, name, args...)
+}
+
+// O Ubuntu atualiza as listas sozinho todo dia; o Debian e o Mint de fábrica, não: sem isto a máquina pareceria em dia para sempre.
+func TestLinuxScanAptAtualizaAsListasAntesDeBuscar(t *testing.T) {
+	const atualiza, busca = "/usr/bin/apt-get update -qq -o DPkg::Lock::Timeout=60", "/usr/bin/apt-get -s dist-upgrade"
+	agora := time.Now()
+	ha := func(d time.Duration) func(string) (time.Time, error) {
+		return func(string) (time.Time, error) { return agora.Add(-d), nil }
+	}
+	nunca := func(string) (time.Time, error) { return time.Time{}, fs.ErrNotExist }
+	for nome, c := range map[string]struct {
+		carimbo   func(string) (time.Time, error)
+		falha     error
+		comandos  []string
+		conferida func(*time.Time) bool
+	}{
+		"nunca":           {nunca, nil, []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) < time.Minute }},
+		"de ontem":        {ha(24 * time.Hour), nil, []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) < time.Minute }},
+		"de há pouco":     {ha(10 * time.Minute), nil, []string{busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 9*time.Minute }},
+		"sem a rede":      {ha(24 * time.Hour), errors.New("exit status 100"), []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 23*time.Hour }},
+		"nunca, sem rede": {nunca, errors.New("exit status 100"), []string{atualiza, busca}, func(t *time.Time) bool { return t == nil }},
+	} {
+		var linhas []string
+		run := runnerFalso{busca: {saida: aptSimulacao}, atualiza: {err: c.falha}}
+		s := scannerFalso("ID=debian\n", run)
+		s.run, s.modTime = runnerQueAnota{run, &linhas}, c.carimbo
+		r := s.Scan(context.Background(), Options{})
+		if !slices.Equal(linhas, c.comandos) || len(r) != 1 || len(r[0].Missing) != 4 || r[0].Error != "" || !c.conferida(r[0].CatalogCheckedAt) {
+			t.Errorf("%s: %v\n%+v (%v)", nome, linhas, r, r[0].CatalogCheckedAt)
+		}
 	}
 }
 

@@ -164,19 +164,117 @@ func EvaluateLinux(scheme version.Scheme, sw []protocol.Software, kernelRelease 
 	res.Sources = len(sources)
 
 	// Explorada confirmada primeiro, depois inferida, depois por quantidade de avisos.
-	rank := func(f Finding) int {
-		switch {
-		case f.Exploited():
-			return 0
-		case f.InferredExploited():
-			return 1
-		}
-		return 2
-	}
 	slices.SortStableFunc(res.Findings, func(a, b Finding) int {
-		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(len(b.Advisories), len(a.Advisories)), strings.Compare(a.Source, b.Source))
+		return cmp.Or(cmp.Compare(exploitRank(a), exploitRank(b)), cmp.Compare(len(b.Advisories), len(a.Advisories)), strings.Compare(a.Source, b.Source))
 	})
 	return res
+}
+
+func exploitRank(f Finding) int {
+	switch {
+	case f.Exploited():
+		return 0
+	case f.InferredExploited():
+		return 1
+	}
+	return 2
+}
+
+// OwnSearch: o nome do aviso quando a busca só diz que a correção veio do repositório de segurança (o apt não dá o número).
+const OwnSearch = "repositório de segurança"
+
+// EvaluateOwnSearch avalia a máquina pela busca dela mesma (apt ou dnf), nas distribuições de que o patchd não tem catálogo. Contam só as
+// correções de segurança do que está instalado: o pacote novo, que viria junto como dependência, não é pendência, nem o que já foi
+// atualizado depois da busca. kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf).
+func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, missing []protocol.MissingUpdate, kevs map[string]bool) LinuxResult {
+	res := EvaluateLinux(scheme, sw, kernelRelease, nil) // o kernel em execução e quantas fontes há
+	higher := func(a, b string) bool { c, err := version.Compare(scheme, a, b); return err == nil && c > 0 }
+	installed := map[string]protocol.Software{}
+	for _, s := range sw {
+		for _, name := range []string{s.Name, s.Name + ":" + s.Arch} { // o apt chama de libc6:i386 o de outra arquitetura
+			if old, ok := installed[name]; !ok || higher(s.Version, old.Version) { // o kernel do rpm fica instalado em várias versões
+				installed[name] = s
+			}
+		}
+	}
+	// O dnf lista um aviso por linha: o pacote com cinco avisos vai para a maior das cinco versões.
+	target := map[string]string{}
+	pending := make([]protocol.MissingUpdate, 0, len(missing))
+	for _, m := range missing {
+		s, ok := installed[m.Package]
+		if !ok || m.Classification != "security" || !higher(m.FixedVersion, s.Version) {
+			continue
+		}
+		pending = append(pending, m)
+		if target[m.Package] == "" || higher(m.FixedVersion, target[m.Package]) {
+			target[m.Package] = m.FixedVersion
+		}
+	}
+	index := map[[2]string]int{}
+	for _, m := range pending {
+		s := installed[m.Package]
+		k := [2]string{ownItem(scheme, s), target[m.Package]}
+		i, ok := index[k]
+		if !ok {
+			i = len(res.Findings)
+			index[k] = i
+			res.Findings = append(res.Findings, Finding{Source: k[0], Installed: s.Version, Target: k[1]})
+		}
+		f := &res.Findings[i]
+		if !slices.Contains(f.Binaries, m.Package) {
+			f.Binaries = append(f.Binaries, m.Package)
+		}
+		a := Advisory{ID: m.ID, Source: k[0], Fixed: m.FixedVersion, Severity: m.Severity, CVEs: m.CVEs}
+		if a.ID == m.Package {
+			a.ID = OwnSearch
+		}
+		if t, err := time.Parse(time.DateOnly, m.ReleasedAt); err == nil {
+			a.Published = t
+		}
+		for _, c := range m.CVEs {
+			if kevs[c] {
+				a.KEV = append(a.KEV, c)
+			}
+		}
+		if !slices.ContainsFunc(f.Advisories, func(b Advisory) bool { return b.ID == a.ID }) {
+			f.Advisories = append(f.Advisories, a)
+		}
+	}
+	for _, f := range res.Findings { // a severidade do item é a do primeiro aviso
+		slices.SortFunc(f.Advisories, func(a, b Advisory) int {
+			return cmp.Or(cmp.Compare(severityOrder(a.Severity), severityOrder(b.Severity)), b.Published.Compare(a.Published), strings.Compare(a.ID, b.ID))
+		})
+	}
+	slices.SortFunc(res.Findings, func(a, b Finding) int {
+		return cmp.Or(cmp.Compare(exploitRank(a), exploitRank(b)), cmp.Compare(severityOrder(a.Advisories[0].Severity), severityOrder(b.Advisories[0].Severity)),
+			strings.Compare(a.Source, b.Source), strings.Compare(a.Target, b.Target))
+	})
+	return res
+}
+
+// rebuilt: a recompilação de um binário do Debian, sem mudar a fonte (1.2-3+b1).
+var rebuilt = regexp.MustCompile(`\+b[0-9]+$`)
+
+// ownItem: a pendência leva o nome da fonte, com todos os binários dela. O binário com versão própria (o bsdutils, do util-linux; o
+// fonts-opensymbol, do libreoffice) é um item à parte, com o nome dele: a versão que se aprova vale para todos os pacotes do item.
+func ownItem(scheme version.Scheme, s protocol.Software) string {
+	src, ver := installedSource(scheme, s)
+	own := s.Version
+	if scheme == version.Dpkg {
+		own = rebuilt.ReplaceAllString(own, "")
+	}
+	if c, err := version.Compare(scheme, own, ver); src == "" || err != nil || c != 0 {
+		return s.Name
+	}
+	return src
+}
+
+// severityOrder: as quatro da Red Hat, da pior para a mais leve; sem severidade, no fim.
+func severityOrder(s string) int {
+	if i := slices.Index([]string{"critical", "important", "moderate", "low"}, strings.ToLower(s)); i >= 0 {
+		return i
+	}
+	return 4
 }
 
 // installedSource devolve o pacote fonte e a versão dele para um binário instalado.
@@ -203,9 +301,11 @@ func runningKernel(scheme version.Scheme, sw []protocol.Software, release string
 	}
 	switch scheme {
 	case version.Dpkg:
-		for _, s := range sw {
-			if s.Name == "linux-modules-"+release {
-				return installedSource(scheme, s)
+		for _, name := range []string{"linux-modules-" + release, "linux-image-" + release} { // o Ubuntu; o Debian não tem os módulos à parte
+			for _, s := range sw {
+				if s.Name == name {
+					return installedSource(scheme, s)
+				}
 			}
 		}
 	case version.RPM:
