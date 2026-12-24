@@ -16,6 +16,28 @@ func field(s string) string {
 	return string([]byte{byte(len(s) >> 8), byte(len(s))}) + s // #nosec G115 -- textos curtos, escritos aqui
 }
 
+const kind = "MIT-MAGIC-COOKIE-1"
+
+// Layout troca a disposição do teclado, com o setxkbmap de verdade: "-layout", "br". Sem ele no computador, o teste não roda. O setxkbmap só usa o
+// cookie que tem o nome deste computador, ou o de qualquer um.
+func Layout(t testing.TB, display string, args ...string) {
+	t.Helper()
+	bin, err := exec.LookPath("setxkbmap")
+	if err != nil {
+		t.Skip("sem o setxkbmap")
+	}
+	any := filepath.Join(t.TempDir(), "auth")
+	if err := os.WriteFile(any, []byte("\xff\xff"+field("")+field("")+field(kind)+field("cookie-de-teste-")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G204 -- só nos testes: o setxkbmap deste computador
+	cmd := exec.Command(bin, append([]string{"-display", display}, args...)...)
+	cmd.Env = append(os.Environ(), "XAUTHORITY="+any)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("o setxkbmap não trocou: %v %s", err, out)
+	}
+}
+
 // Start abre o servidor com uma tela do tamanho dado ("1280x720x24"), protegida por um cookie, até o fim do teste. Sem o Xvfb no computador, o
 // teste não roda. No arquivo do cookie há também o de outra tela e o de outro tipo.
 func Start(t testing.TB, size string) (display, xauthority string) {
@@ -24,7 +46,6 @@ func Start(t testing.TB, size string) (display, xauthority string) {
 	if err != nil {
 		t.Skip("sem o Xvfb")
 	}
-	const kind = "MIT-MAGIC-COOKIE-1"
 	xauthority = filepath.Join(t.TempDir(), "auth")
 	text := "\x01\x00" + field("outro") + field("99") + field(kind) + field("cookie-de-outra-") +
 		"\x01\x00" + field("note") + field("") + field("XDM-AUTHORIZATION-1") + field("0123456789abcdef") +

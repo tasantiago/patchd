@@ -4,8 +4,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -241,19 +239,40 @@ func TestDigitarComOutraDisposicaoECapsLock(t *testing.T) {
 	}
 }
 
-// O mapa do teclado, com duas disposições de verdade.
-func TestDisposicaoDeVerdade(t *testing.T) {
-	bin, err := exec.LookPath("setxkbmap")
-	if err != nil {
-		t.Skip("sem o setxkbmap")
-	}
+// Trocar a disposição refaz o mapa inteiro do teclado, e as teclas emprestadas para o texto anterior ficam vazias. A pessoa, a área de trabalho ou
+// um teclado que se liga fazem isso no meio da sessão.
+func TestDigitarDepoisDeTrocarADisposicao(t *testing.T) {
 	s := abreServidor(t, "640x480x24")
 	x := s.abre(t)
-	cmd := exec.Command(bin, "-display", s.display, "-layout", "us,br")
-	cmd.Env = append(os.Environ(), "XAUTHORITY="+s.auth)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Skipf("o setxkbmap não trocou: %v %s", err, out)
+	a := s.alvo(t, image.Rect(0, 0, 200, 200))
+	k := x.Keys()
+	const texto = "Ação à distância: ç ñ € 100% ÀÉÎÕÜ «ok» [a]{b} ~^`\"'´¨ ẽ ő – “x” ≥ 😀"
+	for _, d := range [][]string{{"br"}, {"us", "-variant", "intl"}, {"us,br"}, {"br"}, {"br"}} {
+		x11test.Layout(t, s.display, append([]string{"-layout"}, d...)...)
+		if lido, _ := a.lido(t, len([]rune(texto)), func() error { return k.Type(texto) }); lido != texto {
+			t.Errorf("com %v: %q", d, lido)
+		}
 	}
+	// E no fim, com o teclado trocado, só se devolve o que ainda é emprestado: as teclas da pessoa ficam como estão.
+	if err := k.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	depois, err := x.keyboard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range "aç10" {
+		if _, _, ok := depois.find(KeysymOf(r)); !ok {
+			t.Errorf("a pessoa ficou sem o %c", r)
+		}
+	}
+}
+
+// O mapa do teclado, com duas disposições de verdade.
+func TestDisposicaoDeVerdade(t *testing.T) {
+	s := abreServidor(t, "640x480x24")
+	x := s.abre(t)
+	x11test.Layout(t, s.display, "-layout", "us,br")
 	us, err1 := x.Layout(0)
 	br, err2 := x.Layout(1)
 	if err := errors.Join(err1, err2); err != nil {
