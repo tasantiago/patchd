@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/settings"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/thirdparty"
 )
 
 // A Tela remota num computador com Linux: o cartão aparece, diz antes de pedir quando não dá, e a página da sessão traz as teclas de lá.
@@ -26,13 +27,18 @@ func TestTelaRemotaNoLinux(t *testing.T) {
 	_, _ = params.Apply(ctx, map[string]string{api.ScreenKey: "1"}, "admin")
 	_, priv, _ := jobs.GenerateKey()
 	src := &complianceFalso{}
-	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithSettings(params), api.WithJobKey(priv))
+	lista, err := thirdparty.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src), api.WithSettings(params), api.WithJobKey(priv), api.WithThirdPartyManifest(thirdparty.NewLive(lista)))
 	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
 	maq := registra(t, h, tok)
 	agora := time.Now().UTC()
 	src.fleet = protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: maq.MachineID, Hostname: "note-ana", OS: "Ubuntu 24.04", State: "em_dia", LastSeenAt: agora, EvaluatedAt: agora}}}
-	if _, err := st.SaveInventory(ctx, maq.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", OS: protocol.OSInfo{Family: "linux", Name: "Ubuntu", Version: "24.04", Hostname: "note-ana"}}); err != nil {
+	if _, err := st.SaveInventory(ctx, maq.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: "x", OS: protocol.OSInfo{Family: "linux", Name: "Ubuntu", Version: "24.04", Hostname: "note-ana"},
+		Software: []protocol.Software{{Name: "bash", Version: "5.2", Scope: "machine", Source: protocol.SourceDpkg}}}); err != nil {
 		t.Fatal(err)
 	}
 	contata := func(linux *protocol.LinuxState, caps ...string) {
@@ -47,13 +53,34 @@ func TestTelaRemotaNoLinux(t *testing.T) {
 		b, _, _ = strings.Cut(b, `<div class="card"`) // o próximo cartão
 		return b
 	}
+	// O que falta, e o botão que resolve quando é um programa.
+	const instala = `action="/painel/maquinas/`
+	sim, nao := true, false
 	contata(nil)
-	if b := cartao(); !strings.Contains(b, "precisa do agente atual e do zenity") || strings.Contains(b, "<form") {
+	if b := cartao(); !strings.Contains(b, "é anterior à Tela remota no Linux") || strings.Contains(b, instala) {
+		t.Errorf("agente anterior: %s", b)
+	}
+	contata(&protocol.LinuxState{}, protocol.CapabilityLinuxInstall)
+	if b := cartao(); !strings.Contains(b, "não tem área de trabalho") || strings.Contains(b, instala) {
+		t.Errorf("servidor: %s", b)
+	}
+	contata(&protocol.LinuxState{CanTell: &sim}, protocol.CapabilityLinuxInstall)
+	if b := cartao(); !strings.Contains(b, "-no-tela") || strings.Contains(b, instala) {
+		t.Errorf("desligada no agente: %s", b)
+	}
+	contata(&protocol.LinuxState{CanTell: &nao}, protocol.CapabilityLinuxInstall)
+	if b := cartao(); !strings.Contains(b, "falta o zenity, o programa que mostra a pergunta na tela") || !strings.Contains(b, `name="app" value="zenity"><button type="submit">Instalar o zenity</button>`) {
 		t.Errorf("sem o zenity: %s", b)
 	}
-	for motivo, quer := range map[string]string{protocol.ScreenBlockWayland: "escolhe a opção com Xorg ou X11", protocol.ScreenBlockReader: "instale “Leitor da tela do GNOME” pela aba Software"} {
+	if l := local(pagina(h, "POST", "/painel/maquinas/"+maq.MachineID+"/software/instalar", sessaoAdmin, url.Values{"app": {"zenity"}})); !strings.Contains(l, "criado=1") {
+		t.Fatalf("o botão não instalou: %s", l)
+	}
+	if b := cartao(); !strings.Contains(b, "A instalação já foi pedida") || strings.Contains(b, "<button") {
+		t.Errorf("já pedido: %s", b)
+	}
+	for motivo, quer := range map[string]string{protocol.ScreenBlockWayland: "escolhe a opção com Xorg ou X11", protocol.ScreenBlockReader: `name="app" value="leitor-da-tela"><button type="submit">Instalar o leitor da tela do GNOME</button>`} {
 		contata(&protocol.LinuxState{Display: protocol.LinuxWayland, ScreenBlock: motivo}, protocol.CapabilityScreen, protocol.CapabilityLinuxInstall)
-		if b := cartao(); !strings.Contains(b, quer) || strings.Contains(b, "<form") {
+		if b := cartao(); !strings.Contains(b, quer) || strings.Contains(b, "Pedir para ver") {
 			t.Errorf("no Wayland, %s: %s", motivo, b)
 		}
 		// Na página do Linux, o que se resolve em todos de uma vez: só o programa que falta.

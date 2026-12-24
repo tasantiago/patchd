@@ -11,7 +11,7 @@ import (
 )
 
 // newMessage: o recado em cada sessão ativa (console e área de trabalho remota), sem esperar o OK.
-func newMessage() func(ctx context.Context, p jobs.MessageParams) (string, error) {
+func newMessage() (show func(ctx context.Context, p jobs.MessageParams) (string, error), can func() bool) {
 	return func(_ context.Context, p jobs.MessageParams) (string, error) {
 		all, err := platform.Sessions()
 		if err != nil {
@@ -36,5 +36,5 @@ func newMessage() func(ctx context.Context, p jobs.MessageParams) (string, error
 			return "", last
 		}
 		return "", errors.New("ninguém com a sessão aberta neste computador")
-	}
+	}, always
 }

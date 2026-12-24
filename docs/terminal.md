@@ -123,7 +123,7 @@ Em que sistema:
 | Linux | `zenity --question` na sessão gráfica **ativa e local** do systemd-logind (X11 ou Wayland), como o dono dela (`runuser`), com o `DISPLAY`, o Wayland e o D-Bus dessa sessão | `/sh` (bash) |
 
 No Linux é preciso o pacote **zenity** (vem no GNOME; no KDE, instale). Sem ele o agente não
-anuncia a capacidade, o botão não aparece e o log do agente diz por quê. O kdialog não serve:
+anuncia a capacidade, o botão não aparece e o log do agente diz por quê; instalado, o botão aparece no contato seguinte. O kdialog não serve:
 ele deixa o "Sim" como padrão. Sessão só remota (SSH, xrdp) ou só a tela de login: ninguém
 para responder, o pedido falha. O texto vai para o zenity sem marcação (`--no-markup`) e para
 o AppleScript escapado: o motivo não vira formatação nem código.

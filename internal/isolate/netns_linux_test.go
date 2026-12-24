@@ -24,7 +24,7 @@ func TestNftablesDeVerdade(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("precisa de root")
 	}
-	if !newFirewall().(nftFirewall).exists {
+	if !newFirewall().(nftFirewall).exists() {
 		t.Skip("sem o nft")
 	}
 	cmd := exec.Command("unshare", "-n", os.Args[0], "-test.run=^TestNftablesDeVerdade$", "-test.v")

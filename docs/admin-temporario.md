@@ -52,4 +52,4 @@ administrador fora do esperado.
 - No Windows, é preciso a sessão aberta com uma conta do domínio ou do computador; a conta só da nuvem (Entra ID) não foi
   testada.
 - No Mac, quem já é administrador por um grupo do domínio conta como administrador sem prazo, e o agente recusa.
-- No Linux, é preciso o `sudo` instalado, e o `/etc/sudoers` ler a pasta `/etc/sudoers.d` (de fábrica, lê). Sem isso, o agente recusa e diz.
+- No Linux, é preciso o `sudo` instalado, e o `/etc/sudoers` ler a pasta `/etc/sudoers.d` (de fábrica, lê). Sem isso, o agente recusa e diz. Sem o `sudo`, o quadro traz o botão que o instala.

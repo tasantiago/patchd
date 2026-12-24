@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +43,15 @@ const SystemArg = "admin-tempo-sistema"
 
 // visudoPaths: quem confere a regra antes de ela valer.
 var visudoPaths = []string{"/usr/sbin/visudo", "/sbin/visudo", "/usr/bin/visudo"}
+
+// Able: o computador tem o que é preciso, agora. O Linux sem o sudo não tem, e ele pode ser instalado depois do agente.
+func Able() bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	_, err := os.Stat(sudoPath)
+	return err == nil
+}
 
 // linuxAdmins é o group do Linux. id: "1001 ana.souza".
 type linuxAdmins struct {

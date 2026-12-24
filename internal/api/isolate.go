@@ -106,7 +106,7 @@ func (a *api) requestIsolation(ctx context.Context, id string, hours int, reason
 	case a.jobKey == nil:
 		return rec, "o servidor está sem a chave de jobs", nil
 	case !ok:
-		return rec, "o agente deste computador não isola a rede: atualize o agente (o Linux sem o nftables não tem como)", nil
+		return rec, "o agente deste computador não isola a rede: atualize o agente (no Linux, instale também o nftables)", nil
 	case !slices.ContainsFunc(isolationHours, func(h isolationTerm) bool { return h.Hours == hours }):
 		return rec, "prazo inválido", nil
 	}
@@ -296,7 +296,8 @@ func releaseAudit(job int64, canceled bool) string {
 type isolationView struct {
 	ID      string
 	Admin   bool
-	Can     bool // o agente isola
+	Can     bool        // o agente isola
+	Lack    *linuxPiece // o que falta para isolar, no Linux
 	Current string
 	Class   string // ok, atencao ou erro, a cor da faixa
 	Reason  string
@@ -333,7 +334,12 @@ func (a *api) isolationText(i store.Isolation) (text, class string) {
 
 func (a *api) isolationView(ctx context.Context, id string, admin bool) (v isolationView, waiting bool, err error) {
 	v = isolationView{ID: id, Admin: admin, Hours: isolationHours, Default: defaultIsolationHours, MinR: minIsolationReason, MaxR: store.MaxIsolationReason}
-	if v.Can, err = a.canIsolate(ctx, id); err != nil {
+	caps, err := a.store.MachineCapabilities(ctx, id)
+	if err != nil {
+		return v, false, err
+	}
+	v.Can = a.jobKey != nil && slices.Contains(caps, protocol.CapabilityIsolate)
+	if v.Lack, err = a.linuxLack(ctx, id, caps, protocol.CapabilityIsolate); err != nil {
 		return v, false, err
 	}
 	l, err := a.store.Isolations(ctx, store.IsolationFilter{MachineID: id, Limit: 6})
@@ -384,10 +390,10 @@ func (a *api) isolatedNow(ctx context.Context, names map[string]string) ([]isola
 }
 
 func init() {
-	template.Must(pages.New("isolar").Parse(`{{define "isolar"}}{{if or .Current .Can .Past .Error}}<div class="card" id="isolar"><div class="card-cab"><h2>Isolar da rede</h2><span class="muted">para a suspeita de invasão: ele para de se espalhar, e a TI continua no controle</span></div>
+	template.Must(pages.New("isolar").Parse(`{{define "isolar"}}{{if or .Current .Can .Past .Error (and .Admin .Lack)}}<div class="card" id="isolar"><div class="card-cab"><h2>Isolar da rede</h2><span class="muted">para a suspeita de invasão: ele para de se espalhar, e a TI continua no controle</span></div>
 {{if .Error}}<p class="aviso erro" role="alert">Nada foi pedido: {{.Error}}.</p>{{end}}
 {{if .Current}}<p class="aviso {{.Class}}" role="status">🚧 {{.Current}}</p>{{if .Reason}}<p class="muted">Motivo: {{.Reason}}</p>{{end}}{{end}}
-{{if .Admin}}{{if .Release}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/isolar/voltar"><button type="submit">Devolver à rede</button></form>{{end}}
+{{if .Admin}}{{template "peca-linux" .Lack}}{{if .Release}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/isolar/voltar"><button type="submit">Devolver à rede</button></form>{{end}}
 {{if .Can}}{{if .Release}}<details><summary>Mudar o prazo</summary>{{else}}<p class="muted">Corta internet, pastas da rede, e-mail e acesso remoto, de dentro para fora e de fora para dentro. Continuam o patchd (terminal, diagnóstico, perguntas) e o DNS. Volta sozinho no fim do prazo. Se, ao isolar, ele deixar de alcançar este servidor, tudo se desfaz na hora.</p>{{end}}
 <form class="formulario" method="post" action="/painel/maquinas/{{.ID}}/isolar"><div class="campo"><label for="iso-motivo">Motivo</label><textarea id="iso-motivo" name="motivo" rows="2" minlength="{{.MinR}}" maxlength="{{.MaxR}}" required placeholder="Ex.: abriu o anexo do golpe; arquivos mudando de nome."></textarea></div>
 <div class="campo"><label for="iso-horas">Por quanto tempo</label><select id="iso-horas" name="horas">{{range .Hours}}<option value="{{.Hours}}"{{if eq .Hours $.Default}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>

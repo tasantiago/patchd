@@ -50,6 +50,11 @@ func TestInstalarProgramaPorJob(t *testing.T) {
 	if e := roda(); e.State != jobs.StateDone || e.Detail != "VLC instalado pelo apt: vlc 1.0" || len(pedidos) != 1 || pedidos[0].App != "vlc" {
 		t.Fatalf("instalou: %+v\n%s", e, log)
 	}
+	select { // o painel fica sabendo já do que o computador passou a saber fazer
+	case <-a.wakeChan():
+	default:
+		t.Error("o próximo contato não foi antecipado")
+	}
 	// "ok" sem o programa no inventário: falhou.
 	pc.troca(pacote("bash"))
 	a.CheckIn(ctx)

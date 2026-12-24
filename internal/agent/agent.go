@@ -674,6 +674,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 		}
 		if ran {
 			a.resendInventory(ctx, &state)
+			a.Wake() // o programa pode ser o que faltava ao próprio agente (LateCapability): o painel fica sabendo já
 		}
 		a.saveStateOrLog(state)
 	}

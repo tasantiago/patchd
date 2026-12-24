@@ -16,11 +16,11 @@ const nftTable = "patchd_isolamento"
 
 type nftFirewall struct {
 	run    func(ctx context.Context, stdin string, args ...string) error // o nft
-	exists bool
+	exists func() bool                                                   // perguntado a cada vez: o painel o instala depois do agente
 }
 
 func (n nftFirewall) Refusal() string {
-	if !n.exists {
+	if !n.exists() {
 		return "este computador não tem o nftables (o comando nft)"
 	}
 	return ""
