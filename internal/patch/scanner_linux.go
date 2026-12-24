@@ -117,16 +117,21 @@ func (s linuxScanner) scanDnf(ctx context.Context) protocol.ScanResult {
 	return r
 }
 
+// dnfFive diz qual dos dois dnf está no computador: o 5, da Fedora, ou o 4, do RHEL e dos parentes dele.
+func dnfFive(ctx context.Context, run platform.Runner) (bool, error) {
+	v, err := run.Run(ctx, dnfPath, "--version")
+	return strings.HasPrefix(string(v), "dnf5"), err
+}
+
 // dnfMissing lista os avisos de segurança pendentes. Há dois dnf na praça, com o mesmo nome: o 5, da Fedora, responde em JSON
 // ("dnf advisory"); o 4, do RHEL, do Rocky, do Alma e do Oracle (8 a 10), não conhece esse comando nem o JSON, e a lista vem em colunas.
 // Lista com erro: um repositório de fora não respondeu, e o resto foi conferido.
 func dnfMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpdate, error) {
-	v, err := run.Run(ctx, dnfPath, "--version")
+	five, err := dnfFive(ctx, run)
 	if err != nil {
 		return nil, err
 	}
 	list, parse := []string{"-q", "updateinfo", "list", "--security"}, parseDnf4Advisories
-	five := strings.HasPrefix(string(v), "dnf5")
 	if five {
 		list, parse = []string{"advisory", "list", "--security", "--json"}, parseDnfAdvisories
 	}

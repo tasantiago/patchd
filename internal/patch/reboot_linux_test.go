@@ -130,6 +130,28 @@ func TestLinuxRebootPeloDnf(t *testing.T) {
 	}
 }
 
+// O dnf 5 abre os repositórios com a lista de arquivos, que só o administrador que já o usou tem guardada: sem deixá-los de fora, o Fedora nunca
+// pedia reinício.
+func TestLinuxRebootNoFedoraSemOsRepositorios(t *testing.T) {
+	const precisa = "Core libraries or services have been updated since boot-up:\n  * openssl-libs\n\nReboot is required to fully utilize these updates.\nMore information: https://access.redhat.com/solutions/27943\n"
+	semCache := errors.New("/usr/bin/dnf: exit status 1 (stderr: Cache-only enabled but no cache for repository \"fedora\")")
+	for versao, comando := range map[string]string{
+		"dnf5 version 5.2.17.0\ndnf5 plugin API version 2.0\n": "/usr/bin/dnf --disablerepo=* -C needs-restarting -r",
+		"4.14.0\n  Installed: dnf-0:4.14.0-31.el9.noarch\n":    "/usr/bin/dnf -C needs-restarting -r",
+	} {
+		s := scannerDeReboot(map[string]string{"/etc/os-release": "ID=fedora\n", runningKernelPath: "6.17.4-300.fc43.x86_64\n"}, []string{"vmlinuz-6.17.4-300.fc43.x86_64"})
+		run := runnerFalso{"/usr/bin/dnf --version": {saida: versao}, "/usr/bin/dnf -C needs-restarting -r": {err: semCache}}
+		run[comando] = struct {
+			saida string
+			err   error
+		}{precisa, errors.New("exit status 1")}
+		s.run = run
+		if st, err := s.Reboot(t.Context()); err != nil || st.Pending == nil || !*st.Pending || len(st.Packages) != 1 || st.Packages[0] != "openssl-libs" || st.Signals[0].Error != "" {
+			t.Errorf("%s: %+v %v", strings.Fields(versao)[0], st, err)
+		}
+	}
+}
+
 type respostaUnica struct {
 	saida string
 	erro  error
