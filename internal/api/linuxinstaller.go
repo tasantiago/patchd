@@ -53,6 +53,7 @@ func (a *api) linuxInstaller(token string, relay bool) linuxInstallerView {
 
 // linuxInstallScript é o instalar.sh: roda como root, com os arquivos no lugar. O token sai do computador assim que serviu; se o registro falhar,
 // ele fica, e o mesmo script tenta de novo (o dnf não reinstala um arquivo que já consta como instalado). Sem token não há o que fazer: já serviu.
+// As linhas do aviso são curtas porque o dnf 5 corta cada uma na largura do terminal.
 func linuxInstallScript(server, relay string, ca bool) string {
 	args := "-server " + shellQuote(server) + ` -enroll-token-file "$PWD/registro.token"`
 	copyCA := ""
@@ -76,7 +77,11 @@ if {
   exit 0
 fi
 tail -n 5 "$log" >&2
-echo "patchd: o computador não foi registrado. O motivo inteiro está em $log. Resolvido o motivo, rode: sudo ` + linuxInstallerDir + `/instalar.sh" >&2
+cat >&2 <<FIM
+patchd: o computador não foi registrado. O motivo inteiro está em
+$log. Resolvido o motivo, rode:
+sudo ` + linuxInstallerDir + `/instalar.sh
+FIM
 exit 1
 `
 }

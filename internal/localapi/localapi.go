@@ -48,6 +48,7 @@ const (
 	OpHelpFix               = "help_fix"    // "tente resolver agora": uma correção que a TI liberou
 	OpHelpPhoto             = "help_photo"  // a foto da tela que a pessoa escolheu mandar
 	OpPrinters              = "printers"    // as impressoras que a TI cadastrou
+	OpPrinterAdd            = "printer_add" // no Linux: o agente põe uma delas no computador (ID)
 	OpGuides                = "guides"      // os guias "Como fazer" que a TI escreveu
 	OpGuideVote             = "guide_vote"  // o guia ajudou (Action "sim") ou não ("nao")
 	OpChanges               = "changes"     // o que mudou neste computador
@@ -74,6 +75,7 @@ const (
 	CodeOff         = "desligado"    // o autoatendimento está desligado no servidor
 	CodeUnavailable = "indisponivel" // o servidor não respondeu
 	CodeServer      = "servidor"     // o servidor recusou (credencial, versão etc.)
+	CodePrinter     = "impressora"   // o agente não conseguiu adicionar a impressora; Error diz por quê
 )
 
 // MaxRequestSize: o pedido é uma linha de JSON; mais que isso é recusado. Só a foto da tela passa
@@ -318,6 +320,10 @@ type Server struct {
 	MyComputer func(ctx context.Context, account string) protocol.MyComputer
 	// Network: a rede lida na hora, para "Resolver um problema". nil: não há.
 	Network func(ctx context.Context) protocol.MyNetwork
+	// AddPrinter põe uma impressora da lista da TI neste computador (internal/cups). nil: quem adiciona é a própria Central, ou ninguém.
+	AddPrinter func(ctx context.Context, p protocol.SelfServicePrinter) error
+	// OS: o sistema deste computador; vazio, o do executável. Os testes o trocam.
+	OS string
 	// Presenting: a Central diz que há uma apresentação em tela cheia (docs/nao-atrapalhar.md): os
 	// jobs de campanha esperam, com limite. nil: o agente não usa.
 	Presenting func()
@@ -583,6 +589,8 @@ func (s *Server) Serve(ctx context.Context, id Identity, req Request) Response {
 		return Response{OK: true, Account: id.Account, Notices: l.Notices}
 	case OpPrinters:
 		return s.printers(ctx, id, u)
+	case OpPrinterAdd:
+		return s.printerAdd(ctx, id, u, req.ID)
 	case OpGuides, OpGuideVote:
 		return s.guides(ctx, id, u, req)
 	case OpChanges:

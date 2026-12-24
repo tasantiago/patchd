@@ -68,8 +68,10 @@ type App struct {
 	Version string
 	// Capture fotografa a tela desta sessão, para o pedido de ajuda. nil: só o arquivo de imagem.
 	Capture func() (image.Image, error)
-	// Printers mexe nas impressoras da conta de quem usa. nil (fora do Windows): sem a aba.
+	// Printers mexe nas impressoras da conta de quem usa. nil (no Mac): sem a aba.
 	Printers Printers
+	// PrintersByAgent: quem adiciona é o agente (o Linux), e a impressora vale para todos do computador.
+	PrintersByAgent bool
 	// Space lê o que ocupa o disco na conta. nil: sem a aba Liberar espaço.
 	Space *myspace.Reader
 	// Solve lê o computador para a aba Resolver um problema (solve.go). nil: sem a aba.

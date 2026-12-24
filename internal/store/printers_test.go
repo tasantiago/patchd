@@ -12,7 +12,7 @@ import (
 
 type contratoImpressoras interface {
 	Printers(ctx context.Context) ([]Printer, error)
-	PrinterCount(ctx context.Context) (int, error)
+	PrinterCount(ctx context.Context, goos string) (int, error)
 	SavePrinters(ctx context.Context, list []Printer) error
 	DeletePrinter(ctx context.Context, id int64) (bool, error)
 }
@@ -43,8 +43,18 @@ func testarImpressoras(t *testing.T, st contratoImpressoras) {
 	if err := st.SavePrinters(ctx, muitas); !errors.Is(err, ErrPrintersFull) {
 		t.Errorf("limite: %v", err)
 	}
-	if n, err := st.PrinterCount(ctx); n != 3 || err != nil {
+	if n, err := st.PrinterCount(ctx, "windows"); n != 3 || err != nil {
 		t.Errorf("nada da lista grande entrou: %d %v", n, err)
+	}
+	rede := p("Colorida", "", "ANEXO", "")
+	rede.Path = "ipp://192.0.2.10/ipp/print"
+	if err := st.SavePrinters(ctx, []Printer{rede}); err != nil {
+		t.Fatal(err)
+	}
+	for sistema, quer := range map[string]int{"windows": 3, "linux": 1} {
+		if n, err := st.PrinterCount(ctx, sistema); n != quer || err != nil {
+			t.Errorf("%s: %d %v; quero %d", sistema, n, err, quer)
+		}
 	}
 	if ok, err := st.DeletePrinter(ctx, l[1].ID); !ok || err != nil {
 		t.Error("apagar", err)

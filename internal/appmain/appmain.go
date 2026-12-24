@@ -112,9 +112,10 @@ func Run(args []string, stdout, stderr io.Writer, call userapp.Caller, managed s
 	app := userapp.New(call)
 	app.Version = buildinfo.Get().Version   // Aula 19.1b: o selo na barra superior
 	app.Capture = telaremota.CaptureMonitor // a foto da tela do pedido de ajuda (nil fora do Windows)
-	app.Printers = userapp.SystemPrinters() // nil fora do Windows
-	app.Solve = userapp.SystemSolveTools()  // Resolver um problema (docs/resolver.md)
-	app.Memory = userapp.MemoryDir()        // para funcionar sem o servidor
+	app.Printers = userapp.SystemPrinters() // nil no Mac
+	app.PrintersByAgent = userapp.PrintersByAgent
+	app.Solve = userapp.SystemSolveTools() // Resolver um problema (docs/resolver.md)
+	app.Memory = userapp.MemoryDir()       // para funcionar sem o servidor
 	if s, err := myspace.New(); err == nil {
 		app.Space = s
 	}

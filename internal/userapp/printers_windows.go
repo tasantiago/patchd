@@ -41,6 +41,9 @@ type winPrinters struct{}
 // SystemPrinters: as impressoras do Windows.
 func SystemPrinters() Printers { return winPrinters{} }
 
+// PrintersByAgent: no Windows, a própria Central adiciona, na conta da pessoa.
+const PrintersByAgent = false
+
 // Add conecta sem abrir janela: se o driver precisar de administrador, volta o erro em vez de uma
 // pergunta que a pessoa não pode responder.
 func (winPrinters) Add(path string) error {
