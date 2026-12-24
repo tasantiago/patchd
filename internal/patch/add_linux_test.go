@@ -101,11 +101,11 @@ func TestInstalarPeloDnf(t *testing.T) {
 	morto := errors.New(`exit status 1 (stderr: Error: Failed to download metadata for repo 'velho': Cannot download repomd.xml)`)
 	l := &loja{resp: map[string]string{
 		"/usr/bin/dnf --disablerepo=velho -q repoquery --qf %{name}\n vlc": "vlc\nvlc\n",
-		"/usr/bin/rpm -qa --qf .\n":                                        ".\n.\n",
+		"/usr/bin/rpm -qa --qf %{NAME}\n":                                  "bash\nglibc\n",
 	}, erro: map[string]error{"/usr/bin/dnf makecache --refresh": morto, rpmVlc: errors.New("not installed")}}
 	l.faz = map[string]func(){instala: func() {
 		delete(l.erro, rpmVlc)
-		l.resp[rpmVlc], l.resp["/usr/bin/rpm -qa --qf .\n"] = "1|3.0.21-1.el9|x86_64\n", ".\n.\n.\n.\n"
+		l.resp[rpmVlc], l.resp["/usr/bin/rpm -qa --qf %{NAME}\n"] = "1|3.0.21-1.el9|x86_64\n", "bash\nglibc\nvlc\nvlc-core\ngpg-pubkey\ngpg-pubkey\n"
 	}}
 	a := instalador("ID=rocky\nID_LIKE=\"rhel centos fedora\"\n", l, linuxapps.Stores{})
 	d, err := a.Add(t.Context(), 7, programa("VLC", jobs.LinuxPackages{Apt: []string{"vlc"}, Dnf: []string{"vlc"}}))

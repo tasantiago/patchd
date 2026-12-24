@@ -515,6 +515,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN20 | Impressoras no Linux: a do andar, com um clique na Central. O cadastro aceita o endereço (`ipp://`), e quem põe a fila no computador é o agente | **feito** |
 | LIN21 | SELinux: no RHEL, no Rocky, no Alma e no Fedora, falhava tudo o que o agente roda fora das proteções do serviço (instalar, atualizar, terminal, scripts, conta de suporte). Só apareceu em máquinas virtuais, com ele ligado | **feito** |
 | LIN22 | No RHEL, no Rocky, no Alma e no Fedora, a biblioteca trocada (`glibc`, `systemd`, `openssl`) também pede reinício, pelo que o próprio `dnf` diz. Antes, só o núcleo | **feito** |
+| LIN23 | Com o SELinux ligado, o agente não trocava a própria versão: baixava a nova e ficava na velha, sem avisar ninguém. O atual se troca, e a página Linux diz quais dos anteriores estão presos e o comando que os solta (docs/linux.md) | **feito** |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
 | LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | a fazer |
