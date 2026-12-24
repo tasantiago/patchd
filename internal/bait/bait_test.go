@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -205,6 +206,57 @@ func TestIscaIsola(t *testing.T) {
 	b.passa(t, 10*time.Second)
 	if h := b.Report(); h[0].Isolated || h[0].Error != "é o servidor do patchd" {
 		t.Fatalf("%+v", h[0])
+	}
+}
+
+// No serviço do Linux, /home é só de leitura para o agente: quem escreve é ele mesmo, fora das proteções (Do).
+func TestIscaOndeOAgenteSoLe(t *testing.T) {
+	casa := t.TempDir()
+	b := nova(t, t.TempDir(), casa)
+	soLeitura := func(nome string) error { return &os.PathError{Op: "mkdirat", Path: nome, Err: syscall.EROFS} }
+	var pedidos []string
+	b.Elsewhere = func(op string, h Home) error {
+		pedidos = append(pedidos, op)
+		return Do(op, h)
+	}
+
+	f := &folder{seen: map[string]stamp{}}
+	por := func() error {
+		if !existe(filepath.Join(casa, Folder)) {
+			return soLeitura(Folder)
+		}
+		return f.place(b.homes[0])
+	}
+	if err := b.write(OpPlace, b.homes[0], por); err != nil || len(f.seen) != len(baits) || len(f.check(casa)) != 0 {
+		t.Fatalf("pôr: %v, %d iscas anotadas", err, len(f.seen))
+	}
+	escreve(t, filepath.Join(casa, Folder, "documentos.pdf"), "cifrado")
+	if len(f.check(casa)) == 0 {
+		t.Error("a isca posta de fora não é vigiada")
+	}
+	if err := b.write(OpAside, b.homes[0], func() error { return soLeitura(Folder) }); err != nil || existe(filepath.Join(casa, Folder)) {
+		t.Errorf("guardar: %v", err)
+	}
+	if err := Do(OpPlace, b.homes[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.write(OpRemove, b.homes[0], func() error { return soLeitura(Folder) }); err != nil || existe(filepath.Join(casa, Folder)) {
+		t.Errorf("tirar: %v", err)
+	}
+	if !slices.Equal(pedidos, []string{OpPlace, OpAside, OpRemove}) {
+		t.Errorf("pedidos: %v", pedidos)
+	}
+
+	// Outro erro não vai para fora; e quem não tem a quem pedir devolve o que houve.
+	if err := b.write(OpPlace, b.homes[0], func() error { return os.ErrPermission }); !errors.Is(err, os.ErrPermission) || len(pedidos) != 3 {
+		t.Errorf("sem permissão: %v %v", err, pedidos)
+	}
+	b.Elsewhere = nil
+	if err := b.write(OpPlace, b.homes[0], func() error { return soLeitura(Folder) }); !errors.Is(err, syscall.EROFS) {
+		t.Errorf("sem quem escreva: %v", err)
+	}
+	if err := Do("outra", b.homes[0]); err == nil {
+		t.Error("operação desconhecida aceita")
 	}
 }
 

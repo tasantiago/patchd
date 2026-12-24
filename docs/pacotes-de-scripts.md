@@ -48,8 +48,9 @@ mesmo contrato de download dos outros pacotes. O arquivo de entrada precisa pert
 pacote; o campo Run não aceita um comando de shell nem um caminho absoluto do endpoint.
 
 Os scripts usam a conta do serviço do agente, normalmente SYSTEM ou root. O timeout
-encerra a árvore controlada: grupo de processos em Linux/macOS e Job Object no Windows.
-Isso não é uma sandbox contra um script administrativo malicioso; um daemon Unix que
+encerra a árvore controlada: a unidade do `systemd` no Linux ([linux.md](linux.md)), o grupo
+de processos no macOS e Job Object no Windows.
+Isso não é uma sandbox contra um script administrativo malicioso; no macOS, um daemon que
 deliberadamente cria outra sessão pode sair do grupo. Filhos remanescentes também são
 encerrados ao finalizar o job. A saída combinada mantém somente o fim do log, com memória
 limitada, e informa truncamento. Código zero indica o término do script, e o job aparece

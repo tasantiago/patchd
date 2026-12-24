@@ -4,6 +4,10 @@ package main
 
 import (
 	"encoding/xml"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -58,5 +62,63 @@ func TestCentralNoMenuDoLinux(t *testing.T) {
 	}
 	if !strings.Contains(centralIconSVG, "<svg") {
 		t.Error("ícone")
+	}
+}
+
+// Os arquivos da Central: postos, mantidos sem regravar e tirados.
+func TestArquivosDaCentralNoSistema(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "autostart", "central.desktop"), filepath.Join(dir, "central.svg")
+	if os.Geteuid() != 0 {
+		t.Skip("writeRootFile entrega o arquivo ao root")
+	}
+	quer := []sysFile{{path: a, data: []byte("um")}, {path: b, data: []byte("dois")}}
+	if err := writeSystemFiles(quer); err != nil {
+		t.Fatal(err)
+	}
+	antes, err := os.Stat(a)
+	if err != nil || antes.Mode().Perm() != 0o644 {
+		t.Fatalf("%v %v", antes, err)
+	}
+	if err := writeSystemFiles(quer); err != nil {
+		t.Fatal(err)
+	}
+	if depois, _ := os.Stat(a); !os.SameFile(antes, depois) {
+		t.Error("regravou o que já estava certo")
+	}
+	if err := writeSystemFiles([]sysFile{{path: a}, {path: b}, {path: filepath.Join(dir, "nunca-existiu")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a); !os.IsNotExist(err) {
+		t.Errorf("não tirou: %v", err)
+	}
+}
+
+func TestQuaisArquivosDaCentral(t *testing.T) {
+	quantos := 1 // o Mac: só o início da sessão
+	if runtime.GOOS == "linux" {
+		quantos = 3
+	}
+	on, err := userAppFiles(true, "Central de Software")
+	if err != nil || len(on) != quantos {
+		t.Fatalf("%d arquivos, %v", len(on), err)
+	}
+	for _, f := range on {
+		if len(f.data) == 0 {
+			t.Errorf("%s sem conteúdo", f.path)
+		}
+	}
+	off, err := userAppFiles(false, "")
+	if err != nil || len(off) != quantos || slices.ContainsFunc(off, func(f sysFile) bool { return f.data != nil }) {
+		t.Errorf("para tirar: %+v %v", off, err)
+	}
+	if runtime.GOOS == "linux" { // o nome ruim não impede o início da sessão
+		if l, err := userAppFiles(true, "a\nExec=/bin/evil"); err == nil || len(l) != 1 || len(l[0].data) == 0 {
+			t.Errorf("nome com quebra de linha: %+v %v", l, err)
+		}
+	}
+	var out strings.Builder
+	if code := runCentralFiles([]string{"talvez", "x"}, &out); code != exitConfig || !strings.Contains(out.String(), "uso interno") {
+		t.Errorf("chamada errada: %d %s", code, out.String())
 	}
 }

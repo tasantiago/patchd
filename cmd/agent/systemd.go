@@ -45,14 +45,14 @@ TimeoutStopSec=30
 # privilégio por setuid. O agente só escreve na pasta de dados, nos caches do apt e do dnf
 # (/var) e na configuração do cache de repositórios (Aula 6.6): o "-" ignora a pasta que
 # não existir (o apt numa Fedora, o dnf numa Ubuntu).
+# O que muda o computador (instalar pacote, o terminal, os scripts, a Central no menu) roda numa
+# unidade transitória, fora destas proteções (docs/linux.md). Liberar o /usr ou o /etc aqui não
+# adiantaria: no mesmo caminho, o systemd fica com o ProtectSystem.
 NoNewPrivileges=yes
 ProtectSystem=full
 ProtectHome=read-only
 PrivateTmp=yes
 ReadWritePaths=-/etc/apt/apt.conf.d -/etc/dnf
-# Instaladores aprovados da padronização precisam gravar aplicativos e configurar o
-# início da sessão. /home continua somente leitura para o serviço: atalhos são do usuário.
-ReadWritePaths=-/usr -/opt -/etc
 
 [Install]
 WantedBy=multi-user.target

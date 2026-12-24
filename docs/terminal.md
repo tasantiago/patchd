@@ -47,7 +47,8 @@ não abre uma porta nova, só encurta o caminho. Por isso o peso está no regist
 
    Com a conta do agente (SYSTEM ou root), na raiz do disco do sistema, **sem entrada pelo
    teclado** (o programa que lê recebe fim de arquivo), com a árvore de processos encerrada no
-   tempo máximo (Job Object no Windows, grupo de processos no Unix). O texto do comando vai
+   tempo máximo (Job Object no Windows, a unidade do `systemd` no Linux, grupo de processos no
+   Mac). No Linux, fora das proteções do serviço ([linux.md](linux.md)). O texto do comando vai
    também para o log do agente: quem administra a máquina vê o que rodou nela.
 5. O resultado volta na hora: o código de saída e o **fim da saída, até 64 KiB** (o que
    passar é cortado no começo, com o aviso). O servidor grava no registro uma vez (um segundo

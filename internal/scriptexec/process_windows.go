@@ -17,7 +17,7 @@ import (
 
 // O processo nasce suspenso: ele só pode criar filhos depois de entrar no Job Object.
 // Assim não há janela em que um instalador consiga escapar da árvore controlada.
-func runProcess(ctx context.Context, cmd *exec.Cmd) error {
+func runProcess(ctx context.Context, cmd *exec.Cmd, _ func() bool) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return fmt.Errorf("%w: criar Job Object: %v", jobs.ErrNotStarted, err)

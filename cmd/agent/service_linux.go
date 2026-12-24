@@ -99,8 +99,9 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 	if !requireAdmin(stderr) {
 		return exitRuntime
 	}
-	if err := removeIfExists(userAutostartPath()); err != nil {
-		fmt.Fprintf(stderr, "patchd-agent: aviso: remover início da sessão: %v\n", err)
+	files, _ := userAppFiles(false, "") // só os caminhos: não há o que falhar
+	if err := writeSystemFiles(files); err != nil {
+		fmt.Fprintf(stderr, "patchd-agent: aviso: tirar a Central do menu e do início da sessão: %v\n", err)
 	}
 	if _, err := os.Stat(unitPath); err != nil {
 		fmt.Fprintf(stdout, "o serviço %s não está instalado\n", serviceName)
