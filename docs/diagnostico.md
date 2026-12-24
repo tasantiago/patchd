@@ -27,6 +27,7 @@ Com a máquina no canal em tempo real, a resposta leva menos de um minuto.
 | Processos que mais pesam, CPU e memória | sim | sim | sim |
 | Saúde dos discos (o que o próprio disco informa) | sim | com o `smartctl` instalado | disco 0 |
 | Bateria do notebook | sim | sim | sim |
+| Gerenciador de pacotes travado, `/boot` cheio, disco que passou para só leitura ([linux.md](linux.md)) | — | sim | — |
 
 Entram também o que o servidor já sabia: espaço em disco do último check-in e reinício pendente.
 
