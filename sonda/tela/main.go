@@ -16,7 +16,7 @@ func main() {
 	ini := time.Now()
 	quem, err := a.Tell(context.Background(), "Aviso da TI", "patchd: "+os.Args[1])
 	fmt.Printf("%s: quem=%q erro=%v em %s\n", os.Args[1], quem, err, time.Since(ini).Round(time.Millisecond))
-	time.Sleep(3 * time.Second) // a janela é filha deste processo: a unidade morre com ele
+	time.Sleep(4 * time.Second) // a janela é filha deste processo: a unidade morre com ele
 	out, _ := os.ReadFile("/proc/self/mountinfo")
 	_ = out
 }
