@@ -90,10 +90,54 @@ func TestImpressorasPerto(t *testing.T) {
 	for _, p := range todas {
 		pagina(h, "POST", pag+"/"+itoa(p.ID)+"/apagar", sessaoAdmin, nil)
 	}
-	if n, _ := st.PrinterCount(ctx); n != 0 {
+	if n, _ := st.PrinterCount(ctx, "windows"); n != 0 {
 		t.Errorf("sobraram %d", n)
 	}
 	if csv := pagina(h, "GET", "/painel/configuracao/auditoria.csv?acao=impressora.cadastro", sessaoAdmin, nil).Body.String(); !strings.Contains(csv, "3 impressoras") || strings.Count(csv, ";apagada;") != 4 {
 		t.Errorf("auditoria: %s", csv)
 	}
 }
+
+// A do Linux entra pelo endereço, completado, e só o Linux a vê; quem lê a lista sabe para qual sistema é cada uma.
+func TestImpressorasDoLinux(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t, append(comLoja(t), api.WithSettings(parametrosFixos{api.HelpKey: api.HelpNoDiag}))...)
+	const pag = "/painel/atendimento/impressoras"
+	lista := "Colorida; \\\\srv\\cor\nColorida; IPP://Copa.Exemplo.local\nPreta; ipps://192.0.2.11:631/ipp/print/;;;perto da porta"
+	if r := pagina(h, "POST", pag+"/incluir", sessaoAdmin, url.Values{"lista": {lista}}); r.Code != 303 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	pg := pagina(h, "GET", pag, sessaoAdmin, nil).Body.String()
+	for _, quer := range []string{"<code>ipp://copa.exemplo.local/ipp/print</code></td><td>Linux</td>", "<code>ipps://192.0.2.11:631/ipp/print</code></td><td>Linux</td>", "<code>\\\\srv\\cor</code></td><td>Windows</td>"} {
+		if !strings.Contains(pg, quer) {
+			t.Errorf("a página não traz %q", quer)
+		}
+	}
+	if pg := pagina(h, "GET", pag+"?q=linux", sessaoAdmin, nil).Body.String(); strings.Contains(pg, `\\srv\cor</code>`) || !strings.Contains(pg, "copa.exemplo.local") {
+		t.Error("buscar pelo sistema")
+	}
+	if r := pagina(h, "POST", pag+"/incluir", sessaoAdmin, url.Values{"nome": {"Copa"}, "caminho": {"ipp://ana:senha@192.0.2.10/x"}}); r.Code != 422 || !strings.Contains(r.Body.String(), "(Linux)") {
+		t.Errorf("com senha no endereço: %d", r.Code)
+	}
+	loja := func(cred string) int {
+		t.Helper()
+		b, _ := json.Marshal(protocol.SelfServiceUser{Account: contaAna})
+		r := envia(h, "POST", protocol.SelfServiceCatalogPath, cred, b)
+		var c protocol.SelfServiceCatalog
+		if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &c) != nil {
+			t.Fatalf("%d %s", r.Code, r.Body)
+		}
+		return c.Printers
+	}
+	if n := loja(credencialDe(t, st, maqWin)); n != 1 {
+		t.Errorf("no Windows: %d", n)
+	}
+	cred := credencialDe(t, st, maqLinuxImpressora)
+	_, _ = st.CheckInAll(ctx, maqLinuxImpressora, store.Checkin{AgentVersion: "v1", InventoryHash: "nl", At: time.Now().UTC(),
+		State: &protocol.MachineState{CollectedAt: time.Now().UTC(), Linux: &protocol.LinuxState{Desktop: "GNOME"}}})
+	if n := loja(cred); n != 2 {
+		t.Errorf("no Linux: %d", n)
+	}
+}
+
+const maqLinuxImpressora = "3f0e9f0a-0001-4000-8000-0000000000aa"

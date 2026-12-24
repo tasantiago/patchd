@@ -23,7 +23,7 @@ import (
 // pedido que vira job antecipa o check-in. O canal fecha com o serviço.
 func startSelfService(ctx context.Context, logger *slog.Logger, ag *agent.Agent, onAppName func(string), mine func(context.Context, string) protocol.MyComputer, network func(context.Context) protocol.MyNetwork, mac *macupdate.Keeper) {
 	srv := &localapi.Server{Backend: ag, Logger: logger, OnCreated: ag.Wake, RebootStatus: ag.RebootStatus, OnAppName: onAppName,
-		DisplayName: hoststate.DisplayName, MyComputer: mine, Network: network}
+		DisplayName: hoststate.DisplayName, MyComputer: mine, Network: network, AddPrinter: newAddPrinter()}
 	if mac != nil { // docs/macos.md; um *Keeper nil dentro da interface não seria nil
 		srv.MyMac = mac
 	}

@@ -18,7 +18,7 @@ import (
 )
 
 // As impressoras da Central (docs/impressoras.md): o admin cadastra, uma a uma ou colando a lista; a
-// pessoa vê primeiro as do andar e do prédio dela e adiciona na própria conta do Windows.
+// pessoa vê primeiro as do andar e do prédio dela e adiciona com um clique.
 
 const (
 	printersURL      = "/painel/atendimento/impressoras"
@@ -84,12 +84,21 @@ func (a *api) selfServicePrinters(w http.ResponseWriter, r *http.Request, id str
 	writeJSON(w, http.StatusOK, protocol.SelfServicePrinters{Printers: l})
 }
 
-// ticketPrinters: as impressoras de perto, para o pedido sobre impressora.
+// printerOS: o sistema da máquina, para as impressoras: o Linux usa o endereço delas; os outros, a fila do servidor de impressão.
+func (a *api) printerOS(ctx context.Context, machineID string) string {
+	if h, found, err := a.store.HostState(ctx, machineID); err == nil && found && h.State != nil && h.State.Linux != nil {
+		return "linux"
+	}
+	return "windows"
+}
+
+// ticketPrinters: as impressoras de perto que servem ao computador, para o pedido sobre impressora.
 func (a *api) ticketPrinters(ctx context.Context, machineID string) (string, error) {
 	l, err := a.printersFor(ctx, machineID)
+	goos := a.printerOS(ctx, machineID)
 	var names []string
 	for _, p := range l {
-		if p.Near != protocol.PrinterFar && len(names) < printersInTicket {
+		if p.Near != protocol.PrinterFar && protocol.PrinterFits(goos, p.Path) && len(names) < printersInTicket {
 			names = append(names, p.Name+" ("+p.Path+")")
 		}
 	}
@@ -134,7 +143,7 @@ func parsePrinters(text string, buildings map[string]string) (list []store.Print
 		for len(f) < 5 {
 			f = append(f, "")
 		}
-		p := store.Printer{Name: f[0], Path: f[1], Building: f[2], Floor: f[3], Note: f[4]}
+		p := store.Printer{Name: f[0], Path: protocol.PrinterPath(f[1]), Building: f[2], Floor: f[3], Note: f[4]}
 		err := protocol.CheckPrinter(p.Name, p.Path, p.Building, p.Floor, p.Note)
 		switch b, ok := buildings[strings.ToLower(p.Building)]; {
 		case len(f) > 5:
@@ -167,7 +176,7 @@ func parsePrinters(text string, buildings map[string]string) (list []store.Print
 
 type printerRow struct {
 	store.Printer
-	Place string
+	Place, For string
 }
 
 type printersView struct {
@@ -191,8 +200,11 @@ func (a *api) printersData(r *http.Request) (printersView, map[string]string, er
 	v.Total = len(list)
 	needle := strings.ToLower(v.Q)
 	for _, p := range list {
-		row := printerRow{Printer: p, Place: printerPlace(p)}
-		if strings.Contains(strings.ToLower(strings.Join([]string{p.Name, p.Path, p.Building, row.Place, p.Note}, "\n")), needle) {
+		row := printerRow{Printer: p, Place: printerPlace(p), For: "Windows"}
+		if protocol.PrinterFits("linux", p.Path) {
+			row.For = "Linux"
+		}
+		if strings.Contains(strings.ToLower(strings.Join([]string{p.Name, p.Path, p.Building, row.Place, p.Note, row.For}, "\n")), needle) {
 			v.List = append(v.List, row)
 		}
 	}
@@ -299,21 +311,21 @@ func (a *api) printerDeleteAction(w http.ResponseWriter, r *http.Request, s pane
 
 var _ = template.Must(pages.New("impressoras").Parse(`{{template "topo" .}}
 <h1>Impressoras</h1>
-<p class="muted">Na Central, a pessoa vê primeiro as do andar e do prédio dela e adiciona com um clique, na própria conta do Windows. {{if .Tickets}}<a href="/painel/atendimento">Pedidos de ajuda</a>{{else}}Também: <a href="/painel/avisos">Avisos</a> · <a href="/painel/atendimento/guias">Como fazer</a>{{end}}</p>
+<p class="muted">Na Central, a pessoa vê primeiro as do andar e do prédio dela e adiciona com um clique, sem administrador. No Windows valem as filas do servidor de impressão; no Linux, as impressoras pelo endereço. {{if .Tickets}}<a href="/painel/atendimento">Pedidos de ajuda</a>{{else}}Também: <a href="/painel/avisos">Avisos</a> · <a href="/painel/atendimento/guias">Como fazer</a>{{end}}</p>
 {{if .Problems}}<div class="aviso erro" role="alert"><b>Nada foi gravado.</b><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if .Total}}<div class="card"><form class="busca" method="get" action="/painel/atendimento/impressoras"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, fila, prédio ou andar" aria-label="buscar impressora"><button type="submit">Buscar</button></form>
-{{if .List}}<div class="tabela"><table><thead><tr><th>Impressora</th><th>Onde</th><th>Fila</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
-{{range .List}}<tr><td><b>{{.Name}}</b>{{if .Note}}<br><small class="muted">{{.Note}}</small>{{end}}</td><td>{{or .Place "qualquer lugar"}}</td><td><code>{{.Path}}</code></td>{{if $.Admin}}<td><form method="post" action="/painel/atendimento/impressoras/{{.ID}}/apagar"><button class="perigo" type="submit">Apagar</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{if .Total}}<div class="card"><form class="busca" method="get" action="/painel/atendimento/impressoras"><input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, fila, prédio, andar ou sistema" aria-label="buscar impressora"><button type="submit">Buscar</button></form>
+{{if .List}}<div class="tabela"><table><thead><tr><th>Impressora</th><th>Onde</th><th>Fila ou endereço</th><th>Para</th>{{if .Admin}}<th></th>{{end}}</tr></thead><tbody>
+{{range .List}}<tr><td><b>{{.Name}}</b>{{if .Note}}<br><small class="muted">{{.Note}}</small>{{end}}</td><td>{{or .Place "qualquer lugar"}}</td><td><code>{{.Path}}</code></td><td>{{.For}}</td>{{if $.Admin}}<td><form method="post" action="/painel/atendimento/impressoras/{{.ID}}/apagar"><button class="perigo" type="submit">Apagar</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nada com “{{.Q}}”</strong></p>{{end}}</div>
 {{else}}<p class="vazio"><strong>Nenhuma impressora ainda</strong>A aba Impressoras aparece na Central quando houver a primeira.</p>{{end}}
-{{if .Admin}}<div class="card" id="incluir"><div class="card-cab"><h2>Incluir uma</h2><span class="muted">a mesma fila de novo troca os dados</span></div><form class="formulario" method="post" action="/painel/atendimento/impressoras/incluir">
+{{if .Admin}}<div class="card" id="incluir"><div class="card-cab"><h2>Incluir uma</h2><span class="muted">a mesma fila ou endereço de novo troca os dados</span></div><form class="formulario" method="post" action="/painel/atendimento/impressoras/incluir">
 <div class="campo"><label for="im-nome">Nome</label><input id="im-nome" name="nome" minlength="2" maxlength="80" required placeholder="Ex.: Colorida do corredor"></div>
-<div class="campo"><label for="im-caminho">Fila no servidor de impressão</label><input id="im-caminho" name="caminho" maxlength="340" required placeholder="\\impressao.exemplo.local\sede-2a-cor"></div>
+<div class="campo"><label for="im-caminho">Fila ou endereço</label><input id="im-caminho" name="caminho" maxlength="340" required placeholder="\\impressao.exemplo.local\sede-2a-cor" aria-describedby="im-caminho-nota"><small class="muted" id="im-caminho-nota">Windows: a fila do servidor de impressão. Linux: o endereço da impressora, como <code>ipp://192.0.2.10</code>. A mesma impressora nos dois sistemas é uma linha para cada.</small></div>
 <div class="campo"><label for="im-predio">Prédio</label><select id="im-predio" name="predio"><option value="">qualquer lugar</option>{{range .Buildings}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
 <div class="campo"><label for="im-andar">Andar</label><input id="im-andar" name="andar" maxlength="200" list="im-andares" placeholder="como em Configuração › Prédios e salas"><datalist id="im-andares">{{range .Floors}}<option value="{{.}}">{{end}}</datalist></div>
 <div class="campo"><label for="im-obs">Como achar</label><input id="im-obs" name="observacao" maxlength="120" placeholder="Ex.: ao lado da copa"></div>
 <p class="acoes"><button type="submit">Gravar</button></p></form></div>
 <div class="card"><div class="card-cab"><h2>Incluir várias</h2></div><form class="formulario" method="post" action="/painel/atendimento/impressoras/incluir">
-<div class="campo"><label for="im-lista">Uma por linha: nome; fila; prédio; andar; como achar</label><textarea id="im-lista" name="lista" rows="8" required placeholder="Colorida do corredor; \\impressao.exemplo.local\sede-2a-cor; Edifício Sede; 2º andar; ao lado da copa">{{.Text}}</textarea><small class="muted">Dá para colar de uma planilha. O prédio, o andar e o "como achar" podem ficar vazios. Uma linha errada, e nada é gravado.</small></div>
+<div class="campo"><label for="im-lista">Uma por linha: nome; fila ou endereço; prédio; andar; como achar</label><textarea id="im-lista" name="lista" rows="8" required placeholder="Colorida do corredor; \\impressao.exemplo.local\sede-2a-cor; Edifício Sede; 2º andar; ao lado da copa&#10;Colorida do corredor; ipp://192.0.2.10; Edifício Sede; 2º andar; ao lado da copa">{{.Text}}</textarea><small class="muted">Dá para colar de uma planilha. O prédio, o andar e o "como achar" podem ficar vazios. Uma linha errada, e nada é gravado.</small></div>
 <p class="acoes"><button type="submit">Gravar a lista</button></p></form></div>{{end}}
 {{template "fim"}}`))

@@ -14,7 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-// Printer é uma impressora que a Central oferece (migração 0121, docs/impressoras.md).
+// Printer é uma impressora que a Central oferece (migração 0121, docs/impressoras.md). Path: protocol.SelfServicePrinter.
 type Printer struct {
 	ID                                int64
 	Name, Path, Building, Floor, Note string
@@ -40,9 +40,9 @@ func (p *Postgres) Printers(ctx context.Context) ([]Printer, error) {
 	})
 }
 
-// PrinterCount: quantas há (a loja de cada máquina pergunta).
-func (p *Postgres) PrinterCount(ctx context.Context) (n int, err error) {
-	err = p.pool.QueryRow(ctx, `SELECT count(*) FROM printers`).Scan(&n)
+// PrinterCount: quantas servem a um computador desse sistema (a loja de cada máquina pergunta).
+func (p *Postgres) PrinterCount(ctx context.Context, goos string) (n int, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT count(*) FROM printers WHERE (path ILIKE 'ipp%') = $1`, goos == "linux").Scan(&n)
 	return n, err
 }
 
@@ -94,10 +94,15 @@ func (m *Memory) Printers(context.Context) ([]Printer, error) {
 	return out, nil
 }
 
-func (m *Memory) PrinterCount(context.Context) (int, error) {
+func (m *Memory) PrinterCount(_ context.Context, goos string) (n int, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(m.printers.list), nil
+	for _, x := range m.printers.list {
+		if strings.HasPrefix(strings.ToLower(x.Path), "ipp") == (goos == "linux") {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *Memory) SavePrinters(_ context.Context, list []Printer) error {

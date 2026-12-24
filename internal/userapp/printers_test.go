@@ -2,6 +2,7 @@ package userapp
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"sync"
@@ -124,5 +125,59 @@ func TestImpressorasNaCentral(t *testing.T) {
 	lista = localapi.Response{Code: localapi.CodeUnavailable}
 	if pg := ver("impressoras"); !strings.Contains(pg, "Não foi possível ler as impressoras") {
 		t.Error("servidor fora")
+	}
+}
+
+// No Linux, a Central pede ao agente, pelo número, e diz que a impressora vale para todos do computador; a padrão ela mesma troca.
+func TestImpressorasPeloAgente(t *testing.T) {
+	loja := lojaDeTeste(0)
+	loja.Catalog.Printers = 2
+	c := &canal{loja: loja}
+	var pedidos []int64
+	resposta := localapi.Response{OK: true}
+	var falha error
+	a := New(func(ctx context.Context, r localapi.Request) (localapi.Response, error) {
+		switch r.Op {
+		case localapi.OpPrinters:
+			return localapi.Response{OK: true, Printers: []protocol.SelfServicePrinter{{ID: 5, Name: "Copa", Path: "ipp://192.0.2.10/ipp/print"}, {ID: 6, Name: "Hall", Path: "ipp://192.0.2.11/ipp/print"}}}, nil
+		case localapi.OpPrinterAdd:
+			pedidos = append(pedidos, r.ID)
+			return resposta, falha
+		}
+		return c.call(ctx, r)
+	})
+	a.Addr = "127.0.0.1:5555"
+	f := &impressorasFalsas{tem: []string{"ipp://192.0.2.11/ipp/print"}}
+	a.Printers, a.PrintersByAgent = f, true
+	ver := func(q string) string { return get(a, a.base()+"?aba="+q).Body.String() }
+	manda := func(id, acao string) string {
+		return post(a, a.base()+"impressora", url.Values{"id": {id}, "acao": {acao}}, "http://127.0.0.1:5555").Header().Get("Location")
+	}
+	pg := ver("impressoras")
+	if !strings.Contains(pg, "Vale para todos que usam este computador.") || strings.Contains(pg, "Só na sua conta") || strings.Contains(pg, "Windows") || strings.Count(pg, `value="adicionar"`) != 1 {
+		t.Errorf("a aba: %s", pg)
+	}
+	manda("5", "adicionar")
+	if pg := ver("impressoras"); len(pedidos) != 1 || pedidos[0] != 5 || len(f.tem) != 1 || !strings.Contains(pg, "Copa adicionada.") {
+		t.Errorf("%v %v", pedidos, f.tem)
+	}
+	manda("6", "padrao")
+	if f.padrao != "ipp://192.0.2.11/ipp/print" || len(pedidos) != 1 {
+		t.Errorf("a padrão é da conta da pessoa: %q %v", f.padrao, pedidos)
+	}
+	for nome, x := range map[string]struct {
+		r   localapi.Response
+		err error
+		diz string
+	}{
+		"calada":    {localapi.Response{Code: localapi.CodePrinter, Error: "a impressora não respondeu"}, nil, "Não deu para adicionar a Copa: a impressora não respondeu."},
+		"sem texto": {localapi.Response{}, nil, "não conseguiu"},
+		"agente":    {localapi.Response{}, errors.New("x"), "o agente deste computador não respondeu"},
+	} {
+		resposta, falha = x.r, x.err
+		manda("5", "adicionar")
+		if pg := ver("impressoras"); !strings.Contains(pg, x.diz) {
+			t.Errorf("%s: sem %q", nome, x.diz)
+		}
 	}
 }

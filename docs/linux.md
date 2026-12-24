@@ -220,6 +220,11 @@ programa que a Central oferece ou a Padronização exige.
   com `sudo shutdown -c`.
 - **Num servidor** (sem área de trabalho), nada disso aparece: quem atualiza e reinicia é a TI.
 
+## A impressora do andar
+
+Na Central, a aba **Impressoras** mostra as do andar e do prédio da pessoa, e ela adiciona com um clique. No Linux isso pede administrador, e
+quem adiciona é o agente. A TI cadastra o endereço de cada uma (`ipp://192.0.2.10`): [impressoras.md](impressoras.md).
+
 ## Administrador por um tempo
 
 "O sistema pede a senha do administrador" se resolve na aba **Segurança**: a pessoa administra o próprio computador por 15 minutos a 8 horas,

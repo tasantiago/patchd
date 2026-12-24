@@ -763,7 +763,7 @@ func (a *App) vpnError(code uint32) string {
 
 func (a *App) gatherPrinter(ctx context.Context, e *solve.Evidence) {
 	e.Printing = a.Solve.Diagnose(ctx, protocol.DiagBlockPrinting).Printing
-	if a.Printers != nil {
+	if a.Printers != nil && !a.PrintersByAgent { // no Linux ele diz o endereço, e quem sabe o nome é a leitura acima
 		_, e.Default, _ = a.Printers.Installed()
 	}
 	if e.Default == "" && e.Printing != nil {
