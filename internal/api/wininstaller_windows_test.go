@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -44,13 +45,13 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	defer srv.Close()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
 	h, st, log := ambientePaginas(t, api.WithPublicURL(srv.URL), api.WithAgentCA(ca),
-		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": string(exe)})), "v0.90.0"))
+		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-" + runtime.GOARCH + ".exe": string(exe)})), "v0.90.0"))
 	srv.Config.Handler = h
 	antes, _ := st.Machines(t.Context())
 
 	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
 	token := regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
-	r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {"amd64"}})
+	r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {runtime.GOARCH}})
 	instalador := filepath.Join(t.TempDir(), "patchd-agente-0.90.0.exe")
 	if err := os.WriteFile(instalador, r.Body.Bytes(), 0o700); err != nil {
 		t.Fatal(err)
