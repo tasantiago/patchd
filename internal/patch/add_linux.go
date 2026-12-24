@@ -21,11 +21,12 @@ type ProgramAdder struct {
 	Run      platform.Runner
 	ReadFile func(string) ([]byte, error)
 	Stores   linuxapps.Stores
+	sick     sickFunc // nil: não confere (testes)
 }
 
 // NewProgramAdder: com os caminhos de verdade. run precisa de prazo longo: um programa grande leva minutos para baixar.
 func NewProgramAdder(run platform.Runner) *ProgramAdder {
-	return &ProgramAdder{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run)}
+	return &ProgramAdder{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run), sick: packageHealth(run)}
 }
 
 // errNotOffered: esta origem não tem o programa. Tenta-se a próxima.
@@ -106,7 +107,7 @@ func (a *ProgramAdder) addApt(ctx context.Context, unit func(...string) ([]byte,
 	options := []string{"-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
 	sim, err := a.Run.Run(ctx, aptGetPath, append([]string{"-s", "install"}, want...)...)
 	if err != nil {
-		return "", fmt.Errorf("o apt não consegue instalar %s: %w", name, err)
+		return "", a.sick.with(ctx, "dpkg", fmt.Errorf("o apt não consegue instalar %s: %w", name, err))
 	}
 	if out := aptRemovals(sim); len(out) > 0 {
 		return "", removalNeeded(name, out)
@@ -114,14 +115,22 @@ func (a *ProgramAdder) addApt(ctx context.Context, unit func(...string) ([]byte,
 	extra := strings.Count("\n"+string(sim), "\nInst ")
 	// --no-remove: se algo mudou desde a simulação, o apt para em vez de tirar um programa.
 	out, err = unit(append(append([]string{aptGetPath, "install", "-y", "--no-remove"}, options...), want...)...)
-	if err != nil {
-		if strings.Contains(err.Error(), "Could not get lock") {
-			return "", fmt.Errorf("%w: outra instalação está em andamento neste computador há mais de 5 minutos", jobs.ErrRetry)
-		}
-		return lastLines(out, 2), fmt.Errorf("apt-get: %w", err)
+	if err != nil && strings.Contains(err.Error(), "Could not get lock") {
+		return "", fmt.Errorf("%w: outra instalação está em andamento neste computador há mais de 5 minutos", jobs.ErrRetry)
 	}
 	v := a.dpkgInstalled(ctx, want)
-	if len(v) != len(want) {
+	switch {
+	case err != nil && len(v) == len(want): // o programa entrou; o erro é de outro pacote, que já estava pela metade
+		text := added(name, "apt", v, extra, stale)
+		if a.sick != nil {
+			if s := a.sick(ctx, "dpkg"); s != "" {
+				text += "; atenção: " + s
+			}
+		}
+		return text, nil
+	case err != nil:
+		return lastLines(out, 2), a.sick.with(ctx, "dpkg", fmt.Errorf("apt-get: %w", err))
+	case len(v) != len(want):
 		return lastLines(out, 2), fmt.Errorf("o apt terminou, mas %s não ficou instalado", name)
 	}
 	return added(name, "apt", v, extra, stale), nil
@@ -153,7 +162,7 @@ func (a *ProgramAdder) addDnf(ctx context.Context, unit func(...string) ([]byte,
 	before := a.rpmCount(ctx)
 	out, err = unit(append(append(append([]string{dnfPath}, skip...), "install", "-y"), want...)...)
 	if err != nil {
-		return lastLines(out, 3), fmt.Errorf("dnf: %w", err)
+		return lastLines(out, 3), a.sick.with(ctx, "rpm", fmt.Errorf("dnf: %w", err))
 	}
 	v := a.rpmInstalled(ctx, want)
 	if len(v) != len(want) {
