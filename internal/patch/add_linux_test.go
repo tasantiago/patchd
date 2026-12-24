@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/linuxapps/lojasfalsas"
+	"github.com/tasantiago/patchd/internal/pkgstate"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 func instalador(osRelease string, l *loja, lojas linuxapps.Stores) *ProgramAdder {
@@ -176,4 +179,62 @@ func TestInstalarRecusaOQueNaoServeAEsteLinux(t *testing.T) {
 			t.Errorf("%s: %v %q", nome, err, l.fez)
 		}
 	}
+}
+
+// Outro pacote pela metade: se o programa entrou, é sucesso com aviso; se não entrou, o motivo diz a correção que resolve.
+func TestInstalarComOutroPacoteQuebrado(t *testing.T) {
+	const instala = "/usr/bin/apt-get install -y --no-remove" + opcoesApt + "git"
+	defeito := errors.New("E: Sub-process /usr/bin/dpkg returned an error code (1)")
+	novo := func(entrou bool) (*loja, *ProgramAdder) {
+		l := &loja{resp: map[string]string{"/usr/bin/apt-cache policy git": "git:\n  Candidate: 2.43\n", "/usr/bin/apt-get -s install git": "Inst git (2.43)\n"},
+			erro: map[string]error{estadoDpkg + "git": errors.New("x")}}
+		l.faz = map[string]func(){instala: func() {
+			if entrou {
+				delete(l.erro, estadoDpkg+"git")
+				l.resp[estadoDpkg+"git"] = "ii |no|optional|1:2.43.0\n"
+			}
+		}}
+		a := instalador(noUbuntu, l, linuxapps.Stores{})
+		a.Run = comErro{l, " install -y --no-remove", defeito}
+		a.sick = func(context.Context, string) string {
+			return sickText(pkgstate.State{Broken: []string{"antigo"}})
+		}
+		return l, a
+	}
+	const aviso = `há programa instalado pela metade neste computador (antigo); use a correção "Reparar o gerenciador de pacotes", na aba Diagnóstico`
+	_, a := novo(true)
+	if d, err := a.Add(t.Context(), 7, programa("Git", jobs.LinuxPackages{Apt: []string{"git"}})); err != nil || d != "Git instalado pelo apt: git 1:2.43.0; atenção: "+aviso {
+		t.Errorf("entrou: %q %v", d, err)
+	}
+	_, a = novo(false)
+	if _, err := a.Add(t.Context(), 7, programa("Git", jobs.LinuxPackages{Apt: []string{"git"}})); !errors.Is(err, defeito) || !strings.HasPrefix(err.Error(), aviso+" (apt-get: ") {
+		t.Errorf("não entrou: %v", err)
+	}
+	a.sick = func(context.Context, string) string { return "" }
+	if _, err := a.Add(t.Context(), 7, programa("Git", jobs.LinuxPackages{Apt: []string{"git"}})); !strings.HasPrefix(err.Error(), "apt-get: ") {
+		t.Errorf("sem outro defeito: %v", err)
+	}
+	for s, quer := range map[*pkgstate.State]string{
+		{}: "", {Problem: "x"}: "a lista de pacotes instalados deste computador está com defeito;", {Missing: []string{"x"}}: "faltam dependências de outros programas neste computador;",
+		{Broken: strings.Fields("a b c d e f g")}: "há 7 programas instalados pela metade neste computador (a, b, c, d, e...);",
+	} {
+		if got := sickText(*s); !strings.HasPrefix(got, quer) || (quer == "") != (got == "") {
+			t.Errorf("%+v: %q", *s, got)
+		}
+	}
+}
+
+// comErro roda o comando e devolve o erro dado nos que têm a parte.
+type comErro struct {
+	platform.Runner
+	parte string
+	err   error
+}
+
+func (c comErro) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	out, err := c.Runner.Run(ctx, name, args...)
+	if strings.Contains(strings.Join(args, " "), c.parte) {
+		return out, c.err
+	}
+	return out, err
 }

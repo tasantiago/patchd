@@ -22,12 +22,13 @@ const systemdRunPath = "/usr/bin/systemd-run"
 type linuxInstaller struct {
 	run      platform.Runner
 	readFile func(string) ([]byte, error)
+	sick     sickFunc // nil: não confere (testes)
 }
 
 // NewInstaller devolve o instalador do SO atual. run precisa de prazo longo: uma
 // atualização grande leva minutos.
 func NewInstaller(run platform.Runner) Installer {
-	return linuxInstaller{run: run, readFile: os.ReadFile}
+	return linuxInstaller{run: run, readFile: os.ReadFile, sick: packageHealth(run)}
 }
 
 // Install atualiza as listas de pacotes, confere cada pacote contra uma busca feita agora
@@ -70,7 +71,7 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 		}
 		out, err := l.run.Run(ctx, aptGetPath, "-s", "dist-upgrade")
 		if err != nil {
-			return "", fmt.Errorf("conferir pendências: %w", err)
+			return "", l.sick.with(ctx, manager, fmt.Errorf("conferir pendências: %w", err))
 		}
 		if pending, err = parseAptSimulation(out); err != nil {
 			return "", fmt.Errorf("conferir pendências: %w", err)
@@ -103,7 +104,7 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 
 	out, err := unit("", install...)
 	if err != nil {
-		return lastLines(out, 2), fmt.Errorf("%s: %w", tool, err)
+		return lastLines(out, 2), l.sick.with(ctx, manager, fmt.Errorf("%s: %w", tool, err))
 	}
 	detail := fmt.Sprintf("%s: %d pacote(s) pedidos (%s); %s", tool, len(pkgs), strings.Join(names, ", "), summaryLine(out))
 	if dead != nil {
