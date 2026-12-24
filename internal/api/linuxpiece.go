@@ -16,7 +16,7 @@ type linuxPiece struct {
 	Why       string // para que ele serve ali
 	App       string // o da lista da TI, ou
 	Package   string // o pacote, se a TI o tirou da lista,
-	Source    string // por aqui: apt ou dnf
+	Source    string // por aqui: apt, dnf ou zypper
 	Job       int64  // a instalação já pedida
 }
 
@@ -51,7 +51,7 @@ func (a *api) linuxPiece(ctx context.Context, id string, p linuxPiece) (*linuxPi
 		if err != nil {
 			return nil, err
 		}
-		p.Source = map[string]string{"dpkg": "apt", "rpm": "dnf"}[jobs.SourcesOf(inv.Software).Manager]
+		p.Source = jobs.SourcesOf(inv.Software).Tool()
 		if q, err := typedInstall(p.Source, p.Package); err == nil {
 			name = installName(q)
 		}

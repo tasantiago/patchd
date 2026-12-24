@@ -1,0 +1,423 @@
+Warning: Repository 'Update repository of openSUSE Backports' metadata expired since 2026-07-10 11:19:15 UTC.
+Warning: Repository 'Main Update Repository' metadata expired since 2026-10-13 22:33:04 UTC.
+
+
+
+
+Information for patch openSUSE-SLE-15.6-2024-2784:
+--------------------------------------------------
+Repository  : Update repository with updates from SUSE Linux Enterprise 15
+Name        : openSUSE-SLE-15.6-2024-2784
+Version     : 1
+Arch        : noarch
+Vendor      : maint-coord@suse.de
+Status      : needed
+Category    : security
+Severity    : important
+Created On  : Tue Aug  6 12:58:40 2024
+Interactive : ---
+Summary     : Security update for curl
+Description : 
+    This update for curl fixes the following issues:
+Provides    : patch:openSUSE-SLE-15.6-2024-2784 = 1
+Conflicts   : [20]
+    srcpackage:curl < 8.6.0-150600.4.3.1
+    curl.noarch < 8.6.0-150600.4.3.1
+    curl.x86_64 < 8.6.0-150600.4.3.1
+    libcurl-devel-32bit.x86_64 < 8.6.0-150600.4.3.1
+    libcurl-devel-32bit.noarch < 8.6.0-150600.4.3.1
+    libcurl-devel.x86_64 < 8.6.0-150600.4.3.1
+    libcurl-devel.noarch < 8.6.0-150600.4.3.1
+    libcurl4-32bit.x86_64 < 8.6.0-150600.4.3.1
+    libcurl4-32bit.noarch < 8.6.0-150600.4.3.1
+    libcurl4.x86_64 < 8.6.0-150600.4.3.1
+    libcurl4.noarch < 8.6.0-150600.4.3.1
+    curl.s390x < 8.6.0-150600.4.3.1
+    libcurl-devel.s390x < 8.6.0-150600.4.3.1
+    libcurl4.s390x < 8.6.0-150600.4.3.1
+    curl.ppc64le < 8.6.0-150600.4.3.1
+    libcurl-devel.ppc64le < 8.6.0-150600.4.3.1
+    libcurl4.ppc64le < 8.6.0-150600.4.3.1
+    curl.aarch64 < 8.6.0-150600.4.3.1
+    libcurl-devel.aarch64 < 8.6.0-150600.4.3.1
+    libcurl4.aarch64 < 8.6.0-150600.4.3.1
+
+
+Information for patch openSUSE-SLE-15.6-2025-287:
+-------------------------------------------------
+Repository  : Update repository with updates from SUSE Linux Enterprise 15
+Name        : openSUSE-SLE-15.6-2025-287
+Version     : 1
+Arch        : noarch
+Vendor      : maint-coord@suse.de
+Status      : needed
+Category    : recommended
+Severity    : moderate
+Created On  : Wed Jan 29 15:25:01 2025
+Interactive : ---
+Summary     : Recommended update for cloud-init
+Description : 
+    This update for cloud-init fixes the following issues:
+Provides    : patch:openSUSE-SLE-15.6-2025-287 = 1
+Conflicts   : [16]
+    srcpackage:cloud-init < 23.3-150100.8.85.4
+    cloud-init.noarch < 23.3-150100.8.85.4
+    cloud-init.x86_64 < 23.3-150100.8.85.4
+    cloud-init-config-suse.x86_64 < 23.3-150100.8.85.4
+    cloud-init-config-suse.noarch < 23.3-150100.8.85.4
+    cloud-init-doc.x86_64 < 23.3-150100.8.85.4
+    cloud-init-doc.noarch < 23.3-150100.8.85.4
+    cloud-init.s390x < 23.3-150100.8.85.4
+    cloud-init-config-suse.s390x < 23.3-150100.8.85.4
+    cloud-init-doc.s390x < 23.3-150100.8.85.4
+    cloud-init.ppc64le < 23.3-150100.8.85.4
+    cloud-init-config-suse.ppc64le < 23.3-150100.8.85.4
+    cloud-init-doc.ppc64le < 23.3-150100.8.85.4
+    cloud-init.aarch64 < 23.3-150100.8.85.4
+    cloud-init-config-suse.aarch64 < 23.3-150100.8.85.4
+    cloud-init-doc.aarch64 < 23.3-150100.8.85.4
+
+
+Information for patch openSUSE-SLE-15.6-2026-1715:
+--------------------------------------------------
+Repository  : Update repository with updates from SUSE Linux Enterprise 15
+Name        : openSUSE-SLE-15.6-2026-1715
+Version     : 1
+Arch        : noarch
+Vendor      : maint-coord@suse.de
+Status      : needed
+Category    : security
+Severity    : important
+Created On  : Wed May  6 12:09:50 2026
+Interactive : ---
+Summary     : Security update for python3
+Description : 
+    This update for python3 fixes the following issues:
+Provides    : patch:openSUSE-SLE-15.6-2026-1715 = 1
+Conflicts   : [67]
+    libpython3_6m1_0.x86_64 < 3.6.15-150300.10.118.1
+    libpython3_6m1_0.noarch < 3.6.15-150300.10.118.1
+    libpython3_6m1_0-32bit.x86_64 < 3.6.15-150300.10.118.1
+    libpython3_6m1_0-32bit.noarch < 3.6.15-150300.10.118.1
+    srcpackage:python3 < 3.6.15-150300.10.118.1
+    python3.noarch < 3.6.15-150300.10.118.1
+    python3.x86_64 < 3.6.15-150300.10.118.1
+    python3-base.x86_64 < 3.6.15-150300.10.118.1
+    python3-base.noarch < 3.6.15-150300.10.118.1
+    srcpackage:python3-core < 3.6.15-150300.10.118.1
+    python3-core.noarch < 3.6.15-150300.10.118.1
+    python3-curses.x86_64 < 3.6.15-150300.10.118.1
+    python3-curses.noarch < 3.6.15-150300.10.118.1
+    python3-dbm.x86_64 < 3.6.15-150300.10.118.1
+    python3-dbm.noarch < 3.6.15-150300.10.118.1
+    python3-devel.x86_64 < 3.6.15-150300.10.118.1
+    python3-devel.noarch < 3.6.15-150300.10.118.1
+    python3-doc.x86_64 < 3.6.15-150300.10.118.1
+    python3-doc.noarch < 3.6.15-150300.10.118.1
+    python3-doc-devhelp.x86_64 < 3.6.15-150300.10.118.1
+    python3-doc-devhelp.noarch < 3.6.15-150300.10.118.1
+    srcpackage:python3-documentation < 3.6.15-150300.10.118.1
+    python3-documentation.noarch < 3.6.15-150300.10.118.1
+    python3-idle.x86_64 < 3.6.15-150300.10.118.1
+    python3-idle.noarch < 3.6.15-150300.10.118.1
+    python3-testsuite.x86_64 < 3.6.15-150300.10.118.1
+    python3-testsuite.noarch < 3.6.15-150300.10.118.1
+    python3-tk.x86_64 < 3.6.15-150300.10.118.1
+    python3-tk.noarch < 3.6.15-150300.10.118.1
+    python3-tools.x86_64 < 3.6.15-150300.10.118.1
+    python3-tools.noarch < 3.6.15-150300.10.118.1
+    libpython3_6m1_0.s390x < 3.6.15-150300.10.118.1
+    python3.s390x < 3.6.15-150300.10.118.1
+    python3-base.s390x < 3.6.15-150300.10.118.1
+    python3-curses.s390x < 3.6.15-150300.10.118.1
+    python3-dbm.s390x < 3.6.15-150300.10.118.1
+    python3-devel.s390x < 3.6.15-150300.10.118.1
+    python3-doc.s390x < 3.6.15-150300.10.118.1
+    python3-doc-devhelp.s390x < 3.6.15-150300.10.118.1
+    python3-idle.s390x < 3.6.15-150300.10.118.1
+    python3-testsuite.s390x < 3.6.15-150300.10.118.1
+    python3-tk.s390x < 3.6.15-150300.10.118.1
+    python3-tools.s390x < 3.6.15-150300.10.118.1
+    libpython3_6m1_0.ppc64le < 3.6.15-150300.10.118.1
+    python3.ppc64le < 3.6.15-150300.10.118.1
+    python3-base.ppc64le < 3.6.15-150300.10.118.1
+    python3-curses.ppc64le < 3.6.15-150300.10.118.1
+    python3-dbm.ppc64le < 3.6.15-150300.10.118.1
+    python3-devel.ppc64le < 3.6.15-150300.10.118.1
+    python3-doc.ppc64le < 3.6.15-150300.10.118.1
+    python3-doc-devhelp.ppc64le < 3.6.15-150300.10.118.1
+    python3-idle.ppc64le < 3.6.15-150300.10.118.1
+    python3-testsuite.ppc64le < 3.6.15-150300.10.118.1
+    python3-tk.ppc64le < 3.6.15-150300.10.118.1
+    python3-tools.ppc64le < 3.6.15-150300.10.118.1
+    libpython3_6m1_0.aarch64 < 3.6.15-150300.10.118.1
+    python3.aarch64 < 3.6.15-150300.10.118.1
+    python3-base.aarch64 < 3.6.15-150300.10.118.1
+    python3-curses.aarch64 < 3.6.15-150300.10.118.1
+    python3-dbm.aarch64 < 3.6.15-150300.10.118.1
+    python3-devel.aarch64 < 3.6.15-150300.10.118.1
+    python3-doc.aarch64 < 3.6.15-150300.10.118.1
+    python3-doc-devhelp.aarch64 < 3.6.15-150300.10.118.1
+    python3-idle.aarch64 < 3.6.15-150300.10.118.1
+    python3-testsuite.aarch64 < 3.6.15-150300.10.118.1
+    python3-tk.aarch64 < 3.6.15-150300.10.118.1
+    python3-tools.aarch64 < 3.6.15-150300.10.118.1
+
+
+Information for patch openSUSE-SLE-15.6-2026-1840:
+--------------------------------------------------
+Repository  : Update repository with updates from SUSE Linux Enterprise 15
+Name        : openSUSE-SLE-15.6-2026-1840
+Version     : 1
+Arch        : noarch
+Vendor      : maint-coord@suse.de
+Status      : needed
+Category    : security
+Severity    : important
+Created On  : Wed May 13 15:10:10 2026
+Interactive : reboot
+Summary     : Security update for the Linux Kernel
+Description : 
+    The SUSE Linux Enterprise 15 SP6 kernel was updated to fix the following issue:
+Provides    : patch:openSUSE-SLE-15.6-2026-1840 = 1
+Conflicts   : [191]
+    cluster-md-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    cluster-md-kmp-default.noarch < 6.4.0-150600.23.103.1
+    dlm-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    dlm-kmp-default.noarch < 6.4.0-150600.23.103.1
+    gfs2-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    gfs2-kmp-default.noarch < 6.4.0-150600.23.103.1
+    srcpackage:kernel-debug < 6.4.0-150600.23.103.1
+    kernel-debug.noarch < 6.4.0-150600.23.103.1
+    kernel-debug.x86_64 < 6.4.0-150600.23.103.1
+    kernel-debug-devel.x86_64 < 6.4.0-150600.23.103.1
+    kernel-debug-devel.noarch < 6.4.0-150600.23.103.1
+    kernel-debug-vdso.x86_64 < 6.4.0-150600.23.103.1
+    kernel-debug-vdso.noarch < 6.4.0-150600.23.103.1
+    srcpackage:kernel-default < 6.4.0-150600.23.103.1
+    kernel-default.noarch < 6.4.0-150600.23.103.1
+    kernel-default.x86_64 < 6.4.0-150600.23.103.1
+    srcpackage:kernel-default-base < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base.noarch < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base.x86_64 < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base-rebuild.x86_64 < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base-rebuild.noarch < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-devel.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-devel.noarch < 6.4.0-150600.23.103.1
+    kernel-default-extra.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-extra.noarch < 6.4.0-150600.23.103.1
+    kernel-default-livepatch.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-livepatch.noarch < 6.4.0-150600.23.103.1
+    kernel-default-livepatch-devel.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-livepatch-devel.noarch < 6.4.0-150600.23.103.1
+    kernel-default-optional.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-optional.noarch < 6.4.0-150600.23.103.1
+    kernel-default-vdso.x86_64 < 6.4.0-150600.23.103.1
+    kernel-default-vdso.noarch < 6.4.0-150600.23.103.1
+    kernel-devel < 6.4.0-150600.23.103.1
+    kernel-docs < 6.4.0-150600.23.103.1
+    srcpackage:kernel-docs < 6.4.0-150600.23.103.1
+    kernel-docs.noarch < 6.4.0-150600.23.103.1
+    kernel-docs-html < 6.4.0-150600.23.103.1
+    srcpackage:kernel-kvmsmall < 6.4.0-150600.23.103.1
+    kernel-kvmsmall.noarch < 6.4.0-150600.23.103.1
+    kernel-kvmsmall.x86_64 < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-devel.x86_64 < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-devel.noarch < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-vdso.x86_64 < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-vdso.noarch < 6.4.0-150600.23.103.1
+    kernel-macros < 6.4.0-150600.23.103.1
+    srcpackage:kernel-obs-build < 6.4.0-150600.23.103.1
+    kernel-obs-build.noarch < 6.4.0-150600.23.103.1
+    kernel-obs-build.x86_64 < 6.4.0-150600.23.103.1
+    srcpackage:kernel-obs-qa < 6.4.0-150600.23.103.1
+    kernel-obs-qa.noarch < 6.4.0-150600.23.103.1
+    kernel-obs-qa.x86_64 < 6.4.0-150600.23.103.1
+    kernel-source < 6.4.0-150600.23.103.1
+    srcpackage:kernel-source < 6.4.0-150600.23.103.1
+    kernel-source.noarch < 6.4.0-150600.23.103.1
+    kernel-source-vanilla < 6.4.0-150600.23.103.1
+    srcpackage:kernel-syms < 6.4.0-150600.23.103.1
+    kernel-syms.noarch < 6.4.0-150600.23.103.1
+    kernel-syms.x86_64 < 6.4.0-150600.23.103.1
+    kselftests-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    kselftests-kmp-default.noarch < 6.4.0-150600.23.103.1
+    ocfs2-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    ocfs2-kmp-default.noarch < 6.4.0-150600.23.103.1
+    reiserfs-kmp-default.x86_64 < 6.4.0-150600.23.103.1
+    reiserfs-kmp-default.noarch < 6.4.0-150600.23.103.1
+    cluster-md-kmp-default.s390x < 6.4.0-150600.23.103.1
+    dlm-kmp-default.s390x < 6.4.0-150600.23.103.1
+    gfs2-kmp-default.s390x < 6.4.0-150600.23.103.1
+    kernel-default.s390x < 6.4.0-150600.23.103.1
+    kernel-default-devel.s390x < 6.4.0-150600.23.103.1
+    kernel-default-extra.s390x < 6.4.0-150600.23.103.1
+    kernel-default-livepatch.s390x < 6.4.0-150600.23.103.1
+    kernel-default-livepatch-devel.s390x < 6.4.0-150600.23.103.1
+    kernel-default-optional.s390x < 6.4.0-150600.23.103.1
+    kernel-obs-build.s390x < 6.4.0-150600.23.103.1
+    kernel-obs-qa.s390x < 6.4.0-150600.23.103.1
+    kernel-syms.s390x < 6.4.0-150600.23.103.1
+    srcpackage:kernel-zfcpdump < 6.4.0-150600.23.103.1
+    kernel-zfcpdump.noarch < 6.4.0-150600.23.103.1
+    kernel-zfcpdump.s390x < 6.4.0-150600.23.103.1
+    kselftests-kmp-default.s390x < 6.4.0-150600.23.103.1
+    ocfs2-kmp-default.s390x < 6.4.0-150600.23.103.1
+    reiserfs-kmp-default.s390x < 6.4.0-150600.23.103.1
+    cluster-md-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    dlm-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    gfs2-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    kernel-debug.ppc64le < 6.4.0-150600.23.103.1
+    kernel-debug-devel.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default-base.ppc64le < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base-rebuild.ppc64le < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-devel.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default-extra.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default-livepatch.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default-livepatch-devel.ppc64le < 6.4.0-150600.23.103.1
+    kernel-default-optional.ppc64le < 6.4.0-150600.23.103.1
+    kernel-kvmsmall.ppc64le < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-devel.ppc64le < 6.4.0-150600.23.103.1
+    kernel-obs-build.ppc64le < 6.4.0-150600.23.103.1
+    kernel-obs-qa.ppc64le < 6.4.0-150600.23.103.1
+    kernel-syms.ppc64le < 6.4.0-150600.23.103.1
+    kselftests-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    ocfs2-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    reiserfs-kmp-default.ppc64le < 6.4.0-150600.23.103.1
+    cluster-md-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    cluster-md-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    cluster-md-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+    dlm-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    dlm-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    dlm-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+    srcpackage:dtb-aarch64 < 6.4.0-150600.23.103.1
+    dtb-aarch64.noarch < 6.4.0-150600.23.103.1
+    dtb-allwinner.aarch64 < 6.4.0-150600.23.103.1
+    dtb-allwinner.noarch < 6.4.0-150600.23.103.1
+    dtb-altera.aarch64 < 6.4.0-150600.23.103.1
+    dtb-altera.noarch < 6.4.0-150600.23.103.1
+    dtb-amazon.aarch64 < 6.4.0-150600.23.103.1
+    dtb-amazon.noarch < 6.4.0-150600.23.103.1
+    dtb-amd.aarch64 < 6.4.0-150600.23.103.1
+    dtb-amd.noarch < 6.4.0-150600.23.103.1
+    dtb-amlogic.aarch64 < 6.4.0-150600.23.103.1
+    dtb-amlogic.noarch < 6.4.0-150600.23.103.1
+    dtb-apm.aarch64 < 6.4.0-150600.23.103.1
+    dtb-apm.noarch < 6.4.0-150600.23.103.1
+    dtb-apple.aarch64 < 6.4.0-150600.23.103.1
+    dtb-apple.noarch < 6.4.0-150600.23.103.1
+    dtb-arm.aarch64 < 6.4.0-150600.23.103.1
+    dtb-arm.noarch < 6.4.0-150600.23.103.1
+    dtb-broadcom.aarch64 < 6.4.0-150600.23.103.1
+    dtb-broadcom.noarch < 6.4.0-150600.23.103.1
+    dtb-cavium.aarch64 < 6.4.0-150600.23.103.1
+    dtb-cavium.noarch < 6.4.0-150600.23.103.1
+    dtb-exynos.aarch64 < 6.4.0-150600.23.103.1
+    dtb-exynos.noarch < 6.4.0-150600.23.103.1
+    dtb-freescale.aarch64 < 6.4.0-150600.23.103.1
+    dtb-freescale.noarch < 6.4.0-150600.23.103.1
+    dtb-hisilicon.aarch64 < 6.4.0-150600.23.103.1
+    dtb-hisilicon.noarch < 6.4.0-150600.23.103.1
+    dtb-lg.aarch64 < 6.4.0-150600.23.103.1
+    dtb-lg.noarch < 6.4.0-150600.23.103.1
+    dtb-marvell.aarch64 < 6.4.0-150600.23.103.1
+    dtb-marvell.noarch < 6.4.0-150600.23.103.1
+    dtb-mediatek.aarch64 < 6.4.0-150600.23.103.1
+    dtb-mediatek.noarch < 6.4.0-150600.23.103.1
+    dtb-nvidia.aarch64 < 6.4.0-150600.23.103.1
+    dtb-nvidia.noarch < 6.4.0-150600.23.103.1
+    dtb-qcom.aarch64 < 6.4.0-150600.23.103.1
+    dtb-qcom.noarch < 6.4.0-150600.23.103.1
+    dtb-renesas.aarch64 < 6.4.0-150600.23.103.1
+    dtb-renesas.noarch < 6.4.0-150600.23.103.1
+    dtb-rockchip.aarch64 < 6.4.0-150600.23.103.1
+    dtb-rockchip.noarch < 6.4.0-150600.23.103.1
+    dtb-socionext.aarch64 < 6.4.0-150600.23.103.1
+    dtb-socionext.noarch < 6.4.0-150600.23.103.1
+    dtb-sprd.aarch64 < 6.4.0-150600.23.103.1
+    dtb-sprd.noarch < 6.4.0-150600.23.103.1
+    dtb-xilinx.aarch64 < 6.4.0-150600.23.103.1
+    dtb-xilinx.noarch < 6.4.0-150600.23.103.1
+    gfs2-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    gfs2-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    gfs2-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+    kernel-64kb.aarch64 < 6.4.0-150600.23.103.1
+    kernel-64kb.noarch < 6.4.0-150600.23.103.1
+    srcpackage:kernel-64kb < 6.4.0-150600.23.103.1
+    kernel-64kb-devel.aarch64 < 6.4.0-150600.23.103.1
+    kernel-64kb-devel.noarch < 6.4.0-150600.23.103.1
+    kernel-64kb-extra.aarch64 < 6.4.0-150600.23.103.1
+    kernel-64kb-extra.noarch < 6.4.0-150600.23.103.1
+    kernel-64kb-optional.aarch64 < 6.4.0-150600.23.103.1
+    kernel-64kb-optional.noarch < 6.4.0-150600.23.103.1
+    kernel-default.aarch64 < 6.4.0-150600.23.103.1
+    kernel-default-base.aarch64 < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-base-rebuild.aarch64 < 6.4.0-150600.23.103.1.150600.12.48.1
+    kernel-default-devel.aarch64 < 6.4.0-150600.23.103.1
+    kernel-default-extra.aarch64 < 6.4.0-150600.23.103.1
+    kernel-default-livepatch.aarch64 < 6.4.0-150600.23.103.1
+    kernel-default-optional.aarch64 < 6.4.0-150600.23.103.1
+    kernel-kvmsmall.aarch64 < 6.4.0-150600.23.103.1
+    kernel-kvmsmall-devel.aarch64 < 6.4.0-150600.23.103.1
+    kernel-obs-build.aarch64 < 6.4.0-150600.23.103.1
+    kernel-obs-qa.aarch64 < 6.4.0-150600.23.103.1
+    kernel-syms.aarch64 < 6.4.0-150600.23.103.1
+    kselftests-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    kselftests-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    kselftests-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+    ocfs2-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    ocfs2-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    ocfs2-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+    reiserfs-kmp-64kb.aarch64 < 6.4.0-150600.23.103.1
+    reiserfs-kmp-64kb.noarch < 6.4.0-150600.23.103.1
+    reiserfs-kmp-default.aarch64 < 6.4.0-150600.23.103.1
+
+
+Information for patch openSUSE-SLE-15.6-2026-1980:
+--------------------------------------------------
+Repository  : Update repository with updates from SUSE Linux Enterprise 15
+Name        : openSUSE-SLE-15.6-2026-1980
+Version     : 1
+Arch        : noarch
+Vendor      : maint-coord@suse.de
+Status      : needed
+Category    : security
+Severity    : important
+Created On  : Mon May 18 12:08:19 2026
+Interactive : ---
+Summary     : Security update for cloud-init
+Description : 
+    This update for cloud-init fixes the following issues:
+Provides    : patch:openSUSE-SLE-15.6-2026-1980 = 1
+Conflicts   : [28]
+    cloud-init.s390x < 25.1.3-150400.15.7.6
+    cloud-init.noarch < 25.1.3-150400.15.7.6
+    srcpackage:cloud-init < 25.1.3-150400.15.7.6
+    cloud-init-config-suse.s390x < 25.1.3-150400.15.7.6
+    cloud-init-config-suse.noarch < 25.1.3-150400.15.7.6
+    cloud-init-doc.s390x < 25.1.3-150400.15.7.6
+    cloud-init-doc.noarch < 25.1.3-150400.15.7.6
+    srcpackage:python-configobj < 5.0.8-150400.12.5.1
+    python-configobj.noarch < 5.0.8-150400.12.5.1
+    srcpackage:python-jsonpatch < 1.32-150400.10.5.1
+    python-jsonpatch.noarch < 1.32-150400.10.5.1
+    srcpackage:python-jsonpointer < 2.3-150400.11.5.1
+    python-jsonpointer.noarch < 2.3-150400.11.5.1
+    srcpackage:python-pyserial < 3.5-150400.12.5.1
+    python-pyserial.noarch < 3.5-150400.12.5.1
+    python311-configobj < 5.0.8-150400.12.5.1
+    python311-jsonpatch < 1.32-150400.10.5.1
+    python311-jsonpointer < 2.3-150400.11.5.1
+    python311-pyserial < 3.5-150400.12.5.1
+    cloud-init.aarch64 < 25.1.3-150400.15.7.6
+    cloud-init-config-suse.aarch64 < 25.1.3-150400.15.7.6
+    cloud-init-doc.aarch64 < 25.1.3-150400.15.7.6
+    cloud-init.ppc64le < 25.1.3-150400.15.7.6
+    cloud-init-config-suse.ppc64le < 25.1.3-150400.15.7.6
+    cloud-init-doc.ppc64le < 25.1.3-150400.15.7.6
+    cloud-init.x86_64 < 25.1.3-150400.15.7.6
+    cloud-init-config-suse.x86_64 < 25.1.3-150400.15.7.6
+    cloud-init-doc.x86_64 < 25.1.3-150400.15.7.6
+
+

@@ -68,7 +68,7 @@ func TestLinuxOSSemOSRelease(t *testing.T) {
 	}
 }
 
-// O Deepin não diz de quem é parente. Vale o dpkg que se instalou por si; num openSUSE com o dpkg à mão, a lista dele está vazia.
+// O Deepin não diz de quem é parente. Vale o dpkg que se instalou por si; no openSUSE com o dpkg à mão, a lista dele está vazia, e vale o zypper.
 func TestGerenciadorDeUmaDistribuicaoQueNaoDizDeQuemEhParente(t *testing.T) {
 	const comum = "Package: dpkg\nEssential: yes\nStatus: install ok installed\nVersion: 1.22.6deepin2\n"
 	for nome, c := range map[string]struct {
@@ -77,7 +77,7 @@ func TestGerenciadorDeUmaDistribuicaoQueNaoDizDeQuemEhParente(t *testing.T) {
 	}{
 		"Deepin":                         {map[string]string{"/etc/os-release": "NAME=\"Deepin\"\nID=deepin\n", "/var/lib/dpkg/status": "Package: adduser\nStatus: install ok installed\n\n" + comum}, "dpkg"},
 		"só o dpkg":                      {map[string]string{"/etc/os-release": "ID=uos\n", "/var/lib/dpkg/status": comum}, "dpkg"},
-		"openSUSE com o dpkg à mão":      {map[string]string{"/etc/os-release": "ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n", "/var/lib/dpkg/status": ""}, ""},
+		"openSUSE com o dpkg à mão":      {map[string]string{"/etc/os-release": "ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n", "/var/lib/dpkg/status": ""}, "zypper"},
 		"Arch com um .deb posto à força": {map[string]string{"/etc/os-release": "ID=arch\n", "/var/lib/dpkg/status": "Package: programa\nDepends: dpkg\nStatus: install ok installed\n"}, ""},
 		"sem nada":                       {map[string]string{"/etc/os-release": "ID=arch\n"}, ""},
 		"Fedora com o dpkg":              {map[string]string{"/etc/os-release": "ID=fedora\n", "/var/lib/dpkg/status": comum}, "rpm"},

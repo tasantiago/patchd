@@ -142,7 +142,30 @@ type Stopped struct {
 	Item, FixedIn string // a aprovação de Patch (uma delas, quando a correção tem várias CVEs)
 	App, Version  string // ou a do programa
 	Since         time.Time
+	ApprovedBy    string    // quem aprovou, com vírgulas: a correção de várias CVEs pode ter mais de uma pessoa
+	ApprovedAt    time.Time // a primeira vez
 	store.DeliveryStop
+}
+
+// Names junta listas de contas separadas por vírgula, sem repetir.
+func Names(list ...string) string {
+	var out []string
+	for _, l := range list {
+		for by := range strings.SplitSeq(l, ", ") {
+			if by != "" && !slices.Contains(out, by) {
+				out = append(out, by)
+			}
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// approved junta uma aprovação da mesma correção.
+func (s *Stopped) approved(by string, at time.Time) {
+	s.ApprovedBy = Names(s.ApprovedBy, by)
+	if s.ApprovedAt.IsZero() || at.Before(s.ApprovedAt) {
+		s.ApprovedAt = at
+	}
 }
 
 // Stops: as entregas paradas agora, pelas aprovações.
@@ -158,6 +181,7 @@ func Stops(patches []store.PatchApproval, apps []store.ThirdPartyApproval) []Sto
 		} else if a.DeliverSince.Before(f.Since) {
 			f.Since = *a.DeliverSince
 		}
+		fixes[name].approved(a.ApprovedBy, a.ApprovedAt)
 	}
 	var out []Stopped
 	for _, f := range fixes {
@@ -165,7 +189,9 @@ func Stops(patches []store.PatchApproval, apps []store.ThirdPartyApproval) []Sto
 	}
 	for _, a := range apps {
 		if a.DeliverSince != nil && a.Stop != nil {
-			out = append(out, Stopped{Label: appName(a.AppID, a.Version), App: a.AppID, Version: a.Version, Since: *a.DeliverSince, DeliveryStop: *a.Stop})
+			s := Stopped{Label: AppName(a.AppID, a.Version), App: a.AppID, Version: a.Version, Since: *a.DeliverSince, DeliveryStop: *a.Stop}
+			s.approved(a.ApprovedBy, a.ApprovedAt)
+			out = append(out, s)
 		}
 	}
 	slices.SortFunc(out, func(a, b Stopped) int { return cmp.Compare(a.Label, b.Label) })

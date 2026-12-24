@@ -106,11 +106,18 @@ func TestJulgamentoDoUpdate(t *testing.T) {
 }
 
 func TestJulgamentoDoUpdateNoDnf(t *testing.T) {
+	for _, fonte := range []string{"dnf", "zypper"} { // os dois listam o aviso, com a versão que ele corrige
+		t.Run(fonte, func(t *testing.T) { julgamentoPelosAvisos(t, fonte) })
+	}
+}
+
+func julgamentoPelosAvisos(t *testing.T, fonte string) {
+	t.Helper()
 	entregue := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
 	params, _ := json.Marshal(jobs.UpdateParams{Packages: []jobs.Package{{Name: "openssl", MinVersion: "3.2.4-1.fc43"}}})
 	job := jobComParametros(t, jobs.TypeUpdate, params, entregue)
 	dnf := func(fixed string) *protocol.PatchScanReport {
-		return &protocol.PatchScanReport{SchemaVersion: 1, Scans: []protocol.ScanResult{{Source: "dnf",
+		return &protocol.PatchScanReport{SchemaVersion: 1, Scans: []protocol.ScanResult{{Source: fonte,
 			Missing: []protocol.MissingUpdate{{ID: "FEDORA-2026-0001", Package: "openssl", FixedVersion: fixed}}}}}
 	}
 	// O advisory pendente corrige até a pedida (ou antes): a pedida não foi instalada.

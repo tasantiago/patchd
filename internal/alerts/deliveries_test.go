@@ -51,7 +51,7 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 		t.Fatalf("parada: %d %v %v", n, err, cx.msgs)
 	}
 	m := cx.achar("Entrega parada: KB5127648")
-	if len(m) != 1 || !strings.Contains(m[0], "6 dos últimos 6 computadores não conseguiram instalar") || !strings.Contains(m[0], "0x80070643") || !strings.Contains(m[0], "https://patchd.exemplo.local:8443/painel/patch/item?fix=") {
+	if len(m) != 1 || !strings.Contains(m[0], "6 dos últimos 6 computadores não conseguiram instalar") || !strings.Contains(m[0], "0x80070643") || !strings.Contains(m[0], "Quem aprovou: rui.lima, em 24/12 14:00 UTC.") || !strings.Contains(m[0], "https://patchd.exemplo.local:8443/painel/patch/item?fix=") {
 		t.Fatalf("o aviso: %q", m)
 	}
 	if n, _ := w.Step(ctx); n != 0 {
@@ -74,7 +74,7 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	agora = agora.Add(time.Hour)
 	desde = agora
 	for i, p := range []string{"curl", "bash", "openssl"} {
-		_, _ = st.ApprovePatch(ctx, store.PatchApproval{Item: p, FixedIn: fmt.Sprintf("1.%d", i), ApprovedBy: "rui.lima", DeliverSince: &desde})
+		_, _ = st.ApprovePatch(ctx, store.PatchApproval{Item: p, FixedIn: fmt.Sprintf("1.%d", i), ApprovedBy: []string{"rui.lima", "ana.souza", "rui.lima"}[i], DeliverSince: &desde})
 	}
 	raw, _ = json.Marshal(jobs.UpdateParams{Packages: []jobs.Package{{Name: "curl", MinVersion: "1.0"}, {Name: "bash", MinVersion: "1.1"}, {Name: "openssl", MinVersion: "1.2"}}})
 	tipo = jobs.TypeUpdate
@@ -82,7 +82,7 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	if n, err := w.Step(ctx); n != 1 || err != nil {
 		t.Fatalf("três juntas: %d %v %v", n, err, cx.msgs)
 	}
-	if m := cx.achar("Entrega parada: 3 atualizações"); len(m) != 1 || !strings.Contains(m[0], "A entrega automática de 3 atualizações parou sozinha: 5 dos últimos 5") || !strings.Contains(m[0], "uma só pode ter segurado as outras:\nbash 1.1\ncurl 1.0\nopenssl 1.2\n\nOs outros computadores não recebem até alguém retomar, na lista de Patch. Se os que já estavam com elas conseguirem, a entrega volta sozinha.") ||
+	if m := cx.achar("Entrega parada: 3 atualizações"); len(m) != 1 || !strings.Contains(m[0], "A entrega automática de 3 atualizações parou sozinha: 5 dos últimos 5") || !strings.Contains(m[0], "uma só pode ter segurado as outras:\nbash 1.1\ncurl 1.0\nopenssl 1.2\n\nQuem aprovou: ana.souza, rui.lima, em 24/12 15:01 UTC.\n\nOs outros computadores não recebem até alguém retomar, na lista de Patch. Se os que já estavam com elas conseguirem, a entrega volta sozinha.") ||
 		!strings.HasSuffix(m[0], "https://patchd.exemplo.local:8443/painel/patch") {
 		t.Errorf("o aviso das três: %q", cx.msgs)
 	}

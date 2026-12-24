@@ -50,15 +50,21 @@ func (w *Watcher) deliveries(ctx context.Context, now time.Time) ([]message, err
 			what, where, path = fmt.Sprintf("%d atualizações", len(g)), "na lista de Patch. Se os que já estavam com elas", "/painel/patch"
 			m.subject, names = "Entrega parada: "+what, "\n\nElas pararam juntas, e uma só pode ter segurado as outras:"
 		}
+		who, since := "", s.ApprovedAt
 		for i, x := range g {
 			m.keys = append(m.keys, stopKey(x))
 			if len(g) > 1 && i < maxListed {
 				names += "\n" + x.Label
 			}
+			who = delivery.Names(who, x.ApprovedBy)
+			if x.ApprovedAt.Before(since) {
+				since = x.ApprovedAt
+			}
 		}
 		m.body = fmt.Sprintf("A entrega automática de %s parou sozinha: %d dos últimos %d computadores não conseguiram instalar.\n\nO motivo mais comum: %s%s\n\n"+
+			"Quem aprovou: %s, em %s.\n\n"+
 			"Os outros computadores não recebem até alguém retomar, %s conseguirem, a entrega volta sozinha.",
-			what, s.Failed, s.Total, shortDetail(s.Reason), names+more(len(g)), where) + w.link(path)
+			what, s.Failed, s.Total, shortDetail(s.Reason), names+more(len(g)), who, stamp(since), where) + w.link(path)
 		out = append(out, m)
 	}
 	return out, nil

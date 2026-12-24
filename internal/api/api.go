@@ -392,6 +392,9 @@ type Store interface {
 	NewTelegramCode(ctx context.Context, source, username, codeHash string, expires, now time.Time) error
 	ConsumeTelegramCode(ctx context.Context, codeHash string, id int64, name string, now time.Time) (store.TelegramLink, error)
 	TelegramAuthFailed(ctx context.Context, id int64, maxFailures int, lockUntil, now time.Time) (bool, error)
+	SaveTelegramPost(ctx context.Context, t store.TelegramPost) error
+	TelegramPosts(ctx context.Context) ([]store.TelegramPost, error)
+	DeleteTelegramPost(ctx context.Context, chatID, messageID int64) error
 	TelegramTOTPOK(ctx context.Context, id, step int64, now time.Time) (bool, error)
 	DeleteTelegramLink(ctx context.Context, source, username string) (bool, error)
 	// Os jobs pedidos pelo robô esperando o resultado (telegram_results.go, migração 0102).

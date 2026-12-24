@@ -95,9 +95,17 @@ func TestCanalDoTelegram(t *testing.T) {
 		t.Fatalf("com canal: %v %q %v", s, desc, err)
 	}
 	// Os pedidos saem pelo robô, com o botão: o aviso comum deles não vai ao canal.
-	if slices.Contains(kinds, alerts.KindRequests) || !slices.Contains(l.Kinds(), alerts.KindRequests) {
-		t.Errorf("avisos do canal: %v (ligados: %v)", kinds, l.Kinds())
+	for _, k := range []string{alerts.KindRequests, alerts.KindApprovals, alerts.KindHelp, alerts.KindSystems} {
+		if slices.Contains(kinds, k) || !slices.Contains(l.Kinds(), k) {
+			t.Errorf("%s: avisos do canal: %v (ligados: %v)", k, kinds, l.Kinds())
+		}
 	}
+	// Só com os que são do robô, o canal não manda nenhum dos outros: a lista fica vazia, e não a de fábrica.
+	conf["PATCHD_TELEGRAM_EVENTS"] = "aprovacoes,ajuda"
+	if _, _, k, err := l.channel(); err != nil || k == nil || len(k) != 0 {
+		t.Errorf("só os do robô: %#v %v", k, err)
+	}
+	delete(conf, "PATCHD_TELEGRAM_EVENTS")
 	if err := s.Send(context.Background(), "2 pedido(s) aguardando a TI", "EXEMPLO\\ana.souza pediu 7-Zip <beta>"); err != nil {
 		t.Fatal(err)
 	}

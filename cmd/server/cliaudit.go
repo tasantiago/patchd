@@ -140,6 +140,9 @@ func operator(look config.Lookup) string {
 	return "desconhecido"
 }
 
+// cliApprover: quem assina a aprovação dada pelo terminal, "rui.lima (linha de comando)".
+func cliApprover(look config.Lookup) string { return operator(look) + " (" + cliSource + ")" }
+
 type auditRecorder interface {
 	RecordAudit(ctx context.Context, e store.AuditEvent) error
 }

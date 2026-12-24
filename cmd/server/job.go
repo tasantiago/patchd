@@ -37,8 +37,8 @@ comandos:
   cancel  cancela um job ainda não entregue: -id N
 
 Tipos: rescan (coleta o inventário e faz a busca de atualizações agora) e update (Linux:
-atualiza os pacotes de -packages pelo apt ou pelo dnf, se a busca da máquina os mostrar
-pendentes com candidata pelo menos na versão pedida; não reinicia) e reboot (Linux: se
+atualiza os pacotes de -packages pelo apt, pelo dnf ou pelo zypper, se a busca da máquina os
+mostrar pendentes com candidata pelo menos na versão pedida; não reinicia) e reboot (Linux: se
 houver reinício pendente, reinicia depois do aviso de -delay aos usuários) e server_url
 (passa o agente para o endereço HTTPS de -url, deste mesmo servidor; Aula 9.2) e
 windows_update (Windows: instala pelo Windows Update da máquina os KBs de -kb que a busca

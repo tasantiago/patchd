@@ -121,10 +121,14 @@ var (
 		"openssl", "polkit", "policykit-1", "iproute2", "iproute", "ifupdown", "isc-dhcp-client", "dhcpcd", "dhcpcd5", "wpasupplicant",
 		"wpa_supplicant", "realmd", "adcli", "winbind", "krb5-user", "krb5-workstation", "efibootmgr", "mokutil",
 		"gdm", "gdm3", "lightdm", "sddm", "gnome-shell", "xwayland", "xserver-xorg-core", "xorg-x11-server-Xorg",
+		// O openSUSE e o SUSE.
+		"zypper", "libzypp", "aaa_base", "filesystem", "permissions", "shadow", "openssh", "wicked", "btrfsprogs", "suse-module-tools",
+		"suse-build-key", "openSUSE-build-key", "samba-winbind", "xorg-x11-server",
 		"ubuntu-minimal", "ubuntu-standard", "ubuntu-server", "ubuntu-desktop", "ubuntu-desktop-minimal"}
 	protectedLinuxPrefix = []string{"linux-", "kernel", "grub", "shim", "systemd", "glibc", "libc6", "libc-bin", "patchd",
 		"selinux-policy", "apparmor", "initramfs", "dracut", "sssd", "libnss-", "libpam", "pam", "libssl", "openssl-libs",
-		"fedora-release", "redhat-release", "centos-", "rocky-release", "almalinux-release", "oraclelinux-release"}
+		"fedora-release", "redhat-release", "centos-", "rocky-release", "almalinux-release", "oraclelinux-release",
+		"openSUSE-release", "Leap-release", "SLES", "sles-release", "SLE_HPC", "sle-module-", "patterns-base-", "sudo-policy-", "util-linux-"}
 )
 
 // ProtectedLinuxPackage: o pacote é parte do sistema que o patchd não remove.

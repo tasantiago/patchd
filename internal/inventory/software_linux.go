@@ -25,7 +25,7 @@ func (c *linuxCollector) Software(ctx context.Context) ([]Software, error) {
 		}
 		list, err = parseDpkgQuery(out)
 		return c.withStores(ctx, manager, list, err)
-	case "rpm":
+	case "rpm", "zypper":
 		out, err := c.run.Run(ctx, rpmPath, "-qa", "--queryformat", rpmFormat)
 		if err != nil {
 			return nil, err

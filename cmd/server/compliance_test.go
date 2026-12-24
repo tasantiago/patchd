@@ -240,7 +240,7 @@ func TestEvaluateMachine(t *testing.T) {
 	}
 }
 
-// Debian, Mint, RHEL, Rocky, Alma: sem catálogo no patchd, quem diz o que falta é a busca da própria máquina.
+// Debian, Mint, RHEL, Rocky, Alma, openSUSE: sem catálogo no patchd, quem diz o que falta é a busca da própria máquina.
 func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 	agora := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	ontem, mesPassado := agora.Add(-24*time.Hour), agora.Add(-30*24*time.Hour)
@@ -261,12 +261,14 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"deb-4":   inv("linuxmint", "Linux Mint", "22", "", curl),
 			"deb-5":   inv("debian", "Debian GNU/Linux", "12", "", curl),
 			"rocky-1": inv("rocky", "Rocky Linux", "9.4", "", vim),
-			"suse-1":  inv("opensuse-leap", "openSUSE Leap", "15.6", ""),
-			"kali-1":  inv("kali", "Kali GNU/Linux", "2026.4", "", curl),
-			"f42-1":   inv("fedora", "Fedora Linux", "42", "", vim),
-			"f42-2":   inv("fedora", "Fedora Linux", "42", "", vim),
-			"ub-1":    inv("ubuntu", "Ubuntu", "25.10", "", curl),
-			"bsd-1":   {SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{ID: "freebsd", Name: "FreeBSD", Version: "14"}},
+			"suse-1": inv("opensuse-leap", "openSUSE Leap", "16.0", "6.12.0-160000.42-default", protocol.Software{Name: "curl", Version: "8.14.1-160000.2.2", SourcePackage: "curl", SourcePackageVersion: "8.14.1-160000.2.2"},
+				protocol.Software{Name: "kernel-default-base", Version: "6.12.0-160000.42.1.160000.2.36", SourcePackage: "kernel-default-base", SourcePackageVersion: "6.12.0-160000.42.1.160000.2.36"}),
+			"arch-1": inv("arch", "Arch Linux", "", ""),
+			"kali-1": inv("kali", "Kali GNU/Linux", "2026.4", "", curl),
+			"f42-1":  inv("fedora", "Fedora Linux", "42", "", vim),
+			"f42-2":  inv("fedora", "Fedora Linux", "42", "", vim),
+			"ub-1":   inv("ubuntu", "Ubuntu", "25.10", "", curl),
+			"bsd-1":  {SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{ID: "freebsd", Name: "FreeBSD", Version: "14"}},
 		},
 		buscas: map[string]protocol.PatchScanReport{
 			"deb-1":   busca(ontem, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{curlNovo}, CatalogCheckedAt: &ontem}),
@@ -276,7 +278,10 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"rocky-1": busca(ontem, protocol.ScanResult{Source: "dnf", Missing: []protocol.MissingUpdate{{ID: "RLSA-2026:50", Package: "vim-minimal", FixedVersion: "2:8.2.2637-22.el9", Severity: "Low", Classification: "security", CVEs: []string{"CVE-2026-51"}}}}),
 			"kali-1": busca(ontem, protocol.ScanResult{Source: "apt", NoSecurityRepo: true, CatalogCheckedAt: &ontem, Missing: []protocol.MissingUpdate{
 				{ID: "curl", Package: "curl", FixedVersion: "8.17.0-2", Classification: "update"}}}),
-			"suse-1": busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "opensuse-leap" sem busca de atualizações`}),
+			"suse-1": busca(ontem, protocol.ScanResult{Source: "zypper", CatalogCheckedAt: &ontem, Missing: []protocol.MissingUpdate{
+				{ID: "openSUSE-Leap-16.0-1187", Package: "curl", FixedVersion: "8.14.1-160000.9.1", Severity: "important", Classification: "security", CVEs: []string{"CVE-2026-51", "CVE-2026-8286"}},
+				{ID: "openSUSE-Leap-16.0-1052", Package: "curl", FixedVersion: "8.14.1-160000.7.1", Severity: "important", Classification: "bugfix"}}}),
+			"arch-1": busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "arch" sem busca de atualizações`}),
 			"f42-1":  busca(ontem, protocol.ScanResult{Source: "dnf", Missing: []protocol.MissingUpdate{{ID: "FEDORA-2026-1", Package: "vim-minimal", FixedVersion: "2:9.2.100-1.fc42", Severity: "Important", Classification: "security", CVEs: []string{"CVE-2026-51"}}}}),
 			"f42-2":  busca(ontem, protocol.ScanResult{Source: "dnf", Error: "Status code: 404"}),
 			"ub-1":   busca(ontem, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{curlNovo}, CatalogCheckedAt: &ontem}),
@@ -291,7 +296,8 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 		"deb-5":   {"Sem avaliação: Debian GNU/Linux 12: a máquina ainda não mandou a busca de atualizações"},
 		"rocky-1": {"Catálogo: busca da própria máquina (dnf)", "1 com CVE explorada no KEV", "1 (RLSA-2026:50)"},
 		"kali-1":  {"1 com correção pendente (0 com CVE explorada", "1 (atualização da distribuição)", "ATENÇÃO: nenhum repositório desta máquina é só de correções de segurança"},
-		"suse-1":  {"Sem avaliação: openSUSE Leap 15.6: o patchd não tem busca de atualizações para esta distribuição"},
+		"suse-1":  {"Catálogo: busca da própria máquina (zypper)", "1 com correção pendente (1 com CVE explorada no KEV", "8.14.1-160000.9.1", "1 (openSUSE-Leap-16.0-1187)"},
+		"arch-1":  {"Sem avaliação: Arch Linux: o patchd não tem busca de atualizações para esta distribuição"},
 		"bsd-1":   {"Sem avaliação: FreeBSD 14: o patchd não tem catálogo para este sistema"},
 		// A versão que saiu do catálogo, por não ter mais suporte: vale a busca da máquina, com o aviso.
 		"f42-1": {"Catálogo: busca da própria máquina (dnf)", "1 com CVE explorada no KEV", "1 (FEDORA-2026-1)", "ATENÇÃO: Fedora 42 não está no catálogo do Bodhi: versão fora de suporte (archived), ou o catálogo do Fedora não foi sincronizado. A lista é a da busca da própria máquina"},

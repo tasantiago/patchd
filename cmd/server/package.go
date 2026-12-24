@@ -145,7 +145,7 @@ func runPackage(args []string, look config.Lookup, stdout, stderr io.Writer) int
 		}
 		return packageInstall(ctx, st, key, manifest, packagesDir(dir), args[1:], time.Now().UTC(), stdout, stderr)
 	case "approve":
-		return packageApprove(ctx, st, manifest, args[1:], "linha de comando", stdout, stderr)
+		return packageApprove(ctx, st, manifest, args[1:], cliApprover(look), stdout, stderr)
 	case "revoke":
 		return packageRevoke(ctx, st, args[1:], stdout, stderr)
 	case "upload":

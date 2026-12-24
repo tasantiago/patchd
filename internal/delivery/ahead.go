@@ -56,14 +56,14 @@ func Ahead(c campaign.Campaign, patches []store.PatchApproval, apps []store.Thir
 		}
 	}
 	for _, a := range newest {
-		add(appName(a.AppID, a.Version), a.Stop)
+		add(AppName(a.AppID, a.Version), a.Stop)
 	}
 	slices.Sort(l.Names)
 	return l
 }
 
-// appName: um programa numa versão, "google-chrome 142.0"; a aprovada só para os Macs diz isso.
-func appName(app, version string) string {
+// AppName: um programa numa versão, "google-chrome 142.0"; a aprovada só para os Macs diz isso.
+func AppName(app, version string) string {
 	name, mac := tpinstall.MacOnly(app)
 	if name += " " + version; mac {
 		name += " (Macs)"
