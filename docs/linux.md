@@ -174,6 +174,11 @@ programa e com que nome ele se instala em cada família. Serve também para o pa
 repositório dela. A página mostra em quantos computadores cada programa está e para quem a Central o oferece. Não se tira da lista um
 programa que a Central oferece ou a Padronização exige.
 
+## Administrador por um tempo
+
+"O sistema pede a senha do administrador" se resolve na aba **Segurança**: a pessoa administra o próprio computador por 15 minutos a 8 horas,
+com a senha dela, no terminal e nas janelas. Veja [admin-temporario.md](admin-temporario.md).
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // macFalso responde como o id e o dseditgroup de um Mac.
@@ -70,7 +71,7 @@ func TestGrupoDoMac(t *testing.T) {
 	tem("ana.souza", false)
 	tem("rui.lima", true) // pelo grupo do domínio
 	for range 2 {
-		if err := g.Add("ana.souza"); err != nil {
+		if err := g.Add("ana.souza", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,14 +92,14 @@ func TestGrupoDoMac(t *testing.T) {
 		t.Errorf("continua administrador por outro grupo, e não disse: %v", err)
 	}
 	m.preso = true
-	if err := g.Add("ana.souza"); err == nil || !strings.Contains(err.Error(), "não mudou") {
+	if err := g.Add("ana.souza", time.Time{}); err == nil || !strings.Contains(err.Error(), "não mudou") {
 		t.Errorf("o macOS não mudou o grupo: %v", err)
 	}
 	for _, m.mudo = range []string{"/usr/sbin/dseditgroup -o checkmember", "/usr/sbin/dseditgroup"} {
 		if _, err := g.Has("ana.souza"); err == nil {
 			t.Error("sem resposta, e disse que sabe")
 		}
-		for nome, err := range map[string]error{"pôr": g.Add("ana.souza"), "tirar": g.Remove("ana.souza")} {
+		for nome, err := range map[string]error{"pôr": g.Add("ana.souza", time.Time{}), "tirar": g.Remove("ana.souza")} {
 			if err == nil || !strings.Contains(err.Error(), "sem resposta") {
 				t.Errorf("%s: %v", nome, err)
 			}

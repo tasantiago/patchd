@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -43,7 +44,7 @@ func TestGrupoDoWindowsDeVerdade(t *testing.T) {
 	}
 	tem(false)
 	for range 2 { // pôr quem já está, e tirar quem já saiu, não é erro
-		if err := g.Add(id); err != nil {
+		if err := g.Add(id, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

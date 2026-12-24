@@ -72,7 +72,7 @@ func (a *api) giveTempAdmin(ctx context.Context, t store.TempAdmin) (refusal str
 		return "", err
 	}
 	if !slices.Contains(caps, protocol.CapabilityTempAdmin) {
-		return "este computador não aceita: agente anterior, Linux, ou controlador de domínio", nil
+		return "este computador não aceita: agente anterior, Linux sem o sudo, ou controlador de domínio", nil
 	}
 	if err := a.settleTempAdmins(ctx, t.MachineID); err != nil {
 		return "", err

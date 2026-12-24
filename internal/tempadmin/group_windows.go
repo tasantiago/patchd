@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -118,5 +119,7 @@ func (g localAdmins) change(proc *windows.LazyProc, id string, fine ...uintptr) 
 	return fmt.Errorf("%s: erro %d", proc.Name, r)
 }
 
-func (g localAdmins) Add(id string) error    { return g.change(addMembers, id, alreadyMember) }
+func (g localAdmins) Add(id string, _ time.Time) error {
+	return g.change(addMembers, id, alreadyMember)
+}
 func (g localAdmins) Remove(id string) error { return g.change(delMembers, id, notMember, noMember) }
