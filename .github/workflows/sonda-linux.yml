@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: [mesa xfce, mesa mate, mesa cinnamon, mesa plasma, mesa gnome]
+        alvo: [lojas]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
