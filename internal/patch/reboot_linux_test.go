@@ -2,6 +2,7 @@ package patch
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"reflect"
 	"strings"
@@ -98,4 +99,42 @@ func TestLinuxRebootEmContainerEhDesconhecido(t *testing.T) {
 	if err != nil || st.Pending != nil || len(st.Signals) != 0 || !strings.Contains(st.Note, "container") {
 		t.Errorf("em container, o reinício pendente é desconhecido, com nota: %+v %v", st, err)
 	}
+}
+
+// No RHEL e no Fedora, a biblioteca trocada também pede reinício, e não só o núcleo. As respostas são as do dnf 4 (Rocky 9) e do 5 (Fedora 43).
+func TestLinuxRebootPeloDnf(t *testing.T) {
+	const precisa = "Core libraries or services have been updated since boot-up:\n  * dbus-broker\n  * glibc\n  * systemd\n\nReboot is required to fully utilize these updates.\nMore information: https://access.redhat.com/solutions/27943\n"
+	const naoPrecisa = "No core libraries or services have been updated since boot-up.\nReboot should not be necessary.\n"
+	novo := func(saida string, erro error, boot ...string) linuxScanner {
+		s := scannerDeReboot(map[string]string{"/etc/os-release": "ID=rocky\nID_LIKE=\"rhel centos fedora\"\n", runningKernelPath: "5.14.0-611.el9_9.x86_64\n"}, append([]string{"vmlinuz-5.14.0-611.el9_9.x86_64"}, boot...))
+		s.run = respostaUnica{saida, erro}
+		return s
+	}
+	for nome, c := range map[string]struct {
+		s       linuxScanner
+		pede    bool
+		pacotes int
+		lido    bool
+	}{
+		"precisa":                  {novo(precisa, errors.New("exit status 1")), true, 3, true},
+		"não precisa":              {novo(naoPrecisa, nil), false, 0, true},
+		"só o núcleo":              {novo(naoPrecisa, nil, "vmlinuz-5.14.0-620.el9_9.x86_64"), true, 0, true},
+		"sem o plugin":             {novo("", errors.New("No such command: needs-restarting")), false, 0, false},
+		"sem o plugin e o núcleo":  {novo("", errors.New("No such command: needs-restarting"), "vmlinuz-5.14.0-620.el9_9.x86_64"), true, 0, false},
+		"respondeu qualquer coisa": {novo("olá\n", nil), false, 0, false},
+	} {
+		st, err := c.s.Reboot(t.Context())
+		if err != nil || st.Pending == nil || *st.Pending != c.pede || len(st.Packages) != c.pacotes || len(st.Signals) != 2 || (st.Signals[0].Error == "") != c.lido {
+			t.Errorf("%s: %+v %v", nome, st, err)
+		}
+	}
+}
+
+type respostaUnica struct {
+	saida string
+	erro  error
+}
+
+func (r respostaUnica) Run(context.Context, string, ...string) ([]byte, error) {
+	return []byte(r.saida), r.erro
 }
