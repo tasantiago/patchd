@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -123,8 +124,8 @@ func TestInstaladorDoLinux(t *testing.T) {
 // Os scripts, rodados de verdade com um agente de mentira.
 func TestScriptsDoInstaladorDoLinux(t *testing.T) {
 	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("sem o sh")
+	if err != nil || runtime.GOOS == "windows" { // o sh do Git no Windows não entende os caminhos dele
+		t.Skip("só onde há o sh e os caminhos do Linux")
 	}
 	instala, remove := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true)
 	dir := t.TempDir()
