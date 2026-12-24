@@ -1,10 +1,11 @@
 #!/bin/bash
 # vm.sh <alvo>: uma máquina virtual de verdade (KVM), com o núcleo e o systemd da distribuição: programa que cai, falta de memória, corte de energia.
 alvo=$1; R=$PWD
-sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 qemu-utils genisoimage >/dev/null 2>&1
-CGO_ENABLED=0 go build -o /tmp/facil ./sonda/facil || exit 1
+sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 qemu-utils genisoimage socat netpbm >/dev/null 2>&1
+CGO_ENABLED=0 go build -o /tmp/facil ./sonda/facil && CGO_ENABLED=0 go build -o /tmp/mao ./sonda/mao && CGO_ENABLED=0 go build -o /tmp/ag ./cmd/agent || exit 1
 mkdir -p /tmp/vm && cd /tmp/vm || exit 1
 acha() { echo "$1$(curl -fsSL "$1" | grep -oE "$2" | sort -u | tail -1)"; }
+[ "$2" = mesa ] && { RAM=6144; CPU=4; }
 case $alvo in
 ubuntu22) url=https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img ;;
 ubuntu24) url=https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img ;;
@@ -25,10 +26,11 @@ genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-d
 v() { ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -i k -p 2222 ana@127.0.0.1 "$@"; }
 pega() { scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i k -P 2222 "$1" "ana@127.0.0.1:$2"; }
 liga() {
-  qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 -drive file=d.qcow2,if=virtio -cdrom seed.iso -netdev user,id=n,hostfwd=tcp::2222-:22 -device virtio-net,netdev=n -display none -serial file:serial.log -daemonize -pidfile pid
+  qemu-system-x86_64 -enable-kvm -cpu host -m ${RAM:-2048} -smp ${CPU:-2} -vga virtio -monitor unix:mon,server,nowait -drive file=d.qcow2,if=virtio -cdrom seed.iso -netdev user,id=n,hostfwd=tcp::2222-:22 -device virtio-net,netdev=n -display none -serial file:serial.log -daemonize -pidfile pid
   for _ in $(seq 100); do v true && { echo "FATO ligou em ${SECONDS}s"; return 0; }; sleep 2; done
   echo "FATO NAO LIGOU"; tail -30 serial.log; return 1
 }
+foto() { mkdir -p /tmp/fotos; echo "screendump /tmp/fotos/$1.ppm" | socat - unix-connect:mon >/dev/null 2>&1; sleep 1; pnmtojpeg -quality 80 /tmp/fotos/$1.ppm > /tmp/fotos/$1.jpg 2>/dev/null; rm -f /tmp/fotos/$1.ppm; echo "FATO foto $1 $(stat -c %s /tmp/fotos/$1.jpg)"; }
 corta() { kill -9 "$(cat pid)"; sleep 2; echo "FATO energia cortada"; }
 liga || exit 1
 pega /tmp/facil /tmp/facil; v 'sudo install -m 755 /tmp/facil /usr/local/bin/facil'
