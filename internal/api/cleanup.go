@@ -33,7 +33,7 @@ var cleanupHints = map[string]string{
 	jobs.CleanupUserTemp:    `Windows: AppData\Local\Temp de cada perfil`,
 	jobs.CleanupPatchd:      "instaladores e pastas temporárias antigas dos jobs do agente",
 	jobs.CleanupUpdateCache: `Windows: SoftwareDistribution\Download (o serviço Windows Update é parado e religado); Linux: o cache do apt ou do dnf`,
-	jobs.CleanupComponents:  "Windows: DISM /StartComponentCleanup (pode levar dezenas de minutos e usa bastante disco e CPU); Linux: o journal acima de 200 MB",
+	jobs.CleanupComponents:  "Windows: DISM /StartComponentCleanup (pode levar dezenas de minutos e usa bastante disco e CPU); Linux: o journal acima de 200 MB, a versão anterior de cada programa do Snap e as peças do Flatpak que nenhum programa usa mais",
 }
 
 type cleanupMachine struct {

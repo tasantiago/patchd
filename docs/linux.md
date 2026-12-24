@@ -87,6 +87,27 @@ endereço dele mudar. O agente deixa **esse repositório** de fora e segue com o
 página da máquina e no resultado da atualização. Os repositórios da própria distribuição são obrigatórios: sem eles, a busca falha, e a
 página diz.
 
+## Programas: pacotes, Snap e Flatpak
+
+O inventário do Linux tem três origens. **Pacotes** (`apt` e `dnf`): o sistema inteiro é feito deles, perto de dois mil num computador de
+mesa. **Snap**: o padrão do Ubuntu para o Firefox e vários outros. **Flatpak**: a loja do Mint, da Fedora e de quem instala pelo Flathub.
+
+Na aba **Software** da máquina e em **Inventário › Programas instalados**, a lista do Linux abre com **os programas que aparecem no menu**,
+pelo nome que a pessoa vê (*Visualizador de documentos*, e não `evince`), com o nome do pacote embaixo e a loja ao lado. Um link mostra
+todos os pacotes, e a busca procura em todos. A regra de **Não autorizados** reconhece os dois nomes.
+
+| | Pacotes | Snap | Flatpak |
+|---|---|---|---|
+| Entra no inventário | sim | sim | sim: os do computador, e os que a pessoa instalou só para ela |
+| Atualiza | com as atualizações do sistema, em Patch | sozinho, algumas vezes por dia | sozinho só onde a loja da área de trabalho faz isso |
+| Pelo patchd | aprovação e campanha | correção **Atualizar os programas do Snap e do Flatpak** | a mesma correção |
+| Remover pelo painel | sim, se nenhum outro pacote sair junto | sim; os dados ficam guardados por 31 dias (`snap saved`) | sim, o do computador; os arquivos ficam em `.var/app`, na pasta de cada pessoa |
+
+- **Peça dos outros programas** (`core24`, `gnome-46-2404`): aparece na lista completa e não se remove. Sai quando nenhum programa precisar.
+- **"Ficou para quando fechar"**: o Snap não troca um programa aberto.
+- **Disco cheio**: na limpeza dos alertas de disco, o item *componentes antigos do sistema* tira a versão anterior de cada programa do Snap
+  e as peças do Flatpak que ninguém usa mais. Costuma ser mais de 1 GB.
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):
@@ -94,6 +115,7 @@ Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([c
 | Quem liga diz | Correção |
 |---|---|
 | "Nada instala", "a atualização não vai" | Reparar o gerenciador de pacotes (acima) |
+| "Meu Firefox está velho" (do Snap ou do Flatpak) | Atualizar os programas do Snap e do Flatpak |
 | "Sumiu o som" | Destravar o som |
 | "O fone sem fio não conecta" | Destravar o Bluetooth |
 | "A barra sumiu", "a área de trabalho travou" | Destravar a barra e a área de trabalho |

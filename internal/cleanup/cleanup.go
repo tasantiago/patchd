@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
@@ -25,16 +26,19 @@ const MinAge = 48 * time.Hour
 
 // Cleaner limpa os itens pedidos.
 type Cleaner struct {
-	DataDir string          // a pasta de dados do agente (o item patchd)
-	Run     platform.Runner // DISM, systemd-tmpfiles, apt-get, journalctl
-	now     func() time.Time
+	DataDir string           // a pasta de dados do agente (o item patchd)
+	Run     platform.Runner  // DISM, systemd-tmpfiles, apt-get, journalctl
+	Stores  linuxapps.Stores // Linux: o Snap e o Flatpak
+	// SnapCache: a pasta em que o Snap guarda o que baixou.
+	SnapCache string
+	now       func() time.Time
 	// free: o espaço livre no disco do sistema (nos testes, um falso). -1: não soube.
 	free func() int64
 }
 
 // New cria a limpeza.
 func New(dataDir string, run platform.Runner) *Cleaner {
-	return &Cleaner{DataDir: dataDir, Run: run, now: time.Now, free: systemFree}
+	return &Cleaner{DataDir: dataDir, Run: run, Stores: linuxapps.Here(run), SnapCache: "/var/lib/snapd/cache", now: time.Now, free: systemFree}
 }
 
 // itemReport: o que um item fez.

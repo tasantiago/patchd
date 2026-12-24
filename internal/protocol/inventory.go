@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -37,6 +38,7 @@ type OSInfo struct {
 // o servidor decide o que exibir e o que avaliar (P-01).
 type Software struct {
 	Name                 string `json:"name"`
+	Title                string `json:"title,omitempty"`   // Linux: o nome no menu ("Editor de Imagens GIMP"), só do que aparece nele
 	Version              string `json:"version,omitempty"` // no Linux, com época quando houver: "1:3.5.7-2.fc44"
 	Publisher            string `json:"publisher,omitempty"`
 	InstallDate          string `json:"install_date,omitempty"`           // AAAA-MM-DD, quando a fonte informa uma data válida
@@ -50,7 +52,8 @@ type Software struct {
 	SystemComponent      bool   `json:"system_component,omitempty"`       // parte do SO, oculto nas listas de programas
 	// Uninstall: como a entrada sai sem perguntar nada. No Windows, também para a regularização (o
 	// patchd troca a instalação pelo instalador aprovado): UninstallMSI, UninstallQuiet ou
-	// UninstallInno. No macOS, UninstallApp. Vazio: não se sabe (agente anterior) ou não há como.
+	// UninstallInno. No macOS, UninstallApp. No Linux, UninstallSnap e UninstallFlatpak (o pacote não
+	// traz nada: o servidor escolhe pela origem). Vazio: não se sabe (agente anterior) ou não há como.
 	Uninstall string `json:"uninstall,omitempty"`
 	IsUpdate  bool   `json:"is_update,omitempty"` // entrada que representa atualização de outro produto
 	Held      bool   `json:"held,omitempty"`      // travado no gerenciador de pacotes: não será atualizado
@@ -76,6 +79,9 @@ const (
 	UninstallPackage = "pacote"
 	// UninstallApp (macOS): o aplicativo sai da pasta Aplicativos, com os serviços que eram só dele.
 	UninstallApp = "app"
+	// UninstallSnap e UninstallFlatpak (Linux): o programa sai pela loja de onde veio.
+	UninstallSnap    = "snap"
+	UninstallFlatpak = "flatpak"
 )
 
 // As origens dos pacotes do Linux no inventário (internal/inventory).
@@ -83,6 +89,26 @@ const (
 	SourceDpkg = "/var/lib/dpkg/status (dpkg-query)"
 	SourceRPM  = "rpmdb (rpm -qa)"
 )
+
+// As origens do que o Linux tem fora do gerenciador de pacotes: o nome na loja vem depois do prefixo ("snap:firefox",
+// "flatpak:org.gnome.Calculator").
+const (
+	SourceSnap    = "snap:"
+	SourceFlatpak = "flatpak:"
+)
+
+// Store diz de que loja do Linux o programa veio, e o nome dele lá. Vazios: de pacote, ou de outro sistema.
+func (s Software) Store() (store, id string) {
+	for _, p := range []struct{ prefix, name string }{{SourceSnap, "Snap"}, {SourceFlatpak, "Flatpak"}} {
+		if id, ok := strings.CutPrefix(s.Source, p.prefix); ok {
+			return p.name, id
+		}
+	}
+	return "", ""
+}
+
+// Shown: o nome para pessoas, o do menu quando há.
+func (s Software) Shown() string { return cmp.Or(s.Title, s.Name) }
 
 // Hardware descreve a máquina física ou virtual. Valores crus da fonte: seriais
 // genéricos ("To be filled by O.E.M.") são filtrados no servidor (Aula 4.3).

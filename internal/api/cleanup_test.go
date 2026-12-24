@@ -111,7 +111,7 @@ func TestLimpezaPelosAlertas(t *testing.T) {
 		t.Error("sem o aviso")
 	}
 	if ev, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "limpeza.criar"}); len(ev) != 1 ||
-		!strings.Contains(ev[0].Detail, "itens: temporários do sistema, limpeza de componentes (DISM)") {
+		!strings.Contains(ev[0].Detail, "itens: temporários do sistema, componentes antigos do sistema") {
 		t.Errorf("trilha: %+v", ev)
 	}
 }

@@ -171,6 +171,7 @@ const softwarePerPage = 50
 
 type swRow struct {
 	Name, Version, Publisher, Installed, Scope, Arch, Kind string
+	Title, Store                                           string // Linux: o nome no menu (vazio: o do inventário basta) e a loja
 	Key                                                    string // a chave Uninstall (Source): o que o formulário de remover leva
 	Removable                                              bool   // instalação de máquina com desinstalação silenciosa registrada
 }
@@ -184,6 +185,10 @@ type softwareView struct {
 	CanRemove         bool   // admin, chave de jobs e agente que remove: o botão Remover
 	RemoveNote        string // por que não há o botão (o agente antigo, por exemplo)
 	RemoveHow         string // como o programa sai (o texto ao lado do botão)
+	// No Linux cada peça do sistema é um pacote: sem busca, a lista abre com o que aparece no menu.
+	Programs, Packages         int  // os do menu, e todos; zero: não se separa (Windows, Mac, agente anterior)
+	All                        bool // ?todos=1: todos os pacotes
+	ProgramsHref, PackagesHref string
 }
 
 func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp func(time.Time) string) softwareView {
@@ -192,18 +197,31 @@ func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp fu
 	if !inv.CollectedAt.IsZero() {
 		v.Collected = stamp(inv.CollectedAt)
 	}
+	if inv.OS.Family == "linux" {
+		for _, s := range inv.Software {
+			if s.Title != "" {
+				v.Programs++
+			}
+		}
+	}
+	if v.Programs > 0 {
+		v.Packages, v.All = len(inv.Software), v.Q == "" && q.Get("todos") == "1"
+		v.ProgramsHref, v.PackagesHref = machinePath(id)+"?aba=software", machinePath(id)+"?aba=software&todos=1"
+	}
 	needle := strings.ToLower(v.Q)
 	list := make([]protocol.Software, 0, len(inv.Software))
 	for _, s := range inv.Software {
-		if needle == "" || strings.Contains(strings.ToLower(s.Name+" "+s.Publisher+" "+s.Version), needle) {
+		if needle == "" && v.Programs > 0 && !v.All && s.Title == "" {
+			continue
+		}
+		if needle == "" || strings.Contains(strings.ToLower(s.Title+"\n"+s.Name+" "+s.Publisher+" "+s.Version), needle) {
 			list = append(list, s)
 		}
 	}
 	slices.SortStableFunc(list, func(a, b protocol.Software) int {
-		if c := cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.Version, b.Version)
+		// Na busca, o que está no menu vem antes das peças dele: "firefox" acha também o firefox-locale-pt.
+		return cmp.Or(cmp.Compare(btoi(needle != "" && a.Title == ""), btoi(needle != "" && b.Title == "")),
+			cmp.Compare(strings.ToLower(a.Shown()), strings.ToLower(b.Shown())), cmp.Compare(a.Version, b.Version))
 	})
 	v.Found = len(list)
 	page, _ := strconv.Atoi(q.Get("pagina"))
@@ -214,6 +232,9 @@ func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp fu
 		u := url.Values{"aba": {"software"}}
 		if v.Q != "" {
 			u.Set("q", v.Q)
+		}
+		if v.All {
+			u.Set("todos", "1")
 		}
 		if p > 1 {
 			u.Set("pagina", strconv.Itoa(p))
@@ -231,13 +252,22 @@ func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp fu
 	}
 	for _, s := range list[from:to] {
 		row := swRow{Name: s.Name, Version: dash(s.Version), Publisher: dash(s.Publisher), Installed: "—", Arch: dash(s.Arch), Scope: "máquina"}
+		if otherName(s.Title, s.Name) != "" {
+			row.Title = s.Title
+		}
+		row.Store, _ = s.Store()
 		if t, err := time.Parse("2006-01-02", s.InstallDate); err == nil {
 			row.Installed = t.Format("02/01/2006")
 		}
 		if s.Scope == "user" {
 			row.Scope = "usuário"
+			if row.Store != "" && s.User != "" {
+				row.Scope = "só de " + s.User
+			}
 		}
 		switch {
+		case s.SystemComponent && row.Store != "":
+			row.Kind = "peça dos outros programas"
 		case s.SystemComponent:
 			row.Kind = "componente do sistema"
 		case s.IsUpdate:
@@ -310,7 +340,7 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 			v.Software.RemoveHow = "em silêncio, pelo desinstalador do próprio programa"
 			switch inv.OS.Family {
 			case "linux":
-				v.Software.RemoveHow = "pelo apt ou pelo rpm, só se nenhum outro pacote sair junto"
+				v.Software.RemoveHow = "o pacote, pelo apt ou pelo rpm, só se nenhum outro sair junto; o do Snap ou do Flatpak, pela loja dele"
 			case "darwin":
 				v.Software.RemoveHow = "aberto, ele fecha com aviso; com algo por salvar, nada sai. Os arquivos da pessoa ficam"
 			}

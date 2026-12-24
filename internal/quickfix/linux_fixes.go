@@ -19,6 +19,8 @@ func (f *Fixer) linuxOnly(ctx context.Context, id string) (string, error) {
 	switch id {
 	case jobs.QuickFixPackages:
 		return f.repairPackages(ctx)
+	case jobs.QuickFixStores:
+		return f.updateStores(ctx)
 	case jobs.QuickFixLinuxSound:
 		return f.soundLinux(ctx)
 	case jobs.QuickFixLinuxBluetooth:
