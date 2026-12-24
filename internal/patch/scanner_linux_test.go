@@ -48,10 +48,32 @@ func TestLinuxScanUbuntuUsaApt(t *testing.T) {
 }
 
 func TestLinuxScanFedoraUsaDnf(t *testing.T) {
-	run := runnerFalso{"/usr/bin/dnf advisory list --security --json": {saida: dnfReal}}
+	run := runnerFalso{"/usr/bin/dnf --version": {saida: "dnf5 version 5.2.18.0\ndnf5 plugin API version 2.0\n"}, "/usr/bin/dnf advisory list --security --json": {saida: dnfReal}}
 	r := scannerFalso("ID=fedora\n", run).Scan(context.Background(), Options{OfflineCatalog: "/x.cab"})
 	if len(r) != 2 || r[0].Source != SourceDnf || len(r[0].Missing) != 5 || r[1].Source != SourceWUAOffline {
 		t.Errorf("esperado o dnf com 5 itens e a recusa do catálogo offline: %+v", r)
+	}
+}
+
+// O RHEL, o Rocky, o Alma e o Oracle têm o dnf 4, que não conhece o "advisory" nem o JSON.
+func TestLinuxScanRHELUsaODnf4(t *testing.T) {
+	for _, os := range []string{"ID=\"rhel\"\nID_LIKE=\"fedora\"\n", "ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n", "ID=\"almalinux\"\nID_LIKE=\"rhel centos fedora\"\n", "ID=\"ol\"\nID_LIKE=\"fedora\"\n"} {
+		run := runnerFalso{"/usr/bin/dnf --version": {saida: "4.14.0\n  Installed: dnf-0:4.14.0-8.el9.noarch at Mon Nov 20 03:00:00 2023\n"},
+			"/usr/bin/dnf -q updateinfo list --security": {saida: dnf4Real}}
+		r := scannerFalso(os, run).Scan(context.Background(), Options{})
+		if len(r) != 1 || r[0].Source != SourceDnf || len(r[0].Missing) != 6 || r[0].Error != "" {
+			t.Errorf("%q: %+v", os, r)
+		}
+	}
+	// O dnf que não responde: a lista fica nula, e o motivo aparece.
+	r := scannerFalso("ID=rocky\nID_LIKE=rhel\n", runnerFalso{"/usr/bin/dnf --version": {err: errors.New("exit status 1")}}).Scan(context.Background(), Options{})
+	if r[0].Missing != nil || r[0].Error == "" {
+		t.Errorf("dnf quebrado: %+v", r[0])
+	}
+	r = scannerFalso("ID=rocky\nID_LIKE=rhel\n", runnerFalso{"/usr/bin/dnf --version": {saida: "4.7.0\n"},
+		"/usr/bin/dnf -q updateinfo list --security": {err: errors.New("Error: Failed to download metadata for repo 'baseos'")}}).Scan(context.Background(), Options{})
+	if r[0].Missing != nil || !strings.Contains(r[0].Error, "baseos") {
+		t.Errorf("sem os repositórios: %+v", r[0])
 	}
 }
 

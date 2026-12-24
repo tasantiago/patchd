@@ -1,12 +1,14 @@
 package patch
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -65,13 +67,52 @@ func parseAptSimulation(data []byte) ([]protocol.MissingUpdate, error) {
 	return list, nil
 }
 
+// dnfMissing lista os avisos de segurança pendentes. Há dois dnf na praça, com o mesmo nome: o 5, da Fedora, responde em JSON
+// ("dnf advisory"); o 4, do RHEL, do Rocky, do Alma e do Oracle (8 a 10), não conhece esse comando nem o JSON, e a lista vem em colunas.
+func dnfMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpdate, error) {
+	v, err := run.Run(ctx, dnfPath, "--version")
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(string(v), "dnf5") {
+		out, err := run.Run(ctx, dnfPath, "advisory", "list", "--security", "--json")
+		if err != nil {
+			return nil, err
+		}
+		return parseDnfAdvisories(out)
+	}
+	out, err := run.Run(ctx, dnfPath, "-q", "updateinfo", "list", "--security")
+	if err != nil {
+		return nil, err
+	}
+	return parseDnf4Advisories(out)
+}
+
 // dnfAdvisory é uma linha de "dnf advisory list --json" (um par advisory × pacote).
 type dnfAdvisory struct {
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	Severity  string `json:"severity"`
-	Nevra     string `json:"nevra"`
-	Buildtime int64  `json:"buildtime"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Severity string `json:"severity"`
+	Nevra    string `json:"nevra"`
+	// Buildtime: os segundos desde 1970, até o dnf 5.1; "2026-11-16 00:51:31", desde o 5.2.
+	Buildtime any `json:"buildtime"`
+}
+
+// builtOn: o dia do aviso, "2026-11-16"; vazio se o dnf não disse.
+func (a dnfAdvisory) builtOn() string {
+	switch v := a.Buildtime.(type) {
+	case float64:
+		if v > 0 {
+			return time.Unix(int64(v), 0).UTC().Format(time.DateOnly)
+		}
+	case string:
+		if day, _, _ := strings.Cut(v, " "); len(day) == len(time.DateOnly) {
+			if _, err := time.Parse(time.DateOnly, day); err == nil {
+				return day
+			}
+		}
+	}
+	return ""
 }
 
 // parseDnfAdvisories converte os advisories do dnf em atualizações faltantes.
@@ -103,14 +144,46 @@ func parseDnfAdvisories(data []byte) ([]protocol.MissingUpdate, error) {
 			FixedVersion:   evr,
 			Arch:           arch,
 			Source:         SourceDnf,
-		}
-		if r.Buildtime > 0 {
-			u.ReleasedAt = time.Unix(r.Buildtime, 0).UTC().Format("2006-01-02")
+			ReleasedAt:     r.builtOn(),
 		}
 		list = append(list, u)
 	}
 	if len(bad) > 0 {
 		return list, fmt.Errorf("dnf advisory: %d NEVRA fora do formato (ex.: %q)", len(bad), bad[0])
+	}
+	return list, nil
+}
+
+// parseDnf4Advisories lê o "dnf updateinfo list --security" do dnf 4, um par aviso × pacote por linha:
+//
+//	RLSA-2026:55439  Important/Sec. curl-minimal-7.76.1-40.el9_8.5.x86_64
+//
+// Saída vazia: nenhum aviso pendente. As linhas "Security: kernel-core-... is the currently running version" são recado, não aviso.
+func parseDnf4Advisories(data []byte) ([]protocol.MissingUpdate, error) {
+	list := []protocol.MissingUpdate{}
+	var bad []string
+	for line := range strings.Lines(string(data)) {
+		f := strings.Fields(line)
+		if len(f) == 0 || f[0] == "Security:" {
+			continue
+		}
+		name, evr, arch, ok := "", "", "", len(f) == 3
+		if ok {
+			name, evr, arch, ok = parseNEVRA(f[2])
+		}
+		if !ok {
+			bad = append(bad, strings.TrimSpace(line))
+			continue
+		}
+		severity, _, _ := strings.Cut(f[1], "/") // "Important/Sec."; "Unknown/Sec." e "security": sem severidade
+		if severity == "Unknown" || severity == "security" {
+			severity = ""
+		}
+		list = append(list, protocol.MissingUpdate{ID: f[0], Title: f[2], Classification: "security", Severity: severity, Type: "software",
+			Package: name, FixedVersion: evr, Arch: arch, Source: SourceDnf})
+	}
+	if len(bad) > 0 {
+		return list, fmt.Errorf("dnf updateinfo: %d linha(s) fora do formato (ex.: %q)", len(bad), bad[0])
 	}
 	return list, nil
 }

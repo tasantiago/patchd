@@ -484,3 +484,31 @@ Pedido: *"Foque na independência do Mac OS sem depender do Apple Business"*. As
 | MAC21 | A campanha com *fechar com aviso* vale também para os Macs: a pessoa vê a hora e tem o prazo para salvar, o programa fecha como o *Encerrar* do menu, e abre de novo depois. Com algo por salvar, nada é forçado, e o pedido é adiado (docs/macos.md) | **feito** |
 | MAC98 | Caça a bugs e testes que faltam no macOS, com o agente inteiro num Mac de verdade: o instalador do painel falhava com CA própria, o removedor protegia o serviço errado do agente, o recibo de um instalador contava como programa (docs/macos.md) | **feito** |
 | MAC99 | `RELATORIO-2026-12-23-macos.md` | **feito** |
+
+## Fase 17: suporte aos computadores com Linux (noite de 24/12/2026)
+
+Pedido: *"busque evoluir e implementar o que você achar de útil para suporte focado no Linux"*. As mesmas regras das fases 13 a 16: uma tarefa por vez, testada, no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy, de `.env` nem de arquivo apagado. O relatório fica em `RELATORIO-2026-12-24-linux.md`.
+
+**De onde se parte.** O levantamento de 24/12, com o agente rodando em 13 distribuições: no Ubuntu, no Debian e no Mint, o inventário e a busca de atualizações funcionam. No RHEL, no Rocky e no Alma (9 e 10), a busca falha sempre, porque usa um comando que só o `dnf` 5 tem; no Fedora 43 também falha, porque o `dnf` 5 mudou a resposta. O openSUSE não tem inventário nem busca. Em todos, o que vem do Snap e do Flatpak (o Firefox do Ubuntu, por exemplo) não aparece. E faltam no Linux o que o Windows e o Mac já têm: instalar programa pelo painel e pela Central, administrador por um tempo, conta de suporte, tela remota e as correções rápidas próprias do sistema.
+
+**O que orienta a escolha.** (1) Primeiro o que está quebrado, depois o que falta. (2) O que o atendimento repete: pacote quebrado, `/boot` cheio, som, rede, login do domínio, programa que a pessoa não consegue instalar. (3) Nada vem de fora: só os repositórios que a máquina já tem, com a assinatura da distribuição. (4) Cada fato é conferido num Linux de verdade (contêineres das distribuições e o Ubuntu do CI, com o `systemd`).
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| LIN0 | Sonda: o agente de hoje em 13 distribuições, e como serviço num Ubuntu de verdade | em andamento |
+| LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam | em andamento |
+| LIN2 | O que o serviço do agente não alcança no Linux por causa das próprias proteções: a mensagem na tela, a limpeza do `/tmp`, as iscas | a fazer |
+| LIN3 | Reparar o gerenciador de pacotes: instalação pela metade, dependência quebrada, `/boot` cheio de kernel velho; e o diagnóstico que aponta para ela | a fazer |
+| LIN4 | Correções rápidas do Linux: som, rede, Bluetooth, área de trabalho, login do domínio, conta travada por senha errada | a fazer |
+| LIN5 | Programas do Snap e do Flatpak: no inventário, na remoção e na atualização | a fazer |
+| LIN6 | Instalar programa no Linux pelo painel, pela campanha, pela Central e pelo robô, dos repositórios que a máquina já tem | a fazer |
+| LIN7 | Linux, no painel: todos num lugar só, com a versão, o fim do suporte da distribuição, o reinício que falta e o que impede de cuidar de longe | a fazer |
+| LIN8 | Administrador por um tempo no Linux (`sudo`), com o prazo escrito no próprio `sudoers` | a fazer |
+| LIN9 | Conta de suporte no Linux, com senha única por computador, guardada e trocada | a fazer |
+| LIN10 | Tela remota no Linux (X11), com a pergunta a quem está na máquina | a fazer |
+| LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
+| LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
+| LIN13 | Debian, Mint, RHEL, Rocky e Alma deixam de aparecer como *desconhecido*: a avaliação das correções de segurança deles | a fazer |
+| LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | a fazer |
+| LIN98 | Caça a bugs e testes que faltam no Linux | a fazer |
+| LIN99 | `RELATORIO-2026-12-24-linux.md` | a fazer |
