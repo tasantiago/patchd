@@ -2,7 +2,6 @@ package diag
 
 import (
 	"context"
-	"slices"
 	"sync"
 	"time"
 
@@ -29,11 +28,7 @@ type Experience struct {
 
 // Experience monta a leitura com os blocos deste coletor.
 func (c *Collector) Experience() *Experience {
-	crashes := protocol.DiagBlockCrashes
-	if !slices.ContainsFunc(c.list, func(b block) bool { return b.name == crashes }) {
-		crashes = protocol.DiagBlockEvents // no Linux, as quedas saem da mesma leitura do journal
-	}
-	return &Experience{Collect: c.Only(protocol.DiagBlockBoot, crashes).Collect, now: time.Now, uptime: uptime}
+	return &Experience{Collect: c.Only(protocol.DiagBlockBoot, protocol.DiagBlockCrashes).Collect, now: time.Now, uptime: uptime}
 }
 
 // Report devolve a última leitura (nil: ainda não há) e, se ela passou do prazo, começa outra.

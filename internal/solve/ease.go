@@ -107,7 +107,11 @@ func (j *judge) layout(s *ease.State) {
 		case can:
 			c.Act = ActLayout + ":" + other.ID
 		case slices.Contains(s.Pages, ease.PageLanguage):
-			c.Do += " Falta pôr o do Brasil: em Idioma, abra Português (Brasil) e acrescente o teclado ABNT2."
+			where := "em Idioma, abra Português (Brasil) e acrescente o teclado ABNT2"
+			if j.OS == "linux" {
+				where = "nas configurações do teclado, acrescente Português (Brasil)"
+			}
+			c.Do += " Falta pôr o do Brasil: " + where + "."
 			c.Act = ActPage + ":" + ease.PageLanguage
 		}
 	}

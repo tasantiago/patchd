@@ -18,9 +18,11 @@ const (
 
 var run platform.Runner = platform.ExecRunner{Timeout: 5 * time.Second}
 
-var pages = map[string]string{
-	PageKeyboard: universal, PageLanguage: keyboard, PageMouse: "x-apple.systempreferences:com.apple.Mouse-Settings.extension", PageDisplay: "x-apple.systempreferences:com.apple.Displays-Settings.extension",
-	PageBar: "x-apple.systempreferences:com.apple.Desktop-Settings.extension", Magnifier: universal, Reader: universal, Contrast: universal, Gray: universal, Colors: universal,
+func pages() map[string]string {
+	return map[string]string{
+		PageKeyboard: universal, PageLanguage: keyboard, PageMouse: "x-apple.systempreferences:com.apple.Mouse-Settings.extension", PageDisplay: "x-apple.systempreferences:com.apple.Displays-Settings.extension",
+		PageBar: "x-apple.systempreferences:com.apple.Desktop-Settings.extension", Magnifier: universal, Reader: universal, Contrast: universal, Gray: universal, Colors: universal,
+	}
 }
 
 // flags: as chaves da Acessibilidade do macOS que contam o que está ligado agora.

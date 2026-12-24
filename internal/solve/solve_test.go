@@ -313,7 +313,7 @@ func TestProgramaQueFecha(t *testing.T) {
 		{nome: "reinício", e: Evidence{CrashesOK: true, Reboot: true}, estado: Warn, cabeca: "espera um reinício", aba: TabReboot},
 		{nome: "disco cheio", e: Evidence{CrashesOK: true, Mine: []protocol.MyItem{{ID: "disco", Level: protocol.MyAct, Title: "O disco está quase cheio"}}}, estado: Bad, cabeca: "quase cheio", aba: "espaco"},
 	})
-	for exe, quer := range map[string]string{"WINWORD.EXE": "Word", "assinador.exe": "assinador", "gnome-shell": "gnome-shell", ".exe": ".exe", "": ""} {
+	for exe, quer := range map[string]string{"WINWORD.EXE": "Word", "assinador.exe": "assinador", "gnome-shell": "Ambiente gráfico (GNOME)", "Isolated Web Co": "Firefox", "gimp-2.10": "gimp-2.10", ".exe": ".exe", "": ""} {
 		if g := AppName(exe); g != quer {
 			t.Errorf("%q: %q", exe, g)
 		}

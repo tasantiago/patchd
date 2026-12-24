@@ -4,7 +4,7 @@ package ease
 
 import "context"
 
-var pages map[string]string
+func pages() map[string]string { return nil }
 
 func read(context.Context) State         { return State{} }
 func off(context.Context, string) error  { return ErrUnsupported }

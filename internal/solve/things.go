@@ -350,7 +350,13 @@ func times(n int) string {
 var appNames = map[string]string{"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "olk": "Outlook", "msaccess": "Access", "onenote": "OneNote", "ms-teams": "Teams",
 	"msteams": "Teams", "chrome": "Google Chrome", "msedge": "Microsoft Edge", "firefox": "Firefox", "acrobat": "Adobe Acrobat", "acrord32": "Adobe Reader", "soffice.bin": "LibreOffice", "soffice": "LibreOffice",
 	"explorer": "Explorador de Arquivos", "javaw": "Java", "java": "Java", "thunderbird": "Thunderbird", "code": "Visual Studio Code",
-	"msedgewebview2": "Microsoft Edge, dentro de outro programa", "zoom": "Zoom", "windowscamera": "Câmera", "notepad": "Bloco de Notas", "systemsettings": "Configurações", "whatsapp.root": "WhatsApp"}
+	"msedgewebview2": "Microsoft Edge, dentro de outro programa", "zoom": "Zoom", "windowscamera": "Câmera", "notepad": "Bloco de Notas", "systemsettings": "Configurações", "whatsapp.root": "WhatsApp",
+	// No Linux, o programa tem outro nome na tela. Sem quem receba a queda, o núcleo só diz a parte que errou (o processo de uma aba).
+	"gnome-shell": "Ambiente gráfico (GNOME)", "cinnamon": "Ambiente gráfico (Cinnamon)", "plasmashell": "Ambiente gráfico (Plasma)", "nautilus": "Arquivos", "nemo": "Arquivos", "caja": "Arquivos", "thunar": "Arquivos",
+	"evince": "Visualizador de documentos", "papers": "Visualizador de documentos", "eog": "Visualizador de imagens", "loupe": "Visualizador de imagens", "gedit": "Editor de texto", "gnome-text-editor": "Editor de texto",
+	"gnome-calculator": "Calculadora", "gnome-control-center": "Configurações", "gnome-terminal-server": "Terminal", "ptyxis": "Terminal", "gnome-software": "Programas", "snap-store": "Central de aplicativos",
+	"google-chrome": "Google Chrome", "chromium-browser": "Chromium", "chromium": "Chromium", "firefox-bin": "Firefox", "firefox-esr": "Firefox", "web content": "Firefox", "isolated web co": "Firefox", "webextensions": "Firefox",
+	"teams-for-linux": "Teams", "thunderbird-bin": "Thunderbird", "libreoffice": "LibreOffice"}
 
 // AppName: o nome que a pessoa conhece.
 func AppName(exe string) string {

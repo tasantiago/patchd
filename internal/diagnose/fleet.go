@@ -263,7 +263,10 @@ func Falls(e protocol.Experience) (texts []string, weight int) {
 		label, w := "", 0
 		switch {
 		case c.Kind == protocol.DiagCrashSystem:
-			label, w = strings.TrimSpace("tela azul "+c.Name), 100
+			label, w = "tela azul "+c.Name, 100
+			if c.Name == "" { // o Linux e o Mac não têm tela azul nem código
+				label = "o sistema caiu"
+			}
 			if s := bugcheck[c.Name]; s != "" {
 				label += " (" + s + ")"
 			}
