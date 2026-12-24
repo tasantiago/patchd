@@ -4,7 +4,7 @@ set -u; R=$PWD
 sed '/^cat > dentro.sh/,$d' sonda/derivado.sh > /tmp/abre.sh; alvo=$1; . /tmp/abre.sh "$1"
 C=$PWD; sudo ip addr add 10.0.2.2/32 dev lo
 for f in "" ; do :; done
-sudo rm -f r/etc/resolv.conf; sudo cp -L /etc/resolv.conf r/etc/resolv.conf; [ -x r/usr/lib/systemd/systemd ] && [ -e r/usr/bin/systemd-run ] || sudo systemd-nspawn -q -D r --resolv-conf=off --timezone=off /bin/bash -c 'apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus' 2>&1 | tail -2
+sudo rm -f r/etc/resolv.conf; sudo cp -L /etc/resolv.conf r/etc/resolv.conf; [ -x r/usr/lib/systemd/systemd ] && [ -e r/usr/bin/systemd-run ] && { [ -e r/usr/bin/dbus-daemon ] || [ -e r/usr/bin/dbus-broker ]; } || sudo systemd-nspawn -q -D r --resolv-conf=off --timezone=off /bin/bash -c 'apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus' 2>&1 | tail -2
 for u in casper casper-md5check NetworkManager systemd-networkd systemd-resolved snapd snapd.seeded gdm gdm3 lightdm sddm cosmic-greeter plymouth-quit-wait ubiquity whoopsie apport unattended-upgrades apt-daily.timer apt-daily-upgrade.timer packagekit; do sudo ln -sf /dev/null "r/etc/systemd/system/$u$(case $u in *.*) ;; *) echo .service ;; esac)"; done
 sudo ln -sf /usr/lib/systemd/system/multi-user.target r/etc/systemd/system/default.target
 sudo mkdir -p r/etc/systemd/system/patchd-agent.service.d; printf '[Service]\nEnvironment=PATCHD_ALLOW_CONTAINER=1\n' | sudo tee r/etc/systemd/system/patchd-agent.service.d/teste.conf >/dev/null

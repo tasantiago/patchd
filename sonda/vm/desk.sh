@@ -64,7 +64,7 @@ echo "##### a Central"; v 'ls /usr/share/applications/patchd-central.desktop /et
 echo "##### bloquear a tela"; pede "bloquear" corrigir -d correcao=bloquear-tela; sleep 5; foto 9-bloqueada; v 'sudo loginctl unlock-sessions'; sleep 3
 envia "$TELA/encerrar" -d x=1
 echo "##### o reinício"; v 'sudo touch /var/run/reboot-required'; pede "buscar" buscar -d x=1; for _ in $(seq 25); do pg "$P/painel/maquinas/$ID" | grep -q '/reiniciar"' && break; sleep 6; done
-v 'cat /proc/sys/kernel/random/boot_id'; VOLTAS=5 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora; sleep 12; foto 10-reinicio
+v 'cat /proc/sys/kernel/random/boot_id'; VOLTAS=5 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora -d ciente=1; sleep 12; foto 10-reinicio
 sleep 330; for _ in $(seq 60); do v true && break; sleep 3; done; v 'cat /proc/sys/kernel/random/boot_id; systemctl is-active patchd-agent'; sleep 45; sql "select type, state, left(detail,200) from jobs order by id desc limit 2"
 v 'sudo journalctl -u patchd-agent -q -o cat -p warning | cut -c1-300 | tail -8; sudo journalctl -k -q -o cat | grep -i "apparmor=.DENIED.*patchd" | head -5'
 grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; true

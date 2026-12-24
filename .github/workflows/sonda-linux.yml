@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vmiso mint desk", "vmiso zorin desk"]
+        alvo: ["vm fedora43 reinicio", "vm rocky10 reinicio", "vivo parrot"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60

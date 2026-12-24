@@ -79,6 +79,6 @@ envia "$TELA/encerrar" -d x=1; sleep 2; foto 6-encerrada
 echo "##### o que o sistema negou"; v 'sudo journalctl -b -q _TRANSPORT=audit -o cat 2>/dev/null | grep -i "avc:.*denied" | cut -c1-240 | sort | uniq -c | sort -rn | head -12; sudo journalctl -u patchd-agent -b -q -o cat -p warning | cut -c1-300 | tail -8'
 [ $F = deb ] && v 'sudo touch /var/run/reboot-required' || v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; dnf needs-restarting -r 2>&1 | tail -2'
 pede "buscar" buscar -d x=1; for _ in $(seq 20); do sql "select state->>'reboot_pending', state->>'reboot' from machines" | grep -q true && break; sleep 6; done; sql "select left(state::text,700) from machines"
-VOLTAS=5 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora; sleep 12; foto 7-aviso; v 'sudo journalctl -u patchd-agent -b -q -o cat | tail -5 | cut -c1-300'
+VOLTAS=5 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora -d ciente=1; sleep 12; foto 7-aviso; v 'sudo journalctl -u patchd-agent -b -q -o cat | tail -5 | cut -c1-300'
 sleep 330; for _ in $(seq 60); do v true && break; sleep 3; done; v 'uptime -s; systemctl is-active patchd-agent'; sleep 20; sql "select type, state, left(detail,200) from jobs order by id desc limit 2"
 tail -3 $D/srv.log | cut -c1-250; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5
