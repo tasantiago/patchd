@@ -1,0 +1,32 @@
+# Temporário: a prova do instalador do Windows num arquivo só. Sai antes da PR.
+name: sonda-windows
+on:
+  push:
+    branches: ['inst/sonda']
+permissions:
+  contents: read
+jobs:
+  sonda:
+    strategy:
+      fail-fast: false
+      matrix:
+        onde: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.onde }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - shell: bash
+        run: bash sonda/win/um-arquivo.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fotos-${{ matrix.onde }}
+          path: ${{ runner.temp }}/fotos-*.png
+          retention-days: 1
+          if-no-files-found: ignore
