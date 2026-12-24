@@ -45,6 +45,18 @@ func TestCasosDoLinux(t *testing.T) {
 			t.Errorf("%s: %+v", nome, list)
 		}
 	}
+	// O login do domínio parado, e a conta local travada: cada um com a correção dele.
+	list := Judge(retrato(func(d *protocol.Diagnosis) {
+		d.Services = []protocol.DiagService{{Name: "sssd.service", Label: "System Security Services Daemon", State: "failed"}}
+		d.Accounts = []protocol.DiagAccount{{Account: "ana", Local: true, Locked: true}, {Account: `EXEMPLO\rui.lima`, Locked: true}}
+	}), lin)
+	fix := map[string]string{}
+	for _, f := range list {
+		fix[f.Title] = f.Fix
+	}
+	if fix["O login do domínio está parado"] != FixDomain || fix["A conta ana está bloqueada"] != FixUnlock || fix[`A conta EXEMPLO\rui.lima está bloqueada`] != "" || len(fix) < 3 {
+		t.Errorf("domínio e conta: %+v", list)
+	}
 	// openSUSE, Arch: sem apt nem dnf, nada se diz do gerenciador.
 	if list := Judge(retrato(func(d *protocol.Diagnosis) { d.Linux = &protocol.DiagLinux{} }), lin); slices.ContainsFunc(list, func(f Finding) bool { return f.Area == "Programas" }) {
 		t.Errorf("sem gerenciador conhecido: %+v", list)

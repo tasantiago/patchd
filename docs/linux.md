@@ -86,3 +86,19 @@ O `apt` e o `dnf` se recusam a trabalhar enquanto um repositório qualquer falha
 endereço dele mudar. O agente deixa **esse repositório** de fora e segue com os outros. O aviso, com o nome dele e o motivo, aparece na
 página da máquina e no resultado da atualização. Os repositórios da própria distribuição são obrigatórios: sem eles, a busca falha, e a
 página diz.
+
+## Correções rápidas do Linux
+
+Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):
+
+| Quem liga diz | Correção |
+|---|---|
+| "Nada instala", "a atualização não vai" | Reparar o gerenciador de pacotes (acima) |
+| "Sumiu o som" | Destravar o som |
+| "O fone sem fio não conecta" | Destravar o Bluetooth |
+| "A barra sumiu", "a área de trabalho travou" | Destravar a barra e a área de trabalho |
+| "Troquei a senha e não entro", "não vejo a pasta do grupo novo" | Renovar o login do domínio |
+| "Errei a senha e agora nem a certa entra" (conta deste computador) | Destravar a conta por senha errada |
+
+O som e a barra são de cada pessoa: a correção age na sessão de quem está na tela, e não faz nada sem ninguém lá. O diagnóstico aponta
+sozinho a conta local travada e o login do domínio parado, com o botão ao lado.
