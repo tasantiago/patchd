@@ -9,7 +9,7 @@ docker_() { for i in "$@"; do docker pull -q "$i" 2>/dev/null && { echo "FATO im
 iso() {
   echo "FATO imagem $1"; curl -fsSL --retry 3 -o x.iso "$1" || { echo "FATO imagem NAO BAIXOU"; exit 1; }
   mkdir -p iso r u w; sudo mount -o loop,ro x.iso iso; find iso -size +100M | head; local l=
-  for s in $(find iso -name 'filesystem.squashfs' -o -name linuxfs | head -1); do mkdir -p s0; sudo mount -t squashfs -o loop,ro "$s" s0; l=$PWD/s0; done
+  for s in $(find iso -name 'filesystem.squashfs' -o -name linuxfs -o -name 'tuxedo.amd64' | head -1); do mkdir -p s0; sudo mount -t squashfs -o loop,ro "$s" s0; l=$PWD/s0; done
   [ -n "$l" ] || for s in $(find iso -name '*.squashfs' ! -name '*live*' ! -name '*.??.squashfs' ! -name '*secureboot*' ! -name '*enhanced*' | awk '{print length, $0}' | sort -n | cut -d' ' -f2-); do n=s$(basename "$s" .squashfs); mkdir -p "$n"; sudo mount -t squashfs -o loop,ro "$s" "$n"; l=$PWD/$n${l:+:$l}; echo "camada $s"; done
   sudo mount -t overlay -o "lowerdir=$l,upperdir=$PWD/u,workdir=$PWD/w" overlay r
 }
