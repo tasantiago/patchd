@@ -11,8 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm rocky8 dia", "vm rocky9 dia", "vm rocky10 dia", "vm fedora43 dia", "vm fedora43 tela", "vm rocky10 tela"]
-    runs-on: ubuntu-24.04
+        alvo: ["derivado mint", "derivado lmde", "derivado zorin", "derivado pop", "derivado elementary", "derivado neon", "derivado tuxedo", "derivado lite", "derivado mx", "derivado kali", "derivado parrot", "derivado deepin", "derivado devuan"]
+        onde: [ubuntu-24.04]
+        include:
+          - {alvo: "derivado raspios", onde: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
