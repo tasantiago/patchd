@@ -94,6 +94,11 @@ func (x timedStore) LatestInventory(ctx context.Context, id string) (protocol.In
 	return x.st.LatestInventory(ctx, id)
 }
 
+func (x timedStore) LatestScan(ctx context.Context, id string) (protocol.PatchScanReport, bool, error) {
+	defer x.t.add("LatestScan", time.Now())
+	return x.st.LatestScan(ctx, id)
+}
+
 func (x timedStore) UbuntuEcosystemsKnown(ctx context.Context) ([]string, error) {
 	defer x.t.add("UbuntuEcosystemsKnown", time.Now())
 	return x.st.UbuntuEcosystemsKnown(ctx)
