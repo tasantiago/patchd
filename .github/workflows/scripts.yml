@@ -61,14 +61,23 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: bash .github/workflows/mac-root.sh
-      - name: O instalador do agente neste Windows
+      # Um pacote por vez: os dois instalam o agente nesta máquina.
+      - name: O instalador do agente e a imagem sem rede neste Windows
         if: runner.os == 'Windows'
         shell: bash
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: |
           go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$RUNNER_TEMP/agente.exe" ./cmd/agent
-          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -run '^TestInstaladorDoWindowsDeVerdade$' -timeout 10m ./internal/api
+          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede)DeVerdade$' -timeout 10m ./cmd/agent ./internal/api
+      - name: A imagem sem rede neste Linux
+        if: runner.os == 'Linux'
+        env:
+          PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
+        run: |
+          go build -o "$RUNNER_TEMP/agente" ./cmd/agent
+          go test -c -o "$RUNNER_TEMP/agente.test" ./cmd/agent
+          cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^TestImagemSemRedeDeVerdade$' -test.v -test.timeout 10m
       - name: Testar o que inicia sozinho neste sistema
         run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia|Suspeit|Interpretador' ./internal/sensor
       - name: Testar servidor no Linux

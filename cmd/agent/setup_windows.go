@@ -23,12 +23,22 @@ var (
 
 func newSetupUI(quiet bool, out io.Writer) setupUI {
 	ui := setupUI{Quiet: quiet || !someoneThere(), Out: out, Elevate: elevateSelf, Tell: func(string, bool) {},
-		Admin: func() bool { return windows.GetCurrentProcessToken().IsElevated() }}
+		Admin: isAdmin}
 	if !ui.Quiet {
 		_, _, _ = procSetConsoleTitleW.Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(setupTitle))))
 		ui.Tell = tellOnScreen
 	}
 	return ui
+}
+
+// isAdmin: elevado, e com o grupo Administradores valendo. O "Executar como usuário comum" tira o grupo e deixa o processo dizendo que é elevado.
+func isAdmin() bool {
+	sid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return false
+	}
+	member, err := windows.Token(0).IsMember(sid)
+	return err == nil && member && windows.GetCurrentProcessToken().IsElevated()
 }
 
 // someoneThere: o processo está na área de trabalho de alguém. O serviço, o script de inicialização da GPO e o PsExec -s rodam na sessão 0, onde uma
