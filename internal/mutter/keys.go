@@ -66,18 +66,27 @@ func strokes(r rune, layout map[x11.Keysym]int) (l [][]x11.Keysym, byNumber bool
 	return append(l, []x11.Keysym{' '}), true
 }
 
-// currentLayout é o que o teclado da pessoa escreve agora. O Wayland só o conta a quem tem uma janela; o servidor X que o GNOME mantém para os
-// programas antigos recebe dele o mesmo teclado, e conta. nil: não se sabe.
+// layoutsAtOnce: o GNOME põe no teclado até três disposições por vez, e troca o teclado inteiro para as seguintes.
+const layoutsAtOnce = 3
+
+// currentLayout é o que o teclado da pessoa escreve agora: pelo Wayland ou, sem ele, pelo servidor X que o GNOME abre para os programas antigos. Esse
+// pode não estar aberto: no Fedora, só abre quando algum programa precisa. nil: não se sabe.
 func currentLayout(ctx context.Context) map[x11.Keysym]int {
+	n := layoutInUse(func(key string) string {
+		out, _ := exec.CommandContext(ctx, "/usr/bin/gsettings", "get", "org.gnome.desktop.input-sources", key).Output() // #nosec G204 -- programa e chaves fixos
+		return string(out)
+	}) % layoutsAtOnce
+	if text, err := waylandKeymap(); err == nil {
+		if layout := parseKeymap(text, n); layout != nil {
+			return layout
+		}
+	}
 	x, err := x11.Dial(os.Getenv("DISPLAY"), os.Getenv("XAUTHORITY"))
 	if err != nil {
 		return nil
 	}
 	defer x.Close()
-	layout, err := x.Layout(layoutInUse(func(key string) string {
-		out, _ := exec.CommandContext(ctx, "/usr/bin/gsettings", "get", "org.gnome.desktop.input-sources", key).Output() // #nosec G204 -- programa e chaves fixos
-		return string(out)
-	}))
+	layout, err := x.Layout(n)
 	if err != nil {
 		return nil
 	}
