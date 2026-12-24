@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/posture"
@@ -66,6 +67,7 @@ type Store interface {
 	SelfServiceRequests(ctx context.Context, f store.RequestFilter) ([]store.SelfServiceRequest, error)
 	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
+	delivery.HeldStore
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
@@ -229,6 +231,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindCampaigns) {
 		m, err := w.campaigns(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+		m, err = w.deliveries(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

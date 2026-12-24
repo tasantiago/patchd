@@ -381,6 +381,9 @@ type Engine struct {
 	// MacDeadline: até quando a pessoa pode escolher a hora. nil: sem prazo.
 	MacDeadline func(now time.Time) time.Time
 	Logger      *slog.Logger
+	// Só no pedido fora de campanha (order.go): allow diz, com o job montado, se ele sai; issued recebe o que saiu.
+	allow  func(typ string, params json.RawMessage) (skip string)
+	issued func(jobs.Record)
 }
 
 // quiet põe o "não atrapalhar" no job, quando o administrador ligou e o agente sabe esperar.
@@ -881,14 +884,23 @@ func (e *Engine) send(ctx context.Context, c *Campaign, sc *stageCtx, req jobs.R
 
 // issueJob assina e grava o job.
 func (e *Engine) issueJob(ctx context.Context, c *Campaign, req jobs.Request, now time.Time) (bool, string, error) {
+	if e.allow != nil {
+		if skip := e.allow(req.Type, req.Params); skip != "" {
+			return false, skip, nil
+		}
+	}
 	if err := e.quiet(ctx, c, &req); err != nil {
 		return false, "", err
 	}
-	if _, err := jobs.Issue(ctx, e.Store, e.Key, req, now); err != nil {
+	rec, err := jobs.Issue(ctx, e.Store, e.Key, req, now)
+	if err != nil {
 		if errors.Is(err, jobs.ErrMachineUnavailable) {
 			return false, "aposentada", nil
 		}
 		return false, "", err
+	}
+	if e.issued != nil {
+		e.issued(rec)
 	}
 	return true, "", nil
 }
@@ -942,6 +954,23 @@ func scheduledAt(j JobState) (time.Time, bool) {
 	return t, true
 }
 
+// RetryAt: a partir de quando o job adiado é pedido de novo.
+func RetryAt(j JobState, now time.Time) time.Time {
+	at := now
+	if j.FinishedAt != nil {
+		at = j.FinishedAt.Add(RetryAfter)
+	}
+	if j.Unblocked != nil && j.Unblocked.Before(at) { // tentar assim que fechar
+		at = *j.Unblocked
+	}
+	// O servidor só baixa o arquivo da Microsoft no horário: tentar antes de ele abrir
+	// só gastaria uma busca na máquina e uma das tentativas.
+	if t, ok := scheduledAt(j); ok && t.After(at) {
+		at = t
+	}
+	return at
+}
+
 func ringStatus(list []JobState, now time.Time, autoResend int) ringState {
 	latest, attempts, fails := map[string]JobState{}, map[string]int{}, map[string]int{}
 	for _, j := range list {
@@ -979,18 +1008,7 @@ func ringStatus(list []JobState, now time.Time, autoResend int) ringState {
 			}
 			st.retry = append(st.retry, j)
 		case j.State == jobs.StatePostponed:
-			at := now
-			if j.FinishedAt != nil {
-				at = j.FinishedAt.Add(RetryAfter)
-			}
-			if j.Unblocked != nil && j.Unblocked.Before(at) { // tentar assim que fechar
-				at = *j.Unblocked
-			}
-			// O servidor só baixa o arquivo da Microsoft no horário: tentar antes de ele abrir
-			// só gastaria uma busca na máquina e uma das tentativas.
-			if t, ok := scheduledAt(j); ok && t.After(at) {
-				at = t
-			}
+			at := RetryAt(j, now)
 			if now.Before(at) {
 				st.waiting++
 				if st.next.IsZero() || at.Before(st.next) {
@@ -1155,6 +1173,9 @@ func (e *Engine) issueMac(ctx context.Context, c *Campaign, sc *stageCtx, req jo
 	start, end, windowed, ok := e.slot(c, sc, id, now)
 	if !ok {
 		return false, "", nil
+	}
+	if c.ID == 0 && p.Deadline != nil { // fora de campanha, o job dura o prazo da pessoa
+		req.TTL = min(max(p.Deadline.Sub(now), jobs.MinTTL), jobs.MaxTTL)
 	}
 	if windowed {
 		start, end = start.UTC(), end.UTC()

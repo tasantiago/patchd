@@ -91,6 +91,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 	resp.PenDrives = a.penDrivesOn()           // docs/pen-drives.md
 	resp.NeighborDetail = resp.Neighbors       // e o detalhe que diz o tipo de cada vizinho (internal/devclass)
 	if slices.Contains(req.Capabilities, protocol.CapabilityJobs) {
+		a.deliverApproved(r, id, len(req.Unblocked) > 0) // o que foi aprovado vai nesta resposta
 		// Uma falha aqui não derruba o check-in: os jobs ficam pendentes para o próximo.
 		delivered, err := a.store.DeliverJobs(r.Context(), id, a.now())
 		if err != nil {

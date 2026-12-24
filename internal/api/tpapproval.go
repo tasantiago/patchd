@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/store"
@@ -47,6 +49,7 @@ type tpVersionRow struct {
 	Packages                     []tpPackageRow
 	Approved                     bool
 	ApprovedBy, ApprovedAt, Note string
+	DeliverSince                 string // desde quando vai sozinha (delivery.go); vazio: só quando alguém pede
 	CanApprove, CanRevoke        bool
 	CanDelete                    bool   // Aula 23.3: admin e não aprovada
 	CampaignHref                 string // aprovada, admin e chave de jobs: o formulário da campanha já preenchido (Aula 14.8)
@@ -82,6 +85,9 @@ func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
 		}
 	}
 	v.MaxNote = maxNoteLen
+	if v.Deliver = a.deliverChoice(); v.Deliver != nil {
+		v.DeliverText = v.Deliver.Text
+	}
 	if all, err := a.tpInstallers(r.Context()); err == nil {
 		if in := tpInstallerOf(all, v.P.AppID); in.Download {
 			v.NewVersion = &in
@@ -126,6 +132,9 @@ func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
 			row = &tpVersionRow{Version: p.Version}
 			if ap, ok := approved[store.TPApprovalKey(p.AppID, p.Version)]; ok {
 				row.Approved, row.ApprovedBy, row.ApprovedAt, row.Note = true, ap.ApprovedBy, a.stamp(ap.ApprovedAt), ap.Note
+				if ap.DeliverSince != nil {
+					row.DeliverSince = a.stamp(*ap.DeliverSince)
+				}
 			}
 			row.CanApprove, row.CanRevoke = v.Admin && !row.Approved, v.Admin && row.Approved
 			row.CanDelete = v.Admin && !row.Approved && a.contentDir != ""
@@ -195,7 +204,8 @@ func (a *api) approveThirdPartyAction(w http.ResponseWriter, r *http.Request, s 
 		http.Redirect(w, r, back+"&erro=nota", http.StatusSeeOther)
 		return
 	}
-	problem, err := a.approveTPVersion(r.Context(), app, ver, s.Username, note)
+	deliver := a.deliverNow(r)
+	problem, err := a.approveTPVersion(r.Context(), app, ver, s.Username, note, deliver)
 	if err != nil {
 		a.internalError(w, r, "aprovar o instalador", err)
 		return
@@ -205,8 +215,8 @@ func (a *api) approveThirdPartyAction(w http.ResponseWriter, r *http.Request, s 
 		return
 	}
 	a.logger.Info("instalador de terceiros aprovado", "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "terceiros.aprovar", app, ver)
-	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
+	a.audit(r, s, "terceiros.aprovar", app, ver+deliverMark(deliver))
+	http.Redirect(w, r, delivering(back, deliver)+"&aprovado=1", http.StatusSeeOther)
 }
 
 // canApproveTP: o programa tem regra de instalação, no Windows ou, com "/macos", nos Macs.
@@ -220,9 +230,9 @@ func (a *api) canApproveTP(app string) bool {
 // approveTPVersion: a aprovação do painel e do robô do Telegram (o programa já tem regra de
 // instalação). problem: "nao-guardado" (a versão não tem instalador guardado) ou "ja-aprovado";
 // nos Macs ("/macos"), "mudou" no lugar do primeiro.
-func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string) (problem string, err error) {
+func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string, deliver *time.Time) (problem string, err error) {
 	if base, mac := tpinstall.MacOnly(app); mac {
-		return a.approveMacProgram(ctx, base, ver, by, note)
+		return a.approveMacProgram(ctx, base, ver, by, note, deliver)
 	}
 	pkgs, err := a.store.ThirdPartyPackages(ctx)
 	if err != nil {
@@ -231,8 +241,9 @@ func (a *api) approveTPVersion(ctx context.Context, app, ver, by, note string) (
 	if !slices.ContainsFunc(pkgs, func(p store.ThirdPartyPackage) bool { return p.AppID == app && p.Version == ver }) {
 		return "nao-guardado", nil
 	}
-	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note})
+	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note, DeliverSince: deliver})
 	if err != nil || created {
+		a.delivery.Reset()
 		return "", err
 	}
 	return "ja-aprovado", nil
@@ -254,6 +265,7 @@ func (a *api) revokeThirdPartyAction(w http.ResponseWriter, r *http.Request, s p
 		a.logger.Info("aprovação de instalador de terceiros revogada", "app", app, "version", ver, "username", s.Username,
 			"request_id", RequestID(r.Context()))
 		a.audit(r, s, "terceiros.revogar", app, ver)
+		a.dropDeliveries(r.Context(), delivery.AppTypes, app)
 	}
 	http.Redirect(w, r, tpProgramPath(app)+"&revogado=1", http.StatusSeeOther)
 }

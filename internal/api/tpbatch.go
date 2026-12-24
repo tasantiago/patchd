@@ -289,6 +289,7 @@ type tpBatchView struct {
 	Note, Back   string
 	Skipped      int
 	Hidden       []optView
+	Deliver      *deliverChoice
 }
 
 // tpBatchAction: a conferência (sem confirmar=1) e a aprovação do lote de terceiros.
@@ -388,10 +389,10 @@ func (a *api) tpBatchAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		a.tpBatchConfirm(w, r, s, chosen, skipped, q, note, fmt.Sprintf("A observação tem no máximo %d caracteres.", maxNoteLen))
 		return
 	}
-	approved, already := 0, 0
+	approved, already, deliver := 0, 0, a.deliverNow(r)
 	rid := RequestID(r.Context())
 	for _, c := range chosen {
-		created, err := a.store.ApproveThirdParty(r.Context(), store.ThirdPartyApproval{AppID: c.AppID, Version: c.Version, ApprovedBy: s.Username, Note: note})
+		created, err := a.store.ApproveThirdParty(r.Context(), store.ThirdPartyApproval{AppID: c.AppID, Version: c.Version, ApprovedBy: s.Username, Note: note, DeliverSince: deliver})
 		if err != nil {
 			a.internalError(w, r, "aprovar o instalador", err)
 			return
@@ -402,9 +403,10 @@ func (a *api) tpBatchAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		}
 		approved++
 		a.logger.Info("instalador de terceiros aprovado", "app", c.AppID, "version", c.Version, "username", s.Username, "lote", true, "request_id", rid)
-		a.audit(r, s, "terceiros.aprovar", c.AppID, c.Version)
+		a.audit(r, s, "terceiros.aprovar", c.AppID, c.Version+deliverMark(deliver))
 	}
-	redirectPatch(w, r, withParams(back, "lote", strconv.Itoa(approved), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))
+	a.delivery.Reset()
+	redirectPatch(w, r, withParams(delivering(back, deliver), "lote", strconv.Itoa(approved), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))
 }
 
 func (a *api) tpBatchConfirm(w http.ResponseWriter, r *http.Request, s panel.Session, chosen []tpBatchRow, skipped int,
@@ -414,7 +416,7 @@ func (a *api) tpBatchConfirm(w http.ResponseWriter, r *http.Request, s panel.Ses
 		return
 	}
 	v := tpBatchView{pageBase: a.baseFor(r.Context(), s, "Aprovar instaladores em lote", "patch"), Max: maxApproveBatch,
-		MaxNote: maxNoteLen, Note: note, Back: q.href(), Skipped: skipped, Hidden: q.hidden()}
+		MaxNote: maxNoteLen, Note: note, Back: q.href(), Skipped: skipped, Hidden: q.hidden(), Deliver: a.deliverChoice()}
 	v.Sub, v.Error = "terceiros", errMsg
 	if len(chosen) > maxApproveBatch {
 		v.FilterTotal = len(chosen)

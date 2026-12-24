@@ -14,6 +14,7 @@ type ThirdPartyApproval struct {
 	ApprovedBy     string
 	ApprovedAt     time.Time
 	Note           string
+	DeliverSince   *time.Time // como em PatchApproval
 }
 
 // TPApprovalKey: programa e versão, a mesma chave nos dois armazenamentos e no painel.
@@ -22,7 +23,7 @@ func TPApprovalKey(app, version string) string { return app + "\x00" + version }
 // ThirdPartyApprovals lista as aprovações, as mais recentes primeiro.
 func (p *Postgres) ThirdPartyApprovals(ctx context.Context) ([]ThirdPartyApproval, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT app_id, version, approved_by, approved_at, note FROM thirdparty_approvals
+		SELECT app_id, version, approved_by, approved_at, note, deliver_since FROM thirdparty_approvals
 		ORDER BY approved_at DESC, app_id COLLATE "C", version COLLATE "C"`)
 	if err != nil {
 		return nil, err
@@ -31,10 +32,10 @@ func (p *Postgres) ThirdPartyApprovals(ctx context.Context) ([]ThirdPartyApprova
 	list := []ThirdPartyApproval{}
 	for rows.Next() {
 		var a ThirdPartyApproval
-		if err := rows.Scan(&a.AppID, &a.Version, &a.ApprovedBy, &a.ApprovedAt, &a.Note); err != nil {
+		if err := rows.Scan(&a.AppID, &a.Version, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince); err != nil {
 			return nil, err
 		}
-		a.ApprovedAt = a.ApprovedAt.UTC()
+		a.ApprovedAt, a.DeliverSince = a.ApprovedAt.UTC(), utc(a.DeliverSince)
 		list = append(list, a)
 	}
 	return list, rows.Err()
@@ -44,8 +45,8 @@ func (p *Postgres) ThirdPartyApprovals(ctx context.Context) ([]ThirdPartyApprova
 // original fica).
 func (p *Postgres) ApproveThirdParty(ctx context.Context, a ThirdPartyApproval) (bool, error) {
 	tag, err := p.pool.Exec(ctx, `
-		INSERT INTO thirdparty_approvals (app_id, version, approved_by, note) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (app_id, version) DO NOTHING`, a.AppID, a.Version, a.ApprovedBy, a.Note)
+		INSERT INTO thirdparty_approvals (app_id, version, approved_by, note, deliver_since) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (app_id, version) DO NOTHING`, a.AppID, a.Version, a.ApprovedBy, a.Note, a.DeliverSince)
 	return tag.RowsAffected() == 1, err
 }
 

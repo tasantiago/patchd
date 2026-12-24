@@ -71,6 +71,7 @@ type fixView struct {
 	Severities                  []fixCount
 	Sample                      []batchRow
 	More, MaxNote               int
+	Deliver                     *deliverChoice
 }
 
 // approveFixAction: POST /painel/patch/correcao. Sem confirmar=1, a conferência; com
@@ -122,10 +123,10 @@ func (a *api) approveFixAction(w http.ResponseWriter, r *http.Request, s panel.S
 		a.fixConfirm(w, r, s, fix, chosen, digest, note, "A lista desta correção mudou desde a conferência (chegou uma avaliação nova). Confira de novo antes de aprovar.")
 		return
 	}
-	list := make([]store.PatchApproval, 0, len(chosen))
+	list, deliver := make([]store.PatchApproval, 0, len(chosen)), a.deliverNow(r)
 	exploited := 0
 	for _, p := range chosen {
-		list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note})
+		list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note, DeliverSince: deliver})
 		if p.Exploited {
 			exploited++
 		}
@@ -135,19 +136,20 @@ func (a *api) approveFixAction(w http.ResponseWriter, r *http.Request, s panel.S
 		a.internalError(w, r, "aprovar a correção", err)
 		return
 	}
+	a.delivery.Reset()
 	already := len(list) - len(created)
 	// Uma linha para a decisão: cada item aprovado fica no banco, com quem e a observação.
 	a.logger.Info("correção aprovada pelo painel", "fixed_in", fix, "aprovados", len(created), "ja_aprovados", already,
 		"exploradas", exploited, "conferencia", digest, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "patch.aprovar_correcao", fix, fmt.Sprintf("%d aprovada(s), %d já aprovada(s), %d explorada(s) · conferência %s", len(created), already, exploited, digest))
-	http.Redirect(w, r, withParams((patchQuery{Status: "aprovados", Q: fix}).href(), "lote", strconv.Itoa(len(created)),
+	a.audit(r, s, "patch.aprovar_correcao", fix, fmt.Sprintf("%d aprovada(s), %d já aprovada(s), %d explorada(s) · conferência %s%s", len(created), already, exploited, digest, deliverMark(deliver)))
+	http.Redirect(w, r, withParams(delivering((patchQuery{Status: "aprovados", Q: fix}).href(), deliver), "lote", strconv.Itoa(len(created)),
 		"ja", strconv.Itoa(already)), http.StatusSeeOther)
 }
 
 // fixConfirm: o resumo da correção e uma amostra das CVEs, as exploradas primeiro.
 func (a *api) fixConfirm(w http.ResponseWriter, r *http.Request, s panel.Session, fix string, chosen []patchItem, digest, note, errMsg string) {
 	v := fixView{pageBase: a.baseFor(r.Context(), s, "Aprovar a correção", "patch"), FixedIn: fix, Digest: digest, Note: note,
-		Back: (patchQuery{Status: "aguardando", Q: fix}).href(), Items: len(chosen), MaxNote: maxNoteLen}
+		Back: (patchQuery{Status: "aguardando", Q: fix}).href(), Items: len(chosen), MaxNote: maxNoteLen, Deliver: a.deliverChoice()}
 	v.Error = errMsg
 	sev := map[string]int{}
 	machines, systems := map[string]bool{}, map[string]bool{}

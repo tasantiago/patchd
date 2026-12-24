@@ -33,7 +33,7 @@ comandos:
   plan   o que fazer em cada máquina Windows, pelo inventário e pelos guardados (Aula 14.3)
   install  cria o job que atualiza um programa numa máquina, se o plano disser ATUALIZAR (Aula 14.4)
            e a versão estiver aprovada (Aula 14.5)
-  approve  aprova um programa numa versão guardada: -app ID -version V [-note TEXTO]
+  approve  aprova um programa numa versão guardada: -app ID -version V [-note TEXTO] [-entregar]
   revoke   revoga a aprovação: -app ID -version V
   upload   guarda o instalador próprio de um programa incluído pelo painel:
            -app ID -version V -file ARQUIVO [-arch x64] [-args "..."]

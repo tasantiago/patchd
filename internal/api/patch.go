@@ -9,8 +9,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -179,6 +181,7 @@ type patchRow struct {
 	Machines                                          int
 	ApprovedBy, ApprovedAt                            string
 	Sel                                               string // valor do item no lote; vazio se já aprovado (Aula 13.4)
+	Delivering                                        bool   // aprovado, e o servidor o leva sozinho (delivery.go)
 }
 
 type patchView struct {
@@ -207,6 +210,7 @@ type patchView struct {
 	ViewItem string // os links das duas visões, com o mesmo filtro
 	ViewFix  string
 	Per      int
+	Deliver  *deliveryStrip // a entrega automática (delivery.go); nil: desligada
 }
 
 // patchQuery: o que a URL pede, conferido.
@@ -365,6 +369,14 @@ func (a *api) patchPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Hosts = len(hosts)
+	if v.Deliver, err = a.deliveryStrip(r.Context(), items, v.Admin); err != nil {
+		a.internalError(w, r, "ler a entrega automática", err)
+		return
+	}
+	v.Flash = a.andGoes(v.Flash, r.URL.Query())
+	if n, _ := strconv.Atoi(r.URL.Query().Get("entregues")); n > 0 && v.Deliver != nil {
+		v.Flash = fmt.Sprintf("%d %s: %s.", n, plural(n, "correção passa a ir sozinha", "correções passam a ir sozinhas"), v.Deliver.Text)
+	}
 	kpi := func(status string) string {
 		k := q
 		k.Status, k.Page = status, 1
@@ -408,7 +420,7 @@ func (a *api) patchPage(w http.ResponseWriter, r *http.Request) {
 			Catalogs: dash(strings.Join(p.Catalogs, ", ")), Exploited: p.Exploited, Machines: len(p.Machines),
 			Href: patchItemPath(p.ID, p.FixedIn)}
 		if p.Approval != nil {
-			row.ApprovedBy, row.ApprovedAt = p.Approval.ApprovedBy, a.stamp(p.Approval.ApprovedAt)
+			row.ApprovedBy, row.ApprovedAt, row.Delivering = p.Approval.ApprovedBy, a.stamp(p.Approval.ApprovedAt), v.Deliver != nil && p.Approval.DeliverSince != nil
 		} else {
 			row.Sel = batchSel(p.ID, p.FixedIn)
 		}
@@ -426,6 +438,8 @@ type patchItemView struct {
 	ApprovedAt            string
 	CanApprove, CanRevoke bool
 	MaxNote               int
+	Deliver               *deliverChoice // a pergunta ao aprovar
+	Delivery              *deliveryView  // o andamento, depois de aprovado
 }
 
 func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
@@ -435,6 +449,8 @@ func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case q.Has("aprovado"):
 		v.Flash = "Item aprovado: o registro guarda quem aprovou e quando."
+	case q.Has("entrega"):
+		v.Flash = deliveryFlash(q.Get("entrega"), a.deliveryText())
 	case q.Has("revogado"):
 		v.Flash = "Aprovação revogada: o item volta a aguardar aprovação."
 	case q.Get("erro") == "ja-aprovado":
@@ -484,7 +500,14 @@ func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
 		v.ApprovedAt = a.stamp(v.Item.Approval.ApprovedAt)
 	}
 	v.CanApprove = v.Admin && v.Pending && v.Item.Approval == nil
-	v.CanRevoke = v.Admin && v.Item.Approval != nil
+	v.CanRevoke, v.Deliver = v.Admin && v.Item.Approval != nil, a.deliverChoice()
+	if v.Delivery, err = a.deliveryOf(r.Context(), v.Item, v.Admin); err != nil {
+		a.internalError(w, r, "ler a entrega da correção", err)
+		return
+	}
+	if v.Delivery != nil && v.Delivery.On && q.Has("aprovado") {
+		v.Flash = "Item aprovado. " + v.Delivery.announce(len(v.Item.Machines))
+	}
 	a.render(w, r, http.StatusOK, "patch-item", v)
 }
 
@@ -510,7 +533,8 @@ func (a *api) approvePatchAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, back+"&erro=nota", http.StatusSeeOther)
 		return
 	}
-	problem, err := a.approvePatchItem(r.Context(), id, fixed, s.Username, note)
+	deliver := a.deliverNow(r)
+	problem, err := a.approvePatchItem(r.Context(), id, fixed, s.Username, note, deliver)
 	if err != nil {
 		a.internalError(w, r, "aprovar o item", err)
 		return
@@ -520,13 +544,13 @@ func (a *api) approvePatchAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	a.logger.Info("patch aprovado", "item", id, "fixed_in", fixed, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "patch.aprovar", id, "correção "+fixed)
+	a.audit(r, s, "patch.aprovar", id, "correção "+fixed+deliverMark(deliver))
 	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
 }
 
 // approvePatchItem: a aprovação do painel e do robô do Telegram. problem: "nao-pendente" (o
-// item não está pendente em nenhuma máquina) ou "ja-aprovado".
-func (a *api) approvePatchItem(ctx context.Context, id, fixed, by, note string) (problem string, err error) {
+// item não está pendente em nenhuma máquina) ou "ja-aprovado". deliver: desde quando ela é entregue sozinha (nil: só quando alguém pede).
+func (a *api) approvePatchItem(ctx context.Context, id, fixed, by, note string, deliver *time.Time) (problem string, err error) {
 	items, err := a.fleetItems(ctx)
 	if err != nil {
 		return "", err
@@ -534,8 +558,9 @@ func (a *api) approvePatchItem(ctx context.Context, id, fixed, by, note string) 
 	if !slices.ContainsFunc(items, func(p patchItem) bool { return p.ID == id && p.FixedIn == fixed }) {
 		return "nao-pendente", nil
 	}
-	created, err := a.store.ApprovePatch(ctx, store.PatchApproval{Item: id, FixedIn: fixed, ApprovedBy: by, Note: note})
+	created, err := a.store.ApprovePatch(ctx, store.PatchApproval{Item: id, FixedIn: fixed, ApprovedBy: by, Note: note, DeliverSince: deliver})
 	if err != nil || created {
+		a.delivery.Reset()
 		return "", err
 	}
 	return "ja-aprovado", nil
@@ -556,6 +581,7 @@ func (a *api) revokePatchAction(w http.ResponseWriter, r *http.Request, s panel.
 	if removed {
 		a.logger.Info("aprovação de patch revogada", "item", id, "fixed_in", fixed, "username", s.Username, "request_id", RequestID(r.Context()))
 		a.audit(r, s, "patch.revogar", id, "correção "+fixed)
+		a.dropDeliveries(r.Context(), delivery.SystemTypes, "")
 	}
 	http.Redirect(w, r, patchItemPath(id, fixed)+"&revogado=1", http.StatusSeeOther)
 }
