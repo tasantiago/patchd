@@ -71,7 +71,13 @@ func (s linuxScanner) Reboot(ctx context.Context) (protocol.RebootStatus, error)
 // dnfSignal pergunta ao dnf se alguma biblioteca ou serviço central (a glibc, o systemd, o dbus) foi trocado depois que o computador ligou.
 func (s linuxScanner) dnfSignal(ctx context.Context, st *protocol.RebootStatus) protocol.RebootSignal {
 	sig := protocol.RebootSignal{Source: dnfSignalSource}
-	out, err := s.run.Run(ctx, dnfPath, "-C", "needs-restarting", "-r") // sai com erro quando precisa, e também quando não sabe dizer
+	args := []string{"-C", "needs-restarting", "-r"}
+	if five, err := dnfFive(ctx, s.run); err == nil && five {
+		// O 5 abre todos os repositórios, com a lista de arquivos de cada um, que quase nenhum computador tem guardada: com o -C, falharia. O que pede
+		// reinício é uma lista dele, e o que está instalado basta para responder.
+		args = append([]string{"--disablerepo=*"}, args...)
+	}
+	out, err := s.run.Run(ctx, dnfPath, args...) // sai com erro quando precisa, e também quando não sabe dizer
 	pending, packages, ok := parseNeedsRestarting(string(out))
 	switch {
 	case ok:
