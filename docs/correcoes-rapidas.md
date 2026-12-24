@@ -14,8 +14,11 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
 | Reaplicar as políticas de grupo | `gpupdate /target:computer /force` | Windows |
 | Reparar o Windows Update | Para o serviço, guarda a pasta `SoftwareDistribution` como `SoftwareDistribution.patchd` (no lugar da vez anterior) e inicia com uma nova. O histórico do Windows Update fica vazio; nenhuma atualização sai. Com a pasta presa por outro programa, insiste por 15 segundos e, se preciso, troca só o banco e o que já foi baixado; se nem isso der, nada muda | Windows |
 | Reparar o gerenciador de pacotes | Termina a instalação que ficou pela metade, instala as dependências que faltam, tira os kernels antigos **se o `/boot` estiver cheio** e confere os repositórios ([linux.md](linux.md)). Nenhum programa sai: se o acerto exigir tirar algum, ela diz qual e para. Se alguém está instalando agora, espera até 4 minutos e não toma a vez | Linux |
-| Destravar o som | Reinicia o serviço de som (`coreaudiod`). Numa chamada, pode ser preciso escolher o fone de novo | macOS |
-| Destravar o Bluetooth | Reinicia o `bluetoothd`. Mouse, teclado e fone param por alguns segundos e voltam | macOS |
+| Destravar o som | Reinicia o serviço de som: `coreaudiod` no Mac; PipeWire ou PulseAudio, na sessão de quem está usando, no Linux. Numa chamada, pode ser preciso escolher o fone de novo | Linux, macOS |
+| Destravar o Bluetooth | Reinicia o serviço (`bluetoothd`). No Linux, religa antes o rádio, se alguém o desligou; desligado pela tecla ou pelo modo avião, ela diz. Mouse, teclado e fone param por alguns segundos e voltam | Linux, macOS |
+| Destravar a barra e a área de trabalho | Reinicia a barra e os ícones na sessão de quem está usando: KDE, XFCE, MATE, Cinnamon, e o GNOME no X11. **Os programas continuam abertos.** No GNOME com Wayland (o padrão de hoje no Ubuntu e na Fedora), a barra e as janelas são o mesmo processo: ela explica, e não faz | Linux |
+| Renovar o login do domínio | O computador pergunta de novo ao domínio quem é quem (SSSD ou Winbind): a senha trocada, o grupo novo, a conta que não entra. O que ele guardava vence, e não se apaga: longe da rede, quem já entrou continua entrando | Linux |
+| Destravar a conta por senha errada | Zera a contagem de senhas erradas **deste computador** (`faillock`). A conta do domínio trava no controlador, e não aqui | Linux |
 | Destravar o Finder, o Dock e a barra de menus | Reinicia os três na sessão de quem está usando e confere que voltaram. **Uma cópia de arquivos em andamento é interrompida**; os outros programas continuam | macOS |
 | Reparar a Atualização de Software | Reinicia o `softwareupdated` e procura de novo; diz quantas atualizações a Apple respondeu | macOS |
 | Ligar as proteções automáticas da Apple | Liga a busca automática, as Proteções Rápidas e os arquivos de segurança do sistema. Baixar e instalar versão nova ficam como estão: isso é da aprovação em Patch | macOS |
@@ -70,7 +73,10 @@ e Windows Update, e as de segurança (menos a remoção do SMBv1) (`PATCHD_TEST_
 Os Macs do CI, o com Intel e o com Apple Silicon, rodam todas as do macOS, como root e com a sessão aberta. Neles a proteção de
 integridade está desligada: o caminho de quem a tem ligada (encerrar o processo) só tem o teste de mentira.
 
-A do gerenciador de pacotes foi testada de verdade num Ubuntu 24.04 com `systemd`: um pacote sem a dependência, um cujo instalador
-falhou, e o `/boot` cheio no meio da instalação de um kernel.
+As do Linux foram testadas de verdade em contêineres com `systemd`, de dentro das proteções do serviço: a do gerenciador de pacotes (um
+pacote sem a dependência, um cujo instalador falhou, e o `/boot` cheio no meio da instalação de um kernel), o som (PipeWire), a barra (XFCE,
+Cinnamon e GNOME no X11, com uma janela da pessoa aberta, que ficou), o login do domínio (SSSD, sem controlador por perto) e a conta travada
+(Rocky 9, com três senhas erradas).
 
-Não foram testadas de verdade: no Windows, bloquear a tela, relógio e política de grupo (pedem domínio); no Linux, as outras como root.
+Não foram testadas de verdade: no Windows, bloquear a tela, relógio e política de grupo (pedem domínio); no Linux, o Bluetooth, o Winbind e
+o relógio. No KDE e no MATE foi conferido que a barra volta quando morre, e não a correção inteira.

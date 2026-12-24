@@ -499,7 +499,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN1 | Atualizações no RHEL, Rocky, Alma e Oracle (`dnf` 4) e no Fedora de hoje (`dnf` 5.2): a busca e a instalação falhavam. Conferido em seis delas, buscando, instalando e buscando de novo (docs/linux.md) | **feito** |
 | LIN2 | O que o serviço do agente não alcançava no Linux por causa das próprias proteções: o terminal e os scripts não mexiam na pasta das pessoas, a limpeza olhava um `/tmp` vazio, as iscas e a Central no menu nunca eram postas. Tudo isso roda agora fora delas (docs/linux.md) | **feito** |
 | LIN3 | Reparar o gerenciador de pacotes: instalação pela metade, dependência quebrada, lista de pacotes estragada, `/boot` cheio de kernel velho; e o diagnóstico que aponta para ela. Um repositório de fora quebrado não segura mais as atualizações do sistema (docs/linux.md) | **feito** |
-| LIN4 | Correções rápidas do Linux: som, rede, Bluetooth, área de trabalho, login do domínio, conta travada por senha errada | a fazer |
+| LIN4 | Correções rápidas do Linux: som, Bluetooth, barra e área de trabalho travadas, login do domínio, conta travada por senha errada. A da rede ficou de fora: sem rede, o pedido nem chega ao computador (docs/correcoes-rapidas.md) | **feito** |
 | LIN5 | Programas do Snap e do Flatpak: no inventário, na remoção e na atualização | a fazer |
 | LIN6 | Instalar programa no Linux pelo painel, pela campanha, pela Central e pelo robô, dos repositórios que a máquina já tem | a fazer |
 | LIN7 | Linux, no painel: todos num lugar só, com a versão, o fim do suporte da distribuição, o reinício que falta e o que impede de cuidar de longe | a fazer |

@@ -40,8 +40,10 @@ const (
 	FixPrint   = jobs.QuickFixPrint
 	FixClock   = jobs.QuickFixClock
 	FixService = jobs.QuickFixServices
-	// FixPackages: só no Linux.
+	// Só no Linux.
 	FixPackages = jobs.QuickFixPackages
+	FixDomain   = jobs.QuickFixDomainLogin
+	FixUnlock   = jobs.QuickFixUnlockAccount
 )
 
 // Context é o que o servidor já sabia da máquina e entra na leitura.
@@ -500,6 +502,11 @@ func judgeServices(d protocol.Diagnosis, c Context, add adder) {
 		if name == "" {
 			name = s.Name
 		}
+		if c.OS == "linux" && (strings.HasPrefix(s.Name, "sssd.") || strings.HasPrefix(s.Name, "winbind.")) {
+			add(LevelError, "Domínio", "O login do domínio está parado", "o serviço "+s.Name+" falhou: só entra neste computador quem tem conta local",
+				"Use a correção. Se parar de novo, o motivo está no terminal: journalctl -u "+s.Name+" -n 30.", FixDomain)
+			continue
+		}
 		if c.OS != "windows" {
 			failed = append(failed, name)
 			continue
@@ -715,8 +722,12 @@ func judgeAccounts(d protocol.Diagnosis, c Context, add adder) {
 		case x.Expired:
 			add(LevelError, area, "A validade da conta "+x.Account+" acabou", "", "Confirme o vínculo da pessoa antes de estender a validade "+where+".")
 		case x.Locked:
+			fix := ""
+			if x.Local && c.OS == "linux" { // a do domínio trava no controlador
+				fix = FixUnlock
+			}
 			add(LevelError, area, "A conta "+x.Account+" está bloqueada", "senhas erradas demais; o que já está aberto continua, mas pastas da rede, impressoras e o próximo login são recusados",
-				"Confirme quem é a pessoa e desbloqueie "+where+". Se bloquear de novo, a senha antiga ficou gravada em algum lugar: outro computador, o celular, uma unidade de rede ou uma impressora. A aba Segurança mostra se as senhas erradas saem daqui.")
+				"Confirme quem é a pessoa e desbloqueie "+where+". Se bloquear de novo, a senha antiga ficou gravada em algum lugar: outro computador, o celular, uma unidade de rede ou uma impressora. A aba Segurança mostra se as senhas erradas saem daqui.", fix)
 		case x.PasswordExpired || x.PasswordExpiresAt != nil && left <= 0:
 			add(LevelError, area, "A senha de "+x.Account+" venceu", "pastas da rede, impressoras e o próximo login são recusados",
 				"Peça para trocar agora: "+change+"."+away)

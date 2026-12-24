@@ -160,6 +160,9 @@ func (f *Fixer) unlockAccounts(ctx context.Context) (string, error) {
 	if tool == "" {
 		return "", errors.New("este computador não conta senhas erradas (sem o pam_faillock)")
 	}
+	if f.first("/run/faillock", "/var/run/faillock") == "" { // a contagem só existe onde o PAM foi configurado para contar
+		return "", errors.New("este computador não conta senhas erradas (o pam_faillock não está em uso)")
+	}
 	out, err := f.Run.Run(ctx, tool)
 	if err != nil {
 		return "", err

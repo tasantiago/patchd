@@ -288,7 +288,7 @@ func (f *Fixer) restoreStatus(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		err = os.WriteFile(filepath.Join(dir, "status"), data, 0o600)
+		err = os.WriteFile(filepath.Join(dir, "status"), data, 0o600) // #nosec G703 -- uma pasta temporária nova, só do agente
 		if err == nil {
 			_, err = f.Run.Run(ctx, dpkgQuery, "--admindir="+dir, "-W", "-f", "")
 		}
@@ -299,7 +299,7 @@ func (f *Fixer) restoreStatus(ctx context.Context) (string, error) {
 		if err := os.Rename(status, status+".estragado-"+time.Now().Format("20060102-150405")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
-		return c, os.WriteFile(status, data, 0o644) // #nosec G306 -- a permissão que o dpkg dá a ele
+		return c, os.WriteFile(status, data, 0o644) // #nosec G306 G703 -- caminho fixo; a permissão é a que o dpkg dá a ele
 	}
 	return "", errors.New("a lista de pacotes instalados (/var/lib/dpkg/status) está estragada, e nenhuma cópia dela se lê: é caso de reinstalar o sistema, depois de guardar os arquivos da pessoa")
 }

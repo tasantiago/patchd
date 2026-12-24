@@ -104,6 +104,10 @@ func TestLinuxContaTravada(t *testing.T) {
 	if _, err := sem.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixUnlockAccount}); err == nil || !strings.Contains(err.Error(), "não conta senhas erradas") {
 		t.Errorf("sem o faillock: %v", err)
 	}
+	semUso := &Fixer{Run: c, Exists: func(p string) bool { return p == "/usr/sbin/faillock" }, sys: linuxSystem{}}
+	if _, err := semUso.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixUnlockAccount}); err == nil || !strings.Contains(err.Error(), "não está em uso") {
+		t.Errorf("sem uso: %v", err)
+	}
 	// Um nome que viraria opção do comando não passa.
 	if l := failedLogins("--reset:\n x V\nana -x:\n x V\n"); len(l) != 0 {
 		t.Errorf("nome aceito: %+v", l)
