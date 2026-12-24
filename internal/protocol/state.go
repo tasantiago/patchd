@@ -81,6 +81,9 @@ type MachineState struct {
 	// Mac (mac.go, docs/macos.md): o que só existe num Mac: quem pode autorizar a atualização, as
 	// preferências e o andamento da que a TI encomendou. Ausente: outro sistema, ou agente anterior.
 	Mac *MacState `json:"mac,omitempty"`
+	// Linux (linux.go, docs/linux.md): o que só existe num Linux: até quando a distribuição tem suporte, a área de trabalho, o domínio e
+	// o que está quebrado no gerenciador de pacotes. Ausente: outro sistema, ou agente anterior.
+	Linux *LinuxState `json:"linux,omitempty"`
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).
@@ -404,6 +407,7 @@ func (s *MachineState) NormalizeTexts() {
 		s.Errors[i] = oneLine(s.Errors[i])
 	}
 	s.Mac.normalize()
+	s.Linux.normalize()
 }
 
 func oneLine(v string) string {

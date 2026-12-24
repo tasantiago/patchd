@@ -172,6 +172,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md: nil no Linux
 	mac := newMacUpdate(opts.DataDir, boxPriv, logger)                   // docs/macos.md: nil fora do macOS
 	vault := newFileVault(opts.DataDir, cred.MachineID, boxPriv, logger) // docs/filevault.md: idem
+	linuxState := newLinuxState()                                        // docs/linux.md: nil fora do Linux
 	ag := &agent.Agent{
 		Client: client,
 		// O inventário passa pela mesma função do "-inventory": o check-in envia exatamente
@@ -217,6 +218,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			if s.Mac = mac.State(ctx); s.Mac != nil { // docs/macos.md: nil fora do macOS
 				s.Mac.FileVault = vault.Report()
 			}
+			s.Linux = linuxState(ctx) // docs/linux.md: nil fora do Linux
 			return s
 		},
 		DataDir:   opts.DataDir,

@@ -317,7 +317,7 @@
     {"id": "mozilla-firefox", "os": "linux", "name": "Mozilla Firefox", "category": "os-vendor",
      "install": {"linux": {"apt": ["firefox|firefox-esr", "firefox-locale-pt|firefox-esr-l10n-pt-br"], "dnf": ["firefox"], "snap": "firefox", "flatpak": "org.mozilla.firefox"}}},
     {"id": "chromium", "os": "linux", "name": "Chromium", "category": "os-vendor",
-     "install": {"linux": {"apt": ["chromium-browser|chromium"], "dnf": ["chromium"], "snap": "chromium", "flatpak": "org.chromium.Chromium"}}},
+     "install": {"linux": {"apt": ["chromium|chromium-browser"], "dnf": ["chromium"], "snap": "chromium", "flatpak": "org.chromium.Chromium"}}},
     {"id": "thunderbird", "os": "linux", "name": "Thunderbird", "category": "os-vendor",
      "install": {"linux": {"apt": ["thunderbird", "thunderbird-locale-pt-br|thunderbird-l10n-pt-br"], "dnf": ["thunderbird"], "snap": "thunderbird", "flatpak": "org.mozilla.thunderbird"}}},
     {"id": "libreoffice", "os": "linux", "name": "LibreOffice", "category": "os-vendor",

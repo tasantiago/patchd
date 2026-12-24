@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/compliance"
+	"github.com/tasantiago/patchd/internal/linuxlife"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/srvhealth"
@@ -507,6 +508,9 @@ func (s *complianceService) statusOf(m protocol.MachineSummary, now time.Time, r
 		f.Unevaluated = "erro na avaliação (veja o log do servidor)"
 	default:
 		fillFacts(&f, &cs, *r.ev)
+		if life := linuxLife(*r.ev, now); life.Kind == linuxlife.Ended {
+			f.SupportEnded, f.SupportNote = true, "a distribuição "+life.Text
+		}
 		evp = r.ev
 	}
 	state, reasons := compliance.Classify(f, now)
@@ -516,6 +520,14 @@ func (s *complianceService) statusOf(m protocol.MachineSummary, now time.Time, r
 		cs.Reasons = []string{}
 	}
 	return cs, evp
+}
+
+// linuxLife: até quando o Linux avaliado recebe correções; de outro sistema, nada.
+func linuxLife(ev machineEval, now time.Time) linuxlife.Status {
+	if ev.OS.Family != "linux" {
+		return linuxlife.Status{}
+	}
+	return linuxlife.Of(ev.OS.Name, ev.OS.Version, ev.LinuxState, now)
 }
 
 // pendingItems lista as pendências da avaliação, exploradas primeiro (a ordem da

@@ -21,6 +21,38 @@ As outras da mesma família (Zorin, Pop!_OS, CentOS Stream) seguem o mesmo camin
 agente pergunta a versão antes. Os agentes de antes de
 24/12/2026 só falam com o 5: neles, a busca falha sempre no RHEL, no Rocky, no Alma e no Oracle.
 
+## Todos num lugar só
+
+**Computadores › Linux** mostra cada computador com o que ele precisa, quem mais precisa de alguém primeiro. O item só aparece no menu
+quando há algum Linux no parque.
+
+| Situação | O que quer dizer | O que fazer |
+|---|---|---|
+| Precisa da TI | o gerenciador de pacotes está quebrado, ou a busca falhou: nada instala nem atualiza | o nome abre a página certa: a correção rápida, ou o motivo da busca |
+| Fim do suporte | a distribuição não manda mais correções para aquela versão | planejar a troca de versão |
+| Falta reiniciar | a correção já está instalada e só vale depois | reiniciar com aviso, ou por campanha |
+| Falta atualizar | correção já aprovada em Patch | campanha |
+| Espera aprovação | correção nova, não aprovada | aprovar em Patch |
+| Sem informação | sem contato há mais de 14 dias, ou ainda sem a busca | ver se o computador está em uso |
+| Em dia | nada a instalar | |
+
+Dá para filtrar, buscar (também por área de trabalho e domínio) e baixar em CSV.
+
+**Até quando cada versão recebe correções.** Vale o que o próprio sistema diz: a Fedora, o Rocky e o Alma trazem a data no
+`/etc/os-release`; o Ubuntu e o Debian, na tabela do `distro-info`, que se atualiza com eles. Para as outras, e para os agentes
+anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com 180 dias de antecedência.
+
+- **Ubuntu:** o prazo é o comum. Com o **Ubuntu Pro** ligado no computador, vale o estendido.
+- **Debian:** vale o LTS, que chega pelos mesmos repositórios.
+- Um Linux sem suporte fica **Faltando** na situação do parque, mesmo sem nada pendente: é certo que as próximas correções não chegam. Antes
+  ele podia aparecer *em dia*.
+
+**Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
+pergunta do terminal e o aviso de reinício. O botão ao lado instala o `zenity` em todos, por campanha.
+
+**Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
+X11 ou Wayland, e o domínio.
+
 ## O serviço, e o que roda fora das proteções dele
 
 O agente é um serviço do `systemd` que roda como root, com proteções na unidade: só lê `/usr`, `/etc`, `/boot` e a pasta das pessoas, e tem
@@ -137,7 +169,7 @@ digital, drivers da HP. Os nomes foram conferidos nos repositórios do Ubuntu 22
 Rocky 9 e do Alma 10 (nestes dois, com o EPEL). O Google Chrome e o VS Code só existem no repositório do fabricante, ou no Snap e no Flatpak:
 sem nenhum deles no computador, o resultado diz onde procurou.
 
-**Incluir o que falta:** *a lista de programas*, no alto do cartão, abre a página **Programas do Linux**. O administrador diz o nome do
+**Incluir o que falta:** *a lista de programas*, no alto do cartão ou em **Computadores › Linux**, abre a página **Programas do Linux**. O administrador diz o nome do
 programa e com que nome ele se instala em cada família. Serve também para o pacote da própria instituição, se os computadores já usam o
 repositório dela. A página mostra em quantos computadores cada programa está e para quem a Central o oferece. Não se tira da lista um
 programa que a Central oferece ou a Padronização exige.

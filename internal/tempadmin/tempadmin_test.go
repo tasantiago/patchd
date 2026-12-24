@@ -15,6 +15,7 @@ import (
 // grupoFalso é o grupo de administradores, em memória.
 type grupoFalso struct {
 	membros map[string]bool
+	prazo   time.Time
 	falha   error
 }
 
@@ -28,11 +29,11 @@ func (g *grupoFalso) Person(conta string) (string, string, error) {
 	return "S-" + strings.ToLower(conta), "", nil
 }
 func (g *grupoFalso) Has(id string) (bool, error) { return g.membros[id], nil }
-func (g *grupoFalso) Add(id string) error {
+func (g *grupoFalso) Add(id string, ate time.Time) error {
 	if g.falha != nil {
 		return g.falha
 	}
-	g.membros[id] = true
+	g.membros[id], g.prazo = true, ate
 	return nil
 }
 func (g *grupoFalso) Remove(id string) error {

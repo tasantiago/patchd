@@ -1,6 +1,6 @@
-//go:build !windows && !darwin
+//go:build !windows && !darwin && !linux
 
 package tempadmin
 
-// New: nil, porque no Linux o administrador é outra coisa (o sudo).
+// New: nil, num sistema que o patchd não conhece.
 func New(string, func(string, ...any)) *Keeper { return nil }

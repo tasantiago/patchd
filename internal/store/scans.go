@@ -72,3 +72,28 @@ func (m *Memory) MacCount(context.Context) (int, error) {
 	}
 	return n, nil
 }
+
+// LinuxCount: quantos computadores com Linux há no parque: os que não são Mac nem Windows.
+func (p *Postgres) LinuxCount(ctx context.Context) (n int, err error) {
+	err = p.pool.QueryRow(ctx, `
+		SELECT count(*) FROM machines m
+		JOIN inventory_reports i ON i.id = m.current_inventory_id
+		WHERE m.retired_at IS NULL AND i.os_name <> '' AND lower(i.os_name) NOT LIKE 'mac%' AND lower(i.os_name) NOT LIKE '%windows%'`).Scan(&n)
+	return n, err
+}
+
+// LinuxCount na memória.
+func (m *Memory) LinuxCount(context.Context) (int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := 0
+	for _, mm := range m.machines {
+		if !mm.retiredAt.IsZero() || mm.inventory == nil {
+			continue
+		}
+		if name := strings.ToLower(mm.inventory.OS.Name); name != "" && !strings.HasPrefix(name, "mac") && !strings.Contains(name, "windows") {
+			n++
+		}
+	}
+	return n, nil
+}

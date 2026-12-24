@@ -45,6 +45,7 @@ type navCounts struct {
 	Help       int        // pedidos de ajuda que ninguém assumiu (helpdesk.go)
 	Down       systemsOut // sistemas da instituição fora do ar agora (systems.go)
 	Macs       int        // quantos Macs há: sem nenhum, a página deles não aparece no menu (macs.go)
+	Linux      int        // idem, os computadores com Linux (linuxfleet.go)
 }
 
 // chromeCache guarda os contadores, a versão publicada do agente e o logotipo.
@@ -152,6 +153,11 @@ func (a *api) countNav(ctx context.Context, n *navCounts) error {
 	}
 	if k, err := a.store.MacCount(ctx); err == nil {
 		n.Macs = k
+	} else {
+		errs = append(errs, err)
+	}
+	if k, err := a.store.LinuxCount(ctx); err == nil {
+		n.Linux = k
 	} else {
 		errs = append(errs, err)
 	}
@@ -362,7 +368,7 @@ var navHome = map[string]struct {
 	"aposentadas":     {crumb{"Aposentadas", "/painel/aposentadas"}, []string{"Máquinas aposentadas"}},
 	"visita":          {crumb{"Visita ao prédio", "/painel/visita"}, nil},
 	"macs":            {crumb{"Macs", "/painel/macs"}, nil},
-	"linux":           {crumb{"Programas do Linux", "/painel/linux/programas"}, nil},
+	"linux":           {crumb{"Linux", "/painel/linux"}, nil},
 	"pessoas":         {crumb{"Pessoas", "/painel/pessoas"}, []string{"Quem está ligando?"}},
 	"atendimento":     {crumb{"Pedidos de ajuda", "/painel/atendimento"}, nil},
 	"comunicacao":     {crumb{"Avisos e guias", "/painel/avisos"}, []string{"Avisos para quem usa os computadores"}},

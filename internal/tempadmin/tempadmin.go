@@ -27,12 +27,13 @@ const (
 	clockBack = 5 * time.Minute
 )
 
-// group é o grupo de administradores do sistema. id é o SID da conta; no Mac, o nome dela.
+// group é quem o sistema trata como administrador. id é o SID da conta; no Mac, o nome dela; no Linux, o número e o nome.
 type group interface {
 	// Person acha a conta. refusal: por que ela não pode entrar.
 	Person(account string) (id, refusal string, err error)
 	Has(id string) (bool, error)
-	Add(id string) error
+	// Add põe a pessoa, ou troca o prazo de quem já está. Onde o próprio sistema sabe guardar o prazo (o sudo), ele vai junto.
+	Add(id string, until time.Time) error
 	Remove(id string) error
 }
 
@@ -116,6 +117,10 @@ func (k *Keeper) Do(_ context.Context, jobID int64, p jobs.TempAdminParams) (str
 			k.grants[i] = old
 			return "", err
 		}
+		if err := k.g.Add(old.ID, until); err != nil {
+			k.grants[i] = old
+			return "", errors.Join(fmt.Errorf("trocar o prazo de %s: %w", p.Account, err), k.save())
+		}
 		k.changed()
 		return fmt.Sprintf("%s continua administrador por %d minutos", p.Account, p.Minutes), nil
 	}
@@ -142,7 +147,7 @@ func (k *Keeper) Do(_ context.Context, jobID int64, p jobs.TempAdminParams) (str
 		k.grants = k.grants[:len(k.grants)-1]
 		return "", fmt.Errorf("gravar o prazo: %w", err)
 	}
-	if err := k.g.Add(id); err != nil {
+	if err := k.g.Add(id, until); err != nil {
 		k.grants = k.grants[:len(k.grants)-1]
 		return "", errors.Join(fmt.Errorf("pôr %s no grupo: %w", p.Account, err), k.save())
 	}

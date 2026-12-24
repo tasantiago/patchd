@@ -254,6 +254,7 @@ func (a *api) linuxExcludeAction(w http.ResponseWriter, r *http.Request, s panel
 
 func init() {
 	template.Must(pages.New("linux-programas").Parse(`{{template "topo" .}}
+<p><a href="/painel/linux">← Linux</a></p>
 <h1>{{.Title}}</h1>
 <p class="muted">Os programas que quem atende instala num Linux com um clique, na aba Software do computador. Eles vêm dos repositórios que cada computador já tem, e se atualizam com o sistema: não há versão a aprovar.</p>
 {{if .Flash}}<p class="aviso {{if .FlashBad}}erro{{else}}ok{{end}}" role="status">{{.Flash}}</p>{{end}}
