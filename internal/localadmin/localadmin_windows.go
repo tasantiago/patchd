@@ -19,8 +19,8 @@ const (
 	Capability = protocol.CapabilityLocalAdmin
 )
 
-// SetMac: só no Mac.
-var SetMac func(ctx context.Context, account, pw string, old []string) (string, error)
+// SetSupport: só no Mac e no Linux.
+var SetSupport func(ctx context.Context, account, pw string, old []string) (string, error)
 
 var (
 	netapi32           = windows.NewLazySystemDLL("netapi32.dll")

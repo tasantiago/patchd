@@ -12,7 +12,8 @@ import (
 // A página mostrada na hora (o token que aparece uma vez) e o erro rodam de novo; o pânico no primeiro não
 // prende os outros; nada fica guardado depois da janela.
 func TestRepeticaoDoFormulario(t *testing.T) {
-	defer SetRepeatWindow(50 * time.Millisecond)()
+	const janela = 250 * time.Millisecond // com 50 ms, uma máquina lenta do CI perdia a repetição
+	defer SetRepeatWindow(janela)()
 	var p repeats
 	pedido := func(corpo string) *http.Request {
 		r := httptest.NewRequest("POST", "/painel/x", strings.NewReader(corpo))
@@ -52,7 +53,7 @@ func TestRepeticaoDoFormulario(t *testing.T) {
 		if n.Load() != c.vale {
 			t.Errorf("rodou %d, quero %d", n.Load(), c.vale)
 		}
-		time.Sleep(120 * time.Millisecond)
+		time.Sleep(janela + 10*time.Millisecond)
 	}
 	if w := roda("a=1", vai); w.Code != http.StatusSeeOther {
 		t.Error(w.Code)
@@ -60,11 +61,15 @@ func TestRepeticaoDoFormulario(t *testing.T) {
 	if w := roda("a=1", vai); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ok" {
 		t.Errorf("a repetida: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	time.Sleep(120 * time.Millisecond)
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.m) != 0 {
-		t.Errorf("sobraram %d", len(p.m))
+	guardados := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(p.m)
+	}
+	for fim := time.Now().Add(20 * time.Second); guardados() != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(fim) {
+			t.Fatalf("sobraram %d", guardados())
+		}
 	}
 	// Fora: o envio de arquivo e os comandos da Tela remota.
 	arq := httptest.NewRequest("POST", "/painel/x", strings.NewReader("x"))

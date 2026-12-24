@@ -239,7 +239,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"admin_local.revelar", "Senha do administrador local revelada"},
 	{"admin_local.senha_de_hoje", "Conta de suporte dos Macs: senha de hoje guardada"},
 	{"admin_local.senha_de_hoje.apagar", "Conta de suporte dos Macs: senha de hoje apagada"},
-	{"admin_local.assumir_lote", "Conta de suporte dos Macs: assumida em lote"},
+	{"admin_local.assumir_lote", "Conta de suporte: assumida em lote"},
 	{"filevault.ligar", "FileVault: ligado com a conta de suporte"},
 	{"filevault.pedir", "FileVault: pedido à pessoa"},
 	{"filevault.cancelar", "FileVault: pedido desfeito"},

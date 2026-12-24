@@ -583,6 +583,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                          // docs/linux.md
 	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                       // idem
 	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                    // docs/linux.md
+	mux.Handle("POST /painel/linux/conta-de-suporte", a.sameOrigin(a.adminAction(a.linuxSupportAction)))               // docs/admin-local.md
 	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))              // idem
 	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                // idem
 	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md

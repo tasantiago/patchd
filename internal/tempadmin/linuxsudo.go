@@ -65,8 +65,8 @@ func (g linuxAdmins) Person(account string) (id, refusal string, err error) {
 // sudoAll: a linha do "sudo -l" de quem pode tudo: "(ALL : ALL) ALL", "(ALL) NOPASSWD: ALL", com o prazo ou sem ele.
 var sudoAll = regexp.MustCompile(`^\s*\((ALL|root)\s*(:\s*\S+\s*)?\)(\s\S+)*\sALL\s*$`)
 
-// sudoer diz se a pessoa já manda em tudo pelo sudo.
-func sudoer(ctx context.Context, run platform.Runner, name string) (bool, error) {
+// Sudoer diz se a conta manda em tudo pelo sudo. Presa às proteções do serviço, a pergunta falha: run é um platform.OutsideRunner.
+func Sudoer(ctx context.Context, run platform.Runner, name string) (bool, error) {
 	out, err := run.Run(ctx, sudoPath, "-n", "-l", "-U", name)
 	if slices.ContainsFunc(strings.Split(string(out), "\n"), sudoAll.MatchString) {
 		return true, nil
@@ -84,7 +84,7 @@ func splitID(id string) (uid, name string) {
 
 func (g linuxAdmins) Has(id string) (bool, error) {
 	_, name := splitID(id)
-	return sudoer(context.Background(), g.run, name)
+	return Sudoer(context.Background(), g.run, name)
 }
 
 func (g linuxAdmins) Add(id string, until time.Time) error {
@@ -186,7 +186,7 @@ func (s Sudo) Allow(ctx context.Context, uid int, name string, until time.Time) 
 	if err := os.Rename(draft, final); err != nil {
 		return err
 	}
-	ok, err := sudoer(ctx, s.Run, name)
+	ok, err := Sudoer(ctx, s.Run, name)
 	if err == nil && !ok {
 		err = errors.New("o sudo deste computador não usou a regra: confira se o /etc/sudoers tem a linha @includedir /etc/sudoers.d")
 	}
