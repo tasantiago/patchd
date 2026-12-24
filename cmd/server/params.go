@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/notify"
@@ -204,6 +205,12 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v
 			}},
+		{Key: api.DeliveryKey, Group: "Atualizações", Label: "Entregar o que foi aprovado: estações", Kind: settings.Select, Options: deliveryChoices,
+			Default: delivery.ModeContact, Help: "O que é aprovado em Patch (o sistema e os programas) vai sozinho para cada computador que precisa, sem ninguém pedir em cada um. No próximo contato: assim que o computador falar com o servidor (veja Intervalo de check-in). Na janela: na próxima manutenção do prédio dele. Nada reinicia por causa disso. Na aprovação dá para escolher \"só aprovar\", para levar por campanha com piloto. As aprovações de antes desta versão só vão se alguém ligar a entrega delas em Patch. docs/entrega-automatica.md.",
+			Effect: "no próximo contato de cada computador", Check: deliveryMode, Show: showChoice(deliveryChoices)},
+		{Key: api.DeliveryServersKey, Group: "Atualizações", Label: "Entregar o que foi aprovado: servidores", Kind: settings.Select, Options: deliveryChoices,
+			Default: delivery.ModeWindow, Help: "O mesmo, para os servidores: o Windows Server e o Linux sem área de trabalho. Atualizar um servidor reinicia serviços na hora, então o padrão é a janela de manutenção do prédio; sem janela ativa, a atualização deles espera alguém pedir.",
+			Effect: "no próximo contato de cada servidor", Check: deliveryMode, Show: showChoice(deliveryChoices)},
 		{Key: api.MicrosoftFallbackKey, Group: "Agentes", Label: "Fonte reserva do Windows", Kind: settings.Select, Options: microsoftChoices,
 			Default: "0", Help: "Ligada: quando a fonte da política (WSUS) falha, o agente busca também direto no Microsoft Update, e a campanha com a opção marcada instala de lá o que a política não oferece. Só sai o que foi aprovado no patchd; muda só de onde o arquivo vem. Máquinas com a GPO que bloqueia a internet do Windows Update ficam de fora.",
 			Effect: "a partir do próximo check-in de cada máquina (a busca seguinte já usa a reserva)", Check: func(v string) (string, error) {
@@ -732,6 +739,17 @@ var baitChoices = []settings.Option{{Value: api.BaitOff, Label: "desligadas"}, {
 
 var penDriveChoices = []settings.Option{{Value: "0", Label: "não anotar"}, {Value: "1", Label: "anotar"}}
 
+var deliveryChoices = []settings.Option{{Value: delivery.ModeContact, Label: "no próximo contato do computador"},
+	{Value: delivery.ModeWindow, Label: "na janela de manutenção do prédio"}, {Value: delivery.ModeManual, Label: "só quando alguém pede"}}
+
+func deliveryMode(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if !slices.ContainsFunc(deliveryChoices, func(o settings.Option) bool { return o.Value == v }) {
+		return "", errors.New("use contato, janela ou manual")
+	}
+	return v, nil
+}
+
 var quietChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado, com limite de 4 horas"}}
 
 var helpPhotoChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada, com a pessoa conferindo antes"}}
@@ -766,7 +784,7 @@ var postureChoices = func() []settings.Option {
 
 var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
-	{Value: alerts.KindCampaigns, Label: "campanhas pausadas"},
+	{Value: alerts.KindCampaigns, Label: "campanhas pausadas e entregas automáticas paradas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},
 	{Value: alerts.KindHelp, Label: "pedidos de ajuda pela Central (com o botão, no canal)"},

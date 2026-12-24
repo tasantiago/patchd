@@ -338,6 +338,8 @@ type machineView struct {
 	SourceAlerts                         []sourceAlert  // fontes de busca falhando (Aula 16.2)
 	WinUpdate                            *winUpdateCard // atualizações do Windows pelo patchd (Aula 16.3)
 	MacUpdate                            *macUpdateCard // atualizações do macOS pelo agente (docs/macos.md)
+	DeliveryText                         string         // o que a entrega automática diz deste computador (delivery.go)
+	DeliveryWarn                         bool
 	// Abas (Aula 12.3).
 	Tab           string
 	Tabs          []tabView
@@ -441,6 +443,10 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Items = pendingRows(d.Items, approvals)
+	if v.DeliveryText, v.DeliveryWarn, err = a.machineDelivery(r.Context(), d, approvals); err != nil {
+		a.internalError(w, r, "ler a entrega automática", err)
+		return
+	}
 	v.ThirdParty, v.ThirdPartyCurrent = thirdPartyRows(d.ThirdParty)
 	if len(v.Items) > maxItemsShown {
 		v.More = len(v.Items) - maxItemsShown
@@ -1505,6 +1511,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
 <div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas as versões (opcional), ex.: testado no prédio piloto" aria-label="observação"></div>
+{{template "entrega-pergunta" .Deliver}}
 <div class="lote"><button type="submit">Aprovar {{len .Rows}} {{if eq (len .Rows) 1}}versão{{else}}versões{{end}}</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">O servidor confere cada versão de novo no clique: o que outra pessoa aprovou antes fica com a aprovação dela.</span></div>
 </div></form>
@@ -1528,7 +1535,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <tbody>{{range .Versions}}<tr><td><code>{{.Version}}</code></td>
 <td>{{range .Packages}}<div>{{.Type}} · {{.Arch}} · {{.Size}} · <code>{{.SHA}}</code> <span class="muted">{{if .File}}enviado {{.Fetched}} · {{.File}} · argumentos <code>{{.Args}}</code>{{else}}{{.Fetched}}{{end}}{{if .Signer}} · {{.Signer}}{{end}}</span></div>{{end}}</td>
 <td>{{if .Approved}}<span class="estado em_dia">aprovado</span> <span class="muted">{{.ApprovedBy}} · {{.ApprovedAt}}</span>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}{{if .CampaignHref}} <a class="btn" href="{{.CampaignHref}}">Campanha por prédio</a>{{end}}{{if .CanRevoke}}<form class="inline" method="post" action="/painel/patch/terceiros/revogar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Revogar</button></form>{{end}}
-{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação da versão {{.Version}}"><button type="submit">Aprovar</button></form>{{end}}{{end}}
+{{if $.DeliverText}}<form class="acao" method="post" action="/painel/patch/terceiros/entrega"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><span class="muted">{{if .DeliverSince}}Vai sozinha desde {{.DeliverSince}} a quem tem uma versão mais antiga: {{$.DeliverText}}.{{else}}Só vai quando alguém pede.{{end}}</span>{{if .CanRevoke}} {{if .DeliverSince}}<button class="sec" type="submit" name="acao" value="parar">Parar a entrega</button> <button class="sec" type="submit" name="acao" value="retomar">Tentar de novo onde não deu</button>{{else}}<button class="sec" type="submit" name="acao" value="ligar">Entregar sozinha</button>{{end}}{{end}}</form>{{end}}
+{{else}}<span class="estado reboot_pendente">aguardando</span>{{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/terceiros/aprovar"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><input name="nota" maxlength="{{$.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação da versão {{.Version}}"><button type="submit">Aprovar</button>{{template "entrega-pergunta" $.Deliver}}</form>{{end}}{{end}}
 {{if .CanDelete}}<details class="excluir"><summary>Excluir esta versão</summary><form method="post" action="/painel/patch/terceiros/excluir"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="version" value="{{.Version}}"><button class="perigo" type="submit">Excluir os instaladores da {{.Version}}</button> <span class="muted">dá para baixar de novo depois</span></form></details>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{with .Signer}}<div class="aviso erro"><strong>O agente vai recusar o instalador da {{.Version}} ({{.Type}}).</strong> O programa exige a assinatura de <b>{{.Required}}</b>, e o arquivo {{if .Found}}é assinado por <b>{{.Found}}</b>{{else}}não é assinado{{end}}.
 {{if .CanAdopt}}<form class="inline" method="post" action="/painel/patch/terceiros/assinante"><input type="hidden" name="app" value="{{$.P.AppID}}"><input type="hidden" name="sha" value="{{.AdoptSHA}}"><button type="submit">Exigir a assinatura de {{.Found}}</button></form> <span class="muted">confira antes num Windows: <code>Get-AuthenticodeSignature</code> com Status <code>Valid</code> (senão o agente recusa pela cadeia).</span>{{else if .Found}} <span class="muted">Ajuste a assinatura do programa {{if $.Custom}}em Editar{{else}}no manifesto{{end}}.</span>{{else}} <span class="muted">Marque "o instalador não é assinado" com o motivo{{if $.Custom}} em Editar{{end}}.</span>{{end}}</div>{{end}}
@@ -1588,6 +1596,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <li><a class="kpi{{if eq .Status "aguardando"}} ativo{{end}}" href="{{.KPIWait}}"><span class="kpi-rot">Aguardando aprovação</span><span class="kpi-val {{cor "v-laranja" .Waiting}}">{{.Waiting}}</span></a></li>
 <li><a class="kpi{{if eq .Status "aprovados"}} ativo{{end}}" href="{{.KPIApproved}}"><span class="kpi-rot">Aprovados</span><span class="kpi-val {{cor "v-verde" .Approved}}">{{.Approved}}</span></a></li>
 </ul>
+{{template "entrega-faixa" .Deliver}}
 <div class="card"><div class="card-cab"><h2>{{if eq .View "correcao"}}Correções pendentes{{else}}Itens pendentes{{end}}</h2><span class="muted">avaliação de agora, contra o catálogo</span></div>
 <nav class="abas" aria-label="visão da lista"><a href="{{.ViewItem}}"{{if ne .View "correcao"}} class="ativa" aria-current="page"{{end}}>Por item (pacote ou CVE)</a><a href="{{.ViewFix}}"{{if eq .View "correcao"}} class="ativa" aria-current="page"{{end}}>Por correção (KB, versão, pacote)</a></nav>
 <form class="busca" method="get" action="/painel/patch">{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}{{if .View}}<input type="hidden" name="ver" value="{{.View}}">{{end}}
@@ -1603,7 +1612,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <tbody>{{range .Rows}}<tr>{{if $.CanBatch}}<td class="col-lote">{{if .Sel}}<input type="checkbox" name="sel" value="{{.Sel}}" aria-label="marcar {{.ID}}">{{end}}</td>{{end}}<td><a href="{{.Href}}"><code>{{.ID}}</code></a>{{if .Note}}<div class="muted nota">{{.Note}}</div>{{end}}</td>
 <td>{{.Kind}}</td><td><code>{{.FixedIn}}</code></td><td>{{.Severity}}</td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td>
 <td class="num"><a href="{{.Href}}">{{.Machines}}</a></td><td>{{.Catalogs}}</td>
-<td>{{if .ApprovedBy}}<span class="estado em_dia">aprovado</span> <span class="muted">{{.ApprovedBy}} · {{.ApprovedAt}}</span>{{else}}<span class="estado reboot_pendente">aguardando</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+<td>{{if .ApprovedBy}}<span class="estado em_dia">aprovado</span> <span class="muted">{{.ApprovedBy}} · {{.ApprovedAt}}{{if .Delivering}} · <a href="{{.Href}}#entrega">vai sozinho</a>{{end}}</span>{{else}}<span class="estado reboot_pendente">aguardando</span>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .CanBatch}}<div class="lote"><button type="submit">Conferir marcados</button>
 <button class="sec" type="submit" name="filtro" value="1">Conferir todos os {{.FilterWaiting}} aguardando{{if .HasFilter}} deste filtro{{end}}</button>
 <span class="muted">Nada é aprovado antes da conferência. Todos do filtro vão num lote só, sem limite.</span></div></form>{{end}}
@@ -1645,6 +1654,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
 <div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todos os itens (opcional), ex.: testado no prédio piloto em 10/10" aria-label="observação"></div>
+{{template "entrega-pergunta" .Deliver}}
 <div class="lote"><button type="submit">Aprovar {{.Total}} {{if .FixMode}}{{if eq .Total 1}}correção{{else}}correções{{end}}{{else}}{{if eq .Total 1}}item{{else}}itens{{end}}{{end}}</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">{{if .Digest}}No clique, o servidor refaz o filtro e só aprova se a lista for a mesma desta conferência; o que outra pessoa aprovou antes fica com a aprovação dela.{{else}}O servidor confere cada item de novo no clique: o que outra pessoa aprovou antes fica com a aprovação dela.{{end}}</span></div>
 </div></form>
@@ -1670,6 +1680,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form method="post" action="/painel/patch/correcao"><input type="hidden" name="fix" value="{{.FixedIn}}"><input type="hidden" name="confirmar" value="1"><input type="hidden" name="conferido" value="{{.Digest}}">
 <div class="card"><div class="card-cab"><h2>Aprovação</h2></div>
 <div class="acao"><input name="nota" value="{{.Note}}" maxlength="{{.MaxNote}}" placeholder="Observação para todas (opcional), ex.: KB testado no prédio piloto em 10/10" aria-label="observação"></div>
+{{template "entrega-pergunta" .Deliver}}
 <div class="lote"><button type="submit">Aprovar {{.Items}} {{if eq .Items 1}}CVE{{else}}CVEs{{end}} da correção</button><a class="btn" href="{{.Back}}">Voltar sem aprovar</a>
 <span class="muted">O servidor refaz a lista no clique e só aprova se for a mesma desta conferência.</span></div>
 </div></form>
@@ -1693,13 +1704,14 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .CanRevoke}}<form class="acao" method="post" action="/painel/patch/revogar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}"><button class="perigo" type="submit">Revogar aprovação</button></form>{{end}}
 {{else}}<p class="muted">Ainda não aprovado: só item aprovado entra em atualização e em campanha.</p>
 {{if .CanApprove}}<form class="acao" method="post" action="/painel/patch/aprovar"><input type="hidden" name="id" value="{{.Item.ID}}"><input type="hidden" name="fix" value="{{.Item.FixedIn}}">
-<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação"><button type="submit">Aprovar</button></form>
+<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado no prédio piloto" aria-label="observação da aprovação"><button type="submit">Aprovar</button>{{template "entrega-pergunta" .Deliver}}</form>
 {{else if not .Admin}}<p class="muted">Aprovar exige o perfil admin.</p>{{end}}{{end}}
 {{if not .Pending}}<p class="aviso atencao">Este item não está pendente em nenhuma máquina na avaliação de agora.</p>{{end}}
 </div></div>
+{{template "entrega-cartao" .}}
 {{if .Item.Machines}}<div class="card"><div class="card-cab"><h2>Sistemas afetados</h2></div><div class="tabela"><table>
-<thead><tr><th>Máquina</th><th>Sistema</th><th>Catálogo</th><th>Instalado</th><th>Explorada</th></tr></thead>
-<tbody>{{range .Item.Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=pendencias">{{if .Name}}{{.Name}}{{else}}<code>{{.ID}}</code>{{end}}</a></td><td>{{.OS}}</td><td>{{.Catalog}}</td><td><code>{{.Installed}}</code></td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+<thead><tr><th>Máquina</th><th>Sistema</th><th>Catálogo</th><th>Instalado</th><th>Explorada</th>{{if and .Delivery .Delivery.On}}<th>Entrega</th>{{end}}</tr></thead>
+<tbody>{{range .Item.Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=pendencias">{{if .Name}}{{.Name}}{{else}}<code>{{.ID}}</code>{{end}}</a></td><td>{{.OS}}</td><td>{{.Catalog}}</td><td><code>{{.Installed}}</code></td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td>{{if and $.Delivery $.Delivery.On}}<td class="col-texto">{{with $.Delivery.Row .ID}}<span class="job {{.Class}}">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}{{end}}
 
 {{define "patch-nao-encontrado"}}{{template "topo" .}}
@@ -1922,6 +1934,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{end}}
 
 {{if eq .Tab "pendencias"}}
+{{if .DeliveryText}}<p class="aviso{{if .DeliveryWarn}} atencao{{end}}">{{.DeliveryText}}</p>{{end}}
 <div class="card"><div class="card-cab"><h2>Pendências</h2>{{if .Items}}<span class="grupo-btn"><a class="btn" href="/painel/maquinas/{{.D.MachineID}}/pendencias.csv">CSV</a><a class="btn" href="/api/v1/machines/{{.D.MachineID}}/compliance">JSON</a></span>{{end}}</div>
 {{if .Items}}{{if .CanUpdate}}<form method="post" action="/painel/maquinas/{{.D.MachineID}}/atualizar">{{end}}<div class="tabela"><table>
 <thead><tr>{{if .CanUpdate}}<th></th>{{end}}<th>Explorada</th><th>Item</th><th>Severidade</th><th>Instalado</th><th>Corrigido em</th><th>Aprovação</th><th>Observação</th></tr></thead>

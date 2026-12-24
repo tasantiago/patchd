@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/store"
@@ -25,7 +26,7 @@ const maxApprovalNote = 500
 // packageApprove aprova um programa numa versão (Aula 14.5). Só uma versão que o servidor
 // já guardou e conferiu (package fetch): aprova-se o que se pode instalar.
 func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Manifest, args []string, by string, stdout, stderr io.Writer) int {
-	app, ver, note, ok := approvalFlags("package approve", args, true, stderr)
+	app, ver, note, deliver, ok := approvalFlags("package approve", args, true, stderr)
 	if !ok {
 		return exitConfig
 	}
@@ -42,7 +43,7 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 			fmt.Fprintf(stderr, "patchd-server: a versão %q não se compara\n", ver)
 			return exitConfig
 		}
-		created, err := st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note})
+		created, err := st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note, DeliverSince: deliver})
 		switch {
 		case err != nil:
 			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
@@ -69,7 +70,7 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 		fmt.Fprintf(stderr, "patchd-server: nenhum instalador de %s %s guardado: baixe e confira antes (package fetch -app %s)\n", app, ver, app)
 		return exitRuntime
 	}
-	created, err := st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note})
+	created, err := st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: app, Version: ver, ApprovedBy: by, Note: note, DeliverSince: deliver})
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 		return exitRuntime
@@ -85,7 +86,7 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 // packageRevoke revoga a aprovação. Jobs já criados seguem o prazo deles: quem quiser
 // impedir cancela (job cancel) os que ainda não foram entregues.
 func packageRevoke(ctx context.Context, st approveStore, args []string, stdout, stderr io.Writer) int {
-	app, ver, _, ok := approvalFlags("package revoke", args, false, stderr)
+	app, ver, _, _, ok := approvalFlags("package revoke", args, false, stderr)
 	if !ok {
 		return exitConfig
 	}
@@ -102,7 +103,8 @@ func packageRevoke(ctx context.Context, st approveStore, args []string, stdout, 
 	return exitOK
 }
 
-func approvalFlags(name string, args []string, withNote bool, stderr io.Writer) (app, ver, note string, ok bool) {
+// approvalFlags lê as opções. deliver: -entregar, a versão vai sozinha a cada computador que precisa (docs/entrega-automatica.md).
+func approvalFlags(name string, args []string, withNote bool, stderr io.Writer) (app, ver, note string, deliver *time.Time, ok bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, packageUsage) }
@@ -110,9 +112,10 @@ func approvalFlags(name string, args []string, withNote bool, stderr io.Writer) 
 	fs.StringVar(&ver, "version", "", "")
 	if withNote {
 		fs.StringVar(&note, "note", "", "")
+		fs.BoolFunc("entregar", "", func(string) error { now := time.Now().UTC(); deliver = &now; return nil })
 	}
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
-		return "", "", "", false
+		return "", "", "", nil, false
 	}
 	note = strings.TrimSpace(note)
 	switch {
@@ -121,9 +124,9 @@ func approvalFlags(name string, args []string, withNote bool, stderr io.Writer) 
 	case utf8.RuneCountInString(note) > maxApprovalNote:
 		fmt.Fprintf(stderr, "patchd-server: -note tem no máximo %d caracteres\n", maxApprovalNote)
 	default:
-		return app, ver, note, true
+		return app, ver, note, deliver, true
 	}
-	return "", "", "", false
+	return "", "", "", nil, false
 }
 
 func hasInstallRule(m thirdparty.Manifest, app string) bool {

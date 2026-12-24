@@ -1,0 +1,392 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/delivery"
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/thirdparty"
+)
+
+// entregaViva: o servidor com a entrega automática ligada e computadores registrados, com o que falta em cada um.
+type entregaViva struct {
+	t     *testing.T
+	h     http.Handler
+	st    *store.Memory
+	log   *syncBuffer
+	src   *complianceFalso
+	par   parametrosFixos
+	motor *campaign.Engine
+	maqs  map[string]maquinaDeTeste
+}
+
+type maquinaDeTeste struct{ ID, Credencial string }
+
+func novaEntrega(t *testing.T) *entregaViva {
+	t.Helper()
+	_, priv, _ := jobs.GenerateKey()
+	e := &entregaViva{t: t, src: &complianceFalso{itens: map[string][]protocol.PendingItem{}, terceiros: map[string][]protocol.ThirdPartyItem{}},
+		par: parametrosFixos{api.DeliveryKey: delivery.ModeContact, api.DeliveryServersKey: delivery.ModeWindow}, motor: &campaign.Engine{Key: priv}, maqs: map[string]maquinaDeTeste{}}
+	e.h, e.st, e.log = ambientePaginas(t, api.WithJobKey(priv), api.WithCompliance(e.src), api.WithSettings(e.par), api.WithDelivery(e.motor))
+	e.motor.Store = e.st
+	return e
+}
+
+func (e *entregaViva) maquina(nome string, l *protocol.LinuxState, itens ...protocol.PendingItem) string {
+	e.t.Helper()
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = e.st.CreateEnrollmentToken(context.Background(), hash, nome, time.Now().Add(time.Hour), 1)
+	m := registra(e.t, e.h, tok)
+	agora := time.Now().UTC()
+	_, _ = e.st.SaveInventory(context.Background(), m.MachineID, protocol.InventoryReport{SchemaVersion: 1, Hash: nome, OS: protocol.OSInfo{Family: "linux", ID: "ubuntu", Name: "Ubuntu", Version: "24.04", Hostname: nome}})
+	_ = e.st.SaveHostState(context.Background(), m.MachineID, &protocol.MachineState{Linux: l}, "192.0.2.10")
+	e.src.fleet.Machines = append(e.src.fleet.Machines, protocol.ComplianceStatus{MachineID: m.MachineID, Hostname: nome, OS: "Ubuntu 24.04", State: "faltando", Pending: len(itens), PendingUnit: "pacotes", LastSeenAt: agora, EvaluatedAt: agora})
+	e.src.itens[m.MachineID] = itens
+	e.maqs[nome] = maquinaDeTeste{m.MachineID, m.Credential}
+	return m.MachineID
+}
+
+// contato: o check-in do agente; devolve os jobs que vieram na resposta.
+func (e *entregaViva) contato(nome string) []jobs.Job {
+	e.t.Helper()
+	body, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "0.91.0", Capabilities: []string{protocol.CapabilityJobs}})
+	r := envia(e.h, "POST", "/api/v1/agent/checkin", e.maqs[nome].Credencial, body)
+	if r.Code != http.StatusOK {
+		e.t.Fatalf("contato: %d %s", r.Code, r.Body)
+	}
+	var resp protocol.CheckinResponse
+	if err := json.Unmarshal(r.Body.Bytes(), &resp); err != nil {
+		e.t.Fatal(err)
+	}
+	var out []jobs.Job
+	for _, env := range resp.Jobs {
+		var j jobs.Job
+		_ = json.Unmarshal([]byte(env.Payload), &j)
+		out = append(out, j)
+	}
+	return out
+}
+
+func (e *entregaViva) pede(caminho string, form url.Values) string {
+	e.t.Helper()
+	r := pagina(e.h, "POST", caminho, sessaoAdmin, form)
+	if r.Code != http.StatusSeeOther && r.Code != http.StatusOK {
+		e.t.Fatalf("%s: %d %s", caminho, r.Code, r.Body)
+	}
+	return local(r)
+}
+
+func (e *entregaViva) ve(caminho string) string {
+	e.t.Helper()
+	r := pagina(e.h, "GET", caminho, sessaoAdmin, nil)
+	if r.Code != http.StatusOK {
+		e.t.Fatalf("%s: %d", caminho, r.Code)
+	}
+	return r.Body.String()
+}
+
+var (
+	itemCurl = protocol.PendingItem{ID: "curl", Severity: "high", Exploited: true, Installed: "8.5.0-2ubuntu10.6", FixedIn: "8.5.0-2ubuntu10.7", Packages: []string{"curl", "libcurl4t64"}}
+	itemBash = protocol.PendingItem{ID: "bash", Severity: "low", Installed: "5.2-1", FixedIn: "5.2-3", Packages: []string{"bash"}}
+	mesa     = &protocol.LinuxState{Desktop: "GNOME"}
+)
+
+const paginaCurl = "/painel/patch/item?fix=8.5.0-2ubuntu10.7&id=curl"
+
+// O pedido de 24/12: assim que a atualização é aprovada, ela já vai para o agente na próxima comunicação.
+func TestAprovadoVaiNaRespostaDoContato(t *testing.T) {
+	e := novaEntrega(t)
+	id := e.maquina("pc-42", mesa, itemCurl, itemBash)
+	e.maquina("pc-43", mesa, itemCurl)
+	e.maquina("srv-1", &protocol.LinuxState{}, itemCurl)
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Fatalf("nada aprovado: %+v", j)
+	}
+	// A página do item pergunta, já marcada.
+	b := e.ve(paginaCurl)
+	if !strings.Contains(b, `<input type="checkbox" name="entregar" value="1" checked>`) || !strings.Contains(b, "nas estações, no próximo contato de cada uma; nos servidores, na janela de manutenção do prédio") {
+		t.Errorf("a pergunta:\n%s", b)
+	}
+	if l := e.pede("/painel/patch/aprovar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "entrega": {"perguntou"}, "entregar": {"1"}}); l != paginaCurl+"&aprovado=1" {
+		t.Fatal(l)
+	}
+	if b := e.ve(paginaCurl + "&aprovado=1"); !strings.Contains(b, "Item aprovado. Vai sozinha aos 3 computadores que precisam: nas estações, no próximo contato de cada uma") ||
+		!strings.Contains(b, "espera o próximo contato") || !strings.Contains(b, `value="parar">Parar a entrega`) {
+		t.Errorf("depois de aprovar:\n%s", b)
+	}
+	js := e.contato("pc-42")
+	if len(js) != 1 || js[0].Type != jobs.TypeUpdate {
+		t.Fatalf("o contato seguinte: %+v", js)
+	}
+	p, err := jobs.ParseUpdateParams(js[0].Params)
+	if err != nil || strings.Join(p.Names(), ",") != "curl,libcurl4t64" || p.Packages[0].MinVersion != itemCurl.FixedIn {
+		t.Fatalf("o que foi: %+v %v", p, err)
+	}
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Errorf("em dobro: %+v", j)
+	}
+	if j := e.contato("srv-1"); len(j) != 0 {
+		t.Errorf("o servidor recebeu no meio do dia: %+v", j)
+	}
+	// Quem criou, o registro e a auditoria.
+	l, _ := e.st.Jobs(t.Context(), id, 5)
+	if len(l) != 1 || l[0].CreatedBy != store.DeliveryAuthor || l[0].State != jobs.StateDelivered {
+		t.Errorf("job: %+v", l)
+	}
+	if ev, _ := e.st.AuditEvents(t.Context(), store.AuditFilter{Limit: 50}); !strings.Contains(fmt.Sprintf("%+v", ev), "entrega.automatica") {
+		t.Errorf("auditoria: %+v", ev)
+	}
+	// A página conta quem recebeu, quem espera e por que o servidor não.
+	b = e.ve(paginaCurl)
+	for _, s := range []string{`<span class="job entregue">`, `espera o próximo contato`, "é um servidor, e o prédio dele não tem janela de manutenção ativa", `<span class="kpi-rot">Com o computador agora</span><span class="kpi-val">1</span>`} {
+		if !strings.Contains(b, s) {
+			t.Errorf("faltou %q\n%s", s, b)
+		}
+	}
+	// Instalada: sai da lista e entra na conta.
+	if ok, _ := e.st.FinishJob(t.Context(), l[0].ID, jobs.StateDone, "atualizado", time.Now()); !ok {
+		t.Fatal("encerrar")
+	}
+	e.src.itens[id] = []protocol.PendingItem{itemBash}
+	if b := e.ve(paginaCurl); !strings.Contains(b, `<span class="kpi-rot">Instalada</span><span class="kpi-val v-verde">1</span>`) {
+		// a lista do parque fica um minuto guardada: o computador ainda aparece como pendente, com o resultado
+		if !strings.Contains(b, "instalado; falta a avaliação confirmar") {
+			t.Errorf("instalada:\n%s", b)
+		}
+	}
+	// Na página do servidor, o motivo.
+	if b := e.ve("/painel/maquinas/" + e.maqs["srv-1"].ID + "?aba=pendencias"); !strings.Contains(b, "1 correção aprovada vai sozinha, mas por enquanto não: é um servidor") {
+		t.Errorf("página do servidor:\n%s", b)
+	}
+	if b := e.ve("/painel/maquinas/" + e.maqs["pc-43"].ID + "?aba=pendencias"); !strings.Contains(b, "1 correção aprovada vai sozinha, nas estações, no próximo contato de cada uma") {
+		t.Errorf("página da estação:\n%s", b)
+	}
+}
+
+func TestSoAprovarNaoEntrega(t *testing.T) {
+	e := novaEntrega(t)
+	e.maquina("pc-42", mesa, itemCurl, itemBash)
+	// Desmarcada, a aprovação espera uma campanha ou um pedido.
+	e.pede("/painel/patch/aprovar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "entrega": {"perguntou"}})
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Fatalf("só aprovado: %+v", j)
+	}
+	if b := e.ve(paginaCurl); !strings.Contains(b, "Só vai quando alguém pede") || !strings.Contains(b, `value="ligar">Entregar sozinha`) {
+		t.Errorf("a página:\n%s", b)
+	}
+	// Quem só lê não liga; o administrador liga, e o contato seguinte leva.
+	if r := pagina(e.h, "POST", "/painel/patch/entrega", sessaoTeste, url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "acao": {"ligar"}}); r.Code != http.StatusForbidden {
+		t.Errorf("leitura: %d", r.Code)
+	}
+	if l := e.pede("/painel/patch/entrega", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "acao": {"ligar"}}); l != paginaCurl+"&entrega=ligada" {
+		t.Fatal(l)
+	}
+	if b := e.ve(paginaCurl + "&entrega=ligada"); !strings.Contains(b, "Entrega ligada: nas estações, no próximo contato de cada uma") {
+		t.Errorf("a mensagem:\n%s", b)
+	}
+	if j := e.contato("pc-42"); len(j) != 1 {
+		t.Fatalf("ligada: %+v", j)
+	}
+	// Parada: continua aprovada, e não vai a mais ninguém.
+	e.maquina("pc-43", mesa, itemCurl)
+	e.pede("/painel/patch/entrega", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "acao": {"parar"}})
+	if j := e.contato("pc-43"); len(j) != 0 {
+		t.Errorf("parada: %+v", j)
+	}
+	if ap, _ := e.st.PatchApprovals(t.Context()); len(ap) != 1 || ap[0].DeliverSince != nil {
+		t.Errorf("aprovação: %+v", ap)
+	}
+	if l := e.pede("/painel/patch/entrega", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "acao": {"apagar"}}); l != paginaCurl {
+		t.Errorf("ação que não existe: %s", l)
+	}
+}
+
+// Atualizar o servidor não manda nada para o parque: o que já estava aprovado só vai depois de alguém conferir e ligar.
+func TestOQueJaEstavaAprovadoEsperaAlguemLigar(t *testing.T) {
+	e := novaEntrega(t)
+	e.maquina("pc-42", mesa, itemCurl, itemBash)
+	for _, it := range []protocol.PendingItem{itemCurl, itemBash} {
+		if ok, _ := e.st.ApprovePatch(t.Context(), store.PatchApproval{Item: it.ID, FixedIn: it.FixedIn, ApprovedBy: "rui.lima"}); !ok {
+			t.Fatal("aprovar")
+		}
+	}
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Fatalf("as de antes foram sozinhas: %+v", j)
+	}
+	if b := e.ve("/painel/patch"); !strings.Contains(b, "2 itens já aprovados não vão sozinhos") {
+		t.Errorf("a faixa:\n%s", b)
+	}
+	if r := pagina(e.h, "GET", "/painel/patch", sessaoTeste, nil).Body.String(); strings.Contains(r, `action="/painel/patch/entrega"><input type="hidden" name="todas" value="1">2 itens`) && strings.Contains(r, "Conferir e entregar também") {
+		t.Error("quem só lê vê o botão")
+	}
+	r := pagina(e.h, "POST", "/painel/patch/entrega", sessaoAdmin, url.Values{"todas": {"1"}})
+	b := r.Body.String()
+	_, resto, _ := strings.Cut(b, `name="resumo" value="`)
+	resumo, _, _ := strings.Cut(resto, `"`)
+	if r.Code != http.StatusOK || resumo == "" || !strings.Contains(b, "2 correções já aprovadas passam a ir sozinhas, em 1 computador") {
+		t.Fatalf("conferência: %d\n%s", r.Code, b)
+	}
+	// Outra lista não passa: confere de novo.
+	if b := pagina(e.h, "POST", "/painel/patch/entrega", sessaoAdmin, url.Values{"todas": {"1"}, "confirmar": {"1"}, "resumo": {"outro"}}).Body.String(); !strings.Contains(b, "A lista mudou desde a conferência") {
+		t.Errorf("resumo velho:\n%s", b)
+	}
+	if l := e.pede("/painel/patch/entrega", url.Values{"todas": {"1"}, "confirmar": {"1"}, "resumo": {resumo}}); l != "/painel/patch?status=aprovados&entregues=2" {
+		t.Fatal(l)
+	}
+	if b := e.ve("/painel/patch?status=aprovados&entregues=2"); !strings.Contains(b, "2 correções passam a ir sozinhas") || !strings.Contains(b, "vai sozinho</a>") {
+		t.Errorf("a lista:\n%s", b)
+	}
+	if j := e.contato("pc-42"); len(j) != 1 {
+		t.Errorf("ligadas: %+v", j)
+	}
+}
+
+// O lote pergunta uma vez; com a entrega desligada em Parâmetros, nada é perguntado, e nada vai.
+func TestLoteELigaDesligaNosParametros(t *testing.T) {
+	e := novaEntrega(t)
+	e.maquina("pc-42", mesa, itemCurl, itemBash)
+	conferir := url.Values{"filtro": {"1"}}
+	b := pagina(e.h, "POST", "/painel/patch/aprovar-lote", sessaoAdmin, conferir).Body.String()
+	_, resto, _ := strings.Cut(b, `name="resumo" value="`)
+	resumo, _, _ := strings.Cut(resto, `"`)
+	if !strings.Contains(b, `name="entregar" value="1" checked`) || resumo == "" {
+		t.Fatalf("conferência do lote:\n%s", b)
+	}
+	l := e.pede("/painel/patch/aprovar-lote", url.Values{"filtro": {"1"}, "confirmar": {"1"}, "resumo": {resumo}, "entrega": {"perguntou"}, "entregar": {"1"}})
+	if !strings.Contains(l, "vai=1") || !strings.Contains(e.ve(l), "Vai sozinho a cada computador que precisa: nas estações") {
+		t.Errorf("depois do lote: %s", l)
+	}
+	e.par[api.DeliveryKey], e.par[api.DeliveryServersKey] = delivery.ModeManual, delivery.ModeManual
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Errorf("desligada nos parâmetros: %+v", j)
+	}
+	if b := e.ve(paginaCurl); !strings.Contains(b, "A entrega automática está desligada em") {
+		t.Errorf("a página, desligada:\n%s", b)
+	}
+	if b := e.ve("/painel/patch"); strings.Contains(b, "vai sozinho a cada computador") {
+		t.Error("a faixa apareceu com tudo desligado")
+	}
+	e.par[api.DeliveryKey] = delivery.ModeContact
+	if j := e.contato("pc-42"); len(j) != 1 {
+		t.Fatalf("ligada de novo: %+v", j)
+	}
+	if p, _ := jobs.ParseUpdateParams(e.ultimo("pc-42").Params); strings.Join(p.Names(), ",") != "curl,libcurl4t64,bash" {
+		t.Errorf("o lote inteiro num job, a explorada na frente: %v", p.Names())
+	}
+}
+
+func (e *entregaViva) ultimo(nome string) jobs.Job {
+	e.t.Helper()
+	l, _ := e.st.Jobs(context.Background(), e.maqs[nome].ID, 1)
+	if len(l) == 0 {
+		e.t.Fatal("sem job")
+	}
+	row, _, _ := e.st.JobForMachine(context.Background(), e.maqs[nome].ID, l[0].ID)
+	var j jobs.Job
+	_ = json.Unmarshal([]byte(row.Payload), &j)
+	return j
+}
+
+// Cinco computadores não conseguem: a entrega para sozinha, a página e a lista dizem, e o botão retoma.
+func TestEntregaParadaApareceERetoma(t *testing.T) {
+	e := novaEntrega(t)
+	for i := range 6 {
+		e.maquina(fmt.Sprintf("pc-%d", i), mesa, itemCurl)
+	}
+	e.pede("/painel/patch/aprovar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}})
+	for i := range 5 {
+		if j := e.contato(fmt.Sprintf("pc-%d", i)); len(j) != 1 {
+			t.Fatalf("pc-%d: %+v", i, j)
+		} else if ok, _ := e.st.FinishJob(t.Context(), j[0].ID, jobs.StateFailed, "o agente informou falha: dependência quebrada", time.Now()); !ok {
+			t.Fatal("encerrar")
+		}
+	}
+	if b := e.ve(paginaCurl); !strings.Contains(b, "<strong>Parada:</strong> a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram") || !strings.Contains(b, `value="retomar">Retomar a entrega`) {
+		t.Errorf("a página:\n%s", b)
+	}
+	if b := e.ve("/painel/patch"); !strings.Contains(b, `Entrega parada: <a href="/painel/patch/item?fix=8.5.0-2ubuntu10.7&amp;id=curl">curl 8.5.0-2ubuntu10.7</a>`) {
+		t.Errorf("a lista:\n%s", b)
+	}
+	if l := e.pede("/painel/patch/entrega", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "acao": {"retomar"}}); !strings.HasSuffix(l, "&entrega=retomada") {
+		t.Fatal(l)
+	}
+	if j := e.contato("pc-5"); len(j) != 1 {
+		t.Errorf("retomada: %+v", j)
+	}
+	if b := e.ve(paginaCurl); strings.Contains(b, "<strong>Parada:</strong>") {
+		t.Error("continua parada na página")
+	}
+}
+
+// O programa de terceiros: a página pergunta, a versão vai sozinha a quem tem uma mais antiga, e dá para parar e retomar.
+func TestProgramaAprovadoVaiSozinho(t *testing.T) {
+	m, _ := thirdparty.Default()
+	_, priv, _ := jobs.GenerateKey()
+	src := &complianceFalso{itens: map[string][]protocol.PendingItem{}, terceiros: map[string][]protocol.ThirdPartyItem{}}
+	par := parametrosFixos{api.DeliveryKey: delivery.ModeContact, api.DeliveryServersKey: delivery.ModeManual}
+	motor := &campaign.Engine{Key: priv, ThirdParty: planoDeTerceiros{}}
+	h, st, _ := ambientePaginas(t, api.WithJobKey(priv), api.WithCompliance(src), api.WithSettings(par), api.WithThirdPartyManifest(thirdparty.NewLive(m)), api.WithDelivery(motor))
+	motor.Store = st
+	e := &entregaViva{t: t, h: h, st: st, src: src, par: par, motor: motor, maqs: map[string]maquinaDeTeste{}}
+	id := e.maquina("pc-win", nil)
+	src.fleet.Machines[0].OS = "Windows 11 Pro 25H2"
+	src.terceiros[id] = []protocol.ThirdPartyItem{{AppID: "google-chrome", Program: "Google Chrome", Name: "Google Chrome", State: "DESATUALIZADO", Installed: "150.0.1", Reference: "155.0.8059.40"}}
+	_, _ = st.SaveThirdPartyPackage(t.Context(), store.ThirdPartyPackage{AppID: "google-chrome", WingetID: "Google.Chrome", Version: "155.0.8059.40", Architecture: "x64", Type: "wix", URL: "https://exemplo.local/x",
+		SHA256: strings.Repeat("a", 64), Size: 170 << 20, Arguments: "/quiet /norestart"})
+	const prog = "/painel/patch/programa?app=google-chrome"
+	if b := e.ve(prog); !strings.Contains(b, `name="entregar" value="1" checked`) || !strings.Contains(b, "nos servidores, só quando alguém pede") {
+		t.Errorf("a pergunta:\n%s", b)
+	}
+	v := url.Values{"app": {"google-chrome"}, "version": {"155.0.8059.40"}}
+	l := e.pede("/painel/patch/terceiros/aprovar", url.Values{"app": v["app"], "version": v["version"], "entrega": {"perguntou"}, "entregar": {"1"}})
+	if b := e.ve(l); !strings.Contains(b, "Vai sozinho a cada computador que precisa: nas estações, no próximo contato de cada uma") || !strings.Contains(b, "Vai sozinha desde") {
+		t.Errorf("aprovada: %s\n%s", l, b)
+	}
+	j := e.contato("pc-win")
+	if len(j) != 1 || j[0].Type != jobs.TypeThirdParty {
+		t.Fatalf("o contato: %+v", j)
+	}
+	muda := func(acao, quer string) {
+		t.Helper()
+		if l := e.pede("/painel/patch/terceiros/entrega", url.Values{"app": v["app"], "version": v["version"], "acao": {acao}}); l != prog+"&entrega="+quer {
+			t.Errorf("%s: %s", acao, l)
+		}
+	}
+	muda("parar", "parada")
+	if b := e.ve(prog + "&entrega=parada"); !strings.Contains(b, "Entrega parada: a correção continua aprovada") || !strings.Contains(b, "Só vai quando alguém pede.") {
+		t.Errorf("parada:\n%s", b)
+	}
+	muda("ligar", "ligada")
+	muda("retomar", "retomada")
+	if l := e.pede("/painel/patch/terceiros/entrega", url.Values{"app": {""}, "acao": {"ligar"}}); l != "/painel/patch?aba=terceiros" {
+		t.Errorf("sem programa: %s", l)
+	}
+	if r := pagina(h, "POST", "/painel/patch/terceiros/entrega", sessaoTeste, url.Values{"app": v["app"], "version": v["version"], "acao": {"parar"}}); r.Code != http.StatusForbidden {
+		t.Errorf("leitura: %d", r.Code)
+	}
+	// Revogar tira a entrega junto.
+	e.pede("/painel/patch/terceiros/revogar", v)
+	if ap, _ := st.ThirdPartyApprovals(t.Context()); len(ap) != 0 {
+		t.Errorf("revogada: %+v", ap)
+	}
+}
+
+// planoDeTerceiros: todo programa aprovado está pronto, e todo computador precisa.
+type planoDeTerceiros struct{}
+
+func (planoDeTerceiros) Ready(context.Context, string, string) (string, error) { return "", nil }
+func (planoDeTerceiros) Job(_ context.Context, _, app, version string) (*jobs.ThirdPartyParams, string, error) {
+	return &jobs.ThirdPartyParams{App: app, Version: version, SHA256: strings.Repeat("a", 64), Size: 10, Installer: "msi", Args: []string{"/quiet"}, Signer: "Google LLC"}, "", nil
+}

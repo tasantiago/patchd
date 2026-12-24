@@ -321,7 +321,7 @@ func (a *api) macIncludeAction(w http.ResponseWriter, r *http.Request, s panel.S
 	a.logger.Info("programa de Mac incluído pelo painel", "app", rule.ID, "rotulo", p.Label, "cask", p.Token, "username", s.Username, "request_id", RequestID(ctx))
 	back := url.Values{"incluido": {rule.ID}}
 	if v.Approve {
-		problem, err := a.approveMacProgram(ctx, rule.ID, p.Ref, s.Username, "")
+		problem, err := a.approveMacProgram(ctx, rule.ID, p.Ref, s.Username, "", a.deliverNow(nil))
 		if err != nil {
 			a.internalError(w, r, "aprovar o programa de Mac", err)
 			return

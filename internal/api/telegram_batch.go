@@ -111,7 +111,7 @@ func (a *api) tgPatchBatchExecute(ctx context.Context, l store.TelegramLink, act
 		pending[store.ApprovalKey(p.ID, p.FixedIn)] = p
 	}
 	var list []store.PatchApproval
-	skipped, already := 0, 0
+	skipped, already, deliver := 0, 0, a.deliverNow(nil)
 	for _, it := range act.Items {
 		p, ok := pending[store.ApprovalKey(it[0], it[1])]
 		switch {
@@ -120,7 +120,7 @@ func (a *api) tgPatchBatchExecute(ctx context.Context, l store.TelegramLink, act
 		case p.Approval != nil:
 			already++
 		default:
-			list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: l.Username, Note: tgViaTelegram})
+			list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: l.Username, Note: tgViaTelegram, DeliverSince: deliver})
 		}
 	}
 	created, err := a.store.ApprovePatches(ctx, list)
@@ -128,23 +128,24 @@ func (a *api) tgPatchBatchExecute(ctx context.Context, l store.TelegramLink, act
 		a.logger.Error("Telegram: aprovar o lote", "error", err)
 		return "Erro ao aprovar o lote; nada mudou. Tente no painel."
 	}
+	a.delivery.Reset()
 	already += len(list) - len(created)
 	a.logger.Info("lote de aprovação", "aprovados", len(created), "ja_aprovados", already, "fora", skipped, "username", l.Username, "via", "telegram")
 	a.auditTelegram(ctx, l.Username, l.Source, "patch.aprovar_lote", "",
 		fmt.Sprintf("%d aprovado(s), %d já aprovado(s), %d fora · %s", len(created), already, skipped, tgViaTelegram))
-	return tgBatchResult(l.Username, len(created), already, skipped)
+	return tgBatchResult(l.Username, len(created), already, skipped) + a.tgGoes()
 }
 
 // tgTPBatchExecute aprova o lote de terceiros, um a um, pelas conferências do painel.
 func (a *api) tgTPBatchExecute(ctx context.Context, l store.TelegramLink, act tgAction) string {
-	ok, already, skipped := 0, 0, 0
+	ok, already, skipped, deliver := 0, 0, 0, a.deliverNow(nil)
 	for _, it := range act.Items {
 		app, ver := it[0], it[1]
 		if !a.canApproveTP(app) {
 			skipped++
 			continue
 		}
-		problem, err := a.approveTPVersion(ctx, app, ver, l.Username, tgViaTelegram)
+		problem, err := a.approveTPVersion(ctx, app, ver, l.Username, tgViaTelegram, deliver)
 		switch {
 		case err != nil:
 			a.logger.Error("Telegram: aprovar o instalador do lote", "error", err, "app", app)
@@ -159,7 +160,7 @@ func (a *api) tgTPBatchExecute(ctx context.Context, l store.TelegramLink, act tg
 			a.auditTelegram(ctx, l.Username, l.Source, "terceiros.aprovar", app, ver+" · lote · "+tgViaTelegram)
 		}
 	}
-	return tgBatchResult(l.Username, ok, already, skipped)
+	return tgBatchResult(l.Username, ok, already, skipped) + a.tgGoes()
 }
 
 func tgBatchResult(user string, ok, already, skipped int) string {

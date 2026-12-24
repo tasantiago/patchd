@@ -262,7 +262,7 @@ func (p *Postgres) latest(ctx context.Context, query, id string, dst any) (bool,
 // Machines resume as máquinas da frota (sem as aposentadas) em ordem de ID. COLLATE "C"
 // ordena byte a byte, como o Go, sem depender do locale do banco.
 func (p *Postgres) Machines(ctx context.Context) ([]protocol.MachineSummary, error) {
-	list, err := p.machines(ctx, false)
+	list, err := collectMachines(p.pool.Query(ctx, machinesSQL+` ORDER BY m.id COLLATE "C"`, false))
 	if err != nil {
 		return nil, err
 	}
@@ -273,13 +273,22 @@ func (p *Postgres) Machines(ctx context.Context) ([]protocol.MachineSummary, err
 	return out, nil
 }
 
-// RetiredMachines lista as máquinas aposentadas (Aula 7.5).
-func (p *Postgres) RetiredMachines(ctx context.Context) ([]RetiredMachine, error) {
-	return p.machines(ctx, true)
+// Machine devolve uma máquina da frota; false se ela não existe ou está aposentada.
+func (p *Postgres) Machine(ctx context.Context, id string) (protocol.MachineSummary, bool, error) {
+	list, err := collectMachines(p.pool.Query(ctx, machinesSQL+` AND m.id = $2`, false, id))
+	if err != nil || len(list) == 0 {
+		return protocol.MachineSummary{}, false, err
+	}
+	return list[0].MachineSummary, true, nil
 }
 
-func (p *Postgres) machines(ctx context.Context, retired bool) ([]RetiredMachine, error) {
-	rows, err := p.pool.Query(ctx, `
+// RetiredMachines lista as máquinas aposentadas (Aula 7.5).
+func (p *Postgres) RetiredMachines(ctx context.Context) ([]RetiredMachine, error) {
+	return collectMachines(p.pool.Query(ctx, machinesSQL+` ORDER BY m.id COLLATE "C"`, true))
+}
+
+// machinesSQL: as da frota ($1 falso) ou as aposentadas.
+const machinesSQL = `
 		SELECT m.id, m.last_seen_at, m.agent_version,
 		       i.hostname, i.os_name, i.os_version, i.hash, i.received_at,
 		       s.received_at, s.reboot_pending, m.retired_at, coalesce(m.retired_reason, ''), coalesce(m.retired_by, ''),
@@ -287,8 +296,9 @@ func (p *Postgres) machines(ctx context.Context, retired bool) ([]RetiredMachine
 		FROM machines m
 		LEFT JOIN inventory_reports i ON i.id = m.current_inventory_id
 		LEFT JOIN scan_reports s      ON s.id = m.current_scan_id
-		WHERE (m.retired_at IS NOT NULL) = $1
-		ORDER BY m.id COLLATE "C"`, retired)
+		WHERE (m.retired_at IS NOT NULL) = $1`
+
+func collectMachines(rows pgx.Rows, err error) ([]RetiredMachine, error) {
 	if err != nil {
 		return nil, err
 	}
