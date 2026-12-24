@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vivo mint", "vivo zorin", "vivo lmde", "vivo pop", "vivo elementary", "vivo debian", "vivo deepin", "vivo kali"]
+        alvo: ["vm fedora43 tela", "vm rocky10 tela"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60

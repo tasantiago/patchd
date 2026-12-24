@@ -28,15 +28,15 @@ T=$(token 5); baixa $T a.$F; pega a.$F /tmp/a.$F; v "cd /tmp && $poe ./a.$F > /t
 envia /painel/configuracao/parametros --data-urlencode "grupo=Acesso remoto" -d PATCHD_TELA=1
 v 'sudo systemctl reboot'; sleep 20; for _ in $(seq 90); do v 'pgrep -u ana -x gnome-shell >/dev/null' && break; sleep 3; done; sleep 25
 v 'grep PRETTY /etc/os-release; gnome-shell --version; getenforce 2>/dev/null; systemctl is-active patchd-agent; ps -eo args | grep -i "[x]wayland" | cut -c1-120 | head -2; echo "FATO Xwayland no ar: $(pgrep -c Xwayland)"'
-for _ in $(seq 40); do ID=$(sql "select id from machines limit 1"); [ "$(sql "select 'tela' = any(capabilities) or capabilities::text like '%tela%' from machines limit 1")" = t ] && break; sleep 5; done; sql "select capabilities from machines" | cut -c1-600
+for _ in $(seq 40); do ID=$(sql "select id from machines limit 1"); [ "$(sql "select 'tela' = any(capabilities) or capabilities::text like '%tela%' or state->'linux'->>'can_tell' = 'false' from machines limit 1")" = t ] && break; sleep 5; done; sql "select capabilities from machines" | cut -c1-600
 sql "select state->'linux' from machines"
 cartao() { pg "$P/painel/maquinas/$ID" | tr '\n' ' ' | grep -oE 'id="tela-remota".{0,1500}' | sed 's/<[^>]*>/ /g; s/  */ /g' | cut -c1-420; }
 echo "FATO cartão: $(cartao)"
 O=apt; [ $F = rpm ] && O=dnf
 v 'na gsettings set org.gnome.shell welcome-dialog-last-shown-version "9999" 2>/dev/null; na gsettings set org.gnome.desktop.session idle-delay 0; na gsettings set org.gnome.desktop.screensaver lock-enabled false; na gsettings set org.gnome.software download-updates false 2>/dev/null; na gsettings set org.gnome.software allow-updates false 2>/dev/null; true'
-v 'command -v zenity >/dev/null' || pede "instalar o zenity" software/instalar -d origem=$O -d pacote=zenity
+v 'command -v zenity >/dev/null' || { pg "$P/painel/maquinas/$ID" | tr '\n' ' ' | grep -oE 'name="app" value="zenity"><button[^<]*<' | sed 's/^/FATO botão do cartão: /'; pede "instalar o zenity" software/instalar -d app=zenity; T0=$(date +%s); for _ in $(seq 60); do cartao | grep -q "falta o zenity" || break; sleep 3; done; echo "FATO o cartão soube em $(( $(date +%s) - T0 )) s, sem reiniciar o agente: $(cartao | cut -c1-260)"; }
 if [ $F = deb ]; then PG="gstreamer1.0-tools gstreamer1.0-pipewire"; else PG="gstreamer1 pipewire-gstreamer"; fi
-v 'command -v gst-launch-1.0 >/dev/null && gst-inspect-1.0 pipewiresrc >/dev/null 2>&1' || pede "instalar o leitor da tela" software/instalar -d origem=$O --data-urlencode "pacote=$PG"
+v 'command -v gst-launch-1.0 >/dev/null && gst-inspect-1.0 pipewiresrc >/dev/null 2>&1' || pede "instalar o leitor da tela" software/instalar -d app=leitor-da-tela
 v 'command -v zenity gst-launch-1.0; gst-inspect-1.0 pipewiresrc 2>&1 | head -2'
 envia /painel/configuracao/parametros --data-urlencode "grupo=Segurança dos dispositivos" -d PATCHD_ADMIN_LOCAL_LINUX=suporte
 for _ in $(seq 60); do cartao | grep -q "Pedir para ver a tela" && break; sleep 5; done; echo "FATO cartão: $(cartao | cut -c1-200)"
