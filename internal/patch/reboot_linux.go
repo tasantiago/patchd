@@ -84,6 +84,23 @@ func (s linuxScanner) dnfSignal(ctx context.Context, st *protocol.RebootStatus) 
 	return sig
 }
 
+// parseNeedsRestarting lê o "dnf needs-restarting -r", que os dois dnf respondem igual: se é preciso reiniciar, e por causa de quais pacotes. ok
+// falso: não é a resposta dele.
+func parseNeedsRestarting(text string) (pending bool, packages []string, ok bool) {
+	switch {
+	case strings.Contains(text, "Reboot should not be necessary"):
+		return false, nil, true
+	case !strings.Contains(text, "Reboot is required"):
+		return false, nil, false
+	}
+	for _, l := range strings.Split(text, "\n") {
+		if name, found := strings.CutPrefix(strings.TrimSpace(l), "* "); found && !strings.Contains(name, " ") {
+			packages = append(packages, name)
+		}
+	}
+	return true, packages, true
+}
+
 // kernelSignal compara o kernel em execução com o mais novo instalado em /boot.
 func (s linuxScanner) kernelSignal(st *protocol.RebootStatus) protocol.RebootSignal {
 	sig := protocol.RebootSignal{Source: kernelSignalSource}
