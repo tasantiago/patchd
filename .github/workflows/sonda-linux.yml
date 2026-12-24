@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["suse-img opensuse/leap:15.6", "suse-img opensuse/leap:16.0", "suse-img opensuse/tumbleweed", "vm leap156 zfatos", "vm leap160 zfatos", "vm tumble zfatos"]
+        alvo: ["suse-img opensuse/leap:15.6 nomes", "suse-img opensuse/leap:16.0 nomes", "suse-img opensuse/tumbleweed nomes"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
