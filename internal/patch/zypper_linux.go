@@ -22,6 +22,9 @@ import (
 // transactionalBin existe onde o sistema é uma imagem só de leitura (o MicroOS, o Aeon, o Leap Micro).
 const transactionalBin = "/usr/sbin/transactional-update"
 
+// rpmListFormat: o nome, a versão ([época:]versão-release) e a arquitetura.
+const rpmListFormat = "%{NAME}\t%{EVR}\t%{ARCH}\n"
+
 // zypperMissing: o que falta neste computador, das listas que ele tem.
 func zypperMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpdate, error) {
 	patches, err := zypper.Query(ctx, run, "list-patches")

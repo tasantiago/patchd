@@ -16,9 +16,6 @@ import (
 // rpmPackage: um pacote instalado; o que fica em várias versões (o núcleo) vale pela mais nova.
 type rpmPackage struct{ name, evr, arch string }
 
-// rpmListFormat: o nome, a versão ([época:]versão-release) e a arquitetura.
-const rpmListFormat = "%{NAME}\t%{EVR}\t%{ARCH}\n"
-
 // readRPMList: os pacotes instalados pelo nome, e pelo nome com a arquitetura ("curl.x86_64"), que é como os avisos os citam.
 func readRPMList(out []byte) map[string]rpmPackage {
 	list := map[string]rpmPackage{}
