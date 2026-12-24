@@ -5,7 +5,7 @@ sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qe
 CGO_ENABLED=0 go build -o /tmp/facil ./sonda/facil && CGO_ENABLED=0 go build -o /tmp/mao ./sonda/mao && CGO_ENABLED=0 go build -o /tmp/ag ./cmd/agent || exit 1
 mkdir -p /tmp/vm && cd /tmp/vm || exit 1
 acha() { echo "$1$(curl -fsSL "$1" | grep -oE "$2" | sort -u | tail -1)"; }
-[ "$2" = mesa ] && { RAM=6144; CPU=4; }
+case $2 in mesa|gnomex11) RAM=6144; CPU=4 ;; esac
 case $alvo in
 ubuntu22) url=https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img ;;
 ubuntu24) url=https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img ;;

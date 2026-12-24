@@ -73,7 +73,7 @@ ultimo 4-texto
 v '/usr/local/bin/na /usr/local/bin/teclas 2>&1 | grep -v arranjo'
 echo "FATO a senha de administrador"; G=$(sql "select max(id) from local_admin_passwords"); envia "/painel/maquinas/$ID/admin-local/$G/revelar" --data-urlencode "motivo=chamado 1234"
 SN=$(tr '\n' ' ' < $D/resp | sed 's/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/&#34;/"/g; s/&#39;/'"'"'/g' | grep -oE '<(pre|code)[^>]*>[^<]{8,40}</(pre|code)>' | head -1 | sed 's/<[^>]*>//g'); echo "FATO a senha tem ${#SN} sinais"
-v 'na gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"br\")]"; (nohup na bash -c "pkexec id; true" > /tmp/pkexec.log 2>&1 &); sleep 7'; foto 5-senha
+v 'na gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"br\")]"; na systemd-run --user --quiet --collect -p StandardOutput=append:/tmp/pkexec.log -p StandardError=append:/tmp/pkexec.log pkexec id; sleep 7'; foto 5-senha
 envia "$TELA/texto" --data-urlencode "texto=$SN"; sleep 4; envia "$TELA/tecla" -d tecla=enter; sleep 6; foto 5-senha-dada; v 'echo "FATO pkexec: $(cat /tmp/pkexec.log)"'
 envia "$TELA/encerrar" -d x=1; sleep 2; foto 6-encerrada
 echo "##### o que o sistema negou"; v 'sudo journalctl -b -q _TRANSPORT=audit -o cat 2>/dev/null | grep -i "avc:.*denied" | cut -c1-240 | sort | uniq -c | sort -rn | head -12; sudo journalctl -u patchd-agent -b -q -o cat -p warning | cut -c1-300 | tail -8'
