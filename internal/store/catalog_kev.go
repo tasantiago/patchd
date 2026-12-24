@@ -54,8 +54,8 @@ func (p *Postgres) KEVCoverage(ctx context.Context) ([]KEVCoverage, error) {
 		WITH f AS (
 			SELECT 'MSRC' AS fonte, cve, bool_or(exploited) AS fab FROM msrc_vulns GROUP BY cve
 			UNION ALL
-			SELECT 'Ubuntu', c.cve, NULL FROM ubuntu_usn_cves c JOIN ubuntu_usns u ON u.id = c.usn_id
-			 WHERE u.withdrawn IS NULL GROUP BY c.cve
+			SELECT split_part(c.ecosystem, ':', 1), c.cve, NULL FROM ubuntu_usn_cves c JOIN ubuntu_usns u ON u.id = c.usn_id
+			 WHERE u.withdrawn IS NULL GROUP BY 1, c.cve -- Ubuntu e Debian
 			UNION ALL
 			SELECT 'Fedora', cve, NULL FROM fedora_update_cves GROUP BY cve
 			UNION ALL
@@ -66,7 +66,7 @@ func (p *Postgres) KEVCoverage(ctx context.Context) ([]KEVCoverage, error) {
 		       count(*) FILTER (WHERE k.cve IS NOT NULL OR f.fab)
 		FROM f LEFT JOIN kev_vulns k ON k.cve = f.cve
 		GROUP BY f.fonte
-		ORDER BY array_position(ARRAY['MSRC','Ubuntu','Fedora','Apple'], f.fonte)`)
+		ORDER BY array_position(ARRAY['MSRC','Ubuntu','Debian','Fedora','Apple'], f.fonte)`)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (p *Postgres) KEVRecent(ctx context.Context, since time.Time) ([]KEVRecentV
 		SELECT k.cve, k.vendor, k.product, k.name, k.date_added, k.due_date, k.ransomware, k.cwes,
 		       coalesce((SELECT array_agg(DISTINCT v.document_id) FROM msrc_vulns v WHERE v.cve = k.cve), '{}'),
 		       (SELECT count(DISTINCT c.usn_id) FROM ubuntu_usn_cves c JOIN ubuntu_usns u ON u.id = c.usn_id
-		         WHERE c.cve = k.cve AND u.withdrawn IS NULL),
+		         WHERE c.cve = k.cve AND u.withdrawn IS NULL AND c.ecosystem LIKE 'Ubuntu:%'),
 		       coalesce((SELECT array_agg(DISTINCT u.release) FROM fedora_update_cves c JOIN fedora_updates u ON u.alias = c.alias
 		         WHERE c.cve = k.cve), '{}'),
 		       coalesce((SELECT array_agg(a.product_version ORDER BY a.product_version) FROM apple_release_cves a

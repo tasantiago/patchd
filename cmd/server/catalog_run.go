@@ -29,7 +29,7 @@ import (
 )
 
 // catalogSourceNames são as fontes, na ordem em que rodam.
-var catalogSourceNames = []string{"msrc", "ubuntu", "fedora", "apple", "kev", "terceiros", "wsusscn2"}
+var catalogSourceNames = []string{"msrc", "ubuntu", "debian", "fedora", "apple", "kev", "terceiros", "wsusscn2"}
 
 // catalogStale: uma fonte sem sincronização bem-sucedida há mais que isso está atrasada.
 // Com o agendamento padrão de 6 h, são oito execuções perdidas seguidas.
@@ -39,8 +39,8 @@ const catalogStale = 48 * time.Hour
 type syncOptions struct {
 	Sources map[string]bool
 	Months  int    // janela do MSRC
-	MaxUSN  int    // teto de USNs por execução (0: sem teto)
-	Workers int    // downloads simultâneos do Ubuntu
+	MaxUSN  int    // teto de avisos do Ubuntu e do Debian por execução (0: sem teto)
+	Workers int    // downloads simultâneos deles
 	Full    bool   // MSRC: todos os documentos da janela; Fedora: todos os updates
 	Trigger string // agendada ou manual
 	// Done, quando definido, recebe o resultado de cada fonte assim que ela termina (o
@@ -72,6 +72,7 @@ type contentStore interface {
 type catalogSources struct {
 	MSRC        msrcSource
 	Ubuntu      ubuntuSource
+	Debian      ubuntuSource
 	Fedora      fedoraSource
 	Apple       appleSource
 	AppleErr    error // o cliente da Apple não pôde ser montado (a raiz embutida)
@@ -132,6 +133,8 @@ func newCatalogSources(look config.Lookup) catalogSources {
 	if u, ok := env("PATCHD_OSV_URL"); ok {
 		o.BaseURL = u
 	}
+	d := osv.NewClient("Debian", ua)
+	d.HTTP, d.BaseURL = o.HTTP, o.BaseURL
 	b := bodhi.NewClient(ua)
 	if u, ok := env("PATCHD_BODHI_URL"); ok {
 		b.BaseURL = u
@@ -171,7 +174,7 @@ func newCatalogSources(look config.Lookup) catalogSources {
 	}
 	t := thirdparty.NewClient(ua)
 	t.HTTP = retry.Wrap(t.HTTP, count)
-	s.MSRC, s.Ubuntu, s.Fedora, s.KEV, s.Third = m, o, b, k, t
+	s.MSRC, s.Ubuntu, s.Debian, s.Fedora, s.KEV, s.Third = m, o, d, b, k, t
 	// O wsusscn2.cab tem a própria repetição, com retomada: centenas de MB não passam pela
 	// leitura em memória do retry.
 	w := wsusscan.NewClient(ua)
@@ -276,6 +279,14 @@ func syncOneSource(ctx context.Context, name string, srcs catalogSources, st cat
 			fmt.Fprintf(out, "  ubuntu: %d ficam para a próxima execução (-max)\n", remaining)
 		}
 		return res.Failed == 0, fmt.Sprintf("%d USN(s) gravada(s), %d retirada(s), %d com falha, %d ausente(s) da lista",
+			res.Saved, res.Withdrawn, res.Failed, res.Missing)
+	case "debian":
+		fmt.Fprintln(out, "Debian (OSV):")
+		res, err := syncOSV(ctx, debianFamily, srcs.Debian, st, opts.MaxUSN, opts.Workers, out)
+		if err != nil {
+			return failure(err)
+		}
+		return res.Failed == 0, fmt.Sprintf("%d aviso(s) gravado(s), %d retirado(s), %d com falha, %d ausente(s) da lista",
 			res.Saved, res.Withdrawn, res.Failed, res.Missing)
 	case "fedora":
 		fmt.Fprintln(out, "Fedora (Bodhi):")

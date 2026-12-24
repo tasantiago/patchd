@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/compliance"
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/export"
+	"github.com/tasantiago/patchd/internal/linuxlife"
 	"github.com/tasantiago/patchd/internal/patch"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -430,8 +431,19 @@ func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.Inv
 			kevs[v.CVE] = true
 		}
 	}
-	r := compliance.EvaluateOwnSearch(scheme, inv.Software, inv.OS.Kernel, scan, kevs)
-	ev.Catalog, ev.Linux = "busca da própria máquina ("+scan.Source+")", &r
+	catalog := "busca da própria máquina (" + scan.Source + ")"
+	var known []compliance.Advisory
+	if scheme == version.Dpkg {
+		eco, adv, err := publishedAdvisories(ctx, st, inv, now, ev)
+		if err != nil {
+			return err
+		}
+		if known = adv; eco != "" {
+			catalog += ", com os avisos de " + eco
+		}
+	}
+	r := compliance.EvaluateOwnSearch(scheme, inv.Software, inv.OS.Kernel, scan, kevs, known)
+	ev.Catalog, ev.Linux = catalog, &r
 	if scan.NoSecurityRepo {
 		ev.Warnings = append(ev.Warnings, "nenhum repositório desta máquina é só de correções de segurança: não há como separá-las das outras, e contam todas as atualizações")
 	}
@@ -445,6 +457,35 @@ func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.Inv
 		ev.Warnings = append(ev.Warnings, fmt.Sprintf("as listas de pacotes desta máquina são de %s: pode faltar o que saiu depois", checked.UTC().Format("02/01/2006")))
 	}
 	return nil
+}
+
+// publishedAdvisories: os avisos do Debian, ou do Ubuntu ou Debian de que o derivado é feito, para os pacotes desta máquina. eco vazio: não há de quem, ou
+// o catálogo ainda não foi sincronizado; a busca da máquina vale sozinha.
+func publishedAdvisories(ctx context.Context, st complianceStore, inv protocol.InventoryReport, now time.Time, ev *machineEval) (eco string, adv []compliance.Advisory, err error) {
+	id, release := linuxlife.Base(ev.LinuxState)
+	if inv.OS.ID == "debian" {
+		id, release = "debian", inv.OS.Version
+	}
+	if id == "" {
+		return "", nil, nil
+	}
+	known, err := st.UbuntuEcosystemsKnown(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	pick := compliance.UbuntuEcosystem
+	if id == "debian" {
+		pick = compliance.DebianEcosystem
+	}
+	eco, ok := pick(release, known)
+	if !ok {
+		return "", nil, nil
+	}
+	if err := checkCatalog(ctx, st, []string{id, "kev"}, now, ev); err != nil {
+		return "", nil, err
+	}
+	adv, err = st.UbuntuAdvisories(ctx, eco, compliance.AdvisorySources(inv.Software))
+	return eco, adv, err
 }
 
 // catalogSourcesFor devolve as fontes do catálogo que a avaliação de um SO usa.

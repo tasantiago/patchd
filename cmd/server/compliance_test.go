@@ -22,6 +22,7 @@ type bancoComplianceFalso struct {
 	inv      map[string]protocol.InventoryReport
 	buscas   map[string]protocol.PatchScanReport
 	ubuntu   []compliance.Advisory
+	debian   []string // os ecossistemas do Debian já sincronizados
 	fedora   []compliance.Advisory
 	kevs     []kev.Vuln
 	pedidoEc string
@@ -119,7 +120,7 @@ func (b *bancoComplianceFalso) LatestScan(_ context.Context, id string) (protoco
 }
 
 func (b *bancoComplianceFalso) UbuntuEcosystemsKnown(context.Context) ([]string, error) {
-	return []string{"Ubuntu:24.04:LTS", "Ubuntu:26.04:LTS"}, nil
+	return append([]string{"Ubuntu:24.04:LTS", "Ubuntu:26.04:LTS"}, b.debian...), nil
 }
 
 func (b *bancoComplianceFalso) UbuntuAdvisories(_ context.Context, eco string, _ []string) ([]compliance.Advisory, error) {
@@ -305,6 +306,46 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 	if _, items := pendingItems(ev); len(items) != 1 || items[0].ID != "vim" || !items[0].Exploited || items[0].Severity != "Low" || items[0].FixedIn != "2:8.2.2637-22.el9" ||
 		items[0].Note != "RLSA-2026:50" || !slices.Equal(items[0].Packages, []string{"vim-minimal"}) {
 		t.Errorf("item: %+v", items)
+	}
+}
+
+// O Debian e os derivados levam o número do aviso, as CVEs e o que já é explorado, do catálogo de quem publica as correções.
+func TestEvaluateMachineComOsAvisosDaBase(t *testing.T) {
+	agora := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	ontem := agora.Add(-24 * time.Hour)
+	curl := protocol.Software{Name: "curl", Version: "8.5.0-2ubuntu10.6", SourcePackage: "curl", SourcePackageVersion: "8.5.0-2ubuntu10.6"}
+	inv := func(id, nome, ver string) protocol.InventoryReport {
+		return protocol.InventoryReport{SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{Family: "linux", ID: id, Name: nome, Version: ver}, Software: []protocol.Software{curl}}
+	}
+	busca := protocol.PatchScanReport{SchemaVersion: 1, ScannedAt: ontem, Scans: []protocol.ScanResult{{Source: "apt", CatalogCheckedAt: &ontem,
+		Missing: []protocol.MissingUpdate{{ID: "curl", Package: "curl", FixedVersion: "8.5.0-2ubuntu10.7", Classification: "security"}}}}}
+	base := func(b string) *protocol.MachineState {
+		return &protocol.MachineState{Linux: &protocol.LinuxState{Base: b}}
+	}
+	em := func(s string) store.CatalogSourceStatus {
+		return store.CatalogSourceStatus{Source: s, LastOK: agora.Add(-time.Hour), Latest: true, Runs: 1}
+	}
+	banco := &bancoComplianceFalso{debian: []string{"Debian:12", "Debian:13"},
+		inv: map[string]protocol.InventoryReport{"zorin": inv("zorin", "Zorin OS", "18"), "deb13": inv("debian", "Debian GNU/Linux", "13"), "lmde": inv("linuxmint", "LMDE", "7"),
+			"velho": inv("zorin", "Zorin OS", "18"), "nova": inv("pop", "Pop!_OS", "28.04"), "deb14": inv("debian", "Debian GNU/Linux", "14")},
+		buscas:   map[string]protocol.PatchScanReport{"zorin": busca, "deb13": busca, "lmde": busca, "velho": busca, "nova": busca, "deb14": busca},
+		estados:  map[string]*protocol.MachineState{"zorin": base("ubuntu/noble"), "lmde": base("debian/trixie"), "nova": base("ubuntu/plucky")},
+		ubuntu:   []compliance.Advisory{{ID: "USN-9000-1", Source: "curl", Fixed: "8.5.0-2ubuntu10.7", Severity: "medium", CVEs: []string{"CVE-2026-7"}, KEV: []string{"CVE-2026-7"}}},
+		situacao: map[string]store.CatalogSourceStatus{"ubuntu": em("ubuntu"), "debian": em("debian"), "kev": em("kev")},
+	}
+	for id, c := range map[string]struct{ eco, nota string }{
+		"zorin": {"Ubuntu:24.04:LTS", "USN-9000-1"}, "deb13": {"Debian:13", "USN-9000-1"}, "lmde": {"Debian:13", "USN-9000-1"},
+		"velho": {"", compliance.OwnSearch}, // o agente anterior não diz a base
+		"nova":  {"", compliance.OwnSearch}, // a base não está no catálogo
+		"deb14": {"", compliance.OwnSearch},
+	} {
+		banco.pedidoEc = ""
+		ev, err := evaluateMachine(context.Background(), banco, id, evalOptions{Now: agora})
+		_, itens := pendingItems(ev)
+		if err != nil || banco.pedidoEc != c.eco || len(itens) != 1 || itens[0].Note != c.nota || itens[0].Exploited != (c.eco != "") || len(ev.Warnings) != 0 ||
+			strings.Contains(ev.Catalog, "com os avisos de "+c.eco) != (c.eco != "") {
+			t.Errorf("%s: %v pediu %q; %q %v %+v", id, err, banco.pedidoEc, ev.Catalog, ev.Warnings, itens)
+		}
 	}
 }
 

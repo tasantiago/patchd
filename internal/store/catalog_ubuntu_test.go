@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/catalog/kev"
 	"github.com/tasantiago/patchd/internal/catalog/osv"
 )
 
@@ -94,5 +96,48 @@ func TestCatalogoUbuntu(t *testing.T) {
 	s, err := st.UbuntuSummary(ctx)
 	if err != nil || s.USNs != 1 || s.Withdrawn != 1 || s.Fixes != 0 || s.CVEs != 2 {
 		t.Errorf("resumo: %+v %v", s, err)
+	}
+}
+
+// Os avisos do Debian moram nas mesmas tabelas: cada um conta do lado dele, e a avaliação os pede pelo ecossistema.
+func TestCatalogoDebian(t *testing.T) {
+	pool := bancoDeTeste(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	dsa := osv.Record{ID: "DSA-6732-1", Summary: "haproxy - security update", Published: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC),
+		Fixes: []osv.Fix{{Ecosystem: "Debian:13", Package: "haproxy", Version: "3.0.11-1+deb13u6"}}, CVEs: []osv.CVE{{Ecosystem: "Debian:13", ID: "CVE-2026-155440"}}}
+	if err := st.SaveUbuntuUSN(ctx, dsa, "m1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveUbuntuUSN(ctx, usnDoTestdata(t, "USN-8861-1"), "m2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveKEV(ctx, kev.Catalog{Version: "x", Released: "y", Vulns: []kev.Vuln{{CVE: "CVE-2026-155440", Vendor: "HAProxy", Product: "HAProxy", Added: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), CWEs: []string{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if eco, err := st.UbuntuEcosystemsKnown(ctx); err != nil || !slices.Equal(eco, []string{"Debian:13", "Ubuntu:26.04:LTS"}) {
+		t.Errorf("ecossistemas: %v %v", eco, err)
+	}
+	av, err := st.UbuntuAdvisories(ctx, "Debian:13", []string{"haproxy", "openssl"})
+	if err != nil || len(av) != 1 || av[0].ID != "DSA-6732-1" || av[0].Severity != "" || !slices.Equal(av[0].KEV, []string{"CVE-2026-155440"}) {
+		t.Errorf("avisos: %+v %v", av, err)
+	}
+	u, err := st.UbuntuSummary(ctx)
+	d, err2 := st.DebianSummary(ctx)
+	if err != nil || err2 != nil || u.USNs != 1 || u.CVEs != 2 || d.USNs != 1 || d.CVEs != 1 || d.Fixes != 1 || !d.Newest.Equal(dsa.Published) {
+		t.Errorf("resumos: %+v %v; %+v %v", u, err, d, err2)
+	}
+	if fx, err := st.UbuntuFixes(ctx, "haproxy", ""); err != nil || len(fx) != 0 {
+		t.Errorf("o catalog usn é só do Ubuntu: %+v %v", fx, err)
+	}
+	cov, err := st.KEVCoverage(ctx)
+	if err != nil || len(cov) != 2 || cov[0].Source != "Ubuntu" || cov[0].InKEV != 0 || cov[1].Source != "Debian" || cov[1].InKEV != 1 {
+		t.Errorf("cobertura do KEV: %+v %v", cov, err)
+	}
+	if r, err := st.KEVRecent(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil || len(r) != 1 || r[0].USNs != 0 {
+		t.Errorf("a CVE do Debian não conta como USN: %+v %v", r, err)
 	}
 }

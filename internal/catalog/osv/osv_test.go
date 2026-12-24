@@ -124,3 +124,19 @@ func TestParseRegras(t *testing.T) {
 		}
 	}
 }
+
+// O aviso do Debian traz as CVEs em upstream, junto com os nomes delas no OSV, e elas valem para cada versão que ele corrige.
+func TestParseAvisoDoDebian(t *testing.T) {
+	r, err := Parse(strings.NewReader(`{"schema_version": "1.9.3", "id": "DSA-6732-1", "published": "2026-12-24T00:00:00Z", "modified": "2026-12-24T10:16:57.159737852Z",
+	  "upstream": ["CVE-2026-155440", "CVE-2026-158572", "DEBIAN-CVE-2026-155440", "DEBIAN-CVE-2026-158572"], "summary": "haproxy - security update",
+	  "affected": [
+	    {"package": {"name": "haproxy", "ecosystem": "Debian:13", "purl": "pkg:deb/debian/haproxy?arch=source&distro=trixie"},
+	     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "3.0.11-1+deb13u6"}]}], "versions": ["3.0.11-1"], "database_specific": {"source": "x"}},
+	    {"package": {"name": "haproxy", "ecosystem": "Debian:12"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.6.12-1+deb12u5"}]}]}]}`))
+	if err != nil || len(r.Fixes) != 2 || r.Fixes[0] != (Fix{Ecosystem: "Debian:13", Package: "haproxy", Version: "3.0.11-1+deb13u6"}) {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if len(r.CVEs) != 4 || r.CVEs[0] != (CVE{Ecosystem: "Debian:13", ID: "CVE-2026-155440"}) || r.CVEs[3] != (CVE{Ecosystem: "Debian:12", ID: "CVE-2026-158572"}) {
+		t.Errorf("CVEs: %+v", r.CVEs)
+	}
+}
