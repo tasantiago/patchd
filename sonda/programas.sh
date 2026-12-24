@@ -11,12 +11,12 @@ if [ "$1" = lojas ]; then
   exit
 fi
 img="$1"; docker pull -q "$img" >/dev/null || exit 1
-docker run -d --name c --privileged --cgroupns=private --tmpfs /run -v /tmp/programas:/programas:ro "$img" sh -c 'if command -v apt-get >/dev/null; then test -x /usr/lib/systemd/systemd || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus >/dev/null 2>&1; }; else test -x /usr/lib/systemd/systemd || dnf -y -q install systemd >/dev/null 2>&1; test -x /usr/bin/systemd-run || dnf -y -q install systemd-udev util-linux >/dev/null 2>&1; fi; exec /usr/lib/systemd/systemd' >/dev/null
-for i in $(seq 60); do docker exec c systemctl is-system-running 2>/dev/null | grep -q "running\|degraded" && break; sleep 3; done
+docker run -d --name cx --privileged --cgroupns=private --tmpfs /run -v /tmp/programas:/programas:ro "$img" sh -c 'if command -v apt-get >/dev/null; then test -x /usr/lib/systemd/systemd || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus >/dev/null 2>&1; }; else test -x /usr/lib/systemd/systemd || dnf -y -q install systemd >/dev/null 2>&1; test -x /usr/bin/systemd-run || dnf -y -q install systemd-udev util-linux >/dev/null 2>&1; fi; exec /usr/lib/systemd/systemd' >/dev/null
+for i in $(seq 60); do docker exec cx systemctl is-system-running 2>/dev/null | grep -q "running\|degraded" && break; sleep 3; done
 case "$img" in
-  *rocky*|*alma*) docker exec c sh -c 'dnf -y -q install epel-release >/dev/null 2>&1; dnf -y -q install dnf-plugins-core >/dev/null 2>&1; dnf config-manager --set-enabled crb 2>&1 | tail -1'; L="7zip mozilla-firefox keepassxc pastas-de-rede corretor-portugues google-chrome dnf=nao-existe-isto 7zip dnf=htop,tree";;
+  *rocky*|*alma*) docker exec cx sh -c 'dnf -y -q install epel-release >/dev/null 2>&1; dnf -y -q install dnf-plugins-core >/dev/null 2>&1; dnf config-manager --set-enabled crb 2>&1 | tail -1'; L="7zip mozilla-firefox keepassxc pastas-de-rede corretor-portugues google-chrome dnf=nao-existe-isto 7zip dnf=htop,tree";;
   *fedora*) L="7zip mozilla-firefox corretor-portugues fontes-office google-chrome java dnf=htop,tree 7zip";;
   *) L="7zip mozilla-firefox corretor-portugues fontes-office pastas-de-rede google-chrome chromium apt=postfix apt=exim4-daemon-light 7zip";;
 esac
-docker exec c systemd-run --quiet --wait --pipe --collect $P /programas $L 2>&1
-docker rm -f c >/dev/null
+docker exec cx systemd-run --quiet --wait --pipe --collect $P /programas $L 2>&1
+docker rm -f cx >/dev/null
