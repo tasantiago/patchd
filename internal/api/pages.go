@@ -2147,10 +2147,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <dt>Reenvios automáticos</dt><dd>{{if .Form.Resend}}até {{.Form.Resend}} vez(es) por máquina, nas falhas e nos expirados{{else}}nenhum: a primeira falha pausa a campanha{{end}}</dd>
 </dl></div>
 {{if .Changed}}<p class="aviso atencao">O escopo mudou desde a conferência (equipamentos entraram, saíram ou mudaram de lugar, ou uma janela mudou). Confira de novo antes de criar.</p>{{end}}
-{{template "campanha-escopo-conferir" .Scope}}
+{{template "campanha-entrega" .}}{{template "campanha-escopo-conferir" .Scope}}
 {{range .Warnings}}<p class="aviso atencao">{{.}}</p>{{end}}
 <p>Ao criar, o servidor libera a primeira etapa no próximo minuto: os jobs vão para máquinas de verdade.</p>
-<form class="lote" method="post" action="/painel/campanhas/nova">
+<form class="lote" id="criar" method="post" action="/painel/campanhas/nova">
 <input type="hidden" name="nome" value="{{.Form.Name}}"><input type="hidden" name="tipo" value="{{.Form.Type}}">
 <input type="hidden" name="fontes" value="{{.Form.Sources}}"><input type="hidden" name="quando" value="{{.Form.When}}"><input type="hidden" name="hora" value="{{.Form.DailyStart}}"><input type="hidden" name="duracao" value="{{.Form.DailyDur}}">
 <input type="hidden" name="programa" value="{{.Form.Program}}"><input type="hidden" name="programa_linux" value="{{.Form.Linux}}"><input type="hidden" name="aviso" value="{{.Form.Delay}}">{{if .Form.Microsoft}}<input type="hidden" name="microsoft" value="1">{{end}}{{if .Form.Close}}<input type="hidden" name="fechar" value="{{.Form.Close}}">{{end}}<input type="hidden" name="reenvios" value="{{.Form.Resend}}">{{if .Form.Wake}}<input type="hidden" name="ligar" value="1">{{end}}

@@ -407,6 +407,84 @@ func (a *api) changeTPDelivery(r *http.Request, s panel.Session, app, ver, actio
 	return what, nil
 }
 
+// --- Na conferência de uma campanha -------------------------------------------------
+
+// aheadView: o que a campanha levaria e já vai sozinho.
+type aheadView struct {
+	N           int
+	Names, Text string // quais, e quando vão
+}
+
+func (a *api) aheadView(ctx context.Context, c campaign.Campaign) (*aheadView, error) {
+	l, err := a.ahead(ctx, c)
+	if err != nil || len(l.Names) == 0 {
+		return nil, err
+	}
+	return &aheadView{N: len(l.Names), Names: joinMore(l.Names, 6), Text: a.deliveryText()}, nil
+}
+
+func joinMore(l []string, n int) string {
+	if len(l) <= n {
+		return strings.Join(l, ", ")
+	}
+	return strings.Join(l[:n], ", ") + fmt.Sprintf(" e mais %d", len(l)-n)
+}
+
+// ahead: das aprovações do sistema, só as que alguém do parque ainda precisa; as antigas, já instaladas em todos, não dizem nada.
+func (a *api) ahead(ctx context.Context, c campaign.Campaign) (delivery.Lead, error) {
+	if !a.deliveryOn() {
+		return delivery.Lead{}, nil
+	}
+	if c.Type == campaign.TypeThirdPartyAll || c.Type == jobs.TypeThirdParty {
+		apps, err := a.store.ThirdPartyApprovals(ctx)
+		return delivery.Ahead(c, nil, apps), err
+	}
+	patches, err := a.store.PatchApprovals(ctx)
+	l := delivery.Ahead(c, patches, nil)
+	if err != nil || len(l.Names) == 0 || a.compliance == nil {
+		return l, err
+	}
+	items, err := a.fleetItems(ctx)
+	if err != nil { // sem a avaliação do parque, avisa por todas: não é motivo para impedir a campanha
+		a.logger.Warn("campanha: o que ainda está pendente no parque", "error", err)
+		return l, nil
+	}
+	patches = nil
+	for _, p := range items {
+		if p.Approval != nil {
+			patches = append(patches, *p.Approval)
+		}
+	}
+	return delivery.Ahead(c, patches, nil), nil
+}
+
+// stopAhead para a entrega do que a campanha levaria: daqui em diante, só ela leva, ou quem pedir. Devolve quantas atualizações pararam.
+func (a *api) stopAhead(r *http.Request, s panel.Session, c campaign.Campaign) (int, error) {
+	l, err := a.ahead(r.Context(), c)
+	if err != nil || len(l.Names) == 0 {
+		return 0, err
+	}
+	event := "terceiros.entrega"
+	if len(l.Patches) > 0 {
+		event = "patch.entrega"
+		if _, err := a.store.SetPatchDelivery(r.Context(), l.Patches, nil, false); err != nil {
+			return 0, err
+		}
+		a.dropDeliveries(r.Context(), delivery.SystemTypes, "")
+	}
+	for _, x := range l.Apps {
+		if _, err := a.store.SetThirdPartyDelivery(r.Context(), x.AppID, x.Version, nil, false); err != nil {
+			return 0, err
+		}
+		base, _ := tpinstall.MacOnly(x.AppID)
+		a.dropDeliveries(r.Context(), delivery.AppTypes, base)
+	}
+	what := clipList(strings.Join(l.Names, ", "), 1000)
+	a.logger.Info("entrega automática parada, para ir por campanha", "atualizacoes", what, "username", s.Username, "request_id", RequestID(r.Context()))
+	a.audit(r, s, event, "", what+" · parada, para ir por campanha")
+	return len(l.Names), nil
+}
+
 // announce: o que acontece depois de aprovar.
 func (v *deliveryView) announce(machines int) string {
 	if v.Off {

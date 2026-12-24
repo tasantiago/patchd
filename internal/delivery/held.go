@@ -27,6 +27,17 @@ type Stopped struct {
 	Brake
 }
 
+// fix: a correção de um item, e o nome dela. No Windows e no Mac, uma só fecha muitas CVEs, e conta uma vez; no Linux, ela é do pacote.
+func fix(item, fixedIn string) (key, label string) {
+	switch TypeOf(item, fixedIn) {
+	case jobs.TypeWinUpdate:
+		return fixedIn, strings.Join(kbName.FindAllString(fixedIn, -1), ", ")
+	case jobs.TypeUpdate:
+		return store.ApprovalKey(item, fixedIn), item + " " + fixedIn
+	}
+	return fixedIn, "macOS " + fixedIn
+}
+
 // Held lista as entregas paradas agora, para o canal e o painel.
 func Held(ctx context.Context, st HeldStore, now time.Time) ([]Stopped, error) {
 	patches, err := st.PatchApprovals(ctx)
@@ -42,14 +53,7 @@ func Held(ctx context.Context, st HeldStore, now time.Time) ([]Stopped, error) {
 		if a.DeliverSince == nil || a.FixedIn == "" {
 			continue
 		}
-		// No Windows e no Mac, a correção fecha muitas CVEs: conta uma vez. No Linux, é do pacote.
-		key, label := a.FixedIn, "macOS "+a.FixedIn
-		switch TypeOf(a.Item, a.FixedIn) {
-		case jobs.TypeWinUpdate:
-			label = strings.Join(kbName.FindAllString(a.FixedIn, -1), ", ")
-		case jobs.TypeUpdate:
-			key, label = store.ApprovalKey(a.Item, a.FixedIn), a.Item+" "+a.FixedIn
-		}
+		key, label := fix(a.Item, a.FixedIn)
 		if f := fixes[key]; f == nil {
 			fixes[key] = &Stopped{Label: label, Item: a.Item, FixedIn: a.FixedIn, Since: *a.DeliverSince}
 		} else if a.DeliverSince.After(f.Since) {

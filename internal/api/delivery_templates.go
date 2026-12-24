@@ -15,6 +15,11 @@ func init() {
 </div>{{end}}{{end}}`))
 	template.Must(pages.New("entrega-faixa").Parse(`{{define "entrega-faixa"}}{{with .}}{{range .Held}}<p class="aviso erro" role="alert"><strong>Entrega parada: <a href="{{.Href}}">{{.Label}}</a>.</strong> {{.Text}}</p>{{end}}{{if .Old}}<form class="aviso atencao" method="post" action="/painel/patch/entrega"><input type="hidden" name="todas" value="1">{{.Old}} {{if eq .Old 1}}item já aprovado não vai sozinho{{else}}itens já aprovados não vão sozinhos{{end}}: {{if eq .Old 1}}foi aprovado{{else}}foram aprovados{{end}} antes da entrega automática, ou com "só aprovar". {{if .CanAll}}<button type="submit">Conferir e entregar também {{if eq .Old 1}}esse{{else}}esses{{end}}</button>{{end}}</form>{{end}}
 <p class="muted">O que é aprovado vai sozinho a cada computador que precisa: {{.Text}}.{{if .CanAll}} <a href="/painel/configuracao?aba=parametros">Mudar</a>{{end}}</p>{{end}}{{end}}`))
+	// Na conferência de uma campanha. O botão é do formulário de criar: volta à conferência com o que foi escolhido.
+	template.Must(pages.New("campanha-entrega").Parse(`{{define "campanha-entrega"}}{{if .Stopped}}<p class="aviso ok" role="status">{{if eq .Stopped 1}}A entrega dessa atualização parou: agora ela só vai{{else}}A entrega dessas {{.Stopped}} atualizações parou: agora elas só vão{{end}} por campanha, ou quando alguém pedir. O que já está com os computadores segue até o fim.</p>{{end}}
+{{with .Ahead}}<div class="aviso atencao" role="alert"><strong>{{if eq .N 1}}Uma atualização desta campanha já vai sozinha{{else}}{{.N}} atualizações desta campanha já vão sozinhas{{end}}:</strong> {{.Names}}.
+<br>Cada computador que precisa recebe sem esperar a campanha{{if $.Scope.PilotL}}, nem o piloto dela{{end}}: {{.Text}}.
+<div class="acoes"><button form="criar" type="submit" name="parar" value="1">Parar a entrega e levar só por campanha</button> <span class="muted">vale para o parque todo; {{if eq .N 1}}a atualização continua aprovada{{else}}as atualizações continuam aprovadas{{end}}</span></div></div>{{end}}{{end}}`))
 	template.Must(pages.New("patch-entrega").Parse(`{{define "patch-entrega"}}{{template "topo" .}}
 <p><a href="/painel/patch?status=aprovados">← Aprovados</a></p>
 <h1>Entregar o que já está aprovado <span class="muted">› conferência</span></h1>
