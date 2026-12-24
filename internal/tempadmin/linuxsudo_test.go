@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,9 @@ func (l *linuxFalso) Run(_ context.Context, name string, args ...string) ([]byte
 
 func pastas(t *testing.T, nomes ...string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("as regras são gravadas só para leitura, e o Windows não troca um arquivo assim por outro")
+	}
 	raiz := t.TempDir()
 	for _, n := range append([]string{"etc/sudoers.d", "usr/sbin"}, nomes...) {
 		if err := os.MkdirAll(filepath.Join(raiz, n), 0o755); err != nil {
