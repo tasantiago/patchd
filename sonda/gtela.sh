@@ -9,3 +9,4 @@ docker exec cx sh -c '. /etc/os-release; echo "== $PRETTY_NAME"; cat /inst.cod; 
 mkdir -p /tmp/fotos; for f in 1 2 3; do docker cp -q cx:/tmp/f$f.jpg /tmp/fotos/$f.jpg 2>/dev/null; done
 docker rm -f cx >/dev/null
 # 0611
+# 0624
