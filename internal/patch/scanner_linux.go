@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/inventory"
@@ -101,6 +102,34 @@ func (s linuxScanner) scanDnf(ctx context.Context) protocol.ScanResult {
 		r.Error = err.Error()
 	}
 	return r
+}
+
+// dnfMissing lista os avisos de segurança pendentes. Há dois dnf na praça, com o mesmo nome: o 5, da Fedora, responde em JSON
+// ("dnf advisory"); o 4, do RHEL, do Rocky, do Alma e do Oracle (8 a 10), não conhece esse comando nem o JSON, e a lista vem em colunas.
+func dnfMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpdate, error) {
+	v, err := run.Run(ctx, dnfPath, "--version")
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(string(v), "dnf5") {
+		out, err := run.Run(ctx, dnfPath, "advisory", "list", "--security", "--json")
+		if err != nil {
+			return nil, err
+		}
+		return parseDnfAdvisories(out)
+	}
+	out, err := run.Run(ctx, dnfPath, "-q", "updateinfo", "list", "--security")
+	if err != nil {
+		return nil, err
+	}
+	list, err := parseDnf4Advisories(out)
+	// As CVEs vêm à parte, na mesma lista com o número delas no lugar do aviso. Do que já foi baixado (-C); sem elas, a lista serve.
+	if len(list) > 0 {
+		if out, e := run.Run(ctx, dnfPath, "-q", "-C", "updateinfo", "list", "--security", "--with-cve"); e == nil {
+			addCVEs(list, out)
+		}
+	}
+	return list, err
 }
 
 // History: o histórico do dpkg e do dnf entra numa etapa seguinte.
