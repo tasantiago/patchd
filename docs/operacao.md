@@ -727,6 +727,8 @@ aberto). Os programas por usuário e as atualizações do sistema ficam fora, co
   ("já havia um reinício agendado para antes"), sem pausar a etapa da campanha.
 - Em servidor (Windows Server), o app mostra que o reinício é com a TI, e o servidor recusa
   o pedido.
+- **No Linux** com área de trabalho, a aba é a mesma, e o aviso na tela é do próprio agente
+  ([linux.md](linux.md#atualizar-e-reiniciar-com-a-pessoa)). Num servidor Linux ela não aparece.
 - O ícone lembra do reinício pendente sem hora escolhida a cada 4 h; o clique abre a aba.
 - O pedido com hora exige o agente v0.17.3: os anteriores recusam o campo `at`.
 - **Por que e o quê.** A aba mostra também:
@@ -2782,6 +2784,9 @@ mostra pendentes — o mesmo plano do botão "Instalar" da aba Pendências da m�
   **Reinício**, como já era.
 - **Servidores** (Windows Server) ficam de fora: a atualização deles é da TI.
 - **Aviso:** o ícone perto do relógio avisa quando há atualização do Windows liberada.
-- **Ligar e desligar:** Configuração › Parâmetros › Agentes › **Atualizações do Windows na
-  Central de software** (ligado por padrão). Desligado, a seção some e o pedido é recusado.
+- **Ligar e desligar:** Configuração › Parâmetros › Agentes › **Atualizações do sistema na
+  Central de software** (ligado por padrão; vale também para os pacotes do Linux). Desligado, a
+  seção some e o pedido é recusado.
+- **No Linux**, a seção se chama **Sistema** e leva os pacotes aprovados em Patch que a busca do
+  computador mostra pendentes, até 100 por pedido ([linux.md](linux.md#atualizar-e-reiniciar-com-a-pessoa)).
 - Agente ou servidor anteriores: a seção não aparece (o campo novo não chega à Central).
