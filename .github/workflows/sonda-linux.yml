@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["conta opensuse/leap:15.6", "conta opensuse/leap:16.0", "conta opensuse/tumbleweed", "sudo opensuse/leap:16.0", "sudo opensuse/tumbleweed", "conta ubuntu:24.04"]
+        alvo: ["gnome ubuntu:22.04", "gnome ubuntu:24.04", "gnome ubuntu:26.04", "gnome debian:13", "gnome fedora:43"]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
