@@ -22,7 +22,7 @@ if "EU="+conta in s and conta!="root":
 os.kill(pid,9)
 P
 img="$1"; docker pull -q "$img" >/dev/null || exit 1
-docker run -d --name cx --privileged -v /tmp/conta.test:/conta.test:ro -v /tmp/entra.py:/entra.py:ro "$img" sh -c 'if command -v apt-get >/dev/null; then apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo python3 >/dev/null 2>&1; elif command -v zypper >/dev/null; then zypper -n -q install sudo python3 shadow util-linux >/dev/null 2>&1; else dnf -y -q install sudo python3 util-linux passwd shadow-utils >/dev/null 2>&1; fi; touch /pronto; sleep 3000' >/dev/null
+docker run -d --name cx --privileged -v /tmp/conta.test:/conta.test:ro -v /tmp/entra.py:/entra.py:ro "$img" sh -c 'if command -v apt-get >/dev/null; then apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo python3 >/dev/null 2>&1; elif command -v zypper >/dev/null; then for p in sudo python3 shadow util-linux; do zypper -n -q install $p >/dev/null 2>&1; done; else dnf -y -q install sudo python3 util-linux passwd shadow-utils >/dev/null 2>&1; fi; touch /pronto; sleep 3000' >/dev/null
 for i in $(seq 100); do docker exec cx test -f /pronto && break; sleep 3; done
 docker exec cx sh -c '
 useradd -m -s /bin/bash ana; echo "ana:Senha-da-ana-42" | chpasswd; useradd -m -s /bin/bash chefe; (getent group sudo >/dev/null && usermod -aG sudo chefe) || usermod -aG wheel chefe
