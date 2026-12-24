@@ -507,7 +507,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, nil
 			}, Show: showChoice(penDriveChoices)},
 		{Key: api.LocalAdminKey, Group: "Segurança dos dispositivos", Label: "Trocar a senha do administrador local", Kind: settings.Select, Options: localAdminChoices,
-			Default: "0", Help: "Uma senha sorteada para o administrador de fábrica de cada Windows, diferente em cada computador, guardada cifrada e revelada com motivo na aba Segurança. Com um prazo escolhido, o servidor troca a de TODOS os Windows com o agente desta versão em diante, até 300 por hora: a senha de hoje deixa de valer. Antes, confira se algum serviço, tarefa ou script usa essa conta, e comece por alguns computadores com o botão Trocar. Precisa da chave de guarda da BIOS (PATCHD_BIOS_ESCROW_KEY_FILE). Controladores de domínio e computadores com o LAPS da Microsoft ficam de fora. docs/admin-local.md.",
+			Default: "0", Help: "Uma senha sorteada para o administrador de fábrica de cada Windows, diferente em cada computador, guardada cifrada e revelada com motivo na aba Segurança. Com um prazo escolhido, o servidor troca a de TODOS os Windows com o agente desta versão em diante (e a dos Macs e dos computadores com Linux, se houver conta de suporte escolhida abaixo), até 300 por hora: a senha de hoje deixa de valer. Antes, confira se algum serviço, tarefa ou script usa essa conta, e comece por alguns computadores com o botão Trocar. Precisa da chave de guarda da BIOS (PATCHD_BIOS_ESCROW_KEY_FILE). Controladores de domínio e computadores com o LAPS da Microsoft ficam de fora. docs/admin-local.md.",
 			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
 				if !slices.ContainsFunc(localAdminChoices, func(o settings.Option) bool { return o.Value == v }) {
@@ -521,6 +521,15 @@ func settingDefs(look config.Lookup) []settings.Def {
 				v = strings.TrimSpace(v)
 				if v != "" && !protocol.ValidMacSupport(v) {
 					return "", errors.New("use o nome curto, de 2 a 31 letras minúsculas, números, hífen ou sublinhado, começando por letra; não pode ser uma conta do sistema")
+				}
+				return v, nil
+			}},
+		{Key: api.LocalAdminLinuxKey, Group: "Segurança dos dispositivos", Label: "Conta de suporte dos computadores com Linux", Kind: settings.Text,
+			Help:   "A conta que a equipe usa para entrar nos computadores com Linux e fazer o que pede administrador (ex.: suporte). A senha dela passa a ser sorteada, uma para cada computador, guardada e revelada como a do Windows, com o mesmo prazo acima. Onde a conta não existe, ela é criada, administradora, quando a troca é pedida ou chega a hora. Também pode ser root: em muitas distribuições, a instalação pede uma senha para ele, e ela acaba sendo a mesma em todos; no Ubuntu, em que ele nasce sem senha, passa a ter uma. Não use a conta de uma pessoa: a senha dela mudaria. Vazio: os computadores com Linux ficam de fora. docs/admin-local.md.",
+			Effect: "em até 10 minutos", Check: func(v string) (string, error) {
+				v = strings.TrimSpace(v)
+				if v != "" && !protocol.ValidLinuxSupport(v) {
+					return "", errors.New("use root, ou um nome de 2 a 31 letras minúsculas, números, hífen ou sublinhado, começando por letra; não pode ser outra conta do sistema")
 				}
 				return v, nil
 			}},

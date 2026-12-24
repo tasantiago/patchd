@@ -20,13 +20,13 @@ const (
 
 var mac = macSupport{exec: runInput, users: hoststate.LoggedUsers}
 
-// SetMac põe a senha na conta de suporte.
-var SetMac = mac.set
+// SetSupport põe a senha na conta de suporte.
+var SetSupport = mac.set
 
 // Valid confere que a senha sorteada vale agora na conta de suporte.
 var Valid = mac.valid
 
-// Refusal: todo Mac troca; o que impede é da conta, e quem diz é o SetMac.
+// Refusal: todo Mac troca; o que impede é da conta, e quem diz é o SetSupport.
 func Refusal() string { return "" }
 
 // Set é do Windows.

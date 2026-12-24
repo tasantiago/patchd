@@ -22,8 +22,8 @@ import (
 // Assumir a conta de suporte que já existe nos Macs (docs/admin-local.md). O macOS só troca a senha de uma conta que abre o disco com
 // a de hoje. A TI a digita uma vez; ela fica fechada na guarda, vai fechada para cada Mac, e serve só para a primeira troca.
 
-// macSupportBatch: quantos Macs num clique.
-const macSupportBatch = 200
+// supportBatch: quantos computadores num clique.
+const supportBatch = 200
 
 // macSupportView é o quadro da página Macs.
 type macSupportView struct {
@@ -38,15 +38,18 @@ type macSupportView struct {
 	Min, Max, Size int
 }
 
-// macSupportFleet: dos Macs, quem já tem a senha na guarda e quem ainda não (e fala com o servidor).
-func (a *api) macSupportFleet(ctx context.Context, account string) (kept int, missing, old []string, err error) {
-	ids, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityLocalAdminMac)
+// supportFleet: dos computadores do sistema, quem já tem a senha na guarda e quem ainda não. old: os Macs em que o agente ainda não
+// assume a conta com a senha de hoje.
+func (a *api) supportFleet(ctx context.Context, s supportSystem, account string) (kept int, missing, old []string, err error) {
+	ids, err := a.store.MachinesWithCapability(ctx, s.capability)
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	able, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityMacTakeOver)
-	if err != nil {
-		return 0, nil, nil, err
+	able := ids
+	if s.capability == protocol.CapabilityLocalAdminMac {
+		if able, err = a.store.MachinesWithCapability(ctx, protocol.CapabilityMacTakeOver); err != nil {
+			return 0, nil, nil, err
+		}
 	}
 	latest, err := a.store.LocalAdminLatest(ctx)
 	if err != nil {
@@ -76,7 +79,7 @@ func (a *api) macSupportViewOf(ctx context.Context, admin bool) (v macSupportVie
 	if !admin || v.Account == "" {
 		return v, nil
 	}
-	kept, missing, old, err := a.macSupportFleet(ctx, v.Account)
+	kept, missing, old, err := a.supportFleet(ctx, macSupport, v.Account)
 	if err != nil {
 		return v, err
 	}
@@ -119,7 +122,7 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	if action == "assumir" {
-		made, problems, err := a.takeOverMacs(r, s, account)
+		made, problems, err := a.takeOver(r, s, macSupport, account, "Mac(s)")
 		if err != nil {
 			a.internalError(w, r, "assumir a conta de suporte dos Macs", err)
 			return
@@ -167,16 +170,16 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 	back(url.Values{"senha-de-hoje": {"guardada"}})
 }
 
-// takeOverMacs pede a troca a todo Mac que ainda não tem a senha na guarda. problems: os que recusaram.
-func (a *api) takeOverMacs(r *http.Request, s panel.Session, account string) (made, problems int, err error) {
+// takeOver pede a troca a todo computador do sistema que ainda não tem a senha na guarda. problems: os que recusaram.
+func (a *api) takeOver(r *http.Request, s panel.Session, system supportSystem, account, what string) (made, problems int, err error) {
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
-	_, missing, _, err := a.macSupportFleet(ctx, account)
+	_, missing, _, err := a.supportFleet(ctx, system, account)
 	if err != nil {
 		return 0, 0, err
 	}
 	var errs []error
-	for _, id := range missing[:min(len(missing), macSupportBatch)] {
+	for _, id := range missing[:min(len(missing), supportBatch)] {
 		_, refusal, err := a.rotateLocalAdmin(ctx, id, s.Username, "")
 		switch {
 		case err != nil:
@@ -189,7 +192,7 @@ func (a *api) takeOverMacs(r *http.Request, s panel.Session, account string) (ma
 		}
 	}
 	if made > 0 {
-		a.audit(r, s, "admin_local.assumir_lote", account, fmt.Sprintf("%d Mac(s)", made))
+		a.audit(r, s, "admin_local.assumir_lote", account, fmt.Sprintf("%d %s", made, what))
 	}
 	if made == 0 && len(errs) > 0 {
 		return 0, problems, errors.Join(errs...)
@@ -211,7 +214,7 @@ func macSupportFlash(v url.Values) (text string, bad bool) {
 	if !v.Has("assumidos") {
 		return "", false
 	}
-	num := func(k string) int { n, _ := strconv.Atoi(v.Get(k)); return min(max(n, 0), macSupportBatch) }
+	num := func(k string) int { n, _ := strconv.Atoi(v.Get(k)); return min(max(n, 0), supportBatch) }
 	made, refused := num("assumidos"), num("recusados")
 	text = "Troca pedida em " + counted(made, "Mac. Ele a faz no próximo contato.", "Macs. Cada um a faz no próximo contato.")
 	if made == 0 {

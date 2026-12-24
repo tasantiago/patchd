@@ -17,9 +17,17 @@ const CapabilityLocalAdminMac = "admin-local-macos-v1"
 // uma pessoa. Os anteriores só aceitam as do sorteio, e recusam o job com outra.
 const CapabilityMacTakeOver = "admin-local-assumir-v1"
 
+// CapabilityLocalAdminLinux (docs/admin-local.md): o agente do Linux cria a conta de suporte que a TI escolheu, ou assume a que já existe
+// (também o root), e troca a senha dela.
+const CapabilityLocalAdminLinux = "admin-local-linux-v1"
+
 var macSupportAccount = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,30}$`)
 
 // ValidMacSupport: o nome curto que a conta de suporte dos Macs pode ter: o que o macOS aceita, sem as contas do sistema.
 func ValidMacSupport(name string) bool {
 	return macSupportAccount.MatchString(name) && !slices.Contains([]string{"root", "daemon", "nobody", "guest"}, name)
 }
+
+// ValidLinuxSupport: a conta de suporte dos computadores com Linux: um nome como o dos Macs, ou o root, que em muitas distribuições tem uma
+// senha escolhida na instalação, a mesma em todos.
+func ValidLinuxSupport(name string) bool { return name == "root" || ValidMacSupport(name) }

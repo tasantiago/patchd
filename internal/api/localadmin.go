@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -33,7 +34,48 @@ const (
 	LocalAdminKey = "PATCHD_ADMIN_LOCAL_DIAS"
 	// LocalAdminMacKey: a conta de suporte dos Macs, que não têm uma de fábrica. "": nenhuma.
 	LocalAdminMacKey = "PATCHD_ADMIN_LOCAL_MAC"
+	// LocalAdminLinuxKey: a dos computadores com Linux: um nome, ou root. "": nenhuma.
+	LocalAdminLinuxKey = "PATCHD_ADMIN_LOCAL_LINUX"
 )
+
+// supportSystem: um sistema sem administrador de fábrica com senha. Nele, a conta é a de suporte, que a TI escolhe.
+type supportSystem struct {
+	os, capability, key string
+	valid               func(string) bool
+	here                string // "neste Mac"
+	missing             string // por que não dá para trocar enquanto ninguém a escolheu
+}
+
+const (
+	noMacSupport   = "escolha antes a conta de suporte dos Macs, em Configuração › Parâmetros › Segurança dos dispositivos"
+	noLinuxSupport = "escolha antes a conta de suporte dos computadores com Linux, em Configuração › Parâmetros › Segurança dos dispositivos"
+)
+
+var (
+	macSupport   = supportSystem{"darwin", protocol.CapabilityLocalAdminMac, LocalAdminMacKey, protocol.ValidMacSupport, "neste Mac", noMacSupport}
+	linuxSupport = supportSystem{"linux", protocol.CapabilityLocalAdminLinux, LocalAdminLinuxKey, protocol.ValidLinuxSupport, "neste computador", noLinuxSupport}
+	supports     = []supportSystem{macSupport, linuxSupport}
+)
+
+// supportOf: o sistema de quem anuncia caps. ok falso: ele tem a conta de fábrica, ou não troca.
+func supportOf(caps []string) (s supportSystem, ok bool) {
+	i := slices.IndexFunc(supports, func(s supportSystem) bool { return slices.Contains(caps, s.capability) })
+	if i < 0 {
+		return s, false
+	}
+	return supports[i], true
+}
+
+// supportAccount: a conta de suporte escolhida para o sistema.
+func (a *api) supportAccount(s supportSystem) string {
+	if a.params == nil {
+		return ""
+	}
+	if v := a.params.Value(s.key); s.valid(v) {
+		return v
+	}
+	return ""
+}
 
 const (
 	localAdminTTL = 24 * time.Hour
@@ -56,15 +98,7 @@ func (a *api) localAdminDays() int {
 }
 
 // localAdminMac: a conta de suporte dos Macs.
-func (a *api) localAdminMac() string {
-	if a.params == nil {
-		return ""
-	}
-	if v := a.params.Value(LocalAdminMacKey); protocol.ValidMacSupport(v) {
-		return v
-	}
-	return ""
-}
+func (a *api) localAdminMac() string { return a.supportAccount(macSupport) }
 
 // localAdminReady: por que o servidor não troca senhas; "" se troca.
 func (a *api) localAdminReady() string {
@@ -105,11 +139,12 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID
 		return 0, "o agente deste computador ainda não assume uma conta com a senha de hoje: atualize o agente", nil
 	}
 	if !slices.Contains(caps, protocol.CapabilityLocalAdmin) {
-		if !slices.Contains(caps, protocol.CapabilityLocalAdminMac) {
-			return 0, "este computador não troca a senha: agente anterior, outro sistema, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
+		system, ok := supportOf(caps)
+		if !ok {
+			return 0, "este computador não troca a senha: agente anterior, controlador de domínio, ou o LAPS da Microsoft já cuida dela", nil
 		}
-		if account = a.localAdminMac(); account == "" {
-			return 0, noMacSupport, nil
+		if account = a.supportAccount(system); account == "" {
+			return 0, system.missing, nil
 		}
 	}
 	box, err := a.machineBoxKey(ctx, id)
@@ -122,9 +157,11 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
 		return 0, "", err
 	}
-	old, err := a.oldLocalAdmin(ctx, id, account, today, takeOver, box)
-	if err != nil {
-		return 0, "", err
+	var old []string // o Linux troca sem a de antes: quem manda é o root
+	if slices.Contains(caps, protocol.CapabilityLocalAdminMac) {
+		if old, err = a.oldLocalAdmin(ctx, id, account, today, takeOver, box); err != nil {
+			return 0, "", err
+		}
 	}
 	pw := adminpw.Generate()
 	escrow, err := adminpw.Seal(a.escrow.pub, id, pw)
@@ -162,15 +199,10 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID
 	return rec.ID, "", nil
 }
 
-const noMacSupport = "escolha antes a conta de suporte dos Macs, em Configuração › Parâmetros › Segurança dos dispositivos"
-
 // oldLocalAdmin: as senhas que podem estar valendo na conta de suporte de um Mac, fechadas para ele: a que alguém digitou agora
 // (today), as da guarda e, se o agente assume a conta (takeOver), a que a TI guardou como a de hoje em todos. O macOS só troca a senha
 // de uma conta que abre o disco com a de antes.
 func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, takeOver bool, box []byte) (old []string, err error) {
-	if account == "" {
-		return nil, nil
-	}
 	list, err := a.store.LocalAdminPasswords(ctx, id)
 	if err != nil {
 		return nil, err
@@ -335,13 +367,20 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 	if err != nil {
 		return 0, err
 	}
-	account := a.localAdminMac()
-	if account != "" {
-		macs, err := a.store.MachinesWithCapability(ctx, protocol.CapabilityLocalAdminMac)
+	account := map[string]string{} // a conta de suporte de cada computador que não é Windows
+	for _, s := range supports {
+		name := a.supportAccount(s)
+		if name == "" {
+			continue
+		}
+		more, err := a.store.MachinesWithCapability(ctx, s.capability)
 		if err != nil {
 			return 0, err
 		}
-		ids = append(ids, macs...)
+		for _, id := range more {
+			account[id] = name
+		}
+		ids = append(ids, more...)
 	}
 	machines, err := a.store.Machines(ctx)
 	if err != nil {
@@ -370,7 +409,7 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 			continue
 		}
 		vale := active[id]
-		if vale.Account != "" && vale.Account != account { // a TI trocou a conta de suporte: a nova ainda não existe neste Mac
+		if vale.Account != "" && vale.Account != account[id] { // a TI trocou a conta de suporte: a nova ainda não existe neste computador
 			vale = store.LocalAdminPassword{}
 		}
 		if !localAdminDue(vale, l, days, now) || now.Sub(seen[id]) > localAdminSeen {
@@ -418,7 +457,8 @@ type localAdminView struct {
 	ID       string
 	Admin    bool
 	Can      bool
-	Mac      bool   // a conta é a de suporte que a TI escolheu
+	Chosen   bool   // a conta é a de suporte que a TI escolheu
+	Here     string // "neste Mac"
 	TakeOver bool   // ainda sem a senha na guarda, e o agente assume a conta com a de hoje
 	Size     int    // o tamanho dela
 	Problem  string // por que o servidor não troca
@@ -446,11 +486,12 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 	if err != nil {
 		return v, false, err
 	}
-	v.Can, v.Mac = slices.Contains(caps, protocol.CapabilityLocalAdmin), slices.Contains(caps, protocol.CapabilityLocalAdminMac)
-	if v.Mac {
-		v.Can, v.Account = true, a.localAdminMac()
+	v.Can = slices.Contains(caps, protocol.CapabilityLocalAdmin)
+	system, chosen := supportOf(caps)
+	if chosen {
+		v.Can, v.Chosen, v.Here, v.Account = true, true, system.here, a.supportAccount(system)
 		if v.Problem == "" && v.Account == "" {
-			v.Problem = noMacSupport
+			v.Problem = system.missing
 		}
 	}
 	if err := a.settleLocalAdmin(ctx, id); err != nil {
@@ -462,7 +503,7 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 	}
 	if p, ok, err := a.store.Posture(ctx, id); err != nil {
 		return v, false, err
-	} else if ok && !v.Mac {
+	} else if ok && !v.Chosen {
 		for _, m := range p.Data.Admins {
 			if m.Builtin && !m.Group {
 				v.Account, v.Off = m.Name, m.Disabled
@@ -470,7 +511,7 @@ func (a *api) localAdminView(ctx context.Context, id string, admin bool) (v loca
 		}
 	}
 	v.Size = adminpw.MaxOld
-	v.TakeOver = v.Mac && slices.Contains(caps, protocol.CapabilityMacTakeOver) && !slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive && l.Account == v.Account })
+	v.TakeOver = slices.Contains(caps, protocol.CapabilityMacTakeOver) && !slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive && l.Account == v.Account })
 	for _, l := range list {
 		if l.State == store.BIOSFailed && len(v.Rows) >= 3 || len(v.Rows) >= 8 {
 			continue
@@ -541,7 +582,7 @@ type localAdminRevealView struct {
 	pageBase
 	MachineID, Name, Account, Password, State string
 	Hours                                     int
-	Mac                                       bool
+	Chosen, Root, Linux                       bool
 }
 
 // localAdminRevealAction: POST /painel/maquinas/{id}/admin-local/{guarda}/revelar (motivo). Sem o registro na
@@ -598,11 +639,11 @@ func (a *api) localAdminRevealAction(w http.ResponseWriter, r *http.Request, s p
 	a.logger.Warn("senha do administrador local revelada", "machine_id", id, "guarda", gid, "username", s.Username, "remote", remoteIP(r), "request_id", RequestID(ctx))
 	v := localAdminRevealView{pageBase: a.baseFor(r.Context(), s, "Senha do administrador local", "inventario"), MachineID: id, Name: short(id), Account: "Administrador", Password: pw,
 		State: localAdminStates[l.State].label, Hours: int(localAdminAfterReveal / time.Hour)}
-	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok && inv.OS.Hostname != "" {
-		v.Name = inv.OS.Hostname
+	if inv, ok, err := a.store.LatestInventory(ctx, id); err == nil && ok {
+		v.Name, v.Linux = cmp.Or(inv.OS.Hostname, v.Name), inv.OS.Family == "linux"
 	}
-	if v.Mac = l.Account != ""; v.Mac {
-		v.Account = l.Account
+	if v.Chosen = l.Account != ""; v.Chosen {
+		v.Account, v.Root = l.Account, l.Account == "root"
 	} else if p, ok, err := a.store.Posture(ctx, id); err == nil && ok {
 		for _, m := range p.Data.Admins {
 			if m.Builtin && !m.Group {
@@ -620,13 +661,14 @@ func init() {
 {{if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
 {{else}}<p class="muted">Uma senha sorteada só para este computador: quem descobrir a de um não entra nos outros. Fica guardada cifrada; depois de revelada, é trocada em 8 horas.</p>{{end}}
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Situação</th><th>Desde</th><th>Revelada</th><th></th></tr></thead><tbody>{{range .Rows}}<tr><td><span class="nivel-pill {{.Class}}">{{.State}}</span>{{if .Result}}<br><small class="muted">{{.Result}}</small>{{end}}</td><td class="nowrap">{{.When}}</td><td class="col-texto">{{.Reveals}}</td><td>{{if .CanReveal}}<form class="acao" method="post" action="/painel/maquinas/{{$.ID}}/admin-local/{{.ID}}/revelar"><input name="motivo" required minlength="{{$.Min}}" maxlength="{{$.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para revelar a senha"><button class="sec" type="submit">Revelar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Mac}}Cuidar da conta {{.Account}} neste Mac{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Mac}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
+{{if and .Admin .Can (not .Problem) (not .Waiting)}}<form class="acao" method="post" action="/painel/maquinas/{{.ID}}/admin-local/trocar">{{if .TakeOver}}<input type="password" name="senha" maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje, se a conta já existe e abre o disco" aria-label="senha de hoje da conta de suporte">{{end}}<button class="{{if .Rows}}sec{{else}}perigo{{end}}" type="submit">{{if .Rows}}Trocar agora{{else if .Chosen}}Cuidar da conta {{.Account}} {{.Here}}{{else}}Trocar a senha deste computador{{end}}</button>{{if .Rows}}{{else if .Chosen}} <span class="muted">Se a conta não existe, é criada como administradora. Se existe, a senha de hoje deixa de valer.</span>{{else}} <span class="muted">A senha de hoje deixa de valer: confira antes se algum serviço ou tarefa a usa.</span>{{end}}</form>{{end}}</div>{{end}}{{end}}`))
 
 	template.Must(pages.New("admin-local-revelada").Parse(`{{template "topo" .}}
 <h1>Senha do administrador local</h1>
-<div class="card"><dl class="dados"><dt>Computador</dt><dd>{{.Name}}</dd><dt>Conta</dt><dd><code>{{.Account}}</code>{{if not .Mac}} <span class="muted">(no login, <code>.\</code> antes do nome)</span>{{end}}</dd><dt>Situação</dt><dd>{{.State}}</dd></dl>
+<div class="card"><dl class="dados"><dt>Computador</dt><dd>{{.Name}}</dd><dt>Conta</dt><dd><code>{{.Account}}</code>{{if not .Chosen}} <span class="muted">(no login, <code>.\</code> antes do nome)</span>{{end}}</dd><dt>Situação</dt><dd>{{.State}}</dd></dl>
 <pre class="comando">{{.Password}}</pre>
 <p class="muted">Os hífens fazem parte da senha. Não há zero, um, O, I nem L: se parecer um deles, é outra letra.</p>
+{{if and .Linux .Chosen}}<p class="muted">Na sessão da pessoa, sem fechar nada dela: no terminal, <code>su - {{.Account}}</code>{{if not .Root}} e depois <code>sudo</code>. Na janela que pede um administrador, escolha esta conta{{end}}.</p>{{end}}
 <p>A revelação ficou na auditoria, com o motivo. Esta senha será trocada daqui a {{.Hours}} horas, no primeiro contato do computador.</p>
 <p><a class="btn" href="/painel/maquinas/{{.MachineID}}?aba=seguranca#admin-local">Voltar</a></p></div>
 {{template "fim" .}}`))

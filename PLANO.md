@@ -504,7 +504,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN6 | Instalar programa no Linux pelo painel, pela campanha, pela Central e pelo robô, dos repositórios que a máquina já tem: 48 programas prontos, os que a TI inclui, e nada sai para o programa entrar (docs/linux.md) | **feito** |
 | LIN7 | Linux, no painel: todos num lugar só, com a versão, o fim do suporte da distribuição, o reinício que falta e o que impede de cuidar de longe. O Linux sem suporte deixa de aparecer em dia (docs/linux.md) | **feito** |
 | LIN8 | Administrador por um tempo no Linux (`sudo`), com o prazo escrito no próprio `sudoers` | **feito** |
-| LIN9 | Conta de suporte no Linux, com senha única por computador, guardada e trocada | a fazer |
+| LIN9 | Conta de suporte no Linux, com senha única por computador, guardada e trocada | **feito** |
 | LIN10 | Tela remota no Linux (X11), com a pergunta a quem está na máquina | a fazer |
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |

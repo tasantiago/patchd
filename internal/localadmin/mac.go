@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/adminpw"
-	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -30,12 +29,7 @@ const (
 	sysadminPath  = "/usr/sbin/sysadminctl"
 	osascriptPath = "/usr/bin/osascript"
 	firstMacUID   = 501
-	macSupportGCN = "Suporte de TI"
 )
-
-func macRefuse(format string, a ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{jobs.ErrRefused}, a...)...)
-}
 
 // dscl roda um comando no modo interativo do dscl, que o lê da entrada. Ele sai com 0 mesmo quando falha, e diz o erro no
 // texto.
@@ -121,24 +115,24 @@ func (m macSupport) hasToken(ctx context.Context, account string) (bool, error) 
 func (m macSupport) set(ctx context.Context, account, pw string, old []string) (string, error) {
 	// A nova vai numa linha do dscl: só entra a do sorteio, sem espaço nem aspas. A de antes pode ser a que uma pessoa escolheu.
 	if !protocol.ValidMacSupport(account) || adminpw.Check(pw) != nil || slices.ContainsFunc(old, func(s string) bool { return adminpw.CheckOld(s) != nil }) {
-		return "", macRefuse("conta ou senha fora do formato")
+		return "", refuse("conta ou senha fora do formato")
 	}
 	n, exists := m.uid(ctx, account)
 	if !exists {
 		return m.create(ctx, account, pw)
 	}
 	if n < firstMacUID {
-		return "", macRefuse("%s é uma conta do sistema", account)
+		return "", refuse("%s é uma conta do sistema", account)
 	}
 	if out, _ := m.exec(ctx, "", dsGroupPath, "-o", "checkmember", "-m", account, "admin"); !strings.HasPrefix(strings.TrimSpace(out), "yes") {
-		return "", macRefuse("a conta %s já existe neste Mac e não é administradora: pode ser de uma pessoa", account)
+		return "", refuse("a conta %s já existe neste Mac e não é administradora: pode ser de uma pessoa", account)
 	}
 	users, err := m.users(ctx)
 	if err != nil {
-		return "", macRefuse("não deu para ver quem está usando o Mac: %w", err)
+		return "", refuse("não deu para ver quem está usando o Mac: %w", err)
 	}
 	if slices.ContainsFunc(users, func(u protocol.LoggedUser) bool { return strings.EqualFold(u.Account, account) }) {
-		return "", macRefuse("a conta %s está com a sessão aberta neste Mac", account)
+		return "", refuse("a conta %s está com a sessão aberta neste Mac", account)
 	}
 	for _, o := range old {
 		if !m.opens(ctx, account, o) {
@@ -151,10 +145,10 @@ func (m macSupport) set(ctx context.Context, account, pw string, old []string) (
 	}
 	token, err := m.hasToken(ctx, account)
 	if err != nil {
-		return "", macRefuse("não deu para ler a conta %s: %w", account, err)
+		return "", refuse("não deu para ler a conta %s: %w", account, err)
 	}
 	if token { // o macOS recusa: sem a de antes, a conta deixaria de abrir o disco
-		return "", macRefuse("a conta %s abre o disco deste Mac, e a senha dela só se troca com a de agora, que o patchd não tem: veja docs/admin-local.md", account)
+		return "", refuse("a conta %s abre o disco deste Mac, e a senha dela só se troca com a de agora, que o patchd não tem: veja docs/admin-local.md", account)
 	}
 	if err := m.dscl(ctx, "passwd /Users/"+account+" "+pw); err != nil {
 		return "", err
@@ -163,7 +157,7 @@ func (m macSupport) set(ctx context.Context, account, pw string, old []string) (
 }
 
 func (m macSupport) create(ctx context.Context, account, pw string) (string, error) {
-	out, err := m.exec(ctx, pw+"\n", sysadminPath, "-addUser", account, "-fullName", macSupportGCN, "-password", "-", "-admin")
+	out, err := m.exec(ctx, pw+"\n", sysadminPath, "-addUser", account, "-fullName", supportName, "-password", "-", "-admin")
 	if _, ok := m.uid(ctx, account); !ok {
 		return "", errors.Join(fmt.Errorf("a conta %s não foi criada: %s", account, lastLine(out)), err)
 	}
