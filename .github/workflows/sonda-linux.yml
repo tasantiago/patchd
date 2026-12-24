@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: [janela]
+        alvo: [morto]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
