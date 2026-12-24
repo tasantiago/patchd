@@ -45,7 +45,7 @@ func TestLinuxSom(t *testing.T) {
 		t.Errorf("sem serviço de som: %v", err)
 	}
 	f := &Fixer{Run: c, Exists: tudoExiste, Session: sessaoDaAna(t, ""), sys: linuxSystem{}}
-	if _, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixLinuxSound}); !errors.Is(err, askscreen.ErrNoUser) {
+	if _, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixLinuxSound}); !errors.Is(err, errNobody) {
 		t.Errorf("ninguém na tela: %v", err)
 	}
 }
@@ -84,6 +84,11 @@ func TestLinuxLoginDoDominio(t *testing.T) {
 	c = &comandos{resp: map[string]string{sssd: "failed\n", "/usr/bin/systemctl is-enabled sssd.service": "enabled\n"}}
 	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixDomainLogin); err == nil || !strings.Contains(err.Error(), "journalctl -u sssd.service") || !c.rodou("reset-failed sssd.service") {
 		t.Errorf("não sobe: %v %q", err, c.fez)
+	}
+	// O RHEL e o Fedora deixam o SSSD habilitado mesmo fora de domínio: ele não sobe por falta de configuração, e não por defeito.
+	c.resp["/usr/bin/systemctl show -p ConditionResult --value sssd.service"] = "no\n"
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixDomainLogin); err == nil || !strings.Contains(err.Error(), "não entra pelo domínio") {
+		t.Errorf("SSSD sem configuração: %v", err)
 	}
 	if _, err := pede(t, linuxSystem{}, &comandos{}, jobs.QuickFixDomainLogin); err == nil || !strings.Contains(err.Error(), "não entra pelo domínio") {
 		t.Errorf("fora de domínio: %v", err)

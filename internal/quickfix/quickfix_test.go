@@ -167,6 +167,11 @@ func TestLinuxServicosERelogio(t *testing.T) {
 	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixServices); err == nil || !strings.Contains(err.Error(), "cups.service: iniciou e parou de novo") {
 		t.Errorf("%v", err)
 	}
+	// O que falta neste computador para ele subir não é defeito: não entra na conta.
+	c.resp["/usr/bin/systemctl show -p ConditionResult --value cups.service"] = "no\n"
+	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixServices); err != nil || d != "nenhum serviço essencial estava parado" {
+		t.Errorf("%q %v", d, err)
+	}
 	// Relógio: chrony; sem ele, o timesyncd habilitado; sem nenhum, falha.
 	c = &comandos{resp: map[string]string{"/usr/bin/chronyc -a makestep": "200 OK\n"}}
 	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixClock); err != nil || !strings.Contains(d, "200 OK") {
