@@ -10,22 +10,40 @@ import (
 	"time"
 )
 
-// systemdDeMentira roda o que vem depois do "--", com a entrada e as saídas que recebeu, como o systemd faria.
+// Dentro da unidade, quem roda é o próprio agente: aqui, este programa de teste.
+func init() {
+	if len(os.Args) > 1 && os.Args[1] == relayInsideCommand {
+		os.Exit(RelayInside(os.Args[2:]))
+	}
+}
+
+// systemdDeMentira roda o que vem depois do "--" sem entrada nem saída, como o systemd faz numa unidade; com o --pipe, recusa como o SELinux do RHEL 8.
 func systemdDeMentira(t *testing.T) {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "systemd-run")
-	if err := os.WriteFile(p, []byte("#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"\n"), 0o700); err != nil { // #nosec G306 -- um programa de teste
+	const script = `#!/bin/sh
+while [ "$1" != -- ]; do
+	if [ "$1" = --pipe ]; then echo "Failed to start transient service unit: Connection reset by peer" >&2; exit 1; fi
+	shift
+done
+shift
+"$@" < /dev/null > "$0.saida" 2> "$0.erros"
+`
+	if err := os.WriteFile(p, []byte(script), 0o700); err != nil { // #nosec G306 -- um programa de teste
 		t.Fatal(err)
 	}
-	antes := systemdRun
-	systemdRun = p
-	t.Cleanup(func() { systemdRun = antes })
+	antes, pasta := systemdRun, relayDir
+	systemdRun, relayDir = p, t.TempDir()
+	t.Cleanup(func() {
+		if sobra, _ := os.ReadDir(relayDir); len(sobra) > 0 {
+			t.Errorf("sobrou em %s: %v", relayDir, sobra)
+		}
+		systemdRun, relayDir = antes, pasta
+	})
 }
 
-type repasse func(args []string, stdin, stdout, stderr *os.File) int
-
 // passa roda com canos, como o agente, e junta o que saiu. juntas: as duas saídas no mesmo cano.
-func passa(t *testing.T, f repasse, entrada string, juntas bool, args ...string) (code int, out, errs string) {
+func passa(t *testing.T, entrada string, juntas bool, args ...string) (code int, out, errs string) {
 	t.Helper()
 	cano := func() (*os.File, *os.File) {
 		r, w, err := os.Pipe()
@@ -49,104 +67,100 @@ func passa(t *testing.T, f repasse, entrada string, juntas bool, args ...string)
 	if juntas {
 		e = ow
 	}
-	code = f(args, ir, ow, e)
+	code = Relay(append([]string{"--quiet", "--wait", "--pipe", "--"}, args...), ir, ow, e)
 	_, _ = ow.Close(), ew.Close()
 	return code, <-co, <-ce
 }
 
-// porSoquetes: o que o programa recebe do systemd quando o agente passa pelo intermediário.
-func porSoquetes(t *testing.T, f repasse) repasse {
-	return func(args []string, stdin, stdout, stderr *os.File) int {
-		in, inThere, err := socketPair()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, outThere, err := socketPair()
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() { _, _ = io.Copy(in, stdin); _ = in.Close() }()
-		fim := make(chan struct{})
-		go func() { _, _ = io.Copy(stdout, out); close(fim) }()
-		code := f(args, inThere, outThere, outThere)
-		_, _ = inThere.Close(), outThere.Close()
-		<-fim
-		return code
-	}
-}
-
 func TestIntermediario(t *testing.T) {
 	systemdDeMentira(t)
-	fora := func(args ...string) []string { return append([]string{"--quiet", "--pipe", "--"}, args...) }
-	if code, out, errs := passa(t, Relay, "oi\n", false, fora("/bin/sh", "-c", "cat; echo erro >&2; exit 7")...); code != 7 || out != "oi\n" || errs != "erro\n" {
+	if code, out, errs := passa(t, "oi\n", false, "/bin/sh", "-c", "cat; echo erro >&2; exit 7"); code != 7 || out != "oi\n" || errs != "erro\n" {
 		t.Errorf("%d %q %q", code, out, errs)
 	}
-	if code, out, _ := passa(t, Relay, "", false, fora("/bin/sh", "-c", "[ -S /dev/stdin ] && [ -S /dev/stdout ] && [ -S /dev/stderr ] && echo soquetes")...); code != 0 || out != "soquetes\n" {
-		t.Errorf("nada de canos: %d %q", code, out)
-	}
-	grande := strings.Repeat("0123456789abcdef", 200_000)
-	if code, out, _ := passa(t, Relay, grande, false, fora("/bin/cat")...); code != 0 || out != grande {
-		t.Errorf("%d, voltaram %d de %d bytes", code, len(out), len(grande))
-	}
-	for nome, f := range map[string]struct {
-		roda repasse
-		args []string
-	}{"por fora": {Relay, fora("/bin/sh", "-c", "i=0; while [ $i -lt 300 ]; do echo $i; echo $i >&2; i=$((i+1)); done")},
-		"por dentro": {porSoquetes(t, RelayInside), []string{"/bin/sh", "-c", "i=0; while [ $i -lt 300 ]; do echo $i; echo $i >&2; i=$((i+1)); done"}}} {
-		_, out, _ := passa(t, f.roda, "", true, f.args...)
-		linhas := strings.Fields(out)
-		if len(linhas) != 600 || !slices.IsSortedFunc(linhas, func(a, b string) int { return len(a) - len(b) }) || linhas[0] != linhas[1] || linhas[598] != "299" || linhas[599] != "299" {
-			t.Errorf("%s: as duas saídas juntas saem fora de ordem: %d linhas, %v", nome, len(linhas), linhas[:min(8, len(linhas))])
-		}
-	}
-	if code, _, errs := passa(t, Relay, "", false, fora("/nao/existe")...); code != 127 || errs == "" {
-		t.Errorf("sem o programa: %d %q", code, errs)
-	}
-	systemdRun = "/nao/existe"
-	if code, _, errs := passa(t, Relay, "", false, fora("/bin/true")...); code != exitNoStart || !strings.Contains(errs, "no such file") {
-		t.Errorf("sem o systemd-run: %d %q", code, errs)
-	}
-}
-
-// Dentro da unidade, o programa recebe canos: um script que escreve em /dev/stderr não abre um soquete.
-func TestIntermediarioPorDentro(t *testing.T) {
-	dentro := porSoquetes(t, RelayInside)
-	const script = `cat > /dev/stdout; echo erro > /dev/stderr; [ -p /dev/stdout ] && echo cano; exit 5`
-	if code, out, _ := passa(t, dentro, "oi\n", true, "/bin/sh", "-c", script); code != 5 || out != "oi\nerro\ncano\n" {
+	// Os canos são os do agente: um script que escreve em /dev/stderr abre o dele.
+	if code, out, _ := passa(t, "oi\n", true, "/bin/sh", "-c", `cat > /dev/stdout; echo erro > /dev/stderr; [ -p /dev/stdin ] && [ -p /dev/stdout ] && [ -p /dev/stderr ] && echo canos; exit 5`); code != 5 || out != "oi\nerro\ncanos\n" {
 		t.Errorf("%d %q", code, out)
 	}
-	for nome, x := range map[string]struct {
-		args []string
-		code int
-	}{"não existe": {[]string{"/nao/existe"}, exitNoStart}, "nada": {nil, exitNoStart}, "morto": {[]string{"/bin/sh", "-c", "kill -9 $$"}, exitSignal + 9}, "bem": {[]string{"/bin/true"}, 0}} {
-		if code, _, _ := passa(t, dentro, "", true, x.args...); code != x.code {
-			t.Errorf("%s: %d; quero %d", nome, code, x.code)
+	grande := strings.Repeat("0123456789abcdef", 200_000)
+	if code, out, _ := passa(t, grande, false, "/bin/cat"); code != 0 || out != grande {
+		t.Errorf("%d, voltaram %d de %d bytes", code, len(out), len(grande))
+	}
+	_, out, _ := passa(t, "", true, "/bin/sh", "-c", "i=0; while [ $i -lt 300 ]; do echo $i; echo $i >&2; i=$((i+1)); done")
+	if linhas := strings.Fields(out); len(linhas) != 600 || linhas[0] != "0" || linhas[1] != "0" || linhas[598] != "299" || !slices.IsSortedFunc(linhas, func(a, b string) int { return len(a) - len(b) }) {
+		t.Errorf("as duas saídas juntas saem fora de ordem: %d linhas", len(linhas))
+	}
+	// Os argumentos chegam como saíram, e o ambiente também.
+	t.Setenv("PATCHD_TESTE", "um valor")
+	if _, out, _ := passa(t, "", false, "/bin/sh", "-c", `echo "$0|$1|$PATCHD_TESTE"`, "com espaço", "--pipe"); out != "com espaço|--pipe|um valor\n" {
+		t.Errorf("%q", out)
+	}
+}
+
+func TestIntermediarioQuandoNaoDa(t *testing.T) {
+	systemdDeMentira(t)
+	if code, _, errs := passa(t, "", false, "/nao/existe"); code != exitNoStart || !strings.Contains(errs, "no such file") {
+		t.Errorf("sem o programa: %d %q", code, errs)
+	}
+	if code, _, _ := passa(t, "", false, "/bin/sh", "-c", "kill -9 $$"); code == 0 {
+		t.Error("morto por um sinal, e disse que foi bem")
+	}
+	quebrado := filepath.Join(t.TempDir(), "systemd-run")
+	if err := os.WriteFile(quebrado, []byte("#!/bin/sh\necho 'Failed to connect to bus' >&2; exit 1\n"), 0o700); err != nil { // #nosec G306 -- um programa de teste
+		t.Fatal(err)
+	}
+	bom := systemdRun
+	systemdRun = quebrado // a unidade nem começa: ninguém chama pelo soquete, e o agente não fica esperando
+	if code, _, errs := passa(t, "", false, "/bin/true"); code != 1 || errs != "Failed to connect to bus\n" {
+		t.Errorf("sem o barramento: %d %q", code, errs)
+	}
+	systemdRun = "/nao/existe"
+	if code, _, errs := passa(t, "", false, "/bin/true"); code != exitNoStart || !strings.Contains(errs, "no such file") {
+		t.Errorf("sem o systemd-run: %d %q", code, errs)
+	}
+	systemdRun, relayDir = bom, "/nao/existe"
+	if code, _, errs := passa(t, "", false, "/bin/true"); code != exitNoStart || errs == "" {
+		t.Errorf("sem a pasta: %d %q", code, errs)
+	}
+	relayDir = t.TempDir()
+	for nome, args := range map[string][]string{"nada": nil, "sem o programa": {"/nao/existe/s"}, "sem o soquete": {"/nao/existe/s", "/bin/true"}} {
+		if code := RelayInside(args); code != exitNoStart {
+			t.Errorf("%s: %d", nome, code)
 		}
 	}
 }
 
-// Um processo que fica para trás com a saída aberta não prende o agente.
+// Um processo que fica para trás com a saída aberta não prende o intermediário: quem encerra a unidade é o systemd.
 func TestIntermediarioComProcessoParaTras(t *testing.T) {
 	systemdDeMentira(t)
-	for nome, f := range map[string]struct {
-		roda repasse
-		args []string
-	}{"por fora": {Relay, []string{"--", "/bin/sh", "-c", "sleep 25 & echo pronto"}}, "por dentro": {porSoquetes(t, RelayInside), []string{"/bin/sh", "-c", "sleep 25 & echo pronto"}}} {
-		inicio := time.Now()
-		code, out, _ := passa(t, f.roda, "", false, f.args...)
-		if code != 0 || out != "pronto\n" || time.Since(inicio) > 15*time.Second {
-			t.Errorf("%s: %d %q em %s", nome, code, out, time.Since(inicio))
-		}
+	inicio := time.Now()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close(); _ = w.Close() }()
+	code := Relay([]string{"--", "/bin/sh", "-c", "sleep 25 & echo pronto"}, r, w, w)
+	b := make([]byte, 32)
+	if n, _ := r.Read(b); code != 0 || string(b[:n]) != "pronto\n" || time.Since(inicio) > 15*time.Second {
+		t.Errorf("%d %q em %s", code, b[:n], time.Since(inicio))
 	}
 }
 
-// Com o SELinux, o comando passa pelo próprio agente, duas vezes: uma de cada lado do systemd.
+// Com o SELinux, o comando passa pelo próprio agente, e nada vai pelo barramento.
 func TestOutsideComSELinux(t *testing.T) {
 	c := outside(Unit{Timeout: time.Minute}, "patchd-fora-1-3", "/usr/local/sbin/patchd-agent", "/bin/sh", []string{"-c", "echo $HOME"})
 	i := slices.Index(c.Args, "--")
-	if c.Name != "/usr/local/sbin/patchd-agent" || c.Args[0] != "fora" || !slices.Contains(c.Args[:i], "--pipe") || c.unit != "patchd-fora-1-3" ||
-		!slices.Equal(c.Args[i+1:], []string{"/usr/local/sbin/patchd-agent", "fora-dentro", "/bin/sh", "-c", "echo $$HOME"}) {
+	if c.Name != "/usr/local/sbin/patchd-agent" || c.Args[0] != "fora" || c.unit != "patchd-fora-1-3" || !slices.Equal(c.Args[i+1:], []string{"/bin/sh", "-c", "echo $$HOME"}) {
 		t.Errorf("%+v", c)
+	}
+	antes := slices.Clone(c.Args)
+	a := throughAgent(c.Args[1:], c.Name, "/run/patchd-fora-9/s")
+	i = slices.Index(a, "--")
+	if slices.Contains(a[:i], "--pipe") || !slices.Contains(a[:i], "--wait") || !slices.Contains(a[:i], "--unit=patchd-fora-1-3") ||
+		!slices.Equal(a[i+1:], []string{c.Name, "fora-dentro", "/run/patchd-fora-9/s", "/bin/sh", "-c", "echo $$HOME"}) || !slices.Equal(antes, c.Args) {
+		t.Errorf("%q", a)
+	}
+	if a := throughAgent([]string{"--pipe"}, "x", "s"); len(a) != 1 {
+		t.Errorf("sem o programa: %q", a)
 	}
 	t.Setenv("PATCHD_SERVICE_MANAGER", "")
 	if n, a := SystemdRun("--pipe", "--", "/bin/true"); n != systemdRunPath || len(a) != 3 {

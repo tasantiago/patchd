@@ -369,6 +369,7 @@ type linuxView struct {
 	KPIs       []macKPI
 	Releases   []linuxReleaseRow
 	Needs      []linuxNeedRow
+	Stuck      int // com o agente anterior e o SELinux: não se atualizam sozinhos
 	Ready      int
 	Rows       []linuxListRow
 	Found      int
@@ -437,6 +438,12 @@ func linuxReleases(all []linuxRow, active string) []linuxReleaseRow {
 
 func (r linuxReleaseRow) Label() string { _, l := linuxLifePill(r.kind); return l }
 
+// selinuxByDefault: a família em que o SELinux vem ligado. Nela, o agente anterior a 24/12/2026 baixa a versão nova e não consegue se trocar (docs/linux.md).
+func selinuxByDefault(release string) bool {
+	low := strings.ToLower(release)
+	return slices.ContainsFunc([]string{"red hat", "rocky", "almalinux", "oracle linux", "centos", "fedora"}, func(p string) bool { return strings.HasPrefix(low, p) })
+}
+
 // linuxPage: GET /painel/linux.
 func (a *api) linuxPage(w http.ResponseWriter, r *http.Request) {
 	v := linuxView{pageBase: a.base(r, "Linux", "linux"), Q: parseLinuxQuery(r.URL.Query())}
@@ -457,6 +464,9 @@ func (a *api) linuxPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(m.Lacks) == 0 {
 			v.Ready++
+		}
+		if slices.Contains(m.Lacks, linuxNeedAgent) && selinuxByDefault(m.Release) {
+			v.Stuck++
 		}
 	}
 	for _, s := range linuxSituations {
@@ -561,6 +571,7 @@ func init() {
 {{range .Releases}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="nowrap"><a href="{{.Href}}">{{.Name}}</a></td><td class="num">{{.N}}</td><td><span class="nivel-pill {{.Pill}}">{{.Label}}</span> {{.Text}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card" id="cuidar-de-longe"><div class="card-cab"><h2>Cuidar de longe</h2><span class="muted">{{.Ready}} de {{.Total}} {{if eq .Total 1}}computador pronto{{else}}computadores prontos{{end}}</span></div>{{if .Needs}}<div class="tabela"><table><thead><tr><th>O que falta</th><th>Computadores</th><th>Sem isso</th></tr></thead><tbody>
 {{range .Needs}}<tr{{if .Active}} class="seg-ativo"{{end}}><td>{{if .N}}<a href="{{.Filter}}">{{.Lack}}</a>{{else}}{{.Lack}}{{end}}</td><td class="num {{if .N}}v-laranja{{else}}v-zero{{end}}">{{.N}}</td><td>{{.Why}}{{if and .Href .N $.CanJob}} <a class="btn" href="{{.Href}}">{{.Action}}</a>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .Stuck}}<p><strong>{{if eq .Stuck 1}}Um deles não se atualiza sozinho{{else}}{{.Stuck}} deles não se atualizam sozinhos{{end}}.</strong> No RHEL, no Rocky, no Alma e no Fedora, com o SELinux ligado, o agente anterior baixa a versão nova e não consegue se trocar. Rode isto uma vez em cada um, no terminal da página dele ou por um pacote de scripts, e publique a versão nova: ele se troca no contato seguinte, em até uma hora. Daí em diante, vai sozinho.</p><pre class="comando">d=/var/lib/patchd/update; mkdir -p -m 700 $d &amp;&amp; chcon -t bin_t $d &amp;&amp; rm -f $d/attempt.json</pre>{{end}}
 {{else}}<p class="muted">Nada falta em nenhum: a TI cuida de todos sem ir até eles.</p>{{end}}</div>
 {{template "conta-de-suporte-linux" .Support}}
 <div class="card" id="programas"><div class="card-cab"><h2>Programas</h2><a class="btn" href="/painel/linux/programas">Abrir a lista</a></div><p class="muted">{{.Programs}} programas prontos para instalar com um clique, na aba Software de cada computador, por campanha ou pela Central.</p></div>

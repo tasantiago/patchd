@@ -153,4 +153,43 @@ func TestPaginaDoLinux(t *testing.T) {
 	}
 }
 
+// Com o SELinux ligado, o agente anterior não consegue trocar a própria versão: a página diz quantos são e o comando que resolve.
+func TestPaginaDoLinuxComOAgentePreso(t *testing.T) {
+	ctx, agora := context.Background(), time.Now().UTC()
+	const comando = `d=/var/lib/patchd/update; mkdir -p -m 700 $d &amp;&amp; chcon -t bin_t $d`
+	novo := []string{protocol.CapabilityJobs, protocol.CapabilityLinuxInstall}
+	for nome, c := range map[string]struct {
+		sistemas [][2]string
+		caps     []string
+		quer     string
+	}{
+		"nenhum":                {[][2]string{{"Ubuntu", "24.04"}, {"Debian GNU/Linux", "13"}}, nil, ""},
+		"um":                    {[][2]string{{"Ubuntu", "24.04"}, {"Rocky Linux", "9.4"}}, nil, "Um deles não se atualiza sozinho.</strong>"},
+		"todos":                 {[][2]string{{"Fedora Linux", "43"}, {"Red Hat Enterprise Linux", "9.6"}, {"AlmaLinux", "10.0"}, {"Oracle Linux Server", "9.5"}, {"CentOS Stream", "9"}}, nil, "5 deles não se atualizam sozinhos.</strong>"},
+		"já com o agente atual": {[][2]string{{"Rocky Linux", "9.4"}}, novo, ""},
+	} {
+		src := &complianceFalso{fleet: protocol.ComplianceFleet{EvaluatedAt: agora}}
+		h, st, _ := ambientePaginas(t, api.WithCompliance(src))
+		for i, so := range c.sistemas {
+			id := idLinux(i + 1)
+			src.fleet.Machines = append(src.fleet.Machines, protocol.ComplianceStatus{MachineID: id, State: "em_dia", LastSeenAt: agora})
+			if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Family: "linux", Name: so[0], Version: so[1], Hostname: "pc-4" + id[7:8]}}); err != nil {
+				t.Fatal(err)
+			}
+			estado := &protocol.MachineState{CollectedAt: agora}
+			if c.caps != nil {
+				estado.Linux = &protocol.LinuxState{}
+				_ = st.SetMachineCapabilities(ctx, id, c.caps)
+			}
+			if err := st.SaveHostState(ctx, id, estado, "192.0.2.10"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b := pagina(h, "GET", "/painel/linux", sessaoTeste, nil).Body.String()
+		if tem := strings.Contains(b, comando); tem != (c.quer != "") || !strings.Contains(b, c.quer) {
+			t.Errorf("%s: comando na página: %v; quero %q", nome, tem, c.quer)
+		}
+	}
+}
+
 func idLinux(i int) string { return fmt.Sprintf("0000%04d-0000-4000-8000-00000000%04d", i, i) }

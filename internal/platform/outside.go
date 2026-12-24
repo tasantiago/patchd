@@ -72,11 +72,7 @@ func outside(u Unit, unit, self, name string, args []string) Command {
 	for _, e := range u.Env {
 		run = append(run, "--setenv="+e)
 	}
-	run = append(run, "--")
-	if self != "" {
-		run = append(run, self, relayInsideCommand)
-	}
-	run = append(run, name)
+	run = append(run, "--", name)
 	for _, a := range args {
 		// O systemd troca ${NOME} pelo valor da variável dele antes de rodar: num script, o ${arquivo} viraria vazio.
 		run = append(run, strings.ReplaceAll(a, "$", "$$"))
@@ -88,11 +84,8 @@ func outside(u Unit, unit, self, name string, args []string) Command {
 	return c
 }
 
-// Os comandos do agente que fazem o intermediário (relay_linux.go).
-const (
-	relayCommand       = "fora"
-	relayInsideCommand = "fora-dentro"
-)
+// relayCommand: o comando do agente que faz o intermediário (relay_linux.go).
+const relayCommand = "fora"
 
 // SystemdRun é o systemd-run com estes argumentos, do jeito que funciona neste computador: com o SELinux ligado, passa pelo próprio agente. Para quem
 // monta a unidade por conta própria e lê a saída (--pipe).

@@ -244,9 +244,16 @@ func (a *ProgramAdder) rpmInstalled(ctx context.Context, names []string) []strin
 	return out
 }
 
+// rpmCount: quantos pacotes há. A chave de um repositório, que o rpm guarda como se fosse um pacote na primeira instalação, não conta.
 func (a *ProgramAdder) rpmCount(ctx context.Context) int {
-	b, _ := a.Run.Run(ctx, rpmPath, "-qa", "--qf", ".\n")
-	return strings.Count(string(b), ".")
+	b, _ := a.Run.Run(ctx, rpmPath, "-qa", "--qf", "%{NAME}\n")
+	n := 0
+	for _, name := range strings.Fields(string(b)) {
+		if name != "gpg-pubkey" {
+			n++
+		}
+	}
+	return n
 }
 
 func notOffered(missing []string, stale error) error {

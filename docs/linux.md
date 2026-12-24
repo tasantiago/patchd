@@ -100,9 +100,18 @@ O que a TI manda fazer no computador precisa do computador inteiro. Por isso rod
 *Read-only file system*, o `/tmp` aparecia vazio, e a Central nunca chegava ao menu nem abria sozinha, embora os guias dissessem que sim.
 Basta atualizar o agente: a unidade é refeita na troca de versão.
 
-**Com o SELinux ligado**, que é o padrão do RHEL, do Rocky, do Alma e do Fedora, os agentes de antes de 24/12/2026 não abriam essas unidades:
-instalar, atualizar, o terminal e os scripts falhavam com *Failed to start transient service unit: Connection reset by peer*. Basta atualizar
-o agente. Não é preciso desligar o SELinux nem mexer na política dele.
+**Com o SELinux ligado**, que é o padrão do RHEL, do Rocky, do Alma e do Fedora, os agentes de antes de 24/12/2026 não atualizavam nem removiam
+pacote: *Failed to start transient service unit: Connection reset by peer*. O atual faz tudo com o SELinux ligado, sem mexer na política dele.
+
+**Esses agentes também não se atualizam sozinhos.** Eles baixam a versão nova e não conseguem se trocar: o SELinux não deixa o `systemd` abrir um
+programa guardado em `/var/lib`. Rode isto uma vez em cada um, no terminal da página dele ou por um pacote de scripts, e publique a versão nova:
+
+```bash
+d=/var/lib/patchd/update; mkdir -p -m 700 $d && chcon -t bin_t $d && rm -f $d/attempt.json
+```
+
+O agente se troca no contato seguinte, em até uma hora, e daí em diante vai sozinho. **Computadores › Linux** diz quantos ainda faltam. Instalar o
+`.rpm` do painel por cima também serve.
 
 Um servidor mínimo sem o D-Bus (o pacote `dbus`) não abre essas unidades: nele, o terminal e os scripts continuam presos às proteções.
 
