@@ -92,8 +92,9 @@ func TestPassadaDaSenhaLocal(t *testing.T) {
 	}
 }
 
-// Os Macs só entram na passada com a conta de suporte escolhida; trocada a conta, a nova vence já, e a do Windows não muda.
-func TestPassadaDaSenhaDosMacs(t *testing.T) {
+// Os Macs e os computadores com Linux só entram na passada com a conta de suporte escolhida, cada sistema com a sua; trocada a conta, a
+// nova vence já, e a do Windows não muda.
+func TestPassadaDaSenhaDosMacsEDosLinux(t *testing.T) {
 	ctx := t.Context()
 	st := store.NewMemory()
 	guarda, _ := machinebox.Generate()
@@ -103,7 +104,7 @@ func TestPassadaDaSenhaDosMacs(t *testing.T) {
 	par := parametros{LocalAdminKey: "30"}
 	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: time.Now, params: par, jobKey: priv}
 	WithBIOSEscrow(guarda)(a)
-	for id, caps := range map[string][]string{"mac-ana": {protocol.CapabilityLocalAdminMac}, "note-rui": {protocol.CapabilityLocalAdmin}} {
+	for id, caps := range map[string][]string{"mac-ana": {protocol.CapabilityLocalAdminMac}, "note-rui": {protocol.CapabilityLocalAdmin}, "lin-bia": {protocol.CapabilityLocalAdminLinux}} {
 		_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
 		if _, err := st.CheckInAll(ctx, id, store.Checkin{Capabilities: caps, At: time.Now(), State: &protocol.MachineState{CollectedAt: time.Now(), BoxKey: machinebox.EncodePublic(pub)}}); err != nil {
 			t.Fatal(err)
@@ -113,7 +114,7 @@ func TestPassadaDaSenhaDosMacs(t *testing.T) {
 	passa := func(nome string, idade int, quer map[string]string) {
 		t.Helper()
 		antes := map[string]int{}
-		for _, id := range []string{"mac-ana", "note-rui"} {
+		for _, id := range []string{"mac-ana", "note-rui", "lin-bia"} {
 			l, _ := st.LocalAdminPasswords(ctx, id)
 			antes[id] = len(l)
 		}
@@ -141,6 +142,12 @@ func TestPassadaDaSenhaDosMacs(t *testing.T) {
 	passa("outra conta", 31, map[string]string{"mac-ana": "ti"})
 	passa("a do Mac venceu", 2, map[string]string{"mac-ana": "ti"})
 	passa("no prazo de novo", 0, nil)
+	par[LocalAdminLinuxKey] = "root"
+	passa("com a conta do Linux", 31, map[string]string{"lin-bia": "root"})
+	passa("a do Linux venceu", 2, map[string]string{"lin-bia": "root"})
+	par[LocalAdminLinuxKey], par[LocalAdminMacKey] = "suporte", ""
+	passa("outra conta no Linux, e nenhuma nos Macs", 0, map[string]string{"lin-bia": "suporte"})
+	passa("no prazo, os três", 0, nil)
 }
 
 type parametros map[string]string

@@ -161,6 +161,23 @@ func TestAdministradoresEsperados(t *testing.T) {
 	}
 }
 
+// A conta de suporte de que o patchd cuida é esperada, cada sistema com a sua.
+func TestContaDeSuporteNaoEAdministradorAMais(t *testing.T) {
+	pol := Policy{Support: map[string]string{"darwin": "suporte", "linux": "ti", "windows": ""}}
+	for _, c := range []struct {
+		os, conta string
+		sobra     bool
+	}{{"darwin", "suporte", false}, {"darwin", "ti", true}, {"linux", "ti", false}, {"linux", "suporte", true}, {"windows", "suporte", true}, {"windows", "", true}} {
+		p := protocol.Posture{OS: c.os, Admins: []protocol.PostureAdmin{{Name: c.conta, Local: true}}}
+		if got := len(Unexpected(p, pol)) == 1; got != c.sobra {
+			t.Errorf("%s %q: %v", c.os, c.conta, got)
+		}
+	}
+	if l := Unexpected(protocol.Posture{OS: "linux", Admins: []protocol.PostureAdmin{{Name: "ti"}}}, Policy{}); len(l) != 1 {
+		t.Error("sem a conta escolhida, ninguém é de suporte")
+	}
+}
+
 // As mudanças: a primeira avaliação só registra; piorar e melhorar são eventos; a leitura que
 // falha uma vez não vira dois avisos; administrador novo conta mesmo com o nível igual.
 func TestMudancas(t *testing.T) {

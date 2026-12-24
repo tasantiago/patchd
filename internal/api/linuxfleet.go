@@ -374,6 +374,9 @@ type linuxView struct {
 	CSV        string
 	Programs   int
 	CanJob     bool
+	Support    linuxSupportView
+	Flash      string
+	FlashBad   bool
 }
 
 func (m linuxRow) row() linuxListRow {
@@ -480,6 +483,11 @@ func (a *api) linuxPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.CSV = linuxQuery{Situation: v.Q.Situation, Release: v.Q.Release, Need: v.Q.Need, Q: v.Q.Q}.href(linuxPath + ".csv")
 	v.Filter = v.Q.text()
+	if v.Support, err = a.linuxSupportViewOf(r.Context(), v.Admin && len(all) > 0); err != nil {
+		a.internalError(w, r, "ler a conta de suporte dos computadores com Linux", err)
+		return
+	}
+	v.Flash, v.FlashBad = linuxSupportFlash(r.URL.Query())
 	a.render(w, r, http.StatusOK, "linux", v)
 }
 
@@ -542,12 +550,14 @@ func init() {
 	template.Must(pages.New("linux").Parse(`{{template "topo" .}}
 <h1>{{.Title}}</h1>
 <p class="muted">Cada computador com Linux, o que ele precisa e por quê.</p>
+{{if .Flash}}<p class="aviso {{if .FlashBad}}erro{{else}}ok{{end}}" role="status">{{.Flash}}</p>{{end}}
 {{if .Total}}<ul class="kpis">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 <div class="card" id="versoes"><div class="card-cab"><h2>Até quando cada versão recebe correções</h2><span class="muted">{{.Total}} {{if eq .Total 1}}computador{{else}}computadores{{end}}</span></div><div class="tabela"><table><thead><tr><th>Sistema</th><th>Computadores</th><th>Suporte</th></tr></thead><tbody>
 {{range .Releases}}<tr{{if .Active}} class="seg-ativo"{{end}}><td class="nowrap"><a href="{{.Href}}">{{.Name}}</a></td><td class="num">{{.N}}</td><td><span class="nivel-pill {{.Pill}}">{{.Label}}</span> {{.Text}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card" id="cuidar-de-longe"><div class="card-cab"><h2>Cuidar de longe</h2><span class="muted">{{.Ready}} de {{.Total}} {{if eq .Total 1}}computador pronto{{else}}computadores prontos{{end}}</span></div>{{if .Needs}}<div class="tabela"><table><thead><tr><th>O que falta</th><th>Computadores</th><th>Sem isso</th></tr></thead><tbody>
 {{range .Needs}}<tr{{if .Active}} class="seg-ativo"{{end}}><td>{{if .N}}<a href="{{.Filter}}">{{.Lack}}</a>{{else}}{{.Lack}}{{end}}</td><td class="num {{if .N}}v-laranja{{else}}v-zero{{end}}">{{.N}}</td><td>{{.Why}}{{if and .Href .N $.CanJob}} <a class="btn" href="{{.Href}}">{{.Action}}</a>{{end}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">Nada falta em nenhum: a TI cuida de todos sem ir até eles.</p>{{end}}</div>
+{{template "conta-de-suporte-linux" .Support}}
 <div class="card" id="programas"><div class="card-cab"><h2>Programas</h2><a class="btn" href="/painel/linux/programas">Abrir a lista</a></div><p class="muted">{{.Programs}} programas prontos para instalar com um clique, na aba Software de cada computador, por campanha ou pela Central.</p></div>
 <div class="card" id="lista"><div class="card-cab"><h2>Computadores{{if .Filter}} · {{.Filter}}{{end}} <span class="muted">({{.Found}})</span></h2><span class="grupo-btn">{{if .Filter}}<a class="btn" href="/painel/linux">Limpar filtro</a>{{end}}<a class="btn" href="{{.CSV}}">CSV</a></span></div>
 <form class="seg-busca" method="get" action="/painel/linux">{{if .Q.Situation}}<input type="hidden" name="situacao" value="{{.Q.Situation}}">{{end}}{{if .Q.Release}}<input type="hidden" name="sistema" value="{{.Q.Release}}">{{end}}{{if .Q.Need}}<input type="hidden" name="falta" value="{{.Q.Need}}">{{end}}<input type="search" name="q" value="{{.Q.Q}}" maxlength="100" placeholder="nome, usuário, serial, modelo, local, área de trabalho" aria-label="buscar na lista"><button type="submit">Buscar</button></form>

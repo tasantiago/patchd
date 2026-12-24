@@ -217,7 +217,7 @@ func TestPedidoDoMac(t *testing.T) {
 			recebeu = append(recebeu, "windows")
 			return "Administrador", false, nil
 		},
-		SetMac: func(_ context.Context, account, pw string, old []string) (string, error) {
+		SetSupport: func(_ context.Context, account, pw string, old []string) (string, error) {
 			recebeu = append(append(recebeu, account, pw), old...)
 			return "feito", nil
 		}}
@@ -230,7 +230,7 @@ func TestPedidoDoMac(t *testing.T) {
 	doWindows.Account, doWindows.Old = "", nil
 	aberta.Old = []string{fecha(machinebox.PurposeBIOS, velha)}
 	noWindows := r
-	noWindows.SetMac = nil
+	noWindows.SetSupport = nil
 	for nome, f := range map[string]func() (string, error){
 		"o do Windows, num Mac":            func() (string, error) { return r.Run(t.Context(), 1, doWindows) },
 		"o do Mac, num Windows":            func() (string, error) { return noWindows.Run(t.Context(), 1, p) },

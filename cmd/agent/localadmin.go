@@ -19,10 +19,10 @@ func newLocalAdmin(boxPriv []byte) func(context.Context, int64, jobs.LocalAdminP
 		return nil
 	}
 	return localadmin.Runner{
-		BoxKeyID: machinebox.KeyID(pub),
-		Open:     func(purpose string, sealed []byte) ([]byte, error) { return machinebox.Open(boxPriv, purpose, sealed) },
-		Refusal:  localadmin.Refusal,
-		Set:      localadmin.Set,
-		SetMac:   localadmin.SetMac,
+		BoxKeyID:   machinebox.KeyID(pub),
+		Open:       func(purpose string, sealed []byte) ([]byte, error) { return machinebox.Open(boxPriv, purpose, sealed) },
+		Refusal:    localadmin.Refusal,
+		Set:        localadmin.Set,
+		SetSupport: localadmin.SetSupport,
 	}.Run
 }
