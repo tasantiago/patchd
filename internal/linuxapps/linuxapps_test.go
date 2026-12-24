@@ -2,6 +2,7 @@ package linuxapps
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -259,4 +260,52 @@ func TestNomesDoMenuPorPacote(t *testing.T) {
 	if got := Titles(context.Background(), falso{}, "dpkg", filepath.Join(dir, "nao-ha")); got != nil {
 		t.Errorf("sem a pasta: %q", got)
 	}
+}
+
+// catalogo monta um .mo com estes pares, em ordem.
+func catalogo(order binary.ByteOrder, pares ...[2]string) []byte {
+	n := len(pares)
+	cab, corpo := make([]byte, 28+16*n), []byte{}
+	for i, v := range []uint32{0x950412de, 0, uint32(n), 28, uint32(28 + 8*n), 0, 0} {
+		order.PutUint32(cab[4*i:], v)
+	}
+	for lado := range 2 {
+		for i, p := range pares {
+			at := 28 + 8*n*lado + 8*i
+			order.PutUint32(cab[at:], uint32(len(p[lado])))
+			order.PutUint32(cab[at+4:], uint32(len(cab)+len(corpo)))
+			corpo = append(append(corpo, p[lado]...), 0)
+		}
+	}
+	return append(cab, corpo...)
+}
+
+// O Ubuntu guarda a tradução fora do .desktop.
+func TestNomeDoMenuTraduzidoPeloUbuntu(t *testing.T) {
+	dir := t.TempDir()
+	antes := localeDirs
+	t.Cleanup(func() { localeDirs = antes })
+	localeDirs = []string{filepath.Join(dir, "langpack"), filepath.Join(dir, "locale")}
+	for _, o := range []binary.ByteOrder{binary.LittleEndian, binary.BigEndian} {
+		grava(t, dir, map[string]string{"langpack/pt_BR/LC_MESSAGES/evince.mo": string(catalogo(o, [2]string{"", "Language: pt_BR"}, [2]string{"Document Viewer", "Visualizador de documentos"}, [2]string{"Open", "Abrir"}))})
+		if n := menuName([]byte("[Desktop Entry]\nType=Application\nName=Document Viewer\nX-Ubuntu-Gettext-Domain=evince\n")); n != "Visualizador de documentos" {
+			t.Errorf("%v: %q", o, n)
+		}
+	}
+	for desktop, quer := range map[string]string{
+		"Name=Sem tradução\nX-Ubuntu-Gettext-Domain=evince":                         "Sem tradução",
+		"Name=Document Viewer\nX-Ubuntu-Gettext-Domain=nao-ha":                      "Document Viewer",
+		"Name=Document Viewer\nX-Ubuntu-Gettext-Domain=../../../etc/x":              "Document Viewer",
+		"Name=Document Viewer\nName[pt_BR]=Já veio\nX-Ubuntu-Gettext-Domain=evince": "Já veio",
+	} {
+		if n := menuName([]byte("[Desktop Entry]\nType=Application\n" + desktop + "\n")); n != quer {
+			t.Errorf("%q: %q", desktop, n)
+		}
+	}
+}
+
+func FuzzCatalogoDeTraducao(f *testing.F) {
+	f.Add(catalogo(binary.LittleEndian, [2]string{"a", "b"}), "a")
+	f.Add([]byte("\xde\x12\x04\x95"), "a")
+	f.Fuzz(func(t *testing.T, data []byte, msg string) { lookupMO(data, msg) }) // não estoura com arquivo estragado
 }

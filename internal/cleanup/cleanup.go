@@ -29,14 +29,16 @@ type Cleaner struct {
 	DataDir string           // a pasta de dados do agente (o item patchd)
 	Run     platform.Runner  // DISM, systemd-tmpfiles, apt-get, journalctl
 	Stores  linuxapps.Stores // Linux: o Snap e o Flatpak
-	now     func() time.Time
+	// SnapCache: a pasta em que o Snap guarda o que baixou.
+	SnapCache string
+	now       func() time.Time
 	// free: o espaço livre no disco do sistema (nos testes, um falso). -1: não soube.
 	free func() int64
 }
 
 // New cria a limpeza.
 func New(dataDir string, run platform.Runner) *Cleaner {
-	return &Cleaner{DataDir: dataDir, Run: run, Stores: linuxapps.Here(run), now: time.Now, free: systemFree}
+	return &Cleaner{DataDir: dataDir, Run: run, Stores: linuxapps.Here(run), SnapCache: "/var/lib/snapd/cache", now: time.Now, free: systemFree}
 }
 
 // itemReport: o que um item fez.

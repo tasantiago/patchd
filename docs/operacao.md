@@ -2181,7 +2181,8 @@ segue a mesma regra das atualizações (adia, ou fecha com aviso na campanha).
 **Inventário › Programas instalados** junta, por sistema (Windows, Linux, macOS), tudo o que o
 inventário das máquinas mostra: o programa (o nome sem versão nem arquitetura), o fabricante, as
 versões e quantas máquinas têm cada uma. A busca acha pelo nome ou pelo fabricante; os
-componentes do sistema e as atualizações ficam escondidos até clicar em "mostrar". A lista é refeita a cada 10 minutos. Clicando no programa, a página dele mostra
+componentes do sistema e as atualizações ficam escondidos até clicar em "mostrar" (no Linux, ficam os programas do
+menu: [linux.md](linux.md), "Programas"). A lista é refeita a cada 10 minutos. Clicando no programa, a página dele mostra
 as versões, as máquinas e, no Windows, como cada instalação sai (MSI, silenciosa do fabricante,
 Inno Setup, ou "sem desinstalação silenciosa").
 

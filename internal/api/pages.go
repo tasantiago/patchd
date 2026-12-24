@@ -1903,7 +1903,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <input type="search" name="q" value="{{.Software.Q}}" maxlength="100" placeholder="Nome, fabricante ou versão" aria-label="buscar software">
 <button type="submit">Buscar</button>{{if .Software.Q}} <a href="/painel/maquinas/{{.D.MachineID}}?aba=software">Limpar</a>{{end}}
 </form>
-{{with .Software}}{{if and .Programs (not .Q)}}<p class="muted">{{if .All}}Todos os {{.Packages}} pacotes, com as peças do sistema. <a href="{{.ProgramsHref}}">Só os {{.Programs}} programas do menu</a>{{else}}Os {{.Programs}} programas que aparecem no menu deste computador. <a href="{{.PackagesHref}}">Ver todos os {{.Packages}} pacotes</a>. A busca procura em todos.{{end}}</p>{{end}}{{end}}
+{{with .Software}}{{if and .Programs (not .Q)}}<p class="muted">{{if .All}}Todos os {{.Packages}} pacotes, com as peças do sistema. <a href="{{.ProgramsHref}}">Só {{if eq .Programs 1}}o programa{{else}}os {{.Programs}} programas{{end}} do menu</a>{{else}}{{if eq .Programs 1}}O programa que aparece{{else}}Os {{.Programs}} programas que aparecem{{end}} no menu deste computador. <a href="{{.PackagesHref}}">Ver todos os {{.Packages}} pacotes</a>. A busca procura em todos.{{end}}</p>{{end}}{{end}}
 {{if .Software.RemoveNote}}<p class="muted">{{.Software.RemoveNote}}</p>{{end}}
 {{if .Software.Rows}}<div class="tabela"><table>
 <thead><tr><th>Nome</th><th>Versão</th><th>Fabricante</th><th>Instalado em</th><th>Escopo</th><th>Arquitetura</th>{{if .Software.CanRemove}}<th>Remover</th>{{end}}</tr></thead>

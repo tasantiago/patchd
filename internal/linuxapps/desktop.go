@@ -107,7 +107,7 @@ func pickTitles(names, owners map[string]string) map[string]string {
 
 // menuName lê o nome do programa num arquivo .desktop, em português quando há; vazio: ele não aparece no menu.
 func menuName(data []byte) string {
-	var name, pt, br, typ string
+	var name, pt, br, typ, domain string
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(nil, maxDesktop)
 	in := false
@@ -134,6 +134,8 @@ func menuName(data []byte) string {
 			br = v
 		case "Type":
 			typ = v
+		case "X-Ubuntu-Gettext-Domain":
+			domain = v
 		case "NoDisplay", "Hidden":
 			if strings.EqualFold(v, "true") {
 				return ""
@@ -142,6 +144,9 @@ func menuName(data []byte) string {
 	}
 	if typ != "Application" {
 		return ""
+	}
+	if br == "" && domain != "" {
+		br = translate(domain, name)
 	}
 	for _, n := range []string{br, pt, name} {
 		if n != "" {

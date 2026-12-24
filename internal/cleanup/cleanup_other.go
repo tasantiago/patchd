@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"time"
@@ -82,12 +83,33 @@ func (c *Cleaner) cleanStores(ctx context.Context, rep *itemReport) {
 		if n > 0 {
 			rep.say(fmt.Sprintf("%d versão(ões) antiga(s) de programas do Snap", n))
 		}
+		rep.freed += dropSnapCache(c.SnapCache)
 	}
 	if c.Stores.HasFlatpak() {
 		// Fora das proteções do serviço: o Flatpak refaz o menu e os ícones num processo isolado.
 		o := platform.Outside(platform.Unit{Timeout: 15 * time.Minute}, linuxapps.FlatpakPath, "uninstall", "--system", "--unused", "-y", "--noninteractive")
 		c.runTool(ctx, rep, 16*time.Minute, o.Name, o.Args...)
 	}
+}
+
+// dropSnapCache apaga da pasta de downloads do Snap o que não está mais instalado. Cada arquivo dela é o mesmo do programa instalado, com
+// dois nomes: enquanto sobra um, a versão que saiu continua ocupando o disco.
+func dropSnapCache(dir string) (freed int64) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		var st unix.Stat_t
+		if !e.Type().IsRegular() || unix.Lstat(path, &st) != nil || st.Nlink != 1 {
+			continue
+		}
+		if os.Remove(path) == nil {
+			freed += st.Size
+		}
+	}
+	return freed
 }
 
 // snapRevision: um número, ou x e um número na instalada de um arquivo.
