@@ -14,7 +14,7 @@ iso() {
   sudo mount -t overlay -o "lowerdir=$l,upperdir=$PWD/u,workdir=$PWD/w" overlay r
 }
 case $alvo in
-mint) docker_ linuxmintd/mint23-amd64 linuxmintd/mint22.3-amd64 linuxmintd/mint22-amd64 ;;
+mint) b=https://mirrors.edge.kernel.org/linuxmint/stable/; v=$(curl -fsSL $b | grep -oE 'href="[0-9.]+/' | grep -oE '[0-9.]+' | sort -V | tail -1); iso "$(acha $b$v/ 'linuxmint-[0-9.]+-cinnamon-64bit\.iso')" ;;
 lmde) docker_ linuxmintd/lmde7-amd64 linuxmintd/lmde6-amd64 ;;
 kali) docker_ kalilinux/kali-rolling ;;
 parrot) docker_ parrotsec/core parrotsec/security ;;
@@ -39,7 +39,7 @@ apt-cache policy | grep -E '^ +release' | sed 's/^ *//' | sort -u | cut -c1-200
 echo "##### o que falta"; apt-get -s dist-upgrade 2>/dev/null | grep '^Inst' > /tmp/p; echo "FATO $(wc -l < /tmp/p) pendentes"; sed -E 's/^Inst \S+ (\[[^]]*\] )?\(\S+ (.*) \[[^]]*\]\).*/\2/' /tmp/p | tr ',' '\n' | sed 's/^ *//' | sort | uniq -c | sort -rn | head -12; grep '^Remv' -c <(apt-get -s dist-upgrade 2>/dev/null)
 echo "##### a área de trabalho"; ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; for c in zenity notify-send snap flatpak gst-launch-1.0 kdialog; do command -v $c; done; ls /usr/share/distro-info 2>/dev/null; grep -rh "^Name=\|^DesktopNames=" /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null | head
 echo "##### o agente"; agente -inventory > /tmp/i.json 2>/tmp/i.err; echo "FATO inventário saiu $?: $(grep -c '"source"' /tmp/i.json) programas"; grep -A12 '"os"' /tmp/i.json | head -14; grep -v "de container" /tmp/i.err | head -3
-agente -state 2>&1 | grep -A14 '"linux"' | head -20; avalia 2>&1 | grep -v "^  [a-z]" | head -4
+agente -state 2>&1 | grep -A14 '"linux"' | head -20; for f in /usr/share/distro-info/*.csv; do case $f in */ubuntu.csv|*/debian.csv|*/elxr.csv) ;; *) echo "-- $f"; head -1 $f; tail -2 $f ;; esac; done; avalia 2>&1 | grep -v "^  [a-z]" | head -4
 echo "##### programas"; ofertas
 X
 sudo cp dentro.sh r/usr/local/bin/dentro.sh; sudo systemd-nspawn -q -D r --resolv-conf=replace-host --timezone=off /bin/bash /usr/local/bin/dentro.sh 2>&1 | cut -c1-600
