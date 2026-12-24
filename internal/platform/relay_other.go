@@ -10,4 +10,4 @@ func relayNeeded() string { return "" }
 // Relay e RelayInside: só no Linux.
 func Relay(args []string, stdin, stdout, stderr *os.File) int { return 2 }
 
-func RelayInside(args []string, stdin, stdout, stderr *os.File) int { return 2 }
+func RelayInside(args []string) int { return 2 }
