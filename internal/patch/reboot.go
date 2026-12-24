@@ -119,6 +119,23 @@ func kernelNewer(newest, running string) bool {
 	return err == nil && c > 0
 }
 
+// parseNeedsRestarting lê o "dnf needs-restarting -r", que os dois dnf respondem igual: se é preciso reiniciar, e por causa de quais pacotes. ok
+// falso: não é a resposta dele.
+func parseNeedsRestarting(text string) (pending bool, packages []string, ok bool) {
+	switch {
+	case strings.Contains(text, "Reboot should not be necessary"):
+		return false, nil, true
+	case !strings.Contains(text, "Reboot is required"):
+		return false, nil, false
+	}
+	for _, l := range strings.Split(text, "\n") {
+		if name, found := strings.CutPrefix(strings.TrimSpace(l), "* "); found && !strings.Contains(name, " ") {
+			packages = append(packages, name)
+		}
+	}
+	return true, packages, true
+}
+
 // parseRebootRequiredPkgs lê o /run/reboot-required.pkgs: um pacote por linha, sem repetição.
 func parseRebootRequiredPkgs(data []byte) []string {
 	var out []string
