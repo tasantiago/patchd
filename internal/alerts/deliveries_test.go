@@ -25,15 +25,18 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	for _, cve := range []string{"CVE-2026-1", "CVE-2026-2"} { // duas CVEs da mesma atualização: um aviso só
 		_, _ = st.ApprovePatch(ctx, store.PatchApproval{Item: cve, FixedIn: "26300.9711 (KB5127648)", ApprovedBy: "rui.lima", DeliverSince: &desde})
 	}
+	tipo := jobs.TypeWinUpdate
 	raw, _ := json.Marshal(jobs.WinUpdateParams{Updates: []jobs.WinUpdate{{ID: "0b9b6f0c-1d2e-4f3a-9b8c-7d6e5f4a3b2c", KB: "5127648"}}})
-	falha := func(n int) {
+	maq := 0
+	falha := func(n int) { // em n computadores que ainda não tinham recebido
 		t.Helper()
-		for i := range n {
-			id := fmt.Sprintf("m%d", i)
+		for range n {
+			maq++
+			id := fmt.Sprintf("m%d", maq)
 			_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
 			job, _ := st.NextJobID(ctx)
-			p, _ := json.Marshal(jobs.Job{ID: job, MachineID: id, Type: jobs.TypeWinUpdate, Params: raw})
-			if err := st.CreateJob(ctx, store.NewJob{ID: job, MachineID: id, Type: jobs.TypeWinUpdate, Signed: protocol.SignedJob{Payload: string(p)}, CreatedBy: store.DeliveryAuthor, NotAfter: agora.Add(time.Hour)}); err != nil {
+			p, _ := json.Marshal(jobs.Job{ID: job, MachineID: id, Type: tipo, Params: raw})
+			if err := st.CreateJob(ctx, store.NewJob{ID: job, MachineID: id, Type: tipo, Signed: protocol.SignedJob{Payload: string(p)}, CreatedBy: store.DeliveryAuthor, NotAfter: agora.Add(time.Hour)}); err != nil {
 				t.Fatal(err)
 			}
 			_, _ = st.FinishJob(ctx, job, jobs.StateFailed, "o agente informou falha: 0x80070643", agora)
@@ -66,6 +69,25 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	falha(5)
 	if n, _ := w.Step(ctx); n != 1 || len(cx.achar("Entrega parada")) != 2 {
 		t.Errorf("parou de novo: %d %v", n, cx.msgs)
+	}
+	// As que foram nos mesmos pedidos param juntas, e vão num aviso só.
+	agora = agora.Add(time.Hour)
+	desde = agora
+	for i, p := range []string{"curl", "bash", "openssl"} {
+		_, _ = st.ApprovePatch(ctx, store.PatchApproval{Item: p, FixedIn: fmt.Sprintf("1.%d", i), ApprovedBy: "rui.lima", DeliverSince: &desde})
+	}
+	raw, _ = json.Marshal(jobs.UpdateParams{Packages: []jobs.Package{{Name: "curl", MinVersion: "1.0"}, {Name: "bash", MinVersion: "1.1"}, {Name: "openssl", MinVersion: "1.2"}}})
+	tipo = jobs.TypeUpdate
+	falha(5)
+	if n, err := w.Step(ctx); n != 1 || err != nil {
+		t.Fatalf("três juntas: %d %v %v", n, err, cx.msgs)
+	}
+	if m := cx.achar("Entrega parada: 3 atualizações"); len(m) != 1 || !strings.Contains(m[0], "A entrega automática de 3 atualizações parou sozinha: 5 dos últimos 5") || !strings.Contains(m[0], "uma só pode ter segurado as outras:\nbash 1.1\ncurl 1.0\nopenssl 1.2\n\nOs outros computadores não recebem até alguém retomar, na lista de Patch. Se os que já estavam com elas conseguirem, a entrega volta sozinha.") ||
+		!strings.HasSuffix(m[0], "https://patchd.exemplo.local:8443/painel/patch") {
+		t.Errorf("o aviso das três: %q", cx.msgs)
+	}
+	if n, _ := w.Step(ctx); n != 0 {
+		t.Errorf("repetiu: %v", cx.msgs)
 	}
 	// Sem o tipo "campanhas", não sai.
 	w.Kinds = []string{KindPerf}

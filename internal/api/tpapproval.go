@@ -50,6 +50,7 @@ type tpVersionRow struct {
 	Approved                     bool
 	ApprovedBy, ApprovedAt, Note string
 	DeliverSince                 string // desde quando vai sozinha (delivery.go); vazio: só quando alguém pede
+	Stopped                      string // e parou, porque muitos não conseguiram
 	CanApprove, CanRevoke        bool
 	CanDelete                    bool   // Aula 23.3: admin e não aprovada
 	CampaignHref                 string // aprovada, admin e chave de jobs: o formulário da campanha já preenchido (Aula 14.8)
@@ -134,6 +135,9 @@ func (a *api) fillInstallers(r *http.Request, v *tpProgramView) error {
 				row.Approved, row.ApprovedBy, row.ApprovedAt, row.Note = true, ap.ApprovedBy, a.stamp(ap.ApprovedAt), ap.Note
 				if ap.DeliverSince != nil {
 					row.DeliverSince = a.stamp(*ap.DeliverSince)
+					if ap.Stop != nil {
+						row.Stopped = clipList(delivery.StopText(*ap.Stop), 300)
+					}
 				}
 			}
 			row.CanApprove, row.CanRevoke = v.Admin && !row.Approved, v.Admin && row.Approved

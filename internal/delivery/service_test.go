@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -117,19 +118,43 @@ func (p *parque) contato(id string) (levou, diz string) {
 	return strings.Join(l, "; "), n.Why
 }
 
-// termina encerra o job que o contato entregou.
-func (p *parque) termina(id, estado, detalhe string) {
+// recebe entrega ao agente o job que o contato criou; encerra grava o resultado dele. termina faz os dois.
+func (p *parque) recebe(id string) int64 {
 	p.t.Helper()
 	env, err := p.st.DeliverJobs(p.t.Context(), id, p.agora)
 	if err != nil || len(env) != 1 {
 		p.t.Fatalf("%s: %d jobs entregues, %v", id, len(env), err)
 	}
-	if ok, err := p.st.FinishJob(p.t.Context(), jobs.ID(env[0]), estado, detalhe, p.agora); !ok || err != nil {
+	return jobs.ID(env[0])
+}
+
+func (p *parque) encerra(job int64, estado, detalhe string) {
+	p.t.Helper()
+	if ok, err := p.st.FinishJob(p.t.Context(), job, estado, detalhe, p.agora); !ok || err != nil {
 		p.t.Fatal(ok, err)
 	}
 }
 
+func (p *parque) termina(id, estado, detalhe string) {
+	p.t.Helper()
+	p.encerra(p.recebe(id), estado, detalhe)
+}
+
 func (p *parque) passa(d time.Duration) { p.agora = p.agora.Add(d) }
+
+// paradas: as entregas que o painel mostra paradas.
+func (p *parque) paradas() []Stopped {
+	p.t.Helper()
+	patches, err := p.st.PatchApprovals(p.t.Context())
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	apps, err := p.st.ThirdPartyApprovals(p.t.Context())
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return Stops(patches, apps)
+}
 
 // O pedido de 24/12: aprovou, o computador recebe no próximo contato, sem ninguém pedir nele.
 func TestAprovouVaiNoProximoContato(t *testing.T) {
@@ -411,7 +436,7 @@ func TestEntregaParaQuandoMuitosFalham(t *testing.T) {
 	for i := range 6 {
 		id := fmt.Sprintf("m%d", i)
 		p.maquina(id, "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
-		p.passa(resultsTTL)
+		p.passa(reviewEvery)
 		l, diz := p.contato(id)
 		if i == 5 {
 			if l != "" || !strings.Contains(diz, "a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (dependência quebrada)") {
@@ -424,9 +449,8 @@ func TestEntregaParaQuandoMuitosFalham(t *testing.T) {
 		}
 		p.termina(id, jobs.StateFailed, "dependência quebrada")
 	}
-	paradas, err := Held(t.Context(), p.st, p.agora)
-	if err != nil || len(paradas) != 1 || paradas[0].Label != "curl 8.5.0-2ubuntu10.7" || paradas[0].Item != "curl" || paradas[0].Failed != 5 {
-		t.Errorf("paradas: %+v %v", paradas, err)
+	if l := p.paradas(); len(l) != 1 || l[0].Label != "curl 8.5.0-2ubuntu10.7" || l[0].Item != "curl" || l[0].Failed != 5 {
+		t.Errorf("paradas: %+v", l)
 	}
 	p.maquina("m9", "Ubuntu 24.04", estacao, pendente("bash", "5.2-3"))
 	p.aprova("bash", "5.2-3", true)
@@ -521,5 +545,242 @@ func TestEntregaComErroNaoEsqueceOComputador(t *testing.T) {
 	}
 	if _, ok := nenhum.Status("m1", SystemScope); ok {
 		t.Error("sem o serviço, sem resposta")
+	}
+}
+
+// Uma correção parada não segura as outras do mesmo computador.
+func TestParadaNaoSeguraAsOutras(t *testing.T) {
+	p := novoParque(t)
+	p.aprova("curl", "8.5.0-2ubuntu10.7", true)
+	for i := range 5 {
+		id := fmt.Sprintf("m%d", i)
+		p.maquina(id, "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+		if l, diz := p.contato(id); l == "" {
+			t.Fatalf("%s: %q", id, diz)
+		}
+		p.termina(id, jobs.StateFailed, "dependência quebrada")
+	}
+	p.passa(reviewEvery)
+	p.aprova("bash", "5.2-3", true)
+	p.maquina("m9", "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"), pendente("bash", "5.2-3"))
+	if l, diz := p.contato("m9"); l != "bash 5.2-3" {
+		t.Errorf("só a que não parou: %q %q", l, diz)
+	}
+}
+
+// A parada dura até alguém retomar: nem os resultados das outras correções, nem o tempo, a desfazem.
+func TestParadaDuraAteRetomar(t *testing.T) {
+	p := novoParque(t)
+	p.aprova("curl", "8.5.0-2ubuntu10.7", true)
+	p.aprova("bash", "5.2-3", true)
+	vai := func(id string, it protocol.PendingItem, estado, detalhe string) {
+		t.Helper()
+		p.maquina(id, "Ubuntu 24.04", estacao, it)
+		if l, diz := p.contato(id); l == "" {
+			t.Fatalf("%s: %q", id, diz)
+		}
+		p.termina(id, estado, detalhe)
+	}
+	for i := range 5 {
+		vai(fmt.Sprintf("m%d", i), pendente("curl", "8.5.0-2ubuntu10.7"), jobs.StateFailed, "dependência quebrada")
+	}
+	parada := func(quando string) {
+		t.Helper()
+		p.passa(reviewEvery)
+		id := "novo " + quando
+		p.maquina(id, "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+		if l, diz := p.contato(id); l != "" || !strings.Contains(diz, "a entrega parou sozinha") {
+			t.Errorf("%s: %q %q", quando, l, diz)
+		}
+		if l := p.paradas(); len(l) != 1 || l[0].Item != "curl" || l[0].Failed != 5 {
+			t.Errorf("%s, no painel: %+v", quando, l)
+		}
+	}
+	parada("logo depois")
+	for i := range 600 {
+		vai(fmt.Sprintf("b%d", i), pendente("bash", "5.2-3"), jobs.StateDone, "ok")
+	}
+	parada("depois de 600 resultados de outra")
+	p.passa(90 * 24 * time.Hour)
+	parada("três meses depois")
+}
+
+// Quem falha termina antes de quem instala. Se os que já estavam com a correção conseguirem, a entrega volta sozinha.
+func TestParadaVoltaSeOsOutrosConseguem(t *testing.T) {
+	p := novoParque(t)
+	p.aprova("curl", "8.5.0-2ubuntu10.7", true)
+	var comEles []int64
+	for i := range 12 {
+		id := fmt.Sprintf("m%02d", i)
+		p.maquina(id, "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+		if l, diz := p.contato(id); l == "" {
+			t.Fatalf("%s: %q", id, diz)
+		}
+		comEles = append(comEles, p.recebe(id))
+	}
+	for _, job := range comEles[:5] {
+		p.encerra(job, jobs.StateFailed, "repositório fora do ar")
+	}
+	p.maquina("novo", "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+	p.passa(reviewEvery)
+	if l, diz := p.contato("novo"); l != "" || !strings.Contains(diz, "5 dos últimos 5 computadores não conseguiram") {
+		t.Errorf("cinco falhas e sete a caminho: %q %q", l, diz)
+	}
+	for _, job := range comEles[5:9] {
+		p.encerra(job, jobs.StateDone, "ok")
+	}
+	p.passa(reviewEvery)
+	if l, diz := p.contato("novo"); l != "" || len(p.paradas()) != 1 || p.paradas()[0].Total != 9 {
+		t.Errorf("a maioria ainda falha: %q %q %+v", l, diz, p.paradas())
+	}
+	for _, job := range comEles[9:] {
+		p.encerra(job, jobs.StateDone, "ok")
+	}
+	p.passa(reviewEvery)
+	if l, diz := p.contato("novo"); l != "curl 8.5.0-2ubuntu10.7" || len(p.paradas()) != 0 {
+		t.Errorf("a maioria conseguiu: %q %q %+v", l, diz, p.paradas())
+	}
+}
+
+// resultado grava um job da entrega já encerrado.
+func (p *parque) resultado(maq, tipo, estado, detalhe string, params any) {
+	p.t.Helper()
+	ctx := p.t.Context()
+	_, _ = p.st.SaveInventory(ctx, maq, protocol.InventoryReport{SchemaVersion: 1, Hash: maq})
+	id, _ := p.st.NextJobID(ctx)
+	raw, _ := json.Marshal(params)
+	payload, _ := json.Marshal(jobs.Job{ID: id, MachineID: maq, Type: tipo, Params: raw})
+	if err := p.st.CreateJob(ctx, store.NewJob{ID: id, MachineID: maq, Type: tipo, Signed: protocol.SignedJob{Payload: string(payload)}, CreatedBy: store.DeliveryAuthor, NotAfter: p.agora.Add(time.Hour)}); err != nil {
+		p.t.Fatal(err)
+	}
+	if ok, err := p.st.FinishJob(ctx, id, estado, detalhe, p.agora); !ok || err != nil {
+		p.t.Fatal(ok, err)
+	}
+}
+
+func (p *parque) revisa() []Stopped {
+	p.t.Helper()
+	patches, apps, err := Review(p.t.Context(), p.st, p.agora)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	l := p.paradas()
+	if fmt.Sprint(Stops(patches, apps)) != fmt.Sprint(l) {
+		p.t.Errorf("o que a revisão devolve não é o que ficou gravado: %+v e %+v", Stops(patches, apps), l)
+	}
+	return l
+}
+
+// No Windows, um KB fecha muitas CVEs: a parada é dele inteiro, e aprovar mais uma CVE não a desfaz.
+func TestParadaValeParaOKBInteiro(t *testing.T) {
+	p := novoParque(t)
+	kb := jobs.WinUpdateParams{Updates: []jobs.WinUpdate{{ID: "0b9b6f0c-1d2e-4f3a-9b8c-7d6e5f4a3b2c", KB: "5127648"}}}
+	p.aprova("CVE-2026-1", "26200.7462 (KB5127648)", true)
+	p.aprova("CVE-2026-2", "26100.7462 (KB5127648)", true) // a mesma atualização, no Windows 11 24H2
+	p.aprova("CVE-2026-3", "26200.7500 (KB5130001)", true)
+	p.passa(time.Minute)
+	for i := range 5 {
+		p.resultado(fmt.Sprintf("m%d", i), jobs.TypeWinUpdate, jobs.StateFailed, "0x80070643", kb)
+	}
+	quer := func(quando string, falhas, total int) {
+		t.Helper()
+		if l := p.revisa(); len(l) != 1 || l[0].Label != "KB5127648" || l[0].Failed != falhas || l[0].Total != total || l[0].Reason != "0x80070643" {
+			t.Errorf("%s: %+v", quando, l)
+		}
+	}
+	quer("parou", 5, 5)
+	p.passa(time.Hour)
+	p.aprova("CVE-2026-4", "26200.7462 (KB5127648)", true)
+	quer("mais uma CVE dela aprovada", 5, 5)
+	l, _ := p.st.PatchApprovals(t.Context())
+	for _, a := range l {
+		if parada := strings.Contains(a.FixedIn, "KB5127648"); (a.Stop != nil) != parada {
+			t.Errorf("%s: %+v", a.Item, a.Stop)
+		}
+	}
+	p.resultado("m5", jobs.TypeWinUpdate, jobs.StateFailed, "0x80070643", kb)
+	quer("o que estava a caminho também falhou", 6, 6)
+	// Retomada: as falhas de antes não contam.
+	agora := p.agora.Add(time.Minute)
+	if n, _ := p.st.SetPatchDelivery(t.Context(), l, &agora, true); n != 4 {
+		t.Fatal(n)
+	}
+	if l := p.revisa(); len(l) != 0 {
+		t.Errorf("retomada: %+v", l)
+	}
+}
+
+// semResultados: os jobs antigos já foram apagados do banco.
+type semResultados struct{ *store.Memory }
+
+func (semResultados) DeliveryResults(context.Context, []string, time.Time, int) ([]store.DeliveryJob, error) {
+	return nil, nil
+}
+
+func TestParadaFicaSemOsJobsAntigos(t *testing.T) {
+	p := novoParque(t)
+	p.aprova("curl", "8.5", true)
+	stop := &store.DeliveryStop{Failed: 5, Total: 5, Reason: "sem espaço"}
+	l, _ := p.st.PatchApprovals(t.Context())
+	if err := p.st.StopPatchDelivery(t.Context(), l, stop); err != nil {
+		t.Fatal(err)
+	}
+	if l, _, err := Review(t.Context(), semResultados{p.st}, p.agora); err != nil || len(l) != 1 || l[0].Stop == nil || *l[0].Stop != *stop {
+		t.Errorf("%+v %v", l, err)
+	}
+}
+
+// Um programa que falha em muitos para só ele, e a versão anterior não vai no lugar.
+func TestProgramaParadoNaoSeguraOsOutros(t *testing.T) {
+	p := novoParque(t)
+	for _, a := range []store.ThirdPartyApproval{{AppID: "google-chrome", Version: "141.0"}, {AppID: "google-chrome", Version: "142.0"}, {AppID: "7zip", Version: "24.09"}} {
+		quando := p.agora
+		a.DeliverSince = &quando
+		_, _ = p.st.ApproveThirdParty(t.Context(), a)
+	}
+	for i := range 5 {
+		job, _, _ := p.plan.Job(t.Context(), "", "google-chrome", "142.0")
+		p.resultado(fmt.Sprintf("m%d", i), jobs.TypeThirdParty, jobs.StateFailed, "1603", job)
+	}
+	p.maquina("pc", "Windows 11 Pro 25H2", nil)
+	d := p.aval["pc"]
+	d.ThirdParty = []protocol.ThirdPartyItem{{AppID: "google-chrome", Installed: "140.0"}, {AppID: "7zip", Installed: "23.01"}}
+	p.aval["pc"] = d
+	if l, _ := p.contato("pc"); l != "7zip 24.09" {
+		t.Errorf("só o outro: %q", l)
+	}
+	if n, _ := p.s.Status("pc", "google-chrome"); !n.Stop || !strings.Contains(n.Why, "5 dos últimos 5 computadores não conseguiram (1603)") {
+		t.Errorf("o que parou: %+v", n)
+	}
+	if l := p.paradas(); len(l) != 1 || l[0].Label != "google-chrome 142.0" || l[0].App != "google-chrome" {
+		t.Errorf("paradas: %+v", l)
+	}
+}
+
+// O servidor que esperava a janela não recebe de madrugada o que parou durante o dia; o resto do pedido dele é refeito.
+func TestParadaCancelaOQueEsperavaAJanela(t *testing.T) {
+	p := novoParque(t)
+	p.janela = &window.Window{Days: window.AllDays, Start: 22 * time.Hour, Duration: 4 * time.Hour, Location: time.UTC}
+	p.aprova("curl", "8.5.0-2ubuntu10.7", true)
+	p.aprova("bash", "5.2-3", true)
+	p.maquina("srv", "Ubuntu 24.04", &protocol.LinuxState{}, pendente("curl", "8.5.0-2ubuntu10.7"), pendente("bash", "5.2-3"))
+	if l, _ := p.contato("srv"); l != "curl 8.5.0-2ubuntu10.7, bash 5.2-3" {
+		t.Fatalf("esperando a janela: %q", l)
+	}
+	for i := range 5 {
+		id := fmt.Sprintf("m%d", i)
+		p.maquina(id, "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+		if l, diz := p.contato(id); l == "" {
+			t.Fatalf("%s: %q", id, diz)
+		}
+		p.termina(id, jobs.StateFailed, "dependência quebrada")
+	}
+	p.passa(contactGap)
+	if l, diz := p.contato("srv"); l != "bash 5.2-3" {
+		t.Errorf("refeito sem a que parou: %q %q", l, diz)
+	}
+	l, _ := p.st.Jobs(t.Context(), "srv", 5)
+	if len(l) != 2 || l[0].State != jobs.StatePending || l[1].State != jobs.StateCanceled || l[1].Detail != store.DeliveryChanged {
+		t.Errorf("os pedidos do servidor: %+v", l)
 	}
 }

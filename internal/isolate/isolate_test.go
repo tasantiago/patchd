@@ -432,3 +432,40 @@ func TestNftablesInstaladoDepoisDoAgente(t *testing.T) {
 		t.Error("com o nftables, ainda diz que não isola")
 	}
 }
+
+// A isca mexida isola sem esperar o servidor, por um dia, e o painel sabe que foi ela, também depois do reinício.
+func TestIscaIsolaSozinha(t *testing.T) {
+	dir := t.TempDir()
+	b := nova(t, dir, &fake{})
+	if err := b.Bait(t.Context()); err != nil || !b.f.on {
+		t.Fatalf("não isolou: %v", err)
+	}
+	b2 := nova(t, dir, &fake{})
+	for _, x := range []*bancada{b, b2} {
+		if r := x.Report(); r == nil || !r.Bait || r.JobID != 0 || !r.Until.Equal(b.agora.Add(BaitHours)) {
+			t.Errorf("situação: %+v", r)
+		}
+	}
+	if _, err := b.Do(t.Context(), 3, jobs.IsolateParams{Release: true}); err != nil || b.f.on || b.Report() != nil {
+		t.Errorf("a TI não soltou: %v", err)
+	}
+	// Isolado pela TI, a isca não troca o prazo nem quem pediu.
+	if _, err := b.Do(t.Context(), 7, ate(b, time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Bait(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if r := b.Report(); r.JobID != 7 || r.Bait || !r.Until.Equal(b.agora.Add(time.Hour)) || b.f.applies != 2 {
+		t.Errorf("a isca mexeu no isolamento da TI: %+v, %d vezes", r, b.f.applies)
+	}
+	// Sem poder isolar, ou sem alcançar o servidor depois, diz por quê e não deixa a máquina pela metade.
+	c := nova(t, t.TempDir(), &fake{why: "este computador não tem o nftables"})
+	if err := c.Bait(t.Context()); err == nil || !strings.Contains(err.Error(), "nftables") || c.Report() != nil {
+		t.Errorf("sem o firewall: %v", err)
+	}
+	c.f.why, c.reach = "", errors.New("sem resposta")
+	if err := c.Bait(t.Context()); err == nil || c.f.on || c.Report() != nil {
+		t.Errorf("sem o servidor: %v, ligado=%v", err, c.f.on)
+	}
+}

@@ -400,11 +400,14 @@ type campaignConfirmView struct {
 	ObserveL        string
 	Warnings        []string
 	WakeL           string
-	Changed         bool // o escopo mudou entre a conferência e a confirmação
+	Changed         bool       // o escopo mudou entre a conferência e a confirmação
+	Ahead           *aheadView // o que já vai sozinho, e a campanha não segura
+	Stopped         int        // quantas atualizações acabaram de deixar de ir sozinhas
 }
 
 // newCampaignAction: sem "confirmar", mostra a conferência; com ele, recalcula o escopo e
-// cria (se o escopo mudou desde a conferência, mostra a conferência de novo).
+// cria (se o escopo mudou desde a conferência, mostra a conferência de novo). "parar" para a
+// entrega automática do que a campanha leva, e volta à conferência.
 func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	if a.jobKey == nil {
 		http.Error(w, "o servidor está sem a chave de jobs (PATCHD_JOB_SIGNING_KEY_FILE)", http.StatusConflict)
@@ -453,6 +456,13 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		a.renderCampaigns(w, r, status, v)
 		return
 	}
+	stopped := 0
+	if r.PostFormValue("parar") == "1" {
+		if stopped, err = a.stopAhead(r, s, c); err != nil {
+			a.internalError(w, r, "parar a entrega", err)
+			return
+		}
+	}
 	digest := scopeDigest(*c.Scope, targets)
 	changed := r.PostFormValue("confirmar") == "1" && r.PostFormValue("escopo_hash") != digest
 	if r.PostFormValue("confirmar") != "1" || changed {
@@ -461,7 +471,7 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 			a.internalError(w, r, "prever a campanha", err)
 			return
 		}
-		v.Changed = changed
+		v.Changed, v.Stopped = changed, stopped
 		a.render(w, r, http.StatusOK, "campanha-conferir", v)
 		return
 	}
@@ -513,6 +523,9 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	}
 	for i := range v.Scope.Stages {
 		v.Scope.Stages[i].Preview = preview[i]
+	}
+	if v.Ahead, err = a.aheadView(r.Context(), c); err != nil {
+		return v, err
 	}
 	v.When = "com prazo de " + hoursLabel(f.TTLH) + " para cada job"
 	if c.UseWindow {

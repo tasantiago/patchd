@@ -364,7 +364,8 @@ com o reinício escolhido.
   hora que escolher ([macos.md](macos.md)). O job conclui
   quando o Mac aceita a encomenda, e não quando ele atualiza: quem ainda falta aparece na
   situação do parque. Para liberar tudo de uma vez, aprove em lote em Patch antes, sem **Entregar já**: com
-  ele, os computadores recebem sozinhos ([entrega-automatica.md](entrega-automatica.md)), sem passar pelas etapas.
+  ele, os computadores recebem sozinhos ([entrega-automatica.md](entrega-automatica.md)), sem passar pelas etapas;
+  a conferência da campanha avisa quando é o caso, e traz o botão que para a entrega.
 - **Todos os programas de terceiros aprovados** (`terceiros_todos`, com as regras de
   terceiros): cada programa vai para a versão aprovada mais nova, **só onde já está
   instalado** em versão antiga; um job por programa. Programa aprovado sem instalador pronto

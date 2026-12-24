@@ -31,6 +31,9 @@ ninguém estiver usando ([Atualizar o macOS](macos.md#atualizar-o-macos)).
 O formulário traz **Entregar já a cada computador que precisa**, marcado. Desmarque para só aprovar e levar aos poucos, numa campanha com
 piloto.
 
+**Uma campanha não segura o que já vai sozinho,** nem com piloto. A conferência dela diz quais atualizações estão assim, e o botão **Parar a
+entrega e levar só por campanha** resolve ali mesmo: elas continuam aprovadas, e deixam de ir sozinhas no parque todo.
+
 **O que já estava aprovado antes desta versão não vai sozinho.** Atualizar o servidor não instala nada no parque. A lista de Patch mostra
 quantas aprovações estão assim, e **Conferir e entregar também** liga todas, depois de mostrar o que são e em quantos computadores.
 
@@ -42,6 +45,9 @@ Macs, a situação dos programas fica em **Macs › Programas**.
 
 **Parar a entrega** mantém a correção aprovada e não a manda a mais ninguém; o que já está com os computadores segue até o fim. Revogar a
 aprovação também cancela o que esperava a janela.
+
+No Windows e no macOS, uma atualização fecha muitas CVEs. Ligar, parar e retomar, na página de qualquer uma delas, valem para a atualização
+inteira. Revogar é só da CVE: a atualização continua indo enquanto houver outra aprovada, e a página avisa.
 
 ## O que a entrega faz em cada caso
 
@@ -62,11 +68,16 @@ O [não atrapalhar](nao-atrapalhar.md), quando ligado, vale aqui como nas campan
 
 ## Quando muitos não conseguem
 
-A entrega de uma correção **para sozinha** quando ela falha em cinco computadores ou mais, e eles são pelo menos metade dos últimos vinte
-resultados. As outras correções seguem.
+A entrega de uma correção **para sozinha** quando ela falha em cinco computadores ou mais, e eles são pelo menos metade dos últimos vinte em
+que ela terminou; de cada computador, vale a última tentativa. As outras correções seguem, também nos computadores que precisam das duas. O que
+esperava a janela dos servidores é cancelado.
 
 O aviso aparece na lista de Patch e na página da correção, e vai ao canal do Telegram ou por e-mail, junto com o das campanhas pausadas.
-Veja o motivo, conserte, e use **Retomar a entrega**: a conta recomeça.
+Correções que foram nos mesmos pedidos param juntas e vão num aviso só: pode ter sido uma delas que segurou as outras.
+
+**A parada dura até alguém retomar.** Veja o motivo, conserte, e use **Retomar a entrega** na página da correção, ou **Retomar as N** na lista:
+a conta recomeça. Quem falha costuma terminar antes de quem instala; por isso, se os computadores que já estavam com a correção conseguirem, ela
+volta sozinha.
 
 ## Limites
 

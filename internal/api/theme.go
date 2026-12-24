@@ -107,7 +107,7 @@ dd.nivel-atencao,td.nivel-atencao,span.nivel-atencao{color:#8a5a00}dd.nivel-erro
 .motivos.maq-motivos.faltando{border-left-color:var(--vermelho)}.motivos.maq-motivos.em_dia{border-left-color:var(--verde-ok)}
 @media (max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-bottom:1rem}.kpi{padding:.75rem .85rem .7rem}.kpi-val{font-size:1.35rem}.kpi-rot{font-size:.68rem;letter-spacing:.02em}.kpi-sub{font-size:.74rem}
 .maq-fatos{flex-direction:column;gap:.15rem}.maq-fatos li{border:0;margin:0;padding:0}}
-.aviso{padding:.7rem .9rem;border-radius:var(--raio);margin:0 0 1rem;border:1px solid transparent}
+.aviso{padding:.7rem .9rem;border-radius:var(--raio);margin:0 0 1rem;border:1px solid transparent}.aviso>.acoes{margin-top:.6rem}
 .ok{background:#e7f6ec;border-color:#b4e1c1;color:#14532d}.erro{background:#fbe9e9;border-color:#f3c4c4;color:#8a1c1c}.atencao{background:#fff4dc;border-color:#f6d68f;color:#7a4a00}
 dl.dados{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1.4rem;margin:0}dl.dados+.aviso,dl.dados+form.formulario{margin-top:1.1rem}dl.dados dt{color:var(--muted)}dl.dados dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .expl{color:var(--vermelho);font-weight:600}.muted{color:var(--muted)}

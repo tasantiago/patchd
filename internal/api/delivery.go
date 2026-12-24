@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/tpinstall"
 	"github.com/tasantiago/patchd/internal/window"
 )
@@ -137,6 +139,7 @@ type deliveryRow struct{ Label, Class, Text, Href string }
 type deliveryView struct {
 	On, Off                        bool // Off: o parâmetro está em "só quando alguém pede"
 	Since, Text, Held              string
+	Whole                          string // "KB5127648, com 30 CVEs aprovadas": os botões valem para a correção inteira
 	Waiting, Running, Done, Failed int
 	CanStart, CanStop, CanResume   bool
 	rows                           map[string]deliveryRow // por computador
@@ -155,18 +158,44 @@ func (v *deliveryView) Row(id string) *deliveryRow {
 
 const deliveryPageJobs = 5000 // os pedidos mais novos que a página da correção olha
 
-// deliveryOf monta o andamento da entrega de um item aprovado.
+// sameFix: as aprovações da mesma correção do item. No Windows e no Mac, uma só fecha muitas CVEs, e a entrega é dela inteira.
+func (a *api) sameFix(ctx context.Context, id, fixed string) ([]store.PatchApproval, error) {
+	l, err := a.store.PatchApprovals(ctx)
+	name := delivery.FixName(id, fixed)
+	return slices.DeleteFunc(l, func(x store.PatchApproval) bool { return delivery.FixName(x.Item, x.FixedIn) != name }), err
+}
+
+// deliveryOf monta o andamento da entrega da correção de um item: a aprovada por ele, ou por outra CVE que ela fecha.
 func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliveryView, error) {
-	if a.delivery == nil || p.Approval == nil {
+	if a.delivery == nil {
 		return nil, nil
 	}
-	v := &deliveryView{On: p.Approval.DeliverSince != nil, Off: !a.deliveryOn(), Text: a.deliveryText(), rows: map[string]deliveryRow{}}
+	approved, err := a.sameFix(ctx, p.ID, p.FixedIn)
+	if err != nil || len(approved) == 0 {
+		return nil, err
+	}
+	var since time.Time
+	var stop *store.DeliveryStop
+	for _, x := range approved {
+		if x.DeliverSince != nil {
+			if since.IsZero() || x.DeliverSince.Before(since) {
+				since = *x.DeliverSince
+			}
+			stop = cmp.Or(stop, x.Stop)
+		}
+	}
+	v := &deliveryView{On: !since.IsZero(), Off: !a.deliveryOn(), Text: a.deliveryText(), rows: map[string]deliveryRow{}}
+	if len(approved) > 1 || p.Approval == nil {
+		v.Whole = fmt.Sprintf("%s, com %d %s", delivery.FixName(p.ID, p.FixedIn), len(approved), plural(len(approved), "CVE aprovada", "CVEs aprovadas"))
+	}
 	v.CanStart, v.CanStop = admin && !v.On && !v.Off, admin && v.On
 	if !v.On {
 		return v, nil
 	}
-	since := *p.Approval.DeliverSince
 	v.Since = a.stamp(since)
+	if stop != nil {
+		v.Held, v.CanResume = delivery.StopText(*stop), admin
+	}
 	list, err := a.store.FleetDeliveryJobs(ctx, delivery.TypeOf(p.ID, p.FixedIn), delivery.Mark(p.FixedIn), since, deliveryPageJobs)
 	if err != nil {
 		return nil, err
@@ -182,6 +211,9 @@ func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliver
 	for _, m := range p.Machines {
 		pending[m.ID] = true
 		r := a.deliveryRow(m.ID, delivery.SystemScope, latest[m.ID])
+		if stop != nil && r.Class == "pendente" {
+			r.Text = "alguém retomar a entrega" // "espera alguém retomar a entrega"
+		}
 		v.rows[m.ID] = r
 		switch r.Class {
 		case "entregue":
@@ -198,9 +230,6 @@ func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliver
 		if !pending[id] && j.State == jobs.StateDone {
 			v.Done++
 		}
-	}
-	if b := delivery.Check(results, covers, since); b.Held {
-		v.Held, v.CanResume = b.Text(), admin
 	}
 	return v, nil
 }
@@ -258,13 +287,25 @@ func (a *api) machineDelivery(ctx context.Context, d protocol.ComplianceDetail, 
 	if !a.deliveryOn() {
 		return "", false, nil
 	}
-	var on []store.PatchApproval
+	var on, held []store.PatchApproval
 	for _, ap := range approvals {
-		if ap.DeliverSince != nil {
+		switch {
+		case ap.DeliverSince == nil:
+		case ap.Stop != nil:
+			held = append(held, ap)
+		default:
 			on = append(on, ap)
 		}
 	}
 	n := len(store.ApprovedOnly(d.Items, on))
+	if h := store.ApprovedOnly(d.Items, held); len(h) > 0 {
+		defer func() {
+			if err == nil {
+				text = strings.TrimSpace(fmt.Sprintf("%s A entrega de %d %s parou sozinha, porque falhou em muitos computadores.", text, len(h), plural(len(h), "correção aprovada", "correções aprovadas")))
+				attention = true
+			}
+		}()
+	}
 	if n == 0 {
 		return "", false, nil
 	}
@@ -297,11 +338,15 @@ func (a *api) machineDelivery(ctx context.Context, d protocol.ComplianceDetail, 
 
 // --- Ligar, parar e retomar ---------------------------------------------------------
 
-// patchDeliveryAction: POST /painel/patch/entrega. Liga, para ou retoma a entrega de uma aprovação; com todas=1, liga a de todas as aprovadas
-// que ainda estão pendentes no parque, depois de conferir.
+// patchDeliveryAction: POST /painel/patch/entrega. Liga, para ou retoma a entrega de uma correção; com todas=1, liga a de todas as aprovadas
+// que ainda estão pendentes no parque, depois de conferir; com paradas, retoma juntas as que pararam pelo mesmo motivo.
 func (a *api) patchDeliveryAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
-	if r.PostFormValue("todas") == "1" {
+	switch {
+	case r.PostFormValue("todas") == "1":
 		a.deliverAllAction(w, r, s)
+		return
+	case r.PostFormValue("paradas") != "":
+		a.resumeAction(w, r, s)
 		return
 	}
 	id, fixed, ok := patchForm(r)
@@ -315,7 +360,11 @@ func (a *api) patchDeliveryAction(w http.ResponseWriter, r *http.Request, s pane
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
-	n, err := a.store.SetPatchDelivery(r.Context(), []store.PatchApproval{{Item: id, FixedIn: fixed}}, since, again)
+	list, err := a.sameFix(r.Context(), id, fixed)
+	n := 0
+	if err == nil {
+		n, err = a.store.SetPatchDelivery(r.Context(), list, since, again)
+	}
 	if err != nil {
 		a.internalError(w, r, "mudar a entrega", err)
 		return
@@ -329,6 +378,50 @@ func (a *api) patchDeliveryAction(w http.ResponseWriter, r *http.Request, s pane
 		a.audit(r, s, "patch.entrega", id, "correção "+fixed+" · "+what)
 	}
 	http.Redirect(w, r, back+"&entrega="+what, http.StatusSeeOther)
+}
+
+// resumeAction retoma de uma vez as correções que pararam juntas, as que a faixa mostrou numa linha só.
+func (a *api) resumeAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	patches, err := a.store.PatchApprovals(r.Context())
+	if err != nil {
+		a.internalError(w, r, "listar aprovações", err)
+		return
+	}
+	var names []string
+	for _, g := range delivery.Together(delivery.Stops(patches, nil)) {
+		if labels := stopLabels(g); batchDigest(labels) == r.PostFormValue("paradas") {
+			names = labels
+		}
+	}
+	if a.delivery == nil || len(names) == 0 {
+		http.Redirect(w, r, "/painel/patch?erro=paradas", http.StatusSeeOther)
+		return
+	}
+	now := a.now()
+	if _, err := a.store.SetPatchDelivery(r.Context(), ofFixes(patches, names), &now, true); err != nil {
+		a.internalError(w, r, "retomar a entrega", err)
+		return
+	}
+	a.delivery.Reset()
+	what := clipList(strings.Join(names, ", "), 1000)
+	a.logger.Info("entrega automática retomada", "atualizacoes", what, "username", s.Username, "request_id", RequestID(r.Context()))
+	a.audit(r, s, "patch.entrega", "", what+" · retomada")
+	http.Redirect(w, r, "/painel/patch?retomadas="+strconv.Itoa(len(names)), http.StatusSeeOther)
+}
+
+func stopLabels(list []delivery.Stopped) []string {
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = s.Label
+	}
+	return out
+}
+
+// ofFixes: as aprovações dessas correções que têm a entrega ligada.
+func ofFixes(list []store.PatchApproval, names []string) []store.PatchApproval {
+	return slices.DeleteFunc(list, func(x store.PatchApproval) bool {
+		return x.DeliverSince == nil || !slices.Contains(names, delivery.FixName(x.Item, x.FixedIn))
+	})
 }
 
 // deliveryChange: o que o botão pede. what vazio: nada.
@@ -407,6 +500,92 @@ func (a *api) changeTPDelivery(r *http.Request, s panel.Session, app, ver, actio
 	return what, nil
 }
 
+// --- Na conferência de uma campanha -------------------------------------------------
+
+// aheadView: o que a campanha levaria e já vai sozinho.
+type aheadView struct {
+	N           int
+	Names, Text string // quais, e quando vão
+}
+
+func (a *api) aheadView(ctx context.Context, c campaign.Campaign) (*aheadView, error) {
+	l, err := a.ahead(ctx, c)
+	if err != nil || len(l.Names) == 0 {
+		return nil, err
+	}
+	return &aheadView{N: len(l.Names), Names: joinMore(l.Names, 6), Text: a.deliveryText()}, nil
+}
+
+func joinMore(l []string, n int) string {
+	if len(l) <= n {
+		return strings.Join(l, ", ")
+	}
+	return strings.Join(l[:n], ", ") + fmt.Sprintf(" e mais %d", len(l)-n)
+}
+
+// ahead: das aprovações do sistema, só as que alguém do parque ainda precisa; as antigas, já instaladas em todos, não dizem nada.
+func (a *api) ahead(ctx context.Context, c campaign.Campaign) (delivery.Lead, error) {
+	if !a.deliveryOn() {
+		return delivery.Lead{}, nil
+	}
+	if c.Type == campaign.TypeThirdPartyAll || c.Type == jobs.TypeThirdParty {
+		apps, err := a.store.ThirdPartyApprovals(ctx)
+		return delivery.Ahead(c, nil, apps), err
+	}
+	patches, err := a.store.PatchApprovals(ctx)
+	l := delivery.Ahead(c, patches, nil)
+	if err != nil || len(l.Names) == 0 || a.compliance == nil {
+		return l, err
+	}
+	items, err := a.fleetItems(ctx)
+	if err != nil { // sem a avaliação do parque, avisa por todas: não é motivo para impedir a campanha
+		a.logger.Warn("campanha: o que ainda está pendente no parque", "error", err)
+		return l, nil
+	}
+	patches = nil
+	for _, p := range items {
+		if p.Approval != nil {
+			patches = append(patches, *p.Approval)
+		}
+	}
+	return delivery.Ahead(c, patches, nil), nil
+}
+
+// stopAhead para a entrega do que a campanha levaria: daqui em diante, só ela leva, ou quem pedir. Devolve quantas atualizações pararam.
+func (a *api) stopAhead(r *http.Request, s panel.Session, c campaign.Campaign) (int, error) {
+	l, err := a.ahead(r.Context(), c)
+	if err != nil || len(l.Names) == 0 {
+		return 0, err
+	}
+	event := "terceiros.entrega"
+	if len(l.Patches) > 0 {
+		event = "patch.entrega"
+		var names []string
+		for _, x := range l.Patches {
+			names = append(names, delivery.FixName(x.Item, x.FixedIn))
+		}
+		all, err := a.store.PatchApprovals(r.Context())
+		if err == nil {
+			_, err = a.store.SetPatchDelivery(r.Context(), ofFixes(all, names), nil, false)
+		}
+		if err != nil {
+			return 0, err
+		}
+		a.dropDeliveries(r.Context(), delivery.SystemTypes, "")
+	}
+	for _, x := range l.Apps {
+		if _, err := a.store.SetThirdPartyDelivery(r.Context(), x.AppID, x.Version, nil, false); err != nil {
+			return 0, err
+		}
+		base, _ := tpinstall.MacOnly(x.AppID)
+		a.dropDeliveries(r.Context(), delivery.AppTypes, base)
+	}
+	what := clipList(strings.Join(l.Names, ", "), 1000)
+	a.logger.Info("entrega automática parada, para ir por campanha", "atualizacoes", what, "username", s.Username, "request_id", RequestID(r.Context()))
+	a.audit(r, s, event, "", what+" · parada, para ir por campanha")
+	return len(l.Names), nil
+}
+
 // announce: o que acontece depois de aprovar.
 func (v *deliveryView) announce(machines int) string {
 	if v.Off {
@@ -423,16 +602,32 @@ type deliveryStrip struct {
 	Held   []heldRow
 }
 
-type heldRow struct{ Label, Text, Href string }
+// heldRow: as que pararam pelo mesmo motivo.
+type heldRow struct {
+	Links        []heldLink
+	N, More      int
+	Text, Digest string
+}
+
+type heldLink struct{ Label, Href string }
 
 func (a *api) deliveryStrip(ctx context.Context, items []patchItem, admin bool) (*deliveryStrip, error) {
 	if !a.deliveryOn() {
 		return nil, nil
 	}
 	v := &deliveryStrip{Text: a.deliveryText(), Old: len(notDelivered(items)), CanAll: admin}
-	held, err := delivery.Held(ctx, a.store, a.now())
-	for _, h := range held {
-		v.Held = append(v.Held, heldRow{h.Label, clipList(h.Text(), 300), alerts.DeliveryPath(h)})
+	patches, err := a.store.PatchApprovals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	apps, err := a.store.ThirdPartyApprovals(ctx)
+	for _, g := range delivery.Together(delivery.Stops(patches, apps)) {
+		h := heldRow{N: len(g), Text: texto.Capital(clipList(delivery.StopText(g[0].DeliveryStop), 300)), Digest: batchDigest(stopLabels(g))}
+		for _, s := range g[:min(len(g), 6)] {
+			h.Links = append(h.Links, heldLink{s.Label, alerts.DeliveryPath(s)})
+		}
+		h.More = len(g) - len(h.Links)
+		v.Held = append(v.Held, h)
 	}
 	return v, err
 }

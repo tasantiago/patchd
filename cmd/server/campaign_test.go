@@ -151,7 +151,7 @@ func TestCampanhaDeTerceirosPelaLinhaDeComando(t *testing.T) {
 	}
 	_, _ = mem.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "libreoffice", Version: "26.8.1.1", ApprovedBy: "ana"})
 	code, o, e := roda(criar...)
-	if code != exitOK || strings.TrimSpace(o) != "1" {
+	if code != exitOK || strings.TrimSpace(o) != "1" || strings.Contains(e, "atenção") {
 		t.Fatalf("create: %d %q %s", code, o, e)
 	}
 	_, key, _ := jobs.GenerateKey()
@@ -168,6 +168,12 @@ func TestCampanhaDeTerceirosPelaLinhaDeComando(t *testing.T) {
 	}
 	if _, o, _ := roda("list"); !strings.Contains(o, "thirdparty (libreoffice 26.8.1.1)") {
 		t.Errorf("list:\n%s", o)
+	}
+	// Com a entrega automática ligada, a campanha não segura ninguém, e quem a cria fica sabendo.
+	agora := time.Now()
+	_, _ = mem.SetThirdPartyDelivery(ctx, "libreoffice", "26.8.1.1", &agora, false)
+	if code, _, e := roda(criar...); code != exitOK || !strings.Contains(e, "atenção: 1 atualização(ões) desta campanha estão com a entrega automática ligada") {
+		t.Errorf("com a entrega ligada: %d %s", code, e)
 	}
 }
 

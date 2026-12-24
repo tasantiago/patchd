@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +94,7 @@ func TestParadaPorMuitasFalhas(t *testing.T) {
 	lista := func(falhas, certos int, o string) (l []store.DeliveryJob) {
 		for i := range falhas + certos {
 			j := passado(int64(1000-i), jobs.StateDone, time.Hour, "", o)
+			j.MachineID = fmt.Sprintf("m%d", i)
 			if i%2 == 0 && falhas > i/2 || i-min(i, 2*falhas) >= certos {
 				j.State, j.Detail = jobs.StateFailed, "dependência que não se resolve"
 			}
@@ -107,7 +109,7 @@ func TestParadaPorMuitasFalhas(t *testing.T) {
 		t.Errorf("quatro falhas ainda não param: %+v", b)
 	}
 	b := conta(lista(6, 5, curl), 5*time.Hour)
-	if !b.Held || b.Failed != 6 || b.Total != 11 || b.Reason != "dependência que não se resolve" || !strings.Contains(b.Text(), "6 dos últimos 11 computadores") {
+	if !b.Held || b.Failed != 6 || b.Total != 11 || b.Reason != "dependência que não se resolve" || !strings.Contains(StopText(b.DeliveryStop), "6 dos últimos 11 computadores") {
 		t.Errorf("mais da metade: %+v", b)
 	}
 	if b := conta(lista(6, 40, curl), 5*time.Hour); b.Held || b.Total != brakeWindow {
@@ -118,6 +120,20 @@ func TestParadaPorMuitasFalhas(t *testing.T) {
 	}
 	if b := conta(lista(9, 0, curl), time.Minute); b.Held {
 		t.Errorf("retomada: as falhas de antes não contam: %+v", b)
+	}
+	// Dois computadores que falharam três dias seguidos são dois, e não seis; o que conseguiu depois conta como conseguiu.
+	var insistem []store.DeliveryJob
+	for i := range 6 {
+		j := passado(int64(1000-i), jobs.StateFailed, time.Hour, "sem espaço", curl)
+		j.MachineID = fmt.Sprintf("m%d", i%2)
+		insistem = append(insistem, j)
+	}
+	if b := conta(insistem, 5*time.Hour); b.Held || b.Failed != 2 || b.Total != 2 {
+		t.Errorf("os mesmos dois: %+v", b)
+	}
+	insistem[0].State = jobs.StateDone
+	if b := conta(insistem, 5*time.Hour); b.Failed != 1 || b.Total != 2 {
+		t.Errorf("um conseguiu na última: %+v", b)
 	}
 }
 
