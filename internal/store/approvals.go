@@ -16,6 +16,9 @@ type PatchApproval struct {
 	ApprovedBy    string
 	ApprovedAt    time.Time
 	Note          string
+	// DeliverSince: desde quando o servidor a leva sozinho a cada computador, no contato dele (docs/entrega-automatica.md). nil: só quando
+	// alguém pede.
+	DeliverSince *time.Time
 }
 
 // ApprovalKey: a chave do item com a correção, a mesma nos dois armazenamentos e no painel.
@@ -24,7 +27,7 @@ func ApprovalKey(item, fixedIn string) string { return item + "\x00" + fixedIn }
 // PatchApprovals lista as aprovações, as mais recentes primeiro.
 func (p *Postgres) PatchApprovals(ctx context.Context) ([]PatchApproval, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT item, fixed_in, approved_by, approved_at, note FROM patch_approvals
+		SELECT item, fixed_in, approved_by, approved_at, note, deliver_since FROM patch_approvals
 		ORDER BY approved_at DESC, item COLLATE "C", fixed_in COLLATE "C"`)
 	if err != nil {
 		return nil, err
@@ -33,10 +36,10 @@ func (p *Postgres) PatchApprovals(ctx context.Context) ([]PatchApproval, error) 
 	list := []PatchApproval{}
 	for rows.Next() {
 		var a PatchApproval
-		if err := rows.Scan(&a.Item, &a.FixedIn, &a.ApprovedBy, &a.ApprovedAt, &a.Note); err != nil {
+		if err := rows.Scan(&a.Item, &a.FixedIn, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince); err != nil {
 			return nil, err
 		}
-		a.ApprovedAt = a.ApprovedAt.UTC()
+		a.ApprovedAt, a.DeliverSince = a.ApprovedAt.UTC(), utc(a.DeliverSince)
 		list = append(list, a)
 	}
 	return list, rows.Err()
@@ -46,8 +49,8 @@ func (p *Postgres) PatchApprovals(ctx context.Context) ([]PatchApproval, error) 
 // (a aprovação original fica: quem aprovou primeiro, e quando).
 func (p *Postgres) ApprovePatch(ctx context.Context, a PatchApproval) (bool, error) {
 	tag, err := p.pool.Exec(ctx, `
-		INSERT INTO patch_approvals (item, fixed_in, approved_by, note) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (item, fixed_in) DO NOTHING`, a.Item, a.FixedIn, a.ApprovedBy, a.Note)
+		INSERT INTO patch_approvals (item, fixed_in, approved_by, note, deliver_since) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (item, fixed_in) DO NOTHING`, a.Item, a.FixedIn, a.ApprovedBy, a.Note, a.DeliverSince)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -59,18 +62,19 @@ func (p *Postgres) ApprovePatches(ctx context.Context, list []PatchApproval) ([]
 	if len(list) == 0 {
 		return created, nil
 	}
-	// Uma instrução só, com os quatro campos em arrays: um lote de 10.000 itens é um ida e
+	// Uma instrução só, com os campos em arrays: um lote de 10.000 itens é um ida e
 	// volta ao banco, não 10.000. Item repetido no lote, ou já aprovado, fica de fora (DO
 	// NOTHING), e o RETURNING diz quais entraram.
 	items, fixes, by, notes := make([]string, len(list)), make([]string, len(list)), make([]string, len(list)), make([]string, len(list))
+	since := make([]*time.Time, len(list))
 	for i, a := range list {
-		items[i], fixes[i], by[i], notes[i] = a.Item, a.FixedIn, a.ApprovedBy, a.Note
+		items[i], fixes[i], by[i], notes[i], since[i] = a.Item, a.FixedIn, a.ApprovedBy, a.Note, a.DeliverSince
 	}
 	rows, err := p.pool.Query(ctx, `
-		INSERT INTO patch_approvals (item, fixed_in, approved_by, note)
-		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
+		INSERT INTO patch_approvals (item, fixed_in, approved_by, note, deliver_since)
+		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[])
 		ON CONFLICT (item, fixed_in) DO NOTHING
-		RETURNING item, fixed_in`, items, fixes, by, notes)
+		RETURNING item, fixed_in`, items, fixes, by, notes, since)
 	if err != nil {
 		return nil, err
 	}
