@@ -42,7 +42,11 @@ func New(health func(ctx context.Context) pkgstate.State, stamp func() string) *
 	return &Reader{Root: os.DirFS("/"), Health: health, Stamp: stamp, Now: time.Now}
 }
 
+// text lê um arquivo comum. Um canal, como os que o logind deixa ao lado das sessões, prenderia a leitura para sempre.
 func (r *Reader) text(name string) string {
+	if fi, err := fs.Stat(r.Root, name); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
 	b, err := fs.ReadFile(r.Root, name)
 	if err != nil || len(b) > 1<<20 {
 		return ""
@@ -136,6 +140,9 @@ func (r *Reader) screen(s *protocol.LinuxState) {
 	files, _ := fs.Glob(r.Root, "run/systemd/sessions/*")
 	used := ""
 	for _, f := range files {
+		if strings.Contains(path.Base(f), ".") { // o <id>.ref de cada sessão é um canal, e não um arquivo
+			continue
+		}
 		kv := keyValues(r.text(f))
 		if kv["CLASS"] != "user" || kv["ACTIVE"] == "0" || kv["STATE"] == "closing" || kv["REMOTE"] == "1" || kv["TYPE"] != protocol.LinuxX11 && kv["TYPE"] != protocol.LinuxWayland {
 			continue

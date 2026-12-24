@@ -154,7 +154,9 @@ type Agent struct {
 	// amostras de desempenho e sem check-in antecipado por mudança.
 	Watch     *Watch
 	watchOnce sync.Once
-	ws        *watchState
+	// stuckState: a coleta do estado que passou do prazo e ainda não voltou (hostState).
+	stuckState chan *protocol.MachineState
+	ws         *watchState
 	// wakeReason: o motivo do check-in antecipado (vai no check-in, para o log do servidor).
 	wakeReason atomic.Value
 	// serverEvery: o intervalo de check-in mandado pelo servidor, em minutos; 0: Interval.
@@ -340,6 +342,43 @@ func (a *Agent) every() time.Duration {
 	return a.Interval
 }
 
+// stateWait: quanto o check-in espera a coleta do estado. O normal são segundos; a da segurança do dispositivo, de tempos em tempos, leva mais.
+var stateWait = 5 * time.Minute
+
+// hostState coleta o estado com prazo. Uma leitura que não volta (um disco de rede que sumiu, um canal sem ninguém do outro lado) prendia o
+// agente: sem check-in, sem jobs e sem se atualizar, como se o computador estivesse desligado. nil: o check-in vai sem o estado, e o servidor
+// fica com o último.
+func (a *Agent) hostState(ctx context.Context) *protocol.MachineState {
+	if a.stuckState != nil {
+		select {
+		case <-a.stuckState: // voltou, já velha: agora vale uma nova
+			a.stuckState = nil
+		default:
+			a.Logger.Error("a coleta do estado continua presa: check-in sem ela")
+			return nil
+		}
+	}
+	done, collect := make(chan *protocol.MachineState, 1), a.State
+	go func() {
+		var s *protocol.MachineState
+		if err := safego.Try(func() error { v := collect(ctx); s = &v; return nil }); err != nil {
+			a.Logger.Error("a coleta do estado falhou: check-in sem ela", "error", err)
+		}
+		done <- s
+	}()
+	t := time.NewTimer(stateWait)
+	defer t.Stop()
+	select {
+	case s := <-done:
+		return s
+	case <-ctx.Done():
+	case <-t.C:
+		a.Logger.Error("a coleta do estado não terminou a tempo: check-in sem ela", "espera", stateWait)
+	}
+	a.stuckState = done
+	return nil
+}
+
 // restoreState aplica, na partida, o que ficou do último check-in: o intervalo mandado pelo
 // servidor vale já (antes do primeiro check-in) e o relé também, mesmo reiniciando fora da rede.
 // fresh: o agente acabou de ser instalado e nunca fez uma busca de atualizações.
@@ -438,10 +477,8 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// guarda só o último. nil: o agente não coleta (testes, SO sem coletor).
 	var host *protocol.MachineState
 	if a.State != nil {
-		s := a.State(ctx)
-		host = &s
-		if len(s.Errors) > 0 {
-			a.Logger.Warn("coleta de rede e discos incompleta", "errors", s.Errors)
+		if host = a.hostState(ctx); host != nil && len(host.Errors) > 0 {
+			a.Logger.Warn("coleta de rede e discos incompleta", "errors", host.Errors)
 		}
 	}
 	perf := a.perfBatch()
