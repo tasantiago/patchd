@@ -7,11 +7,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -32,19 +34,24 @@ var (
 // CUPS fala com o serviço de impressão pelos comandos dele.
 type CUPS struct {
 	Run    platform.Runner
-	Exists func(path string) bool // nil: o disco
+	Exists func(path string) bool                          // nil: o disco
+	Answer func(ctx context.Context, address string) error // a impressora atende neste endereço (host:porta)? nil: pergunta de verdade
 }
 
 // Queue é uma fila do computador: o nome e o endereço da impressora.
 type Queue struct{ Name, URI string }
 
-func (c *CUPS) tool(name string) (string, error) {
-	exists := c.Exists
-	if exists == nil {
-		exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+func (c *CUPS) exists(path string) bool {
+	if c.Exists != nil {
+		return c.Exists(path)
 	}
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func (c *CUPS) tool(name string) (string, error) {
 	for _, dir := range []string{"/usr/bin/", "/usr/sbin/"} {
-		if exists(dir + name) {
+		if c.exists(dir + name) {
 			return dir + name, nil
 		}
 	}
@@ -100,13 +107,51 @@ func (c *CUPS) Add(ctx context.Context, p protocol.SelfServicePrinter) (queue st
 	if q := queueOf(list, uri); q != "" {
 		return q, nil
 	}
+	answer := c.Answer
+	if answer == nil {
+		answer = dial
+	}
+	if err := answer(ctx, address(uri)); err != nil {
+		return "", ErrNoAnswer
+	}
 	queue = freeName(p.Name, list)
 	_, err = c.Run.Run(ctx, lpadmin, "-p", queue, "-E", "-v", uri, "-m", "everywhere", "-D", oneLine(p.Name), "-L", oneLine(p.Place), "-o", "printer-is-shared=false")
-	if err == nil {
+	if err == nil && c.exists(describedIn(queue)) {
 		return queue, nil
 	}
-	_, _ = c.Run.Run(context.WithoutCancel(ctx), lpadmin, "-x", queue) // ele cria a fila antes de falar com a impressora: a que não respondeu nunca imprimiria
+	// O CUPS cria a fila antes de perguntar à impressora o que ela sabe fazer, e o do Ubuntu 22.04 ainda diz que deu certo. Sem a resposta dela, a
+	// fila nunca imprimiria.
+	_, _ = c.Run.Run(context.WithoutCancel(ctx), lpadmin, "-x", queue)
+	if err == nil {
+		return "", ErrDriver
+	}
 	return "", reason(ctx, err)
+}
+
+// describedIn: onde o CUPS guarda o que a impressora contou de si.
+func describedIn(queue string) string { return "/etc/cups/ppd/" + queue + ".ppd" }
+
+const (
+	ippPort    = "631"
+	answerTime = 8 * time.Second
+)
+
+// address: host e porta de um endereço que já passou por protocol.PrinterPath.
+func address(uri string) string {
+	_, rest, _ := strings.Cut(uri, "://")
+	host, _, _ := strings.Cut(rest, "/")
+	if strings.Contains(host, ":") {
+		return host
+	}
+	return host + ":" + ippPort
+}
+
+func dial(ctx context.Context, address string) error {
+	c, err := (&net.Dialer{Timeout: answerTime}).DialContext(ctx, "tcp", address)
+	if err != nil {
+		return err
+	}
+	return c.Close()
 }
 
 // reason traduz o que o lpadmin disse.
