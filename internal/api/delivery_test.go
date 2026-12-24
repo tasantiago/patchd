@@ -123,7 +123,7 @@ func TestAprovadoVaiNaRespostaDoContato(t *testing.T) {
 		t.Fatal(l)
 	}
 	if b := e.ve(paginaCurl + "&aprovado=1"); !strings.Contains(b, "Item aprovado. Vai sozinha aos 3 computadores que precisam: nas estações, no próximo contato de cada uma") ||
-		!strings.Contains(b, "espera o próximo contato") || !strings.Contains(b, `value="parar">Parar a entrega`) {
+		!strings.Contains(b, "vai no próximo contato") || !strings.Contains(b, `value="parar">Parar a entrega`) {
 		t.Errorf("depois de aprovar:\n%s", b)
 	}
 	js := e.contato("pc-42")
@@ -150,7 +150,7 @@ func TestAprovadoVaiNaRespostaDoContato(t *testing.T) {
 	}
 	// A página conta quem recebeu, quem espera e por que o servidor não.
 	b = e.ve(paginaCurl)
-	for _, s := range []string{`<span class="job entregue">`, `espera o próximo contato`, "é um servidor, e o prédio dele não tem janela de manutenção ativa", `<span class="kpi-rot">Com o computador agora</span><span class="kpi-val">1</span>`} {
+	for _, s := range []string{`<span class="job entregue">enviada</span>`, "vai no próximo contato", "é um servidor, e o prédio dele não tem janela de manutenção ativa", "<b>1</b> está com ela agora", "<b>2</b> esperam"} {
 		if !strings.Contains(b, s) {
 			t.Errorf("faltou %q\n%s", s, b)
 		}
@@ -160,11 +160,9 @@ func TestAprovadoVaiNaRespostaDoContato(t *testing.T) {
 		t.Fatal("encerrar")
 	}
 	e.src.itens[id] = []protocol.PendingItem{itemBash}
-	if b := e.ve(paginaCurl); !strings.Contains(b, `<span class="kpi-rot">Instalada</span><span class="kpi-val v-verde">1</span>`) {
-		// a lista do parque fica um minuto guardada: o computador ainda aparece como pendente, com o resultado
-		if !strings.Contains(b, "instalado; falta a avaliação confirmar") {
-			t.Errorf("instalada:\n%s", b)
-		}
+	// A lista do parque fica um minuto guardada: até lá, o computador aparece com o resultado.
+	if b := e.ve(paginaCurl); !strings.Contains(b, `<span class="job concluido">instalada</span></a> <small class="muted">falta a avaliação confirmar`) {
+		t.Errorf("instalada:\n%s", b)
 	}
 	// Na página do servidor, o motivo.
 	if b := e.ve("/painel/maquinas/" + e.maqs["srv-1"].ID + "?aba=pendencias"); !strings.Contains(b, "1 correção aprovada vai sozinha, mas por enquanto não: é um servidor") {
@@ -297,6 +295,39 @@ func (e *entregaViva) ultimo(nome string) jobs.Job {
 	var j jobs.Job
 	_ = json.Unmarshal([]byte(row.Payload), &j)
 	return j
+}
+
+// O Windows que já instalou e só falta reiniciar: não recebe de novo, e o painel diz o que falta.
+func TestWindowsQueSoFaltaReiniciar(t *testing.T) {
+	e := novaEntrega(t)
+	falta := protocol.PendingItem{ID: "CVE-2026-50001", Severity: "critical", Exploited: true, Installed: "26300.9600", FixedIn: "26300.9711 (KB5127648)"}
+	id := e.maquina("pc-51", nil, falta)
+	e.src.fleet.Machines[0].OS, e.src.fleet.Machines[0].PendingUnit = "Windows 11 25H2", "CVEs"
+	sim, nao, ligou := true, false, time.Now().Add(-26*time.Hour)
+	busca := protocol.PatchScanReport{SchemaVersion: protocol.PatchSchemaVersion, ScannedAt: time.Now(), Reboot: &protocol.RebootStatus{Pending: &nao, LastBoot: &ligou}, Scans: []protocol.ScanResult{{
+		Source: "wua-default", Missing: []protocol.MissingUpdate{{ID: "0b9b6f0c-1d2e-4f3a-9b8c-7d6e5f4a3b2c", KBs: []string{"5127648"}, Source: "wua-default"}}}}}
+	e.motor.Scan = func(context.Context, string) (protocol.PatchScanReport, bool, error) { return busca, true, nil }
+	e.pede("/painel/patch/aprovar", url.Values{"id": {falta.ID}, "fix": {falta.FixedIn}})
+	js := e.contato("pc-51")
+	if len(js) != 1 || js[0].Type != jobs.TypeWinUpdate {
+		t.Fatalf("o contato: %+v", js)
+	}
+	if ok, _ := e.st.FinishJob(t.Context(), js[0].ID, jobs.StateDone, "instalada(s): KB5127648; o Windows pede reinício para concluir (peça pelo painel: Reiniciar)", time.Now()); !ok {
+		t.Fatal("encerrar")
+	}
+	busca.Reboot.Pending = &sim
+	// Nem retomando a entrega: o que já está lá não vai outra vez.
+	e.pede("/painel/patch/entrega", url.Values{"id": {falta.ID}, "fix": {falta.FixedIn}, "acao": {"retomar"}})
+	if js := e.contato("pc-51"); len(js) != 0 {
+		t.Errorf("em dobro: %+v", js)
+	}
+	item := "/painel/patch/item?" + url.Values{"id": {falta.ID}, "fix": {falta.FixedIn}}.Encode()
+	if b := e.ve(item); !strings.Contains(b, `<span class="job concluido">instalada</span></a> <small class="muted">falta o computador reiniciar</small>`) || !strings.Contains(b, "<b class=\"v-verde\">1</b> já instalou") {
+		t.Errorf("a página do item:\n%s", b)
+	}
+	if b := e.ve("/painel/maquinas/" + id + "?aba=pendencias"); !strings.Contains(b, "1 correção aprovada já está instalada, e falta o computador reiniciar.") {
+		t.Errorf("a página do computador:\n%s", b)
+	}
 }
 
 // Cinco computadores não conseguem: a entrega para sozinha, a página e a lista dizem, e o botão retoma.

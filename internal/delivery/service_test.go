@@ -84,6 +84,11 @@ func (p *parque) maquina(id, sistema string, l *protocol.LinuxState, itens ...pr
 	p.aval[id] = protocol.ComplianceDetail{ComplianceStatus: protocol.ComplianceStatus{MachineID: id, OS: sistema}, Items: itens}
 }
 
+// semEstado: o agente desse computador é de antes de o Linux dizer se tem área de trabalho.
+func (p *parque) semEstado(id string) {
+	_ = p.st.SaveHostState(p.t.Context(), id, &protocol.MachineState{}, "192.0.2.10")
+}
+
 func pendente(id, versao string) protocol.PendingItem {
 	return protocol.PendingItem{ID: id, FixedIn: versao, Packages: []string{id}}
 }
@@ -186,8 +191,10 @@ func TestQuemNaoRecebeEPorQue(t *testing.T) {
 		"desligada só para as estações": {func(p *parque) { p.estacoes = ModeManual }, "desligada para as estações"},
 		"servidor sem janela":           {func(p *parque) { p.maquina("m1", "Ubuntu 24.04", &protocol.LinuxState{}, falta) }, "é um servidor, e o prédio dele não tem janela"},
 		"agente que ainda não diz o que é": {func(p *parque) {
-			p.maquina("m1", "Ubuntu 24.04", &protocol.LinuxState{SupportEnd: "2029-05-31"}, falta)
-		}, "é um servidor"},
+			p.maquina("m2", "Ubuntu 24.04", nil, falta)
+			p.aval["m1"] = p.aval["m2"]
+			p.semEstado("m1")
+		}, "ainda não diz se é estação ou servidor"},
 		"estação sem janela":    {func(p *parque) { p.estacoes = ModeWindow }, "o prédio dele não tem janela"},
 		"servidores desligados": {func(p *parque) { p.serv = ModeManual; p.maquina("m1", "Ubuntu 24.04", &protocol.LinuxState{}, falta) }, "desligada para eles"},
 		"gerenciador de pacotes quebrado": {func(p *parque) {
@@ -224,6 +231,98 @@ func TestQuemNaoRecebeEPorQue(t *testing.T) {
 	if l, diz := p.contato("srv"); l == "" {
 		t.Errorf("depois de a aprovação mudar: %q", diz)
 	}
+}
+
+// No Windows, a correção instalada continua pendente até o computador reiniciar: a entrega não pede de novo, e diz o que falta. A que
+// aparecer nesse meio-tempo vai sem a que já está lá.
+func TestWindowsInstaladoSoFaltaReiniciar(t *testing.T) {
+	const antiga, nova = "26300.9711 (KB5127648)", "4.8.9300 (KB5128900)"
+	p := novoParque(t)
+	ligou, sim, nao := p.agora.Add(-48*time.Hour), true, false
+	falta := func(id, kb string) protocol.MissingUpdate {
+		return protocol.MissingUpdate{ID: id, KBs: []string{kb}, Source: "wua-default"}
+	}
+	busca := protocol.PatchScanReport{ScannedAt: p.agora, Reboot: &protocol.RebootStatus{Pending: &nao, LastBoot: &ligou}, Scans: []protocol.ScanResult{{Source: "wua-default",
+		Missing: []protocol.MissingUpdate{falta("0b9b6f0c-1d2e-4f3a-9b8c-7d6e5f4a3b2c", "5127648"), falta("1c9b6f0c-1d2e-4f3a-9b8c-7d6e5f4a3b2d", "5128900")}}}}
+	p.s.Engine.Scan = func(context.Context, string) (protocol.PatchScanReport, bool, error) { return busca, true, nil }
+	cumulativa, dotnet := protocol.PendingItem{ID: "CVE-2026-1", FixedIn: antiga}, protocol.PendingItem{ID: "CVE-2026-2", FixedIn: nova}
+	p.maquina("w1", "Windows 11 25H2", nil, cumulativa)
+	p.aprova("CVE-2026-1", antiga, true)
+	if l, diz := p.contato("w1"); l != "KB5127648" {
+		t.Fatalf("%q %q", l, diz)
+	}
+	p.termina("w1", jobs.StateDone, "instalada(s): KB5127648; o Windows pede reinício para concluir")
+	busca.Reboot.Pending = &sim
+	for range 3 { // dias sem reiniciar
+		p.passa(RetryAfter + time.Hour)
+		l, diz := p.contato("w1")
+		if n, _ := p.s.Status("w1", SystemScope); l != "" || !n.Restart || !strings.Contains(diz, "falta o computador reiniciar") {
+			t.Fatalf("esperando o reinício: %q %q %+v", l, diz, n)
+		}
+	}
+	p.maquina("w1", "Windows 11 25H2", nil, cumulativa, dotnet)
+	p.aprova("CVE-2026-2", nova, true)
+	if l, diz := p.contato("w1"); l != "KB5128900" {
+		t.Errorf("a nova vai sozinha: %q %q", l, diz)
+	}
+	p.termina("w1", jobs.StateDone, "")
+
+	// Outra pessoa instalou (a Central, o WSUS): o histórico do Windows conta. A instalação de antes de ligar, não: ela não vingou.
+	historico := func(quando time.Time, resultado, codigo string) protocol.UpdateHistoryEntry {
+		return protocol.UpdateHistoryEntry{Date: quando, Operation: "install", Result: resultado, HResult: codigo, KBs: []string{"5127648"}}
+	}
+	for nome, c := range map[string]struct {
+		h    protocol.UpdateHistoryEntry
+		pede bool // ainda pede a instalação
+	}{
+		"instalada depois de ligar":    {historico(ligou.Add(time.Hour), "succeeded", ""), false},
+		"espera o reinício":            {historico(ligou.Add(time.Hour), "in_progress", "0x00240005"), false},
+		"instalada antes de ligar":     {historico(ligou.Add(-time.Hour), "succeeded", ""), true},
+		"não deu certo":                {historico(ligou.Add(time.Hour), "failed", "0x800F0922"), true},
+		"desinstalada depois de ligar": {protocol.UpdateHistoryEntry{Date: ligou.Add(time.Hour), Operation: "uninstall", Result: "succeeded", KBs: []string{"5127648"}}, true},
+	} {
+		busca.History = []protocol.UpdateHistoryEntry{c.h}
+		p.maquina("w2-"+nome, "Windows 11 25H2", nil, cumulativa)
+		if l, diz := p.contato("w2-" + nome); (l != "") != c.pede {
+			t.Errorf("%s: %q %q", nome, l, diz)
+		}
+	}
+}
+
+// Aprovaram enquanto outro contato lia as aprovações do banco: a leitura velha não segura a entrega.
+func TestAprovarNoMeioDaLeitura(t *testing.T) {
+	p := novoParque(t)
+	p.maquina("m1", "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+	p.maquina("m2", "Ubuntu 24.04", estacao, pendente("curl", "8.5.0-2ubuntu10.7"))
+	lento := &leituraLenta{Memory: p.st}
+	lento.depois = func() {
+		lento.depois = nil
+		p.aprova("curl", "8.5.0-2ubuntu10.7", true)
+	}
+	p.s.Store = lento
+	if l, _ := p.contato("m1"); l != "" {
+		t.Fatalf("a leitura é de antes da aprovação: %q", l)
+	}
+	if l, diz := p.contato("m2"); l == "" {
+		t.Errorf("o contato seguinte já leva: %q", diz)
+	}
+	if l, diz := p.contato("m1"); l == "" {
+		t.Errorf("o primeiro também, no contato seguinte dele: %q", diz)
+	}
+}
+
+// leituraLenta: algo acontece logo depois de as aprovações serem lidas.
+type leituraLenta struct {
+	*store.Memory
+	depois func()
+}
+
+func (l *leituraLenta) PatchApprovals(ctx context.Context) ([]store.PatchApproval, error) {
+	r, err := l.Memory.PatchApprovals(ctx)
+	if l.depois != nil {
+		l.depois()
+	}
+	return r, err
 }
 
 func TestEntregaTentaDeNovoEDesiste(t *testing.T) {

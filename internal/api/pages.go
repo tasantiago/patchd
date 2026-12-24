@@ -1498,7 +1498,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-terceiros-lote"}}{{template "topo" .}}
 <p><a href="{{.Back}}">← Programas de terceiros</a></p>
 <h1>Aprovar instaladores em lote <span class="muted">› conferência</span></h1>
-<p class="aviso atencao">{{len .Rows}} {{if eq (len .Rows) 1}}versão será aprovada{{else}}versões serão aprovadas{{end}}. A partir daí, o patchd pode instalá-las onde o plano diz atualizar, por campanha ou job.</p>
+<p class="aviso atencao">{{len .Rows}} {{if eq (len .Rows) 1}}versão será aprovada{{else}}versões serão aprovadas{{end}}. A partir daí, o patchd pode instalá-las onde o plano diz atualizar.</p>
 {{if .FilterTotal}}<p class="aviso atencao">O filtro tem {{.FilterTotal}} programas aguardando; este lote leva os {{.Max}} primeiros, pela ordem da lista. Os demais ficam para o próximo lote.</p>{{end}}
 {{if .Skipped}}<p class="muted">{{.Skipped}} marcado(s) ficaram de fora: já aprovados, excluídos, ou fora do parque.</p>{{end}}
 <form method="post" action="/painel/patch/terceiros/aprovar-lote">
@@ -1711,7 +1711,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{template "entrega-cartao" .}}
 {{if .Item.Machines}}<div class="card"><div class="card-cab"><h2>Sistemas afetados</h2></div><div class="tabela"><table>
 <thead><tr><th>Máquina</th><th>Sistema</th><th>Catálogo</th><th>Instalado</th><th>Explorada</th>{{if and .Delivery .Delivery.On}}<th>Entrega</th>{{end}}</tr></thead>
-<tbody>{{range .Item.Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=pendencias">{{if .Name}}{{.Name}}{{else}}<code>{{.ID}}</code>{{end}}</a></td><td>{{.OS}}</td><td>{{.Catalog}}</td><td><code>{{.Installed}}</code></td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td>{{if and $.Delivery $.Delivery.On}}<td class="col-texto">{{with $.Delivery.Row .ID}}<span class="job {{.Class}}">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
+<tbody>{{range .Item.Machines}}<tr><td><a href="/painel/maquinas/{{.ID}}?aba=pendencias">{{if .Name}}{{.Name}}{{else}}<code>{{.ID}}</code>{{end}}</a></td><td>{{.OS}}</td><td>{{.Catalog}}</td><td><code>{{.Installed}}</code></td><td>{{if .Exploited}}<span class="expl">sim</span>{{end}}</td>{{if and $.Delivery $.Delivery.On}}<td class="col-texto">{{with $.Delivery.Row .ID}}{{if .Href}}<a href="{{.Href}}"><span class="job {{.Class}}">{{.Label}}</span></a>{{else}}<span class="job {{.Class}}">{{.Label}}</span>{{end}} <small class="muted">{{.Text}}</small>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}{{end}}
 
 {{define "patch-nao-encontrado"}}{{template "topo" .}}

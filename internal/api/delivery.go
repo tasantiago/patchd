@@ -114,7 +114,7 @@ func (a *api) deliverChoice() *deliverChoice {
 	return &deliverChoice{Text: a.deliveryText()}
 }
 
-type deliveryRow struct{ Text, Class, Href string }
+type deliveryRow struct{ Label, Class, Text, Href string }
 
 // deliveryView: a entrega de uma aprovação, na página dela.
 type deliveryView struct {
@@ -171,6 +171,8 @@ func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliver
 			v.Running++
 		case "falhou":
 			v.Failed++
+		case "concluido":
+			v.Done++
 		default:
 			v.Waiting++
 		}
@@ -193,31 +195,35 @@ func (a *api) deliveryRow(id, scope string, j *store.DeliveryJob) deliveryRow {
 	if noted && n.Next.After(a.now()) {
 		next = "; tenta de novo a partir de " + a.stamp(n.Next)
 	}
+	r := deliveryRow{Href: machinePath(id) + "?aba=tarefas"}
+	if n.Restart && (j == nil || jobs.Final(j.State)) {
+		r.Label, r.Class, r.Text = "instalada", "concluido", "falta o computador reiniciar"
+		return r
+	}
 	if j == nil {
 		if noted && n.Why != "" {
-			return deliveryRow{Text: n.Why + next, Class: "adiado"}
+			return deliveryRow{Label: "espera", Class: "adiado", Text: clipList(n.Why, 300) + next}
 		}
-		return deliveryRow{Text: "espera o próximo contato", Class: "pendente"}
+		return deliveryRow{Label: "espera", Class: "pendente", Text: "vai no próximo contato"}
 	}
-	r := deliveryRow{Href: machinePath(id) + "?aba=tarefas"}
+	detail := func(label, class string) { r.Label, r.Class, r.Text = label, class, clipList(j.Detail, 300)+next }
 	switch j.State {
 	case jobs.StatePending:
-		r.Class, r.Text = "pendente", "pronto para o próximo contato"
+		r.Label, r.Class, r.Text = "espera", "pendente", "vai no próximo contato"
 		if j.NotBefore != nil {
 			r.Text = "na janela, a partir de " + a.stamp(*j.NotBefore)
 		}
 	case jobs.StateDelivered:
-		r.Class, r.Text = "entregue", "enviado "+a.stamp(*cmp.Or(j.DeliveredAt, &j.CreatedAt))
+		r.Label, r.Class, r.Text = "enviada", "entregue", a.stamp(*cmp.Or(j.DeliveredAt, &j.CreatedAt))
 	case jobs.StateDone:
-		r.Class, r.Text = "concluido", "instalado; falta a avaliação confirmar"+next
+		r.Label, r.Class, r.Text = "instalada", "concluido", "falta a avaliação confirmar"+next
 	case jobs.StatePostponed:
-		r.Class, r.Text = "adiado", j.Detail+next
+		detail("adiada", "adiado")
 	case jobs.StateFailed, jobs.StateRejected:
-		r.Class, r.Text = "falhou", j.Detail+next
+		detail("não deu certo", "falhou")
 	default:
-		r.Class, r.Text = "cancelado", j.Detail+next
+		detail(stateLabel(j.State), "cancelado")
 	}
-	r.Text = clipList(r.Text, 300)
 	return r
 }
 
@@ -245,6 +251,9 @@ func (a *api) machineDelivery(ctx context.Context, d protocol.ComplianceDetail, 
 		return fmt.Sprintf("%s: o job %d já está com o computador, ou esperando a hora dele.", what, l[0].ID), false, nil
 	}
 	note, ok := a.delivery.Status(d.MachineID, delivery.SystemScope)
+	if note.Restart {
+		return fmt.Sprintf("%d %s, e falta o computador reiniciar.", n, plural(n, "correção aprovada já está instalada", "correções aprovadas já estão instaladas")), true, nil
+	}
 	if ok && note.Why != "" {
 		text = what + ", mas por enquanto não: " + strings.TrimSuffix(note.Why, ".") + "."
 		if note.Next.After(a.now()) {

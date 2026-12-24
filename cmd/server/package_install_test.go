@@ -81,13 +81,14 @@ func TestPackageInstall(t *testing.T) {
 		{[]string{"-app", "notepad-plus-plus", "-version", "8.9.8.1", "-note", "testado no piloto"}, exitOK,
 			"notepad-plus-plus 8.9.8.1 aprovado (linha de comando): vale para os instaladores guardados dessa versão: nullsoft x64"},
 		{[]string{"-app", "notepad-plus-plus", "-version", "8.9.8.1"}, exitOK, "já estava aprovado"},
-		{[]string{"-app", "google-chrome", "-version", "155.0.8059.40"}, exitOK, "aprovado"},
+		{[]string{"-app", "notepad-plus-plus", "-version", "8.9.8.1", "-entregar"}, exitOK, "já estava aprovado; a aprovação original ficou, e a entrega dela não mudou"},
+		{[]string{"-app", "google-chrome", "-version", "155.0.8059.40", "-entregar"}, exitOK, "wix x64; vai sozinha a cada computador que precisa"},
 	} {
 		if code, out := approve(c.args...); code != c.code || !strings.Contains(out, c.msg) {
 			t.Errorf("approve %v: %d %s", c.args, code, out)
 		}
 	}
-	if l, _ := st.ThirdPartyApprovals(ctx); len(l) != 2 || l[1].Note != "testado no piloto" {
+	if l, _ := st.ThirdPartyApprovals(ctx); len(l) != 2 || l[1].Note != "testado no piloto" || l[0].DeliverSince == nil || l[1].DeliverSince != nil {
 		t.Errorf("aprovações: %+v", l)
 	}
 
