@@ -170,16 +170,18 @@ func tecla(disposicoes ...[]Keysym) []byte {
 
 func TestDisposicoesDoTeclado(t *testing.T) {
 	p := make([]byte, 40)
-	p[20] = 4
+	p[20] = 6
 	p = append(p, tecla()...)                                                       // sem nada
 	p = append(p, tecla([]Keysym{KeyReturn})...)                                    // a mesma em todas
 	p = append(p, tecla([]Keysym{'[', '{'}, []Keysym{0xfe51, 0xfe50, '´', '`'})...) // us e br
 	p = append(p, tecla([]Keysym{'a', 'A'}, []Keysym{'a', 'A'}, []Keysym{'ф', 'Ф'}, []Keysym{'q', 'A'})...)
+	p = append(p, tecla([]Keysym{'7', '&', '}'})...)
+	p = append(p, tecla([]Keysym{']', '}'})...)
 	for grupo, quer := range []map[Keysym]int{
-		{KeyReturn: 0, '[': 0, '{': 1, 'a': 0, 'A': 1},
-		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'a': 0, 'A': 1},
-		{KeyReturn: 0, '[': 0, '{': 1, 'ф': 0, 'Ф': 1},
-		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'q': 0, 'A': 1},
+		{KeyReturn: 0, '[': 0, '{': 1, 'a': 0, 'A': 1, '7': 0, '&': 1, '}': 2, ']': 0},
+		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'a': 0, 'A': 1, '7': 0, '&': 1, '}': 2, ']': 0},
+		{KeyReturn: 0, '[': 0, '{': 1, 'ф': 0, 'Ф': 1, '7': 0, '&': 1, '}': 2, ']': 0},
+		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'q': 0, 'A': 1, '7': 0, '&': 1, '}': 2, ']': 0},
 	} {
 		if m, err := parseLayout(p, grupo); err != nil || !maps.Equal(m, quer) {
 			t.Errorf("%d: %v %v", grupo, m, err)

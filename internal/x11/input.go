@@ -147,7 +147,7 @@ func (x *Conn) keyboard() (k keyboard, err error) {
 }
 
 // Layout diz o que as teclas escrevem numa das disposições do teclado (a primeira é a 0), e com o quê: 0, a tecla sozinha; 1, com o Shift; 2, com
-// o AltGr; 3, com os dois.
+// o AltGr; 3, com os dois. Um sinal que está em duas teclas vale na primeira, que é a que o GNOME aperta.
 func (x *Conn) Layout(group int) (map[Keysym]int, error) {
 	var version body
 	version.u16(1, 0)
@@ -190,7 +190,7 @@ func parseLayout(p []byte, group int) (map[Keysym]int, error) {
 		if groups > 0 { // uma tecla com menos disposições que o teclado dá a volta
 			for level := range width {
 				s := Keysym(le.Uint32(p[at+(group%groups*width+level)*4:]))
-				if have, ok := out[s]; s != 0 && (!ok || level < have) {
+				if _, ok := out[s]; s != 0 && !ok {
 					out[s] = level
 				}
 			}
