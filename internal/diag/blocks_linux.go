@@ -18,7 +18,7 @@ import (
 
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockAccounts, accountBlock(linuxAccount)}, {protocol.DiagBlockServices, linuxServices},
-	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockDisks, linuxDisks},
+	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockCrashes, linuxCrashes}, {protocol.DiagBlockDisks, linuxDisks},
 	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot}, {protocol.DiagBlockShares, sharesBlock}, {protocol.DiagBlockLinux, linuxHealth},
 }
 
@@ -149,24 +149,12 @@ func linuxEvents(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 	if jctl == "" {
 		return nil, errNotHere
 	}
-	read := func(since string) (string, error) {
-		out, err := c.Run.Run(ctx, jctl, "-p", "3", "--since", since, "-o", "json", "-n", "3000", "--no-pager", "-q")
-		return string(out), err
-	}
-	week, err := read("-7d")
+	out, err := c.Run.Run(ctx, jctl, "-p", "3", "--since", "-24h", "-o", "json", "-n", "3000", "--no-pager", "-q")
 	if err != nil {
 		return nil, err
 	}
-	_, crashes := parseJournal(week)
-	day, err := read("-24h")
-	if err != nil {
-		return nil, err
-	}
-	events, _ := parseJournal(day)
-	return func(d *protocol.Diagnosis) {
-		d.Events, d.Crashes = events, crashes
-		d.Done[protocol.DiagBlockCrashes] = true
-	}, nil
+	events := parseJournal(string(out))
+	return func(d *protocol.Diagnosis) { d.Events = events }, nil
 }
 
 // linuxBoot: a última partida, pelo systemd: o tempo e a cadeia que a segurou. O "blame" conta também o

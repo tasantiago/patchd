@@ -149,18 +149,13 @@ func (x *Conn) keyboard() (k keyboard, err error) {
 // Layout diz o que as teclas escrevem numa das disposições do teclado (a primeira é a 0), e com o quê: 0, a tecla sozinha; 1, com o Shift; 2, com
 // o AltGr; 3, com os dois. Um sinal que está em duas teclas vale na primeira, que é a que o GNOME aperta.
 func (x *Conn) Layout(group int) (map[Keysym]int, error) {
-	var version body
-	version.u16(1, 0)
-	op, err := x.extension("XKEYBOARD", version)
+	op, err := x.xkb()
 	if err != nil {
 		return nil, err
 	}
-	if op == 0 {
-		return nil, errors.New("o servidor X não diz as disposições do teclado (sem a extensão XKEYBOARD)")
-	}
-	const getMap, coreKeyboard, symbols = 8, 0x100, 2
+	const getMap, symbols = 8, 2
 	var b body
-	b.u16(coreKeyboard, symbols, 0) // os símbolos, de todas as teclas
+	b.u16(everyKeyboard, symbols, 0) // os símbolos, de todas as teclas
 	b.u8(make([]byte, 18)...)
 	p, err := x.call(op, getMap, b)
 	if err != nil {

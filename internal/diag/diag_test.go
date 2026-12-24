@@ -302,16 +302,9 @@ func TestJournal(t *testing.T) {
 {"__REALTIME_TIMESTAMP":"1798000400000000","PRIORITY":"3","SYSLOG_IDENTIFIER":"kernel","MESSAGE":"blk_update_request: I/O error, dev sda, sector 5"}
 {"__REALTIME_TIMESTAMP":"1798000500000000","PRIORITY":"3","SYSLOG_IDENTIFIER":"kernel","MESSAGE":[1,2,3]}
 lixo`
-	ev, cr := parseJournal(linhas)
+	ev := parseJournal(linhas)
 	if len(ev) != 4 || ev[0].Level != protocol.DiagCritical || ev[1].Source != "sshd" || ev[1].Count != 2 || ev[1].Message != "error: kex 12" {
 		t.Errorf("eventos: %+v", ev)
-	}
-	tipos := map[string]string{}
-	for _, c := range cr {
-		tipos[c.Kind] = c.Name
-	}
-	if tipos[protocol.DiagCrashOOM] != "firefox" || tipos[protocol.DiagCrashApp] != "gnome-shell" || tipos[protocol.DiagCrashDisk] != "sda" || len(cr) != 3 {
-		t.Errorf("quedas: %+v", cr)
 	}
 }
 

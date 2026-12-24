@@ -58,7 +58,7 @@ func TestDisposicaoEmUso(t *testing.T) {
 		{"@a(ss) []\n", "[('xkb', 'us'), ('xkb', 'br')]\n", 0},
 		{"[('xkb', 'br'), ('xkb', 'us')]\n", "[('xkb', 'us'), ('xkb', 'br')]\n", 1},
 		{"[('xkb', 'us'), ('xkb', 'br')]\n", "[('xkb', 'us'), ('xkb', 'br')]\n", 0},
-		{"[('xkb', 'us+intl')]\n", "[('xkb', 'br'), ('ibus', 'mozc-jp'), ('xkb', 'us+intl')]\n", 2},
+		{"[('xkb', 'us+intl'), ('xkb', 'br')]\n", "[('xkb', 'br'), ('ibus', 'mozc-jp'), ('xkb', 'us+intl')]\n", 2},
 		{"[('xkb', 'fr')]\n", "[('xkb', 'us'), ('xkb', 'br')]\n", 0}, // já não está na lista
 	} {
 		if n := layoutInUse(func(k string) string { return map[string]string{"mru-sources": c.usadas, "sources": c.todas}[k] }); n != c.quer {

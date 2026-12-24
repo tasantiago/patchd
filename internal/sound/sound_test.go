@@ -78,6 +78,46 @@ func TestVolumes(t *testing.T) {
 	}
 }
 
+const statusWpctl = `PipeWire 'pipewire-0' [1.0.5, ana@pc, cookie:541197503]
+ └─ Clients:
+        32. xdg-desktop-portal                  [1.0.5, ana@pc, pid:5656]
+
+Audio
+ ├─ Devices:
+ │      45. Built-in Audio                      [alsa]
+ │  
+ ├─ Sinks:
+ │      51. HDMI / DisplayPort - sala 3         [vol: 0.40 MUTED]
+ │  *   53. Built-in Audio Analog Stereo        [vol: 0.74]
+ │  
+ ├─ Sources:
+ │  *   54. Built-in Audio Analog Stereo        [vol: 1.00]
+ │      55. Webcam C920                         [vol: 1.00]
+ │  
+ └─ Streams:
+
+Video
+ ├─ Sinks:
+ │      70. Outra coisa                         [vol: 1.00]
+
+Settings
+ └─ Default Configured Node Names:
+         0. Audio/Sink    alsa_output.pci-0000_00_1f.3.analog-stereo
+`
+
+func TestAparelhosDoWpctl(t *testing.T) {
+	if g := otherSinks(statusWpctl); !slices.Equal(g, []string{"HDMI / DisplayPort - sala 3"}) {
+		t.Errorf("só as outras saídas de som: %q", g)
+	}
+	if g := otherSinks("lixo\n │ Sinks:\n 1. x [vol: 1]"); g != nil {
+		t.Errorf("%q", g)
+	}
+	p := parseNode("id 53, type PipeWire:Interface:Node\n    alsa.card = \"0\"\n  * node.description = \"Fone \"Jabra\" = sala 3\"\n  * node.name = \"alsa_output\"\n")
+	if p["alsa.card"] != "0" || p["node.description"] != `Fone "Jabra" = sala 3` || p["node.name"] != "alsa_output" || len(p) != 3 {
+		t.Errorf("%q", p)
+	}
+}
+
 func TestProgramaDoRegistroDeUso(t *testing.T) {
 	for k, quer := range map[string]string{`C:#Program Files#Zoom#bin#Zoom.exe`: "Zoom.exe", "MSTeams_8wekyb3d8bbwe": "MSTeams", "Microsoft.WindowsCamera_8wekyb3d8bbwe": "WindowsCamera", "_": "_", "": ""} {
 		if g := appOf(k); g != quer {

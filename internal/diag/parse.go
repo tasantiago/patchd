@@ -289,23 +289,17 @@ type journalLine struct {
 	Priority string          `json:"PRIORITY"`
 	ID       string          `json:"SYSLOG_IDENTIFIER"`
 	Comm     string          `json:"_COMM"`
+	PID      string          `json:"_PID"`
 	Message  json.RawMessage `json:"MESSAGE"`
 }
 
-var (
-	digits     = regexp.MustCompile(`0x[0-9a-fA-F]+|\d+`)
-	oomKilled  = regexp.MustCompile(`(?:Out of memory|Memory cgroup out of memory): Killed process \d+ \(([^)]+)\)`)
-	coreDumped = regexp.MustCompile(`^Process \d+ \(([^)]+)\) of user \d+ dumped core`)
-	diskError  = regexp.MustCompile(`(?:I/O error, dev (\w+)|critical (?:medium|target) error, dev (\w+))`)
-	fsError    = regexp.MustCompile(`(EXT4-fs|XFS|BTRFS)[^:]*error|(?i:Remounting filesystem read-only)`)
-)
+var digits = regexp.MustCompile(`0x[0-9a-fA-F]+|\d+`)
 
 // parseJournal: "journalctl -p 3 -o json". Agrupa pela origem e pela mensagem sem os números.
-func parseJournal(data string) ([]protocol.DiagEvent, []protocol.DiagCrash) {
+func parseJournal(data string) []protocol.DiagEvent {
 	type key struct{ src, msg string }
 	groups := map[key]*protocol.DiagEvent{}
 	var order []key
-	var crashes crashSet
 	sc := bufio.NewScanner(strings.NewReader(data))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
@@ -323,17 +317,6 @@ func parseJournal(data string) ([]protocol.DiagEvent, []protocol.DiagCrash) {
 		}
 		at := time.UnixMicro(us).UTC()
 		msg, _, _ = strings.Cut(msg, "\n")
-		switch {
-		case oomKilled.MatchString(msg):
-			crashes.add(protocol.DiagCrashOOM, oomKilled.FindStringSubmatch(msg)[1], at, "")
-		case coreDumped.MatchString(msg):
-			crashes.add(protocol.DiagCrashApp, coreDumped.FindStringSubmatch(msg)[1], at, "")
-		case diskError.MatchString(msg):
-			m := diskError.FindStringSubmatch(msg)
-			crashes.add(protocol.DiagCrashDisk, m[1]+m[2], at, "")
-		case fsError.MatchString(msg):
-			crashes.add(protocol.DiagCrashFiles, "", at, msg)
-		}
 		src := l.ID
 		if src == "" {
 			src = l.Comm
@@ -357,7 +340,7 @@ func parseJournal(data string) ([]protocol.DiagEvent, []protocol.DiagCrash) {
 	for _, k := range order {
 		out = append(out, *groups[k])
 	}
-	return sortEvents(out), crashes.list()
+	return sortEvents(out)
 }
 
 // sortEvents: os críticos primeiro; depois, os que mais se repetem.

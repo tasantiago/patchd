@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -121,7 +122,7 @@ func profiles() ([]Profile, error) {
 	if runtime.GOOS == "darwin" {
 		return homesIn("/Users", "Shared", "Guest"), nil
 	}
-	out := homesIn("/home", "lost+found")
+	out := linuxHomes("/home", ownerOf)
 	seen := map[string]bool{}
 	for _, p := range out {
 		seen[p.Home] = true
@@ -149,6 +150,38 @@ func profiles() ([]Profile, error) {
 	}
 	add("root", "/root")
 	return out, nil
+}
+
+// linuxHomes: as pastas do /home. A de um domínio (/home/EXEMPLO, a do Winbind) é do root, e as das pessoas ficam dentro dela.
+func linuxHomes(dir string, owner func(path string) int) []Profile {
+	var out []Profile
+	for _, p := range homesIn(dir, "lost+found") {
+		var people []Profile
+		if owner(p.Home) == 0 {
+			for _, q := range homesIn(p.Home) {
+				if owner(q.Home) >= 1000 {
+					people = append(people, q)
+				}
+			}
+		}
+		if len(people) == 0 {
+			people = []Profile{p}
+		}
+		out = append(out, people...)
+	}
+	return out
+}
+
+// ownerOf: o número do dono de uma pasta; -1 se não se sabe.
+func ownerOf(path string) int {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return -1
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int(st.Uid)
+	}
+	return -1
 }
 
 // homesIn: as pastas de dir (menos as de skip e as ocultas), cada uma um usuário.

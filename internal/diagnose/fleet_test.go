@@ -67,6 +67,9 @@ func TestProgramasQueCaem(t *testing.T) {
 	if len(textos) != 1 || textos[0] != "tela azul 0x00000124 (hardware), 1 vez" || peso != 100 {
 		t.Errorf("%q %d", textos, peso)
 	}
+	if textos, _ := Falls(protocol.Experience{Crashes: []protocol.DiagCrash{queda(protocol.DiagCrashSystem, "", "", 2, "")}}); len(textos) != 1 || textos[0] != "o sistema caiu, 2 vezes" {
+		t.Errorf("no Linux e no Mac: %q", textos)
+	}
 }
 
 func TestCausasDaDemora(t *testing.T) {

@@ -508,6 +508,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN10 | Tela remota no Linux (X11), com a pergunta a quem está na máquina. No caminho, a sessão deixou de travar no limite geral de pedidos do computador, também no Windows | **feito** |
 | LIN15 | Tela remota no Wayland do GNOME, a sessão padrão do Ubuntu, do Debian e do Fedora, com o que o próprio GNOME oferece | **feito** |
 | LIN16 | No GNOME e no Cinnamon, a janela que pede a senha de administrador aceita a da conta de suporte, mesmo com outro administrador no computador | **feito** |
+| LIN17 | A Central no Linux: som, teclado e "um programa fecha sozinho" respondem o que o computador tem; o teclado troca de arranjo e as configurações abrem num clique. As quedas passam a ser vistas no Ubuntu, no Fedora e no RHEL, também no painel | **feito** |
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
