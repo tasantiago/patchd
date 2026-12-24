@@ -223,11 +223,12 @@ type desk struct {
 	x11 bool
 }
 
-// desks: a barra e os ícones de cada ambiente. KILL, porque a peça travada não atende a pedido. O GNOME é a exceção: morto assim, ele mostra
-// a tela "Algo deu errado" por cima de tudo, e só deixa sair; com TERM, volta sem ela.
+// desks: a barra e os ícones de cada ambiente. KILL, porque a peça travada não atende a pedido. O GNOME é a exceção: a barra que termina com
+// falha faz a sessão mostrar a tela "Algo deu errado", que cobre tudo e só deixa sair da conta. KILL conta como falha, e com TERM a barra
+// pode abortar ao fechar (as extensões do Zorin). HUP a encerra na hora, travada ou não, e conta como fim normal: a sessão abre outra.
 var desks = []desk{
 	{"plasmashell", "a barra do KDE", "KILL", false},
-	{"gnome-shell", "a barra do GNOME", "TERM", true},
+	{gnomeShell, "a barra do GNOME", "HUP", true},
 	{"cinnamon", "a barra do Cinnamon", "KILL", true},
 	{"nemo-desktop", "os ícones da área de trabalho", "KILL", false},
 	{"xfce4-panel", "a barra do XFCE", "KILL", false},
@@ -237,8 +238,13 @@ var desks = []desk{
 	{"lxqt-panel", "a barra do LXQt", "KILL", false},
 }
 
-// deskWait: quanto a peça tem para voltar. deskLook: de quanto em quanto se olha.
-var deskWait, deskLook = 15 * time.Second, 500 * time.Millisecond
+const (
+	gnomeShell = "gnome-shell"
+	gnomeFail  = "gnome-session-f" // gnome-session-failed: a tela "Algo deu errado"
+)
+
+// deskWait: quanto a peça tem para voltar. deskStay: quanto ela fica de pé para contar como de volta. deskLook: de quanto em quanto se olha.
+var deskWait, deskStay, deskLook = 15 * time.Second, 3 * time.Second, 500 * time.Millisecond
 
 func (f *Fixer) deskLinux(ctx context.Context) (string, error) {
 	s, err := f.session()
@@ -273,22 +279,35 @@ func (f *Fixer) deskLinux(ctx context.Context) (string, error) {
 			f.startIn(ctx, s, "/usr/bin/cinnamon-launcher")
 		}
 		back := func() bool {
+			var since time.Time // desde quando a nova está de pé
+			var up []string
 			for start := time.Now(); ; {
-				if now := pids(d.process); len(now) > 0 && !slices.ContainsFunc(now, func(p string) bool { return slices.Contains(before, p) }) {
+				now := pids(d.process)
+				if len(now) == 0 || slices.ContainsFunc(now, func(p string) bool { return slices.Contains(before, p) }) {
+					up = nil
+				} else if !slices.Equal(now, up) {
+					up, since = now, time.Now()
+				}
+				if up != nil && time.Since(since) >= deskStay {
 					return true
 				}
-				if ctx.Err() != nil || time.Since(start) >= deskWait {
+				if ctx.Err() != nil || up == nil && time.Since(start) >= deskWait || time.Since(start) >= 2*deskWait {
 					return false
 				}
 				time.Sleep(deskLook)
 			}
 		}
-		if !back() {
+		ok := back()
+		if !ok && d.process != gnomeShell { // a do GNOME só a sessão abre: outra, por fora, tomaria o lugar da que ela está abrindo
 			f.startIn(ctx, s, "/usr/bin/"+d.process)
-			if !back() {
-				stuck = append(stuck, d.label)
-				continue
-			}
+			ok = back()
+		}
+		if d.process == gnomeShell && len(pids(gnomeFail)) > 0 {
+			return strings.Join(did, "; "), fmt.Errorf("a barra do GNOME falhou ao voltar, e a tela mostra \"Algo deu errado\", que só deixa sair da conta. Avise %s: o que não foi salvo se perde. Depois, é entrar de novo", s.User)
+		}
+		if !ok {
+			stuck = append(stuck, d.label)
+			continue
 		}
 		did = append(did, d.label)
 	}
