@@ -104,7 +104,7 @@ const (
 // keysymOf: as letras do Latin-1 são o próprio número; as outras, o do Unicode com uma marca.
 func keysymOf(r rune) Keysym {
 	if r >= 0x20 && r <= 0x7e || r >= 0xa0 && r <= 0xff {
-		return Keysym(r)
+		return Keysym(r) // #nosec G115 -- entre 0x20 e 0xff
 	}
 	return 0x01000000 | Keysym(r) // #nosec G115 -- uma letra do Unicode nunca é negativa
 }

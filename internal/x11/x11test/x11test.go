@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-func field(s string) string { return string([]byte{byte(len(s) >> 8), byte(len(s))}) + s }
+// field é um campo do arquivo do cookie: o tamanho e o texto.
+func field(s string) string {
+	return string([]byte{byte(len(s) >> 8), byte(len(s))}) + s // #nosec G115 -- textos curtos, escritos aqui
+}
 
 // Start abre o servidor com uma tela do tamanho dado ("1280x720x24"), protegida por um cookie, até o fim do teste. Sem o Xvfb no computador, o
 // teste não roda. No arquivo do cookie há também o de outra tela e o de outro tipo.
@@ -33,6 +36,7 @@ func Start(t testing.TB, size string) (display, xauthority string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// #nosec G204 -- só nos testes: o Xvfb deste computador, com argumentos escritos aqui
 	cmd := exec.Command(bin, "-displayfd", "3", "-screen", "0", size, "-auth", xauthority, "-nolisten", "tcp", "-noreset")
 	cmd.ExtraFiles = []*os.File{w}
 	if err := cmd.Start(); err != nil {
