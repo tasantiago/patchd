@@ -214,7 +214,7 @@ programa que a Central oferece ou a Padronização exige.
   job da aba Pendências, e some quando não há nada aprovado. O ícone avisa quando passa a haver. Liga e desliga junto com as do Windows, em
   Configuração › Parâmetros › Agentes › **Atualizações do sistema na Central de software**.
 - **A hora de reiniciar:** quando um núcleo ou uma biblioteca nova pede, a aba **Reinício** deixa escolher: agora, daqui a algumas horas, ao
-  meio-dia ou às 18h.
+  meio-dia ou às 18h. No RHEL e no Fedora, quem diz é o `dnf needs-restarting`; sem ele, só o núcleo conta.
 - **O aviso na tela:** antes de qualquer reinício pedido pela TI, uma janela diz a hora e pede para salvar, e volta cinco minutos antes. Até a
   versão anterior, o Linux só avisava os terminais: quem estava na área de trabalho via o computador reiniciar do nada. Um administrador cancela
   com `sudo shutdown -c`.

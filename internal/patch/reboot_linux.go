@@ -8,6 +8,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // Fontes de reinício pendente no Linux.
@@ -18,6 +19,7 @@ const (
 	runningKernelPath      = "/proc/sys/kernel/osrelease"
 	procStatPath           = "/proc/stat"
 	kernelSignalSource     = "kernel em execução × mais novo em /boot"
+	dnfSignalSource        = "dnf needs-restarting -r"
 )
 
 // Reboot combina o arquivo do Debian/Ubuntu com a comparação de kernels (todas as distribuições).
@@ -33,8 +35,11 @@ func (s linuxScanner) Reboot(ctx context.Context) (protocol.RebootStatus, error)
 		}
 	}
 
-	// O arquivo só existe no Debian e no Ubuntu: noutras distribuições, sua ausência não diz nada.
-	if manager, _, _ := inventory.DetectPackageManager(s.readFile); manager == "dpkg" {
+	// O arquivo só existe no Debian e no Ubuntu: noutras distribuições, sua ausência não diz nada. No RHEL e no Fedora, quem sabe é o dnf.
+	switch manager, _, _ := inventory.DetectPackageManager(s.readFile); {
+	case manager == "rpm" && s.run != nil:
+		st.Signals = append(st.Signals, s.dnfSignal(ctx, &st))
+	case manager == "dpkg":
 		sig := protocol.RebootSignal{Source: rebootRequiredPath}
 		_, err := s.modTime(rebootRequiredPath)
 		switch {
@@ -61,6 +66,39 @@ func (s linuxScanner) Reboot(ctx context.Context) (protocol.RebootStatus, error)
 
 	st.Pending = rebootDecision(st.Signals)
 	return st, nil
+}
+
+// dnfSignal pergunta ao dnf se alguma biblioteca ou serviço central (a glibc, o systemd, o dbus) foi trocado depois que o computador ligou.
+func (s linuxScanner) dnfSignal(ctx context.Context, st *protocol.RebootStatus) protocol.RebootSignal {
+	sig := protocol.RebootSignal{Source: dnfSignalSource}
+	out, err := s.run.Run(ctx, dnfPath, "-C", "needs-restarting", "-r") // sai com erro quando precisa, e também quando não sabe dizer
+	pending, packages, ok := parseNeedsRestarting(string(out))
+	switch {
+	case ok:
+		sig.Pending, st.Packages = pending, packages
+	case err != nil:
+		sig.Error = texto.Clip(err.Error(), 200) // sem o plugin (dnf-plugins-core), vale o núcleo
+	default:
+		sig.Error = "o dnf respondeu outra coisa"
+	}
+	return sig
+}
+
+// parseNeedsRestarting lê o "dnf needs-restarting -r", que os dois dnf respondem igual: se é preciso reiniciar, e por causa de quais pacotes. ok
+// falso: não é a resposta dele.
+func parseNeedsRestarting(text string) (pending bool, packages []string, ok bool) {
+	switch {
+	case strings.Contains(text, "Reboot should not be necessary"):
+		return false, nil, true
+	case !strings.Contains(text, "Reboot is required"):
+		return false, nil, false
+	}
+	for _, l := range strings.Split(text, "\n") {
+		if name, found := strings.CutPrefix(strings.TrimSpace(l), "* "); found && !strings.Contains(name, " ") {
+			packages = append(packages, name)
+		}
+	}
+	return true, packages, true
 }
 
 // kernelSignal compara o kernel em execução com o mais novo instalado em /boot.

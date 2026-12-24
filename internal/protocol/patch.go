@@ -67,7 +67,7 @@ type RebootStatus struct {
 	LastBoot      *time.Time     `json:"last_boot,omitempty"`      // UTC
 	RunningKernel string         `json:"running_kernel,omitempty"` // Linux
 	NewestKernel  string         `json:"newest_kernel,omitempty"`  // Linux: o mais novo em /boot
-	Packages      []string       `json:"packages,omitempty"`       // Ubuntu: pacotes que pediram o reinício
+	Packages      []string       `json:"packages,omitempty"`       // Linux: pacotes que pediram o reinício
 	Note          string         `json:"note,omitempty"`
 }
 
