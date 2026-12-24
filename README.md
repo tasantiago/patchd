@@ -781,6 +781,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/desaparecidos.md](docs/desaparecidos.md) | Computador perdido ou roubado: o que fazer, o que estava protegido e o aviso se ele der sinal. |
 | [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |
 | [docs/nao-atrapalhar.md](docs/nao-atrapalhar.md) | A campanha espera a reunião ou a apresentação da pessoa acabar, com limite. |
+| [docs/entrega-automatica.md](docs/entrega-automatica.md) | O que é aprovado vai sozinho a cada computador que precisa: quando, a quem não vai e como parar. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
 | [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |

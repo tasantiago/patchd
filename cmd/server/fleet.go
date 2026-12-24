@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -423,28 +424,36 @@ func (s *complianceService) fleet(ctx context.Context, mode int) (protocol.Compl
 // Detail avalia uma máquina pelo ID completo, com a lista das pendências (Aula 7.6).
 // Máquina aposentada ou desconhecida: found = false.
 func (s *complianceService) Detail(ctx context.Context, id string) (protocol.ComplianceDetail, bool, error) {
-	list, err := s.st.Machines(ctx)
+	m, found, err := s.machine(ctx, id)
+	if err != nil || !found {
+		return protocol.ComplianceDetail{}, false, err
+	}
+	now := s.now()
+	evals, err := s.evaluateAll(ctx, []protocol.MachineSummary{m}, now, modeOne)
 	if err != nil {
 		return protocol.ComplianceDetail{}, false, err
 	}
-	for _, m := range list {
-		if m.ID != id {
-			continue
-		}
-		now := s.now()
-		evals, err := s.evaluateAll(ctx, []protocol.MachineSummary{m}, now, modeOne)
-		if err != nil {
-			return protocol.ComplianceDetail{}, false, err
-		}
-		cs, ev := s.statusOf(m, now, evals[m.ID])
-		d := protocol.ComplianceDetail{ComplianceStatus: cs, AgentVersion: m.AgentVersion, Items: []protocol.PendingItem{}}
-		if ev != nil {
-			d.Target, d.Items = pendingItems(*ev)
-			d.ThirdParty = thirdPartyItems(*ev, now)
-		}
-		return d, true, nil
+	cs, ev := s.statusOf(m, now, evals[m.ID])
+	d := protocol.ComplianceDetail{ComplianceStatus: cs, AgentVersion: m.AgentVersion, Items: []protocol.PendingItem{}}
+	if ev != nil {
+		d.Target, d.Items = pendingItems(*ev)
+		d.ThirdParty = thirdPartyItems(*ev, now)
 	}
-	return protocol.ComplianceDetail{}, false, nil
+	return d, true, nil
+}
+
+// machine lê só essa máquina, sem trazer o parque: a campanha e a entrega automática pedem uma por vez, milhares de vezes.
+func (s *complianceService) machine(ctx context.Context, id string) (protocol.MachineSummary, bool, error) {
+	if one, ok := s.st.(interface {
+		Machine(ctx context.Context, id string) (protocol.MachineSummary, bool, error)
+	}); ok {
+		return one.Machine(ctx, id)
+	}
+	list, err := s.st.Machines(ctx)
+	if i := slices.IndexFunc(list, func(m protocol.MachineSummary) bool { return m.ID == id }); err == nil && i >= 0 {
+		return list[i], true, nil
+	}
+	return protocol.MachineSummary{}, false, err
 }
 
 // Items avalia a frota e devolve as pendências de cada máquina (Aula 13.1: a visão por

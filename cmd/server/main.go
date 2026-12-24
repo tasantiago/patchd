@@ -471,6 +471,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 	}
 
 	// Campanhas (Aula 8.5): o servidor libera as etapas sozinho; precisa da chave de jobs.
+	var engine *campaign.Engine // a entrega automática usa as mesmas regras
 	switch pg, ok := st.(*store.Postgres); {
 	case !ok:
 	case jobKey == nil:
@@ -525,6 +526,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			caps, err := pg.MachineCapabilities(ctx, id)
 			return slices.Contains(caps, protocol.CapabilityShutdown), err
 		}
+		engine = eng
 		safego.Loop(ctx, logger, "campanhas", func(ctx context.Context) { campaignLoop(ctx, logger, pg, eng) })
 		logger.Info("campanhas ligadas: o servidor libera as etapas a cada minuto")
 	}
@@ -538,6 +540,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 		// Programas de terceiros no painel (Aula 13.3): o mesmo manifesto de todos os serviços.
 		cs.manifest = tpRules
 		apiOpts = append(apiOpts, api.WithCompliance(cs))
+		if engine != nil {
+			apiOpts = append(apiOpts, api.WithDelivery(engine)) // docs/entrega-automatica.md
+		}
 		apiOpts = append(apiOpts, api.WithBackground(ctx)) // as tarefas do painel que rodam sozinhas (o Shield)
 		// O mesmo manifesto confere, no inventário, o efeito do job thirdparty (Aula 14.4).
 		apiOpts = append(apiOpts, api.WithThirdPartyManifest(tpRules), api.WithCustomApps(tpBase, wingetDescriber(info.Version), customAppSync(pg, look, logger)),

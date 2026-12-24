@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -162,15 +161,9 @@ func TestTrocaOArranjoNoGnome(t *testing.T) {
 // As áreas de trabalho com X11: o servidor gráfico responde, e a troca é de verdade.
 func TestTecladoNoX11(t *testing.T) {
 	display, auth := x11test.Start(t, "640x480x24")
-	bin, err := exec.LookPath("setxkbmap")
-	if err != nil {
-		t.Skip("sem o setxkbmap")
-	}
+	x11test.Layout(t, display, "-layout", "us,br")
 	for k, v := range map[string]string{"DISPLAY": display, "XAUTHORITY": auth, "XDG_CURRENT_DESKTOP": "X-Cinnamon", "WAYLAND_DISPLAY": "", "XDG_SESSION_TYPE": "x11"} {
 		t.Setenv(k, v)
-	}
-	if out, err := exec.Command(bin, "-layout", "us,br").CombinedOutput(); err != nil { // #nosec G204 -- só nos testes
-		t.Skipf("o setxkbmap não rodou: %v %s", err, out)
 	}
 	s := Read(t.Context())
 	if b, ok := s.Best(); !s.Read || s.Layout == nil || s.Layout.ID != "us" || !ok || b.ID != "br" || !slices.Equal(s.CanOff, []string{SlowKeys, Sticky, MouseKeys}) || len(s.On) != 0 {

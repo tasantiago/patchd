@@ -264,6 +264,16 @@ func btoi(b bool) int {
 	return 0
 }
 
+// read lê o teclado de agora, e esquece as emprestadas que já não estão com a letra: trocar a disposição (a pessoa, a área de trabalho, um teclado
+// que se liga) refaz o mapa inteiro.
+func (k *Keys) read() (keyboard, error) {
+	kb, err := k.x.keyboard()
+	if err == nil {
+		k.lent = slices.DeleteFunc(k.lent, func(l lent) bool { return kb.row(int(l.code - kb.min))[0] != l.sym })
+	}
+	return kb, err
+}
+
 // own: a tecla é do teclado da pessoa, e não uma emprestada, que pode mudar de letra.
 func (k *Keys) own(kb keyboard, s Keysym) (code byte, shift, ok bool) {
 	code, shift, ok = kb.find(s)
@@ -320,7 +330,7 @@ func (k *Keys) Restore() error {
 		return nil
 	}
 	time.Sleep(remapPause)
-	var err error
+	_, err := k.read() // a que já é do teclado novo não se apaga
 	for _, l := range k.lent {
 		err = errors.Join(err, k.x.setKey(l.code, l.per, 0))
 	}
@@ -333,7 +343,7 @@ const borrowMax = 6
 
 // Type digita o texto onde estiver o cursor.
 func (k *Keys) Type(text string) error {
-	kb, err := k.x.keyboard()
+	kb, err := k.read()
 	if err != nil {
 		return err
 	}
@@ -382,7 +392,7 @@ func (k *Keys) Type(text string) error {
 		if rest = rest[n:]; len(rest) == 0 {
 			break
 		}
-		if kb, err = k.x.keyboard(); err != nil { // as teclas emprestadas mudaram
+		if kb, err = k.read(); err != nil { // as teclas emprestadas mudaram
 			return err
 		}
 		time.Sleep(remapPause) // o programa lê o que já foi digitado antes de a tecla mudar de novo
@@ -392,7 +402,7 @@ func (k *Keys) Type(text string) error {
 
 // Press aperta uma combinação: os modificadores e, por último, a tecla.
 func (k *Keys) Press(syms ...Keysym) error {
-	kb, err := k.x.keyboard()
+	kb, err := k.read()
 	if err != nil {
 		return err
 	}

@@ -168,6 +168,7 @@ func (a *api) thirdPartyTab(w http.ResponseWriter, r *http.Request) {
 	v := tpView{pageBase: a.base(r, "Patch · Terceiros", "patch"), All: q.All, Q: q.Q, Inst: q.Inst, MaxBatch: maxApproveBatch}
 	v.Sub = "terceiros"
 	v.Flash, v.Error = tpBatchFlash(r.URL.Query())
+	v.Flash = a.andGoes(v.Flash, r.URL.Query())
 	for _, o := range tpInstFilters {
 		v.Insts = append(v.Insts, optView{Value: o.V, Label: o.L, Selected: o.V == q.Inst})
 	}
@@ -337,7 +338,9 @@ type tpProgramView struct {
 	// Upload: o envio do instalador próprio (tpupload.go); nil: o programa vem do winget.
 	Upload *tpUploadView
 	// NewVersion: a versão de referência passou a guardada mais nova (nil: não passou).
-	NewVersion *tpInstaller
+	NewVersion  *tpInstaller
+	Deliver     *deliverChoice // a pergunta ao aprovar (delivery.go)
+	DeliverText string
 }
 
 func (a *api) thirdPartyProgramPage(w http.ResponseWriter, r *http.Request) {
@@ -345,6 +348,10 @@ func (a *api) thirdPartyProgramPage(w http.ResponseWriter, r *http.Request) {
 	v := tpProgramView{pageBase: a.base(r, "Programa", "patch")}
 	v.Sub = "terceiros"
 	v.Flash, v.Error = tpApprovalFlash(r.URL.Query())
+	if what := r.URL.Query().Get("entrega"); what != "" {
+		v.Flash = deliveryFlash(what, a.deliveryText())
+	}
+	v.Flash = a.andGoes(v.Flash, r.URL.Query())
 	if app == "" || a.compliance == nil {
 		a.render(w, r, http.StatusNotFound, "patch-nao-encontrado", v.pageBase)
 		return

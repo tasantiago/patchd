@@ -119,7 +119,8 @@ Enquanto os dois convivem, deixe o FileVault com um só: `PATCHD_FILEVAULT` em *
 ## Atualizar o macOS
 
 Na página do Mac, aba **Pendências › Atualizações do macOS**: o que a Apple oferece àquele Mac, quantas CVEs de cada
-versão já foram aprovadas em [Patch](operacao.md) e o que a segura. Marque, escolha quando e peça. Para o parque, a campanha
+versão já foram aprovadas em [Patch](operacao.md) e o que a segura. O que é aprovado já vai sozinho a cada Mac que precisa
+([entrega automática](entrega-automatica.md)); por aqui, marque, escolha quando e peça. Para ir aos poucos, a campanha
 **Todas as atualizações do sistema** leva os Macs junto com o Windows e o Linux.
 
 O pedido é uma **encomenda**: o Mac a guarda e cuida dela, mesmo desligando no meio e sem falar com o servidor.
@@ -230,9 +231,10 @@ próprio fabricante, e o [Installomator](operacao.md#programas-de-terceiros-no-m
 de instalar. Não há instalador a guardar no servidor.
 
 1. **Aprovar.** A página mostra a versão do fabricante e quantos Macs ela atualizaria. Marque os programas e clique em **Aprovar a
-   versão dos marcados**. A aprovação diz a partir de que versão o Mac conta como em dia.
-2. **Atualizar.** **Atualizar agora nos Macs** pede aos que têm uma versão menor que a aprovada, até 200 por vez. Para insistir até
-   conseguir, com piloto e etapas, use uma [campanha](operacao.md): ela lista o programa com *(só nos Macs)*, e a de todos os
+   versão dos marcados**. A aprovação diz a partir de que versão o Mac conta como em dia, e os que têm uma menor recebem sozinhos
+   ([entrega automática](entrega-automatica.md)). A coluna *Aprovada* tem o botão que para, retoma ou liga a entrega de cada um.
+2. **Pedir já, ou aos poucos.** **Atualizar agora nos Macs** pede aos que têm uma versão menor que a aprovada, até 200 por vez. Com
+   piloto e etapas, use uma [campanha](operacao.md): ela lista o programa com *(só nos Macs)*, e a de todos os
    programas aprovados leva os Macs junto.
 
 **A aprovação dos Macs é à parte da do Windows.** O fabricante usa números diferentes nos dois sistemas: a versão do Mac, aprovada para
