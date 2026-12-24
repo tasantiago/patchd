@@ -3,9 +3,9 @@
 Duas coisas, independentes, com o mesmo robô:
 
 1. **Avisos no canal da equipe**: os mesmos avisos do e-mail (pedidos, sugestões, campanhas,
-   fontes, segurança), com os mesmos detalhes, e as **aprovações de segurança novas**
+   fontes, segurança), com os mesmos detalhes, as **aprovações de segurança novas**
    (correção explorada, crítica ou alta sem aprovação; versão de terceiros guardada esperando
-   aprovação), com o botão **Aprovar**.
+   aprovação), com o botão **Aprovar**, e **quem aprovou o quê**.
 2. **Robô de aprovação**: na conversa privada, um admin vinculado lista o que espera aprovação
    (`/pendencias`) e aprova correções do sistema, atualizações de terceiros e pedidos do
    autoatendimento, com confirmação e o código do **autenticador** (Google Authenticator,
@@ -38,13 +38,19 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: pedidos,
-   campanhas, fontes, **ações sensíveis**, **alertas de desempenho**, **computadores menos protegidos**, **programas não autorizados** e **pedidos de ajuda** (o canal é da equipe que
-   atende; no e-mail, o padrão continua sem os cinco últimos).
+   (`pedidos,aprovacoes,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
+   menos as sugestões (o canal é da equipe que atende); no e-mail, o padrão são só pedidos, campanhas e fontes.
+   - **Quem aprovou o quê** (`aprovacoes`): quem aprovou, revogou ou recusou uma atualização, um programa ou um pedido da Central, e quem
+     ligou, parou ou retomou uma entrega. Diz a pessoa, por onde (painel, robô ou linha de comando), a hora, a nota, em quantos computadores
+     falta e se vai sozinha. Junta o que a pessoa fez de uma vez: sai um ou dois minutos depois que ela para, e uma atualização de 60 CVEs é
+     uma linha. Quem escolheu os avisos pela tela já o recebe ligado; quem tem a lista no `.env` precisa acrescentar `aprovacoes`.
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
      abre, na conversa privada, Confirmar e Recusar). Vão sempre que o canal estiver ligado.
+     Em até um minuto, **a própria mensagem passa a dizer quem decidiu** cada linha, e quando, sem o
+     botão dela; o que nenhum computador espera mais também perde o botão. O resumo do dia se refaz
+     depois de cada decisão.
    - **Alertas de desempenho** (`desempenho`): os alertas de CPU, memória e disco que abriram
      (docs/monitoramento.md), com a máquina, a medida e o pico; um aviso por alerta. O
      reconhecido no painel não avisa.
@@ -249,8 +255,8 @@ Regras:
   certo por mais 3 minutos, sem perder o texto já escrito. **Cinco erros** travam
   o vínculo por **15 minutos** (`telegram.bloqueado`, que entra no aviso de `seguranca`);
   cadastrar o autenticador de novo no painel destrava.
-- Os botões valem 30 minutos (da lista) ou 24 horas (do canal) e somem quando o servidor
-  reinicia: depois disso, `/pendencias` de novo.
+- Os botões valem 30 minutos (da lista), 24 horas (do resumo do dia) ou 7 dias (das aprovações
+  novas, no canal). Quando o servidor reinicia, os dois primeiros somem: `/pendencias` de novo.
 - Conta **local** que foi removida ou deixou de ser admin perde o robô na hora, e o vínculo é apagado com ela. Conta do AD
   ou do RHBK: o perfil é o do último login no painel; quem sair do grupo e não entrar mais no
   painel continua vinculado até o prazo (90 dias) ou até alguém desfazer o vínculo. Ao tirar

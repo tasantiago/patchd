@@ -53,14 +53,14 @@ const (
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
-// é da equipe que atende: vão também as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+// é da equipe que atende: vão também quem aprovou o quê, as ações sensíveis e os alertas de desempenho.
+var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -104,7 +104,7 @@ const (
 type Watcher struct {
 	Store Store
 	Mail  Sender
-	Kinds []string // vazio: todos
+	Kinds []string // nil: os padrão; vazio: nenhum
 	// Resolved: avisa também o que voltou ao normal, do que este canal já tinha avisado.
 	Resolved  bool
 	PublicURL string // para os links; vazio: sem links
@@ -149,7 +149,7 @@ func ParseKindsOr(v string, def []string) ([]string, error) {
 }
 
 func (w *Watcher) on(kind string) bool {
-	if len(w.Kinds) == 0 {
+	if w.Kinds == nil {
 		return slices.Contains(DefaultKinds, kind)
 	}
 	return slices.Contains(w.Kinds, kind)
@@ -221,6 +221,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	msgs = append(msgs, m...)
 	if w.on(KindRequests) {
 		m, err := w.requests(ctx)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindApprovals) {
+		m, err := w.approvals(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
@@ -466,8 +471,8 @@ func (w *Watcher) campaigns(ctx context.Context, now time.Time) ([]message, erro
 	var out []message
 	for _, i := range idx {
 		c := cs[i]
-		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nOs anéis seguintes só são liberados depois de resolver e retomar (painel ou patchd-server campaign resume).",
-			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail)) + w.link(fmt.Sprintf("/painel/campanhas/%d", c.ID))
+		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nQuem criou: %s, em %s.\n\nOs anéis seguintes só são liberados depois de resolver e retomar (painel ou patchd-server campaign resume).",
+			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail), cmp.Or(c.CreatedBy, "alguém da TI"), stamp(c.CreatedAt)) + w.link(fmt.Sprintf("/painel/campanhas/%d", c.ID))
 		out = append(out, message{kind: KindCampaigns, subject: "Campanha pausada: " + c.Name, body: body, keys: []string{keys[i]}})
 	}
 	return out, nil

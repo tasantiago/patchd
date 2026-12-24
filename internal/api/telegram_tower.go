@@ -33,9 +33,15 @@ func (a *api) tgQuietNow() bool {
 // tgChannelSend manda ao canal e guarda o resultado para a aba Telegram. loud: toca mesmo no
 // horário de silêncio.
 func (a *api) tgChannelSend(ctx context.Context, c *telegram.Client, chat string, text telegram.HTML, kb telegram.Keyboard, loud bool) error {
-	_, err := c.SendMessageQuiet(ctx, chat, text, kb, !loud && a.tgQuietNow())
-	a.tgNoteChannel(err)
+	_, err := a.tgChannelPost(ctx, c, chat, text, kb, loud)
 	return err
+}
+
+// tgChannelPost: o mesmo, com a mensagem que saiu.
+func (a *api) tgChannelPost(ctx context.Context, c *telegram.Client, chat string, text telegram.HTML, kb telegram.Keyboard, loud bool) (telegram.Message, error) {
+	m, err := c.SendMessageQuiet(ctx, chat, text, kb, !loud && a.tgQuietNow())
+	a.tgNoteChannel(err)
+	return m, err
 }
 
 // --- O relatório da semana ----------------------------------------------------------------

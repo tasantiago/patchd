@@ -83,7 +83,7 @@ func TestPassadas(t *testing.T) {
 
 	// Campanhas: uma que o servidor pausou, uma pausada pelo admin e uma em andamento.
 	pausa := func(nome, detalhe string) {
-		id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: nome, Type: "thirdparty", App: "7zip", Version: "24.08"})
+		id, _ := st.CreateCampaign(ctx, campaign.Campaign{Name: nome, Type: "thirdparty", App: "7zip", Version: "24.08", CreatedBy: "ana.souza"})
 		c, _, _ := st.Campaign(ctx, id)
 		c.State, c.Detail = campaign.StatePaused, detalhe
 		if ok, err := st.SaveCampaign(ctx, c, campaign.StateRunning); !ok || err != nil {
@@ -111,7 +111,7 @@ func TestPassadas(t *testing.T) {
 		t.Errorf("pedidos:\n%s", p)
 	}
 	c := cx.achar("Campanha pausada: ")
-	if len(c) != 1 || !strings.HasPrefix(c[0], "Campanha pausada: 7-Zip outubro\n") || !strings.Contains(c[0], "1 job(s) sem sucesso") || !strings.Contains(c[0], "/painel/campanhas/1") {
+	if len(c) != 1 || !strings.HasPrefix(c[0], "Campanha pausada: 7-Zip outubro\n") || !strings.Contains(c[0], "1 job(s) sem sucesso") || !strings.Contains(c[0], "Quem criou: ana.souza, em ") || !strings.Contains(c[0], "/painel/campanhas/1") {
 		t.Errorf("campanhas:\n%s", c)
 	}
 	f := cx.achar("1 máquina(s) com a busca falhando\n")
