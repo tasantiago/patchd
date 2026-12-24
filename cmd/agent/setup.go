@@ -124,7 +124,10 @@ func runSetup(ui setupUI, damaged error, look config.Lookup, version string) int
 	if u, err := url.Parse(host); err == nil && u.Host != "" {
 		host = u.Hostname()
 	}
-	fmt.Fprintf(ui.Out, "Instalando o agente da equipe de TI neste computador, registrado em %s.\nLeva menos de um minuto. Não feche esta janela.\n\n", host)
+	fmt.Fprintf(ui.Out, "Instalando o agente da equipe de TI neste computador, registrado em %s.\n", host)
+	if !ui.Quiet {
+		fmt.Fprint(ui.Out, "Leva menos de um minuto. Não feche esta janela.\n\n")
+	}
 	var log bytes.Buffer
 	w := io.MultiWriter(&log, ui.Out)
 	rep, later := installReport{}, false

@@ -40,6 +40,18 @@ func readOffline(dir string) (offlineEnrollment, error) {
 	}
 	return p, nil
 }
+
+// enrolledOrWaiting: o serviço pode ser instalado. O computador já se registrou, ou o próprio serviço o registra quando alcançar o servidor.
+func enrolledOrWaiting(dir string) error {
+	_, err := credential.Load(dir)
+	if errors.Is(err, credential.ErrNotEnrolled) {
+		if _, waiting := readOffline(dir); waiting == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func saveOffline(dir string, p offlineEnrollment) error {
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -193,7 +205,7 @@ func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, versio
 				logger.Info("registro adiado concluído")
 				return c, nil
 			}
-			logger.Warn("aguardando registro: confira conectividade HTTPS, CA e validade do token", "rele", p.Relay, "nova_tentativa_em", delay.String())
+			logger.Warn("aguardando registro: confira conectividade HTTPS, CA e validade do token", "motivo", err, "rele", p.Relay, "nova_tentativa_em", delay.String())
 		}
 		pause := delay
 		if p.HoldImage {

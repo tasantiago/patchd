@@ -17,7 +17,6 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/tasantiago/patchd/internal/config"
-	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
@@ -93,7 +92,7 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		fmt.Fprintf(stderr, "patchd-agent: configuração inválida: %v\n", err)
 		return exitConfig
 	}
-	if _, err := credential.Load(cfg.DataDir); err != nil {
+	if err := enrolledOrWaiting(cfg.DataDir); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: registre a máquina antes de instalar o serviço (patchd-agent enroll -data-dir %s): %v\n", cfg.DataDir, err)
 		return exitRuntime
 	}
@@ -232,7 +231,7 @@ func waitServiceGone(m *mgr.Mgr, limit time.Duration) {
 // requireAdmin recusa instalar sem elevação. Sem ela, o install criaria a pasta de dados
 // como usuário comum e aplicaria nela uma DACL que tira o acesso do próprio usuário.
 func requireAdmin(stderr io.Writer) bool {
-	if !windows.GetCurrentProcessToken().IsElevated() {
+	if !isAdmin() {
 		fmt.Fprintln(stderr, "patchd-agent: este comando exige um prompt elevado (Executar como administrador) ou a conta SYSTEM")
 		return false
 	}
