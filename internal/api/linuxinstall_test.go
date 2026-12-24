@@ -97,7 +97,7 @@ func TestInstalarProgramaNoLinuxPeloPainel(t *testing.T) {
 		quer   string
 	}{
 		"de novo":          {sessaoN1, url.Values{"app": {"vlc"}}, "já foi pedido"},
-		"já instalado":     {sessaoAdmin, url.Values{"app": {"gimp"}}, "GIMP já está instalado (2.10.36-3)"},
+		"já instalado":     {sessaoAdmin, url.Values{"app": {"gimp"}}, "GIMP já está instalado (2.10.36-3), pelo inventário de "},
 		"fora da lista":    {sessaoAdmin, url.Values{"app": {"nao-ha"}}, "saiu da lista"},
 		"livre, atendente": {sessaoN1, url.Values{"origem": {"apt"}, "pacote": {"htop"}}, "403"},
 		"livre, uma opção": {sessaoAdmin, url.Values{"origem": {"apt"}, "pacote": {"-y"}}, "nome de pacote inválido"},
@@ -117,6 +117,19 @@ func TestInstalarProgramaNoLinuxPeloPainel(t *testing.T) {
 	}
 	if ev, _ := st.AuditEvents(context.Background(), store.AuditFilter{Action: "programa.instalar"}); len(ev) != 2 || !strings.Contains(ev[1].Detail, "VLC · apt: vlc") {
 		t.Errorf("auditoria: %+v", ev)
+	}
+	// Sem loja nenhuma, o que só existe nelas não se oferece; com o Flatpak instalado e vazio, sim.
+	bash := protocol.Software{Name: "bash", Version: "5", Scope: "machine", Source: protocol.SourceDpkg}
+	gravaLinux(t, st, linuxTeste, "NOTE-LX", []protocol.Software{bash})
+	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); strings.Contains(b, `<option value="bitwarden">`) || strings.Contains(b, `<option value="flatpak">`) || !strings.Contains(b, `<option value="gimp">`) {
+		t.Error("sem loja")
+	}
+	if l := pede(sessaoAdmin, url.Values{"app": {"bitwarden"}}); !strings.Contains(l, "não há de onde instalar Bitwarden neste computador: ele só existe em Snap: bitwarden; Flatpak: com.bitwarden.desktop") {
+		t.Errorf("sem loja: %s", l)
+	}
+	gravaLinux(t, st, linuxTeste, "NOTE-LX", []protocol.Software{bash, {Name: "flatpak", Version: "1.14", Scope: "machine", Source: protocol.SourceDpkg}})
+	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="bitwarden">`) || !strings.Contains(b, `<option value="flatpak">`) || strings.Contains(b, `<option value="snap">`) {
+		t.Error("com o Flatpak vazio")
 	}
 	// O agente anterior não instala, e a tela diz.
 	_ = st.SetMachineCapabilities(context.Background(), linuxTeste, []string{protocol.CapabilityJobs})

@@ -49,19 +49,6 @@ func (a *api) linuxAppByID(id string) (thirdparty.App, bool) {
 	return list[i], true
 }
 
-// linuxManager: o banco de pacotes da máquina, pelo inventário; vazio: distribuição sem ele.
-func linuxManager(sw []protocol.Software) string {
-	for _, s := range sw {
-		switch s.Source {
-		case protocol.SourceDpkg:
-			return "dpkg"
-		case protocol.SourceRPM:
-			return "rpm"
-		}
-	}
-	return ""
-}
-
 // installName identifica o que um pedido instala, para não pedir duas vezes.
 func installName(p jobs.InstallParams) string {
 	if p.App != "" {
@@ -136,10 +123,13 @@ func (a *api) requestLinuxInstall(ctx context.Context, id string, p jobs.Install
 	}
 	if p.Complete(inv.Software) {
 		s, _ := installedLinux(p, inv.Software)
-		return rec, fmt.Sprintf("%s já está instalado (%s)", p.Name, cmp.Or(s.Version, "sem versão")), nil
+		return rec, fmt.Sprintf("%s já está instalado (%s), pelo inventário de %s", p.Name, cmp.Or(s.Version, "sem versão"), a.stamp(inv.CollectedAt)), nil
 	}
 	if err := p.Validate(); err != nil {
 		return rec, err.Error(), nil
+	}
+	if !p.From(jobs.SourcesOf(inv.Software)) {
+		return rec, fmt.Sprintf("não há de onde instalar %s neste computador: ele só existe em %s", p.Name, installSources(p.LinuxPackages)), nil
 	}
 	open, err := a.openInstalls(ctx, id)
 	if err != nil {
@@ -184,22 +174,12 @@ func (a *api) linuxInstallView(ctx context.Context, id string, inv protocol.Inve
 	if c.Problem, err = a.linuxInstallReady(ctx, id, inv); err != nil || c.Problem != "" {
 		return c, err
 	}
-	manager := linuxManager(inv.Software)
-	c.Native = map[string]string{"dpkg": "apt", "rpm": "dnf"}[manager]
-	for _, s := range inv.Software {
-		switch store, _ := s.Store(); store {
-		case "Snap":
-			c.Snap = true
-		case "Flatpak":
-			c.Flatpak = true
-		}
-	}
+	from := jobs.SourcesOf(inv.Software)
+	c.Native, c.Snap, c.Flatpak = map[string]string{"dpkg": "apt", "rpm": "dnf"}[from.Manager], from.Snap, from.Flatpak
 	for _, r := range a.linuxApps() {
-		l := *r.Install.Linux
-		if l.Complete(inv.Software) || len(l.For(manager)) == 0 && l.Snap == "" && l.Flatpak == "" {
-			continue
+		if l := *r.Install.Linux; l.From(from) && !l.Complete(inv.Software) {
+			c.Apps = append(c.Apps, r)
 		}
-		c.Apps = append(c.Apps, r)
 	}
 	return c, nil
 }

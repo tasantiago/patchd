@@ -20,17 +20,7 @@ import (
 // LinuxCatalog monta a loja de um usuário num Linux. member diz se ele está no grupo da oferta.
 func LinuxCatalog(offers []store.SelfServiceOffer, member func(group string) bool, sw []protocol.Software, manifest thirdparty.Manifest) []Item {
 	rules := manifest.LinuxApps()
-	manager, stores := "", map[string]bool{}
-	for _, s := range sw {
-		switch from, _ := s.Store(); {
-		case from != "":
-			stores[from] = true
-		case s.Source == protocol.SourceDpkg:
-			manager = "dpkg"
-		case s.Source == protocol.SourceRPM:
-			manager = "rpm"
-		}
-	}
+	from := jobs.SourcesOf(sw)
 	var out []Item
 	for _, o := range offers {
 		i := slices.IndexFunc(rules, func(a thirdparty.App) bool { return a.ID == o.AppID })
@@ -39,13 +29,12 @@ func LinuxCatalog(offers []store.SelfServiceOffer, member func(group string) boo
 		}
 		rule := rules[i]
 		it := Item{AppID: rule.ID, Name: rule.Name, NeedsApproval: o.NeedsApproval, Category: StoreCategory(o), Linux: true}
-		l := *rule.Install.Linux
 		switch s, have := rule.InstalledOn(sw); {
 		case have:
 			it.Action, it.Installed = ActionInstalled, s.Version
 		case !o.CanInstall:
 			continue // a oferta só atualiza, e no Linux quem atualiza é o sistema
-		case len(l.For(manager)) == 0 && (l.Snap == "" || !stores["Snap"]) && (l.Flatpak == "" || !stores["Flatpak"]):
+		case !rule.Install.Linux.From(from):
 			it.Action, it.Reason = ActionBlocked, "não há de onde instalar neste computador"
 		default:
 			it.Action = ActionInstall

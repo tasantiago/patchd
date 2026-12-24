@@ -70,3 +70,27 @@ func TestInstaladoPorInteiro(t *testing.T) {
 		}
 	}
 }
+
+// A loja aparece pelos programas dela ou, sem nenhum ainda, pelo pacote que a traz.
+func TestOrigensDoLinux(t *testing.T) {
+	dpkg := func(n string) protocol.Software { return protocol.Software{Name: n, Source: protocol.SourceDpkg} }
+	bitwarden := LinuxPackages{Snap: "bitwarden", Flatpak: "com.bitwarden.desktop"}
+	vlc := LinuxPackages{Apt: []string{"vlc"}, Flatpak: "org.videolan.VLC"}
+	for nome, c := range map[string]struct {
+		sw           []protocol.Software
+		quer         LinuxSources
+		daVLC, daBit bool
+	}{
+		"nada":                           {},
+		"Debian sem loja":                {[]protocol.Software{dpkg("bash")}, LinuxSources{Manager: "dpkg"}, true, false},
+		"Ubuntu":                         {[]protocol.Software{dpkg("bash"), dpkg("snapd")}, LinuxSources{Manager: "dpkg", Snap: true}, true, true},
+		"Fedora, o Flatpak vazio":        {[]protocol.Software{{Name: "flatpak", Source: protocol.SourceRPM}}, LinuxSources{Manager: "rpm", Flatpak: true}, true, true},
+		"só o programa da loja":          {[]protocol.Software{{Name: "Notes", Source: "flatpak:org.exemplo.Notas"}}, LinuxSources{Flatpak: true}, true, true},
+		"um programa do Windows de nome": {[]protocol.Software{{Name: "flatpak", Source: `HKLM\X`}}, LinuxSources{}, false, false},
+	} {
+		o := SourcesOf(c.sw)
+		if o != c.quer || vlc.From(o) != c.daVLC || bitwarden.From(o) != c.daBit {
+			t.Errorf("%s: %+v, VLC %v, Bitwarden %v", nome, o, vlc.From(o), bitwarden.From(o))
+		}
+	}
+}

@@ -34,7 +34,7 @@ func TestListaDoLinux(t *testing.T) {
 		if id, ok := others[strings.ToLower(a.Name)]; ok && id != a.ID {
 			t.Errorf("%s é %s no Linux e %s nos outros", a.Name, a.ID, id)
 		}
-		if DefaultStoreCategory(a.ID) == "" {
+		if DefaultStoreCategory(a.ID) == protocol.StoreOther {
 			t.Errorf("%s sem categoria", a.ID)
 		}
 	}

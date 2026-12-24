@@ -108,6 +108,40 @@ todos os pacotes, e a busca procura em todos. A regra de **Não autorizados** re
 - **Disco cheio**: na limpeza dos alertas de disco, o item *componentes antigos do sistema* tira a versão anterior de cada programa do Snap
   e as peças do Flatpak que ninguém usa mais. Costuma ser mais de 1 GB.
 
+## Instalar um programa
+
+Um clique, sem sessão remota e sem terminal. O programa vem **dos repositórios que o computador já tem**: o pacote da distribuição e, se
+ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acrescenta repositório: quem baixa e confere a assinatura é o
+`apt`, o `dnf` ou a loja, como sempre.
+
+| Por onde | Quem | O quê |
+|---|---|---|
+| Aba **Software** do computador | atendimento e administrador | um programa da lista |
+| A mesma aba, **Outro, pelo nome do pacote** | administrador | qualquer pacote do apt, do dnf, do Snap ou do Flatpak |
+| **Campanhas**, *instalar um programa no Linux* | administrador | um programa da lista, por prédio; quem já tem, ou não é Linux, fica de fora |
+| **Central**, no menu do computador | a pessoa | o que **Automação › Autoatendimento** oferece, com ou sem aprovação |
+| **Robô** do Telegram | administrador | o que o autoatendimento oferece |
+
+- **Nada sai para o programa entrar.** Se a instalação exigir tirar outro, ela não acontece, e o resultado diz qual.
+- **Nada aparece na tela e nada reinicia.** O programa entra no menu quando termina.
+- **Outra instalação em andamento** (a automática do Ubuntu, por exemplo): o job espera até 5 minutos. Depois disso fica *adiado*; peça de
+  novo mais tarde.
+- O resultado diz de onde o programa veio, a versão e quantos pacotes vieram junto. O servidor só dá por concluído quando o inventário
+  novo mostra o programa.
+- A atualização vem com as do sistema (ou da loja). Não há versão a aprovar.
+- O agente anterior não instala: o cartão diz para atualizá-lo, e a Central daquele computador não oferece nada.
+
+**A lista** tem 48 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
+OpenConnect no menu de rede, pastas de rede do Windows, fontes compatíveis com o Office, corretor em português, leitor de certificado
+digital, drivers da HP. Os nomes foram conferidos nos repositórios do Ubuntu 22.04, 24.04 e 26.04, do Debian 12 e 13, da Fedora 43 e 44, do
+Rocky 9 e do Alma 10 (nestes dois, com o EPEL). O Google Chrome e o VS Code só existem no repositório do fabricante, ou no Snap e no Flatpak:
+sem nenhum deles no computador, o resultado diz onde procurou.
+
+**Incluir o que falta:** *a lista de programas*, no alto do cartão, abre a página **Programas do Linux**. O administrador diz o nome do
+programa e com que nome ele se instala em cada família. Serve também para o pacote da própria instituição, se os computadores já usam o
+repositório dela. A página mostra em quantos computadores cada programa está e para quem a Central o oferece. Não se tira da lista um
+programa que a Central oferece ou a Padronização exige.
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):

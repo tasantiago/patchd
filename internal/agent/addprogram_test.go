@@ -64,7 +64,7 @@ func TestInstalarProgramaPorJob(t *testing.T) {
 	} {
 		a.AddProgram = func(context.Context, int64, jobs.InstallParams) (string, error) { return "", err }
 		estado, motivo, _ := strings.Cut(quer, ": ")
-		if e := roda(); e.State != estado || !strings.Contains(e.Detail, motivo) {
+		if e := roda(); e.State != estado || !strings.Contains(e.Detail, "agente: "+motivo) && !strings.Contains(e.Detail, "falha: "+motivo) {
 			t.Errorf("%s: %+v", quer, e)
 		}
 	}

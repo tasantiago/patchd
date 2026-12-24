@@ -263,7 +263,7 @@ func init() {
 {{range .Rows}}<tr id="{{.ID}}"><td><strong>{{.Name}}</strong><div class="muted nota">{{.Category}}{{if .Own}} · incluído {{.Updated}}{{end}}</div>{{with .Note}}<div class="muted nota">{{.}}</div>{{end}}
 {{if and .Own $.CanEdit}}<details class="excluir"><summary>Tirar da lista</summary><form method="post" action="/painel/linux/programas/tirar"><input type="hidden" name="id" value="{{.ID}}"><button class="perigo" type="submit">Tirar {{.Name}}</button> <span class="muted">nos computadores, nada muda</span></form></details>{{end}}</td>
 <td class="muted">{{.Sources}}</td><td class="num">{{if .Installs}}{{.Installs}}{{else}}—{{end}}</td><td>{{if .Offered}}{{.Offered}}{{else}}<span class="muted">não</span>{{end}}</td>
-{{if $.CanCampaign}}<td><a class="btn" href="/painel/campanhas?tipo=instalar&amp;programa={{.ID}}#nova" aria-label="instalar {{.Name}} em vários computadores">Em vários</a></td>{{end}}</tr>{{end}}</tbody></table></div></div>
+{{if $.CanCampaign}}<td class="nowrap"><a class="btn" href="/painel/campanhas?tipo=instalar&amp;programa={{.ID}}#nova" aria-label="instalar {{.Name}} em vários computadores">Em vários</a></td>{{end}}</tr>{{end}}</tbody></table></div></div>
 {{if .CanEdit}}<div class="card" id="incluir"><div class="card-cab"><h2>Incluir outro programa</h2></div>
 <p class="muted">Diga com que nome ele se instala em cada família de Linux que você tem. Preencha pelo menos uma: o computador usa a primeira que tiver, nesta ordem.</p>
 <form class="formulario" method="post" action="/painel/linux/programas/incluir">

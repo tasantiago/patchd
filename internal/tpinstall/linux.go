@@ -20,6 +20,8 @@ func LinuxDecision(rule thirdparty.App, inv protocol.InventoryReport, caps []str
 		return nil, "agente sem a instalação (atualize o agente)"
 	case rule.Install.Linux.Complete(inv.Software):
 		return nil, "já instalado"
+	case !rule.Install.Linux.From(jobs.SourcesOf(inv.Software)):
+		return nil, "sem de onde instalar"
 	}
 	return &jobs.InstallParams{App: rule.ID, Name: rule.Name, LinuxPackages: *rule.Install.Linux}, ""
 }

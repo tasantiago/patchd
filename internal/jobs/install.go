@@ -90,6 +90,37 @@ func (l LinuxPackages) For(manager string) []string {
 	return nil
 }
 
+// LinuxSources: de onde um computador instala programas.
+type LinuxSources struct {
+	Manager       string // o banco de pacotes: dpkg ou rpm
+	Snap, Flatpak bool
+}
+
+// SourcesOf descobre as origens de um computador pelo inventário. A loja pode estar lá sem nenhum programa ainda: vale o pacote dela.
+func SourcesOf(sw []protocol.Software) (o LinuxSources) {
+	for _, s := range sw {
+		switch store, _ := s.Store(); {
+		case store == "Snap":
+			o.Snap = true
+		case store == "Flatpak":
+			o.Flatpak = true
+		case s.Source == protocol.SourceDpkg:
+			o.Manager = "dpkg"
+		case s.Source == protocol.SourceRPM:
+			o.Manager = "rpm"
+		default:
+			continue
+		}
+		o.Snap, o.Flatpak = o.Snap || s.Name == "snapd", o.Flatpak || s.Name == "flatpak"
+	}
+	return o
+}
+
+// From diz se há por onde instalar o programa num computador com estas origens.
+func (l LinuxPackages) From(o LinuxSources) bool {
+	return len(l.For(o.Manager)) > 0 || l.Snap != "" && o.Snap || l.Flatpak != "" && o.Flatpak
+}
+
 // Has diz se a entrada do inventário é o programa, por qualquer das formas.
 func (l LinuxPackages) Has(s protocol.Software) bool {
 	switch store, id := s.Store(); store {
