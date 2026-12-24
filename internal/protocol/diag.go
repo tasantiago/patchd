@@ -18,6 +18,9 @@ const CapabilityDiagnose = "diagnostico-v1"
 // fechado das correções do atendimento). Os anteriores recusam o job.
 const CapabilityQuickFix = "correcao-rapida-v1"
 
+// CapabilityLinuxFixes: o agente do Linux conhece as correções que só o Linux tem (jobs.LinuxFixes). Os anteriores recusam o job.
+const CapabilityLinuxFixes = "correcao-linux-v1"
+
 // CapabilityLockScreen: o agente sabe bloquear a tela (a correção bloquear-tela do mesmo job). Os
 // anteriores recusam o nome.
 const CapabilityLockScreen = "correcao-bloquear-v1"
@@ -47,7 +50,8 @@ type Diagnosis struct {
 	DiskHealth  []DiagDisk      `json:"disk_health,omitempty"`
 	Battery     *DiagBattery    `json:"battery,omitempty"`
 	Load        *DiagLoad       `json:"load,omitempty"`
-	Boot        *DiagBoot       `json:"boot,omitempty"` // quanto demora para ligar (docs/lentidao.md)
+	Boot        *DiagBoot       `json:"boot,omitempty"`  // quanto demora para ligar (docs/lentidao.md)
+	Linux       *DiagLinux      `json:"linux,omitempty"` // o que só o Linux tem (docs/linux.md)
 	Errors      []string        `json:"errors,omitempty"`
 	Done        map[string]bool `json:"done,omitempty"` // blocos coletados (uma lista vazia coletada é "nada encontrado")
 }
@@ -68,6 +72,7 @@ const (
 	DiagBlockBattery   = "bateria"
 	DiagBlockBoot      = "partida"
 	DiagBlockShares    = "pastas"
+	DiagBlockLinux     = "linux"
 )
 
 // DiagNetwork: o caminho para fora da máquina.
@@ -173,6 +178,37 @@ type DiagService struct {
 	Label    string `json:"label,omitempty"`
 	State    string `json:"state"`
 	ExitCode int64  `json:"exit_code,omitempty"`
+}
+
+// DiagLinux: o que trava um Linux e não aparece para quem usa: o gerenciador de pacotes parado no meio, o /boot cheio de kernel antigo,
+// o disco que o sistema passou para só leitura.
+type DiagLinux struct {
+	Packages    string   `json:"packages,omitempty"` // apt ou dnf; vazio: a distribuição não tem nenhum dos dois
+	Broken      []string `json:"broken,omitempty"`   // pacotes instalados pela metade
+	Missing     []string `json:"missing,omitempty"`  // dependências que faltam
+	Problem     string   `json:"problem,omitempty"`  // o banco de pacotes não abre: o que ele disse
+	Busy        string   `json:"busy,omitempty"`     // quem está instalando agora: o resto não foi conferido
+	BusyMinutes int      `json:"busy_minutes,omitempty"`
+	BootFreeMB  int      `json:"boot_free_mb,omitempty"`
+	BootTotalMB int      `json:"boot_total_mb,omitempty"` // 0: o /boot não é uma partição à parte
+	BootTight   bool     `json:"boot_tight,omitempty"`    // o próximo kernel não cabe
+	OldKernels  int      `json:"old_kernels,omitempty"`   // os que podem sair
+	ReadOnly    []string `json:"read_only,omitempty"`     // partições que o sistema passou para só leitura
+	NoInodes    []string `json:"no_inodes,omitempty"`     // há espaço, e não cabe mais nenhum arquivo
+}
+
+func (l DiagLinux) clip() *DiagLinux {
+	lines := func(in []string, n, size int) (out []string) {
+		for _, s := range clipList(in, n) {
+			out = append(out, diagLine(s, size))
+		}
+		return out
+	}
+	l.Packages, l.Problem, l.Busy = diagLine(l.Packages, 20), diagLine(l.Problem, maxDiagText), diagLine(l.Busy, maxDiagName)
+	l.Broken, l.Missing = lines(l.Broken, MaxDiagPackages, maxDiagName), lines(l.Missing, MaxDiagPackages, maxDiagText)
+	l.ReadOnly, l.NoInodes = lines(l.ReadOnly, MaxDiagDisks, maxDiagName), lines(l.NoInodes, MaxDiagDisks, maxDiagName)
+	l.BusyMinutes, l.BootFreeMB, l.BootTotalMB, l.OldKernels = max(l.BusyMinutes, 0), max(l.BootFreeMB, 0), max(l.BootTotalMB, 0), max(l.OldKernels, 0)
+	return &l
 }
 
 // DiagPrinting: o serviço de impressão e a fila.
@@ -363,6 +399,7 @@ const (
 	MaxDiagShares    = 20
 	MaxDiagBoots     = 10
 	MaxDiagBootSlow  = 8
+	MaxDiagPackages  = 20
 	maxDiagText      = 300
 	maxDiagName      = 160
 )
@@ -486,6 +523,9 @@ func (d Diagnosis) Clip() Diagnosis {
 	}
 	if d.Boot != nil {
 		d.Boot = d.Boot.clip()
+	}
+	if d.Linux != nil {
+		d.Linux = d.Linux.clip()
 	}
 	d.Processes = append([]DiagProcess(nil), clipList(d.Processes, MaxDiagProcesses)...)
 	for i := range d.Processes {

@@ -40,8 +40,11 @@ func scannerFalso(osRelease string, run runnerFalso) linuxScanner {
 	}
 }
 
+// aptRenova: as listas, antes da busca.
+const aptRenova = "/usr/bin/apt-get update -qq -o DPkg::Lock::Timeout=60 -o APT::Update::Error-Mode=any"
+
 func TestLinuxScanUbuntuUsaApt(t *testing.T) {
-	run := runnerFalso{"/usr/bin/apt-get -s dist-upgrade": {saida: aptSimulacao}}
+	run := runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {saida: aptSimulacao}}
 	r := scannerFalso("ID=ubuntu\nID_LIKE=debian\n", run).Scan(context.Background(), Options{})
 	if len(r) != 1 || r[0].Source != SourceApt || len(r[0].Missing) != 4 || r[0].Error != "" {
 		t.Errorf("esperado um resultado apt com 4 itens: %+v", r)
@@ -99,37 +102,57 @@ func (r runnerQueAnota) Run(ctx context.Context, name string, args ...string) ([
 
 // O Ubuntu atualiza as listas sozinho todo dia; o Debian e o Mint de fábrica, não: sem isto a máquina pareceria em dia para sempre.
 func TestLinuxScanAptAtualizaAsListasAntesDeBuscar(t *testing.T) {
-	const atualiza, busca = "/usr/bin/apt-get update -qq -o DPkg::Lock::Timeout=60", "/usr/bin/apt-get -s dist-upgrade"
+	const busca = "/usr/bin/apt-get -s dist-upgrade"
 	agora := time.Now()
 	ha := func(d time.Duration) func(string) (time.Time, error) {
 		return func(string) (time.Time, error) { return agora.Add(-d), nil }
 	}
 	nunca := func(string) (time.Time, error) { return time.Time{}, fs.ErrNotExist }
+	recente := func(t *time.Time) bool { return t != nil && time.Since(*t) < time.Minute }
+	semRede := errors.New("/usr/bin/apt-get: exit status 100 (stderr: E: Failed to fetch https://deb.exemplo.local/InRelease  Temporary failure resolving 'deb.exemplo.local')")
 	for nome, c := range map[string]struct {
 		carimbo   func(string) (time.Time, error)
+		listas    bool // há listas de antes no disco
 		falha     error
 		comandos  []string
 		conferida func(*time.Time) bool
+		itens     int
 	}{
-		"nunca":           {nunca, nil, []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) < time.Minute }},
-		"de ontem":        {ha(24 * time.Hour), nil, []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) < time.Minute }},
-		"de há pouco":     {ha(10 * time.Minute), nil, []string{busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 9*time.Minute }},
-		"sem a rede":      {ha(24 * time.Hour), errors.New("exit status 100"), []string{atualiza, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 23*time.Hour }},
-		"nunca, sem rede": {nunca, errors.New("exit status 100"), []string{atualiza, busca}, func(t *time.Time) bool { return t == nil }},
+		"nunca":                {nunca, true, nil, []string{aptRenova, busca}, recente, 4},
+		"de ontem":             {ha(24 * time.Hour), true, nil, []string{aptRenova, busca}, recente, 4},
+		"de há pouco":          {ha(10 * time.Minute), true, nil, []string{busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 9*time.Minute }, 4},
+		"sem a rede":           {ha(24 * time.Hour), true, semRede, []string{aptRenova, busca}, func(t *time.Time) bool { return t != nil && time.Since(*t) > 23*time.Hour }, 4},
+		"sem rede e sem lista": {nunca, false, semRede, []string{aptRenova}, func(t *time.Time) bool { return t == nil }, -1},
 	} {
 		var linhas []string
-		run := runnerFalso{busca: {saida: aptSimulacao}, atualiza: {err: c.falha}}
+		run := runnerFalso{busca: {saida: aptSimulacao}, aptRenova: {err: c.falha}}
 		s := scannerFalso("ID=debian\n", run)
 		s.run, s.modTime = runnerQueAnota{run, &linhas}, c.carimbo
+		if c.listas {
+			le := s.readFile
+			s.listDir = func(string) ([]string, error) {
+				return []string{"deb.exemplo.local_dists_bookworm-security_InRelease"}, nil
+			}
+			s.readFile = func(p string) ([]byte, error) {
+				if strings.HasSuffix(p, "_InRelease") {
+					return []byte("Date: Tue, 22 Dec 2026 08:12:33 UTC\n"), nil
+				}
+				return le(p)
+			}
+		}
 		r := s.Scan(context.Background(), Options{})
-		if !slices.Equal(linhas, c.comandos) || len(r) != 1 || len(r[0].Missing) != 4 || r[0].Error != "" || !c.conferida(r[0].CatalogCheckedAt) {
+		if !slices.Equal(linhas, c.comandos) || len(r) != 1 || !c.conferida(r[0].CatalogCheckedAt) || (r[0].Error != "") != (c.falha != nil) ||
+			c.itens < 0 && r[0].Missing != nil || c.itens >= 0 && len(r[0].Missing) != c.itens {
 			t.Errorf("%s: %v\n%+v (%v)", nome, linhas, r, r[0].CatalogCheckedAt)
+		}
+		if c.falha != nil && !strings.HasSuffix(r[0].Error, "pode faltar o que saiu agora: E: Failed to fetch https://deb.exemplo.local/InRelease Temporary failure resolving 'deb.exemplo.local'") {
+			t.Errorf("%s: o aviso: %q", nome, r[0].Error)
 		}
 	}
 }
 
 func TestLinuxScanAptSemNadaEhListaVazia(t *testing.T) {
-	run := runnerFalso{"/usr/bin/apt-get -s dist-upgrade": {saida: "0 upgraded, 0 newly installed.\n"}}
+	run := runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {saida: "0 upgraded, 0 newly installed.\n"}}
 	r := scannerFalso("ID=ubuntu\n", run).Scan(context.Background(), Options{})
 	if r[0].Missing == nil || len(r[0].Missing) != 0 {
 		t.Errorf("nada faltando deveria ser [] e não null: %+v", r[0])
@@ -137,7 +160,7 @@ func TestLinuxScanAptSemNadaEhListaVazia(t *testing.T) {
 }
 
 func TestLinuxScanFalhaNoComando(t *testing.T) {
-	run := runnerFalso{"/usr/bin/apt-get -s dist-upgrade": {err: errors.New("E: dpkg was interrupted")}}
+	run := runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {err: errors.New("E: dpkg was interrupted")}}
 	r := scannerFalso("ID=ubuntu\n", run).Scan(context.Background(), Options{})
 	if r[0].Missing != nil || !strings.Contains(r[0].Error, "dpkg was interrupted") {
 		t.Errorf("falha do apt-get: lista nula e motivo: %+v", r[0])

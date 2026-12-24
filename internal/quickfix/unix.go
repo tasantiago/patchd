@@ -60,6 +60,8 @@ func (linuxSystem) fix(ctx context.Context, f *Fixer, id string) (string, error)
 		return "", errors.New("nenhum serviço de hora configurado (chrony, systemd-timesyncd ou ntpd)")
 	case jobs.QuickFixLock:
 		return f.lockLinux(ctx)
+	case jobs.QuickFixPackages:
+		return f.repairPackages(ctx)
 	case jobs.QuickFixServices:
 		if ctl == "" {
 			return "", errors.New("sem systemctl")

@@ -173,7 +173,8 @@ func TestEvaluateMachine(t *testing.T) {
 		fedora: []compliance.Advisory{
 			{ID: "FEDORA-K2", Source: "kernel", Fixed: "0:7.2.7-200.fc44", Published: time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC)},
 		},
-		kevs: []kev.Vuln{{CVE: "CVE-2025-39964", Vendor: "Linux", Product: "Kernel", Added: time.Date(2026, 9, 18, 0, 0, 0, 0, time.UTC)}},
+		buscas: map[string]protocol.PatchScanReport{"7aa604f7-185d": {Scans: []protocol.ScanResult{{Source: "apt", Missing: []protocol.MissingUpdate{}, Error: "E: The repository 'https://pacotes.exemplo.local estavel InRelease' is not signed."}}}},
+		kevs:   []kev.Vuln{{CVE: "CVE-2025-39964", Vendor: "Linux", Product: "Kernel", Added: time.Date(2026, 9, 18, 0, 0, 0, 0, time.UTC)}},
 		produtos: []compliance.MSRCProduct{
 			{ID: "12390", Name: "Windows 11 Version 24H2 for x64-based Systems"},
 			{ID: "20438", Name: "Windows 11 Version 25H2 for x64-based Systems"},
@@ -190,6 +191,7 @@ func TestEvaluateMachine(t *testing.T) {
 	printEval(ev, true, agora, &out)
 	for _, trecho := range []string{
 		"Máquina 7aa604f7-185d (Ubuntu 26.04)",
+		"ATENÇÃO: a última busca desta máquina veio com erro: E: The repository 'https://pacotes.exemplo.local",
 		"ATENÇÃO: há 2 dias",
 		"Kernel em execução: 7.0.0-34-generic (fonte linux 7.0.0-34.34)",
 		"REBOOT PENDENTE: kernel mais novo instalado e não carregado: 7.0.0-36.36",

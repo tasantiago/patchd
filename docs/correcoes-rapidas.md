@@ -13,6 +13,7 @@ Telegram (`/maquina` › **🔧 Correções rápidas**, ou no fim do diagnóstic
 | Iniciar serviços essenciais parados | Uma lista fixa (rede, DNS, impressão, hora, firewall, áudio, Wi-Fi...). Só os configurados para iniciar sozinhos: o que o administrador desligou fica desligado | Windows, Linux |
 | Reaplicar as políticas de grupo | `gpupdate /target:computer /force` | Windows |
 | Reparar o Windows Update | Para o serviço, guarda a pasta `SoftwareDistribution` como `SoftwareDistribution.patchd` (no lugar da vez anterior) e inicia com uma nova. O histórico do Windows Update fica vazio; nenhuma atualização sai. Com a pasta presa por outro programa, insiste por 15 segundos e, se preciso, troca só o banco e o que já foi baixado; se nem isso der, nada muda | Windows |
+| Reparar o gerenciador de pacotes | Termina a instalação que ficou pela metade, instala as dependências que faltam, tira os kernels antigos **se o `/boot` estiver cheio** e confere os repositórios ([linux.md](linux.md)). Nenhum programa sai: se o acerto exigir tirar algum, ela diz qual e para. Se alguém está instalando agora, espera até 4 minutos e não toma a vez | Linux |
 | Destravar o som | Reinicia o serviço de som (`coreaudiod`). Numa chamada, pode ser preciso escolher o fone de novo | macOS |
 | Destravar o Bluetooth | Reinicia o `bluetoothd`. Mouse, teclado e fone param por alguns segundos e voltam | macOS |
 | Destravar o Finder, o Dock e a barra de menus | Reinicia os três na sessão de quem está usando e confere que voltaram. **Uma cópia de arquivos em andamento é interrompida**; os outros programas continuam | macOS |
@@ -52,7 +53,8 @@ SSH que administra a máquina). Nestes, a aba diz o que fazer.
   computador pede, na Central, só as que o admin liberar ([pedir-ajuda.md](pedir-ajuda.md), nenhuma de fábrica). No robô, o admin, com confirmação e o código do autenticador. Na trilha,
   `correcao.pedir`.
 - O agente anuncia `correcao-rapida-v1` (`correcao-seguranca-v1` para as de segurança,
-  `correcao-bloquear-v1` para bloquear a tela e `correcao-macos-v1` para as que só o Mac tem); ao
+  `correcao-bloquear-v1` para bloquear a tela, `correcao-macos-v1` para as que só o Mac tem e
+  `correcao-linux-v1` para as que só o Linux tem); ao
   anterior, o servidor não manda e o botão não aparece.
 - **No Mac**, desde o macOS 14.4, a proteção de integridade recusa reiniciar parte dos serviços da Apple pelo
   `launchctl`. O agente então encerra o processo, e o próprio sistema o sobe de novo.
@@ -68,4 +70,7 @@ e Windows Update, e as de segurança (menos a remoção do SMBv1) (`PATCHD_TEST_
 Os Macs do CI, o com Intel e o com Apple Silicon, rodam todas as do macOS, como root e com a sessão aberta. Neles a proteção de
 integridade está desligada: o caminho de quem a tem ligada (encerrar o processo) só tem o teste de mentira.
 
-Não foram testadas de verdade: no Windows, bloquear a tela, relógio e política de grupo (pedem domínio); no Linux, nenhuma como root.
+A do gerenciador de pacotes foi testada de verdade num Ubuntu 24.04 com `systemd`: um pacote sem a dependência, um cujo instalador
+falhou, e o `/boot` cheio no meio da instalação de um kernel.
+
+Não foram testadas de verdade: no Windows, bloquear a tela, relógio e política de grupo (pedem domínio); no Linux, as outras como root.

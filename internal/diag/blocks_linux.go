@@ -11,13 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/inventory"
+	"github.com/tasantiago/patchd/internal/pkgstate"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 var systemBlocks = []block{
 	{protocol.DiagBlockNetwork, linuxNetwork}, {protocol.DiagBlockDomain, linuxDomain}, {protocol.DiagBlockAccounts, accountBlock(linuxAccount)}, {protocol.DiagBlockServices, linuxServices},
 	{protocol.DiagBlockPrinting, linuxPrinting}, {protocol.DiagBlockEvents, linuxEvents}, {protocol.DiagBlockDisks, linuxDisks},
-	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot}, {protocol.DiagBlockShares, sharesBlock},
+	{protocol.DiagBlockBattery, linuxBattery}, {protocol.DiagBlockBoot, linuxBoot}, {protocol.DiagBlockShares, sharesBlock}, {protocol.DiagBlockLinux, linuxHealth},
 }
 
 func cpuCount() int { return runtime.NumCPU() }
@@ -136,6 +138,9 @@ func linuxServices(ctx context.Context, c *Collector) (func(*protocol.Diagnosis)
 }
 
 func linuxPrinting(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	if first("/usr/sbin/cupsd") == "" { // só os comandos do CUPS, que vêm com outros programas: não há serviço para estar parado
+		return nil, errNotHere
+	}
 	return lpstatBlock(ctx, c, first("/usr/bin/lpstat"))
 }
 
@@ -207,6 +212,32 @@ func linuxDisks(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), e
 		}
 	}
 	return func(d *protocol.Diagnosis) { d.DiskHealth = list }, nil
+}
+
+// linuxHealth: o gerenciador de pacotes, o /boot e as partições que não aceitam mais nada. O /proc/1/mountinfo, e não o próprio: nas
+// proteções do serviço, o agente vê o /usr e o /home só para leitura (docs/linux.md).
+func linuxHealth(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), error) {
+	l := protocol.DiagLinux{}
+	mounts := parseMounts(readText("/proc/1/mountinfo"))
+	l.ReadOnly = readOnlyMounts(mounts, readText("/etc/fstab"))
+	for _, m := range mounts {
+		var s syscall.Statfs_t
+		if syscall.Statfs(m.point, &s) == nil && s.Files > 0 && s.Ffree*100 < s.Files*2 {
+			l.NoInodes = append(l.NoInodes, m.point)
+		}
+	}
+	if manager, _, err := inventory.DetectPackageManager(os.ReadFile); err == nil && manager != "" {
+		s := pkgstate.New(c.Run, manager).Read(ctx)
+		l.Packages = map[string]string{pkgstate.Dpkg: "apt", pkgstate.RPM: "dnf"}[manager]
+		l.Broken, l.Missing, l.Problem, l.OldKernels = s.Broken, s.Missing, s.Problem, len(s.OldKernels)
+		if s.Busy != nil {
+			l.Busy, l.BusyMinutes = s.Busy.String(), int(s.Busy.For.Minutes())
+		}
+		if s.Boot != nil {
+			l.BootFreeMB, l.BootTotalMB, l.BootTight = int(s.Boot.Free>>20), int(s.Boot.Total>>20), s.Boot.Tight() // #nosec G115 -- megabytes de uma partição
+		}
+	}
+	return func(d *protocol.Diagnosis) { d.Linux = &l }, nil
 }
 
 func linuxBattery(_ context.Context, _ *Collector) (func(*protocol.Diagnosis), error) {

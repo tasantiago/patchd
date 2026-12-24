@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,36 @@ func retrato(f func(*protocol.Diagnosis)) protocol.Diagnosis {
 		f(&d)
 	}
 	return d
+}
+
+// O que trava um Linux e a pessoa não vê.
+func TestCasosDoLinux(t *testing.T) {
+	lin := Context{Now: agora, OS: "linux"}
+	for nome, c := range map[string]struct {
+		l                  protocol.DiagLinux
+		titulo, nivel, fix string
+	}{
+		"em ordem":             {protocol.DiagLinux{Packages: "apt"}, "Gerenciador de pacotes em ordem", LevelOK, ""},
+		"pela metade":          {protocol.DiagLinux{Packages: "apt", Broken: []string{"cups", "cups-daemon"}}, "2 pacotes ficaram pela metade", LevelError, FixPackages},
+		"dependência":          {protocol.DiagLinux{Packages: "dnf", Missing: []string{"exemplo: falta libfoo"}}, "Falta uma dependência", LevelError, FixPackages},
+		"banco estragado":      {protocol.DiagLinux{Packages: "apt", Problem: "parsing file"}, "O gerenciador de pacotes não funciona", LevelError, FixPackages},
+		"instalando":           {protocol.DiagLinux{Packages: "apt", Busy: "apt-get (processo 9)", BusyMinutes: 3}, "Uma instalação está em andamento", LevelInfo, ""},
+		"preso":                {protocol.DiagLinux{Packages: "apt", Busy: "apt-get (processo 9)", BusyMinutes: 300}, "O gerenciador de pacotes está preso há 5 h", LevelWarn, FixPackages},
+		"boot cheio":           {protocol.DiagLinux{Packages: "apt", BootTight: true, BootFreeMB: 40, BootTotalMB: 512, OldKernels: 2}, "O /boot está quase cheio", LevelWarn, FixPackages},
+		"boot sem o que tirar": {protocol.DiagLinux{Packages: "apt", BootTight: true, BootFreeMB: 40, BootTotalMB: 512}, "O /boot está quase cheio", LevelWarn, ""},
+		"só leitura":           {protocol.DiagLinux{ReadOnly: []string{"/"}}, "O disco passou para só leitura em /", LevelError, ""},
+		"sem inodes":           {protocol.DiagLinux{Packages: "apt", NoInodes: []string{"/var"}}, "Não cabe mais nenhum arquivo em /var", LevelError, ""},
+	} {
+		list := Judge(retrato(func(d *protocol.Diagnosis) { d.Linux = &c.l }), lin)
+		i := slices.IndexFunc(list, func(f Finding) bool { return strings.HasPrefix(f.Title, c.titulo) })
+		if i < 0 || list[i].Level != c.nivel || list[i].Fix != c.fix || c.nivel != LevelOK && c.nivel != LevelInfo && list[i].Do == "" {
+			t.Errorf("%s: %+v", nome, list)
+		}
+	}
+	// openSUSE, Arch: sem apt nem dnf, nada se diz do gerenciador.
+	if list := Judge(retrato(func(d *protocol.Diagnosis) { d.Linux = &protocol.DiagLinux{} }), lin); slices.ContainsFunc(list, func(f Finding) bool { return f.Area == "Programas" }) {
+		t.Errorf("sem gerenciador conhecido: %+v", list)
+	}
 }
 
 // Cada caso clássico do atendimento: o achado esperado, o nível e a correção rápida.

@@ -2,14 +2,18 @@ package patch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // linuxScanner busca atualizações pelo gerenciador da distribuição (apt ou dnf).
@@ -61,15 +65,23 @@ func (s linuxScanner) scanApt(ctx context.Context) protocol.ScanResult {
 	start := time.Now()
 	r := protocol.ScanResult{Source: SourceApt}
 	refreshed := false
+	var dead error
 	if _, checked := aptMetadataDates(s.readFile, s.listDir, s.modTime); checked == nil || start.Sub(*checked) > aptListsMaxAge {
-		// Um repositório fora do ar não impede a busca nos outros: quem conta a falha é o diagnóstico.
-		_, err := s.run.Run(ctx, aptGetPath, "update", "-qq", "-o", "DPkg::Lock::Timeout=60")
-		refreshed = err == nil
+		// Um repositório fora do ar não impede a busca nos outros: ela sai, com o aviso. Sem o Error-Mode, o apt sem rede nenhuma
+		// diz que deu certo.
+		_, err := s.run.Run(ctx, aptGetPath, "update", "-qq", "-o", "DPkg::Lock::Timeout=60", "-o", "APT::Update::Error-Mode=any")
+		if refreshed = err == nil; !refreshed {
+			dead = notRefreshed(err)
+		}
 	}
 	r.CatalogModifiedAt, r.CatalogCheckedAt = aptMetadataDates(s.readFile, s.listDir, s.modTime)
 	if refreshed {
 		now := time.Now().UTC()
 		r.CatalogCheckedAt = &now
+	}
+	if dead != nil && r.CatalogModifiedAt == nil { // nem as de antes: "nada falta" seria mentira
+		r.Error = dead.Error()
+		return r
 	}
 
 	out, err := s.run.Run(ctx, aptGetPath, "-s", "dist-upgrade")
@@ -83,8 +95,8 @@ func (s linuxScanner) scanApt(ctx context.Context) protocol.ScanResult {
 		list = []protocol.MissingUpdate{}
 	}
 	r.Missing = list
-	if perr != nil {
-		r.Error = perr.Error()
+	if err := errors.Join(perr, dead); err != nil {
+		r.Error = err.Error()
 	}
 	return r
 }
@@ -106,30 +118,65 @@ func (s linuxScanner) scanDnf(ctx context.Context) protocol.ScanResult {
 
 // dnfMissing lista os avisos de segurança pendentes. Há dois dnf na praça, com o mesmo nome: o 5, da Fedora, responde em JSON
 // ("dnf advisory"); o 4, do RHEL, do Rocky, do Alma e do Oracle (8 a 10), não conhece esse comando nem o JSON, e a lista vem em colunas.
+// Lista com erro: um repositório de fora não respondeu, e o resto foi conferido.
 func dnfMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpdate, error) {
 	v, err := run.Run(ctx, dnfPath, "--version")
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(string(v), "dnf5") {
-		out, err := run.Run(ctx, dnfPath, "advisory", "list", "--security", "--json")
-		if err != nil {
-			return nil, err
-		}
-		return parseDnfAdvisories(out)
+	list, parse := []string{"-q", "updateinfo", "list", "--security"}, parseDnf4Advisories
+	five := strings.HasPrefix(string(v), "dnf5")
+	if five {
+		list, parse = []string{"advisory", "list", "--security", "--json"}, parseDnfAdvisories
 	}
-	out, err := run.Run(ctx, dnfPath, "-q", "updateinfo", "list", "--security")
+	out, skip, dead, err := skipDead(func(args ...string) ([]byte, error) { return run.Run(ctx, dnfPath, args...) }, list...)
 	if err != nil {
 		return nil, err
 	}
-	list, err := parseDnf4Advisories(out)
+	missing, err := parse(out)
 	// As CVEs vêm à parte, na mesma lista com o número delas no lugar do aviso. Do que já foi baixado (-C); sem elas, a lista serve.
-	if len(list) > 0 {
-		if out, e := run.Run(ctx, dnfPath, "-q", "-C", "updateinfo", "list", "--security", "--with-cve"); e == nil {
-			addCVEs(list, out)
+	if !five && len(missing) > 0 {
+		if out, e := run.Run(ctx, dnfPath, append(skip, "-q", "-C", "updateinfo", "list", "--security", "--with-cve")...); e == nil {
+			addCVEs(missing, out)
 		}
 	}
-	return list, err
+	return missing, errors.Join(err, dead)
+}
+
+// baseRepo: os repositórios da própria distribuição. Sem eles, a lista não vale, e "nada falta" seria mentira.
+var baseRepo = regexp.MustCompile(`(?i)^(baseos|appstream|extras|crb|powertools|base|fedora|updates|rhel-|ol[0-9]+_|codeready)`)
+
+var failedRepo = regexp.MustCompile(`repo(?:sitory)? ['"]([A-Za-z0-9._:-]+)['"]`)
+
+// skipDead roda o dnf, que não faz nada em repositório nenhum enquanto um deles não responde (o de um programa que mudou de endereço).
+// O de fora da distribuição sai da conta, e a tentativa se repete sem ele. skip: as opções que o deixam de fora; dead: qual foi, e por quê.
+func skipDead(run func(args ...string) ([]byte, error), args ...string) (out []byte, skip []string, dead, err error) {
+	for {
+		if out, err = run(append(slices.Clone(skip), args...)...); err == nil {
+			return out, skip, dead, nil
+		}
+		m := failedRepo.FindStringSubmatch(err.Error())
+		if m == nil || baseRepo.MatchString(m[1]) || slices.Contains(skip, "--disablerepo="+m[1]) || len(skip) == 5 {
+			return out, skip, dead, err
+		}
+		skip = append(skip, "--disablerepo="+m[1])
+		dead = errors.Join(dead, notRefreshed(err))
+	}
+}
+
+// notRefreshed: o aviso que vai com a lista, com a linha em que o apt ou o dnf conta qual repositório falhou.
+func notRefreshed(err error) error {
+	text := err.Error()
+	if i := strings.Index(text, "(stderr: "); i >= 0 {
+		text = strings.TrimSuffix(text[i+len("(stderr: "):], ")")
+	}
+	for line := range strings.Lines(text) {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "E: ") || strings.HasPrefix(line, "Error: ") || strings.HasPrefix(line, "W: ") {
+			text = line
+			break
+		}
+	}
+	return fmt.Errorf("as listas de pacotes não foram renovadas por inteiro, e pode faltar o que saiu agora: %s", texto.Clip(strings.Join(strings.Fields(text), " "), 300))
 }
 
 // History: o histórico do dpkg e do dnf entra numa etapa seguinte.
