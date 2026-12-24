@@ -21,12 +21,12 @@ import (
 const catalogUsage = `uso: patchd-server catalog <comando> [opções]
 
 comandos:
-  sync [-source msrc,ubuntu,fedora,apple,kev,terceiros,wsusscn2] [-months N] [-max N] [-workers N] [-full]
+  sync [-source msrc,ubuntu,debian,fedora,apple,kev,terceiros,wsusscn2] [-months N] [-max N] [-workers N] [-full]
                             baixa o que é novo ou foi revisado em cada fonte (padrão: todas; o
                             wsusscn2 só com PATCHD_CONTENT_DIR)
                               -months: janela de meses do MSRC (padrão 12)
-                              -max: teto de USNs baixadas nesta execução (padrão 0, sem teto)
-                              -workers: downloads simultâneos do Ubuntu (padrão 4)
+                              -max: teto de avisos do Ubuntu e do Debian nesta execução (padrão 0, sem teto)
+                              -workers: downloads simultâneos deles (padrão 4)
                               -full: baixa de novo tudo, ignorando o que está guardado: no
                                      Fedora, todos os updates (pega bugs ligados depois do
                                      stable); no MSRC, todos os documentos da janela. Use com
@@ -34,7 +34,7 @@ comandos:
   status                    situação de cada fonte: último sucesso, última falha e se está atrasada
                             (sem sucesso há mais de 48 h); o servidor sincroniza sozinho a cada
                             PATCHD_CATALOG_INTERVAL (padrão 6h)
-  list                      lista os documentos do MSRC e resume o Ubuntu e o Fedora
+  list                      lista os documentos do MSRC e resume o Ubuntu, o Debian e o Fedora
   kev [-days N]             CVEs exploradas (CISA KEV): cobertura de cada fonte e as incluídas
                             nos últimos N dias (padrão 30), com onde aparecem no catálogo
   apple [-release N]        majors do macOS: a versão de segurança mais recente (SOFA) ao lado
@@ -84,14 +84,14 @@ func runCatalog(args []string, look config.Lookup, stdout, stderr io.Writer) int
 	fs := flag.NewFlagSet("catalog "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	months := fs.Int("months", 12, "janela de meses do MSRC no sync")
-	defaultSources := "msrc,ubuntu,fedora,apple,kev,terceiros"
+	defaultSources := "msrc,ubuntu,debian,fedora,apple,kev,terceiros"
 	if dir, ok := look("PATCHD_CONTENT_DIR"); ok && dir != "" {
 		defaultSources += ",wsusscn2" // com onde guardar, o catálogo offline do Windows entra no padrão
 	}
 	sources := fs.String("source", defaultSources, "fontes do sync, separadas por vírgula")
 	days := fs.Int("days", 30, "kev: janela de dias das CVEs incluídas recentemente")
-	maxUSN := fs.Int("max", 0, "teto de USNs baixadas no sync (0: sem teto)")
-	workers := fs.Int("workers", 4, "downloads simultâneos do Ubuntu no sync")
+	maxUSN := fs.Int("max", 0, "teto de avisos do Ubuntu e do Debian baixados no sync (0: sem teto)")
+	workers := fs.Int("workers", 4, "downloads simultâneos do Ubuntu e do Debian no sync")
 	product := fs.String("product", "Windows", "prefixo do nome do produto no builds")
 	full := fs.Bool("full", false, "Fedora e MSRC: baixa tudo de novo no sync")
 	pkg := fs.String("package", "", "pacote fonte no usn e no fedora")
@@ -115,10 +115,10 @@ func runCatalog(args []string, look config.Lookup, stdout, stderr io.Writer) int
 	wanted := map[string]bool{}
 	for _, s := range strings.Split(*sources, ",") {
 		switch s = strings.TrimSpace(s); s {
-		case "msrc", "ubuntu", "fedora", "apple", "kev", "terceiros", "wsusscn2":
+		case "msrc", "ubuntu", "debian", "fedora", "apple", "kev", "terceiros", "wsusscn2":
 			wanted[s] = true
 		default:
-			fmt.Fprintf(stderr, "patchd-server: fonte desconhecida %q em -source (use msrc, ubuntu, fedora, apple, kev, terceiros e/ou wsusscn2)\n", s)
+			fmt.Fprintf(stderr, "patchd-server: fonte desconhecida %q em -source (use msrc, ubuntu, debian, fedora, apple, kev, terceiros e/ou wsusscn2)\n", s)
 			return exitConfig
 		}
 	}
@@ -224,17 +224,23 @@ func runCatalog(args []string, look config.Lookup, stdout, stderr io.Writer) int
 				d.Fixes, d.FetchedAt.Format("2006-01-02 15:04"), d.Title)
 		}
 		tw.Flush()
-		u, err := st.UbuntuSummary(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
-			return exitRuntime
+		fmt.Fprintln(stdout)
+		for _, osvs := range []struct {
+			name, what string
+			sum        func(context.Context) (store.UbuntuCounts, error)
+		}{{"Ubuntu", "USNs", st.UbuntuSummary}, {"Debian", "avisos (DSA e DLA)", st.DebianSummary}} {
+			u, err := osvs.sum(ctx)
+			if err != nil {
+				fmt.Fprintf(stderr, "patchd-server: %v\n", err)
+				return exitRuntime
+			}
+			newest := "-"
+			if !u.Newest.IsZero() {
+				newest = u.Newest.Format("2006-01-02 15:04")
+			}
+			fmt.Fprintf(stdout, "%s: %d %s (mais %d fora de vigor), %d correções (ecossistema × pacote fonte), %d CVEs distintas; o mais novo é de %s (UTC)\n",
+				osvs.name, u.USNs, osvs.what, u.Withdrawn, u.Fixes, u.CVEs, newest)
 		}
-		newest := "-"
-		if !u.Newest.IsZero() {
-			newest = u.Newest.Format("2006-01-02 15:04")
-		}
-		fmt.Fprintf(stdout, "\nUbuntu: %d USNs (mais %d retiradas), %d correções (ecossistema × pacote fonte), %d CVEs distintas; USN mais nova publicada em %s (UTC)\n",
-			u.USNs, u.Withdrawn, u.Fixes, u.CVEs, newest)
 		fsum, err := st.FedoraSummary(ctx)
 		if err != nil {
 			fmt.Fprintf(stderr, "patchd-server: %v\n", err)

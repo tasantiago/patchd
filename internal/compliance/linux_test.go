@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -209,7 +210,7 @@ func TestEvaluateOwnSearchDebian(t *testing.T) {
 		seg("linux-image-6.1.0-31-amd64", "", "6.1.128-1"),     // pacote novo: vem com o linux-image-amd64
 		seg("curl", "7.88.1-10+deb12u8", "7.88.1-10+deb12u12"), // atualizado depois da busca
 		comum,
-	}}, map[string]bool{"CVE-2026-1111": true})
+	}}, map[string]bool{"CVE-2026-1111": true}, nil)
 
 	type item struct{ fonte, instalada, alvo, pacotes string }
 	quer := []item{
@@ -235,7 +236,7 @@ func TestEvaluateOwnSearchDebian(t *testing.T) {
 
 	// Depois da atualização, antes de reiniciar: o kernel novo está instalado, e o antigo é o que roda.
 	inv = append(inv, deb("linux-image-6.1.0-31-amd64", "6.1.128-1", "linux-signed-amd64", "6.1.128+1"))
-	if r = EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", protocol.ScanResult{}, nil); len(r.Findings) != 0 || !slices.Equal(r.Kernel.Newer, []string{"6.1.128+1"}) {
+	if r = EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", protocol.ScanResult{}, nil, nil); len(r.Findings) != 0 || !slices.Equal(r.Kernel.Newer, []string{"6.1.128+1"}) {
 		t.Errorf("kernel novo à espera do reinício: %+v", r)
 	}
 }
@@ -245,12 +246,62 @@ func TestEvaluateOwnSearchSemRepositorioDeSeguranca(t *testing.T) {
 	inv := []protocol.Software{deb("curl", "8.17.0-2", "curl", "8.17.0-2"), deb("tzdata", "2026b-1", "tzdata", "2026b-1")}
 	falta := []protocol.MissingUpdate{{ID: "curl", Package: "curl", InstalledVersion: "8.17.0-2", FixedVersion: "8.17.0-3", Classification: "update", Source: "apt"},
 		{ID: "novo", Package: "novo", FixedVersion: "1.0-1", Classification: "update", Source: "apt"}}
-	if r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta}, nil); len(r.Findings) != 0 {
+	if r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta}, nil, nil); len(r.Findings) != 0 {
 		t.Errorf("com o repositório de segurança, a atualização comum não conta: %+v", r.Findings)
 	}
-	r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta, NoSecurityRepo: true}, nil)
+	r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta, NoSecurityRepo: true}, nil, nil)
 	if len(r.Findings) != 1 || r.Findings[0].Source != "curl" || r.Findings[0].Target != "8.17.0-3" || r.Findings[0].Advisories[0].ID != AnyUpdate {
 		t.Errorf("%+v", r.Findings)
+	}
+}
+
+// O apt diz o que falta; os avisos que a distribuição publicou dizem por quê: o número, as CVEs e o que já é explorado.
+func TestEvaluateOwnSearchComOsAvisosPublicados(t *testing.T) {
+	inv := []protocol.Software{
+		deb("curl", "7.88.1-10+deb12u8", "curl", "7.88.1-10+deb12u8"),
+		deb("libcurl4", "7.88.1-10+deb12u8", "curl", "7.88.1-10+deb12u8"),
+		deb("openssl", "3.0.15-1~deb12u1", "openssl", "3.0.15-1~deb12u1"),
+		deb("bsdutils", "1:2.38.1-5+deb12u1", "util-linux", "2.38.1-5+deb12u1"),
+		deb("linux-image-amd64", "6.1.119-1", "linux-signed-amd64", "6.1.119+1"),
+		deb("libxml2", "2.9.14+dfsg-1.3~deb12u1+b2", "libxml2", "2.9.14+dfsg-1.3~deb12u1"),
+	}
+	falta := func(pkg, para string) protocol.MissingUpdate {
+		return protocol.MissingUpdate{ID: pkg, Package: pkg, FixedVersion: para, Classification: "security", Source: "apt"}
+	}
+	busca := protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{falta("curl", "7.88.1-10+deb12u12"), falta("libcurl4", "7.88.1-10+deb12u12"), falta("openssl", "3.0.16-1~deb12u1"),
+		falta("bsdutils", "1:2.38.1-5+deb12u3"), falta("linux-image-amd64", "6.1.128-1"), falta("libxml2", "2.9.14+dfsg-1.3~deb12u2")}}
+	aviso := func(id, fonte, corrige string, exploradas ...string) Advisory {
+		return Advisory{ID: id, Source: fonte, Fixed: corrige, CVEs: append([]string{"CVE-2026-1"}, exploradas...), KEV: exploradas}
+	}
+	r := EvaluateOwnSearch(version.Dpkg, inv, "", busca, nil, []Advisory{
+		aviso("DSA-1-1", "curl", "7.88.1-10+deb12u5"),  // já corrigido
+		aviso("DSA-2-1", "curl", "7.88.1-10+deb12u10"), // resolvido no caminho
+		aviso("DSA-3-1", "curl", "7.88.1-10+deb12u12", "CVE-2026-9"),
+		aviso("DSA-4-1", "curl", "7.88.1-10+deb12u14"), // o repositório desta máquina ainda não tem
+		aviso("DLA-5-1", "util-linux", "2.38.1-5+deb12u3"),
+		aviso("DSA-6-1", "linux", "6.1.119-1"), // o que já está instalado
+		aviso("DSA-7-1", "linux", "6.1.128-1"),
+		aviso("DSA-8-1", "libxml2", "2.9.14+dfsg-1.3~deb12u2"),
+	})
+	veio := map[string]string{}
+	for _, f := range r.Findings {
+		var ids []string
+		for _, a := range f.Advisories {
+			ids = append(ids, a.ID)
+		}
+		slices.Sort(ids)
+		veio[f.Source] = strings.Join(ids, " ") + map[bool]string{true: " (explorada)"}[f.Exploited()]
+	}
+	quer := map[string]string{"curl": "DSA-2-1 DSA-3-1 (explorada)", "openssl": OwnSearch, "bsdutils": "DLA-5-1", "linux-image-amd64": "DSA-7-1", "libxml2": "DSA-8-1"}
+	if !maps.Equal(veio, quer) {
+		t.Errorf("veio     %v\nesperado %v", veio, quer)
+	}
+	if r.Findings[0].Source != "curl" {
+		t.Errorf("a explorada vem primeiro: %s", r.Findings[0].Source)
+	}
+	if s := AdvisorySources(append(inv, deb("linux-image-generic-hwe-24.04", "6.14.0-37.37~24.04.1", "linux-meta-hwe-6.14", "6.14.0-37.37~24.04.1"), protocol.Software{Name: "do-snap"})); !slices.Equal(s,
+		[]string{"curl", "openssl", "util-linux", "linux", "libxml2", "linux-hwe-6.14"}) {
+		t.Errorf("fontes: %q", s)
 	}
 }
 
@@ -283,7 +334,7 @@ func TestEvaluateOwnSearchRocky(t *testing.T) {
 		seg("RLSA-2026:60", "kernel-core", "5.14.0-503.el9", "Critical", ""), // já instalado, à espera do reinício
 		seg("RLSA-2026:70", "nao-instalado", "1.0-1.el9", "Critical", ""),
 	}
-	r := EvaluateOwnSearch(version.RPM, inv, "5.14.0-427.el9.x86_64", protocol.ScanResult{Missing: missing}, map[string]bool{"CVE-2026-51": true})
+	r := EvaluateOwnSearch(version.RPM, inv, "5.14.0-427.el9.x86_64", protocol.ScanResult{Missing: missing}, map[string]bool{"CVE-2026-51": true}, nil)
 	var veio []string
 	for _, f := range r.Findings {
 		var avisos []string

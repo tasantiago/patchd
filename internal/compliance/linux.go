@@ -190,8 +190,9 @@ const (
 // EvaluateOwnSearch avalia a máquina pela busca dela mesma (apt ou dnf), nas distribuições de que o patchd não tem catálogo. Contam só as
 // correções de segurança do que está instalado: o pacote novo, que viria junto como dependência, não é pendência, nem o que já foi
 // atualizado depois da busca. Onde nenhum repositório é só de segurança (scan.NoSecurityRepo), contam todas as atualizações: não há como saber quais são.
-// kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf).
-func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, scan protocol.ScanResult, kevs map[string]bool) LinuxResult {
+// kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf). known: os avisos que a distribuição publicou para os pacotes desta
+// máquina (AdvisorySources). O apt diz o que falta, sem dizer por quê: eles dão o número, as CVEs e as exploradas.
+func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, scan protocol.ScanResult, kevs map[string]bool, known []Advisory) LinuxResult {
 	label := OwnSearch
 	if scan.NoSecurityRepo {
 		label = AnyUpdate
@@ -222,6 +223,10 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 			target[m.Package] = m.FixedVersion
 		}
 	}
+	bySource := map[string][]Advisory{}
+	for _, a := range known {
+		bySource[a.Source] = append(bySource[a.Source], a)
+	}
 	index := map[[2]string]int{}
 	for _, m := range pending {
 		s := installed[m.Package]
@@ -236,6 +241,17 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 		if !slices.Contains(f.Binaries, m.Package) {
 			f.Binaries = append(f.Binaries, m.Package)
 		}
+		add := func(a Advisory) {
+			if !slices.ContainsFunc(f.Advisories, func(b Advisory) bool { return b.ID == a.ID }) {
+				f.Advisories = append(f.Advisories, a)
+			}
+		}
+		if named := published(scheme, s, target[m.Package], bySource); m.ID == m.Package && len(named) > 0 {
+			for _, a := range named {
+				add(a)
+			}
+			continue
+		}
 		a := Advisory{ID: m.ID, Source: k[0], Fixed: m.FixedVersion, Severity: m.Severity, CVEs: m.CVEs}
 		if a.ID == m.Package {
 			a.ID = label
@@ -248,9 +264,7 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 				a.KEV = append(a.KEV, c)
 			}
 		}
-		if !slices.ContainsFunc(f.Advisories, func(b Advisory) bool { return b.ID == a.ID }) {
-			f.Advisories = append(f.Advisories, a)
-		}
+		add(a)
 	}
 	for _, f := range res.Findings { // a severidade do item é a do primeiro aviso
 		slices.SortFunc(f.Advisories, func(a, b Advisory) int {
@@ -262,6 +276,55 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 			strings.Compare(a.Source, b.Source), strings.Compare(a.Target, b.Target))
 	})
 	return res
+}
+
+// AdvisorySources: os pacotes fonte com que se procuram os avisos do que está instalado. O pacote que só aponta para o núcleo (linux-meta, no Ubuntu) e
+// o assinado (linux-signed-amd64, no Debian) levam o aviso do próprio núcleo.
+func AdvisorySources(sw []protocol.Software) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, s := range sw {
+		if src := advisorySource(s.SourcePackage); src != "" && !seen[src] {
+			seen[src] = true
+			out = append(out, src)
+		}
+	}
+	return out
+}
+
+func advisorySource(src string) string {
+	for _, p := range []string{"linux-meta", "linux-signed"} {
+		if rest, ok := strings.CutPrefix(src, p); ok {
+			if rest == "-amd64" || rest == "-arm64" || rest == "-i386" { // o do Debian
+				rest = ""
+			}
+			return "linux" + rest
+		}
+	}
+	return src
+}
+
+// published: os avisos da distribuição que a atualização de s para target resolve.
+func published(scheme version.Scheme, s protocol.Software, target string, bySource map[string][]Advisory) []Advisory {
+	src, installed := installedSource(scheme, s)
+	own := false // o binário tem numeração própria: a versão que ele vai ter não se compara com a do aviso
+	if name := advisorySource(src); name != src {
+		src, installed = name, s.Version // o núcleo do Debian: 6.1.119-1 no binário, 6.1.119+1 na fonte do assinado
+	} else if c, err := version.Compare(scheme, rebuilt.ReplaceAllString(s.Version, ""), installed); err != nil || c != 0 {
+		own = true
+	}
+	var out []Advisory
+	for _, a := range bySource[src] {
+		c, err := version.Compare(scheme, installed, a.Fixed)
+		if err != nil || c >= 0 {
+			continue // já corrigido
+		}
+		if c, err := version.Compare(scheme, a.Fixed, target); !own && (err != nil || c > 0) {
+			continue // a correção que o repositório oferece ainda não chega lá
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // rebuilt: a recompilação de um binário do Debian, sem mudar a fonte (1.2-3+b1).
@@ -281,9 +344,9 @@ func ownItem(scheme version.Scheme, s protocol.Software) string {
 	return src
 }
 
-// severityOrder: as quatro da Red Hat, da pior para a mais leve; sem severidade, no fim.
+// severityOrder: da pior para a mais leve, com os nomes da Red Hat e os do Ubuntu; sem severidade, no fim.
 func severityOrder(s string) int {
-	if i := slices.Index([]string{"critical", "important", "moderate", "low"}, strings.ToLower(s)); i >= 0 {
+	if i, ok := map[string]int{"critical": 0, "important": 1, "high": 1, "moderate": 2, "medium": 2, "low": 3, "negligible": 3}[strings.ToLower(s)]; ok {
 		return i
 	}
 	return 4
@@ -390,6 +453,13 @@ func UbuntuEcosystem(osVersion string, known []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// DebianEcosystem escolhe o ecossistema do OSV para a versão do Debian: "Debian:13".
+func DebianEcosystem(osVersion string, known []string) (string, bool) {
+	major, _, _ := strings.Cut(osVersion, ".")
+	c := "Debian:" + major
+	return c, slices.Contains(known, c)
 }
 
 // FedoraRelease devolve o nome da versão no Bodhi ("44" vira "F44"), se o catálogo a conhece.
