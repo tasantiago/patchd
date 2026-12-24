@@ -222,12 +222,12 @@ func (a *api) approveFixBatch(w http.ResponseWriter, r *http.Request, s panel.Se
 	// A lista que se aprova: todos os itens aguardando das correções escolhidas.
 	var list []store.PatchApproval
 	var keys, labels []string
-	note := strings.TrimSpace(r.PostFormValue("nota"))
+	note, deliver := strings.TrimSpace(r.PostFormValue("nota")), a.deliverNow(r)
 	for _, f := range chosen {
 		labels = append(labels, f.Label)
 		for _, p := range f.Items {
 			if p.Approval == nil {
-				list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note})
+				list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note, DeliverSince: deliver})
 				keys = append(keys, store.ApprovalKey(p.ID, p.FixedIn))
 			}
 		}
@@ -249,7 +249,7 @@ func (a *api) approveFixBatch(w http.ResponseWriter, r *http.Request, s panel.Se
 	if !confirm {
 		v := batchView{pageBase: a.baseFor(r.Context(), s, "Aprovar em lote", "patch"), MaxNote: maxNoteLen,
 			Note: note, Status: pq.Status, Q: pq.Q, Back: back, Skipped: skipped, FixMode: true, Hidden: hiddenQuery(pq),
-			Total: len(chosen), Digest: digest, FixItems: len(list)}
+			Total: len(chosen), Digest: digest, FixItems: len(list), Deliver: a.deliverChoice()}
 		v.Error = errMsg
 		for i, f := range chosen {
 			if f.Exploited {
@@ -271,6 +271,7 @@ func (a *api) approveFixBatch(w http.ResponseWriter, r *http.Request, s panel.Se
 		a.internalError(w, r, "aprovar o lote", err)
 		return
 	}
+	a.delivery.Reset()
 	already := len(list) - len(created)
 	rid := RequestID(r.Context())
 	a.logger.Info("lote de aprovação por correção", "correcoes", len(chosen), "aprovados", len(created), "ja_aprovados", already,
@@ -281,5 +282,5 @@ func (a *api) approveFixBatch(w http.ResponseWriter, r *http.Request, s panel.Se
 	}
 	a.audit(r, s, "patch.aprovar_lote", "", fmt.Sprintf("%d correção(ões) (%s): %d item(ns) aprovado(s), %d já aprovado(s), %d fora",
 		len(chosen), strings.Join(shown, ", "), len(created), already, skipped))
-	redirectPatch(w, r, withParams(back, "lote", strconv.Itoa(len(created)), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))
+	redirectPatch(w, r, withParams(delivering(back, deliver), "lote", strconv.Itoa(len(created)), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))
 }

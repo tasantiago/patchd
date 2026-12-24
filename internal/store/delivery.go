@@ -57,6 +57,13 @@ func (p *Postgres) FleetDeliveryJobs(ctx context.Context, types []string, since 
 		WHERE created_by = 'entrega automática' AND type = ANY($1) AND created_at >= $2 ORDER BY id DESC LIMIT $3`, types, since, limit))
 }
 
+// DeliveryResults: dos jobs que a entrega criou desde since, os que deram certo, falharam ou foram recusados, do mais novo para o mais antigo.
+func (p *Postgres) DeliveryResults(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
+	return collectDelivery(p.pool.Query(ctx, `SELECT `+deliveryColumns+` FROM jobs
+		WHERE created_by = 'entrega automática' AND type = ANY($1) AND created_at >= $2 AND state IN ('concluido', 'falhou', 'rejeitado')
+		ORDER BY id DESC LIMIT $3`, types, since, limit))
+}
+
 // SetPatchDelivery liga (since) ou desliga (nil) a entrega das aprovações dadas; devolve quantas mudaram. A que já estava ligada fica com
 // a data dela, a não ser que again peça para recomeçar (tentar de novo onde parou).
 func (p *Postgres) SetPatchDelivery(ctx context.Context, list []PatchApproval, since *time.Time, again bool) (int, error) {
@@ -130,6 +137,14 @@ func (m *Memory) FleetDeliveryJobs(_ context.Context, types []string, since time
 	}
 	slices.SortFunc(out, newestJob)
 	return out[:min(len(out), limit)], nil
+}
+
+func (m *Memory) DeliveryResults(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
+	l, err := m.FleetDeliveryJobs(ctx, types, since, 1<<30)
+	l = slices.DeleteFunc(l, func(j DeliveryJob) bool {
+		return j.State != "concluido" && j.State != "falhou" && j.State != "rejeitado"
+	})
+	return l[:min(len(l), limit)], err
 }
 
 func (m *Memory) SetPatchDelivery(_ context.Context, list []PatchApproval, since *time.Time, again bool) (int, error) {

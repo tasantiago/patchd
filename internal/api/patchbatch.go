@@ -92,6 +92,7 @@ type batchView struct {
 	FixMode  bool
 	FixItems int
 	Hidden   []optView // o resto do filtro (ver, sistema, severidade, por): Value é o nome, Label o valor
+	Deliver  *deliverChoice
 }
 
 // approveBatchAction é a ação das duas etapas: sem confirmar=1, mostra a conferência;
@@ -188,15 +189,16 @@ func (a *api) approveBatchAction(w http.ResponseWriter, r *http.Request, s panel
 		redirectPatch(w, r, withParams(back, "lote", "0", "fora", strconv.Itoa(skipped)))
 		return
 	}
-	list := make([]store.PatchApproval, 0, len(chosen))
+	list, deliver := make([]store.PatchApproval, 0, len(chosen)), a.deliverNow(r)
 	for _, p := range chosen {
-		list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note})
+		list = append(list, store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn, ApprovedBy: s.Username, Note: note, DeliverSince: deliver})
 	}
 	created, err := a.store.ApprovePatches(r.Context(), list)
 	if err != nil {
 		a.internalError(w, r, "aprovar o lote", err)
 		return
 	}
+	a.delivery.Reset()
 	rid := RequestID(r.Context())
 	if len(created) <= batchShown { // acima disso, o resumo basta: cada aprovação está no banco, com quem aprovou
 		for _, ap := range created {
@@ -207,7 +209,7 @@ func (a *api) approveBatchAction(w http.ResponseWriter, r *http.Request, s panel
 	a.logger.Info("lote de aprovação", "aprovados", len(created), "ja_aprovados", already, "fora", skipped,
 		"username", s.Username, "request_id", rid)
 	a.audit(r, s, "patch.aprovar_lote", "", fmt.Sprintf("%d aprovado(s), %d já aprovado(s), %d fora", len(created), already, skipped))
-	redirectPatch(w, r, withParams(back, "lote", strconv.Itoa(len(created)), "ja", strconv.Itoa(already),
+	redirectPatch(w, r, withParams(delivering(back, deliver), "lote", strconv.Itoa(len(created)), "ja", strconv.Itoa(already),
 		"fora", strconv.Itoa(skipped)))
 }
 
@@ -220,7 +222,7 @@ func (a *api) batchConfirm(w http.ResponseWriter, r *http.Request, s panel.Sessi
 		return
 	}
 	v := batchView{pageBase: a.baseFor(r.Context(), s, "Aprovar em lote", "patch"), MaxNote: maxNoteLen,
-		Note: note, Status: pq.Status, Q: pq.Q, Back: pq.href(), Skipped: skipped, Total: len(chosen), Digest: digest, Hidden: hiddenQuery(pq)}
+		Note: note, Status: pq.Status, Q: pq.Q, Back: pq.href(), Skipped: skipped, Total: len(chosen), Digest: digest, Hidden: hiddenQuery(pq), Deliver: a.deliverChoice()}
 	v.Error = errMsg
 	for i, p := range chosen {
 		if p.Exploited {

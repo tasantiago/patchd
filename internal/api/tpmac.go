@@ -12,8 +12,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -258,7 +260,7 @@ func (a *api) macProgramsApprove(r *http.Request, s panel.Session) (url.Values, 
 			count["mudou"]++
 			continue
 		}
-		problem, err := a.approveMacProgram(r.Context(), app, ver, s.Username, note)
+		problem, err := a.approveMacProgram(r.Context(), app, ver, s.Username, note, a.deliverNow(r))
 		if err != nil {
 			return nil, err
 		}
@@ -275,7 +277,7 @@ func (a *api) macProgramsApprove(r *http.Request, s panel.Session) (url.Values, 
 
 // approveMacProgram aprova a versão do fabricante só para os Macs. problem: "mudou" (o fabricante já publicou outra, ou o programa não
 // tem mais regra) ou "ja-aprovado".
-func (a *api) approveMacProgram(ctx context.Context, app, ver, by, note string) (problem string, err error) {
+func (a *api) approveMacProgram(ctx context.Context, app, ver, by, note string, deliver *time.Time) (problem string, err error) {
 	_, refs, _, err := a.macVersions(ctx)
 	if err != nil {
 		return "", err
@@ -283,8 +285,9 @@ func (a *api) approveMacProgram(ctx context.Context, app, ver, by, note string) 
 	if _, ok := a.macRules()[app]; !ok || refs[app] == "" || refs[app] != ver {
 		return "mudou", nil
 	}
-	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: tpinstall.MacApproval(app), Version: ver, ApprovedBy: by, Note: note})
+	created, err := a.store.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: tpinstall.MacApproval(app), Version: ver, ApprovedBy: by, Note: note, DeliverSince: deliver})
 	if err != nil || created {
+		a.delivery.Reset()
 		return "", err
 	}
 	return "ja-aprovado", nil
@@ -302,6 +305,7 @@ func (a *api) macProgramRevoke(r *http.Request, s panel.Session) (url.Values, er
 	if removed {
 		a.logger.Info("aprovação para os Macs revogada", "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
 		a.audit(r, s, "terceiros.revogar", app, ver+" · nos Macs")
+		a.dropDeliveries(r.Context(), delivery.AppTypes, app)
 	}
 	return url.Values{"revogado": {"1"}}, nil
 }

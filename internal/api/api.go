@@ -24,6 +24,7 @@ import (
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/identity"
@@ -294,6 +295,12 @@ type Store interface {
 	ApprovePatch(ctx context.Context, a store.PatchApproval) (bool, error)
 	ApprovePatches(ctx context.Context, list []store.PatchApproval) ([]store.PatchApproval, error)
 	RevokePatch(ctx context.Context, item, fixedIn string) (bool, error)
+	// A entrega automática do que foi aprovado (delivery.go).
+	delivery.Store
+	FleetDeliveryJobs(ctx context.Context, types []string, since time.Time, limit int) ([]store.DeliveryJob, error)
+	SetPatchDelivery(ctx context.Context, list []store.PatchApproval, since *time.Time, again bool) (int, error)
+	SetThirdPartyDelivery(ctx context.Context, app, version string, since *time.Time, again bool) (bool, error)
+	CancelDeliveryJobs(ctx context.Context, types []string, app string, now time.Time) (int, error)
 	// Instaladores de terceiros guardados e a aprovação deles (Aulas 14.2 e 14.5).
 	ThirdPartyPackages(ctx context.Context) ([]store.ThirdPartyPackage, error)
 	ThirdPartyApprovals(ctx context.Context) ([]store.ThirdPartyApproval, error)
@@ -513,6 +520,7 @@ type api struct {
 	photoSeen   sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
 	helpNew     sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
 	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
+	delivery    *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
 	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
 	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
 	gate        *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
@@ -733,6 +741,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/patch/revogar", a.sameOrigin(a.adminAction(a.revokePatchAction)))
 	mux.Handle("POST /painel/patch/aprovar-lote", a.sameOrigin(a.adminAction(a.approveBatchAction)))
 	mux.Handle("POST /painel/patch/correcao", a.sameOrigin(a.adminAction(a.approveFixAction)))
+	mux.Handle("POST /painel/patch/entrega", a.sameOrigin(a.adminAction(a.patchDeliveryAction)))        // docs/entrega-automatica.md
+	mux.Handle("POST /painel/patch/terceiros/entrega", a.sameOrigin(a.adminAction(a.tpDeliveryAction))) // idem
 	mux.Handle("GET /painel/aposentadas", a.panelPage(a.retiredPage))
 	mux.Handle("GET /painel/parque.csv", a.panelPage(a.fleetCSV))
 	mux.Handle("GET /painel/maquinas/{id}/pendencias.csv", a.panelPage(a.itemsCSV))

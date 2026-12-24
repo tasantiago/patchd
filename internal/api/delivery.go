@@ -1,0 +1,489 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/alerts"
+	"github.com/tasantiago/patchd/internal/campaign"
+	"github.com/tasantiago/patchd/internal/delivery"
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/tpinstall"
+	"github.com/tasantiago/patchd/internal/window"
+)
+
+// A entrega automática do que foi aprovado (docs/entrega-automatica.md): aprovar já manda. No contato seguinte de cada computador que
+// precisa, o servidor cria o job e o entrega na mesma resposta (internal/delivery). Aqui ficam os parâmetros, a escolha na hora de aprovar e
+// o que as telas contam do andamento.
+
+// Os parâmetros: delivery.ModeContact, ModeWindow ou ModeManual.
+const (
+	DeliveryKey        = "PATCHD_ENTREGA"            // as estações
+	DeliveryServersKey = "PATCHD_ENTREGA_SERVIDORES" // os servidores
+)
+
+// WithDelivery liga a entrega automática, com o motor das campanhas.
+func WithDelivery(e *campaign.Engine) Option {
+	return func(a *api) {
+		a.delivery = &delivery.Service{Store: a.store, Engine: e, Mode: a.deliveryModes, Now: func() time.Time { return a.now() },
+			Detail: func(ctx context.Context, id string) (protocol.ComplianceDetail, bool, error) {
+				if a.compliance == nil {
+					return protocol.ComplianceDetail{}, false, nil
+				}
+				return a.compliance.Detail(ctx, id)
+			},
+			Window: func(ctx context.Context, id string) (window.Window, bool, error) {
+				_, w, ok, err := a.machineWindow(ctx, id)
+				return w, ok, err
+			}}
+	}
+}
+
+// deliveryModes: quando entregar às estações e aos servidores.
+func (a *api) deliveryModes() (desktops, servers string) {
+	if a.params == nil {
+		return delivery.ModeManual, delivery.ModeManual
+	}
+	return cmp.Or(a.params.Value(DeliveryKey), delivery.ModeManual), cmp.Or(a.params.Value(DeliveryServersKey), delivery.ModeManual)
+}
+
+// deliveryOn: há a quem entregar sozinho.
+func (a *api) deliveryOn() bool {
+	desktops, servers := a.deliveryModes()
+	return a.delivery != nil && (desktops != delivery.ModeManual || servers != delivery.ModeManual)
+}
+
+// deliverNow: a aprovação feita agora é entregue sozinha? Vale o parâmetro, a não ser que o formulário tenha perguntado.
+func (a *api) deliverNow(r *http.Request) *time.Time {
+	if !a.deliveryOn() || r != nil && r.PostFormValue("entrega") == "perguntou" && r.PostFormValue("entregar") != "1" {
+		return nil
+	}
+	now := a.now()
+	return &now
+}
+
+// deliverApproved cria, no contato do computador, o job do que foi aprovado: ele sai na mesma resposta. Uma falha não derruba o contato.
+func (a *api) deliverApproved(r *http.Request, id string, again bool) {
+	if a.delivery == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	if err := a.delivery.Contact(ctx, id, again, func(rec jobs.Record, what string) {
+		a.logger.Info("entrega automática: job criado", "machine_id", id, "job_id", rec.ID, "type", rec.Type, "leva", what, "request_id", RequestID(r.Context()))
+		a.auditAs(r, store.DeliveryAuthor, "agente", "entrega.automatica", id, fmt.Sprintf("job %d · %s · %s", rec.ID, typeLabel(rec.Type), clipList(what, 200)))
+	}); err != nil && !errors.Is(err, context.Canceled) {
+		a.logger.Error("entrega automática", "machine_id", id, "error", err, "request_id", RequestID(r.Context()))
+	}
+}
+
+func clipList(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "") + "…"
+}
+
+// --- As telas -----------------------------------------------------------------------
+
+var deliveryModeText = map[string]string{delivery.ModeContact: "no próximo contato de cada uma", delivery.ModeWindow: "na janela de manutenção do prédio", delivery.ModeManual: "só quando alguém pede"}
+
+// deliveryText diz para onde vai o que é entregue sozinho: "nas estações, no próximo contato de cada uma; nos servidores, na janela…".
+func (a *api) deliveryText() string {
+	desktops, servers := a.deliveryModes()
+	return "nas estações, " + deliveryModeText[desktops] + "; nos servidores, " + strings.Replace(deliveryModeText[servers], "uma", "um", 1)
+}
+
+// deliverChoice: a pergunta no formulário de aprovar. nil: a entrega está desligada, e nada é perguntado.
+type deliverChoice struct{ Text string }
+
+func (a *api) deliverChoice() *deliverChoice {
+	if !a.deliveryOn() {
+		return nil
+	}
+	return &deliverChoice{Text: a.deliveryText()}
+}
+
+type deliveryRow struct{ Text, Class, Href string }
+
+// deliveryView: a entrega de uma aprovação, na página dela.
+type deliveryView struct {
+	On, Off                        bool // Off: o parâmetro está em "só quando alguém pede"
+	Since, Text, Held              string
+	Waiting, Running, Done, Failed int
+	CanStart, CanStop, CanResume   bool
+	rows                           map[string]deliveryRow // por computador
+}
+
+// Row: a situação de um computador.
+func (v *deliveryView) Row(id string) *deliveryRow {
+	if v == nil {
+		return nil
+	}
+	if r, ok := v.rows[id]; ok {
+		return &r
+	}
+	return nil
+}
+
+const deliveryPageJobs = 5000 // os pedidos mais novos que a página da correção olha
+
+// deliveryOf monta o andamento da entrega de um item aprovado.
+func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliveryView, error) {
+	if a.delivery == nil || p.Approval == nil {
+		return nil, nil
+	}
+	v := &deliveryView{On: p.Approval.DeliverSince != nil, Off: !a.deliveryOn(), Text: a.deliveryText(), rows: map[string]deliveryRow{}}
+	v.CanStart, v.CanStop = admin && !v.On && !v.Off, admin && v.On
+	if !v.On {
+		return v, nil
+	}
+	since := *p.Approval.DeliverSince
+	v.Since = a.stamp(since)
+	list, err := a.store.FleetDeliveryJobs(ctx, []string{delivery.TypeOf(p.ID, p.FixedIn)}, since, deliveryPageJobs)
+	if err != nil {
+		return nil, err
+	}
+	latest, covers := map[string]*store.DeliveryJob{}, func(keys []string) bool { return delivery.Covers(p.ID, p.FixedIn, keys) }
+	results := delivery.Results(list)
+	for i := range results {
+		if j := &results[i]; latest[j.MachineID] == nil && covers(j.Keys) {
+			latest[j.MachineID] = &j.DeliveryJob
+		}
+	}
+	pending := map[string]bool{}
+	for _, m := range p.Machines {
+		pending[m.ID] = true
+		r := a.deliveryRow(m.ID, delivery.SystemScope, latest[m.ID])
+		v.rows[m.ID] = r
+		switch r.Class {
+		case "entregue":
+			v.Running++
+		case "falhou":
+			v.Failed++
+		default:
+			v.Waiting++
+		}
+	}
+	for id, j := range latest {
+		if !pending[id] && j.State == jobs.StateDone {
+			v.Done++
+		}
+	}
+	if b := delivery.Check(results, covers, since); b.Held {
+		v.Held, v.CanResume = b.Text(), admin
+	}
+	return v, nil
+}
+
+// deliveryRow: a situação de um computador que ainda precisa: o job, ou por que nada saiu. O CSS é o dos estados dos jobs.
+func (a *api) deliveryRow(id, scope string, j *store.DeliveryJob) deliveryRow {
+	n, noted := a.delivery.Status(id, scope)
+	next := ""
+	if noted && n.Next.After(a.now()) {
+		next = "; tenta de novo a partir de " + a.stamp(n.Next)
+	}
+	if j == nil {
+		if noted && n.Why != "" {
+			return deliveryRow{Text: n.Why + next, Class: "adiado"}
+		}
+		return deliveryRow{Text: "espera o próximo contato", Class: "pendente"}
+	}
+	r := deliveryRow{Href: machinePath(id) + "?aba=tarefas"}
+	switch j.State {
+	case jobs.StatePending:
+		r.Class, r.Text = "pendente", "pronto para o próximo contato"
+		if j.NotBefore != nil {
+			r.Text = "na janela, a partir de " + a.stamp(*j.NotBefore)
+		}
+	case jobs.StateDelivered:
+		r.Class, r.Text = "entregue", "enviado "+a.stamp(*cmp.Or(j.DeliveredAt, &j.CreatedAt))
+	case jobs.StateDone:
+		r.Class, r.Text = "concluido", "instalado; falta a avaliação confirmar"+next
+	case jobs.StatePostponed:
+		r.Class, r.Text = "adiado", j.Detail+next
+	case jobs.StateFailed, jobs.StateRejected:
+		r.Class, r.Text = "falhou", j.Detail+next
+	default:
+		r.Class, r.Text = "cancelado", j.Detail+next
+	}
+	r.Text = clipList(r.Text, 300)
+	return r
+}
+
+// machineDelivery: o que a entrega diz deste computador, na aba Pendências. "": nada a dizer.
+func (a *api) machineDelivery(ctx context.Context, d protocol.ComplianceDetail, approvals []store.PatchApproval) (text string, attention bool, err error) {
+	if !a.deliveryOn() {
+		return "", false, nil
+	}
+	var on []store.PatchApproval
+	for _, ap := range approvals {
+		if ap.DeliverSince != nil {
+			on = append(on, ap)
+		}
+	}
+	n := len(store.ApprovedOnly(d.Items, on))
+	if n == 0 {
+		return "", false, nil
+	}
+	what := fmt.Sprintf("%d %s sozinha%s", n, plural(n, "correção aprovada vai", "correções aprovadas vão"), plural(n, "", "s"))
+	l, err := a.store.DeliveryJobs(ctx, d.MachineID, delivery.SystemTypes, a.now().Add(-14*24*time.Hour), a.now())
+	if err != nil {
+		return "", false, err
+	}
+	if len(l) > 0 && !jobs.Final(l[0].State) {
+		return fmt.Sprintf("%s: o job %d já está com o computador, ou esperando a hora dele.", what, l[0].ID), false, nil
+	}
+	note, ok := a.delivery.Status(d.MachineID, delivery.SystemScope)
+	if ok && note.Why != "" {
+		text = what + ", mas por enquanto não: " + strings.TrimSuffix(note.Why, ".") + "."
+		if note.Next.After(a.now()) {
+			text += " Tenta de novo a partir de " + a.stamp(note.Next) + "."
+		} else if note.Stop {
+			text += " Não tenta mais sozinha: olhe o motivo e peça por aqui."
+		}
+		return text, true, nil
+	}
+	return what + ", " + a.deliveryText() + ".", false, nil
+}
+
+// --- Ligar, parar e retomar ---------------------------------------------------------
+
+// patchDeliveryAction: POST /painel/patch/entrega. Liga, para ou retoma a entrega de uma aprovação; com todas=1, liga a de todas as aprovadas
+// que ainda estão pendentes no parque, depois de conferir.
+func (a *api) patchDeliveryAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if r.PostFormValue("todas") == "1" {
+		a.deliverAllAction(w, r, s)
+		return
+	}
+	id, fixed, ok := patchForm(r)
+	if !ok || a.delivery == nil {
+		http.Redirect(w, r, "/painel/patch", http.StatusSeeOther)
+		return
+	}
+	back := patchItemPath(id, fixed)
+	since, again, what := a.deliveryChange(r.PostFormValue("acao"))
+	if what == "" {
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
+	n, err := a.store.SetPatchDelivery(r.Context(), []store.PatchApproval{{Item: id, FixedIn: fixed}}, since, again)
+	if err != nil {
+		a.internalError(w, r, "mudar a entrega", err)
+		return
+	}
+	if n > 0 {
+		if since == nil {
+			a.dropDeliveries(r.Context(), delivery.SystemTypes, "")
+		}
+		a.delivery.Reset()
+		a.logger.Info("entrega automática "+what, "item", id, "fixed_in", fixed, "username", s.Username, "request_id", RequestID(r.Context()))
+		a.audit(r, s, "patch.entrega", id, "correção "+fixed+" · "+what)
+	}
+	http.Redirect(w, r, back+"&entrega="+what, http.StatusSeeOther)
+}
+
+// deliveryChange: o que o botão pede. what vazio: nada.
+func (a *api) deliveryChange(action string) (since *time.Time, again bool, what string) {
+	now := a.now()
+	switch action {
+	case "ligar":
+		return &now, false, "ligada"
+	case "retomar":
+		return &now, true, "retomada"
+	case "parar":
+		return nil, false, "parada"
+	}
+	return nil, false, ""
+}
+
+// deliveryFlash: a mensagem depois de ligar, parar ou retomar.
+func deliveryFlash(what, where string) string {
+	switch what {
+	case "ligada":
+		return "Entrega ligada: " + where + "."
+	case "retomada":
+		return "Entrega retomada: os computadores em que não deu certo tentam de novo, " + where + "."
+	case "parada":
+		return "Entrega parada: a correção continua aprovada, e vai quando alguém pedir. O que já está com os computadores segue até o fim."
+	}
+	return ""
+}
+
+// dropDeliveries cancela os jobs da entrega que esperam a janela: a aprovação mudou, e o próximo contato refaz com o que continua valendo.
+func (a *api) dropDeliveries(ctx context.Context, types []string, app string) {
+	if a.delivery == nil {
+		return
+	}
+	if n, err := a.store.CancelDeliveryJobs(ctx, types, app, a.now()); err != nil {
+		a.logger.Error("entrega automática: cancelar o que esperava a janela", "error", err)
+	} else if n > 0 {
+		a.logger.Info("entrega automática: jobs à espera da janela cancelados, a aprovação mudou", "jobs", n)
+	}
+	a.delivery.Reset()
+}
+
+// tpDeliveryAction: o mesmo, de um programa de terceiros numa versão.
+func (a *api) tpDeliveryAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	app, ver := strings.TrimSpace(r.PostFormValue("app")), strings.TrimSpace(r.PostFormValue("version"))
+	base, mac := tpinstall.MacOnly(app)
+	back := tpProgramPath(app)
+	if mac {
+		back = "/painel/macs/programas?" + url.Values{"q": {base}}.Encode()
+	}
+	since, again, what := a.deliveryChange(r.PostFormValue("acao"))
+	if app == "" || ver == "" || len(app) > 64 || len(ver) > 64 || a.delivery == nil || what == "" {
+		http.Redirect(w, r, "/painel/patch?aba=terceiros", http.StatusSeeOther)
+		return
+	}
+	ok, err := a.store.SetThirdPartyDelivery(r.Context(), app, ver, since, again)
+	if err != nil {
+		a.internalError(w, r, "mudar a entrega", err)
+		return
+	}
+	if ok {
+		if since == nil {
+			a.dropDeliveries(r.Context(), delivery.AppTypes, base)
+		}
+		a.delivery.Reset()
+		a.logger.Info("entrega automática "+what, "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
+		a.audit(r, s, "terceiros.entrega", app, ver+" · "+what)
+	}
+	http.Redirect(w, r, withParams(back, "entrega", what), http.StatusSeeOther)
+}
+
+// announce: o que acontece depois de aprovar.
+func (v *deliveryView) announce(machines int) string {
+	if v.Off {
+		return "A entrega automática está desligada: a correção vai quando alguém pedir."
+	}
+	return fmt.Sprintf("Vai sozinha %s: %s.", plural(machines, "ao computador que precisa", fmt.Sprintf("aos %d computadores que precisam", machines)), v.Text)
+}
+
+// deliveryStrip: a faixa da lista de Patch.
+type deliveryStrip struct {
+	Text   string
+	Old    int // aprovados que não vão sozinhos
+	CanAll bool
+	Held   []heldRow
+}
+
+type heldRow struct{ Label, Text, Href string }
+
+func (a *api) deliveryStrip(ctx context.Context, items []patchItem, admin bool) (*deliveryStrip, error) {
+	if !a.deliveryOn() {
+		return nil, nil
+	}
+	v := &deliveryStrip{Text: a.deliveryText(), Old: len(notDelivered(items)), CanAll: admin}
+	held, err := delivery.Held(ctx, a.store, a.now())
+	for _, h := range held {
+		v.Held = append(v.Held, heldRow{h.Label, clipList(h.Text(), 300), alerts.DeliveryPath(h)})
+	}
+	return v, err
+}
+
+type deliverAllView struct {
+	pageBase
+	Items, Machines int
+	Text, Digest    string
+	Rows            []batchRow
+	More            int
+}
+
+// delivering marca o endereço de volta: o que acabou de ser aprovado vai sozinho, e a mensagem diz (andGoes).
+func delivering(path string, deliver *time.Time) string {
+	if deliver == nil {
+		return path
+	}
+	return withParams(path, "vai", "1")
+}
+
+// andGoes completa a mensagem de quem acabou de aprovar.
+func (a *api) andGoes(flash string, q url.Values) string {
+	if flash == "" || !q.Has("vai") || !a.deliveryOn() {
+		return flash
+	}
+	return flash + a.tgGoes()
+}
+
+// tgGoes: o mesmo, na resposta do robô.
+func (a *api) tgGoes() string {
+	if !a.deliveryOn() {
+		return ""
+	}
+	return " Vai sozinho a cada computador que precisa: " + a.deliveryText() + "."
+}
+
+// notDelivered: os aprovados, ainda pendentes no parque, cuja entrega está desligada (os de antes desta versão, ou os "só aprovar").
+func notDelivered(items []patchItem) (out []patchItem) {
+	for _, p := range items {
+		if p.Approval != nil && p.Approval.DeliverSince == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// deliverAllAction: as duas etapas do que mexe em muitos itens: conferir, e ligar só se a lista for a mesma que se conferiu.
+func (a *api) deliverAllAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	if !a.deliveryOn() || a.compliance == nil {
+		http.Redirect(w, r, "/painel/patch", http.StatusSeeOther)
+		return
+	}
+	items, err := a.fleetItems(r.Context())
+	if a.canceled(r, err) {
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "listar os itens pendentes", err)
+		return
+	}
+	list := notDelivered(items)
+	if len(list) == 0 {
+		http.Redirect(w, r, "/painel/patch?status=aprovados", http.StatusSeeOther)
+		return
+	}
+	digest := batchDigest(itemKeys(list))
+	if r.PostFormValue("confirmar") == "1" && r.PostFormValue("resumo") == digest {
+		keys := make([]store.PatchApproval, len(list))
+		for i, p := range list {
+			keys[i] = store.PatchApproval{Item: p.ID, FixedIn: p.FixedIn}
+		}
+		now := a.now()
+		n, err := a.store.SetPatchDelivery(r.Context(), keys, &now, false)
+		if err != nil {
+			a.internalError(w, r, "ligar a entrega", err)
+			return
+		}
+		a.delivery.Reset()
+		a.logger.Info("entrega automática ligada para o que já estava aprovado", "itens", n, "username", s.Username, "request_id", RequestID(r.Context()))
+		a.audit(r, s, "patch.entrega", "", fmt.Sprintf("%d item(ns) que já estavam aprovados · ligada", n))
+		http.Redirect(w, r, "/painel/patch?status=aprovados&entregues="+strconv.Itoa(n), http.StatusSeeOther)
+		return
+	}
+	v := deliverAllView{pageBase: a.baseFor(r.Context(), s, "Entregar o que já está aprovado", "patch"), Items: len(list), Digest: digest, Text: a.deliveryText()}
+	if r.PostFormValue("confirmar") == "1" {
+		v.Error = "A lista mudou desde a conferência. Confira de novo."
+	}
+	machines := map[string]bool{}
+	for i, p := range list {
+		for _, m := range p.Machines {
+			machines[m.ID] = true
+		}
+		if i < fixSampleRows {
+			v.Rows = append(v.Rows, batchRow{ID: p.ID, FixedIn: dash(p.FixedIn), Kind: dash(p.Kind), Severity: dash(p.Severity), Exploited: p.Exploited, Machines: len(p.Machines)})
+		}
+	}
+	v.Machines, v.More = len(machines), len(list)-len(v.Rows)
+	a.render(w, r, http.StatusOK, "patch-entrega", v)
+}

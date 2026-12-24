@@ -920,7 +920,7 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		if a.compliance == nil {
 			return "Sem a avaliação do parque neste servidor: nada foi aprovado."
 		}
-		problem, err := a.approvePatchItem(ctx, act.A, act.B, l.Username, tgViaTelegram)
+		problem, err := a.approvePatchItem(ctx, act.A, act.B, l.Username, tgViaTelegram, a.deliverNow(nil))
 		switch {
 		case err != nil:
 			a.logger.Error("Telegram: aprovar o item", "error", err, "item", act.A)
@@ -932,12 +932,12 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		}
 		a.logger.Info("patch aprovado", "item", act.A, "fixed_in", act.B, "username", l.Username, "via", "telegram")
 		a.auditTelegram(ctx, l.Username, l.Source, "patch.aprovar", act.A, "correção "+act.B+" · "+tgViaTelegram)
-		return "Aprovado por " + l.Username + "."
+		return "Aprovado por " + l.Username + "." + a.tgGoes()
 	case tgThirdParty:
 		if !a.canApproveTP(act.A) {
 			return "Não aprovado: o programa não tem mais regra de instalação."
 		}
-		problem, err := a.approveTPVersion(ctx, act.A, act.B, l.Username, tgViaTelegram)
+		problem, err := a.approveTPVersion(ctx, act.A, act.B, l.Username, tgViaTelegram, a.deliverNow(nil))
 		switch {
 		case err != nil:
 			a.logger.Error("Telegram: aprovar o instalador", "error", err, "app", act.A)
@@ -951,7 +951,7 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 		}
 		a.logger.Info("instalador de terceiros aprovado", "app", act.A, "version", act.B, "username", l.Username, "via", "telegram")
 		a.auditTelegram(ctx, l.Username, l.Source, "terceiros.aprovar", act.A, act.B+" · "+tgViaTelegram)
-		return "Aprovada por " + l.Username + "."
+		return "Aprovada por " + l.Username + "." + a.tgGoes()
 	case tgRequest:
 		res, why, err := a.selfService().Approve(ctx, act.ID, l.Username)
 		switch {
