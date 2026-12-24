@@ -105,7 +105,7 @@ func (l linuxSupport) set(ctx context.Context, account, pw string, _ []string) (
 	if err == nil && len(after) > 1 && slices.Equal(before, after) {
 		return "", fmt.Errorf("a senha da conta %s não mudou, embora o sistema não tenha dado erro", account)
 	}
-	return done + l.note(ctx, account, pw, after), nil
+	return done + l.note(ctx, account, pw, after) + l.askFirst(ctx, account), nil
 }
 
 // note: o que a TI precisa saber da conta com a senha nova. Aqui ela já foi trocada: nada disto pode virar falha, ou a guarda diria que a

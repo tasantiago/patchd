@@ -30,10 +30,12 @@ const (
 	polkitDir  = "etc/polkit-1/rules.d"
 	polkitList = "etc/polkit-1/localauthority.conf.d"
 	sudoPrefix = "patchd-tempo-" // sem ponto: o sudo pula os nomes com ponto
-	listFile   = "99-patchd-tempo.conf"
 	// As contas das pessoas começam aqui; as do domínio têm números muito maiores.
 	linuxFirstUID, linuxNobody, linuxNobody16 = 1000, 65534, 65535
 )
+
+// TimedList: a lista do polkit 0.105 enquanto alguém é administrador por tempo limitado.
+const TimedList = "99-patchd-tempo.conf"
 
 // SystemArg é o subcomando do agente que escreve as regras no /etc.
 const SystemArg = "admin-tempo-sistema"
@@ -266,7 +268,7 @@ func (s Sudo) oldPolkit() error {
 	if !s.has(polkitList) || s.has(polkitDir) {
 		return nil
 	}
-	mine := s.path(polkitList, listFile)
+	mine := s.path(polkitList, TimedList)
 	granted, _ := filepath.Glob(s.path(sudoersDir, sudoPrefix+"*"))
 	if len(granted) == 0 {
 		if err := os.Remove(mine); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -274,12 +276,21 @@ func (s Sudo) oldPolkit() error {
 		}
 		return nil
 	}
+	list := []string{ListedAdmins(s.Root, TimedList)}
+	for _, g := range granted {
+		list = append(list, "unix-user:"+strings.TrimPrefix(filepath.Base(g), sudoPrefix))
+	}
+	return writeMode(mine, "# patchd: administrador por tempo limitado. O agente apaga este arquivo no fim do prazo.\n[Configuration]\nAdminIdentities="+strings.Join(list, ";")+"\n", 0o644)
+}
+
+// ListedAdmins: quem o polkit 0.105 tem por administrador, sem contar os arquivos dados.
+func ListedAdmins(root string, except ...string) string {
 	ids := ""
-	files, _ := filepath.Glob(s.path(polkitList, "*.conf"))
+	files, _ := filepath.Glob(filepath.Join(root, polkitList, "*.conf"))
 	slices.Sort(files)
 	for _, f := range files {
 		b, err := os.ReadFile(f) // #nosec G304 -- os arquivos da pasta do polkit
-		if err != nil || f == mine {
+		if err != nil || slices.Contains(except, filepath.Base(f)) {
 			continue
 		}
 		for line := range strings.Lines(string(b)) {
@@ -288,11 +299,7 @@ func (s Sudo) oldPolkit() error {
 			}
 		}
 	}
-	list := []string{cmp.Or(strings.Trim(ids, "; "), "unix-user:0")}
-	for _, g := range granted {
-		list = append(list, "unix-user:"+strings.TrimPrefix(filepath.Base(g), sudoPrefix))
-	}
-	return writeMode(mine, "# patchd: administrador por tempo limitado. O agente apaga este arquivo no fim do prazo.\n[Configuration]\nAdminIdentities="+strings.Join(list, ";")+"\n", 0o644)
+	return cmp.Or(strings.Trim(ids, "; "), "unix-user:0")
 }
 
 // writeMode grava com a permissão certa desde o começo, por um arquivo com ponto no nome.

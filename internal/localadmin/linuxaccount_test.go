@@ -168,10 +168,12 @@ func (l *linuxDeMentira) entrada(_ context.Context, stdin, nome string, args ...
 			return "", saida(7)
 		}
 	case "install":
-		if !slices.Equal(args, []string{"-m", "0440", "/dev/stdin", supportRule}) {
+		destino := args[len(args)-1]
+		modo := map[bool]string{true: "0440", false: "0644"}[destino == supportRule] // o sudo exige; o polkit não é o root, e precisa ler
+		if !slices.Equal(args, []string{"-m", modo, "/dev/stdin", destino}) {
 			l.t.Errorf("install: %q", args)
 		}
-		l.grava("sudoers.d/patchd-suporte", stdin)
+		l.grava(strings.TrimPrefix(destino, "/etc/"), stdin)
 	default:
 		l.t.Fatalf("comando inesperado: %s %q", nome, args)
 	}
