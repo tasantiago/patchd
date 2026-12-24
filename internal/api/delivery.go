@@ -213,9 +213,15 @@ func (a *api) deliveryRow(id, scope string, j *store.DeliveryJob) deliveryRow {
 		next = "; tenta de novo a partir de " + a.stamp(n.Next)
 	}
 	r := deliveryRow{Href: machinePath(id) + "?aba=tarefas"}
-	if n.Restart && (j == nil || jobs.Final(j.State)) {
-		r.Label, r.Class, r.Text = "instalada", "concluido", "falta o computador reiniciar"
-		return r
+	if j == nil || jobs.Final(j.State) { // o que o computador diz vale mais do que o último pedido
+		switch {
+		case n.Restart:
+			r.Label, r.Class, r.Text = "instalada", "concluido", "falta o computador reiniciar"
+			return r
+		case n.WithMac:
+			r.Label, r.Class, r.Text = "com o Mac", "entregue", n.Why
+			return r
+		}
 	}
 	if j == nil {
 		if noted && n.Why != "" {
@@ -234,6 +240,9 @@ func (a *api) deliveryRow(id, scope string, j *store.DeliveryJob) deliveryRow {
 		r.Label, r.Class, r.Text = "enviada", "entregue", a.stamp(*cmp.Or(j.DeliveredAt, &j.CreatedAt))
 	case jobs.StateDone:
 		r.Label, r.Class, r.Text = "instalada", "concluido", "falta a avaliação confirmar"+next
+		if j.Type == jobs.TypeMacUpdate { // deu certo é o Mac ter aceitado a encomenda
+			r.Label, r.Class, r.Text = "com o Mac", "entregue", "o andamento está na página dele"
+		}
 	case jobs.StatePostponed:
 		detail("adiada", "adiado")
 	case jobs.StateFailed, jobs.StateRejected:
@@ -268,7 +277,10 @@ func (a *api) machineDelivery(ctx context.Context, d protocol.ComplianceDetail, 
 		return fmt.Sprintf("%s: o job %d já está com o computador, ou esperando a hora dele.", what, l[0].ID), false, nil
 	}
 	note, ok := a.delivery.Status(d.MachineID, delivery.SystemScope)
-	if note.Restart {
+	switch {
+	case note.WithMac:
+		return fmt.Sprintf("%d %s: %s.", n, plural(n, "correção aprovada", "correções aprovadas"), note.Why), false, nil
+	case note.Restart:
 		return fmt.Sprintf("%d %s, e falta o computador reiniciar.", n, plural(n, "correção aprovada já está instalada", "correções aprovadas já estão instaladas")), true, nil
 	}
 	if ok && note.Why != "" {

@@ -363,7 +363,8 @@ com o reinício escolhido.
   reinicia sozinho, só sem ninguém com a sessão aberta; nos outros casos, a pessoa autoriza na
   hora que escolher ([macos.md](macos.md)). O job conclui
   quando o Mac aceita a encomenda, e não quando ele atualiza: quem ainda falta aparece na
-  situação do parque. Para liberar tudo de uma vez, aprove em lote em Patch antes.
+  situação do parque. Para liberar tudo de uma vez, aprove em lote em Patch antes, sem **Entregar já**: com
+  ele, os computadores recebem sozinhos ([entrega-automatica.md](entrega-automatica.md)), sem passar pelas etapas.
 - **Todos os programas de terceiros aprovados** (`terceiros_todos`, com as regras de
   terceiros): cada programa vai para a versão aprovada mais nova, **só onde já está
   instalado** em versão antiga; um job por programa. Programa aprovado sem instalador pronto
@@ -2345,6 +2346,10 @@ da assinatura da Apple e instala.
 
 ## Aprovação em lote e filtros em Patch
 
+**Aprovar já manda instalar.** Cada computador que precisa recebe no contato seguinte, ou na janela do prédio; a conferência
+pergunta, e desmarcar **Entregar já** só aprova. O que vai, quando e a quem não vai está em
+[entrega-automatica.md](entrega-automatica.md).
+
 **Sistema operacional.** A lista tem duas visões: **por item** (cada pacote ou CVE) e **por
 correção** (`?ver=correcao`): no Windows, as CVEs de um mesmo KB viram uma linha; no macOS, a
 versão do sistema; no Linux, o pacote fonte na versão que corrige. A linha diz quantos itens
@@ -2370,7 +2375,8 @@ depois da conferência, aprova **a versão guardada mais nova** de cada um, com 
 para todas. O servidor confere de novo no clique: versão já aprovada por outra pessoa,
 excluída ou de programa que saiu do parque fica de fora, com a contagem na mensagem. Cada
 versão aprovada vai para a auditoria como `terceiros.aprovar`, como a aprovação na página do
-programa. Depois, a campanha "Todos os programas de terceiros aprovados" leva tudo de uma vez.
+programa. Quem tem uma versão mais antiga recebe sozinho; para ir aos poucos, desmarque **Entregar já** e use a
+campanha "Todos os programas de terceiros aprovados".
 
 **O aviso de versão nova.** Um programa com instalador guardado ganha o aviso quando há o que
 fazer: **para baixar** (a versão de referência, a que o catálogo de terceiros acompanha, é mais

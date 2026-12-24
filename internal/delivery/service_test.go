@@ -289,6 +289,56 @@ func TestWindowsInstaladoSoFaltaReiniciar(t *testing.T) {
 	}
 }
 
+// No Mac, o pedido termina quando ele aceita a encomenda, e daí em diante o Mac cuida dela. Enquanto cuida, outra encomenda recomeçaria o
+// prazo e os lembretes da pessoa: a entrega só manda de novo se a de lá falhou, ou se saiu uma versão mais nova.
+func TestMacComEncomendaNaoRecebeOutra(t *testing.T) {
+	const versao, maisNova = "26.7.5", "26.7.6"
+	p := novoParque(t)
+	oferta := versao
+	p.s.Engine.MacUpdates = func(context.Context, string) ([]jobs.MacUpdate, string, error) {
+		return []jobs.MacUpdate{{Label: "macOS Tahoe " + oferta + "-25H100", Version: oferta}}, "", nil
+	}
+	mac := func(fase string, itens ...protocol.PendingItem) {
+		p.maquina("mac-1", "macOS 26.7.3", nil, itens...)
+		st := &protocol.MachineState{Mac: &protocol.MacState{}}
+		if fase != "" {
+			st.Mac.Update = &protocol.MacUpdate{JobID: 1, Title: "macOS Tahoe " + versao, Version: versao, Restart: true, Phase: fase}
+		}
+		_ = p.st.SaveHostState(t.Context(), "mac-1", st, "192.0.2.10")
+	}
+	velha, nova := protocol.PendingItem{ID: "CVE-2026-3", FixedIn: versao}, protocol.PendingItem{ID: "CVE-2026-4", FixedIn: maisNova}
+	mac("", velha)
+	p.aprova("CVE-2026-3", versao, true)
+	if l, diz := p.contato("mac-1"); l != "macOS Tahoe 26.7.5-25H100" {
+		t.Fatalf("a primeira: %q %q", l, diz)
+	}
+	p.termina("mac-1", jobs.StateDone, "encomenda aceita: cuida de macOS Tahoe 26.7.5; o andamento aparece na página do Mac")
+	for _, c := range []struct{ fase, diz string }{
+		{protocol.MacWaiting, "já está cuidando"}, {protocol.MacDownloading, "já está cuidando"}, {protocol.MacPerson, "é a vez de quem o usa escolher a hora"}, {protocol.MacInstalling, "já está cuidando"},
+	} {
+		mac(c.fase, velha)
+		p.passa(RetryAfter + time.Hour)
+		l, diz := p.contato("mac-1")
+		if n, _ := p.s.Status("mac-1", SystemScope); l != "" || !strings.Contains(diz, c.diz) || !n.WithMac {
+			t.Errorf("%s: %q %q", c.fase, l, diz)
+		}
+	}
+	// A de lá falhou: a entrega tenta de novo.
+	mac(protocol.MacFailed, velha)
+	p.passa(contactGap)
+	if l, diz := p.contato("mac-1"); l == "" {
+		t.Errorf("depois de falhar no Mac: %q", diz)
+	}
+	p.termina("mac-1", jobs.StateDone, "encomenda aceita")
+	// Saiu uma versão mais nova, e foi aprovada: troca a encomenda.
+	oferta = maisNova
+	mac(protocol.MacPerson, velha, nova)
+	p.aprova("CVE-2026-4", maisNova, true)
+	if l, diz := p.contato("mac-1"); l != "macOS Tahoe 26.7.6-25H100" {
+		t.Errorf("a mais nova: %q %q", l, diz)
+	}
+}
+
 // Aprovaram enquanto outro contato lia as aprovações do banco: a leitura velha não segura a entrega.
 func TestAprovarNoMeioDaLeitura(t *testing.T) {
 	p := novoParque(t)

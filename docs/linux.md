@@ -85,7 +85,7 @@ quando há algum Linux no parque.
 | Precisa da TI | o gerenciador de pacotes está quebrado, ou a busca falhou: nada instala nem atualiza | o nome abre a página certa: a correção rápida, ou o motivo da busca |
 | Fim do suporte | a distribuição não manda mais correções para aquela versão | planejar a troca de versão |
 | Falta reiniciar | a correção já está instalada e só vale depois | reiniciar com aviso, ou por campanha |
-| Falta atualizar | correção já aprovada em Patch | campanha |
+| Falta atualizar | correção já aprovada em Patch | vai sozinha ([entrega automática](entrega-automatica.md)); a aba Pendências diz quando, ou por que ainda não |
 | Espera aprovação | correção nova, não aprovada | aprovar em Patch |
 | Sem informação | sem contato há mais de 14 dias, ou ainda sem a busca | ver se o computador está em uso |
 | Em dia | nada a instalar | |
