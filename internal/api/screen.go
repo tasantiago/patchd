@@ -83,9 +83,10 @@ var linuxScreenKeys = func() (out []struct{ Value, Label string }) {
 // screenCard: o cartão da Tela remota na página da máquina (nil: não aparece).
 type screenCard struct {
 	MachineID string
-	Why       string // por que não dá para abrir ("" = dá)
-	Own       string // a sessão aberta deste admin nesta máquina (o identificador)
-	Other     string // a sessão aberta é de outro admin (o nome)
+	Why       string      // por que não dá para abrir ("" = dá)
+	Piece     *linuxPiece // o programa que falta, no Linux
+	Own       string      // a sessão aberta deste admin nesta máquina (o identificador)
+	Other     string      // a sessão aberta é de outro admin (o nome)
 	Error     string
 	Durations []int
 	Widths    []int
@@ -117,34 +118,40 @@ func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*scree
 	switch {
 	case a.jobKey == nil:
 		v.Why = "o servidor está sem a chave de jobs"
-	case !slices.Contains(caps, protocol.CapabilityScreen) && linux:
-		v.Why = "ela precisa do agente atual e do zenity, o programa que mostra a pergunta na tela (instale pela aba Software; o agente instalado com -no-tela recusa)"
-	case !slices.Contains(caps, protocol.CapabilityScreen):
-		v.Why = "o agente desta máquina ainda não tem a Tela remota (atualize o agente; o instalado com -no-tela recusa)"
 	case linux:
 		h, _, err := a.store.HostState(r.Context(), id)
 		if err != nil {
 			return nil, err
 		}
-		if h.State != nil {
-			v.Why = linuxScreenProblem(h.State.Linux)
+		s := &protocol.LinuxState{}
+		if h.State != nil && h.State.Linux != nil {
+			s = h.State.Linux
 		}
+		v.Why, v.Piece, err = a.linuxScreenProblem(r.Context(), id, caps, s)
+		return v, err
+	case !slices.Contains(caps, protocol.CapabilityScreen):
+		v.Why = "o agente desta máquina ainda não tem a Tela remota (atualize o agente; o instalado com -no-tela recusa)"
 	}
 	return v, nil
 }
 
-// linuxScreenProblem: por que a sessão de agora não deixa ver a tela; "" se deixa, ou se não se sabe.
-func linuxScreenProblem(s *protocol.LinuxState) string {
-	if s == nil {
-		return ""
+// linuxScreenProblem: por que não dá para ver a tela deste Linux agora; vazio se dá, ou se não se sabe.
+func (a *api) linuxScreenProblem(ctx context.Context, id string, caps []string, s *protocol.LinuxState) (why string, piece *linuxPiece, err error) {
+	switch able := slices.Contains(caps, protocol.CapabilityScreen); {
+	case !able && !slices.Contains(caps, protocol.CapabilityLinuxInstall):
+		return "o agente deste computador é anterior à Tela remota no Linux (ele se atualiza sozinho quando há versão nova publicada)", nil, nil
+	case !able && s.CanTell == nil:
+		return "este computador não tem área de trabalho", nil, nil
+	case !able && !*s.CanTell:
+		piece, err = a.linuxLack(ctx, id, caps, protocol.CapabilityScreen)
+	case !able:
+		return "o agente deste computador foi instalado com -no-tela, que a desliga", nil, nil
+	case s.ScreenBlock == protocol.ScreenBlockReader:
+		piece, err = a.linuxPiece(ctx, id, linuxReader)
+	case s.ScreenBlock == protocol.ScreenBlockWayland:
+		why = "a sessão de agora usa o Wayland, em que nenhum programa vê a tela dos outros, e só o GNOME a oferece. A pessoa sai da conta e, na tela de entrada, escolhe a opção com Xorg ou X11"
 	}
-	switch s.ScreenBlock {
-	case protocol.ScreenBlockReader:
-		return "a sessão de agora usa o Wayland, e falta o programa que lê a imagem que o GNOME oferece (instale “Leitor da tela do GNOME” pela aba Software)"
-	case protocol.ScreenBlockWayland:
-		return "a sessão de agora usa o Wayland, em que nenhum programa vê a tela dos outros, e só o GNOME a oferece. A pessoa sai da conta e, na tela de entrada, escolhe a opção com Xorg ou X11"
-	}
-	return ""
+	return why, piece, err
 }
 
 // screenProblem: a mensagem de um código de erro da URL (lista fixa).
@@ -693,6 +700,7 @@ var _ = template.Must(pages.New("tela-remota").Parse(`{{with .}}<div class="card
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
 {{if .Own}}<p class="aviso ok" role="status">Você tem uma sessão aberta nesta máquina. <a class="btn primario" href="/painel/tela/{{.Own}}">Ir para a sessão</a></p>
 {{else if .Other}}<p class="muted">Em uso agora por {{.Other}}: uma sessão por máquina. <a href="/painel/inventario/acesso-remoto#tela-sessoes">Supervisão</a></p>
+{{else if .Piece}}{{template "peca-linux" .Piece}}
 {{else if .Why}}<p class="muted">Indisponível: {{.Why}}.</p>
 {{else}}<details><summary>Ver a tela desta máquina</summary>
 <form class="formulario" method="post" action="/painel/maquinas/{{.MachineID}}/tela">

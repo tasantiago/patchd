@@ -51,7 +51,7 @@ O agente recusa, e o painel mostra o motivo:
   não valeriam;
 - o Mac em que as regras principais do `pf` foram trocadas (outro firewall, ou o `/etc/pf.conf` mudado): o
   isolamento não valeria;
-- o Linux sem o `nftables`.
+- o Linux sem o `nftables`: o cartão diz que falta e traz o botão que o instala.
 
 Outros servidores **podem** ser isolados. Confira o que depende dele antes.
 

@@ -130,7 +130,7 @@ func (i *Isolator) save(s state) error {
 // (uma política de grupo, as regras do pf trocadas) aparece no resultado do job.
 func (i *Isolator) Able() bool {
 	n, ok := i.fw.(nftFirewall)
-	return !ok || n.exists
+	return !ok || n.exists()
 }
 
 // Report: a situação, para o estado do check-in. nil: não está isolada.

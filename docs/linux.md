@@ -103,7 +103,9 @@ anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com
 
 **Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
 pergunta do terminal e o aviso de reinício. Sem ele, o recado e o aviso ainda saem pelo KDE ou como notificação; a pergunta, não. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
-todos, por campanha.
+todos, por campanha. Num computador só, o próprio cartão (*Tela remota*, *Isolar da rede*, *Administrador por tempo limitado*) diz que programa
+falta e traz o botão *Instalar*. O agente confere a cada contato o que o computador passou a ter, e o contato vem logo depois da instalação: não
+é preciso reiniciar nada.
 
 **Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
 X11 ou Wayland, e o domínio.
@@ -148,12 +150,17 @@ O patchd diz o que falta de dois jeitos, conforme a distribuição:
 |---|---|---|
 | Ubuntu, Fedora | do catálogo do servidor (os avisos do Ubuntu e o Bodhi) | sim |
 | RHEL, Rocky, Alma, Oracle, CentOS Stream | da busca da própria máquina (`dnf`) | sim, das que o aviso cita |
-| Debian, Mint, Zorin, Pop!_OS | da busca da própria máquina (`apt`) | não: o `apt` não diz as CVEs |
+| Debian, LMDE, Parrot, Raspberry Pi OS | da busca da própria máquina (`apt`), com os avisos do Debian | sim |
+| Mint, Zorin, Pop!_OS, elementary, KDE neon | da busca da própria máquina (`apt`), com os avisos do Ubuntu de que são feitos | sim |
+| Kali, Deepin | da busca da própria máquina (`apt`) | não: a distribuição não publica avisos |
 
 Na busca da própria máquina, contam as correções de segurança do que está instalado, nos repositórios que ela já usa. A página da máquina
 mostra *busca da própria máquina* no lugar do catálogo; aprovar, atualizar e fazer campanha é igual ao resto. O que a pessoa atualizou por
 conta própria depois da busca sai da lista no inventário seguinte.
 
+- **O `apt` diz o que falta, e não por quê.** O servidor guarda os avisos do Ubuntu (USN) e do Debian (DSA e DLA) e casa cada pendência com os que ela
+  resolve: daí vêm o número do aviso, as CVEs e o que já é explorado. O aviso que o repositório do computador ainda não entrega não vira
+  pendência. Um derivado só ganha os avisos com o agente atual, que diz de quem ele é feito.
 - **Antes de buscar, o agente renova as listas do `apt`** quando elas têm mais de uma hora. O Ubuntu faz isso sozinho todo dia; o Debian e
   o Mint de fábrica, não, e a máquina pareceria em dia para sempre. Sem rede, a busca sai com as listas que há, e a página avisa quando
   elas passam de 7 dias.

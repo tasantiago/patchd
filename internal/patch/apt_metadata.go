@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"slices"
 	"strings"
 	"time"
 )
@@ -53,12 +52,6 @@ func aptMetadataDates(readFile func(string) ([]byte, error), listDir func(string
 		checked = &u
 	}
 	return published, checked
-}
-
-// hasSecurityRepo diz se algum repositório do computador é só de correções de segurança (noble-security, trixie-security). Sem ler a lista, supõe que sim.
-func hasSecurityRepo(listDir func(string) ([]string, error)) bool {
-	names, err := listDir(aptListsDir)
-	return err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "-security_") })
 }
 
 // inReleaseDate lê o campo Date: do InRelease, ex.: "Date: Tue, 29 Sep 2026 18:35:33 UTC".

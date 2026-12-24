@@ -15,11 +15,11 @@ import (
 // newScreenRunner: a Tela remota do agente do Windows (docs/tela-remota.md). A pergunta vai
 // para a tela de quem está logado; com o sim, o auxiliar (este executável, tela-auxiliar)
 // abre na sessão dessa pessoa e fala com o agente por stdin e stdout.
-func newScreenRunner(ctx context.Context, logger *slog.Logger, client *agent.Client) *telaremota.Runner {
+func newScreenRunner(ctx context.Context, logger *slog.Logger, client *agent.Client) (run *telaremota.Runner, can func() bool) {
 	exe, err := os.Executable()
 	if err != nil {
 		logger.Warn("tela remota indisponível: caminho do executável", "error", err)
-		return nil
+		return nil, nil
 	}
 	return &telaremota.Runner{
 		Ask: telaremota.AskOnScreen,
@@ -29,7 +29,7 @@ func newScreenRunner(ctx context.Context, logger *slog.Logger, client *agent.Cli
 		Post:   client.Screen,
 		Base:   ctx,
 		Logger: logger,
-	}
+	}, always
 }
 
 // runScreenHelper: "patchd-agent.exe tela-auxiliar", aberto pelo agente na sessão do usuário.

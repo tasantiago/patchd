@@ -169,7 +169,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	drives := &usbstore.Watch{} // docs/pen-drives.md
 	isolation := func() *protocol.Isolation { return nil }
 	experience := func() *protocol.Experience { return nil }
-	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md: nil no Linux
+	var temps *tempadmin.Keeper                                          // docs/admin-temporario.md
 	mac := newMacUpdate(opts.DataDir, boxPriv, logger)                   // docs/macos.md: nil fora do macOS
 	vault := newFileVault(opts.DataDir, cred.MachineID, boxPriv, logger) // docs/filevault.md: idem
 	linuxState := newLinuxState()                                        // docs/linux.md: nil fora do Linux
@@ -288,12 +288,16 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if fixer.CanLock(runtime.GOOS) {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
 	}
-	// Isolar da rede (docs/isolar.md): Windows, e Linux com o nftables. O prazo e as regras são
+	// late: o que depende de um programa do computador, que no Linux pode chegar depois do agente (o zenity, o nftables, o sudo).
+	late := func(name string, ready func() bool) {
+		client.Late = append(client.Late, agent.LateCapability{Name: name, Ready: ready})
+	}
+	// Isolar da rede (docs/isolar.md): Windows, Mac, e Linux com o nftables. O prazo e as regras são
 	// conferidos desde a partida, mesmo sem contato com o servidor.
 	iso := newIsolator(opts.DataDir, client, route, logger)
 	if iso != nil {
 		ag.Isolate = iso.Do
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityIsolate)
+		late(protocol.CapabilityIsolate, iso.Able)
 	}
 	// A senha do administrador local (docs/admin-local.md): no Windows, fora do controlador de domínio e
 	// sem o LAPS da Microsoft, a da conta de fábrica; no Mac, a da conta de suporte que a TI escolheu.
@@ -317,7 +321,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			ag.TempAdminChanged()
 		}
 		ag.TempAdmin = temps.Do
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityTempAdmin)
+		late(protocol.CapabilityTempAdmin, tempadmin.Able)
 		safego.Loop(ctx, logger, "administrador temporário", temps.Run)
 	}
 	// A atualização da Apple que a TI encomenda (docs/macos.md): só no macOS, sem MDM.
@@ -352,10 +356,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	safego.Loop(ctx, logger, "pen drives", drives.Run)
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityBait)
 	// O recado da TI na tela (docs/mensagem.md).
-	if show := newMessage(); show != nil {
-		ag.Message = show
-		client.Capabilities = append(client.Capabilities, protocol.CapabilityMessage)
-	}
+	show, canShow := newMessage()
+	ag.Message = show
+	late(protocol.CapabilityMessage, canShow)
 	// Limpeza de temporários (internal/cleanup): a lista fechada de cada sistema.
 	ag.Cleanup = cleanup.New(opts.DataDir, platform.SilentRunner{Timeout: 3 * time.Hour}).Clean
 	if cab != nil {
@@ -512,11 +515,11 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityTerminal)
 		// Pelo Telegram, com a permissão de quem está na máquina: a pergunta na tela (Windows,
 		// macOS; Linux com o zenity).
-		if ask := newTerminalAsk(); ask != nil {
-			ag.TerminalAsk = ask
-			client.Capabilities = append(client.Capabilities, protocol.CapabilityTerminalAsk)
-		} else {
-			logger.Info("terminal pelo Telegram indisponível: a máquina não tem como perguntar na tela (no Linux, instale o zenity)")
+		ask, canAsk := newTerminalAsk()
+		ag.TerminalAsk = ask
+		late(protocol.CapabilityTerminalAsk, canAsk)
+		if !canAsk() {
+			logger.Info("terminal pelo Telegram e tela remota indisponíveis por enquanto: a máquina não tem como perguntar na tela (no Linux, instale o zenity)")
 		}
 	} else {
 		logger.Info("terminal do administrador desligado nesta máquina (-no-terminal)")
@@ -530,9 +533,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// Tela remota (docs/tela-remota.md): no Windows e no Linux, sempre com a pergunta a quem está na
 	// máquina; com -no-tela, o agente não anuncia e recusa.
 	if !opts.NoScreen {
-		if run := newScreenRunner(ctx, logger, client); run != nil {
+		if run, can := newScreenRunner(ctx, logger, client); run != nil {
 			ag.ScreenJob = run.Start
-			client.Capabilities = append(client.Capabilities, protocol.CapabilityScreen)
+			late(protocol.CapabilityScreen, can)
 		}
 	} else {
 		logger.Info("tela remota desligada nesta máquina (-no-tela)")

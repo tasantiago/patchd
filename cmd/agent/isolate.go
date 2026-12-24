@@ -23,7 +23,7 @@ import (
 // newIsolator monta o isolamento da rede (docs/isolar.md). nil: este sistema não isola.
 func newIsolator(dir string, client *agent.Client, route *agent.Route, logger *slog.Logger) *isolate.Isolator {
 	iso := isolate.New(dir, logger.Warn)
-	if iso == nil || !iso.Able() {
+	if iso == nil {
 		return nil
 	}
 	iso.DNS = diag.DNSServers
