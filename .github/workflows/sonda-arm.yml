@@ -6,9 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  arm:
-    runs-on: windows-11-arm
-    timeout-minutes: 30
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -17,10 +17,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - shell: bash
-        env:
-          PATCHD_TEST_CORRECOES: '1'
-        run: |
-          go version; systeminfo | head -8
-          go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$RUNNER_TEMP/agente.exe" ./cmd/agent
-          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede)DeVerdade$' -timeout 15m ./cmd/agent ./internal/api
+      - run: |
+          go build -o "$RUNNER_TEMP/agente" ./cmd/agent
+          go test -c -o "$RUNNER_TEMP/agente.test" ./cmd/agent
+          cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^TestImagemSemRedeDeVerdade$' -test.v -test.timeout 10m
