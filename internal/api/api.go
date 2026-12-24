@@ -297,7 +297,7 @@ type Store interface {
 	RevokePatch(ctx context.Context, item, fixedIn string) (bool, error)
 	// A entrega automática do que foi aprovado (delivery.go).
 	delivery.Store
-	FleetDeliveryJobs(ctx context.Context, types []string, since time.Time, limit int) ([]store.DeliveryJob, error)
+	FleetDeliveryJobs(ctx context.Context, typ, mark string, since time.Time, limit int) ([]store.DeliveryJob, error)
 	SetPatchDelivery(ctx context.Context, list []store.PatchApproval, since *time.Time, again bool) (int, error)
 	SetThirdPartyDelivery(ctx context.Context, app, version string, since *time.Time, again bool) (bool, error)
 	CancelDeliveryJobs(ctx context.Context, types []string, app string, now time.Time) (int, error)

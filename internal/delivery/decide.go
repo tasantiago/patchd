@@ -197,6 +197,18 @@ func Covers(item, fixedIn string, keys []string) bool {
 	return slices.ContainsFunc(keys, func(k string) bool { return strings.HasSuffix(k, " "+fixedIn) })
 }
 
+// Mark: o que todo job que leva a correção traz escrito no pedido, para o banco só devolver os dela: o número do KB ou a versão. Vazio: não dá
+// para dizer (mais de um KB), e vêm todos do tipo.
+func Mark(fixedIn string) string {
+	switch kbs := kbName.FindAllString(fixedIn, 2); len(kbs) {
+	case 0:
+		return fixedIn
+	case 1:
+		return strings.TrimPrefix(kbs[0], "KB")
+	}
+	return ""
+}
+
 // KeysOf: o que um job levou.
 func KeysOf(j *store.DeliveryJob) []string {
 	var p jobs.Job

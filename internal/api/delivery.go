@@ -77,7 +77,7 @@ func (a *api) deliverApproved(r *http.Request, id string, again bool) {
 	if a.delivery == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := a.delivery.Contact(ctx, id, again, func(rec jobs.Record, what string) {
 		a.logger.Info("entrega automática: job criado", "machine_id", id, "job_id", rec.ID, "type", rec.Type, "leva", what, "request_id", RequestID(r.Context()))
@@ -167,7 +167,7 @@ func (a *api) deliveryOf(ctx context.Context, p patchItem, admin bool) (*deliver
 	}
 	since := *p.Approval.DeliverSince
 	v.Since = a.stamp(since)
-	list, err := a.store.FleetDeliveryJobs(ctx, []string{delivery.TypeOf(p.ID, p.FixedIn)}, since, deliveryPageJobs)
+	list, err := a.store.FleetDeliveryJobs(ctx, delivery.TypeOf(p.ID, p.FixedIn), delivery.Mark(p.FixedIn), since, deliveryPageJobs)
 	if err != nil {
 		return nil, err
 	}
