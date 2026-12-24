@@ -1,4 +1,5 @@
 # dia.sh: o dia a dia de quem atende, com o agente posto pelo pacote e as proteções do sistema ligadas (SELinux, AppArmor).
+NOVA=v0.90.1
 . "$R/sonda/vm/servidor.sh"
 T=$(token 5); baixa $T a.$F; pega a.$F /tmp/a.$F
 echo "##### o servidor fora do ar"; pkill -f "$D/patchd-server$"; sleep 2
@@ -6,7 +7,7 @@ v "cd /tmp && $poe ./a.$F > /tmp/i.log 2>&1; echo \"FATO sem o servidor, saiu \$
 (setsid nohup $D/patchd-server > $D/srv.log 2>&1 &) ; for _ in $(seq 60); do curl -fsS --cacert $D/ca.crt $P/healthz >/dev/null 2>&1 && break; sleep 1; done
 v 'sudo /usr/lib/patchd-instalador/instalar.sh; echo "FATO nova tentativa, saiu $?"; systemctl is-active patchd-agent; sudo ls /usr/lib/patchd-instalador'
 [ $F = deb ] && v 'sudo dpkg --configure -a; echo "FATO dpkg $?"'
-for _ in $(seq 40); do ID=$(sql "select id from machines where capabilities is not null limit 1"); [ -n "$ID" ] && break; sleep 4; done
+for _ in $(seq 40); do ID=$(sql "select id from machines where capabilities::text like '%diag%' limit 1"); [ -n "$ID" ] && break; sleep 4; done
 echo "##### o dia a dia"
 v 'sudo useradd -m -s /bin/bash bia; echo "bia:Prov1soria-xyz" | sudo chpasswd; sudo loginctl enable-linger bia 2>/dev/null'
 pede "diagnóstico" diagnostico -d x=1; pg "$P/painel/maquinas/$ID?aba=diagnostico" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | grep -oE 'Diagnóstico de.{0,900}' | head -1
@@ -29,11 +30,16 @@ if [ -n "$IT" ]; then
   pg "$P/painel/maquinas/$ID?aba=pendencias" -o $D/pag; N=$(grep -oE 'name="item" value="[^"]*"' $D/pag | head -1 | sed 's/.*value="//; s/"$//'); echo "FATO marcado: $N"
   VOLTAS=200 pede "atualizar" atualizar --data-urlencode "item=$N" -d quando=agora
 fi
-echo "##### remover pelo painel"; pg "$P/painel/maquinas/$ID?aba=software" -o $D/pag; K=$(tr '\n' ' ' < $D/pag | grep -oE '<form[^>]*software/remover"[^>]*>.{0,400}' | grep -m1 'value="tree"' | grep -oE 'name="chave" value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//'); echo "chave=$K"
-pede "remover tree" software/remover -d nome=tree --data-urlencode "chave=$K"; v 'command -v tree || echo "FATO tree saiu"'
+echo "##### remover pelo painel"; K=dpkg; [ $F = rpm ] && K=rpm
+for _ in $(seq 40); do [ "$(sql "select count(*) from inventory_reports where report::text like '%\"tree\"%'" 2>/dev/null || echo 1)" != 0 ] && break; sleep 5; done
+pede "remover tree" software/remover -d nome=tree -d chave=$K; v 'command -v tree || echo "FATO tree saiu"'
+echo "##### terminal e script"; envia "/painel/maquinas/$ID/terminal/abrir" --data-urlencode "motivo=chamado 1234" -d minutos=15; sleep 45
+envia "/painel/maquinas/$ID/terminal/comando" --data-urlencode 'comando=id -Z; echo erro > /dev/stderr; touch /home/ana/da-ti && echo escrevi; ls -la /tmp | wc -l; systemctl is-active patchd-agent'; sleep 30; sql "select left(command,60), exit_code, replace(output, chr(10), ' / ') from terminal_commands order by id desc limit 1" 2>&1 | cut -c1-500
 echo "##### reiniciar"; [ $F = deb ] && v 'sudo touch /var/run/reboot-required' || v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; sudo dnf needs-restarting -r 2>&1 | tail -2'
 pede "buscar" buscar -d x=1; for _ in $(seq 25); do pg "$P/painel/maquinas/$ID" | grep -q '/reiniciar"' && break; sleep 6; done
 v 'cat /proc/sys/kernel/random/boot_id'; VOLTAS=3 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora; v 'cat /run/systemd/shutdown/scheduled'
 sleep 330; for _ in $(seq 60); do v true && break; sleep 3; done; v 'cat /proc/sys/kernel/random/boot_id; systemctl is-active patchd-agent'; sleep 45; sql "select type, state, left(detail,200) from jobs order by id desc limit 2"
+echo "##### o agente se atualiza sozinho"; (cd "$R"; for x in windows/amd64/.exe windows/arm64/.exe linux/amd64/ linux/arm64/ darwin/amd64/ darwin/arm64/; do IFS=/ read o a e <<<"$x"; GOOS=$o GOARCH=$a go build -ldflags "-s -w -X $M/internal/buildinfo.Version=$NOVA -X $M/internal/jobs.PublicKey=$J -X $M/internal/release.PublicKey=$U" -o $D/dist/patchd-agent-$o-$a$e ./cmd/agent; done; $D/patchd-release sign -key $D/release.key -version $NOVA -dist $D/dist -out $D/versoes 2>&1 | head -1; $D/patchd-server release publish $NOVA)
+for _ in $(seq 60); do [ "$(sql "select agent_version from machines limit 1")" = $NOVA ] && break; sleep 5; done; sql "select 'FATO versão do agente: ' || agent_version from machines"; v 'systemctl is-active patchd-agent; ls -laZ /usr/local/sbin/patchd-agent; sudo journalctl -u patchd-agent-update -o cat -q | tail -3'
 echo "##### o que o sistema negou"; v 'for b in 0 -1; do sudo journalctl -b $b -q _TRANSPORT=audit -o cat 2>/dev/null | grep -i "avc:.*denied" | cut -c1-260 | sort | uniq -c | sort -rn | head -12; done; sudo journalctl -k -q -o cat | grep -i "apparmor=.DENIED" | cut -c1-260 | head -5; sudo journalctl -u patchd-agent -q -o cat | grep -E "level=(WARN|ERROR)" | cut -c1-300 | tail -12'
 grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; true

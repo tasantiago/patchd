@@ -5,11 +5,11 @@ sudo -u postgres psql -qc "create user patchd superuser password 'patchd'" -c "c
 cat > $D/env <<X
 export PATCHD_DATABASE_URL="postgres://patchd:patchd@127.0.0.1:5432/patchd?sslmode=disable" PATCHD_LISTEN_ADDR=0.0.0.0:8443 PATCHD_CATALOG_INTERVAL=0 PATCHD_LOG_FORMAT=text PATCHD_JOB_SIGNING_KEY_FILE=$D/job.key PATCHD_PUBLIC_URL=https://10.0.2.2:8443 PATCHD_TLS_CERT_FILE=$D/srv.crt PATCHD_TLS_KEY_FILE=$D/srv.key PATCHD_AGENT_CA_FILE=$D/ca.crt PATCHD_RELEASES_DIR=$D/versoes PATCHD_BIOS_ESCROW_KEY_FILE=$D/guarda.key
 X
-. $D/env; export CGO_ENABLED=0; V=v0.90.0
+. $D/env; export CGO_ENABLED=0; V=v0.90.0; VS=${NOVA:-$V}
 openssl req -x509 -newkey rsa:2048 -nodes -keyout $D/ca.key -out $D/ca.crt -days 30 -subj "/CN=CA de teste" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout $D/srv.key -out $D/srv.csr -subj "/CN=patchd.exemplo.local" 2>/dev/null
 openssl x509 -req -in $D/srv.csr -CA $D/ca.crt -CAkey $D/ca.key -CAcreateserial -days 30 -out $D/srv.crt -extfile <(echo "subjectAltName=IP:127.0.0.1,IP:10.0.2.2,DNS:patchd.exemplo.local") 2>/dev/null
-go build -ldflags "-X $M/internal/buildinfo.Version=$V" -o $D/patchd-server ./cmd/server && go build -o $D/patchd-release ./cmd/release || exit 1
+go build -ldflags "-X $M/internal/buildinfo.Version=$VS" -o $D/patchd-server ./cmd/server && go build -o $D/patchd-release ./cmd/release || exit 1
 $D/patchd-server job keygen -out $D/job.key > $D/keygen.txt 2>&1; J=$(grep -oE '[A-Za-z0-9+/]{43}=' $D/keygen.txt | head -1)
 $D/patchd-release keygen -key $D/release.key > $D/rel.txt 2>&1; U=$(grep -oE '[A-Za-z0-9+/]{43}=' $D/rel.txt | head -1)
 for x in windows/amd64/.exe windows/arm64/.exe linux/amd64/ linux/arm64/ darwin/amd64/ darwin/arm64/; do IFS=/ read o a e <<<"$x"; GOOS=$o GOARCH=$a go build -ldflags "-s -w -X $M/internal/buildinfo.Version=$V -X $M/internal/jobs.PublicKey=$J -X $M/internal/release.PublicKey=$U" -o $D/dist/patchd-agent-$o-$a$e ./cmd/agent || echo "FATO nao compilou $x"; done
