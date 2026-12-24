@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,14 @@ func (e *entregaViva) contato(nome string) []jobs.Job {
 		out = append(out, j)
 	}
 	return out
+}
+
+// revisa: o que o servidor faz de minuto em minuto, parar as entregas que falham em muitos computadores.
+func revisa(t *testing.T, st *store.Memory) {
+	t.Helper()
+	if _, _, err := delivery.Review(t.Context(), st, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *entregaViva) pede(caminho string, form url.Values) string {
@@ -370,7 +379,8 @@ func TestEntregaParadaApareceERetoma(t *testing.T) {
 			t.Fatal("encerrar")
 		}
 	}
-	if b := e.ve(paginaCurl); !strings.Contains(b, "<strong>Parada:</strong> a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram") || !strings.Contains(b, `value="retomar">Retomar a entrega`) {
+	revisa(t, e.st)
+	if b := e.ve(paginaCurl); !strings.Contains(b, "<strong>Parada:</strong> a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram") || !strings.Contains(b, `value="retomar">Retomar a entrega`) || strings.Contains(b, "Vai sozinha a cada") {
 		t.Errorf("a página:\n%s", b)
 	}
 	if b := e.ve("/painel/patch"); !strings.Contains(b, `Entrega parada: <a href="/painel/patch/item?fix=8.5.0-2ubuntu10.7&amp;id=curl">curl 8.5.0-2ubuntu10.7</a>`) {
@@ -539,6 +549,7 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 			t.Fatal("encerrar")
 		}
 	}
+	revisa(t, p.st)
 	if l := soTexto(linha(ver("/painel/macs/programas"), "google-chrome")); !strings.Contains(l, "a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (o Installomator não baixou)") || !strings.Contains(l, "Retomar Parar a entrega Revogar") || strings.Contains(l, "sozinhos") {
 		t.Errorf("a parada: %s", l)
 	}
@@ -644,5 +655,115 @@ func TestCampanhaDizOQueNaoSegura(t *testing.T) {
 	r = pagina(e.h, "POST", "/painel/campanhas/nova", sessaoAdmin, formCampanha("tipo", campaign.TypeOSAll))
 	if b := r.Body.String(); r.Code != http.StatusOK || !strings.Contains(b, "já vai sozinha:</strong> vim 9.1-7.") || !strings.Contains(b, `name="confirmar" value="1"`) {
 		t.Errorf("sem a avaliação: %d\n%s", r.Code, b)
+	}
+}
+
+// As correções que foram no mesmo pedido param juntas: a lista as mostra numa linha só, e um botão retoma todas.
+func TestParadasJuntasRetomamJuntas(t *testing.T) {
+	e := novaEntrega(t)
+	for i := range 6 {
+		e.maquina(fmt.Sprintf("pc-%d", i), mesa, itemCurl, itemBash)
+	}
+	for _, it := range []protocol.PendingItem{itemCurl, itemBash} {
+		e.pede("/painel/patch/aprovar", url.Values{"id": {it.ID}, "fix": {it.FixedIn}})
+	}
+	for i := range 5 {
+		j := e.contato(fmt.Sprintf("pc-%d", i))
+		if len(j) != 1 {
+			t.Fatalf("pc-%d: %+v", i, j)
+		}
+		_, _ = e.st.FinishJob(t.Context(), j[0].ID, jobs.StateFailed, "dependência quebrada", time.Now())
+	}
+	revisa(t, e.st)
+	b := e.ve("/painel/patch")
+	if !strings.Contains(soTexto(b), "2 entregas paradas: bash 5.2-3 , curl 8.5.0-2ubuntu10.7 . Pararam juntas, e uma só pode ter segurado as outras. A entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (dependência quebrada). Retomar as 2") {
+		t.Errorf("a faixa:\n%s", soTexto(b))
+	}
+	// Uma terceira não é segurada por elas, e a aba do computador diz as duas coisas.
+	vim := protocol.PendingItem{ID: "vim", FixedIn: "9.1-7", Packages: []string{"vim"}}
+	id := e.maquina("pc-novo", mesa, itemCurl, itemBash, vim)
+	agora := time.Now()
+	_, _ = e.st.ApprovePatch(t.Context(), store.PatchApproval{Item: "vim", FixedIn: "9.1-7", ApprovedBy: "rui.lima", DeliverSince: &agora})
+	if b := soTexto(e.ve("/painel/maquinas/" + id + "?aba=pendencias")); !strings.Contains(b, "1 correção aprovada vai sozinha, nas estações, no próximo contato de cada uma; nos servidores, na janela de manutenção do prédio. A entrega de 2 correções aprovadas parou sozinha, porque falhou em muitos computadores.") {
+		t.Errorf("a aba do computador:\n%s", b)
+	}
+	if b := soTexto(e.ve(paginaCurl)); !strings.Contains(b, "espera alguém retomar a entrega") {
+		t.Errorf("a página da parada:\n%s", b)
+	}
+	// Só quem administra retoma, e só o que a faixa mostrou.
+	m := regexp.MustCompile(`name="paradas" value="([0-9a-f]+)"`).FindStringSubmatch(b)
+	if m == nil {
+		t.Fatal("sem o botão")
+	}
+	if b := pagina(e.h, "GET", "/painel/patch", sessaoTeste, nil).Body.String(); !strings.Contains(b, "2 entregas paradas") || strings.Contains(b, `name="paradas"`) {
+		t.Error("quem só lê vê a parada, sem o botão")
+	}
+	if r := pagina(e.h, "POST", "/painel/patch/entrega", sessaoTeste, url.Values{"paradas": {m[1]}}); r.Code != http.StatusForbidden {
+		t.Errorf("leitura: %d", r.Code)
+	}
+	if l := e.pede("/painel/patch/entrega", url.Values{"paradas": {"00ff"}}); l != "/painel/patch?erro=paradas" || !strings.Contains(e.ve(l), "As entregas paradas mudaram desde que a página abriu.") {
+		t.Errorf("outra lista: %s", l)
+	}
+	l := e.pede("/painel/patch/entrega", url.Values{"paradas": {m[1]}})
+	if b := e.ve(l); l != "/painel/patch?retomadas=2" || !strings.Contains(b, "2 entregas retomadas: os computadores em que não deu certo tentam de novo, nas estações") || strings.Contains(b, "entregas paradas") {
+		t.Errorf("retomadas: %s\n%s", l, soTexto(b))
+	}
+	if j := e.contato("pc-5"); len(j) != 1 {
+		t.Errorf("volta a ir: %+v", j)
+	}
+	if l, _ := e.st.AuditEvents(t.Context(), store.AuditFilter{Action: "patch.entrega", Limit: 5}); len(l) != 1 || l[0].Detail != "bash 5.2-3, curl 8.5.0-2ubuntu10.7 · retomada" {
+		t.Errorf("auditoria: %+v", l)
+	}
+}
+
+// No Windows, um KB fecha muitas CVEs: parar, ligar e retomar na página de uma vale para ele inteiro.
+func TestEntregaDoKBInteiro(t *testing.T) {
+	e := novaEntrega(t)
+	const build = "26200.7462 (KB5127648)"
+	itens := []protocol.PendingItem{{ID: "CVE-2026-1", FixedIn: build, Severity: "Critical"}, {ID: "CVE-2026-2", FixedIn: build}, {ID: "CVE-2026-3", FixedIn: build}}
+	e.maquina("pc-win", nil, itens...)
+	e.src.fleet.Machines[0].OS, e.src.fleet.Machines[0].PendingUnit = "Windows 11 Pro 25H2", "CVEs"
+	pag := func(cve string) string {
+		return "/painel/patch/item?" + url.Values{"id": {cve}, "fix": {build}}.Encode()
+	}
+	for _, it := range itens[:2] {
+		e.pede("/painel/patch/aprovar", url.Values{"id": {it.ID}, "fix": {build}})
+	}
+	ligadas := func() (n int) {
+		l, _ := e.st.PatchApprovals(t.Context())
+		for _, a := range l {
+			if a.DeliverSince != nil {
+				n++
+			}
+		}
+		return n
+	}
+	muda := func(cve, acao string) {
+		t.Helper()
+		e.pede("/painel/patch/entrega", url.Values{"id": {cve}, "fix": {build}, "acao": {acao}})
+	}
+	if b := soTexto(e.ve(pag("CVE-2026-1"))); !strings.Contains(b, "Vale para a correção inteira: KB5127648, com 2 CVEs aprovadas.") || ligadas() != 2 {
+		t.Errorf("a página de uma CVE: %d\n%s", ligadas(), b)
+	}
+	if muda("CVE-2026-1", "parar"); ligadas() != 0 {
+		t.Errorf("parar numa deixou %d mandando", ligadas())
+	}
+	if muda("CVE-2026-2", "ligar"); ligadas() != 2 {
+		t.Errorf("ligar: %d", ligadas())
+	}
+	// A que ninguém aprovou mostra que a correção vai pelas outras, e dá para parar dali.
+	if b := soTexto(e.ve(pag("CVE-2026-3"))); !strings.Contains(b, "aguardando aprovação") || !strings.Contains(b, "KB5127648, com 2 CVEs aprovadas.") || !strings.Contains(b, "Vai sozinha a cada computador que precisa") || !strings.Contains(b, "Parar a entrega") {
+		t.Errorf("a não aprovada:\n%s", b)
+	}
+	e.pede("/painel/patch/revogar", url.Values{"id": {"CVE-2026-1"}, "fix": {build}})
+	if b := soTexto(e.ve(pag("CVE-2026-1") + "&revogado=1")); !strings.Contains(b, "Aprovação revogada: o item volta a aguardar aprovação. A correção continua indo, por outra CVE aprovada dela: para segurar, use Parar a entrega, abaixo.") {
+		t.Errorf("revogar uma:\n%s", b)
+	}
+	if muda("CVE-2026-3", "parar"); ligadas() != 0 {
+		t.Errorf("parar pela não aprovada: %d", ligadas())
+	}
+	e.pede("/painel/patch/revogar", url.Values{"id": {"CVE-2026-2"}, "fix": {build}})
+	if b := soTexto(e.ve(pag("CVE-2026-2") + "&revogado=1")); strings.Contains(b, "continua indo") || strings.Contains(b, "Vale para a correção inteira") {
+		t.Errorf("revogadas todas:\n%s", b)
 	}
 }

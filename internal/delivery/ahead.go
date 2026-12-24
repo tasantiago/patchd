@@ -14,12 +14,15 @@ import (
 type Lead struct {
 	Patches []store.PatchApproval
 	Apps    []store.ThirdPartyApproval
-	Names   []string // cada atualização uma vez: "KB5127648", "curl 8.5.0-2ubuntu10.6", "google-chrome 142.0"
+	Names   []string // cada atualização uma vez: "KB5127648", "curl 8.5.0-2ubuntu10.6", "google-chrome 142.0 (parou sozinha)"
 }
 
 // Ahead separa, das aprovações, o que a campanha levaria e já vai sozinho.
 func Ahead(c campaign.Campaign, patches []store.PatchApproval, apps []store.ThirdPartyApproval) (l Lead) {
-	add := func(name string) {
+	add := func(name string, stop *store.DeliveryStop) {
+		if stop != nil {
+			name += " (parou sozinha)" // ainda volta, se alguém retomar
+		}
 		if !slices.Contains(l.Names, name) {
 			l.Names = append(l.Names, name)
 		}
@@ -36,12 +39,11 @@ func Ahead(c campaign.Campaign, patches []store.PatchApproval, apps []store.Thir
 		}
 		if takes && a.DeliverSince != nil && a.FixedIn != "" {
 			l.Patches = append(l.Patches, a)
-			_, name := fix(a.Item, a.FixedIn)
-			add(name)
+			add(FixName(a.Item, a.FixedIn), a.Stop)
 		}
 	}
 	base := func(app string) string { app, _ = tpinstall.MacOnly(app); return app }
-	newest := map[string]string{} // de um programa com várias versões, vai a mais nova
+	newest := map[string]store.ThirdPartyApproval{} // de um programa com várias versões, vai a mais nova
 	for _, a := range apps {
 		takes := c.Type == campaign.TypeThirdPartyAll ||
 			c.Type == jobs.TypeThirdParty && base(a.AppID) == base(c.App) && thirdparty.CompareVersions(a.Version, c.Version) >= 0
@@ -49,17 +51,22 @@ func Ahead(c campaign.Campaign, patches []store.PatchApproval, apps []store.Thir
 			continue
 		}
 		l.Apps = append(l.Apps, a)
-		if v, ok := newest[a.AppID]; !ok || thirdparty.CompareVersions(a.Version, v) > 0 {
-			newest[a.AppID] = a.Version
+		if n, ok := newest[a.AppID]; !ok || thirdparty.CompareVersions(a.Version, n.Version) > 0 {
+			newest[a.AppID] = a
 		}
 	}
-	for app, version := range newest {
-		name, mac := tpinstall.MacOnly(app)
-		if name += " " + version; mac {
-			name += " (Macs)"
-		}
-		add(name)
+	for _, a := range newest {
+		add(appName(a.AppID, a.Version), a.Stop)
 	}
 	slices.Sort(l.Names)
 	return l
+}
+
+// appName: um programa numa versão, "google-chrome 142.0"; a aprovada só para os Macs diz isso.
+func appName(app, version string) string {
+	name, mac := tpinstall.MacOnly(app)
+	if name += " " + version; mac {
+		name += " (Macs)"
+	}
+	return name
 }

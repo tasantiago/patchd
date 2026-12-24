@@ -212,16 +212,16 @@ func (a *api) macProgramsPage(w http.ResponseWriter, r *http.Request) {
 		} else if q.Has("vai") && !v.FlashBad {
 			v.Flash += " Vai sozinho a cada Mac que precisa: " + v.DeliverText + "."
 		}
-		held, err := delivery.Held(ctx, a.store, a.now())
+		apps, err := a.store.ThirdPartyApprovals(ctx)
 		if err != nil {
 			a.internalError(w, r, "ler a entrega automática", err)
 			return
 		}
-		for _, h := range held {
+		for _, h := range delivery.Stops(nil, apps) {
 			if i := slices.IndexFunc(v.Rows, func(p macProgram) bool {
 				return p.Own && tpinstall.MacApproval(p.ID) == h.App && p.Approved == h.Version
 			}); i >= 0 {
-				v.Rows[i].Held = clipList(h.Text(), 300)
+				v.Rows[i].Held = clipList(delivery.StopText(h.DeliveryStop), 300)
 			}
 		}
 	}

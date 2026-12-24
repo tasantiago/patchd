@@ -271,6 +271,8 @@ func batchFlash(q url.Values) (flash, errMsg string) {
 		return "", fmt.Sprintf("Marque no máximo %d itens por vez; para mais, use \"Conferir todos do filtro\".", maxApproveBatch)
 	case "correcao":
 		return "", "Correção ausente ou fora do formato."
+	case "paradas":
+		return "", "As entregas paradas mudaram desde que a página abriu. Confira a faixa de novo."
 	case "correcao-grande":
 		return "", fmt.Sprintf("A correção tem mais de %d itens aguardando: aprove em lotes.", maxFixItems)
 	}

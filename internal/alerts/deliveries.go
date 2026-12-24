@@ -21,27 +21,48 @@ func DeliveryPath(s delivery.Stopped) string {
 	return "/painel/patch/item?" + url.Values{"id": {s.Item}, "fix": {s.FixedIn}}.Encode()
 }
 
-// deliveries: um aviso por entrega automática que parou sozinha (docs/entrega-automatica.md). Vai com o das campanhas pausadas: é o mesmo
-// assunto para quem atende. A retomada que para de novo avisa de novo.
+// deliveries: a entrega automática que parou sozinha (docs/entrega-automatica.md). As atualizações que foram no mesmo pedido param juntas, e
+// vão num aviso só. Vai com o das campanhas pausadas: é o mesmo assunto para quem atende. A retomada que para de novo avisa de novo.
 func (w *Watcher) deliveries(ctx context.Context, now time.Time) ([]message, error) {
-	list, err := delivery.Held(ctx, w.Store, now)
+	patches, apps, err := delivery.Review(ctx, w.Store, now)
 	if err != nil {
 		return nil, fmt.Errorf("entrega automática: %w", err)
 	}
+	list := delivery.Stops(patches, apps)
 	keys := make([]string, len(list))
 	for i, s := range list {
-		keys[i] = fmt.Sprintf("entrega:%s:%d", s.Label, s.Since.Unix())
+		keys[i] = stopKey(s)
 	}
 	idx, err := w.fresh(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
+	fresh := make([]delivery.Stopped, len(idx))
+	for i, k := range idx {
+		fresh[i] = list[k]
+	}
 	var out []message
-	for _, i := range idx {
-		s := list[i]
-		out = append(out, message{kind: KindCampaigns, subject: "Entrega parada: " + s.Label, keys: []string{keys[i]},
-			body: fmt.Sprintf("A entrega automática de %s parou sozinha: %d dos últimos %d computadores não conseguiram instalar.\n\nO motivo mais comum: %s\n\nOs outros computadores não recebem até alguém retomar, na página dela.",
-				s.Label, s.Failed, s.Total, shortDetail(s.Reason)) + w.link(DeliveryPath(s))})
+	for _, g := range delivery.Together(fresh) {
+		s := g[0]
+		m := message{kind: KindCampaigns, subject: "Entrega parada: " + s.Label}
+		what, names, where, path := s.Label, "", "na página dela. Se os que já estavam com ela", DeliveryPath(s)
+		if len(g) > 1 {
+			what, where, path = fmt.Sprintf("%d atualizações", len(g)), "na lista de Patch. Se os que já estavam com elas", "/painel/patch"
+			m.subject, names = "Entrega parada: "+what, "\n\nElas pararam juntas, e uma só pode ter segurado as outras:"
+		}
+		for i, x := range g {
+			m.keys = append(m.keys, stopKey(x))
+			if len(g) > 1 && i < maxListed {
+				names += "\n" + x.Label
+			}
+		}
+		m.body = fmt.Sprintf("A entrega automática de %s parou sozinha: %d dos últimos %d computadores não conseguiram instalar.\n\nO motivo mais comum: %s%s\n\n"+
+			"Os outros computadores não recebem até alguém retomar, %s conseguirem, a entrega volta sozinha.",
+			what, s.Failed, s.Total, shortDetail(s.Reason), names+more(len(g)), where) + w.link(path)
+		out = append(out, m)
 	}
 	return out, nil
 }
+
+// stopKey: o aviso de uma parada sai uma vez; retomada, a data muda.
+func stopKey(s delivery.Stopped) string { return fmt.Sprintf("entrega:%s:%d", s.Label, s.Since.Unix()) }

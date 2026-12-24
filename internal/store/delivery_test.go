@@ -24,7 +24,87 @@ type contratoEntrega interface {
 	FleetDeliveryJobs(ctx context.Context, typ, mark string, since time.Time, limit int) ([]DeliveryJob, error)
 	SetPatchDelivery(ctx context.Context, list []PatchApproval, since *time.Time, again bool) (int, error)
 	SetThirdPartyDelivery(ctx context.Context, app, version string, since *time.Time, again bool) (bool, error)
+	StopPatchDelivery(ctx context.Context, list []PatchApproval, stop *DeliveryStop) error
+	StopThirdPartyDelivery(ctx context.Context, a ThirdPartyApproval, stop *DeliveryStop) error
 	CancelDeliveryJobs(ctx context.Context, types []string, app string, now time.Time) (int, error)
+}
+
+// testarParada: a entrega que parou sozinha fica gravada na aprovação, até alguém retomar ou parar.
+func testarParada(t *testing.T, st contratoEntrega) {
+	ctx := context.Background()
+	desde := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+	depois := desde.Add(time.Minute)
+	parou := &DeliveryStop{Failed: 5, Total: 7, Reason: `sem espaço em "/var"`}
+	falha := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := st.ApprovePatches(ctx, []PatchApproval{{Item: "nano", FixedIn: "7.2", ApprovedBy: "ana", DeliverSince: &desde}, {Item: "less", FixedIn: "590", ApprovedBy: "ana", DeliverSince: &desde}, {Item: "wget", FixedIn: "1.21", ApprovedBy: "ana"}})
+	falha(err)
+	_, err = st.ApproveThirdParty(ctx, ThirdPartyApproval{AppID: "vlc", Version: "3.0.21", ApprovedBy: "ana", DeliverSince: &desde})
+	falha(err)
+	correcao := func(item string) (a PatchApproval) {
+		t.Helper()
+		l, err := st.PatchApprovals(ctx)
+		falha(err)
+		for _, x := range l {
+			if x.Item == item {
+				a = x
+			}
+		}
+		return a
+	}
+	programa := func() ThirdPartyApproval {
+		t.Helper()
+		l, err := st.ThirdPartyApprovals(ctx)
+		falha(err)
+		for _, x := range l {
+			if x.AppID == "vlc" {
+				return x
+			}
+		}
+		t.Fatal("sem o programa")
+		return ThirdPartyApproval{}
+	}
+	falha(st.StopPatchDelivery(ctx, []PatchApproval{correcao("nano"), correcao("wget")}, parou))
+	if n, l, w := correcao("nano").Stop, correcao("less").Stop, correcao("wget").Stop; n == nil || *n != *parou || l != nil || w != nil {
+		t.Errorf("parou só a que estava ligada: %+v %+v %+v", n, l, w)
+	}
+	falha(st.StopThirdPartyDelivery(ctx, programa(), parou))
+	if s := programa().Stop; s == nil || *s != *parou {
+		t.Errorf("programa: %+v", s)
+	}
+	// Alguém retomou enquanto se olhavam os resultados: vale o que a pessoa fez.
+	vista, visto := correcao("nano"), programa()
+	n, err := st.SetPatchDelivery(ctx, []PatchApproval{vista}, &depois, true)
+	falha(err)
+	ok, err := st.SetThirdPartyDelivery(ctx, "vlc", "3.0.21", &depois, true)
+	falha(err)
+	if n != 1 || !ok || correcao("nano").Stop != nil || programa().Stop != nil {
+		t.Errorf("retomar desfaz: %d %t %+v %+v", n, ok, correcao("nano").Stop, programa().Stop)
+	}
+	falha(st.StopPatchDelivery(ctx, []PatchApproval{vista}, parou))
+	falha(st.StopThirdPartyDelivery(ctx, visto, parou))
+	if correcao("nano").Stop != nil || programa().Stop != nil {
+		t.Error("a parada de antes passou por cima da retomada")
+	}
+	// Desfeita pelos resultados, e desligada por alguém.
+	falha(st.StopPatchDelivery(ctx, []PatchApproval{correcao("nano")}, parou))
+	falha(st.StopPatchDelivery(ctx, []PatchApproval{correcao("nano")}, nil))
+	if correcao("nano").Stop != nil {
+		t.Error("não desfez")
+	}
+	falha(st.StopPatchDelivery(ctx, []PatchApproval{correcao("less")}, parou))
+	if n, _ := st.SetPatchDelivery(ctx, []PatchApproval{{Item: "less", FixedIn: "590"}}, nil, false); n != 1 || correcao("less").Stop != nil || correcao("less").DeliverSince != nil {
+		t.Errorf("parar: %d %+v", n, correcao("less"))
+	}
+	falha(st.StopThirdPartyDelivery(ctx, programa(), parou))
+	falha(st.StopThirdPartyDelivery(ctx, programa(), nil))
+	if programa().Stop != nil {
+		t.Error("programa: não desfez")
+	}
 }
 
 // A entrega automática, igual na memória e no PostgreSQL.
@@ -149,7 +229,10 @@ func testarEntrega(t *testing.T, st contratoEntrega) {
 	}
 }
 
-func TestEntregaMemoria(t *testing.T) { testarEntrega(t, NewMemory()) }
+func TestEntregaMemoria(t *testing.T) {
+	testarEntrega(t, NewMemory())
+	testarParada(t, NewMemory())
+}
 
 func TestEntregaPostgres(t *testing.T) {
 	pool := bancoDeTeste(t)
@@ -158,6 +241,7 @@ func TestEntregaPostgres(t *testing.T) {
 	}
 	st := NewPostgres(pool)
 	testarEntrega(t, st)
+	testarParada(t, st)
 	// Uma máquina só, sem trazer o parque; a aposentada e a que não existe não vêm.
 	ctx := context.Background()
 	if m, ok, err := st.Machine(ctx, "m1"); err != nil || !ok || m.ID != "m1" || m.InventoryHash != "m1" {

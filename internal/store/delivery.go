@@ -65,14 +65,22 @@ func (p *Postgres) DeliveryResults(ctx context.Context, types []string, since ti
 		ORDER BY id DESC LIMIT $3`, types, since, limit))
 }
 
+// DeliveryStop: a entrega de uma aprovação parou sozinha, porque falhou em muitos computadores (internal/delivery). Fica gravada até alguém
+// retomar.
+type DeliveryStop struct {
+	Failed int    `json:"failed"`
+	Total  int    `json:"total"`
+	Reason string `json:"reason"` // o motivo que mais se repete
+}
+
 // SetPatchDelivery liga (since) ou desliga (nil) a entrega das aprovações dadas; devolve quantas mudaram. A que já estava ligada fica com
-// a data dela, a não ser que again peça para recomeçar (tentar de novo onde parou).
+// a data dela, a não ser que again peça para recomeçar (tentar de novo onde parou). Quem muda desfaz a parada.
 func (p *Postgres) SetPatchDelivery(ctx context.Context, list []PatchApproval, since *time.Time, again bool) (int, error) {
 	items, fixes := make([]string, len(list)), make([]string, len(list))
 	for i, a := range list {
 		items[i], fixes[i] = a.Item, a.FixedIn
 	}
-	tag, err := p.pool.Exec(ctx, `UPDATE patch_approvals a SET deliver_since = $3
+	tag, err := p.pool.Exec(ctx, `UPDATE patch_approvals a SET deliver_since = $3, deliver_stop = NULL
 		FROM unnest($1::text[], $2::text[]) AS x(item, fixed_in)
 		WHERE a.item = x.item AND a.fixed_in = x.fixed_in AND ($4 OR (a.deliver_since IS NULL) <> ($3::timestamptz IS NULL))`, items, fixes, since, again)
 	return int(tag.RowsAffected()), err
@@ -80,9 +88,37 @@ func (p *Postgres) SetPatchDelivery(ctx context.Context, list []PatchApproval, s
 
 // SetThirdPartyDelivery: o mesmo, de um programa de terceiros numa versão.
 func (p *Postgres) SetThirdPartyDelivery(ctx context.Context, app, version string, since *time.Time, again bool) (bool, error) {
-	tag, err := p.pool.Exec(ctx, `UPDATE thirdparty_approvals SET deliver_since = $3
+	tag, err := p.pool.Exec(ctx, `UPDATE thirdparty_approvals SET deliver_since = $3, deliver_stop = NULL
 		WHERE app_id = $1 AND version = $2 AND ($4 OR (deliver_since IS NULL) <> ($3::timestamptz IS NULL))`, app, version, since, again)
 	return tag.RowsAffected() == 1, err
+}
+
+// StopPatchDelivery grava a parada das aprovações dadas (nil: desfaz). Só nas que ainda têm a entrega desde a data dada: se alguém retomou
+// ou parou enquanto se olhavam os resultados, vale o que a pessoa fez.
+func (p *Postgres) StopPatchDelivery(ctx context.Context, list []PatchApproval, stop *DeliveryStop) error {
+	items, fixes, since := make([]string, len(list)), make([]string, len(list)), make([]*time.Time, len(list))
+	for i, a := range list {
+		items[i], fixes[i], since[i] = a.Item, a.FixedIn, a.DeliverSince
+	}
+	_, err := p.pool.Exec(ctx, `UPDATE patch_approvals a SET deliver_stop = $4
+		FROM unnest($1::text[], $2::text[], $3::timestamptz[]) AS x(item, fixed_in, since)
+		WHERE a.item = x.item AND a.fixed_in = x.fixed_in AND a.deliver_since = x.since`, items, fixes, since, stopJSON(stop))
+	return err
+}
+
+// StopThirdPartyDelivery: o mesmo, de um programa numa versão.
+func (p *Postgres) StopThirdPartyDelivery(ctx context.Context, a ThirdPartyApproval, stop *DeliveryStop) error {
+	_, err := p.pool.Exec(ctx, `UPDATE thirdparty_approvals SET deliver_stop = $4 WHERE app_id = $1 AND version = $2 AND deliver_since = $3`,
+		a.AppID, a.Version, a.DeliverSince, stopJSON(stop))
+	return err
+}
+
+func stopJSON(stop *DeliveryStop) []byte {
+	if stop == nil {
+		return nil
+	}
+	b, _ := json.Marshal(stop)
+	return b
 }
 
 // DeliveryChanged começa o detalhe do job que a entrega cancelou porque a aprovação mudou: ele não conta como tentativa.
@@ -159,7 +195,7 @@ func (m *Memory) SetPatchDelivery(_ context.Context, list []PatchApproval, since
 	for _, x := range list {
 		k := ApprovalKey(x.Item, x.FixedIn)
 		if a, ok := m.approvals[k]; ok && (again || (a.DeliverSince == nil) != (since == nil)) {
-			a.DeliverSince = since
+			a.DeliverSince, a.Stop = since, nil
 			m.approvals[k] = a
 			n++
 		}
@@ -175,10 +211,36 @@ func (m *Memory) SetThirdPartyDelivery(_ context.Context, app, version string, s
 	if !ok || !again && (a.DeliverSince == nil) == (since == nil) {
 		return false, nil
 	}
-	a.DeliverSince = since
+	a.DeliverSince, a.Stop = since, nil
 	m.tpApprovals[k] = a
 	return true, nil
 }
+
+func (m *Memory) StopPatchDelivery(_ context.Context, list []PatchApproval, stop *DeliveryStop) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range list {
+		k := ApprovalKey(x.Item, x.FixedIn)
+		if a, ok := m.approvals[k]; ok && sameTime(a.DeliverSince, x.DeliverSince) {
+			a.Stop = stop
+			m.approvals[k] = a
+		}
+	}
+	return nil
+}
+
+func (m *Memory) StopThirdPartyDelivery(_ context.Context, x ThirdPartyApproval, stop *DeliveryStop) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := TPApprovalKey(x.AppID, x.Version)
+	if a, ok := m.tpApprovals[k]; ok && sameTime(a.DeliverSince, x.DeliverSince) {
+		a.Stop = stop
+		m.tpApprovals[k] = a
+	}
+	return nil
+}
+
+func sameTime(a, b *time.Time) bool { return a != nil && b != nil && a.Equal(*b) }
 
 func (m *Memory) CancelDeliveryJobs(_ context.Context, types []string, app string, now time.Time) (int, error) {
 	m.mu.Lock()

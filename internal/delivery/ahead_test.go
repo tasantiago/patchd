@@ -37,16 +37,17 @@ func TestOQueACampanhaNaoSegura(t *testing.T) {
 		programa("google-chrome", "141.0", true), programa("google-chrome", "142.0", true), programa("google-chrome/macos", "142.1", true),
 		programa("vlc", "3.0.21", false), programa("7zip", "24.09", true),
 	}
+	patches[4].Stop, apps[4].Stop = &store.DeliveryStop{Failed: 5, Total: 5}, &store.DeliveryStop{Failed: 5, Total: 5}
 	for nome, c := range map[string]struct {
 		c             campaign.Campaign
 		nomes         string
 		patches, apps int
 	}{
-		"todas do sistema":    {campaign.Campaign{Type: campaign.TypeOSAll}, "KB5127648; curl 8.5.0-2ubuntu10.7; macOS 26.2; macOS 27", 5, 0},
+		"todas do sistema":    {campaign.Campaign{Type: campaign.TypeOSAll}, "KB5127648; curl 8.5.0-2ubuntu10.7 (parou sozinha); macOS 26.2; macOS 27", 5, 0},
 		"o KB":                {campaign.Campaign{Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648", "KB5130001"}}, "KB5127648", 2, 0},
 		"o KB só aprovado":    {campaign.Campaign{Type: jobs.TypeWinUpdate, Sources: []string{"KB5130001"}}, "", 0, 0},
-		"os pacotes":          {campaign.Campaign{Type: jobs.TypeUpdate, Sources: []string{"curl", "bash"}}, "curl 8.5.0-2ubuntu10.7", 1, 0},
-		"todos os programas":  {campaign.Campaign{Type: campaign.TypeThirdPartyAll}, "7zip 24.09; google-chrome 142.0; google-chrome 142.1 (Macs)", 0, 4},
+		"os pacotes":          {campaign.Campaign{Type: jobs.TypeUpdate, Sources: []string{"curl", "bash"}}, "curl 8.5.0-2ubuntu10.7 (parou sozinha)", 1, 0},
+		"todos os programas":  {campaign.Campaign{Type: campaign.TypeThirdPartyAll}, "7zip 24.09 (parou sozinha); google-chrome 142.0; google-chrome 142.1 (Macs)", 0, 4},
 		"o programa":          {campaign.Campaign{Type: jobs.TypeThirdParty, App: "google-chrome", Version: "142.0"}, "google-chrome 142.0; google-chrome 142.1 (Macs)", 0, 2},
 		"o programa dos Macs": {campaign.Campaign{Type: jobs.TypeThirdParty, App: "google-chrome/macos", Version: "142.1"}, "google-chrome 142.1 (Macs)", 0, 1},
 		"versão mais nova":    {campaign.Campaign{Type: jobs.TypeThirdParty, App: "7zip", Version: "25.00"}, "", 0, 0}, // a que vai sozinha é outra, anterior

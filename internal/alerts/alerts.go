@@ -67,7 +67,7 @@ type Store interface {
 	SelfServiceRequests(ctx context.Context, f store.RequestFilter) ([]store.SelfServiceRequest, error)
 	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
-	delivery.HeldStore
+	delivery.ReviewStore
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)

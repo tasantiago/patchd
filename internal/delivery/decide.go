@@ -116,11 +116,10 @@ const (
 	brakeFailures = 5
 )
 
-// Brake é a parada de uma entrega que falha demais. Held falso: segue.
+// Brake é a conta de uma entrega. Held: falha demais, e para.
 type Brake struct {
-	Held          bool
-	Failed, Total int
-	Reason        string // o motivo que mais se repete
+	Held bool
+	store.DeliveryStop
 }
 
 // Result é um job da entrega com o que ele levou.
@@ -138,17 +137,19 @@ func Results(list []store.DeliveryJob) []Result {
 	return out
 }
 
-// Check olha os resultados da entrega no parque, do mais novo para o mais antigo, desde a aprovação: só os jobs que levaram o que covers diz.
+// Check olha os resultados da entrega no parque, do mais novo para o mais antigo, desde a aprovação: só os jobs que levaram o que covers diz, e
+// o último de cada computador, que pode ter tentado mais de uma vez.
 func Check(results []Result, covers func(keys []string) bool, since time.Time) (b Brake) {
-	reasons := map[string]int{}
+	reasons, seen := map[string]int{}, map[string]bool{}
 	for _, j := range results {
 		if b.Total == brakeWindow {
 			break
 		}
 		failed := j.State == jobs.StateFailed || j.State == jobs.StateRejected
-		if !failed && j.State != jobs.StateDone || !tried(j.DeliveryJob, since) || !covers(j.Keys) {
+		if !failed && j.State != jobs.StateDone || seen[j.MachineID] || !tried(j.DeliveryJob, since) || !covers(j.Keys) {
 			continue
 		}
+		seen[j.MachineID] = true
 		b.Total++
 		if !failed {
 			continue
@@ -162,9 +163,9 @@ func Check(results []Result, covers func(keys []string) bool, since time.Time) (
 	return b
 }
 
-// Text: por que a entrega parou.
-func (b Brake) Text() string {
-	return fmt.Sprintf("a entrega parou sozinha: %d dos últimos %d computadores não conseguiram (%s)", b.Failed, b.Total, b.Reason)
+// StopText: por que a entrega parou.
+func StopText(s store.DeliveryStop) string {
+	return fmt.Sprintf("a entrega parou sozinha: %d dos últimos %d computadores não conseguiram (%s)", s.Failed, s.Total, s.Reason)
 }
 
 var kbName = regexp.MustCompile(`KB[0-9]{4,8}`)
@@ -181,20 +182,34 @@ func TypeOf(item, fixedIn string) string {
 	return jobs.TypeUpdate
 }
 
+// FixName: a correção de um item, pelo nome. No Windows é o KB e no Mac é a versão, e uma só fecha muitas CVEs; no Linux, ela é do pacote.
+func FixName(item, fixedIn string) string {
+	switch TypeOf(item, fixedIn) {
+	case jobs.TypeWinUpdate:
+		return strings.Join(kbName.FindAllString(fixedIn, -1), ", ")
+	case jobs.TypeMacUpdate:
+		return "macOS " + fixedIn
+	}
+	return item + " " + fixedIn
+}
+
 // Covers: um job com essas chaves leva a correção do item. No Linux vale a versão: o pacote do job é o instalado, que nem sempre tem o nome da
 // fonte aprovada (a curl instala a libcurl4).
-func Covers(item, fixedIn string, keys []string) bool {
+func Covers(item, fixedIn string, keys []string) bool { return covering(item, fixedIn)(keys) }
+
+func covering(item, fixedIn string) func(keys []string) bool {
 	if fixedIn == "" {
-		return false
+		return func([]string) bool { return false }
 	}
+	has := func(k string) bool { return strings.HasSuffix(k, " "+fixedIn) }
 	switch TypeOf(item, fixedIn) {
 	case jobs.TypeWinUpdate:
 		kbs := kbName.FindAllString(fixedIn, -1)
-		return slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(kbs, k) })
+		has = func(k string) bool { return slices.Contains(kbs, k) }
 	case jobs.TypeMacUpdate:
-		return slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(k, fixedIn) })
+		has = func(k string) bool { return strings.Contains(k, fixedIn) }
 	}
-	return slices.ContainsFunc(keys, func(k string) bool { return strings.HasSuffix(k, " "+fixedIn) })
+	return func(keys []string) bool { return slices.ContainsFunc(keys, has) }
 }
 
 // Mark: o que todo job que leva a correção traz escrito no pedido, para o banco só devolver os dela: o número do KB ou a versão. Vazio: não dá
