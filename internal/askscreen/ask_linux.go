@@ -6,6 +6,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -82,4 +83,14 @@ func procX(proc, uid string, owner func(path string) (uint32, bool)) (display, x
 // Tell mostra um recado na tela de quem está na sessão gráfica, sem esperar que o fechem.
 func (a *Asker) Tell(ctx context.Context, title, text string) (string, error) {
 	return a.tellLinux(ctx, title, text)
+}
+
+// displayFromEnviron: o DISPLAY de um environ, só o de uma tela deste computador.
+func displayFromEnviron(b []byte) string {
+	for _, kv := range strings.Split(string(b), "\x00") {
+		if v, ok := strings.CutPrefix(kv, "DISPLAY="); ok && validDisplay(v) {
+			return v
+		}
+	}
+	return ""
 }
