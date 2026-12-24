@@ -16,8 +16,8 @@ import (
 	"github.com/tasantiago/patchd/internal/ui"
 )
 
-// As impressoras (docs/impressoras.md): a lista vem da TI, as de perto primeiro; quem adiciona é a
-// própria Central, na conta de quem usa, sem administrador, como faria o Explorador do Windows.
+// As impressoras (docs/impressoras.md): a lista vem da TI, as de perto primeiro. No Windows, quem adiciona é a própria Central, na conta de quem
+// usa, sem administrador, como faria o Explorador do Windows. No Linux isso pede administrador, e quem adiciona é o agente.
 
 const tabPrinters = "impressoras"
 
@@ -59,6 +59,7 @@ type printersPage struct {
 	Total         int
 	Near          bool // sabemos quais ficam perto
 	Error         bool
+	ForAll        bool // a adicionada vale para todos do computador
 }
 
 func (a *App) printerList(ctx context.Context) ([]protocol.SelfServicePrinter, bool) {
@@ -77,7 +78,7 @@ func (a *App) printersPage(ctx context.Context, d *pageData, resp localapi.Respo
 	if d.Tab != tabPrinters {
 		return
 	}
-	p := &printersPage{Clear: a.base() + "?aba=" + tabPrinters, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
+	p := &printersPage{ForAll: a.PrintersByAgent, Clear: a.base() + "?aba=" + tabPrinters, Search: clip(strings.Join(strings.Fields(q.Get("busca")), " "), maxStoreSearch)}
 	d.Printers = p
 	list, ok := a.printerList(ctx)
 	p.Error, p.Total = !ok, len(list)
@@ -142,34 +143,51 @@ func (a *App) printerAction(w http.ResponseWriter, r *http.Request) {
 			p = x
 		}
 	}
-	if !protocol.ValidPrinterPath(p.Path) {
+	if p.ID == 0 {
 		back(flash{"atencao", "Esta impressora não está mais na lista."}, tabPrinters)
 		return
 	}
 	done := make(chan error, 1)
 	go func() {
-		if do == "padrao" {
+		switch {
+		case do == "padrao":
 			done <- a.Printers.SetDefault(p.Path)
-			return
+		case a.PrintersByAgent:
+			done <- a.addByAgent(context.WithoutCancel(ctx), p.ID)
+		default:
+			done <- a.Printers.Add(p.Path)
 		}
-		done <- a.Printers.Add(p.Path)
 	}()
 	select {
 	case err = <-done:
 	case <-time.After(cmp.Or(a.printerWait, printerWait)):
-		back(flash{"atencao", "O Windows ainda está conectando à " + p.Name + ". Ela aparece como “adicionada” aqui quando terminar."}, tabPrinters)
+		back(flash{"atencao", "O computador ainda está conectando à " + p.Name + ". Ela aparece como “adicionada” aqui quando terminar."}, tabPrinters)
 		return
 	}
 	switch {
 	case err != nil && do == "adicionar":
 		a.printerFailed(p, err, back)
 	case err != nil:
-		back(flash{"erro", "O Windows não aceitou a mudança da impressora padrão: " + err.Error() + "."}, tabPrinters)
+		back(flash{"erro", "A impressora padrão não mudou: " + err.Error() + "."}, tabPrinters)
 	case do == "padrao":
 		back(flash{"sucesso", p.Name + " é a sua impressora padrão."}, tabPrinters)
 	default:
 		back(flash{"sucesso", p.Name + " adicionada. Já aparece ao mandar imprimir."}, tabPrinters)
 	}
+}
+
+// addByAgent pede ao agente para pôr a impressora no computador.
+func (a *App) addByAgent(ctx context.Context, id int64) error {
+	ctx, cancel := context.WithTimeout(ctx, printerWait)
+	defer cancel()
+	r, err := a.Call(ctx, localapi.Request{Op: localapi.OpPrinterAdd, ID: id})
+	switch {
+	case err != nil:
+		return errors.New("o agente deste computador não respondeu")
+	case !r.OK:
+		return errors.New(cmp.Or(r.Error, "o agente deste computador não conseguiu"))
+	}
+	return nil
 }
 
 // printerFailed: não adicionou. Com o pedido de ajuda ligado, ele já vai escrito.
@@ -190,7 +208,7 @@ func (a *App) printerFailed(p protocol.SelfServicePrinter, err error, back func(
 
 const printersTmpl = `{{define "impressoras"}}{{with .Printers}}<section><h1>Impressoras</h1>
 {{if .Error}}<p class="aviso atencao" role="status">Não foi possível ler as impressoras agora. Tente de novo em alguns minutos.</p>
-{{else}}<p class="nota">Adicione a que for usar: ela passa a aparecer quando você manda imprimir. Só na sua conta.</p>
+{{else}}<p class="nota">Adicione a que for usar: ela passa a aparecer quando você manda imprimir. {{if .ForAll}}Vale para todos que usam este computador.{{else}}Só na sua conta.{{end}}</p>
 {{if gt .Total 8}}<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="impressoras"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Ex.: colorida, 3º andar" aria-label="Buscar impressora"><button type="submit">Buscar</button>{{if .Search}} <a href="{{.Clear}}">ver todas</a>{{end}}</form>{{end}}
 {{range $i, $g := .Groups}}{{if .Label}}<h2>{{.Label}}</h2>{{end}}<ul class="lista">{{range .List}}<li><div><strong>{{.Name}}</strong>{{if .Place}}<span class="ver">{{.Place}}</span>{{end}}{{if .Note}}<span class="det">{{.Note}}</span>{{end}}</div>
 {{if .Default}}<span class="selo sucesso">sua padrão</span>{{else}}<form method="post" action="{{$.Base}}impressora"><input type="hidden" name="id" value="{{.ID}}">{{if .Has}}<span class="selo neutro">adicionada</span> <button class="sec" type="submit" name="acao" value="padrao" aria-label="Usar {{.Name}} como padrão">Usar como padrão</button>{{else}}<button type="submit" name="acao" value="adicionar" aria-label="Adicionar {{.Name}}">Adicionar</button>{{end}}</form>{{end}}</li>{{end}}</ul>

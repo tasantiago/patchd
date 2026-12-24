@@ -261,7 +261,7 @@ type Store interface {
 	HelpTickets(ctx context.Context, f store.HelpFilter) ([]helpdesk.Ticket, error)
 	SaveHelpTicket(ctx context.Context, t helpdesk.Ticket, e helpdesk.Event) error
 	Printers(ctx context.Context) ([]store.Printer, error)
-	PrinterCount(ctx context.Context) (int, error)
+	PrinterCount(ctx context.Context, goos string) (int, error)
 	SavePrinters(ctx context.Context, list []store.Printer) error
 	DeletePrinter(ctx context.Context, id int64) (bool, error)
 	NoteMachinePeople(ctx context.Context, machineID string, people []store.PersonSeen, now time.Time) error
