@@ -260,7 +260,7 @@ func TestLoteELigaDesligaNosParametros(t *testing.T) {
 	b := pagina(e.h, "POST", "/painel/patch/aprovar-lote", sessaoAdmin, conferir).Body.String()
 	_, resto, _ := strings.Cut(b, `name="resumo" value="`)
 	resumo, _, _ := strings.Cut(resto, `"`)
-	if !strings.Contains(b, `name="entregar" value="1" checked`) || resumo == "" {
+	if !strings.Contains(b, `name="entregar" value="1" checked`) || resumo == "" || !strings.Contains(b, "Com a entrega marcada, abaixo, aprovar já manda instalar em cada computador que precisa.") {
 		t.Fatalf("conferência do lote:\n%s", b)
 	}
 	l := e.pede("/painel/patch/aprovar-lote", url.Values{"filtro": {"1"}, "confirmar": {"1"}, "resumo": {resumo}, "entrega": {"perguntou"}, "entregar": {"1"}})

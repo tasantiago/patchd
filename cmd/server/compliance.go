@@ -306,6 +306,7 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 	}
 
 	sources := sourcePackages(inv.Software)
+	byCatalog := false // o Ubuntu e o Fedora, pelo catálogo deles; nos outros Linux, a avaliação já é a busca da máquina
 	switch inv.OS.ID {
 	case "ubuntu":
 		known, err := st.UbuntuEcosystemsKnown(ctx)
@@ -314,15 +315,14 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		}
 		eco, ok := compliance.UbuntuEcosystem(inv.OS.Version, known)
 		if !ok {
-			ev.Note = fmt.Sprintf("Ubuntu %s não está no catálogo do OSV: versão sem suporte, ou o catálogo do Ubuntu não foi sincronizado", inv.OS.Version)
-			return ev, nil
+			return ev, evaluateOffCatalog(ctx, st, inv, opts.Now, &ev, fmt.Sprintf("Ubuntu %s não está no catálogo do OSV: versão sem suporte, ou o catálogo do Ubuntu não foi sincronizado", inv.OS.Version))
 		}
 		adv, err := st.UbuntuAdvisories(ctx, eco, sources)
 		if err != nil {
 			return ev, err
 		}
 		r := compliance.EvaluateLinux(version.Dpkg, inv.Software, inv.OS.Kernel, adv)
-		ev.Catalog, ev.Linux = eco, &r
+		ev.Catalog, ev.Linux, byCatalog = eco, &r, true
 	case "fedora":
 		known, err := st.FedoraReleasesKnown(ctx)
 		if err != nil {
@@ -330,8 +330,7 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		}
 		rel, ok := compliance.FedoraRelease(inv.OS.Version, known)
 		if !ok {
-			ev.Note = fmt.Sprintf("Fedora %s não está no catálogo do Bodhi: versão fora de suporte (archived), ou o catálogo do Fedora não foi sincronizado", inv.OS.Version)
-			return ev, nil
+			return ev, evaluateOffCatalog(ctx, st, inv, opts.Now, &ev, fmt.Sprintf("Fedora %s não está no catálogo do Bodhi: versão fora de suporte (archived), ou o catálogo do Fedora não foi sincronizado", inv.OS.Version))
 		}
 		adv, err := st.FedoraAdvisories(ctx, rel, sources)
 		if err != nil {
@@ -343,7 +342,7 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		}
 		compliance.InferFedoraKEV(adv, vulns)
 		r := compliance.EvaluateLinux(version.RPM, inv.Software, inv.OS.Kernel, adv)
-		ev.Catalog, ev.Linux = rel, &r
+		ev.Catalog, ev.Linux, byCatalog = rel, &r, true
 	case "windows":
 		if err := evaluateWindows(ctx, st, inv.OS, opts, &ev); err != nil {
 			return ev, err
@@ -366,7 +365,7 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		}
 	}
 
-	if ev.Linux != nil && (inv.OS.ID == "ubuntu" || inv.OS.ID == "fedora") { // nas outras, a avaliação já é a busca
+	if byCatalog {
 		rep, ok, err := st.LatestScan(ctx, id)
 		if err != nil {
 			return ev, err
@@ -391,6 +390,20 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		ev.Third = &r
 	}
 	return ev, nil
+}
+
+// evaluateOffCatalog: a versão do Ubuntu ou do Fedora que o catálogo não tem, porque saiu de suporte ou porque ele ainda não a trouxe. O que falta
+// é o que a busca da própria máquina diz, com o aviso; sem a busca, why explica por que não há avaliação.
+func evaluateOffCatalog(ctx context.Context, st complianceStore, inv protocol.InventoryReport, now time.Time, ev *machineEval, why string) error {
+	if err := evaluateOwnSearch(ctx, st, inv, now, ev); err != nil {
+		return err
+	}
+	if ev.Linux == nil {
+		ev.Note = why + ". " + ev.Note
+		return nil
+	}
+	ev.Warnings = append(ev.Warnings, why+". A lista é a da busca da própria máquina")
+	return nil
 }
 
 // ownSearchStale: a busca (ou a lista de pacotes que ela consultou) mais velha que isto vira aviso.

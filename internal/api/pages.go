@@ -1498,7 +1498,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-terceiros-lote"}}{{template "topo" .}}
 <p><a href="{{.Back}}">← Programas de terceiros</a></p>
 <h1>Aprovar instaladores em lote <span class="muted">› conferência</span></h1>
-<p class="aviso atencao">{{len .Rows}} {{if eq (len .Rows) 1}}versão será aprovada{{else}}versões serão aprovadas{{end}}. A partir daí, o patchd pode instalá-las onde o plano diz atualizar.</p>
+<p class="aviso atencao">{{len .Rows}} {{if eq (len .Rows) 1}}versão será aprovada{{else}}versões serão aprovadas{{end}}. {{if .Deliver}}Com a entrega marcada, abaixo, aprovar já manda instalar em cada computador que precisa.{{else}}A partir daí, o patchd pode instalá-las onde o plano diz atualizar.{{end}}</p>
 {{if .FilterTotal}}<p class="aviso atencao">O filtro tem {{.FilterTotal}} programas aguardando; este lote leva os {{.Max}} primeiros, pela ordem da lista. Os demais ficam para o próximo lote.</p>{{end}}
 {{if .Skipped}}<p class="muted">{{.Skipped}} marcado(s) ficaram de fora: já aprovados, excluídos, ou fora do parque.</p>{{end}}
 <form method="post" action="/painel/patch/terceiros/aprovar-lote">
@@ -1639,8 +1639,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-lote"}}{{template "topo" .}}
 <p><a href="{{.Back}}">← Patch</a></p>
 <h1>Aprovar em lote <span class="muted">› conferência</span></h1>
-{{if .FixMode}}<p class="aviso atencao">{{.Total}} {{if eq .Total 1}}correção será aprovada{{else}}correções serão aprovadas{{end}}: {{.FixItems}} item(ns) aguardando ao todo{{if .Exploited}}, em {{.Exploited}} correção(ões) com exploração conhecida{{end}}. A partir daí, cada item pode entrar em atualização e em campanha.</p>
-{{else}}<p class="aviso atencao">{{.Total}} {{if eq .Total 1}}item será aprovado{{else}}itens serão aprovados{{end}} com a correção indicada{{if .Exploited}}, {{.Exploited}} com exploração conhecida{{end}}. A partir daí, cada um pode entrar em atualização e em campanha.</p>{{end}}
+{{if .FixMode}}<p class="aviso atencao">{{.Total}} {{if eq .Total 1}}correção será aprovada{{else}}correções serão aprovadas{{end}}: {{.FixItems}} item(ns) aguardando ao todo{{if .Exploited}}, em {{.Exploited}} correção(ões) com exploração conhecida{{end}}. {{if .Deliver}}Com a entrega marcada, abaixo, aprovar já manda instalar em cada computador que precisa.{{else}}A partir daí, cada item pode entrar em atualização e em campanha.{{end}}</p>
+{{else}}<p class="aviso atencao">{{.Total}} {{if eq .Total 1}}item será aprovado{{else}}itens serão aprovados{{end}} com a correção indicada{{if .Exploited}}, {{.Exploited}} com exploração conhecida{{end}}. {{if .Deliver}}Com a entrega marcada, abaixo, aprovar já manda instalar em cada computador que precisa.{{else}}A partir daí, cada um pode entrar em atualização e em campanha.{{end}}</p>{{end}}
 {{if .More}}<p class="muted">A tabela mostra {{if .FixMode}}as{{else}}os{{end}} {{len .Rows}} {{if .FixMode}}primeiras{{else}}primeiros{{end}}, pela ordem da lista (exploradas e mais graves primeiro); {{if .FixMode}}as outras{{else}}os outros{{end}} {{.More}} entram no mesmo lote.</p>{{end}}
 {{if .Skipped}}<p class="muted">{{.Skipped}} marcado(s) ficaram de fora: já aprovados, ou não estão mais pendentes.</p>{{end}}
 <form method="post" action="/painel/patch/aprovar-lote">
@@ -1663,7 +1663,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-correcao"}}{{template "topo" .}}
 <p><a href="{{.Back}}">← Itens da correção</a></p>
 <h1>Aprovar a correção <code>{{.FixedIn}}</code> <span class="muted">› conferência</span></h1>
-<p class="aviso atencao">{{.Items}} {{if eq .Items 1}}CVE será aprovada{{else}}CVEs serão aprovadas{{end}}{{if .Exploited}}, {{.Exploited}} com exploração conhecida{{end}}, em {{.Machines}} máquina(s) ({{.Systems}}). A partir daí, essa correção pode entrar em atualização e em campanha.</p>
+<p class="aviso atencao">{{.Items}} {{if eq .Items 1}}CVE será aprovada{{else}}CVEs serão aprovadas{{end}}{{if .Exploited}}, {{.Exploited}} com exploração conhecida{{end}}, em {{.Machines}} máquina(s) ({{.Systems}}). {{if .Deliver}}Com a entrega marcada, abaixo, aprovar já manda instalar em cada computador que precisa.{{else}}A partir daí, essa correção pode entrar em atualização e em campanha.{{end}}</p>
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Resumo</h2><span class="muted">avaliação de agora</span></div><dl class="dados">
 <dt>Correção</dt><dd><code>{{.FixedIn}}</code></dd>

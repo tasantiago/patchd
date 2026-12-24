@@ -36,12 +36,13 @@ continua na página do token.
 
 | Família | Distribuições conferidas | Atualizações |
 |---|---|---|
-| Debian | Ubuntu 22.04 e 24.04, Debian 12 e 13, Linux Mint 22 | `apt` |
-| Red Hat | RHEL 9, Rocky 8, 9 e 10, AlmaLinux 9 e 10, Oracle Linux 9 | `dnf` 4 |
-| Fedora | Fedora 42 e 43 | `dnf` 5 |
+| Debian | **Ubuntu 22.04, 24.04 e 26.04**, **Debian 12 e 13**, e os derivados abaixo | `apt` |
+| Red Hat | RHEL 9, **Rocky 8, 9 e 10**, AlmaLinux 9 e 10, Oracle Linux 9 | `dnf` 4 |
+| Fedora | Fedora 42, **43, 44 e 45** | `dnf` 5 |
 
-Conferido em 24/12/2026, nos contêineres de cada uma, com o `systemd` rodando: o agente lê os pacotes, busca as correções de segurança,
-instala as pedidas e busca de novo para provar que saíram da lista. O kernel e o reinício não se conferem num contêiner.
+Conferido em 24/12/2026: o agente lê os pacotes, busca as correções de segurança, instala as pedidas e busca de novo para provar que saíram da
+lista. **As em negrito, em máquina virtual**, com o núcleo, o SELinux ou o AppArmor e o reinício de verdade: o agente entrou pelo pacote do
+painel, e os pedidos saíram do painel. As outras, num contêiner com o `systemd`.
 
 As outras da família do RHEL (CentOS Stream) seguem o mesmo caminho, porque o agente decide pelo `ID` e pelo `ID_LIKE` do `/etc/os-release`. O
 openSUSE e o Arch ainda não têm inventário nem busca.
@@ -49,7 +50,8 @@ openSUSE e o Arch ainda não têm inventário nem busca.
 ### Os derivados do Debian e do Ubuntu
 
 Cada um conferido em 24/12/2026 com o sistema dele, da imagem oficial ou do próprio ISO: o inventário, a busca e quais dos programas prontos os
-repositórios oferecem (perto de 40 dos 49; os outros, pelo Snap ou pelo Flatpak).
+repositórios oferecem (perto de 40 dos 49; os outros, pelo Snap ou pelo Flatpak). O Mint 27, o Zorin, o Pop!_OS, o elementary, o LMDE, o Kali e o
+Deepin também **ligados**, com o agente posto pelo pacote do painel: diagnóstico, instalar, buscar, aprovar, atualizar e remover.
 
 | Derivado | Feito de | O que muda |
 |---|---|---|
@@ -57,7 +59,7 @@ repositórios oferecem (perto de 40 dos 49; os outros, pelo Snap ou pelo Flatpak
 | Zorin OS 18 | Ubuntu 24.04 | nada |
 | Pop!_OS 26.04 | Ubuntu 26.04 | a área de trabalho é o COSMIC, no Wayland: a Tela remota não funciona, e o cartão diz |
 | elementary OS 8 | Ubuntu 24.04 | nada |
-| KDE neon | Ubuntu 22.04 ou 24.04 | no Wayland, sem a Tela remota |
+| KDE neon, TUXEDO OS | Ubuntu 24.04 (o neon antigo, 22.04) | a área de trabalho é o KDE: no Wayland, sem a Tela remota |
 | LMDE 7 (o Mint feito do Debian) | Debian 13 | nada |
 | Parrot 7 | Debian 13 | nada |
 | Linux Lite 8, Kubuntu, Xubuntu, Lubuntu | — | apresentam-se como Ubuntu, e são tratados como ele |
@@ -158,6 +160,8 @@ Na busca da própria máquina, contam as correções de segurança do que está 
 mostra *busca da própria máquina* no lugar do catálogo; aprovar, atualizar e fazer campanha é igual ao resto. O que a pessoa atualizou por
 conta própria depois da busca sai da lista no inventário seguinte.
 
+- **Uma versão do Ubuntu ou do Fedora que não está no catálogo**, porque já saiu de suporte ou porque ele ainda não a trouxe, também usa a
+  busca da própria máquina, e a página avisa. Sem suporte, ela continua *Faltando* mesmo com a lista vazia.
 - **O `apt` diz o que falta, e não por quê.** O servidor guarda os avisos do Ubuntu (USN) e do Debian (DSA e DLA) e casa cada pendência com os que ela
   resolve: daí vêm o número do aviso, as CVEs e o que já é explorado. O aviso que o repositório do computador ainda não entrega não vira
   pendência. Um derivado só ganha os avisos com o agente atual, que diz de quem ele é feito.
