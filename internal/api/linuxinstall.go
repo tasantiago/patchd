@@ -220,20 +220,24 @@ func (a *api) linuxInstallAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, machinePath(id)+"?"+url.Values{"aba": {"software"}, "erro": {"instalar"}, "motivo": {shortError(why, 300)}}.Encode(), http.StatusSeeOther)
 	}
 	var p jobs.InstallParams
-	if app := r.PostFormValue("app"); app != "" {
+	switch app, typed := r.PostFormValue("app"), r.PostFormValue("pacote"); {
+	case app != "":
 		rule, ok := a.linuxAppByID(app)
 		if !ok {
 			refuse("o programa saiu da lista")
 			return
 		}
 		p = linuxAppParams(rule)
-	} else {
+	case typed == "":
+		refuse("escolha o programa")
+		return
+	default:
 		if s.Role != panel.RoleAdmin { // fora da lista da TI, só quem cuida dela
 			a.forbidden(w, r, s, "instalar um pacote fora da lista")
 			return
 		}
 		var err error
-		if p, err = typedInstall(r.PostFormValue("origem"), r.PostFormValue("pacote")); err != nil {
+		if p, err = typedInstall(r.PostFormValue("origem"), typed); err != nil {
 			refuse(err.Error())
 			return
 		}

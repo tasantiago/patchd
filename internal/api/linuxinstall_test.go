@@ -102,6 +102,7 @@ func TestInstalarProgramaNoLinuxPeloPainel(t *testing.T) {
 		"livre, atendente": {sessaoN1, url.Values{"origem": {"apt"}, "pacote": {"htop"}}, "403"},
 		"livre, uma opção": {sessaoAdmin, url.Values{"origem": {"apt"}, "pacote": {"-y"}}, "nome de pacote inválido"},
 		"livre, vazio":     {sessaoAdmin, url.Values{"origem": {"apt"}, "pacote": {" "}}, "escreva o nome"},
+		"nada escolhido":   {sessaoN1, url.Values{}, "escolha o programa"},
 		"livre, dois snap": {sessaoAdmin, url.Values{"origem": {"snap"}, "pacote": {"a b"}}, "um programa por vez"},
 		"sem origem":       {sessaoAdmin, url.Values{"origem": {"curl"}, "pacote": {"x"}}, "de onde o programa vem"},
 		"quem só lê":       {sessaoTeste, url.Values{"app": {"vlc"}}, "403"},
