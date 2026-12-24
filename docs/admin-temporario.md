@@ -30,7 +30,8 @@ sensíveis. **Segurança dos dispositivos** mostra quem está administrador agor
 o prazo dentro delas:
 
 - a do **`sudo`**, em `/etc/sudoers.d/patchd-tempo-<número da conta>`, para o terminal. Ela passa pelo `visudo` antes de valer, e o próprio
-  `sudo` a recusa depois da hora, mesmo que o agente tenha parado;
+  `sudo` a recusa depois da hora, mesmo que o agente tenha parado. O `sudo` do Ubuntu 26.04 (o `sudo-rs`) não conhece o prazo: nele, a regra
+  sai quando o agente a apaga;
 - a do **polkit**, para as janelas que pedem a senha de um administrador (a loja de programas, os Ajustes). No Ubuntu 22.04, que tem o polkit
   antigo, ela não guarda a hora: sai quando o agente a apaga.
 
