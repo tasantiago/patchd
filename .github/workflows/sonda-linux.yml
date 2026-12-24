@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["gnome ubuntu:22.04", "gnome ubuntu:24.04", "gnome ubuntu:26.04", "gnome debian:13", "gnome fedora:43"]
+        alvo: ["gtela ubuntu:22.04", "gtela ubuntu:24.04", "gtela ubuntu:26.04", "gtela debian:13", "gtela fedora:43", "gtela rockylinux/rockylinux:9", "gtela rockylinux/rockylinux:10"]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
