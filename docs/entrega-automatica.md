@@ -31,6 +31,9 @@ ninguém estiver usando ([Atualizar o macOS](macos.md#atualizar-o-macos)).
 O formulário traz **Entregar já a cada computador que precisa**, marcado. Desmarque para só aprovar e levar aos poucos, numa campanha com
 piloto.
 
+**Uma campanha não segura o que já vai sozinho,** nem com piloto. A conferência dela diz quais atualizações estão assim, e o botão **Parar a
+entrega e levar só por campanha** resolve ali mesmo: elas continuam aprovadas, e deixam de ir sozinhas no parque todo.
+
 **O que já estava aprovado antes desta versão não vai sozinho.** Atualizar o servidor não instala nada no parque. A lista de Patch mostra
 quantas aprovações estão assim, e **Conferir e entregar também** liga todas, depois de mostrar o que são e em quantos computadores.
 

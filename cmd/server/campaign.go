@@ -19,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/installomator"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -387,6 +388,12 @@ func campaignCommand(ctx context.Context, st campaignStore, tp campaign.ThirdPar
 		}
 		fmt.Fprintf(stderr, "campanha %d criada (%s, %d equipamento(s), etapas: %s; observação de %v). O servidor libera \"%s\" no próximo minuto;\n"+
 			"acompanhe com: patchd-server campaign show -id %d\n", id, c.Type, len(targets), c.StagesText(false), c.Observe, c.StageLabel(0), id)
+		if n, err := goingAlone(ctx, st, c); err != nil {
+			fmt.Fprintf(stderr, "patchd-server: conferir a entrega automática: %v\n", err)
+		} else if n > 0 {
+			fmt.Fprintf(stderr, "atenção: %d atualização(ões) desta campanha estão com a entrega automática ligada: quem precisa recebe sem esperar a campanha nem o piloto;\n"+
+				"para levar só por aqui, pare a entrega na página de cada uma, no painel (docs/entrega-automatica.md)\n", n)
+		}
 		fmt.Fprintln(stdout, id)
 		return exitOK
 	case "list":
@@ -544,6 +551,16 @@ func stagesText(c campaign.Campaign) string {
 		return "-"
 	}
 	return c.StagesText(true)
+}
+
+// goingAlone: quantas atualizações da campanha estão aprovadas com a entrega automática ligada.
+func goingAlone(ctx context.Context, st campaignStore, c campaign.Campaign) (int, error) {
+	patches, err := st.PatchApprovals(ctx)
+	if err != nil {
+		return 0, err
+	}
+	apps, err := st.ThirdPartyApprovals(ctx)
+	return len(delivery.Ahead(c, patches, apps).Names), err
 }
 
 // approvedPending: as pendências da máquina que têm a correção aprovada.

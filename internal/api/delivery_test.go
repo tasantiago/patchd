@@ -3,8 +3,10 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -425,6 +427,19 @@ func TestProgramaAprovadoVaiSozinho(t *testing.T) {
 	}
 	muda("ligar", "ligada")
 	muda("retomar", "retomada")
+	// A campanha de todos os programas também não segura o que já vai sozinho, e o botão deixa só ela levar.
+	todos := formCampanha("tipo", campaign.TypeThirdPartyAll)
+	if b := pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, todos).Body.String(); !strings.Contains(b, "já vai sozinha:</strong> google-chrome 155.0.8059.40.") {
+		t.Errorf("a campanha:\n%s", b)
+	}
+	todos.Set("parar", "1")
+	if b := pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, todos).Body.String(); !strings.Contains(b, "A entrega dessa atualização parou") || strings.Contains(b, "já vai sozinha") {
+		t.Errorf("parada pela campanha:\n%s", b)
+	}
+	if ap, _ := st.ThirdPartyApprovals(t.Context()); len(ap) != 1 || ap[0].DeliverSince != nil {
+		t.Errorf("continua aprovada, e sem entrega: %+v", ap)
+	}
+	muda("ligar", "ligada")
 	if l := e.pede("/painel/patch/terceiros/entrega", url.Values{"app": {""}, "acao": {"ligar"}}); l != "/painel/patch?aba=terceiros" {
 		t.Errorf("sem programa: %s", l)
 	}
@@ -539,5 +554,95 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 	}
 	if r := pagina(p.h, "POST", "/painel/macs/programas/entrega", sessaoTeste, url.Values{"parar": {marca("google-chrome", nova)}}); r.Code != http.StatusForbidden || desde() == nil {
 		t.Errorf("leitura parou: %d", r.Code)
+	}
+}
+
+// Uma campanha não segura o que já vai sozinho, nem com piloto: a conferência diz o quê, e um botão deixa só a campanha levar.
+func TestCampanhaDizOQueNaoSegura(t *testing.T) {
+	e := novaEntrega(t)
+	ids := parquePorPredio(t, e.st)
+	e.maquina("pc-42", mesa, itemCurl, itemBash)
+	sede, forum := fmt.Sprint(ids["PREDIO SEDE"]), fmt.Sprint(ids["FORUM GERAL"])
+	confere := func(sessao string, kv ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		f := formCampanha(append([]string{"sem_local", "", "sem_local_ok", "", "predio", sede + "|" + forum}, kv...)...)
+		return pagina(e.h, "POST", "/painel/campanhas/nova", sessao, f)
+	}
+	pacotes := []string{"tipo", "update", "fontes", "curl bash"}
+	piloto := append([]string{"piloto", "predio", "piloto_predio", forum}, pacotes...)
+	const botao = `<button form="criar" type="submit" name="parar" value="1">Parar a entrega e levar só por campanha</button>`
+	nada := func(quando string, r *httptest.ResponseRecorder) {
+		t.Helper()
+		if b := r.Body.String(); r.Code != http.StatusOK || !strings.Contains(b, "Conferir a campanha") || strings.Contains(b, "já vai sozinha") || strings.Contains(b, botao) {
+			t.Errorf("%s: %d\n%s", quando, r.Code, b)
+		}
+	}
+	e.pede("/painel/patch/aprovar", url.Values{"id": {"bash"}, "fix": {itemBash.FixedIn}, "entrega": {"perguntou"}}) // só aprovar
+	nada("nada vai sozinho", confere(sessaoAdmin, piloto...))
+	e.pede("/painel/patch/aprovar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}, "entrega": {"perguntou"}, "entregar": {"1"}})
+	b := confere(sessaoAdmin, piloto...).Body.String()
+	if !strings.Contains(b, "Uma atualização desta campanha já vai sozinha:</strong> curl 8.5.0-2ubuntu10.7.") || !strings.Contains(b, botao) ||
+		!strings.Contains(b, "Cada computador que precisa recebe sem esperar a campanha, nem o piloto dela: nas estações, no próximo contato de cada uma; nos servidores, na janela de manutenção do prédio.") ||
+		!strings.Contains(b, `<form class="lote" id="criar" method="post" action="/painel/campanhas/nova">`) {
+		t.Errorf("com piloto:\n%s", b)
+	}
+	if b := confere(sessaoAdmin, pacotes...).Body.String(); !strings.Contains(b, "recebe sem esperar a campanha: nas estações") {
+		t.Errorf("sem piloto:\n%s", b)
+	}
+	nada("outro pacote", confere(sessaoAdmin, "tipo", "update", "fontes", "bash"))
+	nada("outro tipo", confere(sessaoAdmin))
+	if b := confere(sessaoAdmin, "tipo", campaign.TypeOSAll).Body.String(); !strings.Contains(b, "já vai sozinha:</strong> curl 8.5.0-2ubuntu10.7.") {
+		t.Errorf("todas do sistema:\n%s", b)
+	}
+	// A que todos já instalaram não conta: não há a quem ela vá.
+	agora := time.Now()
+	vim := store.PatchApproval{Item: "vim", FixedIn: "9.1-7", ApprovedBy: "rui.lima", DeliverSince: &agora}
+	_, _ = e.st.ApprovePatch(t.Context(), vim)
+	nada("já instalada em todos", confere(sessaoAdmin, "tipo", "update", "fontes", "vim"))
+	// Desligada em Parâmetros, nada vai sozinho.
+	e.par[api.DeliveryKey], e.par[api.DeliveryServersKey] = delivery.ModeManual, delivery.ModeManual
+	nada("entrega desligada", confere(sessaoAdmin, piloto...))
+	e.par[api.DeliveryKey], e.par[api.DeliveryServersKey] = delivery.ModeContact, delivery.ModeWindow
+
+	// O botão: a entrega para, nada é criado, e a conferência volta com o que foi escolhido.
+	parar := append([]string{"parar", "1"}, piloto...)
+	if r := confere(sessaoTeste, parar...); r.Code != http.StatusForbidden {
+		t.Errorf("leitura: %d", r.Code)
+	}
+	r := confere(sessaoAdmin, parar...)
+	nada("parada", r)
+	if b := r.Body.String(); !strings.Contains(b, "A entrega dessa atualização parou: agora ela só vai por campanha, ou quando alguém pedir.") || !strings.Contains(b, `name="fontes" value="curl bash"`) ||
+		!strings.Contains(b, `name="piloto_predio" value="`+forum+`"`) {
+		t.Errorf("depois de parar:\n%s", b)
+	}
+	if l, _ := e.st.Campaigns(t.Context(), 10); len(l) != 0 {
+		t.Errorf("parar não cria: %+v", l)
+	}
+	ap, _ := e.st.PatchApprovals(t.Context())
+	for _, a := range ap {
+		if a.Item != "vim" && a.DeliverSince != nil {
+			t.Errorf("continua aprovada, e sem entrega: %+v", a)
+		}
+	}
+	if len(ap) != 3 {
+		t.Errorf("as três continuam aprovadas: %+v", ap)
+	}
+	if j := e.contato("pc-42"); len(j) != 0 {
+		t.Errorf("parada, nada vai sozinho: %+v", j)
+	}
+	if l, _ := e.st.AuditEvents(t.Context(), store.AuditFilter{Action: "patch.entrega", Limit: 5}); len(l) != 1 || l[0].Detail != "curl 8.5.0-2ubuntu10.7 · parada, para ir por campanha" {
+		t.Errorf("auditoria: %+v", l)
+	}
+	if r := confere(sessaoAdmin, parar...); strings.Contains(r.Body.String(), "parou") {
+		t.Error("de novo: não havia mais o que parar")
+	}
+
+	// Sem a avaliação do parque, avisa por todas as aprovadas com entrega, e a campanha continua possível.
+	e = novaEntrega(t)
+	e.src.err = errors.New("banco fora")
+	_, _ = e.st.ApprovePatch(t.Context(), vim)
+	r = pagina(e.h, "POST", "/painel/campanhas/nova", sessaoAdmin, formCampanha("tipo", campaign.TypeOSAll))
+	if b := r.Body.String(); r.Code != http.StatusOK || !strings.Contains(b, "já vai sozinha:</strong> vim 9.1-7.") || !strings.Contains(b, `name="confirmar" value="1"`) {
+		t.Errorf("sem a avaliação: %d\n%s", r.Code, b)
 	}
 }
