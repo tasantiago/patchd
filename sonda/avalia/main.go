@@ -35,7 +35,7 @@ func main() {
 				seg++
 			}
 		}
-		res := compliance.EvaluateOwnSearch(scheme, sw, "", r, nil)
+		res := compliance.EvaluateOwnSearch(scheme, sw, "", r, nil, nil)
 		fmt.Printf("busca %s: %d (%d de segurança), erro=%q, %d ms, listas de há %s; avaliação: %d fontes, %d itens\n", r.Source, len(r.Missing), seg, r.Error, r.DurationMS, conf, res.Sources, len(res.Findings))
 		return res.Findings
 	}

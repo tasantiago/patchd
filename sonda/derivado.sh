@@ -17,6 +17,7 @@ case $alvo in
 mint) b=https://mirrors.edge.kernel.org/linuxmint/stable/; v=$(curl -fsSL $b | grep -oE 'href="[0-9.]+/' | grep -oE '[0-9.]+' | sort -V | tail -1); iso "$(acha $b$v/ 'linuxmint-[0-9.]+-cinnamon-64bit\.iso')" ;;
 lmde) docker_ linuxmintd/lmde7-amd64 linuxmintd/lmde6-amd64 ;;
 kali) docker_ kalilinux/kali-rolling ;;
+debian) docker_ debian:13 ;;
 parrot) docker_ parrotsec/core parrotsec/security ;;
 devuan) docker_ devuan/devuan:latest devuan/devuan:excalibur ;;
 elementary) docker_ ghcr.io/elementary/docker:stable elementary/docker:stable ;;

@@ -11,10 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["derivado mint", "derivado zorin", "derivado pop", "derivado elementary", "derivado neon", "derivado kali", "derivado deepin", "derivado mx", "derivado tuxedo", "derivado parrot"]
+        alvo: ["vivo mint", "vivo zorin", "vivo lmde", "vivo pop", "vivo elementary", "vivo debian", "vivo deepin", "vivo kali"]
         onde: [ubuntu-24.04]
-        include:
-          - {alvo: "derivado raspios", onde: ubuntu-24.04-arm}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
     steps:
