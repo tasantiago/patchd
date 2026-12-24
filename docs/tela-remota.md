@@ -197,16 +197,17 @@ para todos, confira numa máquina de laboratório:
 
 ## 8. No Linux
 
-É a mesma Tela remota: mesmo cartão, mesma pergunta, mesma auditoria. Nada a instalar além do **zenity**, que mostra a pergunta e vem de fábrica
-em quase toda área de trabalho (a página **Computadores › Linux** diz em quais falta, com o botão que instala em todos).
+É a mesma Tela remota: mesmo cartão, mesma pergunta, mesma auditoria. O Ubuntu já vem com tudo. O que ela usa é o **zenity**, que mostra a
+pergunta, e, só no GNOME com Wayland, o **GStreamer com o leitor do PipeWire**, que lê a imagem. A página **Computadores › Linux** diz em quais
+falta, com o botão que instala em todos.
 
 | Sessão da pessoa | Funciona? |
 |---|---|
+| GNOME com Wayland: a padrão do Ubuntu, do Debian, do Fedora e do RHEL | sim |
 | X11: Linux Mint, Xfce, MATE, Cinnamon, e GNOME ou KDE com Xorg | sim |
-| Wayland | não: nele, nenhum programa vê a tela dos outros. O cartão diz antes de pedir |
+| Wayland de outra área de trabalho, como o KDE Plasma | não: nele, um programa só vê a tela dos outros se a área de trabalho deixar, e só o GNOME deixa. O cartão diz antes de pedir |
 
-**A sessão é Wayland?** A pessoa sai da conta e, na tela de entrada, clica na engrenagem e escolhe a opção com *Xorg* ou *X11*. A escolha fica
-guardada para as próximas vezes.
+**É o KDE com Wayland?** A pessoa sai da conta e, na tela de entrada, escolhe a opção com *X11*. A escolha fica guardada para as próximas vezes.
 
 **O que muda em relação ao Windows:**
 
@@ -215,10 +216,18 @@ guardada para as próximas vezes.
 - **Uma janela pediu a senha de administrador?** Ela aparece e aceita a digitação: revele a da [conta de suporte](admin-local.md#no-linux) e use o
   campo de texto.
 - **Os acentos** chegam certos mesmo que o teclado da pessoa não os tenha.
+- **No GNOME com Wayland há dois avisos:** o do patchd e, na barra, o indicador laranja com que o próprio GNOME mostra que a tela está sendo
+  compartilhada. O botão de parar de qualquer um dos dois encerra a sessão.
+- **A pessoa bloqueou a tela?** No Wayland o GNOME corta a imagem, e a sessão acaba dizendo isso. No X11, a tela de bloqueio aparece.
 
 **Como funciona.** O agente abre o próprio executável (`tela-auxiliar`) na sessão da pessoa, como ela, e não como administrador. Ele fala direto com o
 servidor X, pelo protocolo dele: copia o monitor principal, imita o mouse e o teclado (extensão XTEST) e desenha o aviso. Por ser um programa
 da pessoa, vê o que ela vê: na tela de entrada, ou com a sessão dela em segundo plano, não há imagem.
+
+No **GNOME com Wayland**, o auxiliar pede a imagem e a entrada ao próprio GNOME, pelas interfaces com que ele compartilha a tela
+(`org.gnome.Mutter.ScreenCast` e `org.gnome.Mutter.RemoteDesktop`), e lê a imagem com o `gst-launch-1.0`. O GNOME só aperta teclas que existem no
+teclado em uso, e por isso o texto vai como uma pessoa o digitaria: a tecla da letra; a do acento e a da letra; ou, para um sinal que o teclado
+não tem, `Ctrl+Shift+U` e o número dele.
 
 **Conferido** num Ubuntu 24.04 com Xfce, pelo painel: a pergunta, a imagem, o clique duplo que abre uma pasta, o atalho que abre o terminal, a
 digitação com acentos, e a pessoa encerrando pelo aviso.
