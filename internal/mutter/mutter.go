@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,8 +37,10 @@ const (
 	framePace = 200 * time.Millisecond // entre uma imagem e outra, o gst-launch espera, e só a mais nova fica na fila dele
 	keyPause  = 4 * time.Millisecond
 	wakePause = 150 * time.Millisecond
-	// numberPause: quem junta os números de uma letra é outro programa (o IBus), e as teclas depressa demais se embaralham no caminho.
-	numberPause = 30 * time.Millisecond
+	// As teclas passam por outro programa (o IBus) antes de chegar ao que está na tela, e o Shift, não: solto cedo demais, ele chega antes da
+	// letra, e a maiúscula sai minúscula. holdPause é o tempo em volta dele; numberPause, o de cada número de uma letra, que é o IBus que junta.
+	holdPause   = 25 * time.Millisecond
+	numberPause = 40 * time.Millisecond
 )
 
 var (
@@ -374,12 +377,24 @@ func (s *Screen) Press(keys ...x11.Keysym) error {
 		err = s.Press(x11.KeyShift)
 		time.Sleep(wakePause)
 	}
-	for _, k := range keys {
+	last := len(keys) - 1
+	hold := func() {
+		if last > 0 {
+			time.Sleep(holdPause)
+		}
+	}
+	hold() // a letra de antes também precisa ter chegado
+	for i, k := range keys {
+		if i == last {
+			hold()
+		}
 		err = errors.Join(err, s.notify("NotifyKeyboardKeysym", uint32(k), true))
 	}
-	for i := len(keys) - 1; i >= 0; i-- {
-		err = errors.Join(err, s.notify("NotifyKeyboardKeysym", uint32(keys[i]), false))
+	hold()
+	for _, k := range slices.Backward(keys) {
+		err = errors.Join(err, s.notify("NotifyKeyboardKeysym", uint32(k), false))
 	}
+	hold()
 	return err
 }
 

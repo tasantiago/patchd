@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -140,6 +141,7 @@ func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) stri
 	lastOK := r.now()
 	captureFails := 0
 	var pending []byte // o quadro que não chegou ao servidor vai de novo
+	var queue []protocol.ScreenInput
 	var pw, ph, psw, psh int
 	for {
 		if ctx.Err() != nil {
@@ -189,9 +191,13 @@ func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) stri
 			return "encerrada pelo servidor: " + reply.Reason
 		}
 		for _, in := range reply.Inputs {
-			if p.Mode != jobs.ScreenControl || in.Check() != nil {
-				continue // só ver: o agente não aplica, mesmo que o servidor mande
+			if p.Mode == jobs.ScreenControl && in.Check() == nil { // só ver: o agente não aplica, mesmo que o servidor mande
+				queue = append(queue, pieces(in)...)
 			}
+		}
+		for turn := r.now(); len(queue) > 0 && r.now().Sub(turn) < inputTurn; {
+			in := queue[0]
+			queue = queue[1:]
 			if err := src.Input(ctx, in); errors.Is(err, ErrEndedByUser) {
 				r.tell(context.WithoutCancel(ctx), p.Session, protocol.ScreenStateEnded, "quem está na máquina encerrou")
 				return "quem está na máquina encerrou"
@@ -201,10 +207,29 @@ func (r *Runner) loop(ctx context.Context, p jobs.ScreenParams, src Source) stri
 		}
 		// Depois de um quadro, o intervalo; sem quadro e sem entrada, o servidor já segurou a
 		// resposta (até 1 s): só não deixa virar um laço apertado se ele não segurar.
-		if waited := r.now().Sub(sent); up.JPEG != nil || (len(reply.Inputs) == 0 && waited < every) {
+		if waited := r.now().Sub(sent); len(queue) == 0 && (up.JPEG != nil || (len(reply.Inputs) == 0 && waited < every)) {
 			sleep(ctx, every-min(waited, every)+time.Millisecond)
 		}
 	}
+}
+
+// Um texto longo vai em pedaços, com um quadro entre eles: quem atende o vê aparecer, e o servidor não dá o computador por mudo. Num teclado sem
+// acentos, o GNOME leva quase meio segundo em cada letra acentuada.
+const inputPiece = 40 // letras
+
+var inputTurn = 3 * time.Second // depois disso, um quadro
+
+func pieces(in protocol.ScreenInput) []protocol.ScreenInput {
+	text := []rune(in.Text)
+	if len(text) <= inputPiece {
+		return []protocol.ScreenInput{in}
+	}
+	var out []protocol.ScreenInput
+	for part := range slices.Chunk(text, inputPiece) {
+		in.Text = string(part)
+		out = append(out, in)
+	}
+	return out
 }
 
 func sleep(ctx context.Context, d time.Duration) {
