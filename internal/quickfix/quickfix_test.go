@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/pkgstate"
 )
 
 // comandos: um Runner de mentira. resp dá a saída e o erro pela linha de comando inteira; o que
@@ -42,7 +43,7 @@ func tudoExiste(string) bool { return true }
 
 func pede(t *testing.T, sys system, c *comandos, fix string) (string, error) {
 	t.Helper()
-	f := &Fixer{Run: c, Exists: tudoExiste, sys: sys}
+	f := &Fixer{Run: c, Outside: c, Exists: tudoExiste, Packages: pacotes(c, pkgstate.Dpkg, nil, nil), sys: sys}
 	return f.Fix(t.Context(), jobs.QuickFixParams{Fix: fix})
 }
 

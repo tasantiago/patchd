@@ -48,6 +48,9 @@ func (a *api) quickFixesOf(ctx context.Context, id string) ([]jobs.QuickFix, err
 	if !slices.Contains(caps, protocol.CapabilityMacFixes) {
 		list = slices.DeleteFunc(slices.Clone(list), func(q jobs.QuickFix) bool { return slices.Contains(jobs.MacFixes, q.ID) })
 	}
+	if !slices.Contains(caps, protocol.CapabilityLinuxFixes) {
+		list = slices.DeleteFunc(slices.Clone(list), func(q jobs.QuickFix) bool { return slices.Contains(jobs.LinuxFixes, q.ID) })
+	}
 	return list, err
 }
 
