@@ -110,7 +110,7 @@ func TestPaginaDoLinux(t *testing.T) {
 		`<a href="/painel/linux?sistema=Ubuntu&#43;20.04#lista">Ubuntu 20.04</a></td><td class="num">1</td><td><span class="nivel-pill grave">Acabou</span>`,
 		`Rocky Linux 9</a></td><td class="num">2</td><td><span class="nivel-pill ok">Com suporte</span> recebe correções até 31/05/2032`,
 		`href="/painel/campanhas?tipo=instalar&amp;programa=zenity#nova">Instalar em todos</a>`, `5 de 8 computadores prontos`,
-		`<a href="/painel/maquinas/` + idLinux(1) + `?aba=diagnostico#correcoes">quebrado</a>`, "1–8 de 8", `48 programas prontos`} {
+		`<a href="/painel/maquinas/` + idLinux(1) + `?aba=diagnostico#correcoes">quebrado</a>`, "1–8 de 8", `49 programas prontos`} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("faltou %s", tr)
 		}

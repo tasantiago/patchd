@@ -96,15 +96,16 @@ const (
 	KeyShift     Keysym = 0xffe1
 	KeyControl   Keysym = 0xffe3
 	KeyCapsLock  Keysym = 0xffe5
+	KeyLevel3    Keysym = 0xfe03 // o AltGr
 	KeyAlt       Keysym = 0xffe9
 	KeySuper     Keysym = 0xffeb
 	KeyDelete    Keysym = 0xffff
 )
 
-// keysymOf: as letras do Latin-1 são o próprio número; as outras, o do Unicode com uma marca.
-func keysymOf(r rune) Keysym {
+// KeysymOf: as letras do Latin-1 são o próprio número; as outras, o do Unicode com uma marca.
+func KeysymOf(r rune) Keysym {
 	if r >= 0x20 && r <= 0x7e || r >= 0xa0 && r <= 0xff {
-		return Keysym(r)
+		return Keysym(r) // #nosec G115 -- entre 0x20 e 0xff
 	}
 	return 0x01000000 | Keysym(r) // #nosec G115 -- uma letra do Unicode nunca é negativa
 }
@@ -143,6 +144,60 @@ func (x *Conn) keyboard() (k keyboard, err error) {
 	state := le.Uint16(p[24:])
 	k.caps, k.group = state&lockMask != 0, int(state>>13&3)
 	return k, nil
+}
+
+// Layout diz o que as teclas escrevem numa das disposições do teclado (a primeira é a 0), e com o quê: 0, a tecla sozinha; 1, com o Shift; 2, com
+// o AltGr; 3, com os dois.
+func (x *Conn) Layout(group int) (map[Keysym]int, error) {
+	var version body
+	version.u16(1, 0)
+	op, err := x.extension("XKEYBOARD", version)
+	if err != nil {
+		return nil, err
+	}
+	if op == 0 {
+		return nil, errors.New("o servidor X não diz as disposições do teclado (sem a extensão XKEYBOARD)")
+	}
+	const getMap, coreKeyboard, symbols = 8, 0x100, 2
+	var b body
+	b.u16(coreKeyboard, symbols, 0) // os símbolos, de todas as teclas
+	b.u8(make([]byte, 18)...)
+	p, err := x.call(op, getMap, b)
+	if err != nil {
+		return nil, err
+	}
+	return parseLayout(p, group)
+}
+
+// parseLayout lê a resposta do XkbGetMap: de cada tecla, quantas disposições ela tem, quantos símbolos cabem em cada uma, e os símbolos.
+func parseLayout(p []byte, group int) (map[Keysym]int, error) {
+	const head, keyHead = 40, 8
+	bad := errors.New("o servidor X mandou um teclado ilegível")
+	if len(p) < head {
+		return nil, bad
+	}
+	out := map[Keysym]int{}
+	at := head
+	for range int(p[20]) {
+		if at+keyHead > len(p) {
+			return nil, bad
+		}
+		groups, width, n := int(p[at+4]&0x0f), int(p[at+5]), int(le.Uint16(p[at+6:]))
+		at += keyHead
+		if at+n*4 > len(p) || groups*width > n {
+			return nil, bad
+		}
+		if groups > 0 { // uma tecla com menos disposições que o teclado dá a volta
+			for level := range width {
+				s := Keysym(le.Uint32(p[at+(group%groups*width+level)*4:]))
+				if have, ok := out[s]; s != 0 && (!ok || level < have) {
+					out[s] = level
+				}
+			}
+		}
+		at += n * 4
+	}
+	return out, nil
 }
 
 // find acha a tecla que escreve s, sozinha ou com o Shift. Só na primeira disposição: noutra em uso, ela escreveria outra coisa.
@@ -299,7 +354,7 @@ func (k *Keys) Type(text string) error {
 		var need []Keysym
 		n := 0
 		for ; n < len(rest); n++ {
-			s := keysymOf(rest[n])
+			s := KeysymOf(rest[n])
 			if _, sh, ok := k.own(kb, s); ok && (!sh || shift != 0) || slices.Contains(need, s) {
 				continue
 			}
@@ -313,7 +368,7 @@ func (k *Keys) Type(text string) error {
 			return err
 		}
 		for _, r := range rest[:n] {
-			s := keysymOf(r)
+			s := KeysymOf(r)
 			if code, ok := at[s]; ok {
 				err = k.x.tap(code)
 			} else if code, sh, _ := kb.find(s); sh {

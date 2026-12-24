@@ -409,6 +409,9 @@
     {"id": "ferramentas-de-rede", "os": "linux", "name": "Ferramentas de rede (dig, traceroute, tcpdump)", "category": "os-vendor",
      "install": {"linux": {"apt": ["bind9-dnsutils", "traceroute", "tcpdump", "net-tools"], "dnf": ["bind-utils", "traceroute", "tcpdump", "net-tools"]}}},
     {"id": "zenity", "os": "linux", "name": "Zenity (as janelas de aviso do patchd)", "category": "os-vendor",
-     "install": {"linux": {"apt": ["zenity"], "dnf": ["zenity"]}}}
+     "install": {"linux": {"apt": ["zenity"], "dnf": ["zenity"]}}},
+    {"id": "leitor-da-tela", "os": "linux", "name": "Leitor da tela do GNOME (para a Tela remota no Wayland)", "category": "os-vendor",
+     "install": {"linux": {"apt": ["gstreamer1.0-tools", "gstreamer1.0-pipewire", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good"],
+                           "dnf": ["gstreamer1", "pipewire-gstreamer", "gstreamer1-plugins-base", "gstreamer1-plugins-good"]}}}
   ]
 }

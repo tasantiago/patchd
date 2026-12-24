@@ -95,7 +95,7 @@ func channelOf(mask uint32) channel {
 func (c channel) of(v uint32) byte {
 	n := v >> c.shift & (1<<c.width - 1)
 	if c.width == 8 {
-		return byte(n)
+		return byte(n) // #nosec G115 -- a máscara deixou 8 bits
 	}
 	return byte(n * 255 / (1<<c.width - 1)) // #nosec G115 -- vai de 0 a 255
 }
@@ -152,7 +152,7 @@ func (s setup) fromRGBA(img *image.RGBA) []byte {
 				if s.msbImage {
 					shift = 8 * (px - 1 - k)
 				}
-				out[y*stride+i*px+k] = byte(v >> shift)
+				out[y*stride+i*px+k] = byte(v >> shift) // #nosec G115 -- um byte do pixel de cada vez
 			}
 		}
 	}

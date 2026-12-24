@@ -19,6 +19,9 @@ type LinuxState struct {
 	Desktop string `json:"desktop,omitempty"`
 	// Display: LinuxX11 ou LinuxWayland, da sessão que está na tela agora. Vazio: ninguém.
 	Display string `json:"display,omitempty"`
+	// ScreenBlock: por que a sessão de agora não deixa a TI ver a tela (docs/tela-remota.md): um dos ScreenBlock*. Vazio: deixa, ou ninguém
+	// está na tela.
+	ScreenBlock string `json:"screen_block,omitempty"`
 	// CanTell: o computador tem como mostrar um aviso na tela (o zenity). null: sem área de trabalho.
 	CanTell *bool `json:"can_tell,omitempty"`
 	// Domain: o domínio em que o computador está ("exemplo.local"), e quem cuida do login: sssd ou winbind.
@@ -42,6 +45,12 @@ const (
 	LinuxWayland = "wayland"
 )
 
+// Os motivos do ScreenBlock.
+const (
+	ScreenBlockWayland = "wayland"   // Wayland de outra área de trabalho: só o do GNOME deixa
+	ScreenBlockReader  = "gstreamer" // Wayland do GNOME, e falta quem lê a imagem
+)
+
 // MaxLinuxBroken: quantos pacotes pela metade o agente informa.
 const MaxLinuxBroken = 10
 
@@ -59,6 +68,9 @@ func (l *LinuxState) normalize() {
 	}
 	if l.Display != LinuxX11 && l.Display != LinuxWayland {
 		l.Display = ""
+	}
+	if l.ScreenBlock != ScreenBlockWayland && l.ScreenBlock != ScreenBlockReader {
+		l.ScreenBlock = ""
 	}
 	l.Desktop, l.Domain, l.DomainBy = texto.Clip(oneLine(l.Desktop), 60), texto.Clip(oneLine(l.Domain), 253), texto.Clip(oneLine(l.DomainBy), 20)
 	if p := l.Packages; p != nil {

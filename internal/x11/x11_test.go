@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,8 +117,8 @@ func TestFormatosDeCor(t *testing.T) {
 
 func TestLetrasDoTeclado(t *testing.T) {
 	for r, quer := range map[rune]Keysym{'a': 'a', '~': '~', 'ç': 0xe7, '\u00a0': 0xa0, '€': 0x010020ac, '日': 0x010065e5, '\u0085': 0x01000085} {
-		if keysymOf(r) != quer {
-			t.Errorf("%q: %x", r, keysymOf(r))
+		if KeysymOf(r) != quer {
+			t.Errorf("%q: %x", r, KeysymOf(r))
 		}
 	}
 	k := keyboard{min: 10, per: 4, syms: []Keysym{'a', 0, 0, 0, '1', '!', 0, 0, 0, 0, 0, 0, KeyShift, 0, 0, 0, 0, 0, 0, 0}}
@@ -143,5 +144,50 @@ func TestNumerosDoPedido(t *testing.T) {
 	}
 	if (&Conn{}).send(1, 0, make(body, maxBody+4)) == nil {
 		t.Error("um pedido maior que o protocolo aceita")
+	}
+}
+
+// tecla monta uma do XkbGetMap: as disposições dela, cada uma com os símbolos na ordem dos níveis.
+func tecla(disposicoes ...[]Keysym) []byte {
+	largura := 0
+	for _, d := range disposicoes {
+		largura = max(largura, len(d))
+	}
+	var b body
+	b.u8(0, 0, 0, 0, byte(len(disposicoes)), byte(largura))
+	b.u16(uint16(len(disposicoes) * largura))
+	for _, d := range disposicoes {
+		for i := range largura {
+			s := Keysym(0)
+			if i < len(d) {
+				s = d[i]
+			}
+			b.u32(uint32(s))
+		}
+	}
+	return b
+}
+
+func TestDisposicoesDoTeclado(t *testing.T) {
+	p := make([]byte, 40)
+	p[20] = 4
+	p = append(p, tecla()...)                                                       // sem nada
+	p = append(p, tecla([]Keysym{KeyReturn})...)                                    // a mesma em todas
+	p = append(p, tecla([]Keysym{'[', '{'}, []Keysym{0xfe51, 0xfe50, '´', '`'})...) // us e br
+	p = append(p, tecla([]Keysym{'a', 'A'}, []Keysym{'a', 'A'}, []Keysym{'ф', 'Ф'}, []Keysym{'q', 'A'})...)
+	for grupo, quer := range []map[Keysym]int{
+		{KeyReturn: 0, '[': 0, '{': 1, 'a': 0, 'A': 1},
+		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'a': 0, 'A': 1},
+		{KeyReturn: 0, '[': 0, '{': 1, 'ф': 0, 'Ф': 1},
+		{KeyReturn: 0, 0xfe51: 0, 0xfe50: 1, '´': 2, '`': 3, 'q': 0, 'A': 1},
+	} {
+		if m, err := parseLayout(p, grupo); err != nil || !maps.Equal(m, quer) {
+			t.Errorf("%d: %v %v", grupo, m, err)
+		}
+	}
+	for n := range len(p) {
+		if _, err := parseLayout(p[:n], 0); err == nil {
+			t.Errorf("cortado em %d, foi aceito", n)
+		}
 	}
 }

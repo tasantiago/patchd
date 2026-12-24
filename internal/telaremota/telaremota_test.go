@@ -239,6 +239,7 @@ type servidorFalso struct {
 	fila    []protocol.ScreenInput
 	fim     bool
 	sumiu   bool
+	recusa  int // quantos avisos de fim ainda recusa
 	quadros int
 }
 
@@ -247,6 +248,10 @@ func (s *servidorFalso) post(_ context.Context, _ string, up Upload) (protocol.S
 	defer s.mu.Unlock()
 	if s.sumiu {
 		return protocol.ScreenReply{}, ErrSessionGone
+	}
+	if up.State == protocol.ScreenStateEnded && s.recusa > 0 {
+		s.recusa--
+		return protocol.ScreenReply{}, errors.New("o servidor recusou o envio: 429")
 	}
 	s.envios = append(s.envios, up)
 	if up.JPEG != nil {
@@ -371,6 +376,23 @@ func TestSessaoSoVerNaoAplicaEntrada(t *testing.T) {
 	}
 	if e := srv.estados(); e[len(e)-1] != protocol.ScreenStateEnded {
 		t.Fatalf("o servidor não soube: %v", e)
+	}
+}
+
+// O servidor que não ouviu o fim da primeira vez mostraria aberta uma sessão sem ninguém do outro lado: o agente insiste, mas não para sempre.
+func TestOFimChegaAoServidor(t *testing.T) {
+	defer func(d time.Duration) { tellPause = d }(tellPause)
+	tellPause = time.Millisecond
+	for recusas, chega := range map[int]bool{0: true, 3: true, 50: false} {
+		tela, srv := &telaFalsa{fim: true}, &servidorFalso{recusa: recusas}
+		r, done := novoRunner(t, tela, srv, true)
+		if _, err := r.Start(t.Context(), parametros(jobs.ScreenView)); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if e := srv.estados(); (len(e) > 0 && e[len(e)-1] == protocol.ScreenStateEnded) != chega || srv.recusa > 0 && srv.recusa != 50-4 {
+			t.Errorf("com %d recusas: %v, faltam %d", recusas, e, srv.recusa)
+		}
 	}
 }
 
