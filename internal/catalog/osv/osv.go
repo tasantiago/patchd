@@ -11,6 +11,9 @@
 //	database_specific.cves_map (dentro de cada affected): as CVEs daquele ecossistema,
 //	                 com severidade do tipo "Ubuntu" (prioridade) e CVSS_V3 (vetor)
 //
+// E nos do Debian (24/12/2026): DSA-* e DLA-* (o LTS), com o ecossistema "Debian:13", o mesmo formato de affected, e as CVEs em upstream. Os
+// DEBIAN-CVE-* são uma por CVE, corrigida ou não, e não interessam aqui.
+//
 // As versões são guardadas exatamente como vêm, com a época ("1:3.5.17-1ubuntu0.26.04.2"):
 // a comparação segue as regras do dpkg e entra na Aula 6.4.
 package osv
@@ -101,6 +104,7 @@ type rawRecord struct {
 	Published time.Time  `json:"published"`
 	Modified  time.Time  `json:"modified"`
 	Withdrawn *time.Time `json:"withdrawn"`
+	Upstream  []string   `json:"upstream"` // no Debian, as CVEs vêm aqui, sem mapa
 	Affected  []struct {
 		Package struct {
 			Ecosystem string `json:"ecosystem"`
@@ -192,6 +196,17 @@ func Parse(r io.Reader) (Record, error) {
 				}
 			}
 			rec.CVEs = append(rec.CVEs, cve)
+		}
+	}
+	// O aviso do Debian (DSA, DLA) não tem o mapa: as CVEs valem para todas as versões que ele corrige.
+	if len(rec.CVEs) == 0 {
+		for _, f := range rec.Fixes {
+			for _, id := range raw.Upstream {
+				if k := [2]string{f.Ecosystem, id}; strings.HasPrefix(id, "CVE-") && !seenCVE[k] {
+					seenCVE[k] = true
+					rec.CVEs = append(rec.CVEs, CVE{Ecosystem: f.Ecosystem, ID: id})
+				}
+			}
 		}
 	}
 	return rec, nil

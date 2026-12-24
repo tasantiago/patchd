@@ -14,6 +14,7 @@ import (
 )
 
 type osvFalso struct {
+	debian    bool
 	mu        sync.Mutex
 	lista     []osv.Entry
 	baixados  []string
@@ -23,7 +24,7 @@ type osvFalso struct {
 }
 
 func (f *osvFalso) ModifiedIDs(_ context.Context, prefix string) ([]osv.Entry, error) {
-	if prefix != "USN-" {
+	if prefix != "USN-" && !f.debian {
 		return nil, errors.New("a sincronização do Ubuntu só quer as USNs")
 	}
 	return f.lista, f.erroLista
@@ -106,7 +107,7 @@ func TestSyncUbuntu(t *testing.T) {
 	// Nada mudou: nada é baixado.
 	fonte.baixados, out = nil, bytes.Buffer{}
 	res, _ = syncUbuntu(ctx, fonte, banco, 0, 3, &out)
-	if res.Pending != 0 || len(fonte.baixados) != 0 || !strings.Contains(out.String(), "0 novas ou alteradas") {
+	if res.Pending != 0 || len(fonte.baixados) != 0 || !strings.Contains(out.String(), "0 novos ou alterados") {
 		t.Errorf("em dia: %+v %v\n%s", res, fonte.baixados, out.String())
 	}
 
@@ -138,7 +139,7 @@ func TestSyncUbuntu(t *testing.T) {
 	listaCheia := fonte.lista
 	fonte.lista, out = fonte.lista[1:], bytes.Buffer{}
 	res, _ = syncUbuntu(ctx, fonte, banco, 0, 2, &out)
-	if res.Missing != 1 || !strings.Contains(out.String(), "1 USN(s) guardadas estão AUSENTES") {
+	if res.Missing != 1 || !strings.Contains(out.String(), "1 aviso(s) guardado(s) AUSENTE(S)") {
 		t.Errorf("ausente da lista: %+v\n%s", res, out.String())
 	}
 	fonte.lista = listaCheia
@@ -167,4 +168,21 @@ type osvTudoFalha struct{ *osvFalso }
 
 func (f *osvTudoFalha) Record(context.Context, string) (osv.Record, error) {
 	return osv.Record{}, errors.New("tempo esgotado")
+}
+
+// Do Debian, só os DSA e os DLA (o LTS) desde o Debian 11. As USNs guardadas na mesma tabela não contam como sumidas, e vice-versa.
+func TestSyncDebian(t *testing.T) {
+	fonte := &osvFalso{debian: true, lista: []osv.Entry{{ID: "DSA-6732-1", Modified: "a"}, {ID: "DLA-4906-1", Modified: "b"}, {ID: "DEBIAN-CVE-2026-1", Modified: "c"}, {ID: "DSA-4949-1", Modified: "d"},
+		{ID: "DLA-100-1", Modified: "e"}, {ID: "DTSA-1-1", Modified: "f"}, {ID: "CVE-2026-1", Modified: "g"}, {ID: "DSA-4950-1", Modified: "h"}, {ID: "DSA-x", Modified: "i"}}}
+	banco := &bancoUbuntuFalso{versoes: map[string]string{"USN-1-1": "x", "DSA-6000-1": "sumiu"}}
+	var out bytes.Buffer
+	res, err := syncOSV(context.Background(), debianFamily, fonte, banco, 0, 2, &out)
+	slices.Sort(fonte.baixados)
+	if err != nil || res.Listed != 3 || res.Saved != 3 || res.Missing != 1 || strings.Join(fonte.baixados, ",") != "DLA-4906-1,DSA-4950-1,DSA-6732-1" {
+		t.Errorf("%+v %v %v\n%s", res, fonte.baixados, err, out.String())
+	}
+	fonte.lista = []osv.Entry{{ID: "USN-1-1", Modified: "x"}}
+	if res, err = syncUbuntu(context.Background(), &osvFalso{lista: fonte.lista}, banco, 0, 2, &out); err != nil || res.Missing != 0 || res.Pending != 0 {
+		t.Errorf("os avisos do Debian não são USNs sumidas: %+v %v", res, err)
+	}
 }

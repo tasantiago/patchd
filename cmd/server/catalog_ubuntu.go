@@ -4,6 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,21 +37,57 @@ type ubuntuResult struct {
 	Missing   int // guardadas no banco e ausentes da lista: mantidas e avisadas
 }
 
+// osvFamily é um conjunto de avisos do OSV que o servidor guarda, todos na mesma tabela: o ecossistema de cada correção diz de quem é.
+type osvFamily struct {
+	name   string // o da fonte: ubuntu, debian
+	prefix string // o começo dos IDs, para a lista já vir menor; vazio: todos
+	keep   func(id string) bool
+}
+
+var (
+	ubuntuFamily = osvFamily{"ubuntu", "USN-", func(id string) bool { return strings.HasPrefix(id, "USN-") }}
+	debianFamily = osvFamily{"debian", "", debianAdvisory}
+)
+
+// Os avisos do Debian são numerados em ordem. Os de antes destes são de antes do Debian 11 (agosto de 2021), a versão mais velha que ainda recebeu
+// correções em 2026: não servem a ninguém, e seriam mais 8 mil arquivos para baixar.
+const (
+	firstDSA = 4950
+	firstDLA = 2735
+)
+
+var debianID = regexp.MustCompile(`^(DSA|DLA)-([0-9]{1,6})(-[0-9]+)?$`)
+
+func debianAdvisory(id string) bool {
+	m := debianID.FindStringSubmatch(id)
+	if m == nil {
+		return false
+	}
+	n, _ := strconv.Atoi(m[2])
+	return m[1] == "DSA" && n >= firstDSA || m[1] == "DLA" && n >= firstDLA
+}
+
 // maxShownFailures limita as falhas impressas: numa primeira carga com a rede instável,
 // milhares de linhas iguais esconderiam o resumo.
 const maxShownFailures = 10
 
-// syncUbuntu baixa o modified_id.csv do Ubuntu e, das USNs, só as novas ou com data
-// diferente da guardada, na ordem da lista (as mais recentes primeiro). limit > 0 limita
-// quantas são baixadas nesta execução; o resto fica para a próxima. Os downloads correm
-// em paralelo (workers); cada USN é gravada na sua própria transação, e uma que falha não
-// impede as outras. Uma USN retirada é gravada como retirada.
+// syncUbuntu sincroniza as USNs.
 func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, workers int, out io.Writer) (ubuntuResult, error) {
+	return syncOSV(ctx, ubuntuFamily, src, st, limit, workers, out)
+}
+
+// syncOSV baixa o modified_id.csv da distribuição e, dos avisos dela, só os novos ou com data
+// diferente da guardada, na ordem da lista (as mais recentes primeiro). limit > 0 limita
+// quantos são baixados nesta execução; o resto fica para a próxima. Os downloads correm
+// em paralelo (workers); cada aviso é gravado na sua própria transação, e um que falha não
+// impede os outros. Um aviso retirado é gravado como retirado.
+func syncOSV(ctx context.Context, fam osvFamily, src ubuntuSource, st ubuntuStore, limit, workers int, out io.Writer) (ubuntuResult, error) {
 	var res ubuntuResult
-	list, err := src.ModifiedIDs(ctx, "USN-")
+	list, err := src.ModifiedIDs(ctx, fam.prefix)
 	if err != nil {
-		return res, fmt.Errorf("lista do OSV (Ubuntu): %w", err)
+		return res, fmt.Errorf("lista do OSV (%s): %w", fam.name, err)
 	}
+	list = slices.DeleteFunc(list, func(e osv.Entry) bool { return !fam.keep(e.ID) })
 	known, err := st.UbuntuVersions(ctx)
 	if err != nil {
 		return res, err
@@ -58,7 +98,7 @@ func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, wo
 		listed[e.ID] = true
 	}
 	for id := range known {
-		if !listed[id] {
+		if fam.keep(id) && !listed[id] {
 			res.Missing++
 		}
 	}
@@ -73,9 +113,9 @@ func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, wo
 	if limit > 0 && len(todo) > limit {
 		todo = todo[:limit]
 	}
-	fmt.Fprintf(out, "  ubuntu: %d USNs na lista, %d novas ou alteradas, baixando %d\n", res.Listed, res.Pending, len(todo))
+	fmt.Fprintf(out, "  %s: %d avisos na lista, %d novos ou alterados, baixando %d\n", fam.name, res.Listed, res.Pending, len(todo))
 	if res.Missing > 0 {
-		fmt.Fprintf(out, "  ubuntu: %d USN(s) guardadas estão AUSENTES da lista: mantidas no banco\n", res.Missing)
+		fmt.Fprintf(out, "  %s: %d aviso(s) guardado(s) AUSENTE(S) da lista: mantido(s) no banco\n", fam.name, res.Missing)
 	}
 	if len(todo) == 0 {
 		return res, nil
@@ -104,7 +144,7 @@ func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, wo
 			res.Saved++
 		}
 		if done%500 == 0 {
-			fmt.Fprintf(out, "  ubuntu: %d/%d em %s\n", done, len(todo), time.Since(start).Round(time.Second))
+			fmt.Fprintf(out, "  %s: %d/%d em %s\n", fam.name, done, len(todo), time.Since(start).Round(time.Second))
 		}
 	}
 
@@ -140,10 +180,10 @@ func syncUbuntu(ctx context.Context, src ubuntuSource, st ubuntuStore, limit, wo
 	if res.Failed > maxShownFailures {
 		fmt.Fprintf(out, "  ... e mais %d falhas\n", res.Failed-maxShownFailures)
 	}
-	fmt.Fprintf(out, "  ubuntu: %d gravadas, %d retiradas, %d com falha, em %s\n",
-		res.Saved, res.Withdrawn, res.Failed, time.Since(start).Round(100*time.Millisecond))
+	fmt.Fprintf(out, "  %s: %d gravados, %d retirados, %d com falha, em %s\n",
+		fam.name, res.Saved, res.Withdrawn, res.Failed, time.Since(start).Round(100*time.Millisecond))
 	if ctx.Err() != nil {
-		return res, fmt.Errorf("sincronização do Ubuntu interrompida: %w", ctx.Err())
+		return res, fmt.Errorf("sincronização interrompida (%s): %w", fam.name, ctx.Err())
 	}
 	return res, nil
 }

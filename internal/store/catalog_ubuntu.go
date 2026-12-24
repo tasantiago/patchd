@@ -10,7 +10,7 @@ import (
 	"github.com/tasantiago/patchd/internal/catalog/osv"
 )
 
-// UbuntuVersions devolve, para cada USN guardada, a data do modified_id.csv no momento em
+// UbuntuVersions devolve, para cada aviso guardado (as USNs do Ubuntu, os DSA e DLA do Debian), a data do modified_id.csv no momento em
 // que foi baixada, como texto.
 func (p *Postgres) UbuntuVersions(ctx context.Context) (map[string]string, error) {
 	rows, err := p.pool.Query(ctx, `SELECT id, modified FROM ubuntu_usns`)
@@ -115,7 +115,7 @@ func (p *Postgres) UbuntuFixes(ctx context.Context, pkg, release string) ([]Ubun
 		                  ORDER BY array_position(ARRAY['negligible','low','medium','high','critical'], c.priority) DESC NULLS LAST
 		                  LIMIT 1), '')
 		FROM ubuntu_usn_fixes f JOIN ubuntu_usns u ON u.id = f.usn_id
-		WHERE f.source_package = $1 AND u.withdrawn IS NULL
+		WHERE f.source_package = $1 AND u.withdrawn IS NULL AND f.ecosystem LIKE 'Ubuntu:%'
 		  AND ($2 = '' OR f.ecosystem = 'Ubuntu:' || $2 OR f.ecosystem LIKE 'Ubuntu:' || $2 || ':%')
 		ORDER BY u.published DESC, f.ecosystem`, pkg, release)
 	if err != nil {
@@ -134,7 +134,7 @@ func (p *Postgres) UbuntuFixes(ctx context.Context, pkg, release string) ([]Ubun
 	return out, rows.Err()
 }
 
-// UbuntuCounts resume o catálogo do Ubuntu para o "catalog list".
+// UbuntuCounts resume o catálogo do Ubuntu, ou o do Debian, para o "catalog list".
 type UbuntuCounts struct {
 	USNs, Withdrawn, Fixes, CVEs int
 	Newest                       time.Time // publicação da USN válida mais nova
@@ -142,14 +142,23 @@ type UbuntuCounts struct {
 
 // UbuntuSummary conta o que está guardado; as USNs retiradas são contadas à parte.
 func (p *Postgres) UbuntuSummary(ctx context.Context) (UbuntuCounts, error) {
+	return p.osvSummary(ctx, "USN-%")
+}
+
+// DebianSummary: o mesmo, dos avisos do Debian (DSA e DLA), que moram nas mesmas tabelas.
+func (p *Postgres) DebianSummary(ctx context.Context) (UbuntuCounts, error) {
+	return p.osvSummary(ctx, "D%")
+}
+
+func (p *Postgres) osvSummary(ctx context.Context, ids string) (UbuntuCounts, error) {
 	var c UbuntuCounts
 	var newest *time.Time
 	err := p.pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM ubuntu_usns WHERE withdrawn IS NULL),
-		       (SELECT count(*) FROM ubuntu_usns WHERE withdrawn IS NOT NULL),
-		       (SELECT count(*) FROM ubuntu_usn_fixes),
-		       (SELECT count(DISTINCT cve) FROM ubuntu_usn_cves),
-		       (SELECT max(published) FROM ubuntu_usns WHERE withdrawn IS NULL)`).Scan(&c.USNs, &c.Withdrawn, &c.Fixes, &c.CVEs, &newest)
+		SELECT (SELECT count(*) FROM ubuntu_usns WHERE id LIKE $1 AND withdrawn IS NULL),
+		       (SELECT count(*) FROM ubuntu_usns WHERE id LIKE $1 AND withdrawn IS NOT NULL),
+		       (SELECT count(*) FROM ubuntu_usn_fixes WHERE usn_id LIKE $1),
+		       (SELECT count(DISTINCT cve) FROM ubuntu_usn_cves WHERE usn_id LIKE $1),
+		       (SELECT max(published) FROM ubuntu_usns WHERE id LIKE $1 AND withdrawn IS NULL)`, ids).Scan(&c.USNs, &c.Withdrawn, &c.Fixes, &c.CVEs, &newest)
 	if newest != nil {
 		c.Newest = newest.UTC()
 	}
