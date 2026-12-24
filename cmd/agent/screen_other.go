@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package main
 
@@ -12,11 +12,11 @@ import (
 	"github.com/tasantiago/patchd/internal/telaremota"
 )
 
-// newScreenRunner: a Tela remota só existe no agente do Windows (docs/tela-remota.md).
+// newScreenRunner: a Tela remota só existe nos agentes do Windows e do Linux (docs/tela-remota.md).
 func newScreenRunner(context.Context, *slog.Logger, *agent.Client) *telaremota.Runner { return nil }
 
-// runScreenHelper: o auxiliar da Tela remota só existe no Windows.
+// runScreenHelper: idem.
 func runScreenHelper(_ []string, _ io.Reader, _, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "patchd-agent: tela-auxiliar só existe no Windows")
+	fmt.Fprintln(stderr, "patchd-agent: tela-auxiliar só existe no Windows e no Linux")
 	return exitConfig
 }

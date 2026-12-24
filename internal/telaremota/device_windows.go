@@ -2,7 +2,6 @@ package telaremota
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"image"
 	"io"
@@ -272,6 +271,10 @@ func vkOf(key string) (mods []uint16, vk uint16, ext bool, ok bool) {
 		return []uint16{alt}, 0x09, false, true
 	case "alt+f4":
 		return []uint16{alt}, 0x73, false, true
+	case "alt+f2": // o painel só a oferece no Linux, como a próxima
+		return []uint16{alt}, 0x71, false, true
+	case "ctrl+alt+t":
+		return []uint16{ctrl, alt}, 'T', false, true
 	case "ctrl+shift+esc":
 		return []uint16{ctrl, 0x10}, 0x1B, false, true
 	case "win+d", "win+r", "win+e":
@@ -297,7 +300,7 @@ func (d *winDevice) Input(in protocol.ScreenInput) error {
 		return ErrEndedByUser
 	}
 	if d.viewOnly {
-		return errors.New("sessão só para ver: entrada recusada")
+		return errViewOnly
 	}
 	d.follow()
 	switch in.Kind {
@@ -352,20 +355,13 @@ func (d *winDevice) Input(in protocol.ScreenInput) error {
 // RunHelper é o "patchd-agent.exe tela-auxiliar": liga-se à estação de janelas da sessão,
 // abre o aviso na tela e atende o agente por stdin e stdout até o fim.
 func RunHelper(args []string, in io.Reader, out io.Writer) error {
-	fs := flag.NewFlagSet("tela-auxiliar", flag.ContinueOnError)
-	by := fs.String("por", "", "quem vê a tela")
-	mode := fs.String("modo", "", "ver ou controlar")
-	until := fs.String("ate", "", "o fim da sessão (RFC 3339)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	end, err := time.Parse(time.RFC3339, *until)
+	o, err := parseHelperArgs(args)
 	if err != nil {
-		return fmt.Errorf("-ate inválido: %w", err)
+		return err
 	}
 	// Garantia: o auxiliar não passa do fim da sessão, nem se o agente esquecer dele.
 	go func() {
-		time.Sleep(time.Until(end) + time.Minute)
+		time.Sleep(time.Until(o.until) + time.Minute)
 		os.Exit(3)
 	}()
 	if r, _, _ := procSetProcessDpiAwarenessCt.Call(dpiPerMonitorV2); r == 0 {
@@ -378,12 +374,8 @@ func RunHelper(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("usar a estação de janelas: %v", e)
 	}
 	ended := &atomic.Bool{}
-	what := "vendo"
-	if *mode == "controlar" {
-		what = "vendo e controlando"
-	}
-	go showNotice(fmt.Sprintf("  patchd: %s está %s a sua tela, até as %s.", sanitize(*by), what, end.Local().Format("15:04")), ended)
+	go showNotice("  "+o.notice(), ended)
 	runtime.LockOSThread() // a captura e a entrada ficam numa thread só (a área de trabalho é da thread)
 	defer runtime.UnlockOSThread()
-	return ServeHelper(in, out, &winDevice{ended: ended, viewOnly: *mode != "controlar"})
+	return ServeHelper(in, out, &winDevice{ended: ended, viewOnly: !o.control})
 }

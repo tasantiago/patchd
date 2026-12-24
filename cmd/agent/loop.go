@@ -527,7 +527,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	}
 	ag.NeighborsJob = neighbors.Sweep
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityNeighbors)
-	// Tela remota (docs/tela-remota.md): só no Windows, sempre com a pergunta a quem está na
+	// Tela remota (docs/tela-remota.md): no Windows e no Linux, sempre com a pergunta a quem está na
 	// máquina; com -no-tela, o agente não anuncia e recusa.
 	if !opts.NoScreen {
 		if run := newScreenRunner(ctx, logger, client); run != nil {

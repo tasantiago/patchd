@@ -13,7 +13,7 @@ import (
 // A Tela remota do patchd (docs/tela-remota.md): o agente manda os quadros da tela e recebe
 // os cliques e as teclas por HTTPS, na mesma porta do check-in.
 
-// CapabilityScreen: o agente executa o job tela (só o do Windows, por enquanto).
+// CapabilityScreen: o agente executa o job tela (o do Windows e o do Linux).
 const CapabilityScreen = "tela-v1"
 
 // ScreenPath: POST ScreenPath+{sessão}. O corpo é o quadro (image/jpeg) ou vazio (sem quadro
@@ -64,7 +64,8 @@ const (
 
 // ScreenKeys: as teclas e combinações que o painel oferece (a lista é fechada).
 var ScreenKeys = []string{"enter", "tab", "esc", "backspace", "delete", "up", "down", "left", "right", "home", "end",
-	"pageup", "pagedown", "win", "f5", "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "alt+tab", "alt+f4", "win+d", "win+r", "win+e", "ctrl+shift+esc"}
+	"pageup", "pagedown", "win", "f5", "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "alt+tab", "alt+f4", "win+d", "win+r", "win+e", "ctrl+shift+esc",
+	"alt+f2", "ctrl+alt+t"} // o painel só oferece as duas últimas no Linux
 
 // ScreenInput: um clique, uma tecla, um texto ou uma rolagem, em coordenadas da tela de verdade.
 type ScreenInput struct {

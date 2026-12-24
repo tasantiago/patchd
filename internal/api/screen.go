@@ -28,7 +28,7 @@ import (
 )
 
 // A Tela remota do patchd (docs/tela-remota.md): o admin vê (e, no modo controlar, comanda) a
-// tela de uma máquina Windows, sempre com o aceite de quem está nela. Sem JavaScript: o vídeo
+// tela de um computador com Windows ou Linux, sempre com o aceite de quem está nele. Sem JavaScript: o vídeo
 // é um MJPEG dentro de um <input type="image">; o clique na imagem chega como formulário com
 // as coordenadas, e a resposta 204 deixa o navegador onde está.
 
@@ -66,6 +66,20 @@ var screenKeyLabels = []struct{ Value, Label string }{
 	{"ctrl+shift+esc", "Gerenciador de Tarefas"},
 }
 
+// linuxScreenKeys: as mesmas teclas, com os nomes e os atalhos das áreas de trabalho do Linux.
+var linuxScreenKeys = func() (out []struct{ Value, Label string }) {
+	only := map[string]string{"win": "Super", "win+d": "Super+D", "win+r": "", "win+e": "", "ctrl+shift+esc": ""}
+	for _, k := range screenKeyLabels {
+		if l, ok := only[k.Value]; ok {
+			if k.Label = l; l == "" {
+				continue
+			}
+		}
+		out = append(out, k)
+	}
+	return append(out, struct{ Value, Label string }{"alt+f2", "Executar (Alt+F2)"}, struct{ Value, Label string }{"ctrl+alt+t", "Terminal"})
+}()
+
 // screenCard: o cartão da Tela remota na página da máquina (nil: não aparece).
 type screenCard struct {
 	MachineID string
@@ -79,9 +93,10 @@ type screenCard struct {
 	MaxR      int
 }
 
-// screenView monta o cartão: só para admin, com a Tela remota ligada e máquina Windows.
+// screenView monta o cartão: só para admin, com a Tela remota ligada e computador com Windows ou Linux.
 func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*screenCard, error) {
-	if !admin || !a.screenOn() || !strings.HasPrefix(osName, "Windows") {
+	linux := linuxOSName(osName)
+	if !admin || !a.screenOn() || !linux && !strings.HasPrefix(osName, "Windows") {
 		return nil, nil
 	}
 	s, _ := SessionFrom(r.Context())
@@ -102,10 +117,28 @@ func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*scree
 	switch {
 	case a.jobKey == nil:
 		v.Why = "o servidor está sem a chave de jobs"
+	case !slices.Contains(caps, protocol.CapabilityScreen) && linux:
+		v.Why = "ela precisa do agente atual e do zenity, o programa que mostra a pergunta na tela (instale pela aba Software; o agente instalado com -no-tela recusa)"
 	case !slices.Contains(caps, protocol.CapabilityScreen):
 		v.Why = "o agente desta máquina ainda não tem a Tela remota (atualize o agente; o instalado com -no-tela recusa)"
+	case linux:
+		h, _, err := a.store.HostState(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if h.State != nil {
+			v.Why = linuxScreenProblem(h.State.Linux)
+		}
 	}
 	return v, nil
+}
+
+// linuxScreenProblem: por que a sessão de agora não deixa ver a tela; "" se deixa, ou se não se sabe.
+func linuxScreenProblem(s *protocol.LinuxState) string {
+	if s == nil || s.Display != protocol.LinuxWayland {
+		return ""
+	}
+	return "a sessão de agora usa o Wayland, em que nenhum programa vê a tela dos outros. A pessoa sai da conta e, na tela de entrada, escolhe na engrenagem a opção com Xorg ou X11"
 }
 
 // screenProblem: a mensagem de um código de erro da URL (lista fixa).
@@ -342,6 +375,9 @@ func (a *api) screenPage(w http.ResponseWriter, r *http.Request, s panel.Session
 		Name: name, Info: info, StateLabel: screenStateLabel(info.State), EndedBy: screenEndedBy(info.EndedBy),
 		Waiting: info.State == tela.StateWaiting, Active: info.State == tela.StateActive, Ended: !info.Open(),
 		Until: a.stamp(info.Until), Keys: screenKeyLabels}
+	if inv, ok, err := a.store.LatestInventory(r.Context(), info.MachineID); err == nil && ok && inv.OS.Family == "linux" {
+		v.Keys = linuxScreenKeys
+	}
 	if !info.Started.IsZero() {
 		v.Started = a.stamp(info.Started)
 	}

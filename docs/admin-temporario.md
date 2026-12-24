@@ -35,7 +35,8 @@ o prazo dentro delas:
 - a do **polkit**, para as janelas que pedem a senha de um administrador (a loja de programas, os Ajustes). No Ubuntu 22.04, que tem o polkit
   antigo, ela não guarda a hora: sai quando o agente a apaga.
 
-No openSUSE, o `sudo` pede a senha do `root` a todos; a regra diz que, para esta pessoa e só ela, vale a própria senha.
+No openSUSE, o `sudo` pede a senha do `root` a todos; a regra diz que, para esta pessoa e só ela, vale a própria senha. Lá, também é o agente que
+encerra o prazo.
 
 O agente recusa grupos, contas do sistema e quem já é administrador sem prazo (tiraria um direito que não foi ele quem
 deu). Controlador de domínio não participa. Nas conferências de segurança, quem está por tempo limitado não aparece como
