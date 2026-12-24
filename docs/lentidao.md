@@ -24,7 +24,7 @@ ligar: 3 min 20 s. O que mais atrasa: políticas de grupo do computador"*). Vai 
 |---|---|---|---|
 | Tempo para ligar | O registro de desempenho do próprio Windows (evento 100): as 10 últimas partidas em 30 dias | A última, pelo `systemd-analyze` | não há |
 | O que atrasa | Programas, serviços, drivers e políticas que o Windows aponta (eventos 101 a 110), e o perfil da pessoa | A cadeia de serviços que segurou a partida | não há |
-| Quedas (7 dias) | Registros de sistema e de aplicativos | `journalctl` | Relatórios de falha |
+| Quedas (7 dias) | Registros de sistema e de aplicativos | O apport, o `systemd-coredump` ou o núcleo, conforme a distribuição ([linux.md](linux.md#programa-que-fecha-e-computador-que-desliga)) | Relatórios de falha |
 
 - O número é o **do meio** entre as partidas medidas: uma atualização numa segunda-feira não estraga a conta. A
   partida logo depois de instalar atualizações não entra, a não ser que seja a única.
