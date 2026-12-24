@@ -42,4 +42,4 @@ echo "##### o agente"; agente -inventory > /tmp/i.json 2>/tmp/i.err; echo "FATO 
 agente -state 2>&1 | grep -A14 '"linux"' | head -20; avalia 2>&1 | grep -v "^  [a-z]" | head -4
 echo "##### programas"; ofertas
 X
-sudo cp dentro.sh r/tmp/dentro.sh; sudo systemd-nspawn -q -D r --resolv-conf=replace-host --timezone=off /bin/bash /tmp/dentro.sh 2>&1 | cut -c1-600
+sudo cp dentro.sh r/usr/local/bin/dentro.sh; sudo systemd-nspawn -q -D r --resolv-conf=replace-host --timezone=off /bin/bash /usr/local/bin/dentro.sh 2>&1 | cut -c1-600
