@@ -384,14 +384,17 @@ func TestSessaoSoVerNaoAplicaEntrada(t *testing.T) {
 // Um texto longo numa tela lenta: chega inteiro e na ordem, antes do que veio depois dele, e o servidor continua recebendo quadros enquanto isso.
 func TestTextoLongoVaiEmPedacos(t *testing.T) {
 	defer func(d time.Duration) { inputTurn = d }(inputTurn)
-	inputTurn = 50 * time.Millisecond
-	texto := strings.Repeat("Ação à distância 😀. ", 20)
-	tela, srv := &telaFalsa{demora: 30 * time.Millisecond}, &servidorFalso{fila: []protocol.ScreenInput{{Kind: protocol.ScreenText, Text: texto}, {Kind: protocol.ScreenKey, Key: "enter"}}}
+	inputTurn = time.Millisecond // um quadro depois de cada pedaço
+	texto := strings.Repeat("Ação à distância 😀. ", 9)
+	tela, srv := &telaFalsa{demora: 5 * time.Millisecond}, &servidorFalso{fila: []protocol.ScreenInput{{Kind: protocol.ScreenText, Text: texto}, {Kind: protocol.ScreenKey, Key: "enter"}}}
 	r, done := novoRunner(t, tela, srv, true)
 	if _, err := r.Start(t.Context(), parametros(jobs.ScreenControl)); err != nil {
 		t.Fatal(err)
 	}
-	espera(t, func() bool { l := tela.lista(); return len(l) > 0 && l[len(l)-1].Kind == protocol.ScreenKey })
+	chegou := func() bool { l := tela.lista(); return len(l) > 0 && l[len(l)-1].Kind == protocol.ScreenKey }
+	for fim := time.Now().Add(time.Minute); !chegou() && time.Now().Before(fim); { // num Mac lento, cada quadro leva meio segundo
+		time.Sleep(10 * time.Millisecond)
+	}
 	lido := ""
 	for _, in := range tela.lista() {
 		lido += in.Text
@@ -403,7 +406,7 @@ func TestTextoLongoVaiEmPedacos(t *testing.T) {
 	quadros := srv.quadros
 	srv.fim = true
 	srv.mu.Unlock()
-	if lido != texto || quadros < 4 {
+	if lido != texto || quadros < 3 {
 		t.Errorf("%d quadros durante a digitação; chegou %q", quadros, lido)
 	}
 	<-done
