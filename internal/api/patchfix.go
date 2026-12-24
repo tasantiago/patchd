@@ -280,7 +280,7 @@ func (a *api) approveFixBatch(w http.ResponseWriter, r *http.Request, s panel.Se
 	if len(shown) > 20 {
 		shown = append(slices.Clone(shown[:20]), fmt.Sprintf("e mais %d", len(labels)-20))
 	}
-	a.audit(r, s, "patch.aprovar_lote", "", fmt.Sprintf("%d correção(ões) (%s): %d item(ns) aprovado(s), %d já aprovado(s), %d fora",
-		len(chosen), strings.Join(shown, ", "), len(created), already, skipped))
+	a.audit(r, s, "patch.aprovar_lote", "", fmt.Sprintf("%d correção(ões) (%s): %d item(ns) aprovado(s), %d já aprovado(s), %d fora%s",
+		len(chosen), strings.Join(shown, ", "), len(created), already, skipped, deliverMark(deliver)))
 	redirectPatch(w, r, withParams(delivering(back, deliver), "lote", strconv.Itoa(len(created)), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))
 }

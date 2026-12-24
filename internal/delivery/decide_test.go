@@ -48,6 +48,8 @@ func TestQuandoAEntregaSai(t *testing.T) {
 	for i := range campaign.MaxAttempts {
 		muitos = append(muitos, passado(int64(100-i), jobs.StatePostponed, time.Duration(2+i)*time.Hour, "programa aberto", curl))
 	}
+	fechouNoFim := slices.Clone(muitos)
+	fechouNoFim[0].Unblocked = &solto
 	falha := func(id int64, ha time.Duration) store.DeliveryJob {
 		return passado(id, jobs.StateFailed, ha, "sem rede", curl)
 	}
@@ -68,12 +70,13 @@ func TestQuandoAEntregaSai(t *testing.T) {
 		"falhou três vezes":                    {[]store.DeliveryJob{falha(5, 25*time.Hour), falha(4, 50*time.Hour), falha(3, 75*time.Hour)}, 100 * time.Hour, "não deu certo 3 vezes", true},
 		"falhou antes de dar certo": {[]store.DeliveryJob{falha(6, 25*time.Hour), passado(5, jobs.StateDone, 48*time.Hour, "", bash), falha(4, 72*time.Hour), falha(3, 96*time.Hour)},
 			200 * time.Hour, "", false},
-		"desligou no meio":         {[]store.DeliveryJob{passado(3, jobs.StateExpired, time.Minute, "prazo vencido", curl)}, 50 * time.Hour, "", false},
-		"adiado há pouco":          {[]store.DeliveryJob{fechou}, 5 * time.Hour, "adiado: programa aberto (firefox)", false},
-		"adiado, e já fechou":      {[]store.DeliveryJob{liberado}, 5 * time.Hour, "", false},
-		"adiado sem parar":         {muitos, 100 * time.Hour, "adiado 24 vezes", true},
-		"cancelado por alguém":     {[]store.DeliveryJob{passado(3, jobs.StateCanceled, time.Hour, "cancelado por rui.lima", curl)}, 5 * time.Hour, "o job 3 foi cancelado por rui.lima", true},
-		"cancelado pela aprovação": {[]store.DeliveryJob{passado(3, jobs.StateCanceled, time.Hour, store.DeliveryChanged, curl)}, 5 * time.Hour, "", false},
+		"desligou no meio":                      {[]store.DeliveryJob{passado(3, jobs.StateExpired, time.Minute, "prazo vencido", curl)}, 50 * time.Hour, "", false},
+		"adiado há pouco":                       {[]store.DeliveryJob{fechou}, 5 * time.Hour, "adiado: programa aberto (firefox)", false},
+		"adiado, e já fechou":                   {[]store.DeliveryJob{liberado}, 5 * time.Hour, "", false},
+		"adiado sem parar, vai uma vez por dia": {muitos, 100 * time.Hour, "adiado 24 vezes; a última: programa aberto", false},
+		"adiado sem parar, e já fechou":         {fechouNoFim, 100 * time.Hour, "", false},
+		"cancelado por alguém":                  {[]store.DeliveryJob{passado(3, jobs.StateCanceled, time.Hour, "cancelado por rui.lima", curl)}, 5 * time.Hour, "o job 3 foi cancelado por rui.lima", true},
+		"cancelado pela aprovação":              {[]store.DeliveryJob{passado(3, jobs.StateCanceled, time.Hour, store.DeliveryChanged, curl)}, 5 * time.Hour, "", false},
 	} {
 		d := Decide(c.past, []string{curl, bash}, agora.Add(-c.since), agora)
 		if (c.diz == "") != (d.Why == "") || !strings.Contains(d.Why, c.diz) || d.Stop != c.stop {

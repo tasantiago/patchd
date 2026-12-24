@@ -403,7 +403,7 @@ func (a *api) tpBatchAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 		}
 		approved++
 		a.logger.Info("instalador de terceiros aprovado", "app", c.AppID, "version", c.Version, "username", s.Username, "lote", true, "request_id", rid)
-		a.audit(r, s, "terceiros.aprovar", c.AppID, c.Version)
+		a.audit(r, s, "terceiros.aprovar", c.AppID, c.Version+deliverMark(deliver))
 	}
 	a.delivery.Reset()
 	redirectPatch(w, r, withParams(delivering(back, deliver), "lote", strconv.Itoa(approved), "ja", strconv.Itoa(already), "fora", strconv.Itoa(skipped)))

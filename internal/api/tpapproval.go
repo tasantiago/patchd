@@ -215,7 +215,7 @@ func (a *api) approveThirdPartyAction(w http.ResponseWriter, r *http.Request, s 
 		return
 	}
 	a.logger.Info("instalador de terceiros aprovado", "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "terceiros.aprovar", app, ver)
+	a.audit(r, s, "terceiros.aprovar", app, ver+deliverMark(deliver))
 	http.Redirect(w, r, delivering(back, deliver)+"&aprovado=1", http.StatusSeeOther)
 }
 

@@ -86,8 +86,8 @@ func Decide(past []store.DeliveryJob, wants []string, since, now time.Time) Deci
 	switch {
 	case last.State == jobs.StateCanceled:
 		return Decision{Why: fmt.Sprintf("o job %d foi %s", last.ID, last.Detail), Stop: true}
-	case last.State == jobs.StatePostponed && postponed >= campaign.MaxAttempts:
-		return Decision{Why: fmt.Sprintf("adiado %d vezes: %s", postponed, last.Detail), Stop: true}
+	case last.State == jobs.StatePostponed && postponed >= campaign.MaxAttempts && last.Unblocked == nil: // daí em diante, uma vez por dia
+		return wait(fmt.Sprintf("adiado %d vezes; a última: %s", postponed, last.Detail), end.Add(RetryAfter))
 	case last.State == jobs.StatePostponed:
 		at := campaign.RetryAt(campaign.JobState{State: last.State, Detail: last.Detail, FinishedAt: last.FinishedAt, Unblocked: last.Unblocked}, now)
 		return wait("adiado: "+last.Detail, at)

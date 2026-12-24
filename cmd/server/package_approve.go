@@ -49,9 +49,9 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 			fmt.Fprintf(stderr, "patchd-server: %v\n", err)
 			return exitRuntime
 		case !created:
-			fmt.Fprintf(stdout, "%s %s já estava aprovado; a aprovação original ficou\n", app, ver)
+			fmt.Fprintf(stdout, "%s %s já estava aprovado; a aprovação original ficou%s\n", app, ver, deliverNote(false, deliver))
 		default:
-			fmt.Fprintf(stdout, "%s %s aprovado (%s) para os Macs: o Installomator instala a mais nova do fabricante, e o job confere pelo menos esta\n", app, ver, by)
+			fmt.Fprintf(stdout, "%s %s aprovado (%s) para os Macs: o Installomator instala a mais nova do fabricante, e o job confere pelo menos esta%s\n", app, ver, by, deliverNote(true, deliver))
 		}
 		return exitOK
 	}
@@ -76,11 +76,22 @@ func packageApprove(ctx context.Context, st approveStore, manifest thirdparty.Ma
 		return exitRuntime
 	}
 	if !created {
-		fmt.Fprintf(stdout, "%s %s já estava aprovado; a aprovação original ficou\n", app, ver)
+		fmt.Fprintf(stdout, "%s %s já estava aprovado; a aprovação original ficou%s\n", app, ver, deliverNote(false, deliver))
 		return exitOK
 	}
-	fmt.Fprintf(stdout, "%s %s aprovado (%s): vale para os instaladores guardados dessa versão: %s\n", app, ver, by, strings.Join(stored, ", "))
+	fmt.Fprintf(stdout, "%s %s aprovado (%s): vale para os instaladores guardados dessa versão: %s%s\n", app, ver, by, strings.Join(stored, ", "), deliverNote(true, deliver))
 	return exitOK
+}
+
+// deliverNote: o que o -entregar fez.
+func deliverNote(created bool, deliver *time.Time) string {
+	switch {
+	case deliver == nil:
+		return ""
+	case !created:
+		return ", e a entrega dela não mudou: ligue na página do programa"
+	}
+	return "; vai sozinha a cada computador que precisa (Parâmetros › Atualizações diz quando)"
 }
 
 // packageRevoke revoga a aprovação. Jobs já criados seguem o prazo deles: quem quiser

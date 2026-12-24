@@ -60,6 +60,7 @@ type Service struct {
 	slots   chan struct{}
 	mu      sync.Mutex
 	plan    *plan
+	resets  int // quantas vezes uma aprovação mudou: quem estava lendo o banco nessa hora lê de novo
 	loading bool
 	seen    map[string]visit
 	notes   map[string]Note
@@ -84,11 +85,12 @@ type resultSet struct {
 
 // Note é a última resposta da entrega a um computador, na memória deste servidor: o painel mostra por que nada saiu.
 type Note struct {
-	At    time.Time
-	Why   string    // vazio: saiu, ou não havia o que levar
-	Next  time.Time // quando tenta de novo; zero: no próximo contato, ou nunca (Stop)
-	Stop  bool
-	JobID int64
+	At      time.Time
+	Why     string    // vazio: saiu, ou não havia o que levar
+	Next    time.Time // quando tenta de novo; zero: no próximo contato, ou nunca (Stop)
+	Stop    bool
+	Restart bool // já está instalado, e só vale depois de o computador reiniciar
+	JobID   int64
 }
 
 // plan: as aprovações com entrega ligada.
@@ -191,6 +193,7 @@ func (s *Service) Reset() {
 	s.init()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.resets++
 	if s.plan != nil {
 		old := *s.plan
 		old.at = time.Time{}
@@ -208,6 +211,7 @@ func (s *Service) current(ctx context.Context) (*plan, error) {
 		return p, nil
 	}
 	s.loading = true
+	resets := s.resets
 	s.mu.Unlock()
 	patches, err := s.Store.PatchApprovals(ctx)
 	var apps []store.ThirdPartyApproval
@@ -221,6 +225,9 @@ func (s *Service) current(ctx context.Context) (*plan, error) {
 		return nil, err
 	}
 	s.plan = newPlan(patches, apps, now)
+	if s.resets != resets {
+		s.plan.at = time.Time{} // aprovaram no meio da leitura
+	}
 	return s.plan, nil
 }
 
@@ -375,6 +382,7 @@ func (s *Service) when(ctx context.Context, id string, d protocol.ComplianceDeta
 	if server {
 		mode = servers
 	}
+	unsure := server && !strings.Contains(d.OS, "Windows") && (!known || h.State == nil || h.State.Linux == nil)
 	switch mode {
 	case ModeContact:
 		return nil, "", nil
@@ -383,6 +391,8 @@ func (s *Service) when(ctx context.Context, id string, d protocol.ComplianceDeta
 		switch {
 		case err != nil:
 			return nil, "", err
+		case !ok && unsure:
+			return nil, "o agente dele ainda não diz se é estação ou servidor: atualize o agente, ou defina a janela de manutenção do prédio", nil
 		case !ok && server:
 			return nil, "é um servidor, e o prédio dele não tem janela de manutenção ativa: peça a atualização na página dele, ou defina a janela", nil
 		case !ok:
@@ -402,10 +412,50 @@ func (s *Service) system(ctx context.Context, id string, items []protocol.Pendin
 	if err != nil {
 		return err
 	}
+	if TypeOf(items[0].ID, items[0].FixedIn) == jobs.TypeWinUpdate && s.Engine.Scan != nil {
+		rep, ok, err := s.Engine.Scan(ctx, id)
+		if err != nil {
+			return err
+		}
+		if kbs := awaitingRestart(rep, past); ok && len(kbs) > 0 {
+			items = slices.DeleteFunc(items, func(it protocol.PendingItem) bool { return Covers(it.ID, it.FixedIn, kbs) })
+		}
+		if len(items) == 0 {
+			s.note(id, SystemScope, Note{Why: "já está instalada, e falta o computador reiniciar", Restart: true})
+			return nil
+		}
+	}
 	return s.send(ctx, id, SystemScope, past, since, win, created, func(o campaign.Order) (*jobs.Record, string, error) {
 		return s.Engine.OrderSystem(ctx, o, items, now)
 	})
 }
+
+// awaitingRestart: os KBs que este Windows instalou desde que ligou e que só valem depois de reiniciar. Até lá a avaliação os mostra
+// pendentes, e pedir de novo só gastaria tentativas. Conta o que a entrega instalou e o que o histórico do Windows diz, de quem for o pedido.
+func awaitingRestart(rep protocol.PatchScanReport, past []store.DeliveryJob) (kbs []string) {
+	if rep.Reboot == nil || rep.Reboot.Pending == nil || !*rep.Reboot.Pending {
+		return nil
+	}
+	var boot time.Time
+	if rep.Reboot.LastBoot != nil {
+		boot = *rep.Reboot.LastBoot
+	}
+	for _, j := range past {
+		if j.Type == jobs.TypeWinUpdate && j.State == jobs.StateDone && j.FinishedAt != nil && j.FinishedAt.After(boot) {
+			kbs = append(kbs, KeysOf(&j)...)
+		}
+	}
+	for _, h := range rep.History {
+		if h.Operation == "install" && h.Date.After(boot) && (strings.HasPrefix(h.Result, "succeeded") || strings.EqualFold(h.HResult, restartNeeded)) {
+			for _, kb := range h.KBs {
+				kbs = append(kbs, "KB"+kb)
+			}
+		}
+	}
+	return kbs
+}
+
+const restartNeeded = "0x00240005" // WU_S_REBOOT_REQUIRED
 
 func (s *Service) programs(ctx context.Context, id string, apps []appPlan, win *window.Window, created Created) error {
 	if len(apps) == 0 {

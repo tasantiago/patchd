@@ -132,8 +132,8 @@ func (a *api) tgPatchBatchExecute(ctx context.Context, l store.TelegramLink, act
 	already += len(list) - len(created)
 	a.logger.Info("lote de aprovação", "aprovados", len(created), "ja_aprovados", already, "fora", skipped, "username", l.Username, "via", "telegram")
 	a.auditTelegram(ctx, l.Username, l.Source, "patch.aprovar_lote", "",
-		fmt.Sprintf("%d aprovado(s), %d já aprovado(s), %d fora · %s", len(created), already, skipped, tgViaTelegram))
-	return tgBatchResult(l.Username, len(created), already, skipped) + a.tgGoes()
+		fmt.Sprintf("%d aprovado(s), %d já aprovado(s), %d fora · %s%s", len(created), already, skipped, tgViaTelegram, deliverMark(deliver)))
+	return tgBatchResult(l.Username, len(created), already, skipped) + a.tgGoes(len(created))
 }
 
 // tgTPBatchExecute aprova o lote de terceiros, um a um, pelas conferências do painel.
@@ -157,10 +157,10 @@ func (a *api) tgTPBatchExecute(ctx context.Context, l store.TelegramLink, act tg
 		default:
 			ok++
 			a.logger.Info("instalador de terceiros aprovado", "app", app, "version", ver, "username", l.Username, "via", "telegram", "lote", true)
-			a.auditTelegram(ctx, l.Username, l.Source, "terceiros.aprovar", app, ver+" · lote · "+tgViaTelegram)
+			a.auditTelegram(ctx, l.Username, l.Source, "terceiros.aprovar", app, ver+" · lote · "+tgViaTelegram+deliverMark(deliver))
 		}
 	}
-	return tgBatchResult(l.Username, ok, already, skipped) + a.tgGoes()
+	return tgBatchResult(l.Username, ok, already, skipped) + a.tgGoes(ok)
 }
 
 func tgBatchResult(user string, ok, already, skipped int) string {
