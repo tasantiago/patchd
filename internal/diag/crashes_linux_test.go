@@ -82,6 +82,7 @@ func TestQuedasPeloSystemd(t *testing.T) {
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE":"EXT4-fs (sda2): error count since last fsck: 3"}
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE":"thermal thermal_zone0: acpitz: critical temperature reached, shutting down"}
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE":"amdgpu 0000:03:00.0: [drm:amdgpu_job_timedout [amdgpu]] *ERROR* ring gfx timeout, signaled seq=1, emitted seq=2"}
+{"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE":"I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2"}
 {"__REALTIME_TIMESTAMP":"x","MESSAGE":"Out of memory: Killed process 1 (y)"}
 {"__REALTIME_TIMESTAMP":"1","MESSAGE":[1,2]}
 lixo`,
@@ -90,6 +91,7 @@ lixo`,
 {"__REALTIME_TIMESTAMP":"` + us(ontem.Add(time.Hour)) + `","MESSAGE_ID":"` + idCoredump + `","COREDUMP_EXE":"/usr/lib64/firefox/firefox","COREDUMP_COMM":"firefox","COREDUMP_PID":"901","COREDUMP_UID":"1000","COREDUMP_PACKAGE_VERSION":"146.0-1.fc43"}
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE_ID":"` + idCoredump + `","COREDUMP_COMM":"outra-pessoa","COREDUMP_PID":"77","COREDUMP_UID":"1002"}
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE_ID":"` + idOOM + `","USER_UNIT":"app-gnome-firefox-4321.scope"}
+{"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE_ID":"` + idOOM + `","USER_UNIT":"app.slice"}
 {"__REALTIME_TIMESTAMP":"` + us(ontem) + `","MESSAGE_ID":"` + idOOMD + `","USER_UNIT":"app-gnome-google\\x2dchrome-5000.scope"}
 lixo`,
 	}
@@ -204,7 +206,11 @@ func TestQuedasSemNinguemQueAsReceba(t *testing.T) {
 func fim(quando time.Time, mensagens ...string) string {
 	var b strings.Builder
 	for i, m := range mensagens {
-		fmt.Fprintf(&b, "{\"__REALTIME_TIMESTAMP\":\"%s\",\"MESSAGE\":%q}\n", us(quando.Add(time.Duration(i-len(mensagens)+1)*time.Second)), m)
+		pid := "1"
+		if p, resto, ok := strings.Cut(m, "|"); ok {
+			pid, m = p, resto
+		}
+		fmt.Fprintf(&b, "{\"__REALTIME_TIMESTAMP\":\"%s\",\"_PID\":%q,\"MESSAGE\":%q}\n", us(quando.Add(time.Duration(i-len(mensagens)+1)*time.Second)), pid, m)
 	}
 	return b.String()
 }
@@ -213,7 +219,7 @@ func TestComputadorQueDesligouSemEncerrar(t *testing.T) {
 	id := func(c string) string { return strings.Repeat(c, 32) }
 	hora := func(h int) time.Time { return agoraQueda.Add(-time.Duration(h) * time.Hour) }
 	j := &journalFalso{fins: map[string]string{
-		id("1"): fim(hora(5), "Started cups.service.", "usb 1-1: new device"),
+		id("1"): fim(hora(5), "1893|Stopped target basic.target - Basic System.", "1893|Reached target shutdown.target - Shutdown.", "Stopped user@1000.service - User Manager for UID 1000."), // a pessoa saiu, e depois faltou luz
 		id("2"): fim(hora(10), "Stopped target multi-user.target - Multi-User System.", "Reached target shutdown.target - System Shutdown.", "Journal stopped"),
 		id("3"): fim(hora(20), "Entering sleep state 'suspend'...", "PM: suspend entry (deep)"),
 		id("4"): fim(hora(30), "gnome-shell travou"),
