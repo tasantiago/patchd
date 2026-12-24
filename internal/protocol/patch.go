@@ -45,6 +45,8 @@ type ScanResult struct {
 	// busca (WUA online, softwareupdate) não o preenchem: a verificação é o scanned_at.
 	CatalogCheckedAt *time.Time `json:"catalog_checked_at,omitempty"`
 	DurationMS       int64      `json:"duration_ms"`
+	// NoSecurityRepo: nenhum repositório do computador é só de correções de segurança (o Kali, o Deepin). Não há como separá-las das outras: contam todas.
+	NoSecurityRepo bool `json:"no_security_repo,omitempty"`
 	// Missing: null = a busca falhou (motivo em Error); [] = nada faltando nesta fonte.
 	Missing []MissingUpdate `json:"missing"`
 	Error   string          `json:"error,omitempty"`

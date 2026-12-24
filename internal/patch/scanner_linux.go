@@ -90,6 +90,7 @@ func (s linuxScanner) scanApt(ctx context.Context) protocol.ScanResult {
 		r.Error = err.Error()
 		return r
 	}
+	r.NoSecurityRepo = !hasSecurityRepo(s.listDir)
 	list, perr := parseAptSimulation(out)
 	if list == nil {
 		list = []protocol.MissingUpdate{}

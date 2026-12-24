@@ -15,7 +15,7 @@ func (c *linuxCollector) Software(ctx context.Context) ([]Software, error) {
 	}
 
 	var list []Software
-	manager := packageManagerFor(fields["ID"], fields["ID_LIKE"])
+	manager := c.packageManager(fields)
 	switch manager {
 	case "dpkg":
 		// Sem shell: o formato chega literalmente ao dpkg-query, sem expansão de ${...}.

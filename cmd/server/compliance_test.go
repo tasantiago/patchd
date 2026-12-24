@@ -261,6 +261,7 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"deb-5":   inv("debian", "Debian GNU/Linux", "12", "", curl),
 			"rocky-1": inv("rocky", "Rocky Linux", "9.4", "", vim),
 			"suse-1":  inv("opensuse-leap", "openSUSE Leap", "15.6", ""),
+			"kali-1":  inv("kali", "Kali GNU/Linux", "2026.4", "", curl),
 			"bsd-1":   {SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{ID: "freebsd", Name: "FreeBSD", Version: "14"}},
 		},
 		buscas: map[string]protocol.PatchScanReport{
@@ -269,7 +270,9 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"deb-3":   busca(mesPassado, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{}, CatalogCheckedAt: &mesPassado, Error: "apt-get: 1 linha(s) Inst fora do formato"}),
 			"deb-4":   busca(ontem, protocol.ScanResult{Source: "apt", Error: "E: dpkg was interrupted"}),
 			"rocky-1": busca(ontem, protocol.ScanResult{Source: "dnf", Missing: []protocol.MissingUpdate{{ID: "RLSA-2026:50", Package: "vim-minimal", FixedVersion: "2:8.2.2637-22.el9", Severity: "Low", Classification: "security", CVEs: []string{"CVE-2026-51"}}}}),
-			"suse-1":  busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "opensuse-leap" sem busca de atualizações`}),
+			"kali-1": busca(ontem, protocol.ScanResult{Source: "apt", NoSecurityRepo: true, CatalogCheckedAt: &ontem, Missing: []protocol.MissingUpdate{
+				{ID: "curl", Package: "curl", FixedVersion: "8.17.0-2", Classification: "update"}}}),
+			"suse-1": busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "opensuse-leap" sem busca de atualizações`}),
 		},
 		kevs: []kev.Vuln{{CVE: "CVE-2026-51"}},
 	}
@@ -280,6 +283,7 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 		"deb-4":   {"Sem avaliação: Linux Mint 22: a busca de atualizações da máquina falhou (apt: E: dpkg was interrupted)"},
 		"deb-5":   {"Sem avaliação: Debian GNU/Linux 12: a máquina ainda não mandou a busca de atualizações"},
 		"rocky-1": {"Catálogo: busca da própria máquina (dnf)", "1 com CVE explorada no KEV", "1 (RLSA-2026:50)"},
+		"kali-1":  {"1 com correção pendente (0 com CVE explorada", "1 (atualização da distribuição)", "ATENÇÃO: nenhum repositório desta máquina é só de correções de segurança"},
 		"suse-1":  {"Sem avaliação: openSUSE Leap 15.6: o patchd não tem busca de atualizações para esta distribuição"},
 		"bsd-1":   {"Sem avaliação: FreeBSD 14: o patchd não tem catálogo para este sistema"},
 	} {

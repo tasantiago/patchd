@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -63,6 +64,7 @@ func (r *Reader) has(name string) bool {
 func (r *Reader) State(ctx context.Context) *protocol.LinuxState {
 	s := &protocol.LinuxState{}
 	rel := keyValues(r.text("etc/os-release"))
+	s.Base = r.base(rel)
 	r.support(s, rel)
 	r.screen(s)
 	r.domain(s)
@@ -70,11 +72,37 @@ func (r *Reader) State(ctx context.Context) *protocol.LinuxState {
 	return s
 }
 
+// base: de que Ubuntu ou Debian a distribuição é feita. O codinome vem do os-release (Mint, Zorin, Pop!_OS, elementary) ou, sem ele, da versão que o
+// Debian escreve em /etc/debian_version; num derivado do Ubuntu, esse arquivo fala do Debian que o Ubuntu seguia, e não serve.
+func (r *Reader) base(rel map[string]string) string {
+	like := strings.Fields(rel["ID_LIKE"])
+	switch {
+	case rel["ID"] == "ubuntu" || rel["ID"] == "debian":
+		return ""
+	case rel["UBUNTU_CODENAME"] != "":
+		return "ubuntu/" + rel["UBUNTU_CODENAME"]
+	case rel["DEBIAN_CODENAME"] != "":
+		return "debian/" + rel["DEBIAN_CODENAME"]
+	case slices.Contains(like, "ubuntu"):
+		if up := keyValues(r.text("etc/upstream-release/lsb-release")); up["DISTRIB_CODENAME"] != "" {
+			return "ubuntu/" + up["DISTRIB_CODENAME"]
+		}
+	case slices.Contains(like, "debian"):
+		major, _, _ := strings.Cut(strings.TrimSpace(r.text("etc/debian_version")), ".")
+		if c := debianCodenames[major]; c != "" {
+			return "debian/" + c
+		}
+	}
+	return ""
+}
+
+var debianCodenames = map[string]string{"10": "buster", "11": "bullseye", "12": "bookworm", "13": "trixie", "14": "forky", "15": "duke"}
+
 // support: o fim do suporte, pelo que a própria distribuição diz: o SUPPORT_END (Fedora, Rocky, Alma) ou as tabelas do distro-info
-// (Ubuntu e Debian), que se atualizam com o sistema.
+// (Ubuntu, Debian, Pop!_OS, elementary), que se atualizam com o sistema.
 func (r *Reader) support(s *protocol.LinuxState, rel map[string]string) {
 	s.SupportEnd = rel["SUPPORT_END"]
-	if rel["ID"] != "ubuntu" && rel["ID"] != "debian" {
+	if !distroID.MatchString(rel["ID"]) {
 		return
 	}
 	end, extended := distroInfo(r.text("usr/share/distro-info/"+rel["ID"]+".csv"), rel["VERSION_CODENAME"])
@@ -91,6 +119,8 @@ func (r *Reader) support(s *protocol.LinuxState, rel map[string]string) {
 		}
 	}
 }
+
+var distroID = regexp.MustCompile(`^[a-z][a-z0-9._-]{1,30}$`)
 
 // distroInfo lê as colunas eol e eol-esm (Ubuntu) ou eol-lts (Debian) da versão com aquele codinome.
 func distroInfo(text, codename string) (end, extended string) {
@@ -120,7 +150,7 @@ func distroInfo(text, codename string) (end, extended string) {
 // na tela para dizer qual usa.
 var desktops = []struct{ prefix, label string }{
 	{"ubuntu", "GNOME"}, {"gnome", "GNOME"}, {"pop", "GNOME"}, {"zorin", "GNOME"}, {"plasma", "KDE Plasma"}, {"kde", "KDE Plasma"}, {"cinnamon", "Cinnamon"}, {"mate", "MATE"}, {"xfce", "Xfce"},
-	{"xubuntu", "Xfce"}, {"budgie", "Budgie"}, {"pantheon", "Pantheon"}, {"deepin", "Deepin"}, {"cosmic", "COSMIC"}, {"lxqt", "LXQt"}, {"lubuntu", "LXQt"}, {"lxde", "LXDE"}, {"i3", "i3"}, {"sway", "Sway"},
+	{"xubuntu", "Xfce"}, {"rpd", "Raspberry Pi Desktop"}, {"budgie", "Budgie"}, {"pantheon", "Pantheon"}, {"deepin", "Deepin"}, {"cosmic", "COSMIC"}, {"lxqt", "LXQt"}, {"lubuntu", "LXQt"}, {"lxde", "LXDE"}, {"i3", "i3"}, {"sway", "Sway"},
 	{"hyprland", "Hyprland"}, {"openbox", "Openbox"},
 }
 

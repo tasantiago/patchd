@@ -151,6 +151,30 @@ func TestLinuxScanAptAtualizaAsListasAntesDeBuscar(t *testing.T) {
 	}
 }
 
+// O Kali e o Deepin não têm repositório só de segurança: sem dizer isso, o servidor contaria zero correções e a máquina pareceria em dia.
+func TestLinuxScanAptSemRepositorioDeSeguranca(t *testing.T) {
+	for lista, sem := range map[string]bool{
+		"http.kali.org_kali_dists_kali-rolling_InRelease":                                        true,
+		"community-packages.deepin.com_beige_dists_crimson_InRelease":                            true,
+		"security.ubuntu.com_ubuntu_dists_noble-security_InRelease":                              false,
+		"mirror.parrot.sh_direct_parrot_dists_echo-security_main_binary-amd64_Packages":          false,
+		"deb.debian.org_debian-security_dists_trixie-security_main_binary-arm64_Packages.lz4":    false,
+		"archive.debian.org_debian-security_dists_buster_updates_InRelease":                      false,
+		"apt.pop-os.org_ubuntu_dists_resolute-security_InRelease":                                false,
+		"repo.exemplo.local_ubuntu_dists_noble_main_binary-amd64_Packages (só o da instituição)": true,
+	} {
+		s := scannerFalso("ID=kali\nID_LIKE=debian\n", runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {saida: aptSimulacao}})
+		s.listDir = func(string) ([]string, error) { return []string{"lock", "partial", lista}, nil }
+		if r := s.Scan(context.Background(), Options{}); len(r) != 1 || r[0].NoSecurityRepo != sem || len(r[0].Missing) != 4 {
+			t.Errorf("%s: %+v", lista, r)
+		}
+	}
+	// Sem conseguir ler as listas, não se afirma nada.
+	if r := scannerFalso("ID=debian\n", runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {saida: aptSimulacao}}).Scan(context.Background(), Options{}); r[0].NoSecurityRepo {
+		t.Error("sem ler as listas")
+	}
+}
+
 func TestLinuxScanAptSemNadaEhListaVazia(t *testing.T) {
 	run := runnerFalso{aptRenova: {}, "/usr/bin/apt-get -s dist-upgrade": {saida: "0 upgraded, 0 newly installed.\n"}}
 	r := scannerFalso("ID=ubuntu\n", run).Scan(context.Background(), Options{})

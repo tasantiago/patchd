@@ -153,6 +153,40 @@ func TestPaginaDoLinux(t *testing.T) {
 	}
 }
 
+// Um derivado do Ubuntu ou do Debian diz de quem é feito, e o prazo é o de quem publica as correções dele.
+func TestPaginaDoLinuxComDerivados(t *testing.T) {
+	ctx, agora := context.Background(), time.Now().UTC()
+	src := &complianceFalso{fleet: protocol.ComplianceFleet{EvaluatedAt: agora}}
+	h, st, _ := ambientePaginas(t, api.WithCompliance(src))
+	for i, c := range []struct{ host, so, versao, base string }{{"velho", "Zorin OS", "18", ""}, {"zorin", "Zorin OS", "18", "ubuntu/noble"}, {"lmde", "LMDE", "7", "debian/trixie"}, {"kali", "Kali GNU/Linux", "2026.4", ""}} {
+		id := idLinux(i + 1)
+		src.fleet.Machines = append(src.fleet.Machines, protocol.ComplianceStatus{MachineID: id, State: "em_dia", LastSeenAt: agora})
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Family: "linux", Name: c.so, Version: c.versao, Hostname: c.host}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveHostState(ctx, id, &protocol.MachineState{CollectedAt: agora, Linux: &protocol.LinuxState{Base: c.base, Desktop: "GNOME"}}, "192.0.2.10"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := pagina(h, "GET", "/painel/linux", sessaoTeste, nil).Body.String()
+	for _, quer := range []string{`<small class="muted">base Ubuntu 24.04 · GNOME</small>`, `<small class="muted">base Debian 13 · GNOME</small>`,
+		`Zorin OS 18</a></td><td class="num">2</td><td><span class="nivel-pill ok">Com suporte</span> recebe as correções do Ubuntu 24.04 até 31/05/2029`,
+		`Kali GNU/Linux</a></td><td class="num">1</td>`} {
+		if !strings.Contains(b, quer) {
+			t.Errorf("faltou %s", quer)
+		}
+	}
+	if b := pagina(h, "GET", "/painel/linux?q=ubuntu+24.04", sessaoTeste, nil).Body.String(); !strings.Contains(b, "1–1 de 1") {
+		t.Error("a busca acha pela base")
+	}
+	if b := pagina(h, "GET", "/painel/maquinas/"+idLinux(3), sessaoTeste, nil).Body.String(); !strings.Contains(b, "<dt>Base</dt><dd>Debian 13</dd>") {
+		t.Error("na página do computador")
+	}
+	if b := pagina(h, "GET", "/painel/linux.csv", sessaoTeste, nil).Body.String(); !strings.Contains(b, ";Debian 13") || !strings.Contains(b, ";base") {
+		t.Errorf("CSV: %s", b)
+	}
+}
+
 // Com o SELinux ligado, o agente anterior não consegue trocar a própria versão: a página diz quantos são e o comando que resolve.
 func TestPaginaDoLinuxComOAgentePreso(t *testing.T) {
 	ctx, agora := context.Background(), time.Now().UTC()
