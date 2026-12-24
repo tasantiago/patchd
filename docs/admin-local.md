@@ -3,7 +3,8 @@
 Quando todos os computadores têm a mesma senha de administrador local, quem a descobre em um entra em todos. E
 quando cada um tem uma que ninguém anotou, o suporte fica do lado de fora justamente no dia em que o computador
 perde o domínio. O patchd sorteia **uma senha para cada computador**, guarda cifrada e mostra a quem precisa, com
-motivo. No Windows, a da conta de fábrica; [nos Macs](#nos-macs), a da conta de suporte que você escolher.
+motivo. No Windows, a da conta de fábrica; [nos Macs](#nos-macs) e [nos computadores com Linux](#no-linux), a da conta de suporte que você
+escolher.
 
 ## Usar
 
@@ -20,7 +21,7 @@ hífens, sem letras e números que se confundem.
 
 Configuração › Parâmetros › Segurança dos dispositivos › **Trocar a senha do administrador local**
 (`PATCHD_ADMIN_LOCAL_DIAS`): só a pedido (padrão), ou a cada 7, 30 ou 60 dias. Com um prazo, o servidor troca a de
-todos os Windows ligados (e dos Macs, se houver conta de suporte escolhida), até 300 por hora.
+todos os Windows ligados (e dos Macs e dos computadores com Linux, se houver conta de suporte escolhida), até 300 por hora.
 
 **Antes de escolher um prazo:**
 
@@ -86,6 +87,36 @@ segurança dos dispositivos, ela não conta como fora do esperado.
 Trocou a conta no parâmetro? A nova é criada na próxima troca. A de antes continua no Mac, com a última senha dela no quadro:
 apague-a quando não precisar mais.
 
+## No Linux
+
+O Linux também não tem um administrador de fábrica igual ao do Windows. Em uns, a instalação pede uma senha para o `root`; em outros, a TI cria
+uma conta. Nos dois casos, ela costuma ser a mesma em todos.
+
+1. Escolha a conta em Configuração › Parâmetros › Segurança dos dispositivos › **Conta de suporte dos computadores com Linux**
+   (`PATCHD_ADMIN_LOCAL_LINUX`): um nome, como `suporte`, ou `root`. **Nunca a de uma pessoa.**
+2. Em **Computadores › Linux**, no quadro *Conta de suporte*, clique em **Cuidar da conta nos que faltam**, até 200 por clique. Para um só, use o
+   botão da aba Segurança dele.
+
+| Naquele computador | O que acontece |
+|---|---|
+| a conta não existe | é criada, administradora (no grupo `sudo` ou `wheel`), com a senha sorteada |
+| existe e é administradora | o patchd assume: a senha de hoje deixa de valer. Ninguém precisa dizer qual é |
+| é o `root` | ganha a senha sorteada, mesmo onde nasceu sem nenhuma, como no Ubuntu |
+| existe, e não é administradora | recusa: pode ser de uma pessoa |
+| é uma conta do domínio | recusa: a senha dela não é deste computador |
+| não tem o `sudo` | recusa; instale-o, ou escolha o `root` |
+| é um openSUSE, e a conta já existe | recusa: lá, o `sudo` pede a senha do `root` a todos. Escolha o `root`, ou um nome que ainda não exista |
+
+**Usar na mesa da pessoa, sem fechar nada dela:**
+
+- **Numa janela que pede um administrador**, escolha *Suporte de TI* na lista e digite a senha revelada.
+- **No terminal**, `su - suporte`, e depois `sudo`. Com o `root`, só `su -`.
+- **O computador não abre a área de trabalho?** `Ctrl` `Alt` `F3` leva a uma tela de texto, onde a conta entra. No modo de emergência, o
+  sistema pede a senha do `root`: é a melhor razão para escolher o `root`.
+
+A conta aparece na tela de entrada, como a dos Macs, e não conta como administrador fora do esperado. Se o acesso por SSH com senha estiver
+ligado no computador, ela entra também por ele; o `root`, de fábrica, não.
+
 ## O que cada situação quer dizer
 
 | Situação | |
@@ -99,8 +130,7 @@ apague-a quando não precisar mais.
 
 - O **controlador de domínio**: nele, essa conta é a do domínio inteiro.
 - O computador em que o **LAPS da Microsoft** já cuida da senha: os dois trocariam a senha um do outro.
-- O Linux: não tem a conta de administrador de fábrica com senha compartilhada.
-- Os Macs, enquanto a conta de suporte não for escolhida.
+- Os Macs e os computadores com Linux, enquanto a conta de suporte de cada sistema não for escolhida.
 
 ## Como funciona
 
@@ -113,5 +143,8 @@ No Mac, o pedido diz a conta e leva também a senha de antes, fechada do mesmo j
 comando, nunca pelos argumentos, que qualquer pessoa daquele Mac poderia ler. A senha de hoje, a que você guarda para assumir a
 conta em todos, fica no banco só fechada (`mac_support_passwords`, migração 0138), e só o servidor a abre, na hora de pedir a
 troca.
+
+No Linux, a senha passa ao `chpasswd` pela entrada dele, fora das proteções do serviço do agente. Depois, o agente confere que a conta mudou e
+pergunta ao PAM se a senha nova abre; se ele disser que não, o quadro avisa.
 
 A máquina aposentada com uma senha guardada não pode ser excluída: ela ainda abre o computador.

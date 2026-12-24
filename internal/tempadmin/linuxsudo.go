@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tasantiago/patchd/internal/platform"
 )
@@ -65,16 +66,56 @@ func (g linuxAdmins) Person(account string) (id, refusal string, err error) {
 // sudoAll: a linha do "sudo -l" de quem pode tudo: "(ALL : ALL) ALL", "(ALL) NOPASSWD: ALL", com o prazo ou sem ele.
 var sudoAll = regexp.MustCompile(`^\s*\((ALL|root)\s*(:\s*\S+\s*)?\)(\s\S+)*\sALL\s*$`)
 
-// Sudoer diz se a conta manda em tudo pelo sudo. Presa às proteções do serviço, a pergunta falha: run é um platform.OutsideRunner.
-func Sudoer(ctx context.Context, run platform.Runner, name string) (bool, error) {
-	out, err := run.Run(ctx, sudoPath, "-n", "-l", "-U", name)
-	if slices.ContainsFunc(strings.Split(string(out), "\n"), sudoAll.MatchString) {
-		return true, nil
+// Power é o que o "sudo -l" diz de uma conta.
+type Power struct {
+	All bool // uma regra a deixa fazer tudo
+	// Others: as opções que fazem o sudo pedir a senha de outra conta, e não a dela. No openSUSE é assim de fábrica: a regra vale para todos,
+	// e quem sabe a senha do root manda.
+	Others []string
+}
+
+// Own: a conta administra o computador com a própria senha.
+func (p Power) Own() bool { return p.All && len(p.Others) == 0 }
+
+// ownPassword é a linha do sudoers que faz o sudo pedir a senha da própria conta. who: o nome, ou "#" e o número. "": já pede.
+func (p Power) ownPassword(who string) string {
+	if len(p.Others) == 0 {
+		return ""
 	}
-	if err != nil && !strings.Contains(string(out)+err.Error(), "not allowed to run sudo") { // o sudo-rs sai com erro quando a resposta é não
-		return false, fmt.Errorf("ver o que %s pode pelo sudo: %w", name, err)
+	return "Defaults:" + who + " !" + strings.Join(p.Others, ", !") + "\n"
+}
+
+// Rule é a regra que faz da conta uma administradora com a própria senha.
+func (p Power) Rule(who, limit string) string {
+	return p.ownPassword(who) + who + " ALL=(ALL:ALL) " + limit + "ALL\n"
+}
+
+// otherPassword: rootpw pede a senha do root; targetpw e runaspw, a de quem o comando vai rodar, que é o root se ninguém disser outra.
+var otherPassword = []string{"targetpw", "rootpw", "runaspw"}
+
+// SudoPower pergunta ao sudo o que a conta pode. Presa às proteções do serviço, a pergunta falha: run é um platform.OutsideRunner.
+func SudoPower(ctx context.Context, run platform.Runner, name string) (p Power, err error) {
+	b, err := run.Run(ctx, sudoPath, "-n", "-l", "-U", name)
+	out := string(b)
+	p.All = slices.ContainsFunc(strings.Split(out, "\n"), sudoAll.MatchString)
+	if !p.All {
+		if err != nil && !strings.Contains(out+err.Error(), "not allowed to run sudo") { // o sudo-rs sai com erro quando a resposta é não
+			return p, fmt.Errorf("ver o que %s pode pelo sudo: %w", name, err)
+		}
+		return p, nil
 	}
-	return false, nil
+	// As opções vêm antes das regras, da mais geral à da própria conta: vale a última.
+	options, _, _ := strings.Cut(out, "may run the following commands")
+	on := map[string]bool{}
+	for _, o := range strings.FieldsFunc(options, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		on[strings.TrimPrefix(o, "!")] = !strings.HasPrefix(o, "!")
+	}
+	for _, o := range otherPassword {
+		if on[o] {
+			p.Others = append(p.Others, o)
+		}
+	}
+	return p, nil
 }
 
 func splitID(id string) (uid, name string) {
@@ -84,7 +125,8 @@ func splitID(id string) (uid, name string) {
 
 func (g linuxAdmins) Has(id string) (bool, error) {
 	_, name := splitID(id)
-	return Sudoer(context.Background(), g.run, name)
+	p, err := SudoPower(context.Background(), g.run, name)
+	return p.Own(), err
 }
 
 func (g linuxAdmins) Add(id string, until time.Time) error {
@@ -135,15 +177,15 @@ func (s Sudo) has(dir string) bool {
 	return err == nil && fi.IsDir()
 }
 
-// rule: a regra da pessoa, pelo número da conta: o nome pode ter barra, arroba e espaço. timed: com o prazo dentro dela, que o próprio sudo
-// cumpre.
-func rule(uid int, name string, until time.Time, timed bool) string {
+// rule: a regra da pessoa, pelo número da conta: o nome pode ter barra, arroba e espaço. now: o que ela já pode. timed: com o prazo dentro
+// da regra, que o próprio sudo cumpre.
+func rule(uid int, name string, until time.Time, now Power, timed bool) string {
 	limit := ""
 	if timed {
 		limit = "NOTAFTER=" + until.UTC().Format("20060102150405") + "Z "
 	}
-	return fmt.Sprintf("# patchd: %s é administrador deste computador por tempo limitado, até %s UTC.\n# O agente apaga este arquivo no fim do prazo.\n#%d ALL=(ALL:ALL) %sALL\n",
-		strings.ToValidUTF8(name, "?"), until.UTC().Format("02/01/2006 15:04"), uid, limit)
+	return fmt.Sprintf("# patchd: %s é administrador deste computador por tempo limitado, até %s UTC.\n# O agente apaga este arquivo no fim do prazo.\n",
+		strings.ToValidUTF8(name, "?"), until.UTC().Format("02/01/2006 15:04")) + now.Rule("#"+strconv.Itoa(uid), limit)
 }
 
 // polkitRule: a janela que pede a senha de um administrador aceita a da própria pessoa, até o prazo.
@@ -168,12 +210,16 @@ func (s Sudo) Allow(ctx context.Context, uid int, name string, until time.Time) 
 	if visudo == "" {
 		return errors.New("falta o visudo, que confere a regra antes de ela valer")
 	}
+	now, err := SudoPower(ctx, s.Run, name)
+	if err != nil {
+		return err
+	}
 	final := s.path(sudoersDir, sudoPrefix+strconv.Itoa(uid))
 	draft := s.path(sudoersDir, "."+sudoPrefix+strconv.Itoa(uid)+".novo") // com ponto no nome: o sudo não o lê
 	defer os.Remove(draft)
 	var why error
 	for _, timed := range []bool{true, false} { // um sudo que não conheça o prazo fica com o do agente
-		if err := writeMode(draft, rule(uid, name, until, timed), 0o440); err != nil {
+		if err := writeMode(draft, rule(uid, name, until, now, timed), 0o440); err != nil {
 			return err
 		}
 		if _, why = s.Run.Run(ctx, visudo, "-cf", draft); why == nil {
@@ -186,8 +232,8 @@ func (s Sudo) Allow(ctx context.Context, uid int, name string, until time.Time) 
 	if err := os.Rename(draft, final); err != nil {
 		return err
 	}
-	ok, err := Sudoer(ctx, s.Run, name)
-	if err == nil && !ok {
+	now, err = SudoPower(ctx, s.Run, name)
+	if err == nil && !now.Own() {
 		err = errors.New("o sudo deste computador não usou a regra: confira se o /etc/sudoers tem a linha @includedir /etc/sudoers.d")
 	}
 	if err == nil && s.has(polkitDir) {
