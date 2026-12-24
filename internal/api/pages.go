@@ -1326,15 +1326,15 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "token-criado"}}{{template "topo" .}}
 <p><a href="/painel/configuracao?aba=agente">← Configuração › Agente</a></p>
 <h1>Token de registro {{.ID}}</h1>
-<p class="aviso atencao">Guarde agora: o token não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
-{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra até {{.Uses}} máquina(s), dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo comando em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
-{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. O comando abaixo já leva o <code>-relay</code>; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
-<div class="card"><div class="card-cab"><h2>Token</h2></div><pre class="comando">{{.Token}}</pre></div>
+<p class="aviso atencao">Baixe agora: os instaladores levam o token dentro, e ele não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
+{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra até {{.Uses}} máquina(s), dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo arquivo em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
+{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. Os instaladores e os comandos já levam o endereço do relé; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
 <div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
 <details{{if .Windows.Problem}} open{{end}}><summary>Pelo PowerShell, com os arquivos separados</summary><p class="muted">Na pasta com o executável{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.WinCommand}}</pre></details></div>
 <div class="card" id="linux"><div class="card-cab"><h2>Linux</h2></div>{{template "instalador-linux" .Linux}}
 <details{{if .Linux.Problem}} open{{end}}><summary>Pelo terminal, com os arquivos separados</summary><p class="muted">Na pasta com o agente{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.LinCommand}}</pre></details></div>
 {{template "instalador-mac" .Mac}}
+<div class="card"><div class="card-cab"><h2>Token</h2><span class="muted">só para quem instala por outro meio: os instaladores já o levam</span></div><pre class="comando">{{.Token}}</pre></div>
 <p class="muted">Instalar de novo na mesma máquina não gasta outro uso do token. Nos comandos, ele vai num arquivo temporário, apagado em seguida: na linha de comando, ficaria no histórico e na lista de processos.</p>
 {{template "fim"}}{{end}}
 
