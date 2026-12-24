@@ -36,6 +36,8 @@ const (
 	framePace = 200 * time.Millisecond // entre uma imagem e outra, o gst-launch espera, e só a mais nova fica na fila dele
 	keyPause  = 4 * time.Millisecond
 	wakePause = 150 * time.Millisecond
+	// numberPause: quem junta os números de uma letra é outro programa (o IBus), e as teclas depressa demais se embaralham no caminho.
+	numberPause = 30 * time.Millisecond
 )
 
 var (

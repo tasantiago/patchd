@@ -26,39 +26,44 @@ var deadKeys = map[rune]x11.Keysym{0x300: 0xfe50, 0x301: 0xfe51, 0x302: 0xfe52, 
 // oldNames: os sinais que o teclado chama por um número anterior ao Unicode.
 var oldNames = map[rune]x11.Keysym{'€': 0x20ac, '–': 0xaaa, '—': 0xaa9, '…': 0xaae, '‘': 0xad0, '’': 0xad1, '“': 0xad2, '”': 0xad3, '•': 0xae6, '™': 0xac9}
 
+// with: o que se segura para a tecla escrever o que ela tem em cada nível. O GNOME também aperta por conta própria, mas o 42 aperta tarde (a
+// maiúscula sai minúscula), e nenhum aperta os dois juntos.
+var with = [][]x11.Keysym{nil, {x11.KeyShift}, {x11.KeyLevel3}, {x11.KeyLevel3, x11.KeyShift}}
+
 // stroke: a combinação que escreve s; nil: a disposição não o tem.
 func stroke(s x11.Keysym, layout map[x11.Keysym]int) []x11.Keysym {
 	level, ok := layout[s]
-	switch {
-	case !ok:
+	if !ok || level >= len(with) {
 		return nil
-	case level == 3: // com o AltGr e o Shift, que o GNOME não aperta sozinho
-		return []x11.Keysym{x11.KeyLevel3, x11.KeyShift, s}
 	}
-	return []x11.Keysym{s}
+	return append(slices.Clone(with[level]), s)
 }
 
-// strokes: as combinações que escrevem r, na ordem. Sem saber a disposição (nil), só as letras sem acento são tecla certa.
-func strokes(r rune, layout map[x11.Keysym]int) [][]x11.Keysym {
+// strokes: as combinações que escrevem r, na ordem; byNumber: pelo número dela. Sem saber a disposição (nil), só as letras sem acento são tecla
+// certa.
+func strokes(r rune, layout map[x11.Keysym]int) (l [][]x11.Keysym, byNumber bool) {
 	for _, s := range []x11.Keysym{x11.KeysymOf(r), oldNames[r]} {
 		if one := stroke(s, layout); one != nil {
-			return [][]x11.Keysym{one}
+			return [][]x11.Keysym{one}, false
 		}
 	}
-	if r < 0x80 {
-		return [][]x11.Keysym{{x11.KeysymOf(r)}}
+	switch {
+	case r >= 'A' && r <= 'Z':
+		return [][]x11.Keysym{{x11.KeyShift, x11.KeysymOf(r)}}, false
+	case r < 0x80:
+		return [][]x11.Keysym{{x11.KeysymOf(r)}}, false
 	}
 	if parts := []rune(norm.NFD.String(string(r))); len(parts) == 2 {
 		accent, letter := stroke(deadKeys[parts[1]], layout), stroke(x11.KeysymOf(parts[0]), layout)
 		if accent != nil && letter != nil {
-			return [][]x11.Keysym{accent, letter}
+			return [][]x11.Keysym{accent, letter}, false
 		}
 	}
-	out := [][]x11.Keysym{{x11.KeyControl, x11.KeyShift, 'u'}}
+	l = [][]x11.Keysym{{x11.KeyControl, x11.KeyShift, 'u'}}
 	for _, digit := range strconv.FormatInt(int64(r), 16) {
-		out = append(out, []x11.Keysym{x11.KeysymOf(digit)})
+		l = append(l, []x11.Keysym{x11.KeysymOf(digit)})
 	}
-	return append(out, []x11.Keysym{' '})
+	return append(l, []x11.Keysym{' '}), true
 }
 
 // currentLayout é o que o teclado da pessoa escreve agora. O Wayland só o conta a quem tem uma janela; o servidor X que o GNOME mantém para os
@@ -110,11 +115,19 @@ func (s *Screen) Type(text string) error {
 		defer func() { _ = s.Press(x11.KeyCapsLock) }()
 	}
 	for _, r := range text {
-		for _, keys := range strokes(r, layout) {
+		l, byNumber := strokes(r, layout)
+		pause := keyPause
+		if byNumber {
+			pause = numberPause
+		}
+		for _, keys := range l {
 			if err := s.Press(keys...); err != nil {
 				return err
 			}
-			time.Sleep(keyPause)
+			time.Sleep(pause)
+		}
+		if byNumber {
+			time.Sleep(wakePause)
 		}
 	}
 	return nil

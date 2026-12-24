@@ -24,16 +24,17 @@ func TestTeclasDeCadaLetra(t *testing.T) {
 		quer    teclas
 	}{
 		{'a', brasileiro, teclas{{'a'}}},
-		{'Ç', brasileiro, teclas{{'Ç'}}},
-		{'~', brasileiro, teclas{{'~'}}},
+		{'Ç', brasileiro, teclas{{shift, 'Ç'}}},
+		{'~', brasileiro, teclas{{altgr, '~'}}},
 		{'`', brasileiro, teclas{{altgr, shift, '`'}}},
 		{'ã', brasileiro, teclas{{0xfe53}, {'a'}}},
-		{'Â', brasileiro, teclas{{0xfe52}, {'A'}}},
+		{'Â', brasileiro, teclas{{shift, 0xfe52}, {shift, 'A'}}},
 		{'é', brasileiro, teclas{{0xfe51}, {'e'}}},
-		{'ü', brasileiro, teclas{{0xfe57}, {'u'}}},
-		{'€', brasileiro, teclas{{0x20ac}}},
-		{'“', brasileiro, teclas{{0xad2}}},
+		{'ü', brasileiro, teclas{{shift, 0xfe57}, {'u'}}},
+		{'€', brasileiro, teclas{{altgr, 0x20ac}}},
+		{'“', brasileiro, teclas{{altgr, 0xad2}}},
 		{'z', brasileiro, teclas{{'z'}}}, // sem saber a tecla, ainda assim ela
+		{'Z', nil, teclas{{shift, 'Z'}}},
 		{'à', brasileiro, teclas{{ctrl, shift, 'u'}, {'e'}, {'0'}, {' '}}},
 		{'ẽ', brasileiro, teclas{{0xfe53}, {'e'}}},
 		{'ő', brasileiro, teclas{{ctrl, shift, 'u'}, {'1'}, {'5'}, {'1'}, {' '}}},
@@ -41,8 +42,8 @@ func TestTeclasDeCadaLetra(t *testing.T) {
 		{'😀', nil, teclas{{ctrl, shift, 'u'}, {'1'}, {'f'}, {'6'}, {'0'}, {'0'}, {' '}}},
 		{'?', nil, teclas{{'?'}}},
 	} {
-		if l := strokes(c.letra, c.teclado); !reflect.DeepEqual(teclas(l), c.quer) {
-			t.Errorf("%c: %x; quero %x", c.letra, l, c.quer)
+		if l, pelo := strokes(c.letra, c.teclado); !reflect.DeepEqual(teclas(l), c.quer) || pelo != (len(l) > 2) {
+			t.Errorf("%c: %x (pelo número: %v); quero %x", c.letra, l, pelo, c.quer)
 		}
 	}
 }
@@ -106,7 +107,7 @@ func TestCapsLockDoGNOME(t *testing.T) {
 	if err := s.Type("A"); err != nil {
 		t.Fatal(err)
 	}
-	if l := strings.Join(g.tira(), " "); l != "+ffe5 -ffe5 +41 -41 +ffe5 -ffe5" {
+	if l := strings.Join(g.tira(), " "); l != "+ffe5 -ffe5 +ffe1 +41 -41 -ffe1 +ffe5 -ffe5" {
 		t.Errorf("%s", l)
 	}
 }
