@@ -72,10 +72,13 @@ func (linuxSystem) fix(ctx context.Context, f *Fixer, id string) (string, error)
 			if _, err := f.Run.Run(ctx, ctl, "start", unit); err != nil {
 				return false, err
 			}
-			if !f.active(ctx, ctl, unit) {
-				return false, errors.New("iniciou e parou de novo")
+			switch {
+			case f.active(ctx, ctl, unit):
+				return true, nil
+			case f.notForHere(ctx, ctl, unit):
+				return false, nil
 			}
-			return true, nil
+			return false, errors.New("iniciou e parou de novo")
 		})
 	}
 	return f.linuxOnly(ctx, id)
@@ -88,6 +91,13 @@ var linuxEssential = []string{"NetworkManager.service", "systemd-networkd.servic
 func (f *Fixer) active(ctx context.Context, ctl, unit string) bool {
 	out, _ := f.Run.Run(ctx, ctl, "is-active", unit) // sai com código quando não está
 	return strings.TrimSpace(string(out)) == "active"
+}
+
+// notForHere: o serviço não sobe porque falta neste computador o que ele pede, e isso não é defeito. O RHEL, o Rocky e o Fedora deixam o SSSD
+// habilitado em todos, e fora de um domínio ele não tem o que ler.
+func (f *Fixer) notForHere(ctx context.Context, ctl, unit string) bool {
+	out, _ := f.Run.Run(ctx, ctl, "show", "-p", "ConditionResult", "--value", unit)
+	return strings.TrimSpace(string(out)) == "no"
 }
 
 func (f *Fixer) enabled(ctx context.Context, ctl, unit string) bool {
