@@ -12,7 +12,7 @@ O que o patchd faz num computador com Linux, em que distribuições, e o que fic
 
 | Sistema | Como instalar |
 |---|---|
-| Ubuntu, Debian, Mint | `sudo apt install ./patchd-agente_0.90.0_amd64.deb` |
+| Ubuntu, Debian, Mint, Zorin e os outros derivados | `sudo apt install ./patchd-agente_0.90.0_amd64.deb` |
 | Fedora, RHEL, Rocky, Alma, Oracle | `sudo dnf install ./patchd-agente-0.90.0.x86_64.rpm` |
 | muitos de uma vez | o mesmo arquivo, pela ferramenta que a equipe já usa. No Ansible, os módulos `apt` (`deb:`) e `dnf` (`disable_gpg_check: true`) |
 
@@ -43,8 +43,33 @@ continua na página do token.
 Conferido em 24/12/2026, nos contêineres de cada uma, com o `systemd` rodando: o agente lê os pacotes, busca as correções de segurança,
 instala as pedidas e busca de novo para provar que saíram da lista. O kernel e o reinício não se conferem num contêiner.
 
-As outras da mesma família (Zorin, Pop!_OS, CentOS Stream) seguem o mesmo caminho, porque o agente decide pelo `ID` e pelo `ID_LIKE` do
-`/etc/os-release`. O openSUSE e o Arch ainda não têm inventário nem busca.
+As outras da família do RHEL (CentOS Stream) seguem o mesmo caminho, porque o agente decide pelo `ID` e pelo `ID_LIKE` do `/etc/os-release`. O
+openSUSE e o Arch ainda não têm inventário nem busca.
+
+### Os derivados do Debian e do Ubuntu
+
+Cada um conferido em 24/12/2026 com o sistema dele, da imagem oficial ou do próprio ISO: o inventário, a busca e quais dos programas prontos os
+repositórios oferecem (perto de 40 dos 49; os outros, pelo Snap ou pelo Flatpak).
+
+| Derivado | Feito de | O que muda |
+|---|---|---|
+| Linux Mint 22 e 27 | Ubuntu 24.04 e 26.04 | nada |
+| Zorin OS 18 | Ubuntu 24.04 | nada |
+| Pop!_OS 26.04 | Ubuntu 26.04 | a área de trabalho é o COSMIC, no Wayland: a Tela remota não funciona, e o cartão diz |
+| elementary OS 8 | Ubuntu 24.04 | nada |
+| KDE neon | Ubuntu 22.04 ou 24.04 | no Wayland, sem a Tela remota |
+| LMDE 7 (o Mint feito do Debian) | Debian 13 | nada |
+| Parrot 7 | Debian 13 | nada |
+| Linux Lite 8, Kubuntu, Xubuntu, Lubuntu | — | apresentam-se como Ubuntu, e são tratados como ele |
+| Raspberry Pi OS de 64 bits | — | apresenta-se como Debian 13. No Wayland (o padrão), sem a Tela remota |
+| Kali, Deepin 25 | — | não têm repositório só de correções de segurança: contam **todas** as atualizações, e a página do computador avisa |
+| Devuan 6 | Debian 13 | o inventário funciona; o serviço, não, porque ele não usa o `systemd` |
+
+**Quem publica as correções** de um derivado é, quase sempre, o Ubuntu ou o Debian de que ele é feito. O agente informa essa base; a página do
+computador e a lista mostram (*base Ubuntu 24.04*), e o prazo de suporte é o dela, quando o derivado não publica o próprio.
+
+**Um derivado que não está na tabela** também funciona, mesmo que não diga de quem é parente: vale o `dpkg` que se instalou por si. As imutáveis,
+que não se atualizam pelo `apt` (Endless OS, Vanilla OS), ficam de fora.
 
 **Há dois `dnf`, com o mesmo nome.** O 5 é o da Fedora; o 4, o do RHEL e dos parentes dele. Os comandos e as respostas são diferentes, e o
 agente pergunta a versão antes. Os agentes de antes de
