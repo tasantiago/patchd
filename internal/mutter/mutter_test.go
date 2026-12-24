@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +32,12 @@ func TestMain(m *testing.M) {
 	case "erro":
 		fmt.Fprintln(os.Stderr, "Setting pipeline to PAUSED ...\nWARNING: erroneous pipeline: no element \"pipewiresrc\"")
 		os.Exit(1)
+	}
+	if marca := os.Getenv("PATCHD_TESTE_GST_MUDO"); marca != "" { // na primeira vez, a ligação não se completa
+		if f, err := os.OpenFile(marca, os.O_CREATE|os.O_EXCL, 0o600); err == nil {
+			_ = f.Close()
+			time.Sleep(time.Minute)
+		}
 	}
 	if !slices.Contains(os.Args, "path=42") {
 		fmt.Fprintln(os.Stderr, "não é a imagem que o GNOME ofereceu")
@@ -244,6 +251,22 @@ func TestGNOMEEncerra(t *testing.T) {
 				t.Errorf("a sessão não foi encerrada: %q", l)
 			}
 		})
+	}
+}
+
+func TestALigacaoDaImagemQueNaoSeCompleta(t *testing.T) {
+	novoGNOME(t)
+	t.Setenv("PATCHD_TESTE_GST_MUDO", filepath.Join(t.TempDir(), "marca"))
+	antes := retryAfter
+	retryAfter = 300 * time.Millisecond
+	t.Cleanup(func() { retryAfter = antes })
+	s := abre(t)
+	if img, err := s.Capture(); err != nil || img.Rect.Dx() < 4 {
+		t.Fatalf("%v %v", img, err)
+	}
+	time.Sleep(3 * wakePause) // o que foi trocado termina, e isso não é uma falha
+	if _, err := s.Capture(); err != nil {
+		t.Errorf("depois da troca: %v", err)
 	}
 }
 

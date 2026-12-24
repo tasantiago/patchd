@@ -257,16 +257,6 @@ func xauthFromEnviron(b []byte) string {
 	return ""
 }
 
-// displayFromEnviron: o DISPLAY de um environ, só o de uma tela deste computador.
-func displayFromEnviron(b []byte) string {
-	for _, kv := range strings.Split(string(b), "\x00") {
-		if v, ok := strings.CutPrefix(kv, "DISPLAY="); ok && validDisplay(v) {
-			return v
-		}
-	}
-	return ""
-}
-
 // appleString: o texto como literal do AppleScript (aspas e barras escapadas; quebras de
 // linha viram \n do próprio AppleScript).
 func appleString(s string) string {

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,41 @@ func parseWpctl(s string) *Device {
 		return nil
 	}
 	return &Device{Volume: min(int(v*100+0.5), 100), Muted: strings.Contains(rest, "MUTED")}
+}
+
+// parseNode lê o "wpctl inspect": "  * node.description = \"Fone Jabra\"".
+func parseNode(s string) map[string]string {
+	out := map[string]string{}
+	for l := range strings.Lines(s) {
+		k, v, ok := strings.Cut(strings.TrimLeft(l, " *\t"), " = ")
+		if ok {
+			out[k] = strings.Trim(strings.TrimSpace(v), `"`)
+		}
+	}
+	return out
+}
+
+var sinkLine = regexp.MustCompile(`^\d+\. (.+?)\s+\[vol: [\d.]+(?: MUTED)?\]$`)
+
+// otherSinks lê, do "wpctl status", as saídas que não são a padrão (a que tem o asterisco).
+func otherSinks(s string) (out []string) {
+	audio, sinks := false, false
+	for l := range strings.Lines(s) {
+		bare := strings.TrimSpace(strings.TrimLeft(l, " │├└─"))
+		switch {
+		case bare == "Audio":
+			audio = true
+		case bare == "Video", bare == "Settings":
+			audio = false
+		case strings.HasSuffix(bare, ":"):
+			sinks = bare == "Sinks:"
+		case audio && sinks:
+			if m := sinkLine.FindStringSubmatch(bare); m != nil && len(out) < maxListed {
+				out = append(out, m[1])
+			}
+		}
+	}
+	return out
 }
 
 // parseVolumeSettings: "output volume:50, input volume:75, alert volume:100, output muted:false" do macOS. O que

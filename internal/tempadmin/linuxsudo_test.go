@@ -247,7 +247,7 @@ func TestPolkitAntigo(t *testing.T) {
 	g, ate := adminsDe(l), time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
 	lista := func(quer string) {
 		t.Helper()
-		if s := le(t, l.raiz, polkitList, listFile); (quer == "") != (s == "") || !strings.HasSuffix(s, quer) {
+		if s := le(t, l.raiz, polkitList, TimedList); (quer == "") != (s == "") || !strings.HasSuffix(s, quer) {
 			t.Errorf("tem %q; quero %q", s, quer)
 		}
 	}

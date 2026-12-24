@@ -66,10 +66,12 @@ const (
 // switches: os recursos cuja estrutura começa pelo tamanho e pelas marcas, em palavras de 4 bytes. A marca 1 é "ligado".
 var switches = map[string]struct{ get, words uint32 }{SlowKeys: {getFilterKeys, 6}, Sticky: {getStickyKeys, 2}, MouseKeys: {getMouseKeys, 7}}
 
-var pages = map[string]string{
-	PageKeyboard: "ms-settings:easeofaccess-keyboard", PageMouse: "ms-settings:mousetouchpad", PageLanguage: "ms-settings:regionlanguage", PageDisplay: "ms-settings:display",
-	PageBar: "ms-settings:taskbar", Magnifier: "ms-settings:easeofaccess-magnifier", Reader: "ms-settings:easeofaccess-narrator",
-	Contrast: "ms-settings:easeofaccess-highcontrast", Gray: "ms-settings:easeofaccess-colorfilter", Colors: "ms-settings:easeofaccess-colorfilter", OnScreen: "osk.exe",
+func pages() map[string]string {
+	return map[string]string{
+		PageKeyboard: "ms-settings:easeofaccess-keyboard", PageMouse: "ms-settings:mousetouchpad", PageLanguage: "ms-settings:regionlanguage", PageDisplay: "ms-settings:display",
+		PageBar: "ms-settings:taskbar", Magnifier: "ms-settings:easeofaccess-magnifier", Reader: "ms-settings:easeofaccess-narrator",
+		Contrast: "ms-settings:easeofaccess-highcontrast", Gray: "ms-settings:easeofaccess-colorfilter", Colors: "ms-settings:easeofaccess-colorfilter", OnScreen: "osk.exe",
+	}
 }
 
 func parameters(get, words uint32) ([]uint32, error) {
@@ -339,7 +341,7 @@ func use(_ context.Context, id string) error {
 }
 
 func open(_ context.Context, page string) error {
-	if page == pages[OnScreen] {
+	if page == pages()[OnScreen] {
 		dir, err := windows.GetSystemDirectory()
 		if err != nil {
 			return err

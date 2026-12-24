@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tasantiago/patchd/internal/deskset"
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
@@ -17,28 +18,57 @@ const (
 	wpctl = "/usr/bin/wpctl"
 )
 
-var settings map[string]string // cada ambiente tem as suas
+var settings = map[string]string{Out: deskset.Sound, Mic: deskset.Sound}
 
 var run platform.Runner = platform.ExecRunner{Timeout: readLimit}
 
 func read(ctx context.Context) (s State) {
-	side := func(kind, def, alias string) (*Device, []string, bool) {
-		if out, err := run.Run(ctx, pactl, def); err == nil {
-			if list, err := run.Run(ctx, pactl, "list", kind); err == nil {
-				d, others := parsePactl(string(list), string(out))
-				return d, others, true
-			}
-		}
-		if out, err := run.Run(ctx, wpctl, "get-volume", alias); err == nil {
-			d := parseWpctl(string(out))
-			return d, nil, d != nil
-		}
+	if _, err := run.Run(ctx, pactl, "get-default-sink"); err == nil {
+		s.Out, s.Others, s.OutRead = pulseSide(ctx, "sink")
+		s.Mic, _, s.MicRead = pulseSide(ctx, "source")
+	} else if out, err := run.Run(ctx, wpctl, "status"); err == nil { // o PipeWire responde: o que ele não acha, não há
+		s.Out, s.Mic, s.OutRead, s.MicRead = pipeSide(ctx, Out), pipeSide(ctx, Mic), true, true
+		s.Others = otherSinks(string(out))
+	}
+	s.Cameras, s.CamRead = camerasIn("/sys/class/video4linux")
+	s.Settings = deskset.Has(deskset.Sound)
+	return s
+}
+
+func pulseSide(ctx context.Context, kind string) (*Device, []string, bool) {
+	def, err := run.Run(ctx, pactl, "get-default-"+kind)
+	if err != nil {
 		return nil, nil, false
 	}
-	s.Out, s.Others, s.OutRead = side("sinks", "get-default-sink", "@DEFAULT_AUDIO_SINK@")
-	s.Mic, _, s.MicRead = side("sources", "get-default-source", "@DEFAULT_AUDIO_SOURCE@")
-	s.Cameras, s.CamRead = camerasIn("/sys/class/video4linux")
-	return s
+	list, err := run.Run(ctx, pactl, "list", kind+"s")
+	if err != nil {
+		return nil, nil, false
+	}
+	d, others := parsePactl(string(list), string(def))
+	return d, others, true
+}
+
+// pipeSide: o aparelho padrão de um lado; nil: não há. Sem placa de som, o PipeWire põe uma saída que não toca nada, e, sem microfone, dá a
+// própria saída no lugar dele.
+func pipeSide(ctx context.Context, side string) *Device {
+	alias, class := "@DEFAULT_AUDIO_SINK@", "Audio/Sink"
+	if side == Mic {
+		alias, class = "@DEFAULT_AUDIO_SOURCE@", "Audio/Source"
+	}
+	node, err := run.Run(ctx, wpctl, "inspect", alias)
+	if err != nil {
+		return nil
+	}
+	p := parseNode(string(node))
+	if kind := p["media.class"]; kind != "Audio/Duplex" && !strings.HasPrefix(kind, class) || strings.HasPrefix(p["node.name"], "auto_null") {
+		return nil
+	}
+	d := &Device{Volume: -1}
+	if out, err := run.Run(ctx, wpctl, "get-volume", alias); err == nil {
+		d = cmp.Or(parseWpctl(string(out)), d)
+	}
+	d.Name = cmp.Or(p["node.description"], p["node.nick"], p["node.name"])
+	return d
 }
 
 // camerasIn: cada câmera aparece mais de uma vez (a imagem e os dados dela), com o mesmo nome.
@@ -81,4 +111,4 @@ func unmute(ctx context.Context, side string) error {
 	return err
 }
 
-func open(context.Context, string) error { return ErrUnsupported }
+func open(_ context.Context, page string) error { return deskset.Open(page) }

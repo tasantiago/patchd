@@ -110,7 +110,7 @@ func neat(s State) State {
 		s.Others[i].Name = tidy(s.Others[i].Name)
 	}
 	s.Others = s.Others[:min(len(s.Others), maxLayouts)]
-	s.Pages = slices.Sorted(maps.Keys(pages))
+	s.Pages = slices.Sorted(maps.Keys(pages()))
 	return s
 }
 
@@ -137,10 +137,11 @@ func Use(ctx context.Context, id string) error {
 
 // Open abre a tela do sistema que cuida disto, ou o teclado virtual.
 func Open(ctx context.Context, page string) error {
-	if pages[page] == "" {
+	at := pages()[page]
+	if at == "" {
 		return ErrUnsupported
 	}
-	return open(ctx, pages[page])
+	return open(ctx, at)
 }
 
 // layoutNames: os arranjos comuns por aqui, pelo número do Windows. Os outros ficam com o nome que o sistema dá.

@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/tasantiago/patchd/internal/inputsource"
 	"github.com/tasantiago/patchd/internal/x11"
 )
 
@@ -84,12 +84,9 @@ func currentLayout(ctx context.Context) map[x11.Keysym]int {
 	return layout
 }
 
-var inputSource = regexp.MustCompile(`\('[^']*', '[^']*'\)`)
-
-// layoutInUse: qual das disposições da pessoa está valendo, pelo lugar dela na lista. A usada por último é a primeira das mru-sources.
+// layoutInUse: qual das disposições da pessoa está valendo, pelo lugar dela na lista.
 func layoutInUse(setting func(key string) string) int {
-	used := inputSource.FindString(setting("mru-sources"))
-	return max(0, slices.Index(inputSource.FindAllString(setting("sources"), -1), used))
+	return max(0, inputsource.Current(inputsource.Parse(setting("sources")), inputsource.Parse(setting("mru-sources"))))
 }
 
 // capsLights: a luz do Caps Lock de cada teclado.
