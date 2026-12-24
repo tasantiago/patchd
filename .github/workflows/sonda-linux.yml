@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm ubuntu22 impressora", "vm ubuntu26 impressora", "vm debian13 impressora", "vm fedora43 impressora", "vm rocky9 impressora", "vm rocky10 impressora"]
+        alvo: ["vm rocky8 selinux", "vm rocky9 selinux", "vm rocky10 selinux", "vm fedora43 selinux"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
