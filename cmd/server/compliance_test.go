@@ -263,6 +263,9 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"rocky-1": inv("rocky", "Rocky Linux", "9.4", "", vim),
 			"suse-1":  inv("opensuse-leap", "openSUSE Leap", "15.6", ""),
 			"kali-1":  inv("kali", "Kali GNU/Linux", "2026.4", "", curl),
+			"f42-1":   inv("fedora", "Fedora Linux", "42", "", vim),
+			"f42-2":   inv("fedora", "Fedora Linux", "42", "", vim),
+			"ub-1":    inv("ubuntu", "Ubuntu", "25.10", "", curl),
 			"bsd-1":   {SchemaVersion: 1, CollectedAt: ontem, OS: protocol.OSInfo{ID: "freebsd", Name: "FreeBSD", Version: "14"}},
 		},
 		buscas: map[string]protocol.PatchScanReport{
@@ -274,6 +277,9 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 			"kali-1": busca(ontem, protocol.ScanResult{Source: "apt", NoSecurityRepo: true, CatalogCheckedAt: &ontem, Missing: []protocol.MissingUpdate{
 				{ID: "curl", Package: "curl", FixedVersion: "8.17.0-2", Classification: "update"}}}),
 			"suse-1": busca(ontem, protocol.ScanResult{Source: "linux", Error: `distribuição "opensuse-leap" sem busca de atualizações`}),
+			"f42-1":  busca(ontem, protocol.ScanResult{Source: "dnf", Missing: []protocol.MissingUpdate{{ID: "FEDORA-2026-1", Package: "vim-minimal", FixedVersion: "2:9.2.100-1.fc42", Severity: "Important", Classification: "security", CVEs: []string{"CVE-2026-51"}}}}),
+			"f42-2":  busca(ontem, protocol.ScanResult{Source: "dnf", Error: "Status code: 404"}),
+			"ub-1":   busca(ontem, protocol.ScanResult{Source: "apt", Missing: []protocol.MissingUpdate{curlNovo}, CatalogCheckedAt: &ontem}),
 		},
 		kevs: []kev.Vuln{{CVE: "CVE-2026-51"}},
 	}
@@ -287,6 +293,10 @@ func TestEvaluateMachinePelaBuscaDaMaquina(t *testing.T) {
 		"kali-1":  {"1 com correção pendente (0 com CVE explorada", "1 (atualização da distribuição)", "ATENÇÃO: nenhum repositório desta máquina é só de correções de segurança"},
 		"suse-1":  {"Sem avaliação: openSUSE Leap 15.6: o patchd não tem busca de atualizações para esta distribuição"},
 		"bsd-1":   {"Sem avaliação: FreeBSD 14: o patchd não tem catálogo para este sistema"},
+		// A versão que saiu do catálogo, por não ter mais suporte: vale a busca da máquina, com o aviso.
+		"f42-1": {"Catálogo: busca da própria máquina (dnf)", "1 com CVE explorada no KEV", "1 (FEDORA-2026-1)", "ATENÇÃO: Fedora 42 não está no catálogo do Bodhi: versão fora de suporte (archived), ou o catálogo do Fedora não foi sincronizado. A lista é a da busca da própria máquina"},
+		"f42-2": {"Sem avaliação: Fedora 42 não está no catálogo do Bodhi", "a busca de atualizações da máquina falhou (dnf: Status code: 404)"},
+		"ub-1":  {"Catálogo: busca da própria máquina (apt)", "7.88.1-10+deb12u12", "ATENÇÃO: Ubuntu 25.10 não está no catálogo do OSV"},
 	} {
 		ev, err := evaluateMachine(context.Background(), banco, id, evalOptions{Now: agora})
 		var out bytes.Buffer
