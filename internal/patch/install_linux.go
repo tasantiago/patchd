@@ -53,9 +53,9 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 	}
 	// unit roda o comando numa unidade transitória e espera o fim (a saída vem pelo --pipe).
 	unit := func(suffix string, cmd ...string) ([]byte, error) {
-		args := append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + suffix, "--wait", "--pipe", "--collect", "--quiet",
-			"--setenv=LC_ALL=C"}, cmd...)
-		return l.run.Run(ctx, systemdRunPath, args...)
+		run, args := platform.SystemdRun(append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + suffix, "--wait", "--pipe", "--collect", "--quiet",
+			"--setenv=LC_ALL=C"}, cmd...)...)
+		return l.run.Run(ctx, run, args...)
 	}
 	// A conferência precisa das listas de pacotes de agora: com as da última atualização
 	// automática (que pode ter dias), uma correção já publicada não aparece, e o pedido é

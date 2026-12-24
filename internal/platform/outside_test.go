@@ -9,7 +9,7 @@ import (
 )
 
 func TestOutside(t *testing.T) {
-	c := outside(Unit{Dir: "/var/lib/patchd/job-7", Env: []string{"HOME=/root"}, Timeout: 90*time.Second + time.Millisecond}, "patchd-fora-1-2",
+	c := outside(Unit{Dir: "/var/lib/patchd/job-7", Env: []string{"HOME=/root"}, Timeout: 90*time.Second + time.Millisecond}, "patchd-fora-1-2", "",
 		"/bin/bash", []string{"-c", `for f in *; do echo "${f}" $HOME 100%; done`})
 	if c.Name != "/usr/bin/systemd-run" || c.unit != "patchd-fora-1-2" {
 		t.Fatalf("%+v", c)
@@ -24,7 +24,7 @@ func TestOutside(t *testing.T) {
 			t.Errorf("faltou %q em %q", quer, c.Args[:i])
 		}
 	}
-	if s := strings.Join(outside(Unit{}, "u", "/bin/true", nil).Args, " "); strings.Contains(s, "RuntimeMaxSec") || strings.Contains(s, "WorkingDirectory") || !strings.HasSuffix(s, "-- /bin/true") {
+	if s := strings.Join(outside(Unit{}, "u", "", "/bin/true", nil).Args, " "); strings.Contains(s, "RuntimeMaxSec") || strings.Contains(s, "WorkingDirectory") || !strings.HasSuffix(s, "-- /bin/true") {
 		t.Errorf("sem pasta e sem prazo: %s", s)
 	}
 }

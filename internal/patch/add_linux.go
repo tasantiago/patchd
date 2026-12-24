@@ -42,9 +42,9 @@ func (a *ProgramAdder) Add(ctx context.Context, jobID int64, p jobs.InstallParam
 		return "", err
 	}
 	unit := func(cmd ...string) ([]byte, error) {
-		args := append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + "-instalar", "--wait", "--pipe", "--collect", "--quiet",
-			"--setenv=LC_ALL=C", "--setenv=DEBIAN_FRONTEND=noninteractive", "--"}, cmd...)
-		return a.Run.Run(ctx, systemdRunPath, args...)
+		run, args := platform.SystemdRun(append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + "-instalar", "--wait", "--pipe", "--collect", "--quiet",
+			"--setenv=LC_ALL=C", "--setenv=DEBIAN_FRONTEND=noninteractive", "--"}, cmd...)...)
+		return a.Run.Run(ctx, run, args...)
 	}
 	apps, _ := a.Stores.Apps(ctx)
 	for _, s := range apps {
