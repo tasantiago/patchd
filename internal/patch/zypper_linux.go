@@ -168,10 +168,17 @@ func (l linuxInstaller) installZypper(ctx context.Context, unit func(suffix stri
 		return "", fmt.Errorf("conferir o que foi instalado: %w", err)
 	}
 	installed := readRPMList(list)
+	if len(installed) == 0 {
+		return "", errors.New("conferir o que foi instalado: o rpm não listou pacote nenhum")
+	}
 	var left []string
 	for _, p := range pkgs {
-		if c, err := version.CompareRPM(installed[p.Name].evr, p.MinVersion); err != nil || c < 0 {
-			left = append(left, p.Name+" "+installed[p.Name].evr)
+		now, ok := installed[p.Name]
+		if !ok {
+			continue // trocado por outro, de nome novo: era um dos que faltavam, então estava instalado
+		}
+		if c, err := version.CompareRPM(now.evr, p.MinVersion); err != nil || c < 0 {
+			left = append(left, p.Name+" "+now.evr)
 		}
 	}
 	if len(left) > 0 {

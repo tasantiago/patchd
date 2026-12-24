@@ -60,7 +60,7 @@ O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM. O painel mo
 
 ### Computadores com Linux
 
-O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. Valem o Ubuntu, o Debian e os derivados deles (Mint, Zorin, Pop!_OS e outros), o RHEL e os parentes dele, e o Fedora. As versões conferidas e os limites estão em [docs/linux.md](docs/linux.md).
+O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. Valem o Ubuntu, o Debian e os derivados deles (Mint, Zorin, Pop!_OS e outros), o RHEL e os parentes dele, o Fedora e o openSUSE. As versões conferidas e os limites estão em [docs/linux.md](docs/linux.md).
 
 ### Apple Business (opcional)
 
