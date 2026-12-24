@@ -27,6 +27,8 @@ const (
 	QuickFixMacSound     = "som-mac"
 	QuickFixMacDesk      = "mesa-mac"
 	QuickFixMacBluetooth = "bluetooth-mac"
+	// As que só o Linux tem (docs/linux.md): só para agentes com protocol.CapabilityLinuxFixes.
+	QuickFixPackages = "pacotes-linux"
 	// As da segurança do dispositivo (docs/seguranca-dispositivos.md): só para agentes com
 	// protocol.CapabilitySecurityFix. Cada uma fecha uma conferência (Check).
 	SecurityFixFirewall = "seg-firewall"
@@ -61,6 +63,8 @@ var QuickFixes = []QuickFix{
 		"A lista de histórico do Windows Update fica vazia; nenhuma atualização é removida.", []string{"windows"}, ""},
 	{QuickFixLock, "Bloquear a tela", "Bloqueia a sessão de quem está no computador: a tela ficou aberta sem ninguém, ou alguém está mexendo nela de longe.",
 		"Quem está usando digita a senha para voltar. Nada se fecha.", []string{"windows", "linux", "darwin"}, ""},
+	{QuickFixPackages, "Reparar o gerenciador de pacotes", "Termina a instalação que ficou pela metade, acerta as dependências, abre espaço no /boot e confere os repositórios.",
+		"Nenhum programa é removido. Kernels antigos saem só se o /boot estiver cheio. Pode levar alguns minutos.", []string{"linux"}, ""},
 	{QuickFixMacSound, "Destravar o som", "Reinicia o serviço de som do macOS.",
 		"O som para por alguns segundos. Numa chamada, pode ser preciso escolher o fone de novo.", []string{"darwin"}, ""},
 	{QuickFixMacBluetooth, "Destravar o Bluetooth", "Reinicia o serviço de Bluetooth do macOS.",
@@ -87,6 +91,9 @@ var QuickFixes = []QuickFix{
 
 // MacFixes: as que só o Mac tem.
 var MacFixes = []string{QuickFixMacUpdate, QuickFixMacAuto, QuickFixMacSound, QuickFixMacDesk, QuickFixMacBluetooth}
+
+// LinuxFixes: as que só o Linux tem.
+var LinuxFixes = []string{QuickFixPackages}
 
 // QuickFixByID: a correção pelo nome.
 func QuickFixByID(id string) (QuickFix, bool) {

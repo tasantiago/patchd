@@ -353,6 +353,16 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 		}
 	}
 
+	if ev.Linux != nil && (inv.OS.ID == "ubuntu" || inv.OS.ID == "fedora") { // nas outras, a avaliação já é a busca
+		rep, ok, err := st.LatestScan(ctx, id)
+		if err != nil {
+			return ev, err
+		}
+		if ok && len(rep.Scans) > 0 && rep.Scans[0].Error != "" {
+			ev.Warnings = append(ev.Warnings, "a última busca desta máquina veio com erro: "+texto.Clip(rep.Scans[0].Error, 300))
+		}
+	}
+
 	// Programas de terceiros (Windows e macOS), mesmo quando o SO ficou sem avaliação.
 	if (inv.OS.ID == "windows" || inv.OS.ID == "macos") && opts.Manifest != nil && inv.Software != nil {
 		refs, err := st.ThirdPartyVersions(ctx)

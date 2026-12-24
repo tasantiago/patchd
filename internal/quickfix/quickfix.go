@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/pkgstate"
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
@@ -24,7 +25,12 @@ type Fixer struct {
 	Run    platform.Runner
 	Slow   platform.Runner // para o que demora (DISM); nil: Run
 	Exists func(path string) bool
-	sys    system
+	// O gerenciador de pacotes do Linux (packages.go).
+	Outside  platform.Runner         // fora das proteções do serviço: o que instala
+	Packages func() *pkgstate.Reader // nil: a distribuição não tem apt nem dnf
+	Full     func() bool             // o disco do sistema está cheio
+	Root     string                  // a raiz do sistema; nos testes, uma pasta
+	sys      system
 }
 
 // system é o que muda de um sistema para o outro.
@@ -34,7 +40,9 @@ type system interface {
 
 // New monta o Fixer deste sistema.
 func New() *Fixer {
-	return &Fixer{Run: platform.ExecRunner{Timeout: 3 * time.Minute}, Slow: platform.ExecRunner{Timeout: 15 * time.Minute}, Exists: func(p string) bool { _, err := os.Stat(p); return err == nil }, sys: newSystem()}
+	run := platform.ExecRunner{Timeout: 3 * time.Minute}
+	return &Fixer{Run: run, Slow: platform.ExecRunner{Timeout: 15 * time.Minute}, Exists: func(p string) bool { _, err := os.Stat(p); return err == nil }, sys: newSystem(),
+		Outside: platform.OutsideRunner{Timeout: 25 * time.Minute}, Packages: packageReader(run), Full: systemFull}
 }
 
 // Fix faz a correção. Correção desconhecida ou de outro sistema: jobs.ErrRefused (nada mudou).

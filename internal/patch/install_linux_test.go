@@ -51,20 +51,26 @@ func TestInstalarNoUbuntu(t *testing.T) {
 		}
 	}
 
-	// As listas não atualizam (rede fora): falhou, sem conferir nem instalar.
+	// Um repositório de fora com a chave vencida não segura as atualizações do sistema: instala, e avisa.
 	listas := "/usr/bin/systemd-run --unit=patchd-job-7-listas --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/apt-get update -o DPkg::Lock::Timeout=300"
-	run[listas] = struct {
+	resposta := func(saida string, err error) struct {
 		saida string
 		err   error
-	}{saida: "E: Failed to fetch http://127.0.0.1:18080/ubuntu/dists/resolute-security/InRelease\n", err: errors.New("exit status 100")}
-	if det, err := ubuntu.Install(ctx, 7, pedido); err == nil || errors.Is(err, jobs.ErrNotPending) || !strings.Contains(err.Error(), "atualizar as listas") ||
-		!strings.Contains(det, "Failed to fetch") {
-		t.Errorf("listas: %q %v", det, err)
+	} {
+		return struct {
+			saida string
+			err   error
+		}{saida, err}
 	}
-	run[listas] = struct {
-		saida string
-		err   error
-	}{}
+	run[listas] = resposta("Hit:1 https://archive.exemplo.local\n", errors.New("/usr/bin/systemd-run: exit status 100 (stderr: W: GPG error: https://pacotes.exemplo.local estavel InRelease: NO_PUBKEY 0123\nE: The repository 'https://pacotes.exemplo.local estavel InRelease' is not signed.)"))
+	if det, err := ubuntu.Install(ctx, 7, pedido); err != nil || !strings.Contains(det, "2 upgraded") || !strings.Contains(det, "atenção: as listas de pacotes não foram renovadas por inteiro") || !strings.Contains(det, "https://pacotes.exemplo.local") {
+		t.Errorf("repositório de fora com defeito: %q %v", det, err)
+	}
+	// O que o pedido quer não está nas listas que há: a recusa diz também que elas não foram renovadas.
+	if _, err := ubuntu.Install(ctx, 7, []jobs.Package{{Name: "libcares2", MinVersion: "1.34.6-1ubuntu0.2"}}); !errors.Is(err, jobs.ErrNotPending) || !strings.Contains(err.Error(), "não foram renovadas por inteiro") {
+		t.Errorf("listas velhas: %v", err)
+	}
+	run[listas] = resposta("", nil)
 
 	// Falha do apt: erro comum (vira "falhou"), com o fim da saída.
 	run[aptInstalar] = struct {
@@ -94,6 +100,38 @@ func TestInstalarNoFedora(t *testing.T) {
 	}
 	if _, err := instaladorFalso("ID=arch\n", run).Install(context.Background(), 1, []jobs.Package{{Name: "x", MinVersion: "1"}}); !errors.Is(err, jobs.ErrNotPending) {
 		t.Errorf("distribuição sem suporte: %v", err)
+	}
+}
+
+// O repositório de um programa de fora que não responde sai da conta; o da distribuição, não.
+func TestInstalarComRepositorioForaDoAr(t *testing.T) {
+	semRepo := func(id string) error {
+		return errors.New("/usr/bin/dnf: exit status 1 (stderr: Errors during downloading metadata for repository '" + id + "':\n  - Curl error (6)\nError: Failed to download metadata for repo '" + id + "': Cannot download repomd.xml)")
+	}
+	const unidade = "/usr/bin/systemd-run --unit=patchd-job-9"
+	const opcoes = " --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/dnf "
+	run := runnerFalso{
+		unidade + "-listas" + opcoes + "makecache --refresh":                                           {err: semRepo("exemplo")},
+		unidade + "-listas" + opcoes + "--disablerepo=exemplo makecache --refresh":                     {err: semRepo("outro")},
+		unidade + "-listas" + opcoes + "--disablerepo=exemplo --disablerepo=outro makecache --refresh": {},
+		"/usr/bin/dnf --version":                                                               {saida: "4.14.0\n"},
+		"/usr/bin/dnf -q updateinfo list --security":                                           {err: semRepo("exemplo")},
+		"/usr/bin/dnf --disablerepo=exemplo -q updateinfo list --security":                     {err: semRepo("outro")},
+		"/usr/bin/dnf --disablerepo=exemplo --disablerepo=outro -q updateinfo list --security": {saida: dnf4Real},
+		unidade + opcoes + "--disablerepo=exemplo --disablerepo=outro upgrade -y curl-minimal": {saida: "Complete!\n"},
+	}
+	rocky := instaladorFalso("ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n", run)
+	pedido := []jobs.Package{{Name: "curl-minimal", MinVersion: "7.76.1-35.el9_7.3"}}
+	det, err := rocky.Install(context.Background(), 9, pedido)
+	if err != nil || !strings.Contains(det, "Complete!") || !strings.Contains(det, "repo 'exemplo'") || !strings.Contains(det, "repo 'outro'") {
+		t.Errorf("%q %v", det, err)
+	}
+	run[unidade+"-listas"+opcoes+"makecache --refresh"] = struct {
+		saida string
+		err   error
+	}{err: semRepo("baseos")}
+	if _, err := rocky.Install(context.Background(), 9, pedido); err == nil || !strings.Contains(err.Error(), "atualizar os metadados do dnf") || !strings.Contains(err.Error(), "baseos") {
+		t.Errorf("sem o repositório da distribuição: %v", err)
 	}
 }
 

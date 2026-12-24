@@ -280,6 +280,9 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	if runtime.GOOS == "darwin" {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityMacFixes)
 	}
+	if runtime.GOOS == "linux" {
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityLinuxFixes)
+	}
 	if fixer.CanLock(runtime.GOOS) {
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityLockScreen)
 	}

@@ -21,6 +21,25 @@ As outras da mesma família (Zorin, Pop!_OS, CentOS Stream) seguem o mesmo camin
 agente pergunta a versão antes. Os agentes de antes de
 24/12/2026 só falam com o 5: neles, a busca falha sempre no RHEL, no Rocky, no Alma e no Oracle.
 
+## O serviço, e o que roda fora das proteções dele
+
+O agente é um serviço do `systemd` que roda como root, com proteções na unidade: só lê `/usr`, `/etc`, `/boot` e a pasta das pessoas, e tem
+um `/tmp` que é só dele. Um defeito no agente não estraga o que ele não alcança.
+
+O que a TI manda fazer no computador precisa do computador inteiro. Por isso roda **fora** dessas proteções, numa unidade passageira do
+`systemd` (`patchd-fora-...` ou `patchd-job-...`), que acaba com o comando e leva junto o que ele deixou rodando:
+
+- os comandos do **terminal** e os **pacotes de scripts**;
+- instalar, atualizar e remover pacotes;
+- a limpeza dos arquivos temporários;
+- pôr a **Central** no menu de programas e no início da sessão, e as iscas na pasta de cada pessoa.
+
+**Antes de 24/12/2026, o terminal e os scripts rodavam presos às proteções.** Apagar ou consertar um arquivo da pasta da pessoa dava
+*Read-only file system*, o `/tmp` aparecia vazio, e a Central nunca chegava ao menu nem abria sozinha, embora os guias dissessem que sim.
+Basta atualizar o agente: a unidade é refeita na troca de versão.
+
+Um servidor mínimo sem o D-Bus (o pacote `dbus`) não abre essas unidades: nele, o terminal e os scripts continuam presos às proteções.
+
 ## O que falta em cada computador
 
 O patchd diz o que falta de dois jeitos, conforme a distribuição:

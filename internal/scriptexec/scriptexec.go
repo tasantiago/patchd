@@ -229,10 +229,10 @@ func RunLocal(ctx context.Context, dir, name string, args []string) ([]byte, int
 // RunLocalMax é o RunLocal guardando até max bytes do fim da saída (0: MaxOutput), mais um
 // byte que denuncia o corte.
 func RunLocalMax(ctx context.Context, dir, name string, args []string, max int) ([]byte, int, error) {
+	c := outside(ctx, dir, name, args)
 	// #nosec G204 -- o programa é o interpretador de caminho fixo deste sistema; os argumentos vêm de um
 	// job assinado e conferido pelo pacote jobs. No terminal do administrador (internal/cmdexec), o
 	// argumento é o comando que o admin digitou: executá-lo é a função, com sessão, motivo e registro.
-	c := outside(ctx, dir, name, args)
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = waitDelay

@@ -40,6 +40,8 @@ const (
 	FixPrint   = jobs.QuickFixPrint
 	FixClock   = jobs.QuickFixClock
 	FixService = jobs.QuickFixServices
+	// FixPackages: só no Linux.
+	FixPackages = jobs.QuickFixPackages
 )
 
 // Context é o que o servidor já sabia da máquina e entra na leitura.
@@ -105,6 +107,7 @@ func Judge(d protocol.Diagnosis, c Context) []Finding {
 	judgeAccounts(d, c, add)
 	judgeCerts(d, c, add)
 	judgeDisks(d, c, add)
+	judgeLinux(d, add)
 	judgeCrashes(d, c, add)
 	judgeServices(d, c, add)
 	judgePrinting(d, add)
@@ -369,6 +372,53 @@ func judgeDisks(d protocol.Diagnosis, c Context, add adder) {
 	}
 	if healthy > 0 && healthy == len(d.DiskHealth) {
 		add(LevelOK, area, "Saúde dos discos em ordem", plural(healthy, "disco conferido", "discos conferidos"), "")
+	}
+}
+
+// busyMinutes: quem instala há mais que isto costuma estar parado numa pergunta.
+const busyMinutes = 60
+
+func judgeLinux(d protocol.Diagnosis, add adder) {
+	l := d.Linux
+	if l == nil {
+		return
+	}
+	const disk, pkg = "Disco", "Programas"
+	for _, m := range l.ReadOnly {
+		add(LevelError, disk, "O disco passou para só leitura em "+m, "o sistema faz isso sozinho quando acha erro no disco, para não estragar mais: nada é gravado, e os programas falham",
+			"Copie os arquivos da pessoa agora. Depois confira a saúde do disco e reinicie: a partida corrige o que der (fsck). Voltou a acontecer? Troque o disco.")
+	}
+	for _, m := range l.NoInodes {
+		add(LevelError, disk, "Não cabe mais nenhum arquivo em "+m, "ainda há espaço, mas o sistema de arquivos chegou ao limite de quantidade: é um programa criando milhões de arquivos pequenos",
+			"Ache a pasta pelo terminal: du --inodes -x "+m+" | sort -n | tail")
+	}
+	switch {
+	case l.Packages == "":
+		return
+	case l.Busy != "" && l.BusyMinutes >= busyMinutes:
+		add(LevelWarn, pkg, "O gerenciador de pacotes está preso há "+duration(time.Duration(l.BusyMinutes)*time.Minute), "quem está com ele: "+l.Busy,
+			"Costuma ser uma pergunta à espera de resposta, numa janela que ninguém vê. Enquanto isso, nada instala nem atualiza. Encerre o processo pelo terminal e use a correção.", FixPackages)
+	case l.Busy != "":
+		add(LevelInfo, pkg, "Uma instalação está em andamento", l.Busy, "Espere terminar antes de mandar outra.")
+	case l.Problem != "":
+		add(LevelError, pkg, "O gerenciador de pacotes não funciona", l.Problem, "Nenhum programa instala nem atualiza assim. Use a correção.", FixPackages)
+	case len(l.Broken)+len(l.Missing) > 0:
+		title, detail := plural(len(l.Broken), "pacote ficou pela metade", "pacotes ficaram pela metade"), joinSome(l.Broken, 6)
+		if len(l.Broken) == 0 {
+			title, detail = "Falta uma dependência", joinSome(l.Missing, 3)
+		}
+		add(LevelError, pkg, title, detail, "É o que fica de uma instalação interrompida. Nenhum programa instala nem atualiza assim. Use a correção.", FixPackages)
+	default:
+		add(LevelOK, pkg, "Gerenciador de pacotes em ordem", l.Packages, "")
+	}
+	if l.BootTight {
+		text := fmt.Sprintf("%d MB livres de %d MB", l.BootFreeMB, l.BootTotalMB)
+		if l.OldKernels > 0 {
+			add(LevelWarn, disk, "O /boot está quase cheio", text+"; "+plural(l.OldKernels, "kernel antigo pode sair", "kernels antigos podem sair"),
+				"A próxima atualização do kernel para no meio. Use a correção: ela tira os antigos e deixa o que está em uso e o mais novo.", FixPackages)
+		} else {
+			add(LevelWarn, disk, "O /boot está quase cheio", text, "A próxima atualização do kernel pode parar no meio, e não há kernel antigo para tirar. Veja o que mais está lá.")
+		}
 	}
 }
 
