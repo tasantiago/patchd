@@ -65,7 +65,7 @@ func TestEnsureEnrolledRepetivel(t *testing.T) {
 	}
 
 	var out, errs bytes.Buffer
-	c, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste")
+	c, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste", &installReport{})
 	if code == exitRuntime && strings.Contains(errs.String(), "422") {
 		t.Skip("a máquina do teste não tem machine-id nem UUID legível (container sem root): " + errs.String())
 	}
@@ -76,7 +76,7 @@ func TestEnsureEnrolledRepetivel(t *testing.T) {
 	// Segunda vez, como no boot seguinte: não registra, nem precisa de token (o arquivo some).
 	_ = os.Remove(arq)
 	out.Reset()
-	c2, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste")
+	c2, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste", &installReport{})
 	if code != exitOK || c2.MachineID != c.MachineID || !strings.Contains(out.String(), "já registrada") {
 		t.Errorf("segunda vez: %d %s %s", code, out.String(), errs.String())
 	}
@@ -84,7 +84,7 @@ func TestEnsureEnrolledRepetivel(t *testing.T) {
 	// Credencial de outro servidor: recusa, em vez de registrar de novo por conta própria.
 	cfg.ServerURL = "http://127.0.0.1:1"
 	errs.Reset()
-	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste"); code != exitConfig || !strings.Contains(errs.String(), "outro servidor") {
+	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste", &installReport{}); code != exitConfig || !strings.Contains(errs.String(), "outro servidor") {
 		t.Errorf("outro servidor: %d %s", code, errs.String())
 	}
 }
@@ -92,12 +92,12 @@ func TestEnsureEnrolledRepetivel(t *testing.T) {
 func TestEnsureEnrolledSemServidorOuToken(t *testing.T) {
 	var out, errs bytes.Buffer
 	cfg := agentConfig{DataDir: t.TempDir()}
-	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v"); code != exitConfig || !strings.Contains(errs.String(), "-server") {
+	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v", &installReport{}); code != exitConfig || !strings.Contains(errs.String(), "-server") {
 		t.Errorf("sem servidor: %d %s", code, errs.String())
 	}
 	errs.Reset()
 	cfg.ServerURL = "http://127.0.0.1:1"
-	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v"); code != exitConfig || !strings.Contains(errs.String(), "token de enrollment ausente") {
+	if _, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v", &installReport{}); code != exitConfig || !strings.Contains(errs.String(), "token de enrollment ausente") {
 		t.Errorf("sem token: %d %s", code, errs.String())
 	}
 }
@@ -132,7 +132,7 @@ func TestInstalacoesSimultaneasRegistramUmaVez(t *testing.T) {
 				return
 			}
 			defer unlock()
-			_, code := ensureEnrolled(cfg, amb, &out, &errs, "v-teste")
+			_, code := ensureEnrolled(cfg, amb, &out, &errs, "v-teste", &installReport{})
 			res[i] = resultado{code, out.String(), errs.String()}
 		}()
 	}

@@ -118,10 +118,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 	if err != nil {
 		return 0, err
 	}
-	if same && string(plist) == launchdPlist(installedBinary, args, cfg.DataDir) {
-		return serviceCurrent, nil
-	}
-	return serviceOutdated, nil
+	return installedAs(same, string(plist) == launchdPlist(installedBinary, args, cfg.DataDir)), nil
 }
 
 // serviceStart: carregado, o kickstart (sem -k) inicia só se não estiver rodando;

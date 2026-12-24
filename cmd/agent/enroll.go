@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -159,6 +160,8 @@ func enrollToken(file string, look config.Lookup) (string, error) {
 			return "", fmt.Errorf("arquivo do token de enrollment: %w", err)
 		}
 		value = string(data)
+	case !hasValue && ownSetup != nil: // o que veio no próprio instalador
+		value = ownSetup.Token
 	case !hasValue:
 		return "", errors.New("token de enrollment ausente: use -enroll-token-file, PATCHD_ENROLL_TOKEN_FILE ou PATCHD_ENROLL_TOKEN")
 	}
@@ -224,7 +227,11 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 			"(em geral, nada escutando atrás de uma porta publicada do Docker ou de um proxy)", err)
 	}
 	if err != nil {
-		return out, err
+		var cert *tls.CertificateVerificationError
+		if errors.As(err, &cert) { // tentar depois não conserta a CA nem o relógio
+			return out, err
+		}
+		return out, &unreachableError{err}
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, enrollMaxResponse))
@@ -254,6 +261,11 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 		return out, fmt.Errorf("o servidor respondeu %d: %s (request_id %s)", resp.StatusCode, msg, requestID)
 	}
 }
+
+// unreachableError: o servidor não respondeu. O token e a CA podem estar certos.
+type unreachableError struct{ error }
+
+func (e *unreachableError) Unwrap() error { return e.error }
 
 // newRequestID gera o X-Request-ID: o mesmo valor aparece no log do servidor.
 func newRequestID() string {

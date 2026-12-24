@@ -62,13 +62,11 @@ func prepareOfflineInstall(cfg agentConfig, args []string, look config.Lookup) (
 		return nil, errors.New("informe um arquivo válido de token para a instalação offline")
 	}
 	p := offlineEnrollment{ServerURL: cfg.ServerURL, Token: token, HoldImage: cfg.ImageInstall, Relay: cfg.Relay}
-	var ca []byte
-	if cfg.CAFile != "" {
-		var err error
-		ca, err = os.ReadFile(cfg.CAFile)
-		if err != nil {
-			return nil, errors.New("não foi possível ler a CA")
-		}
+	ca, err := caData(cfg)
+	if err != nil {
+		return nil, errors.New("não foi possível ler a CA")
+	}
+	if ca != nil {
 		p.CAFile = filepath.Join(cfg.DataDir, "enrollment-ca.crt")
 	}
 	if old, err := readOffline(cfg.DataDir); err == nil {

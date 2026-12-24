@@ -129,10 +129,10 @@ func TestDescoberta(t *testing.T) {
 		t.Errorf("sem agente: %+v", hosts)
 	}
 
-	// A página mostra os dois sem agente, com o comando (IP e servidor), e esconde os casados.
+	// A página mostra os dois sem agente, com o comando, e esconde os casados.
 	b := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
 	for _, want := range []string{"<code>192.0.2.10</code>", "<code>192.0.2.30</code>", "PowerShell remoto (WinRM)", "SSH",
-		"https://patchd.exemplo", "2 com agente de 4 vivos"} {
+		"$ip = &#39;192.0.2.10&#39;", "ip=192.0.2.30", "2 com agente de 4 vivos"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("página: faltou %q", want)
 		}
@@ -140,8 +140,8 @@ func TestDescoberta(t *testing.T) {
 	if strings.Contains(b, "192.0.2.50") || strings.Contains(b, "192.0.2.20") {
 		t.Error("um host com agente apareceu na lista de sem agente")
 	}
-	// O .30 (SSH) tem o comando de SSH; o .10 (Windows) não traz binário Linux.
-	if !strings.Contains(b, "patchd-agent-linux-amd64") || !strings.Contains(b, "DOMINIO\\SEU_USUARIO") {
+	// O .30 (SSH) tem o instalador do Linux e do Mac; o .10, o do Windows.
+	if !strings.Contains(b, "ls patchd-*.deb patchd-*.rpm patchd-*.pkg") || !strings.Contains(b, "patchd-agente-*.exe") || !strings.Contains(b, "DOMINIO\\SEU_USUARIO") {
 		t.Error("comandos de instalação incompletos")
 	}
 

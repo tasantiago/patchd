@@ -18,6 +18,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
 // stopGrace: quanto o serviço espera o laço terminar depois do pedido de parada. Uma busca
@@ -44,7 +45,8 @@ func installedBinary() string {
 // installedPath é o installedBinary(), com a mesma forma de função do Linux e do macOS.
 func installedPath() string { return installedBinary() }
 
-// copyBinary copia o executável atual para dest (temporário + renomeação).
+// copyBinary copia o executável atual para dest (temporário + renomeação), sem os dados do instalador (internal/winpkg): o que fica no computador é o
+// agente publicado, e o token não fica nele.
 func copyBinary(dest string) error {
 	src, err := os.Executable()
 	if err != nil {
@@ -60,11 +62,11 @@ func copyBinary(dest string) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	in, err := os.Open(src)
+	f, in, _, err := winpkg.Agent(src)
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer f.Close()
 	tmp := dest + ".novo"
 	out, err := os.Create(tmp)
 	if err != nil {
@@ -272,10 +274,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 		return 0, err
 	}
 	want := serviceCommandLine(bin, append([]string{"service", "run"}, args...))
-	if same && c.BinaryPathName == want && c.StartType == mgr.StartAutomatic {
-		return serviceCurrent, nil
-	}
-	return serviceOutdated, nil
+	return installedAs(same, c.BinaryPathName == want && c.StartType == mgr.StartAutomatic), nil
 }
 
 // serviceStart inicia o serviço se estiver parado (depois de uma falha que esgotou a

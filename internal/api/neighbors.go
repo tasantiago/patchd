@@ -129,7 +129,6 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		}
 	}
 	v.Known = len(known)
-	ca := len(a.agentCA) > 0
 	subnets := map[string]*neighborSubnet{}
 	for ipText, g := range byIP {
 		ip := netip.MustParseAddr(ipText)
@@ -149,7 +148,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			row.Source = "varredura"
 		}
 		if dev.Installable {
-			for _, h := range descoberta.InstallHints(ipText, a.publicURL, installOS(dev.Kind, g.n.Ports), ca) {
+			for _, h := range descoberta.InstallHints(ipText, installOS(dev.Kind, g.n.Ports)) {
 				row.Hints = append(row.Hints, hintRow{Label: h.Label, Command: h.Command, Note: h.Note})
 			}
 		} else {

@@ -142,10 +142,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 	if err != nil {
 		return 0, err
 	}
-	if same && string(unit) == systemdUnit(installedBinary, args) {
-		return serviceCurrent, nil
-	}
-	return serviceOutdated, nil
+	return installedAs(same, string(unit) == systemdUnit(installedBinary, args)), nil
 }
 
 // serviceStart: "enable --now" é idempotente; habilita e inicia só o que faltar (inclusive

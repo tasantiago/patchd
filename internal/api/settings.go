@@ -407,6 +407,7 @@ type tokenCreatedView struct {
 	Version                string
 	Relay                  string // token pelo relé: o endereço do relé (-relay)
 	Both                   bool   // vale na rede interna e pelo relé
+	Windows                winInstallerView
 	Mac                    macInstallerView
 	Linux                  linuxInstallerView
 }
@@ -503,7 +504,8 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 	}
 	v.Version, _ = a.publishedVersion()
 	v.WinCommand, v.LinCommand = installCommands(v.Server, plain, v.CA, relayAddr)
-	v.Mac, v.Linux = a.macInstaller(plain, relayAddr != ""), a.linuxInstaller(plain, relayAddr != "")
+	byRelay := relayAddr != ""
+	v.Windows, v.Mac, v.Linux = a.winInstaller(plain, byRelay), a.macInstaller(plain, byRelay), a.linuxInstaller(plain, byRelay)
 	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, r, http.StatusOK, "token-criado", v)
 }
