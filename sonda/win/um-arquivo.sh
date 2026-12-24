@@ -2,7 +2,7 @@
 # um-arquivo.sh: um servidor patchd de verdade neste Windows, o instalador baixado do painel dele, e o que acontece com ele em cada caso.
 export MSYS2_ARG_CONV_EXCL='*' MSYS_NO_PATHCONV=1; R=$PWD; D=$(cygpath -m "$RUNNER_TEMP")/srv; mkdir -p "$D/dist" "$D/versoes" /tmp/fotos; M=github.com/tasantiago/patchd; H=patchd.exemplo.local; P=https://$H:8443
 echo "127.0.0.1 $H" >> /c/Windows/System32/drivers/etc/hosts
-export PATH="$(cygpath -u "${PGBIN:-C:/Program Files/PostgreSQL/17/bin}"):$PATH" PGUSER=postgres PGPASSWORD=root PGHOST=127.0.0.1
+export PATH="$(cygpath -u "${PGBIN:-C:/Program Files/PostgreSQL/17/bin}"):$PATH" PGUSER=postgres PGPASSWORD=root PGHOST=127.0.0.1 PGCLIENTENCODING=UTF8
 S=$(powershell -NoProfile -Command "(Get-Service postgresql*).Name" | tr -d '\r' | head -1); powershell -NoProfile -Command "Set-Service $S -StartupType Manual; Start-Service $S"; sleep 4
 psql -qc "create database patchd" 2>&1 | tail -1
 export PATCHD_DATABASE_URL="postgres://postgres:root@127.0.0.1:5432/patchd?sslmode=disable" PATCHD_LISTEN_ADDR=0.0.0.0:8443 PATCHD_CATALOG_INTERVAL=0 PATCHD_LOG_FORMAT=text PATCHD_JOB_SIGNING_KEY_FILE=$D/job.key PATCHD_PUBLIC_URL=$P PATCHD_TLS_CERT_FILE=$D/srv.crt PATCHD_TLS_KEY_FILE=$D/srv.key PATCHD_AGENT_CA_FILE=$D/ca.crt PATCHD_RELEASES_DIR=$D/versoes CGO_ENABLED=0
@@ -23,7 +23,7 @@ sql() { psql -d patchd -At -F ' | ' -c "$1" | tr -d '\r'; }
 envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"
 token() { envia /painel/configuracao/agente/token -d nota=vm -d validade=24 -d usos=${1:-1} -d onde=interna >&2; grep -oE 'patchd_enr_[A-Za-z0-9_-]+' $D/resp | head -1; }
 baixa() { pg -o "$2" -w "baixa: %{http_code} %{size_download} %{content_type}\n" -D $D/cab -H "Origin: $P" $P/painel/configuracao/agente/windows -d token=$1 -d processador=${3:-amd64}; grep -i disposition $D/cab | tr -d '\r'; }
-maquinas() { sql "select 'FATO máquinas no painel: ' || count(*) from machines"; }
+maquinas() { echo "FATO máquinas no painel: $(sql 'select count(*) from machines')"; }
 servico() { echo "FATO serviço: $(powershell -NoProfile -Command "\$s=Get-CimInstance Win32_Service -Filter \"Name='patchd-agent'\"; if (\$s) { \"\$(\$s.State) pid=\$(\$s.ProcessId) \$(\$s.PathName)\" } else { 'não há' }" | tr -d '\r')"; }
 soma() { sha256sum "$1" | cut -c1-16; }
 INST="/c/Program Files/patchd/patchd-agent.exe"; PD=/c/ProgramData/patchd
@@ -39,9 +39,10 @@ echo "##### 5. a versão nova por cima, e a antiga depois"; publica v0.90.1; T2=
 echo "##### 6. máquina nova, dois cliques"; limpa; powershell -NoProfile -ExecutionPolicy Bypass -File sonda/win/janela.ps1 -Arquivo "$D/patchd-agente-0.90.1.exe" -Foto pronto; servico; maquinas
 echo "##### 7. o token que acabou"; limpa; T3=$(token 1); baixa $T3 $D/x.exe; sql "update enrollment_tokens set uses=max_uses where id=(select max(id) from enrollment_tokens)" >/dev/null; $D/x.exe /quiet; echo "FATO token gasto saiu $?"; powershell -NoProfile -ExecutionPolicy Bypass -File sonda/win/janela.ps1 -Arquivo "$D/x.exe" -Foto recusado; servico
 echo "##### 8. o arquivo estragado"; cp $D/x.exe $D/ruim.exe; python -c "import sys;p=sys.argv[1];b=bytearray(open(p,'rb').read());b[-100]^=1;open(p,'wb').write(b)" $D/ruim.exe; $D/ruim.exe /quiet; echo "FATO estragado saiu $?"
-echo "##### 9. sem ser administrador"; powershell -NoProfile -Command "Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin, PromptOnSecureDesktop | Format-List; [Security.Principal.WindowsIdentity]::GetCurrent().Name; (Get-Process -Id \$PID).SessionId"
-powershell -NoProfile -ExecutionPolicy Bypass -File sonda/win/comum.ps1 -Arquivo "$D/patchd-agente-0.90.1.exe"; servico; maquinas
+echo "##### 9. sem ser administrador"; powershell -NoProfile -ExecutionPolicy Bypass -File sonda/win/comum.ps1 -Arquivo "$D/patchd-agente-0.90.1.exe"; servico; maquinas
 echo "##### 10. como o SYSTEM, sem o /quiet"; limpa; powershell -NoProfile -Command "\$a=New-ScheduledTaskAction -Execute '$D/patchd-agente-0.90.1.exe'; Register-ScheduledTask -TaskName inst -Action \$a -User SYSTEM -RunLevel Highest -Force | Out-Null; Start-ScheduledTask inst; for (\$i=0; \$i -lt 40; \$i++) { Start-Sleep 2; if ((Get-ScheduledTask inst).State -ne 'Running') { break } }; \"FATO como SYSTEM: \$((Get-ScheduledTask inst).State) saiu \$((Get-ScheduledTaskInfo inst).LastTaskResult)\""; servico; maquinas
 echo "##### 11. de uma pasta da rede"; limpa; net share patchd$="$(cygpath -w "$D")" /GRANT:Everyone,READ >/dev/null 2>&1; powershell -NoProfile -Command "& '\\\\localhost\\patchd\$\\patchd-agente-0.90.1.exe' /quiet; \"FATO da rede saiu \$LASTEXITCODE\""; servico; maquinas
 echo "##### 12. o install com os dados do arquivo, sem rede e à espera"; limpa; $D/patchd-agente-0.90.1.exe install -offline; echo "FATO offline saiu $?"; for _ in $(seq 40); do [ "$(sql 'select count(*) from machines')" = 1 ] && break; sleep 2; done; maquinas
+servico; ls $PD; echo "FATO arquivos com o token: $(grep -rlaF "$T2" $PD 2>/dev/null | wc -l)"
+echo "##### 13. a imagem padrão"; limpa; $D/patchd-agente-0.90.1.exe install -offline -image; echo "FATO imagem saiu $?"; sleep 5; servico; maquinas; "$INST" activate; echo "FATO activate saiu $?"; for _ in $(seq 40); do [ "$(sql 'select count(*) from machines')" = 1 ] && break; sleep 2; done; maquinas
 "$D/patchd-agente-0.90.1.exe" -version; limpa; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; desliga; exit 0
