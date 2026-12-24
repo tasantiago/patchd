@@ -289,6 +289,7 @@ type journalLine struct {
 	Priority string          `json:"PRIORITY"`
 	ID       string          `json:"SYSLOG_IDENTIFIER"`
 	Comm     string          `json:"_COMM"`
+	PID      string          `json:"_PID"`
 	Message  json.RawMessage `json:"MESSAGE"`
 }
 

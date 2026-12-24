@@ -131,7 +131,9 @@ func (r crashReader) journal(ctx context.Context, set *crashSet) (seen map[strin
 			if unit == "" {
 				unit = x.Unit
 			}
-			set.add(protocol.DiagCrashOOM, unitApp(unit), at, "")
+			if !strings.HasSuffix(unit, ".slice") { // o systemd conta outra vez no grupo que contém a unidade
+				set.add(protocol.DiagCrashOOM, unitApp(unit), at, "")
+			}
 		}
 	}
 	return seen, true
@@ -142,6 +144,7 @@ func (r crashReader) sees(uid string) bool { return r.uid == 0 || uid == strconv
 var (
 	oomKilled = regexp.MustCompile(`(?:Out of memory|Memory cgroup out of memory): Killed process \d+ \(([^)]+)\)`)
 	diskError = regexp.MustCompile(`(?:I/O error, dev (\w+)|critical (?:medium|target) error, dev (\w+))`)
+	removable = regexp.MustCompile(`^(?:fd|sr|loop)\d`) // o disquete vazio de uma máquina virtual, o CD riscado: não é o disco do computador
 	fsError   = regexp.MustCompile(`(EXT4-fs|XFS|BTRFS)[^:]*error|(?i:Remounting filesystem read-only)`)
 	thermal   = regexp.MustCompile(`critical temperature reached`)
 	gpuFault  = regexp.MustCompile(`ring \S+ timeout, signaled|NVRM: Xid`) // a da AMD e a da NVIDIA
@@ -164,7 +167,7 @@ func parseKernel(text string) []protocol.DiagCrash {
 		msg, _, _ = strings.Cut(msg, "\n")
 		if m := oomKilled.FindStringSubmatch(msg); m != nil {
 			set.add(protocol.DiagCrashOOM, m[1], at, "")
-		} else if m := diskError.FindStringSubmatch(msg); m != nil {
+		} else if m := diskError.FindStringSubmatch(msg); m != nil && !removable.MatchString(m[1]+m[2]) {
 			set.add(protocol.DiagCrashDisk, m[1]+m[2], at, "")
 		} else if fsError.MatchString(msg) {
 			set.add(protocol.DiagCrashFiles, "", at, msg)
@@ -329,10 +332,12 @@ func (r crashReader) faults(ctx context.Context, set *crashSet) bool {
 
 var (
 	bootLine = regexp.MustCompile(`^\s*(-?\d+)\s+([0-9a-f]{32})\s`)
-	// cleanEnd: o que o journal guarda por último quando o sistema encerra.
-	cleanEnd = regexp.MustCompile(`^(?:Journal stopped$|Reached target .*(?:Shutdown|Power.?Off|Reboot|Halt|Unmount All)|Stopped target .*(?:Basic System|Multi-User System|Graphical Interface)|Stopp(?:ing|ed) .*Flush Journal|System is (?:powering|rebooting|halting))`)
-	dozing   = regexp.MustCompile(`^(?:PM: suspend entry|Entering sleep state|Performing sleep operation|Suspending system)`)
-	kdumpDir = regexp.MustCompile(`^(?:\d{12}|\S+-\d{4}-\d\d-\d\d-\d\d:\d\d:\d\d)$`)
+	// cleanEnd e cleanInit: o que o journal guarda por último quando o sistema encerra. As do segundo valem só do processo 1: o systemd de cada
+	// pessoa diz o mesmo quando ela sai da sessão.
+	cleanEnd  = regexp.MustCompile(`^(?:Journal stopped$|System is (?:powering|rebooting|halting))`)
+	cleanInit = regexp.MustCompile(`^(?:Reached target .*(?:Shutdown|Power.?Off|Reboot|Halt|Unmount All)|Stopped target .*(?:Basic System|Multi-User System|Graphical Interface)|Stopp(?:ing|ed) .*Flush Journal)`)
+	dozing    = regexp.MustCompile(`^(?:PM: suspend entry|Entering sleep state|Performing sleep operation|Suspending system)`)
+	kdumpDir  = regexp.MustCompile(`^(?:\d{12}|\S+-\d{4}-\d\d-\d\d-\d\d:\d\d:\d\d)$`)
 )
 
 // machine: o computador inteiro. A partida anterior que não terminou de encerrar foi falta de energia, travamento ou queda do núcleo; a do
@@ -344,7 +349,7 @@ func (r crashReader) machine(ctx context.Context, set *crashSet) {
 	}
 	var ends []end
 	for _, id := range r.boots(ctx) {
-		tail, err := r.run.Run(ctx, r.jctl, "-b", id, "-n", "80", "-o", "json", "--output-fields=MESSAGE", "--no-pager", "-q")
+		tail, err := r.run.Run(ctx, r.jctl, "-b", id, "-n", "80", "-o", "json", "--output-fields=MESSAGE,_PID", "--no-pager", "-q")
 		if err != nil {
 			break
 		}
@@ -410,7 +415,7 @@ func bootEnd(tail string) (at time.Time, clean, slept bool) {
 		if json.Unmarshal(x.Message, &msg) != nil {
 			continue
 		}
-		clean = clean || cleanEnd.MatchString(msg)
+		clean = clean || cleanEnd.MatchString(msg) || x.PID == "1" && cleanInit.MatchString(msg)
 		slept = dozing.MatchString(msg) || slept && strings.HasPrefix(msg, "Filesystems sync")
 	}
 	return at, clean, slept
