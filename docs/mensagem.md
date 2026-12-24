@@ -13,7 +13,7 @@ impressora, pode tentar de novo", "vou reiniciar o servidor de arquivos às 18h"
 | Sistema | Como aparece |
 |---|---|
 | Windows | uma janela em cada sessão ativa (na mesa e pela área de trabalho remota) |
-| Linux | o `zenity`, na sessão gráfica de quem está na tela; sem ele, o agente não anuncia |
+| Linux | o `zenity`, na sessão gráfica de quem está na tela; sem ele, o `kdialog` (KDE) ou uma notificação da área de trabalho |
 | macOS | uma janela do sistema, na sessão do console |
 
 No Linux e no macOS, a janela some sozinha em 10 minutos.
@@ -27,4 +27,4 @@ O agente anuncia `mensagem-v1`; no anterior, o quadro e o botão não aparecem.
 ## Teste
 
 As regras do texto, a janela que não abriu, a que fica aberta e a sessão certa têm teste, com
-programas de mentira. A janela em si não foi vista num computador de verdade.
+programas de mentira. No Linux, a janela foi vista no GNOME; no Windows e no macOS, ainda não, num computador de verdade.

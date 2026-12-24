@@ -128,7 +128,7 @@ func TestInstaladorDoMac(t *testing.T) {
 			t.Errorf("token %q: %d %s", ruim, r.Code, local(r))
 		}
 	}
-	if b := pagina(h, "GET", "/painel/configuracao?aba=agente&instalador-erro=o+token+%3Cb%3E", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Sem o instalador do Mac: o token &lt;b&gt;.") {
+	if b := pagina(h, "GET", "/painel/configuracao?aba=agente&instalador-erro=o+token+%3Cb%3E", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Sem o instalador: o token &lt;b&gt;.") {
 		t.Error("o motivo não aparece")
 	}
 

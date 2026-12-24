@@ -3,6 +3,35 @@
 O que o patchd faz num computador com Linux, em que distribuições, e o que fica de fora. As perguntas de instalação estão no
 [README](../README.md); as campanhas e as aprovações, em [operacao.md](operacao.md).
 
+## Pôr um computador no patchd
+
+1. No painel, em **Configuração › Agente**, crie um token de registro: a validade, e para quantos computadores.
+2. Na página do token, no quadro **Linux**, baixe o instalador. Ele leva dentro o agente, a CA do servidor e o token. **Trate o arquivo como
+   o token**: quem o tem registra um computador.
+3. Instale:
+
+| Sistema | Como instalar |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install ./patchd-agente_0.90.0_amd64.deb` |
+| Fedora, RHEL, Rocky, Alma, Oracle | `sudo dnf install ./patchd-agente-0.90.0.x86_64.rpm` |
+| muitos de uma vez | o mesmo arquivo, pela ferramenta que a equipe já usa. No Ansible, os módulos `apt` (`deb:`) e `dnf` (`disable_gpg_check: true`) |
+
+O computador aparece no painel na hora, e o inventário chega em um ou dois minutos. O token sai do disco assim que serviu.
+
+**Falhou?** O `apt` e o `dnf` mostram o motivo, que fica inteiro em `/var/log/patchd-instalacao.log`: o token venceu ou acabou, ou o
+computador não alcança o servidor. Resolvido o motivo, `sudo /usr/lib/patchd-instalador/instalar.sh` tenta de novo, com o mesmo token. Com um
+token novo, instale o arquivo novo por cima.
+
+**Atualizar** não passa pelo pacote: o agente se atualiza sozinho, pela versão publicada no painel. Por isso o `apt` e o `dnf` continuam
+mostrando o número da versão com que o computador entrou.
+
+**Tirar o agente** é tirar o pacote: `sudo apt remove patchd-agente`, ou `sudo dnf remove patchd-agente`. A identidade do computador fica em
+`/var/lib/patchd`: instalado de novo, ele volta como o mesmo. O painel não oferece remover esse pacote, porque o computador deixaria de
+responder no meio do pedido.
+
+O arquivo não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local; onde a equipe exige, use o comando de terminal, que
+continua na página do token.
+
 ## Distribuições
 
 | Família | Distribuições conferidas | Atualizações |
@@ -48,7 +77,7 @@ anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com
   ele podia aparecer *em dia*.
 
 **Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
-pergunta do terminal e o aviso de reinício. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
+pergunta do terminal e o aviso de reinício. Sem ele, o recado e o aviso ainda saem pelo KDE ou como notificação; a pergunta, não. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
 todos, por campanha.
 
 **Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
@@ -174,6 +203,18 @@ sem nenhum deles no computador, o resultado diz onde procurou.
 programa e com que nome ele se instala em cada família. Serve também para o pacote da própria instituição, se os computadores já usam o
 repositório dela. A página mostra em quantos computadores cada programa está e para quem a Central o oferece. Não se tira da lista um
 programa que a Central oferece ou a Padronização exige.
+
+## Atualizar e reiniciar, com a pessoa
+
+- **Pela Central:** na aba **Atualizações**, a pessoa instala na hora que quiser os pacotes que a TI já aprovou em Patch, com um botão. É o mesmo
+  job da aba Pendências, e some quando não há nada aprovado. O ícone avisa quando passa a haver. Liga e desliga junto com as do Windows, em
+  Configuração › Parâmetros › Agentes › **Atualizações do sistema na Central de software**.
+- **A hora de reiniciar:** quando um núcleo ou uma biblioteca nova pede, a aba **Reinício** deixa escolher: agora, daqui a algumas horas, ao
+  meio-dia ou às 18h.
+- **O aviso na tela:** antes de qualquer reinício pedido pela TI, uma janela diz a hora e pede para salvar, e volta cinco minutos antes. Até a
+  versão anterior, o Linux só avisava os terminais: quem estava na área de trabalho via o computador reiniciar do nada. Um administrador cancela
+  com `sudo shutdown -c`.
+- **Num servidor** (sem área de trabalho), nada disso aparece: quem atualiza e reinicia é a TI.
 
 ## Administrador por um tempo
 
