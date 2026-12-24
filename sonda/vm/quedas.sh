@@ -1,5 +1,5 @@
 # As quedas: quem as recebe em cada distribuição, e o que o agente (root) e a Central (ana) leem.
-quedas() { echo "--- $1: o agente"; v 'sudo facil quedas'; echo "--- $1: a Central"; v 'facil quedas'; }
+quedas() { echo "--- $1: o agente"; v 'sudo /usr/local/bin/facil quedas'; echo "--- $1: a Central"; v '/usr/local/bin/facil quedas'; }
 v 'grep PRETTY /etc/os-release; uname -r; systemctl --version | head -1; echo "FATO recebe: $(cat /proc/sys/kernel/core_pattern)"; ls -ld /var/log/journal /var/crash /var/lib/systemd/coredump /var/lib/systemd/pstore 2>&1; systemctl is-active apport systemd-coredump.socket systemd-oomd 2>&1 | tr "\n" " "'
 quedas "antes de tudo"
 v 'cat > /tmp/cai.py <<X
