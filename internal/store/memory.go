@@ -20,6 +20,7 @@ import (
 type Memory struct {
 	tgLinks           map[string]*memTelegram    // vínculos do Telegram (telegram.go)
 	tgWatches         map[int64]TelegramJobWatch // jobs pedidos pelo robô esperando o resultado (telegram_watch.go)
+	tgPosts           map[[2]int64]TelegramPost  // mensagens do canal com botão (telegram_posts.go)
 	diagnostics       []MachineDiagnosis         // diagnósticos do atendimento (diagnostics.go)
 	posture           memPosture                 // a segurança dos dispositivos (posture.go)
 	soft              memSoftPolicy              // programas não autorizados (softpolicy.go)

@@ -72,7 +72,8 @@ A entrega de uma correção **para sozinha** quando ela falha em cinco computado
 que ela terminou; de cada computador, vale a última tentativa. As outras correções seguem, também nos computadores que precisam das duas. O que
 esperava a janela dos servidores é cancelado.
 
-O aviso aparece na lista de Patch e na página da correção, e vai ao canal do Telegram ou por e-mail, junto com o das campanhas pausadas.
+O aviso aparece na lista de Patch e na página da correção, e vai ao canal do Telegram ou por e-mail, junto com o das campanhas pausadas. Ele
+diz quem aprovou.
 Correções que foram nos mesmos pedidos param juntas e vão num aviso só: pode ter sido uma delas que segurou as outras.
 
 **A parada dura até alguém retomar.** Veja o motivo, conserte, e use **Retomar a entrega** na página da correção, ou **Retomar as N** na lista:

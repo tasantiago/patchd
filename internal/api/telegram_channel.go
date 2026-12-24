@@ -123,16 +123,18 @@ func (a *api) tgDigest(ctx context.Context, c *telegram.Client, chat string) err
 		if sent[key] {
 			continue
 		}
-		text, kb, err := a.tgPendingFor(ctx, tgChannelTTL, telegram.Fmt("📋 <b>Resumo das pendências</b> · %s", slot.Format("02/01 15:04")),
-			"<i>Os botões valem 24 horas: o Aprovar abre a confirmação na conversa privada com o robô, com o código do autenticador. "+
-				"Só admins vinculados aprovam.</i>")
+		d := tgPostData{Head: slot.Format("02/01 15:04")}
+		text, kb, err := a.tgDigestText(ctx, d.Head)
 		if err != nil {
 			return err
 		}
 		if kb != nil {
-			if err := a.tgChannelSend(ctx, c, chat, text, kb, false); err != nil {
+			m, err := a.tgChannelPost(ctx, c, chat, text, kb, false)
+			if err != nil {
 				return err
 			}
+			d.Text = string(text)
+			a.tgKeepPost(ctx, m, tgPostDigest, d)
 		}
 		if err := a.tgStateNow().sent.Mark(ctx, a.store, []string{key}, a.now()); err != nil {
 			return err
@@ -171,6 +173,8 @@ func tgKindLabel(kind string) string {
 	switch kind {
 	case "pedidos":
 		return "pedidos esperando a TI (com o botão)"
+	case "aprovacoes":
+		return "quem aprovou o quê"
 	case "sugestoes":
 		return "sugestões de programa"
 	case "campanhas":

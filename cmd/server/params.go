@@ -581,7 +581,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v
 			}},
 		{Key: "PATCHD_TELEGRAM_EVENTS", Group: "Telegram", Label: "Avisos no canal", Kind: settings.Multi, Options: notifyKindChoices,
-			Default: strings.Join(alerts.TelegramDefaultKinds, ","), Help: "O que vai para o canal (a cada 5 minutos, sem repetir o mesmo aviso), com os mesmos detalhes do e-mail. As aprovações novas (correções graves, versões de terceiros e, com \"pedidos\" marcado, os pedidos do autoatendimento) vão com o botão Aprovar sempre que o canal estiver ligado, e o resumo das pendências sai no horário de \"Resumo das pendências\".",
+			Default: strings.Join(alerts.TelegramDefaultKinds, ","), Help: "O que vai para o canal (a cada 5 minutos, sem repetir o mesmo aviso), com os mesmos detalhes do e-mail. As aprovações novas (correções graves, versões de terceiros e, com \"pedidos\" marcado, os pedidos do autoatendimento) vão com o botão Aprovar sempre que o canal estiver ligado, e a mensagem delas passa a dizer quem decidiu; o resumo das pendências sai no horário de \"Resumo das pendências\".",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
 				if strings.TrimSpace(v) == "" {
 					return "", errors.New("marque ao menos um aviso (para não mandar nada, apague o canal)")
@@ -783,7 +783,8 @@ var postureChoices = func() []settings.Option {
 }()
 
 var notifyKindChoices = []settings.Option{
-	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
+	{Value: alerts.KindRequests, Label: "pedidos esperando a TI"}, {Value: alerts.KindApprovals, Label: "quem aprovou, recusou ou revogou o quê"},
+	{Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
 	{Value: alerts.KindCampaigns, Label: "campanhas pausadas e entregas automáticas paradas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},

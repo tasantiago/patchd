@@ -74,6 +74,13 @@ func testarPedidos(t *testing.T, st contratoPedidos) {
 	if l, _ := st.SelfServiceRequests(ctx, RequestFilter{All: true}); len(l) < 2 || l[0].ID < l[len(l)-1].ID {
 		t.Errorf("todos: %+v", l)
 	}
+	// Os decididos desde então, de qualquer máquina; o que espera não é um deles.
+	if l, err := st.SelfServiceRequests(ctx, RequestFilter{DecidedSince: agora.Add(-time.Minute)}); err != nil || len(l) != 2 || l[0].ID != a2 || l[1].ID != a1 {
+		t.Errorf("decididos: %+v %v", l, err)
+	}
+	if l, _ := st.SelfServiceRequests(ctx, RequestFilter{DecidedSince: agora.Add(time.Minute)}); len(l) != 0 {
+		t.Errorf("decididos depois: %+v", l)
+	}
 	// Expira o que ainda aguarda (o da maq-b).
 	if n, err := st.ExpireSelfServiceRequests(ctx, agora.Add(time.Hour), agora); err != nil || n != 1 {
 		t.Errorf("expirar: %d %v", n, err)

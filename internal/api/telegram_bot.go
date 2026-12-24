@@ -270,6 +270,15 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	st := a.tgStateNow()
 	st.resultsMu.Lock()
 	defer st.resultsMu.Unlock()
+	once := &tgOnce{Store: a.store}
+	if a.tg.Chat() != "" {
+		if err := a.tgRefreshPosts(ctx, c, once, nil); err != nil && ctx.Err() == nil {
+			a.logger.Warn("Telegram: as mensagens do canal não foram atualizadas; tento de novo na próxima passada", "error", err)
+		}
+	}
+	if err := a.tgDecisions(ctx, c, a.tg.Chat(), once); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: quem aprovou o quê não foi ao canal; tento de novo na próxima passada", "error", err)
+	}
 	if err := a.tgHelpChannel(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: os pedidos de ajuda não foram ao canal; tento de novo na próxima passada", "error", err)
 	}
@@ -590,6 +599,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	op, tok, _ := strings.Cut(q.Data, ":")
 	st, now := a.tgStateNow(), a.now()
 	act, ok := st.get(tok, now)
+	if !ok {
+		act, ok = a.tgPostAct(ctx, tok)
+	}
 	if !ok {
 		answer("Este botão venceu. Peça de novo (/pendencias ou /maquina).")
 		return
@@ -1229,7 +1241,7 @@ func (a *api) tgPendingFor(ctx context.Context, ttl time.Duration, head, foot te
 }
 
 // tgChannelAlerts põe no canal as correções graves (exploradas, críticas ou altas) e as
-// atualizações de terceiros que passaram a esperar aprovação, uma vez cada, com o botão.
+// atualizações de terceiros que passaram a esperar aprovação, uma vez cada, com o botão. Nas de antes, tira o que ninguém espera mais.
 func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat string) error {
 	patches, err := a.tgPatchesWaiting(ctx)
 	if err != nil {
@@ -1239,6 +1251,17 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 	if err != nil {
 		return err
 	}
+	waiting := tgWaiting{}
+	for _, p := range patches {
+		waiting[tgItemKey(tgAction{Kind: tgPatch, A: p.ID, B: p.FixedIn})] = true
+	}
+	for _, t := range tps {
+		waiting[tgItemKey(tgAction{Kind: tgThirdParty, A: t.App, B: t.Version})] = true
+	}
+	return errors.Join(a.tgNewApprovals(ctx, c, chat, patches, tps), a.tgRefreshPosts(ctx, c, &tgOnce{Store: a.store}, waiting))
+}
+
+func (a *api) tgNewApprovals(ctx context.Context, c *telegram.Client, chat string, patches []patchItem, tps []tgThirdPartyWait) error {
 	type cand struct {
 		key  string
 		line telegram.HTML
@@ -1307,22 +1330,18 @@ func (a *api) tgChannelAlerts(ctx context.Context, c *telegram.Client, chat stri
 		return nil
 	}
 	st, now := a.tgStateNow(), a.now()
-	var b strings.Builder
-	var kb telegram.Keyboard
-	b.WriteString(string(telegram.Fmt("🚨 <b>patchd: %d aprovação(ões) nova(s) esperando</b>\n\n", len(fresh))))
-	for i, x := range fresh {
-		if i == tgListPatches {
-			b.WriteString(string(telegram.Fmt("<i>… e mais %d (/pendencias no privado, ou o painel).</i>\n", len(fresh)-i)))
-			break
-		}
-		b.WriteString("• " + string(x.line) + "\n")
-		x.act.Expires = now.Add(tgChannelTTL)
-		kb = append(kb, tgButton(x.btn, st.put(x.act, now)))
+	d := tgPostData{More: max(0, len(fresh)-tgListPatches)}
+	for _, x := range fresh[:min(len(fresh), tgListPatches)] {
+		x.act.Expires = now.Add(tgPostTTL)
+		d.Items = append(d.Items, tgPostItem{Token: st.put(x.act, now), Act: x.act, Line: x.line, Button: x.btn})
 	}
-	b.WriteString("\n<i>Só admins vinculados aprovam: o botão abre a confirmação na conversa privada com o robô, com o código do autenticador.</i>")
-	if err := a.tgChannelSend(ctx, c, chat, telegram.HTML(b.String()), kb, false); err != nil {
+	text, kb := tgAlertText(d, false, func(tgPostItem) telegram.HTML { return "" })
+	m, err := a.tgChannelPost(ctx, c, chat, text, kb, false)
+	if err != nil {
 		return err
 	}
+	d.Text = string(text)
+	a.tgKeepPost(ctx, m, tgPostAlert, d)
 	fk := make([]string, len(fresh))
 	for i, x := range fresh {
 		fk[i] = x.key

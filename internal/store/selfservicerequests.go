@@ -45,11 +45,12 @@ var ErrRequestDecided = errors.New("o pedido já foi decidido ou expirou")
 // RequestFilter: Waiting lista os que esperam (de todas as máquinas); com MachineID e
 // Account, os daquele usuário naquela máquina.
 type RequestFilter struct {
-	Waiting   bool
-	All       bool // Aula 18.7: todos os pedidos, de qualquer máquina (sem Waiting)
-	MachineID string
-	Account   string
-	Limit     int
+	Waiting      bool
+	All          bool      // Aula 18.7: todos os pedidos, de qualquer máquina (sem Waiting)
+	DecidedSince time.Time // os que a TI decidiu, ou venceram, desde então, de qualquer máquina (sem Waiting)
+	MachineID    string
+	Account      string
+	Limit        int
 }
 
 const requestCols = `id, machine_id, account, groups, app_id, action, version, state, created_at, decided_at, decided_by, note, coalesce(job_id, 0)`
@@ -87,6 +88,9 @@ func (p *Postgres) SelfServiceRequests(ctx context.Context, f RequestFilter) ([]
 	switch {
 	case f.Waiting:
 		q += `state = 'aguardando'`
+	case !f.DecidedSince.IsZero():
+		q += `decided_at >= $1`
+		args = append(args, f.DecidedSince)
 	case f.All:
 		q += `true`
 	default:
@@ -166,8 +170,16 @@ func (m *Memory) SelfServiceRequests(ctx context.Context, f RequestFilter) ([]Se
 	var out []SelfServiceRequest
 	for i := len(m.ssRequests) - 1; i >= 0 && len(out) < f.Limit; i-- {
 		q := m.ssRequests[i]
-		if (f.Waiting && q.State == RequestWaiting) || (!f.Waiting && f.All) ||
-			(!f.Waiting && !f.All && q.MachineID == f.MachineID && strings.EqualFold(q.Account, f.Account)) {
+		ok := false
+		switch {
+		case f.Waiting:
+			ok = q.State == RequestWaiting
+		case !f.DecidedSince.IsZero():
+			ok = q.DecidedAt != nil && !q.DecidedAt.Before(f.DecidedSince)
+		default:
+			ok = f.All || q.MachineID == f.MachineID && strings.EqualFold(q.Account, f.Account)
+		}
+		if ok {
 			out = append(out, q)
 		}
 	}
