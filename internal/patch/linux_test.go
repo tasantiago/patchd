@@ -81,6 +81,61 @@ func TestParseDnfAdvisoriesReal(t *testing.T) {
 	}
 }
 
+// O dnf 5.2 (Fedora 42 e 43) escreve a data por extenso; a busca inteira falhava por causa dela.
+func TestParseDnfAdvisoriesComADataPorExtenso(t *testing.T) {
+	const real = `[
+  {"name":"FEDORA-2026-5b05307c5f","type":"security","severity":"Important","nevra":"dnf5-5.2.18.0-7.fc43.x86_64","buildtime":"2026-11-16 00:51:31"},
+  {"name":"FEDORA-2026-8df732be8a","type":"security","severity":"Moderate","nevra":"vim-minimal-2:9.2.390-1.fc42.x86_64","buildtime":"ontem"},
+  {"name":"FEDORA-2026-fc7eaee44a","type":"security","severity":"Moderate","nevra":"sqlite-libs-3.50.2-4.fc43.x86_64","buildtime":0}
+]`
+	list, err := parseDnfAdvisories([]byte(real))
+	if err != nil || len(list) != 3 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if list[0].ReleasedAt != "2026-11-16" || list[1].ReleasedAt != "" || list[2].ReleasedAt != "" {
+		t.Errorf("datas: %q %q %q", list[0].ReleasedAt, list[1].ReleasedAt, list[2].ReleasedAt)
+	}
+}
+
+// O que o dnf 4 respondeu no Rocky 8 e 9, no Alma 10 e no Oracle 9 (24/12/2026).
+const dnf4Real = `RLSA-2026:55439  Important/Sec. curl-minimal-7.76.1-40.el9_8.5.x86_64
+RLSA-2026:88459  Critical/Sec.  ca-certificates-2026.2.92_v9.0.319-90.3.el9_8.noarch
+ALSA-2025:20155  Moderate/Sec.  binutils-gold-2.41-58.el10.alma.1.x86_64
+ELSA-2026-121299 Important/Sec. shadow-utils-2:4.9-17.el9_9.1.x86_64
+ELSA-2026-119875 Low/Sec.       gnutls-3.8.10-10.el9_9.x86_64
+RLSA-2026:98119  Unknown/Sec.   vim-minimal-2:8.0.1763-34.el8_10.x86_64
+`
+
+func TestParseDnf4Advisories(t *testing.T) {
+	list, err := parseDnf4Advisories([]byte(dnf4Real))
+	if err != nil || len(list) != 6 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	u := list[3]
+	if u.ID != "ELSA-2026-121299" || u.Package != "shadow-utils" || u.FixedVersion != "2:4.9-17.el9_9.1" || u.Arch != "x86_64" ||
+		u.Severity != "Important" || u.Classification != "security" || u.Type != "software" || u.Source != SourceDnf || u.Title != "shadow-utils-2:4.9-17.el9_9.1.x86_64" {
+		t.Errorf("%+v", u)
+	}
+	if list[1].Package != "ca-certificates" || list[1].FixedVersion != "2026.2.92_v9.0.319-90.3.el9_8" || list[1].Severity != "Critical" || list[5].Severity != "" {
+		t.Errorf("%+v\n%+v", list[1], list[5])
+	}
+
+	// O kernel novo já instalado, à espera do reinício, vem como recado no meio da lista.
+	list, err = parseDnf4Advisories([]byte("Security: kernel-core-5.14.0-570.el9.x86_64 is an installed security update\nSecurity: kernel-core-5.14.0-503.el9.x86_64 is the currently running version\n\n" +
+		"RLSA-2026:1  security  bash-5.1.8-9.el9.x86_64\n"))
+	if err != nil || len(list) != 1 || list[0].Severity != "" {
+		t.Errorf("com o recado do kernel: %+v %v", list, err)
+	}
+	if list, err = parseDnf4Advisories(nil); err != nil || list == nil || len(list) != 0 {
+		t.Errorf("nada pendente: %+v %v", list, err)
+	}
+	// O que não se entende não some calado: o resto da lista vem, com o erro.
+	list, err = parseDnf4Advisories([]byte("RLSA-2026:1  Low/Sec. bash-5.1.8-9.el9.x86_64\nRLSA-2026:2 Low/Sec. semversao\numa frase qualquer do dnf\n"))
+	if err == nil || !strings.Contains(err.Error(), "2 linha(s)") || len(list) != 1 {
+		t.Errorf("fora do formato: %+v %v", list, err)
+	}
+}
+
 func TestParseDnfAdvisoriesVazio(t *testing.T) {
 	for _, entrada := range []string{"", "[]", "  \n"} {
 		list, err := parseDnfAdvisories([]byte(entrada))

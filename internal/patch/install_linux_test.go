@@ -79,6 +79,7 @@ func TestInstalarNoUbuntu(t *testing.T) {
 func TestInstalarNoFedora(t *testing.T) {
 	run := runnerFalso{
 		"/usr/bin/systemd-run --unit=patchd-job-9-listas --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/dnf makecache --refresh": {},
+		"/usr/bin/dnf --version":                       {saida: "dnf5 version 5.2.18.0\n"},
 		"/usr/bin/dnf advisory list --security --json": {saida: dnfReal},
 		"/usr/bin/systemd-run --unit=patchd-job-9 --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/dnf upgrade -y openssl-libs curl": {saida: "Complete!\n"},
 	}
@@ -93,6 +94,24 @@ func TestInstalarNoFedora(t *testing.T) {
 	}
 	if _, err := instaladorFalso("ID=arch\n", run).Install(context.Background(), 1, []jobs.Package{{Name: "x", MinVersion: "1"}}); !errors.Is(err, jobs.ErrNotPending) {
 		t.Errorf("distribuição sem suporte: %v", err)
+	}
+}
+
+// No RHEL e nos parentes dele, a conferência antes de instalar também é a do dnf 4.
+func TestInstalarNoRocky(t *testing.T) {
+	run := runnerFalso{
+		"/usr/bin/systemd-run --unit=patchd-job-9-listas --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/dnf makecache --refresh": {},
+		"/usr/bin/dnf --version":                     {saida: "4.14.0\n"},
+		"/usr/bin/dnf -q updateinfo list --security": {saida: dnf4Real},
+		"/usr/bin/systemd-run --unit=patchd-job-9 --wait --pipe --collect --quiet --setenv=LC_ALL=C -- /usr/bin/dnf upgrade -y curl-minimal shadow-utils": {saida: "Complete!\n"},
+	}
+	rocky := instaladorFalso("ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n", run)
+	det, err := rocky.Install(context.Background(), 9, []jobs.Package{{Name: "curl-minimal", MinVersion: "7.76.1-35.el9_7.3"}, {Name: "shadow-utils", MinVersion: "2:4.9-17.el9_9.1"}})
+	if err != nil || !strings.Contains(det, "dnf: 2 pacote(s)") {
+		t.Fatalf("rocky: %q %v", det, err)
+	}
+	if _, err := rocky.Install(context.Background(), 9, []jobs.Package{{Name: "curl-minimal", MinVersion: "7.76.1-41.el9"}}); !errors.Is(err, jobs.ErrNotPending) {
+		t.Errorf("mais nova que a dos repositórios: %v", err)
 	}
 }
 
