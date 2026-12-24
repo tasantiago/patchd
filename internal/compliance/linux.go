@@ -180,13 +180,22 @@ func exploitRank(f Finding) int {
 	return 2
 }
 
-// OwnSearch: o nome do aviso quando a busca só diz que a correção veio do repositório de segurança (o apt não dá o número).
-const OwnSearch = "repositório de segurança"
+// O nome do aviso quando a busca não dá o número dele, que é o caso do apt. OwnSearch: a correção veio do repositório de segurança. AnyUpdate: a
+// distribuição não tem um só de segurança, e pode ser uma atualização comum.
+const (
+	OwnSearch = "repositório de segurança"
+	AnyUpdate = "atualização da distribuição"
+)
 
 // EvaluateOwnSearch avalia a máquina pela busca dela mesma (apt ou dnf), nas distribuições de que o patchd não tem catálogo. Contam só as
 // correções de segurança do que está instalado: o pacote novo, que viria junto como dependência, não é pendência, nem o que já foi
-// atualizado depois da busca. kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf).
-func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, missing []protocol.MissingUpdate, kevs map[string]bool) LinuxResult {
+// atualizado depois da busca. Onde nenhum repositório é só de segurança (scan.NoSecurityRepo), contam todas as atualizações: não há como saber quais são.
+// kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf).
+func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, scan protocol.ScanResult, kevs map[string]bool) LinuxResult {
+	label := OwnSearch
+	if scan.NoSecurityRepo {
+		label = AnyUpdate
+	}
 	res := EvaluateLinux(scheme, sw, kernelRelease, nil) // o kernel em execução e quantas fontes há
 	higher := func(a, b string) bool { c, err := version.Compare(scheme, a, b); return err == nil && c > 0 }
 	installed := map[string]protocol.Software{}
@@ -202,10 +211,10 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 	}
 	// O dnf lista um aviso por linha: o pacote com cinco avisos vai para a maior das cinco versões.
 	target := map[string]string{}
-	pending := make([]protocol.MissingUpdate, 0, len(missing))
-	for _, m := range missing {
+	pending := make([]protocol.MissingUpdate, 0, len(scan.Missing))
+	for _, m := range scan.Missing {
 		s, ok := installed[m.Package]
-		if !ok || m.Classification != "security" || !higher(m.FixedVersion, s.Version) {
+		if !ok || m.Classification != "security" && !scan.NoSecurityRepo || !higher(m.FixedVersion, s.Version) {
 			continue
 		}
 		pending = append(pending, m)
@@ -229,7 +238,7 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 		}
 		a := Advisory{ID: m.ID, Source: k[0], Fixed: m.FixedVersion, Severity: m.Severity, CVEs: m.CVEs}
 		if a.ID == m.Package {
-			a.ID = OwnSearch
+			a.ID = label
 		}
 		if t, err := time.Parse(time.DateOnly, m.ReleasedAt); err == nil {
 			a.Published = t

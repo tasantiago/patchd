@@ -198,7 +198,7 @@ func TestEvaluateOwnSearchDebian(t *testing.T) {
 	}
 	comum := seg("tzdata", "2024a-0+deb12u1", "2024b-0+deb12u1")
 	comum.Classification = "update"
-	r := EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", []protocol.MissingUpdate{
+	r := EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", protocol.ScanResult{Missing: []protocol.MissingUpdate{
 		seg("bsdutils", "1:2.38.1-5+deb12u1", "1:2.38.1-5+deb12u3"),
 		seg("util-linux", "2.38.1-5+deb12u1", "2.38.1-5+deb12u3"),
 		seg("mount", "2.38.1-5+deb12u1", "2.38.1-5+deb12u3"),
@@ -209,7 +209,7 @@ func TestEvaluateOwnSearchDebian(t *testing.T) {
 		seg("linux-image-6.1.0-31-amd64", "", "6.1.128-1"),     // pacote novo: vem com o linux-image-amd64
 		seg("curl", "7.88.1-10+deb12u8", "7.88.1-10+deb12u12"), // atualizado depois da busca
 		comum,
-	}, map[string]bool{"CVE-2026-1111": true})
+	}}, map[string]bool{"CVE-2026-1111": true})
 
 	type item struct{ fonte, instalada, alvo, pacotes string }
 	quer := []item{
@@ -235,8 +235,22 @@ func TestEvaluateOwnSearchDebian(t *testing.T) {
 
 	// Depois da atualização, antes de reiniciar: o kernel novo está instalado, e o antigo é o que roda.
 	inv = append(inv, deb("linux-image-6.1.0-31-amd64", "6.1.128-1", "linux-signed-amd64", "6.1.128+1"))
-	if r = EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", nil, nil); len(r.Findings) != 0 || !slices.Equal(r.Kernel.Newer, []string{"6.1.128+1"}) {
+	if r = EvaluateOwnSearch(version.Dpkg, inv, "6.1.0-28-amd64", protocol.ScanResult{}, nil); len(r.Findings) != 0 || !slices.Equal(r.Kernel.Newer, []string{"6.1.128+1"}) {
 		t.Errorf("kernel novo à espera do reinício: %+v", r)
+	}
+}
+
+// O Kali e o Deepin não têm um repositório só de segurança: contam todas as atualizações, com outro nome. Antes, a máquina parecia em dia.
+func TestEvaluateOwnSearchSemRepositorioDeSeguranca(t *testing.T) {
+	inv := []protocol.Software{deb("curl", "8.17.0-2", "curl", "8.17.0-2"), deb("tzdata", "2026b-1", "tzdata", "2026b-1")}
+	falta := []protocol.MissingUpdate{{ID: "curl", Package: "curl", InstalledVersion: "8.17.0-2", FixedVersion: "8.17.0-3", Classification: "update", Source: "apt"},
+		{ID: "novo", Package: "novo", FixedVersion: "1.0-1", Classification: "update", Source: "apt"}}
+	if r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta}, nil); len(r.Findings) != 0 {
+		t.Errorf("com o repositório de segurança, a atualização comum não conta: %+v", r.Findings)
+	}
+	r := EvaluateOwnSearch(version.Dpkg, inv, "", protocol.ScanResult{Missing: falta, NoSecurityRepo: true}, nil)
+	if len(r.Findings) != 1 || r.Findings[0].Source != "curl" || r.Findings[0].Target != "8.17.0-3" || r.Findings[0].Advisories[0].ID != AnyUpdate {
+		t.Errorf("%+v", r.Findings)
 	}
 }
 
@@ -269,7 +283,7 @@ func TestEvaluateOwnSearchRocky(t *testing.T) {
 		seg("RLSA-2026:60", "kernel-core", "5.14.0-503.el9", "Critical", ""), // já instalado, à espera do reinício
 		seg("RLSA-2026:70", "nao-instalado", "1.0-1.el9", "Critical", ""),
 	}
-	r := EvaluateOwnSearch(version.RPM, inv, "5.14.0-427.el9.x86_64", missing, map[string]bool{"CVE-2026-51": true})
+	r := EvaluateOwnSearch(version.RPM, inv, "5.14.0-427.el9.x86_64", protocol.ScanResult{Missing: missing}, map[string]bool{"CVE-2026-51": true})
 	var veio []string
 	for _, f := range r.Findings {
 		var avisos []string
