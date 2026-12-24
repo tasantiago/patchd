@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["derivado tuxedo", "vivo neon", "vivo parrot"]
+        alvo: ["vmiso mint desk", "vmiso zorin desk"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
