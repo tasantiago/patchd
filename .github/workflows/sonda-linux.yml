@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vmiso zorin desk", "vmiso mint desk"]
+        alvo: ["vm ubuntu24 entrega", "vm debian13 entrega", "vm fedora43 entrega", "vm rocky9 entrega"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
