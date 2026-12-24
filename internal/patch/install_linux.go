@@ -2,6 +2,7 @@ package patch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -58,10 +59,14 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 	// A conferência precisa das listas de pacotes de agora: com as da última atualização
 	// automática (que pode ter dias), uma correção já publicada não aparece, e o pedido é
 	// recusado sem motivo (Aula 8.4, o bluez do laboratório).
+	//
+	// Um repositório que não responde (o de um programa que mudou de endereço, ou com a chave vencida) não
+	// segura as atualizações do sistema: os outros foram renovados, e quem decide é a conferência.
+	var dead error
 	switch manager {
 	case "dpkg":
-		if out, err := unit("-listas", "--", aptGetPath, "update", "-o", "DPkg::Lock::Timeout=300"); err != nil {
-			return lastLines(out, 2), fmt.Errorf("atualizar as listas do apt: %w", err)
+		if _, err := unit("-listas", "--", aptGetPath, "update", "-o", "DPkg::Lock::Timeout=300"); err != nil {
+			dead = notRefreshed(err)
 		}
 		out, err := l.run.Run(ctx, aptGetPath, "-s", "dist-upgrade")
 		if err != nil {
@@ -76,27 +81,35 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 		install = append([]string{"--setenv=DEBIAN_FRONTEND=noninteractive", "--", aptGetPath, "install", "-y", "--only-upgrade",
 			"-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}, names...)
 	case "rpm":
-		if out, err := unit("-listas", "--", dnfPath, "makecache", "--refresh"); err != nil {
+		out, skip, _, err := skipDead(func(args ...string) ([]byte, error) {
+			return unit("-listas", append([]string{"--", dnfPath}, args...)...)
+		}, "makecache", "--refresh")
+		if err != nil {
 			return lastLines(out, 2), fmt.Errorf("atualizar os metadados do dnf: %w", err)
 		}
-		if pending, err = dnfMissing(ctx, l.run); err != nil {
+		if pending, err = dnfMissing(ctx, l.run); pending == nil {
 			return "", fmt.Errorf("conferir pendências: %w", err)
 		}
+		dead = err // a lista veio, sem o repositório que não respondeu
 		compare, tool = version.CompareRPM, "dnf"
-		install = append([]string{"--", dnfPath, "upgrade", "-y"}, names...)
+		install = append(append(append([]string{"--", dnfPath}, skip...), "upgrade", "-y"), names...)
 	default:
 		return "", fmt.Errorf("%w: a distribuição %q não tem instalação de pacotes no patchd", jobs.ErrNotPending, id)
 	}
 
 	if err := checkPending(pkgs, pending, compare); err != nil {
-		return "", err
+		return "", errors.Join(err, dead)
 	}
 
 	out, err := unit("", install...)
 	if err != nil {
 		return lastLines(out, 2), fmt.Errorf("%s: %w", tool, err)
 	}
-	return fmt.Sprintf("%s: %d pacote(s) pedidos (%s); %s", tool, len(pkgs), strings.Join(names, ", "), summaryLine(out)), nil
+	detail := fmt.Sprintf("%s: %d pacote(s) pedidos (%s); %s", tool, len(pkgs), strings.Join(names, ", "), summaryLine(out))
+	if dead != nil {
+		detail += "; atenção: " + dead.Error()
+	}
+	return detail, nil
 }
 
 // summaryLine acha o resumo do apt ("2 upgraded, 0 newly installed, ...") ou, sem ele,
