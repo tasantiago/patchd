@@ -18,7 +18,7 @@ import (
 
 func (a *api) selfService() *selfservice.Service {
 	return &selfservice.Service{Store: a.store, Manifest: a.tpManifest, Key: a.jobKey, PackagesDir: a.packagesDir(), Now: a.now,
-		PlanOptions: a.planOptions, Windows: a.selfServiceWindows, MacReady: a.macReady, MacScript: a.macScript}
+		PlanOptions: a.planOptions, Windows: a.selfServiceWindows, OS: a.selfServiceOS, MacReady: a.macReady, MacScript: a.macScript}
 }
 
 func (a *api) selfServiceCatalog(w http.ResponseWriter, r *http.Request, id string) {
@@ -176,8 +176,11 @@ func (a *api) selfServiceSuggest(w http.ResponseWriter, r *http.Request, id stri
 // selfServiceWhat é o objeto do pedido na auditoria: o programa, ou o computador no
 // reinício (Aula 17.6).
 func selfServiceWhat(req protocol.SelfServiceRequest) string {
-	if req.Action == protocol.SelfServiceWindows {
+	switch req.Action {
+	case protocol.SelfServiceWindows:
 		return "atualizações do Windows"
+	case protocol.SelfServiceOS:
+		return "atualizações do sistema"
 	}
 	if req.App == "" {
 		return "computador"

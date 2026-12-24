@@ -16,6 +16,9 @@ func (a *Asker) Ask(ctx context.Context, title, text string) (bool, string, erro
 // Available: o macOS sempre tem o osascript.
 func (a *Asker) Available() bool { return a.Exists("/usr/bin/osascript") }
 
+// CanTell diz se a máquina tem como mostrar um recado.
+func (a *Asker) CanTell() bool { return a.Available() }
+
 func homeOf(string) string { return "" }
 
 // consoleUser: o dono do /dev/console (root: a tela de login).

@@ -448,6 +448,8 @@ type pageData struct {
 	Busy                       int64
 	// Windows: as atualizações do Windows aprovadas pela TI (nil: desligado ou sem Windows).
 	Windows *winView
+	// OS: o mesmo no Linux: as atualizações do sistema.
+	OS *osView
 	// Shield: a aba "Minha Proteção" (Protection: o grupo do menu; vazio sem o Shield).
 	Protection []tab
 	Shield     *shieldPage
@@ -637,6 +639,9 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		if d.Windows = a.windowsView(resp.Catalog.Windows); d.Windows != nil && d.Windows.JobID > 0 {
 			refresh = true // acompanha a instalação do Windows
 		}
+		if d.OS = a.osView(resp.Catalog.OS); d.OS != nil && d.OS.JobID > 0 {
+			refresh = true
+		}
 		for _, it := range resp.Catalog.Items {
 			x := Item{App: it.App, Name: it.Name, Installed: it.Installed, Target: it.Target, Reason: it.Reason,
 				Approval: it.Approval, Pending: it.Pending, Replaces: it.Replaces, Category: it.Category, PerUser: it.PerUser, Newer: it.Newer}
@@ -753,7 +758,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	a.guidesPage(ctx, &d, resp, r.URL.Query())
 	a.solvePage(ctx, &d, resp, r.URL.Query())
 	d.Tabs = []tab{
-		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows)},
+		{ID: tabUpdates, Label: "Atualizações", Count: len(d.Updates) + windowsCount(d.Windows) + osCount(d.OS)},
 		{ID: tabStore, Label: "Loja"},
 		{ID: tabRequests, Label: "Meus pedidos"},
 	}
@@ -1125,8 +1130,8 @@ func noticeRaw(n Notice) (title, text string) {
 	case 0:
 		return "", ""
 	case 1:
-		if strings.HasPrefix(n.Updates[0], "Atualizações do Windows") {
-			return "Atualizações do Windows", n.Updates[0] + " liberadas pela TI para este computador. Clique para instalar."
+		if title, _, _ := strings.Cut(n.Updates[0], " ("); strings.HasPrefix(title, "Atualizações do ") { // do Windows, do sistema
+			return title, n.Updates[0] + " liberadas pela TI para este computador. Clique para instalar."
 		}
 		return "Atualização disponível", n.Updates[0] + " tem uma versão nova para você. Clique para atualizar."
 	default:
@@ -1214,6 +1219,10 @@ func (a *App) Watch(ctx context.Context, first, every time.Duration, out chan<- 
 			}
 			ids = append(ids, "windows:"+strings.Join(kbs, ","))
 			n.Updates = append(n.Updates, fmt.Sprintf("Atualizações do Windows (%d)", len(w.Updates)))
+		}
+		if o := resp.Catalog.OS; osReady(o) { // o Linux tem pacote novo quase todo dia: avisa quando passa a haver, e não a cada um
+			ids = append(ids, "sistema")
+			n.Updates = append(n.Updates, fmt.Sprintf("Atualizações do sistema (%d)", o.Total))
 		}
 		if slices.Equal(ids, last) {
 			n.Updates = nil
@@ -1361,7 +1370,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <p class="nota">Feche o programa antes de atualizar. A instalação roda em segundo plano e leva poucos minutos.</p>
 {{else}}<p class="vazio">Nenhum programa com atualização para você neste computador.</p>{{end}}
 </section>
-{{template "windows" .}}
+{{template "windows" .}}{{template "sistema" .}}
 {{if .Awaiting}}<section><h2>Versão nova a caminho</h2><p class="nota">O fabricante já publicou uma versão mais nova destes programas; a equipe de TI confere e aprova antes de liberar. Depois disso, a atualização chega sozinha ou aparece acima para você atualizar.</p><ul class="lista">{{range .Awaiting}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}} → {{.Newer}}</span></div><span class="selo atencao">aguardando a TI</span></li>{{end}}</ul></section>{{end}}
 {{if .Current}}<section><h2>Em dia</h2><ul class="lista">{{range .Current}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}}</span></div><span class="selo sucesso">✓ em dia</span></li>{{end}}</ul></section>{{end}}
 {{end}}
@@ -1391,13 +1400,13 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{end}}
 {{define "reinicio"}}{{with .Reboot}}<section><h1>Reinício do computador</h1>
 {{if not .Allowed}}<p class="vazio">Neste computador (um servidor), o reinício é feito pela equipe de TI.</p>
-{{else if .JobID}}<p class="aviso agendado">{{if .At}}Reinício agendado para as <b>{{.At}}</b>{{else}}Reinício a caminho{{end}} (pedido nº {{.JobID}}{{if .By}}, por {{.By}}{{end}}). Salve seu trabalho antes; o Windows avisa na hora.</p>
+{{else if .JobID}}<p class="aviso agendado">{{if .At}}Reinício agendado para as <b>{{.At}}</b>{{else}}Reinício a caminho{{end}} (pedido nº {{.JobID}}{{if .By}}, por {{.By}}{{end}}). Salve seu trabalho antes; um aviso aparece na tela perto da hora.</p>
 {{template "reinicio-porque" .}}
 {{else if .Options}}<p>Atualizações instaladas neste computador só terminam de valer depois de reiniciar. Escolha a melhor hora para você:</p>
 <form method="post" action="{{$.Base}}pedir" class="horas"><input type="hidden" name="action" value="reiniciar">
 <fieldset><legend>Quando reiniciar</legend>{{range .Options}}<label><input type="radio" name="quando" value="{{.Value}}"{{if .First}} checked{{end}}> {{.Label}}</label>{{end}}</fieldset>
 <button type="submit">Agendar o reinício</button></form>
-<p class="nota">Na hora marcada, o Windows mostra um aviso e reinicia. Se houver outro reinício marcado para mais cedo (pela equipe de TI, por exemplo), vale o mais cedo.</p>
+<p class="nota">Antes da hora marcada, um aviso aparece na tela; o computador reinicia na hora. Se houver outro reinício marcado para mais cedo (pela equipe de TI, por exemplo), vale o mais cedo.</p>
 {{template "reinicio-porque" .}}
 {{else if .Known}}<p class="vazio">✓ Nenhum reinício pendente neste computador.</p>
 {{else}}<p class="vazio">O patchd ainda não sabe se este computador precisa reiniciar.</p>{{end}}
@@ -1499,4 +1508,12 @@ func windowsCount(w *winView) int {
 		return 0
 	}
 	return len(w.Updates)
+}
+
+// osCount: as do sistema contam como uma só, sejam quantos pacotes forem.
+func osCount(v *osView) int {
+	if v == nil || v.Total == 0 || v.JobID > 0 || v.Problem != "" {
+		return 0
+	}
+	return 1
 }

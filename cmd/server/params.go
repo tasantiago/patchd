@@ -231,9 +231,9 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(winCacheChoices)},
-		{Key: api.SelfServiceWindowsKey, Group: "Agentes", Label: "Atualizações do Windows na Central de software", Kind: settings.Select,
+		{Key: api.SelfServiceWindowsKey, Group: "Agentes", Label: "Atualizações do sistema na Central de software", Kind: settings.Select,
 			Options: selfServiceWindowsChoices, Default: "ligado",
-			Help:   "Ligado: na Central, em Atualizações, o usuário instala na hora as atualizações do Windows que a TI já aprovou em Patch e que a busca do computador dele mostra pendentes (o mesmo job do botão da aba Pendências da máquina). O computador não reinicia sozinho; servidores ficam de fora.",
+			Help:   "Ligado: na Central, em Atualizações, o usuário instala na hora as atualizações do Windows, ou os pacotes do Linux, que a TI já aprovou em Patch e que a busca do computador dele mostra pendentes (o mesmo job do botão da aba Pendências da máquina). O computador não reinicia sozinho; servidores ficam de fora.",
 			Effect: "na próxima vez que a Central consultar o agente", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
 				if v != "ligado" && v != "desligado" {

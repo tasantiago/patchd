@@ -1,6 +1,7 @@
 package selfservice
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -62,6 +63,8 @@ type Service struct {
 	// que as instala (nil: desligado, sem Windows ou sem busca). Quem monta é a API, pelo
 	// mesmo caminho do botão do painel: só KBs aprovados em Patch e pendentes na busca.
 	Windows func(ctx context.Context, machineID string) (*WindowsPlan, error)
+	// OS: o mesmo para o Linux: os pacotes aprovados em Patch e pendentes na busca (nil: desligado, servidor ou sem busca).
+	OS func(ctx context.Context, machineID string) (*OSPlan, error)
 	// MacReady diz por que o Mac não instala pelo Installomator agora ("" = instala: o agente
 	// anuncia e o servidor tem o script conferido); MacScript, o script do job. nil: a loja do
 	// Mac fica vazia (docs/operacao.md, "Loja no Mac, pelo Installomator").
@@ -75,8 +78,17 @@ type WindowsPlan struct {
 	Params jobs.WinUpdateParams
 }
 
-// WindowsName: o nome das atualizações do Windows em Meus pedidos.
-const WindowsName = "Atualizações do Windows"
+// OSPlan: o mesmo, para o Linux.
+type OSPlan struct {
+	State  protocol.SelfServiceOSState
+	Params jobs.UpdateParams
+}
+
+// WindowsName e OSName: o nome das atualizações do sistema em Meus pedidos.
+const (
+	WindowsName = "Atualizações do Windows"
+	OSName      = "Atualizações do sistema"
+)
 
 // planOptions: as opções da máquina, ou as do plano comum.
 func (s *Service) planOptions(ctx context.Context, machineID string) (tpinstall.Options, error) {
@@ -131,6 +143,9 @@ func (s *Service) Catalog(ctx context.Context, machineID string, u protocol.Self
 	if out.Windows, err = s.windowsState(ctx, machineID); err != nil {
 		return out, err
 	}
+	if out.OS, err = s.osState(ctx, machineID); err != nil {
+		return out, err
+	}
 	if out.Suggestions, err = s.userSuggestions(ctx, machineID, u.Account); err != nil {
 		return out, err
 	}
@@ -157,12 +172,15 @@ func (s *Service) requests(ctx context.Context, machineID, account string) ([]pr
 		if len(out) == MaxRequests {
 			break
 		}
-		if (j.Type != jobs.TypeThirdParty && j.Type != jobs.TypeInstall && j.Type != jobs.TypeReboot && j.Type != jobs.TypeWinUpdate) || !strings.EqualFold(j.CreatedBy, Author(account)) {
+		if (j.Type != jobs.TypeThirdParty && j.Type != jobs.TypeInstall && j.Type != jobs.TypeReboot && j.Type != jobs.TypeWinUpdate && j.Type != jobs.TypeUpdate) || !strings.EqualFold(j.CreatedBy, Author(account)) {
 			continue
 		}
-		if j.Type == jobs.TypeWinUpdate {
+		if j.Type == jobs.TypeWinUpdate || j.Type == jobs.TypeUpdate {
 			item := protocol.SelfServiceJob{ID: j.ID, App: protocol.SelfServiceWindows, Name: WindowsName, State: j.State,
 				CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt, Detail: short(j.Detail, MaxJobDetail)}
+			if j.Type == jobs.TypeUpdate {
+				item.App, item.Name = protocol.SelfServiceOS, OSName
+			}
 			if full, found, err := s.Store.JobForMachine(ctx, machineID, j.ID); err != nil {
 				return nil, err
 			} else if found {
@@ -170,6 +188,8 @@ func (s *Service) requests(ctx context.Context, machineID, account string) ([]pr
 				if json.Unmarshal([]byte(full.Payload), &payload) == nil {
 					if p, err := jobs.ParseWinUpdateParams(payload.Params); err == nil {
 						item.Version = strings.Join(p.Labels(), ", ")
+					} else if p, err := jobs.ParseUpdateParams(payload.Params); err == nil {
+						item.Version = packageCount(len(p.Packages))
 					}
 				}
 			}
@@ -352,6 +372,9 @@ func (s *Service) Request(ctx context.Context, machineID string, req protocol.Se
 	if req.Action == protocol.SelfServiceWindows {
 		return s.windows(ctx, machineID, req, o)
 	}
+	if req.Action == protocol.SelfServiceOS {
+		return s.updateOS(ctx, machineID, req, o)
+	}
 	if req.Action != protocol.SelfServiceUpdate && req.Action != protocol.SelfServiceInstall {
 		return refuse("ação desconhecida", "Pedido inválido.")
 	}
@@ -530,8 +553,13 @@ func isServer(os protocol.OSInfo) bool {
 // agente troca pelo de agora, que ele lê na hora) e o reinício já pedido, de qualquer autor.
 func (s *Service) rebootState(ctx context.Context, machineID, account string) (*protocol.SelfServiceRebootState, error) {
 	inv, found, err := s.Store.LatestInventory(ctx, machineID)
-	if err != nil || !found || inv.OS.ID != "windows" {
+	if err != nil || !found || inv.OS.ID != "windows" && inv.OS.Family != "linux" {
 		return nil, err
+	}
+	if inv.OS.Family == "linux" {
+		if h, found, err := s.Store.HostState(ctx, machineID); err != nil || !found || !LinuxDesktop(h) {
+			return nil, err
+		}
 	}
 	st := &protocol.SelfServiceRebootState{Allowed: !isServer(inv.OS)}
 	rep, ok, err := s.Store.LatestScan(ctx, machineID)
@@ -608,7 +636,7 @@ func (s *Service) rebootUpdates(ctx context.Context, machineID string, rep proto
 	}
 	names := s.appNames()
 	for _, j := range list {
-		if j.Type != jobs.TypeThirdParty || j.State != jobs.StateDone || j.FinishedAt == nil || !j.FinishedAt.After(since) {
+		if j.Type != jobs.TypeThirdParty && j.Type != jobs.TypeUpdate || j.State != jobs.StateDone || j.FinishedAt == nil || !j.FinishedAt.After(since) {
 			continue
 		}
 		full, found, err := s.Store.JobForMachine(ctx, machineID, j.ID)
@@ -619,15 +647,14 @@ func (s *Service) rebootUpdates(ctx context.Context, machineID string, rep proto
 		if !found || json.Unmarshal([]byte(full.Payload), &payload) != nil {
 			continue
 		}
-		p, err := jobs.ParseThirdPartyParams(payload.Params)
-		if err != nil {
+		name := ""
+		if p, err := jobs.ParseUpdateParams(payload.Params); err == nil {
+			name = OSName + ": " + packageCount(len(p.Packages))
+		} else if p, err := jobs.ParseThirdPartyParams(payload.Params); err == nil {
+			name = cmp.Or(names[p.App], p.App) + " " + p.Version
+		} else {
 			continue
 		}
-		name := names[p.App]
-		if name == "" {
-			name = p.App
-		}
-		name += " " + p.Version
 		if seen[name] {
 			continue
 		}
@@ -670,7 +697,7 @@ func (s *Service) reboot(ctx context.Context, machineID string, req protocol.Sel
 	}
 	switch {
 	case st == nil:
-		return refuse("sem inventário do Windows", "Este computador não pode ser reiniciado por aqui.")
+		return refuse("sem inventário, ou outro sistema", "Este computador não pode ser reiniciado por aqui.")
 	case !st.Allowed:
 		return refuse("servidor", "Em servidores, o reinício fica com a equipe de TI.")
 	case st.JobID > 0:
@@ -694,7 +721,7 @@ func (s *Service) reboot(ctx context.Context, machineID string, req protocol.Sel
 		params, err = jobs.RebootAtParamsJSON(*req.RebootAt)
 		ttl += d
 		o.Version = req.RebootAt.UTC().Format(time.RFC3339)
-		msg = "Pedido aceito: o computador reinicia no horário escolhido. O Windows avisa antes; salve seu trabalho até lá."
+		msg = "Pedido aceito: o computador reinicia no horário escolhido. Um aviso aparece antes; salve seu trabalho até lá."
 	}
 	if err != nil {
 		return o, err
@@ -910,15 +937,15 @@ func (s *Service) closeOffers(ctx context.Context, machineID string, out *protoc
 	return nil
 }
 
-// windowsJob: o job windows_update em aberto na máquina (de qualquer autor: a campanha, o
+// openOfType: o job deste tipo em aberto na máquina (de qualquer autor: a campanha, o
 // painel ou outro usuário), ou 0.
-func (s *Service) windowsJob(ctx context.Context, machineID string) (int64, error) {
+func (s *Service) openOfType(ctx context.Context, machineID, kind string) (int64, error) {
 	list, err := s.Store.Jobs(ctx, machineID, openJobsScan)
 	if err != nil {
 		return 0, err
 	}
 	for _, j := range list {
-		if j.Type == jobs.TypeWinUpdate && !jobs.Final(j.State) && j.NotAfter.After(s.Now()) {
+		if j.Type == kind && !jobs.Final(j.State) && j.NotAfter.After(s.Now()) {
 			return j.ID, nil
 		}
 	}
@@ -935,7 +962,7 @@ func (s *Service) windowsState(ctx context.Context, machineID string) (*protocol
 		return nil, err
 	}
 	st := plan.State
-	if st.JobID, err = s.windowsJob(ctx, machineID); err != nil {
+	if st.JobID, err = s.openOfType(ctx, machineID, jobs.TypeWinUpdate); err != nil {
 		return nil, err
 	}
 	if len(st.Updates) > protocol.MaxSelfServiceWinUpdates {
@@ -966,7 +993,7 @@ func (s *Service) windows(ctx context.Context, machineID string, req protocol.Se
 	if plan == nil {
 		return refuse("windows desligado ou sem busca", "As atualizações do Windows não estão disponíveis por aqui.")
 	}
-	open, err := s.windowsJob(ctx, machineID)
+	open, err := s.openOfType(ctx, machineID, jobs.TypeWinUpdate)
 	if err != nil {
 		return o, err
 	}
