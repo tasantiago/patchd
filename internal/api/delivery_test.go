@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/thirdparty"
+	"github.com/tasantiago/patchd/internal/window"
 )
 
 // entregaViva: o servidor com a entrega automática ligada e computadores registrados, com o que falta em cada um.
@@ -297,6 +298,29 @@ func (e *entregaViva) ultimo(nome string) jobs.Job {
 	return j
 }
 
+// O servidor espera a janela do prédio dele: o pedido fica pronto e só vale quando ela abrir. Revogar a aprovação o cancela.
+func TestServidorRecebeNaJanelaDoPredio(t *testing.T) {
+	e := novaEntrega(t)
+	abre := time.Now().UTC().Add(3 * time.Hour).Truncate(time.Minute)
+	predioComJanela(t, e.st, window.Window{Days: window.AllDays, Start: time.Duration(abre.Hour())*time.Hour + time.Duration(abre.Minute())*time.Minute, Duration: time.Hour, Location: time.UTC})
+	id := e.maquina("srv-9001", &protocol.LinuxState{}, itemCurl)
+	e.pede("/painel/patch/aprovar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}})
+	if j := e.contato("srv-9001"); len(j) != 0 {
+		t.Fatalf("fora da janela, nada vai: %+v", j)
+	}
+	l, _ := e.st.Jobs(t.Context(), id, 5)
+	if len(l) != 1 || l[0].State != jobs.StatePending || l[0].NotBefore == nil || !l[0].NotBefore.Equal(abre) || !l[0].NotAfter.Equal(abre.Add(time.Hour)) {
+		t.Fatalf("o pedido espera a janela: %+v", l)
+	}
+	if b := e.ve(paginaCurl); !strings.Contains(b, `<span class="job pendente">espera</span></a> <small class="muted">na janela, a partir de `) {
+		t.Errorf("a página:\n%s", b)
+	}
+	e.pede("/painel/patch/revogar", url.Values{"id": {"curl"}, "fix": {itemCurl.FixedIn}})
+	if l, _ := e.st.Jobs(t.Context(), id, 5); len(l) != 1 || l[0].State != jobs.StateCanceled || l[0].Detail != store.DeliveryChanged {
+		t.Errorf("revogada: %+v", l)
+	}
+}
+
 // O Windows que já instalou e só falta reiniciar: não recebe de novo, e o painel diz o que falta.
 func TestWindowsQueSoFaltaReiniciar(t *testing.T) {
 	e := novaEntrega(t)
@@ -475,11 +499,13 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 		t.Errorf("a pergunta:\n%s", b)
 	}
 	b := pede("aprovar", url.Values{"sel": {marca("google-chrome", nova)}, "entrega": {"perguntou"}, "entregar": {"1"}})
-	if desde() == nil || !strings.Contains(b, "1 programa aprovado para os Macs. Vai sozinho a cada Mac que precisa: no próximo contato de cada um.") || !strings.Contains(soTexto(linha(b, "google-chrome")), "vai sozinha Parar a entrega Revogar") {
+	if desde() == nil || !strings.Contains(b, "1 programa aprovado para os Macs. Vai sozinho a cada Mac que precisa: no próximo contato de cada um.") || !strings.Contains(soTexto(linha(b, "google-chrome")), "recebem sozinhos, no próximo contato de cada um") || !strings.Contains(soTexto(linha(b, "google-chrome")), "UTC Parar a entrega Revogar") {
 		t.Errorf("aprovado:\n%s", soTexto(b))
 	}
 	if b := pede("entrega", url.Values{"parar": {marca("google-chrome", nova)}}); desde() != nil || !strings.Contains(b, "Entrega parada: a correção continua aprovada") || !strings.Contains(soTexto(linha(b, "google-chrome")), "Entregar sozinha Revogar") {
 		t.Errorf("parada:\n%s", soTexto(b))
+	} else if strings.Contains(linha(b, "google-chrome"), "sozinhos") {
+		t.Error("parada, e a linha diz que recebem sozinhos")
 	}
 	if b := pede("entrega", url.Values{"ligar": {marca("google-chrome", nova)}}); desde() == nil || !strings.Contains(b, "Entrega ligada: no próximo contato de cada um.") {
 		t.Errorf("ligada:\n%s", soTexto(b))
@@ -498,7 +524,7 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 			t.Fatal("encerrar")
 		}
 	}
-	if l := soTexto(linha(ver("/painel/macs/programas"), "google-chrome")); !strings.Contains(l, "a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (o Installomator não baixou) Retomar Parar a entrega") {
+	if l := soTexto(linha(ver("/painel/macs/programas"), "google-chrome")); !strings.Contains(l, "a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (o Installomator não baixou)") || !strings.Contains(l, "Retomar Parar a entrega Revogar") || strings.Contains(l, "sozinhos") {
 		t.Errorf("a parada: %s", l)
 	}
 	antes := *desde()
@@ -508,7 +534,7 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 	}
 	// Quem só lê vê o que acontece, sem os botões.
 	leitura := pagina(p.h, "GET", "/painel/macs/programas", sessaoTeste, nil).Body.String()
-	if l := soTexto(linha(leitura, "google-chrome")); !strings.Contains(l, "vai sozinha") || strings.Contains(leitura, "Parar a entrega") {
+	if l := soTexto(linha(leitura, "google-chrome")); !strings.Contains(l, "recebem sozinhos") || strings.Contains(leitura, "Parar a entrega") {
 		t.Errorf("leitura: %s", l)
 	}
 	if r := pagina(p.h, "POST", "/painel/macs/programas/entrega", sessaoTeste, url.Values{"parar": {marca("google-chrome", nova)}}); r.Code != http.StatusForbidden || desde() == nil {

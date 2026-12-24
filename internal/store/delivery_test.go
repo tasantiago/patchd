@@ -21,7 +21,7 @@ type contratoEntrega interface {
 	JobForMachine(ctx context.Context, machineID string, id int64) (JobRow, bool, error)
 	DeliveryJobs(ctx context.Context, machineID string, types []string, since, now time.Time) ([]DeliveryJob, error)
 	DeliveryResults(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error)
-	FleetDeliveryJobs(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error)
+	FleetDeliveryJobs(ctx context.Context, typ, mark string, since time.Time, limit int) ([]DeliveryJob, error)
 	SetPatchDelivery(ctx context.Context, list []PatchApproval, since *time.Time, again bool) (int, error)
 	SetThirdPartyDelivery(ctx context.Context, app, version string, since *time.Time, again bool) (bool, error)
 	CancelDeliveryJobs(ctx context.Context, types []string, app string, now time.Time) (int, error)
@@ -120,8 +120,11 @@ func testarEntrega(t *testing.T, st contratoEntrega) {
 	if l, err := st.DeliveryResults(ctx, []string{jobs.TypeUpdate, jobs.TypeWinUpdate}, antes, 10); err != nil || len(l) != 1 || l[0].ID != falhou {
 		t.Errorf("resultados: %+v %v", l, err)
 	}
-	if l, err := st.FleetDeliveryJobs(ctx, []string{jobs.TypeThirdParty}, antes, 1); err != nil || len(l) != 1 || l[0].ID != zip || l[0].MachineID != "m2" {
+	if l, err := st.FleetDeliveryJobs(ctx, jobs.TypeThirdParty, "", antes, 1); err != nil || len(l) != 1 || l[0].ID != zip || l[0].MachineID != "m2" {
 		t.Errorf("do parque, os mais novos: %+v %v", l, err)
+	}
+	if l, err := st.FleetDeliveryJobs(ctx, jobs.TypeThirdParty, "google-chrome", antes, 10); err != nil || len(l) != 1 || l[0].ID != chrome {
+		t.Errorf("do parque, os de um programa: %+v %v", l, err)
 	}
 	// A aprovação do 7-Zip mudou: só o dele é cancelado, e o motivo diz que não foi alguém.
 	if n, err := st.CancelDeliveryJobs(ctx, []string{jobs.TypeThirdParty}, "7zip", agora); n != 1 || err != nil {

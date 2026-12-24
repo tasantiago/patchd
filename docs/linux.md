@@ -85,7 +85,7 @@ quando há algum Linux no parque.
 | Precisa da TI | o gerenciador de pacotes está quebrado, ou a busca falhou: nada instala nem atualiza | o nome abre a página certa: a correção rápida, ou o motivo da busca |
 | Fim do suporte | a distribuição não manda mais correções para aquela versão | planejar a troca de versão |
 | Falta reiniciar | a correção já está instalada e só vale depois | reiniciar com aviso, ou por campanha |
-| Falta atualizar | correção já aprovada em Patch | campanha |
+| Falta atualizar | correção já aprovada em Patch | vai sozinha ([entrega automática](entrega-automatica.md)); a aba Pendências diz quando, ou por que ainda não |
 | Espera aprovação | correção nova, não aprovada | aprovar em Patch |
 | Sem informação | sem contato há mais de 14 dias, ou ainda sem a busca | ver se o computador está em uso |
 | Em dia | nada a instalar | |
@@ -158,6 +158,8 @@ Na busca da própria máquina, contam as correções de segurança do que está 
 mostra *busca da própria máquina* no lugar do catálogo; aprovar, atualizar e fazer campanha é igual ao resto. O que a pessoa atualizou por
 conta própria depois da busca sai da lista no inventário seguinte.
 
+- **Uma versão do Ubuntu ou do Fedora que não está no catálogo**, porque já saiu de suporte ou porque ele ainda não a trouxe, também usa a
+  busca da própria máquina, e a página avisa. Sem suporte, ela continua *Faltando* mesmo com a lista vazia.
 - **O `apt` diz o que falta, e não por quê.** O servidor guarda os avisos do Ubuntu (USN) e do Debian (DSA e DLA) e casa cada pendência com os que ela
   resolve: daí vêm o número do aviso, as CVEs e o que já é explorado. O aviso que o repositório do computador ainda não entrega não vira
   pendência. Um derivado só ganha os avisos com o agente atual, que diz de quem ele é feito.

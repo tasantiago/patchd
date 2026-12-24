@@ -136,6 +136,8 @@ func TestOQueOJobLeva(t *testing.T) {
 		{"curl", "8.5.0-2ubuntu10.7", jobs.TypeUpdate, pacotes("libcurl4t64 8.5.0-2ubuntu10.7"), true},
 		{"curl", "8.5.0-2ubuntu10.70", jobs.TypeUpdate, pacotes("libcurl4t64 8.5.0-2ubuntu10.7"), false},
 		{"curl", "", jobs.TypeUpdate, pacotes("libcurl4t64 8.5.0-2ubuntu10.7"), false},
+		{"sudo", "1:1.9.16p2~rc1-3+deb13u9", jobs.TypeUpdate, pacotes("sudo 1:1.9.16p2~rc1-3+deb13u9"), true},
+		{"CVE-2026-1", "KB5130000, KB5127648", jobs.TypeWinUpdate, win, true},
 	} {
 		if got := TypeOf(c.item, c.fix); got != c.tipo {
 			t.Errorf("%s %s: %s", c.item, c.fix, got)
@@ -143,6 +145,9 @@ func TestOQueOJobLeva(t *testing.T) {
 		j := store.DeliveryJob{JobRow: store.JobRow{Type: c.tipo, Payload: c.carga}}
 		if got := Covers(c.item, c.fix, KeysOf(&j)); got != c.leva {
 			t.Errorf("%s %s: %v %v", c.item, c.fix, got, KeysOf(&j))
+		}
+		if c.leva && !strings.Contains(c.carga, Mark(c.fix)) { // o banco acha o pedido por esse pedaço
+			t.Errorf("%s: %q não está em %s", c.fix, Mark(c.fix), c.carga)
 		}
 	}
 	tp := store.DeliveryJob{JobRow: store.JobRow{Type: jobs.TypeThirdParty, Payload: leva(jobs.TypeThirdParty, jobs.ThirdPartyParams{App: "google-chrome", Version: "142.0",

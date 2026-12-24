@@ -51,10 +51,11 @@ func (p *Postgres) DeliveryJobs(ctx context.Context, machineID string, types []s
 		ORDER BY id DESC LIMIT 200`, machineID, types, DeliveryAuthor, since))
 }
 
-// FleetDeliveryJobs: os jobs que a entrega criou desde since, dos tipos dados, no parque inteiro, do mais novo para o mais antigo.
-func (p *Postgres) FleetDeliveryJobs(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
+// FleetDeliveryJobs: os jobs que a entrega criou desde since, do tipo dado, no parque inteiro, do mais novo para o mais antigo; só os que têm
+// mark escrito no pedido (vazio: todos).
+func (p *Postgres) FleetDeliveryJobs(ctx context.Context, typ, mark string, since time.Time, limit int) ([]DeliveryJob, error) {
 	return collectDelivery(p.pool.Query(ctx, `SELECT `+deliveryColumns+` FROM jobs
-		WHERE created_by = 'entrega automática' AND type = ANY($1) AND created_at >= $2 ORDER BY id DESC LIMIT $3`, types, since, limit))
+		WHERE created_by = 'entrega automática' AND type = $1 AND created_at >= $2 AND strpos(payload, $3) > 0 ORDER BY id DESC LIMIT $4`, typ, since, mark, limit))
 }
 
 // DeliveryResults: dos jobs que a entrega criou desde since, os que deram certo, falharam ou foram recusados, do mais novo para o mais antigo.
@@ -126,25 +127,29 @@ func (m *Memory) delivery(j *memJob) DeliveryJob {
 	return d
 }
 
-func (m *Memory) FleetDeliveryJobs(_ context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
+func (m *Memory) FleetDeliveryJobs(_ context.Context, typ, mark string, since time.Time, limit int) ([]DeliveryJob, error) {
+	return m.delivered(limit, func(j DeliveryJob) bool {
+		return j.Type == typ && !j.CreatedAt.Before(since) && strings.Contains(j.Payload, mark)
+	}), nil
+}
+
+func (m *Memory) DeliveryResults(_ context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
+	return m.delivered(limit, func(j DeliveryJob) bool {
+		return slices.Contains(types, j.Type) && !j.CreatedAt.Before(since) && slices.Contains([]string{"concluido", "falhou", "rejeitado"}, j.State)
+	}), nil
+}
+
+func (m *Memory) delivered(limit int, want func(j DeliveryJob) bool) []DeliveryJob {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := []DeliveryJob{}
 	for _, j := range m.jobs {
-		if j.CreatedBy == DeliveryAuthor && slices.Contains(types, j.Type) && !j.CreatedAt.Before(since) {
-			out = append(out, m.delivery(j))
+		if d := m.delivery(j); j.CreatedBy == DeliveryAuthor && want(d) {
+			out = append(out, d)
 		}
 	}
 	slices.SortFunc(out, newestJob)
-	return out[:min(len(out), limit)], nil
-}
-
-func (m *Memory) DeliveryResults(ctx context.Context, types []string, since time.Time, limit int) ([]DeliveryJob, error) {
-	l, err := m.FleetDeliveryJobs(ctx, types, since, 1<<30)
-	l = slices.DeleteFunc(l, func(j DeliveryJob) bool {
-		return j.State != "concluido" && j.State != "falhou" && j.State != "rejeitado"
-	})
-	return l[:min(len(l), limit)], err
+	return out[:min(len(out), limit)]
 }
 
 func (m *Memory) SetPatchDelivery(_ context.Context, list []PatchApproval, since *time.Time, again bool) (int, error) {

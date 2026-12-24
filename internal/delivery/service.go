@@ -90,6 +90,7 @@ type Note struct {
 	Next    time.Time // quando tenta de novo; zero: no próximo contato, ou nunca (Stop)
 	Stop    bool
 	Restart bool // já está instalado, e só vale depois de o computador reiniciar
+	WithMac bool // o Mac já aceitou a encomenda, e cuida dela
 	JobID   int64
 }
 
@@ -354,13 +355,37 @@ func (s *Service) deliver(ctx context.Context, id string, p *plan, created Creat
 		return nil
 	}
 	if len(items) > 0 {
-		if found && host.State != nil && host.State.Linux != nil && host.State.Linux.Packages != nil {
-			s.note(id, SystemScope, Note{Why: "o instalador de programas deste computador precisa de conserto (Reparar o gerenciador de pacotes)"})
+		var held *Note
+		if found && host.State != nil {
+			held = busy(host.State, items)
+		}
+		if held != nil {
+			s.note(id, SystemScope, *held)
 		} else if err := s.system(ctx, id, items, since, win, created); err != nil {
 			return err
 		}
 	}
 	return s.programs(ctx, id, apps, win, created)
+}
+
+// busy: o próprio computador diz que agora não. O gerenciador de pacotes do Linux está quebrado; ou o Mac já tem a encomenda e cuida dela:
+// outra recomeçaria o prazo e os lembretes de quem o usa.
+func busy(st *protocol.MachineState, items []protocol.PendingItem) *Note {
+	if st.Linux != nil && st.Linux.Packages != nil {
+		return &Note{Why: "o instalador de programas deste computador precisa de conserto (Reparar o gerenciador de pacotes)"}
+	}
+	if st.Mac == nil || st.Mac.Update == nil {
+		return nil
+	}
+	u := st.Mac.Update
+	newer := slices.ContainsFunc(items, func(it protocol.PendingItem) bool { return thirdparty.CompareVersions(it.FixedIn, u.Version) > 0 })
+	switch {
+	case newer, u.Phase == protocol.MacInstalled, u.Phase == protocol.MacFailed:
+		return nil
+	case u.Phase == protocol.MacPerson:
+		return &Note{Why: "o Mac já tem a atualização, e é a vez de quem o usa escolher a hora", WithMac: true}
+	}
+	return &Note{Why: "o Mac já está cuidando da atualização", WithMac: true}
 }
 
 // Server: num servidor, uma atualização reinicia serviços no meio do expediente; o parâmetro dele é à parte. Linux sem área de trabalho, ou

@@ -1,7 +1,8 @@
 # Não atrapalhar reunião nem apresentação
 
 *O computador reiniciou no meio da videoconferência.* É a reclamação que faz a pessoa fugir das
-atualizações. Com o **não atrapalhar** ligado, a campanha espera a reunião acabar.
+atualizações. Com o **não atrapalhar** ligado, a campanha e a [entrega automática](entrega-automatica.md) esperam
+a reunião acabar.
 
 ## Ligar
 
@@ -11,7 +12,8 @@ agentes desta versão em diante; os outros seguem como antes.
 
 ## O que espera
 
-Nas campanhas: instalar ou atualizar programa, instalar atualizações do Windows e reiniciar.
+Nas campanhas: instalar ou atualizar programa, instalar atualizações do Windows e reiniciar. Na entrega automática, o
+mesmo, menos o reinício, que ela não pede.
 
 O agente considera a pessoa ocupada quando:
 

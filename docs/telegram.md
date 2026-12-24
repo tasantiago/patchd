@@ -199,7 +199,8 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 
 1. **Aprovar: …** (na lista ou no aviso do canal) → o robô mostra o que será aprovado e em
    nome de qual conta, com **Confirmar** e **Cancelar** (o botão do canal abre a confirmação
-   na conversa privada).
+   na conversa privada). Aprovar já manda instalar: a mensagem diz quando vai às estações e aos
+   servidores ([entrega-automatica.md](entrega-automatica.md)). Para só aprovar, use o painel.
 2. **Confirmar** → o robô pede o código de 6 dígitos do autenticador (3 minutos).
    As ações com texto (responder, anotar, recado, aviso) pulam o Confirmar: o robô pede o texto e
    depois o código. O código errado não perde o texto: é só mandar o certo.
