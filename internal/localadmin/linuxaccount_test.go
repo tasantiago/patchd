@@ -32,6 +32,7 @@ type linuxDeMentira struct {
 	surdo    bool   // aceita a troca, e nada muda
 	pamNao   bool   // o conferidor não aceita a senha
 	semLer   bool   // o sudo não lê a pasta sudoers.d
+	suse     bool   // o sudo pede a senha do root, e a regra vale para todos
 	pediu    []string
 }
 
@@ -118,6 +119,14 @@ func (l *linuxDeMentira) Run(_ context.Context, nome string, args ...string) ([]
 			l.grava(nome, texto)
 		}
 	case "sudo":
+		if l.suse {
+			b, _ := os.ReadFile(l.arquivo("sudoers.d/patchd-suporte"))
+			dela := ""
+			if strings.Contains(string(b), "\nDefaults:"+conta+" !targetpw\n"+conta+" ALL=(ALL:ALL) ALL\n") {
+				dela = ", !targetpw"
+			}
+			return []byte("Matching Defaults entries for " + conta + " on note:\n    env_reset, !insults, targetpw" + dela + "\n\nUser " + conta + " may run the following commands on note:\n    (ALL) ALL\n"), nil
+		}
 		if l.manda(conta) {
 			return []byte("User " + conta + " may run the following commands on note:\n    (ALL : ALL) ALL\n"), nil
 		}
@@ -217,6 +226,14 @@ func TestContaDeSuporteNoLinux(t *testing.T) {
 	if d, err := troca(s, "suporte"); err != nil || !l.manda("suporte") || !strings.HasPrefix(l.le("sudoers.d/patchd-suporte"), "# patchd: ") {
 		t.Errorf("com a regra só dela: %q %v", d, err)
 	}
+	l, s = novoLinux(t, "wheel")
+	l.suse = true // a conta nova é administradora com a própria senha, e as outras continuam como eram
+	if d, err := troca(s, "suporte"); err != nil || d != "conta suporte criada, administradora" || !strings.Contains(l.le("sudoers.d/patchd-suporte"), "\nDefaults:suporte !targetpw\nsuporte ALL=(ALL:ALL) ALL\n") {
+		t.Errorf("no openSUSE: %q %v", d, err)
+	}
+	if d, err := troca(s, "suporte"); err != nil || d != "senha de suporte trocada" {
+		t.Errorf("no openSUSE, de novo: %q %v", d, err)
+	}
 	l, s = novoLinux(t, "sudo")
 	l.grava("group", l.le("group")+"suporte:x:1500:\n")
 	if _, err := troca(s, "suporte"); err != nil || !slices.Contains(l.pediu, "useradd -m -c Suporte de TI -s /bin/bash -N suporte") {
@@ -232,6 +249,7 @@ func TestContaDeSuporteNoLinuxRecusa(t *testing.T) {
 	}{
 		{"a de uma pessoa", "ana", "não é administradora: pode ser de uma pessoa", nil},
 		{"a do sistema", "www-data", "conta do sistema", nil},
+		{"no openSUSE, a de qualquer um", "ana", "pede a senha do root", func(l *linuxDeMentira) { l.suse = true }},
 		{"a nobody", "nobody", "fora do formato", nil},
 		{"com espaço", "ana souza", "fora do formato", nil},
 		{"a do domínio", "suporte", "não é deste computador", func(l *linuxDeMentira) { l.dominio = []string{"suporte"} }},

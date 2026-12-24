@@ -179,6 +179,12 @@ programa que a Central oferece ou a Padronização exige.
 "O sistema pede a senha do administrador" se resolve na aba **Segurança**: a pessoa administra o próprio computador por 15 minutos a 8 horas,
 com a senha dela, no terminal e nas janelas. Veja [admin-temporario.md](admin-temporario.md).
 
+## A conta de suporte
+
+A mesma senha de administrador em todos os computadores com Linux é o que deixa quem descobre uma entrar em todos. Escolha a conta (um nome, ou
+`root`), e cada computador ganha a própria senha, guardada cifrada e revelada com motivo. É o caminho para entrar quando o domínio está fora ou a
+pessoa não está. O quadro fica em **Computadores › Linux**. Veja [admin-local.md](admin-local.md#no-linux).
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):

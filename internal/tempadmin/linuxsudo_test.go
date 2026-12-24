@@ -3,8 +3,10 @@ package tempadmin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -22,8 +24,13 @@ type linuxFalso struct {
 	recusa   bool              // o visudo não aceita nada
 	surdo    bool              // o sudo não lê o sudoers.d
 	mudo     bool
+	suse     bool // o sudo pede a senha do root, e a regra vale para todos
 	rodou    []string
 }
+
+// deFabrica: o que o "sudo -l" do openSUSE responde para qualquer conta.
+const deFabrica = "Matching Defaults entries for %[1]s on vm:\n    secure_path=/usr/sbin\\:/usr/bin, always_set_home, env_reset, env_keep=\"LANG LC_ALL\", !insults, targetpw%[2]s\n\n" +
+	"Runas and Command-specific defaults for %[1]s:\n    Defaults!/usr/sbin/visudo env_keep+=\"SUDO_EDITOR EDITOR VISUAL\"\n\nUser %[1]s may run the following commands on vm:\n    (ALL) ALL\n"
 
 func (l *linuxFalso) Run(_ context.Context, name string, args ...string) ([]byte, error) {
 	l.rodou = append(l.rodou, filepath.Base(name)+" "+strings.Join(args, " "))
@@ -51,7 +58,14 @@ func (l *linuxFalso) Run(_ context.Context, name string, args ...string) ([]byte
 		if l.mudo {
 			return nil, errors.New("sudo: unable to open audit system")
 		}
-		_, err := os.Stat(filepath.Join(l.raiz, "etc/sudoers.d", sudoPrefix+l.contas[conta]))
+		b, err := os.ReadFile(filepath.Join(l.raiz, "etc/sudoers.d", sudoPrefix+l.contas[conta]))
+		if l.suse {
+			dela := ""
+			if strings.Contains(string(b), "\nDefaults:#"+l.contas[conta]+" !targetpw\n#"+l.contas[conta]+" ALL=(ALL:ALL) ") {
+				dela = ", !targetpw"
+			}
+			return []byte(fmt.Sprintf(deFabrica, conta, dela)), nil
+		}
 		if slices.Contains(l.chefes, conta) || err == nil && !l.surdo {
 			return []byte("User " + conta + " may run the following commands on vm:\n    (ALL : ALL) NOTAFTER=20261224153000Z ALL\n"), nil
 		}
@@ -62,6 +76,9 @@ func (l *linuxFalso) Run(_ context.Context, name string, args ...string) ([]byte
 
 func pastas(t *testing.T, nomes ...string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("as regras são gravadas só para leitura, e o Windows não troca um arquivo assim por outro")
+	}
 	raiz := t.TempDir()
 	for _, n := range append([]string{"etc/sudoers.d", "usr/sbin"}, nomes...) {
 		if err := os.MkdirAll(filepath.Join(raiz, n), 0o755); err != nil {
@@ -191,6 +208,31 @@ func TestRegraDoSudoQueNaoValeNaoFica(t *testing.T) {
 		if l := arquivos(t, l.raiz); len(l) != 0 {
 			t.Errorf("%s: sobrou %q", nome, l)
 		}
+	}
+}
+
+// No openSUSE, o "sudo -l" diz que qualquer conta pode tudo, mas o sudo pede a senha do root: a pessoa não é administradora ainda, e a
+// regra dela precisa dizer que a senha é a própria.
+func TestAdministradorPorTempoNoOpenSUSE(t *testing.T) {
+	l := &linuxFalso{raiz: pastas(t, "etc/polkit-1/rules.d"), contas: map[string]string{"ana": "1001"}, suse: true}
+	g := adminsDe(l)
+	if ja, err := g.Has("1001 ana"); ja || err != nil {
+		t.Fatalf("sem regra nenhuma: %v %v", ja, err)
+	}
+	if err := g.Add("1001 ana", time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if r := le(t, l.raiz, "etc/sudoers.d/patchd-tempo-1001"); !strings.HasSuffix(r, "\nDefaults:#1001 !targetpw\n#1001 ALL=(ALL:ALL) NOTAFTER=20261224150000Z ALL\n") {
+		t.Errorf("a regra:\n%s", r)
+	}
+	if ja, err := g.Has("1001 ana"); !ja || err != nil {
+		t.Errorf("com a regra: %v %v", ja, err)
+	}
+	if err := g.Remove("1001 ana"); err != nil {
+		t.Fatal(err)
+	}
+	if ja, _ := g.Has("1001 ana"); ja {
+		t.Error("continua depois de tirar")
 	}
 }
 

@@ -125,7 +125,10 @@ func (l linuxSupport) note(ctx context.Context, account, pw string, shadow []str
 	return ""
 }
 
-const noSudo = "este computador não tem o sudo: instale-o, ou escolha o root como conta de suporte"
+const (
+	noSudo    = "este computador não tem o sudo: instale-o, ou escolha o root como conta de suporte"
+	asksOther = "o sudo deste computador pede a senha do root, e não a de quem o usa, como no openSUSE: escolha o root como conta de suporte"
+)
 
 // ours: a conta que já existe pode passar a ser do patchd. A do sistema não é de ninguém, e a que não manda no computador pode ser de uma
 // pessoa.
@@ -140,10 +143,12 @@ func (l linuxSupport) ours(ctx context.Context, account string, user []string) e
 	if !l.has(linuxSudo) {
 		return refuse(noSudo)
 	}
-	switch ok, err := tempadmin.Sudoer(ctx, l.run, account); {
+	switch p, err := tempadmin.SudoPower(ctx, l.run, account); {
 	case err != nil:
 		return refuse("não deu para ver se a conta %s é administradora: %w", account, err)
-	case !ok:
+	case len(p.Others) > 0: // a regra de lá vale para qualquer conta: não diz se esta é da TI
+		return refuse(asksOther)
+	case !p.All:
 		return refuse("a conta %s já existe neste computador e não é administradora: pode ser de uma pessoa", account)
 	}
 	return nil
@@ -186,15 +191,15 @@ func (l linuxSupport) promote(ctx context.Context, account string) error {
 			return err
 		}
 	}
-	ok, err := tempadmin.Sudoer(ctx, l.run, account)
-	if ok || err != nil {
+	p, err := tempadmin.SudoPower(ctx, l.run, account)
+	if p.Own() || err != nil {
 		return err
 	}
-	rule := "# patchd: a conta de suporte da TI (docs/admin-local.md).\n" + account + " ALL=(ALL:ALL) ALL\n"
+	rule := "# patchd: a conta de suporte da TI (docs/admin-local.md).\n" + p.Rule(account, "")
 	if out, err := l.input(ctx, rule, installPath, "-m", "0440", "/dev/stdin", supportRule); err != nil {
 		return errors.Join(errors.New("a regra do sudo não foi escrita: "+lastLine(out)), err)
 	}
-	if ok, err = tempadmin.Sudoer(ctx, l.run, account); err == nil && !ok {
+	if p, err = tempadmin.SudoPower(ctx, l.run, account); err == nil && !p.Own() {
 		err = errors.New("o sudo deste computador não reconheceu a conta nova: confira se o /etc/sudoers tem a linha @includedir /etc/sudoers.d")
 	}
 	return err
