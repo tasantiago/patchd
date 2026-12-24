@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: [morto]
+        alvo: [mesa xfce, mesa mate, mesa cinnamon, mesa plasma, mesa gnome]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -22,4 +22,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: bash sonda/${{ matrix.alvo }}.sh
+      - run: |
+          set -- ${{ matrix.alvo }}
+          bash sonda/$1.sh $2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fotos-${{ strategy.job-index }}
+          path: /tmp/fotos
+          retention-days: 1
+          if-no-files-found: ignore
