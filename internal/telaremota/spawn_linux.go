@@ -10,13 +10,18 @@ import (
 
 	"github.com/tasantiago/patchd/internal/askscreen"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/linuxfacts"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // O lado do serviço, no Linux: a pergunta na sessão gráfica de quem está na máquina (o zenity) e o auxiliar aberto nela, como a pessoa.
 
-// ErrWayland: nele, nenhum programa vê a tela dos outros.
-var ErrWayland = errors.New("a sessão usa o Wayland, em que nenhum programa vê a tela dos outros. Para abrir a Tela remota, a pessoa sai da conta e, na tela de entrada, escolhe na engrenagem a opção com Xorg ou X11")
+// ErrWayland: nele, um programa só vê a tela dos outros se a área de trabalho deixar.
+var ErrWayland = errors.New("a sessão usa o Wayland, em que nenhum programa vê a tela dos outros, e só o GNOME a oferece. Para abrir a Tela remota, a pessoa sai da conta e, na tela de entrada, escolhe a opção com Xorg ou X11")
+
+// ErrNoReader: o GNOME deixa, e falta quem leia a imagem.
+var ErrNoReader = errors.New("a sessão usa o Wayland, e falta o programa que lê a imagem que o GNOME oferece: instale o “Leitor da tela do GNOME” pela aba Software (os pacotes gstreamer1.0-tools e gstreamer1.0-pipewire; no Fedora e no RHEL, gstreamer1 e pipewire-gstreamer)")
 
 // CanAsk: o computador tem como fazer a pergunta.
 func CanAsk() bool { return askscreen.New().Available() }
@@ -24,12 +29,14 @@ func CanAsk() bool { return askscreen.New().Available() }
 // AskOnScreen mostra a pergunta na tela de quem está logado ("Não" como padrão) e espera a resposta por até 1 minuto. Sem resposta: não.
 func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {
 	a := askscreen.New()
-	s, err := a.Session()
-	if err != nil {
+	if _, err := a.Session(); err != nil {
 		return false, err
 	}
-	if s.Wayland { // antes de perguntar: a pessoa aceitaria à toa
+	switch linuxfacts.New(nil, nil).ScreenBlock() { // antes de perguntar: a pessoa aceitaria à toa
+	case protocol.ScreenBlockWayland:
 		return false, ErrWayland
+	case protocol.ScreenBlockReader:
+		return false, ErrNoReader
 	}
 	title, text := question(p)
 	ok, _, err := a.Ask(ctx, title, text)

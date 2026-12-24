@@ -51,13 +51,22 @@ func TestTelaRemotaNoLinux(t *testing.T) {
 	if b := cartao(); !strings.Contains(b, "precisa do agente atual e do zenity") || strings.Contains(b, "<form") {
 		t.Errorf("sem o zenity: %s", b)
 	}
-	contata(&protocol.LinuxState{Display: protocol.LinuxWayland}, protocol.CapabilityScreen)
-	if b := cartao(); !strings.Contains(b, "usa o Wayland") || strings.Contains(b, "<form") {
-		t.Errorf("no Wayland: %s", b)
+	for motivo, quer := range map[string]string{protocol.ScreenBlockWayland: "escolhe a opção com Xorg ou X11", protocol.ScreenBlockReader: "instale “Leitor da tela do GNOME” pela aba Software"} {
+		contata(&protocol.LinuxState{Display: protocol.LinuxWayland, ScreenBlock: motivo}, protocol.CapabilityScreen, protocol.CapabilityLinuxInstall)
+		if b := cartao(); !strings.Contains(b, quer) || strings.Contains(b, "<form") {
+			t.Errorf("no Wayland, %s: %s", motivo, b)
+		}
+		// Na página do Linux, o que se resolve em todos de uma vez: só o programa que falta.
+		b := pagina(h, "GET", "/painel/linux", sessaoAdmin, nil).Body.String()
+		if tem := strings.Contains(b, `programa=leitor-da-tela#nova">Instalar em todos</a>`); tem != (motivo == protocol.ScreenBlockReader) {
+			t.Errorf("%s na página do Linux: %v", motivo, tem)
+		}
 	}
-	contata(&protocol.LinuxState{Display: protocol.LinuxX11, Desktop: "Cinnamon"}, protocol.CapabilityScreen)
-	if b := cartao(); !strings.Contains(b, "Pedir para ver a tela") {
-		t.Errorf("no X11: %s", b)
+	for _, s := range []*protocol.LinuxState{{Display: protocol.LinuxWayland, Desktop: "GNOME"}, {Display: protocol.LinuxX11, Desktop: "Cinnamon"}} {
+		contata(s, protocol.CapabilityScreen)
+		if b := cartao(); !strings.Contains(b, "Pedir para ver a tela") {
+			t.Errorf("no %s: %s", s.Display, b)
+		}
 	}
 	r := pagina(h, "POST", "/painel/maquinas/"+maq.MachineID+"/tela", sessaoAdmin, url.Values{"motivo": {"conferir a mensagem de erro"}, "modo": {"controlar"}, "minutos": {"15"}, "largura": {"1280"}})
 	s, ok := strings.CutPrefix(local(r), "/painel/tela/")

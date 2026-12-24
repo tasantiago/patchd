@@ -19,7 +19,7 @@ var storeByID = map[string]string{
 	// Os da lista do Linux que o nome não explica.
 	"chromium": "navegadores", "corretor-portugues": "escritorio", "evince": "escritorio", "okular": "escritorio", "pdfarranger": "escritorio", "xournalpp": "escritorio", "kdenlive": "multimidia",
 	"deja-dup": "utilitarios", "ferramentas-de-rede": "utilitarios", "filezilla": "utilitarios", "flameshot": "utilitarios", "gnome-disks": "utilitarios", "gparted": "utilitarios", "hplip": "utilitarios",
-	"openconnect": "utilitarios", "openvpn": "utilitarios", "pastas-de-rede": "utilitarios", "remmina": "utilitarios", "simple-scan": "utilitarios", "wireshark": "utilitarios", "zenity": "utilitarios",
+	"openconnect": "utilitarios", "openvpn": "utilitarios", "pastas-de-rede": "utilitarios", "remmina": "utilitarios", "simple-scan": "utilitarios", "wireshark": "utilitarios", "zenity": "utilitarios", "leitor-da-tela": "utilitarios",
 }
 
 // As pistas pelo identificador (o do catálogo ou o que o painel gerou do nome), na ordem.

@@ -1,8 +1,11 @@
 package x11
 
 import (
+	"errors"
 	"image"
 	"image/color"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -193,7 +196,7 @@ func TestDigitarComOutraDisposicaoECapsLock(t *testing.T) {
 		code, _, _ := kb.find(Keysym(r))
 		var b body
 		b.u8(code, 4, 0, 0)
-		b.u32(uint32(r), uint32(r-32), uint32(keysymOf(r-'a'+'а')), uint32(keysymOf(r-'a'+'А')))
+		b.u32(uint32(r), uint32(r-32), uint32(KeysymOf(r-'a'+'а')), uint32(KeysymOf(r-'a'+'А')))
 		if err := x.send(opChangeKeyMapping, 1, b); err != nil {
 			t.Fatal(err)
 		}
@@ -235,6 +238,36 @@ func TestDigitarComOutraDisposicaoECapsLock(t *testing.T) {
 	}
 	if kb, err := x.keyboard(); err != nil || !kb.caps {
 		t.Errorf("o Caps Lock da pessoa não voltou: %v", err)
+	}
+}
+
+// O mapa do teclado, com duas disposições de verdade.
+func TestDisposicaoDeVerdade(t *testing.T) {
+	bin, err := exec.LookPath("setxkbmap")
+	if err != nil {
+		t.Skip("sem o setxkbmap")
+	}
+	s := abreServidor(t, "640x480x24")
+	x := s.abre(t)
+	cmd := exec.Command(bin, "-display", s.display, "-layout", "us,br")
+	cmd.Env = append(os.Environ(), "XAUTHORITY="+s.auth)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("o setxkbmap não trocou: %v %s", err, out)
+	}
+	us, err1 := x.Layout(0)
+	br, err2 := x.Layout(1)
+	if err := errors.Join(err1, err2); err != nil {
+		t.Fatal(err)
+	}
+	const til, circunflexo, cedilha = 0xfe53, 0xfe52, 'ç'
+	if _, ok := us[til]; ok || us['a'] != 0 || us['A'] != 1 || us['['] != 0 {
+		t.Errorf("a americana: %v", us)
+	}
+	if n, ok := br[til]; !ok || n != 0 || br[circunflexo] != 1 || br['~'] != 2 || br['`'] != 3 || br['A'] != 1 {
+		t.Errorf("a brasileira: %v", br)
+	}
+	if _, ok := br[cedilha]; !ok {
+		t.Error("a brasileira, sem o ç")
 	}
 }
 

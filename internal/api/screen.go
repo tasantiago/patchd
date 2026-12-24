@@ -135,10 +135,16 @@ func (a *api) screenView(r *http.Request, id, osName string, admin bool) (*scree
 
 // linuxScreenProblem: por que a sessão de agora não deixa ver a tela; "" se deixa, ou se não se sabe.
 func linuxScreenProblem(s *protocol.LinuxState) string {
-	if s == nil || s.Display != protocol.LinuxWayland {
+	if s == nil {
 		return ""
 	}
-	return "a sessão de agora usa o Wayland, em que nenhum programa vê a tela dos outros. A pessoa sai da conta e, na tela de entrada, escolhe na engrenagem a opção com Xorg ou X11"
+	switch s.ScreenBlock {
+	case protocol.ScreenBlockReader:
+		return "a sessão de agora usa o Wayland, e falta o programa que lê a imagem que o GNOME oferece (instale “Leitor da tela do GNOME” pela aba Software)"
+	case protocol.ScreenBlockWayland:
+		return "a sessão de agora usa o Wayland, em que nenhum programa vê a tela dos outros, e só o GNOME a oferece. A pessoa sai da conta e, na tela de entrada, escolhe a opção com Xorg ou X11"
+	}
+	return ""
 }
 
 // screenProblem: a mensagem de um código de erro da URL (lista fixa).

@@ -163,7 +163,7 @@ ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acres
 - A atualização vem com as do sistema (ou da loja). Não há versão a aprovar.
 - O agente anterior não instala: o cartão diz para atualizá-lo, e a Central daquele computador não oferece nada.
 
-**A lista** tem 48 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
+**A lista** tem 49 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
 OpenConnect no menu de rede, pastas de rede do Windows, fontes compatíveis com o Office, corretor em português, leitor de certificado
 digital, drivers da HP. Os nomes foram conferidos nos repositórios do Ubuntu 22.04, 24.04 e 26.04, do Debian 12 e 13, da Fedora 43 e 44, do
 Rocky 9 e do Alma 10 (nestes dois, com o EPEL). O Google Chrome e o VS Code só existem no repositório do fabricante, ou no Snap e no Flatpak:

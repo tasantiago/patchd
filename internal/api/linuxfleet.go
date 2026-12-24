@@ -56,14 +56,17 @@ type linuxNeed struct {
 }
 
 const (
-	linuxNeedAgent = "agente"
-	linuxNeedTell  = "avisos"
+	linuxNeedAgent  = "agente"
+	linuxNeedTell   = "avisos"
+	linuxNeedScreen = "tela"
 )
 
 var linuxNeeds = []linuxNeed{
 	{linuxNeedAgent, "agente atual", "O agente é anterior", "ele não instala programas nem informa tudo o que está aqui; ele se atualiza sozinho quando há versão nova publicada", "", ""},
 	{linuxNeedTell, "zenity, a janela de avisos", "Sem a janela de avisos (zenity)", "o recado, a pergunta do terminal e o aviso de reinício não aparecem para a pessoa", "Instalar em todos",
 		"/painel/campanhas?tipo=instalar&programa=zenity#nova"},
+	{linuxNeedScreen, "o leitor da tela do GNOME", "Sem o leitor da tela do GNOME", "a Tela remota não abre na sessão Wayland do GNOME, a padrão do Ubuntu e do Fedora", "Instalar em todos",
+		"/painel/campanhas?tipo=instalar&programa=leitor-da-tela#nova"},
 }
 
 func linuxNeedOf(id string) (linuxNeed, bool) {
@@ -216,6 +219,8 @@ func (a *api) fleetLinux(ctx context.Context) ([]linuxRow, error) {
 			m.Lacks = append(m.Lacks, linuxNeedAgent)
 		} else if m.State.CanTell != nil && !*m.State.CanTell {
 			m.Lacks = append(m.Lacks, linuxNeedTell)
+		} else if m.State.ScreenBlock == protocol.ScreenBlockReader && a.screenOn() {
+			m.Lacks = append(m.Lacks, linuxNeedScreen)
 		}
 		m.judge()
 		out[i] = m
