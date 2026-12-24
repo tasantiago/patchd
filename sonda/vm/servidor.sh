@@ -24,8 +24,9 @@ envia() { local c=$1; shift; pg -o $D/resp -w "envia $c: %{http_code} %{redirect
 sql() { psql "$PATCHD_DATABASE_URL" -At -F ' | ' -c "$1"; }
 envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"
 token() { envia /painel/configuracao/agente/token -d nota=vm -d validade=24 -d usos=${1:-1} -d onde=interna >&2; grep -oE 'patchd_enr_[A-Za-z0-9_-]+' $D/resp | head -1; }
-F=deb; case $alvo in fedora*|rocky*) F=rpm ;; esac
+F=deb; case $alvo in fedora*|rocky*|leap*|tumble) F=rpm ;; esac
 baixa() { pg -o "$2" -w "baixa: %{http_code} %{size_download} %{header_json}\n" -H "Origin: $P" $P/painel/configuracao/agente/linux -d token=$1 -d processador=amd64 -d formato=$F | tr -d '\n' | cut -c1-400; echo; }
 [ $F = deb ] && poe='sudo apt-get install -y' tira='sudo apt-get remove -y' || { poe='sudo dnf install -y'; tira='sudo dnf remove -y'; }
+case $alvo in leap*|tumble) poe='sudo zypper -n install --allow-unsigned-rpm' tira='sudo zypper -n remove' ;; esac
 estado() { v 'echo "FATO servico $(systemctl is-active patchd-agent) $(systemctl is-enabled patchd-agent 2>/dev/null)"; sudo ls -la /usr/lib/patchd-instalador /etc/patchd 2>&1; ls -lZ /usr/local/sbin/patchd-agent 2>&1; (dpkg -l patchd-agente 2>/dev/null || rpm -q patchd-agente) | tail -1; getenforce 2>/dev/null' 2>&1; }
 pede() { local n=$1 c=$2; shift 2; envia "/painel/maquinas/$ID/$c" "$@"; local j; j=$(sql "select max(id) from jobs"); for _ in $(seq ${VOLTAS:-60}); do [ "$(sql "select state in ('pendente','entregue') from jobs where id=${j:-0}")" = f ] && break; sleep 3; done; echo "FATO $n: $(sql "select type, state, left(replace(detail, chr(10), ' / '), 700) from jobs where id=${j:-0}")"; }

@@ -12,7 +12,7 @@ echo "##### o dia a dia"
 v 'sudo useradd -m -s /bin/bash bia; echo "bia:Prov1soria-xyz" | sudo chpasswd; sudo loginctl enable-linger bia 2>/dev/null'
 pede "diagnóstico" diagnostico -d x=1; pg "$P/painel/maquinas/$ID?aba=diagnostico" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | grep -oE 'Diagnóstico de.{0,900}' | head -1
 for c in servicos pacotes-linux; do pede "correção $c" corrigir -d correcao=$c; done
-O=apt; [ $F = rpm ] && O=dnf
+O=apt; [ $F = rpm ] && O=dnf; case $alvo in leap*|tumble) O=zypper ;; esac
 pede "instalar tree" software/instalar -d origem=$O -d pacote=tree; v 'command -v tree; (rpm -q tree 2>/dev/null || dpkg -l tree) | tail -1'
 grep -oE 'name="app" value="[^"]*"' <(pg "$P/painel/maquinas/$ID?aba=software") | sort -u | head -4
 envia /painel/configuracao/parametros --data-urlencode "grupo=Segurança dos dispositivos" -d PATCHD_ADMIN_LOCAL_LINUX=suporte
@@ -35,7 +35,7 @@ for _ in $(seq 40); do [ "$(sql "select count(*) from inventory_reports where re
 pede "remover tree" software/remover -d nome=tree --data-urlencode "chave=$K"; v 'command -v tree || echo "FATO tree saiu"'
 echo "##### terminal e script"; envia /painel/configuracao/parametros --data-urlencode "grupo=Agentes" -d PATCHD_TERMINAL=1; envia "/painel/maquinas/$ID/terminal/abrir" --data-urlencode "motivo=chamado 1234, ver o computador"
 envia "/painel/maquinas/$ID/terminal/comando" -d shell=bash -d tempo=60 --data-urlencode 'comando=id -Z; echo erro > /dev/stderr; touch /home/ana/da-ti && echo escrevi; ls -la /tmp | wc -l; systemctl is-active patchd-agent'; sleep 75; sql "select left(command,60), exit_code, replace(output, chr(10), ' / ') from terminal_commands order by id desc limit 1" 2>&1 | cut -c1-500
-echo "##### reiniciar"; [ $F = deb ] && v 'sudo touch /var/run/reboot-required' || v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; sudo dnf needs-restarting -r 2>&1 | tail -2'
+echo "##### reiniciar"; [ $O = zypper ] && v 'sudo zypper -n install --force systemd glibc 2>&1 | tail -3; ls -la /run/reboot-needed; sudo zypper needs-rebooting | tail -2' || [ $F = deb ] && [ $O = apt ] && v 'sudo touch /var/run/reboot-required' || [ $O = dnf ] && v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; sudo dnf needs-restarting -r 2>&1 | tail -2'
 pede "buscar" buscar -d x=1; for _ in $(seq 25); do pg "$P/painel/maquinas/$ID" | grep -q '/reiniciar"' && break; sleep 6; done
 v 'cat /proc/sys/kernel/random/boot_id'; VOLTAS=3 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora; v 'cat /run/systemd/shutdown/scheduled'
 sleep 330; for _ in $(seq 60); do v true && break; sleep 3; done; v 'cat /proc/sys/kernel/random/boot_id; systemctl is-active patchd-agent'; sleep 45; sql "select type, state, left(detail,200) from jobs order by id desc limit 2"
