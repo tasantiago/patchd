@@ -80,7 +80,7 @@ func (s Stores) Apps(ctx context.Context) ([]App, []error) {
 	if s.HasFlatpak() {
 		l, err := s.Flatpaks(ctx)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("Flatpak: %w", err))
+			errs = append(errs, fmt.Errorf("o Flatpak: %w", err))
 		}
 		for _, a := range l {
 			out = append(out, App{"Flatpak", a.ID, a.Title, a.Version})

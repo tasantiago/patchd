@@ -161,7 +161,7 @@ func parseDpkgOwners(out []byte) map[string]string {
 	m := map[string]string{}
 	for _, line := range strings.Split(string(out), "\n") {
 		pkgs, path, ok := strings.Cut(line, ": ")
-		if !ok || strings.HasPrefix(line, "diversion by ") || !strings.HasPrefix(path, "/") {
+		if !ok || strings.HasPrefix(line, "diversion by ") || !filepath.IsAbs(path) {
 			continue
 		}
 		pkg, _, _ := strings.Cut(pkgs, ",")
