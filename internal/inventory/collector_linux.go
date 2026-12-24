@@ -21,11 +21,12 @@ type linuxCollector struct {
 	run      platform.Runner              // comandos (dpkg-query, rpm)
 	readFile func(string) ([]byte, error) // os.ReadFile; substituível nos testes
 	hostname func() (string, error)       // os.Hostname; substituível nos testes
+	stores   *stores                      // o Snap, o Flatpak e o menu (stores_linux.go); nil: só os pacotes
 }
 
 // New devolve o coletor do SO atual.
 func New(run platform.Runner) Collector {
-	return &linuxCollector{run: run, readFile: os.ReadFile, hostname: os.Hostname}
+	return &linuxCollector{run: run, readFile: os.ReadFile, hostname: os.Hostname, stores: newStores(run)}
 }
 
 // readOSRelease lê e interpreta o primeiro os-release encontrado.

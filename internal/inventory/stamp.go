@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// packageDBFiles: os arquivos do banco de pacotes do Linux. O dpkg reescreve o status a cada
+// packageDBFiles: os arquivos do banco de pacotes do Linux, e os das lojas. O dpkg reescreve o status a cada
 // instalação, remoção ou atualização; o rpm, o rpmdb (sqlite nas versões novas, em dois
 // lugares conforme a distribuição, ou o Packages antigo).
 var packageDBFiles = []string{
@@ -14,6 +14,8 @@ var packageDBFiles = []string{
 	"/var/lib/rpm/rpmdb.sqlite",
 	"/usr/lib/sysimage/rpm/rpmdb.sqlite",
 	"/var/lib/rpm/Packages",
+	"/var/lib/snapd/snaps",      // a pasta em que o Snap guarda cada revisão
+	"/var/lib/flatpak/.changed", // o Flatpak o toca a cada mudança
 }
 
 // PackageDBStamp: um carimbo barato do banco de pacotes (data e tamanho de cada arquivo que

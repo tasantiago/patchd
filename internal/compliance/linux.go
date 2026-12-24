@@ -191,6 +191,9 @@ func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRele
 	higher := func(a, b string) bool { c, err := version.Compare(scheme, a, b); return err == nil && c > 0 }
 	installed := map[string]protocol.Software{}
 	for _, s := range sw {
+		if store, _ := s.Store(); store != "" { // o firefox do Snap não é o pacote firefox
+			continue
+		}
 		for _, name := range []string{s.Name, s.Name + ":" + s.Arch} { // o apt chama de libc6:i386 o de outra arquitetura
 			if old, ok := installed[name]; !ok || higher(s.Version, old.Version) { // o kernel do rpm fica instalado em várias versões
 				installed[name] = s

@@ -4,14 +4,17 @@ package cleanup
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"runtime"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/platform"
 )
 
@@ -45,12 +48,50 @@ func (c *Cleaner) runTool(ctx context.Context, rep *itemReport, timeout time.Dur
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if _, err := c.Run.Run(rctx, name, args...); err != nil {
-		rep.note = err.Error()
+		rep.say(err.Error())
 	}
 	if after := c.free(); before >= 0 && after > before {
-		rep.freed = after - before
+		rep.freed += after - before
 	}
 }
+
+// say junta uma observação às que já há.
+func (r *itemReport) say(s string) {
+	if r.note != "" {
+		s = r.note + "; " + s
+	}
+	r.note = s
+}
+
+// cleanStores tira o que as lojas do Linux guardam sem uso: a revisão antiga de cada programa do Snap (que ele mantém para voltar atrás) e
+// as peças do Flatpak que nenhum programa usa mais. Num Ubuntu, é comum serem alguns gigabytes.
+func (c *Cleaner) cleanStores(ctx context.Context, rep *itemReport) {
+	if c.Stores.Snapd.Present() {
+		list, err := c.Stores.Snapd.List(ctx, true)
+		if err != nil {
+			rep.say(err.Error())
+		}
+		n := 0
+		for _, s := range list {
+			if s.Active() || !jobs.ValidSnap(s.Name) || !snapRevision.MatchString(s.Revision) {
+				continue
+			}
+			c.runTool(ctx, rep, 5*time.Minute, linuxapps.SnapPath, "remove", s.Name, "--revision="+s.Revision)
+			n++
+		}
+		if n > 0 {
+			rep.say(fmt.Sprintf("%d versão(ões) antiga(s) de programas do Snap", n))
+		}
+	}
+	if c.Stores.HasFlatpak() {
+		// Fora das proteções do serviço: o Flatpak refaz o menu e os ícones num processo isolado.
+		o := platform.Outside(platform.Unit{Timeout: 15 * time.Minute}, linuxapps.FlatpakPath, "uninstall", "--system", "--unused", "-y", "--noninteractive")
+		c.runTool(ctx, rep, 16*time.Minute, o.Name, o.Args...)
+	}
+}
+
+// snapRevision: um número, ou x e um número na instalada de um arquivo.
+var snapRevision = regexp.MustCompile(`^x?[0-9]{1,10}$`)
 
 func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 	rep := itemReport{item: item}
@@ -90,6 +131,7 @@ func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 		} else {
 			rep.note = "sem o journalctl"
 		}
+		c.cleanStores(ctx, &rep)
 	}
 	return rep
 }
