@@ -2,11 +2,17 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // TestLimitePorMaquinaNaAPI (Aula 20.5): o 11º inventário seguido da mesma máquina leva 429
@@ -31,5 +37,50 @@ func TestLimitePorMaquinaNaAPI(t *testing.T) {
 	}
 	if r := envia(h, "POST", "/api/v1/agent/checkin", m1.Credential, []byte(`{"inventory_hash":""}`)); r.Code == http.StatusTooManyRequests {
 		t.Error("o check-in pagou pelos inventários")
+	}
+}
+
+// Com a sessão aberta, os quadros não gastam o limite geral do computador, nem param quando ele acaba; sem sessão, a rota da tela é como as
+// outras.
+func TestATelaRemotaTemOLimiteDela(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	h, st, _ := ambientePaginas(t, api.WithSettings(parametrosFixos{api.ScreenKey: "1"}), api.WithJobKey(priv))
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(t.Context(), hash, "teste", time.Now().Add(time.Hour), 1)
+	m := registra(t, h, tok)
+	corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v-teste", SentAt: time.Now(), Capabilities: []string{protocol.CapabilityJobs, protocol.CapabilityScreen}})
+	contata := func() int { return envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo).Code }
+	if c := contata(); c != http.StatusOK {
+		t.Fatal(c)
+	}
+	r := pagina(h, "POST", "/painel/maquinas/"+m.MachineID+"/tela", sessaoAdmin, url.Values{"motivo": {"conferir a mensagem de erro"}, "modo": {"ver"}, "minutos": {"15"}, "largura": {"0"}})
+	s, ok := strings.CutPrefix(local(r), "/painel/tela/")
+	if !ok {
+		t.Fatal(local(r))
+	}
+	quadro := func() int {
+		c, _ := enviaTela(t, h, m.Credential, s, protocol.ScreenStateActive, quadroJPEG(t, 64, 36), protocol.ScreenHeaderSize, "1920x1080", protocol.ScreenHeaderFrame, "64x36")
+		return c
+	}
+	for i := range 50 {
+		if c := quadro(); c != http.StatusOK {
+			t.Fatalf("quadro %d: %d", i, c)
+		}
+	}
+	n := 0
+	for contata() == http.StatusOK {
+		if n++; n > 200 {
+			t.Fatal("o limite geral não chega")
+		}
+	}
+	if n < 50 {
+		t.Errorf("os quadros gastaram o limite geral: só %d contatos", n)
+	}
+	if c := quadro(); c != http.StatusOK {
+		t.Errorf("sem ficha no geral, a tela parou: %d", c)
+	}
+	pagina(h, "POST", "/painel/tela/"+s+"/encerrar", sessaoAdmin, nil)
+	if c := quadro(); c != http.StatusTooManyRequests {
+		t.Errorf("sem sessão aberta, a rota da tela foge do limite: %d", c)
 	}
 }

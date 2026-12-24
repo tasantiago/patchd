@@ -55,3 +55,28 @@ func TestLimitePorMaquina(t *testing.T) {
 		t.Error("aviso no log: um a cada 10 minutos")
 	}
 }
+
+// Uma sessão da Tela remota, a quatro quadros por segundo e com cliques, cabe no limite dela a hora inteira. No geral, travaria no primeiro
+// minuto.
+func TestLimiteDaTelaRemota(t *testing.T) {
+	var l agentLimiter
+	recusas := func(c limitClass) (n int) {
+		agora := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+		for i := range 60 * 60 * 5 {
+			if ok, _ := l.allow("maq", c, agora.Add(time.Duration(i)*200*time.Millisecond)); !ok {
+				n++
+			}
+		}
+		return n
+	}
+	if n := recusas(limitScreen); n != 0 {
+		t.Errorf("a sessão teve %d recusas", n)
+	}
+	if n := recusas(limitGeneral); n < 10000 {
+		t.Errorf("o limite geral deixou passar uma sessão inteira: %d recusas", n)
+	}
+	l.sweep(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	if len(l.buckets) != 0 {
+		t.Errorf("baldes cheios esquecidos na memória: %d", len(l.buckets))
+	}
+}

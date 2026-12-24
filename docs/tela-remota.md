@@ -2,8 +2,8 @@
 
 Pedido de 10/12/2026: "analise o projeto do RustDesk, e tente gerar um clone integrado ao
 patchd". Este documento traz a análise do RustDesk, o que dele dá para trazer e o que não dá,
-e o desenho da **Tela remota**: ver e controlar a tela de uma máquina Windows pelo próprio
-painel, sem instalar outro programa e sem servidor novo.
+e o desenho da **Tela remota**: ver e controlar a tela de um computador com Windows ou Linux pelo
+próprio painel, sem instalar outro programa e sem servidor novo. O [Linux](#8-no-linux) tem uma seção só dele.
 
 Nenhum valor real (nome de máquina, usuário, endereço) entra aqui.
 
@@ -39,8 +39,8 @@ interface em Flutter. A licença é **AGPL-3.0**. Os pedaços que importam aqui:
 
 ## 2. O que a Tela remota é
 
-- **Windows** (as estações). Linux e macOS ficam para depois: o macOS exige a permissão de
-  Gravação de Tela dada à mão em cada máquina, e o Linux depende de X11 ou Wayland.
+- **Windows e [Linux](#8-no-linux)**. O macOS fica para depois: ele exige a permissão de Gravação de Tela dada à mão em
+  cada máquina.
 - **Pelo próprio painel**, numa página. Não há programa no computador de quem dá suporte.
 - **Pelo caminho que o agente já usa.** O agente fala com o servidor por HTTPS, de dentro
   para fora, na mesma porta, e também pelo relé fora da rede. Nenhuma porta nova é aberta e
@@ -161,10 +161,10 @@ clicar e a área de transferência.
 
 ## 6. Como ligar
 
-1. Atualize o servidor e os agentes do Windows para esta versão. O agente anuncia a
+1. Atualize o servidor e os agentes para esta versão. O agente anuncia a
    capacidade `tela-v1`; o anterior não recebe o job.
 2. Configuração › Parâmetros › Acesso remoto › **Tela remota do patchd**: ligada.
-3. Na página de uma máquina Windows (aba Resumo), cartão **Tela remota**: motivo, modo,
+3. Na página do computador (aba Resumo), cartão **Tela remota**: motivo, modo,
    duração e largura da imagem. **Pedir para ver a tela**.
 4. A página da sessão espera a máquina (ela se recarrega sozinha). Quando a pessoa aceita, a
    imagem aparece. No modo controlar:
@@ -194,3 +194,31 @@ para todos, confira numa máquina de laboratório:
 - **Com a máquina bloqueada**, ou sem ninguém logado, a sessão não abre e a página diz o motivo.
 - **Sem processo sobrando**: o `patchd-agent.exe tela-auxiliar` não fica rodando depois do fim
   da sessão (o Gerenciador de Tarefas mostra).
+
+## 8. No Linux
+
+É a mesma Tela remota: mesmo cartão, mesma pergunta, mesma auditoria. Nada a instalar além do **zenity**, que mostra a pergunta e vem de fábrica
+em quase toda área de trabalho (a página **Computadores › Linux** diz em quais falta, com o botão que instala em todos).
+
+| Sessão da pessoa | Funciona? |
+|---|---|
+| X11: Linux Mint, Xfce, MATE, Cinnamon, e GNOME ou KDE com Xorg | sim |
+| Wayland | não: nele, nenhum programa vê a tela dos outros. O cartão diz antes de pedir |
+
+**A sessão é Wayland?** A pessoa sai da conta e, na tela de entrada, clica na engrenagem e escolhe a opção com *Xorg* ou *X11*. A escolha fica
+guardada para as próximas vezes.
+
+**O que muda em relação ao Windows:**
+
+- **O aviso** fica logo abaixo da barra do sistema, com o mesmo botão Encerrar.
+- **As teclas** são as de lá: *Super*, *Executar* (`Alt+F2`) e *Terminal* (`Ctrl+Alt+T`).
+- **Uma janela pediu a senha de administrador?** Ela aparece e aceita a digitação: revele a da [conta de suporte](admin-local.md#no-linux) e use o
+  campo de texto.
+- **Os acentos** chegam certos mesmo que o teclado da pessoa não os tenha.
+
+**Como funciona.** O agente abre o próprio executável (`tela-auxiliar`) na sessão da pessoa, como ela, e não como administrador. Ele fala direto com o
+servidor X, pelo protocolo dele: copia o monitor principal, imita o mouse e o teclado (extensão XTEST) e desenha o aviso. Por ser um programa
+da pessoa, vê o que ela vê: na tela de entrada, ou com a sessão dela em segundo plano, não há imagem.
+
+**Conferido** num Ubuntu 24.04 com Xfce, pelo painel: a pergunta, a imagem, o clique duplo que abre uma pasta, o atalho que abre o terminal, a
+digitação com acentos, e a pessoa encerrando pelo aviso.
