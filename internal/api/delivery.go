@@ -104,6 +104,23 @@ func (a *api) deliveryText() string {
 	return "nas estações, " + deliveryModeText[desktops] + "; nos servidores, " + strings.Replace(deliveryModeText[servers], "uma", "um", 1)
 }
 
+// macDelivery: quando vai aos Macs o que é aprovado para eles: "no próximo contato de cada um". "": só quando alguém pede.
+func (a *api) macDelivery() string {
+	desktops, _ := a.deliveryModes()
+	if !a.deliveryOn() || desktops == delivery.ModeManual {
+		return ""
+	}
+	return strings.Replace(deliveryModeText[desktops], "uma", "um", 1)
+}
+
+// deliverMark completa a linha da auditoria de uma aprovação: ela também mandou instalar.
+func deliverMark(deliver *time.Time) string {
+	if deliver == nil {
+		return ""
+	}
+	return " · vai sozinha"
+}
+
 // deliverChoice: a pergunta no formulário de aprovar. nil: a entrega está desligada, e nada é perguntado.
 type deliverChoice struct{ Text string }
 
@@ -345,30 +362,37 @@ func (a *api) dropDeliveries(ctx context.Context, types []string, app string) {
 // tpDeliveryAction: o mesmo, de um programa de terceiros numa versão.
 func (a *api) tpDeliveryAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	app, ver := strings.TrimSpace(r.PostFormValue("app")), strings.TrimSpace(r.PostFormValue("version"))
-	base, mac := tpinstall.MacOnly(app)
-	back := tpProgramPath(app)
-	if mac {
-		back = "/painel/macs/programas?" + url.Values{"q": {base}}.Encode()
-	}
-	since, again, what := a.deliveryChange(r.PostFormValue("acao"))
-	if app == "" || ver == "" || len(app) > 64 || len(ver) > 64 || a.delivery == nil || what == "" {
-		http.Redirect(w, r, "/painel/patch?aba=terceiros", http.StatusSeeOther)
-		return
-	}
-	ok, err := a.store.SetThirdPartyDelivery(r.Context(), app, ver, since, again)
+	what, err := a.changeTPDelivery(r, s, app, ver, r.PostFormValue("acao"))
 	if err != nil {
 		a.internalError(w, r, "mudar a entrega", err)
 		return
 	}
-	if ok {
-		if since == nil {
-			a.dropDeliveries(r.Context(), delivery.AppTypes, base)
-		}
-		a.delivery.Reset()
-		a.logger.Info("entrega automática "+what, "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
-		a.audit(r, s, "terceiros.entrega", app, ver+" · "+what)
+	if what == "" {
+		http.Redirect(w, r, "/painel/patch?aba=terceiros", http.StatusSeeOther)
+		return
 	}
-	http.Redirect(w, r, withParams(back, "entrega", what), http.StatusSeeOther)
+	http.Redirect(w, r, withParams(tpProgramPath(app), "entrega", what), http.StatusSeeOther)
+}
+
+// changeTPDelivery liga, para ou retoma a entrega de um programa numa versão; com "/macos" no identificador, a da aprovação só dos Macs.
+// what vazio: o pedido não se entende.
+func (a *api) changeTPDelivery(r *http.Request, s panel.Session, app, ver, action string) (what string, err error) {
+	since, again, what := a.deliveryChange(action)
+	if app == "" || ver == "" || len(app) > 64 || len(ver) > 64 || a.delivery == nil || what == "" {
+		return "", nil
+	}
+	ok, err := a.store.SetThirdPartyDelivery(r.Context(), app, ver, since, again)
+	if err != nil || !ok {
+		return what, err
+	}
+	if since == nil {
+		base, _ := tpinstall.MacOnly(app)
+		a.dropDeliveries(r.Context(), delivery.AppTypes, base)
+	}
+	a.delivery.Reset()
+	a.logger.Info("entrega automática "+what, "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
+	a.audit(r, s, "terceiros.entrega", app, ver+" · "+what)
+	return what, nil
 }
 
 // announce: o que acontece depois de aprovar.
@@ -422,12 +446,12 @@ func (a *api) andGoes(flash string, q url.Values) string {
 	if flash == "" || !q.Has("vai") || !a.deliveryOn() {
 		return flash
 	}
-	return flash + a.tgGoes()
+	return flash + a.tgGoes(1)
 }
 
-// tgGoes: o mesmo, na resposta do robô.
-func (a *api) tgGoes() string {
-	if !a.deliveryOn() {
+// tgGoes: o mesmo, na resposta do robô, se algo foi aprovado.
+func (a *api) tgGoes(approved int) string {
+	if approved == 0 || !a.deliveryOn() {
 		return ""
 	}
 	return " Vai sozinho a cada computador que precisa: " + a.deliveryText() + "."

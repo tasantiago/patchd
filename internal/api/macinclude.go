@@ -207,13 +207,14 @@ type macIncludeView struct {
 	Included []macIncluded
 	Pick     *macPick
 	Approve  bool
+	Goes     string // quando vai sozinho o que for aprovado aqui; "": só quando alguém pede
 	Flash    string
 	FlashBad bool
 }
 
 // macIncludeOf monta a página: os programas que faltam e os já incluídos.
 func (a *api) macIncludeOf(ctx context.Context, s panel.Session) (macIncludeView, []macCandidate, error) {
-	v := macIncludeView{pageBase: a.baseFor(ctx, s, "Incluir programa de Mac", "macs")}
+	v := macIncludeView{pageBase: a.baseFor(ctx, s, "Incluir programa de Mac", "macs"), Goes: a.macDelivery()}
 	if a.custom == nil || a.tpManifest == nil {
 		v.Problem = "este servidor não tem os programas de terceiros ligados (precisa do PostgreSQL)"
 		return v, nil, nil
@@ -321,13 +322,14 @@ func (a *api) macIncludeAction(w http.ResponseWriter, r *http.Request, s panel.S
 	a.logger.Info("programa de Mac incluído pelo painel", "app", rule.ID, "rotulo", p.Label, "cask", p.Token, "username", s.Username, "request_id", RequestID(ctx))
 	back := url.Values{"incluido": {rule.ID}}
 	if v.Approve {
-		problem, err := a.approveMacProgram(ctx, rule.ID, p.Ref, s.Username, "", a.deliverNow(nil))
+		deliver := a.deliverNow(nil)
+		problem, err := a.approveMacProgram(ctx, rule.ID, p.Ref, s.Username, "", deliver)
 		if err != nil {
 			a.internalError(w, r, "aprovar o programa de Mac", err)
 			return
 		}
 		if problem == "" {
-			a.audit(r, s, "terceiros.aprovar", rule.ID, p.Ref+" · nos Macs")
+			a.audit(r, s, "terceiros.aprovar", rule.ID, p.Ref+" · nos Macs"+deliverMark(deliver))
 		}
 		back.Set("aprovado", "1")
 	}
@@ -413,7 +415,7 @@ func init() {
 <div class="campo"><label for="mi-cask">Nome no Homebrew</label><input id="mi-cask" name="cask" value="{{.Token}}" maxlength="80" placeholder="visual-studio-code"><small class="muted">de onde vem a versão mais nova; é o fim do endereço em formulae.brew.sh/cask</small></div>
 {{if gt (len .Labels) 1}}<div class="campo"><label for="mi-rotulo">Rótulo no Installomator</label><select id="mi-rotulo" name="rotulo">{{$l := .Label}}{{range .Labels}}<option value="{{.}}"{{if eq . $l}} selected{{end}}>{{.}}</option>{{end}}</select><small class="muted">há mais de uma edição do programa; o primeiro é o mais comum</small></div>{{else}}<input type="hidden" name="rotulo" value="{{.Label}}">{{end}}
 {{if .Trouble}}<div class="acoes"><button type="submit">Conferir de novo</button> <a href="/painel/macs/programas/incluir">Escolher outro</a></div>
-{{else}}<fieldset class="escolhas"><label class="opcao"><input type="checkbox" name="aprovar" value="1"{{if $.Approve}} checked{{end}}><span>Já aprovar a {{.Ref}} para os Macs <small class="muted">os que têm uma menor passam a poder receber a atualização, quando você pedir ou numa campanha</small></span></label></fieldset>
+{{else}}<fieldset class="escolhas"><label class="opcao"><input type="checkbox" name="aprovar" value="1"{{if $.Approve}} checked{{end}}><span>Já aprovar a {{.Ref}} para os Macs <small class="muted">os que têm uma menor {{if $.Goes}}recebem a atualização sozinhos, {{$.Goes}}{{else}}passam a poder receber a atualização, quando você pedir ou numa campanha{{end}}</small></span></label></fieldset>
 <div class="acoes"><button type="submit">Incluir programa</button> <button type="submit" class="sec" formmethod="get">Conferir de novo</button> <a href="/painel/macs/programas/incluir">Escolher outro</a></div>{{end}}</form></div>{{end}}
 <div class="card" id="faltam"><div class="card-cab"><h2>Nos seus Macs, sem acompanhamento <span class="muted">({{len .Rows}})</span></h2></div>
 {{if .Rows}}<div class="tabela"><table><thead><tr><th>Programa</th><th>Macs</th><th>Mais nova nos Macs</th><th></th></tr></thead><tbody>

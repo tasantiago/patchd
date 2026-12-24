@@ -154,13 +154,14 @@ func (a *api) uploadInstallerAction(w http.ResponseWriter, r *http.Request, s pa
 		if note == "" {
 			note = "instalador próprio enviado pelo painel"
 		}
-		created, err := a.store.ApproveThirdParty(r.Context(), store.ThirdPartyApproval{AppID: app, Version: pk.Version, ApprovedBy: s.Username, Note: note, DeliverSince: a.deliverNow(nil)})
+		deliver := a.deliverNow(nil)
+		created, err := a.store.ApproveThirdParty(r.Context(), store.ThirdPartyApproval{AppID: app, Version: pk.Version, ApprovedBy: s.Username, Note: note, DeliverSince: deliver})
 		if err != nil {
 			a.internalError(w, r, "aprovar a versão", err)
 			return
 		}
 		if created {
-			a.audit(r, s, "terceiros.aprovar", app, pk.Version+" · "+note)
+			a.audit(r, s, "terceiros.aprovar", app, pk.Version+" · "+note+deliverMark(deliver))
 			a.delivery.Reset()
 		}
 		q.Set("aprovada", "1")

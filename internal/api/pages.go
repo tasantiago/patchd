@@ -1544,13 +1544,13 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{else}}<p class="muted">Nenhum instalador guardado.{{if .Install.Upload}} Envie o arquivo abaixo.{{else if not .CanFetch}} No servidor: <code>patchd-server package fetch -app {{.P.AppID}}</code>.{{end}}</p>{{end}}
 {{with .Upload}}<form class="formulario" method="post" action="/painel/patch/terceiros/enviar?app={{$.P.AppID}}" enctype="multipart/form-data">
 <h3>Enviar instalador</h3>
-<p class="muted">Uma versão nova (a atualização do IRPF, por exemplo): o arquivo vai para o servidor, o agente confere o SHA-256 e a assinatura antes de executar, e quem tem a versão anterior instalada é atualizado pela campanha ou pela Central.</p>
+<p class="muted">Uma versão nova (a atualização do IRPF, por exemplo): o arquivo vai para o servidor, o agente confere o SHA-256 e a assinatura antes de executar, e quem tem a versão anterior instalada é atualizado {{if $.DeliverText}}sozinho, depois de aprovada{{else}}pela campanha ou pela Central{{end}}.</p>
 <div class="campo"><label for="en-versao">Versão</label><input id="en-versao" name="versao" maxlength="64" required placeholder="ex.: 1.2"><small class="muted">a mesma que aparece em Programas e Recursos depois de instalar: é por ela que o patchd sabe quem está em dia</small></div>
 <div class="campo"><label for="en-arq">Arquitetura</label><select id="en-arq" name="arquitetura">{{range .Archs}}<option value="{{.}}"{{if eq . $.Upload.Arch}} selected{{end}}>{{.}}</option>{{end}}</select><small class="muted">neutral: serve em qualquer máquina</small></div>
 <div class="campo"><label for="en-args">Argumentos da instalação silenciosa</label><input id="en-args" name="argumentos" value="{{.Args}}" maxlength="400" placeholder="ex.: /S"><small class="muted">sem aspas nem caminhos; vazio: o padrão do tipo (MSI: /quiet /norestart; NSIS: /S; Inno: /VERYSILENT…). O exe genérico exige os do fabricante</small></div>
 <div class="campo"><label for="en-nota">Observação</label><input id="en-nota" name="nota" maxlength="{{$.MaxNote}}" placeholder="opcional, ex.: atualização 1.2 da Receita"></div>
 <fieldset class="escolhas"><legend>Depois de guardar</legend>
-<label class="opcao"><input type="checkbox" name="aprovar" value="1" checked><span>Aprovar esta versão: a Central de software, a padronização e as campanhas passam a usá-la</span></label>
+<label class="opcao"><input type="checkbox" name="aprovar" value="1" checked><span>Aprovar esta versão: a Central de software, a padronização e as campanhas passam a usá-la{{if $.DeliverText}} <small class="muted">e ela vai sozinha a quem tem uma mais antiga: {{$.DeliverText}}</small>{{end}}</span></label>
 <label class="opcao"><input type="checkbox" name="substituir" value="1" checked><span>Substituir as versões anteriores: revogar a aprovação e apagar os instaladores delas</span></label>
 </fieldset>
 <div class="campo"><label for="en-arquivo">Arquivo</label><input id="en-arquivo" type="file" name="arquivo" accept=".msi,.exe" required><small class="muted">.msi ou .exe, até {{.MaxSize}}</small></div>

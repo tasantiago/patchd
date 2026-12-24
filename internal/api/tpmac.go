@@ -78,6 +78,8 @@ type macProgram struct {
 	Approved          string // a aprovada mais nova: maior que o alvo quando o fabricante ainda não a publicou para o Mac
 	By, At, Note      string // de quem é a aprovação
 	Own               bool   // a aprovação é só dos Macs: revoga-se aqui
+	Delivering        bool   // ela vai sozinha a cada Mac que precisa (delivery.go)
+	Held              string // e parou, porque muitos não conseguiram
 	Macs, Current     int
 	Update            []string // os Macs abaixo da aprovada
 	Behind            int      // os que a versão do fabricante atualizaria
@@ -142,7 +144,7 @@ func (a *api) macPrograms(ctx context.Context) ([]macProgram, error) {
 		for _, ap := range approvals {
 			app, own := tpinstall.MacOnly(ap.AppID)
 			if app == p.ID && (p.Approved == "" || compareTPVersion(ap.Version, p.Approved) > 0) {
-				p.Approved, p.By, p.At, p.Note, p.Own = ap.Version, ap.ApprovedBy, a.stamp(ap.ApprovedAt), ap.Note, own
+				p.Approved, p.By, p.At, p.Note, p.Own, p.Delivering = ap.Version, ap.ApprovedBy, a.stamp(ap.ApprovedAt), ap.Note, own, ap.DeliverSince != nil
 			}
 		}
 		out = append(out, *p)
@@ -174,6 +176,8 @@ type macProgramsView struct {
 	FlashBad                   bool
 	MaxNote                    int
 	Programs, ProgramsUpToDate int
+	DeliverText                string // quando vão sozinhos os aprovados; "": só quando alguém pede
+	Deliver                    *deliverChoice
 }
 
 // macProgramsPage: GET /painel/macs/programas.
@@ -199,7 +203,28 @@ func (a *api) macProgramsPage(w http.ResponseWriter, r *http.Request) {
 	_, v.Problem = a.macScript()
 	v.CanApprove = v.Admin && v.Waiting > 0
 	v.CanAsk = v.Admin && a.jobKey != nil && v.Problem == "" && v.Behind > 0
-	v.Flash, v.FlashBad = macProgramsFlash(r.URL.Query())
+	q := r.URL.Query()
+	v.Flash, v.FlashBad = macProgramsFlash(q)
+	if v.DeliverText = a.macDelivery(); v.DeliverText != "" {
+		v.Deliver = &deliverChoice{Text: v.DeliverText}
+		if q.Has("entrega") {
+			v.Flash = deliveryFlash(q.Get("entrega"), v.DeliverText)
+		} else if q.Has("vai") && !v.FlashBad {
+			v.Flash += " Vai sozinho a cada Mac que precisa: " + v.DeliverText + "."
+		}
+		held, err := delivery.Held(ctx, a.store, a.now())
+		if err != nil {
+			a.internalError(w, r, "ler a entrega automática", err)
+			return
+		}
+		for _, h := range held {
+			if i := slices.IndexFunc(v.Rows, func(p macProgram) bool {
+				return p.Own && tpinstall.MacApproval(p.ID) == h.App && p.Approved == h.Version
+			}); i >= 0 {
+				v.Rows[i].Held = clipList(h.Text(), 300)
+			}
+		}
+	}
 	a.render(w, r, http.StatusOK, "macs-programas", v)
 }
 
@@ -233,6 +258,8 @@ func (a *api) macProgramsAction(w http.ResponseWriter, r *http.Request, s panel.
 		back, err = a.macProgramRevoke(r, s)
 	case "atualizar":
 		back, err = a.macProgramsOrder(r, s)
+	case "entrega":
+		back, err = a.macProgramDelivery(r, s)
 	default:
 		http.NotFound(w, r)
 		return
@@ -253,14 +280,14 @@ func (a *api) macProgramsApprove(r *http.Request, s panel.Session) (url.Values, 
 	case utf8.RuneCountInString(note) > maxNoteLen:
 		return url.Values{"erro": {"nota"}}, nil
 	}
-	count := map[string]int{}
+	count, deliver := map[string]int{}, a.deliverNow(r)
 	for _, v := range slices.Compact(slices.Sorted(slices.Values(sels))) {
 		app, ver, ok := parseTPSel(v)
 		if !ok {
 			count["mudou"]++
 			continue
 		}
-		problem, err := a.approveMacProgram(r.Context(), app, ver, s.Username, note, a.deliverNow(r))
+		problem, err := a.approveMacProgram(r.Context(), app, ver, s.Username, note, deliver)
 		if err != nil {
 			return nil, err
 		}
@@ -270,9 +297,24 @@ func (a *api) macProgramsApprove(r *http.Request, s panel.Session) (url.Values, 
 		}
 		count["aprovados"]++
 		a.logger.Info("programa aprovado para os Macs", "app", app, "version", ver, "username", s.Username, "request_id", RequestID(r.Context()))
-		a.audit(r, s, "terceiros.aprovar", app, ver+" · nos Macs")
+		a.audit(r, s, "terceiros.aprovar", app, ver+" · nos Macs"+deliverMark(deliver))
 	}
-	return countValues("aprovados", count), nil
+	back := countValues("aprovados", count)
+	if deliver != nil && count["aprovados"] > 0 {
+		back.Set("vai", "1")
+	}
+	return back, nil
+}
+
+// macProgramDelivery liga, para ou retoma a entrega de um programa aprovado só para os Macs: o nome do botão é o pedido.
+func (a *api) macProgramDelivery(r *http.Request, s panel.Session) (url.Values, error) {
+	for _, action := range []string{"ligar", "parar", "retomar"} {
+		if app, ver, ok := parseTPSel(r.PostFormValue(action)); ok {
+			what, err := a.changeTPDelivery(r, s, tpinstall.MacApproval(app), ver, action)
+			return url.Values{"entrega": {what}}, err
+		}
+	}
+	return url.Values{"erro": {"nada-marcado"}}, nil
 }
 
 // approveMacProgram aprova a versão do fabricante só para os Macs. problem: "mudou" (o fabricante já publicou outra, ou o programa não
@@ -490,7 +532,7 @@ func macProgramsFlash(v url.Values) (text string, bad bool) {
 func init() {
 	template.Must(pages.New("macs-programas").Parse(`{{template "topo" .}}
 <h1>{{.Title}}</h1>
-<p class="muted">Os programas que os Macs têm e o patchd sabe atualizar. Cada Mac baixa a versão mais nova do próprio fabricante, e o Installomator confere a assinatura dele. Aprovar uma versão diz a partir de qual o Mac conta como em dia: os que têm uma menor passam a poder receber a atualização. A aprovação daqui vale só para os Macs; a do Windows, feita em Atualizações, vale também para eles.</p>
+<p class="muted">Os programas que os Macs têm e o patchd sabe atualizar. Cada Mac baixa a versão mais nova do próprio fabricante, e o Installomator confere a assinatura dele. Aprovar uma versão diz a partir de qual o Mac conta como em dia: os que têm uma menor {{if .DeliverText}}recebem a atualização sozinhos, {{.DeliverText}}{{else}}passam a poder receber a atualização{{end}}. A aprovação daqui vale só para os Macs; a do Windows, feita em Atualizações, vale também para eles.</p>
 {{if .Flash}}<p class="aviso {{if .FlashBad}}erro{{else}}ok{{end}}" role="status">{{.Flash}}</p>{{end}}
 {{with .Problem}}<p class="aviso atencao">Os Macs ainda não atualizam programas: {{.}}.</p>{{end}}
 {{if .Rows}}<ul class="kpis"><li><div class="kpi"><span class="kpi-rot">Esperam aprovação</span><span class="kpi-val {{if .Waiting}}v-laranja{{else}}v-zero{{end}}">{{.Waiting}}</span><span class="kpi-sub">programas com versão nova do fabricante</span></div></li>
@@ -502,9 +544,9 @@ func init() {
 <td><a href="/painel/patch/programa?app={{.ID}}">{{.Name}}</a></td>
 <td class="mac-sit">{{if .Waiting}}<span class="nivel-pill atencao">Espera aprovação</span> A {{.Reference}} atualizaria {{.Behind}} {{if eq .Behind 1}}Mac{{else}}Macs{{end}}.{{else if .Update}}<span class="nivel-pill atencao">Para atualizar</span> {{len .Update}} {{if eq (len .Update) 1}}Mac tem{{else}}Macs têm{{end}} uma versão menor que a aprovada.{{else if not .Reference}}<span class="nivel-pill sem_dado">Sem a versão</span> O catálogo ainda não trouxe a versão do fabricante.{{else}}<span class="nivel-pill ok">Em dia</span>{{end}}{{if and .Waiting .Update}}<br><small class="muted">{{len .Update}} já {{if eq (len .Update) 1}}pode{{else}}podem{{end}} receber, pela {{.Target}} aprovada</small>{{end}}{{if .Stuck}}<br><small class="muted">{{.Stuck}} {{if eq .Stuck 1}}Mac precisa{{else}}Macs precisam{{end}} da TI: há duas cópias, a cópia fica na pasta da pessoa, ou a versão não se lê</small>{{end}}</td>
 <td class="num">{{.Macs}}</td><td class="nowrap">{{if .Reference}}{{.Reference}}{{else}}—{{end}}</td>
-<td>{{if .Approved}}{{.Approved}}<br><small class="muted">{{.By}} · {{.At}}{{if not .Own}} · a do Windows{{end}}</small>{{with .Note}}<br><small class="muted">{{.}}</small>{{end}}{{if and $.Admin .Own}}<br><button class="perigo" type="submit" form="revogar" name="revogar" value="{{.RevokeSel}}" aria-label="revogar a aprovação de {{.Name}}">Revogar</button>{{end}}{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if or .CanApprove .CanAsk}}<div class="lote">{{if .CanApprove}}<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado num Mac" aria-label="observação da aprovação"><button type="submit">Aprovar a versão dos marcados</button>{{end}}{{if .CanAsk}}<button type="submit" class="sec" formaction="/painel/macs/programas/atualizar">Atualizar agora nos Macs</button>{{end}}
-<span class="muted">Daqui, o patchd não fecha programa de ninguém nem interrompe apresentação: nesses casos, o Mac adia. Para insistir até conseguir, com piloto e etapas, ou para fechar o programa com aviso, use uma <a href="/painel/campanhas">campanha</a>.</span></div>{{end}}</form>{{if .Admin}}<form id="revogar" method="post" action="/painel/macs/programas/revogar"></form>{{end}}</div>
+<td>{{if .Approved}}{{.Approved}}<br><small class="muted">{{.By}} · {{.At}}{{if not .Own}} · a do Windows{{end}}</small>{{with .Note}}<br><small class="muted">{{.}}</small>{{end}}{{if and $.DeliverText .Delivering}}<br><small class="muted">vai sozinha</small>{{end}}{{with .Held}}<br><small class="v-vermelho">{{.}}</small>{{end}}{{if and $.Admin .Own}}<br>{{if $.DeliverText}}{{if .Held}}<button class="sec" type="submit" form="entrega" name="retomar" value="{{.RevokeSel}}" aria-label="retomar a entrega de {{.Name}}">Retomar</button> {{end}}{{if .Delivering}}<button class="sec" type="submit" form="entrega" name="parar" value="{{.RevokeSel}}" aria-label="parar a entrega de {{.Name}}">Parar a entrega</button>{{else}}<button class="sec" type="submit" form="entrega" name="ligar" value="{{.RevokeSel}}" aria-label="entregar {{.Name}} sozinho">Entregar sozinha</button>{{end}} {{end}}<button class="perigo" type="submit" form="revogar" name="revogar" value="{{.RevokeSel}}" aria-label="revogar a aprovação de {{.Name}}">Revogar</button>{{end}}{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if or .CanApprove .CanAsk}}<div class="lote">{{if .CanApprove}}<input name="nota" maxlength="{{.MaxNote}}" placeholder="Observação (opcional), ex.: testado num Mac" aria-label="observação da aprovação"><button type="submit">Aprovar a versão dos marcados</button>{{template "entrega-pergunta" .Deliver}}{{end}}{{if .CanAsk}}<button type="submit" class="sec" formaction="/painel/macs/programas/atualizar">Atualizar agora nos Macs</button>{{end}}
+<span class="muted">Daqui, o patchd não fecha programa de ninguém nem interrompe apresentação: nesses casos, o Mac adia. Para insistir até conseguir, com piloto e etapas, ou para fechar o programa com aviso, use uma <a href="/painel/campanhas">campanha</a>.</span></div>{{end}}</form>{{if .Admin}}<form id="revogar" method="post" action="/painel/macs/programas/revogar"></form><form id="entrega" method="post" action="/painel/macs/programas/entrega"></form>{{end}}</div>
 {{else}}<p class="vazio"><strong>Nada para mostrar</strong>Quando um Mac tiver um dos programas que o patchd sabe atualizar, ele aparece aqui.{{if .Admin}} <a href="/painel/macs/programas/incluir">Ver o que mais os Macs têm</a>{{end}}</p>{{end}}
 {{template "fim" .}}`))
 	template.Must(pages.New("programa-nos-macs").Parse(`{{define "programa-nos-macs"}}{{with .Mac}}<div class="card" id="macs"><div class="card-cab"><h2>Nos Macs</h2><span class="muted">pelo Installomator, rótulo <code>{{.Label}}</code></span></div>

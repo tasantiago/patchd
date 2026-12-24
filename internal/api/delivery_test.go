@@ -421,3 +421,97 @@ func (planoDeTerceiros) Ready(context.Context, string, string) (string, error) {
 func (planoDeTerceiros) Job(_ context.Context, _, app, version string) (*jobs.ThirdPartyParams, string, error) {
 	return &jobs.ThirdPartyParams{App: app, Version: version, SHA256: strings.Repeat("a", 64), Size: 10, Installer: "msi", Args: []string{"/quiet"}, Signer: "Google LLC"}, "", nil
 }
+
+// Pelo robô, quem aprova lê antes de confirmar que aprovar já manda instalar, e a trilha registra.
+func TestRoboDizQueAprovarEntrega(t *testing.T) {
+	_, priv, _ := jobs.GenerateKey()
+	r := novoRobo(t, api.WithSettings(parametrosFixos{api.DeliveryKey: delivery.ModeContact, api.DeliveryServersKey: delivery.ModeManual}), api.WithDelivery(&campaign.Engine{Key: priv}))
+	const vai = "Vai sozinho a cada computador que precisa: nas estações, no próximo contato de cada uma; nos servidores, só quando alguém pede."
+	btn := tgBotao(r.diz(t, "/pendencias"), "curl")
+	if s := tgTexto(r.toca(t, btn)); !strings.Contains(s, "Aprovar como thyago?\n"+vai) {
+		t.Fatalf("a confirmação:\n%s", s)
+	}
+	if s := tgTexto(r.confirma(t, btn)); !strings.Contains(s, "Aprovado por thyago. "+vai) {
+		t.Fatalf("o resultado:\n%s", s)
+	}
+	if ap, _ := r.st.PatchApprovals(t.Context()); len(ap) != 1 || ap[0].DeliverSince == nil {
+		t.Errorf("aprovação: %+v", ap)
+	}
+	if ev, _ := r.st.AuditEvents(t.Context(), store.AuditFilter{Action: "patch.aprovar"}); len(ev) != 1 || !strings.HasSuffix(ev[0].Detail, "via Telegram · vai sozinha") {
+		t.Errorf("trilha: %+v", ev)
+	}
+}
+
+// Os programas dos Macs: a página pergunta, diz que vai sozinho, e tem o parar, o retomar e o ligar de cada um.
+func TestProgramaDeMacVaiSozinho(t *testing.T) {
+	const nova = "159.0.8154.113"
+	pub, priv, _ := jobs.GenerateKey()
+	_ = pub
+	p := novoParqueDeMacs(t, api.WithSettings(parametrosFixos{api.DeliveryKey: delivery.ModeContact, api.DeliveryServersKey: delivery.ModeWindow}), api.WithDelivery(&campaign.Engine{Key: priv}))
+	for i := range 6 {
+		p.poe(t, fmt.Sprintf("mac-%d", i), "macOS 26.7.3", "Google Chrome 158.0.8000.1")
+	}
+	p.fabricante("google-chrome", nova)
+	ver := func(caminho string) string {
+		t.Helper()
+		return pagina(p.h, "GET", caminho, sessaoAdmin, nil).Body.String()
+	}
+	pede := func(acao string, form url.Values) string {
+		t.Helper()
+		r := pagina(p.h, "POST", "/painel/macs/programas/"+acao, sessaoAdmin, form)
+		if r.Code != http.StatusSeeOther {
+			t.Fatalf("%s: %d %s", acao, r.Code, r.Body)
+		}
+		return ver(local(r))
+	}
+	desde := func() *time.Time {
+		l, _ := p.st.ThirdPartyApprovals(t.Context())
+		if len(l) != 1 || l[0].AppID != "google-chrome/macos" {
+			t.Fatalf("aprovações: %+v", l)
+		}
+		return l[0].DeliverSince
+	}
+	if b := ver("/painel/macs/programas"); !strings.Contains(b, "os que têm uma menor recebem a atualização sozinhos, no próximo contato de cada um.") || !strings.Contains(b, `name="entregar" value="1" checked`) {
+		t.Errorf("a pergunta:\n%s", b)
+	}
+	b := pede("aprovar", url.Values{"sel": {marca("google-chrome", nova)}, "entrega": {"perguntou"}, "entregar": {"1"}})
+	if desde() == nil || !strings.Contains(b, "1 programa aprovado para os Macs. Vai sozinho a cada Mac que precisa: no próximo contato de cada um.") || !strings.Contains(soTexto(linha(b, "google-chrome")), "vai sozinha Parar a entrega Revogar") {
+		t.Errorf("aprovado:\n%s", soTexto(b))
+	}
+	if b := pede("entrega", url.Values{"parar": {marca("google-chrome", nova)}}); desde() != nil || !strings.Contains(b, "Entrega parada: a correção continua aprovada") || !strings.Contains(soTexto(linha(b, "google-chrome")), "Entregar sozinha Revogar") {
+		t.Errorf("parada:\n%s", soTexto(b))
+	}
+	if b := pede("entrega", url.Values{"ligar": {marca("google-chrome", nova)}}); desde() == nil || !strings.Contains(b, "Entrega ligada: no próximo contato de cada um.") {
+		t.Errorf("ligada:\n%s", soTexto(b))
+	}
+	if b := pede("entrega", url.Values{"apagar": {marca("google-chrome", nova)}}); desde() == nil || !strings.Contains(b, "Nenhum programa marcado.") {
+		t.Errorf("pedido que não existe:\n%s", soTexto(b))
+	}
+	// Cinco Macs não conseguem: a linha diz, e o botão retoma.
+	raw, _ := json.Marshal(jobs.ThirdPartyParams{App: "google-chrome", Version: nova, SHA256: strings.Repeat("a", 64), Size: 10, Installer: "installomator", Args: []string{"googlechromepkg"}})
+	for i := range 5 {
+		rec, err := jobs.Issue(t.Context(), p.st, priv, jobs.Request{MachineID: fmt.Sprintf("mac-%d", i), Type: jobs.TypeThirdParty, TTL: time.Hour, By: store.DeliveryAuthor, Params: raw}, time.Now().Add(time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := p.st.FinishJob(t.Context(), rec.ID, jobs.StateFailed, "o Installomator não baixou", time.Now().Add(time.Minute)); !ok {
+			t.Fatal("encerrar")
+		}
+	}
+	if l := soTexto(linha(ver("/painel/macs/programas"), "google-chrome")); !strings.Contains(l, "a entrega parou sozinha: 5 dos últimos 5 computadores não conseguiram (o Installomator não baixou) Retomar Parar a entrega") {
+		t.Errorf("a parada: %s", l)
+	}
+	antes := *desde()
+	time.Sleep(2 * time.Millisecond)
+	if b := pede("entrega", url.Values{"retomar": {marca("google-chrome", nova)}}); !desde().After(antes) || !strings.Contains(b, "Entrega retomada") {
+		t.Errorf("retomada:\n%s", soTexto(b))
+	}
+	// Quem só lê vê o que acontece, sem os botões.
+	leitura := pagina(p.h, "GET", "/painel/macs/programas", sessaoTeste, nil).Body.String()
+	if l := soTexto(linha(leitura, "google-chrome")); !strings.Contains(l, "vai sozinha") || strings.Contains(leitura, "Parar a entrega") {
+		t.Errorf("leitura: %s", l)
+	}
+	if r := pagina(p.h, "POST", "/painel/macs/programas/entrega", sessaoTeste, url.Values{"parar": {marca("google-chrome", nova)}}); r.Code != http.StatusForbidden || desde() == nil {
+		t.Errorf("leitura parou: %d", r.Code)
+	}
+}

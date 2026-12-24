@@ -533,7 +533,8 @@ func (a *api) approvePatchAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, back+"&erro=nota", http.StatusSeeOther)
 		return
 	}
-	problem, err := a.approvePatchItem(r.Context(), id, fixed, s.Username, note, a.deliverNow(r))
+	deliver := a.deliverNow(r)
+	problem, err := a.approvePatchItem(r.Context(), id, fixed, s.Username, note, deliver)
 	if err != nil {
 		a.internalError(w, r, "aprovar o item", err)
 		return
@@ -543,7 +544,7 @@ func (a *api) approvePatchAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	a.logger.Info("patch aprovado", "item", id, "fixed_in", fixed, "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "patch.aprovar", id, "correção "+fixed)
+	a.audit(r, s, "patch.aprovar", id, "correção "+fixed+deliverMark(deliver))
 	http.Redirect(w, r, back+"&aprovado=1", http.StatusSeeOther)
 }
 
