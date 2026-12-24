@@ -145,8 +145,8 @@ func (a *Asker) first(paths []string) string {
 	return ""
 }
 
-// linuxCommand: o runuser com o zenity, no ambiente da sessão.
-func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
+// sessionArgs: os argumentos do runuser que rodam um programa como o dono da sessão, no ambiente dela.
+func (a *Asker) sessionArgs(s session) []string {
 	run := path.Join(a.RuntimeDir, s.UID)
 	env := []string{"LC_ALL=C.UTF-8", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + path.Join(run, "bus")}
 	display := s.Display
@@ -180,9 +180,12 @@ func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
 			break
 		}
 	}
-	args := []string{"-u", s.User, "--", "/usr/bin/env"}
-	args = append(args, env...)
-	return append(args, zenity, "--question", "--no-markup", "--default-cancel",
+	return append([]string{"-u", s.User, "--", "/usr/bin/env"}, env...)
+}
+
+// linuxCommand: o runuser com o zenity, no ambiente da sessão.
+func (a *Asker) linuxCommand(s session, zenity, title, text string) []string {
+	return append(a.sessionArgs(s), zenity, "--question", "--no-markup", "--default-cancel",
 		"--title", title, "--text", text, "--ok-label", "Sim", "--cancel-label", "Não",
 		"--timeout", strconv.Itoa(int(Wait/time.Second)), "--width", "460")
 }
