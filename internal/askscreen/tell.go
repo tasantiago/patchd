@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -18,16 +19,42 @@ const TellFor = 10 * time.Minute
 // sem esperar alguém fechar.
 var tellGrace = 4 * time.Second
 
-func (a *Asker) linuxTell(s session, zenity, title, text string) []string {
-	args := a.linuxCommand(s, zenity, title, text)
-	i := len(args)
-	for n, v := range args {
-		if v == "--question" {
-			i = n
-			break
-		}
+// linuxTell: o comando do recado, na sessão da pessoa: o zenity; sem ele, o kdialog (KDE) ou a notificação da área de trabalho. Os dois
+// últimos leem marcação no texto, e a daqui sai como texto. nil: a máquina não tem nenhum. A pergunta continua só no zenity.
+func (a *Asker) linuxTell(s session, title, text string) []string {
+	seconds := strconv.Itoa(int(TellFor / time.Second))
+	args := a.sessionArgs(s)
+	if zenity := a.first(a.Zenity); zenity != "" {
+		return append(args, zenity, "--info", "--no-markup", "--title", title, "--text", text, "--ok-label", "OK", "--timeout", seconds, "--width", "460")
 	}
-	return append(args[:i:i], "--info", "--no-markup", "--title", title, "--text", text, "--ok-label", "OK", "--timeout", strconv.Itoa(int(TellFor/time.Second)), "--width", "460")
+	if kdialog := a.first(a.Kdialog); kdialog != "" {
+		return append(args, "/usr/bin/timeout", seconds, kdialog, "--title", title, "--msgbox", strings.NewReplacer("<", "‹", ">", "›").Replace(text))
+	}
+	if notify := a.first(a.Notify); notify != "" {
+		return append(args, notify, "--urgency=critical", "--app-name=patchd", title, strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text))
+	}
+	return nil
+}
+
+// told: a janela abriu, e a pessoa a fechou no X ou o prazo acabou. A que nem abriu diz por que no stderr.
+func told(err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return false
+	}
+	switch ee.ExitCode() {
+	case 124: // o prazo, pelo timeout
+		return true
+	case 1, 2, 5:
+		_, why, _ := strings.Cut(err.Error(), "(stderr: ") // o runner põe o nome do programa na frente
+		for _, s := range []string{"annot open display", "connect to display", "runuser:", "GDBus.Error"} {
+			if strings.Contains(why, s) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func darwinTell(title, text string) string {
@@ -62,17 +89,14 @@ func (a *Asker) tellLinux(ctx context.Context, title, text string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	zenity, runuser := a.first(a.Zenity), a.first(a.Runuser)
+	args, runuser := a.linuxTell(s, title, text), a.first(a.Runuser)
 	switch {
-	case zenity == "":
+	case args == nil:
 		return s.User, ErrNoDialog
 	case runuser == "":
 		return s.User, errors.New("a máquina não tem o runuser (util-linux)")
 	}
-	return s.User, a.show(ctx, runuser, a.linuxTell(s, zenity, title, text), func(err error) bool {
-		_, e := zenityAnswer(err) // fechada no X, ou o prazo
-		return e == nil
-	})
+	return s.User, a.show(ctx, runuser, args, told)
 }
 
 func (a *Asker) tellDarwin(ctx context.Context, title, text string) (string, error) {

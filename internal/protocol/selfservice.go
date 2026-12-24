@@ -29,6 +29,8 @@ const (
 	// SelfServiceWindows: instalar as atualizações do Windows que a TI aprovou e a busca da
 	// máquina mostra pendentes (o job windows_update, sem reinício).
 	SelfServiceWindows = "windows"
+	// SelfServiceOS: no Linux, instalar as atualizações do sistema que a TI aprovou e a busca mostra pendentes (o job update, sem reinício).
+	SelfServiceOS = "sistema"
 )
 
 // Respostas do pedido.
@@ -128,6 +130,8 @@ type SelfServiceCatalog struct {
 	// Windows: as atualizações do Windows que o usuário pode instalar (nil: desligado, máquina
 	// sem Windows ou sem busca). Servidores e agentes anteriores não mandam.
 	Windows *SelfServiceWindowsState `json:"windows,omitempty"`
+	// OS: as atualizações do sistema no Linux (nil: desligado, outro sistema, servidor ou sem busca). Servidores anteriores não mandam.
+	OS *SelfServiceOSState `json:"os,omitempty"`
 	// Suggestions: as sugestões de programa deste usuário (de qualquer máquina), a mais nova
 	// primeiro, com a resposta da TI. Servidores anteriores não mandam.
 	Suggestions []SelfServiceSuggestionView `json:"suggestions,omitempty"`
@@ -188,6 +192,27 @@ type SelfServiceWinUpdate struct {
 	Exploited bool   `json:"exploited,omitempty"` // corrige falha com exploração conhecida
 	Restart   bool   `json:"restart,omitempty"`   // a instalação vai pedir reinício
 }
+
+// SelfServiceOSState são as atualizações do sistema de um Linux para a Central.
+type SelfServiceOSState struct {
+	Updates []SelfServiceOSUpdate `json:"updates"`           // as aprovadas e pendentes, até MaxSelfServiceOSUpdates
+	Total   int                   `json:"total"`             // quantas são ao todo
+	Waiting int                   `json:"waiting,omitempty"` // pendentes que esperam a aprovação da TI
+	JobID   int64                 `json:"job_id,omitempty"`  // a instalação em andamento
+	Problem string                `json:"problem,omitempty"` // o gerenciador de pacotes está quebrado: nada instala por aqui
+	ScanAt  *time.Time            `json:"scan_at,omitempty"`
+}
+
+// SelfServiceOSUpdate é a atualização de um pacote.
+type SelfServiceOSUpdate struct {
+	Name      string `json:"name"`
+	Installed string `json:"installed,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Exploited bool   `json:"exploited,omitempty"` // corrige falha com exploração conhecida
+}
+
+// MaxSelfServiceOSUpdates: quantas a Central recebe, as que corrigem falha explorada na frente.
+const MaxSelfServiceOSUpdates = 50
 
 // MaxSelfServiceWinUpdates: quantas a Central recebe (o job leva até jobs.MaxWinUpdates).
 const MaxSelfServiceWinUpdates = 50

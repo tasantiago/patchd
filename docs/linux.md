@@ -48,7 +48,7 @@ anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com
   ele podia aparecer *em dia*.
 
 **Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
-pergunta do terminal e o aviso de reinício. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
+pergunta do terminal e o aviso de reinício. Sem ele, o recado e o aviso ainda saem pelo KDE ou como notificação; a pergunta, não. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
 todos, por campanha.
 
 **Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
@@ -174,6 +174,18 @@ sem nenhum deles no computador, o resultado diz onde procurou.
 programa e com que nome ele se instala em cada família. Serve também para o pacote da própria instituição, se os computadores já usam o
 repositório dela. A página mostra em quantos computadores cada programa está e para quem a Central o oferece. Não se tira da lista um
 programa que a Central oferece ou a Padronização exige.
+
+## Atualizar e reiniciar, com a pessoa
+
+- **Pela Central:** na aba **Atualizações**, a pessoa instala na hora que quiser os pacotes que a TI já aprovou em Patch, com um botão. É o mesmo
+  job da aba Pendências, e some quando não há nada aprovado. O ícone avisa quando passa a haver. Liga e desliga junto com as do Windows, em
+  Configuração › Parâmetros › Agentes › **Atualizações do sistema na Central de software**.
+- **A hora de reiniciar:** quando um núcleo ou uma biblioteca nova pede, a aba **Reinício** deixa escolher: agora, daqui a algumas horas, ao
+  meio-dia ou às 18h.
+- **O aviso na tela:** antes de qualquer reinício pedido pela TI, uma janela diz a hora e pede para salvar, e volta cinco minutos antes. Até a
+  versão anterior, o Linux só avisava os terminais: quem estava na área de trabalho via o computador reiniciar do nada. Um administrador cancela
+  com `sudo shutdown -c`.
+- **Num servidor** (sem área de trabalho), nada disso aparece: quem atualiza e reinicia é a TI.
 
 ## Administrador por um tempo
 
