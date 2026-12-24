@@ -100,6 +100,10 @@ O que a TI manda fazer no computador precisa do computador inteiro. Por isso rod
 *Read-only file system*, o `/tmp` aparecia vazio, e a Central nunca chegava ao menu nem abria sozinha, embora os guias dissessem que sim.
 Basta atualizar o agente: a unidade é refeita na troca de versão.
 
+**Com o SELinux ligado**, que é o padrão do RHEL, do Rocky, do Alma e do Fedora, os agentes de antes de 24/12/2026 não abriam essas unidades:
+instalar, atualizar, o terminal e os scripts falhavam com *Failed to start transient service unit: Connection reset by peer*. Basta atualizar
+o agente. Não é preciso desligar o SELinux nem mexer na política dele.
+
 Um servidor mínimo sem o D-Bus (o pacote `dbus`) não abre essas unidades: nele, o terminal e os scripts continuam presos às proteções.
 
 ## O que falta em cada computador
