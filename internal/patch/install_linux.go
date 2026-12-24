@@ -79,11 +79,7 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 		if out, err := unit("-listas", "--", dnfPath, "makecache", "--refresh"); err != nil {
 			return lastLines(out, 2), fmt.Errorf("atualizar os metadados do dnf: %w", err)
 		}
-		out, err := l.run.Run(ctx, dnfPath, "advisory", "list", "--security", "--json")
-		if err != nil {
-			return "", fmt.Errorf("conferir pendências: %w", err)
-		}
-		if pending, err = parseDnfAdvisories(out); err != nil {
+		if pending, err = dnfMissing(ctx, l.run); err != nil {
 			return "", fmt.Errorf("conferir pendências: %w", err)
 		}
 		compare, tool = version.CompareRPM, "dnf"

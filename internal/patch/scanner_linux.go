@@ -81,16 +81,11 @@ func (s linuxScanner) scanDnf(ctx context.Context) protocol.ScanResult {
 	start := time.Now()
 	r := protocol.ScanResult{Source: SourceDnf}
 
-	out, err := s.run.Run(ctx, dnfPath, "advisory", "list", "--security", "--json")
+	list, err := dnfMissing(ctx, s.run)
 	r.DurationMS = time.Since(start).Milliseconds()
+	r.Missing = list // a lista parcial vem com o erro
 	if err != nil {
 		r.Error = err.Error()
-		return r
-	}
-	list, perr := parseDnfAdvisories(out)
-	r.Missing = list
-	if perr != nil {
-		r.Error = perr.Error()
 	}
 	return r
 }
