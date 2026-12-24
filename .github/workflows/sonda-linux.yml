@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm ubuntu24 mesa", "vm ubuntu26 mesa", "vm debian13 mesa", "vm fedora43 mesa"]
+        alvo: ["vm ubuntu22 pacote", "vm ubuntu24 pacote", "vm debian13 pacote", "vm fedora43 pacote", "vm rocky9 pacote", "vm rocky10 pacote"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
