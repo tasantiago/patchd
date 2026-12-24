@@ -24,6 +24,8 @@ func TestClassify(t *testing.T) {
 		{"reinício pela busca", Facts{LastSeen: recente, RebootPending: &sim}, StateReboot, "informado pela busca"},
 		{"reinício pelo kernel", Facts{LastSeen: recente, NewerKernel: true}, StateReboot, "kernel mais novo"},
 		{"macOS sem suporte", Facts{LastSeen: recente, SupportEnded: true}, StateMissing, "não recebe mais correções"},
+		{"Linux sem suporte, com o prazo", Facts{LastSeen: recente, SupportEnded: true, SupportNote: "a distribuição não recebe correções desde 30/04/2026"}, StateMissing, "desde 30/04/2026"},
+		{"sem suporte e fora do catálogo: é certo que falta", Facts{LastSeen: recente, SupportEnded: true, Unevaluated: "fora do catálogo"}, StateMissing, "sem avaliação: fora do catálogo"},
 		{"sem inventário", Facts{LastSeen: recente, NoInventory: true}, StateUnknown, "ainda não enviou inventário"},
 		{"sem catálogo", Facts{LastSeen: recente, Unevaluated: "Fedora 42 fora do catálogo"}, StateUnknown, "sem avaliação: Fedora 42"},
 		{"sem catálogo com reinício", Facts{LastSeen: recente, Unevaluated: "x", RebootPending: &sim}, StateUnknown, "reinício pendente"},

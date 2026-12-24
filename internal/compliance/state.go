@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 )
@@ -11,7 +12,7 @@ type State string
 
 const (
 	StateOK      State = "em_dia"           // avaliada, sem pendência, sem reinício pendente
-	StateMissing State = "faltando"         // correção pendente (ou major do macOS sem suporte)
+	StateMissing State = "faltando"         // correção pendente (ou versão do macOS ou do Linux sem suporte)
 	StateReboot  State = "reboot_pendente"  // correções aplicadas que só valem depois do reinício
 	StateStale   State = "sem_dado_recente" // sem contato há mais de StaleAfter (RNF-12)
 	StateUnknown State = "desconhecido"     // sem inventário, ou sem catálogo para avaliar
@@ -58,7 +59,8 @@ type Facts struct {
 	Pending       int       // pacotes (Linux) ou CVEs (Windows, macOS) com correção pendente
 	PendingUnit   string    // "pacotes" ou "CVEs"
 	Exploited     int       // dos pendentes, quantos com exploração conhecida (KEV, MSRC) ou inferida
-	SupportEnded  bool      // macOS: a major não recebe mais correções
+	SupportEnded  bool      // macOS e Linux: a versão não recebe mais correções
+	SupportNote   string    // o que dizer disso; vazio: o texto comum
 	RebootPending *bool     // da última busca: nil = a busca não soube dizer
 	NewerKernel   bool      // Linux: kernel mais novo instalado e não carregado
 }
@@ -80,10 +82,12 @@ func Unit(n int, plural string) string {
 
 // Classify aplica o RF-23 com o P-02 (compliance = resultado bom + dado fresco):
 //  1. sem contato há mais de StaleAfter: sem dado recente, seja qual for o último resultado;
-//  2. sem inventário ou sem avaliação: desconhecido;
-//  3. correção pendente ou major sem suporte: faltando;
-//  4. reinício pendente (pela busca ou pelo kernel): reboot pendente;
-//  5. senão: em dia.
+//  2. sem inventário: desconhecido;
+//  3. versão sem suporte: faltando, mesmo sem avaliação: é certo que as correções não chegam;
+//  4. sem avaliação: desconhecido;
+//  5. correção pendente: faltando;
+//  6. reinício pendente (pela busca ou pelo kernel): reboot pendente;
+//  7. senão: em dia.
 //
 // Os motivos trazem tudo o que vale saber, inclusive o que não decidiu o estado (um
 // "faltando" com reinício pendente diz as duas coisas).
@@ -112,7 +116,7 @@ func Classify(f Facts, now time.Time) (State, []string) {
 		reasons = append(reasons, fmt.Sprintf("%d %s com correção pendente (%d com exploração conhecida)", f.Pending, Unit(f.Pending, unit), f.Exploited))
 	}
 	if f.SupportEnded {
-		reasons = append(reasons, "a versão principal do sistema não recebe mais correções")
+		reasons = append(reasons, cmp.Or(f.SupportNote, "a versão principal do sistema não recebe mais correções"))
 	}
 	reboot := (f.RebootPending != nil && *f.RebootPending) || f.NewerKernel
 	if f.RebootPending != nil && *f.RebootPending {
@@ -125,9 +129,11 @@ func Classify(f Facts, now time.Time) (State, []string) {
 	switch {
 	case stale:
 		return StateStale, reasons
+	case f.SupportEnded:
+		return StateMissing, reasons
 	case f.Unevaluated != "":
 		return StateUnknown, reasons
-	case f.Pending > 0 || f.SupportEnded:
+	case f.Pending > 0:
 		return StateMissing, reasons
 	case reboot:
 		return StateReboot, reasons

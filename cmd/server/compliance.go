@@ -65,6 +65,7 @@ type complianceStore interface {
 	ResolveMachine(ctx context.Context, prefix string) (string, bool, error)
 	LatestInventory(ctx context.Context, id string) (protocol.InventoryReport, bool, error)
 	LatestScan(ctx context.Context, id string) (protocol.PatchScanReport, bool, error)
+	HostState(ctx context.Context, id string) (store.HostState, bool, error)
 	UbuntuEcosystemsKnown(ctx context.Context) ([]string, error)
 	UbuntuAdvisories(ctx context.Context, ecosystem string, sources []string) ([]compliance.Advisory, error)
 	FedoraReleasesKnown(ctx context.Context) ([]string, error)
@@ -101,14 +102,16 @@ type machineEval struct {
 	Collected time.Time
 	Catalog   string // ecossistema (Ubuntu), versão (Fedora) ou produto do MSRC (Windows)
 	Linux     *compliance.LinuxResult
-	Windows   *compliance.WindowsResult
-	WinTarget compliance.WindowsTarget
-	MacOS     *macEval
-	Simulated bool // Windows: o build veio de -build
-	NoMachine bool // simulação sem máquina (-macos)
-	Third     *thirdparty.Result
-	Warnings  []string // fontes do catálogo atrasadas (Aula 6.6)
-	Note      string   // por que não houve avaliação (SO ainda não suportado, versão fora do catálogo)
+	// LinuxState: o que o agente disse do Linux; com o nome e a versão do sistema, diz até quando ele recebe correções.
+	LinuxState *protocol.LinuxState
+	Windows    *compliance.WindowsResult
+	WinTarget  compliance.WindowsTarget
+	MacOS      *macEval
+	Simulated  bool // Windows: o build veio de -build
+	NoMachine  bool // simulação sem máquina (-macos)
+	Third      *thirdparty.Result
+	Warnings   []string // fontes do catálogo atrasadas (Aula 6.6)
+	Note       string   // por que não houve avaliação (SO ainda não suportado, versão fora do catálogo)
 	// NoInventory: a máquina nunca enviou inventário (Note explica).
 	NoInventory bool
 }
@@ -287,6 +290,15 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 	ev.OS, ev.Collected = inv.OS, inv.CollectedAt
 	if (opts.Assume != "" || opts.Build != "") && inv.OS.ID != "windows" {
 		return ev, fmt.Errorf("-como e -build só valem para máquinas Windows (esta é %s)", inv.OS.ID)
+	}
+	if inv.OS.Family == "linux" {
+		h, _, err := st.HostState(ctx, id)
+		if err != nil {
+			return ev, err
+		}
+		if h.State != nil {
+			ev.LinuxState = h.State.Linux
+		}
 	}
 	if err := checkCatalog(ctx, st, catalogSourcesFor(inv.OS.ID), opts.Now, &ev); err != nil {
 		return ev, err

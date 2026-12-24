@@ -309,6 +309,17 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 	}
 	v.HasInventory = true
 	v.OSParams = osParams(inv.OS)
+	if inv.OS.Family == "linux" { // docs/linux.md
+		h, _, err := a.store.HostState(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		var l *protocol.LinuxState
+		if h.State != nil {
+			l = h.State.Linux
+		}
+		v.OSParams = append(v.OSParams, linuxParams(inv.OS, l, a.now())...)
+	}
 	if inv.Hardware != nil {
 		hw := *inv.Hardware
 		v.HWParams = hardwareParams(hw)
