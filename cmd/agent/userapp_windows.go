@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -39,6 +40,9 @@ func managedAppPath() string {
 	}
 	return userAppPath()
 }
+
+// runCentralFiles é do serviço do Linux.
+func runCentralFiles([]string, io.Writer) int { return exitConfig }
 
 // syncUserApp põe (ou tira) o app do logon. Só o serviço instalado mexe nisso.
 func syncUserApp(logger *slog.Logger, enabled bool, name string) {

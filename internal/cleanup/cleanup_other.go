@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 func systemFree() int64 {
@@ -66,7 +67,9 @@ func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 		// O systemd-tmpfiles limpa /tmp e /var/tmp pela idade, com a regra do próprio sistema,
 		// e é feito para rodar como root sem seguir links.
 		if t := lookTool("/usr/bin/systemd-tmpfiles", "/bin/systemd-tmpfiles"); t != "" {
-			c.runTool(ctx, &rep, 10*time.Minute, t, "--clean")
+			// Fora das proteções do serviço: lá dentro, o /tmp é só do agente, e está vazio.
+			o := platform.Outside(platform.Unit{Timeout: 10 * time.Minute}, t, "--clean")
+			c.runTool(ctx, &rep, 11*time.Minute, o.Name, o.Args...)
 		} else {
 			rep.note = "sem o systemd-tmpfiles"
 		}

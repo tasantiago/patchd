@@ -40,6 +40,10 @@ func TestSystemdUnit(t *testing.T) {
 			t.Errorf("a unidade deveria conter %q:\n%s", quer, u)
 		}
 	}
+	// No mesmo caminho o systemd fica com o ProtectSystem: a linha parecia liberar, e não liberava nada.
+	if strings.Contains(u, "ReadWritePaths=-/usr") || strings.Count(u, "\nReadWritePaths=") != 1 {
+		t.Errorf("ReadWritePaths sem efeito:\n%s", u)
+	}
 	// StartLimitIntervalSec é opção da seção [Unit]; na [Service], o systemd a ignora com aviso.
 	unit, service, _ := strings.Cut(u, "[Service]")
 	if !strings.Contains(unit, "StartLimitIntervalSec=0") || strings.Contains(service, "StartLimit") {

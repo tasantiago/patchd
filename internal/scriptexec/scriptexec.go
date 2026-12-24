@@ -29,6 +29,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/bundle"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -231,18 +232,29 @@ func RunLocalMax(ctx context.Context, dir, name string, args []string, max int) 
 	// #nosec G204 -- o programa é o interpretador de caminho fixo deste sistema; os argumentos vêm de um
 	// job assinado e conferido pelo pacote jobs. No terminal do administrador (internal/cmdexec), o
 	// argumento é o comando que o admin digitou: executá-lo é a função, com sessão, motivo e registro.
-	cmd := exec.CommandContext(ctx, name, args...)
+	c := outside(ctx, dir, name, args)
+	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = waitDelay
 	buf := tailBuffer{max: max}
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	err := runProcess(ctx, cmd)
+	err := runProcess(ctx, cmd, c.Stop)
 	code := 0
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		code = ee.ExitCode()
 	}
 	return buf.Bytes(), code, err
+}
+
+// outside: no serviço do Linux, o script e o comando do terminal veem o computador como ele é, com a pasta das pessoas e o /tmp de
+// verdade, como no Windows e no macOS. O prazo do systemd só vale se o agente sair antes de encerrar o que pediu.
+func outside(ctx context.Context, dir, name string, args []string) platform.Command {
+	u := platform.Unit{Dir: dir, Env: []string{"HOME=/root"}}
+	if d, ok := ctx.Deadline(); ok {
+		u.Timeout = max(time.Until(d), 0) + 10*time.Second
+	}
+	return platform.Outside(u, name, args...)
 }
 
 func clip(out []byte) (string, bool) {

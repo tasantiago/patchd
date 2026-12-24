@@ -13,9 +13,11 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 )
 
-func runProcess(_ context.Context, cmd *exec.Cmd) error {
+// stop encerra o que roda fora do processo que o agente abriu (a unidade do systemd).
+func runProcess(_ context.Context, cmd *exec.Cmd, stop func() bool) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
+		stop()
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		if errors.Is(err, syscall.ESRCH) {
 			return os.ErrProcessDone
