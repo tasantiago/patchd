@@ -84,7 +84,7 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 		case "fora": // o intermediário do systemd-run com o SELinux ligado (internal/platform): só o serviço do Linux o chama
 			return platform.Relay(args[1:], os.Stdin, os.Stdout, os.Stderr)
 		case "fora-dentro":
-			return platform.RelayInside(args[1:], os.Stdin, os.Stdout, os.Stderr)
+			return platform.RelayInside(args[1:])
 		case "tela-auxiliar": // a Tela remota (docs/tela-remota.md): só o agente o abre
 			return runScreenHelper(args[1:], os.Stdin, stdout, stderr)
 		}

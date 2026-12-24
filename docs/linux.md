@@ -110,8 +110,8 @@ programa guardado em `/var/lib`. Rode isto uma vez em cada um, no terminal da p�
 d=/var/lib/patchd/update; mkdir -p -m 700 $d && chcon -t bin_t $d && rm -f $d/attempt.json
 ```
 
-Em minutos o agente se troca, e daí em diante vai sozinho. **Computadores › Linux** diz quantos ainda faltam. Instalar o `.rpm` do painel por cima
-também serve.
+O agente se troca no contato seguinte, em até uma hora, e daí em diante vai sozinho. **Computadores › Linux** diz quantos ainda faltam. Instalar o
+`.rpm` do painel por cima também serve.
 
 Um servidor mínimo sem o D-Bus (o pacote `dbus`) não abre essas unidades: nele, o terminal e os scripts continuam presos às proteções.
 
