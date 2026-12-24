@@ -8,7 +8,8 @@ Um arquivo só. O painel o monta na hora: o agente publicado, com o endereço do
 1. No painel, em **Configuração › Agente**, crie um token de registro: por quanto tempo ele vale e para quantos computadores.
 2. Na página do token, no quadro **Windows**, clique em **Baixar o instalador (.exe)**. **Trate o arquivo como o token**: quem o tem
    registra um computador. Há outro para os computadores com processador ARM.
-3. No computador, dois cliques no arquivo e **Sim** na pergunta do Windows. Em menos de um minuto, uma janela diz como foi:
+3. No computador, dois cliques no arquivo e **Sim** na pergunta do Windows, que mostra *Agente patchd*, de fornecedor desconhecido. Em
+   menos de um minuto, uma janela diz como foi:
 
 | A janela diz | O que aconteceu |
 |---|---|
