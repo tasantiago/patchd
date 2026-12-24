@@ -16,7 +16,9 @@ fedora4*) n=${alvo#fedora}; url=$(acha https://dl.fedoraproject.org/pub/fedora/l
 rocky8) url=https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2 ;;
 rocky9) url=https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2 ;;
 rocky10) url=https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2 ;;
-suse) url=https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2 ;;
+leap156) url=https://download.opensuse.org/distribution/leap/15.6/appliances/openSUSE-Leap-15.6-Minimal-VM.x86_64-Cloud.qcow2 ;;
+tumble) url=https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2 ;;
+leap160) for b in https://download.opensuse.org/distribution/leap/16.0/appliances/ https://ftp.gwdg.de/pub/opensuse/distribution/leap/16.0/appliances/ https://ftp.fau.de/opensuse/distribution/leap/16.0/appliances/ https://mirrors.kernel.org/opensuse/distribution/leap/16.0/appliances/; do curl -fsSL "$b" | grep -oE "[A-Za-z0-9._-]*\.qcow2" | sort -u > /tmp/lista; echo "FATO $b $(tr '\n' ' ' < /tmp/lista | cut -c1-600)"; n=$(grep -E "Minimal-VM.*Cloud.*\.qcow2$" /tmp/lista | grep -E "x86_64" | tail -1); [ -n "$n" ] && { url=$b$n; break; }; done ;;
 esac
 echo "FATO imagem $url"; curl -fsSL --retry 3 -o base.img "$url" || { echo "FATO imagem NAO BAIXOU"; exit 1; }
 qemu-img create -q -f qcow2 -b base.img -F qcow2 d.qcow2 20G

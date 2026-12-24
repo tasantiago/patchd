@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm fedora43 entrega"]
+        alvo: ["suse-img opensuse/leap:15.6", "suse-img opensuse/leap:16.0", "suse-img opensuse/tumbleweed", "vm leap156 zfatos", "vm leap160 zfatos", "vm tumble zfatos"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
