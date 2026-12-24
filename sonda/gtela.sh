@@ -8,3 +8,4 @@ for i in $(seq 200); do docker exec cx systemctl is-system-running 2>/dev/null |
 docker exec cx sh -c '. /etc/os-release; echo "== $PRETTY_NAME"; cat /inst.cod; tail -3 /inst.log; gnome-shell --version; gst-launch-1.0 --version | head -1; ibus version; id ana >/dev/null 2>&1 || useradd -m ana; loginctl enable-linger ana; U=$(id -u ana); for i in $(seq 30); do [ -S /run/user/$U/bus ] && break; sleep 1; done; chmod -R a+rX /sonda; runuser -u ana -- env HOME=/home/ana XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME LIBGL_ALWAYS_SOFTWARE=1 LANG=C.UTF-8 bash /sonda/dentro.sh'
 mkdir -p /tmp/fotos; for f in 1 2 3; do docker cp -q cx:/tmp/f$f.jpg /tmp/fotos/$f.jpg 2>/dev/null; done
 docker rm -f cx >/dev/null
+# 0611
