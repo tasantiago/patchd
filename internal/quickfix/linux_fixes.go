@@ -40,7 +40,11 @@ func (f *Fixer) session() (*askscreen.Session, error) {
 	if f.Session == nil {
 		return nil, ErrNotHere
 	}
-	return f.Session()
+	s, err := f.Session()
+	if errors.Is(err, askscreen.ErrNoUser) {
+		return nil, errNobody
+	}
+	return s, err
 }
 
 // soundUnits: os serviços de som da sessão, na ordem em que voltam. O PulseAudio, nas distribuições mais antigas.
@@ -149,6 +153,9 @@ func (f *Fixer) domainLogin(ctx context.Context) (string, error) {
 			return "", fmt.Errorf("reiniciar o %s: %w", d.name, err)
 		}
 		if !f.active(ctx, ctl, d.unit) {
+			if f.notForHere(ctx, ctl, d.unit) {
+				continue
+			}
 			return "", fmt.Errorf("o %s iniciou e parou de novo: veja o que ele diz no terminal (journalctl -u %s -n 30)", d.name, d.unit)
 		}
 		return "o computador vai perguntar de novo ao domínio (" + d.name + " reiniciado, com o que ele guardava vencido)", nil
