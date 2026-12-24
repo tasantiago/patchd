@@ -184,3 +184,9 @@ func notRefreshed(err error) error {
 func (linuxScanner) History(ctx context.Context, max int) ([]protocol.UpdateHistoryEntry, error) {
 	return nil, ErrNotImplemented
 }
+
+// hasSecurityRepo diz se algum repositório do computador é só de correções de segurança (noble-security, trixie-security). Sem ler a lista, supõe que sim.
+func hasSecurityRepo(listDir func(string) ([]string, error)) bool {
+	names, err := listDir(aptListsDir)
+	return err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "-security_") })
+}
