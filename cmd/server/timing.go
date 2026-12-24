@@ -99,6 +99,11 @@ func (x timedStore) LatestScan(ctx context.Context, id string) (protocol.PatchSc
 	return x.st.LatestScan(ctx, id)
 }
 
+func (x timedStore) HostState(ctx context.Context, id string) (store.HostState, bool, error) {
+	defer x.t.add("HostState", time.Now())
+	return x.st.HostState(ctx, id)
+}
+
 func (x timedStore) UbuntuEcosystemsKnown(ctx context.Context) ([]string, error) {
 	defer x.t.add("UbuntuEcosystemsKnown", time.Now())
 	return x.st.UbuntuEcosystemsKnown(ctx)

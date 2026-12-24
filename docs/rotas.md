@@ -68,7 +68,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (65)
+## Sessão (página) (67)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -119,6 +119,8 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/inventario` |
 | GET | `/painel/jobs` |
 | GET | `/painel/lentidao` |
+| GET | `/painel/linux.csv` |
+| GET | `/painel/linux` |
 | GET | `/painel/macs.csv` |
 | GET | `/painel/macs/programas` |
 | GET | `/painel/macs` |

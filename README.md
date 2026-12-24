@@ -58,6 +58,10 @@ Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetur
 
 O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM. O painel monta o instalador (`.pkg`), já com o token de registro. Daí em diante, o agente cuida do inventário, das vulnerabilidades, dos programas, do FileVault e da atualização do próprio macOS, em que a pessoa, no máximo, escolhe a hora. Em **Computadores → Macs** estão todos eles, com o que falta e por que cada um ainda não atualizou. O que dá para fazer, o que a Apple exige e os limites estão em [docs/macos.md](docs/macos.md).
 
+### Computadores com Linux
+
+Quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. As distribuições conferidas e os limites estão em [docs/linux.md](docs/linux.md).
+
 ### Apple Business (opcional)
 
 A integração nativa usa o MDM hospedado pela Apple para importar dispositivos, associar Blueprints autorizados e acompanhar campanhas de atualização do macOS pela versão efetivamente instalada. Reutiliza PostgreSQL, inventário e campanhas do PatchD, sem novo servidor MDM ou contêiner obrigatório. O agente continua complementar; a correlação por serial evita duplicar o mesmo equipamento.

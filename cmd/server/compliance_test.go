@@ -37,6 +37,12 @@ type bancoComplianceFalso struct {
 	refs     []thirdparty.Ref
 	cycles   []thirdparty.Cycle
 	situacao map[string]store.CatalogSourceStatus
+	estados  map[string]*protocol.MachineState
+}
+
+func (b *bancoComplianceFalso) HostState(_ context.Context, id string) (store.HostState, bool, error) {
+	s, ok := b.estados[id]
+	return store.HostState{State: s}, ok, nil
 }
 
 func (b *bancoComplianceFalso) CatalogStatus(_ context.Context, sources []string) ([]store.CatalogSourceStatus, error) {

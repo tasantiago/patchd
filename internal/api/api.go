@@ -76,6 +76,7 @@ type Store interface {
 	LatestScan(ctx context.Context, machineID string) (protocol.PatchScanReport, bool, error)
 	LatestScans(ctx context.Context, ids []string) (map[string]protocol.PatchScanReport, error)
 	MacCount(ctx context.Context) (int, error)
+	LinuxCount(ctx context.Context) (int, error)
 	// Autoatendimento (Aula 17.1).
 	SelfServiceOffers(ctx context.Context) ([]store.SelfServiceOffer, error)
 	SetSelfServiceOffer(ctx context.Context, o store.SelfServiceOffer) error
@@ -579,6 +580,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
 	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
 	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
+	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                          // docs/linux.md
+	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                       // idem
 	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                    // docs/linux.md
 	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))              // idem
 	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                // idem
