@@ -33,10 +33,10 @@ type macInstallerView struct {
 	Problem string // por que o servidor não monta o instalador
 }
 
-// macAgents: os agentes do Mac na versão publicada. problem: por que não há instalador.
-func (a *api) macAgents() (version string, files []release.File, problem string) {
+// publishedAgents: os agentes de um sistema na versão publicada, por processador. problem: por que não há instalador.
+func (a *api) publishedAgents(goos string) (version string, files map[string]release.File, problem string) {
 	if a.publicURL == "" {
-		return "", nil, "o servidor está sem o endereço público (PATCHD_PUBLIC_URL), e o instalador precisa dizer onde o Mac se registra"
+		return "", nil, "o servidor está sem o endereço público (PATCHD_PUBLIC_URL), e o instalador precisa dizer onde o computador se registra"
 	}
 	version, err := a.publishedVersion()
 	if err != nil || version == "" {
@@ -46,15 +46,24 @@ func (a *api) macAgents() (version string, files []release.File, problem string)
 	if err != nil {
 		return "", nil, "a versão publicada do agente não pôde ser lida"
 	}
+	files = map[string]release.File{}
 	for _, f := range m.Files {
-		if f.OS == "darwin" && (f.Arch == "arm64" || f.Arch == "amd64") {
-			files = append(files, f)
+		if f.OS == goos && (f.Arch == "arm64" || f.Arch == "amd64") {
+			files[f.Arch] = f
 		}
 	}
-	if len(files) != 2 {
+	return version, files, ""
+}
+
+func (a *api) macAgents() (version string, files []release.File, problem string) {
+	version, by, problem := a.publishedAgents("darwin")
+	switch {
+	case problem != "":
+		return "", nil, problem
+	case len(by) != 2:
 		return "", nil, "a versão publicada não tem o agente do Mac para os dois processadores"
 	}
-	return version, files, ""
+	return version, []release.File{by["arm64"], by["amd64"]}, ""
 }
 
 // macPkgVersion: "0.90.0" de "v0.90.0" e de "v0.90.0-rc1".
