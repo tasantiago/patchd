@@ -92,7 +92,8 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
   aceita, o vídeo chega, e um texto com acentos, símbolos e emoji sai igual em três arranjos de teclado.
 - **Linux Mint 27 e Zorin 18 instalados do ISO deles**, com o Cinnamon e o GNOME no X11: Tela remota, texto igual nos três arranjos, som, barra,
   recado, Central, bloqueio e o aviso de reinício. No Mint, a janela que pede a senha de administrador aceitou a da conta de suporte.
-- **A entrega automática com o servidor e o agente de verdade**, em ENTREGAVM: do contato ao fim da instalação, de 5 a 9 segundos.
+- **A entrega automática com o servidor e o agente de verdade**, em ENTREGAVM: do contato ao fim da instalação, de 5 a 9 segundos. E com 300
+  computadores de mentira falando ao mesmo tempo logo depois da aprovação: cada um recebeu um pedido só, e o último em 3 segundos.
 
 ## O que não foi testado de verdade
 
