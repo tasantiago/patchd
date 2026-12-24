@@ -137,7 +137,7 @@ func TestCatalogoDebian(t *testing.T) {
 	if err != nil || len(cov) != 2 || cov[0].Source != "Ubuntu" || cov[0].InKEV != 0 || cov[1].Source != "Debian" || cov[1].InKEV != 1 {
 		t.Errorf("cobertura do KEV: %+v %v", cov, err)
 	}
-	if r, err := st.KEVRecent(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil || len(r) != 1 || r[0].USNs != 0 {
+	if r, err := st.KEVRecent(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil || len(r) != 1 || r[0].USNs != 0 || r[0].Debian != 1 {
 		t.Errorf("a CVE do Debian não conta como USN: %+v %v", r, err)
 	}
 }

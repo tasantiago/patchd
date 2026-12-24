@@ -102,6 +102,9 @@ func where(r store.KEVRecentVuln) string {
 	if r.USNs > 0 {
 		parts = append(parts, fmt.Sprintf("Ubuntu %d USN(s)", r.USNs))
 	}
+	if r.Debian > 0 {
+		parts = append(parts, fmt.Sprintf("Debian %d aviso(s)", r.Debian))
+	}
 	if len(r.Fedora) > 0 {
 		parts = append(parts, "Fedora "+strings.Join(r.Fedora, ","))
 	}

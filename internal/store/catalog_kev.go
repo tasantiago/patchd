@@ -87,6 +87,7 @@ type KEVRecentVuln struct {
 	kev.Vuln
 	MSRC   []string // documentos do MSRC que a citam
 	USNs   int      // USNs válidas que a citam
+	Debian int      // DSAs e DLAs que a citam
 	Fedora []string // versões do Fedora com update que a cita diretamente
 	Apple  []string // versões do macOS que a corrigem
 	// Inferred: sem citação direta no Fedora, o primeiro update de segurança estável de cada
@@ -109,6 +110,8 @@ func (p *Postgres) KEVRecent(ctx context.Context, since time.Time) ([]KEVRecentV
 		       coalesce((SELECT array_agg(DISTINCT v.document_id) FROM msrc_vulns v WHERE v.cve = k.cve), '{}'),
 		       (SELECT count(DISTINCT c.usn_id) FROM ubuntu_usn_cves c JOIN ubuntu_usns u ON u.id = c.usn_id
 		         WHERE c.cve = k.cve AND u.withdrawn IS NULL AND c.ecosystem LIKE 'Ubuntu:%'),
+		       (SELECT count(DISTINCT c.usn_id) FROM ubuntu_usn_cves c JOIN ubuntu_usns u ON u.id = c.usn_id
+		         WHERE c.cve = k.cve AND u.withdrawn IS NULL AND c.ecosystem LIKE 'Debian:%'),
 		       coalesce((SELECT array_agg(DISTINCT u.release) FROM fedora_update_cves c JOIN fedora_updates u ON u.alias = c.alias
 		         WHERE c.cve = k.cve), '{}'),
 		       coalesce((SELECT array_agg(a.product_version ORDER BY a.product_version) FROM apple_release_cves a
@@ -124,7 +127,7 @@ func (p *Postgres) KEVRecent(ctx context.Context, since time.Time) ([]KEVRecentV
 		var r KEVRecentVuln
 		var due *time.Time
 		if err := rows.Scan(&r.CVE, &r.Vendor, &r.Product, &r.Name, &r.Added, &due, &r.Ransomware, &r.CWEs,
-			&r.MSRC, &r.USNs, &r.Fedora, &r.Apple); err != nil {
+			&r.MSRC, &r.USNs, &r.Debian, &r.Fedora, &r.Apple); err != nil {
 			rows.Close()
 			return nil, err
 		}
