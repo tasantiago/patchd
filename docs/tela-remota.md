@@ -227,7 +227,7 @@ da pessoa, vê o que ela vê: na tela de entrada, ou com a sessão dela em segun
 No **GNOME com Wayland**, o auxiliar pede a imagem e a entrada ao próprio GNOME, pelas interfaces com que ele compartilha a tela
 (`org.gnome.Mutter.ScreenCast` e `org.gnome.Mutter.RemoteDesktop`), e lê a imagem com o `gst-launch-1.0`. O GNOME só aperta teclas que existem no
 teclado em uso, e por isso o texto vai como uma pessoa o digitaria: a tecla da letra; a do acento e a da letra; ou, para um sinal que o teclado
-não tem, `Ctrl+Shift+U` e o número dele.
+não tem, `Ctrl+Shift+U` e o número dele. O que cada tecla escreve, o auxiliar pergunta ao próprio Wayland (`wl_keyboard`), antes de cada texto.
 
 **Conferido** num Ubuntu 24.04 com Xfce, pelo painel: a pergunta, a imagem, o clique duplo que abre uma pasta, o atalho que abre o terminal, a
 digitação com acentos, e a pessoa encerrando pelo aviso.

@@ -510,6 +510,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN16 | No GNOME e no Cinnamon, a janela que pede a senha de administrador aceita a da conta de suporte, mesmo com outro administrador no computador | **feito** |
 | LIN17 | A Central no Linux: som, teclado e "um programa fecha sozinho" respondem o que o computador tem; o teclado troca de arranjo e as configurações abrem num clique. As quedas passam a ser vistas no Ubuntu, no Fedora e no RHEL, também no painel | **feito** |
 | LIN18 | Na Central do Linux, a pessoa instala o que a TI já aprovou e escolhe a hora de reiniciar. O reinício pedido pela TI passa a avisar na área de trabalho: antes, só nos terminais | **feito** |
+| LIN19 | Tela remota no GNOME: o arranjo do teclado vem do próprio Wayland. No Fedora, sem o servidor X no ar, o texto parava no meio, no primeiro sinal que pede AltGr e Shift | **feito** |
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
