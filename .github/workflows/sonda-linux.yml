@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm rocky9 atualiza", "vm fedora43 atualiza", "vm rocky10 atualiza", "vm rocky8 atualiza", "vm ubuntu24 atualiza"]
+        alvo: ["vm rocky8 dia", "vm rocky9 dia", "vm rocky10 dia", "vm fedora43 dia", "vm fedora43 tela", "vm rocky10 tela"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
