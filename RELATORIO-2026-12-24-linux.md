@@ -70,7 +70,9 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
   agente se trocar sozinho.
 - **7 derivados com o sistema de cada um ligado**, tudo pedido pelo painel, com os avisos de verdade: Mint 27, Zorin 18, Pop!_OS 26.04,
   elementary 8, LMDE 7, Kali e Deepin 25. Toda pendência dos cinco primeiros saiu com o número do aviso.
-RESULTADO
+- **A Tela remota do começo ao fim em cinco máquinas virtuais com o GNOME no Wayland** (Ubuntu 26.04, Debian 13, Fedora 43, Rocky 9 e 10): a pessoa
+  aceita, o vídeo chega, e um texto com acentos, símbolos e emoji sai igual em três arranjos de teclado.
+MINTZORIN
 
 ## O que não foi testado de verdade
 
