@@ -114,3 +114,10 @@ func (s *Snapd) Recusa(erro string) {
 	defer s.mu.Unlock()
 	s.recusa = erro
 }
+
+// Poe instala um programa.
+func (s *Snapd) Poe(a linuxapps.Snap) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snaps = append(s.snaps, a)
+}

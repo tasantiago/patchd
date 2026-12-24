@@ -21,7 +21,7 @@ func TestDefault(t *testing.T) {
 func TestParseRecusa(t *testing.T) {
 	casos := map[string]string{
 		`{"version": 2, "apps": []}`: "versão 2",
-		`{"version": 1, "apps": [{"id": "x", "os": "linux", "category": "eol", "match": "x"}]}`:                                                                  "use windows ou macos",
+		`{"version": 1, "apps": [{"id": "x", "os": "freebsd", "category": "eol", "match": "x"}]}`:                                                                "use windows, macos ou linux",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "feed", "match": "x"}]}`:                                                               "exige source",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "feed", "match": "x", "source": {"type": "ftp", "id": "a"}}]}`:                         "fonte \"ftp\"",
 		`{"version": 1, "apps": [{"id": "x", "os": "windows", "category": "minimum", "match": "x", "min_version": "Auto"}]}`:                                     "min_version numérica",

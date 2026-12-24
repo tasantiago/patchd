@@ -579,6 +579,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
 	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
 	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
+	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                    // docs/linux.md
+	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))              // idem
+	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                // idem
 	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
 	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
@@ -806,6 +809,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/https", a.sameOrigin(a.adminAction(a.serverURLAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terceiros/atualizar", a.sameOrigin(a.adminAction(a.thirdPartyUpdateAction)))
 	mux.Handle("POST /painel/maquinas/{id}/software/remover", a.sameOrigin(a.adminAction(a.removeSoftwareAction)))    // remover um programa (job desinstalar)
+	mux.Handle("POST /painel/maquinas/{id}/software/instalar", a.sameOrigin(a.supportAction(a.linuxInstallAction)))   // docs/linux.md: o da lista da TI; outro pacote, só o administrador
 	mux.Handle("POST /painel/maquinas/{id}/bios/preparar", a.sameOrigin(a.adminAction(a.prepareBIOSAction)))          // Aula 21.4
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/revelar", a.sameOrigin(a.adminAction(a.revealBIOSAction)))   // Aula 21.4
 	mux.Handle("POST /painel/maquinas/{id}/bios/{guarda}/gravar", a.sameOrigin(a.adminAction(a.writeBIOSAction)))     // Aula 21.5

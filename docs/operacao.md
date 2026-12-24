@@ -751,6 +751,9 @@ adiados, não deram certo), os programas mais pedidos e as recusas recentes (da 
 Os indicadores filtram a tabela. Muitos "adiados" de um programa pedem uma campanha fora do
 expediente; "não deram certo" repetidos num programa pedem olhar o instalador aprovado.
 
+A mesma oferta serve ao Windows, ao Mac e ao Linux. A coluna do programa diz em quais deles a loja o mostra. No Linux ele vem dos
+repositórios do computador, sem versão a aprovar, e a oferta que só atualiza não aparece ([linux.md](linux.md), "Instalar um programa").
+
 ## Auditoria: retenção e linha de comando (Aula 18.1)
 
 - **Retenção da trilha**: `PATCHD_RETENTION_AUDIT_DAYS` (padrão 1825 dias, 5 anos; `0` guarda

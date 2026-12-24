@@ -21,7 +21,7 @@ const (
 )
 
 // beforeJobs: as tarefas que mexem no computador. O diagnóstico, as perguntas e os recados só olham.
-var beforeJobs = []string{jobs.TypeThirdParty, jobs.TypeWinUpdate, jobs.TypeMacUpdate, jobs.TypeUpdate, jobs.TypeUninstall, jobs.TypeScript, jobs.TypeBIOSSettings, jobs.TypeCommand, jobs.TypeIsolate, jobs.TypeServerURL}
+var beforeJobs = []string{jobs.TypeThirdParty, jobs.TypeWinUpdate, jobs.TypeMacUpdate, jobs.TypeUpdate, jobs.TypeInstall, jobs.TypeUninstall, jobs.TypeScript, jobs.TypeBIOSSettings, jobs.TypeCommand, jobs.TypeIsolate, jobs.TypeServerURL}
 
 type beforeRow struct {
 	timelineItem

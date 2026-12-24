@@ -38,7 +38,7 @@ func TestAbaAutoatendimento(t *testing.T) {
 		t.Errorf("leitura: %d", r.Code)
 	}
 	b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String()
-	if !strings.Contains(b, `>Catálogo da Central</a>`) || !strings.Contains(b, `7-Zip <span class="muted"><code>7zip</code> · Windows</span></td><td><code>26.04</code></td>`) ||
+	if !strings.Contains(b, `>Catálogo da Central</a>`) || !strings.Contains(b, `7-Zip <span class="muted"><code>7zip</code> · Windows e Linux</span></td><td><code>26.04</code></td>`) ||
 		!strings.Contains(b, "fora da loja") || strings.Contains(b, "vcredist-2008") {
 		t.Errorf("aba:\n%s", b)
 	}
@@ -82,7 +82,7 @@ func TestAbaAutoatendimento(t *testing.T) {
 			t.Errorf("prévia pela máquina %q", digitado)
 		}
 	}
-	if b := pagina(h, "GET", aba+"&maquina=nao-existe", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Nenhuma máquina Windows com esse nome ou ID") ||
+	if b := pagina(h, "GET", aba+"&maquina=nao-existe", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Nenhuma máquina Windows ou Linux com esse nome ou ID") ||
 		strings.Contains(b, "<td>7-Zip</td><td><code>26.01</code>") {
 		t.Error("máquina que não existe")
 	}

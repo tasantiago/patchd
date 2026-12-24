@@ -165,7 +165,7 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (18)
+## Atendimento (ação) (19)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -185,12 +185,13 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/maquinas/{id}/diagnostico` |
 | POST | `/painel/maquinas/{id}/ligar` |
 | POST | `/painel/maquinas/{id}/recado` |
+| POST | `/painel/maquinas/{id}/software/instalar` |
 | POST | `/painel/telegram/autenticador/novo` |
 | POST | `/painel/telegram/autenticador` |
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (8)
+## Atendimento (leitura) (9)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -199,6 +200,7 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/atendimento/lote` |
 | GET | `/painel/atendimento/novo` |
 | GET | `/painel/atendimento/{id}/foto/{foto}` |
+| GET | `/painel/linux/programas` |
 | GET | `/painel/maquinas/{id}/resumo` |
 | GET | `/painel/pessoas/ver` |
 | GET | `/painel/pessoas` |
@@ -234,7 +236,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (133)
+## Admin (ação) (135)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -296,6 +298,8 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/inventario/nao-autorizados/{id}/remover` |
 | POST | `/painel/inventario/nao-autorizados/{id}/tirar` |
 | POST | `/painel/jobs/{id}/cancelar` |
+| POST | `/painel/linux/programas/incluir` |
+| POST | `/painel/linux/programas/tirar` |
 | POST | `/painel/macs/atualizar` |
 | POST | `/painel/macs/conta-de-suporte/{acao}` |
 | POST | `/painel/macs/programas/incluir` |

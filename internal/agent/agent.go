@@ -78,6 +78,9 @@ type Agent struct {
 	// Uninstall remove um programa em silêncio (job desinstalar). nil: o agente recusa esses
 	// jobs. jobs.ErrRefused vira "rejeitado"; jobs.ErrRetry, "adiado".
 	Uninstall func(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error)
+	// AddProgram instala um programa dos repositórios do Linux (job instalar). nil: o agente recusa
+	// esses jobs. Os erros valem como os de Uninstall.
+	AddProgram func(ctx context.Context, jobID int64, p jobs.InstallParams) (string, error)
 	// WinUpdate instala atualizações do Windows pelo WUA (job windows_update, Aula 16.1).
 	// nil: o agente recusa esses jobs (só o Windows). Erro com jobs.ErrNotPending vira
 	// "rejeitado"; com jobs.ErrRetry, "adiado". Nunca reinicia.
@@ -619,6 +622,21 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 			if a.Client.SupportsStandardization() {
 				a.Wake()
 			}
+		}
+		a.saveStateOrLog(state)
+	}
+
+	// Programa novo no Linux (docs/linux.md): o inventário de depois vai antes dos resultados.
+	if len(accepted.adds) > 0 {
+		res, ran := a.runAdds(ctx, accepted.adds)
+		state.PendingJobResults = append(state.PendingJobResults, res...)
+		if ctx.Err() != nil {
+			state.InventoryFirst = state.InventoryFirst || ran
+			a.saveStateOrLog(state)
+			return outcomeTransient
+		}
+		if ran {
+			a.resendInventory(ctx, &state)
 		}
 		a.saveStateOrLog(state)
 	}

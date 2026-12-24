@@ -49,7 +49,7 @@ func TestAutoatendimentoNoMac(t *testing.T) {
 
 	// A tela de ofertas mostra os programas dos dois sistemas, com onde cada um aparece.
 	b := pagina(h, "GET", "/painel/configuracao?aba=autoatendimento", sessaoAdmin, nil).Body.String()
-	for _, quer := range []string{"<code>google-chrome</code> · Windows e Mac", "<code>7zip</code> · Windows"} {
+	for _, quer := range []string{"<code>google-chrome</code> · Windows, Mac e Linux", "<code>7zip</code> · Windows e Linux", "<code>notepad-plus-plus</code> · Windows<"} {
 		if !strings.Contains(b, quer) {
 			t.Errorf("ofertas sem %q", quer)
 		}

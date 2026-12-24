@@ -411,6 +411,10 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		ag.Uninstall = un
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityUninstall)
 	}
+	if add := newProgramAdder(); add != nil { // docs/linux.md: só o Linux
+		ag.AddProgram = add
+		client.Capabilities = append(client.Capabilities, protocol.CapabilityLinuxInstall)
+	}
 	if tp := newThirdParty(client, opts.DataDir, opts.AllowedSigners); tp != nil {
 		ag.ThirdParty = tp
 		// Tentar assim que fechar: o job adiado por programa aberto é vigiado.

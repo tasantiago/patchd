@@ -22,6 +22,10 @@ do inventário toda noite. A comparação é com a última vez em que a conta ap
 programa de uma conta que nunca tinha aparecido entra pela data que o instalador gravou; sem data, não aparece aqui. A leitura
 que falhou no meio também não conta como programa removido.
 
+**No Linux**, os programas aparecem pelo nome do menu, e os pacotes do sistema numa linha só: *37 atualizados, 2 instalados*. Vêm na
+frente os que costumam explicar um problema novo: o kernel, o vídeo, a área de trabalho, a rede, o som, o login e a impressão. Para a pessoa,
+na Central, aparece só que o sistema se atualizou.
+
 ## Anotações
 
 O que o próximo a atender precisa saber: "a placa de rede falha com o cabo original", "a pessoa

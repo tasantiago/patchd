@@ -294,7 +294,9 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
   - a **instalação nova** (Windows) de um programa que o **autoatendimento oferece instalar**
     (Automação › Autoatendimento), com a versão aprovada e o instalador guardado. O grupo da
     oferta não conta aqui: quem pede é a TI. Programas por usuário ficam fora (só a Central de
-    software instala no perfil de quem pede).
+    software instala no perfil de quem pede);
+  - num **Linux**, os programas que o autoatendimento oferece instalar e o computador não tem. Vêm dos
+    repositórios dele: não há versão a aprovar nem instalador a guardar ([linux.md](linux.md)).
 
   O pedido passa pela confirmação e pelo código, e cria o job `thirdparty` de sempre: o servidor
   refaz o plano e confere de novo a aprovação e o SHA-256 do arquivo. Uma instalação por vez por
