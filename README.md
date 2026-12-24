@@ -60,7 +60,7 @@ O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM. O painel mo
 
 ### Computadores com Linux
 
-O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. As distribuições conferidas e os limites estão em [docs/linux.md](docs/linux.md).
+O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. Valem o Ubuntu, o Debian e os derivados deles (Mint, Zorin, Pop!_OS e outros), o RHEL e os parentes dele, e o Fedora. As versões conferidas e os limites estão em [docs/linux.md](docs/linux.md).
 
 ### Apple Business (opcional)
 
@@ -761,6 +761,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/operacao.md](docs/operacao.md) | Orientações operacionais vinculadas ao código. |
 | [docs/seguranca.md](docs/seguranca.md) | Modelo de ameaças e decisões de segurança. |
 | [docs/seguranca-owasp.md](docs/seguranca-owasp.md) | Testes de segurança pela OWASP: o que foi atacado, o que falhou e a correção. |
+| [RELATORIO-2026-12-24-linux.md](RELATORIO-2026-12-24-linux.md) | Relatório da noite do Linux: o que fazer, o que há de novo, os defeitos corrigidos e o que falta testar num computador de verdade. |
 | [RELATORIO-2026-12-23-macos.md](RELATORIO-2026-12-23-macos.md) | Relatório do dia dos Macs sem o Apple Business: o que fazer, o que há de novo, os limites da Apple e a meia hora de teste num Mac de verdade. |
 | [RELATORIO-2026-12-23-suporte.md](RELATORIO-2026-12-23-suporte.md) | Relatório da noite de suporte a quem usa o computador: o que configurar, o que há de novo e o que falta testar num Windows real. |
 | [RELATORIO-2026-12-23.md](RELATORIO-2026-12-23.md) | Relatório da noite de testes de segurança: o que fazer, o que foi corrigido e o que não foi testado. |
