@@ -32,7 +32,7 @@ func Ahead(c campaign.Campaign, patches []store.PatchApproval, apps []store.Thir
 		case jobs.TypeUpdate:
 			takes = slices.Contains(c.Sources, a.Item)
 		case jobs.TypeWinUpdate:
-			takes = Covers(a.Item, a.FixedIn, c.Sources)
+			takes = TypeOf(a.Item, a.FixedIn) == jobs.TypeWinUpdate && Covers(a.Item, a.FixedIn, c.Sources)
 		}
 		if takes && a.DeliverSince != nil && a.FixedIn != "" {
 			l.Patches = append(l.Patches, a)

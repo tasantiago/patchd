@@ -31,6 +31,7 @@ func TestOQueACampanhaNaoSegura(t *testing.T) {
 		correcao("CVE-2026-1", "10.0.26200.7462 (KB5127648)", true), correcao("CVE-2026-2", "10.0.26200.7462 (KB5127648)", true),
 		correcao("CVE-2026-3", "10.0.26200.7500 (KB5130001)", false), correcao("CVE-2026-4", "26.2", true),
 		correcao("curl", "8.5.0-2ubuntu10.7", true), correcao("bash", "5.2-3", false), correcao("openssl", "", true),
+		correcao("CVE-2026-5", "27", true), // do macOS: os mesmos dígitos estão no número do KB, e nem por isso é dele
 	}
 	apps := []store.ThirdPartyApproval{
 		programa("google-chrome", "141.0", true), programa("google-chrome", "142.0", true), programa("google-chrome/macos", "142.1", true),
@@ -41,7 +42,7 @@ func TestOQueACampanhaNaoSegura(t *testing.T) {
 		nomes         string
 		patches, apps int
 	}{
-		"todas do sistema":    {campaign.Campaign{Type: campaign.TypeOSAll}, "KB5127648; curl 8.5.0-2ubuntu10.7; macOS 26.2", 4, 0},
+		"todas do sistema":    {campaign.Campaign{Type: campaign.TypeOSAll}, "KB5127648; curl 8.5.0-2ubuntu10.7; macOS 26.2; macOS 27", 5, 0},
 		"o KB":                {campaign.Campaign{Type: jobs.TypeWinUpdate, Sources: []string{"KB5127648", "KB5130001"}}, "KB5127648", 2, 0},
 		"o KB só aprovado":    {campaign.Campaign{Type: jobs.TypeWinUpdate, Sources: []string{"KB5130001"}}, "", 0, 0},
 		"os pacotes":          {campaign.Campaign{Type: jobs.TypeUpdate, Sources: []string{"curl", "bash"}}, "curl 8.5.0-2ubuntu10.7", 1, 0},
