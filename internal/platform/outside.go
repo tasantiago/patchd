@@ -43,7 +43,7 @@ func Outside(u Unit, name string, args ...string) Command {
 	if !confined() {
 		return Command{Name: name, Args: args}
 	}
-	return outside(u, fmt.Sprintf("patchd-fora-%d-%d", os.Getpid(), unitSeq.Add(1)), name, args)
+	return outside(u, fmt.Sprintf("patchd-fora-%d-%d", os.Getpid(), unitSeq.Add(1)), relayNeeded(), name, args)
 }
 
 func confined() bool {
@@ -58,7 +58,8 @@ func confined() bool {
 	return true
 }
 
-func outside(u Unit, unit, name string, args []string) Command {
+// outside: self é o agente, quando é preciso passar por ele (relayNeeded).
+func outside(u Unit, unit, self, name string, args []string) Command {
 	// --pipe: a saída vem direto; --wait: o código de saída também; --collect: a unidade que falhou não fica na lista de quebradas.
 	run := []string{"--quiet", "--wait", "--pipe", "--collect", "--unit=" + unit, "--description=patchd: comando pedido pela TI",
 		"--property=TimeoutStopSec=5"}
@@ -71,12 +72,35 @@ func outside(u Unit, unit, name string, args []string) Command {
 	for _, e := range u.Env {
 		run = append(run, "--setenv="+e)
 	}
-	run = append(run, "--", name)
+	run = append(run, "--")
+	if self != "" {
+		run = append(run, self, relayInsideCommand)
+	}
+	run = append(run, name)
 	for _, a := range args {
 		// O systemd troca ${NOME} pelo valor da variável dele antes de rodar: num script, o ${arquivo} viraria vazio.
 		run = append(run, strings.ReplaceAll(a, "$", "$$"))
 	}
-	return Command{Name: systemdRunPath, Args: run, unit: unit}
+	c := Command{Name: systemdRunPath, Args: run, unit: unit}
+	if self != "" {
+		c.Name, c.Args = self, append([]string{relayCommand}, run...)
+	}
+	return c
+}
+
+// Os comandos do agente que fazem o intermediário (relay_linux.go).
+const (
+	relayCommand       = "fora"
+	relayInsideCommand = "fora-dentro"
+)
+
+// SystemdRun é o systemd-run com estes argumentos, do jeito que funciona neste computador: com o SELinux ligado, passa pelo próprio agente. Para quem
+// monta a unidade por conta própria e lê a saída (--pipe).
+func SystemdRun(args ...string) (name string, argv []string) {
+	if self := relayNeeded(); self != "" {
+		return self, append([]string{relayCommand}, args...)
+	}
+	return systemdRunPath, args
 }
 
 // Stop encerra o que ainda roda na unidade. Falso: não há unidade, e quem chama encerra o processo dele.

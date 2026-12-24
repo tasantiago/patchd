@@ -513,6 +513,7 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor na página do token: `apt install` ou `dnf install`, e o computador está no painel. Tirar o pacote tira o agente | **feito** |
 | LIN19 | Tela remota no GNOME: o arranjo do teclado vem do próprio Wayland. No Fedora, sem o servidor X no ar, o texto parava no meio, no primeiro sinal que pede AltGr e Shift | **feito** |
 | LIN20 | Impressoras no Linux: a do andar, com um clique na Central. O cadastro aceita o endereço (`ipp://`), e quem põe a fila no computador é o agente | **feito** |
+| LIN21 | SELinux: no RHEL, no Rocky, no Alma e no Fedora, falhava tudo o que o agente roda fora das proteções do serviço (instalar, atualizar, terminal, scripts, conta de suporte). Só apareceu em máquinas virtuais, com ele ligado | **feito** |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
 | LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | a fazer |
