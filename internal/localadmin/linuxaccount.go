@@ -32,7 +32,7 @@ const (
 	useraddPath  = "/usr/sbin/useradd"
 	usermodPath  = "/usr/sbin/usermod"
 	userdelPath  = "/usr/sbin/userdel"
-	chpasswdPath = "/usr/sbin/chpasswd"
+	chpasswdPath = "/usr/sbin/chpasswd" // #nosec G101 -- o programa que troca a senha, e não uma
 	installPath  = "/usr/bin/install"
 	getentPath   = "/usr/bin/getent"
 	linuxSudo    = "/usr/bin/sudo"
