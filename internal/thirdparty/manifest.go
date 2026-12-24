@@ -82,7 +82,7 @@ type Manifest struct {
 // App é a regra de um programa num SO.
 type App struct {
 	ID          string `json:"id"`        // google-chrome
-	OS          string `json:"os"`        // windows ou macos
+	OS          string `json:"os"`        // windows, macos ou linux (LinuxApp)
 	Name        string `json:"name"`      // rótulo
 	Category    string `json:"category"`  // feed, minimum, os-vendor, eol, ignore
 	Publisher   string `json:"publisher"` // expressão regular sobre o fabricante; vazia: qualquer
@@ -181,6 +181,9 @@ type Install struct {
 	// instalado e em dia: a avaliação, as campanhas e a Central não comparam versão; o job de
 	// instalação conclui quando a entrada aparece.
 	NoVersion bool `json:"no_version,omitempty"`
+	// Linux (linux): com que nome o programa se instala em cada família, dos repositórios que o
+	// computador já tem (docs/linux.md). Não há versão a aprovar: ela é a da distribuição.
+	Linux *jobs.LinuxPackages `json:"linux,omitempty"`
 }
 
 // RegularizeOver: a regularização instala por cima, sem remover a instalação antiga.
@@ -352,10 +355,12 @@ func Parse(data []byte) (Manifest, error) {
 
 func (a *App) compile() error {
 	switch {
+	case a.OS == "linux":
+		return a.compileLinux()
 	case a.ID == "" || a.Match == "":
 		return fmt.Errorf("id e match são obrigatórios")
 	case a.OS != "windows" && a.OS != "macos":
-		return fmt.Errorf("os %q: use windows ou macos", a.OS)
+		return fmt.Errorf("os %q: use windows, macos ou linux", a.OS)
 	case a.VersionFrom != "" && a.VersionFrom != "name":
 		return fmt.Errorf("version_from %q: use \"name\" ou deixe vazio", a.VersionFrom)
 	}
@@ -392,6 +397,9 @@ func (a *App) compile() error {
 	}
 	if a.Lifecycle != "" && !lifecycleSlug.MatchString(a.Lifecycle) {
 		return fmt.Errorf("lifecycle %q: o nome do produto no endoflife.date, em minúsculas (python, nodejs)", a.Lifecycle)
+	}
+	if a.Install != nil && a.Install.Linux != nil {
+		return fmt.Errorf("install.linux só vale para linux")
 	}
 	if a.Install != nil && a.OS == "macos" {
 		in := a.Install

@@ -82,7 +82,7 @@ func TestAbaAutoatendimento(t *testing.T) {
 			t.Errorf("prévia pela máquina %q", digitado)
 		}
 	}
-	if b := pagina(h, "GET", aba+"&maquina=nao-existe", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Nenhuma máquina Windows com esse nome ou ID") ||
+	if b := pagina(h, "GET", aba+"&maquina=nao-existe", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Nenhuma máquina Windows ou Linux com esse nome ou ID") ||
 		strings.Contains(b, "<td>7-Zip</td><td><code>26.01</code>") {
 		t.Error("máquina que não existe")
 	}

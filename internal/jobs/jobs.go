@@ -43,7 +43,7 @@ const (
 
 var types = []string{TypeRescan, TypeUpdate, TypeReboot, TypeServerURL, TypeThirdParty, TypeWinUpdate, TypeBIOSPassword, TypeScript, TypeBIOSSettings,
 	TypeWakeOnLAN, TypeQuery, TypeCleanup, TypeShutdown, TypeCommand, TypeUninstall, TypeScreen, TypeNeighbors, TypeTerminalAsk, TypeDiagnose, TypeQuickFix,
-	TypeMessage, TypeIsolate, TypeLocalAdmin, TypeTempAdmin, TypeMacUpdate, TypeFileVault}
+	TypeMessage, TypeIsolate, TypeLocalAdmin, TypeTempAdmin, TypeMacUpdate, TypeFileVault, TypeInstall}
 
 // Types devolve todos os tipos.
 func Types() []string { return slices.Clone(types) }
@@ -280,6 +280,9 @@ func checkParams(j Job) error {
 		return err
 	case TypeFileVault:
 		_, err := ParseFileVaultParams(j.Params)
+		return err
+	case TypeInstall:
+		_, err := ParseInstallParams(j.Params)
 		return err
 	default:
 		if len(j.Params) > 0 && string(j.Params) != "null" {

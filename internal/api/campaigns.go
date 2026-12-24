@@ -66,6 +66,8 @@ type campaignForm struct {
 	Program                   string          // thirdparty: "programa versão"
 	Programs                  []programOption // as versões que podem virar campanha
 	TPOn                      bool            // o servidor tem as regras de terceiros
+	Linux                     string          // instalar: o programa da lista do Linux
+	LinuxApps                 []programOption // a lista
 	// Scope: os prédios, os andares e o piloto (campaignscope.go).
 	Scope          scopeForm
 	scopeIn        scopeInput
@@ -162,6 +164,12 @@ func (a *api) campaignsPage(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query(); q.Get("tipo") == jobs.TypeWinUpdate {
 			if kb, ok := jobs.NormalizeKB(q.Get("kb")); ok {
 				f.Type, f.Sources, f.Name = jobs.TypeWinUpdate, kb, "Windows "+kb
+			}
+		}
+		// Vindo da lista de programas do Linux (docs/linux.md): o programa já escolhido.
+		if q := r.URL.Query(); q.Get("tipo") == jobs.TypeInstall {
+			if rule, ok := a.linuxAppByID(q.Get("programa")); ok {
+				f.Type, f.Linux, f.Name = jobs.TypeInstall, rule.ID, "Linux: instalar "+rule.Name
 			}
 		}
 		// Aula 16.6: ?tipo=reboot já abre com o reinício escolhido.
@@ -261,7 +269,8 @@ func (a *api) parseCampaignForm(r *http.Request, o *deployOverview) (campaign.Ca
 func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.Campaign, campaignForm, string) {
 	_ = r.ParseForm()
 	f := campaignForm{Name: strings.TrimSpace(r.PostFormValue("nome")), Type: r.PostFormValue("tipo"),
-		Sources: strings.TrimSpace(r.PostFormValue("fontes")), When: r.PostFormValue("quando"), Program: r.PostFormValue("programa")}
+		Sources: strings.TrimSpace(r.PostFormValue("fontes")), When: r.PostFormValue("quando"), Program: r.PostFormValue("programa"),
+		Linux: r.PostFormValue("programa_linux")}
 	f.ObserveH, _ = strconv.Atoi(r.PostFormValue("observacao"))
 	f.TTLH, _ = strconv.Atoi(r.PostFormValue("prazo"))
 	f.Delay, _ = strconv.Atoi(r.PostFormValue("aviso"))
@@ -290,6 +299,12 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 		}
 		c.Remove = t
 	}
+	if f.Type == jobs.TypeInstall {
+		if _, ok := a.linuxAppByID(f.Linux); !ok {
+			return c, f, "Escolha o programa da lista do Linux."
+		}
+		c.App = f.Linux
+	}
 	if f.Type == jobs.TypeThirdParty {
 		// O select manda "programa versão"; nos outros tipos ele vai junto e é ignorado.
 		parts := strings.Fields(f.Program)
@@ -300,7 +315,7 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 	}
 	switch {
 	case f.Type != jobs.TypeRescan && f.Type != jobs.TypeUpdate && f.Type != jobs.TypeWinUpdate && f.Type != jobs.TypeReboot &&
-		f.Type != campaign.TypeOSAll && f.Type != jobs.TypeUninstall && ((f.Type != jobs.TypeThirdParty && f.Type != campaign.TypeThirdPartyAll) || a.tpManifest == nil):
+		f.Type != campaign.TypeOSAll && f.Type != jobs.TypeUninstall && f.Type != jobs.TypeInstall && ((f.Type != jobs.TypeThirdParty && f.Type != campaign.TypeThirdPartyAll) || a.tpManifest == nil):
 		return c, f, "Escolha o tipo: todas as atualizações do sistema, todos os programas aprovados, buscar atualizações, atualizar pacotes, instalar atualizações do Windows, reiniciar ou instalar programa de terceiros."
 	case f.Type == jobs.TypeReboot && !containsInt(rebootDelays, f.Delay):
 		return c, f, "Escolha o aviso do reinício da lista."
@@ -480,6 +495,14 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 			how = "Na remoção, cada Mac da etapa recebe o job na hora em que a etapa for liberada, se o inventário dele mostrar o programa na pasta Aplicativos. Aberto, o programa avisa a pessoa e fecha um minuto depois; com algo por salvar, nada sai, e a campanha tenta de novo mais tarde. Saem o aplicativo e os serviços que eram só dele; os documentos e os ajustes das pessoas ficam. O que é da Apple, o que traz extensão de sistema (antivírus, VPN), as instalações por usuário e os agentes antigos ficam de fora, com o motivo. A coluna \"Hoje\" é a previsão de agora."
 		}
 		v.Warnings = append(v.Warnings, how)
+	}
+	if c.Type == jobs.TypeInstall {
+		rule, _ := a.linuxAppByID(c.App)
+		v.ProgramL = "programa: " + rule.Name
+		if preview, err = a.linuxPreview(r.Context(), rule, groups); err != nil {
+			return v, err
+		}
+		v.Warnings = append(v.Warnings, "Só os computadores com Linux recebem o programa, e ele vem dos repositórios que cada um já tem ("+installSources(*rule.Install.Linux)+"). Onde a instalação exigir tirar outro programa, ou o repositório não o tiver, nada se instala, e o motivo aparece no job. A coluna \"Hoje\" é a previsão de agora.")
 	}
 	if c.Type == jobs.TypeThirdParty {
 		v.ProgramL = "programa: " + c.Target()

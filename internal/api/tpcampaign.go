@@ -46,6 +46,10 @@ func (a *api) programChoices(r *http.Request, f *campaignForm) error {
 	if !f.TPOn {
 		return nil
 	}
+	f.LinuxApps = nil
+	for _, r := range a.linuxApps() {
+		f.LinuxApps = append(f.LinuxApps, programOption{Value: r.ID, Label: r.Name, Selected: r.ID == f.Linux})
+	}
 	approvals, err := a.store.ThirdPartyApprovals(r.Context())
 	if err != nil {
 		return err

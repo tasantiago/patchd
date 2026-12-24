@@ -189,6 +189,7 @@ type softwareView struct {
 	Programs, Packages         int  // os do menu, e todos; zero: não se separa (Windows, Mac, agente anterior)
 	All                        bool // ?todos=1: todos os pacotes
 	ProgramsHref, PackagesHref string
+	Install                    *linuxInstallCard // docs/linux.md: instalar um programa dos repositórios do computador
 }
 
 func softwareTab(id string, inv protocol.InventoryReport, q url.Values, stamp func(time.Time) string) softwareView {
@@ -332,6 +333,11 @@ func (a *api) inventoryView(r *http.Request, id string, v *machineView) error {
 		v.Software = softwareTab(id, inv, r.URL.Query(), a.stamp)
 		if v.Forbidden, err = a.machineForbidden(r.Context(), id); err != nil {
 			return err
+		}
+		if inv.OS.Family == "linux" && v.Support {
+			if v.Software.Install, err = a.linuxInstallView(r.Context(), id, inv, v.Admin); err != nil {
+				return err
+			}
 		}
 		if v.Admin {
 			if v.Software.CanRemove, v.Software.RemoveNote, err = a.canRemove(r.Context(), id); err != nil {

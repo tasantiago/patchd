@@ -97,6 +97,10 @@ const CapabilityCloseByUser = "fechar-pelo-usuario-v1"
 // Programas instalados). O servidor só o manda a quem anuncia.
 const CapabilityUninstall = "desinstalar-v1"
 
+// CapabilityLinuxInstall: o agente do Linux instala um programa dos repositórios que o computador
+// já tem (o job instalar, docs/linux.md).
+const CapabilityLinuxInstall = "instalar-linux-v1"
+
 // CapabilityShutdown (Aula 22.3): o agente entende o job desligar (sem ninguém conectado). O
 // servidor só o manda a quem anuncia.
 const CapabilityShutdown = "desligar-v1"

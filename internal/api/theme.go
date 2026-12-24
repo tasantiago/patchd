@@ -182,6 +182,7 @@ form.campanha .anel{display:inline-flex;align-items:center;gap:.4rem;padding:.35
 form.campanha .anel:has(input:checked){border-color:var(--azul);background:#eef5fd}
 form.campanha details.vazios{margin-top:.5rem}form.campanha details.vazios summary{cursor:pointer;color:var(--muted);font-size:.84rem;margin-bottom:.4rem}
 form.campanha:has(input[name=tipo]:checked:not([value=thirdparty])) .so-terceiros,
+form.campanha:has(input[name=tipo]:checked:not([value=instalar])) .so-linux,
 form.campanha:has(input[name=tipo]:checked:not([value=update]):not([value=windows_update])) .so-fontes,
 form.campanha:has(input[name=tipo]:checked:not([value=reboot])) .so-reinicio,
 form.campanha:has(input[name=tipo]:checked:not([value=windows_update]):not([value=sistema_todas])) .so-windows,

@@ -138,3 +138,70 @@ func TestOQueMudouNoComputador(t *testing.T) {
 		t.Errorf("sem inventário: %v %v %v", l, desde, err)
 	}
 }
+
+// No Linux: o que a TI instalou e tirou, por qualquer das formas, e as atualizações do sistema, sem a lista dos pacotes.
+func TestOQueMudouNoLinux(t *testing.T) {
+	agora := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	p := func(nome, titulo, versao, origem string) protocol.Software {
+		return protocol.Software{Name: nome, Title: titulo, Version: versao, Source: origem}
+	}
+	inv := func(sw ...protocol.Software) protocol.InventoryReport {
+		return protocol.InventoryReport{OS: protocol.OSInfo{Family: "linux", Name: "Ubuntu", Version: "24.04"}, Software: sw}
+	}
+	const dpkg = protocol.SourceDpkg
+	gimp, notas := p("gimp", "Editor de Imagens GIMP", "2.10", dpkg), p("Notes", "Notas", "1.1", "flatpak:org.exemplo.Notas")
+	mem := store.NewMemory()
+	h := historicoFalso{Store: mem, at: agora, rep: map[string][]any{"inventario": {
+		inv(p("vlc", "Reprodutor de mídias VLC", "3.0.20", dpkg), p("org.x", "Meld", "3.22", "flatpak:org.gnome.meld"), p("libc6", "", "3", dpkg)),
+		inv(gimp, notas, p("libc6", "", "2", dpkg)),
+		inv(gimp, notas, p("libc6", "", "1", dpkg)),
+	}}}
+	if _, err := mem.SaveInventory(t.Context(), "m", protocol.InventoryReport{SchemaVersion: 1, Hash: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	faz := func(tipo, por string, ha time.Duration, params any) {
+		t.Helper()
+		id, _ := mem.NextJobID(t.Context())
+		raw, _ := json.Marshal(params)
+		env, _ := json.Marshal(jobs.Job{ID: id, Type: tipo, Params: raw})
+		if err := mem.CreateJob(t.Context(), store.NewJob{ID: id, MachineID: "m", Type: tipo, Signed: protocol.SignedJob{Payload: string(env), Signature: "s"}, CreatedBy: por, NotAfter: agora.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := mem.FinishJob(t.Context(), id, jobs.StateDone, "detalhe interno", agora.Add(-ha)); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	faz(jobs.TypeInstall, "thyago", time.Hour, jobs.InstallParams{App: "vlc", Name: "VLC", LinuxPackages: jobs.LinuxPackages{Apt: []string{"vlc"}, Flatpak: "org.videolan.VLC"}})
+	faz(jobs.TypeInstall, "autoatendimento: ana", 2*time.Hour, jobs.InstallParams{App: "meld", Name: "Meld", LinuxPackages: jobs.LinuxPackages{Apt: []string{"meld"}, Flatpak: "org.gnome.meld"}})
+	faz(jobs.TypeInstall, "thyago", 3*time.Hour, jobs.InstallParams{Name: "zbar-tools", LinuxPackages: jobs.LinuxPackages{Apt: []string{"zbar-tools"}}}) // não aparece no menu
+	faz(jobs.TypeUninstall, "thyago", 4*time.Hour, jobs.UninstallParams{ReplaceEntry: jobs.ReplaceEntry{Name: "Notes", Version: "1.1", Key: "flatpak:org.exemplo.Notas", Method: protocol.UninstallFlatpak}})
+	faz(jobs.TypeUninstall, "thyago", 5*time.Hour, jobs.UninstallParams{ReplaceEntry: jobs.ReplaceEntry{Name: "gimp", Version: "2.10", Key: dpkg, Method: protocol.UninstallPackage}})
+	a := &api{now: func() time.Time { return agora }, store: h, logger: slog.New(slog.DiscardHandler)}
+	tela := func() string {
+		t.Helper()
+		l, _, err := a.myChanges(t.Context(), "m", protocol.SelfServiceUser{Account: "ana"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range l {
+			out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s [%s] %s", c.At.Format("02 15h"), c.Title, c.By, c.Detail)))
+		}
+		return strings.Join(out, "\n")
+	}
+	quer := `22 12h Atualizações do sistema instaladas []
+22 11h Reprodutor de mídias VLC 3.0.20 instalado [ti]
+22 10h Meld 3.22 instalado [voce]
+22 09h zbar-tools instalado [ti]
+22 08h Notas removido [ti]
+22 07h Editor de Imagens GIMP removido [ti]
+21 12h Atualizações do sistema instaladas []`
+	if g := tela(); g != quer {
+		t.Errorf("tem:\n%s\n\nquero:\n%s", g, quer)
+	}
+	// A que o patchd instalou aparece uma vez só, como da TI.
+	faz(jobs.TypeUpdate, "thyago", 30*time.Hour, struct{}{})
+	if g := tela(); strings.Count(g, "Atualizações do sistema instaladas") != 1 || !strings.Contains(g, "21 06h Atualizações do sistema instaladas [ti]") {
+		t.Errorf("com o job:\n%s", g)
+	}
+}

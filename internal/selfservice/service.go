@@ -157,7 +157,7 @@ func (s *Service) requests(ctx context.Context, machineID, account string) ([]pr
 		if len(out) == MaxRequests {
 			break
 		}
-		if (j.Type != jobs.TypeThirdParty && j.Type != jobs.TypeReboot && j.Type != jobs.TypeWinUpdate) || !strings.EqualFold(j.CreatedBy, Author(account)) {
+		if (j.Type != jobs.TypeThirdParty && j.Type != jobs.TypeInstall && j.Type != jobs.TypeReboot && j.Type != jobs.TypeWinUpdate) || !strings.EqualFold(j.CreatedBy, Author(account)) {
 			continue
 		}
 		if j.Type == jobs.TypeWinUpdate {
@@ -188,7 +188,9 @@ func (s *Service) requests(ctx context.Context, machineID, account string) ([]pr
 		item := protocol.SelfServiceJob{ID: j.ID, State: j.State, CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt, Detail: short(j.Detail, MaxJobDetail)}
 		var payload jobs.Job
 		if found && json.Unmarshal([]byte(full.Payload), &payload) == nil {
-			if p, err := jobs.ParseThirdPartyParams(payload.Params); err == nil {
+			if p, err := jobs.ParseInstallParams(payload.Params); err == nil && j.Type == jobs.TypeInstall {
+				item.App = p.App
+			} else if p, err := jobs.ParseThirdPartyParams(payload.Params); err == nil {
 				item.App, item.Version = p.App, p.Version
 			}
 		}
@@ -269,6 +271,9 @@ func (s *Service) items(ctx context.Context, machineID string, u protocol.SelfSe
 	if found && inv.OS.ID == "macos" {
 		return s.macItems(ctx, machineID, inv, u)
 	}
+	if found && inv.OS.Family == "linux" {
+		return s.linuxItems(ctx, machineID, inv, u)
+	}
 	arch, ok := tpinstall.MachineArch(inv.OS.Arch)
 	if !found || inv.OS.ID != "windows" || !ok {
 		return nil, nil // sem inventário do Windows ou do Mac: loja vazia
@@ -306,7 +311,7 @@ func (s *Service) openJob(ctx context.Context, machineID string) (int64, error) 
 		return 0, err
 	}
 	for _, j := range list {
-		if j.Type == jobs.TypeThirdParty && !jobs.Final(j.State) && j.NotAfter.After(s.Now()) {
+		if (j.Type == jobs.TypeThirdParty || j.Type == jobs.TypeInstall) && !jobs.Final(j.State) && j.NotAfter.After(s.Now()) {
 			return j.ID, nil
 		}
 	}
@@ -370,6 +375,19 @@ func (s *Service) Request(ctx context.Context, machineID string, req protocol.Se
 		o.Response = protocol.SelfServiceResponse{Status: protocol.SelfServiceWait, JobID: open,
 			Message: "Já há uma instalação em andamento nesta máquina. Tente de novo quando ela terminar."}
 		o.Why = fmt.Sprintf("job %d em aberto", open)
+		return o, nil
+	}
+	if it.Linux {
+		rec, why, err := s.issueLinux(ctx, machineID, it, req.Account)
+		if err != nil {
+			return o, err
+		}
+		if why != "" {
+			return refuse(why, "Este programa está indisponível agora. Avise o suporte.")
+		}
+		o.Job = &rec
+		o.Response = protocol.SelfServiceResponse{Status: protocol.SelfServiceCreated, JobID: rec.ID,
+			Message: fmt.Sprintf("Pedido aceito: %s. A instalação roda sozinha, em segundo plano, e o programa aparece no menu quando terminar.", it.Name)}
 		return o, nil
 	}
 	p, why, err := s.params(ctx, machineID, it, req.SelfServiceUser)
@@ -716,8 +734,8 @@ func (s *Service) requestApproval(ctx context.Context, machineID string, req pro
 	}
 	o.RequestID, o.Version = id, it.Target
 	o.Response = protocol.SelfServiceResponse{Status: protocol.SelfServiceApproval, RequestID: id,
-		Message: fmt.Sprintf("Pedido enviado para a aprovação da TI (nº %d): %s %s. Assim que for aprovado, a instalação começa sozinha; acompanhe em Meus pedidos.",
-			id, it.Name, it.Target)}
+		Message: fmt.Sprintf("Pedido enviado para a aprovação da TI (nº %d): %s. Assim que for aprovado, a instalação começa sozinha; acompanhe em Meus pedidos.",
+			id, strings.TrimSpace(it.Name+" "+it.Target))}
 	return o, nil
 }
 
@@ -768,24 +786,9 @@ func (s *Service) Approve(ctx context.Context, id int64, by string) (Approval, s
 	} else if open > 0 {
 		return a, fmt.Sprintf("há uma instalação em andamento nessa máquina (job %d); aprove quando ela terminar", open), nil
 	}
-	p, why, err := s.params(ctx, q.MachineID, it, protocol.SelfServiceUser{Account: q.Account})
-	if err != nil {
-		return a, "", err
-	}
-	if why != "" {
-		return a, "o programa está indisponível agora: " + why, nil
-	}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return a, "", err
-	}
-	rec, err := jobs.Issue(ctx, s.Store, s.Key, jobs.Request{MachineID: q.MachineID, Type: jobs.TypeThirdParty, TTL: JobTTL,
-		By: Author(q.Account), Params: raw}, s.Now())
-	if errors.Is(err, jobs.ErrMachineUnavailable) {
-		return a, "a máquina não está mais no parque", nil
-	}
-	if err != nil {
-		return a, "", err
+	rec, why, err := s.issueApproved(ctx, q, it)
+	if err != nil || why != "" {
+		return a, why, err
 	}
 	if err := s.Store.DecideSelfServiceRequest(ctx, id, store.RequestApproved, by, "", rec.ID, s.Now()); err != nil {
 		// Alguém decidiu no meio do caminho: o job não sai.
@@ -797,6 +800,33 @@ func (s *Service) Approve(ctx context.Context, id int64, by string) (Approval, s
 	}
 	a.Job = &rec
 	return a, "", nil
+}
+
+// issueApproved cria o job do pedido aprovado, com quem pediu como autor.
+func (s *Service) issueApproved(ctx context.Context, q store.SelfServiceRequest, it Item) (rec jobs.Record, why string, err error) {
+	if it.Linux {
+		if rec, why, err = s.issueLinux(ctx, q.MachineID, it, q.Account); why != "" {
+			why = "o programa está indisponível agora: " + why
+		}
+		return rec, why, err
+	}
+	p, why, err := s.params(ctx, q.MachineID, it, protocol.SelfServiceUser{Account: q.Account})
+	if err != nil {
+		return rec, "", err
+	}
+	if why != "" {
+		return rec, "o programa está indisponível agora: " + why, nil
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return rec, "", err
+	}
+	rec, err = jobs.Issue(ctx, s.Store, s.Key, jobs.Request{MachineID: q.MachineID, Type: jobs.TypeThirdParty, TTL: JobTTL,
+		By: Author(q.Account), Params: raw}, s.Now())
+	if errors.Is(err, jobs.ErrMachineUnavailable) {
+		return rec, "a máquina não está mais no parque", nil
+	}
+	return rec, "", err
 }
 
 // Refuse recusa o pedido, com o motivo (que o usuário vê em Meus pedidos).
@@ -972,14 +1002,14 @@ func (s *Service) windows(ctx context.Context, machineID string, req protocol.Se
 	return o, nil
 }
 
-// appNames: o nome de cada programa do catálogo, pelas regras do Windows e do Mac (um programa
+// appNames: o nome de cada programa do catálogo, pelas regras dos três sistemas (um programa
 // só do Mac também aparece com o nome em Meus pedidos e na lista do reinício).
 func (s *Service) appNames() map[string]string {
 	names := map[string]string{}
 	if s.Manifest == nil {
 		return names
 	}
-	for _, osName := range []string{"macos", "windows"} { // o nome do Windows vence, se diferir
+	for _, osName := range []string{"linux", "macos", "windows"} { // o nome do Windows vence, se diferir
 		for _, r := range s.Manifest.For(osName) {
 			names[r.ID] = r.Name
 		}

@@ -88,7 +88,7 @@ type Campaign struct {
 	Name         string
 	Type         string
 	Sources      []string // update: as fontes (pacotes fonte); windows_update (Aula 16.4): os KBs ("KB5127648")
-	App          string   // thirdparty (Aula 14.7): a regra do programa (libreoffice)
+	App          string   // thirdparty (Aula 14.7) e instalar: a regra do programa (libreoffice)
 	Version      string   // thirdparty: a versão aprovada que a campanha leva a todas as etapas
 	// Remove (desinstalar): o programa que a campanha tira das máquinas, onde ele está instalado
 	// para a máquina toda e tem desinstalação silenciosa.
@@ -161,6 +161,9 @@ func (c Campaign) Target() string {
 	if c.Type == jobs.TypeUninstall && c.Remove != nil {
 		return "remover " + c.Remove.Label()
 	}
+	if c.Type == jobs.TypeInstall {
+		return c.App + " nos computadores com Linux"
+	}
 	return strings.Join(c.Sources, ", ")
 }
 
@@ -193,7 +196,9 @@ func (c Campaign) Validate() error {
 		return errors.New("só a campanha de update leva fontes, e a do Windows, KBs")
 	case c.Type == jobs.TypeThirdParty && (c.App == "" || c.Version == "" || len(c.App) > 64 || len(c.Version) > 64):
 		return errors.New("a campanha de terceiros leva o programa e a versão aprovada (-app e -version)")
-	case c.Type != jobs.TypeThirdParty && (c.App != "" || c.Version != ""):
+	case c.Type == jobs.TypeInstall && (c.App == "" || c.Version != "" || len(c.App) > 64):
+		return errors.New("a campanha de instalar no Linux leva o programa da lista, sem versão")
+	case c.Type != jobs.TypeThirdParty && c.Type != jobs.TypeInstall && (c.App != "" || c.Version != ""):
 		return errors.New("só a campanha de terceiros leva programa e versão")
 	case c.Type == jobs.TypeUninstall && c.Remove == nil:
 		return errors.New("a campanha de remoção leva o programa a remover")
@@ -320,6 +325,13 @@ var ResendReasons = []string{ReasonExpired, ReasonFailed, ReasonRejected, Reason
 type ThirdPartyPlanner interface {
 	Ready(ctx context.Context, app, version string) (reason string, err error)
 	Job(ctx context.Context, machineID, app, version string) (p *jobs.ThirdPartyParams, skip string, err error)
+}
+
+// LinuxPlanner decide a campanha que instala um programa nos computadores com Linux (docs/linux.md). O ThirdPartyPlanner que também
+// for um serve a ela.
+type LinuxPlanner interface {
+	LinuxReady(app string) (reason string)
+	LinuxJob(ctx context.Context, machineID, app string) (p *jobs.InstallParams, skip string, err error)
 }
 
 // Engine avança as campanhas.
@@ -700,11 +712,15 @@ func (e *Engine) launch(ctx context.Context, c *Campaign, now time.Time) (create
 // ready confere, no thirdparty, que a versão continua pronta (Aula 14.7): a aprovação manda
 // a cada etapa e a cada nova tentativa. Não pronta: a campanha pausa com o motivo.
 func (e *Engine) ready(ctx context.Context, c *Campaign, what string) (bool, error) {
-	if c.Type != jobs.TypeThirdParty {
+	if c.Type != jobs.TypeThirdParty && c.Type != jobs.TypeInstall {
 		return true, nil
 	}
 	reason := "o servidor está sem as regras de terceiros"
-	if e.ThirdParty != nil {
+	if c.Type == jobs.TypeInstall {
+		if l, ok := e.ThirdParty.(LinuxPlanner); ok {
+			reason = l.LinuxReady(c.App)
+		}
+	} else if e.ThirdParty != nil {
 		var err error
 		if reason, err = e.ThirdParty.Ready(ctx, c.App, c.Version); err != nil {
 			return false, err
@@ -790,6 +806,18 @@ func (e *Engine) issue(ctx context.Context, c *Campaign, sc *stageCtx, id string
 			return false, "sem reinício pendente", nil
 		}
 		if req.Params, err = jobs.RebootParamsJSON(c.RebootDelay); err != nil {
+			return false, "", err
+		}
+	case jobs.TypeInstall:
+		l, ok := e.ThirdParty.(LinuxPlanner)
+		if !ok {
+			return false, "servidor sem as regras de terceiros", nil
+		}
+		p, skip, err := l.LinuxJob(ctx, id, c.App)
+		if err != nil || p == nil {
+			return false, skip, err
+		}
+		if req.Params, err = json.Marshal(p); err != nil {
 			return false, "", err
 		}
 	case jobs.TypeUninstall:

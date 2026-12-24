@@ -435,6 +435,11 @@ func ssWhat(j store.JobRow, appNames map[string]string, loc *time.Location) (app
 			name = p.App
 		}
 		return name, name + " " + p.Version
+	case jobs.TypeInstall:
+		if p, ok := jobInstall(j); ok {
+			return p.Name, p.Name
+		}
+		return "", "programa"
 	case jobs.TypeReboot:
 		p, err := jobs.ParseRebootParams(payload.Params)
 		if err == nil && p.At != nil {
