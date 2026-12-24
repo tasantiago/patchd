@@ -19,6 +19,7 @@ type PatchApproval struct {
 	// DeliverSince: desde quando o servidor a leva sozinho a cada computador, no contato dele (docs/entrega-automatica.md). nil: só quando
 	// alguém pede.
 	DeliverSince *time.Time
+	Stop         *DeliveryStop // a entrega parou sozinha; nil: segue
 }
 
 // ApprovalKey: a chave do item com a correção, a mesma nos dois armazenamentos e no painel.
@@ -27,7 +28,7 @@ func ApprovalKey(item, fixedIn string) string { return item + "\x00" + fixedIn }
 // PatchApprovals lista as aprovações, as mais recentes primeiro.
 func (p *Postgres) PatchApprovals(ctx context.Context) ([]PatchApproval, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT item, fixed_in, approved_by, approved_at, note, deliver_since FROM patch_approvals
+		SELECT item, fixed_in, approved_by, approved_at, note, deliver_since, deliver_stop FROM patch_approvals
 		ORDER BY approved_at DESC, item COLLATE "C", fixed_in COLLATE "C"`)
 	if err != nil {
 		return nil, err
@@ -36,7 +37,7 @@ func (p *Postgres) PatchApprovals(ctx context.Context) ([]PatchApproval, error) 
 	list := []PatchApproval{}
 	for rows.Next() {
 		var a PatchApproval
-		if err := rows.Scan(&a.Item, &a.FixedIn, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince); err != nil {
+		if err := rows.Scan(&a.Item, &a.FixedIn, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince, &a.Stop); err != nil {
 			return nil, err
 		}
 		a.ApprovedAt, a.DeliverSince = a.ApprovedAt.UTC(), utc(a.DeliverSince)

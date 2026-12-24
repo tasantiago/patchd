@@ -21,10 +21,8 @@ import (
 
 // Store é o que a entrega usa do banco.
 type Store interface {
-	PatchApprovals(ctx context.Context) ([]store.PatchApproval, error)
-	ThirdPartyApprovals(ctx context.Context) ([]store.ThirdPartyApproval, error)
+	ReviewStore
 	DeliveryJobs(ctx context.Context, machineID string, types []string, since, now time.Time) ([]store.DeliveryJob, error)
-	DeliveryResults(ctx context.Context, types []string, since time.Time, limit int) ([]store.DeliveryJob, error)
 	HostState(ctx context.Context, machineID string) (store.HostState, bool, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
 	// WithStandardizationLock: uma avaliação por computador de cada vez, também entre dois servidores no mesmo banco.
@@ -32,14 +30,13 @@ type Store interface {
 }
 
 const (
-	planTTL     = 30 * time.Second // as aprovações em memória; aprovar neste servidor renova na hora (Reset)
-	contactGap  = 10 * time.Minute // sem aprovação nova, o computador é olhado de novo só depois disso
-	resultsTTL  = time.Minute
+	planTTL     = 30 * time.Second    // as aprovações em memória; aprovar neste servidor renova na hora (Reset)
+	contactGap  = 10 * time.Minute    // sem aprovação nova, o computador é olhado de novo só depois disso
+	reviewEvery = time.Minute         // de quanto em quanto se olha se uma entrega falha em muitos computadores
 	readyTTL    = 10 * time.Minute    // conferir um instalador é ler o arquivo inteiro
 	lookback    = 60 * 24 * time.Hour // até onde se olham as tentativas de um computador
-	brakePeriod = 14 * 24 * time.Hour
-	maxApps     = 5 // programas por contato: os outros vão no seguinte
-	maxSlots    = 4 // avaliações ao mesmo tempo: um contato não espera a fila do parque
+	maxApps     = 5                   // programas por contato: os outros vão no seguinte
+	maxSlots    = 4                   // avaliações ao mesmo tempo: um contato não espera a fila do parque
 	slotWait    = 2 * time.Second
 	maxNotes    = 100_000
 )
@@ -56,16 +53,16 @@ type Service struct {
 	Window func(ctx context.Context, machineID string) (w window.Window, ok bool, err error)
 	Now    func() time.Time
 
-	once    sync.Once
-	slots   chan struct{}
-	mu      sync.Mutex
-	plan    *plan
-	resets  int // quantas vezes uma aprovação mudou: quem estava lendo o banco nessa hora lê de novo
-	loading bool
-	seen    map[string]visit
-	notes   map[string]Note
-	ready   map[string]readiness
-	results map[string]resultSet
+	once     sync.Once
+	slots    chan struct{}
+	mu       sync.Mutex
+	plan     *plan
+	reviewed time.Time
+	resets   int // quantas vezes uma aprovação mudou: quem estava lendo o banco nessa hora lê de novo
+	loading  bool
+	seen     map[string]visit
+	notes    map[string]Note
+	ready    map[string]readiness
 }
 
 type visit struct {
@@ -76,11 +73,6 @@ type visit struct {
 type readiness struct {
 	at     time.Time
 	reason string
-}
-
-type resultSet struct {
-	at   time.Time
-	list []Result
 }
 
 // Note é a última resposta da entrega a um computador, na memória deste servidor: o painel mostra por que nada saiu.
@@ -99,34 +91,42 @@ type plan struct {
 	at    time.Time
 	sig   uint64
 	patch map[string]time.Time // store.ApprovalKey → desde quando
+	stops map[string]string    // a correção que parou sozinha (FixName) → por quê
 	apps  []appPlan            // a versão mais nova de cada programa
 }
 
 type appPlan struct {
 	campaign.AppVersion
 	since time.Time
+	stop  string // parou sozinha: por quê
 }
 
 func newPlan(patches []store.PatchApproval, apps []store.ThirdPartyApproval, now time.Time) *plan {
-	p := &plan{at: now, patch: map[string]time.Time{}}
-	add := func(key string, t time.Time) { // a soma não depende da ordem
+	p := &plan{at: now, patch: map[string]time.Time{}, stops: map[string]string{}}
+	add := func(key string, t time.Time, stop *store.DeliveryStop) { // a soma não depende da ordem
 		h := fnv.New64a()
-		_, _ = fmt.Fprintf(h, "%s\x00%d", key, t.UnixNano())
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%t", key, t.UnixNano(), stop != nil)
 		p.sig += h.Sum64()
 	}
 	for _, a := range patches {
 		if a.DeliverSince != nil {
 			k := store.ApprovalKey(a.Item, a.FixedIn)
 			p.patch[k] = *a.DeliverSince
-			add(k, *a.DeliverSince)
+			add(k, *a.DeliverSince, a.Stop)
+			if a.Stop != nil {
+				p.stops[FixName(a.Item, a.FixedIn)] = StopText(*a.Stop)
+			}
 		}
 	}
 	for _, a := range apps {
 		if a.DeliverSince == nil {
 			continue
 		}
-		add(store.TPApprovalKey(a.AppID, a.Version), *a.DeliverSince)
-		x := appPlan{campaign.AppVersion{App: a.AppID, Version: a.Version}, *a.DeliverSince}
+		add(store.TPApprovalKey(a.AppID, a.Version), *a.DeliverSince, a.Stop)
+		x := appPlan{AppVersion: campaign.AppVersion{App: a.AppID, Version: a.Version}, since: *a.DeliverSince}
+		if a.Stop != nil {
+			x.stop = StopText(*a.Stop)
+		}
 		if i := slices.IndexFunc(p.apps, func(y appPlan) bool { return y.App == a.AppID }); i < 0 {
 			p.apps = append(p.apps, x)
 		} else if thirdparty.CompareVersions(a.Version, p.apps[i].Version) > 0 {
@@ -139,10 +139,15 @@ func newPlan(patches []store.PatchApproval, apps []store.ThirdPartyApproval, now
 
 func (p *plan) empty() bool { return len(p.patch) == 0 && len(p.apps) == 0 }
 
-// items: as pendências do computador com entrega ligada, as exploradas primeiro, e a aprovação mais nova delas.
-func (p *plan) items(pending []protocol.PendingItem) (out []protocol.PendingItem, since time.Time) {
+// items: as pendências do computador com entrega ligada, as exploradas primeiro, e a aprovação mais nova delas. As que pararam sozinhas ficam
+// de fora sem segurar as outras; stop diz por que uma delas parou.
+func (p *plan) items(pending []protocol.PendingItem) (out []protocol.PendingItem, since time.Time, stop string) {
 	for _, it := range pending {
 		if t, ok := p.patch[store.ApprovalKey(it.ID, it.FixedIn)]; ok && it.FixedIn != "" {
+			if why := p.stops[FixName(it.ID, it.FixedIn)]; why != "" {
+				stop = why
+				continue
+			}
 			out = append(out, it)
 			if t.After(since) {
 				since = t
@@ -157,7 +162,7 @@ func (p *plan) items(pending []protocol.PendingItem) (out []protocol.PendingItem
 		}
 		return 1
 	})
-	return out, since
+	return out, since, stop
 }
 
 // outdated: os programas do computador numa versão menor que a aprovada com entrega. A aprovação só dos Macs ("google-chrome/macos") vale
@@ -182,7 +187,7 @@ func (s *Service) init() {
 	s.once.Do(func() {
 		s.slots = make(chan struct{}, maxSlots)
 		s.seen, s.notes = map[string]visit{}, map[string]Note{}
-		s.ready, s.results = map[string]readiness{}, map[string]resultSet{}
+		s.ready = map[string]readiness{}
 	})
 }
 
@@ -200,10 +205,10 @@ func (s *Service) Reset() {
 		old.at = time.Time{}
 		s.plan = &old
 	}
-	clear(s.results)
 }
 
-// current devolve as aprovações com entrega. Enquanto alguém as lê do banco, os outros contatos usam as anteriores.
+// current devolve as aprovações com entrega; quem as lê do banco também vê, de vez em quando, se alguma falha em muitos computadores.
+// Enquanto alguém lê, os outros contatos usam as anteriores.
 func (s *Service) current(ctx context.Context) (*plan, error) {
 	s.mu.Lock()
 	now := s.Now()
@@ -212,24 +217,35 @@ func (s *Service) current(ctx context.Context) (*plan, error) {
 		return p, nil
 	}
 	s.loading = true
-	resets := s.resets
+	resets, review := s.resets, now.Sub(s.reviewed) >= reviewEvery || now.Before(s.reviewed)
 	s.mu.Unlock()
-	patches, err := s.Store.PatchApprovals(ctx)
-	var apps []store.ThirdPartyApproval
-	if err == nil {
-		apps, err = s.Store.ThirdPartyApprovals(ctx)
-	}
+	patches, apps, err := s.approvals(ctx, review)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loading = false
 	if err != nil {
 		return nil, err
 	}
+	if review {
+		s.reviewed = now
+	}
 	s.plan = newPlan(patches, apps, now)
 	if s.resets != resets {
 		s.plan.at = time.Time{} // aprovaram no meio da leitura
 	}
 	return s.plan, nil
+}
+
+func (s *Service) approvals(ctx context.Context, review bool) ([]store.PatchApproval, []store.ThirdPartyApproval, error) {
+	if review {
+		return Review(ctx, s.Store, s.Now())
+	}
+	patches, err := s.Store.PatchApprovals(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	apps, err := s.Store.ThirdPartyApprovals(ctx)
+	return patches, apps, err
 }
 
 // due: o computador ainda não foi olhado com estas aprovações, ou faz tempo. again: algo que o segurava acabou (o programa fechou).
@@ -318,10 +334,10 @@ func (s *Service) deliver(ctx context.Context, id string, p *plan, created Creat
 	if err != nil || !found {
 		return err
 	}
-	items, since := p.items(d.Items)
+	items, since, stop := p.items(d.Items)
 	apps := p.outdated(d)
 	if len(items) == 0 {
-		s.note(id, SystemScope, Note{})
+		s.note(id, SystemScope, Note{Why: stop, Stop: stop != ""})
 	}
 	if len(items) == 0 && len(apps) == 0 {
 		return nil
@@ -493,6 +509,10 @@ func (s *Service) programs(ctx context.Context, id string, apps []appPlan, win *
 	}
 	sent := 0
 	for _, a := range apps {
+		if a.stop != "" {
+			s.note(id, a.App, Note{Why: a.stop, Stop: true})
+			continue
+		}
 		if sent == maxApps {
 			s.note(id, a.App, Note{Why: "espera a vez: vão até " + fmt.Sprint(maxApps) + " programas por contato"})
 			continue
@@ -537,26 +557,15 @@ func (s *Service) send(ctx context.Context, id, scope string, past []store.Deliv
 		}
 	}
 	var n Note
-	var failed error
 	rec, skip, err := order(campaign.Order{MachineID: id, By: store.DeliveryAuthor, TTL: TTL, Window: win, QuietSpent: campaign.QuietSpent(postponed),
 		Allow: func(typ string, params json.RawMessage) string {
-			wants := Keys(typ, params)
-			if d := Decide(past, wants, since, now); d.Why != "" {
+			if d := Decide(past, Keys(typ, params), since, now); d.Why != "" {
 				n = Note{Next: d.At, Stop: d.Stop}
 				return d.Why
 			}
-			b, err := s.brake(ctx, typ, wants, since)
-			if err != nil {
-				failed = err
-				return "falha ao ler os resultados"
-			}
-			if b.Held {
-				n = Note{Stop: true}
-				return b.Text()
-			}
 			return ""
 		}})
-	if err = cmp.Or(err, failed); err != nil {
+	if err != nil {
 		return err
 	}
 	if rec == nil {
@@ -569,27 +578,6 @@ func (s *Service) send(ctx context.Context, id, scope string, past []store.Deliv
 		created(*rec, strings.Join(KeysOf(&store.DeliveryJob{JobRow: store.JobRow{Type: rec.Type, Payload: rec.Signed.Payload}}), ", "))
 	}
 	return nil
-}
-
-// brake: a mesma correção está falhando no parque?
-func (s *Service) brake(ctx context.Context, typ string, wants []string, since time.Time) (Brake, error) {
-	s.mu.Lock()
-	r, ok := s.results[typ]
-	s.mu.Unlock()
-	now := s.Now()
-	if !ok || now.Sub(r.at) >= resultsTTL {
-		l, err := s.Store.DeliveryResults(ctx, []string{typ}, now.Add(-brakePeriod), 500)
-		if err != nil {
-			return Brake{}, err
-		}
-		r = resultSet{now, Results(l)}
-		s.mu.Lock()
-		s.results[typ] = r
-		s.mu.Unlock()
-	}
-	return Check(r.list, func(keys []string) bool {
-		return slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(wants, k) })
-	}, since), nil
 }
 
 func (s *Service) readyApp(ctx context.Context, a campaign.AppVersion) (string, error) {

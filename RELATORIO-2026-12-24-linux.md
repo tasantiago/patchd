@@ -13,8 +13,8 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 
 ## O que você precisa fazer
 
-1. **Atualizar o servidor, e depois publicar a versão nova do agente**, os dois feitos do `main` de agora. Há uma migração de banco (0139), que
-   roda sozinha na partida.
+1. **Atualizar o servidor, e depois publicar a versão nova do agente**, os dois feitos do `main` de agora. Há duas migrações de banco (0139
+   e 0140), que rodam sozinhas na partida.
 2. **Saber que aprovar passa a instalar.** Nas estações, no próximo contato; nos servidores, só na janela de manutenção do prédio. O que já
    estava aprovado **não** vai sozinho: a lista de Patch mostra quantas são, e *Conferir e entregar também* as liga. Para ir aos poucos,
    desmarquem *Entregar já* ao aprovar e usem uma campanha. Para voltar ao que era: Parâmetros › Atualizações, *só quando alguém pede*.
@@ -36,7 +36,8 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
 
 - **A página da correção conta** quem já instalou, quem está com ela, quem espera e quem não conseguiu, com o motivo de cada computador.
 - **Não deu certo:** tenta de novo no dia seguinte, até três vezes. Programa aberto ou reunião: em uma hora, ou quando o programa fecha.
-- **Ela para sozinha** quando a mesma correção falha em muitos computadores, e avisa no painel e no canal. As outras seguem.
+- **Ela para sozinha** quando a mesma correção falha em muitos computadores, avisa no painel e no canal, e fica parada até alguém retomar. As
+  outras seguem.
 - **Uma campanha não segura o que já vai sozinho,** nem com piloto. A conferência dela avisa, e um botão deixa só a campanha levar.
 - **Nada reinicia por causa dela**, a não ser um Mac com a escolha *na janela*, se ninguém estiver usando.
 
@@ -82,7 +83,7 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
 
 ## Como foi testado
 
-- **236 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três sistemas, e pelo CI no Linux, no
+- **245 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três sistemas, e pelo CI no Linux, no
   Windows e no Mac antes de entrar no main.
 - **11 versões em máquina virtual**, com o núcleo, o `systemd` e o SELinux de cada uma: Ubuntu 22.04, 24.04 e 26.04, Debian 12 e 13, Fedora 43,
   44 e 45, Rocky 8, 9 e 10. O agente entrou pelo pacote baixado do painel, e os pedidos saíram do painel.
@@ -125,5 +126,5 @@ uma impressora pela Central e imprima; (5) peça um reinício com um texto abert
 - O Docker que eu usava para testar parou às 07h06, no limite de tempo dele, e não o religuei: dali em diante, os testes foram em máquinas
   virtuais.
 
-As entregas são as PRs #174 a #206. A documentação está em [docs/linux.md](docs/linux.md) e em
+As entregas são as PRs #174 a #207. A documentação está em [docs/linux.md](docs/linux.md) e em
 [docs/entrega-automatica.md](docs/entrega-automatica.md).

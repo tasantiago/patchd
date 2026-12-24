@@ -377,6 +377,9 @@ func (a *api) patchPage(w http.ResponseWriter, r *http.Request) {
 	if n, _ := strconv.Atoi(r.URL.Query().Get("entregues")); n > 0 && v.Deliver != nil {
 		v.Flash = fmt.Sprintf("%d %s: %s.", n, plural(n, "correção passa a ir sozinha", "correções passam a ir sozinhas"), v.Deliver.Text)
 	}
+	if n, _ := strconv.Atoi(r.URL.Query().Get("retomadas")); n > 0 && v.Deliver != nil {
+		v.Flash = fmt.Sprintf("%d entregas retomadas: os computadores em que não deu certo tentam de novo, %s.", n, v.Deliver.Text)
+	}
 	kpi := func(status string) string {
 		k := q
 		k.Status, k.Page = status, 1
@@ -505,8 +508,11 @@ func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler a entrega da correção", err)
 		return
 	}
-	if v.Delivery != nil && v.Delivery.On && q.Has("aprovado") {
+	switch going := v.Delivery != nil && v.Delivery.On; {
+	case going && q.Has("aprovado"):
 		v.Flash = "Item aprovado. " + v.Delivery.announce(len(v.Item.Machines))
+	case going && q.Has("revogado") && v.Item.Approval == nil && !v.Delivery.Off:
+		v.Flash += " A correção continua indo, por outra CVE aprovada dela: para segurar, use Parar a entrega, abaixo."
 	}
 	a.render(w, r, http.StatusOK, "patch-item", v)
 }

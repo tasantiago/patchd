@@ -15,6 +15,7 @@ type ThirdPartyApproval struct {
 	ApprovedAt     time.Time
 	Note           string
 	DeliverSince   *time.Time // como em PatchApproval
+	Stop           *DeliveryStop
 }
 
 // TPApprovalKey: programa e versão, a mesma chave nos dois armazenamentos e no painel.
@@ -23,7 +24,7 @@ func TPApprovalKey(app, version string) string { return app + "\x00" + version }
 // ThirdPartyApprovals lista as aprovações, as mais recentes primeiro.
 func (p *Postgres) ThirdPartyApprovals(ctx context.Context) ([]ThirdPartyApproval, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT app_id, version, approved_by, approved_at, note, deliver_since FROM thirdparty_approvals
+		SELECT app_id, version, approved_by, approved_at, note, deliver_since, deliver_stop FROM thirdparty_approvals
 		ORDER BY approved_at DESC, app_id COLLATE "C", version COLLATE "C"`)
 	if err != nil {
 		return nil, err
@@ -32,7 +33,7 @@ func (p *Postgres) ThirdPartyApprovals(ctx context.Context) ([]ThirdPartyApprova
 	list := []ThirdPartyApproval{}
 	for rows.Next() {
 		var a ThirdPartyApproval
-		if err := rows.Scan(&a.AppID, &a.Version, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince); err != nil {
+		if err := rows.Scan(&a.AppID, &a.Version, &a.ApprovedBy, &a.ApprovedAt, &a.Note, &a.DeliverSince, &a.Stop); err != nil {
 			return nil, err
 		}
 		a.ApprovedAt, a.DeliverSince = a.ApprovedAt.UTC(), utc(a.DeliverSince)
