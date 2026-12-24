@@ -1,4 +1,4 @@
-# Temporário: colhe os fatos do Linux. Sai antes da PR.
+# Temporário: colhe os fatos do Linux. Sai antes da PR. (2)
 name: sonda-linux
 on:
   push:

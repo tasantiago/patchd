@@ -33,8 +33,8 @@ fi
 echo "##### remover pelo painel"; K=dpkg; [ $F = rpm ] && K=rpm
 for _ in $(seq 40); do [ "$(sql "select count(*) from inventory_reports where report::text like '%\"tree\"%'" 2>/dev/null || echo 1)" != 0 ] && break; sleep 5; done
 pede "remover tree" software/remover -d nome=tree -d chave=$K; v 'command -v tree || echo "FATO tree saiu"'
-echo "##### terminal e script"; envia "/painel/maquinas/$ID/terminal/abrir" --data-urlencode "motivo=chamado 1234" -d minutos=15; sleep 45
-envia "/painel/maquinas/$ID/terminal/comando" --data-urlencode 'comando=id -Z; echo erro > /dev/stderr; touch /home/ana/da-ti && echo escrevi; ls -la /tmp | wc -l; systemctl is-active patchd-agent'; sleep 30; sql "select left(command,60), exit_code, replace(output, chr(10), ' / ') from terminal_commands order by id desc limit 1" 2>&1 | cut -c1-500
+echo "##### terminal e script"; envia /painel/configuracao/parametros --data-urlencode "grupo=Agentes" -d PATCHD_TERMINAL=1; envia "/painel/maquinas/$ID/terminal/abrir" --data-urlencode "motivo=chamado 1234, ver o computador"
+envia "/painel/maquinas/$ID/terminal/comando" -d shell=bash -d tempo=60 --data-urlencode 'comando=id -Z; echo erro > /dev/stderr; touch /home/ana/da-ti && echo escrevi; ls -la /tmp | wc -l; systemctl is-active patchd-agent'; sleep 75; sql "select left(command,60), exit_code, replace(output, chr(10), ' / ') from terminal_commands order by id desc limit 1" 2>&1 | cut -c1-500
 echo "##### reiniciar"; [ $F = deb ] && v 'sudo touch /var/run/reboot-required' || v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; sudo dnf needs-restarting -r 2>&1 | tail -2'
 pede "buscar" buscar -d x=1; for _ in $(seq 25); do pg "$P/painel/maquinas/$ID" | grep -q '/reiniciar"' && break; sleep 6; done
 v 'cat /proc/sys/kernel/random/boot_id'; VOLTAS=3 pede "reiniciar" reiniciar -d aviso=5 -d quando=agora; v 'cat /run/systemd/shutdown/scheduled'
