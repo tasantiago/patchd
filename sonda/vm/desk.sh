@@ -55,7 +55,7 @@ ultimo 4-texto
 echo "##### a conta de suporte e a janela da senha"; pede "conta de suporte" admin-local/trocar -d x=1
 G=$(sql "select max(id) from local_admin_passwords"); envia "/painel/maquinas/$ID/admin-local/$G/revelar" --data-urlencode "motivo=chamado 1234"
 SN=$(tr '\n' ' ' < $D/resp | sed 's/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/&#34;/"/g; s/&#39;/'"'"'/g' | grep -oE '<(pre|code)[^>]*>[^<]{8,40}</(pre|code)>' | head -1 | sed 's/<[^>]*>//g'); echo "FATO a senha tem ${#SN} sinais"
-v 'na systemd-run --user --quiet --collect -p StandardOutput=append:/tmp/pkexec.log -p StandardError=append:/tmp/pkexec.log pkexec id; sleep 7'; foto 5-senha
+v 'na systemd-run --user --quiet --collect -p StandardOutput=append:/tmp/pkexec.log -p StandardError=append:/tmp/pkexec.log pkexec id; sleep 25'; foto 5-senha
 envia "$TELA/texto" --data-urlencode "texto=$SN"; sleep 4; envia "$TELA/tecla" -d tecla=enter; sleep 6; foto 5-senha-dada; v 'echo "FATO pkexec: $(cat /tmp/pkexec.log)"; pkill -x pkexec; true'
 echo "##### as correções"; v 'echo "antes: $(pgrep -u ana -x "cinnamon|gnome-shell|nemo-desktop" | tr "\n" " ")"; pactl info 2>/dev/null | grep -i "default sink"; na pactl info 2>&1 | grep -iE "server name|default sink"'
 for c in som-linux mesa-linux; do pede "correção $c" corrigir -d correcao=$c; sleep 6; v 'echo "depois: $(pgrep -u ana -x "cinnamon|gnome-shell|nemo-desktop" | tr "\n" " "); a janela da pessoa: $(pgrep -f /opt/janela.py | wc -l)"; na pactl info 2>&1 | grep -iE "default sink"'; foto 6-$c; done

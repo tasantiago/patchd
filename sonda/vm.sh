@@ -12,7 +12,7 @@ ubuntu24) url=https://cloud-images.ubuntu.com/noble/current/noble-server-cloudim
 ubuntu26) url=https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img ;;
 debian12) url=https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2 ;;
 debian13) url=https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2 ;;
-fedora43) url=$(acha https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x86_64/images/ 'Fedora-Cloud-Base-Generic-43[^"<>]*x86_64\.qcow2') ;;
+fedora4*) n=${alvo#fedora}; url=$(acha https://dl.fedoraproject.org/pub/fedora/linux/releases/$n/Cloud/x86_64/images/ "Fedora-Cloud-Base-Generic-$n[^\"<>]*x86_64\\.qcow2") ;;
 rocky8) url=https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2 ;;
 rocky9) url=https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2 ;;
 rocky10) url=https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2 ;;

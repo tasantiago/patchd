@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm ubuntu24 entrega", "vm debian13 entrega", "vm fedora43 entrega", "vm rocky9 entrega"]
+        alvo: ["vm fedora44 entrega", "vm fedora45 entrega", "vmiso zorin desk", "vm ubuntu24 entrega"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60

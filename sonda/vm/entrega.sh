@@ -1,6 +1,7 @@
 # entrega.sh: o pedido de 24/12. Aprovar em Patch, sem pedir nada na página do computador, e a atualização chegar sozinha no contato seguinte.
-CATALOGO=12h
+CATALOGO=12h; case $alvo in fedora*) CATALOGO=0 ;; esac # no Fedora, só o catálogo dele, já na frente
 . "$R/sonda/vm/servidor.sh"
+case $alvo in fedora*) time $D/patchd-server catalog sync -source fedora 2>&1 | tail -8 ;; esac
 envia /painel/configuracao/parametros --data-urlencode "grupo=Agentes" -d PATCHD_CHECKIN_MINUTES=5
 T=$(token 5); baixa $T a.$F; pega a.$F /tmp/a.$F; v "cd /tmp && $poe ./a.$F > /tmp/i.log 2>&1; echo \"FATO pacote, saiu \$?\"; tail -3 /tmp/i.log"
 for _ in $(seq 60); do ID=$(sql "select id from machines where capabilities::text like '%diag%' limit 1"); [ -n "$ID" ] && break; sleep 4; done
