@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -120,13 +121,13 @@ func TestLinuxContaTravada(t *testing.T) {
 }
 
 func TestLinuxAreaDeTrabalho(t *testing.T) {
-	deskWait, deskLook = 30*time.Millisecond, time.Millisecond
-	t.Cleanup(func() { deskWait, deskLook = 15*time.Second, 500*time.Millisecond })
+	deskWait, deskStay, deskLook = 30*time.Millisecond, 5*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { deskWait, deskStay, deskLook = 15*time.Second, 3*time.Second, 500*time.Millisecond })
 	const ve, mata = "/usr/bin/pgrep -u 1000 -x ", "/usr/bin/pkill -%s -u 1000 -x "
 	morre := func(nome, sinal, novo string) *comandos {
 		return &comandos{resp: map[string]string{ve + nome: "100\n"}, depois: map[string]func(*comandos){strings.Replace(mata, "%s", sinal, 1) + nome: func(c *comandos) { c.resp[ve+nome] = novo }}}
 	}
-	for nome, sinal := range map[string]string{"plasmashell": "KILL", "xfce4-panel": "KILL", "mate-panel": "KILL", "gnome-shell": "TERM"} {
+	for nome, sinal := range map[string]string{"plasmashell": "KILL", "xfce4-panel": "KILL", "mate-panel": "KILL", "gnome-shell": "HUP"} {
 		c := morre(nome, sinal, "200\n")
 		if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixLinuxDesk); err != nil || !strings.HasPrefix(d, "reiniciado na sessão de ana: a barra do ") || c.rodou("systemd-run") {
 			t.Errorf("%s: %q %v %q", nome, d, err, c.fez)
@@ -148,12 +149,43 @@ func TestLinuxAreaDeTrabalho(t *testing.T) {
 		t.Errorf("não volta: %v %q", err, c.fez)
 	}
 	// No Wayland, a barra do GNOME é a sessão inteira.
-	c = morre("gnome-shell", "TERM", "200\n")
+	c = morre("gnome-shell", "HUP", "200\n")
 	f := &Fixer{Run: c, Exists: tudoExiste, Session: sessaoDaAna(t, "wayland"), sys: linuxSystem{}}
 	if _, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: jobs.QuickFixLinuxDesk}); err == nil || !strings.Contains(err.Error(), "reiniciar fecharia tudo") || c.rodou("pkill") {
 		t.Errorf("wayland: %v %q", err, c.fez)
 	}
 	if _, err := pede(t, linuxSystem{}, &comandos{}, jobs.QuickFixLinuxDesk); err == nil || !strings.Contains(err.Error(), "não reconheço") {
 		t.Errorf("ambiente desconhecido: %v", err)
+	}
+}
+
+// Achado no Zorin OS 18: a barra do GNOME voltava, mas por baixo da tela "Algo deu errado", e o painel dizia que tinha dado certo.
+func TestLinuxAreaDeTrabalhoDoGnome(t *testing.T) {
+	deskWait, deskStay, deskLook = 30*time.Millisecond, 5*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { deskWait, deskStay, deskLook = 15*time.Second, 3*time.Second, 500*time.Millisecond })
+	const ve, encerra = "/usr/bin/pgrep -u 1000 -x ", "/usr/bin/pkill -HUP -u 1000 -x gnome-shell"
+	caso := func(depois func(*comandos)) *comandos {
+		return &comandos{resp: map[string]string{ve + "gnome-shell": "100\n"}, depois: map[string]func(*comandos){encerra: depois}}
+	}
+	c := caso(func(c *comandos) { c.resp[ve+"gnome-shell"], c.resp[ve+"gnome-session-f"] = "200\n", "199\n" })
+	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixLinuxDesk); err == nil || !strings.Contains(err.Error(), "Avise ana: o que não foi salvo se perde") {
+		t.Errorf("com a tela de erro: %q %v", d, err)
+	}
+	// A que não volta não ganha outra aberta por fora.
+	c = caso(func(c *comandos) { c.resp[ve+"gnome-shell"] = "" })
+	if _, err := pede(t, linuxSystem{}, c, jobs.QuickFixLinuxDesk); err == nil || !strings.Contains(err.Error(), "não voltou: a barra do GNOME") || c.rodou("systemd-run") {
+		t.Errorf("não volta: %v %q", err, c.fez)
+	}
+	// A que volta e cai em seguida, várias vezes, não conta como de volta.
+	c = caso(func(c *comandos) { c.resp[ve+"gnome-shell"] = "200\n" })
+	n := 200
+	c.depois[ve+"gnome-shell"] = func(c *comandos) {
+		if c.resp[ve+"gnome-shell"] != "100\n" {
+			n++
+			c.resp[ve+"gnome-shell"] = strconv.Itoa(n) + "\n"
+		}
+	}
+	if d, err := pede(t, linuxSystem{}, c, jobs.QuickFixLinuxDesk); err == nil {
+		t.Errorf("caindo sem parar, e deu por feito: %q", d)
 	}
 }
