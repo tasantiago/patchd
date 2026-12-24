@@ -5,12 +5,16 @@ package cleanup
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/linuxapps"
+	"github.com/tasantiago/patchd/internal/linuxapps/lojasfalsas"
 )
 
 type runnerGravador struct {
@@ -71,5 +75,33 @@ func TestItensDoLinux(t *testing.T) {
 	run.err = errors.New("journalctl: permissão negada")
 	if out, _ := c.Clean(context.Background(), jobs.CleanupParams{Items: []string{jobs.CleanupComponents}}); !strings.Contains(out, "1 MB; journalctl: permissão negada") {
 		t.Errorf("falha: %s", out)
+	}
+}
+
+// Junto do journal saem a versão antiga de cada programa do Snap e as peças do Flatpak sem uso. O que está em uso não é tocado.
+func TestSobrasDoSnapEDoFlatpak(t *testing.T) {
+	s := lojasfalsas.Novo(t, lojasfalsas.Programa("firefox", "Firefox", "147.0-1"), lojasfalsas.Antiga("firefox", "19"), lojasfalsas.Peca("core24"), lojasfalsas.Antiga("core24", "4"),
+		lojasfalsas.Antiga("de-arquivo", "x1"), lojasfalsas.Antiga("estranho", "3; rm"))
+	livre := int64(10 << 30)
+	run := &runnerGravador{livre: &livre}
+	bin := filepath.Join(t.TempDir(), "flatpak")
+	if err := os.WriteFile(bin, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Cleaner{DataDir: t.TempDir(), Run: run, now: time.Now, free: func() int64 { return livre }, Stores: linuxapps.Stores{Run: run, Snapd: linuxapps.Snapd{Socket: s.Socket}, Flatpak: bin}}
+	old := lookTool
+	t.Cleanup(func() { lookTool = old })
+	lookTool = func(paths ...string) string { return paths[0] }
+	out, err := c.Clean(context.Background(), jobs.CleanupParams{Items: []string{jobs.CleanupComponents}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quer := []string{"/usr/bin/journalctl --vacuum-size=200M", "/usr/bin/snap remove core24 --revision=4", "/usr/bin/snap remove de-arquivo --revision=x1", "/usr/bin/snap remove firefox --revision=19",
+		"/usr/bin/flatpak uninstall --system --unused -y --noninteractive"}
+	if !slices.Equal(run.chamadas, quer) {
+		t.Errorf("chamadas: %q", run.chamadas)
+	}
+	if !strings.Contains(out, "componentes antigos do sistema: 5 MB; 3 versão(ões) antiga(s) de programas do Snap") {
+		t.Errorf("resumo: %s", out)
 	}
 }

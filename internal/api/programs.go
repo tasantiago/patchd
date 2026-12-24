@@ -47,7 +47,11 @@ type fleetProgram struct {
 	System                   bool           // todas as entradas são componente do sistema ou atualização
 	Silent                   int            // instalações com desinstalação silenciosa registrada (Windows)
 	User                     int            // instalações por usuário
+	Title, Store             string         // Linux: o nome no menu (vazio: o pacote não aparece nele) e a loja (Snap, Flatpak)
 }
+
+// Shown: o nome para pessoas.
+func (p fleetProgram) Shown() string { return cmp.Or(p.Title, p.Name) }
 
 type programsCache struct {
 	once sync.Once
@@ -144,6 +148,7 @@ func aggregatePrograms(rows []store.SoftwareRow) []fleetProgram {
 			p.Names = append(p.Names, r.Name)
 		}
 		p.System = p.System && r.System
+		p.Title, p.Store = cmp.Or(p.Title, r.Title), cmp.Or(p.Store, r.Store)
 		if r.Uninstall != "" {
 			p.Silent += r.Machines
 		}
@@ -206,6 +211,7 @@ type programTab struct {
 
 type programRow struct {
 	Name, Publisher, Href, Versions, Removal string
+	Package, Store                           string // Linux: o nome do pacote, quando não é o mostrado, e a loja
 	Installs, VersionCount                   int
 	System                                   bool
 }
@@ -278,33 +284,50 @@ func (a *api) programsPage(w http.ResponseWriter, r *http.Request) {
 		v.Next = link(osID, system, search, page+1)
 	}
 	for _, p := range shown[from:to] {
-		v.Rows = append(v.Rows, programRow{Name: p.Name, Publisher: dash(p.Publisher), Href: programHref(p.OS, p.Key, p.Publisher), Installs: p.Installs,
-			Versions: versionsText(p.Versions, 3), VersionCount: len(p.Versions), System: p.System, Removal: programRemoval(p)})
+		v.Rows = append(v.Rows, programRow{Name: p.Shown(), Package: otherName(p.Title, p.Name), Store: p.Store, Publisher: dash(p.Publisher), Href: programHref(p.OS, p.Key, p.Publisher),
+			Installs: p.Installs, Versions: versionsText(p.Versions, 3), VersionCount: len(p.Versions), System: p.System, Removal: programRemoval(p)})
 	}
 	a.render(w, r, http.StatusOK, "programas", v)
 }
 
+// otherName: o nome do inventário, quando o do menu é outro ("Editor de Imagens GIMP" é o gimp).
+func otherName(title, name string) string {
+	if title == "" || strings.EqualFold(title, name) {
+		return ""
+	}
+	return name
+}
+
 // filterPrograms: os programas do sistema com a busca (no nome e no fabricante), como a tela
 // mostra; counts, os de cada sistema (as abas); hidden, os componentes do sistema que ficaram
-// fora (sem ?sistema=1).
+// fora (sem ?sistema=1). No Linux, cada peça do sistema é um pacote, e são dois mil: sem busca,
+// aparecem os que estão no menu.
 func filterPrograms(list []fleetProgram, osID, search string, system bool) (shown []fleetProgram, counts map[string]int, hidden int) {
 	counts = map[string]int{}
 	needle := strings.ToLower(search)
+	menu := slices.ContainsFunc(list, func(p fleetProgram) bool { return p.OS == "linux" && p.Title != "" }) // nenhum: só há agentes anteriores
 	for _, p := range list {
-		if p.System && !system {
+		if p.System || menu && needle == "" && p.OS == "linux" && p.Title == "" {
 			if p.OS == osID {
-				hidden++
+				hidden++ // também com eles na tela, para o "esconder"
 			}
-			continue
+			if !system {
+				continue
+			}
 		}
 		counts[p.OS]++
 		if p.OS != osID {
 			continue
 		}
-		if needle != "" && !strings.Contains(p.Key, needle) && !strings.Contains(strings.ToLower(p.Publisher), needle) {
+		if needle != "" && !strings.Contains(p.Key, needle) && !strings.Contains(strings.ToLower(p.Publisher+"\n"+p.Title), needle) {
 			continue
 		}
 		shown = append(shown, p)
+	}
+	if osID == "linux" { // primeiro o que está no menu, pelo nome que se vê
+		slices.SortStableFunc(shown, func(a, b fleetProgram) int {
+			return cmp.Or(cmp.Compare(btoi(a.Title == ""), btoi(b.Title == "")), cmp.Compare(strings.ToLower(a.Shown()), strings.ToLower(b.Shown())))
+		})
 	}
 	return shown, counts, hidden
 }
@@ -374,7 +397,7 @@ func (a *api) programsCSV(w http.ResponseWriter, r *http.Request) {
 		for i, ver := range versions {
 			versions[i] = fmt.Sprintf("%s (%d)", cmp.Or(ver, "sem versão"), p.Versions[ver])
 		}
-		row := []string{programOSLabel(p.OS), p.Name, p.Publisher, strconv.Itoa(p.Installs), strconv.Itoa(len(p.Versions)),
+		row := []string{programOSLabel(p.OS), p.Shown(), p.Publisher, strconv.Itoa(p.Installs), strconv.Itoa(len(p.Versions)),
 			strings.Join(versions, ", "), strconv.Itoa(p.User), yesNo(p.System), strings.Join(p.Names, " | ")}
 		if bulkRemoval(osID) {
 			row = append(row, strconv.Itoa(p.Silent), programRemoval(p))
@@ -474,6 +497,7 @@ type programView struct {
 	pageBase
 	OS, OSLabel     string
 	Name, Publisher string
+	Store           string // Linux: Snap ou Flatpak
 	BackHref        string
 	Installs        int
 	Versions        []programVersion
@@ -546,7 +570,7 @@ func (a *api) programPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := list[i]
-	v.Name, v.Publisher, v.Installs, v.Names, v.Silent, v.User = p.Name, p.Publisher, p.Installs, p.Names, p.Silent, p.User
+	v.Name, v.Store, v.Publisher, v.Installs, v.Names, v.Silent, v.User = p.Shown(), p.Store, p.Publisher, p.Installs, p.Names, p.Silent, p.User
 	switch osID {
 	case "windows":
 		v.SilentL = fmt.Sprintf("desinstalação silenciosa registrada em %d", p.Silent)

@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -17,7 +20,8 @@ import (
 // (nome, versão, a subchave Uninstall do HKLM e o método: msi, quiet ou inno), a mesma da
 // regularização (ReplaceEntry); o comando sai do registro da própria máquina, lido na hora, e o
 // agente confere que a entrada ainda é do programa (o nome) antes de executar. No Linux, o
-// pacote (método pacote); no macOS, o aplicativo (método app, e Key é o caminho dele).
+// pacote (método pacote), ou o programa do Snap ou do Flatpak (os métodos snap e flatpak, e Key é o
+// nome dele na loja); no macOS, o aplicativo (método app, e Key é o caminho dele).
 // Instalação por usuário não sai (o agente roda como SYSTEM ou root). Só vai a agentes que
 // anunciam protocol.CapabilityUninstall.
 const TypeUninstall = "desinstalar"
@@ -34,6 +38,8 @@ func (p UninstallParams) Validate() error {
 	case protocol.UninstallPackage:
 	case protocol.UninstallApp:
 		return p.validateApp()
+	case protocol.UninstallSnap, protocol.UninstallFlatpak:
+		return p.validateStore()
 	default:
 		return p.ReplaceEntry.Validate()
 	}
@@ -67,6 +73,40 @@ func (p UninstallParams) validateApp() error {
 		return errors.New("remoção: ProductCode só no msi")
 	}
 	return nil
+}
+
+// validateStore confere o programa do Snap ou do Flatpak: Key é o nome dele na loja.
+func (p UninstallParams) validateStore() error {
+	bad := func(s string, max int) bool { return len(s) > max || strings.ContainsFunc(s, unicode.IsControl) }
+	switch {
+	case strings.TrimSpace(p.Name) == "" || bad(p.Name, 260) || bad(p.Version, 128):
+		return errors.New("remoção: nome ou versão do programa inválidos")
+	case p.ProductCode != "":
+		return errors.New("remoção: ProductCode só no msi")
+	}
+	if id, ok := strings.CutPrefix(p.Key, protocol.SourceSnap); ok && p.Method == protocol.UninstallSnap {
+		switch {
+		case !ValidSnap(id):
+			return errors.New("remoção: nome inválido no Snap")
+		case protectedSnap.MatchString(id):
+			return fmt.Errorf("remoção: %s sustenta os outros programas do Snap e não sai pelo patchd", id)
+		}
+		return nil
+	}
+	if id, ok := strings.CutPrefix(p.Key, protocol.SourceFlatpak); ok && p.Method == protocol.UninstallFlatpak && linuxapps.ValidFlatpakID(id) {
+		return nil
+	}
+	return errors.New("remoção: nome inválido na loja do programa")
+}
+
+var (
+	snapName      = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*(_[a-z0-9]{1,10})?$`) // firefox; firefox_teste é uma segunda instalação dele
+	protectedSnap = regexp.MustCompile(`^(snapd|bare|core[0-9]*)$`)
+)
+
+// ValidSnap confere o nome de um programa do Snap.
+func ValidSnap(name string) bool {
+	return utf8.RuneCountInString(name) <= 51 && snapName.MatchString(name)
 }
 
 // Os pacotes do Linux que o patchd não remove: o que mantém a máquina de pé, o acesso a ela
@@ -117,9 +157,11 @@ func UninstallParamsFor(s protocol.Software) (UninstallParams, error) {
 		p := UninstallParams{ReplaceEntry: ReplaceEntry{Name: s.Name, Version: s.Version, Key: s.Source, Method: protocol.UninstallPackage}}
 		return p, p.Validate()
 	}
-	switch {
+	switch store, _ := s.Store(); {
 	case s.Scope != "machine":
 		return UninstallParams{}, errors.New("instalação por usuário: o patchd remove só o que está instalado para a máquina toda")
+	case s.SystemComponent && store != "":
+		return UninstallParams{}, fmt.Errorf("peça de outros programas do %s: sai quando nenhum precisar dela", store)
 	case s.SystemComponent || s.IsUpdate:
 		return UninstallParams{}, errors.New("componente do sistema ou atualização: sai com o programa principal")
 	case s.Uninstall == "" && strings.HasPrefix(s.Source, "/"): // o caminho de um aplicativo do Mac

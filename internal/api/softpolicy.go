@@ -42,7 +42,7 @@ func matchSoftware(rules []store.SoftwareRule, machineID, os string, list []prot
 	for _, r := range rules {
 		for _, s := range list {
 			k := fmt.Sprint(r.ID, "\x00", s.Name, "\x00", s.Source)
-			if s.Name == "" || s.IsUpdate || s.Source == protocol.SourceMacReceipt || seen[k] || !r.Match(os, s.Name, s.Publisher) {
+			if s.Name == "" || s.IsUpdate || s.Source == protocol.SourceMacReceipt || seen[k] || !matchesRule(r, os, s.Name, s.Title, s.Publisher) {
 				continue // o recibo continua no Mac depois de o programa sair
 			}
 			seen[k] = true
@@ -50,6 +50,11 @@ func matchSoftware(rules []store.SoftwareRule, machineID, os string, list []prot
 		}
 	}
 	return out
+}
+
+// matchesRule: a regra reconhece o programa pelo nome do inventário ou, no Linux, pelo do menu (o pacote do Steam se chama steam-launcher).
+func matchesRule(r store.SoftwareRule, os, name, title, publisher string) bool {
+	return r.Match(os, name, publisher) || title != "" && r.Match(os, title, publisher)
 }
 
 // checkSoftwarePolicy compara o inventário que acabou de chegar. Um erro aqui não recusa o
@@ -99,7 +104,9 @@ func (a *api) checkSoftwareFleet(ctx context.Context, atRule map[int64]bool) err
 		names := map[key][]string{}
 		for _, r := range rows {
 			k := key{r.OSFamily, r.Publisher}
-			if !slices.Contains(names[k], r.Name) && slices.ContainsFunc(rules, func(q store.SoftwareRule) bool { return q.Match(r.OSFamily, r.Name, r.Publisher) }) {
+			if !slices.Contains(names[k], r.Name) && slices.ContainsFunc(rules, func(q store.SoftwareRule) bool {
+				return matchesRule(q, r.OSFamily, r.Name, r.Title, r.Publisher)
+			}) {
 				names[k] = append(names[k], r.Name)
 			}
 		}
@@ -110,7 +117,7 @@ func (a *api) checkSoftwareFleet(ctx context.Context, atRule map[int64]bool) err
 			}
 			by := map[string][]protocol.Software{}
 			for _, i := range ins {
-				by[i.MachineID] = append(by[i.MachineID], protocol.Software{Name: i.Name, Version: i.Version, Publisher: k.pub, Scope: i.Scope, Uninstall: i.Uninstall,
+				by[i.MachineID] = append(by[i.MachineID], protocol.Software{Name: i.Name, Title: i.Title, Version: i.Version, Publisher: k.pub, Scope: i.Scope, Uninstall: i.Uninstall,
 					Source: i.Source, ProductCode: i.ProductCode, User: i.User})
 			}
 			for id, sw := range by {

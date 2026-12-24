@@ -15,15 +15,17 @@ import (
 // SoftwareRow é uma combinação de software no parque e em quantas máquinas ela está.
 type SoftwareRow struct {
 	OSFamily, Name, Publisher, Version, Scope, Uninstall string
-	System                                               bool // componente do sistema ou atualização de outro produto
+	Title                                                string // Linux: o nome no menu; vazio: não aparece nele
+	Store                                                string // Linux: Snap ou Flatpak; vazio: pacote
+	System                                               bool   // componente do sistema ou atualização de outro produto
 	Machines                                             int
 }
 
 // SoftwareInstall é o programa numa máquina (a página do programa).
 type SoftwareInstall struct {
-	MachineID, Hostname                     string
-	Name, Version, Scope, Uninstall, Source string
-	ProductCode, User                       string
+	MachineID, Hostname                            string
+	Name, Title, Version, Scope, Uninstall, Source string
+	ProductCode, User                              string
 }
 
 // FleetSoftware lista as combinações de software do parque. Uma consulta: o jsonb do
@@ -31,7 +33,8 @@ type SoftwareInstall struct {
 func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.os_family, s->>'name', coalesce(s->>'publisher', ''), coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
-		       coalesce(s->>'uninstall', ''),
+		       coalesce(s->>'uninstall', ''), coalesce(s->>'title', ''),
+		       CASE WHEN s->>'source' LIKE 'snap:%' THEN 'Snap' WHEN s->>'source' LIKE 'flatpak:%' THEN 'Flatpak' ELSE '' END,
 		       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false)
 		         OR coalesce(s->>'source', '') = 'pkgutil (recibo de instalação)',
 		       count(DISTINCT m.id)
@@ -40,7 +43,7 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.report->'software') = 'array'
 		                                             THEN i.report->'software' ELSE '[]'::jsonb END) s
 		WHERE m.retired_at IS NULL AND coalesce(s->>'name', '') <> ''
-		GROUP BY 1, 2, 3, 4, 5, 6, 7`)
+		GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +51,7 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	out := []SoftwareRow{}
 	for rows.Next() {
 		var r SoftwareRow
-		if err := rows.Scan(&r.OSFamily, &r.Name, &r.Publisher, &r.Version, &r.Scope, &r.Uninstall, &r.System, &r.Machines); err != nil {
+		if err := rows.Scan(&r.OSFamily, &r.Name, &r.Publisher, &r.Version, &r.Scope, &r.Uninstall, &r.Title, &r.Store, &r.System, &r.Machines); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -60,7 +63,7 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 // fabricante, no sistema.
 func (p *Postgres) SoftwareInstalls(ctx context.Context, osFamily string, names []string, publisher string) ([]SoftwareInstall, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT m.id, coalesce(i.hostname, ''), s->>'name', coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
+		SELECT m.id, coalesce(i.hostname, ''), s->>'name', coalesce(s->>'title', ''), coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
 		       coalesce(s->>'uninstall', ''), coalesce(s->>'source', ''), coalesce(s->>'product_code', ''), coalesce(s->>'user', '')
 		FROM machines m
 		JOIN inventory_reports i ON i.id = m.current_inventory_id
@@ -75,7 +78,7 @@ func (p *Postgres) SoftwareInstalls(ctx context.Context, osFamily string, names 
 	out := []SoftwareInstall{}
 	for rows.Next() {
 		var r SoftwareInstall
-		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Name, &r.Version, &r.Scope, &r.Uninstall, &r.Source, &r.ProductCode, &r.User); err != nil {
+		if err := rows.Scan(&r.MachineID, &r.Hostname, &r.Name, &r.Title, &r.Version, &r.Scope, &r.Uninstall, &r.Source, &r.ProductCode, &r.User); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -149,8 +152,8 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	type key struct {
-		os, name, pub, ver, scope, un string
-		sys                           bool
+		os, name, pub, ver, scope, un, title, store string
+		sys                                         bool
 	}
 	count := map[key]map[string]bool{}
 	for id, mm := range m.machines {
@@ -161,7 +164,8 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 			if s.Name == "" {
 				continue
 			}
-			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.Auxiliary()}
+			from, _ := s.Store()
+			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.Title, from, s.Auxiliary()}
 			if count[k] == nil {
 				count[k] = map[string]bool{}
 			}
@@ -171,7 +175,7 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	out := []SoftwareRow{}
 	for k, ids := range count {
 		out = append(out, SoftwareRow{OSFamily: k.os, Name: k.name, Publisher: k.pub, Version: k.ver, Scope: k.scope, Uninstall: k.un,
-			System: k.sys, Machines: len(ids)})
+			Title: k.title, Store: k.store, System: k.sys, Machines: len(ids)})
 	}
 	return out, nil
 }
@@ -187,7 +191,7 @@ func (m *Memory) SoftwareInstalls(ctx context.Context, osFamily string, names []
 		}
 		for _, s := range mm.inventory.Software {
 			if slices.Contains(names, s.Name) && s.Publisher == publisher {
-				out = append(out, SoftwareInstall{MachineID: id, Hostname: mm.inventory.OS.Hostname, Name: s.Name, Version: s.Version,
+				out = append(out, SoftwareInstall{MachineID: id, Hostname: mm.inventory.OS.Hostname, Name: s.Name, Title: s.Title, Version: s.Version,
 					Scope: s.Scope, Uninstall: s.Uninstall, Source: s.Source, ProductCode: s.ProductCode, User: s.User})
 			}
 		}

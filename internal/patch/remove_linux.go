@@ -9,6 +9,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/inventory"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
@@ -31,30 +32,35 @@ const (
 type PackageRemover struct {
 	Run      platform.Runner
 	ReadFile func(string) ([]byte, error)
+	Stores   linuxapps.Stores // o Snap e o Flatpak (remove_stores_linux.go)
 }
 
 // NewPackageRemover: o removedor com os caminhos de verdade.
 func NewPackageRemover(run platform.Runner) *PackageRemover {
-	return &PackageRemover{Run: run, ReadFile: os.ReadFile}
+	return &PackageRemover{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run)}
 }
 
 // Remove remove o pacote do job. Erro com jobs.ErrRefused: nada foi removido. O nome passou
 // por jobs (nunca começa com "-"): vai sem "--", que nem toda versão do apt aceita.
 func (r *PackageRemover) Remove(ctx context.Context, jobID int64, p jobs.UninstallParams) (string, error) {
-	if p.Method != protocol.UninstallPackage {
-		return "", fmt.Errorf("%w: no Linux o patchd remove só pacotes (método %q)", jobs.ErrRefused, p.Method)
+	store := p.Method == protocol.UninstallSnap || p.Method == protocol.UninstallFlatpak
+	if p.Method != protocol.UninstallPackage && !store {
+		return "", fmt.Errorf("%w: no Linux o patchd remove pacotes e programas do Snap e do Flatpak (método %q)", jobs.ErrRefused, p.Method)
 	}
 	if err := p.Validate(); err != nil {
 		return "", fmt.Errorf("%w: %w", jobs.ErrRefused, err)
-	}
-	manager, _, err := inventory.DetectPackageManager(r.ReadFile)
-	if err != nil {
-		return "", err
 	}
 	unit := func(cmd ...string) ([]byte, error) {
 		args := append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + "-remover", "--wait", "--pipe", "--collect", "--quiet",
 			"--setenv=LC_ALL=C", "--setenv=DEBIAN_FRONTEND=noninteractive", "--"}, cmd...)
 		return r.Run.Run(ctx, systemdRunPath, args...)
+	}
+	if store {
+		return r.removeFromStore(ctx, unit, p)
+	}
+	manager, _, err := inventory.DetectPackageManager(r.ReadFile)
+	if err != nil {
+		return "", err
 	}
 	switch {
 	case manager == "dpkg" && p.Key == protocol.SourceDpkg:

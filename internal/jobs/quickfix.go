@@ -34,6 +34,7 @@ const (
 	QuickFixLinuxDesk      = "mesa-linux"
 	QuickFixDomainLogin    = "dominio-linux"
 	QuickFixUnlockAccount  = "conta-linux"
+	QuickFixStores         = "lojas-linux"
 	// As da segurança do dispositivo (docs/seguranca-dispositivos.md): só para agentes com
 	// protocol.CapabilitySecurityFix. Cada uma fecha uma conferência (Check).
 	SecurityFixFirewall = "seg-firewall"
@@ -70,6 +71,8 @@ var QuickFixes = []QuickFix{
 		"Quem está usando digita a senha para voltar. Nada se fecha.", []string{"windows", "linux", "darwin"}, ""},
 	{QuickFixPackages, "Reparar o gerenciador de pacotes", "Termina a instalação que ficou pela metade, acerta as dependências, abre espaço no /boot e confere os repositórios.",
 		"Nenhum programa é removido. Kernels antigos saem só se o /boot estiver cheio. Pode levar alguns minutos.", []string{"linux"}, ""},
+	{QuickFixStores, "Atualizar os programas do Snap e do Flatpak", "Traz a versão nova do que veio das lojas, e não dos pacotes do sistema. O Flatpak não se atualiza sozinho em toda distribuição.",
+		"O programa aberto continua na versão antiga até a pessoa fechar e abrir. Pode baixar bastante coisa e levar vários minutos.", []string{"linux"}, ""},
 	{QuickFixLinuxSound, "Destravar o som", "Reinicia o serviço de som (PipeWire ou PulseAudio) de quem está no computador.",
 		"O som para por alguns segundos. Numa chamada, pode ser preciso escolher o fone de novo.", []string{"linux"}, ""},
 	{QuickFixLinuxBluetooth, "Destravar o Bluetooth", "Religa o rádio, se alguém o desligou, e reinicia o serviço de Bluetooth.",
@@ -107,7 +110,7 @@ var QuickFixes = []QuickFix{
 var MacFixes = []string{QuickFixMacUpdate, QuickFixMacAuto, QuickFixMacSound, QuickFixMacDesk, QuickFixMacBluetooth}
 
 // LinuxFixes: as que só o Linux tem.
-var LinuxFixes = []string{QuickFixPackages, QuickFixLinuxSound, QuickFixLinuxBluetooth, QuickFixLinuxDesk, QuickFixDomainLogin, QuickFixUnlockAccount}
+var LinuxFixes = []string{QuickFixPackages, QuickFixStores, QuickFixLinuxSound, QuickFixLinuxBluetooth, QuickFixLinuxDesk, QuickFixDomainLogin, QuickFixUnlockAccount}
 
 // QuickFixByID: a correção pelo nome.
 func QuickFixByID(id string) (QuickFix, bool) {

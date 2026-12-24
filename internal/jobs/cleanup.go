@@ -18,7 +18,7 @@ const (
 	CleanupUserTemp    = "temp_usuarios"      // Windows: o Temp de cada perfil (AppData\Local\Temp)
 	CleanupPatchd      = "patchd"             // instaladores e pastas temporárias antigas dos jobs do agente
 	CleanupUpdateCache = "cache_atualizacoes" // Windows: SoftwareDistribution\Download; Linux: o cache do apt/dnf
-	CleanupComponents  = "componentes"        // Windows: DISM /StartComponentCleanup; Linux: o journal acima de 200 MB
+	CleanupComponents  = "componentes"        // Windows: DISM /StartComponentCleanup; Linux: o journal acima de 200 MB e o que o Snap e o Flatpak guardam sem uso
 )
 
 // CleanupItems: todos, na ordem da tela.
@@ -39,7 +39,7 @@ func CleanupLabel(item string) string {
 	case CleanupUpdateCache:
 		return "cache de download de atualizações"
 	case CleanupComponents:
-		return "limpeza de componentes (DISM)"
+		return "componentes antigos do sistema"
 	}
 	return item
 }
