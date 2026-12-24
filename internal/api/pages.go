@@ -1262,12 +1262,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label class="opcao-linha"><input type="radio" name="onde" value="rele"> <span><b>Só pelo relé</b> <small class="muted">para um notebook que nunca entra na rede: uso único (ignora Máquinas), só vale pela porta do relé e vence em até 7 dias</small></span></label>
 <label class="opcao-linha"><input type="radio" name="onde" value="ambos"> <span><b>Na rede interna e pelo relé</b> <small class="muted">para um lote de notebooks instalado de uma vez (pela ferramenta de distribuição), dentro ou fora da rede: sem teto de 50 máquinas (0 permite usos ilimitados) e vence em até 7 dias. O agente tenta o servidor direto e, sem resposta, o relé</small></span></label>
 </span>
-<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com o comando de instalação e o instalador para Mac. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna.</span></span>
+<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com o comando de instalação e os instaladores para Mac e Linux. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna.</span></span>
 </form>
 {{if .Tokens}}<div class="tabela"><table><thead><tr><th>ID</th><th>Descrição</th><th>Criado</th><th>Vence</th><th>Usos</th><th>Estado</th><th></th></tr></thead>
 <tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}</td><td>{{.Status}}{{if .Relay}} · <span class="muted">pelo relé</span>{{else if .Both}} · <span class="muted">rede interna e relé</span>{{end}}</td>
 <td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com o comando de instalação e o instalador para Mac.</p>{{end}}</div>{{end}}
+{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com o comando de instalação e os instaladores para Mac e Linux.</p>{{end}}</div>{{end}}
 {{if eq .Tab "acesso"}}{{with .Access}}
 <div class="card"><div class="card-cab"><h2>Sessões abertas</h2><span class="muted">tirar alguém de um grupo do AD ou do RHBK não derruba a sessão que já está aberta: encerre aqui</span></div>
 {{if .Sessions}}<div class="tabela"><table><thead><tr><th>Usuário</th><th>Origem</th><th>Perfil</th><th>Entrou</th><th>Último uso</th><th>Vence</th><th></th></tr></thead>
@@ -1322,7 +1322,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. O comando abaixo já leva o <code>-relay</code>; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>Token</h2></div><pre class="comando">{{.Token}}</pre></div>
 <div class="card"><div class="card-cab"><h2>Windows</h2><span class="muted">{{if .Version}}patchd-agent {{.Version}} · {{end}}baixe o executável{{if .CA}} e o ca.crt{{end}} em Configuração › Agente</span></div><pre class="comando">{{.WinCommand}}</pre></div>
-<div class="card"><div class="card-cab"><h2>Linux</h2></div><pre class="comando">{{.LinCommand}}</pre></div>
+<div class="card" id="linux"><div class="card-cab"><h2>Linux</h2></div>{{template "instalador-linux" .Linux}}
+<p><b>Pelo terminal</b> <span class="muted">· na pasta com o agente baixado em Configuração › Agente</span></p><pre class="comando">{{.LinCommand}}</pre></div>
 {{template "instalador-mac" .Mac}}
 <p class="muted">O token vai num arquivo temporário apagado em seguida: na linha de comando ele ficaria no histórico e na lista de processos. O install é repetível: rodar de novo na mesma máquina não gasta outro uso.</p>
 {{template "fim"}}{{end}}

@@ -3,6 +3,35 @@
 O que o patchd faz num computador com Linux, em que distribuições, e o que fica de fora. As perguntas de instalação estão no
 [README](../README.md); as campanhas e as aprovações, em [operacao.md](operacao.md).
 
+## Pôr um computador no patchd
+
+1. No painel, em **Configuração › Agente**, crie um token de registro: a validade, e para quantos computadores.
+2. Na página do token, no quadro **Linux**, baixe o instalador. Ele leva dentro o agente, a CA do servidor e o token. **Trate o arquivo como
+   o token**: quem o tem registra um computador.
+3. Instale:
+
+| Sistema | Como instalar |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install ./patchd-agente_0.90.0_amd64.deb` |
+| Fedora, RHEL, Rocky, Alma, Oracle | `sudo dnf install ./patchd-agente-0.90.0.x86_64.rpm` |
+| muitos de uma vez | o mesmo arquivo, pela ferramenta que a equipe já usa. No Ansible, os módulos `apt` (`deb:`) e `dnf` (`disable_gpg_check: true`) |
+
+O computador aparece no painel na hora, e o inventário chega em um ou dois minutos. O token sai do disco assim que serviu.
+
+**Falhou?** O `apt` e o `dnf` mostram o motivo, que fica inteiro em `/var/log/patchd-instalacao.log`: o token venceu ou acabou, ou o
+computador não alcança o servidor. Resolvido o motivo, `sudo /usr/lib/patchd-instalador/instalar.sh` tenta de novo, com o mesmo token. Com um
+token novo, instale o arquivo novo por cima.
+
+**Atualizar** não passa pelo pacote: o agente se atualiza sozinho, pela versão publicada no painel. Por isso o `apt` e o `dnf` continuam
+mostrando o número da versão com que o computador entrou.
+
+**Tirar o agente** é tirar o pacote: `sudo apt remove patchd-agente`, ou `sudo dnf remove patchd-agente`. A identidade do computador fica em
+`/var/lib/patchd`: instalado de novo, ele volta como o mesmo. O painel não oferece remover esse pacote, porque o computador deixaria de
+responder no meio do pedido.
+
+O arquivo não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local; onde a equipe exige, use o comando de terminal, que
+continua na página do token.
+
 ## Distribuições
 
 | Família | Distribuições conferidas | Atualizações |
