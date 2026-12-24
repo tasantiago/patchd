@@ -60,7 +60,7 @@ func (l linuxSupport) askFirst(ctx context.Context, account string) string {
 	default: // sem o polkit, não há janela
 		return ""
 	}
-	if out, err := l.input(ctx, text, installPath, "-m", "0644", "/dev/stdin", path); err != nil {
+	if out, err := l.write(ctx, path, "0644", text); err != nil { // o polkit não é o root, e precisa ler
 		return " (a janela que pede a senha de administrador pode pedir a de outra conta: a regra do polkit não foi escrita: " + lastLine(out) + ")"
 	}
 	return ""

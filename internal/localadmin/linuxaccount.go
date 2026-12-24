@@ -33,7 +33,7 @@ const (
 	usermodPath  = "/usr/sbin/usermod"
 	userdelPath  = "/usr/sbin/userdel"
 	chpasswdPath = "/usr/sbin/chpasswd" // #nosec G101 -- o programa que troca a senha, e não uma
-	installPath  = "/usr/bin/install"
+	shPath       = "/bin/sh"
 	getentPath   = "/usr/bin/getent"
 	linuxSudo    = "/usr/bin/sudo"
 	linuxBash    = "/bin/bash"
@@ -106,6 +106,14 @@ func (l linuxSupport) set(ctx context.Context, account, pw string, _ []string) (
 		return "", fmt.Errorf("a senha da conta %s não mudou, embora o sistema não tenha dado erro", account)
 	}
 	return done + l.note(ctx, account, pw, after) + l.askFirst(ctx, account), nil
+}
+
+// writeScript grava a entrada no arquivo $1, com a permissão $2, de uma vez: quem o lê vê o de antes ou o novo inteiro. O nome do meio do caminho
+// tem um ponto a mais, e o sudo e o polkit não o leem. O install não serve: o do Ubuntu 26.04 não troca um arquivo que já existe.
+const writeScript = `umask 077 && cat > "$1.novo" && chmod "$2" "$1.novo" && mv -f "$1.novo" "$1"`
+
+func (l linuxSupport) write(ctx context.Context, path, mode, text string) (string, error) {
+	return l.input(ctx, text, shPath, "-c", writeScript, "sh", path, mode)
 }
 
 // note: o que a TI precisa saber da conta com a senha nova. Aqui ela já foi trocada: nada disto pode virar falha, ou a guarda diria que a
@@ -196,7 +204,7 @@ func (l linuxSupport) promote(ctx context.Context, account string) error {
 		return err
 	}
 	rule := "# patchd: a conta de suporte da TI (docs/admin-local.md).\n" + p.Rule(account, "")
-	if out, err := l.input(ctx, rule, installPath, "-m", "0440", "/dev/stdin", supportRule); err != nil {
+	if out, err := l.write(ctx, supportRule, "0440", rule); err != nil {
 		return errors.Join(errors.New("a regra do sudo não foi escrita: "+lastLine(out)), err)
 	}
 	if p, err = tempadmin.SudoPower(ctx, l.run, account); err == nil && !p.Own() {

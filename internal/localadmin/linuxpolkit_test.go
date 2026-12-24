@@ -2,8 +2,10 @@ package localadmin
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -78,7 +80,7 @@ func TestJanelaDoAdministradorNaTroca(t *testing.T) {
 
 	l, s := novoLinux(t, "sudo") // um servidor, sem o polkit
 	troca(l, s, "root", "senha de root trocada")
-	if slices.ContainsFunc(l.pediu, func(p string) bool { return strings.HasPrefix(p, "install") }) {
+	if slices.ContainsFunc(l.pediu, func(p string) bool { return strings.HasPrefix(p, "sh ") }) {
 		t.Errorf("sem o polkit: %q", l.pediu)
 	}
 
@@ -100,8 +102,8 @@ func TestJanelaDoAdministradorNaTroca(t *testing.T) {
 	if regra(l, nova) != askedJS("rui") {
 		t.Errorf("no GNOME: %q", regra(l, nova))
 	}
-	l.quebrado = "install" // a senha já trocou: é um aviso
-	troca(l, s, "rui", "senha de rui trocada (a janela que pede a senha de administrador pode pedir a de outra conta: a regra do polkit não foi escrita: install: não deu)")
+	l.quebrado = "sh" // a senha já trocou: é um aviso
+	troca(l, s, "rui", "senha de rui trocada (a janela que pede a senha de administrador pode pedir a de outra conta: a regra do polkit não foi escrita: sh: não deu)")
 
 	l, s = novoLinux(t, "sudo") // o Ubuntu 22.04, com alguém administrador por tempo limitado agora
 	l.grava("../usr/bin/gnome-shell", "")
@@ -113,5 +115,48 @@ func TestJanelaDoAdministradorNaTroca(t *testing.T) {
 		if r := regra(l, velha); !strings.HasPrefix(r, "# patchd: ") || !strings.HasSuffix(r, "\n[Configuration]\nAdminIdentities=unix-user:rui;unix-group:sudo;unix-group:admin\n") || regra(l, nova) != "" {
 			t.Errorf("no polkit antigo: %q", r)
 		}
+	}
+}
+
+// O programa que grava, de verdade: o arquivo novo, a troca por cima do que já havia, as permissões, e nada pela metade no caminho.
+func TestGravarUmArquivoDoSistema(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || os.PathSeparator == '\\' {
+		t.Skip("sem o sh")
+	}
+	p := filepath.Join(t.TempDir(), "49 com espaço.rules")
+	grava := func(texto, modo string) error {
+		cmd := exec.Command(sh, "-c", writeScript, "sh", p, modo)
+		cmd.Stdin = strings.NewReader(texto)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w %s", err, out)
+		}
+		return nil
+	}
+	for _, c := range []struct {
+		texto, modo string
+		quer        os.FileMode
+	}{{"um\ndois\n", "0644", 0o644}, {"três\n", "0440", 0o440}, {"quatro\n", "0644", 0o644}} {
+		if err := grava(c.texto, c.modo); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(p)
+		fi, err := os.Stat(p)
+		if string(b) != c.texto || err != nil || fi.Mode().Perm() != c.quer {
+			t.Errorf("%q %v %v", b, fi, err)
+		}
+	}
+	if err := os.Chmod(filepath.Dir(p), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getuid() != 0 {
+		if err := grava("cinco\n", "0644"); err == nil {
+			t.Error("gravou sem poder")
+		}
+	}
+	_ = os.Chmod(filepath.Dir(p), 0o700)
+	if l, _ := filepath.Glob(filepath.Join(filepath.Dir(p), "*.novo")); len(l) != 0 {
+		t.Errorf("sobrou %q", l)
 	}
 }

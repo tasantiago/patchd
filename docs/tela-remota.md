@@ -214,7 +214,7 @@ falta, com o botão que instala em todos.
 - **O aviso** fica logo abaixo da barra do sistema, com o mesmo botão Encerrar.
 - **As teclas** são as de lá: *Super*, *Executar* (`Alt+F2`) e *Terminal* (`Ctrl+Alt+T`).
 - **Uma janela pediu a senha de administrador?** Ela aparece e aceita a digitação: revele a da [conta de suporte](admin-local.md#no-linux) e use o
-  campo de texto.
+  campo de texto. O texto digitado não fica na auditoria.
 - **Os acentos** chegam certos mesmo que o teclado da pessoa não os tenha.
 - **No GNOME com Wayland há dois avisos:** o do patchd e, na barra, o indicador laranja com que o próprio GNOME mostra que a tela está sendo
   compartilhada. O botão de parar de qualquer um dos dois encerra a sessão.

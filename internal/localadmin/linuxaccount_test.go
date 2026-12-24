@@ -167,11 +167,11 @@ func (l *linuxDeMentira) entrada(_ context.Context, stdin, nome string, args ...
 		if l.pamNao || l.senhas[args[0]]+"\x00" != stdin {
 			return "", saida(7)
 		}
-	case "install":
-		destino := args[len(args)-1]
+	case "sh":
+		destino := args[len(args)-2]
 		modo := map[bool]string{true: "0440", false: "0644"}[destino == supportRule] // o sudo exige; o polkit não é o root, e precisa ler
-		if !slices.Equal(args, []string{"-m", modo, "/dev/stdin", destino}) {
-			l.t.Errorf("install: %q", args)
+		if !slices.Equal(args, []string{"-c", writeScript, "sh", destino, modo}) {
+			l.t.Errorf("sh: %q", args)
 		}
 		l.grava(strings.TrimPrefix(destino, "/etc/"), stdin)
 	default:
@@ -300,7 +300,7 @@ func TestContaDeSuporteNoLinuxQuandoFalha(t *testing.T) {
 	for nome, muda := range map[string]func(*linuxDeMentira){
 		"o usermod falha":            func(l *linuxDeMentira) { l.quebrado = "usermod" },
 		"o sudo não lê a pasta":      func(l *linuxDeMentira) { l.mandam, l.semLer = nil, true },
-		"a regra não pôde ser posta": func(l *linuxDeMentira) { l.mandam, l.quebrado = nil, "install" },
+		"a regra não pôde ser posta": func(l *linuxDeMentira) { l.mandam, l.quebrado = nil, "sh" },
 	} {
 		if l := falha(nome, "suporte", "", muda); strings.Contains(l.le("passwd"), "suporte") {
 			t.Errorf("%s: a conta sem poder nenhum ficou no computador", nome)
