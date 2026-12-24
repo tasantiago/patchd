@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/askscreen"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/pkgstate"
 	"github.com/tasantiago/patchd/internal/platform"
@@ -30,7 +31,9 @@ type Fixer struct {
 	Packages func() *pkgstate.Reader // nil: a distribuição não tem apt nem dnf
 	Full     func() bool             // o disco do sistema está cheio
 	Root     string                  // a raiz do sistema; nos testes, uma pasta
-	sys      system
+	// Session: a sessão gráfica de quem está na tela do Linux (linux_fixes.go).
+	Session func() (*askscreen.Session, error)
+	sys     system
 }
 
 // system é o que muda de um sistema para o outro.
@@ -42,7 +45,7 @@ type system interface {
 func New() *Fixer {
 	run := platform.ExecRunner{Timeout: 3 * time.Minute}
 	return &Fixer{Run: run, Slow: platform.ExecRunner{Timeout: 15 * time.Minute}, Exists: func(p string) bool { _, err := os.Stat(p); return err == nil }, sys: newSystem(),
-		Outside: platform.OutsideRunner{Timeout: 25 * time.Minute}, Packages: packageReader(run), Full: systemFull}
+		Outside: platform.OutsideRunner{Timeout: 25 * time.Minute}, Packages: packageReader(run), Full: systemFull, Session: askscreen.New().Session}
 }
 
 // Fix faz a correção. Correção desconhecida ou de outro sistema: jobs.ErrRefused (nada mudou).
