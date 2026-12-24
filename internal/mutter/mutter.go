@@ -46,6 +46,8 @@ const (
 var (
 	gstPath  = "/usr/bin/gst-launch-1.0" // quem lê a imagem
 	openTime = 10 * time.Second
+	// retryAfter: quem liga a imagem do GNOME a quem a lê é outro programa (o WirePlumber), e de vez em quando ele não completa a ligação.
+	retryAfter = 2500 * time.Millisecond
 )
 
 // Os botões do mouse, como o kernel os numera.
@@ -66,14 +68,13 @@ type Screen struct {
 	session dbus.BusObject
 	stream  dbus.ObjectPath
 	signals chan *dbus.Signal
-	gst     *exec.Cmd
-	said    *bytes.Buffer // o que o gst-launch disse antes de parar; só se lê depois do fim dele
 	layout  func(ctx context.Context) map[x11.Keysym]int
 
 	mouse, keyboard bool // já houve um toque nesta sessão
 
 	mu      sync.Mutex
-	closing bool // o GNOME encerrou, e watch está vendo por quê
+	gst     *exec.Cmd // quem lê a imagem agora
+	closing bool      // o GNOME encerrou, e watch está vendo por quê
 	changed *sync.Cond
 	raw     []byte      // a última imagem: azul, verde, vermelho e um byte sem uso, em cada ponto
 	size    image.Point // das imagens, como o gst-launch o diz
@@ -94,7 +95,7 @@ func Open(ctx context.Context) (*Screen, error) {
 	if err != nil {
 		return nil, fmt.Errorf("falar com a sessão da pessoa: %w", err)
 	}
-	s := &Screen{bus: bus, signals: make(chan *dbus.Signal, 32), said: &bytes.Buffer{}, layout: currentLayout}
+	s := &Screen{bus: bus, signals: make(chan *dbus.Signal, 32), layout: currentLayout}
 	s.changed = sync.NewCond(&s.mu)
 	if err := s.start(ctx); err != nil {
 		_ = s.Close()
@@ -202,17 +203,38 @@ func gstArgs(node uint32) []string {
 
 var sizeLine = regexp.MustCompile(boundary + `\.GstPad:src: caps = .*width=\(int\)([0-9]{1,5}),.*height=\(int\)([0-9]{1,5})`)
 
-// read liga o gst-launch à imagem que o GNOME oferece.
+// read lê a imagem que o GNOME oferece. Sem a primeira a tempo, liga de novo.
 func (s *Screen) read(node uint32) error {
+	if err := s.launch(node); err != nil {
+		return err
+	}
+	wait, total := retryAfter, openTime
+	go func() {
+		for waited := wait; waited < total; waited += wait {
+			time.Sleep(wait)
+			s.mu.Lock()
+			settled := s.seq > 0 || s.err != nil || s.closing
+			s.mu.Unlock()
+			if settled || s.launch(node) != nil {
+				return
+			}
+		}
+	}()
+	return nil
+}
+
+// launch abre o gst-launch, no lugar do que houver.
+func (s *Screen) launch(node uint32) error {
 	frames, w, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	s.gst = exec.Command(gstPath, gstArgs(node)...) // #nosec G204 -- programa fixo; o número veio do GNOME
-	s.gst.Stderr, s.gst.ExtraFiles = s.said, []*os.File{w}
-	talk, err := s.gst.StdoutPipe()
+	said := &bytes.Buffer{}                        // só se lê depois do fim dele
+	gst := exec.Command(gstPath, gstArgs(node)...) // #nosec G204 -- programa fixo; o número veio do GNOME
+	gst.Stderr, gst.ExtraFiles = said, []*os.File{w}
+	talk, err := gst.StdoutPipe()
 	if err == nil {
-		if err = s.gst.Start(); err != nil {
+		if err = gst.Start(); err != nil {
 			err = fmt.Errorf("falta o gst-launch-1.0, que lê a imagem: %w", err)
 		}
 	}
@@ -220,6 +242,13 @@ func (s *Screen) read(node uint32) error {
 	if err != nil {
 		_ = frames.Close()
 		return err
+	}
+	s.mu.Lock()
+	before := s.gst
+	s.gst = gst
+	s.mu.Unlock()
+	if before != nil {
+		_ = before.Process.Kill()
 	}
 	go func() {
 		for l := bufio.NewScanner(talk); l.Scan(); {
@@ -239,16 +268,16 @@ func (s *Screen) read(node uint32) error {
 		var next []byte
 		for {
 			if next, err = readFrame(r, next); err != nil {
-				_ = s.gst.Process.Kill()
-				_ = s.gst.Wait()
+				_ = gst.Process.Kill()
+				_ = gst.Wait()
 				time.Sleep(wakePause) // quando é o GNOME que encerra, o aviso dele chega junto
 				s.mu.Lock()
-				closing := s.closing
+				over := s.closing || s.gst != gst // já há outro no lugar deste
 				s.mu.Unlock()
-				if closing {
+				if over {
 					return
 				}
-				lines := strings.Split(strings.TrimSpace(s.said.String()), "\n")
+				lines := strings.Split(strings.TrimSpace(said.String()), "\n")
 				s.fail(fmt.Errorf("a leitura da tela parou: %s (%w)", strings.TrimSpace(lines[len(lines)-1]), err))
 				return
 			}
@@ -403,9 +432,12 @@ func (s *Screen) Close() error {
 	if s.session != nil {
 		_ = s.notify("Stop")
 	}
-	if s.gst != nil && s.gst.Process != nil {
-		_ = s.gst.Process.Kill()
-	}
 	s.fail(ErrStopped)
+	s.mu.Lock()
+	gst := s.gst
+	s.mu.Unlock()
+	if gst != nil {
+		_ = gst.Process.Kill()
+	}
 	return s.bus.Close()
 }
