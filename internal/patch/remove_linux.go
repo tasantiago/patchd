@@ -51,9 +51,9 @@ func (r *PackageRemover) Remove(ctx context.Context, jobID int64, p jobs.Uninsta
 		return "", fmt.Errorf("%w: %w", jobs.ErrRefused, err)
 	}
 	unit := func(cmd ...string) ([]byte, error) {
-		args := append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + "-remover", "--wait", "--pipe", "--collect", "--quiet",
-			"--setenv=LC_ALL=C", "--setenv=DEBIAN_FRONTEND=noninteractive", "--"}, cmd...)
-		return r.Run.Run(ctx, systemdRunPath, args...)
+		run, args := platform.SystemdRun(append([]string{"--unit=patchd-job-" + fmt.Sprint(jobID) + "-remover", "--wait", "--pipe", "--collect", "--quiet",
+			"--setenv=LC_ALL=C", "--setenv=DEBIAN_FRONTEND=noninteractive", "--"}, cmd...)...)
+		return r.Run.Run(ctx, run, args...)
 	}
 	if store {
 		return r.removeFromStore(ctx, unit, p)
