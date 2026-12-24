@@ -4,13 +4,21 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 func userAppRenamer(*slog.Logger) func(string) (bool, error) { return nil }
@@ -20,55 +28,91 @@ func removeCentralLink() error { return nil }
 
 func managedAppPath() string { return "" }
 
+// syncUserApp põe (ou tira) a Central no início da sessão e, no Linux, no menu de aplicativos.
 func syncUserApp(logger *slog.Logger, enabled bool, name string) {
 	if os.Geteuid() != 0 {
 		return
 	}
-	path := userAutostartPath()
-	if !enabled {
-		for _, p := range []string{path, linuxMenuPath, linuxIconPath} {
-			if runtime.GOOS != "linux" && p != path {
-				continue
-			}
-			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-				logger.Warn("Central: remover do sistema", "arquivo", p, "error", err)
-			}
+	files, err := userAppFiles(enabled, name)
+	if err != nil {
+		logger.Warn("Central: configurar o início da sessão", "error", err)
+	}
+	err = writeSystemFiles(files)
+	if errors.Is(err, syscall.EROFS) { // o serviço do Linux só lê o /usr e o /etc: escreve por fora das proteções
+		var self string
+		if self, err = os.Executable(); err == nil {
+			_, err = platform.OutsideRunner{Timeout: time.Minute}.Run(context.Background(), self, "central-sistema", strconv.FormatBool(enabled), name)
 		}
-		return
 	}
-	exe, err := os.Executable()
 	if err != nil {
-		logger.Warn("padronização: executável indisponível", "error", err)
-		return
-	}
-	exe, err = filepath.EvalSymlinks(exe)
-	if err != nil {
-		return
-	}
-	data, err := unixAutostart(exe, runtime.GOOS)
-	if err != nil {
-		logger.Warn("padronização: configurar início de sessão", "error", err)
-		return
-	}
-	writeIfChanged(logger, path, data)
-	if runtime.GOOS == "linux" {
-		// A Central no menu de aplicativos: abre a página (ou pede à Central aberta que abra).
-		if menu, err := linuxMenuEntry(exe, name); err == nil {
-			writeIfChanged(logger, linuxIconPath, []byte(centralIconSVG))
-			writeIfChanged(logger, linuxMenuPath, menu)
-		} else {
-			logger.Warn("Central: item do menu de aplicativos", "error", err)
-		}
+		logger.Warn("Central: gravar no sistema", "error", err)
 	}
 }
 
-func writeIfChanged(logger *slog.Logger, path string, data []byte) {
-	if cur, err := os.ReadFile(path); err == nil && bytes.Equal(cur, data) { // #nosec G304 -- caminhos fixos do sistema
-		return
+// runCentralFiles é o outro lado do syncUserApp: "patchd-agent central-sistema true Central". Só o serviço o chama.
+func runCentralFiles(args []string, stderr io.Writer) int {
+	if len(args) != 2 || (args[0] != "true" && args[0] != "false") {
+		fmt.Fprintln(stderr, "patchd-agent central-sistema: uso interno do serviço")
+		return exitConfig
 	}
-	if err := writeRootFile(path, data, 0644); err != nil {
-		logger.Warn("Central: gravar no sistema", "arquivo", path, "error", err)
+	files, err := userAppFiles(args[0] == "true", args[1])
+	if err = errors.Join(err, writeSystemFiles(files)); err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitRuntime
 	}
+	return exitOK
+}
+
+// sysFile é um arquivo do sistema que o agente mantém; data nil: ele não deve existir.
+type sysFile struct {
+	path string
+	data []byte
+}
+
+func userAppFiles(enabled bool, name string) ([]sysFile, error) {
+	files := []sysFile{{path: userAutostartPath()}}
+	if runtime.GOOS == "linux" {
+		files = append(files, sysFile{path: linuxMenuPath}, sysFile{path: linuxIconPath})
+	}
+	if !enabled {
+		return files, nil
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if files[0].data, err = unixAutostart(exe, runtime.GOOS); err != nil {
+		return nil, err
+	}
+	if len(files) > 1 { // a Central no menu de aplicativos: abre a página (ou pede à Central aberta que abra)
+		menu, err := linuxMenuEntry(exe, name)
+		if err != nil {
+			return files[:1], err // o início da sessão não depende do nome
+		}
+		files[1].data, files[2].data = menu, []byte(centralIconSVG)
+	}
+	return files, nil
+}
+
+// writeSystemFiles deixa cada arquivo como se pede; o que já está assim não é tocado.
+func writeSystemFiles(files []sysFile) error {
+	var errs []error
+	for _, f := range files {
+		if f.data == nil {
+			if _, err := os.Lstat(f.path); err == nil { // o que não existe não se remove: no sistema só de leitura, daria erro
+				errs = append(errs, removeIfExists(f.path))
+			}
+			continue
+		}
+		if cur, err := os.ReadFile(f.path); err == nil && bytes.Equal(cur, f.data) { // #nosec G304 -- caminhos fixos do sistema
+			continue
+		}
+		errs = append(errs, writeRootFile(f.path, f.data, 0o644))
+	}
+	return errors.Join(errs...)
 }
 
 // O item da Central no menu de aplicativos do Linux (GNOME, KDE, XFCE...) e o ícone dele.

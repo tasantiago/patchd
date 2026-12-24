@@ -2,10 +2,15 @@
 
 package main
 
-import "log/slog"
+import (
+	"io"
+	"log/slog"
+)
 
 // syncUserApp: o app do usuário é só do Windows.
 func syncUserApp(logger *slog.Logger, enabled bool, name string) {}
+
+func runCentralFiles([]string, io.Writer) int { return exitConfig }
 
 // userAppRenamer: fora do Windows não há cópia da Central para renomear.
 func userAppRenamer(*slog.Logger) func(string) (bool, error) { return nil }

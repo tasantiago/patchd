@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/platform"
@@ -113,6 +114,8 @@ type Watcher struct {
 	Homes func() ([]Home, error)
 	// Isolate isola o computador da rede (nil: este agente não isola).
 	Isolate func(ctx context.Context) error
+	// Elsewhere faz a operação (Do) onde a pasta das pessoas aceita escrita: no serviço do Linux, /home é só de leitura para o agente.
+	Elsewhere func(op string, h Home) error
 	// Changed: há um disparo novo, e o servidor deve saber já.
 	Changed func()
 	Log     interface {
@@ -282,7 +285,7 @@ func (w *Watcher) placeAll(now time.Time) {
 			if now.Before(until) && until.Sub(now) <= rearm { // o relógio que voltou no tempo não a prende
 				continue
 			}
-			if err := aside(h.Dir, now); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := w.write(OpAside, h, func() error { return aside(h.Dir, now) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				w.Log.Warn("isca: a pasta mexida não pôde ser guardada", "pasta", h.Dir, "error", err)
 				continue
 			}
@@ -294,7 +297,8 @@ func (w *Watcher) placeAll(now time.Time) {
 		if len(f.seen) > 0 && len(f.check(h.Dir)) > 0 {
 			continue
 		}
-		if err := f.place(h); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		err := w.write(OpPlace, h, func() error { return f.place(h) })
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			w.Log.Warn("isca: não pôde ser posta", "pasta", h.Dir, "error", err)
 		}
 	}
@@ -303,6 +307,41 @@ func (w *Watcher) placeAll(now time.Time) {
 			delete(w.folders, dir)
 		}
 	}
+}
+
+// O que mexe na pasta das pessoas.
+const (
+	OpPlace  = "por"
+	OpAside  = "guardar"
+	OpRemove = "tirar"
+)
+
+// Do faz uma operação na pasta de um usuário, sem o estado do Watcher: é o que o agente roda fora das proteções do serviço.
+func Do(op string, h Home) error {
+	switch op {
+	case OpPlace:
+		return (&folder{seen: map[string]stamp{}}).place(h)
+	case OpAside:
+		return aside(h.Dir, time.Now())
+	case OpRemove:
+		return remove(h.Dir)
+	}
+	return fmt.Errorf("operação %q desconhecida", op)
+}
+
+// write faz a operação aqui; se a pasta é só de leitura para o agente, pede-a a quem consegue e confere aqui o resultado.
+func (w *Watcher) write(op string, h Home, here func() error) error {
+	err := here()
+	if !errors.Is(err, syscall.EROFS) || w.Elsewhere == nil {
+		return err
+	}
+	if err := w.Elsewhere(op, h); err != nil {
+		return err
+	}
+	if op == OpPlace {
+		return here() // anota as que passaram a existir
+	}
+	return nil
 }
 
 // place cria a pasta e as iscas que faltam. Um arquivo que já existe com outro conteúdo fica: na
@@ -502,7 +541,7 @@ func (w *Watcher) removeAll() {
 		w.Log.Warn("isca: listar os usuários para tirar", "error", err)
 	}
 	for _, h := range homes {
-		if err := remove(h.Dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := w.write(OpRemove, h, func() error { return remove(h.Dir) }); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			w.Log.Warn("isca: não pôde ser tirada", "pasta", h.Dir, "error", err)
 		}
 	}

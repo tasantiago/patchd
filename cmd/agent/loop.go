@@ -337,7 +337,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		safego.Loop(ctx, logger, "FileVault", vault.Loop)
 	}
 	// As iscas contra sequestro de arquivos (docs/isca.md): só com o servidor mandando.
-	iscas.Homes, iscas.Log, iscas.Changed = baitHomes, logger, ag.IsolationChanged
+	iscas.Homes, iscas.Log, iscas.Changed, iscas.Elsewhere = baitHomes, logger, ag.IsolationChanged, baitElsewhere
 	if iso != nil {
 		iscas.Isolate = iso.Bait
 	}
