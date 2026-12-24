@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,7 +86,14 @@ func dnfMissing(ctx context.Context, run platform.Runner) ([]protocol.MissingUpd
 	if err != nil {
 		return nil, err
 	}
-	return parseDnf4Advisories(out)
+	list, err := parseDnf4Advisories(out)
+	// As CVEs vêm à parte, na mesma lista com o número delas no lugar do aviso. Do que já foi baixado (-C); sem elas, a lista serve.
+	if len(list) > 0 {
+		if out, e := run.Run(ctx, dnfPath, "-q", "-C", "updateinfo", "list", "--security", "--with-cve"); e == nil {
+			addCVEs(list, out)
+		}
+	}
+	return list, err
 }
 
 // dnfAdvisory é uma linha de "dnf advisory list --json" (um par advisory × pacote).
@@ -97,6 +105,22 @@ type dnfAdvisory struct {
 	// Buildtime: os segundos desde 1970, até o dnf 5.1; "2026-11-16 00:51:31", desde o 5.2.
 	Buildtime any `json:"buildtime"`
 }
+
+// addCVEs põe em cada item as CVEs que a versão dele corrige ("dnf updateinfo list --with-cve"). A lista traz também os outros
+// números do aviso (RHSA-..., a licença do texto): só entram as CVEs.
+func addCVEs(list []protocol.MissingUpdate, data []byte) {
+	cves := map[string][]string{}
+	for line := range strings.Lines(string(data)) {
+		if f := strings.Fields(line); len(f) == 3 && cveID.MatchString(f[0]) && !slices.Contains(cves[f[2]], f[0]) {
+			cves[f[2]] = append(cves[f[2]], f[0])
+		}
+	}
+	for i := range list {
+		list[i].CVEs = cves[list[i].Title]
+	}
+}
+
+var cveID = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,}$`)
 
 // builtOn: o dia do aviso, "2026-11-16"; vazio se o dnf não disse.
 func (a dnfAdvisory) builtOn() string {
