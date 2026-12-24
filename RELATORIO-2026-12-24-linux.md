@@ -4,7 +4,7 @@
 consertar o que trava, ver a tela da pessoa, dar administrador por um tempo. E a pessoa resolve mais coisas sozinha pela Central.
 
 **E o que vocês aprovam agora vai sozinho**, em todos os sistemas: cada computador recebe na próxima comunicação dele com o servidor, como você
-pediu às 14h35.
+pediu hoje.
 
 Metade do trabalho foi consertar o que já existia e não funcionava. No RHEL, no Rocky, no Alma e no Fedora, nenhuma atualização pedida pelo
 painel chegava a ser instalada; no Debian e no Mint, o painel não dizia o que faltava.
@@ -68,6 +68,7 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
 | No Linux, o terminal e os scripts rodavam presos: a pasta das pessoas só para leitura, o `/tmp` vazio | Alcançam o computador inteiro |
 | A Central nunca aparecia no menu nem abria sozinha no Linux | Aparece e abre |
 | O Kali e o Deepin apareciam em dia com atualizações à espera, e o Deepin nem tinha inventário | Contam todas, e a página explica por quê |
+| O Fedora ou o Ubuntu que saiu de suporte ficava sem lista num servidor novo: não dava para aprovar nada | Vale a busca do próprio computador, com o aviso |
 | Um repositório de fora que não respondia deixava o computador sem atualização nenhuma | Só ele fica de fora, e a página diz qual |
 | **A imagem da Tela remota caía para um quadro a cada 5 segundos depois do primeiro minuto. No Windows também** | Fluida até o fim |
 | Na Tela remota do Fedora, o texto digitado parava no meio | Sai inteiro, com acentos e símbolos |
@@ -82,18 +83,19 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
 
 - **234 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três sistemas, e pelo CI no Linux, no
   Windows e no Mac antes de entrar no main.
-- **9 versões em máquina virtual**, com o núcleo, o `systemd` e o SELinux de cada uma: Ubuntu 22.04, 24.04 e 26.04, Debian 12 e 13, Fedora 43,
-  Rocky 8, 9 e 10. O agente entrou pelo pacote baixado do painel, e os pedidos saíram do painel.
-- **No RHEL 8, 9 e 10 (pelo Rocky) e no Fedora 43, com o SELinux ligado:** instalar, remover, atualizar, conta de suporte, terminal, reiniciar e o
+- **11 versões em máquina virtual**, com o núcleo, o `systemd` e o SELinux de cada uma: Ubuntu 22.04, 24.04 e 26.04, Debian 12 e 13, Fedora 43,
+  44 e 45, Rocky 8, 9 e 10. O agente entrou pelo pacote baixado do painel, e os pedidos saíram do painel.
+- **No RHEL 8, 9 e 10 (pelo Rocky) e no Fedora, com o SELinux ligado:** instalar, remover, atualizar, conta de suporte, terminal, reiniciar e o
   agente se trocar sozinho.
 - **7 derivados com o sistema de cada um ligado**, tudo pedido pelo painel, com os avisos de verdade: Mint 27, Zorin 18, Pop!_OS 26.04,
   elementary 8, LMDE 7, Kali e Deepin 25. Toda pendência dos cinco primeiros saiu com o número do aviso.
 - **A Tela remota do começo ao fim em cinco máquinas virtuais com o GNOME no Wayland** (Ubuntu 26.04, Debian 13, Fedora 43, Rocky 9 e 10): a pessoa
   aceita, o vídeo chega, e um texto com acentos, símbolos e emoji sai igual em três arranjos de teclado.
 - **Linux Mint 27 e Zorin 18 instalados do ISO deles**, com o Cinnamon e o GNOME no X11: Tela remota, texto igual nos três arranjos, som, barra,
-  recado, Central, bloqueio e o aviso de reinício. No Mint, a janela que pede a senha de administrador aceitou a da conta de suporte.
-- **A entrega automática com o servidor e o agente de verdade**, em ENTREGAVM: do contato ao fim da instalação, de 5 a 9 segundos. E com 300
-  computadores de mentira falando ao mesmo tempo logo depois da aprovação: cada um recebeu um pedido só, e o último em 3 segundos.
+  recado, Central, bloqueio e reinício. Nos dois, a janela que pede a senha de administrador aceitou a da conta de suporte.
+- **A entrega automática com o servidor e o agente de verdade**, no Ubuntu 24.04, no Debian 13, no Rocky 9 e no Fedora 43, 44 e 45: do contato
+  ao fim da instalação, de 3 a 13 segundos. E com 300 computadores de mentira falando ao mesmo tempo logo depois da aprovação: cada um recebeu um
+  pedido só, e o último em 3 segundos.
 
 ## O que não foi testado de verdade
 
@@ -122,5 +124,5 @@ uma impressora pela Central e imprima; (5) peça um reinício com um texto abert
 - O Docker que eu usava para testar parou às 07h06, no limite de tempo dele, e não o religuei: dali em diante, os testes foram em máquinas
   virtuais.
 
-As entregas são as PRs #174 a #PRFIM. A documentação está em [docs/linux.md](docs/linux.md) e em
+As entregas são as PRs #174 a #205. A documentação está em [docs/linux.md](docs/linux.md) e em
 [docs/entrega-automatica.md](docs/entrega-automatica.md).
