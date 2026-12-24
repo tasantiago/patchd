@@ -3,6 +3,9 @@
 **Quem atende passa a cuidar de um computador com Linux como já cuidava de um com Windows:** ver o que falta, instalar um programa, atualizar,
 consertar o que trava, ver a tela da pessoa, dar administrador por um tempo. E a pessoa resolve mais coisas sozinha pela Central.
 
+**E o que vocês aprovam agora vai sozinho**, em todos os sistemas: cada computador recebe na próxima comunicação dele com o servidor, como você
+pediu às 14h35.
+
 Metade do trabalho foi consertar o que já existia e não funcionava. No RHEL, no Rocky, no Alma e no Fedora, nenhuma atualização pedida pelo
 painel chegava a ser instalada; no Debian e no Mint, o painel não dizia o que faltava.
 
@@ -10,22 +13,35 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 
 ## O que você precisa fazer
 
-1. **Atualizar o servidor, e depois publicar a versão nova do agente.** Não há migração de banco.
-2. **Se houver RHEL, Rocky, Alma ou Fedora com o agente de hoje: rodar um comando neles, uma vez.** Com o SELinux ligado, o padrão deles, o agente
+1. **Atualizar o servidor, e depois publicar a versão nova do agente**, os dois feitos do `main` de agora. Há uma migração de banco (0139), que
+   roda sozinha na partida.
+2. **Saber que aprovar passa a instalar.** Nas estações, no próximo contato; nos servidores, só na janela de manutenção do prédio. O que já
+   estava aprovado **não** vai sozinho: a lista de Patch mostra quantas são, e *Conferir e entregar também* as liga. Para ir aos poucos,
+   desmarquem *Entregar já* ao aprovar e usem uma campanha. Para voltar ao que era: Parâmetros › Atualizações, *só quando alguém pede*.
+3. **Se houver RHEL, Rocky, Alma ou Fedora com o agente de hoje: rodar um comando neles, uma vez.** Com o SELinux ligado, o padrão deles, o agente
    baixa a versão nova e não consegue se trocar. A página *Computadores › Linux* diz quais estão presos e traz o comando, que vai pelo terminal do
    painel ou por um pacote de scripts. Daí em diante, eles se atualizam sozinhos.
-3. **Abrir Computadores › Linux.** É a página nova: cada computador com o que ele precisa, quem mais precisa de alguém primeiro. Alguns vão
+4. **Abrir Computadores › Linux.** É a página nova: cada computador com o que ele precisa, quem mais precisa de alguém primeiro. Alguns vão
    aparecer como *Faltando* sem nada pendente: são os de versão sem suporte, que antes apareciam em dia.
-4. **Escolher a conta de suporte do Linux** (Parâmetros › Segurança dos dispositivos, *Conta de suporte dos computadores com Linux*). O patchd a
+5. **Escolher a conta de suporte do Linux** (Parâmetros › Segurança dos dispositivos, *Conta de suporte dos computadores com Linux*). O patchd a
    cria e põe uma senha diferente em cada computador.
-5. **Ligar a Tela remota**, se quiserem usá-la (Parâmetros › Acesso remoto). Ela vem desligada, e no Linux funciona também no Wayland do GNOME.
-6. **Cadastrar o endereço das impressoras** (`ipp://192.0.2.10`), para a aba Impressoras aparecer na Central do Linux.
-7. **Saber que um parâmetro ligado passa a valer para o Linux também:** *Atualizações do sistema na Central de software*. A pessoa só instala o que
+6. **Ligar a Tela remota**, se quiserem usá-la (Parâmetros › Acesso remoto). Ela vem desligada, e no Linux funciona também no Wayland do GNOME.
+7. **Cadastrar o endereço das impressoras** (`ipp://192.0.2.10`), para a aba Impressoras aparecer na Central do Linux.
+8. **Saber que um parâmetro ligado passa a valer para o Linux também:** *Atualizações do sistema na Central de software*. A pessoa só instala o que
    vocês já aprovaram em Patch.
 
-## O que há de novo
+## A entrega automática
 
-| Antes | Agora, no Linux |
+Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e pelo robô do Telegram.
+
+- **A página da correção conta** quem já instalou, quem está com ela, quem espera e quem não conseguiu, com o motivo de cada computador.
+- **Não deu certo:** tenta de novo no dia seguinte, até três vezes. Programa aberto ou reunião: em uma hora, ou quando o programa fecha.
+- **Ela para sozinha** quando a mesma correção falha em muitos computadores, e avisa no painel e no canal. As outras seguem.
+- **Nada reinicia por causa dela**, a não ser um Mac com a escolha *na janela*, se ninguém estiver usando.
+
+## O que há de novo no Linux
+
+| Antes | Agora |
 |---|---|
 | Pôr um computador no patchd pedia copiar arquivos e um comando | O painel monta o `.deb` ou o `.rpm`, com o token e a CA dentro |
 | Não havia onde ver todos | *Computadores › Linux*: a versão, até quando ela recebe correções, o que falta, o reinício e o CSV |
@@ -58,11 +74,13 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
 | O Fedora e o RHEL 10 não trazem a janela de avisos. Instalada pelo painel, a Tela remota continuava dizendo que faltava | Vale no contato seguinte, e o cartão traz o botão que a instala |
 | *Iniciar serviços parados* falhava em todo RHEL e Fedora fora de domínio | O serviço do domínio, sem domínio, não conta como defeito |
 | No RHEL e no Fedora, só o núcleo pedia reinício | A biblioteca trocada também, pelo que o próprio sistema diz |
+| **No Zorin, *Destravar a barra* levava à tela "Algo deu errado" do GNOME**, que só deixa sair da conta | A barra volta, e as janelas da pessoa ficam |
+| Na Tela remota, trocar o arranjo do teclado no meio da sessão estragava o texto seguinte | Sai certo |
 | O guia de som da Central dizia "em ordem" sem nenhuma placa de som, e o de teclado não sabia o arranjo | Dizem o que o computador tem |
 
 ## Como foi testado
 
-- **TESTES testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três sistemas, e pelo CI no Linux, no
+- **234 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL e o lint dos três sistemas, e pelo CI no Linux, no
   Windows e no Mac antes de entrar no main.
 - **9 versões em máquina virtual**, com o núcleo, o `systemd` e o SELinux de cada uma: Ubuntu 22.04, 24.04 e 26.04, Debian 12 e 13, Fedora 43,
   Rocky 8, 9 e 10. O agente entrou pelo pacote baixado do painel, e os pedidos saíram do painel.
@@ -72,12 +90,15 @@ Nada foi instalado em produção: vale depois que você atualizar o servidor e o
   elementary 8, LMDE 7, Kali e Deepin 25. Toda pendência dos cinco primeiros saiu com o número do aviso.
 - **A Tela remota do começo ao fim em cinco máquinas virtuais com o GNOME no Wayland** (Ubuntu 26.04, Debian 13, Fedora 43, Rocky 9 e 10): a pessoa
   aceita, o vídeo chega, e um texto com acentos, símbolos e emoji sai igual em três arranjos de teclado.
-MINTZORIN
+- **Linux Mint 27 e Zorin 18 instalados do ISO deles**, com o Cinnamon e o GNOME no X11: Tela remota, texto igual nos três arranjos, som, barra,
+  recado, Central, bloqueio e o aviso de reinício. No Mint, a janela que pede a senha de administrador aceitou a da conta de suporte.
+- **A entrega automática com o servidor e o agente de verdade**, em ENTREGAVM: do contato ao fim da instalação, de 5 a 9 segundos.
 
 ## O que não foi testado de verdade
 
 - **Um domínio de verdade** (SSSD ou Winbind contra um Active Directory), uma impressora de verdade, placa de som e Bluetooth.
-- **KDE, Cinnamon e MATE** com alguém usando: só conferi os nomes e os comandos nos pacotes deles. A Tela remota não funciona no KDE com Wayland
+- **A entrega automática no Windows e no macOS:** só pelos testes, com as respostas que os agentes deles dão.
+- **KDE e MATE** com alguém usando: só conferi os nomes e os comandos nos pacotes deles. A Tela remota não funciona no KDE com Wayland
   nem no COSMIC do Pop!_OS, e o cartão diz.
 - **Computador físico.** Tudo foi em contêiner e em máquina virtual.
 - O openSUSE continua sem inventário nem busca: ficou por último e não deu tempo.
@@ -93,8 +114,12 @@ uma impressora pela Central e imprima; (5) peça um reinício com um texto abert
 - **Nenhum programa sai para outro entrar.** Se a instalação exigir isso, ela não acontece, e o resultado diz qual seria.
 - **Ninguém vê a tela sem a pessoa aceitar**, também no Linux.
 - **A fila de pedidos de ajuda não ganhou nada novo**, porque vocês têm o ITSM.
+- **Um servidor não recebe atualização no meio do dia**, nem o que já estava aprovado sai sozinho no dia em que o servidor for atualizado.
 - O instalador não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local.
-- **Fiquei parado das 08h16 às 12h23 (UTC)**, e um agendamento de segurança me trouxe de volta. Por isso o relatório sai mais tarde que o combinado.
-  Os derivados do Debian, que você pediu às 13h13, entraram logo depois.
+- **Fiquei parado duas vezes:** das 08h16 às 12h23 e das 15h50 às 18h23 (UTC). Um agendamento de segurança me trouxe de volta, e por isso o
+  relatório sai mais tarde que o combinado.
+- O Docker que eu usava para testar parou às 07h06, no limite de tempo dele, e não o religuei: dali em diante, os testes foram em máquinas
+  virtuais.
 
-As entregas são as PRs #174 a #PRFIM. A documentação está em [docs/linux.md](docs/linux.md).
+As entregas são as PRs #174 a #PRFIM. A documentação está em [docs/linux.md](docs/linux.md) e em
+[docs/entrega-automatica.md](docs/entrega-automatica.md).
