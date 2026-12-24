@@ -25,6 +25,7 @@ type telaFalsa struct {
 	entradas []protocol.ScreenInput
 	fim      bool // a pessoa clicou em Encerrar
 	falha    error
+	demora   time.Duration // de cada entrada
 }
 
 func (t *telaFalsa) Capture() (*image.RGBA, error) {
@@ -44,6 +45,7 @@ func (t *telaFalsa) Capture() (*image.RGBA, error) {
 }
 
 func (t *telaFalsa) Input(in protocol.ScreenInput) error {
+	time.Sleep(t.demora)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.entradas = append(t.entradas, in)
@@ -376,6 +378,38 @@ func TestSessaoSoVerNaoAplicaEntrada(t *testing.T) {
 	}
 	if e := srv.estados(); e[len(e)-1] != protocol.ScreenStateEnded {
 		t.Fatalf("o servidor não soube: %v", e)
+	}
+}
+
+// Um texto longo numa tela lenta: chega inteiro e na ordem, antes do que veio depois dele, e o servidor continua recebendo quadros enquanto isso.
+func TestTextoLongoVaiEmPedacos(t *testing.T) {
+	defer func(d time.Duration) { inputTurn = d }(inputTurn)
+	inputTurn = 50 * time.Millisecond
+	texto := strings.Repeat("Ação à distância 😀. ", 20)
+	tela, srv := &telaFalsa{demora: 30 * time.Millisecond}, &servidorFalso{fila: []protocol.ScreenInput{{Kind: protocol.ScreenText, Text: texto}, {Kind: protocol.ScreenKey, Key: "enter"}}}
+	r, done := novoRunner(t, tela, srv, true)
+	if _, err := r.Start(t.Context(), parametros(jobs.ScreenControl)); err != nil {
+		t.Fatal(err)
+	}
+	espera(t, func() bool { l := tela.lista(); return len(l) > 0 && l[len(l)-1].Kind == protocol.ScreenKey })
+	lido := ""
+	for _, in := range tela.lista() {
+		lido += in.Text
+		if n := len([]rune(in.Text)); n > inputPiece {
+			t.Errorf("um pedaço de %d letras", n)
+		}
+	}
+	srv.mu.Lock()
+	quadros := srv.quadros
+	srv.fim = true
+	srv.mu.Unlock()
+	if lido != texto || quadros < 4 {
+		t.Errorf("%d quadros durante a digitação; chegou %q", quadros, lido)
+	}
+	<-done
+	curto := protocol.ScreenInput{Kind: protocol.ScreenText, Text: strings.Repeat("ã", inputPiece)}
+	if l := pieces(curto); len(l) != 1 || l[0] != curto {
+		t.Errorf("um texto curto vai inteiro: %+v", l)
 	}
 }
 
