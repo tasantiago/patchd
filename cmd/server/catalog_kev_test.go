@@ -65,8 +65,8 @@ func TestSyncKEV(t *testing.T) {
 
 func TestOndeAparece(t *testing.T) {
 	r := store.KEVRecentVuln{Vuln: kev.Vuln{CVE: "CVE-2026-87491", Added: time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)},
-		USNs: 2, Inferred: []store.FedoraInferred{{Release: "F44", NVR: "chromium-154.0.8037.92-1.fc44"}}, Apple: []string{"26.7.1"}}
-	if got := where(r); got != "Ubuntu 2 USN(s); Fedora F44 chromium-154.0.8037.92-1.fc44 (inferido); macOS 26.7.1" {
+		USNs: 2, Debian: 1, Inferred: []store.FedoraInferred{{Release: "F44", NVR: "chromium-154.0.8037.92-1.fc44"}}, Apple: []string{"26.7.1"}}
+	if got := where(r); got != "Ubuntu 2 USN(s); Debian 1 aviso(s); Fedora F44 chromium-154.0.8037.92-1.fc44 (inferido); macOS 26.7.1" {
 		t.Errorf("onde: %q", got)
 	}
 	if got := where(store.KEVRecentVuln{}); got != "fora do catálogo" {
