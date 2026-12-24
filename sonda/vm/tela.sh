@@ -32,10 +32,16 @@ for _ in $(seq 40); do ID=$(sql "select id from machines limit 1"); [ "$(sql "se
 sql "select state->'linux' from machines"
 cartao() { pg "$P/painel/maquinas/$ID" | tr '\n' ' ' | grep -oE 'id="tela-remota".{0,1500}' | sed 's/<[^>]*>/ /g; s/  */ /g' | cut -c1-420; }
 echo "FATO cartão: $(cartao)"
-if sql "select state->'linux' from machines" | grep -q gstreamer; then
-  pede "instalar o que falta" software/instalar --data-urlencode app= -d pacote=gstreamer1.0-pipewire; pede "instalar o que falta" software/instalar --data-urlencode app= -d pacote=gstreamer1.0-tools
-  for _ in $(seq 40); do sql "select state->'linux' from machines" | grep -q gstreamer || break; sleep 6; done; echo "FATO cartão: $(cartao)"
-fi
+O=apt; [ $F = rpm ] && O=dnf
+v 'na gsettings set org.gnome.shell welcome-dialog-last-shown-version "9999" 2>/dev/null; na gsettings set org.gnome.desktop.session idle-delay 0; na gsettings set org.gnome.desktop.screensaver lock-enabled false; na gsettings set org.gnome.software download-updates false 2>/dev/null; na gsettings set org.gnome.software allow-updates false 2>/dev/null; true'
+v 'command -v zenity >/dev/null' || pede "instalar o zenity" software/instalar -d origem=$O -d pacote=zenity
+if [ $F = deb ]; then PG="gstreamer1.0-tools gstreamer1.0-pipewire"; else PG="gstreamer1 pipewire-gstreamer"; fi
+v 'command -v gst-launch-1.0 >/dev/null && gst-inspect-1.0 pipewiresrc >/dev/null 2>&1' || pede "instalar o leitor da tela" software/instalar -d origem=$O --data-urlencode "pacote=$PG"
+v 'command -v zenity gst-launch-1.0; gst-inspect-1.0 pipewiresrc 2>&1 | head -2'
+envia /painel/configuracao/parametros --data-urlencode "grupo=Segurança dos dispositivos" -d PATCHD_ADMIN_LOCAL_LINUX=suporte
+for _ in $(seq 60); do cartao | grep -q "Pedir para ver a tela" && break; sleep 5; done; echo "FATO cartão: $(cartao | cut -c1-200)"
+pede "conta de suporte" admin-local/trocar -d x=1
+aperta esc esc; sleep 2
 foto 1-mesa
 v '(nohup /usr/local/bin/na python3 /opt/janela.py 3.0 > /tmp/janela.log 2>&1 &) ; sleep 6; tail -2 /tmp/janela.log'
 TELA=
@@ -43,7 +49,7 @@ for jeito in "tab ret" "right ret" "ret"; do
   A=$(envia "/painel/maquinas/$ID/tela" --data-urlencode "motivo=chamado 1234, erro ao abrir o sistema" -d modo=controlar -d minutos=30 -d largura=1280); echo "$A"
   TELA=$(echo "$A" | grep -oE '/painel/tela/[A-Za-z0-9_-]+' | tail -1); [ -n "$TELA" ] || break
   echo "FATO sessão $TELA"; pkill -f "tela/.*/video"; (pg "$P$TELA/video" -o /tmp/video.bin 2>/dev/null &)
-  sleep 14; foto "2-pergunta-${jeito// /-}"; aperta $jeito; sleep 8
+  for _ in $(seq 50); do v 'pgrep -x zenity >/dev/null' && break; sleep 2; done; sleep 3; foto "2-pergunta-${jeito// /-}"; aperta $jeito; sleep 9
   E=$(pg "$P$TELA" | tr '\n' ' ' | sed 's/<[^>]*>/ /g; s/  */ /g'); echo "FATO página: $(echo "$E" | grep -oE '(esperando a máquina|ativa|recusada|não abriu|encerrada).{0,160}' | head -2 | tr '\n' '|')"
   echo "$E" | grep -q "recusada\|não abriu\|encerrada" || break
 done
@@ -65,7 +71,10 @@ for l in "[('xkb', 'br')]" "[('xkb', 'us+intl')]" "[('xkb', 'us'), ('xkb', 'br')
 done
 ultimo 4-texto
 v '/usr/local/bin/na /usr/local/bin/teclas 2>&1 | grep -v arranjo'
-echo "FATO a senha de administrador"; v 'sudo useradd -m -s /bin/bash suporte 2>/dev/null; echo "suporte:Prov1soria-ção" | sudo chpasswd; sudo usermod -aG $(getent group sudo >/dev/null && echo sudo || echo wheel) suporte; (nohup na pkexec id > /tmp/pkexec.log 2>&1 &); sleep 5'; foto 5-senha
+echo "FATO a senha de administrador"; G=$(sql "select max(id) from local_admin_passwords"); envia "/painel/maquinas/$ID/admin-local/$G/revelar" --data-urlencode "motivo=chamado 1234"
+SN=$(tr '\n' ' ' < $D/resp | sed 's/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/&#34;/"/g; s/&#39;/'"'"'/g' | grep -oE '<(pre|code)[^>]*>[^<]{8,40}</(pre|code)>' | head -1 | sed 's/<[^>]*>//g'); echo "FATO a senha tem ${#SN} sinais"
+v 'na gsettings set org.gnome.desktop.input-sources sources "[(\"xkb\", \"br\")]"; (nohup na pkexec id > /tmp/pkexec.log 2>&1 &); sleep 7'; foto 5-senha
+envia "$TELA/texto" --data-urlencode "texto=$SN"; sleep 4; envia "$TELA/tecla" -d tecla=enter; sleep 6; foto 5-senha-dada; v 'echo "FATO pkexec: $(cat /tmp/pkexec.log)"'
 envia "$TELA/encerrar" -d x=1; sleep 2; foto 6-encerrada
 echo "##### o que o sistema negou"; v 'sudo journalctl -b -q _TRANSPORT=audit -o cat 2>/dev/null | grep -i "avc:.*denied" | cut -c1-240 | sort | uniq -c | sort -rn | head -12; sudo journalctl -u patchd-agent -b -q -o cat -p warning | cut -c1-300 | tail -8'
 [ $F = deb ] && v 'sudo touch /var/run/reboot-required' || v 'sudo dnf -y -q reinstall glibc systemd dbus-broker >/dev/null 2>&1; dnf needs-restarting -r 2>&1 | tail -2'
