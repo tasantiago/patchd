@@ -192,6 +192,30 @@ A **Tela remota** funciona também no Linux, com a mesma pergunta a quem está n
 instalar nada no Ubuntu. Vale para o GNOME, com Wayland ou Xorg, e para toda sessão X11: Linux Mint, Xfce, MATE, Cinnamon, KDE com X11. Só o
 KDE com Wayland fica de fora. Veja [tela-remota.md](tela-remota.md#8-no-linux).
 
+## Programa que fecha, e computador que desliga
+
+O diagnóstico, a página **Lentidão e quedas** e a Central contam as quedas de 7 dias. Quem recebe o programa que caiu muda com a distribuição, e
+o agente lê onde ele está:
+
+| | Quem recebe | O que o agente vê | O que a Central vê, com a conta da pessoa |
+|---|---|---|---|
+| Ubuntu | O apport | Cada queda, em `/var/log/apport.log`, com a versão do pacote (menos no 22.04) | A última de cada programa dela, em `/var/crash` |
+| Fedora, RHEL, Rocky, Alma, openSUSE | O `systemd-coredump` | Cada queda, no journal e em `/var/lib/systemd/coredump`, com a versão no RHEL 10 e derivados | As dela |
+| Debian | Ninguém | As que o núcleo anota: erro de memória. O programa que desiste sozinho (`abort`) escapa | Nada: diz que não sabe. Com o `systemd-coredump` instalado, as dela |
+
+Também contam, em todas:
+
+- **Falta de memória:** o programa que o núcleo fechou, e o que o `systemd-oomd` fechou. No Ubuntu e no Fedora, é ele quem fecha o navegador de
+  repente quando a memória aperta, e a pessoa só sabe que "sumiu".
+- **Desligou sem encerrar:** a partida anterior não terminou de encerrar: falta de luz, botão segurado, travamento. Quando a última coisa que o
+  computador fez foi suspender, o diagnóstico diz: costuma ser a bateria que acabou. Precisa do journal guardado em disco (o padrão, menos em
+  algumas instalações do RHEL).
+- **O sistema caiu:** a queda do núcleo que deixou registro (`pstore` ou `kdump`).
+- **Placa de vídeo que travou** (AMD e NVIDIA), **calor** e **erro de disco**. O disquete vazio de uma máquina virtual e o CD riscado não contam.
+
+Do programa saem o nome, a versão, quantas vezes e quando. Os argumentos e o ambiente dele, que podem ter senha e que o sistema guarda junto,
+nem são pedidos.
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):

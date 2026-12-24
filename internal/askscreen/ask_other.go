@@ -12,6 +12,9 @@ func (a *Asker) Ask(context.Context, string, string) (bool, string, error) {
 // Available: não.
 func (a *Asker) Available() bool { return false }
 
+// CanTell: idem para o recado.
+func (a *Asker) CanTell() bool { return false }
+
 func homeOf(string) string                        { return "" }
 func consoleUser(context.Context) (string, error) { return "", ErrNoUser }
 func uidOf(string) (string, error)                { return "", ErrNoUser }

@@ -46,6 +46,8 @@ type Asker struct {
 	RuntimeDir  string   // /run/user
 	Runuser     []string // candidatos ao runuser
 	Zenity      []string // candidatos ao zenity
+	Kdialog     []string // sem o zenity, o recado (que só tem OK) sai pelo do KDE
+	Notify      []string // e, sem ele, como notificação da área de trabalho
 	Exists      func(path string) bool
 	HomeOf      func(uid string) string // a pasta pessoal (o .Xauthority do X11)
 	// SessionX: o DISPLAY e o XAUTHORITY do ambiente dos processos do usuário (o SDDM e o LightDM
@@ -65,6 +67,8 @@ func New() *Asker {
 		RuntimeDir:  "/run/user",
 		Runuser:     []string{"/usr/sbin/runuser", "/sbin/runuser", "/usr/bin/runuser"},
 		Zenity:      []string{"/usr/bin/zenity", "/usr/local/bin/zenity"},
+		Kdialog:     []string{"/usr/bin/kdialog"},
+		Notify:      []string{"/usr/bin/notify-send"},
 		Exists:      func(p string) bool { _, err := os.Stat(p); return err == nil },
 		HomeOf:      homeOf,
 		SessionX:    sessionX,
