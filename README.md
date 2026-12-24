@@ -76,7 +76,7 @@ têm filtros e exportação CSV de todos os resultados. Consulte [a configuraç�
 
 Para o **acesso remoto**, desligado por padrão:
 
-- a **Tela remota** do próprio patchd, em máquinas Windows: o admin vê, ou vê e controla, a tela
+- a **Tela remota** do próprio patchd, no Windows e no Linux: o admin vê, ou vê e controla, a tela
   pelo painel, sem instalar nada e sempre com o aceite de quem está na máquina
   ([docs/tela-remota.md](docs/tela-remota.md)). Cada sessão fica na auditoria.
 

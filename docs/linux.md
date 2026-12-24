@@ -185,6 +185,12 @@ A mesma senha de administrador em todos os computadores com Linux é o que deixa
 `root`), e cada computador ganha a própria senha, guardada cifrada e revelada com motivo. É o caminho para entrar quando o domínio está fora ou a
 pessoa não está. O quadro fica em **Computadores › Linux**. Veja [admin-local.md](admin-local.md#no-linux).
 
+## Ver a tela da pessoa
+
+A **Tela remota** funciona também no Linux, com a mesma pergunta a quem está na máquina: ver, clicar, digitar e abrir o terminal, pelo painel e sem
+instalar nada. Vale para a sessão X11 (Linux Mint, Xfce, MATE, Cinnamon, e o GNOME e o KDE com Xorg). Veja
+[tela-remota.md](tela-remota.md#8-no-linux).
+
 ## Correções rápidas do Linux
 
 Na aba **Diagnóstico** da máquina e no robô, além das que servem a todos ([correcoes-rapidas.md](correcoes-rapidas.md)):
