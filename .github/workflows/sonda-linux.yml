@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["programas ubuntu:22.04", "programas ubuntu:26.04", "programas debian:12", "programas debian:13", "programas fedora:43", "programas rockylinux/rockylinux:9", "programas almalinux:10"]
+        alvo: ["sudo ubuntu:22.04", "sudo ubuntu:26.04", "sudo debian:12", "sudo debian:13", "sudo fedora:43", "sudo rockylinux/rockylinux:9", "sudo rockylinux/rockylinux:8", "sudo almalinux:10"]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
