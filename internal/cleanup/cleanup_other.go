@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/zypper"
 )
 
 func systemFree() int64 {
@@ -142,10 +143,12 @@ func (c *Cleaner) item(ctx context.Context, item string) itemReport {
 		switch {
 		case lookTool("/usr/bin/apt-get") != "":
 			c.runTool(ctx, &rep, 10*time.Minute, "/usr/bin/apt-get", "clean")
+		case lookTool(zypper.Path) != "": // antes do dnf, que o openSUSE também oferece
+			c.runTool(ctx, &rep, 10*time.Minute, zypper.Env, zypper.Args("clean")...)
 		case lookTool("/usr/bin/dnf") != "":
 			c.runTool(ctx, &rep, 10*time.Minute, "/usr/bin/dnf", "clean", "packages")
 		default:
-			rep.note = "sem apt nem dnf"
+			rep.note = "sem apt, dnf nem zypper"
 		}
 	case item == jobs.CleanupComponents:
 		if j := lookTool("/usr/bin/journalctl", "/bin/journalctl"); j != "" {

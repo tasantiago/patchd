@@ -1,0 +1,76 @@
+
+
+Information for patch openSUSE-Leap-16.0-1052:
+----------------------------------------------
+Repository  : repo-oss (16.0)
+Name        : openSUSE-Leap-16.0-1052
+Version     : 1
+Arch        : noarch
+Vendor      : maintenance@opensuse.org
+Status      : needed
+Category    : recommended
+Severity    : important
+Created On  : Tue Jun 23 13:42:56 2026
+Interactive : ---
+Summary     : Recommended update for curl
+Description : 
+    This update for curl fixes the following issues:
+Provides    : patch:openSUSE-Leap-16.0-1052 = 1
+Conflicts   : [18]
+    curl.aarch64 < 8.14.1-160000.7.1
+    curl.noarch < 8.14.1-160000.7.1
+    curl-fish-completion < 8.14.1-160000.7.1
+    curl-zsh-completion < 8.14.1-160000.7.1
+    libcurl-devel.aarch64 < 8.14.1-160000.7.1
+    libcurl-devel.noarch < 8.14.1-160000.7.1
+    libcurl-devel-doc < 8.14.1-160000.7.1
+    libcurl4.aarch64 < 8.14.1-160000.7.1
+    libcurl4.noarch < 8.14.1-160000.7.1
+    curl.ppc64le < 8.14.1-160000.7.1
+    libcurl-devel.ppc64le < 8.14.1-160000.7.1
+    libcurl4.ppc64le < 8.14.1-160000.7.1
+    curl.s390x < 8.14.1-160000.7.1
+    libcurl-devel.s390x < 8.14.1-160000.7.1
+    libcurl4.s390x < 8.14.1-160000.7.1
+    curl.x86_64 < 8.14.1-160000.7.1
+    libcurl-devel.x86_64 < 8.14.1-160000.7.1
+    libcurl4.x86_64 < 8.14.1-160000.7.1
+
+
+Information for patch openSUSE-Leap-16.0-1187:
+----------------------------------------------
+Repository  : repo-oss (16.0)
+Name        : openSUSE-Leap-16.0-1187
+Version     : 1
+Arch        : noarch
+Vendor      : maintenance@opensuse.org
+Status      : needed
+Category    : security
+Severity    : important
+Created On  : Wed Jul  8 13:46:40 2026
+Interactive : ---
+Summary     : Security update for curl
+Description : 
+    This update for curl fixes the following issues
+Provides    : patch:openSUSE-Leap-16.0-1187 = 1
+Conflicts   : [18]
+    curl.aarch64 < 8.14.1-160000.8.1
+    curl.noarch < 8.14.1-160000.8.1
+    curl-fish-completion < 8.14.1-160000.8.1
+    curl-zsh-completion < 8.14.1-160000.8.1
+    libcurl-devel.aarch64 < 8.14.1-160000.8.1
+    libcurl-devel.noarch < 8.14.1-160000.8.1
+    libcurl-devel-doc < 8.14.1-160000.8.1
+    libcurl4.aarch64 < 8.14.1-160000.8.1
+    libcurl4.noarch < 8.14.1-160000.8.1
+    curl.ppc64le < 8.14.1-160000.8.1
+    libcurl-devel.ppc64le < 8.14.1-160000.8.1
+    libcurl4.ppc64le < 8.14.1-160000.8.1
+    curl.s390x < 8.14.1-160000.8.1
+    libcurl-devel.s390x < 8.14.1-160000.8.1
+    libcurl4.s390x < 8.14.1-160000.8.1
+    curl.x86_64 < 8.14.1-160000.8.1
+    libcurl-devel.x86_64 < 8.14.1-160000.8.1
+    libcurl4.x86_64 < 8.14.1-160000.8.1
+
+

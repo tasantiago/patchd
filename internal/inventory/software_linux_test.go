@@ -39,8 +39,16 @@ func TestLinuxSoftwareFedoraUsaRPM(t *testing.T) {
 	}
 }
 
+func TestLinuxSoftwareOpenSUSEUsaRPM(t *testing.T) {
+	run := runnerFalso{rpmPath + " -qa --queryformat " + rpmFormat: {saida: rpmReal}}
+	list, err := coletorLinuxFalso("ID=\"opensuse-leap\"\nID_LIKE=\"suse opensuse\"\nVERSION_ID=\"16.0\"\n", run).Software(context.Background())
+	if err != nil || len(list) != 4 {
+		t.Fatalf("esperados 4 pacotes sem erro: %d, %v", len(list), err)
+	}
+}
+
 func TestLinuxSoftwareDistribuicaoSemSuporte(t *testing.T) {
-	c := coletorLinuxFalso("ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n", runnerFalso{})
+	c := coletorLinuxFalso("ID=arch\n", runnerFalso{})
 	_, err := c.Software(context.Background())
 	if !errors.Is(err, ErrNotImplemented) {
 		t.Errorf("esperado ErrNotImplemented, veio %v", err)

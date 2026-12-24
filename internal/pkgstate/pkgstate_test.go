@@ -85,6 +85,28 @@ func TestLerRPM(t *testing.T) {
 	}
 }
 
+// O openSUSE guarda os módulos do núcleo (kmp) em mais de uma versão, e o pacote do núcleo não tem o nome dele: vale o que está no /boot.
+func TestLerZypper(t *testing.T) {
+	r := leitor(Zypper, "6.4.0-150600.23.100-default", runnerFalso{
+		"/usr/bin/rpm -qa": {saida: "bash\t4.4-150400.27.3.2\tx86_64\nkernel-default\t6.4.0-150600.23.92.1\tx86_64\nkernel-default\t6.4.0-150600.23.100.1\tx86_64\nkernel-default\t6.4.0-150600.23.103.1\tx86_64\n" +
+			"drbd-kmp-default\t9.1_k6.4-1.1\tx86_64\ndrbd-kmp-default\t9.1_k6.4-2.1\tx86_64\nless\t643-150600.3.3.1\tx86_64\nless\t590-150400.3.9.1\tx86_64\ngpg-pubkey\t1-1\t(none)\ngpg-pubkey\t2-2\t(none)\n"},
+		"/usr/bin/rpm -Va": {saida: "Unsatisfied dependencies for tmux-3.5a-160000.2.2.x86_64:\n\tlibevent_core-2.1.so.7()(64bit) is needed by (installed) tmux-3.5a-160000.2.2.x86_64\n", err: errors.New("exit status 1")},
+	})
+	r.Kernels = func() []string {
+		return kernelNames([]string{"initrd-6.4.0-150600.23.92-default", "vmlinuz", "vmlinuz-6.4.0-150600.23.92-default", "vmlinuz-6.4.0-150600.23.100-default", "vmlinuz-6.4.0-150600.23.103-default", "vmlinuz-0-rescue-abc", ".vmlinuz.hmac", "grub2"})
+	}
+	s := r.Read(context.Background())
+	if !slices.Equal(s.Broken, []string{"less"}) || !slices.Equal(s.Missing, []string{"tmux-3.5a-160000.2.2.x86_64: falta libevent_core-2.1.so.7()(64bit)"}) ||
+		!slices.Equal(s.OldKernels, []string{"6.4.0-150600.23.92-default"}) {
+		t.Errorf("%+v", s)
+	}
+	for m, quer := range map[string]string{Dpkg: "apt", RPM: "dnf", Zypper: "zypper", "": ""} {
+		if got := Tool(m); got != quer {
+			t.Errorf("%q: %q", m, got)
+		}
+	}
+}
+
 func TestComAlguemInstalando(t *testing.T) {
 	r := leitor(Dpkg, "", runnerFalso{})
 	r.Holder = func(m string) *Busy { return &Busy{Name: "unattended-upgrade", PID: 812, For: 12 * time.Minute} }

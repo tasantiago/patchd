@@ -20,7 +20,7 @@ const (
 )
 
 // Titles diz com que nome cada pacote aparece no menu: pacote → nome. Só os que aparecem: o resto dos dois mil pacotes de um Linux são
-// peças. run pergunta ao banco de pacotes de quem é cada arquivo; manager é dpkg ou rpm.
+// peças. run pergunta ao banco de pacotes de quem é cada arquivo; manager é dpkg, rpm ou zypper.
 func Titles(ctx context.Context, run Runner, manager, dir string) map[string]string {
 	names := map[string]string{} // arquivo → nome no menu
 	entries, err := os.ReadDir(dir)
@@ -48,7 +48,7 @@ func Titles(ctx context.Context, run Runner, manager, dir string) map[string]str
 		// O próprio dpkg-query entende o asterisco. Um arquivo sem dono não é erro de todos.
 		out, _ := run.Run(ctx, "/usr/bin/dpkg-query", "-S", dir+"/*.desktop")
 		owners = parseDpkgOwners(out)
-	case "rpm":
+	case "rpm", "zypper":
 		args := []string{"-qf", "--queryformat", `[%{=NAME}\t%{FILENAMES}\n]`}
 		for p := range names {
 			args = append(args, p)

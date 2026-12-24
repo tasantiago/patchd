@@ -1947,7 +1947,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label><input type="radio" name="quando" value="agora" checked> agora</label>
 {{if .Window}}<label><input type="radio" name="quando" value="janela"> na próxima janela do prédio</label>{{end}}
 <button type="submit">Atualizar marcados</button>
-<span class="muted">Só as aprovadas em Patch podem ser marcadas. Instala os pacotes binários das fontes marcadas pelo apt ou pelo dnf; o agente confere na busca dele antes, e o resultado vem da busca seguinte. Não reinicia a máquina.</span>
+<span class="muted">Só as aprovadas em Patch podem ser marcadas. Instala os pacotes binários das fontes marcadas pelo apt, pelo dnf ou pelo zypper; o agente confere na busca dele antes, e o resultado vem da busca seguinte. Não reinicia a máquina.</span>
 </div></form>{{end}}
 {{if .More}}<p class="muted">E mais {{.More}}: a lista completa está no CSV.</p>{{end}}
 {{else}}<p class="muted">Nenhuma pendência na última avaliação.</p>{{end}}
@@ -2097,7 +2097,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label class="opcao"><input type="radio" name="tipo" value="sistema_todas" {{if eq .Form.Type "sistema_todas"}}checked{{end}}><span><b>Todas as atualizações do sistema</b><small>cada máquina recebe tudo o que está pendente nela e aprovado em Patch: pacotes no Linux, KBs no Windows (nunca reinicia)</small></span></label>
 {{if .Form.TPOn}}<label class="opcao"><input type="radio" name="tipo" value="terceiros_todos" {{if eq .Form.Type "terceiros_todos"}}checked{{end}}><span><b>Todos os programas de terceiros aprovados (Windows e macOS)</b><small>cada programa vai para a versão aprovada mais nova, só onde já está instalado</small></span></label>{{end}}
 <label class="opcao"><input type="radio" name="tipo" value="rescan" {{if eq .Form.Type "rescan"}}checked{{end}}><span><b>Buscar atualizações</b><small>a máquina faz a busca agora; nada é instalado</small></span></label>
-<label class="opcao"><input type="radio" name="tipo" value="update" {{if eq .Form.Type "update"}}checked{{end}}><span><b>Atualizar pacotes (Linux)</b><small>apt ou dnf, só os pacotes fonte indicados</small></span></label>
+<label class="opcao"><input type="radio" name="tipo" value="update" {{if eq .Form.Type "update"}}checked{{end}}><span><b>Atualizar pacotes (Linux)</b><small>apt, dnf ou zypper, só os pacotes fonte indicados</small></span></label>
 <label class="opcao"><input type="radio" name="tipo" value="windows_update" {{if eq .Form.Type "windows_update"}}checked{{end}}><span><b>Instalar atualizações do Windows</b><small>os KBs indicados, pelo WSUS; nunca reinicia</small></span></label>
 <label class="opcao"><input type="radio" name="tipo" value="reboot" {{if eq .Form.Type "reboot"}}checked{{end}}><span><b>Reiniciar onde houver reinício pendente</b><small>com aviso a quem estiver conectado</small></span></label>
 {{if .Form.TPOn}}<label class="opcao"><input type="radio" name="tipo" value="thirdparty" {{if eq .Form.Type "thirdparty"}}checked{{end}}><span><b>Instalar programa de terceiros (Windows e macOS)</b><small>a versão aprovada: no Windows, a guardada em Patch; nos Macs, direto do fabricante</small></span></label>

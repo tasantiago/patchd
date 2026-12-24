@@ -20,6 +20,10 @@ const (
 	procStatPath           = "/proc/stat"
 	kernelSignalSource     = "kernel em execução × mais novo em /boot"
 	dnfSignalSource        = "dnf needs-restarting -r"
+	// zypperRebootPath: o arquivo que o "zypper needs-rebooting" confere. Quem o cria é o próprio zypper, quando troca o núcleo ou uma biblioteca
+	// central, e ele some no reinício.
+	zypperRebootPath = "/run/reboot-needed"
+	modulesDir       = "/usr/lib/modules"
 )
 
 // Reboot combina o arquivo do Debian/Ubuntu com a comparação de kernels (todas as distribuições).
@@ -35,17 +39,19 @@ func (s linuxScanner) Reboot(ctx context.Context) (protocol.RebootStatus, error)
 		}
 	}
 
-	// O arquivo só existe no Debian e no Ubuntu: noutras distribuições, sua ausência não diz nada. No RHEL e no Fedora, quem sabe é o dnf.
+	// Um arquivo diz isso no Debian, no Ubuntu e no openSUSE: noutras distribuições, a falta dele não diz nada. No RHEL e no Fedora, quem sabe é
+	// o dnf.
 	switch manager, _, _ := inventory.DetectPackageManager(s.readFile); {
 	case manager == "rpm" && s.run != nil:
 		st.Signals = append(st.Signals, s.dnfSignal(ctx, &st))
-	case manager == "dpkg":
-		sig := protocol.RebootSignal{Source: rebootRequiredPath}
-		_, err := s.modTime(rebootRequiredPath)
+	case manager == "dpkg", manager == "zypper":
+		flag := map[string]string{"dpkg": rebootRequiredPath, "zypper": zypperRebootPath}[manager]
+		sig := protocol.RebootSignal{Source: flag}
+		_, err := s.modTime(flag)
 		switch {
 		case err == nil:
 			sig.Pending = true
-			if data, err := s.readFile(rebootRequiredPkgsPath); err == nil {
+			if data, err := s.readFile(rebootRequiredPkgsPath); err == nil && manager == "dpkg" {
 				st.Packages = parseRebootRequiredPkgs(data)
 			}
 		case errors.Is(err, fs.ErrNotExist):
@@ -124,6 +130,16 @@ func (s linuxScanner) kernelSignal(st *protocol.RebootStatus) protocol.RebootSig
 		return sig
 	}
 	newest, ok := newestKernel(names)
+	if !ok { // o systemd-boot guarda o núcleo na partição EFI, e o /boot fica sem nenhum (o Tumbleweed novo)
+		dirs, _ := s.listDir(modulesDir)
+		var here []string
+		for _, d := range dirs {
+			if _, err := s.modTime(modulesDir + "/" + d + "/vmlinuz"); err == nil {
+				here = append(here, "vmlinuz-"+d)
+			}
+		}
+		newest, ok = newestKernel(here)
+	}
 	if !ok {
 		sig.Error = "nenhum kernel (vmlinuz-*) em /boot"
 		return sig

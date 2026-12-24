@@ -122,7 +122,10 @@ func TestPackageManagerFor(t *testing.T) {
 		{"fedora", "", "rpm"},
 		{"rhel", "fedora", "rpm"},
 		{"rocky", "rhel centos fedora", "rpm"},
-		{"opensuse-leap", "suse opensuse", ""},
+		{"opensuse-leap", "suse opensuse", "zypper"},
+		{"opensuse-tumbleweed", "opensuse suse", "zypper"},
+		{"sles", "suse", "zypper"},
+		{"arch", "", ""},
 		{"", "", ""},
 	}
 	for _, c := range casos {

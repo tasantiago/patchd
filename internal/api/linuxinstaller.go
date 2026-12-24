@@ -86,7 +86,7 @@ exit 1
 `
 }
 
-// linuxPackageScript: o que o apt e o dnf chamam depois de pôr os arquivos.
+// linuxPackageScript: o que o apt, o dnf e o zypper chamam depois de pôr os arquivos.
 const linuxPackageScript = "#!/bin/sh\nexec " + linuxInstallerDir + "/instalar.sh\n"
 
 // linuxRemoveScript: na troca de versão do pacote (upgrade no dpkg, 1 no rpm), o agente fica.
@@ -162,8 +162,9 @@ func (a *api) linuxInstallerAction(w http.ResponseWriter, r *http.Request, s pan
 func init() {
 	template.Must(pages.New("instalador-linux").Parse(`{{define "instalador-linux"}}{{if .Problem}}<p class="muted">Sem instalador num arquivo só: {{.Problem}}.</p>
 {{else}}{{range .Kinds}}<div class="instalador"><p><b>Num arquivo só</b> <span class="muted">· {{.Label}}</span></p>
-<form class="acao" method="post" action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="processador" value="{{.Arch}}">{{if $.Relay}}<input type="hidden" name="rele" value="1">{{end}}<button type="submit" name="formato" value="deb">Ubuntu, Debian e Mint (.deb)</button> <button type="submit" name="formato" value="rpm" class="sec">Fedora, RHEL, Rocky e Alma (.rpm)</button></form>
+<form class="acao" method="post" action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="processador" value="{{.Arch}}">{{if $.Relay}}<input type="hidden" name="rele" value="1">{{end}}<button type="submit" name="formato" value="deb">Ubuntu, Debian e Mint (.deb)</button> <button type="submit" name="formato" value="rpm" class="sec">Fedora, RHEL, Rocky, Alma e openSUSE (.rpm)</button></form>
 <pre class="comando">sudo apt install ./{{.Deb}}
-sudo dnf install ./{{.RPM}}</pre></div>{{end}}
+sudo dnf install ./{{.RPM}}
+sudo zypper install --allow-unsigned-rpm ./{{.RPM}}</pre></div>{{end}}
 <p class="muted">Vai também pela ferramenta que a equipe já usa (Ansible, pasta da rede). O arquivo leva este token dentro: trate-o como o token. Se o registro falhar, o motivo está em <code>/var/log/patchd-instalacao.log</code>. Remover o pacote tira o agente.</p>{{end}}{{end}}`))
 }

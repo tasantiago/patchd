@@ -14,17 +14,18 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
-// TypeInstall (docs/linux.md, "Instalar um programa"): o agente do Linux instala um programa dos repositórios que o computador já tem: o apt
-// ou o dnf da distribuição, o Snap ou o Flatpak. O job leva só nomes de pacote; nenhum arquivo vem do servidor, nenhum repositório novo
+// TypeInstall (docs/linux.md, "Instalar um programa"): o agente do Linux instala um programa dos repositórios que o computador já tem: o apt,
+// o dnf ou o zypper da distribuição, o Snap ou o Flatpak. O job leva só nomes de pacote; nenhum arquivo vem do servidor, nenhum repositório novo
 // entra, e nada sai para o programa entrar. Só vai a agentes que anunciam protocol.CapabilityLinuxInstall.
 const TypeInstall = "instalar"
 
 // LinuxPackages diz com que nome um programa se instala em cada família do Linux. O agente usa a primeira forma que o computador tem, nesta
-// ordem. Em Apt e Dnf, todos os itens são instalados, e cada um pode ter alternativas ("firefox-esr|firefox"): vale a primeira que os
+// ordem. Em Apt, Dnf e Zypper, todos os itens são instalados, e cada um pode ter alternativas ("firefox-esr|firefox"): vale a primeira que os
 // repositórios têm.
 type LinuxPackages struct {
 	Apt     []string `json:"apt,omitempty"`
 	Dnf     []string `json:"dnf,omitempty"`
+	Zypper  []string `json:"zypper,omitempty"` // o openSUSE e o SUSE; vazio: os mesmos nomes do dnf
 	Snap    string   `json:"snap,omitempty"`
 	Classic bool     `json:"classic,omitempty"` // o Snap que só roda sem o isolamento (o VS Code)
 	Flatpak string   `json:"flatpak,omitempty"` // org.videolan.VLC
@@ -40,13 +41,13 @@ func Alternatives(item string) []string { return strings.Split(item, "|") }
 
 // Validate confere os nomes.
 func (l LinuxPackages) Validate() error {
-	if len(l.Apt) == 0 && len(l.Dnf) == 0 && l.Snap == "" && l.Flatpak == "" {
-		return errors.New("diga o nome do programa em pelo menos uma forma: apt, dnf, Snap ou Flatpak")
+	if len(l.Apt)+len(l.Dnf)+len(l.Zypper) == 0 && l.Snap == "" && l.Flatpak == "" {
+		return errors.New("diga o nome do programa em pelo menos uma forma: apt, dnf, zypper, Snap ou Flatpak")
 	}
 	for _, f := range []struct {
 		name string
 		list []string
-	}{{"apt", l.Apt}, {"dnf", l.Dnf}} {
+	}{{"apt", l.Apt}, {"dnf", l.Dnf}, {"zypper", l.Zypper}} {
 		if len(f.list) > maxInstallPackages {
 			return fmt.Errorf("%s: no máximo %d pacotes", f.name, maxInstallPackages)
 		}
@@ -76,24 +77,41 @@ func (l LinuxPackages) Validate() error {
 	return nil
 }
 
-// ValidPackage confere o nome de um pacote do apt ou do dnf.
+// ValidPackage confere o nome de um pacote do apt, do dnf ou do zypper.
 func ValidPackage(name string) bool { return packageName.MatchString(name) }
 
-// For: a forma do programa na distribuição de quem usa este banco de pacotes (dpkg ou rpm).
+// For: a forma do programa na distribuição de quem usa este gerenciador (dpkg, rpm ou zypper, como em inventory.DetectPackageManager).
 func (l LinuxPackages) For(manager string) []string {
-	switch manager {
-	case "dpkg":
+	switch {
+	case manager == "dpkg":
 		return l.Apt
-	case "rpm":
+	case manager == "zypper" && len(l.Zypper) > 0:
+		return l.Zypper
+	case manager == "rpm", manager == "zypper":
 		return l.Dnf
 	}
 	return nil
 }
 
+// To: a forma que vai no job de um computador com estas origens. Os nomes do SUSE vão no lugar dos do dnf: é uma lista de pacotes do rpm do mesmo jeito,
+// e o agente recusa o campo que não conhece.
+func (l LinuxPackages) To(o LinuxSources) LinuxPackages {
+	if o.Manager == "zypper" {
+		l.Dnf = l.For(o.Manager)
+	}
+	l.Zypper = nil
+	return l
+}
+
 // LinuxSources: de onde um computador instala programas.
 type LinuxSources struct {
-	Manager       string // o banco de pacotes: dpkg ou rpm
+	Manager       string // o gerenciador: dpkg, rpm ou zypper
 	Snap, Flatpak bool
+}
+
+// Tool: o programa que instala os pacotes da distribuição, para as telas (apt, dnf ou zypper).
+func (o LinuxSources) Tool() string {
+	return map[string]string{"dpkg": "apt", "rpm": "dnf", "zypper": "zypper"}[o.Manager]
 }
 
 // SourcesOf descobre as origens de um computador pelo inventário. A loja pode estar lá sem nenhum programa ainda: vale o pacote dela.
@@ -107,7 +125,12 @@ func SourcesOf(sw []protocol.Software) (o LinuxSources) {
 		case s.Source == protocol.SourceDpkg:
 			o.Manager = "dpkg"
 		case s.Source == protocol.SourceRPM:
-			o.Manager = "rpm"
+			if o.Manager != "zypper" {
+				o.Manager = "rpm"
+			}
+			if s.Name == "zypper" && strings.Contains(strings.ToLower(s.Publisher), "suse") { // o Fedora também o oferece, e lá quem manda é o dnf
+				o.Manager = "zypper"
+			}
 		default:
 			continue
 		}
@@ -129,21 +152,20 @@ func (l LinuxPackages) Has(s protocol.Software) bool {
 	case "Flatpak":
 		return id == l.Flatpak
 	}
-	if s.Source != protocol.SourceDpkg && s.Source != protocol.SourceRPM {
-		return false
-	}
-	manager := "dpkg"
-	if s.Source == protocol.SourceRPM {
-		manager = "rpm"
-	}
 	// O primeiro pacote é o programa; os outros vêm junto (o idioma, um plugin).
-	list := l.For(manager)
-	return len(list) > 0 && slices.Contains(Alternatives(list[0]), s.Name)
+	first := func(list []string) bool { return len(list) > 0 && slices.Contains(Alternatives(list[0]), s.Name) }
+	switch s.Source {
+	case protocol.SourceDpkg:
+		return first(l.Apt)
+	case protocol.SourceRPM: // uma entrada só não diz se o computador é um Fedora ou um openSUSE
+		return first(l.Dnf) || first(l.Zypper)
+	}
+	return false
 }
 
 // Complete diz se tudo o que o programa instala já está no computador: o de uma loja, ou todos os pacotes da lista.
 func (l LinuxPackages) Complete(sw []protocol.Software) bool {
-	manager, have := "", map[string]bool{}
+	have := map[string]bool{}
 	for _, s := range sw {
 		if s.Scope == "user" {
 			continue
@@ -151,13 +173,11 @@ func (l LinuxPackages) Complete(sw []protocol.Software) bool {
 		switch store, id := s.Store(); {
 		case store == "Snap" && id == l.Snap, store == "Flatpak" && id == l.Flatpak:
 			return true
-		case s.Source == protocol.SourceDpkg:
-			manager, have[s.Name] = "dpkg", true
-		case s.Source == protocol.SourceRPM:
-			manager, have[s.Name] = "rpm", true
+		case s.Source == protocol.SourceDpkg, s.Source == protocol.SourceRPM:
+			have[s.Name] = true
 		}
 	}
-	list := l.For(manager)
+	list := l.For(SourcesOf(sw).Manager)
 	return len(list) > 0 && !slices.ContainsFunc(list, func(item string) bool {
 		return !slices.ContainsFunc(Alternatives(item), func(n string) bool { return have[n] })
 	})

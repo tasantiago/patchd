@@ -17,8 +17,9 @@ const (
 	// SourceWUAMicrosoft: Windows, direto na Microsoft (a fonte reserva), quando a busca na
 	// fonte da política falha e o servidor ligou a reserva.
 	SourceWUAMicrosoft = "wua-microsoft"
-	SourceApt          = "apt" // Ubuntu/Debian: simulação do apt-get
-	SourceDnf          = "dnf" // Fedora/RHEL: advisories de segurança do dnf
+	SourceApt          = "apt"    // Ubuntu/Debian: simulação do apt-get
+	SourceDnf          = "dnf"    // Fedora/RHEL: advisories de segurança do dnf
+	SourceZypper       = "zypper" // openSUSE/SUSE: os avisos e as atualizações do zypper
 )
 
 // Options ajusta as buscas.

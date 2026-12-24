@@ -67,7 +67,11 @@ func (s *Service) issueLinux(ctx context.Context, machineID string, it Item, acc
 	if i < 0 {
 		return rec, "o programa saiu da lista do Linux", nil
 	}
-	p := jobs.InstallParams{App: rules[i].ID, Name: rules[i].Name, LinuxPackages: *rules[i].Install.Linux}
+	inv, _, err := s.Store.LatestInventory(ctx, machineID)
+	if err != nil {
+		return rec, "", err
+	}
+	p := jobs.InstallParams{App: rules[i].ID, Name: rules[i].Name, LinuxPackages: rules[i].Install.Linux.To(jobs.SourcesOf(inv.Software))}
 	if err := p.Validate(); err != nil {
 		return rec, err.Error(), nil
 	}

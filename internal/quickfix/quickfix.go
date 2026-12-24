@@ -29,7 +29,7 @@ type Fixer struct {
 	Exists func(path string) bool
 	// O gerenciador de pacotes do Linux (packages.go).
 	Outside  platform.Runner         // fora das proteções do serviço: o que instala
-	Packages func() *pkgstate.Reader // nil: a distribuição não tem apt nem dnf
+	Packages func() *pkgstate.Reader // nil: a distribuição não tem apt, dnf nem zypper
 	Full     func() bool             // o disco do sistema está cheio
 	Root     string                  // a raiz do sistema; nos testes, uma pasta
 	// Session: a sessão gráfica de quem está na tela do Linux (linux_fixes.go).

@@ -54,7 +54,7 @@ func installName(p jobs.InstallParams) string {
 	if p.App != "" {
 		return p.App
 	}
-	return strings.Join(append(append(slices.Clone(p.Apt), p.Dnf...), p.Snap, p.Flatpak), " ")
+	return strings.Join(slices.Concat(p.Apt, p.Dnf, p.Zypper, []string{p.Snap, p.Flatpak}), " ")
 }
 
 // jobInstall: o pedido de um job, lido do que foi assinado.
@@ -128,9 +128,11 @@ func (a *api) requestLinuxInstall(ctx context.Context, id string, p jobs.Install
 	if err := p.Validate(); err != nil {
 		return rec, err.Error(), nil
 	}
-	if !p.From(jobs.SourcesOf(inv.Software)) {
+	from := jobs.SourcesOf(inv.Software)
+	if !p.From(from) {
 		return rec, fmt.Sprintf("não há de onde instalar %s neste computador: ele só existe em %s", p.Name, installSources(p.LinuxPackages)), nil
 	}
+	p.LinuxPackages = p.To(from)
 	open, err := a.openInstalls(ctx, id)
 	if err != nil {
 		return rec, "", err
@@ -163,7 +165,7 @@ type linuxInstallCard struct {
 	Problem string           // por que não dá
 	Apps    []thirdparty.App // os da lista que faltam nesta máquina
 	Any     bool             // o administrador pede qualquer pacote pelo nome
-	Native  string           // apt ou dnf
+	Native  string           // apt, dnf ou zypper
 	Snap    bool             // a máquina tem o Snap
 	Flatpak bool             // e o Flatpak
 }
@@ -175,7 +177,7 @@ func (a *api) linuxInstallView(ctx context.Context, id string, inv protocol.Inve
 		return c, err
 	}
 	from := jobs.SourcesOf(inv.Software)
-	c.Native, c.Snap, c.Flatpak = map[string]string{"dpkg": "apt", "rpm": "dnf"}[from.Manager], from.Snap, from.Flatpak
+	c.Native, c.Snap, c.Flatpak = from.Tool(), from.Snap, from.Flatpak
 	for _, r := range a.linuxApps() {
 		if l := *r.Install.Linux; l.From(from) && !l.Complete(inv.Software) {
 			c.Apps = append(c.Apps, r)
@@ -248,6 +250,8 @@ func typedInstall(source, text string) (jobs.InstallParams, error) {
 		p.Apt = names
 	case "dnf":
 		p.Dnf = names
+	case "zypper":
+		p.Zypper = names
 	case "snap", "flatpak":
 		if len(names) != 1 {
 			return p, errors.New("na loja, um programa por vez")
@@ -266,7 +270,7 @@ func typedInstall(source, text string) (jobs.InstallParams, error) {
 // installSources: de onde o programa pode vir, para a auditoria e a lista.
 func installSources(l jobs.LinuxPackages) string {
 	var out []string
-	for _, x := range []struct{ name, what string }{{"apt", strings.Join(l.Apt, " ")}, {"dnf", strings.Join(l.Dnf, " ")}, {"Snap", l.Snap}, {"Flatpak", l.Flatpak}} {
+	for _, x := range []struct{ name, what string }{{"apt", strings.Join(l.Apt, " ")}, {"dnf", strings.Join(l.Dnf, " ")}, {"zypper", strings.Join(l.Zypper, " ")}, {"Snap", l.Snap}, {"Flatpak", l.Flatpak}} {
 		if x.what != "" {
 			out = append(out, x.name+": "+strings.ReplaceAll(x.what, "|", " ou "))
 		}

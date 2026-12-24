@@ -216,7 +216,7 @@ func linuxHealth(ctx context.Context, c *Collector) (func(*protocol.Diagnosis), 
 	}
 	if manager, _, err := inventory.DetectPackageManager(os.ReadFile); err == nil && manager != "" {
 		s := pkgstate.New(c.Run, manager).Read(ctx)
-		l.Packages = map[string]string{pkgstate.Dpkg: "apt", pkgstate.RPM: "dnf"}[manager]
+		l.Packages = pkgstate.Tool(manager)
 		l.Broken, l.Missing, l.Problem, l.OldKernels = s.Broken, s.Missing, s.Problem, len(s.OldKernels)
 		if s.Busy != nil {
 			l.Busy, l.BusyMinutes = s.Busy.String(), int(s.Busy.For.Minutes())
