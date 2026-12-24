@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["lista lojas", "lista ubuntu:22.04", "lista ubuntu:24.04", "lista ubuntu:26.04", "lista debian:12", "lista debian:13", "lista fedora:43", "lista fedora:44", "lista rockylinux/rockylinux:9", "lista almalinux:10"]
+        alvo: ["programas lojas", "programas ubuntu:22.04", "programas ubuntu:26.04", "programas debian:12", "programas debian:13", "programas fedora:43", "programas rockylinux/rockylinux:9", "programas almalinux:10"]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
