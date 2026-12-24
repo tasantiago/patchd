@@ -1,0 +1,48 @@
+google-chrome	google-chrome-stable	google-chrome-stable	-	com.google.Chrome
+mozilla-firefox	firefox|firefox-esr firefox-locale-pt|firefox-esr-l10n-pt-br	firefox	firefox	org.mozilla.firefox
+chromium	chromium-browser|chromium	chromium	chromium	org.chromium.Chromium
+thunderbird	thunderbird thunderbird-locale-pt-br|thunderbird-l10n-pt-br	thunderbird	thunderbird	org.mozilla.thunderbird
+libreoffice	libreoffice libreoffice-l10n-pt-br libreoffice-help-pt-br	libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-langpack-pt-BR	libreoffice	org.libreoffice.LibreOffice
+onlyoffice	-	-	onlyoffice-desktopeditors	org.onlyoffice.desktopeditors
+gimp	gimp	gimp	gimp	org.gimp.GIMP
+inkscape	inkscape	inkscape	inkscape	org.inkscape.Inkscape
+vlc	vlc	vlc	vlc	org.videolan.VLC
+audacity	audacity	audacity	audacity	org.audacityteam.Audacity
+obs-studio	obs-studio	obs-studio	obs-studio	com.obsproject.Studio
+kdenlive	kdenlive	kdenlive	kdenlive	org.kde.kdenlive
+handbrake	handbrake	-	-	fr.handbrake.ghb
+evince	evince	evince	evince	org.gnome.Evince
+okular	okular	okular	okular	org.kde.okular
+xournalpp	xournalpp	xournalpp	-	com.github.xournalpp.xournalpp
+pdfarranger	pdfarranger	pdfarranger	-	com.github.jeromerobert.pdfarranger
+simple-scan	simple-scan	simple-scan	-	org.gnome.SimpleScan
+hplip	hplip hplip-gui	hplip hplip-gui	-	-
+remmina	remmina remmina-plugin-rdp remmina-plugin-vnc	remmina remmina-plugins-rdp remmina-plugins-vnc	remmina	org.remmina.Remmina
+openvpn	network-manager-openvpn-gnome	NetworkManager-openvpn-gnome	-	-
+openconnect	network-manager-openconnect-gnome	NetworkManager-openconnect-gnome	-	-
+token-certificado	pcscd libccid opensc libnss3-tools	pcsc-lite pcsc-lite-ccid opensc nss-tools	-	-
+pastas-de-rede	cifs-utils smbclient gvfs-backends	cifs-utils samba-client gvfs-smb	-	-
+fontes-office	fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation	google-carlito-fonts google-crosextra-caladea-fonts|google-caladea-fonts liberation-fonts	-	-
+corretor-portugues	hunspell-pt-br hyphen-pt-br	hunspell-pt hyphen-pt	-	-
+java	default-jre	java-latest-openjdk|java-25-openjdk|java-21-openjdk|java-17-openjdk	-	-
+keepassxc	keepassxc	keepassxc	keepassxc	org.keepassxc.KeePassXC
+bitwarden	-	-	bitwarden	com.bitwarden.desktop
+nextcloud	nextcloud-desktop	nextcloud-client	-	com.nextcloud.desktopclient.nextcloud
+telegram	telegram-desktop	telegram-desktop	telegram-desktop	org.telegram.desktop
+signal	-	-	signal-desktop	org.signal.Signal
+slack	-	-	slack	com.slack.Slack
+zoom	-	-	zoom-client	us.zoom.Zoom
+drawio	-	-	drawio	com.jgraph.drawio.desktop
+flameshot	flameshot	flameshot	flameshot	org.flameshot.Flameshot
+filezilla	filezilla	filezilla	-	org.filezillaproject.Filezilla
+putty	putty	putty	-	uk.org.greenend.chiark.sgtatham.putty
+7zip	7zip|p7zip-full	7zip|p7zip-plugins	-	-
+vscode	code	code	code	com.visualstudio.code
+dbeaver	-	-	dbeaver-ce	io.dbeaver.DBeaverCommunity
+git	git	git	-	-
+wireshark	wireshark	wireshark	-	org.wireshark.Wireshark
+gparted	gparted	gparted	-	-
+gnome-disks	gnome-disk-utility	gnome-disk-utility	-	-
+deja-dup	deja-dup	deja-dup	-	org.gnome.DejaDup
+ferramentas-de-rede	bind9-dnsutils traceroute tcpdump net-tools	bind-utils traceroute tcpdump net-tools	-	-
+zenity	zenity	zenity	-	-
