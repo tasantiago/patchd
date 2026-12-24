@@ -109,13 +109,21 @@ func (r *Runner) Start(ctx context.Context, p jobs.ScreenParams) (string, error)
 	return "aceita por quem está na máquina; sessão até " + p.Until.UTC().Format("02/01 15:04") + " UTC", nil
 }
 
-// tell manda um estado sem quadro (recusa, erro), sem insistir.
+// tellPause: entre uma tentativa e outra de dizer o estado.
+var tellPause = 2 * time.Second
+
+// tell manda um estado sem quadro (recusa, erro, fim). Insiste um pouco: sem ele, o painel mostraria aberta uma sessão que já acabou.
 func (r *Runner) tell(ctx context.Context, session, state, detail string) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if _, err := r.Post(ctx, session, Upload{State: state, Detail: detail}); err != nil {
-		r.Logger.Warn("tela remota: estado não enviado", "sessao", session, "estado", state, "error", err)
+	var err error
+	for range 4 {
+		if _, err = r.Post(ctx, session, Upload{State: state, Detail: detail}); err == nil || errors.Is(err, ErrSessionGone) {
+			return
+		}
+		sleep(ctx, tellPause)
 	}
+	r.Logger.Warn("tela remota: estado não enviado", "sessao", session, "estado", state, "error", err)
 }
 
 // loop: captura, manda, aplica as entradas, até o fim. Devolve o motivo.

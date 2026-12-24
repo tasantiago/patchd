@@ -29,7 +29,7 @@ const maxMessage = protocol.MaxScreenFrame + 64
 // ErrEndedByUser: quem está na máquina encerrou (o botão do aviso na tela).
 var ErrEndedByUser = errors.New("quem está na máquina encerrou a sessão")
 
-// Device: a tela de verdade (no Windows, GDI e SendInput).
+// Device: a tela de verdade (no Windows, GDI e SendInput; no Linux, o servidor X).
 type Device interface {
 	// Capture devolve a tela inteira (o monitor principal). ErrEndedByUser: a pessoa encerrou.
 	Capture() (*image.RGBA, error)
@@ -175,6 +175,16 @@ type HelperSource struct {
 	r     *bufio.Reader
 	close func() error
 	ended bool
+	why   func() string // o que o auxiliar disse antes de parar, se houver quem guarde
+}
+
+func (h *HelperSource) stopped(err error) error {
+	if h.why != nil {
+		if s := h.why(); s != "" {
+			return errors.New("o auxiliar da tela parou: " + s)
+		}
+	}
+	return fmt.Errorf("o auxiliar da tela parou: %w", err)
 }
 
 // NewHelperSource: w é o stdin do auxiliar; r, o stdout; close encerra o processo.
@@ -192,11 +202,11 @@ func (h *HelperSource) call(ctx context.Context, kind byte, p []byte) (byte, []b
 		return 0, nil, err
 	}
 	if err := writeMsg(h.w, kind, p); err != nil {
-		return 0, nil, fmt.Errorf("o auxiliar da tela parou: %w", err)
+		return 0, nil, h.stopped(err)
 	}
 	k, resp, err := readMsg(h.r)
 	if err != nil {
-		return 0, nil, fmt.Errorf("o auxiliar da tela parou: %w", err)
+		return 0, nil, h.stopped(err)
 	}
 	if k == 'x' {
 		h.ended = true

@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -78,14 +76,8 @@ func activeUserSession() (uint32, error) {
 // AskOnScreen mostra a pergunta na tela de quem está logado (por cima de tudo, "Não" como
 // padrão) e espera a resposta por até 1 minuto. Sem resposta: não.
 func AskOnScreen(ctx context.Context, p jobs.ScreenParams) (bool, error) {
-	what := "VER"
-	if p.Mode == jobs.ScreenControl {
-		what = "VER E CONTROLAR (mouse e teclado)"
-	}
-	text := fmt.Sprintf("%s, do suporte, quer %s a tela deste computador.\n\nMotivo: %s\n\n"+
-		"Vale até as %s. Enquanto durar, um aviso fica no alto da tela, com o botão Encerrar.\n\n"+
-		"Permitir? (sem resposta em 1 minuto, o pedido é recusado)", p.By, what, p.Reason, p.Until.Local().Format("15:04"))
-	ok, _, err := AskText(ctx, "patchd: pedido para ver a sua tela", text)
+	title, text := question(p)
+	ok, _, err := AskText(ctx, title, text)
 	return ok, err
 }
 
@@ -258,14 +250,4 @@ func closeAll(hs ...windows.Handle) {
 			_ = windows.CloseHandle(h)
 		}
 	}
-}
-
-// HelperArgs: a linha de comando do auxiliar (o que o aviso na tela mostra).
-func HelperArgs(p jobs.ScreenParams) []string {
-	return []string{"tela-auxiliar", "-por", p.By, "-modo", p.Mode, "-ate", p.Until.UTC().Format(time.RFC3339)}
-}
-
-// sanitize: o texto do aviso, numa linha.
-func sanitize(s string) string {
-	return strings.Join(strings.Fields(s), " ")
 }

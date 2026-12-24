@@ -20,7 +20,8 @@ import (
 //
 //   - relatório (inventário e busca): 10 de uma vez, depois 1 a cada 3 minutos (20 por hora);
 //   - o resto (check-in, jobs, downloads, autoatendimento): 60 de uma vez, depois 1 a cada
-//     5 segundos (720 por hora).
+//     5 segundos (720 por hora);
+//   - o canal em tempo real e a Tela remota aberta, cada um com o seu.
 //
 // Acima disso, 429 com Retry-After. O agente trata o 429 como erro passageiro e tenta de novo
 // mais tarde (Aula 4.x). O limite é da memória do processo: com dois servidores, cada um
@@ -38,6 +39,9 @@ var (
 	// O canal em tempo real: uma espera a cada ~45 s (80 por hora), mais as que voltam na hora
 	// com aviso. Classe à parte, para não gastar as fichas do check-in e dos downloads.
 	limitChannel = limitClass{"canal", 20, 10 * time.Second}
+	// A Tela remota (docs/tela-remota.md): até uns 4 quadros por segundo, mais as respostas aos cliques. Só com uma sessão aberta daquela
+	// máquina, que é um administrador quem abre; sem ela, vale o limite geral.
+	limitScreen = limitClass{"tela", 60, 100 * time.Millisecond}
 )
 
 // agentLimiter: um balde de fichas por máquina e classe.
@@ -95,6 +99,8 @@ func (l *agentLimiter) sweep(now time.Time) {
 			c = limitReports
 		case strings.HasPrefix(k, limitChannel.name+"|"):
 			c = limitChannel
+		case strings.HasPrefix(k, limitScreen.name+"|"):
+			c = limitScreen
 		}
 		if b.refill(c, now); b.tokens >= c.burst {
 			delete(l.buckets, k)
@@ -133,6 +139,11 @@ func limitFor(r *http.Request) limitClass {
 // checkAgentLimit responde 429 e devolve false quando a máquina passou do limite.
 func (a *api) checkAgentLimit(w http.ResponseWriter, r *http.Request, machine string) bool {
 	c, now := limitFor(r), a.now()
+	if a.screen != nil && strings.HasPrefix(r.URL.Path, protocol.ScreenPath) {
+		if _, open := a.screen.ForMachine(machine); open {
+			c = limitScreen
+		}
+	}
 	ok, wait := a.agentLimits.allow(machine, c, now)
 	if ok {
 		return true

@@ -304,7 +304,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, nil
 			}, Show: showChoice(neighborsChoices)},
 		{Key: api.ScreenKey, Group: "Acesso remoto", Label: "Tela remota do patchd", Kind: settings.Select, Options: screenChoices,
-			Default: "0", Help: "Ligada: o admin ganha, na página de cada máquina Windows, o cartão Tela remota, para ver (ou ver e controlar) a tela pelo próprio painel, sem instalar nada. Sempre com o aceite de quem está na máquina (a pergunta mostra quem pede e o motivo; sem ninguém logado, não abre), com motivo obrigatório, até 60 minutos e tudo na auditoria (o texto digitado, não). Só agentes desta versão em diante, e não os instalados com -no-tela. docs/tela-remota.md.",
+			Default: "0", Help: "Ligada: o admin ganha, na página de cada computador com Windows ou Linux, o cartão Tela remota, para ver (ou ver e controlar) a tela pelo próprio painel, sem instalar nada. Sempre com o aceite de quem está na máquina (a pergunta mostra quem pede e o motivo; sem ninguém logado, não abre), com motivo obrigatório, até 60 minutos e tudo na auditoria (o texto digitado, não). Só agentes desta versão em diante, e não os instalados com -no-tela. docs/tela-remota.md.",
 			Effect: "na hora: o cartão aparece (ou some) para os administradores; uma sessão aberta continua até o fim", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
 				if v != "0" && v != "1" {
