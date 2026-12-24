@@ -8,9 +8,11 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/mutter"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/x11"
 	"github.com/tasantiago/patchd/internal/x11/x11test"
@@ -135,5 +137,63 @@ func TestFimDoQueOAuxiliarDisse(t *testing.T) {
 	_, _ = d.Write([]byte("\numa linha\nabrir a tela :0: recusada\n"))
 	if d.last() != "abrir a tela :0: recusada" || len(d.b) > 600 {
 		t.Errorf("%q", d.last())
+	}
+}
+
+// mesaFalsa é a sessão gráfica de uma pessoa, sem tela nenhuma.
+type mesaFalsa struct {
+	img     *image.RGBA
+	erro    error
+	cliques []image.Point
+	teclas  int
+}
+
+func (m *mesaFalsa) Capture() (*image.RGBA, error) { return m.img, m.erro }
+func (m *mesaFalsa) Click(p image.Point, _ bool, _ int) error {
+	m.cliques = append(m.cliques, p)
+	return nil
+}
+func (m *mesaFalsa) Scroll(int) error          { return nil }
+func (m *mesaFalsa) Type(string) error         { return nil }
+func (m *mesaFalsa) Press(...x11.Keysym) error { m.teclas++; return nil }
+func (m *mesaFalsa) Close() error              { return nil }
+
+// O que vale para qualquer sessão, X11 ou Wayland: o clique dentro da imagem, e quem encerrou.
+func TestSessaoGraficaQualquer(t *testing.T) {
+	m := &mesaFalsa{img: image.NewRGBA(image.Rect(0, 0, 800, 600))}
+	d := &linuxDevice{desktop: m, ended: &atomic.Bool{}}
+	clique := protocol.ScreenInput{Kind: protocol.ScreenClick, X: 9999, Y: 20, Button: protocol.ScreenLeft}
+	if err := d.Input(clique); err == nil {
+		t.Error("clique antes da primeira imagem")
+	}
+	if _, err := d.Capture(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Input(clique); err != nil || !slices.Equal(m.cliques, []image.Point{{X: 799, Y: 20}}) {
+		t.Errorf("%v %v", m.cliques, err)
+	}
+	for k := range xKeys {
+		if err := d.Input(protocol.ScreenInput{Kind: protocol.ScreenKey, Key: k}); err != nil {
+			t.Errorf("%s: %v", k, err)
+		}
+	}
+	if m.teclas != len(xKeys) {
+		t.Errorf("%d teclas de %d", m.teclas, len(xKeys))
+	}
+	// Bloquear a tela não é a pessoa encerrando; parar pela barra do GNOME é.
+	m.erro = mutter.ErrLocked
+	if _, err := d.Capture(); !errors.Is(err, mutter.ErrLocked) || errors.Is(err, ErrEndedByUser) {
+		t.Errorf("bloqueada: %v", err)
+	}
+	m.erro = mutter.ErrStopped
+	if _, err := d.Capture(); !errors.Is(err, ErrEndedByUser) {
+		t.Errorf("parada pela barra: %v", err)
+	}
+	d.ended.Store(true)
+	if _, err := d.Capture(); !errors.Is(err, ErrEndedByUser) {
+		t.Errorf("parada pelo aviso: %v", err)
+	}
+	if err := d.Input(clique); !errors.Is(err, ErrEndedByUser) {
+		t.Errorf("entrada depois do fim: %v", err)
 	}
 }

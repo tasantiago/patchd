@@ -48,7 +48,8 @@ anteriores, o servidor tem uma tabela conferida em 24/12/2026. O fim aparece com
   ele podia aparecer *em dia*.
 
 **Cuidar de longe.** O que falta para a TI não precisar ir até o computador: o agente atual, e o `zenity`, a janela que mostra o recado, a
-pergunta do terminal e o aviso de reinício. O botão ao lado instala o `zenity` em todos, por campanha.
+pergunta do terminal e o aviso de reinício. Com a Tela remota ligada, também o leitor da tela do GNOME. O botão ao lado instala o que falta em
+todos, por campanha.
 
 **Na página de cada computador**, o quadro *Sistema operacional* diz até quando a versão recebe correções, a área de trabalho, se a sessão é
 X11 ou Wayland, e o domínio.
@@ -163,7 +164,7 @@ ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acres
 - A atualização vem com as do sistema (ou da loja). Não há versão a aprovar.
 - O agente anterior não instala: o cartão diz para atualizá-lo, e a Central daquele computador não oferece nada.
 
-**A lista** tem 48 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
+**A lista** tem 49 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
 OpenConnect no menu de rede, pastas de rede do Windows, fontes compatíveis com o Office, corretor em português, leitor de certificado
 digital, drivers da HP. Os nomes foram conferidos nos repositórios do Ubuntu 22.04, 24.04 e 26.04, do Debian 12 e 13, da Fedora 43 e 44, do
 Rocky 9 e do Alma 10 (nestes dois, com o EPEL). O Google Chrome e o VS Code só existem no repositório do fabricante, ou no Snap e no Flatpak:
@@ -188,8 +189,8 @@ pessoa não está. O quadro fica em **Computadores › Linux**. Veja [admin-loca
 ## Ver a tela da pessoa
 
 A **Tela remota** funciona também no Linux, com a mesma pergunta a quem está na máquina: ver, clicar, digitar e abrir o terminal, pelo painel e sem
-instalar nada. Vale para a sessão X11 (Linux Mint, Xfce, MATE, Cinnamon, e o GNOME e o KDE com Xorg). Veja
-[tela-remota.md](tela-remota.md#8-no-linux).
+instalar nada no Ubuntu. Vale para o GNOME, com Wayland ou Xorg, e para toda sessão X11: Linux Mint, Xfce, MATE, Cinnamon, KDE com X11. Só o
+KDE com Wayland fica de fora. Veja [tela-remota.md](tela-remota.md#8-no-linux).
 
 ## Correções rápidas do Linux
 

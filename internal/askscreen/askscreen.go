@@ -48,9 +48,10 @@ type Asker struct {
 	Zenity      []string // candidatos ao zenity
 	Exists      func(path string) bool
 	HomeOf      func(uid string) string // a pasta pessoal (o .Xauthority do X11)
-	// SessionXauth: o XAUTHORITY do ambiente dos processos do usuário (o SDDM e o LightDM
-	// guardam o cookie do X11 fora dos lugares de sempre); "" se não achar.
-	SessionXauth func(uid string) string
+	// SessionX: o DISPLAY e o XAUTHORITY do ambiente dos processos do usuário (o SDDM e o LightDM
+	// guardam o cookie do X11 fora dos lugares de sempre; no Wayland, o logind não sabe o DISPLAY do
+	// XWayland, e o cookie dele tem um nome sorteado); "" se não achar.
+	SessionX func(uid string) (display, xauthority string)
 	// macOS
 	ConsoleUser func(ctx context.Context) (string, error) // o dono do /dev/console
 	UIDOf       func(user string) (string, error)
@@ -59,16 +60,16 @@ type Asker struct {
 // New: o Asker com os caminhos de verdade.
 func New() *Asker {
 	return &Asker{
-		Run:          platform.ExecRunner{Timeout: Wait + 15*time.Second},
-		SessionsDir:  "/run/systemd/sessions",
-		RuntimeDir:   "/run/user",
-		Runuser:      []string{"/usr/sbin/runuser", "/sbin/runuser", "/usr/bin/runuser"},
-		Zenity:       []string{"/usr/bin/zenity", "/usr/local/bin/zenity"},
-		Exists:       func(p string) bool { _, err := os.Stat(p); return err == nil },
-		HomeOf:       homeOf,
-		SessionXauth: sessionXauth,
-		ConsoleUser:  consoleUser,
-		UIDOf:        uidOf,
+		Run:         platform.ExecRunner{Timeout: Wait + 15*time.Second},
+		SessionsDir: "/run/systemd/sessions",
+		RuntimeDir:  "/run/user",
+		Runuser:     []string{"/usr/sbin/runuser", "/sbin/runuser", "/usr/bin/runuser"},
+		Zenity:      []string{"/usr/bin/zenity", "/usr/local/bin/zenity"},
+		Exists:      func(p string) bool { _, err := os.Stat(p); return err == nil },
+		HomeOf:      homeOf,
+		SessionX:    sessionX,
+		ConsoleUser: consoleUser,
+		UIDOf:       uidOf,
 	}
 }
 
@@ -149,9 +150,14 @@ func (a *Asker) first(paths []string) string {
 func (a *Asker) sessionArgs(s session) []string {
 	run := path.Join(a.RuntimeDir, s.UID)
 	env := []string{"LC_ALL=C.UTF-8", "LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + path.Join(run, "bus")}
-	display := s.Display
-	if !validDisplay(display) {
-		display = ":0" // Wayland: o XWayland, se o zenity cair nele
+	display, found, cookie := s.Display, "", ""
+	if a.SessionX != nil {
+		found, cookie = a.SessionX(s.UID)
+	}
+	if !validDisplay(display) { // Wayland: o XWayland, para o que ainda fala X11
+		if display = found; !validDisplay(display) {
+			display = ":0"
+		}
 	}
 	env = append(env, "DISPLAY="+display)
 	if s.Type == "wayland" {
@@ -165,10 +171,8 @@ func (a *Asker) sessionArgs(s session) []string {
 	// O X11 precisa do cookie: o do ambiente da sessão, o do GDM, ou o .Xauthority da pasta
 	// pessoal.
 	var xauth []string
-	if a.SessionXauth != nil {
-		if x := a.SessionXauth(s.UID); x != "" {
-			xauth = append(xauth, x)
-		}
+	if cookie != "" {
+		xauth = append(xauth, cookie)
 	}
 	xauth = append(xauth, path.Join(run, "gdm", "Xauthority"))
 	if home := a.HomeOf(s.UID); home != "" {

@@ -41,7 +41,7 @@ func uidOf(name string) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
-func sessionXauth(string) string { return "" }
+func sessionX(string) (string, string) { return "", "" }
 
 // Tell mostra um recado na tela de quem está no console, sem esperar que o fechem.
 func (a *Asker) Tell(ctx context.Context, title, text string) (string, error) {

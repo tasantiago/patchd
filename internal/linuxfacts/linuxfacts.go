@@ -166,9 +166,40 @@ func (r *Reader) screen(s *protocol.LinuxState) {
 	if used != "" {
 		s.Desktop = used
 	}
+	if s.Display == protocol.LinuxWayland {
+		s.ScreenBlock = r.waylandBlock(s.Desktop)
+	}
 	if s.Desktop != "" || s.Display != "" {
 		s.CanTell = new(r.has("usr/bin/zenity") || r.has("usr/local/bin/zenity"))
 	}
+}
+
+// ScreenBlock: por que a sessão que está na tela agora não deixa vê-la de longe (protocol.ScreenBlock*); vazio: deixa, ou ninguém está nela.
+func (r *Reader) ScreenBlock() string {
+	s := &protocol.LinuxState{}
+	r.screen(s)
+	return s.ScreenBlock
+}
+
+// waylandBlock: por que a tela de uma sessão Wayland não pode ser vista de longe; vazio: pode. Só o GNOME oferece a imagem a quem não é um
+// programa de compartilhamento dele, e quem a lê é o gst-launch, com três partes dele: a que fala com o PipeWire, a que converte as cores e a que
+// separa uma imagem da outra (internal/mutter).
+func (r *Reader) waylandBlock(desktop string) string {
+	if desktop != "GNOME" {
+		return protocol.ScreenBlockWayland
+	}
+	if !r.has("usr/bin/gst-launch-1.0") {
+		return protocol.ScreenBlockReader
+	}
+	for _, part := range []string{"pipewire", "videoconvert*", "multipart"} {
+		if !slices.ContainsFunc([]string{"usr/lib/*/", "usr/lib64/", "usr/lib/"}, func(dir string) bool {
+			l, _ := fs.Glob(r.Root, dir+"gstreamer-1.0/libgst"+part+".so")
+			return len(l) > 0
+		}) {
+			return protocol.ScreenBlockReader
+		}
+	}
+	return ""
 }
 
 // domain: o domínio do Active Directory, pelo arquivo de quem cuida do login.

@@ -506,7 +506,8 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN8 | Administrador por um tempo no Linux (`sudo`), com o prazo escrito no próprio `sudoers` | **feito** |
 | LIN9 | Conta de suporte no Linux, com senha única por computador, guardada e trocada | **feito** |
 | LIN10 | Tela remota no Linux (X11), com a pergunta a quem está na máquina. No caminho, a sessão deixou de travar no limite geral de pedidos do computador, também no Windows | **feito** |
-| LIN15 | Tela remota no Wayland do GNOME: Ubuntu, Debian, Fedora | a fazer |
+| LIN15 | Tela remota no Wayland do GNOME, a sessão padrão do Ubuntu, do Debian e do Fedora, com o que o próprio GNOME oferece | **feito** |
+| LIN16 | No GNOME, a janela que pede a senha de administrador aceita a da conta de suporte, mesmo com outro administrador no computador | a fazer |
 | LIN11 | Instalador do agente em `.deb` e `.rpm`, montado pelo próprio servidor | a fazer |
 | LIN12 | openSUSE: inventário, busca e instalação pelo `zypper` | a fazer |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |

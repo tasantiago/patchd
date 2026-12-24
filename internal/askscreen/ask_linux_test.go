@@ -3,6 +3,8 @@ package askscreen
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -52,22 +54,34 @@ func TestXauthPeloProc(t *testing.T) {
 	processo("10", 1001, "XAUTHORITY="+cookie+"\x00")               // de outro usuário
 	processo("11", 1000, "HOME=/home/ana\x00")                      // sem a variável
 	processo("12", 1000, "XAUTHORITY=/tmp/nao-existe\x00")          // arquivo que não existe
-	processo("13", 1000, "DISPLAY=:0\x00XAUTHORITY="+cookie+"\x00") // este
+	processo("13", 1000, "DISPLAY=:3\x00XAUTHORITY="+cookie+"\x00") // este
 	dono := func(p string) (uint32, bool) { u, ok := donos[p]; return u, ok }
-	if got := procXauth(proc, "1000", dono); got != cookie {
-		t.Errorf("1000: %q", got)
+	if d, got := procX(proc, "1000", dono); got != cookie || d != ":3" {
+		t.Errorf("1000: %q %q", d, got)
 	}
-	if got := procXauth(proc, "1002", dono); got != "" {
+	if _, got := procX(proc, "1002", dono); got != "" {
 		t.Errorf("1002: %q", got)
 	}
-	if got := procXauth(proc, "x", dono); got != "" {
+	if _, got := procX(proc, "x", dono); got != "" {
 		t.Errorf("uid inválido: %q", got)
 	}
 	// No comando: o do ambiente vem antes do GDM e do .Xauthority.
 	a, r := asker(t, sessoes(t, map[string]string{"2": sessaoX11}), "/usr/bin/zenity", "/usr/sbin/runuser", cookie, "/home/u1000/.Xauthority")
-	a.SessionXauth = func(uid string) string { return procXauth(proc, uid, dono) }
+	a.SessionX = func(uid string) (string, string) { return procX(proc, uid, dono) }
 	if _, _, err := a.askLinux(t.Context(), "t", "x"); err != nil {
 		t.Fatal(err)
+	}
+	// O DISPLAY do logind vale mais que o do processo; no Wayland, que não o tem, vale o do processo.
+	if !slices.Contains(r.args, "DISPLAY=:1") {
+		t.Errorf("o DISPLAY do X11: %q", r.args)
+	}
+	w, _ := asker(t, sessoes(t, map[string]string{"2": strings.ReplaceAll(sessaoX11, "TYPE=x11", "TYPE=wayland")}), "/usr/bin/zenity", "/usr/sbin/runuser", cookie)
+	w.SessionX = a.SessionX
+	if s, err := w.Session(); err != nil || !s.Wayland {
+		t.Errorf("%+v %v", s, err)
+	}
+	if got := displayFromEnviron([]byte("XDISPLAY=:9\x00DISPLAY=maquina:0\x00DISPLAY=:7\x00")); got != ":7" {
+		t.Errorf("DISPLAY: %q", got)
 	}
 	found := false
 	for _, arg := range r.args {
