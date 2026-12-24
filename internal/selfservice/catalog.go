@@ -45,6 +45,8 @@ type Item struct {
 	PerUser bool
 	// Mac: o item é da loja do Mac (o job é o Installomator, MacCatalog).
 	Mac bool
+	// Linux: o item é da loja do Linux (o job é o instalar, LinuxCatalog).
+	Linux bool
 }
 
 // StoreCategory: a categoria da oferta na loja, ou a padrão do programa.

@@ -751,6 +751,9 @@ adiados, não deram certo), os programas mais pedidos e as recusas recentes (da 
 Os indicadores filtram a tabela. Muitos "adiados" de um programa pedem uma campanha fora do
 expediente; "não deram certo" repetidos num programa pedem olhar o instalador aprovado.
 
+A mesma oferta serve ao Windows, ao Mac e ao Linux. A coluna do programa diz em quais deles a loja o mostra. No Linux ele vem dos
+repositórios do computador, sem versão a aprovar, e a oferta que só atualiza não aparece ([linux.md](linux.md), "Instalar um programa").
+
 ## Auditoria: retenção e linha de comando (Aula 18.1)
 
 - **Retenção da trilha**: `PATCHD_RETENTION_AUDIT_DAYS` (padrão 1825 dias, 5 anos; `0` guarda
@@ -2181,7 +2184,8 @@ segue a mesma regra das atualizações (adia, ou fecha com aviso na campanha).
 **Inventário › Programas instalados** junta, por sistema (Windows, Linux, macOS), tudo o que o
 inventário das máquinas mostra: o programa (o nome sem versão nem arquitetura), o fabricante, as
 versões e quantas máquinas têm cada uma. A busca acha pelo nome ou pelo fabricante; os
-componentes do sistema e as atualizações ficam escondidos até clicar em "mostrar". A lista é refeita a cada 10 minutos. Clicando no programa, a página dele mostra
+componentes do sistema e as atualizações ficam escondidos até clicar em "mostrar" (no Linux, ficam os programas do
+menu: [linux.md](linux.md), "Programas"). A lista é refeita a cada 10 minutos. Clicando no programa, a página dele mostra
 as versões, as máquinas e, no Windows, como cada instalação sai (MSI, silenciosa do fabricante,
 Inno Setup, ou "sem desinstalação silenciosa").
 

@@ -88,7 +88,17 @@ func TestSobrasDoSnapEDoFlatpak(t *testing.T) {
 	if err := os.WriteFile(bin, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := &Cleaner{DataDir: t.TempDir(), Run: run, now: time.Now, free: func() int64 { return livre }, Stores: linuxapps.Stores{Run: run, Snapd: linuxapps.Snapd{Socket: s.Socket}, Flatpak: bin}}
+	// A pasta de downloads: o arquivo da versão em uso tem dois nomes; o da que saiu, só este.
+	cache, uso := t.TempDir(), t.TempDir()
+	for p, n := range map[string]int{filepath.Join(uso, "firefox_20.snap"): 100, filepath.Join(cache, "da-que-saiu"): 3 << 20} {
+		if err := os.WriteFile(p, make([]byte, n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(filepath.Join(uso, "firefox_20.snap"), filepath.Join(cache, "da-em-uso")); err != nil {
+		t.Fatal(err)
+	}
+	c := &Cleaner{DataDir: t.TempDir(), Run: run, SnapCache: cache, now: time.Now, free: func() int64 { return livre }, Stores: linuxapps.Stores{Run: run, Snapd: linuxapps.Snapd{Socket: s.Socket}, Flatpak: bin}}
 	old := lookTool
 	t.Cleanup(func() { lookTool = old })
 	lookTool = func(paths ...string) string { return paths[0] }
@@ -101,7 +111,10 @@ func TestSobrasDoSnapEDoFlatpak(t *testing.T) {
 	if !slices.Equal(run.chamadas, quer) {
 		t.Errorf("chamadas: %q", run.chamadas)
 	}
-	if !strings.Contains(out, "componentes antigos do sistema: 5 MB; 3 versão(ões) antiga(s) de programas do Snap") {
+	if !strings.Contains(out, "componentes antigos do sistema: 8 MB; 3 versão(ões) antiga(s) de programas do Snap") {
 		t.Errorf("resumo: %s", out)
+	}
+	if l, _ := os.ReadDir(cache); len(l) != 1 || l[0].Name() != "da-em-uso" {
+		t.Errorf("a pasta de downloads: %v", l)
 	}
 }

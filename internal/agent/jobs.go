@@ -21,6 +21,7 @@ type acceptedJobs struct {
 	reboots    []acceptedReboot
 	thirdParty []acceptedThirdParty
 	uninstalls []acceptedUninstall
+	adds       []acceptedAdd // docs/linux.md
 	winUpdates []acceptedWinUpdate
 	macUpdates []acceptedMacUpdate // docs/macos.md
 	bios       []acceptedBIOS
@@ -145,6 +146,11 @@ type acceptedUninstall struct {
 	p  jobs.UninstallParams
 }
 
+type acceptedAdd struct {
+	id int64
+	p  jobs.InstallParams
+}
+
 type acceptedThirdParty struct {
 	id int64
 	p  jobs.ThirdPartyParams
@@ -232,6 +238,16 @@ func (a *Agent) acceptJobs(received []protocol.SignedJob, state *State) accepted
 			}
 			a.Logger.Info("job aceito: remover programa", "job_id", j.ID, "programa", p.Name, "versao", p.Version, "metodo", p.Method)
 			acc.uninstalls = append(acc.uninstalls, acceptedUninstall{id: j.ID, p: p})
+		case jobs.TypeInstall:
+			p, _ := jobs.ParseInstallParams(j.Params) // o Verify já conferiu
+			if a.AddProgram == nil {
+				why := "este sistema não instala programas dos repositórios pelo patchd (só o Linux)"
+				a.Logger.Warn("job recusado", "job_id", j.ID, "reason", why)
+				a.queueJobResult(state, j.ID, protocol.JobResultRejected, why)
+				continue
+			}
+			a.Logger.Info("job aceito: instalar programa", "job_id", j.ID, "programa", p.Name, "app", p.App)
+			acc.adds = append(acc.adds, acceptedAdd{id: j.ID, p: p})
 		case jobs.TypeScript:
 			p, _ := jobs.ParseScriptParams(j.Params) // o Verify já conferiu
 			if a.Script == nil {
@@ -564,6 +580,33 @@ func (a *Agent) runThirdParty(ctx context.Context, list []acceptedThirdParty) (o
 			a.Logger.Error("instalação de terceiros falhou", "job_id", j.id, "app", j.p.App, "error", detail)
 		default:
 			a.Logger.Info("instalação de terceiros concluída", "job_id", j.id, "app", j.p.App, "detail", detail,
+				"duration", a.now().Sub(start).Round(time.Second).String())
+		}
+		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})
+	}
+	return out, ran
+}
+
+// runAdds instala os programas pedidos, um por vez. ran diz se algum pode ter mudado o computador.
+func (a *Agent) runAdds(ctx context.Context, list []acceptedAdd) (out []PendingJobResult, ran bool) {
+	for _, j := range list {
+		a.Logger.Info("instalação de programa iniciada", "job_id", j.id, "programa", j.p.Name)
+		start := a.now()
+		detail, err := a.AddProgram(ctx, j.id, j.p)
+		ran = ran || !errors.Is(err, jobs.ErrRefused)
+		status := protocol.JobResultOK
+		switch {
+		case errors.Is(err, jobs.ErrRefused):
+			status, detail = protocol.JobResultRejected, joinDetail(err.Error(), detail)
+			a.Logger.Warn("job recusado", "job_id", j.id, "reason", detail)
+		case errors.Is(err, jobs.ErrRetry):
+			status, detail = protocol.JobResultPostponed, joinDetail(err.Error(), detail)
+			a.Logger.Warn("instalação de programa adiada", "job_id", j.id, "programa", j.p.Name, "reason", detail)
+		case err != nil:
+			status, detail = protocol.JobResultFailed, joinDetail(err.Error(), detail)
+			a.Logger.Error("instalação de programa falhou", "job_id", j.id, "programa", j.p.Name, "error", detail)
+		default:
+			a.Logger.Info("instalação de programa concluída", "job_id", j.id, "programa", j.p.Name, "detail", detail,
 				"duration", a.now().Sub(start).Round(time.Second).String())
 		}
 		out = append(out, PendingJobResult{ID: j.id, Result: protocol.JobResult{Status: status, Detail: detail, FinishedAt: a.now().UTC()}})

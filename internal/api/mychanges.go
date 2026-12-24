@@ -33,17 +33,29 @@ var changeJobs = map[string]string{
 // changeProgram é um programa que uma tarefa pôs, trocou ou tirou.
 type changeProgram struct {
 	name, version, by string
-	rules             []thirdparty.App // as que o reconhecem no inventário; nenhuma: vale o nome
+	rules             []thirdparty.App    // as que o reconhecem no inventário; nenhuma: vale o nome
+	linux             *jobs.LinuxPackages // o instalado num Linux, com o nome de cada forma
+	source            string              // o removido de uma loja do Linux ("snap:firefox")
 	at                time.Time
 	removed, told     bool
 }
 
+// showsUp: a tarefa que terminou em done explica o que o inventário de at mostrou.
+func showsUp(done, at time.Time) bool {
+	return !done.After(at.Add(time.Hour)) && at.Sub(done) <= changeLag
+}
+
 // owns: o programa do inventário é este, na hora certa.
-func (p *changeProgram) owns(name string, at time.Time, removed bool) bool {
-	if p.removed != removed || p.at.After(at.Add(time.Hour)) || at.Sub(p.at) > changeLag {
+func (p *changeProgram) owns(program string, at time.Time, removed bool) bool {
+	switch {
+	case p.removed != removed || !showsUp(p.at, at):
 		return false
+	case p.linux != nil:
+		return slices.ContainsFunc([]protocol.Software{{Source: program}, {Name: program, Source: protocol.SourceDpkg}, {Name: program, Source: protocol.SourceRPM}}, p.linux.Has)
+	case p.source != "":
+		return program == p.source
 	}
-	return strings.EqualFold(name, programName(p.name)) || slices.ContainsFunc(p.rules, func(r thirdparty.App) bool { return r.MatchesName(name) })
+	return program == p.name || strings.EqualFold(program, programName(p.name)) || slices.ContainsFunc(p.rules, func(r thirdparty.App) bool { return r.MatchesName(program) })
 }
 
 // myChanges junta as mudanças da máquina, a mais nova primeiro. Dos programas instalados só para uma conta, vão os
@@ -61,6 +73,7 @@ func (a *api) myChanges(ctx context.Context, id string, u protocol.SelfServiceUs
 		}
 	}
 	var programs []*changeProgram
+	var updates []time.Time // quando o patchd atualizou o sistema
 	for _, j := range js {
 		if j.State != jobs.StateDone || j.FinishedAt == nil || j.FinishedAt.Before(since) {
 			continue
@@ -71,8 +84,11 @@ func (a *api) myChanges(ctx context.Context, id string, u protocol.SelfServiceUs
 				by = protocol.ChangeByYou
 			}
 		}
+		if j.Type == jobs.TypeUpdate {
+			updates = append(updates, *j.FinishedAt)
+		}
 		switch j.Type {
-		case jobs.TypeThirdParty, jobs.TypeUninstall, jobs.TypeQuickFix:
+		case jobs.TypeThirdParty, jobs.TypeUninstall, jobs.TypeInstall, jobs.TypeQuickFix:
 			full, ok, err := a.store.JobForMachine(ctx, id, j.ID)
 			if err != nil {
 				return nil, from, err
@@ -130,6 +146,9 @@ func (a *api) myChanges(ctx context.Context, id string, u protocol.SelfServiceUs
 		}
 		if d.OSFrom != "" {
 			out = append(out, protocol.SelfServiceChange{At: d.At, Title: "Sistema atualizado", Detail: d.OSFrom + " → " + d.OSTo})
+		} else if d.Parts != nil && len(d.Parts.Changed) > 0 && !slices.ContainsFunc(updates, func(done time.Time) bool { return showsUp(done, d.At) }) {
+			// No Linux, a distribuição também se atualiza sozinha. Quais pacotes, é assunto da equipe.
+			out = append(out, protocol.SelfServiceChange{At: d.At, Title: changeJobs[jobs.TypeUpdate]})
 		}
 	}
 	for _, p := range programs { // o inventário ainda não mostrou, ou é a mesma versão de novo
@@ -161,7 +180,18 @@ func jobProgram(j store.JobRow, rules map[string][]thirdparty.App) *changeProgra
 		if err != nil {
 			return nil
 		}
-		return &changeProgram{name: p.Name, version: p.Version, removed: true}
+		out := &changeProgram{name: p.Name, version: p.Version, removed: true}
+		if store, _ := storeOf(p.Key); store != "" {
+			out.source = p.Key
+		}
+		return out
+	}
+	if j.Type == jobs.TypeInstall {
+		p, err := jobs.ParseInstallParams(payload.Params)
+		if err != nil {
+			return nil
+		}
+		return &changeProgram{name: p.Name, linux: &p.LinuxPackages}
 	}
 	p, err := jobs.ParseThirdPartyParams(payload.Params)
 	if err != nil {

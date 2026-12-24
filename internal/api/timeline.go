@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,19 +61,25 @@ type timelineItem struct {
 // reportDiff: o que mudou de um inventário para o seguinte.
 type reportDiff struct {
 	Added, Removed, Changed []string
-	names                   map[string]string // a linha ("Editor (1 → 2)") → o programa
+	names                   map[string]string // a linha ("Editor (1 → 2)") → o programa, como no programSet
+	Parts                   *reportDiff       // no Linux, os pacotes que não são programas do menu
 }
+
+func (d *reportDiff) empty() bool { return d == nil || len(d.Added)+len(d.Removed)+len(d.Changed) == 0 }
 
 type timelineReport struct {
 	OS struct {
+		Family  string `json:"family"`
 		Name    string `json:"name"`
 		Version string `json:"version"`
 		Build   string `json:"build"`
 	} `json:"os"`
 	Software []struct {
 		Name    string `json:"name"`
+		Title   string `json:"title"` // no Linux, o nome do menu
 		Version string `json:"version"`
 		Update  bool   `json:"is_update"`
+		System  bool   `json:"system_component"`
 		User    string `json:"user"`         // de quem é a instalação; vazio: do computador
 		Date    string `json:"install_date"` // AAAA-MM-DD, quando o instalador diz
 		Source  string `json:"source"`
@@ -85,8 +92,43 @@ func (r timelineReport) softwareErrors() string {
 	return strings.Join(slices.DeleteFunc(slices.Clone(r.Errors), func(e string) bool { return !strings.HasPrefix(e, "software: ") }), "\n")
 }
 
-// programSet: programa (sem a versão no nome) → versões → a data da instalação.
+// programSet: programa → versões → a data da instalação. O programa é o nome sem a versão; no Linux, o do pacote, inteiro, ou a origem na
+// loja ("snap:firefox"), que o pacote de mesmo nome não confunde.
 type programSet map[string]map[string]string
+
+func (r timelineReport) linux() bool { return r.OS.Family == "linux" }
+
+// storeOf: a loja de onde veio um programa do programSet do Linux, e o nome dele lá.
+func storeOf(program string) (store, id string) { return protocol.Software{Source: program}.Store() }
+
+// menu soma os programas do Linux que as pessoas conhecem, com o nome que têm no menu. Os outros pacotes são peças do sistema.
+func (r timelineReport) menu(names map[string]string) (titled bool) {
+	for _, s := range r.Software {
+		store, _ := storeOf(s.Source)
+		if titled = titled || s.Title != "" || store != ""; s.Title == "" && (store == "" || s.System) {
+			continue
+		}
+		key := s.Name
+		if store != "" {
+			key = s.Source
+		}
+		if names[key] == "" {
+			names[key] = cmp.Or(s.Title, s.Name)
+		}
+	}
+	return titled
+}
+
+// packages: sem os das lojas, que o agente anterior não lia.
+func (p programSet) packages() programSet {
+	out := programSet{}
+	for n, v := range p {
+		if store, _ := storeOf(n); store == "" {
+			out[n] = v
+		}
+	}
+	return out
+}
 
 // byOwner separa os programas do computador ("") dos de cada conta: os da conta só aparecem no inventário com a
 // sessão dela aberta.
@@ -100,6 +142,11 @@ func (r timelineReport) byOwner() map[string]programSet {
 			out[s.User] = programSet{}
 		}
 		n := programName(s.Name)
+		if r.linux() {
+			if n = s.Name; strings.HasPrefix(s.Source, protocol.SourceSnap) || strings.HasPrefix(s.Source, protocol.SourceFlatpak) {
+				n = s.Source
+			}
+		}
 		if out[s.User][n] == nil {
 			out[s.User][n] = map[string]string{}
 		}
@@ -115,9 +162,27 @@ func (d *reportDiff) add(l *[]string, name, line string) {
 	*l, d.names[line] = append(*l, line), name
 }
 
+// place diz onde a mudança de um programa entra, e com que nome. menu: os nomes do Linux; nil: outro sistema.
+func (d *reportDiff) place(program string, menu map[string]string) (*reportDiff, string) {
+	if menu == nil {
+		return d, program
+	}
+	if t := menu[program]; t != "" {
+		return d, t
+	}
+	if d.Parts == nil {
+		d.Parts = &reportDiff{}
+	}
+	if store, id := storeOf(program); store != "" {
+		return d.Parts, id + " (" + store + ")"
+	}
+	return d.Parts, program
+}
+
 // addNew: o programa com as versões que not não tem.
-func (d *reportDiff) addNew(name string, v, not map[string]string) {
-	d.add(&d.Added, name, strings.TrimSpace(name+" "+strings.TrimSuffix(versionsNotIn(v, not), "sem versão")))
+func (d *reportDiff) addNew(program string, v, not, menu map[string]string) {
+	to, name := d.place(program, menu)
+	to.add(&to.Added, program, strings.TrimSpace(name+" "+strings.TrimSuffix(versionsNotIn(v, not), "sem versão")))
 }
 
 func versionsNotIn(m, not map[string]string) string {
@@ -133,24 +198,31 @@ func versionsNotIn(m, not map[string]string) string {
 
 // compare soma o que mudou de um conjunto para o outro, pelo nome sem a versão: a versão nova é mudança, não uma
 // saída e uma entrada.
-func (d *reportDiff) compare(old, now programSet) {
+func (d *reportDiff) compare(old, now programSet, menu map[string]string) {
 	for n, v := range now {
 		was, had := old[n]
 		from, to := versionsNotIn(was, v), versionsNotIn(v, was)
 		switch {
 		case !had:
-			d.addNew(n, v, nil)
+			d.addNew(n, v, nil, menu)
+			continue
+		case from == "" && to == "":
+			continue
+		}
+		l, name := d.place(n, menu)
+		switch {
 		case from != "" && to != "":
-			d.add(&d.Changed, n, fmt.Sprintf("%s (%s → %s)", n, from, to))
+			l.add(&l.Changed, n, fmt.Sprintf("%s (%s → %s)", name, from, to))
 		case to != "": // mais uma versão do mesmo programa
-			d.add(&d.Added, n, n+" "+to)
-		case from != "":
-			d.add(&d.Removed, n, n+" "+from)
+			l.add(&l.Added, n, name+" "+to)
+		default:
+			l.add(&l.Removed, n, name+" "+from)
 		}
 	}
 	for n := range old {
 		if _, still := now[n]; !still {
-			d.add(&d.Removed, n, n)
+			l, name := d.place(n, menu)
+			l.add(&l.Removed, n, name)
 		}
 	}
 }
@@ -163,6 +235,54 @@ func (d *reportDiff) tidy() {
 		})
 		*l = slices.Compact(*l)
 	}
+	if d.Parts != nil {
+		d.Parts.tidy()
+	}
+}
+
+// partsFirst: os pacotes do Linux que costumam explicar um problema novo: o kernel, o vídeo, a rede, o som, a área de trabalho, o login e a
+// impressão. A ordem é a de quem olha primeiro.
+var partsFirst = []*regexp.Regexp{
+	regexp.MustCompile(`^(linux-image-(unsigned-)?\d|kernel(-core|-uek|-uek-core|-rt-core)? |linux-firmware |akmod-|.*-dkms )`),
+	regexp.MustCompile(`^(nvidia-driver|nvidia-kernel|libnvidia-gl|mesa-dri-drivers|mesa-vulkan-drivers|libgl1-mesa-dri|xserver-xorg-(core|video)|xorg-x11-(server|drv)|libgl1-amber)`),
+	regexp.MustCompile(`^(gnome-shell|mutter|libmutter|plasma-workspace|kwin|cinnamon|xfwm4|xfce4-session|gdm3?|lightdm|sddm|systemd|dbus|polkitd?) `),
+	regexp.MustCompile(`^(network-manager|NetworkManager|wpasupplicant|wpa_supplicant|openvpn|pipewire|wireplumber|pulseaudio|bluez|sssd|winbind|samba-winbind|adcli|krb5|cups|cups-daemon|hplip|sudo|openssl|libc6|glibc) `),
+}
+
+// partsText descreve os pacotes do sistema que mudaram de um inventário para o outro.
+func (d *reportDiff) partsText() (title, text string) {
+	var n, all []string
+	for _, x := range []struct {
+		l         []string
+		one, many string
+	}{{d.Changed, "atualizado", "atualizados"}, {d.Added, "instalado", "instalados"}, {d.Removed, "removido", "removidos"}} {
+		switch len(x.l) {
+		case 0:
+			continue
+		case 1:
+			n = append(n, "1 "+x.one)
+		default:
+			n = append(n, fmt.Sprintf("%d %s", len(x.l), x.many))
+		}
+		for _, line := range x.l {
+			if x.one != "atualizado" { // a mudança de versão já se explica
+				line += " " + x.one
+			}
+			all = append(all, line)
+		}
+	}
+	rank := func(line string) int {
+		if i := slices.IndexFunc(partsFirst, func(re *regexp.Regexp) bool { return re.MatchString(line) }); i >= 0 {
+			return i
+		}
+		return len(partsFirst)
+	}
+	slices.SortStableFunc(all, func(x, y string) int { return cmp.Compare(rank(x), rank(y)) })
+	title = "Pacotes do sistema: " + n[0]
+	if len(n) > 1 {
+		title = "Pacotes do sistema: " + strings.Join(n[:len(n)-1], ", ") + " e " + n[len(n)-1]
+	}
+	return title, clipNames(all)
 }
 
 func osText(r timelineReport) string {
@@ -197,6 +317,7 @@ func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time, min
 		programs programSet
 	}
 	all, last := make([]softwareDiff, len(recs)), map[string]seen{}
+	var menu map[string]string // no Linux
 	var newestErrors, newerOS string
 	newerAt, read := 0, 0
 	for i, rec := range recs {
@@ -215,12 +336,22 @@ func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time, min
 		// A leitura que falhou no meio não conta: o que faltou nela não saiu do computador. A que falha sempre
 		// do mesmo jeito falta igual em todas.
 		if e := r.softwareErrors(); r.Software != nil && (e == "" || e == newestErrors) {
+			stores := true
+			if r.linux() {
+				if menu == nil {
+					menu = map[string]string{}
+				}
+				stores = r.menu(menu)
+			}
 			for owner, now := range r.byOwner() {
 				if mine != nil && !mine(owner) {
 					continue
 				}
 				if l, ok := last[owner]; ok {
-					all[l.at].compare(now, l.programs)
+					if !stores { // o agente anterior não lia as lojas: o que há nelas não entrou agora
+						l.programs = l.programs.packages()
+					}
+					all[l.at].compare(now, l.programs, menu)
 				}
 				last[owner] = seen{i, now}
 			}
@@ -245,14 +376,14 @@ func (a *api) softwareDiffs(ctx context.Context, id string, since time.Time, min
 		for n, v := range l.programs {
 			for _, date := range v {
 				if day, err := time.Parse(time.DateOnly, date); err == nil && at.Sub(day) > -24*time.Hour && at.Sub(day) < 72*time.Hour {
-					all[l.at].addNew(n, v, nil)
+					all[l.at].addNew(n, v, nil, menu)
 					break
 				}
 			}
 		}
 	}
 	for _, d := range all {
-		if d.tidy(); len(d.Added)+len(d.Removed)+len(d.Changed) > 0 || d.OSFrom != "" {
+		if d.tidy(); !d.empty() || !d.Parts.empty() || d.OSFrom != "" {
 			out = append(out, d)
 		}
 	}
@@ -278,6 +409,10 @@ func (a *api) timelineSoftware(ctx context.Context, id string, since time.Time) 
 				}
 				out = append(out, timelineItem{At: d.At, Kind: "programas", Title: t, Text: clipNames(x.l), Href: machinePath(id) + "?aba=software"})
 			}
+		}
+		if !d.Parts.empty() {
+			title, text := d.Parts.partsText()
+			out = append(out, timelineItem{At: d.At, Kind: "programas", Title: title, Text: text, Href: machinePath(id) + "?aba=software&todos=1"})
 		}
 		if d.OSFrom != "" {
 			out = append(out, timelineItem{At: d.At, Kind: "programas", Title: "Sistema atualizado", Text: d.OSFrom + " → " + d.OSTo})

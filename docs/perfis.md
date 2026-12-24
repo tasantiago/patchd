@@ -9,6 +9,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Achar a pessoa que ligou, os computadores e a conta dela ([quem-ligou.md](quem-ligou.md)) | não | sim | sim |
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
+| Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
 | Atender os pedidos de ajuda e abrir por quem ligou ([pedir-ajuda.md](pedir-ajuda.md)) | não | sim | sim |
 | Anotar na máquina e fixar no topo ([linha-do-tempo.md](linha-do-tempo.md)) | não | sim | sim |
@@ -55,8 +56,8 @@ O teste do AD, em Configuração › Acesso, diz em qual lista a pessoa está e 
   `acesso.negado` na auditoria).
 - A lista, com o motivo de cada uma, está no teste (`doAtendimento`, em
   `internal/api/rotas_test.go`). Uma rota a mais no perfil quebra o teste até entrar lá de propósito.
-- Duas rotas têm um pedaço só do admin: `corrigir` recusa as correções de segurança, e `anotacoes`
-  recusa apagar.
+- Três rotas têm um pedaço só do admin: `corrigir` recusa as correções de segurança, `anotacoes`
+  recusa apagar, e `software/instalar` recusa o pacote que não está na lista.
 - Esconder o botão é conforto; quem decide é o servidor. `docs/rotas.md` tem a matriz completa.
 
 ## Limites

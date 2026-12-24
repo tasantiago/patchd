@@ -78,3 +78,8 @@ func newUninstall(dataDir string) func(ctx context.Context, jobID int64, p jobs.
 	e := &tpexec.Executor{LogDir: filepath.Join(dataDir, "logs"), Msiexec: msiexec, InstallerBusy: platform.WindowsInstallerBusy, Remove: u.Remove}
 	return e.Uninstall
 }
+
+// newProgramAdder: instalar dos repositórios da distribuição é do Linux.
+func newProgramAdder() func(ctx context.Context, jobID int64, p jobs.InstallParams) (string, error) {
+	return nil
+}

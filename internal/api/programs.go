@@ -48,6 +48,7 @@ type fleetProgram struct {
 	Silent                   int            // instalações com desinstalação silenciosa registrada (Windows)
 	User                     int            // instalações por usuário
 	Title, Store             string         // Linux: o nome no menu (vazio: o pacote não aparece nele) e a loja (Snap, Flatpak)
+	IDs                      []string       // os nomes na loja (org.videolan.VLC)
 }
 
 // Shown: o nome para pessoas.
@@ -149,6 +150,9 @@ func aggregatePrograms(rows []store.SoftwareRow) []fleetProgram {
 		}
 		p.System = p.System && r.System
 		p.Title, p.Store = cmp.Or(p.Title, r.Title), cmp.Or(p.Store, r.Store)
+		if r.StoreID != "" && !slices.Contains(p.IDs, r.StoreID) {
+			p.IDs = append(p.IDs, r.StoreID)
+		}
 		if r.Uninstall != "" {
 			p.Silent += r.Machines
 		}

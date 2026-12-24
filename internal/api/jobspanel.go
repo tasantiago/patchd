@@ -78,6 +78,8 @@ func typeLabel(t string) string {
 		return "limpar temporários"
 	case jobs.TypeUninstall:
 		return "remover programa"
+	case jobs.TypeInstall:
+		return "instalar programa"
 	case jobs.TypeDiagnose:
 		return "diagnóstico da máquina"
 	case jobs.TypeMessage:
@@ -218,6 +220,8 @@ func jobFlash(q map[string][]string, b *pageBase, loc *time.Location) {
 		b.Error = "A correção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "recado":
 		b.Error = "O recado não foi mandado: " + get("motivo") + "."
+	case get("erro") == "instalar":
+		b.Error = "A instalação não foi pedida: " + get("motivo") + "."
 	case get("erro") == "remover":
 		b.Error = "A remoção não foi pedida: " + get("motivo") + "."
 	case get("erro") == "sem-chave":

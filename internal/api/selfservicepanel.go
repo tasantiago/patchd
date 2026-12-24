@@ -28,45 +28,55 @@ type offerRule struct {
 	ID, Name string
 	Windows  bool // instala pelo patchd no Windows (winget-pkgs guardado)
 	Mac      bool // instala pelo Installomator no Mac
+	Linux    bool // instala dos repositórios do computador (docs/linux.md)
 }
 
-// offerRules: as regras oferecíveis dos dois sistemas, por ID (o nome do Windows primeiro).
+// offerRules: as regras oferecíveis dos três sistemas, por ID (o nome do Windows primeiro).
 func (a *api) offerRules() []offerRule {
 	if a.tpManifest == nil {
 		return nil
 	}
 	var out []offerRule
 	idx := map[string]int{}
-	add := func(id, name string, win, mac bool) {
-		if i, ok := idx[id]; ok {
-			out[i].Windows, out[i].Mac = out[i].Windows || win, out[i].Mac || mac
+	add := func(o offerRule) {
+		if i, ok := idx[o.ID]; ok {
+			out[i].Windows, out[i].Mac, out[i].Linux = out[i].Windows || o.Windows, out[i].Mac || o.Mac, out[i].Linux || o.Linux
 			return
 		}
-		idx[id] = len(out)
-		out = append(out, offerRule{ID: id, Name: name, Windows: win, Mac: mac})
+		idx[o.ID] = len(out)
+		out = append(out, o)
 	}
 	for _, r := range a.tpManifest.For("windows") {
 		if r.Install != nil {
-			add(r.ID, r.Name, true, false)
+			add(offerRule{ID: r.ID, Name: r.Name, Windows: true})
 		}
 	}
 	for _, r := range a.tpManifest.For("macos") {
 		if r.Install != nil && r.Install.Installomator != "" {
-			add(r.ID, r.Name, false, true)
+			add(offerRule{ID: r.ID, Name: r.Name, Mac: true})
 		}
+	}
+	for _, r := range a.linuxApps() {
+		add(offerRule{ID: r.ID, Name: r.Name, Linux: true})
 	}
 	return out
 }
 
-// systems: "Windows", "Mac" ou "Windows e Mac".
+// systems: "Windows", "Windows e Mac", "Windows, Mac e Linux"...
 func (o offerRule) systems() string {
-	switch {
-	case o.Windows && o.Mac:
-		return "Windows e Mac"
-	case o.Mac:
-		return "Mac"
+	var l []string
+	for _, x := range []struct {
+		on   bool
+		name string
+	}{{o.Windows, "Windows"}, {o.Mac, "Mac"}, {o.Linux, "Linux"}} {
+		if x.on {
+			l = append(l, x.name)
+		}
 	}
-	return "Windows"
+	if n := len(l) - 1; n > 0 {
+		return strings.Join(l[:n], ", ") + " e " + l[n]
+	}
+	return strings.Join(l, "")
 }
 
 type ssOfferRow struct {
@@ -132,6 +142,9 @@ func (a *api) selfServiceTab(r *http.Request, v *settingsView) error {
 				row.Approved += " · nos Macs, " + mac
 			}
 		}
+		if rule.Linux && !rule.Windows && !rule.Mac {
+			row.Approved = "a da distribuição"
+		}
 		if o, ok := byApp[rule.ID]; ok {
 			row.Active, row.CanUpdate, row.CanInstall, row.NeedsApproval = true, o.CanUpdate, o.CanInstall, o.NeedsApproval
 			row.Category = o.Category
@@ -142,7 +155,7 @@ func (a *api) selfServiceTab(r *http.Request, v *settingsView) error {
 	}
 	slices.SortFunc(sv.Rows, func(x, y ssOfferRow) int { return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
 
-	// Prévia: a loja de uma máquina Windows, para os grupos digitados.
+	// Prévia: a loja de uma máquina Windows ou Linux, para os grupos digitados.
 	q := r.URL.Query()
 	chosen, groups := q.Get("maquina"), strings.TrimSpace(q.Get("grupos"))
 	groups = texto.Clip(groups, 2000)
@@ -158,13 +171,20 @@ func (a *api) selfServiceTab(r *http.Request, v *settingsView) error {
 	if err != nil {
 		return err
 	}
-	chosen, sv.Note = pickWindowsMachine(machines, chosen)
+	chosen, sv.Note = pickStoreMachine(machines, chosen)
 	if chosen == "" {
 		return nil
 	}
 	inv, found, err := a.store.LatestInventory(ctx, chosen)
 	if err != nil {
 		return err
+	}
+	if found && inv.OS.Family == "linux" {
+		sv.Ran = true
+		for _, it := range selfservice.LinuxCatalog(offers, selfservice.TokenMember(splitGroups(groups)), inv.Software, a.tpManifest.Get()) {
+			sv.Items = append(sv.Items, ssItem{Item: it, Label: ssActionLabels[it.Action]})
+		}
+		return nil
 	}
 	arch, ok := tpinstall.MachineArch(inv.OS.Arch)
 	if !found || !ok {
@@ -300,14 +320,14 @@ func selfServiceFlash(q url.Values, b *pageBase) {
 	}
 }
 
-// pickWindowsMachine acha a máquina Windows pelo que foi digitado: o ID inteiro, o nome
+// pickStoreMachine acha a máquina (Windows ou Linux) pelo que foi digitado: o ID inteiro, o nome
 // inteiro (sem olhar a caixa) ou, se só uma casa, o começo do ID ou do nome. Sem uma só, o
 // ID volta vazio e a nota diz por quê.
-func pickWindowsMachine(machines []protocol.MachineSummary, typed string) (id, note string) {
+func pickStoreMachine(machines []protocol.MachineSummary, typed string) (id, note string) {
 	needle := strings.ToLower(typed)
 	var exact, prefix []protocol.MachineSummary
 	for _, m := range machines {
-		if !strings.Contains(strings.ToLower(m.OSName), "windows") {
+		if m.OSName == "" || macOSName(m.OSName) { // o Mac não tem prévia: a versão depende do Installomator
 			continue
 		}
 		name := strings.ToLower(m.Hostname)
@@ -326,7 +346,7 @@ func pickWindowsMachine(machines []protocol.MachineSummary, typed string) (id, n
 	}
 	switch len(found) {
 	case 0:
-		return "", "Nenhuma máquina Windows com esse nome ou ID. Digite o nome inteiro, o começo dele ou o começo do ID."
+		return "", "Nenhuma máquina Windows ou Linux com esse nome ou ID. Digite o nome inteiro, o começo dele ou o começo do ID."
 	case 1:
 		return found[0].ID, ""
 	}
@@ -338,5 +358,5 @@ func pickWindowsMachine(machines []protocol.MachineSummary, typed string) (id, n
 	if len(found) > 5 {
 		more = fmt.Sprintf(" e mais %d", len(found)-5)
 	}
-	return "", fmt.Sprintf("%d máquinas Windows casam com %q: %s%s. Digite o nome inteiro ou o começo do ID.", len(found), typed, strings.Join(names, ", "), more)
+	return "", fmt.Sprintf("%d máquinas casam com %q: %s%s. Digite o nome inteiro ou o começo do ID.", len(found), typed, strings.Join(names, ", "), more)
 }

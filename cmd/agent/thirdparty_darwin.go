@@ -41,3 +41,8 @@ func newUninstall(string) func(ctx context.Context, jobID int64, p jobs.Uninstal
 	r := &macremove.Remover{Run: run, Mac: macsession.Mac{Run: run, Users: hoststate.LoggedUsers}, Tell: macTell(), Sleep: macrestart.Sleep, Root: "/"}
 	return r.Remove
 }
+
+// newProgramAdder: instalar dos repositórios da distribuição é do Linux.
+func newProgramAdder() func(ctx context.Context, jobID int64, p jobs.InstallParams) (string, error) {
+	return nil
+}

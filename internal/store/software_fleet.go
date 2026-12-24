@@ -16,7 +16,7 @@ import (
 type SoftwareRow struct {
 	OSFamily, Name, Publisher, Version, Scope, Uninstall string
 	Title                                                string // Linux: o nome no menu; vazio: não aparece nele
-	Store                                                string // Linux: Snap ou Flatpak; vazio: pacote
+	Store, StoreID                                       string // Linux: Snap ou Flatpak, e o nome lá; vazios: pacote
 	System                                               bool   // componente do sistema ou atualização de outro produto
 	Machines                                             int
 }
@@ -34,7 +34,7 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.os_family, s->>'name', coalesce(s->>'publisher', ''), coalesce(s->>'version', ''), coalesce(s->>'scope', ''),
 		       coalesce(s->>'uninstall', ''), coalesce(s->>'title', ''),
-		       CASE WHEN s->>'source' LIKE 'snap:%' THEN 'Snap' WHEN s->>'source' LIKE 'flatpak:%' THEN 'Flatpak' ELSE '' END,
+		       CASE WHEN s->>'source' LIKE 'snap:%' OR s->>'source' LIKE 'flatpak:%' THEN s->>'source' ELSE '' END,
 		       coalesce((s->>'system_component')::boolean, false) OR coalesce((s->>'is_update')::boolean, false)
 		         OR coalesce(s->>'source', '') = 'pkgutil (recibo de instalação)',
 		       count(DISTINCT m.id)
@@ -51,9 +51,11 @@ func (p *Postgres) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	out := []SoftwareRow{}
 	for rows.Next() {
 		var r SoftwareRow
-		if err := rows.Scan(&r.OSFamily, &r.Name, &r.Publisher, &r.Version, &r.Scope, &r.Uninstall, &r.Title, &r.Store, &r.System, &r.Machines); err != nil {
+		var source string
+		if err := rows.Scan(&r.OSFamily, &r.Name, &r.Publisher, &r.Version, &r.Scope, &r.Uninstall, &r.Title, &source, &r.System, &r.Machines); err != nil {
 			return nil, err
 		}
+		r.Store, r.StoreID = protocol.Software{Source: source}.Store()
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -152,8 +154,8 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	type key struct {
-		os, name, pub, ver, scope, un, title, store string
-		sys                                         bool
+		os, name, pub, ver, scope, un, title, store, id string
+		sys                                             bool
 	}
 	count := map[key]map[string]bool{}
 	for id, mm := range m.machines {
@@ -164,8 +166,8 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 			if s.Name == "" {
 				continue
 			}
-			from, _ := s.Store()
-			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.Title, from, s.Auxiliary()}
+			from, storeID := s.Store()
+			k := key{mm.inventory.OS.Family, s.Name, s.Publisher, s.Version, s.Scope, s.Uninstall, s.Title, from, storeID, s.Auxiliary()}
 			if count[k] == nil {
 				count[k] = map[string]bool{}
 			}
@@ -175,7 +177,7 @@ func (m *Memory) FleetSoftware(ctx context.Context) ([]SoftwareRow, error) {
 	out := []SoftwareRow{}
 	for k, ids := range count {
 		out = append(out, SoftwareRow{OSFamily: k.os, Name: k.name, Publisher: k.pub, Version: k.ver, Scope: k.scope, Uninstall: k.un,
-			Title: k.title, Store: k.store, System: k.sys, Machines: len(ids)})
+			Title: k.title, Store: k.store, StoreID: k.id, System: k.sys, Machines: len(ids)})
 	}
 	return out, nil
 }

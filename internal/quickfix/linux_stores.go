@@ -25,12 +25,12 @@ func (f *Fixer) updateStores(ctx context.Context) (string, error) {
 	work := context.WithoutCancel(ctx)
 	if snap {
 		if _, err := f.Outside.Run(work, linuxapps.SnapPath, "refresh"); err != nil {
-			errs = append(errs, fmt.Errorf("Snap: %w", err))
+			errs = append(errs, fmt.Errorf("a loja do Snap: %w", err))
 		}
 	}
 	if flatpak {
 		if _, err := f.Outside.Run(work, linuxapps.FlatpakPath, "update", "--system", "-y", "--noninteractive"); err != nil {
-			errs = append(errs, fmt.Errorf("Flatpak: %w", err))
+			errs = append(errs, fmt.Errorf("o Flatpak: %w", err))
 		}
 	}
 	after, _ := f.Stores.Apps(work)

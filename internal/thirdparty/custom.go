@@ -243,8 +243,8 @@ func WithCustom(base Manifest, rules []json.RawMessage) (Manifest, []error) {
 			errs = append(errs, fmt.Errorf("programa incluído ilegível: %w", err))
 			continue
 		}
-		if a.OS != "windows" && !a.ForMac() || base.Has(a.Key()) || slices.ContainsFunc(ok, func(x App) bool { return x.Key() == a.Key() }) {
-			errs = append(errs, fmt.Errorf("programa incluído %s: repete um programa do manifesto, ou não é do Windows nem de Mac pelo Installomator", a.ID))
+		if a.OS != "windows" && !a.ForMac() && !a.ForLinux() || base.Has(a.Key()) || slices.ContainsFunc(ok, func(x App) bool { return x.Key() == a.Key() }) {
+			errs = append(errs, fmt.Errorf("programa incluído %s: repete um programa do manifesto, ou não é do Windows, de Mac pelo Installomator nem dos repositórios do Linux", a.ID))
 			continue
 		}
 		m, err := ParseCustom([]App{a})

@@ -178,11 +178,11 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	}
 	switch res.Status {
 	case protocol.JobResultRejected:
-		return jobs.StateRejected, "recusado pelo agente: " + res.Detail
+		return jobs.StateRejected, "recusado pelo agente: " + strings.TrimPrefix(res.Detail, jobs.ErrRefused.Error()+": ")
 	case protocol.JobResultFailed:
 		return jobs.StateFailed, "o agente informou falha: " + res.Detail
 	case protocol.JobResultPostponed:
-		return jobs.StatePostponed, "adiado pelo agente: " + res.Detail
+		return jobs.StatePostponed, "adiado pelo agente: " + strings.TrimPrefix(res.Detail, jobs.ErrRetry.Error()+": ")
 	}
 	if job.Type == jobs.TypeServerURL {
 		return a.judgeServerURL(r, job)
@@ -192,6 +192,9 @@ func (a *api) judge(r *http.Request, job store.JobRow, res protocol.JobResult) (
 	}
 	if job.Type == jobs.TypeUninstall {
 		return a.judgeUninstall(r, job, res)
+	}
+	if job.Type == jobs.TypeInstall { // docs/linux.md
+		return a.judgeInstall(r, job, res)
 	}
 	if job.Type == jobs.TypeBIOSPassword { // Aula 21.5
 		return a.judgeBIOS(r, job, res)
