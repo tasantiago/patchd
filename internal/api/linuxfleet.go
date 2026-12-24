@@ -302,13 +302,17 @@ func (q linuxQuery) filter(all []linuxRow) []linuxRow {
 	return out
 }
 
-// desk: "GNOME · Wayland · exemplo.local".
+// desk: "base Ubuntu 24.04 · GNOME · Wayland · exemplo.local".
 func (m linuxRow) desk() string {
 	if m.State == nil {
 		return ""
 	}
+	base := linuxlife.BaseLabel(m.State)
+	if base != "" {
+		base = "base " + base
+	}
 	var parts []string
-	for _, p := range []string{linuxDesktop(m.State), m.State.Domain} {
+	for _, p := range []string{base, linuxDesktop(m.State), m.State.Domain} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -420,7 +424,7 @@ func linuxReleases(all []linuxRow, active string) []linuxReleaseRow {
 			by[m.Release] = r
 		}
 		// Dois computadores da mesma versão podem ter prazos diferentes (o Ubuntu Pro ligado num só): vale o que acaba antes.
-		if m.Life.Kind == linuxlife.Ended || !m.Life.End.IsZero() && m.Life.End.Before(r.end) {
+		if m.Life.Kind == linuxlife.Ended || !m.Life.End.IsZero() && (r.end.IsZero() || m.Life.End.Before(r.end)) { // o agente anterior pode não saber dizer
 			r.end, r.kind, r.Text = m.Life.End, m.Life.Kind, m.Life.Text
 		}
 		r.N++
@@ -517,7 +521,7 @@ func (a *api) linuxCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	header := []string{"id", "computador", "modelo", "local", "usuario", "sistema", "suporte", "suporte_ate", "situacao", "detalhe", "correcoes_aprovadas", "correcoes_a_aprovar", "com_exploracao_conhecida",
-		"reinicio_pendente", "area_de_trabalho", "dominio", "falta_para_cuidar_de_longe", "visto_em_utc"}
+		"reinicio_pendente", "area_de_trabalho", "dominio", "falta_para_cuidar_de_longe", "visto_em_utc", "base"}
 	found := parseLinuxQuery(r.URL.Query()).filter(all)
 	data := make([][]string, 0, len(found))
 	for _, m := range found {
@@ -534,7 +538,7 @@ func (a *api) linuxCSV(w http.ResponseWriter, r *http.Request) {
 			reboot = "sim"
 		}
 		data = append(data, []string{l.ID, l.Name, l.Model, l.Local, l.User, l.System, life, end, l.Situation.Label, l.Text, strconv.Itoa(m.Approved), strconv.Itoa(m.Waiting), strconv.Itoa(m.Exploited),
-			reboot, desktop, domain, l.Lacks, export.When(m.E.LastSeen)})
+			reboot, desktop, domain, l.Lacks, export.When(m.E.LastSeen), linuxlife.BaseLabel(m.State)})
 	}
 	a.sendCSV(w, r, "patchd-linux-"+a.now().UTC().Format("20060102-1504")+".csv", len(data), func(b *bytes.Buffer) error { return export.Table(b, header, data) })
 }
@@ -547,6 +551,9 @@ func linuxParams(o protocol.OSInfo, s *protocol.LinuxState, now time.Time) []par
 	out := []paramRow{{Label: "Suporte da distribuição", Value: texto.Capital(linuxlife.Of(o.Name, o.Version, s, now).Text)}}
 	if s == nil {
 		return out
+	}
+	if base := linuxlife.BaseLabel(s); base != "" {
+		out = append(out, paramRow{Label: "Base", Value: base})
 	}
 	if s.Pro != nil {
 		out = append(out, paramRow{Label: "Ubuntu Pro", Value: map[bool]string{true: "ligado", false: "desligado"}[*s.Pro]})

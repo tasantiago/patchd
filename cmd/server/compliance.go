@@ -395,7 +395,7 @@ func evaluateID(ctx context.Context, st complianceStore, id string, opts evalOpt
 // ownSearchStale: a busca (ou a lista de pacotes que ela consultou) mais velha que isto vira aviso.
 const ownSearchStale = 7 * 24 * time.Hour
 
-// evaluateOwnSearch: o Debian, o Mint, o RHEL, o Rocky, o Alma... O patchd não tem catálogo deles, e quem diz o que falta é a busca da
+// evaluateOwnSearch: o Debian, o Mint, o Zorin, o RHEL, o Rocky, o Alma... O patchd não tem catálogo deles, e quem diz o que falta é a busca da
 // própria máquina, nos repositórios da distribuição.
 func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.InventoryReport, now time.Time, ev *machineEval) error {
 	name := strings.TrimSpace(inv.OS.Name + " " + inv.OS.Version)
@@ -430,8 +430,11 @@ func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.Inv
 			kevs[v.CVE] = true
 		}
 	}
-	r := compliance.EvaluateOwnSearch(scheme, inv.Software, inv.OS.Kernel, scan.Missing, kevs)
+	r := compliance.EvaluateOwnSearch(scheme, inv.Software, inv.OS.Kernel, scan, kevs)
 	ev.Catalog, ev.Linux = "busca da própria máquina ("+scan.Source+")", &r
+	if scan.NoSecurityRepo {
+		ev.Warnings = append(ev.Warnings, "nenhum repositório desta máquina é só de correções de segurança: não há como separá-las das outras, e contam todas as atualizações")
+	}
 	if scan.Error != "" {
 		ev.Warnings = append(ev.Warnings, "a busca desta máquina veio com erro, e a lista pode estar incompleta: "+texto.Clip(scan.Error, 200))
 	}

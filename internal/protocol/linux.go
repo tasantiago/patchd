@@ -8,6 +8,9 @@ import (
 
 // LinuxState (docs/linux.md) é o que só existe num Linux, no estado de cada check-in: o que a TI precisa saber para cuidar dele de longe.
 type LinuxState struct {
+	// Base: de que Ubuntu ou Debian esta distribuição é feita, pelo codinome: "ubuntu/noble", "debian/trixie". As correções dela são as dele. Vazio: é o
+	// próprio Ubuntu ou Debian, ou não vem de nenhum dos dois.
+	Base string `json:"base,omitempty"`
 	// SupportEnd: o dia (AAAA-MM-DD) em que a versão da distribuição deixa de receber correções, como o próprio sistema diz. Vazio: ele não
 	// diz, e o servidor usa a tabela dele.
 	SupportEnd string `json:"support_end,omitempty"`
@@ -54,6 +57,9 @@ const (
 // MaxLinuxBroken: quantos pacotes pela metade o agente informa.
 const MaxLinuxBroken = 10
 
+// linuxBase: "ubuntu/noble", "debian/trixie".
+var linuxBase = regexp.MustCompile(`^(ubuntu|debian)/[a-z]{3,20}$`)
+
 var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // normalize corta o que passa dos limites: o estado vem da máquina.
@@ -65,6 +71,9 @@ func (l *LinuxState) normalize() {
 		if !isoDay.MatchString(*d) {
 			*d = ""
 		}
+	}
+	if !linuxBase.MatchString(l.Base) {
+		l.Base = ""
 	}
 	if l.Display != LinuxX11 && l.Display != LinuxWayland {
 		l.Display = ""

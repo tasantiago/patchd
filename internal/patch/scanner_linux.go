@@ -90,6 +90,7 @@ func (s linuxScanner) scanApt(ctx context.Context) protocol.ScanResult {
 		r.Error = err.Error()
 		return r
 	}
+	r.NoSecurityRepo = !hasSecurityRepo(s.listDir)
 	list, perr := parseAptSimulation(out)
 	if list == nil {
 		list = []protocol.MissingUpdate{}
@@ -182,4 +183,10 @@ func notRefreshed(err error) error {
 // History: o histórico do dpkg e do dnf entra numa etapa seguinte.
 func (linuxScanner) History(ctx context.Context, max int) ([]protocol.UpdateHistoryEntry, error) {
 	return nil, ErrNotImplemented
+}
+
+// hasSecurityRepo diz se algum repositório do computador é só de correções de segurança (noble-security, trixie-security). Sem ler a lista, supõe que sim.
+func hasSecurityRepo(listDir func(string) ([]string, error)) bool {
+	names, err := listDir(aptListsDir)
+	return err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "-security_") })
 }
