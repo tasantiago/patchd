@@ -8,6 +8,7 @@ dele ([macos.md](macos.md)) e o Linux, o `.deb` e o `.rpm` ([linux.md](linux.md)
 1. No painel, em **Configuração › Agente**, crie um token de registro: por quanto tempo ele vale e para quantos computadores.
 2. Na página do token, no quadro **Windows**, clique em **Baixar o instalador (.msi)**. **Trate o arquivo como o token**: quem o tem
    registra um computador. Há outro para os computadores com processador ARM.
+   Não baixou na hora, ou perdeu o arquivo? Clique no token em **Configuração › Agente** e baixe de novo, quantas vezes precisar.
 3. No computador, dois cliques no arquivo e **Sim** na pergunta do Windows, que mostra um fornecedor desconhecido. Em menos de um minuto, uma
    janela diz como foi:
 
@@ -114,3 +115,17 @@ da GPO e nos registros do Windows.
 O pacote não se registra no Windows de propósito. Se o fizesse, o Windows guardaria uma cópia dele, com o token, numa pasta que qualquer usuário lê.
 
 Cada download fica na auditoria (`agente.instalador_windows`), sem o token.
+
+## Baixar de novo o instalador de um token
+
+Em **Configuração › Agente**, clique no número ou na descrição do token. A página traz os instaladores dos três sistemas enquanto ele valer; vencido
+ou esgotado, ela pede a renovação; revogado, não volta.
+
+O servidor não guarda o valor do token, só um resumo que não se desfaz. Por isso cada download leva um segredo novo, ligado ao mesmo token:
+
+- o prazo, a contagem de **Máquinas** e a renovação são um só para todos os instaladores dele;
+- o que já está na GPO continua servindo;
+- **revogar o token derruba todos**, os antigos e os novos. Se um arquivo vazou, é isto que se faz;
+- a auditoria diz quem baixou, e de qual token.
+
+O valor escrito, para quem instala com os arquivos separados, só aparece na página que abre ao criar o token.

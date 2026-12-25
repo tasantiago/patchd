@@ -1267,16 +1267,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label for="nota">Descrição</label><input id="nota" name="nota" maxlength="{{.MaxNote}}" placeholder="ex.: notebooks da diretoria, outubro">
 <label for="validade">Validade</label><select id="validade" name="validade">{{range .TTLs}}<option value="{{.Hours}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="usos">Máquinas</label><input id="usos" name="usos" type="number" min="0" max="{{.MaxUses}}" value="1">
-<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com os instaladores. Máquinas: 0 permite usos ilimitados. {{if .Relay}}Ele vale dentro da rede e fora dela, pelo relé: enquanto valer, quem tiver o instalador registra um computador de qualquer lugar. {{end}}Para uma GPO: 30 dias e Máquinas 0; perto de vencer, o patchd avisa, e renovar não troca o arquivo.</span></span>
+<span></span><span><button type="submit">Criar token</button> <span class="muted">Os instaladores ficam na página do token: clique nele, na lista abaixo, para baixar de novo. Máquinas: 0 permite usos ilimitados. {{if .Relay}}Ele vale dentro da rede e fora dela, pelo relé: enquanto valer, quem tiver o instalador registra um computador de qualquer lugar. {{end}}Para uma GPO: 30 dias e Máquinas 0; perto de vencer, o patchd avisa, e renovar não troca o arquivo.</span></span>
 </form></div>
 {{template "recusados" .}}
 <div class="card"><div class="card-cab"><h2>Tokens de registro</h2><span class="muted">os mesmos do patchd-server token</span></div>
 {{if .Tokens}}<div class="tabela"><table><thead><tr><th>ID</th><th>Descrição</th><th>Criado</th><th>Vence</th><th>Usos</th><th>Estado</th><th></th></tr></thead>
-<tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}{{with .LastUse}}<br><small class="muted">último {{.}}</small>{{end}}</td><td>{{.Status}}{{with .Soon}} · <span class="v-laranja">{{.}}</span>{{end}}</td>
+<tbody>{{range .Tokens}}<tr><td class="num"><a href="/painel/configuracao/agente/token/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/configuracao/agente/token/{{.ID}}">{{.Note}}</a></td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}{{with .LastUse}}<br><small class="muted">último {{.}}</small>{{end}}</td><td>{{.Status}}{{with .Soon}} · <span class="v-laranja">{{.}}</span>{{end}}</td>
 <td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>
 {{with .Renew}}<tr class="renovar"><td></td><td colspan="6"><details><summary>Renovar o token {{.ID}}</summary>{{template "renovar-token" .}}</details></td></tr>{{end}}{{end}}</tbody></table></div>
 <p class="muted">Renovar dá prazo e quantidade novos ao mesmo token: o instalador que já foi distribuído continua servindo. O revogado não volta.</p>
-{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com os instaladores.</p>{{end}}</div>
+{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: os instaladores ficam na página dele.</p>{{end}}</div>
 <details class="settings-diagnostics"><summary>Arquivos separados, para quem monta o próprio pacote</summary>
 <div class="card"><div class="card-cab"><h2>Executáveis{{if .Version}} da versão {{.Version}}{{end}}</h2><span class="muted">a versão publicada, a mesma que os agentes recebem na atualização</span></div>
 {{if .Files}}<div class="tabela"><table><thead><tr><th>Sistema</th><th>Arquitetura</th><th>Arquivo</th><th>Tamanho</th><th>SHA-256</th></tr></thead>
@@ -1334,7 +1334,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "token-criado"}}{{template "topo" .}}
 <p><a href="/painel/configuracao?aba=agente">← Configuração › Agente</a></p>
 <h1>Token de registro {{.ID}}</h1>
-<p class="aviso atencao">Baixe agora: os instaladores levam o token dentro, e ele não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
+<p class="aviso atencao">Os instaladores levam o token dentro. Para baixar outra hora, clique no token em Configuração › Agente; só o valor escrito, no fim desta página, não aparece de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
 {{with .Relay}}<p class="muted">Vale dentro da rede e fora dela: o agente tenta o servidor direto e, sem resposta, o relé ({{.}}). Os instaladores já levam os dois endereços.</p>
 {{end}}<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
 <details{{if .Windows.Problem}} open{{end}}><summary>Pelo PowerShell, com os arquivos separados</summary><p class="muted">Na pasta com o executável{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.WinCommand}}</pre></details></div>
