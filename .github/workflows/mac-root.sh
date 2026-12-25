@@ -12,3 +12,6 @@ export PATCHD_TEST_AGENTE="$tmp/agente"
 go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$PATCHD_TEST_AGENTE" ./cmd/agent
 go test -c -o "$tmp/api.test" ./internal/api
 (cd internal/api && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/api.test" -test.run 'DeVerdade$' -test.v -test.timeout 10m)
+# A imagem preparada sem rede, que só se registra depois do activate.
+go test -c -o "$tmp/agent.test" ./cmd/agent
+(cd cmd/agent && sudo -n --preserve-env=PATCHD_TEST_CORRECOES,PATCHD_TEST_AGENTE "$tmp/agent.test" -test.run '^TestImagemSemRedeDeVerdade$' -test.v -test.timeout 10m)

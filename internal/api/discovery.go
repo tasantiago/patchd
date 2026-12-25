@@ -352,7 +352,6 @@ func (a *api) matchedDiscoveryHosts(ctx context.Context) ([]store.DiscoveryHost,
 // pelas portas e pelo nome, porque o servidor não vê o MAC) e a etiqueta manual.
 func (a *api) discoveryHostRows(hosts []store.DiscoveryHost, labels map[string]store.DeviceLabel) []hostRow {
 	var rows []hostRow
-	ca := len(a.agentCA) > 0
 	for _, h := range hosts {
 		if h.MatchID != "" {
 			continue
@@ -362,7 +361,7 @@ func (a *api) discoveryHostRows(hosts []store.DiscoveryHost, labels map[string]s
 		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: dev.KindLabel,
 			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt, deviceInfo: dev}
 		if dev.Installable {
-			for _, hint := range descoberta.InstallHints(h.IP, a.publicURL, installOS(dev.Kind, ports), ca) {
+			for _, hint := range descoberta.InstallHints(h.IP, installOS(dev.Kind, ports)) {
 				row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
 			}
 		}
