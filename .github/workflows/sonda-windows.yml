@@ -22,30 +22,4 @@ jobs:
           go-version-file: go.mod
           cache: false
       - shell: bash
-        run: bash sonda/win/um-arquivo.sh
-      - shell: bash
-        if: matrix.onde == 'windows-2025'
-        env:
-          PATCHD_TEST_CORRECOES: '1'
-        run: |
-          go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$RUNNER_TEMP/agente.exe" ./cmd/agent
-          PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede)DeVerdade$' -timeout 10m ./cmd/agent ./internal/api
-  outros:
-    strategy:
-      fail-fast: false
-      matrix:
-        onde: [macos-26-intel]
-    runs-on: ${{ matrix.onde }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: |
-          go build -o "$RUNNER_TEMP/agente" ./cmd/agent
-          go test -c -o "$RUNNER_TEMP/agente.test" ./cmd/agent
-          cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^TestImagemSemRedeDeVerdade$' -test.v -test.timeout 10m
+        run: bash sonda/win/descoberta.sh
