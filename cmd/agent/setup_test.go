@@ -162,7 +162,8 @@ func TestInstaladorPedeAPermissao(t *testing.T) {
 		"a outra janela conta": {eleva: func() (int, error) { return exitOK, nil }},
 		"a outra falhou":       {eleva: func() (int, error) { return exitRuntime, nil }, codigo: exitRuntime},
 		"a pessoa disse não":   {eleva: func() (int, error) { return 0, errElevationRefused }, codigo: exitRuntime, diz: "cancelada na pergunta do Windows"},
-		"o Windows não abriu":  {eleva: func() (int, error) { return 0, errors.New("acesso negado") }, codigo: exitRuntime, diz: "acesso negado"},
+		"a política não deixa": {eleva: func() (int, error) { return 0, errElevationBlocked }, codigo: exitRuntime, diz: "A política deste computador não deixa pedir a permissão de administrador. Abra"},
+		"o Windows não abriu":  {eleva: func() (int, error) { return 0, errors.New("Acesso negado.") }, codigo: exitRuntime, diz: "Acesso negado."},
 		"calado, não pergunta": {calado: true, codigo: exitRuntime, diz: "precisa de um administrador"},
 		"já veio da permissão": {elevado: true, codigo: exitRuntime, diz: "precisa de um administrador"},
 	} {

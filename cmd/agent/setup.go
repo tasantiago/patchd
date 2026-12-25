@@ -85,7 +85,10 @@ func withSetup(look config.Lookup) config.Lookup {
 	}
 }
 
-var errElevationRefused = errors.New("a permissão de administrador não foi dada")
+var (
+	errElevationRefused = errors.New("a permissão de administrador não foi dada")
+	errElevationBlocked = errors.New("a política deste computador não deixa pedir a permissão de administrador")
+)
 
 // setupUI é a conversa com quem abriu o instalador.
 type setupUI struct {
@@ -113,8 +116,10 @@ func runSetup(ui setupUI, damaged error, look config.Lookup, version string) int
 		switch code, err := ui.Elevate(); {
 		case errors.Is(err, errElevationRefused):
 			return fail(exitRuntime, "A instalação foi cancelada na pergunta do Windows. Ela precisa de um administrador deste computador.")
+		case errors.Is(err, errElevationBlocked):
+			return fail(exitRuntime, texto.Capital(err.Error())+". Abra o instalador com a conta de um administrador: Shift e botão direito no arquivo mostram essa opção.")
 		case err != nil:
-			return fail(exitRuntime, "O Windows não abriu o instalador como administrador: "+err.Error()+".")
+			return fail(exitRuntime, "O Windows não abriu o instalador como administrador: "+strings.TrimRight(err.Error(), ". ")+".")
 		default:
 			return code // a outra janela já contou como foi
 		}
@@ -189,5 +194,5 @@ func setupProblem(log string) string {
 	if out == "" {
 		return "O motivo não foi informado."
 	}
-	return texto.Capital(out) + "."
+	return texto.Capital(strings.TrimRight(out, ". ")) + "."
 }
