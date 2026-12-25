@@ -1,7 +1,7 @@
 # Relatório da tarde: o que a TI descobre tarde demais (25/12/2026)
 
 **O patchd ganhou quatro respostas que nenhuma tela dava:** se uma atualização fez mal, o que se perde ao formatar, quais computadores trocar primeiro
-e o que a TI fez no mês. Também corrigi seis defeitos. O pior deles podia avisar "queda de rede" no canal quando o próprio patchd reiniciava um prédio.
+e o que a TI fez no mês. Também corrigi sete defeitos. O pior deles podia avisar "queda de rede" no canal quando o próprio patchd reiniciava um prédio.
 
 Você não deu tema, então escolhi suporte. Nada foi instalado em produção, e o `.env` não foi tocado.
 
@@ -23,6 +23,8 @@ Você não deu tema, então escolhi suporte. Nada foi instalado em produção, e
 
 - **Alarme falso de queda em massa.** O canal ignora quem foi mandado reiniciar, mas só olhava os 1.000 trabalhos mais novos do parque. Reiniciar um
   prédio num dia cheio virava "computadores perderam o contato".
+- **A senha da BIOS podia ficar sem par.** Se alguém fechasse a página no instante do pedido, o computador trocava a senha e o patchd continuava
+  dizendo "pendente". A senha não se perdia, mas a troca seguinte falharia. O mesmo risco existia ao aprovar um programa pedido pela Central.
 - **O relatório da semana e o `/resumo` do robô contavam a menos** num parque grande, pelo mesmo motivo.
 - **O canal podia não avisar que um alerta antigo foi resolvido.**
 - **A Visita ao prédio, no papel, saía com o fim da lista cortado.**
