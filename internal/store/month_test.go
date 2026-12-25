@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -76,7 +77,7 @@ func testarMes(t *testing.T, st contratoMes) {
 		t.Errorf("antes: %d %d", in, out)
 	}
 	// Os mandados reiniciar: só os que já receberam a ordem.
-	for maquina, tipo := range map[string]string{"me-1": "reboot", "me-2": "desligar"} {
+	for maquina, tipo := range map[string]string{"me-1": jobs.TypeReboot, "me-2": jobs.TypeShutdown} {
 		id, _ := st.NextJobID(ctx)
 		if err := st.CreateJob(ctx, NewJob{ID: id, MachineID: maquina, Type: tipo, CreatedBy: "ana", NotAfter: ate}); err != nil {
 			t.Fatal(err)
@@ -85,10 +86,12 @@ func testarMes(t *testing.T, st contratoMes) {
 	if l, err := st.MachinesRestarting(ctx, de); len(l) != 0 || err != nil {
 		t.Errorf("ainda na fila: %v %v", l, err)
 	}
-	if _, err := st.DeliverJobs(ctx, "me-1", agora); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{"me-1", "me-2"} {
+		if _, err := st.DeliverJobs(ctx, id, agora); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if l, err := st.MachinesRestarting(ctx, agora.Add(-time.Minute)); !reflect.DeepEqual(l, []string{"me-1"}) || err != nil {
+	if l, err := st.MachinesRestarting(ctx, agora.Add(-time.Minute)); !reflect.DeepEqual(l, []string{"me-1", "me-2"}) || err != nil {
 		t.Errorf("reiniciando: %v %v", l, err)
 	}
 	if l, err := st.MachinesRestarting(ctx, agora.Add(time.Minute)); len(l) != 0 || err != nil {

@@ -42,7 +42,7 @@ func (p *Postgres) MachinesDone(ctx context.Context, types []string, from, to ti
 // índice parcial (0148) servir.
 func (p *Postgres) MachinesRestarting(ctx context.Context, since time.Time) ([]string, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT DISTINCT machine_id FROM jobs WHERE type IN ('`+jobs.TypeReboot+`', '`+jobs.TypeShutdown+`') AND delivered_at IS NOT NULL AND delivered_at > $1 ORDER BY 1`, since)
+		SELECT DISTINCT machine_id FROM jobs WHERE type IN ('reboot', 'desligar') AND delivered_at IS NOT NULL AND delivered_at > $1 ORDER BY 1`, since)
 	if err != nil {
 		return nil, err
 	}
