@@ -107,10 +107,12 @@ func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
 				continue
 			}
 			dev := classify(neighborInput(n), n.IP, labels)
-			s := coverage.Sighting{Source: coverage.SourceNeighbor, Name: n.Name, IP: n.IP, MAC: n.MAC, By: cmp.Or(names[id], short(id)), At: n.SeenAt, Other: !isComputer(dev.Kind)}
+			s := coverage.Sighting{Source: coverage.SourceNeighbor, IP: n.IP, MAC: n.MAC, By: cmp.Or(names[id], short(id)), At: n.SeenAt, Other: !isComputer(dev.Kind)}
+			said := ""
 			if n.Detail != nil {
-				s.Name = cmp.Or(s.Name, n.Detail.NetBIOS)
+				said = n.Detail.NetBIOS
 			}
+			s.Name, s.FromDNS = coverage.NeighborName(n.Name, said)
 			if !s.Other {
 				s.System = dev.KindLabel
 			}
@@ -123,7 +125,7 @@ func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
 	}
 	for _, h := range hosts {
 		dev := classify(devclass.Input{Name: h.Hostname, Ports: parsePorts(h.Ports)}, h.IP, labels)
-		s := coverage.Sighting{Source: coverage.SourceScan, Name: h.Hostname, IP: h.IP, At: h.LastSeenAt, Other: !isComputer(dev.Kind)}
+		s := coverage.Sighting{Source: coverage.SourceScan, Name: h.Hostname, FromDNS: true, IP: h.IP, At: h.LastSeenAt, Other: !isComputer(dev.Kind)}
 		if !s.Other {
 			s.System = dev.KindLabel
 		}

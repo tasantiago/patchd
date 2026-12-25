@@ -121,7 +121,8 @@ segurança do parque e é dado pessoal.
   respostas 429 é respeitado (no máximo 60 segundos, 3 tentativas).
 - **O vínculo** com a máquina do PatchD é pelo nome curto (sem domínio) quando só uma máquina tem
   esse nome e só um endpoint do Vision One também (vários "MacBook-Pro" lá não são o único do
-  PatchD; `localhost` nunca liga); senão, pelo IP, quando só uma máquina tem algum dos IPs. Para o vínculo não contam
+  PatchD; `localhost` nunca liga); senão, pelo IP, quando só uma máquina tem algum dos IPs, e ela ainda não tem o seu endpoint pelo nome: o
+  endereço da casa de cada um (192.168.0.x) se repete, e o notebook de fora do PatchD apareceria na página de outro. Para o vínculo não contam
   os endereços que se repetem em computadores diferentes: link-local (169.254.x.x, fe80::),
   multicast e os gateways padrão das redes virtuais (Docker 172.17.0.1, libvirt 192.168.122.1,
   VirtualBox 192.168.56.1); sem eles, um servidor fora do PatchD com Docker seria ligado ao

@@ -147,7 +147,7 @@ func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	if f := faltando(b, `<span class="kpi-val ">16%</span>`, `<span class="kpi-val v-laranja">2</span>`, `<span class="kpi-val v-vermelho">3</span>`, `<span class="kpi-val v-cinza">1</span>`,
 		`<a href="/painel/maquinas/7aa604f7-0002"><b>PC-PAROU</b></a>`, "PC-FALA o viu na rede há 2 h", "Está na rede: abra o instalador por cima",
 		`<b>PC-EM-CASA</b>`, "a Trend falou com ele há 1 h", "Fora dela, o agente só fala pelo relé",
-		"<b>novo-01</b>", "PC-FALA o viu na rede há 1 h<br>a Trend falou com ele há 3 h", `href="/painel/descoberta?q=192.0.2.50#resultados">Instalar pela rede`,
+		"<b>NOVO-01</b>", "PC-FALA o viu na rede há 1 h<br>a Trend falou com ele há 3 h", `href="/painel/descoberta?q=192.0.2.50#resultados">Instalar pela rede`,
 		"<b>NOVO-02</b>", "tentou se registrar agora (token vencido)", ">Renovar o token</a>", "&lt;script&gt;x&lt;/script&gt;",
 		"Conferir com uma lista do AD", "Get-ADComputer", "<h2>Descobrir quem está sem o agente</h2>"); len(f) > 0 {
 		t.Errorf("faltou %q em\n%s", f, b)
@@ -166,7 +166,7 @@ func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	if b := pagina(h, "GET", semAgente+"?ver=silencio", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<b>PC-QUIETO</b>") || strings.Contains(b, "PC-PAROU") {
 		t.Errorf("em silêncio:\n%s", b)
 	}
-	if b := pagina(h, "GET", semAgente+"?q=novo-02", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<b>NOVO-02</b>") || strings.Contains(b, "<b>novo-01</b>") {
+	if b := pagina(h, "GET", semAgente+"?q=novo-02", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<b>NOVO-02</b>") || strings.Contains(b, "<b>NOVO-01</b>") {
 		t.Errorf("a busca:\n%s", b)
 	}
 
@@ -231,6 +231,28 @@ func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	}
 }
 
+// O DNS reverso guardou o nome do dono anterior do endereço. Vale o que o vizinho diz de si; sem isso, a página não chama de parado o computador
+// desligado que deixou o nome lá.
+func TestSemOAgenteComODNSVelho(t *testing.T) {
+	nosDoisBancos(t, func(t *testing.T, h http.Handler, st bancoDoParque) {
+		agora := time.Now().UTC()
+		if err := st.SaveHostState(context.Background(), "60ef97e4-0001", &protocol.MachineState{Neighbors: []protocol.Neighbor{
+			{IP: "192.0.2.70", MAC: "ac:00:00:00:00:70", Name: "pc-quieto.exemplo.local", Ports: []int{135, 445}, Source: protocol.NeighborARP, SeenAt: agora.Add(-time.Hour)},
+			{IP: "192.0.2.71", MAC: "ac:00:00:00:00:71", Name: "pc-parou.exemplo.local", Ports: []int{135, 445}, Source: protocol.NeighborARP, SeenAt: agora.Add(-time.Hour),
+				Detail: &protocol.NeighborDetail{NetBIOS: "PC-CHEGOU"}},
+		}}, ""); err != nil {
+			t.Fatal(err)
+		}
+		b := pagina(h, "GET", semAgente, sessaoTeste, nil).Body.String()
+		if !strings.Contains(b, "<b>PC-CHEGOU</b>") || strings.Contains(b, "PC-QUIETO") || strings.Contains(b, "pc-quieto") || strings.Contains(b, "PC-PAROU") || strings.Contains(b, "pc-parou") {
+			t.Errorf("quem deixou o nome no DNS não está ligado:\n%s", b)
+		}
+		if b := pagina(h, "GET", semAgente+"?ver=silencio", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<b>PC-QUIETO</b>") {
+			t.Errorf("em silêncio:\n%s", b)
+		}
+	})
+}
+
 // Num servidor novo, sem fonte nenhuma, a página diz por onde começar.
 func TestSemOAgenteSemNada(t *testing.T) {
 	h, _, _ := ambientePaginas(t)
@@ -267,11 +289,11 @@ func dispensarDoAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	}
 	b = pagina(h, "GET", semAgente+"?ver=dispensados&dispensado=novo-%2A", sessaoAdmin, nil).Body.String()
 	if f := faltando(b, "novo-* não conta mais como sem o agente.", `<h2>Dispensados do agente</h2><span class="muted">2 computadores</span>`, `<td><code>novo-*</code></td><td class="num">2</td><td class="col-texto">cuidado pela infraestrutura</td>`,
-		`<td><code>novo-01</code></td><td class="num">0</td>`, "<b>novo-01</b>", "<b>NOVO-02</b>", "Voltar a contar"); len(f) > 0 {
+		`<td><code>novo-01</code></td><td class="num">0</td>`, "<b>NOVO-01</b>", "<b>NOVO-02</b>", "Voltar a contar"); len(f) > 0 {
 		t.Errorf("faltou %q em\n%s", f, b)
 	}
 	b = pagina(h, "GET", semAgente+"?dispensado=%3Cb%3E", sessaoTeste, nil).Body.String()
-	if strings.Contains(b, "<b>novo-01</b>") || !strings.Contains(b, `<span class="kpi-val v-vermelho">1</span>`) || !strings.Contains(b, "2 dispensados</a>") || strings.Contains(b, "não conta mais") {
+	if strings.Contains(b, "<b>NOVO-01</b>") || !strings.Contains(b, `<span class="kpi-val v-vermelho">1</span>`) || !strings.Contains(b, "2 dispensados</a>") || strings.Contains(b, "não conta mais") {
 		t.Errorf("na lista:\n%s", b)
 	}
 	if c := pagina(h, "GET", semAgente+".csv?ver=dispensados", sessaoTeste, nil).Body.String(); !strings.Contains(c, "sem o agente, dispensado") {

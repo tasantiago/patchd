@@ -45,14 +45,18 @@ três entregas entraram de madrugada; as outras são desta manhã.
 - *Reparar o Windows Update* falhava sem dizer quem segurava a pasta.
 - Dois textos do agente casavam com assinaturas de vírus: uma do ClamAV e uma regra pública, a do ataque EternalRomance. O CI agora passa os arquivos
   pelo ClamAV, pelas regras do YARA e pelo Defender a cada mudança.
-- O CI rodava só parte dos testes do que o agente lê do computador, e um deles falhava no Windows. Nenhum computador era afetado.
+- **Na página de um computador, podiam aparecer as vulnerabilidades de outro.** A Trend liga pelo endereço quem ela não conhece pelo nome, e dois
+  notebooks em casa costumam ter o mesmo (192.168.0.x).
+- O CI rodava só parte dos testes do que o agente lê do computador, e alguns falhavam de vez em quando no Windows. Nenhum computador era afetado.
 
 ## Como foi testado
 
-- **Mais de 110 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac.
+- **Cerca de 120 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac.
 - **Instalação de verdade nos três sistemas**, em máquinas do CI: o `.msi`, o `.pkg` e o `.deb` baixados do painel, com o agente e o serviço de verdade. No
   Linux e no Mac, também com o token gasto: o agente espera, alguém renova, e o computador entra.
-- **A página Sem o agente** abre em 0,2 segundo com 3.000 computadores de mentira.
+- **A página Sem o agente** foi conferida contra parques inteiros sorteados, com o que confunde na vida real: o DHCP que dá o endereço de um a outro, o
+  DNS que guarda o nome antigo, casas com o mesmo endereço e a base de rede que muda de mesa. No caminho, achei e corrigi
+  quatro enganos dela.
 
 ## O que não foi testado de verdade
 

@@ -66,17 +66,33 @@ type Matcher struct {
 	// foreign: quantos endpoints do Vision One têm cada nome curto (CountNames). Nome repetido
 	// lá não identifica um computador: não liga pelo nome.
 	foreign map[string]int
+	// named: as máquinas que já têm o seu endpoint, pelo nome. Outro endpoint com o mesmo IP é outro computador: o endereço da casa de cada um
+	// (192.168.0.x) se repete, e o do DHCP muda de dono.
+	named map[string]bool
 }
 
 // CountNames conta os nomes da lista de endpoints do Vision One (a lista inteira, antes do
 // vínculo): o nome só liga quando é único também lá.
 func (m *Matcher) CountNames(names []string) {
-	m.foreign = map[string]int{}
+	m.foreign, m.named = map[string]int{}, map[string]bool{}
 	for _, n := range names {
 		if k := ShortName(n); k != "" {
 			m.foreign[k]++
 		}
 	}
+	for k := range m.foreign {
+		if id := m.nameOf(k); id != "" {
+			m.named[id] = true
+		}
+	}
+}
+
+// nameOf: a única máquina com este nome curto, que também é único no Vision One.
+func (m *Matcher) nameOf(short string) string {
+	if ids := m.byName[short]; len(ids) == 1 && short != "localhost" && m.foreign[short] <= 1 {
+		return ids[0]
+	}
+	return ""
 }
 
 // ShortName: o nome sem domínio, em minúsculas ("EQ1001.exemplo.local" → "eq1001").
@@ -141,9 +157,8 @@ func NewMatcher(ms []Machine) *Matcher {
 
 // Match: a máquina e como (vazio: nenhuma, ou mais de uma possível).
 func (m *Matcher) Match(name string, ips []string) (string, string) {
-	n := ShortName(name)
-	if ids := m.byName[n]; len(ids) == 1 && n != "localhost" && m.foreign[n] <= 1 {
-		return ids[0], ViaName
+	if id := m.nameOf(ShortName(name)); id != "" {
+		return id, ViaName
 	}
 	var found []string
 	for _, ip := range ips {
@@ -152,7 +167,7 @@ func (m *Matcher) Match(name string, ips []string) (string, string) {
 			continue
 		}
 		for _, id := range m.byIP[a.String()] {
-			if !slices.Contains(found, id) {
+			if !m.named[id] && !slices.Contains(found, id) {
 				found = append(found, id)
 			}
 		}

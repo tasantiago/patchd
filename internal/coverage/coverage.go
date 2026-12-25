@@ -52,10 +52,24 @@ type Sighting struct {
 	IP, MAC   string
 	MachineID string // o computador do patchd, quando a própria fonte já o ligou
 	Weak      bool   // a ligação da fonte é só pelo endereço, que amanhã pode ser de outro: prova que ele tem o agente, e não que está ligado
+	FromDNS   bool   // o nome é só o do DNS reverso, que pode ter ficado do dono anterior do endereço
 	Other     bool   // não parece um computador (impressora, roteador): só serve para dizer que um conhecido está ligado
 	System    string
 	By        string // quem viu; no registro, por que foi recusado
 	At        time.Time
+}
+
+// NeighborName escolhe o nome de um vizinho. O que o próprio computador disse (NetBIOS) vale mais que o do DNS reverso; quando os dois concordam, fica o
+// do DNS, que não vem cortado.
+func NeighborName(dns, said string) (name string, fromDNS bool) {
+	d, s := nameKey(dns), nameKey(said)
+	switch {
+	case s == "":
+		return dns, d != ""
+	case d == s, len(s) == netbiosLen && strings.HasPrefix(d, s):
+		return dns, false
+	}
+	return said, false
 }
 
 // OnNetwork: o sinal prova que o computador está na rede da instituição. O da Trend não: ela fala com ele de qualquer lugar.
@@ -120,13 +134,17 @@ func (r Report) Percent() int {
 
 // index acha um computador do patchd pelo que as outras fontes sabem dele.
 type index struct {
-	list                            []Machine
-	byID, byMAC                     map[string]int
-	byName, byIP, bySerial, byTombo map[string][]int
+	list []Machine
+	byID map[string]int
+	// byCut: os de nome longo, pelas 15 primeiras letras dele (o NetBIOS e a conta do AD cortam aí). byLoose: só as letras e os números do nome (no
+	// Mac, "MacBook de Ana" também é "MacBook-de-Ana").
+	byName, byCut, byLoose, byMAC, byIP, bySerial, byTombo map[string][]int
+	inTrend                                                map[int]bool // os que a Trend já conhece pelo nome
 }
 
-func newIndex(list []Machine) *index {
-	x := &index{list: list, byID: map[string]int{}, byMAC: map[string]int{}, byName: map[string][]int{}, byIP: map[string][]int{}, bySerial: map[string][]int{}, byTombo: map[string][]int{}}
+func newIndex(list []Machine, seen []Sighting) *index {
+	x := &index{list: list, byID: map[string]int{}, byName: map[string][]int{}, byCut: map[string][]int{}, byLoose: map[string][]int{}, byMAC: map[string][]int{},
+		byIP: map[string][]int{}, bySerial: map[string][]int{}, byTombo: map[string][]int{}, inTrend: map[int]bool{}}
 	add := func(m map[string][]int, k string, i int) {
 		if k != "" {
 			m[k] = append(m[k], i)
@@ -135,15 +153,30 @@ func newIndex(list []Machine) *index {
 	for i, m := range list {
 		x.byID[m.ID] = i
 		for _, mac := range m.MACs {
-			x.byMAC[strings.ToLower(mac)] = i
+			add(x.byMAC, strings.ToLower(mac), i)
 		}
 		for _, ip := range m.IPs {
 			add(x.byIP, ip, i)
 		}
-		add(x.byName, nameKey(m.Name), i)
+		name := nameKey(m.Name)
+		add(x.byName, name, i)
+		add(x.byLoose, fold(name), i)
+		if len(name) > netbiosLen {
+			add(x.byCut, name[:netbiosLen], i)
+		}
 		add(x.bySerial, serialKey(m.Serial), i)
 		for _, t := range patrimonio.Tombos(m.Name) {
 			add(x.byTombo, t, i)
+		}
+	}
+	for _, s := range seen {
+		if s.Source != SourceTrend {
+			continue
+		}
+		if i, ok := x.byID[s.MachineID]; ok && !s.Weak {
+			x.inTrend[i] = true
+		} else if l := x.named(s.Name); len(l) == 1 {
+			x.inTrend[l[0]] = true
 		}
 	}
 	return x
@@ -151,29 +184,64 @@ func newIndex(list []Machine) *index {
 
 func nameKey(s string) string { return strings.ToLower(ShortName(s)) }
 
-// find liga um sinal ao computador do patchd. known: ele tem o agente, mesmo quando o sinal não prova qual é (dois com o mesmo nome, só o endereço).
-func (x *index) find(s Sighting) (i int, known bool) {
-	if i, ok := x.byID[s.MachineID]; ok && s.MachineID != "" {
-		if s.Weak {
-			return -1, true
+// netbiosLen: o NetBIOS e a conta do AD cortam o nome em 15 letras.
+const netbiosLen = 15
+
+// named: os computadores com este nome, inteiro, cortado ou escrito de outro jeito.
+func (x *index) named(name string) []int {
+	k := nameKey(name)
+	for _, l := range [][]int{x.byName[k], x.byCut[k], x.byLoose[fold(k)]} {
+		if len(l) > 0 {
+			return l
 		}
-		return i, true
 	}
-	if i, ok := x.byMAC[strings.ToLower(s.MAC)]; ok && s.MAC != "" {
-		return i, true
-	}
-	if l := x.byName[nameKey(s.Name)]; len(l) == 1 {
-		return l[0], true
-	} else if len(l) > 1 {
-		return -1, true
-	}
-	// Só o endereço, e o agente falou por perto da mesma hora: é ele, ou ninguém sabe.
-	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen).Abs() < StalledAfter }
-	return -1, slices.ContainsFunc(x.byIP[s.IP], near)
+	return nil
 }
 
-// netbiosLen: o AD corta o nome da conta em 15 letras.
-const netbiosLen = 15
+// find liga um sinal ao computador do patchd. known: ele tem o agente, mesmo quando o sinal não prova qual é, nem que está ligado (dois com o
+// mesmo nome, só o endereço, o nome que ficou no DNS).
+func (x *index) find(s Sighting) (i int, known bool) {
+	named := x.named(s.Name)
+	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen).Abs() < StalledAfter }
+	if i, ok := x.byID[s.MachineID]; ok && !s.Weak {
+		return i, true
+	} else if ok && len(named) == 0 && near(i) && !x.another(s, i, named) {
+		return -1, true
+	}
+	// A placa é do computador, a não ser a de um adaptador ou de uma base que passou de mão em mão: aí quem a tinha se calou, e o computador diz outro nome.
+	owners := slices.DeleteFunc(slices.Clone(x.byMAC[strings.ToLower(s.MAC)]), func(i int) bool { return !near(i) && x.another(s, i, named) })
+	if len(owners) > 1 {
+		if both := slices.DeleteFunc(slices.Clone(owners), func(i int) bool { return !slices.Contains(named, i) }); len(both) > 0 {
+			owners = both
+		}
+	}
+	switch {
+	case len(owners) == 1:
+		return owners[0], true
+	case len(owners) > 1, len(named) > 1, len(named) == 1 && s.FromDNS && !x.still(s, x.list[named[0]]):
+		return -1, true
+	case len(named) == 1:
+		return named[0], true
+	}
+	// Só o endereço, e o agente falou por perto da mesma hora: é ele, ou ninguém sabe.
+	return -1, slices.ContainsFunc(x.byIP[s.IP], func(i int) bool { return near(i) && !x.another(s, i, named) })
+}
+
+// another: o computador disse o próprio nome, e não é este. Com o Windows isso basta: o nome dele é um só, e o endereço se repete de casa em casa.
+// O Mac e o Linux têm mais de um nome; aí é outro quando este já está na mesma fonte com o nome dele.
+func (x *index) another(s Sighting, i int, named []int) bool {
+	if nameKey(s.Name) == "" || s.FromDNS || slices.Contains(named, i) {
+		return false
+	}
+	return windows(s.System) || windows(x.list[i].System) || s.Source == SourceTrend && x.inTrend[i]
+}
+
+func windows(system string) bool { return strings.Contains(strings.ToLower(system), "windows") }
+
+// still: o nome do DNS reverso ainda é do computador: o endereço é o que ele tinha quando falou por último, há pouco, e nenhuma outra placa está nele.
+func (x *index) still(s Sighting, m Machine) bool {
+	return s.IP != "" && slices.Contains(m.IPs, s.IP) && (s.MAC == "" || len(m.MACs) == 0) && s.At.Sub(m.LastSeen) < signRecent
+}
 
 // item acha o computador da lista: pelo nome, pelo serial ou pelo tombo. De dois com o mesmo nome, o que falou por último.
 func (x *index) item(it Item) int {
@@ -182,16 +250,8 @@ func (x *index) item(it Item) int {
 		if l := x.byName[name]; len(l) > 0 {
 			return x.newest(l)
 		}
-		if len(name) == netbiosLen {
-			var cut []int
-			for k, l := range x.byName {
-				if strings.HasPrefix(k, name) {
-					cut = append(cut, l...)
-				}
-			}
-			if len(cut) == 1 {
-				return cut[0]
-			}
+		if l := x.byCut[name]; len(l) == 1 {
+			return l[0]
 		}
 	}
 	if l := x.bySerial[it.Serial]; it.Serial != "" && len(l) > 0 {
@@ -207,23 +267,76 @@ func (x *index) newest(l []int) int {
 	return slices.MaxFunc(l, func(a, b int) int { return x.list[a].LastSeen.Compare(x.list[b].LastSeen) })
 }
 
-// Build confere o parque.
-func Build(in Input) Report {
-	x := newIndex(in.Machines)
-	signs := map[int][]Sighting{} // dos que têm o agente
-	gone := &missing{byKey: map[string]*Missing{}, byIP: map[string]*Missing{}, byMAC: map[string]*Missing{}, byTombo: map[string]*Missing{}}
-	named := func(s Sighting) int { // os sinais com nome primeiro: os outros se juntam a eles pelo endereço
-		if nameKey(s.Name) != "" {
-			return 0
-		}
-		return 1
-	}
-	list := slices.Clone(in.Sightings)
-	slices.SortStableFunc(list, func(a, b Sighting) int { return cmp.Or(named(a)-named(b), b.At.Compare(a.At)) })
-	for _, s := range list {
-		if age := in.Now.Sub(s.At); age > missingRecent || age < -signNewer {
+// newest fica só com o mais novo dos sinais iguais (num parque grande, centenas de agentes veem o mesmo vizinho), sem os velhos demais nem os de um
+// relógio adiantado.
+func newest(seen []Sighting, now time.Time) []Sighting {
+	at := make(map[Sighting]int)
+	var out []Sighting
+	for _, s := range seen {
+		if age := now.Sub(s.At); age > missingRecent || age < -signNewer {
 			continue
 		}
+		k := s
+		k.By, k.System, k.At = "", "", time.Time{}
+		if i, ok := at[k]; !ok {
+			at[k] = len(out)
+			out = append(out, s)
+		} else if s.At.After(out[i].At) {
+			out[i] = s
+		}
+	}
+	return out
+}
+
+// confirmed dá aos sinais sem nome, ou só com o do DNS, o nome que um computador disse ser o dele naquele endereço, por volta daquela hora (a Trend
+// sabe os dois). Se dois disseram, só vale o que o DNS confirma.
+func confirmed(seen []Sighting) []Sighting {
+	said := map[string][]Sighting{}
+	for _, s := range seen {
+		if !s.FromDNS && nameKey(s.Name) != "" && s.IP != "" {
+			said[s.IP] = append(said[s.IP], s)
+		}
+	}
+	for i, s := range seen {
+		if !s.FromDNS && nameKey(s.Name) != "" {
+			continue
+		}
+		names := map[string]string{}
+		for _, o := range said[s.IP] {
+			if o.At.Sub(s.At).Abs() < StalledAfter {
+				names[nameKey(o.Name)] = o.Name
+			}
+		}
+		name, ok := names[nameKey(s.Name)]
+		if !ok && len(names) == 1 {
+			for _, name = range names {
+				ok = true
+			}
+		}
+		if ok {
+			seen[i].Name, seen[i].FromDNS = name, false
+		}
+	}
+	return seen
+}
+
+// Build confere o parque.
+func Build(in Input) Report {
+	list := confirmed(newest(in.Sightings, in.Now))
+	x := newIndex(in.Machines, list)
+	signs := map[int][]Sighting{} // dos que têm o agente
+	gone := &missing{byKey: map[string]*Missing{}, byCut: map[string]*Missing{}, byIP: map[string]*Missing{}, byMAC: map[string]*Missing{}, byTombo: map[string]*Missing{}}
+	named := func(s Sighting) int { // quem disse o próprio nome primeiro: os outros se juntam a eles pelo endereço
+		switch {
+		case nameKey(s.Name) == "":
+			return 2
+		case s.FromDNS:
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(list, func(a, b Sighting) int { return cmp.Or(named(a)-named(b), b.At.Compare(a.At)) })
+	for _, s := range list {
 		i, known := x.find(s)
 		switch {
 		case i >= 0:
@@ -310,27 +423,52 @@ func exemptBy(list []string, name string) string {
 
 // missing junta os sinais e as linhas da lista de cada computador sem o agente.
 type missing struct {
-	all                         []*Missing
-	byKey, byIP, byMAC, byTombo map[string]*Missing
+	all                                []*Missing
+	byKey, byCut, byIP, byMAC, byTombo map[string]*Missing
 }
 
 func (g *missing) add(m *Missing) *Missing {
 	g.all = append(g.all, m)
-	if k := nameKey(m.Name); k != "" {
-		g.byKey[k] = m
-		for _, t := range patrimonio.Tombos(m.Name) {
-			g.byTombo[t] = m
-		}
+	g.name(m)
+	return m
+}
+
+func (g *missing) name(m *Missing) {
+	k := nameKey(m.Name)
+	if k == "" {
+		return
+	}
+	g.byKey[k] = m
+	if len(k) > netbiosLen {
+		g.byCut[k[:netbiosLen]] = m
+	}
+	for _, t := range patrimonio.Tombos(m.Name) {
+		g.byTombo[t] = m
+	}
+}
+
+// named: o computador com este nome. Um lado pode tê-lo cortado; o nome inteiro toma o lugar do cortado.
+func (g *missing) named(name string) *Missing {
+	k := nameKey(name)
+	if m := cmp.Or(g.byKey[k], g.byCut[k]); m != nil || len(k) <= netbiosLen {
+		return m
+	}
+	m := g.byKey[k[:netbiosLen]]
+	if m != nil {
+		delete(g.byKey, k[:netbiosLen])
+		m.Name = ShortName(name)
+		g.name(m)
 	}
 	return m
 }
 
 func (g *missing) see(s Sighting) {
 	key := nameKey(s.Name)
-	m := g.byKey[key]
-	if key == "" {
-		if m = g.byMAC[strings.ToLower(s.MAC)]; m == nil || s.MAC == "" {
-			m = g.byIP[s.IP]
+	m := g.named(s.Name)
+	if m == nil && (key == "" || s.FromDNS) { // sem nome, ou com um que pode ser de quem teve o endereço antes
+		m = cmp.Or(g.byMAC[strings.ToLower(s.MAC)], g.byIP[s.IP])
+		if m != nil && key != "" && !slices.ContainsFunc(m.Signs, func(o Sighting) bool { return o.At.Sub(s.At).Abs() < signRecent }) {
+			m = nil
 		}
 	}
 	if m == nil {
@@ -340,7 +478,10 @@ func (g *missing) see(s Sighting) {
 		m = g.add(&Missing{Name: ShortName(s.Name)})
 	}
 	m.Signs = append(m.Signs, s)
-	m.System, m.IP = cmp.Or(m.System, s.System), cmp.Or(m.IP, s.IP)
+	if m.System == "" || s.Source == SourceTrend && s.System != "" { // a Trend sabe qual é; os outros, só o tipo
+		m.System = s.System
+	}
+	m.IP = cmp.Or(m.IP, s.IP)
 	if s.IP != "" && g.byIP[s.IP] == nil {
 		g.byIP[s.IP] = m
 	}
@@ -350,7 +491,7 @@ func (g *missing) see(s Sighting) {
 }
 
 func (g *missing) listed(it Item, now time.Time) {
-	m := g.byKey[strings.ToLower(it.Name)]
+	m := g.named(it.Name)
 	if it.Name == "" {
 		m = g.byTombo[it.Tombo]
 	}
