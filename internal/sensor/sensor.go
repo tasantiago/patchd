@@ -14,12 +14,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -110,6 +112,8 @@ func (s Sensors) file(arg string) jobs.QueryAnswer {
 		return jobs.QueryAnswer{Value: "erro ao ler", Extra: err.Error()}
 	case info.IsDir():
 		return jobs.QueryAnswer{Value: "é uma pasta"}
+	case !info.Mode().IsRegular(): // um cano, um dispositivo: ler esperaria para sempre
+		return jobs.QueryAnswer{Value: "não é um arquivo comum"}
 	}
 	extra := []string{fmt.Sprintf("%d bytes", info.Size()), "modificado em " + info.ModTime().UTC().Format("2006-01-02 15:04") + " UTC"}
 	if info.Size() <= maxHash {
@@ -127,7 +131,11 @@ func (s Sensors) file(arg string) jobs.QueryAnswer {
 }
 
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path) // #nosec G304 -- pergunta assinada, caminho conferido; só leitura, para o hash
+	path, err := filepath.EvalSymlinks(path) // a pergunta vale para o arquivo a que o atalho leva
+	if err != nil {
+		return "", err
+	}
+	f, err := platform.OpenPlain(path)
 	if err != nil {
 		return "", err
 	}
