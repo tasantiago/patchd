@@ -112,8 +112,11 @@ func elevateSelf() (int, error) {
 		parameters: windows.StringToUTF16Ptr(elevatedArg), show: windows.SW_SHOWNORMAL}
 	info.size = uint32(unsafe.Sizeof(info))
 	if ok, _, err := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info))); ok == 0 {
-		if errors.Is(err, windows.ERROR_CANCELLED) {
+		switch {
+		case errors.Is(err, windows.ERROR_CANCELLED):
 			return 0, errElevationRefused
+		case errors.Is(err, windows.ERROR_ACCESS_DISABLED_BY_POLICY): // UAC: "negar automaticamente" ao usuário comum
+			return 0, errElevationBlocked
 		}
 		return 0, err
 	}

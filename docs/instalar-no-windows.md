@@ -16,7 +16,8 @@ Um arquivo só. O painel o monta na hora: o agente publicado, com o endereço do
 | *Pronto: este computador está registrado* | Ele aparece no painel na hora, e o inventário chega em um ou dois minutos. Não é preciso reiniciar |
 | *Já estava registrado* | O agente já estava lá, e funciona. O token não foi gasto |
 | *O servidor não respondeu agora* | O agente ficou instalado e se registra sozinho quando alcançar o servidor, se o token ainda valer |
-| *O agente não foi instalado* | O motivo vem logo abaixo: o token venceu ou acabou, ou falta um administrador |
+| *O agente não foi instalado* | O motivo e o que fazer vêm logo abaixo: em geral, o token venceu ou acabou |
+| *Precisa de um administrador* | Quem abriu não é administrador do computador. Onde a política não deixa nem pedir a senha de um, abra o arquivo com a conta dele: Shift e botão direito mostram essa opção |
 
 **O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o agente não tem a assinatura
 de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. Aberto de uma pasta da rede ou
