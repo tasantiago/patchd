@@ -100,6 +100,7 @@ func (a *api) checkin(w http.ResponseWriter, r *http.Request, id string) {
 		for _, j := range delivered {
 			a.logger.Info("job entregue", "machine_id", id, "job_id", jobs.ID(j), "request_id", RequestID(r.Context()))
 		}
+		a.agentLimits.owe(id, len(delivered), a.now())
 		resp.Jobs = delivered
 	}
 	writeJSON(w, http.StatusOK, resp)
