@@ -18,7 +18,7 @@ import (
 // por máquina (não por IP: atrás de NAT, muitas máquinas dividem um endereço) e em duas
 // classes, com folga larga para o agente normal, que faz um check-in por hora:
 //
-//   - relatório (inventário e busca): 10 de uma vez, depois 1 a cada 3 minutos (20 por hora);
+//   - relatório (inventário e busca): 10 de uma vez, depois 1 a cada 3 minutos (20 por hora), mais os que os pedidos da TI provocam (owe);
 //   - o resto (check-in, jobs, downloads, autoatendimento): 60 de uma vez, depois 1 a cada
 //     5 segundos (720 por hora);
 //   - o canal em tempo real e a Tela remota aberta, cada um com o seu.
@@ -57,10 +57,8 @@ type bucket struct {
 	at     time.Time
 }
 
-// allow gasta uma ficha; sem ficha, diz quanto falta para a próxima.
-func (l *agentLimiter) allow(machine string, c limitClass, now time.Time) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// find devolve o balde desta máquina nesta classe, com o que já entrou de ficha. Com l.mu na mão.
+func (l *agentLimiter) find(machine string, c limitClass, now time.Time) *bucket {
 	if l.buckets == nil {
 		l.buckets, l.warned = map[string]*bucket{}, map[string]time.Time{}
 	}
@@ -72,6 +70,34 @@ func (l *agentLimiter) allow(machine string, c limitClass, now time.Time) (bool,
 		l.buckets[key] = b
 	}
 	b.refill(c, now)
+	return b
+}
+
+const (
+	// owedReports: os relatórios que um pedido da TI faz o computador mandar: o inventário de antes, o de depois e a busca que confere.
+	owedReports = 3
+	// maxOwed: as fichas a mais que um computador junta, no máximo.
+	maxOwed = 60
+)
+
+// owe dá ao computador as fichas dos relatórios que os pedidos entregues agora vão provocar. Sem elas, quem atendia alguém e fazia uns cinco pedidos
+// seguidos no mesmo computador via os próximos presos em "entregue": o resultado espera o inventário, e o inventário esperava a ficha. A credencial
+// de uma máquina comprometida não ganha nada com isto: quem cria pedido é o servidor.
+func (l *agentLimiter) owe(machine string, jobs int, now time.Time) {
+	if jobs <= 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.find(machine, limitReports, now)
+	b.tokens = math.Min(limitReports.burst+maxOwed, b.tokens+float64(jobs*owedReports))
+}
+
+// allow gasta uma ficha; sem ficha, diz quanto falta para a próxima.
+func (l *agentLimiter) allow(machine string, c limitClass, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.find(machine, c, now)
 	if b.tokens >= 1 {
 		b.tokens--
 		return true, 0
@@ -81,7 +107,9 @@ func (l *agentLimiter) allow(machine string, c limitClass, now time.Time) (bool,
 
 func (b *bucket) refill(c limitClass, now time.Time) {
 	if d := now.Sub(b.at); d > 0 {
-		b.tokens = math.Min(c.burst, b.tokens+float64(d)/float64(c.every))
+		if b.tokens < c.burst { // acima disso estão as fichas a mais (owe): não crescem com o tempo, nem somem
+			b.tokens = math.Min(c.burst, b.tokens+float64(d)/float64(c.every))
+		}
 		b.at = now
 	}
 }

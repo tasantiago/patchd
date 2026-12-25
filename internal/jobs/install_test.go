@@ -146,7 +146,7 @@ func TestNomesDoOpenSUSE(t *testing.T) {
 			t.Errorf("%+v: %q", o, o.Tool())
 		}
 	}
-	for _, n := range []string{"zypper", "libzypp", "kernel-default", "openSUSE-release", "Leap-release", "patterns-base-minimal_base", "btrfsprogs", "wicked", "openssh", "util-linux-systemd"} {
+	for _, n := range []string{"zypper", "libzypp", "kernel-default", "openSUSE-release", "Leap-release", "patterns-base-minimal_base", "btrfsprogs", "wicked", "openssh", "util-linux-systemd", "openSUSE-repos-Leap", "perl-Bootloader", "system-group-wheel", "suseconnect-ng"} {
 		if !ProtectedLinuxPackage(n) {
 			t.Errorf("%s sairia", n)
 		}
