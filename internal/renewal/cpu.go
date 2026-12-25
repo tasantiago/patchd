@@ -35,6 +35,12 @@ var (
 
 // ParseCPU lê o nome do processador como o sistema o mostra ("Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz").
 func ParseCPU(model string) CPU {
+	c := parseCPU(model)
+	c.Win11 = c.Win11 && c.Known
+	return c
+}
+
+func parseCPU(model string) CPU {
 	s := strings.Join(strings.Fields(marks.Replace(model)), " ")
 	if m := intelCore.FindStringSubmatch(s); m != nil {
 		n, gen := m[1], 1

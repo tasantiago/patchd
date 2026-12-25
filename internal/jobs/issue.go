@@ -60,6 +60,9 @@ type Request struct {
 	QuestionID  int64 // a pergunta ao parque (0: nenhuma)
 }
 
+// createTimeout: o prazo para gravar o job.
+const createTimeout = 10 * time.Second
+
 // Issue cria o job: reserva o ID, assina e grava. A linha de comando e o painel passam
 // por aqui, com as mesmas regras.
 func Issue(ctx context.Context, q Queue, key ed25519.PrivateKey, req Request, now time.Time) (Record, error) {
@@ -96,7 +99,13 @@ func Issue(ctx context.Context, q Queue, key ed25519.PrivateKey, req Request, no
 	}
 	rec := Record{ID: id, MachineID: req.MachineID, Type: req.Type, Signed: env, CreatedBy: req.By, NotBefore: j.NotBefore, NotAfter: j.NotAfter,
 		CampaignID: req.CampaignID, CampaignIdx: req.CampaignIdx, QuestionID: req.QuestionID}
-	if err := q.CreateJob(ctx, rec); err != nil {
+	if err := ctx.Err(); err != nil {
+		return Record{}, err
+	}
+	// Daqui em diante, a página fechada no meio não corta a gravação: um job criado e respondido como erro não teria dono.
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), createTimeout)
+	defer cancel()
+	if err := q.CreateJob(cctx, rec); err != nil {
 		return Record{}, err
 	}
 	return rec, nil

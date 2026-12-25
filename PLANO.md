@@ -586,4 +586,4 @@ Desde 24/12, aprovar uma atualização já instala no parque. A entrega para qua
 | EF2 | **Antes de formatar:** o que só existe neste computador e se perderia (arquivos fora do servidor, correio local, certificado com a chave, impressoras, pastas de rede) | feito: docs/antes-de-formatar.md |
 | EF3 | **Qual trocar primeiro:** os computadores em ordem de necessidade, com o motivo, para o pedido de compra | feito: docs/renovacao.md |
 | EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | feito: docs/relatorio-do-mes.md |
-| EF99 | Caça a bugs (o alarme falso de queda em massa, as contas cortadas nos 1.000 mais novos, a impressão cortada), testes que faltam e o relatório | feito: RELATORIO-2026-12-25-suporte.md |
+| EF99 | Caça a bugs (o alarme falso de queda em massa, as contas cortadas nos 1.000 mais novos, a impressão cortada, a senha da BIOS com a página fechada no meio), testes que faltam e o relatório | feito: RELATORIO-2026-12-25-suporte.md |

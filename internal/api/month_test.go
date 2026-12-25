@@ -83,7 +83,7 @@ func TestRelatorioDoMes(t *testing.T) {
 	for _, s := range []string{"<h1>Relatório da TI: novembro de 2026</h1>", "Feito em 10/12/2026.", `<option value="2026-12">dezembro de 2026</option><option value="2026-11" selected>`, "outubro de 2026</option></select>",
 		"2 computadores receberam atualização em novembro de 2026, e 2 problemas foram resolvidos sem ninguém ir até o computador.", `<th class="num">outubro de 2026</th>`, linha("Computadores que receberam atualização", "2", "1"), linha("Atualizações do sistema instaladas", "2", "1"),
 		linha("Programas instalados ou atualizados", "2", "0"), linha("Instalações que falharam", "1", "0"), linha("Problemas corrigidos de longe pela TI", "1", "0"), linha("Problemas que a própria pessoa resolveu, pela Central", "1", "0"), linha("Programas que a própria pessoa instalou, sem chamado", "1", "0"),
-		linha("Entraram no patchd", "1", "1"), "Processo &lt;X&gt;: 1 queda, 2 h 0 min fora do ar", "Hoje, 10/12/2026", "2 computadores em uso.", "2 computadores parados"} {
+		linha("Entraram no patchd", "1", "1"), "Processo &lt;X&gt;: 1 queda, 2 h 0 min fora do ar", "Hoje, 10/12/2026", "2 computadores no patchd.", "2 computadores parados"} {
 		n := strings.Index(b[i:], s)
 		if n < 0 {
 			t.Fatalf("falta %q, nesta ordem, em\n%s", s, b)
@@ -102,5 +102,13 @@ func TestRelatorioDoMes(t *testing.T) {
 	}
 	if b = ver("/painel/mes?mes=1999-01"); !strings.Contains(b, "<h1>Relatório da TI: novembro de 2026</h1>") {
 		t.Error("um mês fora da lista volta para o de sempre")
+	}
+}
+
+// Em dia, só entre os avaliados: um sem avaliação não vira "atrasado" no papel que vai à chefia.
+func TestRelatorioDoMesSoContaOsAvaliados(t *testing.T) {
+	h, _, _ := ambientePaginas(t)
+	if b := pagina(h, "GET", "/painel/mes", sessaoTeste, nil).Body.String(); !strings.Contains(b, "1 com as correções em dia, de 2 avaliados (50%).") {
+		t.Errorf("em dia:\n%s", b[strings.Index(b, "Hoje,"):])
 	}
 }

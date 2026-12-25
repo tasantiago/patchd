@@ -318,11 +318,14 @@ func (a *api) monthToday(ctx context.Context, v *monthView, cur monthNumbers, to
 	}
 	v.Lead += "."
 	say := func(format string, args ...any) { v.Today = append(v.Today, fmt.Sprintf(format, args...)) }
-	say("%s em uso.", count(total, "computador", "computadores"))
+	say("%s no patchd.", count(total, "computador", "computadores"))
 	if a.compliance != nil {
 		if f, err := a.compliance.Fleet(ctx); err == nil && len(f.Machines) > 0 { // sem catálogo, o resto vale
+			// Só entre os avaliados: quem não tem avaliação não está em dia nem atrasado.
 			ok := f.Counts[string(compliance.StateOK)]
-			say("%s com as correções em dia (%d%%).", thousands(ok), ok*100/len(f.Machines))
+			if known := len(f.Machines) - f.Counts[string(compliance.StateUnknown)] - f.Counts[string(compliance.StateStale)]; known > 0 {
+				say("%s com as correções em dia, de %s (%d%%).", thousands(ok), count(known, "avaliado", "avaliados"), ok*100/known)
+			}
 		}
 	}
 	rows, err := a.renewalRows(ctx)

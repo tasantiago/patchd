@@ -24,6 +24,7 @@ func TestQualTrocarPrimeiro(t *testing.T) {
 		{"r-3", "SALA-900003", "Windows 11 Pro", novo, "Exemplo", "Modelo C", "10", 4 << 30},
 		{"r-4", "SALA-900004", "Windows 11 Pro", novo, "Exemplo", "Modelo C", "10", 16 << 30},
 		{"r-5", "VIRTUAL", "Windows 10 Pro", velho, "QEMU", "Standard PC", "3", 2 << 30},
+		{"r-7", "SUMIDO", "Windows 10 Pro", velho, "Exemplo", "Modelo B", "3", 8 << 30},
 		{"r-6", "SRV", "Windows Server 2019 Standard", velho, "Exemplo", "Torre", "3", 2 << 30},
 	} {
 		if _, err := st.SaveInventory(ctx, m.id, protocol.InventoryReport{SchemaVersion: 1, Hash: m.id, OS: protocol.OSInfo{Family: "windows", Name: m.sistema, Hostname: m.nome}, Hardware: &protocol.Hardware{Manufacturer: m.fabricante, Model: m.modelo, ChassisType: m.chassi, CPUModel: m.cpu, MemoryBytes: m.memoria}}); err != nil {
@@ -37,6 +38,10 @@ func TestQualTrocarPrimeiro(t *testing.T) {
 	_ = st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: 1, MachineID: "r-2", ReceivedAt: agora, Data: protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "Y", Kind: "HDD"}}}})
 	_ = st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: 2, MachineID: "r-3", ReceivedAt: agora, Data: protocol.Diagnosis{DiskHealth: []protocol.DiagDisk{{Model: "Z", Kind: "NVMe"}}, Battery: &protocol.DiagBattery{Health: 30}}})
 	_ = st.SaveExperience(ctx, store.MachineExperience{MachineID: "r-2", SeenAt: agora, Data: protocol.Experience{CollectedAt: agora, Crashes: []protocol.DiagCrash{{Kind: protocol.DiagCrashSystem, Count: 2, Last: agora}, {Kind: protocol.DiagCrashPower, Count: 1, Last: agora}}}})
+
+	if _, ok, err := st.OpenMissingCase(ctx, store.MissingCase{MachineID: "r-7", Kind: "roubado", OpenedAt: agora, OpenedBy: "ana"}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
 
 	ver := func(u string) string {
 		t.Helper()
@@ -57,7 +62,7 @@ func TestQualTrocarPrimeiro(t *testing.T) {
 		}
 		i += n
 	}
-	for _, s := range []string{"VIRTUAL", "SRV", "SALA-900003"} {
+	for _, s := range []string{"VIRTUAL", "SRV", "SUMIDO", "SALA-900003"} {
 		if strings.Contains(b, s) {
 			t.Errorf("sobra %q", s)
 		}

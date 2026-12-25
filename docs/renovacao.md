@@ -37,5 +37,5 @@ Quem está em *Trocar* não entra na conta das peças. Dentro de cada lista, a o
 - É uma ordem para começar a conversa, não um laudo. Confira os primeiros da lista antes do pedido.
 - Se couber mais memória, ou se a placa aceita SSD, o patchd não sabe: veja um de cada modelo.
 - Quem aceita o Windows 11 mas aparece sem TPM 2.0 costuma ter só o TPM desligado na BIOS; a página avisa.
-- Servidores e máquinas virtuais ficam de fora. Todos os perfis veem ([perfis.md](perfis.md)): não há nome de pessoa na lista.
+- Servidores, máquinas virtuais e os [desaparecidos](desaparecidos.md) ficam de fora. Todos os perfis veem ([perfis.md](perfis.md)): não há nome de pessoa na lista.
 - Nada novo é lido dos computadores, e nada é guardado: a lista é montada na hora.
