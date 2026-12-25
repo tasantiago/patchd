@@ -157,11 +157,12 @@ func parseOwners(text string) []string {
 	name := ""
 	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
+		f := strings.Fields(line)
+		if len(f) == 0 {
 			continue
 		}
 		if line[0] != ' ' && line[0] != '\t' {
-			name = strings.Fields(line)[0]
+			name = f[0]
 		}
 		if name != "" && !strings.HasPrefix(name, "_") && strings.Contains(line, ";SecureToken;") && !slices.Contains(owners, name) {
 			owners = append(owners, name)

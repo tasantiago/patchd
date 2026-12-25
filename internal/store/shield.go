@@ -1129,15 +1129,3 @@ func (p *Postgres) ShieldRankings(ctx context.Context, kind, building string, li
 		return x, err
 	})
 }
-
-// ShieldRankOf: um lugar (ok falso: não está no ranking, pequeno demais ou sem lugar).
-func (p *Postgres) ShieldRankOf(ctx context.Context, kind, key string) (ShieldRank, bool, error) {
-	var x ShieldRank
-	err := p.pool.QueryRow(ctx, `SELECT kind, key, building, name, label, machines, sealed, average::float8, pos, overall, of_total, floor
-		FROM shield_rankings WHERE kind = $1 AND key = $2`, kind, key).
-		Scan(&x.Kind, &x.Key, &x.Building, &x.Name, &x.Label, &x.Machines, &x.Sealed, &x.Average, &x.Pos, &x.Overall, &x.Of, &x.Floor)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return x, false, nil
-	}
-	return x, err == nil, err
-}
