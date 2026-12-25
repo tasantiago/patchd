@@ -160,8 +160,6 @@ func enrollToken(file string, look config.Lookup) (string, error) {
 			return "", fmt.Errorf("arquivo do token de enrollment: %w", err)
 		}
 		value = string(data)
-	case !hasValue && ownSetup != nil: // o que veio no próprio instalador
-		value = ownSetup.Token
 	case !hasValue:
 		return "", errors.New("token de enrollment ausente: use -enroll-token-file, PATCHD_ENROLL_TOKEN_FILE ou PATCHD_ENROLL_TOKEN")
 	}
