@@ -150,10 +150,10 @@ func (g *refusedGroup) describe(a *api, t identity.EnrollmentToken, known bool, 
 	}
 	switch {
 	case g.Renewed:
-		g.Advice = "O token voltou a valer. O Windows que já tem o agente instalado entra sozinho em até 5 minutos, se estiver ligado; os outros, quando o instalador rodar de novo."
+		g.Advice = "O token voltou a valer. Quem já tem o agente instalado entra sozinho em até 5 minutos, se estiver ligado; os outros, quando o instalador rodar de novo."
 	case g.Advice == "":
 		g.Renew = renewal(t, g.N)
-		g.Advice = "Renove o token, sem trocar o instalador: o Windows que já tem o agente instalado entra sozinho em até 5 minutos, e os outros, quando o instalador rodar de novo."
+		g.Advice = "Renove o token, sem trocar o instalador: quem já tem o agente instalado entra sozinho em até 5 minutos, e os outros, quando o instalador rodar de novo."
 	}
 }
 
@@ -318,7 +318,7 @@ func (a *api) clearRefusedAction(w http.ResponseWriter, r *http.Request, s panel
 func refusedFlash(q url.Values, v *pageBase) {
 	switch {
 	case q.Has("renovado"):
-		v.Flash = fmt.Sprintf("Token %s renovado, com o mesmo valor: o instalador que já está na rede serve de novo. O Windows que já tem o agente entra sozinho em até 5 minutos.", numOnly(q.Get("renovado")))
+		v.Flash = fmt.Sprintf("Token %s renovado, com o mesmo valor: o instalador que já está na rede serve de novo. Quem já tem o agente entra sozinho em até 5 minutos.", numOnly(q.Get("renovado")))
 	case q.Has("renovar-erro"):
 		v.Error = cmp.Or(renewProblems[q.Get("renovar-erro")], renewProblems["token"])
 	case q.Get("recusados") == "limpa":

@@ -139,8 +139,15 @@ func TestPacote(t *testing.T) {
 		t.Errorf("o mesmo pacote saiu diferente: %v", err)
 	}
 	f := abre(t, a.Bytes())
-	if len(f) != 4 || string(f["Resources/inicio.txt"]) != "Olá, Ana.\n" {
+	if len(f) != 4 || string(f["Resources/inicio.txt"]) != "Olá, Ana.\n" || strings.Contains(string(f["Distribution"]), "<conclusion") {
 		t.Errorf("arquivos: %d %q", len(f), f["Resources/inicio.txt"])
+	}
+	b.Reset()
+	if err := exemplo(func(p *Package) { p.Done = "Pronto.\n" }).Write(&b); err != nil {
+		t.Fatal(err)
+	}
+	if f := abre(t, b.Bytes()); len(f) != 5 || string(f["Resources/fim.txt"]) != "Pronto.\n" || !strings.Contains(string(f["Distribution"]), `<conclusion file="fim.txt" mime-type="text/plain"/>`) || xml.Unmarshal(f["Distribution"], new(struct{})) != nil {
+		t.Errorf("a última tela: %d %s", len(f), f["Distribution"])
 	}
 	for nome, quer := range map[string][]string{
 		"Distribution":               {"<title>Agente &lt;da TI&gt; &amp; cia</title>", `hostArchitectures="arm64,x86_64"`, `version="0.90.0" onConclusion="none" installKBytes="0">#instalador.pkg</pkg-ref>`, `<os-version min="13.0"/>`},

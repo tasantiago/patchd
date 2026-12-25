@@ -1502,6 +1502,13 @@ O caminho só fica como foi informado quando já é definitivo: a própria pasta
 no Windows; `/etc`, `/usr`, `/opt`, `/Library` e `/var/lib` nos outros. Aí, trocar a CA é trocar o arquivo e
 reiniciar o serviço.
 
+### Instalar agora e registrar quando der
+
+`install -wait-enroll` tenta registrar na hora, como o `install` comum. Se o servidor recusar o token ou não responder, instala o serviço assim mesmo, e
+ele se registra depois: de 5 em 5 minutos, tenta de novo com o mesmo token, que alguém pode [renovar no painel](registros-recusados.md). Sai com 0 nos
+dois casos, e a linha que começa com `registro: aguardando` diz por que ficou para depois. A CA errada continua sendo uma falha: esperar não resolve.
+Os instaladores do painel já a usam.
+
 ### Offline, registrando pelo servidor ou pelo relé
 
 Para o notebook preparado sem rede que, ao ligar, pode estar dentro ou fora da rede: junte o

@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 func TestServiceArgsTiraServidorEToken(t *testing.T) {
@@ -20,6 +27,7 @@ func TestServiceArgsTiraServidorEToken(t *testing.T) {
 		{[]string{"--server", "https://s", "-data-dir", `C:\dados`}, []string{"-data-dir", `C:\dados`}},
 		{[]string{"-server", "https://s", "-relay", "203.0.113.10:8443", "-ca-file", "/c"}, []string{"-ca-file", "/c"}},
 		{[]string{"-relay=203.0.113.10:8443"}, []string{}},
+		{[]string{"-server", "https://s", "-wait-enroll", "-ca-file", "/c"}, []string{"-ca-file", "/c"}},
 		{nil, []string{}},
 	}
 	for _, c := range casos {
@@ -205,5 +213,87 @@ func TestVersaoMaisNovaQueADoArquivo(t *testing.T) {
 		if got := installedAs(s[0], s[1]); got != quer {
 			t.Errorf("%v: %v", s, got)
 		}
+	}
+}
+
+// -wait-enroll: recusado ou sem rede, a instalação segue, com o registro guardado para o serviço fazer; o que esperar não resolve continua sendo
+// uma falha; e quem entra não deixa nada à espera.
+func TestInstallQueEspera(t *testing.T) {
+	st := store.NewMemory()
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	id, err := st.CreateEnrollmentToken(t.Context(), hash, "GPO", time.Now().Add(-time.Hour), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(api.New(st, slog.New(slog.DiscardHandler)))
+	defer srv.Close()
+	outraCA := httptest.NewTLSServer(http.NotFoundHandler())
+	defer outraCA.Close()
+	fechado := httptest.NewServer(http.NotFoundHandler())
+	fechado.Close()
+	arq := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(arq, []byte(tok), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	instala := func(dir, url string, mais ...string) (int, string, string) {
+		t.Helper()
+		cfg, err := loadAgentConfig(append([]string{"-server", url, "-data-dir", dir, "-enroll-token-file", arq, "-relay", ""}, mais...), ambienteFalso(nil), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out, errs bytes.Buffer
+		_, code := ensureEnrolled(cfg, ambienteFalso(nil), &out, &errs, "v-teste")
+		if strings.Contains(errs.String(), "422") {
+			t.Skip("a máquina do teste não tem machine-id nem UUID legível (container sem root): " + errs.String())
+		}
+		return code, out.String(), errs.String()
+	}
+	dir := filepath.Join(t.TempDir(), "patchd")
+	if code, out, errs := instala(dir, srv.URL); code != exitRuntime || strings.Contains(out, waitLine) || !strings.Contains(errs, "recusou o token") {
+		t.Errorf("sem a opção, a recusa é uma falha: %d %q %q", code, out, errs)
+	}
+	if err := enrolledOrWaiting(dir); err == nil {
+		t.Error("sem a opção, nada fica à espera")
+	}
+	code, out, errs := instala(dir, srv.URL, "-wait-enroll")
+	if code != exitOK || !strings.HasPrefix(out, waitLine+"O servidor recusou o token") || !strings.Contains(out, "entra sozinho em até 5 minutos") || strings.Contains(out+errs, tok) {
+		t.Fatalf("recusado: %d %q %q", code, out, errs)
+	}
+	if p, err := readOffline(dir); err != nil || p != (offlineEnrollment{ServerURL: srv.URL, Token: tok}) {
+		t.Errorf("o que ficou à espera: %+v %v", p, err)
+	}
+	// O serviço faz o registro assim que o token volta a valer.
+	if ok, err := st.RenewEnrollmentToken(t.Context(), id, time.Now().Add(time.Hour), 1); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	c, err := waitOfflineEnrollment(t.Context(), slog.New(slog.DiscardHandler), dir, "v-teste", nil)
+	if err != nil || c.ServerURL != srv.URL {
+		t.Fatalf("depois de renovar: %+v %v", c, err)
+	}
+	if code, out, _ := instala(dir, srv.URL, "-wait-enroll"); code != exitOK || !strings.Contains(out, "já registrada como "+c.MachineID) {
+		t.Errorf("de novo: %d %q", code, out)
+	}
+
+	// Sem rede, espera; com a CA errada, falha na hora, e não guarda nada.
+	outro := filepath.Join(t.TempDir(), "patchd")
+	if code, out, _ := instala(outro, fechado.URL, "-wait-enroll"); code != exitOK || !strings.HasPrefix(out, waitLine+"O servidor não respondeu") {
+		t.Errorf("sem rede: %d %q", code, out)
+	}
+	if code, out, _ := instala(filepath.Join(t.TempDir(), "patchd"), outraCA.URL, "-wait-enroll"); code != exitRuntime || out != "" {
+		t.Errorf("a CA errada: %d %q", code, out)
+	}
+	// Quem esperava e agora foi instalado com um token que vale entra, e nada fica à espera.
+	if ok, err := st.RenewEnrollmentToken(t.Context(), id, time.Now().Add(time.Hour), 1); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if code, out, errs := instala(outro, srv.URL, "-wait-enroll"); code != exitOK || !strings.Contains(out, "máquina registrada como") {
+		t.Errorf("com o token novo: %d %q %q", code, out, errs)
+	}
+	if waitingToEnroll(outro) {
+		t.Error("o token de antes continua no computador")
+	}
+	// O serviço, que dormia entre uma tentativa e outra, acorda já registrado.
+	if c, err := waitOfflineEnrollment(t.Context(), slog.New(slog.DiscardHandler), outro, "v-teste", nil); err != nil || c.MachineID == "" {
+		t.Errorf("o serviço que esperava: %+v %v", c, err)
 	}
 }

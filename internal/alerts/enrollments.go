@@ -195,7 +195,7 @@ func tokenFix(t identity.EnrollmentToken) string {
 	case !t.Renewable():
 		return "Este token não volta. Em Configuração › Agente, crie outro, baixe o instalador de novo e troque o arquivo."
 	}
-	return "Renove o token em Configuração › Agente, sem trocar o instalador: o Windows que já tem o agente instalado entra sozinho em até 5 minutos, e os outros, quando o instalador rodar de novo."
+	return "Renove o token em Configuração › Agente, sem trocar o instalador: quem já tem o agente instalado entra sozinho em até 5 minutos, e os outros, quando o instalador rodar de novo."
 }
 
 // expiringNotice: o token em uso que está para vencer.

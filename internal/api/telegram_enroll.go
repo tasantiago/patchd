@@ -168,7 +168,7 @@ func (a *api) tgRenewToken(ctx context.Context, l store.TelegramLink, t identity
 	a.auditTelegram(ctx, l.Username, l.Source, "token.renovar", fmt.Sprintf("token %d", t.ID), got.Detail()+" · "+tgViaTelegram)
 	s := "Renovado por " + l.Username + ". Vale até " + a.expiry(got.Expires) + "."
 	if waiting > 0 {
-		s += " O Windows que já tem o agente entra sozinho em até 5 minutos; os outros, quando o instalador rodar de novo."
+		s += " Quem já tem o agente entra sozinho em até 5 minutos; os outros, quando o instalador rodar de novo."
 	}
 	return s
 }

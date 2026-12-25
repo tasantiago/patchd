@@ -22,8 +22,12 @@ da internet sem essa assinatura; pelo Terminal, instala.
 O macOS avisa que um item em segundo plano foi adicionado: é o agente. Quem o desligar em Ajustes do Sistema › Geral › Itens de
 Início de Sessão e Extensões tira o Mac do patchd.
 
-**Falhou?** O Instalador só diz que falhou. O motivo está em `/Library/Logs/patchd-instalacao.log`: o token venceu ou acabou, ou o
-Mac não alcança o servidor. Corrija e instale de novo: o Mac já registrado não gasta outro uso do token.
+**Confira no painel** se o Mac apareceu no Inventário. Sem rede na hora, ou com o token vencido, o Instalador diz que deu certo,
+porque o agente ficou instalado; o Mac entra sozinho quando alcançar o servidor, ou em até 5 minutos depois que alguém
+[renovar o token](registros-recusados.md). Em Configuração › Agente, o painel diz quem ele recusou.
+
+**Falhou?** O Instalador só diz que falhou. O motivo está em `/Library/Logs/patchd-instalacao.log`. Corrija e instale de novo: o Mac
+já registrado não gasta outro uso do token.
 
 ## Um Mac novo, do zero
 

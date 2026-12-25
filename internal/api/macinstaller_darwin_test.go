@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"encoding/pem"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -43,10 +45,14 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 	h, st, log := ambientePaginas(t, api.WithPublicURL(srv.URL), api.WithAgentCA(ca),
 		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-darwin-amd64": string(exe), "patchd-agent-darwin-arm64": string(exe)})), "v0.90.0"))
 	srv.Config.Handler = h
-	antes, _ := st.Machines(t.Context())
 
 	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Macs"}, "validade": {"24"}, "usos": {"1"}}).Body.String()
-	r := pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)}})
+	token := regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
+	r := pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {token}})
+	if rc := tentaRegistrar(t, h, token, "NOTE-01", "guid-do-outro"); rc != http.StatusCreated { // outro computador gastou o token
+		t.Fatal(rc)
+	}
+	antes, _ := st.Machines(t.Context())
 	pkg := filepath.Join(t.TempDir(), "patchd-0.90.0.pkg")
 	if err := os.WriteFile(pkg, r.Body.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
@@ -70,7 +76,19 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 		t.Fatalf("%v: %s\nregistro: %s\nservidor: %s", err, out, diario, log.String())
 	}
 	t.Logf("registro da instalação: %s", diario)
+	// O token acabou: o agente fica instalado, à espera, e o Mac entra sozinho quando alguém renova o token no painel.
+	if !strings.Contains(string(diario), "registro: aguardando. O servidor recusou o token") {
+		t.Fatalf("não ficou à espera; servidor: %s", log.String())
+	}
+	if l, err := st.EnrollmentTokens(t.Context()); err != nil || len(l) != 1 {
+		t.Fatal(len(l), err)
+	} else if r := pagina(h, "POST", fmt.Sprintf("/painel/configuracao/agente/token/%d/renovar", l[0].ID), sessaoAdmin, url.Values{"validade": {"24"}, "mais": {"1"}}); !strings.Contains(local(r), "renovado=") {
+		t.Fatalf("renovar: %d %s", r.Code, local(r))
+	}
 	ms, _ := st.Machines(t.Context())
+	for fim := time.Now().Add(3 * time.Minute); len(ms) == len(antes) && time.Now().Before(fim); time.Sleep(time.Second) {
+		ms, _ = st.Machines(t.Context())
+	}
 	novo := slices.IndexFunc(ms, func(m protocol.MachineSummary) bool {
 		return !slices.ContainsFunc(antes, func(a protocol.MachineSummary) bool { return a.ID == m.ID })
 	})

@@ -25,11 +25,11 @@ registrar computadores, e ninguém percebe: na tela do computador novo não apar
 
 O botão dá ao **mesmo token** um prazo e uma quantidade novos. O valor não muda, e por isso nada muda no instalador:
 
-- **O Windows que já tem o agente instalado entra sozinho em até 5 minutos**, se estiver ligado: o agente posto pelo `.msi` continua tentando,
-  mesmo recusado.
-- O que ainda não tem entra na próxima vez que o instalador rodar: com a GPO, quando o computador ligar.
-- No Linux e no Mac, o instalador recusado não deixa o agente no computador. Renovado o token, rode-o de novo: no Linux, basta
-  `sudo /usr/lib/patchd-instalador/instalar.sh`, que ficou lá.
+- **Quem já tem o agente instalado entra sozinho em até 5 minutos**, se estiver ligado: o agente posto pelo instalador do painel (`.msi`, `.pkg`,
+  `.deb` ou `.rpm`) continua tentando, mesmo recusado.
+- Quem ainda não tem entra na próxima vez que o instalador rodar: com a GPO, quando o computador ligar.
+- Os instaladores de Linux e de Mac baixados antes de 25/12/2026, ou feitos com um agente publicado antes disso, não deixam o agente num computador
+  recusado. Renovado o token, rode-os de novo: no Linux, basta `sudo /usr/lib/patchd-instalador/instalar.sh`, que ficou lá.
 
 O prazo conta a partir de agora: até 30 dias, ou sem vencimento.
 

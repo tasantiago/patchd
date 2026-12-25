@@ -15,6 +15,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/version"
 )
@@ -140,10 +141,13 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 	if newCA && state == serviceCurrent {
 		state = serviceOutdated // o serviço só lê a CA ao subir
 	}
+	waited := waitingToEnroll(cfg.DataDir)
 	if cfg.OfflineInstall {
 		fmt.Fprintln(stdout, "instalação offline: registro adiado até o servidor ficar acessível; imagem exige activate após Sysprep")
 	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion); code != exitOK {
 		return code
+	} else if waited && !waitingToEnroll(cfg.DataDir) && state == serviceCurrent {
+		state = serviceOutdated // o serviço dormia à espera do registro, que acaba de ser feito
 	}
 
 	switch state {
@@ -201,10 +205,36 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 	c, err = enrollMachine(cfg.ServerURL, cfg.DataDir, token, agentVersion, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+		if why := waitText(err); cfg.WaitEnroll && why != "" {
+			if err := saveOffline(cfg.DataDir, offlineEnrollment{ServerURL: cfg.ServerURL, Token: token, CAFile: cfg.CAFile, Relay: cfg.Relay}); err != nil {
+				fmt.Fprintf(stderr, "patchd-agent: guardar o registro para depois: %v\n", err)
+				return c, exitRuntime
+			}
+			fmt.Fprintln(stdout, waitLine+why)
+			return c, exitOK
+		}
 		return c, exitRuntime
+	}
+	if err := os.Remove(filepath.Join(cfg.DataDir, offlineFile)); err != nil && !errors.Is(err, os.ErrNotExist) { // o que esperava já entrou
+		fmt.Fprintf(stderr, "patchd-agent: aviso: %v\n", err)
 	}
 	fmt.Fprintf(stdout, "registro: máquina registrada como %s\n", c.MachineID)
 	return c, exitOK
+}
+
+// waitLine começa a linha que diz que o registro ficou para depois. O instalador do Linux a procura no registro da instalação (internal/api).
+const waitLine = "registro: aguardando. "
+
+// waitText diz por que o registro ficou para depois, e o que falta. Vazio: esperar não resolve (a CA errada, o relógio, o disco).
+func waitText(err error) string {
+	switch {
+	case errors.As(err, new(*refusedError)):
+		return "O servidor recusou o token deste instalador: ele venceu, foi revogado ou acabou. Renove o token no painel, em Configuração › Agente, " +
+			"e este computador entra sozinho em até 5 minutos. O revogado não volta: rode aqui o instalador de um token novo."
+	case errors.As(err, new(*unreachableError)):
+		return "O servidor não respondeu agora. Este computador se registra sozinho quando alcançar o servidor, se o token ainda valer."
+	}
+	return ""
 }
 
 // lockDataDir obtém a trava de instalação na pasta de dados, esperando até wait se outro
@@ -240,7 +270,7 @@ func serviceArgs(args []string) []string {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if strings.HasPrefix(a, "-") && (name == "offline" || name == "image") {
+		if strings.HasPrefix(a, "-") && (name == "offline" || name == "image" || name == identity.WaitEnrollFlag) {
 			continue
 		}
 		// -relay fica no estado (o servidor manda o dele no check-in), não na linha do serviço.
