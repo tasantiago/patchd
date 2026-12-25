@@ -13,10 +13,10 @@ jobs:
         include:
           - {onde: windows-2025, roda: 'sonda/win/msi.sh a'}
           - {onde: windows-2025, roda: 'sonda/win/msi.sh b'}
-          - {onde: windows-2025, roda: 'sonda/win/msi.sh c'}
-          - {onde: windows-2025, roda: 'sonda/win/msi.sh d'}
-          - {onde: windows-2025, roda: 'sonda/win/msi.sh e'}
-    name: ${{ matrix.roda }}
+          - {onde: windows-11-arm, roda: 'sonda/win/deverdade.sh'}
+          - {onde: windows-2025, roda: 'sonda/win/deverdade.sh'}
+          - {onde: windows-2022, roda: 'sonda/win/deverdade.sh'}
+    name: ${{ matrix.roda }} ${{ matrix.onde }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45
     steps:
