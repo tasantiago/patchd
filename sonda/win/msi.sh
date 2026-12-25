@@ -123,5 +123,14 @@ echo "##### 28. a senha errada"; limpa; conta "errada$SN"; de_novo; varre; servi
 echo "##### 29. o antivírus segura o agente"; conta "$SN"; de_novo; mkdir -p "/c/Program Files/patchd"; "$D/dist/patchd-agent-windows-amd64.exe" -version >/dev/null; reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /v Debugger /d 'C:\nao\existe.exe' /f >/dev/null; varre; reg delete 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /f >/dev/null; servico; resto
 grep -i "descoberta" $D/srv.log | cut -c1-300 | tail -20
 ;;
+h)
+marca() { echo "FATO a marca da CA: $(powershell -NoProfile -Command "(Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\patchd-agent\Parameters -ErrorAction SilentlyContinue).CA" | tr -d '\r' | cut -c1-16)"; }
+eventos() { powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='MsiInstaller';StartTime=(Get-Date).AddSeconds(-${1:-60})} -ErrorAction SilentlyContinue | Sort-Object TimeCreated | ForEach-Object { 'FATO evento ' + \$_.Id + ': ' + (\$_.Message -replace '\s+', ' ') }" | tr -d '\r' | cut -c1-330; }
+echo "##### 30. a CA nova, calado"; mi $E /qn; espera; servico; marca; eventos 30; echo "a mesma, de novo"; mi $E /qn; servico; diz "PRONTO|CADOSERVIDOR" 4 | cut -c1-200
+desliga; certifica 2; liga; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"; T4=$(token 5); baixa $T4 $D/ca2.msi; mi $D/ca2.msi /qn; echo "FATO a CA nova, calado: $(cmp $D/ca.crt $PD/ca-servidor.crt && echo entrou)"; servico; marca; sleep 6; nolog "" 6; echo "de novo"; mi $D/ca2.msi /qn; servico; maquinas
+echo "##### 31. o servidor sem CA própria, calado"; desliga; (export PATCHD_AGENT_CA_FILE=; liga; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"; T5=$(token 5); baixa $T5 $D/sem.msi); mi $D/sem.msi /qn; servico; marca; mi $D/sem.msi /qn; servico
+echo "##### 32. o que o Visualizador de Eventos diz quando falha"; limpa; printf 'isto nao e um programa patchd-registro.json' > $D/falso.exe; go run ./sonda/gera $D/falso.exe amd64 $D/falso.msi; mi $D/falso.msi /qn; eventos 45; servico
+echo "##### 33. o antivírus da Microsoft"; powershell -NoProfile -Command "Set-MpPreference -SubmitSamplesConsent 2 -MAPSReporting 0; (Get-MpComputerStatus).AntivirusSignatureVersion" 2>&1 | tr -d '\r' | grep .; for f in $E $D/ca2.msi $D/sem.msi $D/dist/patchd-agent-windows-amd64.exe $D/dist/patchd-agent-windows-arm64.exe; do "/c/Program Files/Windows Defender/MpCmdRun.exe" -Scan -ScanType 3 -File "$(cygpath -w $f)" -DisableRemediation 2>&1 | tr -d '\r' | tail -2; echo "FATO Defender em $(basename $f): saiu ${PIPESTATUS[0]}"; done
+;;
 esac
 limpa; echo "##### o servidor"; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; desliga; exit 0
