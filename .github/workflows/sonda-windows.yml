@@ -11,9 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: windows-2025, roda: 'sonda/win/rede.sh'}
-          - {onde: windows-2022, roda: 'sonda/win/rede.sh'}
-          - {onde: windows-2025, roda: 'sonda/win/velha.sh'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh g'}
+          - {onde: windows-2022, roda: 'sonda/win/msi.sh g'}
     name: ${{ matrix.roda }} ${{ matrix.onde }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45
@@ -25,7 +24,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - shell: powershell
-        run: .\.github\workflows\winrm.ps1
       - shell: bash
         run: bash ${{ matrix.roda }}
