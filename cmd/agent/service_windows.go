@@ -131,18 +131,8 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	}
 	defer s.Close()
 
-	// Falha: reinicia em 1 min, depois em 5, depois a cada 15; o contador zera em 1 dia.
-	// "NonCrashFailures": vale também quando o agente sai com erro, e não só quando cai.
-	actions := []mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 15 * time.Minute},
-	}
-	if err := s.SetRecoveryActions(actions, uint32((24 * time.Hour).Seconds())); err != nil {
-		fmt.Fprintf(stderr, "patchd-agent: aviso: ações de recuperação: %v\n", err)
-	}
-	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
-		fmt.Fprintf(stderr, "patchd-agent: aviso: recuperação em saída com erro: %v\n", err)
+	if err := setRecovery(s); err != nil {
+		fmt.Fprintf(stderr, "patchd-agent: aviso: %v\n", err)
 	}
 
 	if err := s.Start(); err != nil {
@@ -152,6 +142,23 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	fmt.Fprintf(stdout, "serviço %s instalado e iniciado\n  executável: %s\n  dados e log: %s\n",
 		serviceName, bin, filepath.Join(cfg.DataDir, "logs", "agent.log"))
 	return exitOK
+}
+
+// setRecovery diz ao Windows o que fazer quando o serviço cai: reinicia em 1 min, depois em 5, depois a cada 15; o contador zera em 1 dia.
+// "NonCrashFailures": vale também quando o agente sai com erro, e não só quando cai.
+func setRecovery(s *mgr.Service) error {
+	actions := []mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 15 * time.Minute},
+	}
+	if err := s.SetRecoveryActions(actions, uint32((24 * time.Hour).Seconds())); err != nil {
+		return fmt.Errorf("ações de recuperação: %w", err)
+	}
+	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
+		return fmt.Errorf("recuperação em saída com erro: %w", err)
+	}
+	return nil
 }
 
 // serviceUninstall para e remove o serviço e o executável instalado. A pasta de dados (com

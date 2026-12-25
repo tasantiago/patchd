@@ -38,7 +38,13 @@ func msiStarted(args []string) msiRun {
 
 // fromInstaller: o que o instalador deixou, se foi ele que iniciou o serviço. args são as opções do serviço.
 func fromInstaller(logger *slog.Logger, cfg *agentConfig, args *[]string, started []string) func(error) {
-	return takeMSI(logger, filepath.Dir(installedBinary()), cfg, msiStarted(started), func(ca string) error {
+	program := filepath.Dir(installedBinary())
+	if winpkg.Left(program) {
+		if err := withOwnService(setRecovery); err != nil {
+			logger.Warn("o Windows não aceitou o que fazer quando o serviço cai", "error", err)
+		}
+	}
+	return takeMSI(logger, program, cfg, msiStarted(started), func(ca string) error {
 		*args = withoutOption(*args, "ca-file")
 		if ca != "" {
 			*args = append(*args, "-ca-file", ca)
@@ -49,6 +55,17 @@ func fromInstaller(logger *slog.Logger, cfg *agentConfig, args *[]string, starte
 
 // setServiceArgs troca as opções do serviço, para a próxima partida.
 func setServiceArgs(args []string) error {
+	return withOwnService(func(s *mgr.Service) error {
+		c, err := s.Config()
+		if err != nil {
+			return err
+		}
+		c.BinaryPathName = serviceCommandLine(installedBinary(), append([]string{"service", "run"}, args...))
+		return s.UpdateConfig(c)
+	})
+}
+
+func withOwnService(do func(*mgr.Service) error) error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -59,10 +76,5 @@ func setServiceArgs(args []string) error {
 		return err
 	}
 	defer s.Close()
-	c, err := s.Config()
-	if err != nil {
-		return err
-	}
-	c.BinaryPathName = serviceCommandLine(installedBinary(), append([]string{"service", "run"}, args...))
-	return s.UpdateConfig(c)
+	return do(s)
 }
