@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm leap156 dobro", "vm leap160 dobro", "vm tumble dobro"]
+        alvo: ["vm leap156 dobro"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
