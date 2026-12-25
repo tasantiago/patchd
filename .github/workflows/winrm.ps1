@@ -10,6 +10,7 @@ $cert = New-SelfSignedCertificate -Subject 'CN=estacao.exemplo.local' -CertStore
 $raiz = New-Object System.Security.Cryptography.X509Certificates.X509Store 'Root', 'LocalMachine'
 $raiz.Open('ReadWrite'); $raiz.Add($cert); $raiz.Close()
 Enable-PSRemoting -SkipNetworkProfileCheck -Force -WarningAction SilentlyContinue | Out-Null
+Get-ChildItem WSMan:\localhost\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force # o que já vem no executor
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -HostName estacao.exemplo.local -Force | Out-Null
 "PATCHD_TEST_WINRM=$ip`nPATCHD_TEST_WINRM_USUARIO=$env:COMPUTERNAME\implanta`nPATCHD_TEST_WINRM_SENHA=$senha" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 Write-Output "WinRM com HTTPS em $ip"
