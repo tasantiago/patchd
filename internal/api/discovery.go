@@ -25,7 +25,7 @@ import (
 // Descoberta de rede (Aula 23.7): o admin cadastra faixas de IP; o servidor varre (sondagem
 // TCP a partir do container) e, cruzando com o inventário pelo IP e pelo nome, mostra os
 // hosts SEM AGENTE. A instalação automática Windows usa a credencial cifrada configurada;
-// comandos manuais continuam disponíveis para PowerShell/PsExec/SSH/GPO.
+// comandos manuais continuam disponíveis para PowerShell, GPO e SSH.
 
 // scanMaxRanges, scanTimeout: limites da varredura em segundo plano.
 const scanTimeout = 10 * time.Minute

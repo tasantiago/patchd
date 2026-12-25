@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/descoberta"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/release"
 )
@@ -49,18 +51,22 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	srv.Config.Handler = h
 	antes, _ := st.Machines(t.Context())
 
-	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
-	token := regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
-	r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {runtime.GOARCH}})
+	baixa := func() (token string, msi []byte) {
+		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
+		token = regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
+		return token, pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {runtime.GOARCH}}).Body.Bytes()
+	}
+	token, msi := baixa()
 	instalador := filepath.Join(t.TempDir(), "patchd-agente-0.90.0.msi")
-	if err := os.WriteFile(instalador, r.Body.Bytes(), 0o700); err != nil {
+	if err := os.WriteFile(instalador, msi, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	limpa := func() {
 		out, err := exec.Command(agente, "service", "uninstall").CombinedOutput()
 		t.Logf("desinstalar: %v: %s", err, out)
 		_ = os.RemoveAll(dados)
-	})
+	}
+	t.Cleanup(limpa)
 	registro := filepath.Join(t.TempDir(), "msiexec.log")
 	diario := func() string { b, _ := os.ReadFile(filepath.Join(dados, "logs", "agent.log")); return string(b) }
 	doWindows := func() string { // o registro do Windows Installer, em UTF-16
@@ -130,5 +136,37 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	}
 	if ms, _ := st.Machines(t.Context()); len(ms) != len(antes)+1 {
 		t.Errorf("a segunda vez registrou de novo: %d máquinas", len(ms))
+	}
+
+	// A instalação automática da Descoberta leva o mesmo arquivo pela entrada do comando. O que o WinRM faria aqui é o cmd.
+	limpa()
+	daEstacao := func(cmd string, entrada []byte) int {
+		t.Helper()
+		c := exec.CommandContext(t.Context(), "cmd.exe")
+		c.SysProcAttr, c.Stdin = &syscall.SysProcAttr{CmdLine: "cmd.exe /c " + cmd}, bytes.NewReader(entrada)
+		out, err := c.CombinedOutput()
+		if err != nil && c.ProcessState == nil {
+			t.Fatal(err)
+		}
+		if len(out) > 0 {
+			t.Logf("o comando da estação disse: %s", out)
+		}
+		if l, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramData"), "patchd-instalador-*")); len(l) > 0 {
+			t.Errorf("a pasta do instalador, com o token, ficou: %q", l)
+		}
+		return c.ProcessState.ExitCode()
+	}
+	_, msi = baixa()
+	if saiu := daEstacao(descoberta.WindowsCommand(msi), msi[:len(msi)-1]); saiu != 1 {
+		t.Errorf("o instalador que chegou pela metade: saiu com %d", saiu)
+	}
+	if _, err := os.Lstat(instalado); err == nil {
+		t.Error("o instalador que chegou pela metade instalou")
+	}
+	if saiu := daEstacao(descoberta.WindowsCommand(msi), msi); saiu != 0 {
+		t.Fatalf("o comando da Descoberta saiu com %d\nagente: %s\nservidor: %s", saiu, diario(), log.String())
+	}
+	if _, err := os.Lstat(filepath.Join(dados, credential.FileName)); err != nil {
+		t.Errorf("o comando da Descoberta não esperou o registro: %v", err)
 	}
 }

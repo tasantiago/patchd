@@ -64,19 +64,26 @@ func (a *api) winInstaller(token string, relay bool) winInstallerView {
 	return v
 }
 
-// windowsAgent lê o agente publicado. O anterior ao .msi não saberia o que fazer com os dados do registro: o serviço ficaria parado.
+// maxWindowsAgent: acima disso, não é o agente.
+const maxWindowsAgent = 100 << 20
+
+// windowsAgent lê o agente publicado e o confere com o manifesto. O anterior ao .msi não saberia o que fazer com os dados do registro: o serviço
+// ficaria parado.
 func (a *api) windowsAgent(version string, f release.File) ([]byte, error) {
 	file, err := a.releases.Open(version, f.Name)
 	if err != nil {
 		return nil, errors.New("o agente publicado não pôde ser lido")
 	}
 	defer file.Close()
-	data, err := io.ReadAll(file)
+	data, err := io.ReadAll(io.LimitReader(file, maxWindowsAgent+1))
 	if err != nil {
 		return nil, errors.New("o agente publicado não pôde ser lido")
 	}
+	if int64(len(data)) != f.Size || release.HashBytes(data) != f.SHA256 {
+		return nil, errors.New("o agente publicado não confere com o manifesto. Publique a versão de novo")
+	}
 	if !winpkg.Supported(data) {
-		return nil, fmt.Errorf("o agente publicado (%s) é anterior a este instalador. Publique a versão nova do agente, e o botão aparece aqui", version)
+		return nil, fmt.Errorf("o agente publicado (%s) é anterior a este instalador. Publique a versão nova do agente", version)
 	}
 	return data, nil
 }

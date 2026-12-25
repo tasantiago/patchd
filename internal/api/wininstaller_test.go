@@ -17,6 +17,23 @@ import (
 	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
+// dentroDoMsi: os dados do registro e o agente que o instalador leva.
+func dentroDoMsi(t *testing.T, corpo []byte) (s winpkg.Setup, agente string) {
+	t.Helper()
+	p, err := msitest.Open(corpo)
+	if err != nil {
+		t.Fatalf("o instalador não se lê: %v", err)
+	}
+	_, l, err := msitest.Cabinet(p.Streams["patchd.cab"])
+	if err == nil {
+		err = json.Unmarshal(l["dados"], &s)
+	}
+	if err != nil {
+		t.Fatalf("o gabinete do instalador: %v", err)
+	}
+	return s, string(l["agente"])
+}
+
 // docs/instalar-no-windows.md: o token criado no painel já vem com o .msi: o agente publicado, com o servidor, a CA e o token ao lado.
 func TestInstaladorDoWindows(t *testing.T) {
 	const sabe = " patchd-registro.json" // o agente que lê o que o .msi deixa
@@ -41,21 +58,7 @@ func TestInstaladorDoWindows(t *testing.T) {
 		r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessao, url.Values{"token": {token}, "processador": {processador}, "rele": {rele}})
 		return r.Result(), r.Body.Bytes()
 	}
-	abre := func(corpo []byte) (s winpkg.Setup, agente string) {
-		t.Helper()
-		p, err := msitest.Open(corpo)
-		if err != nil {
-			t.Fatalf("o instalador não se lê: %v", err)
-		}
-		_, l, err := msitest.Cabinet(p.Streams["patchd.cab"])
-		if err == nil {
-			err = json.Unmarshal(l["dados"], &s)
-		}
-		if err != nil {
-			t.Fatalf("o gabinete do instalador: %v", err)
-		}
-		return s, string(l["agente"])
-	}
+	abre := func(corpo []byte) (winpkg.Setup, string) { t.Helper(); return dentroDoMsi(t, corpo) }
 	r, corpo := baixa(sessaoAdmin, "amd64", token, "")
 	if r.StatusCode != http.StatusOK || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0.msi"` || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Content-Length") != strconv.Itoa(len(corpo)) {
 		t.Fatalf("%d %v", r.StatusCode, r.Header)

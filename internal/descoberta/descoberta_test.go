@@ -105,16 +105,22 @@ func TestInstallHints(t *testing.T) {
 		t.Fatalf("windows: %d dicas", len(win))
 	}
 	metodos := []string{win[0].Method, win[1].Method, win[2].Method}
-	if !slices.Equal(metodos, []string{"powershell", "psexec", "gpo"}) {
+	if !slices.Equal(metodos, []string{"powershell", "gpo", "ferramenta"}) {
 		t.Errorf("métodos: %v", metodos)
 	}
 	for _, h := range win {
-		if !strings.Contains(h.Command, "/quiet") || !strings.Contains(h.Command, "patchd-agente-") {
+		if !strings.Contains(h.Command, "msiexec") || !strings.Contains(h.Command, " /qn") || !strings.Contains(h.Command, "patchd-agente-") {
 			t.Errorf("%s sem o instalador calado: %s", h.Method, h.Command)
 		}
-		// A GPO mira uma OU inteira, não um IP; os outros levam o IP do host.
-		if h.Method != "gpo" && !strings.Contains(h.Command, "10.0.0.10") {
+		// A GPO e a ferramenta miram muitas máquinas, não um IP.
+		if h.Method == "powershell" && !strings.Contains(h.Command, "10.0.0.10") {
 			t.Errorf("%s sem IP: %s", h.Method, h.Command)
+		}
+		// O que os antivírus acusam não entra (docs/antivirus.md).
+		for _, ruim := range []string{"psexec", "bypass", "encodedcommand", "schtasks", "wmic"} {
+			if strings.Contains(strings.ToLower(h.Command+h.Note), ruim) {
+				t.Errorf("%s com %q: %s", h.Method, ruim, h.Command)
+			}
 		}
 		for _, separado := range []string{"patchd-token.txt", "ca.crt", "-enroll-token-file"} { // um arquivo só
 			if strings.Contains(h.Command, separado) {
