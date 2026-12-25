@@ -214,6 +214,17 @@ func TestAtualizarNoTumbleweed(t *testing.T) {
 	if d, err := instalaNo(noTumbleweed, s).Install(t.Context(), 7, todos); err != nil || !strings.HasSuffix(d, "8 packages to upgrade, 2 new, 1 to remove.") {
 		t.Fatalf("%q %v %q", d, err, s.fez)
 	}
+	// O pacote que mudou de nome some da lista, e não ficou faltando; a lista vazia, sim, não prova nada.
+	s = leap(t)
+	s.resp[zypAvisos], s.resp[dup] = semNada, "8 packages to upgrade, 1 new, 1 to remove.\n"
+	s.faz[dup] = func() { s.resp[rpmTodos] = strings.ReplaceAll(novo, "curl\t", "curl-novo\t") }
+	if _, err := instalaNo(noTumbleweed, s).Install(t.Context(), 7, todos); err != nil {
+		t.Errorf("trocado por outro: %v", err)
+	}
+	s.faz[dup] = func() { s.resp[rpmTodos] = "" }
+	if _, err := instalaNo(noTumbleweed, s).Install(t.Context(), 7, todos); err == nil {
+		t.Error("sem a lista, disse que deu certo")
+	}
 	const um = zyp + "--no-refresh update --auto-agree-with-licenses curl"
 	s = leap(t)
 	s.resp[zypAvisos], s.resp[um], s.faz[um] = semNada, "2 packages to upgrade.\n", func() { s.resp[rpmTodos] = novo }

@@ -22,7 +22,7 @@ Regra deste repositório: nenhum nome de host, IP, domínio interno, serial ou c
 - **RF-01** Coletar evidências de identidade (instalação: MachineGuid, `/etc/machine-id`; hardware: UUID de SMBIOS, serial, `platform_UUID`, MACs) e guardar o ID emitido pelo servidor no enrollment.
 - **RF-02** Coletar versão do SO (build + UBR; `os-release`; versão + build do macOS), arquitetura, último boot e relógio local.
 - **RF-03** Coletar software instalado: chaves Uninstall (64 bits, WOW6432Node, HKU); `dpkg-query`; `rpm`; `system_profiler` + `pkgutil`.
-- **RF-04** Escanear atualizações faltantes: WUA online (via WSUS) e offline (`wsusscn2.cab`); `apt-get -s` + `pro security-status`; `dnf advisory --json`; `softwareupdate --list`.
+- **RF-04** Escanear atualizações faltantes: WUA online (via WSUS) e offline (`wsusscn2.cab`); `apt-get -s` + `pro security-status`; `dnf advisory --json`; `zypper --xmlout list-patches` e `list-updates`; `softwareupdate --list`.
 - **RF-05** Detectar reboot pendente com pelo menos duas fontes por SO, quando existirem.
 - **RF-06** Coletar o estado do atualizador nativo (política de Windows Update/WSUS, `apt-config`, dnf automatic, preferências do `softwareupdate`).
 - **RF-07** Informar o frescor: data dos metadados de pacotes e do último scan bem-sucedido.

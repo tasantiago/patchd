@@ -86,7 +86,7 @@ máquinas, uma vez cada, com os volumes em alerta, e os itens da limpeza, de uma
 | temporários do sistema | `%SystemRoot%\Temp` | `systemd-tmpfiles --clean` | marcado |
 | temporários dos usuários | `AppData\Local\Temp` de cada perfil | não se aplica | marcado |
 | restos do patchd | `pacotes`, `tmp` e `bundles` da pasta de dados do agente | idem | marcado |
-| cache de download de atualizações | `SoftwareDistribution\Download` (o serviço Windows Update é parado e religado se estava rodando) | `apt-get clean` ou `dnf clean packages` | desmarcado |
+| cache de download de atualizações | `SoftwareDistribution\Download` (o serviço Windows Update é parado e religado se estava rodando) | `apt-get clean`, `dnf clean packages` ou `zypper clean` | desmarcado |
 | componentes antigos do sistema | `DISM /Online /Cleanup-Image /StartComponentCleanup` (até 2 horas; usa disco e CPU) | `journalctl --vacuum-size=200M`, a versão anterior de cada programa do Snap e as peças do Flatpak sem uso | desmarcado |
 
 Confirmada (com a mesma lista da conferência), cada máquina recebe um job assinado `limpeza`

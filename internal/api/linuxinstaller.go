@@ -163,6 +163,7 @@ func init() {
 	template.Must(pages.New("instalador-linux").Parse(`{{define "instalador-linux"}}{{if .Problem}}<p class="muted">Sem instalador num arquivo só: {{.Problem}}.</p>
 {{else}}{{range .Kinds}}<div class="instalador"><p><b>Num arquivo só</b> <span class="muted">· {{.Label}}</span></p>
 <form class="acao" method="post" action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="processador" value="{{.Arch}}">{{if $.Relay}}<input type="hidden" name="rele" value="1">{{end}}<button type="submit" name="formato" value="deb">Ubuntu, Debian e Mint (.deb)</button> <button type="submit" name="formato" value="rpm" class="sec">Fedora, RHEL, Rocky, Alma e openSUSE (.rpm)</button></form>
+<p>Na pasta do arquivo, o comando do seu sistema:</p>
 <pre class="comando">sudo apt install ./{{.Deb}}
 sudo dnf install ./{{.RPM}}
 sudo zypper install --allow-unsigned-rpm ./{{.RPM}}</pre></div>{{end}}
