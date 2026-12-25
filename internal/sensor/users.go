@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -146,7 +147,7 @@ func readSmall(dir, name string, max int64) ([]byte, error) {
 	if !info.Mode().IsRegular() || info.Size() > max {
 		return nil, fmt.Errorf("%s: não é arquivo comum de até %d bytes", name, max)
 	}
-	f, err := os.Open(path) // #nosec G304 G703 -- nome dentro de pasta conferida (descend); só leitura, com teto
+	f, err := platform.OpenPlain(path)
 	if err != nil {
 		return nil, err
 	}

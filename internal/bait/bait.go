@@ -497,7 +497,7 @@ func aside(home string, now time.Time) error {
 }
 
 func list(root *os.Root) ([]string, error) {
-	d, err := root.Open(Folder)
+	d, err := platform.OpenDirIn(root, Folder)
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +525,7 @@ func intact(root *os.Root, b bait, old stamp) (same bool, now stamp, err error) 
 	if now == old {
 		return true, now, nil
 	}
-	file, err := openPlain(root, name)
+	file, err := platform.OpenPlainIn(root, name)
 	if err != nil {
 		return false, now, err
 	}
