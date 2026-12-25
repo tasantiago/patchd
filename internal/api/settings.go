@@ -74,8 +74,6 @@ type tokenRow struct {
 	Note, Created, Expires, Status string
 	Uses, MaxUses                  int
 	CanRevoke                      bool
-	Relay                          bool // pelo relé: uso único, só pela porta do relé
-	Both                           bool // na rede interna e pelo relé
 	Renew                          *renewForm
 	Soon, LastUse                  string // "vence em 3 dias"; "há 2 h"
 }
@@ -92,6 +90,7 @@ type settingsView struct {
 	CASHA       string
 	Tokens      []tokenRow
 	Refused     []refusedGroup // quem não conseguiu se registrar (refused.go)
+	Relay       bool           // há um relé: o token vale também fora da rede
 	TTLs        []hourOption
 	MaxUses     int
 	MaxNote     int
@@ -351,7 +350,7 @@ func (a *api) agentView(r *http.Request, v *settingsView) error {
 	if err != nil {
 		return err
 	}
-	v.Refused = a.refusedGroups(refused, list)
+	v.Refused, v.Relay = a.refusedGroups(refused, list), a.relayAddr() != ""
 	waiting := map[int64]int{}
 	for _, x := range refused {
 		waiting[x.TokenID]++
@@ -359,7 +358,7 @@ func (a *api) agentView(r *http.Request, v *settingsView) error {
 	now := a.now()
 	for _, t := range list {
 		row := tokenRow{ID: t.ID, Note: dash(t.Note), Created: a.stamp(t.CreatedAt), Expires: a.expiry(t.ExpiresAt), Status: t.Status(now), Uses: t.Uses, MaxUses: t.MaxUses,
-			CanRevoke: t.RevokedAt == nil, Relay: t.Relay, Both: t.Both, Renew: renewal(t, waiting[t.ID])}
+			CanRevoke: t.RevokedAt == nil, Renew: renewal(t, waiting[t.ID])}
 		if t.Soon(now) {
 			row.Soon = "vence em " + leftText(t.ExpiresAt.Sub(now))
 		}
@@ -424,16 +423,11 @@ type tokenCreatedView struct {
 	CA                     bool
 	WinCommand, LinCommand string
 	Version                string
-	Relay                  string // token pelo relé: o endereço do relé (-relay)
-	Both                   bool   // vale na rede interna e pelo relé
+	Relay                  string // o endereço do relé, que vai nos instaladores; vazio: não há
 	Windows                winInstallerView
 	Mac                    macInstallerView
 	Linux                  linuxInstallerView
 }
-
-// relayTokenMaxHours: a validade máxima do token pelo relé (ele é aceito pela porta que a
-// internet alcança: vida curta).
-const relayTokenMaxHours = 168
 
 // createTokenAction: POST /painel/configuracao/agente/token. O token aparece uma única vez,
 // na resposta (sem redirecionamento: ele não vai para URL, histórico nem log).
@@ -446,29 +440,8 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 	note := strings.TrimSpace(r.PostFormValue("nota"))
 	hours, _ := strconv.Atoi(r.PostFormValue("validade"))
 	uses, err := strconv.Atoi(r.PostFormValue("usos"))
-	// Onde o token vale: só na rede interna (o comum), só pelo relé (uso único) ou nos dois
-	// (o lote de notebooks instalado de uma vez, dentro e fora da rede).
-	where := r.PostFormValue("onde")
-	if r.PostFormValue("rele") == "1" {
-		where = "rele"
-	}
-	relay, both := where == "rele", where == "ambos"
-	relayAddr := ""
-	if relay || both {
-		if relay {
-			uses, err = 1, nil // pelo relé: sempre uso único
-		}
-		if ri := a.relayInfo(); ri != nil {
-			relayAddr = ri.Addr
-		}
-	}
 	problem := ""
 	switch {
-	case (relay || both) && relayAddr == "":
-		problem = "Token com o relé: configure antes o endereço do relé (PATCHD_RELAY_ADDR, em Configuração › Parâmetros)."
-	case (relay || both) && (hours <= 0 || hours > relayTokenMaxHours):
-		problem = "Token com o relé: validade de 1 hora a 7 dias (ele é aceito pela porta que a internet alcança)."
-
 	case !slices.Contains(tokenTTLs, hours):
 		problem = "Escolha a validade da lista."
 	case err != nil || uses < 0 || uses > panelTokenMaxUses:
@@ -492,39 +465,23 @@ func (a *api) createTokenAction(w http.ResponseWriter, r *http.Request, s panel.
 	if hours > 0 {
 		expires = a.now().Add(time.Duration(hours) * time.Hour).UTC()
 	}
-	var id int64
-	switch {
-	case relay:
-		id, err = a.store.CreateRelayEnrollmentToken(r.Context(), hash, note, expires)
-	case both:
-		id, err = a.store.CreateBothEnrollmentToken(r.Context(), hash, note, expires, uses)
-	default:
-		id, err = a.store.CreateEnrollmentToken(r.Context(), hash, note, expires, uses)
-	}
+	id, err := a.store.CreateEnrollmentToken(r.Context(), hash, note, expires, uses)
 	if err != nil {
 		a.internalError(w, r, "criar token", err)
 		return
 	}
-	a.logger.Info("token de registro criado pelo painel", "token_id", id, "uses", uses, "pelo_rele", relay, "rede_e_rele", both, "expires_at", expires.Format(time.RFC3339),
+	a.logger.Info("token de registro criado pelo painel", "token_id", id, "uses", uses, "expires_at", expires.Format(time.RFC3339),
 		"username", s.Username, "request_id", RequestID(r.Context()))
-	detail := fmt.Sprintf("%d uso(s) (0 = ilimitado), validade: %s", uses, tokenExpiry(expires))
-	switch {
-	case relay:
-		detail = "pelo relé (uso único, só pela porta do relé), validade: " + tokenExpiry(expires)
-	case both:
-		detail = fmt.Sprintf("na rede interna e pelo relé, %d uso(s) (0 = ilimitado), validade: %s", uses, tokenExpiry(expires))
-	}
-	a.audit(r, s, "token.criar", fmt.Sprintf("token %d", id), detail)
+	a.audit(r, s, "token.criar", fmt.Sprintf("token %d", id), fmt.Sprintf("%d uso(s) (0 = ilimitado), validade: %s", uses, tokenExpiry(expires)))
 	v := tokenCreatedView{pageBase: a.baseFor(r.Context(), s, "Token de registro", "configuracao"), ID: id, Token: plain,
-		Expires: a.expiry(expires), Note: note, Uses: uses, CA: len(a.agentCA) > 0, Relay: relayAddr, Both: both}
+		Expires: a.expiry(expires), Note: note, Uses: uses, CA: len(a.agentCA) > 0, Relay: a.relayAddr()}
 	v.Server = a.publicURL
 	if v.Server == "" {
 		v.Server = "https://<endereço-do-servidor>"
 	}
 	v.Version, _ = a.publishedVersion()
-	v.WinCommand, v.LinCommand = installCommands(v.Server, plain, v.CA, relayAddr)
-	byRelay := relayAddr != ""
-	v.Windows, v.Mac, v.Linux = a.winInstaller(plain, byRelay), a.macInstaller(plain, byRelay), a.linuxInstaller(plain, byRelay)
+	v.WinCommand, v.LinCommand = installCommands(v.Server, plain, v.CA, v.Relay)
+	v.Windows, v.Mac, v.Linux = a.winInstaller(plain), a.macInstaller(plain), a.linuxInstaller(plain)
 	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, r, http.StatusOK, "token-criado", v)
 }

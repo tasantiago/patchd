@@ -67,8 +67,9 @@ func TestTokenPeloTerminal(t *testing.T) {
 	if !strings.HasPrefix(comum, identity.EnrollmentPrefix) {
 		t.Fatalf("na saída, só o token: %q", comum)
 	}
-	certo("token 2 criado", "create", "-relay", "-ttl", "24h")
-	certo("token 3 criado", "create", "-both", "-uses", "30", "-ttl", "72h")
+	// O -relay e o -both dos scripts de antes não fazem diferença: o token é igual aos outros.
+	certo("token 2 criado: limite de usos 1", "create", "-relay", "-ttl", "24h")
+	certo("token 3 criado: limite de usos 30, validade sem vencimento", "create", "-both", "-uses", "30", "-ttl", "0")
 
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url, 10*time.Second)
@@ -99,15 +100,13 @@ func TestTokenPeloTerminal(t *testing.T) {
 		"-uses deve ficar":           {"renew", "-id", "1", "-uses", "-1"},
 		"-ttl deve ser":              {"renew", "-id", "1", "-ttl", "721h"},
 		"token 9 não existe":         {"renew", "-id", "9"},
-		"vence em até 168h":          {"renew", "-id", "3", "-ttl", "0"},
-		"é de uso único":             {"renew", "-id", "2", "-uses", "3"},
 		"flag provided but not":      {"renew", "-prazo", "1h"},
 		"comando desconhecido \"x\"": {"x"},
 	} {
 		errado(quer, args...)
 	}
 	certo("token 1 renovado: mais 5 máquina(s)", "renew", "-id", "1", "-uses", "5", "-ttl", "48h")
-	certo("token 3 renovado: mais ilimitado máquina(s)", "renew", "-id", "3", "-uses", "0", "-ttl", "168h")
+	certo("token 2 renovado: mais ilimitado máquina(s), validade sem vencimento", "renew", "-id", "2", "-uses", "0", "-ttl", "0")
 	_, cred := identity.NewSecret(identity.CredentialPrefix)
 	if _, err := st.Enroll(ctx, identity.Hash(comum), identity.NewMachine{ID: identity.NewMachineID(), CredentialHash: cred, Keys: identity.Keys{HardwareKey: "1"}}); err != nil {
 		t.Fatalf("o mesmo valor, renovado: %v", err)

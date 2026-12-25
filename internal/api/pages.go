@@ -1257,17 +1257,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label for="nota">Descrição</label><input id="nota" name="nota" maxlength="{{.MaxNote}}" placeholder="ex.: notebooks da diretoria, outubro">
 <label for="validade">Validade</label><select id="validade" name="validade">{{range .TTLs}}<option value="{{.Hours}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="usos">Máquinas</label><input id="usos" name="usos" type="number" min="0" max="{{.MaxUses}}" value="1">
-<span>Onde vale</span><span class="escolhas">
-<label class="opcao-linha"><input type="radio" name="onde" value="interna" checked> <span><b>Só na rede interna</b> <small class="muted">o comum: a máquina se registra dentro da rede</small></span></label>
-<label class="opcao-linha"><input type="radio" name="onde" value="rele"> <span><b>Só pelo relé</b> <small class="muted">para um notebook que nunca entra na rede: uso único (ignora Máquinas), só vale pela porta do relé e vence em até 7 dias</small></span></label>
-<label class="opcao-linha"><input type="radio" name="onde" value="ambos"> <span><b>Na rede interna e pelo relé</b> <small class="muted">para um lote de notebooks instalado de uma vez (pela ferramenta de distribuição), dentro ou fora da rede: sem teto de 50 máquinas (0 permite usos ilimitados) e vence em até 7 dias. O agente tenta o servidor direto e, sem resposta, o relé</small></span></label>
-</span>
-<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com os instaladores. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna. Para uma GPO: 30 dias e Máquinas 0; perto de vencer, o patchd avisa, e renovar não troca o arquivo.</span></span>
+<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com os instaladores. Máquinas: 0 permite usos ilimitados. {{if .Relay}}Ele vale dentro da rede e fora dela, pelo relé: enquanto valer, quem tiver o instalador registra um computador de qualquer lugar. {{end}}Para uma GPO: 30 dias e Máquinas 0; perto de vencer, o patchd avisa, e renovar não troca o arquivo.</span></span>
 </form></div>
 {{template "recusados" .}}
 <div class="card"><div class="card-cab"><h2>Tokens de registro</h2><span class="muted">os mesmos do patchd-server token</span></div>
 {{if .Tokens}}<div class="tabela"><table><thead><tr><th>ID</th><th>Descrição</th><th>Criado</th><th>Vence</th><th>Usos</th><th>Estado</th><th></th></tr></thead>
-<tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}{{with .LastUse}}<br><small class="muted">último {{.}}</small>{{end}}</td><td>{{.Status}}{{with .Soon}} · <span class="v-laranja">{{.}}</span>{{end}}{{if .Relay}} · <span class="muted">pelo relé</span>{{else if .Both}} · <span class="muted">rede interna e relé</span>{{end}}</td>
+<tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}{{with .LastUse}}<br><small class="muted">último {{.}}</small>{{end}}</td><td>{{.Status}}{{with .Soon}} · <span class="v-laranja">{{.}}</span>{{end}}</td>
 <td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>
 {{with .Renew}}<tr class="renovar"><td></td><td colspan="6"><details><summary>Renovar o token {{.ID}}</summary>{{template "renovar-token" .}}</details></td></tr>{{end}}{{end}}</tbody></table></div>
 <p class="muted">Renovar dá prazo e quantidade novos ao mesmo token: o instalador que já foi distribuído continua servindo. O revogado não volta.</p>
@@ -1330,9 +1325,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <p><a href="/painel/configuracao?aba=agente">← Configuração › Agente</a></p>
 <h1>Token de registro {{.ID}}</h1>
 <p class="aviso atencao">Baixe agora: os instaladores levam o token dentro, e ele não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
-{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra {{if .Uses}}até {{.Uses}} máquina(s){{else}}quantas máquinas for preciso{{end}}, dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo arquivo em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
-{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. Os instaladores e os comandos já levam o endereço do relé; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
-<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
+{{with .Relay}}<p class="muted">Vale dentro da rede e fora dela: o agente tenta o servidor direto e, sem resposta, o relé ({{.}}). Os instaladores já levam os dois endereços.</p>
+{{end}}<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
 <details{{if .Windows.Problem}} open{{end}}><summary>Pelo PowerShell, com os arquivos separados</summary><p class="muted">Na pasta com o executável{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.WinCommand}}</pre></details></div>
 <div class="card" id="linux"><div class="card-cab"><h2>Linux</h2></div>{{template "instalador-linux" .Linux}}
 <details{{if .Linux.Problem}} open{{end}}><summary>Pelo terminal, com os arquivos separados</summary><p class="muted">Na pasta com o agente{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.LinCommand}}</pre></details></div>

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -156,7 +157,7 @@ func TestRegistroRecusadoERenovado(t *testing.T) {
 	}
 }
 
-// O token que o servidor não conhece, o do relé usado na rede e o nome que tenta virar página.
+// O token que o servidor não conhece, o nome que tenta virar página e quem veio pelo relé.
 func TestRegistroRecusadoOutrosMotivos(t *testing.T) {
 	h, st, _ := ambientePaginas(t)
 	ctx := context.Background()
@@ -164,11 +165,9 @@ func TestRegistroRecusadoOutrosMotivos(t *testing.T) {
 	if rc := tentaRegistrar(t, h, identity.EnrollmentPrefix+"inventado", `<script>alert(1)</script>`, "guid-a"); rc != http.StatusUnauthorized {
 		t.Fatal(rc)
 	}
-	rele, hash := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateRelayEnrollmentToken(ctx, hash, "", time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if rc := tentaRegistrar(t, h, rele, "NOTE-01", "guid-b"); rc != http.StatusUnauthorized {
+	um, _ := criaToken(t, st, "", time.Now().Add(-time.Hour), 1)
+	pelo := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r.WithContext(api.ViaRelay(r.Context()))) })
+	if rc := tentaRegistrar(t, pelo, um, "NOTE-01", "guid-b"); rc != http.StatusUnauthorized {
 		t.Fatal(rc)
 	}
 	if rc := tentaRegistrar(t, h, "sem o formato de um token", "NOTE-02", "guid-c"); rc != http.StatusUnauthorized {
@@ -176,18 +175,20 @@ func TestRegistroRecusadoOutrosMotivos(t *testing.T) {
 	}
 	b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String()
 	if f := faltando(b, "<h3>Um token que este servidor não conhece", "&lt;script&gt;alert(1)&lt;/script&gt;", "Crie um token aqui, baixe o instalador",
-		"<h3>Token 1 <", "só vale fora da rede, pelo relé", "Use neles o instalador de um token comum", "o token não vale por onde ele veio"); len(f) > 0 || strings.Contains(b, "<script>alert(1)") || strings.Contains(b, "NOTE-02") {
+		"<h3>Token 1 <", "<td><b>NOTE-01</b></td><td>Windows</td><td><code>pelo relé</code></td><td>token vencido</td>"); len(f) > 0 || strings.Contains(b, "<script>alert(1)") || strings.Contains(b, "NOTE-02") {
 		t.Errorf("faltou %q em\n%s", f, b)
 	}
-	// O do relé ainda não usado renova só por prazo curto, e sempre para um computador.
-	if l := local(pagina(h, "POST", "/painel/configuracao/agente/token/1/renovar", sessaoAdmin, url.Values{"validade": {"720"}})); l != aba+"&renovar-erro=validade" {
-		t.Errorf("30 dias para o relé: %s", l)
+	// O de um computador só, renovado, serve a quantos se disser, por qualquer prazo da lista, dos dois lados.
+	if l := local(pagina(h, "POST", "/painel/configuracao/agente/token/1/renovar", sessaoAdmin, url.Values{"validade": {"720"}, "mais": {"2"}})); l != aba+"&renovado=1" {
+		t.Errorf("renovar: %s", l)
 	}
-	if l := local(pagina(h, "POST", "/painel/configuracao/agente/token/1/renovar", sessaoAdmin, url.Values{"validade": {"168"}, "mais": {"40"}})); l != aba+"&renovado=1" {
-		t.Errorf("7 dias: %s", l)
+	if toks, _ := st.EnrollmentTokens(ctx); len(toks) != 1 || toks[0].MaxUses != 2 || time.Until(toks[0].ExpiresAt) < 719*time.Hour {
+		t.Errorf("o token: %+v", toks)
 	}
-	if toks, _ := st.EnrollmentTokens(ctx); len(toks) != 1 || toks[0].MaxUses != 1 || time.Until(toks[0].ExpiresAt) < 167*time.Hour {
-		t.Errorf("o token do relé: %+v", toks)
+	for i, porta := range []http.Handler{pelo, h} {
+		if rc := tentaRegistrar(t, porta, um, "NOTE-01", "guid-"+strconv.Itoa(i)); rc != http.StatusCreated {
+			t.Errorf("depois de renovar: %d", rc)
+		}
 	}
 }
 
