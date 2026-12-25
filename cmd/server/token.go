@@ -28,8 +28,7 @@ const (
 const tokenUsage = `uso: patchd-server token <comando> [opções]
 
 comandos:
-  create   cria um token de enrollment e o mostra uma única vez
-           (-relay: só pelo relé, uso único; -both: na rede interna e pelo relé, quantidade configurável; 0 = ilimitado)
+  create   cria um token de enrollment e o mostra uma única vez; ele vale dentro da rede e fora dela, pelo relé
   list     lista os tokens (nunca os segredos)
   renew    dá prazo e usos novos a um token pelo ID, com o mesmo valor: o instalador já distribuído volta a servir
   revoke   revoga um token pelo ID; o revogado não volta
@@ -96,34 +95,11 @@ func tokenCreate(ctx context.Context, st *store.Postgres, args []string, stdout,
 	uses := fs.Int("uses", 1, "número máximo de máquinas; 0 = ilimitado")
 	ttl := fs.Duration("ttl", 24*time.Hour, "validade: 0 = sem vencimento, ex.: 2h, 72h (máximo 720h)")
 	note := fs.String("note", "", "descrição para a lista, ex.: \"piloto do prédio sede\"")
-	relay := fs.Bool("relay", false, "token pelo relé (docs/rele.md): uso único, só vale pela porta do relé, validade de até 168h")
-	both := fs.Bool("both", false, "vale na rede interna e pelo relé (docs/rele.md): quantidade configurável; 0 = ilimitado, validade de até 168h")
+	for _, old := range []string{"relay", "both"} { // os scripts de antes de um token só continuam rodando
+		fs.Bool(old, false, "sem efeito: todo token vale dentro da rede e pelo relé")
+	}
 	if err := fs.Parse(args); err != nil {
 		return exitConfig
-	}
-	if *relay && *both {
-		fmt.Fprintln(stderr, "patchd-server: escolha -relay (só pelo relé) ou -both (rede interna e relé)")
-		return exitConfig
-	}
-	if *both {
-
-		if *ttl <= 0 || *ttl > 168*time.Hour {
-			fmt.Fprintln(stderr, "patchd-server: o token -both vence em até 168h (7 dias); -ttl 0 não vale")
-			return exitConfig
-		}
-	}
-	if *relay {
-		given := false
-		fs.Visit(func(f *flag.Flag) { given = given || f.Name == "uses" })
-		if given && *uses != 1 {
-			fmt.Fprintln(stderr, "patchd-server: o token -relay é de uso único (-uses 1)")
-			return exitConfig
-		}
-		*uses = 1
-		if *ttl <= 0 || *ttl > 168*time.Hour {
-			fmt.Fprintln(stderr, "patchd-server: o token -relay vence em até 168h (7 dias); -ttl 0 não vale")
-			return exitConfig
-		}
 	}
 	if *uses < 0 || *uses > tokenMaxUses {
 		fmt.Fprintf(stderr, "patchd-server: -uses deve ficar entre 0 (ilimitado) e %d\n", tokenMaxUses)
@@ -139,16 +115,7 @@ func tokenCreate(ctx context.Context, st *store.Postgres, args []string, stdout,
 	if *ttl > 0 {
 		expires = time.Now().Add(*ttl).UTC()
 	}
-	var id int64
-	var err error
-	switch {
-	case *relay:
-		id, err = st.CreateRelayEnrollmentToken(ctx, hash, *note, expires)
-	case *both:
-		id, err = st.CreateBothEnrollmentToken(ctx, hash, *note, expires, *uses)
-	default:
-		id, err = st.CreateEnrollmentToken(ctx, hash, *note, expires, *uses)
-	}
+	id, err := st.CreateEnrollmentToken(ctx, hash, *note, expires, *uses)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-server: criar token: %v\n", err)
 		return exitRuntime
@@ -167,16 +134,9 @@ func tokenList(ctx context.Context, st *store.Postgres, stdout, stderr io.Writer
 	}
 	now := time.Now()
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSITUAÇÃO\tUSOS\tVENCE (UTC)\tRELÉ\tNOTA")
+	fmt.Fprintln(tw, "ID\tSITUAÇÃO\tUSOS\tVENCE (UTC)\tNOTA")
 	for _, t := range list {
-		via := "-"
-		switch {
-		case t.Relay:
-			via = "só o relé"
-		case t.Both:
-			via = "rede e relé"
-		}
-		fmt.Fprintf(tw, "%d\t%s\t%d/%s\t%s\t%s\t%s\n", t.ID, t.Status(now), t.Uses, tokenUsesText(t.MaxUses), tokenExpiryText(t.ExpiresAt), via, t.Note)
+		fmt.Fprintf(tw, "%d\t%s\t%d/%s\t%s\t%s\n", t.ID, t.Status(now), t.Uses, tokenUsesText(t.MaxUses), tokenExpiryText(t.ExpiresAt), t.Note)
 	}
 	_ = tw.Flush()
 	return exitOK
@@ -187,7 +147,7 @@ func tokenRenew(ctx context.Context, st *store.Postgres, args []string, now time
 	fs := flag.NewFlagSet("token renew", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	id := fs.Int64("id", 0, "ID do token (veja \"token list\")")
-	ttl := fs.Duration("ttl", 24*time.Hour, "validade a partir de agora: 0 = sem vencimento, ex.: 72h (máximo 720h; com o relé, 168h)")
+	ttl := fs.Duration("ttl", 24*time.Hour, "validade a partir de agora: 0 = sem vencimento, ex.: 72h (máximo 720h)")
 	uses := fs.Int("uses", 1, "quantas máquinas mais, a partir de agora; 0 = ilimitado")
 	if err := fs.Parse(args); err != nil {
 		return exitConfig
@@ -213,17 +173,9 @@ func tokenRenew(ctx context.Context, st *store.Postgres, args []string, now time
 		fmt.Fprintf(stderr, "patchd-server: token %d não existe\n", *id)
 		return exitRuntime
 	}
-	t := list[i]
-	switch {
-	case !t.Renewable():
-		fmt.Fprintf(stderr, "patchd-server: o token %d não volta: foi revogado, ou é do relé e já serviu à única máquina que podia; crie outro\n", *id)
+	if !list[i].Renewable() {
+		fmt.Fprintf(stderr, "patchd-server: o token %d foi revogado, e não volta; crie outro\n", *id)
 		return exitRuntime
-	case (t.Relay || t.Both) && (*ttl <= 0 || *ttl > 168*time.Hour):
-		fmt.Fprintln(stderr, "patchd-server: o token que vale pelo relé vence em até 168h (7 dias); -ttl 0 não vale")
-		return exitConfig
-	case t.Relay && *uses != 1:
-		fmt.Fprintln(stderr, "patchd-server: o token -relay é de uso único (-uses 1)")
-		return exitConfig
 	}
 	expires := time.Time{}
 	if *ttl > 0 {

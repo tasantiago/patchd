@@ -22,7 +22,6 @@ import (
 // winInstallerView é o cartão do Windows, na página do token criado.
 type winInstallerView struct {
 	Token   string
-	Relay   bool
 	Kinds   []winInstallerKind
 	Problem string // por que o servidor não monta o instalador
 }
@@ -41,8 +40,8 @@ func winInstallerName(version, arch string) string {
 	return ""
 }
 
-func (a *api) winInstaller(token string, relay bool) winInstallerView {
-	v := winInstallerView{Token: token, Relay: relay}
+func (a *api) winInstaller(token string) winInstallerView {
+	v := winInstallerView{Token: token}
 	version, files, problem := a.publishedAgents("windows")
 	if v.Problem = problem; problem != "" {
 		return v
@@ -104,10 +103,7 @@ func (a *api) winInstallerAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, "/painel/configuracao?"+url.Values{"aba": {"agente"}, "instalador-erro": {problem}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	setup := winpkg.Setup{Server: a.publicURL, Token: token, CA: string(a.agentCA)}
-	if ri := a.relayInfo(); ri != nil && r.PostFormValue("rele") == "1" {
-		setup.Relay = ri.Addr
-	}
+	setup := winpkg.Setup{Server: a.publicURL, Token: token, CA: string(a.agentCA), Relay: a.relayAddr()}
 	agent, err := a.windowsAgent(version, files[arch])
 	if err != nil {
 		a.internalError(w, r, "ler o agente do Windows", err)
@@ -139,7 +135,7 @@ func (v winInstallerView) First() string {
 func init() {
 	template.Must(pages.New("instalador-windows").Parse(`{{define "instalador-windows"}}{{if .Problem}}<p class="muted">Sem instalador num arquivo só: {{.Problem}}.</p>
 {{else}}<p><b>Num arquivo só</b></p>
-<form class="acao" method="post" action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="{{.Token}}">{{if .Relay}}<input type="hidden" name="rele" value="1">{{end}}{{range $i, $k := .Kinds}}<button type="submit" name="processador" value="{{$k.Arch}}"{{if $i}} class="sec"{{end}}>{{$k.Label}}</button> {{end}}</form>
+<form class="acao" method="post" action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="{{.Token}}">{{range $i, $k := .Kinds}}<button type="submit" name="processador" value="{{$k.Arch}}"{{if $i}} class="sec"{{end}}>{{$k.Label}}</button> {{end}}</form>
 <p>No computador: dois cliques no arquivo e <b>Sim</b> na pergunta do Windows. Em menos de um minuto, uma janela diz se deu certo. Sem rede na hora, o agente fica instalado e se registra quando alcançar o servidor.</p>
 <p>Em muitos de uma vez, sem janela. Pela GPO, num <code>.cmd</code> no script de inicialização do computador:</p>
 <pre class="comando">if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\{{.First}}" /qn</pre>

@@ -19,7 +19,6 @@ registrar computadores, e ninguém percebe: na tela do computador novo não apar
 | *já registrou os computadores que podia* | **Renovar o token**, com mais computadores |
 | *revogado em…* | Um token revogado não volta. Crie outro, baixe o instalador e troque o arquivo. Se ninguém deveria estar usando este, veja na lista de onde os pedidos vêm |
 | *Um token que este servidor não conhece* | O instalador é de outro servidor, ou o token foi digitado errado. Crie um token aqui e use o instalador dele |
-| *só vale fora da rede, pelo relé*, ou *só vale dentro da rede* | O token não serve por onde o computador chega. Use o instalador de um que sirva ([rele.md](rele.md)) |
 | *valendo* | Já renovaram: é só esperar, ou rodar o instalador de novo |
 
 ## Renovar o token
@@ -32,11 +31,10 @@ O botão dá ao **mesmo token** um prazo e uma quantidade novos. O valor não mu
 - No Linux e no Mac, o instalador recusado não deixa o agente no computador. Renovado o token, rode-o de novo: no Linux, basta
   `sudo /usr/lib/patchd-instalador/instalar.sh`, que ficou lá.
 
-O prazo conta a partir de agora: até 30 dias, ou sem vencimento. O token que vale pelo relé vai até 7 dias, porque a internet alcança a porta dele.
-O de uso único do relé só se renova se ninguém o usou.
+O prazo conta a partir de agora: até 30 dias, ou sem vencimento.
 
-Pelo robô, o token ganha o prazo de costume (30 dias, ou 7 com o relé) e lugar para todos os que esperam. O que não tinha limite de computadores
-continua sem. A confirmação pede o código do autenticador, como uma aprovação. No terminal:
+Pelo robô, o token ganha o prazo de costume (30 dias) e lugar para todos os que esperam. O que não tinha limite de computadores continua sem. A
+confirmação pede o código do autenticador, como uma aprovação. No terminal:
 
 ```bash
 patchd-server token renew -id 12 -ttl 720h -uses 50
@@ -45,7 +43,7 @@ patchd-server token renew -id 12 -ttl 720h -uses 50
 Só quem administra renova, e cada renovação fica na auditoria (`token.renovar`), entre as ações sensíveis.
 
 **Renovar ou criar outro?** Renove o que você sabe onde está. Se o arquivo pode ter ido parar em outras mãos, revogue-o e crie outro: quem tem o
-instalador registra um computador.
+instalador registra um computador, de dentro da rede ou, pelo [relé](rele.md), de fora dela.
 
 ## Antes de vencer
 

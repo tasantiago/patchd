@@ -248,7 +248,7 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 		return out, nil
 	case http.StatusUnauthorized:
 		return out, &refusedError{fmt.Errorf("o servidor recusou o token de enrollment (desconhecido, vencido, esgotado ou revogado; "+
-			"o token pelo relé só vale fora da rede, e o comum só dentro; o motivo está no painel, em Configuração › Agente, e no log do servidor, request_id %s)", requestID)}
+			"o motivo está no painel, em Configuração › Agente, e no log do servidor, request_id %s)", requestID)}
 	default:
 		var e protocol.ErrorResponse
 		_ = json.Unmarshal(data, &e)

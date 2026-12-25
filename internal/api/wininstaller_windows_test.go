@@ -53,7 +53,7 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	antes, _ := st.Machines(t.Context())
 
 	baixa := func() (token string, msi []byte) {
-		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
+		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}}).Body.String()
 		token = regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
 		return token, pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {runtime.GOARCH}}).Body.Bytes()
 	}

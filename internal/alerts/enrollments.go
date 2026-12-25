@@ -69,7 +69,7 @@ func EnrollNotices(ctx context.Context, st EnrollStore, sent func(keys []string)
 		if now.Sub(r.LastAt) > enrollRecent || now.Sub(r.FirstAt) < enrollSettle {
 			continue
 		}
-		if t, ok := byID[r.TokenID]; ok && r.Reason != identity.RefusedPort && t.Refuses(now, r.ViaRelay) == nil {
+		if t, ok := byID[r.TokenID]; ok && t.Refuses(now) == nil {
 			continue // já renovaram: entra sozinho na próxima tentativa
 		}
 		if groups[r.TokenID] == nil {
@@ -128,11 +128,11 @@ func refusedNotice(t identity.EnrollmentToken, rows []identity.RefusedEnrollment
 	if len(rows) > 1 {
 		n.Subject = fmt.Sprintf("%d computadores não conseguem se registrar", len(rows))
 	}
-	if t.ID != 0 && rows[0].Reason != identity.RefusedPort && t.Renewable() {
+	if t.ID != 0 && t.Renewable() {
 		n.TokenID = t.ID
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s, e %s:\n", tokenProblem(t, rows[0], now), waitingText(len(rows), len(fresh)))
+	fmt.Fprintf(&b, "%s, e %s:\n", tokenProblem(t, now), waitingText(len(rows), len(fresh)))
 	for i, r := range fresh {
 		if i == maxListed {
 			break
@@ -145,7 +145,7 @@ func refusedNotice(t identity.EnrollmentToken, rows []identity.RefusedEnrollment
 		}
 	}
 	b.WriteString(more(len(fresh)))
-	b.WriteString("\n\n" + tokenFix(t, rows[0], n.TokenID != 0))
+	b.WriteString("\n\n" + tokenFix(t))
 	n.Body = b.String()
 	return n, nil
 }
@@ -173,16 +173,12 @@ func tokenName(t identity.EnrollmentToken) string {
 }
 
 // tokenProblem: o que houve com o token.
-func tokenProblem(t identity.EnrollmentToken, r identity.RefusedEnrollment, now time.Time) string {
+func tokenProblem(t identity.EnrollmentToken, now time.Time) string {
 	if t.ID == 0 {
 		return "O token de um instalador não é deste servidor"
 	}
 	s := tokenName(t)
 	switch {
-	case r.Reason == identity.RefusedPort && t.Relay:
-		return s + " só vale fora da rede, pelo relé"
-	case r.Reason == identity.RefusedPort:
-		return s + " só vale dentro da rede"
 	case t.RevokedAt != nil:
 		return s + " foi revogado em " + stamp(*t.RevokedAt)
 	case t.Status(now) == identity.RefusedExpired:
@@ -192,13 +188,11 @@ func tokenProblem(t identity.EnrollmentToken, r identity.RefusedEnrollment, now 
 }
 
 // tokenFix: o que fazer.
-func tokenFix(t identity.EnrollmentToken, r identity.RefusedEnrollment, renews bool) string {
+func tokenFix(t identity.EnrollmentToken) string {
 	switch {
 	case t.ID == 0:
 		return "Em Configuração › Agente, crie um token, baixe o instalador e use-o nestes computadores."
-	case r.Reason == identity.RefusedPort:
-		return "Em Configuração › Agente, crie um token que valha por onde estes computadores chegam, e use neles o instalador dele."
-	case !renews:
+	case !t.Renewable():
 		return "Este token não volta. Em Configuração › Agente, crie outro, baixe o instalador de novo e troque o arquivo."
 	}
 	return "Renove o token em Configuração › Agente, sem trocar o instalador: o Windows que já tem o agente instalado entra sozinho em até 5 minutos, e os outros, quando o instalador rodar de novo."

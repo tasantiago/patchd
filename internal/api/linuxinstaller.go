@@ -27,15 +27,14 @@ const (
 // linuxInstallerView é o cartão do Linux, na página do token criado.
 type linuxInstallerView struct {
 	Token   string
-	Relay   bool
 	Kinds   []linuxInstallerKind
 	Problem string // por que o servidor não monta o instalador
 }
 
 type linuxInstallerKind struct{ Arch, Label, Deb, RPM string }
 
-func (a *api) linuxInstaller(token string, relay bool) linuxInstallerView {
-	v := linuxInstallerView{Token: token, Relay: relay}
+func (a *api) linuxInstaller(token string) linuxInstallerView {
+	v := linuxInstallerView{Token: token}
 	version, files, problem := a.publishedAgents("linux")
 	if v.Problem = problem; problem != "" {
 		return v
@@ -113,10 +112,7 @@ func (a *api) linuxInstallerAction(w http.ResponseWriter, r *http.Request, s pan
 		http.Redirect(w, r, "/painel/configuracao?"+url.Values{"aba": {"agente"}, "instalador-erro": {problem}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	relay := ""
-	if ri := a.relayInfo(); ri != nil && r.PostFormValue("rele") == "1" {
-		relay = ri.Addr
-	}
+	relay := a.relayAddr()
 	file, err := a.releases.Open(version, files[arch].Name)
 	if err != nil {
 		a.internalError(w, r, "ler o agente do Linux", err)
@@ -162,7 +158,7 @@ func (a *api) linuxInstallerAction(w http.ResponseWriter, r *http.Request, s pan
 func init() {
 	template.Must(pages.New("instalador-linux").Parse(`{{define "instalador-linux"}}{{if .Problem}}<p class="muted">Sem instalador num arquivo só: {{.Problem}}.</p>
 {{else}}{{range .Kinds}}<div class="instalador"><p><b>Num arquivo só</b> <span class="muted">· {{.Label}}</span></p>
-<form class="acao" method="post" action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="processador" value="{{.Arch}}">{{if $.Relay}}<input type="hidden" name="rele" value="1">{{end}}<button type="submit" name="formato" value="deb">Ubuntu, Debian e Mint (.deb)</button> <button type="submit" name="formato" value="rpm" class="sec">Fedora, RHEL, Rocky, Alma e openSUSE (.rpm)</button></form>
+<form class="acao" method="post" action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="processador" value="{{.Arch}}"><button type="submit" name="formato" value="deb">Ubuntu, Debian e Mint (.deb)</button> <button type="submit" name="formato" value="rpm" class="sec">Fedora, RHEL, Rocky, Alma e openSUSE (.rpm)</button></form>
 <p>Na pasta do arquivo, o comando do seu sistema:</p>
 <pre class="comando">sudo apt install ./{{.Deb}}
 sudo dnf install ./{{.RPM}}

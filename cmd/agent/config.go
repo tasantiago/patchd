@@ -37,8 +37,8 @@ type agentConfig struct {
 	// NoScreen: o agente recusa a Tela remota (docs/tela-remota.md), mesmo com a pergunta na
 	// tela. Como o NoTerminal, fica na linha de comando do serviço.
 	NoScreen bool
-	// Relay (docs/rele.md): o relé na nuvem (host:porta) para registrar fora da rede, com o
-	// token "pelo relé". Fica gravado no estado; depois, o servidor manda o dele no check-in.
+	// Relay (docs/rele.md): o relé na nuvem (host:porta) para registrar fora da rede.
+	// Fica gravado no estado; depois, o servidor manda o dele no check-in.
 	Relay       string
 	ShowVersion bool
 	Inventory   bool // coleta o inventário, imprime em JSON e sai
@@ -85,7 +85,7 @@ func loadAgentConfig(args []string, look config.Lookup, usage io.Writer) (agentC
 	fs.StringVar(&cfg.CAFile, "ca-file", config.String(look, "PATCHD_CA_FILE", ""),
 		"certificado da CA do servidor, em PEM; com ele, o agente confia só nessa CA (env PATCHD_CA_FILE)")
 	fs.StringVar(&cfg.Relay, "relay", config.String(look, "PATCHD_RELAY", ""),
-		"install e enroll fora da rede: o relé na nuvem, host:porta, ex.: 203.0.113.10:8443 (env PATCHD_RELAY); vai com o token pelo relé")
+		"install e enroll fora da rede: o relé na nuvem, host:porta, ex.: 203.0.113.10:8443 (env PATCHD_RELAY)")
 	fs.BoolVar(&cfg.UserApp, "user-app", envUserApp,
 		"abre o aplicativo da sessão no logon (Central no Windows, padronização nos três sistemas); -user-app=false tira (env PATCHD_USER_APP)")
 	var signers string

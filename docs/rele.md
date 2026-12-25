@@ -20,8 +20,8 @@ banco, certificado nem chave. O servidor, o banco e os arquivos continuam dentro
   sai da rede interna; um relé adulterado não se passa pelo servidor nem assina jobs.
 - **Porta só de agentes** (`PATCHD_AGENT_LISTEN_ADDR`): a única que o túnel alcança. Atende as
   rotas do agente (`/api/v1/agent/...`, sempre com a credencial da máquina), o `/healthz` e o
-  registro **só com o token pelo relé** (seção 5.1); recusa o painel e a API de leitura. As
-  recusas vão para o log, no máximo uma linha por minuto.
+  registro, com um token válido (seção 5.1); recusa o painel e a API de leitura. As recusas vão
+  para o log, no máximo uma linha por minuto.
 - **Dentro ou fora:** o servidor guarda por qual porta chegou o último check-in; o Resumo da
   máquina mostra "Rede: fora da rede (pelo relé na nuvem)" ou "dentro da rede". Pelo relé, o
   servidor vê o endereço do relé no túnel (o mesmo para todo notebook fora da rede): ele não é
@@ -220,62 +220,56 @@ que está na URL do agente; ex.: `bind :8443` se os agentes usam `:8443`).
 - **Certificado** da CA interna com o nome no SAN; `PATCHD_PUBLIC_URL` com nome e porta; os
   agentes instalados mudam de endereço pelo job `server_url`.
 
-### 5.1. Instalar num notebook que nunca entra na rede
+### 5.1. Instalar fora da rede: um token só
 
-O notebook comum se registra dentro da rede e aprende o relé no primeiro check-in. Para o que
-nunca passa pela rede, há o **token pelo relé**:
+O token de registro é **um só, e vale dos dois lados**: dentro da rede e fora dela, pelo relé. Não há
+o que escolher ao criá-lo, e serve igual ao notebook que nunca entra na rede, ao lote preparado de uma
+vez e ao computador que fica na mesa.
 
-- **Uso único** (uma máquina), **validade de até 7 dias**, e **só vale pela porta do relé**.
-  Dentro da rede ele é recusado; o token comum, ao contrário, é recusado pelo relé. Um token
-  comum vazado não vira cadastro pela internet, e o pelo relé serve a uma máquina só.
-- Criação: **Configuração › Agente › Tokens de registro**, marque **Pelo relé** (exige o
-  `PATCHD_RELAY_ADDR` em Parâmetros), ou `patchd-server token create -relay -ttl 24h -note
-  "notebook X"`. A lista mostra a marca "pelo relé"; a criação vai para a auditoria.
-- O instalador baixado da página do token já leva o endereço do relé, junto com o do servidor, a CA e o token: no
-  notebook, dois cliques ([no Windows](instalar-no-windows.md)). O comando da tela, para quem instala com os
-  arquivos separados, leva o `-relay IP_DO_RELE:8443`.
+- **Criação:** **Configuração › Agente**, com a validade e a quantidade de máquinas (0: sem limite), ou
+  `patchd-server token create -uses 30 -ttl 72h -note "lote de notebooks"`.
+- **O instalador já leva o relé.** Com o `PATCHD_RELAY_ADDR` em Parâmetros, o arquivo baixado da página do
+  token tem dentro o endereço do servidor, o do relé, a CA e o token: é o mesmo para quem está dentro e
+  para quem está fora ([no Windows](instalar-no-windows.md)). O comando da tela, para quem instala com os
+  arquivos separados, leva o `-relay IP_DO_RELE:8443`. O instalador baixado antes de o relé existir
+  registra só dentro da rede: baixe outro.
+- **O caminho é o agente que escolhe:** tenta o servidor direto (3 s) e, sem resposta, registra pelo relé.
+  O TLS confere o certificado no nome do servidor, com a CA interna (`-ca-file`): um relé falso não se
+  passa pelo servidor. O relé fica gravado no estado do agente (não na linha do serviço), e o primeiro
+  check-in já sai por ele; depois, vale o que o servidor manda no check-in.
+- `-relay` vai também com `-offline` (o notebook preparado sem rede, que se registra quando conectar, de
+  dentro ou de fora): veja "Instalação offline" em `docs/operacao.md`.
+- No log do servidor, o registro traz `pelo_rele=true` quando veio por ele.
 
-  O agente tenta o servidor direto (3 s); sem resposta, registra pelo relé. O TLS confere o
-  certificado no nome do servidor, com a CA interna (`-ca-file`): um relé falso não se passa
-  pelo servidor. O relé fica gravado no estado do agente (não na linha do serviço), e o
-  primeiro check-in já sai por ele; depois, vale o que o servidor manda no check-in.
-- `-relay` vai também com `-offline` (o notebook preparado sem rede, que se registra quando
-  conectar, de dentro ou de fora): veja "Instalação offline" em `docs/operacao.md`. O token
-  pelo relé vence em até 7 dias: o notebook tem de conectar dentro desse prazo. Agente
-  anterior a esta versão não conhece o `-relay` (e o anterior recusa `-relay` com
-  `-offline`).
-- No log do servidor, o registro traz `pelo_rele=true`; uma recusa diz o motivo ("é de
-  registro pelo relé e só vale pela porta do relé", "é da rede interna e não vale pelo relé").
+**O que isso pede de quem administra.** Enquanto o token valer, quem tiver o instalador registra um
+computador de qualquer lugar da internet. Isso não dá acesso ao painel nem aos outros computadores: quem
+entra recebe só o que o parque recebe (as atualizações aprovadas, o catálogo da Central) e aparece no
+Inventário. Ainda assim:
 
-### 5.2. Instalar um lote de notebooks, dentro ou fora da rede
+- guarde o instalador como uma senha, e apague-o de onde não é mais usado;
+- dê ao token o prazo e a quantidade de que o trabalho precisa. Para uma GPO, 30 dias e renovar quando o
+  aviso chegar ([registros-recusados.md](registros-recusados.md));
+- **revogue o que circulou e não se usa mais**, em Configuração › Agente. Revogar não mexe em quem já se
+  registrou.
 
-Para instalar de uma vez um lote (pela ferramenta de distribuição de software, por exemplo),
-sem saber quais notebooks estão na rede no momento, há o **token da rede interna e do relé**:
+**Os tokens de antes de 25/12/2026** eram de três tipos: da rede interna, do relé (uma máquina, até 7
+dias) e dos dois. Desde a migração 0143, todos valem dos dois lados, com o prazo e a quantidade que já
+tinham. Se há um token antigo **sem vencimento** com o instalador espalhado, ele agora também registra de
+fora da rede: revogue-o, ou deixe-o se é isso que se quer. Os comandos com `-relay` ou `-both` continuam
+rodando, sem efeito.
 
-- Vale **pelas duas portas**, com **quantidade configurável de máquinas** e vence em **até 7 dias**. Use
-  **Máquinas = 0** no painel ou **`-uses 0`** na linha de comando para **usos ilimitados**;
-  um valor positivo limita o lote à quantidade escolhida. Revogue quando o lote
-  terminar (Configuração › Agente › Tokens de registro).
-- Criação: **Configuração › Agente › Tokens de registro**, **Onde vale: Na rede interna e pelo
-  relé**, com a quantidade de máquinas (ex.: 30) e a validade; ou
-  `patchd-server token create -both -uses 30 -ttl 72h -note "lote de notebooks"`. A lista
-  mostra "rede interna e relé"; a criação vai para a auditoria.
-- O limite especial de 50 máquinas foi removido. Atualize o servidor para aplicar a migração
-  **0090** automaticamente. Tokens antigos mantêm a quantidade originalmente definida;
-  para um lote sem limite, crie um novo token com `0`. A revogação e o vencimento continuam
-  valendo mesmo para o token ilimitado. Exemplo:
-  `patchd-server token create -both -uses 0 -ttl 72h -note "lote sem limite de máquinas"`.
-- O mesmo arquivo em todas: dentro da rede o agente fala com o servidor direto; fora, pelo relé.
-  Na ferramenta de distribuição (que roda como SYSTEM), o pacote leva só o instalador baixado da
-  página do token, com esta linha:
+### 5.2. Instalar um lote de notebooks
 
-  ```bat
-  msiexec /i patchd-agente-0.90.0.msi /qn
-  ```
+Na ferramenta de distribuição (que roda como SYSTEM), o pacote leva só o instalador baixado da página do
+token, com esta linha, que serve dentro e fora da rede:
 
-  O token vai dentro dele: trate o pacote como o token (acesso restrito) e apague
-  o pacote quando o lote terminar. Cada notebook usa um registro; o 31º de um token de 30 é
-  recusado ("esgotado").
+```bat
+msiexec /i patchd-agente-0.90.0.msi /qn
+```
+
+Cada notebook usa um registro; o 31º de um token de 30 é recusado ("esgotado"), aparece em Configuração ›
+Agente, e o token pode ganhar mais sem trocar o arquivo. Quando o lote terminar, apague o pacote e revogue
+o token.
 
 ## 6. Teste de ponta a ponta
 

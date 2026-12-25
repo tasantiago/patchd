@@ -551,5 +551,6 @@ Pedido: *"Segue a ideia que eu pedir. Se não existir, cria um com as próximas 
 | INST4 | Quem está sem o agente: o parque conferido contra uma lista colada (AD, ITSM) e contra o que a Trend, os vizinhos e o patrimônio já mostram | a fazer |
 | INST5 | O computador está ligado, mas o agente não fala: separar o agente parado do computador desligado ou fora de uso | a fazer |
 | INST6 | No Linux e no Mac, o computador sem rede ou com o token recusado também fica com o agente e entra sozinho, como no Windows | a fazer |
+| INST7 | Pedido de 25/12/2026, *"Não diferenciar token do relé e token interno... o token vale para qualquer um"*: um token só, que vale dentro da rede e pelo relé, com a validade e a quantidade que se quiser. Sai a escolha *Onde vale*, e todo instalador leva o endereço do relé, quando ele existe. Os tokens que já existem passam a valer dos dois lados ([docs/rele.md](docs/rele.md#51-instalar-fora-da-rede-um-token-só)) | **feito** |
 | AV2 | O painel e o canal dizem quando o antivírus tirou um arquivo do patchd de um computador | a fazer |
 | INST99 | Caça a bugs, testes que faltam e `RELATORIO-MANHA.md` | a fazer |

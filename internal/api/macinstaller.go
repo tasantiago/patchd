@@ -28,7 +28,6 @@ var enrollmentToken = regexp.MustCompile(`^` + identity.EnrollmentPrefix + `[A-Z
 // macInstallerView é o cartão do Mac, na página do token criado.
 type macInstallerView struct {
 	Token   string
-	Relay   bool
 	File    string
 	Problem string // por que o servidor não monta o instalador
 }
@@ -74,8 +73,8 @@ func macPkgVersion(v string) string {
 
 func macInstallerName(version string) string { return "patchd-" + macPkgVersion(version) + ".pkg" }
 
-func (a *api) macInstaller(token string, relay bool) macInstallerView {
-	v := macInstallerView{Token: token, Relay: relay}
+func (a *api) macInstaller(token string) macInstallerView {
+	v := macInstallerView{Token: token}
 	version, _, problem := a.macAgents()
 	if v.Problem = problem; problem == "" {
 		v.File = macInstallerName(version)
@@ -122,10 +121,7 @@ func (a *api) macInstallerAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Redirect(w, r, "/painel/configuracao?"+url.Values{"aba": {"agente"}, "instalador-erro": {problem}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	relay := ""
-	if ri := a.relayInfo(); ri != nil && r.PostFormValue("rele") == "1" {
-		relay = ri.Addr
-	}
+	relay := a.relayAddr()
 	host := a.publicURL
 	if u, err := url.Parse(a.publicURL); err == nil {
 		host = u.Host
@@ -163,7 +159,7 @@ func (a *api) macInstallerAction(w http.ResponseWriter, r *http.Request, s panel
 func init() {
 	template.Must(pages.New("instalador-mac").Parse(`{{define "instalador-mac"}}<div class="card" id="mac"><div class="card-cab"><h2>Mac</h2><span class="muted">sem Apple Business nem MDM</span></div>
 {{if .Problem}}<p class="muted">Sem instalador para o Mac: {{.Problem}}.</p>
-{{else}}<form class="acao" method="post" action="/painel/configuracao/agente/mac"><input type="hidden" name="token" value="{{.Token}}">{{if .Relay}}<input type="hidden" name="rele" value="1">{{end}}<button type="submit">Baixar o instalador para Mac (.pkg)</button> <span class="muted">Serve para Intel e Apple Silicon. Leva este token dentro: trate o arquivo como o token.</span></form>
+{{else}}<form class="acao" method="post" action="/painel/configuracao/agente/mac"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">Baixar o instalador para Mac (.pkg)</button> <span class="muted">Serve para Intel e Apple Silicon. Leva este token dentro: trate o arquivo como o token.</span></form>
 <p>Leve o arquivo ao Mac por pen drive ou pasta da rede, abra com dois cliques e digite a senha de um administrador dele. Se ele veio pelo navegador ou pelo AirDrop, o macOS não o abre assim, porque o pacote não é assinado na Apple: rode no Terminal, na pasta do arquivo:</p>
 <pre class="comando">sudo installer -pkg {{.File}} -target /</pre>
 <p class="muted">Se falhar, o motivo está em /Library/Logs/patchd-instalacao.log. O passo a passo de um Mac novo, com a conta de suporte e o FileVault, está em docs/macos.md.</p>{{end}}</div>{{end}}`))

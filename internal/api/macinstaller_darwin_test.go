@@ -45,7 +45,7 @@ func TestInstaladorDoPainelDeVerdade(t *testing.T) {
 	srv.Config.Handler = h
 	antes, _ := st.Machines(t.Context())
 
-	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Macs"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
+	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Macs"}, "validade": {"24"}, "usos": {"1"}}).Body.String()
 	r := pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)}})
 	pkg := filepath.Join(t.TempDir(), "patchd-0.90.0.pkg")
 	if err := os.WriteFile(pkg, r.Body.Bytes(), 0o600); err != nil {

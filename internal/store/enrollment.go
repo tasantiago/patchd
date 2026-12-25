@@ -27,30 +27,10 @@ func (p *Postgres) CreateEnrollmentToken(ctx context.Context, hash []byte, note 
 	return id, err
 }
 
-// CreateRelayEnrollmentToken guarda um token de registro pelo relé: uso único, e só vale pela
-// porta do relé (Enroll confere).
-func (p *Postgres) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error) {
-	var id int64
-	err := p.pool.QueryRow(ctx, `
-		INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, relay)
-		VALUES ($1, $2, $3, 1, true) RETURNING id`, hash, note, expiresAt).Scan(&id)
-	return id, err
-}
-
-// CreateBothEnrollmentToken guarda um token que vale na rede interna e pelo relé, com usos
-// configuráveis (0 = ilimitado).
-func (p *Postgres) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
-	var id int64
-	err := p.pool.QueryRow(ctx, `
-		INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, both_ports)
-		VALUES ($1, $2, $3, $4, true) RETURNING id`, hash, note, expiresAt, maxUses).Scan(&id)
-	return id, err
-}
-
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
 func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, relay, both_ports, renewed_at,
+		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, renewed_at,
 		       (SELECT max(m.enrolled_at) FROM machines m WHERE m.enrollment_token_id = t.id)
 		FROM enrollment_tokens t ORDER BY id DESC`)
 	if err != nil {
@@ -60,7 +40,7 @@ func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentT
 	list := []identity.EnrollmentToken{}
 	for rows.Next() {
 		var t identity.EnrollmentToken
-		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.Relay, &t.Both, &t.RenewedAt, &t.LastUseAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.RenewedAt, &t.LastUseAt); err != nil {
 			return nil, err
 		}
 		t.CreatedAt, t.ExpiresAt, t.RevokedAt = t.CreatedAt.UTC(), t.ExpiresAt.UTC(), utc(t.RevokedAt)
@@ -117,16 +97,16 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	var tok identity.EnrollmentToken
 	var now time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT id, expires_at, max_uses, uses, revoked_at, relay, both_ports, now()
+		SELECT id, expires_at, max_uses, uses, revoked_at, now()
 		FROM enrollment_tokens WHERE token_hash = $1 FOR UPDATE`, tokenHash).
-		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &tok.Relay, &tok.Both, &now)
+		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &now)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, identity.UnknownToken()
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := tok.Refuses(now, nm.ViaRelay); err != nil {
+	if err := tok.Refuses(now); err != nil {
 		return nil, err
 	}
 	adopted := false
