@@ -1,0 +1,67 @@
+# O antivírus e o patchd
+
+O agente é uma ferramenta de administração: roda como SYSTEM, instala programas, executa comandos da TI. Um antivírus pode estranhar isso, com
+razão. Esta página diz o que fazer quando ele acusa, e o que o projeto faz para não ser confundido com um vírus.
+
+## O antivírus acusou. E agora?
+
+1. **Não restaure ainda.** Compare o SHA-256 do arquivo que ele segurou com o do publicado:
+
+   | Arquivo | Onde está o SHA-256 certo |
+   |---|---|
+   | `patchd-agent.exe` | no servidor, em `releases/VERSÃO/manifest.json`, assinado |
+   | `patchd-app.exe` (a Central) | no fim do `deploy/agente.sh`, e em `dist/SHA256SUMS` |
+
+   No computador: `Get-FileHash "C:\Program Files\patchd\patchd-agent.exe"`.
+2. **É diferente**: não é o nosso arquivo. [Isole o computador](isolar.md) e trate como incidente.
+3. **É igual**: alarme falso. Quem decide a exceção é a equipe de segurança. Mande a amostra ao fabricante como falso positivo, que ele corrige
+   para todos, e avise o projeto do nome da detecção: ela costuma apontar o que confundiu o antivírus.
+
+Com o arquivo de volta, o serviço põe a Central no lugar sozinho, na próxima partida.
+
+## Para a equipe de segurança
+
+- A exceção mais estável é a pasta `C:\Program Files\patchd\`: só os administradores e o SYSTEM escrevem nela, e o hash muda a cada versão.
+- Os arquivos são iguais em todos os computadores da mesma versão: nada é montado nem alterado na máquina.
+- O agente não tem assinatura digital de empresa. Um certificado de assinatura de código deixaria o alarme falso mais raro.
+- O código é aberto, neste repositório.
+
+## O que o projeto não faz
+
+Vale para tudo o que roda nos computadores, nos três sistemas.
+
+| Não se faz | Por quê | Como se faz |
+|---|---|---|
+| Montar ou alterar um executável no computador | É o que um *dropper* faz. Em novembro de 2026, o Apex One pôs a Central em quarentena por isso (`Troj.Win32.TRX.XXPE50FFF111`) | O arquivo sai pronto do build |
+| Comando do PowerShell em base64, ou com a política em *Bypass* | Quem olha os processos não consegue ler o que roda | O texto vai às claras, e a política é `RemoteSigned` |
+| Depender de ferramentas que os antivírus acusam, como o PsExec | O alarme é da ferramenta | O que o Windows já tem |
+| Escrever na memória de outro programa, escutar o teclado, mexer no antivírus | Não há motivo de suporte que justifique | — |
+
+As palavras que o vigia do que inicia sozinho procura são as dos ataques. Elas vão no agente pelo resumo (SHA-256) de cada uma, com a lista por
+extenso no código (`internal/sensor/words.go`).
+
+## Como se confere
+
+- **A cada mudança**, o teste `internal/semvirus` lê os textos do código que entra no agente e na Central.
+- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis pelo ClamAV, pelas regras
+  públicas do YARA Forge e pelo Microsoft Defender. O envio de amostras fica desligado.
+
+A primeira medida, em 25/12/2026:
+
+| Motor | Antes | Depois |
+|---|---|---|
+| ClamAV 1.5.5, assinaturas de 24/12 | acusava o agente do **Linux** de `Unix.Trojan.Ekoms-1` | nada |
+| YARA Forge, umas 11.800 regras | uma regra, a do ataque EternalRomance, casava com o agente do Windows | nada |
+| Microsoft Defender, assinaturas 1.467.160.0 | nada | nada |
+
+As duas eram coincidência de texto. O arquivo que põe a Central no menu do Linux tinha as linhas na mesma ordem do que o Ekoms escreve, e a regra
+do EternalRomance junta palavras comuns com o nome de um compartilhamento do Windows, que o agente usava para deixá-lo de fora da lista.
+
+**O que não foi conferido:**
+
+- o **Apex One**: só a instituição tem um. Antes de publicar uma versão para todos, publique para um grupo pequeno e olhe a console dele no dia
+  seguinte;
+- a proteção em tempo real do Defender, que não liga na máquina do CI: ele olhou os arquivos parados.
+
+A Tela remota, o terminal e os scripts são recursos de acesso remoto, e um antivírus rigoroso pode apontá-los pelo que fazem. Onde não forem
+usados, o serviço aceita `-no-tela` e `-no-terminal`.

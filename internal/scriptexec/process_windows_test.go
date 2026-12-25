@@ -32,6 +32,7 @@ func TestBatchCaminhoEArgumentoComEspacos(t *testing.T) {
 
 // O script que o agente gravou roda com a política RemoteSigned, também onde o Windows vem com os scripts proibidos.
 func TestPowerShellRodaOScriptGravado(t *testing.T) {
+	t.Setenv("PSModulePath", "") // o CI roda os testes dentro do PowerShell 7, e os módulos dele não abrem no do Windows
 	dir := filepath.Join(t.TempDir(), "pasta com espacos")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

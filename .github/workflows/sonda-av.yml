@@ -11,8 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: ubuntu-24.04, motores: 'clamav yara'}
-          - {onde: windows-2025, motores: 'defender'}
           - {onde: windows-2025, testa: '1'}
     name: ${{ matrix.motores || 'testes do Windows' }}
     runs-on: ${{ matrix.onde }}
@@ -29,5 +27,4 @@ jobs:
         shell: bash
         run: bash sonda/av/medida.sh ${{ matrix.motores }}
       - if: matrix.testa
-        shell: bash
-        run: go test -v -count=1 -run 'PowerShell|Vigia|Suspeito|Compartilhad|Batch|Windows' ./internal/cmdexec ./internal/scriptexec ./internal/sensor ./internal/semvirus 2>&1 | tail -80
+        run: go test -race -timeout 10m ./internal/scriptexec ./internal/cmdexec
