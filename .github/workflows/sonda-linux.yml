@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["vm leap156 suse", "vm leap160 suse", "vm tumble suse", "vm leap160 dia", "vm tumble dia", "vm leap156 dia"]
+        alvo: ["vm leap156 reparo", "vm leap160 reparo", "vm tumble reparo"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 60
