@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/adminpw"
@@ -25,6 +26,17 @@ import (
 // supportBatch: quantos computadores num clique.
 const supportBatch = 200
 
+// supportNew: o Mac registrado há menos tempo do que isto vem desmarcado. Quem copia o token de um instalador registra um Mac que não
+// existe, e a senha de hoje, que vale em todos, iria para ele.
+const supportNew = 7 * 24 * time.Hour
+
+// macSupportRow é um Mac sem a senha na guarda.
+type macSupportRow struct {
+	ID, Name, Model, Serial, User, Local, Since string
+	Registered                                  time.Time
+	New                                         bool
+}
+
 // macSupportView é o quadro da página Macs.
 type macSupportView struct {
 	Show           bool
@@ -36,6 +48,9 @@ type macSupportView struct {
 	SetAt, SetBy   string
 	OtherKey       bool // guardada com uma chave de guarda que o servidor não tem
 	Min, Max, Size int
+	Rows           []macSupportRow // os que faltam, o mais novo primeiro
+	News, More     int
+	NewDays        int
 }
 
 // supportFleet: dos computadores do sistema, quem já tem a senha na guarda e quem ainda não. old: os Macs em que o agente ainda não
@@ -74,8 +89,8 @@ func (a *api) supportFleet(ctx context.Context, s supportSystem, account string)
 	return kept, missing, old, nil
 }
 
-func (a *api) macSupportViewOf(ctx context.Context, admin bool) (v macSupportView, err error) {
-	v = macSupportView{Show: admin, Account: a.localAdminMac(), Problem: a.localAdminReady(), Min: minRevealReason, Max: maxRevealReason, Size: adminpw.MaxOld}
+func (a *api) macSupportViewOf(ctx context.Context, admin bool, fleet []macRow) (v macSupportView, err error) {
+	v = macSupportView{Show: admin, Account: a.localAdminMac(), Problem: a.localAdminReady(), Min: minRevealReason, Max: maxRevealReason, Size: adminpw.MaxOld, NewDays: int(supportNew / (24 * time.Hour))}
 	if !admin || v.Account == "" {
 		return v, nil
 	}
@@ -84,11 +99,44 @@ func (a *api) macSupportViewOf(ctx context.Context, admin bool) (v macSupportVie
 		return v, err
 	}
 	v.Kept, v.Missing, v.Old = kept, len(missing), len(old)
+	if err := a.macSupportRows(ctx, &v, missing, fleet); err != nil {
+		return v, err
+	}
 	p, ok, err := a.store.MacSupportPassword(ctx, v.Account)
 	if v.Set = ok; ok {
 		v.SetAt, v.SetBy, v.OtherKey = a.stamp(p.SetAt), p.SetBy, a.escrow == nil || p.EscrowKeyID != a.escrow.id
 	}
 	return v, err
+}
+
+// macSupportRows: quem são os que faltam, para a pessoa conferir antes de a senha de hoje ir para eles.
+func (a *api) macSupportRows(ctx context.Context, v *macSupportView, missing []string, fleet []macRow) error {
+	since, err := a.store.EnrolledAt(ctx, missing)
+	if err != nil {
+		return err
+	}
+	known := make(map[string]macRow, len(fleet))
+	for _, m := range fleet {
+		known[m.E.ID] = m
+	}
+	now := a.now()
+	for _, id := range missing {
+		row := macSupportRow{ID: id, Name: short(id), Registered: since[id], Since: a.stamp(since[id]), New: now.Sub(since[id]) < supportNew}
+		if m, ok := known[id]; ok {
+			l := a.macListRow(m)
+			row.Name, row.Model, row.Serial, row.User, row.Local = l.Name, l.Model, m.E.Serial, l.User, l.Local
+		}
+		if row.New {
+			v.News++
+		}
+		v.Rows = append(v.Rows, row)
+	}
+	slices.SortFunc(v.Rows, func(x, y macSupportRow) int {
+		return cmp.Or(y.Registered.Compare(x.Registered), strings.Compare(x.Name, y.Name), strings.Compare(x.ID, y.ID))
+	})
+	v.More = max(len(v.Rows)-supportBatch, 0)
+	v.Rows = v.Rows[:min(len(v.Rows), supportBatch)]
+	return nil
 }
 
 // macSupportToday: a senha de hoje da conta, se a TI a guardou. "": não há, ou é de outra chave de guarda.
@@ -112,7 +160,7 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 		http.NotFound(w, r)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10) // assumir leva os IDs marcados
 	back := func(v url.Values) {
 		http.Redirect(w, r, macsPath+"?"+v.Encode()+"#conta-de-suporte", http.StatusSeeOther)
 	}
@@ -122,7 +170,16 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 		return
 	}
 	if action == "assumir" {
-		made, problems, err := a.takeOver(r, s, macSupport, account, "Mac(s)")
+		if err := r.ParseForm(); err != nil {
+			stop("o pedido não pôde ser lido")
+			return
+		}
+		chosen := r.PostForm["mac"]
+		if len(chosen) == 0 {
+			stop("marque os Macs que você reconhece")
+			return
+		}
+		made, problems, err := a.takeOver(r, s, macSupport, account, "Mac(s)", chosen)
 		if err != nil {
 			a.internalError(w, r, "assumir a conta de suporte dos Macs", err)
 			return
@@ -170,17 +227,21 @@ func (a *api) macSupportAction(w http.ResponseWriter, r *http.Request, s panel.S
 	back(url.Values{"senha-de-hoje": {"guardada"}})
 }
 
-// takeOver pede a troca a todo computador do sistema que ainda não tem a senha na guarda. problems: os que recusaram.
-func (a *api) takeOver(r *http.Request, s panel.Session, system supportSystem, account, what string) (made, problems int, err error) {
+// takeOver pede a troca aos computadores do sistema que ainda não têm a senha na guarda: os escolhidos, ou todos (nil). problems: os
+// que recusaram.
+func (a *api) takeOver(r *http.Request, s panel.Session, system supportSystem, account, what string, chosen []string) (made, problems int, err error) {
 	ctx, cancel := context.WithTimeout(r.Context(), complianceTimeout)
 	defer cancel()
 	_, missing, _, err := a.supportFleet(ctx, system, account)
 	if err != nil {
 		return 0, 0, err
 	}
+	if chosen != nil {
+		missing = slices.DeleteFunc(missing, func(id string) bool { return !slices.Contains(chosen, id) })
+	}
 	var errs []error
 	for _, id := range missing[:min(len(missing), supportBatch)] {
-		_, refusal, err := a.rotateLocalAdmin(ctx, id, s.Username, "")
+		_, refusal, err := a.rotateLocalAdmin(ctx, id, s.Username, "", chosen != nil)
 		switch {
 		case err != nil:
 			errs = append(errs, fmt.Errorf("%s: %w", short(id), err))
@@ -232,7 +293,9 @@ func init() {
 {{else if .Problem}}<p class="muted">Ainda não dá para trocar por aqui: {{.Problem}}.</p>
 {{else}}{{if .Missing}}<p>A conta <b>{{.Account}}</b> já existe nesses Macs e abre o disco deles? O macOS só troca a senha dela com a de hoje. Guarde-a aqui uma vez, e o patchd assume a conta em cada Mac, sem ninguém ir até eles. Onde a conta não existe, ela é criada.</p>
 {{if or (not .Set) .OtherKey}}<form class="acao" method="post" action="/painel/macs/conta-de-suporte/guardar"><input type="password" name="senha" required maxlength="{{.Size}}" autocomplete="off" placeholder="Senha de hoje da conta {{.Account}}" aria-label="senha de hoje"><input type="password" name="confirmacao" required maxlength="{{.Size}}" autocomplete="off" placeholder="De novo" aria-label="senha de hoje, de novo"><input name="motivo" required minlength="{{.Min}}" maxlength="{{.Max}}" placeholder="Motivo (chamado, o que vai fazer)" aria-label="motivo para guardar a senha"><button class="sec" type="submit">Guardar a senha de hoje</button></form>
-{{end}}<form class="acao" method="post" action="/painel/macs/conta-de-suporte/assumir"><button class="perigo" type="submit">Assumir a conta nos {{.Missing}} que faltam</button> <span class="muted">Cada um ganha uma senha só dele. A de hoje deixa de valer.</span></form>
+{{end}}<form method="post" action="/painel/macs/conta-de-suporte/assumir"><p><b>Deixe marcados só os Macs que você reconhece.</b> A senha de hoje vai, cifrada, para cada um deles, e quem controla o Mac consegue lê-la.{{if .News}} {{if eq .News 1}}O que se registrou{{else}}Os {{.News}} que se registraram{{end}} há menos de {{.NewDays}} dias {{if eq .News 1}}vem desmarcado: confira{{else}}vêm desmarcados: confira{{end}} o serial.{{end}}</p>
+<div class="tabela"><table><thead><tr><th>Assumir</th><th>Mac</th><th>Serial</th><th>Pessoa</th><th>Registrado em</th></tr></thead><tbody>{{range .Rows}}<tr><td><input type="checkbox" name="mac" value="{{.ID}}"{{if not .New}} checked{{end}} aria-label="assumir a conta em {{.Name}}"></td><td><a href="/painel/maquinas/{{.ID}}?aba=seguranca#admin-local">{{.Name}}</a>{{if .Model}}<br><small class="muted">{{.Model}}</small>{{end}}</td><td>{{or .Serial "—"}}</td><td>{{or .User "—"}}{{if .Local}}<br><small class="muted">{{.Local}}</small>{{end}}</td><td class="nowrap">{{.Since}}{{if .New}}<br><span class="nivel-pill atencao">novo: confira</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .More}}<p class="muted">Mais {{.More}} aparecem depois destes.</p>{{end}}<p><button class="perigo" type="submit">Assumir a conta nos marcados</button> <span class="muted">Cada um ganha uma senha só dele. A de hoje deixa de valer.</span></p></form>
 {{else if .Set}}<p>Todos os Macs já têm a própria senha: a de hoje não serve para mais nada. Apague-a.</p>
 {{else}}<p class="muted">Todos os Macs com o agente têm a própria senha, guardada e trocada.</p>{{end}}
 {{if .Set}}<p class="muted">Senha de hoje guardada em {{.SetAt}} por {{.SetBy}}.{{if .OtherKey}} <b>Foi fechada com uma chave de guarda que o servidor não tem: guarde de novo.</b>{{end}}</p>

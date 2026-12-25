@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/adminpw"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -168,3 +170,59 @@ type prazoFixo struct {
 }
 
 func (p prazoFixo) Value(string) string { return p.dias }
+
+// Quem copia o token de um instalador registra, pela internet, um Mac que não existe, com a chave de cifragem dele. A senha de hoje, que
+// vale em todos os Macs de verdade, não pode ir para ele sozinha: só para o que uma pessoa marcou, e o recém-registrado vem desmarcado.
+func TestSenhaDeHojeNaoVaiSozinhaParaUmMacFalso(t *testing.T) {
+	ctx := t.Context()
+	_, priv, _ := jobs.GenerateKey()
+	guarda, _ := machinebox.Generate()
+	guardaPub, _ := machinebox.Public(guarda)
+	caixa, _ := machinebox.Generate()
+	pub, _ := machinebox.Public(caixa)
+	agora := time.Now().UTC().AddDate(0, 0, -30)
+	st := store.NewMemory()
+	st.SetClock(func() time.Time { return agora })
+	a := &api{store: st, logger: slog.New(slog.DiscardHandler), now: func() time.Time { return agora }, jobKey: priv,
+		params: parametros{LocalAdminMacKey: "suporte", LocalAdminKey: "30"}}
+	WithBIOSEscrow(guarda)(a)
+	env, _ := adminpw.SealShared(guardaPub, "suporte", "a de todos os Macs")
+	_ = st.SetMacSupportPassword(ctx, store.MacSupportPassword{Account: "suporte", Escrow: env, EscrowKeyID: machinebox.KeyID(guardaPub), SetAt: agora, SetBy: "ana"})
+	entra := func(id string, donos ...string) {
+		_, _ = st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id})
+		if _, err := st.CheckInAll(ctx, id, store.Checkin{Capabilities: []string{protocol.CapabilityLocalAdminMac, protocol.CapabilityMacTakeOver, protocol.CapabilityJobs}, At: agora,
+			State: &protocol.MachineState{CollectedAt: agora, BoxKey: machinebox.EncodePublic(pub), Mac: &protocol.MacState{Owners: donos}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entra("antigo", "ana.souza", "suporte")
+	agora = agora.AddDate(0, 0, 29)
+	entra("falso-que-diz", "suporte")
+	entra("falso-que-esconde") // diz que a conta não existe nele
+	entra("antigo", "ana.souza", "suporte")
+
+	n, err := a.localAdminPass(ctx)
+	if err != nil || n != 1 {
+		t.Errorf("trocas sozinhas: %d %v", n, err)
+	}
+	for id, quer := range map[string]int{"antigo": 0, "falso-que-diz": 0, "falso-que-esconde": 1} {
+		l, _ := st.Jobs(ctx, id, 10)
+		if len(l) != quer {
+			t.Errorf("%s: %d pedidos", id, len(l))
+		}
+		for _, j := range l {
+			full, _, _ := st.JobForMachine(ctx, id, j.ID)
+			var job jobs.Job
+			_ = json.Unmarshal([]byte(full.Payload), &job)
+			p, err := jobs.ParseLocalAdminParams(job.Params)
+			if err != nil || len(p.Old) != 0 {
+				t.Errorf("%s recebeu %d senhas de antes (%v)", id, len(p.Old), err)
+			}
+		}
+	}
+	// Na tela, quem é novo vem primeiro, e desmarcado.
+	v, err := a.macSupportViewOf(ctx, true, nil)
+	if err != nil || len(v.Rows) != 2 || v.News != 1 || v.Rows[0].ID != "falso-que-diz" || !v.Rows[0].New || v.Rows[1].New {
+		t.Errorf("%+v %v", v, err)
+	}
+}

@@ -563,8 +563,8 @@ A última revisão (Fase 14) é de 23/12. Desde então entraram o agente no Mac 
 
 | ID | Tarefa | Estado |
 |---|---|---|
-| PT1 | O registro de computadores, agora aberto à internet pelo relé: tomar o lugar de um computador que já existe, encher o banco, disputar o token (A01, A07, API2) | |
-| PT2 | Acesso às rotas novas, por perfil e por máquina; o que cada perfil enxerga (A01, API1, API3, API5) | |
+| PT1 | O registro de computadores, agora aberto à internet pelo relé: tomar o lugar de um computador que já existe, encher o banco, disputar o token (A01, A07, API2) | feito: W24, W25 |
+| PT2 | Acesso às rotas novas, por perfil e por máquina; o que cada perfil enxerga (A01, API1, API3, API5) | feito: W26 |
 | PT3 | Injeção nos caminhos novos: instaladores, coletas e comandos do Linux e do Mac (A05) | |
 | PT4 | No computador: o que um usuário comum alcança do agente no Linux e no Mac (A01, A08) | |
 | PT5 | Varredura do servidor de pé, com o parque inventado (A02, A05, A10) | |

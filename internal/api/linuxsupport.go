@@ -42,7 +42,7 @@ func (a *api) linuxSupportAction(w http.ResponseWriter, r *http.Request, s panel
 		back(url.Values{"suporte-erro": {cmp.Or(why, noLinuxSupport)}})
 		return
 	}
-	made, problems, err := a.takeOver(r, s, linuxSupport, account, "computador(es) com Linux")
+	made, problems, err := a.takeOver(r, s, linuxSupport, account, "computador(es) com Linux", nil)
 	if err != nil {
 		a.internalError(w, r, "cuidar da conta de suporte dos computadores com Linux", err)
 		return

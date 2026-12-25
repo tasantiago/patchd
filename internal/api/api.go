@@ -153,6 +153,7 @@ type Store interface {
 	QuestionJobs(ctx context.Context, id int64) ([]store.QuestionJob, error)
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
+	EnrolledAt(ctx context.Context, ids []string) (map[string]time.Time, error)
 	// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
 	Posture(ctx context.Context, machineID string) (store.MachinePosture, bool, error)
 	Postures(ctx context.Context) ([]store.MachinePosture, error)

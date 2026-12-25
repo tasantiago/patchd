@@ -139,6 +139,7 @@ type memMachine struct {
 	scan               *protocol.PatchScanReport
 	sourceOK           map[string]time.Time // Aula 16.2: a última busca em que cada fonte respondeu
 	scanReceivedAt     time.Time
+	firstSeenAt        time.Time
 	lastSeenAt         time.Time
 	agentVersion       string
 	retiredAt          time.Time // zero: na frota
@@ -173,7 +174,7 @@ func NewMemory() *Memory {
 func (m *Memory) machine(id string) *memMachine {
 	mm := m.machines[id]
 	if mm == nil {
-		mm = &memMachine{}
+		mm = &memMachine{firstSeenAt: m.now()}
 		m.machines[id] = mm
 	}
 	return mm
