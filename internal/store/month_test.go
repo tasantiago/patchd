@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -16,6 +17,8 @@ type contratoMes interface {
 	CreateJob(ctx context.Context, j NewJob) error
 	FinishJob(ctx context.Context, id int64, state, detail string, at time.Time) (bool, error)
 	JobTallies(ctx context.Context, from, to time.Time) ([]JobTally, error)
+	DeliverJobs(ctx context.Context, machineID string, now time.Time) ([]protocol.SignedJob, error)
+	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
 	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
 }
@@ -72,6 +75,27 @@ func testarMes(t *testing.T, st contratoMes) {
 	}
 	if in, out, _, _ := st.FleetMoves(ctx, de.Add(-time.Hour), de); in != 0 || out != 0 {
 		t.Errorf("antes: %d %d", in, out)
+	}
+	// Os mandados reiniciar: só os que já receberam a ordem.
+	for maquina, tipo := range map[string]string{"me-1": jobs.TypeReboot, "me-2": jobs.TypeShutdown} {
+		id, _ := st.NextJobID(ctx)
+		if err := st.CreateJob(ctx, NewJob{ID: id, MachineID: maquina, Type: tipo, CreatedBy: "ana", NotAfter: ate}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err := st.MachinesRestarting(ctx, de); len(l) != 0 || err != nil {
+		t.Errorf("ainda na fila: %v %v", l, err)
+	}
+	for _, id := range []string{"me-1", "me-2"} {
+		if _, err := st.DeliverJobs(ctx, id, agora); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err := st.MachinesRestarting(ctx, agora.Add(-time.Minute)); !reflect.DeepEqual(l, []string{"me-1", "me-2"}) || err != nil {
+		t.Errorf("reiniciando: %v %v", l, err)
+	}
+	if l, err := st.MachinesRestarting(ctx, agora.Add(time.Minute)); len(l) != 0 || err != nil {
+		t.Errorf("já passou: %v %v", l, err)
 	}
 }
 

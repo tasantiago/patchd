@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/tasantiago/patchd/internal/jobs"
 )
 
 // O que o relatório do mês conta (docs/relatorio-do-mes.md): somado no banco, sem ler linha por linha.
@@ -34,6 +36,17 @@ func (p *Postgres) MachinesDone(ctx context.Context, types []string, from, to ti
 	err = p.pool.QueryRow(ctx, `
 		SELECT count(DISTINCT machine_id) FROM jobs WHERE finished_at >= $1 AND finished_at < $2 AND state = 'concluido' AND type = ANY($3)`, from, to, types).Scan(&n)
 	return n, err
+}
+
+// MachinesRestarting: os computadores que receberam, desde since, a ordem de reiniciar ou desligar. Os tipos vão escritos na consulta para o
+// índice parcial (0148) servir.
+func (p *Postgres) MachinesRestarting(ctx context.Context, since time.Time) ([]string, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT DISTINCT machine_id FROM jobs WHERE type IN ('reboot', 'desligar') AND delivered_at IS NOT NULL AND delivered_at > $1 ORDER BY 1`, since)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // FleetMoves: os computadores que entraram e os que saíram do parque em [from, to), e quando o primeiro de todos entrou (zero: nenhum).
@@ -88,6 +101,19 @@ func (m *Memory) MachinesDone(_ context.Context, types []string, from, to time.T
 		}
 	}
 	return len(seen), nil
+}
+
+func (m *Memory) MachinesRestarting(_ context.Context, since time.Time) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []string{}
+	for _, j := range m.jobs {
+		if (j.Type == jobs.TypeReboot || j.Type == jobs.TypeShutdown) && j.DeliveredAt != nil && j.DeliveredAt.After(since) {
+			out = append(out, j.MachineID)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 func (m *Memory) FleetMoves(_ context.Context, from, to time.Time) (in, out int, first time.Time, err error) {

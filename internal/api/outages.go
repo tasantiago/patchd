@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/outage"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -106,14 +105,12 @@ func (a *api) outagePass(ctx context.Context) error {
 		}
 	}
 	planned := map[string]bool{}
-	js, err := a.store.Jobs(ctx, "", 1000)
+	restarting, err := a.store.MachinesRestarting(ctx, now.Add(-towerPlanned))
 	if err != nil {
 		return err
 	}
-	for _, j := range js {
-		if (j.Type == jobs.TypeReboot || j.Type == jobs.TypeShutdown) && j.DeliveredAt != nil && now.Sub(*j.DeliveredAt) < towerPlanned {
-			planned[j.MachineID] = true
-		}
+	for _, id := range restarting {
+		planned[id] = true
 	}
 	local := now.In(a.tgLocation())
 	weekend := local.Weekday() == time.Saturday || local.Weekday() == time.Sunday

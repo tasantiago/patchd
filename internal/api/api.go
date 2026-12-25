@@ -277,6 +277,7 @@ type Store interface {
 	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
 	JobTallies(ctx context.Context, from, to time.Time) ([]store.JobTally, error) // docs/relatorio-do-mes.md
 	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
+	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
 	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
