@@ -104,3 +104,11 @@ func TestRelatorioDoMes(t *testing.T) {
 		t.Error("um mês fora da lista volta para o de sempre")
 	}
 }
+
+// Em dia, só entre os avaliados: um sem avaliação não vira "atrasado" no papel que vai à chefia.
+func TestRelatorioDoMesSoContaOsAvaliados(t *testing.T) {
+	h, _, _ := ambientePaginas(t)
+	if b := pagina(h, "GET", "/painel/mes", sessaoTeste, nil).Body.String(); !strings.Contains(b, "1 com as correções em dia, de 2 avaliados (50%).") {
+		t.Errorf("em dia:\n%s", b[strings.Index(b, "Hoje,"):])
+	}
+}
