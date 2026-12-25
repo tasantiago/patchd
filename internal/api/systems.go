@@ -915,36 +915,10 @@ func daysLeft(d time.Duration) string {
 
 // systemWeek: as quedas da semana, para o relatório do canal: quem ficou mais tempo fora na frente.
 func systemWeek(list []store.SystemOutage, from, to time.Time) []telegram.HTML {
-	type total struct {
-		name string
-		n    int
-		out  time.Duration
-	}
-	var all []total
-	for _, o := range list {
-		if o.Planned {
-			continue
-		}
-		start, end := o.Start, to
-		if o.End != nil && o.End.Before(to) {
-			end = *o.End
-		}
-		if start.Before(from) {
-			start = from
-		}
-		if !end.After(start) {
-			continue
-		}
-		i := slices.IndexFunc(all, func(t total) bool { return t.name == o.Name })
-		if i < 0 {
-			i, all = len(all), append(all, total{name: o.Name})
-		}
-		all[i].n, all[i].out = all[i].n+1, all[i].out+end.Sub(start)
-	}
-	slices.SortStableFunc(all, func(x, y total) int { return cmp.Compare(y.out, x.out) })
+	all := systemsDown(list, from, to)
 	var out []telegram.HTML
 	for _, t := range all[:min(len(all), 5)] {
-		out = append(out, telegram.Fmt("<b>%s</b>: %d %s, %s fora do ar", t.name, t.n, plural(t.n, "queda", "quedas"), span(t.out)))
+		out = append(out, telegram.Fmt("<b>%s</b>: %d %s, %s fora do ar", t.Name, t.N, plural(t.N, "queda", "quedas"), span(t.Out)))
 	}
 	if n := len(all) - 5; n > 0 {
 		out = append(out, telegram.Fmt("e mais %d %s", n, plural(n, "sistema", "sistemas")))

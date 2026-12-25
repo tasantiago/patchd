@@ -275,6 +275,9 @@ type Store interface {
 	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
+	JobTallies(ctx context.Context, from, to time.Time) ([]store.JobTally, error) // docs/relatorio-do-mes.md
+	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
+	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
 	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
 	PinnedNotes(ctx context.Context) ([]store.MachineNote, error)
@@ -705,6 +708,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/pessoas/ver", a.supportAction(a.personPage))           // idem
 	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
 	mux.Handle("GET /painel/visita", a.supportAction(a.visitPage))                 // docs/visita.md
+	mux.Handle("GET /painel/mes", a.panelPage(a.monthPage))                        // docs/relatorio-do-mes.md
 	mux.Handle("GET /painel/renovacao", a.panelPage(a.renewalPage))                // docs/renovacao.md
 	mux.Handle("GET /painel/renovacao.csv", a.panelPage(a.renewalCSV))
 	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema

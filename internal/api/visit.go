@@ -275,10 +275,12 @@ func (a *api) visitPage(w http.ResponseWriter, r *http.Request, s panel.Session)
 }
 
 const visitCSS = `
+.mes{max-width:52rem}.mes-frase{font-size:1.15rem}.mes td.num,.mes thead th.num{width:9.5rem}.mes tbody th{text-align:left;background:none;padding-top:1.1rem;text-transform:none;letter-spacing:0;font-weight:400}.mes tbody h2{margin:0;font-size:1rem}
+@media print{.mes h1{margin:0}.mes>p{margin:.4rem 0}.mes .mes-frase{font-size:1rem}.mes td{font-size:.8rem;line-height:1.3}.mes td,.mes thead th{padding:.16rem .3rem}.mes tbody th{padding:.45rem .3rem .1rem}.mes li{font-size:.8rem}.mes h2{margin:.7rem 0 .2rem}.mes ul{margin:0}}
 .visita .motivos-v{list-style:none;margin:0;padding:0}.visita .motivos-v li{margin:.15rem 0}.visita .motivos-v small{display:block}.visita td.feito{width:2.2rem}.visita td.feito span{display:inline-block;width:1rem;height:1rem;border:1.5px solid var(--muted);border-radius:3px}
 .visita .card{padding-top:0;overflow:hidden}.visita .card>ul{margin:.4rem 0 1rem}.folha-f .card{padding-top:1rem}.folha-f form{margin:0 0 1.2rem}.programas-f{columns:3 15rem;padding-left:1.1rem;font-size:.92em}
 @media screen and (max-width:600px){.visita .lista-v thead,.visita .lista-v td.feito{display:none}.visita .lista-v tr{display:block;padding:.7rem 1.1rem;border-bottom:1px solid var(--borda)}.visita .lista-v tr:last-child{border:0}.visita .lista-v td{display:block;border:0;padding:.1rem 0}.visita .lista-v td br{display:none}.visita .lista-v td>small{margin-left:.6rem}}
-@media print{body:has(.visita) .lado,body:has(.visita) .barra-topo,body:has(.visita) .so-tela{display:none!important}body:has(.visita),body:has(.visita) main,body:has(.visita) .area{background:#fff;margin:0;padding:0;max-width:none;display:block;min-height:0;height:auto}.visita .card{border:0;box-shadow:none;padding:0}.visita .tabela{overflow:visible}.visita tr{break-inside:avoid}.visita a{color:#000;text-decoration:none}}
+@media print{body:has(.visita) .lado,body:has(.visita) .barra-topo,body:has(.visita) .so-tela{display:none!important}body:has(.visita),body:has(.visita) main,body:has(.visita) .area{background:#fff;margin:0;padding:0;max-width:none;display:block;min-height:0;height:auto}.visita .card{border:0;box-shadow:none;padding:0;overflow:visible}.visita .tabela{overflow:visible;margin:0}.visita tr{break-inside:avoid}.visita a{color:#000;text-decoration:none}}
 `
 
 func init() {
