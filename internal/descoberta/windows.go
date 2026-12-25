@@ -40,16 +40,16 @@ func InstallWindows(ctx context.Context, in WindowsInstall) error {
 	if err != nil || !ip.Is4() || in.Username == "" || in.Password == "" || len(in.Package) == 0 {
 		return errors.New("configuração de instalação inválida")
 	}
-	return installAt(ctx, winrm.NewEndpoint(ip.String(), 5986, true, false, nil, nil, nil, 45*time.Second), ntlmLine, in)
+	return installAt(ctx, winrm.NewEndpoint(ip.String(), 5986, true, false, nil, nil, nil, 90*time.Second), ntlmLine, in)
 }
 
 // ntlmLine é uma conexão com a estação, autenticada. Leva uma pergunta de cada vez.
 func ntlmLine() winrm.Transporter { return &winrm.ClientNTLM{} }
 
 func installAt(ctx context.Context, endpoint *winrm.Endpoint, line func() winrm.Transporter, in WindowsInstall) error {
-	// Enquanto o comando não escreve nada, a estação segura a resposta por 15 segundos. A conexão espera mais que isso: cortada antes, a pergunta
-	// seguinte encontraria a anterior ainda aberta.
-	params := winrm.NewParameters("PT15S", "en-US", 153600)
+	// A estação tem um minuto para cada resposta: a primeira entrada da conta cria o perfil dela, e passa de quinze segundos. A conexão espera mais
+	// que isso: cortada antes, a pergunta seguinte encontraria a anterior ainda aberta.
+	params := winrm.NewParameters("PT60S", "en-US", 153600)
 	params.TransportDecorator = func() winrm.Transporter { return &twoLines{ask: line(), send: line()} }
 	client, err := winrm.NewClientWithParameters(endpoint, in.Username, in.Password, params)
 	if err != nil {
@@ -79,7 +79,7 @@ func (*stationError) Error() string {
 func (e *stationError) Unwrap() error { return e.cause }
 
 // twoLines fala com a estação por duas conexões. O NTLM autentica a conexão, e por isso a biblioteca usa uma só, com uma pergunta de cada vez. Mas a
-// que pede o resultado fica presa enquanto o comando não escreve nada, e o instalador iria um pedaço a cada quinze segundos. Ele vai pela outra.
+// que pede o resultado fica presa enquanto o comando não escreve nada, e o instalador iria um pedaço por minuto. Ele vai pela outra.
 type twoLines struct{ ask, send winrm.Transporter }
 
 func (t *twoLines) Transport(e *winrm.Endpoint) error {
