@@ -6,6 +6,10 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
+// WaitEnrollFlag é a opção do install do agente que o deixa instalado, à espera do registro. O nome está no executável de quem a tem, e é por ele
+// que o servidor sabe se pode usá-la no instalador que monta: o agente publicado pode ser anterior a ela.
+const WaitEnrollFlag = "wait-enroll"
+
 // NewMachine é o que o servidor grava ao registrar uma máquina.
 type NewMachine struct {
 	ID             string

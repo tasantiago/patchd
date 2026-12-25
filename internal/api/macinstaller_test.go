@@ -114,6 +114,9 @@ func TestInstaladorDoMac(t *testing.T) {
 	if ev, _ := st.AuditEvents(context.Background(), store.AuditFilter{Action: "agente.instalador_mac"}); len(ev) != 1 || ev[0].Target != "patchd-0.90.0.pkg" || strings.Contains(ev[0].Detail, token) {
 		t.Errorf("trilha: %+v", ev)
 	}
+	if strings.Contains(dentro, "-wait-enroll") {
+		t.Error("o agente publicado não conhece a opção de esperar")
+	}
 	for _, ruim := range []string{"", "patchd_enr_curto", token + "'; rm x", "patchd_mac_" + token[11:]} {
 		if r := pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {ruim}}); r.Code != http.StatusSeeOther || !strings.Contains(local(r), "instalador-erro=o+token") {
 			t.Errorf("token %q: %d %s", ruim, r.Code, local(r))
@@ -121,6 +124,20 @@ func TestInstaladorDoMac(t *testing.T) {
 	}
 	if b := pagina(h, "GET", "/painel/configuracao?aba=agente&instalador-erro=o+token+%3Cb%3E", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "Sem o instalador: o token &lt;b&gt;.") {
 		t.Error("o motivo não aparece")
+	}
+
+	// O agente que sabe esperar o registro recebe a opção.
+	espera := map[string]string{"patchd-agent-darwin-arm64": "corpo wait-enroll arm64", "patchd-agent-darwin-amd64": "corpo wait-enroll amd64"}
+	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.91.0", espera)), "v0.91.0"))
+	if strings.Contains(b, "se registra sozinho depois") {
+		t.Error("o cartão promete o que o agente publicado não faz")
+	}
+	if b, token = cria(h); !strings.Contains(b, "confira no Inventário se o Mac apareceu") {
+		t.Error("o cartão não diz que ele espera")
+	}
+	r = pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {token}})
+	if d := dentroDoPkg(t, r.Body.Bytes()); !strings.Contains(d, "registro.token\" -wait-enroll > ") {
+		t.Error("sem a opção de esperar")
 	}
 
 	// Sem CA própria, o agente usa as do sistema; sem relé, não fala dele. E o que falta no servidor vira um motivo, e não um pacote quebrado.

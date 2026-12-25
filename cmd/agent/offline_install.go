@@ -52,6 +52,12 @@ func enrolledOrWaiting(dir string) error {
 	return err
 }
 
+// waitingToEnroll: há um registro à espera do servidor, ou do token renovado.
+func waitingToEnroll(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, offlineFile))
+	return err == nil
+}
+
 func saveOffline(dir string, p offlineEnrollment) error {
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -195,7 +201,7 @@ func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, versio
 	for {
 		p, err := readOffline(dir)
 		if errors.Is(err, os.ErrNotExist) {
-			return credential.Credential{}, credential.ErrNotEnrolled
+			return credential.Load(dir) // não há o que esperar, ou o install, rodado de novo, já registrou
 		}
 		if err != nil {
 			return credential.Credential{}, errors.New("configuração offline ilegível")

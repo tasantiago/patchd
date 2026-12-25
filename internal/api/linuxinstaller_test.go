@@ -103,6 +103,21 @@ func TestInstaladorDoLinux(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(pasta, "registro.token")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("o token: %v %v", fi, err)
 	}
+	if strings.Contains(instala, "-wait-enroll") {
+		t.Error("o agente publicado não conhece a opção de esperar")
+	}
+	// O agente que a conhece a recebe.
+	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.91.0", map[string]string{"patchd-agent-linux-amd64": "corpo \x00wait-enroll\x00"})), "v0.91.0"))
+	if strings.Contains(b, "se registra sozinho depois") {
+		t.Error("o cartão promete o que o agente publicado não faz")
+	}
+	if b, token = cria(h); !strings.Contains(b, "o agente fica instalado e se registra sozinho depois") {
+		t.Error("o cartão não diz que ele espera")
+	}
+	_, corpo = baixa("deb", "amd64", token)
+	if instala, _, _ := abreDeb(t, corpo); !strings.Contains(instala, "registro.token\" -wait-enroll\n") || !strings.Contains(instala, "à espera do registro") {
+		t.Errorf("sem a opção de esperar: %s", instala)
+	}
 	// Quem só lê, ou atende, não baixa; sem o agente publicado, a página diz por quê, e o comando continua lá.
 	if r := pagina(h, "POST", "/painel/configuracao/agente/linux", sessaoTeste, url.Values{"token": {token}}); r.Code != http.StatusForbidden {
 		t.Errorf("leitura: %d", r.Code)
@@ -119,7 +134,7 @@ func TestScriptsDoInstaladorDoLinux(t *testing.T) {
 	if err != nil || runtime.GOOS == "windows" { // o sh do Git no Windows não entende os caminhos dele
 		t.Skip("só onde há o sh e os caminhos do Linux")
 	}
-	instala, remove := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true)
+	instala, remove := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true, false)
 	dir := t.TempDir()
 	raiz := filepath.Join(dir, "raiz")
 	troca := strings.NewReplacer("/usr/lib/patchd-instalador", filepath.Join(raiz, "instalador"), "/etc/patchd", filepath.Join(raiz, "etc"), "/var/log/", raiz+"/", "/usr/local/sbin/patchd-agent", filepath.Join(raiz, "patchd-agent"))
@@ -155,6 +170,28 @@ func TestScriptsDoInstaladorDoLinux(t *testing.T) {
 	_ = os.Remove(filepath.Join(raiz, "pedido"))
 	if out, err := roda(instala, "configure", ""); err != nil || out != "" || existe("pedido") {
 		t.Errorf("o pacote já usado não registra de novo: %v %q", err, out)
+	}
+	// Com o agente que sabe esperar: recusado, o pacote fica instalado, o token sai daqui, e quem instalou lê por quê, em linhas curtas.
+	espera, _ := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true, true)
+	poe("instalador/registro.token", "t", 0o600)
+	poe("instalador/patchd-agent", "#!/bin/sh\necho \"$@\" > "+raiz+"/pedido\necho 'patchd-agent: recusou' >&2\necho 'registro: aguardando. O servidor recusou o token deste instalador: ele venceu, foi revogado ou acabou. Renove o token no painel.'\necho 'serviço patchd-agent instalado e iniciado'\n", 0o755)
+	out, err = roda(espera, "configure", "")
+	if err != nil || existe("instalador/registro.token") || !strings.HasPrefix(out, "patchd: o agente está instalado, à espera do registro.\nO servidor recusou o token") || !strings.Contains(strings.ReplaceAll(out, "\n", " "), "Renove o token no painel.") ||
+		strings.Contains(out, "registro: ") || strings.Contains(out, "serviço") {
+		t.Errorf("à espera: %v %q", err, out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) > 72 {
+			t.Errorf("a linha não cabe no terminal: %q", l)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(raiz, "pedido")); !strings.HasSuffix(strings.TrimSpace(string(b)), "ca.crt -wait-enroll") { // #nosec G304 -- pasta do teste
+		t.Errorf("%q", b)
+	}
+	poe("instalador/registro.token", "t", 0o600)
+	poe("instalador/patchd-agent", "#!/bin/sh\necho 'registro: máquina registrada como x'\n", 0o755)
+	if out, err := roda(espera, "configure", ""); err != nil || out != "" {
+		t.Errorf("registrado, não há o que dizer: %v %q", err, out)
 	}
 	poe("patchd-agent", "#!/bin/sh\necho \"$@\" > "+raiz+"/saida\n", 0o755)
 	for _, troca := range []string{"upgrade", "1"} {

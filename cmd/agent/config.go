@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/tasantiago/patchd/internal/config"
+	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/logging"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -23,6 +24,7 @@ import (
 type agentConfig struct {
 	OfflineInstall  bool
 	ImageInstall    bool
+	WaitEnroll      bool // install: recusado ou sem rede, o agente fica instalado, e o serviço se registra depois
 	ServerURL       string
 	DataDir         string
 	CheckinInterval time.Duration
@@ -66,6 +68,7 @@ func loadAgentConfig(args []string, look config.Lookup, usage io.Writer) (agentC
 	fs := flag.NewFlagSet("patchd-agent", flag.ContinueOnError)
 	fs.BoolVar(&cfg.OfflineInstall, "offline", false, "install: instala sem contato com o servidor; registra em segundo plano")
 	fs.BoolVar(&cfg.ImageInstall, "image", false, "install -offline: aguarda activate depois do Sysprep antes de registrar")
+	fs.BoolVar(&cfg.WaitEnroll, identity.WaitEnrollFlag, false, "install: se o servidor recusar o token ou não responder, instala assim mesmo; o serviço se registra quando puder")
 	fs.SetOutput(usage)
 	config.SetUsage(fs)
 	fs.StringVar(&cfg.ServerURL, "server", config.String(look, "PATCHD_SERVER_URL", ""),

@@ -19,9 +19,12 @@ O que o patchd faz num computador com Linux, em que distribuições, e o que fic
 
 O computador aparece no painel na hora, e o inventário chega em um ou dois minutos. O token sai do disco assim que serviu.
 
-**Falhou?** O `apt`, o `dnf` e o `zypper` mostram o motivo, que fica inteiro em `/var/log/patchd-instalacao.log`: o token venceu ou acabou, ou o
-computador não alcança o servidor. Resolvido o motivo, `sudo /usr/lib/patchd-instalador/instalar.sh` tenta de novo, com o mesmo token. Com um
-token novo, instale o arquivo novo por cima.
+**Sem rede na hora, ou com o token vencido**, o agente fica instalado, e o `apt`, o `dnf` ou o `zypper` diz por que o computador ainda não apareceu.
+Ele entra sozinho quando alcançar o servidor, ou em até 5 minutos depois que alguém [renovar o token](registros-recusados.md). O token revogado não
+volta: instale por cima o arquivo de um token novo.
+
+**Falhou?** O motivo aparece na hora e fica inteiro em `/var/log/patchd-instalacao.log`. Resolvido, `sudo /usr/lib/patchd-instalador/instalar.sh` tenta
+de novo, com o mesmo token.
 
 **Atualizar** não passa pelo pacote: o agente se atualiza sozinho, pela versão publicada no painel. Por isso o gerenciador de pacotes continua
 mostrando o número da versão com que o computador entrou.
