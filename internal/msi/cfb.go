@@ -36,8 +36,8 @@ const (
 
 // stream é um arquivo de dentro do arquivo.
 type stream struct {
-	name []uint16
-	data []byte
+	units []uint16
+	data  []byte
 
 	start       uint32
 	left, right uint32
@@ -55,7 +55,7 @@ func sectors(size, of int) int { return (size + of - 1) / of }
 func writeCompound(w io.Writer, streams []*stream) error {
 	total := 0
 	for _, s := range streams {
-		if len(s.name) == 0 || len(s.name) > 31 {
+		if len(s.units) == 0 || len(s.units) > 31 {
 			return errors.New("nome de fluxo vazio ou grande demais")
 		}
 		total += len(s.data)
@@ -65,7 +65,7 @@ func writeCompound(w io.Writer, streams []*stream) error {
 	}
 	// A pasta é uma árvore, na ordem do formato: o tamanho do nome, depois as letras em maiúsculas.
 	slices.SortFunc(streams, func(a, b *stream) int {
-		return cmp.Or(cmp.Compare(len(a.name), len(b.name)), slices.CompareFunc(a.name, b.name, func(x, y uint16) int { return cmp.Compare(upper(x), upper(y)) }))
+		return cmp.Or(cmp.Compare(len(a.units), len(b.units)), slices.CompareFunc(a.units, b.units, func(x, y uint16) int { return cmp.Compare(upper(x), upper(y)) }))
 	})
 	child := balance(streams, 0, len(streams), 0, depth(len(streams)))
 
@@ -98,7 +98,7 @@ func writeCompound(w io.Writer, streams []*stream) error {
 
 	dir := entry(utf16.Encode([]rune("Root Entry")), typeRoot, black, noEntry, noEntry, child, installerCLSID, miniStart, len(mini))
 	for _, s := range streams {
-		dir = append(dir, entry(s.name, typeStream, s.color, s.left, s.right, noEntry, [16]byte{}, s.start, len(s.data))...)
+		dir = append(dir, entry(s.units, typeStream, s.color, s.left, s.right, noEntry, [16]byte{}, s.start, len(s.data))...)
 	}
 	for len(dir)%sectorSize != 0 {
 		dir = append(dir, entry(nil, 0, 0, noEntry, noEntry, noEntry, [16]byte{}, 0, 0)...)
@@ -211,15 +211,15 @@ func balance(l []*stream, from, to, level, full int) uint32 {
 	return uint32(mid + 1) // #nosec G115 -- poucas dezenas de fluxos
 }
 
-func entry(name []uint16, kind, color byte, left, right, child uint32, class [16]byte, start uint32, size int) []byte {
+func entry(units []uint16, kind, color byte, left, right, child uint32, class [16]byte, start uint32, size int) []byte {
 	b := make([]byte, 0, entrySize)
-	for _, c := range name {
+	for _, c := range units {
 		b = binary.LittleEndian.AppendUint16(b, c)
 	}
 	b = append(b, make([]byte, 64-len(b))...)
 	n := 0
-	if len(name) > 0 {
-		n = 2*len(name) + 2
+	if len(units) > 0 {
+		n = 2*len(units) + 2
 	}
 	b = binary.LittleEndian.AppendUint16(b, uint16(n)) // #nosec G115 -- até 64
 	b = append(b, kind, color)

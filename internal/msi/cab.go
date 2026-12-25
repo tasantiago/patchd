@@ -36,8 +36,8 @@ func Cabinet(at time.Time, files ...File) ([]byte, error) {
 	date := uint16((at.Year()-1980)<<9 | int(at.Month())<<5 | at.Day()) // #nosec G115 -- a data do MS-DOS, em 16 bits
 	clock := uint16(at.Hour()<<11 | at.Minute()<<5 | at.Second()/2)     // #nosec G115 -- idem
 	for _, f := range files {
-		if f.Name == "" || len(f.Name) > 255 {
-			return nil, fmt.Errorf("nome ruim para o gabinete: %q", f.Name)
+		if id := f.Name; id == "" || len(id) > 255 { // o gabinete conta bytes: é o nome da tabela File, sem acentos
+			return nil, fmt.Errorf("nome ruim para o gabinete: %q", id)
 		}
 		if len(all)+len(f.Data) > 1<<30 {
 			return nil, errTooBig
