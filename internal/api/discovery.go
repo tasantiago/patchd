@@ -361,7 +361,7 @@ func (a *api) discoveryHostRows(hosts []store.DiscoveryHost, labels map[string]s
 		row := hostRow{IP: h.IP, Ports: h.Ports, Hostname: h.Hostname, OS: h.OSGuess, OSLabel: dev.KindLabel,
 			FirstSeen: a.stamp(h.FirstSeenAt), LastSeen: a.stamp(h.LastSeenAt), SeenAt: h.LastSeenAt, deviceInfo: dev}
 		if dev.Installable {
-			for _, hint := range descoberta.InstallHints(h.IP, installOS(dev.Kind, ports)) {
+			for _, hint := range descoberta.InstallHints(h.IP, h.Hostname, installOS(dev.Kind, ports)) {
 				row.Hints = append(row.Hints, hintRow{Label: hint.Label, Command: hint.Command, Note: hint.Note})
 			}
 		}

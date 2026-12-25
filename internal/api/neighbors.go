@@ -148,7 +148,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			row.Source = "varredura"
 		}
 		if dev.Installable {
-			for _, h := range descoberta.InstallHints(ipText, installOS(dev.Kind, g.n.Ports)) {
+			for _, h := range descoberta.InstallHints(ipText, g.n.Name, installOS(dev.Kind, g.n.Ports)) {
 				row.Hints = append(row.Hints, hintRow{Label: h.Label, Command: h.Command, Note: h.Note})
 			}
 		} else {
