@@ -318,7 +318,7 @@ func (a *api) monthToday(ctx context.Context, v *monthView, cur monthNumbers, to
 	}
 	v.Lead += "."
 	say := func(format string, args ...any) { v.Today = append(v.Today, fmt.Sprintf(format, args...)) }
-	say("%s em uso.", count(total, "computador", "computadores"))
+	say("%s no patchd.", count(total, "computador", "computadores"))
 	if a.compliance != nil {
 		if f, err := a.compliance.Fleet(ctx); err == nil && len(f.Machines) > 0 { // sem catálogo, o resto vale
 			ok := f.Counts[string(compliance.StateOK)]
