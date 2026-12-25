@@ -2,3 +2,4 @@
 *.cmd text eol=crlf
 *.go text eol=lf
 *.md text eol=lf
+*.yml text eol=lf

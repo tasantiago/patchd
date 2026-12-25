@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,7 @@ func TestRegrasDeDeteccaoUsamAcoesQueExistem(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) // no Windows, o git troca o fim de linha
 		n := 0
 		for _, m := range acao.FindAllStringSubmatch(string(b), -1) {
 			for _, a := range strings.Split(m[1]+m[2], ",") {
