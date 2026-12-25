@@ -66,6 +66,8 @@ type loopOptions struct {
 	NoScreen bool
 	// AllowedSigners (Aula 20.5b): a lista de organizações aceitas nos instaladores.
 	AllowedSigners []string
+	// FirstTry fica sabendo como foi a primeira tentativa de registro (msi.go). nil: ninguém espera.
+	FirstTry func(error)
 }
 
 // inContainer é a detecção de container; os testes a substituem.
@@ -104,7 +106,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 
 	cred, err := credential.Load(opts.DataDir)
 	if errors.Is(err, credential.ErrNotEnrolled) {
-		cred, err = waitOfflineEnrollment(ctx, logger, opts.DataDir, info.Version)
+		cred, err = waitOfflineEnrollment(ctx, logger, opts.DataDir, info.Version, opts.FirstTry)
 		if ctx.Err() != nil {
 			return exitOK
 		}

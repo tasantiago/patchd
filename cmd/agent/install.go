@@ -17,7 +17,6 @@ import (
 	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/version"
-	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
 const (
@@ -51,24 +50,12 @@ func installedAs(sameExe, sameOptions bool) serviceState {
 	return serviceCurrent
 }
 
-// installReport conta à pessoa como foi (setup.go).
-type installReport struct {
-	Already     bool // o computador já estava registrado
-	Unreachable bool // o servidor não respondeu: o resto do pedido pode estar certo
-	Refused     bool // o servidor recusou o token
-}
-
 // runInstall é a instalação para a frota: um comando só, que registra a máquina (se ainda
 // não estiver registrada) e instala ou atualiza o serviço. É repetível: rodar de novo com
 // o mesmo executável e as mesmas opções não muda nada. É isso que permite colocá-lo num
 // script de inicialização da GPO, que roda a cada boot, ou num job do ITOM que pode ser
 // disparado de novo.
 func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, agentVersion string) int {
-	return installAgent(args, look, stdout, stderr, agentVersion, &installReport{})
-}
-
-func installAgent(args []string, look config.Lookup, stdout, stderr io.Writer, agentVersion string, rep *installReport) int {
-	look = withSetup(look)
 	cfg, err := loadAgentConfig(args, look, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
@@ -86,14 +73,9 @@ func installAgent(args []string, look config.Lookup, stdout, stderr io.Writer, a
 	}
 	// O -ca-file vai para a linha de comando do serviço: um arquivo ruim é recusado aqui, e
 	// não depois, quando o serviço não conseguiria subir (Aula 9.2).
-	if ca, err := caData(cfg); err != nil {
+	if _, _, err := agentTransport(cfg.CAFile); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
 		return exitConfig
-	} else if ca != nil {
-		if _, _, err := parseCA(ca); err != nil {
-			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
-			return exitConfig
-		}
 	}
 	if why, refuse := containerCheck(allowContainer(look)); refuse {
 		fmt.Fprintf(stderr, "patchd-agent: não instalo dentro de container (%s)\n", why)
@@ -160,7 +142,7 @@ func installAgent(args []string, look config.Lookup, stdout, stderr io.Writer, a
 	}
 	if cfg.OfflineInstall {
 		fmt.Fprintln(stdout, "instalação offline: registro adiado até o servidor ficar acessível; imagem exige activate após Sysprep")
-	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion, rep); code != exitOK {
+	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion); code != exitOK {
 		return code
 	}
 
@@ -186,7 +168,7 @@ func installAgent(args []string, look config.Lookup, stdout, stderr io.Writer, a
 // ensureEnrolled garante a credencial. Se a máquina já está registrada no mesmo servidor,
 // não registra de novo e nem precisa do token: o boot seguinte, que roda o mesmo script,
 // não pode virar outro registro (e outro alerta de "reenrollment" no servidor).
-func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Writer, agentVersion string, rep *installReport) (credential.Credential, int) {
+func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Writer, agentVersion string) (credential.Credential, int) {
 	c, err := credential.Load(cfg.DataDir)
 	switch {
 	case err == nil:
@@ -196,7 +178,6 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 			return c, exitConfig
 		}
 		fmt.Fprintf(stdout, "registro: já registrada como %s\n", c.MachineID)
-		rep.Already = true
 		return c, exitOK
 	case !errors.Is(err, credential.ErrNotEnrolled):
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
@@ -220,7 +201,6 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 	c, err = enrollMachine(cfg.ServerURL, cfg.DataDir, token, agentVersion, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
-		rep.Unreachable, rep.Refused = errors.As(err, new(*unreachableError)), errors.As(err, new(*refusedError))
 		return c, exitRuntime
 	}
 	fmt.Fprintf(stdout, "registro: máquina registrada como %s\n", c.MachineID)
@@ -290,7 +270,7 @@ func runningInstalledCopy() bool {
 }
 
 // sameExecutable diz se o arquivo em path é idêntico, byte a byte, ao executável que está
-// rodando, sem contar os dados do instalador (internal/winpkg). Arquivo ausente: false.
+// rodando. Arquivo ausente: false.
 func sameExecutable(path string) (bool, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -315,13 +295,13 @@ func sameExecutable(path string) (bool, error) {
 
 func fileSHA256(path string) ([sha256.Size]byte, error) {
 	var sum [sha256.Size]byte
-	f, agent, _, err := winpkg.Agent(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return sum, err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, agent); err != nil {
+	if _, err := io.Copy(h, f); err != nil {
 		return sum, err
 	}
 	copy(sum[:], h.Sum(nil))

@@ -27,7 +27,9 @@ const (
 	wtsActive = 0 // WTS_CONNECTSTATE_CLASS.WTSActive
 
 	mbOK          = 0x00000000
+	mbIconError   = 0x00000010
 	mbIconWarning = 0x00000030
+	mbIconInfo    = 0x00000040
 	mbTopMost     = 0x00040000
 	mbSetFore     = 0x00010000
 )
@@ -51,6 +53,18 @@ func Sessions() (map[uint32]bool, error) {
 
 // NotifySession mostra o aviso na sessão, sem esperar a resposta (some depois de timeout).
 func NotifySession(session uint32, title, text string, timeout time.Duration) error {
+	return sendMessage(session, title, text, mbIconWarning, timeout)
+}
+
+// TellSession mostra na sessão como algo terminou, até a pessoa fechar.
+func TellSession(session uint32, title, text string, bad bool) error {
+	if bad {
+		return sendMessage(session, title, text, mbIconError, 0)
+	}
+	return sendMessage(session, title, text, mbIconInfo, 0)
+}
+
+func sendMessage(session uint32, title, text string, icon uintptr, timeout time.Duration) error {
 	t, err := windows.UTF16FromString(title)
 	if err != nil {
 		return err
@@ -64,7 +78,7 @@ func NotifySession(session uint32, title, text string, timeout time.Duration) er
 		uintptr(unsafe.Pointer(&t[0])), uintptr((len(t)-1)*2),
 		uintptr(unsafe.Pointer(&m[0])), uintptr((len(m)-1)*2),
 		// #nosec G115 -- bWait is false, so Windows ignores the timeout argument
-		mbOK|mbIconWarning|mbTopMost|mbSetFore, uintptr(timeout/time.Second), uintptr(unsafe.Pointer(&resp)), 0)
+		mbOK|icon|mbTopMost|mbSetFore, uintptr(timeout/time.Second), uintptr(unsafe.Pointer(&resp)), 0)
 	if r == 0 {
 		return fmt.Errorf("WTSSendMessage na sessão %d: %w", session, callErr)
 	}

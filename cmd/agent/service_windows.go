@@ -44,8 +44,7 @@ func installedBinary() string {
 // installedPath é o installedBinary(), com a mesma forma de função do Linux e do macOS.
 func installedPath() string { return installedBinary() }
 
-// copyBinary copia o executável atual para dest (temporário + renomeação), sem os dados do instalador (internal/winpkg): o que fica no computador é o
-// agente publicado, e o token não fica nele.
+// copyBinary copia o executável atual para dest (temporário + renomeação).
 func copyBinary(dest string) error {
 	src, err := os.Executable()
 	if err != nil {
@@ -61,11 +60,11 @@ func copyBinary(dest string) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	f, in, _, err := winpkg.Agent(src)
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer in.Close()
 	tmp := dest + ".novo"
 	out, err := os.Create(tmp)
 	if err != nil {
@@ -210,7 +209,8 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintf(stderr, "patchd-agent: aviso: não foi possível apagar %s: %v\n", bin, err)
 	}
-	_ = os.Remove(filepath.Dir(bin)) // só sai se estiver vazia
+	_ = winpkg.Forget(filepath.Dir(bin)) // o instalador que o serviço não chegou a ler
+	_ = os.Remove(filepath.Dir(bin))     // só sai se estiver vazia
 	fmt.Fprintf(stdout, "serviço %s removido; a pasta de dados e a credencial foram mantidas\n", serviceName)
 	return exitOK
 }
@@ -226,6 +226,16 @@ func waitServiceGone(m *mgr.Mgr, limit time.Duration) {
 		_ = s.Close()
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// isAdmin: elevado, e com o grupo Administradores valendo. O "Executar como usuário comum" tira o grupo e deixa o processo dizendo que é elevado.
+func isAdmin() bool {
+	sid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return false
+	}
+	member, err := windows.Token(0).IsMember(sid)
+	return err == nil && member && windows.GetCurrentProcessToken().IsElevated()
 }
 
 // requireAdmin recusa instalar sem elevação. Sem ela, o install criaria a pasta de dados
@@ -302,7 +312,7 @@ func serviceStart() error {
 // handler liga o laço de check-in ao gerenciador de serviços do Windows.
 type handler struct {
 	logger *slog.Logger
-	loop   func(context.Context) int
+	loop   func(ctx context.Context, started []string) int
 }
 
 func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
@@ -310,7 +320,7 @@ func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes cha
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan int, 1)
-	go func() { done <- h.loop(ctx) }()
+	go func() { done <- h.loop(ctx, args) }()
 	changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 
 	for {
@@ -342,7 +352,7 @@ func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes cha
 }
 
 // runAsService entrega o laço ao gerenciador de serviços e só volta quando o serviço para.
-func runAsService(logger *slog.Logger, loop func(context.Context) int) int {
+func runAsService(logger *slog.Logger, loop func(ctx context.Context, started []string) int) int {
 	if err := svc.Run(serviceName, &handler{logger: logger, loop: loop}); err != nil {
 		logger.Error("gerenciador de serviços", "error", err)
 		return exitRuntime

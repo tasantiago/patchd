@@ -74,11 +74,13 @@ func prepareOfflineInstall(cfg agentConfig, args []string, look config.Lookup) (
 		return nil, errors.New("informe um arquivo válido de token para a instalação offline")
 	}
 	p := offlineEnrollment{ServerURL: cfg.ServerURL, Token: token, HoldImage: cfg.ImageInstall, Relay: cfg.Relay}
-	ca, err := caData(cfg)
-	if err != nil {
-		return nil, errors.New("não foi possível ler a CA")
-	}
-	if ca != nil {
+	var ca []byte
+	if cfg.CAFile != "" {
+		var err error
+		ca, err = os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, errors.New("não foi possível ler a CA")
+		}
 		p.CAFile = filepath.Join(cfg.DataDir, "enrollment-ca.crt")
 	}
 	if old, err := readOffline(cfg.DataDir); err == nil {
@@ -187,7 +189,8 @@ func offlineAttempt(ctx context.Context, dir, version string) (credential.Creden
 	return c, err
 }
 
-func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string) (credential.Credential, error) {
+// waitOfflineEnrollment tenta até conseguir. firstTry (pode ser nil) fica sabendo como foi a primeira vez.
+func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string, firstTry func(error)) (credential.Credential, error) {
 	delay := 2 * time.Second
 	for {
 		p, err := readOffline(dir)
@@ -201,6 +204,10 @@ func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, versio
 			logger.Info("imagem preparada: aguardando activate após Sysprep")
 		} else {
 			c, err := offlineAttempt(ctx, dir, version)
+			if firstTry != nil {
+				firstTry(err)
+				firstTry = nil
+			}
 			if err == nil {
 				logger.Info("registro adiado concluído")
 				return c, nil
