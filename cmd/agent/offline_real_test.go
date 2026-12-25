@@ -88,7 +88,11 @@ func TestImagemSemRedeDeVerdade(t *testing.T) {
 		}
 		out, _ := exec.CommandContext(t.Context(), cmd[0], cmd[1:]...).CombinedOutput()
 		diario, _ := os.ReadFile(filepath.Join(dados, "logs", "agent.log"))
-		return strings.Contains(string(out), quer) && !strings.Contains(string(out), "inactive"), string(out) + "\n" + string(diario)
+		ok := strings.Contains(string(out), quer)
+		if runtime.GOOS == "linux" { // "inactive" também contém "active"
+			ok = strings.TrimSpace(string(out)) == quer
+		}
+		return ok, string(out) + "\n" + string(diario)
 	}
 	// O launchd leva alguns segundos para dizer que o serviço está de pé.
 	dePe := func(quando string) {

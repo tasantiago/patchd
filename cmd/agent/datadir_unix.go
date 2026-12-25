@@ -62,7 +62,9 @@ func protectDataDir(dir string, note func(string)) error {
 			if err := root.Lchown(p, 0, 0); err != nil {
 				return fmt.Errorf("passar %s para root: %w", p, err)
 			}
-			note(fmt.Sprintf("dono trocado para root: %s (era uid %d)", p, st.Uid))
+			if st.Uid != 0 { // só o grupo é do sistema: no Mac, a pasta nova nasce com o da pasta de cima
+				note(fmt.Sprintf("dono trocado para root: %s (era uid %d)", p, st.Uid))
+			}
 		}
 		return nil
 	})

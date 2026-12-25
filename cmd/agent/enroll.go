@@ -223,8 +223,8 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 	}
 	resp, err := (&http.Client{Timeout: enrollHTTPTimeout, Transport: rt, CheckRedirect: agent.NoDowngrade}).Do(hr)
 	if agent.ClosedWithoutResponse(err) {
-		return out, fmt.Errorf("%w: a conexão abriu, mas foi fechada sem resposta "+
-			"(em geral, nada escutando atrás de uma porta publicada do Docker ou de um proxy)", err)
+		return out, &unreachableError{fmt.Errorf("%w: a conexão abriu, mas foi fechada sem resposta "+
+			"(em geral, nada escutando atrás de uma porta publicada do Docker ou de um proxy)", err)}
 	}
 	if err != nil {
 		var cert *tls.CertificateVerificationError
@@ -249,8 +249,8 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 		}
 		return out, nil
 	case http.StatusUnauthorized:
-		return out, fmt.Errorf("o servidor recusou o token de enrollment (desconhecido, vencido, esgotado ou revogado; "+
-			"o token pelo relé só vale fora da rede, e o comum só dentro; o motivo está no log do servidor, request_id %s)", requestID)
+		return out, &refusedError{fmt.Errorf("o servidor recusou o token de enrollment (desconhecido, vencido, esgotado ou revogado; "+
+			"o token pelo relé só vale fora da rede, e o comum só dentro; o motivo está no log do servidor, request_id %s)", requestID)}
 	default:
 		var e protocol.ErrorResponse
 		_ = json.Unmarshal(data, &e)
@@ -258,7 +258,12 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 		if msg == "" {
 			msg = strings.TrimSpace(string(data))
 		}
-		return out, fmt.Errorf("o servidor respondeu %d: %s (request_id %s)", resp.StatusCode, msg, requestID)
+		err := fmt.Errorf("o servidor respondeu %d: %s (request_id %s)", resp.StatusCode, msg, requestID)
+		switch resp.StatusCode {
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout: // quem respondeu foi o proxy
+			return out, &unreachableError{err}
+		}
+		return out, err
 	}
 }
 
@@ -266,6 +271,11 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 type unreachableError struct{ error }
 
 func (e *unreachableError) Unwrap() error { return e.error }
+
+// refusedError: o servidor recusou o token. Com ele, tentar de novo não adianta.
+type refusedError struct{ error }
+
+func (e *refusedError) Unwrap() error { return e.error }
 
 // newRequestID gera o X-Request-ID: o mesmo valor aparece no log do servidor.
 func newRequestID() string {

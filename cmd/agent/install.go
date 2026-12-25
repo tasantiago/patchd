@@ -55,6 +55,7 @@ func installedAs(sameExe, sameOptions bool) serviceState {
 type installReport struct {
 	Already     bool // o computador já estava registrado
 	Unreachable bool // o servidor não respondeu: o resto do pedido pode estar certo
+	Refused     bool // o servidor recusou o token
 }
 
 // runInstall é a instalação para a frota: um comando só, que registra a máquina (se ainda
@@ -219,7 +220,7 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 	c, err = enrollMachine(cfg.ServerURL, cfg.DataDir, token, agentVersion, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
-		rep.Unreachable = errors.As(err, new(*unreachableError))
+		rep.Unreachable, rep.Refused = errors.As(err, new(*unreachableError)), errors.As(err, new(*refusedError))
 		return c, exitRuntime
 	}
 	fmt.Fprintf(stdout, "registro: máquina registrada como %s\n", c.MachineID)

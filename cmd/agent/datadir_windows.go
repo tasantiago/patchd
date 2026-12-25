@@ -108,7 +108,7 @@ func secure(path string, sd *windows.SECURITY_DESCRIPTOR, protected bool, note f
 		return errors.New("descritor sem DACL")
 	}
 	if cur, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION); err == nil {
-		if o, _, err := cur.Owner(); err == nil && !trustedOwner(o) {
+		if o, _, err := cur.Owner(); err == nil && !trustedOwner(o) && !ownAccount(o) {
 			note(fmt.Sprintf("dono trocado para Administradores: %s (era %s)", rel, o.String()))
 		}
 	}
@@ -124,8 +124,13 @@ func secure(path string, sd *windows.SECURITY_DESCRIPTOR, protected bool, note f
 	return nil
 }
 
-// trustedOwner: SYSTEM e Administradores. Uma conta de administrador que rodou o install
-// também aparece aqui como "outra": a troca para Administradores é inofensiva nesse caso.
+// ownAccount: a conta que está rodando o install. O que ela mesma acabou de criar não é aviso para ninguém.
+func ownAccount(s *windows.SID) bool {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	return err == nil && s.Equals(u.User.Sid)
+}
+
+// trustedOwner: SYSTEM e Administradores.
 func trustedOwner(s *windows.SID) bool {
 	return s.IsWellKnown(windows.WinLocalSystemSid) || s.IsWellKnown(windows.WinBuiltinAdministratorsSid)
 }
