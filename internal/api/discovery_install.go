@@ -16,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
 	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
@@ -128,25 +129,33 @@ func (a *api) discoveryCredentialAction(w http.ResponseWriter, r *http.Request, 
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-// discoveryBlocker returns the panel message explaining why automatic
-// installation cannot run, or "" when the server is ready for it.
+// discoveryBlocker diz por que a instalação automática não pode rodar. "": pode.
 func (a *api) discoveryBlocker() string {
+	_, _, problem := a.discoveryAgent()
+	return problem
+}
+
+// discoveryAgent é o agente que vai para as estações.
+func (a *api) discoveryAgent() (version string, agent []byte, problem string) {
 	u, err := url.Parse(a.publicURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(a.publicURL, "\"'\r\n\x00") {
-		return "Configure PATCHD_PUBLIC_URL com a URL HTTPS alcançável pelas estações."
+		return "", nil, "Configure PATCHD_PUBLIC_URL com a URL HTTPS alcançável pelas estações."
 	}
-	version, err := a.publishedVersion()
-	if err != nil || version == "" {
-		return "Publique uma versão do agente em Configuração › Agente."
+	if version, err = a.publishedVersion(); err != nil || version == "" {
+		return "", nil, "Publique uma versão do agente em Configuração › Agente."
 	}
 	m, err := a.releases.Manifest(version)
 	if err != nil {
-		return "O manifesto publicado não pôde ser lido."
+		return "", nil, "O manifesto publicado não pôde ser lido."
 	}
-	if _, ok := m.For("windows", "amd64"); !ok {
-		return "A versão publicada precisa conter o agente Windows amd64."
+	f, ok := m.For("windows", "amd64")
+	if !ok {
+		return "", nil, "A versão publicada precisa conter o agente Windows amd64."
 	}
-	return ""
+	if agent, err = a.windowsAgent(version, f); err != nil {
+		return "", nil, texto.Capital(err.Error()) + "."
+	}
+	return version, agent, ""
 }
 
 // Runs inside the scan lifecycle: a second scan cannot duplicate installations.
@@ -178,16 +187,10 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 		return
 	}
 	defer clear(password)
-	if msg := a.discoveryBlocker(); msg != "" {
-		a.logger.Error("descoberta: instalação indisponível", "reason", msg)
-		report("Instalação bloqueada: " + msg)
-		return
-	}
-	version, files, _ := a.publishedAgents("windows")
-	agent, err := a.windowsAgent(version, files["amd64"])
-	if err != nil {
-		a.logger.Error("descoberta: instalação indisponível", "error", err)
-		report("Instalação bloqueada: " + err.Error() + ".")
+	version, agent, problem := a.discoveryAgent()
+	if problem != "" {
+		a.logger.Error("descoberta: instalação indisponível", "reason", problem)
+		report("Instalação bloqueada: " + problem)
 		return
 	}
 	install := a.windowsInstaller

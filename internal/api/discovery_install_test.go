@@ -174,6 +174,23 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 	}
 }
 
+// O agente publicado antes do .msi não sabe ler o que o instalador deixa: a instalação automática espera a versão nova, e diz isso.
+func TestInstalacaoAutomaticaPedeOAgenteNovo(t *testing.T) {
+	key, err := machinebox.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := versaoPublicada(t)
+	h, st, _ := ambientePaginas(t, api.WithDiscoveryKey(key), api.WithPublicURL("https://patchd.exemplo"), api.WithReleases(release.Dir(rel), "v0.14.4"))
+	r := pagina(h, "POST", "/painel/configuracao/descoberta", sessaoAdmin, url.Values{"usuario": {`LAB\deploy`}, "senha": {"segredo"}, "automatico": {"on"}})
+	if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "O agente publicado (v0.14.4) é anterior a este instalador. Publique a versão nova do agente.") {
+		t.Errorf("%d %s", r.Code, r.Body)
+	}
+	if c, _ := st.DiscoveryCredential(t.Context()); c.Enabled {
+		t.Error("ligou sem o agente novo")
+	}
+}
+
 func TestDiscoveryCredentialPrerequisites(t *testing.T) {
 	key, _ := machinebox.Generate()
 	for _, withKey := range []bool{false, true} {
