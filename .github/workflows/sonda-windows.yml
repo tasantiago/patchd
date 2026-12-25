@@ -1,4 +1,4 @@
-# Temporário: a prova do instalador do Windows num arquivo só. Sai antes da PR.
+# Temporário: a prova do instalador do Windows (.msi) e do que os antivírus dizem. Sai antes da PR.
 name: sonda-windows
 on:
   push:
@@ -10,9 +10,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        onde: [windows-2025]
+        include:
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh a'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh b'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh c'}
+          - {onde: windows-2025, roda: 'sonda/av/defender.sh'}
+          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh clam'}
+          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh yara'}
+          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh capa'}
+    name: ${{ matrix.roda }}
     runs-on: ${{ matrix.onde }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -22,4 +30,4 @@ jobs:
           go-version-file: go.mod
           cache: false
       - shell: bash
-        run: bash sonda/win/descoberta.sh
+        run: bash ${{ matrix.roda }}
