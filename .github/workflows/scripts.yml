@@ -61,6 +61,10 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: bash .github/workflows/mac-root.sh
+      - name: Ligar o WinRM com HTTPS neste Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\.github\workflows\winrm.ps1
       # Um pacote por vez: os dois instalam o agente nesta máquina.
       - name: O instalador do agente e a imagem sem rede neste Windows
         if: runner.os == 'Windows'

@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"encoding/pem"
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -178,4 +179,24 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 		t.Errorf("o comando da Descoberta não esperou o registro: %v", err)
 	}
 	foi("instalado e registrado pelo comando da Descoberta")
+
+	// E pela rede, como a Descoberta faz: o WinRM com HTTPS que o CI liga (.github/workflows/winrm.ps1).
+	estacao := os.Getenv("PATCHD_TEST_WINRM")
+	if estacao == "" {
+		t.Log("sem um WinRM com HTTPS para provar a instalação pela rede")
+		return
+	}
+	limpa()
+	_, msi = baixa()
+	err = descoberta.InstallWindows(t.Context(), descoberta.WindowsInstall{IP: estacao, Username: os.Getenv("PATCHD_TEST_WINRM_USUARIO"), Password: os.Getenv("PATCHD_TEST_WINRM_SENHA"), Package: msi})
+	if err != nil {
+		t.Fatalf("pelo WinRM: %v (%v)\nagente: %s\nservidor: %s", err, errors.Unwrap(err), diario(), log.String())
+	}
+	foi("instalado e registrado pelo WinRM")
+	if l, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramData"), "patchd-instalador-*")); len(l) > 0 {
+		t.Errorf("a pasta do instalador, com o token, ficou: %q", l)
+	}
+	if _, err := os.Lstat(filepath.Join(dados, credential.FileName)); err != nil {
+		t.Errorf("pelo WinRM, sem o registro: %v", err)
+	}
 }
