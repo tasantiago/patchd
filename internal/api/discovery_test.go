@@ -141,7 +141,7 @@ func TestDescoberta(t *testing.T) {
 		t.Error("um host com agente apareceu na lista de sem agente")
 	}
 	// O .30 (SSH) tem o instalador do Linux e do Mac; o .10, o do Windows.
-	if !strings.Contains(b, "ls patchd-*.deb patchd-*.rpm patchd-*.pkg") || !strings.Contains(b, "patchd-agente-*.exe") || !strings.Contains(b, "DOMINIO\\SEU_USUARIO") {
+	if !strings.Contains(b, "ls patchd-*.deb patchd-*.rpm patchd-*.pkg") || !strings.Contains(b, "patchd-agente-*.msi") || !strings.Contains(b, "DOMINIO\\SEU_USUARIO") {
 		t.Error("comandos de instalação incompletos")
 	}
 

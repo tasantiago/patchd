@@ -68,6 +68,7 @@ jobs:
         env:
           PATCHD_TEST_CORRECOES: '1' # o executor do CI é descartável
         run: |
+          go run ./cmd/winres -version v0.90.0 -name "Agente patchd" -out cmd/agent # como no scripts/build.sh: o Windows Installer olha a versão do arquivo
           go build -ldflags '-X github.com/tasantiago/patchd/internal/buildinfo.Version=v0.90.0' -o "$RUNNER_TEMP/agente.exe" ./cmd/agent
           PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente.exe" go test -v -p 1 -run '^(TestInstaladorDoWindows|TestImagemSemRede)DeVerdade$' -timeout 10m ./cmd/agent ./internal/api
       - name: A imagem sem rede neste Linux

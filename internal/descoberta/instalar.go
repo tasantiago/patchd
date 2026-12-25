@@ -5,7 +5,7 @@ import "strings"
 // Hint é uma forma de instalar o agente numa máquina descoberta: o rótulo do método, o
 // comando pronto (ou o passo a passo, no caso da GPO) e uma observação curta.
 type Hint struct {
-	Method  string // "psexec" | "powershell" | "ssh" | "gpo"
+	Method  string // "powershell" | "gpo" | "ferramenta" | "ssh"
 	Label   string
 	Command string
 	Note    string
@@ -15,7 +15,7 @@ type Hint struct {
 // patchd não guarda credencial. Todos usam o instalador que o painel monta na página do token (Configuração › Agente): um arquivo só, que já leva o
 // endereço do servidor, a CA e o token.
 //
-// osGuess: "windows" → PowerShell remoto, PsExec e GPO; "ssh" → SSH; vazio → os dois lados.
+// osGuess: "windows" → PowerShell remoto, GPO e a ferramenta da casa; "ssh" → SSH; vazio → os dois lados.
 func InstallHints(ip, osGuess string) []Hint {
 	win := osGuess == "windows" || osGuess == ""
 	nix := osGuess == "ssh" || osGuess == ""
@@ -29,40 +29,34 @@ func InstallHints(ip, osGuess string) []Hint {
 	return out
 }
 
+// Só entra o que o Windows já tem: o PsExec e parecidos são o que os antivírus mais acusam (docs/antivirus.md).
+//
 // O instalador passa por uma pasta nova, criada na hora, com nome que ninguém adivinha: com nome fixo em C:\Windows\Temp ou no /tmp, onde qualquer
 // usuário cria arquivos, alguém da máquina podia deixar o "instalador" lá antes, continuar dono dele e trocá-lo antes de rodar como administrador;
-// no /tmp, também lia o token. O PsExec -c copia para a pasta do Windows, que é só dos administradores, e apaga no fim.
+// no /tmp, também lia o token.
 func winHints(ip string) []Hint {
-	const (
-		where = ", na pasta com o instalador do Windows baixado em Configuração › Agente (leva o token dentro)"
-		pick  = `$f = Get-Item .\patchd-agente-*.exe | Select-Object -Last 1`
-	)
 	ps := strings.Join([]string{
-		"# PowerShell" + where,
+		"# PowerShell, na pasta com o instalador do Windows baixado em Configuração › Agente (leva o token dentro)",
 		"$ip = '" + ip + "'",
-		pick,
-		"$s = New-PSSession -ComputerName $ip -Credential (Get-Credential)   # usuário com admin local na máquina",
+		`$f = Get-Item .\patchd-agente-*.msi | Select-Object -Last 1`,
+		`$s = New-PSSession -ComputerName $ip -Credential DOMINIO\SEU_USUARIO   # com admin local na máquina`,
 		`$d = Invoke-Command -Session $s { (New-Item -ItemType Directory "C:\Windows\Temp\patchd-$([guid]::NewGuid())").FullName }`,
-		`Copy-Item $f -Destination "$d\instalador.exe" -ToSession $s`,
-		`Invoke-Command -Session $s { & "$using:d\instalador.exe" /quiet; "saiu com $LASTEXITCODE (0: deu certo)" }`,
+		`Copy-Item $f -Destination "$d\instalador.msi" -ToSession $s`,
+		`Invoke-Command -Session $s { msiexec.exe /i "$using:d\instalador.msi" /qn | Out-Null; "saiu com $LASTEXITCODE (0: deu certo)" }`,
 		"Invoke-Command -Session $s { Remove-Item $using:d -Recurse -Force }; Remove-PSSession $s",
-	}, "\n")
-	pe := strings.Join([]string{
-		"# PowerShell, com o PsExec (Sysinternals) no PATH" + where,
-		pick,
-		`PsExec.exe \\` + ip + ` -u DOMINIO\SEU_USUARIO -h -c $f.FullName /quiet`,
 	}, "\n")
 	gpo := strings.Join([]string{
 		"1. Em Configuração › Agente, crie um token de vários usos e baixe o instalador do Windows: é um arquivo só, com o token dentro.",
 		`2. Copie-o para um compartilhamento que só as contas de computador (Domain Computers) leiam e só vocês gravem (ex.: \\servidor\patchd$).`,
-		"3. Numa GPO na OU das máquinas, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização, adicione:",
-		`   \\servidor\patchd$\patchd-agente-VERSÃO.exe   com o parâmetro   /quiet`,
-		"4. A GPO pode ficar: onde o agente já está, o instalador não muda nada, e o computador novo entra sozinho. Quando o token vencer, troque o arquivo.",
+		"3. Ao lado dele, crie o instalar.cmd, com esta linha:",
+		`   if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\patchd$\patchd-agente-VERSÃO.msi" /qn`,
+		"4. Numa GPO na OU das máquinas, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização, adicione o instalar.cmd.",
+		"5. A GPO pode ficar: o computador que já se registrou não é tocado, e o novo entra sozinho. Quando o token vencer, troque o arquivo.",
 	}, "\n")
 	return []Hint{
 		{Method: "powershell", Label: "PowerShell remoto (WinRM)", Command: ps, Note: "Pede WinRM ligado na máquina (Enable-PSRemoting). O instalador some ao final; nenhuma senha fica no servidor."},
-		{Method: "psexec", Label: "PsExec", Command: pe, Note: "Pede o compartilhamento ADMIN$ e admin local. O PsExec copia o instalador, roda e apaga."},
-		{Method: "gpo", Label: "GPO (em massa)", Command: gpo, Note: "Para muitas máquinas de uma OU de uma vez, sem tocar em cada uma."},
+		{Method: "gpo", Label: "GPO (em massa)", Command: gpo, Note: "Para muitas máquinas de uma OU de uma vez, sem tocar em cada uma. É pelo script de inicialização: a parte Instalação de software da GPO não serve para este pacote."},
+		{Method: "ferramenta", Label: "Pela ferramenta que vocês já usam", Command: "msiexec /i patchd-agente-VERSÃO.msi /qn", Note: "Intune, SCCM, a distribuição de programas do ITSM: o instalador é um .msi, e este é o comando silencioso."},
 	}
 }
 

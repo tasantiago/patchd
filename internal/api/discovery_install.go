@@ -1,11 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
 // #nosec G101 -- rótulo de uso do machinebox (entra no info do HPKE), não é credencial
@@ -183,28 +183,11 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 		report("Instalação bloqueada: " + msg)
 		return
 	}
-	version, _ := a.publishedVersion()
-	m, err := a.releases.Manifest(version)
+	version, files, _ := a.publishedAgents("windows")
+	agent, err := a.windowsAgent(version, files["amd64"])
 	if err != nil {
-		report("Instalação bloqueada: não foi possível ler o manifesto do agente.")
-		return
-	}
-	f, ok := m.For("windows", "amd64")
-	if !ok || f.Size <= 0 || f.Size > 100<<20 {
-		report("Instalação bloqueada: executável Windows ausente ou tamanho inválido.")
-		return
-	}
-	file, err := a.releases.Open(version, f.Name)
-	if err != nil {
-		report("Instalação bloqueada: não foi possível abrir o executável Windows.")
-		return
-	}
-	binary, err := io.ReadAll(io.LimitReader(file, (100<<20)+1))
-	_ = file.Close()
-	sum := sha256.Sum256(binary)
-	if err != nil || int64(len(binary)) != f.Size || hex.EncodeToString(sum[:]) != f.SHA256 {
-		a.logger.Error("descoberta: executável não confere com o manifesto")
-		report("Instalação bloqueada: o executável não confere com o manifesto publicado.")
+		a.logger.Error("descoberta: instalação indisponível", "error", err)
+		report("Instalação bloqueada: " + err.Error() + ".")
 		return
 	}
 	install := a.windowsInstaller
@@ -275,7 +258,11 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 			d.State = "falha ao criar token"
 		} else {
 			one, cancel := context.WithTimeout(ctx, 3*time.Minute)
-			err = install(one, descoberta.WindowsInstall{IP: h.IP, Username: c.Username, Password: string(password), Server: a.publicURL, Token: plain, SHA256: f.SHA256, Binary: binary, CA: a.agentCA})
+			var pkg bytes.Buffer // o mesmo instalador da página do token, com um token que só serve a esta estação
+			err = winpkg.Write(&pkg, winpkg.Agent{Version: version, Arch: "amd64", Data: agent}, winpkg.Setup{Server: a.publicURL, Token: plain, CA: string(a.agentCA)}, a.now())
+			if err == nil {
+				err = install(one, descoberta.WindowsInstall{IP: h.IP, Username: c.Username, Password: string(password), Package: pkg.Bytes()})
+			}
 			cancel()
 			cleanup, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			_, revokeErr := a.store.RevokeEnrollmentToken(cleanup, token)
@@ -283,9 +270,15 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 			if revokeErr != nil {
 				a.logger.Error("descoberta: revogar token temporário", "token_id", token)
 			}
-			d.State = "aguardando registro"
-			if err != nil {
-				d.State = "falha: verifique WinRM HTTPS, certificado, permissão e serviço"
+			switch {
+			case err == nil:
+				d.State = store.DiscoveryInstalled
+			case errors.Is(err, descoberta.ErrNotEnrolled):
+				d.State = "falha: o agente foi instalado, mas não chegou ao servidor em um minuto; confira o firewall e a CA"
+			case errors.Is(err, descoberta.ErrInstall):
+				d.State = "falha: a conta entrou, mas o Windows não terminou a instalação; veja o antivírus e o log de Aplicativo (MsiInstaller)"
+			default:
+				d.State = "falha: verifique WinRM HTTPS, certificado, usuário e senha"
 			}
 		}
 		d.At = a.now().UTC()

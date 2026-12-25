@@ -27,10 +27,11 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rel, exe := versaoPublicada(t)
+			const exe = "MZ agente do windows patchd-registro.json"
+			rel := versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": exe, "patchd-agent-linux-amd64": "ELF agente linux"})
 			calls := make(chan descoberta.WindowsInstall, 4)
 			h, st, log := ambientePaginas(t, api.WithDiscoveryKey(key), api.WithPublicURL("https://patchd.exemplo"),
-				api.WithReleases(release.Dir(rel), "v0.14.4"),
+				api.WithReleases(release.Dir(rel), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)),
 				api.WithNetDial(func(_ context.Context, ip netip.Addr, port int) bool {
 					if ip.As4()[3] == 12 {
 						return port == 22
@@ -40,7 +41,7 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 				api.WithWindowsInstaller(func(_ context.Context, in descoberta.WindowsInstall) error {
 					calls <- in
 					if fail {
-						return errors.New("erro remoto com segredo " + in.Password + " " + in.Token)
+						return errors.New("erro remoto com segredo " + in.Password)
 					}
 					return nil
 				}))
@@ -101,8 +102,12 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 					if in.IP != "192.0.2.10" {
 						t.Fatalf("instalou fora dos alvos: %s", in.IP)
 					}
-					if !bytes.Equal(in.Binary, exe) || in.Username != "LAB\\deploy" || in.Password != "senha-super-secreta" || in.Token == "" {
+					if in.Username != "LAB\\deploy" || in.Password != "senha-super-secreta" {
 						t.Fatal("payload incorreto")
+					}
+					// O instalador é o mesmo da página do token: o agente publicado, sem mudar um byte, e os dados do registro ao lado.
+					if s, agente := dentroDoMsi(t, in.Package); agente != exe || s.Server != "https://patchd.exemplo" || s.CA != caDeTeste || !strings.HasPrefix(s.Token, "patchd_enr_") {
+						t.Fatalf("o instalador da estação: %q %+v", agente, s)
 					}
 				case <-time.After(5 * time.Second):
 					t.Fatal("instalador não foi chamado")
@@ -144,7 +149,7 @@ func TestDiscoveryAutomaticInstall(t *testing.T) {
 				t.Fatalf("auditoria: %d", len(events))
 			}
 			body := pagina(h, "GET", "/painel/descoberta?aba=instalacao", sessaoAdmin, nil).Body.String()
-			want := "aguardando registro"
+			want := "instalado"
 			if fail {
 				want = "falha: verifique WinRM"
 			}

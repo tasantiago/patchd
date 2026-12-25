@@ -2,19 +2,52 @@ package descoberta
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
+
+	"github.com/tasantiago/patchd/internal/credential"
 )
 
 func TestWindowsInstallRejectsInvalidPayload(t *testing.T) {
 	for _, in := range []WindowsInstall{
-		{IP: "192.0.2.1", Server: "http://server", Binary: []byte("binary")},
-		{IP: "localhost", Server: "https://server"},
-		{IP: "192.0.2.1", Server: "https://server", Username: "user", Password: "secret", Token: "token", Binary: []byte("tampered"), SHA256: strings.Repeat("0", 64)},
+		{IP: "192.0.2.1", Username: "conta", Password: "senha"},                       // sem instalador
+		{IP: "localhost", Username: "conta", Password: "senha", Package: []byte("x")}, // só IP: o nome poderia levar a outro lugar
+		{IP: "2001:db8::1", Username: "conta", Password: "senha", Package: []byte("x")},
+		{IP: "192.0.2.1", Username: "conta", Package: []byte("x")},
 	} {
-		if err := InstallWindows(context.Background(), in); err == nil {
-			t.Fatal("accepted invalid installation payload")
+		if err := InstallWindows(context.Background(), in); err == nil || !strings.Contains(err.Error(), "inválida") {
+			t.Fatalf("aceitou uma instalação incompleta: %+v: %v", in, err)
 		}
+	}
+}
+
+// O comando passa pelo cmd da estação, entre aspas, e quem olha os processos o vê: ele cabe numa linha, não leva segredo e não se esconde.
+func TestComandoDaEstacao(t *testing.T) {
+	pkg := []byte("o instalador, com patchd_enr_segredo dentro")
+	sum := sha256.Sum256(pkg)
+	cmd := WindowsCommand(pkg)
+	if len(cmd) > 4000 || strings.ContainsAny(cmd, "%\r\n\t") || strings.Count(cmd, `"`) != 2 || !strings.HasSuffix(cmd, `exit $code"`) {
+		t.Errorf("o cmd não leva este comando inteiro: %d caracteres\n%s", len(cmd), cmd)
+	}
+	for _, r := range cmd {
+		if r > 126 {
+			t.Fatalf("a página de código da estação trocaria o %q", r)
+		}
+	}
+	for _, quer := range []string{hex.EncodeToString(sum[:]), "-InputFormat None", "msiexec.exe /i $msi /qn", `patchd\` + credential.FileName, "$code = 3"} {
+		if !strings.Contains(cmd, quer) {
+			t.Errorf("faltou %q em\n%s", quer, cmd)
+		}
+	}
+	for _, ruim := range []string{"segredo", "encoded", "base64", "bypass", "hidden", " iex", "invoke-expression", "download"} {
+		if strings.Contains(strings.ToLower(cmd), ruim) {
+			t.Errorf("%q no comando da estação", ruim)
+		}
+	}
+	if exitNotEnrolled != 3 {
+		t.Error("o código de quem não se registrou mudou no Go, e não no script")
 	}
 }
 
