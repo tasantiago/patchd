@@ -31,6 +31,10 @@ func takeMSI(logger *slog.Logger, program string, cfg *agentConfig, by msiRun, s
 	if setup == nil && err == nil {
 		return nil
 	}
+	// Quem abre o instalador por cima quer a Central de volta agora, e não amanhã (appguard.go).
+	if err := forgetApp(filepath.Join(program, "patchd-app.exe")); err != nil {
+		logger.Warn("a Central que sumiu só volta no dia seguinte", "error", err)
+	}
 	tell := by.Tell
 	if tell == nil {
 		tell = func(string, bool) {}
