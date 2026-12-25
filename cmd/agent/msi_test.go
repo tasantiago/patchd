@@ -224,6 +224,32 @@ func TestPrimeiraTentativaDeRegistro(t *testing.T) {
 	}
 }
 
+// O antivírus tirou a Central hoje, e ela só voltaria amanhã. Com o instalador aberto por cima, volta já; sem ele, nada muda.
+func TestInstaladorPorCimaDevolveACentral(t *testing.T) {
+	p := novoPosto(t)
+	if err := os.MkdirAll(p.programa, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g := newAppGuard(filepath.Join(p.programa, "patchd-app.exe"), func() ([]byte, error) { return []byte("a Central"), nil })
+	if _, err := g.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(g.dest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Sync(); !errors.Is(err, errAppGone) {
+		t.Fatalf("no mesmo dia: %v", err)
+	}
+	p.le(false) // o computador ligou de novo, sem instalador
+	if _, err := g.Sync(); !errors.Is(err, errAppGone) {
+		t.Fatalf("sem o instalador: %v", err)
+	}
+	p.instala(t, winpkg.Setup{Server: "https://patchd.exemplo:8443", Token: "patchd_enr_x"}, false)
+	if ch, err := g.Sync(); !ch || err != nil || g.Report() != nil {
+		t.Errorf("com o instalador: %t %v", ch, err)
+	}
+}
+
 // O servidor que não responde é um caso; o que recusa o token, ou não é quem diz ser, é outro.
 func TestServidorQueNaoResponde(t *testing.T) {
 	registra := func(url string) (semResposta, recusado bool) {
