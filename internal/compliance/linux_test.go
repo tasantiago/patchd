@@ -305,6 +305,34 @@ func TestEvaluateOwnSearchComOsAvisosPublicados(t *testing.T) {
 	}
 }
 
+// No SUSE, o pacote do núcleo não tem o nome do que roda: o 6.4.0-150600.23.100-default é do kernel-default 6.4.0-150600.23.100.1, e o do mínimo leva
+// ainda o número dele próprio.
+func TestNucleoDoSUSE(t *testing.T) {
+	rpm := func(name, ver string) protocol.Software {
+		return protocol.Software{Name: name, Version: ver, SourcePackage: name, SourcePackageVersion: ver}
+	}
+	for _, c := range []struct {
+		roda    string
+		sw      []protocol.Software
+		fonte   string
+		versao  string
+		novos   []string
+		antigos []string
+	}{
+		{"6.4.0-150600.23.100-default", []protocol.Software{rpm("kernel-default", "6.4.0-150600.23.92.1"), rpm("kernel-default", "6.4.0-150600.23.100.1"), rpm("kernel-default", "6.4.0-150600.23.103.1")},
+			"kernel-default", "0:6.4.0-150600.23.100.1", []string{"0:6.4.0-150600.23.103.1"}, []string{"0:6.4.0-150600.23.92.1"}},
+		{"6.12.0-160000.42-default", []protocol.Software{rpm("kernel-default-base", "6.12.0-160000.42.1.160000.2.36")}, "kernel-default-base", "0:6.12.0-160000.42.1.160000.2.36", nil, nil},
+		{"7.3.10-1-default", []protocol.Software{rpm("kernel-default-base", "7.3.10-1.1.37.7")}, "kernel-default-base", "0:7.3.10-1.1.37.7", nil, nil},
+		{"6.4.0-150600.23.10-default", []protocol.Software{rpm("kernel-default", "6.4.0-150600.23.100.1")}, "", "", nil, nil}, // o 23.10 não é o 23.100
+		{"6.4.0-150600.23.100-rt", []protocol.Software{rpm("kernel-default", "6.4.0-150600.23.100.1")}, "", "", nil, nil},
+	} {
+		k := EvaluateLinux(version.RPM, c.sw, c.roda, nil).Kernel
+		if k.Source != c.fonte || k.Version != c.versao || !slices.Equal(k.Newer, c.novos) || !slices.Equal(k.Older, c.antigos) {
+			t.Errorf("%s: %+v", c.roda, k)
+		}
+	}
+}
+
 // O Rocky 9 pela busca do dnf: um aviso por linha, com a severidade e, quando deu para ler, as CVEs.
 func TestEvaluateOwnSearchRocky(t *testing.T) {
 	rpm := func(name, ver, src, srcVer string) protocol.Software {

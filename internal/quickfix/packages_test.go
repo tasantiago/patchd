@@ -223,6 +223,103 @@ func TestRepararNoRPM(t *testing.T) {
 	}
 }
 
+// saiu: o comando terminou com este código.
+type saiu int
+
+func (s saiu) Error() string { return "exit status" }
+func (s saiu) ExitCode() int { return int(s) }
+
+func TestRepararNoOpenSUSE(t *testing.T) {
+	const (
+		todos   = "/usr/bin/rpm -qa --qf %{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n"
+		deps    = "/usr/bin/rpm -Va --nofiles --nodigest --nosignature"
+		zyp     = "/usr/bin/env ZYPP_LOCK_TIMEOUT=330 /usr/bin/zypper --non-interactive "
+		simula  = zyp + "--quiet --xmlout verify --dry-run"
+		acerta  = zyp + "verify"
+		renova  = zyp + "--quiet --xmlout refresh"
+		falta   = "Unsatisfied dependencies for tmux-3.5a-160000.2.2.x86_64:\n\tlibevent_core-2.1.so.7()(64bit) is needed by (installed) tmux-3.5a-160000.2.2.x86_64\n"
+		instala = "<?xml version='1.0'?>\n<stream>\n<install-summary packages-to-change=\"1\">\n<to-install>\n<solvable type=\"package\" name=\"libevent-2_1-7\"/>\n</to-install>\n</install-summary>\n<prompt id=\"0\">\n<text>Continue?</text></prompt></stream>"
+	)
+	novo := func() (*comandos, *Fixer) {
+		c := &comandos{resp: map[string]string{todos: "bash\t4.4-1\tx86_64\n", deps: falta, simula: instala}, erro: map[string]error{deps: errors.New("exit status 1")}, depois: map[string]func(*comandos){
+			acerta: func(c *comandos) { delete(c.resp, deps); delete(c.erro, deps) },
+		}}
+		return c, &Fixer{Run: c, Outside: c, Packages: pacotes(c, pkgstate.Zypper, nil, nil)}
+	}
+
+	// A dependência que falta vem dos repositórios.
+	c, f := novo()
+	d, err := repara(t, f)
+	if err != nil || d != "gerenciador de pacotes em ordem: dependências acertadas; os repositórios respondem" || !c.rodou(acerta) {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+
+	// Se o acerto pedir para tirar um programa, por escolha dele ou por falta de outra saída, nada muda.
+	c, f = novo()
+	c.resp[simula] = strings.Replace(instala, "<install-summary packages-to-change=\"1\">", "<install-summary packages-to-change=\"2\">\n<to-remove><solvable type=\"package\" name=\"tmux\"/></to-remove>", 1)
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "o zypper quer tirar: tmux.") || slices.Contains(c.fez, acerta) {
+		t.Errorf("%v %q", err, c.fez)
+	}
+	c, f = novo()
+	c.resp[simula], c.erro[simula] = "<stream>\n<prompt id=\"1\">\n<description>Problem: 1: Detailed information: \n- the installed tmux-3.5a-160000.2.2.x86_64 requires &apos;libevent_core-2.1.so.7()(64bit)&apos;, but this requirement cannot be provided\n\n Solution 1: deinstallation of tmux-3.5a-160000.2.2.x86_64\n Solution 2: break tmux-3.5a-160000.2.2.x86_64 by ignoring some of its dependencies\n</description></prompt></stream>", saiu(4)
+	if _, err := repara(t, f); !errors.Is(err, jobs.ErrRefused) || !strings.Contains(err.Error(), "teria de tirar tmux, e nada foi mudado (the installed tmux-3.5a") || slices.Contains(c.fez, acerta) {
+		t.Errorf("%v %q", err, c.fez)
+	}
+
+	// O repositório de fora que não responde não é defeito do gerenciador, e aparece.
+	c, f = novo()
+	c.resp[renova], c.erro[renova] = "<stream><message type=\"error\">Repository &apos;x&apos; is invalid.\n[programa|https://pacotes.exemplo.local/rpm] Valid metadata not found at specified URL\n</message></stream>", saiu(4)
+	if d, err := repara(t, f); err != nil || !strings.Contains(d, "um repositório não responde") || !strings.Contains(d, "programa: Valid metadata not found") {
+		t.Errorf("%q %v", d, err)
+	}
+
+	// A atualização interrompida deixou o pacote em duas versões: a nova entra de novo, e a velha sai. O que faltava à velha deixa de faltar.
+	const (
+		versoes = "/usr/bin/rpm -q --qf %{VERSION}-%{RELEASE}\n less"
+		plano   = zyp + "--quiet --xmlout install --dry-run --force less=643-150600.3.3.1"
+		termina = zyp + "install --force less=643-150600.3.3.1"
+	)
+	dobrado := func(sai string) (*comandos, *Fixer) {
+		c, f := novo()
+		c.resp[todos], c.resp[versoes] = "less\t643-150600.3.3.1\tx86_64\nless\t590-1\tx86_64\n", "590-1\n643-150600.3.3.1\n"
+		c.resp[plano] = "<stream><install-summary><to-reinstall><solvable name=\"less\" edition=\"643-150600.3.3.1\"/></to-reinstall><to-remove><solvable name=\"" + sai + "\" edition=\"590-1\"/></to-remove></install-summary></stream>"
+		c.depois[termina] = func(c *comandos) {
+			delete(c.resp, deps)
+			delete(c.erro, deps)
+			c.resp[todos] = "less\t643-150600.3.3.1\tx86_64\n"
+		}
+		return c, f
+	}
+	c, f = dobrado("less")
+	if d, err := repara(t, f); err != nil || !strings.Contains(d, "instalação terminada: less; ") || !c.rodou(termina) || slices.Contains(c.fez, acerta) {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+	// Se outro programa sairia, ou se a versão não está mais nos repositórios, nada muda, e o resultado conta como se faz no terminal.
+	c, f = dobrado("tmux")
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || !strings.Contains(err.Error(), "o zypper quer tirar tmux") || slices.Contains(c.fez, termina) {
+		t.Errorf("%v %q", err, c.fez)
+	}
+	c, f = dobrado("less")
+	c.resp[plano], c.erro[plano] = "<stream><message type=\"error\">No provider of &apos;less=643-150600.3.3.1&apos; found.</message></stream>", saiu(104)
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || slices.Contains(c.fez, termina) {
+		t.Errorf("%v %q", err, c.fez)
+	}
+
+	// O /boot cheio: sai o núcleo que não está em uso nem é o mais novo, pelo pacote que é dono dele.
+	const dono = "/usr/bin/rpm -qf --qf %{NAME}=%{VERSION}-%{RELEASE}\n /usr/lib/modules/6.4.0-150600.23.92-default/vmlinuz /boot/vmlinuz-6.4.0-150600.23.92-default"
+	c = &comandos{resp: map[string]string{todos: "bash\t4.4-1\tx86_64\n", dono: "error: file /usr/lib/modules/6.4.0-150600.23.92-default/vmlinuz: No such file or directory\nkernel-default=6.4.0-150600.23.92.1\n"}, erro: map[string]error{dono: errors.New("exit status 1")}}
+	f = &Fixer{Run: c, Outside: c, Packages: func() *pkgstate.Reader {
+		return &pkgstate.Reader{Run: c, Manager: pkgstate.Zypper, Kernel: "6.4.0-150600.23.100-default", Holder: func(string) *pkgstate.Busy { return nil },
+			Boot: func() *pkgstate.Space { return &pkgstate.Space{Free: 50 << 20, Total: 1 << 30} },
+			Kernels: func() []string {
+				return []string{"6.4.0-150600.23.92-default", "6.4.0-150600.23.100-default", "6.4.0-150600.23.103-default"}
+			}}
+	}}
+	if d, err := repara(t, f); err != nil || !strings.Contains(d, "1 kernel antigo removido do /boot") || !c.rodou(zyp+"remove kernel-default=6.4.0-150600.23.92.1") || c.rodou("23.100.1") || c.rodou("23.103.1") {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+}
+
 func TestQualRepositorioFalhou(t *testing.T) {
 	for stderr, quer := range map[string]string{
 		"E: The repository 'http://ppa.exemplo.local/x noble Release' does not have a Release file.": "The repository 'http://ppa.exemplo.local/x noble Release' does not have a Release file.",

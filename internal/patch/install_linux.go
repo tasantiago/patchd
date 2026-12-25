@@ -17,18 +17,19 @@ import (
 
 const systemdRunPath = "/usr/bin/systemd-run"
 
-// linuxInstaller instala pelo apt ou pelo dnf, que conferem a assinatura dos repositórios
+// linuxInstaller instala pelo apt, pelo dnf ou pelo zypper, que conferem a assinatura dos repositórios
 // configurados na máquina (o patchd não acrescenta nenhum).
 type linuxInstaller struct {
 	run      platform.Runner
 	readFile func(string) ([]byte, error)
-	sick     sickFunc // nil: não confere (testes)
+	sick     sickFunc      // nil: não confere (testes)
+	image    func() string // imageOnly; nil: não confere (testes)
 }
 
 // NewInstaller devolve o instalador do SO atual. run precisa de prazo longo: uma
 // atualização grande leva minutos.
 func NewInstaller(run platform.Runner) Installer {
-	return linuxInstaller{run: run, readFile: os.ReadFile, sick: packageHealth(run)}
+	return linuxInstaller{run: run, readFile: os.ReadFile, sick: packageHealth(run), image: imageOnly}
 }
 
 // Install atualiza as listas de pacotes, confere cada pacote contra uma busca feita agora
@@ -94,6 +95,8 @@ func (l linuxInstaller) Install(ctx context.Context, jobID int64, pkgs []jobs.Pa
 		dead = err // a lista veio, sem o repositório que não respondeu
 		compare, tool = version.CompareRPM, "dnf"
 		install = append(append(append([]string{"--", dnfPath}, skip...), "upgrade", "-y"), names...)
+	case "zypper":
+		return l.installZypper(ctx, unit, pkgs)
 	default:
 		return "", fmt.Errorf("%w: a distribuição %q não tem instalação de pacotes no patchd", jobs.ErrNotPending, id)
 	}

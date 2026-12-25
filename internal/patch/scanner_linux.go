@@ -16,7 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/texto"
 )
 
-// linuxScanner busca atualizações pelo gerenciador da distribuição (apt ou dnf).
+// linuxScanner busca atualizações pelo gerenciador da distribuição (apt, dnf ou zypper).
 type linuxScanner struct {
 	run      platform.Runner
 	readFile func(string) ([]byte, error)
@@ -24,11 +24,17 @@ type linuxScanner struct {
 	modTime  func(string) (time.Time, error)
 	// inContainer: nil nos testes (nunca em container).
 	inContainer func() (bool, string)
+	// outside roda fora das proteções do serviço do agente; nil: o mesmo run.
+	outside platform.Runner
 }
+
+// refreshTimeout: o maior prazo para renovar as listas, com a espera por quem está instalando.
+const refreshTimeout = 15 * time.Minute
 
 // New devolve o scanner do SO atual.
 func New(run platform.Runner) Scanner {
-	return linuxScanner{run: run, readFile: os.ReadFile, listDir: listDirNames, modTime: fileModTime, inContainer: platform.InContainer}
+	return linuxScanner{run: run, readFile: os.ReadFile, listDir: listDirNames, modTime: fileModTime, inContainer: platform.InContainer,
+		outside: platform.OutsideRunner{Timeout: refreshTimeout}}
 }
 
 // Scan escolhe a fonte pelo os-release (a mesma decisão do inventário) e executa a busca.
@@ -43,6 +49,8 @@ func (s linuxScanner) Scan(ctx context.Context, opts Options) []protocol.ScanRes
 		results = append(results, s.scanApt(ctx))
 	case manager == "rpm":
 		results = append(results, s.scanDnf(ctx))
+	case manager == "zypper":
+		results = append(results, s.scanZypper(ctx))
 	default:
 		results = append(results, protocol.ScanResult{
 			Source: "linux",

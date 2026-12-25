@@ -1,4 +1,4 @@
-// Package pkgstate lê, no Linux, a saúde do gerenciador de pacotes (dpkg e apt, rpm e dnf) e do /boot: o que trava toda instalação e
+// Package pkgstate lê, no Linux, a saúde do gerenciador de pacotes (dpkg e apt, rpm e dnf ou zypper) e do /boot: o que trava toda instalação e
 // toda atualização de um computador. Só lê. O diagnóstico mostra (internal/diag), e a correção rápida confere antes e depois
 // (internal/quickfix). O código não depende do sistema em que compila, para ser testado em qualquer um.
 package pkgstate
@@ -19,9 +19,15 @@ import (
 
 // Os bancos de pacotes, como em inventory.DetectPackageManager.
 const (
-	Dpkg = "dpkg"
-	RPM  = "rpm"
+	Dpkg   = "dpkg"
+	RPM    = "rpm"    // com o dnf
+	Zypper = "zypper" // o rpm do openSUSE e do SUSE
 )
+
+// Tool: o programa que instala, para o texto; vazio: não se sabe.
+func Tool(manager string) string {
+	return map[string]string{Dpkg: "apt", RPM: "dnf", Zypper: "zypper"}[manager]
+}
 
 // State é a situação de agora.
 type State struct {
@@ -52,16 +58,17 @@ func (s Space) Tight() bool { return s.Free < 250<<20 && s.Free*100 < s.Total*40
 // Reader lê o estado.
 type Reader struct {
 	Run     platform.Runner
-	Manager string // Dpkg ou RPM
+	Manager string // Dpkg, RPM ou Zypper
 	Kernel  string // o que está rodando (uname -r)
 	// Os testes trocam.
-	Holder func(manager string) *Busy
-	Boot   func() *Space
+	Holder  func(manager string) *Busy
+	Boot    func() *Space
+	Kernels func() []string // os núcleos do /boot
 }
 
 // New monta o leitor deste computador.
 func New(run platform.Runner, manager string) *Reader {
-	return &Reader{Run: run, Manager: manager, Kernel: kernelRelease(), Holder: lockHolder, Boot: bootSpace}
+	return &Reader{Run: run, Manager: manager, Kernel: kernelRelease(), Holder: lockHolder, Boot: bootSpace, Kernels: bootKernels}
 }
 
 const (
@@ -92,7 +99,7 @@ func (r *Reader) Read(ctx context.Context) State {
 				s.Problem = short(err)
 			}
 		}
-	case RPM:
+	case RPM, Zypper:
 		out, err := r.Run.Run(ctx, rpmBin, "-qa", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n")
 		if err != nil {
 			s.Problem = short(err)
@@ -100,12 +107,25 @@ func (r *Reader) Read(ctx context.Context) State {
 		}
 		var kernels []string
 		s.Broken, kernels = parseRPM(string(out))
+		if r.Manager == Zypper && r.Kernels != nil { // o SUSE não dá ao pacote o nome do núcleo: 6.4.0-150600.23.100.1 traz o 6.4.0-150600.23.100-default
+			kernels = r.Kernels()
+		}
 		s.OldKernels = OldKernels(kernels, r.Kernel, version.RPM)
 		if out, err := r.Run.Run(ctx, rpmBin, "-Va", "--nofiles", "--nodigest", "--nosignature"); err != nil {
 			s.Missing = parseUnsatisfied(string(out))
 		}
 	}
 	return s
+}
+
+// kernelNames: os núcleos de uma pasta como o /boot, com o nome que o uname -r dá.
+func kernelNames(files []string) (out []string) {
+	for _, f := range files {
+		if v, ok := strings.CutPrefix(f, "vmlinuz-"); ok && v != "" && !strings.Contains(v, "rescue") {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func short(err error) string {
@@ -150,8 +170,8 @@ func parseUnmet(text string) (out []string) {
 	return out
 }
 
-// installOnly: os que o dnf guarda em mais de uma versão, de propósito.
-var installOnly = regexp.MustCompile(`^(kernel|kmod-|gpg-pubkey|akmod-)`)
+// installOnly: os que o dnf e o zypper guardam em mais de uma versão, de propósito: o núcleo e os módulos dele.
+var installOnly = regexp.MustCompile(`^(kernel|kmod-|gpg-pubkey|akmod-)|-kmp(-|$)`)
 
 var rpmKernel = regexp.MustCompile(`^kernel(-uek|-rt|-64k)?-core$`)
 

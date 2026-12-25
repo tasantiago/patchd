@@ -66,8 +66,14 @@ func TestItensDoLinux(t *testing.T) {
 		!strings.Contains(out, "sem o systemd-tmpfiles") || !strings.Contains(out, "sem o journalctl") {
 		t.Errorf("com apt: %q\n%s", run.chamadas, out)
 	}
+	// O openSUSE pode ter o dnf ao lado: quem baixa os pacotes dele é o zypper.
+	tem = map[string]bool{"/usr/bin/zypper": true, "/usr/bin/dnf": true}
+	run.chamadas = nil
+	if _, _ = c.Clean(context.Background(), jobs.CleanupParams{Items: []string{jobs.CleanupUpdateCache}}); !slices.Equal(run.chamadas, []string{"/usr/bin/env ZYPP_LOCK_TIMEOUT=330 /usr/bin/zypper --non-interactive clean"}) {
+		t.Errorf("com o zypper: %q", run.chamadas)
+	}
 	tem = map[string]bool{}
-	if out, _ := c.Clean(context.Background(), jobs.CleanupParams{Items: []string{jobs.CleanupUpdateCache}}); !strings.Contains(out, "sem apt nem dnf") {
+	if out, _ := c.Clean(context.Background(), jobs.CleanupParams{Items: []string{jobs.CleanupUpdateCache}}); !strings.Contains(out, "sem apt, dnf nem zypper") {
 		t.Errorf("sem ferramenta: %s", out)
 	}
 	// A falha da ferramenta vai para o resumo.

@@ -13,6 +13,7 @@ import (
 
 // LinuxDecision diz o que um computador recebe ao pedir um programa da lista: o job, ou por que ele fica fora.
 func LinuxDecision(rule thirdparty.App, inv protocol.InventoryReport, caps []string) (*jobs.InstallParams, string) {
+	from := jobs.SourcesOf(inv.Software)
 	switch {
 	case inv.OS.Family != "linux":
 		return nil, "não é Linux"
@@ -20,10 +21,10 @@ func LinuxDecision(rule thirdparty.App, inv protocol.InventoryReport, caps []str
 		return nil, "agente sem a instalação (atualize o agente)"
 	case rule.Install.Linux.Complete(inv.Software):
 		return nil, "já instalado"
-	case !rule.Install.Linux.From(jobs.SourcesOf(inv.Software)):
+	case !rule.Install.Linux.From(from):
 		return nil, "sem de onde instalar"
 	}
-	return &jobs.InstallParams{App: rule.ID, Name: rule.Name, LinuxPackages: *rule.Install.Linux}, ""
+	return &jobs.InstallParams{App: rule.ID, Name: rule.Name, LinuxPackages: rule.Install.Linux.To(from)}, ""
 }
 
 func (c Campaigner) linuxRule(app string) (thirdparty.App, bool) {

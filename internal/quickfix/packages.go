@@ -1,17 +1,21 @@
 package quickfix
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/pkgstate"
 	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/version"
+	"github.com/tasantiago/patchd/internal/zypper"
 )
 
 // Reparar o gerenciador de pacotes do Linux (docs/correcoes-rapidas.md). O computador que desligou no meio de uma instalação, o /boot
@@ -76,11 +80,25 @@ func (f *Fixer) repairPackages(ctx context.Context) (string, error) {
 			return strings.Join(append(did, text...), "; "), err
 		}
 		did, log = append(did, text...), why
-	} else if s.Problem != "" {
-		if _, err := f.Outside.Run(ctx, rpmdbBin, "--rebuilddb"); err != nil {
-			return strings.Join(did, "; "), fmt.Errorf("refazer o banco de pacotes: %w", err)
+	} else {
+		if s.Problem != "" {
+			if _, err := f.Outside.Run(ctx, rpmdbBin, "--rebuilddb"); err != nil {
+				return strings.Join(did, "; "), fmt.Errorf("refazer o banco de pacotes: %w", err)
+			}
+			did = append(did, "banco de pacotes refeito")
+			s = r.Read(ctx)
 		}
-		did = append(did, "banco de pacotes refeito")
+		if r.Manager == pkgstate.Zypper && len(s.Broken) > 0 {
+			if err := f.finishZypper(ctx, s.Broken); err != nil {
+				return strings.Join(did, "; "), stillBroken(r.Manager, s, err.Error())
+			}
+			s.Missing = r.Read(ctx).Missing // o que faltava podia ser só à versão velha
+		}
+		if r.Manager == pkgstate.Zypper && len(s.Missing) > 0 {
+			if err := f.repairZypper(ctx); err != nil {
+				return strings.Join(did, "; "), err
+			}
+		}
 	}
 
 	after := r.Read(ctx)
@@ -143,6 +161,64 @@ func (f *Fixer) repairApt(ctx context.Context, s pkgstate.State) (did []string, 
 	return did, log, nil
 }
 
+// finishZypper termina a atualização interrompida, que deixa o pacote em duas versões: a mais nova das duas é instalada de novo, e a velha sai.
+func (f *Fixer) finishZypper(ctx context.Context, twins []string) error {
+	zypper.AskPackageKit(ctx, f.Run)
+	args := []string{"install", "--force"}
+	for _, name := range twins {
+		out, err := f.Run.Run(ctx, rpmBin, "-q", "--qf", "%{VERSION}-%{RELEASE}\n", name)
+		if err != nil {
+			return fmt.Errorf("as versões do %s: %w", name, err)
+		}
+		all := strings.Fields(string(out))
+		if len(all) == 0 {
+			return fmt.Errorf("o rpm não disse as versões do %s", name)
+		}
+		args = append(args, name+"="+slices.MaxFunc(all, func(a, b string) int {
+			c, _ := version.CompareRPM(a, b)
+			return c
+		}))
+	}
+	out, err := f.Outside.Run(ctx, zypper.Env, zypper.Args(append([]string{"--quiet", "--xmlout", "install", "--dry-run"}, args[1:]...)...)...)
+	r, _ := zypper.Read(out)
+	if _, err := zypper.Outcome(r.Prompt, err); err != nil {
+		return err
+	}
+	for _, p := range r.Remove {
+		if !slices.Contains(twins, p.Name) {
+			return fmt.Errorf("o zypper quer tirar %s", p.Name)
+		}
+	}
+	out, err = f.Outside.Run(ctx, zypper.Env, zypper.Args(args...)...)
+	_, err = zypper.Outcome(string(out), err)
+	return err
+}
+
+// repairZypper instala o que falta aos programas instalados. O dnf não tem quem faça isso sozinho; o zypper tem.
+func (f *Fixer) repairZypper(ctx context.Context) error {
+	zypper.AskPackageKit(ctx, f.Run)
+	out, err := f.Outside.Run(ctx, zypper.Env, zypper.Args("--quiet", "--xmlout", "verify", "--dry-run")...)
+	r, _ := zypper.Read(out)
+	if _, err := zypper.Outcome(r.Prompt, err); err != nil {
+		return fmt.Errorf("acertar as dependências: %w", err)
+	}
+	if len(r.Remove) > 0 {
+		var names []string
+		for _, p := range r.Remove {
+			names = append(names, p.Name)
+		}
+		return fmt.Errorf("para acertar as dependências, o zypper quer tirar: %s. Decida com quem usa o computador e, se for isso, rode no terminal: zypper verify", joinSome(names, 8))
+	}
+	out, err = f.Outside.Run(ctx, zypper.Env, zypper.Args("verify")...)
+	if _, err := zypper.Outcome(string(out), err); err != nil {
+		return fmt.Errorf("acertar as dependências: %w", err)
+	}
+	return nil
+}
+
+// twice: como se tira a versão velha do pacote que ficou em duas.
+var twice = map[string]string{pkgstate.RPM: "dnf remove --duplicates", pkgstate.Zypper: "zypper install --force e o nome dele"}
+
 func stillBroken(manager string, s pkgstate.State, log string) error {
 	var parts []string
 	if s.Problem != "" {
@@ -150,8 +226,8 @@ func stillBroken(manager string, s pkgstate.State, log string) error {
 	}
 	if len(s.Broken) > 0 {
 		what := "não terminam de instalar: "
-		if manager == pkgstate.RPM {
-			what = "estão em duas versões ao mesmo tempo (uma atualização interrompida; no terminal, dnf remove --duplicates): "
+		if cmd := twice[manager]; cmd != "" {
+			what = "estão em duas versões ao mesmo tempo (uma atualização interrompida; no terminal, " + cmd + "): "
 		}
 		parts = append(parts, what+joinSome(s.Broken, 8))
 	}
@@ -168,7 +244,8 @@ func stillBroken(manager string, s pkgstate.State, log string) error {
 func (f *Fixer) dropKernels(ctx context.Context, r *pkgstate.Reader, s pkgstate.State) (string, error) {
 	for _, k := range s.OldKernels {
 		var err error
-		if r.Manager == pkgstate.Dpkg {
+		switch r.Manager {
+		case pkgstate.Dpkg:
 			// Pelo dpkg, e não pelo apt: com um pacote pela metade, o apt se recusa a tirar qualquer coisa.
 			var out []byte
 			if out, err = f.Run.Run(ctx, dpkgQuery, "-W", "-f", "${db:Status-Abbrev}\t${Package}\n", "linux-*"+k+"*"); err == nil {
@@ -176,7 +253,16 @@ func (f *Fixer) dropKernels(ctx context.Context, r *pkgstate.Reader, s pkgstate.
 					_, err = f.quiet(ctx, dpkgBin, append([]string{"--purge"}, names...)...)
 				}
 			}
-		} else {
+		case pkgstate.Zypper:
+			// O pacote do SUSE não tem o nome do núcleo: quem diz qual é, é o dono do arquivo. Os dois lugares, porque o do /boot pode ser só um atalho.
+			out, _ := f.Run.Run(ctx, rpmBin, "-qf", "--qf", "%{NAME}=%{VERSION}-%{RELEASE}\n", "/usr/lib/modules/"+k+"/vmlinuz", "/boot/vmlinuz-"+k)
+			m := suseKernel.FindString(string(out))
+			if m == "" {
+				continue
+			}
+			_, err = f.Outside.Run(ctx, zypper.Env, zypper.Args("remove", m)...)
+			_, err = zypper.Outcome("", err)
+		default:
 			name := "kernel-core-" + k
 			if out, err := f.Run.Run(ctx, rpmBin, "-qa", "kernel-uek-core", "kernel-rt-core", "kernel-64k-core"); err == nil { // o kernel de outro nome: o do Oracle, o de tempo real
 				for l := range strings.Lines(string(out)) {
@@ -197,6 +283,8 @@ func (f *Fixer) dropKernels(ctx context.Context, r *pkgstate.Reader, s pkgstate.
 	}
 	return text, nil
 }
+
+var suseKernel = regexp.MustCompile(`(?m)^kernel-[a-z0-9-]+=\S+$`)
 
 // kernelPackages: os pacotes instalados desta versão do kernel (a imagem, os módulos, os cabeçalhos).
 func kernelPackages(text, release string) (names []string) {
@@ -251,9 +339,16 @@ var repoLine = regexp.MustCompile(`(?m)^(?:E: |W: |Error: |Err:\d+ )(.*(?:reposi
 // checkRepos renova as listas e diz qual repositório falhou. Um repositório de fora com a chave vencida não é defeito do gerenciador.
 func (f *Fixer) checkRepos(ctx context.Context, manager string) string {
 	var err error
-	if manager == pkgstate.Dpkg {
+	switch manager {
+	case pkgstate.Dpkg:
 		_, err = f.Run.Run(ctx, aptGetBin, "update", "-qq", "-o", "DPkg::Lock::Timeout=60")
-	} else {
+	case pkgstate.Zypper:
+		dead, err := zypper.Refresh(func(cmd ...string) ([]byte, error) { return f.Outside.Run(ctx, cmd[0], cmd[1:]...) })
+		if err := cmp.Or(err, dead); err != nil {
+			return texto.Clip(err.Error(), 250)
+		}
+		return ""
+	default:
 		_, err = f.Run.Run(ctx, dnfBin, "-q", "makecache", "--refresh")
 	}
 	if err == nil {

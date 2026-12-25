@@ -14,7 +14,7 @@ import (
 // TypeUpdate (Aula 8.4) atualiza pacotes escolhidos no painel, no Linux. Os parâmetros são
 // uma lista fechada: nome do pacote binário e a versão mínima que resolve a pendência. O
 // agente só instala o que a própria busca dele aponta como pendente, com candidata pelo
-// menos na versão pedida, e pelo gerenciador da distribuição (apt ou dnf, que conferem a
+// menos na versão pedida, e pelo gerenciador da distribuição (apt, dnf ou zypper, que conferem a
 // assinatura dos repositórios). Nenhum comando, opção ou repositório vem do servidor.
 const TypeUpdate = "update"
 

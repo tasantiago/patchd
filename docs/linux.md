@@ -14,23 +14,24 @@ O que o patchd faz num computador com Linux, em que distribuições, e o que fic
 |---|---|
 | Ubuntu, Debian, Mint, Zorin e os outros derivados | `sudo apt install ./patchd-agente_0.90.0_amd64.deb` |
 | Fedora, RHEL, Rocky, Alma, Oracle | `sudo dnf install ./patchd-agente-0.90.0.x86_64.rpm` |
+| openSUSE | `sudo zypper install --allow-unsigned-rpm ./patchd-agente-0.90.0.x86_64.rpm` |
 | muitos de uma vez | o mesmo arquivo, pela ferramenta que a equipe já usa. No Ansible, os módulos `apt` (`deb:`) e `dnf` (`disable_gpg_check: true`) |
 
 O computador aparece no painel na hora, e o inventário chega em um ou dois minutos. O token sai do disco assim que serviu.
 
-**Falhou?** O `apt` e o `dnf` mostram o motivo, que fica inteiro em `/var/log/patchd-instalacao.log`: o token venceu ou acabou, ou o
+**Falhou?** O `apt`, o `dnf` e o `zypper` mostram o motivo, que fica inteiro em `/var/log/patchd-instalacao.log`: o token venceu ou acabou, ou o
 computador não alcança o servidor. Resolvido o motivo, `sudo /usr/lib/patchd-instalador/instalar.sh` tenta de novo, com o mesmo token. Com um
 token novo, instale o arquivo novo por cima.
 
-**Atualizar** não passa pelo pacote: o agente se atualiza sozinho, pela versão publicada no painel. Por isso o `apt` e o `dnf` continuam
+**Atualizar** não passa pelo pacote: o agente se atualiza sozinho, pela versão publicada no painel. Por isso o gerenciador de pacotes continua
 mostrando o número da versão com que o computador entrou.
 
-**Tirar o agente** é tirar o pacote: `sudo apt remove patchd-agente`, ou `sudo dnf remove patchd-agente`. A identidade do computador fica em
+**Tirar o agente** é tirar o pacote: `sudo apt remove patchd-agente` (ou com o `dnf` ou o `zypper` no lugar). A identidade do computador fica em
 `/var/lib/patchd`: instalado de novo, ele volta como o mesmo. O painel não oferece remover esse pacote, porque o computador deixaria de
 responder no meio do pedido.
 
-O arquivo não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local; onde a equipe exige, use o comando de terminal, que
-continua na página do token.
+O arquivo não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local, e o `zypper` pergunta: por isso o `--allow-unsigned-rpm`.
+Onde a equipe exige a assinatura, use o comando de terminal, que continua na página do token.
 
 ## Distribuições
 
@@ -39,13 +40,14 @@ continua na página do token.
 | Debian | **Ubuntu 22.04, 24.04 e 26.04**, **Debian 12 e 13**, e os derivados abaixo | `apt` |
 | Red Hat | RHEL 9, **Rocky 8, 9 e 10**, AlmaLinux 9 e 10, Oracle Linux 9 | `dnf` 4 |
 | Fedora | Fedora 42, **43, 44 e 45** | `dnf` 5 |
+| SUSE | **openSUSE Leap 15.6 e 16.0**, **openSUSE Tumbleweed** | `zypper` |
 
 Conferido em 24/12/2026: o agente lê os pacotes, busca as correções de segurança, instala as pedidas e busca de novo para provar que saíram da
 lista. **As em negrito, em máquina virtual**, com o núcleo, o SELinux ou o AppArmor e o reinício de verdade: o agente entrou pelo pacote do
 painel, e os pedidos saíram do painel. As outras, num contêiner com o `systemd`.
 
-As outras da família do RHEL (CentOS Stream) seguem o mesmo caminho, porque o agente decide pelo `ID` e pelo `ID_LIKE` do `/etc/os-release`. O
-openSUSE e o Arch ainda não têm inventário nem busca.
+As outras da família do RHEL (CentOS Stream) e o SUSE Linux Enterprise seguem o mesmo caminho dos parentes, porque o agente decide pelo `ID` e pelo
+`ID_LIKE` do `/etc/os-release`. O Arch não tem inventário nem busca.
 
 ### Os derivados do Debian e do Ubuntu
 
@@ -76,6 +78,30 @@ que não se atualizam pelo `apt` (Endless OS, Vanilla OS), ficam de fora.
 **Há dois `dnf`, com o mesmo nome.** O 5 é o da Fedora; o 4, o do RHEL e dos parentes dele. Os comandos e as respostas são diferentes, e o
 agente pergunta a versão antes. Os agentes de antes de
 24/12/2026 só falam com o 5: neles, a busca falha sempre no RHEL, no Rocky, no Alma e no Oracle.
+
+### O openSUSE
+
+O agente de antes de 24/12/2026 não o conhece: publique a versão nova. Daí em diante, tudo o que se faz num Ubuntu ou num Fedora vale nele. O que
+muda:
+
+| | Leap (15.6, 16.0) | Tumbleweed |
+|---|---|---|
+| O que falta | os avisos do próprio openSUSE, com número, CVEs e gravidade, e as versões novas que não têm aviso | não há avisos: contam **todas** as atualizações, e a página do computador diz |
+| Como atualiza | só os pacotes aprovados (`zypper update`) | aprovou tudo: o computador vai inteiro para o dia de hoje (`zypper dup`), como a distribuição manda. Aprovou uma parte: só ela |
+| Suporte | 15.6 até 30/04/2026; 16.0 até 31/10/2027 | não acaba |
+
+- **No Tumbleweed, aprove tudo de uma vez.** Ele se publica inteiro, a cada dia, e um pacote novo no meio dos antigos é o jeito mais comum de
+  quebrar um.
+- **Pacote travado** (`zypper addlock`): alguém decidiu que ele fica onde está. O agente não o destrava; a recusa diz qual é, e o comando que
+  solta.
+- **A loja de programas da área de trabalho** segura o gerenciador enquanto está aberta. O agente pede que ela o largue e espera até 5 minutos.
+- **Um programa que só entra tirando outro** não entra: o resultado diz qual sairia. É assim também no conserto de dependências.
+- **"O zypper terminou, mas não trocou"**: a versão nova é de outro fornecedor (o Packman, por exemplo), e ele não troca de fornecedor sozinho.
+- **Os nomes dos pacotes são outros** (`MozillaFirefox`, `NetworkManager-applet-openvpn`). A lista pronta já os tem; para um programa da sua
+  instituição, há um campo à parte, e vazio ele usa os nomes do `dnf`.
+- **MicroOS, Aeon e o Leap no modo imutável** são uma imagem que só se lê, e que se troca no reinício. O patchd os mostra e avisa o que falta, e
+  recusa instalar e remover.
+- O **cache de repositórios** do patchd serve o `apt` e o `dnf`; o `zypper` baixa direto.
 
 ## Todos num lugar só
 
@@ -129,7 +155,7 @@ O que a TI manda fazer no computador precisa do computador inteiro. Por isso rod
 *Read-only file system*, o `/tmp` aparecia vazio, e a Central nunca chegava ao menu nem abria sozinha, embora os guias dissessem que sim.
 Basta atualizar o agente: a unidade é refeita na troca de versão.
 
-**Com o SELinux ligado**, que é o padrão do RHEL, do Rocky, do Alma e do Fedora, os agentes de antes de 24/12/2026 não atualizavam nem removiam
+**Com o SELinux ligado**, que é o padrão do RHEL, do Rocky, do Alma, do Fedora, do Leap 16 e do Tumbleweed, os agentes de antes de 24/12/2026 não atualizavam nem removiam
 pacote: *Failed to start transient service unit: Connection reset by peer*. O atual faz tudo com o SELinux ligado, sem mexer na política dele.
 
 **Esses agentes também não se atualizam sozinhos.** Eles baixam a versão nova e não conseguem se trocar: o SELinux não deixa o `systemd` abrir um
@@ -152,9 +178,10 @@ O patchd diz o que falta de dois jeitos, conforme a distribuição:
 |---|---|---|
 | Ubuntu, Fedora | do catálogo do servidor (os avisos do Ubuntu e o Bodhi) | sim |
 | RHEL, Rocky, Alma, Oracle, CentOS Stream | da busca da própria máquina (`dnf`) | sim, das que o aviso cita |
+| openSUSE Leap | da busca da própria máquina (`zypper`) | sim, das que o aviso cita |
 | Debian, LMDE, Parrot, Raspberry Pi OS | da busca da própria máquina (`apt`), com os avisos do Debian | sim |
 | Mint, Zorin, Pop!_OS, elementary, KDE neon | da busca da própria máquina (`apt`), com os avisos do Ubuntu de que são feitos | sim |
-| Kali, Deepin | da busca da própria máquina (`apt`) | não: a distribuição não publica avisos |
+| Kali, Deepin, openSUSE Tumbleweed | da busca da própria máquina (`apt` ou `zypper`) | não: a distribuição não publica avisos |
 
 Na busca da própria máquina, contam as correções de segurança do que está instalado, nos repositórios que ela já usa. A página da máquina
 mostra *busca da própria máquina* no lugar do catálogo; aprovar, atualizar e fazer campanha é igual ao resto. O que a pessoa atualizou por
@@ -189,18 +216,19 @@ O diagnóstico também avisa do que a correção não resolve: o disco que **pas
 arquivos antes de tudo) e a partição onde **não cabe mais nenhum arquivo**, embora haja espaço.
 
 **No RHEL, no Rocky, no Alma e na Fedora**, a correção refaz o banco de pacotes quando ele não abre e tira os kernels antigos do `/boot`.
-Um pacote em duas versões ao mesmo tempo (uma atualização interrompida) ela só aponta, com o comando que resolve.
+Um pacote em duas versões ao mesmo tempo (uma atualização interrompida) ela só aponta, com o comando que resolve. **No openSUSE**, faz o mesmo, e
+ainda termina a atualização interrompida e instala a dependência que falta.
 
 ## Um repositório que não responde
 
-O `apt` e o `dnf` se recusam a trabalhar enquanto um repositório qualquer falha: basta a chave de um programa de terceiros vencer, ou o
+O `apt` e o `dnf` se recusam a trabalhar enquanto um repositório qualquer falha (o `zypper` segue sem ele, e não avisa ninguém): basta a chave de um programa de terceiros vencer, ou o
 endereço dele mudar. O agente deixa **esse repositório** de fora e segue com os outros. O aviso, com o nome dele e o motivo, aparece na
 página da máquina e no resultado da atualização. Os repositórios da própria distribuição são obrigatórios: sem eles, a busca falha, e a
 página diz.
 
 ## Programas: pacotes, Snap e Flatpak
 
-O inventário do Linux tem três origens. **Pacotes** (`apt` e `dnf`): o sistema inteiro é feito deles, perto de dois mil num computador de
+O inventário do Linux tem três origens. **Pacotes** (`apt`, `dnf` e `zypper`): o sistema inteiro é feito deles, perto de dois mil num computador de
 mesa. **Snap**: o padrão do Ubuntu para o Firefox e vários outros. **Flatpak**: a loja do Mint, da Fedora e de quem instala pelo Flathub.
 
 Na aba **Software** da máquina e em **Inventário › Programas instalados**, a lista do Linux abre com **os programas que aparecem no menu**,
@@ -223,12 +251,12 @@ todos os pacotes, e a busca procura em todos. A regra de **Não autorizados** re
 
 Um clique, sem sessão remota e sem terminal. O programa vem **dos repositórios que o computador já tem**: o pacote da distribuição e, se
 ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acrescenta repositório: quem baixa e confere a assinatura é o
-`apt`, o `dnf` ou a loja, como sempre.
+`apt`, o `dnf`, o `zypper` ou a loja, como sempre.
 
 | Por onde | Quem | O quê |
 |---|---|---|
 | Aba **Software** do computador | atendimento e administrador | um programa da lista |
-| A mesma aba, **Outro, pelo nome do pacote** | administrador | qualquer pacote do apt, do dnf, do Snap ou do Flatpak |
+| A mesma aba, **Outro, pelo nome do pacote** | administrador | qualquer pacote do apt, do dnf, do zypper, do Snap ou do Flatpak |
 | **Campanhas**, *instalar um programa no Linux* | administrador | um programa da lista, por prédio; quem já tem, ou não é Linux, fica de fora |
 | **Central**, no menu do computador | a pessoa | o que **Automação › Autoatendimento** oferece, com ou sem aprovação |
 | **Robô** do Telegram | administrador | o que o autoatendimento oferece |
@@ -245,8 +273,8 @@ ela não o tem, o Snap ou o Flatpak. O patchd não leva arquivo nenhum nem acres
 **A lista** tem 49 programas prontos, dos que um escritório usa: navegadores, LibreOffice e ONLYOFFICE, GIMP, VLC, Zoom, Remmina, OpenVPN e
 OpenConnect no menu de rede, pastas de rede do Windows, fontes compatíveis com o Office, corretor em português, leitor de certificado
 digital, drivers da HP. Os nomes foram conferidos nos repositórios do Ubuntu 22.04, 24.04 e 26.04, do Debian 12 e 13, da Fedora 43 e 44, do
-Rocky 9 e do Alma 10 (nestes dois, com o EPEL). O Google Chrome e o VS Code só existem no repositório do fabricante, ou no Snap e no Flatpak:
-sem nenhum deles no computador, o resultado diz onde procurou.
+Rocky 9 e do Alma 10 (nestes dois, com o EPEL), e do openSUSE Leap 15.6, 16.0 e Tumbleweed. O Google Chrome e o VS Code só existem no
+repositório do fabricante, ou no Snap e no Flatpak: sem nenhum deles no computador, o resultado diz onde procurou.
 
 **Incluir o que falta:** *a lista de programas*, no alto do cartão ou em **Computadores › Linux**, abre a página **Programas do Linux**. O administrador diz o nome do
 programa e com que nome ele se instala em cada família. Serve também para o pacote da própria instituição, se os computadores já usam o
@@ -259,7 +287,7 @@ programa que a Central oferece ou a Padronização exige.
   job da aba Pendências, e some quando não há nada aprovado. O ícone avisa quando passa a haver. Liga e desliga junto com as do Windows, em
   Configuração › Parâmetros › Agentes › **Atualizações do sistema na Central de software**.
 - **A hora de reiniciar:** quando um núcleo ou uma biblioteca nova pede, a aba **Reinício** deixa escolher: agora, daqui a algumas horas, ao
-  meio-dia ou às 18h. No RHEL e no Fedora, quem diz é o `dnf needs-restarting`; sem ele, só o núcleo conta.
+  meio-dia ou às 18h. No RHEL e no Fedora, quem diz é o `dnf needs-restarting`; sem ele, só o núcleo conta. No openSUSE, o próprio `zypper`.
 - **O aviso na tela:** antes de qualquer reinício pedido pela TI, uma janela diz a hora e pede para salvar, e volta cinco minutos antes. Até a
   versão anterior, o Linux só avisava os terminais: quem estava na área de trabalho via o computador reiniciar do nada. Um administrador cancela
   com `sudo shutdown -c`.

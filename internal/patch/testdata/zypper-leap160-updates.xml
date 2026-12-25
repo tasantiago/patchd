@@ -1,0 +1,13 @@
+<?xml version='1.0'?>
+<stream>
+<update-status version="0.6">
+<update-list>
+<update kind="package" name="curl" edition="8.22.0-160000.1.1" arch="x86_64" edition-old="8.14.1-160000.2.2"><summary>A Tool for Transferring Data from URLs</summary><description>Curl is a client to get documents and files from or send documents to a</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+<update kind="package" name="libcurl4" edition="8.22.0-160000.1.1" arch="x86_64" edition-old="8.14.1-160000.9.1"><summary>Library for transferring data from URLs</summary><description>The cURL shared library for accessing data using different</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+<update kind="package" name="patterns-base-base" edition="20241218+leap-lp160.1.1" arch="x86_64" edition-old="20241218-lp160.5.1"><summary>Base System</summary><description>This is the base runtime system.  It contains only a basic multiuser booting system. For running on real hardware, you n</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+<update kind="package" name="patterns-base-bootloader" edition="20241218+leap-lp160.1.1" arch="x86_64" edition-old="20241218-lp160.5.1"><summary>Bootloader</summary><description>This pattern holds files required for booting the system</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+<update kind="package" name="patterns-base-minimal_base" edition="20241218+leap-lp160.1.1" arch="x86_64" edition-old="20241218-lp160.5.1"><summary>Minimal Appliance Base</summary><description>This is the minimal runtime system. It is really a minimal system. It is intended as base for Appliances.</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+<update kind="package" name="patterns-base-selinux" edition="20241218+leap-lp160.1.1" arch="x86_64" edition-old="20241218-lp160.5.1"><summary>SELinux Support</summary><description>Security-Enhanced Linux (SELinux) provides a mechanism for supporting access control security policies, including mandat</description><license/><source url="http://cdn.opensuse.org/distribution/leap/16.0/repo/oss/x86_64" alias="openSUSE:repo-oss"/></update>
+</update-list>
+</update-status>
+</stream>

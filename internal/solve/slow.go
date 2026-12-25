@@ -26,7 +26,7 @@ const (
 // background: o que o sistema faz por conta própria, para quem só vê a lentidão. A pessoa não fecha nada disto.
 var background = map[string]string{
 	"msmpeng": antivirus, "mssense": antivirus, "ntrtscan": antivirus, "tmlisten": antivirus, "coreserviceshell": antivirus, "tmbmsrv": antivirus, "ekrn": antivirus, "avp": antivirus, "csfalconservice": antivirus, "clamd": antivirus, "wdavdaemon": antivirus,
-	"tiworker": updating, "trustedinstaller": updating, "wuauclt": updating, "mousocoreworker": updating, "msiexec": "Um programa está sendo instalado", "unattended-upgr": updating, "packagekitd": updating, "dpkg": updating, "apt-get": updating, "dnf": updating, "softwareupdated": updating,
+	"tiworker": updating, "trustedinstaller": updating, "wuauclt": updating, "mousocoreworker": updating, "msiexec": "Um programa está sendo instalado", "unattended-upgr": updating, "packagekitd": updating, "dpkg": updating, "apt-get": updating, "dnf": updating, "zypper": updating, "softwareupdated": updating,
 	"searchindexer": indexing, "searchprotocolhost": indexing, "searchfilterhost": indexing, "mds_stores": indexing, "mds": indexing, "mdworker_shared": indexing, "tracker-miner-fs-3": indexing, "localsearch-3": indexing,
 	"compattelrunner": "O sistema está fazendo a manutenção dele", "ngen": "O sistema está fazendo a manutenção dele", "mscorsvw": "O sistema está fazendo a manutenção dele",
 	"onedrive": "O OneDrive está sincronizando os seus arquivos", "kernel_task": "O Mac está se protegendo do calor", "patchd": "A TI está cuidando deste computador", "patchd-agent": "A TI está cuidando deste computador",

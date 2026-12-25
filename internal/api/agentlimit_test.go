@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // TestLimitePorMaquinaNaAPI (Aula 20.5): o 11º inventário seguido da mesma máquina leva 429
@@ -37,6 +39,49 @@ func TestLimitePorMaquinaNaAPI(t *testing.T) {
 	}
 	if r := envia(h, "POST", "/api/v1/agent/checkin", m1.Credential, []byte(`{"inventory_hash":""}`)); r.Code == http.StatusTooManyRequests {
 		t.Error("o check-in pagou pelos inventários")
+	}
+}
+
+// Um atendimento: oito pedidos seguidos no mesmo computador, e cada um muda o inventário. Todos os relatórios passam, e o resultado não fica preso
+// atrás deles.
+func TestPedidosSeguidosNaAPI(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateEnrollmentToken(ctx, hash, "teste", time.Now().Add(time.Hour), 1)
+	m := registra(t, h, tok)
+	_, priv, _ := jobs.GenerateKey()
+	n := 0
+	relatorio := func() int {
+		n++
+		return envia(h, "POST", "/api/v1/agent/inventory", m.Credential, inventario(t, "26."+strconv.Itoa(100+n))).Code
+	}
+	for i := range 8 {
+		id, _ := st.NextJobID(ctx)
+		agora := time.Now().UTC()
+		env, err := jobs.Sign(priv, jobs.Job{ID: id, MachineID: m.MachineID, Type: jobs.TypeRescan, IssuedAt: agora, NotAfter: agora.Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateJob(ctx, store.NewJob{ID: id, MachineID: m.MachineID, Type: jobs.TypeRescan, Signed: env, CreatedBy: "teste", NotAfter: agora.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		corpo, _ := json.Marshal(protocol.CheckinRequest{AgentVersion: "v", SentAt: agora, Capabilities: []string{protocol.CapabilityJobs}})
+		var resp protocol.CheckinResponse
+		if r := envia(h, "POST", "/api/v1/agent/checkin", m.Credential, corpo); json.Unmarshal(r.Body.Bytes(), &resp) != nil || len(resp.Jobs) != 1 {
+			t.Fatalf("pedido %d não foi entregue: %d %s", i+1, r.Code, r.Body)
+		}
+		for range 3 {
+			if code := relatorio(); code == http.StatusTooManyRequests {
+				t.Fatalf("pedido %d: o relatório %d foi recusado", i+1, n)
+			}
+		}
+	}
+	for range 10 { // o de sempre continua valendo depois
+		_ = relatorio()
+	}
+	if code := relatorio(); code != http.StatusTooManyRequests {
+		t.Errorf("sem pedido novo, o limite não voltou: %d", code)
 	}
 }
 

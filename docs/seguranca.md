@@ -94,7 +94,7 @@ quem resolve.
 | T | Job adulterado no caminho | Assinatura Ed25519 do job, prazo de validade, ID amarrado à máquina (8.1) | — |
 | T | **Servidor comprometido assina job malicioso** | Tipos de job fechados; instalador conferido pelo SHA-256 do job; organização da assinatura exigida quando o manifesto define; **lista de organizações da própria máquina** (`-allowed-signers`, 20.5b); a chave de jobs gira sem parar o parque (20.7) | Máquina sem a lista; versão antiga de programa da lista: aprovação por segunda chave (desenho na seção 5e) |
 | T | Inventário falso (T3) envenena o painel | Escape no HTML; limites de tamanho (8 MiB por corpo, listas); texto limpo na entrada e fuzzing (20.3) | — |
-| D | Máquina enchendo o servidor | Limite de corpo; gzip conferido; **limite de requisições por máquina** (20.5: inventário e busca 20/h, o resto 720/h; 429 com Retry-After) | — |
+| D | Máquina enchendo o servidor | Limite de corpo; gzip conferido; **limite de requisições por máquina** (20.5: inventário e busca 20/h, mais 3 por pedido que a TI faz àquela máquina; o resto 720/h; 429 com Retry-After) | — |
 | I | Credencial vazada no tráfego | TLS; porta HTTP só para transição e cache (9.3) | Fechar a porta HTTP quando ninguém usar (já possível; registrar) |
 | E | Token de enrollment reaproveitado | Prazo e número de usos (padrão 24 h e 1 uso; máximo 30 dias e 10 mil); só o hash; 256 bits (adivinhar é inviável, não precisa de limite de tentativas) (4.2, 15.2, revisto na 20.5) | — |
 | S | **Credencial de máquina copiada** (imagem de disco, backup do agente) | Pasta do agente só do SYSTEM/root (20.6); aposentar a máquina revoga a credencial | Não expira nem gira (fora da 20.7: aposentar e registrar de novo) |

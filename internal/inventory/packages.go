@@ -34,6 +34,8 @@ func packageManagerFor(id, idLike string) string {
 			return "dpkg"
 		case "fedora", "rhel", "centos":
 			return "rpm"
+		case "suse", "opensuse":
+			return "zypper"
 		}
 	}
 	return ""

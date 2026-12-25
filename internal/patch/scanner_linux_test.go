@@ -192,8 +192,8 @@ func TestLinuxScanFalhaNoComando(t *testing.T) {
 }
 
 func TestLinuxScanDistribuicaoSemSuporte(t *testing.T) {
-	r := scannerFalso("ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\n", runnerFalso{}).Scan(context.Background(), Options{})
-	if r[0].Missing != nil || !strings.Contains(r[0].Error, "opensuse-leap") {
+	r := scannerFalso("ID=arch\n", runnerFalso{}).Scan(context.Background(), Options{})
+	if r[0].Missing != nil || !strings.Contains(r[0].Error, "arch") {
 		t.Errorf("distribuição sem suporte: lista nula e motivo: %+v", r[0])
 	}
 }

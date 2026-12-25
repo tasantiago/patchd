@@ -44,14 +44,14 @@ type linuxProgramsView struct {
 
 // linuxProgramForm: o que o administrador escreveu, para voltar à tela se algo faltar.
 type linuxProgramForm struct {
-	Name, Apt, Dnf, Snap, Flatpak string
-	Classic                       bool
+	Name, Apt, Dnf, Zypper, Snap, Flatpak string
+	Classic                               bool
 }
 
 // packages lê os nomes: um por espaço ou vírgula; as alternativas de um pacote, com barra.
 func (f linuxProgramForm) packages() jobs.LinuxPackages {
 	list := func(s string) []string { return strings.Fields(strings.ReplaceAll(s, ",", " ")) }
-	return jobs.LinuxPackages{Apt: list(f.Apt), Dnf: list(f.Dnf), Snap: strings.TrimSpace(f.Snap), Flatpak: strings.TrimSpace(f.Flatpak), Classic: f.Classic}
+	return jobs.LinuxPackages{Apt: list(f.Apt), Dnf: list(f.Dnf), Zypper: list(f.Zypper), Snap: strings.TrimSpace(f.Snap), Flatpak: strings.TrimSpace(f.Flatpak), Classic: f.Classic}
 }
 
 func (a *api) linuxProgramsOf(r *http.Request, s panel.Session) (linuxProgramsView, error) {
@@ -115,7 +115,7 @@ func linuxOSName(name string) bool {
 func linuxInstalls(rule thirdparty.App, programs []fleetProgram) int {
 	l, n := *rule.Install.Linux, 0
 	var native []string
-	for _, list := range [][]string{l.Apt, l.Dnf} {
+	for _, list := range [][]string{l.Apt, l.Dnf, l.Zypper} {
 		if len(list) > 0 {
 			native = append(native, jobs.Alternatives(list[0])...)
 		}
@@ -177,8 +177,8 @@ func (a *api) linuxIncludeAction(w http.ResponseWriter, r *http.Request, s panel
 		http.Error(w, "formulário inválido", http.StatusBadRequest)
 		return
 	}
-	f := linuxProgramForm{Name: strings.TrimSpace(r.PostFormValue("nome")), Apt: r.PostFormValue("apt"), Dnf: r.PostFormValue("dnf"), Snap: r.PostFormValue("snap"),
-		Flatpak: r.PostFormValue("flatpak"), Classic: r.PostFormValue("classico") == "1"}
+	f := linuxProgramForm{Name: strings.TrimSpace(r.PostFormValue("nome")), Apt: r.PostFormValue("apt"), Dnf: r.PostFormValue("dnf"), Zypper: r.PostFormValue("zypper"),
+		Snap: r.PostFormValue("snap"), Flatpak: r.PostFormValue("flatpak"), Classic: r.PostFormValue("classico") == "1"}
 	refuse := func(why string) {
 		v, err := a.linuxProgramsOf(r, s)
 		if err != nil {
@@ -271,6 +271,7 @@ func init() {
 <div class="campo"><label for="li-nome">Nome no painel e na Central</label><input id="li-nome" name="nome" required maxlength="80" value="{{.Form.Name}}" placeholder="Leitor de código de barras"></div>
 <div class="campo"><label for="li-apt">Ubuntu, Debian, Mint (apt)</label><input id="li-apt" name="apt" maxlength="400" autocapitalize="off" spellcheck="false" value="{{.Form.Apt}}" placeholder="zbar-tools"><small class="muted">vários pacotes, separados por espaço; o que muda de nome entre versões, com barra: <code>firefox|firefox-esr</code></small></div>
 <div class="campo"><label for="li-dnf">Fedora, RHEL, Rocky, Alma (dnf)</label><input id="li-dnf" name="dnf" maxlength="400" autocapitalize="off" spellcheck="false" value="{{.Form.Dnf}}" placeholder="zbar"></div>
+<div class="campo"><label for="li-zypper">openSUSE, SUSE (zypper)</label><input id="li-zypper" name="zypper" maxlength="400" autocapitalize="off" spellcheck="false" value="{{.Form.Zypper}}"><small class="muted">vazio: os mesmos nomes do dnf</small></div>
 <div class="campo"><label for="li-snap">Snap</label><input id="li-snap" name="snap" maxlength="60" autocapitalize="off" spellcheck="false" value="{{.Form.Snap}}"><label class="check"><input type="checkbox" name="classico" value="1"{{if .Form.Classic}} checked{{end}}> só roda sem o isolamento (a loja diz <code>--classic</code>)</label></div>
 <div class="campo"><label for="li-flatpak">Flatpak</label><input id="li-flatpak" name="flatpak" maxlength="255" autocapitalize="off" spellcheck="false" value="{{.Form.Flatpak}}" placeholder="org.exemplo.Programa"></div>
 <div class="acoes"><button type="submit">Incluir</button></div></form></div>{{end}}{{end}}
