@@ -120,14 +120,15 @@ func TestAssumirTodosOsMacs(t *testing.T) {
 	if b := page(sessaoAdmin); !strings.Contains(b, "Escolha a conta em") {
 		t.Errorf("sem a conta escolhida: %s", b)
 	}
-	if e := acao("assumir", nil).Get("suporte-erro"); !strings.Contains(e, "escolha antes a conta") {
+	todos := url.Values{"mac": {maqWin, outro, pronto, antigo}}
+	if e := acao("assumir", todos).Get("suporte-erro"); !strings.Contains(e, "escolha antes a conta") {
 		t.Errorf("sem a conta escolhida: %q", e)
 	}
 	m.par[api.LocalAdminMacKey] = "suporte"
 	env, _ := adminpw.Seal(m.guardaPub, pronto, guardaDeAntes)
 	n, _, _ := m.st.CreateLocalAdmin(ctx, store.LocalAdminPassword{MachineID: pronto, Account: "suporte", Escrow: env, EscrowKeyID: machinebox.KeyID(m.guardaPub), CreatedAt: time.Now(), CreatedBy: "x"})
 	_, _ = m.st.SettleLocalAdmin(ctx, n, 0, store.BIOSActive, "", time.Now())
-	if b := page(sessaoAdmin); !strings.Contains(b, "com a senha na guarda: 1 · sem ela: 2 · com o agente anterior: 1") || !strings.Contains(b, "Assumir a conta nos 2 que faltam") || !strings.Contains(b, "/conta-de-suporte/guardar") {
+	if b := page(sessaoAdmin); !strings.Contains(b, "com a senha na guarda: 1 · sem ela: 2 · com o agente anterior: 1") || strings.Count(b, `name="mac"`) != 2 || !strings.Contains(b, `name="mac" value="`+outro+`"`) || !strings.Contains(b, "/conta-de-suporte/guardar") {
 		t.Errorf("o quadro: %s", b)
 	}
 	if b := page(sessaoTeste); b != "" {
@@ -153,7 +154,10 @@ func TestAssumirTodosOsMacs(t *testing.T) {
 	if b := page(sessaoAdmin); !strings.Contains(b, "Senha de hoje guardada em") || strings.Contains(b, deHoje) || strings.Contains(b, "/conta-de-suporte/guardar") || !strings.Contains(b, "/conta-de-suporte/apagar") {
 		t.Errorf("guardada: %s", b)
 	}
-	if v := acao("assumir", nil); v.Get("assumidos") != "2" || v.Get("recusados") != "0" {
+	if e := acao("assumir", nil).Get("suporte-erro"); !strings.Contains(e, "marque os Macs que você reconhece") || senhasDeAntes(t, m, maqWin) != nil {
+		t.Errorf("nenhum marcado: %q", e)
+	}
+	if v := acao("assumir", todos); v.Get("assumidos") != "2" || v.Get("recusados") != "0" {
 		t.Errorf("assumir: %v", v)
 	}
 	for id, quer := range map[string][]string{maqWin: {deHoje}, outro: {deHoje}, pronto: nil, antigo: nil} {
@@ -161,7 +165,7 @@ func TestAssumirTodosOsMacs(t *testing.T) {
 			t.Errorf("%s: %q", id, antes)
 		}
 	}
-	if v := acao("assumir", nil); v.Get("assumidos") != "0" { // os dois já têm a troca a caminho
+	if v := acao("assumir", todos); v.Get("assumidos") != "0" { // os dois já têm a troca a caminho
 		t.Errorf("de novo: %v", v)
 	}
 	if b := page(sessaoAdmin); !strings.Contains(b, "Apague-a") {
@@ -209,7 +213,7 @@ func TestSenhaDeHojeDeOutraGuarda(t *testing.T) {
 	if b := pagina(m.h, "GET", "/painel/macs", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "guarde de novo") || !strings.Contains(b, "/conta-de-suporte/guardar") {
 		t.Error("a tela não diz que a senha guardada não abre")
 	}
-	r := pagina(m.h, "POST", "/painel/macs/conta-de-suporte/assumir", sessaoAdmin, nil)
+	r := pagina(m.h, "POST", "/painel/macs/conta-de-suporte/assumir", sessaoAdmin, url.Values{"mac": {maqWin}})
 	if !strings.Contains(local(r), "assumidos=1") || len(senhasDeAntes(t, m, maqWin)) != 0 {
 		t.Errorf("%s: %q", local(r), senhasDeAntes(t, m, maqWin))
 	}
@@ -243,7 +247,7 @@ func TestAssumirDepoisDeTrocarAConta(t *testing.T) {
 	if b := pagina(m.h, "GET", "/painel/maquinas/"+maqWin+"?aba=seguranca", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `name="senha"`) {
 		t.Error("falta o campo da senha de hoje da conta nova")
 	}
-	if r := pagina(m.h, "POST", "/painel/macs/conta-de-suporte/assumir", sessaoAdmin, nil); !strings.Contains(local(r), "assumidos=1") || len(senhasDeAntes(t, m, maqWin)) != 0 {
+	if r := pagina(m.h, "POST", "/painel/macs/conta-de-suporte/assumir", sessaoAdmin, url.Values{"mac": {maqWin}}); !strings.Contains(local(r), "assumidos=1") || len(senhasDeAntes(t, m, maqWin)) != 0 {
 		t.Errorf("a senha da outra conta foi junto: %s %q", local(r), senhasDeAntes(t, m, maqWin))
 	}
 }

@@ -53,7 +53,10 @@ mesmo do Windows.
 dela com a de hoje. Diga-a ao patchd uma vez, em **Computadores › Macs**, no quadro *Conta de suporte dos Macs*:
 
 1. **Guardar a senha de hoje.** Ela fica cifrada na guarda, não volta a aparecer e só serve para a primeira troca de cada Mac.
-2. **Assumir a conta nos que faltam**, até 200 por clique. Cada Mac faz a troca no próximo contato, fica com uma senha só dele e
+2. **Assumir a conta nos marcados**, até 200 por clique. A lista mostra quem falta, com o serial, a pessoa e quando o Mac se
+   registrou. **Deixe marcados só os que você reconhece:** a senha de hoje vai, cifrada, para cada um, e quem controla o Mac
+   consegue lê-la. O registrado há menos de 7 dias vem desmarcado, porque quem copia um instalador consegue registrar um Mac que
+   não existe. Por isso a senha de hoje nunca vai sozinha, nem com a troca automática ligada. Cada Mac faz a troca no próximo contato, fica com uma senha só dele e
    **continua abrindo o disco**. Com isso, o patchd liga o [FileVault](filevault.md) a distância e
    [atualiza o Mac com Apple Silicon](macos.md#apple-silicon-sem-ninguém-na-frente) sem depender da pessoa.
 3. Todos trocados? **Apague a senha de hoje**, no mesmo quadro.

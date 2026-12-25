@@ -13,6 +13,7 @@ type contratoItensDaPergunta interface {
 	SaveInventory(ctx context.Context, id string, rep protocol.InventoryReport) (bool, error)
 	SetMachineCapabilities(ctx context.Context, id string, caps []string) error
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
+	EnrolledAt(ctx context.Context, ids []string) (map[string]time.Time, error)
 	CreateQuestion(ctx context.Context, q Question) (int64, error)
 	Question(ctx context.Context, id int64) (Question, bool, error)
 	NextJobID(ctx context.Context) (int64, error)
@@ -39,6 +40,9 @@ func testarItensDaPergunta(t *testing.T, st contratoItensDaPergunta) {
 		if err := st.SetMachineCapabilities(ctx, id, []string{"jobs-v1", cap}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if at, err := st.EnrolledAt(ctx, []string{"it-a", "it-c", "não-existe"}); err != nil || len(at) != 2 || time.Since(at["it-a"]) > time.Minute || at["it-c"].Location() != time.UTC {
+		t.Errorf("registradas em: %v %v", at, err)
 	}
 	if got, err := st.MachinesWithCapability(ctx, cap); err != nil || !reflect.DeepEqual(got, []string{"it-a", "it-c"}) {
 		t.Fatalf("máquinas com a capacidade: %v %v", got, err)
