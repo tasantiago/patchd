@@ -70,7 +70,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 	if len(reports) == 0 {
 		return v, nil
 	}
-	idx, err := a.knownNetwork(ctx)
+	fleet, err := a.fleet(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +93,27 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 		n      protocol.Neighbor
 		seenBy []neighborSeen
 	}
+	// De cada vizinho, o sinal mais novo diz se ele tem o agente: centenas de máquinas veem o mesmo.
+	type identity struct{ ip, mac, name, said string }
+	identify := func(n protocol.Neighbor) identity {
+		k := identity{ip: n.IP, mac: n.MAC, name: n.Name}
+		if n.Detail != nil {
+			k.said = n.Detail.NetBIOS
+		}
+		return k
+	}
+	latest := map[identity]protocol.Neighbor{}
+	for _, list := range reports {
+		for _, n := range list {
+			if k := identify(n); n.Check() == nil && !n.SeenAt.Before(latest[k].SeenAt) {
+				latest[k] = n
+			}
+		}
+	}
+	owned := make(map[identity]bool, len(latest))
+	for k, n := range latest {
+		_, owned[k] = fleet.Owner(neighborSighting(n, classify(neighborInput(n), n.IP, labels)))
+	}
 	byIP := map[string]*agg{}
 	known := map[string]bool{}
 	sweepers := map[string]string{} // rede → máquina que pode varrer
@@ -109,7 +130,7 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			if err != nil || n.Check() != nil {
 				continue
 			}
-			if idx.byIP[n.IP] != "" || (n.MAC != "" && idx.byMAC[n.MAC] != "") || (n.Name != "" && idx.byName[firstLabel(n.Name)] != "") {
+			if owned[identify(n)] {
 				known[n.IP] = true // o mesmo IP visto por duas máquinas conta uma vez
 				continue
 			}
@@ -142,13 +163,14 @@ func (a *api) neighborsView(ctx context.Context, ranges []string) (*neighborsVie
 			subnets[prefix] = sn
 		}
 		dev := classify(neighborInput(g.n), ipText, labels)
-		row := neighborRow{IP: ipText, Name: g.n.Name, MAC: g.n.MAC, OSLabel: dev.KindLabel, Ports: descoberta.PortsText(g.n.Ports),
+		name := neighborSighting(g.n, dev).Name // o que ele diz de si, antes do nome do DNS, que pode ser do dono anterior do endereço
+		row := neighborRow{IP: ipText, Name: name, MAC: g.n.MAC, OSLabel: dev.KindLabel, Ports: descoberta.PortsText(g.n.Ports),
 			SeenAt: g.n.SeenAt, Seen: a.stamp(g.n.SeenAt), Source: "tabela ARP", SeenBy: g.seenBy, deviceInfo: dev}
 		if g.n.Source == protocol.NeighborSweep {
 			row.Source = "varredura"
 		}
 		if dev.Installable {
-			for _, h := range descoberta.InstallHints(ipText, g.n.Name, installOS(dev.Kind, g.n.Ports)) {
+			for _, h := range descoberta.InstallHints(ipText, name, installOS(dev.Kind, g.n.Ports)) {
 				row.Hints = append(row.Hints, hintRow{Label: h.Label, Command: h.Command, Note: h.Note})
 			}
 		} else {

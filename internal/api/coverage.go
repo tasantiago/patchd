@@ -67,11 +67,9 @@ type coverageCache struct {
 	at time.Time
 }
 
-// sightings: os computadores que as outras fontes viram.
-func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
-	var out []coverage.Sighting
+// trendSightings: os computadores que a Trend conhece, e quando falou com cada um.
+func (a *api) trendSightings(ctx context.Context) (out []coverage.Sighting, err error) {
 	var eps []visionone.EndpointRow
-	var err error
 	if db, ok := a.store.(interface {
 		VisionOneEndpoints(ctx context.Context) ([]visionone.EndpointRow, error)
 	}); ok { // só o PostgreSQL os guarda
@@ -86,6 +84,47 @@ func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
 		}
 		out = append(out, coverage.Sighting{Source: coverage.SourceTrend, Name: e.Name, IP: visionone.IdentifyingIP(e.IPs), MachineID: e.MachineID, Weak: e.Via == visionone.ViaIP,
 			System: e.OSName, At: at})
+	}
+	return out, nil
+}
+
+// neighborSighting: o vizinho, como a conferência o vê.
+func neighborSighting(n protocol.Neighbor, dev deviceInfo) coverage.Sighting {
+	s := coverage.Sighting{Source: coverage.SourceNeighbor, IP: n.IP, MAC: n.MAC, At: n.SeenAt, Other: !isComputer(dev.Kind)}
+	said := ""
+	if n.Detail != nil {
+		said = n.Detail.NetBIOS
+	}
+	s.Name, s.FromDNS = coverage.NeighborName(n.Name, said)
+	if !s.Other {
+		s.System = dev.KindLabel
+	}
+	return s
+}
+
+// scanSighting: o que a varredura do servidor achou no endereço. O nome é o do DNS reverso.
+func scanSighting(ip, name string, at time.Time) coverage.Sighting {
+	return coverage.Sighting{Source: coverage.SourceScan, Name: name, FromDNS: true, IP: ip, At: at}
+}
+
+// fleet: para a Descoberta saber de quem é um endereço, com as mesmas regras da página Sem o agente.
+func (a *api) fleet(ctx context.Context) (*coverage.Fleet, error) {
+	rows, err := a.store.InventoryList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trend, err := a.trendSightings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return coverage.NewFleet(coverageMachines(rows), trend), nil
+}
+
+// sightings: os computadores que as outras fontes viram.
+func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
+	out, err := a.trendSightings(ctx)
+	if err != nil {
+		return nil, err
 	}
 	labels, err := a.store.DeviceLabels(ctx)
 	if err != nil {
@@ -106,16 +145,8 @@ func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
 			if n.Check() != nil {
 				continue
 			}
-			dev := classify(neighborInput(n), n.IP, labels)
-			s := coverage.Sighting{Source: coverage.SourceNeighbor, IP: n.IP, MAC: n.MAC, By: cmp.Or(names[id], short(id)), At: n.SeenAt, Other: !isComputer(dev.Kind)}
-			said := ""
-			if n.Detail != nil {
-				said = n.Detail.NetBIOS
-			}
-			s.Name, s.FromDNS = coverage.NeighborName(n.Name, said)
-			if !s.Other {
-				s.System = dev.KindLabel
-			}
+			s := neighborSighting(n, classify(neighborInput(n), n.IP, labels))
+			s.By = cmp.Or(names[id], short(id))
 			out = append(out, s)
 		}
 	}
@@ -125,8 +156,8 @@ func (a *api) sightings(ctx context.Context) ([]coverage.Sighting, error) {
 	}
 	for _, h := range hosts {
 		dev := classify(devclass.Input{Name: h.Hostname, Ports: parsePorts(h.Ports)}, h.IP, labels)
-		s := coverage.Sighting{Source: coverage.SourceScan, Name: h.Hostname, FromDNS: true, IP: h.IP, At: h.LastSeenAt, Other: !isComputer(dev.Kind)}
-		if !s.Other {
+		s := scanSighting(h.IP, h.Hostname, h.LastSeenAt)
+		if s.Other = !isComputer(dev.Kind); !s.Other {
 			s.System = dev.KindLabel
 		}
 		out = append(out, s)
@@ -489,8 +520,8 @@ func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[s
 		case !admin:
 		case slices.ContainsFunc(m.Signs, func(s coverage.Sighting) bool { return s.Source == coverage.SourceEnroll }):
 			r.Link, r.LinkText = agentTab+"#recusados", "Renovar o token"
-		case m.IP != "" && slices.ContainsFunc(m.Signs, coverage.Sighting.OnNetwork):
-			r.Link, r.LinkText = "/painel/descoberta?"+url.Values{"q": {m.IP}}.Encode()+"#resultados", "Instalar pela rede"
+		case m.NetworkIP() != "":
+			r.Link, r.LinkText = "/painel/descoberta?"+url.Values{"q": {m.NetworkIP()}}.Encode()+"#resultados", "Instalar pela rede"
 		}
 		out[covMissing] = append(out[covMissing], r)
 	}

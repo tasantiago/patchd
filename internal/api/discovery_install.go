@@ -231,18 +231,13 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 			continue
 		}
 		// Refresh inventory immediately before dispatch, fail closed on errors.
-		known, err := a.knownNetwork(ctx)
+		fleet, err := a.fleet(ctx)
 		if err != nil {
 			report("Não foi possível conferir o inventário. Novas instalações interrompidas.")
 			return
 		}
-		if _, ok := known.byIP[h.IP]; ok {
+		if _, ok := fleet.Owner(scanSighting(h.IP, h.Hostname, a.now())); ok {
 			continue
-		}
-		if h.Hostname != "" {
-			if _, ok := known.byName[firstLabel(h.Hostname)]; ok {
-				continue
-			}
 		}
 		d := store.DiscoveryInstall{IP: h.IP, State: "instalando", At: a.now().UTC(), By: by}
 		claimed, err := a.store.ClaimDiscoveryInstall(ctx, d)

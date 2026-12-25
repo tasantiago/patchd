@@ -3,6 +3,7 @@ package coverage
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,14 +29,14 @@ func parqueSorteado(r *rand.Rand) (pcs []*pc, in Input) {
 		p := &pc{nome: fmt.Sprintf("PC-%03d", i), sistema: "Windows 11 Pro", mac: fmt.Sprintf("00:11:22:33:44:%02x", i), agente: acaso(75), ligado: acaso(80), casa: acaso(25)}
 		switch {
 		case acaso(8):
-			p.nome, p.sistema = fmt.Sprintf("mac-de-pessoa-%03d", i), "macOS"
+			p.nome, p.sistema = fmt.Sprintf("mac-%03d-de-pessoa", i), "macOS"
 		case acaso(8):
 			p.nome, p.sistema = fmt.Sprintf("linux-%03d", i), "Ubuntu 24.04"
 		case acaso(10):
 			p.nome = fmt.Sprintf("NOTE-%03d-DO-SETOR-NOVO", i)
 		}
 		if p.naTrend = p.nome; p.sistema == "macOS" && acaso(50) {
-			p.naTrend = fmt.Sprintf("Mac de Pessoa %03d", i)
+			p.naTrend = fmt.Sprintf("Mac %03d de Pessoa", i)
 		}
 		p.funciona = p.agente && p.ligado && acaso(85)
 		if !p.funciona {
@@ -61,6 +62,7 @@ func parqueSorteado(r *rand.Rand) (pcs []*pc, in Input) {
 		}
 	}
 	in.Now = agora
+	varredura := ha(time.Duration(1+r.IntN(7*24)) * time.Hour)
 	var ms []visionone.Machine
 	for _, p := range pcs {
 		if !p.agente {
@@ -102,16 +104,21 @@ func parqueSorteado(r *rand.Rand) (pcs []*pc, in Input) {
 		if strings.HasPrefix(p.sistema, "Windows") && acaso(40) {
 			disse = p.nome[:min(len(p.nome), 15)]
 		}
-		if acaso(70) {
-			s := Sighting{Source: SourceNeighbor, IP: p.ip, MAC: p.mac, By: "PC-VIZINHO", At: ha(2 * time.Hour)}
+		for range r.IntN(3) { // vários o veem, cada um na sua hora
+			s := Sighting{Source: SourceNeighbor, IP: p.ip, MAC: p.mac, By: "PC-VIZINHO", At: ha(time.Duration(1+r.IntN(20)) * time.Hour)}
 			s.Name, s.FromDNS = NeighborName(dns, disse)
 			if strings.HasPrefix(p.sistema, "Windows") {
 				s.System = "Computador Windows"
 			}
 			in.Sightings = append(in.Sightings, s)
 		}
-		if acaso(50) {
-			in.Sightings = append(in.Sightings, Sighting{Source: SourceScan, Name: dns, FromDNS: true, IP: p.ip, At: ha(20 * time.Hour)})
+		if antigo := donoAntigo[p]; acaso(50) && (antigo == nil || antigo.desde-agora.Sub(varredura) > 8*dia) { // antes disso, o endereço ainda era do outro
+			in.Sightings = append(in.Sightings, Sighting{Source: SourceScan, Name: dns, FromDNS: true, IP: p.ip, At: varredura})
+		}
+	}
+	if acaso(50) { // a lista do AD, com o nome da conta cortado
+		for _, p := range pcs {
+			in.Items = append(in.Items, Item{Name: p.nome[:min(len(p.nome), netbiosLen)]})
 		}
 	}
 	return pcs, in
@@ -139,8 +146,11 @@ func TestParqueSorteado(t *testing.T) {
 		falta := map[*pc]bool{}
 		for _, m := range rep.Missing {
 			p := porNome[nameKey(m.Name)]
-			if p == nil {
-				continue // só o endereço
+			if p == nil { // só o endereço
+				if i := slices.IndexFunc(pcs, func(p *pc) bool { return p.ip == m.IP && p.ligado && p.funciona }); i >= 0 {
+					t.Errorf("parque %d: %s fala, e o endereço dele (%s) apareceu sem o agente por %+v", seed, pcs[i].nome, m.IP, m.Signs)
+				}
+				continue
 			}
 			falta[p] = true
 			if p.agente {
@@ -157,6 +167,9 @@ func TestParqueSorteado(t *testing.T) {
 					t.Errorf("parque %d: %s tem o agente parado, e não apareceu (%+v)", seed, p.nome, *p)
 				}
 			}
+		}
+		if n := len(in.Machines); len(in.Items) > 0 && (rep.Listed != n || len(rep.Extra) > 0) {
+			t.Errorf("parque %d: %d com o agente, e a lista achou %d; fora dela, %+v", seed, n, rep.Listed, rep.Extra)
 		}
 		if t.Failed() {
 			return

@@ -99,6 +99,16 @@ type Missing struct {
 	Exempt           string     // o nome dispensado que o pegou; vazio: precisa do agente
 }
 
+// NetworkIP é o endereço em que ele foi visto na rede da instituição, para instalar por ela; vazio: ninguém o viu lá.
+func (m Missing) NetworkIP() string {
+	for _, s := range m.Signs {
+		if s.OnNetwork() && s.IP != "" {
+			return s.IP
+		}
+	}
+	return ""
+}
+
 // Counts: falta mesmo o agente neste computador: não é dispensado, nem parece fora de uso.
 func (m Missing) Counts() bool { return !m.Unused && m.Exempt == "" }
 
@@ -198,15 +208,16 @@ func (x *index) named(name string) []int {
 	return nil
 }
 
-// find liga um sinal ao computador do patchd. known: ele tem o agente, mesmo quando o sinal não prova qual é, nem que está ligado (dois com o
-// mesmo nome, só o endereço, o nome que ficou no DNS).
-func (x *index) find(s Sighting) (i int, known bool) {
+// find liga um sinal ao computador do patchd. -1: ele não tem o agente. sure: é este, e estava ligado; sem isso, ele tem o agente, mas o sinal não
+// prova qual é, nem que está ligado (dois com o mesmo nome, só o endereço, o nome que ficou no DNS).
+func (x *index) find(s Sighting) (i int, sure bool) {
 	named := x.named(s.Name)
-	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen).Abs() < StalledAfter }
+	// near: ele falou por perto da hora do sinal, ou depois dela: na hora do sinal, o endereço e a placa eram os dele.
+	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen) < StalledAfter }
 	if i, ok := x.byID[s.MachineID]; ok && !s.Weak {
 		return i, true
 	} else if ok && len(named) == 0 && near(i) && !x.another(s, i, named) {
-		return -1, true
+		return i, false
 	}
 	// A placa é do computador, a não ser a de um adaptador ou de uma base que passou de mão em mão: aí quem a tinha se calou, e o computador diz outro nome.
 	owners := slices.DeleteFunc(slices.Clone(x.byMAC[strings.ToLower(s.MAC)]), func(i int) bool { return !near(i) && x.another(s, i, named) })
@@ -216,15 +227,16 @@ func (x *index) find(s Sighting) (i int, known bool) {
 		}
 	}
 	switch {
-	case len(owners) == 1:
-		return owners[0], true
-	case len(owners) > 1, len(named) > 1, len(named) == 1 && s.FromDNS && !x.still(s, x.list[named[0]]):
-		return -1, true
-	case len(named) == 1:
-		return named[0], true
+	case len(owners) > 0:
+		return owners[0], len(owners) == 1
+	case len(named) > 0:
+		return named[0], len(named) == 1 && (!s.FromDNS || x.still(s, x.list[named[0]]))
 	}
-	// Só o endereço, e o agente falou por perto da mesma hora: é ele, ou ninguém sabe.
-	return -1, slices.ContainsFunc(x.byIP[s.IP], func(i int) bool { return near(i) && !x.another(s, i, named) })
+	// Só o endereço: é o dele, ou ninguém sabe.
+	if k := slices.IndexFunc(x.byIP[s.IP], func(i int) bool { return near(i) && !x.another(s, i, named) }); k >= 0 {
+		return x.byIP[s.IP][k], false
+	}
+	return -1, false
 }
 
 // another: o computador disse o próprio nome, e não é este. Com o Windows isso basta: o nome dele é um só, e o endereço se repete de casa em casa.
@@ -288,41 +300,70 @@ func newest(seen []Sighting, now time.Time) []Sighting {
 	return out
 }
 
-// confirmed dá aos sinais sem nome, ou só com o do DNS, o nome que um computador disse ser o dele naquele endereço, por volta daquela hora (a Trend
-// sabe os dois). Se dois disseram, só vale o que o DNS confirma.
-func confirmed(seen []Sighting) []Sighting {
-	said := map[string][]Sighting{}
+// words são os nomes que os computadores disseram de si, pelo endereço em que estavam.
+type words map[string][]Sighting
+
+func wordsOf(seen []Sighting) words {
+	w := words{}
 	for _, s := range seen {
 		if !s.FromDNS && nameKey(s.Name) != "" && s.IP != "" {
-			said[s.IP] = append(said[s.IP], s)
+			w[s.IP] = append(w[s.IP], s)
 		}
 	}
-	for i, s := range seen {
-		if !s.FromDNS && nameKey(s.Name) != "" {
-			continue
-		}
-		names := map[string]string{}
-		for _, o := range said[s.IP] {
-			if o.At.Sub(s.At).Abs() < StalledAfter {
-				names[nameKey(o.Name)] = o.Name
-			}
-		}
-		name, ok := names[nameKey(s.Name)]
-		if !ok && len(names) == 1 {
-			for _, name = range names {
-				ok = true
-			}
-		}
-		if ok {
-			seen[i].Name, seen[i].FromDNS = name, false
+	return w
+}
+
+// confirm dá ao sinal sem nome, ou só com o do DNS, o nome que um computador disse ser o dele naquele endereço, por volta daquela hora (a Trend sabe
+// os dois). Se dois disseram, só vale o que o DNS confirma.
+func (w words) confirm(s Sighting) Sighting {
+	if len(w[s.IP]) == 0 || !s.FromDNS && nameKey(s.Name) != "" {
+		return s
+	}
+	there := map[string]Sighting{}
+	for _, o := range w[s.IP] {
+		if o.At.Sub(s.At).Abs() < StalledAfter {
+			there[nameKey(o.Name)] = o
 		}
 	}
-	return seen
+	o, ok := there[nameKey(s.Name)]
+	if !ok && len(there) == 1 {
+		for _, o = range there {
+			ok = true
+		}
+	}
+	if ok {
+		s.Name, s.FromDNS, s.System = o.Name, false, cmp.Or(o.System, s.System)
+	}
+	return s
+}
+
+// Fleet responde de quem é um endereço da rede, com as mesmas regras de Build (a Descoberta).
+type Fleet struct {
+	x    *index
+	said words
+}
+
+// NewFleet: seen são os sinais em que o computador diz o próprio nome (os da Trend).
+func NewFleet(machines []Machine, seen []Sighting) *Fleet {
+	return &Fleet{newIndex(machines, seen), wordsOf(seen)}
+}
+
+// Owner é o computador do patchd a que o sinal se liga, ou o mais provável deles. false: ele não tem o agente.
+func (f *Fleet) Owner(s Sighting) (Machine, bool) {
+	i, _ := f.x.find(f.said.confirm(s))
+	if i < 0 {
+		return Machine{}, false
+	}
+	return f.x.list[i], true
 }
 
 // Build confere o parque.
 func Build(in Input) Report {
-	list := confirmed(newest(in.Sightings, in.Now))
+	list := newest(in.Sightings, in.Now)
+	said := wordsOf(list)
+	for i, s := range list {
+		list[i] = said.confirm(s)
+	}
 	x := newIndex(in.Machines, list)
 	signs := map[int][]Sighting{} // dos que têm o agente
 	gone := &missing{byKey: map[string]*Missing{}, byCut: map[string]*Missing{}, byIP: map[string]*Missing{}, byMAC: map[string]*Missing{}, byTombo: map[string]*Missing{}}
@@ -337,11 +378,10 @@ func Build(in Input) Report {
 	}
 	slices.SortStableFunc(list, func(a, b Sighting) int { return cmp.Or(named(a)-named(b), b.At.Compare(a.At)) })
 	for _, s := range list {
-		i, known := x.find(s)
-		switch {
-		case i >= 0:
+		switch i, sure := x.find(s); {
+		case sure:
 			signs[i] = append(signs[i], s)
-		case !known && !s.Other:
+		case i < 0 && !s.Other:
 			gone.see(s)
 		}
 	}
@@ -481,7 +521,6 @@ func (g *missing) see(s Sighting) {
 	if m.System == "" || s.Source == SourceTrend && s.System != "" { // a Trend sabe qual é; os outros, só o tipo
 		m.System = s.System
 	}
-	m.IP = cmp.Or(m.IP, s.IP)
 	if s.IP != "" && g.byIP[s.IP] == nil {
 		g.byIP[s.IP] = m
 	}
@@ -507,6 +546,9 @@ func (g *missing) rows() []Missing {
 	out := make([]Missing, 0, len(g.all))
 	for _, m := range g.all {
 		m.Signs = newestBySource(m.Signs)
+		for _, s := range m.Signs {
+			m.IP = cmp.Or(m.IP, s.IP)
+		}
 		out = append(out, *m)
 	}
 	at := func(m Missing) time.Time {

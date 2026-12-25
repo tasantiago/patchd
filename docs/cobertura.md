@@ -84,12 +84,13 @@ Nesses lugares, o número pode ter até 5 minutos.
 ## Como ele decide
 
 - O computador é reconhecido pelo endereço físico da placa, pelo nome, pelo serial ou pelo tombo. Com dois do mesmo nome, ele não aponta nenhum como parado.
-- Só o endereço IP não basta: amanhã ele pode ser de outro computador, e o de casa (192.168.0.x) se repete. Sem outro nome à vista, e se o agente falou
-  por perto da mesma hora com aquele IP, é ele; senão, a linha aparece sem nome.
+- Só o endereço IP não basta: amanhã ele pode ser de outro computador, e o de casa (192.168.0.x) se repete. Sem outro nome à vista, e se o agente
+  daquele IP falou por perto da mesma hora, ou depois, é ele; senão, a linha aparece sem nome.
 - O nome que o próprio computador disse vale mais que o do **DNS reverso**, que costuma guardar o dono anterior do endereço. Só com o nome do DNS, ele não
   aponta ninguém como parado, a não ser que o endereço seja o mesmo da última fala.
 - Uma base ou um adaptador de rede muda de mãos: se quem está com ele disse outro nome, vale o nome.
 - O Windows corta o nome da rede em 15 letras. O cortado e o inteiro contam como um só.
+- A [Descoberta](operacao.md) usa as mesmas regras: o atalho *Instalar pela rede* leva sempre ao computador da linha, com o nome dele no comando.
 - *Parado* exige que outra fonte o tenha visto **12 horas ou mais depois** da última fala do agente: o computador desligado no fim do dia não entra.
 - O sinal da Trend com mais de 7 dias não diz que o computador está ligado; o de mais de 30 não diz que ele existe.
 - Quem está sem o agente há muito tempo e ninguém viu, nem a lista, não tem como aparecer. Por isso a lista vale a pena.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -249,6 +250,48 @@ func TestSemOAgenteComODNSVelho(t *testing.T) {
 		}
 		if b := pagina(h, "GET", semAgente+"?ver=silencio", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<b>PC-QUIETO</b>") {
 			t.Errorf("em silêncio:\n%s", b)
+		}
+	})
+}
+
+// "Instalar pela rede" leva à Descoberta: ela tem de mostrar o computador, com o nome dele no comando, mesmo que ele tenha herdado o endereço ou o
+// nome de um que tem o agente.
+func TestInstalarPelaRedeLevaAoComputador(t *testing.T) {
+	atalho := regexp.MustCompile(`href="(/painel/descoberta\?q=([^"#]+))#resultados">Instalar pela rede`)
+	nosDoisBancos(t, func(t *testing.T, h http.Handler, st bancoDoParque) {
+		ctx, agora := context.Background(), time.Now().UTC()
+		if err := st.SaveHostState(ctx, "7aa604f7-0004", &protocol.MachineState{Interfaces: []protocol.NetInterface{{Name: "eth0", MAC: "aa:00:00:00:00:04", IPv4: []string{"192.0.2.72/24"}}}}, ""); err != nil {
+			t.Fatal(err)
+		}
+		vizinho := func(ip, dns, disse string) protocol.Neighbor {
+			n := protocol.Neighbor{IP: ip, MAC: "ac:00:00:00:00:" + ip[len(ip)-2:], Name: dns, Ports: []int{135, 445}, Source: protocol.NeighborARP, SeenAt: agora.Add(-time.Hour)}
+			if disse != "" {
+				n.Detail = &protocol.NeighborDetail{NetBIOS: disse}
+			}
+			return n
+		}
+		if err := st.SaveHostState(ctx, "60ef97e4-0001", &protocol.MachineState{Neighbors: []protocol.Neighbor{
+			vizinho("192.0.2.71", "pc-parou.exemplo.local", "PC-CHEGOU"), // herdou o nome do PC-PAROU no DNS
+			vizinho("192.0.2.72", "", "PC-HERDOU"),                       // herdou o endereço do PC-QUIETO, calado há 40 dias
+			vizinho("192.0.2.73", "", ""),
+			vizinho("192.0.2.74", "pc-quieto.exemplo.local", ""), // pode ser o PC-QUIETO com outra placa: nem sem o agente, nem parado
+		}}, ""); err != nil {
+			t.Fatal(err)
+		}
+		b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
+		nomes := map[string]string{"192.0.2.71": "PC-CHEGOU", "192.0.2.72": "PC-HERDOU", "192.0.2.73": "192.0.2.73"}
+		links := atalho.FindAllStringSubmatch(b, -1)
+		if len(links) != len(nomes) {
+			t.Errorf("atalhos: %v", links)
+		}
+		for _, l := range links {
+			d := pagina(h, "GET", l[1], sessaoAdmin, nil).Body.String()
+			if !strings.Contains(d, "<code>"+l[2]+"</code>") || nomes[l[2]] == "" || !strings.Contains(d, "$pc = &#39;"+nomes[l[2]]+"&#39;") {
+				t.Errorf("%s não leva ao computador:\n%s", l[1], d)
+			}
+		}
+		if d := pagina(h, "GET", "/painel/descoberta?q=192.0.2.74", sessaoAdmin, nil).Body.String(); strings.Contains(d, "<code>192.0.2.74</code>") {
+			t.Error("o que pode ser o PC-QUIETO não se oferece para instalar")
 		}
 	})
 }

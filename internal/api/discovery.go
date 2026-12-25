@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ import (
 )
 
 // Descoberta de rede (Aula 23.7): o admin cadastra faixas de IP; o servidor varre (sondagem
-// TCP a partir do container) e, cruzando com o inventário pelo IP e pelo nome, mostra os
+// TCP a partir do container) e, cruzando com o inventário (internal/coverage), mostra os
 // hosts SEM AGENTE. A instalação automática Windows usa a credencial cifrada configurada;
 // comandos manuais continuam disponíveis para PowerShell, GPO e SSH.
 
@@ -334,16 +335,13 @@ func (a *api) matchedDiscoveryHosts(ctx context.Context) ([]store.DiscoveryHost,
 	if err != nil {
 		return nil, err
 	}
-	idx, err := a.knownNetwork(ctx)
+	fleet, err := a.fleet(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for i := range hosts {
-		if id := idx.byIP[hosts[i].IP]; id != "" {
-			hosts[i].MatchID = id
-		} else if id := idx.byName[firstLabel(hosts[i].Hostname)]; hosts[i].Hostname != "" && id != "" {
-			hosts[i].MatchID = id
-		}
+	for i, h := range hosts {
+		m, _ := fleet.Owner(scanSighting(h.IP, h.Hostname, h.LastSeenAt))
+		hosts[i].MatchID = m.ID
 	}
 	return hosts, nil
 }
@@ -513,7 +511,7 @@ func (a *api) runScan(ctx context.Context, specs []descoberta.Spec, by string) {
 
 	a.discovery.report("Conferindo inventário", fmt.Sprintf("Sondagem finalizada: %d endereços, %d com portas abertas. Conferindo nomes e inventário.", scanned, len(found)))
 
-	known, err := a.knownNetwork(ctx)
+	fleet, err := a.fleet(ctx)
 	if err != nil {
 		a.logger.Error("descoberta: ler o inventário", "error", err)
 		a.discovery.report("Falha", "Não foi possível consultar o inventário. Nenhuma instalação foi iniciada; consulte os logs do servidor.")
@@ -526,12 +524,10 @@ func (a *api) runScan(ctx context.Context, specs []descoberta.Spec, by string) {
 		// Reverse-DNS, para o nome e para cruzar (melhor esforço, com teto de tempo curto).
 		name := a.lookup(ctx, f.IP.String())
 		h.Hostname = name
-		if id, ok := known.byIP[f.IP.String()]; ok {
-			h.MatchID, h.MatchKind = id, "ip"
-		} else if id, ok := known.byName[firstLabel(name)]; ok && name != "" {
-			h.MatchID, h.MatchKind = id, "nome"
-		} else {
+		if m, ok := fleet.Owner(scanSighting(h.IP, name, a.now())); !ok {
 			sem++
+		} else if h.MatchID, h.MatchKind = m.ID, "nome"; slices.Contains(m.IPs, h.IP) {
+			h.MatchKind = "ip"
 		}
 		hosts = append(hosts, h)
 	}
@@ -569,44 +565,6 @@ func (a *api) runScan(ctx context.Context, specs []descoberta.Spec, by string) {
 	}
 }
 
-// networkIndex: o que o inventário sabe da rede, para cruzar com os hosts descobertos.
-type networkIndex struct {
-	byIP   map[string]string // IP → ID da máquina
-	byName map[string]string // hostname (minúsculo, primeiro rótulo) → ID
-	byMAC  map[string]string // MAC das placas (aa:bb:..., minúsculo) → ID (os vizinhos, docs/vizinhos.md)
-}
-
-// knownNetwork monta o índice a partir do inventário: os IPs de cada interface e o endereço
-// do check-in, mais o hostname.
-func (a *api) knownNetwork(ctx context.Context) (networkIndex, error) {
-	list, err := a.store.InventoryList(ctx)
-	if err != nil {
-		return networkIndex{}, err
-	}
-	idx := networkIndex{byIP: map[string]string{}, byName: map[string]string{}, byMAC: map[string]string{}}
-	for _, m := range list {
-		if m.CheckinAddr != "" {
-			idx.byIP[m.CheckinAddr] = m.ID
-		}
-		if st := m.State; st != nil {
-			for _, n := range st.Interfaces {
-				if mac := strings.ToLower(n.MAC); mac != "" && !n.LocalMAC {
-					idx.byMAC[mac] = m.ID
-				}
-				for _, a := range append(append([]string{}, n.IPv4...), n.IPv6...) {
-					if p, err := netip.ParsePrefix(a); err == nil {
-						idx.byIP[p.Addr().String()] = m.ID
-					}
-				}
-			}
-		}
-		if h := firstLabel(m.Hostname); h != "" {
-			idx.byName[h] = m.ID
-		}
-	}
-	return idx, nil
-}
-
 // reverseDNS: o nome de um IP, melhor esforço, com teto de tempo curto.
 func reverseDNS(ctx context.Context, res *net.Resolver, ip string) string {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -616,19 +574,6 @@ func reverseDNS(ctx context.Context, res *net.Resolver, ip string) string {
 		return ""
 	}
 	return strings.TrimSuffix(names[0], ".")
-}
-
-// firstLabel: o primeiro rótulo de um nome, em minúsculas (pc-01.dominio → pc-01). O
-// inventário guarda o hostname curto; o reverse-DNS costuma vir com o domínio.
-func firstLabel(name string) string {
-	name = strings.TrimSuffix(strings.TrimSpace(name), ".")
-	if name == "" {
-		return ""
-	}
-	if i := strings.IndexByte(name, '.'); i >= 0 {
-		name = name[:i]
-	}
-	return strings.ToLower(name)
 }
 
 // discoveryFlash traduz os parâmetros de volta em mensagem.
