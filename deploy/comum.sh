@@ -112,6 +112,9 @@ MOTOR="${MOTOR:-compose}"
 #   servidor_container        id ou nome do container do servidor no ar (vazio: nenhum)
 #   servidor_log N            as últimas N linhas do log do servidor
 #   construir VER COMMIT      constrói IMAGEM:VER do commit atual
+#   preparar_host             o que o motor precisa no host antes de criar o servidor
+#   ensaiar VER               cria e descarta um container como o do servidor: a imagem VER sobe
+#                             neste host? Sem segredo nenhum, e sem tocar no que está no ar
 #   DICA_LOG                  o comando do log, para as mensagens
 case "$MOTOR" in
   compose)
@@ -127,6 +130,8 @@ case "$MOTOR" in
     servidor_container() { dc ps -q server 2>/dev/null || true; }
     servidor_log() { dc logs --tail "$1" server; }
     construir() { dc_versao "$1" "$2" build server; }
+    preparar_host() { :; }
+    ensaiar() { :; }
     ;;
   podman)
     # Podman sem root: os containers, as imagens e as unidades são do usuário do serviço.
@@ -178,6 +183,24 @@ case "$MOTOR" in
     construir() {
       sem_patchd podman build --format docker --build-arg VERSION="$1" --build-arg COMMIT="$2" \
         -f deploy/Dockerfile -t "$IMAGEM:$1" .
+    }
+    # No RHEL, o Podman põe as assinaturas do host em /run/secrets de todo container, e somente leitura quando o container é
+    # somente leitura, como o nosso. Os segredos do servidor entram ali dentro, e o crun 1.31 em diante não cria mais o ponto de
+    # montagem que falta: o servidor não subia ("open .../run/secrets/database_url: No such file or directory"). Um mounts.conf
+    # vazio do usuário do serviço dispensa as assinaturas, que nenhum container do patchd usa.
+    preparar_host() {
+      local f="$HOME/.config/containers/mounts.conf"
+      [ -e "$f" ] && return 0
+      mkdir -p "$(dirname "$f")"
+      printf '# patchd (deploy/comum.sh): sem as assinaturas do host nos containers deste usuário\n' > "$f"
+    }
+    ensaiar() {
+      local vazio rc=0
+      vazio="$(mktemp)"
+      podman run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+        -v "$vazio:/run/secrets/database_url:ro" "$IMAGEM:$1" -version >/dev/null || rc=$?
+      rm -f "$vazio"
+      return "$rc"
     }
     ;;
   *)
