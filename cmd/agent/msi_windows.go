@@ -64,7 +64,7 @@ func noteCA(file string) error {
 	var ca []byte
 	if file != "" {
 		var err error
-		if ca, err = os.ReadFile(file); err != nil { // #nosec G304 -- a CA das opções do próprio serviço
+		if ca, err = os.ReadFile(file); err != nil { // #nosec G304 G703 -- a CA das opções do próprio serviço
 			return err
 		}
 	}

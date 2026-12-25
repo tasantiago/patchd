@@ -56,7 +56,7 @@ func copyBinary(dest string) error {
 	if strings.EqualFold(filepath.Clean(src), filepath.Clean(dest)) {
 		return nil // já está rodando do lugar instalado
 	}
-	// #nosec G301 -- Program Files: no Windows a permissão vem da ACL, não do modo
+	// #nosec G301 G703 -- Program Files: no Windows a permissão vem da ACL, não do modo
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
@@ -66,20 +66,20 @@ func copyBinary(dest string) error {
 	}
 	defer in.Close()
 	tmp := dest + ".novo"
-	out, err := os.Create(tmp)
+	out, err := os.Create(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 	if err != nil {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()
-		os.Remove(tmp)
+		os.Remove(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 		return err
 	}
 	if err := out.Close(); err != nil {
-		os.Remove(tmp)
+		os.Remove(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 		return err
 	}
-	return os.Rename(tmp, dest)
+	return os.Rename(tmp, dest) // #nosec G703 -- a pasta do programa, de quem instala
 }
 
 // serviceInstall copia o agente para Arquivos de Programas, protege a pasta de dados,

@@ -167,7 +167,7 @@ func ansi(v string) ([]byte, error) {
 		if r == 0 || r >= 0x80 && r < 0xA0 || r > 0xFF {
 			return nil, fmt.Errorf("caractere que o pacote não guarda: %q em %q", r, v)
 		}
-		b = append(b, byte(r))
+		b = append(b, byte(r)) // #nosec G115 -- até 0xFF, conferido acima
 	}
 	return b, nil
 }
