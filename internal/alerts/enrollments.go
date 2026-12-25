@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
-// KindEnroll: os computadores que tentam se registrar com um token que não vale mais, e o token de um instalador em uso que está para vencer
-// (docs/registros-recusados.md). No canal, quem manda é o robô, com o botão que renova o token.
+// KindEnroll: os computadores que tentam se registrar com um token que não vale mais, o token de um instalador em uso que está para vencer
+// (docs/registros-recusados.md) e a Central que sumiu de vários computadores de uma vez (docs/antivirus.md). No canal, quem manda é o robô, com o
+// botão que renova o token.
 const KindEnroll = "registros"
 
 const (
@@ -21,6 +23,9 @@ const (
 	enrollRecent = 24 * time.Hour
 	// enrollDay: o dia dos avisos vira às 11h UTC, as 8h de Brasília. Cada token avisa no máximo uma vez por dia, e só se houver gente nova.
 	enrollDay = 11 * time.Hour
+	// centralMany: a Central que some de um computador ou dois é assunto da página; de três em diante, em centralRecent, é o antivírus.
+	centralMany   = 3
+	centralRecent = 7 * 24 * time.Hour
 )
 
 const enrollLink = "/painel/configuracao?aba=agente#recusados"
@@ -29,10 +34,12 @@ const enrollLink = "/painel/configuracao?aba=agente#recusados"
 type EnrollStore interface {
 	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
 }
 
 // EnrollNotice é um aviso sobre os registros.
 type EnrollNotice struct {
+	Icon                string // na frente do assunto, no canal
 	Subject, Body, Path string
 	Keys                []string // o que marcar depois de mandar
 	TokenID             int64    // o token que resolve, renovado; zero: renovar não resolve
@@ -101,7 +108,55 @@ func EnrollNotices(ctx context.Context, st EnrollStore, sent func(keys []string)
 			out = append(out, expiringNotice(t, key, now))
 		}
 	}
-	return out, nil
+	gone, err := st.CentralsGone(ctx)
+	if err != nil {
+		return out, fmt.Errorf("computadores sem a Central: %w", err)
+	}
+	n, err := centralNotice(gone, "central-sumiu:"+day, sent, now)
+	if n != nil {
+		out = append(out, *n)
+	}
+	return out, err
+}
+
+// centralNotice: a Central sumiu de vários computadores nos últimos dias. nil: são poucos, já avisou hoje, ou ninguém é novo.
+func centralNotice(gone []store.CentralGone, dayKey string, sent func([]string) (map[string]bool, error), now time.Time) (*EnrollNotice, error) {
+	keys := []string{dayKey}
+	var rows []store.CentralGone
+	for _, c := range gone {
+		if now.Sub(c.Since) < centralRecent {
+			rows, keys = append(rows, c), append(keys, fmt.Sprintf("central-sumiu:%s:%d", c.MachineID, c.Since.Unix()))
+		}
+	}
+	if len(rows) < centralMany {
+		return nil, nil
+	}
+	done, err := sent(keys)
+	if err != nil {
+		return nil, err
+	}
+	var fresh []store.CentralGone
+	mark := []string{dayKey}
+	for i, c := range rows {
+		if !done[keys[i+1]] {
+			fresh, mark = append(fresh, c), append(mark, keys[i+1])
+		}
+	}
+	if done[dayKey] || len(fresh) == 0 {
+		return nil, nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "O arquivo da Central sumiu de %d computadores", len(rows))
+	if len(fresh) < len(rows) {
+		fmt.Fprintf(&b, " (%d desde o último aviso)", len(fresh))
+	}
+	b.WriteString(". Em geral é o antivírus, com um alarme falso:\n")
+	for _, c := range fresh[:min(len(fresh), maxListed)] {
+		fmt.Fprintf(&b, "\n- %s · agente %s · %s", oneLine(cmp.Or(c.Hostname, c.MachineID), 80), oneLine(cmp.Or(c.AgentVersion, "?"), 40), stamp(c.Since))
+	}
+	b.WriteString(more(len(fresh)))
+	b.WriteString("\n\nVeja na console do antivírus o que ele acusou. Se foi logo depois de publicar uma versão do agente, não a publique para mais gente até resolver. O agente põe a Central de volta sozinho, uma vez por dia.")
+	return &EnrollNotice{Icon: "🛡", Subject: fmt.Sprintf("A Central sumiu de %d computadores", len(rows)), Body: b.String(), Path: "/painel/inventario/sem-agente?ver=sem-central", Keys: mark}, nil
 }
 
 // refusedNotice: os computadores recusados com um token. t vazio: um token que o servidor não conhece. nil: já avisou hoje, ou ninguém é novo.

@@ -8,7 +8,10 @@ import (
 )
 
 // syncUserApp: o app do usuário é só do Windows.
-func syncUserApp(logger *slog.Logger, enabled bool, name string) {}
+func syncUserApp(logger *slog.Logger, _ *appGuard, enabled bool, name string) {}
+
+// centralGuard: só no Windows a Central é um arquivo à parte.
+func centralGuard() *appGuard { return nil }
 
 func runCentralFiles([]string, io.Writer) int { return exitConfig }
 

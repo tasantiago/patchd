@@ -44,9 +44,17 @@ func managedAppPath() string {
 // runCentralFiles é do serviço do Linux.
 func runCentralFiles([]string, io.Writer) int { return exitConfig }
 
-// syncUserApp põe (ou tira) o app do logon. Só o serviço instalado mexe nisso.
-func syncUserApp(logger *slog.Logger, enabled bool, name string) {
+// centralGuard vigia o arquivo da Central. nil: quem roda não é o serviço instalado.
+func centralGuard() *appGuard {
 	if !runningInstalledCopy() {
+		return nil
+	}
+	return newAppGuard(userAppPath(), func() ([]byte, error) { return userAppImage(embeddedAppGz, embeddedAppSum) })
+}
+
+// syncUserApp põe (ou tira) o app do logon. Só o serviço instalado mexe nisso.
+func syncUserApp(logger *slog.Logger, guard *appGuard, enabled bool, name string) {
+	if guard == nil {
 		return
 	}
 	if !enabled {
@@ -59,7 +67,11 @@ func syncUserApp(logger *slog.Logger, enabled bool, name string) {
 		logger.Debug("app do usuário desligado (-user-app=false)")
 		return
 	}
-	changed, err := refreshUserApp()
+	changed, err := guard.Sync()
+	if errors.Is(err, errAppGone) {
+		logger.Warn("app do usuário: não ponho de volta agora, para o antivírus não acusar a cada partida (docs/antivirus.md)", "error", err, "exe", userAppPath())
+		return
+	}
 	if err != nil {
 		logger.Error("app do usuário: cópia não atualizada", "error", err)
 		return
@@ -120,15 +132,6 @@ func userAppRenamer(logger *slog.Logger) func(string) (bool, error) {
 	}
 }
 
-// refreshUserApp deixa o patchd-app.exe igual à Central embutida no agente, byte a byte.
-func refreshUserApp() (bool, error) {
-	img, err := userAppImage(embeddedAppGz, embeddedAppSum)
-	if err != nil {
-		return false, err
-	}
-	return writeUserApp(userAppPath(), img)
-}
-
 // removeUserApp tira o app do logon e apaga a cópia. A cópia em uso numa sessão é renomeada
 // e marcada para sair no próximo reinício: o nome patchd-app.exe fica livre (a reinstalação
 // da atualização do agente passa por aqui e põe a cópia nova logo em seguida).
@@ -142,6 +145,9 @@ func removeUserApp() error {
 		_ = k.Close()
 	}
 	dest := userAppPath()
+	if err := forgetApp(dest); err != nil {
+		errs = append(errs, err)
+	}
 	if err := os.Remove(dest); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		if err := os.Rename(dest, fmt.Sprintf("%s.old-%d", dest, time.Now().UnixNano())); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", filepath.Base(dest), err))

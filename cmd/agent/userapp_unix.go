@@ -28,8 +28,11 @@ func removeCentralLink() error { return nil }
 
 func managedAppPath() string { return "" }
 
+// centralGuard: só no Windows a Central é um arquivo à parte.
+func centralGuard() *appGuard { return nil }
+
 // syncUserApp põe (ou tira) a Central no início da sessão e, no Linux, no menu de aplicativos.
-func syncUserApp(logger *slog.Logger, enabled bool, name string) {
+func syncUserApp(logger *slog.Logger, _ *appGuard, enabled bool, name string) {
 	if os.Geteuid() != 0 {
 		return
 	}

@@ -394,6 +394,8 @@ type Store interface {
 	SaveCoverageExemption(ctx context.Context, e store.CoverageExemption) (bool, error)
 	CoverageExemptions(ctx context.Context) ([]store.CoverageExemption, error)
 	DeleteCoverageExemption(ctx context.Context, name string) (bool, error)
+	// Os computadores de que o arquivo da Central sumiu (docs/antivirus.md).
+	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)

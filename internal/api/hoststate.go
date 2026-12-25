@@ -97,6 +97,7 @@ func (a *api) hostView(r *http.Request, id string, v *machineView) error {
 	}
 	s := *h.State
 	hv.Has = true
+	v.CentralGone = centralNote(s.Central, a.now())
 	hv.Age = ago(a.now().Sub(h.ReceivedAt)) + " (" + a.stamp(h.ReceivedAt) + ")"
 	hv.Primary = dash(s.PrimaryIPv4(h.CheckinAddr))
 	switch {

@@ -17,6 +17,8 @@ Fica em **Computadores › Inventário e programas › Sem o agente**. Todos os 
 
 O silêncio não entra na cobertura: um computador desligado não é um defeito.
 
+Quando a Central some de algum computador, aparece um sexto número, **Sem a Central**: em geral foi o antivírus ([antivirus.md](antivirus.md#o-patchd-avisa)).
+
 ## De onde vem
 
 Sem configurar nada além do que já está ligado:
