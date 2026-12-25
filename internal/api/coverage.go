@@ -572,9 +572,13 @@ func (a *api) coverageListAction(w http.ResponseWriter, r *http.Request, s panel
 		a.renderCoverage(w, r, http.StatusUnprocessableEntity, "A lista não foi lida: "+why+".")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, coverageBody)
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
+	if err := parseUpload(r, 1<<20); err != nil {
 		if errors.As(err, new(*http.MaxBytesError)) {
 			fail(fmt.Sprintf("o arquivo passa de %d MB", coverage.MaxBytes>>20))
+			return
+		}
+		if errors.Is(err, errFormText) {
+			fail(err.Error())
 			return
 		}
 		fail("o formulário chegou pela metade")

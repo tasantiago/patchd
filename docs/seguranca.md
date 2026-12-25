@@ -91,6 +91,7 @@ quem resolve.
 |---|---|---|---|
 | S | Servidor falso entregando jobs | TLS com a CA da instituição (`-ca-file`, 9.2); **jobs assinados (A1) e conferidos pelo agente**; releases assinadas (A2) | — |
 | S | Máquina se passando por outra | A máquina é a dona da credencial: o ID vem da credencial, nunca da URL (4.3) | — |
+| S | **Computador falso com o nome de um verdadeiro** | O nome é o computador quem diz: a página e o robô avisam que há outro igual, com o serial e a data do registro (W29); 200 registros a cada 15 minutos, por endereço ou pelo relé (W25); a senha comum dos Macs só vai para o que uma pessoa marcou (W26) | Quem tem o instalador registra um computador falso; o aviso só ajuda quem lê |
 | T | Job adulterado no caminho | Assinatura Ed25519 do job, prazo de validade, ID amarrado à máquina (8.1) | — |
 | T | **Servidor comprometido assina job malicioso** | Tipos de job fechados; instalador conferido pelo SHA-256 do job; organização da assinatura exigida quando o manifesto define; **lista de organizações da própria máquina** (`-allowed-signers`, 20.5b); a chave de jobs gira sem parar o parque (20.7) | Máquina sem a lista; versão antiga de programa da lista: aprovação por segunda chave (desenho na seção 5e) |
 | T | Inventário falso (T3) envenena o painel | Escape no HTML; limites de tamanho (8 MiB por corpo, listas); texto limpo na entrada e fuzzing (20.3) | — |
@@ -126,6 +127,8 @@ quem resolve.
 | D | Banco perdido sem cópia | `backup.sh` e timer (10.1); ensaio `restaurar.sh --testar` (10.3); **Configuração › Sistema › Cópias do banco** mostra a última cópia e o último ensaio (20.8) | Ligar em produção: **F4** (seção 5f) |
 | T | **Job que grava a senha da BIOS** (21.5) | Assinado como todo job; as senhas vão fechadas para a caixa da máquina (HPKE), nunca legíveis no banco, no caminho ou no log; o agente confere a chave da caixa, a interface e o Sure Admin antes de chamar o fabricante, uma vez só | Quem tem a chave de jobs e a de guarda (o servidor tomado) troca senhas de BIOS: dentro do risco aceito em D1 |
 | I | **Senha da BIOS guardada** (21.4) | O banco e as cópias só têm envelopes (HPKE, com o ID da máquina dentro); a chave de guarda em arquivo; revelar só admin, com motivo, auditoria gravada antes de mostrar e aviso por e-mail | Quem toma o processo do servidor lê as senhas: risco aceito (D1 em `docs/bios-senha.md`) |
+| R | **Quem invade o servidor apaga a trilha** | A trilha é encadeada por hash; com o [SIEM](siem.md) ligado, cada evento sai na hora, com o hash dele | Vem desligado: sem o endereço do SIEM, a única cópia é a do banco |
+| I | **O caminho até o SIEM** | TLS com o certificado conferido; nenhuma senha nem texto de comando vai no evento | Por TCP ou UDP, vai aberto: só em rede protegida |
 | E | Porta de métricas | Porta separada, com token (10.2) | — |
 | E | **Container tomado** (23.1, RHEL) | Podman sem root: o root e o 65532 dos containers são UIDs sem poder no host; SELinux (`container_t`, rótulo `:Z` por pod); o mesmo endurecimento do compose (raiz somente leitura, sem capabilities, `no-new-privileges`) | — |
 | I | **Segredos no contexto do build** (F9, 23.1) | O `.dockerignore` deixa de fora `deploy/secrets`, `deploy/tls`, `deploy/.env`, `deploy/backups` e `releases` | — |
@@ -375,8 +378,8 @@ resultado do job (2000 bytes, com texto em português, partia o "ç" e o banco r
 resultado), as buscas, o usuário da Auditoria, os grupos da prévia da loja e a descrição de
 erro do RHBK.
 
-Lacuna conhecida: os formulários do painel (POST) não passam pela mesma limpeza. Um admin que
-mande UTF-8 inválido de propósito recebe um 500 na própria tela; não afeta outra pessoa.
+Os formulários do painel passam pela mesma conferência na entrada: byte inválido ou NUL é recusado antes do handler
+(`checkFormText`), também nos que levam arquivo (`parseUpload`, W31).
 
 ## 5c. Varredura dinâmica (S5, Aula 20.4)
 

@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 type ctxKey int
@@ -46,6 +49,30 @@ func newRequestID() string {
 	return hex.EncodeToString(b)
 }
 
+// maxLocation: o maior endereço de volta. Um cabeçalho muito maior o navegador recusa, e a página não abre: acontecia quando o que se digitou
+// (ou o motivo do erro, que o repete) voltava inteiro (docs/seguranca-owasp.md, W30).
+const maxLocation = 8 << 10
+
+// shortLocation corta os textos longos do endereço de volta; se nem assim couber, sobra a página, sem eles.
+func shortLocation(l string) string {
+	path, _, _ := strings.Cut(l, "?")
+	u, err := url.Parse(l)
+	if err != nil || len(path) > maxLocation {
+		return "/painel/"
+	}
+	q := u.Query()
+	for _, list := range q {
+		for i, v := range list {
+			list[i] = texto.Clip(v, 300)
+		}
+	}
+	u.RawQuery = q.Encode()
+	if s := u.String(); len(s) <= maxLocation {
+		return s
+	}
+	return path
+}
+
 // statusRecorder guarda o status e os bytes escritos, para o log de acesso.
 type statusRecorder struct {
 	http.ResponseWriter
@@ -55,6 +82,9 @@ type statusRecorder struct {
 
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
+	if l := s.Header().Get("Location"); len(l) > maxLocation {
+		s.Header().Set("Location", shortLocation(l))
+	}
 	s.ResponseWriter.WriteHeader(code)
 }
 

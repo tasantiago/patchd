@@ -21,7 +21,7 @@ var errFormText = errors.New("o formulário tem caracteres inválidos (NUL ou UT
 // handler (sameOrigin). NUL ou UTF-8 inválido num campo nunca é digitado por uma pessoa e o
 // PostgreSQL recusa o INSERT: antes virava 500 (a varredura achou em /painel/patch/revogar).
 // Agora é 400 na entrada, para todos os formulários de uma vez, inclusive os que vierem.
-// O upload do logotipo (multipart) não passa aqui: é imagem, conferida pelo conteúdo.
+// O formulário com arquivo (multipart) não passa aqui: é lido pelo handler, com parseUpload.
 func checkFormText(w http.ResponseWriter, r *http.Request) error {
 	if !textOK(r.URL.Query()) {
 		return errFormText
@@ -61,4 +61,17 @@ func textOK(v url.Values) bool {
 		}
 	}
 	return true
+}
+
+// parseUpload lê um formulário com arquivo e confere o texto dos campos, como o checkFormText faz com os outros. O conteúdo do arquivo é de
+// quem o lê.
+func parseUpload(r *http.Request, memory int64) error {
+	if err := r.ParseMultipartForm(memory); err != nil {
+		return err
+	}
+	if !textOK(r.MultipartForm.Value) {
+		_ = r.MultipartForm.RemoveAll()
+		return errFormText
+	}
+	return nil
 }

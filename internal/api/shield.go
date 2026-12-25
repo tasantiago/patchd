@@ -69,7 +69,6 @@ type shieldStore interface {
 	ResolveMachine(ctx context.Context, prefix string) (string, bool, error)
 	ReplaceShieldRankings(ctx context.Context, list []store.ShieldRank) error
 	ShieldRankings(ctx context.Context, kind, building string, limit int) ([]store.ShieldRank, error)
-	ShieldRankOf(ctx context.Context, kind, key string) (store.ShieldRank, bool, error)
 	ShieldProtectedDaysBetween(ctx context.Context, from, to time.Time) (map[int64]int, error)
 	ShieldPlayersPresent(ctx context.Context, from, to time.Time) ([]int64, error)
 	PruneShield(ctx context.Context, before time.Time) (int64, error)

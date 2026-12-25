@@ -176,7 +176,11 @@ func (a *api) uploadBundleAction(w http.ResponseWriter, r *http.Request, s panel
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBundleUpload)
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
+	if err := parseUpload(r, 1<<20); err != nil {
+		if errors.Is(err, errFormText) {
+			back("erro=texto")
+			return
+		}
 		back("erro=grande")
 		return
 	}
@@ -627,6 +631,8 @@ func scriptsFlash(q url.Values, b *pageBase) {
 		b.Error = "Script recusado: " + shortError(q.Get("motivo"), 120)
 	case q.Get("erro") == "nome":
 		b.Error = "Nome do bundle inválido (até 64 caracteres, sem barras nem acentos estranhos)."
+	case q.Get("erro") == "texto":
+		b.Error = "Nada foi cadastrado: o formulário tem caracteres inválidos."
 	case q.Get("erro") == "nota":
 		b.Error = fmt.Sprintf("Descrição: até %d caracteres, numa linha.", maxBundleNote)
 	case q.Get("erro") == "repetido":
