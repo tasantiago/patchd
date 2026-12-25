@@ -85,8 +85,8 @@ jobs:
           go test -c -o "$RUNNER_TEMP/api.test" ./internal/api
           (cd cmd/agent && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/agente.test" -test.run '^Test(ImagemSemRede|RegistroQueEspera)DeVerdade$' -test.v -test.timeout 10m)
           (cd internal/api && sudo -n env PATCHD_TEST_CORRECOES=1 PATCHD_TEST_AGENTE="$RUNNER_TEMP/agente" "$RUNNER_TEMP/api.test" -test.run '^TestInstaladorDoLinuxDeVerdade$' -test.v -test.timeout 10m)
-      - name: Testar o que inicia sozinho neste sistema
-        run: go test -race -run 'Inicio|Tarefas|Inicializar|Atalho|Comando|QueInicia|Suspeit|Interpretador' ./internal/sensor
+      - name: Testar o sensor neste sistema
+        run: go test -race -timeout 10m ./internal/sensor
       - name: Testar servidor no Linux
         if: runner.os == 'Linux'
         run: go test -race -timeout 10m ./cmd/server

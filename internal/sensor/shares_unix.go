@@ -3,7 +3,7 @@ package sensor
 import (
 	"bufio"
 	"fmt"
-	"path/filepath"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -454,7 +454,7 @@ func linuxShares(read func(string) ([]byte, error), glob func(string) ([]string,
 	if n, err := strconv.Atoi(strings.TrimSpace(global["usersharemaxshares"])); err == nil && n > 0 {
 		dir := cmpOr(strings.TrimSpace(global["usersharepath"]), "/var/lib/samba/usershares")
 		allow, _ := smbBool(global["usershareallowguests"])
-		if files, err := glob(filepath.Join(dir, "*")); err == nil {
+		if files, err := glob(path.Join(dir, "*")); err == nil { // o caminho é do Linux em qualquer sistema em que isto rode, também nos testes
 			for _, f := range files {
 				if b, err := read(f); err == nil {
 					if sh, ok := parseUsershare(string(b), allow); ok {
