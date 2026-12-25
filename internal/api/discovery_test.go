@@ -30,10 +30,10 @@ func esperaVarredura(t *testing.T, st *store.Memory) {
 // de instalação; o que casa com o inventário (por IP ou por nome) fica de fora. Dados fictícios.
 func TestDescoberta(t *testing.T) {
 	// Falso: .10 é Windows (445/3389), .20 Windows, .30 SSH; .50 também Windows mas é o IP de
-	// uma máquina do inventário; o resto (.40) morto.
+	// uma máquina do inventário; .60 era de uma que se calou há dez dias; o resto (.40) morto.
 	dial := func(_ context.Context, ip netip.Addr, port int) bool {
 		switch ip.As4()[3] {
-		case 10, 20, 50:
+		case 10, 20, 50, 60:
 			return port == 445 || port == 3389
 		case 30:
 			return port == 22
@@ -68,6 +68,9 @@ func TestDescoberta(t *testing.T) {
 	}
 	mustInv("maq-50", "pc-com-agente", "192.0.2.50")
 	mustInv("maq-nb", "nb-exemplo", "")
+	st.SetClock(func() time.Time { return time.Now().UTC().AddDate(0, 0, -10) })
+	mustInv("maq-60", "pc-desligado", "192.0.2.60")
+	st.SetClock(time.Now)
 
 	// Só admin.
 	if r := pagina(h, "POST", "/painel/descoberta/faixas", sessaoTeste, url.Values{"faixa": {"192.0.2.0/24"}}); r.Code != http.StatusForbidden {
@@ -112,9 +115,9 @@ func TestDescoberta(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	// Quatro vivos (.10, .20, .30, .50); dois casam (.50 por IP, .20 por nome); dois sem agente.
+	// Cinco vivos (.10, .20, .30, .50, .60); dois casam (.50 por IP, .20 por nome); três sem agente, um deles no endereço que era de outro.
 	runs, _ := st.DiscoveryRuns(ctx, 1)
-	if runs[0].Alive != 4 || runs[0].WithoutAgent != 2 || runs[0].Scanned != 256 || runs[0].Partial {
+	if runs[0].Alive != 5 || runs[0].WithoutAgent != 3 || runs[0].Scanned != 256 || runs[0].Partial {
 		t.Fatalf("varredura: %+v", runs[0])
 	}
 	hosts, _ := st.DiscoveryHosts(ctx)
@@ -125,14 +128,14 @@ func TestDescoberta(t *testing.T) {
 	if byIP["192.0.2.50"].MatchKind != "ip" || byIP["192.0.2.20"].MatchKind != "nome" {
 		t.Errorf("casamento: %+v", hosts)
 	}
-	if byIP["192.0.2.10"].MatchID != "" || byIP["192.0.2.30"].OSGuess != "ssh" {
+	if byIP["192.0.2.10"].MatchID != "" || byIP["192.0.2.60"].MatchID != "" || byIP["192.0.2.30"].OSGuess != "ssh" {
 		t.Errorf("sem agente: %+v", hosts)
 	}
 
-	// A página mostra os dois sem agente, com o comando, e esconde os casados.
+	// A página mostra os três sem agente, com o comando, e esconde os casados.
 	b := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
-	for _, want := range []string{"<code>192.0.2.10</code>", "<code>192.0.2.30</code>", "PowerShell remoto (WinRM)", "SSH",
-		"$pc = &#39;192.0.2.10&#39;", "ip=192.0.2.30", "2 com agente de 4 vivos"} {
+	for _, want := range []string{"<code>192.0.2.10</code>", "<code>192.0.2.30</code>", "<code>192.0.2.60</code>", "PowerShell remoto (WinRM)", "SSH",
+		"$pc = &#39;192.0.2.10&#39;", "ip=192.0.2.30", "2 com agente de 5 vivos"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("página: faltou %q", want)
 		}

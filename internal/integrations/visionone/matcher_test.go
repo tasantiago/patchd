@@ -56,3 +56,24 @@ func TestVinculoPeloNomeSoComNomeUnicoDosDoisLados(t *testing.T) {
 		}
 	}
 }
+
+// Em casa, o endereço se repete: o notebook que não tem o agente do patchd, no mesmo 192.168.0.10 de outro que tem, aparecia na página do outro, com as
+// vulnerabilidades dele. Quem já tem o seu endpoint pelo nome não recebe outro pelo endereço.
+func TestVinculoPeloIPNaoDaDoisComputadoresAMesmaMaquina(t *testing.T) {
+	m := NewMatcher([]Machine{
+		{ID: "note-1", Hostname: "NOTE-COM", IPs: []string{"192.168.0.10"}},
+		{ID: "mac-1", Hostname: "Mac-da-Ana", IPs: []string{"192.0.2.20"}},
+	})
+	m.CountNames([]string{"NOTE-COM", "NOTE-SEM", "MacBook Pro de Ana"})
+	for _, c := range []struct {
+		name, ip, want, via string
+	}{
+		{"note-com.exemplo.local", "192.168.0.10", "note-1", ViaName},
+		{"NOTE-SEM", "192.168.0.10", "", ""},
+		{"MacBook Pro de Ana", "192.0.2.20", "mac-1", ViaIP}, // o Mac tem dois nomes, e nenhum outro endpoint
+	} {
+		if got, via := m.Match(c.name, []string{c.ip}); got != c.want || via != c.via {
+			t.Errorf("%s %s: ligado a %q pelo %q, queria %q pelo %q", c.name, c.ip, got, via, c.want, c.via)
+		}
+	}
+}

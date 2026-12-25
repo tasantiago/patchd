@@ -27,7 +27,7 @@ func testarPacotes(t *testing.T, st contratoPacotes) {
 	if ok, err := st.SaveThirdPartyPackage(ctx, zip); err != nil || ok {
 		t.Errorf("de novo: %t %v", ok, err)
 	}
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	chrome := ThirdPartyPackage{AppID: "google-chrome", WingetID: "Google.Chrome", Version: "155.0.8059.40", Architecture: "x64", Type: "wix",
 		Scope: "machine", URL: "https://dl.google.com/x.msi", SHA256: strings.Repeat("32", 32), Size: 140 << 20,
 		Arguments: "/quiet /norestart", ReturnCodes: map[int]string{3010: "rebootRequiredToFinish", 1618: "installInProgress"}}

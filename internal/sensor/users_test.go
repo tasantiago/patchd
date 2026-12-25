@@ -32,7 +32,10 @@ const (
 // parque monta dois usuários: ana (Chrome com dois perfis e Firefox) e bruno (Edge).
 func parque(t *testing.T) (Sensors, string) {
 	t.Helper()
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir()) // no macOS, a pasta temporária passa por um link do sistema (/var), que o agente não segue
+	if err != nil {
+		t.Fatal(err)
+	}
 	ana, bruno, vazio := filepath.Join(root, "ana"), filepath.Join(root, "bruno"), filepath.Join(root, "carla")
 	chrome := filepath.Join(ana, ".config", "google-chrome")
 	// Perfil Default: o bloqueador (nome por idioma, acesso a todos os sites) e o tradutor

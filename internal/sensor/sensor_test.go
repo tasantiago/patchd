@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestSensores(t *testing.T) {
 			t.Errorf("o próprio processo: %+v", a)
 		}
 	}
-	if a := sys.Answer(ctx, jobs.QueryParams{Sensor: jobs.SensorRegistry, Arg: `HKLM\SOFTWARE\X`}); a.Value != NotApplicable {
-		t.Errorf("registro fora do Windows: %+v", a)
+	if a := sys.Answer(ctx, jobs.QueryParams{Sensor: jobs.SensorRegistry, Arg: `HKLM\SOFTWARE\X`}); (a.Value != NotApplicable) != (runtime.GOOS == "windows") {
+		t.Errorf("o registro só existe no Windows: %+v", a)
 	}
 }

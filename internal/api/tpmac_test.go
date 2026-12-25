@@ -240,7 +240,7 @@ func TestProgramasDosMacsComOWindows(t *testing.T) {
 	p.fabricante("vscode", "mais nova") // não se compara: conta como sem versão
 	_, _ = p.st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: "google-chrome", Version: "159.0.8154.200", ApprovedBy: "ana"})
 	// Aprovadas depois: uma versão menor do Chrome, que não vale mais que a outra; o VS Code, que ninguém pediu; o Firefox, já em dia.
-	time.Sleep(2 * time.Millisecond)
+	relogioAnda()
 	for _, a := range [][2]string{{"google-chrome/macos", "158.5"}, {"vscode/macos", "1.151.1"}, {"mozilla-firefox/macos", "162.0"}} {
 		_, _ = p.st.ApproveThirdParty(ctx, store.ThirdPartyApproval{AppID: a[0], Version: a[1], ApprovedBy: "rui"})
 	}

@@ -63,7 +63,7 @@ func winHints(ip, name string) []Hint {
 		"3. Ao lado dele, crie o instalar.cmd, com esta linha:",
 		`   if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\patchd$\patchd-agente-VERSÃO.msi" /qn`,
 		"4. Numa GPO na OU das máquinas, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização, adicione o instalar.cmd.",
-		"5. A GPO pode ficar: o computador que já se registrou não é tocado, e o novo entra sozinho. Quando o token vencer, troque o arquivo.",
+		"5. A GPO pode ficar: o computador que já se registrou não é tocado, e o novo entra sozinho. Quando o token estiver para vencer, renove-o em Configuração › Agente: o arquivo continua o mesmo.",
 	}, "\n")
 	return []Hint{
 		{Method: "powershell", Label: "PowerShell remoto (WinRM)", Command: ps, Note: note + " O instalador some ao final; nenhuma senha fica no servidor."},

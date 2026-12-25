@@ -64,6 +64,7 @@ func TestAutoatendimentoComAprovacao(t *testing.T) {
 	}
 	pede := func() protocol.SelfServiceResponse {
 		t.Helper()
+		relogioAnda() // Meus pedidos sai pela hora do pedido
 		body, _ := json.Marshal(protocol.SelfServiceRequest{SelfServiceUser: ana, App: "7zip", Action: "atualizar"})
 		var r protocol.SelfServiceResponse
 		_ = json.Unmarshal(envia(h, "POST", protocol.SelfServiceRequestPath, maq.Credential, body).Body.Bytes(), &r)

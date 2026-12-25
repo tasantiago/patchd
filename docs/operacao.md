@@ -2563,8 +2563,10 @@ instalar nelas.
    "parcial").
 3. **Sem agente**: o host vivo é cruzado com o inventário pelo **IP** (os endereços que o
    agente reporta e o do check-in) e pelo **nome** (o reverse-DNS do host contra o hostname do
-   inventário). O que casa some da lista; o que sobra é o que não tem agente. O palpite de SO
-   sai das portas (445/3389/5986 → Windows; 22 → Linux/SSH).
+   inventário). O que casa some da lista; o que sobra é o que não tem agente. O IP só vale se o
+   agente falou há menos de um dia, ou depois da varredura: o endereço de quem se calou pode já
+   ser de outro. É a mesma regra da página [Sem o agente](cobertura.md#como-ele-decide). O
+   palpite de SO sai das portas (445/3389/5986 → Windows; 22 → Linux/SSH).
 4. **Configuração › Descoberta e instalação Windows** permite cadastrar uma conta
    administrativa e habilitar **Instalar automaticamente após a varredura**. Ao terminar a
    varredura, o servidor instala nas estações Windows sem agente das faixas ainda habilitadas.
