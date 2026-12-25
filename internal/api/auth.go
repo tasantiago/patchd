@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -114,6 +116,25 @@ func (a *api) machineAuthWith(next func(http.ResponseWriter, *http.Request, stri
 	})
 }
 
+const (
+	// maxEnrollBytes: o pedido de registro tem umas centenas de bytes, e chega antes de qualquer prova de quem o manda.
+	maxEnrollBytes = 64 << 10
+	// enrollSlots: quantos pedidos de registro são atendidos ao mesmo tempo.
+	enrollSlots = 32
+	enrollWait  = 10 * time.Second
+	// Quantos computadores entram em 15 minutos do mesmo endereço, e pelo relé, onde todos têm o mesmo. Um andar inteiro ligando junto cabe, porque
+	// cada um tem o seu endereço; quem copiou o instalador não registra milhares que não existem.
+	enrollPerAddr  = 200
+	enrollPerRelay = 200
+)
+
+func enrollQuota(r *http.Request) quota {
+	if viaRelay(r.Context()) {
+		return quota{"entra\x00rele", enrollPerRelay}
+	}
+	return quota{"entra\x00" + limitAddr(remoteIP(r)), enrollPerAddr}
+}
+
 // enroll registra uma máquina: confere o token de enrollment, exige uma evidência forte,
 // emite o ID e a credencial, e registra os alertas de identidade.
 func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
@@ -124,9 +145,41 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req protocol.EnrollRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONUpTo(w, r, &req, maxEnrollBytes, maxEnrollBytes) {
 		return
 	}
+	// O registro escreve no banco uma vez de cada (a trava do store), e quem pede ainda não provou quem é: os outros agentes não esperam por ele.
+	patience := time.NewTimer(enrollWait)
+	defer patience.Stop()
+	select {
+	case a.enrolling <- struct{}{}:
+		defer func() { <-a.enrolling }()
+	case <-patience.C:
+		busy(w)
+		return
+	case <-r.Context().Done():
+		return
+	}
+	places := enrollQuota(r)
+	if a.limiter.take(a.now(), places) == 0 {
+		a.logger.Warn("registros demais", "pelo_rele", viaRelay(r.Context()), "remote", r.RemoteAddr, "request_id", RequestID(r.Context()))
+		if a.limiter.take(a.now(), quota{"entrademais\x00" + places.key, 1}) == 1 { // uma vez por ataque: vira aviso de segurança (internal/alerts)
+			from := remoteIP(r)
+			if viaRelay(r.Context()) {
+				from = "relé"
+			}
+			a.auditAs(r, "", "", "registro.ataque", from, fmt.Sprintf("%d computadores registrados em 15 minutos; os próximos esperam", places.limit))
+		}
+		w.Header().Set("Retry-After", "300")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "registros demais daqui; tente de novo em alguns minutos")
+		return
+	}
+	entered := false
+	defer func() {
+		if !entered { // quem espera um token renovado tenta de 5 em 5 minutos: a recusa não gasta o lugar de quem entra
+			a.limiter.giveBack(places)
+		}
+	}()
 	if req.Evidence.OSFamily == "" {
 		writeError(w, http.StatusUnprocessableEntity, "missing_os", "o pedido não identifica o sistema operacional")
 		return
@@ -171,6 +224,7 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entered = true
 	a.logger.Info("máquina registrada",
 		"machine_id", m.ID, "hostname", req.Evidence.Hostname, "os_family", req.Evidence.OSFamily,
 		"agent_version", req.AgentVersion, "pelo_rele", viaRelay(r.Context()), "request_id", RequestID(r.Context()))

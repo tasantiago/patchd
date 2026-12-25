@@ -71,6 +71,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"login.recusado", "Login recusado"},
 	{"login.bloqueado", "Login bloqueado (tentativas)"},
 	{"login.ataque", "Muitas senhas erradas do mesmo endereço"},
+	{"registro.ataque", "Computadores demais registrados do mesmo lugar"},
 	{"login.codigo_recusado", "Senha certa, código do autenticador errado"},
 	{"login.codigo_bloqueado", "Senha certa, códigos errados demais: travado por 15 minutos"},
 	{"login.codigo_reserva", "Login com código de reserva"},

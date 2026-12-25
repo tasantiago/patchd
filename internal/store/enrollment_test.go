@@ -357,3 +357,26 @@ func TestMigracaoDoTokenUnico(t *testing.T) {
 		}
 	}
 }
+
+// Os registros acontecem um de cada vez no banco. Quem inventa um token não pode entrar nessa fila: do relé, qualquer um a encheria.
+func TestTokenInventadoNaoEsperaATrava(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(t.Context(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), "SELECT pg_advisory_xact_lock($1)", enrollLockID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, falso := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.Enroll(ctx, falso, identity.NewMachine{ID: identity.NewMachineID()}); !errors.Is(err, identity.ErrEnrollmentRejected) {
+		t.Errorf("com a trava ocupada por outro registro, o token inventado: %v", err)
+	}
+}

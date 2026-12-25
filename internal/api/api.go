@@ -543,6 +543,7 @@ type api struct {
 	downloads   downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
 	agentLimits agentLimiter                         // requisições por máquina (Aula 20.5)
 	hashSlots   chan struct{}                        // conferências de senha simultâneas
+	enrolling   chan struct{}                        // registros de computador simultâneos
 	system      *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
 	agentCA     []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
 	adInfo      *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
@@ -559,7 +560,7 @@ type api struct {
 // New monta o handler da API, já com ID de requisição, log de acesso e recuperação de pânico.
 func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	a := &api{store: st, logger: logger, now: func() time.Time { return time.Now().UTC() }, brand: "patchd",
-		hashSlots: make(chan struct{}, loginConcurrent), discovery: &scanState{},
+		hashSlots: make(chan struct{}, loginConcurrent), enrolling: make(chan struct{}, enrollSlots), discovery: &scanState{},
 		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}}
 	_, _ = rand.Read(a.factorKey[:]) // nunca falha (crypto/rand, Go 1.24+)
 	for _, o := range opts {

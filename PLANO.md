@@ -554,3 +554,21 @@ Pedido: *"Segue a ideia que eu pedir. Se não existir, cria um com as próximas 
 | INST7 | Pedido de 25/12/2026, *"Não diferenciar token do relé e token interno... o token vale para qualquer um"*: um token só, que vale dentro da rede e pelo relé, com a validade e a quantidade que se quiser. Sai a escolha *Onde vale*, e todo instalador leva o endereço do relé, quando ele existe. Os tokens que já existem passam a valer dos dois lados ([docs/rele.md](docs/rele.md#51-instalar-fora-da-rede-um-token-só)) | **feito** |
 | AV2 | O painel e o canal dizem quando o antivírus tirou a Central de um computador: quais, desde quando, com qual versão e o que fazer. O agente a põe de volta no máximo uma vez por dia, para não provocar uma detecção a cada partida ([docs/antivirus.md](docs/antivirus.md#o-patchd-avisa)) | **feito** |
 | INST99 | Caça a bugs, testes que faltam e `RELATORIO-MANHA.md`. O relatório de 22/12 passou a se chamar `RELATORIO-2026-12-22.md` | **feito** |
+
+## Fase 19: pentest pela OWASP e SIEM (dia 25/12/2026)
+
+Pedido: *"Faça pentest em busca de falhas baseado no owasp e siem... quando encontrar corrija para que não ocorra mais"*. As mesmas regras das fases anteriores, e o relatório em `RELATORIO-2026-12-25.md`.
+
+A última revisão (Fase 14) é de 23/12. Desde então entraram o agente no Mac e no Linux, os instaladores, o token que vale pela internet, a renovação, a entrega automática e a página *Sem o agente*. O ataque é só ao servidor de teste. Cada falha corrigida ganha um teste que falha no código anterior.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| PT1 | O registro de computadores, agora aberto à internet pelo relé: tomar o lugar de um computador que já existe, encher o banco, disputar o token (A01, A07, API2) | |
+| PT2 | Acesso às rotas novas, por perfil e por máquina; o que cada perfil enxerga (A01, API1, API3, API5) | |
+| PT3 | Injeção nos caminhos novos: instaladores, coletas e comandos do Linux e do Mac (A05) | |
+| PT4 | No computador: o que um usuário comum alcança do agente no Linux e no Mac (A01, A08) | |
+| PT5 | Varredura do servidor de pé, com o parque inventado (A02, A05, A10) | |
+| SI1 | O que um SIEM precisaria ver e o patchd não registra (A09, ASVS V16) | |
+| SI2 | Mandar os eventos de segurança a um SIEM, sem depender de programa a mais | |
+| SI3 | Regras de detecção: o que correlacionar, com o MITRE ATT&CK | |
+| PT99 | Caça a bugs, testes que faltam e o relatório | |
