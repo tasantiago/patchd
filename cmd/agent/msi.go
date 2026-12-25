@@ -96,6 +96,7 @@ func takeMSI(logger *slog.Logger, program string, cfg *agentConfig, by msiRun, s
 // cleanImage: a imagem sai de um computador que nunca se registrou, e nunca volta a esperar depois de liberada.
 func cleanImage(dir string) error {
 	for _, name := range []string{credential.FileName, credential.BoxKeyFile} {
+		// #nosec G703 -- nomes fixos, na pasta de dados do agente
 		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil || !errors.Is(err, os.ErrNotExist) {
 			return errors.New("a imagem precisa sair de um computador que nunca se registrou, e este já tem uma identidade")
 		}

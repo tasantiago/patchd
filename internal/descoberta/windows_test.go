@@ -36,7 +36,7 @@ func TestComandoDaEstacao(t *testing.T) {
 			t.Fatalf("a página de código da estação trocaria o %q", r)
 		}
 	}
-	for _, quer := range []string{hex.EncodeToString(sum[:]), "-InputFormat None", "msiexec.exe /i $msi /qn", `patchd\` + credential.FileName, "$code = 3"} {
+	for _, quer := range []string{hex.EncodeToString(sum[:]), "-ExecutionPolicy RemoteSigned", "msiexec.exe /i $msi /qn", `patchd\` + credential.FileName, "$code = 3"} {
 		if !strings.Contains(cmd, quer) {
 			t.Errorf("faltou %q em\n%s", quer, cmd)
 		}

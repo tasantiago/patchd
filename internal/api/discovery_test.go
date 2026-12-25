@@ -132,7 +132,7 @@ func TestDescoberta(t *testing.T) {
 	// A página mostra os dois sem agente, com o comando, e esconde os casados.
 	b := pagina(h, "GET", "/painel/descoberta", sessaoAdmin, nil).Body.String()
 	for _, want := range []string{"<code>192.0.2.10</code>", "<code>192.0.2.30</code>", "PowerShell remoto (WinRM)", "SSH",
-		"$ip = &#39;192.0.2.10&#39;", "ip=192.0.2.30", "2 com agente de 4 vivos"} {
+		"$pc = &#39;192.0.2.10&#39;", "ip=192.0.2.30", "2 com agente de 4 vivos"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("página: faltou %q", want)
 		}

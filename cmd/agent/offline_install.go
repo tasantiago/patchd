@@ -31,7 +31,7 @@ type offlineEnrollment struct {
 
 func readOffline(dir string) (offlineEnrollment, error) {
 	var p offlineEnrollment
-	b, err := os.ReadFile(filepath.Join(dir, offlineFile))
+	b, err := os.ReadFile(filepath.Join(dir, offlineFile)) // #nosec G703 -- nome fixo, na pasta de dados do agente
 	if err != nil {
 		return p, err
 	}

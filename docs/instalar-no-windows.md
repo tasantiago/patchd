@@ -106,7 +106,8 @@ A identidade fica: instalado de novo, o computador volta como o mesmo.
 instalação, e nada é montado no computador. É assim que um antivírus espera ver um serviço chegar ([antivirus.md](antivirus.md)).
 
 O endereço do servidor, a CA e o token vão num arquivo ao lado do agente, numa pasta que só o sistema e os administradores abrem. Ao começar, o
-serviço o lê, registra o computador e apaga a pasta.
+serviço o lê, registra o computador e apaga a pasta. **O token não vai por parâmetro:** no comando, ele apareceria na lista de processos, no script
+da GPO e nos registros do Windows.
 
 O pacote não se registra no Windows de propósito. Se o fizesse, o Windows guardaria uma cópia dele, com o token, numa pasta que qualquer usuário lê.
 

@@ -65,8 +65,7 @@ func InstallWindows(ctx context.Context, in WindowsInstall) error {
 func WindowsCommand(pkg []byte) string {
 	sum := sha256.Sum256(pkg)
 	script := strings.Join(strings.Fields(windowsScript), " ") // uma linha só: quem a recebe é o cmd
-	// Sem o -InputFormat None, o próprio PowerShell leria a entrada, e o instalador chegaria pela metade.
-	return `powershell.exe -NoLogo -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy RemoteSigned -Command "` +
+	return `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command "` +
 		strings.Replace(script, "SHA256-DO-INSTALADOR", hex.EncodeToString(sum[:]), 1) + `"`
 }
 

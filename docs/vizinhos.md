@@ -120,9 +120,9 @@ estado da coleta e pelas datas, sem serem apresentados como observações novas.
 Para instalar:
 
 - Abra **Ver detalhes e instalar** na linha para consultar quem viu o endereço e os comandos
-  de PowerShell remoto (WinRM), PsExec, GPO ou SSH, conforme o palpite de sistema.
-- Para instalação manual, gere o token em **Configuração › Agente** e guarde o
-  `patchd-token.txt` junto ao instalador.
+  de PowerShell remoto (WinRM), GPO, `msiexec` ou SSH, conforme o palpite de sistema.
+- Para instalação manual, crie o token em **Configuração › Agente** e baixe, na página dele, o
+  instalador do sistema: é um arquivo só, com o token dentro.
 - Em **Redes dos agentes**, **Incluir a faixa na descoberta** cadastra a `/24` nas faixas do
   servidor. A instalação automática depende da credencial, da faixa habilitada e do alcance
   do servidor; ocorre numa próxima varredura solicitada, não ao abrir a página.

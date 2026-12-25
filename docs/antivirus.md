@@ -23,6 +23,8 @@ Com o arquivo de volta, o serviço põe a Central no lugar sozinho, na próxima 
 
 - A exceção mais estável é a pasta `C:\Program Files\patchd\`: só os administradores e o SYSTEM escrevem nela, e o hash muda a cada versão.
 - Os arquivos são iguais em todos os computadores da mesma versão: nada é montado nem alterado na máquina.
+- O instalador (`.msi`) leva o token dentro, e por isso muda a cada download: libere-o pela pasta da rede. O agente que ele põe no computador é o
+  publicado.
 - O agente não tem assinatura digital de empresa. Um certificado de assinatura de código deixaria o alarme falso mais raro.
 - O código é aberto, neste repositório.
 
@@ -44,7 +46,7 @@ extenso no código (`internal/sensor/words.go`).
 ## Como se confere
 
 - **A cada mudança**, o teste `internal/semvirus` lê os textos do código que entra no agente e na Central.
-- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis pelo ClamAV, pelas regras
+- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis e o `.msi` pelo ClamAV, pelas regras
   públicas do YARA Forge e pelo Microsoft Defender. O envio de amostras fica desligado.
 
 A primeira medida, em 25/12/2026:
