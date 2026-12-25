@@ -485,6 +485,9 @@ func (a *api) dupPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "duplicado", v)
 }
 
+// maxDupText: o maior nome de programa ou de fabricante que volta no endereço.
+const maxDupText = 1000
+
 // dupRemoveAction: POST /painel/inventario/duplicado/remover. modo=marcadas leva as entradas
 // marcadas (e=máquina|chave); modo=todas, todas as removíveis do programa, desde que a
 // contagem (n) seja a que o admin viu. A lista é refeita na hora, do banco: só sai o que ainda
@@ -496,7 +499,8 @@ func (a *api) dupRemoveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		return
 	}
 	osID, key, pub, arch := r.PostFormValue("so"), r.PostFormValue("nome"), r.PostFormValue("fab"), r.PostFormValue("arq")
-	back := "/painel/inventario/duplicado?" + url.Values{"so": {osID}, "nome": {key}, "fab": {pub}, "arq": {arch}}.Encode()
+	// O que volta no endereço é cortado: um cabeçalho grande demais viraria uma página de erro do navegador.
+	back := "/painel/inventario/duplicado?" + url.Values{"so": {texto80(osID)}, "nome": {texto.Clip(key, maxDupText)}, "fab": {texto.Clip(pub, maxDupText)}, "arq": {texto80(arch)}}.Encode()
 	fail := func(why string) {
 		http.Redirect(w, r, back+"&"+url.Values{"erro": {why}}.Encode(), http.StatusSeeOther)
 	}

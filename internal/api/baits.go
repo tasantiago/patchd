@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/alerts"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -73,6 +75,9 @@ func (a *api) noteBaits(r *http.Request, id string, hits []protocol.BaitHit) {
 	if n > 0 {
 		if a.ring != nil {
 			a.ring()
+		}
+		for _, h := range hits[:min(n, len(hits))] {
+			a.security(r.Context(), store.SecurityEvent{Action: siem.Bait, MachineID: id, Remote: remoteIP(r), Detail: fmt.Sprintf("%s: %s; computador isolado: %s", h.Folder, strings.Join(h.What, ", "), yesNo(h.Isolated))})
 		}
 		a.logger.Warn("ISCA MEXIDA: possível sequestro de arquivos", "machine_id", id, "pasta", hits[0].Folder, "isolado", hits[0].Isolated, "request_id", RequestID(r.Context()))
 	}

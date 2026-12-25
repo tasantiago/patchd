@@ -786,6 +786,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |
 | [docs/nao-atrapalhar.md](docs/nao-atrapalhar.md) | A campanha espera a reunião ou a apresentação da pessoa acabar, com limite. |
 | [docs/registros-recusados.md](docs/registros-recusados.md) | Quem não consegue se registrar e por quê; renovar o token sem trocar o instalador da GPO. |
+| [docs/siem.md](docs/siem.md) | A trilha de auditoria e os eventos de segurança dos computadores no SIEM da instituição, com 33 regras de detecção prontas. |
 | [docs/cobertura.md](docs/cobertura.md) | Quem está sem o agente, e quem o tem parado: pela Trend, pela rede e por uma lista do AD, do ITSM ou do patrimônio. |
 | [docs/entrega-automatica.md](docs/entrega-automatica.md) | O que é aprovado vai sozinho a cada computador que precisa: quando, a quem não vai e como parar. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |

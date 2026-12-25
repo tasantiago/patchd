@@ -568,7 +568,7 @@ A última revisão (Fase 14) é de 23/12. Desde então entraram o agente no Mac 
 | PT3 | Injeção nos caminhos novos: instaladores, coletas e comandos do Linux e do Mac (A05) | feito: segurou |
 | PT4 | No computador: o que um usuário comum alcança do agente no Linux e no Mac (A01, A08) | feito: W27 |
 | PT5 | Varredura do servidor de pé, com o parque inventado (A02, A05, A10) | |
-| SI1 | O que um SIEM precisaria ver e o patchd não registra (A09, ASVS V16) | |
-| SI2 | Mandar os eventos de segurança a um SIEM, sem depender de programa a mais | |
-| SI3 | Regras de detecção: o que correlacionar, com o MITRE ATT&CK | |
+| SI1 | O que um SIEM precisaria ver e o patchd não registra (A09, ASVS V16) | feito |
+| SI2 | Mandar os eventos de segurança a um SIEM, sem depender de programa a mais | feito: docs/siem.md |
+| SI3 | Regras de detecção: o que correlacionar, com o MITRE ATT&CK | feito: 33 regras Sigma |
 | PT99 | Caça a bugs, testes que faltam e o relatório | |

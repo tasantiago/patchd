@@ -116,6 +116,7 @@ type auditView struct {
 	Admin            bool
 	// Integrity: o resultado da última conferência pedida (pelo redirecionamento).
 	Integrity *auditIntegrity
+	SIEM      siemView
 }
 
 // auditIntegrity: o resultado da conferência da corrente, para a tela.
@@ -184,6 +185,12 @@ func (a *api) auditTab(r *http.Request, v *settingsView) error {
 	}
 	for _, x := range auditActions {
 		av.Actions = append(av.Actions, optView{Value: x.Key, Label: x.Label, Selected: x.Key == q.Action})
+	}
+	if v.Admin {
+		var err error
+		if av.SIEM, err = a.siemViewOf(r.Context(), r.URL.Query()); err != nil {
+			return err
+		}
 	}
 	f := q.filter(a.now())
 	f.Limit = auditPerPage + 1 // um a mais: diz se há página seguinte

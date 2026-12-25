@@ -91,8 +91,11 @@ type Memory struct {
 	panelUsers    map[string]panel.User    // usuários locais do painel, pelo nome
 	panelSessions map[string]panel.Session // sessões do painel, pelo hash do segredo (como texto)
 
-	audit    []AuditEvent // trilha de auditoria (Aula 15.13), na ordem de gravação
-	auditSeq int64
+	audit       []AuditEvent // trilha de auditoria (Aula 15.13), na ordem de gravação
+	auditSeq    int64
+	security    []SecurityEvent // docs/siem.md
+	securitySeq int64
+	siem        *SIEMState
 
 	offers     map[string]SelfServiceOffer // autoatendimento (Aula 17.1), por programa
 	ssRequests []SelfServiceRequest        // pedidos que esperam a TI (Aula 18.3), ID = posição + 1

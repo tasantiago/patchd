@@ -1,0 +1,111 @@
+# Regras Sigma para os eventos do patchd (docs/siem.md): o que os computadores contam.
+title: Isca mexida, possível sequestro de arquivos
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c01
+status: stable
+description: Um programa alterou os arquivos de isca do patchd. Tire o computador da rede (o patchd pode já ter isolado) e siga docs/isca.md.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.isca_mexida}
+  condition: sel
+level: critical
+tags: [attack.impact, attack.t1486]
+---
+title: Isolamento do patchd desfeito no próprio computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c02
+status: stable
+description: O computador estava isolado, e alguém com poder de administrador nele o devolveu à rede.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.isolamento_desfeito_nela}
+  condition: sel
+level: critical
+tags: [attack.defense-impairment, attack.t1685]
+---
+title: Antivírus ou firewall caiu em um computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c03
+name: patchd_protecao_caiu
+status: stable
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [maquina.protecao_caiu.antivirus, maquina.protecao_caiu.firewall]}
+  condition: sel
+level: medium
+tags: [attack.defense-impairment, attack.t1685, attack.t1686]
+falsepositives: [troca do antivírus, atualização dele]
+---
+title: Antivírus ou firewall caiu em muitos computadores
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c04
+status: stable
+description: Uma política errada, ou alguém preparando o parque para um ataque.
+correlation:
+  type: value_count
+  rules: [patchd_protecao_caiu]
+  group-by: [event.action]
+  timespan: 1h
+  condition: {field: host.id, gte: 10}
+level: high
+tags: [attack.defense-impairment, attack.t1685, attack.t1686]
+---
+title: Programa suspeito passou a iniciar sozinho em um computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c05
+name: patchd_inicio_suspeito
+status: stable
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.protecao_caiu.inicio-suspeito}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.t1547]
+---
+title: A proteção caiu, e um programa suspeito se instalou no mesmo computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c06
+status: stable
+correlation:
+  type: temporal
+  rules: [patchd_protecao_caiu, patchd_inicio_suspeito]
+  group-by: [host.id]
+  timespan: 1d
+level: critical
+tags: [attack.defense-impairment, attack.persistence, attack.t1685, attack.t1547]
+---
+title: Alguém testa senhas em um computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c07
+status: stable
+description: O endereço de onde vêm está no detalhe.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.protecao_caiu.tentativas-de-senha}
+  condition: sel
+level: high
+tags: [attack.credential-access, attack.t1110]
+---
+title: Administrador novo em um computador, fora do patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c08
+status: stable
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.protecao_caiu.administradores}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098]
+---
+title: Senha em texto na memória do Windows
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c09
+status: stable
+description: Ninguém liga o WDigest hoje, a não ser para roubar senha.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.protecao_caiu.senha-na-memoria}
+  condition: sel
+level: critical
+tags: [attack.credential-access, attack.t1003.001, attack.t1112]
+---
+title: Computador desaparecido deu sinal
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2c10
+status: stable
+description: Roubado, perdido ou não localizado, ele falou com o servidor. A rede e quem o usa estão no detalhe.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.desaparecida_vista}
+  condition: sel
+level: high

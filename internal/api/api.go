@@ -37,6 +37,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/safego"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/standardization"
 	"github.com/tasantiago/patchd/internal/store"
@@ -154,6 +155,8 @@ type Store interface {
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
 	EnrolledAt(ctx context.Context, ids []string) (map[string]time.Time, error)
+	siem.Store
+	RecordSecurity(ctx context.Context, e store.SecurityEvent) error
 	// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
 	Posture(ctx context.Context, machineID string) (store.MachinePosture, bool, error)
 	Postures(ctx context.Context) ([]store.MachinePosture, error)
@@ -544,6 +547,7 @@ type api struct {
 	downloads   downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
 	agentLimits agentLimiter                         // requisições por máquina (Aula 20.5)
 	hashSlots   chan struct{}                        // conferências de senha simultâneas
+	siemSeen    siemSeen                             // os eventos que já foram há pouco
 	enrolling   chan struct{}                        // registros de computador simultâneos
 	system      *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
 	agentCA     []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
@@ -576,6 +580,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
 		safego.Loop(a.bg, a.logger, "FileVault", a.fileVaultLoop)                     // docs/filevault.md
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
+		safego.Loop(a.bg, a.logger, "envio ao SIEM", a.siemLoop)                      // docs/siem.md
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -861,6 +866,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))
 	mux.Handle("POST /painel/configuracao/auditoria/conferir", a.sameOrigin(a.adminAction(a.auditVerifyAction)))
+	mux.Handle("POST /painel/configuracao/auditoria/siem", a.sameOrigin(a.adminAction(a.siemTestAction)))
 	mux.Handle("GET /painel/configuracao/agente/arquivo/{name}", a.adminAction(a.agentFile))
 	mux.Handle("GET /painel/configuracao/agente/ca.crt", a.adminAction(a.agentCAFile))
 	mux.Handle("POST /painel/configuracao/agente/token", a.sameOrigin(a.adminAction(a.createTokenAction)))
