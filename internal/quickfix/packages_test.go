@@ -273,11 +273,36 @@ func TestRepararNoOpenSUSE(t *testing.T) {
 		t.Errorf("%q %v", d, err)
 	}
 
-	// O pacote em duas versões: a correção conta como se tira a velha.
-	c, f = novo()
-	c.resp[todos] = "less\t643-1\tx86_64\nless\t590-1\tx86_64\n"
-	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") {
-		t.Errorf("%v", err)
+	// A atualização interrompida deixou o pacote em duas versões: a nova entra de novo, e a velha sai. O que faltava à velha deixa de faltar.
+	const (
+		versoes = "/usr/bin/rpm -q --qf %{VERSION}-%{RELEASE}\n less"
+		plano   = zyp + "--quiet --xmlout install --dry-run --force less=643-150600.3.3.1"
+		termina = zyp + "install --force less=643-150600.3.3.1"
+	)
+	dobrado := func(sai string) (*comandos, *Fixer) {
+		c, f := novo()
+		c.resp[todos], c.resp[versoes] = "less\t643-150600.3.3.1\tx86_64\nless\t590-1\tx86_64\n", "590-1\n643-150600.3.3.1\n"
+		c.resp[plano] = "<stream><install-summary><to-reinstall><solvable name=\"less\" edition=\"643-150600.3.3.1\"/></to-reinstall><to-remove><solvable name=\"" + sai + "\" edition=\"590-1\"/></to-remove></install-summary></stream>"
+		c.depois[termina] = func(c *comandos) {
+			delete(c.resp, deps)
+			delete(c.erro, deps)
+			c.resp[todos] = "less\t643-150600.3.3.1\tx86_64\n"
+		}
+		return c, f
+	}
+	c, f = dobrado("less")
+	if d, err := repara(t, f); err != nil || !strings.Contains(d, "instalação terminada: less; ") || !c.rodou(termina) || slices.Contains(c.fez, acerta) {
+		t.Errorf("%q %v %q", d, err, c.fez)
+	}
+	// Se outro programa sairia, ou se a versão não está mais nos repositórios, nada muda, e o resultado conta como se faz no terminal.
+	c, f = dobrado("tmux")
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || !strings.Contains(err.Error(), "o zypper quer tirar tmux") || slices.Contains(c.fez, termina) {
+		t.Errorf("%v %q", err, c.fez)
+	}
+	c, f = dobrado("less")
+	c.resp[plano], c.erro[plano] = "<stream><message type=\"error\">No provider of &apos;less=643-150600.3.3.1&apos; found.</message></stream>", saiu(104)
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || slices.Contains(c.fez, termina) {
+		t.Errorf("%v %q", err, c.fez)
 	}
 
 	// O /boot cheio: sai o núcleo que não está em uso nem é o mais novo, pelo pacote que é dono dele.
