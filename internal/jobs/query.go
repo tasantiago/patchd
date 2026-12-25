@@ -41,6 +41,23 @@ const (
 	// Os certificados digitais, do computador e de quem está com a sessão aberta (Windows); resposta em
 	// lista, só para agentes com protocol.CapabilityCertQueries.
 	SensorCerts = "certificados"
+	// O que só existe neste computador (docs/antes-de-formatar.md); resposta em lista, de um computador por vez, só para agentes com
+	// protocol.CapabilityOnlyHereQueries. Não entra no catálogo da tela das perguntas (Sensors): tem página própria.
+	SensorOnlyHere = "so-aqui"
+)
+
+// As respostas à pergunta do que só existe no computador, e o tipo de cada item (AnswerItem.Key). Version é o tamanho em bytes, e Source,
+// quantos arquivos.
+const (
+	HereSome = "há o que guardar"
+	HereNone = "nada só aqui"
+
+	HereFolder = "pasta"       // uma pasta da conta
+	HereMail   = "correio"     // um .pst
+	HereBase   = "banco"       // um banco do Access ou do Firebird
+	HereRoot   = "fora"        // uma pasta fora das contas
+	HereCert   = "certificado" // da pessoa
+	HereRemote = "rede"        // a pasta da conta mora na rede: não se perde
 )
 
 // As respostas da máquina à pergunta dos certificados, da pior para a melhor.
@@ -60,7 +77,7 @@ var Sensors = []string{SensorFile, SensorProcess, SensorService, SensorRegistry,
 // ListSensor: a pergunta responde em lista (itens): as de cada usuário, as pastas compartilhadas, o
 // que inicia sozinho e os certificados.
 func ListSensor(sensor string) bool {
-	return UserSensor(sensor) || sensor == SensorShares || sensor == SensorAutostart || sensor == SensorCerts
+	return UserSensor(sensor) || sensor == SensorShares || sensor == SensorAutostart || sensor == SensorCerts || sensor == SensorOnlyHere
 }
 
 // UserSensor: a pergunta olha a pasta de cada usuário da máquina.
@@ -80,6 +97,8 @@ func SensorCapability(sensor string) string {
 		return protocol.CapabilityAutostartQueries
 	case sensor == SensorCerts:
 		return protocol.CapabilityCertQueries
+	case sensor == SensorOnlyHere:
+		return protocol.CapabilityOnlyHereQueries
 	}
 	return ""
 }
@@ -155,7 +174,7 @@ func ParseQueryParams(raw json.RawMessage) (QueryParams, error) {
 // Validate confere a pergunta.
 func (p QueryParams) Validate() error {
 	arg := p.Arg
-	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares || p.Sensor == SensorAutostart || p.Sensor == SensorCerts) {
+	if arg == "" && (p.Sensor == SensorExtensions || p.Sensor == SensorShares || p.Sensor == SensorAutostart || p.Sensor == SensorCerts || p.Sensor == SensorOnlyHere) {
 		arg = "*" // sem filtro: todas as extensões, todos os compartilhamentos
 	}
 	if arg == "" || strings.TrimSpace(arg) != arg || !printable(arg) || !printable(p.Name) {
@@ -216,6 +235,10 @@ func (p QueryParams) Validate() error {
 	case SensorCerts:
 		if len(p.Arg) > 100 {
 			return errors.New("o filtro é um pedaço do nome ou de quem emitiu (até 100 caracteres); vazio: todos")
+		}
+	case SensorOnlyHere:
+		if p.Arg != "" {
+			return errors.New("a pergunta do que só existe no computador não leva filtro")
 		}
 	case SensorExtensions:
 		if len(p.Arg) > 100 {

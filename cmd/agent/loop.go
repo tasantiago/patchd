@@ -255,7 +255,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// As perguntas por usuário (extensões dos navegadores, arquivo no perfil) só vão a quem as anuncia.
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).
-	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries, protocol.CapabilityAutostartQueries)
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries, protocol.CapabilityAutostartQueries, protocol.CapabilityOnlyHereQueries)
 	if sensors.Certs != nil { // os certificados digitais: só o Windows tem o repositório
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityCertQueries)
 	}

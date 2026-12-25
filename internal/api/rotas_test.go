@@ -68,6 +68,7 @@ var publicas = map[string]string{
 // propósito: o que é decisão do administrador fica com o adminAction.
 var doAtendimento = map[string]string{
 	"POST /painel/maquinas/{id}/diagnostico":       "só lê a máquina",
+	"POST /painel/maquinas/{id}/formatar":          "ler tamanhos, quantidades e datas antes de formatar; nenhum arquivo é aberto (beforeformat.go)",
 	"POST /painel/maquinas/{id}/corrigir":          "catálogo fechado; as correções de segurança são só do admin (quickFixAction)",
 	"POST /painel/maquinas/{id}/software/instalar": "só o que está na lista do Linux, que o administrador mantém; outro pacote é só do admin (linuxInstallAction)",
 	"POST /painel/maquinas/{id}/recado":            "um texto na tela, com o nome de quem mandou",

@@ -162,6 +162,9 @@ const CapabilityAutostartQueries = "perguntas-inicializacao-v1"
 // CapabilityCertQueries: o agente (Windows) responde a pergunta dos certificados digitais.
 const CapabilityCertQueries = "perguntas-certificados-v1"
 
+// CapabilityOnlyHereQueries: o agente responde o que só existe neste computador (docs/antes-de-formatar.md).
+const CapabilityOnlyHereQueries = "perguntas-so-aqui-v1"
+
 // CapabilityInstallomator: o agente do macOS instala e atualiza programas de terceiros pelo
 // Installomator (o job thirdparty com o instalador "installomator"). Os anteriores recusam o
 // job thirdparty no macOS; o servidor não o manda a eles.
@@ -169,7 +172,7 @@ const CapabilityInstallomator = "installomator-v1"
 
 // MaxCapabilities: quantas capacidades o servidor guarda de um agente. O do Windows anuncia
 // 17 (dezembro de 2026); o limite tem folga para as próximas.
-const MaxCapabilities = 48
+const MaxCapabilities = 64
 
 // CapabilityJobs: o agente recebe, confere e executa jobs assinados (Aula 8.1).
 const CapabilityJobs = "jobs-v1"

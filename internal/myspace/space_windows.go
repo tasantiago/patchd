@@ -65,8 +65,8 @@ func emptyTrash() error {
 	return nil
 }
 
-// remoteOnly: o arquivo do OneDrive que só baixa ao abrir.
-func remoteOnly(i fs.FileInfo) bool {
+// RemoteOnly: o arquivo do OneDrive que só baixa ao abrir.
+func RemoteOnly(i fs.FileInfo) bool {
 	const offline, recallOpen, recallData = 0x1000, 0x40000, 0x400000
 	d, ok := i.Sys().(*syscall.Win32FileAttributeData)
 	return ok && d.FileAttributes&(offline|recallOpen|recallData) != 0
