@@ -71,11 +71,6 @@ type refusedGroup struct {
 	Rows                              []refusedRow
 }
 
-// canRenew: o token aceita prazo novo. O revogado não volta, e o do relé já usado também não: é de uso único.
-func canRenew(t identity.EnrollmentToken) bool {
-	return t.RevokedAt == nil && (!t.Relay || t.Uses == 0)
-}
-
 // renewTTLs: as validades de quem renova. O token que a porta da internet aceita tem vida curta.
 func renewTTLs(t identity.EnrollmentToken) (list []int, usual int) {
 	if t.Relay || t.Both {
@@ -247,7 +242,7 @@ func tokenHours(list []int, sel int) []hourOption {
 // Os endereços e os recados da renovação.
 const agentTab = "/painel/configuracao?aba=agente"
 
-var renewProblems = map[string]string{
+var renewProblems = map[string]string{ // #nosec G101 -- os recados da tela, não credenciais
 	"validade":   "Escolha a validade da lista.",
 	"quantidade": fmt.Sprintf("Computadores: de 0 (sem limite) a %d.", panelTokenMaxUses),
 	"token":      "Este token não pode ser renovado: ele foi revogado, já serviu ao único computador que podia ou não existe. Crie outro.",
