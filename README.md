@@ -800,6 +800,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/filevault.md](docs/filevault.md) | FileVault nos Macs sem MDM: ligar a distância ou pela própria pessoa, e a chave de recuperação guardada cifrada, conferida e trocada. |
 | [docs/linux.md](docs/linux.md) | Computadores com Linux: as distribuições conferidas, o que o agente faz em cada uma e o que fica de fora. |
 | [docs/macos.md](docs/macos.md) | Macs sem o Apple Business nem MDM: atualizar o macOS pelo agente, o que a Apple exige e os limites. |
+| [docs/relatorio-do-mes.md](docs/relatorio-do-mes.md) | O mês em uma página, para a chefia: o que foi atualizado, resolvido e protegido, ao lado do mês anterior. |
 | [docs/renovacao.md](docs/renovacao.md) | Qual trocar primeiro: quem não compensa consertar, quem um SSD resolve e quem está parado, com o motivo, para o pedido de compra. |
 | [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |
 | [docs/sistemas.md](docs/sistemas.md) | Os sistemas da instituição estão no ar? O servidor confere, e a Central avisa antes de o telefone tocar. |

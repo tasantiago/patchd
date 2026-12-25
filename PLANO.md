@@ -585,5 +585,5 @@ Desde 24/12, aprovar uma atualização já instala no parque. A entrega para qua
 | EF1 | **A atualização fez mal?** O programa que começou a fechar, ou a tela azul que começou a aparecer, nos dias depois de uma atualização, em vários computadores | feito: docs/lentidao.md |
 | EF2 | **Antes de formatar:** o que só existe neste computador e se perderia (arquivos fora do servidor, correio local, certificado com a chave, impressoras, pastas de rede) | feito: docs/antes-de-formatar.md |
 | EF3 | **Qual trocar primeiro:** os computadores em ordem de necessidade, com o motivo, para o pedido de compra | feito: docs/renovacao.md |
-| EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | |
+| EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | feito: docs/relatorio-do-mes.md |
 | EF99 | Caça a bugs, testes que faltam e o relatório | |

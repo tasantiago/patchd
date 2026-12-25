@@ -140,20 +140,17 @@ func (a *api) weekReport(ctx context.Context, from, to time.Time) (telegram.HTML
 	section("Segurança", n(len(worse), "computador ficou menos protegido", "computadores ficaram menos protegidos"), n(len(better), "computador melhorou", "computadores melhoraram"),
 		n(len(forb), "programa não autorizado apareceu", "programas não autorizados apareceram"), n(s.SecBad, "computador com problema grave agora", "computadores com problema grave agora"), trend)
 
-	js, err := a.store.Jobs(ctx, "", 10000)
+	js, err := a.store.JobTallies(ctx, from, to)
 	if err != nil {
 		return "", err
 	}
 	done, failed := 0, 0
 	for _, j := range js {
-		if j.FinishedAt == nil || j.FinishedAt.Before(from) || !j.FinishedAt.Before(to) {
-			continue
-		}
 		switch j.State {
 		case jobs.StateDone:
-			done++
+			done += j.N
 		case jobs.StateFailed, jobs.StateRejected:
-			failed++
+			failed += j.N
 		}
 	}
 	al, err := a.store.PerfAlerts(ctx, store.PerfAlertFilter{Limit: 5000})
