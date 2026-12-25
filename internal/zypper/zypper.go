@@ -29,6 +29,7 @@ const (
 
 // Os códigos de saída que não são falha, e os que dizem qual é.
 const (
+	NoRepos      = 6   // nenhum repositório ligado
 	Locked       = 7   // outro programa está instalando
 	Reboot       = 102 // terminou, e pede reinício
 	Restart      = 103 // terminou, e trocou o próprio zypper
@@ -198,6 +199,9 @@ func Refresh(run func(cmd ...string) ([]byte, error)) (dead, err error) {
 		return nil, Busy(r.ErrorText() + " " + err.Error())
 	}
 	why := r.trouble()
+	if Code(err) == NoRepos {
+		why = "nenhum repositório está ligado neste computador (no terminal, zypper lr mostra a lista)"
+	}
 	if why == "" {
 		why = texto.Clip(strings.Join(strings.Fields(err.Error()), " "), 300)
 	}
