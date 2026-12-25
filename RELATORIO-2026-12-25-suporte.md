@@ -36,6 +36,8 @@ Você não deu tema, então escolhi suporte. Nada foi instalado em produção, e
 - Cada novidade e cada conserto tem teste, na memória e no PostgreSQL. O alarme falso foi reproduzido com o código antigo antes do conserto.
 - **"A atualização fez mal"** foi simulada: uma que estraga 15% dos computadores foi achada em todos os parques de 300 e de 2.000. Com 30 computadores,
   só em 1 de cada 4. Alarme falso, menos de 1 em cada 20 parques.
+- Um servidor de verdade, com 300 computadores inventados no banco, foi atualizado da versão da manhã para a nova. As migrações rodaram sozinhas, e as
+  páginas abriram certo para os perfis leitura e admin.
 - As páginas novas abrem em cerca de 0,1 s com 2.000 computadores e 400 mil trabalhos guardados.
 
 ## O que não foi testado
