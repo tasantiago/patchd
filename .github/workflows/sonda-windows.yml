@@ -13,6 +13,7 @@ jobs:
         include:
           - {onde: windows-2025, roda: 'sonda/win/rede.sh'}
           - {onde: windows-2022, roda: 'sonda/win/rede.sh'}
+          - {onde: windows-2025, roda: 'sonda/win/velha.sh'}
     name: ${{ matrix.roda }} ${{ matrix.onde }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45
