@@ -1530,6 +1530,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-programa"}}{{template "topo" .}}
 <p><a href="/painel/patch?aba=terceiros">← Programas de terceiros</a></p>
 <h1>{{.P.Program}}</h1>
+{{with .Effect}}<p class="aviso atencao" role="alert"><b>Pode ter feito mal:</b> {{.}}. <a href="/painel/lentidao#depois">Ver os computadores</a>. Para segurar, use <b>Parar a entrega</b>.</p>{{end}}
 {{if .Custom}}<p class="muted">Incluído pelo painel.{{if .Admin}} <a href="/painel/patch/terceiros/incluir?editar={{.P.AppID}}">Editar ou excluir</a>{{end}}</p>{{end}}
 <div class="card"><dl class="dados">
 <dt>Referência</dt><dd>{{if .P.Reference}}<code>{{.P.Reference}}</code>{{else}}—{{end}}</dd>
@@ -1699,6 +1700,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-item"}}{{template "topo" .}}
 <p><a href="/painel/patch">← Patch</a></p>
 <h1><code>{{.Item.ID}}</code> {{if .Item.Approval}}<span class="estado em_dia">aprovado</span>{{else}}<span class="estado reboot_pendente">aguardando aprovação</span>{{end}}</h1>
+{{with .Effect}}<p class="aviso atencao" role="alert"><b>Pode ter feito mal:</b> {{.}}. <a href="/painel/lentidao#depois">Ver os computadores</a>. Para segurar, use <b>Parar a entrega</b>.</p>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Item</h2></div><dl class="dados">
 <dt>Tipo</dt><dd>{{if .Item.Kind}}{{.Item.Kind}}{{else}}—{{end}}</dd>
