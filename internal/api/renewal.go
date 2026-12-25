@@ -292,7 +292,7 @@ func (a *api) renewalCSV(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	template.Must(pages.New("renovacao").Parse(`{{template "topo" .}}<div class="visita">
+	template.Must(pages.New("renovacao").Parse(`{{template "topo" .}}<div class="visita folha-f">
 <h1>Qual trocar primeiro{{with .Where}}: {{.}}{{end}}</h1>
 <p class="muted">Quem tem mais motivos vem antes. Servidores e máquinas virtuais ficam de fora.<span class="so-tela"> Para o papel: Ctrl+P (⌘P no Mac).</span></p>
 {{if not .Total}}<p class="vazio"><strong>Nenhum computador para avaliar</strong>A lista aparece quando o primeiro inventário chegar.</p>{{else}}
