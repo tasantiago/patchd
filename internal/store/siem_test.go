@@ -80,9 +80,14 @@ func testeSIEM(t *testing.T, st contratoSIEM, envelhece func(time.Duration)) {
 	if e, _ = st.SecurityEventsAfter(ctx, 0, 10); len(e) != 0 {
 		t.Errorf("esperou demais, e ficou: %+v", e)
 	}
+	ok(st.RecordSecurity(ctx, SecurityEvent{At: agora, Action: "ficou"}))
+	envelhece(siemLag + time.Second)
 	ok(st.StopSIEM(ctx))
 	if _, on, _ = st.SIEMState(ctx); on {
 		t.Error("desligado")
+	}
+	if e, _ = st.SecurityEventsAfter(ctx, 0, 10); len(e) != 0 {
+		t.Errorf("desligado, e a fila ficou: %+v", e)
 	}
 }
 

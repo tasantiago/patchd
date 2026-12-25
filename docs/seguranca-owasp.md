@@ -38,6 +38,8 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W26 | **Alta** | **Um Mac que não existe recebia a senha de administrador de todos os outros.** Com a senha de hoje da conta de suporte guardada e a troca automática ligada, o servidor a mandava, em minutos, a qualquer Mac que se registrasse. Bastava copiar o instalador da rede e registrar um Mac inventado, também pela internet. O botão *Assumir nos que faltam* fazia o mesmo, sem mostrar quais eram | A01, A06 · API5:2023 · CWE-522, CWE-668 | A senha comum só vai para o Mac que uma pessoa marcou numa lista com nome, serial, pessoa e data do registro; o de menos de 7 dias vem desmarcado. A troca automática nunca a leva. `TestSenhaDeHojeNaoVaiSozinhaParaUmMacFalso` |
 | W27 | Média | **No Linux, um usuário comum parava o agente do computador.** O inventário lê, como root, a ficha dos programas do Flatpak na pasta de cada pessoa. Um cano (`mkfifo`) no lugar da ficha prendia a leitura para sempre: sem inventário novo e sem atualização dali em diante. O mesmo valia para a pasta das iscas, cuja vigia é uma só para todos, e para a pergunta *existe este arquivo?* | A10, A06 · CWE-400, CWE-367 | `platform.OpenPlain`, `OpenPlainIn` e `OpenDirIn`: abrem sem esperar e só devolvem um arquivo comum (ou uma pasta), o mesmo que foi conferido. As fichas de uma pessoa somam no máximo 64 MB. `TestCanoNoLugarDaFichaNaoPrendeOAgente`, `TestCanoNoLugarDaPastaDasIscas`, `TestPerguntaDeArquivoSobreUmCano`, `TestAbrirSoArquivoComum` |
 | W28 | Média | **Quem invadisse o servidor podia apagar a única cópia da trilha**, e vários eventos de segurança só existiam no log de texto: computador registrado ou recusado, credencial recusada, identidade repetida, formulário vindo de outro site, isolamento desfeito no próprio computador | A09 · CWE-778, CWE-223 · ASVS 16.2, 16.4 | A trilha e esses eventos vão ao SIEM na hora, com o hash de cada um ([siem.md](siem.md)). Vem desligado: precisa do endereço. `TestEventosDeSegurancaParaOSIEM`, `TestEnvioDoComecoAoFim`, `TestSIEMFalso` |
+| W29 | Média | **Um computador falso podia se passar por um verdadeiro no painel.** O nome é o computador quem diz. Com o instalador copiado, alguém registrava outro "PC-DIRETORIA", e nada na tela dizia que havia dois: a TI abriria o terminal ou digitaria uma senha no errado | A01, A06 · CWE-290, CWE-451 | A página do computador e o robô avisam que há outro com o mesmo nome, com o serial, a data do registro e qual é o mais novo. `TestOutroComputadorComOMesmoNome` |
+| W30 | Baixa | **O que se digitava voltava inteiro no endereço de duas páginas** (Perguntas e Programas duplicados): com 70 mil letras, o cabeçalho passava do que o navegador aceita, e a página não abria | A10 · CWE-770 | O texto é cortado. Achado na varredura dos formulários. `TestVoltaDoFormularioCabeNoCabecalho` |
 
 ## O que foi atacado e segurou
 
@@ -71,9 +73,23 @@ HTML, fórmulas e caracteres que invertem o texto.
 | Token de cadastro disputado ao mesmo tempo (30 pedidos) | uso único e três usos | 1 e 3 aceitos |
 | Fuzz de tudo o que lê dado de fora | 48 alvos, 12 segundos cada | nada |
 
+**Segunda passagem, em 25/12**, já com o relé, o registro dos instaladores e o envio ao SIEM, e com um parque ainda mais hostil:
+
+| Varredura | Tamanho | Resultado |
+|---|---|---|
+| Todas as páginas, com os três perfis e sem sessão | 5.957 páginas | nada sem escape, nenhum erro 500 |
+| Formulários, um campo de cada vez | 17.371 envios | W30; nenhum erro 500 |
+| O que cada perfil alcança; formulário vindo de outro site | todas as rotas do painel | só o permitido; o de outro site é recusado |
+| Rotas do agente, com pedidos malformados | mais de 13 mil | nenhum erro 500; o limite por máquina funciona |
+| Porta do relé | todas as rotas | só as do agente respondem |
+| OWASP ZAP 2.17.1, ataque ativo com sessão de administrador | 1.789 endereços, 25 minutos (parou no limite de tempo) | nada novo |
+
 **Alarmes falsos do ZAP**, conferidos um a um: *Path Traversal* no campo `maquina` do cancelamento (só aceita o formato do ID da
 máquina, e não abre arquivo); *Absence of Anti-CSRF Tokens* (o controle é pela origem do pedido, `CrossOriginProtection`
-em todo POST, e pelo cookie `SameSite=Strict`, não por token); *Private IP Disclosure* (os endereços das máquinas são o assunto do painel).
+em todo POST, e pelo cookie `SameSite=Strict`, não por token); *Private IP Disclosure* (os endereços das máquinas são o assunto do painel);
+*Path Traversal* no cadastro de scripts (a página traz um exemplo com `Program Files`, que o ZAP toma por conteúdo do disco);
+*Application Error Disclosure* em Erros (a página explica o que é o "HTTP 500" que a pessoa procurou); *Cookie Poisoning* na
+escolha dos gráficos (só entram no cookie os nomes da lista pronta).
 
 **No Mac**, o endereço da Central passa pela linha de comando do `open` por uma fração de segundo; o navegador o recebe por
 outro caminho. A janela existe, mas é curta. No Windows, um usuário comum não lê a linha de comando dos outros.
