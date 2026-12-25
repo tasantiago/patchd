@@ -69,8 +69,7 @@ func (a *api) tgRenewButtons(ctx context.Context, ttl time.Duration) (map[int64]
 		if !t.Renewable() {
 			continue
 		}
-		_, hours := renewTTLs(t)
-		label := tokenTitle(t) + "\nVale por mais " + hoursLabel(hours)
+		label := tokenTitle(t) + "\nVale por mais " + hoursLabel(renewUsual)
 		if n := renewUses(t, waiting[t.ID]); n > 0 {
 			label += fmt.Sprintf(", para mais %d %s", n, plural(n, "computador", "computadores"))
 		}
@@ -157,14 +156,13 @@ func (a *api) tgRenewToken(ctx context.Context, l store.TelegramLink, t identity
 			waiting++
 		}
 	}
-	_, hours := renewTTLs(t)
-	got, problem, err := a.renewToken(ctx, t.ID, hours, renewUses(t, waiting))
+	got, problem, err := a.renewToken(ctx, t.ID, renewUsual, renewUses(t, waiting))
 	switch {
 	case err != nil:
 		a.logger.Error("Telegram: renovar o token", "error", err, "token_id", t.ID)
 		return "Erro ao renovar; nada mudou. Tente no painel."
 	case problem != "":
-		return "Não renovado: o token foi revogado, ou já serviu ao único computador que podia. Crie outro no painel."
+		return "Não renovado: o token foi revogado. Crie outro no painel."
 	}
 	a.logger.Info("token de registro renovado", "token_id", t.ID, "mais", got.More, "expires_at", got.Expires.Format(time.RFC3339), "username", l.Username, "via", "telegram")
 	a.auditTelegram(ctx, l.Username, l.Source, "token.renovar", fmt.Sprintf("token %d", t.ID), got.Detail()+" · "+tgViaTelegram)

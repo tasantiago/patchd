@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,8 +16,6 @@ import (
 
 type contratoEnrollment interface {
 	CreateEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
-	CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error)
-	CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	RevokeEnrollmentToken(ctx context.Context, id int64) (bool, error)
 	Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error)
@@ -36,7 +35,6 @@ func novaMaquina() (identity.NewMachine, string) {
 
 func testarEnrollment(t *testing.T, st contratoEnrollment) {
 	ctx := context.Background()
-	defer testarTokenPeloRele(t, st) // no fim: os tokens dele não entram na lista conferida aqui
 	_, tokHash := identity.NewSecret(identity.EnrollmentPrefix)
 	tokID, err := st.CreateEnrollmentToken(ctx, tokHash, "piloto", time.Now().Add(time.Hour), 2)
 	if err != nil {
@@ -95,6 +93,7 @@ func testarEnrollment(t *testing.T, st contratoEnrollment) {
 	if lista[0].Status(agora) != "revogado" || lista[1].Status(agora) != "expirado" || lista[2].Status(agora) != "esgotado" {
 		t.Errorf("situações erradas: %s %s %s", lista[0].Status(agora), lista[1].Status(agora), lista[2].Status(agora))
 	}
+	testarLimiteDoToken(t, st)
 }
 
 func TestEnrollmentMemoria(t *testing.T) { testarEnrollment(t, NewMemory()) }
@@ -260,115 +259,101 @@ func TestClonesSimultaneosSeEnxergam(t *testing.T) {
 	}
 }
 
-// Token pelo relé (docs/rele.md): uso único, só pela porta do relé; o comum, só pela de dentro.
-func testarTokenPeloRele(t *testing.T, st contratoEnrollment) {
+// O token registra até a quantidade escolhida, ou sem limite, e para quando vence ou é revogado.
+func testarLimiteDoToken(t *testing.T, st contratoEnrollment) {
 	ctx := context.Background()
-	_, rele := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateRelayEnrollmentToken(ctx, rele, "notebook fora", time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	m, _ := novaMaquina()
-	if _, err := st.Enroll(ctx, rele, m); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "só vale pela porta do relé") {
-		t.Errorf("token pelo relé na rede interna: %v", err)
-	}
-	m.ViaRelay = true
-	if _, err := st.Enroll(ctx, rele, m); err != nil {
-		t.Fatalf("token pelo relé, pelo relé: %v", err)
-	}
-	m2, _ := novaMaquina()
-	m2.ViaRelay = true
-	if _, err := st.Enroll(ctx, rele, m2); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "esgotado") {
-		t.Errorf("segundo uso do token pelo relé: %v", err)
-	}
-	_, comum := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateEnrollmentToken(ctx, comum, "comum", time.Now().Add(time.Hour), 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Enroll(ctx, comum, m2); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "não vale pelo relé") {
-		t.Errorf("token comum pelo relé: %v", err)
-	}
-	l, _ := st.EnrollmentTokens(ctx)
-	if len(l) < 2 || l[0].Relay || !l[1].Relay || l[1].MaxUses != 1 || l[1].Uses != 1 {
-		t.Errorf("lista: %+v", l[:min(2, len(l))])
-	}
-
-	// O da rede interna e do relé: as duas portas, até os usos dele; quantidade negativa é recusada.
-	_, ambos := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateBothEnrollmentToken(ctx, ambos, "lote", time.Now().Add(time.Hour), -1); err == nil {
-		t.Error("usos negativos aceitos")
-	}
-	if _, err := st.CreateBothEnrollmentToken(ctx, ambos, "lote", time.Now().Add(time.Hour), 2); err != nil {
-		t.Fatal(err)
-	}
-	dentro, _ := novaMaquina()
-	fora, _ := novaMaquina()
-	fora.ViaRelay = true
-	terceira, _ := novaMaquina()
-	for i, mm := range []identity.NewMachine{dentro, fora} {
-		if _, err := st.Enroll(ctx, ambos, mm); err != nil {
-			t.Fatalf("token da rede e do relé, uso %d: %v", i+1, err)
+	recusa := func(hash []byte, quer string) {
+		t.Helper()
+		m, _ := novaMaquina()
+		if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), quer) {
+			t.Errorf("queria a recusa %q: %v", quer, err)
 		}
 	}
-	if _, err := st.Enroll(ctx, ambos, terceira); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "esgotado") {
-		t.Errorf("terceiro uso: %v", err)
-	}
-	if l, _ := st.EnrollmentTokens(ctx); !l[0].Both || l[0].Relay || l[0].Uses != 2 {
-		t.Errorf("lista: %+v", l[0])
-	}
-	testarTokenAmbosSemTeto(t, st)
-}
-
-// O mesmo contrato roda em memória e no PostgreSQL, depois das migrações.
-func testarTokenAmbosSemTeto(t *testing.T, st contratoEnrollment) {
-	ctx := context.Background()
-	for _, limit := range []int{51, 0} {
-		t.Run(fmt.Sprintf("ambos-limite-%d", limit), func(t *testing.T) {
-			_, hash := identity.NewSecret(identity.EnrollmentPrefix)
-			id, err := st.CreateBothEnrollmentToken(ctx, hash, "lote acima de 50", time.Now().Add(time.Hour), limit)
-			if err != nil {
-				t.Fatal(err)
-			}
-			n := limit
-			if n == 0 {
-				n = 60
-			}
-			for i := range n {
-				m, _ := novaMaquina()
-				m.ViaRelay = i%2 == 0
-				if _, err := st.Enroll(ctx, hash, m); err != nil {
-					t.Fatalf("registro %d (relé=%t): %v", i+1, m.ViaRelay, err)
-				}
-			}
-			list, err := st.EnrollmentTokens(ctx)
-			if err != nil || list[0].ID != id || list[0].Uses != n || list[0].MaxUses != limit {
-				t.Fatalf("contagem após o lote: %+v, %v", list, err)
-			}
-			if limit > 0 {
-				m, _ := novaMaquina()
-				m.ViaRelay = true
-				if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
-					t.Fatalf("limite escolhido deixou passar o registro extra: %v", err)
-				}
-			} else if list[0].Status(time.Now()) != "válido" {
-				t.Fatalf("o token ilimitado esgotou: %+v", list[0])
-			}
-			if ok, err := st.RevokeEnrollmentToken(ctx, id); err != nil || !ok {
-				t.Fatalf("revogar: %t %v", ok, err)
-			}
+	for _, limite := range []int{51, 0} {
+		_, hash := identity.NewSecret(identity.EnrollmentPrefix)
+		id, err := st.CreateEnrollmentToken(ctx, hash, "lote", time.Now().Add(time.Hour), limite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := cmp.Or(limite, 60)
+		for i := range n {
 			m, _ := novaMaquina()
-			m.ViaRelay = true
-			if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
-				t.Fatalf("token revogado foi aceito: %v", err)
+			if _, err := st.Enroll(ctx, hash, m); err != nil {
+				t.Fatalf("limite %d, registro %d: %v", limite, i+1, err)
 			}
-		})
+		}
+		l, err := st.EnrollmentTokens(ctx)
+		if err != nil || l[0].ID != id || l[0].Uses != n || l[0].MaxUses != limite {
+			t.Fatalf("depois do lote: %+v, %v", l, err)
+		}
+		if limite > 0 {
+			recusa(hash, "esgotado")
+		} else if l[0].Status(time.Now()) != "válido" {
+			t.Errorf("o sem limite acabou: %+v", l[0])
+		}
+		if ok, err := st.RevokeEnrollmentToken(ctx, id); err != nil || !ok {
+			t.Fatalf("revogar: %t %v", ok, err)
+		}
+		recusa(hash, "revogado")
 	}
 	_, hash := identity.NewSecret(identity.EnrollmentPrefix)
-	if _, err := st.CreateBothEnrollmentToken(ctx, hash, "ilimitado vencido", time.Now().Add(-time.Hour), 0); err != nil {
+	if _, err := st.CreateEnrollmentToken(ctx, hash, "sem limite, vencido", time.Now().Add(-time.Hour), 0); err != nil {
 		t.Fatal(err)
 	}
-	m, _ := novaMaquina()
-	m.ViaRelay = true
-	if _, err := st.Enroll(ctx, hash, m); !errors.Is(err, identity.ErrEnrollmentRejected) {
-		t.Fatalf("token ilimitado vencido foi aceito: %v", err)
+	recusa(hash, "expirado")
+}
+
+// Os três tipos de token de antes da migração 0143 viram um só: cada um registra computador, com o prazo, a quantidade e a revogação que tinha, e o
+// do relé, que servia a um computador, pode ganhar mais.
+func TestMigracaoDoTokenUnico(t *testing.T) {
+	ctx := context.Background()
+	pool := bancoDeTeste(t)
+	if err := migrate(ctx, pool, silencioso(), migraAte(t, "0143"), "m"); err != nil {
+		t.Fatal(err)
+	}
+	hashes := map[string][]byte{}
+	for nome, c := range map[string]struct {
+		rele, ambos bool
+		usos        int
+		revogado    bool
+	}{"interno": {usos: 3}, "relé": {rele: true, usos: 1}, "ambos": {ambos: true, usos: 40}, "relé revogado": {rele: true, usos: 1, revogado: true}} {
+		_, hashes[nome] = identity.NewSecret(identity.EnrollmentPrefix)
+		if _, err := pool.Exec(ctx, `INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, relay, both_ports, revoked_at)
+			VALUES ($1, $2, now() + interval '1 day', $3, $4, $5, CASE WHEN $6 THEN now() END)`, hashes[nome], nome, c.usos, c.rele, c.ambos, c.revogado); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	registra := func(nome string) error { m, _ := novaMaquina(); _, err := st.Enroll(ctx, hashes[nome], m); return err }
+	for _, nome := range []string{"interno", "relé", "ambos"} {
+		if err := registra(nome); err != nil {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
+	if err := registra("relé revogado"); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "revogado") {
+		t.Errorf("o revogado voltou a valer: %v", err)
+	}
+	if err := registra("relé"); !errors.Is(err, identity.ErrEnrollmentRejected) || !strings.Contains(err.Error(), "esgotado") {
+		t.Errorf("a quantidade de antes: %v", err)
+	}
+	l, err := st.EnrollmentTokens(ctx)
+	if err != nil || len(l) != 4 {
+		t.Fatal(len(l), err)
+	}
+	for _, tok := range l {
+		if tok.Note != "relé" {
+			continue
+		}
+		if ok, err := st.RenewEnrollmentToken(ctx, tok.ID, time.Now().Add(240*time.Hour), 30); err != nil || !ok {
+			t.Fatalf("mais prazo e mais computadores para o do relé: %t %v", ok, err)
+		}
+	}
+	for range 2 {
+		if err := registra("relé"); err != nil {
+			t.Errorf("o do relé, renovado: %v", err)
+		}
 	}
 }

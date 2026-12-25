@@ -135,7 +135,7 @@ func msiText(name, host string, err error, dataDir string) string {
 			"O instalador registra outros computadores. Guarde-o como uma senha, ou apague-o."
 	case errors.As(err, new(*refusedError)):
 		return "O agente está instalado, mas o servidor (" + host + ") recusou o token deste instalador.\n\n" +
-			"Ele venceu, foi revogado ou já registrou todos os computadores que podia. O do relé só vale fora da rede, e o comum, só dentro.\n\n" +
+			"Ele venceu, foi revogado ou já registrou todos os computadores que podia.\n\n" +
 			"No painel, em Configuração › Agente, renove o token: este computador entra sozinho em até 5 minutos. Um token revogado não volta: " +
 			"crie outro, baixe o instalador de novo e abra-o aqui."
 	case errors.As(err, new(*unreachableError)):

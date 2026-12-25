@@ -155,7 +155,7 @@ quem resolve.
 |---|---|---|---|
 | S | Relé tomado se passa pelo servidor | Só repassa bytes: o TLS é entre o agente e o servidor, com a CA interna | — |
 | E | O painel exposto pela porta do relé | Porta própria, que só atende as rotas do agente; `..`, `%2f` e pedido de proxy testados | — |
-| S | Token de registro usado de fora da rede | Só o token "pelo relé", de uso único, vale ali; 30 registros simultâneos com o mesmo token deixam passar um | — |
+| S | Token de registro usado de fora da rede | O token tem 256 bits, prazo e quantidade, que valem também com 30 registros simultâneos; revogar vale na hora; quem entra e quem é recusado aparece no painel e no log, com `pelo_rele`. Registrar não dá acesso ao painel nem aos outros computadores | Quem tem o instalador registra um computador de qualquer lugar, enquanto o token valer (decisão de 25/12/2026: um token só, dentro e fora da rede; [rele.md](rele.md#51-instalar-fora-da-rede-um-token-só)) |
 
 ### 4.9 Ações fortes na máquina: terminal, Tela remota, isolamento, senha do administrador
 

@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"cmp"
 	"fmt"
 	"time"
 )
@@ -12,7 +11,6 @@ const (
 	RefusedExpired = "expirado"
 	RefusedUsedUp  = "esgotado"
 	RefusedRevoked = "revogado"
-	RefusedPort    = "porta" // o token é do relé e o computador veio direto, ou o contrário
 )
 
 // tokenValid é a situação do token que ainda registra.
@@ -22,14 +20,13 @@ const tokenValid = "válido"
 type RefusedError struct {
 	TokenID int64 // zero: o servidor não conhece o token
 	Reason  string
-	detail  string
 }
 
 func (e *RefusedError) Error() string {
 	if e.TokenID == 0 {
 		return ErrEnrollmentRejected.Error() + ": token " + e.Reason
 	}
-	return fmt.Sprintf("%v: token %d %s", ErrEnrollmentRejected, e.TokenID, cmp.Or(e.detail, e.Reason))
+	return fmt.Sprintf("%v: token %d %s", ErrEnrollmentRejected, e.TokenID, e.Reason)
 }
 
 func (e *RefusedError) Is(target error) bool { return target == ErrEnrollmentRejected }
@@ -38,18 +35,15 @@ func (e *RefusedError) Is(target error) bool { return target == ErrEnrollmentRej
 func UnknownToken() error { return &RefusedError{Reason: RefusedUnknown} }
 
 // Refuses diz por que o token não registra um computador agora. nil: registra.
-func (t EnrollmentToken) Refuses(now time.Time, viaRelay bool) error {
+func (t EnrollmentToken) Refuses(now time.Time) error {
 	if st := t.Status(now); st != tokenValid {
 		return &RefusedError{TokenID: t.ID, Reason: st}
-	}
-	if why := t.RelayMismatch(viaRelay); why != "" {
-		return &RefusedError{TokenID: t.ID, Reason: RefusedPort, detail: why}
 	}
 	return nil
 }
 
-// Renewable: o token aceita prazo novo. O revogado não volta, e o do relé já usado também não: serve a um computador só.
-func (t EnrollmentToken) Renewable() bool { return t.RevokedAt == nil && (!t.Relay || t.Uses == 0) }
+// Renewable: o token aceita prazo novo. O revogado não volta.
+func (t EnrollmentToken) Renewable() bool { return t.RevokedAt == nil }
 
 // Soon diz se o token que ainda registra computadores está para vencer: falta uma semana ou, no de prazo curto, um quarto dele. Só vale para o
 // que já registrou alguém e serve a mais de um: é o do instalador que ficou na rede. O de menos de três dias vence quando quem o criou espera.

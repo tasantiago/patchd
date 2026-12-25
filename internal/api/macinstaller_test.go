@@ -83,12 +83,12 @@ func TestInstaladorDoMac(t *testing.T) {
 	mac := map[string]string{"patchd-agent-darwin-arm64": "corpo arm64", "patchd-agent-darwin-amd64": "corpo amd64", "patchd-agent-linux-amd64": "corpo linux"}
 	par := parametrosFixos{api.RelayKey: "203.0.113.10:8443"}
 	h, st, log := ambientePaginas(t, api.WithSettings(par), api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", mac)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
-	cria := func(h http.Handler, onde string) (pagina1, token string) {
+	cria := func(h http.Handler) (pagina1, token string) {
 		t.Helper()
-		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Macs"}, "validade": {"24"}, "usos": {"5"}, "onde": {onde}}).Body.String()
+		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Macs"}, "validade": {"24"}, "usos": {"5"}}).Body.String()
 		return b, regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
 	}
-	b, token := cria(h, "interna")
+	b, token := cria(h)
 	if !strings.Contains(b, `action="/painel/configuracao/agente/mac"><input type="hidden" name="token" value="`+token+`"><button`) || !strings.Contains(b, "sudo installer -pkg patchd-0.90.0.pkg -target /") {
 		t.Errorf("a página do token não oferece o instalador: %s", b)
 	}
@@ -97,7 +97,7 @@ func TestInstaladorDoMac(t *testing.T) {
 		t.Fatalf("%d %v", r.Code, r.Header())
 	}
 	dentro := dentroDoPkg(t, r.Body.Bytes())
-	for _, quer := range []string{"install -server 'https://patchd.exemplo:8443' -enroll-token-file \"$PWD/registro.token\" -ca-file \"$PWD/ca.crt\" > \"$log\"", "./registro.token\x00" + token, "./ca.crt\x00" + caDeTeste, "./patchd-agent-darwin-arm64\x00corpo arm64", "./patchd-agent-darwin-amd64\x00corpo amd64"} {
+	for _, quer := range []string{"install -server 'https://patchd.exemplo:8443' -enroll-token-file \"$PWD/registro.token\" -ca-file \"$PWD/ca.crt\" -relay '203.0.113.10:8443' > \"$log\"", "./registro.token\x00" + token, "./ca.crt\x00" + caDeTeste, "./patchd-agent-darwin-arm64\x00corpo arm64", "./patchd-agent-darwin-amd64\x00corpo amd64"} {
 		if !strings.Contains(dentro, quer) {
 			t.Errorf("no pacote, faltou %q", quer)
 		}
@@ -114,15 +114,6 @@ func TestInstaladorDoMac(t *testing.T) {
 	if ev, _ := st.AuditEvents(context.Background(), store.AuditFilter{Action: "agente.instalador_mac"}); len(ev) != 1 || ev[0].Target != "patchd-0.90.0.pkg" || strings.Contains(ev[0].Detail, token) {
 		t.Errorf("trilha: %+v", ev)
 	}
-	// O token que vale pelo relé leva o endereço dele.
-	b, token = cria(h, "ambos")
-	if !strings.Contains(b, `name="rele" value="1"`) {
-		t.Error("o token do relé não diz que é do relé")
-	}
-	r = pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {token}, "rele": {"1"}})
-	if d := dentroDoPkg(t, r.Body.Bytes()); !strings.Contains(d, " -relay '203.0.113.10:8443' > ") {
-		t.Error("o instalador do relé não o usa")
-	}
 	for _, ruim := range []string{"", "patchd_enr_curto", token + "'; rm x", "patchd_mac_" + token[11:]} {
 		if r := pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {ruim}}); r.Code != http.StatusSeeOther || !strings.Contains(local(r), "instalador-erro=o+token") {
 			t.Errorf("token %q: %d %s", ruim, r.Code, local(r))
@@ -132,12 +123,12 @@ func TestInstaladorDoMac(t *testing.T) {
 		t.Error("o motivo não aparece")
 	}
 
-	// Sem CA própria, o agente usa as do sistema. E o que falta no servidor vira um motivo, e não um pacote quebrado.
+	// Sem CA própria, o agente usa as do sistema; sem relé, não fala dele. E o que falta no servidor vira um motivo, e não um pacote quebrado.
 	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0-rc1", mac)), "v0.90.0-rc1"))
-	_, token = cria(h, "interna")
+	_, token = cria(h)
 	r = pagina(h, "POST", "/painel/configuracao/agente/mac", sessaoAdmin, url.Values{"token": {token}})
-	if d := dentroDoPkg(t, r.Body.Bytes()); strings.Contains(d, "ca.crt") || !strings.Contains(r.Header().Get("Content-Disposition"), "patchd-0.90.0.pkg") {
-		t.Error("sem CA, o pacote fala dela")
+	if d := dentroDoPkg(t, r.Body.Bytes()); strings.Contains(d, "ca.crt") || strings.Contains(d, "-relay") || !strings.Contains(r.Header().Get("Content-Disposition"), "patchd-0.90.0.pkg") {
+		t.Error("sem CA e sem relé, o pacote fala deles")
 	}
 	delete(mac, "patchd-agent-darwin-arm64")
 	for diz, opts := range map[string][]api.Option{
@@ -146,7 +137,7 @@ func TestInstaladorDoMac(t *testing.T) {
 		"nenhuma versão do agente está p": {api.WithPublicURL("https://patchd.exemplo")},
 	} {
 		h, _, _ := ambientePaginas(t, opts...)
-		b, token := cria(h, "interna")
+		b, token := cria(h)
 		if !strings.Contains(b, "Sem instalador para o Mac: ") || !strings.Contains(b, diz) || strings.Contains(b, "/configuracao/agente/mac") {
 			t.Errorf("%s: a página oferece o que não dá", diz)
 		}

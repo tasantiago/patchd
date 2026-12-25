@@ -82,7 +82,7 @@ func TestAvisoDosRegistrosRecusados(t *testing.T) {
 	}
 	passo(0)
 
-	// Renovado antes do aviso, não avisa; revogado, desconhecido e o que veio pela porta errada dizem o que fazer.
+	// Renovado antes do aviso, não avisa; revogado e desconhecido dizem o que fazer, e a linha diz quem veio pelo relé.
 	outro := cria("", agora.Add(-time.Hour), 1)
 	recusa(1, outro, identity.RefusedExpired)
 	rev := cria("piloto", agora.Add(time.Hour), 9)
@@ -91,8 +91,8 @@ func TestAvisoDosRegistrosRecusados(t *testing.T) {
 		t.Fatal(err)
 	}
 	recusa(1, 0, identity.RefusedUnknown)
-	comum := cria("", agora.Add(time.Hour), 9)
-	if err := st.NoteRefusedEnrollment(ctx, identity.RefusedEnrollment{Computer: "hw:rele", TokenID: comum, Reason: identity.RefusedPort, Hostname: "NOTE-01", OSFamily: "linux", ViaRelay: true, LastAt: agora}); err != nil {
+	comum := cria("", agora.Add(-time.Hour), 9)
+	if err := st.NoteRefusedEnrollment(ctx, identity.RefusedEnrollment{Computer: "hw:rele", TokenID: comum, Reason: identity.RefusedExpired, Hostname: "NOTE-01", OSFamily: "linux", ViaRelay: true, LastAt: agora}); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := st.RenewEnrollmentToken(ctx, outro, agora.Add(time.Hour), 1); err != nil || !ok {
@@ -101,7 +101,7 @@ func TestAvisoDosRegistrosRecusados(t *testing.T) {
 	agora = agora.Add(12 * time.Minute)
 	todos := strings.Join(passo(3), "\n---\n")
 	for _, tr := range []string{"O token 3 (piloto) foi revogado em ", "Este token não volta.", "O token de um instalador não é deste servidor, e 1 computador", "crie um token, baixe o instalador",
-		"O token 4 só vale dentro da rede", "- NOTE-01 · Linux · pelo relé", "crie um token que valha por onde estes computadores chegam"} {
+		"O token 4 venceu em ", "- NOTE-01 · Linux · pelo relé"} {
 		if !strings.Contains(todos, tr) {
 			t.Errorf("faltou %q em\n%s", tr, todos)
 		}

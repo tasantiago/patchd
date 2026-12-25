@@ -319,27 +319,6 @@ func (m *Memory) CreateEnrollmentToken(ctx context.Context, hash []byte, note st
 	return t.ID, nil
 }
 
-// CreateRelayEnrollmentToken guarda um token de registro pelo relé (uso único).
-func (m *Memory) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error) {
-	id, err := m.CreateEnrollmentToken(ctx, hash, note, expiresAt, 1)
-	m.mu.Lock()
-	m.tokens[id-1].Relay = true
-	m.mu.Unlock()
-	return id, err
-}
-
-// CreateBothEnrollmentToken guarda um token da rede interna e do relé (memória).
-func (m *Memory) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
-	if maxUses < 0 {
-		return 0, fmt.Errorf("token da rede interna e do relé: usos não podem ser negativos (0 = ilimitado)")
-	}
-	id, err := m.CreateEnrollmentToken(ctx, hash, note, expiresAt, maxUses)
-	m.mu.Lock()
-	m.tokens[id-1].Both = true
-	m.mu.Unlock()
-	return id, err
-}
-
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
 func (m *Memory) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	m.mu.RLock()
@@ -381,7 +360,7 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 	if tok == nil {
 		return nil, identity.UnknownToken()
 	}
-	if err := tok.Refuses(m.now(), nm.ViaRelay); err != nil {
+	if err := tok.Refuses(m.now()); err != nil {
 		return nil, err
 	}
 	if _, exists := m.machines[nm.ID]; exists {

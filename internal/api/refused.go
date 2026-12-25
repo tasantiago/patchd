@@ -37,7 +37,7 @@ func (a *api) noteRefused(r *http.Request, m identity.NewMachine, err error) {
 		return
 	}
 	x := identity.RefusedEnrollment{Computer: m.Keys.Computer(), TokenID: why.TokenID, Reason: why.Reason, Hostname: m.Evidence.Hostname,
-		OSFamily: m.Evidence.OSFamily, AgentVersion: m.AgentVersion, ViaRelay: m.ViaRelay, LastAt: a.now().UTC()}
+		OSFamily: m.Evidence.OSFamily, AgentVersion: m.AgentVersion, ViaRelay: viaRelay(r.Context()), LastAt: a.now().UTC()}
 	if !x.ViaRelay {
 		x.Address = remoteIP(r)
 	}
@@ -53,7 +53,6 @@ type renewForm struct {
 	ID            int64
 	TTLs          []hourOption
 	More, MaxUses int
-	Single        bool // de uso único: não há quantidade a escolher
 }
 
 type refusedRow struct {
@@ -71,23 +70,17 @@ type refusedGroup struct {
 	Rows                              []refusedRow
 }
 
-// renewTTLs: as validades de quem renova. O token que a porta da internet aceita tem vida curta.
-func renewTTLs(t identity.EnrollmentToken) (list []int, usual int) {
-	if t.Relay || t.Both {
-		return []int{24, 72, relayTokenMaxHours}, relayTokenMaxHours
-	}
-	return []int{24, 72, 168, 720, 0}, 720
-}
+// renewTTLs: as validades de quem renova, em horas, e a de costume.
+var renewTTLs = []int{24, 72, 168, renewUsual, 0}
+
+const renewUsual = 720
 
 // renewal monta o formulário. waiting: quantos computadores esperam por este token.
 func renewal(t identity.EnrollmentToken, waiting int) *renewForm {
 	if !t.Renewable() {
 		return nil
 	}
-	ttls, usual := renewTTLs(t)
-	f := &renewForm{ID: t.ID, TTLs: tokenHours(ttls, usual), MaxUses: panelTokenMaxUses, Single: t.Relay}
-	f.More = renewUses(t, waiting)
-	return f
+	return &renewForm{ID: t.ID, TTLs: tokenHours(renewTTLs, renewUsual), MaxUses: panelTokenMaxUses, More: renewUses(t, waiting)}
 }
 
 // renewUses: para quantos computadores mais o token vale, quando ninguém diz outra coisa. O que não tinha limite (0) continua assim.
@@ -104,23 +97,18 @@ func (a *api) refusedGroups(list []identity.RefusedEnrollment, tokens []identity
 	for _, t := range tokens {
 		byID[t.ID] = t
 	}
-	type key struct {
-		token int64
-		port  bool // recusado pela porta por onde veio, e não pelo token
-	}
-	var order []key
-	groups := map[key][]identity.RefusedEnrollment{}
+	var order []int64
+	groups := map[int64][]identity.RefusedEnrollment{}
 	for _, r := range list {
-		k := key{r.TokenID, r.Reason == identity.RefusedPort}
-		if groups[k] == nil {
-			order = append(order, k)
+		if groups[r.TokenID] == nil {
+			order = append(order, r.TokenID)
 		}
-		groups[k] = append(groups[k], r)
+		groups[r.TokenID] = append(groups[r.TokenID], r)
 	}
 	now := a.now()
 	out := make([]refusedGroup, 0, len(order))
-	for _, k := range order {
-		rows := groups[k]
+	for _, id := range order {
+		rows := groups[id]
 		g := refusedGroup{N: len(rows), Last: ago(now.Sub(rows[0].LastAt)), Names: refusedNamesText(rows)}
 		for i, r := range rows {
 			if i == refusedListed {
@@ -134,35 +122,28 @@ func (a *api) refusedGroups(list []identity.RefusedEnrollment, tokens []identity
 			g.Rows = append(g.Rows, refusedRow{Name: refusedLabel(r), System: refusedSystem(r.OSFamily), From: dash(from), Why: refusedWhy(r.Reason), Agent: dash(r.AgentVersion),
 				First: a.stamp(r.FirstAt), Last: ago(now.Sub(r.LastAt)), Tries: r.Tries})
 		}
-		t, known := byID[k.token]
-		g.describe(a, t, known, k.port, now)
+		t, known := byID[id]
+		g.describe(a, t, known, now)
 		out = append(out, g)
 	}
 	return out
 }
 
 // describe diz o que houve com o token e o que fazer.
-func (g *refusedGroup) describe(a *api, t identity.EnrollmentToken, known, port bool, now time.Time) {
+func (g *refusedGroup) describe(a *api, t identity.EnrollmentToken, known bool, now time.Time) {
 	if !known {
 		g.Title, g.State = "Um token que este servidor não conhece", "desconhecido"
 		g.Advice = "O instalador é de outro servidor, ou o token foi digitado errado. Crie um token aqui, baixe o instalador e use-o nestes computadores."
 		return
 	}
 	g.ID, g.Title = t.ID, tokenTitle(t)
-	const another = "crie outro token, baixe o instalador de novo e troque o arquivo."
-	st := t.Status(now)
-	switch {
-	case port && t.Relay:
-		g.State, g.Advice = "só vale fora da rede, pelo relé", "Estes computadores estão dentro da rede. Use neles o instalador de um token comum."
-	case port:
-		g.State, g.Advice = "só vale dentro da rede", "Estes computadores estão fora, pelo relé. Crie um token que valha também pelo relé e use neles o instalador dele."
-	case st == identity.RefusedRevoked:
-		g.State, g.Advice = "revogado em "+a.stamp(*t.RevokedAt), "Um token revogado não volta: "+another+" Se ninguém deveria estar usando este, veja abaixo de onde os pedidos vêm."
-	case !t.Renewable():
-		g.State, g.Advice = "já usado", "O token do relé serve para um computador só: "+another
-	case st == identity.RefusedExpired:
+	switch t.Status(now) {
+	case identity.RefusedRevoked:
+		g.State = "revogado em " + a.stamp(*t.RevokedAt)
+		g.Advice = "Um token revogado não volta: crie outro token, baixe o instalador de novo e troque o arquivo. Se ninguém deveria estar usando este, veja abaixo de onde os pedidos vêm."
+	case identity.RefusedExpired:
 		g.State = "venceu em " + a.stamp(t.ExpiresAt)
-	case st == identity.RefusedUsedUp:
+	case identity.RefusedUsedUp:
 		g.State = fmt.Sprintf("já registrou %s", countOf(t.MaxUses, "o computador que podia", "os %d computadores que podia"))
 	default:
 		g.State, g.Renewed = "valendo", true
@@ -222,8 +203,6 @@ func refusedWhy(reason string) string {
 		return "token esgotado"
 	case identity.RefusedRevoked:
 		return "token revogado"
-	case identity.RefusedPort:
-		return "o token não vale por onde ele veio"
 	}
 	return reason
 }
@@ -245,7 +224,7 @@ const agentTab = "/painel/configuracao?aba=agente"
 var renewProblems = map[string]string{ // #nosec G101 -- os recados da tela, não credenciais
 	"validade":   "Escolha a validade da lista.",
 	"quantidade": fmt.Sprintf("Computadores: de 0 (sem limite) a %d.", panelTokenMaxUses),
-	"token":      "Este token não pode ser renovado: ele foi revogado, já serviu ao único computador que podia ou não existe. Crie outro.",
+	"token":      "Este token não pode ser renovado: ele foi revogado, ou não existe. Crie outro.",
 }
 
 // renewToken dá ao token prazo e quantidade novos, com o mesmo valor. more: para quantos computadores mais; 0: sem limite. problem diz, pela
@@ -259,14 +238,11 @@ func (a *api) renewToken(ctx context.Context, id int64, hours, more int) (r rene
 	if i < 0 || !list[i].Renewable() {
 		return r, "token", nil
 	}
-	ttls, _ := renewTTLs(list[i])
 	switch {
-	case !slices.Contains(ttls, hours):
+	case !slices.Contains(renewTTLs, hours):
 		return r, "validade", nil
 	case more < 0 || more > panelTokenMaxUses:
 		return r, "quantidade", nil
-	case list[i].Relay: // de uso único
-		more = 1
 	}
 	r.More = more
 	if hours > 0 {
@@ -310,11 +286,9 @@ func (a *api) renewTokenAction(w http.ResponseWriter, r *http.Request, s panel.S
 	if err != nil {
 		hours = -1
 	}
-	more := 1
-	if v := r.PostForm["mais"]; len(v) > 0 { // o do relé não pergunta
-		if more, err = strconv.Atoi(v[0]); err != nil {
-			more = -1
-		}
+	more, err := strconv.Atoi(r.PostFormValue("mais"))
+	if err != nil {
+		more = -1
 	}
 	got, problem, err := a.renewToken(r.Context(), id, hours, more)
 	switch {
@@ -385,5 +359,5 @@ var _ = template.Must(pages.New("recusados").Parse(`{{with .Refused}}<div class=
 
 var _ = template.Must(pages.New("renovar-token").Parse(`<form class="lote" method="post" action="/painel/configuracao/agente/token/{{.ID}}/renovar">
 <label>Vale por mais <select name="validade">{{range .TTLs}}<option value="{{.Hours}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-{{if not .Single}}<label>para mais <input class="num" type="number" name="mais" min="0" max="{{.MaxUses}}" value="{{.More}}" required> computadores <span class="muted">(0: sem limite)</span></label>{{end}}
+<label>para mais <input class="num" type="number" name="mais" min="0" max="{{.MaxUses}}" value="{{.More}}" required> computadores <span class="muted">(0: sem limite)</span></label>
 <button type="submit">Renovar o token</button></form>`))

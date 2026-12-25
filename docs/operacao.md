@@ -1518,16 +1518,11 @@ no estado do agente e os check-ins seguem a regra de sempre (direto dentro da re
   -relay IP_DO_RELE:8443
 ```
 
-O instalador baixado da página de um token que vale pelo relé já leva tudo isso dentro: basta abri-lo.
+O instalador baixado da página do token já leva tudo isso dentro: basta abri-lo.
 
-O token decide por onde o registro vale:
-
-- **rede interna** (o comum): só registra dentro da rede (pelo relé, é recusado). Pode ser
-  sem vencimento e de usos ilimitados: serve à imagem padrão;
-- **pelo relé**: só registra de fora, uma máquina, vence em até 7 dias;
-- **rede interna e relé**: registra pelos dois caminhos, com a quantidade escolhida ou
-  **usos ilimitados (`Máquinas = 0` / `-uses 0`)**, vence em até 7 dias. É o indicado para este caso (o lote de notebooks preparados que serão entregues nesta
-  semana, onde quer que estejam).
+O token é o mesmo para dentro e para fora da rede ([rele.md](rele.md)): registra pelos dois caminhos, até a validade e a
+quantidade dele. Para um lote preparado que será entregue nesta semana, 7 dias bastam; com `Máquinas = 0` (ou `-uses 0`), não há
+limite de computadores.
 
 O notebook que só conectar depois do vencimento do token fica esperando (o log diz
 "aguardando registro"): gere outro token e rode de novo o mesmo `install -offline` com o
