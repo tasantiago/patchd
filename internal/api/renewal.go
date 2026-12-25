@@ -74,7 +74,7 @@ func ownFalls(e protocol.Experience) (n int) {
 	return n
 }
 
-// renewalRows: o parque inteiro, menos servidores e máquinas virtuais, de quem tem mais motivos para quem tem menos.
+// renewalRows: o parque inteiro, menos servidores, máquinas virtuais e os desaparecidos (ninguém reaproveita um roubado), de quem tem mais motivos para quem tem menos.
 func (a *api) renewalRows(ctx context.Context) ([]renewalRow, error) {
 	fleet, _, err := a.fleetLocations(ctx)
 	if err != nil {
@@ -100,9 +100,17 @@ func (a *api) renewalRows(ctx context.Context) ([]renewalRow, error) {
 	for _, x := range list {
 		exp[x.MachineID] = x.Data
 	}
+	cases, err := a.store.MissingCases(ctx, store.MissingFilter{Open: true, Limit: 5000})
+	if err != nil {
+		return nil, err
+	}
+	gone := make(map[string]bool, len(cases))
+	for _, c := range cases {
+		gone[c.MachineID] = true
+	}
 	out := make([]renewalRow, 0, len(fleet))
 	for _, e := range fleet {
-		if e.Category == "Virtual" || e.Category == "Servidor" || strings.Contains(e.OS, "Server") {
+		if gone[e.ID] || e.Category == "Virtual" || e.Category == "Servidor" || strings.Contains(e.OS, "Server") {
 			continue
 		}
 		h, x := health[e.ID], exp[e.ID]
@@ -294,7 +302,7 @@ func (a *api) renewalCSV(w http.ResponseWriter, r *http.Request) {
 func init() {
 	template.Must(pages.New("renovacao").Parse(`{{template "topo" .}}<div class="visita folha-f">
 <h1>Qual trocar primeiro{{with .Where}}: {{.}}{{end}}</h1>
-<p class="muted">Quem tem mais motivos vem antes. Servidores e máquinas virtuais ficam de fora.<span class="so-tela"> Para o papel: Ctrl+P (⌘P no Mac).</span></p>
+<p class="muted">Quem tem mais motivos vem antes. Servidores, máquinas virtuais e desaparecidos ficam de fora.<span class="so-tela"> Para o papel: Ctrl+P (⌘P no Mac).</span></p>
 {{if not .Total}}<p class="vazio"><strong>Nenhum computador para avaliar</strong>A lista aparece quando o primeiro inventário chegar.</p>{{else}}
 <ul class="kpis so-tela">{{range .KPIs}}<li><a class="kpi{{if .Active}} ativo{{end}}" href="{{.Href}}"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val {{if .N}}{{.Class}}{{else}}v-zero{{end}}">{{.N}}</span><span class="kpi-sub">{{.Sub}}</span></a></li>{{end}}</ul>
 {{if .Buy}}<p class="aviso"><b>Para comprar:</b> {{range $i, $b := .Buy}}{{if $i}}; {{end}}{{$b}}{{end}}.</p>{{end}}
