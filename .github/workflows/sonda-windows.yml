@@ -11,8 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: windows-2025, roda: 'sonda/win/entrada.sh'}
-          - {onde: windows-2022, roda: 'sonda/win/entrada.sh'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh g'}
+          - {onde: windows-2022, roda: 'sonda/win/msi.sh g'}
     name: ${{ matrix.roda }} ${{ matrix.onde }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45

@@ -1,4 +1,4 @@
-// dica: imprime o comando que o painel mostra na Descoberta para um endereço e um método.
+// Descartável: o comando pronto da Descoberta para o Windows, como a página o mostra.
 package main
 
 import (
@@ -9,9 +9,7 @@ import (
 )
 
 func main() {
-	for _, h := range descoberta.InstallHints(os.Args[1], os.Args[2]) {
-		if h.Method == os.Args[3] {
-			fmt.Println(h.Command)
-		}
-	}
+	h := descoberta.InstallHints(os.Args[1], os.Args[2], "windows")[0]
+	fmt.Println(h.Command)
+	fmt.Fprintln(os.Stderr, h.Note)
 }

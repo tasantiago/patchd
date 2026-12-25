@@ -109,18 +109,27 @@ Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
 PS
 ps1 $D/winrm.ps1 -D $D -Senha "$SN"
 conta() { envia /painel/configuracao/descoberta --data-urlencode "usuario=$COMPUTERNAME\\implanta" --data-urlencode "senha=$1" -d automatico=on; [ -s $D/resp ] && head -c 300 $D/resp; }
-varre() { local s=$SECONDS e; envia /painel/descoberta/varrer; [ -n "$1" ] && eval "$1"; for _ in $(seq 100); do sleep 2; e=$(sql "select state from discovery_installs"); [ -n "$e" ] && [ "$e" != instalando ] && break; done; echo "FATO a Descoberta disse: [$e] em $((SECONDS-s))s"; }
+varre() { local s=$SECONDS e; envia /painel/descoberta/varrer -d x=1; [ -n "$1" ] && eval "$1"; for i in $(seq 100); do sleep 2; e=$(sql "select state from discovery_installs"); [ -n "$e" ] && [ "$e" != instalando ] && [ "$(sql "select at > now() - interval '1 day' from discovery_installs")" = t ] && break; [ -z "$e" ] && [ $i -gt 20 ] && break; done; echo "FATO a Descoberta disse: [$e] em $((SECONDS-s))s"; }
 resto() { echo "FATO pastas do instalador que ficaram: $(ls -d /c/ProgramData/patchd-instalador-* 2>/dev/null | wc -l)"; }
 de_novo() { sql "update discovery_installs set at = at - interval '2 days'" >/dev/null; sleep 3; }
 conta "$SN"; envia /painel/descoberta/faixas --data-urlencode "faixa=$IP" -d nota=sonda
 echo "##### 24. a instalação automática"; varre; servico; maquinas; resto; nolog "" 6
 powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688;StartTime=(Get-Date).AddMinutes(-4)} | Where-Object { \$_.Properties[8].Value -match 'patchd-instalador|patchd-agente.msi' } | Sort-Object TimeCreated | ForEach-Object { 'FATO processo: ' + \$_.Properties[5].Value + ' <- ' + \$_.Properties[13].Value + ' : ' + \$_.Properties[8].Value }" | tr -d '\r' | cut -c1-1900
 sql "select 'FATO token: ' || note || ' usos ' || uses || ' de ' || max_uses || ' revogado ' || (revoked_at is not null) from enrollment_tokens where note like 'Descoberta%'"
-echo "##### 25. a segunda varredura não mexe em quem já está"; de_novo; envia /painel/descoberta/varrer; sleep 12; sql "select 'FATO ficou: ' || state from discovery_installs"; servico
+echo "##### 25. a segunda varredura não mexe em quem já está"; de_novo; envia /painel/descoberta/varrer -d x=1; sleep 12; sql "select 'FATO ficou: ' || state from discovery_installs"; servico
 echo "##### 26. a estação que não alcança o servidor"; limpa; de_novo; varre "sed -i 's/^127.0.0.1 $H/192.0.2.1 $H/' /c/Windows/System32/drivers/etc/hosts"; servico; resto; sed -i "s/^192.0.2.1 $H/127.0.0.1 $H/" /c/Windows/System32/drivers/etc/hosts; nolog "" 4
 echo "##### 27. e a tentativa seguinte, com o caminho aberto"; de_novo; varre; maquinas; servico
 echo "##### 28. a senha errada"; limpa; conta "errada$SN"; de_novo; varre; servico; resto
-echo "##### 29. o antivírus segura o agente"; conta "$SN"; de_novo; mkdir -p "/c/Program Files/patchd"; "$D/dist/patchd-agent-windows-amd64.exe" -version >/dev/null; reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /v Debugger /d 'C:\nao\existe.exe' /f >/dev/null; varre; reg delete 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /f >/dev/null; servico; resto
+echo "##### 29. o antivírus segura o agente"; conta "$SN"; de_novo; reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /v Debugger /d 'C:\nao\existe.exe' /f >/dev/null; varre; reg delete 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /f >/dev/null; servico; resto
+echo "##### 34. o comando pronto do PowerShell, pelo nome"; limpa; mkdir -p $D/dica; cp $E $D/dica/; go run ./sonda/dica "$IP" "$COMPUTERNAME" 2>/dev/null | sed 's/DOMINIO.SEU_USUARIO/$cred/' > $D/dica/dica.ps1; cat $D/dica/dica.ps1
+cat > $D/dica/roda.ps1 <<'PS'
+param([string]$Senha)
+$cred = New-Object PSCredential "$env:COMPUTERNAME\implanta", (ConvertTo-SecureString $Senha -AsPlainText -Force)
+Set-Item WSMan:\localhost\Client\TrustedHosts $env:COMPUTERNAME -Force
+Set-Location $PSScriptRoot
+. ([scriptblock]::Create((Get-Content dica.ps1 -Raw -Encoding UTF8)))
+PS
+ps1 $D/dica/roda.ps1 -Senha "$SN" 2>&1 | tr -d '\r' | cut -c1-300; servico; espera; echo "FATO pastas do comando que ficaram: $(ls -d /c/Windows/Temp/patchd-* 2>/dev/null | wc -l)"
 grep -i "descoberta" $D/srv.log | cut -c1-300 | tail -20
 ;;
 h)
