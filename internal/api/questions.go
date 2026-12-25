@@ -311,7 +311,7 @@ func (a *api) askAction(w http.ResponseWriter, r *http.Request, s panel.Session)
 	if p.Sensor != jobs.SensorRegistry {
 		p.Name = ""
 	}
-	back := url.Values{"sensor": {p.Sensor}, "arg": {texto80(p.Arg)}, "nome": {texto80(p.Name)}}
+	back := url.Values{"sensor": {texto80(p.Sensor)}, "arg": {texto80(p.Arg)}, "nome": {texto80(p.Name)}}
 	if err := p.Validate(); err != nil || len(p.Arg) > maxQuestionArg || len(p.Name) > maxQuestionNames {
 		why := "argumento grande demais"
 		if err != nil {

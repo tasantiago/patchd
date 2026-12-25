@@ -15,6 +15,8 @@ import (
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/siem"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Quem tentou se registrar e não pôde (docs/registros-recusados.md): o cartão em Configuração › Agente diz quem, com qual token e por quê, e
@@ -40,6 +42,9 @@ func (a *api) noteRefused(r *http.Request, m identity.NewMachine, err error) {
 		OSFamily: m.Evidence.OSFamily, AgentVersion: m.AgentVersion, ViaRelay: viaRelay(r.Context()), LastAt: a.now().UTC()}
 	if !x.ViaRelay {
 		x.Address = remoteIP(r)
+	}
+	if a.siemConfig().On() && a.siemSeen.once("registro\x00"+x.Computer, 24*time.Hour, a.now()) {
+		a.security(r.Context(), store.SecurityEvent{Action: siem.EnrollRefused, Target: x.Hostname, Remote: remoteIP(r), Detail: refusedWhy(x.Reason) + whichWay(r)})
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditTimeout)
 	defer cancel()

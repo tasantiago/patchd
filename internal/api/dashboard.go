@@ -148,6 +148,11 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 			} else if x.N > 0 {
 				v.Signals = append(v.Signals, x)
 			}
+			if x, err := a.siemSignal(ctx); err != nil {
+				issue("Envio ao SIEM", err)
+			} else if x.N > 0 {
+				v.Signals = append(v.Signals, x)
+			}
 		}
 		if x, err := a.coverageSignals(ctx, v.Admin); err != nil {
 			issue("Quem está sem o agente", err)

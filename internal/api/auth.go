@@ -10,6 +10,8 @@ import (
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // unauthorized responde 401 com o desafio Bearer. A mensagem nunca diz por que o segredo
@@ -103,6 +105,9 @@ func (a *api) machineAuthWith(next func(http.ResponseWriter, *http.Request, stri
 		if !found {
 			a.logger.Warn("envio recusado", "reason", "credencial desconhecida (revogada, de máquina aposentada ou de outro servidor)",
 				"request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+			if a.siemConfig().On() && a.siemSeen.once("credencial\x00"+limitAddr(remoteIP(r)), time.Hour, a.now()) {
+				a.security(r.Context(), store.SecurityEvent{Action: siem.BadCredential, Remote: remoteIP(r), Detail: "revogada, de máquina aposentada ou de outro servidor" + whichWay(r)})
+			}
 			unauthorized(w, "credencial da máquina ausente ou inválida")
 			return
 		}
@@ -127,6 +132,14 @@ const (
 	enrollPerAddr  = 200
 	enrollPerRelay = 200
 )
+
+// whichWay: o pedido que veio pelo relé, no detalhe de um evento.
+func whichWay(r *http.Request) string {
+	if viaRelay(r.Context()) {
+		return ", pelo relé"
+	}
+	return ""
+}
 
 func enrollQuota(r *http.Request) quota {
 	if viaRelay(r.Context()) {
@@ -228,6 +241,12 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 	a.logger.Info("máquina registrada",
 		"machine_id", m.ID, "hostname", req.Evidence.Hostname, "os_family", req.Evidence.OSFamily,
 		"agent_version", req.AgentVersion, "pelo_rele", viaRelay(r.Context()), "request_id", RequestID(r.Context()))
+	a.security(r.Context(), store.SecurityEvent{Action: siem.MachineEnrolled, MachineID: m.ID, Target: req.Evidence.Hostname, Remote: remoteIP(r),
+		Detail: req.Evidence.OSFamily + ", agente " + req.AgentVersion + whichWay(r)})
+	for _, l := range links {
+		a.security(r.Context(), store.SecurityEvent{Action: siem.SameIdentity, MachineID: m.ID, Target: req.Evidence.Hostname, Remote: remoteIP(r),
+			Detail: string(l.Relation) + ": a mesma identidade do computador " + l.RelatedMachineID})
+	}
 	// Os alertas vão para o log e para /api/v1/identity-links; nunca para a resposta, que
 	// não pode revelar a quem pede o ID de outras máquinas.
 	for _, l := range links {

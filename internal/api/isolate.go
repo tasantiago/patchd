@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -73,8 +74,19 @@ func (a *api) noteIsolation(r *http.Request, id string, caps []string, i *protoc
 			rep.Until = limit
 		}
 	}
+	var open *store.Isolation
+	if rep == nil && a.siemConfig().On() {
+		open, _ = a.isolationOf(r.Context(), id)
+	}
 	if err := a.store.ReportIsolation(r.Context(), id, rep, a.now()); err != nil {
 		a.logger.Error("isolamento da rede: guardar o que a máquina informou", "machine_id", id, "error", err, "request_id", RequestID(r.Context()))
+		return
+	}
+	if open == nil {
+		return
+	}
+	if l, err := a.store.Isolations(r.Context(), store.IsolationFilter{MachineID: id, Limit: 1}); err == nil && len(l) > 0 && l[0].ID == open.ID && l[0].EndedHow == store.IsolationLocal {
+		a.security(r.Context(), store.SecurityEvent{Action: siem.Unisolated, MachineID: id, Remote: remoteIP(r), Detail: "isolado por " + cmp.Or(open.RequestedBy, "ele mesmo") + ": " + open.Reason})
 	}
 }
 

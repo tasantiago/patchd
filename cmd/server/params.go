@@ -26,6 +26,7 @@ import (
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/repocache"
 	"github.com/tasantiago/patchd/internal/settings"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -54,6 +55,8 @@ var catalogChoices = []settings.Option{
 	{Value: "1h", Label: "de hora em hora"}, {Value: "2h", Label: "a cada 2 horas"}, {Value: "3h", Label: "a cada 3 horas"},
 	{Value: "6h", Label: "a cada 6 horas"}, {Value: "12h", Label: "a cada 12 horas"}, {Value: "24h", Label: "uma vez por dia"},
 }
+
+var siemChoices = []settings.Option{{Value: siem.CEF, Label: "CEF"}, {Value: siem.JSON, Label: "JSON (Elastic Common Schema)"}}
 
 func showDays(v string) string {
 	if v == "0" {
@@ -642,6 +645,23 @@ func settingDefs(look config.Lookup) []settings.Def {
 				r, err := api.ParseTelegramHours(v, false, true)
 				return r.String(), err
 			}},
+		{Key: siem.AddrKey, Group: "SIEM", Label: "Endereço do SIEM", Kind: settings.Text,
+			Help:   "Para onde vão a trilha de auditoria e os eventos de segurança dos computadores, por syslog: tls://siem.exemplo.local:6514 (cifrado, o recomendado), tcp://servidor:514 ou udp://servidor:514. O certificado do SIEM tem de ser de uma CA pública ou da CA interna do patchd. Vazio: nada é mandado. Vai do momento em que é ligado em diante, e o teste fica em Configuração › Auditoria. docs/siem.md.",
+			Effect: "em segundos", Check: func(v string) (string, error) {
+				c, err := siem.ParseAddr(v)
+				if err != nil || !c.On() {
+					return "", err
+				}
+				return c.String(), nil
+			}},
+		{Key: siem.FormatKey, Group: "SIEM", Label: "Formato dos eventos", Kind: settings.Select, Options: siemChoices, Default: siem.CEF,
+			Help:   "O CEF é lido pelo Trend Vision One, QRadar, ArcSight e Sentinel. O JSON leva os campos do Elastic Common Schema: Elastic, Wazuh, Splunk e Graylog.",
+			Effect: "em segundos", Check: func(v string) (string, error) {
+				if v = strings.TrimSpace(v); v != siem.CEF && v != siem.JSON {
+					return "", errors.New("use cef ou json")
+				}
+				return v, nil
+			}, Show: showChoice(siemChoices)},
 		{Key: api.SecondFactorKey, Group: "Acesso", Label: "Segundo fator no login", Kind: settings.Select, Options: factorChoices,
 			Default: api.FactorOptional, Help: "Além da senha, o código de 6 dígitos de um aplicativo autenticador do celular. Opcional: cada pessoa cadastra em Segundo fator, no menu do nome dela. Exigido: quem ainda não tem cadastra no próximo login, ali mesmo. Cadastre o seu antes de exigir. Vale para a conta local e a do AD; no login pelo RHBK, o segundo fator é o de lá. Precisa da chave mestra das integrações (PATCHD_INTEGRATIONS_KEY_FILE); sem ela, não é exigido de ninguém. docs/segundo-fator.md.",
 			Effect: "no próximo login; quem já está dentro continua", Check: func(v string) (string, error) {

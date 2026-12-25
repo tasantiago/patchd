@@ -29,6 +29,9 @@ const LockTelegramBot int64 = 0x7061_7463_6864_0005
 // LockSystems: a trava de quem confere se os sistemas estão no ar (docs/sistemas.md): um servidor por vez.
 const LockSystems int64 = 0x7061_7463_6864_0006
 
+// LockSIEM: a trava de quem manda os eventos ao SIEM (docs/siem.md): dois servidores mandariam tudo em dobro.
+const LockSIEM int64 = 0x7061_7463_6864_0007
+
 // WithAdvisoryLock roda fn só se conseguir a trava key; devolve false se outra sessão
 // (outro servidor) está com ela.
 func (p *Postgres) WithAdvisoryLock(ctx context.Context, key int64, fn func(context.Context) error) (bool, error) {
