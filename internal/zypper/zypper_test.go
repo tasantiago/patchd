@@ -124,6 +124,10 @@ func TestRenovarAsListas(t *testing.T) {
 	if dead, err := Refresh(run); err != nil || dead == nil || !strings.Contains(dead.Error(), "No such file") {
 		t.Errorf("%v %v", dead, err)
 	}
+	c = &comando{saida: "<stream></stream>", err: saiu(NoRepos)}
+	if dead, err := Refresh(run); err != nil || dead == nil || !strings.Contains(dead.Error(), "nenhum repositório está ligado neste computador") || strings.Contains(dead.Error(), "exit status") {
+		t.Errorf("%v %v", dead, err)
+	}
 	c = &comando{err: saiu(Locked)}
 	if _, err := Refresh(run); !errors.Is(err, jobs.ErrRetry) {
 		t.Errorf("travado: %v", err)
