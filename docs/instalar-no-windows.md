@@ -20,8 +20,8 @@ Um arquivo só. O painel o monta na hora: o agente publicado, com o endereço do
 | *Precisa de um administrador* | Quem abriu não é administrador do computador. Onde a política não deixa nem pedir a senha de um, abra o arquivo com a conta dele: Shift e botão direito mostram essa opção |
 
 **O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o agente não tem a assinatura
-de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. Aberto de uma pasta da rede ou
-copiado por uma ferramenta da equipe, ele não pergunta.
+de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. De uma pasta da rede, o Windows pode
+só pedir para confirmar. Pela GPO ou por uma ferramenta da equipe, ninguém vê pergunta nenhuma.
 
 ## Em muitos de uma vez
 
