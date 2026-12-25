@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -20,17 +21,25 @@ type MachineExperience struct {
 	SeenAt    time.Time
 }
 
-// SaveExperience guarda a última leitura. A mesma, repetida em cada check-in, não grava de novo.
+// SaveExperience guarda a última leitura e anota quando cada queda começou (onsets.go). A mesma, repetida em cada check-in, não grava de novo.
+// A leitura é a última coisa gravada: se algo falha antes, o próximo contato refaz tudo.
 func (p *Postgres) SaveExperience(ctx context.Context, m MachineExperience) error {
 	texto.CleanAll(&m.Data)
 	data, err := json.Marshal(m.Data)
 	if err != nil {
 		return err
 	}
-	_, err = p.pool.Exec(ctx, `
-		INSERT INTO machine_experience AS e (machine_id, data, seen_at) VALUES ($1, $2, $3)
-		ON CONFLICT (machine_id) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at WHERE e.data IS DISTINCT FROM excluded.data`,
-		m.MachineID, data, m.SeenAt)
+	var same bool
+	err = p.pool.QueryRow(ctx, `SELECT data = $2::jsonb FROM machine_experience WHERE machine_id = $1`, m.MachineID, data).Scan(&same)
+	known := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) || same {
+		return err
+	}
+	if err := p.saveOnsets(ctx, m, known); err != nil {
+		return err
+	}
+	_, err = p.pool.Exec(ctx, `INSERT INTO machine_experience (machine_id, data, seen_at) VALUES ($1, $2, $3)
+		ON CONFLICT (machine_id) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at`, m.MachineID, data, m.SeenAt)
 	return err
 }
 
@@ -62,7 +71,9 @@ func (m *Memory) SaveExperience(_ context.Context, x MachineExperience) error {
 	}
 	texto.CleanAll(&x.Data)
 	x.SeenAt = x.SeenAt.UTC()
+	_, known := m.experience[x.MachineID]
 	m.experience[x.MachineID] = x
+	m.saveOnsets(x, known)
 	return nil
 }
 

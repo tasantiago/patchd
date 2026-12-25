@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/aftereffect"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/helpdesk"
@@ -69,6 +70,7 @@ type Store interface {
 	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	delivery.ReviewStore
+	aftereffect.Store
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
@@ -118,7 +120,8 @@ type Watcher struct {
 	// Wake adianta a próxima passada (Bell): o que não espera os 5 minutos. nil: nunca.
 	Wake chan struct{}
 
-	sent Unsaved // o que saiu e o banco ainda não guardou
+	effect aftereffect.Service // o que começou depois de uma atualização (effects.go)
+	sent   Unsaved             // o que saiu e o banco ainda não guardou
 }
 
 // message é um e-mail a mandar e as chaves que ele cobre.
@@ -243,6 +246,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 		m, err = w.deliveries(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+		m, err = w.effects(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}

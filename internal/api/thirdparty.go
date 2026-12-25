@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tasantiago/patchd/internal/aftereffect"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -316,7 +318,8 @@ type tpProgramView struct {
 	pageBase
 	P      tpProgram
 	Rows   []tpInstallRow
-	Custom bool // incluído pelo painel (customapps.go)
+	Custom bool   // incluído pelo painel (customapps.go)
+	Effect string // o que começou depois de uma versão dele (aftereffect.go)
 	// Instaladores guardados e aprovação (Aula 14.5); Install nil: a regra não tem install.
 	Install  *tpInstallInfo
 	Mac      *macProgram // nos Macs, pelo Installomator (tpmac.go); nil: sem regra, ou nenhum Mac o tem
@@ -394,6 +397,9 @@ func (a *api) thirdPartyProgramPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Custom = a.isCustom(app)
 	v.Title = v.P.Program
+	v.Effect = a.effectOn(r.Context(), func(s aftereffect.Suspect) bool {
+		return s.Type == jobs.TypeThirdParty && strings.HasPrefix(s.Key, app+" ")
+	})
 	for _, in := range v.P.Installs {
 		v.Rows = append(v.Rows, tpInstallRow{tpInstall: in, Label: strings.ToLower(in.State), Class: tpClass(in.State), ScopeLabel: scopeLabel(in.Scope)})
 	}

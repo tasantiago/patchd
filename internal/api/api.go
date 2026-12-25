@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/aftereffect"
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
@@ -242,7 +243,7 @@ type Store interface {
 	TempAdmins(ctx context.Context, f store.TempAdminFilter) ([]store.TempAdmin, error)
 	UpdateTempAdmin(ctx context.Context, t store.TempAdmin, was string) (bool, error)
 	SaveExperience(ctx context.Context, m store.MachineExperience) error // docs/lentidao.md
-	Experiences(ctx context.Context, since time.Time) ([]store.MachineExperience, error)
+	aftereffect.Store                                                    // as leituras das quedas, quando começaram e o que foi instalado
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -507,6 +508,7 @@ type api struct {
 	fetches     tpFetchBoard                         // Aula 23.3: o download em andamento e o último de cada programa
 	assets      assetCache                           // Aula 23.6: o patrimônio, pelo tombo
 	invList     listCache                            // a lista do Inventário por alguns segundos (listcache.go)
+	effect      aftereffect.Service                  // o que começou depois de uma atualização, por alguns minutos (aftereffect.go)
 	covCache    coverageCache                        // o parque conferido, por alguns minutos (coverage.go)
 	discovery   *scanState                           // Aula 23.7: a varredura em andamento
 	netDial     descoberta.Dial                      // Aula 23.7: a sondagem TCP; nil: o dialer padrão
@@ -566,7 +568,7 @@ type api struct {
 func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	a := &api{store: st, logger: logger, now: func() time.Time { return time.Now().UTC() }, brand: "patchd",
 		hashSlots: make(chan struct{}, loginConcurrent), enrolling: make(chan struct{}, enrollSlots), discovery: &scanState{},
-		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}}
+		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}, effect: aftereffect.Service{Store: st}}
 	_, _ = rand.Read(a.factorKey[:]) // nunca falha (crypto/rand, Go 1.24+)
 	for _, o := range opts {
 		o(a)

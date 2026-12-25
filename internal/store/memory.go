@@ -39,6 +39,7 @@ type Memory struct {
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	usb               []USBDevice            // os pen drives vistos (usb.go)
 	experience        map[string]MachineExperience
+	onsets            map[string][]CrashOnset
 	tempAdmins        []TempAdmin
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)

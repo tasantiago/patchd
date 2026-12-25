@@ -150,7 +150,7 @@ func TestAgenteComOBancoFalhando(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, priv, _ := jobs.GenerateKey()
-	extras := []string{"software_rules", "missing_cases", "machine_people", "machine_isolations", "bait_hits", "machine_experience", "temp_admins", "usb_devices"} // o que não pode derrubar o agente
+	extras := []string{"software_rules", "missing_cases", "machine_people", "machine_isolations", "bait_hits", "machine_experience", "crash_onsets", "temp_admins", "usb_devices"} // o que não pode derrubar o agente
 	servidor := func() http.Handler {
 		return api.New(st, slog.New(slog.DiscardHandler), api.WithJobKey(priv), api.WithSettings(parametrosFixos{api.PenDrivesKey: "1"}))
 	} // novo a cada uso: o limite de pedidos por máquina
