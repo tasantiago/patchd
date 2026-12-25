@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,15 +34,54 @@ func (c *comTrend) VisionOneEndpoints(context.Context) ([]visionone.EndpointRow,
 
 const semAgente = "/painel/inventario/sem-agente"
 
+// bancoDoParque é o que estes testes pedem ao banco, seja ele a memória ou o PostgreSQL.
+type bancoDoParque interface {
+	api.Store
+	CreatePanelSession(context.Context, []byte, panel.Session) error
+	NoteRefusedEnrollment(context.Context, identity.RefusedEnrollment) error
+	AuditEvents(context.Context, store.AuditFilter) ([]store.AuditEvent, error)
+}
+
+// nosDoisBancos roda o teste com a memória e com o PostgreSQL de verdade (pulado sem PATCHD_TEST_DATABASE_URL): as consultas têm de dizer o mesmo.
+func nosDoisBancos(t *testing.T, teste func(t *testing.T, h http.Handler, st bancoDoParque), opts ...api.Option) {
+	t.Helper()
+	t.Run("memoria", func(t *testing.T) {
+		st := &comTrend{Memory: store.NewMemory()}
+		h := parqueConferido(t, st, func(_ string, ha time.Duration, grava func()) {
+			st.SetClock(func() time.Time { return time.Now().UTC().Add(-ha) })
+			grava()
+			st.SetClock(time.Now)
+		}, func(eps []visionone.EndpointRow) error { st.eps = eps; return nil }, opts...)
+		teste(t, h, st)
+	})
+	t.Run("postgres", func(t *testing.T) {
+		st, pool := postgresComConexao(t)
+		h := parqueConferido(t, st, func(id string, ha time.Duration, grava func()) {
+			grava()
+			if _, err := pool.Exec(context.Background(), `UPDATE machines SET last_seen_at = $2, state_at = $2 WHERE id = $1`, id, time.Now().Add(-ha)); err != nil {
+				t.Fatal(err)
+			}
+		}, func(eps []visionone.EndpointRow) error {
+			for i := range eps {
+				eps[i].AgentGUID = "guid-" + strconv.Itoa(i)
+			}
+			r := visionone.SyncResult{Endpoints: eps}
+			r.Status.Endpoints.OK = true
+			return st.SaveVisionOneSync(context.Background(), r)
+		}, opts...)
+		teste(t, h, st)
+	})
+}
+
 // parqueConferido monta um parque com um de cada: um que fala, um ligado com o agente parado, um em silêncio, e os que as outras fontes viram sem ele.
-func parqueConferido(t *testing.T, opts ...api.Option) (http.Handler, *comTrend) {
+func parqueConferido(t *testing.T, st bancoDoParque, falouHa func(id string, ha time.Duration, grava func()), trend func([]visionone.EndpointRow) error, opts ...api.Option) http.Handler {
 	t.Helper()
 	ctx, agora := context.Background(), time.Now().UTC()
-	st := &comTrend{Memory: store.NewMemory()}
-	abreSessao(t, st.Memory, sessaoTeste, agora)
-	if err := st.CreatePanelSession(ctx, identity.Hash(sessaoAdmin), panel.Session{Username: "thyago", Role: panel.RoleAdmin, Source: panel.SourceAD, CreatedAt: agora,
-		ExpiresAt: agora.Add(time.Hour), LastSeenAt: agora}); err != nil {
-		t.Fatal(err)
+	for cookie, s := range map[string]panel.Session{sessaoTeste: {Username: "consulta", Role: panel.RoleRead, Source: panel.SourceLocal}, sessaoAdmin: {Username: "thyago", Role: panel.RoleAdmin, Source: panel.SourceAD}} {
+		s.CreatedAt, s.ExpiresAt, s.LastSeenAt = agora, agora.Add(time.Hour), agora
+		if err := st.CreatePanelSession(ctx, identity.Hash(cookie), s); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, m := range []struct {
 		id, nome, mac string
@@ -56,27 +96,29 @@ func parqueConferido(t *testing.T, opts ...api.Option) (http.Handler, *comTrend)
 		{"7aa604f7-0003", "PC-EM-CASA", "aa:00:00:00:00:03", 4 * 24 * time.Hour, nil},
 		{"7aa604f7-0004", "PC-QUIETO", "aa:00:00:00:00:04", 40 * 24 * time.Hour, nil},
 	} {
-		st.SetClock(func() time.Time { return agora.Add(-m.ha) })
-		if _, err := st.SaveInventory(ctx, m.id, protocol.InventoryReport{SchemaVersion: 1, Hash: m.id, OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: m.nome}}); err != nil {
-			t.Fatal(err)
-		}
-		if err := st.SaveHostState(ctx, m.id, &protocol.MachineState{Interfaces: []protocol.NetInterface{{Name: "eth0", MAC: m.mac, Up: true}}, Neighbors: m.vizinhos}, ""); err != nil {
-			t.Fatal(err)
-		}
+		falouHa(m.id, m.ha, func() {
+			if _, err := st.SaveInventory(ctx, m.id, protocol.InventoryReport{SchemaVersion: 1, Hash: m.id, OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: m.nome}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.SaveHostState(ctx, m.id, &protocol.MachineState{Interfaces: []protocol.NetInterface{{Name: "eth0", MAC: m.mac, Up: true}}, Neighbors: m.vizinhos}, ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
-	st.SetClock(time.Now)
 	h1, h3 := agora.Add(-time.Hour), agora.Add(-3*time.Hour)
-	st.eps = []visionone.EndpointRow{
+	if err := trend([]visionone.EndpointRow{
 		{Name: "PC-FALA", MachineID: "60ef97e4-0001", Via: visionone.ViaName, EPPLastConnected: &h1},
 		{Name: "PC-EM-CASA", MachineID: "7aa604f7-0003", Via: visionone.ViaName, EPPLastConnected: &h1},
 		{Name: "NOVO-01", IPs: []string{"172.17.0.1", "192.0.2.50"}, OSName: "Windows 11 Pro", EDRLastConnected: &h3},
 		{Name: `<script>x</script>`, OSName: "Windows 10", EPPLastConnected: &h3},
 		{Name: "NUNCA-FALOU"},
+	}); err != nil {
+		t.Fatal(err)
 	}
 	if err := st.NoteRefusedEnrollment(ctx, identity.RefusedEnrollment{Computer: "hw:9", TokenID: 0, Reason: identity.RefusedExpired, Hostname: "NOVO-02", OSFamily: "windows", Address: "192.0.2.61", LastAt: agora}); err != nil {
 		t.Fatal(err)
 	}
-	return api.New(st, slog.New(slog.DiscardHandler), opts...), st
+	return api.New(st, slog.New(slog.DiscardHandler), opts...)
 }
 
 // enviaLista manda a lista como o navegador: colada ou num arquivo.
@@ -98,8 +140,9 @@ func enviaLista(h http.Handler, cookie, texto, arquivo, conteudo string) *httpte
 }
 
 // A página diz quem está sem o agente e quem o tem parado, sem lista nenhuma; com a lista, também quem só ela conhece.
-func TestSemOAgente(t *testing.T) {
-	h, st := parqueConferido(t)
+func TestSemOAgente(t *testing.T) { nosDoisBancos(t, semOAgente) }
+
+func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
 	if f := faltando(b, `<span class="kpi-val ">16%</span>`, `<span class="kpi-val v-laranja">2</span>`, `<span class="kpi-val v-vermelho">3</span>`, `<span class="kpi-val v-cinza">1</span>`,
 		`<a href="/painel/maquinas/7aa604f7-0002"><b>PC-PAROU</b></a>`, "PC-FALA o viu na rede há 2 h", "Está na rede: abra o instalador por cima",
@@ -198,8 +241,9 @@ func TestSemOAgenteSemNada(t *testing.T) {
 }
 
 // Dispensar tira da conta quem não precisa do agente, um a um ou pelo começo do nome, e dá para voltar atrás.
-func TestDispensarDoAgente(t *testing.T) {
-	h, st := parqueConferido(t)
+func TestDispensarDoAgente(t *testing.T) { nosDoisBancos(t, dispensarDoAgente) }
+
+func dispensarDoAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
 	if f := faltando(b, `<input type="hidden" name="nome" value="novo-01"><button class="sec" type="submit"`, `<a href="?ver=dispensados">0 dispensados</a>`); len(f) > 0 {
 		t.Errorf("faltou %q em\n%s", f, b)
@@ -259,7 +303,10 @@ func TestAgenteParadoNasOutrasPaginas(t *testing.T) {
 		{MachineID: "60ef97e4-0001", Hostname: "PC-FALA", OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora},
 		{MachineID: "7aa604f7-0002", Hostname: "PC-PAROU", OS: "Windows 11 Pro", State: "sem_dado_recente", LastSeenAt: agora.Add(-5 * 24 * time.Hour)},
 		{MachineID: "7aa604f7-0004", Hostname: "PC-QUIETO", OS: "Windows 11 Pro", State: "sem_dado_recente", LastSeenAt: agora.Add(-40 * 24 * time.Hour)}}}
-	h, _ := parqueConferido(t, api.WithCompliance(&complianceFalso{fleet: parque}))
+	nosDoisBancos(t, agenteParadoNasOutrasPaginas, api.WithCompliance(&complianceFalso{fleet: parque}))
+}
+
+func agenteParadoNasOutrasPaginas(t *testing.T, h http.Handler, _ bancoDoParque) {
 	inicio := func(cookie string) string { return pagina(h, "GET", "/painel/", cookie, nil).Body.String() }
 	if f := faltando(inicio(sessaoAdmin), "Ligados, com o agente parado", `href="/painel/inventario/sem-agente?ver=parados"`, "Computadores sem o agente", `href="/painel/inventario/sem-agente?ver=faltam"`); len(f) > 0 {
 		t.Errorf("a página inicial de quem administra: faltou %q", f)
@@ -282,7 +329,11 @@ func TestAgenteParadoNasOutrasPaginas(t *testing.T) {
 func TestCentralQueSumiu(t *testing.T) {
 	agora := time.Now().UTC()
 	parque := protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: "60ef97e4-0001", Hostname: "PC-FALA", OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora}}}
-	h, st := parqueConferido(t, api.WithCompliance(&complianceFalso{fleet: parque}))
+	nosDoisBancos(t, centralQueSumiu, api.WithCompliance(&complianceFalso{fleet: parque}))
+}
+
+func centralQueSumiu(t *testing.T, h http.Handler, st bancoDoParque) {
+	agora := time.Now().UTC()
 	if b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String(); strings.Contains(b, "Sem a Central") || strings.Contains(b, `id="sem-central"`) {
 		t.Error("com a Central no lugar, não há o que dizer")
 	}

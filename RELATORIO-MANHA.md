@@ -49,7 +49,7 @@ três entregas entraram de madrugada; as outras são desta manhã.
 
 ## Como foi testado
 
-- **110 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac.
+- **Mais de 110 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac.
 - **Instalação de verdade nos três sistemas**, em máquinas do CI: o `.msi`, o `.pkg` e o `.deb` baixados do painel, com o agente e o serviço de verdade. No
   Linux e no Mac, também com o token gasto: o agente espera, alguém renova, e o computador entra.
 - **A página Sem o agente** abre em 0,2 segundo com 3.000 computadores de mentira.
@@ -75,6 +75,6 @@ três entregas entraram de madrugada; as outras são desta manhã.
 - **Assinar os executáveis** com um certificado de assinatura de código. É o que mais reduziria alarme falso e o aviso do SmartScreen, e custa dinheiro.
 - **Quatro ramos de teste no GitHub** (`inst/sonda`, `inst/sonda-arm`, `av/sonda` e `linux/sonda`) podem ser apagados. Não apaguei, pela sua regra.
 
-As entregas são as PRs #208 a #218. O plano está na fase 18 do [PLANO.md](PLANO.md); os guias, em
+As entregas são as PRs #208 a #219. O plano está na fase 18 do [PLANO.md](PLANO.md); os guias, em
 [docs/cobertura.md](docs/cobertura.md), [docs/registros-recusados.md](docs/registros-recusados.md), [docs/antivirus.md](docs/antivirus.md) e
 [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
