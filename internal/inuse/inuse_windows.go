@@ -80,6 +80,9 @@ type processInfo struct {
 	Restartable int32
 }
 
+// Holders: os programas deste computador que têm o arquivo aberto agora. Vazio: nenhum, ou o Windows não disse.
+func Holders(path string) []string { return holders(path) }
+
 // holders: os programas deste computador que têm o arquivo aberto, pelo Gerenciador de Reinicialização do Windows.
 func holders(path string) (out []string) {
 	if procStart.Find() != nil {
