@@ -188,6 +188,8 @@ func tables(a Agent, setupSize int, withCA bool) []msi.Table {
 			{"ALLUSERS", "1"},
 			{"REBOOT", "ReallySuppress"}, // sem isto, um /qn com arquivo em uso reiniciaria o computador sem perguntar
 			{"REINSTALLMODE", "emus"},    // a versão mais nova fica; a mesma é posta de novo
+			// Sem isto, os dois cliques onde o agente já roda abririam uma pergunta sobre o programa em uso, que é o serviço, e ele é parado logo depois.
+			{"MSIRESTARTMANAGERCONTROL", "Disable"},
 			{"SecureCustomProperties", image},
 		}},
 		{Name: "Directory", Columns: []msi.Column{{Name: "Directory", Type: id.Key()}, {Name: "Directory_Parent", Type: id.Null()}, {Name: "DefaultDir", Type: msi.Shown(255)}}, Rows: [][]any{
@@ -213,7 +215,7 @@ func tables(a Agent, setupSize int, withCA bool) []msi.Table {
 			{Name: "Language", Type: msi.Text(20).Null()}, {Name: "Attributes", Type: msi.Short.Null()}, {Name: "Sequence", Type: msi.Short}}, Rows: [][]any{ // 512: sem ele, a instalação para
 			{"agente", pkgService, "PATCHDAG.EXE|patchd-agent.exe", len(a.Data), dotted(version), "1046", 512, 1},
 			// A versão é inventada: o arquivo que tem uma sempre toma o lugar do que não tem, e um que tenha ficado de outra vez não segura o novo.
-			{"dados", pkgSetup, "PATCHDRE.JSO|" + fileName, setupSize, "65535.65535.65535.65535", nil, 512, 2},
+			{"dados", pkgSetup, "PATCHDRE.JSO|" + fileName, setupSize, "65535.65535.65535.65535", "0", 512, 2},
 		}},
 		{Name: "Media", Columns: []msi.Column{{Name: "DiskId", Type: msi.Short.Key()}, {Name: "LastSequence", Type: msi.Short}, {Name: "DiskPrompt", Type: msi.Shown(64).Null()}, {Name: "Cabinet", Type: name.Null()},
 			{Name: "VolumeLabel", Type: msi.Text(32).Null()}, {Name: "Source", Type: id.Null()}}, Rows: [][]any{

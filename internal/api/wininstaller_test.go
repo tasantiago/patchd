@@ -1,8 +1,8 @@
 package api_test
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -11,14 +11,16 @@ import (
 	"testing"
 
 	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/msi/msitest"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
-// docs/instalar-no-windows.md: o token criado no painel já vem com o .exe: o agente publicado, com o servidor, a CA e o token no fim.
+// docs/instalar-no-windows.md: o token criado no painel já vem com o .msi: o agente publicado, com o servidor, a CA e o token ao lado.
 func TestInstaladorDoWindows(t *testing.T) {
-	agentes := map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo", "patchd-agent-windows-arm64.exe": "MZ corpo arm"}
+	const sabe = " patchd-registro.json" // o agente que lê o que o .msi deixa
+	agentes := map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo" + sabe, "patchd-agent-windows-arm64.exe": "MZ corpo arm" + sabe}
 	par := parametrosFixos{api.RelayKey: "203.0.113.10:8443"}
 	h, st, log := ambientePaginas(t, api.WithSettings(par), api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", agentes)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
 	cria := func(h http.Handler, onde string) (cartao, token string) {
@@ -29,8 +31,8 @@ func TestInstaladorDoWindows(t *testing.T) {
 		return cartao, regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
 	}
 	c, token := cria(h, "interna")
-	for _, quer := range []string{`action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="` + token + `"><button type="submit" name="processador" value="amd64">Baixar o instalador (.exe)</button>`,
-		`value="arm64" class="sec">Para computadores com processador ARM</button>`, `patchd-agente-0.90.0.exe /quiet`, "<details><summary>Pelo PowerShell, com os arquivos separados</summary>", `.\patchd-agent-windows-amd64.exe install`} {
+	for _, quer := range []string{`action="/painel/configuracao/agente/windows"><input type="hidden" name="token" value="` + token + `"><button type="submit" name="processador" value="amd64">Baixar o instalador (.msi)</button>`,
+		`value="arm64" class="sec">Para computadores com processador ARM</button>`, `msiexec /i patchd-agente-0.90.0.msi /qn`, `if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn`, "<details><summary>Pelo PowerShell, com os arquivos separados</summary>", `.\patchd-agent-windows-amd64.exe install`} {
 		if !strings.Contains(c, quer) {
 			t.Errorf("faltou %q em %s", quer, c)
 		}
@@ -39,23 +41,30 @@ func TestInstaladorDoWindows(t *testing.T) {
 		r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessao, url.Values{"token": {token}, "processador": {processador}, "rele": {rele}})
 		return r.Result(), r.Body.Bytes()
 	}
-	abre := func(corpo []byte) (winpkg.Setup, string) {
+	abre := func(corpo []byte) (s winpkg.Setup, agente string) {
 		t.Helper()
-		s, n, err := winpkg.Read(bytes.NewReader(corpo), int64(len(corpo)))
-		if err != nil || s == nil {
+		p, err := msitest.Open(corpo)
+		if err != nil {
 			t.Fatalf("o instalador não se lê: %v", err)
 		}
-		return *s, string(corpo[:n])
+		_, l, err := msitest.Cabinet(p.Streams["patchd.cab"])
+		if err == nil {
+			err = json.Unmarshal(l["dados"], &s)
+		}
+		if err != nil {
+			t.Fatalf("o gabinete do instalador: %v", err)
+		}
+		return s, string(l["agente"])
 	}
 	r, corpo := baixa(sessaoAdmin, "amd64", token, "")
-	if r.StatusCode != http.StatusOK || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0.exe"` || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Content-Length") != strconv.Itoa(len(corpo)) {
+	if r.StatusCode != http.StatusOK || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0.msi"` || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Content-Length") != strconv.Itoa(len(corpo)) {
 		t.Fatalf("%d %v", r.StatusCode, r.Header)
 	}
-	if s, agente := abre(corpo); agente != "MZ corpo" || s != (winpkg.Setup{Server: "https://patchd.exemplo:8443", Token: token, CA: caDeTeste}) {
+	if s, agente := abre(corpo); agente != "MZ corpo"+sabe || s != (winpkg.Setup{Server: "https://patchd.exemplo:8443", Token: token, CA: caDeTeste}) {
 		t.Errorf("%q %+v", agente, s)
 	}
 	r, corpo = baixa(sessaoAdmin, "arm64", token, "")
-	if _, agente := abre(corpo); agente != "MZ corpo arm" || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0-arm64.exe"` {
+	if _, agente := abre(corpo); agente != "MZ corpo arm"+sabe || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0-arm64.msi"` {
 		t.Errorf("ARM: %q %v", agente, r.Header)
 	}
 	if strings.Contains(log.String(), token) {
@@ -80,9 +89,14 @@ func TestInstaladorDoWindows(t *testing.T) {
 	if s, _ := abre(corpo); s.Relay != "203.0.113.10:8443" {
 		t.Errorf("sem o relé: %+v", s)
 	}
-	// Sem o agente do Windows, a página diz por quê, e o comando fica à vista.
-	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-darwin-arm64": "x"})), "v0.90.0"))
-	if c, _ := cria(h, "interna"); !strings.Contains(c, "a versão publicada não tem o agente do Windows") || strings.Contains(c, "agente/windows") || !strings.Contains(c, "<details open>") {
-		t.Errorf("sem o agente do Windows: %s", c)
+	// Sem o agente do Windows, ou com um anterior ao .msi, a página diz por quê, e o comando fica à vista.
+	for porque, publicados := range map[string]map[string]string{
+		"a versão publicada não tem o agente do Windows":                                    {"patchd-agent-darwin-arm64": "x"},
+		"o agente publicado (v0.90.0) é anterior a este instalador. Publique a versão nova": {"patchd-agent-windows-amd64.exe": "MZ antigo"},
+	} {
+		h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", publicados)), "v0.90.0"))
+		if c, _ := cria(h, "interna"); !strings.Contains(c, porque) || strings.Contains(c, "agente/windows") || !strings.Contains(c, "<details open>") {
+			t.Errorf("queria %q: %s", porque, c)
+		}
 	}
 }
