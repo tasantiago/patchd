@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -43,8 +45,11 @@ func InstallWindows(ctx context.Context, in WindowsInstall) error {
 	return installAt(ctx, winrm.NewEndpoint(ip.String(), 5986, true, false, nil, nil, nil, 90*time.Second), ntlmLine, in)
 }
 
-// ntlmLine é uma conexão com a estação, autenticada. Leva uma pergunta de cada vez.
-func ntlmLine() winrm.Transporter { return &winrm.ClientNTLM{} }
+// ntlmLine é uma conexão com a estação, autenticada. Leva uma pergunta de cada vez. Vai direto, como a varredura: o proxy do servidor é para a
+// internet, e a estação está na rede de dentro.
+func ntlmLine() winrm.Transporter {
+	return winrm.NewClientNTLMWithProxyFunc(func(*http.Request) (*url.URL, error) { return nil, nil })
+}
 
 func installAt(ctx context.Context, endpoint *winrm.Endpoint, line func() winrm.Transporter, in WindowsInstall) error {
 	// A estação tem um minuto para cada resposta: a primeira entrada da conta cria o perfil dela, e passa de quinze segundos. A conexão espera mais
