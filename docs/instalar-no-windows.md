@@ -16,7 +16,7 @@ dele ([macos.md](macos.md)) e o Linux, o `.deb` e o `.rpm` ([linux.md](linux.md)
 | *Pronto: este computador está registrado* | Ele aparece no painel na hora, e o inventário chega em um ou dois minutos. Não é preciso reiniciar |
 | *Já estava registrado* | O agente já estava lá, e funciona. O token não foi gasto |
 | *O servidor não respondeu agora* | O agente ficou instalado e se registra sozinho quando alcançar o servidor, se o token ainda valer |
-| *O servidor recusou o token* | Ele venceu, foi revogado ou acabou. Crie outro, baixe o instalador de novo e abra-o por cima |
+| *O servidor recusou o token* | Ele venceu, foi revogado ou acabou. **Renove-o** no painel, e o computador entra sozinho em até 5 minutos ([registros-recusados.md](registros-recusados.md)). O revogado não volta: crie outro, baixe o instalador de novo e abra-o por cima |
 | *Já está registrado em outro servidor* | O computador continua no dele. A janela diz qual arquivo apagar para trazê-lo |
 | *O serviço do agente não iniciou, e nada foi instalado* | Em geral, o antivírus segurou o programa: veja [antivirus.md](antivirus.md) |
 | *O administrador do sistema definiu diretivas para impedir esta instalação* | Quem abriu não é administrador, e a política não deixa pedir a senha de um. Num Prompt de Comando aberto com a conta dele: `msiexec /i` e o arquivo |
@@ -42,7 +42,8 @@ A linha do `instalar.cmd`:
 if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn
 ```
 
-**A GPO pode ficar.** O computador que já se registrou nem lê o arquivo. O novo da OU entra sozinho. Quando o token vencer, troque o arquivo.
+**A GPO pode ficar.** O computador que já se registrou nem lê o arquivo. O novo da OU entra sozinho. Para ela, crie o token com 30 dias e **Máquinas: 0**:
+perto de vencer, o patchd avisa, e renovar é um botão, **sem trocar o arquivo** ([registros-recusados.md](registros-recusados.md)).
 
 **Como a ferramenta sabe que já está instalado:** existe o arquivo `C:\Program Files\patchd\patchd-agent.exe`. Não use o código do produto: o
 pacote não se registra no Windows ([por quê](#como-o-arquivo-é-feito)). Pelo mesmo motivo, a parte **Instalação de software** da GPO e o
@@ -57,8 +58,9 @@ pacote não se registra no Windows ([por quê](#como-o-arquivo-é-feito)). Pelo 
 
 ## Falhou?
 
-- **Instalou, e não aparece no painel:** o motivo está em `C:\ProgramData\patchd\logs\agent.log`. Com um token novo, baixe o arquivo de novo (o
-  token vai dentro dele) e abra-o por cima.
+- **Instalou, e não aparece no painel:** veja em **Configuração › Agente** se ele está entre os que não conseguem se registrar: ali está o motivo, e o
+  botão que renova o token ([registros-recusados.md](registros-recusados.md)). Se não está, o pedido não chegou ao servidor: o motivo fica no
+  computador, em `C:\ProgramData\patchd\logs\agent.log`.
 - **Não instalou:** o motivo está no Visualizador de Eventos, em Aplicativo, na fonte *MsiInstaller*. Para o passo a passo, acrescente
   `/l*v C:\Windows\Temp\patchd.log` ao comando. O token não aparece nele.
 

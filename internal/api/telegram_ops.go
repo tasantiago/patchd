@@ -33,6 +33,7 @@ var tgCommands = []telegram.Command{
 	{Command: "visita", Description: "vai a um prédio? o que precisa de mão por lá"},
 	{Command: "avisos", Description: "avisos da TI na Central: publicar e encerrar"},
 	{Command: "pendencias", Description: "o que espera aprovação"},
+	{Command: "registros", Description: "quem não consegue se registrar, e renovar o token"},
 	{Command: "diagnostico", Description: "o que está errado numa máquina"},
 	{Command: "seguranca", Description: "computadores expostos; com o nome, um deles"},
 	{Command: "cancelar", Description: "desiste do que está em andamento"},
@@ -174,6 +175,7 @@ type fleetSummary struct {
 	SecKnown               bool
 	PerfOpen               int
 	Sources                int
+	Refused                int // não conseguem se registrar (refused.go)
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
 	Down                   systemsOut // sistemas da instituição fora do ar
@@ -229,6 +231,9 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		}
 	}
 	s.Sources = len(seen)
+	if s.Refused, err = a.refusedNow(ctx); err != nil {
+		return s, err
+	}
 	forb, err := a.store.SoftwareFindings(ctx, store.SoftwareFindingFilter{})
 	if err != nil {
 		return s, err
@@ -310,6 +315,7 @@ func (s fleetSummary) text() telegram.HTML {
 	line(s.Forbidden, "⛔", "com programa não autorizado")
 	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
 	line(s.Sources, "🔎", "com a busca de atualizações falhando")
+	line(s.Refused, "🔑", "sem conseguir se registrar: /registros")
 	line(s.JobsFailed, "❌", "tarefa(s) com falha em 24 h")
 	if n := s.Patches + s.TPs + s.Requests; n > 0 {
 		h += telegram.Fmt("\n📋 <b>%d</b> esperando aprovação (%d correções, %d programas, %d pedidos): /pendencias", n, s.Patches, s.TPs, s.Requests)

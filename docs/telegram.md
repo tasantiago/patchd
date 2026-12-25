@@ -38,12 +38,16 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,aprovacoes,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
+   (`pedidos,aprovacoes,sugestoes,campanhas,fontes,registros,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
    menos as sugestões (o canal é da equipe que atende); no e-mail, o padrão são só pedidos, campanhas e fontes.
    - **Quem aprovou o quê** (`aprovacoes`): quem aprovou, revogou ou recusou uma atualização, um programa ou um pedido da Central, e quem
      ligou, parou ou retomou uma entrega. Diz a pessoa, por onde (painel, robô ou linha de comando), a hora, a nota, em quantos computadores
      falta e se vai sozinha. Junta o que a pessoa fez de uma vez: sai um ou dois minutos depois que ela para, e uma atualização de 60 CVEs é
      uma linha. Quem escolheu os avisos pela tela já o recebe ligado; quem tem a lista no `.env` precisa acrescentar `aprovacoes`.
+   - **Quem não consegue se registrar** (`registros`): os computadores que tentam entrar com um token que venceu, acabou ou foi revogado, e o token de
+     um instalador em uso que está para vencer, com o botão **Renovar o token**: o instalador que está na rede volta a servir sem ninguém trocá-lo
+     ([registros-recusados.md](registros-recusados.md)). Quem escolheu os avisos pela tela já o recebe ligado; quem tem a lista no `.env` precisa
+     acrescentar `registros`.
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
@@ -184,6 +188,7 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/registros      quem não consegue se registrar, com o botão que renova o token (registros-recusados.md)
 /sistemas       os sistemas da instituição estão no ar? (sistemas.md)
 /erro CÓDIGO    o que quer dizer um código de erro, o que fazer e o que dizer à pessoa (codigos.md)
 /visita PRÉDIO  o que precisa de mão num prédio, e o que levar; sem o nome, todos os prédios (visita.md)

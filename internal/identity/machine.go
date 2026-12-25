@@ -27,6 +27,8 @@ type EnrollmentToken struct {
 	MaxUses   int
 	Uses      int
 	RevokedAt *time.Time
+	RenewedAt *time.Time // quando ganhou o prazo de agora; nil: é o de quando foi criado
+	LastUseAt *time.Time // quando o último computador entrou com ele
 	// Relay: token de registro pelo relé, de uso único, que só vale pela porta do relé.
 	Relay bool
 	// Both: vale na rede interna e pelo relé, com quantidade configurável (0 = ilimitado) e
@@ -51,12 +53,12 @@ func (t EnrollmentToken) RelayMismatch(viaRelay bool) string {
 func (t EnrollmentToken) Status(now time.Time) string {
 	switch {
 	case t.RevokedAt != nil:
-		return "revogado"
+		return RefusedRevoked
 	case !t.ExpiresAt.IsZero() && !now.Before(t.ExpiresAt):
-		return "expirado"
+		return RefusedExpired
 	case t.MaxUses > 0 && t.Uses >= t.MaxUses:
-		return "esgotado"
+		return RefusedUsedUp
 	default:
-		return "válido"
+		return tokenValid
 	}
 }

@@ -50,8 +50,9 @@ func (p *Postgres) CreateBothEnrollmentToken(ctx context.Context, hash []byte, n
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
 func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, relay, both_ports
-		FROM enrollment_tokens ORDER BY id DESC`)
+		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, relay, both_ports, renewed_at,
+		       (SELECT max(m.enrolled_at) FROM machines m WHERE m.enrollment_token_id = t.id)
+		FROM enrollment_tokens t ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -59,10 +60,11 @@ func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentT
 	list := []identity.EnrollmentToken{}
 	for rows.Next() {
 		var t identity.EnrollmentToken
-		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.Relay, &t.Both); err != nil {
+		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.Relay, &t.Both, &t.RenewedAt, &t.LastUseAt); err != nil {
 			return nil, err
 		}
 		t.CreatedAt, t.ExpiresAt, t.RevokedAt = t.CreatedAt.UTC(), t.ExpiresAt.UTC(), utc(t.RevokedAt)
+		t.RenewedAt, t.LastUseAt = utc(t.RenewedAt), utc(t.LastUseAt)
 		list = append(list, t)
 	}
 	return list, rows.Err()
@@ -119,16 +121,13 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 		FROM enrollment_tokens WHERE token_hash = $1 FOR UPDATE`, tokenHash).
 		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &tok.Relay, &tok.Both, &now)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("%w: token desconhecido", identity.ErrEnrollmentRejected)
+		return nil, identity.UnknownToken()
 	}
 	if err != nil {
 		return nil, err
 	}
-	if st := tok.Status(now); st != "válido" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, st)
-	}
-	if why := tok.RelayMismatch(nm.ViaRelay); why != "" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, why)
+	if err := tok.Refuses(now, nm.ViaRelay); err != nil {
+		return nil, err
 	}
 	adopted := false
 	if correlateApple && nm.Evidence.OSFamily == "darwin" && nm.Keys.Serial != "" {
@@ -207,6 +206,11 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 		}
 		l.CreatedAt = l.CreatedAt.UTC()
 		links = append(links, l)
+	}
+	// Entrou: sai da lista dos que não conseguiam (refusals.go).
+	if _, err := tx.Exec(ctx, `DELETE FROM enrollment_refusals WHERE computer = ANY($1) OR hostname <> '' AND lower(hostname) = lower($2)`,
+		refusedKeys(k), refusedName(*nm)); err != nil {
+		return nil, fmt.Errorf("lista dos registros recusados: %w", err)
 	}
 	return links, tx.Commit(ctx)
 }

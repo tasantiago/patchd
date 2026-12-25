@@ -1,11 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -28,7 +31,9 @@ comandos:
   create   cria um token de enrollment e o mostra uma única vez
            (-relay: só pelo relé, uso único; -both: na rede interna e pelo relé, quantidade configurável; 0 = ilimitado)
   list     lista os tokens (nunca os segredos)
-  revoke   revoga um token pelo ID
+  renew    dá prazo e usos novos a um token pelo ID, com o mesmo valor: o instalador já distribuído volta a servir
+  revoke   revoga um token pelo ID; o revogado não volta
+  refused  lista os computadores que tentaram se registrar e não puderam, e por quê
 
 A URL do banco vem da mesma configuração do servidor (PATCHD_DATABASE_URL ou _FILE).
 `
@@ -73,8 +78,12 @@ func runToken(args []string, look config.Lookup, stdout, stderr io.Writer) int {
 		return tokenCreate(ctx, st, args[1:], stdout, stderr)
 	case "list":
 		return tokenList(ctx, st, stdout, stderr)
+	case "renew":
+		return tokenRenew(ctx, st, args[1:], time.Now(), stderr)
 	case "revoke":
 		return tokenRevoke(ctx, st, args[1:], stderr)
+	case "refused":
+		return tokenRefused(ctx, st, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "patchd-server: comando desconhecido %q\n\n%s", args[0], tokenUsage)
 		return exitConfig
@@ -168,6 +177,85 @@ func tokenList(ctx context.Context, st *store.Postgres, stdout, stderr io.Writer
 			via = "rede e relé"
 		}
 		fmt.Fprintf(tw, "%d\t%s\t%d/%s\t%s\t%s\t%s\n", t.ID, t.Status(now), t.Uses, tokenUsesText(t.MaxUses), tokenExpiryText(t.ExpiresAt), via, t.Note)
+	}
+	_ = tw.Flush()
+	return exitOK
+}
+
+// tokenRenew dá prazo e usos novos a um token (docs/registros-recusados.md).
+func tokenRenew(ctx context.Context, st *store.Postgres, args []string, now time.Time, stderr io.Writer) int {
+	fs := flag.NewFlagSet("token renew", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	id := fs.Int64("id", 0, "ID do token (veja \"token list\")")
+	ttl := fs.Duration("ttl", 24*time.Hour, "validade a partir de agora: 0 = sem vencimento, ex.: 72h (máximo 720h; com o relé, 168h)")
+	uses := fs.Int("uses", 1, "quantas máquinas mais, a partir de agora; 0 = ilimitado")
+	if err := fs.Parse(args); err != nil {
+		return exitConfig
+	}
+	switch {
+	case *id <= 0:
+		fmt.Fprintln(stderr, "patchd-server: informe -id")
+		return exitConfig
+	case *uses < 0 || *uses > tokenMaxUses:
+		fmt.Fprintf(stderr, "patchd-server: -uses deve ficar entre 0 (ilimitado) e %d\n", tokenMaxUses)
+		return exitConfig
+	case *ttl < 0 || *ttl > tokenMaxTTL:
+		fmt.Fprintln(stderr, "patchd-server: -ttl deve ser de 0 (sem vencimento) até 720h (30 dias)")
+		return exitConfig
+	}
+	list, err := st.EnrollmentTokens(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: listar tokens: %v\n", err)
+		return exitRuntime
+	}
+	i := slices.IndexFunc(list, func(t identity.EnrollmentToken) bool { return t.ID == *id })
+	if i < 0 {
+		fmt.Fprintf(stderr, "patchd-server: token %d não existe\n", *id)
+		return exitRuntime
+	}
+	t := list[i]
+	switch {
+	case !t.Renewable():
+		fmt.Fprintf(stderr, "patchd-server: o token %d não volta: foi revogado, ou é do relé e já serviu à única máquina que podia; crie outro\n", *id)
+		return exitRuntime
+	case (t.Relay || t.Both) && (*ttl <= 0 || *ttl > 168*time.Hour):
+		fmt.Fprintln(stderr, "patchd-server: o token que vale pelo relé vence em até 168h (7 dias); -ttl 0 não vale")
+		return exitConfig
+	case t.Relay && *uses != 1:
+		fmt.Fprintln(stderr, "patchd-server: o token -relay é de uso único (-uses 1)")
+		return exitConfig
+	}
+	expires := time.Time{}
+	if *ttl > 0 {
+		expires = now.Add(*ttl).UTC()
+	}
+	ok, err := st.RenewEnrollmentToken(ctx, *id, expires, *uses)
+	if err != nil || !ok {
+		fmt.Fprintf(stderr, "patchd-server: renovar token: %v\n", cmp.Or(err, errors.New("ele foi revogado agora há pouco")))
+		return exitRuntime
+	}
+	fmt.Fprintf(stderr, "token %d renovado: mais %s máquina(s), validade %s. O valor é o mesmo: o instalador já distribuído volta a servir.\n", *id, tokenUsesText(*uses), tokenExpiryText(expires))
+	return exitOK
+}
+
+// tokenRefused lista quem tentou se registrar e não pôde. O nome e o endereço são o que cada computador disse de si.
+func tokenRefused(ctx context.Context, st *store.Postgres, stdout, stderr io.Writer) int {
+	list, err := st.RefusedEnrollments(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "patchd-server: listar os registros recusados: %v\n", err)
+		return exitRuntime
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "MÁQUINA\tSISTEMA\tDE ONDE\tTOKEN\tMOTIVO\tÚLTIMA TENTATIVA (UTC)\tTENTATIVAS")
+	for _, r := range list {
+		tok, from := "-", r.Address
+		if r.TokenID != 0 {
+			tok = fmt.Sprint(r.TokenID)
+		}
+		if r.ViaRelay {
+			from = "pelo relé"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\n", cmp.Or(r.Hostname, "-"), cmp.Or(r.OSFamily, "-"), cmp.Or(from, "-"), tok, r.Reason, r.LastAt.UTC().Format("2006-01-02 15:04"), r.Tries)
 	}
 	_ = tw.Flush()
 	return exitOK

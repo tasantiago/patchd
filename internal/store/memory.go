@@ -56,6 +56,8 @@ type Memory struct {
 	mu                sync.RWMutex
 	machines          map[string]*memMachine
 	tokens            []*memToken
+	refused           []identity.RefusedEnrollment // quem não conseguiu se registrar (refusals.go)
+	refusedSeq        int64
 	credentials       map[string]string // hash da credencial (como texto) → ID da máquina
 	keys              []memKeys         // chaves de identidade, na ordem de registro
 	links             []protocol.IdentityLink
@@ -376,19 +378,17 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 		}
 	}
 	if tok == nil {
-		return nil, fmt.Errorf("%w: token desconhecido", identity.ErrEnrollmentRejected)
+		return nil, identity.UnknownToken()
 	}
-	if st := tok.Status(m.now()); st != "válido" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, st)
-	}
-	if why := tok.RelayMismatch(nm.ViaRelay); why != "" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, why)
+	if err := tok.Refuses(m.now(), nm.ViaRelay); err != nil {
+		return nil, err
 	}
 	if _, exists := m.machines[nm.ID]; exists {
 		return nil, fmt.Errorf("ID de máquina repetido: %s", nm.ID)
 	}
 	tok.Uses++
 	now := m.now()
+	tok.LastUseAt = &now
 	m.machine(nm.ID).lastSeenAt = now
 	m.machine(nm.ID).agentVersion = nm.AgentVersion
 	m.credentials[string(nm.CredentialHash)] = nm.ID
@@ -402,6 +402,7 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 		}
 	}
 	m.keys = append(m.keys, memKeys{id: nm.ID, keys: nm.Keys})
+	m.enrolled(nm)
 	return links, nil
 }
 

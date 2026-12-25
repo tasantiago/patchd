@@ -157,6 +157,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Aprovações</b>
 /pendencias — o que espera aprovação (correções, terceiros e pedidos), com os botões
+/registros — os computadores que não conseguem se registrar, e o botão que renova o token do instalador
 /cancelar — desiste da aprovação (ou da recusa) em andamento
 
 <b>Atendimento</b>
@@ -226,6 +227,9 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			lastAlert = a.now()
 			if err := a.tgChannelAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: as aprovações do canal falharam; tento de novo na próxima passada", "error", err)
+			}
+			if err := a.tgEnrollAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o aviso dos registros recusados não saiu; tento de novo na próxima passada", "error", err)
 			}
 			if err := a.tgDigest(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: o resumo das pendências no canal falhou; tento de novo na próxima passada", "error", err)
@@ -510,6 +514,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgDiagnoseCommand(ctx, c, l, m.Chat.ID, arg)
+	case cmd == "/registros" || cmd == "/registro":
+		if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgEnrollCommand(ctx, c, m.Chat.ID)
 	case cmd == "/ps" || cmd == "/powershell":
 		a.tgTermCommand(ctx, c, m, jobs.ShellPowerShell, arg)
 	case cmd == "/cmd":
@@ -708,8 +718,11 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
-		if act.Kind == tgNoticeEnd {
+		switch act.Kind {
+		case tgNoticeEnd:
 			verb = "Encerrar"
+		case tgRenew:
+			verb = "Renovar"
 		}
 		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
 		if act.Kind == tgRequest {
@@ -781,6 +794,8 @@ func tgNothing(act tgAction) string {
 		return "Nada foi pedido"
 	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew:
 		return "Nada mudou"
+	case tgRenew:
+		return "Nada foi renovado"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
 		return "Nada foi pedido"
@@ -1043,6 +1058,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgQuickFix {
 		return a.tgQuickFixExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgRenew {
+		return a.tgRenewExecute(ctx, l, act.ID)
 	}
 	return "Ação desconhecida: nada foi aprovado."
 }
