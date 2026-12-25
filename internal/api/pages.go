@@ -1252,7 +1252,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .URL}}<form class="acao" method="post" enctype="multipart/form-data" action="/painel/configuracao/aparencia/logo"><input type="hidden" name="op" value="remover"><button class="perigo" type="submit">Remover o logotipo</button></form>{{end}}
 <p class="muted nota">PNG ou JPEG, até {{.MaxKB}} KB e {{.MaxSide}}×{{.MaxSide}} pixels. Quadrado (ou quase) e com fundo transparente fica melhor sobre o azul da barra. O servidor confere o conteúdo, não o nome do arquivo, e a troca fica na auditoria.</p></div></div></div>{{end}}{{end}}
 {{if eq .Tab "agente"}}<div class="card"><div class="card-cab"><h2>Instalar em computadores</h2><span class="muted">{{if .Version}}agente {{.Version}} · {{end}}um arquivo só por sistema</span></div>
-<p>Crie um token e baixe, na página que abre, o instalador do sistema: Windows (.exe), Mac (.pkg) ou Linux (.deb e .rpm). O endereço do servidor, a CA e o token já vão dentro.</p>{{if not .Files}}<p class="aviso">Ainda não há instaladores. {{.FilesNote}}</p>{{end}}
+<p>Crie um token e baixe, na página que abre, o instalador do sistema: Windows (.msi), Mac (.pkg) ou Linux (.deb e .rpm). O endereço do servidor, a CA e o token já vão dentro.</p>{{if not .Files}}<p class="aviso">Ainda não há instaladores. {{.FilesNote}}</p>{{end}}
 <form class="grade" method="post" action="/painel/configuracao/agente/token">
 <label for="nota">Descrição</label><input id="nota" name="nota" maxlength="{{.MaxNote}}" placeholder="ex.: notebooks da diretoria, outubro">
 <label for="validade">Validade</label><select id="validade" name="validade">{{range .TTLs}}<option value="{{.Hours}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>

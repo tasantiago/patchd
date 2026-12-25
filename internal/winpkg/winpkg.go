@@ -8,6 +8,8 @@ package winpkg
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,6 +55,23 @@ const (
 
 // CAFile é onde o agente guarda a CA do servidor, na pasta de dados: o serviço já nasce apontando para lá.
 const CAFile = "ca-servidor.crt"
+
+// Na chave dele no registro do Windows (ParamsKey, valor CAValue), o serviço anota a marca da CA que usa. É como o instalador seguinte, calado, sabe
+// que traz outra, e só então mexe em quem já está registrado.
+const (
+	serviceKey = `SYSTEM\CurrentControlSet\Services\` + Service
+	ParamsKey  = serviceKey + `\Parameters`
+	CAValue    = "CA"
+)
+
+// CAMark é a marca de uma CA do servidor. Vazia, valem as do sistema.
+func CAMark(pem string) string {
+	if pem == "" {
+		return "sistema"
+	}
+	sum := sha256.Sum256([]byte(pem))
+	return hex.EncodeToString(sum[:])
+}
 
 // Supported diz se este agente sabe ler o que o instalador deixa. O anterior a ele não sabe, e o serviço não registraria o computador.
 func Supported(agent []byte) bool { return bytes.Contains(agent, []byte(fileName)) }
@@ -134,7 +153,7 @@ func Write(w io.Writer, a Agent, s Setup, at time.Time) error {
 	}
 	return msi.Package{
 		Summary: msi.Summary{Title: Product, Subject: Product + " " + a.Version, Author: "patchd", Template: template + ";1046", Package: guid(), Schema: schema, At: at},
-		Tables:  tables(a, len(data), s.CA != ""), Cabinets: map[string][]byte{cabinet: cab},
+		Tables:  tables(a, len(data), s.CA), Cabinets: map[string][]byte{cabinet: cab},
 	}.Write(w)
 }
 
@@ -164,17 +183,16 @@ func dotted(v [4]uint16) string { return fmt.Sprintf("%d.%d.%d.%d", v[0], v[1], 
 
 // tables: o que o Windows deve fazer, nas tabelas dele. O produto não é registrado de propósito (faltam RegisterProduct, PublishProduct e
 // companhia): se fosse, o Windows guardaria uma cópia deste arquivo, com o token dentro, numa pasta que qualquer usuário lê.
-func tables(a Agent, setupSize int, withCA bool) []msi.Table {
+func tables(a Agent, setupSize int, ca string) []msi.Table {
 	id, name := msi.Text(72), msi.Text(255)
 	version := winres.Numbers(a.Version)
 	run := "service run"
-	if withCA {
+	if ca != "" {
 		run += ` -ca-file [CommonAppDataFolder]patchd\` + CAFile
 	}
-	const servicesKey = `SYSTEM\CurrentControlSet\Services\` + Service
 	const missing = "NOT " + ready
 	// Quem abriu com dois cliques (UILevel 5) quer ver o resultado, mesmo onde já estava tudo pronto. O serviço parado de propósito volta a ligar com o Windows.
-	allSet := fmt.Sprintf(`UILevel < %d AND NOT `, FullUI) + image + ` AND LIGA="#2" AND AGENTEATUAL AND REGISTRADO`
+	allSet := fmt.Sprintf(`UILevel < %d AND NOT `, FullUI) + image + ` AND LIGA="#2" AND AGENTEATUAL AND REGISTRADO AND CADOSERVIDOR="` + CAMark(ca) + `"`
 	const settled = `NOT (LIGA="#2")` // o serviço que já existe fica com as opções que alguém deu a ele
 
 	return []msi.Table{
@@ -247,10 +265,11 @@ func tables(a Agent, setupSize int, withCA bool) []msi.Table {
 
 		// O que já há no computador.
 		{Name: "AppSearch", Columns: []msi.Column{{Name: "Property", Type: id.Key()}, {Name: "Signature_", Type: id.Key()}}, Rows: [][]any{
-			{"LIGA", "liga"}, {"AGENTEATUAL", "agenteatual"}, {"REGISTRADO", "registrado"},
+			{"LIGA", "liga"}, {"AGENTEATUAL", "agenteatual"}, {"REGISTRADO", "registrado"}, {"CADOSERVIDOR", "cadoservidor"},
 		}},
 		{Name: "RegLocator", Columns: []msi.Column{{Name: "Signature_", Type: id.Key()}, {Name: "Root", Type: msi.Short}, {Name: "Key", Type: name}, {Name: "Name", Type: name.Null()}, {Name: "Type", Type: msi.Short.Null()}}, Rows: [][]any{
-			{"liga", 2, servicesKey, "Start", 2 | 16},
+			{"liga", 2, serviceKey, "Start", 2 | 16},
+			{"cadoservidor", 2, ParamsKey, CAValue, 2 | 16},
 		}},
 		{Name: "Signature", Columns: []msi.Column{{Name: "Signature", Type: id.Key()}, {Name: "FileName", Type: name}, {Name: "MinVersion", Type: msi.Text(20).Null()}, {Name: "MaxVersion", Type: msi.Text(20).Null()}, {Name: "MinSize", Type: msi.Long.Null()},
 			{Name: "MaxSize", Type: msi.Long.Null()}, {Name: "MinDate", Type: msi.Long.Null()}, {Name: "MaxDate", Type: msi.Long.Null()}, {Name: "Languages", Type: name.Null()}}, Rows: [][]any{

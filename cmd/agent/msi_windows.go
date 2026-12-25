@@ -2,10 +2,12 @@ package main
 
 import (
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strconv"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/tasantiago/patchd/internal/platform"
@@ -44,13 +46,38 @@ func fromInstaller(logger *slog.Logger, cfg *agentConfig, args *[]string, starte
 			logger.Warn("o Windows não aceitou o que fazer quando o serviço cai", "error", err)
 		}
 	}
-	return takeMSI(logger, program, cfg, msiStarted(started), func(ca string) error {
+	first := takeMSI(logger, program, cfg, msiStarted(started), func(ca string) error {
 		*args = withoutOption(*args, "ca-file")
 		if ca != "" {
 			*args = append(*args, "-ca-file", ca)
 		}
 		return setServiceArgs(*args)
 	})
+	if err := noteCA(cfg.CAFile); err != nil {
+		logger.Warn("a CA em uso não foi anotada: o próximo instalador, mesmo calado, vai pôr a dele", "error", err)
+	}
+	return first
+}
+
+// noteCA anota, na chave do serviço, qual CA ele usa (internal/winpkg, ParamsKey).
+func noteCA(file string) error {
+	var ca []byte
+	if file != "" {
+		var err error
+		if ca, err = os.ReadFile(file); err != nil { // #nosec G304 -- a CA das opções do próprio serviço
+			return err
+		}
+	}
+	mark := winpkg.CAMark(string(ca))
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, winpkg.ParamsKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	if old, _, err := k.GetStringValue(winpkg.CAValue); err == nil && old == mark {
+		return nil
+	}
+	return k.SetStringValue(winpkg.CAValue, mark)
 }
 
 // setServiceArgs troca as opções do serviço, para a próxima partida.

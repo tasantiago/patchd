@@ -1,71 +1,96 @@
 # Instalar o agente no Windows
 
-Um arquivo só. O painel o monta na hora: o agente publicado, com o endereço do servidor, a CA e o token dentro. O Mac tem o `.pkg` dele
-([macos.md](macos.md)) e o Linux, o `.deb` e o `.rpm` ([linux.md](linux.md)).
+Um arquivo só, um `.msi`. O painel o monta na hora: o agente publicado, com o endereço do servidor, a CA e o token ao lado. O Mac tem o `.pkg`
+dele ([macos.md](macos.md)) e o Linux, o `.deb` e o `.rpm` ([linux.md](linux.md)).
 
 ## Num computador
 
 1. No painel, em **Configuração › Agente**, crie um token de registro: por quanto tempo ele vale e para quantos computadores.
-2. Na página do token, no quadro **Windows**, clique em **Baixar o instalador (.exe)**. **Trate o arquivo como o token**: quem o tem
+2. Na página do token, no quadro **Windows**, clique em **Baixar o instalador (.msi)**. **Trate o arquivo como o token**: quem o tem
    registra um computador. Há outro para os computadores com processador ARM.
-3. No computador, dois cliques no arquivo e **Sim** na pergunta do Windows, que mostra *Agente patchd*, de fornecedor desconhecido. Em
-   menos de um minuto, uma janela diz como foi:
+3. No computador, dois cliques no arquivo e **Sim** na pergunta do Windows, que mostra um fornecedor desconhecido. Em menos de um minuto, uma
+   janela diz como foi:
 
 | A janela diz | O que aconteceu |
 |---|---|
 | *Pronto: este computador está registrado* | Ele aparece no painel na hora, e o inventário chega em um ou dois minutos. Não é preciso reiniciar |
 | *Já estava registrado* | O agente já estava lá, e funciona. O token não foi gasto |
 | *O servidor não respondeu agora* | O agente ficou instalado e se registra sozinho quando alcançar o servidor, se o token ainda valer |
-| *O agente não foi instalado* | O motivo e o que fazer vêm logo abaixo: em geral, o token venceu ou acabou |
-| *Precisa de um administrador* | Quem abriu não é administrador do computador. Onde a política não deixa nem pedir a senha de um, abra o arquivo com a conta dele: Shift e botão direito mostram essa opção |
+| *O servidor recusou o token* | Ele venceu, foi revogado ou acabou. Crie outro, baixe o instalador de novo e abra-o por cima |
+| *Já está registrado em outro servidor* | O computador continua no dele. A janela diz qual arquivo apagar para trazê-lo |
+| *O serviço do agente não iniciou, e nada foi instalado* | Em geral, o antivírus segurou o programa: veja [antivirus.md](antivirus.md) |
+| *O administrador do sistema definiu diretivas para impedir esta instalação* | Quem abriu não é administrador, e a política não deixa pedir a senha de um. Num Prompt de Comando aberto com a conta dele: `msiexec /i` e o arquivo |
 
-**O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o agente não tem a assinatura
+**O Windows protegeu o computador?** É o SmartScreen, com o arquivo que veio pelo navegador ou por e-mail: o instalador não tem a assinatura
 de uma empresa que a Microsoft conheça. Clique em **Mais informações** e em **Executar assim mesmo**. Aberto de uma pasta da rede ou
 copiado por uma ferramenta da equipe, ele não pergunta.
 
 ## Em muitos de uma vez
 
-O mesmo arquivo, com `/quiet`: não pergunta e não mostra nada. O token precisa valer para todos eles (**Máquinas**; 0 é sem limite).
+O mesmo arquivo, com `/qn`: não pergunta e não mostra nada. O token precisa valer para todos eles (**Máquinas**; 0 é sem limite).
 
 | Por onde | Como |
 |---|---|
-| GPO | Copie o arquivo para uma pasta da rede que só as contas de computador leiam e só a equipe grave. Na GPO da OU, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização, adicione o arquivo, com o parâmetro `/quiet` |
-| Intune e outras ferramentas de distribuição | A linha de instalação é `patchd-agente-0.90.0.exe /quiet`. Já instalado: existe `C:\Program Files\patchd\patchd-agent.exe` |
-| PsExec | `PsExec.exe \\COMPUTADOR -h -c patchd-agente-0.90.0.exe /quiet` |
-| WinRM | O comando pronto de cada computador sem agente está em [Descoberta](operacao.md#descoberta-de-rede-aula-237) |
+| GPO | Copie o arquivo para uma pasta da rede que só as contas de computador leiam e só a equipe grave. Ao lado, crie um `instalar.cmd` com a linha abaixo, e ponha-o na GPO da OU, em Configuração do Computador › Políticas › Configurações do Windows › Scripts › Inicialização |
+| Intune | Como **aplicativo do Windows (Win32)**. Comando: `msiexec /i patchd-agente-0.90.0.msi /qn` |
+| SCCM, a distribuição do ITSM e outras | O mesmo comando, como SYSTEM ou administrador |
+| WinRM | O comando pronto de cada computador sem agente está em [Descoberta](operacao.md#descoberta-de-rede-aula-237), que também instala sozinha |
 
-**A GPO pode ficar.** Onde o agente já está, o arquivo não muda nada: não registra de novo, não gasta o token e não volta um agente que já
-se atualizou. O computador novo da OU entra sozinho. Quando o token vencer, troque o arquivo.
+A linha do `instalar.cmd`:
 
-O código de saída diz como foi: `0` é instalado (também quando o servidor não respondeu, e o registro ficou para depois); `1` e `2`, não.
+```bat
+if not exist "%ProgramData%\patchd\credential.json" msiexec /i "\\servidor\pasta\patchd-agente-0.90.0.msi" /qn
+```
+
+**A GPO pode ficar.** O computador que já se registrou nem lê o arquivo. O novo da OU entra sozinho. Quando o token vencer, troque o arquivo.
+
+**Como a ferramenta sabe que já está instalado:** existe o arquivo `C:\Program Files\patchd\patchd-agent.exe`. Não use o código do produto: o
+pacote não se registra no Windows ([por quê](#como-o-arquivo-é-feito)). Pelo mesmo motivo, a parte **Instalação de software** da GPO e o
+**aplicativo de linha de negócios** do Intune não servem para ele.
+
+| O `msiexec` termina com | Quer dizer |
+|---|---|
+| `0` | Instalado. O registro acontece logo depois, ou quando o servidor responder |
+| `1603` | Não foi instalado, e nada ficou no computador |
+| `1618` | O Windows estava instalando outra coisa. Tente de novo |
+| `1625` | Sem permissão de administrador |
 
 ## Falhou?
 
-O passo a passo está em `C:\ProgramData\patchd\logs\instalacao.log`, também com o `/quiet`. Corrigido o motivo, abra o arquivo de novo. Com
-um token novo, baixe o arquivo de novo: o token vai dentro dele.
+- **Instalou, e não aparece no painel:** o motivo está em `C:\ProgramData\patchd\logs\agent.log`. Com um token novo, baixe o arquivo de novo (o
+  token vai dentro dele) e abra-o por cima.
+- **Não instalou:** o motivo está no Visualizador de Eventos, em Aplicativo, na fonte *MsiInstaller*. Para o passo a passo, acrescente
+  `/l*v C:\Windows\Temp\patchd.log` ao comando. O token não aparece nele.
 
-**Só roda o que está liberado pelo hash?** (AppLocker, WDAC, antivírus) Cada token faz um arquivo diferente: libere o instalador pela pasta
-da rede. O agente que fica no computador tem sempre o hash do publicado, o que aparece em Configuração › Agente.
+**Só roda o que está liberado pelo hash?** (AppLocker, WDAC, antivírus) Cada token faz um `.msi` diferente: libere-o pela pasta da rede. O
+agente que fica no computador tem sempre o hash do publicado, o que aparece em Configuração › Agente.
 
 ## Preparar uma imagem, ou um notebook sem rede
 
 - **Um notebook, sem rede**: o mesmo arquivo. O agente fica instalado e se registra quando a rede aparecer.
-- **A imagem padrão**: em vez dos dois cliques, no PowerShell como administrador, na referência:
+- **A imagem padrão**: na referência, no Prompt de Comando como administrador:
 
-  ```powershell
-  .\patchd-agente-0.90.0.exe install -offline -image
+  ```bat
+  msiexec /i patchd-agente-0.90.0.msi /qn IMAGEM=1
   ```
 
   O registro só acontece depois do `activate`, em cada computador implantado: o roteiro inteiro está em
   [operacao.md](operacao.md#instalação-offline-e-imagem-padrão-com-sysprep).
 
+## Trocou a CA do servidor?
+
+Baixe o instalador de novo, depois da troca, e rode-o em todos com `msiexec /i … /qn`. Ele nota que a CA é outra e a põe no lugar da antiga; a
+identidade do computador continua a mesma. Na GPO, tire o `if not exist …` da linha até todos passarem.
+
 ## O que fica no computador
 
-- O agente, em `C:\Program Files\patchd`, igual ao publicado: sem o token. É o serviço `patchd-agent`.
-- A identidade do computador e os registros, em `C:\ProgramData\patchd`, que só os administradores abrem. O token não fica lá.
-- O instalador continua onde você o deixou: guarde-o como uma senha, ou apague-o.
+- O agente, em `C:\Program Files\patchd`, igual ao publicado. É o serviço `patchd-agent`.
+- A identidade do computador e os registros, em `C:\ProgramData\patchd`, que só os administradores abrem.
+- O token não fica: o serviço o apaga na primeira partida. O instalador continua onde você o deixou: guarde-o como uma senha, ou apague-o.
+- Ele não aparece em *Aplicativos instalados*.
 
-**Atualizar** não passa por ele: o agente se atualiza sozinho, pela versão publicada no painel.
+**Atualizar** não passa por aqui: o agente se atualiza sozinho, pela versão publicada no painel. O instalador antigo, aberto por engano, não volta
+a versão. O serviço que alguém mudou (com `-no-terminal`, por exemplo) continua como está.
 
 **Tirar o agente**, no PowerShell como administrador:
 
@@ -77,8 +102,12 @@ A identidade fica: instalado de novo, o computador volta como o mesmo.
 
 ## Como o arquivo é feito
 
-É o executável publicado, sem mudar um byte, seguido dos dados da instalação, do SHA-256 deles e de uma marca. O Windows não olha o que passa
-do fim do programa; o agente olha, ao abrir. Um arquivo que chegou estragado se recusa a instalar. A cópia que vai para `Program Files` não
-leva os dados.
+É um pacote comum do Windows Installer: quem copia o agente, cria o serviço e o inicia é o próprio Windows. Nenhum programa nosso roda durante a
+instalação, e nada é montado no computador. É assim que um antivírus espera ver um serviço chegar ([antivirus.md](antivirus.md)).
+
+O endereço do servidor, a CA e o token vão num arquivo ao lado do agente, numa pasta que só o sistema e os administradores abrem. Ao começar, o
+serviço o lê, registra o computador e apaga a pasta.
+
+O pacote não se registra no Windows de propósito. Se o fizesse, o Windows guardaria uma cópia dele, com o token, numa pasta que qualquer usuário lê.
 
 Cada download fica na auditoria (`agente.instalador_windows`), sem o token.

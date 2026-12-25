@@ -79,6 +79,27 @@ func TestInstalador(t *testing.T) {
 	}
 }
 
+// Calado, o instalador só deixa quieto quem já usa a CA que ele traz: trocada a do servidor, é ele que a leva a todos.
+func TestInstaladorNotaAOutraCA(t *testing.T) {
+	marcas := map[string]bool{}
+	for _, ca := range []string{"", dados.CA, dados.CA + "outra"} {
+		s := dados
+		s.CA = ca
+		p := monta(t, Agent{Version: "v0.90.0", Arch: "amd64", Data: agente}, s)
+		quieto, _ := p.Row("InstallExecuteSequence", "Pronto")["Condition"].(string)
+		if !strings.HasSuffix(quieto, ` AND CADOSERVIDOR="`+CAMark(ca)+`"`) || len(quieto) > 255 {
+			t.Errorf("%q: %s", ca, quieto)
+		}
+		marcas[CAMark(ca)] = true
+		if l := p.Row("RegLocator", "cadoservidor"); l["Key"] != ParamsKey || l["Name"] != CAValue {
+			t.Errorf("onde o serviço anota: %v", l)
+		}
+	}
+	if len(marcas) != 3 || CAMark("") == "" {
+		t.Errorf("as marcas: %v", marcas)
+	}
+}
+
 // O token só anda dentro do gabinete: fora dele, iria para o registro do Windows Installer. E o produto não é registrado, porque o Windows
 // guardaria uma cópia do pacote, com o token, numa pasta que todos leem.
 func TestOTokenNaoFicaNoComputador(t *testing.T) {

@@ -269,8 +269,8 @@ sem saber quais notebooks estão na rede no momento, há o **token da rede inter
   Na ferramenta de distribuição (que roda como SYSTEM), o pacote leva só o instalador baixado da
   página do token, com esta linha:
 
-  ```powershell
-  .\patchd-agente-0.90.0.exe /quiet
+  ```bat
+  msiexec /i patchd-agente-0.90.0.msi /qn
   ```
 
   O token vai dentro dele: trate o pacote como o token (acesso restrito) e apague

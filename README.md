@@ -56,7 +56,7 @@ Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetur
 
 ### Um arquivo para instalar
 
-Na página do token de registro, o painel monta o instalador de cada sistema: `.exe` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `/quiet`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
+Na página do token de registro, o painel monta o instalador de cada sistema: `.msi` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `msiexec /i … /qn`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
 
 ### Macs, sem o Apple Business
 
