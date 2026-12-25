@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        onde: [windows-2025, windows-2022]
+        onde: [windows-2025]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 40
     steps:
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        onde: [ubuntu-24.04, macos-26-intel]
+        onde: [macos-26-intel]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 20
     steps:

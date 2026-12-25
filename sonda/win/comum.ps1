@@ -3,9 +3,10 @@ param([string]$Arquivo)
 $pol = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 $inst = "$env:PUBLIC\inst.exe"; Copy-Item $Arquivo $inst -Force; icacls $inst /grant "*S-1-1-0:(RX)" | Out-Null
 $senha = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 12)
-foreach ($u in 'bia', 'tec') { net user $u $senha /add | Out-Null }
-net localgroup Administrators tec /add | Out-Null
+foreach ($u in 'bia', 'tec') { New-LocalUser $u -Password (ConvertTo-SecureString $senha -AsPlainText -Force) -PasswordNeverExpires | Out-Null; Add-LocalGroupMember Users $u -ErrorAction SilentlyContinue }
+Add-LocalGroupMember Administrators tec
 $cred = { param($u) New-Object PSCredential $u, (ConvertTo-SecureString $senha -AsPlainText -Force) }
+Set-Service seclogon -StartupType Manual; Start-Service seclogon
 function Abre($u, $arg) {
   $p = if ($arg) { Start-Process $inst $arg -Credential (& $cred $u) -WorkingDirectory $env:PUBLIC -PassThru } else { Start-Process $inst -Credential (& $cred $u) -WorkingDirectory $env:PUBLIC -PassThru }
   $null = $p.Handle; $p
@@ -36,4 +37,4 @@ Set-ItemProperty $pol ConsentPromptBehaviorUser 0; Set-ItemProperty $pol Consent
 Janela 'bia, dois cliques' (Abre 'bia' '')
 Janela 'tec, administrador, dois cliques' (Abre 'tec' '')
 runas /trustlevel:0x20000 "cmd /c $inst /quiet > $env:PUBLIC\saida.txt 2>&1" | Out-Null; Start-Sleep 8; 'FATO restrito, calado: ' + ((Get-Content "$env:PUBLIC\saida.txt" -Encoding UTF8) -join ' / ')
-foreach ($u in 'bia', 'tec') { net user $u /delete | Out-Null }
+foreach ($u in 'bia', 'tec') { Remove-LocalUser $u }
