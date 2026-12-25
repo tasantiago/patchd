@@ -11,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/canal"
 	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -119,6 +120,28 @@ func TestQuedaEmMassaNoCanal(t *testing.T) {
 	if s := anda(2); !strings.Contains(s, "🟢 <b>rede 192.0.2.0/24 voltou</b>") {
 		t.Fatalf("%s", s)
 	}
+	// O prédio reiniciado pelo patchd não é queda, por mais trabalhos que venham depois dos reinícios.
+	pede := func(maquina, tipo string) {
+		id, _ := st.NextJobID(ctx)
+		if err := st.CreateJob(ctx, store.NewJob{ID: id, MachineID: maquina, Type: tipo, CreatedBy: "ana", NotAfter: agora.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	todas(func(id string) {
+		pede(id, jobs.TypeReboot)
+		if l, err := st.DeliverJobs(ctx, id, agora); len(l) != 1 || err != nil {
+			t.Fatal(len(l), err)
+		}
+	})
+	for range 1100 {
+		pede("torre-00", jobs.TypeRescan)
+	}
+	todas(desliga)
+	if s := anda(4); s != "" {
+		t.Errorf("reinício pedido: %s", s)
+	}
+	todas(liga)
+	anda(2)
 	agora = time.Date(2026, 12, 22, 20, 0, 0, 0, time.UTC)
 	anda(3)
 	todas(desliga)

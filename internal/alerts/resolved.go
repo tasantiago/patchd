@@ -17,7 +17,7 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 	type cand struct{ alerted, key, machine, line string }
 	var all []cand
 	if w.on(KindPerf) {
-		l, err := w.Store.PerfAlerts(ctx, store.PerfAlertFilter{Limit: 1000})
+		l, err := w.Store.PerfAlerts(ctx, store.PerfAlertFilter{ClosedSince: now.Add(-perfRecent), Limit: 5000})
 		if err != nil {
 			return nil, fmt.Errorf("resolvidos: %w", err)
 		}

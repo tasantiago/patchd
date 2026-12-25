@@ -271,13 +271,13 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	if s.Down, err = a.systemsDown(ctx); err != nil {
 		return s, err
 	}
-	js, err := a.store.Jobs(ctx, "", 1000)
+	js, err := a.store.JobTallies(ctx, a.now().Add(-24*time.Hour), a.now().Add(time.Minute))
 	if err != nil {
 		return s, err
 	}
 	for _, j := range js {
-		if (j.State == jobs.StateFailed || j.State == jobs.StateRejected) && j.FinishedAt != nil && a.now().Sub(*j.FinishedAt) < 24*time.Hour {
-			s.JobsFailed++
+		if j.State == jobs.StateFailed || j.State == jobs.StateRejected {
+			s.JobsFailed += j.N
 		}
 	}
 	if p, err := a.tgPatchesWaiting(ctx); err == nil {
