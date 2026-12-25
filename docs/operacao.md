@@ -2618,8 +2618,8 @@ o token continua sujeito à validade.
 
 O resultado vira **instalado** quando o agente se registra no servidor. A próxima varredura cruza
 o inventário e passa a mostrar **agente identificado no inventário**. Quando falha, o texto diz onde:
-a conta não entrou, o Windows não terminou a instalação ou o agente não chegou ao servidor em um
-minuto. Falhas não interrompem as outras estações.
+a conta não entrou, os três minutos acabaram, o Windows não terminou a instalação ou o agente não
+chegou ao servidor em um minuto. Falhas não interrompem as outras estações.
 Tentativas concorrentes para o mesmo IP são bloqueadas no banco; novas tentativas aguardam
 15 minutos após falhas ou 24 horas depois de instalado. A instalação tem limite
 de três minutos por estação e trinta minutos por lote; alvos ainda não tentados ficam para
