@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/masterzen/winrm"
+	"github.com/masterzen/winrm/soap"
 )
 
 // WindowsInstall é o instalador de uma estação (o .msi do internal/winpkg, com o token dentro) e a conta que o põe lá.
@@ -39,19 +40,27 @@ func InstallWindows(ctx context.Context, in WindowsInstall) error {
 	if err != nil || !ip.Is4() || in.Username == "" || in.Password == "" || len(in.Package) == 0 {
 		return errors.New("configuração de instalação inválida")
 	}
+	return installAt(ctx, winrm.NewEndpoint(ip.String(), 5986, true, false, nil, nil, nil, 45*time.Second), ntlmLine, in)
+}
+
+// ntlmLine é uma conexão com a estação, autenticada. Leva uma pergunta de cada vez.
+func ntlmLine() winrm.Transporter { return &winrm.ClientNTLM{} }
+
+func installAt(ctx context.Context, endpoint *winrm.Endpoint, line func() winrm.Transporter, in WindowsInstall) error {
 	// Enquanto o comando não escreve nada, a estação segura a resposta por 15 segundos. A conexão espera mais que isso: cortada antes, a pergunta
 	// seguinte encontraria a anterior ainda aberta.
-	endpoint := winrm.NewEndpoint(ip.String(), 5986, true, false, nil, nil, nil, 45*time.Second)
 	params := winrm.NewParameters("PT15S", "en-US", 153600)
-	params.TransportDecorator = func() winrm.Transporter { return &winrm.ClientNTLM{} }
+	params.TransportDecorator = func() winrm.Transporter { return &twoLines{ask: line(), send: line()} }
 	client, err := winrm.NewClientWithParameters(endpoint, in.Username, in.Password, params)
 	if err != nil {
 		return errors.New("não foi possível preparar WinRM")
 	}
 	code, err := client.RunWithContextWithInput(ctx, WindowsCommand(in.Package), io.Discard, io.Discard, bytes.NewReader(in.Package))
-	switch { // o que a estação responde pode repetir o que recebeu: daqui só sai texto nosso
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
 	case err != nil:
-		return errors.New("WinRM indisponível, certificado não confiável ou credencial sem permissão")
+		return &stationError{err}
 	case code == exitNotEnrolled:
 		return ErrNotEnrolled
 	case code != 0:
@@ -60,8 +69,32 @@ func InstallWindows(ctx context.Context, in WindowsInstall) error {
 	return nil
 }
 
+// stationError guarda o que a estação respondeu, sem o mostrar: a resposta pode repetir o que recebeu.
+type stationError struct{ cause error }
+
+func (*stationError) Error() string {
+	return "WinRM indisponível, certificado não confiável ou credencial sem permissão"
+}
+
+func (e *stationError) Unwrap() error { return e.cause }
+
+// twoLines fala com a estação por duas conexões. O NTLM autentica a conexão, e por isso a biblioteca usa uma só, com uma pergunta de cada vez. Mas a
+// que pede o resultado fica presa enquanto o comando não escreve nada, e o instalador iria um pedaço a cada quinze segundos. Ele vai pela outra.
+type twoLines struct{ ask, send winrm.Transporter }
+
+func (t *twoLines) Transport(e *winrm.Endpoint) error {
+	return errors.Join(t.ask.Transport(e), t.send.Transport(e))
+}
+
+func (t *twoLines) Post(c *winrm.Client, m *soap.SoapMessage) (string, error) {
+	if strings.Contains(m.String(), "/windows/shell/Send</") {
+		return t.send.Post(c, m)
+	}
+	return t.ask.Post(c, m)
+}
+
 // WindowsCommand é o que a estação roda, com o instalador na entrada: guarda-o numa pasta que só o sistema e os administradores abrem, confere,
-// instala, espera o registro e apaga a pasta. Vai às claras: quem olha os processos, e o antivírus, leem o que ele faz.
+// instala, espera o registro e apaga a pasta, e também a de uma vez em que a conexão caiu no meio. Vai às claras: quem olha os processos, e o antivírus, leem o que ele faz.
 func WindowsCommand(pkg []byte) string {
 	sum := sha256.Sum256(pkg)
 	script := strings.Join(strings.Fields(windowsScript), " ") // uma linha só: quem a recebe é o cmd
@@ -73,6 +106,7 @@ func WindowsCommand(pkg []byte) string {
 const windowsScript = `
 $ErrorActionPreference = 'Stop'; $code = 1; $dir = $null;
 try {
+  Get-ChildItem -Path $env:ProgramData -Filter 'patchd-instalador-*' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue;
   $dir = Join-Path $env:ProgramData ('patchd-instalador-' + [guid]::NewGuid().ToString('N'));
   $acl = New-Object System.Security.AccessControl.DirectorySecurity;
   $acl.SetSecurityDescriptorSddlForm('D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)');

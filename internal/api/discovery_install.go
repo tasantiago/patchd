@@ -278,6 +278,8 @@ func (a *api) installDiscovered(ctx context.Context, hosts []store.DiscoveryHost
 				d.State = store.DiscoveryInstalled
 			case errors.Is(err, descoberta.ErrNotEnrolled):
 				d.State = "falha: o agente foi instalado, mas não chegou ao servidor em um minuto; confira o firewall e a CA"
+			case errors.Is(err, context.DeadlineExceeded):
+				d.State = "falha: não terminou em três minutos; confira a rede até a estação"
 			case errors.Is(err, descoberta.ErrInstall):
 				d.State = "falha: a conta entrou, mas o Windows não terminou a instalação; veja o antivírus e o log de Aplicativo (MsiInstaller)"
 			default:
