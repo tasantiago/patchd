@@ -81,4 +81,5 @@ func emptyTrash() error {
 	return errors.Join(errs...)
 }
 
-func remoteOnly(fs.FileInfo) bool { return false }
+// RemoteOnly: aqui não há arquivo só na nuvem.
+func RemoteOnly(fs.FileInfo) bool { return false }

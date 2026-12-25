@@ -790,6 +790,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/cobertura.md](docs/cobertura.md) | Quem está sem o agente, e quem o tem parado: pela Trend, pela rede e por uma lista do AD, do ITSM ou do patrimônio. |
 | [docs/entrega-automatica.md](docs/entrega-automatica.md) | O que é aprovado vai sozinho a cada computador que precisa: quando, a quem não vai e como parar. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |
+| [docs/antes-de-formatar.md](docs/antes-de-formatar.md) | A folha do que só existe num computador, para conferir antes de formatar ou trocar. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
 | [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |
 | [docs/liberar-espaco.md](docs/liberar-espaco.md) | A pessoa vê o que ocupa o disco e limpa a Lixeira e os temporários. |

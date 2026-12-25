@@ -64,6 +64,12 @@ type Sensors struct {
 	Autostart func(ctx context.Context) (list []AutoEntry, extra string, err error)
 	// Certs: os certificados digitais (internal/certs). nil: não se aplica.
 	Certs func(ctx context.Context, now time.Time) ([]protocol.DiagCert, error)
+	// Do que só existe aqui (onlyhere.go). Roots: onde olhar fora das contas. Remote: o arquivo está só na nuvem. Local: a pasta está num
+	// disco deste computador. Mount: path está em outro sistema de arquivos que base. nil: não se aplica.
+	Roots  func() []Root
+	Remote func(fs.FileInfo) bool
+	Local  func(path string) bool
+	Mount  func(path, base string) bool
 }
 
 // Answer responde a pergunta.
@@ -90,6 +96,8 @@ func (s Sensors) Answer(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswe
 		a = s.autostart(ctx, p.Arg)
 	case jobs.SensorCerts:
 		a = s.certs(ctx, p.Arg, time.Now())
+	case jobs.SensorOnlyHere:
+		a = s.onlyHere(ctx, time.Now())
 	default:
 		a = jobs.QueryAnswer{Value: "sensor desconhecido"}
 	}

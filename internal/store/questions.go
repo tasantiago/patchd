@@ -547,3 +547,36 @@ func (m *Memory) QuestionJobs(ctx context.Context, id int64) ([]QuestionJob, err
 	})
 	return out, nil
 }
+
+// LastAnswer: a pergunta mais nova com esse sensor que foi para o computador, e o job dela. ok falso: nenhuma.
+func (p *Postgres) LastAnswer(ctx context.Context, machineID, sensor string) (q Question, j QuestionJob, ok bool, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT q.id, j.id, j.machine_id, j.state, j.detail FROM jobs j JOIN questions q ON q.id = j.question_id
+		WHERE j.machine_id = $1 AND j.type = 'pergunta' AND q.sensor = $2 ORDER BY j.id DESC LIMIT 1`, machineID, sensor).Scan(&q.ID, &j.JobID, &j.MachineID, &j.State, &j.Detail)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q, j, false, nil
+	}
+	if err != nil {
+		return q, j, false, err
+	}
+	q, ok, err = p.Question(ctx, q.ID)
+	return q, j, ok, err
+}
+
+func (m *Memory) LastAnswer(ctx context.Context, machineID, sensor string) (q Question, j QuestionJob, ok bool, err error) {
+	m.mu.RLock()
+	var last *memJob
+	for _, x := range m.jobs {
+		if x.MachineID == machineID && x.questionID != 0 && (last == nil || x.ID > last.ID) && slices.ContainsFunc(m.questions, func(q Question) bool { return q.ID == x.questionID && q.Sensor == sensor }) {
+			last = x
+		}
+	}
+	if last != nil {
+		q.ID, j = last.questionID, QuestionJob{JobID: last.ID, MachineID: last.MachineID, State: last.State, Detail: last.Detail}
+	}
+	m.mu.RUnlock()
+	if last == nil {
+		return q, j, false, nil
+	}
+	q, ok, err = m.Question(ctx, q.ID)
+	return q, j, ok, err
+}

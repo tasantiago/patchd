@@ -245,6 +245,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"padronizacao.excluir", "Padronização excluída"},
 	{"padronizacao.salvar", "Padronização salva"},
 	{"pergunta.criar", "Pergunta ao parque feita"},
+	{"formatar.ler", "Leitura antes de formatar pedida"},
 	{"programa.remover", "Remoção de programa pedida"},
 	{"programa.instalar", "Instalação de programa pedida (Linux)"},
 	{"maquina.recado", "Recado na tela da máquina"},

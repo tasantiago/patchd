@@ -3,6 +3,8 @@
 Quem recebe outro computador descobre aos poucos o que ficou para trás, um pedido de cada vez. A Central
 mostra a lista de uma vez.
 
+Para o que ficou **no computador velho**, e não só os programas, veja [Antes de formatar](antes-de-formatar.md).
+
 ## O que a pessoa vê
 
 No topo da **Loja**, **Do seu computador anterior**: os programas que o outro tinha, este não tem e a loja

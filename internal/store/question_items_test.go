@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -190,4 +191,60 @@ func TestOrdemDasVersoes(t *testing.T) {
 	if want := []string{"1.9", "1.9.0", "1.9.0.1", "1.10.0", "2.0a", "2.0b", "10.0"}; !reflect.DeepEqual(v, want) {
 		t.Errorf("%v", v)
 	}
+}
+
+// LastAnswer: a pergunta mais nova daquele sensor para aquele computador, nos dois armazenamentos.
+func testarUltimaResposta(t *testing.T, st interface {
+	CreateQuestion(ctx context.Context, q Question) (int64, error)
+	NextJobID(ctx context.Context) (int64, error)
+	CreateJob(ctx context.Context, j NewJob) error
+	FinishJob(ctx context.Context, id int64, state, detail string, at time.Time) (bool, error)
+	LastAnswer(ctx context.Context, machineID, sensor string) (Question, QuestionJob, bool, error)
+}, registra func(string)) {
+	ctx, agora := t.Context(), time.Now().UTC()
+	registra("u-1")
+	registra("u-2")
+	pergunta := func(id, sensor string) (int64, int64) {
+		t.Helper()
+		q, err := st.CreateQuestion(ctx, Question{Sensor: sensor, Target: "a máquina", Machines: 1, CreatedBy: "ana.souza"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		j, err := st.NextJobID(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateJob(ctx, NewJob{ID: j, MachineID: id, Type: jobs.TypeQuery, Signed: protocol.SignedJob{Payload: "{}"}, CreatedBy: "ana.souza", NotAfter: agora.Add(time.Hour), QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		return q, j
+	}
+	if _, _, ok, err := st.LastAnswer(ctx, "u-1", jobs.SensorOnlyHere); ok || err != nil {
+		t.Fatalf("nenhuma: %v %v", ok, err)
+	}
+	pergunta("u-1", jobs.SensorOnlyHere)
+	q, j := pergunta("u-1", jobs.SensorOnlyHere)
+	pergunta("u-1", jobs.SensorCerts)
+	pergunta("u-2", jobs.SensorOnlyHere)
+	if _, err := st.FinishJob(ctx, j, jobs.StateDone, "resposta", agora); err != nil {
+		t.Fatal(err)
+	}
+	got, job, ok, err := st.LastAnswer(ctx, "u-1", jobs.SensorOnlyHere)
+	if err != nil || !ok || got.ID != q || got.CreatedBy != "ana.souza" || got.CreatedAt.IsZero() || job.JobID != j || job.State != jobs.StateDone || job.Detail != "resposta" {
+		t.Fatalf("%+v %+v %v %v", got, job, ok, err)
+	}
+}
+
+func TestUltimaRespostaMemoria(t *testing.T) {
+	st := NewMemory()
+	testarUltimaResposta(t, st, registraMaquinas(t, st))
+}
+
+func TestUltimaRespostaPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(t.Context(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	testarUltimaResposta(t, st, registraMaquinas(t, st))
 }

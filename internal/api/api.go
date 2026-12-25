@@ -153,6 +153,7 @@ type Store interface {
 	Questions(ctx context.Context, limit int) ([]store.Question, error)
 	Question(ctx context.Context, id int64) (store.Question, bool, error)
 	QuestionJobs(ctx context.Context, id int64) ([]store.QuestionJob, error)
+	LastAnswer(ctx context.Context, machineID, sensor string) (store.Question, store.QuestionJob, bool, error)
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
 	EnrolledAt(ctx context.Context, ids []string) (map[string]time.Time, error)
@@ -781,6 +782,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/abrir", a.sameOrigin(a.adminAction(a.terminalOpenAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
+	mux.Handle("GET /painel/maquinas/{id}/formatar", a.supportAction(a.formatPage)) // docs/antes-de-formatar.md
+	mux.Handle("POST /painel/maquinas/{id}/formatar", a.sameOrigin(a.supportAction(a.formatAction)))
 	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction)))                       // docs/diagnostico.md
 	mux.Handle("POST /painel/maquinas/{id}/isolar", a.sameOrigin(a.adminAction(a.isolateAction)))                                // docs/isolar.md
 	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))                         // idem

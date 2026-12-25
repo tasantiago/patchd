@@ -276,7 +276,7 @@ func (a *api) visitPage(w http.ResponseWriter, r *http.Request, s panel.Session)
 
 const visitCSS = `
 .visita .motivos-v{list-style:none;margin:0;padding:0}.visita .motivos-v li{margin:.15rem 0}.visita .motivos-v small{display:block}.visita td.feito{width:2.2rem}.visita td.feito span{display:inline-block;width:1rem;height:1rem;border:1.5px solid var(--muted);border-radius:3px}
-.visita .card{padding-top:0;overflow:hidden}
+.visita .card{padding-top:0;overflow:hidden}.visita .card>ul{margin:.4rem 0 1rem}.folha-f .card{padding-top:1rem}.folha-f form{margin:0 0 1.2rem}.programas-f{columns:3 15rem;padding-left:1.1rem;font-size:.92em}
 @media screen and (max-width:600px){.visita .lista-v thead,.visita .lista-v td.feito{display:none}.visita .lista-v tr{display:block;padding:.7rem 1.1rem;border-bottom:1px solid var(--borda)}.visita .lista-v tr:last-child{border:0}.visita .lista-v td{display:block;border:0;padding:.1rem 0}.visita .lista-v td br{display:none}.visita .lista-v td>small{margin-left:.6rem}}
 @media print{body:has(.visita) .lado,body:has(.visita) .barra-topo,body:has(.visita) .so-tela{display:none!important}body:has(.visita),body:has(.visita) main,body:has(.visita) .area{background:#fff;margin:0;padding:0;max-width:none;display:block;min-height:0;height:auto}.visita .card{border:0;box-shadow:none;padding:0}.visita .tabela{overflow:visible}.visita tr{break-inside:avoid}.visita a{color:#000;text-decoration:none}}
 `
