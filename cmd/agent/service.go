@@ -99,24 +99,31 @@ func serviceRun(args []string, look config.Lookup, stderr io.Writer) int {
 		logger.Warn("pasta de dados corrigida na partida", "detalhe", n)
 	}
 
-	opts := loopOptions{
-		DataDir:        cfg.DataDir,
-		ServerURL:      cfg.ServerURL,
-		OfflineCatalog: cfg.OfflineCatalog,
-		CAFile:         cfg.CAFile,
-		Interval:       cfg.CheckinInterval,
-		AllowContainer: allowContainer(look),
-		AutoUpdate:     asService,
-		ServiceArgs:    args,
-		UserApp:        cfg.UserApp,
-		AllowedSigners: cfg.AllowedSigners,
-		NoTerminal:     cfg.NoTerminal,
-		NoScreen:       cfg.NoScreen,
+	loop := func(ctx context.Context, started []string) int {
+		var firstTry func(error)
+		if asService {
+			firstTry = fromInstaller(logger, &cfg, &args, started)
+		}
+		return runLoop(ctx, logger, loopOptions{
+			DataDir:        cfg.DataDir,
+			ServerURL:      cfg.ServerURL,
+			OfflineCatalog: cfg.OfflineCatalog,
+			CAFile:         cfg.CAFile,
+			Interval:       cfg.CheckinInterval,
+			AllowContainer: allowContainer(look),
+			AutoUpdate:     asService,
+			ServiceArgs:    args,
+			UserApp:        cfg.UserApp,
+			AllowedSigners: cfg.AllowedSigners,
+			NoTerminal:     cfg.NoTerminal,
+			NoScreen:       cfg.NoScreen,
+			FirstTry:       firstTry,
+		})
 	}
 	if asService {
-		return runAsService(logger, func(ctx context.Context) int { return runLoop(ctx, logger, opts) })
+		return runAsService(logger, loop)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return runLoop(ctx, logger, opts)
+	return loop(ctx, nil)
 }

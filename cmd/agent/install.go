@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/version"
 )
 
 const (
@@ -33,8 +35,20 @@ type serviceState int
 const (
 	serviceMissing  serviceState = iota // não instalado
 	serviceCurrent                      // mesmo executável e mesmas opções
-	serviceOutdated                     // instalado, mas com outro executável ou outras opções
+	serviceOtherExe                     // as mesmas opções, com outro executável
+	serviceOutdated                     // outras opções
 )
+
+// installedAs: a situação do serviço que já existe.
+func installedAs(sameExe, sameOptions bool) serviceState {
+	switch {
+	case !sameOptions:
+		return serviceOutdated
+	case !sameExe:
+		return serviceOtherExe
+	}
+	return serviceCurrent
+}
 
 // runInstall é a instalação para a frota: um comando só, que registra a máquina (se ainda
 // não estiver registrada) e instala ou atualiza o serviço. É repetível: rodar de novo com
@@ -113,11 +127,19 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 		fmt.Fprintf(stderr, "patchd-agent: conferir o serviço instalado: %v\n", err)
 		return exitRuntime
 	}
+	fmt.Fprintf(stdout, "patchd-agent %s\n", agentVersion)
+	if state == serviceOtherExe {
+		// O agente se atualiza sozinho: o arquivo da GPO, ou o do pen drive, fica para trás. Sem isto, cada partida voltaria à versão antiga.
+		if v := installedVersion(); newerVersion(v, agentVersion) {
+			fmt.Fprintf(stdout, "serviço: a versão instalada (%s) é mais nova que a deste arquivo, e fica\n", v)
+			state = serviceCurrent
+		} else {
+			state = serviceOutdated
+		}
+	}
 	if newCA && state == serviceCurrent {
 		state = serviceOutdated // o serviço só lê a CA ao subir
 	}
-
-	fmt.Fprintf(stdout, "patchd-agent %s\n", agentVersion)
 	if cfg.OfflineInstall {
 		fmt.Fprintln(stdout, "instalação offline: registro adiado até o servidor ficar acessível; imagem exige activate após Sysprep")
 	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion); code != exitOK {
@@ -284,4 +306,20 @@ func fileSHA256(path string) ([sha256.Size]byte, error) {
 	}
 	copy(sum[:], h.Sum(nil))
 	return sum, nil
+}
+
+// installedVersion pergunta a versão ao executável instalado. Vazia: não se sabe.
+func installedVersion() string {
+	out, err := platform.ExecRunner{Timeout: 20 * time.Second}.Run(context.Background(), installedPath(), "-version")
+	f := strings.Fields(string(out)) // "patchd-agent v0.90.0 (commit ...)"
+	if err != nil || len(f) < 2 || f[0] != "patchd-agent" {
+		return ""
+	}
+	return f[1]
+}
+
+// newerVersion: a é uma versão publicada mais nova que b. A de desenvolvimento não se compara.
+func newerVersion(a, b string) bool {
+	c, err := version.CompareSemver(a, b)
+	return err == nil && c > 0
 }

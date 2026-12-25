@@ -23,6 +23,8 @@ Com o arquivo de volta, o serviço põe a Central no lugar sozinho, na próxima 
 
 - A exceção mais estável é a pasta `C:\Program Files\patchd\`: só os administradores e o SYSTEM escrevem nela, e o hash muda a cada versão.
 - Os arquivos são iguais em todos os computadores da mesma versão: nada é montado nem alterado na máquina.
+- O instalador (`.msi`) leva o token dentro, e por isso muda a cada download: libere-o pela pasta da rede. O agente que ele põe no computador é o
+  publicado.
 - O agente não tem assinatura digital de empresa. Um certificado de assinatura de código deixaria o alarme falso mais raro.
 - O código é aberto, neste repositório.
 
@@ -32,9 +34,10 @@ Vale para tudo o que roda nos computadores, nos três sistemas.
 
 | Não se faz | Por quê | Como se faz |
 |---|---|---|
+| Instalar com um executável nosso, que se copia e cria um serviço | É o jeito de um *trojan* se instalar | Um `.msi` comum: quem copia o arquivo, cria o serviço e o inicia é o próprio Windows ([instalar-no-windows.md](instalar-no-windows.md)) |
 | Montar ou alterar um executável no computador | É o que um *dropper* faz. Em novembro de 2026, o Apex One pôs a Central em quarentena por isso (`Troj.Win32.TRX.XXPE50FFF111`) | O arquivo sai pronto do build |
 | Comando do PowerShell em base64, ou com a política em *Bypass* | Quem olha os processos não consegue ler o que roda | O texto vai às claras, e a política é `RemoteSigned` |
-| Depender de ferramentas que os antivírus acusam, como o PsExec | O alarme é da ferramenta | O que o Windows já tem |
+| Depender de ferramentas que os antivírus acusam, como o PsExec | O alarme é da ferramenta | O que o Windows já tem: a GPO, o WinRM |
 | Escrever na memória de outro programa, escutar o teclado, mexer no antivírus | Não há motivo de suporte que justifique | — |
 
 As palavras que o vigia do que inicia sozinho procura são as dos ataques. Elas vão no agente pelo resumo (SHA-256) de cada uma, com a lista por
@@ -43,7 +46,7 @@ extenso no código (`internal/sensor/words.go`).
 ## Como se confere
 
 - **A cada mudança**, o teste `internal/semvirus` lê os textos do código que entra no agente e na Central.
-- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis pelo ClamAV, pelas regras
+- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis e o `.msi` pelo ClamAV, pelas regras
   públicas do YARA Forge e pelo Microsoft Defender. O envio de amostras fica desligado.
 
 A primeira medida, em 25/12/2026:

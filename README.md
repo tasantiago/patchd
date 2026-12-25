@@ -54,6 +54,10 @@ flowchart TB
 
 Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetura) e [Fluxos principais](https://github.com/tasantiago/patchd/wiki/Fluxos-principais).
 
+### Um arquivo para instalar
+
+Na página do token de registro, o painel monta o instalador de cada sistema: `.msi` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `msiexec /i … /qn`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
+
 ### Macs, sem o Apple Business
 
 O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM. O painel monta o instalador (`.pkg`), já com o token de registro. Daí em diante, o agente cuida do inventário, das vulnerabilidades, dos programas, do FileVault e da atualização do próprio macOS, em que a pessoa, no máximo, escolhe a hora. Em **Computadores → Macs** estão todos eles, com o que falta e por que cada um ainda não atualizou. O que dá para fazer, o que a Apple exige e os limites estão em [docs/macos.md](docs/macos.md).
@@ -338,7 +342,7 @@ Para conferir a pública no servidor e criar um token de piloto com um uso e val
 
 O token é exibido uma única vez: guarde-o pelo meio autorizado, sem publicar a saída. Para build e publicação de agentes, consulte [operação e rotação de chaves](docs/operacao.md); no RHEL/Podman, [deploy/agente.sh](deploy/agente.sh) usa uma imagem oficial de Go no próprio host. No Docker, as ferramentas também podem ser executadas em um contêiner oficial de Go, conforme [build de agentes sem o dev](docs/build-agentes-sem-dev.md).
 
-Instale um agente em uma máquina de homologação usando a URL HTTPS, a CA e o token. Confira registro, primeiro check-in e inventário antes de ampliar o parque. Para automação com pacotes ZIP ou scripts avulsos, use [o guia de pacotes de scripts](docs/pacotes-de-scripts.md).
+Com uma versão do agente publicada, o caminho mais curto é o painel: em **Configuração › Agente**, crie o token e baixe, na página dele, o instalador do sistema. É um arquivo só, com a URL, a CA e o token dentro ([Windows](docs/instalar-no-windows.md), [Mac](docs/macos.md), [Linux](docs/linux.md)). Comece por uma máquina de homologação. Confira registro, primeiro check-in e inventário antes de ampliar o parque. Para automação com pacotes ZIP ou scripts avulsos, use [o guia de pacotes de scripts](docs/pacotes-de-scripts.md).
 
 #### 10. Fechar a instalação com backup e recuperação
 
@@ -529,7 +533,7 @@ podman exec patchd-server /patchd-server job pubkey
 podman exec patchd-server /patchd-server token create -uses 1 -ttl 2h -note 'piloto inicial'
 ```
 
-O token aparece uma vez e permite registrar um equipamento; guarde-o pelo canal autorizado. Para um parque novo, crie a chave de releases na estação administrativa e faça o [build, assinatura e publicação com Podman](docs/podman.md#agente-compilar-assinar-e-publicar-pelo-servidor-aula-232), usando `deploy/agente.sh`. O painel passa a oferecer os agentes publicados em **Configuração › Agente**. Valide registro, check-in e inventário de uma estação antes de ampliar a instalação.
+O token aparece uma vez e permite registrar um equipamento; guarde-o pelo canal autorizado. Para um parque novo, crie a chave de releases na estação administrativa e faça o [build, assinatura e publicação com Podman](docs/podman.md#agente-compilar-assinar-e-publicar-pelo-servidor-aula-232), usando `deploy/agente.sh`. O painel passa a oferecer, em **Configuração › Agente**, o instalador de cada sistema, com o token dentro. Valide registro, check-in e inventário de uma estação antes de ampliar a instalação.
 
 #### P7. Backup e manutenção
 

@@ -1251,14 +1251,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <form class="acao" method="post" enctype="multipart/form-data" action="/painel/configuracao/aparencia/logo"><input type="hidden" name="op" value="enviar"><input type="file" name="arquivo" accept="image/png,image/jpeg" required aria-label="arquivo do logotipo"><button type="submit">{{if .URL}}Trocar{{else}}Enviar{{end}}</button></form>
 {{if .URL}}<form class="acao" method="post" enctype="multipart/form-data" action="/painel/configuracao/aparencia/logo"><input type="hidden" name="op" value="remover"><button class="perigo" type="submit">Remover o logotipo</button></form>{{end}}
 <p class="muted nota">PNG ou JPEG, até {{.MaxKB}} KB e {{.MaxSide}}×{{.MaxSide}} pixels. Quadrado (ou quase) e com fundo transparente fica melhor sobre o azul da barra. O servidor confere o conteúdo, não o nome do arquivo, e a troca fica na auditoria.</p></div></div></div>{{end}}{{end}}
-{{if eq .Tab "agente"}}<div class="card"><div class="card-cab"><h2>Executáveis{{if .Version}} da versão {{.Version}}{{end}}</h2><span class="muted">a versão publicada, a mesma que os agentes recebem na atualização</span></div>
-{{if .Files}}<div class="tabela"><table><thead><tr><th>Sistema</th><th>Arquitetura</th><th>Arquivo</th><th>Tamanho</th><th>SHA-256</th></tr></thead>
-<tbody>{{range .Files}}<tr><td>{{.OS}}</td><td>{{.Arch}}</td><td><a href="{{.Href}}"><code>{{.Name}}</code></a></td><td class="num">{{.Size}}</td><td><code>{{.SHA}}…</code></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">{{.FilesNote}}</p>{{end}}</div>
-<div class="card"><div class="card-cab"><h2>CA do servidor</h2></div>
-{{if .CA}}<p><a class="btn" href="/painel/configuracao/agente/ca.crt">Baixar ca.crt</a> <span class="muted">SHA-256 <code>{{.CASHA}}…</code>. As máquinas confiam só nela para falar com o servidor (-ca-file).</span></p>
-{{else}}<p class="muted">Sem PATCHD_AGENT_CA_FILE: o comando de instalação sai sem -ca-file e o agente usa as CAs do sistema. Para uma CA interna, aponte PATCHD_AGENT_CA_FILE para o PEM dela.</p>{{end}}</div>
-<div class="card"><div class="card-cab"><h2>Tokens de registro</h2><span class="muted">os mesmos do patchd-server token</span></div>
+{{if eq .Tab "agente"}}<div class="card"><div class="card-cab"><h2>Instalar em computadores</h2><span class="muted">{{if .Version}}agente {{.Version}} · {{end}}um arquivo só por sistema</span></div>
+<p>Crie um token e baixe, na página que abre, o instalador do sistema: Windows (.msi), Mac (.pkg) ou Linux (.deb e .rpm). O endereço do servidor, a CA e o token já vão dentro.</p>{{if not .Files}}<p class="aviso">Ainda não há instaladores. {{.FilesNote}}</p>{{end}}
 <form class="grade" method="post" action="/painel/configuracao/agente/token">
 <label for="nota">Descrição</label><input id="nota" name="nota" maxlength="{{.MaxNote}}" placeholder="ex.: notebooks da diretoria, outubro">
 <label for="validade">Validade</label><select id="validade" name="validade">{{range .TTLs}}<option value="{{.Hours}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
@@ -1268,12 +1262,21 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label class="opcao-linha"><input type="radio" name="onde" value="rele"> <span><b>Só pelo relé</b> <small class="muted">para um notebook que nunca entra na rede: uso único (ignora Máquinas), só vale pela porta do relé e vence em até 7 dias</small></span></label>
 <label class="opcao-linha"><input type="radio" name="onde" value="ambos"> <span><b>Na rede interna e pelo relé</b> <small class="muted">para um lote de notebooks instalado de uma vez (pela ferramenta de distribuição), dentro ou fora da rede: sem teto de 50 máquinas (0 permite usos ilimitados) e vence em até 7 dias. O agente tenta o servidor direto e, sem resposta, o relé</small></span></label>
 </span>
-<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com o comando de instalação e os instaladores para Mac e Linux. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna.</span></span>
-</form>
+<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com os instaladores. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna.</span></span>
+</form></div>
+<div class="card"><div class="card-cab"><h2>Tokens de registro</h2><span class="muted">os mesmos do patchd-server token</span></div>
 {{if .Tokens}}<div class="tabela"><table><thead><tr><th>ID</th><th>Descrição</th><th>Criado</th><th>Vence</th><th>Usos</th><th>Estado</th><th></th></tr></thead>
 <tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}</td><td>{{.Status}}{{if .Relay}} · <span class="muted">pelo relé</span>{{else if .Both}} · <span class="muted">rede interna e relé</span>{{end}}</td>
 <td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com o comando de instalação e os instaladores para Mac e Linux.</p>{{end}}</div>{{end}}
+{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com os instaladores.</p>{{end}}</div>
+<details class="settings-diagnostics"><summary>Arquivos separados, para quem monta o próprio pacote</summary>
+<div class="card"><div class="card-cab"><h2>Executáveis{{if .Version}} da versão {{.Version}}{{end}}</h2><span class="muted">a versão publicada, a mesma que os agentes recebem na atualização</span></div>
+{{if .Files}}<div class="tabela"><table><thead><tr><th>Sistema</th><th>Arquitetura</th><th>Arquivo</th><th>Tamanho</th><th>SHA-256</th></tr></thead>
+<tbody>{{range .Files}}<tr><td>{{.OS}}</td><td>{{.Arch}}</td><td><a href="{{.Href}}"><code>{{.Name}}</code></a></td><td class="num">{{.Size}}</td><td><code>{{.SHA}}…</code></td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">{{.FilesNote}}</p>{{end}}</div>
+<div class="card"><div class="card-cab"><h2>CA do servidor</h2></div>
+{{if .CA}}<p><a class="btn" href="/painel/configuracao/agente/ca.crt">Baixar ca.crt</a> <span class="muted">SHA-256 <code>{{.CASHA}}…</code>. As máquinas confiam só nela para falar com o servidor (-ca-file).</span></p>
+{{else}}<p class="muted">Sem PATCHD_AGENT_CA_FILE: o comando de instalação sai sem -ca-file e o agente usa as CAs do sistema. Para uma CA interna, aponte PATCHD_AGENT_CA_FILE para o PEM dela.</p>{{end}}</div></details>{{end}}
 {{if eq .Tab "acesso"}}{{with .Access}}
 <div class="card"><div class="card-cab"><h2>Sessões abertas</h2><span class="muted">tirar alguém de um grupo do AD ou do RHBK não derruba a sessão que já está aberta: encerre aqui</span></div>
 {{if .Sessions}}<div class="tabela"><table><thead><tr><th>Usuário</th><th>Origem</th><th>Perfil</th><th>Entrou</th><th>Último uso</th><th>Vence</th><th></th></tr></thead>
@@ -1323,15 +1326,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "token-criado"}}{{template "topo" .}}
 <p><a href="/painel/configuracao?aba=agente">← Configuração › Agente</a></p>
 <h1>Token de registro {{.ID}}</h1>
-<p class="aviso atencao">Guarde agora: o token não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
-{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra até {{.Uses}} máquina(s), dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo comando em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
-{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. O comando abaixo já leva o <code>-relay</code>; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
-<div class="card"><div class="card-cab"><h2>Token</h2></div><pre class="comando">{{.Token}}</pre></div>
-<div class="card"><div class="card-cab"><h2>Windows</h2><span class="muted">{{if .Version}}patchd-agent {{.Version}} · {{end}}baixe o executável{{if .CA}} e o ca.crt{{end}} em Configuração › Agente</span></div><pre class="comando">{{.WinCommand}}</pre></div>
+<p class="aviso atencao">Baixe agora: os instaladores levam o token dentro, e ele não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
+{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra até {{.Uses}} máquina(s), dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo arquivo em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
+{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. Os instaladores e os comandos já levam o endereço do relé; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
+<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
+<details{{if .Windows.Problem}} open{{end}}><summary>Pelo PowerShell, com os arquivos separados</summary><p class="muted">Na pasta com o executável{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.WinCommand}}</pre></details></div>
 <div class="card" id="linux"><div class="card-cab"><h2>Linux</h2></div>{{template "instalador-linux" .Linux}}
-<p><b>Pelo terminal</b> <span class="muted">· na pasta com o agente baixado em Configuração › Agente</span></p><pre class="comando">{{.LinCommand}}</pre></div>
+<details{{if .Linux.Problem}} open{{end}}><summary>Pelo terminal, com os arquivos separados</summary><p class="muted">Na pasta com o agente{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.LinCommand}}</pre></details></div>
 {{template "instalador-mac" .Mac}}
-<p class="muted">O token vai num arquivo temporário apagado em seguida: na linha de comando ele ficaria no histórico e na lista de processos. O install é repetível: rodar de novo na mesma máquina não gasta outro uso.</p>
+<div class="card"><div class="card-cab"><h2>Token</h2><span class="muted">só para quem instala por outro meio: os instaladores já o levam</span></div><pre class="comando">{{.Token}}</pre></div>
+<p class="muted">Instalar de novo na mesma máquina não gasta outro uso do token. Nos comandos, ele vai num arquivo temporário, apagado em seguida: na linha de comando, ficaria no histórico e na lista de processos.</p>
 {{template "fim"}}{{end}}
 
 {{define "patch-geral"}}{{template "topo" .}}

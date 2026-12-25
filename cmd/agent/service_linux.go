@@ -8,7 +8,6 @@ import (
 	"os"
 
 	"github.com/tasantiago/patchd/internal/config"
-	"github.com/tasantiago/patchd/internal/credential"
 )
 
 const unitPath = "/etc/systemd/system/" + serviceName + ".service"
@@ -59,7 +58,7 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
 		return exitRuntime
 	}
-	if _, err := credential.Load(cfg.DataDir); err != nil {
+	if err := enrolledOrWaiting(cfg.DataDir); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: registre a máquina antes de instalar o serviço (patchd-agent enroll -data-dir %s): %v\n", cfg.DataDir, err)
 		return exitRuntime
 	}
@@ -142,10 +141,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 	if err != nil {
 		return 0, err
 	}
-	if same && string(unit) == systemdUnit(installedBinary, args) {
-		return serviceCurrent, nil
-	}
-	return serviceOutdated, nil
+	return installedAs(same, string(unit) == systemdUnit(installedBinary, args)), nil
 }
 
 // serviceStart: "enable --now" é idempotente; habilita e inicia só o que faltar (inclusive

@@ -31,7 +31,7 @@ type offlineEnrollment struct {
 
 func readOffline(dir string) (offlineEnrollment, error) {
 	var p offlineEnrollment
-	b, err := os.ReadFile(filepath.Join(dir, offlineFile))
+	b, err := os.ReadFile(filepath.Join(dir, offlineFile)) // #nosec G703 -- nome fixo, na pasta de dados do agente
 	if err != nil {
 		return p, err
 	}
@@ -40,6 +40,18 @@ func readOffline(dir string) (offlineEnrollment, error) {
 	}
 	return p, nil
 }
+
+// enrolledOrWaiting: o serviço pode ser instalado. O computador já se registrou, ou o próprio serviço o registra quando alcançar o servidor.
+func enrolledOrWaiting(dir string) error {
+	_, err := credential.Load(dir)
+	if errors.Is(err, credential.ErrNotEnrolled) {
+		if _, waiting := readOffline(dir); waiting == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func saveOffline(dir string, p offlineEnrollment) error {
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -177,7 +189,8 @@ func offlineAttempt(ctx context.Context, dir, version string) (credential.Creden
 	return c, err
 }
 
-func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string) (credential.Credential, error) {
+// waitOfflineEnrollment tenta até conseguir. firstTry (pode ser nil) fica sabendo como foi a primeira vez.
+func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string, firstTry func(error)) (credential.Credential, error) {
 	delay := 2 * time.Second
 	for {
 		p, err := readOffline(dir)
@@ -191,11 +204,15 @@ func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, versio
 			logger.Info("imagem preparada: aguardando activate após Sysprep")
 		} else {
 			c, err := offlineAttempt(ctx, dir, version)
+			if firstTry != nil {
+				firstTry(err)
+				firstTry = nil
+			}
 			if err == nil {
 				logger.Info("registro adiado concluído")
 				return c, nil
 			}
-			logger.Warn("aguardando registro: confira conectividade HTTPS, CA e validade do token", "rele", p.Relay, "nova_tentativa_em", delay.String())
+			logger.Warn("aguardando registro: confira conectividade HTTPS, CA e validade do token", "motivo", err, "rele", p.Relay, "nova_tentativa_em", delay.String())
 		}
 		pause := delay
 		if p.HoldImage {

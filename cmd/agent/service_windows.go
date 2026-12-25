@@ -17,7 +17,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/tasantiago/patchd/internal/config"
-	"github.com/tasantiago/patchd/internal/credential"
+	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
 // stopGrace: quanto o serviço espera o laço terminar depois do pedido de parada. Uma busca
@@ -56,7 +56,7 @@ func copyBinary(dest string) error {
 	if strings.EqualFold(filepath.Clean(src), filepath.Clean(dest)) {
 		return nil // já está rodando do lugar instalado
 	}
-	// #nosec G301 -- Program Files: no Windows a permissão vem da ACL, não do modo
+	// #nosec G301 G703 -- Program Files: no Windows a permissão vem da ACL, não do modo
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
@@ -66,20 +66,20 @@ func copyBinary(dest string) error {
 	}
 	defer in.Close()
 	tmp := dest + ".novo"
-	out, err := os.Create(tmp)
+	out, err := os.Create(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 	if err != nil {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()
-		os.Remove(tmp)
+		os.Remove(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 		return err
 	}
 	if err := out.Close(); err != nil {
-		os.Remove(tmp)
+		os.Remove(tmp) // #nosec G703 -- a pasta do programa, de quem instala
 		return err
 	}
-	return os.Rename(tmp, dest)
+	return os.Rename(tmp, dest) // #nosec G703 -- a pasta do programa, de quem instala
 }
 
 // serviceInstall copia o agente para Arquivos de Programas, protege a pasta de dados,
@@ -91,7 +91,7 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 		fmt.Fprintf(stderr, "patchd-agent: configuração inválida: %v\n", err)
 		return exitConfig
 	}
-	if _, err := credential.Load(cfg.DataDir); err != nil {
+	if err := enrolledOrWaiting(cfg.DataDir); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: registre a máquina antes de instalar o serviço (patchd-agent enroll -data-dir %s): %v\n", cfg.DataDir, err)
 		return exitRuntime
 	}
@@ -131,18 +131,8 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	}
 	defer s.Close()
 
-	// Falha: reinicia em 1 min, depois em 5, depois a cada 15; o contador zera em 1 dia.
-	// "NonCrashFailures": vale também quando o agente sai com erro, e não só quando cai.
-	actions := []mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 15 * time.Minute},
-	}
-	if err := s.SetRecoveryActions(actions, uint32((24 * time.Hour).Seconds())); err != nil {
-		fmt.Fprintf(stderr, "patchd-agent: aviso: ações de recuperação: %v\n", err)
-	}
-	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
-		fmt.Fprintf(stderr, "patchd-agent: aviso: recuperação em saída com erro: %v\n", err)
+	if err := setRecovery(s); err != nil {
+		fmt.Fprintf(stderr, "patchd-agent: aviso: %v\n", err)
 	}
 
 	if err := s.Start(); err != nil {
@@ -152,6 +142,23 @@ func serviceInstall(args []string, look config.Lookup, stdout, stderr io.Writer)
 	fmt.Fprintf(stdout, "serviço %s instalado e iniciado\n  executável: %s\n  dados e log: %s\n",
 		serviceName, bin, filepath.Join(cfg.DataDir, "logs", "agent.log"))
 	return exitOK
+}
+
+// setRecovery diz ao Windows o que fazer quando o serviço cai: reinicia em 1 min, depois em 5, depois a cada 15; o contador zera em 1 dia.
+// "NonCrashFailures": vale também quando o agente sai com erro, e não só quando cai.
+func setRecovery(s *mgr.Service) error {
+	actions := []mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 15 * time.Minute},
+	}
+	if err := s.SetRecoveryActions(actions, uint32((24 * time.Hour).Seconds())); err != nil {
+		return fmt.Errorf("ações de recuperação: %w", err)
+	}
+	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
+		return fmt.Errorf("recuperação em saída com erro: %w", err)
+	}
+	return nil
 }
 
 // serviceUninstall para e remove o serviço e o executável instalado. A pasta de dados (com
@@ -209,7 +216,8 @@ func serviceUninstall(stdout, stderr io.Writer) int {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintf(stderr, "patchd-agent: aviso: não foi possível apagar %s: %v\n", bin, err)
 	}
-	_ = os.Remove(filepath.Dir(bin)) // só sai se estiver vazia
+	_ = winpkg.Forget(filepath.Dir(bin)) // o instalador que o serviço não chegou a ler
+	_ = os.Remove(filepath.Dir(bin))     // só sai se estiver vazia
 	fmt.Fprintf(stdout, "serviço %s removido; a pasta de dados e a credencial foram mantidas\n", serviceName)
 	return exitOK
 }
@@ -227,10 +235,20 @@ func waitServiceGone(m *mgr.Mgr, limit time.Duration) {
 	}
 }
 
+// isAdmin: elevado, e com o grupo Administradores valendo. O "Executar como usuário comum" tira o grupo e deixa o processo dizendo que é elevado.
+func isAdmin() bool {
+	sid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return false
+	}
+	member, err := windows.Token(0).IsMember(sid)
+	return err == nil && member && windows.GetCurrentProcessToken().IsElevated()
+}
+
 // requireAdmin recusa instalar sem elevação. Sem ela, o install criaria a pasta de dados
 // como usuário comum e aplicaria nela uma DACL que tira o acesso do próprio usuário.
 func requireAdmin(stderr io.Writer) bool {
-	if !windows.GetCurrentProcessToken().IsElevated() {
+	if !isAdmin() {
 		fmt.Fprintln(stderr, "patchd-agent: este comando exige um prompt elevado (Executar como administrador) ou a conta SYSTEM")
 		return false
 	}
@@ -272,10 +290,7 @@ func installedState(cfg agentConfig, args []string) (serviceState, error) {
 		return 0, err
 	}
 	want := serviceCommandLine(bin, append([]string{"service", "run"}, args...))
-	if same && c.BinaryPathName == want && c.StartType == mgr.StartAutomatic {
-		return serviceCurrent, nil
-	}
-	return serviceOutdated, nil
+	return installedAs(same, c.BinaryPathName == want && c.StartType == mgr.StartAutomatic), nil
 }
 
 // serviceStart inicia o serviço se estiver parado (depois de uma falha que esgotou a
@@ -304,7 +319,7 @@ func serviceStart() error {
 // handler liga o laço de check-in ao gerenciador de serviços do Windows.
 type handler struct {
 	logger *slog.Logger
-	loop   func(context.Context) int
+	loop   func(ctx context.Context, started []string) int
 }
 
 func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
@@ -312,7 +327,7 @@ func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes cha
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan int, 1)
-	go func() { done <- h.loop(ctx) }()
+	go func() { done <- h.loop(ctx, args) }()
 	changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 
 	for {
@@ -344,7 +359,7 @@ func (h *handler) Execute(args []string, r <-chan svc.ChangeRequest, changes cha
 }
 
 // runAsService entrega o laço ao gerenciador de serviços e só volta quando o serviço para.
-func runAsService(logger *slog.Logger, loop func(context.Context) int) int {
+func runAsService(logger *slog.Logger, loop func(ctx context.Context, started []string) int) int {
 	if err := svc.Run(serviceName, &handler{logger: logger, loop: loop}); err != nil {
 		logger.Error("gerenciador de serviços", "error", err)
 		return exitRuntime

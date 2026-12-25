@@ -190,3 +190,20 @@ func TestInstallRecusaContainer(t *testing.T) {
 		t.Errorf("nada registrado: %v", err)
 	}
 }
+
+// O agente se atualiza sozinho: o arquivo que a GPO roda a cada partida não o volta para a versão antiga.
+func TestVersaoMaisNovaQueADoArquivo(t *testing.T) {
+	for _, c := range []struct {
+		instalada, arquivo string
+		quer               bool
+	}{{"v0.91.0", "v0.90.0", true}, {"v0.90.0", "v0.90.0", false}, {"v0.89.0", "v0.90.0", false}, {"", "v0.90.0", false}, {"dev", "v0.90.0", false}, {"v0.90.0", "dev", false}} {
+		if got := newerVersion(c.instalada, c.arquivo); got != c.quer {
+			t.Errorf("%s sobre %s: %v", c.instalada, c.arquivo, got)
+		}
+	}
+	for s, quer := range map[[2]bool]serviceState{{true, true}: serviceCurrent, {false, true}: serviceOtherExe, {true, false}: serviceOutdated, {false, false}: serviceOutdated} {
+		if got := installedAs(s[0], s[1]); got != quer {
+			t.Errorf("%v: %v", s, got)
+		}
+	}
+}
