@@ -220,3 +220,27 @@ func TestOQueOInstaladorDeixa(t *testing.T) {
 		}
 	}
 }
+
+// O .msi com os agentes de um build de verdade, para os antivírus do CI olharem (scripts/antivirus.sh). Fora dele, não há o que escrever.
+func TestInstaladoresParaOsAntivirus(t *testing.T) {
+	de, para := os.Getenv("PATCHD_TEST_AGENTES"), os.Getenv("PATCHD_TEST_MSI")
+	if de == "" || para == "" {
+		t.Skip("só pelo scripts/antivirus.sh")
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		exe, err := os.ReadFile(filepath.Join(de, "patchd-agent-windows-"+arch+".exe"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !Supported(exe) {
+			t.Errorf("o agente deste build não lê o que o instalador deixa: %s", arch)
+		}
+		var b bytes.Buffer
+		if err := Write(&b, Agent{Version: "v0.0.0-dev", Arch: arch, Data: exe}, dados, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(para, "patchd-agente-"+arch+".msi"), b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

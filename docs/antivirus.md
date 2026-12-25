@@ -44,7 +44,7 @@ extenso no código (`internal/sensor/words.go`).
 ## Como se confere
 
 - **A cada mudança**, o teste `internal/semvirus` lê os textos do código que entra no agente e na Central.
-- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis pelo ClamAV, pelas regras
+- **A cada mudança e toda segunda-feira**, o trabalho *antivirus* do CI (`scripts/antivirus.sh`) passa os executáveis e o `.msi` pelo ClamAV, pelas regras
   públicas do YARA Forge e pelo Microsoft Defender. O envio de amostras fica desligado.
 
 A primeira medida, em 25/12/2026:

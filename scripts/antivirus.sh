@@ -6,7 +6,7 @@
 #   defender  o Microsoft Defender, só no Windows, sem mandar amostra nenhuma para fora
 #
 # Uso, depois do scripts/build.sh:
-#   scripts/antivirus.sh clamav yara          olha a pasta dist/
+#   scripts/antivirus.sh clamav yara          olha a pasta dist/, e o .msi que o painel montaria com ela
 #   PASTA=/outra scripts/antivirus.sh yara    olha outra pasta
 #
 # Sai com erro quando algum acusa um arquivo. O motor que não pôde ser atualizado ou baixado não acusa ninguém: o aviso diz que ele não olhou.
@@ -19,6 +19,15 @@ PASTA="${PASTA:-dist}"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 acusou=0
+olhar=("$PASTA")
+
+# O .msi é o servidor que monta, na hora do download: um de exemplo de cada processador, com os agentes deste build, passa junto.
+if [ -f "$PASTA/patchd-agent-windows-amd64.exe" ]; then
+  mkdir "$temp/msi"
+  caminho() { if command -v cygpath >/dev/null; then cygpath -am "$1"; else realpath "$1"; fi; }
+  PATCHD_TEST_AGENTES="$(caminho "$PASTA")" PATCHD_TEST_MSI="$(caminho "$temp/msi")" go test -count=1 -run '^TestInstaladoresParaOsAntivirus$' ./internal/winpkg
+  olhar+=("$temp/msi")
+fi
 
 nao_olhou() { echo "::warning::$1"; }
 
@@ -30,7 +39,7 @@ olha_clamav() {
     return
   fi
   clamscan --version --database="$temp"
-  clamscan --database="$temp" --detect-pua=yes --max-filesize=400M --max-scansize=800M --recursive "$PASTA" || acusou=1
+  clamscan --database="$temp" --detect-pua=yes --max-filesize=400M --max-scansize=800M --recursive "${olhar[@]}" || acusou=1
 }
 
 olha_yara() {
@@ -42,7 +51,7 @@ olha_yara() {
   local regras achado
   regras="$(find "$temp/regras" -name '*.yar' | head -1)"
   echo "YARA Forge: $(grep -c '^rule ' "$regras") regras"
-  achado="$(find "$PASTA" -type f -print0 | xargs -0 -n 1 yara -w "$regras")"
+  achado="$(find "${olhar[@]}" -type f -print0 | xargs -0 -n 1 yara -w "$regras")"
   if [ -n "$achado" ]; then
     echo "$achado"
     acusou=1
@@ -59,7 +68,7 @@ olha_defender() {
   while IFS= read -r arquivo; do # -DisableRemediation: não apaga nada, e olha também as pastas de fora da proteção
     "$mp" -Scan -ScanType 3 -File "$(cygpath -aw "$arquivo")" -DisableRemediation | grep -iE "threat|file  " || true
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "ACUSOU: $arquivo"; acusou=1; }
-  done < <(find "$PASTA" -type f)
+  done < <(find "${olhar[@]}" -type f)
 }
 
 for motor in "$@"; do
