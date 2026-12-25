@@ -57,6 +57,12 @@ const CAFile = "ca-servidor.crt"
 // Supported diz se este agente sabe ler o que o instalador deixa. O anterior a ele não sabe, e o serviço não registraria o computador.
 func Supported(agent []byte) bool { return bytes.Contains(agent, []byte(fileName)) }
 
+// Left diz se há algo do instalador na pasta do agente, por ler.
+func Left(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, folder, fileName))
+	return err == nil
+}
+
 // Take lê o que o instalador deixou na pasta do agente. nil: nada.
 func Take(dir string) (*Setup, error) {
 	data, err := os.ReadFile(filepath.Join(dir, folder, fileName)) // #nosec G304 -- nome fixo, na pasta do programa
@@ -228,12 +234,9 @@ func tables(a Agent, setupSize int, withCA bool) []msi.Table {
 			{"Instala", Service, "patchd agent", 0x10, 2, 1 | 0x8000, nil, nil, nil, nil, run, pkgService, "Coleta inventário e atualizações faltantes e envia ao patchd-server."},
 		}},
 		{Name: "MsiServiceConfig", Columns: []msi.Column{{Name: "MsiServiceConfig", Type: id.Key()}, {Name: "Name", Type: name}, {Name: "Event", Type: msi.Short}, {Name: "ConfigType", Type: msi.Long}, {Name: "Argument", Type: name.Null()}, {Name: "Component_", Type: id}}, Rows: [][]any{
-			{"Atraso", Service, 1, 3, "1", pkgService}, // começa depois dos serviços essenciais: não pesa no boot
-			{"Quedas", Service, 1, 4, "1", pkgService}, // volta também quando sai com erro, e não só quando cai
-		}},
-		{Name: "MsiServiceConfigFailureActions", Columns: []msi.Column{{Name: "MsiServiceConfigFailureActions", Type: id.Key()}, {Name: "Name", Type: name}, {Name: "Event", Type: msi.Short}, {Name: "ResetPeriod", Type: msi.Long.Null()}, {Name: "RebootMessage", Type: msi.Shown(255).Null()},
-			{Name: "Command", Type: msi.Shown(255).Null()}, {Name: "Actions", Type: name.Null()}, {Name: "DelayActions", Type: name.Null()}, {Name: "Component_", Type: id}}, Rows: [][]any{
-			{"Volta", Service, 1, 86400, nil, nil, "1[~]1[~]1", "60000[~]300000[~]900000", pkgService},
+			// Começa depois dos serviços essenciais: não pesa no boot. O que fazer quando ele cai é o serviço que configura: a tabela do Windows Installer
+			// para isso (MsiServiceConfigFailureActions) falha sempre, com o erro 1939.
+			{"Atraso", Service, 1, 3, "1", pkgService},
 		}},
 		{Name: "ServiceControl", Columns: []msi.Column{{Name: "ServiceControl", Type: id.Key()}, {Name: "Name", Type: msi.Shown(255)}, {Name: "Event", Type: msi.Short}, {Name: "Arguments", Type: name.Null()}, {Name: "Wait", Type: msi.Short.Null()}, {Name: "Component_", Type: id}}, Rows: [][]any{
 			{"Para", Service, 2, nil, 1, pkgService},
