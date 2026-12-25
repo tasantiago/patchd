@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/pkgstate"
 	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/version"
 	"github.com/tasantiago/patchd/internal/zypper"
 )
 
@@ -86,6 +88,12 @@ func (f *Fixer) repairPackages(ctx context.Context) (string, error) {
 			did = append(did, "banco de pacotes refeito")
 			s = r.Read(ctx)
 		}
+		if r.Manager == pkgstate.Zypper && len(s.Broken) > 0 {
+			if err := f.finishZypper(ctx, s.Broken); err != nil {
+				return strings.Join(did, "; "), stillBroken(r.Manager, s, err.Error())
+			}
+			s.Missing = r.Read(ctx).Missing // o que faltava podia ser só à versão velha
+		}
 		if r.Manager == pkgstate.Zypper && len(s.Missing) > 0 {
 			if err := f.repairZypper(ctx); err != nil {
 				return strings.Join(did, "; "), err
@@ -151,6 +159,39 @@ func (f *Fixer) repairApt(ctx context.Context, s pkgstate.State) (did []string, 
 		}
 	}
 	return did, log, nil
+}
+
+// finishZypper termina a atualização interrompida, que deixa o pacote em duas versões: a mais nova das duas é instalada de novo, e a velha sai.
+func (f *Fixer) finishZypper(ctx context.Context, twins []string) error {
+	zypper.AskPackageKit(ctx, f.Run)
+	args := []string{"install", "--force"}
+	for _, name := range twins {
+		out, err := f.Run.Run(ctx, rpmBin, "-q", "--qf", "%{VERSION}-%{RELEASE}\n", name)
+		if err != nil {
+			return fmt.Errorf("as versões do %s: %w", name, err)
+		}
+		all := strings.Fields(string(out))
+		if len(all) == 0 {
+			return fmt.Errorf("o rpm não disse as versões do %s", name)
+		}
+		args = append(args, name+"="+slices.MaxFunc(all, func(a, b string) int {
+			c, _ := version.CompareRPM(a, b)
+			return c
+		}))
+	}
+	out, err := f.Outside.Run(ctx, zypper.Env, zypper.Args(append([]string{"--quiet", "--xmlout", "install", "--dry-run"}, args[1:]...)...)...)
+	r, _ := zypper.Read(out)
+	if _, err := zypper.Outcome(r.Prompt, err); err != nil {
+		return err
+	}
+	for _, p := range r.Remove {
+		if !slices.Contains(twins, p.Name) {
+			return fmt.Errorf("o zypper quer tirar %s", p.Name)
+		}
+	}
+	out, err = f.Outside.Run(ctx, zypper.Env, zypper.Args(args...)...)
+	_, err = zypper.Outcome(string(out), err)
+	return err
 }
 
 // repairZypper instala o que falta aos programas instalados. O dnf não tem quem faça isso sozinho; o zypper tem.

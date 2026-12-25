@@ -217,7 +217,7 @@ arquivos antes de tudo) e a partição onde **não cabe mais nenhum arquivo**, e
 
 **No RHEL, no Rocky, no Alma e na Fedora**, a correção refaz o banco de pacotes quando ele não abre e tira os kernels antigos do `/boot`.
 Um pacote em duas versões ao mesmo tempo (uma atualização interrompida) ela só aponta, com o comando que resolve. **No openSUSE**, faz o mesmo, e
-ainda instala a dependência que falta.
+ainda termina a atualização interrompida e instala a dependência que falta.
 
 ## Um repositório que não responde
 
