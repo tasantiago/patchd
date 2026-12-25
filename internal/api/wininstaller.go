@@ -87,17 +87,24 @@ func (a *api) windowsAgent(version string, f release.File) ([]byte, error) {
 	return data, nil
 }
 
-// winInstallerAction: POST /painel/configuracao/agente/windows. O token vem da página que o criou, e segue dentro do arquivo.
+// winInstallerAction: POST /painel/configuracao/agente/windows. O token vem da página que o criou, ou é um segredo novo do mesmo token
+// (installerToken), e segue dentro do arquivo.
 func (a *api) winInstallerAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
 	token, arch := r.PostFormValue("token"), r.PostFormValue("processador")
 	version, files, problem := a.publishedAgents("windows")
 	switch {
 	case problem != "":
-	case !enrollmentToken.MatchString(token):
-		problem = "o token não veio da página que o criou"
 	case files[arch].Name == "":
 		problem = "não há instalador para esse processador"
+	}
+	var from string
+	if problem == "" {
+		var err error
+		if token, from, problem, err = a.installerToken(r, s, token); err != nil {
+			a.internalError(w, r, "abrir o token", err)
+			return
+		}
 	}
 	if problem != "" {
 		http.Redirect(w, r, "/painel/configuracao?"+url.Values{"aba": {"agente"}, "instalador-erro": {problem}}.Encode(), http.StatusSeeOther)
@@ -116,7 +123,7 @@ func (a *api) winInstallerAction(w http.ResponseWriter, r *http.Request, s panel
 	}
 	name := winInstallerName(version, arch)
 	a.logger.Info("instalador do Windows baixado pelo painel", "file", name, "version", version, "pelo_rele", setup.Relay != "", "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "agente.instalador_windows", name, "com um token de registro dentro")
+	a.audit(r, s, "agente.instalador_windows", name, "com "+from+" dentro")
 	w.Header().Set("Content-Type", "application/x-msi")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", fmt.Sprint(b.Len()))

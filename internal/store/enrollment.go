@@ -11,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // enrollLockID serializa os registros. Sem ele, duas máquinas clonadas registrando-se no
@@ -25,6 +26,15 @@ func (p *Postgres) CreateEnrollmentToken(ctx context.Context, hash []byte, note 
 		INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses)
 		VALUES ($1, $2, $3, $4) RETURNING id`, hash, note, expiresAt, maxUses).Scan(&id)
 	return id, err
+}
+
+// CopyEnrollmentToken liga mais um segredo (só o hash) ao token id: quem se registra com ele gasta um uso do mesmo token, e a renovação e a
+// revogação valem para todos (docs/instalar-no-windows.md). Devolve false se o token não existe ou foi revogado.
+func (p *Postgres) CopyEnrollmentToken(ctx context.Context, id int64, hash []byte, by string) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `
+		INSERT INTO enrollment_token_copies (token_hash, token_id, created_by)
+		SELECT $2, id, $3 FROM enrollment_tokens WHERE id = $1 AND revoked_at IS NULL`, id, hash, texto.Clean(by))
+	return tag.RowsAffected() == 1, err
 }
 
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
@@ -86,7 +96,8 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	}
 	// O token inventado cai aqui, antes da trava: quem não tem token não entra na fila de quem tem.
 	var known bool
-	if err := p.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM enrollment_tokens WHERE token_hash = $1)", tokenHash).Scan(&known); err != nil {
+	if err := p.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM enrollment_tokens WHERE token_hash = $1) OR EXISTS (SELECT 1 FROM enrollment_token_copies WHERE token_hash = $1)`, tokenHash).Scan(&known); err != nil {
 		return nil, err
 	} else if !known {
 		return nil, identity.UnknownToken()
@@ -105,7 +116,7 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	var now time.Time
 	err = tx.QueryRow(ctx, `
 		SELECT id, expires_at, max_uses, uses, revoked_at, now()
-		FROM enrollment_tokens WHERE token_hash = $1 FOR UPDATE`, tokenHash).
+		FROM enrollment_tokens WHERE token_hash = $1 OR id = (SELECT token_id FROM enrollment_token_copies WHERE token_hash = $1) FOR UPDATE`, tokenHash).
 		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &now)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, identity.UnknownToken()

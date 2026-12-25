@@ -34,7 +34,7 @@ mostrando o número da versão com que o computador entrou.
 responder no meio do pedido.
 
 O arquivo não tem assinatura GPG. O `apt` e o `dnf` não a exigem de um arquivo local, e o `zypper` pergunta: por isso o `--allow-unsigned-rpm`.
-Onde a equipe exige a assinatura, use o comando de terminal, que continua na página do token.
+Onde a equipe exige a assinatura, use o comando de terminal, na página que abre ao criar o token.
 
 ## Distribuições
 

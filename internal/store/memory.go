@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -162,7 +163,8 @@ type memKeys struct {
 
 type memToken struct {
 	identity.EnrollmentToken
-	hash []byte
+	hash   []byte
+	copies [][]byte // CopyEnrollmentToken
 }
 
 // NewMemory cria um armazenamento vazio.
@@ -325,6 +327,19 @@ func (m *Memory) CreateEnrollmentToken(ctx context.Context, hash []byte, note st
 	return t.ID, nil
 }
 
+// CopyEnrollmentToken, na memória.
+func (m *Memory) CopyEnrollmentToken(_ context.Context, id int64, hash []byte, _ string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.tokens {
+		if t.ID == id && t.RevokedAt == nil {
+			t.copies = append(t.copies, hash)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
 func (m *Memory) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	m.mu.RLock()
@@ -359,7 +374,7 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 
 	var tok *memToken
 	for _, t := range m.tokens {
-		if bytes.Equal(t.hash, tokenHash) {
+		if bytes.Equal(t.hash, tokenHash) || slices.ContainsFunc(t.copies, func(h []byte) bool { return bytes.Equal(h, tokenHash) }) {
 			tok = t
 		}
 	}

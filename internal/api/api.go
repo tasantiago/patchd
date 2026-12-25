@@ -392,6 +392,7 @@ type Store interface {
 	// Tokens de registro pelo painel (Aula 15.2): os mesmos do patchd-server token.
 	CreateEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	CopyEnrollmentToken(ctx context.Context, id int64, hash []byte, by string) (bool, error)
 	RevokeEnrollmentToken(ctx context.Context, id int64) (bool, error)
 	RenewEnrollmentToken(ctx context.Context, id int64, expiresAt time.Time, more int) (bool, error)
 	// Quem tentou se registrar e não pôde (refusals.go, migração 0142).
@@ -883,6 +884,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/configuracao/agente/arquivo/{name}", a.adminAction(a.agentFile))
 	mux.Handle("GET /painel/configuracao/agente/ca.crt", a.adminAction(a.agentCAFile))
 	mux.Handle("POST /painel/configuracao/agente/token", a.sameOrigin(a.adminAction(a.createTokenAction)))
+	mux.Handle("GET /painel/configuracao/agente/token/{id}", a.adminAction(a.tokenPage)) // tokenpage.go
 	mux.Handle("POST /painel/configuracao/agente/windows", a.sameOrigin(a.adminAction(a.winInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/mac", a.sameOrigin(a.adminAction(a.macInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/linux", a.sameOrigin(a.adminAction(a.linuxInstallerAction)))

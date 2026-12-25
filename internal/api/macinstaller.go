@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"fmt"
 	"html/template"
@@ -146,14 +145,19 @@ exit $r
 // shellQuote: um argumento só, para o sh.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// macInstallerAction: POST /painel/configuracao/agente/mac. O token só existe na página que o criou: vem dela, e segue dentro do
-// arquivo.
+// macInstallerAction: POST /painel/configuracao/agente/mac. O token vem da página que o criou, ou é um segredo novo do mesmo token
+// (installerToken), e segue dentro do arquivo.
 func (a *api) macInstallerAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
 	token := r.PostFormValue("token")
 	version, files, problem := a.macAgents()
-	if !enrollmentToken.MatchString(token) {
-		problem = cmp.Or(problem, "o token não veio da página que o criou")
+	var from string
+	if problem == "" {
+		var err error
+		if token, from, problem, err = a.installerToken(r, s, token); err != nil {
+			a.internalError(w, r, "abrir o token", err)
+			return
+		}
 	}
 	if problem != "" {
 		http.Redirect(w, r, "/painel/configuracao?"+url.Values{"aba": {"agente"}, "instalador-erro": {problem}}.Encode(), http.StatusSeeOther)
@@ -196,7 +200,7 @@ func (a *api) macInstallerAction(w http.ResponseWriter, r *http.Request, s panel
 	}
 	name := macInstallerName(version)
 	a.logger.Info("instalador do Mac baixado pelo painel", "file", name, "version", version, "pelo_rele", relay != "", "username", s.Username, "request_id", RequestID(r.Context()))
-	a.audit(r, s, "agente.instalador_mac", name, "com um token de registro dentro")
+	a.audit(r, s, "agente.instalador_mac", name, "com "+from+" dentro")
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", fmt.Sprint(b.Len()))
