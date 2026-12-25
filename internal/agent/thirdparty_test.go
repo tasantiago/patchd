@@ -42,6 +42,7 @@ func (m *maquinaWindows) inventario(context.Context) (protocol.InventoryReport, 
 }
 
 func (m *maquinaWindows) troca(sw ...protocol.Software) {
+	relogioAnda() // o programa muda depois de o job chegar
 	m.mu.Lock()
 	m.sw = sw
 	m.mu.Unlock()

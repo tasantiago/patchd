@@ -127,12 +127,12 @@ func TestAtualizacoesDoMacOSPeloPainel(t *testing.T) {
 
 	// 4. O andamento que o Mac conta no check-in.
 	_, _ = st.FinishJob(ctx, j.ID, jobs.StateDone, "encomenda aceita", time.Now().UTC())
-	prazo := agora.Add(48 * time.Hour)
+	prazo, passou := agora.Add(48*time.Hour), agora.Add(-time.Minute)
 	for quer, u := range map[string]protocol.MacUpdate{
 		"espera o Mac na tomada, espaço no disco (8,0 GiB livres; precisa de 15,0 GiB)": {Phase: protocol.MacWaiting, Blockers: []string{protocol.MacBlockBattery, protocol.MacBlockSpace}, Free: 8 << 30, Need: 15 << 30},
 		"baixando, 45%": {Phase: protocol.MacDownloading, Percent: 45},
 		"é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS (agora); já está baixada; prazo: ":                                                                                             {Phase: protocol.MacPerson, Downloaded: true, Deadline: &prazo},
-		"é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS (agora); o prazo passou em ":                                                                                                   {Phase: protocol.MacPerson, Deadline: &agora},
+		"é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS (agora); o prazo passou em ":                                                                                                   {Phase: protocol.MacPerson, Deadline: &passou},
 		"é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS (agora); já lembrada 3 vezes pela Central. Antes, falta uma pessoa que possa autorizar (a conta de quem está usando não pode)": {Phase: protocol.MacPerson, Reminded: 3, Blockers: []string{protocol.MacBlockAccount}},
 		"é a vez de quem usa o Mac: escolher a hora e autorizar na janela do macOS (agora); já lembrada uma vez pela Central</":                                                                                   {Phase: protocol.MacPerson, Reminded: 1},
 		"instalada (agora)": {Phase: protocol.MacInstalled},

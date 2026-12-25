@@ -117,7 +117,7 @@ func TestAviseQuandoLigar(t *testing.T) {
 	if strings.Contains(tgTexto(r.todas()), "ligou: fez contato") {
 		t.Error("ainda desligada")
 	}
-	time.Sleep(5 * time.Millisecond)
+	relogioAnda()
 	checkinCom(t, r.h, cred, posturaWin(nil))
 	if tgBotao(r.diz(t, "/maquina 92fc3b93"), "Avise quando ligar") != "" {
 		t.Error("ligada, sem o botão")

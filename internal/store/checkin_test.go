@@ -39,7 +39,7 @@ func testarCheckin(t *testing.T, st contratoCheckin) {
 		t.Fatal(err)
 	}
 	antes, _ := st.Machines(ctx)
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	if known, err := st.CheckIn(ctx, m.ID, "v0.4.0", inv.Hash, false); err != nil || !known {
 		t.Fatalf("com o mesmo hash: %t %v", known, err)
 	}
