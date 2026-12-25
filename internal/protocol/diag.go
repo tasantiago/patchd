@@ -183,7 +183,7 @@ type DiagService struct {
 // DiagLinux: o que trava um Linux e não aparece para quem usa: o gerenciador de pacotes parado no meio, o /boot cheio de kernel antigo,
 // o disco que o sistema passou para só leitura.
 type DiagLinux struct {
-	Packages    string   `json:"packages,omitempty"` // apt ou dnf; vazio: a distribuição não tem nenhum dos dois
+	Packages    string   `json:"packages,omitempty"` // apt, dnf ou zypper; vazio: a distribuição não tem nenhum deles
 	Broken      []string `json:"broken,omitempty"`   // pacotes instalados pela metade
 	Missing     []string `json:"missing,omitempty"`  // dependências que faltam
 	Problem     string   `json:"problem,omitempty"`  // o banco de pacotes não abre: o que ele disse

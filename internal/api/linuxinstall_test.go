@@ -131,6 +131,23 @@ func TestInstalarProgramaNoLinuxPeloPainel(t *testing.T) {
 	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="bitwarden">`) || !strings.Contains(b, `<option value="flatpak">`) || strings.Contains(b, `<option value="snap">`) {
 		t.Error("com o Flatpak vazio")
 	}
+	// No openSUSE, os mesmos programas têm outro nome, e o que se escreve vai para o zypper. O agente recebe a lista de rpm, sem campo novo.
+	suse := func(n string) protocol.Software {
+		return protocol.Software{Name: n, Version: "1", Scope: "machine", Publisher: "openSUSE", Source: protocol.SourceRPM}
+	}
+	gravaLinux(t, st, linuxTeste, "NOTE-LX", []protocol.Software{suse("bash"), suse("zypper"), suse("glibc")})
+	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="zypper">zypper</option>`) || strings.Contains(b, `<option value="dnf">`) || !strings.Contains(b, `<option value="mozilla-firefox">`) {
+		t.Error("a origem no openSUSE")
+	}
+	if p := pedidoDoJob(t, st, pede(sessaoN1, url.Values{"app": {"mozilla-firefox"}})); !slices.Equal(p.Dnf, []string{"MozillaFirefox", "MozillaFirefox-translations-common"}) || p.Zypper != nil {
+		t.Errorf("no openSUSE: %+v", p)
+	}
+	if p := pedidoDoJob(t, st, pede(sessaoAdmin, url.Values{"origem": {"zypper"}, "pacote": {"yast2-lan"}})); !slices.Equal(p.Dnf, []string{"yast2-lan"}) || p.Zypper != nil {
+		t.Errorf("livre, no openSUSE: %+v", p)
+	}
+	if l := pede(sessaoAdmin, url.Values{"origem": {"zypper"}, "pacote": {"yast2-lan"}}); !strings.Contains(l, "já foi pedido") {
+		t.Errorf("livre, de novo: %s", l)
+	}
 	// O agente anterior não instala, e a tela diz.
 	_ = st.SetMachineCapabilities(context.Background(), linuxTeste, []string{protocol.CapabilityJobs})
 	if b := pagina(h, "GET", aba, sessaoAdmin, nil).Body.String(); !strings.Contains(b, "atualize o agente") || strings.Contains(b, `<option value="vlc">`) {
@@ -166,10 +183,10 @@ func TestListaDeProgramasDoLinux(t *testing.T) {
 		r := pagina(h, "POST", lista+"/incluir", sessaoAdmin, v)
 		return r.Code, r.Header().Get("Location") + r.Body.String()
 	}
-	if c, l := inclui(url.Values{"nome": {"Sistema Interno"}, "apt": {"sistema-interno sistema-interno-pt"}, "dnf": {"sistema-interno"}}); c != http.StatusSeeOther || !strings.Contains(l, "incluido=sistema-interno") {
+	if c, l := inclui(url.Values{"nome": {"Sistema Interno"}, "apt": {"sistema-interno sistema-interno-pt"}, "dnf": {"sistema-interno"}, "zypper": {"sistema-interno-suse"}}); c != http.StatusSeeOther || !strings.Contains(l, "incluido=sistema-interno") {
 		t.Fatalf("%d %s", c, l)
 	}
-	if b := pagina(h, "GET", lista, sessaoAdmin, nil).Body.String(); !strings.Contains(b, "<strong>Sistema Interno</strong>") || !strings.Contains(b, "Tirar Sistema Interno") {
+	if b := pagina(h, "GET", lista, sessaoAdmin, nil).Body.String(); !strings.Contains(b, "<strong>Sistema Interno</strong>") || !strings.Contains(b, "Tirar Sistema Interno") || !strings.Contains(b, "dnf: sistema-interno; zypper: sistema-interno-suse") {
 		t.Error("incluído")
 	}
 	if b := pagina(h, "GET", "/painel/maquinas/"+linuxTeste+"?aba=software", sessaoAdmin, nil).Body.String(); !strings.Contains(b, `<option value="sistema-interno">Sistema Interno</option>`) {

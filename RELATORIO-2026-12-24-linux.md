@@ -106,7 +106,7 @@ Vale para o Windows, o Linux, o macOS e os programas de terceiros, pelo painel e
 - **KDE e MATE** com alguém usando: só conferi os nomes e os comandos nos pacotes deles. A Tela remota não funciona no KDE com Wayland
   nem no COSMIC do Pop!_OS, e o cartão diz.
 - **Computador físico.** Tudo foi em contêiner e em máquina virtual.
-- O openSUSE continua sem inventário nem busca: ficou por último e não deu tempo.
+- O openSUSE continua sem inventário nem busca: ficou por último e não deu tempo. (Feito depois, em 24/12: o LIN12 do PLANO.)
 
 **Meia hora num computador de verdade, de preferência do domínio:** (1) baixe o instalador no painel e instale; (2) peça uma atualização e veja o
 resultado; (3) abra a Tela remota com alguém na frente, digite um texto com acento e abra uma janela que peça a senha de administrador; (4) adicione

@@ -187,10 +187,10 @@ const (
 	AnyUpdate = "atualização da distribuição"
 )
 
-// EvaluateOwnSearch avalia a máquina pela busca dela mesma (apt ou dnf), nas distribuições de que o patchd não tem catálogo. Contam só as
+// EvaluateOwnSearch avalia a máquina pela busca dela mesma (apt, dnf ou zypper), nas distribuições de que o patchd não tem catálogo. Contam só as
 // correções de segurança do que está instalado: o pacote novo, que viria junto como dependência, não é pendência, nem o que já foi
 // atualizado depois da busca. Onde nenhum repositório é só de segurança (scan.NoSecurityRepo), contam todas as atualizações: não há como saber quais são.
-// kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf). known: os avisos que a distribuição publicou para os pacotes desta
+// kevs: as CVEs do KEV, para marcar as exploradas quando a busca diz as CVEs (o dnf e o zypper). known: os avisos que a distribuição publicou para os pacotes desta
 // máquina (AdvisorySources). O apt diz o que falta, sem dizer por quê: eles dão o número, as CVEs e as exploradas.
 func EvaluateOwnSearch(scheme version.Scheme, sw []protocol.Software, kernelRelease string, scan protocol.ScanResult, kevs map[string]bool, known []Advisory) LinuxResult {
 	label := OwnSearch
@@ -388,6 +388,15 @@ func runningKernel(scheme version.Scheme, sw []protocol.Software, release string
 		for _, s := range sw {
 			if s.SourcePackage == "kernel" && s.SourcePackageVersion == vr {
 				return installedSource(scheme, s)
+			}
+		}
+		// O SUSE leva o tipo do núcleo no nome, e a versão do pacote tem mais números: o 6.4.0-150600.23.100-default é do kernel-default (ou do
+		// kernel-default-base) 6.4.0-150600.23.100.1.
+		if i := strings.LastIndex(release, "-"); i > 0 {
+			for _, s := range sw {
+				if name := "kernel" + release[i:]; (s.SourcePackage == name || s.SourcePackage == name+"-base") && strings.HasPrefix(s.SourcePackageVersion, release[:i]+".") {
+					return installedSource(scheme, s)
+				}
 			}
 		}
 	}

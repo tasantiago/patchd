@@ -12,21 +12,23 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/linuxapps"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/zypper"
 )
 
 // ProgramAdder instala um programa (o job instalar) dos repositórios que o computador já tem: o pacote da distribuição e, se ela não o tem,
-// o Snap ou o Flatpak. Quem confere a assinatura é o apt, o dnf ou a loja, como sempre. Nada sai para o programa entrar: se a instalação
+// o Snap ou o Flatpak. Quem confere a assinatura é o apt, o dnf, o zypper ou a loja, como sempre. Nada sai para o programa entrar: se a instalação
 // exigir tirar outro, ela não acontece, e o motivo diz qual. Tudo roda numa unidade transitória do systemd, como as atualizações.
 type ProgramAdder struct {
 	Run      platform.Runner
 	ReadFile func(string) ([]byte, error)
 	Stores   linuxapps.Stores
-	sick     sickFunc // nil: não confere (testes)
+	sick     sickFunc      // nil: não confere (testes)
+	image    func() string // imageOnly; nil: não confere (testes)
 }
 
 // NewProgramAdder: com os caminhos de verdade. run precisa de prazo longo: um programa grande leva minutos para baixar.
 func NewProgramAdder(run platform.Runner) *ProgramAdder {
-	return &ProgramAdder{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run), sick: packageHealth(run)}
+	return &ProgramAdder{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run), sick: packageHealth(run), image: imageOnly}
 }
 
 // errNotOffered: esta origem não tem o programa. Tenta-se a próxima.
@@ -63,6 +65,8 @@ func (a *ProgramAdder) Add(ctx context.Context, jobID int64, p jobs.InstallParam
 			ways = append(ways, way{"os repositórios do apt", func() (string, error) { return a.addApt(ctx, unit, p.Name, list) }})
 		case "rpm":
 			ways = append(ways, way{"os repositórios do dnf", func() (string, error) { return a.addDnf(ctx, unit, p.Name, list) }})
+		case "zypper":
+			ways = append(ways, way{"os repositórios do zypper", func() (string, error) { return a.addZypper(ctx, unit, p.Name, list) }})
 		}
 	}
 	if p.Snap != "" && a.Stores.Snapd.Present() {
@@ -169,6 +173,49 @@ func (a *ProgramAdder) addDnf(ctx context.Context, unit func(...string) ([]byte,
 		return lastLines(out, 2), fmt.Errorf("o dnf terminou, mas %s não ficou instalado", name)
 	}
 	return added(name, "dnf", v, a.rpmCount(ctx)-before, stale), nil
+}
+
+// addZypper instala pelo zypper. Se for preciso tirar outro programa, ele não escolhe por ninguém: para, e diz qual.
+func (a *ProgramAdder) addZypper(ctx context.Context, unit func(...string) ([]byte, error), name string, list []string) (string, error) {
+	zypper.AskPackageKit(ctx, a.Run)
+	stale, err := zypper.Refresh(unit)
+	if err != nil {
+		return "", err
+	}
+	all := splitAll(list)
+	found, err := zypper.Query(ctx, a.Run, append([]string{"search", "--match-exact", "--type", "package"}, all...)...)
+	if err != nil {
+		return "", fmt.Errorf("procurar o programa: %w", err)
+	}
+	offered := map[string]bool{}
+	for _, f := range found.Found {
+		offered[f.Name] = true
+	}
+	want, missing := choose(list, func(n string) bool { return offered[n] || len(a.rpmInstalled(ctx, []string{n})) > 0 })
+	if len(missing) > 0 {
+		return "", notOffered(missing, stale)
+	}
+	if v := a.rpmInstalled(ctx, want); len(v) == len(want) {
+		return fmt.Sprintf("%s já estava instalado (%s)", name, strings.Join(v, ", ")), nil
+	}
+	if err := refuseImage(a.image); err != nil {
+		return "", err
+	}
+	before := a.rpmCount(ctx)
+	out, err := unit(append([]string{zypper.Env}, zypper.Args(append([]string{"--no-refresh", "install", "--auto-agree-with-licenses"}, want...)...)...)...)
+	note, err := zypper.Outcome(string(out), err)
+	if err != nil {
+		return lastLines(out, 3), a.sick.with(ctx, "zypper", err)
+	}
+	v := a.rpmInstalled(ctx, want)
+	if len(v) != len(want) {
+		return lastLines(out, 3), fmt.Errorf("o zypper terminou, mas %s não ficou instalado", name)
+	}
+	text := added(name, "zypper", v, a.rpmCount(ctx)-before, stale)
+	if note != "" {
+		text += "; atenção: " + note
+	}
+	return text, nil
 }
 
 // addSnap instala pela loja do Snap.

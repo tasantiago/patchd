@@ -413,7 +413,7 @@ func stillPending(pkgs []jobs.Package, rep protocol.PatchScanReport) []string {
 	for _, p := range pkgs {
 		problem := ""
 		for _, s := range rep.Scans {
-			if s.Source != "apt" && s.Source != "dnf" {
+			if s.Source != "apt" && s.Source != "dnf" && s.Source != "zypper" {
 				continue
 			}
 			if s.Missing == nil {

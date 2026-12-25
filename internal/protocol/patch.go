@@ -33,7 +33,7 @@ type MissingUpdate struct {
 // ScanResult é o resultado de uma busca numa fonte.
 type ScanResult struct {
 	// Source identifica a fonte: wua-default (servidor da política: WSUS quando configurado),
-	// wua-offline (catálogo wsusscn2.cab da Microsoft), apt, dnf, softwareupdate.
+	// wua-offline (catálogo wsusscn2.cab da Microsoft), apt, dnf, zypper, softwareupdate.
 	Source string `json:"source"`
 	// CatalogSHA256: hash do catálogo, quando a fonte é um arquivo (wsusscn2.cab).
 	CatalogSHA256 string `json:"catalog_sha256,omitempty"`

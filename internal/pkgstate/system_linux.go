@@ -25,25 +25,30 @@ var locks = map[string][]string{
 	RPM:  {"/var/lib/rpm/.rpm.lock", "/usr/lib/sysimage/rpm/.rpm.lock"},
 }
 
-// pidFiles: o dnf 4 guarda o número do processo num arquivo.
-var pidFiles = []string{"/var/lib/dnf/rpmdb_lock.pid", "/var/cache/dnf/metadata_lock.pid", "/var/cache/dnf/download_lock.pid"}
+// pidFiles: o dnf 4 e o zypper guardam o número do processo num arquivo. O do zypper fica lá, vazio, depois que ele sai.
+var pidFiles = map[string][]string{
+	RPM:    {"/var/lib/dnf/rpmdb_lock.pid", "/var/cache/dnf/metadata_lock.pid", "/var/cache/dnf/download_lock.pid"},
+	Zypper: {"/run/zypp.pid"},
+}
 
 func lockHolder(manager string) *Busy {
-	for _, p := range locks[manager] {
+	files := locks[manager]
+	if manager == Zypper {
+		files = locks[RPM]
+	}
+	for _, p := range files {
 		if pid := whoLocks(p); pid > 0 {
 			return process(pid)
 		}
 	}
-	if manager == RPM {
-		for _, p := range pidFiles {
-			b, err := os.ReadFile(p) // #nosec G304 -- caminhos fixos
-			if err != nil {
-				continue
-			}
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 && pid != os.Getpid() {
-				if _, err := os.Stat("/proc/" + strconv.Itoa(pid)); err == nil {
-					return process(pid)
-				}
+	for _, p := range pidFiles[manager] {
+		b, err := os.ReadFile(p) // #nosec G304 -- caminhos fixos
+		if err != nil {
+			continue
+		}
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 && pid != os.Getpid() {
+			if cmd, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline"); err == nil && len(cmd) > 0 { // vazio: já morreu
+				return process(pid)
 			}
 		}
 	}
@@ -78,6 +83,18 @@ func process(pid int) *Busy {
 		b.For = processAge(string(stat), string(up))
 	}
 	return b
+}
+
+func bootKernels() []string {
+	entries, err := os.ReadDir("/boot")
+	if err != nil {
+		return nil
+	}
+	files := make([]string, len(entries))
+	for i, e := range entries {
+		files[i] = e.Name()
+	}
+	return kernelNames(files)
 }
 
 func bootSpace() *Space {

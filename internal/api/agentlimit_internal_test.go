@@ -80,3 +80,49 @@ func TestLimiteDaTelaRemota(t *testing.T) {
 		t.Errorf("baldes cheios esquecidos na memória: %d", len(l.buckets))
 	}
 }
+
+// Quem atende faz muitos pedidos seguidos no mesmo computador, e cada um provoca inventário e busca: o limite dos relatórios não pode segurar o
+// resultado. Fora disso, ele continua o mesmo.
+func TestPedidosSeguidosNaoEsbarramNoLimite(t *testing.T) {
+	agora := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	atende := func(l *agentLimiter, licenca bool) (recusas int) {
+		for i := range 20 { // um pedido por minuto
+			quando := agora.Add(time.Duration(i) * time.Minute)
+			if licenca {
+				l.owe("maq", 1, quando)
+			}
+			for range owedReports {
+				if ok, _ := l.allow("maq", limitReports, quando); !ok {
+					recusas++
+				}
+			}
+		}
+		return recusas
+	}
+	if n := atende(&agentLimiter{}, false); n < 30 {
+		t.Fatalf("sem a licença, o atendimento devia esbarrar no limite: %d recusas", n)
+	}
+	var l agentLimiter
+	if n := atende(&l, true); n != 0 {
+		t.Errorf("vinte pedidos seguidos: %d recusas", n)
+	}
+	// A licença é daquele computador, tem teto, e não vale para o resto.
+	l.owe("maq", 1000, agora.Add(time.Hour))
+	if b := l.buckets["relatorio|maq"]; b.tokens != limitReports.burst+maxOwed {
+		t.Errorf("teto: %v", b.tokens)
+	}
+	l.owe("outra", 0, agora)
+	if len(l.buckets) != 1 {
+		t.Errorf("sem pedido, nada a dever: %v", l.buckets)
+	}
+	n := 0
+	for ok := true; ok; n++ {
+		ok, _ = l.allow("maq", limitReports, agora.Add(61*time.Minute))
+	}
+	if n-1 != int(limitReports.burst)+maxOwed {
+		t.Errorf("passaram %d", n-1)
+	}
+	if ok, espera := l.allow("maq", limitReports, agora.Add(62*time.Minute)); ok || espera != 2*time.Minute {
+		t.Errorf("gastas as fichas a mais, volta o limite de sempre: %v %v", ok, espera)
+	}
+}
