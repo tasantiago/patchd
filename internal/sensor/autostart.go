@@ -38,10 +38,6 @@ const (
 	maxAutoFile  = 1 << 20 // tarefa, atalho, .desktop, plist
 )
 
-// interpreters: programas que rodam o que vier nos argumentos. Deles, os argumentos interessam.
-var interpreters = []string{"powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "bitsadmin", "certutil", "curl", "wget",
-	"python", "python3", "pythonw", "perl", "ruby", "node", "sh", "bash", "zsh", "dash", "osascript", "env", "java", "javaw"}
-
 // autoSecret: o que parece senha num argumento não sai da máquina.
 var autoSecret = regexp.MustCompile(`(?i)([-/]{0,2}[\w-]*(?:senha|passw(?:or)?d|pwd|secret|token|api[-_]?key|credential)[\w-]*(?:\s*[=:]\s*|\s+))("[^"]*"|\S+)`)
 
@@ -62,7 +58,7 @@ func splitCommand(cmd string) (exe, args string) {
 		return strings.Trim(cmd, `"`), ""
 	}
 	// Um interpretador conhecido na frente: o resto é argumento, mesmo que termine em .ps1 ou .exe.
-	if first, rest, ok := strings.Cut(cmd, " "); ok && slices.Contains(interpreters, strings.TrimSuffix(strings.ToLower(baseName(first)), ".exe")) {
+	if first, rest, ok := strings.Cut(cmd, " "); ok && interpreters.has(strings.TrimSuffix(strings.ToLower(baseName(first)), ".exe")) {
 		return first, strings.TrimSpace(rest)
 	}
 	// Sem aspas e com espaço no caminho: vai até a extensão.
@@ -87,7 +83,7 @@ func autoItem(e AutoEntry) (it protocol.AnswerItem, attention bool) {
 	}
 	exe, args := splitCommand(e.Command)
 	tool := strings.TrimSuffix(strings.ToLower(baseName(exe)), ".exe")
-	isTool := slices.Contains(interpreters, tool)
+	isTool := interpreters.has(tool)
 	var notes []string
 	low := strings.ToLower(strings.ReplaceAll(exe, `\`, "/"))
 	within := func(parts ...string) bool {

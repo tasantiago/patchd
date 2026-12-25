@@ -602,6 +602,8 @@ versão. Para a equipe de segurança:
 - com o arquivo restaurado da quarentena (ou depois da exceção), o serviço do agente põe a
   Central e a chave Run de volta na próxima partida.
 
+O que fazer quando um antivírus acusa, e o que o projeto faz para não ser confundido com um vírus: [antivirus.md](antivirus.md).
+
 - **Atalho na área de trabalho.** O serviço põe em `C:\Users\Public\Desktop` (a área de
   trabalho de todos os usuários) o atalho da Central, com o ícone dela e o nome da
   Central no painel (Configuração › Parâmetros › Aparência › Nome da Central de software; um
