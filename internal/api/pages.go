@@ -368,6 +368,7 @@ type machineView struct {
 	Time          *timelineView
 	Help          []helpRow    // pedidos de ajuda abertos desta máquina
 	Outages       []outageView // o lugar dela está sem contato
+	Stalled       string       // está ligada, com o agente parado (coverage.go)
 	Donuts        []donut
 }
 
@@ -684,6 +685,7 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Outages = a.outagesNow(id)
+	v.Stalled = a.stalledNote(ctx, id, d.LastSeenAt)
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
 		return
@@ -1017,7 +1019,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{template "fim"}}{{end}}
 
-{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/nao-autorizados"{{if eq . "nao-autorizados"}} class="ativa" aria-current="page"{{end}}>Não autorizados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
+{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/sem-agente"{{if eq . "sem-agente"}} class="ativa" aria-current="page"{{end}}>Sem o agente</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/nao-autorizados"{{if eq . "nao-autorizados"}} class="ativa" aria-current="page"{{end}}>Não autorizados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
 
 {{define "programas"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Programas instalados</span></h1>
@@ -1729,6 +1731,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
 {{if and .Isolated (ne .Tab "seguranca")}}<p class="aviso erro" role="alert">🚧 {{.Isolated}} <a href="/painel/maquinas/{{.D.MachineID}}?aba=seguranca#isolar">Abrir</a></p>{{end}}
 {{with .Missing}}<p class="aviso erro" role="alert">🚨 {{.Text}} <a href="{{.Href}}">O que fazer e de onde ele falou</a></p>{{end}}
+{{with .Stalled}}<p class="aviso atencao" role="alert">🔌 {{.}} <a href="/painel/inventario/sem-agente?ver=parados">Os outros assim</a></p>{{end}}
 {{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
 {{template "sistemas-fora" .Badges.Down}}{{template "quedas" .Outages}}{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>

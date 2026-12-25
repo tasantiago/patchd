@@ -154,6 +154,28 @@ func TestResumoNoRobo(t *testing.T) {
 	if strings.Contains(s, "alerta(s) de desempenho") {
 		t.Error("o que está zerado não aparece")
 	}
+	// Ligado, com o agente parado: outro computador o viu na rede. O resumo conta, e o /maquina diz o que fazer.
+	r.st.SetClock(func() time.Time { return time.Now().Add(-72 * time.Hour) })
+	for id, st := range map[string]*protocol.MachineState{"60ef97e4-0001": {Interfaces: []protocol.NetInterface{{Name: "eth0", MAC: "aa:00:00:00:00:01", Up: true}}}} {
+		if _, err := r.st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: "parou", OS: protocol.OSInfo{Family: "windows", Hostname: "PC-PAROU"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.st.SaveHostState(ctx, id, st, "192.0.2.77"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.st.SetClock(time.Now)
+	viu := []protocol.Neighbor{{IP: "192.0.2.77", MAC: "aa:00:00:00:00:01", Source: protocol.NeighborARP, SeenAt: time.Now().Add(-time.Hour)},
+		{IP: "192.0.2.78", MAC: "aa:00:00:00:00:02", Name: "sem-agente-01", Ports: []int{135, 445, 3389}, Source: protocol.NeighborARP, SeenAt: time.Now().Add(-time.Hour)}}
+	if err := r.st.SaveHostState(ctx, maqWin, &protocol.MachineState{Neighbors: viu}, "192.0.2.10"); err != nil {
+		t.Fatal(err)
+	}
+	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "🔌 1 ligado(s), com o agente parado") || !strings.Contains(s, "🧩 1 sem o agente") {
+		t.Errorf("o agente parado:\n%s", s)
+	}
+	if s := tgTexto(r.diz(t, "/maquina 60ef97e4")); !strings.Contains(s, "🔌 Está ligado, com o agente parado: ") || !strings.Contains(s, "o viu na rede há 1 h. Está na rede: abra o instalador por cima") {
+		t.Errorf("a máquina parada:\n%s", s)
+	}
 	achou := false
 	for _, c := range r.todas() {
 		achou = achou || strings.HasSuffix(c.Metodo, "setMyCommands")

@@ -111,6 +111,16 @@ func identifyingIP(s string) (netip.Addr, bool) {
 	return a, ok
 }
 
+// IdentifyingIP devolve o primeiro endereço que identifica um computador; vazio: nenhum.
+func IdentifyingIP(ips []string) string {
+	for _, ip := range ips {
+		if a, ok := identifyingIP(ip); ok {
+			return a.String()
+		}
+	}
+	return ""
+}
+
 // NewMatcher indexa as máquinas.
 func NewMatcher(ms []Machine) *Matcher {
 	m := &Matcher{byName: map[string][]string{}, byIP: map[string][]string{}}

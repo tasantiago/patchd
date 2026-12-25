@@ -68,7 +68,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (67)
+## Sessão (página) (69)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -116,6 +116,8 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/inventario/programa` |
 | GET | `/painel/inventario/programas.csv` |
 | GET | `/painel/inventario/programas` |
+| GET | `/painel/inventario/sem-agente.csv` |
+| GET | `/painel/inventario/sem-agente` |
 | GET | `/painel/inventario` |
 | GET | `/painel/jobs` |
 | GET | `/painel/lentidao` |
@@ -238,7 +240,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (142)
+## Admin (ação) (146)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -303,6 +305,10 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/inventario/nao-autorizados/{id}/autorizar` |
 | POST | `/painel/inventario/nao-autorizados/{id}/remover` |
 | POST | `/painel/inventario/nao-autorizados/{id}/tirar` |
+| POST | `/painel/inventario/sem-agente/contar` |
+| POST | `/painel/inventario/sem-agente/dispensar` |
+| POST | `/painel/inventario/sem-agente/lista/apagar` |
+| POST | `/painel/inventario/sem-agente/lista` |
 | POST | `/painel/jobs/{id}/cancelar` |
 | POST | `/painel/linux/conta-de-suporte` |
 | POST | `/painel/linux/programas/incluir` |

@@ -3,7 +3,7 @@
 // O arquivo é o que o sistema de patrimônio exporta: uma linha de cabeçalho com os nomes das
 // colunas (DEPREDIO, DESALA, UO, TOMBO, DEBEM, DESUBGRUPOBEM, em qualquer ordem; só o TOMBO é
 // obrigatório) e uma linha por bem. Vírgula ou ponto e vírgula (o Excel em português salva com
-// ponto e vírgula); UTF-8, com ou sem BOM, ou Windows-1252 (o "CSV" do Excel no Windows).
+// ponto e vírgula); UTF-8, com ou sem BOM, UTF-16 (o PowerShell) ou Windows-1252 (o "CSV" do Excel no Windows).
 //
 // A máquina e o tombo se ligam pelo nome: cada sequência de dígitos do hostname, sem os zeros
 // à esquerda, é comparada com o tombo, também sem os zeros. EQ077001 é o tombo 77001; o
@@ -20,7 +20,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -69,10 +68,7 @@ func Parse(r io.Reader) (Result, error) {
 		return Result{}, fmt.Errorf("o arquivo passa de %d MB", MaxBytes>>20)
 	}
 	var res Result
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if !utf8.Valid(data) {
-		data, res.Converted = fromCP1252(data), true
-	}
+	data, res.Converted = texto.Decode(data)
 	first, _, _ := strings.Cut(string(data), "\n")
 	res.Separator = ','
 	if strings.Count(first, ";") > strings.Count(first, ",") {
@@ -215,27 +211,4 @@ func clean(s string) string {
 	// O corte em maxField pode cair logo depois de um espaço: sem o TrimSpace, o campo ficava com
 	// espaço no fim ("PREDIO TESTE " não é "PREDIO TESTE").
 	return strings.TrimSpace(texto.Clip(strings.Join(strings.Fields(s), " "), maxField))
-}
-
-// cp1252: os caracteres de 0x80 a 0x9F do Windows-1252 (de 0xA0 em diante, é o Latin-1, igual
-// ao Unicode). Os cinco indefinidos viram U+FFFD.
-var cp1252 = [32]rune{
-	'€', '�', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '�', 'Ž', '�',
-	'�', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '�', 'ž', 'Ÿ',
-}
-
-func fromCP1252(b []byte) []byte {
-	var out bytes.Buffer
-	out.Grow(len(b) + len(b)/8)
-	for _, c := range b {
-		switch {
-		case c < 0x80:
-			out.WriteByte(c)
-		case c < 0xA0:
-			out.WriteRune(cp1252[c-0x80])
-		default:
-			out.WriteRune(rune(c))
-		}
-	}
-	return out.Bytes()
 }
