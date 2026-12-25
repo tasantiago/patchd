@@ -131,6 +131,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		logger.Warn("não foi possível remover o arquivo de preparação offline")
 	}
 
+	central := centralGuard()
 	collector := inventory.New(platform.ExecRunner{})
 	scanner := patch.New(platform.ExecRunner{Timeout: scanCommandTimeout})
 	scanOpts := patch.Options{OfflineCatalog: opts.OfflineCatalog}
@@ -220,7 +221,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			if s.Mac = mac.State(ctx); s.Mac != nil { // docs/macos.md: nil fora do macOS
 				s.Mac.FileVault = vault.Report()
 			}
-			s.Linux = linuxState(ctx) // docs/linux.md: nil fora do Linux
+			s.Linux = linuxState(ctx)    // docs/linux.md: nil fora do Linux
+			s.Central = central.Report() // docs/antivirus.md: nil: está no lugar, ou não é um arquivo à parte
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -565,7 +567,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		namer.apply = userAppRenamer(logger)
 	}
 	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network, mac)
-	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
+	syncUserApp(logger, central, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report
 		safego.Loop(ctx, logger, "isolamento da rede", func(ctx context.Context) { iso.Watch(ctx, ag.IsolationChanged) })

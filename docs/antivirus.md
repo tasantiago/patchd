@@ -17,7 +17,25 @@ razão. Esta página diz o que fazer quando ele acusa, e o que o projeto faz par
 3. **É igual**: alarme falso. Quem decide a exceção é a equipe de segurança. Mande a amostra ao fabricante como falso positivo, que ele corrige
    para todos, e avise o projeto do nome da detecção: ela costuma apontar o que confundiu o antivírus.
 
-Com o arquivo de volta, o serviço põe a Central no lugar sozinho, na próxima partida.
+Com a exceção feita, o agente põe a Central de volta sozinho, em até um dia. Para já, abra o instalador por cima.
+
+## O patchd avisa
+
+**A Central.** Se o `patchd-app.exe` some do computador, o agente conta ao servidor no contato seguinte, em até uma hora:
+
+- em **Computadores › Inventário e programas › Sem o agente**, no quadro *Com o agente, e sem a Central*: quais computadores, desde quando, com qual
+  versão do agente e, se ele tentou pôr de volta e não conseguiu, o que o Windows disse;
+- na página do computador, na página inicial, no `/maquina` e no `/resumo` do robô;
+- no canal e por e-mail, no aviso `registros`, quando some de **três ou mais** em uma semana. Um computador só costuma ser um caso à parte. Muitos de
+  uma vez, logo depois de publicar uma versão, são quase sempre um alarme falso: **não publique para mais gente** até resolver.
+
+O agente a põe de volta no máximo **uma vez por dia**, e não a cada partida, para o antivírus não acusar a cada vez que o computador liga. Uma versão
+nova do agente leva a dela na hora. Só o SYSTEM e os administradores escrevem naquela pasta: se não foi o antivírus, foi um deles.
+
+**O agente.** Se o antivírus tira o próprio `patchd-agent.exe`, o computador para de falar, e não há quem conte. Ele aparece na mesma página, em
+*Ligados, com o agente parado*, quando a Trend ou os vizinhos o veem ligado ([cobertura.md](cobertura.md)).
+
+O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso está na console dele.
 
 ## Para a equipe de segurança
 

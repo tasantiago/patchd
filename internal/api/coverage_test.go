@@ -277,3 +277,33 @@ func TestAgenteParadoNasOutrasPaginas(t *testing.T) {
 		}
 	}
 }
+
+// O antivírus tirou a Central: a página diz de quem, desde quando e o que fazer; a do computador e a inicial apontam para lá.
+func TestCentralQueSumiu(t *testing.T) {
+	agora := time.Now().UTC()
+	parque := protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{{MachineID: "60ef97e4-0001", Hostname: "PC-FALA", OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora}}}
+	h, st := parqueConferido(t, api.WithCompliance(&complianceFalso{fleet: parque}))
+	if b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String(); strings.Contains(b, "Sem a Central") || strings.Contains(b, `id="sem-central"`) {
+		t.Error("com a Central no lugar, não há o que dizer")
+	}
+	if err := st.SaveHostState(context.Background(), "60ef97e4-0001", &protocol.MachineState{Central: &protocol.CentralGone{Since: agora.Add(-3 * time.Hour), Reason: "o arquivo contém um <vírus>"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	b := pagina(h, "GET", semAgente, sessaoTeste, nil).Body.String()
+	if f := faltando(b, `<span class="kpi-rot">Sem a Central</span><span class="kpi-val v-vermelho">1</span>`, `<div class="card" id="sem-central">`, `<a href="/painel/maquinas/60ef97e4-0001"><b>PC-FALA</b></a>`,
+		"sumiu há 3 h; o Windows não deixou pôr de volta: o arquivo contém um &lt;vírus&gt;", "não publique para mais gente", "abra o instalador por cima"); len(f) > 0 {
+		t.Errorf("faltou %q em\n%s", f, b)
+	}
+	if b := pagina(h, "GET", semAgente+"?ver=sem-central", sessaoTeste, nil).Body.String(); !strings.Contains(b, "PC-FALA") || strings.Contains(b, `id="faltam"`) {
+		t.Error("o filtro")
+	}
+	if c := pagina(h, "GET", semAgente+".csv?ver=sem-central", sessaoTeste, nil).Body.String(); !strings.Contains(c, "com o agente, sem a Central") {
+		t.Errorf("CSV:\n%s", c)
+	}
+	if b := pagina(h, "GET", "/painel/maquinas/60ef97e4-0001", sessaoTeste, nil).Body.String(); !strings.Contains(b, "🛡️ O arquivo da Central sumiu há 3 h; o Windows não deixou pôr de volta: o arquivo contém um &lt;vírus&gt;. Em geral foi o antivírus") {
+		t.Errorf("a página do computador:\n%s", b)
+	}
+	if b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String(); !strings.Contains(b, "A Central sumiu do computador") || !strings.Contains(b, `href="/painel/inventario/sem-agente?ver=sem-central"`) {
+		t.Error("a página inicial")
+	}
+}

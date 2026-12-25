@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 const tgRenew = "renovar-token"
 
-// tgEnrollAlerts manda ao canal quem não consegue se registrar e o token em uso que vai vencer.
+// tgEnrollAlerts manda ao canal quem não consegue se registrar, o token em uso que vai vencer e a Central que sumiu de vários computadores.
 func (a *api) tgEnrollAlerts(ctx context.Context, c *telegram.Client, chat string) error {
 	if !a.tgChannelWants(alerts.KindEnroll) {
 		return nil
@@ -36,7 +37,7 @@ func (a *api) tgEnrollAlerts(ctx context.Context, c *telegram.Client, chat strin
 		if b, ok := btn[n.TokenID]; ok {
 			kb = telegram.Keyboard{{b}}
 		}
-		text := telegram.Fmt("🔑 <b>%s</b>\n\n%s", n.Subject, n.Body)
+		text := telegram.Fmt("%s <b>%s</b>\n\n%s", cmp.Or(n.Icon, "🔑"), n.Subject, n.Body)
 		if a.publicURL != "" {
 			text += "\n\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+n.Path, "Abrir no painel")
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -187,4 +188,66 @@ type recusadosQuebrados struct {
 
 func (r *recusadosQuebrados) RefusedEnrollments(context.Context) ([]identity.RefusedEnrollment, error) {
 	return nil, r.err
+}
+
+// A Central que some de um computador ou dois fica na página; de três em diante, o canal avisa, uma vez por dia, com quem é novo.
+func TestAvisoDaCentralQueSome(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemory()
+	agora := time.Date(2026, 12, 28, 14, 0, 0, 0, time.UTC)
+	some := func(n int, desde time.Time) {
+		t.Helper()
+		st.SetClock(func() time.Time { return agora })
+		id := fmt.Sprintf("60ef97e4-%04d", n)
+		if _, err := st.SaveInventory(ctx, id, protocol.InventoryReport{SchemaVersion: 1, Hash: id, OS: protocol.OSInfo{Hostname: fmt.Sprintf("LAB-%02d", n)}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CheckIn(ctx, id, "v0.91.0", id, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveHostState(ctx, id, &protocol.MachineState{Central: &protocol.CentralGone{Since: desde}}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ja := map[string]bool{}
+	passo := func() []EnrollNotice {
+		t.Helper()
+		l, err := EnrollNotices(ctx, st, func([]string) (map[string]bool, error) { return ja, nil }, agora)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range l {
+			for _, k := range n.Keys {
+				ja[k] = true
+			}
+		}
+		return l
+	}
+	some(1, agora.Add(-time.Hour))
+	some(2, agora.Add(-2*time.Hour))
+	some(9, agora.Add(-10*24*time.Hour)) // o de antes não é notícia
+	if l := passo(); len(l) != 0 {
+		t.Fatalf("dois computadores: %+v", l)
+	}
+	some(3, agora.Add(-30*time.Minute))
+	l := passo()
+	if len(l) != 1 || l[0].Subject != "A Central sumiu de 3 computadores" || l[0].Icon != "🛡" || l[0].TokenID != 0 || l[0].Path != "/painel/inventario/sem-agente?ver=sem-central" ||
+		!strings.HasPrefix(l[0].Body, "O arquivo da Central sumiu de 3 computadores. Em geral é o antivírus, com um alarme falso:\n\n- LAB-03 · agente v0.91.0 · 28/12 13:30 UTC\n- LAB-01 · ") ||
+		!strings.Contains(l[0].Body, "não a publique para mais gente") || strings.Contains(l[0].Body, "LAB-09") {
+		t.Fatalf("%+v", l)
+	}
+	for i := 4; i < 30; i++ {
+		some(i, agora)
+	}
+	if l := passo(); len(l) != 0 {
+		t.Errorf("no mesmo dia, outro aviso: %+v", l)
+	}
+	agora = agora.Add(24 * time.Hour)
+	if l := passo(); len(l) != 1 || l[0].Subject != "A Central sumiu de 29 computadores" || !strings.Contains(l[0].Body, "(26 desde o último aviso)") || !strings.Contains(l[0].Body, "… e mais 6.") || strings.Contains(l[0].Body, "LAB-01 ") {
+		t.Errorf("no dia seguinte: %+v", l)
+	}
+	agora = agora.Add(24 * time.Hour)
+	if l := passo(); len(l) != 0 {
+		t.Errorf("ninguém novo: %+v", l)
+	}
 }

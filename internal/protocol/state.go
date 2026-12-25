@@ -84,6 +84,15 @@ type MachineState struct {
 	// Linux (linux.go, docs/linux.md): o que só existe num Linux: até quando a distribuição tem suporte, a área de trabalho, o domínio e
 	// o que está quebrado no gerenciador de pacotes. Ausente: outro sistema, ou agente anterior.
 	Linux *LinuxState `json:"linux,omitempty"`
+	// Central (docs/antivirus.md): o arquivo da Central sumiu do computador. Fica no estado. Ausente: está no lugar, o computador não é Windows, a
+	// Central está desligada, ou o agente é anterior.
+	Central *CentralGone `json:"central,omitempty"`
+}
+
+// CentralGone é o arquivo da Central que o agente pôs no computador e não está mais lá. Só um administrador ou o antivírus conseguem apagá-lo.
+type CentralGone struct {
+	Since  time.Time `json:"since"`            // desde quando o agente o vê faltar
+	Reason string    `json:"reason,omitempty"` // o que o Windows disse, se o agente tentou pô-lo de volta e não conseguiu
 }
 
 // keyIDPattern: a impressão curta de uma chave (jobs.KeyID, release.KeyID).
@@ -408,6 +417,9 @@ func (s *MachineState) NormalizeTexts() {
 	}
 	s.Mac.normalize()
 	s.Linux.normalize()
+	if s.Central != nil {
+		s.Central.Reason = oneLine(s.Central.Reason)
+	}
 }
 
 func oneLine(v string) string {

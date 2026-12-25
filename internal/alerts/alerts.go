@@ -72,6 +72,7 @@ type Store interface {
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
 	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)

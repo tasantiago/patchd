@@ -787,7 +787,7 @@ var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindSuggestions, Label: "sugestões de programa novas"},
 	{Value: alerts.KindCampaigns, Label: "campanhas pausadas e entregas automáticas paradas"},
 	{Value: alerts.KindSources, Label: "fontes de busca falhando"},
-	{Value: alerts.KindEnroll, Label: "computadores que não conseguem se registrar, e token que vai vencer"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
+	{Value: alerts.KindEnroll, Label: "computadores que não conseguem se registrar, token que vai vencer, e a Central que sumiu de vários (antivírus)"}, {Value: alerts.KindSecurity, Label: "ações sensíveis (auditoria)"},
 	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},
 	{Value: alerts.KindHelp, Label: "pedidos de ajuda pela Central (com o botão, no canal)"},
 	{Value: alerts.KindSystems, Label: "sistemas da instituição que caíram ou voltaram"},

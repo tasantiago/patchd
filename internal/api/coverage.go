@@ -22,6 +22,7 @@ import (
 	"github.com/tasantiago/patchd/internal/export"
 	"github.com/tasantiago/patchd/internal/integrations/visionone"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -45,6 +46,7 @@ const (
 	covUnused  = "fora-de-uso"
 	covExtra   = "fora-da-lista"
 	covExempt  = "dispensados"
+	covCentral = "sem-central"
 )
 
 // coverageKeep: por quanto tempo a conferência serve aos números da página inicial, do robô e da página do computador.
@@ -56,6 +58,7 @@ type coverageState struct {
 	List    store.CoverageList
 	HasList bool
 	Exempt  []store.CoverageExemption
+	Central []store.CentralGone // com o agente, e sem o arquivo da Central
 }
 
 type coverageCache struct {
@@ -190,6 +193,9 @@ func (a *api) coverageNow(ctx context.Context) (st coverageState, err error) {
 	if st.Exempt, err = a.store.CoverageExemptions(ctx); err != nil {
 		return st, fmt.Errorf("dispensados do agente: %w", err)
 	}
+	if st.Central, err = a.store.CentralsGone(ctx); err != nil {
+		return st, fmt.Errorf("computadores sem a Central: %w", err)
+	}
 	names := make([]string, len(st.Exempt))
 	for i, e := range st.Exempt {
 		names[i] = e.Name
@@ -250,6 +256,9 @@ func (a *api) coverageSignals(ctx context.Context, admin bool) (out []dashboardS
 	if n := len(st.Stalled); n > 0 {
 		out = append(out, dashboardSignal{Label: "Ligados, com o agente parado", Detail: "Outra fonte os viu na rede, e o agente não fala: não recebem atualização.", N: n, Href: coveragePath + "?ver=" + covStalled, Color: "atencao"})
 	}
+	if n := len(st.Central); n > 0 {
+		out = append(out, dashboardSignal{Label: "A Central sumiu do computador", Detail: "Em geral foi o antivírus, com um alarme falso.", N: n, Href: coveragePath + "?ver=" + covCentral, Color: "erro"})
+	}
 	if n := st.Absent(); n > 0 && admin {
 		out = append(out, dashboardSignal{Label: "Computadores sem o agente", Detail: "Vistos pela Trend ou na rede no último mês, ou na lista de conferência.", N: n, Href: coveragePath + "?ver=" + covMissing, Color: "atencao"})
 	}
@@ -283,6 +292,23 @@ func stalledAdvice(signs []coverage.Sighting) string {
 	return "Se está na rede, abra o instalador por cima. Fora dela, o agente só fala pelo relé."
 }
 
+// centralText: desde quando a Central falta e, se o agente tentou pô-la de volta, o que o Windows disse.
+func centralText(c protocol.CentralGone, now time.Time) string {
+	s := "sumiu " + ago(now.Sub(c.Since))
+	if c.Reason != "" {
+		s += "; o Windows não deixou pôr de volta: " + c.Reason
+	}
+	return s
+}
+
+// centralNote: o aviso na página do computador e no robô. Vazio: a Central está no lugar.
+func centralNote(c *protocol.CentralGone, now time.Time) string {
+	if c == nil {
+		return ""
+	}
+	return "O arquivo da Central " + centralText(*c, now) + ". Em geral foi o antivírus, com um alarme falso: veja o que ele disse antes de pedir a exceção. O agente tenta pôr de volta uma vez por dia."
+}
+
 type coverageRow struct {
 	Name, Href, System, IP, Seen, Advice, Link, LinkText, Used string
 	Exempt                                                     string // o nome que o dispensa, ou pelo qual ele pode ser dispensado
@@ -308,6 +334,8 @@ type coverageView struct {
 	NExtra, NExempt, Found                 int
 	Exempted                               []coverageRow
 	Exemptions                             []exemptRow
+	Central                                []coverageRow
+	NCentral                               int
 	MaxReason                              int
 	List                                   *coverageListView
 	CSV                                    string
@@ -336,7 +364,7 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	q := r.URL.Query()
 	v := coverageView{pageBase: a.base(r, "Sem o agente", "inventario"), Q: texto.Clip(strings.TrimSpace(q.Get("q")), maxSearchLen), MaxMB: coverage.MaxBytes >> 20, MaxReason: maxExemptReason}
 	v.Sub, v.Error = "sem-agente", problem
-	if s := q.Get("ver"); slices.Contains([]string{covStalled, covMissing, covQuiet, covUnused, covExtra, covExempt}, s) {
+	if s := q.Get("ver"); slices.Contains([]string{covStalled, covMissing, covQuiet, covUnused, covExtra, covExempt, covCentral}, s) {
 		v.See = s
 	}
 	switch q.Get("lista") {
@@ -350,8 +378,9 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 	} else if name, err := coverage.Pattern(q.Get("volta")); err == nil {
 		v.Flash = name + " voltou a contar."
 	}
-	rows := a.coverageRowsOf(rep.Report, now, v.Admin)
+	rows := a.coverageRowsOf(rep, now, v.Admin)
 	unused := len(rows[covUnused])
+	v.NCentral = len(rows[covCentral])
 	v.NStalled, v.NMissing, v.NQuiet, v.NUnused, v.NExtra, v.NExempt = len(rep.Stalled), rep.Absent(), len(rep.Quiet), unused, len(rep.Extra), len(rows[covExempt])
 	href := func(see string) string { return coveragePath + "?" + url.Values{"ver": {see}}.Encode() + "#" + see }
 	pc := "—"
@@ -365,11 +394,14 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 		{Label: "Sem o agente", Value: fmt.Sprint(v.NMissing), Sub: "vistos no último mês, ou na lista", Href: href(covMissing), Class: "v-vermelho", Active: v.See == covMissing},
 		{Label: "Em silêncio", Value: fmt.Sprint(v.NQuiet), Sub: "há mais de 7 dias, e ninguém os viu ligados", Href: href(covQuiet), Class: "v-cinza", Active: v.See == covQuiet},
 	}
+	if v.NCentral > 0 {
+		v.KPIs = append(v.KPIs, coverageKPI{Label: "Sem a Central", Value: fmt.Sprint(v.NCentral), Sub: "o arquivo sumiu; em geral foi o antivírus", Href: href(covCentral), Class: "v-vermelho", Active: v.See == covCentral})
+	}
 	for _, x := range []struct {
 		see string
 		dst *[]coverageRow
-	}{{covStalled, &v.Stalled}, {covMissing, &v.Missing}, {covQuiet, &v.Quiet}, {covUnused, &v.Unused}, {covExtra, &v.Extra}, {covExempt, &v.Exempted}} {
-		if v.See != "" && v.See != x.see || v.See == "" && x.see != covStalled && x.see != covMissing { // sem filtro, só o que pede alguém
+	}{{covCentral, &v.Central}, {covStalled, &v.Stalled}, {covMissing, &v.Missing}, {covQuiet, &v.Quiet}, {covUnused, &v.Unused}, {covExtra, &v.Extra}, {covExempt, &v.Exempted}} {
+		if v.See != "" && v.See != x.see || v.See == "" && !slices.Contains([]string{covCentral, covStalled, covMissing}, x.see) { // sem filtro, só o que pede alguém
 			continue
 		}
 		found := filterCoverage(rows[x.see], v.Q)
@@ -403,8 +435,12 @@ func (a *api) renderCoverage(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // coverageRowsOf: as linhas de cada situação, como a tela as mostra.
-func (a *api) coverageRowsOf(rep coverage.Report, now time.Time, admin bool) map[string][]coverageRow {
+func (a *api) coverageRowsOf(rep coverageState, now time.Time, admin bool) map[string][]coverageRow {
 	out := map[string][]coverageRow{}
+	for _, c := range rep.Central {
+		out[covCentral] = append(out[covCentral], coverageRow{Name: cmp.Or(c.Hostname, short(c.MachineID)), Href: machinePath(c.MachineID), System: dash(c.AgentVersion), IP: "—",
+			Seen: ago(now.Sub(c.LastSeenAt)), Signs: []string{centralText(c.CentralGone, now)}})
+	}
 	texts := func(l []coverage.Sighting) (s []string) {
 		for _, x := range l {
 			s = append(s, signText(x, now))
@@ -480,9 +516,9 @@ func (a *api) coverageCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, q := a.now(), r.URL.Query()
-	rows := a.coverageRowsOf(rep.Report, now, false)
+	rows := a.coverageRowsOf(rep, now, false)
 	see, search := q.Get("ver"), texto.Clip(strings.TrimSpace(q.Get("q")), maxSearchLen)
-	labels := []struct{ see, label string }{{covStalled, "ligado, com o agente parado"}, {covMissing, "sem o agente"}, {covQuiet, "em silêncio"}, {covUnused, "sem o agente, parece fora de uso"}, {covExempt, "sem o agente, dispensado"}, {covExtra, "com o agente, fora da lista"}}
+	labels := []struct{ see, label string }{{covCentral, "com o agente, sem a Central"}, {covStalled, "ligado, com o agente parado"}, {covMissing, "sem o agente"}, {covQuiet, "em silêncio"}, {covUnused, "sem o agente, parece fora de uso"}, {covExempt, "sem o agente, dispensado"}, {covExtra, "com o agente, fora da lista"}}
 	var out [][]string
 	for _, l := range labels {
 		if see != "" && see != l.see {
@@ -610,6 +646,11 @@ var _ = template.Must(pages.New("sem-agente").Parse(`{{template "topo" .}}
 <pre class="comando">Get-ADComputer -Filter 'Enabled -eq $true' -Properties OperatingSystem, LastLogonDate | Select-Object Name, OperatingSystem, LastLogonDate | Export-Csv computadores.csv -NoTypeInformation -Encoding UTF8</pre></details></details>{{end}}
 {{if .NoSources}}<p class="vazio"><strong>Nada a mostrar ainda.</strong> Ninguém viu um computador sem o agente. Para conferir de verdade, {{if .Admin}}cole acima a lista dos que existem, ou ligue os <a href="/painel/configuracao?aba=parametros">vizinhos na rede</a> e o Vision One{{else}}peça a quem administra que envie a lista dos que existem{{end}}.</p>{{end}}
 <form class="busca" method="get" action="/painel/inventario/sem-agente">{{if .See}}<input type="hidden" name="ver" value="{{.See}}">{{end}}<input type="search" name="q" value="{{.Q}}" maxlength="100" placeholder="nome, sistema, IP ou quem viu" aria-label="buscar"><button type="submit">Buscar</button>{{if or .Q .See}} <a class="btn" href="/painel/inventario/sem-agente">Limpar</a>{{end}} <a class="btn" href="{{.CSV}}">CSV</a></form>
+{{if or (eq .See "sem-central") (and (eq .See "") .Central)}}<div class="card" id="sem-central"><div class="card-cab"><h2>Com o agente, e sem a Central</h2><span class="muted">{{.NCentral}}</span></div>
+<p>O agente pôs a Central no computador, e o arquivo sumiu. Só um administrador ou o antivírus conseguem apagá-lo. Se foram muitos de uma vez, logo depois de uma versão nova, é quase certo que seja um <b>alarme falso</b>: não publique para mais gente.</p>
+<ol><li>Na console do antivírus, veja o nome da detecção e o SHA-256 do arquivo que ele segurou.</li><li>Compare com o do <code>patchd-app.exe</code> publicado (no fim do <code>deploy/agente.sh</code>, ou em <code>dist/SHA256SUMS</code>). Se for diferente, não é o nosso: isole o computador, na aba Segurança dele, e trate como incidente.</li><li>Se for igual, a exceção é da equipe de segurança. Feita, o agente põe a Central de volta sozinho, em até um dia; para já, abra o instalador por cima.</li></ol>
+{{if .Central}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Agente</th><th>O que houve</th><th>O agente falou</th></tr></thead><tbody>{{range .Central}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a></td><td>{{.System}}</td><td class="col-texto">{{range .Signs}}{{.}}{{end}}</td><td class="nowrap">{{.Seen}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">Nenhum{{if .Q}} com essa busca{{end}}.</p>{{end}}</div>{{end}}
 {{if or (eq .See "parados") (and (eq .See "") .Stalled)}}<div class="card" id="parados"><div class="card-cab"><h2>Ligados, com o agente parado</h2><span class="muted">{{.NStalled}}</span></div>
 {{if .Stalled}}<div class="tabela"><table><thead><tr><th>Computador</th><th>O agente falou</th><th>Quem o viu ligado depois</th><th>O que fazer</th></tr></thead>
 <tbody>{{range .Stalled}}<tr><td><a href="{{.Href}}"><b>{{.Name}}</b></a><br><small class="muted">{{.System}}</small></td><td class="nowrap">{{.Seen}}</td><td>{{range $i, $s := .Signs}}{{if $i}}<br>{{end}}{{$s}}{{end}}</td><td>{{.Advice}}</td></tr>{{end}}</tbody></table></div>

@@ -177,6 +177,7 @@ type fleetSummary struct {
 	Sources                int
 	Refused                int // não conseguem se registrar (refused.go)
 	Stalled, Agentless     int // ligados com o agente parado, e sem o agente (coverage.go)
+	NoCentral              int // o arquivo da Central sumiu
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
 	Down                   systemsOut // sistemas da instituição fora do ar
@@ -239,7 +240,7 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	if err != nil {
 		return s, err
 	}
-	s.Stalled, s.Agentless = len(cov.Stalled), cov.Absent()
+	s.Stalled, s.Agentless, s.NoCentral = len(cov.Stalled), cov.Absent(), len(cov.Central)
 	forb, err := a.store.SoftwareFindings(ctx, store.SoftwareFindingFilter{})
 	if err != nil {
 		return s, err
@@ -321,6 +322,7 @@ func (s fleetSummary) text() telegram.HTML {
 	line(s.Forbidden, "⛔", "com programa não autorizado")
 	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
 	line(s.Sources, "🔎", "com a busca de atualizações falhando")
+	line(s.NoCentral, "🛡", "em que a Central sumiu: em geral foi o antivírus")
 	line(s.Stalled, "🔌", "ligado(s), com o agente parado")
 	line(s.Refused, "🔑", "sem conseguir se registrar: /registros")
 	line(s.Agentless, "🧩", "sem o agente (Inventário › Sem o agente)")

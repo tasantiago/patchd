@@ -167,14 +167,17 @@ func TestResumoNoRobo(t *testing.T) {
 	r.st.SetClock(time.Now)
 	viu := []protocol.Neighbor{{IP: "192.0.2.77", MAC: "aa:00:00:00:00:01", Source: protocol.NeighborARP, SeenAt: time.Now().Add(-time.Hour)},
 		{IP: "192.0.2.78", MAC: "aa:00:00:00:00:02", Name: "sem-agente-01", Ports: []int{135, 445, 3389}, Source: protocol.NeighborARP, SeenAt: time.Now().Add(-time.Hour)}}
-	if err := r.st.SaveHostState(ctx, maqWin, &protocol.MachineState{Neighbors: viu}, "192.0.2.10"); err != nil {
+	if err := r.st.SaveHostState(ctx, maqWin, &protocol.MachineState{Neighbors: viu, Central: &protocol.CentralGone{Since: time.Now().Add(-2 * time.Hour)}}, "192.0.2.10"); err != nil {
 		t.Fatal(err)
 	}
-	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "🔌 1 ligado(s), com o agente parado") || !strings.Contains(s, "🧩 1 sem o agente") {
+	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "🔌 1 ligado(s), com o agente parado") || !strings.Contains(s, "🧩 1 sem o agente") || !strings.Contains(s, "🛡 1 em que a Central sumiu") {
 		t.Errorf("o agente parado:\n%s", s)
 	}
 	if s := tgTexto(r.diz(t, "/maquina 60ef97e4")); !strings.Contains(s, "🔌 Está ligado, com o agente parado: ") || !strings.Contains(s, "o viu na rede há 1 h. Está na rede: abra o instalador por cima") {
 		t.Errorf("a máquina parada:\n%s", s)
+	}
+	if s := tgTexto(r.diz(t, "/maquina 92fc3b93")); !strings.Contains(s, "🛡 O arquivo da Central sumiu há 2 h. Em geral foi o antivírus") {
+		t.Errorf("a Central que sumiu:\n%s", s)
 	}
 	achou := false
 	for _, c := range r.todas() {
