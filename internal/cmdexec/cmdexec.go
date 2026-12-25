@@ -5,14 +5,12 @@ package cmdexec
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"runtime"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/jobs"
@@ -85,22 +83,16 @@ func (r *Runner) Execute(ctx context.Context, p jobs.CommandParams) (Result, err
 }
 
 // Args: os argumentos do interpretador para o comando.
-//   - PowerShell: -EncodedCommand (o texto em UTF-16, sem regra de aspas no caminho), com a
-//     saída em UTF-8 e sem a barra de progresso;
+//   - PowerShell: o texto como a pessoa o escreveu, com a saída em UTF-8 e sem a barra de progresso. Em base64 (-EncodedCommand) ou
+//     com a política em Bypass, a linha é a mesma dos ataques, e o antivírus desconfia;
 //   - cmd: /d /s /c "..." (o runProcess do Windows entrega a linha como está), com a página de
 //     código 65001 para os acentos;
 //   - bash: -c.
 func Args(p jobs.CommandParams) []string {
 	switch p.Shell {
 	case jobs.ShellPowerShell:
-		script := "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';" + p.Command
-		u := utf16.Encode([]rune(script))
-		b := make([]byte, 0, len(u)*2)
-		for _, c := range u {
-			// #nosec G115 -- serialize each UTF-16 code unit as its low and high bytes
-			b = append(b, byte(c), byte(c>>8))
-		}
-		return []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b)}
+		return []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command",
+			"[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';" + p.Command}
 	case jobs.ShellCmd:
 		return []string{"/d", "/s", "/c", `"chcp 65001>nul & ` + p.Command + `"`}
 	}

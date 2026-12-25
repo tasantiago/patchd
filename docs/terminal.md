@@ -39,9 +39,9 @@ não abre uma porta nova, só encurta o caminho. Por isso o peso está no regist
    terminal (`terminal_commands`) guarda o texto, quem, o IP e o job; se o registro não
    gravar, o job é cancelado.
 4. O agente recebe pelo canal em tempo real, confere a assinatura e roda:
-   - PowerShell: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass
-     -EncodedCommand ...` (o texto vai em UTF-16, sem regra de aspas no caminho), com a saída
-     em UTF-8;
+   - PowerShell: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned
+     -Command COMANDO`, com a saída em UTF-8. O texto vai como foi escrito, e não em base64: é o que
+     um antivírus espera de uma ferramenta de administração;
    - cmd: `cmd.exe /d /s /c "chcp 65001>nul & COMANDO"`;
    - bash: `bash -c COMANDO` (ou `sh`, onde não há bash).
 

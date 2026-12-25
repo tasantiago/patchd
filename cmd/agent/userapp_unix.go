@@ -125,7 +125,8 @@ const (
 const centralIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 4 8 13v17c0 15 10 26 24 30 14-4 24-15 24-30V13Z" fill="#1d6fd8"/><path d="m21 32 8 8 15-16" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 `
 
-// linuxMenuEntry: o .desktop da Central, com o nome do painel.
+// linuxMenuEntry: o .desktop da Central, com o nome do painel. O nome vem antes do tipo: na ordem comum, o texto daqui é o que a assinatura de um vírus
+// de Linux procura (o Ekoms, no ClamAV), e o antivírus tomava o agente por ele (docs/antivirus.md).
 func linuxMenuEntry(exe, name string) ([]byte, error) {
 	if !filepath.IsAbs(exe) || strings.ContainsAny(exe, "\r\n\x00") {
 		return nil, fmt.Errorf("caminho do agente inválido")
@@ -135,7 +136,7 @@ func linuxMenuEntry(exe, name string) ([]byte, error) {
 		return nil, fmt.Errorf("nome da Central inválido")
 	}
 	quoted := desktopExecQuote(exe)
-	return []byte("[Desktop Entry]\nType=Application\nName=" + name + "\nComment=Atualizações, programas e a sua proteção\nExec=" + quoted +
+	return []byte("[Desktop Entry]\nVersion=1.0\nName=" + name + "\nType=Application\nComment=Atualizações, programas e a sua proteção\nExec=" + quoted +
 		" app -abrir\nIcon=patchd-central\nTerminal=false\nCategories=System;Settings;\n"), nil
 }
 
@@ -151,7 +152,7 @@ func unixAutostart(exe, platform string) ([]byte, error) {
 		return []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.patchd.standardization</string><key>ProgramArguments</key><array><string>` + b.String() + `</string><string>app</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict></dict></plist>`), nil
 	}
 	quoted := desktopExecQuote(exe)
-	return []byte("[Desktop Entry]\nType=Application\nName=Padronização patchd\nExec=" + quoted + " app\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"), nil
+	return []byte("[Desktop Entry]\nVersion=1.0\nName=Padronização patchd\nType=Application\nExec=" + quoted + " app\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"), nil
 }
 
 func userAutostartPath() string {

@@ -299,6 +299,13 @@ func TestRepararNoOpenSUSE(t *testing.T) {
 	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || !strings.Contains(err.Error(), "o zypper quer tirar tmux") || slices.Contains(c.fez, termina) {
 		t.Errorf("%v %q", err, c.fez)
 	}
+	// O zypper não reclama da versão que não acha: só não faz nada. A velha não sai às cegas pelo acerto das dependências.
+	c, f = dobrado("less")
+	delete(c.depois, termina)
+	c.resp[plano] = "<stream><install-summary></install-summary></stream>"
+	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || slices.Contains(c.fez, simula) || slices.Contains(c.fez, acerta) {
+		t.Errorf("%v %q", err, c.fez)
+	}
 	c, f = dobrado("less")
 	c.resp[plano], c.erro[plano] = "<stream><message type=\"error\">No provider of &apos;less=643-150600.3.3.1&apos; found.</message></stream>", saiu(104)
 	if _, err := repara(t, f); err == nil || !strings.Contains(err.Error(), "zypper install --force e o nome dele): less") || slices.Contains(c.fez, termina) {

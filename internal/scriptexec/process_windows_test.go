@@ -30,6 +30,23 @@ func TestBatchCaminhoEArgumentoComEspacos(t *testing.T) {
 	}
 }
 
+// O script que o agente gravou roda com a política RemoteSigned, também onde o Windows vem com os scripts proibidos.
+func TestPowerShellRodaOScriptGravado(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pasta com espacos")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	entry := filepath.Join(dir, "conta.ps1")
+	if err := os.WriteFile(entry, []byte("param([string]$Nome)\r\nWrite-Output \"$Nome|$(Get-ExecutionPolicy)\"\r\nexit 3\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name, args := command(DefaultShells()[bundle.RunnerPowerShell], bundle.RunnerPowerShell, entry, []string{"Ana Souza"})
+	out, code, _ := RunLocal(t.Context(), dir, name, args)
+	if code != 3 || strings.TrimSpace(string(out)) != "Ana Souza|RemoteSigned" {
+		t.Errorf("%q %d", out, code)
+	}
+}
+
 func TestWindowsEncerraFilhosNoCancelamento(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "filho.ps1")
