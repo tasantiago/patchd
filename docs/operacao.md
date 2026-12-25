@@ -2567,10 +2567,12 @@ instalar nelas.
    varredura, o servidor instala nas estações Windows sem agente das faixas ainda habilitadas.
    Máquinas já conhecidas no inventário e hosts Linux/SSH ficam de fora.
 5. Para cada host, **Instalar** também abre o comando manual conforme o SO: **PowerShell remoto
-   (WinRM)**, **GPO** e a **ferramenta que vocês já usam** para Windows, **SSH** para Linux/macOS. O nome do
-   computador, ou o IP quando a rede não o diz, vai preenchido; falta o usuário administrador. O PsExec não está na lista porque os antivírus o acusam. O arquivo é o instalador da página do token (Configuração › Agente), que já leva o endereço do
-   servidor, a CA e o token. Ele passa por uma pasta nova, com nome sorteado, apagada no fim: num nome fixo
-   de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocá-lo.
+   (WinRM)**, **GPO** e a **ferramenta que vocês já usam** para Windows, **SSH** para Linux/macOS. O nome
+   do computador, ou o IP quando a rede não o diz, vai preenchido; falta o usuário administrador. O
+   PsExec não está na lista porque os antivírus o acusam. O arquivo é o instalador da página do token
+   (Configuração › Agente), que já leva o endereço do servidor, a CA e o token. Ele passa por uma pasta
+   nova, com nome sorteado, apagada no fim: num nome fixo de `C:\Windows\Temp` ou do `/tmp`, um usuário
+   da máquina poderia trocá-lo.
 
 A cada varredura os hosts são regravados por inteiro (uma foto da rede). As faixas e as
 últimas 50 varreduras ficam. Cada varredura e cada mudança de faixa entram na auditoria
