@@ -602,6 +602,8 @@ versão. Para a equipe de segurança:
 - com o arquivo restaurado da quarentena (ou depois da exceção), o serviço do agente põe a
   Central e a chave Run de volta na próxima partida.
 
+O que fazer quando um antivírus acusa, e o que o projeto faz para não ser confundido com um vírus: [antivirus.md](antivirus.md).
+
 - **Atalho na área de trabalho.** O serviço põe em `C:\Users\Public\Desktop` (a área de
   trabalho de todos os usuários) o atalho da Central, com o ícone dela e o nome da
   Central no painel (Configuração › Parâmetros › Aparência › Nome da Central de software; um
@@ -1453,15 +1455,16 @@ O registro só é liberado por `activate`, depois da implantação/Sysprep.
    O token continua revogável no painel/CLI. Revogá-lo impede novos registros feitos
    com aquela ISO, mas não interrompe agentes já registrados.
 
-2. Na referência Windows, em PowerShell como administrador:
+2. Na referência Windows, no Prompt de Comando como administrador:
 
-   ```powershell
-   .\patchd-agente-0.90.0.exe install -offline -image
+   ```bat
+   msiexec /i patchd-agente-0.90.0.msi /qn IMAGEM=1
    ```
 
    O token e a CA vão para a pasta protegida do agente, e o instalador deixa de ser necessário:
-   apague-o da referência. A instalação recusa uma referência que já contenha credencial
-   ou chave privada do agente: não capture uma estação anteriormente registrada.
+   apague-o da referência. Uma referência que já contenha credencial ou chave privada do agente é
+   recusada, e o motivo fica em `C:\ProgramData\patchd\logs\agent.log`: não capture uma estação
+   anteriormente registrada.
 
 3. Integre ao `C:\Windows\Setup\Scripts\SetupComplete.cmd` existente, sem sobrescrever
    as outras ações da instituição:
@@ -1491,8 +1494,8 @@ sem precisar de activate.
 O `-ca-file` do `install` pode apontar para qualquer lugar: a pasta do instalador, um compartilhamento, os
 temporários. O install copia o certificado para a pasta protegida do agente (`ca-servidor.crt`), e o original
 pode sumir. A CA que vem no [instalador de um arquivo só](instalar-no-windows.md) vai para o mesmo lugar. Para trocar
-a CA, rode de novo o `install` com o arquivo novo, ou o instalador baixado depois da troca (o script de
-inicialização da GPO faz isso a cada boot).
+a CA, rode de novo o `install` com o arquivo novo, ou, no Windows, o instalador
+[baixado depois da troca](instalar-no-windows.md#trocou-a-ca-do-servidor).
 
 O caminho só fica como foi informado quando já é definitivo: a própria pasta de dados, `Arquivos de Programas`
 no Windows; `/etc`, `/usr`, `/opt`, `/Library` e `/var/lib` nos outros. Aí, trocar a CA é trocar o arquivo e
@@ -1514,8 +1517,7 @@ no estado do agente e os check-ins seguem a regra de sempre (direto dentro da re
   -relay IP_DO_RELE:8443
 ```
 
-O instalador baixado da página de um token que vale pelo relé já leva tudo isso dentro: basta abri-lo, ou
-`.\patchd-agente-0.90.0.exe install -offline`.
+O instalador baixado da página de um token que vale pelo relé já leva tudo isso dentro: basta abri-lo.
 
 O token decide por onde o registro vale:
 
@@ -2565,8 +2567,8 @@ instalar nelas.
    varredura, o servidor instala nas estações Windows sem agente das faixas ainda habilitadas.
    Máquinas já conhecidas no inventário e hosts Linux/SSH ficam de fora.
 5. Para cada host, **Instalar** também abre o comando manual conforme o SO: **PowerShell remoto
-   (WinRM)**, **PsExec** e **GPO** para Windows, **SSH** para Linux/macOS. O IP vai preenchido; falta o usuário
-   administrador. O arquivo é o instalador da página do token (Configuração › Agente), que já leva o endereço do
+   (WinRM)**, **GPO** e a **ferramenta que vocês já usam** para Windows, **SSH** para Linux/macOS. O IP vai
+   preenchido; falta o usuário administrador. O PsExec não está na lista porque os antivírus o acusam. O arquivo é o instalador da página do token (Configuração › Agente), que já leva o endereço do
    servidor, a CA e o token. Ele passa por uma pasta nova, com nome sorteado, apagada no fim: num nome fixo
    de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocá-lo.
 
@@ -2587,7 +2589,8 @@ A cada varredura os hosts são regravados por inteiro (uma foto da rede). As fai
    `PATCHD_DISCOVERY_KEY_FILE=/run/patchd/discovery.key`. Dê leitura do arquivo ao UID
    do servidor, como para os demais segredos do deploy, e recrie o serviço.
 2. Publique uma versão contendo o agente **Windows amd64** em Configuração › Agente.
-   O executável é conferido pelo tamanho e SHA-256 antes do envio e novamente na estação.
+   O executável é conferido com o manifesto antes do envio, e o instalador, na estação. Precisa ser
+   uma versão que saiba do `.msi`: com uma anterior, a tela diz para publicar a nova.
    Configure `PATCHD_PUBLIC_URL` com a URL HTTPS que as estações alcançam.
 3. Nas estações, habilite **WinRM HTTPS na porta 5986**, com certificado cujo SAN contenha
    o IP varrido e cuja CA seja confiável no servidor. Libere o firewall apenas para o
@@ -2603,20 +2606,23 @@ A cada varredura os hosts são regravados por inteiro (uma foto da rede). As fai
    `descoberta.instalar`.
 
 A transferência usa NTLM sobre HTTPS com verificação de certificado, sem opções para ignorar
-TLS. O binário, a CA do servidor e o token seguem pelo stdin cifrado da sessão WinRM.
+TLS. O que vai para a estação é o [instalador de um arquivo só](instalar-no-windows.md), pelo stdin
+cifrado da sessão WinRM, e quem instala é o próprio Windows. O comando vai às claras, sem o token:
+quem olha os processos da estação lê o que ele faz.
 O token é de uso único, vence em dez minutos e é revogado ao terminar a tentativa.
-Arquivos temporários na estação têm ACL restrita a SYSTEM e Administradores e são removidos
-no encerramento normal da sessão. Uma queda da conexão ou da estação pode impedir a limpeza;
+O instalador passa por uma pasta com ACL restrita a SYSTEM e Administradores, removida
+no fim. Uma queda da conexão ou da estação pode impedir a limpeza;
 o token continua sujeito à validade.
 
-O serviço deve estar em execução para o resultado virar **aguardando registro**.
-Isso não confirma inventário: a próxima varredura cruza o registro recebido e passa a mostrar
-**agente identificado no inventário**. Falhas não interrompem as outras estações.
+O resultado vira **instalado** quando o agente se registra no servidor. A próxima varredura cruza
+o inventário e passa a mostrar **agente identificado no inventário**. Quando falha, o texto diz onde:
+a conta não entrou, o Windows não terminou a instalação ou o agente não chegou ao servidor em um
+minuto. Falhas não interrompem as outras estações.
 Tentativas concorrentes para o mesmo IP são bloqueadas no banco; novas tentativas aguardam
-15 minutos após falhas ou 24 horas enquanto aguardam registro. A instalação tem limite
+15 minutos após falhas ou 24 horas depois de instalado. A instalação tem limite
 de três minutos por estação e trinta minutos por lote; alvos ainda não tentados ficam para
 uma nova varredura. Desabilitar a instalação ou uma faixa interrompe novos envios; a tentativa
-em andamento pode terminar. Windows ARM64 e instalações automáticas por SMB/PsExec não fazem
+em andamento pode terminar. Windows ARM64 e instalações por SMB não fazem
 parte deste fluxo.
 
 Um aviso: a varredura abre conexões TCP para toda a faixa. Avise a equipe de rede antes de

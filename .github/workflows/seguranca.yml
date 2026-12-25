@@ -1,4 +1,4 @@
-# Análise estática de segurança (Aula 20.2) e fuzzing (Aula 20.3). A análise roda a cada push
+# Análise estática de segurança (Aula 20.2), antivírus e fuzzing (Aula 20.3). A análise roda a cada push
 # e pull request, e toda segunda: uma vulnerabilidade nova aparece na base do Go sem que o
 # código mude. O fuzzing roda só na segunda (ou à mão).
 name: seguranca
@@ -27,6 +27,33 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: scripts/seguranca.sh
+
+  # Os executáveis que vão para os computadores, olhados por antivírus de verdade (docs/antivirus.md). Nada é mandado para fora.
+  antivirus:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, motores: clamav yara }
+          - { os: windows-2025, motores: defender }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav clamav-freshclam yara unzip
+      - shell: bash
+        run: PATCHD_BUILD_SERVER=0 scripts/build.sh v0.0.0-dev
+      - shell: bash
+        run: scripts/antivirus.sh ${{ matrix.motores }}
 
   # Fuzzing (Aula 20.3): só no agendamento e à mão, 1 minuto por alvo. Uma entrada que
   # quebra um alvo sobe como artefato do job; copie-a para o testdata/fuzz/ do pacote.

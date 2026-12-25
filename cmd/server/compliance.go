@@ -41,8 +41,9 @@ Avalia o inventário atual de uma máquina contra o catálogo. ID pode ser o com
 máquina, desde que case com uma só.
   Ubuntu e Fedora: os pacotes fonte com correção pendente, o kernel em execução e as CVEs
   exploradas (KEV). -v lista os avisos pendentes de cada pacote.
-  Debian, Mint, RHEL, Rocky, Alma, Oracle...: o mesmo, a partir da última busca de atualizações
-  da própria máquina (apt ou dnf), que o patchd não tem o catálogo dessas distribuições.
+  Debian, Mint, RHEL, Rocky, Alma, Oracle, openSUSE...: o mesmo, a partir da última busca de
+  atualizações da própria máquina (apt, dnf ou zypper), que o patchd não tem o catálogo dessas
+  distribuições.
   Windows: as CVEs do produto do MSRC acima do build da máquina, por CVE. -v lista todas
   as pendentes, as corrigidas com correção relançada e as sem atualização cumulativa.
     -como VERSÃO  avalia como outra versão do mesmo Windows (ex.: 25H2), para versões que o
@@ -409,7 +410,7 @@ func evaluateOffCatalog(ctx context.Context, st complianceStore, inv protocol.In
 // ownSearchStale: a busca (ou a lista de pacotes que ela consultou) mais velha que isto vira aviso.
 const ownSearchStale = 7 * 24 * time.Hour
 
-// evaluateOwnSearch: o Debian, o Mint, o Zorin, o RHEL, o Rocky, o Alma... O patchd não tem catálogo deles, e quem diz o que falta é a busca da
+// evaluateOwnSearch: o Debian, o Mint, o Zorin, o RHEL, o Rocky, o Alma, o openSUSE... O patchd não tem catálogo deles, e quem diz o que falta é a busca da
 // própria máquina, nos repositórios da distribuição.
 func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.InventoryReport, now time.Time, ev *machineEval) error {
 	name := strings.TrimSpace(inv.OS.Name + " " + inv.OS.Version)
@@ -422,7 +423,7 @@ func evaluateOwnSearch(ctx context.Context, st complianceStore, inv protocol.Inv
 		return nil
 	}
 	scan := rep.Scans[0]
-	scheme := map[string]version.Scheme{patch.SourceApt: version.Dpkg, patch.SourceDnf: version.RPM}[scan.Source]
+	scheme := map[string]version.Scheme{patch.SourceApt: version.Dpkg, patch.SourceDnf: version.RPM, patch.SourceZypper: version.RPM}[scan.Source]
 	switch {
 	case scheme == "":
 		ev.Note = name + ": o patchd não tem busca de atualizações para esta distribuição"

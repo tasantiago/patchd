@@ -1,0 +1,19 @@
+<?xml version='1.0'?>
+<stream>
+<message type="error">Error building the cache:
+[morto|http://repo.exemplo.invalid/programa] Failed to retrieve new repository metadata.
+History:
+ - [|] Error trying to read from &apos;http://repo.exemplo.invalid/programa&apos;
+ - Download (curl) error for &apos;http://repo.exemplo.invalid/programa/content&apos;:
+   Error code: Connection failed
+   Error message: Could not resolve host: repo.exemplo.invalid
+</message>
+<message type="warning">Skipping repository &apos;morto&apos; because of the above error.</message>
+<message type="error">Some of the repositories have not been refreshed because of an error.</message>
+<message type="warning">Repository &apos;Update repository of openSUSE Backports&apos; metadata expired since 2026-07-10 11:19:15 UTC.</message>
+<message type="warning">Repository &apos;Main Update Repository&apos; metadata expired since 2026-10-13 22:33:04 UTC.</message>
+<update-status version="0.6">
+<update-list>
+</update-list>
+</update-status>
+</stream>

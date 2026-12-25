@@ -33,11 +33,12 @@ type PackageRemover struct {
 	Run      platform.Runner
 	ReadFile func(string) ([]byte, error)
 	Stores   linuxapps.Stores // o Snap e o Flatpak (remove_stores_linux.go)
+	image    func() string    // imageOnly; nil: não confere (testes)
 }
 
 // NewPackageRemover: o removedor com os caminhos de verdade.
 func NewPackageRemover(run platform.Runner) *PackageRemover {
-	return &PackageRemover{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run)}
+	return &PackageRemover{Run: run, ReadFile: os.ReadFile, Stores: linuxapps.Here(run), image: imageOnly}
 }
 
 // Remove remove o pacote do job. Erro com jobs.ErrRefused: nada foi removido. O nome passou
@@ -107,14 +108,17 @@ func (r *PackageRemover) Remove(ctx context.Context, jobID int64, p jobs.Uninsta
 			return lastLines(out, 3), fmt.Errorf("dpkg --remove (se o dpkg estava ocupado com outra instalação, peça de novo mais tarde): %w", err)
 		}
 		return fmt.Sprintf("dpkg: %s removido (a configuração fica)", p.Name), nil
-	case manager == "rpm" && p.Key == protocol.SourceRPM:
+	case (manager == "rpm" || manager == "zypper") && p.Key == protocol.SourceRPM:
+		if err := refuseImage(r.image); err != nil {
+			return "", err
+		}
 		out, err := r.Run.Run(ctx, rpmPath, "-q", "--qf", rpmRemoveFormat, p.Name)
 		versions := rpmVersions(string(out))
 		switch {
 		case err != nil || len(versions) == 0:
 			return "", fmt.Errorf("%w: %s não está instalado (já saiu?)", jobs.ErrRefused, p.Name)
 		case len(versions) > 1:
-			return "", fmt.Errorf("%w: %s está instalado em mais de uma arquitetura (%s); remova pelo dnf, na máquina, a que não serve", jobs.ErrRefused, p.Name, strings.Join(versions, ", "))
+			return "", fmt.Errorf("%w: %s está instalado em mais de uma arquitetura (%s); remova pelo %s, na máquina, a que não serve", jobs.ErrRefused, p.Name, strings.Join(versions, ", "), map[string]string{"rpm": "dnf", "zypper": "zypper"}[manager])
 		case p.Version != "" && versions[0] != p.Version:
 			return "", fmt.Errorf("%w: a versão instalada de %s é %s, não a %s do pedido; nada foi removido", jobs.ErrRefused, p.Name, versions[0], p.Version)
 		}

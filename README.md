@@ -56,7 +56,7 @@ Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetur
 
 ### Um arquivo para instalar
 
-Na página do token de registro, o painel monta o instalador de cada sistema: `.exe` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `/quiet`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
+Na página do token de registro, o painel monta o instalador de cada sistema: `.msi` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `msiexec /i … /qn`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
 
 ### Macs, sem o Apple Business
 
@@ -64,7 +64,7 @@ O agente cuida dos Macs sozinho, sem conta na Apple, perfil nem MDM. O painel mo
 
 ### Computadores com Linux
 
-O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. Valem o Ubuntu, o Debian e os derivados deles (Mint, Zorin, Pop!_OS e outros), o RHEL e os parentes dele, e o Fedora. As versões conferidas e os limites estão em [docs/linux.md](docs/linux.md).
+O painel monta o instalador (`.deb` ou `.rpm`), já com o token de registro. Daí em diante, quem atende resolve de longe o que antes pedia o terminal ou a visita: instalar um programa com um clique, reparar o gerenciador de pacotes, destravar o som, a área de trabalho ou o login do domínio. A pessoa também instala sozinha, pela Central, o que a TI ofereceu. Em **Computadores → Linux** estão todos eles, com o que cada um precisa e até quando a versão da distribuição recebe correções. Valem o Ubuntu, o Debian e os derivados deles (Mint, Zorin, Pop!_OS e outros), o RHEL e os parentes dele, o Fedora e o openSUSE. As versões conferidas e os limites estão em [docs/linux.md](docs/linux.md).
 
 ### Apple Business (opcional)
 
