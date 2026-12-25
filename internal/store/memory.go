@@ -58,6 +58,7 @@ type Memory struct {
 	tokens            []*memToken
 	refused           []identity.RefusedEnrollment // quem não conseguiu se registrar (refusals.go)
 	refusedSeq        int64
+	coverage          *CoverageList     // a lista contra a qual o parque é conferido (coverage.go)
 	credentials       map[string]string // hash da credencial (como texto) → ID da máquina
 	keys              []memKeys         // chaves de identidade, na ordem de registro
 	links             []protocol.IdentityLink

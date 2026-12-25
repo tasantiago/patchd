@@ -104,6 +104,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"terceiros.baixar", "Download de instalador pedido"},
 	{"terceiros.excluir", "Versão de instalador excluída"},
 	{"patrimonio.importar", "Patrimônio importado"},
+	{"cobertura.lista", "Lista de computadores conferida"},
+	{"cobertura.lista_apagar", "Lista de computadores apagada"},
 	{"descoberta.faixa", "Faixa de descoberta alterada"},
 	{"descoberta.varrer", "Varredura de rede iniciada"},
 	{"descoberta.credencial", "Credencial de instalação Windows alterada"},

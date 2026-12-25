@@ -389,6 +389,10 @@ type Store interface {
 	NoteRefusedEnrollment(ctx context.Context, r identity.RefusedEnrollment) error
 	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
 	ClearRefusedEnrollments(ctx context.Context) (int64, error)
+	// A lista contra a qual o parque é conferido (coverage.go, migração 0144).
+	SaveCoverageList(ctx context.Context, l store.CoverageList) error
+	CoverageList(ctx context.Context) (store.CoverageList, bool, error)
+	DeleteCoverageList(ctx context.Context) (bool, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
@@ -725,6 +729,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/autorizar", a.sameOrigin(a.adminAction(a.softPolicyAllowAction)))
 	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/remover", a.sameOrigin(a.adminAction(a.softPolicyRemoveAction)))
 	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
+	mux.Handle("GET /painel/inventario/sem-agente", a.panelPage(a.coveragePage)) // docs/cobertura.md
+	mux.Handle("GET /painel/inventario/sem-agente.csv", a.panelPage(a.coverageCSV))
+	mux.Handle("POST /painel/inventario/sem-agente/lista", a.sameOrigin(a.adminAction(a.coverageListAction)))
+	mux.Handle("POST /painel/inventario/sem-agente/lista/apagar", a.sameOrigin(a.adminAction(a.coverageClearAction)))
 	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // a supervisão da Tela remota (docs/tela-remota.md)   // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
 	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
