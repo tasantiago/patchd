@@ -23,8 +23,8 @@ import (
 	"github.com/tasantiago/patchd/internal/release"
 )
 
-// O instalador que o painel entrega, do começo ao fim, num Windows de verdade: o arquivo baixado, calado como na GPO, o agente de verdade e um
-// servidor HTTPS com CA própria. Muda a máquina: só num executor descartável, como administrador (.github/workflows/scripts.yml).
+// O instalador que o painel entrega, do começo ao fim, num Windows de verdade: o .msi baixado, posto pelo msiexec como na GPO, o agente de verdade e
+// um servidor HTTPS com CA própria. Muda a máquina: só num executor descartável, como administrador (.github/workflows/scripts.yml).
 func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	agente := os.Getenv("PATCHD_TEST_AGENTE")
 	if os.Getenv("PATCHD_TEST_CORRECOES") != "1" || agente == "" || !windows.GetCurrentProcessToken().IsElevated() {
@@ -52,7 +52,7 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Windows"}, "validade": {"24"}, "usos": {"1"}, "onde": {"interna"}}).Body.String()
 	token := regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
 	r := pagina(h, "POST", "/painel/configuracao/agente/windows", sessaoAdmin, url.Values{"token": {token}, "processador": {runtime.GOARCH}})
-	instalador := filepath.Join(t.TempDir(), "patchd-agente-0.90.0.exe")
+	instalador := filepath.Join(t.TempDir(), "patchd-agente-0.90.0.msi")
 	if err := os.WriteFile(instalador, r.Body.Bytes(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -61,21 +61,34 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 		t.Logf("desinstalar: %v: %s", err, out)
 		_ = os.RemoveAll(dados)
 	})
-	diario := func() string { b, _ := os.ReadFile(filepath.Join(dados, "logs", "instalacao.log")); return string(b) }
+	registro := filepath.Join(t.TempDir(), "msiexec.log")
+	diario := func() string { b, _ := os.ReadFile(filepath.Join(dados, "logs", "agent.log")); return string(b) }
+	doWindows := func() string { // o registro do Windows Installer, em UTF-16
+		b, _ := os.ReadFile(registro)
+		return strings.ReplaceAll(string(b), "\x00", "")
+	}
 	instala := func() {
 		t.Helper()
-		if out, err := exec.CommandContext(t.Context(), instalador, "/quiet").CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s\nregistro: %s\nservidor: %s", err, out, diario(), log.String())
+		if err := exec.CommandContext(t.Context(), "msiexec.exe", "/i", instalador, "/qn", "/l*v", registro).Run(); err != nil {
+			t.Fatalf("%v\nWindows Installer: %s\nagente: %s\nservidor: %s", err, doWindows(), diario(), log.String())
 		}
 	}
+	guardados := func() []string {
+		l, _ := filepath.Glob(filepath.Join(os.Getenv("SystemRoot"), "Installer", "*.msi"))
+		return l
+	}
+	antesGuardados := guardados()
 	instala()
-	t.Logf("registro da instalação: %s", diario())
-	ms, _ := st.Machines(t.Context())
-	novo := slices.IndexFunc(ms, func(m protocol.MachineSummary) bool {
-		return !slices.ContainsFunc(antes, func(a protocol.MachineSummary) bool { return a.ID == m.ID })
-	})
-	if len(ms) != len(antes)+1 || novo < 0 {
-		t.Fatalf("o computador não se registrou: %d máquinas, e havia %d", len(ms), len(antes))
+	var ms []protocol.MachineSummary
+	novo := -1
+	for fim := time.Now().Add(time.Minute); novo < 0; time.Sleep(500 * time.Millisecond) { // quem registra é o serviço, logo depois
+		ms, _ = st.Machines(t.Context())
+		novo = slices.IndexFunc(ms, func(m protocol.MachineSummary) bool {
+			return !slices.ContainsFunc(antes, func(a protocol.MachineSummary) bool { return a.ID == m.ID })
+		})
+		if novo < 0 && time.Now().After(fim) {
+			t.Fatalf("o computador não se registrou: %d máquinas, e havia %d\nagente: %s\nservidor: %s", len(ms), len(antes), diario(), log.String())
+		}
 	}
 	// O serviço fica de pé e fala com o servidor, pela CA que veio no arquivo, guardada na pasta dele.
 	for fim := time.Now().Add(5 * time.Minute); ; time.Sleep(time.Second) {
@@ -91,15 +104,30 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(dados, credential.ServerCAFile)); err != nil || !bytes.Equal(b, ca) {
 		t.Errorf("a CA guardada pelo agente: %v", err)
 	}
-	// O que fica no computador é o publicado, sem os dados da instalação.
+	// O que fica no computador é o publicado. O token não fica em lugar nenhum, nem na cópia que o Windows guardaria se o produto fosse registrado.
 	if b, err := os.ReadFile(instalado); err != nil || !bytes.Equal(b, exe) {
 		t.Errorf("o agente instalado não é o publicado: %d bytes, e o publicado tem %d (%v)", len(b), len(exe), err)
 	}
-	if strings.Contains(diario(), token) {
-		t.Error("o token ficou no registro da instalação")
+	if l := guardados(); len(l) != len(antesGuardados) {
+		t.Errorf("o Windows guardou uma cópia do instalador: %q", l)
 	}
-	// A GPO roda o mesmo arquivo a cada partida: nada muda, e o token, de um uso só, não faz falta.
+	if sobra, _ := filepath.Glob(filepath.Join(filepath.Dir(instalado), "*", "*")); len(sobra) > 0 || strings.Contains(diario()+doWindows(), token) {
+		t.Errorf("o token ficou no computador: %q", sobra)
+	}
+	// O serviço volta sozinho quando cai.
+	if out, _ := exec.CommandContext(t.Context(), "sc.exe", "qfailure", "patchd-agent").CombinedOutput(); strings.Count(string(out), "RESTART") != 3 {
+		t.Errorf("o que o Windows faz quando o serviço cai: %s", out)
+	}
+	// A GPO roda o mesmo arquivo a cada partida: nada muda, o serviço nem para, e o token, de um uso só, não faz falta.
+	processo := func() string {
+		out, _ := exec.CommandContext(t.Context(), "sc.exe", "queryex", "patchd-agent").CombinedOutput()
+		return regexp.MustCompile(`PID\s*:\s*\d+`).FindString(string(out))
+	}
+	era := processo()
 	instala()
+	if p := processo(); era == "" || p != era {
+		t.Errorf("a segunda vez mexeu no serviço: %q virou %q", era, p)
+	}
 	if ms, _ := st.Machines(t.Context()); len(ms) != len(antes)+1 {
 		t.Errorf("a segunda vez registrou de novo: %d máquinas", len(ms))
 	}
