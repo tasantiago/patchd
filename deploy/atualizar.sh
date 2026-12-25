@@ -109,6 +109,7 @@ em_uso() {
 }
 
 subir() { # VERSAO COMMIT: troca o servidor e espera ficar saudável
+  preparar_host
   marcar_versao "$1" "$2"
   servidor_trocar
 }
@@ -179,6 +180,14 @@ construir "$nova" "$commit"
 got="$(motor run --rm "$IMAGEM:$nova" -version)"
 case "$got" in *"$nova"*) ;; *) echo "a imagem nova não diz a versão esperada: $got" >&2; exit 1 ;; esac
 segredos_presentes "$nova" || exit 1
+preparar_host
+# O ensaio vem antes da cópia e da troca: um Podman ou crun atualizado no host pode recusar o container, e isso tem de aparecer
+# com o servidor de hoje ainda no ar.
+if ! ensaiar "$nova"; then
+  echo "este host não consegue criar o container do servidor (o erro está acima); nada foi trocado, e o servidor atual continua no ar" >&2
+  echo "docs/podman.md, \"Problemas comuns\"" >&2
+  exit 1
+fi
 
 echo "== 2/4 cópia do banco antes da troca"
 mig_antes="$(migration)" || { echo "não consegui ler a versão do banco" >&2; exit 1; }

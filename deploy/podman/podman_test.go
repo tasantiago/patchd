@@ -476,3 +476,51 @@ echo fim
 		t.Errorf("saída:\n%s", got)
 	}
 }
+
+// O host prepara o Podman sem apagar o que já havia, e o ensaio usa o mesmo cuidado do container do servidor: é ele que descobre, com
+// o servidor atual no ar, o crun que não monta mais um segredo em /run/secrets.
+func TestPreparaOHostEEnsaia(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("sem bash")
+	}
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"deploy/comum.sh": readFile(t, "../comum.sh"),
+		"deploy/.env":     "PATCHD_MOTOR=podman\n",
+		"bin/podman":      "#!/bin/sh\necho \"$@\" >> \"$HOME/chamadas\"\nexit ${FALHA:-0}\n",
+		"roda.sh": `set -euo pipefail
+cd "$HOME"; export COMUM_SO_LEITURA=true PATH="$HOME/bin:$PATH"
+. deploy/comum.sh
+conf=.config/containers/mounts.conf
+preparar_host; grep -v '^#' "$conf" || echo "sem montagem"
+echo "/minha:/run/secrets" > "$conf"; preparar_host; cat "$conf"
+ensaiar v1.2.3 && echo "subiu"
+FALHA=127 ensaiar v1.2.3 || echo "rc=$?"
+`,
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(bash, filepath.Join(dir, "roda.sh"))
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
+	out, err := cmd.CombinedOutput()
+	if want := "sem montagem\n/minha:/run/secrets\nsubiu\nrc=127\n"; err != nil || string(out) != want {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	calls := readFile(t, filepath.Join(dir, "chamadas"))
+	for _, w := range []string{"--read-only", "--cap-drop ALL", ":/run/secrets/database_url:ro", "localhost/patchd-server:v1.2.3 -version"} {
+		if !strings.Contains(calls, w) {
+			t.Errorf("o ensaio sem %q:\n%s", w, calls)
+		}
+	}
+	script := readFile(t, "../atualizar.sh")
+	if e, b, s := strings.Index(script, `if ! ensaiar "$nova"`), strings.Index(script, "== 2/4"), strings.Index(script, "== 3/4"); e < 0 || e > b || b > s {
+		t.Error("o ensaio vem antes da cópia e da troca")
+	}
+}
