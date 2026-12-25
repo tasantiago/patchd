@@ -50,7 +50,7 @@ SSH que administra a máquina). Nestes, a aba diz o que fazer.
   o servidor não ganharia por aqui nada além destas ações.
 - **Confere o efeito.** O agente só diz que deu certo com o serviço de pé e a fila vazia. Se um
   serviço não para (o Windows Update instalando, por exemplo), nada muda e o que tinha parado
-  volta.
+  volta. Se outro programa segura a pasta do Windows Update, o resultado diz qual.
 - **Uma por vez** por máquina, com validade de 30 minutos: a máquina desligada não faz a correção
   horas depois.
 - **Quem pode:** o atendimento e o admin ([perfis.md](perfis.md)); as de segurança, só o admin. Quem usa o
