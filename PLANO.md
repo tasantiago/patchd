@@ -572,3 +572,18 @@ A última revisão (Fase 14) é de 23/12. Desde então entraram o agente no Mac 
 | SI2 | Mandar os eventos de segurança a um SIEM, sem depender de programa a mais | feito: docs/siem.md |
 | SI3 | Regras de detecção: o que correlacionar, com o MITRE ATT&CK | feito: 33 regras Sigma |
 | PT99 | Caça a bugs, testes que faltam e o relatório | feito: `RELATORIO-2026-12-25.md` |
+
+## Fase 20: o que a TI descobre tarde demais (dia 25/12/2026, à tarde)
+
+Pedido: *"Você trabalhar o dia todo sozinho. Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas."* Não veio tema: escolhi o suporte, e o que nenhuma tela responde hoje. As mesmas regras das fases anteriores, e o relatório em `RELATORIO-2026-12-25-suporte.md`.
+
+Desde 24/12, aprovar uma atualização já instala no parque. A entrega para quando a instalação **falha**; ninguém percebe quando ela **dá certo e faz mal**.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| EF0 | O CI ficou vermelho às 15:26 sem antivírus nenhum ter acusado nada: o serviço do Defender estava parado na máquina do GitHub, e o script morria em vez de dizer que ele não olhou | feito |
+| EF1 | **A atualização fez mal?** O programa que começou a fechar, ou a tela azul que começou a aparecer, nos dias depois de uma atualização, em vários computadores | |
+| EF2 | **Antes de formatar:** o que só existe neste computador e se perderia (arquivos fora do servidor, correio local, certificado com a chave, impressoras, pastas de rede) | |
+| EF3 | **Qual trocar primeiro:** os computadores em ordem de necessidade, com o motivo, para o pedido de compra | |
+| EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | |
+| EF99 | Caça a bugs, testes que faltam e o relatório | |

@@ -29,7 +29,8 @@ if [ -f "$PASTA/patchd-agent-windows-amd64.exe" ]; then
   olhar+=("$temp/msi")
 fi
 
-nao_olhou() { echo "::warning::$1"; }
+cego=""
+nao_olhou() { cego=1; echo "::warning::$1"; }
 
 olha_clamav() {
   command -v clamscan >/dev/null || { nao_olhou "o ClamAV não está instalado (apt install clamav)"; return; }
@@ -59,15 +60,29 @@ olha_yara() {
 }
 
 olha_defender() {
-  local mp="/c/Program Files/Windows Defender/MpCmdRun.exe" arquivo
+  local mp="${MPCMDRUN:-/c/Program Files/Windows Defender/MpCmdRun.exe}" arquivo i saida saiu
   [ -x "$mp" ] || { nao_olhou "o Microsoft Defender só existe no Windows"; return; }
   export MSYS2_ARG_CONV_EXCL='*'
-  powershell -NoProfile -Command 'Set-MpPreference -SubmitSamplesConsent 2 -MAPSReporting 0'
+  # Às vezes o serviço dele está parado na máquina do CI (0x800106ba). Sem proibir antes o envio de amostras, ele não olha nada.
+  for i in 1 2 3 4 5 6; do
+    powershell -NoProfile -Command 'try { if ((Get-Service WinDefend).Status -ne "Running") { Start-Service WinDefend }; Set-MpPreference -SubmitSamplesConsent 2 -MAPSReporting 0 -ErrorAction Stop } catch { Write-Host $_.Exception.Message; exit 1 }' && break
+    [ "$i" -lt 6 ] || { nao_olhou "o serviço do Microsoft Defender não subiu: ele não olhou"; return; }
+    sleep "${ESPERA:-10}"
+  done
   "$mp" -SignatureUpdate >/dev/null 2>&1 || nao_olhou "as assinaturas do Defender são as que já estavam aqui"
   powershell -NoProfile -Command '"Defender: assinaturas " + (Get-MpComputerStatus).AntivirusSignatureVersion'
   while IFS= read -r arquivo; do # -DisableRemediation: não apaga nada, e olha também as pastas de fora da proteção
-    "$mp" -Scan -ScanType 3 -File "$(cygpath -aw "$arquivo")" -DisableRemediation | grep -iE "threat|file  " || true
-    [ "${PIPESTATUS[0]}" = 0 ] || { echo "ACUSOU: $arquivo"; acusou=1; }
+    saiu=0
+    saida="$("$mp" -Scan -ScanType 3 -File "$(cygpath -aw "$arquivo")" -DisableRemediation 2>&1)" || saiu=$?
+    grep -iE "threat|file  " <<<"$saida" || true
+    [ "$saiu" != 0 ] || continue
+    # O MpCmdRun sai com 2 quando acha algo e também quando não consegue olhar: o texto diz qual dos dois.
+    if grep -iE "threat" <<<"$saida" | grep -qiv "no threats"; then
+      echo "ACUSOU: $arquivo"
+      acusou=1
+    else
+      nao_olhou "o Microsoft Defender não conseguiu olhar $arquivo (saída $saiu): $(tail -n 1 <<<"$saida")"
+    fi
   done < <(find "${olhar[@]}" -type f)
 }
 
@@ -78,4 +93,4 @@ for motor in "$@"; do
   esac
 done
 [ "$acusou" = 0 ] || { echo "ERRO: um antivírus tomaria um destes arquivos por vírus. Veja docs/antivirus.md." >&2; exit 1; }
-echo "ninguém acusou nada"
+echo "ninguém acusou nada${cego:+, mas nem tudo foi olhado: veja os avisos acima}"
