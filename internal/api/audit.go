@@ -89,6 +89,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"token.criar", "Token de registro criado"},
 	{"token.revogar", "Token de registro revogado"},
 	{"agente.baixar", "Agente baixado"},
+	{"agente.instalador_windows", "Instalador do Windows baixado"},
 	{"agente.instalador_mac", "Instalador do Mac baixado"},
 	{"agente.instalador_linux", "Instalador do Linux baixado"},
 	{"patch.aprovar", "Item aprovado"},

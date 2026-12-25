@@ -92,6 +92,10 @@ func TestConfiguracao(t *testing.T) {
 			t.Errorf("agente: faltou %q", tr)
 		}
 	}
+	// O instalador de um arquivo só vem antes; o executável e a CA avulsos ficam recolhidos.
+	if so, avulsos, exe := strings.Index(b, "Instalar em computadores"), strings.Index(b, "<summary>Arquivos separados"), strings.Index(b, "Executáveis da versão"); so < 0 || so > avulsos || avulsos > exe || strings.Contains(b, "Ainda não há instaladores") {
+		t.Errorf("a ordem da aba Agente: %d, %d, %d", so, avulsos, exe)
+	}
 	r := pagina(h, "GET", "/painel/configuracao/agente/arquivo/patchd-agent-windows-amd64.exe", sessaoAdmin, nil)
 	if r.Code != http.StatusOK || r.Body.String() != string(exe) || !strings.Contains(r.Header().Get("Content-Disposition"), "patchd-agent-windows-amd64.exe") {
 		t.Errorf("download: %d %q", r.Code, r.Header().Get("Content-Disposition"))
@@ -115,7 +119,7 @@ func TestConfiguracao(t *testing.T) {
 	if r.Code != http.StatusOK || tok == "" || r.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("token: %d %q", r.Code, r.Header().Get("Cache-Control"))
 	}
-	for _, tr := range []string{"Guarde agora", "para 2 máquina(s) (laboratório)",
+	for _, tr := range []string{"Baixe agora", "para 2 máquina(s) (laboratório)",
 		`.\patchd-agent-windows-amd64.exe install -server https://patchd.exemplo:8443 -enroll-token-file $t -ca-file C:\ProgramData\patchd\ca.crt`,
 		`Copy-Item .\ca.crt C:\ProgramData\patchd\ca.crt`, "sudo ./patchd-agent-linux-amd64 install -server https://patchd.exemplo:8443 -enroll-token-file &#34;$t&#34; -ca-file /etc/patchd/ca.crt"} {
 		if !strings.Contains(b, tr) {
@@ -160,7 +164,7 @@ func TestConfiguracao(t *testing.T) {
 func TestConfiguracaoMinima(t *testing.T) {
 	h, _, _ := ambientePaginas(t)
 	b := pagina(h, "GET", "/painel/configuracao?aba=agente", sessaoAdmin, nil).Body.String()
-	for _, tr := range []string{"A atualização do agente está desligada", "Sem PATCHD_AGENT_CA_FILE"} {
+	for _, tr := range []string{"Ainda não há instaladores. A atualização do agente está desligada", "Sem PATCHD_AGENT_CA_FILE"} {
 		if !strings.Contains(b, tr) {
 			t.Errorf("faltou %q", tr)
 		}

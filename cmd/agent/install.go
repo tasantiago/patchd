@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"flag"
@@ -15,6 +16,8 @@ import (
 	"github.com/tasantiago/patchd/internal/config"
 	"github.com/tasantiago/patchd/internal/credential"
 	"github.com/tasantiago/patchd/internal/platform"
+	"github.com/tasantiago/patchd/internal/version"
+	"github.com/tasantiago/patchd/internal/winpkg"
 )
 
 const (
@@ -33,8 +36,27 @@ type serviceState int
 const (
 	serviceMissing  serviceState = iota // não instalado
 	serviceCurrent                      // mesmo executável e mesmas opções
-	serviceOutdated                     // instalado, mas com outro executável ou outras opções
+	serviceOtherExe                     // as mesmas opções, com outro executável
+	serviceOutdated                     // outras opções
 )
+
+// installedAs: a situação do serviço que já existe.
+func installedAs(sameExe, sameOptions bool) serviceState {
+	switch {
+	case !sameOptions:
+		return serviceOutdated
+	case !sameExe:
+		return serviceOtherExe
+	}
+	return serviceCurrent
+}
+
+// installReport conta à pessoa como foi (setup.go).
+type installReport struct {
+	Already     bool // o computador já estava registrado
+	Unreachable bool // o servidor não respondeu: o resto do pedido pode estar certo
+	Refused     bool // o servidor recusou o token
+}
 
 // runInstall é a instalação para a frota: um comando só, que registra a máquina (se ainda
 // não estiver registrada) e instala ou atualiza o serviço. É repetível: rodar de novo com
@@ -42,6 +64,11 @@ const (
 // script de inicialização da GPO, que roda a cada boot, ou num job do ITOM que pode ser
 // disparado de novo.
 func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, agentVersion string) int {
+	return installAgent(args, look, stdout, stderr, agentVersion, &installReport{})
+}
+
+func installAgent(args []string, look config.Lookup, stdout, stderr io.Writer, agentVersion string, rep *installReport) int {
+	look = withSetup(look)
 	cfg, err := loadAgentConfig(args, look, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
@@ -59,9 +86,14 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 	}
 	// O -ca-file vai para a linha de comando do serviço: um arquivo ruim é recusado aqui, e
 	// não depois, quando o serviço não conseguiria subir (Aula 9.2).
-	if _, _, err := agentTransport(cfg.CAFile); err != nil {
+	if ca, err := caData(cfg); err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
 		return exitConfig
+	} else if ca != nil {
+		if _, _, err := parseCA(ca); err != nil {
+			fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+			return exitConfig
+		}
 	}
 	if why, refuse := containerCheck(allowContainer(look)); refuse {
 		fmt.Fprintf(stderr, "patchd-agent: não instalo dentro de container (%s)\n", why)
@@ -113,14 +145,22 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 		fmt.Fprintf(stderr, "patchd-agent: conferir o serviço instalado: %v\n", err)
 		return exitRuntime
 	}
+	fmt.Fprintf(stdout, "patchd-agent %s\n", agentVersion)
+	if state == serviceOtherExe {
+		// O agente se atualiza sozinho: o arquivo da GPO, ou o do pen drive, fica para trás. Sem isto, cada partida voltaria à versão antiga.
+		if v := installedVersion(); newerVersion(v, agentVersion) {
+			fmt.Fprintf(stdout, "serviço: a versão instalada (%s) é mais nova que a deste arquivo, e fica\n", v)
+			state = serviceCurrent
+		} else {
+			state = serviceOutdated
+		}
+	}
 	if newCA && state == serviceCurrent {
 		state = serviceOutdated // o serviço só lê a CA ao subir
 	}
-
-	fmt.Fprintf(stdout, "patchd-agent %s\n", agentVersion)
 	if cfg.OfflineInstall {
 		fmt.Fprintln(stdout, "instalação offline: registro adiado até o servidor ficar acessível; imagem exige activate após Sysprep")
-	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion); code != exitOK {
+	} else if _, code := ensureEnrolled(cfg, look, stdout, stderr, agentVersion, rep); code != exitOK {
 		return code
 	}
 
@@ -146,7 +186,7 @@ func runInstall(args []string, look config.Lookup, stdout, stderr io.Writer, age
 // ensureEnrolled garante a credencial. Se a máquina já está registrada no mesmo servidor,
 // não registra de novo e nem precisa do token: o boot seguinte, que roda o mesmo script,
 // não pode virar outro registro (e outro alerta de "reenrollment" no servidor).
-func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Writer, agentVersion string) (credential.Credential, int) {
+func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Writer, agentVersion string, rep *installReport) (credential.Credential, int) {
 	c, err := credential.Load(cfg.DataDir)
 	switch {
 	case err == nil:
@@ -156,6 +196,7 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 			return c, exitConfig
 		}
 		fmt.Fprintf(stdout, "registro: já registrada como %s\n", c.MachineID)
+		rep.Already = true
 		return c, exitOK
 	case !errors.Is(err, credential.ErrNotEnrolled):
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
@@ -179,6 +220,7 @@ func ensureEnrolled(cfg agentConfig, look config.Lookup, stdout, stderr io.Write
 	c, err = enrollMachine(cfg.ServerURL, cfg.DataDir, token, agentVersion, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "patchd-agent: %v\n", err)
+		rep.Unreachable, rep.Refused = errors.As(err, new(*unreachableError)), errors.As(err, new(*refusedError))
 		return c, exitRuntime
 	}
 	fmt.Fprintf(stdout, "registro: máquina registrada como %s\n", c.MachineID)
@@ -248,7 +290,7 @@ func runningInstalledCopy() bool {
 }
 
 // sameExecutable diz se o arquivo em path é idêntico, byte a byte, ao executável que está
-// rodando. Arquivo ausente: false.
+// rodando, sem contar os dados do instalador (internal/winpkg). Arquivo ausente: false.
 func sameExecutable(path string) (bool, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -273,15 +315,31 @@ func sameExecutable(path string) (bool, error) {
 
 func fileSHA256(path string) ([sha256.Size]byte, error) {
 	var sum [sha256.Size]byte
-	f, err := os.Open(path)
+	f, agent, _, err := winpkg.Agent(path)
 	if err != nil {
 		return sum, err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, agent); err != nil {
 		return sum, err
 	}
 	copy(sum[:], h.Sum(nil))
 	return sum, nil
+}
+
+// installedVersion pergunta a versão ao executável instalado. Vazia: não se sabe.
+func installedVersion() string {
+	out, err := platform.ExecRunner{Timeout: 20 * time.Second}.Run(context.Background(), installedPath(), "-version")
+	f := strings.Fields(string(out)) // "patchd-agent v0.90.0 (commit ...)"
+	if err != nil || len(f) < 2 || f[0] != "patchd-agent" {
+		return ""
+	}
+	return f[1]
+}
+
+// newerVersion: a é uma versão publicada mais nova que b. A de desenvolvimento não se compara.
+func newerVersion(a, b string) bool {
+	c, err := version.CompareSemver(a, b)
+	return err == nil && c > 0
 }

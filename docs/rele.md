@@ -231,11 +231,9 @@ nunca passa pela rede, há o **token pelo relé**:
 - Criação: **Configuração › Agente › Tokens de registro**, marque **Pelo relé** (exige o
   `PATCHD_RELAY_ADDR` em Parâmetros), ou `patchd-server token create -relay -ttl 24h -note
   "notebook X"`. A lista mostra a marca "pelo relé"; a criação vai para a auditoria.
-- O comando de instalação da tela já leva o `-relay IP_DO_RELE:8443`:
-
-  ```powershell
-  .\patchd-agent-windows-amd64.exe install -server https://NOME_DO_SERVIDOR:8443 -enroll-token-file $t -ca-file C:\ProgramData\patchd\ca.crt -relay IP_DO_RELE:8443
-  ```
+- O instalador baixado da página do token já leva o endereço do relé, junto com o do servidor, a CA e o token: no
+  notebook, dois cliques ([no Windows](instalar-no-windows.md)). O comando da tela, para quem instala com os
+  arquivos separados, leva o `-relay IP_DO_RELE:8443`.
 
   O agente tenta o servidor direto (3 s); sem resposta, registra pelo relé. O TLS confere o
   certificado no nome do servidor, com a CA interna (`-ca-file`): um relé falso não se passa
@@ -267,19 +265,15 @@ sem saber quais notebooks estão na rede no momento, há o **token da rede inter
   para um lote sem limite, crie um novo token com `0`. A revogação e o vencimento continuam
   valendo mesmo para o token ilimitado. Exemplo:
   `patchd-server token create -both -uses 0 -ttl 72h -note "lote sem limite de máquinas"`.
-- O mesmo comando em todas, com o `-relay` (a tela já mostra): dentro da rede o agente fala
-  com o servidor direto; fora, pelo relé. Na ferramenta de distribuição (que roda como
-  SYSTEM), o pacote leva o `patchd-agent-windows-amd64.exe`, o `ca.crt` e um script como:
+- O mesmo arquivo em todas: dentro da rede o agente fala com o servidor direto; fora, pelo relé.
+  Na ferramenta de distribuição (que roda como SYSTEM), o pacote leva só o instalador baixado da
+  página do token, com esta linha:
 
   ```powershell
-  New-Item -ItemType Directory -Force C:\ProgramData\patchd | Out-Null
-  Copy-Item .\ca.crt C:\ProgramData\patchd\ca.crt
-  $t = Join-Path $env:TEMP 'patchd-token.txt'; Set-Content -Path $t -Value 'TOKEN_DA_TELA' -NoNewline
-  .\patchd-agent-windows-amd64.exe install -server https://NOME_DO_SERVIDOR:8443 -enroll-token-file $t -ca-file C:\ProgramData\patchd\ca.crt -relay IP_DO_RELE:8443
-  Remove-Item $t
+  .\patchd-agente-0.90.0.exe /quiet
   ```
 
-  O token vai no pacote de distribuição: trate o pacote como o token (acesso restrito) e apague
+  O token vai dentro dele: trate o pacote como o token (acesso restrito) e apague
   o pacote quando o lote terminar. Cada notebook usa um registro; o 31º de um token de 30 é
   recusado ("esgotado").
 

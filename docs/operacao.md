@@ -1431,37 +1431,36 @@ inventário atual de cada máquina.
 
 ## Instalação offline e imagem padrão com Sysprep
 
+**Um notebook preparado sem rede** não pede nada de especial: o [instalador de um arquivo só](instalar-no-windows.md)
+deixa o agente instalado, e o registro acontece quando o servidor responder. O que segue é para a imagem padrão e
+para quem instala por comandos.
+
 O agente aceita `install -offline`: instala o executável e o serviço sem acessar o servidor.
 O serviço registra a estação em segundo plano quando conseguir comunicar por HTTPS, com
 novas tentativas de 2 segundos até 5 minutos entre tentativas. Falta de rede, CA ou token
 inválido não impede a conclusão da instalação. Os logs mostram o estado de espera.
+
+Nos agentes de antes de 24/12/2026, esse comando termina com *registre a máquina antes de instalar o
+serviço* e não deixa serviço nenhum: prepare a imagem de novo, com o instalador da versão nova.
 
 Para uma imagem padrão, **use também `-image`**. Essa opção impede o registro da referência
 mesmo que ela tenha rede, inclusive após reiniciar durante a preparação da imagem.
 O registro só é liberado por `activate`, depois da implantação/Sysprep.
 
 1. Em Configuração › Agente, crie um token com **Máquinas = 0** (usos ilimitados) e
-   **Validade = Sem vencimento**. Alternativamente, no servidor:
-
-   ```bash
-   podman exec patchd-server /patchd-server token create -uses 0 -ttl 0 -note "ISO padrão"
-   ```
-
-   Salve o token apresentado uma única vez em `C:\Preparacao\patchd-token.txt`.
+   **Validade = Sem vencimento** e, na página dele, baixe o instalador do Windows: o endereço
+   do servidor, a CA e o token já vão dentro.
    O token continua revogável no painel/CLI. Revogá-lo impede novos registros feitos
    com aquela ISO, mas não interrompe agentes já registrados.
 
 2. Na referência Windows, em PowerShell como administrador:
 
    ```powershell
-   .\patchd-agent-windows-amd64.exe install -offline -image `
-     -server https://patchd.exemplo:44343 `
-     -enroll-token-file C:\Preparacao\patchd-token.txt `
-     -ca-file C:\Preparacao\ca.crt
+   .\patchd-agente-0.90.0.exe install -offline -image
    ```
 
-   O token e a CA são copiados para a pasta protegida do agente. Os arquivos de preparação
-   deixam de ser necessários. A instalação recusa uma referência que já contenha credencial
+   O token e a CA vão para a pasta protegida do agente, e o instalador deixa de ser necessário:
+   apague-o da referência. A instalação recusa uma referência que já contenha credencial
    ou chave privada do agente: não capture uma estação anteriormente registrada.
 
 3. Integre ao `C:\Windows\Setup\Scripts\SetupComplete.cmd` existente, sem sobrescrever
@@ -1491,8 +1490,9 @@ sem precisar de activate.
 
 O `-ca-file` do `install` pode apontar para qualquer lugar: a pasta do instalador, um compartilhamento, os
 temporários. O install copia o certificado para a pasta protegida do agente (`ca-servidor.crt`), e o original
-pode sumir. Para trocar a CA, rode de novo o `install` com o arquivo novo (o script de inicialização da GPO já
-faz isso a cada boot).
+pode sumir. A CA que vem no [instalador de um arquivo só](instalar-no-windows.md) vai para o mesmo lugar. Para trocar
+a CA, rode de novo o `install` com o arquivo novo, ou o instalador baixado depois da troca (o script de
+inicialização da GPO faz isso a cada boot).
 
 O caminho só fica como foi informado quando já é definitivo: a própria pasta de dados, `Arquivos de Programas`
 no Windows; `/etc`, `/usr`, `/opt`, `/Library` e `/var/lib` nos outros. Aí, trocar a CA é trocar o arquivo e
@@ -1513,6 +1513,9 @@ no estado do agente e os check-ins seguem a regra de sempre (direto dentro da re
   -ca-file C:\Preparacao\ca.crt `
   -relay IP_DO_RELE:8443
 ```
+
+O instalador baixado da página de um token que vale pelo relé já leva tudo isso dentro: basta abri-lo, ou
+`.\patchd-agente-0.90.0.exe install -offline`.
 
 O token decide por onde o registro vale:
 
@@ -2562,10 +2565,10 @@ instalar nelas.
    varredura, o servidor instala nas estações Windows sem agente das faixas ainda habilitadas.
    Máquinas já conhecidas no inventário e hosts Linux/SSH ficam de fora.
 5. Para cada host, **Instalar** também abre o comando manual conforme o SO: **PowerShell remoto
-   (WinRM)**, **PsExec** e **GPO** para Windows, **SSH** para Linux/macOS. O IP e o endereço
-   do servidor vão preenchidos; o usuário administrador e o token ficam a preencher. Crie um token em Configuração › Agente e salve o
-   `patchd-token.txt` junto do instalador. Os arquivos passam por uma pasta nova, com nome sorteado, apagada
-   no fim: em nomes fixos de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocar o instalador.
+   (WinRM)**, **PsExec** e **GPO** para Windows, **SSH** para Linux/macOS. O IP vai preenchido; falta o usuário
+   administrador. O arquivo é o instalador da página do token (Configuração › Agente), que já leva o endereço do
+   servidor, a CA e o token. Ele passa por uma pasta nova, com nome sorteado, apagada no fim: num nome fixo
+   de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocá-lo.
 
 A cada varredura os hosts são regravados por inteiro (uma foto da rede). As faixas e as
 últimas 50 varreduras ficam. Cada varredura e cada mudança de faixa entram na auditoria
