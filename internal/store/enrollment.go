@@ -84,6 +84,13 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	if err != nil {
 		return nil, err
 	}
+	// O token inventado cai aqui, antes da trava: quem não tem token não entra na fila de quem tem.
+	var known bool
+	if err := p.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM enrollment_tokens WHERE token_hash = $1)", tokenHash).Scan(&known); err != nil {
+		return nil, err
+	} else if !known {
+		return nil, identity.UnknownToken()
+	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return nil, err

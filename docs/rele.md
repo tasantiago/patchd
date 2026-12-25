@@ -228,6 +228,10 @@ vez e ao computador que fica na mesa.
 
 - **Criação:** **Configuração › Agente**, com a validade e a quantidade de máquinas (0: sem limite), ou
   `patchd-server token create -uses 30 -ttl 72h -note "lote de notebooks"`.
+- **Quantos entram de uma vez:** pelo relé, 200 computadores a cada 15 minutos; por dentro, 200 por endereço. É o que
+  impede quem copiou um instalador de encher o painel de computadores que não existem. Quem passa disso recebe "tente
+  de novo" e entra sozinho depois; o lote atrás de um NAT leva um pouco mais. O caso fica na auditoria como *Computadores
+  demais registrados do mesmo lugar* e entra no aviso `seguranca`.
 - **O instalador já leva o relé.** Com o `PATCHD_RELAY_ADDR` em Parâmetros, o arquivo baixado da página do
   token tem dentro o endereço do servidor, o do relé, a CA e o token: é o mesmo para quem está dentro e
   para quem está fora ([no Windows](instalar-no-windows.md)). O comando da tela, para quem instala com os
