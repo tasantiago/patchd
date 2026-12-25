@@ -78,5 +78,50 @@ echo "##### 20. a imagem num computador que já se registrou"; mi $E /qn IMAGEM=
 echo "##### 21. as opções que alguém deu ao serviço"; limpa; echo "$T" > $D/t.txt; $D/dist/patchd-agent-windows-amd64.exe install -server $P -enroll-token-file $D/t.txt -ca-file $D/ca.crt -no-terminal 2>&1 | tail -2; servico; publica v0.90.1; T2=$(token 5); baixa $T2 $D/n.msi; mi $D/n.msi /qn; servico; "$INST" -version; maquinas
 echo "##### 22. o antivírus da Microsoft"; powershell -NoProfile -Command "Get-MpComputerStatus | Select-Object AMServiceEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated | Format-List; Set-MpPreference -SubmitSamplesConsent 2 -MAPSReporting 0; (Get-MpPreference).SubmitSamplesConsent" 2>&1 | tr -d '\r' | grep .; for f in $E $D/dist/patchd-agent-windows-amd64.exe; do "/c/Program Files/Windows Defender/MpCmdRun.exe" -Scan -ScanType 3 -File "$(cygpath -w $f)" -DisableRemediation 2>&1 | tr -d '\r' | tail -4; echo "FATO Defender em $(basename $f): saiu ${PIPESTATUS[0]}"; done
 ;;
+f)
+echo "##### 4. dois cliques onde já está"; mi $E /qn; espera; servico; ps1 sonda/win/janela2.ps1 -Arquivo "$E" -Foto jaestava -Espera 60; servico
+echo "##### 9. a mesma versão, com o programa estragado"; sc.exe stop patchd-agent >/dev/null; sleep 5; printf 'estragado' | dd of="$INST" bs=1 seek=9000000 conv=notrunc 2>/dev/null; echo "FATO estragado: $(soma "$INST")"; ps1 sonda/win/janela2.ps1 -Arquivo "$E" -Foto conserta -Espera 60; echo "FATO com dois cliques: $(soma "$INST") x $(soma $D/dist/patchd-agent-windows-amd64.exe)"; servico
+echo "##### 13. a troca da CA do servidor"; desliga; certifica 2; liga; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"; T4=$(token 5); baixa $T4 $D/ca2.msi; ps1 sonda/win/janela2.ps1 -Arquivo "$D/ca2.msi" -Foto canova -Espera 60; echo "FATO com dois cliques: $(cmp $D/ca.crt $PD/ca-servidor.crt && echo entrou)"; servico; sleep 5; nolog "" 8
+echo "##### 14. o servidor com a CA do sistema"; desliga; (export PATCHD_AGENT_CA_FILE=; liga; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"; T5=$(token 5); baixa $T5 $D/sem.msi); ps1 sonda/win/janela2.ps1 -Arquivo "$D/sem.msi" -Foto semca -Espera 60; servico; nolog "" 4
+echo "##### 12. o programa que não abre, como quando o antivírus o segura"; limpa; printf 'isto nao e um programa patchd-registro.json' > $D/falso.exe; go run ./sonda/gera $D/falso.exe amd64 $D/falso.msi; ps1 sonda/win/janela2.ps1 -Arquivo "$D/falso.msi" -Foto naoabre -Espera 60; servico; ls -la "/c/Program Files/patchd" 2>&1 | head -4
+echo "##### 11. o arquivo estragado, com dois cliques"; python -c "import sys;p=sys.argv[1];b=bytearray(open(p,'rb').read());n=len(b)//2;b[n]^=255;b[n+1]^=255;open(sys.argv[2],'wb').write(b)" $E $D/ruim.msi; ps1 sonda/win/janela2.ps1 -Arquivo "$D/ruim.msi" -Foto ruim -Espera 30; servico
+;;
+g)
+echo "##### 23. o WinRM com HTTPS nesta máquina, e uma conta de implantação"
+desliga; $D/patchd-server.exe discovery keygen -out $D/disc.key; export PATCHD_DISCOVERY_KEY_FILE=$D/disc.key; liga; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"
+IP=$(powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress" | tr -d '\r'); SN='Zz9!'$(openssl rand -hex 10); echo "FATO o IP: $IP"
+openssl req -newkey rsa:2048 -nodes -keyout $D/est.key -out $D/est.csr -subj "/CN=estacao.exemplo.local" 2>/dev/null; printf "subjectAltName=DNS:estacao.exemplo.local,IP:$IP\nextendedKeyUsage=serverAuth\n" > $D/ext2
+openssl x509 -req -in $D/est.csr -CA $D/ca.crt -CAkey $D/ca.key -CAcreateserial -days 30 -out $D/est.crt -extfile $D/ext2 2>/dev/null; openssl pkcs12 -export -inkey $D/est.key -in $D/est.crt -out $D/est.pfx -passout pass:x
+cat > $D/winrm.ps1 <<'PS'
+param([string]$D, [string]$Senha)
+New-LocalUser implanta -Password (ConvertTo-SecureString $Senha -AsPlainText -Force) -PasswordNeverExpires | Out-Null; Add-LocalGroupMember Administrators implanta
+Import-Certificate -FilePath "$D/ca.crt" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+$c = Import-PfxCertificate -FilePath "$D/est.pfx" -CertStoreLocation Cert:\LocalMachine\My -Password (ConvertTo-SecureString x -AsPlainText -Force)
+Enable-PSRemoting -SkipNetworkProfileCheck -Force -WarningAction SilentlyContinue | Out-Null
+Get-ChildItem WSMan:\localhost\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force
+New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $c.Thumbprint -HostName estacao.exemplo.local -Force | Out-Null
+"FATO ouvintes: " + ((Get-ChildItem WSMan:\localhost\Listener | ForEach-Object { $_.Keys -join ',' }) -join ' | ')
+"FATO filtro das contas locais: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).LocalAccountTokenFilterPolicy)"
+# o diário dos processos, com a linha de comando: é o que uma equipe de segurança veria
+auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:enable | Out-Null
+New-Item -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit -Force | Out-Null
+Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit ProcessCreationIncludeCmdLine_Enabled 1
+PS
+ps1 $D/winrm.ps1 -D $D -Senha "$SN"
+conta() { envia /painel/configuracao/descoberta --data-urlencode "usuario=$COMPUTERNAME\\implanta" --data-urlencode "senha=$1" -d automatico=on; [ -s $D/resp ] && head -c 300 $D/resp; }
+varre() { local s=$SECONDS e; envia /painel/descoberta/varrer; [ -n "$1" ] && eval "$1"; for _ in $(seq 100); do sleep 2; e=$(sql "select state from discovery_installs"); [ -n "$e" ] && [ "$e" != instalando ] && break; done; echo "FATO a Descoberta disse: [$e] em $((SECONDS-s))s"; }
+resto() { echo "FATO pastas do instalador que ficaram: $(ls -d /c/ProgramData/patchd-instalador-* 2>/dev/null | wc -l)"; }
+de_novo() { sql "update discovery_installs set at = at - interval '2 days'" >/dev/null; sleep 3; }
+conta "$SN"; envia /painel/descoberta/faixas --data-urlencode "faixa=$IP" -d nota=sonda
+echo "##### 24. a instalação automática"; varre; servico; maquinas; resto; nolog "" 6
+powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688;StartTime=(Get-Date).AddMinutes(-4)} | Where-Object { \$_.Properties[8].Value -match 'patchd-instalador|patchd-agente.msi' } | Sort-Object TimeCreated | ForEach-Object { 'FATO processo: ' + \$_.Properties[5].Value + ' <- ' + \$_.Properties[13].Value + ' : ' + \$_.Properties[8].Value }" | tr -d '\r' | cut -c1-1900
+sql "select 'FATO token: ' || note || ' usos ' || uses || ' de ' || max_uses || ' revogado ' || (revoked_at is not null) from enrollment_tokens where note like 'Descoberta%'"
+echo "##### 25. a segunda varredura não mexe em quem já está"; de_novo; envia /painel/descoberta/varrer; sleep 12; sql "select 'FATO ficou: ' || state from discovery_installs"; servico
+echo "##### 26. a estação que não alcança o servidor"; limpa; de_novo; varre "sed -i 's/^127.0.0.1 $H/192.0.2.1 $H/' /c/Windows/System32/drivers/etc/hosts"; servico; resto; sed -i "s/^192.0.2.1 $H/127.0.0.1 $H/" /c/Windows/System32/drivers/etc/hosts; nolog "" 4
+echo "##### 27. e a tentativa seguinte, com o caminho aberto"; de_novo; varre; maquinas; servico
+echo "##### 28. a senha errada"; limpa; conta "errada$SN"; de_novo; varre; servico; resto
+echo "##### 29. o antivírus segura o agente"; conta "$SN"; de_novo; mkdir -p "/c/Program Files/patchd"; "$D/dist/patchd-agent-windows-amd64.exe" -version >/dev/null; reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /v Debugger /d 'C:\nao\existe.exe' /f >/dev/null; varre; reg delete 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\patchd-agent.exe' /f >/dev/null; servico; resto
+grep -i "descoberta" $D/srv.log | cut -c1-300 | tail -20
+;;
 esac
 limpa; echo "##### o servidor"; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; desliga; exit 0

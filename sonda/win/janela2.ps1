@@ -40,11 +40,11 @@ while (((Get-Date) - $t).TotalSeconds -lt $Espera -and -not $fim) {
     $quem = (Get-Process -Id $j[1] -ErrorAction SilentlyContinue).ProcessName
     "FATO $Foto`: janela aos $([math]::Round(((Get-Date) - $t).TotalSeconds, 1))s, de $quem, título [$($j[2])]: $txt"
     if ($n -lt 3) { $n++; Foto "$Foto-$n" }
-    if ($txt -match 'computador|servidor' -or $j[2] -match 'Installer') {
+    if ($txt -match 'computador|servidor|antiv' -and $txt -notmatch 'Aguarde enquanto') {
       Start-Sleep 1; Foto "$Foto-fim"
-      [void][W]::PostMessage([IntPtr][int64]$j[0], 0x0111, [IntPtr]1, [IntPtr]::Zero); Start-Sleep 1; [void][W]::PostMessage([IntPtr][int64]$j[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+      foreach ($b in 3, 2, 1) { [void][W]::PostMessage([IntPtr][int64]$j[0], 0x0111, [IntPtr]$b, [IntPtr]::Zero); Start-Sleep -Milliseconds 300 }; Start-Sleep 1; [void][W]::PostMessage([IntPtr][int64]$j[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
       $ficou = @([W]::All() | Where-Object { $_[0] -eq $j[0] }).Count; "FATO $Foto`: a janela fechou? $($ficou -eq 0)"
-      if ($txt -match 'computador|servidor') { $fim = $true }
+      $fim = $true
     }
   }
   Start-Sleep -Milliseconds 300

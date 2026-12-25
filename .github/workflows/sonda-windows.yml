@@ -11,8 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: windows-2025, roda: 'sonda/win/msi.sh a'}
-          - {onde: windows-2025, roda: 'sonda/win/msi.sh b'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh f'}
+          - {onde: windows-2025, roda: 'sonda/win/msi.sh g'}
+          - {onde: windows-2022, roda: 'sonda/win/msi.sh g'}
           - {onde: windows-11-arm, roda: 'sonda/win/deverdade.sh'}
           - {onde: windows-2025, roda: 'sonda/win/deverdade.sh'}
           - {onde: windows-2022, roda: 'sonda/win/deverdade.sh'}
