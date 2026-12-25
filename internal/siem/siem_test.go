@@ -502,3 +502,20 @@ func TestUDP(t *testing.T) {
 		t.Errorf("%d bytes, fim %q, %v", n, b[max(n-3, 0):n], err)
 	}
 }
+
+// Com o SIEM fora do ar por semanas, o que esperou demais sai: a fila não cresce sem fim.
+func TestFilaNaoCresceSemFim(t *testing.T) {
+	b := novaBancada(nil)
+	b.cfg, _ = ParseAddr("tcp://siem.exemplo.local")
+	b.passo(t)
+	for dia := range 30 {
+		_ = b.st.RecordSecurity(t.Context(), store.SecurityEvent{At: b.agora, Action: Bait, Detail: fmt.Sprint(dia)})
+		b.agora = b.agora.Add(24 * time.Hour)
+		if st := b.passo(t); st.Failing == nil {
+			t.Fatalf("%+v", st)
+		}
+	}
+	if l, _ := b.st.SecurityEventsAfter(t.Context(), 0, 100); len(l) == 0 || len(l) > 8 {
+		t.Errorf("%d eventos esperando depois de 30 dias", len(l))
+	}
+}

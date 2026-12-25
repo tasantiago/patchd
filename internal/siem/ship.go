@@ -93,6 +93,12 @@ func (s *Shipper) Step(ctx context.Context) error {
 			return err
 		}
 	}
+	if now.Sub(s.pruned) >= pruneFor { // antes de mandar: com o SIEM fora do ar por semanas, a fila não cresce sem fim
+		s.pruned = now
+		if err := s.Store.PruneSecurity(ctx, st.SecurityID, now); err != nil {
+			return err
+		}
+	}
 	if err := s.beat(ctx, st, now); err != nil {
 		return s.failed(ctx, st, now, err)
 	}
@@ -107,10 +113,6 @@ func (s *Shipper) Step(ctx context.Context) error {
 		}
 	}
 	s.wait, s.retryAt = 0, time.Time{}
-	if now.Sub(s.pruned) >= pruneFor {
-		s.pruned = now
-		return s.Store.PruneSecurity(ctx, st.SecurityID, now)
-	}
 	return nil
 }
 

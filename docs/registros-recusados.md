@@ -61,5 +61,7 @@ onde ele está for bem guardada.
 - O aviso do canal espera 10 minutos, para não falar de quem está sendo resolvido na hora, e sai no máximo uma vez por dia para cada token, com quem
   apareceu desde o último.
 - O nome, o sistema e o endereço são o que o computador disse de si: ele ainda não provou quem é. Pelo relé, o endereço não aparece.
+- Depois de registrado, o nome continua sendo o que ele diz. Com dois computadores do parque de mesmo nome, a página de cada um (e o robô) avisa, com
+  o serial e a data de registro do outro. Quase sempre é um só, reinstalado: aposente o registro antigo.
 - Qualquer um na rede pode mandar um pedido com um token inventado. Por isso a lista tem teto (200 com token desconhecido, 2.000 com os outros), e um
   endereço que insiste demais fica só no log do servidor. O token nunca aparece, nem aqui nem no log.

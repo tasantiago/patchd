@@ -108,10 +108,15 @@ func (p *Postgres) SaveSIEM(ctx context.Context, s SIEMState) error {
 	return err
 }
 
-// StopSIEM esquece até onde foi: ligado de novo, começa daquela hora.
+// StopSIEM esquece até onde foi, e o que estava na fila: ligado de novo, começa daquela hora.
 func (p *Postgres) StopSIEM(ctx context.Context) error {
-	_, err := p.pool.Exec(ctx, `DELETE FROM siem_state`)
-	return err
+	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM siem_state`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM security_events`)
+		return err
+	})
 }
 
 // PruneSecurity apaga os eventos que já foram, e os que esperaram demais.
@@ -187,7 +192,7 @@ func (m *Memory) SaveSIEM(_ context.Context, s SIEMState) error {
 func (m *Memory) StopSIEM(context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.siem = nil
+	m.siem, m.security = nil, nil
 	return nil
 }
 
