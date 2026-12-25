@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: windows-2025, roda: 'sonda/win/diag.sh'}
+          - {onde: ubuntu-24.04, roda: 'sonda/av/ekoms.sh'}
     name: ${{ matrix.roda }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45
