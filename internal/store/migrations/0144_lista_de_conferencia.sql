@@ -9,3 +9,11 @@ CREATE TABLE coverage_list (
     uploaded_by text        NOT NULL,
     uploaded_at timestamptz NOT NULL
 );
+
+-- Quem não precisa do agente (um servidor cuidado por outra ferramenta, por exemplo): sai da conta. name: em minúsculas, com * no lugar do que varia.
+CREATE TABLE coverage_exempt (
+    name       text        PRIMARY KEY CHECK (length(name) BETWEEN 3 AND 64),
+    reason     text        NOT NULL DEFAULT '',
+    created_by text        NOT NULL,
+    created_at timestamptz NOT NULL
+);

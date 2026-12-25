@@ -277,7 +277,8 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 /pessoa X    quem está ligando: onde está agora, a conta e os computadores dela
 ```
 
-- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim.
+- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim, incluindo os computadores
+  ligados com o agente parado e os [sem o agente](cobertura.md).
 - O menu do aplicativo (ao digitar `/`) mostra os comandos: o robô o grava ao conectar.
 - Vários resultados: a lista (até 8), um botão por máquina.
 - O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local

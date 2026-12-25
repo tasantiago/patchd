@@ -149,6 +149,11 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 				v.Signals = append(v.Signals, x)
 			}
 		}
+		if x, err := a.coverageSignals(ctx, v.Admin); err != nil {
+			issue("Quem está sem o agente", err)
+		} else {
+			v.Signals = append(v.Signals, x...)
+		}
 		if failures, err := a.store.SourceFailures(ctx, ""); err != nil {
 			issue("Fontes de atualizações", err)
 		} else {

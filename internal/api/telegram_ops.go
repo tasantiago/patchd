@@ -176,6 +176,7 @@ type fleetSummary struct {
 	PerfOpen               int
 	Sources                int
 	Refused                int // não conseguem se registrar (refused.go)
+	Stalled, Agentless     int // ligados com o agente parado, e sem o agente (coverage.go)
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
 	Down                   systemsOut // sistemas da instituição fora do ar
@@ -234,6 +235,11 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	if s.Refused, err = a.refusedNow(ctx); err != nil {
 		return s, err
 	}
+	cov, err := a.coverageLately(ctx)
+	if err != nil {
+		return s, err
+	}
+	s.Stalled, s.Agentless = len(cov.Stalled), cov.Absent()
 	forb, err := a.store.SoftwareFindings(ctx, store.SoftwareFindingFilter{})
 	if err != nil {
 		return s, err
@@ -315,7 +321,9 @@ func (s fleetSummary) text() telegram.HTML {
 	line(s.Forbidden, "⛔", "com programa não autorizado")
 	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
 	line(s.Sources, "🔎", "com a busca de atualizações falhando")
+	line(s.Stalled, "🔌", "ligado(s), com o agente parado")
 	line(s.Refused, "🔑", "sem conseguir se registrar: /registros")
+	line(s.Agentless, "🧩", "sem o agente (Inventário › Sem o agente)")
 	line(s.JobsFailed, "❌", "tarefa(s) com falha em 24 h")
 	if n := s.Patches + s.TPs + s.Requests; n > 0 {
 		h += telegram.Fmt("\n📋 <b>%d</b> esperando aprovação (%d correções, %d programas, %d pedidos): /pendencias", n, s.Patches, s.TPs, s.Requests)

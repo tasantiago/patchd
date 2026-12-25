@@ -106,6 +106,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"patrimonio.importar", "Patrimônio importado"},
 	{"cobertura.lista", "Lista de computadores conferida"},
 	{"cobertura.lista_apagar", "Lista de computadores apagada"},
+	{"cobertura.dispensar", "Computador dispensado do agente"},
+	{"cobertura.contar", "Computador dispensado volta a contar"},
 	{"descoberta.faixa", "Faixa de descoberta alterada"},
 	{"descoberta.varrer", "Varredura de rede iniciada"},
 	{"descoberta.credencial", "Credencial de instalação Windows alterada"},

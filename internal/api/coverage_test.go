@@ -34,7 +34,7 @@ func (c *comTrend) VisionOneEndpoints(context.Context) ([]visionone.EndpointRow,
 const semAgente = "/painel/inventario/sem-agente"
 
 // parqueConferido monta um parque com um de cada: um que fala, um ligado com o agente parado, um em silêncio, e os que as outras fontes viram sem ele.
-func parqueConferido(t *testing.T) (http.Handler, *comTrend) {
+func parqueConferido(t *testing.T, opts ...api.Option) (http.Handler, *comTrend) {
 	t.Helper()
 	ctx, agora := context.Background(), time.Now().UTC()
 	st := &comTrend{Memory: store.NewMemory()}
@@ -76,7 +76,7 @@ func parqueConferido(t *testing.T) (http.Handler, *comTrend) {
 	if err := st.NoteRefusedEnrollment(ctx, identity.RefusedEnrollment{Computer: "hw:9", TokenID: 0, Reason: identity.RefusedExpired, Hostname: "NOVO-02", OSFamily: "windows", Address: "192.0.2.61", LastAt: agora}); err != nil {
 		t.Fatal(err)
 	}
-	return api.New(st, slog.New(slog.DiscardHandler)), st
+	return api.New(st, slog.New(slog.DiscardHandler), opts...), st
 }
 
 // enviaLista manda a lista como o navegador: colada ou num arquivo.
@@ -106,7 +106,7 @@ func TestSemOAgente(t *testing.T) {
 		`<b>PC-EM-CASA</b>`, "a Trend falou com ele há 1 h", "Fora dela, o agente só fala pelo relé",
 		"<b>novo-01</b>", "PC-FALA o viu na rede há 1 h<br>a Trend falou com ele há 3 h", `href="/painel/descoberta?q=192.0.2.50#resultados">Instalar pela rede`,
 		"<b>NOVO-02</b>", "tentou se registrar agora (token vencido)", ">Renovar o token</a>", "&lt;script&gt;x&lt;/script&gt;",
-		"Conferir com uma lista do AD", "Get-ADComputer"); len(f) > 0 {
+		"Conferir com uma lista do AD", "Get-ADComputer", "<h2>Descobrir quem está sem o agente</h2>"); len(f) > 0 {
 		t.Errorf("faltou %q em\n%s", f, b)
 	}
 	for _, nao := range []string{"imp-01", "<script>x", "NUNCA-FALOU", "PC-QUIETO", `id="lista"`} {
@@ -194,5 +194,86 @@ func TestSemOAgenteSemNada(t *testing.T) {
 	b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
 	if f := faltando(b, "Nada a mostrar ainda.", "<details class=\"card recolhido\" open>", `<span class="kpi-val ">100%</span>`); len(f) > 0 {
 		t.Errorf("faltou %q em\n%s", f, b)
+	}
+}
+
+// Dispensar tira da conta quem não precisa do agente, um a um ou pelo começo do nome, e dá para voltar atrás.
+func TestDispensarDoAgente(t *testing.T) {
+	h, st := parqueConferido(t)
+	b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
+	if f := faltando(b, `<input type="hidden" name="nome" value="novo-01"><button class="sec" type="submit"`, `<a href="?ver=dispensados">0 dispensados</a>`); len(f) > 0 {
+		t.Errorf("faltou %q em\n%s", f, b)
+	}
+	dispensa := func(cookie, nome, motivo, volta string) *httptest.ResponseRecorder {
+		return pagina(h, "POST", semAgente+"/dispensar", cookie, url.Values{"nome": {nome}, "motivo": {motivo}, "volta": {volta}})
+	}
+	if r := dispensa(sessaoTeste, "novo-01", "", ""); r.Code != http.StatusForbidden {
+		t.Errorf("leitura dispensa: %d", r.Code)
+	}
+	if l := local(dispensa(sessaoAdmin, "novo-01", "", "")); l != semAgente+"?dispensado=novo-01&ver=faltam" {
+		t.Errorf("um: %s", l)
+	}
+	for _, ruim := range []string{"", "*", "a*", "nome com espaço", "<b>x</b>"} {
+		if r := dispensa(sessaoAdmin, ruim, "", ""); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "Nada foi dispensado: escreva o nome do computador") {
+			t.Errorf("%q: %d", ruim, r.Code)
+		}
+	}
+	if l := local(dispensa(sessaoAdmin, "NOVO-*", " cuidado pela\ninfraestrutura ", "dispensados")); l != semAgente+"?dispensado=novo-%2A&ver=dispensados" {
+		t.Errorf("pelo começo: %s", l)
+	}
+	b = pagina(h, "GET", semAgente+"?ver=dispensados&dispensado=novo-%2A", sessaoAdmin, nil).Body.String()
+	if f := faltando(b, "novo-* não conta mais como sem o agente.", `<h2>Dispensados do agente</h2><span class="muted">2 computadores</span>`, `<td><code>novo-*</code></td><td class="num">2</td><td class="col-texto">cuidado pela infraestrutura</td>`,
+		`<td><code>novo-01</code></td><td class="num">0</td>`, "<b>novo-01</b>", "<b>NOVO-02</b>", "Voltar a contar"); len(f) > 0 {
+		t.Errorf("faltou %q em\n%s", f, b)
+	}
+	b = pagina(h, "GET", semAgente+"?dispensado=%3Cb%3E", sessaoTeste, nil).Body.String()
+	if strings.Contains(b, "<b>novo-01</b>") || !strings.Contains(b, `<span class="kpi-val v-vermelho">1</span>`) || !strings.Contains(b, "2 dispensados</a>") || strings.Contains(b, "não conta mais") {
+		t.Errorf("na lista:\n%s", b)
+	}
+	if c := pagina(h, "GET", semAgente+".csv?ver=dispensados", sessaoTeste, nil).Body.String(); !strings.Contains(c, "sem o agente, dispensado") {
+		t.Errorf("CSV:\n%s", c)
+	}
+	// Quem só consulta vê os dispensados, e não os botões.
+	if b := pagina(h, "GET", semAgente+"?ver=dispensados", sessaoTeste, nil).Body.String(); !strings.Contains(b, "<code>novo-*</code>") || strings.Contains(b, "/contar") || strings.Contains(b, "/dispensar") {
+		t.Errorf("leitura:\n%s", b)
+	}
+	if r := pagina(h, "POST", semAgente+"/contar", sessaoTeste, url.Values{"nome": {"novo-*"}}); r.Code != http.StatusForbidden {
+		t.Errorf("leitura volta: %d", r.Code)
+	}
+	if l := local(pagina(h, "POST", semAgente+"/contar", sessaoAdmin, url.Values{"nome": {"novo-*"}})); l != semAgente+"?ver=dispensados&volta=novo-%2A" {
+		t.Errorf("voltar a contar: %s", l)
+	}
+	if b := pagina(h, "GET", semAgente+"?volta=novo-%2A", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "novo-* voltou a contar.") || !strings.Contains(b, "<b>NOVO-02</b>") || !strings.Contains(b, "1 dispensado</a>") {
+		t.Errorf("de volta:\n%s", b)
+	}
+	ev, err := st.AuditEvents(context.Background(), store.AuditFilter{Actions: []string{"cobertura.dispensar", "cobertura.contar"}, Limit: 10})
+	if err != nil || len(ev) != 3 || ev[0].Target != "novo-*" || ev[1].Detail != "cuidado pela infraestrutura" {
+		t.Errorf("auditoria: %+v %v", ev, err)
+	}
+}
+
+// A página inicial aponta o agente parado a todos, e quem está sem ele a quem administra. A do computador diz quem o viu ligado e o que fazer.
+func TestAgenteParadoNasOutrasPaginas(t *testing.T) {
+	agora := time.Now().UTC()
+	parque := protocol.ComplianceFleet{EvaluatedAt: agora, Machines: []protocol.ComplianceStatus{
+		{MachineID: "60ef97e4-0001", Hostname: "PC-FALA", OS: "Windows 11 Pro", State: "em_dia", LastSeenAt: agora},
+		{MachineID: "7aa604f7-0002", Hostname: "PC-PAROU", OS: "Windows 11 Pro", State: "sem_dado_recente", LastSeenAt: agora.Add(-5 * 24 * time.Hour)},
+		{MachineID: "7aa604f7-0004", Hostname: "PC-QUIETO", OS: "Windows 11 Pro", State: "sem_dado_recente", LastSeenAt: agora.Add(-40 * 24 * time.Hour)}}}
+	h, _ := parqueConferido(t, api.WithCompliance(&complianceFalso{fleet: parque}))
+	inicio := func(cookie string) string { return pagina(h, "GET", "/painel/", cookie, nil).Body.String() }
+	if f := faltando(inicio(sessaoAdmin), "Ligados, com o agente parado", `href="/painel/inventario/sem-agente?ver=parados"`, "Computadores sem o agente", `href="/painel/inventario/sem-agente?ver=faltam"`); len(f) > 0 {
+		t.Errorf("a página inicial de quem administra: faltou %q", f)
+	}
+	if b := inicio(sessaoTeste); !strings.Contains(b, "Ligados, com o agente parado") || strings.Contains(b, "Computadores sem o agente") {
+		t.Error("a página inicial de quem consulta")
+	}
+	b := pagina(h, "GET", "/painel/maquinas/7aa604f7-0002", sessaoTeste, nil).Body.String()
+	if !strings.Contains(b, "🔌 Está ligado, com o agente parado: PC-FALA o viu na rede há 2 h. Está na rede: abra o instalador por cima, que repõe o serviço e mantém o computador.") {
+		t.Errorf("a página do computador:\n%s", b)
+	}
+	for _, id := range []string{"60ef97e4-0001", "7aa604f7-0004"} { // o que fala, e o que ninguém viu
+		if b := pagina(h, "GET", "/painel/maquinas/"+id, sessaoTeste, nil).Body.String(); strings.Contains(b, "com o agente parado") {
+			t.Errorf("%s não está parado", id)
+		}
 	}
 }

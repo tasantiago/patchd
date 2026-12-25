@@ -51,6 +51,9 @@ var panelGuides = []panelGuide{
 	{ID: "atendimento", Title: "Atender um pedido de ajuda", Summary: "Quem usa o computador pede pela Central; o pedido chega com a máquina e o diagnóstico.", Keywords: "chamado ticket suporte n1 n2 atendimento ajuda usuario responder resolver encaminhar",
 		Steps: []string{"Abra Pedidos de ajuda. Os que ninguém assumiu vêm primeiro, do mais antigo para o mais novo. Assuma para a equipe saber que é seu.", "O pedido mostra o computador como está agora e o diagnóstico feito na hora. Daí você abre as correções, a segurança e os programas da máquina.", "Responder e Resolver aparecem para a pessoa na Central. Anotar e Encaminhar ao N2 ficam só com a TI: escreva o que já foi feito. Os pedidos pela Central ligam em Configuração › Parâmetros › Atendimento."},
 		Links: []guideLink{{"Ver pedidos de ajuda", "/painel/atendimento"}}},
+	{ID: "sem-agente", Title: "Descobrir quem está sem o agente", Summary: "Quem não tem o patchd, quem o tem parado, e o que fazer em cada caso.", Keywords: "sem agente cobertura faltando instalar gpo parado ad lista itsm patrimonio trend conferir dispensar",
+		Steps: []string{"Abra Computadores › Inventário e programas › Sem o agente. A página junta o que a Trend, os vizinhos na rede e a Descoberta já viram; nada é varrido por causa dela.", "Ligados, com o agente parado vêm primeiro: não recebem atualização, e quase sempre basta abrir o instalador por cima. Sem o agente traz quem o viu e, quando dá, o botão que resolve daqui.", "Para achar também quem ninguém viu, um administrador cola a lista do AD, do ITSM ou do patrimônio. O que não precisa do agente, como um servidor, pode ser dispensado e sai da conta."},
+		Links: []guideLink{{"Ver quem está sem o agente", "/painel/inventario/sem-agente"}}},
 	{ID: "nao-autorizados", Title: "Achar programas não autorizados", Summary: "Acesso remoto de fora, torrent, ativador: quem tem, e aviso quando aparece.", Keywords: "programa proibido anydesk teamviewer torrent ativador vpn lista bloqueio software",
 		Steps: []string{"Abra Computadores › Inventário e programas › Não autorizados. Um administrador monta a lista: por grupo de sugestões ou digitando o programa; a prévia mostra o que cada nome pega.", "Quando um programa da lista aparece num computador, o canal avisa e a aba Software do computador mostra o motivo.", "Na página do programa, o administrador remove, ou autoriza naquele computador. Nada é removido sozinho."},
 		Links: []guideLink{{"Ver programas não autorizados", "/painel/inventario/nao-autorizados"}}},
@@ -105,6 +108,9 @@ func (b pageBase) PageGuide() *panelGuide {
 	id := map[string]string{"inicio": "computadores", "frota": "computadores", "inventario": "computadores", "aposentadas": "computadores", "patch": "atualizacoes", "campanhas": "campanhas", "jobs": "execucoes", "autoatendimento": "pedidos", "shield": "protecao", "visionone": "antivirus", "seguranca": "dispositivos", "desaparecidos": "dispositivos", "pen-drives": "dispositivos", "alertas": "alertas", "atendimento": "atendimento", "aneis": "implantacao", "padronizacao": "padronizacao", "scripts": "ferramentas", "descoberta": "descoberta", "configuracao": "configuracao"}[b.Nav]
 	if b.Nav == "campanhas" && b.Sub == "perguntas" {
 		id = "ferramentas"
+	}
+	if b.Nav == "inventario" && b.Sub == "sem-agente" {
+		id = "sem-agente"
 	}
 	if b.Nav == "configuracao" {
 		if selected := map[string]string{"agente": "agentes", "parametros": "preferencias", "localizacoes": "localizacoes", "acesso": "acesso", "autoatendimento": "catalogo", "saude": "saude", "auditoria": "historico", "descoberta": "descoberta", "patrimonio": "patrimonio", "bios": "bios"}[b.Sub]; selected != "" {

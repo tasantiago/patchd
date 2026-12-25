@@ -121,6 +121,26 @@ func TestBuildComALista(t *testing.T) {
 	}
 }
 
+// Quem não precisa do agente sai da conta: pelo nome, ou pelo começo dele. O que tem o agente parado continua sendo assunto.
+func TestDispensados(t *testing.T) {
+	for in, quer := range map[string]string{"SRV-*": "srv-*", " EXEMPLO\\Srv-Banco$ ": "srv-banco", "*-dc*": "", "srv-01.exemplo.local": "srv-01", "": "", "*": "", "a*": "", "**ab**": "", "srv[1]": "", "a?c1": "", "ç-servidor": ""} {
+		got, err := Pattern(in)
+		if got != quer || (err == nil) != (quer != "") {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	r := Build(Input{Now: agora, Exempt: []string{"srv-*", "totem", "pc-parou"}, Machines: []Machine{{ID: "a", Name: "PC-PAROU", LastSeen: ha(3 * dia)}, {ID: "b", Name: "PC-FALA", LastSeen: ha(time.Hour)}}, Sightings: []Sighting{
+		{Source: SourceTrend, Name: "SRV-BANCO", At: ha(time.Hour)}, {Source: SourceTrend, Name: "srv-web.exemplo.local", At: ha(time.Hour)}, {Source: SourceTrend, Name: "TOTEM", At: ha(time.Hour)},
+		{Source: SourceTrend, Name: "TOTEM-2", At: ha(time.Hour)}, {Source: SourceScan, IP: "192.0.2.61", At: ha(time.Hour)}, {Source: SourceTrend, Name: "PC-PAROU", At: ha(time.Hour)}}})
+	var por []string
+	for _, m := range r.Missing {
+		por = append(por, m.Name+"="+m.Exempt)
+	}
+	if got := strings.Join(por, " "); got != "= SRV-BANCO=srv-* srv-web=srv-* TOTEM=totem TOTEM-2=" || r.Absent() != 2 || len(r.Stalled) != 1 || r.Percent() != 25 {
+		t.Errorf("%q, faltam %d, parados %d, cobertura %d%%", got, r.Absent(), len(r.Stalled), r.Percent())
+	}
+}
+
 func TestBuildVazio(t *testing.T) {
 	if r := Build(Input{Now: agora}); r.Percent() != -1 || r.Absent() != 0 || len(r.Missing) != 0 {
 		t.Errorf("%+v", r)

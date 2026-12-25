@@ -136,6 +136,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	default:
 		add("⚪ Último contato: nunca")
 	}
+	if s := a.stalledNote(ctx, e.ID, e.LastSeen); s != "" {
+		add(telegram.Fmt("🔌 %s", s))
+	}
 	if len(e.Users) > 0 {
 		var us []string
 		for _, u := range e.Users {

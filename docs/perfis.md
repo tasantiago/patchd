@@ -25,6 +25,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Apagar anotação; fechar alertas; ações em lote | não | não | sim |
 | Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
 | Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
+| Enviar a lista de conferência e dispensar computadores do agente ([cobertura.md](cobertura.md)) | não | não | sim |
 | Configuração, usuários, parâmetros, auditoria, BIOS | não | não | sim |
 | Robô do Telegram: atender, diagnóstico, correção rápida, recado, anotação, perdido ou roubado | não | sim, com o parâmetro ligado | sim |
 | Robô do Telegram: aprovar, instalar, script, reiniciar, terminal, avisos | não | não | sim |

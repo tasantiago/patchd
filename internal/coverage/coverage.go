@@ -2,7 +2,10 @@ package coverage
 
 import (
 	"cmp"
+	"errors"
 	"maps"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,8 +26,8 @@ const (
 const (
 	// TalkingWithin: quem falou há menos que isso está com o agente funcionando.
 	TalkingWithin = 7 * 24 * time.Hour
-	// stalledAfter: o agente fala de hora em hora; com um dia de silêncio, e outra fonte vendo o computador ligado, ele parou.
-	stalledAfter = 24 * time.Hour
+	// StalledAfter: o agente fala de hora em hora; com um dia de silêncio, e outra fonte vendo o computador ligado, ele parou.
+	StalledAfter = 24 * time.Hour
 	// signNewer: quanto o sinal precisa ser mais novo que a última fala. O relógio da outra fonte e o desligar no fim do dia cabem aqui.
 	signNewer = 12 * time.Hour
 	// signRecent: o sinal mais velho que isso não diz que o computador está ligado.
@@ -63,7 +66,8 @@ type Input struct {
 	Now       time.Time
 	Machines  []Machine // sem os aposentados
 	Sightings []Sighting
-	Items     []Item // a lista; vazia: não há
+	Items     []Item   // a lista; vazia: não há
+	Exempt    []string // os nomes que não precisam do agente, com * no lugar do que varia (Pattern)
 }
 
 // Stalled é um computador ligado, com o agente parado.
@@ -78,7 +82,11 @@ type Missing struct {
 	Signs            []Sighting // um por fonte, do mais novo para o mais velho; vazio: só está na lista
 	Item             *Item      // o da lista, se está nela
 	Unused           bool       // só está na lista, e ela diz que ninguém o usa há muito tempo
+	Exempt           string     // o nome dispensado que o pegou; vazio: precisa do agente
 }
+
+// Counts: falta mesmo o agente neste computador: não é dispensado, nem parece fora de uso.
+func (m Missing) Counts() bool { return !m.Unused && m.Exempt == "" }
 
 // Report é o parque conferido.
 type Report struct {
@@ -90,11 +98,11 @@ type Report struct {
 	Extra   []Machine // têm o agente e não estão na lista (sem lista, vazio)
 }
 
-// Absent: os sem o agente que contam: não os que parecem fora de uso.
+// Absent: quantos sem o agente contam.
 func (r Report) Absent() int {
 	n := 0
 	for _, m := range r.Missing {
-		if !m.Unused {
+		if m.Counts() {
 			n++
 		}
 	}
@@ -160,7 +168,7 @@ func (x *index) find(s Sighting) (i int, known bool) {
 		return -1, true
 	}
 	// Só o endereço, e o agente falou por perto da mesma hora: é ele, ou ninguém sabe.
-	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen).Abs() < stalledAfter }
+	near := func(i int) bool { return s.At.Sub(x.list[i].LastSeen).Abs() < StalledAfter }
 	return -1, slices.ContainsFunc(x.byIP[s.IP], near)
 }
 
@@ -229,7 +237,7 @@ func Build(in Input) Report {
 		silent := in.Now.Sub(m.LastSeen)
 		on := newestBySource(slices.DeleteFunc(slices.Clone(signs[i]), func(s Sighting) bool { return s.At.Sub(m.LastSeen) < signNewer || in.Now.Sub(s.At) > signRecent }))
 		switch {
-		case silent >= stalledAfter && len(on) > 0:
+		case silent >= StalledAfter && len(on) > 0:
 			r.Stalled = append(r.Stalled, Stalled{m, on})
 		case silent < TalkingWithin:
 			r.Talking++
@@ -256,6 +264,9 @@ func Build(in Input) Report {
 		}
 	}
 	r.Missing = gone.rows()
+	for i := range r.Missing {
+		r.Missing[i].Exempt = exemptBy(in.Exempt, r.Missing[i].Name)
+	}
 	slices.SortFunc(r.Stalled, func(a, b Stalled) int {
 		return cmp.Or(b.Signs[0].At.Compare(a.Signs[0].At), strings.Compare(a.Name, b.Name))
 	})
@@ -265,6 +276,36 @@ func Build(in Input) Report {
 	slices.SortFunc(r.Quiet, byName)
 	slices.SortFunc(r.Extra, byName)
 	return r
+}
+
+// ErrPattern: o que se escreveu não serve para dispensar.
+var ErrPattern = errors.New("escreva o nome do computador, ou o começo dele seguido de *, como SRV-*")
+
+var patternForm = regexp.MustCompile(`^[a-z0-9_*-]{1,64}$`)
+
+// Pattern prepara o nome de quem não precisa do agente: curto, em minúsculas, com * no lugar do que varia. Com menos de três letras ou números, ele
+// pegaria quase todo mundo.
+func Pattern(s string) (string, error) {
+	s = nameKey(s)
+	if !patternForm.MatchString(s) || len(strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)) < 3 {
+		return "", ErrPattern
+	}
+	return s, nil
+}
+
+func exemptBy(list []string, name string) string {
+	key := nameKey(name)
+	for _, p := range list {
+		if ok, err := path.Match(p, key); err == nil && ok && key != "" {
+			return p
+		}
+	}
+	return ""
 }
 
 // missing junta os sinais e as linhas da lista de cada computador sem o agente.
