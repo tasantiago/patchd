@@ -384,6 +384,11 @@ type Store interface {
 	CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	RevokeEnrollmentToken(ctx context.Context, id int64) (bool, error)
+	RenewEnrollmentToken(ctx context.Context, id int64, expiresAt time.Time, more int) (bool, error)
+	// Quem tentou se registrar e não pôde (refusals.go, migração 0142).
+	NoteRefusedEnrollment(ctx context.Context, r identity.RefusedEnrollment) error
+	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
+	ClearRefusedEnrollments(ctx context.Context) (int64, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
@@ -847,6 +852,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/configuracao/agente/mac", a.sameOrigin(a.adminAction(a.macInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/linux", a.sameOrigin(a.adminAction(a.linuxInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/token/{id}/revogar", a.sameOrigin(a.adminAction(a.revokeTokenAction)))
+	mux.Handle("POST /painel/configuracao/agente/token/{id}/renovar", a.sameOrigin(a.adminAction(a.renewTokenAction)))
+	mux.Handle("POST /painel/configuracao/agente/recusados/limpar", a.sameOrigin(a.adminAction(a.clearRefusedAction)))
 	mux.Handle("POST /painel/configuracao/parametros", a.sameOrigin(a.adminAction(a.paramsAction)))                // Aula 19.2
 	mux.Handle("POST /painel/configuracao/parametros/restaurar", a.sameOrigin(a.adminAction(a.paramsResetAction))) // Aula 19.2
 	mux.Handle("POST /painel/configuracao/aparencia/logo", a.sameOrigin(a.adminAction(a.logoAction)))              // Aula 19.1

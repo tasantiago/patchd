@@ -3,10 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
-	"path"
 	"testing"
-	"testing/fstest"
 	"time"
 )
 
@@ -70,42 +67,6 @@ func TestTGPostsPostgres(t *testing.T) {
 	testarTGPosts(t, NewPostgres(pool))
 }
 
-// A migração 0141 põe o aviso novo na lista de quem escolheu os avisos do canal pela tela, uma vez, e em mais nada.
 func TestMigracaoDoAvisoDeQuemAprovou(t *testing.T) {
-	ctx := context.Background()
-	antes := fstest.MapFS{}
-	entries, err := fs.ReadDir(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if e.Name() < "0141" {
-			b, _ := fs.ReadFile(migrationFiles, path.Join("migrations", e.Name()))
-			antes["m/"+e.Name()] = &fstest.MapFile{Data: b}
-		}
-	}
-	for valor, quer := range map[string]string{
-		"pedidos,campanhas":     "pedidos,campanhas,aprovacoes",
-		"pedidos, aprovacoes":   "pedidos, aprovacoes",
-		"aprovacoes,sistemas":   "aprovacoes,sistemas",
-		"pedidos,aprovacoes-de": "pedidos,aprovacoes-de,aprovacoes",
-	} {
-		pool := bancoDeTeste(t)
-		if err := migrate(ctx, pool, silencioso(), antes, "m"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value) VALUES ('PATCHD_TELEGRAM_EVENTS', $1), ('PATCHD_NOTIFY_EVENTS', 'pedidos')`, valor); err != nil {
-			t.Fatal(err)
-		}
-		if err := Migrate(ctx, pool, silencioso()); err != nil {
-			t.Fatal(err)
-		}
-		var canal, email string
-		if err := pool.QueryRow(ctx, `SELECT (SELECT value FROM settings WHERE key = 'PATCHD_TELEGRAM_EVENTS'), (SELECT value FROM settings WHERE key = 'PATCHD_NOTIFY_EVENTS')`).Scan(&canal, &email); err != nil {
-			t.Fatal(err)
-		}
-		if canal != quer || email != "pedidos" {
-			t.Errorf("%q: canal %q, e-mail %q", valor, canal, email)
-		}
-	}
+	testarAvisoNovoNoCanal(t, "0141", "0142", "aprovacoes")
 }

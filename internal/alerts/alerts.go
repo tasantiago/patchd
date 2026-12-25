@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/delivery"
 	"github.com/tasantiago/patchd/internal/helpdesk"
+	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -53,14 +54,14 @@ const (
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
-// é da equipe que atende: vão também quem aprovou o quê, as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+// é da equipe que atende: vão também quem aprovou o quê, quem não consegue se registrar, as ações sensíveis e os alertas de desempenho.
+var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -69,6 +70,8 @@ type Store interface {
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
 	delivery.ReviewStore
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
+	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
+	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
 	AuditEvents(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error)
 	PerfAlerts(ctx context.Context, f store.PerfAlertFilter) ([]store.PerfAlert, error)
 	PostureEvents(ctx context.Context, f store.PostureEventFilter) ([]store.PostureEvent, error)
@@ -244,6 +247,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindSources) {
 		m, err := w.sources(ctx)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindEnroll) {
+		m, err := w.enrollments(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
@@ -575,6 +583,7 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"usuario.senha":             "senha de usuário local trocada",
 	"usuario.remover":           "usuário local do painel removido",
 	"token.criar":               "token de registro de máquinas criado",
+	"token.renovar":             "token de registro de máquinas renovado: ele volta a registrar computadores",
 	"desaparecido.abrir":        "computador marcado como roubado, perdido ou não localizado",
 	"desaparecido.encerrar":     "caso de computador desaparecido encerrado",
 	"parametro.alterar":         "parâmetro alterado pela tela",
@@ -591,6 +600,7 @@ var SecurityActions = map[string]string{ // #nosec G101 -- nomes de ações da a
 	"cli.user.password":         "senha de usuário local trocada (terminal)",
 	"cli.user.delete":           "usuário local removido (terminal)",
 	"cli.token.create":          "token de registro criado (terminal)",
+	"cli.token.renew":           "token de registro renovado (terminal)",
 	"cli.release.publish":       "versão do agente publicada (terminal)",
 	"cli.settings.reset":        "parâmetro restaurado para o .env (terminal)",
 }

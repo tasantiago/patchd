@@ -76,6 +76,8 @@ type tokenRow struct {
 	CanRevoke                      bool
 	Relay                          bool // pelo relé: uso único, só pela porta do relé
 	Both                           bool // na rede interna e pelo relé
+	Renew                          *renewForm
+	Soon, LastUse                  string // "vence em 3 dias"; "há 2 h"
 }
 
 type settingsView struct {
@@ -89,6 +91,7 @@ type settingsView struct {
 	CA          bool
 	CASHA       string
 	Tokens      []tokenRow
+	Refused     []refusedGroup // quem não conseguiu se registrar (refused.go)
 	TTLs        []hourOption
 	MaxUses     int
 	MaxNote     int
@@ -138,6 +141,7 @@ func (a *api) settingsPage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	case q.Has("instalador-erro"):
 		v.Error = "Sem o instalador: " + shortError(q.Get("instalador-erro"), 250) + "."
 	}
+	refusedFlash(q, &v.pageBase)
 	var err error
 	switch v.Tab {
 	case "descoberta":
@@ -343,11 +347,26 @@ func (a *api) agentView(r *http.Request, v *settingsView) error {
 	if err != nil {
 		return err
 	}
+	refused, err := a.store.RefusedEnrollments(r.Context())
+	if err != nil {
+		return err
+	}
+	v.Refused = a.refusedGroups(refused, list)
+	waiting := map[int64]int{}
+	for _, x := range refused {
+		waiting[x.TokenID]++
+	}
 	now := a.now()
 	for _, t := range list {
-		st := t.Status(now)
-		v.Tokens = append(v.Tokens, tokenRow{ID: t.ID, Note: dash(t.Note), Created: a.stamp(t.CreatedAt),
-			Expires: a.expiry(t.ExpiresAt), Status: st, Uses: t.Uses, MaxUses: t.MaxUses, CanRevoke: st == "válido", Relay: t.Relay, Both: t.Both})
+		row := tokenRow{ID: t.ID, Note: dash(t.Note), Created: a.stamp(t.CreatedAt), Expires: a.expiry(t.ExpiresAt), Status: t.Status(now), Uses: t.Uses, MaxUses: t.MaxUses,
+			CanRevoke: t.RevokedAt == nil, Relay: t.Relay, Both: t.Both, Renew: renewal(t, waiting[t.ID])}
+		if t.Soon(now) {
+			row.Soon = "vence em " + leftText(t.ExpiresAt.Sub(now))
+		}
+		if t.LastUseAt != nil {
+			row.LastUse = ago(now.Sub(*t.LastUseAt))
+		}
+		v.Tokens = append(v.Tokens, row)
 	}
 	slices.SortFunc(v.Tokens, func(x, y tokenRow) int { return int(y.ID - x.ID) })
 	return nil
@@ -582,12 +601,4 @@ func tokenExpiry(t time.Time) string {
 	return t.UTC().Format("02/01/2006 15:04") + " UTC"
 }
 
-func tokenHourOptions(sel int) []hourOption {
-	out := hourOptions(tokenTTLs, sel)
-	for i := range out {
-		if out[i].Hours == 0 {
-			out[i].Label = "Sem vencimento"
-		}
-	}
-	return out
-}
+func tokenHourOptions(sel int) []hourOption { return tokenHours(tokenTTLs, sel) }

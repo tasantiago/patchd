@@ -535,3 +535,21 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | **feito** |
 | LIN98 | Caça a bugs no Linux, com o agente posto pelo pacote em máquinas virtuais de nove versões e os pedidos feitos pelo painel: o SELinux que barrava tudo (LIN21), o teclado da Tela remota no Fedora (LIN19), a janela de avisos que o agente não percebia (LIN26), o SSSD sem domínio contado como defeito, o arquivo do `systemd-logind` que prendia o agente | **feito** |
 | LIN99 | `RELATORIO-2026-12-24-linux.md` | **feito** |
+
+## Fase 18: quem ficou sem o agente, e por quê (noite de 25/12/2026)
+
+Pedido: *"Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas"*. A ideia que estava em andamento era instalar o agente sem trabalho e sem assustar o antivírus (INST1 e AV1, na fase 17). Esta fase continua dali: instalar em muitos computadores só termina quando se sabe quem ficou de fora. As mesmas regras das fases 13 a 17: uma tarefa por vez, testada, no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy, de `.env` nem de arquivo apagado. O relatório fica em `RELATORIO-MANHA.md`.
+
+**De onde se parte.** O instalador que ficou na GPO falha em silêncio quando o token vence: só o log do servidor sabia. Ninguém confere o parque contra o que existe de verdade (o AD, o ITSM, o patrimônio, a Trend). O computador ligado com o agente parado aparece igual ao que foi desligado. E, se o antivírus tira a Central ou o agente de um computador, o painel não diz.
+
+**O que orienta a escolha.** (1) Dizer quem, por quê e o que fazer, onde quem atende já olha: o painel, o canal, o robô. (2) Resolver com um botão, sem ir ao computador e sem trocar arquivo na rede. (3) Nada de ler o AD pelos agentes, nem de varrer mais do que hoje: o antivírus estranha, e com razão.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| INST2 | Os computadores que tentam se registrar com um token vencido, esgotado, revogado ou desconhecido aparecem em Configuração › Agente, na página inicial, no canal e no robô (`/registros`), com o motivo. **Renovar o token** dá prazo e quantidade novos ao mesmo token: o instalador que está na rede volta a servir, e o Windows que esperava entra sozinho em até 5 minutos ([docs/registros-recusados.md](docs/registros-recusados.md)) | **feito** |
+| INST3 | O token de um instalador em uso avisa antes de vencer, no painel e no canal, com o botão que o renova | **feito** |
+| INST4 | Quem está sem o agente: o parque conferido contra uma lista colada (AD, ITSM) e contra o que a Trend, os vizinhos e o patrimônio já mostram | a fazer |
+| INST5 | O computador está ligado, mas o agente não fala: separar o agente parado do computador desligado ou fora de uso | a fazer |
+| INST6 | No Linux e no Mac, o computador sem rede ou com o token recusado também fica com o agente e entra sozinho, como no Windows | a fazer |
+| AV2 | O painel e o canal dizem quando o antivírus tirou um arquivo do patchd de um computador | a fazer |
+| INST99 | Caça a bugs, testes que faltam e `RELATORIO-MANHA.md` | a fazer |

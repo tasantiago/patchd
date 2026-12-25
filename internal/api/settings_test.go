@@ -145,7 +145,7 @@ func TestConfiguracao(t *testing.T) {
 
 	// Revogar.
 	b = pagina(h, "GET", "/painel/configuracao?aba=agente", sessaoAdmin, nil).Body.String()
-	if !strings.Contains(b, "<td class=\"num\">1 de 2</td><td>válido</td>") || !strings.Contains(b, `action="/painel/configuracao/agente/token/1/revogar"`) {
+	if !strings.Contains(b, "<td class=\"num\">1 de 2<br><small class=\"muted\">último agora</small></td><td>válido</td>") || !strings.Contains(b, `action="/painel/configuracao/agente/token/1/revogar"`) {
 		t.Errorf("lista:\n%s", b)
 	}
 	if l := local(pagina(h, "POST", "/painel/configuracao/agente/token/1/revogar", sessaoAdmin, url.Values{})); l != "/painel/configuracao?aba=agente&revogado=1" {

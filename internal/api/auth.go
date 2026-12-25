@@ -161,8 +161,9 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		links, err = a.store.Enroll(r.Context(), identity.Hash(tok), m)
 	}
 	if errors.Is(err, identity.ErrEnrollmentRejected) {
-		// O motivo (desconhecido, vencido, esgotado, revogado) fica no log; nunca o token.
-		a.logger.Warn("enrollment recusado", "reason", err.Error(), "pelo_rele", m.ViaRelay, "request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+		// O motivo (desconhecido, vencido, esgotado, revogado) fica no log e no painel; nunca o token.
+		a.logger.Warn("enrollment recusado", "reason", err.Error(), "hostname", req.Evidence.Hostname, "pelo_rele", m.ViaRelay, "request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+		a.noteRefused(r, m, err)
 		unauthorized(w, "token de enrollment ausente ou inválido")
 		return
 	}

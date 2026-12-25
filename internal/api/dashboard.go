@@ -142,6 +142,13 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.wants("decisoes") {
+		if v.Admin { // a página é de quem administra
+			if x, err := a.refusedSignal(ctx); err != nil {
+				issue("Registros recusados", err)
+			} else if x.N > 0 {
+				v.Signals = append(v.Signals, x)
+			}
+		}
 		if failures, err := a.store.SourceFailures(ctx, ""); err != nil {
 			issue("Fontes de atualizações", err)
 		} else {

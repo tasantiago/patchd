@@ -115,7 +115,7 @@ func TestOQueAJanelaDizQuandoNaoRegistra(t *testing.T) {
 		ruim bool
 		quer []string
 	}{
-		"o token não serve":     {&refusedError{errors.New("recusou")}, true, []string{"recusou o token deste instalador", "crie outro token, baixe o instalador de novo"}},
+		"o token não serve":     {&refusedError{errors.New("recusou")}, true, []string{"recusou o token deste instalador", "renove o token: este computador entra sozinho", "crie outro, baixe o instalador de novo"}},
 		"o servidor não falou":  {&unreachableError{errors.New("sem rota")}, false, []string{"não respondeu agora", "Ele se registra sozinho"}},
 		"o certificado é outro": {errors.New("x509: outro nome."), true, []string{"ainda não se registrou em patchd.exemplo.\n\nX509: outro nome.\n", "Ele continua tentando.", filepath.Join("logs", "agent.log")}},
 	} {
