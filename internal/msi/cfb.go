@@ -37,7 +37,7 @@ const (
 // stream é um arquivo de dentro do arquivo.
 type stream struct {
 	units []uint16
-	data []byte
+	data  []byte
 
 	start       uint32
 	left, right uint32
