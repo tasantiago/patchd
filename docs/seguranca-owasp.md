@@ -39,7 +39,8 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W27 | Média | **No Linux, um usuário comum parava o agente do computador.** O inventário lê, como root, a ficha dos programas do Flatpak na pasta de cada pessoa. Um cano (`mkfifo`) no lugar da ficha prendia a leitura para sempre: sem inventário novo e sem atualização dali em diante. O mesmo valia para a pasta das iscas, cuja vigia é uma só para todos, e para a pergunta *existe este arquivo?* | A10, A06 · CWE-400, CWE-367 | `platform.OpenPlain`, `OpenPlainIn` e `OpenDirIn`: abrem sem esperar e só devolvem um arquivo comum (ou uma pasta), o mesmo que foi conferido. As fichas de uma pessoa somam no máximo 64 MB. `TestCanoNoLugarDaFichaNaoPrendeOAgente`, `TestCanoNoLugarDaPastaDasIscas`, `TestPerguntaDeArquivoSobreUmCano`, `TestAbrirSoArquivoComum` |
 | W28 | Média | **Quem invadisse o servidor podia apagar a única cópia da trilha**, e vários eventos de segurança só existiam no log de texto: computador registrado ou recusado, credencial recusada, identidade repetida, formulário vindo de outro site, isolamento desfeito no próprio computador | A09 · CWE-778, CWE-223 · ASVS 16.2, 16.4 | A trilha e esses eventos vão ao SIEM na hora, com o hash de cada um ([siem.md](siem.md)). Vem desligado: precisa do endereço. `TestEventosDeSegurancaParaOSIEM`, `TestEnvioDoComecoAoFim`, `TestSIEMFalso` |
 | W29 | Média | **Um computador falso podia se passar por um verdadeiro no painel.** O nome é o computador quem diz. Com o instalador copiado, alguém registrava outro "PC-DIRETORIA", e nada na tela dizia que havia dois: a TI abriria o terminal ou digitaria uma senha no errado | A01, A06 · CWE-290, CWE-451 | A página do computador e o robô avisam que há outro com o mesmo nome, com o serial, a data do registro e qual é o mais novo. `TestOutroComputadorComOMesmoNome` |
-| W30 | Baixa | **O que se digitava voltava inteiro no endereço de duas páginas** (Perguntas e Programas duplicados): com 70 mil letras, o cabeçalho passava do que o navegador aceita, e a página não abria | A10 · CWE-770 | O texto é cortado. Achado na varredura dos formulários. `TestVoltaDoFormularioCabeNoCabecalho` |
+| W30 | Baixa | **O que se digitava voltava inteiro no endereço de duas páginas** (Perguntas e Programas duplicados): com 70 mil letras, o cabeçalho passava do que o navegador aceita, e a página não abria | A10 · CWE-770 | Primeiro, o corte dos campos; depois, com o motivo do erro ainda voltando inteiro, um limite de 8 KB no ponto por onde passa toda resposta (`shortLocation`). `TestVoltaDoFormularioCabeNoCabecalho`, `TestEnderecoDeVoltaCurto` |
+| W31 | Baixa | **O formulário com arquivo não conferia o texto dos campos.** Um byte inválido na descrição de um script dava erro 500, e o arquivo ficava no disco sem cadastro. Só um administrador chega lá | A10 · CWE-20, CWE-459 | `parseUpload`, o mesmo exame dos outros formulários, em todos os que recebem arquivo. `TestFormularioComArquivoETextoInvalido` |
 
 ## O que foi atacado e segurou
 
@@ -83,6 +84,13 @@ HTML, fórmulas e caracteres que invertem o texto.
 | Rotas do agente, com pedidos malformados | mais de 13 mil | nenhum erro 500; o limite por máquina funciona |
 | Porta do relé | todas as rotas | só as do agente respondem |
 | OWASP ZAP 2.17.1, ataque ativo com sessão de administrador | 1.789 endereços, 25 minutos (parou no limite de tempo) | nada novo |
+| De novo os formulários, com Descoberta, Apple, Vision One, Telegram e envio de arquivos ligados | 12.678 envios | W30 outra vez, W31 |
+| Servidor compilado com o detector de corrida, com 12 clientes ao mesmo tempo | perto de 20 mil pedidos | nenhuma corrida, nenhum pânico |
+| O banco cai no meio do uso (parada brusca) | 2 vezes, uma com carga | recusa tudo sem dizer o motivo a quem está fora, e volta sozinho quando o banco volta |
+| Fuzz dos leitores que não tinham: apt, dnf, zypper, rpm, snap, flatpak, ferramentas do Mac, catálogos | 19 alvos novos, 10 segundos cada | uma linha só de espaços interrompia a leitura do estado do Mac (o agente seguia); corrigido |
+
+**Aprendido:** na primeira varredura, o servidor de teste estava sem a pasta de conteúdo e sem duas chaves, e os formulários que dependem delas
+respondiam *não configurado* antes de ler qualquer campo. Uma varredura só vale com tudo ligado.
 
 **Alarmes falsos do ZAP**, conferidos um a um: *Path Traversal* no campo `maquina` do cancelamento (só aceita o formato do ID da
 máquina, e não abre arquivo); *Absence of Anti-CSRF Tokens* (o controle é pela origem do pedido, `CrossOriginProtection`

@@ -251,7 +251,7 @@ const logoMaxBody = store.MaxPanelAsset + 16<<10
 func (a *api) logoAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	back := func(q string) { http.Redirect(w, r, "/painel/configuracao?"+q, http.StatusSeeOther) }
 	r.Body = http.MaxBytesReader(w, r.Body, logoMaxBody)
-	if err := r.ParseMultipartForm(logoMaxBody); err != nil {
+	if err := parseUpload(r, logoMaxBody); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			back("erro=logo&motivo=" + url.QueryEscape(fmt.Sprintf("o arquivo passa de %d KB", store.MaxPanelAsset/1024)))
