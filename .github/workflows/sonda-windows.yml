@@ -11,9 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh clam'}
-          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh yara'}
-          - {onde: ubuntu-24.04, roda: 'sonda/av/linux.sh capa'}
+          - {onde: windows-2025, roda: 'sonda/win/diag.sh'}
     name: ${{ matrix.roda }}
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 45
