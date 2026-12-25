@@ -1440,6 +1440,9 @@ O serviço registra a estação em segundo plano quando conseguir comunicar por 
 novas tentativas de 2 segundos até 5 minutos entre tentativas. Falta de rede, CA ou token
 inválido não impede a conclusão da instalação. Os logs mostram o estado de espera.
 
+Nos agentes de antes de 24/12/2026, esse comando termina com *registre a máquina antes de instalar o
+serviço* e não deixa serviço nenhum: prepare a imagem de novo, com o instalador da versão nova.
+
 Para uma imagem padrão, **use também `-image`**. Essa opção impede o registro da referência
 mesmo que ela tenha rede, inclusive após reiniciar durante a preparação da imagem.
 O registro só é liberado por `activate`, depois da implantação/Sysprep.

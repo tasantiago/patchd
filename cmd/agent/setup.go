@@ -26,7 +26,6 @@ import (
 var ownSetup *winpkg.Setup
 
 const (
-	setupTitle = "Agente da equipe de TI"
 	// elevatedArg marca a segunda abertura, já como administrador: sem ela, um Windows que não eleva faria o instalador se abrir para sempre.
 	elevatedArg = "/elevado"
 	setupLog    = "instalacao.log"
@@ -143,7 +142,7 @@ func runSetup(ui setupUI, damaged error, look config.Lookup, version string) int
 		path = ""
 	}
 	name, _ := os.Hostname()
-	ui.Tell(setupText(name, host, code, later, rep.Already, setupProblem(log.String()), path), code != exitOK)
+	ui.Tell(setupText(name, host, code, later, rep, setupProblem(log.String()), path), code != exitOK)
 	return code
 }
 
@@ -155,10 +154,15 @@ func saveSetupLog(path string, data []byte) error {
 }
 
 // setupText: o que a janela do fim diz.
-func setupText(name, host string, code int, later, already bool, problem, log string) string {
+func setupText(name, host string, code int, later bool, rep installReport, problem, log string) string {
 	switch {
 	case code != exitOK:
 		text := "O agente não foi instalado.\n\n" + problem
+		if rep.Refused {
+			text = "O agente não foi instalado: o servidor (" + host + ") recusou o token deste arquivo.\n\n" +
+				"Ele venceu, foi revogado ou já registrou todos os computadores que podia. O do relé só vale fora da rede, e o comum, só dentro.\n\n" +
+				"No painel, em Configuração › Agente, crie outro token e baixe o instalador de novo."
+		}
 		if log != "" {
 			text += "\n\nO passo a passo está em " + log
 		}
@@ -166,7 +170,7 @@ func setupText(name, host string, code int, later, already bool, problem, log st
 	case later:
 		return "O agente está instalado, mas o servidor (" + host + ") não respondeu agora.\n\n" +
 			"Ele se registra sozinho quando este computador alcançar o servidor, e só então aparece no painel. O token deste arquivo precisa estar valendo nessa hora."
-	case already:
+	case rep.Already:
 		return "Este computador (" + name + ") já estava registrado em " + host + ". O agente está instalado e funcionando."
 	}
 	return "Pronto: este computador (" + name + ") está registrado em " + host + ".\n\n" +

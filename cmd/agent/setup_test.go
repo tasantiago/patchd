@@ -110,8 +110,18 @@ func TestServidorQueNaoResponde(t *testing.T) {
 	}
 	recusa := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "não", http.StatusUnauthorized) }))
 	defer recusa.Close()
-	if registra(recusa.URL).Unreachable {
-		t.Error("o token recusado não é falta de servidor")
+	if r := registra(recusa.URL); r.Unreachable || !r.Refused {
+		t.Errorf("o token recusado não é falta de servidor: %+v", r)
+	}
+	// O servidor fora do ar atrás de um proxy: quem responde é ele, ou a conexão abre e se fecha.
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Bad Gateway", http.StatusBadGateway) }))
+	defer proxy.Close()
+	fecha := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	defer fecha.Close()
+	erro := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "quebrou", http.StatusInternalServerError) }))
+	defer erro.Close()
+	if !registra(proxy.URL).Unreachable || !registra(fecha.URL).Unreachable || registra(erro.URL).Unreachable {
+		t.Error("o proxy sem o servidor atrás dele")
 	}
 	outraCA := httptest.NewTLSServer(http.NotFoundHandler())
 	defer outraCA.Close()
@@ -171,20 +181,22 @@ func TestInstaladorPedeAPermissao(t *testing.T) {
 }
 
 func TestOQueAJanelaDoFimDiz(t *testing.T) {
-	log := "patchd-agent v0.90.0\npatchd-agent: aviso: o relógio desta máquina difere do servidor em 7m0s\npatchd-agent: registro falhou: o servidor recusou o token\n"
+	log := "patchd-agent v0.90.0\npatchd-agent: aviso: o relógio desta máquina difere do servidor em 7m0s\npatchd-agent: registro falhou: o relógio do servidor\n"
 	for _, c := range []struct {
-		codigo        int
-		depois, antes bool
-		log           string
-		quer          []string
+		codigo int
+		depois bool
+		rep    installReport
+		log    string
+		quer   []string
 	}{
-		{exitOK, false, false, "", []string{"Pronto: este computador (NOTE-42) está registrado em patchd.exemplo.", "Não é preciso reiniciar", "Guarde-o como uma senha"}},
-		{exitOK, false, true, "", []string{"já estava registrado em patchd.exemplo"}},
-		{exitOK, true, false, "", []string{"não respondeu agora", "Ele se registra sozinho"}},
-		{exitRuntime, false, false, log, []string{"O agente não foi instalado.\n\nRegistro falhou: o servidor recusou o token.", `O passo a passo está em C:\x\instalacao.log`}},
-		{exitRuntime, false, false, "", []string{"O motivo não foi informado."}},
+		{exitOK, false, installReport{}, "", []string{"Pronto: este computador (NOTE-42) está registrado em patchd.exemplo.", "Não é preciso reiniciar", "Guarde-o como uma senha"}},
+		{exitOK, false, installReport{Already: true}, "", []string{"já estava registrado em patchd.exemplo"}},
+		{exitOK, true, installReport{}, "", []string{"não respondeu agora", "Ele se registra sozinho"}},
+		{exitRuntime, false, installReport{}, log, []string{"O agente não foi instalado.\n\nRegistro falhou: o relógio do servidor.", `O passo a passo está em C:\x\instalacao.log`}},
+		{exitRuntime, false, installReport{Refused: true}, log, []string{"o servidor (patchd.exemplo) recusou o token deste arquivo.", "crie outro token e baixe o instalador de novo.", `O passo a passo está em C:\x\instalacao.log`}},
+		{exitRuntime, false, installReport{}, "", []string{"O motivo não foi informado."}},
 	} {
-		text := setupText("NOTE-42", "patchd.exemplo", c.codigo, c.depois, c.antes, setupProblem(c.log), `C:\x\instalacao.log`)
+		text := setupText("NOTE-42", "patchd.exemplo", c.codigo, c.depois, c.rep, setupProblem(c.log), `C:\x\instalacao.log`)
 		for _, q := range c.quer {
 			if !strings.Contains(text, q) {
 				t.Errorf("faltou %q em %q", q, text)

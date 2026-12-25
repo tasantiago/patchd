@@ -21,6 +21,9 @@ var (
 	procSetConsoleTitleW      = setupKernel32.NewProc("SetConsoleTitleW")
 )
 
+// setupTitle: o nome da janela.
+const setupTitle = "Agente da equipe de TI"
+
 func newSetupUI(quiet bool, out io.Writer) setupUI {
 	ui := setupUI{Quiet: quiet || !someoneThere(), Out: out, Elevate: elevateSelf, Tell: func(string, bool) {},
 		Admin: isAdmin}

@@ -78,7 +78,7 @@ func TestImagemSemRedeDeVerdade(t *testing.T) {
 		t.Logf("desinstalar: %v: %s", err, out)
 		_ = os.RemoveAll(dados)
 	})
-	dePe := func() bool {
+	estado := func() (bool, string) {
 		cmd, quer := []string{"systemctl", "is-active", serviceName}, "active"
 		switch runtime.GOOS {
 		case "windows":
@@ -87,21 +87,41 @@ func TestImagemSemRedeDeVerdade(t *testing.T) {
 			cmd, quer = []string{"/bin/launchctl", "print", "system/" + launchdLabel}, "state = running"
 		}
 		out, _ := exec.CommandContext(t.Context(), cmd[0], cmd[1:]...).CombinedOutput()
-		return strings.Contains(string(out), quer) && !strings.Contains(string(out), "inactive")
+		diario, _ := os.ReadFile(filepath.Join(dados, "logs", "agent.log"))
+		ok := strings.Contains(string(out), quer)
+		if runtime.GOOS == "linux" { // "inactive" também contém "active"
+			ok = strings.TrimSpace(string(out)) == quer
+		}
+		return ok, string(out) + "\n" + string(diario)
+	}
+	// O launchd leva alguns segundos para dizer que o serviço está de pé.
+	dePe := func(quando string) {
+		t.Helper()
+		for fim := time.Now().Add(30 * time.Second); ; time.Sleep(time.Second) {
+			ok, mais := estado()
+			if ok {
+				return
+			}
+			if time.Now().After(fim) {
+				t.Fatalf("%s: o serviço não está de pé: %s", quando, mais)
+			}
+		}
 	}
 	registradas := func() int { ms, _ := st.Machines(t.Context()); return len(ms) }
 	for range 2 { // de novo, não muda nada
 		t.Log(roda(agente, "install", "-offline", "-image", "-server", server.URL, "-enroll-token-file", arq, "-ca-file", ca))
 	}
+	dePe("a referência")
 	time.Sleep(3 * time.Second)
-	if !dePe() || registradas() != 0 {
-		t.Fatalf("a referência: serviço de pé %t, %d registradas", dePe(), registradas())
+	if n := registradas(); n != 0 {
+		t.Fatalf("a referência se registrou: %d", n)
 	}
 	_ = os.RemoveAll(pasta) // os arquivos da preparação não fazem mais falta
 	t.Log(roda(installedPath(), "activate"))
 	for fim := time.Now().Add(2 * time.Minute); registradas() == 0; time.Sleep(time.Second) { // à espera do activate, o serviço olha de 30 em 30 segundos
 		if time.Now().After(fim) {
-			t.Fatalf("depois do activate, o computador não se registrou (serviço de pé: %t)", dePe())
+			_, mais := estado()
+			t.Fatalf("depois do activate, o computador não se registrou: %s", mais)
 		}
 	}
 	for fim := time.Now().Add(20 * time.Second); ; time.Sleep(500 * time.Millisecond) {
@@ -112,7 +132,8 @@ func TestImagemSemRedeDeVerdade(t *testing.T) {
 			t.Fatal("o token da imagem continua no computador")
 		}
 	}
-	if registradas() != 1 || !dePe() {
-		t.Errorf("no fim: %d registradas, serviço de pé %t", registradas(), dePe())
+	dePe("no fim")
+	if n := registradas(); n != 1 {
+		t.Errorf("no fim: %d registradas", n)
 	}
 }
