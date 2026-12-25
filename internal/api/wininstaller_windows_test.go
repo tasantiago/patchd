@@ -83,8 +83,11 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 		l, _ := filepath.Glob(filepath.Join(os.Getenv("SystemRoot"), "Installer", "*.msi"))
 		return l
 	}
+	comeco := time.Now()
+	foi := func(passo string) { t.Logf("%5.1fs %s", time.Since(comeco).Seconds(), passo) }
 	antesGuardados := guardados()
 	instala()
+	foi("instalado")
 	var ms []protocol.MachineSummary
 	novo := -1
 	for fim := time.Now().Add(time.Minute); novo < 0; time.Sleep(500 * time.Millisecond) { // quem registra é o serviço, logo depois
@@ -96,6 +99,7 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 			t.Fatalf("o computador não se registrou: %d máquinas, e havia %d\nagente: %s\nservidor: %s", len(ms), len(antes), diario(), log.String())
 		}
 	}
+	foi("registrado")
 	// O serviço fica de pé e fala com o servidor, pela CA que veio no arquivo, guardada na pasta dele.
 	for fim := time.Now().Add(5 * time.Minute); ; time.Sleep(time.Second) {
 		out, _ := exec.CommandContext(t.Context(), "sc.exe", "query", "patchd-agent").CombinedOutput()
@@ -107,6 +111,7 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 			t.Fatalf("o serviço não falou com o servidor (%t):\n%s\nservidor: %s", contou, out, log.String())
 		}
 	}
+	foi("falou com o servidor")
 	if b, err := os.ReadFile(filepath.Join(dados, credential.ServerCAFile)); err != nil || !bytes.Equal(b, ca) {
 		t.Errorf("a CA guardada pelo agente: %v", err)
 	}
@@ -138,6 +143,8 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 		t.Errorf("a segunda vez registrou de novo: %d máquinas", len(ms))
 	}
 
+	foi("instalado de novo")
+
 	// A instalação automática da Descoberta leva o mesmo arquivo pela entrada do comando. O que o WinRM faria aqui é o cmd.
 	limpa()
 	daEstacao := func(cmd string, entrada []byte) int {
@@ -163,10 +170,12 @@ func TestInstaladorDoWindowsDeVerdade(t *testing.T) {
 	if _, err := os.Lstat(instalado); err == nil {
 		t.Error("o instalador que chegou pela metade instalou")
 	}
+	foi("recusado o que veio pela metade")
 	if saiu := daEstacao(descoberta.WindowsCommand(msi), msi); saiu != 0 {
 		t.Fatalf("o comando da Descoberta saiu com %d\nagente: %s\nservidor: %s", saiu, diario(), log.String())
 	}
 	if _, err := os.Lstat(filepath.Join(dados, credential.FileName)); err != nil {
 		t.Errorf("o comando da Descoberta não esperou o registro: %v", err)
 	}
+	foi("instalado e registrado pelo comando da Descoberta")
 }

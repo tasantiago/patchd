@@ -84,7 +84,7 @@ type Package struct {
 func (p Package) Write(w io.Writer) error {
 	var pool texts
 	var streams []*stream
-	add := func(name []uint16, data []byte) { streams = append(streams, &stream{name: name, data: data}) }
+	add := func(name []uint16, data []byte) { streams = append(streams, &stream{units: name, data: data}) }
 
 	// As tabelas das tabelas e das colunas são tabelas como as outras.
 	names := Table{Name: "_Tables", Columns: []Column{{"Name", Text(64).Key()}}}
