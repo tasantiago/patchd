@@ -36,11 +36,14 @@ não são executadas; os contadores normais do menu continuam seguindo seu cache
 
 **— indica dado indisponível**, nunca zero. Uma falha de consulta é sinalizada e
 os demais blocos continuam sendo apresentados quando suas fontes respondem.
-Umo parque vazio não recebe taxa de conformidade de 100%.
+O painel omite a taxa de conformidade quando o parque está vazio.
 
 ## Gráficos e acompanhamentos
 
-- **Conformidade:** distribuição nos cinco estados exclusivos da avaliação.
+- **Conformidade do parque** mostra no centro do gráfico a porcentagem em dia.
+  As fatias usam as contagens exatas dos cinco estados. Os percentuais exibidos
+  são inteiros e a soma pode ficar abaixo de 100%. Selecione um estado na
+  legenda para ver os equipamentos correspondentes.
   Equipamento sem contato por mais de sete dias é classificado como sem dado
   recente; esse limite tem outra finalidade que o contato recente de duas horas.
 - **Composição:** famílias dos sistemas informadas no inventário dos equipamentos
@@ -55,7 +58,7 @@ Umo parque vazio não recebe taxa de conformidade de 100%.
   A contagem de falhas em 24 horas usa a data de término e, por isso, pode incluir
   jobs que não aparecem nesse grupo de sete dias. Conclusão de job não comprova
   conformidade: é necessário receber a evidência posterior do equipamento.
-- **Decisões e acompanhamentos:** alertas não reconhecidos, execuções sem sucesso,
+- **Onde agir primeiro** reúne alertas não reconhecidos, execuções sem sucesso,
   falhas de fontes de busca, pedidos aguardando a TI e campanhas pausadas.
   Pedidos são consultados até 500; quando o limite é atingido, a legenda informa
   que há pelo menos esse número. Campanhas consideram as 200 mais recentes.
@@ -80,7 +83,7 @@ consulta podem aparecer no próximo carregamento.
 
 Início e Parque exigem uma sessão válida e podem ser lidos pelos perfis de leitura
 e administrador. Ações administrativas continuam nas telas e guardas existentes.
-Nomes e motivos são escapados pelo template. Gráficos usam HTML/CSS do próprio
+Nomes e motivos são escapados pelo template. Gráficos usam HTML, SVG e CSS do próprio
 painel, com valores em texto, sem JavaScript, CDN ou relaxamento da CSP.
 
 Não há nova configuração, migration ou chave para habilitar a página. Sem o

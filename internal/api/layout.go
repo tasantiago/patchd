@@ -22,10 +22,16 @@ import (
 )
 
 // Layout do painel (Aula 19.1): o padrão das aplicações do tribunal. Barra lateral fixa com o
-// logotipo, o usuário e os grupos do menu; barra superior com o recolher, a trilha, as versões
-// e o menu da conta. Sem JavaScript (a CSP proíbe): o recolher é um checkbox com <label>, o menu
+// logotipo e os grupos do menu. A barra superior reúne a busca, a trilha, a ajuda e a conta.
+// Sem JavaScript (a CSP proíbe): o recolher é um checkbox com <label>, o menu
 // da conta é um <details>. Os contadores do menu e o logotipo ficam num cache curto, para cada
 // página não custar três consultas a mais.
+
+var (
+	icServidores = ui.Icon(`<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h1M7 17h1"/>`)
+	icGuia       = ui.Icon(`<path d="M12 6C9 4 6 4 2 4.5v14C6 18 9 18 12 20c3-2 6-2 10-1.5v-14C18 4 15 4 12 6zm0 0v14"/>`)
+	icFecharMenu = ui.Icon(`<path d="m6 6 12 12M6 18 18 6"/>`)
+)
 
 const (
 	chromeTTL = 20 * time.Second // contadores do menu

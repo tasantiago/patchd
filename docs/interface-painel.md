@@ -13,12 +13,24 @@ A camada panelUXCSS preserva a navegação, ações e estados semânticos existe
 
 ## Navegação por tarefa
 
-O menu principal prioriza as tarefas de acompanhamento e operação. Os endereços
-anteriores continuam funcionando, inclusive favoritos e links de relatórios.
+Na lateral, **Navegação** reúne Início, Computadores, Ao vivo, Alertas, Sistemas e
+Relatório do mês. **Atendimento** agrupa a busca de pessoas, os pedidos de ajuda
+ou avisos, os pedidos de software, os códigos de erro e a ajuda. **Gerenciar**
+reúne descoberta, proteção, atualizações e automação. As opções dependem do perfil
+e das integrações habilitadas. O administrador encontra **Configuração** no rodapé
+do menu. Os favoritos e links antigos continuam válidos.
+
+Em telas largas, use o botão de menu para recolher a lateral. Passe o ponteiro
+sobre os ícones ou use Tab para voltar a ler os nomes. No celular, o mesmo botão
+abre a navegação e a busca. Toque no X ou fora do menu para fechar.
+
+Abra a conta no canto superior direito para consultar as versões publicadas do
+servidor e do agente, configurar o segundo fator ou acessar **Meu Telegram**
+quando disponível.
 
 | Entrada | O que encontrar |
 | --- | --- |
-| Computadores | Situação do parque, inventário de equipamentos e programas, e aposentadas. As três opções aparecem ao entrar nessa área. |
+| Computadores | Situação do parque, inventário, lentidão e quedas, renovação e aposentadas. Visita ao prédio, Macs e Linux aparecem conforme o perfil e o parque. |
 | Ao vivo | O parque agora: mostradores (online agora, em dia, CPU e memória médias, disco crítico), números (jobs em execução, alertas, Tela remota, pedidos), gráficos da última hora e das últimas 24 h, a grade **Por prédio** (online e em dia de cada prédio do patrimônio, os piores primeiro), os alertas abertos agora, os jobs que acabaram de terminar e, para o admin, a saúde do servidor; **Personalizar** esconde os blocos que a conta não quer ver. A página se recarrega sozinha a cada 15, 30 ou 60 segundos, ou fica pausada; o **modo TV** (`/painel/ao-vivo?tv=1`) tira o menu, para uma tela da equipe. |
 | Atualizações | Visão geral, sistema operacional e programas de terceiros nas abas da própria página. |
 | Campanhas | Distribuição de tarefas, piloto, destinos e horários. |
@@ -53,8 +65,9 @@ carregar recursos da internet. A busca ignora maiúsculas e acentos e reconhece
 termos antigos, como jobs e patch. Os assuntos administrativos são oferecidos
 somente ao perfil Administrador.
 
-O link Ajuda no topo leva ao assunto da página atual. **Como usar esta página**
-abre instruções curtas no próprio contexto. A ajuda explica diferenças como
+Use **Ajuda** no topo para abrir instruções da tela atual. Selecione **Abrir a
+ajuda completa** para chegar ao assunto correspondente. Nas páginas sem
+instruções específicas, **Ajuda** abre a busca diretamente. A ajuda explica diferenças como
 aprovar versus instalar, reconhecer versus encerrar um alerta, e reenviar versus
 retomar uma campanha. Ausência de contato ou de evidência não é apresentada como
 confirmação de máquina desligada ou protegida.

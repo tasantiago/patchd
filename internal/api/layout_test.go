@@ -28,7 +28,7 @@ import (
 )
 
 // Aula 19.1: o layout do tribunal. Barra lateral com os grupos (Administração só para admin),
-// recolher sem JavaScript, versões na barra superior.
+// recolher sem JavaScript, versões no menu da conta.
 func TestLayoutDoTribunal(t *testing.T) {
 	h, _, _ := ambientePaginas(t, api.WithSystemInfo(api.SystemInfo{Version: "v0.19.1"}))
 	adm := pagina(h, "GET", "/painel/", sessaoAdmin, nil).Body.String()
@@ -41,7 +41,7 @@ func TestLayoutDoTribunal(t *testing.T) {
 		`<nav class="trilha" aria-label="onde você está"><span class="titulo">Início</span></nav>`, `Servidor <b>v0.19.1</b>`,
 		`<a class="pular" href="#conteudo">Pular para o conteúdo</a>`, `<main id="conteudo" tabindex="-1">`,
 		`<form class="busca-topo" method="get" action="/painel/buscar" role="search">`, `<form class="busca-lado" method="get" action="/painel/buscar"`,
-		`<details class="conta">`, `<form method="post" action="/painel/sair">`, `<span class="escudo">`,
+		`<details class="conta" name="atalho-painel">`, `<form method="post" action="/painel/sair">`, `<span class="escudo">`,
 	} {
 		if !strings.Contains(adm, tr) {
 			t.Errorf("admin: faltou %q", tr)
@@ -70,6 +70,28 @@ func TestLayoutDoTribunal(t *testing.T) {
 		if !strings.Contains(b, item) || strings.Count(b, `class="ativo"`) != 1 {
 			t.Errorf("%s: item do menu", path)
 		}
+	}
+}
+
+func TestMenuPorTarefa(t *testing.T) {
+	h, _, _ := ambientePaginas(t, api.WithSystemInfo(api.SystemInfo{Version: "v-teste"}))
+	b := pagina(h, "GET", "/painel/", sessaoAdmin, nil).Body.String()
+	_, menu, found := strings.Cut(b, `<nav aria-label="principal">`)
+	menu, _, _ = strings.Cut(menu, "</nav>")
+	if !found || strings.Count(menu, `href="/painel/"`) != 1 || !strings.Contains(menu, `href="/painel/mes"`) {
+		t.Fatal("início sem repetição e acesso direto ao relatório do mês")
+	}
+	_, grupo, _ := strings.Cut(menu, ">Atendimento</span>")
+	grupo, _, _ = strings.Cut(grupo, ">Gerenciar</span>")
+	for _, path := range []string{"/painel/pessoas", "/painel/autoatendimento", "/painel/ajuda"} {
+		if !strings.Contains(grupo, `href="`+path+`"`) {
+			t.Errorf("atalho de atendimento ausente: %s", path)
+		}
+	}
+	_, conta, _ := strings.Cut(b, `<details class="conta" name="atalho-painel">`)
+	conta, _, _ = strings.Cut(conta, "</details>")
+	if !strings.Contains(conta, "Servidor <b>v-teste</b>") || !strings.Contains(conta, "Administrador · AD") {
+		t.Error("perfil e versão devem estar disponíveis na conta")
 	}
 }
 

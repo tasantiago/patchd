@@ -135,16 +135,25 @@ p.vazio+h2,div.card+h2{margin-top:1.6rem}
 
 // loginCSS: a tela de login e a de volta do RHBK (Aula 11.3; era o pageStyle).
 const loginCSS = `
-body.entrar{min-height:100vh;background:linear-gradient(180deg,var(--marinho) 0 15rem,var(--fundo) 15rem)}
-.entrar-marca{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:3rem 1rem 1.6rem;color:#fff;font-weight:700;font-size:1.3rem}
-.entrar-marca img{max-width:5.5rem;max-height:5.5rem;object-fit:contain}
-.entrar-marca .escudo{display:grid;place-items:center;width:3.4rem;height:3.4rem;border-radius:12px;background:var(--destaque)}
-.entrar-marca .escudo svg{width:2rem;height:2rem}
-main.entrar{max-width:26rem;margin:0 auto;padding-top:0}main.entrar h1{margin-top:0}main.entrar .card{box-shadow:0 10px 30px rgba(17,24,39,.12)}
-main.entrar label{display:block;margin-top:.9rem;font-weight:500}main.entrar textarea{font:inherit;padding:.5rem .7rem;border:1px solid var(--borda);resize:vertical}main.entrar input,main.entrar textarea{display:block;width:100%;margin-top:.3rem}
-main.entrar button{margin-top:1.3rem;width:100%;padding:.55rem}main.entrar small{color:var(--muted)}
-a.sso{display:block;text-align:center;padding:.55rem;border:1px solid var(--azul);border-radius:6px;text-decoration:none;color:var(--azul);font-weight:500}
-a.sso:hover{background:#eef5fd}.ou{text-align:center;color:var(--muted);margin:1rem 0 0}
+body.entrar{min-height:100vh;position:relative;isolation:isolate;background:var(--fundo);padding-bottom:2rem}
+body.entrar::before{content:"";position:absolute;inset:0 0 auto;height:clamp(16rem,39vh,24rem);z-index:-1;
+background:radial-gradient(ellipse at 50% 125%,#2e63be,transparent 72%),linear-gradient(125deg,#10213b,#18396a)}
+.entrar-marca{display:flex;align-items:center;justify-content:center;gap:.85rem;padding:clamp(2.5rem,10vh,6rem) 1.25rem 1.85rem;
+color:#fff;font-weight:700;font-size:1.65rem;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.2}
+.entrar-marca img{max-width:5rem;max-height:5rem;object-fit:contain}
+.entrar-marca .escudo{display:grid;place-items:center;flex:none;width:3rem;height:3rem;border-radius:14px;background:#3067ed;box-shadow:inset 0 1px 1px #ffffff40}
+.entrar-marca .escudo svg{width:1.85rem;height:1.85rem}
+main.entrar{max-width:26rem;margin:0 auto;padding:0 1rem}
+main.entrar h1{margin:0 0 1.25rem;font-size:1.45rem;letter-spacing:-.025em;font-weight:700}
+main.entrar .card{padding:clamp(1.25rem,5vw,2rem);border-radius:18px;box-shadow:0 16px 42px #0b214a15,0 3px 8px #10213b0a}
+main.entrar label{display:block;margin-top:1rem;font-weight:600}
+main.entrar textarea{font:inherit;padding:.5rem .7rem;border:1px solid var(--borda);resize:vertical}
+main.entrar input,main.entrar textarea{display:block;width:100%;min-height:2.75rem;margin-top:.4rem;font-size:1rem;font-weight:400}
+main.entrar button{margin-top:1.45rem;width:100%;padding:.65rem;min-height:2.75rem}
+main.entrar small{display:block;margin-top:.3rem;color:var(--muted)}
+a.sso{display:block;text-align:center;padding:.65rem;border:1px solid var(--azul);border-radius:8px;text-decoration:none;color:var(--azul);font-weight:600}
+a.sso:hover{background:#eef5fd}.ou{display:flex;align-items:center;gap:.65rem;justify-content:center;color:var(--muted);margin:1rem 0 0;font-size:.82rem}
+.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--borda)}
 main.entrar.volta{padding-top:4rem}
 `
 
