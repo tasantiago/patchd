@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -147,6 +148,15 @@ func (a *api) tgDecisionText(ctx context.Context, news []alerts.Decision) (teleg
 			}
 			return h
 		}
+		// A entrega em lote vem da trilha de auditoria. No canal, destaque a
+		// quantidade e reserve o formato de código para os pacotes e versões.
+		if d.Deed == alerts.Started && d.Item == "" {
+			if raw, ok := strings.CutSuffix(d.What, " item(ns) que já estavam aprovados"); ok {
+				if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+					return telegram.Fmt("<b>%s</b> %s", thousands(n), plural(n, "item já aprovado", "itens já aprovados"))
+				}
+			}
+		}
 		h := telegram.Code(telegram.ClipTo(d.What, 600))
 		f := cmp.Or(fixes[d.What], &tgFix{})
 		if d.CVEs > 1 {
@@ -156,7 +166,7 @@ func (a *api) tgDecisionText(ctx context.Context, news []alerts.Decision) (teleg
 			h += " · <b>EXPLORADA</b>"
 		}
 		if n := len(f.machines); n > 0 && d.Item != "" {
-			h += telegram.Fmt(" · %s", plural(n, "1 computador", fmt.Sprintf("%d computadores", n)))
+			h += telegram.Fmt(" · %s", counted(n, "computador", "computadores"))
 		}
 		return h
 	}
@@ -503,13 +513,13 @@ func tgAlertText(d tgPostData, over bool, said func(tgPostItem) telegram.HTML) (
 		list += telegram.Fmt("<i>… e mais %d (/pendencias no privado, ou o painel).</i>\n", d.More)
 	}
 	total := len(d.Items) + d.More
-	head := telegram.Fmt("🚨 <b>patchd: %d aprovação(ões) nova(s) esperando</b>", total)
-	foot := telegram.HTML("\n<i>Só admins vinculados aprovam: o botão abre a confirmação na conversa privada com o robô, com o código do autenticador.</i>")
+	head := telegram.Fmt("🚨 <b>%s</b>", counted(total, "aprovação pendente", "aprovações pendentes"))
+	foot := telegram.HTML("\n<i>Só administradores vinculados podem aprovar. Toque no botão e confirme com o código do autenticador na conversa privada com o robô.</i>")
 	switch {
 	case open == 0:
-		head, foot = "✅ <b>patchd: já decidido</b>", ""
+		head, foot = "✅ <b>Sem pendências nesta lista</b>", ""
 	case open < len(d.Items):
-		head = telegram.Fmt("🚨 <b>patchd: %d de %d ainda esperando aprovação</b>", open+d.More, total)
+		head = telegram.Fmt("🚨 <b>Aprovações pendentes · %d de %d</b>", open+d.More, total)
 	}
 	if over && open > 0 {
 		foot = "\n<i>Os botões venceram. O que ainda espera está no painel, e no /pendencias, na conversa privada com o robô.</i>"

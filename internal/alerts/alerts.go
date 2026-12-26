@@ -126,9 +126,10 @@ type Watcher struct {
 	sent   Unsaved             // o que saiu e o banco ainda não guardou
 }
 
-// message é um e-mail a mandar e as chaves que ele cobre.
+// message reúne as apresentações do mesmo aviso e as chaves que ele cobre.
 type message struct {
 	kind, subject, body string
+	card                Card
 	keys                []string
 	urgent              bool // toca mesmo no horário de silêncio
 }
@@ -171,18 +172,23 @@ func (w *Watcher) link(path string) string {
 	return "\n\n" + strings.TrimRight(w.PublicURL, "/") + path
 }
 
-// Step faz uma passada: monta os avisos, tira os já mandados, manda e guarda as chaves de
-// quem foi aceito pelo SMTP. Um e-mail que falha não impede os outros; volta na próxima.
+func (w *Watcher) send(ctx context.Context, m message) error {
+	if channel, ok := w.Mail.(CardSender); ok && m.card.Title != "" {
+		return channel.SendCard(ctx, m.card, w.PublicURL, m.urgent)
+	}
+	if u, ok := w.Mail.(UrgentSender); ok && m.urgent {
+		return u.SendUrgent(ctx, m.subject, m.body)
+	}
+	return w.Mail.Send(ctx, m.subject, m.body)
+}
+
+// Step registra só os avisos aceitos pelo canal. Os que falham voltam na próxima passada.
 func (w *Watcher) Step(ctx context.Context) (sent int, err error) {
 	now := w.Now().UTC()
 	msgs, errs := w.collect(ctx, now)
 	for _, m := range msgs {
-		send := w.Mail.Send
-		if u, ok := w.Mail.(UrgentSender); ok && m.urgent {
-			send = u.SendUrgent
-		}
-		if err := send(ctx, m.subject, m.body); err != nil {
-			errs = append(errs, fmt.Errorf("e-mail de %s: %w", m.kind, err))
+		if err := w.send(ctx, m); err != nil {
+			errs = append(errs, fmt.Errorf("aviso de %s: %w", m.kind, err))
 			continue
 		}
 		if err := w.sent.Mark(ctx, w.Store, m.keys, now); err != nil {
@@ -338,6 +344,10 @@ func (w *Watcher) devices(ctx context.Context, now time.Time) ([]message, error)
 		byCheck[e.Check] = append(byCheck[e.Check], e)
 	}
 	var b strings.Builder
+	card := Card{
+		Icon: "🛡️", Title: "Queda na proteção dos dispositivos", Summary: counted(len(seen), "computador afetado", "computadores afetados"),
+		Hint: "Confira o risco e como corrigir na aba Segurança de cada computador.", Path: "/painel/seguranca",
+	}
 	fmt.Fprintf(&b, "A segurança de %d computador(es) piorou:\n", len(seen))
 	for _, c := range posture.Checks {
 		evs := byCheck[c.ID]
@@ -345,6 +355,7 @@ func (w *Watcher) devices(ctx context.Context, now time.Time) ([]message, error)
 			continue
 		}
 		fmt.Fprintf(&b, "\n%s (%d)", c.Label, len(evs))
+		card.More += max(0, len(evs)-maxDeviceLines)
 		for n, e := range evs {
 			if n == maxDeviceLines {
 				fmt.Fprintf(&b, "\n- … e mais %d", len(evs)-n)
@@ -354,13 +365,14 @@ func (w *Watcher) devices(ctx context.Context, now time.Time) ([]message, error)
 			if host == "" {
 				host = short(e.MachineID)
 			}
+			card.Lines = append(card.Lines, Line{Icon: "💻", Label: host, Text: c.Label, Detail: cmp.Or(e.Detail, e.To.Label())})
 			fmt.Fprintf(&b, "\n- %s · %s", host, oneLine(cmp.Or(e.Detail, e.To.Label()), 160))
 		}
 		b.WriteString("\n")
 	}
 	b.WriteString("\nO risco e como corrigir: aba Segurança do computador, no painel.")
-	b.WriteString(w.link("/painel/seguranca"))
-	return []message{{kind: KindDevices, subject: fmt.Sprintf("%d computador(es) menos protegido(s)", len(seen)), body: b.String(), keys: mk}}, nil
+	b.WriteString(w.link(card.Path))
+	return []message{{kind: KindDevices, card: card, subject: fmt.Sprintf("%d computador(es) menos protegido(s)", len(seen)), body: b.String(), keys: mk}}, nil
 }
 
 const maxDeviceLines = 8
@@ -454,19 +466,26 @@ func (w *Watcher) suggestions(ctx context.Context) ([]message, error) {
 		return nil, err
 	}
 	var b strings.Builder
+	card := Card{
+		Icon: "💬", Title: counted(len(idx), "nova sugestão de programa", "novas sugestões de programa"),
+		Summary: fmt.Sprintf("Central de software · %d sem resposta", len(news)),
+		Hint:    "Avalie as sugestões no painel. A resposta aparece na Central de software.",
+		More:    max(0, len(idx)-maxListed), Path: "/painel/autoatendimento#sugestoes",
+	}
 	fmt.Fprintf(&b, "%d sugestão(ões) de programa nova(s) na Central de software (%d sem resposta no total):\n", len(idx), len(news))
 	var mk []string
 	for n, i := range idx {
 		s := news[i]
 		mk = append(mk, keys[i])
 		if n < maxListed {
+			card.Lines = append(card.Lines, Line{Icon: "📦", Label: s.Name, Code: fmt.Sprintf("#%d", s.ID), Text: s.Account, At: s.CreatedAt})
 			fmt.Fprintf(&b, "\n- nº %d · %q · %s · %s", s.ID, s.Name, s.Account, stamp(s.CreatedAt))
 		}
 	}
 	b.WriteString(more(len(idx)))
 	b.WriteString("\n\nResponder (vamos avaliar, incluído ou recusado): Automação › Autoatendimento, cartão Sugestões de programa. O usuário vê a resposta na Central.")
-	b.WriteString(w.link("/painel/autoatendimento#sugestoes"))
-	return []message{{kind: KindSuggestions, subject: fmt.Sprintf("%d sugestão(ões) de programa", len(idx)), body: b.String(), keys: mk}}, nil
+	b.WriteString(w.link(card.Path))
+	return []message{{kind: KindSuggestions, card: card, subject: fmt.Sprintf("%d sugestão(ões) de programa", len(idx)), body: b.String(), keys: mk}}, nil
 }
 
 // campaigns: um e-mail por campanha que o servidor pausou (a pausa do admin não avisa).
@@ -491,9 +510,18 @@ func (w *Watcher) campaigns(ctx context.Context, now time.Time) ([]message, erro
 	var out []message
 	for _, i := range idx {
 		c := cs[i]
+		card := Card{
+			Icon: "⏸️", Title: "Campanha pausada automaticamente", Path: fmt.Sprintf("/painel/campanhas/%d", c.ID),
+			Lines: []Line{
+				{Icon: "📋", Label: c.Name, Code: fmt.Sprintf("#%d", c.ID), Text: c.Target(), At: c.UpdatedAt},
+				{Icon: "⚠️", Label: "Motivo", Detail: shortDetail(c.Detail)},
+				{Icon: "👤", Label: "Criada por", Text: cmp.Or(c.CreatedBy, "alguém da TI"), At: c.CreatedAt},
+			},
+			Hint: "Corrija a causa da pausa e retome a campanha para liberar os próximos anéis.",
+		}
 		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nQuem criou: %s, em %s.\n\nOs anéis seguintes só são liberados depois de resolver e retomar (painel ou patchd-server campaign resume).",
-			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail), cmp.Or(c.CreatedBy, "alguém da TI"), stamp(c.CreatedAt)) + w.link(fmt.Sprintf("/painel/campanhas/%d", c.ID))
-		out = append(out, message{kind: KindCampaigns, subject: "Campanha pausada: " + c.Name, body: body, keys: []string{keys[i]}})
+			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail), cmp.Or(c.CreatedBy, "alguém da TI"), stamp(c.CreatedAt)) + w.link(card.Path)
+		out = append(out, message{kind: KindCampaigns, card: card, subject: "Campanha pausada: " + c.Name, body: body, keys: []string{keys[i]}})
 	}
 	return out, nil
 }
@@ -526,9 +554,19 @@ func (w *Watcher) repeats(ctx context.Context, now time.Time) ([]message, error)
 		if !ok {
 			continue
 		}
+		card := Card{
+			Icon: "📅", Title: "Campanha agendada não executada", Path: fmt.Sprintf("/painel/campanhas/%d#repetir", c.ID),
+			Lines: []Line{
+				{Icon: "📋", Label: c.Name, Text: r.String(), At: *r.NoteAt},
+				{Icon: "⚠️", Label: "Motivo", Detail: shortDetail(r.Note)},
+				{Icon: "👤", Label: "Agendada por", Text: cmp.Or(r.SetBy, "alguém da TI")},
+				{Icon: "🕒", Label: "Próxima tentativa", At: r.NextAt},
+			},
+			Hint: "Para antecipar a tentativa, corrija o problema e selecione Executar de novo no painel.",
+		}
 		body := fmt.Sprintf("A campanha %q repete %s, e a execução de %s não saiu:\n\n%s.\n\nA próxima tentativa é em %s. Para não esperar, resolva e use Executar de novo na página da campanha.\n\nQuem ligou a repetição: %s.",
-			c.Name, r.String(), stamp(*r.NoteAt), strings.TrimSuffix(shortDetail(r.Note), "."), stamp(r.NextAt), cmp.Or(r.SetBy, "alguém da TI")) + w.link(fmt.Sprintf("/painel/campanhas/%d#repetir", c.ID))
-		out = append(out, message{kind: KindCampaigns, subject: "Campanha que repete não executou: " + c.Name, body: body, keys: []string{keys[i]}})
+			c.Name, r.String(), stamp(*r.NoteAt), strings.TrimSuffix(shortDetail(r.Note), "."), stamp(r.NextAt), cmp.Or(r.SetBy, "alguém da TI")) + w.link(card.Path)
+		out = append(out, message{kind: KindCampaigns, card: card, subject: "Campanha que repete não executou: " + c.Name, body: body, keys: []string{keys[i]}})
 	}
 	return out, nil
 }
@@ -559,6 +597,15 @@ func (w *Watcher) sources(ctx context.Context) ([]message, error) {
 		return nil, err
 	}
 	var b strings.Builder
+	card := Card{
+		Icon: "⚠️", Title: "Falha na busca de atualizações", Path: "/painel/patch?aba=geral",
+		Summary: counted(len(idx), "nova falha", "novas falhas"),
+		Hint:    "Confira se o computador consegue acessar a fonte de atualizações.",
+		More:    max(0, len(idx)-maxListed),
+	}
+	if len(idx) != len(list) {
+		card.Summary += fmt.Sprintf(" · %d no total", len(list))
+	}
 	fmt.Fprintf(&b, "%d máquina(s) passaram a falhar na busca de atualizações (%d com falha agora):\n", len(idx), len(list))
 	var mk []string
 	for n, i := range idx {
@@ -567,20 +614,24 @@ func (w *Watcher) sources(ctx context.Context) ([]message, error) {
 		if n >= maxListed {
 			continue
 		}
+		host := cmp.Or(f.Hostname, short(f.MachineID))
 		since := "nenhuma resposta guardada"
+		last := Line{Continuation: true, Icon: "🕒", Text: "Sem resposta anterior registrada"}
 		if f.LastOK != nil {
 			since = "última resposta em " + stamp(*f.LastOK)
+			last.Text, last.TimeLabel, last.At = "", "Última resposta em", *f.LastOK
 		}
-		host := f.Hostname
-		if host == "" {
-			host = short(f.MachineID)
-		}
+		card.Lines = append(card.Lines,
+			Line{Icon: "💻", Label: host, Code: f.Source},
+			last,
+			Line{Continuation: true, Icon: "🔎", Code: oneLine(f.Error, 160)},
+		)
 		fmt.Fprintf(&b, "\n- %s · %s · %s · %s", host, f.Source, since, oneLine(f.Error, 160))
 	}
 	b.WriteString(more(len(idx)))
 	b.WriteString("\n\nSem a fonte, a máquina não recebe atualização por ela. Roteiro: docs/operacao.md, \"Fonte de busca falhando\".")
-	b.WriteString(w.link("/painel/patch?aba=geral"))
-	return []message{{kind: KindSources, subject: fmt.Sprintf("%d máquina(s) com a busca falhando", len(idx)), body: b.String(), keys: mk}}, nil
+	b.WriteString(w.link(card.Path))
+	return []message{{kind: KindSources, card: card, subject: fmt.Sprintf("%d máquina(s) com a busca falhando", len(idx)), body: b.String(), keys: mk}}, nil
 }
 
 func short(id string) string {
@@ -680,6 +731,11 @@ func (w *Watcher) security(ctx context.Context, now time.Time) ([]message, error
 		return nil, err
 	}
 	var b strings.Builder
+	card := Card{
+		Icon: "🔐", Title: counted(len(idx), "ação sensível na auditoria", "ações sensíveis na auditoria"),
+		Hint: "Se a equipe não reconhecer a ação, encerre as sessões da conta e confira a trilha de auditoria.",
+		More: max(0, len(idx)-maxListed), Path: "/painel/configuracao?aba=auditoria",
+	}
 	b.WriteString("Ações sensíveis registradas na auditoria do patchd:\n\n")
 	for n, i := range idx {
 		if n == maxListed {
@@ -690,6 +746,11 @@ func (w *Watcher) security(ctx context.Context, now time.Time) ([]message, error
 		if e.Remote != "" {
 			who += " (" + e.Remote + ")"
 		}
+		line := Line{Icon: "👤", Label: who, At: e.At, Detail: SecurityActions[e.Action]}
+		if e.Target != "" {
+			line.Text = "alvo " + e.Target
+		}
+		card.Lines = append(card.Lines, line)
 		fmt.Fprintf(&b, "- %s · %s · %s", stamp(e.At), who, SecurityActions[e.Action])
 		if e.Target != "" {
 			fmt.Fprintf(&b, " · alvo: %s", e.Target)
@@ -699,18 +760,19 @@ func (w *Watcher) security(ctx context.Context, now time.Time) ([]message, error
 			if len(d) > 200 {
 				d = append(d[:199], '…')
 			}
+			card.Lines = append(card.Lines, Line{Continuation: true, Text: string(d)})
 			fmt.Fprintf(&b, "\n  %s", string(d))
 		}
 		b.WriteString("\n")
 	}
 	b.WriteString(more(len(idx)))
 	b.WriteString("\n\nSe alguma não foi você nem alguém da equipe, trate como incidente: encerre as sessões do usuário e confira a trilha.")
-	b.WriteString(w.link("/painel/configuracao?aba=auditoria"))
+	b.WriteString(w.link(card.Path))
 	fresh := make([]string, len(idx))
 	for n, i := range idx {
 		fresh[n] = keys[i]
 	}
-	return []message{{kind: KindSecurity, subject: fmt.Sprintf("patchd: %d ação(ões) sensível(is) na auditoria", len(idx)), body: b.String(), keys: fresh}}, nil
+	return []message{{kind: KindSecurity, card: card, subject: fmt.Sprintf("patchd: %d ação(ões) sensível(is) na auditoria", len(idx)), body: b.String(), keys: fresh}}, nil
 }
 
 // perfRecent: alerta de desempenho aberto há mais tempo que isso não é novidade (ligar o
@@ -744,6 +806,14 @@ func (w *Watcher) perf(ctx context.Context, now time.Time) ([]message, error) {
 		}
 	}
 	var b strings.Builder
+	card := Card{
+		Icon: "📈", Title: counted(len(idx), "novo alerta de desempenho", "novos alertas de desempenho"),
+		Hint: "Confira a máquina no painel. O alerta fecha automaticamente quando a medida volta ao normal.",
+		More: max(0, len(idx)-maxListed), Path: "/painel/alertas",
+	}
+	if len(idx) != len(list) {
+		card.Summary = counted(len(list), "alerta recente sem reconhecimento", "alertas recentes sem reconhecimento")
+	}
 	fmt.Fprintf(&b, "%d alerta(s) de desempenho novo(s) (%d aberto(s) agora):\n", len(idx), len(list))
 	var mk []string
 	for n, i := range idx {
@@ -756,12 +826,14 @@ func (w *Watcher) perf(ctx context.Context, now time.Time) ([]message, error) {
 		if host == "" {
 			host = short(a.MachineID)
 		}
+		card.Lines = append(card.Lines, Line{Icon: "💻", Label: host,
+			Text: fmt.Sprintf("%s %s (pico %s)", perfMetricLabel(a.Metric, a.Target), perfValue(a.Metric, a.Last), perfValue(a.Metric, a.Peak)), TimeLabel: "desde", At: a.OpenedAt})
 		fmt.Fprintf(&b, "\n- %s · %s · %s (pico %s) · desde %s", host, perfMetricLabel(a.Metric, a.Target), perfValue(a.Metric, a.Last), perfValue(a.Metric, a.Peak), stamp(a.OpenedAt))
 	}
 	b.WriteString(more(len(idx)))
 	b.WriteString("\n\nO alerta fecha sozinho quando a medida volta ao normal. Reconhecer, fechar e limpar temporários (disco): Alertas, no painel.")
-	b.WriteString(w.link("/painel/alertas"))
-	return []message{{kind: KindPerf, subject: fmt.Sprintf("%d alerta(s) de desempenho", len(idx)), body: b.String(), keys: mk}}, nil
+	b.WriteString(w.link(card.Path))
+	return []message{{kind: KindPerf, card: card, subject: fmt.Sprintf("%d alerta(s) de desempenho", len(idx)), body: b.String(), keys: mk}}, nil
 }
 
 // perfMetricLabel e perfValue: a medida e o valor como no painel (disco: % livre).

@@ -2,8 +2,8 @@
 
 Duas coisas, independentes, com o mesmo robô:
 
-1. **Avisos no canal da equipe**: os mesmos avisos do e-mail (pedidos, sugestões, campanhas,
-   fontes, segurança), com os mesmos detalhes, as **aprovações de segurança novas**
+1. **Avisos no canal da equipe**: avisos de pedidos, sugestões, campanhas, fontes e
+   segurança, além das **aprovações de segurança novas**
    (correção explorada, crítica ou alta sem aprovação; versão de terceiros guardada esperando
    aprovação), com o botão **Aprovar**, e **quem aprovou o quê**.
 2. **Robô de aprovação**: na conversa privada, um admin vinculado lista o que espera aprovação
@@ -16,6 +16,17 @@ negrito, versões e IDs em `código`, a saída do terminal em bloco monoespaçad
 em citação e o link do painel no texto. Tudo que vem de fora (nome de máquina, de programa, de
 usuário, motivo, saída de comando) é escapado: um nome com `<a href=...>` aparece como texto, não
 vira link. Se o Telegram recusar a marcação de uma mensagem, ela sai de novo sem formatação.
+
+Nos avisos operacionais, o título identifica o problema e as linhas seguintes mostram o
+impacto e a orientação para a equipe. Por exemplo, em **Falha na busca de atualizações**,
+cada ocorrência identifica o computador, a fonte, a última resposta bem-sucedida e o erro.
+Uma máquina pode ter falhas em mais de uma fonte. Em **Entrega automática pausada**, confira
+a atualização, quantos computadores falharam, o motivo mais comum e quem aprovou a entrega.
+
+Os horários desses avisos seguem o fuso do painel (`PATCHD_TIMEZONE`) ou, na falta dele, o
+fuso local do servidor. Com `PATCHD_PUBLIC_URL` configurada, **Ver no painel** leva direto à
+página do aviso. Se a lista for longa, o canal indica quantas ocorrências ficaram de fora
+e preserva a orientação e o link. O e-mail mantém o texto completo e os horários em UTC.
 
 Só saída: o servidor pergunta ao Telegram (`getUpdates`, long polling) e manda as mensagens.
 Nada de fora chega ao servidor (sem webhook, sem porta aberta). O único endereço novo na
