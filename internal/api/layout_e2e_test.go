@@ -123,7 +123,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
-		"/painel/provisionamento", "/painel/provisionamento/1", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/imagens", "/painel/imagens/1"}
+		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/1", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/imagens", "/painel/imagens/1"}
 	return srv, paginas
 }
 

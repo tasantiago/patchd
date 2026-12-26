@@ -173,7 +173,7 @@ func TestProvisionamentoFicha(t *testing.T) {
 		t.Fatalf("abrir: %d %s %s", c, loc, b)
 	}
 	n.tem("ficha", n.ver(sessaoTeste, "/painel/provisionamento/1?feito=criada"), "Ficha pronta", "falta autorizar", "<code>41200</code>", "<code>ABC1200</code>", "PROTOCOLO", "Rui Lima", "2026-123", "disco &lt;trocado&gt;",
-		"Ficha criada", "ana.souza", `win11.iso`, `/painel/maquinas/PC-041200`)
+		"Ficha aberta", "ana.souza", `win11.iso`, `/painel/maquinas/PC-041200`)
 	n.tem("antes de formatar", n.ver(sessaoN1, "/painel/provisionamento/1"), "/painel/maquinas/PC-041200/formatar")
 	n.tem("lista", n.ver(sessaoTeste, "/painel/provisionamento"), "PC-041200", "PROTOCOLO", "falta autorizar")
 	n.tem("a folha leva à ficha", n.ver(sessaoN1, "/painel/maquinas/PC-041200/formatar"), `href="/painel/provisionamento/1"`)

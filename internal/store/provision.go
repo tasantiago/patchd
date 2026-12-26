@@ -26,7 +26,7 @@ var (
 // ProvisionFilter: os campos vazios não filtram.
 type ProvisionFilter struct {
 	ID        int64
-	MachineID string // o registro de antes
+	MachineID string // o registro de antes, ou o de depois de formatado
 	Tombo     string
 	Serial    string
 	Hostname  string // sem diferenciar maiúsculas
@@ -97,9 +97,9 @@ func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, 
 	defer tx.Rollback(ctx)
 	var id int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at)
-		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13) RETURNING id`,
-		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy).Scan(&id)
+		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at, previous)
+		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15) RETURNING id`,
+		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy, o.Previous).Scan(&id)
 	if err != nil {
 		return 0, provisionConflict(err)
 	}
@@ -119,9 +119,9 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	defer tx.Rollback(ctx)
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15
 		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
-		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt)
+		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous)
 	if err != nil || t.RowsAffected() == 0 {
 		return false, provisionConflict(err)
 	}
@@ -146,6 +146,15 @@ func (p *Postgres) RevokeProvisionOrder(ctx context.Context, id int64, by, note 
 	return p.moveProvision(ctx, id, at, provision.EventRevoked, note, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, updated_at = $2 WHERE id = $1 AND state = 'autorizada'`, id, at)
+	})
+}
+
+// ArriveProvisionOrder: o computador da ficha voltou, com o registro machineID. ok falso: a ficha não estava esperando por ele.
+func (p *Postgres) ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error) {
+	return p.moveProvision(ctx, id, at, provision.EventArrived, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		return tx.Exec(ctx, `
+			UPDATE provision_orders SET state = 'instalada', new_machine_id = $2, installed_at = $3, updated_at = $3
+			WHERE id = $1 AND state IN ('preparada', 'autorizada', 'instalando')`, id, machineID, at)
 	})
 }
 
@@ -178,9 +187,9 @@ func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note 
 func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
-		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.closed_at, o.closed_by, o.close_note
+		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
-		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
+		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL)
 		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500))
 	if err != nil {
@@ -188,9 +197,9 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
-			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
+			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
-		o.AuthorizedAt, o.ExpiresAt = utc(o.AuthorizedAt), utc(o.ExpiresAt)
+		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt)
 		return o, err
 	})
 }
@@ -210,7 +219,9 @@ func (p *Postgres) ProvisionEvents(ctx context.Context, order int64) ([]provisio
 
 // mergeProvision: na mescla, as fichas seguem com o equipamento.
 func mergeProvision(ctx context.Context, tx pgx.Tx, source, target string) error {
-	_, err := tx.Exec(ctx, `UPDATE provision_orders SET machine_id = $2 WHERE machine_id = $1`, source, target)
+	_, err := tx.Exec(ctx, `
+		UPDATE provision_orders SET machine_id = CASE WHEN machine_id = $1 THEN $2 ELSE machine_id END, new_machine_id = CASE WHEN new_machine_id = $1 THEN $2 ELSE new_machine_id END
+		WHERE machine_id = $1 OR new_machine_id = $1`, source, target)
 	return err
 }
 
@@ -319,6 +330,7 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	}
 	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
 	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
+	old.Previous = o.Previous
 	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
 	return true, nil
@@ -334,6 +346,19 @@ func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.
 	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
 	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
 	m.provisionEvent(id, at, provision.EventAuthorized, detail, by)
+	return true, nil
+}
+
+func (m *Memory) ArriveProvisionOrder(_ context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || o.State != provision.Prepared && o.State != provision.Authorized && o.State != provision.Installing {
+		return false, nil
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	o.State, o.NewMachineID, o.InstalledAt, o.UpdatedAt = provision.Installed, machineID, &at, at
+	m.provisionEvent(id, at, provision.EventArrived, detail, by)
 	return true, nil
 }
 
@@ -368,7 +393,7 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 	out := []provision.Order{}
 	for _, open := range []bool{true, false} {
 		for _, o := range slices.Backward(m.provision.orders) {
-			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID ||
+			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID && o.NewMachineID != f.MachineID ||
 				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) {
 				continue
 			}
@@ -396,6 +421,9 @@ func (m *Memory) mergeProvision(source, target string) {
 	for i := range m.provision.orders {
 		if m.provision.orders[i].MachineID == source {
 			m.provision.orders[i].MachineID = target
+		}
+		if m.provision.orders[i].NewMachineID == source {
+			m.provision.orders[i].NewMachineID = target
 		}
 	}
 }

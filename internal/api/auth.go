@@ -238,6 +238,7 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 
 	entered = true
+	a.noteArrival(r.Context(), m.ID, keys.Serial, req.Evidence.Hostname)
 	a.logger.Info("máquina registrada",
 		"machine_id", m.ID, "hostname", req.Evidence.Hostname, "os_family", req.Evidence.OSFamily,
 		"agent_version", req.AgentVersion, "pelo_rele", viaRelay(r.Context()), "request_id", RequestID(r.Context()))

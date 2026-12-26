@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -198,6 +199,10 @@ type Order struct {
 	CreatedAt                              time.Time
 	CreatedBy                              string
 	UpdatedAt                              time.Time
+	Previous                               string // o que ele era quando a ficha foi feita
+	// A volta: o registro novo do computador, e quando ele chegou.
+	NewMachineID string
+	InstalledAt  *time.Time
 	// A autorização para formatar, com o prazo.
 	AuthorizedAt        *time.Time
 	AuthorizedBy        string
@@ -220,7 +225,23 @@ const (
 	EventCanceled   = "cancelada"
 	EventAuthorized = "autorizada"
 	EventRevoked    = "desautorizada"
+	EventArrived    = "instalada"
 )
+
+// EventLabel: o acontecimento para a tela.
+func EventLabel(kind string) string {
+	switch kind {
+	case EventCreated:
+		return "Ficha aberta"
+	case EventAuthorized:
+		return "Formatação autorizada"
+	case EventRevoked:
+		return "Autorização desfeita"
+	case EventArrived:
+		return "O computador voltou"
+	}
+	return "Ficha " + kind
+}
 
 // Terms: por quantos dias a autorização pode valer. O primeiro é o de fábrica.
 var Terms = []int{3, 1, 7, 15}
@@ -299,6 +320,19 @@ func (o Order) Validate(os string) error {
 	}
 	return errors.Join(text("o prédio", o.Building, 0, MaxPlace), text("a sala", o.Room, 0, MaxPlace), text("o setor", o.Unit, 0, MaxPlace),
 		text("quem vai usar", o.Person, 0, MaxPerson), text("o chamado", o.Ticket, 0, MaxTicket), text("o motivo", o.Reason, 0, MaxReason))
+}
+
+// Recognizes diz se o computador que se registrou é o desta ficha. A série decide, quando os dois lados a têm; sem ela, vale o tombo no nome, e por
+// último o nome escolhido na ficha. É o que o computador declara: serve para acompanhar, e não dá acesso a nada.
+func (o Order) Recognizes(serial, hostname string) bool {
+	if s, ok := identity.NormalizeSerial(serial); ok && o.Serial != "" {
+		return s == o.Serial
+	}
+	name, _, _ := strings.Cut(strings.TrimSpace(hostname), ".")
+	if o.Tombo != "" && slices.Contains(patrimonio.Tombos(name), o.Tombo) {
+		return true
+	}
+	return o.Hostname != "" && strings.EqualFold(name, o.Hostname)
 }
 
 // Label: como a ficha chama o computador.

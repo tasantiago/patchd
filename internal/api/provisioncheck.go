@@ -242,6 +242,7 @@ func (a *api) authorizeFormat(ctx context.Context, o provision.Order, seen time.
 	expires = now.Add(time.Duration(days) * 24 * time.Hour)
 	detail = "até " + a.stamp(expires) + " · " + checkSummary(checks)
 	ok, err := a.store.AuthorizeProvisionOrder(ctx, o.ID, seen, by, detail, now, expires)
+	a.provisionStale()
 	if err == nil && !ok {
 		refusal = "a ficha mudou enquanto você lia; confira de novo"
 	}
@@ -297,6 +298,7 @@ func (a *api) provisionRevokeAction(w http.ResponseWriter, r *http.Request, s pa
 		return
 	}
 	done, err := a.store.RevokeProvisionOrder(r.Context(), o.ID, s.Username, note, a.now())
+	a.provisionStale()
 	if err != nil {
 		a.internalError(w, r, "desfazer a autorização", err)
 		return

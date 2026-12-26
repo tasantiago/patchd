@@ -65,7 +65,40 @@ Autorizada, a ficha diz **pode formatar**, até quando, e o que o técnico faz n
 A autorização é um combinado entre pessoas: o patchd não tem como impedir que alguém formate um computador com um pen drive. Ela serve para que a
 pessoa certa saiba, antes, e para que fique escrito.
 
-## 4. A ficha
+## 4. O computador volta
+
+Quando o agente se registra depois da formatação, o patchd reconhece de qual ficha ele é e a põe em **pronto para entregar**, sozinho. Não importa com
+que ferramenta ele foi formatado: basta o agente estar na imagem, ou ser instalado depois.
+
+- **Pela série**, mesmo que ele ainda esteja com o nome provisório do instalador (`WIN-7H2K9QX1P3L`).
+- **Sem a série**, pelo tombo no nome, ou pelo nome escolhido na ficha.
+
+Não conta como volta o computador que já estava no parque antes da ficha, nem a mesma instalação que só se registrou outra vez. A série e o nome são o
+que o computador declara: servem para acompanhar, e não dão acesso a nada.
+
+A ficha compara o que voltou com o que foi pedido e avisa: o **nome** diferente, o **sistema** trocado, e a **imagem clonada** sem gerar identidade nova
+(sysprep no Windows, `/etc/machine-id` no Linux), que confunde dois computadores num só. Se ninguém tinha autorizado, ou se a autorização já tinha
+vencido, isso fica escrito na história.
+
+O registro de antes continua no parque, parado. O administrador o incorpora ao novo por um link na própria ficha, e a história do equipamento fica num
+lugar só.
+
+**A ficha não percebeu?** Em *O computador já voltou, e a ficha não percebeu?*, diga o nome dele no parque. Acontece quando o fabricante não gravou a série
+e o computador ainda está com o nome provisório.
+
+## 5. O histórico de formatações
+
+**Provisionamento › Histórico de formatações** junta duas coisas:
+
+- as formatações **com ficha**: a imagem, o que o computador era antes, para onde foi e quem autorizou;
+- as **sem ficha**, que ninguém registrou: o mesmo equipamento voltou com outra instalação. Vale também para trás, com o que o parque já sabia.
+
+Dá para procurar por tombo, série, nome, setor ou imagem, escolher o período e baixar a planilha. O computador **formatado três vezes ou mais** aparece em
+destaque: formatar pode não estar resolvendo o problema dele. A formatação também entra na Linha do tempo do computador.
+
+*Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
+
+## 6. A ficha
 
 Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, quem autorizou, e quando. **Cancelar** pede o porquê e
 libera o computador para outra ficha.
@@ -79,8 +112,9 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Ver as fichas e as imagens | sim | sim | sim |
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
-| Desfazer a autorização | não | sim | sim |
+| Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
+| Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pronto`, `provisionamento.cancelar`.
