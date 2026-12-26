@@ -19,7 +19,8 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
-| **Idioma da mídia**, **Teclado**, **Conta local** e **Ativação por volume** | Só no Windows: o que o [pen drive de instalação](#4-o-pen-drive-de-instalação-do-windows) responde ao instalador |
+| **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
+| **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
@@ -66,33 +67,37 @@ Autorizada, a ficha diz **pode formatar**, até quando, e o que o técnico faz n
 A autorização é um combinado entre pessoas: o patchd não tem como impedir que alguém formate um computador com um pen drive. Ela serve para que a
 pessoa certa saiba, antes, e para que fique escrito.
 
-## 4. O pen drive de instalação do Windows
+## 4. O pen drive de instalação
 
-Com a formatação autorizada, a ficha de uma imagem do Windows oferece **Baixar os arquivos (.zip)**. O patchd **não distribui o Windows**: o pacote tem só o
-que se copia para a raiz do pen drive oficial, o que a ferramenta da Microsoft faz a partir da ISO.
+Com a formatação autorizada, a ficha oferece **Baixar os arquivos (.zip)**. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
+ao lado da mídia oficial, para o instalador não perguntar nada e o computador voltar já com o agente.
 
-| Arquivo | O que é |
-|---|---|
-| `autounattend.xml` | As respostas do instalador, no formato que a Microsoft documenta: idioma, teclado, fuso, edição, nome na rede e conta local |
-| `patchd\patchd-agente.msi` | O agente, com o endereço do servidor e o **token desta ficha** |
-| `patchd\agente.cmd` | Instala o agente antes da primeira entrada, e escreve ao lado o que fez |
-| `patchd\confere.cmd` e `serie.vbs` | Conferem o número de série antes de tocar no disco |
-| `patchd\LEIA-ME.txt` | O passo a passo, com a conta local e a senha dela |
+| Imagem | A resposta | Onde pôr os arquivos |
+|---|---|---|
+| **Windows** 10 e 11 | `autounattend.xml` | Na raiz do pen drive oficial, o que a ferramenta da Microsoft faz |
+| **Ubuntu** | `user-data` (autoinstall) | Num **segundo pen drive** em FAT32, com o rótulo **CIDATA**. O instalador pergunta *Continue with autoinstall?*: responda `yes` |
+| **Fedora, RHEL, Rocky, Alma, Oracle** | `ks.cfg` (kickstart) | Num **segundo pen drive** em FAT32, com o rótulo **OEMDRV**. Serve a ISO de DVD ou a de rede; a *Live* não lê respostas |
+| **Debian** | `preseed.cfg` e o menu | Na raiz do pen drive do Debian gravado em FAT32 (o modo *ISO* do Rufus), em UEFI |
 
-O pen drive é **de um computador só**. Se a série não for a da ficha, ele para, avisa e não toca no disco. Sem a série na ficha não há conferência.
+O pen drive é **de um computador só**. A pasta `patchd` leva a conferência, o agente com o **token desta ficha** e um `LEIA-ME.txt` com o passo a passo e a
+senha da conta local. Se a série não for a da ficha, a instalação **para antes de tocar no disco** e avisa na tela. Sem a série na ficha não há conferência.
 
-**O disco.** De costume, *o técnico escolhe na tela* em que disco e partição instalar. *Apagar o primeiro disco inteiro, sem perguntar* pede o tombo escrito
-outra vez e só existe para a ficha que tem a série. Num computador com dois discos, prefira escolher na tela: a ordem deles é a do fabricante.
+**O disco.** De costume, *o técnico escolhe na tela* em que disco e partição instalar. *Apagar o disco interno inteiro, sem perguntar* pede o tombo escrito
+outra vez, só existe para a ficha que tem a série, e só vale para o computador de **um disco só**: com dois, a instalação para e avisa.
 
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
-[troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante.
+[troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
+sem senha.
 
-**A ativação.** Com *Ativação por volume* marcada, vai a chave de cliente KMS que a Microsoft publica para aquela edição: ela não ativa nada sozinha, a
-ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a chave gravada no equipamento pelo fabricante.
+**O agente** se instala no Windows antes da primeira entrada, e no Linux na primeira partida (`journalctl -u patchd-primeira-partida`): antes disso o sistema
+ainda não tem identidade própria.
+
+**A ativação do Windows.** Com *Ativação por volume* marcada, vai a chave de cliente KMS que a Microsoft publica para aquela edição: ela não ativa nada
+sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a chave gravada no equipamento pelo fabricante.
 
 **O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; cancelar a
-ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague o
-`autounattend.xml` e a pasta `patchd` depois de usar.
+ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
+de usar.
 
 O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
 

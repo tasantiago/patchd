@@ -78,7 +78,7 @@ func TestPenDriveDaFicha(t *testing.T) {
 		}
 	}
 	autoriza()
-	n.tem("autorizada", n.ver(sessaoN1, p), `id="pendrive"`, "ABC1200", "O técnico escolhe na tela", "Apagar o primeiro disco inteiro")
+	n.tem("autorizada", n.ver(sessaoN1, p), `id="pendrive"`, "ABC1200", "O técnico escolhe na tela", "Apagar o disco interno inteiro")
 	if strings.Contains(n.ver(sessaoTeste, p), `id="pendrive"`) {
 		t.Error("a leitura vê o pen drive")
 	}
@@ -226,6 +226,49 @@ func TestPenDriveQueNaoDaParaGerar(t *testing.T) {
 			}
 			if l, _ := st.EnrollmentTokens(ctx); len(l) != 0 {
 				t.Errorf("sobrou token: %+v", l)
+			}
+		})
+	}
+}
+
+// O pen drive do Linux: a mesma ficha, com a resposta e o pacote do agente de cada família.
+func TestPenDriveDoLinux(t *testing.T) {
+	agentes := map[string]string{"patchd-agent-linux-amd64": "ELF wait-enroll", "patchd-agent-linux-arm64": "ELF arm wait-enroll"}
+	for instalador, c := range map[string]struct{ arquivo, pacote, rotulo string }{
+		"ubuntu": {"user-data", "patchd/agente.deb", "CIDATA"}, "kickstart": {"ks.cfg", "patchd/agente.rpm", "OEMDRV"}, "debian": {"preseed.cfg", "patchd/agente.deb", "FAT32"},
+	} {
+		t.Run(instalador, func(t *testing.T) {
+			h, st, log := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", agentes)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
+			parqueDeProvisionamento(t, st)
+			n := navegador{t, h}
+			img := url.Values{"nome": {"Linux padrão"}, "sistema": {"linux"}, "instalador": {instalador}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"Suporte.TI"}, "idioma": {"pt-BR"}, "teclado": {"0409:00020409"}}
+			if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusUnprocessableEntity || !strings.Contains(b, "letras minúsculas") {
+				t.Errorf("conta do Windows no Linux: %d", c)
+			}
+			img.Set("conta", "suporte")
+			if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+				t.Fatalf("imagem: %d %s", c, b)
+			}
+			p := n.fichaPronta(url.Values{"maquina": {"PC-041200"}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+			n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
+			n.tem("ficha", n.ver(sessaoAdmin, p), `id="pendrive"`, c.rotulo)
+			r := pagina(h, "POST", p+"/pendrive", sessaoAdmin, url.Values{"disco": {"apagar"}, "confirma": {"41200"}})
+			if r.Code != http.StatusOK {
+				t.Fatalf("baixar: %d %s", r.Code, r.Header().Get("Location"))
+			}
+			f := dentroDoZip(t, r.Body.Bytes())
+			n.tem(c.arquivo, f[c.arquivo], "PC-041200", "suporte", "$6$", "um-disco", "pt_BR")
+			n.tem("teclado", f[c.arquivo], "intl")
+			if len(f[c.pacote]) == 0 || !strings.Contains(f["patchd/confere.sh"], "CERTA='ABC1200'") {
+				t.Errorf("os arquivos: %d bytes de agente", len(f[c.pacote]))
+			}
+			_, senha, _ := strings.Cut(f["patchd/LEIA-ME.txt"], "Senha: ")
+			senha, _, _ = strings.Cut(senha, "\r")
+			if len(senha) < 12 || strings.Contains(f[c.arquivo], senha) || strings.Contains(log.String(), senha) {
+				t.Error("a senha não veio, ou está em claro na resposta ou no log")
+			}
+			if l, _ := st.EnrollmentTokens(context.Background()); len(l) != 1 || l[0].Order != 1 {
+				t.Errorf("token: %+v", l)
 			}
 		})
 	}
