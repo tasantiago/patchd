@@ -1107,7 +1107,7 @@ func tgPatchLabel(p patchItem) string {
 	if p.Exploited {
 		s += " · EXPLORADA"
 	}
-	s += fmt.Sprintf(" · %d máquina(s)", len(p.Machines))
+	s += " · " + counted(len(p.Machines), "máquina", "máquinas")
 	if p.Note != "" {
 		s += " · " + p.Note
 	}
@@ -1123,7 +1123,7 @@ func tgPatchLine(p patchItem) telegram.HTML {
 	if p.Exploited {
 		h += " · <b>EXPLORADA</b>"
 	}
-	h += telegram.Fmt(" · %d máquina(s)", len(p.Machines))
+	h += telegram.Fmt(" · %s", counted(len(p.Machines), "máquina", "máquinas"))
 	if p.Note != "" {
 		h += " · " + telegram.I(p.Note)
 	}

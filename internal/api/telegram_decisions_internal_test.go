@@ -123,7 +123,7 @@ func TestCanalDizQuemAprovouOQue(t *testing.T) {
 	if err := a.tgChannelAlerts(ctx, f.c, canalDaTI); err != nil {
 		t.Fatal(err)
 	}
-	confere(1, "🚨 <b>patchd: 4 aprovação(ões) nova(s) esperando</b>", "• 🛡 <code>openssl</code>", "• 🙋 nº 1: vlc", "Só admins vinculados aprovam")
+	confere(1, "🚨 <b>4 aprovações pendentes</b>", "• 🛡 <code>openssl</code>", "· 1 máquina\n", "· 2 máquinas\n", "• 🙋 nº 1: vlc", "Só administradores vinculados podem aprovar")
 	if len(f.textos) != 1 || len(f.botoes[1]) != 4 {
 		t.Fatalf("%d mensagens, botões %v", len(f.textos), f.botoes[1])
 	}
@@ -140,7 +140,7 @@ func TestCanalDizQuemAprovouOQue(t *testing.T) {
 	}
 	agora = agora.Add(30 * time.Second)
 	passada()
-	confere(1, "🚨 <b>patchd: 2 de 4 ainda esperando aprovação</b>", "✅ 🛡 <code>CVE-2026-1</code>", "aprovada por <b>Ana Souza</b> (ana.souza) às 11:31", "• 🛡 <code>openssl</code>")
+	confere(1, "🚨 <b>Aprovações pendentes · 2 de 4</b>", "✅ 🛡 <code>CVE-2026-1</code>", "aprovada por <b>Ana Souza</b> (ana.souza) às 11:31", "• 🛡 <code>openssl</code>")
 	if len(f.botoes[1]) != 2 || len(f.textos) != 1 {
 		t.Fatalf("botões %v, %d mensagens", f.botoes[1], len(f.textos))
 	}
@@ -169,8 +169,8 @@ func TestCanalDizQuemAprovouOQue(t *testing.T) {
 	_ = st.RecordAudit(ctx, store.AuditEvent{At: agora, Username: "rui.lima", Action: "autoatendimento.reprovar", Remote: "telegram", Detail: "pedido 1 · vlc 3.0.21 · instalar"})
 	agora = agora.Add(2 * time.Minute)
 	passada()
-	confere(1, "✅ <b>patchd: já decidido</b>", "🚫 🙋 nº 1: vlc", "recusado por <b>rui.lima</b> às 11:33: <i>já há outro &lt;programa&gt;</i>")
-	if len(f.botoes[1]) != 0 || strings.Contains(f.textos[1], "Só admins") {
+	confere(1, "✅ <b>Sem pendências nesta lista</b>", "🚫 🙋 nº 1: vlc", "recusado por <b>rui.lima</b> às 11:33: <i>já há outro &lt;programa&gt;</i>")
+	if len(f.botoes[1]) != 0 || strings.Contains(f.textos[1], "Só administradores") {
 		t.Errorf("sobrou: %v\n%s", f.botoes[1], f.textos[1])
 	}
 	confere(3, "👤 <b>rui.lima</b>, pelo robô do Telegram, às 11:33\n🚫 Recusou o pedido nº 1: instalar vlc <code>3.0.21</code> · EXEMPLO\\bia em <b>PC-42</b>\n   💬 já há outro &lt;programa&gt;",
@@ -234,6 +234,30 @@ func TestCanalDizQuemAprovouOQue(t *testing.T) {
 	}
 	if len(f.textos) != 4 {
 		t.Errorf("%d mensagens", len(f.textos))
+	}
+}
+
+// A quantidade da entrega em lote fica legível no canal, inclusive para eventos gravados antes da mudança.
+func TestCanalEntregaEmLote(t *testing.T) {
+	for _, caso := range []struct{ detalhe, quer string }{
+		{"1 item(ns) que já estavam aprovados", "<b>1</b> item já aprovado"},
+		{"18117 item(ns) que já estavam aprovados", "<b>18.117</b> itens já aprovados"},
+		{"KB1, <KB2>", "<code>KB1, &lt;KB2&gt;</code>"},
+	} {
+		ctx := t.Context()
+		st := store.NewMemory()
+		f := novoCanalVivo(t, "aprovacoes")
+		agora := time.Date(2026, 12, 24, 14, 30, 0, 0, time.UTC)
+		a := &api{store: st, now: func() time.Time { return agora }, timezone: "UTC", tg: f}
+		if err := st.RecordAudit(ctx, store.AuditEvent{At: agora.Add(-2 * time.Minute), Username: "ana", Action: "patch.entrega", Detail: caso.detalhe + " · ligada"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.tgDecisions(ctx, f.c, canalDaTI, st); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(f.textos[1], "🚚 Ligou a entrega de "+caso.quer) {
+			t.Errorf("entrega de %q no canal:\n%s", caso.detalhe, f.textos[1])
+		}
 	}
 }
 
@@ -318,7 +342,7 @@ func TestMensagemDoCanalQueNaoSeEdita(t *testing.T) {
 			t.Errorf("%s: %v, %d guardadas", c.texto, err, len(l))
 		}
 		if c.erro {
-			if err := a.tgRefreshPosts(ctx, f.c, &tgOnce{Store: st}, nil); err != nil || !strings.Contains(f.textos[1], "já decidido") {
+			if err := a.tgRefreshPosts(ctx, f.c, &tgOnce{Store: st}, nil); err != nil || !strings.Contains(f.textos[1], "Sem pendências nesta lista") {
 				t.Errorf("%s: a próxima passada: %v\n%s", c.texto, err, f.textos[1])
 			}
 		}
