@@ -300,26 +300,33 @@ func (a *App) helpFix(w http.ResponseWriter, r *http.Request) {
 	back(nil) // a aba mostra o resultado, ou que ainda está em andamento
 }
 
-const helpTmpl = `{{define "ajuda"}}{{with .Help}}
+const helpTmpl = `{{define "ajuda"}}{{with .Help}}<div class="atendimento">
+<h1>Atendimento da TI</h1>
 {{if .Note}}<p class="aviso andamento help-aviso">{{.Note}}</p>{{end}}
-{{template "ajuda-foto" .}}{{if .Open}}<section><h1>Seus pedidos abertos</h1><ul class="lista">{{range .Open}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}
-{{if .Fixes}}<section id="tentar"><h1>Tente resolver agora</h1>
+{{if or .Open .Past .Fixes}}<nav class="atalhos-ti" aria-label="Atendimento da TI">
+{{if not .Full}}<a href="#pedir">Novo pedido</a>{{end}}
+{{if .Open}}<a href="#abertos">Em aberto ({{len .Open}})</a>{{end}}
+{{if .Fixes}}<a href="#tentar">Correções rápidas</a>{{end}}
+{{if .Past}}<a href="#anteriores">Pedidos anteriores ({{len .Past}})</a>{{end}}
+</nav>{{end}}
+{{template "ajuda-foto" .}}{{if .Open}}<section id="abertos"><h2>Seus pedidos abertos</h2><ul class="lista">{{range .Open}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}
+{{if .Fixes}}<section id="tentar"><h2>Tente resolver agora</h2>
 {{with .Fixing}}<p class="aviso {{.Class}}" role="status">{{.Text}}{{if .Running}} <a href="{{$.Base}}?aba=ajuda">Ver se terminou</a>{{end}}</p>{{end}}
 <p class="nota">O computador faz sozinho, em menos de um minuto. Você pode continuar trabalhando.</p>
 <ul class="lista">{{range .Fixes}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div><form method="post" action="{{$.Base}}ajuda-corrigir"><input type="hidden" name="correcao" value="{{.ID}}"><button class="sec" type="submit" aria-label="Tentar resolver: {{.Label}}">Tentar</button></form></li>{{end}}</ul></section>{{end}}
-<section class="sugerir" id="pedir"><h1>{{if .Open}}Pedir ajuda com outra coisa{{else}}Pedir ajuda à equipe de TI{{end}}</h1>
+<section class="sugerir" id="pedir"><h2>{{if .Open}}Pedir ajuda com outra coisa{{else}}Pedir ajuda à equipe de TI{{end}}</h2>
 {{if .Full}}<p class="vazio">Você já tem pedidos abertos demais. Espere a resposta da equipe de TI, ou encerre um deles.</p>
-{{else}}{{if .Guides}}<p class="nota">Antes, vale olhar <a href="{{.Guides}}">Como fazer</a>: a resposta pode já estar lá.</p>{{end}}<p class="nota">Não precisa dizer o nome do computador nem a versão de nada: a equipe já recebe isso junto.</p>
+{{else}}{{if .Guides}}<p class="nota">Antes, vale olhar os guias em <a href="{{.Guides}}">Como fazer</a>.</p>{{end}}<p class="nota">A equipe recebe os dados do computador junto com o pedido.</p>
 <form method="post" action="{{$.Base}}ajuda"><label for="aj-assunto">Sobre o que é</label><select id="aj-assunto" name="assunto" required><option value="">escolha</option>{{range .Options}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 {{range .Options}}{{if .Asks}}<div class="perg perg-{{.ID}}">{{range .Asks}}<label for="{{.Field}}">{{.Ask}} <span class="opc">(se souber)</span></label><input id="{{.Field}}" type="text" name="{{.Field}}" value="{{.Value}}" maxlength="{{$.Help.MaxAsk}}" autocomplete="off">{{end}}</div>{{end}}{{end}}
-<label for="aj-texto">O que está acontecendo</label><textarea id="aj-texto" name="texto" rows="5" minlength="5" maxlength="{{.MaxText}}" required placeholder="Ex.: desde hoje cedo a impressora do corredor não imprime; aparece “erro” na fila">{{.Text}}</textarea>
+<label for="aj-texto">O que está acontecendo</label><textarea id="aj-texto" aria-describedby="aviso-senha" name="texto" rows="5" minlength="5" maxlength="{{.MaxText}}" required placeholder="Ex.: a impressora do corredor mostra um erro na fila desde hoje cedo.">{{.Text}}</textarea>
 <label for="aj-contato">Como falar com você <span class="opc">(opcional)</span></label><input id="aj-contato" type="text" name="contato" value="{{.Contact}}" maxlength="{{.MaxContact}}" autocomplete="off" placeholder="Ex.: ramal 1234, até as 17h">
-<p class="nota">Nunca escreva sua senha aqui. A equipe de TI não pede senha.</p>
+<p class="nota" id="aviso-senha">Nunca escreva sua senha aqui. A equipe de TI não pede senha.</p>
 <button type="submit">Enviar à TI</button></form>{{end}}</section>
-{{if .Past}}<section><h2>Pedidos anteriores</h2><ul class="lista">{{range .Past}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}{{end}}{{end}}
-{{define "ajuda-foto"}}{{with .Photo}}<section id="foto" class="foto-pronta">{{if .Wait}}<h1>Abra a janela com o problema</h1><p class="aviso andamento" role="status">A foto da tela sai em instantes. Esta página volta sozinha com ela, e nada é mandado antes de você conferir.</p>
+{{if .Past}}<section id="anteriores"><h2>Pedidos anteriores</h2><ul class="lista">{{range .Past}}{{template "ajuda-item" .}}{{end}}</ul></section>{{end}}</div>{{end}}{{end}}
+{{define "ajuda-foto"}}{{with .Photo}}<section id="foto" class="foto-pronta">{{if .Wait}}<h2>Abra a janela com o problema</h2><p class="aviso andamento" role="status">A foto da tela sai em instantes. Esta página volta sozinha com ela, e nada é mandado antes de você conferir.</p>
 {{else if .Error}}<p class="aviso erro" role="status">{{.Error}}</p>
-{{else}}<h1>Confira a foto antes de mandar</h1><p class="nota">Pedido nº {{.ID}}. Se aparece algo que a TI não precisa ver, como uma senha ou um documento, não mande: tire outra.</p><img src="{{.Src}}" alt="A foto que será mandada">
+{{else}}<h2>Confira a foto antes de mandar</h2><p class="nota">Pedido nº {{.ID}}. Se aparece algo que a TI não precisa ver, como uma senha ou um documento, não mande: tire outra.</p><img src="{{.Src}}" alt="A foto que será mandada">
 <form method="post" action="ajuda-foto" class="foto-acoes"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acao" value="enviar">Mandar à TI</button>{{if .CanShoot}}<button class="sec" type="submit" name="acao" value="tela">Tirar outra em 8 segundos</button>{{end}}<button class="sec" type="submit" name="acao" value="descartar">Não mandar</button></form>{{end}}</section>{{end}}{{end}}
 {{define "ajuda-item"}}<li class="ajuda"><div><strong>{{.Category}}</strong><span class="ver">pedido nº {{.ID}} · {{.When}}{{if .By}} · com {{.By}}{{end}}</span><span class="det">{{.Text}}</span>{{if .Talk}}<ul class="conversa">{{range .Talk}}<li{{if .By}} class="ti"{{end}}><small class="nota">{{if .By}}{{.By}}, da TI{{else}}Você{{end}} · {{.When}}</small>{{.Text}}</li>{{end}}</ul>{{else if .Response}}<span class="resposta">Resposta da TI: {{.Response}}</span>{{end}}
 {{if .CanReply}}<details class="responder"{{if .Draft}} open{{end}}><summary>{{if .Open}}Responder à TI{{else}}Não resolveu? Conte o que falta{{end}}</summary><form method="post" action="ajuda-responder"><input type="hidden" name="id" value="{{.ID}}"><textarea aria-label="Mensagem sobre o pedido {{.ID}}" name="texto" rows="3" minlength="2" maxlength="{{.MaxText}}" required>{{.Draft}}</textarea><button type="submit">Enviar</button></form></details>{{end}}
@@ -328,3 +335,40 @@ const helpTmpl = `{{define "ajuda"}}{{with .Help}}
 <form method="post" action="ajuda-foto" enctype="multipart/form-data"><input type="hidden" name="id" value="{{.ID}}"><label>{{if .CanShoot}}Ou escolha{{else}}Escolha{{end}} uma imagem do computador (PNG ou JPEG)<input type="file" name="arquivo" accept="image/png,image/jpeg" required></label><button class="sec" type="submit" name="acao" value="arquivo">Usar esta imagem</button></form></details>{{end}}
 {{if .Open}}<form method="post" action="ajuda-encerrar"><input type="hidden" name="id" value="{{.ID}}"><button class="sec" type="submit">Já resolveu, pode encerrar</button></form>{{end}}
 {{if .CanRate}}<form method="post" action="ajuda-avaliar" class="avaliar"><input type="hidden" name="id" value="{{.ID}}"><p><b>Como foi o atendimento?</b></p><input type="text" name="texto" maxlength="{{.MaxText}}" placeholder="quer dizer algo? (opcional)" aria-label="comentário sobre o atendimento"><p><button type="submit" name="nota" value="bom">👍 Bom</button> <button class="sec" type="submit" name="nota" value="ruim">👎 Podia ser melhor</button></p></form>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}`
+
+const supportCSS = `
+.atendimento .lista .ajuda .det{font-size:.95rem;color:var(--texto);margin:.65rem 0 .3rem}
+.atendimento .lista .conversa{display:grid;gap:.5rem}
+.atendimento .lista .conversa li{justify-self:end;width:fit-content;max-width:92%;padding:.7rem 1rem;margin:0;line-height:1.5;border:1px solid var(--borda);border-radius:12px 12px 3px;background:#f7f9fc}
+.atendimento .lista .conversa li.ti{justify-self:start;border-color:#c7dbfc;background:#eef5ff;border-radius:12px 12px 12px 3px}
+.atendimento .conversa li.ti small,.atendimento .responder summary{color:var(--azul);font-weight:600}
+.atendimento .responder summary{padding-block:.3rem}
+.atendimento .responder{margin:.25rem 0}
+.atendimento .lista .ajuda .talvez{display:block}
+.atendimento .avaliar button{margin-bottom:.4rem}
+.atendimento #aviso-senha{margin-top:.55rem}
+.atendimento #pedir form{max-width:46rem}
+pre.copiar{padding:1rem;border-radius:10px;line-height:1.65}
+.central-guias .guias{margin:1rem 0 0}
+.central-guias .guias>li{padding:0}
+.central-guias summary{display:flex;align-items:center;gap:.75rem;list-style:none;padding:1rem .3rem;overflow-wrap:anywhere}
+.central-guias summary::-webkit-details-marker{display:none}
+.central-guias summary .ver{margin-left:auto;font-size:.8rem;font-weight:500}
+.central-guias summary .ic{width:1.1rem;height:1.1rem;flex:none;color:var(--azul)}
+.central-guias summary:hover,.central-guias details[open] summary{color:var(--azul)}
+.central-guias details[open] .ic{transform:rotate(180deg)}
+.central-guias .guias .passos{margin:.1rem .3rem .75rem;max-width:78ch;line-height:1.7}
+.central-guias details form,.central-guias details>.nota{margin:.7rem .3rem 1.2rem}
+.central-guias details form .nota{margin:0 .4rem 0 0}
+.sistemas-ti{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:.7rem;list-style:none;padding:0}
+.sistemas-ti li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem 1rem;align-items:center;padding:.95rem 1rem;border-radius:12px;border:1px solid var(--borda);overflow-wrap:anywhere}
+.sistemas-ti .det{flex-basis:100%;font-size:.86rem}
+.sistemas-ti .selo{display:inline-flex;align-items:center;gap:.35rem}
+.sistemas-ti .selo:before{content:"";border-radius:50%;width:.4rem;height:.4rem;background:currentColor}
+@media(max-width:550px){
+.central-guias summary{display:grid;grid-template-columns:1fr auto;gap:.3rem .6rem}
+.central-guias summary .ver{grid-row:2;margin-left:0}
+.central-guias summary .ic{grid-row:1 / 3;grid-column:2}
+.atalhos-ti a{flex-grow:1;justify-content:center}
+}
+`

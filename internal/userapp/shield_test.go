@@ -65,7 +65,7 @@ func TestAbaMinhaProtecao(t *testing.T) {
 	b := get(a, a.base()+"?aba=protecao").Body.String()
 	for _, want := range []string{
 		"Minha Proteção", `aria-label="proteção 93%"`, "93%", "quase lá", "Escolher a hora do reinício", "?aba=reinicio",
-		"aguardando você", "responsável: usuário", "3,75 de 15 pontos", "Prata — Sentinela", "faltam 3 dia(s) para Ouro — Guardião",
+		"aguardando você", "responsável: usuário", "3,75 de 15 pontos", "Prata — Sentinela", "faltam 3 dias para Ouro — Guardião", "Reinício pendente",
 		"<meter", "<progress", "Semana do reinício", "Primeiro escudo", "Semana blindada", "+10 XP", "Sua máquina protegida.", "3 · Prédio Sede", "Seu grupo", "75%</b> no selo",
 		"Ranking: Prédios", "Edifício Sede", "de 7", "Seu prédio", "Ranking: Andares do Edifício Sede", "2º andar", "de 3", "Seu andar",
 		"Ranking: Salas do Edifício Sede", "201", "Sua sala", "ninguém vê o seu nome",
@@ -85,6 +85,19 @@ func TestAbaMinhaProtecao(t *testing.T) {
 	b = get(a, a.base()).Body.String()
 	if !strings.Contains(b, "?aba=protecao") || !strings.Contains(b, "ação sua pendente") {
 		t.Error("menu sem a aba")
+	}
+}
+
+func TestProtecaoSemAvaliacaoComRankings(t *testing.T) {
+	v := vistaShield(false, 93)
+	v.Machine = nil
+	a := appComShield(v)
+	b := get(a, a.base()).Body.String()
+	if !strings.Contains(b, `aria-label="proteção em avaliação"`) || strings.Contains(b, `aria-label="proteção 0%"`) {
+		t.Fatal("a falta de avaliação não indica pontuação zero")
+	}
+	if strings.Count(b, `<details class="rank-local"`) != len(v.Places)+1 || strings.Count(b, `<details class="rank-local" open>`) != 1 {
+		t.Fatal("todos os rankings devem estar disponíveis com apenas o primeiro aberto")
 	}
 }
 
