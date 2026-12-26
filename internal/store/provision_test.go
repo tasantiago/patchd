@@ -15,6 +15,8 @@ type contratoProvisionamento interface {
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
@@ -138,9 +140,93 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 	}
 }
 
+// A autorização vale só para a ficha que a pessoa leu, até o prazo; vencida, a ficha pode mudar e pede outra.
+func testarAutorizacao(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Imagem", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "77", ImageID: img, ImageName: "Imagem", Hostname: "PC-77", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ficha := func() provision.Order {
+		t.Helper()
+		l, err := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+		if err != nil || len(l) != 1 {
+			t.Fatal(l, err)
+		}
+		return l[0]
+	}
+	autoriza := func(visto, em time.Time) bool {
+		t.Helper()
+		ok, err := st.AuthorizeProvisionOrder(ctx, id, visto, "ana", "sem avisos", em, em.Add(24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if autoriza(agora.Add(-time.Second), agora) {
+		t.Error("autorizou uma ficha que mudou desde que foi lida")
+	}
+	h1 := agora.Add(time.Hour)
+	if !autoriza(agora, h1) {
+		t.Fatal("autorizar")
+	}
+	o := ficha()
+	if o.State != provision.Authorized || o.AuthorizedBy != "ana" || o.AuthorizedAt == nil || !o.AuthorizedAt.Equal(h1) || o.ExpiresAt == nil || !o.ExpiresAt.Equal(h1.Add(24*time.Hour)) || o.Editable(h1) {
+		t.Fatalf("autorizada: %+v", o)
+	}
+	if autoriza(o.UpdatedAt, h1.Add(time.Minute)) {
+		t.Error("autorizada duas vezes")
+	}
+	o.Room, o.UpdatedAt = "800", h1.Add(time.Minute)
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "sala", "rui"); ok || err != nil {
+		t.Errorf("alterar a autorizada: %t %v", ok, err)
+	}
+	// Vencida: muda e volta a pedir autorização.
+	o.UpdatedAt = h1.Add(24 * time.Hour)
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "sala", "rui"); !ok || err != nil {
+		t.Fatalf("alterar a vencida: %t %v", ok, err)
+	}
+	if o = ficha(); o.State != provision.Prepared || o.ExpiresAt != nil || o.AuthorizedBy != "" || o.Room != "800" {
+		t.Errorf("depois de vencer: %+v", o)
+	}
+	// Vencida também se autoriza de novo, sem alterar.
+	h2 := h1.Add(48 * time.Hour)
+	if !autoriza(o.UpdatedAt, h2) || !autoriza(h2, h2.Add(24*time.Hour)) {
+		t.Error("autorizar de novo depois do prazo")
+	}
+	if ok, err := st.RevokeProvisionOrder(ctx, id, "rui", "a pessoa pediu para esperar", h2.Add(25*time.Hour)); !ok || err != nil {
+		t.Errorf("desautorizar: %t %v", ok, err)
+	}
+	if ok, _ := st.RevokeProvisionOrder(ctx, id, "rui", "de novo", h2); ok {
+		t.Error("desautorizar duas vezes")
+	}
+	if o = ficha(); o.State != provision.Prepared || o.AuthorizedAt != nil {
+		t.Errorf("desautorizada: %+v", o)
+	}
+	ev, err := st.ProvisionEvents(ctx, id)
+	if err != nil || len(ev) != 6 || ev[1].Kind != provision.EventAuthorized || ev[1].Detail != "sem avisos" || ev[5].Kind != provision.EventRevoked {
+		t.Errorf("história: %+v %v", ev, err)
+	}
+	if !autoriza(o.UpdatedAt, h2.Add(26*time.Hour)) {
+		t.Fatal("autorizar pela última vez")
+	}
+	if ok, _ := st.CancelProvisionOrder(ctx, id, "ana", "desistiu", h2.Add(27*time.Hour)); !ok {
+		t.Error("cancelar a autorizada")
+	}
+	if autoriza(h2.Add(27*time.Hour), h2.Add(28*time.Hour)) {
+		t.Error("autorizou a cancelada")
+	}
+}
+
 func TestProvisionamentoMemoria(t *testing.T) {
 	st := NewMemory()
 	testarProvisionamento(t, st, registraMaquinas(t, st))
+	testarAutorizacao(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -150,4 +236,5 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	}
 	st := NewPostgres(pool)
 	testarProvisionamento(t, st, registraMaquinas(t, st))
+	testarAutorizacao(t, st)
 }

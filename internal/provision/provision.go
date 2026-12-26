@@ -198,8 +198,12 @@ type Order struct {
 	CreatedAt                              time.Time
 	CreatedBy                              string
 	UpdatedAt                              time.Time
-	ClosedAt                               *time.Time // entregue ou cancelada
-	ClosedBy, CloseNote                    string
+	// A autorização para formatar, com o prazo.
+	AuthorizedAt        *time.Time
+	AuthorizedBy        string
+	ExpiresAt           *time.Time
+	ClosedAt            *time.Time // entregue ou cancelada
+	ClosedBy, CloseNote string
 }
 
 // Event é uma linha da história da ficha.
@@ -211,10 +215,23 @@ type Event struct {
 
 // Os acontecimentos.
 const (
-	EventCreated  = "criada"
-	EventChanged  = "alterada"
-	EventCanceled = "cancelada"
+	EventCreated    = "criada"
+	EventChanged    = "alterada"
+	EventCanceled   = "cancelada"
+	EventAuthorized = "autorizada"
+	EventRevoked    = "desautorizada"
 )
+
+// Terms: por quantos dias a autorização pode valer. O primeiro é o de fábrica.
+var Terms = []int{3, 1, 7, 15}
+
+// Expired: a autorização venceu sem o computador dar sinal; formatar pede outra.
+func (o Order) Expired(now time.Time) bool {
+	return o.State == Authorized && o.ExpiresAt != nil && !now.Before(*o.ExpiresAt)
+}
+
+// Editable: ninguém está contando com o que a ficha diz, e ela pode mudar.
+func (o Order) Editable(now time.Time) bool { return o.State == Prepared || o.Expired(now) }
 
 // windowsName: até 15 caracteres, letras, números e hífen, sem hífen nas pontas (o limite do NetBIOS).
 var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$`)

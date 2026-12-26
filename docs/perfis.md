@@ -11,6 +11,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Ver [qual computador trocar primeiro](renovacao.md) e o [relatório do mês](relatorio-do-mes.md) | sim | sim | sim |
 | Pedir a folha [Antes de formatar](antes-de-formatar.md) | não | sim | sim |
 | Abrir, alterar e cancelar uma ficha de [provisionamento](provisionamento.md) | não | sim | sim |
+| Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |
 | Cadastrar as imagens de instalação | não | não | sim |
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
 | Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
