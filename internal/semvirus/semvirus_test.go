@@ -53,12 +53,20 @@ var inteiras = map[string]string{
 func TestOQueVaiParaOComputadorNaoPareceVirus(t *testing.T) {
 	arquivos := map[string]bool{}
 	for _, sistema := range []string{"windows", "linux", "darwin"} {
-		cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, "./cmd/agent", "./cmd/app")
-		cmd.Dir = filepath.Join("..", "..")
-		cmd.Env = append(os.Environ(), "GOOS="+sistema, "GOARCH=amd64", "CGO_ENABLED=0")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("go list para o %s: %v", sistema, err)
+		var out []byte
+		for volta := 1; ; volta++ { // o go list baixa o que é só do outro sistema, e a rede do CI às vezes falha
+			cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, "./cmd/agent", "./cmd/app")
+			cmd.Dir = filepath.Join("..", "..")
+			cmd.Env = append(os.Environ(), "GOOS="+sistema, "GOARCH=amd64", "CGO_ENABLED=0")
+			var falha strings.Builder
+			cmd.Stderr = &falha
+			var err error
+			if out, err = cmd.Output(); err == nil {
+				break
+			}
+			if volta == 3 {
+				t.Fatalf("go list para o %s: %v: %s", sistema, err, falha.String())
+			}
 		}
 		for nome := range strings.Lines(strings.ReplaceAll(string(out), "\r", "")) {
 			if nome = strings.TrimSpace(nome); nome != "" {

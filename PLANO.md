@@ -605,7 +605,7 @@ Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de c
 | PROV1 | As imagens de instalação, a ficha de cada computador (pelo tombo, pela série ou pelo nome, com o setor, a sala e quem vai usar) e a história dela ([docs/provisionamento.md](docs/provisionamento.md)) | **feito** |
 | PROV2 | A autorização para formatar, com prazo e com as conferências antes: caso de roubo aberto, alguém usando agora, servidor, tombo e série que não batem, o que só existe nele | **feito** |
 | PROV3 | O computador que volta é reconhecido sozinho, pela série ou pelo nome, com qualquer ferramenta; o histórico de formatações, também das que ninguém registrou, com planilha | **feito** |
-| PROV4 | O relatório de entrega e conformidade, para assinar | a fazer |
+| PROV4 | O relatório de entrega e conformidade: o que foi pedido contra o que o computador é, o que ele tinha antes e não tem agora, guardado como estava na hora, numa folha para assinar | **feito** |
 | PROV5 | O acompanhamento pelo Telegram | a fazer |
 | PROV6 | O pen drive do Windows: o arquivo de resposta e o agente | a fazer |
 | PROV7 | O pen drive do Linux: autoinstall, kickstart e preseed | a fazer |

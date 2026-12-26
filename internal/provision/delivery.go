@@ -1,0 +1,77 @@
+package provision
+
+import (
+	"errors"
+	"fmt"
+	"time"
+	"unicode/utf8"
+)
+
+// Resultados de uma conferência da entrega.
+const (
+	Pass    = "ok"
+	Pending = "atencao" // falta alguma coisa
+	NotSeen = "sem_dado"
+)
+
+// Item é uma linha da conferência: o que foi olhado, o resultado e o que se viu.
+type Item struct {
+	Label  string `json:"o_que"`
+	Result string `json:"resultado"`
+	Text   string `json:"texto,omitempty"`
+}
+
+// ResultLabel: o resultado para a tela e o papel.
+func ResultLabel(r string) string {
+	switch r {
+	case Pass:
+		return "conforme"
+	case Pending:
+		return "pendente"
+	}
+	return "não conferido"
+}
+
+// Delivery é o relatório de entrega e conformidade, como estava na hora em que o computador foi entregue. Fica guardado na ficha: o que o computador
+// virar depois não muda o que foi entregue.
+type Delivery struct {
+	At       time.Time `json:"quando"`
+	By       string    `json:"quem"`
+	To       string    `json:"recebeu"`
+	Note     string    `json:"observacao,omitempty"`
+	Name     string    `json:"nome"`
+	System   string    `json:"sistema"`
+	Model    string    `json:"modelo"`
+	Agent    string    `json:"agente"`
+	Items    []Item    `json:"conferencia"`
+	Lost     []string  `json:"programas_de_antes,omitempty"` // o que ele tinha antes de formatar e não tem agora
+	Programs int       `json:"programas"`
+}
+
+// PendingItems: quantas linhas não estão conformes.
+func (d Delivery) PendingItems() (n int) {
+	for _, i := range d.Items {
+		if i.Result != Pass {
+			n++
+		}
+	}
+	return n
+}
+
+// Limites da entrega.
+const (
+	MaxReceiver     = 120
+	MaxDeliveryNote = 1000
+	MaxLost         = 200
+)
+
+// CheckDelivery confere o que a pessoa escreveu ao entregar.
+func CheckDelivery(to, note string) error {
+	if n := utf8.RuneCountInString(to); n < 3 || n > MaxReceiver {
+		return fmt.Errorf("diga quem recebeu, de 3 a %d caracteres", MaxReceiver)
+	}
+	if utf8.RuneCountInString(note) > MaxDeliveryNote {
+		return errors.New("a observação é longa demais")
+	}
+	return nil
+}

@@ -534,6 +534,9 @@ func (a *api) timelineSince(ctx context.Context, id string, support bool, since 
 	for _, o := range orders {
 		if o.InstalledAt != nil {
 			out = append(out, timelineItem{At: *o.InstalledAt, Kind: "formatacoes", Title: "Voltou formatado: " + o.ImageName, Text: provisionPlace(o), By: o.AuthorizedBy, Href: provisionPath(o.ID)})
+			if o.Delivery != nil {
+				out = append(out, timelineItem{At: o.Delivery.At, Kind: "formatacoes", Title: "Entregue a " + o.Delivery.To, Text: provisionPlace(o), By: o.Delivery.By, Level: "ok", Href: reportPath(o.ID)})
+			}
 		} else if o.AuthorizedAt != nil && o.ClosedAt == nil {
 			out = append(out, timelineItem{At: *o.AuthorizedAt, Kind: "formatacoes", Title: "Formatação autorizada: " + o.ImageName, By: o.AuthorizedBy, Level: "atencao", Href: provisionPath(o.ID)})
 		}

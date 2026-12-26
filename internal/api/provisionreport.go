@@ -1,0 +1,431 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/compliance"
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/posture"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/store"
+	"github.com/tasantiago/patchd/internal/texto"
+)
+
+// O relatório de entrega e conformidade (docs/provisionamento.md): o que foi pedido na ficha contra o que o computador é agora, numa folha para conferir
+// e assinar. Na entrega ele fica guardado como estava: o que o computador virar depois não muda o que foi entregue.
+
+// deliveryFresh: por quanto tempo o último contato serve para dizer que o agente está falando.
+const deliveryFresh = 24 * time.Hour
+
+func reportPath(id int64) string { return provisionPath(id) + "/entrega" }
+
+// conformity confere o computador que voltou com o que a ficha pede.
+func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d provision.Delivery, err error) {
+	inv, _, err := a.store.LatestInventory(ctx, e.ID)
+	if err != nil {
+		return d, err
+	}
+	d.Name, d.System, d.Model, d.Agent = cmp.Or(e.Name, short(e.ID)), strings.TrimSpace(inv.OS.Name+" "+inv.OS.Version), strings.TrimSpace(e.Manufacturer+" "+e.Model), e.Agent
+	d.System = cmp.Or(d.System, e.OS)
+	add := func(label, result, text string) {
+		d.Items = append(d.Items, provision.Item{Label: label, Result: result, Text: texto.Clip(text, 500)})
+	}
+	pass := func(ok bool) string {
+		if ok {
+			return provision.Pass
+		}
+		return provision.Pending
+	}
+
+	name := firstLabel(e.Name)
+	if strings.EqualFold(name, o.Hostname) {
+		add("Nome na rede", provision.Pass, name)
+	} else {
+		add("Nome na rede", provision.Pending, "está como "+cmp.Or(name, "—")+"; a ficha pede "+o.Hostname)
+	}
+	if err := a.systemItem(ctx, o, inv, add); err != nil {
+		return d, err
+	}
+	add("Contato com o patchd", pass(a.now().Sub(e.LastSeen) <= deliveryFresh), "último em "+a.stamp(e.LastSeen))
+	if err := a.updatesItem(ctx, e.ID, add); err != nil {
+		return d, err
+	}
+	if err := a.securityItems(ctx, e.ID, inv, add); err != nil {
+		return d, err
+	}
+	a.antivirusItem(ctx, o, e.ID, add)
+	if err := a.standardItem(ctx, e.ID, add); err != nil {
+		return d, err
+	}
+	if a.localAdminDays() > 0 && inv.OS.Family == "windows" {
+		list, err := a.store.LocalAdminPasswords(ctx, e.ID)
+		if err != nil {
+			return d, err
+		}
+		if slices.ContainsFunc(list, func(l store.LocalAdminPassword) bool { return l.State == store.BIOSActive }) {
+			add("Senha do administrador local", provision.Pass, "única, guardada pelo patchd")
+		} else {
+			add("Senha do administrador local", provision.Pending, "o patchd ainda não a trocou por uma só dele")
+		}
+	}
+
+	now := programSetOf(inv)
+	d.Programs = len(now)
+	if o.MachineID != "" && o.MachineID != e.ID {
+		old, had, err := a.store.LatestInventory(ctx, o.MachineID)
+		if err != nil {
+			return d, err
+		}
+		if had && old.OS.Family == inv.OS.Family { // de Windows para Linux, a lista inteira seria diferente
+			for k, shown := range programSetOf(old) {
+				if _, ok := now[k]; !ok {
+					d.Lost = append(d.Lost, shown)
+				}
+			}
+			slices.SortFunc(d.Lost, func(x, y string) int { return strings.Compare(strings.ToLower(x), strings.ToLower(y)) })
+			d.Lost = d.Lost[:min(len(d.Lost), provision.MaxLost)]
+		}
+	}
+	return d, nil
+}
+
+// programSetOf: os programas que uma pessoa reconhece, sem a versão.
+func programSetOf(inv protocol.InventoryReport) map[string]string {
+	out := map[string]string{}
+	for _, s := range inv.Software {
+		if s.Auxiliary() || inv.OS.Family == "linux" && s.Title == "" {
+			continue
+		}
+		if n := strings.TrimSpace(s.Shown()); n != "" {
+			out[strings.ToLower(n)] = n
+		}
+	}
+	return out
+}
+
+func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.InventoryReport, add func(string, string, string)) error {
+	system := strings.TrimSpace(inv.OS.Name + " " + inv.OS.Version)
+	if inv.OS.Family == "" {
+		add("Sistema", provision.NotSeen, "o computador ainda não mandou o inventário")
+		return nil
+	}
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		return err
+	}
+	image := provision.Image{OS: o.ImageOS}
+	for _, i := range images {
+		if i.ID == o.ImageID {
+			image = i
+		}
+	}
+	switch {
+	case inv.OS.Family != image.OS:
+		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+osLabel(image.OS))
+	case image.Edition != "" && !strings.Contains(strings.ToLower(inv.OS.Name), strings.ToLower(image.Edition)):
+		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+image.Edition)
+	default:
+		add("Sistema", provision.Pass, system)
+	}
+	return nil
+}
+
+func (a *api) updatesItem(ctx context.Context, id string, add func(string, string, string)) error {
+	const label = "Atualizações"
+	if a.compliance == nil {
+		add(label, provision.NotSeen, "o servidor está sem o catálogo de correções")
+		return nil
+	}
+	d, ok, err := a.compliance.Detail(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		add(label, provision.NotSeen, "ainda não avaliado")
+		return nil
+	}
+	switch compliance.State(d.State) {
+	case compliance.StateOK:
+		add(label, provision.Pass, "em dia")
+	case compliance.StateMissing:
+		text := strings.Join(d.Reasons, "; ")
+		if d.Pending > 0 {
+			text = fmt.Sprintf("%d %s faltando", d.Pending, compliance.Unit(d.Pending, d.PendingUnit))
+			if d.Exploited > 0 {
+				text += fmt.Sprintf(", %d com exploração conhecida", d.Exploited)
+			}
+		}
+		add(label, provision.Pending, text)
+	case compliance.StateReboot:
+		add(label, provision.Pending, "falta reiniciar")
+	default:
+		add(label, provision.NotSeen, cmp.Or(strings.Join(d.Reasons, "; "), "ainda não avaliado"))
+	}
+	return nil
+}
+
+// securityItems: uma linha por defesa fora do lugar; tudo certo, uma linha só.
+func (a *api) securityItems(ctx context.Context, id string, inv protocol.InventoryReport, add func(string, string, string)) error {
+	p, ok, err := a.store.Posture(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		add("Segurança", provision.NotSeen, "o agente ainda não informou")
+		return nil
+	}
+	good, bad := 0, 0
+	for _, r := range posture.Evaluate(p.Data, postureMachine(p.Data.OS, inv.Hardware), a.posturePolicy()) {
+		switch r.Level {
+		case posture.Bad, posture.Warn:
+			bad++
+			add("Segurança: "+r.Check.Label, provision.Pending, r.Detail)
+		case posture.OK:
+			good++
+		}
+	}
+	if bad == 0 {
+		add("Segurança", provision.Pass, fmt.Sprintf("%d conferências em ordem", good))
+	}
+	return nil
+}
+
+// antivirusItem: o computador aparece no Trend Vision One, onde ele é usado.
+func (a *api) antivirusItem(ctx context.Context, o provision.Order, id string, add func(string, string, string)) {
+	db, ok := a.visionOneDB()
+	if !ok {
+		return
+	}
+	c, err := db.VisionOneConfig(ctx)
+	if err != nil || !c.Enabled || c.LastSync == nil {
+		return
+	}
+	const label = "Antivírus no Vision One"
+	eps, err := db.VisionOneEndpointsOf(ctx, id)
+	switch {
+	case err != nil:
+		add(label, provision.NotSeen, "não deu para ler agora")
+	case len(eps) > 0:
+		add(label, provision.Pass, "aparece no console")
+	case o.InstalledAt != nil && c.LastSync.Before(*o.InstalledAt):
+		add(label, provision.NotSeen, "a última sincronização é de antes de ele voltar")
+	default:
+		add(label, provision.Pending, "não aparece no console: confira se o antivírus foi instalado")
+	}
+}
+
+// standardItem: os programas que a Padronização pede para este computador e para quem já entrou nele.
+func (a *api) standardItem(ctx context.Context, id string, add func(string, string, string)) error {
+	const label = "Programas do setor"
+	policies, err := a.store.StandardizationPolicies(ctx)
+	if err != nil {
+		return err
+	}
+	if len(policies) == 0 {
+		return nil
+	}
+	states, err := a.store.StandardizationStates(ctx)
+	if err != nil {
+		return err
+	}
+	seen, total := false, map[string]bool{}
+	for _, s := range states {
+		if s.MachineID != id {
+			continue
+		}
+		seen = true
+		for _, app := range s.Plan.Apps {
+			n := cmp.Or(app.Name, app.App)
+			total[n] = total[n] || app.State != "em_dia"
+		}
+	}
+	var missing []string
+	for n, wrong := range total {
+		if wrong {
+			missing = append(missing, n)
+		}
+	}
+	slices.Sort(missing)
+	switch {
+	case !seen:
+		add(label, provision.NotSeen, "a Padronização confere quando a pessoa entra no computador")
+	case len(missing) > 0:
+		add(label, provision.Pending, "faltam: "+strings.Join(missing, ", "))
+	default:
+		add(label, provision.Pass, fmt.Sprintf("%d em dia", len(total)))
+	}
+	return nil
+}
+
+type reportView struct {
+	pageBase
+	Row       provisionRow
+	D         provision.Delivery
+	Rows      []reportItem
+	When      string
+	Delivered bool
+	Pending   int
+	Facts     []paramRow
+	Target    []paramRow
+	Path      []paramRow // o caminho: quem abriu, quem autorizou, quando voltou
+	MaxNote   int
+	Units     []string
+	Places    []string
+}
+
+type reportItem struct{ Label, Result, Class, Text string }
+
+// provisionReportPage: GET /painel/provisionamento/{id}/entrega.
+func (a *api) provisionReportPage(w http.ResponseWriter, r *http.Request) {
+	o, ok := a.provisionOrder(w, r)
+	if !ok {
+		return
+	}
+	a.reportPage(w, r, o, "")
+}
+
+func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Order, problem string) {
+	ctx := r.Context()
+	if o.State != provision.Installed && o.State != provision.Delivered {
+		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {"o relatório de entrega sai quando o computador volta com o agente"}}.Encode(), http.StatusSeeOther)
+		return
+	}
+	v := reportView{pageBase: a.base(r, "Entrega de "+o.Hostname, "provisionamento"), Row: a.provisionRow(o), Delivered: o.State == provision.Delivered && o.Delivery != nil, MaxNote: provision.MaxDeliveryNote}
+	if v.Delivered {
+		v.D, v.When = *o.Delivery, a.stamp(o.Delivery.At)
+	} else {
+		all, err := a.equipByID(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler os computadores", err)
+			return
+		}
+		e, found := all[o.NewMachineID]
+		if !found {
+			http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {errGone.Error()}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		if v.D, err = a.conformity(ctx, o, e); err != nil {
+			a.internalError(w, r, "conferir o computador", err)
+			return
+		}
+		v.When = a.stamp(a.now())
+		assets, err := a.assetMap(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler o patrimônio", err)
+			return
+		}
+		v.Units, v.Places = assetNames(assets)
+	}
+	for _, i := range v.D.Items {
+		class := map[string]string{provision.Pass: "ok", provision.Pending: "atencao"}[i.Result]
+		v.Rows = append(v.Rows, reportItem{i.Label, provision.ResultLabel(i.Result), class, i.Text})
+	}
+	v.Pending = v.D.PendingItems()
+	v.Facts = params(paramRow{Label: "Nome na rede", Value: v.D.Name, Mono: true}, paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true},
+		paramRow{Label: "Modelo", Value: v.D.Model}, paramRow{Label: "Sistema", Value: v.D.System}, paramRow{Label: "Imagem", Value: o.ImageName}, paramRow{Label: "Agente do patchd", Value: v.D.Agent}, paramRow{Label: "Antes", Value: o.Previous})
+	v.Target = params(paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)}, paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person},
+		paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason}, paramRow{Label: "Observação", Value: v.D.Note})
+	step := func(label string, at *time.Time, by string) paramRow {
+		if at == nil {
+			return paramRow{}
+		}
+		return paramRow{Label: label, Value: a.stamp(*at) + map[bool]string{true: ", por " + by}[by != ""]}
+	}
+	v.Path = params(step("Ficha aberta", &o.CreatedAt, o.CreatedBy), step("Formatação autorizada", o.AuthorizedAt, o.AuthorizedBy), step("Voltou formatado", o.InstalledAt, ""))
+	status := http.StatusOK
+	if problem != "" {
+		v.Error, status = "Nada foi gravado: "+problem+".", http.StatusUnprocessableEntity
+	} else if v.Delivered && r.URL.Query().Get("feito") == "entregue" {
+		v.Flash = "Entrega registrada. O relatório fica guardado como está."
+	}
+	a.render(w, r, status, "provisionamento-entrega", v)
+}
+
+var errGone = errors.New("o registro que voltou não está mais no parque")
+
+// provisionDeliverAction: POST /painel/provisionamento/{id}/entregar.
+func (a *api) provisionDeliverAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	o, ok := a.provisionOrder(w, r)
+	if !ok || !parseProvisionForm(w, r) {
+		return
+	}
+	f := r.PostFormValue
+	if o.State != provision.Installed {
+		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {"a ficha não está pronta para entregar"}}.Encode(), http.StatusSeeOther)
+		return
+	}
+	o.Unit, o.Room, o.Building, o.Person = f("setor"), f("sala"), f("predio"), f("pessoa")
+	o.Normalize()
+	to, note := provision.Line(f("recebeu")), protocol.CleanText(f("observacao"))
+	problem := ""
+	if err := errors.Join(provision.CheckDelivery(to, note), o.CheckPlace()); err != nil {
+		problem = strings.ReplaceAll(err.Error(), "\n", "; ")
+	}
+	all, err := a.equipByID(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler os computadores", err)
+		return
+	}
+	e, found := all[o.NewMachineID]
+	if !found {
+		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {errGone.Error()}}.Encode(), http.StatusSeeOther)
+		return
+	}
+	d, err := a.conformity(r.Context(), o, e)
+	if err != nil {
+		a.internalError(w, r, "conferir o computador", err)
+		return
+	}
+	if problem == "" && d.PendingItems() > 0 && f("ciente") != "sim" {
+		problem = "há itens que não estão conformes: marque que a entrega sai assim mesmo"
+	}
+	if problem != "" {
+		a.reportPage(w, r, o, problem)
+		return
+	}
+	d.At, d.By, d.To, d.Note = a.now().UTC().Truncate(time.Microsecond), s.Username, to, note
+	done, err := a.store.DeliverProvisionOrder(r.Context(), o, d)
+	if err != nil {
+		a.internalError(w, r, "registrar a entrega", err)
+		return
+	}
+	if done {
+		a.audit(r, s, "provisionamento.entregar", o.NewMachineID, texto.Clip(fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), to, d.PendingItems()), 900))
+	}
+	http.Redirect(w, r, reportPath(o.ID)+"?feito=entregue", http.StatusSeeOther)
+}
+
+func init() {
+	template.Must(pages.New("provisionamento-entrega").Parse(`{{template "topo" .}}<div class="visita folha-f entrega">
+<p class="so-tela"><a href="{{.Row.Href}}">← Ficha nº {{.Row.ID}}</a></p>
+<h1>Entrega de computador</h1>
+<p class="muted">Ficha nº {{.Row.ID}} · {{if .Delivered}}entregue em {{.When}} por {{.D.By}}, a {{.D.To}}{{else}}conferido em {{.When}}, ainda não entregue{{end}} <span class="so-tela">· para o papel: Ctrl+P (⌘P no Mac)</span></p>
+{{if .Pending}}<p class="aviso atencao"><b>{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}.</b> {{if .Delivered}}Foi entregue assim, e a pessoa que entregou sabia.{{else}}Resolva antes de entregar, ou registre que a entrega sai assim mesmo.{{end}}</p>{{else}}<p class="aviso ok"><b>Tudo conforme.</b></p>{{end}}
+<div class="grade2"><div class="card"><h2>Equipamento</h2><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl></div>
+<div class="card"><h2>Destino</h2>{{if .Target}}<dl class="dados">{{range .Target}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{else}}<p class="muted">Não informado.</p>{{end}}</div></div>
+<div class="card"><h2>Conferência</h2><div class="tabela"><table><thead><tr><th>O que</th><th>Resultado</th><th>O que se viu</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Label}}</td><td class="nowrap"><span class="nivel-pill {{.Class}}">{{.Result}}</span></td><td class="col-texto">{{if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>
+<div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
+<div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>
+{{if .D.Lost}}<div class="card"><h2>Ele tinha antes, e não tem agora <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if and .Support (not .Delivered)}}<div class="card so-tela"><h2>Registrar a entrega</h2><form class="formulario" method="post" action="{{.Row.Href}}/entregar">
+<div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Row.Person}}"></div>
+<div class="campo"><label for="en-setor">Setor</label><input type="text" id="en-setor" name="setor" list="en-setores" maxlength="200" value="{{.Row.Unit}}"><datalist id="en-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>
+<div class="campo"><label for="en-sala">Sala</label><input type="text" id="en-sala" name="sala" maxlength="200" value="{{.Row.Room}}"></div>
+<div class="campo"><label for="en-predio">Prédio</label><input type="text" id="en-predio" name="predio" list="en-predios" maxlength="200" value="{{.Row.Building}}"><datalist id="en-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
+<div class="campo"><label for="en-pessoa">Quem vai usar</label><input type="text" id="en-pessoa" name="pessoa" maxlength="120" value="{{.Row.Person}}"></div>
+<div class="campo"><label for="en-obs">Observação</label><textarea id="en-obs" name="observacao" rows="2" maxlength="{{.MaxNote}}" placeholder="Ex.: vai com o monitor de tombo 41201; falta o leitor de cartão."></textarea></div>
+{{if .Pending}}<p><label><input type="checkbox" name="ciente" value="sim" required> Vi o que não está conforme, e a entrega sai assim mesmo</label></p>{{end}}
+<p class="acoes"><button type="submit">Registrar a entrega</button></p></form><p class="muted">O relatório fica guardado como está agora. O que o computador virar depois não o muda.</p></div>{{end}}</div>
+{{template "fim"}}`))
+}

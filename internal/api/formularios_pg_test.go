@@ -172,6 +172,12 @@ func TestFormulariosComOBancoFalhando(t *testing.T) {
 	if id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "900001", MachineID: maqWin, ImageID: 1, ImageName: "Imagem", Hostname: "PC900001", CreatedAt: agora, CreatedBy: "t"}, ""); id != 1 || err != nil {
 		t.Fatal(id, err)
 	}
+	if id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "900002", ImageID: 1, ImageName: "Imagem", Hostname: "PC900002", CreatedAt: agora, CreatedBy: "t"}, ""); id != 2 || err != nil {
+		t.Fatal(id, err)
+	}
+	if ok, err := st.ArriveProvisionOrder(ctx, 2, maqWin, "", "", agora); !ok || err != nil { // esta já voltou: a página dela tem o formulário da entrega
+		t.Fatal(ok, err)
+	}
 	_, priv, _ := jobs.GenerateKey()
 	log := &syncBuffer{}
 	master, err := machinebox.Generate()
