@@ -36,6 +36,7 @@ const (
 // mediaView: o quadro do pen drive, na ficha autorizada. Problem: por que não há um.
 type mediaView struct {
 	Kind    string // a família do instalador
+	Where   string // para onde vão os arquivos
 	Problem string
 	CanWipe bool // só com a série: o pen drive confere o computador antes de apagar
 	Serial  string
@@ -47,7 +48,14 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 	if agent == nil && problem == "" {
 		return nil
 	}
-	return &mediaView{Kind: image.Kind, CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	return &mediaView{Kind: image.Kind, Where: mediaWhere[image.Kind], CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+}
+
+var mediaWhere = map[string]string{
+	provision.KindWindows:   "Copie-os para a raiz do pen drive oficial do Windows.",
+	provision.KindUbuntu:    "Copie-os para um segundo pen drive em FAT32, com o rótulo CIDATA, que fica ao lado do de instalação.",
+	provision.KindKickstart: "Copie-os para um segundo pen drive em FAT32, com o rótulo OEMDRV, que fica ao lado do de instalação.",
+	provision.KindDebian:    "Copie-os para a raiz do pen drive do Debian, gravado em FAT32.",
 }
 
 // mediaAgent acha o agente publicado para a imagem e devolve quem monta o instalador dele com um token. As duas respostas vazias: é uma imagem de que o
@@ -71,10 +79,12 @@ func (a *api) mediaAgent(image provision.Image) (build func(token string) (data 
 				return nil, "", err
 			}
 			var b bytes.Buffer
+			format, write := "deb", p.WriteDeb
 			if image.Kind == provision.KindKickstart {
-				return b.Bytes(), "rpm", p.WriteRPM(&b)
+				format, write = "rpm", p.WriteRPM
 			}
-			return b.Bytes(), "deb", p.WriteDeb(&b)
+			err = write(&b)
+			return b.Bytes(), format, err
 		}, ""
 	}
 	agent, err := a.windowsAgent(version, f)
