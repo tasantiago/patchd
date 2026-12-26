@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/linuxmedia"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/patrimonio"
 	"github.com/tasantiago/patchd/internal/provision"
@@ -852,6 +853,16 @@ func checkImageAnswer(i provision.Image) error {
 			return fmt.Errorf("não conheço a chave de volume da edição %q: escreva-a como no instalador (Windows 11 Pro, Windows 11 Enterprise), ou desmarque a ativação por volume", i.Edition)
 		}
 	}
+	switch i.Kind {
+	case provision.KindUbuntu, provision.KindKickstart, provision.KindDebian:
+		if err := linuxmedia.CheckAccount(i.Answer.Account); err != nil {
+			return err
+		}
+		if i.Kind == provision.KindKickstart {
+			return linuxmedia.CheckEnvironment(i.Edition)
+		}
+		return nil
+	}
 	return winmedia.CheckAccount(i.Answer.Account)
 }
 
@@ -937,15 +948,15 @@ func init() {
 <div class="campo"><label for="im-sistema">Sistema</label><select id="im-sistema" name="sistema"><option value="windows"{{if eq .OS "windows"}} selected{{end}}>Windows</option><option value="linux"{{if eq .OS "linux"}} selected{{end}}>Linux</option></select></div>
 <div class="campo"><label for="im-instalador">Instalador</label><select id="im-instalador" name="instalador">{{$k := .Kind}}{{range .Kinds}}<option value="{{.ID}}"{{if eq .ID $k}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
-<div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Linux, deixe em branco.</small></div>
+<div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
 <div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div>
-<h3 id="im-pendrive">O que o pen drive responde ao instalador</h3><p class="muted">Só para o instalador da Microsoft. O que ficar em branco, ele pergunta na hora.</p>
-<div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: se for outro, o instalador para e pergunta.</small></div>
+<h3 id="im-pendrive">O que o pen drive responde ao instalador</h3><p class="muted">Vale para os instaladores do Windows, do Ubuntu, do Fedora, do RHEL e do Debian. O que ficar em branco, eles perguntam na hora.</p>
+<div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: no Windows, se for outro, o instalador para e pergunta.</small></div>
 <div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div class="campo"><label for="im-conta">Conta local de administrador</label><input type="text" id="im-conta" name="conta" maxlength="20" spellcheck="false" autocomplete="off" value="{{.Answer.Account}}" placeholder="suporte"><small class="muted">Com ela, a instalação vai até a tela de entrada sem perguntar nada. A senha é sorteada a cada pen drive.</small></div>
-<p><label><input type="checkbox" name="kms" value="sim"{{if .Answer.KMS}} checked{{end}}> Ativação por volume (KMS ou Active Directory): usa a chave pública da edição, que a Microsoft divulga</label></p>
+<p><label><input type="checkbox" name="kms" value="sim"{{if .Answer.KMS}} checked{{end}}> No Windows, ativação por volume (KMS ou Active Directory): usa a chave pública da edição, que a Microsoft divulga</label></p>
 <div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
 <p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p>
 <p class="acoes"><button type="submit">Salvar</button></p></form></div>{{end}}

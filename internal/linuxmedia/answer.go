@@ -1,0 +1,309 @@
+// Package linuxmedia monta os arquivos do pen drive de instalação do Linux (docs/provisionamento.md): a resposta que cada instalador documenta
+// (autoinstall no Ubuntu, kickstart no Fedora e no RHEL, preseed no Debian), a conferência do computador e o agente. O sistema em si vem da mídia
+// oficial da distribuição: daqui saem só os arquivos que se põem ao lado dela.
+package linuxmedia
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Family é o instalador que vai ler a resposta.
+type Family string
+
+const (
+	Ubuntu    Family = "ubuntu"
+	Kickstart Family = "kickstart"
+	Debian    Family = "debian"
+)
+
+// Answer é o que se responde ao instalador. O que fica vazio, ele pergunta.
+type Answer struct {
+	Family       Family
+	Computer     string // o nome na rede
+	Language     string // "pt_BR"
+	Keyboard     string // "br", "br:thinkpad": o arranjo do X, com a variante
+	TimeZone     string // "America/Porto_Velho"
+	Environment  string // kickstart: o grupo de programas ("workstation-product-environment")
+	Account      string // a conta de administrador (sudo); vazio: o instalador pergunta
+	PasswordHash string
+	// WipeOnlyDisk apaga o disco interno inteiro, sem perguntar; com mais de um, a instalação para. Falso: a pessoa escolhe na tela.
+	WipeOnlyDisk bool
+}
+
+// keyboards: o teclado que a tela oferece, com o nome que o Windows lhe dá, para o do Linux.
+var keyboards = map[string]string{"0416:00010416": "br", "0416:00000416": "br", "0409:00020409": "us:intl", "0409:00000409": "us"}
+
+// FromScreen traduz o idioma ("pt-BR") e o teclado ("0416:00010416") escolhidos na imagem para os do Linux. Vazio: os do Brasil.
+func FromScreen(language, keyboard string) (lang, layout string) {
+	lang, layout = strings.ReplaceAll(language, "-", "_"), keyboards[keyboard]
+	if lang == "" {
+		lang = "pt_BR"
+	}
+	if layout == "" {
+		layout = "br"
+	}
+	return lang, layout
+}
+
+// DefaultEnvironment: a área de trabalho, como o Fedora e o RHEL a chamam.
+const DefaultEnvironment = "workstation-product-environment"
+
+var (
+	hostName    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	languageID  = regexp.MustCompile(`^[a-z]{2,3}_[A-Z]{2}$`)
+	keyboardID  = regexp.MustCompile(`^[a-z]{2,3}(:[a-z0-9_-]{1,20})?$`)
+	timeZoneID  = regexp.MustCompile(`^[A-Za-z]+(/[A-Za-z_+-]+[0-9]*){0,2}$`)
+	environment = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,60}$`)
+	accountName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,30}$`)
+	passwordSum = regexp.MustCompile(`^\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$`)
+	// reserved: contas e grupos que todas já têm.
+	reserved = []string{"root", "daemon", "bin", "sys", "sync", "mail", "nobody", "adm", "admin", "sudo", "wheel", "disk", "tty", "users", "staff", "backup", "operator", "ftp", "games", "www-data", "sshd"}
+)
+
+// CheckAccount confere o nome da conta. Vazio serve: o instalador pergunta.
+func CheckAccount(name string) error {
+	switch {
+	case name == "":
+		return nil
+	case !accountName.MatchString(name):
+		return errors.New("a conta do Linux tem até 31 letras minúsculas sem acento, números, hífen ou sublinhado, e começa por letra")
+	case slices.Contains(reserved, name):
+		return fmt.Errorf("o Linux já usa o nome %q: escolha outro", name)
+	}
+	return nil
+}
+
+// CheckEnvironment confere o grupo de programas do kickstart. Vazio serve: é a área de trabalho.
+func CheckEnvironment(name string) error {
+	if name != "" && !environment.MatchString(name) {
+		return errors.New(`a edição, no Fedora e no RHEL, é o nome do grupo de programas (por exemplo "workstation-product-environment")`)
+	}
+	return nil
+}
+
+// Validate confere o que vai no arquivo: um engano aqui só apareceria no meio da instalação.
+func (a Answer) Validate() error {
+	switch {
+	case !slices.Contains([]Family{Ubuntu, Kickstart, Debian}, a.Family):
+		return errors.New("instalador desconhecido")
+	case !hostName.MatchString(a.Computer):
+		return errors.New("o nome do computador não serve para o Linux")
+	case !languageID.MatchString(a.Language):
+		return errors.New("idioma inválido")
+	case !keyboardID.MatchString(a.Keyboard):
+		return errors.New("teclado inválido")
+	case a.TimeZone != "" && !timeZoneID.MatchString(a.TimeZone):
+		return errors.New("fuso inválido")
+	case (a.Account != "") != (a.PasswordHash != "") || a.PasswordHash != "" && !passwordSum.MatchString(a.PasswordHash):
+		return errors.New("a conta precisa do resumo de uma senha")
+	}
+	return errors.Join(CheckAccount(a.Account), CheckEnvironment(a.Environment))
+}
+
+func (a Answer) keyboard() (layout, variant string) {
+	layout, variant, _ = strings.Cut(a.Keyboard, ":")
+	return layout, variant
+}
+
+// quoted: um texto do YAML entre aspas, com o escape do JSON, que o YAML aceita.
+func quoted(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+// Onde cada peça fica durante a instalação.
+const (
+	mounted = "/run/patchd" // o pen drive com a pasta patchd
+	diskTag = "PATCHD_DISCO"
+	onlyArg = "um-disco"
+)
+
+// find monta o pen drive em /run/patchd: ou é o próprio pen drive da instalação, ou um segundo, com o rótulo que o instalador procura.
+func find(medium, label string) string {
+	return fmt.Sprintf(`mkdir -p %[1]s; if [ -d %[2]s/%[3]s ]; then mount --bind %[2]s %[1]s; else mount -o ro /dev/disk/by-label/%[4]s %[1]s; fi`, mounted, medium, folder, label)
+}
+
+func (a Answer) check() string {
+	s := "sh " + mounted + "/" + folder + "/confere.sh"
+	if a.WipeOnlyDisk {
+		s += " " + onlyArg
+	}
+	return s
+}
+
+// ubuntu é o autoinstall do Subiquity (canonical-subiquity.readthedocs-hosted.com, "Autoinstall configuration reference").
+func (a Answer) ubuntu() string {
+	var b strings.Builder
+	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	layout, variant := a.keyboard()
+	p("#cloud-config")
+	p("# Feito pelo patchd: as respostas do instalador do Ubuntu para o computador %s.", a.Computer)
+	p("autoinstall:")
+	p("  version: 1")
+	p("  locale: %s", quoted(a.Language+".UTF-8"))
+	p("  keyboard:")
+	p("    layout: %s", quoted(layout))
+	if variant != "" {
+		p("    variant: %s", quoted(variant))
+	}
+	if a.TimeZone != "" {
+		p("  timezone: %s", quoted(a.TimeZone))
+	}
+	var ask []string
+	if a.Account != "" {
+		p("  identity:")
+		p("    hostname: %s", quoted(a.Computer))
+		p("    realname: %s", quoted("Equipe de TI"))
+		p("    username: %s", quoted(a.Account))
+		p("    password: %s", quoted(a.PasswordHash))
+	} else {
+		ask = append(ask, "identity")
+	}
+	if a.WipeOnlyDisk {
+		p("  storage:")
+		p("    layout:")
+		p("      name: direct")
+		p("      match:")
+		p("        path: %s", quoted(diskTag))
+	} else {
+		ask = append(ask, "storage")
+	}
+	if len(ask) > 0 {
+		p("  interactive-sections:")
+		for _, s := range ask {
+			p("    - %s", s)
+		}
+	}
+	p("  early-commands:")
+	p("    - %s", quoted(find("/cdrom", "CIDATA")))
+	p("    - %s", quoted(a.check()))
+	if a.WipeOnlyDisk {
+		p("    - %s", quoted(`sed -i "s|`+diskTag+`|$(cat /tmp/patchd-disco)|" /autoinstall.yaml`))
+	}
+	p("  late-commands:")
+	p("    - %s", quoted("sh "+mounted+"/"+folder+"/agente.sh /target "+shellWord(a.Computer)))
+	return b.String()
+}
+
+// kickstart é o ks.cfg do Anaconda (pykickstart.readthedocs.io).
+func (a Answer) kickstart() string {
+	var b strings.Builder
+	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	layout, variant := a.keyboard()
+	x := layout
+	if variant != "" {
+		x += " (" + variant + ")"
+	}
+	env := a.Environment
+	if env == "" {
+		env = DefaultEnvironment
+	}
+	p("# Feito pelo patchd: as respostas do instalador para o computador %s.", a.Computer)
+	p("lang %s.UTF-8", a.Language)
+	p("keyboard --xlayouts='%s'", x)
+	if a.TimeZone != "" {
+		p("timezone %s --utc", a.TimeZone)
+	}
+	p("network --hostname=%s", a.Computer)
+	p("rootpw --lock")
+	if a.Account != "" {
+		p("user --name=%s --gecos=\"Equipe de TI\" --groups=wheel --iscrypted --password=%s", a.Account, a.PasswordHash)
+	}
+	p("eula --agreed")
+	p("firstboot --disable")
+	p("reboot")
+	if a.WipeOnlyDisk {
+		p("%%include /tmp/patchd-disco.ks")
+	}
+	p("")
+	p("%%packages --ignoremissing")
+	p("@^%s", env)
+	p("%%end")
+	p("")
+	p("%%pre --erroronfail")
+	p("%s", find("/run/install/repo", "OEMDRV"))
+	p("%s || exit 1", a.check())
+	if a.WipeOnlyDisk {
+		p(`D=$(cat /tmp/patchd-disco)`)
+		p(`printf 'ignoredisk --only-use=%%s\nclearpart --all --initlabel --drives=%%s\nautopart\n' "${D#/dev/}" "${D#/dev/}" > /tmp/patchd-disco.ks`)
+	}
+	p("%%end")
+	p("")
+	p("%%post --nochroot")
+	p("%s", find("/run/install/repo", "OEMDRV"))
+	p("sh %s/%s/agente.sh /mnt/sysroot %s", mounted, folder, shellWord(a.Computer))
+	p("%%end")
+	return b.String()
+}
+
+// debian é o preseed do debian-installer (debian.org, "Automatizando a instalação usando pré-configuração").
+func (a Answer) debian() string {
+	var b strings.Builder
+	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	layout, variant := a.keyboard()
+	p("# Feito pelo patchd: as respostas do instalador do Debian para o computador %s.", a.Computer)
+	p("d-i debian-installer/locale string %s.UTF-8", a.Language)
+	p("d-i keyboard-configuration/xkb-keymap select %s", layout)
+	if variant != "" {
+		p("d-i keyboard-configuration/variantcode string %s", variant)
+	}
+	p("d-i netcfg/get_hostname string %s", strings.ToLower(a.Computer))
+	p("d-i netcfg/hostname string %s", strings.ToLower(a.Computer))
+	p("d-i netcfg/get_domain string")
+	p("d-i mirror/country string manual")
+	p("d-i mirror/http/hostname string deb.debian.org")
+	p("d-i mirror/http/directory string /debian")
+	p("d-i mirror/http/proxy string")
+	p("d-i clock-setup/utc boolean true")
+	if a.TimeZone != "" {
+		p("d-i time/zone string %s", a.TimeZone)
+	}
+	p("d-i passwd/root-login boolean false")
+	if a.Account != "" {
+		p("d-i passwd/user-fullname string Equipe de TI")
+		p("d-i passwd/username string %s", a.Account)
+		p("d-i passwd/user-password-crypted password %s", a.PasswordHash)
+	}
+	p("d-i preseed/early_command string %s; %s", find("/cdrom", "PATCHD"), a.check())
+	if a.WipeOnlyDisk {
+		p(`d-i partman/early_command string debconf-set partman-auto/disk "$(cat /tmp/patchd-disco)"; debconf-set grub-installer/bootdev "$(cat /tmp/patchd-disco)"`)
+		p("d-i partman-auto/method string regular")
+		p("d-i partman-auto/choose_recipe select atomic")
+		p("d-i partman-partitioning/confirm_write_new_label boolean true")
+		p("d-i partman/choose_partition select finish")
+		p("d-i partman/confirm boolean true")
+		p("d-i partman/confirm_nooverwrite boolean true")
+		p("d-i partman-efi/non_efi_system boolean true")
+	}
+	p("d-i apt-setup/cdrom/set-first boolean false")
+	p("popularity-contest popularity-contest/participate boolean false")
+	p("tasksel tasksel/first multiselect standard, desktop, gnome-desktop")
+	p("d-i grub-installer/only_debian boolean true")
+	p("d-i finish-install/reboot_in_progress note")
+	p("d-i preseed/late_command string sh %s/%s/agente.sh /target %s", mounted, folder, shellWord(a.Computer))
+	return b.String()
+}
+
+// debianMenu é o menu do pen drive do Debian: uma linha, que já diz ao instalador onde está a resposta.
+func (a Answer) debianMenu(arch string) string {
+	dir := "/install.amd"
+	if arch == "arm64" {
+		dir = "/install.a64"
+	}
+	return fmt.Sprintf(`# Feito pelo patchd: o menu do pen drive do computador %[1]s.
+set default=0
+set timeout=10
+menuentry "Instalar o Debian: %[1]s" {
+	linux %[2]s/vmlinuz auto=true priority=critical file=/cdrom/preseed.cfg ---
+	initrd %[2]s/initrd.gz
+}
+`, a.Computer, dir)
+}
+
+// shellWord: um texto para o sh. O que chega aqui já passou pelo Validate.
+func shellWord(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
