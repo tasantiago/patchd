@@ -165,13 +165,16 @@ type campaignLocker interface {
 }
 
 // campaignLoop avança as campanhas em andamento a cada minuto, até o encerramento.
-func campaignLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, e *campaign.Engine) {
+// repeats cria antes, na mesma passada, as execuções das que repetem (docs/campanhas-que-repetem.md).
+func campaignLoop(ctx context.Context, logger *slog.Logger, lock campaignLocker, e *campaign.Engine, repeats func(context.Context, time.Time) error) {
 	t := time.NewTicker(campaignEvery)
 	defer t.Stop()
 	busy := false // avisa uma vez por troca, não a cada minuto
 	for {
 		ok, err := lock.WithAdvisoryLock(ctx, store.LockCampaigns, func(ctx context.Context) error {
-			return e.Step(ctx, time.Now().UTC())
+			now := time.Now().UTC()
+			// Uma repetição com problema não segura as campanhas em andamento.
+			return errors.Join(repeats(ctx, now), e.Step(ctx, now))
 		})
 		switch {
 		case err != nil && ctx.Err() == nil:

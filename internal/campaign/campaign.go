@@ -133,6 +133,8 @@ type Campaign struct {
 	UpdatedAt   time.Time
 	// ArchivedAt: arquivada (só a encerrada): fora da lista, sem perder nada. nil: na lista.
 	ArchivedAt *time.Time
+	// OriginID: a primeira execução do conjunto, quando esta veio de outra (repeat.go). 0: não veio.
+	OriginID int64
 }
 
 // Finished: concluída ou cancelada (o motor não mexe mais nela).

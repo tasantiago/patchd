@@ -16,6 +16,8 @@ const (
 	OpPause  = "pause"
 	OpResume = "resume"
 	OpCancel = "cancel"
+	// OpReplace: a repetição encerra a execução que o servidor pausou, para a nova sair no lugar.
+	OpReplace = "replace"
 )
 
 // ErrState: a operação não vale no estado atual (pausar uma pausada, cancelar uma concluída).
@@ -58,6 +60,11 @@ func Change(ctx context.Context, st ChangeStore, c Campaign, op, by string) (can
 			return 0, fmt.Errorf("%w: a campanha já está %s", ErrState, c.State)
 		}
 		c.State, c.Detail = StateCanceled, "cancelada por "+by
+	case OpReplace:
+		if c.State != StatePaused || c.PausedByPerson() {
+			return 0, fmt.Errorf("%w: a campanha está %s; só a que o servidor pausou dá lugar à próxima execução", ErrState, c.State)
+		}
+		c.State, c.Detail = StateCanceled, "encerrada pela "+by+"; estava pausada: "+c.Detail
 	default:
 		return 0, fmt.Errorf("operação desconhecida %q", op)
 	}
@@ -75,7 +82,7 @@ func Change(ctx context.Context, st ChangeStore, c Campaign, op, by string) (can
 	if !ok {
 		return 0, ErrChanged
 	}
-	if op != OpCancel {
+	if op != OpCancel && op != OpReplace {
 		return 0, nil
 	}
 	for idx := range c.StageCount() {

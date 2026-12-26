@@ -405,4 +405,5 @@ func TestCampanhaDeInstalarNoLinux(t *testing.T) {
 	if b := pagina(h, "GET", "/painel/campanhas/1", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "vlc nos computadores com Linux") {
 		t.Error("a página da campanha diz o que ela leva")
 	}
+	deNovoIgual(t, h, st)
 }

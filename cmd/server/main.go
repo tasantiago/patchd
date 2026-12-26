@@ -527,7 +527,9 @@ func run(args []string, look config.Lookup, stdout, stderr io.Writer) (code int)
 			return slices.Contains(caps, protocol.CapabilityShutdown), err
 		}
 		engine = eng
-		safego.Loop(ctx, logger, "campanhas", func(ctx context.Context) { campaignLoop(ctx, logger, pg, eng) })
+		safego.Loop(ctx, logger, "campanhas", func(ctx context.Context) {
+			campaignLoop(ctx, logger, pg, eng, func(ctx context.Context, now time.Time) error { return api.RunRepeats(ctx, pg, logger, now) })
+		})
 		logger.Info("campanhas ligadas: o servidor libera as etapas a cada minuto")
 	}
 

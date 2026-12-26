@@ -379,6 +379,15 @@ type Store interface {
 	RequestResend(ctx context.Context, id int64, reasons []string, detail, from string) (bool, error)
 	ArchiveCampaigns(ctx context.Context, ids []int64, archive bool, at time.Time) (int, error)
 	DeleteCampaign(ctx context.Context, id int64) (bool, error)
+	// As que repetem (docs/campanhas-que-repetem.md).
+	CampaignRepeats(ctx context.Context) ([]campaign.Repeat, error)
+	CampaignRepeat(ctx context.Context, origin int64) (campaign.Repeat, bool, error)
+	SetCampaignRepeat(ctx context.Context, r campaign.Repeat) error
+	StopCampaignRepeat(ctx context.Context, origin int64) (bool, error)
+	SkipCampaignRepeat(ctx context.Context, origin int64, due, next, at time.Time, note string) (bool, error)
+	CreateRepeatedCampaign(ctx context.Context, c campaign.Campaign, targets []campaign.Target, due, next time.Time) (int64, bool, error)
+	LatestRun(ctx context.Context, origin int64) (campaign.Campaign, bool, error)
+	CampaignRuns(ctx context.Context, origin int64, limit int) ([]campaign.Run, error)
 	CampaignWakes(ctx context.Context, id int64, idx int) ([]campaign.WakeRecord, error)
 	// O terminal do administrador (docs/terminal.md).
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)

@@ -94,6 +94,10 @@ type campaignForm struct {
 	// sistema, a chave do nome e o fabricante) e as versões marcadas.
 	RemoveOS, RemoveKey, RemovePub string
 	RemoveVersions                 []string
+	// Repeat: a repetição (campaignrepeat.go); Origin, a campanha de onde veio o "executar de novo".
+	Repeat repeatForm
+	repeat *campaign.Repeat
+	Origin int64
 }
 
 type campaignsView struct {
@@ -106,6 +110,7 @@ type campaignsView struct {
 	CanNew               bool // admin e chave de jobs
 	NoKey                bool // admin sem a chave: o formulário não aparece
 	Form                 campaignForm
+	Repeats              []repeatRow // as que repetem, fora das arquivadas
 }
 
 func campaignLabel(s string) string {
@@ -206,6 +211,13 @@ func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	v.Archived = r.URL.Query().Get("arquivadas") == "1"
+	v.Form.Repeat = v.Form.Repeat.with(v.Form.TZ, true)
+	if !v.Archived {
+		if v.Repeats, err = a.repeatRows(r.Context()); err != nil {
+			a.internalError(w, r, "listar as campanhas que repetem", err)
+			return
+		}
+	}
 	shown := 0
 	for _, c := range list {
 		if c.ArchivedAt != nil {
@@ -228,7 +240,7 @@ func (a *api) renderCampaigns(w http.ResponseWriter, r *http.Request, status int
 			typ += ", às " + fmt.Sprintf("%02d:%02d", int(c.Daily.Start.Hours()), int(c.Daily.Start.Minutes())%60)
 		}
 		v.Rows = append(v.Rows, campaignRow{ID: c.ID, Name: c.Name, Type: typ, Sources: dash(c.Target()),
-			Rings: stagesProgress(c), Legacy: !c.Located() && c.Provider == "", State: c.State, Label: campaignLabel(c.State), Detail: dash(c.Detail),
+			Rings: stagesProgress(c), Legacy: !c.Located() && c.Provider == "", State: c.State, Label: runLabel(c.State, c.Detail), Detail: dash(c.Detail),
 			By: c.CreatedBy, Created: ago(a.now().Sub(c.CreatedAt))})
 	}
 	a.render(w, r, status, "campanhas", v)
@@ -284,6 +296,7 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 	f.MicrosoftOn = a.microsoftAllowed()
 	f.Resend, _ = strconv.Atoi(r.PostFormValue("reenvios"))
 	f.Wake = r.PostFormValue("ligar") == "1"
+	f.Origin, _ = strconv.ParseInt(r.PostFormValue("origem"), 10, 64)
 	f.scopeIn = readScopeInput(r.PostForm)
 	f.Scope = scopeFormFrom(o, f.scopeIn, "")
 	c := campaign.Campaign{Name: f.Name, Type: f.Type, Observe: time.Duration(f.ObserveH) * time.Hour,
@@ -365,6 +378,10 @@ func (a *api) parseCampaignFields(r *http.Request, o *deployOverview) (campaign.
 			return c, f, "Informe os KBs da campanha (ex.: KB5127648)."
 		}
 	}
+	var problem string
+	if f.Repeat, f.repeat, problem = parseRepeat(r.PostForm, a.panelLocation()); problem != "" {
+		return c, f, problem
+	}
 	// Nos outros tipos, o campo de fontes está escondido (Aula 16.6): o que ficou nele de
 	// antes de trocar o tipo é ignorado, como o programa e o aviso. A validação completa vem
 	// com o escopo (parseCampaignForm).
@@ -402,6 +419,7 @@ type campaignConfirmView struct {
 	WakeL           string
 	Changed         bool       // o escopo mudou entre a conferência e a confirmação
 	Ahead           *aheadView // o que já vai sozinho, e a campanha não segura
+	RepeatL         string     // a repetição, com a primeira data
 	Stopped         int        // quantas atualizações acabaram de deixar de ir sozinhas
 }
 
@@ -456,6 +474,12 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 		a.renderCampaigns(w, r, status, v)
 		return
 	}
+	origin, repeating, err := a.campaignOrigin(r.Context(), r.PostForm)
+	if err != nil {
+		a.internalError(w, r, "ler a campanha de origem", err)
+		return
+	}
+	c.OriginID = origin
 	stopped := 0
 	if r.PostFormValue("parar") == "1" {
 		if stopped, err = a.stopAhead(r, s, c); err != nil {
@@ -472,10 +496,14 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 			return
 		}
 		v.Changed, v.Stopped = changed, stopped
+		a.confirmRepeat(r, &v, c, f, repeating)
 		a.render(w, r, http.StatusOK, "campanha-conferir", v)
 		return
 	}
 	c.CreatedBy = s.Username
+	if f.repeat != nil && f.Repeat.Later {
+		c.Store()
+	}
 	id, err := a.store.CreateLocatedCampaign(r.Context(), c, targets)
 	if err != nil {
 		a.internalError(w, r, "criar campanha", err)
@@ -484,7 +512,21 @@ func (a *api) newCampaignAction(w http.ResponseWriter, r *http.Request, s panel.
 	a.logger.Info("campanha criada pelo painel", "campaign_id", id, "tipo", c.Type, "etapas", c.StagesText(false), "alvos", len(targets),
 		"fontes", len(c.Sources), "programa", c.Target(), "janela", c.UseWindow, "username", s.Username, "request_id", RequestID(r.Context()))
 	a.audit(r, s, "campanha.criar", fmt.Sprintf("campanha %d", id), texto.Clip(fmt.Sprintf("%s · %s · %d equipamento(s) · %s", c.Name, typeLabel(c.Type), len(targets), scopeAuditText(*c.Scope)), 2000))
-	http.Redirect(w, r, fmt.Sprintf("/painel/campanhas/%d?criada=1", id), http.StatusSeeOther)
+	done := "criada=1"
+	if f.repeat != nil {
+		done = "criada=repete"
+		if f.Repeat.Later {
+			done = "criada=guardada"
+		}
+		if origin == 0 {
+			origin = id
+		}
+		if err := a.setRepeat(r, s, *f.repeat, origin, id); err != nil {
+			a.logger.Error("a campanha foi criada, e a repetição não", "campaign_id", id, "error", err, "request_id", RequestID(r.Context()))
+			done = "erro=sem-repeticao"
+		}
+	}
+	http.Redirect(w, r, fmt.Sprintf("/painel/campanhas/%d?%s", id, done), http.StatusSeeOther)
 }
 
 // campaignConfirm monta a conferência com o plano do servidor.
@@ -546,7 +588,11 @@ func (a *api) campaignConfirm(r *http.Request, s panel.Session, o *deployOvervie
 	if len(v.Scope.Excluded) > 0 {
 		v.Warnings = append(v.Warnings, "Equipamentos dos andares escolhidos com conflito de localização ficaram fora (entram só com o prédio inteiro).")
 	}
-	v.Warnings = append(v.Warnings, "O escopo fica gravado na criação: equipamentos novos nos prédios não entram depois; o que mudar de prédio (ou de andar, nos escolhidos por andar e no piloto por andar) não recebe job, com o motivo nas liberações. As pendências, aprovações e versões continuam conferidas na hora de cada liberação.")
+	again := ""
+	if f.repeat != nil {
+		again = " Cada execução da repetição refaz a lista de equipamentos."
+	}
+	v.Warnings = append(v.Warnings, "O escopo fica gravado na criação: equipamentos novos nos prédios não entram depois; o que mudar de prédio (ou de andar, nos escolhidos por andar e no piloto por andar) não recebe job, com o motivo nas liberações. As pendências, aprovações e versões continuam conferidas na hora de cada liberação."+again)
 	if c.Wake {
 		v.WakeL = fmt.Sprintf("%d min antes da janela (ou do horário), só para as máquinas da etapa liberada", int(campaign.WakeLead/time.Minute))
 		v.Warnings = append(v.Warnings, fmt.Sprintf("Ligar pela rede: %d min antes da janela do prédio (ou do horário fixo), o servidor pede a um agente ligado da mesma sub-rede o pacote mágico para cada máquina da etapa liberada com job da campanha e sem check-in há mais de %d min; as das etapas seguintes não são ligadas antes da liberação. Quando os jobs dela terminam, manda desligar só as que acordaram assim, e o agente só desliga sem ninguém conectado. Precisa do Wake on LAN pronto (aba Hardware › Ligar pela rede) e de um agente ligado em cada sub-rede.", int(campaign.WakeLead/time.Minute), int(campaign.WakeOffline/time.Minute)))
@@ -666,6 +712,7 @@ type campaignView struct {
 	PilotTotal, PilotOK int
 	WaitWindowN, WaitPN int
 	ScopeL              string
+	Repeat              *repeatView // executar de novo, a repetição e as execuções
 }
 
 // campaignProgressRow: o andamento de um prédio (ou do andar piloto) numa campanha por localização.
@@ -701,7 +748,7 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.C, v.Title = c, fmt.Sprintf("Campanha %d", c.ID)
-	v.TypeLabel, v.State, v.StateLabel = typeLabel(c.Type), c.State, campaignLabel(c.State)
+	v.TypeLabel, v.State, v.StateLabel = typeLabel(c.Type), c.State, runLabel(c.State, c.Detail)
 	v.When = "prazo de " + hoursLabel(int(c.TTL.Hours())) + " por job"
 	if c.UseWindow {
 		v.When = "na janela de manutenção do prédio de cada equipamento"
@@ -771,6 +818,13 @@ func (a *api) campaignPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if c.Located() {
+		if v.Repeat, err = a.campaignRepeatView(r.Context(), c, v.Admin); err != nil {
+			a.internalError(w, r, "ler a repetição", err)
+			return
+		}
+		if v.Repeat != nil && v.Repeat.On && len(v.Repeat.Runs) == 1 {
+			v.CanDelete = false // é dela que sai a próxima
+		}
 		if err := a.campaignProgress(r, c, stageJobs, &v); err != nil {
 			a.internalError(w, r, "ler o andamento por prédio", err)
 			return
@@ -986,6 +1040,10 @@ func (a *api) campaignCSV(w http.ResponseWriter, r *http.Request) {
 func campaignFlash(r *http.Request, b *pageBase) {
 	q := r.URL.Query()
 	switch {
+	case q.Get("criada") == "repete":
+		b.Flash = "Campanha criada, com a repetição ligada: o servidor libera a primeira etapa no próximo minuto, e cria a próxima execução na data."
+	case q.Get("criada") == "guardada":
+		b.Flash = "Campanha guardada, com a repetição ligada: nada executa agora, e a primeira execução sai na data."
 	case q.Has("criada"):
 		b.Flash = "Campanha criada: o servidor libera a primeira etapa no próximo minuto."
 	case q.Get("feito") == "pausar":
@@ -996,6 +1054,16 @@ func campaignFlash(r *http.Request, b *pageBase) {
 		b.Flash = "Reenvio pedido: no próximo minuto o servidor refaz o plano de cada máquina e manda os jobs de novo (a que já não precisa sai como dispensada). O que falhar de novo pausa a campanha de novo."
 	case q.Get("feito") == "desarquivar":
 		b.Flash = "Campanha desarquivada: ela volta para a lista."
+	case q.Get("feito") == "repetir":
+		b.Flash = "Repetição ligada: na data, o servidor cria a próxima execução sozinho."
+	case q.Get("feito") == "parar-repeticao":
+		b.Flash = "Esta campanha não repete mais. O que já executou continua aqui."
+	case q.Get("erro") == "repeticao":
+		b.Error = "A repetição não foi gravada: escolha o ritmo, os dias e a hora (HH:MM)."
+	case q.Get("erro") == "sem-repeticao":
+		b.Error = "A campanha foi criada, mas a repetição não foi gravada. Ligue em \"Repetir esta campanha\", abaixo."
+	case q.Get("erro") == "sem-programa":
+		b.Error = "O programa desta campanha não está mais no inventário de nenhum computador: não há o que remover."
 	case q.Get("erro") == "confirmar":
 		b.Error = "Para excluir, marque a confirmação."
 	case q.Get("erro") == "reenvio-vazio":
@@ -1014,7 +1082,8 @@ func campaignFlash(r *http.Request, b *pageBase) {
 func (a *api) campaignChangeAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	id, ok := campaignID(r)
 	ops := map[string]string{"pausar": campaign.OpPause, "retomar": campaign.OpResume, "cancelar": campaign.OpCancel, "reenviar": "reenviar",
-		"arquivar": "arquivar", "desarquivar": "desarquivar", "excluir": "excluir"}
+		"arquivar": "arquivar", "desarquivar": "desarquivar", "excluir": "excluir",
+		"de-novo": "de-novo", "repetir": "repetir", "parar-repeticao": "parar-repeticao"}
 	op, known := ops[r.PathValue("op")]
 	if !ok || !known {
 		http.NotFound(w, r)
@@ -1032,6 +1101,12 @@ func (a *api) campaignChangeAction(w http.ResponseWriter, r *http.Request, s pan
 	switch op {
 	case "reenviar":
 		a.campaignResendAction(w, r, s, c)
+		return
+	case "de-novo":
+		a.campaignAgainAction(w, r, s, c)
+		return
+	case "repetir", "parar-repeticao":
+		a.campaignRepeatAction(w, r, s, c, op == "parar-repeticao")
 		return
 	case "arquivar", "desarquivar", "excluir":
 		a.campaignArchiveAction(w, r, s, c, op)

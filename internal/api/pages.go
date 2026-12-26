@@ -2096,7 +2096,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <h1>Automação <span class="muted">› Campanhas</span></h1>
 {{template "automacao-abas" "campanhas"}}
 <p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra “Como usar esta página” para entender pausas e reenvios.</p>
-<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
+{{template "campanhas-que-repetem" .}}<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
 <span class="acoes">{{if .Archived}}<a href="/painel/campanhas">← Campanhas</a>{{else}}{{if and .Admin .NFinished}}<form class="inline" method="post" action="/painel/campanhas/arquivar-encerradas"><button class="sec" type="submit" title="tiram da lista as concluídas e as canceladas; nada se perde">Arquivar as encerradas ({{.NFinished}})</button></form>{{end}}{{if .NArchived}} <a href="/painel/campanhas?arquivadas=1">Arquivadas ({{.NArchived}})</a>{{end}}{{end}}</span></div>{{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>ID</th><th>Nome</th><th>Tipo</th><th>Alvo</th><th>Etapas</th><th>Estado</th><th>Detalhe</th><th>Criada</th></tr></thead>
 <tbody>{{range .Rows}}<tr><td class="num"><a href="/painel/campanhas/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/campanhas/{{.ID}}">{{.Name}}</a></td><td>{{.Type}}</td><td>{{.Sources}}</td><td>{{if .Legacy}}<span class="muted">antiga · grupos de implantação removidos</span> {{end}}{{.Rings}}</td>
@@ -2146,6 +2146,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </fieldset>
 <fieldset class="campo"><legend>Ligar pela rede</legend><label class="opcao"><input type="checkbox" name="ligar" value="1" {{if .Form.Wake}}checked{{end}}><span><b>Ligar as desligadas no início da janela e desligar depois as que o patchd ligou</b>
 <small>só com a janela do prédio ou o horário fixo, e só na etapa liberada; o agente só desliga sem ninguém conectado. Precisa do Wake on LAN pronto e de um agente ligado em cada sub-rede</small></span></label></fieldset>
+{{template "campanha-repetir" .Form.Repeat}}{{if .Form.Origin}}<input type="hidden" name="origem" value="{{.Form.Origin}}">{{end}}
 <div class="acoes"><button type="submit">Conferir</button> <span class="muted">Nada é criado antes da conferência.</span></div>
 </form></section>{{end}}
 {{template "fim"}}{{end}}
@@ -2160,18 +2161,20 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <dt>Piloto</dt><dd>{{if .Scope.PilotL}}{{.Scope.PilotL}} ({{.Scope.PilotN}} equipamento(s)){{else}}sem piloto{{end}}</dd>
 <dt>Observação</dt><dd>{{if .Scope.PilotL}}{{.ObserveL}} depois de o piloto terminar sem falha{{else}}— (sem piloto, uma etapa só){{end}}</dd>
 {{if .Form.Wake}}<dt>Ligar pela rede</dt><dd>{{.WakeL}}; desligar depois as que o patchd ligou</dd>{{end}}
-<dt>Reenvios automáticos</dt><dd>{{if .Form.Resend}}até {{.Form.Resend}} vez(es) por máquina, nas falhas e nos expirados{{else}}nenhum: a primeira falha pausa a campanha{{end}}</dd>
+<dt>Reenvios automáticos</dt><dd>{{if .Form.Resend}}até {{.Form.Resend}} vez(es) por máquina, nas falhas e nos expirados{{else}}nenhum: a primeira falha pausa a campanha{{end}}</dd>{{if .RepeatL}}
+<dt>Repetir</dt><dd>{{.RepeatL}}</dd>{{end}}
 </dl></div>
 {{if .Changed}}<p class="aviso atencao">O escopo mudou desde a conferência (equipamentos entraram, saíram ou mudaram de lugar, ou uma janela mudou). Confira de novo antes de criar.</p>{{end}}
 {{template "campanha-entrega" .}}{{template "campanha-escopo-conferir" .Scope}}
 {{range .Warnings}}<p class="aviso atencao">{{.}}</p>{{end}}
-<p>Ao criar, o servidor libera a primeira etapa no próximo minuto: os jobs vão para máquinas de verdade.</p>
+{{if .Form.Repeat.Later}}<p>Ao criar, nada executa: a primeira execução sai na data da repetição.</p>{{else}}<p>Ao criar, o servidor libera a primeira etapa no próximo minuto: os jobs vão para máquinas de verdade.</p>{{end}}
 <form class="lote" id="criar" method="post" action="/painel/campanhas/nova">
 <input type="hidden" name="nome" value="{{.Form.Name}}"><input type="hidden" name="tipo" value="{{.Form.Type}}">
 <input type="hidden" name="fontes" value="{{.Form.Sources}}"><input type="hidden" name="quando" value="{{.Form.When}}"><input type="hidden" name="hora" value="{{.Form.DailyStart}}"><input type="hidden" name="duracao" value="{{.Form.DailyDur}}">
 <input type="hidden" name="programa" value="{{.Form.Program}}"><input type="hidden" name="programa_linux" value="{{.Form.Linux}}"><input type="hidden" name="aviso" value="{{.Form.Delay}}">{{if .Form.Microsoft}}<input type="hidden" name="microsoft" value="1">{{end}}{{if .Form.Close}}<input type="hidden" name="fechar" value="{{.Form.Close}}">{{end}}<input type="hidden" name="reenvios" value="{{.Form.Resend}}">{{if .Form.Wake}}<input type="hidden" name="ligar" value="1">{{end}}
 <input type="hidden" name="observacao" value="{{.Form.ObserveH}}"><input type="hidden" name="prazo" value="{{.Form.TTLH}}">
 {{range .Scope.Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}<input type="hidden" name="escopo_hash" value="{{.Scope.Digest}}">
+{{range .Form.Repeat.Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}{{if .Form.Origin}}<input type="hidden" name="origem" value="{{.Form.Origin}}">{{end}}
 {{if .Form.RemoveKey}}<input type="hidden" name="remover_so" value="{{.Form.RemoveOS}}"><input type="hidden" name="remover_nome" value="{{.Form.RemoveKey}}"><input type="hidden" name="remover_fab" value="{{.Form.RemovePub}}">{{range .Form.RemoveVersions}}<input type="hidden" name="versao" value="{{.}}">{{end}}{{end}}
 <button type="submit" name="confirmar" value="1">Criar campanha</button>
 <button class="sec" type="submit" name="corrigir" value="1">Corrigir</button>
@@ -2211,7 +2214,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label><input type="checkbox" name="confirmo" value="1" required> Entendo que a campanha some de vez; os jobs dela continuam em Automação › Jobs, sem a ligação com ela.</label>
 <button class="perigo" type="submit">Excluir de vez</button></form></details>{{end}}
 </div>{{end}}</div>
-{{if .Progress}}<div class="card" id="progresso"><div class="card-cab"><h2>Progresso por prédio</h2><span class="muted">{{len .Progress}} linha(s)</span></div><div class="tabela"><table>
+{{template "campanha-repeticao" .}}{{if .Progress}}<div class="card" id="progresso"><div class="card-cab"><h2>Progresso por prédio</h2><span class="muted">{{len .Progress}} linha(s)</span></div><div class="tabela"><table>
 <thead><tr><th>Etapa</th><th>Prédio</th><th>Equip.</th><th>Concluídos</th><th>Em execução</th><th>Aguardando janela</th><th>Aguardando piloto</th><th>Adiados</th><th>Falhas</th><th>Dispensados</th><th>Sem job</th><th>Próxima janela</th></tr></thead>
 <tbody>{{range .Progress}}<tr><td>{{.Stage}}</td><td>{{.Name}}</td><td class="num">{{.Total}}</td><td class="num">{{.Done}}</td><td class="num">{{.Running}}</td><td class="num">{{.WaitWindow}}</td><td class="num">{{.WaitPilot}}</td><td class="num">{{.Postponed}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Dismissed}}</td><td class="num">{{.NoJob}}</td><td>{{.Next}}</td></tr>{{end}}</tbody></table></div>
 <p class="muted">"Sem job": a etapa foi liberada e a máquina ficou fora (o motivo está nas liberações: em dia, mudou de prédio, aposentada...).</p></div>{{end}}

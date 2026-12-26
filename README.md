@@ -92,7 +92,7 @@ As áreas abaixo representam o **escopo e a direção do projeto**, e não uma g
 | Atualizações | Consultas às fontes nativas e identificação de correções disponíveis ou instaladas. |
 | Conformidade | Avaliação baseada em políticas, fonte dos dados e atualidade das observações. |
 | Jobs | Solicitação, autorização, acompanhamento e verificação de tarefas específicas. |
-| Campanhas | Planejamento de implantações controladas, por etapas ou anéis. |
+| Campanhas | Planejamento de implantações controladas, por etapas ou anéis; executar de novo ou repetir toda semana ou todo mês. |
 | Segurança | Identidade dos agentes, autenticação, autorização e rastreabilidade de operações. |
 | Autoatendimento | Catálogo, solicitações e sugestões de software, quando suportados e habilitados. |
 | Shield | Pontuação de proteção de cada máquina (0–100%), selo 100%, sequência, níveis, conquistas, missões e ranking coletivo; desligado por padrão. |
@@ -784,6 +784,7 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/isca.md](docs/isca.md) | Iscas contra sequestro de arquivos: o aviso (e o isolamento) quando um programa começa a cifrar tudo. |
 | [docs/desaparecidos.md](docs/desaparecidos.md) | Computador perdido ou roubado: o que fazer, o que estava protegido e o aviso se ele der sinal. |
 | [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |
+| [docs/campanhas-que-repetem.md](docs/campanhas-que-repetem.md) | Executar uma campanha de novo, ou deixá-la sair sozinha toda semana ou todo mês. |
 | [docs/nao-atrapalhar.md](docs/nao-atrapalhar.md) | A campanha espera a reunião ou a apresentação da pessoa acabar, com limite. |
 | [docs/registros-recusados.md](docs/registros-recusados.md) | Quem não consegue se registrar e por quê; renovar o token sem trocar o instalador da GPO. |
 | [docs/siem.md](docs/siem.md) | A trilha de auditoria e os eventos de segurança dos computadores no SIEM da instituição, com 33 regras de detecção prontas. |

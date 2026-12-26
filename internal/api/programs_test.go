@@ -247,6 +247,7 @@ func TestCampanhaDeRemocaoPeloPainel(t *testing.T) {
 	if b := pagina(h, "GET", "/painel/campanhas/1", sessaoAdmin, nil).Body.String(); !strings.Contains(b, "remover Programa MSI (X), todas as versões") {
 		t.Errorf("página da campanha:\n%s", b)
 	}
+	deNovoIgual(t, h, st)
 	// Corrigir volta à página do programa.
 	form.Del("confirmar")
 	form.Del("escopo_hash")
@@ -365,6 +366,7 @@ func TestRemoverProgramaDoMacPeloPainel(t *testing.T) {
 	if c, _, _ := st.Campaign(ctx, 1); c.Remove == nil || c.Remove.OS != "darwin" || len(c.Remove.Names) != 1 {
 		t.Errorf("criada: %+v", c.Remove)
 	}
+	deNovoIgual(t, h, st)
 
 	// Os duplicados: a cópia antiga, noutra pasta, sai pelo lote.
 	dup := url.Values{"so": {"darwin"}, "nome": {"\u200eleitor x"}, "fab": {"Fab"}, "arq": {""}}

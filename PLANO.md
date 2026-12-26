@@ -587,3 +587,9 @@ Desde 24/12, aprovar uma atualização já instala no parque. A entrega para qua
 | EF3 | **Qual trocar primeiro:** os computadores em ordem de necessidade, com o motivo, para o pedido de compra | feito: docs/renovacao.md |
 | EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | feito: docs/relatorio-do-mes.md |
 | EF99 | Caça a bugs (o alarme falso de queda em massa, as contas cortadas nos 1.000 mais novos, a impressão cortada, a senha da BIOS com a página fechada no meio), testes que faltam e o relatório | feito: RELATORIO-2026-12-25-suporte.md |
+
+## Fase 21: pedidos de 26/12/2026
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| CR1 | *"possibilidade de criar campanhas recorrentes, que eu possa marcar para reexecutar, sem precisar criar uma nova"*: executar de novo pela conferência já preenchida; repetir toda semana, todo mês ou dias depois da segunda terça-feira; cada execução com os equipamentos do dia e o próprio resultado; e o aviso no canal quando uma não sai (docs/campanhas-que-repetem.md) | **feito** |
