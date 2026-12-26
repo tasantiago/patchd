@@ -320,12 +320,17 @@ func (a *api) provisionForm(ctx context.Context, o provision.Order, all []equip,
 		}
 		f.ImageID, f.Why = suggestImage(f.Images, past, o.Unit, osNow)
 	}
-	units, places := map[string]bool{}, map[string]bool{}
-	for _, as := range assets {
-		units[as.Unit], places[as.Building] = true, true
-	}
-	f.Units, f.Places = sortedKeys(units, maxProvisionUnits), sortedKeys(places, maxProvisionUnits)
+	f.Units, f.Places = assetNames(assets)
 	return f, nil
+}
+
+// assetNames: os setores e os prédios do patrimônio, para completar o que se escreve.
+func assetNames(assets map[string]store.AssetLocation) (units, places []string) {
+	u, p := map[string]bool{}, map[string]bool{}
+	for _, as := range assets {
+		u[as.Unit], p[as.Building] = true, true
+	}
+	return sortedKeys(u, maxProvisionUnits), sortedKeys(p, maxProvisionUnits)
 }
 
 func sortedKeys(m map[string]bool, most int) []string {
@@ -622,6 +627,7 @@ type provisionView struct {
 	Version      int64 // a ficha que a pessoa leu
 	Arrival      *arrivalView
 	Waiting      bool // o computador ainda não voltou
+	Report       string
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -656,6 +662,9 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Waiting = v.Open && o.InstalledAt == nil
+	if o.State == provision.Installed || o.State == provision.Delivered {
+		v.Report = reportPath(o.ID)
+	}
 	before := cmp.Or(o.Previous, "não estava no parque")
 	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: strings.TrimSpace(e.Manufacturer + " " + e.Model)},
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
@@ -861,11 +870,11 @@ func init() {
 	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
 <p class="muted">Ficha nº {{.Row.ID}}, aberta em {{.Row.Created}} por {{.Row.CreatedBy}}.</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
-{{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Encerrada{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
+{{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
 {{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>Pode formatar</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div><ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
-{{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
+{{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if $.Report}}<p class="acoes"><a class="btn" href="{{$.Report}}">{{if $.Open}}Conferir e entregar{{else}}Relatório de entrega{{end}}</a></p>{{end}}{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
 {{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
 {{if .Checks}}<div class="card" id="autorizar"><div class="card-cab"><h2>Autorizar a formatação</h2></div>
 <ul class="seg-itens">{{range .Checks}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>

@@ -86,7 +86,31 @@ lugar só.
 **A ficha não percebeu?** Em *O computador já voltou, e a ficha não percebeu?*, diga o nome dele no parque. Acontece quando o fabricante não gravou a série
 e o computador ainda está com o nome provisório.
 
-## 5. O histórico de formatações
+## 5. O relatório de entrega e conformidade
+
+Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório compara o que foi pedido com o que o computador é agora:
+
+| Item | Conforme quando |
+|---|---|
+| **Nome na rede** | É o da ficha |
+| **Sistema** | É o da imagem, com a edição dela |
+| **Contato com o patchd** | O agente falou nas últimas 24 horas |
+| **Atualizações** | Nenhuma correção faltando, nem reinício pendente |
+| **Segurança** | Cada defesa fora do lugar é uma linha: cifra do disco, firewall, antivírus ([seguranca-dispositivos.md](seguranca-dispositivos.md)) |
+| **Antivírus no Vision One** | O computador aparece no console, onde a integração está ligada |
+| **Programas do setor** | O que a [Padronização](padronizacao.md) pede está instalado, onde ela é usada |
+| **Senha do administrador local** | É única e está guardada, onde a troca automática está ligada |
+
+O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
+
+**Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
+
+**Registrar a entrega** pede quem recebeu e confirma o destino. Se algo não está conforme, é preciso marcar que a entrega sai assim mesmo, e isso fica
+escrito. O relatório é **guardado como estava** naquela hora: o que o computador virar depois não o muda.
+
+A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de quem recebeu.
+
+## 6. O histórico de formatações
 
 **Provisionamento › Histórico de formatações** junta duas coisas:
 
@@ -98,7 +122,7 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
 
-## 6. A ficha
+## 7. A ficha
 
 Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, quem autorizou, e quando. **Cancelar** pede o porquê e
 libera o computador para outra ficha.
@@ -113,8 +137,9 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
+| Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pronto`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

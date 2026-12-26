@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -158,6 +160,33 @@ func (p *Postgres) ArriveProvisionOrder(ctx context.Context, id int64, machineID
 	})
 }
 
+// DeliverProvisionOrder entrega o computador que já voltou, com o destino que valeu (setor, sala, prédio e quem vai usar) e o relatório da hora. ok falso: a
+// ficha não estava pronta para entregar.
+func (p *Postgres) DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error) {
+	texto.CleanAll(&o)
+	texto.CleanAll(&d)
+	doc, err := json.Marshal(d)
+	if err != nil {
+		return false, err
+	}
+	return p.moveProvision(ctx, o.ID, d.At, provision.EventDelivered, deliveryDetail(d), d.By, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		return tx.Exec(ctx, `
+			UPDATE provision_orders SET state = 'entregue', closed_at = $2, closed_by = $3, close_note = $4, updated_at = $2, delivery = $5, building = $6, room = $7, unit = $8, person = $9
+			WHERE id = $1 AND state = 'instalada'`, o.ID, d.At, d.By, d.Note, doc, o.Building, o.Room, o.Unit, o.Person)
+	})
+}
+
+func deliveryDetail(d provision.Delivery) string {
+	s := "a " + d.To
+	switch n := d.PendingItems(); {
+	case n == 1:
+		s += ", com 1 item sem estar conforme"
+	case n > 1:
+		s += fmt.Sprintf(", com %d itens sem estar conformes", n)
+	}
+	return s
+}
+
 // moveProvision muda o estado da ficha (move) e guarda o acontecimento, juntos.
 func (p *Postgres) moveProvision(ctx context.Context, id int64, at time.Time, kind, detail, by string, move func(tx pgx.Tx) (pgconn.CommandTag, error)) (bool, error) {
 	tx, err := p.pool.Begin(ctx)
@@ -187,7 +216,7 @@ func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note 
 func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
-		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note
+		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL)
@@ -196,8 +225,12 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
+		var doc []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
-			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
+			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc)
+		if err == nil && doc != nil {
+			err = json.Unmarshal(doc, &o.Delivery)
+		}
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
 		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt)
 		return o, err
@@ -359,6 +392,23 @@ func (m *Memory) ArriveProvisionOrder(_ context.Context, id int64, machineID, by
 	at = at.UTC().Truncate(time.Microsecond)
 	o.State, o.NewMachineID, o.InstalledAt, o.UpdatedAt = provision.Installed, machineID, &at, at
 	m.provisionEvent(id, at, provision.EventArrived, detail, by)
+	return true, nil
+}
+
+func (m *Memory) DeliverProvisionOrder(_ context.Context, n provision.Order, d provision.Delivery) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&n)
+	texto.CleanAll(&d)
+	o := m.provisionOrder(n.ID)
+	if o == nil || o.State != provision.Installed {
+		return false, nil
+	}
+	at := d.At.UTC().Truncate(time.Microsecond)
+	d.At = at
+	o.State, o.ClosedAt, o.ClosedBy, o.CloseNote, o.UpdatedAt, o.Delivery = provision.Delivered, &at, d.By, d.Note, at, &d
+	o.Building, o.Room, o.Unit, o.Person = n.Building, n.Room, n.Unit, n.Person
+	m.provisionEvent(o.ID, at, provision.EventDelivered, deliveryDetail(d), d.By)
 	return true, nil
 }
 

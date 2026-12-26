@@ -17,6 +17,7 @@ type contratoProvisionamento interface {
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
+	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
@@ -146,6 +147,26 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 		if l := fichas(ProvisionFilter{MachineID: id, Open: true}); len(l) != 1 || l[0].State != provision.Installed || l[0].NewMachineID != "nova" || l[0].InstalledAt == nil || !l[0].InstalledAt.Equal(agora.Add(2*time.Hour)) || l[0].Previous != "PC-041200 · Windows 10" {
 			t.Errorf("depois de chegar, por %s: %+v", id, l)
 		}
+	}
+	// A entrega guarda o relatório da hora e o destino que valeu.
+	pronta := fichas(ProvisionFilter{ID: a})[0]
+	pronta.Room, pronta.Person = "SALA 900", "Rui Lima"
+	d := provision.Delivery{At: agora.Add(3 * time.Hour), By: "ana", To: "Rui \x00Lima", Note: "com o monitor", Name: "PC-041200", System: "Windows 11 Pro", Items: []provision.Item{{Label: "Nome", Result: provision.Pass}, {Label: "Atualizações", Result: provision.Pending, Text: "2 faltando"}}, Lost: []string{"Leitor de PDF"}, Programs: 12}
+	if ok, err := st.DeliverProvisionOrder(ctx, provision.Order{ID: c}, d); ok || err != nil {
+		t.Errorf("entregou a que não voltou: %t %v", ok, err)
+	}
+	if ok, err := st.DeliverProvisionOrder(ctx, pronta, d); !ok || err != nil {
+		t.Fatalf("entregar: %t %v", ok, err)
+	}
+	if ok, _ := st.DeliverProvisionOrder(ctx, pronta, d); ok {
+		t.Error("entregue duas vezes")
+	}
+	if o := fichas(ProvisionFilter{ID: a})[0]; o.State != provision.Delivered || o.Delivery == nil || o.Delivery.To != "Rui \uFFFDLima" || !o.Delivery.At.Equal(d.At) || len(o.Delivery.Items) != 2 || o.Delivery.PendingItems() != 1 ||
+		o.Delivery.Lost[0] != "Leitor de PDF" || o.Room != "SALA 900" || o.Person != "Rui Lima" || o.ClosedBy != "ana" || o.CloseNote != "com o monitor" {
+		t.Errorf("entregue: %+v %+v", o, o.Delivery)
+	}
+	if ok, _ := st.CancelProvisionOrder(ctx, a, "ana", "tarde", agora); ok {
+		t.Error("cancelou a entregue")
 	}
 	// Na mescla, a ficha segue com o equipamento.
 	if err := st.MergeMachines(ctx, "velha", "nova", "mesmo equipamento, reinstalado", AuditEvent{Username: "ana", Source: "local", At: agora}); err != nil {

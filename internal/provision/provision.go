@@ -208,6 +208,7 @@ type Order struct {
 	AuthorizedBy        string
 	ExpiresAt           *time.Time
 	ClosedAt            *time.Time // entregue ou cancelada
+	Delivery            *Delivery  // o relatório da entrega
 	ClosedBy, CloseNote string
 }
 
@@ -226,6 +227,7 @@ const (
 	EventAuthorized = "autorizada"
 	EventRevoked    = "desautorizada"
 	EventArrived    = "instalada"
+	EventDelivered  = "entregue"
 )
 
 // EventLabel: o acontecimento para a tela.
@@ -239,6 +241,8 @@ func EventLabel(kind string) string {
 		return "Autorização desfeita"
 	case EventArrived:
 		return "O computador voltou"
+	case EventDelivered:
+		return "Entregue"
 	}
 	return "Ficha " + kind
 }
@@ -318,8 +322,13 @@ func (o Order) Validate(os string) error {
 			return errors.New("sem o número de série, o nome do computador precisa ter o tombo: é por ele que o patchd o reconhece quando ele voltar")
 		}
 	}
+	return errors.Join(o.CheckPlace(), text("o chamado", o.Ticket, 0, MaxTicket), text("o motivo", o.Reason, 0, MaxReason))
+}
+
+// CheckPlace confere para onde o computador vai.
+func (o Order) CheckPlace() error {
 	return errors.Join(text("o prédio", o.Building, 0, MaxPlace), text("a sala", o.Room, 0, MaxPlace), text("o setor", o.Unit, 0, MaxPlace),
-		text("quem vai usar", o.Person, 0, MaxPerson), text("o chamado", o.Ticket, 0, MaxTicket), text("o motivo", o.Reason, 0, MaxReason))
+		text("quem vai usar", o.Person, 0, MaxPerson))
 }
 
 // Recognizes diz se o computador que se registrou é o desta ficha. A série decide, quando os dois lados a têm; sem ela, vale o tombo no nome, e por
