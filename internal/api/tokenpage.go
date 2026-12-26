@@ -60,6 +60,10 @@ func (a *api) tokenPage(w http.ResponseWriter, r *http.Request, s panel.Session)
 		http.NotFound(w, r)
 		return
 	}
+	if t.Order != 0 {
+		http.Redirect(w, r, provisionPath(t.Order), http.StatusSeeOther)
+		return
+	}
 	now := a.now()
 	v := tokenPageView{pageBase: a.baseFor(r.Context(), s, "Token de registro", "configuracao"), ID: t.ID, Note: t.Note, Created: a.stamp(t.CreatedAt), Expires: a.expiry(t.ExpiresAt),
 		State: t.Status(now), Uses: t.Uses, MaxUses: t.MaxUses, Valid: t.Refuses(now) == nil, Relay: a.relayAddr()}
@@ -94,7 +98,7 @@ func (a *api) installerToken(r *http.Request, s panel.Session, sent string) (pla
 	switch {
 	case err != nil:
 		return "", "", "", err
-	case !ok:
+	case !ok || t.Order != 0:
 		return "", "", "esse token não existe", nil
 	case t.RevokedAt != nil:
 		return "", "", fmt.Sprintf("o token %d foi revogado: crie outro", id), nil

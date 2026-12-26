@@ -59,7 +59,18 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 	if err != nil {
 		a.logger.Error("provisionamento: ler as fichas abertas", "machine_id", id, "error", err, "request_id", RequestID(ctx))
 	}
-	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.MachineID != id && o.Recognizes(serial, hostname) })
+	if len(orders) == 0 {
+		return
+	}
+	// Quem entrou com o token do pen drive é o computador da ficha, tenha a série que tiver.
+	byToken, err := a.store.ProvisionOrderByToken(ctx, id)
+	if err != nil {
+		a.logger.Error("provisionamento: ler o token do computador", "machine_id", id, "error", err, "request_id", RequestID(ctx))
+	}
+	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.ID == byToken })
+	if i < 0 {
+		i = slices.IndexFunc(orders, func(o provision.Order) bool { return o.MachineID != id && o.Recognizes(serial, hostname) })
+	}
 	if i < 0 {
 		return
 	}

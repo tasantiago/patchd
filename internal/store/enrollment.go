@@ -41,7 +41,7 @@ func (p *Postgres) CopyEnrollmentToken(ctx context.Context, id int64, hash []byt
 func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, renewed_at,
-		       (SELECT max(m.enrolled_at) FROM machines m WHERE m.enrollment_token_id = t.id)
+		       (SELECT max(m.enrolled_at) FROM machines m WHERE m.enrollment_token_id = t.id), coalesce(provision_order_id, 0)
 		FROM enrollment_tokens t ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentT
 	list := []identity.EnrollmentToken{}
 	for rows.Next() {
 		var t identity.EnrollmentToken
-		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.RenewedAt, &t.LastUseAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.RenewedAt, &t.LastUseAt, &t.Order); err != nil {
 			return nil, err
 		}
 		t.CreatedAt, t.ExpiresAt, t.RevokedAt = t.CreatedAt.UTC(), t.ExpiresAt.UTC(), utc(t.RevokedAt)

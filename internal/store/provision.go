@@ -51,16 +51,20 @@ func provisionConflict(err error) error {
 // SaveProvisionImage grava a imagem: ID zero, uma nova. ok falso: a que se ia alterar não existe.
 func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (id int64, ok bool, err error) {
 	texto.CleanAll(&i)
+	answer, err := json.Marshal(i.Answer)
+	if err != nil {
+		return 0, false, err
+	}
 	if i.ID == 0 {
 		err = p.pool.QueryRow(ctx, `
-			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12) RETURNING id`,
-			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy).Scan(&id)
+			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by, answer)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12, $13) RETURNING id`,
+			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&id)
 	} else {
 		err = p.pool.QueryRow(ctx, `
 			UPDATE provision_images SET name = $2, os = $3, kind = $4, version = $5, edition = $6, arch = $7, source = $8, sha256 = $9, notes = $10, active = $11,
-			       updated_at = $12, updated_by = $13 WHERE id = $1 RETURNING id`,
-			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy).Scan(&id)
+			       updated_at = $12, updated_by = $13, answer = $14 WHERE id = $1 RETURNING id`,
+			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy, answer).Scan(&id)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
@@ -72,13 +76,17 @@ func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (i
 func (p *Postgres) ProvisionImages(ctx context.Context) ([]provision.Image, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT i.id, i.name, i.os, i.kind, i.version, i.edition, i.arch, i.source, i.sha256, i.notes, i.active, i.created_at, i.created_by, i.updated_at, i.updated_by,
-		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada')
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada'), i.answer
 		FROM provision_images i ORDER BY i.active DESC, lower(i.name)`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (i provision.Image, err error) {
-		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses)
+		var answer []byte
+		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses, &answer)
+		if err == nil {
+			err = json.Unmarshal(answer, &i.Answer)
+		}
 		i.CreatedAt, i.UpdatedAt = i.CreatedAt.UTC(), i.UpdatedAt.UTC()
 		return i, err
 	})
@@ -242,6 +250,47 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt, o.Channel.At = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt), utc(o.Channel.At)
 		return o, err
 	})
+}
+
+// CreateProvisionToken cria o token de registro que vai no pen drive da ficha. Os que ela já tinha deixam de valer: só o pen drive mais novo registra.
+func (p *Postgres) CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE enrollment_tokens SET revoked_at = now() WHERE provision_order_id = $1 AND revoked_at IS NULL`, order); err != nil {
+		return 0, err
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, provision_order_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		hash, texto.Clean(note), expires, uses, order).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+// RevokeProvisionTokens: a ficha foi cancelada, ou a autorização, desfeita; o pen drive dela não registra mais ninguém.
+func (p *Postgres) RevokeProvisionTokens(ctx context.Context, order int64) error {
+	_, err := p.pool.Exec(ctx, `UPDATE enrollment_tokens SET revoked_at = now() WHERE provision_order_id = $1 AND revoked_at IS NULL`, order)
+	return err
+}
+
+// ProvisionOrderByToken: a ficha do pen drive com que o computador se registrou (0: nenhuma).
+func (p *Postgres) ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error) {
+	var id *int64
+	err := p.pool.QueryRow(ctx, `SELECT t.provision_order_id FROM machines m JOIN enrollment_tokens t ON t.id = m.enrollment_token_id WHERE m.id = $1`, machineID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) || id == nil {
+		return 0, ignoreNoRows(err)
+	}
+	return *id, err
+}
+
+func ignoreNoRows(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	return err
 }
 
 // SetProvisionPost guarda a mensagem da ficha no canal. Não conta como mudança da ficha.
@@ -466,6 +515,51 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 		}
 	}
 	return out[:min(len(out), limitOr(f.Limit, 500))], nil
+}
+
+func (m *Memory) CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error) {
+	if err := m.RevokeProvisionTokens(ctx, order); err != nil {
+		return 0, err
+	}
+	id, err := m.CreateEnrollmentToken(ctx, hash, texto.Clean(note), expires, uses)
+	if err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.tokens {
+		if t.ID == id {
+			t.Order = order
+		}
+	}
+	return id, nil
+}
+
+func (m *Memory) RevokeProvisionTokens(_ context.Context, order int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	for _, t := range m.tokens {
+		if t.Order == order && t.RevokedAt == nil {
+			t.RevokedAt = &now
+		}
+	}
+	return nil
+}
+
+func (m *Memory) ProvisionOrderByToken(_ context.Context, machineID string) (int64, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	mm := m.machines[machineID]
+	if mm == nil {
+		return 0, nil
+	}
+	for _, t := range m.tokens {
+		if t.ID == mm.tokenID {
+			return t.Order, nil
+		}
+	}
+	return 0, nil
 }
 
 func (m *Memory) SetProvisionPost(_ context.Context, id int64, c provision.ChannelPost) error {

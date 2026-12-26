@@ -247,6 +247,8 @@ func tokenFix(t identity.EnrollmentToken) string {
 	switch {
 	case t.ID == 0:
 		return "Em Configuração › Agente, crie um token, baixe o instalador e use-o nestes computadores."
+	case t.Order != 0:
+		return fmt.Sprintf("Ele é do pen drive da ficha %d de provisionamento. Baixe os arquivos de novo na página da ficha.", t.Order)
 	case !t.Renewable():
 		return "Este token não volta. Em Configuração › Agente, crie outro, baixe o instalador de novo e troque o arquivo."
 	}

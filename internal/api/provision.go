@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/winmedia"
 )
 
 // Provisionamento de computadores (docs/provisionamento.md): quem atende acha o computador pelo tombo ou pela série, diz qual imagem ele leva e para
@@ -596,6 +597,7 @@ func (a *api) provisionCancelAction(w http.ResponseWriter, r *http.Request, s pa
 		return
 	}
 	if done {
+		a.dropMedia(r.Context(), o.ID)
 		a.audit(r, s, "provisionamento.cancelar", o.MachineID, texto.Clip(fmt.Sprintf("ficha %d · %s · %s", o.ID, o.Hostname, strings.Join(strings.Fields(note), " ")), 600))
 	}
 	http.Redirect(w, r, provisionPath(o.ID)+"?feito=cancelada", http.StatusSeeOther)
@@ -628,6 +630,7 @@ type provisionView struct {
 	Arrival      *arrivalView
 	Waiting      bool // o computador ainda não voltou
 	Report       string
+	Media        *mediaView // o pen drive, com a formatação autorizada
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -671,6 +674,10 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
 	v.Authorized = o.State == provision.Authorized && !v.Edit
+	if v.Authorized && v.Support {
+		v.Media = a.mediaView(o, v.Image)
+		_, v.ConfirmLabel = confirmText(o)
+	}
 	if v.Edit {
 		if v.Checks, err = a.provisionChecks(ctx, o); err != nil {
 			a.internalError(w, r, "conferir o computador", err)
@@ -728,7 +735,8 @@ type imagesView struct {
 
 type imageForm struct {
 	provision.Image
-	Kinds []struct{ ID, OS, Label string }
+	Kinds                []struct{ ID, OS, Label string }
+	Languages, Keyboards []struct{ ID, Label string }
 }
 
 func osLabel(os string) string {
@@ -742,7 +750,7 @@ func (a *api) imagesView(r *http.Request, s panel.Session) (imagesView, error) {
 		v.Rows = append(v.Rows, imageRow{i, provision.KindLabel(i.Kind), osLabel(i.OS), a.stamp(i.UpdatedAt), fmt.Sprintf("%s/%d", imagesHref, i.ID)})
 	}
 	if v.Admin {
-		v.Form = &imageForm{Image: provision.Image{OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true}, Kinds: provision.Kinds}
+		v.Form = &imageForm{Image: provision.Image{OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true}, Kinds: provision.Kinds, Languages: winmedia.Languages, Keyboards: winmedia.Keyboards}
 	}
 	return v, err
 }
@@ -785,13 +793,14 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	}
 	f := r.PostFormValue
 	i := provision.Image{Name: f("nome"), Kind: f("instalador"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
-		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username}
+		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
+		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim"}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
 	isNew := i.ID == 0
 	i.Normalize()
 	problem := ""
-	if err := i.Validate(); err != nil {
-		problem = err.Error()
+	if err := errors.Join(i.Validate(), checkImageAnswer(i)); err != nil {
+		problem = strings.ReplaceAll(err.Error(), "\n", "; ")
 	} else {
 		id, ok, err := a.store.SaveProvisionImage(r.Context(), i)
 		switch {
@@ -825,6 +834,25 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	}
 	a.audit(r, s, "provisionamento.imagem", strconv.FormatInt(i.ID, 10), texto.Clip(d, 600))
 	http.Redirect(w, r, imagesHref+"?feito=gravada", http.StatusSeeOther)
+}
+
+// checkImageAnswer confere o que a imagem responde ao instalador. Um engano aqui só apareceria com o computador já apagado.
+func checkImageAnswer(i provision.Image) error {
+	known := func(l []struct{ ID, Label string }, id string) bool {
+		return id == "" || slices.ContainsFunc(l, func(x struct{ ID, Label string }) bool { return x.ID == id })
+	}
+	switch {
+	case !known(winmedia.Languages, i.Answer.Language):
+		return errors.New("escolha o idioma da lista")
+	case !known(winmedia.Keyboards, i.Answer.Keyboard):
+		return errors.New("escolha o teclado da lista")
+	}
+	if i.Answer.KMS && i.Kind == provision.KindWindows {
+		if _, ok := winmedia.KMSKey(i.Edition); !ok {
+			return fmt.Errorf("não conheço a chave de volume da edição %q: escreva-a como no instalador (Windows 11 Pro, Windows 11 Enterprise), ou desmarque a ativação por volume", i.Edition)
+		}
+	}
+	return winmedia.CheckAccount(i.Answer.Account)
 }
 
 func init() {
@@ -873,6 +901,11 @@ func init() {
 {{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
 {{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>Pode formatar</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div><ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>
+{{with .Media}}<div class="separado" id="pendrive"><h3>Pen drive de instalação</h3>{{if .Problem}}<p class="aviso atencao">Não dá para gerar agora: {{.Problem}}.</p>{{else}}<p class="muted">Os arquivos que respondem às perguntas do instalador da Microsoft e põem o agente. Copie-os para a raiz do pen drive oficial do Windows: o LEIA-ME explica.{{if .Serial}} Antes de tocar no disco, ele confere se é mesmo o computador de série <code>{{.Serial}}</code>.{{end}}{{if not .Account}} A imagem não tem conta local: o instalador vai pedir para criar uma.{{end}}</p>
+<form class="formulario" method="post" action="{{$.Row.Href}}/pendrive"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>O instalador mostra os discos e as partições.</small></span></label>
+{{if .CanWipe}}<label class="opcao"><input type="radio" name="disco" value="apagar"><span>Apagar o primeiro disco inteiro, sem perguntar<small>Só no computador desta ficha. Se houver mais de um disco, prefira escolher na tela.</small></span></label></fieldset>
+<div class="campo"><label for="pv-apaga">Para apagar sem perguntar, escreva o {{$.ConfirmLabel}} do computador</label><input type="text" id="pv-apaga" name="confirma" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>{{else}}</fieldset><p class="muted">Sem o número de série na ficha, o pen drive não tem como conferir o computador, e por isso não apaga o disco sem perguntar.</p>{{end}}
+<p class="acoes"><button type="submit">Baixar os arquivos (.zip)</button></p></form><p class="muted">Guarde o pen drive como uma senha: ele tem o token que registra este computador. Baixar de novo invalida o anterior.</p>{{end}}</div>{{end}}
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if $.Report}}<p class="acoes"><a class="btn" href="{{$.Report}}">{{if $.Open}}Conferir e entregar{{else}}Relatório de entrega{{end}}</a></p>{{end}}{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
 {{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
@@ -908,6 +941,11 @@ func init() {
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
 <div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div>
+<fieldset class="campo"><legend>O que o pen drive responde ao instalador</legend><p class="muted">Só para o instalador da Microsoft. O que ficar em branco, ele pergunta na hora.</p>
+<div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: se for outro, o instalador para e pergunta.</small></div>
+<div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="campo"><label for="im-conta">Conta local de administrador</label><input type="text" id="im-conta" name="conta" maxlength="20" spellcheck="false" autocomplete="off" value="{{.Answer.Account}}" placeholder="suporte"><small class="muted">Com ela, a instalação vai até a tela de entrada sem perguntar nada. A senha é sorteada a cada pen drive.</small></div>
+<p><label><input type="checkbox" name="kms" value="sim"{{if .Answer.KMS}} checked{{end}}> Ativação por volume (KMS ou Active Directory): usa a chave pública da edição, que a Microsoft divulga</label></p></fieldset>
 <div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
 <p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p>
 <p class="acoes"><button type="submit">Salvar</button></p></form></div>{{end}}

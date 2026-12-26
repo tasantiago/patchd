@@ -334,6 +334,7 @@ func (a *api) tgProvExecute(ctx context.Context, l store.TelegramLink, act tgAct
 		case !ok:
 			return "Nada mudou: " + errNotAuthorized.Error() + "."
 		}
+		a.dropMedia(ctx, o.ID)
 		a.auditTelegram(ctx, l.Username, l.Source, "provisionamento.desautorizar", o.MachineID, texto.Clip(fmt.Sprintf("ficha %d · %s · %s · %s", o.ID, o.Hostname, strings.Join(strings.Fields(act.Note), " "), tgViaTelegram), 600))
 		return "Autorização desfeita por " + l.Username + ": este computador não pode ser formatado."
 	case tgProvDeliver:

@@ -1,0 +1,236 @@
+package winmedia
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+func resposta() Answer {
+	return Answer{Arch: "amd64", Computer: "PC-041200", Language: "pt-BR", Region: "pt-BR", Keyboard: "0416:00010416", TimeZone: "SA Western Standard Time", Edition: "Windows 11 Pro",
+		Account: "suporte", Password: `a<b&"c'`}
+}
+
+// valores lê o XML inteiro (um erro de forma reprova) e devolve os textos de cada elemento, pelo caminho desde o "settings".
+func valores(t *testing.T, doc []byte) map[string][]string {
+	t.Helper()
+	d := xml.NewDecoder(bytes.NewReader(doc))
+	out := map[string][]string{}
+	var pilha []string
+	for {
+		tk, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return out
+		}
+		if err != nil {
+			t.Fatalf("XML malformado: %v\n%s", err, doc)
+		}
+		switch v := tk.(type) {
+		case xml.StartElement:
+			nome := v.Name.Local
+			for _, a := range v.Attr {
+				if a.Name.Local == "pass" || nome == "component" && a.Name.Local == "name" {
+					nome = strings.TrimPrefix(a.Value, "Microsoft-Windows-")
+				}
+			}
+			pilha = append(pilha, nome)
+		case xml.EndElement:
+			pilha = pilha[:len(pilha)-1]
+		case xml.CharData:
+			if s := strings.TrimSpace(string(v)); s != "" {
+				p := strings.Join(pilha[1:], "/")
+				out[p] = append(out[p], s)
+			}
+		}
+	}
+}
+
+func TestRespostaDoInstalador(t *testing.T) {
+	a := resposta()
+	doc, err := a.XML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := valores(t, doc)
+	for caminho, quer := range map[string]string{
+		"windowsPE/International-Core-WinPE/SetupUILanguage/UILanguage":                 "pt-BR",
+		"windowsPE/International-Core-WinPE/InputLocale":                                "0416:00010416",
+		"windowsPE/Setup/ImageInstall/OSImage/InstallFrom/MetaData/Value":               "Windows 11 Pro",
+		"specialize/Shell-Setup/ComputerName":                                           "PC-041200",
+		"specialize/Shell-Setup/TimeZone":                                               "SA Western Standard Time",
+		"oobeSystem/Shell-Setup/UserAccounts/LocalAccounts/LocalAccount/Name":           "suporte",
+		"oobeSystem/Shell-Setup/UserAccounts/LocalAccounts/LocalAccount/Password/Value": `a<b&"c'`,
+	} {
+		if g := strings.Join(v[caminho], "|"); g != quer {
+			t.Errorf("%s = %q, quero %q", caminho, g, quer)
+		}
+	}
+	// Sem o pedido, nada diz o que fazer com o disco: o instalador pergunta.
+	for _, proibido := range []string{"DiskConfiguration", "WillWipeDisk", "InstallTo", "<Key>W", "RunSynchronous"} {
+		if bytes.Contains(doc, []byte(proibido)) {
+			t.Errorf("a resposta sem apagar o disco tem %q", proibido)
+		}
+	}
+
+	a.WipeDisk0, a.Key = true, "W269N-WFGWX-YVC9B-4J6C9-T83GX"
+	if doc, err = a.XML(); err != nil {
+		t.Fatal(err)
+	}
+	v = valores(t, doc)
+	if g := strings.Join(v["windowsPE/Setup/DiskConfiguration/Disk/DiskID"], "|") + "/" + strings.Join(v["windowsPE/Setup/ImageInstall/OSImage/InstallTo/PartitionID"], "|"); g != "0/3" {
+		t.Errorf("o disco a apagar: %q", g)
+	}
+	if g := v["windowsPE/Setup/UserData/ProductKey/Key"]; len(g) != 1 || g[0] != a.Key {
+		t.Errorf("a chave: %q", g)
+	}
+
+	// Sem conta, o instalador pede para criar uma.
+	a = resposta()
+	a.Account, a.Password = "", ""
+	if doc, err = a.XML(); err != nil || bytes.Contains(doc, []byte("LocalAccount")) || bytes.Contains(doc, []byte("HideOnlineAccountScreens")) {
+		t.Errorf("sem conta: %v\n%s", err, doc)
+	}
+}
+
+func TestRespostaRecusaOQueNaoServe(t *testing.T) {
+	for nome, muda := range map[string]func(*Answer){
+		"arquitetura":         func(a *Answer) { a.Arch = "386" },
+		"nome comprido":       func(a *Answer) { a.Computer = "UM-NOME-COMPRIDO-DEMAIS" },
+		"nome com espaço":     func(a *Answer) { a.Computer = "PC 1" },
+		"idioma":              func(a *Answer) { a.Language = "português" },
+		"região":              func(a *Answer) { a.Region = "Brasil" },
+		"teclado":             func(a *Answer) { a.Keyboard = "abnt2" },
+		"chave":               func(a *Answer) { a.Key = "1234" },
+		"conta sem senha":     func(a *Answer) { a.Password = "" },
+		"conta do Windows":    func(a *Answer) { a.Account = "Administrador" },
+		"conta com espaço":    func(a *Answer) { a.Account = "conta local" },
+		"comando comprido":    func(a *Answer) { a.Setup = strings.Repeat("x", 260) },
+		"conferência extensa": func(a *Answer) { a.Check = strings.Repeat("x", 260) },
+	} {
+		a := resposta()
+		muda(&a)
+		if _, err := a.XML(); err == nil {
+			t.Errorf("%s: aceitou", nome)
+		}
+	}
+}
+
+func TestChaveDaEdicao(t *testing.T) {
+	for edicao, quer := range map[string]string{"Windows 11 Pro": "W269N", "windows  10 pro": "W269N", "Windows 11 Enterprise LTSC 2024": "M7XTQ", "Windows 11 Home": "", "Windows Server 2022": "", "": ""} {
+		if g, ok := KMSKey(edicao); ok != (quer != "") || !strings.HasPrefix(g, quer) {
+			t.Errorf("%q: %q %v", edicao, g, ok)
+		}
+	}
+	for ed, k := range kmsKeys {
+		if !productKey.MatchString(k) {
+			t.Errorf("%s: chave fora do formato", ed)
+		}
+	}
+	if TimeZone("America/Porto_Velho") != "SA Western Standard Time" || TimeZone("Asia/Tokyo") != "" {
+		t.Error("fuso errado")
+	}
+	for _, k := range Keyboards {
+		if !keyboardID.MatchString(k.ID) {
+			t.Errorf("teclado %q", k.ID)
+		}
+	}
+	for _, l := range Languages {
+		if !languageID.MatchString(l.ID) {
+			t.Errorf("idioma %q", l.ID)
+		}
+	}
+}
+
+func pacote(t *testing.T, k Kit) map[string]string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := k.Write(&b); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[f.Name] = string(d)
+	}
+	return out
+}
+
+func TestPacoteDoPenDrive(t *testing.T) {
+	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro 25H2", Source: `\\arquivos.exemplo.local\iso`, SHA256: strings.Repeat("a", 64), Expiry: "28/12 às 18:00", Agent: []byte("msi"), At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
+	k.Answer.WipeDisk0 = true
+	f := pacote(t, k)
+	if len(f) != 6 || f["patchd/patchd-agente.msi"] != "msi" {
+		t.Fatalf("os arquivos: %v", len(f))
+	}
+	v := valores(t, []byte(f["autounattend.xml"]))
+	// A conferência vem antes de tudo, e o comando cabe no limite do instalador.
+	for p, arq := range map[string]string{"windowsPE/Setup": "confere.cmd", "specialize/Deployment": "agente.cmd"} {
+		c := v[p+"/RunSynchronous/RunSynchronousCommand/Path"]
+		if len(c) != 1 || !strings.Contains(c[0], `%d:\patchd\`+arq) || len(c[0]) > 259 {
+			t.Errorf("%s: %q", p, c)
+		}
+	}
+	doc := f["autounattend.xml"]
+	if strings.Index(doc, "confere.cmd") > strings.Index(doc, "<DiskConfiguration>") {
+		t.Error("a conferência vem depois do disco")
+	}
+	if c := f["patchd/confere.cmd"]; !strings.Contains(c, `"%%s"=="ABC1200"`) || strings.Contains(c, "{{") || !strings.Contains(c, "goto fica") {
+		t.Errorf("a conferência: %s", c)
+	}
+	for nome, d := range f {
+		if strings.HasSuffix(nome, ".cmd") || strings.HasSuffix(nome, ".vbs") || strings.HasSuffix(nome, ".txt") || strings.HasSuffix(nome, ".xml") {
+			if strings.Count(d, "\n") != strings.Count(d, "\r\n") {
+				t.Errorf("%s tem linha sem CRLF", nome)
+			}
+		}
+		// O que o cmd e o cscript do instalador leem não pode ter acento: a página de código dele é outra.
+		if strings.HasSuffix(nome, ".cmd") || strings.HasSuffix(nome, ".vbs") {
+			for _, r := range d {
+				if r > '~' {
+					t.Errorf("%s tem %q", nome, r)
+				}
+			}
+		}
+	}
+	for _, q := range []string{"APAGADO INTEIRO", "ficha nº 7", "série ABC1200", "suporte", k.Answer.Password, "28/12 às 18:00", k.Source, k.SHA256} {
+		if !strings.Contains(f["patchd/LEIA-ME.txt"], q) {
+			t.Errorf("o LEIA-ME não diz %q", q)
+		}
+	}
+
+	// Sem a série não há conferência, e por isso não se apaga nada sem perguntar.
+	k.Serial = ""
+	if err := k.Write(io.Discard); err == nil {
+		t.Error("apagaria o disco sem conferir o computador")
+	}
+	k.Answer.WipeDisk0 = false
+	if f = pacote(t, k); len(f) != 4 || strings.Contains(f["autounattend.xml"], "confere") {
+		t.Errorf("sem série: %d arquivos", len(f))
+	}
+	for _, s := range []string{`A"B`, "A&B", "%PATH%", "A=B", "SÉRIE", "A\nB", "A)B"} {
+		k.Serial = s
+		if err := k.Write(io.Discard); err == nil {
+			t.Errorf("aceitou a série %q dentro do .cmd", s)
+		}
+	}
+	k.Serial, k.Agent = "ABC1200", nil
+	if err := k.Write(io.Discard); err == nil {
+		t.Error("pacote sem o agente")
+	}
+}

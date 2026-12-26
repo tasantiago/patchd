@@ -307,6 +307,7 @@ func (a *api) provisionRevokeAction(w http.ResponseWriter, r *http.Request, s pa
 		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {errNotAuthorized.Error()}}.Encode(), http.StatusSeeOther)
 		return
 	}
+	a.dropMedia(r.Context(), o.ID)
 	a.audit(r, s, "provisionamento.desautorizar", o.MachineID, texto.Clip(fmt.Sprintf("ficha %d · %s · %s", o.ID, o.Hostname, strings.Join(strings.Fields(note), " ")), 600))
 	http.Redirect(w, r, provisionPath(o.ID)+"?feito=desautorizada", http.StatusSeeOther)
 }
