@@ -206,6 +206,7 @@ type Store interface {
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
@@ -524,71 +525,72 @@ type api struct {
 
 	repoCache *protocol.RepoCache // nil: o check-in não anuncia o cache de repositórios
 
-	directory   Directory                            // nil: só usuários locais
-	compliance  ComplianceSource                     // nil: sem estado de compliance (armazenamento em memória)
-	custom      *customApps                          // programas incluídos pelo painel (customapps.go); nil: desligado
-	chocoSearch ChocoDescriber                       // a busca "Do Chocolatey" do Incluir programa; nil: sem ela
-	egFind      EvergreenFinder                      // a busca "Do Evergreen" do Incluir programa (a lista); nil: sem ela
-	egDescribe  EvergreenDescriber                   // e o aplicativo escolhido
-	tpManifest  *thirdparty.Live                     // regras de terceiros, para conferir o job thirdparty (Aula 14.4)
-	tpFetch     PackageFetcher                       // Aula 23.3: baixar pelo painel; nil: só pela linha de comando
-	fetches     tpFetchBoard                         // Aula 23.3: o download em andamento e o último de cada programa
-	assets      assetCache                           // Aula 23.6: o patrimônio, pelo tombo
-	invList     listCache                            // a lista do Inventário por alguns segundos (listcache.go)
-	effect      aftereffect.Service                  // o que começou depois de uma atualização, por alguns minutos (aftereffect.go)
-	covCache    coverageCache                        // o parque conferido, por alguns minutos (coverage.go)
-	discovery   *scanState                           // Aula 23.7: a varredura em andamento
-	netDial     descoberta.Dial                      // Aula 23.7: a sondagem TCP; nil: o dialer padrão
-	netLookup   func(context.Context, string) string // Aula 23.7: reverse-DNS; nil: o DNS do sistema
-	jobKey      ed25519.PrivateKey                   // nil: o painel mostra os jobs, mas não cria (Aula 8.2)
-	escrow      *escrowKey                           // guarda da senha da BIOS (Aula 21.4); nil: desligada
-	publicURL   string                               // URL HTTPS anunciada aos agentes (Aula 9.2); vazio: sem botão de troca
-	timezone    string                               // fuso sugerido nas janelas dos prédios
-	brand       string                               // nome no topo do painel (Aula 11.3)
-	oidc        *oidc.Provider                       // login pelo RHBK (Aula 9.4); nil: desligado
-	oidcLogins  oidcPending                          // logins pelo RHBK em andamento (state → nonce e PKCE)
-	metrics     *Metrics                             // contadores da Aula 10.2; nil: desligados
-	health      *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
-	limiter     loginLimiter                         // falhas de login por usuário+IP e por IP
-	channel     *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
-	screen      *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
-	live        liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
-	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
-	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
-	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
-	factorKey   [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
-	ring        func()                               // adianta os avisos (baits.go); nil: sem avisos
-	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
-	places      placeCache                           // o prédio de cada máquina (notices.go)
-	tower       tower                                // a queda em massa (outages.go)
-	systems     systemsWatch                         // os sistemas da instituição estão no ar? (systems.go)
-	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
-	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
-	repeats     repeats                              // o clique duplo nos formulários do painel (repeat.go)
-	peopleSeen  peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
-	photoSeen   sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
-	helpNew     sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
-	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
-	delivery    *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
-	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
-	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
-	gate        *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
-	downloads   downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
-	agentLimits agentLimiter                         // requisições por máquina (Aula 20.5)
-	hashSlots   chan struct{}                        // conferências de senha simultâneas
-	siemSeen    siemSeen                             // os eventos que já foram há pouco
-	enrolling   chan struct{}                        // registros de computador simultâneos
-	system      *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
-	agentCA     []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
-	adInfo      *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
-	notifier    *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
-	chrome      chromeCache                          // contadores do menu e logotipo (Aula 19.1)
-	shield      shieldState                          // Atende+ Shield (shield.go)
-	acronymsMu  sync.Mutex                           // as siglas dos nomes de lugar (params.go)
-	acronyms    string
-	acronymsSet bool
-	params      Settings                   // parâmetros pela tela (Aula 19.2); nil: só o .env
-	repoCacheFn func() *protocol.RepoCache // anúncio do cache calculado a cada check-in (Aula 19.2)
+	directory    Directory                            // nil: só usuários locais
+	compliance   ComplianceSource                     // nil: sem estado de compliance (armazenamento em memória)
+	custom       *customApps                          // programas incluídos pelo painel (customapps.go); nil: desligado
+	chocoSearch  ChocoDescriber                       // a busca "Do Chocolatey" do Incluir programa; nil: sem ela
+	egFind       EvergreenFinder                      // a busca "Do Evergreen" do Incluir programa (a lista); nil: sem ela
+	egDescribe   EvergreenDescriber                   // e o aplicativo escolhido
+	tpManifest   *thirdparty.Live                     // regras de terceiros, para conferir o job thirdparty (Aula 14.4)
+	tpFetch      PackageFetcher                       // Aula 23.3: baixar pelo painel; nil: só pela linha de comando
+	fetches      tpFetchBoard                         // Aula 23.3: o download em andamento e o último de cada programa
+	assets       assetCache                           // Aula 23.6: o patrimônio, pelo tombo
+	invList      listCache                            // a lista do Inventário por alguns segundos (listcache.go)
+	effect       aftereffect.Service                  // o que começou depois de uma atualização, por alguns minutos (aftereffect.go)
+	covCache     coverageCache                        // o parque conferido, por alguns minutos (coverage.go)
+	discovery    *scanState                           // Aula 23.7: a varredura em andamento
+	netDial      descoberta.Dial                      // Aula 23.7: a sondagem TCP; nil: o dialer padrão
+	netLookup    func(context.Context, string) string // Aula 23.7: reverse-DNS; nil: o DNS do sistema
+	jobKey       ed25519.PrivateKey                   // nil: o painel mostra os jobs, mas não cria (Aula 8.2)
+	escrow       *escrowKey                           // guarda da senha da BIOS (Aula 21.4); nil: desligada
+	publicURL    string                               // URL HTTPS anunciada aos agentes (Aula 9.2); vazio: sem botão de troca
+	timezone     string                               // fuso sugerido nas janelas dos prédios
+	brand        string                               // nome no topo do painel (Aula 11.3)
+	oidc         *oidc.Provider                       // login pelo RHBK (Aula 9.4); nil: desligado
+	oidcLogins   oidcPending                          // logins pelo RHBK em andamento (state → nonce e PKCE)
+	metrics      *Metrics                             // contadores da Aula 10.2; nil: desligados
+	health       *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
+	limiter      loginLimiter                         // falhas de login por usuário+IP e por IP
+	channel      *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
+	screen       *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
+	live         liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
+	winCache     *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
+	items        itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
+	programs     programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	factorKey    [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
+	ring         func()                               // adianta os avisos (baits.go); nil: sem avisos
+	provisioning provisionCache                       // as fichas que esperam um computador voltar (provisionarrive.go)
+	missing      missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
+	places       placeCache                           // o prédio de cada máquina (notices.go)
+	tower        tower                                // a queda em massa (outages.go)
+	systems      systemsWatch                         // os sistemas da instituição estão no ar? (systems.go)
+	softFleetAt  atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
+	softMissed   atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
+	repeats      repeats                              // o clique duplo nos formulários do painel (repeat.go)
+	peopleSeen   peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
+	photoSeen    sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
+	helpNew      sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
+	dups         dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
+	delivery     *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
+	signers      signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
+	creds        credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
+	gate         *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
+	downloads    downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
+	agentLimits  agentLimiter                         // requisições por máquina (Aula 20.5)
+	hashSlots    chan struct{}                        // conferências de senha simultâneas
+	siemSeen     siemSeen                             // os eventos que já foram há pouco
+	enrolling    chan struct{}                        // registros de computador simultâneos
+	system       *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
+	agentCA      []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
+	adInfo       *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
+	notifier     *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
+	chrome       chromeCache                          // contadores do menu e logotipo (Aula 19.1)
+	shield       shieldState                          // Atende+ Shield (shield.go)
+	acronymsMu   sync.Mutex                           // as siglas dos nomes de lugar (params.go)
+	acronyms     string
+	acronymsSet  bool
+	params       Settings                   // parâmetros pela tela (Aula 19.2); nil: só o .env
+	repoCacheFn  func() *protocol.RepoCache // anúncio do cache calculado a cada check-in (Aula 19.2)
 }
 
 // New monta o handler da API, já com ID de requisição, log de acesso e recuperação de pânico.
@@ -660,6 +662,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))     // idem
 	mux.Handle("POST /painel/provisionamento/{id}/autorizar", a.sameOrigin(a.supportAction(a.provisionAuthorizeAction))) // idem
 	mux.Handle("POST /painel/provisionamento/{id}/desautorizar", a.sameOrigin(a.supportAction(a.provisionRevokeAction))) // idem
+	mux.Handle("POST /painel/provisionamento/{id}/pronto", a.sameOrigin(a.supportAction(a.provisionLinkAction)))         // idem
+	mux.Handle("GET /painel/provisionamento/historico", a.panelPage(a.provisionHistoryPage))                             // idem
+	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
 	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
 	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
 	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                   // idem
@@ -1039,6 +1044,11 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 		a.internalError(w, r, "gravar inventário", err)
 		return
 	}
+	serial := ""
+	if rep.Hardware != nil {
+		serial = rep.Hardware.SerialNumber
+	}
+	a.noteArrival(r.Context(), id, serial, rep.OS.Hostname)
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
 		a.checkSoftwarePolicy(r.Context(), id, rep)

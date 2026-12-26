@@ -400,7 +400,9 @@ func (a *api) readProvision(r *http.Request) (o provision.Order, image provision
 		if err != nil {
 			return o, image, "", err
 		}
-		if _, ok := all[o.MachineID]; !ok {
+		if e, ok := all[o.MachineID]; ok {
+			o.Previous = previousText(e)
+		} else {
 			o.MachineID = ""
 		}
 	}
@@ -470,6 +472,7 @@ func (a *api) provisionCreateAction(w http.ResponseWriter, r *http.Request, s pa
 	if err == nil && problem == "" {
 		o.CreatedAt, o.CreatedBy = a.now(), s.Username
 		o.ID, err = a.store.CreateProvisionOrder(r.Context(), o, o.Reason)
+		a.provisionStale()
 		if errors.Is(err, store.ErrProvisionBusy) {
 			problem, err = err.Error(), nil
 		}
@@ -540,7 +543,7 @@ func (a *api) provisionUpdateAction(w http.ResponseWriter, r *http.Request, s pa
 	o, image, problem, err := a.readProvision(r)
 	o.ID, o.UpdatedAt = old.ID, a.now()
 	if o.MachineID == "" && o.Tombo == old.Tombo && o.Serial == old.Serial {
-		o.MachineID = old.MachineID // o mesmo computador continua ligado ao registro de antes
+		o.MachineID, o.Previous = old.MachineID, old.Previous // o mesmo computador continua ligado ao registro de antes
 	}
 	if err == nil && problem == "" && !image.Active && image.ID != old.ImageID {
 		problem = "esta imagem saiu de uso; escolha outra"
@@ -548,6 +551,7 @@ func (a *api) provisionUpdateAction(w http.ResponseWriter, r *http.Request, s pa
 	changes := provisionChanges(old, o)
 	if err == nil && problem == "" && changes != "" {
 		ok, err = a.store.UpdateProvisionOrder(r.Context(), o, changes, s.Username)
+		a.provisionStale()
 		if errors.Is(err, store.ErrProvisionBusy) {
 			problem, err = err.Error(), nil
 		} else if err == nil && !ok {
@@ -581,6 +585,7 @@ func (a *api) provisionCancelAction(w http.ResponseWriter, r *http.Request, s pa
 		return
 	}
 	done, err := a.store.CancelProvisionOrder(r.Context(), o.ID, s.Username, note, a.now())
+	a.provisionStale()
 	if err != nil {
 		a.internalError(w, r, "cancelar a ficha", err)
 		return
@@ -615,6 +620,8 @@ type provisionView struct {
 	ConfirmLabel string
 	Terms        []int
 	Version      int64 // a ficha que a pessoa leu
+	Arrival      *arrivalView
+	Waiting      bool // o computador ainda não voltou
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -641,15 +648,15 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, known := all[o.MachineID]
-	if known {
+	if known && o.InstalledAt == nil {
 		v.Machine, v.Format = machinePath(e.ID), formatPath(e.ID)
 	}
-	before := "nunca teve o agente"
-	if known {
-		before = cmp.Or(e.Name, short(e.ID)) + map[bool]string{true: ", " + e.OS}[e.OS != ""]
-	} else if o.MachineID != "" {
-		before = "registro " + short(o.MachineID) + ", fora do parque"
+	if v.Arrival, err = a.provisionArrival(ctx, o, all, v.Admin); err != nil {
+		a.internalError(w, r, "conferir o computador que voltou", err)
+		return
 	}
+	v.Waiting = v.Open && o.InstalledAt == nil
+	before := cmp.Or(o.Previous, "não estava no parque")
 	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: strings.TrimSpace(e.Manufacturer + " " + e.Model)},
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
@@ -672,7 +679,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, ev := range events {
-		v.Events = append(v.Events, provisionEventRow{a.stamp(ev.At), "Ficha " + ev.Kind, ev.Detail, ev.By})
+		v.Events = append(v.Events, provisionEventRow{a.stamp(ev.At), provision.EventLabel(ev.Kind), ev.Detail, cmp.Or(ev.By, "patchd")})
 	}
 	switch q := r.URL.Query(); {
 	case q.Get("erro") == "fechada":
@@ -685,6 +692,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = "Ficha gravada."
 	case q.Get("feito") == "autorizada" && v.Authorized:
 		v.Flash = "Formatação autorizada até " + v.Row.Expires + "."
+	case q.Get("feito") == "pronto" && v.Arrival != nil:
+		v.Flash = "Computador ligado à ficha."
 	case q.Get("feito") == "desautorizada" && v.Edit:
 		v.Flash = "Autorização desfeita: este computador não pode ser formatado."
 	case q.Get("feito") == "ja":
@@ -811,7 +820,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
@@ -856,6 +865,8 @@ func init() {
 {{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>Pode formatar</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div><ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
+{{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
+{{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
 {{if .Checks}}<div class="card" id="autorizar"><div class="card-cab"><h2>Autorizar a formatação</h2></div>
 <ul class="seg-itens">{{range .Checks}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>
 {{if .Blocked}}<p class="aviso erro">Este computador não pode ser formatado agora.</p>{{else if .CanAuthorize}}<form class="formulario separado" method="post" action="{{.Row.Href}}/autorizar"><input type="hidden" name="versao" value="{{.Version}}">
@@ -869,6 +880,7 @@ func init() {
 <div class="card"><div class="card-cab"><h2>Imagem</h2></div><dl class="dados"><dt>Nome</dt><dd>{{.Row.ImageName}}</dd>{{with .Image}}{{if .Version}}<dt>Versão</dt><dd>{{.Version}}</dd>{{end}}{{if .Edition}}<dt>Edição</dt><dd>{{.Edition}}</dd>{{end}}{{if .Source}}<dt>Onde está</dt><dd>{{.Source}}</dd>{{end}}{{if .SHA256}}<dt>SHA-256</dt><dd><code>{{.SHA256}}</code></dd>{{end}}{{if .Notes}}<dt>Observações</dt><dd class="col-texto"><span class="help-texto">{{.Notes}}</span></dd>{{end}}{{end}}</dl></div>
 <div class="card"><div class="card-cab"><h2>História</h2></div><div class="tabela"><table><thead><tr><th>Quando</th><th>O que</th><th>Quem</th></tr></thead><tbody>
 {{range .Events}}<tr><td class="nowrap">{{.When}}</td><td class="col-texto">{{.What}}{{if .Detail}}<br><small class="muted">{{.Detail}}</small>{{end}}</td><td>{{.By}}</td></tr>{{end}}</tbody></table></div></div>
+{{if and .Support .Waiting}}<div class="card"><details><summary>O computador já voltou, e a ficha não percebeu?</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/pronto"><p class="muted">O patchd o reconhece sozinho pela série ou pelo tombo no nome, assim que o agente se registra. Se isso não aconteceu, diga qual é.</p><div class="campo"><label for="pv-qual">Nome do computador no parque</label><input type="text" id="pv-qual" name="computador" maxlength="255" required spellcheck="false" value="{{.Row.Hostname}}"></div><p class="acoes"><button type="submit">É este</button></p></form></details></div>{{end}}
 {{if and .Support .Open}}<div class="card"><details><summary>Cancelar a ficha</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/cancelar"><div class="campo"><label for="pv-fim">Por que</label><textarea id="pv-fim" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: não vai mais ser formatado."></textarea></div><p class="acoes"><button class="perigo" type="submit">Cancelar a ficha</button></p></form></details></div>{{end}}
 {{template "fim"}}`))
 

@@ -78,6 +78,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/provisionamento":                   "prepara a ficha de um computador; nada muda nele, e formatar pede autorização",
 	"POST /painel/provisionamento/{id}":              "idem, enquanto ninguém autorizou",
 	"POST /painel/provisionamento/{id}/autorizar":    "autorizar a formatação é do admin; do atendimento, só com o parâmetro ligado (provisionAuthorizeAction)",
+	"POST /painel/provisionamento/{id}/pronto":       "diz qual computador do parque é o da ficha; nada muda nele",
 	"POST /painel/provisionamento/{id}/desautorizar": "volta atrás: o computador deixa de poder ser formatado",
 	"POST /painel/provisionamento/{id}/cancelar":     "desiste, dizendo por quê; nada muda no computador",
 	"POST /painel/maquinas/{id}/buscar":              "a busca que o agente já faz sozinho",

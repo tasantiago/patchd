@@ -132,3 +132,28 @@ func TestSugereONome(t *testing.T) {
 		}
 	}
 }
+
+func TestReconheceAVolta(t *testing.T) {
+	o := Order{Tombo: "41200", Serial: "ABC123", Hostname: "PC-041200"}
+	semSerie := Order{Tombo: "41200", Hostname: "PC-041200"}
+	soNome := Order{Serial: "ABC123", Hostname: "RECEPCAO"}
+	for _, c := range []struct {
+		nome        string
+		o           Order
+		serie, host string
+		quer        bool
+	}{
+		{"pela série, com o nome provisório", o, "abc123", "WIN-7H2K9QX1P3L", true},
+		{"outra série, mesmo nome", o, "XYZ999", "PC-041200", false},
+		{"série genérica, pelo tombo no nome", o, "Default string", "PC-041200.exemplo.local", true},
+		{"série genérica, nome provisório", o, "", "DESKTOP-041200A", false},
+		{"ficha sem série", semSerie, "ABC123", "pc-041200", true},
+		{"ficha sem série, outro tombo", semSerie, "ABC123", "PC-041201", false},
+		{"só o nome", soNome, "To be filled by O.E.M.", "recepcao", true},
+		{"nada", soNome, "", "", false},
+	} {
+		if got := c.o.Recognizes(c.serie, c.host); got != c.quer {
+			t.Errorf("%s: %t", c.nome, got)
+		}
+	}
+}
