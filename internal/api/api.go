@@ -205,6 +205,8 @@ type Store interface {
 	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
 	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
@@ -625,41 +627,43 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("POST /painel/maquinas/{id}/admin-tempo", a.sameOrigin(a.adminAction(a.tempAdminGiveAction)))           // docs/admin-temporario.md
-	mux.Handle("POST /painel/maquinas/{id}/admin-tempo/{n}/tirar", a.sameOrigin(a.adminAction(a.tempAdminStopAction))) // idem
-	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                     // docs/comparar.md
-	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                        // docs/lentidao.md
-	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                    // docs/seguranca-dispositivos.md
-	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                            // docs/macos.md
-	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                         // idem
-	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
-	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                           // idem
-	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                 // idem
-	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
-	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
-	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
-	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                          // docs/linux.md
-	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                       // idem
-	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                    // docs/linux.md
-	mux.Handle("POST /painel/linux/conta-de-suporte", a.sameOrigin(a.adminAction(a.linuxSupportAction)))               // docs/admin-local.md
-	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))              // idem
-	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                // idem
-	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
-	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
-	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
-	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
-	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))        // idem
-	mux.Handle("GET /painel/provisionamento", a.panelPage(a.provisionListPage))                                        // docs/provisionamento.md
-	mux.Handle("GET /painel/provisionamento/nova", a.supportAction(a.provisionNewPage))                                // idem
-	mux.Handle("POST /painel/provisionamento", a.sameOrigin(a.supportAction(a.provisionCreateAction)))                 // idem
-	mux.Handle("GET /painel/provisionamento/{id}", a.panelPage(a.provisionPage))                                       // idem
-	mux.Handle("GET /painel/provisionamento/{id}/alterar", a.supportAction(a.provisionEditPage))                       // idem
-	mux.Handle("POST /painel/provisionamento/{id}", a.sameOrigin(a.supportAction(a.provisionUpdateAction)))            // idem
-	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))   // idem
-	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                       // idem
-	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                 // idem
-	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                 // idem
-	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                   // docs/pen-drives.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo", a.sameOrigin(a.adminAction(a.tempAdminGiveAction)))             // docs/admin-temporario.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo/{n}/tirar", a.sameOrigin(a.adminAction(a.tempAdminStopAction)))   // idem
+	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                       // docs/comparar.md
+	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                          // docs/lentidao.md
+	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                      // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                              // docs/macos.md
+	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                           // idem
+	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                  // idem
+	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                             // idem
+	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                   // idem
+	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                    // idem
+	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                   // idem
+	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                     // idem
+	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                            // docs/linux.md
+	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                         // idem
+	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                      // docs/linux.md
+	mux.Handle("POST /painel/linux/conta-de-suporte", a.sameOrigin(a.adminAction(a.linuxSupportAction)))                 // docs/admin-local.md
+	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))                // idem
+	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                  // idem
+	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))             // docs/admin-local.md
+	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                              // docs/desaparecidos.md
+	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                             // idem
+	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))            // idem
+	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))          // idem
+	mux.Handle("GET /painel/provisionamento", a.panelPage(a.provisionListPage))                                          // docs/provisionamento.md
+	mux.Handle("GET /painel/provisionamento/nova", a.supportAction(a.provisionNewPage))                                  // idem
+	mux.Handle("POST /painel/provisionamento", a.sameOrigin(a.supportAction(a.provisionCreateAction)))                   // idem
+	mux.Handle("GET /painel/provisionamento/{id}", a.panelPage(a.provisionPage))                                         // idem
+	mux.Handle("GET /painel/provisionamento/{id}/alterar", a.supportAction(a.provisionEditPage))                         // idem
+	mux.Handle("POST /painel/provisionamento/{id}", a.sameOrigin(a.supportAction(a.provisionUpdateAction)))              // idem
+	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))     // idem
+	mux.Handle("POST /painel/provisionamento/{id}/autorizar", a.sameOrigin(a.supportAction(a.provisionAuthorizeAction))) // idem
+	mux.Handle("POST /painel/provisionamento/{id}/desautorizar", a.sameOrigin(a.supportAction(a.provisionRevokeAction))) // idem
+	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
+	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
+	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                   // idem
+	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                     // docs/pen-drives.md
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))

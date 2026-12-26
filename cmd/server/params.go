@@ -609,6 +609,14 @@ func settingDefs(look config.Lookup) []settings.Def {
 				}
 				return v, nil
 			}, Show: showChoice(telegramN1Choices)},
+		{Key: api.ProvisionSupportKey, Group: "Provisionamento", Label: "Quem autoriza formatar um computador", Kind: settings.Select, Options: provisionN1Choices,
+			Default: "0", Help: "Em Provisionamento, a ficha do computador precisa de uma autorização, com prazo, antes de o técnico formatar. Ligado: quem tem o perfil atendimento também autoriza. docs/provisionamento.md.",
+			Effect: "na hora", Check: func(v string) (string, error) {
+				if v = strings.TrimSpace(v); v != "0" && v != "1" {
+					return "", errors.New("use 0 (só o administrador) ou 1 (também o atendimento)")
+				}
+				return v, nil
+			}, Show: showChoice(provisionN1Choices)},
 		{Key: api.TelegramDigestKey, Group: "Telegram", Label: "Resumo das pendências", Kind: settings.Text,
 			Default: api.TelegramDigestDefault, Help: "Os horários (HH:MM, no fuso do painel, separados por vírgula; ex.: 08:00,14:00) em que o canal recebe o resumo de tudo que espera aprovação (correções de qualquer gravidade, terceiros e pedidos), com os botões. Sem nada esperando, não sai. \"desligado\": sem resumo.",
 			Effect: telegramEffect, Check: func(v string) (string, error) {
@@ -726,6 +734,8 @@ const defaultWinCacheDays = 60
 var neighborsChoices = []settings.Option{{Value: "0", Label: "desligado"}, {Value: "1", Label: "ligado: os agentes mandam as máquinas em volta"}}
 
 var screenChoices = []settings.Option{{Value: "0", Label: "desligada"}, {Value: "1", Label: "ligada: ver a tela das máquinas Windows, com o aceite de quem está nela"}}
+
+var provisionN1Choices = []settings.Option{{Value: "0", Label: "só o administrador"}, {Value: "1", Label: "também o atendimento (N1)"}}
 
 var telegramN1Choices = []settings.Option{{Value: "0", Label: "só o administrador"}, {Value: "1", Label: "também o atendimento (N1)"}}
 

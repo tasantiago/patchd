@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -231,4 +234,156 @@ func TestProvisionamentoFicha(t *testing.T) {
 			t.Errorf("sem %s na auditoria", a)
 		}
 	}
+}
+
+// fichaPronta: a imagem e uma ficha aberta para o computador; devolve o caminho dela.
+func (n navegador) fichaPronta(f url.Values) string {
+	n.t.Helper()
+	if c, _, _ := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther && c != http.StatusUnprocessableEntity {
+		n.t.Fatalf("imagem: %d", c)
+	}
+	f.Set("imagem", "1")
+	c, loc, b := n.manda(sessaoAdmin, "/painel/provisionamento", f)
+	if c != http.StatusSeeOther {
+		n.t.Fatalf("ficha: %d %s", c, b)
+	}
+	p, _, _ := strings.Cut(loc, "?")
+	return p
+}
+
+var versaoDaFicha = regexp.MustCompile(`name="versao" value="(\d+)"`)
+
+func (n navegador) autoriza(sessao, p string, f url.Values) (int, string) {
+	n.t.Helper()
+	m := versaoDaFicha.FindStringSubmatch(n.ver(sessaoAdmin, p))
+	if m == nil {
+		n.t.Fatal("a ficha não oferece autorizar")
+	}
+	f.Set("versao", m[1])
+	c, loc, _ := n.manda(sessao, p+"/autorizar", f)
+	return c, loc
+}
+
+func TestProvisionamentoAutorizar(t *testing.T) {
+	ctx := context.Background()
+	agora := time.Now().UTC()
+	h, st, _ := ambientePaginas(t, api.WithClock(func() time.Time { return agora }))
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	parqueDeProvisionamento(t, st)
+	n := navegador{t, h}
+	p := n.fichaPronta(url.Values{"maquina": {"PC-041200"}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	b := n.ver(sessaoAdmin, p)
+	n.tem("conferências", b, "Autorizar a formatação", "Ninguém leu o que só existe neste computador", "escreva o tombo do computador", "Li os avisos acima")
+	if b := n.ver(sessaoN1, p); strings.Contains(b, `name="confirma"`) || !strings.Contains(b, "Quem autoriza é o administrador") {
+		t.Error("o atendimento vê o formulário de autorizar, com o parâmetro desligado")
+	}
+	certo := func() url.Values { return url.Values{"confirma": {"041200"}, "prazo": {"3"}, "ciente": {"sim"}} }
+	for _, s := range []string{sessaoTeste, sessaoN1} {
+		if c, _ := n.autoriza(s, p, certo()); c != http.StatusForbidden {
+			t.Errorf("autorizado por quem não pode: %d", c)
+		}
+	}
+	for _, x := range []struct{ k, v, quer string }{{"confirma", "41201", "não é o desta ficha"}, {"confirma", "", "não é o desta ficha"}, {"prazo", "365", "prazo da lista"}, {"ciente", "", "leia os avisos"}} {
+		f := certo()
+		f.Set(x.k, x.v)
+		if _, loc := n.autoriza(sessaoAdmin, p, f); !strings.Contains(loc, x.quer) {
+			t.Errorf("%s=%q: %s", x.k, x.v, loc)
+		}
+	}
+	// A ficha que mudou depois de lida não é autorizada.
+	velha := certo()
+	velha.Set("versao", "1")
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/autorizar", velha); !strings.Contains(loc, "mudou enquanto você lia") {
+		t.Errorf("versão velha: %s", loc)
+	}
+	if c, loc := n.autoriza(sessaoAdmin, p, certo()); c != http.StatusSeeOther || !strings.HasSuffix(loc, "feito=autorizada") {
+		t.Fatalf("autorizar: %d %s", c, loc)
+	}
+	b = n.ver(sessaoN1, p+"?feito=autorizada")
+	n.tem("autorizada", b, "Pode formatar", "autorizado por thyago", "Formatação autorizada até", "Se não for este, pare", "win11.iso", "ciente de: antes de formatar")
+	if strings.Contains(b, `id="autorizar"`) || strings.Contains(b, p+"/alterar") {
+		t.Error("a autorizada ainda pede autorização, ou pode ser alterada")
+	}
+	n.tem("lista", n.ver(sessaoTeste, "/painel/provisionamento"), "pode formatar", "até ")
+	if l, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.autorizar"}); len(l) != 1 || l[0].Target != "PC-041200" || !strings.Contains(l[0].Detail, "ciente de: antes de formatar") {
+		t.Errorf("auditoria: %+v", l)
+	}
+	// Desfazer (o atendimento pode), autorizar de novo, e deixar vencer.
+	if _, loc, _ := n.manda(sessaoN1, p+"/desautorizar", url.Values{"nota": {"ainda precisa dele"}}); !strings.HasSuffix(loc, "feito=desautorizada") {
+		t.Errorf("desfazer: %s", loc)
+	}
+	if _, loc, _ := n.manda(sessaoN1, p+"/desautorizar", url.Values{"nota": {"de novo"}}); !strings.Contains(loc, "não está mais autorizada") {
+		t.Errorf("desfazer duas vezes: %s", loc)
+	}
+	if _, loc := n.autoriza(sessaoAdmin, p, certo()); !strings.HasSuffix(loc, "feito=autorizada") {
+		t.Fatalf("autorizar de novo: %s", loc)
+	}
+	agora = agora.Add(3*24*time.Hour + time.Second)
+	abreSessaoDe(t, st, "admin-depois", "thyago", panel.RoleAdmin)
+	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); !l[0].Expired(agora) {
+		t.Error("a autorização não venceu")
+	}
+}
+
+// O que o patchd sabe do computador aparece antes de alguém apagar o disco dele.
+func TestProvisionamentoConferencias(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	parqueDeProvisionamento(t, st)
+	n := navegador{t, h}
+	srv := protocol.InventoryReport{SchemaVersion: 1, Hash: "h-srv", OS: protocol.OSInfo{Family: "windows", Name: "Windows Server 2022 Standard", Hostname: "SRV-050300"}, Hardware: &protocol.Hardware{SerialNumber: "SRV777"}}
+	if _, err := st.SaveInventory(ctx, "SRV-050300", srv); err != nil {
+		t.Fatal(err)
+	}
+	servidor := n.fichaPronta(url.Values{"maquina": {"SRV-050300"}, "tombo": {"50300"}, "serie": {"SRV777"}, "nome": {"PC-041202"}})
+	n.tem("servidor, com o nome de outro", n.ver(sessaoAdmin, servidor), "É um servidor (Windows Server 2022 Standard)", "Já há um PC-041202 no parque")
+
+	trocada := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1201"}, "nome": {"PC-041200"}})
+	n.tem("tombo de um, série de outro", n.ver(sessaoAdmin, trocada), "Esta série é a do PC-041201, e a ficha diz tombo 41200", "O computador deste tombo no parque é o PC-041200, de série ABC1200")
+	n.manda(sessaoAdmin, trocada+"/cancelar", url.Values{"nota": {"série errada"}})
+
+	novo := n.fichaPronta(url.Values{"serie": {"NOVO99"}, "nome": {"RECEPCAO2"}})
+	b := n.ver(sessaoAdmin, novo)
+	n.tem("fora do parque", b, "nada do que ele tem é conhecido", "escreva o número de série do computador")
+	if strings.Contains(b, "Li os avisos acima") {
+		t.Error("pede ciência sem aviso nenhum")
+	}
+	if _, loc := n.autoriza(sessaoAdmin, novo, url.Values{"confirma": {"novo99"}, "prazo": {"1"}}); !strings.HasSuffix(loc, "feito=autorizada") {
+		t.Errorf("sem avisos: %s", loc)
+	}
+
+	// Com alguém usando agora, e um caso de roubo aberto: não se formata.
+	est := estadoFora("fulano")
+	roubado := n.fichaPronta(url.Values{"maquina": {"PC-041201"}, "tombo": {"41201"}, "serie": {"ABC1201"}, "nome": {"PC-041201"}})
+	if err := st.SaveHostState(ctx, "PC-041201", est, ""); err != nil {
+		t.Fatal(err)
+	}
+	n.tem("em uso", n.ver(sessaoAdmin, roubado), "Com a sessão aberta: Fulano de Tal")
+	if _, _, err := st.OpenMissingCase(ctx, store.MissingCase{MachineID: "PC-041201", Kind: store.MissingStolen, OpenedAt: time.Now(), OpenedBy: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	b = n.ver(sessaoAdmin, roubado)
+	n.tem("roubado", b, "não pode ser formatado agora", "encerre o caso antes")
+	if strings.Contains(b, `name="confirma"`) {
+		t.Error("o formulário aparece com o caso aberto")
+	}
+	if _, loc, _ := n.manda(sessaoAdmin, roubado+"/autorizar", url.Values{"confirma": {"41201"}, "prazo": {"1"}, "ciente": {"sim"}}); !strings.Contains(loc, "encerre o caso antes") {
+		t.Errorf("autorizar o roubado: %s", loc)
+	}
+}
+
+// Com o parâmetro ligado, o atendimento também autoriza.
+func TestProvisionamentoAtendimentoAutoriza(t *testing.T) {
+	h, st, _ := ambientePaginas(t, api.WithSettings(parametrosFixos{api.ProvisionSupportKey: "1"}))
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	p := n.fichaPronta(url.Values{"serie": {"NOVO99"}, "nome": {"RECEPCAO2"}})
+	f := url.Values{"confirma": {"novo99"}, "prazo": {"1"}}
+	if c, _ := n.autoriza(sessaoTeste, p, f); c != http.StatusForbidden {
+		t.Errorf("a leitura autorizou: %d", c)
+	}
+	if _, loc := n.autoriza(sessaoN1, p, f); !strings.HasSuffix(loc, "feito=autorizada") {
+		t.Errorf("o atendimento não autorizou: %s", loc)
+	}
+	n.tem("quem", n.ver(sessaoTeste, p), "autorizado por ana.souza")
 }

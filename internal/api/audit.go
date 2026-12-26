@@ -273,6 +273,8 @@ var auditActions = []struct{ Key, Label string }{
 	{"provisionamento.imagem", "Imagem de instalação cadastrada ou alterada"},
 	{"provisionamento.preparar", "Ficha de provisionamento aberta"},
 	{"provisionamento.alterar", "Ficha de provisionamento alterada"},
+	{"provisionamento.autorizar", "Formatação de um computador autorizada"},
+	{"provisionamento.desautorizar", "Autorização de formatação desfeita"},
 	{"provisionamento.cancelar", "Ficha de provisionamento cancelada"},
 	{"desaparecido.abrir", "Computador marcado como roubado, perdido ou não localizado"},
 	{"desaparecido.encerrar", "Caso de computador desaparecido encerrado"},

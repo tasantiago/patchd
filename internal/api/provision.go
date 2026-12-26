@@ -52,6 +52,7 @@ type provisionRow struct {
 	Href, StateText, Class string
 	Place                  string // setor, sala e prédio, numa linha
 	Created, Closed        string
+	Expires                string // até quando vale a autorização
 }
 
 // provisionPlace: para onde vai, do mais perto da pessoa ao mais longe.
@@ -69,6 +70,12 @@ func (a *api) provisionRow(o provision.Order) provisionRow {
 	r := provisionRow{Order: o, Href: provisionPath(o.ID), StateText: provision.StateLabel(o.State), Class: provisionClass(o.State), Place: provisionPlace(o), Created: a.stamp(o.CreatedAt)}
 	if o.ClosedAt != nil {
 		r.Closed = a.stamp(*o.ClosedAt)
+	}
+	if o.ExpiresAt != nil {
+		r.Expires = a.stamp(*o.ExpiresAt)
+	}
+	if o.Expired(a.now()) {
+		r.StateText, r.Class = "a autorização venceu", "atencao"
 	}
 	return r
 }
@@ -505,7 +512,7 @@ func (a *api) provisionEditPage(w http.ResponseWriter, r *http.Request, s panel.
 	if !ok {
 		return
 	}
-	if o.State != provision.Prepared {
+	if !o.Editable(a.now()) {
 		http.Redirect(w, r, provisionPath(o.ID)+"?erro=fechada", http.StatusSeeOther)
 		return
 	}
@@ -599,6 +606,15 @@ type provisionView struct {
 	Events  []provisionEventRow
 	MinNote int
 	MaxNote int
+	// A autorização: as conferências (só enquanto ela falta), e quem pode dar.
+	Checks       []provisionCheck
+	Warned       bool // há aviso para ler
+	Blocked      bool
+	CanAuthorize bool
+	Authorized   bool // vale agora
+	ConfirmLabel string
+	Terms        []int
+	Version      int64 // a ficha que a pessoa leu
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -608,7 +624,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	v := provisionView{pageBase: a.base(r, o.Hostname, "provisionamento"), Row: a.provisionRow(o), Open: o.ClosedAt == nil, Edit: o.State == provision.Prepared, MinNote: minCloseNote, MaxNote: store.MaxMissingNote}
+	v := provisionView{pageBase: a.base(r, o.Hostname, "provisionamento"), Row: a.provisionRow(o), Open: o.ClosedAt == nil, Edit: o.Editable(a.now()), MinNote: minCloseNote, MaxNote: store.MaxMissingNote}
 	images, err := a.store.ProvisionImages(ctx)
 	if err != nil {
 		a.internalError(w, r, "ler as imagens", err)
@@ -638,6 +654,18 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
+	v.Authorized = o.State == provision.Authorized && !v.Edit
+	if v.Edit {
+		if v.Checks, err = a.provisionChecks(ctx, o); err != nil {
+			a.internalError(w, r, "conferir o computador", err)
+			return
+		}
+		for _, c := range v.Checks {
+			v.Warned, v.Blocked = v.Warned || c.Level == checkWarn, v.Blocked || c.Level == checkBlock
+		}
+		v.CanAuthorize, v.Terms, v.Version = a.mayAuthorizeFormat(v.Session.Role), provision.Terms, o.UpdatedAt.UnixMicro()
+		_, v.ConfirmLabel = confirmText(o)
+	}
 	events, err := a.store.ProvisionEvents(ctx, o.ID)
 	if err != nil {
 		a.internalError(w, r, "ler a história da ficha", err)
@@ -652,9 +680,13 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	case q.Get("erro") != "":
 		v.Error = "Nada mudou: " + shortError(q.Get("erro"), 200) + "."
 	case q.Get("feito") == "criada":
-		v.Flash = "Ficha pronta."
+		v.Flash = "Ficha pronta. Falta autorizar a formatação."
 	case q.Get("feito") == "alterada":
 		v.Flash = "Ficha gravada."
+	case q.Get("feito") == "autorizada" && v.Authorized:
+		v.Flash = "Formatação autorizada até " + v.Row.Expires + "."
+	case q.Get("feito") == "desautorizada" && v.Edit:
+		v.Flash = "Autorização desfeita: este computador não pode ser formatado."
 	case q.Get("feito") == "ja":
 		v.Flash = "Este computador já tem uma ficha aberta: é esta."
 	case q.Get("feito") == "cancelada" && !v.Open:
@@ -783,7 +815,7 @@ func init() {
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
-{{range .Open}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{else}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span></td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td class="nowrap">{{.Created}}<br><small class="muted">{{.CreatedBy}}</small></td></tr>{{end}}</tbody></table></div>
+{{range .Open}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{else}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span>{{if eq .State "autorizada"}}<br><small class="muted">até {{.Expires}}</small>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td class="nowrap">{{.Created}}<br><small class="muted">{{.CreatedBy}}</small></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nenhum computador em andamento</strong>Os que estão para formatar ou entregar aparecem aqui.</p>{{end}}</div>
 {{if .Closed}}<div class="card"><div class="card-cab"><h2>Encerradas</h2></div><div class="tabela"><table><thead><tr><th>Computador</th><th>Como terminou</th><th>Imagem</th><th>Para onde</th><th>Quando</th></tr></thead><tbody>
 {{range .Closed}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span></td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td><td class="nowrap">{{.Closed}}<br><small class="muted">{{.ClosedBy}}</small></td></tr>{{end}}</tbody></table></div></div>{{end}}
@@ -821,7 +853,17 @@ func init() {
 <header class="maq-cab"><div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
 <p class="muted">Ficha nº {{.Row.ID}}, aberta em {{.Row.Created}} por {{.Row.CreatedBy}}.</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Encerrada{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
-{{if and .Open .Format .Support}}<p class="aviso atencao">Este computador já está em uso. Antes de formatar, confira com a pessoa o que só existe nele: <a href="{{.Format}}">folha “Antes de formatar”</a>.</p>{{end}}
+{{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>Pode formatar</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div><ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
+{{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>
+{{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
+{{if .Checks}}<div class="card" id="autorizar"><div class="card-cab"><h2>Autorizar a formatação</h2></div>
+<ul class="seg-itens">{{range .Checks}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>
+{{if .Blocked}}<p class="aviso erro">Este computador não pode ser formatado agora.</p>{{else if .CanAuthorize}}<form class="formulario separado" method="post" action="{{.Row.Href}}/autorizar"><input type="hidden" name="versao" value="{{.Version}}">
+<div class="campo"><label for="pv-prazo">Vale por</label><select id="pv-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} dia{{if gt . 1}}s{{end}}</option>{{end}}</select></div>
+<div class="campo"><label for="pv-confirma">Para confirmar, escreva o {{.ConfirmLabel}} do computador</label><input type="text" id="pv-confirma" name="confirma" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="120" required></div>
+{{if .Warned}}<p><label><input type="checkbox" name="ciente" value="sim" required> Li os avisos acima, e este computador pode ser formatado assim mesmo</label></p>{{end}}
+<p class="acoes"><button class="perigo" type="submit">Autorizar a formatação</button></p></form>
+<p class="muted">Autorizar não apaga nada: diz que o técnico pode formatar, até o prazo.</p>{{else}}<p class="muted">Quem autoriza é o administrador do painel.</p>{{end}}</div>{{end}}
 <div class="grade2"><div class="card"><div class="card-cab"><h2>O computador</h2></div><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl></div>
 <div class="card"><div class="card-cab"><h2>O que ele vai ser</h2></div><dl class="dados">{{range .Target}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl></div></div>
 <div class="card"><div class="card-cab"><h2>Imagem</h2></div><dl class="dados"><dt>Nome</dt><dd>{{.Row.ImageName}}</dd>{{with .Image}}{{if .Version}}<dt>Versão</dt><dd>{{.Version}}</dd>{{end}}{{if .Edition}}<dt>Edição</dt><dd>{{.Edition}}</dd>{{end}}{{if .Source}}<dt>Onde está</dt><dd>{{.Source}}</dd>{{end}}{{if .SHA256}}<dt>SHA-256</dt><dd><code>{{.SHA256}}</code></dd>{{end}}{{if .Notes}}<dt>Observações</dt><dd class="col-texto"><span class="help-texto">{{.Notes}}</span></dd>{{end}}{{end}}</dl></div>

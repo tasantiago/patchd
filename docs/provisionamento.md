@@ -38,10 +38,37 @@ em todos ("Default string", "To be filled by O.E.M."): esse não serve, e o patc
 
 Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](antes-de-formatar.md): o que só existe nele e se perderia.
 
-## 3. A ficha
+## 3. Autorizar a formatação
 
-Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, e quando. Enquanto ninguém autorizou a
-formatação, dá para alterar tudo. **Cancelar** pede o porquê e libera o computador para outra ficha.
+Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e mostra o que o patchd sabe do computador antes de alguém apagar o disco:
+
+| Conferência | O que ela pega |
+|---|---|
+| **Caso aberto** | O computador marcado como roubado, perdido ou não localizado. Este **não deixa autorizar**: encerre o caso antes |
+| **Antes de formatar** | Ninguém leu o que só existe nele, a leitura tem mais de 7 dias, ou há arquivos que se perderiam |
+| **Em uso agora** | Alguém está com a sessão aberta neste momento, e quem |
+| **Servidor** | O Windows Server, ou o Linux sem área de trabalho conhecida |
+| **Tombo e série não batem** | A série é de outro computador do parque: digitação errada, ou plaqueta trocada |
+| **Número de série** repetido | Mais de um computador do parque com a mesma série |
+| **Nome na rede** | Já há outro computador com o nome escolhido |
+| **Imagem** | Ela saiu de uso depois que a ficha foi feita |
+
+Quem autoriza escreve o **tombo** (ou a série) do computador, diz por quantos dias vale (1, 3, 7 ou 15) e, se houver avisos, marca que leu. O que foi
+avisado fica na história da ficha. Se alguém mudar a ficha enquanto a pessoa lê, a autorização não vale: ela leu outra coisa.
+
+Autorizada, a ficha diz **pode formatar**, até quando, e o que o técnico faz na frente do computador. Ela não pode mais ser alterada; para isso,
+**Desfazer a autorização**. Se o prazo passar sem o computador dar sinal, a autorização vence sozinha e a ficha volta a pedir outra.
+
+**Quem autoriza** é o administrador. Em Configuração › Parâmetros › Provisionamento, *Quem autoriza formatar um computador* deixa também o atendimento
+(`PATCHD_PROVISION_N1=1`, desligado de fábrica).
+
+A autorização é um combinado entre pessoas: o patchd não tem como impedir que alguém formate um computador com um pen drive. Ela serve para que a
+pessoa certa saiba, antes, e para que fique escrito.
+
+## 4. A ficha
+
+Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, quem autorizou, e quando. **Cancelar** pede o porquê e
+libera o computador para outra ficha.
 
 As fichas não entram na limpeza automática do banco: são a memória do que foi feito em cada equipamento.
 
@@ -51,6 +78,9 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 |---|---|---|---|
 | Ver as fichas e as imagens | sim | sim | sim |
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
+| Autorizar a formatação | não | só com o parâmetro ligado | sim |
+| Desfazer a autorização | não | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
-Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`, `provisionamento.cancelar`.
+Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.cancelar`.

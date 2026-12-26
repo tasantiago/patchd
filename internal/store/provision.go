@@ -109,7 +109,7 @@ func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, 
 	return id, tx.Commit(ctx)
 }
 
-// UpdateProvisionOrder altera a ficha que ainda não foi autorizada. ok falso: ela não está mais nesse ponto.
+// UpdateProvisionOrder altera a ficha que ninguém autorizou, ou cuja autorização venceu (e aí volta a pedir outra). ok falso: ela não está nesse ponto.
 func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error) {
 	texto.CleanAll(&o)
 	tx, err := p.pool.Begin(ctx)
@@ -119,7 +119,8 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	defer tx.Rollback(ctx)
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14 WHERE id = $1 AND state = 'preparada'`,
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL
+		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
 		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt)
 	if err != nil || t.RowsAffected() == 0 {
 		return false, provisionConflict(err)
@@ -130,29 +131,54 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	return true, tx.Commit(ctx)
 }
 
-// CancelProvisionOrder encerra a ficha aberta sem formatar. ok falso: ela já não estava aberta.
-func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
+// AuthorizeProvisionOrder autoriza a formatação até expires. seen: a última mudança da ficha que a pessoa leu; se ela mudou desde então, nada acontece
+// (ok falso), porque quem autorizou viu outra coisa.
+func (p *Postgres) AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error) {
+	return p.moveProvision(ctx, id, at, provision.EventAuthorized, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		return tx.Exec(ctx, `
+			UPDATE provision_orders SET state = 'autorizada', authorized_at = $2, authorized_by = $3, expires_at = $4, updated_at = $2
+			WHERE id = $1 AND updated_at = $5 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $2)`, id, at, texto.Clean(by), expires, seen)
+	})
+}
+
+// RevokeProvisionOrder desfaz a autorização. ok falso: ela não estava autorizada, ou a instalação já começou.
+func (p *Postgres) RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
+	return p.moveProvision(ctx, id, at, provision.EventRevoked, note, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		return tx.Exec(ctx, `
+			UPDATE provision_orders SET state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, updated_at = $2 WHERE id = $1 AND state = 'autorizada'`, id, at)
+	})
+}
+
+// moveProvision muda o estado da ficha (move) e guarda o acontecimento, juntos.
+func (p *Postgres) moveProvision(ctx context.Context, id int64, at time.Time, kind, detail, by string, move func(tx pgx.Tx) (pgconn.CommandTag, error)) (bool, error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
-	t, err := tx.Exec(ctx, `UPDATE provision_orders SET state = 'cancelada', closed_at = $2, closed_by = $3, close_note = $4, updated_at = $2 WHERE id = $1 AND closed_at IS NULL`,
-		id, at, texto.Clean(by), texto.Clean(note))
+	t, err := move(tx)
 	if err != nil || t.RowsAffected() == 0 {
-		return false, err
+		return false, provisionConflict(err)
 	}
-	if err := provisionEvent(ctx, tx, id, at, provision.EventCanceled, note, by); err != nil {
+	if err := provisionEvent(ctx, tx, id, at, kind, detail, by); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// CancelProvisionOrder encerra a ficha aberta sem formatar. ok falso: ela já não estava aberta.
+func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
+	return p.moveProvision(ctx, id, at, provision.EventCanceled, note, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
+		return tx.Exec(ctx, `UPDATE provision_orders SET state = 'cancelada', closed_at = $2, closed_by = $3, close_note = $4, updated_at = $2 WHERE id = $1 AND closed_at IS NULL`,
+			id, at, texto.Clean(by), texto.Clean(note))
+	})
 }
 
 // ProvisionOrders: as abertas antes, da mais nova para a mais antiga.
 func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error) {
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
-		       o.created_at, o.created_by, o.updated_at, o.closed_at, o.closed_by, o.close_note
+		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.closed_at, o.closed_by, o.close_note
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL)
@@ -162,8 +188,9 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
-			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
+			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
+		o.AuthorizedAt, o.ExpiresAt = utc(o.AuthorizedAt), utc(o.ExpiresAt)
 		return o, err
 	})
 }
@@ -264,7 +291,7 @@ func (m *Memory) CreateProvisionOrder(_ context.Context, o provision.Order, deta
 	if m.provisionBusy(o) {
 		return 0, ErrProvisionBusy
 	}
-	o.ID, o.State, o.CreatedAt = int64(len(m.provision.orders)+1), provision.Prepared, o.CreatedAt.UTC()
+	o.ID, o.State, o.CreatedAt = int64(len(m.provision.orders)+1), provision.Prepared, o.CreatedAt.UTC().Truncate(time.Microsecond) // como o PostgreSQL
 	o.UpdatedAt, o.ClosedAt = o.CreatedAt, nil
 	m.provision.orders = append(m.provision.orders, o)
 	m.provisionEvent(o.ID, o.CreatedAt, provision.EventCreated, detail, o.CreatedBy)
@@ -284,15 +311,41 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	defer m.mu.Unlock()
 	texto.CleanAll(&o)
 	old := m.provisionOrder(o.ID)
-	if old == nil || old.State != provision.Prepared {
+	if old == nil || !old.Editable(o.UpdatedAt) {
 		return false, nil
 	}
 	if m.provisionBusy(o) {
 		return false, ErrProvisionBusy
 	}
 	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
-	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC()
+	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
+	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
+	return true, nil
+}
+
+func (m *Memory) AuthorizeProvisionOrder(_ context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || !o.UpdatedAt.Equal(seen) || !o.Editable(at) {
+		return false, nil
+	}
+	at, expires = at.UTC().Truncate(time.Microsecond), expires.UTC().Truncate(time.Microsecond)
+	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Authorized, &at, texto.Clean(by), &expires, at
+	m.provisionEvent(id, at, provision.EventAuthorized, detail, by)
+	return true, nil
+}
+
+func (m *Memory) RevokeProvisionOrder(_ context.Context, id int64, by, note string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || o.State != provision.Authorized {
+		return false, nil
+	}
+	o.State, o.AuthorizedAt, o.AuthorizedBy, o.ExpiresAt, o.UpdatedAt = provision.Prepared, nil, "", nil, at.UTC().Truncate(time.Microsecond)
+	m.provisionEvent(id, at, provision.EventRevoked, note, by)
 	return true, nil
 }
 
