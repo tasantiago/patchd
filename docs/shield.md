@@ -19,7 +19,7 @@ coisa: o quanto da proteção está comprovada.
 |---|---|
 | Atualizações do SO pendentes, críticas/exploradas | avaliação de compliance em cache (`complianceService`, `ComplianceStatus.Pending/Exploited`, `PendingItem.Severity`) |
 | Programas de terceiros desatualizados (os fora de suporte não contam) | `MachineItems.ThirdParty` (manifesto, Aula 13.3) |
-| Reinício pendente | última busca (`MachineSummary.RebootPending`) |
+| Reinício pendente | última busca (`MachineSummary.RebootPending`); depois de um reinício, o agente a refaz no primeiro check-in |
 | Padronização | `standardization_states` (plano por conta e resultado dos atalhos) |
 | Inventário atualizado | `ComplianceStatus.InventoryCollectedAt` |
 | Agente atualizado | versão do check-in × versão publicada (`releases.Current`) |

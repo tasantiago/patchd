@@ -953,6 +953,30 @@ func (a *Agent) resolveReboot(ctx context.Context, state *State) int64 {
 	return 0
 }
 
+// rebootSettled: o servidor ainda mostra um reinício pendente que já não é o de agora, porque alguém reiniciou o
+// computador pelo menu do sistema, sem job. A busca do dia só contaria isso no dia seguinte: até lá o painel e a
+// Central cobravam um reinício já feito. Vale também quando o computador reiniciou e a pendência continua: a busca
+// nova diz ao servidor quando foi o início e o que ainda falta.
+func (a *Agent) rebootSettled(ctx context.Context, state State) bool {
+	if !state.RebootPending || a.RebootStatus == nil {
+		return false
+	}
+	st, err := a.RebootStatus(ctx)
+	if err != nil {
+		a.Logger.Warn("não foi possível conferir se o reinício pendente já aconteceu", "error", err)
+		return false
+	}
+	switch {
+	case st.Pending != nil && !*st.Pending:
+		a.Logger.Info("o reinício que estava pendente já não está: nova busca para contar ao servidor")
+		return true
+	case st.LastBoot != nil && st.LastBoot.After(state.LastScanAt):
+		a.Logger.Info("o computador reiniciou depois da última busca: nova busca para contar ao servidor", "boot", st.LastBoot.UTC().Format(time.RFC3339))
+		return true
+	}
+	return false
+}
+
 // moveServer tenta a troca de endereço (Aula 9.2). O resultado "ok" vai pelo endereço
 // novo: se ele chega, o TLS foi conferido (CA do sistema ou do -ca-file), o servidor
 // aceitou a credencial lá e conferiu o canal; só então o endereço é gravado. Qualquer

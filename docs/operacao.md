@@ -736,6 +736,13 @@ aberto). Os programas por usuário e as atualizações do sistema ficam fora, co
 - **No Linux** com área de trabalho, a aba é a mesma, e o aviso na tela é do próprio agente
   ([linux.md](linux.md#atualizar-e-reiniciar-com-a-pessoa)). Num servidor Linux ela não aparece.
 - O ícone lembra do reinício pendente sem hora escolhida a cada 4 h; o clique abre a aba.
+- **Reiniciou pelo menu do sistema, e a pendência não sumiu?** O painel e a *Minha Proteção* mostram o que a última
+  busca disse. O agente percebe o reinício no primeiro check-in depois de ligar e faz a busca de novo; a pontuação
+  sai em até 5 minutos depois dela. Os agentes de antes de 26/12/2026 só contam na busca do dia seguinte: para não esperar,
+  **Buscar atualizações agora**, na página da máquina.
+- **Continua depois da busca nova?** Então falta mesmo. A aba **Reinício** diz por quê. Dois motivos comuns no Windows:
+  *Desligar* e ligar não conta (a inicialização rápida guarda o sistema como estava; só *Reiniciar* conclui a
+  atualização), e algumas atualizações pedem mais de um reinício.
 - O pedido com hora exige o agente v0.17.3: os anteriores recusam o campo `at`.
 - **Por que e o quê.** A aba mostra também:
   - **por que reiniciar**: os sinais do Windows em palavras simples (o Windows Update instalou
