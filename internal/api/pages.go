@@ -2097,7 +2097,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "campanhas"}}{{template "topo" .}}
 <h1>Automação <span class="muted">› Campanhas</span></h1>
 {{template "automacao-abas" "campanhas"}}
-<p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra “Como usar esta página” para entender pausas e reenvios.</p>
+<p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra <b>Ajuda</b>, no alto, para entender pausas e reenvios.</p>
 {{template "campanhas-que-repetem" .}}<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
 <span class="acoes">{{if .Archived}}<a href="/painel/campanhas">← Campanhas</a>{{else}}{{if and .Admin .NFinished}}<form class="inline" method="post" action="/painel/campanhas/arquivar-encerradas"><button class="sec" type="submit" title="tiram da lista as concluídas e as canceladas; nada se perde">Arquivar as encerradas ({{.NFinished}})</button></form>{{end}}{{if .NArchived}} <a href="/painel/campanhas?arquivadas=1">Arquivadas ({{.NArchived}})</a>{{end}}{{end}}</span></div>{{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>ID</th><th>Nome</th><th>Tipo</th><th>Alvo</th><th>Etapas</th><th>Estado</th><th>Detalhe</th><th>Criada</th></tr></thead>

@@ -15,7 +15,7 @@ Para que serve:
    patchd, com o nome do servidor.
 2. No firewall, libere a saída do servidor do patchd para essa porta.
 3. Em **Configuração › Parâmetros › SIEM**, preencha o endereço: `tls://siem.exemplo.local:6514`. Em segundos, o SIEM recebe o evento `siem.iniciar`.
-4. Em **Configuração › Auditoria**, o quadro *Envio ao SIEM* mostra o último envio e tem o botão **Mandar um evento de teste**.
+4. Em **Configuração › Histórico de alterações**, o quadro *Envio ao SIEM* mostra o último envio e tem o botão **Mandar um evento de teste**.
 
 | Endereço | Quando usar |
 |---|---|

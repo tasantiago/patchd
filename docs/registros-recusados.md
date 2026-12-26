@@ -7,7 +7,7 @@ registrar computadores, e ninguém percebe: na tela do computador novo não apar
 ## O que aparece, e onde
 
 - **Configuração › Agente**, no quadro *Computadores que não conseguem se registrar*: por token, quantos são, quais, desde quando e o que fazer.
-- **Na página inicial** de quem administra, em *Decisões e acompanhamentos*.
+- **Na página inicial** de quem administra, em *Onde agir primeiro*.
 - **No canal do Telegram**, com o botão que renova o token, e por e-mail para quem marcar o aviso (`registros`,
   [operacao.md](operacao.md#avisos-automáticos-aula-186)).
 - **No robô**: `/registros` mostra a mesma lista, com os botões, e o `/resumo` diz quantos são.

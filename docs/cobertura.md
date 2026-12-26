@@ -74,7 +74,7 @@ ele foi visto na rede e a instalação à distância está configurada.
 
 ## Onde mais aparece
 
-- **Página inicial**, em *Decisões e acompanhamentos*: os ligados com o agente parado e, para quem administra, os sem o agente.
+- **Página inicial**, em *Onde agir primeiro*: os ligados com o agente parado e, para quem administra, os sem o agente.
 - **Na página do computador** com o agente parado: quem o viu ligado, quando, e o que fazer.
 - **No robô**: no `/maquina` dele e no `/resumo`, que vai também no relatório da semana do canal.
 - **CSV**, com o mesmo filtro da tela, para levar ao chamado ou à planilha.

@@ -778,7 +778,7 @@ repositórios do computador, sem versão a aprovar, e a oferta que só atualiza 
   saem como `***`) e o resultado. Consultas e erros de uso não entram.
 - **Quem rodou**: `PATCHD_OPERATOR`, se definido (no container todos são o mesmo usuário do
   sistema; ponha no `.env` o nome que você usa no painel); senão, o usuário do sistema.
-- Painel: Configuração › Auditoria, grupos "Linha de comando" e "Retenção da auditoria";
+- Painel: Configuração › Histórico de alterações, grupos "Linha de comando" e "Retenção da auditoria";
   terminal: `patchd-server audit -action cli.`.
 
 ## Auditoria à prova de adulteração (migração 0097)
@@ -789,7 +789,7 @@ toda gravação: as do painel, a mesclagem de máquinas e a limpeza da retençã
 e só então tira o id, então a ordem dos ids é a ordem da corrente, mesmo com gravações ao
 mesmo tempo.
 
-- **Conferir:** Configuração › Auditoria › **Conferir a integridade** (admin; a conferência
+- **Conferir:** Configuração › Histórico de alterações › **Conferir a integridade** (admin; a conferência
   também entra na trilha, `auditoria.conferir`), ou `patchd-server audit -verify` (sai com 0
   se íntegra, 1 se quebrada).
 - **O que aparece:** um evento do meio apagado ("o hash do anterior não bate"), um evento
@@ -999,13 +999,13 @@ diferença de maiúsculas nem de acentos). Tudo sem JavaScript: cada categoria �
 ## Layout do tribunal e logotipo (Aula 19.1)
 
 - O painel segue o padrão das aplicações do tribunal: barra lateral azul-marinho com o
-  logotipo, o usuário (nome, perfil e origem; sem foto) e os grupos NAVEGAÇÃO, PATCH,
-  AUTOMAÇÃO e ADMINISTRAÇÃO (este só para admin). A barra superior traz o botão de recolher,
-  a trilha (grupo › página), a busca rápida, as versões do servidor e do agente publicado e o menu da conta,
-  com o Sair.
-- Contadores no menu: pedidos do autoatendimento esperando a TI (Autoatendimento), campanhas
+  logotipo e os grupos NAVEGAÇÃO, ATENDIMENTO e GERENCIAR; Configuração fica no rodapé, só para
+  admin. A barra superior traz o botão de recolher, a trilha (grupo › página), a busca rápida, a
+  Ajuda da tela e o menu da conta (nome, perfil e origem; sem foto), com as versões do servidor e
+  do agente publicado e o Sair. O que tem em cada grupo: [interface-painel.md](interface-painel.md).
+- Contadores no menu: pedidos do autoatendimento esperando a TI (Pedidos de software), campanhas
   pausadas (Campanhas) e máquinas com a fonte de busca falhando, sem o catálogo offline
-  (Visão geral). A conta é refeita a cada 20 s, e na hora depois de decidir um pedido ou
+  (Atualizações). A conta é refeita a cada 20 s, e na hora depois de decidir um pedido ou
   mexer numa campanha.
 - Sem JavaScript: o recolher é um checkbox. Na tela larga, recolhe para só os ícones; em tela
   estreita (até 960 px), a barra vira gaveta, que fecha tocando fora. O estado não é guardado
@@ -2564,7 +2564,7 @@ mais grupo na máquina, regras de prédio ou de faixa para grupos, janelas por g
 
 ## Descoberta de rede (Aula 23.7)
 
-**Administração › Descoberta** acha máquinas na rede que ainda não têm o agente, para você
+**Gerenciar › Descoberta de rede** acha máquinas na rede que ainda não têm o agente, para você
 instalar nelas.
 
 1. **Cadastre as faixas** de IP a varrer: CIDR (`10.0.0.0/24`) ou intervalo
