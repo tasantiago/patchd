@@ -27,6 +27,10 @@ func TestFormularioDaCampanha(t *testing.T) {
 			t.Errorf("sem %q", quer)
 		}
 	}
+	// O texto manda para o botão com o nome que ele tem no alto da página.
+	if !strings.Contains(b, "Abra <b>Ajuda</b>") || !strings.Contains(b, `class="header-help"`) || strings.Contains(b, "Abra “Como usar esta página”") {
+		t.Error("o texto cita um botão que não existe com esse nome")
+	}
 	// Nenhum grupo de implantação numérico no formulário de campanha nova.
 	if strings.Contains(b, `name="anel"`) || strings.Contains(b, "Grupos de implantação") {
 		t.Error("o formulário ainda oferece grupos numéricos")

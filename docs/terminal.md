@@ -68,7 +68,7 @@ de pasta, `cd PASTA; comando` na mesma linha.
 | Jobs | o job `comando`, com o estado | a retenção dos jobs |
 | Log do servidor e do agente | a sessão e cada comando, com o texto | os logs |
 
-**Consultar:** Configuração › Auditoria › **Comandos do terminal** (`/painel/terminal`, só
+**Consultar:** Configuração › Histórico de alterações › **Comandos do terminal** (`/painel/terminal`, só
 admin): todos os comandos, do mais novo para o mais antigo, com o filtro por máquina e por
 administrador, e a saída de cada um.
 

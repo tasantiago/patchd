@@ -371,7 +371,7 @@ func (a *api) mailTerminal(ctx context.Context, s panel.Session, id, reason stri
 	n := a.notifier.n
 	subject := "patchd: terminal aberto (" + name + ")"
 	body := fmt.Sprintf("%s abriu o terminal do administrador na máquina %s (%s), em %s UTC.\n\nMotivo: %s\n\n"+
-		"Os comandos e as saídas ficam em Administração › Auditoria › Terminal. Se não foi combinado, confira a trilha (terminal.abrir, terminal.comando).\n",
+		"Os comandos e as saídas ficam em Configuração › Histórico de alterações › Comandos do terminal. Se não foi combinado, confira a trilha (terminal.abrir, terminal.comando).\n",
 		s.Username, name, id, at.Format("02/01/2006 15:04"), reason)
 	// #nosec G118 -- bounded audit notification must finish even after the HTTP request ends
 	safego.Go(a.logger, "aviso por e-mail", func() {

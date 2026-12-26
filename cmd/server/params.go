@@ -305,7 +305,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return v, nil
 			}, Show: showChoice(terminalChoices)},
 		{Key: api.NeighborsKey, Group: "Agentes", Label: "Vizinhos na rede", Kind: settings.Select, Options: neighborsChoices,
-			Default: "0", Help: "Ligado: cada agente manda as máquinas que vê em volta, na mesma rede (a tabela ARP dele, sondada nas portas 445, 3389, 5986 e 22, sem varrer a rede), e Administração › Descoberta mostra as que ainda não têm o agente, com os comandos de instalação. Inclui as redes que o servidor não alcança. A varredura da rede de uma máquina é por pedido do admin, e fica na auditoria. Só agentes desta versão em diante. docs/vizinhos.md.",
+			Default: "0", Help: "Ligado: cada agente manda as máquinas que vê em volta, na mesma rede (a tabela ARP dele, sondada nas portas 445, 3389, 5986 e 22, sem varrer a rede), e Gerenciar › Descoberta de rede mostra as que ainda não têm o agente, com os comandos de instalação. Inclui as redes que o servidor não alcança. A varredura da rede de uma máquina é por pedido do admin, e fica na auditoria. Só agentes desta versão em diante. docs/vizinhos.md.",
 			Effect: "no próximo check-in de cada máquina (a primeira lista vem em seguida)", Check: func(v string) (string, error) {
 				v = strings.TrimSpace(v)
 				if v != "0" && v != "1" {
