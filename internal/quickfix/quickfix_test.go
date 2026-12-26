@@ -471,7 +471,8 @@ func TestCorrecoesDeVerdade(t *testing.T) {
 	for _, q := range fixes {
 		d, err := f.Fix(t.Context(), jobs.QuickFixParams{Fix: q})
 		t.Logf("%s: %q %v", q, d, err)
-		if err != nil {
+		// O Windows do CI às vezes está mexendo na pasta do Windows Update bem nessa hora: a correção diz que é preciso reiniciar, e é a resposta certa.
+		if err != nil && !(q == jobs.QuickFixWinUpdate && strings.Contains(err.Error(), "está em uso: reinicie")) {
 			t.Errorf("%s: %v", q, err)
 		}
 	}
