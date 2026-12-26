@@ -111,5 +111,5 @@ func (a *App) systemItems(list []protocol.SelfServiceSystem) (out []systemItem) 
 
 const systemsTmpl = `{{define "sistemas"}}{{with .Systems}}<section><h1>Os sistemas estão no ar?</h1>
 <p class="aviso {{if or .Down .Maint}}atencao{{else}}sucesso{{end}}" role="status">{{if eq .Down 1}}Um sistema está fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if .Down}}{{.Down}} sistemas estão fora do ar. A equipe de TI já sabe: não precisa ligar.{{else if eq .Maint 1}}Um sistema está em manutenção programada: veja abaixo até quando.{{else if .Maint}}{{.Maint}} sistemas estão em manutenção programada: veja abaixo até quando.{{else}}Nenhum sistema fora do ar agora.{{end}}</p>
-<ul class="lista">{{range .List}}<li><div><strong>{{.Name}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>
+<ul class="sistemas-ti">{{range .List}}<li><strong>{{.Name}}</strong><span class="selo {{.Class}}">{{.Label}}</span>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</li>{{end}}</ul>
 <p class="nota">Conferido pelo servidor da TI a cada minuto. Se está no ar aqui e não abre para você, o problema pode estar neste computador ou na rede daqui.</p></section>{{end}}{{end}}`

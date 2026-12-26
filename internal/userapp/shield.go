@@ -69,6 +69,7 @@ type shieldPage struct {
 	Recent                 []shieldXP
 	Missions               []shieldMission
 	Rankings               []shieldRanking
+	UpdatesHref            string
 }
 
 type shieldCrit struct {
@@ -123,9 +124,10 @@ func missionLabel(s string) string {
 
 // shieldPageOf monta a aba.
 func (a *App) shieldPageOf(v *protocol.ShieldView) *shieldPage {
-	p := &shieldPage{Brand: v.Brand, Mission: v.Mission, Slogan: v.Slogan, Player: v.Player}
+	p := &shieldPage{Brand: v.Brand, Mission: v.Mission, Slogan: v.Slogan, Player: v.Player, Pending: v.Machine == nil,
+		UpdatesHref: a.base() + "?aba=" + tabUpdates}
 	for _, place := range v.Places {
-		p.Rankings = append(p.Rankings, shieldRankingOf(place, a.base()+"?aba="+tabUpdates))
+		p.Rankings = append(p.Rankings, shieldRankingOf(place))
 	}
 	if len(v.Groups) > 0 {
 		group := protocol.ShieldPlaceView{Kind: "grupo", Title: "grupos", Rows: v.Groups}
@@ -134,7 +136,7 @@ func (a *App) shieldPageOf(v *protocol.ShieldView) *shieldPage {
 				group.Mine, group.Pos = row.Name, row.Pos
 			}
 		}
-		p.Rankings = append(p.Rankings, shieldRankingOf(group, a.base()+"?aba="+tabUpdates))
+		p.Rankings = append(p.Rankings, shieldRankingOf(group))
 	}
 	loc := a.loc()
 	if m := v.Machine; m != nil {
@@ -261,87 +263,116 @@ func (a *App) WatchShield(ctx context.Context, first, every time.Duration, out c
 }
 
 var _ = template.Must(pageTmpl.New("protecao").Parse(`{{with .Shield}}
-<div class="shield-dashboard"><section class="shield"><div class="shield-topo">
-<svg class="anel {{.Ring}}" viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="proteção {{.Display}}%">
-<circle class="trilho" cx="60" cy="60" r="52" fill="none" stroke-width="12"/>
-<circle class="valor" cx="60" cy="60" r="52" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="{{.Dash}}" transform="rotate(-90 60 60)"/>
-<text x="60" y="66" text-anchor="middle" class="num">{{if .Pending}}—{{else}}{{.Display}}%{{end}}</text></svg>
-<div><span class="shield-eyebrow">MINHA PROTEÇÃO</span><h1>{{.Brand}}</h1><p class="shield-mission-title">{{.Mission}}</p>
-{{if .Pending}}<p class="estado sem_dado">Este computador ainda está sendo avaliado. Volte em alguns minutos.</p>
-{{else if .Sealed}}<p class="estado protegida">✓ <b>Selo 100%</b>: todos os critérios aplicáveis foram comprovados.</p>
-{{else}}<p class="estado {{.Ring}}">{{if eq .Ring "risco"}}✕{{else if eq .Ring "sem_dado"}}?{{else}}!{{end}} <b>{{.OverallLabel}}</b>: faltam {{len .Blockers}} item(ns) para o selo 100%.</p>{{end}}
-{{if .Evaluated}}<p class="nota">Última avaliação: {{.Evaluated}} · Dados verificados pelo servidor.</p>{{end}}</div></div>
-{{if .Actions}}<div class="acoes"><h2>O que você pode fazer agora</h2><ul class="lista">{{range .Actions}}<li><div><strong>{{.Label}}</strong><span class="ver">{{.Detail}}{{if .Deadline}} · prazo: {{.Deadline}}{{end}}</span></div><a class="btn" href="{{.ActionHref}}">{{.ActionLabel}}</a></li>{{end}}</ul></div>{{end}}
+<div class="shield-dashboard">
+<section class="shield">
+  <div class="shield-topo">
+    <svg class="anel {{.Ring}}" viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="{{if .Pending}}proteção em avaliação{{else}}proteção {{.Display}}%{{end}}">
+      <circle class="trilho" cx="60" cy="60" r="52" fill="none" stroke-width="10"/>
+      {{if and (not .Pending) .Display}}<circle class="valor" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{.Dash}}" transform="rotate(-90 60 60)"/>{{end}}
+      <text x="60" y="68" text-anchor="middle" class="num">{{if .Pending}}—{{else}}{{.Display}}%{{end}}</text>
+    </svg>
+    <div>
+      {{if .Brand}}<span class="shield-eyebrow">{{.Brand}}</span>{{end}}
+      <h1>{{if .Mission}}{{.Mission}}{{else}}Minha Proteção{{end}}</h1>
+      {{if .Pending}}<p class="estado sem_dado">Este computador ainda está sendo avaliado. Volte em alguns minutos.</p>
+      {{else if .Sealed}}<p class="estado protegida">✓ <b>Selo 100%</b> · Todos os critérios aplicáveis foram comprovados.</p>
+      {{else}}<p class="estado {{.Ring}}"><b>{{.OverallLabel}}</b>{{if eq (len .Blockers) 1}} · Falta um item para o selo 100%.{{else if .Blockers}} · Faltam {{len .Blockers}} itens para o selo 100%.{{end}}</p>{{end}}
+      {{if .Evaluated}}<p class="nota">Última avaliação do servidor em {{.Evaluated}}</p>{{end}}
+    </div>
+  </div>
+  {{if .Actions}}<div class="acoes"><h2>O que você pode fazer agora</h2><ul class="lista">{{range .Actions}}
+    <li><div><strong>{{if eq .Action "reiniciar"}}Reinício pendente{{else}}{{.Label}}{{end}}</strong><span class="ver">{{.Detail}}{{if .Deadline}} · até {{.Deadline}}{{end}}</span></div><a class="btn" href="{{.ActionHref}}">{{.ActionLabel}}</a></li>
+  {{end}}</ul></div>{{end}}
 </section>
-{{with .Player}}<section><span class="shield-eyebrow">SUA JORNADA</span><h2>Seu progresso</h2><ul class="kpis-c">
-<li><span class="rot">Sequência</span><b>{{.Streak}}</b><small>dias úteis seguidos (melhor: {{.Best}})</small></li>
-<li><span class="rot">Dias protegidos</span><b>{{.Protected}}</b><small>no total</small></li>
-<li><span class="rot">XP</span><b>{{.XP}}</b><small>pontos de experiência</small></li>
-<li><span class="rot">Nível</span><b>{{if .Level}}{{.Level}}{{else}}—{{end}}</b><small>{{if .NextLevel}}faltam {{.NextLevelDays}} dia(s) para {{.NextLevel}}{{else}}nível máximo{{end}}</small></li></ul>
+{{if or .Missions .Badges .Locked .Rankings .Recent}}
+<nav class="shield-atalhos" aria-label="Nesta página">
+  {{if .Player}}<a href="#progresso">Progresso</a>{{end}}
+  {{if .Criteria}}<a href="#criterios">Critérios</a>{{end}}
+  {{if .Missions}}<a href="#missoes">Missões</a>{{end}}
+  {{if or .Badges .Locked}}<a href="#conquistas">Conquistas</a>{{end}}
+  {{if .Rankings}}<a href="#ranking">Ranking</a>{{end}}
+  {{if .Recent}}<a href="#historico-xp">Histórico de XP</a>{{end}}
+</nav>
+{{end}}
+{{with .Player}}<section id="progresso"><h2>Seu progresso</h2><ul class="kpis-c">
+<li><span class="rot">` + ui.IcAlertas + `Sequência</span><b>{{.Streak}}</b><small>dias úteis seguidos (melhor: {{.Best}})</small></li>
+<li><span class="rot">` + ui.IcEscudo + `Dias protegidos</span><b>{{.Protected}}</b><small>no total</small></li>
+<li><span class="rot">` + ui.IcGeral + `XP</span><b>{{.XP}}</b><small>pontos de experiência</small></li>
+<li><span class="rot">` + ui.IcAneis + `Nível</span><b>{{if .Level}}{{.Level}}{{else}}—{{end}}</b><small>{{if .NextLevel}}{{if eq .NextLevelDays 1}}falta 1 dia{{else}}faltam {{.NextLevelDays}} dias{{end}} para {{.NextLevel}}{{else if .Level}}nível máximo{{end}}</small></li></ul>
 {{if $.Shield.LevelMax}}<label class="nivel">Rumo a {{.NextLevel}} <meter min="0" max="{{$.Shield.LevelMax}}" value="{{$.Shield.LevelValue}}">{{$.Shield.LevelValue}} de {{$.Shield.LevelMax}}</meter></label>{{end}}
-<p class="nota">A sequência conta os dias úteis com o computador no selo 100% no fim do dia. Pendência da TI ou da automação pausa a sequência, não quebra; o que é seu e passou do prazo quebra.</p></section>{{end}}
-{{if .Criteria}}<section><span class="shield-eyebrow">SAÚDE DO COMPUTADOR</span><h2>Como a pontuação é formada</h2><ul class="lista crit">{{range .Criteria}}<li><div><strong>{{.Label}}{{if .Mandatory}} <span class="ver">(obrigatório para o selo)</span>{{end}}</strong>
+<p class="nota">Você ganha um dia na sequência ao terminar o dia útil com o selo 100%. Pendências da TI ou da automação pausam a contagem. Se você perder o prazo de uma ação sua, a sequência recomeça.</p></section>{{end}}
+{{if .Criteria}}<section id="criterios"><h2>Como a pontuação é formada</h2><ul class="lista crit">{{range .Criteria}}<li><div><strong>{{.Label}}{{if .Mandatory}} <span class="ver">(obrigatório para o selo)</span>{{end}}</strong>
 <span class="ver">{{.Detail}}{{if .Blame}} · responsável: {{.Blame}}{{end}}{{if .Deadline}} · prazo: {{.Deadline}}{{end}}</span></div>
 <span class="st {{.Status}}"><span><span aria-hidden="true">{{.Icon}}</span> {{.StatusLabel}}</span>{{if .Points}}<small>{{.Points}} pontos</small>{{end}}</span></li>{{end}}</ul></section>{{end}}
-{{if .Missions}}<section><h2>Missões</h2><ul class="lista">{{range .Missions}}<li><div><strong>{{.Title}}</strong><span class="ver">{{if .Collective}}missão coletiva · {{end}}{{.Period}} · {{.StatusLabel}}{{if .XP}} · {{.XP}} XP{{end}}</span>{{if .Description}}<span class="ver">{{.Description}}</span>{{end}}
-<progress max="100" value="{{.Percent}}">{{.Percent}}%</progress><span class="ver">{{.Progress}}</span></div></li>{{end}}</ul></section>{{end}}
-{{if or .Badges .Locked}}<section><span class="shield-eyebrow">COLEÇÃO DE MEDALHAS</span><h2>Conquistas</h2><ul class="medalhas">{{range .Badges}}<li class="ganha"><span class="shield-medal" aria-hidden="true"><svg viewBox="0 0 64 72" width="54" height="60"><path d="M12 3h16l9 26-15 8zM36 3h16L42 37l-15-8z" fill="#2563eb"/><circle cx="32" cy="46" r="23" fill="#f5c451" stroke="#a66c13" stroke-width="2"/><circle cx="32" cy="46" r="17" fill="#fff1b8" stroke="#d69e2e"/><path d="m23 46 6 6 12-13" fill="none" stroke="#81520d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>{{.Name}}</strong><small>{{.Description}}</small></li>{{end}}
-{{range .Locked}}<li class="falta"><span class="shield-medal" aria-hidden="true"><svg viewBox="0 0 64 72" width="54" height="60"><path d="M12 3h16l9 26-15 8zM36 3h16L42 37l-15-8z" fill="#94a3b8"/><circle cx="32" cy="46" r="23" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/><rect x="24" y="43" width="16" height="13" rx="3" fill="#64748b"/><path d="M27 43v-5a5 5 0 0 1 10 0v5" fill="none" stroke="#64748b" stroke-width="3"/></svg></span><strong>{{.Name}}</strong><small>{{.Description}}</small></li>{{end}}</ul></section>{{end}}
-{{range .Rankings}}{{template "shield-ranking" .}}{{end}}
-{{if .Rankings}}<p class="nota">Os rankings contam só computadores: ninguém vê o seu nome nem o seu computador. Locais com poucos computadores não aparecem.</p>{{end}}
-{{if .Recent}}<section><h2>De onde veio seu XP</h2><ul class="lista">{{range .Recent}}<li><div><strong>{{.Reason}}</strong><span class="ver">{{.Day}}</span></div><span class="selo {{if lt .Points 0}}atencao{{else}}sucesso{{end}}">{{if gt .Points 0}}+{{end}}{{.Points}} XP</span></li>{{end}}</ul></section>{{end}}
+{{if .Missions}}<section id="missoes"><h2>Missões</h2><ul class="lista">{{range .Missions}}<li><div><strong>{{.Title}}</strong><span class="ver">{{if .Collective}}missão coletiva · {{end}}{{.Period}} · {{.StatusLabel}}{{if .XP}} · {{.XP}} XP{{end}}</span>{{if .Description}}<span class="ver">{{.Description}}</span>{{end}}
+<progress aria-label="{{.Title}}" max="100" value="{{.Percent}}">{{.Percent}}%</progress><span class="ver">{{.Progress}}</span></div></li>{{end}}</ul></section>{{end}}
+{{if or .Badges .Locked}}<section id="conquistas"><h2>Conquistas</h2><ul class="medalhas">{{range .Badges}}<li class="ganha"><span class="sr">Conquistada</span><span class="shield-medal" aria-hidden="true"><svg viewBox="0 0 64 72" width="54" height="60"><path d="M12 3h16l9 26-15 8zM36 3h16L42 37l-15-8z" fill="#2563eb"/><circle cx="32" cy="46" r="23" fill="#f5c451" stroke="#a66c13" stroke-width="2"/><circle cx="32" cy="46" r="17" fill="#fff1b8" stroke="#d69e2e"/><path d="m23 46 6 6 12-13" fill="none" stroke="#81520d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>{{.Name}}</strong><small>{{.Description}}</small></li>{{end}}
+{{range .Locked}}<li class="falta"><span class="sr">A conquistar</span><span class="shield-medal" aria-hidden="true"><svg viewBox="0 0 64 72" width="54" height="60"><path d="M12 3h16l9 26-15 8zM36 3h16L42 37l-15-8z" fill="#94a3b8"/><circle cx="32" cy="46" r="23" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/><rect x="24" y="43" width="16" height="13" rx="3" fill="#64748b"/><path d="M27 43v-5a5 5 0 0 1 10 0v5" fill="none" stroke="#64748b" stroke-width="3"/></svg></span><strong>{{.Name}}</strong><small>{{.Description}}</small></li>{{end}}</ul></section>{{end}}
+{{if .Rankings}}{{template "shield-ranking" .}}{{end}}
+{{if .Recent}}<section id="historico-xp"><h2>De onde veio seu XP</h2><ul class="lista">{{range .Recent}}<li><div><strong>{{.Reason}}</strong><span class="ver">{{.Day}}</span></div><span class="selo {{if lt .Points 0}}atencao{{else}}sucesso{{end}}">{{if gt .Points 0}}+{{end}}{{.Points}} XP</span></li>{{end}}</ul></section>{{end}}
 {{if .Slogan}}<p class="slogan">{{.Slogan}}</p>{{end}}
 </div>{{end}}` + shieldRankingTemplate))
 
 // shieldCSS: o estilo da aba (no estilo.css, sem inline).
 const shieldCSS = `
-.shield-topo{display:flex;gap:1.25rem;align-items:center;flex-wrap:wrap}.shield-topo>div{flex:1;min-width:15rem}.shield-topo h1{margin:0 0 .4rem}
-svg.anel .trilho{stroke:#e6e9ef}svg.anel .valor{stroke:#8a94a6}svg.anel .num{font-size:24px;font-weight:700;fill:var(--texto)}
-svg.anel.protegida .valor{stroke:#1f8a4c}svg.anel.quase .valor{stroke:#2f6fd0}svg.anel.atencao .valor{stroke:#c98a00}svg.anel.risco .valor{stroke:#c0392b}
-.estado{margin:.2rem 0 .4rem;padding:.4rem .7rem;border-radius:6px;border:1px solid var(--borda)}
-.estado.protegida{background:#eaf7ee;color:#14532d;border-color:#bfe5c9}.estado.quase{background:#eef5fd;color:#0b3f73;border-color:#c3dbf5}
-.estado.atencao{background:#fff6e0;color:#7a4b00;border-color:#f6d68b}.estado.risco{background:#fdecea;color:#7f1d1d;border-color:#f5c2bc}.estado.sem_dado{background:#f3f4f6;color:#374151}
-.acoes{margin-top:.75rem}.st{white-space:nowrap;font-size:.85rem;display:flex;flex-direction:column;align-items:flex-end;gap:.1rem}.st small{color:var(--muted)}
-.st.conforme{color:#14532d}.st.nao_conforme{color:#7f1d1d}.st.aguardando_usuario{color:#7a4b00;font-weight:600}.st.desconhecido{color:#374151}
-ul.kpis-c{list-style:none;margin:0 0 .75rem;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem}
-ul.kpis-c li{border:1px solid var(--borda);border-radius:var(--raio);padding:.6rem .75rem;display:flex;flex-direction:column}
-ul.kpis-c .rot{color:var(--muted);font-size:.8rem}ul.kpis-c b{font-size:1.25rem}ul.kpis-c small{color:var(--muted);font-size:.78rem}
-label.nivel{display:flex;align-items:center;gap:.6rem;font-size:.85rem;color:var(--muted)}label.nivel meter{flex:1;height:1rem}
-progress{width:100%;height:.8rem;margin:.35rem 0 .1rem}
-ul.medalhas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.6rem}
-ul.medalhas li{border:1px solid var(--borda);border-radius:var(--raio);padding:.55rem .7rem;display:flex;flex-direction:column;gap:.15rem}
-ul.medalhas li.ganha{background:#fffbea;border-color:#f3dc8a}ul.medalhas li.falta{color:var(--muted)}ul.medalhas small{font-size:.78rem}
-ul.lista li.meu{background:#eef5fd;margin:0 -1.25rem;padding:.7rem 1.25rem}
-.destaque{margin:0 0 .6rem;padding:.45rem .7rem;border-radius:6px;background:#eef5fd;border:1px solid #c3dbf5;color:#0b3f73}
-.slogan{text-align:center;color:var(--muted);font-style:italic;margin:1.5rem 0 0}
-
-/* Shield dashboard: visual hierarchy, local SVG, no inline style. */
-.shield-dashboard{display:grid;gap:1rem}
-.shield-dashboard>section{margin:0;border:1px solid var(--borda);border-radius:18px;padding:1.4rem;box-shadow:0 3px 12px #142c4910}
-.shield-dashboard .shield{background:linear-gradient(125deg,#0b2545,#174a79 72%,#146c80);color:#f8fafc;border:0;padding:1.65rem}
-.shield-dashboard .shield-topo{gap:1.8rem}
-.shield-dashboard .shield-topo h1{color:#fff;font-size:clamp(1.65rem,4vw,2.4rem);letter-spacing:-.04em;margin:.25rem 0}
-.shield-eyebrow{display:block;font-size:.68rem;font-weight:750;letter-spacing:.13em;color:var(--muted);margin-bottom:.35rem}
-.shield .shield-eyebrow{color:#b9d9f6}.shield-mission-title{font-size:1rem;color:#c7e3ff;margin:0 0 .85rem}
-.shield .anel{width:160px;height:160px;flex:none}.shield .anel .trilho{stroke:#ffffff25}.shield .anel .num{fill:#fff;font-size:27px}
-.shield .anel.protegida .valor{stroke:#5ee3a1}.shield .anel.quase .valor{stroke:#8bcaff}.shield .anel.atencao .valor{stroke:#fbd36e}.shield .anel.risco .valor{stroke:#ff9c9c}
-.shield .estado{border-radius:10px;padding:.6rem .85rem;font-size:.9rem}.shield .nota{color:#c8def1}
-.shield .acoes{background:#ffffff10;border:1px solid #ffffff30;border-radius:12px;padding:1rem;margin-top:1.2rem}.shield .acoes h2,.shield .acoes strong{color:#fff}.shield .acoes .ver{color:#d1e5f8}.shield .acoes li{border-color:#ffffff30}
-.shield-dashboard h2{font-size:1.15rem;letter-spacing:-.02em;margin:.15rem 0 1rem}
-.shield-dashboard ul.kpis-c{grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.7rem}
-.shield-dashboard ul.kpis-c li{padding:1rem;border-radius:12px;background:linear-gradient(140deg,#2563eb0c,transparent);gap:.4rem;border-top:3px solid #3b82f6}
-.shield-dashboard ul.kpis-c li:nth-child(2){border-top-color:#16a34a}.shield-dashboard ul.kpis-c li:nth-child(3){border-top-color:#d97706}.shield-dashboard ul.kpis-c li:nth-child(4){border-top-color:#7c3aed}
-.shield-dashboard ul.kpis-c b{font-size:1.65rem;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.shield-dashboard label.nivel{background:#2563eb0c;border-radius:10px;padding:.8rem;margin:.8rem 0;flex-wrap:wrap}
-.shield-dashboard meter,.shield-dashboard progress{accent-color:#2563eb}
-.shield-dashboard .crit li{padding:.85rem 0;gap:.8rem}.shield-dashboard .st{white-space:normal;text-align:right;max-width:45%}
-.shield-dashboard ul.medalhas{grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.85rem}
-.shield-dashboard ul.medalhas li{align-items:center;text-align:center;padding:1rem .65rem;min-height:9rem;border-radius:14px;gap:.4rem}
-.shield-dashboard ul.medalhas li.ganha{background:linear-gradient(155deg,#f5c45119,transparent);border-color:#d6a84d}
-.shield-dashboard ul.medalhas li.falta{background:#94a3b80a;border-style:dashed}
-.shield-dashboard .shield-medal{display:grid;place-items:center;height:66px}
-.shield-dashboard .medalhas strong{font-size:.9rem}.shield-dashboard .medalhas small{line-height:1.4}
-.shield-dashboard .lista li.meu{border-radius:8px;margin:0;padding:.7rem;color:#0b3f73}
-.shield-dashboard .slogan{letter-spacing:.02em;margin:.5rem 0 1rem}
-@media(max-width:560px){.shield-dashboard>section{padding:1rem}.shield-dashboard .shield-topo{justify-content:center;text-align:center;gap:.8rem}.shield-dashboard .shield-topo>div{min-width:0;flex-basis:100%}.shield-dashboard .shield{padding:1.1rem}}
+.shield-dashboard{display:grid;grid-template-columns:minmax(0,1fr);gap:1.1rem;overflow-wrap:anywhere}
+.shield-dashboard>section{margin:0;padding:1.4rem}
+.shield-dashboard h2{color:var(--texto);font-size:1.12rem;letter-spacing:-.02em;margin:0 0 .9rem}
+.shield-dashboard .shield{padding:0;overflow:hidden}
+.shield-topo{display:flex;align-items:center;gap:1.7rem;padding:1.5rem 2rem;background:linear-gradient(115deg,#10213b,#173b70 65%,#185b7b);color:#fff}
+.shield-topo>div{min-width:0}
+.shield-topo h1{margin:.25rem 0 .6rem;font-size:clamp(1.55rem,3.2vw,2rem);letter-spacing:-.035em;color:#fff}
+.shield-eyebrow{display:block;font-size:.71rem;letter-spacing:.1em;font-weight:700;text-transform:uppercase;color:#c2dbff}
+.shield-topo .anel{width:8.8rem;height:8.8rem;flex:none}
+.shield-topo .trilho{stroke:#ffffff30}.shield-topo .num{fill:#fff;font-size:25px;font-weight:700}
+.shield-topo .valor{stroke:#a8c0d9}.shield-topo .protegida .valor{stroke:#5ee3a1}.shield-topo .quase .valor{stroke:#8bcaff}
+.shield-topo .atencao .valor{stroke:#fbd36e}.shield-topo .risco .valor{stroke:#ff9c9c}
+.shield-topo .estado{margin:0;color:#fff;font-size:.95rem}
+.shield-topo .estado b{display:inline-block}.shield-topo .estado b::first-letter{text-transform:uppercase}
+.shield-topo .nota{color:#c2dbff;margin-top:.35rem;font-size:.8rem}
+.shield .acoes{padding:1.2rem 1.4rem}.shield .acoes h2{font-size:.95rem;margin:0 0 .4rem}
+.shield .acoes li{flex-wrap:wrap}.shield .acoes li:first-child{padding-top:0}.shield .acoes li:last-child{padding-bottom:0}
+.shield .acoes li>div{flex:1 1 16rem}.shield .acoes a.btn{white-space:normal}
+.shield-atalhos{display:flex;flex-wrap:wrap;gap:.25rem .45rem}
+.shield-atalhos a{display:flex;align-items:center;min-height:2.4rem;padding:.35rem .85rem;border:1px solid var(--borda);background:#fff;color:var(--azul);font-weight:600;font-size:.84rem;text-decoration:none;border-radius:999px}
+.shield-atalhos a:hover{background:#eef5fd;border-color:var(--azul)}
+.shield-dashboard .kpis-c{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
+.shield-dashboard .kpis-c li{display:flex;gap:.35rem;flex-direction:column;padding:.9rem 1rem;border:1px solid var(--borda);border-radius:12px;background:#f7f9fd}
+.shield-dashboard .kpis-c .rot{display:flex;align-items:center;justify-content:space-between;gap:.2rem;color:var(--muted);font-size:.83rem;font-weight:600}
+.shield-dashboard .kpis-c .ic{order:1;flex:none;width:1.2rem;height:1.2rem;color:var(--azul)}
+.shield-dashboard .kpis-c b{font-size:1.65rem;letter-spacing:-.035em;line-height:1.2;font-variant-numeric:tabular-nums}
+.shield-dashboard .kpis-c li:last-child b{font-size:1.1rem}
+.shield-dashboard .kpis-c small{font-size:.78rem;line-height:1.4;color:var(--muted)}
+.shield-dashboard .nivel{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .85rem;margin-top:1rem;font-size:.88rem;font-weight:600}
+.shield-dashboard .nivel meter{flex:1 1 10rem;min-width:0;height:1rem}
+.shield-dashboard .nivel meter::-webkit-meter-bar{border:0;background:#e5edfa}
+.shield-dashboard .nivel meter::-webkit-meter-optimum-value{background:#2479d9;border-radius:8px}
+.shield-dashboard .nivel meter::-moz-meter-bar{background:#2479d9}
+.shield-dashboard progress{width:100%;height:.8rem;margin:.35rem 0 .1rem;accent-color:var(--azul)}
+.shield-dashboard #missoes li>div{width:100%}
+.shield-dashboard .st{display:flex;flex-direction:column;align-items:flex-end;gap:.2rem;text-align:right;font-size:.82rem;flex:none;max-width:45%}
+.shield-dashboard .st small{color:var(--muted);font-size:.78rem}
+.shield-dashboard .st>span{font-weight:600;background:#edf1fa;color:#30486f;padding:.18rem .6rem;border-radius:12px}
+.shield-dashboard .st.conforme>span{background:#e4f8f0;color:#116347}
+.shield-dashboard .st.nao_conforme>span{background:#ffecec;color:#96252a}
+.shield-dashboard .st.aguardando_usuario>span{background:#fff3dc;color:#80520c}
+.shield-dashboard .medalhas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:.85rem}
+.shield-dashboard .medalhas li{display:flex;flex-direction:column;align-items:center;text-align:center;padding:1rem .65rem;border:1px solid var(--borda);border-radius:12px;gap:.4rem}
+.shield-dashboard .medalhas .ganha{background:#fffbef;border-color:#ecd49b}
+.shield-dashboard .medalhas .falta{background:#f7f9fd;color:var(--muted);border-style:dashed}
+.shield-dashboard .medalhas strong{font-size:.92rem}.shield-dashboard .medalhas small{font-size:.8rem;line-height:1.4}
+.shield-dashboard .slogan{text-align:center;color:var(--muted);font-style:italic;margin:.5rem 0 1rem}
+@media(max-width:1100px) and (min-width:961px),(max-width:800px){
+.shield-dashboard .kpis-c{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+.shield-dashboard>section,.shield .acoes{padding:1rem}
+.shield-topo{flex-direction:column;gap:.75rem;text-align:center;padding:1.2rem 1rem}.shield-topo .anel{width:7rem;height:7rem}
+.shield-atalhos{gap:.4rem}.shield-atalhos a{padding:.4rem .7rem;min-height:2.75rem}
+.shield .acoes a.btn{width:100%;text-align:center}.shield .acoes li{gap:.55rem}
+.shield-dashboard .kpis-c{gap:.55rem}.shield-dashboard .kpis-c li{padding:.7rem}
+.shield-dashboard .crit li{flex-direction:column;align-items:stretch;gap:.5rem}
+.shield-dashboard .st{max-width:none;align-items:center;flex-direction:row;gap:.5rem;flex-wrap:wrap;text-align:left}
+}
+@media(max-width:380px){.shield-dashboard .kpis-c .ic{display:none}}
 ` + shieldRankingCSS

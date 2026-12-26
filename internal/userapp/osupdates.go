@@ -41,7 +41,7 @@ func osReady(st *protocol.SelfServiceOSState) bool {
 	return st != nil && st.Total > 0 && st.JobID == 0 && st.Problem == ""
 }
 
-var _ = template.Must(pageTmpl.New("sistema").Parse(`{{with .OS}}<section class="windows"><div class="cab"><h2>Sistema</h2>
+var _ = template.Must(pageTmpl.New("sistema").Parse(`{{with .OS}}<section id="sistema" class="windows"><div class="cab"><h2>Sistema</h2>
 {{if and .Total (not .JobID) (not .Problem)}}<form method="post" action="{{$.Base}}pedir"><input type="hidden" name="action" value="sistema"><button type="submit">Instalar atualizações do sistema ({{.Total}})</button></form>{{end}}</div>
 {{if .JobID}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>As atualizações do sistema estão sendo instaladas neste computador (pedido nº {{.JobID}}). Você pode continuar trabalhando. Esta página se atualiza sozinha.</p>
 {{else if .Problem}}<p class="vazio">O instalador de programas deste computador precisa de um conserto da equipe de TI. Até lá, nada se atualiza por aqui.</p>

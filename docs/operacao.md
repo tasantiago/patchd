@@ -1047,10 +1047,23 @@ diferença de maiúsculas nem de acentos). Tudo sem JavaScript: cada categoria �
 
 ### A Central de software no mesmo layout (Aula 19.1b)
 
-- A Central usa o layout do painel (`internal/ui`, compartilhado): barra lateral com o
-  logotipo, o nome "Central de software" e o nome do painel, o usuário (conta e domínio,
-  com as iniciais) e as seções SOFTWARE (Atualizações, Loja, Meus pedidos) e COMPUTADOR
-  (Reinício); barra superior com a hora da consulta, o botão Atualizar e a versão do agente.
+- A Central abre em **Minha Proteção** quando o Shield está habilitado. Use os atalhos para
+  conferir a pontuação, as conquistas e o ranking. O primeiro ranking já vem aberto.
+  Sem o Shield, a Central normalmente abre em **Atualizações**.
+- Em **Software**, use **Atualizações** para conferir os programas e o sistema separadamente.
+  Entre na **Loja** para buscar pelo nome, escolher uma categoria ou sugerir um programa.
+  O cartão leva à confirmação da instalação ou do pedido à TI. **Cancelar** volta à mesma
+  busca. Acompanhe a instalação e as respostas sobre sugestões em **Meus pedidos**.
+- Em **Computador**, consulte a saúde da máquina, libere espaço, configure impressoras
+  ou escolha a hora do reinício. Em **Suporte**, procure um problema por assunto ou
+  mensagem de erro, consulte os guias, peça ajuda e confira a disponibilidade dos sistemas.
+  As opções variam conforme o sistema operacional e os serviços habilitados pela TI.
+- O botão de menu recolhe a lateral no computador e abre o menu em janelas estreitas.
+  A conta e a versão do agente ficam no rodapé da lateral. **Consultar de novo** atualiza
+  a página e mantém os filtros da Loja. Quando habilitado no servidor, o tema escuro
+  acompanha a preferência do sistema.
+- A interface faz parte da distribuição do agente. Para disponibilizar as mudanças,
+  publique uma versão do agente com a Central atualizada e confira primeiro em um grupo piloto.
 - O logotipo é o mesmo do painel: a loja (`/api/v1/agent/selfservice/catalog`) leva o nome
   do painel e o SHA-256 do logotipo; o agente baixa o arquivo por
   `/api/v1/agent/selfservice/logo` (credencial da máquina) só quando o SHA-256 muda, confere

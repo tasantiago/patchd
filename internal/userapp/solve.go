@@ -1078,7 +1078,7 @@ func (a *App) askFix(ctx context.Context, id string) askedFix {
 	return out
 }
 
-const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><h1>{{.Label}}</h1><p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Conferindo este computador. Leva alguns segundos, e esta página volta sozinha.</p></section>
+var solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><h1>{{.Label}}</h1><p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Conferindo este computador. Leva alguns segundos, e esta página volta sozinha.</p></section>
 {{else if .Done}}<section class="resultado"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>{{if .About}}<p class="ver">{{.About}}</p>{{end}}
 {{if .Fixed}}<p class="aviso sucesso" role="status">{{.Fixed}} Conferi de novo:</p>{{end}}
 {{if .Confirm}}{{with .Confirm}}<div class="aviso atencao" role="alert"><p><b>Fechar {{.Name}} à força?</b></p><p>O que não foi salvo nele se perde. O resto continua aberto.</p><form method="post" action="resolver-agir"><button type="submit" name="acao" value="{{.Act}}">Fechar mesmo assim</button></form> <a class="btn-ir" href="{{.Back}}">Esperar mais</a></div>{{end}}
@@ -1096,15 +1096,23 @@ const solveTmpl = `{{define "resolver"}}{{with .Solve}}{{if .Running}}<section><
 <form method="post" action="resolver"><input type="hidden" name="problema" value="site"><label for="res-endereco">{{if .Choices}}Outro site{{else}}Qual site{{end}}</label><input id="res-endereco" type="text" name="endereco" value="{{.Typed}}" maxlength="1200" required autocomplete="off" spellcheck="false" placeholder="Ex.: intranet.exemplo.local"><p class="nota">Copie da barra do navegador. O que vem depois do “?” não é usado.</p><button type="submit">Conferir</button></form></section>
 {{else if .AskFile}}<section class="sugerir"><p class="volta"><a href="{{.Clear}}">‹ Outro problema</a></p><h1>{{.Label}}</h1>
 <form method="post" action="resolver"><input type="hidden" name="problema" value="arquivo"><label for="res-nome">Um pedaço do nome, se você lembra</label><input id="res-nome" type="text" name="endereco" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Ex.: relatório"><p class="nota">Em branco, aparece o que você abriu, apagou ou deixou sem salvar há pouco. Só nomes, lugares e datas são lidos: nenhum arquivo é aberto, e nada sai deste computador.</p><button type="submit">Procurar</button></form></section>
-{{else}}<section><h1>O que não está funcionando?</h1><p class="nota">O computador confere sozinho o que costuma explicar, e diz o que fazer. Apareceu uma mensagem de erro? Cole o texto ou o código dela na busca. Nada disto é enviado.</p>
-<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="300" placeholder="Conte com as suas palavras. Ex.: o wi-fi cai toda hora" aria-label="Conte com as suas palavras"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">ver tudo</a>{{end}}</form>
+{{else}}<section class="diagnostico"><h1>O que não está funcionando?</h1>
+<p class="nota">Escolha um problema ou cole a mensagem de erro. A verificação acontece neste computador.</p>
+<form class="busca-loja" method="get" action="{{$.Base}}" role="search"><input type="hidden" name="aba" value="resolver"><input type="search" name="busca" value="{{.Search}}" maxlength="300" placeholder="Ex.: o Wi-Fi cai toda hora" aria-label="Buscar um problema ou código de erro"><button type="submit">Procurar</button>{{if .Searched}} <a href="{{.Clear}}">Ver tudo</a>{{end}}</form>
+{{if not .Searched}}<nav class="atalhos-ti" aria-label="Tipos de problema">{{range $i, $g := .Groups}}<a href="#problemas-{{$i}}">{{$g.Title}}</a>{{end}}</nav>{{end}}
 {{if .Last}}<p class="nota">Última conferência: <a href="{{.Clear}}&amp;ver=resultado">{{.Last}}</a></p>{{end}}
 {{if .Codes}}<h2>O que quer dizer</h2><ul class="lista codigos">{{range .Codes}}<li><div><strong>{{.Means}}</strong><span class="det">{{.You}}</span><span class="nota"><code>{{.Code}}</code> · {{.Where}}</span></div>{{if .Fix}}<form method="post" action="resolver-corrigir"><input type="hidden" name="erro" value="{{$.Solve.Search}}"><button type="submit" name="correcao" value="{{.Fix}}">Resolver agora</button></form>{{end}}</li>{{end}}</ul>{{end}}
 {{if .Systems}}<ul class="lista">{{range .Systems}}<li><div><strong>{{.Name}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}</div><span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
 {{if .Guides}}<p class="talvez">A sua equipe de TI escreveu: {{range $i, $g := .Guides}}{{if $i}} · {{end}}<a href="{{$g.Href}}">{{$g.Title}}</a>{{end}}</p>{{end}}
-{{if .Groups}}{{if .Codes}}<h2>Conferir este computador</h2>{{end}}{{range .Groups}}{{if .Title}}<h2>{{.Title}}</h2>{{end}}<ul class="lista problemas">{{range .Cards}}<li><div><strong>{{.Label}}</strong><span class="det">{{.Hint}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}" aria-label="Conferir: {{.Label}}">Conferir</a>{{else}}<form method="post" action="resolver"><button class="sec" type="submit" name="problema" value="{{.ID}}" aria-label="Conferir: {{.Label}}">Conferir</button></form>{{end}}</li>{{end}}</ul>{{end}}
+{{if .Groups}}{{if .Codes}}<h2>Conferir este computador</h2>{{end}}
+{{range $i, $g := .Groups}}{{if .Title}}<h2 id="problemas-{{$i}}" tabindex="-1">{{.Title}}</h2>{{end}}
+<ul class="problemas">{{range .Cards}}<li>
+{{if .Href}}<a class="conferir" href="{{.Href}}">{{template "problema" .}}</a>
+{{else}}<form method="post" action="resolver"><button class="conferir" type="submit" name="problema" value="{{.ID}}">{{template "problema" .}}</button></form>{{end}}
+</li>{{end}}</ul>{{end}}
 {{else if not (or .Codes .Systems .Guides)}}<p class="vazio">Nada com “{{.Search}}”. Tente uma palavra só, como impressora ou senha, ou <a href="{{.Clear}}">veja tudo</a>.</p>{{end}}
 {{if not .Searched}}{{if .SpaceHref}}<p class="nota">O disco está cheio? Veja <a href="{{.SpaceHref}}">Liberar espaço</a>.</p>{{end}}{{end}}</section>{{if .Codes}}{{template "resolver-chamado" .}}{{end}}{{end}}{{end}}{{end}}
+{{define "problema"}}<span><strong><span class="sr">Conferir </span>{{.Label}}</strong><span class="det">{{.Hint}}</span></span>` + ui.IcAbaixo + `{{end}}
 {{define "resolver-chamado"}}<section><h2>Não resolveu?</h2>
 {{with .Desk}}<p>Abra um chamado no <b>{{.Name}}</b>. {{if .Filled}}Ele já abre com {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}; confira antes de enviar.{{else}}O texto abaixo já leva {{if $.Codes}}a mensagem de erro{{else}}o que foi conferido{{end}}: cole na descrição.{{end}}{{if $.Offline}} Se ele não abrir, por falta de rede, ligue para a equipe de TI{{with $.Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.{{end}}</p><p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>{{template "copiar" .}}
 {{else}}{{if .Offline}}<p>Ligue para a equipe de TI{{with .Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.</p>{{else if .HelpHref}}<p>O pedido para a TI já sai escrito com {{if .Codes}}a mensagem de erro{{else}}o que foi conferido aqui{{end}}.</p><p class="botoes"><a class="btn" href="{{.HelpHref}}">Pedir ajuda à TI</a></p>{{else}}<p>Fale com a equipe de TI{{with .Phone}} (<b>{{.}}</b>){{end}} e conte o que esta página diz.</p>{{end}}{{end}}</section>{{end}}
@@ -1119,5 +1127,19 @@ const solveCSS = `
 .conferido li{padding:.5rem 0}.de-novo{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:1rem}.de-novo .nota{margin:0}
 .escolhe{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1.2rem;padding:0}section.sugerir .escolhe form{margin:0}section.sugerir .escolhe button{margin:0}
 .codigos li>div{min-width:0}.codigos .nota{display:block;margin:.25rem 0 0}ul.codigos li form{margin:0}
-.problemas .btn-ir{font-size:.9rem;padding:.45rem 1.1rem}ul.problemas li form,ul.conferido li form{margin:0}.problemas{margin-top:.6rem}
-`
+ul.conferido li form{margin:0}
+.atalhos-ti{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.atalhos-ti a{display:inline-flex;align-items:center;gap:.45rem;padding:.48rem .85rem;border-radius:2rem;background:#edf4ff;color:var(--azul);font-size:.86rem;font-weight:600;text-decoration:none}
+.atalhos-ti a:hover{background:#ddeaff;text-decoration:underline}
+.diagnostico h2{margin:1.5rem 0 .65rem}
+.diagnostico h2:target{color:var(--azul)}
+.problemas{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:.7rem;margin:.8rem 0 0;padding:0}
+.problemas form{height:100%}
+.problemas .conferir{display:flex;width:100%;height:100%;align-items:center;justify-content:space-between;gap:.85rem;background:#fff;color:var(--texto);border:1px solid var(--borda);border-radius:12px;text-align:left;text-decoration:none;white-space:normal;font:inherit;padding:.9rem 1rem;box-shadow:none}
+.problemas .conferir:hover,.problemas .conferir:focus-visible{border-color:var(--azul);background:#f2f7ff}
+.conferir .det{display:block;font-size:.85rem;line-height:1.45;margin-top:.3rem}
+.conferir .ic{width:1.1rem;height:1.1rem;flex:none;transform:rotate(-90deg);color:var(--azul)}
+.resultado .de-novo{padding-top:1rem;border-top:1px solid var(--borda)}
+.resultado .experimente input{min-width:0;max-width:100%}
+.escolhe button{white-space:normal;overflow-wrap:anywhere}
+` + supportCSS
