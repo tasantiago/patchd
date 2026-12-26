@@ -200,3 +200,15 @@ func TestEspacoListasELeituraLocal(t *testing.T) {
 		t.Error("Analisar novamente manteve a leitura anterior")
 	}
 }
+
+func TestEspacoNomeComAcentos(t *testing.T) {
+	f := spaceFile{Name: strings.Repeat("ã", 38) + ".zip"}
+	if f.ShortName() != "" {
+		t.Error("o nome com 42 caracteres cabe inteiro")
+	}
+	f.Name = "Ó" + f.Name
+	want := "Ó" + strings.Repeat("ã", 19) + "…" + strings.Repeat("ã", 10) + ".zip"
+	if got := f.ShortName(); got != want {
+		t.Errorf("nome curto %q, queria %q", got, want)
+	}
+}

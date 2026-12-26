@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/myspace"
@@ -49,10 +50,10 @@ type spaceFile struct {
 // Preserve a extensão e o final que distingue os arquivos de uma mesma série.
 // O nome completo continua acessível pelo teclado e pelo toque.
 func (f spaceFile) ShortName() string {
-	name := []rune(f.Name)
-	if len(name) <= 42 {
+	if utf8.RuneCountInString(f.Name) <= 42 {
 		return ""
 	}
+	name := []rune(f.Name)
 	return string(name[:20]) + "…" + string(name[len(name)-14:])
 }
 
