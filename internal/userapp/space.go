@@ -20,10 +20,11 @@ import (
 // por aqui: só a Lixeira e os temporários antigos, quando ela pede.
 
 const (
-	tabSpace   = "espaco"
-	spaceFresh = 5 * time.Minute
-	spaceLimit = 45 * time.Second
-	trashAsk   = "lixeira"
+	tabSpace     = "espaco"
+	spaceFresh   = 5 * time.Minute
+	spaceLimit   = 45 * time.Second
+	trashAsk     = "lixeira"
+	spacePreview = 5 // as demais linhas ficam em Ver mais
 )
 
 // IcDisco: o disco com a fatia.
@@ -35,29 +36,43 @@ type spaceState struct {
 }
 
 type spaceBar struct {
-	Name, Size string
-	Percent    int // da maior: a largura da barra
+	Name, Size, Kind string
+	Percent          int // da maior: a largura da barra
 }
 
 type spaceFile struct {
 	N                      int
 	Name, Dir, Size, Since string
+	Base, Kind             string
+}
+
+// Preserve a extensão e o final que distingue os arquivos de uma mesma série.
+// O nome completo continua acessível pelo teclado e pelo toque.
+func (f spaceFile) ShortName() string {
+	name := []rune(f.Name)
+	if len(name) <= 42 {
+		return ""
+	}
+	return string(name[:20]) + "…" + string(name[len(name)-14:])
 }
 
 type spacePage struct {
 	Running                bool
-	Free, Total            string
+	Free, Total, Occupied  string
 	Used                   int    // por cento
 	Trash, Temp            string // vazio: nada a limpar
 	TrashUnknown           bool
 	AskTrash               bool
-	Places                 []spaceBar
-	Files                  []spaceFile
+	Places, MorePlaces     []spaceBar
+	Files, MoreFiles       []spaceFile
+	ShowFiles              bool
 	Partial, NothingToMake bool
 }
 
 func spaceSize(n int64) string {
 	switch gb := float64(n) / (1 << 30); {
+	case n > 0 && n < 1<<20:
+		return "< 1 MB"
 	case gb >= 10:
 		return fmt.Sprintf("%.0f GB", gb)
 	case gb >= 1:
@@ -75,6 +90,44 @@ func spaceName(dir string) string {
 		return n
 	}
 	return dir
+}
+
+// O ícone identifica o tipo sem abrir o arquivo ou consultar o sistema.
+func spaceFileKind(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".bz2", ".zst":
+		return "compactado"
+	case ".exe", ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".iso":
+		return "pacote"
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".tiff", ".svg":
+		return "imagem"
+	case ".mp4", ".mov", ".mkv", ".avi", ".webm", ".wmv", ".m4v":
+		return "video"
+	case ".wav", ".flac", ".mp3", ".m4a", ".ogg":
+		return "audio"
+	case ".pdf":
+		return "pdf"
+	}
+	return "arquivo"
+}
+
+// O nome da pasta vem do disco. Só os valores conhecidos viram classes de CSS.
+func spaceFolderKind(name string) string {
+	switch name {
+	case "Downloads":
+		return "download"
+	case "Imagens":
+		return "imagem"
+	case "Vídeos":
+		return "video"
+	case "Músicas":
+		return "audio"
+	case "Documentos":
+		return "arquivo"
+	case "Área de trabalho":
+		return "desktop"
+	}
+	return "pasta"
 }
 
 // startScan começa a leitura, se não houver uma em andamento.
@@ -116,16 +169,20 @@ func (a *App) spacePage(d *pageData, resp localapi.Response, q url.Values) {
 	a.mu.Lock()
 	s := a.space
 	a.mu.Unlock()
-	if s.report == nil || !s.running && time.Since(s.report.At).Abs() > spaceFresh {
+	if s.running || s.report == nil || time.Since(s.report.At).Abs() > spaceFresh {
 		a.startScan()
 		d.Space = &spacePage{Running: true}
 		return
 	}
 	r := s.report
 	p := &spacePage{Partial: r.Partial, TrashUnknown: r.Trash < 0}
-	if r.Total > 0 {
-		p.Free, p.Total = spaceSize(int64(min(r.Free, 1<<60))), spaceSize(int64(min(r.Total, 1<<60))) // #nosec G115 -- cortado antes
-		p.Used = int(100 - float64(r.Free)*100/float64(r.Total))
+	d.Checked = r.At.In(a.loc()).Format("02/01 15:04")
+	if r.Total > 0 && r.Free <= r.Total {
+		diskSize := func(n uint64) string {
+			return spaceSize(int64(min(n, 1<<60))) // #nosec G115 -- cortado antes
+		}
+		p.Free, p.Total, p.Occupied = diskSize(r.Free), diskSize(r.Total), diskSize(r.Total-r.Free)
+		p.Used = int(float64(r.Total-r.Free) * 100 / float64(r.Total))
 	}
 	if r.Trash > 0 {
 		p.Trash = spaceSize(r.Trash)
@@ -135,7 +192,9 @@ func (a *App) spacePage(d *pageData, resp localapi.Response, q url.Values) {
 		p.Temp = spaceSize(r.Temp)
 	}
 	for _, x := range r.Places {
-		p.Places = append(p.Places, spaceBar{Name: spaceName(x.Name), Size: spaceSize(x.Bytes), Percent: max(1, int(x.Bytes*100/max(r.Places[0].Bytes, 1)))})
+		name := spaceName(x.Name)
+		percent := int(100 * float64(x.Bytes) / float64(max(r.Places[0].Bytes, 1)))
+		p.Places = append(p.Places, spaceBar{Name: name, Kind: spaceFolderKind(name), Size: spaceSize(x.Bytes), Percent: max(1, percent)})
 	}
 	for i, f := range r.Files {
 		dir := filepath.Dir(f.Rel)
@@ -146,7 +205,16 @@ func (a *App) spacePage(d *pageData, resp localapi.Response, q url.Values) {
 		if dir == "." {
 			first = "sua pasta"
 		}
-		p.Files = append(p.Files, spaceFile{N: i, Name: filepath.Base(f.Rel), Dir: first, Size: spaceSize(f.Bytes), Since: f.At.In(a.loc()).Format("02/01/2006")})
+		name := filepath.Base(f.Rel)
+		p.Files = append(p.Files, spaceFile{N: i, Base: d.Base, Name: name, Kind: spaceFileKind(name),
+			Dir: first, Size: spaceSize(f.Bytes), Since: f.At.In(a.loc()).Format("02/01/2006")})
+	}
+	if len(p.Files) > spacePreview {
+		p.Files, p.MoreFiles = p.Files[:spacePreview], p.Files[spacePreview:]
+		p.ShowFiles = q.Get("arquivos") == "todos"
+	}
+	if len(p.Places) > spacePreview {
+		p.Places, p.MorePlaces = p.Places[:spacePreview], p.Places[spacePreview:]
 	}
 	p.NothingToMake = p.Trash == "" && p.Temp == "" && !p.TrashUnknown
 	d.Space = p
@@ -160,6 +228,7 @@ func (a *App) spaceAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var f *flash
+	back := a.base() + "?aba=" + tabSpace
 	switch r.PostForm.Get("acao") {
 	case trashAsk:
 		f = &flash{"sucesso", "A Lixeira está vazia."}
@@ -188,6 +257,9 @@ func (a *App) spaceAction(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		a.reveal(rep.Files[n].Path)
+		if n >= spacePreview {
+			back += "&arquivos=todos#arquivo-" + strconv.Itoa(n)
+		}
 	default:
 		http.Error(w, "ação inválida", http.StatusBadRequest)
 		return
@@ -195,7 +267,7 @@ func (a *App) spaceAction(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	a.flash = f
 	a.mu.Unlock()
-	http.Redirect(w, r, a.base()+"?aba="+tabSpace, http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (a *App) reveal(path string) {
@@ -205,17 +277,3 @@ func (a *App) reveal(path string) {
 	}
 	RevealFile(path)
 }
-
-const spaceTmpl = `{{define "espaco"}}{{with .Space}}<section><h1>Liberar espaço</h1>
-{{if .Running}}<p class="aviso andamento" role="status">Conferindo o que ocupa o disco. Leva alguns segundos, e esta página volta sozinha.</p></section>
-{{else}}{{if .Total}}<p>Restam <b>{{.Free}}</b> de {{.Total}} neste computador.</p><meter class="espaco" min="0" max="100" low="80" high="90" optimum="0" value="{{.Used}}" aria-label="disco usado: {{.Used}}%">{{.Used}}%</meter>{{end}}
-{{if .AskTrash}}<div class="confirma"><p><b>Esvaziar a Lixeira?</b> O que está nela sai de vez: não dá para recuperar.</p><div class="botoes"><form method="post" action="{{$.Base}}espaco"><button type="submit" name="acao" value="lixeira">Esvaziar ({{.Trash}})</button></form><a class="sec" href="{{$.Base}}?aba=espaco">Cancelar</a></div></div>{{end}}
-{{if .NothingToMake}}<p class="nota">A Lixeira está vazia e não há temporários antigos para limpar.</p>
-{{else}}<ul class="lista">{{if and .Trash (not .AskTrash)}}<li><div><strong>Lixeira</strong><span class="ver">{{.Trash}}</span><span class="det">O que você já apagou ainda ocupa espaço.</span></div><a class="btn" href="{{$.Base}}?aba=espaco&amp;confirmar=lixeira">Esvaziar</a></li>{{end}}
-{{if .Temp}}<li><div><strong>Temporários antigos</strong><span class="ver">{{.Temp}}</span><span class="det">Sobras de programas, com mais de uma semana. Nenhum documento seu.</span></div><form method="post" action="{{$.Base}}espaco"><button type="submit" name="acao" value="temporarios">Limpar</button></form></li>{{end}}
-{{if .TrashUnknown}}<li><div><strong>Lixeira</strong><span class="det">O sistema não deixa ver daqui. Esvazie pela área de trabalho.</span></div></li>{{end}}</ul>{{end}}
-</section>
-{{if .Files}}<section><h2>Os seus maiores arquivos</h2><p class="nota">Nada aqui é apagado. Abra a pasta e decida: guarde na rede, no OneDrive ou apague o que não usa.</p><ul class="lista">{{range .Files}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Size}} · {{.Dir}}</span><span class="det">mudou em {{.Since}}</span></div><form method="post" action="{{$.Base}}espaco"><input type="hidden" name="n" value="{{.N}}"><button class="sec" type="submit" name="acao" value="abrir" aria-label="Abrir a pasta de {{.Name}}">Abrir a pasta</button></form></li>{{end}}</ul></section>{{end}}
-{{if .Places}}<section><h2>Onde está o espaço</h2><ul class="fatias">{{range .Places}}<li><span>{{.Name}}</span><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter><b>{{.Size}}</b></li>{{end}}</ul></section>{{end}}
-<section><p class="nota">{{if .Partial}}São muitos arquivos: a conta parou antes do fim, e pode haver mais. {{end}}Só você vê esta página, e nada dela é enviado. Os arquivos que estão só na nuvem não contam.</p>
-<form method="post" action="{{$.Base}}espaco"><button class="sec" type="submit" name="acao" value="conferir">Conferir de novo</button></form></section>{{end}}{{end}}{{end}}`

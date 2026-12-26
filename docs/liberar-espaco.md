@@ -1,15 +1,24 @@
-# Liberar espaço: o que a pessoa pode resolver sozinha
+# Liberar espaço
 
-*"Meu computador está cheio."* O [Meu computador](meu-computador.md) avisa antes; esta aba diz o que fazer.
-Ela mostra, na conta da pessoa:
+Na Central de software, abra **Computador › Liberar espaço**. O gráfico mostra a porcentagem do disco
+em uso. Ao lado dele, confira quanto espaço está livre e a capacidade total.
 
-- **Quanto resta** no disco.
-- **Lixeira**, com o tamanho e o botão **Esvaziar**. Pede confirmação: o que está nela sai de vez.
-- **Temporários antigos**, com o botão **Limpar**: sobras de programas com mais de 7 dias.
-- **Os dez maiores arquivos** (de 50 MB para cima), com **Abrir a pasta**.
-- **Onde está o espaço**, pasta por pasta.
+Em **Limpeza rápida**, revise o tamanho dos itens antes de agir.
 
-A leitura leva alguns segundos e vale por 5 minutos; **Conferir de novo** repete.
+- **Lixeira** — escolha **Esvaziar** e confirme apenas se tiver certeza. A exclusão é permanente.
+- **Temporários antigos** — **Limpar** remove sobras de programas com mais de sete dias. Arquivos em uso podem permanecer no computador.
+
+## Onde está o espaço
+
+**Maiores arquivos** mostra até dez arquivos locais de pelo menos 50 MB. Clique ou toque em um nome abreviado
+para vê-lo inteiro. Use **Abrir pasta** para localizar o arquivo e decidir se quer movê-lo ou excluí-lo.
+
+**Maiores pastas** compara até dez pastas da sua conta. A barra mais longa representa a maior delas.
+Os arquivos já contam no tamanho das pastas, por isso somar as duas listas contaria parte do espaço duas vezes.
+
+Cada lista começa com até cinco itens. Selecione **Ver mais** para conferir os demais.
+A Central reutiliza a leitura por até cinco minutos. Use **Analisar novamente** no topo para atualizar os dados
+depois de mover arquivos.
 
 ## O que ela nunca faz
 

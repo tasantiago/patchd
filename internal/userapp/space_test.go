@@ -3,6 +3,7 @@ package userapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -88,7 +89,7 @@ func TestLiberarEspaco(t *testing.T) {
 		return ""
 	}
 	pg := pronta()
-	for _, quer := range []string{"Restam <b>5,0 GB</b> de 100 GB", "instalador.iso", "Downloads › a &amp; b", "4,0 GB", "Documentos", "900 MB", "Temporários antigos", "1,2 GB", "confirmar=lixeira"} {
+	for _, quer := range []string{"<strong>5,0 GB</strong>", "95 GB usados de 100 GB", "95% do disco em uso", "Disco quase cheio", "instalador.iso", "Downloads › a &amp; b", "4,0 GB", "Documentos", "900 MB", "Temporários antigos", "1,2 GB", "confirmar=lixeira"} {
 		if !strings.Contains(pg, quer) {
 			t.Errorf("sem %q", quer)
 		}
@@ -141,5 +142,61 @@ func TestLiberarEspaco(t *testing.T) {
 	}
 	if chamadas != 0 {
 		t.Errorf("algo foi dito ao agente: %d", chamadas)
+	}
+}
+
+func TestEspacoListasELeituraLocal(t *testing.T) {
+	loja := lojaDeTeste(0)
+	loja.Catalog.MyComputer = protocol.MyComputerOn
+	a := appDeTeste(&canal{loja: loja})
+	a.Space, _ = contaDeMentira(t)
+	a.Loc = time.FixedZone("local", -4*60*60)
+	now := time.Now().Add(-2 * time.Minute)
+	report := &myspace.Report{At: now, Total: 953 << 30, Free: 731 << 30, Trash: 81 << 20}
+	for i := range 6 {
+		dir := fmt.Sprintf("Parte %d", i)
+		name := fmt.Sprintf("Vídeo da conferência %s & anexo-%d.ZIP", strings.Repeat("ã", 30), i)
+		size := int64(100-i) << 20
+		rel := filepath.Join(dir, name)
+		report.Files = append(report.Files, myspace.File{Rel: rel, Path: filepath.Join(a.Space.Home, rel), Bytes: size, At: now})
+		report.Places = append(report.Places, myspace.Place{Name: dir, Bytes: size})
+	}
+	report.Places[5].Bytes = 100
+	a.space.report = report
+	page := get(a, a.base()+"?aba=espaco").Body.String()
+	for _, want := range []string{
+		"Análise de " + now.In(a.loc()).Format("02/01 15:04"), "23% do disco em uso", "<strong>731 GB</strong>",
+		"222 GB usados de 953 GB", `value="conferir"`, "Ver mais 1 arquivo", "Ver mais 1 pasta", "&lt; 1 MB",
+		"esp-compactado", "…", "anexo-5.ZIP", " &amp; anexo-5.ZIP", "Mostrar nome completo",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("faltou %q", want)
+		}
+	}
+	if strings.Contains(page, a.Space.Home) || strings.Contains(page, "Consultar de novo") || strings.Contains(page, `class="esp-mais" open`) {
+		t.Error("caminho privado exposto, controle de atualização duplicado ou lista expandida na entrada")
+	}
+
+	var opened string
+	a.revealFile = func(path string) { opened = path }
+	const origin = "http://127.0.0.1:5555"
+	w := post(a, a.base()+"espaco", url.Values{"acao": {"abrir"}, "n": {"5"}}, origin)
+	target := w.Header().Get("Location")
+	if w.Code != 303 || opened != report.Files[5].Path || target != a.base()+"?aba=espaco&arquivos=todos#arquivo-5" {
+		t.Fatalf("arquivo extra: %q, %d, %q", opened, w.Code, target)
+	}
+	path, _, _ := strings.Cut(target, "#")
+	if !strings.Contains(get(a, path).Body.String(), `class="esp-mais" open`) {
+		t.Error("perdeu a linha ao voltar da pasta")
+	}
+
+	report.Partial, report.Total, report.Trash = true, 0, 0
+	page = get(a, a.base()+"?aba=espaco").Body.String()
+	if !strings.Contains(page, "Análise parcial") || !strings.Contains(page, "Não foi possível ler a capacidade") || strings.Contains(page, "Tudo limpo") || strings.Contains(page, "% do disco em uso") {
+		t.Error("informação incompleta apresentada como definitiva")
+	}
+	w = post(a, a.base()+"espaco", url.Values{"acao": {"conferir"}}, origin)
+	if w.Code != 303 || a.space.report != nil || w.Header().Get("Location") != a.base()+"?aba=espaco" {
+		t.Error("Analisar novamente manteve a leitura anterior")
 	}
 }

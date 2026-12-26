@@ -1359,8 +1359,9 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <header class="barra-topo">
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
 <span class="trilha">{{with .Group}}<span class="secao">{{.}}</span><span class="sep" aria-hidden="true">›</span>{{end}}<span class="titulo">{{if .TabLabel}}{{.TabLabel}}{{else}}{{.Title}}{{end}}</span></span>
-<span class="selos"><span class="consulta">` + ui.Icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`) + `Consultado às {{.Checked}}</span>
-<a class="btn-atualizar" href="{{if .StoreView}}{{.StoreView}}{{else}}{{.Base}}?aba={{.Tab}}{{end}}{{if .Offline}}&amp;de=novo{{end}}" title="Consultar de novo">` + ui.IcAtualizar + `<span>Consultar de novo</span></a></span>
+{{if not (and .Space .Space.Running)}}<div class="selos"><span class="consulta">` + ui.Icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`) + `{{if .Space}}Análise de{{else}}Consultado às{{end}} {{.Checked}}</span>
+{{if .Space}}<form method="post" action="{{.Base}}espaco"><button class="btn-atualizar" type="submit" name="acao" value="conferir" title="Analisar o disco novamente">` + ui.IcAtualizar + `<span>Analisar novamente</span></button></form>
+{{else}}<a class="btn-atualizar" href="{{if .StoreView}}{{.StoreView}}{{else}}{{.Base}}?aba={{.Tab}}{{end}}{{if .Offline}}&amp;de=novo{{end}}" title="Consultar de novo">` + ui.IcAtualizar + `<span>Consultar de novo</span></a>{{end}}</div>{{end}}
 </header>
 <main id="conteudo" tabindex="-1" class="aba-{{.Tab}}">
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
@@ -1402,7 +1403,7 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{end}}` + softwareTmpl + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl + macTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + softwareCSS + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + softwareCSS + spaceCSS + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })

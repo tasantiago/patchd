@@ -18,10 +18,10 @@ function check({ tab, scheme }) {
   const root = document.documentElement;
   if ((getComputedStyle(root).colorScheme === 'dark') !== (scheme === 'dark')) errors.push('tema incorreto');
   if (root.scrollWidth > root.clientWidth + 1) errors.push(`largura ${root.scrollWidth} > ${root.clientWidth}`);
-  for (const el of document.querySelectorAll('main button,main a,main input,main select,main textarea')) {
+  for (const el of document.querySelectorAll('main button,main a,main input,main select,main textarea,.esp-mais summary')) {
     const box = el.getBoundingClientRect();
     if (!box.width || !box.height || getComputedStyle(el).visibility === 'hidden') continue;
-    if (box.left < -1 || box.right > innerWidth + 1 || (el.matches('button,a') && el.scrollWidth > el.clientWidth + 1)) {
+    if (box.left < -1 || box.right > innerWidth + 1 || (el.matches('button,a,summary') && el.scrollWidth > el.clientWidth + 1)) {
       errors.push(`controle cortado: ${el.tagName} ${el.innerText.slice(0, 40)}`);
     }
     if (el.matches('input,select,textarea') && !el.labels?.length && !el.ariaLabel && !el.hasAttribute('aria-labelledby') && !el.title) {
@@ -29,6 +29,33 @@ function check({ tab, scheme }) {
     }
   }
   return errors;
+}
+
+async function espaco(page, scheme, confirmar) {
+  const esvaziar = page.locator('form[method="post"] button[name="acao"][value="lixeira"]');
+  if (await esvaziar.count() !== Number(confirmar)) return ['confirmação da Lixeira incorreta'];
+  if (confirmar) return [];
+
+  const listas = ['.esp-arquivos', '.esp-pastas'].map(sel => page.locator(sel));
+  for (const lista of listas) {
+    if (await lista.locator('li:visible').count() !== 5) return ['esperava cinco itens na lista inicial'];
+    await lista.locator('details.esp-mais > summary').click();
+    if (await lista.locator('li:visible').count() !== 8) return ['a lista não mostrou todos os itens'];
+  }
+  const name = page.locator('.esp-completo').first();
+  await name.locator('summary').press('Enter');
+  const issues = await page.evaluate(check, { tab: 'espaco', scheme });
+  if (!await name.locator(':scope > strong').isVisible()) issues.push('o nome completo não foi exibido');
+  await name.locator('summary').click();
+  const abrir = page.locator('.esp-arquivos button[name="acao"][value="abrir"]');
+  const ok = await abrir.evaluateAll(buttons => buttons.length === 8 && buttons.every((b, n) =>
+    b.ariaLabel?.startsWith('Abrir a pasta de ') && b.form.method === 'post' && new FormData(b.form).get('n') === String(n)));
+  if (!ok) issues.push('ação de abrir a pasta sem rótulo ou com índice incorreto');
+  for (const lista of listas) {
+    await lista.locator('details.esp-mais > summary').click();
+    if (await lista.locator('li:visible').count() !== 5) issues.push('a lista não recolheu');
+  }
+  return issues;
 }
 
 async function menu(page, mobile) {
@@ -63,6 +90,7 @@ async function menu(page, mobile) {
           await page.setContent(html.replace(/<link rel="stylesheet" href="[^"]+\/(estilo|escuro)\.css"([^>]*)>/g,
             (_, name, media) => `<style${media}>${name === 'escuro' ? dark : css}</style>`));
           const issues = await page.evaluate(check, { tab: key.split('&')[0], scheme });
+          if (key.startsWith('espaco')) issues.push(...await espaco(page, scheme, key.includes('confirmar=lixeira')));
           for (const issue of issues) problems.push(`${width}px ${scheme} ${key}: ${issue}`);
           if (key === 'atualizacoes') await menu(page, width <= 960);
         }
