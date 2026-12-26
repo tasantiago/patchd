@@ -778,7 +778,7 @@ repositórios do computador, sem versão a aprovar, e a oferta que só atualiza 
   saem como `***`) e o resultado. Consultas e erros de uso não entram.
 - **Quem rodou**: `PATCHD_OPERATOR`, se definido (no container todos são o mesmo usuário do
   sistema; ponha no `.env` o nome que você usa no painel); senão, o usuário do sistema.
-- Painel: Configuração › Auditoria, grupos "Linha de comando" e "Retenção da auditoria";
+- Painel: Configuração › Histórico de alterações, grupos "Linha de comando" e "Retenção da auditoria";
   terminal: `patchd-server audit -action cli.`.
 
 ## Auditoria à prova de adulteração (migração 0097)

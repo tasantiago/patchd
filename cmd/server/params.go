@@ -646,7 +646,7 @@ func settingDefs(look config.Lookup) []settings.Def {
 				return r.String(), err
 			}},
 		{Key: siem.AddrKey, Group: "SIEM", Label: "Endereço do SIEM", Kind: settings.Text,
-			Help:   "Para onde vão a trilha de auditoria e os eventos de segurança dos computadores, por syslog: tls://siem.exemplo.local:6514 (cifrado, o recomendado), tcp://servidor:514 ou udp://servidor:514. O certificado do SIEM tem de ser de uma CA pública ou da CA interna do patchd. Vazio: nada é mandado. Vai do momento em que é ligado em diante, e o teste fica em Configuração › Auditoria. docs/siem.md.",
+			Help:   "Para onde vão a trilha de auditoria e os eventos de segurança dos computadores, por syslog: tls://siem.exemplo.local:6514 (cifrado, o recomendado), tcp://servidor:514 ou udp://servidor:514. O certificado do SIEM tem de ser de uma CA pública ou da CA interna do patchd. Vazio: nada é mandado. Vai do momento em que é ligado em diante, e o teste fica em Configuração › Histórico de alterações. docs/siem.md.",
 			Effect: "em segundos", Check: func(v string) (string, error) {
 				c, err := siem.ParseAddr(v)
 				if err != nil || !c.On() {
