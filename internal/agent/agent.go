@@ -774,7 +774,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 	// 4. Busca de atualizações, quando devida ou pedida por um job.
 	scanSent := false
 	byJob := accepted.forceScan() || rebooted != 0
-	if !a.now().Before(state.NextScanAt) || byJob {
+	if !a.now().Before(state.NextScanAt) || byJob || a.rebootSettled(ctx, state) {
 		a.Logger.Info("busca de atualizações iniciada", "por_job", byJob)
 		rep := a.Scan(ctx)
 		if ctx.Err() != nil {
@@ -785,6 +785,7 @@ func (a *Agent) CheckIn(ctx context.Context) outcome {
 			state.LastScanAt = a.now().UTC()
 		}
 		state.NextScanAt = nextScanAt(a.rand, state.LastScanAt, a.ScanEvery).UTC()
+		state.RebootPending = rep.Reboot != nil && rep.Reboot.Pending != nil && *rep.Reboot.Pending
 		if err := saveState(a.DataDir, state); err != nil {
 			a.Logger.Error("não foi possível gravar a agenda; a busca pode se repetir no próximo reinício", "error", err)
 		}
