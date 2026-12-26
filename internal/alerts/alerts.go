@@ -69,6 +69,8 @@ type Store interface {
 	SelfServiceRequests(ctx context.Context, f store.RequestFilter) ([]store.SelfServiceRequest, error)
 	SelfServiceSuggestions(ctx context.Context, f store.SuggestionFilter) ([]store.SelfServiceSuggestion, error)
 	Campaigns(ctx context.Context, limit int) ([]campaign.Campaign, error)
+	CampaignRepeats(ctx context.Context) ([]campaign.Repeat, error)
+	LatestRun(ctx context.Context, origin int64) (campaign.Campaign, bool, error)
 	delivery.ReviewStore
 	aftereffect.Store
 	SourceFailures(ctx context.Context, machineID string) ([]store.SourceFailure, error)
@@ -243,6 +245,9 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindCampaigns) {
 		m, err := w.campaigns(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+		m, err = w.repeats(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 		m, err = w.deliveries(ctx, now)
@@ -473,7 +478,7 @@ func (w *Watcher) campaigns(ctx context.Context, now time.Time) ([]message, erro
 	var cs []campaign.Campaign
 	var keys []string
 	for _, c := range list {
-		if c.State != campaign.StatePaused || strings.HasPrefix(c.Detail, "pausada por ") || now.Sub(c.UpdatedAt) > campaignRecent {
+		if c.State != campaign.StatePaused || c.PausedByPerson() || now.Sub(c.UpdatedAt) > campaignRecent {
 			continue
 		}
 		cs = append(cs, c)
@@ -489,6 +494,41 @@ func (w *Watcher) campaigns(ctx context.Context, now time.Time) ([]message, erro
 		body := fmt.Sprintf("A campanha nº %d (%s, %s) parou sozinha em %s:\n\n%s\n\nQuem criou: %s, em %s.\n\nOs anéis seguintes só são liberados depois de resolver e retomar (painel ou patchd-server campaign resume).",
 			c.ID, c.Name, c.Target(), stamp(c.UpdatedAt), shortDetail(c.Detail), cmp.Or(c.CreatedBy, "alguém da TI"), stamp(c.CreatedAt)) + w.link(fmt.Sprintf("/painel/campanhas/%d", c.ID))
 		out = append(out, message{kind: KindCampaigns, subject: "Campanha pausada: " + c.Name, body: body, keys: []string{keys[i]}})
+	}
+	return out, nil
+}
+
+// repeats: a campanha que repete e não executou na data, com o motivo.
+func (w *Watcher) repeats(ctx context.Context, now time.Time) ([]message, error) {
+	list, err := w.Store.CampaignRepeats(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("campanhas que repetem: %w", err)
+	}
+	var rs []campaign.Repeat
+	var keys []string
+	for _, r := range list {
+		if r.NoteAt != nil && now.Sub(*r.NoteAt) <= campaignRecent {
+			rs = append(rs, r)
+			keys = append(keys, fmt.Sprintf("repeticao:%d:%d", r.OriginID, r.NoteAt.Unix()))
+		}
+	}
+	idx, err := w.fresh(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	var out []message
+	for _, i := range idx {
+		r := rs[i]
+		c, ok, err := w.Store.LatestRun(ctx, r.OriginID)
+		if err != nil {
+			return out, err
+		}
+		if !ok {
+			continue
+		}
+		body := fmt.Sprintf("A campanha %q repete %s, e a execução de %s não saiu:\n\n%s.\n\nA próxima tentativa é em %s. Para não esperar, resolva e use Executar de novo na página da campanha.\n\nQuem ligou a repetição: %s.",
+			c.Name, r.String(), stamp(*r.NoteAt), strings.TrimSuffix(shortDetail(r.Note), "."), stamp(r.NextAt), cmp.Or(r.SetBy, "alguém da TI")) + w.link(fmt.Sprintf("/painel/campanhas/%d#repetir", c.ID))
+		out = append(out, message{kind: KindCampaigns, subject: "Campanha que repete não executou: " + c.Name, body: body, keys: []string{keys[i]}})
 	}
 	return out, nil
 }

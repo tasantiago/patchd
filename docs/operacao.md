@@ -527,6 +527,8 @@ continuam em Automação › Jobs, sem a ligação com ela. Tudo vai para a audi
 
 Duas formas, que se somam:
 
+- **Executar de novo e repetir**: na página da campanha, sem criar outra. Ver
+  [campanhas-que-repetem.md](campanhas-que-repetem.md).
 - **Reenvios automáticos** (formulário da campanha, ou `campaign create -resend N`): de 0 a 5
   vezes por máquina, o motor manda de novo o job que **expirou** (máquina desligada ou fora da
   rede no prazo: vai de novo na hora, com o mesmo prazo, janela ou horário da campanha) ou que
@@ -922,7 +924,7 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | `pedidos` | pedido do autoatendimento novo esperando a TI | passada (lista os novos e o total da fila) |
 | `aprovacoes` (fora do padrão no e-mail; ligado no Telegram) | alguém aprovou, revogou ou recusou uma atualização, um programa ou um pedido da Central, ou ligou, parou ou retomou uma entrega automática, nas últimas 24 h | passada (por pessoa: por onde, a hora, a nota e o que foi decidido) |
 | `sugestoes` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | sugestão de programa nova na Central de software (ninguém da TI respondeu) | passada (lista as novas com o nome do programa e a conta; o texto do usuário fica no painel) |
-| `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias, com quem a criou; a pausa feita pelo admin não avisa. Também a entrega automática que parou sozinha, com quem aprovou ([entrega-automatica.md](entrega-automatica.md)) | campanha pausada, ou entrega parada |
+| `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias, com quem a criou; a pausa feita pelo admin não avisa. Também a campanha que repete e não executou na data, com o motivo ([campanhas-que-repetem.md](campanhas-que-repetem.md)). Também a entrega automática que parou sozinha, com quem aprovou ([entrega-automatica.md](entrega-automatica.md)) | campanha pausada, execução que não saiu ou entrega parada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
 | `registros` (fora do padrão no e-mail; ligado no Telegram) | computadores tentam se registrar com um token que venceu, acabou, foi revogado ou não é deste servidor; o token de um instalador em uso está para vencer ([registros-recusados.md](registros-recusados.md)); ou a Central sumiu de três ou mais computadores, em geral pelo antivírus ([antivirus.md](antivirus.md#o-patchd-avisa)) | token, no máximo um por dia, com quem apareceu desde o último; e a Central, também uma vez por dia |
 | `sistemas` (fora do padrão no e-mail; ligado no Telegram) | um sistema da página Sistemas saiu do ar, voltou, ou tem o certificado HTTPS perto de vencer (30, 7 e 1 dia); com todos fora ao mesmo tempo, o servidor desconfia da própria rede e não avisa ninguém ([sistemas.md](sistemas.md)) | passada |

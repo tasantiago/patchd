@@ -20,7 +20,7 @@ import (
 
 const campaignCols = `id, name, type, sources, use_window, observe_sec, ttl_sec, state, current_idx, launched_idx,
 	accepted_idx, ring_done_at, detail, created_by, created_at, updated_at, app, version, notes, reboot_delay_sec,
-	daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, archived_at, wake, remove_target, scope, provider, provider_spec`
+	daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, archived_at, wake, remove_target, scope, provider, provider_spec, coalesce(origin_id, 0)`
 
 func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	var c campaign.Campaign
@@ -31,7 +31,7 @@ func scanCampaign(row pgx.Row) (campaign.Campaign, error) {
 	var remove, scope []byte
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Sources, &c.UseWindow, &observe, &ttl, &c.State, &cur, &launched,
 		&accepted, &c.RingDoneAt, &c.Detail, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.App, &c.Version, &c.Notes, &delay,
-		&dStart, &dDur, &dTZ, &c.MicrosoftFallback, &closeDelay, &autoResend, &c.ArchivedAt, &c.Wake, &remove, &scope, &c.Provider, &c.ProviderSpec)
+		&dStart, &dDur, &dTZ, &c.MicrosoftFallback, &closeDelay, &autoResend, &c.ArchivedAt, &c.Wake, &remove, &scope, &c.Provider, &c.ProviderSpec, &c.OriginID)
 	if err != nil {
 		return c, err
 	}
@@ -92,6 +92,15 @@ func (p *Postgres) CreateLocatedCampaign(ctx context.Context, c campaign.Campaig
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	id, err := p.createLocated(ctx, tx, c, targets)
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+// createLocated: a campanha e os alvos, já conferidos, na transação de quem chama.
+func (p *Postgres) createLocated(ctx context.Context, tx pgx.Tx, c campaign.Campaign, targets []campaign.Target) (int64, error) {
 	id, err := p.createCampaign(ctx, tx, c)
 	if err != nil {
 		return 0, err
@@ -109,7 +118,7 @@ func (p *Postgres) CreateLocatedCampaign(ctx context.Context, c campaign.Campaig
 		[]string{"campaign_id", "machine_id", "stage_idx", "building_id", "building_name", "floor_key", "floor_name", "via"}, pgx.CopyFromRows(rows)); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit(ctx)
+	return id, nil
 }
 
 // validTargets: um alvo por máquina, etapas da campanha, via conhecida.
@@ -135,6 +144,14 @@ func validTargets(c campaign.Campaign, targets []campaign.Target) error {
 // execQuerier: o pool ou a transação.
 type execQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// newState: a campanha nasce em andamento; a que só guarda os dados de uma repetição, encerrada.
+func newState(c campaign.Campaign) (state, detail string) {
+	if campaign.IsStored(c.State, c.Detail) {
+		return c.State, c.Detail
+	}
+	return campaign.StateRunning, ""
 }
 
 func (p *Postgres) createCampaign(ctx context.Context, q execQuerier, c campaign.Campaign) (int64, error) {
@@ -164,14 +181,15 @@ func (p *Postgres) createCampaign(ctx context.Context, q execQuerier, c campaign
 			return 0, err
 		}
 	}
+	state, detail := newState(c)
 	var id int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO campaigns (name, type, sources, use_window, observe_sec, ttl_sec, state, created_by, app, version, reboot_delay_sec,
-			daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, wake, remove_target, scope,provider,provider_spec)
-		VALUES ($1, $2, $3, $4, $5, $6, 'em_andamento', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
+			daily_start_min, daily_duration_min, daily_tz, microsoft_fallback, close_delay_sec, auto_resend, wake, remove_target, scope,provider,provider_spec,origin_id,detail)
+		VALUES ($1, $2, $3, $4, $5, $6, $23, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, nullif($22::bigint, 0), $24) RETURNING id`,
 		c.Name, c.Type, c.Sources, c.UseWindow, int(c.Observe/time.Second), int(c.TTL/time.Second), c.CreatedBy,
 		c.App, c.Version, int(c.RebootDelay/time.Second), dStart, dDur, dTZ, c.MicrosoftFallback, int(c.CloseDelay/time.Second), c.AutoResend, c.Wake,
-		remove, scope, c.Provider, c.ProviderSpec).Scan(&id)
+		remove, scope, c.Provider, c.ProviderSpec, c.OriginID, state, detail).Scan(&id)
 	return id, err
 }
 
@@ -257,7 +275,8 @@ func (p *Postgres) ArchiveCampaigns(ctx context.Context, ids []int64, archive bo
 }
 
 // DeleteCampaign exclui a campanha arquivada (e encerrada). Os jobs dela ficam no histórico,
-// sem a ligação com a campanha. false: não existe, ou não está arquivada.
+// sem a ligação com a campanha. false: não existe, não está arquivada, ou é a última execução
+// de uma repetição ligada, que ficaria sem os dados.
 func (p *Postgres) DeleteCampaign(ctx context.Context, id int64) (bool, error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -265,8 +284,10 @@ func (p *Postgres) DeleteCampaign(ctx context.Context, id int64) (bool, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var ok bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM campaigns WHERE id = $1 AND archived_at IS NOT NULL
-		AND state IN ('concluida', 'cancelada') FOR UPDATE)`, id).Scan(&ok); err != nil || !ok {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM campaigns c WHERE c.id = $1 AND c.archived_at IS NOT NULL
+		AND c.state IN ('concluida', 'cancelada')
+		AND NOT EXISTS (SELECT 1 FROM campaign_repeats r WHERE r.origin_id = coalesce(c.origin_id, c.id)
+			AND NOT EXISTS (SELECT 1 FROM campaigns o WHERE (o.id = r.origin_id OR o.origin_id = r.origin_id) AND o.id <> c.id)) FOR UPDATE)`, id).Scan(&ok); err != nil || !ok {
 		return false, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE jobs SET campaign_id = NULL, campaign_idx = NULL WHERE campaign_id = $1`, id); err != nil {
@@ -379,12 +400,16 @@ func (m *Memory) CreateLocatedCampaign(ctx context.Context, c campaign.Campaign,
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.createLocatedLocked(c, targets), nil
+}
+
+func (m *Memory) createLocatedLocked(c campaign.Campaign, targets []campaign.Target) int64 {
 	id := m.createCampaignLocked(c)
 	if m.campaignTargets == nil {
 		m.campaignTargets = map[int64][]campaign.Target{}
 	}
 	m.campaignTargets[id] = slices.Clone(targets)
-	return id, nil
+	return id
 }
 
 // CampaignTargets (memória).
@@ -403,7 +428,9 @@ func (m *Memory) CampaignTargets(ctx context.Context, id int64, idx int) ([]camp
 
 func (m *Memory) createCampaignLocked(c campaign.Campaign) int64 {
 	m.campaignSeq++
-	c.ID, c.State, c.CurrentIdx, c.LaunchedIdx, c.AcceptedIdx = m.campaignSeq, campaign.StateRunning, 0, -1, -1
+	state, detail := newState(c)
+	c.Detail = detail
+	c.ID, c.State, c.CurrentIdx, c.LaunchedIdx, c.AcceptedIdx = m.campaignSeq, state, 0, -1, -1
 	c.CreatedAt, c.UpdatedAt = m.now(), m.now()
 	if c.Sources == nil {
 		c.Sources = []string{}
@@ -523,6 +550,10 @@ func (m *Memory) DeleteCampaign(ctx context.Context, id int64) (bool, error) {
 	defer m.mu.Unlock()
 	i := slices.IndexFunc(m.campaigns, func(c campaign.Campaign) bool { return c.ID == id })
 	if i < 0 || m.campaigns[i].ArchivedAt == nil || !m.campaigns[i].Finished() {
+		return false, nil
+	}
+	origin := m.campaigns[i].Origin()
+	if _, ok := m.campaignRepeats[origin]; ok && !slices.ContainsFunc(m.campaigns, func(c campaign.Campaign) bool { return c.ID != id && c.Origin() == origin }) {
 		return false, nil
 	}
 	for _, j := range m.jobs {
