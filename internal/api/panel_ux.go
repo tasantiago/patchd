@@ -3,42 +3,48 @@ package api
 // panelUXCSS is layered after the existing panel theme. It changes presentation
 // only; the shared agent UI, semantic status classes and CSP stay unchanged.
 const panelUXCSS = `
-:root{--marinho:#10233b;--marinho-2:#1a3554;--marinho-3:#24466a;--lilas:#a9c9f2;--lado-texto:#c5d3e5;--rosa:#b83c66;--destaque:#245ab4;--fundo:#f3f6fa;--borda:#dce4ed;--texto:#172b43;--muted:#526378;--azul:#245ab4;--azul-2:#17458f;--verde-ok:#157347;--laranja:#9a5900;--vermelho:#b4232b;--raio:12px;--sombra:0 2px 8px #162c4310}
+:root{--marinho:#10213b;--marinho-2:#1d3658;--marinho-3:#29456d;--lilas:#bed6ff;--lado-texto:#d0dbee;--rosa:#be355b;
+--destaque:#255ad1;--fundo:#f4f7fb;--borda:#dfe6f0;--texto:#142744;--muted:#53657e;--azul:#2055c3;--azul-2:#1845a5;
+--verde-ok:#107656;--laranja:#955300;--vermelho:#bd303e;--raio:14px;--sombra:0 2px 5px #172c5006,0 1px 2px #172c5005;
+--barra-h:4.15rem;--lado-w:15.5rem}
 body{line-height:1.55}
-.lado{background:linear-gradient(165deg,#10233b,#142f4e 75%,#10233b)}
-.lado .marca{padding-top:.85rem;padding-bottom:.85rem;letter-spacing:-.015em}
-.lado .escudo{background:#285eb1;border-radius:11px}
-.lado .usuario{padding-top:.9rem;padding-bottom:.9rem}
-.lado .grupo{letter-spacing:.1em;color:#a9c9f2}
-.lado nav a{border-radius:8px;min-height:2.55rem}
-.lado nav a.ativo{background:#274e77;box-shadow:inset 3px 0 0 #8cbcf8}
-.barra-topo{box-shadow:0 1px 6px #172b430d}
-.trilha .titulo{color:#172b43}
+html{scroll-padding-top:calc(var(--barra-h) + 1rem)}
+input{accent-color:var(--destaque)}
+main a{text-underline-offset:.17em}
 main>h1{font-size:clamp(1.45rem,2vw,1.8rem);letter-spacing:-.035em;font-weight:700;margin:.15rem 0 1.15rem}
 h2{font-size:1.08rem;font-weight:650;letter-spacing:-.015em}
 .card,section{box-shadow:var(--sombra)}
+.card>.tabela:last-child,section>.tabela:last-child{border-radius:0 0 var(--raio) var(--raio)}
 .card-cab{background:#fff;border-radius:var(--raio) var(--raio) 0 0;min-height:3.2rem}
-.kpi{position:relative;padding:1.15rem 1.25rem;border-top:3px solid #8ea9ce}
+.kpi{position:relative;padding:1.1rem 1.2rem;border-top:3px solid #9eb6e0}
 a.kpi:hover{border-color:#8aa6cb;box-shadow:0 4px 12px #24466a18}
-.kpi-rot{font-weight:650;letter-spacing:.045em}
+.kpi-rot{font-weight:600;letter-spacing:0;text-transform:none;font-size:.85rem}
 .kpi-val{font-variant-numeric:tabular-nums;letter-spacing:-.04em;font-size:1.9rem;font-weight:700}
 .kpi-sub{line-height:1.45}
 table{font-size:.87rem}
-th{background:#f1f5fa;color:#455970;font-weight:650;letter-spacing:.035em}
+th{background:#f6f8fc;color:#435674;font-weight:650;letter-spacing:.01em;font-size:.8rem;text-transform:none}
 th,td{padding:.65rem .7rem}
-tbody tr:hover td{background:#f3f7fc}
+tbody tr:hover td,tbody tr:focus-within td{background:#f2f7ff}
 td.num,td .ux-number{font-variant-numeric:tabular-nums}
-.abas{gap:.25rem .35rem;padding:.3rem;border:1px solid var(--borda);background:#fff;border-radius:10px;align-items:center}
+.abas{gap:.25rem .35rem;padding:.3rem;border:1px solid var(--borda);background:#fff;border-radius:12px;align-items:center;box-shadow:var(--sombra)}
 .abas a{padding:.55rem .8rem;border:0;margin:0;border-radius:7px}
 .abas a:hover{background:#f2f6fb;color:var(--azul)}
-.abas a.ativa{background:#e7effc;color:#17458f;font-weight:650;box-shadow:inset 0 -2px 0 #245ab4}
+.abas a.ativa{background:#e8f0ff;color:#1c4eb9;font-weight:650}
 button,a.btn{border-radius:8px;font-weight:600;min-height:2.25rem}
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea{border-radius:7px}
 input:not([type=checkbox]):not([type=radio]),select,textarea{max-width:100%}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #245ab4;outline-offset:1px}
 button:disabled{opacity:.6;cursor:not-allowed}
+.v-zero{color:var(--muted)}
 .vazio{background:#f7f9fc;border-color:#cbd6e4;border-radius:10px;padding:1.5rem 1rem}
-.estado,.job{font-weight:650}
+.estado,.job{font-weight:600;padding:.13rem .58rem}
+@media(min-width:601px){.maq-cab h1{font-size:1.62rem;letter-spacing:-.03em}}
+@media(max-width:600px){
+.maq-cab h1{font-size:1.4rem}.maq-fatos{font-size:.83rem;gap:.28rem}
+.maq-acoes a.btn,main .abas a,form.busca button{min-height:2.65rem;display:inline-flex;align-items:center}
+input[type=search],.busca-lado input{font-size:1rem}
+}
+@media(prefers-reduced-motion:no-preference){.kpi,.abas a,button,a.btn,.lado nav a{transition:background-color .15s,border-color .15s,box-shadow .15s}}
 .ux-hero{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:1.6rem 1.75rem;margin:0 0 1.25rem;border-radius:16px;background:linear-gradient(115deg,#102b4a,#21527d 80%,#17677b);color:#f8fafc;box-shadow:0 5px 18px #153a6225}
 .ux-hero h1,.ux-hero h2{color:#fff;margin:.3rem 0 .45rem;font-size:clamp(1.55rem,2.6vw,2rem);font-weight:700;letter-spacing:-.04em;line-height:1.25}
 .ux-hero p{margin:0;line-height:1.55;color:#dbe9f7;font-size:.9rem}
@@ -93,13 +99,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .ux-locations .location-table code{color:#24466a;font-weight:600}
 .ux-locations .location-footer{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;background:#f7f9fc;padding:.85rem 1rem;border-top:1px solid var(--borda)}
 .ux-locations .location-footer small{color:var(--muted)}
-.dashboard .dash-cab.ux-hero h1{font-size:clamp(1.55rem,2.6vw,2rem)}
-.dashboard .dash-cab.ux-hero .muted,.dashboard .dash-cab.ux-hero .dash-eyebrow{color:#dbe9f7}
-.dashboard .dash-kpis .kpi{border-top-color:#8ea9ce}
-.dashboard .dash-kpis .kpi:has(.v-verde){border-top-color:#157347}
-.dashboard .dash-kpis .kpi:has(.v-vermelho){border-top-color:#b4232b}
-.dashboard .dash-kpis .kpi:has(.v-laranja){border-top-color:#9a5900}
-.dashboard .dash-trilho{height:.65rem}
 @media(max-width:700px){.ux-hero{padding:1.1rem;flex-wrap:wrap;gap:.8rem}.ux-hero-side{text-align:left;align-items:flex-start;flex:1 1 100%}.ux-hero-icon{width:3rem;height:3rem}.ux-hero-icon svg{width:1.8rem;height:1.8rem}.shield-admin .shield-primary .kpi-val{font-size:1.7rem}.shield-admin .shield-primary .kpi{min-height:0}.abas a{padding:.45rem .6rem}.kpi-val{font-size:1.5rem}}
 @media(prefers-reduced-motion:reduce){.lado,.area{transition:none}}
 

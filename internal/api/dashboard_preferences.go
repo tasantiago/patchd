@@ -15,7 +15,7 @@ var dashboardOptions = []dashboardOption{
 	{Key: "comunicacao", Label: "Comunicação dos equipamentos"},
 	{Key: "execucoes", Label: "Execuções de jobs"},
 	{Key: "campanhas", Label: "Situação das campanhas"},
-	{Key: "decisoes", Label: "Decisões e acompanhamentos"},
+	{Key: "decisoes", Label: "Onde agir primeiro"},
 	{Key: "prioridades", Label: "Equipamentos para priorizar"},
 }
 

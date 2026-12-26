@@ -27,6 +27,39 @@ const { chromium } = require('playwright');
       for (const p of paths) {
         const res = await page.goto(base + p);
         if (!res || res.status() >= 400) { problems.push(`${width}px ${p}: HTTP ${res && res.status()}`); continue; }
+        if (p === '/painel/') {
+          // Navegação sem JavaScript, inclusive em frente à busca e aos botões da página.
+          const sidebar = page.locator('.lado');
+          if (width === 390 && await sidebar.isVisible()) problems.push('a gaveta fechada ainda é acessível pelo Tab');
+          await page.locator('.hamb').click();
+          if (width === 390) {
+            await sidebar.waitFor({ state: 'visible' });
+            await page.locator('.fechar-menu').click();
+            await sidebar.waitFor({ state: 'hidden' });
+          } else {
+            // Simula as duas pendências mesmo sem catálogo de terceiros no servidor de teste.
+            const updates = sidebar.locator('a[title="Atualizações"]');
+            const separated = await updates.evaluate(link => {
+              for (const count of ['123', '45'].slice(link.querySelectorAll('.cont').length)) {
+                const badge = document.createElement('span');
+                badge.className = 'cont';
+                badge.textContent = count;
+                link.append(badge);
+              }
+              const [a, b] = [...link.querySelectorAll('.cont')].map(el => el.getBoundingClientRect());
+              return a.height > 0 && b.height > 0 && a.bottom <= b.top;
+            });
+            if (!separated) problems.push('contadores ocultos ou sobrepostos no menu recolhido');
+            await page.locator('.hamb').click();
+          }
+          await page.locator('.dash-personalizar summary').click();
+          await page.locator('.dash-personalizar form').waitFor({ state: 'visible' });
+          await page.locator('.page-guide summary').click();
+          if (await page.locator('.dash-personalizar form').isVisible()) problems.push('o seletor de gráficos cobriu a ajuda');
+          await page.locator('.conta summary').click();
+          if (await page.locator('.page-guide-body').isVisible()) problems.push('a ajuda cobriu a conta');
+          await page.locator('.conta summary').click();
+        }
         const over = await page.evaluate(() => {
           const d = document.documentElement;
           if (d.scrollWidth <= d.clientWidth + 1) return null;

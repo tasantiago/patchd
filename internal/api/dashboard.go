@@ -23,6 +23,16 @@ type dashboardBar struct {
 	N, Pct             int
 }
 
+type dashboardMetric struct {
+	ovKPI
+	Icon string
+}
+
+type dashboardSlice struct {
+	dashboardBar
+	Offset int
+}
+
 type dashboardSignal struct {
 	Label, Detail, Href, Color string
 	N                          int
@@ -36,11 +46,13 @@ type dashboardMachine struct {
 
 type dashboardView struct {
 	pageBase
+	States                                                    []dashboardSlice
+	OKPercent                                                 int
 	AsOf, EvaluatedAt                                         string
 	InventoryOn, ComplianceOn, JobsOn                         bool
 	Total, FleetTotal, OK, Exploited, Offline, JobTotal, More int
-	KPIs                                                      []ovKPI
-	States, Systems, Execution                                []dashboardBar
+	KPIs                                                      []dashboardMetric
+	Systems, Execution                                        []dashboardBar
 	Signals                                                   []dashboardSignal
 	Priorities                                                []dashboardMachine
 	Issues                                                    []string
@@ -109,25 +121,25 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		v.KPIs = append(v.KPIs,
-			dashboardKPI("Equipamentos ativos", v.Total, v.InventoryOn, "cadastros não aposentados", "/painel/inventario", ""),
-			dashboardKPI("Sem contato recente", v.Offline, v.InventoryOn, "último contato há mais de 2 h ou nunca recebido", "/painel/inventario?status=offline", "v-laranja"))
+			dashboardKPI("computadores", "Equipamentos ativos", v.Total, v.InventoryOn, "cadastros não aposentados", "/painel/inventario", ""),
+			dashboardKPI("contato", "Sem contato recente", v.Offline, v.InventoryOn, "há mais de 2 h ou sem contato", "/painel/inventario?status=offline", "v-laranja"))
 
 	}
 	if v.wants("indicadores", "decisoes") {
 		if open, unacked, err := a.store.PerfAlertCounts(ctx); err != nil {
 			issue("Alertas de desempenho", err)
-			v.KPIs = append(v.KPIs, dashboardKPI("Alertas abertos", 0, false, "desempenho dos equipamentos", "/painel/alertas", ""))
+			v.KPIs = append(v.KPIs, dashboardKPI("alertas", "Alertas abertos", 0, false, "desempenho dos equipamentos", "/painel/alertas", ""))
 		} else {
-			v.KPIs = append(v.KPIs, dashboardKPI("Alertas abertos", open, true, fmt.Sprintf("%d ainda não reconhecidos", unacked), "/painel/alertas", "v-laranja"))
+			v.KPIs = append(v.KPIs, dashboardKPI("alertas", "Alertas abertos", open, true, fmt.Sprintf("%d ainda não reconhecidos", unacked), "/painel/alertas", "v-laranja"))
 			if unacked > 0 {
 				v.Signals = append(v.Signals, dashboardSignal{Label: "Alertas para reconhecer", Detail: "Investigue CPU, memória e espaço em disco.", N: unacked, Href: "/painel/alertas", Color: "atencao"})
 			}
 		}
 		if n, err := a.store.JobsFinishedSince(ctx, []string{jobs.StateFailed, jobs.StateRejected, jobs.StateExpired}, now.Add(-24*time.Hour)); err != nil {
 			issue("Resultados de jobs", err)
-			v.KPIs = append(v.KPIs, dashboardKPI("Jobs sem sucesso · 24 h", 0, false, "falhos, recusados ou expirados", "/painel/jobs", ""))
+			v.KPIs = append(v.KPIs, dashboardKPI("execucoes", "Jobs sem sucesso · 24 h", 0, false, "falhos, recusados ou expirados", "/painel/jobs", ""))
 		} else {
-			v.KPIs = append(v.KPIs, dashboardKPI("Jobs sem sucesso · 24 h", n, true, "terminados nas últimas 24 h", "/painel/jobs", "v-vermelho"))
+			v.KPIs = append(v.KPIs, dashboardKPI("execucoes", "Jobs sem sucesso · 24 h", n, true, "terminados nas últimas 24 h", "/painel/jobs", "v-vermelho"))
 			if n > 0 {
 				v.Signals = append(v.Signals, dashboardSignal{Label: "Execuções para investigar", Detail: "Falhas, recusas ou expirações nas últimas 24 h.", N: n, Href: "/painel/jobs", Color: "erro"})
 			}
@@ -228,15 +240,15 @@ func (a *api) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	complianceSub := "nenhum equipamento avaliado"
 	if v.FleetTotal > 0 {
-		complianceSub = fmt.Sprintf("%d%% de %d equipamentos avaliados", pct(v.OK, v.FleetTotal), v.FleetTotal)
+		complianceSub = fmt.Sprintf("%d%% de %d equipamentos avaliados", v.OKPercent, v.FleetTotal)
 	}
 	v.KPIs = append(v.KPIs,
-		dashboardKPI("Em dia", v.OK, v.ComplianceOn && v.FleetTotal > 0, complianceSub, "/painel/parque?estado=em_dia", "v-verde"),
-		dashboardKPI("Com exploração conhecida", v.Exploited, v.ComplianceOn, "equipamentos com correção explorada pendente", (patchQuery{Status: "exploradas"}).href(), "v-vermelho"))
+		dashboardKPI("conformidade", "Em dia", v.OK, v.ComplianceOn && v.FleetTotal > 0, complianceSub, "/painel/parque?estado=em_dia", "v-verde"),
+		dashboardKPI("risco", "Com exploração conhecida", v.Exploited, v.ComplianceOn, "equipamentos com correção pendente", (patchQuery{Status: "exploradas"}).href(), "v-vermelho"))
 	a.render(w, r, http.StatusOK, "inicio", v)
 }
 
-func dashboardKPI(label string, n int, known bool, sub, href, color string) ovKPI {
+func dashboardKPI(icon, label string, n int, known bool, sub, href, color string) dashboardMetric {
 	value := "—"
 	if known {
 		value = strconv.Itoa(n)
@@ -246,7 +258,7 @@ func dashboardKPI(label string, n int, known bool, sub, href, color string) ovKP
 	} else {
 		color = "v-cinza"
 	}
-	return ovKPI{Label: label, Value: value, Sub: sub, Href: href, Color: color}
+	return dashboardMetric{Icon: icon, ovKPI: ovKPI{Label: label, Value: value, Sub: sub, Href: href, Color: color}}
 }
 
 func (v *dashboardView) dashboardFleet(fleet protocol.ComplianceFleet) {
@@ -290,14 +302,24 @@ func (v *dashboardView) dashboardFleet(fleet protocol.ComplianceFleet) {
 			Reason: shortError(strings.Join(m.Reasons, " · "), 240), Seen: seen, Pending: pending, Exploited: m.Exploited, lastSeen: m.LastSeenAt})
 	}
 	v.OK = counts[compliance.StateOK]
+	v.OKPercent = pct(v.OK, v.FleetTotal)
 	v.Security = []dashboardBar{
 		{Label: "Com correções pendentes", N: missing, Pct: pct(missing, v.FleetTotal), Color: "faltando"},
 		{Label: "Com exploração conhecida", N: v.Exploited, Pct: pct(v.Exploited, v.FleetTotal), Color: "faltando"},
 		{Label: "Estado principal: reinício pendente", N: counts[compliance.StateReboot], Pct: pct(counts[compliance.StateReboot], v.FleetTotal), Color: "reboot_pendente"},
 		{Label: "Avaliação desconhecida", N: counts[compliance.StateUnknown], Pct: pct(counts[compliance.StateUnknown], v.FleetTotal), Color: "desconhecido"},
 	}
+	// O comprimento do anel é FleetTotal. As fatias usam a contagem exata
+	// para fechar a volta mesmo quando os percentuais visíveis somam menos de 100.
+	offset := 0
 	for _, st := range compliance.States {
-		v.States = append(v.States, dashboardBar{Label: st.Label(), N: counts[st], Pct: pct(counts[st], v.FleetTotal), Color: string(st), Href: "/painel/parque?estado=" + string(st)})
+		label := st.Label()
+		if st == compliance.StateReboot {
+			label = "reinício pendente"
+		}
+		bar := dashboardBar{Label: label, N: counts[st], Pct: pct(counts[st], v.FleetTotal), Color: string(st), Href: "/painel/parque?estado=" + string(st)}
+		v.States = append(v.States, dashboardSlice{dashboardBar: bar, Offset: offset})
+		offset += bar.N
 	}
 	if warnings {
 		v.Issues = append(v.Issues, "Catálogos: há fontes atrasadas na avaliação; o retrato pode não incluir as correções mais recentes.")
