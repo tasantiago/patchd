@@ -14,7 +14,10 @@ import (
 // resolved: o que este canal avisou e já passou: o alerta de desempenho que fechou e a proteção
 // que voltou. Um aviso só. O que ninguém tinha avisado não se comenta.
 func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error) {
-	type cand struct{ alerted, key, machine, line string }
+	type cand struct {
+		alerted, key, machine, line, path string
+		at                                time.Time
+	}
 	var all []cand
 	if w.on(KindPerf) {
 		l, err := w.Store.PerfAlerts(ctx, store.PerfAlertFilter{ClosedSince: now.Add(-perfRecent), Limit: 5000})
@@ -29,7 +32,7 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 			if a.CloseBy != "" {
 				line = perfMetricLabel(a.Metric, a.Target) + ": alerta fechado por " + oneLine(a.CloseBy, 60)
 			}
-			all = append(all, cand{fmt.Sprintf("desempenho:%d", a.ID), fmt.Sprintf("desempenho-fim:%d", a.ID), a.MachineID, line})
+			all = append(all, cand{fmt.Sprintf("desempenho:%d", a.ID), fmt.Sprintf("desempenho-fim:%d", a.ID), a.MachineID, line, "/painel/alertas", *a.ClosedAt})
 		}
 	}
 	if w.on(KindDevices) {
@@ -54,7 +57,7 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 				if c, ok := posture.ByID(e.Check); ok {
 					label = c.Label
 				}
-				all = append(all, cand{fmt.Sprintf("dispositivo:%d", e.ID), fmt.Sprintf("dispositivo-fim:%d", b.ID), e.MachineID, label + " em ordem de novo"})
+				all = append(all, cand{fmt.Sprintf("dispositivo:%d", e.ID), fmt.Sprintf("dispositivo-fim:%d", b.ID), e.MachineID, label + " em ordem de novo", "/painel/seguranca", b.At})
 				delete(back, k)
 			}
 		}
@@ -69,6 +72,7 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 	}
 	var mk []string
 	var names map[string]string
+	card := Card{Icon: "✅"}
 	var b strings.Builder
 	for _, c := range all {
 		if !sent[c.alerted] || sent[c.key] {
@@ -79,7 +83,13 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 				return nil, err
 			}
 		}
+		if card.Path == "" {
+			card.Path = c.path
+		} else if card.Path != c.path {
+			card.Path = "/painel/"
+		}
 		if len(mk) < maxListed {
+			card.Lines = append(card.Lines, Line{Icon: "💻", Label: cmp.Or(names[c.machine], short(c.machine)), Text: c.line, At: c.at})
 			fmt.Fprintf(&b, "\n- %s · %s", cmp.Or(names[c.machine], short(c.machine)), c.line)
 		}
 		mk = append(mk, c.key)
@@ -87,6 +97,8 @@ func (w *Watcher) resolved(ctx context.Context, now time.Time) ([]message, error
 	if len(mk) == 0 {
 		return nil, nil
 	}
+	card.Title = counted(len(mk), "alerta encerrado", "alertas encerrados")
+	card.More = max(0, len(mk)-maxListed)
 	b.WriteString(more(len(mk)))
-	return []message{{kind: "resolvido", subject: fmt.Sprintf("✅ %d resolvido(s)", len(mk)), body: strings.TrimPrefix(b.String(), "\n"), keys: mk}}, nil
+	return []message{{kind: "resolvido", card: card, subject: fmt.Sprintf("✅ %d resolvido(s)", len(mk)), body: strings.TrimPrefix(b.String(), "\n"), keys: mk}}, nil
 }

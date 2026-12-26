@@ -61,6 +61,23 @@ func (w *Watcher) deliveries(ctx context.Context, now time.Time) ([]message, err
 				since = x.ApprovedAt
 			}
 		}
+		m.card = Card{
+			Icon: "⏸️", Title: "Entrega automática pausada", Path: path,
+			Summary: fmt.Sprintf("A instalação falhou em %d dos últimos %d computadores.", s.Failed, s.Total),
+			Lines: []Line{
+				{Icon: "📦", Code: what},
+				{Icon: "⚠️", Label: "Motivo mais comum", Detail: shortDetail(s.Reason)},
+				{Icon: "👤", Label: "Aprovação", Text: who, At: since},
+			},
+			Hint: "Confira as falhas antes de retomar a entrega. Ela também pode voltar sozinha se as instalações em andamento derem certo.",
+		}
+		if len(g) > 1 {
+			m.card.Lines[0].Detail = "As atualizações foram enviadas juntas. A falha de uma delas pode ter pausado todo o lote."
+			for _, x := range g[:min(len(g), maxListed)] {
+				m.card.Lines = append(m.card.Lines, Line{Icon: "•", Code: x.Label})
+			}
+			m.card.More = max(0, len(g)-maxListed)
+		}
 		m.body = fmt.Sprintf("A entrega automática de %s parou sozinha: %d dos últimos %d computadores não conseguiram instalar.\n\nO motivo mais comum: %s%s\n\n"+
 			"Quem aprovou: %s, em %s.\n\n"+
 			"Os outros computadores não recebem até alguém retomar, %s conseguirem, a entrega volta sozinha.",

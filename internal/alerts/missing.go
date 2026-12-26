@@ -74,6 +74,11 @@ func (w *Watcher) missing(ctx context.Context, now time.Time) ([]message, error)
 		return nil, err
 	}
 	var mk, who []string
+	card := Card{
+		Icon: "🚨", Title: "Computador desaparecido deu sinal",
+		Hint: "O PatchD avisa uma vez por local. Consulte os registros em Segurança dos dispositivos › Desaparecidos.",
+		More: max(0, len(idx)-maxListed),
+	}
 	relay := false
 	var b strings.Builder
 	b.WriteString("Computador desaparecido deu sinal:\n")
@@ -86,12 +91,18 @@ func (w *Watcher) missing(ctx context.Context, now time.Time) ([]message, error)
 		}
 		if n < maxListed {
 			relay = relay || s.Relay
-			fmt.Fprintf(&b, "\n- %s (%s) · %s · %s", name, MissingKindLabel(s.Kind), stamp(s.First), SightingText(s))
+			kind, where := MissingKindLabel(s.Kind), SightingText(s)
+			fmt.Fprintf(&b, "\n- %s (%s) · %s · %s", name, kind, stamp(s.First), where)
+			card.Lines = append(card.Lines,
+				Line{Icon: "💻", Label: name, Text: kind, At: s.First},
+				Line{Continuation: true, Icon: "📍", Text: where},
+			)
 		}
 	}
 	b.WriteString(more(len(idx)))
 	if relay {
 		b.WriteString("\n\n" + RelayHint)
+		card.Hint = RelayHint + " " + card.Hint
 	}
 	b.WriteString("\n\nCada lugar novo avisa uma vez. O caso, com o que foi guardado: Segurança dos dispositivos › Desaparecidos.")
 	path := "/painel/desaparecidos"
@@ -102,6 +113,9 @@ func (w *Watcher) missing(ctx context.Context, now time.Time) ([]message, error)
 	subject := fmt.Sprintf("🚨 %d desaparecidos deram sinal", len(who))
 	if len(who) == 1 {
 		subject = "🚨 " + who[0] + " deu sinal"
+	} else {
+		card.Title = fmt.Sprintf("%d computadores desaparecidos deram sinal", len(who))
 	}
-	return []message{{kind: KindMissing, subject: subject, body: b.String(), keys: mk, urgent: true}}, nil
+	card.Path = path
+	return []message{{kind: KindMissing, subject: subject, body: b.String(), keys: mk, urgent: true, card: card}}, nil
 }

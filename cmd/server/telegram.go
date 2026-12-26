@@ -130,11 +130,11 @@ func (l *liveTelegram) Chat() string {
 	return chat
 }
 
-// channelSender manda os avisos para o canal: o assunto na primeira linha, depois o corpo
-// (com os detalhes, como o e-mail: a escolha do dono em 14/12).
+// channelSender entrega os avisos do Watcher ao canal configurado.
 type channelSender struct {
 	c    *telegram.Client
 	chat string
+	loc  *time.Location
 	note func(error, time.Time) // o resultado, para o painel (nil: não guarda)
 	hush bool                   // no horário de silêncio: a mensagem chega sem som
 }
@@ -146,27 +146,41 @@ func (s channelSender) SendUrgent(ctx context.Context, subject, body string) err
 }
 
 func (s channelSender) Send(ctx context.Context, subject, body string) error {
-	_, err := s.c.SendMessageQuiet(ctx, s.chat, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body), nil, s.hush)
+	return s.sendText(ctx, telegram.Fmt("🔔 <b>patchd: %s</b>\n\n%s", strings.TrimPrefix(subject, "patchd: "), body))
+}
+
+func (s channelSender) SendCard(ctx context.Context, card alerts.Card, publicURL string, urgent bool) error {
+	if urgent {
+		s.hush = false
+	}
+	return s.sendText(ctx, formatAlert(card, publicURL, s.loc))
+}
+
+func (s channelSender) sendText(ctx context.Context, text telegram.HTML) error {
+	_, err := s.c.SendMessageQuiet(ctx, s.chat, text, nil, s.hush)
 	if s.note != nil && ctx.Err() == nil {
 		s.note(err, time.Now())
 	}
 	return err
 }
 
-// quiet: o canal está no horário de silêncio (no fuso do painel).
+// quiet indica se o horário informado no fuso do painel é de silêncio.
 func (l *liveTelegram) quiet(now time.Time) bool {
 	v, _ := l.look(api.TelegramQuietKey)
 	r, err := api.ParseTelegramHours(v, false, true)
 	if err != nil {
 		return false
 	}
-	loc := time.Local
+	return r.Has(now)
+}
+
+func (l *liveTelegram) location() *time.Location {
 	if tz, _ := l.look("PATCHD_TIMEZONE"); tz != "" {
 		if x, err := time.LoadLocation(tz); err == nil {
-			loc = x
+			return x
 		}
 	}
-	return r.Has(now.In(loc))
+	return time.Local
 }
 
 // channel: o canal dos avisos para o alertLoop (nil sem token ou sem canal). Os pedidos do
@@ -180,7 +194,8 @@ func (l *liveTelegram) channel() (alerts.Sender, string, []string, error) {
 	if err != nil || c == nil || chat == "" {
 		return nil, "", kinds, err
 	}
-	return channelSender{c: c, chat: chat, note: l.NoteChannel, hush: l.quiet(time.Now())}, "canal " + chat, kinds, nil
+	loc := l.location()
+	return channelSender{c: c, chat: chat, note: l.NoteChannel, loc: loc, hush: l.quiet(time.Now().In(loc))}, "canal " + chat, kinds, nil
 }
 
 // telegramBotLoop roda o robô de aprovação (internal/api/telegram_bot.go) sob a trava do banco:

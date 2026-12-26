@@ -54,9 +54,15 @@ func (w *Watcher) effects(ctx context.Context, now time.Time) ([]message, error)
 	}
 	var out []message
 	for _, f := range found {
+		card := Card{
+			Icon: "⚠️", Title: "Falhas após uma atualização", Summary: fmt.Sprintf("%s em %d computadores.", f.What(), len(f.Computers)),
+			Hint: "A coincidência é um indício. Confirme a causa em um dos computadores afetados.",
+			Path: "/painel/lentidao#depois",
+		}
 		var list strings.Builder
 		who, going := "", false
 		for _, s := range f.Suspects {
+			card.Lines = append(card.Lines, Line{Icon: "📦", Code: s.Label, Text: fmt.Sprintf("%d de %d computadores apresentaram falhas", s.After, s.Installed)})
 			fmt.Fprintf(&list, "\n%s (%d dos %d que a receberam)", s.Label, s.After, s.Installed)
 			d, on, ok := s.Approval(patches, apps)
 			if !ok {
@@ -75,17 +81,21 @@ func (w *Watcher) effects(ctx context.Context, now time.Time) ([]message, error)
 			}
 		}
 		body := fmt.Sprintf("%s em %d computadores, nos dias depois de receberem:\n%s\n\nNa semana antes, nos mesmos computadores: %d.", f.What(), len(f.Computers), list.String(), f.Before)
+		card.Lines = append(card.Lines, Line{Icon: "📊", Label: "Semana anterior", Text: fmt.Sprintf("%d nos mesmos computadores", f.Before)})
 		if f.OthersOf > 0 {
+			card.Lines = append(card.Lines, Line{Label: "Sem a atualização", Text: fmt.Sprintf("%d de %d", f.Others, f.OthersOf)})
 			body += fmt.Sprintf(" Nos %d que não a receberam: %d.", f.OthersOf, f.Others)
 		}
 		if who != "" {
+			card.Lines = append(card.Lines, Line{Icon: "👤", Label: "Aprovação", Text: who})
 			body += "\n\nQuem aprovou: " + who + "."
 		}
 		if going {
+			card.Hint += " A entrega continua ativa. Para interromper novos envios, use Parar a entrega."
 			body += "\n\nEla ainda está indo para os outros. Para segurar, abra a atualização e use Parar a entrega."
 		}
-		out = append(out, message{kind: KindCampaigns, subject: "Uma atualização pode ter feito mal: " + f.Suspects[0].Label, keys: keysOf(f),
-			body: body + "\n\nÉ uma coincidência grande demais para o acaso, e não uma prova: confira num dos computadores." + w.link("/painel/lentidao#depois")})
+		out = append(out, message{kind: KindCampaigns, card: card, subject: "Uma atualização pode ter feito mal: " + f.Suspects[0].Label, keys: keysOf(f),
+			body: body + "\n\nÉ uma coincidência grande demais para o acaso, e não uma prova: confira num dos computadores." + w.link(card.Path)})
 	}
 	return out, nil
 }
