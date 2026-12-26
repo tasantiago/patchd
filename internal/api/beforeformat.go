@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/pkgcache"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -52,6 +54,7 @@ type formatView struct {
 	Programs                                    []string
 	MorePrograms                                int
 	Notes                                       []string
+	Provision, ProvisionText                    string // a ficha de provisionamento aberta, ou o caminho para abrir uma
 }
 
 func formatPath(id string) string { return machinePath(id) + "/formatar" }
@@ -137,6 +140,13 @@ func (a *api) formatPage(w http.ResponseWriter, r *http.Request, s panel.Session
 		if n.Pinned {
 			v.Notes = append(v.Notes, n.Text)
 		}
+	}
+	v.Provision, v.ProvisionText = provisionHref+"/nova?"+url.Values{"maquina": {id}}.Encode(), "Abrir a ficha de provisionamento"
+	if open, err := a.openProvision(ctx, provision.Order{MachineID: id}); err != nil {
+		fail("ler as fichas de provisionamento", err)
+		return
+	} else if open != nil {
+		v.Provision, v.ProvisionText = provisionPath(open.ID), "Ficha de provisionamento nº "+strconv.FormatInt(open.ID, 10)
 	}
 	a.render(w, r, http.StatusOK, "antes-de-formatar", v)
 }
@@ -271,7 +281,7 @@ func (a *api) formatAction(w http.ResponseWriter, r *http.Request, s panel.Sessi
 func init() {
 	template.Must(pages.New("antes-de-formatar").Parse(`{{define "formatar-itens"}}<div class="tabela"><table><thead><tr><th><span class="sr">Guardado</span></th><th>O que</th><th>Tamanho</th><th>Detalhes</th></tr></thead><tbody>
 {{range .}}<tr><td class="feito"><span aria-hidden="true"></span></td><td>{{.Name}}{{if and .Where (ne .Where .Name)}}<br><small class="muted">{{.Where}}</small>{{end}}</td><td class="nowrap">{{or .Size "—"}}{{with .Files}}<br><small class="muted">{{.}}</small>{{end}}</td><td>{{.Note}}</td></tr>{{end}}</tbody></table></div>{{end}}{{template "topo" .}}<div class="visita folha-f">
-<p class="so-tela"><a href="/painel/maquinas/{{.ID}}">← {{.Name}}</a></p>
+<p class="so-tela"><a href="/painel/maquinas/{{.ID}}">← {{.Name}}</a> · <a href="{{.Provision}}">{{.ProvisionText}}</a></p>
 <h1>Antes de formatar: {{.Name}}</h1>
 <p class="muted">{{with .User}}{{.}} · {{end}}{{with .Local}}{{.}} · {{end}}{{with .Model}}{{.}} · {{end}}{{with .Serial}}série {{.}} · {{end}}{{with .Tombo}}tombo {{.}} · {{end}}{{if .When}}lido em {{.When}}{{else}}ainda não foi lido{{end}}</p>
 {{if .Waiting}}<p class="aviso ok" role="status">{{.Waiting}}</p>{{end}}{{if .Failed}}<p class="aviso atencao" role="alert">A leitura não terminou: {{.Failed}}</p>{{end}}{{if .Refusal}}<p class="aviso atencao so-tela">{{.Refusal}}</p>{{end}}

@@ -64,6 +64,7 @@ Regra deste repositório: nenhum nome de host, IP, domínio interno, serial ou c
 - **RF-45** ~~Acesso remoto pelo RustDesk com servidor próprio~~: **removido em 11/12/2026**, a pedido, porque o acesso remoto passou a ser a Tela remota do patchd (RF da Tela remota, `docs/tela-remota.md`). O agente novo só fecha, uma vez, a senha temporária que um agente anterior tenha deixado aberta; o RustDesk instalado nas máquinas fica como está (desinstalar é como qualquer programa).
 - **RF-46** O que a TI aprova é entregue sozinho a cada computador que precisa, no contato seguinte dele com o servidor ou na janela de manutenção do prédio, com uma escolha para as estações e outra para os servidores. **feito (24/12/2026)**: `docs/entrega-automatica.md`.
 - **RF-47** Uma campanha pode ser executada de novo sem ser montada outra vez, e pode repetir sozinha: toda semana, todo mês ou alguns dias depois das atualizações da Microsoft. Cada execução leva os equipamentos do dia e guarda o próprio resultado. **feito (26/12/2026)**: `docs/campanhas-que-repetem.md`.
+- **RF-48** O ciclo do computador que vai ser formatado, trocado ou entregue fica no patchd: as imagens de instalação do Windows e do Linux, a escolha da imagem pelo patrimônio ou pela série, o setor de destino definido antes, a autorização para formatar, a história das formatações, o acompanhamento pelo Telegram e o relatório de entrega. O patchd não apaga disco: quem formata é o técnico. **em andamento (26/12/2026)**: `docs/provisionamento.md`.
 
 ## Não funcionais
 
