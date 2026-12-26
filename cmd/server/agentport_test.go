@@ -12,8 +12,8 @@ import (
 )
 
 // A porta só de agentes (docs/rele.md): as rotas do agente e o /healthz passam, marcadas
-// "pelo relé"; painel, API de leitura e registro de máquina nova voltam 403, com o log
-// das recusas no máximo uma vez por minuto.
+// "pelo relé"; o painel e a API de leitura voltam 403, com o log das recusas no máximo uma
+// vez por minuto.
 func TestPortaSoDeAgentes(t *testing.T) {
 	var marcadas []string
 	app := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func TestPortaSoDeAgentes(t *testing.T) {
 	if len(marcadas) != 4 { // antes do registro
 		t.Fatalf("passaram: %v", marcadas)
 	}
-	// O registro passa (só com o token pelo relé, que o Enroll confere), mas só o POST.
+	// O registro passa (o Enroll confere o token), mas só o POST.
 	r := httptest.NewRecorder()
 	h.ServeHTTP(r, httptest.NewRequest("POST", "/api/v1/enroll", nil))
 	if r.Code != http.StatusNoContent || len(marcadas) != 5 {

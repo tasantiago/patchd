@@ -1,0 +1,66 @@
+# Regras Sigma para os eventos do patchd (docs/siem.md): alguém mexe no próprio patchd.
+title: A trilha de auditoria do patchd foi adulterada
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d01
+status: stable
+description: A conferência achou um evento apagado ou alterado no banco. A cópia que está no SIEM é a que vale; compare pelo patchd.hash_da_trilha.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: auditoria.conferir, event.severity: 10}
+  condition: sel
+level: critical
+tags: [attack.impact, attack.t1565.001]
+---
+title: O envio do patchd ao SIEM foi mudado ou desligado
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d02
+status: stable
+description: É o primeiro passo de quem não quer ser visto. O último evento que chega ao destino antigo é este.
+logsource: {product: patchd}
+detection:
+  sel:
+    event.action: [parametro.alterar, parametro.restaurar, cli.settings.reset]
+    event.severity: 8
+  condition: sel
+level: high
+tags: [attack.defense-impairment, attack.t1685]
+---
+title: Computadores demais registrados no patchd do mesmo lugar
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d03
+status: stable
+description: Se não é uma instalação em lote, alguém copiou o instalador. Revogue o token.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: registro.ataque}
+  condition: sel
+level: high
+---
+title: Credencial de computador recusada pelo patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d04
+status: stable
+description: De um computador aposentado que voltou, ou de quem copiou o arquivo da credencial.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: maquina.credencial_recusada}
+  condition: sel
+level: low
+tags: [attack.t1078]
+---
+title: Formulário do painel do patchd vindo de outro site
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d05
+status: stable
+description: Foi recusado. O endereço do site está no detalhe, e o de quem o abriu em source.ip.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: painel.outra_origem}
+  condition: sel
+level: medium
+---
+title: Chave do patchd gerada, ou versão do agente publicada
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2d06
+status: stable
+description: Quem tem a chave dos jobs manda nos computadores, e a versão publicada chega a todos. Tem de coincidir com um trabalho planejado.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [cli.job.keygen, cli.bios.keygen, cli.release.publish]}
+  condition: sel
+level: high
+tags: [attack.execution, attack.t1072]

@@ -72,6 +72,13 @@ func testarDesempenho(t *testing.T, st contratoDesempenho) {
 	if len(l) != 1 || l[0].ClosedAt == nil || l[0].Peak != 99 || l[0].AckBy != "thyago" {
 		t.Fatalf("fechado: %+v", l)
 	}
+	fim := *l[0].ClosedAt
+	if l, err := st.PerfAlerts(ctx, PerfAlertFilter{MachineID: id, ClosedSince: fim}); len(l) != 1 || err != nil {
+		t.Errorf("fechado desde então: %+v %v", l, err)
+	}
+	if l, err := st.PerfAlerts(ctx, PerfAlertFilter{MachineID: id, ClosedSince: fim.Add(time.Second)}); len(l) != 0 || err != nil {
+		t.Errorf("fechou antes: %+v %v", l, err)
+	}
 	// A medida filtra no banco, antes do limite.
 	if l, _ := st.PerfAlerts(ctx, PerfAlertFilter{Metric: "cpu", Limit: 1}); len(l) != 1 || l[0].Metric != "cpu" {
 		t.Errorf("filtro cpu: %+v", l)

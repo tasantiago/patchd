@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/tasantiago/patchd/internal/protocol"
@@ -48,13 +49,18 @@ func (c *capReader) Read(p []byte) (int, error) {
 // aceitos: um agente mais novo pode trazer campos opcionais que este servidor ainda não
 // conhece (regra de schema da Aula 2.5). Em caso de erro, já respondeu.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeJSONUpTo(w, r, dst, maxBodyBytes, maxDecodedBytes)
+}
+
+// decodeJSONUpTo é o decodeJSON com outros limites, para quem ainda não provou quem é.
+func decodeJSONUpTo(w http.ResponseWriter, r *http.Request, dst any, raw, decoded int64) bool {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "envie o corpo como application/json")
 		return false
 	}
 
-	var body io.Reader = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	var body io.Reader = http.MaxBytesReader(w, r.Body, raw)
 	switch enc := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))); enc {
 	case "", "identity":
 	case "gzip":
@@ -64,7 +70,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 			return false
 		}
 		defer zr.Close()
-		body = &capReader{r: zr, n: maxDecodedBytes}
+		body = &capReader{r: zr, n: decoded}
 	default:
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_encoding",
 			"Content-Encoding não suportado: "+enc+" (use gzip ou nenhum)")
@@ -76,9 +82,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		var tooBig *http.MaxBytesError
 		switch {
 		case errors.As(err, &tooBig):
-			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "corpo acima do limite de 8 MB")
+			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "corpo acima do limite de "+sizeText(raw))
 		case errors.Is(err, errDecodedTooLarge):
-			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "corpo descomprimido acima do limite de 32 MB")
+			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "corpo descomprimido acima do limite de "+sizeText(decoded))
 		default:
 			writeError(w, http.StatusBadRequest, "invalid_json", "JSON inválido: "+err.Error())
 		}
@@ -93,6 +99,13 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	// INSERT, e o inventário (ou a busca, ou o resultado do job) virava um 500 a cada envio.
 	texto.CleanAll(dst)
 	return true
+}
+
+func sizeText(n int64) string {
+	if n < 1<<20 {
+		return strconv.FormatInt(n>>10, 10) + " KB"
+	}
+	return strconv.FormatInt(n>>20, 10) + " MB"
 }
 
 // writeJSON responde com o valor em JSON.

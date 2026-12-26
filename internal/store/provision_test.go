@@ -1,0 +1,289 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/provision"
+)
+
+type contratoProvisionamento interface {
+	SaveProvisionImage(ctx context.Context, i provision.Image) (int64, bool, error)
+	ProvisionImages(ctx context.Context) ([]provision.Image, error)
+	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
+	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
+	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
+	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
+	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
+	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
+	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
+	MergeMachines(ctx context.Context, source, target, reason string, e AuditEvent) error
+}
+
+func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra func(id string)) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	registra("velha")
+	registra("nova")
+	imagem := func(i provision.Image) int64 {
+		t.Helper()
+		i.UpdatedAt, i.UpdatedBy = agora, "ana"
+		id, ok, err := st.SaveProvisionImage(ctx, i)
+		if err != nil || !ok {
+			t.Fatalf("imagem: %t %v", ok, err)
+		}
+		return id
+	}
+	win := imagem(provision.Image{Name: "Windows 11 Pro 25H2", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Source: "\x00pen drive", Active: true})
+	lin := imagem(provision.Image{Name: "ubuntu 26.04", OS: provision.Linux, Kind: provision.KindUbuntu, Arch: "amd64", Active: true})
+	if _, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "WINDOWS 11 PRO 25H2", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", UpdatedAt: agora}); !errors.Is(err, ErrProvisionName) {
+		t.Errorf("nome repetido: %v", err)
+	}
+	if _, ok, err := st.SaveProvisionImage(ctx, provision.Image{ID: 99, Name: "não existe", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", UpdatedAt: agora}); ok || err != nil {
+		t.Errorf("imagem que não existe: %t %v", ok, err)
+	}
+	cria := func(o provision.Order) (int64, error) {
+		o.CreatedAt, o.CreatedBy = agora, "rui"
+		return st.CreateProvisionOrder(ctx, o, "ficha nova")
+	}
+	a, err := cria(provision.Order{Tombo: "41200", Serial: "ABC123", MachineID: "velha", ImageID: win, ImageName: "Windows 11 Pro 25H2", Hostname: "PC-041200", Unit: "Protocolo", Reason: "disco trocado", Previous: "PC-041200 · Windows 10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for nome, o := range map[string]provision.Order{
+		"mesmo tombo": {Tombo: "41200", Hostname: "PC-X"}, "mesma série": {Serial: "ABC123", Hostname: "PC-Y"}, "mesmo nome": {Tombo: "9", Hostname: "pc-041200"},
+	} {
+		o.ImageID, o.ImageName = win, "x"
+		if _, err := cria(o); !errors.Is(err, ErrProvisionBusy) {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
+	b, err := cria(provision.Order{Tombo: "41201", ImageID: lin, ImageName: "ubuntu 26.04", Hostname: "PC-041201"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fichas := func(f ProvisionFilter) []provision.Order {
+		t.Helper()
+		l, err := st.ProvisionOrders(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	if l := fichas(ProvisionFilter{ID: a}); len(l) != 1 || l[0].State != provision.Prepared || l[0].MachineID != "velha" || l[0].ImageOS != provision.Windows || l[0].ImageKind != provision.KindWindows ||
+		l[0].Unit != "Protocolo" || !l[0].CreatedAt.Equal(agora) || l[0].CreatedBy != "rui" || l[0].ClosedAt != nil {
+		t.Fatalf("ficha: %+v", l)
+	}
+	for nome, f := range map[string]ProvisionFilter{"tombo": {Tombo: "41200"}, "série": {Serial: "ABC123"}, "nome": {Hostname: "pc-041200"}, "máquina": {MachineID: "velha"}} {
+		if l := fichas(f); len(l) != 1 || l[0].ID != a {
+			t.Errorf("pelo %s: %+v", nome, l)
+		}
+	}
+	// Alterar: o mesmo computador pode, o de outra ficha não.
+	o := fichas(ProvisionFilter{ID: a})[0]
+	o.Room, o.UpdatedAt, o.ImageID, o.ImageName = "712", agora.Add(time.Minute), lin, "ubuntu 26.04"
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "sala 712", "ana"); !ok || err != nil {
+		t.Fatalf("alterar: %t %v", ok, err)
+	}
+	o.Hostname = "PC-041201"
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "", "ana"); ok || !errors.Is(err, ErrProvisionBusy) {
+		t.Errorf("nome de outra: %t %v", ok, err)
+	}
+	if l := fichas(ProvisionFilter{ID: a}); l[0].Room != "712" || l[0].ImageOS != provision.Linux || l[0].Hostname != "PC-041200" || !l[0].UpdatedAt.Equal(agora.Add(time.Minute)) {
+		t.Errorf("alterada: %+v", l)
+	}
+	img, err := st.ProvisionImages(ctx)
+	if err != nil || len(img) != 2 || img[0].ID != lin || img[0].Uses != 2 || img[1].Source != "\uFFFDpen drive" || img[1].CreatedBy != "ana" {
+		t.Errorf("imagens: %+v %v", img, err)
+	}
+	// Cancelar libera o computador.
+	if ok, err := st.CancelProvisionOrder(ctx, b, "ana", "desistiram", agora.Add(time.Hour)); !ok || err != nil {
+		t.Fatalf("cancelar: %t %v", ok, err)
+	}
+	if ok, _ := st.CancelProvisionOrder(ctx, b, "ana", "de novo", agora); ok {
+		t.Error("cancelada duas vezes")
+	}
+	if ok, err := st.UpdateProvisionOrder(ctx, provision.Order{ID: b, Tombo: "41201", ImageID: lin, ImageName: "x", Hostname: "PC-041201", UpdatedAt: agora}, "", "ana"); ok || err != nil {
+		t.Errorf("alterar a cancelada: %t %v", ok, err)
+	}
+	c, err := cria(provision.Order{Tombo: "41201", ImageID: win, ImageName: "Windows 11 Pro 25H2", Hostname: "PC-041201"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := fichas(ProvisionFilter{}); len(l) != 3 || l[0].ID != c || l[1].ID != a || l[2].ID != b || l[2].ClosedBy != "ana" || l[2].CloseNote != "desistiram" {
+		t.Errorf("ordem: %+v", l)
+	}
+	if l := fichas(ProvisionFilter{Open: true, Limit: 1}); len(l) != 1 || l[0].ID != c {
+		t.Errorf("limite: %+v", l)
+	}
+	ev, err := st.ProvisionEvents(ctx, a)
+	if err != nil || len(ev) != 2 || ev[0].Kind != provision.EventCreated || ev[0].By != "rui" || ev[1].Kind != provision.EventChanged || ev[1].Detail != "sala 712" || !ev[1].At.Equal(agora.Add(time.Minute)) {
+		t.Errorf("história: %+v %v", ev, err)
+	}
+	// A imagem que sai de uso continua nas fichas, e vai para o fim da lista.
+	i := img[0]
+	i.Active, i.UpdatedAt, i.UpdatedBy = false, agora.Add(time.Hour), "bia"
+	if _, ok, err := st.SaveProvisionImage(ctx, i); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if img, _ = st.ProvisionImages(ctx); img[1].ID != lin || img[1].Active || img[1].CreatedBy != "ana" || img[1].UpdatedBy != "bia" {
+		t.Errorf("fora de uso: %+v", img)
+	}
+	// A mensagem do canal fica na ficha, sem contar como mudança dela.
+	antes := fichas(ProvisionFilter{ID: a})[0].UpdatedAt
+	if err := st.SetProvisionPost(ctx, a, provision.ChannelPost{Chat: -100123, Msg: 77, State: provision.Prepared, At: &antes}); err != nil {
+		t.Fatal(err)
+	}
+	if o := fichas(ProvisionFilter{ID: a})[0]; o.Channel.Chat != -100123 || o.Channel.Msg != 77 || o.Channel.State != provision.Prepared || o.Channel.At == nil || !o.Channel.At.Equal(antes) || !o.UpdatedAt.Equal(antes) {
+		t.Errorf("mensagem do canal: %+v", o)
+	}
+	if l := fichas(ProvisionFilter{Since: agora.Add(30 * time.Minute)}); len(l) != 1 || l[0].ID != b {
+		t.Errorf("as que mudaram há pouco: %+v", l)
+	}
+	// O computador volta: a ficha guarda o registro novo, e continua achável pelos dois.
+	if ok, err := st.ArriveProvisionOrder(ctx, a, "nova", "", "PC-041200", agora.Add(2*time.Hour)); !ok || err != nil {
+		t.Fatalf("chegada: %t %v", ok, err)
+	}
+	if ok, _ := st.ArriveProvisionOrder(ctx, a, "nova", "", "", agora); ok {
+		t.Error("chegou duas vezes")
+	}
+	if ok, _ := st.ArriveProvisionOrder(ctx, b, "nova", "", "", agora); ok {
+		t.Error("chegou numa ficha cancelada")
+	}
+	for _, id := range []string{"velha", "nova"} {
+		if l := fichas(ProvisionFilter{MachineID: id, Open: true}); len(l) != 1 || l[0].State != provision.Installed || l[0].NewMachineID != "nova" || l[0].InstalledAt == nil || !l[0].InstalledAt.Equal(agora.Add(2*time.Hour)) || l[0].Previous != "PC-041200 · Windows 10" {
+			t.Errorf("depois de chegar, por %s: %+v", id, l)
+		}
+	}
+	// A entrega guarda o relatório da hora e o destino que valeu.
+	pronta := fichas(ProvisionFilter{ID: a})[0]
+	pronta.Room, pronta.Person = "SALA 900", "Rui Lima"
+	d := provision.Delivery{At: agora.Add(3 * time.Hour), By: "ana", To: "Rui \x00Lima", Note: "com o monitor", Name: "PC-041200", System: "Windows 11 Pro", Items: []provision.Item{{Label: "Nome", Result: provision.Pass}, {Label: "Atualizações", Result: provision.Pending, Text: "2 faltando"}}, Lost: []string{"Leitor de PDF"}, Programs: 12}
+	if ok, err := st.DeliverProvisionOrder(ctx, provision.Order{ID: c}, d); ok || err != nil {
+		t.Errorf("entregou a que não voltou: %t %v", ok, err)
+	}
+	if ok, err := st.DeliverProvisionOrder(ctx, pronta, d); !ok || err != nil {
+		t.Fatalf("entregar: %t %v", ok, err)
+	}
+	if ok, _ := st.DeliverProvisionOrder(ctx, pronta, d); ok {
+		t.Error("entregue duas vezes")
+	}
+	if o := fichas(ProvisionFilter{ID: a})[0]; o.State != provision.Delivered || o.Delivery == nil || o.Delivery.To != "Rui \uFFFDLima" || !o.Delivery.At.Equal(d.At) || len(o.Delivery.Items) != 2 || o.Delivery.PendingItems() != 1 ||
+		o.Delivery.Lost[0] != "Leitor de PDF" || o.Room != "SALA 900" || o.Person != "Rui Lima" || o.ClosedBy != "ana" || o.CloseNote != "com o monitor" {
+		t.Errorf("entregue: %+v %+v", o, o.Delivery)
+	}
+	if ok, _ := st.CancelProvisionOrder(ctx, a, "ana", "tarde", agora); ok {
+		t.Error("cancelou a entregue")
+	}
+	// Na mescla, a ficha segue com o equipamento.
+	if err := st.MergeMachines(ctx, "velha", "nova", "mesmo equipamento, reinstalado", AuditEvent{Username: "ana", Source: "local", At: agora}); err != nil {
+		t.Fatal(err)
+	}
+	if l := fichas(ProvisionFilter{MachineID: "nova"}); len(l) != 1 || l[0].ID != a || l[0].MachineID != "nova" || l[0].NewMachineID != "nova" {
+		t.Errorf("mescla: %+v", l)
+	}
+}
+
+// A autorização vale só para a ficha que a pessoa leu, até o prazo; vencida, a ficha pode mudar e pede outra.
+func testarAutorizacao(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Microsecond)
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Imagem", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "77", ImageID: img, ImageName: "Imagem", Hostname: "PC-77", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ficha := func() provision.Order {
+		t.Helper()
+		l, err := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+		if err != nil || len(l) != 1 {
+			t.Fatal(l, err)
+		}
+		return l[0]
+	}
+	autoriza := func(visto, em time.Time) bool {
+		t.Helper()
+		ok, err := st.AuthorizeProvisionOrder(ctx, id, visto, "ana", "sem avisos", em, em.Add(24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if autoriza(agora.Add(-time.Second), agora) {
+		t.Error("autorizou uma ficha que mudou desde que foi lida")
+	}
+	h1 := agora.Add(time.Hour)
+	if !autoriza(agora, h1) {
+		t.Fatal("autorizar")
+	}
+	o := ficha()
+	if o.State != provision.Authorized || o.AuthorizedBy != "ana" || o.AuthorizedAt == nil || !o.AuthorizedAt.Equal(h1) || o.ExpiresAt == nil || !o.ExpiresAt.Equal(h1.Add(24*time.Hour)) || o.Editable(h1) {
+		t.Fatalf("autorizada: %+v", o)
+	}
+	if autoriza(o.UpdatedAt, h1.Add(time.Minute)) {
+		t.Error("autorizada duas vezes")
+	}
+	o.Room, o.UpdatedAt = "800", h1.Add(time.Minute)
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "sala", "rui"); ok || err != nil {
+		t.Errorf("alterar a autorizada: %t %v", ok, err)
+	}
+	// Vencida: muda e volta a pedir autorização.
+	o.UpdatedAt = h1.Add(24 * time.Hour)
+	if ok, err := st.UpdateProvisionOrder(ctx, o, "sala", "rui"); !ok || err != nil {
+		t.Fatalf("alterar a vencida: %t %v", ok, err)
+	}
+	if o = ficha(); o.State != provision.Prepared || o.ExpiresAt != nil || o.AuthorizedBy != "" || o.Room != "800" {
+		t.Errorf("depois de vencer: %+v", o)
+	}
+	// Vencida também se autoriza de novo, sem alterar.
+	h2 := h1.Add(48 * time.Hour)
+	if !autoriza(o.UpdatedAt, h2) || !autoriza(h2, h2.Add(24*time.Hour)) {
+		t.Error("autorizar de novo depois do prazo")
+	}
+	if ok, err := st.RevokeProvisionOrder(ctx, id, "rui", "a pessoa pediu para esperar", h2.Add(25*time.Hour)); !ok || err != nil {
+		t.Errorf("desautorizar: %t %v", ok, err)
+	}
+	if ok, _ := st.RevokeProvisionOrder(ctx, id, "rui", "de novo", h2); ok {
+		t.Error("desautorizar duas vezes")
+	}
+	if o = ficha(); o.State != provision.Prepared || o.AuthorizedAt != nil {
+		t.Errorf("desautorizada: %+v", o)
+	}
+	ev, err := st.ProvisionEvents(ctx, id)
+	if err != nil || len(ev) != 6 || ev[1].Kind != provision.EventAuthorized || ev[1].Detail != "sem avisos" || ev[5].Kind != provision.EventRevoked {
+		t.Errorf("história: %+v %v", ev, err)
+	}
+	if !autoriza(o.UpdatedAt, h2.Add(26*time.Hour)) {
+		t.Fatal("autorizar pela última vez")
+	}
+	if ok, _ := st.CancelProvisionOrder(ctx, id, "ana", "desistiu", h2.Add(27*time.Hour)); !ok {
+		t.Error("cancelar a autorizada")
+	}
+	if autoriza(h2.Add(27*time.Hour), h2.Add(28*time.Hour)) {
+		t.Error("autorizou a cancelada")
+	}
+}
+
+func TestProvisionamentoMemoria(t *testing.T) {
+	st := NewMemory()
+	testarProvisionamento(t, st, registraMaquinas(t, st))
+	testarAutorizacao(t, st)
+}
+
+func TestProvisionamentoPostgres(t *testing.T) {
+	pool := bancoDeTeste(t)
+	if err := Migrate(context.Background(), pool, silencioso()); err != nil {
+		t.Fatal(err)
+	}
+	st := NewPostgres(pool)
+	testarProvisionamento(t, st, registraMaquinas(t, st))
+	testarAutorizacao(t, st)
+}

@@ -350,6 +350,19 @@ exige migrar os volumes: combine uma janela).
 
 ## Problemas comuns
 
+- **`open .../run/secrets/database_url: No such file or directory`** e o servidor não sobe: o `crun` do host foi atualizado para
+  o 1.31 ou mais novo. No RHEL, o Podman monta as assinaturas do host em `/run/secrets`, somente leitura, e o `crun` novo não
+  cria mais o arquivo do segredo ali dentro. Não é a versão do patchd: o `--voltar` cai no mesmo erro. Como o usuário do serviço:
+
+  ```bash
+  mkdir -p ~/.config/containers && touch ~/.config/containers/mounts.conf
+  systemctl --user reset-failed patchd-server && systemctl --user restart patchd-server
+  ```
+
+  O arquivo vazio dispensa as assinaturas nos containers deste usuário; o patchd não as usa. O `atualizar.sh` e o `instalar.sh`
+  criam o arquivo sozinhos. Se ele já existe e tem uma linha com `/run/secrets`, tire a linha. O `atualizar.sh` também ensaia a
+  criação do container antes da troca: um host que não consegue subir a versão nova é avisado com a de hoje no ar.
+
 - **"short-name resolution enforced but cannot prompt without a TTY"**: uma imagem sem o
   registro no nome. As do repositório já vêm com `docker.io/library/...`.
 - **`Failed to connect to bus`** no `systemctl --user`: sessão sem `XDG_RUNTIME_DIR`. Use

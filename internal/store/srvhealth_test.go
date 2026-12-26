@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,14 +30,17 @@ func TestSaudeServidorPostgres(t *testing.T) {
 	// O que o banco executa: outra conexão dormindo aparece; esta consulta, não.
 	feito := make(chan error, 1)
 	go func() { _, err := pool.Exec(ctx, "SELECT pg_sleep(1.5), $1::int", 7); feito <- err }()
-	var vista []srvhealth.Activity
-	for i := 0; i < 100 && len(vista) == 0; i++ {
+	dorme := func(l []srvhealth.Activity) bool {
+		return slices.ContainsFunc(l, func(x srvhealth.Activity) bool { return x.Query == "SELECT pg_sleep(1.5), $1::int" })
+	}
+	var vista []srvhealth.Activity // com a dos outros testes, que usam o mesmo banco
+	for i := 0; i < 100 && !dorme(vista); i++ {
 		time.Sleep(20 * time.Millisecond)
 		if vista, err = pg.DBActivity(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(vista) != 1 || vista[0].Query != "SELECT pg_sleep(1.5), $1::int" {
+	if !dorme(vista) || slices.ContainsFunc(vista, func(x srvhealth.Activity) bool { return strings.Contains(x.Query, "pg_stat_activity") }) {
 		t.Errorf("consultas em execução: %+v", vista)
 	}
 	if err := <-feito; err != nil {

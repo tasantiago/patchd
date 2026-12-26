@@ -161,7 +161,7 @@ func TestLinuxAreaDeTrabalho(t *testing.T) {
 
 // Achado no Zorin OS 18: a barra do GNOME voltava, mas por baixo da tela "Algo deu errado", e o painel dizia que tinha dado certo.
 func TestLinuxAreaDeTrabalhoDoGnome(t *testing.T) {
-	deskWait, deskStay, deskLook = 30*time.Millisecond, 5*time.Millisecond, time.Millisecond
+	deskWait, deskStay, deskLook = 120*time.Millisecond, 40*time.Millisecond, time.Millisecond // ficar: mais que um salto do relógio do Windows (16 ms)
 	t.Cleanup(func() { deskWait, deskStay, deskLook = 15*time.Second, 3*time.Second, 500*time.Millisecond })
 	const ve, encerra = "/usr/bin/pgrep -u 1000 -x ", "/usr/bin/pkill -HUP -u 1000 -x gnome-shell"
 	caso := func(depois func(*comandos)) *comandos {

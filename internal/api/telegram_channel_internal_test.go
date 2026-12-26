@@ -136,7 +136,7 @@ func TestPedidoComBotaoNoCanal(t *testing.T) {
 		t.Fatalf("com pedidos: %v %d", err, len(com.enviadas()))
 	}
 	txt, _ := com.enviadas()[0]["text"].(string)
-	if !strings.Contains(txt, "1 aprovação(ões) nova(s) esperando") || !strings.Contains(txt, `🙋 nº 1: 7zip <code>26.05</code> (instalar) · EXEMPLO\ana.souza`) ||
+	if !strings.Contains(txt, "🚨 <b>1 aprovação pendente</b>") || !strings.Contains(txt, `🙋 nº 1: 7zip <code>26.05</code> (instalar) · EXEMPLO\ana.souza`) ||
 		!strings.Contains(string(mustJSON(com.enviadas()[0]["reply_markup"])), "pedido 1") {
 		t.Fatalf("aviso:\n%s", txt)
 	}

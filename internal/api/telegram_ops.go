@@ -30,9 +30,11 @@ var tgCommands = []telegram.Command{
 	{Command: "pedido", Description: "abre um pedido por quem falou com você"},
 	{Command: "sistemas", Description: "os sistemas da instituição estão no ar?"},
 	{Command: "erro", Description: "o que quer dizer um código de erro, e o que fazer"},
+	{Command: "fichas", Description: "computadores para formatar e entregar"},
 	{Command: "visita", Description: "vai a um prédio? o que precisa de mão por lá"},
 	{Command: "avisos", Description: "avisos da TI na Central: publicar e encerrar"},
 	{Command: "pendencias", Description: "o que espera aprovação"},
+	{Command: "registros", Description: "quem não consegue se registrar, e renovar o token"},
 	{Command: "diagnostico", Description: "o que está errado numa máquina"},
 	{Command: "seguranca", Description: "computadores expostos; com o nome, um deles"},
 	{Command: "cancelar", Description: "desiste do que está em andamento"},
@@ -174,6 +176,9 @@ type fleetSummary struct {
 	SecKnown               bool
 	PerfOpen               int
 	Sources                int
+	Refused                int // não conseguem se registrar (refused.go)
+	Stalled, Agentless     int // ligados com o agente parado, e sem o agente (coverage.go)
+	NoCentral              int // o arquivo da Central sumiu
 	Forbidden              int
 	Missing                int        // casos de desaparecimento abertos
 	Down                   systemsOut // sistemas da instituição fora do ar
@@ -229,6 +234,14 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 		}
 	}
 	s.Sources = len(seen)
+	if s.Refused, err = a.refusedNow(ctx); err != nil {
+		return s, err
+	}
+	cov, err := a.coverageLately(ctx)
+	if err != nil {
+		return s, err
+	}
+	s.Stalled, s.Agentless, s.NoCentral = len(cov.Stalled), cov.Absent(), len(cov.Central)
 	forb, err := a.store.SoftwareFindings(ctx, store.SoftwareFindingFilter{})
 	if err != nil {
 		return s, err
@@ -259,13 +272,13 @@ func (a *api) fleetSummary(ctx context.Context) (s fleetSummary, err error) {
 	if s.Down, err = a.systemsDown(ctx); err != nil {
 		return s, err
 	}
-	js, err := a.store.Jobs(ctx, "", 1000)
+	js, err := a.store.JobTallies(ctx, a.now().Add(-24*time.Hour), a.now().Add(time.Minute))
 	if err != nil {
 		return s, err
 	}
 	for _, j := range js {
-		if (j.State == jobs.StateFailed || j.State == jobs.StateRejected) && j.FinishedAt != nil && a.now().Sub(*j.FinishedAt) < 24*time.Hour {
-			s.JobsFailed++
+		if j.State == jobs.StateFailed || j.State == jobs.StateRejected {
+			s.JobsFailed += j.N
 		}
 	}
 	if p, err := a.tgPatchesWaiting(ctx); err == nil {
@@ -310,6 +323,10 @@ func (s fleetSummary) text() telegram.HTML {
 	line(s.Forbidden, "⛔", "com programa não autorizado")
 	line(s.PerfOpen, "📈", "alerta(s) de desempenho abertos")
 	line(s.Sources, "🔎", "com a busca de atualizações falhando")
+	line(s.NoCentral, "🛡", "em que a Central sumiu: em geral foi o antivírus")
+	line(s.Stalled, "🔌", "ligado(s), com o agente parado")
+	line(s.Refused, "🔑", "sem conseguir se registrar: /registros")
+	line(s.Agentless, "🧩", "sem o agente (Inventário › Sem o agente)")
 	line(s.JobsFailed, "❌", "tarefa(s) com falha em 24 h")
 	if n := s.Patches + s.TPs + s.Requests; n > 0 {
 		h += telegram.Fmt("\n📋 <b>%d</b> esperando aprovação (%d correções, %d programas, %d pedidos): /pendencias", n, s.Patches, s.TPs, s.Requests)

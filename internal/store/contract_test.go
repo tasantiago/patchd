@@ -41,7 +41,7 @@ func testarContrato(t *testing.T, st contrato) {
 	if err != nil || !gravou {
 		t.Fatalf("primeiro inventário deveria ser gravado: %t %v", gravou, err)
 	}
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	gravou, err = st.SaveInventory(ctx, "estacao-teste", inv("aaaa", "24.09"))
 	if err != nil || gravou {
 		t.Fatalf("mesmo hash não deveria gravar: %t %v", gravou, err)

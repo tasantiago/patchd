@@ -8,7 +8,7 @@ rem durante a implantacao, enroll.token. Roda como SYSTEM. O install e repetivel
 rem boot, so age se faltar registro ou servico, ou se o executavel ou as opcoes mudaram.
 rem Nenhum endereco do ambiente real fica neste arquivo: a URL chega como parametro.
 rem Com o instalador de um arquivo so, baixado da pagina do token no painel, este script nao e
-rem preciso: a GPO chama o arquivo com /quiet (docs/instalar-no-windows.md).
+rem preciso: a GPO chama o msiexec com ele (docs/instalar-no-windows.md).
 rem Somente ASCII aqui: o cmd le o arquivo na pagina de codigos do console.
 setlocal
 if "%~1"=="" (

@@ -12,7 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/tasantiago/patchd/internal/aftereffect"
 	"github.com/tasantiago/patchd/internal/delivery"
+	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/store"
@@ -443,6 +445,7 @@ type patchItemView struct {
 	MaxNote               int
 	Deliver               *deliverChoice // a pergunta ao aprovar
 	Delivery              *deliveryView  // o andamento, depois de aprovado
+	Effect                string         // o que começou depois dela (aftereffect.go)
 }
 
 func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
@@ -499,6 +502,9 @@ func (a *api) patchItemPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Title = v.Item.ID
+	v.Effect = a.effectOn(r.Context(), func(s aftereffect.Suspect) bool {
+		return s.Type != jobs.TypeThirdParty && s.Covers(v.Item.ID, v.Item.FixedIn)
+	})
 	if v.Item.Approval != nil {
 		v.ApprovedAt = a.stamp(v.Item.Approval.ApprovedAt)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
 )
@@ -137,6 +138,10 @@ func (a *api) savePosture(ctx context.Context, id string, p protocol.Posture) {
 	}
 	if err := a.store.SavePosture(ctx, store.MachinePosture{MachineID: id, Data: p, Known: known, ChangedAt: now, SeenAt: now}, events); err != nil {
 		fail("gravar", err)
+		return
+	}
+	for _, e := range events {
+		a.security(ctx, store.SecurityEvent{Action: siem.PostureAction(e.Check, e.Worse), MachineID: id, Target: inv.OS.Hostname, Detail: cmp.Or(e.Detail, e.To.Label())})
 	}
 }
 

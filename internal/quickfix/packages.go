@@ -92,7 +92,11 @@ func (f *Fixer) repairPackages(ctx context.Context) (string, error) {
 			if err := f.finishZypper(ctx, s.Broken); err != nil {
 				return strings.Join(did, "; "), stillBroken(r.Manager, s, err.Error())
 			}
-			s.Missing = r.Read(ctx).Missing // o que faltava podia ser só à versão velha
+			now := r.Read(ctx)
+			if len(now.Broken) > 0 { // a versão instalada não está mais nos repositórios: não há de onde a pôr de novo
+				return strings.Join(did, "; "), stillBroken(r.Manager, now, "")
+			}
+			s.Missing = now.Missing // o que faltava podia ser só à versão velha
 		}
 		if r.Manager == pkgstate.Zypper && len(s.Missing) > 0 {
 			if err := f.repairZypper(ctx); err != nil {

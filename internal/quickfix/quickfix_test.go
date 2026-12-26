@@ -340,6 +340,26 @@ func TestWindowsUpdateComAPastaPresa(t *testing.T) {
 	}
 }
 
+// Presa por mais tempo do que a correção espera: o texto diz quem a segura.
+func TestWindowsUpdateDizQuemSegura(t *testing.T) {
+	w := winSys(t, &falsos{rodando: map[string]bool{}})
+	if q := w.heldBy("x"); q != "" {
+		t.Errorf("sem saber quem: %q", q)
+	}
+	w.holders = func(p string) []string {
+		switch filepath.Base(p) {
+		case "DataStore.edb":
+			return []string{"Windows Update"}
+		case "edb.log":
+			return []string{"Windows Update", "Um programa"}
+		}
+		return nil
+	}
+	if q := w.heldBy("x"); q != " por Windows Update, Um programa" {
+		t.Errorf("%q", q)
+	}
+}
+
 func TestWindowsServicosERelogio(t *testing.T) {
 	s := &falsos{rodando: map[string]bool{"Dhcp": true, "Dnscache": false, "WlanSvc": false, "W32Time": false}, manual: map[string]bool{"WlanSvc": true, "W32Time": true}}
 	w := winSys(t, s)

@@ -41,9 +41,12 @@ func ouiTable() map[string]string {
 	return ouiMap
 }
 
+// macSeparators sai do MAC. Um só para todas as chamadas: montá-lo custa mais que usá-lo, e as telas da rede passam por milhares de vizinhos.
+var macSeparators = strings.NewReplacer(":", "", "-", "", ".", "")
+
 // Prefix: os 6 hexadecimais do fabricante (maiúsculas), ou "" se o MAC não for válido.
 func Prefix(mac string) string {
-	h := strings.ToUpper(strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.TrimSpace(mac)))
+	h := strings.ToUpper(macSeparators.Replace(strings.TrimSpace(mac)))
 	if len(h) != 12 {
 		return ""
 	}

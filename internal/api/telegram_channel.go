@@ -181,6 +181,8 @@ func tgKindLabel(kind string) string {
 		return "campanhas pausadas"
 	case "fontes":
 		return "fontes de busca falhando"
+	case "registros":
+		return "computadores que não conseguem se registrar"
 	case "seguranca":
 		return "ações sensíveis"
 	case "desempenho":
@@ -193,6 +195,8 @@ func tgKindLabel(kind string) string {
 		return "pedidos de ajuda (com o botão)"
 	case "sistemas":
 		return "sistemas fora do ar"
+	case "provisionamento":
+		return "computadores para formatar e entregar"
 	}
 	return kind
 }

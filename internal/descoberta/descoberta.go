@@ -8,7 +8,7 @@
 // sub-redes que a VM do servidor enxerga.
 //
 // O palpite de SO sai das portas abertas, e com ele o painel mostra o comando certo
-// (PowerShell/PsExec para Windows, SSH para Linux). A instalação automática Windows é
+// (PowerShell, GPO e msiexec para Windows, SSH para Linux). A instalação automática Windows é
 // uma operação tipada separada dos comandos manuais.
 package descoberta
 

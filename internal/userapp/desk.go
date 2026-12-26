@@ -39,4 +39,4 @@ const deskTmpl = `{{define "chamado"}}{{with .Desk}}<section><h1>Precisa de ajud
 <p>O atendimento da equipe de TI é pelo <b>{{.Name}}</b>.</p>
 <p class="botoes"><a class="btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Abrir o {{.Name}}</a></p>
 {{if .Found}}<h2>O que já foi conferido, para a descrição</h2>{{else if .Text}}<h2>Se pedirem os dados do computador</h2>{{end}}{{template "copiar" .}}</section>{{end}}{{end}}
-{{define "copiar"}}{{if .Text}}<p class="nota">Um clique seleciona tudo; Ctrl+C copia (⌘C no Mac).</p><pre class="copiar">{{.Text}}</pre>{{end}}{{end}}`
+{{define "copiar"}}{{if .Text}}<p class="nota">Clique no texto para selecionar tudo. Copie com <kbd>Ctrl+C</kbd> ou <kbd>⌘C</kbd> no Mac.</p><pre class="copiar">{{.Text}}</pre>{{end}}{{end}}`

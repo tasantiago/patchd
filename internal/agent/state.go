@@ -24,6 +24,9 @@ const (
 type State struct {
 	LastScanAt time.Time `json:"last_scan_at"`
 	NextScanAt time.Time `json:"next_scan_at"`
+	// RebootPending: a última busca disse ao servidor que há reinício pendente. Enquanto for assim, cada
+	// check-in confere se ainda é (rebootSettled).
+	RebootPending bool `json:"reboot_pending,omitempty"`
 	// LastJobID é o maior job aceito (Aula 8.1): um job com ID menor ou igual é recusado,
 	// e uma resposta antiga copiada não faz o mesmo job rodar duas vezes.
 	LastJobID int64 `json:"last_job_id,omitempty"`

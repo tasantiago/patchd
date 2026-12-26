@@ -61,7 +61,7 @@ func TestRoboMaquina(t *testing.T) {
 	if !strings.Contains(tgHTML(cs), `🔗 <a href="https://patchd.exemplo.local:8443/painel/maquinas/60ef97e4-0001">Abrir no painel</a>`) {
 		t.Errorf("sem o link do painel:\n%s", tgHTML(cs))
 	}
-	for _, quer := range []string{"🖥 vm", "60ef97e4", "Situação: faltando atualizações · 1 pacotes, 1 com exploração conhecida"} {
+	for _, quer := range []string{"🖥 vm", "60ef97e4", "Situação: faltando atualizações · 1 pacotes, 1 com exploração conhecida", "⚠️ Outro computador também tem este nome: "} {
 		if !strings.Contains(txt, quer) {
 			t.Errorf("detalhe sem %q:\n%s", quer, txt)
 		}

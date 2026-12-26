@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tasantiago/patchd/internal/platform"
 )
 
 // FlatpakPath: o comando do Flatpak.
@@ -66,6 +68,9 @@ func parseFlatpaks(s string) []Flatpak {
 // userFlatpaks: onde ficam os programas que a própria pessoa instalou, na pasta dela.
 const userFlatpaks = ".local/share/flatpak/app"
 
+// maxMetainfo: o que se lê da ficha de um programa. maxMetainfos: das de todos os de uma pessoa, que pode ter posto lá o que quisesse.
+const maxMetainfo, maxMetainfos = 4 << 20, 64 << 20
+
 // UserFlatpaks lê os programas do Flatpak da pasta de uma pessoa. Pelos arquivos, sem rodar nada: o comando, como root, criaria pastas do
 // root na casa dela.
 func UserFlatpaks(home, user string) []Flatpak {
@@ -74,7 +79,7 @@ func UserFlatpaks(home, user string) []Flatpak {
 		return nil
 	}
 	defer root.Close()
-	dir, err := root.Open(userFlatpaks)
+	dir, err := platform.OpenDirIn(root, userFlatpaks)
 	if err != nil {
 		return nil
 	}
@@ -84,6 +89,7 @@ func UserFlatpaks(home, user string) []Flatpak {
 		return nil
 	}
 	slices.Sort(names)
+	left := int64(maxMetainfos)
 	var out []Flatpak
 	for _, id := range names {
 		if !ValidFlatpakID(id) {
@@ -93,11 +99,14 @@ func UserFlatpaks(home, user string) []Flatpak {
 		base := filepath.Join(userFlatpaks, id, "current/active/files/share")
 		found := false
 		for _, p := range []string{"metainfo/" + id + ".metainfo.xml", "metainfo/" + id + ".appdata.xml", "appdata/" + id + ".appdata.xml", "appdata/" + id + ".metainfo.xml"} {
-			f, err := root.Open(filepath.Join(base, p))
+			f, err := platform.OpenPlainIn(root, filepath.Join(base, p)) // um cano no lugar da ficha não prende o agente
 			if err != nil {
 				continue
 			}
-			name, version := parseMetainfo(io.LimitReader(f, 4<<20))
+			in := &io.LimitedReader{R: f, N: min(maxMetainfo, left)}
+			before := in.N
+			name, version := parseMetainfo(in)
+			left -= before - in.N
 			_ = f.Close()
 			if name != "" {
 				a.Name = name
@@ -109,7 +118,7 @@ func UserFlatpaks(home, user string) []Flatpak {
 			continue // a pasta que sobrou de um programa removido
 		}
 		a.Title = a.Name
-		if f, err := root.Open(filepath.Join(userFlatpaks, id, "current/active/export/share/applications", id+".desktop")); err == nil {
+		if f, err := platform.OpenPlainIn(root, filepath.Join(userFlatpaks, id, "current/active/export/share/applications", id+".desktop")); err == nil {
 			a.Title = cmp.Or(readMenuName(f), a.Name)
 			_ = f.Close()
 		}

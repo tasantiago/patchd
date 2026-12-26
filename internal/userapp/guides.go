@@ -181,10 +181,11 @@ func (a *App) guideVote(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
-const guidesTmpl = `{{define "guias"}}{{with .Guides}}<section><h1>Como fazer</h1>
+var guidesTmpl = `{{define "guias"}}{{with .Guides}}<section class="central-guias"><h1>Como fazer</h1>
 {{if .Error}}<p class="aviso atencao" role="status">Não foi possível ler os guias agora. Tente de novo em alguns minutos.</p>
 {{else}}<p class="nota">Passo a passo escrito pela sua equipe de TI.</p>
-<form class="busca-loja" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="guias"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Ex.: impressora, senha, wi-fi" aria-label="Buscar nos guias"><button type="submit">Buscar</button>{{if .Search}} <a href="{{.Clear}}">ver todos</a>{{end}}</form>
-{{if .List}}<ul class="guias">{{range .List}}<li><details{{if .Open}} open{{end}}><summary>{{.Title}} <span class="ver">{{.Subject}}</span></summary><p class="passos">{{.Text}}</p>
+<form class="busca-loja" role="search" method="get" action="{{$.Base}}"><input type="hidden" name="aba" value="guias"><input type="search" name="busca" value="{{.Search}}" maxlength="60" placeholder="Ex.: impressora, senha, wi-fi" aria-label="Buscar nos guias"><button type="submit">Buscar</button>{{if .Search}} <a href="{{.Clear}}">Ver todos</a>{{end}}</form>
+{{if .List}}{{if .Search}}<p class="nota" role="status">Mostrando {{len .List}} de {{.Total}} {{if eq .Total 1}}guia{{else}}guias{{end}}</p>{{end}}
+<ul class="guias">{{range .List}}<li><details{{if .Open}} open{{end}}><summary><span>{{.Title}}</span><span class="ver">{{.Subject}}</span>` + ui.IcAbaixo + `</summary><p class="passos">{{.Text}}</p>
 {{if $.Offline}}{{else if .Voted}}<p class="nota">{{if eq .Voted "sim"}}Você disse que este guia ajudou.{{else}}Você disse que este guia não ajudou.{{end}}</p>{{else}}<form method="post" action="{{$.Base}}guia-ajudou"><input type="hidden" name="id" value="{{.ID}}">{{if $.Guides.Help}}<input type="hidden" name="pedir" value="1">{{end}}<span class="nota">Resolveu?</span><button class="sec" type="submit" name="ajudou" value="sim">Sim</button><button class="sec" type="submit" name="ajudou" value="nao">Não{{if $.Guides.Help}}, quero pedir ajuda{{end}}</button></form>{{end}}</details></li>{{end}}</ul>
 {{else}}<p class="vazio">Nada com “{{.Search}}”. Tente outra palavra{{if .Help}}, ou <a href="{{$.Base}}?aba=ajuda">peça ajuda à TI</a>{{end}}.</p>{{end}}{{end}}</section>{{end}}{{end}}`

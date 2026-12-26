@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/tasantiago/patchd/internal/inuse"
 )
 
 const serviceWait = 60 * time.Second
@@ -22,7 +24,7 @@ func newSystem() system {
 	if root == "" {
 		root = `C:\Windows`
 	}
-	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep, reg: hklm{}, guestOff: disableGuest, lock: lockSessions}
+	return windowsSystem{root: root, spool: spoolDir(root), services: scm{}, sleep: time.Sleep, reg: hklm{}, guestOff: disableGuest, lock: lockSessions, holders: inuse.Holders}
 }
 
 // spoolDir: a pasta da fila, como o spooler a lê do Registro (só administrador muda).

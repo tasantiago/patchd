@@ -29,7 +29,7 @@ func testarAprovacao(t *testing.T, st contratoAprovacao) {
 	if ok, err := st.ApprovePatch(ctx, PatchApproval{Item: "curl", FixedIn: "8.18.0-1ubuntu2.10", ApprovedBy: "bruno"}); err != nil || ok {
 		t.Errorf("segunda aprovação: %t %v", ok, err)
 	}
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	// Outra correção do mesmo item é outra aprovação.
 	if ok, _ := st.ApprovePatch(ctx, PatchApproval{Item: "curl", FixedIn: "8.18.0-1ubuntu2.11", ApprovedBy: "bruno"}); !ok {
 		t.Error("outra correção")

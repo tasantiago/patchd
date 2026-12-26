@@ -50,6 +50,18 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	if n, err := w.Step(ctx); n != 1 || err != nil {
 		t.Fatalf("parada: %d %v %v", n, err, cx.msgs)
 	}
+	ch := &Watcher{Store: Prefixed{Store: st, Prefix: "telegram:"}}
+	cards, err := ch.deliveries(ctx, agora)
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("aviso ao canal: %v, %v", cards, err)
+	}
+	card := cards[0].card
+	if card.Title != "Entrega automática pausada" || !strings.Contains(card.Summary, "6 dos últimos 6") ||
+		len(card.Lines) != 3 || card.Lines[0].Code != "KB5127648" || !strings.Contains(card.Lines[1].Detail, "0x80070643") ||
+		card.Lines[2].Text != "rui.lima" || !card.Lines[2].At.Equal(agora) || !strings.HasPrefix(card.Path, "/painel/patch/item?fix=") ||
+		!strings.Contains(card.Path, "&id=CVE-2026-") || card.Hint == "" {
+		t.Errorf("cartão com dados incorretos: %+v", card)
+	}
 	m := cx.achar("Entrega parada: KB5127648")
 	if len(m) != 1 || !strings.Contains(m[0], "6 dos últimos 6 computadores não conseguiram instalar") || !strings.Contains(m[0], "0x80070643") || !strings.Contains(m[0], "Quem aprovou: rui.lima, em 24/12 14:00 UTC.") || !strings.Contains(m[0], "https://patchd.exemplo.local:8443/painel/patch/item?fix=") {
 		t.Fatalf("o aviso: %q", m)
@@ -81,6 +93,20 @@ func TestAvisoDaEntregaParada(t *testing.T) {
 	falha(5)
 	if n, err := w.Step(ctx); n != 1 || err != nil {
 		t.Fatalf("três juntas: %d %v %v", n, err, cx.msgs)
+	}
+	cards, err = ch.deliveries(ctx, agora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var group Card
+	for _, m := range cards {
+		if len(m.keys) == 3 {
+			group = m.card
+		}
+	}
+	if group.Path != "/painel/patch" || len(group.Lines) != 6 || group.Lines[0].Code != "3 atualizações" ||
+		group.Lines[2].Text != "ana.souza, rui.lima" || group.Lines[3].Code != "bash 1.1" || group.Lines[5].Code != "openssl 1.2" {
+		t.Errorf("cartão de lote: %+v", group)
 	}
 	if m := cx.achar("Entrega parada: 3 atualizações"); len(m) != 1 || !strings.Contains(m[0], "A entrega automática de 3 atualizações parou sozinha: 5 dos últimos 5") || !strings.Contains(m[0], "uma só pode ter segurado as outras:\nbash 1.1\ncurl 1.0\nopenssl 1.2\n\nQuem aprovou: ana.souza, rui.lima, em 24/12 15:01 UTC.\n\nOs outros computadores não recebem até alguém retomar, na lista de Patch. Se os que já estavam com elas conseguirem, a entrega volta sozinha.") ||
 		!strings.HasSuffix(m[0], "https://patchd.exemplo.local:8443/painel/patch") {

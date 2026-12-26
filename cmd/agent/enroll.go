@@ -160,8 +160,6 @@ func enrollToken(file string, look config.Lookup) (string, error) {
 			return "", fmt.Errorf("arquivo do token de enrollment: %w", err)
 		}
 		value = string(data)
-	case !hasValue && ownSetup != nil: // o que veio no próprio instalador
-		value = ownSetup.Token
 	case !hasValue:
 		return "", errors.New("token de enrollment ausente: use -enroll-token-file, PATCHD_ENROLL_TOKEN_FILE ou PATCHD_ENROLL_TOKEN")
 	}
@@ -250,7 +248,7 @@ func postEnroll(ctx context.Context, serverURL, token string, req protocol.Enrol
 		return out, nil
 	case http.StatusUnauthorized:
 		return out, &refusedError{fmt.Errorf("o servidor recusou o token de enrollment (desconhecido, vencido, esgotado ou revogado; "+
-			"o token pelo relé só vale fora da rede, e o comum só dentro; o motivo está no log do servidor, request_id %s)", requestID)}
+			"o motivo está no painel, em Configuração › Agente, e no log do servidor, request_id %s)", requestID)}
 	default:
 		var e protocol.ErrorResponse
 		_ = json.Unmarshal(data, &e)
@@ -272,7 +270,7 @@ type unreachableError struct{ error }
 
 func (e *unreachableError) Unwrap() error { return e.error }
 
-// refusedError: o servidor recusou o token. Com ele, tentar de novo não adianta.
+// refusedError: o servidor recusou o token. Tentar de novo só adianta depois de alguém o renovar no painel (docs/registros-recusados.md).
 type refusedError struct{ error }
 
 func (e *refusedError) Unwrap() error { return e.error }

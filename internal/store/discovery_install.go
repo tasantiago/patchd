@@ -13,6 +13,10 @@ type DiscoveryCredential struct {
 	UpdatedBy string
 }
 
+// DiscoveryInstalled: a estação ficou com o agente. Enquanto a varredura não a acha no inventário, a tentativa seguinte espera um dia, e não os
+// quinze minutos de uma falha. Até a v0.90 o nome era "aguardando registro".
+const DiscoveryInstalled = "instalado"
+
 type DiscoveryInstall struct {
 	IP    string
 	State string
@@ -54,7 +58,7 @@ func (p *Postgres) ClaimDiscoveryInstall(ctx context.Context, d DiscoveryInstall
 	tag, err := p.pool.Exec(ctx, `INSERT INTO discovery_installs (ip,state,at,started_by) VALUES ($1,'instalando',$2,$3)
  ON CONFLICT (ip) DO UPDATE SET state='instalando',at=$2,started_by=$3
  WHERE discovery_installs.at <= $2::timestamptz -
- CASE WHEN discovery_installs.state='aguardando registro' THEN interval '24 hours' ELSE interval '15 minutes' END`, d.IP, d.At, d.By)
+ CASE WHEN discovery_installs.state IN ('instalado','aguardando registro') THEN interval '24 hours' ELSE interval '15 minutes' END`, d.IP, d.At, d.By)
 	return tag.RowsAffected() > 0, err
 }
 
@@ -104,7 +108,7 @@ func (m *Memory) ClaimDiscoveryInstall(ctx context.Context, d DiscoveryInstall) 
 	defer m.mu.Unlock()
 	if old, ok := m.discInstalls[d.IP]; ok {
 		delay := 15 * time.Minute
-		if old.State == "aguardando registro" {
+		if old.State == DiscoveryInstalled || old.State == "aguardando registro" {
 			delay = 24 * time.Hour
 		}
 		if d.At.Sub(old.At) < delay {

@@ -96,6 +96,9 @@ var sensorOptions = func() []sensorOption {
 }()
 
 func sensorLabel(s string) string {
+	if s == jobs.SensorOnlyHere { // tem página própria (beforeformat.go)
+		return "Antes de formatar"
+	}
 	for _, o := range sensorOptions {
 		if o.Value == s {
 			return strings.SplitN(o.Label, ":", 2)[0]
@@ -311,7 +314,7 @@ func (a *api) askAction(w http.ResponseWriter, r *http.Request, s panel.Session)
 	if p.Sensor != jobs.SensorRegistry {
 		p.Name = ""
 	}
-	back := url.Values{"sensor": {p.Sensor}, "arg": {texto80(p.Arg)}, "nome": {texto80(p.Name)}}
+	back := url.Values{"sensor": {texto80(p.Sensor)}, "arg": {texto80(p.Arg)}, "nome": {texto80(p.Name)}}
 	if err := p.Validate(); err != nil || len(p.Arg) > maxQuestionArg || len(p.Name) > maxQuestionNames {
 		why := "argumento grande demais"
 		if err != nil {
@@ -472,6 +475,10 @@ func (a *api) questionPage(w http.ResponseWriter, r *http.Request, s panel.Sessi
 	list, names, err := a.questionAnswers(r, id)
 	if err != nil {
 		a.internalError(w, r, "ler as respostas", err)
+		return
+	}
+	if q.Sensor == jobs.SensorOnlyHere && len(list) == 1 { // tem página própria
+		http.Redirect(w, r, formatPath(list[0].MachineID), http.StatusSeeOther)
 		return
 	}
 	v := questionView{pageBase: a.baseFor(r.Context(), s, fmt.Sprintf("Pergunta %d", q.ID), "campanhas"), Q: q,

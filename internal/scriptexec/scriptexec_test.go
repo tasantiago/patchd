@@ -206,7 +206,7 @@ func TestCommand(t *testing.T) {
 		runner, prog, entry string
 		quer                []string
 	}{
-		{bundle.RunnerPowerShell, `C:\ps.exe`, `C:\w\a.ps1`, []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", `C:\w\a.ps1`, "x"}},
+		{bundle.RunnerPowerShell, `C:\ps.exe`, `C:\w\a.ps1`, []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", `C:\w\a.ps1`, "x"}},
 		{bundle.RunnerCmd, `C:\cmd.exe`, `C:\w\a.bat`, []string{"/d", "/v:off", "/s", "/c", `""C:\w\a.bat" "x""`}},
 		{bundle.RunnerVBScript, `C:\cscript.exe`, `C:\w\a.vbs`, []string{"//NoLogo", "//B", `C:\w\a.vbs`, "x"}},
 		{bundle.RunnerBash, "/bin/sh", "/w/a.sh", []string{"/w/a.sh", "x"}},

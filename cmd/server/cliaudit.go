@@ -26,7 +26,7 @@ var cliAudited = map[string][]string{
 	"campaign": {"create", "pause", "resume", "cancel"},
 	"building": {"window"}, // janelas por prédio (docs/implantacao-por-predio.md)
 	"machine":  {"retire", "restore"},
-	"token":    {"create", "revoke"},
+	"token":    {"create", "renew", "revoke"},
 	"user":     {"create", "password", "delete", "factor-reset"},
 	"package":  {"fetch", "install", "approve", "revoke"},
 	"release":  {"publish", "withdraw"},

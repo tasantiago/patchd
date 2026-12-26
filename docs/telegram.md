@@ -2,8 +2,8 @@
 
 Duas coisas, independentes, com o mesmo robô:
 
-1. **Avisos no canal da equipe**: os mesmos avisos do e-mail (pedidos, sugestões, campanhas,
-   fontes, segurança), com os mesmos detalhes, as **aprovações de segurança novas**
+1. **Avisos no canal da equipe**: avisos de pedidos, sugestões, campanhas, fontes e
+   segurança, além das **aprovações de segurança novas**
    (correção explorada, crítica ou alta sem aprovação; versão de terceiros guardada esperando
    aprovação), com o botão **Aprovar**, e **quem aprovou o quê**.
 2. **Robô de aprovação**: na conversa privada, um admin vinculado lista o que espera aprovação
@@ -16,6 +16,17 @@ negrito, versões e IDs em `código`, a saída do terminal em bloco monoespaçad
 em citação e o link do painel no texto. Tudo que vem de fora (nome de máquina, de programa, de
 usuário, motivo, saída de comando) é escapado: um nome com `<a href=...>` aparece como texto, não
 vira link. Se o Telegram recusar a marcação de uma mensagem, ela sai de novo sem formatação.
+
+Nos avisos operacionais, o título identifica o problema e as linhas seguintes mostram o
+impacto e a orientação para a equipe. Por exemplo, em **Falha na busca de atualizações**,
+cada ocorrência identifica o computador, a fonte, a última resposta bem-sucedida e o erro.
+Uma máquina pode ter falhas em mais de uma fonte. Em **Entrega automática pausada**, confira
+a atualização, quantos computadores falharam, o motivo mais comum e quem aprovou a entrega.
+
+Os horários desses avisos seguem o fuso do painel (`PATCHD_TIMEZONE`) ou, na falta dele, o
+fuso local do servidor. Com `PATCHD_PUBLIC_URL` configurada, **Ver no painel** leva direto à
+página do aviso. Se a lista for longa, o canal indica quantas ocorrências ficaram de fora
+e preserva a orientação e o link. O e-mail mantém o texto completo e os horários em UTC.
 
 Só saída: o servidor pergunta ao Telegram (`getUpdates`, long polling) e manda as mensagens.
 Nada de fora chega ao servidor (sem webhook, sem porta aberta). O único endereço novo na
@@ -38,12 +49,16 @@ saída é `api.telegram.org:443`.
    (ou `PATCHD_TELEGRAM_CHAT`): o ID numérico (ex.: `-1001234567890`) ou o `@nome` público.
    Vazio: sem avisos, só o robô de aprovação.
 4. **Avisos no canal** (`PATCHD_TELEGRAM_EVENTS`): os mesmos nomes do `PATCHD_NOTIFY_EVENTS`
-   (`pedidos,aprovacoes,sugestoes,campanhas,fontes,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
+   (`pedidos,aprovacoes,sugestoes,campanhas,fontes,registros,seguranca,desempenho,dispositivos,programas,ajuda,sistemas`). Vazio, no Telegram: todos
    menos as sugestões (o canal é da equipe que atende); no e-mail, o padrão são só pedidos, campanhas e fontes.
    - **Quem aprovou o quê** (`aprovacoes`): quem aprovou, revogou ou recusou uma atualização, um programa ou um pedido da Central, e quem
      ligou, parou ou retomou uma entrega. Diz a pessoa, por onde (painel, robô ou linha de comando), a hora, a nota, em quantos computadores
      falta e se vai sozinha. Junta o que a pessoa fez de uma vez: sai um ou dois minutos depois que ela para, e uma atualização de 60 CVEs é
      uma linha. Quem escolheu os avisos pela tela já o recebe ligado; quem tem a lista no `.env` precisa acrescentar `aprovacoes`.
+   - **Quem não consegue se registrar** (`registros`): os computadores que tentam entrar com um token que venceu, acabou ou foi revogado, e o token de
+     um instalador em uso que está para vencer, com o botão **Renovar o token**: o instalador que está na rede volta a servir sem ninguém trocá-lo
+     ([registros-recusados.md](registros-recusados.md)). Quem escolheu os avisos pela tela já o recebe ligado; quem tem a lista no `.env` precisa
+     acrescentar `registros`.
    - **Aprovações novas, com o botão Aprovar**, a cada 5 minutos, uma vez cada: as correções
      graves (exploradas, críticas ou altas), as versões de terceiros guardadas esperando
      aprovação e, com `pedidos` ligado, os pedidos do autoatendimento esperando a TI (o botão
@@ -132,7 +147,7 @@ própria conta no menu da conta › **Meu Telegram**, e na conversa privada:
   retorno combinado;
 - faz o diagnóstico, as correções rápidas, a busca de atualizações, o recado na tela e a anotação, liga
   o computador pela rede e o marca como perdido ou roubado;
-- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro`, `/visita` e `/seguranca`.
+- consulta `/maquina`, `/pessoa`, `/resumo`, `/sistemas`, `/erro`, `/fichas`, `/visita` e `/seguranca`.
 
 Aprovar, instalar, rodar script, reiniciar, abrir terminal, publicar aviso e as correções de segurança
 continuam só do administrador: o botão não aparece, e o toque num que ficou no canal é recusado. O código
@@ -184,8 +199,10 @@ quantos estão na fila sem ninguém. Cada pedido tem o botão que o abre.
 ```
 /pendencias   correções do sistema (exploradas primeiro, depois as mais graves e as de mais
               máquinas), atualizações de terceiros e pedidos do autoatendimento, com os botões
+/registros      quem não consegue se registrar, com o botão que renova o token (registros-recusados.md)
 /sistemas       os sistemas da instituição estão no ar? (sistemas.md)
 /erro CÓDIGO    o que quer dizer um código de erro, o que fazer e o que dizer à pessoa (codigos.md)
+/fichas [TOMBO]  os computadores para formatar e entregar: autorizar, desfazer, registrar a entrega (provisionamento.md)
 /visita PRÉDIO  o que precisa de mão num prédio, e o que levar; sem o nome, todos os prédios (visita.md)
 /resumo         o parque numa mensagem: ligados, em dia, segurança, alertas, ajuda e aprovações
 /avisos         os avisos da TI na Central: publicar para todos ou para um prédio, encerrar (avisos.md)
@@ -272,7 +289,8 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 /pessoa X    quem está ligando: onde está agora, a conta e os computadores dela
 ```
 
-- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim.
+- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim, incluindo os computadores
+  ligados com o agente parado e os [sem o agente](cobertura.md).
 - O menu do aplicativo (ao digitar `/`) mostra os comandos: o robô o grava ao conectar.
 - Vários resultados: a lista (até 8), um botão por máquina.
 - O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local

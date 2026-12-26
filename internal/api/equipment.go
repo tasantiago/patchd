@@ -129,11 +129,14 @@ type equip struct {
 	ip                                                                      netip.Addr
 	ips                                                                     []netip.Addr          // todos os IPv4 (placas e check-in), para a faixa
 	Users                                                                   []protocol.LoggedUser // Aula 15.6
+	Central                                                                 *protocol.CentralGone // o arquivo da Central sumiu
 	// Aula 21.2: o firmware, das colunas do inventário.
 	FWMode, FWTPM, FWInterface string
 	FWSecureBoot, FWAdmin      *bool
 	// Aula 23.6: o bem do patrimônio, pelo tombo no nome (vazio: nenhum casou).
 	Asset store.AssetLocation
+	// SysDisk: o disco do sistema, do estado (docs/renovacao.md); nil: não informado.
+	SysDisk *protocol.Disk
 }
 
 // withAssets liga cada máquina ao bem do patrimônio pelos dígitos do nome (Aula 23.6).
@@ -222,6 +225,10 @@ func buildEquip(rows []store.InventoryRow, now time.Time) []equip {
 			e.HasState = true
 			e.IP = r.State.PrimaryIPv4(r.CheckinAddr)
 			e.Users = r.State.Users
+			e.Central = r.State.Central
+			if i := slices.IndexFunc(r.State.Disks, func(d protocol.Disk) bool { return d.Mount == "C:" || d.Mount == "/" }); i >= 0 {
+				e.SysDisk = &r.State.Disks[i]
+			}
 			for _, n := range r.State.Interfaces {
 				for _, a := range n.IPv4 {
 					if p, err := netip.ParsePrefix(a); err == nil && !p.Addr().IsLinkLocalUnicast() && !p.Addr().IsLoopback() {

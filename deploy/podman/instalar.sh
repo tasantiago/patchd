@@ -216,6 +216,7 @@ if command -v ss >/dev/null && ! systemctl --user is-active --quiet patchd-pod.s
   fi
 fi
 
+preparar_host
 # O Podman não cria a origem de um bind mount (o Docker cria): as pastas existem antes.
 mkdir -p "$RELEASES_DIR" "$SECRETS" "$TLS_DIR"
 chmod 700 "$SECRETS" "$TLS_DIR"

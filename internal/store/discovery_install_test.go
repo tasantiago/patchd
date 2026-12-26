@@ -46,7 +46,7 @@ func testDiscoveryInstallStore(t *testing.T, st discoveryInstallStore) {
 	if wins.Load() != 1 {
 		t.Fatalf("concurrent claims: %d", wins.Load())
 	}
-	d.State = "aguardando registro"
+	d.State = DiscoveryInstalled
 	if err := st.SaveDiscoveryInstall(ctx, d); err != nil {
 		t.Fatal(err)
 	}

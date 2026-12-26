@@ -15,6 +15,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -109,6 +110,13 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	_ = st.RecordAudit(ctx, store.AuditEvent{At: agora, Username: "thyago", Source: "local", Action: "job.criar", Target: longo, Detail: longo + " " + longo, Remote: "192.0.2.1"})
 	_, h2 := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateEnrollmentToken(ctx, h2, longo[:120], time.Now().Add(time.Hour), 5)
+	// Uma ficha de provisionamento com os textos no limite.
+	_, _, _ = st.SaveProvisionImage(ctx, provision.Image{Name: longo[:80], OS: provision.Windows, Kind: provision.KindWindows, Version: longo[:60], Edition: longo[:60], Arch: "amd64", Source: longo + longo[:45],
+		SHA256: strings.Repeat("a", 64), Notes: longo, Active: true, UpdatedAt: agora, UpdatedBy: longo[:60]})
+	_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41200", Serial: longo[:120], MachineID: maq.MachineID, ImageID: 1, ImageName: longo[:80], Hostname: longo[:63], Building: longo[:200], Room: longo[:200],
+		Unit: longo[:200], Person: longo[:120], Ticket: longo[:60], Reason: longo, CreatedAt: agora, CreatedBy: longo[:60]}, longo)
+	_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41201", ImageID: 1, ImageName: longo[:80], Hostname: longo[:62], Unit: longo[:200], Person: longo[:120], CreatedAt: agora, CreatedBy: longo[:60]}, "")
+	_, _ = st.ArriveProvisionOrder(ctx, 2, maq.MachineID, longo[:60], longo, agora)
 	m := "/painel/maquinas/" + maq.MachineID
 	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
 		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados",
@@ -116,7 +124,8 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/shield", "/painel/alertas", "/painel/perguntas", "/painel/terminal", "/painel/aposentadas", "/painel/configuracao",
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
-		"/painel/descoberta", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1"}
+		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
+		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/imagens", "/painel/imagens/1"}
 	return srv, paginas
 }
 

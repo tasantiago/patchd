@@ -14,6 +14,8 @@ import (
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/siem"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // sessionCookie é o cookie da sessão do painel. Leva o segredo; o banco guarda o hash.
@@ -247,6 +249,9 @@ func (a *api) sameOrigin(next http.HandlerFunc) http.Handler {
 		if err := cop.Check(r); err != nil {
 			a.logger.Warn("formulário do painel recusado: outra origem", "error", err,
 				"remote", remoteIP(r), "request_id", RequestID(r.Context()))
+			if a.siemConfig().On() && a.siemSeen.once("origem\x00"+limitAddr(remoteIP(r)), 15*time.Minute, a.now()) {
+				a.security(r.Context(), store.SecurityEvent{Action: siem.OtherOrigin, Target: r.URL.Path, Remote: remoteIP(r), Detail: "origem: " + r.Header.Get("Origin")})
+			}
 			http.Error(w, "pedido de outra origem recusado", http.StatusForbidden)
 			return
 		}

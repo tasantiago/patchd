@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -33,12 +34,14 @@ type Memory struct {
 	userNotices       []UserNotice
 	systems           memSystems // os sistemas conferidos (systems.go)
 	missing           memMissing
+	provision         memProvision
 	factors           map[string]PanelFactor // o segundo fator de cada conta (panelfactors.go)
 	localAdmin        []LocalAdminPassword   // a senha do administrador local (localadmin.go); ID = posição + 1
 	diskKeys          []DiskKey              // as chaves do FileVault (diskkey.go); ID = posição + 1
 	baits             []BaitHit              // as iscas mexidas (baits.go)
 	usb               []USBDevice            // os pen drives vistos (usb.go)
 	experience        map[string]MachineExperience
+	onsets            map[string][]CrashOnset
 	tempAdmins        []TempAdmin
 	isolations        []Isolation                // computadores isolados da rede (isolations.go); ID = posição + 1
 	tgReturns         []TelegramReturnWatch      // "avise quando ligar" (telegram_return.go)
@@ -56,8 +59,12 @@ type Memory struct {
 	mu                sync.RWMutex
 	machines          map[string]*memMachine
 	tokens            []*memToken
-	credentials       map[string]string // hash da credencial (como texto) → ID da máquina
-	keys              []memKeys         // chaves de identidade, na ordem de registro
+	refused           []identity.RefusedEnrollment // quem não conseguiu se registrar (refusals.go)
+	refusedSeq        int64
+	coverage          *CoverageList       // a lista contra a qual o parque é conferido (coverage.go)
+	exempt            []CoverageExemption // quem não precisa do agente, por nome
+	credentials       map[string]string   // hash da credencial (como texto) → ID da máquina
+	keys              []memKeys           // chaves de identidade, na ordem de registro
 	links             []protocol.IdentityLink
 	now               func() time.Time
 
@@ -70,8 +77,9 @@ type Memory struct {
 	questionItems map[int64][]QuestionItem
 	jobSeq        int64
 
-	campaigns   []campaign.Campaign // campanhas (Aula 8.5)
-	campaignSeq int64
+	campaigns       []campaign.Campaign       // campanhas (Aula 8.5)
+	campaignRepeats map[int64]campaign.Repeat // pela primeira execução
+	campaignSeq     int64
 	// campaignResend: os pedidos de reenvio das campanhas (RequestResend).
 	campaignResend map[int64][]string
 	// terminalData: o terminal do administrador (docs/terminal.md).
@@ -87,8 +95,11 @@ type Memory struct {
 	panelUsers    map[string]panel.User    // usuários locais do painel, pelo nome
 	panelSessions map[string]panel.Session // sessões do painel, pelo hash do segredo (como texto)
 
-	audit    []AuditEvent // trilha de auditoria (Aula 15.13), na ordem de gravação
-	auditSeq int64
+	audit       []AuditEvent // trilha de auditoria (Aula 15.13), na ordem de gravação
+	auditSeq    int64
+	security    []SecurityEvent // docs/siem.md
+	securitySeq int64
+	siem        *SIEMState
 
 	offers     map[string]SelfServiceOffer // autoatendimento (Aula 17.1), por programa
 	ssRequests []SelfServiceRequest        // pedidos que esperam a TI (Aula 18.3), ID = posição + 1
@@ -135,6 +146,7 @@ type memMachine struct {
 	scan               *protocol.PatchScanReport
 	sourceOK           map[string]time.Time // Aula 16.2: a última busca em que cada fonte respondeu
 	scanReceivedAt     time.Time
+	firstSeenAt        time.Time
 	lastSeenAt         time.Time
 	agentVersion       string
 	retiredAt          time.Time // zero: na frota
@@ -153,7 +165,8 @@ type memKeys struct {
 
 type memToken struct {
 	identity.EnrollmentToken
-	hash []byte
+	hash   []byte
+	copies [][]byte // CopyEnrollmentToken
 }
 
 // NewMemory cria um armazenamento vazio.
@@ -169,7 +182,7 @@ func NewMemory() *Memory {
 func (m *Memory) machine(id string) *memMachine {
 	mm := m.machines[id]
 	if mm == nil {
-		mm = &memMachine{}
+		mm = &memMachine{firstSeenAt: m.now()}
 		m.machines[id] = mm
 	}
 	return mm
@@ -316,25 +329,17 @@ func (m *Memory) CreateEnrollmentToken(ctx context.Context, hash []byte, note st
 	return t.ID, nil
 }
 
-// CreateRelayEnrollmentToken guarda um token de registro pelo relé (uso único).
-func (m *Memory) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error) {
-	id, err := m.CreateEnrollmentToken(ctx, hash, note, expiresAt, 1)
+// CopyEnrollmentToken, na memória.
+func (m *Memory) CopyEnrollmentToken(_ context.Context, id int64, hash []byte, _ string) (bool, error) {
 	m.mu.Lock()
-	m.tokens[id-1].Relay = true
-	m.mu.Unlock()
-	return id, err
-}
-
-// CreateBothEnrollmentToken guarda um token da rede interna e do relé (memória).
-func (m *Memory) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
-	if maxUses < 0 {
-		return 0, fmt.Errorf("token da rede interna e do relé: usos não podem ser negativos (0 = ilimitado)")
+	defer m.mu.Unlock()
+	for _, t := range m.tokens {
+		if t.ID == id && t.RevokedAt == nil {
+			t.copies = append(t.copies, hash)
+			return true, nil
+		}
 	}
-	id, err := m.CreateEnrollmentToken(ctx, hash, note, expiresAt, maxUses)
-	m.mu.Lock()
-	m.tokens[id-1].Both = true
-	m.mu.Unlock()
-	return id, err
+	return false, nil
 }
 
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
@@ -371,24 +376,22 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 
 	var tok *memToken
 	for _, t := range m.tokens {
-		if bytes.Equal(t.hash, tokenHash) {
+		if bytes.Equal(t.hash, tokenHash) || slices.ContainsFunc(t.copies, func(h []byte) bool { return bytes.Equal(h, tokenHash) }) {
 			tok = t
 		}
 	}
 	if tok == nil {
-		return nil, fmt.Errorf("%w: token desconhecido", identity.ErrEnrollmentRejected)
+		return nil, identity.UnknownToken()
 	}
-	if st := tok.Status(m.now()); st != "válido" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, st)
-	}
-	if why := tok.RelayMismatch(nm.ViaRelay); why != "" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, why)
+	if err := tok.Refuses(m.now()); err != nil {
+		return nil, err
 	}
 	if _, exists := m.machines[nm.ID]; exists {
 		return nil, fmt.Errorf("ID de máquina repetido: %s", nm.ID)
 	}
 	tok.Uses++
 	now := m.now()
+	tok.LastUseAt = &now
 	m.machine(nm.ID).lastSeenAt = now
 	m.machine(nm.ID).agentVersion = nm.AgentVersion
 	m.credentials[string(nm.CredentialHash)] = nm.ID
@@ -402,6 +405,7 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 		}
 	}
 	m.keys = append(m.keys, memKeys{id: nm.ID, keys: nm.Keys})
+	m.enrolled(nm)
 	return links, nil
 }
 

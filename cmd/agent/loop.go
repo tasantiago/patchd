@@ -66,6 +66,8 @@ type loopOptions struct {
 	NoScreen bool
 	// AllowedSigners (Aula 20.5b): a lista de organizações aceitas nos instaladores.
 	AllowedSigners []string
+	// FirstTry fica sabendo como foi a primeira tentativa de registro (msi.go). nil: ninguém espera.
+	FirstTry func(error)
 }
 
 // inContainer é a detecção de container; os testes a substituem.
@@ -104,7 +106,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 
 	cred, err := credential.Load(opts.DataDir)
 	if errors.Is(err, credential.ErrNotEnrolled) {
-		cred, err = waitOfflineEnrollment(ctx, logger, opts.DataDir, info.Version)
+		cred, err = waitOfflineEnrollment(ctx, logger, opts.DataDir, info.Version, opts.FirstTry)
 		if ctx.Err() != nil {
 			return exitOK
 		}
@@ -129,6 +131,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		logger.Warn("não foi possível remover o arquivo de preparação offline")
 	}
 
+	central := centralGuard()
 	collector := inventory.New(platform.ExecRunner{})
 	scanner := patch.New(platform.ExecRunner{Timeout: scanCommandTimeout})
 	scanOpts := patch.Options{OfflineCatalog: opts.OfflineCatalog}
@@ -218,7 +221,8 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 			if s.Mac = mac.State(ctx); s.Mac != nil { // docs/macos.md: nil fora do macOS
 				s.Mac.FileVault = vault.Report()
 			}
-			s.Linux = linuxState(ctx) // docs/linux.md: nil fora do Linux
+			s.Linux = linuxState(ctx)    // docs/linux.md: nil fora do Linux
+			s.Central = central.Report() // docs/antivirus.md: nil: está no lugar, ou não é um arquivo à parte
 			return s
 		},
 		DataDir:   opts.DataDir,
@@ -251,7 +255,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 	// As perguntas por usuário (extensões dos navegadores, arquivo no perfil) só vão a quem as anuncia.
 	client.Capabilities = append(client.Capabilities, protocol.CapabilityUserQueries)
 	// As pastas compartilhadas: o Windows (registro), o Linux (Samba e NFS) e o Mac (sharing -l).
-	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries, protocol.CapabilityAutostartQueries)
+	client.Capabilities = append(client.Capabilities, protocol.CapabilityShareQueries, protocol.CapabilityAutostartQueries, protocol.CapabilityOnlyHereQueries)
 	if sensors.Certs != nil { // os certificados digitais: só o Windows tem o repositório
 		client.Capabilities = append(client.Capabilities, protocol.CapabilityCertQueries)
 	}
@@ -563,7 +567,7 @@ func runLoop(ctx context.Context, logger *slog.Logger, opts loopOptions) int {
 		namer.apply = userAppRenamer(logger)
 	}
 	startSelfService(ctx, logger, ag, namer.Set, mine.Read, network, mac)
-	syncUserApp(logger, opts.UserApp, loadAppName(opts.DataDir))
+	syncUserApp(logger, central, opts.UserApp, loadAppName(opts.DataDir))
 	if iso != nil {
 		isolation = iso.Report
 		safego.Loop(ctx, logger, "isolamento da rede", func(ctx context.Context) { iso.Watch(ctx, ag.IsolationChanged) })

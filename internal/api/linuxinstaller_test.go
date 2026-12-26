@@ -51,27 +51,27 @@ func TestInstaladorDoLinux(t *testing.T) {
 	agentes := map[string]string{"patchd-agent-darwin-arm64": "corpo mac", "patchd-agent-linux-amd64": "corpo linux", "patchd-agent-linux-arm64": "corpo linux arm"}
 	par := parametrosFixos{api.RelayKey: "203.0.113.10:8443"}
 	h, st, log := ambientePaginas(t, api.WithSettings(par), api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", agentes)), "v0.90.0"), api.WithAgentCA([]byte(caDeTeste)))
-	cria := func(h http.Handler, onde string) (corpo, token string) {
+	cria := func(h http.Handler) (corpo, token string) {
 		t.Helper()
-		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Linux"}, "validade": {"24"}, "usos": {"5"}, "onde": {onde}}).Body.String()
+		b := pagina(h, "POST", "/painel/configuracao/agente/token", sessaoAdmin, url.Values{"nota": {"Linux"}, "validade": {"24"}, "usos": {"5"}}).Body.String()
 		return b, regexp.MustCompile(`patchd_enr_[A-Za-z0-9_-]+`).FindString(b)
 	}
-	b, token := cria(h, "interna")
+	b, token := cria(h)
 	for _, quer := range []string{`action="/painel/configuracao/agente/linux"><input type="hidden" name="token" value="` + token + `"><input type="hidden" name="processador" value="amd64"><button`, "sudo apt install ./patchd-agente_0.90.0_amd64.deb",
 		"sudo dnf install ./patchd-agente-0.90.0.x86_64.rpm", "ARM de 64 bits", "sudo ./patchd-agent-linux-amd64 install"} {
 		if !strings.Contains(b, quer) {
 			t.Errorf("a página do token não traz %q", quer)
 		}
 	}
-	baixa := func(formato, processador, token, rele string) (*http.Response, []byte) {
-		r := pagina(h, "POST", "/painel/configuracao/agente/linux", sessaoAdmin, url.Values{"token": {token}, "formato": {formato}, "processador": {processador}, "rele": {rele}})
+	baixa := func(formato, processador, token string) (*http.Response, []byte) {
+		r := pagina(h, "POST", "/painel/configuracao/agente/linux", sessaoAdmin, url.Values{"token": {token}, "formato": {formato}, "processador": {processador}})
 		return r.Result(), r.Body.Bytes()
 	}
-	r, corpo := baixa("rpm", "arm64", token, "")
+	r, corpo := baixa("rpm", "arm64", token)
 	if r.StatusCode != http.StatusOK || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente-0.90.0.aarch64.rpm"` || !strings.HasPrefix(string(corpo), "\xed\xab\xee\xdb") {
 		t.Errorf("o .rpm: %d %v", r.StatusCode, r.Header)
 	}
-	r, corpo = baixa("deb", "amd64", token, "")
+	r, corpo = baixa("deb", "amd64", token)
 	if r.StatusCode != http.StatusOK || r.Header.Get("Content-Disposition") != `attachment; filename="patchd-agente_0.90.0_amd64.deb"` || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Content-Length") != strconv.Itoa(len(corpo)) {
 		t.Fatalf("o .deb: %d %v", r.StatusCode, r.Header)
 	}
@@ -82,12 +82,12 @@ func TestInstaladorDoLinux(t *testing.T) {
 		t.Errorf("trilha: %+v", ev)
 	}
 	for nome, x := range map[string][3]string{"token inventado": {"deb", "amd64", "x"}, "processador": {"deb", "386", token}, "formato": {"msi", "amd64", token}} {
-		if r, _ := baixa(x[0], x[1], x[2], ""); r.StatusCode != http.StatusSeeOther || !strings.Contains(r.Header.Get("Location"), "instalador-erro") {
+		if r, _ := baixa(x[0], x[1], x[2]); r.StatusCode != http.StatusSeeOther || !strings.Contains(r.Header.Get("Location"), "instalador-erro") {
 			t.Errorf("%s: %d %v", nome, r.StatusCode, r.Header)
 		}
 	}
 	instala, remove, pasta := abreDeb(t, corpo)
-	for _, quer := range []string{"./patchd-agent install -server 'https://patchd.exemplo:8443' -enroll-token-file \"$PWD/registro.token\" -ca-file /etc/patchd/ca.crt\n", "cp ca.crt /etc/patchd/ca.crt"} {
+	for _, quer := range []string{"./patchd-agent install -server 'https://patchd.exemplo:8443' -enroll-token-file \"$PWD/registro.token\" -ca-file /etc/patchd/ca.crt -relay '203.0.113.10:8443'\n", "cp ca.crt /etc/patchd/ca.crt"} {
 		if !strings.Contains(instala, quer) {
 			t.Errorf("no script, faltou %q: %s", quer, instala)
 		}
@@ -103,20 +103,27 @@ func TestInstaladorDoLinux(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(pasta, "registro.token")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("o token: %v %v", fi, err)
 	}
-	// O token que vale pelo relé leva o endereço dele.
-	if b, token = cria(h, "ambos"); !strings.Contains(b, `name="rele" value="1"`) {
-		t.Error("o token do relé não diz que é do relé")
+	if strings.Contains(instala, "-wait-enroll") {
+		t.Error("o agente publicado não conhece a opção de esperar")
 	}
-	_, corpo = baixa("deb", "amd64", token, "1")
-	if instala, _, _ := abreDeb(t, corpo); !strings.Contains(instala, "-relay '203.0.113.10:8443'") {
-		t.Errorf("sem o relé: %s", instala)
+	// O agente que a conhece a recebe.
+	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.91.0", map[string]string{"patchd-agent-linux-amd64": "corpo \x00wait-enroll\x00"})), "v0.91.0"))
+	if strings.Contains(b, "se registra sozinho depois") {
+		t.Error("o cartão promete o que o agente publicado não faz")
+	}
+	if b, token = cria(h); !strings.Contains(b, "o agente fica instalado e se registra sozinho depois") {
+		t.Error("o cartão não diz que ele espera")
+	}
+	_, corpo = baixa("deb", "amd64", token)
+	if instala, _, _ := abreDeb(t, corpo); !strings.Contains(instala, "registro.token\" -wait-enroll\n") || !strings.Contains(instala, "à espera do registro") {
+		t.Errorf("sem a opção de esperar: %s", instala)
 	}
 	// Quem só lê, ou atende, não baixa; sem o agente publicado, a página diz por quê, e o comando continua lá.
 	if r := pagina(h, "POST", "/painel/configuracao/agente/linux", sessaoTeste, url.Values{"token": {token}}); r.Code != http.StatusForbidden {
 		t.Errorf("leitura: %d", r.Code)
 	}
 	h, _, _ = ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-darwin-arm64": "x"})), "v0.90.0"))
-	if b, _ := cria(h, "interna"); !strings.Contains(b, "a versão publicada não tem o agente do Linux") || strings.Contains(b, "agente/linux") {
+	if b, _ := cria(h); !strings.Contains(b, "a versão publicada não tem o agente do Linux") || strings.Contains(b, "agente/linux") {
 		t.Error("sem o agente do Linux")
 	}
 }
@@ -127,7 +134,7 @@ func TestScriptsDoInstaladorDoLinux(t *testing.T) {
 	if err != nil || runtime.GOOS == "windows" { // o sh do Git no Windows não entende os caminhos dele
 		t.Skip("só onde há o sh e os caminhos do Linux")
 	}
-	instala, remove := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true)
+	instala, remove := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true, false)
 	dir := t.TempDir()
 	raiz := filepath.Join(dir, "raiz")
 	troca := strings.NewReplacer("/usr/lib/patchd-instalador", filepath.Join(raiz, "instalador"), "/etc/patchd", filepath.Join(raiz, "etc"), "/var/log/", raiz+"/", "/usr/local/sbin/patchd-agent", filepath.Join(raiz, "patchd-agent"))
@@ -163,6 +170,28 @@ func TestScriptsDoInstaladorDoLinux(t *testing.T) {
 	_ = os.Remove(filepath.Join(raiz, "pedido"))
 	if out, err := roda(instala, "configure", ""); err != nil || out != "" || existe("pedido") {
 		t.Errorf("o pacote já usado não registra de novo: %v %q", err, out)
+	}
+	// Com o agente que sabe esperar: recusado, o pacote fica instalado, o token sai daqui, e quem instalou lê por quê, em linhas curtas.
+	espera, _ := api.LinuxInstallScripts("https://patchd.exemplo:8443", "", true, true)
+	poe("instalador/registro.token", "t", 0o600)
+	poe("instalador/patchd-agent", "#!/bin/sh\necho \"$@\" > "+raiz+"/pedido\necho 'patchd-agent: recusou' >&2\necho 'registro: aguardando. O servidor recusou o token deste instalador: ele venceu, foi revogado ou acabou. Renove o token no painel.'\necho 'serviço patchd-agent instalado e iniciado'\n", 0o755)
+	out, err = roda(espera, "configure", "")
+	if err != nil || existe("instalador/registro.token") || !strings.HasPrefix(out, "patchd: o agente está instalado, à espera do registro.\nO servidor recusou o token") || !strings.Contains(strings.ReplaceAll(out, "\n", " "), "Renove o token no painel.") ||
+		strings.Contains(out, "registro: ") || strings.Contains(out, "serviço") {
+		t.Errorf("à espera: %v %q", err, out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) > 72 {
+			t.Errorf("a linha não cabe no terminal: %q", l)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(raiz, "pedido")); !strings.HasSuffix(strings.TrimSpace(string(b)), "ca.crt -wait-enroll") { // #nosec G304 -- pasta do teste
+		t.Errorf("%q", b)
+	}
+	poe("instalador/registro.token", "t", 0o600)
+	poe("instalador/patchd-agent", "#!/bin/sh\necho 'registro: máquina registrada como x'\n", 0o755)
+	if out, err := roda(espera, "configure", ""); err != nil || out != "" {
+		t.Errorf("registrado, não há o que dizer: %v %q", err, out)
 	}
 	poe("patchd-agent", "#!/bin/sh\necho \"$@\" > "+raiz+"/saida\n", 0o755)
 	for _, troca := range []string{"upgrade", "1"} {

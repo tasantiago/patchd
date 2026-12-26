@@ -356,7 +356,7 @@ func (a *api) tgTermResultText(ctx context.Context, j store.JobRow, title string
 			if n := utf8.RuneCountInString(out); n > tgTermOutput {
 				r := []rune(out)
 				out = string(r[n-tgTermOutput:])
-				h += "\n" + tgHint("… o começo foi cortado; a saída inteira fica em Configuração › Auditoria › Comandos do terminal")
+				h += "\n" + tgHint("… o começo foi cortado; a saída inteira fica em Configuração › Histórico de alterações › Comandos do terminal")
 			} else if cmd.Truncated {
 				h += "\n" + tgHint("… o agente cortou o começo")
 			}

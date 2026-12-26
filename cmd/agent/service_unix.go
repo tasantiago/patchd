@@ -34,10 +34,10 @@ func isServiceProcess() bool { return os.Getenv(serviceManagerEnv) != "" }
 
 // runAsService: no systemd e no launchd, a parada chega como SIGTERM; depois do prazo do
 // gerenciador (30 s), vem o SIGKILL.
-func runAsService(logger *slog.Logger, loop func(context.Context) int) int {
+func runAsService(logger *slog.Logger, loop func(ctx context.Context, started []string) int) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	return loop(ctx)
+	return loop(ctx, nil)
 }
 
 // requireAdmin recusa instalar ou remover o serviço sem root.

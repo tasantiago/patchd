@@ -18,13 +18,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/myspace"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
 // For monta os sensores do Linux e do macOS (sem registro; serviço pelo systemd no Linux e pelo
 // launchd no Mac).
 func For(software func(ctx context.Context) ([]protocol.Software, error)) Sensors {
-	s := Sensors{Software: software, Profiles: profiles, OS: runtime.GOOS}
+	s := Sensors{Software: software, Profiles: profiles, OS: runtime.GOOS, Roots: roots, Remote: myspace.RemoteOnly, Local: localDisk, Mount: otherDevice}
 	if runtime.GOOS == "darwin" {
 		s.UnixShares = darwinShares
 		s.Autostart = macAutostart(execMacRun, "/Library", profiles)

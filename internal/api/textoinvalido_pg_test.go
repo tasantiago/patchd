@@ -25,6 +25,13 @@ import (
 // postgresDeTeste: um schema novo no banco de teste, com as migrações (pulado sem banco).
 func postgresDeTeste(t *testing.T) *store.Postgres {
 	t.Helper()
+	st, _ := postgresComConexao(t)
+	return st
+}
+
+// postgresComConexao: o mesmo, com a conexão, para o que o teste precisa mudar por fora (o último contato de uma máquina, por exemplo).
+func postgresComConexao(t *testing.T) (*store.Postgres, *pgxpool.Pool) {
+	t.Helper()
 	dsn := os.Getenv("PATCHD_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("PATCHD_TEST_DATABASE_URL não definido: teste com PostgreSQL pulado")
@@ -58,7 +65,7 @@ func postgresDeTeste(t *testing.T) *store.Postgres {
 	if err := store.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	return store.NewPostgres(pool)
+	return store.NewPostgres(pool), pool
 }
 
 // TestRotasComTextoInvalido (Aula 20.4b, F8): toda rota do api.go, com sessão de admin e de

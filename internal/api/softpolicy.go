@@ -17,6 +17,7 @@ import (
 	"github.com/tasantiago/patchd/internal/export"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/softpolicy"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -72,9 +73,9 @@ func (a *api) checkSoftwarePolicy(ctx context.Context, id string, rep protocol.I
 	if err == nil && len(rules) == 0 {
 		return
 	}
-	added := 0
+	added, found, now := 0, matchSoftware(rules, id, rep.OS.Family, rep.Software), a.now()
 	if err == nil {
-		added, err = a.store.SaveSoftwareFindings(ctx, id, matchSoftware(rules, id, rep.OS.Family, rep.Software), a.now())
+		added, err = a.store.SaveSoftwareFindings(ctx, id, found, now)
 	}
 	if err != nil {
 		a.softMissed.Store(true)
@@ -83,6 +84,11 @@ func (a *api) checkSoftwarePolicy(ctx context.Context, id string, rep protocol.I
 	}
 	if added > 0 {
 		a.logger.Warn("programa não autorizado na máquina", "machine_id", id, "novos", added)
+		names := make([]string, 0, len(found))
+		for _, f := range found {
+			names = append(names, strings.TrimSpace(f.Software.Name+" "+f.Software.Version))
+		}
+		a.security(ctx, store.SecurityEvent{Action: siem.NotAllowed, MachineID: id, Target: rep.OS.Hostname, Detail: strings.Join(names, ", ")})
 	}
 }
 

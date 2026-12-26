@@ -16,6 +16,13 @@ import (
 	"github.com/tasantiago/patchd/internal/store"
 )
 
+// relogioAnda espera o relógio mudar de instante. O do Windows anda aos saltos de até 16 ms, e dois passos do teste no mesmo salto teriam a mesma hora.
+func relogioAnda() {
+	for t := time.Now().UnixNano(); time.Now().UnixNano() == t; {
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func criaJob(t *testing.T, srv *servidor, priv ed25519.PrivateKey, maq string, ajuste func(*jobs.Job)) int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -306,6 +313,7 @@ func TestReinicioPorJob(t *testing.T) {
 	}
 
 	// 2. A máquina reinicia: boot novo, sem pendência. O agente faz a busca e responde.
+	relogioAnda()
 	boot, pendente = time.Now().UTC(), false
 	antes := buscas.Load()
 	a.CheckIn(ctx)

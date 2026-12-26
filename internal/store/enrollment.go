@@ -11,6 +11,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
 )
 
 // enrollLockID serializa os registros. Sem ele, duas máquinas clonadas registrando-se no
@@ -27,31 +28,21 @@ func (p *Postgres) CreateEnrollmentToken(ctx context.Context, hash []byte, note 
 	return id, err
 }
 
-// CreateRelayEnrollmentToken guarda um token de registro pelo relé: uso único, e só vale pela
-// porta do relé (Enroll confere).
-func (p *Postgres) CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error) {
-	var id int64
-	err := p.pool.QueryRow(ctx, `
-		INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, relay)
-		VALUES ($1, $2, $3, 1, true) RETURNING id`, hash, note, expiresAt).Scan(&id)
-	return id, err
-}
-
-// CreateBothEnrollmentToken guarda um token que vale na rede interna e pelo relé, com usos
-// configuráveis (0 = ilimitado).
-func (p *Postgres) CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error) {
-	var id int64
-	err := p.pool.QueryRow(ctx, `
-		INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, both_ports)
-		VALUES ($1, $2, $3, $4, true) RETURNING id`, hash, note, expiresAt, maxUses).Scan(&id)
-	return id, err
+// CopyEnrollmentToken liga mais um segredo (só o hash) ao token id: quem se registra com ele gasta um uso do mesmo token, e a renovação e a
+// revogação valem para todos (docs/instalar-no-windows.md). Devolve false se o token não existe ou foi revogado.
+func (p *Postgres) CopyEnrollmentToken(ctx context.Context, id int64, hash []byte, by string) (bool, error) {
+	tag, err := p.pool.Exec(ctx, `
+		INSERT INTO enrollment_token_copies (token_hash, token_id, created_by)
+		SELECT $2, id, $3 FROM enrollment_tokens WHERE id = $1 AND revoked_at IS NULL`, id, hash, texto.Clean(by))
+	return tag.RowsAffected() == 1, err
 }
 
 // EnrollmentTokens lista os tokens, do mais novo para o mais antigo.
 func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error) {
 	rows, err := p.pool.Query(ctx, `
-		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, relay, both_ports
-		FROM enrollment_tokens ORDER BY id DESC`)
+		SELECT id, note, created_at, expires_at, max_uses, uses, revoked_at, renewed_at,
+		       (SELECT max(m.enrolled_at) FROM machines m WHERE m.enrollment_token_id = t.id)
+		FROM enrollment_tokens t ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -59,10 +50,11 @@ func (p *Postgres) EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentT
 	list := []identity.EnrollmentToken{}
 	for rows.Next() {
 		var t identity.EnrollmentToken
-		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.Relay, &t.Both); err != nil {
+		if err := rows.Scan(&t.ID, &t.Note, &t.CreatedAt, &t.ExpiresAt, &t.MaxUses, &t.Uses, &t.RevokedAt, &t.RenewedAt, &t.LastUseAt); err != nil {
 			return nil, err
 		}
 		t.CreatedAt, t.ExpiresAt, t.RevokedAt = t.CreatedAt.UTC(), t.ExpiresAt.UTC(), utc(t.RevokedAt)
+		t.RenewedAt, t.LastUseAt = utc(t.RenewedAt), utc(t.LastUseAt)
 		list = append(list, t)
 	}
 	return list, rows.Err()
@@ -102,6 +94,14 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	if err != nil {
 		return nil, err
 	}
+	// O token inventado cai aqui, antes da trava: quem não tem token não entra na fila de quem tem.
+	var known bool
+	if err := p.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM enrollment_tokens WHERE token_hash = $1) OR EXISTS (SELECT 1 FROM enrollment_token_copies WHERE token_hash = $1)`, tokenHash).Scan(&known); err != nil {
+		return nil, err
+	} else if !known {
+		return nil, identity.UnknownToken()
+	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -115,20 +115,17 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 	var tok identity.EnrollmentToken
 	var now time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT id, expires_at, max_uses, uses, revoked_at, relay, both_ports, now()
-		FROM enrollment_tokens WHERE token_hash = $1 FOR UPDATE`, tokenHash).
-		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &tok.Relay, &tok.Both, &now)
+		SELECT id, expires_at, max_uses, uses, revoked_at, now()
+		FROM enrollment_tokens WHERE token_hash = $1 OR id = (SELECT token_id FROM enrollment_token_copies WHERE token_hash = $1) FOR UPDATE`, tokenHash).
+		Scan(&tok.ID, &tok.ExpiresAt, &tok.MaxUses, &tok.Uses, &tok.RevokedAt, &now)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("%w: token desconhecido", identity.ErrEnrollmentRejected)
+		return nil, identity.UnknownToken()
 	}
 	if err != nil {
 		return nil, err
 	}
-	if st := tok.Status(now); st != "válido" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, st)
-	}
-	if why := tok.RelayMismatch(nm.ViaRelay); why != "" {
-		return nil, fmt.Errorf("%w: token %d %s", identity.ErrEnrollmentRejected, tok.ID, why)
+	if err := tok.Refuses(now); err != nil {
+		return nil, err
 	}
 	adopted := false
 	if correlateApple && nm.Evidence.OSFamily == "darwin" && nm.Keys.Serial != "" {
@@ -207,6 +204,11 @@ func (p *Postgres) enroll(ctx context.Context, tokenHash []byte, nm *identity.Ne
 		}
 		l.CreatedAt = l.CreatedAt.UTC()
 		links = append(links, l)
+	}
+	// Entrou: sai da lista dos que não conseguiam (refusals.go).
+	if _, err := tx.Exec(ctx, `DELETE FROM enrollment_refusals WHERE computer = ANY($1) OR hostname <> '' AND lower(hostname) = lower($2)`,
+		refusedKeys(k), refusedName(*nm)); err != nil {
+		return nil, fmt.Errorf("lista dos registros recusados: %w", err)
 	}
 	return links, tx.Commit(ctx)
 }

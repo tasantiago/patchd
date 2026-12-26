@@ -1,0 +1,98 @@
+# Regras Sigma para os eventos do patchd (docs/siem.md): quem entra no painel. Os campos são os do formato JSON (Elastic Common Schema).
+title: Senha errada no painel do patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a01
+name: patchd_login_recusado
+status: stable
+description: Base das correlações abaixo; sozinha, é alguém que errou a senha.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [login.recusado, login.codigo_recusado]}
+  condition: sel
+level: informational
+tags: [attack.credential-access, attack.t1110]
+---
+title: Login no painel do patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a02
+name: patchd_login_ok
+status: stable
+description: Base das correlações abaixo.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: login.ok}
+  condition: sel
+level: informational
+tags: [attack.t1078]
+---
+title: Uma senha testada em várias contas do painel do patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a03
+status: stable
+description: O mesmo endereço errou a senha de cinco contas em uma hora. O limite por conta não pega este ataque.
+correlation:
+  type: value_count
+  rules: [patchd_login_recusado]
+  group-by: [source.ip]
+  timespan: 1h
+  condition: {field: user.name, gte: 5}
+level: high
+tags: [attack.credential-access, attack.t1110.003]
+falsepositives: [várias pessoas da TI atrás do mesmo endereço, no dia da troca de senha]
+---
+title: Muitas senhas erradas e, depois, um login que deu certo no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a04
+name: patchd_adivinhacao
+status: stable
+description: Base da próxima regra.
+correlation:
+  type: event_count
+  rules: [patchd_login_recusado]
+  group-by: [source.ip]
+  timespan: 15m
+  condition: {gte: 8}
+level: medium
+tags: [attack.credential-access, attack.t1110.001]
+---
+title: A senha do painel do patchd foi descoberta por tentativa
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a05
+status: stable
+description: Oito senhas erradas e, em seguida, um login do mesmo endereço. Encerre as sessões da conta, troque a senha e leia o que ela fez na trilha.
+correlation:
+  type: temporal_ordered
+  rules: [patchd_adivinhacao, patchd_login_ok]
+  group-by: [source.ip]
+  timespan: 30m
+level: critical
+tags: [attack.credential-access, attack.t1110, attack.t1078]
+---
+title: Senha certa, e o código do autenticador errado várias vezes no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a06
+status: stable
+description: Quem tenta já sabe a senha. Troque-a.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [login.codigo_bloqueado, telegram.bloqueado]}
+  condition: sel
+level: high
+tags: [attack.credential-access, attack.t1110, attack.t1078]
+---
+title: Segundo fator de outra conta removido no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a07
+status: stable
+description: Um administrador, ou alguém no terminal do servidor, tirou o autenticador de uma conta. Confirme com o dono dela.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [fator.zerar, cli.user.factor-reset]}
+  condition: sel
+level: high
+tags: [attack.defense-impairment, attack.persistence, attack.t1556.006]
+falsepositives: [celular perdido ou trocado]
+---
+title: Conta local do painel do patchd criada ou com a senha trocada
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2a08
+status: stable
+description: As pessoas entram pelo AD; a conta local é a de contingência, e quase nunca muda.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [usuario.criar, usuario.senha, cli.user.create, cli.user.password]}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.t1136, attack.t1098]

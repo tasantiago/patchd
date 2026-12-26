@@ -66,6 +66,10 @@ func TestRetencao(t *testing.T) {
 	job("concluido", "500 days", andamento) // fica: campanha em andamento
 	job("falhou", "500 days", nova)         // fica: campanha recente, mas o job é velho
 	_ = nova
+	// Das execuções velhas de uma campanha que repete, a mais nova fica (a próxima sai dela); as outras saem.
+	primeira, ultima := campanha("concluida", "600 days"), campanha("concluida", "550 days")
+	mustExec(`UPDATE campaigns SET origin_id = $1 WHERE id = $2`, primeira, ultima)
+	mustExec(`INSERT INTO campaign_repeats (origin_id, kind, day, start_min, tz, next_at, set_by) VALUES ($1, 'mes', 1, 480, 'UTC', now(), 'ana')`, primeira)
 
 	// Pedidos de ajuda: o encerrado velho sai com o histórico; o encerrado novo e o aberto velho
 	// ficam. Anotação: só sai a que alguém já tinha apagado, faz tempo.
@@ -88,7 +92,7 @@ func TestRetencao(t *testing.T) {
 		('a', now() - interval '900 days', 'x', 'fica', now() - interval '10 days')`)
 
 	r := Retention{History: 90 * 24 * time.Hour, Jobs: 400 * 24 * time.Hour}
-	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 1, Help: 3, Photos: 1}
+	quer := PruneResult{Inventories: 2, Scans: 1, Jobs: 4, Campaigns: 2, Help: 3, Photos: 1}
 	// Simulação: as contagens certas e nada apagado.
 	got, err := st.Prune(ctx, r, time.Now(), true)
 	if err != nil || got != quer {
@@ -96,7 +100,7 @@ func TestRetencao(t *testing.T) {
 	}
 	var n int
 	_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM inventory_reports) + (SELECT count(*) FROM jobs) + (SELECT count(*) FROM campaigns)`).Scan(&n)
-	if n != 4+7+3 {
+	if n != 4+7+5 {
 		t.Fatalf("a simulação apagou: sobraram %d linhas", n)
 	}
 	// De verdade.
@@ -124,7 +128,7 @@ func TestRetencao(t *testing.T) {
 		camps = append(camps, id)
 	}
 	rows.Close()
-	if len(camps) != 2 || camps[0] != andamento {
+	if len(camps) != 3 || camps[0] != andamento || camps[2] != ultima {
 		t.Errorf("campanhas que ficaram: %v (a encerrada velha sai)", camps)
 	}
 	// De novo: nada mais a apagar. E Jobs = 0 guarda os jobs para sempre.

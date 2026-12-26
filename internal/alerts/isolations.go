@@ -63,6 +63,7 @@ func (w *Watcher) isolations(ctx context.Context, now time.Time) ([]message, err
 	for _, end := range []bool{false, true} {
 		var mk, who []string
 		var b strings.Builder
+		card := Card{Icon: "🚧", Title: "Isolamento de rede", Path: "/painel/seguranca"}
 		alarm := !end
 		for _, k := range idx {
 			e := events[k]
@@ -75,14 +76,32 @@ func (w *Watcher) isolations(ctx context.Context, now time.Time) ([]message, err
 				continue
 			}
 			if end {
-				fmt.Fprintf(&b, "\n- %s · %s · %s", name, stamp(*e.EndedAt), IsolationEndText(e.Isolation))
-				alarm = alarm || e.EndedHow == store.IsolationLocal || e.EndedHow == store.IsolationFailed
+				outcome := IsolationEndText(e.Isolation)
+				fmt.Fprintf(&b, "\n- %s · %s · %s", name, stamp(*e.EndedAt), outcome)
+				icon := "💻"
+				if e.EndedHow == store.IsolationLocal || e.EndedHow == store.IsolationFailed {
+					alarm, icon = true, "⚠️"
+				}
+				card.Lines = append(card.Lines, Line{Icon: icon, Label: name, Text: outcome, At: *e.EndedAt})
 				continue
 			}
 			fmt.Fprintf(&b, "\n- %s · até %s · pedido por %s", name, stamp(e.Until), cmp.Or(e.RequestedBy, "ninguém deste servidor (a máquina informou)"))
-			if e.Reason != "" {
-				b.WriteString(" · " + strings.Join(strings.Fields(e.Reason), " "))
+			request := "Pedido por " + e.RequestedBy
+			if e.RequestedBy == "" {
+				request = "Informado pelo computador, sem pedido deste servidor"
 			}
+			card.Lines = append(card.Lines, Line{Icon: "💻", Label: name, Text: request})
+			if e.Proven {
+				card.Lines = append(card.Lines, Line{Continuation: true, Icon: "🔒", Label: "Bloqueio confirmado"})
+			} else {
+				card.Lines = append(card.Lines, Line{Continuation: true, Icon: "⚠️", Label: "Bloqueio não confirmado", Text: "Confira no computador."})
+			}
+			if e.Reason != "" {
+				reason := strings.Join(strings.Fields(e.Reason), " ")
+				b.WriteString(" · " + reason)
+				card.Lines = append(card.Lines, Line{Continuation: true, Label: "Motivo", Text: reason})
+			}
+			card.Lines = append(card.Lines, Line{Continuation: true, Icon: "🕒", Label: "Prazo do isolamento", At: e.Until})
 			if !e.Proven {
 				b.WriteString(" · ATENÇÃO: o bloqueio não foi confirmado, confira na máquina")
 			}
@@ -91,24 +110,34 @@ func (w *Watcher) isolations(ctx context.Context, now time.Time) ([]message, err
 			continue
 		}
 		b.WriteString(more(len(who)))
+		card.More = max(0, len(who)-maxListed)
 		head, subject, tail := "Computador isolado da rede:\n", "🚧 %s isolado da rede", "\n\nEle só fala com o patchd e com o DNS. O terminal, o diagnóstico e as perguntas continuam funcionando pelo painel."
 		one := who[0]
 		if len(who) > 1 {
 			one = fmt.Sprintf("%d computadores:", len(who))
+			card.Summary = fmt.Sprintf("%d computadores", len(who))
 		}
 		if end {
+			card.Title = "Fim do isolamento de rede"
+			if alarm {
+				card.Icon = "🚨"
+			}
 			head, subject, tail = "Isolamento da rede encerrado:\n", "🚧 %s fim do isolamento da rede", ""
 			if len(who) == 1 {
 				subject = "🚧 %s: fim do isolamento da rede"
 			}
-		}
-		body := head + b.String() + tail
-		if len(who) == 1 {
-			body += w.link("/painel/maquinas/" + events[idxOf(keys, mk[0])].MachineID + "?aba=seguranca")
 		} else {
-			body += w.link("/painel/seguranca")
+			card.Hint = "Durante o isolamento, só há comunicação com o PatchD e o DNS. O terminal, o diagnóstico e as perguntas continuam disponíveis no painel."
 		}
-		out = append(out, message{kind: KindIsolation, subject: fmt.Sprintf(subject, one), body: body, keys: mk, urgent: alarm})
+		if len(who) == 1 {
+			e := events[idxOf(keys, mk[0])]
+			card.Path = "/painel/maquinas/" + e.MachineID + "?aba=seguranca"
+			if e.EndedHow == store.IsolationFailed {
+				card.Title = "Falha no isolamento de rede"
+			}
+		}
+		body := head + b.String() + tail + w.link(card.Path)
+		out = append(out, message{kind: KindIsolation, subject: fmt.Sprintf(subject, one), body: body, keys: mk, urgent: alarm, card: card})
 	}
 	return out, nil
 }

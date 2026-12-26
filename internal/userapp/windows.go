@@ -38,7 +38,7 @@ func (a *App) windowsView(st *protocol.SelfServiceWindowsState) *winView {
 	return v
 }
 
-var _ = template.Must(pageTmpl.New("windows").Parse(`{{with .Windows}}<section class="windows"><div class="cab"><h2>Windows</h2>
+var _ = template.Must(pageTmpl.New("windows").Parse(`{{with .Windows}}<section id="sistema" class="windows"><div class="cab"><h2>Windows</h2>
 {{if and .Updates (not .JobID) (not .Problem)}}<form method="post" action="{{$.Base}}pedir"><input type="hidden" name="action" value="windows"><button type="submit">Instalar atualizações do Windows ({{len .Updates}})</button></form>{{end}}</div>
 {{if .JobID}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>As atualizações do Windows estão sendo instaladas neste computador (pedido nº {{.JobID}}). Pode demorar; você pode continuar trabalhando. Esta página se atualiza sozinha.</p>
 {{else if .Problem}}<p class="vazio">A última busca de atualizações deste computador falhou; por enquanto, só a equipe de TI instala as do Windows aqui.</p>

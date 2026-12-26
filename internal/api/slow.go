@@ -73,8 +73,9 @@ type slowProgram struct {
 
 type slowView struct {
 	pageBase
-	Measured            int // computadores com a partida medida
-	Reported            int // com leitura
+	Effects             []effectRow // o que começou depois de uma atualização (aftereffect.go)
+	Measured            int         // computadores com a partida medida
+	Reported            int         // com leitura
 	Typical             string
 	NSlow, NVery        int
 	Causes              []diagnose.Cause
@@ -104,6 +105,10 @@ func (a *api) slowPage(w http.ResponseWriter, r *http.Request) {
 	row := func(id string) slowRow {
 		e := where[id]
 		return slowRow{ID: id, Name: cmp.Or(e.Name, short(id)), User: strings.Join(whoUses(e), ", "), Local: e.localText()}
+	}
+	if v.Effects, err = a.effects(ctx, row); err != nil {
+		a.internalError(w, r, "ler o que começou depois de uma atualização", err)
+		return
 	}
 	readings := make([]diagnose.Reading, 0, len(list))
 	var times []int
@@ -186,6 +191,7 @@ func init() {
 <li><span class="kpi"><span class="kpi-rot">Demoram mais de {{.SlowFrom}}</span><span class="kpi-val">{{.NSlow}}</span><span class="kpi-sub">{{.NVery}} com 5 min ou mais</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Programas que caem</span><span class="kpi-val">{{.NPrograms}}</span><span class="kpi-sub">em 7 dias</span></span></li>
 <li><span class="kpi"><span class="kpi-rot">Computadores que caem</span><span class="kpi-val">{{.NFalls}}</span><span class="kpi-sub">tela azul, desligar sozinho, disco</span></span></li></ul>
+{{template "depois-de-atualizar" .Effects}}
 {{with .Program}}<div class="card" id="computadores"><div class="card-cab"><h2>{{.Name}}</h2><a href="/painel/lentidao#programas">voltar à lista</a></div>
 <p>{{if .Crashes}}Fechou sozinho {{.Crashes}}×{{end}}{{if and .Crashes .Hangs}} e {{end}}{{if .Hangs}}parou de responder {{.Hangs}}×{{end}}, em {{len .Computers}} computador(es). Última: {{.When}}.{{with .OnlyVersion}} <b>Só a versão {{.}} cai.</b>{{end}}{{with .Detail}} O mais comum: {{.}}.{{end}}</p>
 <div class="tabela"><table><thead><tr><th>Computador</th><th>Lugar</th><th>Quantas</th><th>Versão</th></tr></thead><tbody>{{range $.With}}<tr>{{template "lentidao-pc" .}}<td>{{.Time}}</td><td>{{.Why}}</td></tr>{{end}}</tbody></table></div></div>{{end}}

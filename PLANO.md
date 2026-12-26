@@ -527,10 +527,92 @@ Pedido: *"busque evoluir e implementar o que você achar de útil para suporte f
 | LIN32 | Uma campanha com piloto não segurava o que já vai sozinho, e nada dizia isso: quem aprovava com *Entregar já*, como vem marcado, e criava a campanha achava que estava indo aos poucos. A conferência agora diz quais atualizações estão assim, e um botão para a entrega delas e deixa só a campanha levar (docs/entrega-automatica.md) | **feito** |
 | LIN33 | O freio da entrega automática, achado numa última caça: a parada se desfazia quando os resultados de outras correções enchiam a lista, ou quando se aprovava outra; uma correção parada segurava as outras do mesmo computador; e, no Windows, *Parar a entrega* na página de uma CVE não parava o KB. A parada passa a ficar gravada na aprovação (migração 0140) até alguém retomar, e vale para a correção inteira; as que pararam juntas viram um aviso só, com um botão para retomar todas (docs/entrega-automatica.md) | **feito** |
 | CAN1 | Pedido de 24/12: o canal e o e-mail dizem quem aprovou o quê, por pessoa, com a nota, por onde e em quantos computadores; e quem revogou, recusou, parou ou retomou. A mensagem que pedia a aprovação passa a dizer quem decidiu cada linha, e os botões dela não somem mais quando o servidor reinicia. A entrega e a campanha que pararam dizem quem aprovou e quem criou. No caminho: o canal só com avisos do robô recebia também os três do e-mail (docs/telegram.md) | **feito** |
+<<<<<<< HEAD
 | INST1 | Pedido de 24/12: instalar o agente no Windows com um arquivo só, em vez de executável, CA, token e comando. O painel o monta na página do token: dois cliques e *Sim*, ou `/quiet` pela GPO, que pode ficar. No caminho: o `install -offline` da imagem padrão, de outubro, nunca chegou a instalar o serviço, em sistema nenhum; o CI agora prova o caminho inteiro nos três (docs/instalar-no-windows.md) | **feito** |
+=======
+>>>>>>> prov/telegram
 | LIN34 | Pedidos seguidos no mesmo computador ficavam presos em *entregue*, em qualquer sistema: do 4º em diante, o resultado esperava um relatório que o servidor só aceitava de 3 em 3 minutos. Achado na prova do openSUSE. Agora cada pedido da TI dá ao computador a licença para os relatórios que ele provoca (docs/seguranca.md) | **feito** |
+| INST1 | Pedido de 24/12: instalar o agente no Windows com um arquivo só, em vez de executável, CA, token e comando. O painel monta um `.msi` na página do token: dois cliques e *Sim*, ou `msiexec /i … /qn` pela GPO ou pela ferramenta da casa. Quem instala é o próprio Windows, sem nenhum programa nosso no meio, como os antivírus esperam (AV1). A Descoberta usa o mesmo arquivo, sem PsExec e sem base64. No caminho: o `install -offline` da imagem padrão, de outubro, nunca chegou a instalar o serviço, em sistema nenhum; o CI agora prova o caminho inteiro nos três. E a instalação automática da Descoberta nunca tinha terminado num Windows de verdade: a biblioteca do WinRM usa uma conexão só, e o arquivo ficava parado atrás da espera pelo resultado. Agora leva uns três segundos (docs/instalar-no-windows.md) | **feito** |
+| AV1 | Pedido de 25/12: não gerar falso positivo de antivírus. Medido com motores de verdade: o ClamAV tomava o agente do Linux pelo Ekoms, e uma regra pública do EternalRomance casava com o do Windows, as duas por coincidência de texto. O PowerShell passou a ser chamado às claras, a lista de palavras do vigia do que inicia sozinho saiu do executável, e o CI passa os executáveis por três motores. [docs/antivirus.md](docs/antivirus.md) | **feito** |
 | LIN12 | Pedido de 24/12: o openSUSE, que tinha ficado de fora. No Leap 15.6 e 16.0 e no Tumbleweed, pelo `zypper`, tudo o que se faz num Ubuntu ou num Fedora: inventário, o que falta com as CVEs, a correção aprovada, os programas do painel e da Central, a remoção, o reparo e o reinício. Conferido em máquinas virtuais, com os pedidos saindo do painel (docs/linux.md) | **feito** |
 | LIN13 | Debian, Mint, RHEL, Rocky, Alma e Oracle deixam de aparecer como *desconhecido*: a avaliação sai da busca da própria máquina, e dá para aprovar, atualizar e fazer campanha como no Ubuntu. O agente renova as listas do `apt` antes de buscar (docs/linux.md) | **feito** |
 | LIN14 | `docs/linux.md`: tudo o que vale para o Linux, num lugar só | **feito** |
 | LIN98 | Caça a bugs no Linux, com o agente posto pelo pacote em máquinas virtuais de nove versões e os pedidos feitos pelo painel: o SELinux que barrava tudo (LIN21), o teclado da Tela remota no Fedora (LIN19), a janela de avisos que o agente não percebia (LIN26), o SSSD sem domínio contado como defeito, o arquivo do `systemd-logind` que prendia o agente | **feito** |
 | LIN99 | `RELATORIO-2026-12-24-linux.md` | **feito** |
+
+## Fase 18: quem ficou sem o agente, e por quê (noite de 25/12/2026)
+
+Pedido: *"Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas"*. A ideia que estava em andamento era instalar o agente sem trabalho e sem assustar o antivírus (INST1 e AV1, na fase 17). Esta fase continua dali: instalar em muitos computadores só termina quando se sabe quem ficou de fora. As mesmas regras das fases 13 a 17: uma tarefa por vez, testada, no `main` por PR com o CI verde; nada de pergunta (na dúvida, o caminho mais seguro, anotado); três tentativas e pula; nada de deploy, de `.env` nem de arquivo apagado. O relatório fica em `RELATORIO-MANHA.md`.
+
+**De onde se parte.** O instalador que ficou na GPO falha em silêncio quando o token vence: só o log do servidor sabia. Ninguém confere o parque contra o que existe de verdade (o AD, o ITSM, o patrimônio, a Trend). O computador ligado com o agente parado aparece igual ao que foi desligado. E, se o antivírus tira a Central ou o agente de um computador, o painel não diz.
+
+**O que orienta a escolha.** (1) Dizer quem, por quê e o que fazer, onde quem atende já olha: o painel, o canal, o robô. (2) Resolver com um botão, sem ir ao computador e sem trocar arquivo na rede. (3) Nada de ler o AD pelos agentes, nem de varrer mais do que hoje: o antivírus estranha, e com razão.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| INST2 | Os computadores que tentam se registrar com um token vencido, esgotado, revogado ou desconhecido aparecem em Configuração › Agente, na página inicial, no canal e no robô (`/registros`), com o motivo. **Renovar o token** dá prazo e quantidade novos ao mesmo token: o instalador que está na rede volta a servir, e o Windows que esperava entra sozinho em até 5 minutos ([docs/registros-recusados.md](docs/registros-recusados.md)) | **feito** |
+| INST3 | O token de um instalador em uso avisa antes de vencer, no painel e no canal, com o botão que o renova | **feito** |
+| INST4 | Quem está sem o agente: **Inventário › Sem o agente** confere o parque contra o que a Trend, os vizinhos, a Descoberta e os registros recusados já viram, e contra uma lista do AD, do ITSM ou do patrimônio, colada ou enviada. Quem não precisa dele, como um servidor, é dispensado e sai da conta ([docs/cobertura.md](docs/cobertura.md)) | **feito** |
+| INST5 | O computador está ligado, mas o agente não fala: a mesma página separa o agente parado do computador desligado, diz quem o viu ligado e o que fazer; o aviso vai também na página inicial, na do computador, no `/maquina`, no `/resumo` e no relatório da semana | **feito** |
+| INST6 | No Linux e no Mac, o computador sem rede ou com o token recusado também fica com o agente e entra sozinho, como no Windows (`install -wait-enroll`). Quem instala lê por que o computador ainda não apareceu. O `.deb` do painel passa a ser instalado de verdade no CI, pelo apt | **feito** |
+| INST7 | Pedido de 25/12/2026, *"Não diferenciar token do relé e token interno... o token vale para qualquer um"*: um token só, que vale dentro da rede e pelo relé, com a validade e a quantidade que se quiser. Sai a escolha *Onde vale*, e todo instalador leva o endereço do relé, quando ele existe. Os tokens que já existem passam a valer dos dois lados ([docs/rele.md](docs/rele.md#51-instalar-fora-da-rede-um-token-só)) | **feito** |
+| AV2 | O painel e o canal dizem quando o antivírus tirou a Central de um computador: quais, desde quando, com qual versão e o que fazer. O agente a põe de volta no máximo uma vez por dia, para não provocar uma detecção a cada partida ([docs/antivirus.md](docs/antivirus.md#o-patchd-avisa)) | **feito** |
+| INST99 | Caça a bugs, testes que faltam e `RELATORIO-MANHA.md`. O relatório de 22/12 passou a se chamar `RELATORIO-2026-12-22.md` | **feito** |
+
+## Fase 19: pentest pela OWASP e SIEM (dia 25/12/2026)
+
+Pedido: *"Faça pentest em busca de falhas baseado no owasp e siem... quando encontrar corrija para que não ocorra mais"*. As mesmas regras das fases anteriores, e o relatório em `RELATORIO-2026-12-25.md`.
+
+A última revisão (Fase 14) é de 23/12. Desde então entraram o agente no Mac e no Linux, os instaladores, o token que vale pela internet, a renovação, a entrega automática e a página *Sem o agente*. O ataque é só ao servidor de teste. Cada falha corrigida ganha um teste que falha no código anterior.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| PT1 | O registro de computadores, agora aberto à internet pelo relé: tomar o lugar de um computador que já existe, encher o banco, disputar o token (A01, A07, API2) | feito: W24, W25 |
+| PT2 | Acesso às rotas novas, por perfil e por máquina; o que cada perfil enxerga (A01, API1, API3, API5) | feito: W26 |
+| PT3 | Injeção nos caminhos novos: instaladores, coletas e comandos do Linux e do Mac (A05) | feito: segurou |
+| PT4 | No computador: o que um usuário comum alcança do agente no Linux e no Mac (A01, A08) | feito: W27 |
+| PT5 | Varredura do servidor de pé, com o parque inventado (A02, A05, A10) | feito: W29, W30, W31 |
+| SI1 | O que um SIEM precisaria ver e o patchd não registra (A09, ASVS V16) | feito |
+| SI2 | Mandar os eventos de segurança a um SIEM, sem depender de programa a mais | feito: docs/siem.md |
+| SI3 | Regras de detecção: o que correlacionar, com o MITRE ATT&CK | feito: 33 regras Sigma |
+| PT99 | Caça a bugs, testes que faltam e o relatório | feito: `RELATORIO-2026-12-25.md` |
+
+## Fase 20: o que a TI descobre tarde demais (dia 25/12/2026, à tarde)
+
+Pedido: *"Você trabalhar o dia todo sozinho. Segue a ideia que eu pedir. Se não existir, cria um com as próximas tarefas."* Não veio tema: escolhi o suporte, e o que nenhuma tela responde hoje. As mesmas regras das fases anteriores, e o relatório em `RELATORIO-2026-12-25-suporte.md`.
+
+Desde 24/12, aprovar uma atualização já instala no parque. A entrega para quando a instalação **falha**; ninguém percebe quando ela **dá certo e faz mal**.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| EF0 | O CI ficou vermelho às 15:26 sem antivírus nenhum ter acusado nada: o serviço do Defender estava parado na máquina do GitHub, e o script morria em vez de dizer que ele não olhou | feito |
+| EF1 | **A atualização fez mal?** O programa que começou a fechar, ou a tela azul que começou a aparecer, nos dias depois de uma atualização, em vários computadores | feito: docs/lentidao.md |
+| EF2 | **Antes de formatar:** o que só existe neste computador e se perderia (arquivos fora do servidor, correio local, certificado com a chave, impressoras, pastas de rede) | feito: docs/antes-de-formatar.md |
+| EF3 | **Qual trocar primeiro:** os computadores em ordem de necessidade, com o motivo, para o pedido de compra | feito: docs/renovacao.md |
+| EF4 | **O mês em uma página,** para levar à chefia: o que foi atualizado, protegido e atendido | feito: docs/relatorio-do-mes.md |
+| EF99 | Caça a bugs (o alarme falso de queda em massa, as contas cortadas nos 1.000 mais novos, a impressão cortada, a senha da BIOS com a página fechada no meio), testes que faltam e o relatório | feito: RELATORIO-2026-12-25-suporte.md |
+
+## Fase 21: pedidos de 26/12/2026
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| CR1 | *"possibilidade de criar campanhas recorrentes, que eu possa marcar para reexecutar, sem precisar criar uma nova"*: executar de novo pela conferência já preenchida; repetir toda semana, todo mês ou dias depois da segunda terça-feira; cada execução com os equipamentos do dia e o próprio resultado; e o aviso no canal quando uma não sai (docs/campanhas-que-repetem.md) | **feito** |
+
+## Fase 22: provisionamento de computadores (de 26 a 28/12/2026)
+
+Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de computadores"*, com o cadastro de imagens Windows e Linux, a imagem escolhida pelo patrimônio ou pela série, o setor definido antes, a autorização do técnico para formatar, o histórico, o acompanhamento pelo Telegram e o relatório de entrega. As mesmas regras das fases anteriores: uma tarefa por vez, testada, no `main` por PR com o CI verde; na dúvida, o caminho mais seguro, anotado; três tentativas e pula. O relatório fica em `RELATORIO-MANHA.md`.
+
+**O que orienta o desenho.** (1) O patchd não apaga disco, nem à distância nem sozinho: um erro aqui não tem volta. Quem formata é o técnico, com o instalador oficial. (2) Serve para o jeito de formatar que já existe: o computador é reconhecido quando volta com o agente, com qualquer ferramenta. (3) O que o patchd gera para o instalador é o arquivo de resposta que a Microsoft e as distribuições documentam: nada que o antivírus estranhe. (4) Nenhuma senha do domínio passa por aqui.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| PROV1 | As imagens de instalação, a ficha de cada computador (pelo tombo, pela série ou pelo nome, com o setor, a sala e quem vai usar) e a história dela ([docs/provisionamento.md](docs/provisionamento.md)) | **feito** |
+| PROV2 | A autorização para formatar, com prazo e com as conferências antes: caso de roubo aberto, alguém usando agora, servidor, tombo e série que não batem, o que só existe nele | **feito** |
+| PROV3 | O computador que volta é reconhecido sozinho, pela série ou pelo nome, com qualquer ferramenta; o histórico de formatações, também das que ninguém registrou, com planilha | **feito** |
+| PROV4 | O relatório de entrega e conformidade: o que foi pedido contra o que o computador é, o que ele tinha antes e não tem agora, guardado como estava na hora, numa folha para assinar | **feito** |
+| PROV5 | O acompanhamento pelo Telegram: uma mensagem por computador no canal, que se atualiza; `/fichas` no robô, para autorizar, desfazer e registrar a entrega; o aviso por e-mail | **feito** |
+| PROV6 | O pen drive do Windows: o arquivo de resposta e o agente | a fazer |
+| PROV7 | O pen drive do Linux: autoinstall, kickstart e preseed | a fazer |
+| PROV8 | As etapas da instalação ao vivo, e a resposta pela rede | a fazer |
+| PROV9 | Várias fichas por planilha e etiqueta | a fazer |
+| PROV99 | Caça a bugs, testes que faltam e o relatório | a fazer |

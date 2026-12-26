@@ -20,6 +20,7 @@ import (
 
 func inventarioCom(t *testing.T, h http.Handler, cred, hash string, sw ...protocol.Software) {
 	t.Helper()
+	relogioAnda() // o que sumiu é o que este inventário não viu de novo
 	b, _ := json.Marshal(protocol.InventoryReport{SchemaVersion: protocol.InventorySchemaVersion, Hash: fmt.Sprintf("sha256:%064x", sha256.Sum256([]byte(hash))), CollectedAt: time.Now().UTC(),
 		OS: protocol.OSInfo{Family: "windows", Name: "Windows 11 Pro", Hostname: "NB-<01>"}, Software: sw})
 	if r := envia(h, "POST", "/api/v1/agent/inventory", cred, b); r.Code != http.StatusCreated {

@@ -8,6 +8,11 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Fazer o diagnóstico de uma máquina ([diagnostico.md](diagnostico.md)) | não | sim | sim |
 | Correções rápidas ([correcoes-rapidas.md](correcoes-rapidas.md)) | não | sim | sim |
 | Achar a pessoa que ligou, os computadores e a conta dela ([quem-ligou.md](quem-ligou.md)) | não | sim | sim |
+| Ver [qual computador trocar primeiro](renovacao.md) e o [relatório do mês](relatorio-do-mes.md) | sim | sim | sim |
+| Pedir a folha [Antes de formatar](antes-de-formatar.md) | não | sim | sim |
+| Abrir, alterar e cancelar uma ficha de [provisionamento](provisionamento.md) | não | sim | sim |
+| Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |
+| Cadastrar as imagens de instalação | não | não | sim |
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
 | Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
 | Recado na tela ([mensagem.md](mensagem.md)) | não | sim | sim |
@@ -25,6 +30,7 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Apagar anotação; fechar alertas; ações em lote | não | não | sim |
 | Correções de segurança (firewall, SMBv1, antivírus...) | não | não | sim |
 | Aprovar, instalar, remover programa, reiniciar, terminal, tela remota | não | não | sim |
+| Enviar a lista de conferência e dispensar computadores do agente ([cobertura.md](cobertura.md)) | não | não | sim |
 | Configuração, usuários, parâmetros, auditoria, BIOS | não | não | sim |
 | Robô do Telegram: atender, diagnóstico, correção rápida, recado, anotação, perdido ou roubado | não | sim, com o parâmetro ligado | sim |
 | Robô do Telegram: aprovar, instalar, script, reiniciar, terminal, avisos | não | não | sim |

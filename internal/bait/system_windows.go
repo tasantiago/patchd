@@ -21,8 +21,6 @@ func hide(path string) {
 	}
 }
 
-func openPlain(root *os.Root, name string) (*os.File, error) { return root.Open(name) }
-
 // OwnerOf: só se confere que a pasta existe.
 func OwnerOf(dir string) (uid, gid int, ok bool) {
 	i, err := os.Lstat(dir)

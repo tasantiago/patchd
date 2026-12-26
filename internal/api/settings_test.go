@@ -119,7 +119,7 @@ func TestConfiguracao(t *testing.T) {
 	if r.Code != http.StatusOK || tok == "" || r.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("token: %d %q", r.Code, r.Header().Get("Cache-Control"))
 	}
-	for _, tr := range []string{"Baixe agora", "para 2 máquina(s) (laboratório)",
+	for _, tr := range []string{"Para baixar outra hora, clique no token", "para 2 máquina(s) (laboratório)",
 		`.\patchd-agent-windows-amd64.exe install -server https://patchd.exemplo:8443 -enroll-token-file $t -ca-file C:\ProgramData\patchd\ca.crt`,
 		`Copy-Item .\ca.crt C:\ProgramData\patchd\ca.crt`, "sudo ./patchd-agent-linux-amd64 install -server https://patchd.exemplo:8443 -enroll-token-file &#34;$t&#34; -ca-file /etc/patchd/ca.crt"} {
 		if !strings.Contains(b, tr) {
@@ -145,7 +145,7 @@ func TestConfiguracao(t *testing.T) {
 
 	// Revogar.
 	b = pagina(h, "GET", "/painel/configuracao?aba=agente", sessaoAdmin, nil).Body.String()
-	if !strings.Contains(b, "<td class=\"num\">1 de 2</td><td>válido</td>") || !strings.Contains(b, `action="/painel/configuracao/agente/token/1/revogar"`) {
+	if !strings.Contains(b, "<td class=\"num\">1 de 2<br><small class=\"muted\">último agora</small></td><td>válido</td>") || !strings.Contains(b, `action="/painel/configuracao/agente/token/1/revogar"`) {
 		t.Errorf("lista:\n%s", b)
 	}
 	if l := local(pagina(h, "POST", "/painel/configuracao/agente/token/1/revogar", sessaoAdmin, url.Values{})); l != "/painel/configuracao?aba=agente&revogado=1" {

@@ -157,6 +157,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 <b>Aprovações</b>
 /pendencias — o que espera aprovação (correções, terceiros e pedidos), com os botões
+/registros — os computadores que não conseguem se registrar, e o botão que renova o token do instalador
 /cancelar — desiste da aprovação (ou da recusa) em andamento
 
 <b>Atendimento</b>
@@ -172,6 +173,7 @@ const tgHelp telegram.HTML = `🤖 <b>Robô do patchd</b>
 
 /sistemas — os sistemas da instituição estão no ar?
 /erro <i>código</i> — o que quer dizer, o que fazer e o que dizer à pessoa (vale a mensagem inteira)
+/fichas — os computadores para formatar e entregar: autorizar, conferir, registrar a entrega; com o <i>tombo</i>, um deles
 /visita <i>prédio</i> — vai até lá? os computadores que precisam de mão, e o que levar
 /avisos — o que quem usa os computadores lê na Central: publicar para todos ou para um prédio, encerrar
 /seguranca — os computadores expostos do parque; com o <i>nome</i>, o que corrigir num deles
@@ -226,6 +228,9 @@ func (a *api) runTelegramBot(ctx context.Context) error {
 			lastAlert = a.now()
 			if err := a.tgChannelAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: as aprovações do canal falharam; tento de novo na próxima passada", "error", err)
+			}
+			if err := a.tgEnrollAlerts(ctx, c, chat); err != nil && ctx.Err() == nil {
+				a.logger.Warn("Telegram: o aviso dos registros recusados não saiu; tento de novo na próxima passada", "error", err)
 			}
 			if err := a.tgDigest(ctx, c, chat); err != nil && ctx.Err() == nil {
 				a.logger.Warn("Telegram: o resumo das pendências no canal falhou; tento de novo na próxima passada", "error", err)
@@ -293,6 +298,9 @@ func (a *api) tgResultsPass(ctx context.Context, c *telegram.Client) {
 	}
 	if err := a.tgSystems(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: o aviso dos sistemas não saiu; tento de novo na próxima passada", "error", err)
+	}
+	if err := a.tgProvision(ctx, c, a.tg.Chat()); err != nil && ctx.Err() == nil {
+		a.logger.Warn("Telegram: o provisionamento não foi ao canal; tento de novo na próxima passada", "error", err)
 	}
 	if err := a.tgReturns(ctx, c); err != nil && ctx.Err() == nil {
 		a.logger.Warn("Telegram: o aviso de máquina que ligou falhou; tento de novo na próxima passada", "error", err)
@@ -481,6 +489,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgCodeCommand(ctx, c, m.Chat.ID, arg)
+	case cmd == "/fichas" || cmd == "/ficha" || cmd == "/provisionamento":
+		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgProvCommand(ctx, c, m.Chat.ID, arg)
 	case cmd == "/visita" || cmd == "/visitas":
 		if _, refusal, err := a.tgAccount(ctx, from.ID); err != nil || refusal != "" {
 			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
@@ -510,6 +524,12 @@ func (a *api) tgMessage(ctx context.Context, c *telegram.Client, m telegram.Mess
 			return
 		}
 		a.tgDiagnoseCommand(ctx, c, l, m.Chat.ID, arg)
+	case cmd == "/registros" || cmd == "/registro":
+		if _, refusal, err := a.tgAdminAccount(ctx, from.ID); err != nil || refusal != "" {
+			a.tgRefuse(ctx, c, m.Chat.ID, refusal, err)
+			return
+		}
+		a.tgEnrollCommand(ctx, c, m.Chat.ID)
 	case cmd == "/ps" || cmd == "/powershell":
 		a.tgTermCommand(ctx, c, m, jobs.ShellPowerShell, arg)
 	case cmd == "/cmd":
@@ -599,6 +619,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	op, tok, _ := strings.Cut(q.Data, ":")
 	st, now := a.tgStateNow(), a.now()
 	act, ok := st.get(tok, now)
+	if op == "p" { // a ficha de provisionamento, pelo número: o botão do canal não vence
+		act, ok = tgAction{Kind: tgProvShow, A: tok}, true
+	}
 	if !ok {
 		act, ok = a.tgPostAct(ctx, tok)
 	}
@@ -621,6 +644,9 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 	}
 	private := q.Message != nil && q.Message.Chat.Type == "private" && q.Message.Chat.ID == q.From.ID
 	switch op {
+	case "p":
+		answer("")
+		a.tgProvByID(ctx, c, q.From.ID, act.A)
 	case "m":
 		// Uma máquina da lista do /maquina: o detalhe, na conversa privada.
 		answer("")
@@ -708,8 +734,13 @@ func (a *api) tgCallback(ctx context.Context, c *telegram.Client, q telegram.Cal
 		if slices.Contains(tgAskKinds, act.Kind) {
 			verb = "Pedir"
 		}
-		if act.Kind == tgNoticeEnd {
+		switch act.Kind {
+		case tgNoticeEnd:
 			verb = "Encerrar"
+		case tgRenew:
+			verb = "Renovar"
+		case tgProvAuth:
+			verb = "Autorizar"
 		}
 		row := []telegram.Button{{Text: "Confirmar", Data: "c:" + tok}}
 		if act.Kind == tgRequest {
@@ -779,8 +810,10 @@ func tgNothing(act tgAction) string {
 		return "Nada foi recusado"
 	case tgTermAsk:
 		return "Nada foi pedido"
-	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew:
+	case tgHelpText, tgMachineNote, tgNoticeNew, tgNoticeEnd, tgMissingOpen, tgMissingClose, tgPhoneNew, tgProvAuth, tgProvRevoke, tgProvDeliver:
 		return "Nada mudou"
+	case tgRenew:
+		return "Nada foi renovado"
 	}
 	if slices.Contains(tgAskKinds, act.Kind) {
 		return "Nada foi pedido"
@@ -1032,6 +1065,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	if act.Kind == tgMissingOpen || act.Kind == tgMissingClose {
 		return a.tgMissingExecute(ctx, l, act)
 	}
+	if act.Kind == tgProvAuth || act.Kind == tgProvRevoke || act.Kind == tgProvDeliver {
+		return a.tgProvExecute(ctx, l, act)
+	}
 	if act.Kind == tgNoticeNew || act.Kind == tgNoticeEnd {
 		return a.tgNoticeExecute(ctx, l, act)
 	}
@@ -1043,6 +1079,9 @@ func (a *api) tgExecute(ctx context.Context, l store.TelegramLink, act tgAction)
 	}
 	if act.Kind == tgQuickFix {
 		return a.tgQuickFixExecute(ctx, l, act.A, act.B)
+	}
+	if act.Kind == tgRenew {
+		return a.tgRenewExecute(ctx, l, act.ID)
 	}
 	return "Ação desconhecida: nada foi aprovado."
 }
@@ -1089,7 +1128,7 @@ func tgPatchLabel(p patchItem) string {
 	if p.Exploited {
 		s += " · EXPLORADA"
 	}
-	s += fmt.Sprintf(" · %d máquina(s)", len(p.Machines))
+	s += " · " + counted(len(p.Machines), "máquina", "máquinas")
 	if p.Note != "" {
 		s += " · " + p.Note
 	}
@@ -1105,7 +1144,7 @@ func tgPatchLine(p patchItem) telegram.HTML {
 	if p.Exploited {
 		h += " · <b>EXPLORADA</b>"
 	}
-	h += telegram.Fmt(" · %d máquina(s)", len(p.Machines))
+	h += telegram.Fmt(" · %s", counted(len(p.Machines), "máquina", "máquinas"))
 	if p.Note != "" {
 		h += " · " + telegram.I(p.Note)
 	}

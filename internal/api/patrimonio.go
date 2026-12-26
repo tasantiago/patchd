@@ -126,7 +126,7 @@ func (a *api) importAssetsAction(w http.ResponseWriter, r *http.Request, s panel
 	back := func(q string) { http.Redirect(w, r, "/painel/configuracao?aba=patrimonio&"+q, http.StatusSeeOther) }
 	fail := func(motivo string) { back("erro=patrimonio&motivo=" + url.QueryEscape(motivo)) }
 	r.Body = http.MaxBytesReader(w, r.Body, assetMaxBody)
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
+	if err := parseUpload(r, 1<<20); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			fail(fmt.Sprintf("o arquivo passa de %d MB", patrimonio.MaxBytes>>20))

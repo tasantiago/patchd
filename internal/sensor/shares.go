@@ -40,6 +40,7 @@ type ShareList struct {
 // Os tipos do compartilhamento (o campo Type=, como no NetShareEnum).
 const (
 	shareTypeDisk    = 0
+	shareTypeIPC     = 3 // a conversa entre programas: não é pasta
 	shareTypeMask    = 0xff
 	shareTypeSpecial = 0x80000000
 )
@@ -262,7 +263,7 @@ func (s Sensors) shares(_ context.Context, filter string) jobs.QueryAnswer {
 	printers, openChange, openRead := 0, 0, 0
 	for _, sh := range list.Shares {
 		typ, _ := strconv.ParseUint(shareField(sh.Fields, "Type"), 10, 32)
-		if typ&shareTypeSpecial != 0 || strings.EqualFold(sh.Name, "print$") || strings.EqualFold(sh.Name, "IPC$") {
+		if typ&shareTypeSpecial != 0 || typ&shareTypeMask == shareTypeIPC || strings.EqualFold(sh.Name, "print$") {
 			continue
 		}
 		if typ&shareTypeMask != shareTypeDisk {

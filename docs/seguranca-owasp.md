@@ -33,6 +33,14 @@ Toda falha corrigida tem um teste que falha no código anterior.
 | W21 | Média | **O certificado da CA ficava onde foi deixado na instalação.** O serviço guardava o caminho do `-ca-file`. Na instalação automática pela Descoberta, essa pasta é apagada no fim, e **o agente não subia mais depois de reiniciar**; em pasta de temporários, a limpeza tinha o mesmo efeito, e quem escrevesse nela escolhia em que servidor o agente confia | A02, A08 · CWE-427, CWE-295 | O `install` copia a CA para a pasta protegida do agente. `TestCADeUmaPastaDePassagemFicaNaPastaDeDados` |
 | W22 | Média | **Um comando que deixa um serviço em segundo plano parava o agente.** O prazo não valia: o agente esperava a saída do comando fechar, e ela ficava com o processo que continuou rodando. Enquanto ele existisse, nenhum outro comando daquele trabalho seguia | A10 · CWE-400, CWE-772 | Três segundos depois de o comando terminar, ou do prazo, o agente segue. `TestComandoQueDeixaFilhoNaoPrende` (12 segundos com prazo de 1, no código anterior) |
 | W23 | Baixa | **Uma queda de energia na hora errada podia deixar alguém administrador para sempre.** O prazo do administrador temporário era gravado sem esperar o disco: o arquivo podia voltar vazio, e o agente não saberia mais quem tirar | A10, A01 · CWE-460, CWE-636 | O prazo, o estado do isolamento e o das iscas só valem depois de estarem no disco (`platform.WriteAtomic`). A queda de energia em si não foi simulada |
+| W24 | Média | **Pela internet, e sem token nenhum, dava para encher o disco do servidor.** O registro atende pelo relé, e o que o computador diz de si ia inteiro para o log: um pedido comprimido de 20 KB virava uma linha de 20 MB. Com token, os mesmos 20 MB iam para o banco | A09, A06 · API4:2023 · CWE-770, CWE-779, CWE-409 | O registro aceita até 64 KB depois de aberto (`decodeJSONUpTo`), só 32 são atendidos ao mesmo tempo, e o token inventado é recusado antes da trava dos registros. Em todo o servidor, um valor do log tem no máximo 16 KB. `TestRegistroSemTokenNaoEncheOLog`, `TestTokenInventadoNaoEsperaATrava`, `TestValorGiganteNoLog` |
+| W25 | Média | **Quem copiasse um instalador podia registrar milhares de computadores que não existem.** O token da GPO não tem limite de máquinas, e nada contava quantas entravam do mesmo lugar: 2.000 em poucos segundos, pela internet | A06, A07 · API6:2023 · CWE-799 | 200 a cada 15 minutos pelo relé, e 200 por endereço dentro da rede (a GPO segue sem limite, porque cada computador tem o seu endereço). O excesso espera, fica na auditoria (`registro.ataque`) e entra no aviso `seguranca`. `TestRegistroEmMassaComOMesmoToken` |
+| W26 | **Alta** | **Um Mac que não existe recebia a senha de administrador de todos os outros.** Com a senha de hoje da conta de suporte guardada e a troca automática ligada, o servidor a mandava, em minutos, a qualquer Mac que se registrasse. Bastava copiar o instalador da rede e registrar um Mac inventado, também pela internet. O botão *Assumir nos que faltam* fazia o mesmo, sem mostrar quais eram | A01, A06 · API5:2023 · CWE-522, CWE-668 | A senha comum só vai para o Mac que uma pessoa marcou numa lista com nome, serial, pessoa e data do registro; o de menos de 7 dias vem desmarcado. A troca automática nunca a leva. `TestSenhaDeHojeNaoVaiSozinhaParaUmMacFalso` |
+| W27 | Média | **No Linux, um usuário comum parava o agente do computador.** O inventário lê, como root, a ficha dos programas do Flatpak na pasta de cada pessoa. Um cano (`mkfifo`) no lugar da ficha prendia a leitura para sempre: sem inventário novo e sem atualização dali em diante. O mesmo valia para a pasta das iscas, cuja vigia é uma só para todos, e para a pergunta *existe este arquivo?* | A10, A06 · CWE-400, CWE-367 | `platform.OpenPlain`, `OpenPlainIn` e `OpenDirIn`: abrem sem esperar e só devolvem um arquivo comum (ou uma pasta), o mesmo que foi conferido. As fichas de uma pessoa somam no máximo 64 MB. `TestCanoNoLugarDaFichaNaoPrendeOAgente`, `TestCanoNoLugarDaPastaDasIscas`, `TestPerguntaDeArquivoSobreUmCano`, `TestAbrirSoArquivoComum` |
+| W28 | Média | **Quem invadisse o servidor podia apagar a única cópia da trilha**, e vários eventos de segurança só existiam no log de texto: computador registrado ou recusado, credencial recusada, identidade repetida, formulário vindo de outro site, isolamento desfeito no próprio computador | A09 · CWE-778, CWE-223 · ASVS 16.2, 16.4 | A trilha e esses eventos vão ao SIEM na hora, com o hash de cada um ([siem.md](siem.md)). Vem desligado: precisa do endereço. `TestEventosDeSegurancaParaOSIEM`, `TestEnvioDoComecoAoFim`, `TestSIEMFalso` |
+| W29 | Média | **Um computador falso podia se passar por um verdadeiro no painel.** O nome é o computador quem diz. Com o instalador copiado, alguém registrava outro "PC-DIRETORIA", e nada na tela dizia que havia dois: a TI abriria o terminal ou digitaria uma senha no errado | A01, A06 · CWE-290, CWE-451 | A página do computador e o robô avisam que há outro com o mesmo nome, com o serial, a data do registro e qual é o mais novo. `TestOutroComputadorComOMesmoNome` |
+| W30 | Baixa | **O que se digitava voltava inteiro no endereço de duas páginas** (Perguntas e Programas duplicados): com 70 mil letras, o cabeçalho passava do que o navegador aceita, e a página não abria | A10 · CWE-770 | Primeiro, o corte dos campos; depois, com o motivo do erro ainda voltando inteiro, um limite de 8 KB no ponto por onde passa toda resposta (`shortLocation`). `TestVoltaDoFormularioCabeNoCabecalho`, `TestEnderecoDeVoltaCurto` |
+| W31 | Baixa | **O formulário com arquivo não conferia o texto dos campos.** Um byte inválido na descrição de um script dava erro 500, e o arquivo ficava no disco sem cadastro. Só um administrador chega lá | A10 · CWE-20, CWE-459 | `parseUpload`, o mesmo exame dos outros formulários, em todos os que recebem arquivo. `TestFormularioComArquivoETextoInvalido` |
 
 ## O que foi atacado e segurou
 
@@ -66,9 +74,30 @@ HTML, fórmulas e caracteres que invertem o texto.
 | Token de cadastro disputado ao mesmo tempo (30 pedidos) | uso único e três usos | 1 e 3 aceitos |
 | Fuzz de tudo o que lê dado de fora | 48 alvos, 12 segundos cada | nada |
 
+**Segunda passagem, em 25/12**, já com o relé, o registro dos instaladores e o envio ao SIEM, e com um parque ainda mais hostil:
+
+| Varredura | Tamanho | Resultado |
+|---|---|---|
+| Todas as páginas, com os três perfis e sem sessão | 5.957 páginas | nada sem escape, nenhum erro 500 |
+| Formulários, um campo de cada vez | 17.371 envios | W30; nenhum erro 500 |
+| O que cada perfil alcança; formulário vindo de outro site | todas as rotas do painel | só o permitido; o de outro site é recusado |
+| Rotas do agente, com pedidos malformados | mais de 13 mil | nenhum erro 500; o limite por máquina funciona |
+| Porta do relé | todas as rotas | só as do agente respondem |
+| OWASP ZAP 2.17.1, ataque ativo com sessão de administrador | 1.789 endereços, 25 minutos (parou no limite de tempo) | nada novo |
+| De novo os formulários, com Descoberta, Apple, Vision One, Telegram e envio de arquivos ligados | 12.678 envios | W30 outra vez, W31 |
+| Servidor compilado com o detector de corrida, com 12 clientes ao mesmo tempo | perto de 20 mil pedidos | nenhuma corrida, nenhum pânico |
+| O banco cai no meio do uso (parada brusca) | 2 vezes, uma com carga | recusa tudo sem dizer o motivo a quem está fora, e volta sozinho quando o banco volta |
+| Fuzz dos leitores que não tinham: apt, dnf, zypper, rpm, snap, flatpak, ferramentas do Mac, catálogos | 19 alvos novos, 10 segundos cada | uma linha só de espaços interrompia a leitura do estado do Mac (o agente seguia); corrigido |
+
+**Aprendido:** na primeira varredura, o servidor de teste estava sem a pasta de conteúdo e sem duas chaves, e os formulários que dependem delas
+respondiam *não configurado* antes de ler qualquer campo. Uma varredura só vale com tudo ligado.
+
 **Alarmes falsos do ZAP**, conferidos um a um: *Path Traversal* no campo `maquina` do cancelamento (só aceita o formato do ID da
 máquina, e não abre arquivo); *Absence of Anti-CSRF Tokens* (o controle é pela origem do pedido, `CrossOriginProtection`
-em todo POST, e pelo cookie `SameSite=Strict`, não por token); *Private IP Disclosure* (os endereços das máquinas são o assunto do painel).
+em todo POST, e pelo cookie `SameSite=Strict`, não por token); *Private IP Disclosure* (os endereços das máquinas são o assunto do painel);
+*Path Traversal* no cadastro de scripts (a página traz um exemplo com `Program Files`, que o ZAP toma por conteúdo do disco);
+*Application Error Disclosure* em Erros (a página explica o que é o "HTTP 500" que a pessoa procurou); *Cookie Poisoning* na
+escolha dos gráficos (só entram no cookie os nomes da lista pronta).
 
 **No Mac**, o endereço da Central passa pela linha de comando do `open` por uma fração de segundo; o navegador o recebe por
 outro caminho. A janela existe, mas é curta. No Windows, um usuário comum não lê a linha de comando dos outros.

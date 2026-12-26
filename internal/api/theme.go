@@ -188,6 +188,9 @@ form.campanha:has(input[name=tipo]:checked:not([value=reboot])) .so-reinicio,
 form.campanha:has(input[name=tipo]:checked:not([value=windows_update]):not([value=sistema_todas])) .so-windows,
 form.campanha:has(input[name=tipo]:checked:not([value=thirdparty]):not([value=terceiros_todos])) .so-fechar{display:none}
 form.campanha:has(input[value=janela]:checked) select[name=prazo]{opacity:.45}
+form.campanha .repetir label:not(.opcao){font-size:.88rem;font-weight:400}form.campanha .repetir>div,form.campanha label.rep-hora{margin:.25rem 0}form.campanha .repetir select,form.campanha .repetir input[type=time]{width:auto}
+form.campanha .repetir:has(input[name=repetir]:checked:not([value=semana])) .rep-semana,form.campanha .repetir:has(input[name=repetir]:checked:not([value=mes])) .rep-mes,
+form.campanha .repetir:has(input[name=repetir]:checked:not([value=patch])) .rep-patch,form.campanha .repetir:has(input[name=repetir][value=""]:checked) .rep-hora{display:none}
 form.campanha .acoes{display:flex;align-items:center;gap:.75rem}
 /* Saúde do servidor (docs/saude-servidor.md): o veredito, as recomendações e os medidores. */
 .saude-veredito{border-left:5px solid var(--st-ok)}.saude-veredito.borda-atencao{border-left-color:var(--st-reinicio)}.saude-veredito.borda-critico{border-left-color:var(--st-erro)}

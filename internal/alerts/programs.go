@@ -39,6 +39,11 @@ func (w *Watcher) programs(ctx context.Context, now time.Time) ([]message, error
 		machines[open[i].MachineID] = true
 		byRule[open[i].RuleID] = append(byRule[open[i].RuleID], open[i])
 	}
+	card := Card{
+		Icon: "🚫", Title: "Software não autorizado", Summary: counted(len(machines), "computador afetado", "computadores afetados"),
+		Hint: "Nenhum programa foi removido. Revise a instalação no painel para remover o programa ou autorizar uma exceção.",
+		Path: "/painel/inventario/nao-autorizados",
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Programa não autorizado em %d computador(es):\n", len(machines))
 	for _, r := range rules {
@@ -47,15 +52,26 @@ func (w *Watcher) programs(ctx context.Context, now time.Time) ([]message, error
 			continue
 		}
 		fmt.Fprintf(&b, "\n%s (%d)", oneLine(r.Name, 120), len(l))
+		card.More += max(0, len(l)-maxDeviceLines)
 		for n, f := range l {
 			if n == maxDeviceLines {
 				fmt.Fprintf(&b, "\n- … e mais %d", len(l)-n)
 				break
 			}
-			fmt.Fprintf(&b, "\n- %s · %s", cmp.Or(f.Hostname, short(f.MachineID)), oneLine(strings.TrimSpace(f.Software.Name+" "+f.Software.Version), 160))
+			host := cmp.Or(f.Hostname, short(f.MachineID))
+			name := oneLine(strings.TrimSpace(f.Software.Name+" "+f.Software.Version), 160)
 			if f.Software.Scope == "user" {
-				b.WriteString(" (só para um usuário)")
+				name += " (só para um usuário)"
 			}
+			fmt.Fprintf(&b, "\n- %s · %s", host, name)
+			line := Line{Icon: "💻", Label: host, Code: name}
+			if n == 0 {
+				line.Detail = "Regra " + r.Name
+				if r.Reason != "" {
+					line.Detail += " · " + r.Reason
+				}
+			}
+			card.Lines = append(card.Lines, line)
 		}
 		if r.Reason != "" {
 			fmt.Fprintf(&b, "\nMotivo: %s", oneLine(r.Reason, 200))
@@ -63,6 +79,6 @@ func (w *Watcher) programs(ctx context.Context, now time.Time) ([]message, error
 		b.WriteString("\n")
 	}
 	b.WriteString("\nNada foi removido. Para remover, ou autorizar num computador: Inventário › Não autorizados.")
-	b.WriteString(w.link("/painel/inventario/nao-autorizados"))
-	return []message{{kind: KindPrograms, subject: fmt.Sprintf("Programa não autorizado em %d computador(es)", len(machines)), body: b.String(), keys: mk}}, nil
+	b.WriteString(w.link(card.Path))
+	return []message{{kind: KindPrograms, card: card, subject: fmt.Sprintf("Programa não autorizado em %d computador(es)", len(machines)), body: b.String(), keys: mk}}, nil
 }

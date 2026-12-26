@@ -62,8 +62,9 @@ func TestListaDePendenciasUmaVez(t *testing.T) {
 	}
 	a.now = func() time.Time { return time.Date(2026, 11, 11, 9, 1, 0, 0, time.UTC) } // venceu
 	// Quem pediu desiste no meio: o cálculo segue até o fim e fica para o próximo.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	src.begun = cancel
 	if _, err := a.complianceItems(ctx); err != nil || src.n != 2 {
 		t.Errorf("depois do prazo: %d cálculos, %v", src.n, err)
 	}
@@ -73,8 +74,9 @@ func TestListaDePendenciasUmaVez(t *testing.T) {
 }
 
 type contaItens struct {
-	mu sync.Mutex
-	n  int
+	mu    sync.Mutex
+	n     int
+	begun func() // chamada no meio do cálculo
 }
 
 func (c *contaItens) Fleet(context.Context) (protocol.ComplianceFleet, error) {
@@ -87,6 +89,9 @@ func (c *contaItens) Items(context.Context) ([]protocol.MachineItems, error) {
 	c.mu.Lock()
 	c.n++
 	c.mu.Unlock()
+	if c.begun != nil {
+		c.begun()
+	}
 	time.Sleep(20 * time.Millisecond)
 	return []protocol.MachineItems{{MachineID: "m-1"}}, nil
 }

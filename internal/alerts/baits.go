@@ -55,6 +55,7 @@ func (w *Watcher) baits(ctx context.Context, now time.Time) ([]message, error) {
 	}
 	var b strings.Builder
 	var mk []string
+	card := Card{Icon: "🚨", Title: "Possível sequestro de arquivos", More: max(0, len(idx)-maxListed)}
 	who := map[string]bool{}
 	for n, i := range idx {
 		h := list[i]
@@ -62,19 +63,33 @@ func (w *Watcher) baits(ctx context.Context, now time.Time) ([]message, error) {
 		if n >= maxListed {
 			continue
 		}
-		fmt.Fprintf(&b, "\n- %s · %s · %s\n  %s\n  %s", cmp.Or(names[h.MachineID], short(h.MachineID)), stamp(h.At), h.Folder, texto.Clip(strings.Join(h.What, "; "), 400), BaitIsolationText(h))
+		name := cmp.Or(names[h.MachineID], short(h.MachineID))
+		what := texto.Clip(strings.Join(h.What, "; "), 400)
+		isolation := BaitIsolationText(h)
+		fmt.Fprintf(&b, "\n- %s · %s · %s\n  %s\n  %s", name, stamp(h.At), h.Folder, what, isolation)
+		card.Lines = append(card.Lines,
+			Line{Icon: "💻", Label: name, At: h.At},
+			Line{Continuation: true, Text: isolation},
+			Line{Continuation: true, Icon: "📂", Code: h.Folder, Text: what},
+		)
 		if t := BaitWritersText(h); t != "" {
 			b.WriteString("\n  Quem mais gravava: " + t)
+			card.Lines = append(card.Lines, Line{Continuation: true, Label: "Quem mais gravava", Text: t})
 		}
 	}
 	b.WriteString(more(len(idx)))
 	one, path := cmp.Or(names[list[idx[0]].MachineID], short(list[idx[0]].MachineID)), "/painel/maquinas/"+list[idx[0]].MachineID+"?aba=seguranca"
 	head := "Um programa mexeu nas iscas deste computador, como faz quem sequestra arquivos:\n"
 	tail := "\n\nAgora: isole o computador, não o desligue, e veja se as pastas compartilhadas que ele alcança estão mudando."
+	card.Summary = "Um programa alterou os arquivos de isca."
+	card.Hint = "Se ainda estiver na rede, isole o computador. Mantenha-o ligado e verifique se há alterações nas pastas compartilhadas que ele acessa."
 	if len(who) > 1 {
 		one, path = fmt.Sprintf("%d computadores", len(who)), "/painel/seguranca"
 		head = "Um programa mexeu nas iscas de vários computadores. Parece um ataque em andamento:\n"
 		tail = "\n\nAgora: isole os computadores e tire as pastas compartilhadas do ar até entender."
+		card.Summary = fmt.Sprintf("Um programa alterou as iscas em %d computadores. Pode haver um ataque em andamento.", len(who))
+		card.Hint = "Isole os computadores e suspenda o acesso às pastas compartilhadas até esclarecer o incidente."
 	}
-	return []message{{kind: KindBait, subject: "🚨 Possível sequestro de arquivos: " + one, body: head + b.String() + tail + w.link(path), keys: mk, urgent: true}}, nil
+	card.Path = path
+	return []message{{kind: KindBait, subject: "🚨 Possível sequestro de arquivos: " + one, body: head + b.String() + tail + w.link(path), keys: mk, urgent: true, card: card}}, nil
 }

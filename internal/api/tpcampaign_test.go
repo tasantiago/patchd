@@ -93,6 +93,7 @@ func TestCampanhaDeTerceirosPeloPainel(t *testing.T) {
 	if !strings.Contains(log.String(), "programa=\"libreoffice 26.8.1.1\"") {
 		t.Errorf("log:\n%s", log)
 	}
+	deNovoIgual(t, h, st)
 	// Programa forjado (sem versão): volta ao formulário.
 	if r := pagina(h, "POST", "/painel/campanhas/nova", sessaoAdmin, formCampanha("tipo", "thirdparty", "programa", "libreoffice")); r.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(r.Body.String(), "Escolha o programa e a versão aprovada") {
@@ -115,4 +116,5 @@ func TestCampanhaTodosOsProgramasPeloPainel(t *testing.T) {
 	if c, _, _ := st.Campaign(context.Background(), 1); c.Type != "terceiros_todos" || c.App != "" {
 		t.Errorf("campanha: %+v", c)
 	}
+	deNovoIgual(t, h, st)
 }

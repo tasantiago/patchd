@@ -23,7 +23,7 @@ func testarAprovacaoTerceiros(t *testing.T, st contratoAprovacaoTerceiros) {
 	if ok, _ := st.ApproveThirdParty(ctx, ThirdPartyApproval{AppID: "notepad-plus-plus", Version: "8.9.8.1", ApprovedBy: "bruno"}); ok {
 		t.Error("a segunda aprovação não troca a primeira")
 	}
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	if ok, _ := st.ApproveThirdParty(ctx, ThirdPartyApproval{AppID: "7zip", Version: "26.04", ApprovedBy: "bruno"}); !ok {
 		t.Error("7zip")
 	}

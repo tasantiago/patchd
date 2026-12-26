@@ -9,6 +9,7 @@ import (
 
 	"github.com/tasantiago/patchd/internal/localapi"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/ui"
 )
 
 // "Meu computador" (docs/meu-computador.md): o que está para atrapalhar o trabalho da pessoa, dito
@@ -205,18 +206,48 @@ func (a *App) WatchComputer(ctx context.Context, first, every time.Duration, out
 	}
 }
 
-const mineTmpl = `{{define "computador"}}{{with .Mine}}{{with .Changes}}<section class="mudancas"><p class="volta"><a href="{{.Back}}">‹ Meu computador</a></p><h1>O que mudou neste computador</h1>
+var mineTmpl = `{{define "computador"}}{{with .Mine}}{{with .Changes}}<section class="mudancas"><a class="volta" href="{{.Back}}">‹ Meu computador</a><h1>O que mudou neste computador</h1>
 {{if .Error}}<p class="aviso atencao" role="status">{{.Error}}</p>{{else if .Days}}<p class="nota">{{if .Since}}Desde {{.Since}}, até onde o registro alcança, do mais novo para o mais antigo.{{else}}Nos últimos 30 dias, do mais novo para o mais antigo.{{end}}</p>
-{{range .Days}}<h2>{{.Label}}</h2><ul class="lista">{{range .Rows}}<li><div><strong>{{.Title}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .By}}<span class="ver">{{.By}}</span>{{end}}</div><span class="hora">{{.When}}</span></li>{{end}}</ul>{{end}}
-{{if .More}}<p class="nota">E mais {{.More}}, mais antigas.</p>{{end}}<p class="nota">Sem dizer por quem: o programa se atualizou sozinho, ou não foi pelo patchd. A hora é a de quando o computador contou.</p>
+{{range .Days}}<h2>{{.Label}}</h2><ul class="lista">{{range .Rows}}<li><div><strong>{{.Title}}</strong>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .By}}<span class="ver">{{.By}}</span>{{end}}</div><time class="hora">{{.When}}</time></li>{{end}}</ul>{{end}}
+{{if .More}}<p class="nota">E mais {{.More}}, mais antigas.</p>{{end}}<p class="nota">O horário indica quando o computador informou a mudança. Atualizações automáticas e ações feitas fora do PatchD podem aparecer sem responsável.</p>
 {{else}}<p class="aviso sucesso" role="status">Nada mudou neste computador {{if .Since}}desde {{.Since}}, até onde o registro alcança{{else}}nos últimos 30 dias{{end}}.</p>{{end}}</section>
-{{else}}<section><h1>Meu computador</h1>
-<p class="aviso {{.Class}}" role="status">{{.Head}}</p>
-{{if .Todo}}<ul class="lista">{{range .Todo}}<li><div><strong>{{.Title}}</strong><span class="det">{{.Do}}</span></div>{{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{else if eq .Class "atencao"}}<span class="selo atencao">precisa de você</span>{{end}}</li>{{end}}</ul>{{end}}
-{{if .Fine}}<h2>Em ordem</h2><ul class="em-ordem">{{range .Fine}}<li>✓ {{.}}</li>{{end}}</ul>{{end}}
-{{if .ChangesHref}}<p><a href="{{.ChangesHref}}">O que mudou neste computador nos últimos 30 dias</a></p>{{end}}
-<p class="nota">Só você vê esta página, e nada dela é enviado. Quando você pede ajuda, a equipe de TI pode conferir o mesmo pelo diagnóstico.</p></section>{{end}}{{end}}{{end}}`
+{{else}}<section class="meu-computador">
+  <h1>Meu computador</h1>
+  <p class="aviso {{.Class}}" role="status">` + ui.IcFrota + `<strong>{{.Head}}</strong></p>
+  {{if .Todo}}
+  <ul class="lista">{{range .Todo}}
+    <li><div><strong>{{.Title}}</strong>{{if .Do}}<span class="det">{{.Do}}</span>{{end}}</div>
+      {{if .Href}}<a class="btn-ir" href="{{.Href}}">{{.Action}}</a>{{else if eq .Class "atencao"}}<span class="selo atencao">precisa de você</span>{{end}}
+    </li>
+  {{end}}</ul>
+  {{end}}
+  {{if .Fine}}<h2>Em ordem</h2><ul class="em-ordem">{{range .Fine}}<li>✓ {{.}}</li>{{end}}</ul>{{end}}
+  {{if .ChangesHref}}<a class="ver-mudancas" href="{{.ChangesHref}}">` + ui.IcAuditoria + `<span>O que mudou neste computador nos últimos 30 dias</span>` + ui.IcAbaixo + `</a>{{end}}
+  <p class="nota">Só você vê esta página, e nada dela é enviado. Quando você pede ajuda, a equipe de TI pode conferir o mesmo pelo diagnóstico.</p>
+</section>{{end}}{{end}}{{end}}`
 
 const changesCSS = `
-.mudancas h2{margin:1.1rem 0 0}.mudancas .lista{margin-top:.2rem}.mudancas li{padding:.45rem 0}.mudancas strong{font-weight:500;overflow-wrap:anywhere}.mudancas .hora{flex:none;color:var(--muted);font-size:.84rem}
+.meu-computador,.mudancas{overflow-wrap:anywhere}
+.meu-computador .aviso{display:flex;align-items:center;gap:.7rem;padding:1rem;border-radius:12px}
+.meu-computador .ic{width:1.4rem;height:1.4rem;flex:none}
+.meu-computador .lista li{flex-wrap:wrap;gap:.5rem 1rem}
+.meu-computador .lista li>div{flex:1 1 17rem}
+.meu-computador .det{font-size:.9rem}
+.meu-computador .em-ordem{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:.55rem;line-height:1.45}
+.meu-computador .em-ordem li{font-size:.89rem;padding:.7rem .85rem;border-radius:10px;background:#ecf9f3;color:#136146}
+.meu-computador .ver-mudancas{display:flex;align-items:center;gap:.8rem;padding:.85rem 1rem;margin-top:1rem;border-radius:12px;color:var(--azul);font-weight:600;text-decoration:none;background:#f4f8ff;border:1px solid var(--borda)}
+.meu-computador .ver-mudancas:hover{border-color:var(--azul)}
+.meu-computador .ver-mudancas .ic:last-child{width:1rem;height:1rem;transform:rotate(-90deg);margin-left:auto}
+.mudancas .volta{display:inline-block;margin-bottom:.75rem;font-weight:600;font-size:.9rem;text-decoration:none}
+.mudancas .volta:hover{text-decoration:underline}
+.mudancas h2{margin:1.35rem 0 .45rem;color:var(--texto)}
+.mudancas .lista{margin-left:.45rem;border-left:2px solid var(--borda)}
+.mudancas .lista li{position:relative;align-items:baseline;gap:.5rem 1rem;padding:.65rem 0 .65rem 1.35rem;border-top:0}
+.mudancas .lista li::before{content:"";position:absolute;top:1rem;left:calc(-.375rem - 1px);width:.75rem;height:.75rem;border-radius:50%;background:var(--azul)}
+.mudancas strong{font-weight:600}
+.mudancas .hora{flex:none;color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums}
+@media(max-width:500px){
+.meu-computador .btn-ir{width:100%;text-align:center}
+.mudancas .lista li{display:flex;flex-direction:column;gap:.2rem}.mudancas .hora{order:-1}
+}
 `

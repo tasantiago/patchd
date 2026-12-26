@@ -18,6 +18,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -84,6 +85,7 @@ func (a *api) noteMissing(r *http.Request, id string, st *protocol.MachineState)
 		a.logger.Error("desaparecidos: guardar de onde a máquina falou", "machine_id", id, "error", err, "request_id", RequestID(ctx))
 		return
 	}
+	a.security(ctx, store.SecurityEvent{Action: siem.MissingSeen, MachineID: id, Remote: s.Addr, Detail: "rede " + s.Net + "; com " + cmp.Or(s.People, "ninguém") + whichWay(r)})
 	a.logger.Warn("computador desaparecido falou com o servidor", "machine_id", id, "pelo_rele", s.Relay, "endereco", s.Addr, "request_id", RequestID(ctx))
 }
 

@@ -93,6 +93,7 @@ func revisa(t *testing.T, st *store.Memory) {
 
 func (e *entregaViva) pede(caminho string, form url.Values) string {
 	e.t.Helper()
+	relogioAnda() // aprovar e retomar no mesmo instante contam como a mesma aprovação
 	r := pagina(e.h, "POST", caminho, sessaoAdmin, form)
 	if r.Code != http.StatusSeeOther && r.Code != http.StatusOK {
 		e.t.Fatalf("%s: %d %s", caminho, r.Code, r.Body)
@@ -554,7 +555,7 @@ func TestProgramaDeMacVaiSozinho(t *testing.T) {
 		t.Errorf("a parada: %s", l)
 	}
 	antes := *desde()
-	time.Sleep(2 * time.Millisecond)
+	relogioAnda()
 	if b := pede("entrega", url.Values{"retomar": {marca("google-chrome", nova)}}); !desde().After(antes) || !strings.Contains(b, "Entrega retomada") {
 		t.Errorf("retomada:\n%s", soTexto(b))
 	}

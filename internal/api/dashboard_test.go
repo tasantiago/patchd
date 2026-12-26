@@ -143,6 +143,32 @@ func TestDashboardContagensELimitesTemporais(t *testing.T) {
 	}
 }
 
+// Três parcelas de 33% precisam fechar a volta e manter os links dos estados zerados.
+func TestDashboardAnelPorContagem(t *testing.T) {
+	st := &dashboardTestStore{Memory: store.NewMemory()}
+	src := &complianceFalso{fleet: protocol.ComplianceFleet{EvaluatedAt: time.Now().UTC(), Machines: []protocol.ComplianceStatus{
+		{MachineID: "a", State: "em_dia"},
+		{MachineID: "b", State: "reboot_pendente"},
+		{MachineID: "c", State: "faltando"},
+	}}}
+	h := dashboardHandler(t, st, src)
+	b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String()
+	if strings.Count(b, `pathLength="3" stroke-dasharray="1 3"`) != 3 {
+		t.Fatal("o tamanho de cada fatia deve usar a contagem original")
+	}
+	for _, want := range []string{`stroke-dashoffset="-0"`, `stroke-dashoffset="-1"`, `stroke-dashoffset="-2"`,
+		`1 de 3 equipamentos em dia`, `href="/painel/parque?estado=desconhecido"`, `href="/painel/parque?estado=sem_dado_recente"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("faltou %s", want)
+		}
+	}
+
+	src.fleet.Machines = nil
+	if strings.Contains(pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String(), `class="dash-anel"`) {
+		t.Error("sem avaliação, não desenhar uma taxa de conformidade")
+	}
+}
+
 func TestDashboardFalhasParciaisEVazio(t *testing.T) {
 	st := &dashboardTestStore{Memory: store.NewMemory(), failInventory: true, failJobs: true}
 	h := dashboardHandler(t, st, &complianceFalso{err: errors.New("catálogo fora")})

@@ -106,6 +106,9 @@ var ErrOff = errors.New("autoatendimento desligado neste servidor")
 // prazo cobre a máquina que desliga logo depois do pedido.
 const JobTTL = 24 * time.Hour
 
+// decideTimeout: o prazo para ligar ao pedido o job que acabou de ser criado.
+const decideTimeout = 5 * time.Second
+
 // openJobsScan: quantos jobs recentes da máquina são olhados atrás de um em aberto.
 const openJobsScan = 50
 
@@ -817,6 +820,8 @@ func (s *Service) Approve(ctx context.Context, id int64, by string) (Approval, s
 	if err != nil || why != "" {
 		return a, why, err
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), decideTimeout) // a página fechada agora não deixa o job sem o pedido
+	defer cancel()
 	if err := s.Store.DecideSelfServiceRequest(ctx, id, store.RequestApproved, by, "", rec.ID, s.Now()); err != nil {
 		// Alguém decidiu no meio do caminho: o job não sai.
 		_, _ = s.Store.CancelJob(ctx, rec.ID, by)

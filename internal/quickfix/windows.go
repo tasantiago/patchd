@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +43,7 @@ type windowsSystem struct {
 	// guestOff desativa a conta convidado (pelo RID 501: o nome muda com o idioma).
 	guestOff func() error
 	lock     func(ctx context.Context) (int, error) // bloqueia as sessões ativas; quantas
+	holders  func(path string) []string             // quem tem o arquivo aberto; nil: não se sabe
 }
 
 const (
@@ -282,6 +284,28 @@ func putBack(dir, old string) {
 	}
 }
 
+// updateDatabase: o que fica aberto enquanto alguém usa a pasta de trabalho.
+var updateDatabase = []string{"DataStore.edb", "DataStore.jfm", filepath.Join("Logs", "edb.log")}
+
+// heldBy diz quem segura a pasta de trabalho: " por X, Y". Vazio: o Windows não disse.
+func (w windowsSystem) heldBy(dir string) string {
+	if w.holders == nil {
+		return ""
+	}
+	var who []string
+	for _, f := range updateDatabase {
+		for _, n := range w.holders(filepath.Join(dir, "DataStore", f)) {
+			if !slices.Contains(who, n) {
+				who = append(who, n)
+			}
+		}
+	}
+	if len(who) == 0 {
+		return ""
+	}
+	return " por " + strings.Join(who, ", ")
+}
+
 // windowsUpdate: a pasta de trabalho do Windows Update vai para o lado (SoftwareDistribution.
 // patchd, que substitui a da vez anterior) e o serviço cria outra. Se algo não para, nada muda.
 func (w windowsSystem) windowsUpdate(ctx context.Context) (string, error) {
@@ -332,7 +356,7 @@ func (w windowsSystem) windowsUpdate(ctx context.Context) (string, error) {
 	}
 	if err != nil {
 		putBack(dir, old)
-		return fail("trocar a pasta de trabalho", err)
+		return fail("a pasta de trabalho do Windows Update está em uso"+w.heldBy(dir)+": reinicie o computador e tente de novo", err)
 	}
 	if err := w.restart(ctx, stopped); err != nil {
 		return "", fmt.Errorf("a pasta foi trocada, mas um serviço não voltou: %w", err)

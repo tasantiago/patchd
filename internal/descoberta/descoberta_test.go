@@ -100,21 +100,27 @@ func TestScanTeto(t *testing.T) {
 }
 
 func TestInstallHints(t *testing.T) {
-	win := InstallHints("10.0.0.10", "windows")
+	win := InstallHints("10.0.0.10", "", "windows")
 	if len(win) != 3 {
 		t.Fatalf("windows: %d dicas", len(win))
 	}
 	metodos := []string{win[0].Method, win[1].Method, win[2].Method}
-	if !slices.Equal(metodos, []string{"powershell", "psexec", "gpo"}) {
+	if !slices.Equal(metodos, []string{"powershell", "gpo", "ferramenta"}) {
 		t.Errorf("métodos: %v", metodos)
 	}
 	for _, h := range win {
-		if !strings.Contains(h.Command, "/quiet") || !strings.Contains(h.Command, "patchd-agente-") {
+		if !strings.Contains(h.Command, "msiexec") || !strings.Contains(h.Command, " /qn") || !strings.Contains(h.Command, "patchd-agente-") {
 			t.Errorf("%s sem o instalador calado: %s", h.Method, h.Command)
 		}
-		// A GPO mira uma OU inteira, não um IP; os outros levam o IP do host.
-		if h.Method != "gpo" && !strings.Contains(h.Command, "10.0.0.10") {
+		// A GPO e a ferramenta miram muitas máquinas, não um IP.
+		if h.Method == "powershell" && !strings.Contains(h.Command, "10.0.0.10") {
 			t.Errorf("%s sem IP: %s", h.Method, h.Command)
+		}
+		// O que os antivírus acusam não entra (docs/antivirus.md).
+		for _, ruim := range []string{"psexec", "bypass", "encodedcommand", "schtasks", "wmic"} {
+			if strings.Contains(strings.ToLower(h.Command+h.Note), ruim) {
+				t.Errorf("%s com %q: %s", h.Method, ruim, h.Command)
+			}
 		}
 		for _, separado := range []string{"patchd-token.txt", "ca.crt", "-enroll-token-file"} { // um arquivo só
 			if strings.Contains(h.Command, separado) {
@@ -122,18 +128,32 @@ func TestInstallHints(t *testing.T) {
 			}
 		}
 	}
-	if ssh := InstallHints("10.0.0.22", "ssh"); len(ssh) != 1 || ssh[0].Method != "ssh" || !strings.Contains(ssh[0].Command, "ip=10.0.0.22\n") {
+	if ssh := InstallHints("10.0.0.22", "", "ssh"); len(ssh) != 1 || ssh[0].Method != "ssh" || !strings.Contains(ssh[0].Command, "ip=10.0.0.22\n") {
 		t.Fatalf("ssh: %+v", ssh)
 	}
-	if amb := InstallHints("10.0.0.5", ""); len(amb) != 4 { // sem palpite: os dois lados
+	if amb := InstallHints("10.0.0.5", "", ""); len(amb) != 4 { // sem palpite: os dois lados
 		t.Fatalf("ambíguo: %d", len(amb))
+	}
+}
+
+// Pelo nome, o WinRM do domínio funciona direto; o IP precisaria estar nos hosts confiáveis. O nome vem da rede: só entra o que é um nome.
+func TestInstallHintsPeloNome(t *testing.T) {
+	ps := InstallHints("192.0.2.5", "pc-sala-12.exemplo.local", "windows")[0]
+	if !strings.Contains(ps.Command, "$pc = 'pc-sala-12.exemplo.local'   # 192.0.2.5\n") || strings.Contains(ps.Note, "TrustedHosts") {
+		t.Errorf("%s\n%s", ps.Command, ps.Note)
+	}
+	for _, ruim := range []string{"", "x'; Remove-Item C:\\ -Recurse #", "pc\nmal", "pc sala", "-ruim", "$(mal)", strings.Repeat("a", 300)} {
+		ps := InstallHints("192.0.2.5", ruim, "windows")[0]
+		if !strings.Contains(ps.Command, "$pc = '192.0.2.5'   # ") || (ruim != "" && strings.Contains(ps.Command, ruim)) || !strings.Contains(ps.Note, "TrustedHosts 192.0.2.5.") {
+			t.Errorf("%q: %s\n%s", ruim, ps.Command, ps.Note)
+		}
 	}
 }
 
 // Nomes fixos numa pasta em que qualquer usuário cria arquivos deixariam alguém da máquina trocar o
 // instalador que o administrador vai rodar, ou ler o token.
 func TestInstallHintsSemNomeFixoEmPastaDeTodos(t *testing.T) {
-	for _, h := range InstallHints("192.0.2.5", "") {
+	for _, h := range InstallHints("192.0.2.5", "", "") {
 		for _, ruim := range []string{`Temp\patchd-agent`, `Temp\instalador`, "/tmp/"} {
 			if strings.Contains(h.Command, ruim) {
 				t.Errorf("%s: %q em\n%s", h.Method, ruim, h.Command)
@@ -168,7 +188,7 @@ func TestComandoSSHRoda(t *testing.T) {
 			write(bin, n, "#!/bin/bash\necho \""+n+" $*\" > "+work+"/opcoes\nls -ld \"$PWD\" | cut -c1-10 > "+work+"/pasta\ncat ./patchd-* > "+work+"/lido\nexit 1\n")
 		}
 		write(work, arquivo, "o instalador")
-		cmd := exec.Command(bash, "-c", InstallHints("192.0.2.5", "ssh")[0].Command)
+		cmd := exec.Command(bash, "-c", InstallHints("192.0.2.5", "", "ssh")[0].Command)
 		cmd.Dir, cmd.Env = work, append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)

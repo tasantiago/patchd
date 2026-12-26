@@ -424,7 +424,7 @@ type pageData struct {
 	Brand, Logo, Version   string
 	User, Domain, Initials string
 	DisplayName            string // o nome de exibição (o do AD); vazio: só a conta
-	TabLabel               string
+	TabLabel, Group        string
 	Notices                []itNotice // os avisos da TI (notices.go)
 	// Aula 19.1b: o "Atualizar tudo" (com 2 ou mais atualizações que ainda dá para pedir) e a fila.
 	UpdateAll        int
@@ -440,6 +440,7 @@ type pageData struct {
 	Cats                 []catLink
 	Category, Search     string
 	StoreAll, StoreClear string // os endereços de "Todos" e da categoria escolhida, sem busca
+	StoreView            string // volta da confirmação e consulta, preservando filtro e busca
 	Filtered             bool
 	Requests             []reqView
 	// Sugestões de programa: as do usuário (Meus pedidos) e o formulário da Loja (preenchido
@@ -516,19 +517,22 @@ func (a *App) storeFilter(d *pageData, q url.Values) {
 		cat = ""
 	}
 	d.Category = cat
-	link := func(c string) string {
+	link := func(c, q string) string {
 		v := url.Values{"aba": {tabStore}}
 		if c != "" {
 			v.Set("categoria", c)
 		}
+		if q != "" {
+			v.Set("busca", q)
+		}
 		return a.base() + "?" + v.Encode()
 	}
-	d.StoreAll, d.StoreClear = link(""), link(cat)
+	d.StoreAll, d.StoreClear, d.StoreView = link("", ""), link(cat, ""), link(cat, search)
 	if has && total > 0 {
 		d.Cats = append(d.Cats, catLink{Label: "Todos", Href: d.StoreAll, Count: total, Active: cat == ""})
 		for _, c := range protocol.StoreCategories {
 			if counts[c.ID] > 0 {
-				d.Cats = append(d.Cats, catLink{Label: c.Label, Href: link(c.ID), Count: counts[c.ID], Active: cat == c.ID})
+				d.Cats = append(d.Cats, catLink{Label: c.Label, Href: link(c.ID, ""), Count: counts[c.ID], Active: cat == c.ID})
 			}
 		}
 	}
@@ -658,7 +662,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 				}
 			case protocol.SelfServiceInstall:
 				d.Install = append(d.Install, x)
-				if r.URL.Query().Get("confirmar") == it.App {
+				if it.Pending == 0 && it.App != "" && r.URL.Query().Get("confirmar") == it.App {
 					d.Confirm = &x
 				}
 			case "instalado":
@@ -775,11 +779,15 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	if d.Tab == tabHelp && d.Help == nil && d.Desk == nil && d.Error == "" {
 		d.Tab = tabUpdates // o servidor não recebe pedidos de ajuda
 	}
-	for _, l := range [][]tab{d.Protection, d.Tabs, d.Computer, d.Support} {
+	for _, group := range []struct {
+		name string
+		tabs []tab
+	}{{"", d.Protection}, {"Software", d.Tabs}, {"Computador", d.Computer}, {"Suporte", d.Support}} {
+		l := group.tabs
 		for i := range l {
 			l[i].Href = a.base() + "?aba=" + l[i].ID
 			if l[i].Active = l[i].ID == d.Tab; l[i].Active {
-				d.TabLabel = l[i].Label
+				d.TabLabel, d.Group = l[i].Label, group.name
 			}
 		}
 	}
@@ -1329,32 +1337,36 @@ func (a *App) kickWatch() {
 var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if .TabLabel}}{{.TabLabel}} · {{end}}{{.Title}}</title><link rel="stylesheet" href="{{.Base}}estilo.css">{{if .Dark}}<link rel="stylesheet" href="{{.Base}}escuro.css" media="(prefers-color-scheme: dark)">{{end}}</head><body>
-<input type="checkbox" id="menu" class="menu-chk" aria-label="recolher ou abrir o menu lateral">
-<aside class="lado" aria-label="menu lateral">
-<a class="marca" href="{{.Base}}" title="{{.Title}}">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + ui.ShieldSVG + `</span>{{end}}<span class="rot">{{.Title}}{{if .Brand}}<small>{{.Brand}}</small>{{end}}</span></a>
-{{if .Account}}<div class="usuario" title="{{.Account}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="rot">{{if .DisplayName}}<strong>{{.DisplayName}}</strong><small>({{.Account}}) · este computador</small>{{else}}<strong>{{.User}}</strong><small>{{if .Domain}}{{.Domain}} · {{end}}este computador</small>{{end}}</span></div>{{end}}
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<input type="checkbox" id="menu" class="menu-chk" aria-controls="secoes" aria-label="recolher ou abrir o menu lateral">
+<aside class="lado" id="secoes" aria-label="menu lateral">
+<label for="menu" class="fechar-menu" title="Fechar menu" aria-hidden="true">` + ui.Icon(`<path d="m6 6 12 12M6 18 18 6"/>`) + `</label>
+<a class="marca" aria-label="{{.Title}}" href="{{.Base}}" title="{{.Title}}">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + ui.ShieldSVG + `</span>{{end}}<span class="rot">{{.Title}}{{if .Brand}}<small>{{.Brand}}</small>{{end}}</span></a>
 <nav aria-label="seções">
-{{if .Protection}}<p class="grupo"><span class="rot">Proteção</span></p>
-{{range .Protection}}{{template "item" .}}{{end}}{{end}}
+{{range .Protection}}{{template "item" .}}{{end}}
 <p class="grupo"><span class="rot">Software</span></p>
 {{range .Tabs}}{{template "item" .}}{{end}}
 {{if .Computer}}<p class="grupo"><span class="rot">Computador</span></p>
 {{range .Computer}}{{template "item" .}}{{end}}{{end}}
-{{if .Support}}<p class="grupo"><span class="rot">Equipe de TI</span></p>
+{{if .Support}}<p class="grupo"><span class="rot">Suporte</span></p>
 {{range .Support}}{{template "item" .}}{{end}}{{end}}
-</nav></aside>
+</nav>
+{{if .Account}}<div class="usuario" title="{{.Account}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="rot">{{if .DisplayName}}<strong>{{.DisplayName}}</strong><small>({{.Account}}) · este computador</small>{{else}}<strong>{{.User}}</strong><small>{{if .Domain}}{{.Domain}} · {{end}}este computador</small>{{end}}</span></div>{{end}}
+{{if .Version}}<span class="rot agente" title="versão do patchd neste computador">Agente <b>{{.Version}}</b></span>{{end}}
+</aside>
 <label for="menu" class="veu" aria-hidden="true"></label>
 <div class="area">
 <header class="barra-topo">
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
-<span class="trilha"><span class="secao">{{.Title}}</span>{{if .TabLabel}}<span class="sep" aria-hidden="true">›</span><span class="titulo">{{.TabLabel}}</span>{{end}}</span>
-<span class="selos"><span class="consulta">Consultado às {{.Checked}}</span><a class="btn-atualizar" href="{{.Base}}?aba={{.Tab}}{{if .Offline}}&amp;de=novo{{end}}" title="consultar de novo">` + ui.IcAtualizar + `<span>Atualizar</span></a>{{if .Version}}<span class="selo" title="versão do patchd neste computador">Agente <b>{{.Version}}</b></span>{{end}}</span>
+<span class="trilha">{{with .Group}}<span class="secao">{{.}}</span><span class="sep" aria-hidden="true">›</span>{{end}}<span class="titulo">{{if .TabLabel}}{{.TabLabel}}{{else}}{{.Title}}{{end}}</span></span>
+<span class="selos"><span class="consulta">` + ui.Icon(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`) + `Consultado às {{.Checked}}</span>
+<a class="btn-atualizar" href="{{if .StoreView}}{{.StoreView}}{{else}}{{.Base}}?aba={{.Tab}}{{end}}{{if .Offline}}&amp;de=novo{{end}}" title="Consultar de novo">` + ui.IcAtualizar + `<span>Consultar de novo</span></a></span>
 </header>
-<main>
+<main id="conteudo" tabindex="-1" class="aba-{{.Tab}}">
 {{with .Flash}}<p class="aviso {{.Kind}}" role="status">{{.Text}}</p>{{end}}
 {{if and .Mac .Error}}<p class="aviso atencao sem-ti" role="status">{{.Error}} <b>Atualizar o Mac funciona assim mesmo.</b></p>{{template "mac" .}}
 {{else if and .Offline (or .Solve .Guides)}}<p class="aviso atencao sem-ti" role="status">Este computador não está falando com o servidor da TI. As atualizações, a loja e os pedidos voltam quando ele responder; <b>conferir o computador{{if .HasGuides}} e ler os guias{{end}} funciona assim mesmo.</b></p>{{if .Solve}}{{template "resolver" .}}{{else}}{{template "guias" .}}{{end}}
-{{else if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}{{else}}
+{{else if .Error}}<section class="erro-central"><h1>Não foi possível abrir esta página</h1><p class="aviso erro" role="alert">{{.Error}}</p>{{if .Offline}}<p class="botoes"><a class="btn" href="{{.Base}}?aba=resolver">Conferir este computador</a></p>{{end}}</section>{{else}}
 {{range .Notices}}{{if not (and .System (eq $.Tab "sistemas"))}}<p class="aviso {{.Class}} aviso-ti" role="status"><b>Aviso da TI</b> <small>{{.When}}{{with .Until}} · vale até {{.}}{{end}}</small><br>{{.Text}}</p>{{end}}{{end}}
 {{with .MacAsk}}<p class="aviso atencao pedido-mac" role="status">{{.}} <a href="{{$.Base}}?aba=mac">Ver como fazer</a></p>{{end}}
 {{if .Busy}}<p class="aviso andamento" role="status"><span class="gira" aria-hidden="true"></span>Há uma instalação em andamento neste computador (pedido nº {{.Busy}}). Esta página se atualiza sozinha.</p>{{end}}
@@ -1363,43 +1375,6 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 </main></div></body></html>
 {{define "icone"}}{{if eq . "atualizacoes"}}` + ui.IcAtualizar + `{{else if eq . "loja"}}` + ui.IcLoja + `{{else if eq . "pedidos"}}` + ui.IcPedidos + `{{else if eq . "reinicio"}}` + ui.IcReinicio + `{{else if eq . "protecao"}}` + IcEscudo + `{{else if eq . "ajuda"}}` + IcAjuda + `{{else if eq . "computador"}}` + ui.IcFrota + `{{else if eq . "guias"}}` + IcGuias + `{{else if eq . "impressoras"}}` + IcImpressora + `{{else if eq . "espaco"}}` + IcDisco + `{{else if eq . "sistemas"}}` + IcSistemas + `{{else if eq . "resolver"}}` + IcResolver + `{{else if eq . "mac"}}` + IcMac + `{{end}}{{end}}
 {{define "item"}}<a href="{{.Href}}" title="{{.Label}}"{{if .Active}} class="ativo" aria-current="page"{{end}}>{{template "icone" .ID}}<span class="rot">{{.Label}}</span>{{if .Count}}<span class="cont" title="atualizações disponíveis">{{.Count}}</span>{{end}}{{if .Alert}}<span class="cont alerta" title="{{if eq .ID "protecao"}}ação sua pendente{{else if eq .ID "ajuda"}}a TI respondeu{{else if eq .ID "computador"}}algo precisa de você{{else if eq .ID "sistemas"}}há sistema fora do ar{{else if eq .ID "mac"}}é a sua vez{{else}}reinício pendente{{end}}">!</span>{{end}}</a>{{end}}
-{{define "atualizacoes"}}{{with .Previous}}<p class="aviso andamento">Computador novo? {{if eq (len .Items) 1}}Falta um programa{{else}}Faltam {{len .Items}} programas{{end}} do que você usava antes ({{.Computer}}). <a href="{{$.Base}}?aba=loja#anterior">Ver a lista</a></p>{{end}}<section><div class="cab"><h1>Atualizações para você</h1>{{if .UpdateAll}}<form method="post" action="{{$.Base}}atualizar-tudo"><button type="submit">Atualizar tudo ({{.UpdateAll}})</button></form>{{end}}</div>
-{{with .Queue}}{{if .Waiting}}<div class="fila" role="status"><span class="gira" aria-hidden="true"></span><span>Atualizando tudo, uma de cada vez: {{len .Waiting}} na fila. Deixe a Central aberta até terminar.</span><form method="post" action="{{$.Base}}cancelar-fila"><button class="sec" type="submit">Cancelar o restante</button></form></div>{{end}}
-{{if .Failed}}<ul class="falhas">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
-{{if .Updates}}<ul class="lista">{{range .Updates}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}} → <b>{{.Target}}</b>{{if .Approval}} · com aprovação da TI{{end}}</span>{{if .Replaces}}<span class="det">Troca a instalação: a atual sai e o programa volta na versão nova em alguns minutos.</span>{{end}}</div>
-{{if .Pending}}<span class="selo atencao">Com a TI (pedido nº {{.Pending}})</span>{{else if .Running}}<span class="selo andamento">Instalando</span>{{else if .Queued}}<span class="selo neutro">Na fila</span>{{else}}<form method="post" action="{{$.Base}}pedir"><input type="hidden" name="app" value="{{.App}}"><input type="hidden" name="action" value="atualizar">
-<button type="submit"{{if $.Busy}} disabled{{end}}>{{if .Approval}}Pedir à TI{{else}}Atualizar{{end}}</button></form>{{end}}</li>{{end}}</ul>
-<p class="nota">Feche o programa antes de atualizar. A instalação roda em segundo plano e leva poucos minutos.</p>
-{{else}}<p class="vazio">Nenhum programa com atualização para você neste computador.</p>{{end}}
-</section>
-{{template "windows" .}}{{template "sistema" .}}
-{{if .Awaiting}}<section><h2>Versão nova a caminho</h2><p class="nota">O fabricante já publicou uma versão mais nova destes programas; a equipe de TI confere e aprova antes de liberar. Depois disso, a atualização chega sozinha ou aparece acima para você atualizar.</p><ul class="lista">{{range .Awaiting}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}} → {{.Newer}}</span></div><span class="selo atencao">aguardando a TI</span></li>{{end}}</ul></section>{{end}}
-{{if .Current}}<section><h2>Em dia</h2><ul class="lista">{{range .Current}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}}</span></div><span class="selo sucesso">✓ em dia</span></li>{{end}}</ul></section>{{end}}
-{{end}}
-{{define "loja"}}{{with .Confirm}}<section class="confirma"><h1>Instalar {{.Name}}?</h1>
-{{if .Approval}}<p>O pedido{{if .Target}} da versão <b>{{.Target}}</b>{{end}} vai para a aprovação da equipe de TI. Aprovado, a instalação começa sozinha, em segundo plano; você acompanha em Meus pedidos.</p>
-{{else if not .Target}}<p>O programa será instalado neste computador, em segundo plano, e aparece no menu quando terminar. Pode levar alguns minutos; você pode continuar trabalhando.</p>
-{{else if .PerUser}}<p>A versão <b>{{.Target}}</b> será instalada só para você (no seu usuário), em segundo plano, aprovada pela equipe de TI. Fique conectado até terminar: leva poucos minutos, e você pode continuar trabalhando.</p>
-{{else}}<p>A versão <b>{{.Target}}</b> será instalada neste computador, em segundo plano, aprovada pela equipe de TI. Leva poucos minutos; você pode continuar trabalhando.</p>{{end}}
-<div class="botoes"><form method="post" action="{{$.Base}}pedir"><input type="hidden" name="app" value="{{.App}}"><input type="hidden" name="action" value="instalar">
-<button type="submit"{{if and $.Busy (not .Approval)}} disabled{{end}}>{{if .Approval}}Pedir à TI{{else}}Instalar agora{{end}}</button></form><a class="sec" href="{{$.Base}}?aba=loja">Cancelar</a></div></section>{{end}}
-{{if and .Previous (not .Filtered)}}<section id="anterior"><h1>Do seu computador anterior</h1><p class="nota">Estavam no {{.Previous.Computer}}, que você usou até {{.Previous.Last}}, e faltam neste. Instale só o que ainda precisa.</p><ul class="lista">{{range .Previous.Items}}<li><div><strong>{{.Name}}</strong><span class="ver">{{if .Target}}versão {{.Target}}{{else}}na versão deste sistema{{end}}{{if .PerUser}} · só no seu usuário{{end}}{{if .Approval}} · com aprovação da TI{{end}}</span></div>
-{{if .Pending}}<span class="selo atencao">Com a TI (pedido nº {{.Pending}})</span>{{else}}<a class="btn" href="{{$.Base}}?aba=loja&amp;confirmar={{.App}}">{{if .Approval}}Pedir à TI{{else}}Instalar{{end}}</a>{{end}}</li>{{end}}</ul></section>{{end}}
-{{if or .Cats .Install .Installed .Unavailable .Search}}<div class="loja-filtro">{{if .Cats}}<nav class="cats" aria-label="categorias da loja">{{range .Cats}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}<span class="n">{{.Count}}</span></a>{{end}}</nav>{{end}}
-<form class="busca-loja" method="get" action="{{$.Base}}" role="search"><input type="hidden" name="aba" value="loja">{{if .Category}}<input type="hidden" name="categoria" value="{{.Category}}">{{end}}<label for="busca-loja" class="sr">Buscar programa pelo nome</label><input id="busca-loja" type="search" name="busca" value="{{.Search}}" placeholder="Buscar programa pelo nome" maxlength="60"><button type="submit">Buscar</button>{{if .Search}}<a class="sec" href="{{.StoreClear}}">Limpar</a>{{end}}</form></div>{{end}}
-<section><h1>Programas para instalar</h1>
-{{if .Install}}<ul class="lista">{{range .Install}}<li><div><strong>{{.Name}}</strong><span class="ver">{{if .Target}}versão {{.Target}}{{else}}na versão deste sistema{{end}}{{if .PerUser}} · só no seu usuário{{end}}{{if .Approval}} · com aprovação da TI{{end}}</span></div>
-{{if .Pending}}<span class="selo atencao">Com a TI (pedido nº {{.Pending}})</span>{{else}}<a class="btn" href="{{$.Base}}?aba=loja&amp;confirmar={{.App}}">{{if .Approval}}Pedir à TI{{else}}Instalar{{end}}</a>{{end}}</li>{{end}}</ul>
-{{else if .Filtered}}<p class="vazio">Nenhum programa para instalar {{if .Search}}com “{{.Search}}” no nome{{if .Category}} nesta categoria{{end}}{{else}}nesta categoria{{end}}. <a href="{{.StoreAll}}">Ver todos</a></p>
-{{else}}<p class="vazio">Nenhum programa novo disponível para você neste computador.</p>{{end}}
-</section>
-{{if .Installed}}<section><h2>Já instalados</h2><ul class="lista">{{range .Installed}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Installed}}</span></div><span class="selo sucesso">instalado</span></li>{{end}}</ul></section>{{end}}
-{{if .Unavailable}}<section><h2>Indisponíveis agora</h2><ul class="lista">{{range .Unavailable}}<li><div><strong>{{.Name}}</strong><span class="ver">{{.Reason}}</span></div><span class="selo neutro">indisponível</span></li>{{end}}</ul></section>{{end}}
-{{if not .Error}}<section id="sugerir" class="sugerir"><h2>Não achou o programa de que precisa?</h2><p class="nota">Sugira à equipe de TI. Ela avalia (licença, segurança, compatibilidade) e responde em Meus pedidos. A sugestão não instala nada.</p>
-<form method="post" action="{{$.Base}}sugerir"><label for="sug-nome">Nome do programa</label><input id="sug-nome" type="text" name="nome" value="{{.SuggestName}}" minlength="2" maxlength="100" required autocomplete="off" placeholder="Ex.: editor de diagramas">
-<label for="sug-detalhe">Para que você precisa <span class="opc">(opcional)</span></label><textarea id="sug-detalhe" name="detalhe" maxlength="500" rows="3" placeholder="Ex.: abrir os arquivos que recebo do fornecedor">{{.SuggestDetail}}</textarea>
-<button type="submit">Sugerir à TI</button></form></section>{{end}}
-{{end}}
 {{define "reinicio"}}{{with .Reboot}}<section><h1>Reinício do computador</h1>
 {{if not .Allowed}}<p class="vazio">Neste computador (um servidor), o reinício é feito pela equipe de TI.</p>
 {{else if .JobID}}<p class="aviso agendado">{{if .At}}Reinício agendado para as <b>{{.At}}</b>{{else}}Reinício a caminho{{end}} (pedido nº {{.JobID}}{{if .By}}, por {{.By}}{{end}}). Salve seu trabalho antes; um aviso aparece na tela perto da hora.</p>
@@ -1416,93 +1391,21 @@ var pageTmpl = template.Must(template.New("p").Parse(`<!doctype html>
 {{define "reinicio-porque"}}{{if .Reasons}}<section><h2>Por que reiniciar</h2><ul class="motivos">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
 {{if .Updates}}<section><h2>O que foi atualizado{{if .Boot}} desde o último início ({{.Boot}}){{end}}</h2><ul class="lista">{{range .Updates}}<li><div><strong>{{.Name}}</strong><span class="ver">{{if .When}}{{.When}} · {{end}}{{.Source}}</span></div><span class="selo atencao">espera o reinício</span></li>{{end}}</ul></section>
 {{else if or .Reasons .JobID}}<p class="nota">A lista do que foi instalado ainda não chegou ao servidor (ela vem com a próxima busca de atualizações{{if .Boot}}; último início: {{.Boot}}{{end}}).</p>{{end}}{{end}}
-{{define "pedidos"}}<section><h1>Meus pedidos neste computador</h1>
-{{if .Requests}}<ul class="lista">{{range .Requests}}<li><div><strong>{{.Name}} {{.Version}}</strong><span class="ver">{{if .ID}}pedido nº {{.ID}}{{else}}pedido à TI nº {{.Request}}{{end}} · {{.When}}</span>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .CloseAction}}<form method="post" action="{{$.Base}}pedir"><input type="hidden" name="app" value="{{.App}}"><input type="hidden" name="action" value="{{.CloseAction}}"><input type="hidden" name="fechar" value="1"><button type="submit"{{if $.Busy}} disabled{{end}}>Fechar o programa e instalar agora</button></form>{{end}}</div>
+{{define "pedidos"}}<section class="meus-pedidos"><div class="cab"><h1>Meus pedidos neste computador</h1>
+{{if .Suggestions}}<a class="atalho-sugestao" href="#sugestoes">Minhas sugestões ({{len .Suggestions}})</a>{{end}}</div>
+{{if .Requests}}<ul class="lista">{{range .Requests}}<li><span class="estado-pedido selo {{.Class}}" aria-hidden="true">{{if eq .Class "sucesso"}}` + ui.Icon(`<path d="m5 12 4 4 10-10"/>`) + `{{else if eq .Class "erro"}}` + ui.Icon(`<path d="m6 6 12 12M6 18 18 6"/>`) + `{{else}}` + ui.IcPedidos + `{{end}}</span><div><strong>{{.Name}} {{.Version}}</strong><span class="ver">{{if .ID}}pedido nº {{.ID}}{{else}}pedido à TI nº {{.Request}}{{end}} · {{.When}}</span>{{if .Detail}}<span class="det">{{.Detail}}</span>{{end}}{{if .CloseAction}}<form method="post" action="{{$.Base}}pedir"><input type="hidden" name="app" value="{{.App}}"><input type="hidden" name="action" value="{{.CloseAction}}"><input type="hidden" name="fechar" value="1"><button type="submit"{{if $.Busy}} disabled{{end}}>Fechar o programa e instalar agora</button></form>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul>
-{{else}}<p class="vazio">Você ainda não fez pedidos neste computador.</p>{{end}}
+{{else}}<p class="vazio">Você ainda não fez pedidos neste computador. <a href="{{.Base}}?aba=loja">Conhecer a loja</a></p>{{end}}
 </section>
 {{if .Suggestions}}<section id="sugestoes"><h2>Minhas sugestões de programa</h2><ul class="lista">{{range .Suggestions}}<li><div><strong>{{.Name}}</strong><span class="ver">sugestão nº {{.ID}} · {{.When}}</span>{{if .Detail}}<span class="det">Você escreveu: {{.Detail}}</span>{{end}}{{if .Answer}}<span class="resposta">Resposta da TI: {{.Answer}}</span>{{end}}</div>
 <span class="selo {{.Class}}">{{.Label}}</span></li>{{end}}</ul></section>{{end}}
-{{end}}` + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl + macTmpl))
+{{end}}` + softwareTmpl + helpTmpl + deskTmpl + mineTmpl + guidesTmpl + printersTmpl + spaceTmpl + systemsTmpl + solveTmpl + macTmpl))
 
 // pageCSS: o arquivo estilo.css da Central (Aula 20.6): o layout do painel e o da Central.
-var pageCSS = ui.LayoutCSS + css + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
+var pageCSS = ui.LayoutCSS + css + softwareCSS + solveCSS + changesCSS + macCSS + shieldCSS + ui.AskCSS(protocol.HelpAskCategories())
 
 // darkCSS: o modo escuro da Central, gerado do mesmo CSS.
 var darkCSS = sync.OnceValue(func() string { return ui.Dark(pageCSS) })
-
-// css: o que é da Central, por cima do layout do painel (ui.LayoutCSS, Aula 19.1b).
-const css = `
-body{font-size:15px}
-.lado .marca{font-size:1rem}
-main{max-width:52rem;margin:0 auto;padding:1.5rem 1.5rem 3rem}
-@media (max-width:600px){main{padding:1rem .9rem 2rem}.barra-topo{padding:0 .8rem}.trilha .secao,.trilha .sep{display:none}}
-.consulta{color:var(--muted);font-size:.8rem;white-space:nowrap;align-self:center}
-a.btn-atualizar{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .65rem;border:1px solid var(--borda);border-radius:999px;color:var(--texto);
-text-decoration:none;font-size:.8rem;background:#fff;white-space:nowrap}a.btn-atualizar:hover{background:#f1f3f7}a.btn-atualizar .ic{width:14px;height:14px}
-.selos{align-items:center}
-@media (max-width:960px){.selos{display:flex}.consulta,.selos .selo{display:none}}
-.lado .cont.alerta{background:#b45309}
-.cab{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:0 0 .75rem}.cab h1{margin:0}
-.fila{display:flex;align-items:center;gap:.7rem;padding:.65rem .85rem;border:1px solid #c3dbf5;background:#eef5fd;color:#0b3f73;border-radius:var(--raio);margin:0 0 .75rem}
-a.btn-ir{flex:none;padding:.45rem 1rem;border:1px solid var(--azul);border-radius:6px;color:var(--azul);background:#fff;text-decoration:none;white-space:nowrap}a.btn-ir:hover{background:#eef5fd}
-ul.lista+h2{margin-top:1.4rem}ul.em-ordem{list-style:none;margin:0 0 1rem;padding:0;line-height:1.9;color:#14532d}
-.fila form{margin-left:auto}button.sec{background:#fff;color:var(--azul)}button.sec:hover{background:#eef5fd}
-ul.falhas{margin:0 0 .75rem;padding:.6rem .9rem .6rem 2rem;background:#fff6e0;border:1px solid #f6d68b;border-radius:var(--raio);color:#7a4b00;font-size:.88rem}
-section{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);box-shadow:var(--sombra);padding:1rem 1.25rem;margin:0 0 1rem}
-h1{font-size:1.15rem;font-weight:600;margin:0 0 .75rem}h2{font-size:1rem;font-weight:600;margin:0 0 .5rem;color:var(--muted)}
-ul.lista{list-style:none;margin:0;padding:0}
-ul.lista li{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 0;border-top:1px solid var(--borda)}
-ul.lista li:first-child{border-top:0}
-ul.lista li div{display:flex;flex-direction:column;min-width:0}
-.ver{color:var(--muted);font-size:.85rem}.ver b{color:var(--texto)}
-form{margin:0}
-button{font:inherit;font-size:.9rem;padding:.45rem 1.1rem;border-radius:6px;border:1px solid var(--azul);background:var(--azul);color:#fff;cursor:pointer;white-space:nowrap}
-button:hover{background:var(--azul-2)}button:disabled{background:#c7d2df;border-color:#c7d2df;cursor:not-allowed}
-.selo{font-size:.82rem;font-weight:600;padding:.15rem .6rem;border-radius:999px;white-space:nowrap;text-align:right;border:0}
-.barra-topo .selo{font-size:.74rem;font-weight:400;border:1px solid var(--borda);background:#f7f8fb;color:var(--muted)}
-.selo.sucesso{color:#14532d;background:#eaf7ee}.selo.andamento{color:#0b3f73;background:#eef5fd}.selo.atencao{color:#7a4b00;background:#fff6e0}
-.selo.erro{color:#7f1d1d;background:#fbe9e9}.selo.neutro{color:var(--muted);background:#f1f3f5}
-ul.motivos{margin:.25rem 0 0;padding-left:1.2rem}ul.motivos li{margin:.2rem 0}
-.det{color:var(--muted);font-size:.8rem;margin-top:.15rem;overflow-wrap:anywhere;white-space:normal}
-a.btn{display:inline-block;padding:.45rem 1.1rem;border:1px solid var(--azul);border-radius:6px;color:var(--azul);text-decoration:none;font-size:.9rem;background:#fff;white-space:nowrap}
-a.btn:hover{background:#eef5fd}
-section.confirma{border-color:#9cc3ec;background:#f7fbff}.confirma p{margin:.25rem 0 1rem}
-.botoes{display:flex;align-items:center;gap:1rem}a.sec{color:var(--muted)}
-.aviso.agendado{background:#eef5fd;border-color:#c3dbf5;color:#0b3f73}
-form.horas fieldset{border:0;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.35rem}
-form.horas legend{font-weight:600;margin-bottom:.35rem}
-form.horas label{display:flex;align-items:center;gap:.55rem;padding:.55rem .75rem;border:1px solid var(--borda);border-radius:6px;cursor:pointer;background:#fff}
-form.horas label:has(input:checked){border-color:var(--azul);background:#eef5fd}
-.vazio,.nota{color:var(--muted);margin:.25rem 0 0}.nota{font-size:.85rem;margin-top:.75rem}
-.aviso{padding:.75rem .9rem;border-radius:var(--raio);margin:0 0 1rem;border:1px solid transparent}
-.aviso.sucesso{background:#eaf7ee;border-color:#bfe5c9;color:#14532d}.aviso.atencao{background:#fff6e0;border-color:#f6d68b;color:#7a4b00}.aviso.neutro{background:#f3f5f8;border-color:var(--borda)}
-.aviso.erro{background:#fbe9e9;border-color:#ecb3b3;color:#7f1d1d}.aviso.andamento{background:#eef5fd;border-color:#c3dbf5;color:#0b3f73;display:flex;align-items:center;gap:.6rem}
-.gira{width:14px;height:14px;border:2px solid #9cc3ec;border-top-color:var(--azul);border-radius:50%;animation:g 1s linear infinite;flex:none}
-@keyframes g{to{transform:rotate(360deg)}}
-.loja-filtro{display:flex;flex-direction:column;gap:.6rem;margin:0 0 1rem}
-nav.cats{display:flex;flex-wrap:wrap;gap:.4rem}
-nav.cats a{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .8rem;border:1px solid var(--borda);border-radius:999px;background:#fff;color:var(--texto);text-decoration:none;font-size:.88rem}
-nav.cats a:hover{background:#f1f3f7}nav.cats a.ativa{background:var(--azul);border-color:var(--azul);color:#fff}
-nav.cats .n{font-size:.75rem;color:var(--muted)}nav.cats a.ativa .n{color:#dbe9fb}
-form.busca-loja{display:flex;align-items:center;gap:.5rem}
-section.sugerir form{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;max-width:36rem}
-section.sugerir label{font-weight:600;font-size:.9rem;margin-top:.35rem}section.sugerir .opc{font-weight:400;color:var(--muted)}section.sugerir .perg label,section.sugerir .perg input{display:block;width:100%}section.sugerir .perg label{margin:.35rem 0}
-section.sugerir input,section.sugerir textarea{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
-section.sugerir select{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;background:#fff;color:inherit;max-width:100%}.help-aviso,.aviso-ti{white-space:pre-line}.aviso.aviso-ti,.aviso.sem-ti{display:block}.lista li form{margin-top:.5rem}section.sugerir textarea{resize:vertical}section.sugerir button{align-self:flex-start;margin-top:.5rem}
-.resposta{font-size:.85rem;margin-top:.25rem;overflow-wrap:anywhere;white-space:pre-line}.det{white-space:pre-line}
-pre.copiar{font:inherit;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:.4rem 0 0;padding:.7rem .9rem;border:1px solid var(--borda);border-radius:6px;background:#f7f8fb;cursor:copy}
-.lista li.ajuda{align-items:flex-start}.lista li.ajuda>div{flex:1 1 auto;min-width:0}
-.lista .conversa{list-style:none;margin:.6rem 0;padding:0}.lista .conversa li{display:block;padding:.45rem .75rem;margin:0 0 .4rem;border:0;border-left:3px solid var(--borda);background:#f7f8fa;border-radius:4px;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-line}.lista .conversa li.ti{border-left-color:var(--azul)}.lista .conversa small{display:block;margin:0 0 .15rem;font-size:.78rem}
-.espaco,.fatias meter{width:100%;height:.8rem}.fatias meter::-webkit-meter-optimum-value{background:var(--azul)}.fatias meter::-moz-meter-bar{background:var(--azul)}.fatias{list-style:none;margin:.5rem 0 0;padding:0}.fatias li{display:grid;grid-template-columns:minmax(6rem,11rem) 1fr 4.5rem;gap:.8rem;align-items:center;padding:.3rem 0;overflow-wrap:anywhere}.fatias b{text-align:right;font-variant-numeric:tabular-nums}
-.nota+.busca-loja{margin:.7rem 0 1rem}.guias{list-style:none;margin:.6rem 0 0;padding:0}.guias>li{padding:.7rem 0;border-top:1px solid var(--borda)}.guias summary{cursor:pointer;font-weight:600}.guias .passos{white-space:pre-line;overflow-wrap:anywhere;margin:.6rem 0;line-height:1.6}.guias form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.talvez{margin:.6rem 0;padding:.5rem .8rem;border-left:3px solid var(--azul);background:#f7f8fa;border-radius:4px;font-size:.9rem}
-.responder .nota{margin:0 0 .5rem}.foto-pronta img{display:block;max-width:100%;height:auto;border:1px solid var(--borda);border-radius:6px;margin:.6rem 0}.foto-acoes{display:flex;flex-wrap:wrap;gap:.5rem}.responder input[type=file]{display:block;margin:.4rem 0;max-width:100%}
-.responder{margin:.5rem 0}.responder summary{cursor:pointer;font-weight:600;font-size:.9rem}.responder form{margin:.4rem 0 0}.responder textarea{display:block;width:100%;max-width:36rem;margin:0 0 .5rem;padding:.5rem .7rem;border:1px solid var(--borda);border-radius:6px;font:inherit}
-.avaliar{margin-top:1rem}.avaliar p{margin:.5rem 0}.avaliar input[type=text]{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;width:100%;max-width:26rem;box-sizing:border-box}
-form.busca-loja input[type=search]{flex:1;font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid var(--borda);border-radius:6px;min-width:0}
-@media (max-width:600px){form.busca-loja{flex-wrap:wrap}form.busca-loja input[type=search]{flex:1 1 100%}}
-`
 
 // windowsCount: as atualizações do Windows que contam no número do menu.
 func windowsCount(w *winView) int {

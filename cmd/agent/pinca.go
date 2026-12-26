@@ -17,12 +17,12 @@ import (
 // pudesse escrever nela escolheria em que servidor o agente confia. changed: o conteúdo é outro, e o
 // serviço em execução precisa reiniciar para usá-lo.
 func pinCA(cfg *agentConfig, svcArgs []string) (args []string, changed bool, err error) {
-	if cfg.CAFile != "" && permanentCA(runtime.GOOS, cfg.CAFile, cfg.DataDir) {
+	if cfg.CAFile == "" || permanentCA(runtime.GOOS, cfg.CAFile, cfg.DataDir) {
 		return svcArgs, false, nil
 	}
-	data, err := caData(*cfg)
-	if err != nil || data == nil {
-		return svcArgs, false, err
+	data, err := os.ReadFile(cfg.CAFile) // #nosec G304 G703 -- opção de quem instala, já administrador da máquina
+	if err != nil {
+		return nil, false, fmt.Errorf("-ca-file: %w", err)
 	}
 	// Conferida aqui, e não só na leitura das opções: o arquivo pode ter mudado, e a cópia boa não pode
 	// ser trocada por uma que não serve.
@@ -39,21 +39,6 @@ func pinCA(cfg *agentConfig, svcArgs []string) (args []string, changed bool, err
 	}
 	cfg.CAFile = dest // o registro também usa a cópia
 	return append(withoutOption(svcArgs, "ca-file"), "-ca-file", dest), changed, nil
-}
-
-// caData: a CA do servidor: a do -ca-file ou a que veio no próprio instalador (setup.go). nil: as do sistema.
-func caData(cfg agentConfig) ([]byte, error) {
-	if cfg.CAFile == "" {
-		if ownSetup != nil && ownSetup.CA != "" {
-			return []byte(ownSetup.CA), nil
-		}
-		return nil, nil
-	}
-	data, err := os.ReadFile(cfg.CAFile) // #nosec G304 G703 -- opção de quem instala, já administrador da máquina
-	if err != nil {
-		return nil, fmt.Errorf("-ca-file: %w", err)
-	}
-	return data, nil
 }
 
 // permanentCA: o caminho é um lugar definitivo, mantido por um administrador: fica como está, e trocar

@@ -31,7 +31,7 @@ type offlineEnrollment struct {
 
 func readOffline(dir string) (offlineEnrollment, error) {
 	var p offlineEnrollment
-	b, err := os.ReadFile(filepath.Join(dir, offlineFile))
+	b, err := os.ReadFile(filepath.Join(dir, offlineFile)) // #nosec G703 -- nome fixo, na pasta de dados do agente
 	if err != nil {
 		return p, err
 	}
@@ -50,6 +50,12 @@ func enrolledOrWaiting(dir string) error {
 		}
 	}
 	return err
+}
+
+// waitingToEnroll: há um registro à espera do servidor, ou do token renovado.
+func waitingToEnroll(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, offlineFile))
+	return err == nil
 }
 
 func saveOffline(dir string, p offlineEnrollment) error {
@@ -74,11 +80,13 @@ func prepareOfflineInstall(cfg agentConfig, args []string, look config.Lookup) (
 		return nil, errors.New("informe um arquivo válido de token para a instalação offline")
 	}
 	p := offlineEnrollment{ServerURL: cfg.ServerURL, Token: token, HoldImage: cfg.ImageInstall, Relay: cfg.Relay}
-	ca, err := caData(cfg)
-	if err != nil {
-		return nil, errors.New("não foi possível ler a CA")
-	}
-	if ca != nil {
+	var ca []byte
+	if cfg.CAFile != "" {
+		var err error
+		ca, err = os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, errors.New("não foi possível ler a CA")
+		}
 		p.CAFile = filepath.Join(cfg.DataDir, "enrollment-ca.crt")
 	}
 	if old, err := readOffline(cfg.DataDir); err == nil {
@@ -187,12 +195,13 @@ func offlineAttempt(ctx context.Context, dir, version string) (credential.Creden
 	return c, err
 }
 
-func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string) (credential.Credential, error) {
+// waitOfflineEnrollment tenta até conseguir. firstTry (pode ser nil) fica sabendo como foi a primeira vez.
+func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, version string, firstTry func(error)) (credential.Credential, error) {
 	delay := 2 * time.Second
 	for {
 		p, err := readOffline(dir)
 		if errors.Is(err, os.ErrNotExist) {
-			return credential.Credential{}, credential.ErrNotEnrolled
+			return credential.Load(dir) // não há o que esperar, ou o install, rodado de novo, já registrou
 		}
 		if err != nil {
 			return credential.Credential{}, errors.New("configuração offline ilegível")
@@ -201,6 +210,10 @@ func waitOfflineEnrollment(ctx context.Context, logger *slog.Logger, dir, versio
 			logger.Info("imagem preparada: aguardando activate após Sysprep")
 		} else {
 			c, err := offlineAttempt(ctx, dir, version)
+			if firstTry != nil {
+				firstTry(err)
+				firstTry = nil
+			}
 			if err == nil {
 				logger.Info("registro adiado concluído")
 				return c, nil

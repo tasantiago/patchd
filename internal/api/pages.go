@@ -368,6 +368,9 @@ type machineView struct {
 	Time          *timelineView
 	Help          []helpRow    // pedidos de ajuda abertos desta máquina
 	Outages       []outageView // o lugar dela está sem contato
+	Stalled       string       // está ligada, com o agente parado (coverage.go)
+	SameName      []sameName   // outros computadores do parque com o nome deste
+	CentralGone   string       // o arquivo da Central sumiu dela (docs/antivirus.md)
 	Donuts        []donut
 }
 
@@ -684,6 +687,11 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Outages = a.outagesNow(id)
+	v.Stalled = a.stalledNote(ctx, id, d.LastSeenAt)
+	if v.SameName, err = a.sameNameAs(ctx, id); err != nil {
+		a.internalError(w, r, "procurar outro computador com este nome", err)
+		return
+	}
 	if v.Help, err = a.machineHelp(r.Context(), id); err != nil {
 		a.internalError(w, r, "ler os pedidos de ajuda", err)
 		return
@@ -874,37 +882,42 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <title>{{.Title}} · {{.Brand}}</title>{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}` + faviconLink + `
 ` + styleLink + `</head><body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-<input type="checkbox" id="menu" class="menu-chk" aria-label="recolher ou abrir o menu lateral">
-<aside class="lado" aria-label="menu lateral">
-<a class="marca" href="/painel/" title="{{.Brand}}">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + shieldSVG + `</span>{{end}}<span class="rot">{{.Brand}}</span></a>
-<div class="usuario" title="{{.Session.Greeting}} · {{.RoleLabel}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="rot"><strong>{{.Session.Greeting}}</strong><small>{{.RoleLabel}} · {{.Session.SourceLabel}}</small></span></div>
-<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar máquina</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Buscar máquina" maxlength="300" autocomplete="off"></form>
+<input type="checkbox" id="menu" class="menu-chk" aria-controls="menu-principal" aria-label="recolher ou abrir o menu lateral">
+<aside class="lado" id="menu-principal" aria-label="menu lateral">
+<a class="marca" href="/painel/" title="{{.Brand}}" aria-label="{{.Brand}} · Início">{{if .Logo}}<img src="{{.Logo}}" alt="" width="36" height="36">{{else}}<span class="escudo">` + shieldSVG + `</span>{{end}}<span class="rot">{{.Brand}}</span></a>
+<label class="fechar-menu" for="menu" title="Fechar menu" aria-hidden="true">` + icFecharMenu + `</label>
+<form class="busca-lado" method="get" action="/painel/buscar" role="search"><label for="busca-lado" class="sr">Buscar computador, pessoa ou código de erro</label>` + ui.IcBusca + `<input id="busca-lado" type="search" name="q" placeholder="Computador, pessoa, erro…" maxlength="300" autocomplete="off"></form>
 <nav aria-label="principal">
+<div class="nav-lista">
 <p class="grupo"><span class="rot">Navegação</span></p>
-<a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Início</span></a>
-<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "macs") (eq .Nav "linux")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
-{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "macs") (eq .Nav "linux")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
-{{if .Support}}<a href="/painel/pessoas" title="Quem está ligando? Ache a pessoa, os computadores dela e o resumo para o chamado" {{if eq .Nav "pessoas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPessoas + `<span class="rot">Pessoas</span></a>{{end}}
-{{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Descoberta de rede</span></a>{{end}}
+<a href="/painel/" title="Início" {{if eq .Nav "inicio"}}class="ativo" aria-current="page"{{end}}>` + ui.IcSistema + `<span class="rot">Início</span></a>
+<a href="/painel/parque" title="Computadores" {{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "macs") (eq .Nav "linux")}}class="ativo" aria-current="location"{{end}}>` + ui.IcFrota + `<span class="rot">Computadores</span></a>
+{{if or (eq .Nav "frota") (eq .Nav "inventario") (eq .Nav "aposentadas") (eq .Nav "lentidao") (eq .Nav "visita") (eq .Nav "renovacao") (eq .Nav "macs") (eq .Nav "linux")}}<div class="nav-context" role="group" aria-label="Computadores"><a href="/painel/parque"{{if eq .Nav "frota"}} class="sub-ativo" aria-current="page"{{end}}>Situação do parque</a><a href="/painel/inventario"{{if eq .Nav "inventario"}} class="sub-ativo" aria-current="page"{{end}}>Inventário e programas</a>{{if or .Badges.Macs (eq .Nav "macs")}}<a href="/painel/macs"{{if eq .Nav "macs"}} class="sub-ativo" aria-current="page"{{end}}>Macs</a>{{end}}{{if or .Badges.Linux (eq .Nav "linux")}}<a href="/painel/linux"{{if eq .Nav "linux"}} class="sub-ativo" aria-current="page"{{end}}>Linux</a>{{end}}<a href="/painel/lentidao"{{if eq .Nav "lentidao"}} class="sub-ativo" aria-current="page"{{end}}>Lentidão e quedas</a>{{if .Support}}<a href="/painel/visita"{{if eq .Nav "visita"}} class="sub-ativo" aria-current="page"{{end}}>Visita ao prédio</a>{{end}}<a href="/painel/renovacao"{{if eq .Nav "renovacao"}} class="sub-ativo" aria-current="page"{{end}}>Renovação</a><a href="/painel/aposentadas"{{if eq .Nav "aposentadas"}} class="sub-ativo" aria-current="page"{{end}}>Aposentadas</a></div>{{end}}
 <a href="/painel/ao-vivo" title="Ao vivo: o parque agora, com gráficos e mostradores" {{if eq .Nav "aovivo"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAoVivo + `<span class="rot">Ao vivo</span></a>
 <a href="/painel/alertas" title="Alertas de desempenho" {{if eq .Nav "alertas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAlertas + `<span class="rot">Alertas</span>{{with .Badges.Alerts}}<span class="cont" title="alertas de desempenho abertos e não reconhecidos">{{.}}</span>{{end}}</a>
-<a href="/painel/sistemas" title="Os sistemas da instituição estão no ar?" {{if eq .Nav "sistemas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcDescoberta + `<span class="rot">Sistemas</span>{{with .Badges.Down.Surprise}}<span class="cont" title="sistemas fora do ar agora">{{.}}</span>{{end}}</a>
+<a href="/painel/sistemas" title="Os sistemas da instituição estão no ar?" {{if eq .Nav "sistemas"}}class="ativo" aria-current="page"{{end}}>` + icServidores + `<span class="rot">Sistemas</span>{{with .Badges.Down.Surprise}}<span class="cont" title="sistemas fora do ar agora">{{.}}</span>{{end}}</a>
+<a href="/painel/mes" title="Relatório do mês" {{if eq .Nav "mes"}}class="ativo" aria-current="page"{{end}}>` + ui.IcGeral + `<span class="rot">Relatório do mês</span></a>
+<p class="grupo"><span class="rot">Atendimento</span></p>
+{{if .Support}}<a href="/painel/pessoas" title="Quem está ligando? Ache a pessoa, os computadores dela e o resumo para o chamado" {{if eq .Nav "pessoas"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPessoas + `<span class="rot">Pessoas</span></a>{{end}}
 {{if .Tickets}}<a href="/painel/atendimento" title="Pedidos de ajuda" {{if eq .Nav "atendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Pedidos de ajuda</span>{{with .Badges.Help}}<span class="cont" title="pedidos de ajuda que ninguém assumiu">{{.}}</span>{{end}}</a>{{else}}<a href="/painel/avisos" title="Avisos e guias" {{if eq .Nav "comunicacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcPedidos + `<span class="rot">Avisos e guias</span></a>{{end}}
+<a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos e sugestões aguardando a TI">{{.}}</span>{{end}}</a>
+<a href="/painel/erros" title="O que quer dizer este erro? Os códigos do Windows, dos instaladores, da impressora, da VPN e do navegador" {{if eq .Nav "erros"}}class="ativo" aria-current="page"{{end}}>` + ui.IcErros + `<span class="rot">Códigos de erro</span></a>
+<a href="/painel/ajuda" title="Ajuda e primeiros passos" {{if eq .Nav "ajuda"}}class="ativo" aria-current="page"{{end}}>` + icGuia + `<span class="rot">Ajuda e primeiros passos</span></a>
+<p class="grupo"><span class="rot">Gerenciar</span></p>
+{{if .Admin}}<a href="/painel/descoberta" title="Descoberta de rede" {{if eq .Nav "descoberta"}}class="ativo" aria-current="page"{{end}}>` + ui.IcDescoberta + `<span class="rot">Descoberta de rede</span></a>{{end}}
 <a href="/painel/shield" title="Proteção" {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}class="ativo" aria-current="location"{{end}}>` + ui.IcEscudo + `<span class="rot">Proteção</span></a>
 {{if or (eq .Nav "shield") (eq .Nav "visionone") (eq .Nav "seguranca") (eq .Nav "desaparecidos") (eq .Nav "pen-drives")}}<div class="nav-context" role="group" aria-label="Proteção"><a href="/painel/shield"{{if eq .Nav "shield"}} class="sub-ativo" aria-current="page"{{end}}>Indicadores e Shield</a><a href="/painel/seguranca"{{if eq .Nav "seguranca"}} class="sub-ativo" aria-current="page"{{end}}>Segurança dos dispositivos</a><a href="/painel/desaparecidos"{{if eq .Nav "desaparecidos"}} class="sub-ativo" aria-current="page"{{end}}>Desaparecidos</a>{{if .Support}}<a href="/painel/seguranca/pen-drives"{{if eq .Nav "pen-drives"}} class="sub-ativo" aria-current="page"{{end}}>Pen drives</a>{{end}}{{if .VisionOneOn}}<a href="/painel/visionone"{{if eq .Nav "visionone"}} class="sub-ativo" aria-current="page"{{end}}>Antivírus e risco</a>{{end}}</div>{{end}}
-<p class="grupo"><span class="rot">Gerenciar</span></p>
-<a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcSistema + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
+<a href="/painel/patch?aba=geral" title="Atualizações" {{if eq .Nav "patch"}}class="ativo" aria-current="location"{{end}}>` + ui.IcAtualizar + `<span class="rot">Atualizações</span>{{with .Badges.Sources}}<span class="cont" title="máquinas com a fonte de busca falhando">{{.}}</span>{{end}}{{with .Badges.ThirdParty}}<span class="cont" title="programas com versão nova para baixar ou aguardando aprovação">{{.}}</span>{{end}}</a>
 <a href="/painel/campanhas" title="Campanhas" {{if and (eq .Nav "campanhas") (ne .Sub "perguntas")}}class="ativo" aria-current="page"{{end}}>` + ui.IcCampanhas + `<span class="rot">Campanhas</span>{{with .Badges.Paused}}<span class="cont" title="campanhas pausadas">{{.}}</span>{{end}}</a>
-{{if .AppleOn}}<a href="/painel/apple"{{if eq .Nav "apple"}} class="ativo" aria-current="page"{{end}}>` + ui.IcFrota + `<span class="rot">Apple Business</span></a>{{end}}
 <a href="/painel/jobs" title="Execuções" {{if eq .Nav "jobs"}}class="ativo" aria-current="page"{{end}}>` + ui.IcJobs + `<span class="rot">Execuções</span></a>
 <a href="/painel/implantacao" title="Prédios e implantação" {{if eq .Nav "aneis"}}class="ativo" aria-current="page"{{end}}>` + ui.IcAneis + `<span class="rot">Prédios e horários</span></a>
-<a href="/painel/autoatendimento" title="Pedidos de software" {{if eq .Nav "autoatendimento"}}class="ativo" aria-current="page"{{end}}>` + ui.IcLoja + `<span class="rot">Pedidos de software</span>{{with .Badges.Requests}}<span class="cont" title="pedidos e sugestões aguardando a TI">{{.}}</span>{{end}}</a>
-{{if .Admin}}<a href="/painel/padronizacao" title="Padronização" {{if eq .Nav "padronizacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcConfig + `<span class="rot">Padronização</span></a>
-<details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>
-<p class="grupo"><span class="rot">Administração</span></p>
-<a href="/painel/configuracao" title="Configuração" {{if eq .Nav "configuracao"}}class="ativo" aria-current="location"{{end}}>` + ui.IcConfig + `<span class="rot">Configuração</span></a>{{end}}
-<a href="/painel/erros" title="O que quer dizer este erro? Os códigos do Windows, dos instaladores, da impressora, da VPN e do navegador" {{if eq .Nav "erros"}}class="ativo" aria-current="page"{{end}}>` + ui.IcErros + `<span class="rot">Códigos de erro</span></a>
-<a href="/painel/ajuda" title="Ajuda e primeiros passos" {{if eq .Nav "ajuda"}}class="ativo" aria-current="page"{{end}}>` + ui.IcBusca + `<span class="rot">Ajuda e primeiros passos</span></a>
+<a href="/painel/provisionamento" title="Provisionamento de computadores" {{if eq .Nav "provisionamento"}}class="ativo" aria-current="location"{{end}}>` + ui.IcProvisionar + `<span class="rot">Provisionamento</span></a>
+{{if .AppleOn}}<a href="/painel/apple" title="Apple Business"{{if eq .Nav "apple"}} class="ativo" aria-current="page"{{end}}>` + ui.IcFrota + `<span class="rot">Apple Business</span></a>{{end}}
+{{if .Admin}}<a href="/painel/padronizacao" title="Padronização" {{if eq .Nav "padronizacao"}}class="ativo" aria-current="page"{{end}}>` + ui.IcTerceiros + `<span class="rot">Padronização</span></a>
+<details class="nav-tools"{{if or (eq .Nav "scripts") (and (eq .Nav "campanhas") (eq .Sub "perguntas"))}} open{{end}}><summary title="Ferramentas avançadas">` + ui.IcScripts + `<span class="rot">Ferramentas avançadas</span><span class="nav-chevron" aria-hidden="true">›</span></summary><div class="nav-context"><a href="/painel/scripts"{{if eq .Nav "scripts"}} class="ativo" aria-current="page"{{end}}>Pacotes de scripts</a><a href="/painel/perguntas"{{if and (eq .Nav "campanhas") (eq .Sub "perguntas")}} class="ativo" aria-current="page"{{end}}>Perguntas ao parque</a></div></details>{{end}}
+</div>
+{{if .Admin}}<div class="nav-admin"><p class="grupo"><span class="rot">Administração</span></p>
+<a href="/painel/configuracao" title="Configuração" {{if eq .Nav "configuracao"}}class="ativo" aria-current="location"{{end}}>` + ui.IcConfig + `<span class="rot">Configuração</span></a></div>{{end}}
 </nav></aside>
 <label for="menu" class="veu" aria-hidden="true"></label>
 <div class="area">
@@ -912,17 +925,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label for="menu" class="hamb" title="Recolher ou abrir o menu">` + ui.IcMenu + `<span class="sr">menu</span></label>
 <nav class="trilha" aria-label="onde você está">{{with .Section}}<span class="secao">{{.}}</span><span class="sep" aria-hidden="true">›</span>{{end}}{{with .Parent}}<a class="secao" href="{{.Href}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end}}<span class="titulo">{{.Leaf}}</span></nav>
 <form class="busca-topo" method="get" action="/painel/buscar" role="search"><label for="busca-topo" class="sr">Buscar computador ou pessoa por nome, IP, série, tombo ou ID, ou um código de erro</label>` + ui.IcBusca + `<input id="busca-topo" type="search" name="q" placeholder="Buscar: computador, pessoa, IP, erro…" maxlength="300" autocomplete="off" accesskey="k" title="Nome do computador, IP, pessoa, número de série, tombo ou começo do ID; ou um código de erro. Um resultado só abre direto."><button type="submit" class="sr">Buscar</button></form>
-<a class="header-help" href="/painel/ajuda{{with .PageGuide}}#{{.ID}}{{end}}">Ajuda</a>
-<span class="selos">{{if .ServerVersion}}<span class="selo" title="versão do servidor">Servidor <b>{{.ServerVersion}}</b></span>{{end}}{{if .AgentVersion}}<span class="selo" title="versão do agente publicada para as máquinas">Agente <b>{{.AgentVersion}}</b></span>{{end}}</span>
-<details class="conta"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome">{{.Session.Greeting}}</span>` + ui.IcAbaixo + `</summary>
+{{template "page-guide" .}}
+<details class="conta" name="atalho-painel"><summary title="{{.Session.Username}}"><span class="avatar" aria-hidden="true">{{.Initials}}</span><span class="nome"><strong>{{.Session.Greeting}}</strong><small>{{.RoleLabel}} · {{.Session.SourceLabel}}</small></span>` + ui.IcAbaixo + `</summary>
 <div class="conta-menu"><p><strong>{{.Session.Greeting}}</strong><span>{{.Session.Username}} · {{.Session.SourceLabel}} · {{.Session.Role}}</span></p>
 <a href="/painel/autenticador">Segundo fator</a>{{if .TelegramMine}}<a href="/painel/telegram">Meu Telegram</a>{{end}}
+{{if or .ServerVersion .AgentVersion}}<span class="selos">{{if .ServerVersion}}<span class="selo" title="versão do servidor">Servidor <b>{{.ServerVersion}}</b></span>{{end}}{{if .AgentVersion}}<span class="selo" title="versão do agente publicada para as máquinas">Agente <b>{{.AgentVersion}}</b></span>{{end}}</span>{{end}}
 <form method="post" action="/painel/sair"><button type="submit" class="sair">` + ui.IcSair + `Sair</button></form></div></details>
 </header>
 <main id="conteudo" tabindex="-1">
 {{if .Flash}}<p class="aviso ok" role="status">{{.Flash}}</p>{{end}}{{if .Evaluating}}<p class="aviso atencao" role="status">{{.Evaluating}}</p>{{end}}
 {{if .Error}}<p class="aviso erro" role="alert">{{.Error}}</p>{{end}}
-{{template "page-guide" .}}
 {{end}}
 
 {{define "fim"}}</main></div></body></html>{{end}}
@@ -1017,7 +1029,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{template "fim"}}{{end}}
 
-{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/nao-autorizados"{{if eq . "nao-autorizados"}} class="ativa" aria-current="page"{{end}}>Não autorizados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
+{{define "inventario-abas"}}<nav class="abas" aria-label="abas do Inventário"><a href="/painel/inventario"{{if eq . "equipamentos"}} class="ativa" aria-current="page"{{end}}>Equipamentos</a><a href="/painel/inventario/sem-agente"{{if eq . "sem-agente"}} class="ativa" aria-current="page"{{end}}>Sem o agente</a><a href="/painel/inventario/programas"{{if eq . "programas"}} class="ativa" aria-current="page"{{end}}>Programas instalados</a><a href="/painel/inventario/duplicados"{{if eq . "duplicados"}} class="ativa" aria-current="page"{{end}}>Programas duplicados</a><a href="/painel/inventario/nao-autorizados"{{if eq . "nao-autorizados"}} class="ativa" aria-current="page"{{end}}>Não autorizados</a><a href="/painel/inventario/acesso-remoto"{{if eq . "acesso"}} class="ativa" aria-current="page"{{end}}>Acesso remoto</a></nav>{{end}}
 
 {{define "programas"}}{{template "topo" .}}
 <h1>Inventário <span class="muted">› Programas instalados</span></h1>
@@ -1222,6 +1234,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <div id="integridade">{{with .Integrity}}{{if .OK}}<p class="aviso ok" role="status">Trilha íntegra: {{.Chained}} evento(s) encadeado(s), do {{.FirstID}} ao {{.LastID}}{{if .Legacy}} ({{.Legacy}} anterior(es) ao encadeamento, sem hash){{end}}. Último hash: <code>{{.LastHash}}</code> — compare com a âncora do log do servidor ("auditoria: âncora") para saber se nada foi apagado do fim.</p>
 {{else}}<p class="aviso erro" role="alert">Trilha QUEBRADA no evento {{.BrokenID}}: {{.Problem}}. {{.Chained}} evento(s) conferido(s). Guarde esta tela e o log do servidor; veja docs/operacao.md, "Auditoria à prova de adulteração".</p>{{end}}{{end}}
 {{if .Admin}}<form class="acao" method="post" action="/painel/configuracao/auditoria/conferir"><button class="sec" type="submit">Conferir a integridade</button> <span class="muted">cada evento leva o hash do anterior: apagar ou alterar um evento quebra a corrente</span></form>{{end}}</div>
+{{if .Admin}}{{template "siem" .SIEM}}{{end}}
 <form class="busca" method="get" action="/painel/configuracao"><input type="hidden" name="aba" value="auditoria">
 <input type="search" name="usuario" value="{{.Q.User}}" maxlength="64" placeholder="Usuário (exato)" aria-label="usuário">
 <select name="acao" aria-label="ação"><option value="">Todas as ações</option><optgroup label="Grupos">{{range .Groups}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup><optgroup label="Ações">{{range .Actions}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select>
@@ -1252,23 +1265,21 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{if .URL}}<form class="acao" method="post" enctype="multipart/form-data" action="/painel/configuracao/aparencia/logo"><input type="hidden" name="op" value="remover"><button class="perigo" type="submit">Remover o logotipo</button></form>{{end}}
 <p class="muted nota">PNG ou JPEG, até {{.MaxKB}} KB e {{.MaxSide}}×{{.MaxSide}} pixels. Quadrado (ou quase) e com fundo transparente fica melhor sobre o azul da barra. O servidor confere o conteúdo, não o nome do arquivo, e a troca fica na auditoria.</p></div></div></div>{{end}}{{end}}
 {{if eq .Tab "agente"}}<div class="card"><div class="card-cab"><h2>Instalar em computadores</h2><span class="muted">{{if .Version}}agente {{.Version}} · {{end}}um arquivo só por sistema</span></div>
-<p>Crie um token e baixe, na página que abre, o instalador do sistema: Windows (.exe), Mac (.pkg) ou Linux (.deb e .rpm). O endereço do servidor, a CA e o token já vão dentro.</p>{{if not .Files}}<p class="aviso">Ainda não há instaladores. {{.FilesNote}}</p>{{end}}
+<p>Crie um token e baixe, na página que abre, o instalador do sistema: Windows (.msi), Mac (.pkg) ou Linux (.deb e .rpm). O endereço do servidor, a CA e o token já vão dentro.</p>{{if not .Files}}<p class="aviso">Ainda não há instaladores. {{.FilesNote}}</p>{{end}}
 <form class="grade" method="post" action="/painel/configuracao/agente/token">
 <label for="nota">Descrição</label><input id="nota" name="nota" maxlength="{{.MaxNote}}" placeholder="ex.: notebooks da diretoria, outubro">
 <label for="validade">Validade</label><select id="validade" name="validade">{{range .TTLs}}<option value="{{.Hours}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 <label for="usos">Máquinas</label><input id="usos" name="usos" type="number" min="0" max="{{.MaxUses}}" value="1">
-<span>Onde vale</span><span class="escolhas">
-<label class="opcao-linha"><input type="radio" name="onde" value="interna" checked> <span><b>Só na rede interna</b> <small class="muted">o comum: a máquina se registra dentro da rede</small></span></label>
-<label class="opcao-linha"><input type="radio" name="onde" value="rele"> <span><b>Só pelo relé</b> <small class="muted">para um notebook que nunca entra na rede: uso único (ignora Máquinas), só vale pela porta do relé e vence em até 7 dias</small></span></label>
-<label class="opcao-linha"><input type="radio" name="onde" value="ambos"> <span><b>Na rede interna e pelo relé</b> <small class="muted">para um lote de notebooks instalado de uma vez (pela ferramenta de distribuição), dentro ou fora da rede: sem teto de 50 máquinas (0 permite usos ilimitados) e vence em até 7 dias. O agente tenta o servidor direto e, sem resposta, o relé</small></span></label>
-</span>
-<span></span><span><button type="submit">Criar token</button> <span class="muted">O token aparece uma única vez, com os instaladores. Máquinas: 0 permite usos ilimitados. Sem vencimento só vale para a opção Só na rede interna.</span></span>
+<span></span><span><button type="submit">Criar token</button> <span class="muted">Os instaladores ficam na página do token: clique nele, na lista abaixo, para baixar de novo. Máquinas: 0 permite usos ilimitados. {{if .Relay}}Ele vale dentro da rede e fora dela, pelo relé: enquanto valer, quem tiver o instalador registra um computador de qualquer lugar. {{end}}Para uma GPO: 30 dias e Máquinas 0; perto de vencer, o patchd avisa, e renovar não troca o arquivo.</span></span>
 </form></div>
+{{template "recusados" .}}
 <div class="card"><div class="card-cab"><h2>Tokens de registro</h2><span class="muted">os mesmos do patchd-server token</span></div>
 {{if .Tokens}}<div class="tabela"><table><thead><tr><th>ID</th><th>Descrição</th><th>Criado</th><th>Vence</th><th>Usos</th><th>Estado</th><th></th></tr></thead>
-<tbody>{{range .Tokens}}<tr><td class="num">{{.ID}}</td><td>{{.Note}}</td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}</td><td>{{.Status}}{{if .Relay}} · <span class="muted">pelo relé</span>{{else if .Both}} · <span class="muted">rede interna e relé</span>{{end}}</td>
-<td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: o token aparece uma vez só, junto com os instaladores.</p>{{end}}</div>
+<tbody>{{range .Tokens}}<tr><td class="num"><a href="/painel/configuracao/agente/token/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/configuracao/agente/token/{{.ID}}">{{.Note}}</a></td><td>{{.Created}}</td><td>{{.Expires}}</td><td class="num">{{.Uses}} de {{if .MaxUses}}{{.MaxUses}}{{else}}ilimitados{{end}}{{with .LastUse}}<br><small class="muted">último {{.}}</small>{{end}}</td><td>{{.Status}}{{with .Soon}} · <span class="v-laranja">{{.}}</span>{{end}}</td>
+<td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>
+{{with .Renew}}<tr class="renovar"><td></td><td colspan="6"><details><summary>Renovar o token {{.ID}}</summary>{{template "renovar-token" .}}</details></td></tr>{{end}}{{end}}</tbody></table></div>
+<p class="muted">Renovar dá prazo e quantidade novos ao mesmo token: o instalador que já foi distribuído continua servindo. O revogado não volta.</p>
+{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: os instaladores ficam na página dele.</p>{{end}}</div>
 <details class="settings-diagnostics"><summary>Arquivos separados, para quem monta o próprio pacote</summary>
 <div class="card"><div class="card-cab"><h2>Executáveis{{if .Version}} da versão {{.Version}}{{end}}</h2><span class="muted">a versão publicada, a mesma que os agentes recebem na atualização</span></div>
 {{if .Files}}<div class="tabela"><table><thead><tr><th>Sistema</th><th>Arquitetura</th><th>Arquivo</th><th>Tamanho</th><th>SHA-256</th></tr></thead>
@@ -1326,10 +1337,9 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "token-criado"}}{{template "topo" .}}
 <p><a href="/painel/configuracao?aba=agente">← Configuração › Agente</a></p>
 <h1>Token de registro {{.ID}}</h1>
-<p class="aviso atencao">Baixe agora: os instaladores levam o token dentro, e ele não será mostrado de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
-{{if .Both}}<p class="aviso">Token <b>da rede interna e do relé</b>: registra até {{.Uses}} máquina(s), dentro da rede ou fora dela, pelo relé ({{.Relay}}), até {{.Expires}}. Use o mesmo arquivo em todas (na ferramenta de distribuição, como SYSTEM); o agente tenta o servidor direto e, sem resposta, registra pelo relé. Revogue o token quando o lote terminar.</p>
-{{else if .Relay}}<p class="aviso">Token <b>pelo relé</b>: vale para uma máquina só, e só fora da rede, pelo relé ({{.Relay}}). Dentro da rede ele é recusado: use um token comum. Os instaladores e os comandos já levam o endereço do relé; o agente tenta o servidor direto e, sem resposta, registra pelo relé.</p>{{end}}
-<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
+<p class="aviso atencao">Os instaladores levam o token dentro. Para baixar outra hora, clique no token em Configuração › Agente; só o valor escrito, no fim desta página, não aparece de novo. Validade: {{.Expires}}, para {{if .Uses}}{{.Uses}} máquina(s){{else}}usos ilimitados{{end}}{{if .Note}} ({{.Note}}){{end}}.</p>
+{{with .Relay}}<p class="muted">Vale dentro da rede e fora dela: o agente tenta o servidor direto e, sem resposta, o relé ({{.}}). Os instaladores já levam os dois endereços.</p>
+{{end}}<div class="card" id="windows"><div class="card-cab"><h2>Windows</h2>{{if .Version}}<span class="muted">patchd-agent {{.Version}}</span>{{end}}</div>{{template "instalador-windows" .Windows}}
 <details{{if .Windows.Problem}} open{{end}}><summary>Pelo PowerShell, com os arquivos separados</summary><p class="muted">Na pasta com o executável{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.WinCommand}}</pre></details></div>
 <div class="card" id="linux"><div class="card-cab"><h2>Linux</h2></div>{{template "instalador-linux" .Linux}}
 <details{{if .Linux.Problem}} open{{end}}><summary>Pelo terminal, com os arquivos separados</summary><p class="muted">Na pasta com o agente{{if .CA}} e o ca.crt{{end}}, baixados em Configuração › Agente.</p><pre class="comando">{{.LinCommand}}</pre></details></div>
@@ -1524,6 +1534,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-programa"}}{{template "topo" .}}
 <p><a href="/painel/patch?aba=terceiros">← Programas de terceiros</a></p>
 <h1>{{.P.Program}}</h1>
+{{with .Effect}}<p class="aviso atencao" role="alert"><b>Pode ter feito mal:</b> {{.}}. <a href="/painel/lentidao#depois">Ver os computadores</a>. Para segurar, use <b>Parar a entrega</b>.</p>{{end}}
 {{if .Custom}}<p class="muted">Incluído pelo painel.{{if .Admin}} <a href="/painel/patch/terceiros/incluir?editar={{.P.AppID}}">Editar ou excluir</a>{{end}}</p>{{end}}
 <div class="card"><dl class="dados">
 <dt>Referência</dt><dd>{{if .P.Reference}}<code>{{.P.Reference}}</code>{{else}}—{{end}}</dd>
@@ -1693,6 +1704,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "patch-item"}}{{template "topo" .}}
 <p><a href="/painel/patch">← Patch</a></p>
 <h1><code>{{.Item.ID}}</code> {{if .Item.Approval}}<span class="estado em_dia">aprovado</span>{{else}}<span class="estado reboot_pendente">aguardando aprovação</span>{{end}}</h1>
+{{with .Effect}}<p class="aviso atencao" role="alert"><b>Pode ter feito mal:</b> {{.}}. <a href="/painel/lentidao#depois">Ver os computadores</a>. Para segurar, use <b>Parar a entrega</b>.</p>{{end}}
 <div class="grade2">
 <div class="card"><div class="card-cab"><h2>Item</h2></div><dl class="dados">
 <dt>Tipo</dt><dd>{{if .Item.Kind}}{{.Item.Kind}}{{else}}—{{end}}</dd>
@@ -1732,6 +1744,9 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{range .SourceAlerts}}<p class="aviso {{.Level}}" role="alert">{{.Text}}</p>{{end}}
 {{if and .Isolated (ne .Tab "seguranca")}}<p class="aviso erro" role="alert">🚧 {{.Isolated}} <a href="/painel/maquinas/{{.D.MachineID}}?aba=seguranca#isolar">Abrir</a></p>{{end}}
 {{with .Missing}}<p class="aviso erro" role="alert">🚨 {{.Text}} <a href="{{.Href}}">O que fazer e de onde ele falou</a></p>{{end}}
+{{with .CentralGone}}<p class="aviso atencao" role="alert">🛡️ {{.}} <a href="/painel/inventario/sem-agente?ver=sem-central">O que fazer</a></p>{{end}}
+{{template "mesmo-nome" .}}
+{{with .Stalled}}<p class="aviso atencao" role="alert">🔌 {{.}} <a href="/painel/inventario/sem-agente?ver=parados">Os outros assim</a></p>{{end}}
 {{range .Notes}}<p class="aviso nota-fixa">📝 {{.Text}} <small class="muted">({{.By}}, {{.When}}) <a href="/painel/maquinas/{{$.D.MachineID}}?aba=tempo#anotacoes">anotações</a></small></p>{{end}}
 {{template "sistemas-fora" .Badges.Down}}{{template "quedas" .Outages}}{{range .Help}}<p class="aviso atencao">🙋 <a href="{{.Href}}">Pedido de ajuda nº {{.ID}}</a> de {{.Person}}, {{.Wait}}: {{.Category}} · {{.Text}} <span class="job {{.Class}}">{{.StateLabel}}</span></p>{{end}}
 <nav class="abas" aria-label="abas do equipamento">{{range .Tabs}}<a href="{{.Href}}"{{if .Active}} class="ativa" aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="cont">{{.Count}}</span>{{end}}</a>{{end}}</nav>
@@ -2083,8 +2098,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 {{define "campanhas"}}{{template "topo" .}}
 <h1>Automação <span class="muted">› Campanhas</span></h1>
 {{template "automacao-abas" "campanhas"}}
-<p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra “Como usar esta página” para entender pausas e reenvios.</p>
-<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
+<p class="muted">Distribua uma tarefa para os locais escolhidos, com piloto e horário definidos. Confira as atualizações aprovadas antes de criar e acompanhe o resultado de cada etapa. Abra <b>Ajuda</b>, no alto, para entender pausas e reenvios.</p>
+{{template "campanhas-que-repetem" .}}<div class="card"><div class="card-cab"><h2>{{if .Archived}}Campanhas arquivadas{{else}}Campanhas recentes{{end}}</h2>
 <span class="acoes">{{if .Archived}}<a href="/painel/campanhas">← Campanhas</a>{{else}}{{if and .Admin .NFinished}}<form class="inline" method="post" action="/painel/campanhas/arquivar-encerradas"><button class="sec" type="submit" title="tiram da lista as concluídas e as canceladas; nada se perde">Arquivar as encerradas ({{.NFinished}})</button></form>{{end}}{{if .NArchived}} <a href="/painel/campanhas?arquivadas=1">Arquivadas ({{.NArchived}})</a>{{end}}{{end}}</span></div>{{if .Rows}}<div class="tabela"><table>
 <thead><tr><th>ID</th><th>Nome</th><th>Tipo</th><th>Alvo</th><th>Etapas</th><th>Estado</th><th>Detalhe</th><th>Criada</th></tr></thead>
 <tbody>{{range .Rows}}<tr><td class="num"><a href="/painel/campanhas/{{.ID}}">{{.ID}}</a></td><td><a href="/painel/campanhas/{{.ID}}">{{.Name}}</a></td><td>{{.Type}}</td><td>{{.Sources}}</td><td>{{if .Legacy}}<span class="muted">antiga · grupos de implantação removidos</span> {{end}}{{.Rings}}</td>
@@ -2134,6 +2149,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </fieldset>
 <fieldset class="campo"><legend>Ligar pela rede</legend><label class="opcao"><input type="checkbox" name="ligar" value="1" {{if .Form.Wake}}checked{{end}}><span><b>Ligar as desligadas no início da janela e desligar depois as que o patchd ligou</b>
 <small>só com a janela do prédio ou o horário fixo, e só na etapa liberada; o agente só desliga sem ninguém conectado. Precisa do Wake on LAN pronto e de um agente ligado em cada sub-rede</small></span></label></fieldset>
+{{template "campanha-repetir" .Form.Repeat}}{{if .Form.Origin}}<input type="hidden" name="origem" value="{{.Form.Origin}}">{{end}}
 <div class="acoes"><button type="submit">Conferir</button> <span class="muted">Nada é criado antes da conferência.</span></div>
 </form></section>{{end}}
 {{template "fim"}}{{end}}
@@ -2148,18 +2164,20 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <dt>Piloto</dt><dd>{{if .Scope.PilotL}}{{.Scope.PilotL}} ({{.Scope.PilotN}} equipamento(s)){{else}}sem piloto{{end}}</dd>
 <dt>Observação</dt><dd>{{if .Scope.PilotL}}{{.ObserveL}} depois de o piloto terminar sem falha{{else}}— (sem piloto, uma etapa só){{end}}</dd>
 {{if .Form.Wake}}<dt>Ligar pela rede</dt><dd>{{.WakeL}}; desligar depois as que o patchd ligou</dd>{{end}}
-<dt>Reenvios automáticos</dt><dd>{{if .Form.Resend}}até {{.Form.Resend}} vez(es) por máquina, nas falhas e nos expirados{{else}}nenhum: a primeira falha pausa a campanha{{end}}</dd>
+<dt>Reenvios automáticos</dt><dd>{{if .Form.Resend}}até {{.Form.Resend}} vez(es) por máquina, nas falhas e nos expirados{{else}}nenhum: a primeira falha pausa a campanha{{end}}</dd>{{if .RepeatL}}
+<dt>Repetir</dt><dd>{{.RepeatL}}</dd>{{end}}
 </dl></div>
 {{if .Changed}}<p class="aviso atencao">O escopo mudou desde a conferência (equipamentos entraram, saíram ou mudaram de lugar, ou uma janela mudou). Confira de novo antes de criar.</p>{{end}}
 {{template "campanha-entrega" .}}{{template "campanha-escopo-conferir" .Scope}}
 {{range .Warnings}}<p class="aviso atencao">{{.}}</p>{{end}}
-<p>Ao criar, o servidor libera a primeira etapa no próximo minuto: os jobs vão para máquinas de verdade.</p>
+{{if .Form.Repeat.Later}}<p>Ao criar, nada executa: a primeira execução sai na data da repetição.</p>{{else}}<p>Ao criar, o servidor libera a primeira etapa no próximo minuto: os jobs vão para máquinas de verdade.</p>{{end}}
 <form class="lote" id="criar" method="post" action="/painel/campanhas/nova">
 <input type="hidden" name="nome" value="{{.Form.Name}}"><input type="hidden" name="tipo" value="{{.Form.Type}}">
 <input type="hidden" name="fontes" value="{{.Form.Sources}}"><input type="hidden" name="quando" value="{{.Form.When}}"><input type="hidden" name="hora" value="{{.Form.DailyStart}}"><input type="hidden" name="duracao" value="{{.Form.DailyDur}}">
 <input type="hidden" name="programa" value="{{.Form.Program}}"><input type="hidden" name="programa_linux" value="{{.Form.Linux}}"><input type="hidden" name="aviso" value="{{.Form.Delay}}">{{if .Form.Microsoft}}<input type="hidden" name="microsoft" value="1">{{end}}{{if .Form.Close}}<input type="hidden" name="fechar" value="{{.Form.Close}}">{{end}}<input type="hidden" name="reenvios" value="{{.Form.Resend}}">{{if .Form.Wake}}<input type="hidden" name="ligar" value="1">{{end}}
 <input type="hidden" name="observacao" value="{{.Form.ObserveH}}"><input type="hidden" name="prazo" value="{{.Form.TTLH}}">
 {{range .Scope.Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}<input type="hidden" name="escopo_hash" value="{{.Scope.Digest}}">
+{{range .Form.Repeat.Hidden}}<input type="hidden" name="{{.Value}}" value="{{.Label}}">{{end}}{{if .Form.Origin}}<input type="hidden" name="origem" value="{{.Form.Origin}}">{{end}}
 {{if .Form.RemoveKey}}<input type="hidden" name="remover_so" value="{{.Form.RemoveOS}}"><input type="hidden" name="remover_nome" value="{{.Form.RemoveKey}}"><input type="hidden" name="remover_fab" value="{{.Form.RemovePub}}">{{range .Form.RemoveVersions}}<input type="hidden" name="versao" value="{{.}}">{{end}}{{end}}
 <button type="submit" name="confirmar" value="1">Criar campanha</button>
 <button class="sec" type="submit" name="corrigir" value="1">Corrigir</button>
@@ -2199,7 +2217,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <label><input type="checkbox" name="confirmo" value="1" required> Entendo que a campanha some de vez; os jobs dela continuam em Automação › Jobs, sem a ligação com ela.</label>
 <button class="perigo" type="submit">Excluir de vez</button></form></details>{{end}}
 </div>{{end}}</div>
-{{if .Progress}}<div class="card" id="progresso"><div class="card-cab"><h2>Progresso por prédio</h2><span class="muted">{{len .Progress}} linha(s)</span></div><div class="tabela"><table>
+{{template "campanha-repeticao" .}}{{if .Progress}}<div class="card" id="progresso"><div class="card-cab"><h2>Progresso por prédio</h2><span class="muted">{{len .Progress}} linha(s)</span></div><div class="tabela"><table>
 <thead><tr><th>Etapa</th><th>Prédio</th><th>Equip.</th><th>Concluídos</th><th>Em execução</th><th>Aguardando janela</th><th>Aguardando piloto</th><th>Adiados</th><th>Falhas</th><th>Dispensados</th><th>Sem job</th><th>Próxima janela</th></tr></thead>
 <tbody>{{range .Progress}}<tr><td>{{.Stage}}</td><td>{{.Name}}</td><td class="num">{{.Total}}</td><td class="num">{{.Done}}</td><td class="num">{{.Running}}</td><td class="num">{{.WaitWindow}}</td><td class="num">{{.WaitPilot}}</td><td class="num">{{.Postponed}}</td><td class="num">{{.Failed}}</td><td class="num">{{.Dismissed}}</td><td class="num">{{.NoJob}}</td><td>{{.Next}}</td></tr>{{end}}</tbody></table></div>
 <p class="muted">"Sem job": a etapa foi liberada e a máquina ficou fora (o motivo está nas liberações: em dia, mudou de prédio, aposentada...).</p></div>{{end}}

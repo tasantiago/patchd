@@ -14,12 +14,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/jobs"
+	"github.com/tasantiago/patchd/internal/platform"
 	"github.com/tasantiago/patchd/internal/protocol"
 )
 
@@ -62,6 +64,12 @@ type Sensors struct {
 	Autostart func(ctx context.Context) (list []AutoEntry, extra string, err error)
 	// Certs: os certificados digitais (internal/certs). nil: não se aplica.
 	Certs func(ctx context.Context, now time.Time) ([]protocol.DiagCert, error)
+	// Do que só existe aqui (onlyhere.go). Roots: onde olhar fora das contas. Remote: o arquivo está só na nuvem. Local: a pasta está num
+	// disco deste computador. Mount: path está em outro sistema de arquivos que base. nil: não se aplica.
+	Roots  func() []Root
+	Remote func(fs.FileInfo) bool
+	Local  func(path string) bool
+	Mount  func(path, base string) bool
 }
 
 // Answer responde a pergunta.
@@ -88,6 +96,8 @@ func (s Sensors) Answer(ctx context.Context, p jobs.QueryParams) jobs.QueryAnswe
 		a = s.autostart(ctx, p.Arg)
 	case jobs.SensorCerts:
 		a = s.certs(ctx, p.Arg, time.Now())
+	case jobs.SensorOnlyHere:
+		a = s.onlyHere(ctx, time.Now())
 	default:
 		a = jobs.QueryAnswer{Value: "sensor desconhecido"}
 	}
@@ -110,6 +120,8 @@ func (s Sensors) file(arg string) jobs.QueryAnswer {
 		return jobs.QueryAnswer{Value: "erro ao ler", Extra: err.Error()}
 	case info.IsDir():
 		return jobs.QueryAnswer{Value: "é uma pasta"}
+	case !info.Mode().IsRegular(): // um cano, um dispositivo: ler esperaria para sempre
+		return jobs.QueryAnswer{Value: "não é um arquivo comum"}
 	}
 	extra := []string{fmt.Sprintf("%d bytes", info.Size()), "modificado em " + info.ModTime().UTC().Format("2006-01-02 15:04") + " UTC"}
 	if info.Size() <= maxHash {
@@ -127,7 +139,11 @@ func (s Sensors) file(arg string) jobs.QueryAnswer {
 }
 
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path) // #nosec G304 -- pergunta assinada, caminho conferido; só leitura, para o hash
+	path, err := filepath.EvalSymlinks(path) // a pergunta vale para o arquivo a que o atalho leva
+	if err != nil {
+		return "", err
+	}
+	f, err := platform.OpenPlain(path)
 	if err != nil {
 		return "", err
 	}

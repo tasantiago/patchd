@@ -2,29 +2,19 @@ package cmdexec
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 
 	"github.com/tasantiago/patchd/internal/jobs"
 )
 
 func TestArgs(t *testing.T) {
 	a := Args(jobs.CommandParams{Shell: jobs.ShellPowerShell, Command: `Get-Service "Spooler" | fl`})
-	raw, err := base64.StdEncoding.DecodeString(a[len(a)-1])
-	if err != nil || a[len(a)-2] != "-EncodedCommand" || len(raw)%2 != 0 {
-		t.Fatalf("%v %v", a, err)
-	}
-	u := make([]uint16, len(raw)/2)
-	for i := range u {
-		u[i] = uint16(raw[2*i]) | uint16(raw[2*i+1])<<8
-	}
-	if s := string(utf16.Decode(u)); !strings.HasSuffix(s, `;Get-Service "Spooler" | fl`) || !strings.Contains(s, "OutputEncoding") {
-		t.Errorf("powershell: %q", s)
+	if s := a[len(a)-1]; a[len(a)-2] != "-Command" || !strings.HasSuffix(s, `;Get-Service "Spooler" | fl`) || !strings.Contains(s, "OutputEncoding") {
+		t.Errorf("powershell: %q", a)
 	}
 	if a := Args(jobs.CommandParams{Shell: jobs.ShellCmd, Command: `dir "C:\Program Files"`}); strings.Join(a, " ") != `/d /s /c "chcp 65001>nul & dir "C:\Program Files""` {
 		t.Errorf("cmd: %q", a)

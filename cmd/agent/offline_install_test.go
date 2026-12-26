@@ -100,7 +100,7 @@ func TestOfflineWaitCancellation(t *testing.T) {
 	if err := saveOffline(dir, offlineEnrollment{ServerURL: "https://unreachable.invalid", Token: "patchd_enr_test", HoldImage: true}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := waitOfflineEnrollment(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), dir, "test")
+	_, err := waitOfflineEnrollment(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), dir, "test", nil)
 	if err != context.Canceled {
 		t.Fatalf("shutdown ignored: %v", err)
 	}

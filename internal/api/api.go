@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/aftereffect"
 	"github.com/tasantiago/patchd/internal/bioslegacy"
 	"github.com/tasantiago/patchd/internal/campaign"
 	"github.com/tasantiago/patchd/internal/canal"
@@ -35,8 +36,10 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/safego"
+	"github.com/tasantiago/patchd/internal/siem"
 	"github.com/tasantiago/patchd/internal/srvhealth"
 	"github.com/tasantiago/patchd/internal/standardization"
 	"github.com/tasantiago/patchd/internal/store"
@@ -151,8 +154,12 @@ type Store interface {
 	Questions(ctx context.Context, limit int) ([]store.Question, error)
 	Question(ctx context.Context, id int64) (store.Question, bool, error)
 	QuestionJobs(ctx context.Context, id int64) ([]store.QuestionJob, error)
+	LastAnswer(ctx context.Context, machineID, sensor string) (store.Question, store.QuestionJob, bool, error)
 	// Perguntas em lista (as que olham cada usuário da máquina): os itens de cada resposta.
 	MachinesWithCapability(ctx context.Context, capability string) ([]string, error)
+	EnrolledAt(ctx context.Context, ids []string) (map[string]time.Time, error)
+	siem.Store
+	RecordSecurity(ctx context.Context, e store.SecurityEvent) error
 	// A segurança dos dispositivos (docs/seguranca-dispositivos.md).
 	Posture(ctx context.Context, machineID string) (store.MachinePosture, bool, error)
 	Postures(ctx context.Context) ([]store.MachinePosture, error)
@@ -192,6 +199,19 @@ type Store interface {
 	MachineNotes(ctx context.Context, machineID string) ([]store.MachineNote, error)
 	PinMachineNote(ctx context.Context, machineID string, id int64, pinned bool) (bool, error)
 	RemoveMachineNote(ctx context.Context, machineID string, id int64, by string, at time.Time) (bool, error)
+	// Provisionamento de computadores (docs/provisionamento.md).
+	SaveProvisionImage(ctx context.Context, i provision.Image) (int64, bool, error)
+	ProvisionImages(ctx context.Context) ([]provision.Image, error)
+	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
+	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
+	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
+	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
+	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
+	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
+	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
+	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
 	OpenMissingCase(ctx context.Context, c store.MissingCase) (int64, bool, error)
 	CloseMissingCase(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
@@ -238,7 +258,7 @@ type Store interface {
 	TempAdmins(ctx context.Context, f store.TempAdminFilter) ([]store.TempAdmin, error)
 	UpdateTempAdmin(ctx context.Context, t store.TempAdmin, was string) (bool, error)
 	SaveExperience(ctx context.Context, m store.MachineExperience) error // docs/lentidao.md
-	Experiences(ctx context.Context, since time.Time) ([]store.MachineExperience, error)
+	aftereffect.Store                                                    // as leituras das quedas, quando começaram e o que foi instalado
 	// Pedidos de ajuda (helpdesk.go).
 	CreateHelpTicket(ctx context.Context, t helpdesk.Ticket) (int64, error)
 	HelpTicket(ctx context.Context, id int64) (helpdesk.Ticket, []helpdesk.Event, bool, error)
@@ -269,6 +289,11 @@ type Store interface {
 	People(ctx context.Context) ([]store.Person, error)
 	MachinesOfAccount(ctx context.Context, account string) ([]store.MachinePerson, error)
 	MachinesWithError(ctx context.Context, code string, since time.Time) (int, error)
+	JobTallies(ctx context.Context, from, to time.Time) ([]store.JobTally, error) // docs/relatorio-do-mes.md
+	MachinesDone(ctx context.Context, types []string, from, to time.Time) (int, error)
+	MachinesRestarting(ctx context.Context, since time.Time) ([]string, error)
+	FleetMoves(ctx context.Context, from, to time.Time) (in, out int, first time.Time, err error)
+	FleetHardware(ctx context.Context) (map[string]store.MachineHardware, error)
 	HealthReadings(ctx context.Context, since time.Time) ([]store.MachineHealth, error)
 	PinnedNotes(ctx context.Context) ([]store.MachineNote, error)
 	HelpGuides(ctx context.Context) ([]helpdesk.Guide, error)
@@ -368,6 +393,15 @@ type Store interface {
 	RequestResend(ctx context.Context, id int64, reasons []string, detail, from string) (bool, error)
 	ArchiveCampaigns(ctx context.Context, ids []int64, archive bool, at time.Time) (int, error)
 	DeleteCampaign(ctx context.Context, id int64) (bool, error)
+	// As que repetem (docs/campanhas-que-repetem.md).
+	CampaignRepeats(ctx context.Context) ([]campaign.Repeat, error)
+	CampaignRepeat(ctx context.Context, origin int64) (campaign.Repeat, bool, error)
+	SetCampaignRepeat(ctx context.Context, r campaign.Repeat) error
+	StopCampaignRepeat(ctx context.Context, origin int64) (bool, error)
+	SkipCampaignRepeat(ctx context.Context, origin int64, due, next, at time.Time, note string) (bool, error)
+	CreateRepeatedCampaign(ctx context.Context, c campaign.Campaign, targets []campaign.Target, due, next time.Time) (int64, bool, error)
+	LatestRun(ctx context.Context, origin int64) (campaign.Campaign, bool, error)
+	CampaignRuns(ctx context.Context, origin int64, limit int) ([]campaign.Run, error)
 	CampaignWakes(ctx context.Context, id int64, idx int) ([]campaign.WakeRecord, error)
 	// O terminal do administrador (docs/terminal.md).
 	MachineCapabilities(ctx context.Context, id string) ([]string, error)
@@ -380,10 +414,23 @@ type Store interface {
 	CampaignJobs(ctx context.Context, id int64, idx int) ([]campaign.JobState, error)
 	// Tokens de registro pelo painel (Aula 15.2): os mesmos do patchd-server token.
 	CreateEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
-	CreateRelayEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time) (int64, error)
-	CreateBothEnrollmentToken(ctx context.Context, hash []byte, note string, expiresAt time.Time, maxUses int) (int64, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	CopyEnrollmentToken(ctx context.Context, id int64, hash []byte, by string) (bool, error)
 	RevokeEnrollmentToken(ctx context.Context, id int64) (bool, error)
+	RenewEnrollmentToken(ctx context.Context, id int64, expiresAt time.Time, more int) (bool, error)
+	// Quem tentou se registrar e não pôde (refusals.go, migração 0142).
+	NoteRefusedEnrollment(ctx context.Context, r identity.RefusedEnrollment) error
+	RefusedEnrollments(ctx context.Context) ([]identity.RefusedEnrollment, error)
+	ClearRefusedEnrollments(ctx context.Context) (int64, error)
+	// A lista contra a qual o parque é conferido (coverage.go, migração 0144).
+	SaveCoverageList(ctx context.Context, l store.CoverageList) error
+	CoverageList(ctx context.Context) (store.CoverageList, bool, error)
+	DeleteCoverageList(ctx context.Context) (bool, error)
+	SaveCoverageExemption(ctx context.Context, e store.CoverageExemption) (bool, error)
+	CoverageExemptions(ctx context.Context) ([]store.CoverageExemption, error)
+	DeleteCoverageExemption(ctx context.Context, name string) (bool, error)
+	// Os computadores de que o arquivo da Central sumiu (docs/antivirus.md).
+	CentralsGone(ctx context.Context) ([]store.CentralGone, error)
 	// O vínculo dos admins com o Telegram (telegram_panel.go, migração 0099).
 	TelegramLinks(ctx context.Context) ([]store.TelegramLink, error)
 	TelegramLinkByID(ctx context.Context, id int64) (store.TelegramLink, bool, error)
@@ -480,74 +527,79 @@ type api struct {
 
 	repoCache *protocol.RepoCache // nil: o check-in não anuncia o cache de repositórios
 
-	directory   Directory                            // nil: só usuários locais
-	compliance  ComplianceSource                     // nil: sem estado de compliance (armazenamento em memória)
-	custom      *customApps                          // programas incluídos pelo painel (customapps.go); nil: desligado
-	chocoSearch ChocoDescriber                       // a busca "Do Chocolatey" do Incluir programa; nil: sem ela
-	egFind      EvergreenFinder                      // a busca "Do Evergreen" do Incluir programa (a lista); nil: sem ela
-	egDescribe  EvergreenDescriber                   // e o aplicativo escolhido
-	tpManifest  *thirdparty.Live                     // regras de terceiros, para conferir o job thirdparty (Aula 14.4)
-	tpFetch     PackageFetcher                       // Aula 23.3: baixar pelo painel; nil: só pela linha de comando
-	fetches     tpFetchBoard                         // Aula 23.3: o download em andamento e o último de cada programa
-	assets      assetCache                           // Aula 23.6: o patrimônio, pelo tombo
-	invList     listCache                            // a lista do Inventário por alguns segundos (listcache.go)
-	discovery   *scanState                           // Aula 23.7: a varredura em andamento
-	netDial     descoberta.Dial                      // Aula 23.7: a sondagem TCP; nil: o dialer padrão
-	netLookup   func(context.Context, string) string // Aula 23.7: reverse-DNS; nil: o DNS do sistema
-	jobKey      ed25519.PrivateKey                   // nil: o painel mostra os jobs, mas não cria (Aula 8.2)
-	escrow      *escrowKey                           // guarda da senha da BIOS (Aula 21.4); nil: desligada
-	publicURL   string                               // URL HTTPS anunciada aos agentes (Aula 9.2); vazio: sem botão de troca
-	timezone    string                               // fuso sugerido nas janelas dos prédios
-	brand       string                               // nome no topo do painel (Aula 11.3)
-	oidc        *oidc.Provider                       // login pelo RHBK (Aula 9.4); nil: desligado
-	oidcLogins  oidcPending                          // logins pelo RHBK em andamento (state → nonce e PKCE)
-	metrics     *Metrics                             // contadores da Aula 10.2; nil: desligados
-	health      *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
-	limiter     loginLimiter                         // falhas de login por usuário+IP e por IP
-	channel     *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
-	screen      *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
-	live        liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
-	winCache    *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
-	items       itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
-	programs    programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
-	factorKey   [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
-	ring        func()                               // adianta os avisos (baits.go); nil: sem avisos
-	missing     missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
-	places      placeCache                           // o prédio de cada máquina (notices.go)
-	tower       tower                                // a queda em massa (outages.go)
-	systems     systemsWatch                         // os sistemas da instituição estão no ar? (systems.go)
-	softFleetAt atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
-	softMissed  atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
-	repeats     repeats                              // o clique duplo nos formulários do painel (repeat.go)
-	peopleSeen  peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
-	photoSeen   sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
-	helpNew     sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
-	dups        dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
-	delivery    *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
-	signers     signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
-	creds       credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
-	gate        *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
-	downloads   downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
-	agentLimits agentLimiter                         // requisições por máquina (Aula 20.5)
-	hashSlots   chan struct{}                        // conferências de senha simultâneas
-	system      *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
-	agentCA     []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
-	adInfo      *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
-	notifier    *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
-	chrome      chromeCache                          // contadores do menu e logotipo (Aula 19.1)
-	shield      shieldState                          // Atende+ Shield (shield.go)
-	acronymsMu  sync.Mutex                           // as siglas dos nomes de lugar (params.go)
-	acronyms    string
-	acronymsSet bool
-	params      Settings                   // parâmetros pela tela (Aula 19.2); nil: só o .env
-	repoCacheFn func() *protocol.RepoCache // anúncio do cache calculado a cada check-in (Aula 19.2)
+	directory    Directory                            // nil: só usuários locais
+	compliance   ComplianceSource                     // nil: sem estado de compliance (armazenamento em memória)
+	custom       *customApps                          // programas incluídos pelo painel (customapps.go); nil: desligado
+	chocoSearch  ChocoDescriber                       // a busca "Do Chocolatey" do Incluir programa; nil: sem ela
+	egFind       EvergreenFinder                      // a busca "Do Evergreen" do Incluir programa (a lista); nil: sem ela
+	egDescribe   EvergreenDescriber                   // e o aplicativo escolhido
+	tpManifest   *thirdparty.Live                     // regras de terceiros, para conferir o job thirdparty (Aula 14.4)
+	tpFetch      PackageFetcher                       // Aula 23.3: baixar pelo painel; nil: só pela linha de comando
+	fetches      tpFetchBoard                         // Aula 23.3: o download em andamento e o último de cada programa
+	assets       assetCache                           // Aula 23.6: o patrimônio, pelo tombo
+	invList      listCache                            // a lista do Inventário por alguns segundos (listcache.go)
+	effect       aftereffect.Service                  // o que começou depois de uma atualização, por alguns minutos (aftereffect.go)
+	covCache     coverageCache                        // o parque conferido, por alguns minutos (coverage.go)
+	discovery    *scanState                           // Aula 23.7: a varredura em andamento
+	netDial      descoberta.Dial                      // Aula 23.7: a sondagem TCP; nil: o dialer padrão
+	netLookup    func(context.Context, string) string // Aula 23.7: reverse-DNS; nil: o DNS do sistema
+	jobKey       ed25519.PrivateKey                   // nil: o painel mostra os jobs, mas não cria (Aula 8.2)
+	escrow       *escrowKey                           // guarda da senha da BIOS (Aula 21.4); nil: desligada
+	publicURL    string                               // URL HTTPS anunciada aos agentes (Aula 9.2); vazio: sem botão de troca
+	timezone     string                               // fuso sugerido nas janelas dos prédios
+	brand        string                               // nome no topo do painel (Aula 11.3)
+	oidc         *oidc.Provider                       // login pelo RHBK (Aula 9.4); nil: desligado
+	oidcLogins   oidcPending                          // logins pelo RHBK em andamento (state → nonce e PKCE)
+	metrics      *Metrics                             // contadores da Aula 10.2; nil: desligados
+	health       *srvhealth.Monitor                   // a aba Saúde (docs/saude-servidor.md); nil: desligada
+	limiter      loginLimiter                         // falhas de login por usuário+IP e por IP
+	channel      *canal.Hub                           // canal em tempo real (internal/canal); nil: só o check-in
+	screen       *tela.Hub                            // a Tela remota (screen.go): as sessões, na memória
+	live         liveCache                            // a leitura da página Ao vivo, guardada por alguns segundos (live.go)
+	winCache     *wucache.Cache                       // o cache das atualizações do Windows (docs/cache-windows.md); nil: desligado
+	items        itemsCache                           // a lista de pendências do parque, por um minuto (itemscache.go)
+	programs     programsCache                        // os programas instalados no parque, por alguns minutos (programs.go)
+	factorKey    [32]byte                             // sorteada na partida: o login em duas etapas sem a chave mestra (secondfactor.go)
+	ring         func()                               // adianta os avisos (baits.go); nil: sem avisos
+	provisioning provisionCache                       // as fichas que esperam um computador voltar (provisionarrive.go)
+	missing      missingCache                         // as máquinas com caso de desaparecimento aberto (missing.go)
+	places       placeCache                           // o prédio de cada máquina (notices.go)
+	tower        tower                                // a queda em massa (outages.go)
+	systems      systemsWatch                         // os sistemas da instituição estão no ar? (systems.go)
+	softFleetAt  atomic.Int64                         // quando o parque foi conferido com a lista de não autorizados (softpolicy.go)
+	softMissed   atomic.Bool                          // um inventário ficou sem essa conferência (o banco falhou): refazer a do parque
+	repeats      repeats                              // o clique duplo nos formulários do painel (repeat.go)
+	peopleSeen   peopleSeen                           // quem já contou hoje em cada computador (machinepeople.go)
+	photoSeen    sync.Map                             // quem já abriu cada foto de pedido (helpdesk_photo.go): a auditoria registra a primeira vez
+	helpNew      sync.Mutex                           // um pedido de ajuda novo por vez (helpdesk.go)
+	dups         dupCache                             // os programas duplicados, por alguns minutos (duplicates.go)
+	delivery     *delivery.Service                    // a entrega automática do que foi aprovado (delivery.go); nil: desligada
+	signers      signerCache                          // quem assinou cada instalador guardado (tpsigner.go)
+	creds        credCache                            // a credencial de cada máquina, por um minuto (credcache.go)
+	gate         *agentGate                           // a fila dos agentes (agentgate.go); nil: sem fila
+	downloads    downloadTracker                      // os downloads em andamento, para a aba Saúde (downloads.go)
+	agentLimits  agentLimiter                         // requisições por máquina (Aula 20.5)
+	hashSlots    chan struct{}                        // conferências de senha simultâneas
+	siemSeen     siemSeen                             // os eventos que já foram há pouco
+	enrolling    chan struct{}                        // registros de computador simultâneos
+	system       *SystemInfo                          // Configuração › Sistema (Aula 15.2); nil: só o que a API sabe
+	agentCA      []byte                               // PATCHD_AGENT_CA_FILE: a CA oferecida na aba Agente (Aula 15.2)
+	adInfo       *ADInfo                              // Configuração › Acesso: as variáveis do AD e o teste (Aula 15.3)
+	notifier     *notifierState                       // e-mail para a equipe (Aula 18.5); nil: desligado
+	chrome       chromeCache                          // contadores do menu e logotipo (Aula 19.1)
+	shield       shieldState                          // Atende+ Shield (shield.go)
+	acronymsMu   sync.Mutex                           // as siglas dos nomes de lugar (params.go)
+	acronyms     string
+	acronymsSet  bool
+	params       Settings                   // parâmetros pela tela (Aula 19.2); nil: só o .env
+	repoCacheFn  func() *protocol.RepoCache // anúncio do cache calculado a cada check-in (Aula 19.2)
 }
 
 // New monta o handler da API, já com ID de requisição, log de acesso e recuperação de pânico.
 func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	a := &api{store: st, logger: logger, now: func() time.Time { return time.Now().UTC() }, brand: "patchd",
-		hashSlots: make(chan struct{}, loginConcurrent), discovery: &scanState{},
-		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}}
+		hashSlots: make(chan struct{}, loginConcurrent), enrolling: make(chan struct{}, enrollSlots), discovery: &scanState{},
+		stdPolicies: &standardization.PolicyCache{TTL: stdPolicyTTL}, stdRecent: map[string]time.Time{}, effect: aftereffect.Service{Store: st}}
 	_, _ = rand.Read(a.factorKey[:]) // nunca falha (crypto/rand, Go 1.24+)
 	for _, o := range opts {
 		o(a)
@@ -561,6 +613,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 		safego.Loop(a.bg, a.logger, "senha do administrador local", a.localAdminLoop) // as vencidas e as reveladas
 		safego.Loop(a.bg, a.logger, "FileVault", a.fileVaultLoop)                     // docs/filevault.md
 		safego.Loop(a.bg, a.logger, "sistemas no ar", a.systemsLoop)                  // docs/sistemas.md
+		safego.Loop(a.bg, a.logger, "envio ao SIEM", a.siemLoop)                      // docs/siem.md
 	}
 	if a.tg != nil && a.tgServe != nil {
 		a.tgServe(a.runTelegramBot) // o robô do Telegram (telegram_bot.go), depois de todas as opções
@@ -578,31 +631,48 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("POST /painel/maquinas/{id}/admin-tempo", a.sameOrigin(a.adminAction(a.tempAdminGiveAction)))           // docs/admin-temporario.md
-	mux.Handle("POST /painel/maquinas/{id}/admin-tempo/{n}/tirar", a.sameOrigin(a.adminAction(a.tempAdminStopAction))) // idem
-	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                     // docs/comparar.md
-	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                        // docs/lentidao.md
-	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                    // docs/seguranca-dispositivos.md
-	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                            // docs/macos.md
-	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                         // idem
-	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                // idem
-	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                           // idem
-	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                 // idem
-	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                  // idem
-	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                 // idem
-	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                   // idem
-	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                          // docs/linux.md
-	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                       // idem
-	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                    // docs/linux.md
-	mux.Handle("POST /painel/linux/conta-de-suporte", a.sameOrigin(a.adminAction(a.linuxSupportAction)))               // docs/admin-local.md
-	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))              // idem
-	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                // idem
-	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))           // docs/admin-local.md
-	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                            // docs/desaparecidos.md
-	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
-	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
-	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))        // idem
-	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                   // docs/pen-drives.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo", a.sameOrigin(a.adminAction(a.tempAdminGiveAction)))             // docs/admin-temporario.md
+	mux.Handle("POST /painel/maquinas/{id}/admin-tempo/{n}/tirar", a.sameOrigin(a.adminAction(a.tempAdminStopAction)))   // idem
+	mux.Handle("GET /painel/comparar", a.panelPage(a.comparePage))                                                       // docs/comparar.md
+	mux.Handle("GET /painel/lentidao", a.panelPage(a.slowPage))                                                          // docs/lentidao.md
+	mux.Handle("GET /painel/seguranca", a.panelPage(a.posturePage))                                                      // docs/seguranca-dispositivos.md
+	mux.Handle("GET /painel/macs", a.panelPage(a.macsPage))                                                              // docs/macos.md
+	mux.Handle("GET /painel/macs.csv", a.panelPage(a.macsCSV))                                                           // idem
+	mux.Handle("POST /painel/macs/atualizar", a.sameOrigin(a.adminAction(a.macsOrder)))                                  // idem
+	mux.Handle("GET /painel/macs/programas", a.panelPage(a.macProgramsPage))                                             // idem
+	mux.Handle("POST /painel/macs/programas/{acao}", a.sameOrigin(a.adminAction(a.macProgramsAction)))                   // idem
+	mux.Handle("GET /painel/macs/programas/incluir", a.adminAction(a.macIncludePage))                                    // idem
+	mux.Handle("POST /painel/macs/programas/incluir", a.sameOrigin(a.adminAction(a.macIncludeAction)))                   // idem
+	mux.Handle("POST /painel/macs/programas/tirar", a.sameOrigin(a.adminAction(a.macExcludeAction)))                     // idem
+	mux.Handle("GET /painel/linux", a.panelPage(a.linuxPage))                                                            // docs/linux.md
+	mux.Handle("GET /painel/linux.csv", a.panelPage(a.linuxCSV))                                                         // idem
+	mux.Handle("GET /painel/linux/programas", a.supportAction(a.linuxProgramsPage))                                      // docs/linux.md
+	mux.Handle("POST /painel/linux/conta-de-suporte", a.sameOrigin(a.adminAction(a.linuxSupportAction)))                 // docs/admin-local.md
+	mux.Handle("POST /painel/linux/programas/incluir", a.sameOrigin(a.adminAction(a.linuxIncludeAction)))                // idem
+	mux.Handle("POST /painel/linux/programas/tirar", a.sameOrigin(a.adminAction(a.linuxExcludeAction)))                  // idem
+	mux.Handle("POST /painel/macs/conta-de-suporte/{acao}", a.sameOrigin(a.adminAction(a.macSupportAction)))             // docs/admin-local.md
+	mux.Handle("GET /painel/desaparecidos", a.panelPage(a.missingListPage))                                              // docs/desaparecidos.md
+	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                             // idem
+	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))            // idem
+	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))          // idem
+	mux.Handle("GET /painel/provisionamento", a.panelPage(a.provisionListPage))                                          // docs/provisionamento.md
+	mux.Handle("GET /painel/provisionamento/nova", a.supportAction(a.provisionNewPage))                                  // idem
+	mux.Handle("POST /painel/provisionamento", a.sameOrigin(a.supportAction(a.provisionCreateAction)))                   // idem
+	mux.Handle("GET /painel/provisionamento/{id}", a.panelPage(a.provisionPage))                                         // idem
+	mux.Handle("GET /painel/provisionamento/{id}/alterar", a.supportAction(a.provisionEditPage))                         // idem
+	mux.Handle("POST /painel/provisionamento/{id}", a.sameOrigin(a.supportAction(a.provisionUpdateAction)))              // idem
+	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))     // idem
+	mux.Handle("POST /painel/provisionamento/{id}/autorizar", a.sameOrigin(a.supportAction(a.provisionAuthorizeAction))) // idem
+	mux.Handle("POST /painel/provisionamento/{id}/desautorizar", a.sameOrigin(a.supportAction(a.provisionRevokeAction))) // idem
+	mux.Handle("POST /painel/provisionamento/{id}/pronto", a.sameOrigin(a.supportAction(a.provisionLinkAction)))         // idem
+	mux.Handle("GET /painel/provisionamento/historico", a.panelPage(a.provisionHistoryPage))                             // idem
+	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
+	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem
+	mux.Handle("POST /painel/provisionamento/{id}/entregar", a.sameOrigin(a.supportAction(a.provisionDeliverAction)))    // idem
+	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                         // idem
+	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                   // idem
+	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                   // idem
+	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                     // docs/pen-drives.md
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)
 	mux.Handle("GET /painel/visionone/equipamentos.csv", a.panelPage(a.visionOneDevicesCSV))
@@ -681,8 +751,11 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/pessoas/ver", a.supportAction(a.personPage))           // idem
 	mux.Handle("GET /painel/etiquetas", a.panelPage(a.labelsPage))                 // docs/etiquetas.md
 	mux.Handle("GET /painel/visita", a.supportAction(a.visitPage))                 // docs/visita.md
-	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage))    // os programas instalados, por sistema
-	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))      // um programa: versões e máquinas
+	mux.Handle("GET /painel/mes", a.panelPage(a.monthPage))                        // docs/relatorio-do-mes.md
+	mux.Handle("GET /painel/renovacao", a.panelPage(a.renewalPage))                // docs/renovacao.md
+	mux.Handle("GET /painel/renovacao.csv", a.panelPage(a.renewalCSV))
+	mux.Handle("GET /painel/inventario/programas", a.panelPage(a.programsPage)) // os programas instalados, por sistema
+	mux.Handle("GET /painel/inventario/programa", a.panelPage(a.programPage))   // um programa: versões e máquinas
 	mux.Handle("POST /painel/maquinas/{id}/recado", a.sameOrigin(a.supportAction(a.messageAction)))
 	mux.Handle("POST /painel/maquinas/{id}/anotacoes", a.sameOrigin(a.supportAction(a.noteAction)))
 	mux.Handle("GET /painel/atendimento", a.panelPage(a.helpQueuePage))
@@ -720,6 +793,12 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/autorizar", a.sameOrigin(a.adminAction(a.softPolicyAllowAction)))
 	mux.Handle("POST /painel/inventario/nao-autorizados/{id}/remover", a.sameOrigin(a.adminAction(a.softPolicyRemoveAction)))
 	mux.Handle("GET /painel/inventario/duplicados", a.panelPage(a.dupsPage))
+	mux.Handle("GET /painel/inventario/sem-agente", a.panelPage(a.coveragePage)) // docs/cobertura.md
+	mux.Handle("GET /painel/inventario/sem-agente.csv", a.panelPage(a.coverageCSV))
+	mux.Handle("POST /painel/inventario/sem-agente/lista", a.sameOrigin(a.adminAction(a.coverageListAction)))
+	mux.Handle("POST /painel/inventario/sem-agente/lista/apagar", a.sameOrigin(a.adminAction(a.coverageClearAction)))
+	mux.Handle("POST /painel/inventario/sem-agente/dispensar", a.sameOrigin(a.adminAction(a.coverageExemptAction)))
+	mux.Handle("POST /painel/inventario/sem-agente/contar", a.sameOrigin(a.adminAction(a.coverageCountAction)))
 	mux.Handle("GET /painel/inventario/acesso-remoto", a.panelPage(a.remoteFleetPage)) // a supervisão da Tela remota (docs/tela-remota.md)   // o mesmo programa mais de uma vez na máquina
 	mux.Handle("GET /painel/inventario/duplicado", a.panelPage(a.dupPage))
 	mux.Handle("POST /painel/inventario/duplicado/remover", a.sameOrigin(a.adminAction(a.dupRemoveAction)))
@@ -753,6 +832,8 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/maquinas/{id}/terminal/abrir", a.sameOrigin(a.adminAction(a.terminalOpenAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/comando", a.sameOrigin(a.adminAction(a.terminalCommandAction)))
 	mux.Handle("POST /painel/maquinas/{id}/terminal/fechar", a.sameOrigin(a.adminAction(a.terminalCloseAction)))
+	mux.Handle("GET /painel/maquinas/{id}/formatar", a.supportAction(a.formatPage)) // docs/antes-de-formatar.md
+	mux.Handle("POST /painel/maquinas/{id}/formatar", a.sameOrigin(a.supportAction(a.formatAction)))
 	mux.Handle("POST /painel/maquinas/{id}/diagnostico", a.sameOrigin(a.supportAction(a.diagnosisAction)))                       // docs/diagnostico.md
 	mux.Handle("POST /painel/maquinas/{id}/isolar", a.sameOrigin(a.adminAction(a.isolateAction)))                                // docs/isolar.md
 	mux.Handle("POST /painel/maquinas/{id}/isolar/voltar", a.sameOrigin(a.adminAction(a.releaseAction)))                         // idem
@@ -840,13 +921,17 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/configuracao", a.adminAction(a.settingsPage))
 	mux.Handle("GET /painel/configuracao/auditoria.csv", a.adminAction(a.auditCSV))
 	mux.Handle("POST /painel/configuracao/auditoria/conferir", a.sameOrigin(a.adminAction(a.auditVerifyAction)))
+	mux.Handle("POST /painel/configuracao/auditoria/siem", a.sameOrigin(a.adminAction(a.siemTestAction)))
 	mux.Handle("GET /painel/configuracao/agente/arquivo/{name}", a.adminAction(a.agentFile))
 	mux.Handle("GET /painel/configuracao/agente/ca.crt", a.adminAction(a.agentCAFile))
 	mux.Handle("POST /painel/configuracao/agente/token", a.sameOrigin(a.adminAction(a.createTokenAction)))
+	mux.Handle("GET /painel/configuracao/agente/token/{id}", a.adminAction(a.tokenPage)) // tokenpage.go
 	mux.Handle("POST /painel/configuracao/agente/windows", a.sameOrigin(a.adminAction(a.winInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/mac", a.sameOrigin(a.adminAction(a.macInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/linux", a.sameOrigin(a.adminAction(a.linuxInstallerAction)))
 	mux.Handle("POST /painel/configuracao/agente/token/{id}/revogar", a.sameOrigin(a.adminAction(a.revokeTokenAction)))
+	mux.Handle("POST /painel/configuracao/agente/token/{id}/renovar", a.sameOrigin(a.adminAction(a.renewTokenAction)))
+	mux.Handle("POST /painel/configuracao/agente/recusados/limpar", a.sameOrigin(a.adminAction(a.clearRefusedAction)))
 	mux.Handle("POST /painel/configuracao/parametros", a.sameOrigin(a.adminAction(a.paramsAction)))                // Aula 19.2
 	mux.Handle("POST /painel/configuracao/parametros/restaurar", a.sameOrigin(a.adminAction(a.paramsResetAction))) // Aula 19.2
 	mux.Handle("POST /painel/configuracao/aparencia/logo", a.sameOrigin(a.adminAction(a.logoAction)))              // Aula 19.1
@@ -963,6 +1048,11 @@ func (a *api) submitInventory(w http.ResponseWriter, r *http.Request, id string)
 		a.internalError(w, r, "gravar inventário", err)
 		return
 	}
+	serial := ""
+	if rep.Hardware != nil {
+		serial = rep.Hardware.SerialNumber
+	}
+	a.noteArrival(r.Context(), id, serial, rep.OS.Hostname)
 	a.checkClock(r, id, rep.CollectedAt)
 	if stored {
 		a.checkSoftwarePolicy(r.Context(), id, rep)

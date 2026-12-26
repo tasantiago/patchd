@@ -158,11 +158,12 @@ func (e *Executor) Execute(ctx context.Context, jobID int64, p jobs.ScriptParams
 }
 
 // command monta o argv. O arquivo vai como argumento do interpretador, nunca concatenado
-// numa linha de comando.
+// numa linha de comando. No PowerShell, a política RemoteSigned já roda o script, que o agente
+// gravou neste computador; com Bypass, a linha é a mesma dos ataques, e o antivírus desconfia.
 func command(prog, runner, entry string, args []string) (string, []string) {
 	switch runner {
 	case bundle.RunnerPowerShell:
-		return prog, append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", entry}, args...)
+		return prog, append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", entry}, args...)
 	case bundle.RunnerCmd:
 		// cmd.exe tem regras próprias, diferentes das do argv de um executável.
 		// Operadores/expansões foram recusados na validação; cada valor é delimitado.

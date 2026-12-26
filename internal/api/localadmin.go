@@ -125,8 +125,9 @@ func (a *api) machineBoxKey(ctx context.Context, id string) ([]byte, error) {
 }
 
 // rotateLocalAdmin sorteia, guarda e só então manda a senha nova. today: a que a conta de suporte de um Mac tem hoje, se alguém a
-// digitou. refusal: por que nada foi pedido.
-func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID int64, refusal string, err error) {
+// digitou. chosen: uma pessoa escolheu este computador; só assim vai junto a senha de hoje que é de todos os Macs. Quem registra um Mac
+// que não existe, com o token de um instalador copiado, não pode recebê-la sozinho. refusal: por que nada foi pedido.
+func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string, chosen bool) (jobID int64, refusal string, err error) {
 	if why := a.localAdminReady(); why != "" {
 		return 0, why, nil
 	}
@@ -159,8 +160,13 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID
 	}
 	var old []string // o Linux troca sem a de antes: quem manda é o root
 	if slices.Contains(caps, protocol.CapabilityLocalAdminMac) {
-		if old, err = a.oldLocalAdmin(ctx, id, account, today, takeOver, box); err != nil {
+		if old, err = a.oldLocalAdmin(ctx, id, account, today, takeOver && chosen, box); err != nil {
 			return 0, "", err
+		}
+		if !chosen && len(old) == 0 { // sem ela, a troca falharia naquele Mac
+			if wait, err := a.needsToday(ctx, id, account); err != nil || wait {
+				return 0, "a conta abre o disco deste Mac: escolha-o em Computadores › Macs, no quadro da conta de suporte", err
+			}
 		}
 	}
 	pw := adminpw.Generate()
@@ -199,10 +205,19 @@ func (a *api) rotateLocalAdmin(ctx context.Context, id, by, today string) (jobID
 	return rec.ID, "", nil
 }
 
+// needsToday: a conta abre o disco deste Mac, e a senha de hoje está na guarda, à espera de alguém escolher para quais ela vai.
+func (a *api) needsToday(ctx context.Context, id, account string) (bool, error) {
+	if _, ok, err := a.store.MacSupportPassword(ctx, account); err != nil || !ok {
+		return false, err
+	}
+	h, ok, err := a.store.HostState(ctx, id)
+	return ok && h.State != nil && h.State.Mac != nil && slices.Contains(h.State.Mac.Owners, account), err
+}
+
 // oldLocalAdmin: as senhas que podem estar valendo na conta de suporte de um Mac, fechadas para ele: a que alguém digitou agora
-// (today), as da guarda e, se o agente assume a conta (takeOver), a que a TI guardou como a de hoje em todos. O macOS só troca a senha
+// (today), as da guarda e, com shared, a que a TI guardou como a de hoje em todos. O macOS só troca a senha
 // de uma conta que abre o disco com a de antes.
-func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, takeOver bool, box []byte) (old []string, err error) {
+func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, shared bool, box []byte) (old []string, err error) {
 	list, err := a.store.LocalAdminPasswords(ctx, id)
 	if err != nil {
 		return nil, err
@@ -219,12 +234,12 @@ func (a *api) oldLocalAdmin(ctx context.Context, id, account, today string, take
 		}
 		plain = append(plain, pw)
 	}
-	if takeOver {
-		shared, err := a.macSupportToday(ctx, account)
+	if shared {
+		common, err := a.macSupportToday(ctx, account)
 		if err != nil {
 			return nil, err
 		}
-		plain = append(plain, shared)
+		plain = append(plain, common)
 	}
 	for i, pw := range plain {
 		if pw == "" || slices.Contains(plain[:i], pw) || len(old) >= jobs.MaxOldPasswords {
@@ -415,7 +430,7 @@ func (a *api) localAdminPass(ctx context.Context) (n int, err error) {
 		if !localAdminDue(vale, l, days, now) || now.Sub(seen[id]) > localAdminSeen {
 			continue
 		}
-		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto, "")
+		_, refusal, err := a.rotateLocalAdmin(ctx, id, localAdminAuto, "", false)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", short(id), err))
 			if len(errs) > 5 {
@@ -559,7 +574,7 @@ func (a *api) localAdminRotateAction(w http.ResponseWriter, r *http.Request, s p
 		http.Redirect(w, r, localAdminBack(id, adminpw.ErrOld.Error()), http.StatusSeeOther)
 		return
 	}
-	job, refusal, err := a.rotateLocalAdmin(r.Context(), id, s.Username, today)
+	job, refusal, err := a.rotateLocalAdmin(r.Context(), id, s.Username, today, true)
 	if errors.Is(err, jobs.ErrMachineUnavailable) {
 		http.NotFound(w, r)
 		return

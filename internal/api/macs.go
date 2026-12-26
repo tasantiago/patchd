@@ -538,7 +538,7 @@ func (a *api) macsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.ProgTotal = len(programs)
 	v.ProgWaiting, v.ProgBehind = macProgramCounts(programs)
-	if v.Support, err = a.macSupportViewOf(r.Context(), v.Admin && len(all) > 0); err != nil {
+	if v.Support, err = a.macSupportViewOf(r.Context(), v.Admin && len(all) > 0, all); err != nil {
 		a.internalError(w, r, "ler a conta de suporte dos Macs", err)
 		return
 	}

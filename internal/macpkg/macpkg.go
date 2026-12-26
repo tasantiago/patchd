@@ -35,6 +35,7 @@ type Package struct {
 	Version string // "1.2.3"
 	Title   string // o nome na janela do Instalador
 	Welcome string // o texto da primeira tela
+	Done    string // o da última, quando deu certo; vazio: o do Instalador
 	Script  string // roda como root, na pasta dos arquivos, depois de a pessoa autorizar
 	Files   []File
 	At      time.Time
@@ -65,9 +66,13 @@ func (p Package) Write(w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	texts := []node{{name: "inicio.txt", data: []byte(p.Welcome)}}
+	if p.Done != "" {
+		texts = append(texts, node{name: "fim.txt", data: []byte(p.Done)})
+	}
 	return writeXar(w, p.At, []node{
 		{name: "Distribution", data: []byte(p.distribution())},
-		{name: "Resources", kids: []node{{name: "inicio.txt", data: []byte(p.Welcome)}}},
+		{name: "Resources", kids: texts},
 		{name: component, kids: []node{{name: "PackageInfo", data: []byte(p.info())}, {name: "Scripts", data: scripts}}},
 	})
 }
@@ -86,10 +91,15 @@ func (p Package) info() string {
 
 // distribution: as telas. Sem dizer os processadores, um Mac com Apple Silicon pediria o Rosetta.
 func (p Package) distribution() string {
+	done := ""
+	if p.Done != "" {
+		done = `
+    <conclusion file="fim.txt" mime-type="text/plain"/>`
+	}
 	return `<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>` + escape(p.Title) + `</title>
-    <welcome file="inicio.txt" mime-type="text/plain"/>
+    <welcome file="inicio.txt" mime-type="text/plain"/>` + done + `
     <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <volume-check>

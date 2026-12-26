@@ -113,3 +113,11 @@ func (a *api) relayInfo() *protocol.RelayInfo {
 	}
 	return &protocol.RelayInfo{Addr: addr}
 }
+
+// relayAddr: o endereço do relé, que vai nos instaladores; vazio: não há.
+func (a *api) relayAddr() string {
+	if ri := a.relayInfo(); ri != nil {
+		return ri.Addr
+	}
+	return ""
+}

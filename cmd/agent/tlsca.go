@@ -31,7 +31,7 @@ func agentTransport(caFile string) (http.RoundTripper, int, error) {
 
 // loadCAFile lê os certificados em PEM do arquivo.
 func loadCAFile(path string) (*x509.CertPool, int, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G703 -- opção de quem instala, já administrador da máquina
 	if err != nil {
 		return nil, 0, fmt.Errorf("-ca-file: %w", err)
 	}

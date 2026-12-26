@@ -68,7 +68,7 @@ func New() (*Reader, error) {
 	}
 	// O Windows costuma dar o TEMP com o nome curto (C:\\Users\\ANASOU~1\\...): sem o nome inteiro, a pasta não
 	// pareceria estar dentro da conta.
-	return &Reader{Home: longPath(home), Temp: longPath(os.TempDir()), Now: time.Now, Disk: diskSpace, TrashSize: trashSize, EmptyTrash: emptyTrash, Remote: remoteOnly,
+	return &Reader{Home: longPath(home), Temp: longPath(os.TempDir()), Now: time.Now, Disk: diskSpace, TrashSize: trashSize, EmptyTrash: emptyTrash, Remote: RemoteOnly,
 		Bytes: func(i fs.FileInfo) int64 { return i.Size() }}, nil
 }
 

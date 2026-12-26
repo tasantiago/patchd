@@ -527,6 +527,8 @@ continuam em Automação › Jobs, sem a ligação com ela. Tudo vai para a audi
 
 Duas formas, que se somam:
 
+- **Executar de novo e repetir**: na página da campanha, sem criar outra. Ver
+  [campanhas-que-repetem.md](campanhas-que-repetem.md).
 - **Reenvios automáticos** (formulário da campanha, ou `campaign create -resend N`): de 0 a 5
   vezes por máquina, o motor manda de novo o job que **expirou** (máquina desligada ou fora da
   rede no prazo: vai de novo na hora, com o mesmo prazo, janela ou horário da campanha) ou que
@@ -601,6 +603,8 @@ versão. Para a equipe de segurança:
   SYSTEM escrevem nela): o hash muda a cada versão;
 - com o arquivo restaurado da quarentena (ou depois da exceção), o serviço do agente põe a
   Central e a chave Run de volta na próxima partida.
+
+O que fazer quando um antivírus acusa, e o que o projeto faz para não ser confundido com um vírus: [antivirus.md](antivirus.md).
 
 - **Atalho na área de trabalho.** O serviço põe em `C:\Users\Public\Desktop` (a área de
   trabalho de todos os usuários) o atalho da Central, com o ícone dela e o nome da
@@ -732,6 +736,13 @@ aberto). Os programas por usuário e as atualizações do sistema ficam fora, co
 - **No Linux** com área de trabalho, a aba é a mesma, e o aviso na tela é do próprio agente
   ([linux.md](linux.md#atualizar-e-reiniciar-com-a-pessoa)). Num servidor Linux ela não aparece.
 - O ícone lembra do reinício pendente sem hora escolhida a cada 4 h; o clique abre a aba.
+- **Reiniciou pelo menu do sistema, e a pendência não sumiu?** O painel e a *Minha Proteção* mostram o que a última
+  busca disse. O agente percebe o reinício no primeiro check-in depois de ligar e faz a busca de novo; a pontuação
+  sai em até 5 minutos depois dela. Os agentes de antes de 26/12/2026 só contam na busca do dia seguinte: para não esperar,
+  **Buscar atualizações agora**, na página da máquina.
+- **Continua depois da busca nova?** Então falta mesmo. A aba **Reinício** diz por quê. Dois motivos comuns no Windows:
+  *Desligar* e ligar não conta (a inicialização rápida guarda o sistema como estava; só *Reiniciar* conclui a
+  atualização), e algumas atualizações pedem mais de um reinício.
 - O pedido com hora exige o agente v0.17.3: os anteriores recusam o campo `at`.
 - **Por que e o quê.** A aba mostra também:
   - **por que reiniciar**: os sinais do Windows em palavras simples (o Windows Update instalou
@@ -774,7 +785,7 @@ repositórios do computador, sem versão a aprovar, e a oferta que só atualiza 
   saem como `***`) e o resultado. Consultas e erros de uso não entram.
 - **Quem rodou**: `PATCHD_OPERATOR`, se definido (no container todos são o mesmo usuário do
   sistema; ponha no `.env` o nome que você usa no painel); senão, o usuário do sistema.
-- Painel: Configuração › Auditoria, grupos "Linha de comando" e "Retenção da auditoria";
+- Painel: Configuração › Histórico de alterações, grupos "Linha de comando" e "Retenção da auditoria";
   terminal: `patchd-server audit -action cli.`.
 
 ## Auditoria à prova de adulteração (migração 0097)
@@ -785,7 +796,7 @@ toda gravação: as do painel, a mesclagem de máquinas e a limpeza da retençã
 e só então tira o id, então a ordem dos ids é a ordem da corrente, mesmo com gravações ao
 mesmo tempo.
 
-- **Conferir:** Configuração › Auditoria › **Conferir a integridade** (admin; a conferência
+- **Conferir:** Configuração › Histórico de alterações › **Conferir a integridade** (admin; a conferência
   também entra na trilha, `auditoria.conferir`), ou `patchd-server audit -verify` (sai com 0
   se íntegra, 1 se quebrada).
 - **O que aparece:** um evento do meio apagado ("o hash do anterior não bate"), um evento
@@ -920,8 +931,10 @@ Com as notificações ligadas e o PostgreSQL, o servidor confere a cada 5 minuto
 | `pedidos` | pedido do autoatendimento novo esperando a TI | passada (lista os novos e o total da fila) |
 | `aprovacoes` (fora do padrão no e-mail; ligado no Telegram) | alguém aprovou, revogou ou recusou uma atualização, um programa ou um pedido da Central, ou ligou, parou ou retomou uma entrega automática, nas últimas 24 h | passada (por pessoa: por onde, a hora, a nota e o que foi decidido) |
 | `sugestoes` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | sugestão de programa nova na Central de software (ninguém da TI respondeu) | passada (lista as novas com o nome do programa e a conta; o texto do usuário fica no painel) |
-| `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias, com quem a criou; a pausa feita pelo admin não avisa. Também a entrega automática que parou sozinha, com quem aprovou ([entrega-automatica.md](entrega-automatica.md)) | campanha pausada, ou entrega parada |
+| `campanhas` | o servidor pausou a campanha (job sem sucesso, sem janela, instalador fora) nos últimos 7 dias, com quem a criou; a pausa feita pelo admin não avisa. Também a campanha que repete e não executou na data, com o motivo ([campanhas-que-repetem.md](campanhas-que-repetem.md)). Também a entrega automática que parou sozinha, com quem aprovou ([entrega-automatica.md](entrega-automatica.md)) | campanha pausada, execução que não saiu ou entrega parada |
 | `fontes` | a máquina passou a falhar na busca da fonte principal (`wua-default`, apt, dnf, softwareupdate); o catálogo offline não avisa | passada (lista as novas) |
+| `registros` (fora do padrão no e-mail; ligado no Telegram) | computadores tentam se registrar com um token que venceu, acabou, foi revogado ou não é deste servidor; o token de um instalador em uso está para vencer ([registros-recusados.md](registros-recusados.md)); ou a Central sumiu de três ou mais computadores, em geral pelo antivírus ([antivirus.md](antivirus.md#o-patchd-avisa)) | token, no máximo um por dia, com quem apareceu desde o último; e a Central, também uma vez por dia |
+| `provisionamento` (fora do padrão no e-mail; ligado no Telegram) | um computador espera autorização para formatar, voltou formatado ou foi entregue ([provisionamento.md](provisionamento.md)). No canal, é uma mensagem por computador, que se atualiza | passada (lista os novos) |
 | `sistemas` (fora do padrão no e-mail; ligado no Telegram) | um sistema da página Sistemas saiu do ar, voltou, ou tem o certificado HTTPS perto de vencer (30, 7 e 1 dia); com todos fora ao mesmo tempo, o servidor desconfia da própria rede e não avisa ninguém ([sistemas.md](sistemas.md)) | passada |
 | `seguranca` (fora do padrão: marque em Configuração › Parâmetros › Notificações › Avisos, ou ponha no `PATCHD_NOTIFY_EVENTS`) | ação sensível na auditoria, nas últimas 48 h: muitas senhas erradas no painel vindas do mesmo endereço, Tela remota pedida, senha da BIOS revelada ou padrão definida, terminal aberto, usuário local criado, removido ou com senha trocada, token de registro criado, parâmetro alterado ou restaurado, credencial da descoberta guardada, token do Vision One apagado, Telegram vinculado a uma conta, autenticador do Telegram cadastrado ou Telegram travado por código errado, chaves geradas e versão do agente publicada pelo terminal, e a conferência da trilha que achou **quebra** | passada (lista as novas, com quem, de onde, o alvo e o detalhe) |
 
@@ -994,13 +1007,13 @@ diferença de maiúsculas nem de acentos). Tudo sem JavaScript: cada categoria �
 ## Layout do tribunal e logotipo (Aula 19.1)
 
 - O painel segue o padrão das aplicações do tribunal: barra lateral azul-marinho com o
-  logotipo, o usuário (nome, perfil e origem; sem foto) e os grupos NAVEGAÇÃO, PATCH,
-  AUTOMAÇÃO e ADMINISTRAÇÃO (este só para admin). A barra superior traz o botão de recolher,
-  a trilha (grupo › página), a busca rápida, as versões do servidor e do agente publicado e o menu da conta,
-  com o Sair.
-- Contadores no menu: pedidos do autoatendimento esperando a TI (Autoatendimento), campanhas
+  logotipo e os grupos NAVEGAÇÃO, ATENDIMENTO e GERENCIAR; Configuração fica no rodapé, só para
+  admin. A barra superior traz o botão de recolher, a trilha (grupo › página), a busca rápida, a
+  Ajuda da tela e o menu da conta (nome, perfil e origem; sem foto), com as versões do servidor e
+  do agente publicado e o Sair. O que tem em cada grupo: [interface-painel.md](interface-painel.md).
+- Contadores no menu: pedidos do autoatendimento esperando a TI (Pedidos de software), campanhas
   pausadas (Campanhas) e máquinas com a fonte de busca falhando, sem o catálogo offline
-  (Visão geral). A conta é refeita a cada 20 s, e na hora depois de decidir um pedido ou
+  (Atualizações). A conta é refeita a cada 20 s, e na hora depois de decidir um pedido ou
   mexer numa campanha.
 - Sem JavaScript: o recolher é um checkbox. Na tela larga, recolhe para só os ícones; em tela
   estreita (até 960 px), a barra vira gaveta, que fecha tocando fora. O estado não é guardado
@@ -1042,10 +1055,23 @@ diferença de maiúsculas nem de acentos). Tudo sem JavaScript: cada categoria �
 
 ### A Central de software no mesmo layout (Aula 19.1b)
 
-- A Central usa o layout do painel (`internal/ui`, compartilhado): barra lateral com o
-  logotipo, o nome "Central de software" e o nome do painel, o usuário (conta e domínio,
-  com as iniciais) e as seções SOFTWARE (Atualizações, Loja, Meus pedidos) e COMPUTADOR
-  (Reinício); barra superior com a hora da consulta, o botão Atualizar e a versão do agente.
+- A Central abre em **Minha Proteção** quando o Shield está habilitado. Use os atalhos para
+  conferir a pontuação, as conquistas e o ranking. O primeiro ranking já vem aberto.
+  Sem o Shield, a Central normalmente abre em **Atualizações**.
+- Em **Software**, use **Atualizações** para conferir os programas e o sistema separadamente.
+  Entre na **Loja** para buscar pelo nome, escolher uma categoria ou sugerir um programa.
+  O cartão leva à confirmação da instalação ou do pedido à TI. **Cancelar** volta à mesma
+  busca. Acompanhe a instalação e as respostas sobre sugestões em **Meus pedidos**.
+- Em **Computador**, consulte a saúde da máquina, libere espaço, configure impressoras
+  ou escolha a hora do reinício. Em **Suporte**, procure um problema por assunto ou
+  mensagem de erro, consulte os guias, peça ajuda e confira a disponibilidade dos sistemas.
+  As opções variam conforme o sistema operacional e os serviços habilitados pela TI.
+- O botão de menu recolhe a lateral no computador e abre o menu em janelas estreitas.
+  A conta e a versão do agente ficam no rodapé da lateral. **Consultar de novo** atualiza
+  a página e mantém os filtros da Loja. Quando habilitado no servidor, o tema escuro
+  acompanha a preferência do sistema.
+- A interface faz parte da distribuição do agente. Para disponibilizar as mudanças,
+  publique uma versão do agente com a Central atualizada e confira primeiro em um grupo piloto.
 - O logotipo é o mesmo do painel: a loja (`/api/v1/agent/selfservice/catalog`) leva o nome
   do painel e o SHA-256 do logotipo; o agente baixa o arquivo por
   `/api/v1/agent/selfservice/logo` (credencial da máquina) só quando o SHA-256 muda, confere
@@ -1453,15 +1479,16 @@ O registro só é liberado por `activate`, depois da implantação/Sysprep.
    O token continua revogável no painel/CLI. Revogá-lo impede novos registros feitos
    com aquela ISO, mas não interrompe agentes já registrados.
 
-2. Na referência Windows, em PowerShell como administrador:
+2. Na referência Windows, no Prompt de Comando como administrador:
 
-   ```powershell
-   .\patchd-agente-0.90.0.exe install -offline -image
+   ```bat
+   msiexec /i patchd-agente-0.90.0.msi /qn IMAGEM=1
    ```
 
    O token e a CA vão para a pasta protegida do agente, e o instalador deixa de ser necessário:
-   apague-o da referência. A instalação recusa uma referência que já contenha credencial
-   ou chave privada do agente: não capture uma estação anteriormente registrada.
+   apague-o da referência. Uma referência que já contenha credencial ou chave privada do agente é
+   recusada, e o motivo fica em `C:\ProgramData\patchd\logs\agent.log`: não capture uma estação
+   anteriormente registrada.
 
 3. Integre ao `C:\Windows\Setup\Scripts\SetupComplete.cmd` existente, sem sobrescrever
    as outras ações da instituição:
@@ -1491,12 +1518,19 @@ sem precisar de activate.
 O `-ca-file` do `install` pode apontar para qualquer lugar: a pasta do instalador, um compartilhamento, os
 temporários. O install copia o certificado para a pasta protegida do agente (`ca-servidor.crt`), e o original
 pode sumir. A CA que vem no [instalador de um arquivo só](instalar-no-windows.md) vai para o mesmo lugar. Para trocar
-a CA, rode de novo o `install` com o arquivo novo, ou o instalador baixado depois da troca (o script de
-inicialização da GPO faz isso a cada boot).
+a CA, rode de novo o `install` com o arquivo novo, ou, no Windows, o instalador
+[baixado depois da troca](instalar-no-windows.md#trocou-a-ca-do-servidor).
 
 O caminho só fica como foi informado quando já é definitivo: a própria pasta de dados, `Arquivos de Programas`
 no Windows; `/etc`, `/usr`, `/opt`, `/Library` e `/var/lib` nos outros. Aí, trocar a CA é trocar o arquivo e
 reiniciar o serviço.
+
+### Instalar agora e registrar quando der
+
+`install -wait-enroll` tenta registrar na hora, como o `install` comum. Se o servidor recusar o token ou não responder, instala o serviço assim mesmo, e
+ele se registra depois: de 5 em 5 minutos, tenta de novo com o mesmo token, que alguém pode [renovar no painel](registros-recusados.md). Sai com 0 nos
+dois casos, e a linha que começa com `registro: aguardando` diz por que ficou para depois. A CA errada continua sendo uma falha: esperar não resolve.
+Os instaladores do painel já a usam.
 
 ### Offline, registrando pelo servidor ou pelo relé
 
@@ -1514,17 +1548,11 @@ no estado do agente e os check-ins seguem a regra de sempre (direto dentro da re
   -relay IP_DO_RELE:8443
 ```
 
-O instalador baixado da página de um token que vale pelo relé já leva tudo isso dentro: basta abri-lo, ou
-`.\patchd-agente-0.90.0.exe install -offline`.
+O instalador baixado da página do token já leva tudo isso dentro: basta abri-lo.
 
-O token decide por onde o registro vale:
-
-- **rede interna** (o comum): só registra dentro da rede (pelo relé, é recusado). Pode ser
-  sem vencimento e de usos ilimitados: serve à imagem padrão;
-- **pelo relé**: só registra de fora, uma máquina, vence em até 7 dias;
-- **rede interna e relé**: registra pelos dois caminhos, com a quantidade escolhida ou
-  **usos ilimitados (`Máquinas = 0` / `-uses 0`)**, vence em até 7 dias. É o indicado para este caso (o lote de notebooks preparados que serão entregues nesta
-  semana, onde quer que estejam).
+O token é o mesmo para dentro e para fora da rede ([rele.md](rele.md)): registra pelos dois caminhos, até a validade e a
+quantidade dele. Para um lote preparado que será entregue nesta semana, 7 dias bastam; com `Máquinas = 0` (ou `-uses 0`), não há
+limite de computadores.
 
 O notebook que só conectar depois do vencimento do token fica esperando (o log diz
 "aguardando registro"): gere outro token e rode de novo o mesmo `install -offline` com o
@@ -2544,7 +2572,7 @@ mais grupo na máquina, regras de prédio ou de faixa para grupos, janelas por g
 
 ## Descoberta de rede (Aula 23.7)
 
-**Administração › Descoberta** acha máquinas na rede que ainda não têm o agente, para você
+**Gerenciar › Descoberta de rede** acha máquinas na rede que ainda não têm o agente, para você
 instalar nelas.
 
 1. **Cadastre as faixas** de IP a varrer: CIDR (`10.0.0.0/24`) ou intervalo
@@ -2558,17 +2586,21 @@ instalar nelas.
    "parcial").
 3. **Sem agente**: o host vivo é cruzado com o inventário pelo **IP** (os endereços que o
    agente reporta e o do check-in) e pelo **nome** (o reverse-DNS do host contra o hostname do
-   inventário). O que casa some da lista; o que sobra é o que não tem agente. O palpite de SO
-   sai das portas (445/3389/5986 → Windows; 22 → Linux/SSH).
+   inventário). O que casa some da lista; o que sobra é o que não tem agente. O IP só vale se o
+   agente falou há menos de um dia, ou depois da varredura: o endereço de quem se calou pode já
+   ser de outro. É a mesma regra da página [Sem o agente](cobertura.md#como-ele-decide). O
+   palpite de SO sai das portas (445/3389/5986 → Windows; 22 → Linux/SSH).
 4. **Configuração › Descoberta e instalação Windows** permite cadastrar uma conta
    administrativa e habilitar **Instalar automaticamente após a varredura**. Ao terminar a
    varredura, o servidor instala nas estações Windows sem agente das faixas ainda habilitadas.
    Máquinas já conhecidas no inventário e hosts Linux/SSH ficam de fora.
 5. Para cada host, **Instalar** também abre o comando manual conforme o SO: **PowerShell remoto
-   (WinRM)**, **PsExec** e **GPO** para Windows, **SSH** para Linux/macOS. O IP vai preenchido; falta o usuário
-   administrador. O arquivo é o instalador da página do token (Configuração › Agente), que já leva o endereço do
-   servidor, a CA e o token. Ele passa por uma pasta nova, com nome sorteado, apagada no fim: num nome fixo
-   de `C:\Windows\Temp` ou do `/tmp`, um usuário da máquina poderia trocá-lo.
+   (WinRM)**, **GPO** e a **ferramenta que vocês já usam** para Windows, **SSH** para Linux/macOS. O nome
+   do computador, ou o IP quando a rede não o diz, vai preenchido; falta o usuário administrador. O
+   PsExec não está na lista porque os antivírus o acusam. O arquivo é o instalador da página do token
+   (Configuração › Agente), que já leva o endereço do servidor, a CA e o token. Ele passa por uma pasta
+   nova, com nome sorteado, apagada no fim: num nome fixo de `C:\Windows\Temp` ou do `/tmp`, um usuário
+   da máquina poderia trocá-lo.
 
 A cada varredura os hosts são regravados por inteiro (uma foto da rede). As faixas e as
 últimas 50 varreduras ficam. Cada varredura e cada mudança de faixa entram na auditoria
@@ -2587,7 +2619,8 @@ A cada varredura os hosts são regravados por inteiro (uma foto da rede). As fai
    `PATCHD_DISCOVERY_KEY_FILE=/run/patchd/discovery.key`. Dê leitura do arquivo ao UID
    do servidor, como para os demais segredos do deploy, e recrie o serviço.
 2. Publique uma versão contendo o agente **Windows amd64** em Configuração › Agente.
-   O executável é conferido pelo tamanho e SHA-256 antes do envio e novamente na estação.
+   O executável é conferido com o manifesto antes do envio, e o instalador, na estação. Precisa ser
+   uma versão que saiba do `.msi`: com uma anterior, a tela diz para publicar a nova.
    Configure `PATCHD_PUBLIC_URL` com a URL HTTPS que as estações alcançam.
 3. Nas estações, habilite **WinRM HTTPS na porta 5986**, com certificado cujo SAN contenha
    o IP varrido e cuja CA seja confiável no servidor. Libere o firewall apenas para o
@@ -2603,20 +2636,23 @@ A cada varredura os hosts são regravados por inteiro (uma foto da rede). As fai
    `descoberta.instalar`.
 
 A transferência usa NTLM sobre HTTPS com verificação de certificado, sem opções para ignorar
-TLS. O binário, a CA do servidor e o token seguem pelo stdin cifrado da sessão WinRM.
+TLS. O que vai para a estação é o [instalador de um arquivo só](instalar-no-windows.md), pelo stdin
+cifrado da sessão WinRM, e quem instala é o próprio Windows. O comando vai às claras, sem o token:
+quem olha os processos da estação lê o que ele faz.
 O token é de uso único, vence em dez minutos e é revogado ao terminar a tentativa.
-Arquivos temporários na estação têm ACL restrita a SYSTEM e Administradores e são removidos
-no encerramento normal da sessão. Uma queda da conexão ou da estação pode impedir a limpeza;
+O instalador passa por uma pasta com ACL restrita a SYSTEM e Administradores, removida
+no fim. Uma queda da conexão ou da estação pode impedir a limpeza;
 o token continua sujeito à validade.
 
-O serviço deve estar em execução para o resultado virar **aguardando registro**.
-Isso não confirma inventário: a próxima varredura cruza o registro recebido e passa a mostrar
-**agente identificado no inventário**. Falhas não interrompem as outras estações.
+O resultado vira **instalado** quando o agente se registra no servidor. A próxima varredura cruza
+o inventário e passa a mostrar **agente identificado no inventário**. Quando falha, o texto diz onde:
+a conta não entrou, os três minutos acabaram, o Windows não terminou a instalação ou o agente não
+chegou ao servidor em um minuto. Falhas não interrompem as outras estações.
 Tentativas concorrentes para o mesmo IP são bloqueadas no banco; novas tentativas aguardam
-15 minutos após falhas ou 24 horas enquanto aguardam registro. A instalação tem limite
+15 minutos após falhas ou 24 horas depois de instalado. A instalação tem limite
 de três minutos por estação e trinta minutos por lote; alvos ainda não tentados ficam para
 uma nova varredura. Desabilitar a instalação ou uma faixa interrompe novos envios; a tentativa
-em andamento pode terminar. Windows ARM64 e instalações automáticas por SMB/PsExec não fazem
+em andamento pode terminar. Windows ARM64 e instalações por SMB não fazem
 parte deste fluxo.
 
 Um aviso: a varredura abre conexões TCP para toda a faixa. Avise a equipe de rede antes de

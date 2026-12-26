@@ -56,7 +56,7 @@ Saiba mais em [Arquitetura](https://github.com/tasantiago/patchd/wiki/Arquitetur
 
 ### Um arquivo para instalar
 
-Na página do token de registro, o painel monta o instalador de cada sistema: `.exe` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `/quiet`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
+Na página do token de registro, o painel monta o instalador de cada sistema: `.msi` para o Windows, `.pkg` para o Mac, `.deb` e `.rpm` para o Linux. O endereço do servidor, a CA e o token já vão dentro. No Windows, são dois cliques e **Sim**; em muitos computadores de uma vez, o mesmo arquivo com `msiexec /i … /qn`, pela GPO ou pela ferramenta que a equipe já usa. O passo a passo está em [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
 
 ### Macs, sem o Apple Business
 
@@ -92,7 +92,7 @@ As áreas abaixo representam o **escopo e a direção do projeto**, e não uma g
 | Atualizações | Consultas às fontes nativas e identificação de correções disponíveis ou instaladas. |
 | Conformidade | Avaliação baseada em políticas, fonte dos dados e atualidade das observações. |
 | Jobs | Solicitação, autorização, acompanhamento e verificação de tarefas específicas. |
-| Campanhas | Planejamento de implantações controladas, por etapas ou anéis. |
+| Campanhas | Planejamento de implantações controladas, por etapas ou anéis; executar de novo ou repetir toda semana ou todo mês. |
 | Segurança | Identidade dos agentes, autenticação, autorização e rastreabilidade de operações. |
 | Autoatendimento | Catálogo, solicitações e sugestões de software, quando suportados e habilitados. |
 | Shield | Pontuação de proteção de cada máquina (0–100%), selo 100%, sequência, níveis, conquistas, missões e ranking coletivo; desligado por padrão. |
@@ -784,9 +784,15 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/isca.md](docs/isca.md) | Iscas contra sequestro de arquivos: o aviso (e o isolamento) quando um programa começa a cifrar tudo. |
 | [docs/desaparecidos.md](docs/desaparecidos.md) | Computador perdido ou roubado: o que fazer, o que estava protegido e o aviso se ele der sinal. |
 | [docs/meu-computador.md](docs/meu-computador.md) | A Central avisa a pessoa antes: senha e certificado que vencem, disco cheio, bateria. |
+| [docs/campanhas-que-repetem.md](docs/campanhas-que-repetem.md) | Executar uma campanha de novo, ou deixá-la sair sozinha toda semana ou todo mês. |
 | [docs/nao-atrapalhar.md](docs/nao-atrapalhar.md) | A campanha espera a reunião ou a apresentação da pessoa acabar, com limite. |
+| [docs/registros-recusados.md](docs/registros-recusados.md) | Quem não consegue se registrar e por quê; renovar o token sem trocar o instalador da GPO. |
+| [docs/siem.md](docs/siem.md) | A trilha de auditoria e os eventos de segurança dos computadores no SIEM da instituição, com 33 regras de detecção prontas. |
+| [docs/cobertura.md](docs/cobertura.md) | Quem está sem o agente, e quem o tem parado: pela Trend, pela rede e por uma lista do AD, do ITSM ou do patrimônio. |
 | [docs/entrega-automatica.md](docs/entrega-automatica.md) | O que é aprovado vai sozinho a cada computador que precisa: quando, a quem não vai e como parar. |
 | [docs/como-fazer.md](docs/como-fazer.md) | Guias curtos da TI que a pessoa pesquisa na Central antes de pedir ajuda. |
+| [docs/provisionamento.md](docs/provisionamento.md) | Formatar, preparar e entregar um computador: as imagens, a ficha de cada um e a história dele. |
+| [docs/antes-de-formatar.md](docs/antes-de-formatar.md) | A folha do que só existe num computador, para conferir antes de formatar ou trocar. |
 | [docs/computador-novo.md](docs/computador-novo.md) | A loja mostra o que a pessoa tinha no computador anterior e falta neste. |
 | [docs/impressoras.md](docs/impressoras.md) | A pessoa adiciona a impressora do andar dela pela Central. |
 | [docs/liberar-espaco.md](docs/liberar-espaco.md) | A pessoa vê o que ocupa o disco e limpa a Lixeira e os temporários. |
@@ -796,6 +802,8 @@ Consulte [docs/seguranca.md](docs/seguranca.md) e [Segurança no desenvolvimento
 | [docs/filevault.md](docs/filevault.md) | FileVault nos Macs sem MDM: ligar a distância ou pela própria pessoa, e a chave de recuperação guardada cifrada, conferida e trocada. |
 | [docs/linux.md](docs/linux.md) | Computadores com Linux: as distribuições conferidas, o que o agente faz em cada uma e o que fica de fora. |
 | [docs/macos.md](docs/macos.md) | Macs sem o Apple Business nem MDM: atualizar o macOS pelo agente, o que a Apple exige e os limites. |
+| [docs/relatorio-do-mes.md](docs/relatorio-do-mes.md) | O mês em uma página, para a chefia: o que foi atualizado, resolvido e protegido, ao lado do mês anterior. |
+| [docs/renovacao.md](docs/renovacao.md) | Qual trocar primeiro: quem não compensa consertar, quem um SSD resolve e quem está parado, com o motivo, para o pedido de compra. |
 | [docs/visita.md](docs/visita.md) | Visita ao prédio: o que precisa de mão naquele lugar, na ordem de andar, e o que levar. |
 | [docs/sistemas.md](docs/sistemas.md) | Os sistemas da instituição estão no ar? O servidor confere, e a Central avisa antes de o telefone tocar. |
 | [docs/avisos.md](docs/avisos.md) | Avisos da TI na Central, e quando vários pedidos parecem um problema só. |

@@ -1,0 +1,113 @@
+# Regras Sigma para os eventos do patchd (docs/siem.md): senhas reveladas e o patchd usado para rodar o que não devia.
+title: Senha guardada no patchd revelada
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b01
+name: patchd_segredo_revelado
+status: stable
+description: A senha do administrador local, a da BIOS ou a chave do FileVault de um computador. O motivo digitado vem no detalhe.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [admin_local.revelar, bios.senha.revelar, filevault.revelar]}
+  condition: sel
+level: low
+tags: [attack.credential-access, attack.t1555]
+---
+title: Senhas de vários computadores reveladas pela mesma pessoa no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b02
+status: stable
+description: Cinco computadores em uma hora. No atendimento comum, é um por chamado.
+correlation:
+  type: value_count
+  rules: [patchd_segredo_revelado]
+  group-by: [user.name]
+  timespan: 1h
+  condition: {field: host.id, gte: 5}
+level: high
+tags: [attack.credential-access, attack.t1555]
+falsepositives: [mutirão de manutenção]
+---
+title: Instalador próprio enviado ao patchd, ou a fonte de um programa trocada
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b03
+name: patchd_instalador_proprio
+status: stable
+description: O arquivo que o patchd vai instalar como administrador passou a ser o que esta pessoa escolheu.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [terceiros.enviar, terceiros.fonte]}
+  condition: sel
+level: medium
+tags: [attack.execution, attack.lateral-movement, attack.t1072]
+---
+title: Programa aprovado no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b04
+name: patchd_programa_aprovado
+status: stable
+description: Base da próxima regra.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [terceiros.aprovar, cli.package.approve]}
+  condition: sel
+level: informational
+tags: [attack.t1072]
+---
+title: A mesma pessoa enviou o instalador e o aprovou no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b05
+status: stable
+description: Sem um segundo olhar, um arquivo próprio chega a todos os computadores. Confira a assinatura do arquivo.
+correlation:
+  type: temporal_ordered
+  rules: [patchd_instalador_proprio, patchd_programa_aprovado]
+  group-by: [user.name]
+  timespan: 1d
+level: medium
+tags: [attack.execution, attack.lateral-movement, attack.t1072]
+falsepositives: [equipe de uma pessoa só]
+---
+title: Terminal ou script do patchd em um computador
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b06
+name: patchd_comando
+status: stable
+description: Rotina da TI de dia; fora do expediente, pergunte a quem pediu.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: [terminal.abrir, script.executar, cli.job.create]}
+  condition: sel
+level: low
+tags: [attack.execution, attack.t1072, attack.t1059]
+---
+title: Terminal ou script do patchd em muitos computadores
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b07
+status: stable
+description: A mesma pessoa em dez computadores em uma hora.
+correlation:
+  type: value_count
+  rules: [patchd_comando]
+  group-by: [user.name]
+  timespan: 1h
+  condition: {field: host.id, gte: 10}
+level: high
+tags: [attack.lateral-movement, attack.t1072]
+---
+title: Exportações seguidas dos dados do parque no patchd
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b08
+name: patchd_exportacao
+status: stable
+description: Base da próxima regra.
+logsource: {product: patchd}
+detection:
+  sel: {event.action: exportar.csv}
+  condition: sel
+level: informational
+tags: [attack.collection, attack.t1213]
+---
+title: Muitas exportações do patchd pela mesma conta
+id: 6a3f0c1e-7d2b-4c55-9a41-0d6b1f3e2b09
+status: stable
+description: Dez planilhas em uma hora.
+correlation:
+  type: event_count
+  rules: [patchd_exportacao]
+  group-by: [user.name]
+  timespan: 1h
+  condition: {gte: 10}
+level: medium
+tags: [attack.collection, attack.t1213]

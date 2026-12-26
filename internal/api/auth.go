@@ -3,11 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/siem"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // unauthorized responde 401 com o desafio Bearer. A mensagem nunca diz por que o segredo
@@ -101,6 +105,9 @@ func (a *api) machineAuthWith(next func(http.ResponseWriter, *http.Request, stri
 		if !found {
 			a.logger.Warn("envio recusado", "reason", "credencial desconhecida (revogada, de máquina aposentada ou de outro servidor)",
 				"request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+			if a.siemConfig().On() && a.siemSeen.once("credencial\x00"+limitAddr(remoteIP(r)), time.Hour, a.now()) {
+				a.security(r.Context(), store.SecurityEvent{Action: siem.BadCredential, Remote: remoteIP(r), Detail: "revogada, de máquina aposentada ou de outro servidor" + whichWay(r)})
+			}
 			unauthorized(w, "credencial da máquina ausente ou inválida")
 			return
 		}
@@ -114,6 +121,33 @@ func (a *api) machineAuthWith(next func(http.ResponseWriter, *http.Request, stri
 	})
 }
 
+const (
+	// maxEnrollBytes: o pedido de registro tem umas centenas de bytes, e chega antes de qualquer prova de quem o manda.
+	maxEnrollBytes = 64 << 10
+	// enrollSlots: quantos pedidos de registro são atendidos ao mesmo tempo.
+	enrollSlots = 32
+	enrollWait  = 10 * time.Second
+	// Quantos computadores entram em 15 minutos do mesmo endereço, e pelo relé, onde todos têm o mesmo. Um andar inteiro ligando junto cabe, porque
+	// cada um tem o seu endereço; quem copiou o instalador não registra milhares que não existem.
+	enrollPerAddr  = 200
+	enrollPerRelay = 200
+)
+
+// whichWay: o pedido que veio pelo relé, no detalhe de um evento.
+func whichWay(r *http.Request) string {
+	if viaRelay(r.Context()) {
+		return ", pelo relé"
+	}
+	return ""
+}
+
+func enrollQuota(r *http.Request) quota {
+	if viaRelay(r.Context()) {
+		return quota{"entra\x00rele", enrollPerRelay}
+	}
+	return quota{"entra\x00" + limitAddr(remoteIP(r)), enrollPerAddr}
+}
+
 // enroll registra uma máquina: confere o token de enrollment, exige uma evidência forte,
 // emite o ID e a credencial, e registra os alertas de identidade.
 func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
@@ -124,9 +158,41 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req protocol.EnrollRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONUpTo(w, r, &req, maxEnrollBytes, maxEnrollBytes) {
 		return
 	}
+	// O registro escreve no banco uma vez de cada (a trava do store), e quem pede ainda não provou quem é: os outros agentes não esperam por ele.
+	patience := time.NewTimer(enrollWait)
+	defer patience.Stop()
+	select {
+	case a.enrolling <- struct{}{}:
+		defer func() { <-a.enrolling }()
+	case <-patience.C:
+		busy(w)
+		return
+	case <-r.Context().Done():
+		return
+	}
+	places := enrollQuota(r)
+	if a.limiter.take(a.now(), places) == 0 {
+		a.logger.Warn("registros demais", "pelo_rele", viaRelay(r.Context()), "remote", r.RemoteAddr, "request_id", RequestID(r.Context()))
+		if a.limiter.take(a.now(), quota{"entrademais\x00" + places.key, 1}) == 1 { // uma vez por ataque: vira aviso de segurança (internal/alerts)
+			from := remoteIP(r)
+			if viaRelay(r.Context()) {
+				from = "relé"
+			}
+			a.auditAs(r, "", "", "registro.ataque", from, fmt.Sprintf("%d computadores registrados em 15 minutos; os próximos esperam", places.limit))
+		}
+		w.Header().Set("Retry-After", "300")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "registros demais daqui; tente de novo em alguns minutos")
+		return
+	}
+	entered := false
+	defer func() {
+		if !entered { // quem espera um token renovado tenta de 5 em 5 minutos: a recusa não gasta o lugar de quem entra
+			a.limiter.giveBack(places)
+		}
+	}()
 	if req.Evidence.OSFamily == "" {
 		writeError(w, http.StatusUnprocessableEntity, "missing_os", "o pedido não identifica o sistema operacional")
 		return
@@ -149,7 +215,6 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		AgentVersion:   req.AgentVersion,
 		Evidence:       req.Evidence,
 		Keys:           keys,
-		ViaRelay:       viaRelay(r.Context()),
 	}
 	var links []protocol.IdentityLink
 	var err error
@@ -161,8 +226,9 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		links, err = a.store.Enroll(r.Context(), identity.Hash(tok), m)
 	}
 	if errors.Is(err, identity.ErrEnrollmentRejected) {
-		// O motivo (desconhecido, vencido, esgotado, revogado) fica no log; nunca o token.
-		a.logger.Warn("enrollment recusado", "reason", err.Error(), "pelo_rele", m.ViaRelay, "request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+		// O motivo (desconhecido, vencido, esgotado, revogado) fica no log e no painel; nunca o token.
+		a.logger.Warn("enrollment recusado", "reason", err.Error(), "hostname", req.Evidence.Hostname, "pelo_rele", viaRelay(r.Context()), "request_id", RequestID(r.Context()), "remote", r.RemoteAddr)
+		a.noteRefused(r, m, err)
 		unauthorized(w, "token de enrollment ausente ou inválido")
 		return
 	}
@@ -171,9 +237,17 @@ func (a *api) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entered = true
+	a.noteArrival(r.Context(), m.ID, keys.Serial, req.Evidence.Hostname)
 	a.logger.Info("máquina registrada",
 		"machine_id", m.ID, "hostname", req.Evidence.Hostname, "os_family", req.Evidence.OSFamily,
-		"agent_version", req.AgentVersion, "pelo_rele", m.ViaRelay, "request_id", RequestID(r.Context()))
+		"agent_version", req.AgentVersion, "pelo_rele", viaRelay(r.Context()), "request_id", RequestID(r.Context()))
+	a.security(r.Context(), store.SecurityEvent{Action: siem.MachineEnrolled, MachineID: m.ID, Target: req.Evidence.Hostname, Remote: remoteIP(r),
+		Detail: req.Evidence.OSFamily + ", agente " + req.AgentVersion + whichWay(r)})
+	for _, l := range links {
+		a.security(r.Context(), store.SecurityEvent{Action: siem.SameIdentity, MachineID: m.ID, Target: req.Evidence.Hostname, Remote: remoteIP(r),
+			Detail: string(l.Relation) + ": a mesma identidade do computador " + l.RelatedMachineID})
+	}
 	// Os alertas vão para o log e para /api/v1/identity-links; nunca para a resposta, que
 	// não pode revelar a quem pede o ID de outras máquinas.
 	for _, l := range links {

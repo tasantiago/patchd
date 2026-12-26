@@ -338,6 +338,9 @@ func (a *api) issueBIOSWrite(ctx context.Context, id string, target store.BIOSPa
 	if err != nil {
 		return 0, false, err
 	}
+	// A página fechada agora não pode deixar o job solto: a BIOS trocaria a senha, e a guarda diria "pendente".
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
+	defer cancel()
 	attached, err := a.store.AttachBIOSJob(ctx, target.ID, rec.ID, a.now())
 	if err != nil || !attached {
 		// Dois pedidos ao mesmo tempo: o segundo job não segue.

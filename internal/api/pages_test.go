@@ -54,6 +54,13 @@ func ambientePaginas(t *testing.T, opts ...api.Option) (http.Handler, *store.Mem
 	return api.New(st, slog.New(slog.NewTextHandler(log, nil)), append([]api.Option{api.WithCompliance(src)}, opts...)...), st, log
 }
 
+// relogioAnda espera o relógio mudar de instante. O do Windows anda aos saltos de até 16 ms, e dois passos do teste no mesmo salto teriam a mesma hora.
+func relogioAnda() {
+	for t := time.Now().UnixNano(); time.Now().UnixNano() == t; {
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func pagina(h http.Handler, method, path, cookie string, form url.Values, cabecalhos ...string) *httptest.ResponseRecorder {
 	var body *strings.Reader
 	if form != nil {

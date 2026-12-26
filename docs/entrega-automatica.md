@@ -80,6 +80,10 @@ Correções que foram nos mesmos pedidos param juntas e vão num aviso só: pode
 a conta recomeça. Quem falha costuma terminar antes de quem instala; por isso, se os computadores que já estavam com a correção conseguirem, ela
 volta sozinha.
 
+**E quando instala, mas faz mal?** O programa que passou a fechar sozinho depois da atualização aparece em
+[Lentidão e quedas](lentidao.md#começou-depois-de-uma-atualização), no alto da página da correção e no canal. A entrega não para sozinha por isso: use
+**Parar a entrega**.
+
 ## Limites
 
 - **Programa de terceiros:** a entrega atualiza quem já tem o programa. Instalar em quem não tem é da

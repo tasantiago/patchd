@@ -187,6 +187,7 @@ var (
 	IcPedidos     = Icon(`<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>`)
 	IcEscudo      = Icon(`<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>`) // Atende+ Shield
 	IcReinicio    = Icon(`<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>`)
+	IcProvisionar = Icon(`<rect x="3" y="3" width="18" height="11" rx="2"/><path d="M12 6v11M8.5 13.5L12 17l3.5-3.5"/><path d="M6 21h12"/>`)
 	IcAbaixo      = Icon(`<path d="M6 9l6 6 6-6"/>`)
 )
 

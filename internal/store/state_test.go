@@ -42,7 +42,7 @@ func testarEstado(t *testing.T, st contratoEstado) {
 	primeiro := h.ReceivedAt
 
 	// Um agente antigo (sem estado) só atualiza o endereço; o estado anterior fica.
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // mais que um salto do relógio do Windows (16 ms)
 	if err := st.SaveHostState(ctx, id, nil, "2001:db8::7"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +58,9 @@ func testarEstado(t *testing.T, st contratoEstado) {
 		t.Errorf("endereço inválido sobrescreveu: %q", h.CheckinAddr)
 	}
 	// Estado novo substitui o anterior inteiro: não há histórico.
+	for !time.Now().After(primeiro) { // o relógio do Windows anda aos saltos de até 16 ms
+		time.Sleep(time.Millisecond)
+	}
 	s2 := &protocol.MachineState{CollectedAt: time.Now().UTC(), Interfaces: []protocol.NetInterface{}, Disks: []protocol.Disk{}}
 	if err := st.SaveHostState(ctx, id, s2, "192.0.2.11"); err != nil {
 		t.Fatal(err)

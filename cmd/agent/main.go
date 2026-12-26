@@ -39,7 +39,7 @@ const (
 )
 
 func main() {
-	os.Exit(start(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr))
 }
 
 // run concentra a lógica do agente. Argumentos, ambiente e saídas chegam como
