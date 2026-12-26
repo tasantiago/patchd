@@ -194,6 +194,9 @@ func (a *api) tgMachineText(ctx context.Context, e equip) telegram.HTML {
 	if h := a.tgMissingLine(ctx, e.ID); h != "" {
 		add(h)
 	}
+	if h := a.tgProvLine(ctx, e.ID); h != "" {
+		add(h)
+	}
 	if h := a.tgPinnedNotes(ctx, e.ID); h != "" {
 		add(h)
 	}

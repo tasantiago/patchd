@@ -17,6 +17,7 @@ type contratoProvisionamento interface {
 	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
+	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
@@ -132,6 +133,17 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 	}
 	if img, _ = st.ProvisionImages(ctx); img[1].ID != lin || img[1].Active || img[1].CreatedBy != "ana" || img[1].UpdatedBy != "bia" {
 		t.Errorf("fora de uso: %+v", img)
+	}
+	// A mensagem do canal fica na ficha, sem contar como mudança dela.
+	antes := fichas(ProvisionFilter{ID: a})[0].UpdatedAt
+	if err := st.SetProvisionPost(ctx, a, provision.ChannelPost{Chat: -100123, Msg: 77, State: provision.Prepared, At: &antes}); err != nil {
+		t.Fatal(err)
+	}
+	if o := fichas(ProvisionFilter{ID: a})[0]; o.Channel.Chat != -100123 || o.Channel.Msg != 77 || o.Channel.State != provision.Prepared || o.Channel.At == nil || !o.Channel.At.Equal(antes) || !o.UpdatedAt.Equal(antes) {
+		t.Errorf("mensagem do canal: %+v", o)
+	}
+	if l := fichas(ProvisionFilter{Since: agora.Add(30 * time.Minute)}); len(l) != 1 || l[0].ID != b {
+		t.Errorf("as que mudaram há pouco: %+v", l)
 	}
 	// O computador volta: a ficha guarda o registro novo, e continua achável pelos dois.
 	if ok, err := st.ArriveProvisionOrder(ctx, a, "nova", "", "PC-041200", agora.Add(2*time.Hour)); !ok || err != nil {

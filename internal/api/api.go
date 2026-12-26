@@ -210,6 +210,7 @@ type Store interface {
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
+	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
 	OpenMissingCase(ctx context.Context, c store.MissingCase) (int64, bool, error)

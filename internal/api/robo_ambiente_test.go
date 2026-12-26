@@ -27,6 +27,12 @@ type roboTeste struct {
 
 func novoRobo(t *testing.T, opts ...api.Option) *roboTeste {
 	t.Helper()
+	return novoRoboNoCanal(t, "", opts...)
+}
+
+// novoRoboNoCanal: o mesmo, com o canal dos avisos ligado.
+func novoRoboNoCanal(t *testing.T, canal string, opts ...api.Option) *roboTeste {
+	t.Helper()
 	ctx := context.Background()
 	f := novoTGServidor(t)
 	c, err := telegram.New("123456789:"+strings.Repeat("R", 35), telegram.Options{HTTP: f.srv.Client(), BaseURL: f.srv.URL})
@@ -37,7 +43,7 @@ func novoRobo(t *testing.T, opts ...api.Option) *roboTeste {
 	chave := chaveDeTeste(t)
 	_, priv, _ := jobs.GenerateKey()
 	h, st, _ := ambientePaginas(t, append([]api.Option{api.WithJobKey(priv), api.WithPublicURL("https://patchd.exemplo.local:8443"),
-		api.WithTelegram(&tgFalso{c: c}, chave, "", func(r func(context.Context) error) { run = r })}, opts...)...)
+		api.WithTelegram(&tgFalso{c: c, chat: canal}, chave, "", func(r func(context.Context) error) { run = r })}, opts...)...)
 	r := &roboTeste{tgServidor: f, h: h, st: st, delta: -1}
 	r.segredo = autenticadorDeTeste(t, st, chave, panel.SourceAD, "thyago")
 	_ = st.NewTelegramCode(ctx, panel.SourceAD, "thyago", api.TelegramCodeHash("ROBOROBOR2"), time.Now().Add(time.Minute), time.Now())

@@ -122,7 +122,24 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
 
-## 7. A ficha
+## 7. Acompanhar pelo Telegram
+
+**No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
+mensagem nova, porque é a hora de alguém agir. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
+quem já escolheu os avisos do canal o marca em Configuração › Parâmetros › Telegram › *Avisos no canal*.
+
+**No robô**:
+
+- `/fichas` lista os computadores em andamento; `/fichas 41200` abre um, pelo tombo, pela série ou pelo nome;
+- na que falta autorizar, os avisos das conferências e **Autorizar a formatação**, por 3 dias, com o código do autenticador;
+- na autorizada, **Desfazer a autorização**, com o porquê;
+- na que voltou, a conferência inteira e **Registrar a entrega**: escreva quem recebeu, e o código. Dá para fazer do lado da mesa da pessoa. O relatório para
+  assinar fica na ficha, no painel.
+
+Os limites são os do painel: autorizar é do administrador, e do atendimento só com o parâmetro ligado. O `/maquina` mostra a ficha aberta do computador, e o
+relatório da semana, quantos voltaram e quantos foram entregues.
+
+## 8. A ficha
 
 Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, quem autorizou, e quando. **Cancelar** pede o porquê e
 libera o computador para outra ficha.
