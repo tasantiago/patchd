@@ -275,6 +275,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"provisionamento.alterar", "Ficha de provisionamento alterada"},
 	{"provisionamento.autorizar", "Formatação de um computador autorizada"},
 	{"provisionamento.desautorizar", "Autorização de formatação desfeita"},
+	{"provisionamento.pendrive", "Pen drive de instalação baixado, com um token da ficha"},
 	{"provisionamento.pronto", "Computador de uma ficha apontado como pronto"},
 	{"provisionamento.entregar", "Entrega de um computador registrada"},
 	{"provisionamento.cancelar", "Ficha de provisionamento cancelada"},

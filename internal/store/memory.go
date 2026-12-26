@@ -156,6 +156,7 @@ type memMachine struct {
 	state              *protocol.MachineState // Aula 12.1; só o último
 	stateAt            time.Time
 	checkinAddr        string
+	tokenID            int64 // o token com que ela se registrou
 }
 
 type memKeys struct {
@@ -393,7 +394,7 @@ func (m *Memory) Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMa
 	now := m.now()
 	tok.LastUseAt = &now
 	m.machine(nm.ID).lastSeenAt = now
-	m.machine(nm.ID).agentVersion = nm.AgentVersion
+	m.machine(nm.ID).agentVersion, m.machine(nm.ID).tokenID = nm.AgentVersion, tok.ID
 	m.credentials[string(nm.CredentialHash)] = nm.ID
 
 	links := []protocol.IdentityLink{}

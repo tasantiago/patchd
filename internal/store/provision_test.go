@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 )
 
@@ -18,6 +21,11 @@ type contratoProvisionamento interface {
 	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
+	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
+	RevokeProvisionTokens(ctx context.Context, order int64) error
+	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
+	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error)
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
@@ -272,10 +280,67 @@ func testarAutorizacao(t *testing.T, st contratoProvisionamento) {
 	}
 }
 
+// O token do pen drive é da ficha: o mais novo derruba o anterior, e o computador que entra com ele é o dela.
+func testarTokenDaFicha(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC()
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Imagem do pen drive", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "ana",
+		Answer: provision.Answer{Language: "pt-BR", Keyboard: "0416:00010416", Account: "suporte", KMS: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := st.ProvisionImages(ctx)
+	if err != nil || !slices.ContainsFunc(l, func(i provision.Image) bool {
+		return i.ID == img && i.Answer == provision.Answer{Language: "pt-BR", Keyboard: "0416:00010416", Account: "suporte", KMS: true}
+	}) {
+		t.Errorf("a resposta da imagem: %+v %v", l, err)
+	}
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "88", ImageID: img, ImageName: "Imagem", Hostname: "PC-88", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entra := func(hash []byte, nome string) error {
+		_, cred := identity.NewSecret(identity.CredentialPrefix)
+		_, err := st.Enroll(ctx, hash, identity.NewMachine{ID: nome, CredentialHash: cred, Keys: identity.Keys{InstallID: "guid-" + nome}, Evidence: protocol.IdentityEvidence{OSFamily: "windows"}})
+		return err
+	}
+	_, h1 := identity.NewSecret(identity.EnrollmentPrefix)
+	_, h2 := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateProvisionToken(ctx, id, h1, "ficha", agora.Add(time.Hour), 2); err != nil {
+		t.Fatal(err)
+	}
+	tid, err := st.CreateProvisionToken(ctx, id, h2, "ficha", agora.Add(time.Hour), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toks, err := st.EnrollmentTokens(ctx)
+	if err != nil || !slices.ContainsFunc(toks, func(x identity.EnrollmentToken) bool { return x.ID == tid && x.Order == id && x.RevokedAt == nil }) {
+		t.Errorf("tokens: %+v %v", toks, err)
+	}
+	if entra(h1, "do-pen-drive-velho") == nil {
+		t.Error("o pen drive velho ainda registra")
+	}
+	if err := entra(h2, "do-pen-drive"); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := st.ProvisionOrderByToken(ctx, "do-pen-drive"); o != id || err != nil {
+		t.Errorf("a ficha do computador: %d %v", o, err)
+	}
+	for _, m := range []string{"nova", "nao-existe"} {
+		if o, err := st.ProvisionOrderByToken(ctx, m); o != 0 || err != nil {
+			t.Errorf("%s: %d %v", m, o, err)
+		}
+	}
+	if err := st.RevokeProvisionTokens(ctx, id); err != nil || entra(h2, "atrasado") == nil {
+		t.Errorf("a ficha cancelada ainda registra: %v", err)
+	}
+}
+
 func TestProvisionamentoMemoria(t *testing.T) {
 	st := NewMemory()
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
+	testarTokenDaFicha(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -286,4 +351,5 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	st := NewPostgres(pool)
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
+	testarTokenDaFicha(t, st)
 }

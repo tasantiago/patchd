@@ -89,6 +89,7 @@ type settingsView struct {
 	CA          bool
 	CASHA       string
 	Tokens      []tokenRow
+	OrderTokens int            // os dos pen drives de provisionamento, que não vão na lista
 	Refused     []refusedGroup // quem não conseguiu se registrar (refused.go)
 	Relay       bool           // há um relé: o token vale também fora da rede
 	TTLs        []hourOption
@@ -357,6 +358,10 @@ func (a *api) agentView(r *http.Request, v *settingsView) error {
 	}
 	now := a.now()
 	for _, t := range list {
+		if t.Order != 0 { // o pen drive de uma ficha: quem cuida dele é a página dela
+			v.OrderTokens++
+			continue
+		}
 		row := tokenRow{ID: t.ID, Note: dash(t.Note), Created: a.stamp(t.CreatedAt), Expires: a.expiry(t.ExpiresAt), Status: t.Status(now), Uses: t.Uses, MaxUses: t.MaxUses,
 			CanRevoke: t.RevokedAt == nil, Renew: renewal(t, waiting[t.ID])}
 		if t.Soon(now) {

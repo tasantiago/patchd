@@ -117,12 +117,21 @@ type Image struct {
 	Source    string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
 	SHA256    string // opcional
 	Notes     string
+	Answer    Answer // o que ela responde ao instalador, no pen drive
 	Active    bool
 	Uses      int // fichas com ela (só na leitura)
 	CreatedAt time.Time
 	CreatedBy string
 	UpdatedAt time.Time
 	UpdatedBy string
+}
+
+// Answer é o que a imagem responde ao instalador, no pen drive (docs/provisionamento.md). Nada aqui é segredo.
+type Answer struct {
+	Language string `json:"idioma,omitempty"`  // o da mídia
+	Keyboard string `json:"teclado,omitempty"` // Windows: "0416:00010416"
+	Account  string `json:"conta,omitempty"`   // a conta local de administrador; vazio: o instalador pergunta
+	KMS      bool   `json:"kms,omitempty"`     // Windows: a chave pública da edição, para quem ativa por volume
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)

@@ -1279,7 +1279,8 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 <td>{{if .CanRevoke}}<form class="inline" method="post" action="/painel/configuracao/agente/token/{{.ID}}/revogar"><button class="perigo" type="submit">Revogar</button></form>{{end}}</td></tr>
 {{with .Renew}}<tr class="renovar"><td></td><td colspan="6"><details><summary>Renovar o token {{.ID}}</summary>{{template "renovar-token" .}}</details></td></tr>{{end}}{{end}}</tbody></table></div>
 <p class="muted">Renovar dá prazo e quantidade novos ao mesmo token: o instalador que já foi distribuído continua servindo. O revogado não volta.</p>
-{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: os instaladores ficam na página dele.</p>{{end}}</div>
+{{else}}<p class="vazio"><strong>Nenhum token criado.</strong> Crie um acima para registrar o primeiro agente: os instaladores ficam na página dele.</p>{{end}}
+{{with .OrderTokens}}<p class="muted">Fora desta lista, {{if eq . 1}}um token de pen drive{{else}}{{.}} tokens de pen drives{{end}} de instalação: cada um vale para um computador só, e fica na ficha dele, em <a href="/painel/provisionamento">Provisionamento</a>.</p>{{end}}</div>
 <details class="settings-diagnostics"><summary>Arquivos separados, para quem monta o próprio pacote</summary>
 <div class="card"><div class="card-cab"><h2>Executáveis{{if .Version}} da versão {{.Version}}{{end}}</h2><span class="muted">a versão publicada, a mesma que os agentes recebem na atualização</span></div>
 {{if .Files}}<div class="tabela"><table><thead><tr><th>Sistema</th><th>Arquitetura</th><th>Arquivo</th><th>Tamanho</th><th>SHA-256</th></tr></thead>

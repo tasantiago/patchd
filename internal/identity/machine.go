@@ -30,6 +30,7 @@ type EnrollmentToken struct {
 	RevokedAt *time.Time
 	RenewedAt *time.Time // quando ganhou o prazo de agora; nil: é o de quando foi criado
 	LastUseAt *time.Time // quando o último computador entrou com ele
+	Order     int64      // a ficha de provisionamento de que ele é (docs/provisionamento.md); 0: nenhuma
 }
 
 // Status resume o token para exibição.

@@ -36,6 +36,9 @@ func TestRecusaDoToken(t *testing.T) {
 			t.Errorf("%s: só o revogado não ganha prazo novo", nome)
 		}
 	}
+	if (EnrollmentToken{Order: 7}).Renewable() {
+		t.Error("o token de uma ficha de provisionamento vale com a autorização dela: não se renova por fora")
+	}
 	if err := UnknownToken(); err.Error() != "enrollment recusado: token desconhecido" || !errors.Is(err, ErrEnrollmentRejected) {
 		t.Error(err)
 	}
