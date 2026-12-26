@@ -68,7 +68,7 @@ Quem pode: máquina registrada (credencial). Sem sessão: 401.
 | GET | `/api/v1/agent/wucache/{key}` |
 | POST | `/api/v1/agent/wucache` |
 
-## Sessão (página) (72)
+## Sessão (página) (75)
 
 Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/entrar.
 
@@ -104,6 +104,7 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/frota.csv` |
 | GET | `/painel/frota` |
 | GET | `/painel/grupos-implantacao` |
+| GET | `/painel/imagens` |
 | GET | `/painel/implantacao/janelas` |
 | GET | `/painel/implantacao` |
 | GET | `/painel/inventario.csv` |
@@ -134,6 +135,8 @@ Quem pode: sessão do painel (leitura ou admin). Sem sessão: 303 → /painel/en
 | GET | `/painel/patch/item` |
 | GET | `/painel/patch/programa` |
 | GET | `/painel/patch` |
+| GET | `/painel/provisionamento/{id}` |
+| GET | `/painel/provisionamento` |
 | GET | `/painel/renovacao.csv` |
 | GET | `/painel/renovacao` |
 | GET | `/painel/seguranca.csv` |
@@ -172,7 +175,7 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (20)
+## Atendimento (ação) (23)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -194,12 +197,15 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/maquinas/{id}/ligar` |
 | POST | `/painel/maquinas/{id}/recado` |
 | POST | `/painel/maquinas/{id}/software/instalar` |
+| POST | `/painel/provisionamento/{id}/cancelar` |
+| POST | `/painel/provisionamento/{id}` |
+| POST | `/painel/provisionamento` |
 | POST | `/painel/telegram/autenticador/novo` |
 | POST | `/painel/telegram/autenticador` |
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (10)
+## Atendimento (leitura) (12)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -213,10 +219,12 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/maquinas/{id}/resumo` |
 | GET | `/painel/pessoas/ver` |
 | GET | `/painel/pessoas` |
+| GET | `/painel/provisionamento/nova` |
+| GET | `/painel/provisionamento/{id}/alterar` |
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (23)
+## Admin (leitura) (24)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -231,6 +239,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/configuracao` |
 | GET | `/painel/descoberta.csv` |
 | GET | `/painel/descoberta` |
+| GET | `/painel/imagens/{id}` |
 | GET | `/painel/macs/programas/incluir` |
 | GET | `/painel/maquinas/{id}/historico/{kind}/{report}` |
 | GET | `/painel/maquinas/{id}/historico` |
@@ -246,7 +255,7 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (147)
+## Admin (ação) (148)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -303,6 +312,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/descoberta/faixas` |
 | POST | `/painel/descoberta/varrer` |
 | POST | `/painel/descoberta/vizinhos/varrer` |
+| POST | `/painel/imagens` |
 | POST | `/painel/implantacao/janelas` |
 | POST | `/painel/implantacao/predios/janela` |
 | POST | `/painel/inventario/acesso-remoto/tela/{sessao}/encerrar` |

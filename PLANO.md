@@ -593,3 +593,22 @@ Desde 24/12, aprovar uma atualização já instala no parque. A entrega para qua
 | ID | Tarefa | Estado |
 |---|---|---|
 | CR1 | *"possibilidade de criar campanhas recorrentes, que eu possa marcar para reexecutar, sem precisar criar uma nova"*: executar de novo pela conferência já preenchida; repetir toda semana, todo mês ou dias depois da segunda terça-feira; cada execução com os equipamentos do dia e o próprio resultado; e o aviso no canal quando uma não sai (docs/campanhas-que-repetem.md) | **feito** |
+
+## Fase 22: provisionamento de computadores (de 26 a 28/12/2026)
+
+Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de computadores"*, com o cadastro de imagens Windows e Linux, a imagem escolhida pelo patrimônio ou pela série, o setor definido antes, a autorização do técnico para formatar, o histórico, o acompanhamento pelo Telegram e o relatório de entrega. As mesmas regras das fases anteriores: uma tarefa por vez, testada, no `main` por PR com o CI verde; na dúvida, o caminho mais seguro, anotado; três tentativas e pula. O relatório fica em `RELATORIO-MANHA.md`.
+
+**O que orienta o desenho.** (1) O patchd não apaga disco, nem à distância nem sozinho: um erro aqui não tem volta. Quem formata é o técnico, com o instalador oficial. (2) Serve para o jeito de formatar que já existe: o computador é reconhecido quando volta com o agente, com qualquer ferramenta. (3) O que o patchd gera para o instalador é o arquivo de resposta que a Microsoft e as distribuições documentam: nada que o antivírus estranhe. (4) Nenhuma senha do domínio passa por aqui.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| PROV1 | As imagens de instalação, a ficha de cada computador (pelo tombo, pela série ou pelo nome, com o setor, a sala e quem vai usar) e a história dela ([docs/provisionamento.md](docs/provisionamento.md)) | **feito** |
+| PROV2 | A autorização para formatar, com prazo e com as conferências antes | a fazer |
+| PROV3 | O computador que volta é reconhecido sozinho; o histórico de formatações, também das feitas fora do patchd | a fazer |
+| PROV4 | O relatório de entrega e conformidade, para assinar | a fazer |
+| PROV5 | O acompanhamento pelo Telegram | a fazer |
+| PROV6 | O pen drive do Windows: o arquivo de resposta e o agente | a fazer |
+| PROV7 | O pen drive do Linux: autoinstall, kickstart e preseed | a fazer |
+| PROV8 | As etapas da instalação ao vivo, e a resposta pela rede | a fazer |
+| PROV9 | Várias fichas por planilha e etiqueta | a fazer |
+| PROV99 | Caça a bugs, testes que faltam e o relatório | a fazer |

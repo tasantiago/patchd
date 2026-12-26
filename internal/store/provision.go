@@ -1,0 +1,348 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/texto"
+)
+
+// Provisionamento de computadores (migração 0151, docs/provisionamento.md).
+
+var (
+	// ErrProvisionName: já existe uma imagem com esse nome.
+	ErrProvisionName = errors.New("já existe uma imagem com esse nome")
+	// ErrProvisionBusy: o computador (ou o nome dele) já está numa ficha aberta.
+	ErrProvisionBusy = errors.New("este computador, ou o nome escolhido, já está em outra ficha aberta")
+)
+
+// ProvisionFilter: os campos vazios não filtram.
+type ProvisionFilter struct {
+	ID        int64
+	MachineID string // o registro de antes
+	Tombo     string
+	Serial    string
+	Hostname  string // sem diferenciar maiúsculas
+	Open      bool
+	Limit     int
+}
+
+func provisionConflict(err error) error {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "23505" {
+		return err
+	}
+	if pg.ConstraintName == "provision_images_nome" {
+		return ErrProvisionName
+	}
+	return ErrProvisionBusy
+}
+
+// SaveProvisionImage grava a imagem: ID zero, uma nova. ok falso: a que se ia alterar não existe.
+func (p *Postgres) SaveProvisionImage(ctx context.Context, i provision.Image) (id int64, ok bool, err error) {
+	texto.CleanAll(&i)
+	if i.ID == 0 {
+		err = p.pool.QueryRow(ctx, `
+			INSERT INTO provision_images (name, os, kind, version, edition, arch, source, sha256, notes, active, created_at, created_by, updated_at, updated_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $12) RETURNING id`,
+			i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy).Scan(&id)
+	} else {
+		err = p.pool.QueryRow(ctx, `
+			UPDATE provision_images SET name = $2, os = $3, kind = $4, version = $5, edition = $6, arch = $7, source = $8, sha256 = $9, notes = $10, active = $11,
+			       updated_at = $12, updated_by = $13 WHERE id = $1 RETURNING id`,
+			i.ID, i.Name, i.OS, i.Kind, i.Version, i.Edition, i.Arch, i.Source, i.SHA256, i.Notes, i.Active, i.UpdatedAt, i.UpdatedBy).Scan(&id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, err == nil, provisionConflict(err)
+}
+
+// ProvisionImages: as em uso antes, por nome, com quantas fichas cada uma já teve.
+func (p *Postgres) ProvisionImages(ctx context.Context) ([]provision.Image, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT i.id, i.name, i.os, i.kind, i.version, i.edition, i.arch, i.source, i.sha256, i.notes, i.active, i.created_at, i.created_by, i.updated_at, i.updated_by,
+		       (SELECT count(*) FROM provision_orders o WHERE o.image_id = i.id AND o.state <> 'cancelada')
+		FROM provision_images i ORDER BY i.active DESC, lower(i.name)`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (i provision.Image, err error) {
+		err = r.Scan(&i.ID, &i.Name, &i.OS, &i.Kind, &i.Version, &i.Edition, &i.Arch, &i.Source, &i.SHA256, &i.Notes, &i.Active, &i.CreatedAt, &i.CreatedBy, &i.UpdatedAt, &i.UpdatedBy, &i.Uses)
+		i.CreatedAt, i.UpdatedAt = i.CreatedAt.UTC(), i.UpdatedAt.UTC()
+		return i, err
+	})
+}
+
+// provisionEvent guarda uma linha na história da ficha.
+func provisionEvent(ctx context.Context, tx pgx.Tx, order int64, at time.Time, kind, detail, by string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO provision_events (order_id, at, kind, detail, by) VALUES ($1, $2, $3, $4, $5)`, order, at, kind, texto.Clean(detail), texto.Clean(by))
+	return err
+}
+
+// CreateProvisionOrder abre a ficha, na hora o.CreatedAt. ErrProvisionBusy: o computador já tem uma aberta.
+func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error) {
+	texto.CleanAll(&o)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	var id int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at)
+		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13) RETURNING id`,
+		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy).Scan(&id)
+	if err != nil {
+		return 0, provisionConflict(err)
+	}
+	if err := provisionEvent(ctx, tx, id, o.CreatedAt, provision.EventCreated, detail, o.CreatedBy); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+// UpdateProvisionOrder altera a ficha que ainda não foi autorizada. ok falso: ela não está mais nesse ponto.
+func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error) {
+	texto.CleanAll(&o)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	t, err := tx.Exec(ctx, `
+		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
+		       ticket = $12, reason = $13, updated_at = $14 WHERE id = $1 AND state = 'preparada'`,
+		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt)
+	if err != nil || t.RowsAffected() == 0 {
+		return false, provisionConflict(err)
+	}
+	if err := provisionEvent(ctx, tx, o.ID, o.UpdatedAt, provision.EventChanged, detail, by); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// CancelProvisionOrder encerra a ficha aberta sem formatar. ok falso: ela já não estava aberta.
+func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	t, err := tx.Exec(ctx, `UPDATE provision_orders SET state = 'cancelada', closed_at = $2, closed_by = $3, close_note = $4, updated_at = $2 WHERE id = $1 AND closed_at IS NULL`,
+		id, at, texto.Clean(by), texto.Clean(note))
+	if err != nil || t.RowsAffected() == 0 {
+		return false, err
+	}
+	if err := provisionEvent(ctx, tx, id, at, provision.EventCanceled, note, by); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// ProvisionOrders: as abertas antes, da mais nova para a mais antiga.
+func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
+		       o.created_at, o.created_by, o.updated_at, o.closed_at, o.closed_by, o.close_note
+		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
+		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
+		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL)
+		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
+		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
+			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote)
+		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
+		return o, err
+	})
+}
+
+// ProvisionEvents: a história da ficha, do começo para o fim.
+func (p *Postgres) ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, order_id, at, kind, detail, by FROM provision_events WHERE order_id = $1 ORDER BY id LIMIT 1000`, order)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (e provision.Event, err error) {
+		err = r.Scan(&e.ID, &e.OrderID, &e.At, &e.Kind, &e.Detail, &e.By)
+		e.At = e.At.UTC()
+		return e, err
+	})
+}
+
+// mergeProvision: na mescla, as fichas seguem com o equipamento.
+func mergeProvision(ctx context.Context, tx pgx.Tx, source, target string) error {
+	_, err := tx.Exec(ctx, `UPDATE provision_orders SET machine_id = $2 WHERE machine_id = $1`, source, target)
+	return err
+}
+
+// --- Memória --------------------------------------------------------------------------------
+
+type memProvision struct {
+	images []provision.Image // ID = posição + 1
+	orders []provision.Order // idem
+	events []provision.Event
+}
+
+func (m *Memory) SaveProvisionImage(_ context.Context, i provision.Image) (int64, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&i)
+	if i.ID < 0 || i.ID > int64(len(m.provision.images)) {
+		return 0, false, nil
+	}
+	for _, x := range m.provision.images {
+		if x.ID != i.ID && strings.EqualFold(x.Name, i.Name) {
+			return 0, false, ErrProvisionName
+		}
+	}
+	i.UpdatedAt, i.Uses = i.UpdatedAt.UTC(), 0
+	if i.ID == 0 {
+		i.ID, i.CreatedAt, i.CreatedBy = int64(len(m.provision.images)+1), i.UpdatedAt, i.UpdatedBy
+		m.provision.images = append(m.provision.images, i)
+		return i.ID, true, nil
+	}
+	old := &m.provision.images[i.ID-1]
+	i.CreatedAt, i.CreatedBy = old.CreatedAt, old.CreatedBy
+	*old = i
+	return i.ID, true, nil
+}
+
+func (m *Memory) ProvisionImages(_ context.Context) ([]provision.Image, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := slices.Clone(m.provision.images)
+	for i := range out {
+		for _, o := range m.provision.orders {
+			if o.ImageID == out[i].ID && o.State != provision.Canceled {
+				out[i].Uses++
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b provision.Image) int {
+		if a.Active != b.Active {
+			if a.Active {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return out, nil
+}
+
+// provisionBusy: outra ficha aberta com o mesmo computador ou o mesmo nome, com a trava já pega.
+func (m *Memory) provisionBusy(o provision.Order) bool {
+	return slices.ContainsFunc(m.provision.orders, func(x provision.Order) bool {
+		return x.ID != o.ID && x.ClosedAt == nil && (o.Tombo != "" && x.Tombo == o.Tombo || o.Serial != "" && x.Serial == o.Serial || strings.EqualFold(x.Hostname, o.Hostname))
+	})
+}
+
+func (m *Memory) provisionEvent(order int64, at time.Time, kind, detail, by string) {
+	m.provision.events = append(m.provision.events, provision.Event{ID: int64(len(m.provision.events) + 1), OrderID: order, At: at.UTC(), Kind: kind, Detail: texto.Clean(detail), By: texto.Clean(by)})
+}
+
+func (m *Memory) CreateProvisionOrder(_ context.Context, o provision.Order, detail string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&o)
+	o.ID = 0
+	if o.ImageID < 1 || o.ImageID > int64(len(m.provision.images)) {
+		return 0, errors.New("imagem inexistente")
+	}
+	if m.provisionBusy(o) {
+		return 0, ErrProvisionBusy
+	}
+	o.ID, o.State, o.CreatedAt = int64(len(m.provision.orders)+1), provision.Prepared, o.CreatedAt.UTC()
+	o.UpdatedAt, o.ClosedAt = o.CreatedAt, nil
+	m.provision.orders = append(m.provision.orders, o)
+	m.provisionEvent(o.ID, o.CreatedAt, provision.EventCreated, detail, o.CreatedBy)
+	return o.ID, nil
+}
+
+// provisionOrder: a ficha pelo número (nil: não existe), com a trava já pega.
+func (m *Memory) provisionOrder(id int64) *provision.Order {
+	if id < 1 || id > int64(len(m.provision.orders)) {
+		return nil
+	}
+	return &m.provision.orders[id-1]
+}
+
+func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, detail, by string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&o)
+	old := m.provisionOrder(o.ID)
+	if old == nil || old.State != provision.Prepared {
+		return false, nil
+	}
+	if m.provisionBusy(o) {
+		return false, ErrProvisionBusy
+	}
+	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
+	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC()
+	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
+	return true, nil
+}
+
+func (m *Memory) CancelProvisionOrder(_ context.Context, id int64, by, note string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || o.ClosedAt != nil {
+		return false, nil
+	}
+	at = at.UTC()
+	o.State, o.ClosedAt, o.ClosedBy, o.CloseNote, o.UpdatedAt = provision.Canceled, &at, texto.Clean(by), texto.Clean(note), at
+	m.provisionEvent(id, at, provision.EventCanceled, note, by)
+	return true, nil
+}
+
+func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provision.Order, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []provision.Order{}
+	for _, open := range []bool{true, false} {
+		for _, o := range slices.Backward(m.provision.orders) {
+			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID ||
+				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) {
+				continue
+			}
+			i := m.provision.images[o.ImageID-1]
+			o.ImageOS, o.ImageKind = i.OS, i.Kind
+			out = append(out, o)
+		}
+	}
+	return out[:min(len(out), limitOr(f.Limit, 500))], nil
+}
+
+func (m *Memory) ProvisionEvents(_ context.Context, order int64) ([]provision.Event, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []provision.Event{}
+	for _, e := range m.provision.events {
+		if e.OrderID == order {
+			out = append(out, e)
+		}
+	}
+	return out[:min(len(out), 1000)], nil
+}
+
+func (m *Memory) mergeProvision(source, target string) {
+	for i := range m.provision.orders {
+		if m.provision.orders[i].MachineID == source {
+			m.provision.orders[i].MachineID = target
+		}
+	}
+}

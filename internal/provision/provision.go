@@ -1,0 +1,296 @@
+// Package provision tem as regras do provisionamento de computadores (docs/provisionamento.md): as imagens que a TI usa para formatar, a ficha de
+// cada computador que vai ser formatado ou entregue, e os estados por que ela passa.
+//
+// O patchd não apaga disco nenhum. Ele diz qual imagem vai em qual computador, para onde ele vai, quem autorizou a formatação e até quando, e
+// reconhece o computador quando ele volta com o agente.
+package provision
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/patrimonio"
+	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/texto"
+)
+
+// Os estados da ficha, na ordem em que acontecem.
+const (
+	Prepared   = "preparada"  // tem imagem e destino; ninguém autorizou formatar
+	Authorized = "autorizada" // pode formatar, até o prazo
+	Installing = "instalando" // o instalador deu sinal
+	Installed  = "instalada"  // o computador voltou, com o agente
+	Delivered  = "entregue"
+	Canceled   = "cancelada"
+)
+
+// States: todos, na ordem.
+var States = []string{Prepared, Authorized, Installing, Installed, Delivered, Canceled}
+
+// Open: a ficha ainda não acabou. Um computador só tem uma aberta por vez.
+func Open(state string) bool {
+	return state == Prepared || state == Authorized || state == Installing || state == Installed
+}
+
+// StateLabel: o estado para a tela.
+func StateLabel(s string) string {
+	switch s {
+	case Prepared:
+		return "falta autorizar"
+	case Authorized:
+		return "pode formatar"
+	case Installing:
+		return "instalando"
+	case Installed:
+		return "pronto para entregar"
+	case Delivered:
+		return "entregue"
+	case Canceled:
+		return "cancelada"
+	}
+	return s
+}
+
+// O sistema da imagem.
+const (
+	Windows = "windows"
+	Linux   = "linux"
+)
+
+// O instalador de cada família: é ele que diz qual arquivo de resposta serve.
+const (
+	KindWindows   = "windows"   // o Setup do Windows (autounattend.xml)
+	KindUbuntu    = "ubuntu"    // o Subiquity do Ubuntu (autoinstall)
+	KindKickstart = "kickstart" // o Anaconda: Fedora, RHEL, Rocky, Alma, Oracle
+	KindDebian    = "debian"    // o debian-installer (preseed)
+	KindOther     = "outro"     // Clonezilla, FOG, WDS ou outro: o patchd acompanha, e não gera arquivo
+)
+
+// Kinds: as famílias, com o nome para a tela e o sistema (vazio: qualquer um).
+var Kinds = []struct{ ID, OS, Label string }{
+	{KindWindows, Windows, "Windows (instalador da Microsoft)"},
+	{KindUbuntu, Linux, "Ubuntu e derivados com o instalador novo"},
+	{KindKickstart, Linux, "Fedora, RHEL, Rocky, Alma ou Oracle"},
+	{KindDebian, Linux, "Debian"},
+	{KindOther, "", "Outra ferramenta (Clonezilla, FOG, WDS, imagem pronta)"},
+}
+
+// KindLabel: a família para a tela.
+func KindLabel(kind string) string {
+	for _, k := range Kinds {
+		if k.ID == kind {
+			return k.Label
+		}
+	}
+	return kind
+}
+
+// Limites dos textos, em caracteres.
+const (
+	MaxImageName = 80
+	MaxVersion   = 60
+	MaxSource    = 300
+	MaxNotes     = 1000
+	MaxPlace     = 200
+	MaxPerson    = 120
+	MaxTicket    = 60
+	MaxReason    = 500
+	MinReason    = 5
+)
+
+// Image é uma imagem ou mídia de instalação que a TI usa. O arquivo fica onde sempre esteve (pasta da rede, pen drive, servidor de imagens): o
+// patchd guarda o que é, onde está e a impressão dele.
+type Image struct {
+	ID        int64
+	Name      string // "Windows 11 Pro 25H2, padrão"
+	OS, Kind  string
+	Version   string // "25H2"
+	Edition   string // Windows: o nome da edição dentro da mídia ("Windows 11 Pro")
+	Arch      string // "amd64" ou "arm64"
+	Source    string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
+	SHA256    string // opcional
+	Notes     string
+	Active    bool
+	Uses      int // fichas com ela (só na leitura)
+	CreatedAt time.Time
+	CreatedBy string
+	UpdatedAt time.Time
+	UpdatedBy string
+}
+
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// text confere um campo de uma linha.
+func text(what, s string, least, most int) error {
+	n := utf8.RuneCountInString(s)
+	switch {
+	case n < least && least > 0 && n == 0:
+		return fmt.Errorf("preencha %s", what)
+	case n < least:
+		return fmt.Errorf("%s: no mínimo %d caracteres", what, least)
+	case n > most:
+		return fmt.Errorf("%s: no máximo %d caracteres", what, most)
+	}
+	return nil
+}
+
+// Line limpa um campo de uma linha: sem controles, espaços repetidos viram um.
+func Line(s string) string {
+	return strings.Join(strings.FieldsFunc(texto.Clean(s), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
+// Normalize limpa os campos da imagem.
+func (i *Image) Normalize() {
+	for _, p := range []*string{&i.Name, &i.Version, &i.Edition, &i.Source} {
+		*p = Line(*p)
+	}
+	i.SHA256 = strings.ToLower(strings.Join(strings.Fields(i.SHA256), ""))
+	i.Notes = protocol.CleanText(i.Notes)
+	if i.Arch == "" {
+		i.Arch = "amd64"
+	}
+}
+
+// Validate confere a imagem, já normalizada. A mensagem vai para a tela.
+func (i Image) Validate() error {
+	if err := errors.Join(text("o nome da imagem", i.Name, 3, MaxImageName), text("a versão", i.Version, 0, MaxVersion), text("a edição", i.Edition, 0, MaxVersion),
+		text("onde está o arquivo", i.Source, 0, MaxSource), text("as observações", i.Notes, 0, MaxNotes)); err != nil {
+		return err
+	}
+	switch {
+	case i.OS != Windows && i.OS != Linux:
+		return errors.New("escolha o sistema: Windows ou Linux")
+	case i.Arch != "amd64" && i.Arch != "arm64":
+		return errors.New("escolha a arquitetura da lista")
+	case i.SHA256 != "" && !sha256Hex.MatchString(i.SHA256):
+		return errors.New("o SHA-256 tem 64 letras e números, de 0 a 9 e de a a f")
+	}
+	for _, k := range Kinds {
+		if k.ID == i.Kind {
+			if k.OS != "" && k.OS != i.OS {
+				return fmt.Errorf("o instalador %q não é do sistema escolhido", k.Label)
+			}
+			return nil
+		}
+	}
+	return errors.New("escolha o instalador da lista")
+}
+
+// Order é a ficha de um computador a formatar.
+type Order struct {
+	ID    int64
+	State string
+	// Quem é o computador: o tombo, a série ou os dois. MachineID é o registro dele de antes, se já tinha o agente.
+	Tombo, Serial, MachineID string
+	ImageID                  int64
+	ImageName                string // o nome na hora em que a ficha foi feita
+	ImageOS                  string // da imagem, na leitura
+	ImageKind                string // idem
+	// O que ele vai ser: o nome na rede e para onde vai.
+	Hostname, Building, Room, Unit, Person string
+	Ticket, Reason                         string
+	CreatedAt                              time.Time
+	CreatedBy                              string
+	UpdatedAt                              time.Time
+	ClosedAt                               *time.Time // entregue ou cancelada
+	ClosedBy, CloseNote                    string
+}
+
+// Event é uma linha da história da ficha.
+type Event struct {
+	ID, OrderID      int64
+	At               time.Time
+	Kind, Detail, By string
+}
+
+// Os acontecimentos.
+const (
+	EventCreated  = "criada"
+	EventChanged  = "alterada"
+	EventCanceled = "cancelada"
+)
+
+// windowsName: até 15 caracteres, letras, números e hífen, sem hífen nas pontas (o limite do NetBIOS).
+var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$`)
+
+// CheckHostname confere o nome do computador para o sistema da imagem.
+func CheckHostname(name, os string) error {
+	limit := 63
+	if os == Windows {
+		limit = 15
+	}
+	switch {
+	case name == "":
+		return errors.New("preencha o nome do computador")
+	case len(name) > limit:
+		return fmt.Errorf("o nome do computador tem no máximo %d caracteres no %s", limit, map[string]string{Windows: "Windows", Linux: "Linux"}[os])
+	case !hostName.MatchString(name):
+		return errors.New("o nome do computador só tem letras sem acento, números e hífen, sem hífen nas pontas")
+	case strings.Trim(name, "0123456789") == "":
+		return errors.New("o nome do computador não pode ser só de números")
+	}
+	return nil
+}
+
+// Normalize limpa a ficha: o tombo sem zeros à esquerda e a série como o agente a compara.
+func (o *Order) Normalize() {
+	for _, p := range []*string{&o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket} {
+		*p = Line(*p)
+	}
+	o.Reason = protocol.CleanText(o.Reason)
+	if t := patrimonio.Normalize(o.Tombo); t != "" {
+		o.Tombo = t
+	}
+	if s, ok := identity.NormalizeSerial(o.Serial); ok {
+		o.Serial = s
+	} else {
+		o.Serial = Line(o.Serial)
+	}
+}
+
+// Validate confere a ficha, já normalizada, para uma imagem do sistema os.
+func (o Order) Validate(os string) error {
+	if o.Tombo == "" && o.Serial == "" {
+		return errors.New("diga o tombo ou o número de série do computador")
+	}
+	if o.Tombo != "" && patrimonio.Normalize(o.Tombo) == "" {
+		return errors.New("o tombo só tem números")
+	}
+	if o.Serial != "" {
+		if _, ok := identity.NormalizeSerial(o.Serial); !ok {
+			return errors.New("o número de série não serve para reconhecer o computador: é um texto de fábrica, igual em muitos. Use o tombo")
+		}
+	}
+	if err := CheckHostname(o.Hostname, os); err != nil {
+		return err
+	}
+	// Sem a série, o computador só é reconhecido na volta pelo tombo no nome.
+	if o.Serial == "" {
+		found := false
+		for _, t := range patrimonio.Tombos(o.Hostname) {
+			found = found || t == o.Tombo
+		}
+		if !found {
+			return errors.New("sem o número de série, o nome do computador precisa ter o tombo: é por ele que o patchd o reconhece quando ele voltar")
+		}
+	}
+	return errors.Join(text("o prédio", o.Building, 0, MaxPlace), text("a sala", o.Room, 0, MaxPlace), text("o setor", o.Unit, 0, MaxPlace),
+		text("quem vai usar", o.Person, 0, MaxPerson), text("o chamado", o.Ticket, 0, MaxTicket), text("o motivo", o.Reason, 0, MaxReason))
+}
+
+// Label: como a ficha chama o computador.
+func (o Order) Label() string {
+	if o.Hostname != "" {
+		return o.Hostname
+	}
+	if o.Tombo != "" {
+		return "tombo " + o.Tombo
+	}
+	return "série " + o.Serial
+}

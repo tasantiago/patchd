@@ -36,6 +36,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/release"
 	"github.com/tasantiago/patchd/internal/safego"
 	"github.com/tasantiago/patchd/internal/siem"
@@ -198,6 +199,14 @@ type Store interface {
 	MachineNotes(ctx context.Context, machineID string) ([]store.MachineNote, error)
 	PinMachineNote(ctx context.Context, machineID string, id int64, pinned bool) (bool, error)
 	RemoveMachineNote(ctx context.Context, machineID string, id int64, by string, at time.Time) (bool, error)
+	// Provisionamento de computadores (docs/provisionamento.md).
+	SaveProvisionImage(ctx context.Context, i provision.Image) (int64, bool, error)
+	ProvisionImages(ctx context.Context) ([]provision.Image, error)
+	CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error)
+	UpdateProvisionOrder(ctx context.Context, o provision.Order, detail, by string) (bool, error)
+	CancelProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
+	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
+	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
 	OpenMissingCase(ctx context.Context, c store.MissingCase) (int64, bool, error)
 	CloseMissingCase(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
@@ -640,6 +649,16 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("GET /painel/desaparecidos/{id}", a.panelPage(a.missingPage))                                           // idem
 	mux.Handle("POST /painel/maquinas/{id}/desaparecido", a.sameOrigin(a.supportAction(a.missingOpenAction)))          // idem
 	mux.Handle("POST /painel/desaparecidos/{id}/encerrar", a.sameOrigin(a.supportAction(a.missingCloseAction)))        // idem
+	mux.Handle("GET /painel/provisionamento", a.panelPage(a.provisionListPage))                                        // docs/provisionamento.md
+	mux.Handle("GET /painel/provisionamento/nova", a.supportAction(a.provisionNewPage))                                // idem
+	mux.Handle("POST /painel/provisionamento", a.sameOrigin(a.supportAction(a.provisionCreateAction)))                 // idem
+	mux.Handle("GET /painel/provisionamento/{id}", a.panelPage(a.provisionPage))                                       // idem
+	mux.Handle("GET /painel/provisionamento/{id}/alterar", a.supportAction(a.provisionEditPage))                       // idem
+	mux.Handle("POST /painel/provisionamento/{id}", a.sameOrigin(a.supportAction(a.provisionUpdateAction)))            // idem
+	mux.Handle("POST /painel/provisionamento/{id}/cancelar", a.sameOrigin(a.supportAction(a.provisionCancelAction)))   // idem
+	mux.Handle("GET /painel/imagens", a.panelPage(a.imagesPage))                                                       // idem
+	mux.Handle("GET /painel/imagens/{id}", a.adminAction(a.imagePage))                                                 // idem
+	mux.Handle("POST /painel/imagens", a.sameOrigin(a.adminAction(a.imageSaveAction)))                                 // idem
 	mux.Handle("GET /painel/seguranca/pen-drives", a.supportAction(a.penDrivesPage))                                   // docs/pen-drives.md
 	mux.Handle("GET /painel/seguranca.csv", a.panelPage(a.postureCSV))
 	mux.Handle("GET /painel/visionone", a.panelPage(a.visionOnePage)) // Trend Vision One (docs/visionone.md)

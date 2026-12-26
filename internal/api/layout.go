@@ -390,6 +390,7 @@ var navHome = map[string]struct {
 	"jobs":            {crumb{"Execuções", "/painel/jobs"}, nil},
 	"aneis":           {crumb{"Prédios e implantação", "/painel/implantacao"}, []string{"Prédios e implantação"}},
 	"autoatendimento": {crumb{"Pedidos de software", "/painel/autoatendimento"}, []string{"Autoatendimento"}},
+	"provisionamento": {crumb{"Provisionamento", "/painel/provisionamento"}, nil},
 	"padronizacao":    {crumb{"Padronização", "/painel/padronizacao"}, nil},
 	"scripts":         {crumb{"Scripts", "/painel/scripts"}, nil},
 	"descoberta":      {crumb{"Descoberta", "/painel/descoberta"}, []string{"Descoberta de rede"}},

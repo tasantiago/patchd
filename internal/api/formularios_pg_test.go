@@ -21,6 +21,7 @@ import (
 	"github.com/tasantiago/patchd/internal/machinebox"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/shield"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -164,6 +165,13 @@ func TestFormulariosComOBancoFalhando(t *testing.T) {
 	if id, ok, err := st.OpenMissingCase(ctx, store.MissingCase{MachineID: "sumida-0001", Kind: store.MissingLost, OpenedAt: agora, OpenedBy: "t"}); id != 1 || !ok || err != nil {
 		t.Fatal(id, ok, err)
 	}
+	// Uma imagem de instalação e uma ficha aberta: os formulários do provisionamento.
+	if id, ok, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Imagem", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "t"}); id != 1 || !ok || err != nil {
+		t.Fatal(id, ok, err)
+	}
+	if id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "900001", MachineID: maqWin, ImageID: 1, ImageName: "Imagem", Hostname: "PC900001", CreatedAt: agora, CreatedBy: "t"}, ""); id != 1 || err != nil {
+		t.Fatal(id, err)
+	}
 	_, priv, _ := jobs.GenerateKey()
 	log := &syncBuffer{}
 	master, err := machinebox.Generate()
@@ -199,7 +207,7 @@ func TestFormulariosComOBancoFalhando(t *testing.T) {
 	}
 	vistas := map[string]bool{}
 	abaRe := regexp.MustCompile(`href="((?:/painel|\?)[^"#]*)`)
-	for i := 0; i < len(paginas) && i < 600; i++ {
+	for i := 0; i < len(paginas) && len(vistas) < 2000; i++ {
 		p := paginas[i]
 		if vistas[p] {
 			continue
@@ -260,7 +268,7 @@ func TestFormulariosComOBancoFalhando(t *testing.T) {
 		t.Errorf("pânico: %.2000s", s[strings.Index(s, "pânico"):])
 	}
 	t.Logf("%d páginas, %d formulários, %d falhas", len(vistas), len(chaves), total)
-	if len(chaves) < 25 || total < 120 {
+	if len(chaves) < 45 || total < 220 {
 		t.Errorf("formulários demais ficaram de fora: %d com %d falhas", len(chaves), total)
 	}
 }
