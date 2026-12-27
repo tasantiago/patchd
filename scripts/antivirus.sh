@@ -6,7 +6,7 @@
 #   defender  o Microsoft Defender, só no Windows, sem mandar amostra nenhuma para fora
 #
 # Uso, depois do scripts/build.sh:
-#   scripts/antivirus.sh clamav yara          olha a pasta dist/, e o .msi que o painel montaria com ela
+#   scripts/antivirus.sh clamav yara          olha a pasta dist/, o .msi que o painel montaria com ela e os arquivos do pen drive
 #   PASTA=/outra scripts/antivirus.sh yara    olha outra pasta
 #
 # Sai com erro quando algum acusa um arquivo. O motor que não pôde ser atualizado ou baixado não acusa ninguém: o aviso diz que ele não olhou.
@@ -28,6 +28,11 @@ if [ -f "$PASTA/patchd-agent-windows-amd64.exe" ]; then
   PATCHD_TEST_AGENTES="$(caminho "$PASTA")" PATCHD_TEST_MSI="$(caminho "$temp/msi")" go test -count=1 -run '^TestInstaladoresParaOsAntivirus$' ./internal/winpkg
   olhar+=("$temp/msi")
 fi
+
+# Os arquivos do pen drive de instalação (docs/provisionamento.md) também são montados na hora: os do Windows, do Ubuntu, do Fedora e do Debian.
+mkdir "$temp/pendrive"
+PATCHD_TEST_PENDRIVE="$(if command -v cygpath >/dev/null; then cygpath -am "$temp/pendrive"; else realpath "$temp/pendrive"; fi)" go test -count=1 -run '^TestPenDriveParaOsAntivirus$' ./internal/winmedia ./internal/linuxmedia
+olhar+=("$temp/pendrive")
 
 cego=""
 nao_olhou() { cego=1; echo "::warning::$1"; }
@@ -52,7 +57,7 @@ olha_yara() {
   local regras achado
   regras="$(find "$temp/regras" -name '*.yar' | head -1)"
   echo "YARA Forge: $(grep -c '^rule ' "$regras") regras"
-  achado="$(find "${olhar[@]}" -type f -print0 | xargs -0 -n 1 yara -w "$regras")"
+  achado="$(for p in "${olhar[@]}"; do yara -w -r "$regras" "$p"; done)" # por pasta: ler as regras leva segundos
   if [ -n "$achado" ]; then
     echo "$achado"
     acusou=1

@@ -6,6 +6,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -283,5 +285,25 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	k.Serial, k.Agent = "ABC1200", nil
 	if err := k.Write(io.Discard); err == nil {
 		t.Error("pacote sem o agente")
+	}
+}
+
+// Para o scripts/antivirus.sh: os arquivos do pen drive, soltos numa pasta.
+func TestPenDriveParaOsAntivirus(t *testing.T) {
+	dir := os.Getenv("PATCHD_TEST_PENDRIVE")
+	if dir == "" {
+		t.Skip("PATCHD_TEST_PENDRIVE não definido: é do scripts/antivirus.sh")
+	}
+	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro", Agent: []byte("o .msi passa à parte"), At: time.Now(), Until: time.Now().Add(72 * time.Hour),
+		Signal: "https://patchd.exemplo/api/v1/provision/stage", Token: "patchd_enr_exemplo", CA: []byte("ca")}
+	k.Answer.WipeDisk0 = true
+	for nome, d := range pacote(t, k) {
+		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(d), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
