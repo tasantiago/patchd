@@ -177,6 +177,7 @@ func TestPenDriveDaFicha(t *testing.T) {
 		t.Errorf("baixar depois de instalado: %d %s", c, loc)
 	}
 	// A instalação refeita com o mesmo pen drive: a ficha segue com o registro novo, e o relatório sai dele.
+	relogioAnda()
 	c, de2 := registra(s.Token, "a1b2c3d4-0000-4000-8000-000000000005", uuidB, "", "WIN-REFEITA")
 	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); c != http.StatusCreated && c != http.StatusOK || l[0].State != provision.Installed || l[0].NewMachineID != de2.id || de2.id == pc.id {
 		t.Errorf("a instalação refeita: %d %+v", c, l)

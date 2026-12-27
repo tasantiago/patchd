@@ -47,7 +47,7 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
 - O código é aberto, neste repositório.
 
 - **O pen drive de instalação** ([provisionamento.md](provisionamento.md)) leva dois `.cmd`, um `.vbs` e o `.msi`, em texto às claras. Eles rodam dentro do instalador
-  do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série e os discos. Quem pode estranhá-los é o antivírus do computador em que o pen
+  do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série, os discos e o relógio. Quem pode estranhá-los é o antivírus do computador em que o pen
   drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção.
 
 ## O que o projeto não faz

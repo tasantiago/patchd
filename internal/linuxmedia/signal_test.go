@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -19,11 +20,16 @@ func TestSinalDoPenDrive(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("o script é do Linux")
 	}
+	var mu sync.Mutex
 	var pedidos []string
 	responde := "pode\n"
+	com := func(f func()) { mu.Lock(); defer mu.Unlock(); f() }
+	chegaram := func() (l []string) { com(func() { l, pedidos = pedidos, nil }); return l }
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		pedidos = append(pedidos, r.Header.Get("Authorization")+" "+r.PostFormValue("etapa")+" "+r.PostFormValue("serie"))
-		_, _ = io.WriteString(w, responde)
+		com(func() {
+			pedidos = append(pedidos, r.Header.Get("Authorization")+" "+r.PostFormValue("etapa")+" "+r.PostFormValue("serie"))
+			_, _ = io.WriteString(w, responde)
+		})
 	}))
 	defer srv.Close()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
@@ -47,8 +53,9 @@ func TestSinalDoPenDrive(t *testing.T) {
 	}
 	_, roda := monta(srv.URL + "/api/v1/provision/stage")
 	if _, err := exec.LookPath("curl"); err == nil {
-		if o := roda(os.Getenv("PATH"), "sinal.sh", "comecou", "A&B 1"); strings.TrimSpace(o) != "pode" || len(pedidos) != 1 || pedidos[0] != "Bearer patchd_enr_teste comecou A&B 1" {
-			t.Errorf("curl: %q %q", o, pedidos)
+		o, l := roda(os.Getenv("PATH"), "sinal.sh", "comecou", "A&B 1"), chegaram()
+		if strings.TrimSpace(o) != "pode" || len(l) != 1 || l[0] != "Bearer patchd_enr_teste comecou A&B 1" {
+			t.Errorf("curl: %q %q", o, l)
 		}
 	}
 	if w, err := exec.LookPath("wget"); err == nil { // o instalador do Debian não tem o curl
@@ -58,16 +65,16 @@ func TestSinalDoPenDrive(t *testing.T) {
 			_ = os.Symlink(p, filepath.Join(so, x))
 		}
 		_ = os.Symlink(w, filepath.Join(so, "wget"))
-		pedidos = nil
-		if o := roda(so, "sinal.sh", "comecou", "A&B 1/2"); strings.TrimSpace(o) != "pode" || len(pedidos) != 1 || pedidos[0] != "Bearer patchd_enr_teste comecou AB 12" {
-			t.Errorf("wget: %q %q", o, pedidos)
+		o, l := roda(so, "sinal.sh", "comecou", "A&B 1/2"), chegaram()
+		if strings.TrimSpace(o) != "pode" || len(l) != 1 || l[0] != "Bearer patchd_enr_teste comecou AB 12" {
+			t.Errorf("wget: %q %q", o, l)
 		}
 	}
 	// A conferência pergunta antes de liberar o disco.
 	if o := roda(os.Getenv("PATH"), "confere.sh"); o != "" {
 		t.Errorf("autorizada: %s", o)
 	}
-	responde = "nao\n"
+	com(func() { responde = "nao\n" })
 	if o := roda(os.Getenv("PATH"), "confere.sh"); !strings.Contains(o, "NAO ESTA MAIS AUTORIZADA") {
 		t.Errorf("desfeita: %s", o)
 	}

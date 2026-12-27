@@ -615,4 +615,4 @@ Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de c
 | PROV7 | O pen drive do Linux: autoinstall (Ubuntu), kickstart (Fedora, RHEL e parentes) e preseed (Debian) | **feito** |
 | PROV8 | As etapas da instalação ao vivo, e o pen drive que pergunta se a autorização ainda vale. A resposta pela rede ficou de fora: a série não é segredo, e quem a soubesse receberia o token e a senha da ficha | **feito** |
 | PROV9 | Várias fichas por planilha, autorizar vários, etiqueta de bancada e os programas do setor | **feito** |
-| PROV99 | Caça a bugs, testes que faltam e o relatório | a fazer |
+| PROV99 | Caça a bugs, testes que faltam e o relatório (`RELATORIO-MANHA.md`). O de 25/12 passou a se chamar `RELATORIO-2026-12-25-instalacao.md` | **feito** |
