@@ -108,7 +108,7 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 	refuse := func(why string) {
 		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {why}}.Encode(), http.StatusSeeOther)
 	}
-	if o.State != provision.Authorized || o.Expired(a.now()) {
+	if !mediaNow(o, a.now()) {
 		refuse("o pen drive sai depois de a formatação ser autorizada")
 		return
 	}
@@ -147,6 +147,14 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 	_, _ = data.WriteTo(httpx.ExtendWrites(w, downloadIdle))
 }
 
+// mediaNow: a ficha dá um pen drive: a formatação está autorizada, e o computador ainda não voltou.
+func mediaNow(o provision.Order, now time.Time) bool {
+	return o.MayFormat(now) && o.State != provision.Installed
+}
+
+// stageURL: para onde o pen drive dá os sinais da instalação.
+func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
+
 // mediaKit monta o pacote. problem: por que não dá.
 func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool) (data *bytes.Buffer, name, problem string, err error) {
 	build, problem := a.mediaAgent(image)
@@ -160,8 +168,12 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 	}
 	now := a.now()
 	expires, until := now.Add(mediaTokenExtra), ""
+	var limit time.Time // na hora local: é com ela que a conferência do Windows compara
 	if o.ExpiresAt != nil {
-		expires, until = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt)
+		expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
+		if loc, err := time.LoadLocation(a.tz()); err == nil {
+			limit = limit.In(loc)
+		}
 	}
 	password := ""
 	if image.Answer.Account != "" {
@@ -179,25 +191,29 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 			return nil, "", problem, nil
 		}
 		answer.WipeDisk0 = wipe
-		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Agent: agent, At: now}
+		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, Agent: agent, At: now}
 	} else {
-		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: a.tz(), Account: image.Answer.Account, WipeOnlyDisk: wipe}
+		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
 		if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
 			answer.Environment = image.Edition
 		}
 		if password != "" {
 			answer.PasswordHash = linuxmedia.HashPassword(password)
 		}
-		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until,
-			Agent: agent, Format: format, Arch: image.Arch, At: now}
+		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
+			Agent: agent, Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: token, CA: a.agentCA}
 	}
 	data = &bytes.Buffer{}
 	if err := kit.Write(data); err != nil {
 		return nil, "", err.Error(), nil
 	}
 	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
-	if _, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses); err != nil {
+	id, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses)
+	if err != nil {
 		return nil, "", "", err
+	}
+	if id == 0 {
+		return nil, "", "a ficha foi encerrada enquanto o pacote era montado", nil
 	}
 	return data, fmt.Sprintf("pendrive-%s-ficha-%d.zip", strings.ToLower(o.Hostname), o.ID), "", nil
 }

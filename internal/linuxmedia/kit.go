@@ -21,13 +21,35 @@ type Kit struct {
 	Source   string
 	SHA256   string
 	Expiry   string
-	Agent    []byte // o pacote do agente, com o token da ficha
-	Format   string // "deb" ou "rpm"
-	Arch     string // "amd64" ou "arm64"
+	Until    time.Time // o mesmo prazo: a conferência o compara com o relógio do computador; zero: sem prazo
+	Agent    []byte    // o pacote do agente, com o token da ficha
+	Format   string    // "deb" ou "rpm"
+	Arch     string    // "amd64" ou "arm64"
 	At       time.Time
+	// Os sinais que o pen drive dá ao servidor durante a instalação: o endereço (vazio: nenhum), o token da ficha e a CA do servidor (vazia: a do sistema).
+	Signal, Token string
+	CA            []byte
 }
 
 const folder = "patchd"
+
+// signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série>. Sem rede, ele desiste calado.
+const signalScript = `#!/bin/sh
+# Conta ao patchd em que ponto a instalacao esta. A resposta diz se a formatacao ainda esta autorizada.
+A=$(dirname "$0")
+[ -s "$A/token" ] || exit 0
+CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
+for i in 1 2 3; do
+  if command -v curl >/dev/null 2>&1; then
+    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" '{{SINAL}}' 2>/dev/null)
+  else
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1" '{{SINAL}}' 2>/dev/null)
+  fi
+  [ -n "$R" ] && { echo "$R"; exit 0; }
+  sleep 4
+done
+exit 0
+`
 
 // checkScript roda antes de o instalador tocar no disco, no sh de cada um (dash, bash ou busybox). Se não for o computador da ficha, avisa numa
 // tela própria e espera ser desligado: nada foi apagado.
@@ -42,14 +64,31 @@ para() {
   for t in /dev/tty8 /dev/tty1 /dev/console; do cat /tmp/patchd-aviso > $t 2>/dev/null; done
   chvt 8 2>/dev/null
   cat /tmp/patchd-aviso >&2
+  # No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e volta se alguem continuar.
+  if command -v debconf-loadtemplate >/dev/null 2>&1; then
+    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}.\n' "$1" "$2" > /tmp/patchd.templates
+    debconf-loadtemplate patchd /tmp/patchd.templates
+    . /usr/share/debconf/confmodule
+    while :; do db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go; sleep 1; done
+  fi
   while :; do sleep 60; done
 }
+A=$(dirname "$0")
 CERTA='{{SERIE}}'
 SERIE=$(cat /sys/class/dmi/id/product_serial 2>/dev/null | arruma)
 if [ -n "$CERTA" ] && [ "$SERIE" != "$CERTA" ]; then
+  sh "$A/sinal.sh" outro-computador "$SERIE" >/dev/null
   para "ESTE NAO E O COMPUTADOR DA FICHA {{FICHA}}." "A ficha e do {{NOME}}, de serie $CERTA. Este computador diz: ${SERIE:-nada}."
 fi
-[ "$1" = um-disco ] || exit 0
+comeca() {
+  [ "$(sh "$A/sinal.sh" comecou "$SERIE")" = nao ] && para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel."
+  exit 0
+}
+# O prazo, pelo relogio do computador, com um dia de folga: vale tambem quando nao ha rede para perguntar.
+if [ "$(date +%s)" -gt {{LIMITE}} ] 2>/dev/null; then
+  para "A AUTORIZACAO PARA FORMATAR VENCEU." "Peca outra na ficha {{FICHA}} e baixe os arquivos de novo."
+fi
+[ "$1" = um-disco ] || comeca
 # Um disco interno so: com dois, quem escolhe e uma pessoa.
 N=0; DISCO=
 for d in /sys/block/*; do
@@ -60,9 +99,9 @@ for d in /sys/block/*; do
   case $(readlink -f "$d") in */usb[0-9]*) continue ;; esac
   N=$((N + 1)); DISCO=/dev/$n
 done
-[ "$N" = 1 ] || para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."
+[ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
 echo "$DISCO" > /tmp/patchd-disco
-exit 0
+comeca
 `
 
 // firstDir: onde o pacote do agente espera a primeira partida do sistema novo. Instalá-lo ainda dentro do instalador registraria um computador
@@ -86,6 +125,7 @@ C=/etc/selinux/targeted/contexts/files/file_contexts
 if [ -f "$R$C" ] && [ -x "$R/usr/sbin/setfiles" ]; then
   chroot "$R" /usr/sbin/setfiles -F $C $D /etc/hostname /etc/systemd/system/patchd-primeira-partida.service /etc/systemd/system/multi-user.target.wants >/dev/null 2>&1
 fi
+sh "$A/sinal.sh" copiado >/dev/null
 echo "patchd: o agente se instala na primeira partida"
 exit 0
 `
@@ -208,13 +248,26 @@ func (k Kit) Write(w io.Writer) error {
 	case k.Answer.WipeOnlyDisk && k.Serial == "":
 		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}
+	limit := int64(1) << 40
+	if !k.Until.IsZero() {
+		limit = k.Until.Add(24 * time.Hour).Unix()
+	}
 	install := "dpkg -i ./agente.deb"
 	if k.Format == "rpm" {
 		install = "dnf -y --disablerepo='*' install ./agente.rpm"
 	}
-	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install).Replace
-	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/agente.sh", fill(agentScript)},
+	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
+	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
+	if k.Signal != "" {
+		if !safeInShell(k.Signal) {
+			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
+		}
+		files = append(files, file{folder + "/token", k.Token})
+		if len(k.CA) > 0 {
+			files = append(files, file{folder + "/ca.crt", string(k.CA)})
+		}
+	}
 	switch k.Answer.Family {
 	case Ubuntu:
 		files = append(files, file{"user-data", k.Answer.ubuntu()}, file{"meta-data", fmt.Sprintf("instance-id: patchd-ficha-%d\n", k.Order)})

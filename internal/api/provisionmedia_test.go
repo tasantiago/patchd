@@ -176,6 +176,13 @@ func TestPenDriveDaFicha(t *testing.T) {
 	if c, loc, _, _ := baixa(sessaoN1, url.Values{}); c != http.StatusSeeOther || !strings.Contains(loc, "autorizada") {
 		t.Errorf("baixar depois de instalado: %d %s", c, loc)
 	}
+	// Entregue, o pen drive esquecido na gaveta não registra mais ninguém.
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/entregar", url.Values{"recebeu": {"Rui Lima"}, "ciente": {"sim"}, "mesmo-assim": {"sim"}}); !strings.Contains(loc, "feito") {
+		t.Fatalf("entregar: %s", loc)
+	}
+	if c, _ := registra(s.Token, "a1b2c3d4-0000-4000-8000-000000000009", uuidC, "Z9", "B"); c != http.StatusUnauthorized && c != http.StatusForbidden {
+		t.Errorf("o token vale depois da entrega: %d", c)
+	}
 }
 
 // Quando não dá para gerar, a ficha diz por quê, e nenhum token sobra.
@@ -257,7 +264,7 @@ func TestPenDriveDoLinux(t *testing.T) {
 				t.Fatalf("baixar: %d %s", r.Code, r.Header().Get("Location"))
 			}
 			f := dentroDoZip(t, r.Body.Bytes())
-			n.tem(c.arquivo, f[c.arquivo], "PC-041200", "suporte", "$6$", "um-disco", "pt_BR")
+			n.tem(c.arquivo, f[c.arquivo], "PC-041200", "suporte", "$6$", "um-disco", "pt_BR", "Etc/UTC") // sem o fuso, o Fedora e o RHEL param para perguntar
 			n.tem("teclado", f[c.arquivo], "intl")
 			if len(f[c.pacote]) == 0 || !strings.Contains(f["patchd/confere.sh"], "CERTA='ABC1200'") {
 				t.Errorf("os arquivos: %d bytes de agente", len(f[c.pacote]))
