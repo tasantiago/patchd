@@ -48,9 +48,9 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 | Windows 11 Pro 25H2 em inglês, por KMS | 20 minutos |
 | O mesmo, com a chave gravada na placa | 25 minutos. Numa tentativa anterior a máquina virtual congelou em 50%; não se repetiu, e não sei a causa |
 | Ubuntu 24.04 e 26.04, Fedora 45, Rocky 10 e Debian 13 | De 6 a 9 minutos. Só o Ubuntu pede um `yes` |
+| AlmaLinux 10 | 25 minutos, quase todos baixando os pacotes da internet |
 
-- No computador errado, o disco ficou intocado, no Windows e no Linux. Com a autorização vencida, também no Windows; no Linux, testei só o script que confere,
-  e não uma instalação inteira.
+- No computador errado e com a autorização vencida, o disco ficou intocado, no Windows e no Linux.
 - Procurei a senha e o token no disco depois da instalação. No Windows, **o instalador da Microsoft guardava a senha às claras** numa cópia das respostas; o pen
   drive agora a apaga.
 - Com 3.500 computadores e 5.000 formatações, cada página e cada lote de 200 leva menos de um segundo.
@@ -70,7 +70,7 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 
 - **Um computador físico**, e processadores arm64. As máquinas virtuais não têm Wi-Fi, nem o disco que pede um driver à parte.
 - **O Apex One.** Se ele acusar o `confere.vbs` do pen drive, [docs/antivirus.md](docs/antivirus.md) diz o que fazer.
-- O Alma, o Oracle Linux e o RHEL, que usam o mesmo arquivo do Rocky.
+- O Oracle Linux e o RHEL, que usam o mesmo arquivo do Rocky e do Alma.
 
 ## Escolhas que fiz sozinho
 
@@ -87,5 +87,5 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 - Os ramos de teste no GitHub (`inst/sonda`, `inst/sonda-arm`, `av/sonda` e `linux/sonda`), que eu não consigo apagar.
 - A sua PR #241 continua aberta, e não mexi nela.
 
-As entregas são as PRs #242 a #250. O guia é [docs/provisionamento.md](docs/provisionamento.md), e o plano, a fase 22 do [PLANO.md](PLANO.md). O relatório anterior passou a
+As entregas são as PRs #242 a #251. O guia é [docs/provisionamento.md](docs/provisionamento.md), e o plano, a fase 22 do [PLANO.md](PLANO.md). O relatório anterior passou a
 se chamar [RELATORIO-2026-12-25-instalacao.md](RELATORIO-2026-12-25-instalacao.md).
