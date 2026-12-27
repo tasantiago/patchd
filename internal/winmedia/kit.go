@@ -52,7 +52,11 @@ func checkOnStick(file string) string {
 // um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
 rem Confere se este e o computador da ficha {{FICHA}}, antes de tocar no disco.
-cscript //nologo %1\patchd\confere.vbs
+rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
+set MODO=
+wpeutil UpdateBootInfo >nul 2>&1
+reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
+cscript //nologo %1\patchd\confere.vbs %MODO%
 if %errorlevel%==77 exit /b 0
 cls
 echo.
@@ -67,7 +71,7 @@ goto fica
 `
 
 // checkVBS é a conferência: o número de série, o prazo da autorização pelo relógio do computador (o instalador ainda não tem rede para perguntar) e, para apagar
-// sem perguntar, um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
+// sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
 Dim certa, wmi, item, serie, disco, internos, primeiro, limite
@@ -93,6 +97,8 @@ limite = {{LIMITE}}
 If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
 
 If {{APAGA}} Then
+  ' No modo antigo, o instalador apaga o disco e so depois diz que as particoes nao servem.
+  If WScript.Arguments.Count > 0 Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
   internos = 0
   primeiro = False
   For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size FROM Win32_DiskDrive")
