@@ -799,6 +799,9 @@ type provisionView struct {
 	Report       string
 	Media        *mediaView // o pen drive, com a formatação autorizada
 	Stage        *stageView // o último sinal da instalação
+	Steps        []stepGroup
+	CanTick      bool
+	TickBack     string
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -833,6 +836,14 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Waiting = v.Open && o.InstalledAt == nil
+	if v.Open {
+		b, err := a.store.ProvisionPlaybook(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler o roteiro", err)
+			return
+		}
+		v.Steps, v.CanTick = a.stepGroups(o, b), v.Support
+	}
 	if o.State == provision.Installed || o.State == provision.Delivered {
 		v.Report = reportPath(o.ID)
 	}
@@ -886,6 +897,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Nada mudou: " + shortError(q.Get("erro"), 200) + "."
 	case q.Get("feito") == "criada":
 		v.Flash = "Ficha pronta. Falta autorizar a formatação."
+	case q.Get("feito") == "passos":
+		v.Flash = "Roteiro gravado."
 	case q.Get("feito") == "alterada":
 		v.Flash = "Ficha gravada."
 	case q.Get("feito") == "autorizada" && v.Authorized:
@@ -1051,7 +1064,7 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/provisionamento/roteiro">Roteiro da casa</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
@@ -1110,6 +1123,7 @@ func init() {
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if $.Report}}<p class="acoes"><a class="btn" href="{{$.Report}}">{{if $.Open}}Conferir e entregar{{else}}Relatório de entrega{{end}}</a></p>{{end}}{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
 {{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
+{{if .Steps}}{{template "prov-roteiro" .}}{{end}}
 {{if .Checks}}<div class="card" id="autorizar"><div class="card-cab"><h2>Autorizar a formatação</h2></div>
 <ul class="seg-itens">{{range .Checks}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>
 {{if .Blocked}}<p class="aviso erro">Este computador não pode ser formatado agora.</p>{{else if .CanAuthorize}}<form class="formulario separado" method="post" action="{{.Row.Href}}/autorizar"><input type="hidden" name="versao" value="{{.Version}}">

@@ -23,6 +23,9 @@ type contratoProvisionamento interface {
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
 	RevokeProvisionTokens(ctx context.Context, order int64) error
+	ProvisionPlaybook(ctx context.Context) (provision.Playbook, error)
+	SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error
+	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
 	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (int64, bool, bool, error)
 	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
@@ -218,6 +221,33 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 	}
 	if l := fichas(ProvisionFilter{Replaces: "velha"}); len(l) != 2 || l[0].ID != c2 || l[0].ReplacesID != "velha" || l[1].Replaces != "PC-041200 · Windows 10" {
 		t.Errorf("pela troca: %+v", l)
+	}
+	// O roteiro da casa, e os passos de uma ficha: quem marcou primeiro fica, e a ficha não conta como mudada.
+	if b, err := st.ProvisionPlaybook(ctx); err != nil || len(b.Before)+len(b.After) != 0 || b.UpdatedBy != "" {
+		t.Errorf("roteiro que ninguém escreveu: %+v %v", b, err)
+	}
+	for _, passos := range [][]string{{"A", "B"}, {"C"}} {
+		if err := st.SaveProvisionPlaybook(ctx, provision.Playbook{After: passos, Terms: "Eu, {pessoa}", UpdatedAt: agora, UpdatedBy: "ana"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err := st.ProvisionPlaybook(ctx); err != nil || len(b.Before) != 0 || !slices.Equal(b.After, []string{"C"}) || b.Terms != "Eu, {pessoa}" || !b.UpdatedAt.Equal(agora) || b.UpdatedBy != "ana" {
+		t.Errorf("roteiro: %+v %v", b, err)
+	}
+	mexida := fichas(ProvisionFilter{ID: c2})[0].UpdatedAt
+	for _, x := range []struct {
+		on, off  []string
+		by, quer string
+	}{{[]string{"A", "B"}, nil, "ana", "feito: A; B"}, {[]string{"A"}, nil, "rui", ""}, {[]string{"C"}, []string{"B"}, "rui", "feito: C. desmarcado: B"}} {
+		if g, err := st.TickProvisionSteps(ctx, c2, x.on, x.off, x.by, agora); err != nil || g != x.quer {
+			t.Errorf("marcar %v: %q %v", x.on, g, err)
+		}
+	}
+	if o := fichas(ProvisionFilter{ID: c2})[0]; len(o.Steps) != 2 || o.Steps[0] != (provision.Tick{Step: "A", By: "ana", At: agora}) || o.Steps[1].By != "rui" || !o.UpdatedAt.Equal(mexida) {
+		t.Errorf("passos: %+v", o.Steps)
+	}
+	if g, err := st.TickProvisionSteps(ctx, a, []string{"A"}, nil, "ana", agora); g != "" || err != nil {
+		t.Errorf("marcar na encerrada: %q %v", g, err)
 	}
 	// Na mescla, a ficha segue com o equipamento.
 	if err := st.MergeMachines(ctx, "velha", "nova", "mesmo equipamento, reinstalado", AuditEvent{Username: "ana", Source: "local", At: agora}); err != nil {

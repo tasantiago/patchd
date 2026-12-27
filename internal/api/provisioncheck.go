@@ -172,6 +172,13 @@ func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, im
 		sheet.Level, sheet.Text = checkOK, "Nada que só exista nele, na leitura de "+a.stamp(q.CreatedAt)+"."
 	}
 	out = append(out, sheet)
+	b, err := a.store.ProvisionPlaybook(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if left := o.Missing(provision.StepsFor(b.Before, o.ImageOS)); len(left) > 0 {
+		add(checkWarn, "Roteiro da casa", "Falta marcar na ficha: "+texto.Clip(strings.Join(left, "; "), 400)+".")
+	}
 	if !e.Online && !e.LastSeen.IsZero() {
 		add(checkOK, "Último contato", "O que se sabe dele é de "+a.stamp(e.LastSeen)+".")
 	}

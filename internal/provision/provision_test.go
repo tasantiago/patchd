@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -155,5 +156,26 @@ func TestReconheceAVolta(t *testing.T) {
 		if got := c.o.Recognizes(c.serie, c.host); got != c.quer {
 			t.Errorf("%s: %t", c.nome, got)
 		}
+	}
+}
+
+func TestRoteiro(t *testing.T) {
+	l, err := ParseSteps(" - Avisar \r\n\n* Avisar\n• Windows : pôr no domínio\nLinux: realm\nVer: o crachá\nwindows:")
+	if err != nil || !slices.Equal(l, []string{"Avisar", "Windows : pôr no domínio", "Linux: realm", "Ver: o crachá", "windows:"}) {
+		t.Fatalf("%q %v", l, err)
+	}
+	if g := StepsFor(l, Windows); !slices.Equal(g, []string{"Avisar", "pôr no domínio", "Ver: o crachá"}) {
+		t.Errorf("Windows: %q", g)
+	}
+	if g := StepsFor(l, Linux); !slices.Equal(g, []string{"Avisar", "realm", "Ver: o crachá"}) {
+		t.Errorf("Linux: %q", g)
+	}
+	o := Order{Steps: []Tick{{Step: "Avisar"}}}
+	if g := o.Missing(StepsFor(l, Linux)); !slices.Equal(g, []string{"realm", "Ver: o crachá"}) {
+		t.Errorf("faltam: %q", g)
+	}
+	// O que a pessoa escreveu num campo não vira outro campo.
+	if g := FillTerms("{pessoa} {tombo} {serie}", map[string]string{"pessoa": "{tombo}", "tombo": "41200"}); g != "{tombo} 41200 ________________" {
+		t.Errorf("termo: %q", g)
 	}
 }

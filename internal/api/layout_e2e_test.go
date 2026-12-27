@@ -126,6 +126,8 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
 	_, _ = st.CreateProvisionToken(ctx, 3, h3, "ficha", agora.Add(72*time.Hour), 3)
 	_, _, _, _ = st.StageProvisionOrder(ctx, h3, provision.StageWrong, "série "+longo[:80], agora)
+	_ = st.SaveProvisionPlaybook(ctx, provision.Playbook{Before: []string{longo[:200]}, After: []string{longo[:199], longo[:198]}, Terms: "{pessoa} " + longo + longo, UpdatedAt: agora, UpdatedBy: longo[:60]})
+	_, _ = st.TickProvisionSteps(ctx, 2, []string{longo[:199]}, nil, longo[:60], agora)
 	m := "/painel/maquinas/" + maq.MachineID
 	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
 		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados",
@@ -134,7 +136,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
-		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1"}
+		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/roteiro", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/provisionamento/nova?q=900001&substitui=60ef97e4-0001", "/painel/provisionamento/nova?substitui=60ef97e4-0001", "/painel/imagens", "/painel/imagens/1"}
 	return srv, paginas
 }
 

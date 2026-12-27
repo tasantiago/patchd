@@ -221,6 +221,7 @@ type Order struct {
 	Channel             ChannelPost // a mensagem dela no canal do Telegram
 	Stage               string      // o último sinal que o pen drive deu, e quando
 	StageAt             *time.Time
+	Steps               []Tick  // os passos do roteiro da casa já feitos
 	ReplacesID          string  // a troca: o registro do computador que este substitui
 	Replaces            string  // e o que ele era quando a ficha foi feita
 	Standards           []int64 // os grupos da Padronização em que ele entra quando volta
@@ -250,6 +251,7 @@ const (
 	EventRevoked    = "desautorizada"
 	EventArrived    = "instalada"
 	EventDelivered  = "entregue"
+	EventSteps      = "roteiro"
 )
 
 // Os sinais que o pen drive da ficha dá durante a instalação. Guardados com o prefixo EventStage.
@@ -305,6 +307,8 @@ func EventLabel(kind string) string {
 		return "O computador voltou"
 	case EventDelivered:
 		return "Entregue"
+	case EventSteps:
+		return "Roteiro da casa"
 	}
 	if s, ok := strings.CutPrefix(kind, EventStage); ok {
 		return StageLabel(s)

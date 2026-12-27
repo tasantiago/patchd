@@ -269,7 +269,7 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
 		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
-		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards, coalesce(o.replaces_id, ''), o.replaces
+		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards, coalesce(o.replaces_id, ''), o.replaces, o.steps
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8) AND ($9 = '' OR o.replaces_id = $9)
@@ -278,12 +278,15 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
-		var doc []byte
+		var doc, steps []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
 			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
-			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards, &o.ReplacesID, &o.Replaces)
+			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards, &o.ReplacesID, &o.Replaces, &steps)
 		if err == nil && doc != nil {
 			err = json.Unmarshal(doc, &o.Delivery)
+		}
+		if err == nil {
+			err = json.Unmarshal(steps, &o.Steps)
 		}
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
 		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt, o.Channel.At = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt), utc(o.Channel.At)
@@ -379,6 +382,90 @@ func (p *Postgres) StageProvisionOrder(ctx context.Context, hash []byte, stage, 
 	return o.ID, may, true, tx.Commit(ctx)
 }
 
+// ProvisionPlaybook: o roteiro da casa (vazio: ninguém o escreveu).
+func (p *Postgres) ProvisionPlaybook(ctx context.Context) (b provision.Playbook, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT before, after, terms, updated_at, updated_by FROM provision_playbook`).Scan(&b.Before, &b.After, &b.Terms, &b.UpdatedAt, &b.UpdatedBy)
+	b.UpdatedAt = b.UpdatedAt.UTC()
+	return b, ignoreNoRows(err)
+}
+
+// SaveProvisionPlaybook grava o roteiro. As fichas já entregues guardam o delas.
+func (p *Postgres) SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error {
+	texto.CleanAll(&b)
+	_, err := p.pool.Exec(ctx, `
+		INSERT INTO provision_playbook (id, before, after, terms, updated_at, updated_by) VALUES (1, $1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET before = $1, after = $2, terms = $3, updated_at = $4, updated_by = $5`, list(b.Before), list(b.After), b.Terms, b.UpdatedAt, b.UpdatedBy)
+	return err
+}
+
+func list(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// tickSteps: os passos da ficha depois de marcar on e desmarcar off, e o que mudou, por extenso (vazio: nada).
+func tickSteps(have []provision.Tick, on, off []string, by string, at time.Time) (now []provision.Tick, changes string) {
+	now = []provision.Tick{}
+	var done, undone []string
+	for _, t := range have {
+		if slices.Contains(off, t.Step) {
+			undone = append(undone, t.Step)
+			continue
+		}
+		now = append(now, t)
+	}
+	for _, s := range on {
+		if !slices.ContainsFunc(now, func(t provision.Tick) bool { return t.Step == s }) {
+			now, done = append(now, provision.Tick{Step: s, By: by, At: at}), append(done, s)
+		}
+	}
+	if len(done) > 0 {
+		changes = "feito: " + strings.Join(done, "; ")
+	}
+	if len(undone) > 0 {
+		if changes != "" {
+			changes += ". "
+		}
+		changes += "desmarcado: " + strings.Join(undone, "; ")
+	}
+	return now, changes
+}
+
+// TickProvisionSteps marca e desmarca passos do roteiro na ficha aberta. Quem marcou primeiro continua sendo quem fez. changes vazio: nada mudou, ou ela está
+// encerrada. Não conta como mudança da ficha: quem a está lendo para autorizar continua lendo a mesma.
+func (p *Postgres) TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (changes string, err error) {
+	by, at = texto.Clean(by), at.UTC().Truncate(time.Microsecond)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	var doc []byte
+	if err := tx.QueryRow(ctx, `SELECT steps FROM provision_orders WHERE id = $1 AND closed_at IS NULL FOR UPDATE`, id).Scan(&doc); err != nil {
+		return "", ignoreNoRows(err)
+	}
+	var have []provision.Tick
+	if err := json.Unmarshal(doc, &have); err != nil {
+		return "", err
+	}
+	now, changes := tickSteps(have, on, off, by, at)
+	if changes == "" {
+		return "", nil
+	}
+	if doc, err = json.Marshal(now); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE provision_orders SET steps = $2 WHERE id = $1`, id, doc); err != nil {
+		return "", err
+	}
+	if err := provisionEvent(ctx, tx, id, at, provision.EventSteps, changes, by); err != nil {
+		return "", err
+	}
+	return changes, tx.Commit(ctx)
+}
+
 func ignoreNoRows(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -420,6 +507,40 @@ type memProvision struct {
 	images []provision.Image // ID = posição + 1
 	orders []provision.Order // idem
 	events []provision.Event
+	book   provision.Playbook
+}
+
+func (m *Memory) ProvisionPlaybook(_ context.Context) (provision.Playbook, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	b := m.provision.book
+	b.Before, b.After = slices.Clone(b.Before), slices.Clone(b.After)
+	return b, nil
+}
+
+func (m *Memory) SaveProvisionPlaybook(_ context.Context, b provision.Playbook) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&b)
+	b.Before, b.After, b.UpdatedAt = slices.Clone(list(b.Before)), slices.Clone(list(b.After)), b.UpdatedAt.UTC().Truncate(time.Microsecond)
+	m.provision.book = b
+	return nil
+}
+
+func (m *Memory) TickProvisionSteps(_ context.Context, id int64, on, off []string, by string, at time.Time) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || o.ClosedAt != nil {
+		return "", nil
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	now, changes := tickSteps(o.Steps, on, off, texto.Clean(by), at)
+	if changes != "" {
+		o.Steps = now
+		m.provisionEvent(id, at, provision.EventSteps, changes, by)
+	}
+	return changes, nil
 }
 
 func (m *Memory) SaveProvisionImage(_ context.Context, i provision.Image) (int64, bool, error) {
