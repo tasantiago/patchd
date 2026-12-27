@@ -39,12 +39,12 @@ const (
 
 // onStick acha o pen drive pela pasta e roda o arquivo dele, com a letra como argumento.
 func onStick(file string) string {
-	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s call %%d:\%s\%s %%d:`, letters, folder, file, folder, file)
+	return fmt.Sprintf(`cmd /q /c for %%d in (%s) do if exist %%d:\%s\%s call %%d:\%s\%s %%d:`, letters, folder, file, folder, file)
 }
 
 // checkOnStick é como o onStick, para a conferência: se o arquivo sumiu, a instalação para em vez de seguir sem conferir.
 func checkOnStick(file string) string {
-	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s (call %%d:\%s\%s %%d:&exit)&echo Falta o %s. Nada foi apagado.&for /l %%i in (0,0,1) do pause>nul`,
+	return fmt.Sprintf(`cmd /q /c (for %%d in (%s) do if exist %%d:\%s\%s (call %%d:\%s\%s %%d:&exit))&echo Falta o %s. Nada foi apagado.&for /l %%i in (0,0,1) do pause>nul`,
 		letters, folder, file, folder, file, file)
 }
 
@@ -126,6 +126,8 @@ exit /b 0
 // lastScript instala o agente no fim, e some. O Windows com a chave do fabricante ignora o SetupComplete.cmd: por isso a primeira entrada também o chama.
 const lastScript = `@echo off
 rem Instala o agente do patchd, uma vez, no fim da instalacao do Windows ou na primeira entrada.
+rem O instalador do Windows guarda uma copia das respostas com a senha da conta local as claras.
+del /f /q "%WINDIR%\Panther\unattend-original.xml" 2>nul
 if not exist "%~dp0{{MSI}}" exit /b 0
 msiexec /i "%~dp0{{MSI}}" /qn /norestart
 if not %errorlevel%==0 if not %errorlevel%==3010 exit /b 0
