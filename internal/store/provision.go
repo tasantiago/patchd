@@ -263,17 +263,21 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	})
 }
 
-// CreateProvisionToken cria o token de registro que vai no pen drive da ficha. Os que ela já tinha deixam de valer: só o pen drive mais novo registra.
+// CreateProvisionToken cria o token de registro que vai no pen drive da ficha. Os que ela já tinha deixam de valer: só o pen drive mais novo registra. id 0: a
+// ficha foi encerrada neste meio-tempo, e não ganha token.
 func (p *Postgres) CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	var id int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM provision_orders WHERE id = $1 AND closed_at IS NULL FOR UPDATE`, order).Scan(&id); err != nil {
+		return 0, ignoreNoRows(err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE enrollment_tokens SET revoked_at = now() WHERE provision_order_id = $1 AND revoked_at IS NULL`, order); err != nil {
 		return 0, err
 	}
-	var id int64
 	if err := tx.QueryRow(ctx, `INSERT INTO enrollment_tokens (token_hash, note, expires_at, max_uses, provision_order_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 		hash, texto.Clean(note), expires, uses, order).Scan(&id); err != nil {
 		return 0, err
@@ -580,6 +584,13 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 }
 
 func (m *Memory) CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error) {
+	m.mu.RLock()
+	o := m.provisionOrder(order)
+	closed := o == nil || o.ClosedAt != nil
+	m.mu.RUnlock()
+	if closed {
+		return 0, nil
+	}
 	if err := m.RevokeProvisionTokens(ctx, order); err != nil {
 		return 0, err
 	}
