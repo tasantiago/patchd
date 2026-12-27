@@ -136,7 +136,7 @@ Antes de tocar no disco, o pen drive confere também **se a formatação ainda e
   resposta ele segue: a rede de uma sala nova pode não estar pronta, e a autorização já foi dada.
 
 O instalador do **Windows** ainda não tem rede nessa hora. Por isso, nele, a ficha só sabe da instalação quando o sistema já está no disco, e o computador errado
-aparece na tela dele, e não na ficha.
+aparece na tela dele, e não na ficha. No Windows 10 nem esse sinal costuma chegar: a ficha vai direto para *voltou*.
 
 ## 5. O computador volta
 

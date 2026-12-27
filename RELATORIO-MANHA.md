@@ -43,15 +43,18 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 
 | Sistema | Resultado |
 |---|---|
-| Windows 11 Pro 25H2, por KMS | 20 minutos, sem perguntas, até entrar na área de trabalho |
-| Windows 11 Pro 25H2, com a chave gravada na placa | 25 minutos. Numa tentativa anterior a máquina virtual congelou em 50%; não se repetiu, e não sei a causa |
+| Windows 11 Pro 25H2 **em português**, por KMS | 14 minutos, sem perguntas. Entrei com a senha do pen drive até a área de trabalho |
+| Windows 10 Enterprise 22H2 **em português** (a versão de avaliação) | 5 minutos, também até a área de trabalho |
+| Windows 11 Pro 25H2 em inglês, por KMS | 20 minutos |
+| O mesmo, com a chave gravada na placa | 25 minutos. Numa tentativa anterior a máquina virtual congelou em 50%; não se repetiu, e não sei a causa |
 | Ubuntu 24.04 e 26.04, Fedora 45, Rocky 10 e Debian 13 | De 6 a 9 minutos. Só o Ubuntu pede um `yes` |
 
-- No computador errado e com a autorização vencida, o disco ficou intocado, no Windows e no Linux.
+- No computador errado, o disco ficou intocado, no Windows e no Linux. Com a autorização vencida, também no Windows; no Linux, testei só o script que confere,
+  e não uma instalação inteira.
 - Procurei a senha e o token no disco depois da instalação. No Windows, **o instalador da Microsoft guardava a senha às claras** numa cópia das respostas; o pen
   drive agora a apaga.
-- Com 3.500 computadores e 5.000 formatações, cada página do módulo abre em menos de um segundo.
-- NTESTES testes novos. Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac. Os arquivos do pen drive passam
+- Com 3.500 computadores e 5.000 formatações, cada página e cada lote de 200 leva menos de um segundo.
+- 46 testes novos. Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac. Os arquivos do pen drive passam
   pelo ClamAV, pelo YARA e pelo Defender, sem alarme.
 
 ## Defeitos que achei relendo, e consertei
@@ -65,7 +68,7 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 
 ## O que não foi testado de verdade
 
-- **Um computador físico**, o Windows em português, o Windows 10 e processadores arm64.
+- **Um computador físico**, e processadores arm64. As máquinas virtuais não têm Wi-Fi, nem o disco que pede um driver à parte.
 - **O Apex One.** Se ele acusar o `confere.vbs` do pen drive, [docs/antivirus.md](docs/antivirus.md) diz o que fazer.
 - O Alma, o Oracle Linux e o RHEL, que usam o mesmo arquivo do Rocky.
 
@@ -84,5 +87,5 @@ Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer
 - Os ramos de teste no GitHub (`inst/sonda`, `inst/sonda-arm`, `av/sonda` e `linux/sonda`), que eu não consigo apagar.
 - A sua PR #241 continua aberta, e não mexi nela.
 
-As entregas são as PRs #242 a #NPR. O guia é [docs/provisionamento.md](docs/provisionamento.md), e o plano, a fase 22 do [PLANO.md](PLANO.md). O relatório anterior passou a
+As entregas são as PRs #242 a #250. O guia é [docs/provisionamento.md](docs/provisionamento.md), e o plano, a fase 22 do [PLANO.md](PLANO.md). O relatório anterior passou a
 se chamar [RELATORIO-2026-12-25-instalacao.md](RELATORIO-2026-12-25-instalacao.md).
