@@ -63,6 +63,13 @@ para() {
   for t in /dev/tty8 /dev/tty1 /dev/console; do cat /tmp/patchd-aviso > $t 2>/dev/null; done
   chvt 8 2>/dev/null
   cat /tmp/patchd-aviso >&2
+  # No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e volta se alguem continuar.
+  if command -v debconf-loadtemplate >/dev/null 2>&1; then
+    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}.\n' "$1" "$2" > /tmp/patchd.templates
+    debconf-loadtemplate patchd /tmp/patchd.templates
+    . /usr/share/debconf/confmodule
+    while :; do db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go; sleep 1; done
+  fi
   while :; do sleep 60; done
 }
 A=$(dirname "$0")
