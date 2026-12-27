@@ -608,7 +608,7 @@ Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de c
 | PROV4 | O relatório de entrega e conformidade: o que foi pedido contra o que o computador é, o que ele tinha antes e não tem agora, guardado como estava na hora, numa folha para assinar | **feito** |
 | PROV5 | O acompanhamento pelo Telegram: uma mensagem por computador no canal, que se atualiza; `/fichas` no robô, para autorizar, desfazer e registrar a entrega; o aviso por e-mail | **feito** |
 | PROV6 | O pen drive do Windows: o arquivo de resposta e o agente, com um token só da ficha e a conferência da série antes de tocar no disco | **feito** |
-| PROV7 | O pen drive do Linux: autoinstall, kickstart e preseed | a fazer |
-| PROV8 | As etapas da instalação ao vivo, e a resposta pela rede | a fazer |
-| PROV9 | Várias fichas por planilha e etiqueta | a fazer |
+| PROV7 | O pen drive do Linux: autoinstall (Ubuntu), kickstart (Fedora, RHEL e parentes) e preseed (Debian) | **feito** |
+| PROV8 | As etapas da instalação ao vivo, e o pen drive que pergunta se a autorização ainda vale. A resposta pela rede ficou de fora: a série não é segredo, e quem a soubesse receberia o token e a senha da ficha | **feito** |
+| PROV9 | Várias fichas por planilha, autorizar vários, etiqueta de bancada e os programas do setor | **feito** |
 | PROV99 | Caça a bugs, testes que faltam e o relatório | a fazer |

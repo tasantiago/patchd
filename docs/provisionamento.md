@@ -35,10 +35,25 @@ sabe: a série, o setor, a sala, o prédio, quem usa.
 - **Já tem ficha aberta?** A busca leva a ela. Um computador só está numa ficha aberta por vez, e um nome não vai para dois ao mesmo tempo.
 - **O computador novo**, que não está em lugar nenhum, entra com o tombo e a série da etiqueta.
 
+- **Os programas do setor** são os grupos da [Padronização](padronizacao.md): a ficha começa com os que o computador já tinha, ou com os da última ficha do
+  setor. Quando ele volta, com um registro novo, entra neles, e o agente instala o que eles pedem.
+
 A **série** é o que faz o patchd reconhecer o computador depois de formatado, porque é o que não muda. Há fabricantes que gravam ali um texto igual
 em todos ("Default string", "To be filled by O.E.M."): esse não serve, e o patchd avisa. Sem a série, o nome na rede precisa ter o tombo.
 
 Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](antes-de-formatar.md): o que só existe nele e se perderia.
+
+### Vários de uma vez
+
+**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem, na ordem
+que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
+mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
+
+**Autorizar vários**, do administrador, libera juntos os computadores **sem aviso nenhum** (os novos, em geral): marque, e escreva quantos marcou. O que tem
+algum aviso continua sendo autorizado um a um, na página dele, depois de lido.
+
+**Etiquetas** imprime a etiqueta de cada computador com ficha aberta: na bancada, a câmera do celular abre a ficha, com o que falta nele
+([etiquetas.md](etiquetas.md)).
 
 ## 3. Autorizar a formatação
 
@@ -100,6 +115,21 @@ ficha ou desfazer a autorização também. Ele não aparece na lista de Configur
 de usar.
 
 O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
+
+### Acompanhar a instalação
+
+Se a rede já funciona durante a instalação, o pen drive conta ao servidor em que ponto está, e a ficha e a mensagem do canal acompanham:
+
+| Sinal | O que quer dizer |
+|---|---|
+| **A instalação começou** | É o computador certo, e o disco vai ser usado. A ficha passa a *instalando* |
+| **O sistema está no disco** | Falta a primeira partida, em que o agente se instala |
+| **Ligado em outro computador** | A série não é a da ficha. Ele parou sem tocar no disco, e a ficha diz qual era a série. Sai uma mensagem nova no canal |
+| **Parou antes de tocar no disco** | Era para apagar sem perguntar, e o computador tem mais de um disco, ou nenhum |
+
+Antes de tocar no disco, o pen drive também **pergunta se a formatação ainda está autorizada**. Se a autorização venceu, foi desfeita, a ficha foi cancelada ou
+entregue, ou há um pen drive mais novo dela, ele para e avisa na tela. Sem resposta do servidor, ele segue: a rede de uma sala nova pode não estar pronta, e a
+autorização já foi dada.
 
 ## 5. O computador volta
 
@@ -191,10 +221,12 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
+| Preparar vários, pela planilha | não | sim | sim |
+| Autorizar vários de uma vez | não | não | sim |
 | Baixar o pen drive de um computador já autorizado | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

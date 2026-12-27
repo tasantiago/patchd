@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tasantiago/patchd/internal/qr"
+	"github.com/tasantiago/patchd/internal/store"
 )
 
 // Etiqueta com QR (docs/etiquetas.md): colada no gabinete, a pessoa lê o nome do computador ao telefone
@@ -37,6 +38,7 @@ type labelsView struct {
 	Back          string
 	NoAddress     bool // sem endereço anunciado: o QR leva ao usado agora
 	Address       string
+	Bench         bool // as das fichas de provisionamento
 }
 
 // panelAddress: o endereço do painel que vai no QR: o anunciado, ou o que a pessoa está usando.
@@ -102,14 +104,57 @@ func (a *api) labelsPage(w http.ResponseWriter, r *http.Request) {
 	address, announced := a.panelAddress(r)
 	v.Address, v.NoAddress = address, !announced
 	for _, e := range list {
-		code, err := qr.Encode([]byte(address + machinePath(e.ID)))
+		item, err := label(address+machinePath(e.ID), cmp.Or(e.Name, short(e.ID)), e.Asset.Tombo, e.localText())
 		if err != nil {
 			a.internalError(w, r, "montar o QR da etiqueta", err)
 			return
 		}
-		name := cmp.Or(e.Name, short(e.ID))
-		// #nosec G203 -- o SVG é montado por internal/qr só com números; o título é fixo
-		v.Items = append(v.Items, labelItem{Name: name, Long: utf8.RuneCountInString(name) > 15, Tombo: e.Asset.Tombo, Local: e.localText(), QR: template.HTML(code.SVG("QR da página do computador"))})
+		v.Items = append(v.Items, item)
+	}
+	a.render(w, r, http.StatusOK, "etiquetas", v)
+}
+
+// label monta uma etiqueta, com o QR do endereço.
+func label(address, name, tombo, local string) (labelItem, error) {
+	code, err := qr.Encode([]byte(address))
+	if err != nil {
+		return labelItem{}, err
+	}
+	// #nosec G203 -- o SVG é montado por internal/qr só com números; o título é fixo
+	return labelItem{Name: name, Long: utf8.RuneCountInString(name) > 15, Tombo: tombo, Local: local, QR: template.HTML(code.SVG("QR da página do computador"))}, nil
+}
+
+// provisionLabelsPage: GET /painel/provisionamento/etiquetas: as dos computadores com ficha aberta, ou a de uma só (ficha=ID). O QR abre a ficha: na bancada,
+// quem aponta o celular vê o que falta naquele computador.
+func (a *api) provisionLabelsPage(w http.ResponseWriter, r *http.Request) {
+	v := labelsView{pageBase: a.base(r, "Etiquetas", "provisionamento"), Back: provisionHref, Bench: true}
+	f := store.ProvisionFilter{Open: true, Limit: labelsPerPage}
+	if id := r.URL.Query().Get("ficha"); id != "" {
+		n, _ := strconv.ParseInt(id, 10, 64)
+		if n < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		f, v.Back = store.ProvisionFilter{ID: n}, provisionPath(n)
+	}
+	list, err := a.store.ProvisionOrders(r.Context(), f)
+	if err != nil {
+		a.internalError(w, r, "ler as fichas", err)
+		return
+	}
+	if len(list) == 0 && f.ID != 0 {
+		http.NotFound(w, r)
+		return
+	}
+	address, announced := a.panelAddress(r)
+	v.Address, v.NoAddress, v.Found, v.Sheets = address, !announced, len(list), (len(list)+labelsPerSheet-1)/labelsPerSheet
+	for _, o := range list {
+		item, err := label(address+provisionPath(o.ID), o.Hostname, o.Tombo, provisionPlace(o))
+		if err != nil {
+			a.internalError(w, r, "montar o QR da etiqueta", err)
+			return
+		}
+		v.Items = append(v.Items, item)
 	}
 	a.render(w, r, http.StatusOK, "etiquetas", v)
 }
@@ -138,10 +183,10 @@ const labelsCSS = `
 func init() {
 	template.Must(pages.New("etiquetas").Parse(`{{template "topo" .}}
 <div><h1>Etiquetas</h1>
-<p class="muted">Cole no gabinete ou no monitor: a pessoa lê o nome ao telefone, e a câmera do celular abre a página do computador no painel. Para imprimir, use Ctrl+P (⌘P no Mac), papel A4, sem margens extras.</p>
+<p class="muted">{{if .Bench}}Cole no gabinete, ainda na bancada: a câmera do celular abre a ficha do computador, com o que falta nele, e depois da entrega o nome continua servindo ao telefone.{{else}}Cole no gabinete ou no monitor: a pessoa lê o nome ao telefone, e a câmera do celular abre a página do computador no painel.{{end}} Para imprimir, use Ctrl+P (⌘P no Mac), papel A4, sem margens extras.</p>
 {{if .NoAddress}}<p class="aviso atencao">O servidor não tem endereço HTTPS configurado (PATCHD_PUBLIC_URL). O QR leva a <code>{{.Address}}</code>, o endereço que você está usando agora: confira se o celular chega nele.</p>{{end}}
 <div class="card"><div class="card-cab"><h2>{{.Found}} etiqueta(s){{if .Shown}} <span class="muted">({{.Shown}})</span>{{end}}</h2><span class="grupo-btn">{{if .Prev}}<a class="btn" href="{{.Prev}}">‹ anteriores</a>{{end}}{{if .Next}}<a class="btn" href="{{.Next}}">próximas ›</a>{{end}}<a class="btn" href="{{.Back}}">Voltar</a></span></div>
-<p class="muted">{{if .Items}}{{.Sheets}} folha(s) A4 nesta página, 24 por folha, na ordem de prédio e sala.{{else}}Nenhum computador com este filtro.{{end}}</p></div></div>
+<p class="muted">{{if .Items}}{{.Sheets}} folha(s) A4 nesta página, 24 por folha, {{if .Bench}}da ficha mais nova para a mais antiga{{else}}na ordem de prédio e sala{{end}}.{{else}}Nenhum computador {{if .Bench}}com ficha aberta{{else}}com este filtro{{end}}.{{end}}</p></div></div>
 {{if .Items}}<ul class="etiquetas">{{range .Items}}<li class="etiqueta">{{.QR}}<div><b{{if .Long}} class="longo"{{end}}>{{.Name}}</b>{{if .Tombo}}Tombo {{.Tombo}}<br>{{end}}{{if .Local}}<span class="muted onde">{{.Local}}</span>{{end}}<span class="muted">Precisou de ajuda? Diga este nome.</span></div></li>{{end}}</ul>{{end}}
 {{template "fim" .}}`))
 }

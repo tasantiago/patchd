@@ -77,6 +77,20 @@ func TestProvisionamentoEmLote(t *testing.T) {
 		t.Error("o atendimento vê o atalho de autorizar")
 	}
 
+	// As etiquetas da bancada: a de todas as abertas, e a de uma.
+	b = n.ver(sessaoTeste, "/painel/provisionamento/etiquetas")
+	n.tem("etiquetas", b, "5 etiqueta(s)", "PC-050300", "Tombo 50300", "abre a ficha do computador", "da ficha mais nova")
+	b = n.ver(sessaoTeste, "/painel/provisionamento/etiquetas?ficha=2")
+	if strings.Count(b, `<li class="etiqueta">`) != 1 || !strings.Contains(b, "PC-050300") {
+		t.Error("a etiqueta de uma ficha só")
+	}
+	n.tem("a ficha", n.ver(sessaoTeste, "/painel/provisionamento/2"), "/painel/provisionamento/etiquetas?ficha=2")
+	for _, x := range []string{"99", "x", "-1"} {
+		if r := pagina(h, "GET", "/painel/provisionamento/etiquetas?ficha="+x, sessaoTeste, nil); r.Code != http.StatusNotFound {
+			t.Errorf("etiqueta da ficha %s: %d", x, r.Code)
+		}
+	}
+
 	// Autorizar: o computador do parque tem avisos, e se autoriza na página dele; os novos vão juntos.
 	b = n.ver(sessaoAdmin, autorizar)
 	n.tem("autorizar", b, "Um a um", "Antes de formatar", "Sem aviso nenhum")
