@@ -120,7 +120,7 @@ func TestAppleBusinessPeloPainel(t *testing.T) {
 		t.Fatalf("salvar: %d %s %s", code, loc, erroDaPagina(b))
 	}
 	recusa("save", conf, "os dados mudaram") // o mesmo formulário de novo: a revisão andou
-	if err := svc.Sync(ctx, "t"); err != nil {
+	if err := sincronizaApple(ctx, svc, "t"); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := st.Snapshot(ctx)
