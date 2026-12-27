@@ -17,6 +17,7 @@ type BatchRow struct {
 	Line                                                                 int
 	Any                                                                  string // sem cabeçalho: o tombo, a série ou o nome
 	Tombo, Serial, Hostname, Building, Room, Unit, Person, Ticket, Image string
+	Replaces                                                             string // o computador antigo, na troca
 }
 
 var batchColumns = []struct {
@@ -31,6 +32,7 @@ var batchColumns = []struct {
 	{[]string{"setor", "departamento", "lotacao", "destino"}, func(r *BatchRow) *string { return &r.Unit }},
 	{[]string{"pessoa", "usuario", "quemvaiusar", "responsavel", "servidor"}, func(r *BatchRow) *string { return &r.Person }},
 	{[]string{"chamado", "ticket", "protocolo"}, func(r *BatchRow) *string { return &r.Ticket }},
+	{[]string{"antigo", "computadorantigo", "nolugarde", "nolugardo", "substitui", "troca", "tomboantigo"}, func(r *BatchRow) *string { return &r.Replaces }},
 	{[]string{"imagem", "sistema"}, func(r *BatchRow) *string { return &r.Image }},
 }
 

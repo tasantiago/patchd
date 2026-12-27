@@ -21,6 +21,7 @@ import (
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 	"github.com/tasantiago/patchd/internal/texto"
@@ -539,6 +540,15 @@ func (a *api) timelineSince(ctx context.Context, id string, support bool, since 
 			}
 		} else if o.AuthorizedAt != nil && o.ClosedAt == nil {
 			out = append(out, timelineItem{At: *o.AuthorizedAt, Kind: "formatacoes", Title: "Formatação autorizada: " + o.ImageName, By: o.AuthorizedBy, Level: "atencao", Href: provisionPath(o.ID)})
+		}
+	}
+	swapped, err := a.store.ProvisionOrders(ctx, store.ProvisionFilter{Replaces: id, Limit: 20})
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range swapped {
+		if o.Delivery != nil {
+			out = append(out, timelineItem{At: o.Delivery.At, Kind: "formatacoes", Title: "Trocado pelo " + o.Hostname, Text: "O antigo: " + provision.OldLabel(o.Delivery.Old), By: o.Delivery.By, Href: reportPath(o.ID)})
 		}
 	}
 	iso, err := a.store.Isolations(ctx, store.IsolationFilter{MachineID: id, Limit: 50})
