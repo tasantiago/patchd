@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -371,38 +372,57 @@ func (a *api) provisionDeliverAction(w http.ResponseWriter, r *http.Request, s p
 	if err := errors.Join(provision.CheckDelivery(to, note), o.CheckPlace()); err != nil {
 		problem = strings.ReplaceAll(err.Error(), "\n", "; ")
 	}
-	all, err := a.equipByID(r.Context())
-	if err != nil {
-		a.internalError(w, r, "ler os computadores", err)
-		return
+	seen := 0
+	if f("ciente") == "sim" {
+		seen = math.MaxInt // viu tudo o que a página mostrou
 	}
-	e, found := all[o.NewMachineID]
-	if !found {
-		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {errGone.Error()}}.Encode(), http.StatusSeeOther)
-		return
-	}
-	d, err := a.conformity(r.Context(), o, e)
-	if err != nil {
-		a.internalError(w, r, "conferir o computador", err)
-		return
-	}
-	if problem == "" && d.PendingItems() > 0 && f("ciente") != "sim" {
-		problem = "há itens que não estão conformes: marque que a entrega sai assim mesmo"
+	if problem == "" {
+		detail, refusal, err := a.deliverOrder(r.Context(), o, to, note, s.Username, seen)
+		if err != nil {
+			a.internalError(w, r, "registrar a entrega", err)
+			return
+		}
+		if problem = refusal; problem == "" {
+			a.audit(r, s, "provisionamento.entregar", o.NewMachineID, detail)
+		}
 	}
 	if problem != "" {
 		a.reportPage(w, r, o, problem)
 		return
 	}
-	d.At, d.By, d.To, d.Note = a.now().UTC().Truncate(time.Microsecond), s.Username, to, note
-	done, err := a.store.DeliverProvisionOrder(r.Context(), o, d)
-	if err != nil {
-		a.internalError(w, r, "registrar a entrega", err)
-		return
-	}
-	if done {
-		a.audit(r, s, "provisionamento.entregar", o.NewMachineID, texto.Clip(fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), to, d.PendingItems()), 900))
-	}
 	http.Redirect(w, r, reportPath(o.ID)+"?feito=entregue", http.StatusSeeOther)
+}
+
+// deliverOrder confere o computador outra vez e registra a entrega. seen: quantos itens sem estar conformes a pessoa viu; com mais do que isso, ela vê de novo.
+func (a *api) deliverOrder(ctx context.Context, o provision.Order, to, note, by string, seen int) (detail, refusal string, err error) {
+	if err := provision.CheckDelivery(to, note); err != nil {
+		return "", err.Error(), nil
+	}
+	all, err := a.equipByID(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	e, found := all[o.NewMachineID]
+	if !found {
+		return "", errGone.Error(), nil
+	}
+	d, err := a.conformity(ctx, o, e)
+	if err != nil {
+		return "", "", err
+	}
+	n := d.PendingItems()
+	if n > seen {
+		return "", "há itens que não estão conformes: veja quais são e confirme que a entrega sai assim mesmo", nil
+	}
+	d.At, d.By, d.To, d.Note = a.now().UTC().Truncate(time.Microsecond), by, to, note
+	ok, err := a.store.DeliverProvisionOrder(ctx, o, d)
+	if err != nil {
+		return "", "", err
+	}
+	if !ok {
+		return "", "a ficha não está pronta para entregar", nil
+	}
+	return texto.Clip(fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), to, n), 900), "", nil
 }
 
 func init() {

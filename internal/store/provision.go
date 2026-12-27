@@ -33,6 +33,7 @@ type ProvisionFilter struct {
 	Serial    string
 	Hostname  string // sem diferenciar maiúsculas
 	Open      bool
+	Since     time.Time // as que mudaram desde então
 	Limit     int
 }
 
@@ -214,27 +215,39 @@ func (p *Postgres) CancelProvisionOrder(ctx context.Context, id int64, by, note 
 
 // ProvisionOrders: as abertas antes, da mais nova para a mais antiga.
 func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error) {
+	var since *time.Time
+	if !f.Since.IsZero() {
+		since = &f.Since
+	}
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
-		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery
+		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
+		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
-		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL)
-		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500))
+		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8)
+		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500), since)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
 		var doc []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
-			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc)
+			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
+			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At)
 		if err == nil && doc != nil {
 			err = json.Unmarshal(doc, &o.Delivery)
 		}
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
-		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt)
+		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt, o.Channel.At = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt), utc(o.Channel.At)
 		return o, err
 	})
+}
+
+// SetProvisionPost guarda a mensagem da ficha no canal. Não conta como mudança da ficha.
+func (p *Postgres) SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error {
+	_, err := p.pool.Exec(ctx, `UPDATE provision_orders SET channel_chat = $2, channel_msg = $3, channel_state = $4, channel_at = $5 WHERE id = $1`, id, c.Chat, c.Msg, c.State, c.At)
+	return err
 }
 
 // ProvisionEvents: a história da ficha, do começo para o fim.
@@ -444,7 +457,7 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 	for _, open := range []bool{true, false} {
 		for _, o := range slices.Backward(m.provision.orders) {
 			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID && o.NewMachineID != f.MachineID ||
-				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) {
+				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) || !f.Since.IsZero() && o.UpdatedAt.Before(f.Since) {
 				continue
 			}
 			i := m.provision.images[o.ImageID-1]
@@ -453,6 +466,15 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 		}
 	}
 	return out[:min(len(out), limitOr(f.Limit, 500))], nil
+}
+
+func (m *Memory) SetProvisionPost(_ context.Context, id int64, c provision.ChannelPost) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if o := m.provisionOrder(id); o != nil {
+		o.Channel = c
+	}
+	return nil
 }
 
 func (m *Memory) ProvisionEvents(_ context.Context, order int64) ([]provision.Event, error) {

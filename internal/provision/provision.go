@@ -207,9 +207,17 @@ type Order struct {
 	AuthorizedAt        *time.Time
 	AuthorizedBy        string
 	ExpiresAt           *time.Time
-	ClosedAt            *time.Time // entregue ou cancelada
-	Delivery            *Delivery  // o relatório da entrega
+	ClosedAt            *time.Time  // entregue ou cancelada
+	Delivery            *Delivery   // o relatório da entrega
+	Channel             ChannelPost // a mensagem dela no canal do Telegram
 	ClosedBy, CloseNote string
+}
+
+// ChannelPost é a mensagem da ficha no canal: onde está, o estado que mostra e a mudança que ela já conta.
+type ChannelPost struct {
+	Chat, Msg int64
+	State     string
+	At        *time.Time
 }
 
 // Event é uma linha da história da ficha.

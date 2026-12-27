@@ -821,6 +821,7 @@ var notifyKindChoices = []settings.Option{
 	{Value: alerts.KindPerf, Label: "alertas de desempenho (CPU, memória, disco)"},
 	{Value: alerts.KindHelp, Label: "pedidos de ajuda pela Central (com o botão, no canal)"},
 	{Value: alerts.KindSystems, Label: "sistemas da instituição que caíram ou voltaram"},
+	{Value: alerts.KindProvision, Label: "provisionamento: computador que espera autorização, voltou formatado ou foi entregue"},
 	{Value: alerts.KindPrograms, Label: "programas não autorizados que apareceram"},
 	{Value: alerts.KindDevices, Label: "computadores menos protegidos (firewall, antivírus, administrador novo)"},
 }

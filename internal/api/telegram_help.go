@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/helpdesk"
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 	"github.com/tasantiago/patchd/internal/telegram"
 )
@@ -61,6 +62,12 @@ func tgNoteWanted(act tgAction) (what, verb string, least, most int, ok bool) {
 	}
 	if act.Kind == tgMissingClose {
 		return "O que aconteceu", "encerrar", minCloseNote, store.MaxMissingNote, true
+	}
+	if act.Kind == tgProvRevoke {
+		return "Por que desfazer", "desfazer a autorização", minCloseNote, store.MaxMissingNote, true
+	}
+	if act.Kind == tgProvDeliver {
+		return "Quem recebeu", "registrar a entrega", 3, provision.MaxReceiver, true
 	}
 	if act.Kind == tgNoticeNew {
 		return "Aviso (todos leem na Central)", "publicar", protocol.MinNoticeText, protocol.MaxNoticeText, true

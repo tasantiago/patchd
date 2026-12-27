@@ -23,6 +23,7 @@ import (
 	"github.com/tasantiago/patchd/internal/perfeval"
 	"github.com/tasantiago/patchd/internal/posture"
 	"github.com/tasantiago/patchd/internal/protocol"
+	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
 
@@ -55,14 +56,14 @@ const (
 )
 
 // Kinds: todos os conhecidos, na ordem do e-mail.
-var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+var Kinds = []string{KindRequests, KindApprovals, KindSuggestions, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision}
 
 // DefaultKinds: os ligados quando o parâmetro está vazio (os de antes do aviso de segurança).
 var DefaultKinds = []string{KindRequests, KindCampaigns, KindSources}
 
 // TelegramDefaultKinds: os ligados no canal do Telegram quando o parâmetro está vazio. O canal
 // é da equipe que atende: vão também quem aprovou o quê, quem não consegue se registrar, as ações sensíveis e os alertas de desempenho.
-var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems}
+var TelegramDefaultKinds = []string{KindRequests, KindApprovals, KindCampaigns, KindSources, KindEnroll, KindSecurity, KindPerf, KindDevices, KindPrograms, KindHelp, KindSystems, KindProvision}
 
 // Store é o que o laço lê e grava.
 type Store interface {
@@ -87,6 +88,7 @@ type Store interface {
 	MissingSightings(ctx context.Context, f store.SightingFilter) ([]store.MissingSighting, error)
 	Isolations(ctx context.Context, f store.IsolationFilter) ([]store.Isolation, error)
 	BaitHits(ctx context.Context, f store.BaitFilter) ([]store.BaitHit, error)
+	ProvisionOrders(ctx context.Context, f store.ProvisionFilter) ([]provision.Order, error)
 	Machines(ctx context.Context) ([]protocol.MachineSummary, error)
 	NotificationsSent(ctx context.Context, keys []string) (map[string]bool, error)
 	MarkNotificationsSent(ctx context.Context, keys []string, at time.Time) error
@@ -300,6 +302,11 @@ func (w *Watcher) collect(ctx context.Context, now time.Time) ([]message, []erro
 	}
 	if w.on(KindSystems) {
 		m, err := w.systems(ctx, now)
+		errs = append(errs, err)
+		msgs = append(msgs, m...)
+	}
+	if w.on(KindProvision) {
+		m, err := w.provisioning(ctx, now)
 		errs = append(errs, err)
 		msgs = append(msgs, m...)
 	}
