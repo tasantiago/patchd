@@ -237,6 +237,20 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		}
 	}
 
+	// O sinal vai num arquivo do curl, e não na linha de comando.
+	k.Signal, k.Token, k.CA = "https://patchd.exemplo:8443/api/v1/provision/stage", "patchd_enr_teste", []byte("ca")
+	f = pacote(t, k)
+	if c := f["patchd/sinal.txt"]; !strings.Contains(c, `header = "Authorization: Bearer patchd_enr_teste"`) || !strings.Contains(c, `url = "https://patchd.exemplo:8443/api/v1/provision/stage"`) || f["patchd/ca.crt"] != "ca" {
+		t.Errorf("o sinal: %s", c)
+	}
+	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `curl.exe -K %1\patchd\sinal.txt --cacert %1\patchd\ca.crt`) || strings.Contains(c, "patchd_enr_") || strings.Contains(c, "{{") {
+		t.Errorf("o passo do agente: %s", c)
+	}
+	k.Signal = `https://x"`
+	if err := k.Write(io.Discard); err == nil {
+		t.Error("endereço com aspas")
+	}
+	k.Signal = ""
 	// Sem a série não há conferência, e por isso não se apaga nada sem perguntar.
 	k.Serial = ""
 	if err := k.Write(io.Discard); err == nil {

@@ -26,6 +26,9 @@ type Kit struct {
 	Until time.Time
 	Agent []byte // o .msi, com o token da ficha
 	At    time.Time
+	// O sinal que o pen drive dá ao servidor quando o sistema já está no disco: o endereço (vazio: nenhum), o token da ficha e a CA do servidor.
+	Signal, Token string
+	CA            []byte
 }
 
 const (
@@ -107,9 +110,19 @@ WScript.Quit 77
 const setupScript = `@echo off
 rem Instala o agente do patchd neste computador, antes da primeira entrada. O registro sai ao lado, em instalacao.txt.
 echo %date% %time% instalando o agente >> %1\patchd\instalacao.txt
+if exist %1\patchd\sinal.txt curl.exe -K %1\patchd\sinal.txt{{CA}} >nul 2>&1
 msiexec /i %1\patchd\{{MSI}} /qn
 echo %date% %time% msiexec terminou com %errorlevel% (0 e instalado) >> %1\patchd\instalacao.txt
 exit /b 0
+`
+
+// signalConfig é o que o curl do Windows lê: o sinal de que o sistema já está no disco. Sem rede, ele desiste, e a instalação segue.
+const signalConfig = `url = "{{SINAL}}"
+header = "Authorization: Bearer {{TOKEN}}"
+data = "etapa=copiado"
+silent
+ssl-no-revoke
+max-time = 20
 `
 
 func fill(s string, pairs ...string) string {
@@ -193,8 +206,21 @@ func (k Kit) Write(w io.Writer) error {
 		return errors.New("o pacote precisa do instalador do agente")
 	}
 	const msi = "patchd-agente.msi"
-	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi))}}
+	ca := ""
+	if len(k.CA) > 0 {
+		ca = ` --cacert %1\patchd\ca.crt`
+	}
+	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi, "{{CA}}", ca))}}
 	k.Answer.Setup = onStick("agente.cmd")
+	if k.Signal != "" {
+		if strings.ContainsAny(k.Signal+k.Token, "\"\\\r\n") {
+			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
+		}
+		files = append(files, file{folder + "/sinal.txt", []byte(fill(signalConfig, "{{SINAL}}", k.Signal, "{{TOKEN}}", k.Token))})
+		if len(k.CA) > 0 {
+			files = append(files, file{folder + "/ca.crt", k.CA})
+		}
+	}
 	switch {
 	case k.Serial != "":
 		if !safeInCmd(k.Serial) || !safeInCmd(k.Answer.Computer) {
