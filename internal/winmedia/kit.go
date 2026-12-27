@@ -100,7 +100,7 @@ limite = {{LIMITE}}
 If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
 
 If {{APAGA}} Then
-  ' No modo antigo, o instalador apaga o disco e so depois diz que as particoes nao servem.
+  ' As particoes da resposta sao as do UEFI. No modo antigo, o Windows 11 so diz que falta o Secure Boot; aqui se diz o que fazer.
   If WScript.Arguments.Count > 0 Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
   internos = 0
   primeiro = False
