@@ -53,13 +53,13 @@ func TestSinalDoPenDrive(t *testing.T) {
 	}
 	if w, err := exec.LookPath("wget"); err == nil { // o instalador do Debian não tem o curl
 		so := t.TempDir()
-		for _, x := range []string{"cat", "dirname"} {
+		for _, x := range []string{"cat", "dirname", "tr"} {
 			p, _ := exec.LookPath(x)
 			_ = os.Symlink(p, filepath.Join(so, x))
 		}
 		_ = os.Symlink(w, filepath.Join(so, "wget"))
 		pedidos = nil
-		if o := roda(so, "sinal.sh", "copiado"); strings.TrimSpace(o) != "pode" || len(pedidos) != 1 || !strings.HasPrefix(pedidos[0], "Bearer patchd_enr_teste copiado") {
+		if o := roda(so, "sinal.sh", "comecou", "A&B 1/2"); strings.TrimSpace(o) != "pode" || len(pedidos) != 1 || pedidos[0] != "Bearer patchd_enr_teste comecou AB 12" {
 			t.Errorf("wget: %q %q", o, pedidos)
 		}
 	}
