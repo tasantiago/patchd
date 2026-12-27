@@ -68,6 +68,21 @@ algum aviso continua sendo autorizado um a um, na página dele, depois de lido.
 **Etiquetas** imprime a etiqueta de cada computador com ficha aberta: na bancada, a câmera do celular abre a ficha, com o que falta nele
 ([etiquetas.md](etiquetas.md)).
 
+### O roteiro da casa e o termo
+
+Pôr no domínio, entrar com a pessoa, instalar o certificado digital, ligar a impressora do andar: cada lugar tem os seus passos, e sempre alguém esquece um. Em
+**Provisionamento › Roteiro da casa**, o administrador escreve os passos, um por linha:
+
+- **Antes de formatar**: o que falta marcar aparece como aviso na hora de autorizar. Só para o computador que já está no parque: o novo não tem o que guardar.
+- **Depois que ele voltar**: o que falta aparece na conferência da entrega.
+
+Comece com `Windows:` ou `Linux:` o passo que só vale para um deles. Na ficha, quem faz marca, e fica escrito quem foi e quando. O relatório de entrega leva o
+roteiro como ele estava.
+
+O **termo de responsabilidade** é o texto que a pessoa assina ao receber. Ele sai no relatório, acima das assinaturas, com os campos preenchidos: `{pessoa}`,
+`{computador}`, `{modelo}`, `{tombo}`, `{serie}`, `{setor}`, `{sala}`, `{predio}`, `{sistema}`, `{data}` e `{ficha}`. O campo que a ficha não tiver sai como uma
+linha, para preencher à mão.
+
 ## 3. Autorizar a formatação
 
 Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e mostra o que o patchd sabe do computador antes de alguém apagar o disco:
@@ -81,6 +96,7 @@ Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e most
 | **Tombo e série não batem** | A série é de outro computador do parque: digitação errada, ou plaqueta trocada |
 | **Número de série** | Mais de um computador do parque com a mesma série, ou a série da ficha é a de outro: é ele que seria apagado |
 | **Nome na rede** | Já há outro computador com o nome escolhido |
+| **Roteiro da casa** | Falta marcar um passo de *Antes de formatar* |
 | **Imagem** | Ela saiu de uso depois que a ficha foi feita |
 
 Quem autoriza escreve o **tombo** (ou a série) do computador, diz por quantos dias vale (1, 3, 7 ou 15) e, se houver avisos, marca que leu. O que foi
@@ -188,6 +204,7 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 | **Segurança** | Cada defesa fora do lugar é uma linha: cifra do disco, firewall, antivírus ([seguranca-dispositivos.md](seguranca-dispositivos.md)) |
 | **Antivírus no Vision One** | O computador aparece no console, onde a integração está ligada |
 | **Programas do setor** | O que a [Padronização](padronizacao.md) pede está instalado, onde ela é usada |
+| **Roteiro da casa** | Todos os passos de *Depois que ele voltar* estão marcados |
 | **Senha do administrador local** | É única e está guardada, onde a troca automática está ligada |
 
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
@@ -251,10 +268,13 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
 | Preparar vários, pela planilha | não | sim | sim |
 | Autorizar vários de uma vez | não | não | sim |
+| Marcar os passos do roteiro | não | sim | sim |
+| Escrever o roteiro da casa e o termo | não | não | sim |
 | Baixar o pen drive de um computador já autorizado | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.roteiro`,
+`provisionamento.passos`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

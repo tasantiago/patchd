@@ -47,6 +47,9 @@ type Delivery struct {
 	Lost     []string  `json:"programas_de_antes,omitempty"` // o que ele tinha antes de formatar e não tem agora
 	Redo     []string  `json:"refazer,omitempty"`            // as impressoras e as pastas de rede que a pessoa tinha
 	Programs int       `json:"programas"`
+	// O roteiro da casa, com quem fez cada passo, e o termo, com os campos preenchidos.
+	Steps []Tick `json:"roteiro,omitempty"`
+	Terms string `json:"termo,omitempty"`
 	// A troca: o computador que este substituiu, e o que foi feito dele.
 	Replaced string `json:"substitui,omitempty"`
 	Old      string `json:"antigo,omitempty"`
