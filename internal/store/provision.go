@@ -170,12 +170,13 @@ func (p *Postgres) RevokeProvisionOrder(ctx context.Context, id int64, by, note 
 	})
 }
 
-// ArriveProvisionOrder: o computador da ficha voltou, com o registro machineID. ok falso: a ficha não estava esperando por ele.
+// ArriveProvisionOrder: o computador da ficha voltou, com o registro machineID, ou voltou de novo, com a instalação refeita. ok falso: a ficha não estava
+// esperando por ele.
 func (p *Postgres) ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error) {
 	return p.moveProvision(ctx, id, at, provision.EventArrived, detail, by, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 			UPDATE provision_orders SET state = 'instalada', new_machine_id = $2, installed_at = $3, updated_at = $3
-			WHERE id = $1 AND state IN ('preparada', 'autorizada', 'instalando')`, id, machineID, at)
+			WHERE id = $1 AND (state IN ('preparada', 'autorizada', 'instalando') OR state = 'instalada' AND new_machine_id IS DISTINCT FROM $2)`, id, machineID, at)
 	})
 }
 
@@ -513,7 +514,7 @@ func (m *Memory) ArriveProvisionOrder(_ context.Context, id int64, machineID, by
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o := m.provisionOrder(id)
-	if o == nil || o.State != provision.Prepared && o.State != provision.Authorized && o.State != provision.Installing {
+	if o == nil || o.State != provision.Prepared && o.State != provision.Authorized && o.State != provision.Installing && (o.State != provision.Installed || o.NewMachineID == machineID) {
 		return false, nil
 	}
 	at = at.UTC().Truncate(time.Microsecond)

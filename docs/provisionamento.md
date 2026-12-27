@@ -153,6 +153,8 @@ A ficha compara o que voltou com o que foi pedido e avisa: o **nome** diferente,
 (sysprep no Windows, `/etc/machine-id` no Linux), que confunde dois computadores num só. Se ninguém tinha autorizado, ou se a autorização já tinha
 vencido, isso fica escrito na história.
 
+**Deu errado, e o técnico refez a instalação** com o mesmo pen drive? A ficha segue com o registro novo, e o relatório sai dele.
+
 O registro de antes continua no parque, parado. O administrador o incorpora ao novo por um link na própria ficha, e a história do equipamento fica num
 lugar só.
 

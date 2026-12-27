@@ -37,7 +37,7 @@ func (a *api) provisionStale() {
 	a.provisioning.mu.Unlock()
 }
 
-// awaited: as fichas que esperam o computador voltar.
+// awaited: as fichas que esperam o computador voltar, e as que ele já voltou e ainda não foi entregue: a instalação pode ser refeita com o mesmo pen drive.
 func (a *api) awaited(ctx context.Context) ([]provision.Order, error) {
 	c := &a.provisioning
 	c.mu.Lock()
@@ -47,7 +47,7 @@ func (a *api) awaited(ctx context.Context) ([]provision.Order, error) {
 		if err != nil {
 			return c.orders, err
 		}
-		c.orders = slices.DeleteFunc(l, func(o provision.Order) bool { return o.State == provision.Installed })
+		c.orders = l
 		c.at = now
 	}
 	return c.orders, nil
@@ -67,9 +67,11 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 	if err != nil {
 		a.logger.Error("provisionamento: ler o token do computador", "machine_id", id, "error", err, "request_id", RequestID(ctx))
 	}
-	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.ID == byToken })
+	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.ID == byToken && o.NewMachineID != id })
 	if i < 0 {
-		i = slices.IndexFunc(orders, func(o provision.Order) bool { return o.MachineID != id && o.Recognizes(serial, hostname) })
+		i = slices.IndexFunc(orders, func(o provision.Order) bool {
+			return o.State != provision.Installed && o.MachineID != id && o.Recognizes(serial, hostname)
+		})
 	}
 	if i < 0 {
 		return
@@ -109,6 +111,8 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 func (a *api) arrive(ctx context.Context, o provision.Order, id, hostname, by string) (bool, error) {
 	detail := "com o nome " + cmp.Or(hostname, short(id))
 	switch {
+	case o.State == provision.Installed:
+		detail += "; a instalação foi refeita, e a ficha segue com o registro novo"
 	case o.State == provision.Prepared:
 		detail += "; ninguém tinha autorizado a formatação"
 	case o.Expired(a.now()):
@@ -159,6 +163,10 @@ func (a *api) provisionLinkAction(w http.ResponseWriter, r *http.Request, s pane
 	slices.SortFunc(hits, func(x, y equip) int { return y.LastSeen.Compare(x.LastSeen) })
 	if len(hits) == 0 {
 		refuse("não há nenhum computador com esse nome no parque; o agente já se registrou?")
+		return
+	}
+	if o.State == provision.Installed {
+		refuse("a ficha não estava esperando um computador")
 		return
 	}
 	done, err := a.arrive(r.Context(), o, hits[0].ID, hits[0].Name, s.Username)
