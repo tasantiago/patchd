@@ -670,6 +670,7 @@ func (a *api) provisionUpdateAction(w http.ResponseWriter, r *http.Request, s pa
 		return
 	}
 	if changes != "" {
+		a.dropMedia(r.Context(), o.ID) // o pen drive de uma autorização vencida é do computador, ou do nome, de antes
 		a.audit(r, s, "provisionamento.alterar", o.MachineID, texto.Clip(fmt.Sprintf("ficha %d · %s · %s", o.ID, o.Hostname, changes), 600))
 	}
 	http.Redirect(w, r, provisionPath(o.ID)+"?feito=alterada", http.StatusSeeOther)
