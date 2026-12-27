@@ -177,11 +177,17 @@ func TestPenDriveDaFicha(t *testing.T) {
 		t.Errorf("baixar depois de instalado: %d %s", c, loc)
 	}
 	// A instalação refeita com o mesmo pen drive: a ficha segue com o registro novo, e o relatório sai dele.
+	relogioAnda()
 	c, de2 := registra(s.Token, "a1b2c3d4-0000-4000-8000-000000000005", uuidB, "", "WIN-REFEITA")
 	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); c != http.StatusCreated && c != http.StatusOK || l[0].State != provision.Installed || l[0].NewMachineID != de2.id || de2.id == pc.id {
 		t.Errorf("a instalação refeita: %d %+v", c, l)
 	}
 	n.tem("a história", n.ver(sessaoAdmin, p), "a instalação foi refeita")
+	// O mesmo pen drive num segundo computador: o primeiro continua falando, e não toma a ficha de volta a cada inventário.
+	n.inventario(pc, "Windows 11 Pro", "PRIMEIRO", "")
+	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); l[0].NewMachineID != de2.id {
+		t.Error("o registro de antes tomou a ficha de volta")
+	}
 	// Quem já estava na rede e só tem a mesma série não troca a ficha que já voltou.
 	n.inventario(n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000006", uuidC, "ABC1200", "OUTRO"), "Windows 11 Pro", "OUTRO", "ABC1200")
 	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); l[0].NewMachineID != de2.id {

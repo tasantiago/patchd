@@ -49,6 +49,8 @@ func TestProvisionamentoEmLote(t *testing.T) {
 	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{}); len(l) != 0 {
 		t.Errorf("conferir abriu fichas: %+v", l)
 	}
+	_, _, b = n.manda(sessaoN1, lote, url.Values{"lista": {"Tombo;Série\n41200;ABC1201\n41201;OUTRA9"}})
+	n.tem("linha trocada", b, "o tombo é o do PC-041200, e a série é a do PC-041201", "no parque, a série dele é ABC1201", "1 pronta · 1 com problema")
 	f.Set("acao", "criar")
 	c, _, b = n.manda(sessaoN1, lote, f)
 	if c != http.StatusOK || !strings.Contains(b, "3 fichas abertas. Estas linhas ficaram de fora") || strings.Contains(b, "PC-050300</code>") {

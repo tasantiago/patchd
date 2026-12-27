@@ -66,7 +66,7 @@ Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e most
 | **Em uso agora** | Alguém está com a sessão aberta neste momento, e quem |
 | **Servidor** | O Windows Server, ou o Linux sem área de trabalho conhecida |
 | **Tombo e série não batem** | A série é de outro computador do parque: digitação errada, ou plaqueta trocada |
-| **Número de série** repetido | Mais de um computador do parque com a mesma série |
+| **Número de série** | Mais de um computador do parque com a mesma série, ou a série da ficha é a de outro: é ele que seria apagado |
 | **Nome na rede** | Já há outro computador com o nome escolhido |
 | **Imagem** | Ela saiu de uso depois que a ficha foi feita |
 
@@ -99,6 +99,7 @@ senha da conta local. Se a série não for a da ficha, a instalação **para ant
 
 **O disco.** De costume, *o técnico escolhe na tela* em que disco e partição instalar. *Apagar o disco interno inteiro, sem perguntar* pede o tombo escrito
 outra vez, só existe para a ficha que tem a série, e só vale para o computador de **um disco só**: com dois, a instalação para e avisa.
+No Windows, também para se o computador ligou no modo antigo (BIOS ou *Legacy*): as partições são as do UEFI.
 
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
@@ -111,8 +112,8 @@ da conta local; no Linux, na primeira partida (`journalctl -u patchd-primeira-pa
 sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a
 chave gravada na placa pelo fabricante; no computador que não tem uma, o instalador pergunta: *Não tenho a chave do produto*, e depois a edição.
 
-**O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; cancelar a
-ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
+**O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; alterar ou
+cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
 O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
@@ -203,7 +204,8 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 ## 8. Acompanhar pelo Telegram
 
 **No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
-mensagem nova, porque é a hora de alguém agir. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
+mensagem nova, porque é a hora de alguém agir. Também sai uma nova se o pen drive foi ligado no computador errado, ou se a
+instalação ficou mais de 3 horas sem dar sinal. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
 quem já escolheu os avisos do canal o marca em Configuração › Parâmetros › Telegram › *Avisos no canal*.
 
 **No robô**:

@@ -73,17 +73,6 @@ func (a *api) formatHistory(ctx context.Context) ([]formatRecord, error) {
 	}
 	of := func(id string) string { return cmp.Or(root[id], id) }
 
-	var out []formatRecord
-	covered := map[string][]time.Time{}
-	for _, o := range orders {
-		if o.InstalledAt == nil {
-			continue
-		}
-		e := all[o.NewMachineID]
-		covered[of(o.NewMachineID)] = append(covered[of(o.NewMachineID)], *o.InstalledAt)
-		out = append(out, formatRecord{At: *o.InstalledAt, Name: o.Hostname, Tombo: o.Tombo, Serial: o.Serial, Place: provisionPlace(o), Image: o.ImageName, Before: o.Previous, After: e.OS,
-			By: o.AuthorizedBy, Ref: "ficha " + strconv.FormatInt(o.ID, 10), Href: provisionPath(o.ID), Machine: o.NewMachineID})
-	}
 	// O mesmo equipamento com outra instalação. Quem se registra pode combinar com vários registros antigos: vale o mais novo deles.
 	previous := map[string]string{}
 	at := map[string]time.Time{}
@@ -96,6 +85,22 @@ func (a *api) formatHistory(ctx context.Context) ([]formatRecord, error) {
 			ids = append(ids, l.MachineID)
 		}
 		previous[l.MachineID], at[l.MachineID] = l.RelatedMachineID, l.CreatedAt // em ordem de criação, que é a dos registros
+	}
+
+	var out []formatRecord
+	covered := map[string][]time.Time{}
+	for _, o := range orders {
+		if o.InstalledAt == nil {
+			continue
+		}
+		e := all[o.NewMachineID]
+		covered[of(o.NewMachineID)] = append(covered[of(o.NewMachineID)], *o.InstalledAt)
+		// A instalação refeita com o mesmo pen drive: as tentativas de antes também são desta ficha.
+		for id, n := previous[o.NewMachineID], 0; id != "" && n < 10 && at[id].After(o.CreatedAt); id, n = previous[id], n+1 {
+			covered[of(id)] = append(covered[of(id)], at[id])
+		}
+		out = append(out, formatRecord{At: *o.InstalledAt, Name: o.Hostname, Tombo: o.Tombo, Serial: o.Serial, Place: provisionPlace(o), Image: o.ImageName, Before: o.Previous, After: e.OS,
+			By: o.AuthorizedBy, Ref: "ficha " + strconv.FormatInt(o.ID, 10), Href: provisionPath(o.ID), Machine: o.NewMachineID})
 	}
 	for _, id := range ids {
 		if slices.ContainsFunc(covered[of(id)], func(t time.Time) bool { return at[id].Sub(t).Abs() < sameFormat }) {

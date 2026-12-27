@@ -81,12 +81,17 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 		a.logger.Error("provisionamento: "+what, "machine_id", id, "ficha", o.ID, "error", err, "request_id", RequestID(ctx))
 	}
 	// Só vale o registro feito depois da ficha: um computador que já estava no parque não foi formatado.
-	since, err := a.store.EnrolledAt(ctx, []string{id})
+	since, err := a.store.EnrolledAt(ctx, []string{id, o.NewMachineID})
 	if err != nil {
 		fail("ler quando o computador se registrou", err)
 		return
 	}
-	if at, ok := since[id]; !ok || at.Before(o.CreatedAt) {
+	at, ok := since[id]
+	if !ok || at.Before(o.CreatedAt) {
+		return
+	}
+	// Refeita, a instalação é a mais nova das duas. Sem isto, o pen drive usado em dois computadores passaria a ficha de um para o outro a cada inventário.
+	if last, ok := since[o.NewMachineID]; ok && !at.After(last) {
 		return
 	}
 	// A mesma instalação que se registrou outra vez (perdeu a credencial, por exemplo) também não.

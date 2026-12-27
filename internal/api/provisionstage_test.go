@@ -94,6 +94,20 @@ func TestEtapasDaInstalacao(t *testing.T) {
 	}
 	n.tem("copiado", n.ver(sessaoAdmin, p), "O sistema está no disco", "Falta a primeira partida")
 
+	// Horas sem sinal: o canal avisa uma vez, numa mensagem nova; o próximo sinal volta a mudar no lugar.
+	if _, _, _, err := r.st.StageProvisionOrder(ctx, hash, provision.StageStarted, "", time.Now().Add(-4*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	antes := len(r.todas())
+	r.diz(t, "/ajuda")
+	r.diz(t, "/ajuda")
+	if novas, _ = doCanal(r.todas()[antes:], canal); len(novas) != 1 || !strings.Contains(tgTexto(novas), "Sem sinal desde") {
+		t.Errorf("sem sinal: %d mensagens novas, %s", len(novas), tgTexto(novas))
+	}
+	if novas, mudadas = passo(provision.StageCopied, ""); len(novas) != 0 || !strings.Contains(tgTexto(mudadas), "falta a primeira partida") {
+		t.Errorf("voltou a dar sinal: %d novas, %s", len(novas), tgTexto(mudadas))
+	}
+
 	// Desfazer no meio: o pen drive, ligado de novo, ouve que não.
 	if _, loc, _ := n.manda(sessaoAdmin, p+"/desautorizar", url.Values{"nota": {"era outro"}}); !strings.Contains(loc, "feito") {
 		t.Fatalf("desfazer: %s", loc)
@@ -104,5 +118,38 @@ func TestEtapasDaInstalacao(t *testing.T) {
 	l, _ := r.st.ProvisionOrders(ctx, store.ProvisionFilter{})
 	if len(l) != 1 || l[0].State != provision.Prepared || l[0].Stage != "" {
 		t.Errorf("a ficha: %+v", l)
+	}
+}
+
+// Vencida a autorização, a ficha pode mudar de computador: o pen drive de antes não ouve "pode" quando ela é autorizada de novo, nem registra ninguém.
+func TestFichaAlteradaDerrubaOPenDrive(t *testing.T) {
+	ctx := context.Background()
+	agora := time.Now().UTC().Truncate(time.Second)
+	h, st, _ := ambientePaginas(t, api.WithClock(func() time.Time { return agora }))
+	n := navegador{t, h}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	autoriza := func(tombo string) {
+		t.Helper()
+		if _, loc := n.autoriza(sessaoAdmin, p, url.Values{"confirma": {tombo}, "prazo": {"1"}}); !strings.HasSuffix(loc, "feito=autorizada") {
+			t.Fatal(loc)
+		}
+	}
+	autoriza("41200")
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if id, err := st.CreateProvisionToken(ctx, 1, hash, "ficha 1", agora.Add(96*time.Hour), 3); id == 0 || err != nil {
+		t.Fatal(id, err)
+	}
+	if _, r := sinal(h, tok, provision.StageStarted, "ABC1200"); r != provision.StageMay {
+		t.Fatalf("autorizada: %q", r)
+	}
+	if ok, err := st.RevokeProvisionOrder(ctx, 1, "teste", "volta ao começo sem passar pelo painel", agora); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if _, loc, b := n.manda(sessaoAdmin, p, url.Values{"imagem": {"1"}, "tombo": {"50300"}, "serie": {"SN50300"}, "nome": {"PC-050300"}}); !strings.HasSuffix(loc, "feito=alterada") {
+		t.Fatal(loc, b)
+	}
+	autoriza("50300")
+	if _, r := sinal(h, tok, provision.StageStarted, "ABC1200"); r != provision.StageMayNot {
+		t.Errorf("o pen drive do computador de antes ouve %q", r)
 	}
 }

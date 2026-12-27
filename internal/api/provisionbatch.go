@@ -161,6 +161,14 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 		if v.Known == "" && v.Problem == "" {
 			v.Known = "computador novo"
 		}
+		// A linha errada da planilha: o tombo de um com a série de outro apagaria o computador errado.
+		if s, ok := identity.NormalizeSerial(serial); ok && len(hits) == 1 && v.Problem == "" {
+			if other := bySerial[s]; len(other) > 0 && !slices.ContainsFunc(other, func(e equip) bool { return e.ID == hits[0].ID }) {
+				v.Problem = "o tombo é o do " + equipNames(hits) + ", e a série é a do " + equipNames(other)
+			} else if had, ok := identity.NormalizeSerial(hits[0].Serial); ok && had != s {
+				v.Notes = append(v.Notes, "no parque, a série dele é "+had)
+			}
+		}
 		// A planilha manda; depois, o que vale para todas; depois, o que já se sabia.
 		set := func(p *string, values ...string) {
 			for _, s := range values {
@@ -408,6 +416,19 @@ func (a *api) provisionAuthAction(w http.ResponseWriter, r *http.Request, s pane
 		a.renderAuth(w, r, s, http.StatusUnprocessableEntity, "", fmt.Sprintf("Nada foi autorizado: você marcou %s, e escreveu %q.", countOf(len(ids), "um computador", "%d computadores"), texto.Clip(r.PostFormValue("quantos"), 20)))
 		return
 	}
+	all, err := a.fleetEquip(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler os computadores", err)
+		return
+	}
+	images, err := a.store.ProvisionImages(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler as imagens", err)
+		return
+	}
+	check := func(ctx context.Context, o provision.Order) ([]provisionCheck, error) {
+		return a.checksWith(ctx, o, all, images)
+	}
 	done := 0
 	var refused []string
 	for _, x := range ids {
@@ -427,7 +448,7 @@ func (a *api) provisionAuthAction(w http.ResponseWriter, r *http.Request, s pane
 			continue
 		}
 		// Sem dizer que está ciente: a que ganhou um aviso desde que a página abriu fica de fora.
-		_, detail, refusal, err := a.authorizeFormat(r.Context(), l[0], time.UnixMicro(version), days, false, s.Username)
+		_, detail, refusal, err := a.authorizeWith(r.Context(), l[0], time.UnixMicro(version), days, false, s.Username, check)
 		if err != nil {
 			a.internalError(w, r, "autorizar a formatação", err)
 			return
