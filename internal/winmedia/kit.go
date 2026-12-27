@@ -39,12 +39,12 @@ const (
 
 // onStick acha o pen drive pela pasta e roda o arquivo dele, com a letra como argumento.
 func onStick(file string) string {
-	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s call %%d:\%s\%s %%d:`, letters, folder, file, folder, file)
+	return fmt.Sprintf(`cmd /q /c for %%d in (%s) do if exist %%d:\%s\%s call %%d:\%s\%s %%d:`, letters, folder, file, folder, file)
 }
 
 // checkOnStick é como o onStick, para a conferência: se o arquivo sumiu, a instalação para em vez de seguir sem conferir.
 func checkOnStick(file string) string {
-	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s (call %%d:\%s\%s %%d:&exit)&echo Falta o %s. Nada foi apagado.&for /l %%i in (0,0,1) do pause>nul`,
+	return fmt.Sprintf(`cmd /q /c (for %%d in (%s) do if exist %%d:\%s\%s (call %%d:\%s\%s %%d:&exit))&echo Falta o %s. Nada foi apagado.&for /l %%i in (0,0,1) do pause>nul`,
 		letters, folder, file, folder, file, file)
 }
 
