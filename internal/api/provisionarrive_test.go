@@ -222,7 +222,7 @@ func TestProvisionamentoRefeitaNoHistorico(t *testing.T) {
 		t.Fatal(id, err)
 	}
 	for _, instalacao := range []string{"a1b2c3d4-0000-4000-8000-000000000002", "a1b2c3d4-0000-4000-8000-000000000003"} {
-		time.Sleep(5 * time.Millisecond) // o relógio do Windows anda aos saltos, e os registros têm ordem
+		relogioAnda()
 		b, _ := json.Marshal(protocol.EnrollRequest{AgentVersion: "v1", Evidence: protocol.IdentityEvidence{OSFamily: "windows", InstallID: instalacao, HardwareUUID: uuidA, Serial: "ABC1200", Hostname: "PC-041200"}})
 		if r := envia(h, "POST", "/api/v1/enroll", tok, b); r.Code != http.StatusCreated && r.Code != http.StatusOK {
 			t.Fatalf("registro: %d %s", r.Code, r.Body)
