@@ -168,8 +168,12 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 	}
 	now := a.now()
 	expires, until := now.Add(mediaTokenExtra), ""
+	var limit time.Time // na hora local: é com ela que a conferência do Windows compara
 	if o.ExpiresAt != nil {
-		expires, until = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt)
+		expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
+		if loc, err := time.LoadLocation(a.tz()); err == nil {
+			limit = limit.In(loc)
+		}
 	}
 	password := ""
 	if image.Answer.Account != "" {
@@ -187,16 +191,16 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 			return nil, "", problem, nil
 		}
 		answer.WipeDisk0 = wipe
-		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Agent: agent, At: now}
+		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, Agent: agent, At: now}
 	} else {
-		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: a.tz(), Account: image.Answer.Account, WipeOnlyDisk: wipe}
+		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
 		if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
 			answer.Environment = image.Edition
 		}
 		if password != "" {
 			answer.PasswordHash = linuxmedia.HashPassword(password)
 		}
-		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until,
+		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
 			Agent: agent, Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: token, CA: a.agentCA}
 	}
 	data = &bytes.Buffer{}
