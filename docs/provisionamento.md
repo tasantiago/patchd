@@ -204,7 +204,8 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 ## 8. Acompanhar pelo Telegram
 
 **No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
-mensagem nova, porque é a hora de alguém agir. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
+mensagem nova, porque é a hora de alguém agir. Também sai uma nova se o pen drive foi ligado no computador errado, ou se a
+instalação ficou mais de 3 horas sem dar sinal. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
 quem já escolheu os avisos do canal o marca em Configuração › Parâmetros › Telegram › *Avisos no canal*.
 
 **No robô**:

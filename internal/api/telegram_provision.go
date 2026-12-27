@@ -31,6 +31,8 @@ const (
 	tgProvRecent = 48 * time.Hour
 	// tgProvDays: o prazo da autorização dada pelo robô.
 	tgProvDays = 3
+	// tgProvQuiet: na mensagem do canal, a instalação que parou de dar sinal já foi avisada.
+	tgProvQuiet = "sem-sinal"
 )
 
 // tgProvStatus: o ponto em que o computador está.
@@ -50,6 +52,13 @@ func (a *api) tgProvStatus(o provision.Order) telegram.HTML {
 	case o.State == provision.Installing:
 		if o.StageAt == nil {
 			return "⚙️ <b>Instalando</b>"
+		}
+		if a.provisionQuiet(o) {
+			what := "a instalação começou; veja se ela parou numa pergunta"
+			if o.Stage == provision.StageCopied {
+				what = "o sistema já estava no disco; veja se ele ligou, e se tem rede"
+			}
+			return telegram.Fmt("⚠️ <b>Sem sinal desde %s</b>: %s", a.stamp(*o.StageAt), what)
 		}
 		if o.Stage == provision.StageCopied {
 			return telegram.Fmt("⚙️ <b>Instalando</b>: o sistema está no disco desde %s; falta a primeira partida", a.stamp(*o.StageAt))
@@ -116,7 +125,7 @@ func (a *api) tgProvision(ctx context.Context, c *telegram.Client, chat string) 
 	}
 	slices.SortStableFunc(list, func(x, y provision.Order) int { return x.UpdatedAt.Compare(y.UpdatedAt) })
 	for _, o := range list {
-		if o.Channel.At != nil && !o.UpdatedAt.After(*o.Channel.At) {
+		if o.Channel.At != nil && !o.UpdatedAt.After(*o.Channel.At) && !(a.provisionQuiet(o) && o.Channel.State != tgProvQuiet) {
 			continue
 		}
 		if err := a.tgProvPost(ctx, c, chat, o); err != nil {
@@ -133,10 +142,14 @@ func (a *api) tgProvPost(ctx context.Context, c *telegram.Client, chat string, o
 	if o.ClosedAt == nil {
 		kb = telegram.Keyboard{{{Text: map[bool]string{true: "Conferir e entregar", false: "Ver a ficha"}[o.State == provision.Installed], Data: "p:" + strconv.FormatInt(o.ID, 10)}}}
 	}
-	// Sai outra mensagem quando alguém precisa agir: ele voltou, ou o pen drive parou.
+	quiet := a.provisionQuiet(o)
+	if quiet {
+		p.State = tgProvQuiet
+	}
+	// Sai outra mensagem quando alguém precisa agir: ele voltou, o pen drive parou, ou a instalação deixou de dar sinal.
 	stopped := (o.Stage == provision.StageWrong || o.Stage == provision.StageHalted) && o.StageAt != nil && (o.Channel.At == nil || o.StageAt.After(*o.Channel.At))
-	arrived := o.State == provision.Installed && o.Channel.State != provision.Installed || stopped && (o.State == provision.Authorized || o.State == provision.Installing)
-	if p.Msg != 0 && !arrived {
+	again := o.State == provision.Installed && o.Channel.State != provision.Installed || quiet && o.Channel.State != tgProvQuiet || stopped && (o.State == provision.Authorized || o.State == provision.Installing)
+	if p.Msg != 0 && !again {
 		err := c.EditMessageText(ctx, p.Chat, p.Msg, text, kb)
 		var refused *telegram.APIError
 		if err != nil && !(errors.As(err, &refused) && refused.Code == 400) { // apagada, ou velha demais para mudar: não há o que atualizar

@@ -42,6 +42,10 @@ func provisionPath(id int64) string { return fmt.Sprintf("%s/%d", provisionHref,
 // stageQuiet: a instalação que não dá sinal há mais tempo que isso parou, ou espera alguém responder uma pergunta.
 const stageQuiet = 3 * time.Hour
 
+func (a *api) provisionQuiet(o provision.Order) bool {
+	return o.State == provision.Installing && o.StageAt != nil && a.now().Sub(*o.StageAt) > stageQuiet
+}
+
 // stageView: o último sinal que o pen drive deu.
 type stageView struct {
 	Text, When         string
@@ -784,7 +788,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
 	if o.StageAt != nil && v.Authorized {
 		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted,
-			Quiet: o.State == provision.Installing && a.now().Sub(*o.StageAt) > stageQuiet, Copied: o.Stage == provision.StageCopied}
+			Quiet: a.provisionQuiet(o), Copied: o.Stage == provision.StageCopied}
 	}
 	if v.Authorized && v.Support {
 		v.Media = a.mediaView(o, v.Image)

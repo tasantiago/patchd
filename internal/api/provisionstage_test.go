@@ -94,6 +94,20 @@ func TestEtapasDaInstalacao(t *testing.T) {
 	}
 	n.tem("copiado", n.ver(sessaoAdmin, p), "O sistema está no disco", "Falta a primeira partida")
 
+	// Horas sem sinal: o canal avisa uma vez, numa mensagem nova; o próximo sinal volta a mudar no lugar.
+	if _, _, _, err := r.st.StageProvisionOrder(ctx, hash, provision.StageStarted, "", time.Now().Add(-4*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	antes := len(r.todas())
+	r.diz(t, "/ajuda")
+	r.diz(t, "/ajuda")
+	if novas, _ = doCanal(r.todas()[antes:], canal); len(novas) != 1 || !strings.Contains(tgTexto(novas), "Sem sinal desde") {
+		t.Errorf("sem sinal: %d mensagens novas, %s", len(novas), tgTexto(novas))
+	}
+	if novas, mudadas = passo(provision.StageCopied, ""); len(novas) != 0 || !strings.Contains(tgTexto(mudadas), "falta a primeira partida") {
+		t.Errorf("voltou a dar sinal: %d novas, %s", len(novas), tgTexto(mudadas))
+	}
+
 	// Desfazer no meio: o pen drive, ligado de novo, ouve que não.
 	if _, loc, _ := n.manda(sessaoAdmin, p+"/desautorizar", url.Values{"nota": {"era outro"}}); !strings.Contains(loc, "feito") {
 		t.Fatalf("desfazer: %s", loc)
