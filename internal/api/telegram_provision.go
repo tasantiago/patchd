@@ -26,6 +26,7 @@ const (
 	tgProvDeliver = "ficha-entregar"     // com quem recebeu e código; B quantos itens a pessoa viu sem estar conformes
 
 	tgProvList = 15
+	tgProvRedo = 8 // impressoras e pastas de rede na mensagem da entrega
 	// tgProvRecent: a ficha que mudou há mais tempo que isso não é notícia (a primeira passada, depois de ligar o canal, não conta o passado).
 	tgProvRecent = 48 * time.Hour
 	// tgProvDays: o prazo da autorização dada pelo robô.
@@ -297,6 +298,15 @@ func (a *api) tgProvSend(ctx context.Context, c *telegram.Client, chat int64, o 
 				icon = "❔"
 			}
 			h += "\n" + icon + telegram.Fmt(" %s: %s", i.Label, telegram.ClipTo(i.Text, 160))
+		}
+		if len(d.Redo) > 0 {
+			h += "\n\n🖨 <b>Para refazer com a pessoa</b>"
+			for _, x := range d.Redo[:min(len(d.Redo), tgProvRedo)] {
+				h += telegram.Fmt("\n• %s", telegram.ClipTo(x, 160))
+			}
+			if n := len(d.Redo) - tgProvRedo; n > 0 {
+				h += telegram.Fmt("\n… e mais %d, no painel", n)
+			}
 		}
 		label := "Entregar " + o.Hostname
 		if n > 0 {
