@@ -6,13 +6,14 @@ chama cada rota sem sessão, com a credencial de uma máquina, com sessão de le
 de outra origem. As rotas do processo (`/healthz`, `/repo/`, o proxy do apt e a porta de métricas)
 ficam em cmd/server e estão no modelo de ameaças (docs/seguranca.md).
 
-## Pública (8)
+## Pública (9)
 
 Quem pode: qualquer um. Sem sessão: atende.
 
 | Método | Caminho | Por que é aberta |
 |---|---|---|
 | POST | `/api/v1/enroll` | registro da máquina: exige um token de enrollment no corpo |
+| POST | `/api/v1/provision/stage` | o pen drive de uma ficha conta em que ponto está: exige o token de registro dela, e a resposta só diz se a formatação está autorizada |
 | GET | `/painel/entrar` | tela de login |
 | GET | `/painel/escuro.css` | modo escuro da folha de estilo: a tela de login também usa |
 | GET | `/painel/estilo.css` | folha de estilo do painel (Aula 20.4): a tela de login também usa |

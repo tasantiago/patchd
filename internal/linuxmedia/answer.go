@@ -269,9 +269,13 @@ func (a Answer) debian() string {
 		p("d-i passwd/username string %s", a.Account)
 		p("d-i passwd/user-password-crypted password %s", a.PasswordHash)
 	}
-	p("d-i preseed/early_command string %s; %s", find("/cdrom", "PATCHD"), a.check())
+	// Logo antes do particionamento, e não na partida: aí a rede já está de pé, e o pen drive consegue perguntar se a autorização vale.
+	early := find("/cdrom", "PATCHD") + "; " + a.check()
 	if a.WipeOnlyDisk {
-		p(`d-i partman/early_command string debconf-set partman-auto/disk "$(cat /tmp/patchd-disco)"; debconf-set grub-installer/bootdev "$(cat /tmp/patchd-disco)"`)
+		early += `; debconf-set partman-auto/disk "$(cat /tmp/patchd-disco)"; debconf-set grub-installer/bootdev "$(cat /tmp/patchd-disco)"`
+	}
+	p("d-i partman/early_command string %s", early)
+	if a.WipeOnlyDisk {
 		p("d-i partman-auto/method string regular")
 		p("d-i partman-auto/choose_recipe select atomic")
 		p("d-i partman-partitioning/confirm_write_new_label boolean true")

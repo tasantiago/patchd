@@ -108,7 +108,7 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 	refuse := func(why string) {
 		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {why}}.Encode(), http.StatusSeeOther)
 	}
-	if o.State != provision.Authorized || o.Expired(a.now()) {
+	if !mediaNow(o, a.now()) {
 		refuse("o pen drive sai depois de a formatação ser autorizada")
 		return
 	}
@@ -146,6 +146,14 @@ func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s pan
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = data.WriteTo(httpx.ExtendWrites(w, downloadIdle))
 }
+
+// mediaNow: a ficha dá um pen drive: a formatação está autorizada, e o computador ainda não voltou.
+func mediaNow(o provision.Order, now time.Time) bool {
+	return o.MayFormat(now) && o.State != provision.Installed
+}
+
+// stageURL: para onde o pen drive dá os sinais da instalação.
+func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
 
 // mediaKit monta o pacote. problem: por que não dá.
 func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool) (data *bytes.Buffer, name, problem string, err error) {
@@ -189,7 +197,7 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 			answer.PasswordHash = linuxmedia.HashPassword(password)
 		}
 		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until,
-			Agent: agent, Format: format, Arch: image.Arch, At: now}
+			Agent: agent, Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: token, CA: a.agentCA}
 	}
 	data = &bytes.Buffer{}
 	if err := kit.Write(data); err != nil {

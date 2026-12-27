@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/linuxmedia"
@@ -37,6 +38,15 @@ const (
 )
 
 func provisionPath(id int64) string { return fmt.Sprintf("%s/%d", provisionHref, id) }
+
+// stageQuiet: a instalação que não dá sinal há mais tempo que isso parou, ou espera alguém responder uma pergunta.
+const stageQuiet = 3 * time.Hour
+
+// stageView: o último sinal que o pen drive deu.
+type stageView struct {
+	Text, When         string
+	Bad, Quiet, Copied bool
+}
 
 // provisionClass: a cor do estado.
 func provisionClass(state string) string {
@@ -632,6 +642,7 @@ type provisionView struct {
 	Waiting      bool // o computador ainda não voltou
 	Report       string
 	Media        *mediaView // o pen drive, com a formatação autorizada
+	Stage        *stageView // o último sinal da instalação
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -674,7 +685,11 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
-	v.Authorized = o.State == provision.Authorized && !v.Edit
+	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
+	if o.StageAt != nil && v.Authorized {
+		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted,
+			Quiet: o.State == provision.Installing && a.now().Sub(*o.StageAt) > stageQuiet, Copied: o.Stage == provision.StageCopied}
+	}
 	if v.Authorized && v.Support {
 		v.Media = a.mediaView(o, v.Image)
 		_, v.ConfirmLabel = confirmText(o)
@@ -910,7 +925,7 @@ func init() {
 <header class="maq-cab"><div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
 <p class="muted">Ficha nº {{.Row.ID}}, aberta em {{.Row.Created}} por {{.Row.CreatedBy}}.</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
-{{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>Pode formatar</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div><ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
+{{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>{{with .Stage}}<p class="aviso {{if or .Bad .Quiet}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Bad}} Nada foi apagado: veja a história abaixo.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}<ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>{{with .Media}}{{if not .Problem}}<p>O pen drive abaixo já faz os dois últimos passos.</p>{{end}}{{end}}
 {{with .Media}}<div class="separado" id="pendrive"><h3>Pen drive de instalação</h3>{{if .Problem}}<p class="aviso atencao">Não dá para gerar agora: {{.Problem}}.</p>{{else}}<p class="muted">Os arquivos que respondem às perguntas do instalador e põem o agente. {{.Where}} O LEIA-ME explica passo a passo.{{if .Serial}} Antes de tocar no disco, ele confere se é mesmo o computador de série <code>{{.Serial}}</code>.{{end}}{{if not .Account}} A imagem não tem conta local: o instalador vai pedir para criar uma.{{end}}</p>
 <form class="formulario" method="post" action="{{$.Row.Href}}/pendrive"><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>O instalador mostra os discos e as partições.</small></span></label>

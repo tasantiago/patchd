@@ -213,6 +213,7 @@ type Store interface {
 	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
 	RevokeProvisionTokens(ctx context.Context, order int64) error
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
+	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (id int64, may, known bool, err error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
@@ -693,6 +694,7 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /api/v1/integrations/apple-business/webhook", a.appleWebhookAuth(a.appleWebhook))
 	// Agente.
 	mux.HandleFunc("POST /api/v1/enroll", a.enroll)
+	mux.HandleFunc("POST /api/v1/provision/stage", a.provisionStage) // o pen drive de uma ficha, com o token dela (docs/provisionamento.md)
 	mux.Handle("POST /api/v1/agent/checkin", a.machineAuth(a.checkin))
 	mux.Handle("POST "+protocol.ChannelPath, a.machineAuthCached(a.channelWait))           // canal em tempo real (credencial em cache, credcache.go)
 	mux.Handle("POST "+protocol.ScreenPath+"{sessao}", a.machineAuthCached(a.screenAgent)) // Tela remota (docs/tela-remota.md): quadros e entradas
