@@ -422,6 +422,7 @@ func (a *api) deliverOrder(ctx context.Context, o provision.Order, to, note, by 
 	if !ok {
 		return "", "a ficha não está pronta para entregar", nil
 	}
+	a.dropMedia(ctx, o.ID) // entregue, o pen drive não serve mais: esquecido na gaveta, não registra ninguém
 	return texto.Clip(fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), to, n), 900), "", nil
 }
 

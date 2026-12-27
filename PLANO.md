@@ -607,7 +607,7 @@ Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de c
 | PROV3 | O computador que volta é reconhecido sozinho, pela série ou pelo nome, com qualquer ferramenta; o histórico de formatações, também das que ninguém registrou, com planilha | **feito** |
 | PROV4 | O relatório de entrega e conformidade: o que foi pedido contra o que o computador é, o que ele tinha antes e não tem agora, guardado como estava na hora, numa folha para assinar | **feito** |
 | PROV5 | O acompanhamento pelo Telegram: uma mensagem por computador no canal, que se atualiza; `/fichas` no robô, para autorizar, desfazer e registrar a entrega; o aviso por e-mail | **feito** |
-| PROV6 | O pen drive do Windows: o arquivo de resposta e o agente | a fazer |
+| PROV6 | O pen drive do Windows: o arquivo de resposta e o agente, com um token só da ficha e a conferência da série antes de tocar no disco | **feito** |
 | PROV7 | O pen drive do Linux: autoinstall, kickstart e preseed | a fazer |
 | PROV8 | As etapas da instalação ao vivo, e a resposta pela rede | a fazer |
 | PROV9 | Várias fichas por planilha e etiqueta | a fazer |

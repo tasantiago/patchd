@@ -19,6 +19,8 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
+| **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
+| **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 
@@ -65,11 +67,46 @@ Autorizada, a ficha diz **pode formatar**, até quando, e o que o técnico faz n
 A autorização é um combinado entre pessoas: o patchd não tem como impedir que alguém formate um computador com um pen drive. Ela serve para que a
 pessoa certa saiba, antes, e para que fique escrito.
 
-## 4. O computador volta
+## 4. O pen drive de instalação
+
+Com a formatação autorizada, a ficha oferece **Baixar os arquivos (.zip)**. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
+ao lado da mídia oficial, para o instalador não perguntar nada e o computador voltar já com o agente.
+
+| Imagem | A resposta | Onde pôr os arquivos |
+|---|---|---|
+| **Windows** 10 e 11 | `autounattend.xml` | Na raiz do pen drive oficial, o que a ferramenta da Microsoft faz |
+| **Ubuntu** | `user-data` (autoinstall) | Num **segundo pen drive** em FAT32, com o rótulo **CIDATA**. O instalador pergunta *Continue with autoinstall?*: responda `yes` |
+| **Fedora, RHEL, Rocky, Alma, Oracle** | `ks.cfg` (kickstart) | Num **segundo pen drive** em FAT32, com o rótulo **OEMDRV**. Serve a ISO de DVD ou a de rede; a *Live* não lê respostas |
+| **Debian** | `preseed.cfg` e o menu | Na raiz do pen drive do Debian gravado em FAT32 (o modo *ISO* do Rufus), em UEFI |
+
+O pen drive é **de um computador só**. A pasta `patchd` leva a conferência, o agente com o **token desta ficha** e um `LEIA-ME.txt` com o passo a passo e a
+senha da conta local. Se a série não for a da ficha, a instalação **para antes de tocar no disco** e avisa na tela. Sem a série na ficha não há conferência.
+
+**O disco.** De costume, *o técnico escolhe na tela* em que disco e partição instalar. *Apagar o disco interno inteiro, sem perguntar* pede o tombo escrito
+outra vez, só existe para a ficha que tem a série, e só vale para o computador de **um disco só**: com dois, a instalação para e avisa.
+
+**A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
+[troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
+sem senha.
+
+**O agente** se instala no Windows antes da primeira entrada, e no Linux na primeira partida (`journalctl -u patchd-primeira-partida`): antes disso o sistema
+ainda não tem identidade própria.
+
+**A ativação do Windows.** Com *Ativação por volume* marcada, vai a chave de cliente KMS que a Microsoft publica para aquela edição: ela não ativa nada
+sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a chave gravada no equipamento pelo fabricante.
+
+**O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; cancelar a
+ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
+de usar.
+
+O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
+
+## 5. O computador volta
 
 Quando o agente se registra depois da formatação, o patchd reconhece de qual ficha ele é e a põe em **pronto para entregar**, sozinho. Não importa com
 que ferramenta ele foi formatado: basta o agente estar na imagem, ou ser instalado depois.
 
+- **Pelo pen drive da ficha**: quem se registra com o token dela é o computador dela.
 - **Pela série**, mesmo que ele ainda esteja com o nome provisório do instalador (`WIN-7H2K9QX1P3L`).
 - **Sem a série**, pelo tombo no nome, ou pelo nome escolhido na ficha.
 
@@ -86,7 +123,7 @@ lugar só.
 **A ficha não percebeu?** Em *O computador já voltou, e a ficha não percebeu?*, diga o nome dele no parque. Acontece quando o fabricante não gravou a série
 e o computador ainda está com o nome provisório.
 
-## 5. O relatório de entrega e conformidade
+## 6. O relatório de entrega e conformidade
 
 Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório compara o que foi pedido com o que o computador é agora:
 
@@ -110,7 +147,7 @@ escrito. O relatório é **guardado como estava** naquela hora: o que o computad
 
 A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de quem recebeu.
 
-## 6. O histórico de formatações
+## 7. O histórico de formatações
 
 **Provisionamento › Histórico de formatações** junta duas coisas:
 
@@ -122,7 +159,7 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
 
-## 7. Acompanhar pelo Telegram
+## 8. Acompanhar pelo Telegram
 
 **No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
 mensagem nova, porque é a hora de alguém agir. O botão abre a ficha na conversa privada com o robô. É o aviso `provisionamento`, ligado de fábrica no canal;
@@ -139,7 +176,7 @@ quem já escolheu os avisos do canal o marca em Configuração › Parâmetros �
 Os limites são os do painel: autorizar é do administrador, e do atendimento só com o parâmetro ligado. O `/maquina` mostra a ficha aberta do computador, e o
 relatório da semana, quantos voltaram e quantos foram entregues.
 
-## 8. A ficha
+## 9. A ficha
 
 Mostra o computador, o que ele vai ser, a imagem e a **história**: quem abriu, quem mudou o quê, quem autorizou, e quando. **Cancelar** pede o porquê e
 libera o computador para outra ficha.
@@ -154,9 +191,10 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
+| Baixar o pen drive de um computador já autorizado | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

@@ -117,12 +117,21 @@ type Image struct {
 	Source    string // onde está: caminho, endereço ou "pen drive azul, gaveta 2"
 	SHA256    string // opcional
 	Notes     string
+	Answer    Answer // o que ela responde ao instalador, no pen drive
 	Active    bool
 	Uses      int // fichas com ela (só na leitura)
 	CreatedAt time.Time
 	CreatedBy string
 	UpdatedAt time.Time
 	UpdatedBy string
+}
+
+// Answer é o que a imagem responde ao instalador, no pen drive (docs/provisionamento.md). Nada aqui é segredo.
+type Answer struct {
+	Language string `json:"idioma,omitempty"`  // o da mídia
+	Keyboard string `json:"teclado,omitempty"` // Windows: "0416:00010416"
+	Account  string `json:"conta,omitempty"`   // a conta local de administrador; vazio: o instalador pergunta
+	KMS      bool   `json:"kms,omitempty"`     // Windows: a chave pública da edição, para quem ativa por volume
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -210,6 +219,8 @@ type Order struct {
 	ClosedAt            *time.Time  // entregue ou cancelada
 	Delivery            *Delivery   // o relatório da entrega
 	Channel             ChannelPost // a mensagem dela no canal do Telegram
+	Stage               string      // o último sinal que o pen drive deu, e quando
+	StageAt             *time.Time
 	ClosedBy, CloseNote string
 }
 
@@ -238,6 +249,46 @@ const (
 	EventDelivered  = "entregue"
 )
 
+// Os sinais que o pen drive da ficha dá durante a instalação. Guardados com o prefixo EventStage.
+const (
+	StageStarted = "comecou"          // é o computador certo, e o disco vai ser usado
+	StageCopied  = "copiado"          // o sistema está no disco; falta a primeira partida
+	StageWrong   = "outro-computador" // a série não é a da ficha: parou sem tocar no disco
+	StageHalted  = "parou"            // não dava para apagar sem perguntar: parou sem tocar no disco
+
+	EventStage = "etapa:"
+)
+
+// StagePath é onde o pen drive dá o sinal. O servidor responde StageMay ou StageMayNot.
+const (
+	StagePath   = "/api/v1/provision/stage"
+	StageMay    = "pode"
+	StageMayNot = "nao"
+)
+
+// Stages: os sinais que valem.
+var Stages = []string{StageStarted, StageCopied, StageWrong, StageHalted}
+
+// StageLabel: o sinal para a tela.
+func StageLabel(stage string) string {
+	switch stage {
+	case StageStarted:
+		return "A instalação começou"
+	case StageCopied:
+		return "O sistema está no disco"
+	case StageWrong:
+		return "O pen drive foi ligado em outro computador"
+	case StageHalted:
+		return "O pen drive parou antes de tocar no disco"
+	}
+	return stage
+}
+
+// MayFormat: a autorização ainda vale para o pen drive que pergunta. Depois da volta, dentro do prazo, refazer a instalação não pede outra ficha.
+func (o Order) MayFormat(now time.Time) bool {
+	return (o.State == Authorized || o.State == Installing || o.State == Installed) && o.ExpiresAt != nil && now.Before(*o.ExpiresAt)
+}
+
 // EventLabel: o acontecimento para a tela.
 func EventLabel(kind string) string {
 	switch kind {
@@ -251,6 +302,9 @@ func EventLabel(kind string) string {
 		return "O computador voltou"
 	case EventDelivered:
 		return "Entregue"
+	}
+	if s, ok := strings.CutPrefix(kind, EventStage); ok {
+		return StageLabel(s)
 	}
 	return "Ficha " + kind
 }

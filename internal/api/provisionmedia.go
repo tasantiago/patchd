@@ -1,0 +1,239 @@
+package api
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/adminpw"
+	"github.com/tasantiago/patchd/internal/httpx"
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/linuxmedia"
+	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/texto"
+	"github.com/tasantiago/patchd/internal/winmedia"
+	"github.com/tasantiago/patchd/internal/winpkg"
+)
+
+// O pen drive de instalação (docs/provisionamento.md): os arquivos que respondem ao instalador oficial e põem o agente, feitos para uma ficha só. Leva um
+// token de registro dela, que vence pouco depois da autorização: quem se registra com ele é o computador da ficha.
+
+const (
+	// mediaTokenExtra: o computador formatado no último dia da autorização ainda tem tempo de se registrar.
+	mediaTokenExtra = 3 * 24 * time.Hour
+	// mediaTokenUses: refazer a instalação não pede outro pen drive.
+	mediaTokenUses = 3
+)
+
+// mediaView: o quadro do pen drive, na ficha autorizada. Problem: por que não há um.
+type mediaView struct {
+	Kind    string // a família do instalador
+	Where   string // para onde vão os arquivos
+	Problem string
+	CanWipe bool // só com a série: o pen drive confere o computador antes de apagar
+	Serial  string
+	Account string
+}
+
+func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
+	agent, problem := a.mediaAgent(image)
+	if agent == nil && problem == "" {
+		return nil
+	}
+	return &mediaView{Kind: image.Kind, Where: mediaWhere[image.Kind], CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+}
+
+var mediaWhere = map[string]string{
+	provision.KindWindows:   "Copie-os para a raiz do pen drive oficial do Windows.",
+	provision.KindUbuntu:    "Copie-os para um segundo pen drive em FAT32, com o rótulo CIDATA, que fica ao lado do de instalação.",
+	provision.KindKickstart: "Copie-os para um segundo pen drive em FAT32, com o rótulo OEMDRV, que fica ao lado do de instalação.",
+	provision.KindDebian:    "Copie-os para a raiz do pen drive do Debian, gravado em FAT32.",
+}
+
+// mediaAgent acha o agente publicado para a imagem e devolve quem monta o instalador dele com um token. As duas respostas vazias: é uma imagem de que o
+// patchd não faz pen drive.
+func (a *api) mediaAgent(image provision.Image) (build func(token string) (data []byte, format string, err error), problem string) {
+	goos := map[string]string{provision.KindWindows: "windows", provision.KindUbuntu: "linux", provision.KindDebian: "linux", provision.KindKickstart: "linux"}[image.Kind]
+	if goos == "" {
+		return nil, ""
+	}
+	version, files, problem := a.publishedAgents(goos)
+	f := files[image.Arch]
+	switch {
+	case problem != "":
+		return nil, problem
+	case f.Name == "":
+		return nil, "a versão publicada não tem o agente deste sistema para este processador"
+	case goos == "linux":
+		return func(token string) ([]byte, string, error) {
+			p, err := a.linuxPackage(version, f, token)
+			if err != nil {
+				return nil, "", err
+			}
+			var b bytes.Buffer
+			format, write := "deb", p.WriteDeb
+			if image.Kind == provision.KindKickstart {
+				format, write = "rpm", p.WriteRPM
+			}
+			err = write(&b)
+			return b.Bytes(), format, err
+		}, ""
+	}
+	agent, err := a.windowsAgent(version, f)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return func(token string) ([]byte, string, error) {
+		var b bytes.Buffer
+		err := winpkg.Write(&b, winpkg.Agent{Version: version, Arch: image.Arch, Data: agent}, winpkg.Setup{Server: a.publicURL, Token: token, CA: string(a.agentCA), Relay: a.relayAddr()}, a.now())
+		return b.Bytes(), "msi", err
+	}, ""
+}
+
+// provisionMediaAction: POST /painel/provisionamento/{id}/pendrive (disco: "escolher" ou "apagar").
+func (a *api) provisionMediaAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
+	o, ok := a.provisionOrder(w, r)
+	if !ok || !parseProvisionForm(w, r) {
+		return
+	}
+	ctx := r.Context()
+	refuse := func(why string) {
+		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {why}}.Encode(), http.StatusSeeOther)
+	}
+	if !mediaNow(o, a.now()) {
+		refuse("o pen drive sai depois de a formatação ser autorizada")
+		return
+	}
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		a.internalError(w, r, "ler as imagens", err)
+		return
+	}
+	var image provision.Image
+	for _, i := range images {
+		if i.ID == o.ImageID {
+			image = i
+		}
+	}
+	wipe := r.PostFormValue("disco") == "apagar"
+	if wipe && !confirms(o, r.PostFormValue("confirma")) {
+		_, label := confirmText(o)
+		refuse("para apagar o disco sem perguntar, escreva o " + label + " do computador")
+		return
+	}
+	data, name, problem, err := a.mediaKit(ctx, o, image, wipe)
+	if err != nil {
+		a.internalError(w, r, "montar o pen drive", err)
+		return
+	}
+	if problem != "" {
+		refuse(problem)
+		return
+	}
+	a.logger.Info("pen drive de instalação baixado", "ficha", o.ID, "username", s.Username, "apaga_o_disco", wipe, "request_id", RequestID(ctx))
+	a.audit(r, s, "provisionamento.pendrive", o.MachineID, texto.Clip(provisionAudit(o)+map[bool]string{true: " · apaga o primeiro disco", false: " · o disco é escolhido na tela"}[wipe], 900))
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Content-Length", fmt.Sprint(data.Len()))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = data.WriteTo(httpx.ExtendWrites(w, downloadIdle))
+}
+
+// mediaNow: a ficha dá um pen drive: a formatação está autorizada, e o computador ainda não voltou.
+func mediaNow(o provision.Order, now time.Time) bool {
+	return o.MayFormat(now) && o.State != provision.Installed
+}
+
+// stageURL: para onde o pen drive dá os sinais da instalação.
+func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
+
+// mediaKit monta o pacote. problem: por que não dá.
+func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool) (data *bytes.Buffer, name, problem string, err error) {
+	build, problem := a.mediaAgent(image)
+	switch {
+	case problem != "":
+		return nil, "", problem, nil
+	case build == nil:
+		return nil, "", "o patchd não gera o pen drive deste tipo de imagem", nil
+	case wipe && o.Serial == "":
+		return nil, "", "sem o número de série na ficha, o pen drive não confere o computador, e não pode apagar o disco sem perguntar", nil
+	}
+	now := a.now()
+	expires, until := now.Add(mediaTokenExtra), ""
+	var limit time.Time // na hora local: é com ela que a conferência do Windows compara
+	if o.ExpiresAt != nil {
+		expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
+		if loc, err := time.LoadLocation(a.tz()); err == nil {
+			limit = limit.In(loc)
+		}
+	}
+	password := ""
+	if image.Answer.Account != "" {
+		password = adminpw.Generate()
+	}
+	var kit interface{ Write(io.Writer) error }
+	token, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	agent, format, err := build(token)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if image.Kind == provision.KindWindows {
+		answer, problem := a.windowsAnswer(o, image, password)
+		if problem != "" {
+			return nil, "", problem, nil
+		}
+		answer.WipeDisk0 = wipe
+		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, Agent: agent, At: now,
+			Signal: a.stageURL(), Token: token, CA: a.agentCA}
+	} else {
+		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
+		if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
+			answer.Environment = image.Edition
+		}
+		if password != "" {
+			answer.PasswordHash = linuxmedia.HashPassword(password)
+		}
+		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
+			Agent: agent, Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: token, CA: a.agentCA}
+	}
+	data = &bytes.Buffer{}
+	if err := kit.Write(data); err != nil {
+		return nil, "", err.Error(), nil
+	}
+	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
+	id, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if id == 0 {
+		return nil, "", "a ficha foi encerrada enquanto o pacote era montado", nil
+	}
+	return data, fmt.Sprintf("pendrive-%s-ficha-%d.zip", strings.ToLower(o.Hostname), o.ID), "", nil
+}
+
+// windowsAnswer: o que se responde ao instalador da Microsoft.
+func (a *api) windowsAnswer(o provision.Order, image provision.Image, password string) (answer winmedia.Answer, problem string) {
+	answer = winmedia.Answer{Arch: image.Arch, Computer: o.Hostname, Language: cmp.Or(image.Answer.Language, "pt-BR"), Region: "pt-BR", Keyboard: cmp.Or(image.Answer.Keyboard, winmedia.Keyboards[0].ID),
+		TimeZone: winmedia.TimeZone(a.tz()), Edition: image.Edition, Account: image.Answer.Account, Password: password}
+	if image.Answer.KMS {
+		if answer.Key, _ = winmedia.KMSKey(image.Edition); answer.Key == "" {
+			return answer, "a imagem pede a ativação por volume, e a edição dela não tem uma chave conhecida"
+		}
+	}
+	return answer, ""
+}
+
+// dropMedia: o pen drive da ficha deixa de registrar computadores. A falha não desfaz o cancelamento: vai para o log, e o token vence sozinho.
+func (a *api) dropMedia(ctx context.Context, order int64) {
+	if err := a.store.RevokeProvisionTokens(ctx, order); err != nil && !errors.Is(err, context.Canceled) {
+		a.logger.Error("provisionamento: o token do pen drive não foi revogado", "ficha", order, "error", err, "request_id", RequestID(ctx))
+	}
+}

@@ -34,15 +34,26 @@ const (
 
 // tgProvStatus: o ponto em que o computador está.
 func (a *api) tgProvStatus(o provision.Order) telegram.HTML {
+	inHand := o.State == provision.Authorized || o.State == provision.Installing
 	switch {
 	case o.Expired(a.now()):
 		return "⌛ <b>A autorização venceu</b> sem o computador voltar"
 	case o.State == provision.Prepared:
 		return "⏳ <b>Falta autorizar</b> a formatação"
+	case inHand && o.Stage == provision.StageWrong && o.StageAt != nil:
+		return telegram.Fmt("🛑 <b>O pen drive dele foi ligado em outro computador</b> em %s. Ele parou sozinho, e nada foi apagado", a.stamp(*o.StageAt))
+	case inHand && o.Stage == provision.StageHalted && o.StageAt != nil:
+		return telegram.Fmt("🛑 <b>A instalação parou antes de tocar no disco</b> em %s: há mais de um disco, ou nenhum. Baixe o pen drive de novo, com o disco escolhido na tela", a.stamp(*o.StageAt))
 	case o.State == provision.Authorized && o.ExpiresAt != nil:
 		return telegram.Fmt("✅ <b>Pode formatar</b> até %s, autorizado por %s", a.stamp(*o.ExpiresAt), o.AuthorizedBy)
 	case o.State == provision.Installing:
-		return "⚙️ <b>Instalando</b>"
+		if o.StageAt == nil {
+			return "⚙️ <b>Instalando</b>"
+		}
+		if o.Stage == provision.StageCopied {
+			return telegram.Fmt("⚙️ <b>Instalando</b>: o sistema está no disco desde %s; falta a primeira partida", a.stamp(*o.StageAt))
+		}
+		return telegram.Fmt("⚙️ <b>Instalando</b> desde %s", a.stamp(*o.StageAt))
 	case o.State == provision.Installed && o.InstalledAt != nil:
 		return telegram.Fmt("💻 <b>Voltou</b> em %s: falta conferir e entregar", a.stamp(*o.InstalledAt))
 	case o.State == provision.Delivered && o.Delivery != nil:
@@ -121,7 +132,9 @@ func (a *api) tgProvPost(ctx context.Context, c *telegram.Client, chat string, o
 	if o.ClosedAt == nil {
 		kb = telegram.Keyboard{{{Text: map[bool]string{true: "Conferir e entregar", false: "Ver a ficha"}[o.State == provision.Installed], Data: "p:" + strconv.FormatInt(o.ID, 10)}}}
 	}
-	arrived := o.State == provision.Installed && o.Channel.State != provision.Installed
+	// Sai outra mensagem quando alguém precisa agir: ele voltou, ou o pen drive parou.
+	stopped := (o.Stage == provision.StageWrong || o.Stage == provision.StageHalted) && o.StageAt != nil && (o.Channel.At == nil || o.StageAt.After(*o.Channel.At))
+	arrived := o.State == provision.Installed && o.Channel.State != provision.Installed || stopped && (o.State == provision.Authorized || o.State == provision.Installing)
 	if p.Msg != 0 && !arrived {
 		err := c.EditMessageText(ctx, p.Chat, p.Msg, text, kb)
 		var refused *telegram.APIError
@@ -258,7 +271,7 @@ func (a *api) tgProvSend(ctx context.Context, c *telegram.Client, chat int64, o 
 			}
 			button("✅ Autorizar a formatação", tgAction{Kind: tgProvAuth, A: strconv.Itoa(tgProvDays), B: strconv.FormatInt(o.UpdatedAt.UnixMicro(), 10), Label: label})
 		}
-	case o.State == provision.Authorized:
+	case o.State == provision.Authorized || o.State == provision.Installing:
 		button("↩️ Desfazer a autorização", tgAction{Kind: tgProvRevoke, Label: "Desfazer a autorização de " + o.Hostname})
 	case o.State == provision.Installed:
 		all, err := a.equipByID(ctx)
@@ -334,6 +347,7 @@ func (a *api) tgProvExecute(ctx context.Context, l store.TelegramLink, act tgAct
 		case !ok:
 			return "Nada mudou: " + errNotAuthorized.Error() + "."
 		}
+		a.dropMedia(ctx, o.ID)
 		a.auditTelegram(ctx, l.Username, l.Source, "provisionamento.desautorizar", o.MachineID, texto.Clip(fmt.Sprintf("ficha %d · %s · %s · %s", o.ID, o.Hostname, strings.Join(strings.Fields(act.Note), " "), tgViaTelegram), 600))
 		return "Autorização desfeita por " + l.Username + ": este computador não pode ser formatado."
 	case tgProvDeliver:

@@ -154,6 +154,8 @@ func (g *refusedGroup) describe(a *api, t identity.EnrollmentToken, known bool, 
 		g.State, g.Renewed = "valendo", true
 	}
 	switch {
+	case t.Order != 0:
+		g.Advice = fmt.Sprintf("Ele é do pen drive da ficha %d de provisionamento: baixe os arquivos de novo na página da ficha.", t.Order)
 	case g.Renewed:
 		g.Advice = "O token voltou a valer. Quem já tem o agente instalado entra sozinho em até 5 minutos, se estiver ligado; os outros, quando o instalador rodar de novo."
 	case g.Advice == "":

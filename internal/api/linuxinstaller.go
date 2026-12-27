@@ -14,6 +14,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/linuxpkg"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/release"
 )
 
 // O instalador do Linux (docs/linux.md): um .deb ou um .rpm com o agente publicado, a CA do servidor e um token de registro, montado na hora.
@@ -109,6 +110,33 @@ if [ -x ` + installedAgent + ` ]; then ` + installedAgent + ` service uninstall;
 exit 0
 `
 
+// linuxPackage monta o pacote do agente publicado, com o servidor, a CA e o token dentro.
+func (a *api) linuxPackage(version string, f release.File, token string) (p linuxpkg.Package, err error) {
+	file, err := a.releases.Open(version, f.Name)
+	if err != nil {
+		return p, err
+	}
+	defer file.Close()
+	agent, err := io.ReadAll(file)
+	if err != nil {
+		return p, err
+	}
+	host := a.publicURL
+	if u, err := url.Parse(a.publicURL); err == nil {
+		host = cmp.Or(u.Host, host)
+	}
+	at := a.now().UTC()
+	p = linuxpkg.Package{Name: linuxInstallerName, Version: macPkgVersion(version), Build: at.Format("20060102150405"), Arch: f.Arch, At: at, Dir: linuxInstallerDir,
+		Title: "Agente da equipe de TI (patchd)", About: "Instala o agente da equipe de TI e registra este computador em " + host + ".\n\nO agente mantém o sistema atualizado e conta à TI a situação dele. Ele se atualiza sozinho; tirar este pacote tira o agente.",
+		Install: linuxPackageScript, Remove: linuxRemoveScript,
+		Files: []linuxpkg.File{{Name: "instalar.sh", Mode: 0o755, Data: []byte(linuxInstallScript(a.publicURL, a.relayAddr(), len(a.agentCA) > 0, bytes.Contains(agent, []byte(identity.WaitEnrollFlag))))},
+			{Name: "patchd-agent", Mode: 0o755, Data: agent}, {Name: "registro.token", Mode: 0o600, Data: []byte(token), Goes: true}}}
+	if len(a.agentCA) > 0 {
+		p.Files = append(p.Files, linuxpkg.File{Name: "ca.crt", Mode: 0o644, Data: a.agentCA})
+	}
+	return p, nil
+}
+
 // linuxInstallerAction: POST /painel/configuracao/agente/linux. O token vem da página que o criou, e segue dentro do arquivo.
 func (a *api) linuxInstallerAction(w http.ResponseWriter, r *http.Request, s panel.Session) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
@@ -132,29 +160,10 @@ func (a *api) linuxInstallerAction(w http.ResponseWriter, r *http.Request, s pan
 		return
 	}
 	relay := a.relayAddr()
-	file, err := a.releases.Open(version, files[arch].Name)
+	p, err := a.linuxPackage(version, files[arch], token)
 	if err != nil {
 		a.internalError(w, r, "ler o agente do Linux", err)
 		return
-	}
-	defer file.Close()
-	agent, err := io.ReadAll(file)
-	if err != nil {
-		a.internalError(w, r, "ler o agente do Linux", err)
-		return
-	}
-	host := a.publicURL
-	if u, err := url.Parse(a.publicURL); err == nil {
-		host = cmp.Or(u.Host, host)
-	}
-	at := a.now().UTC()
-	p := linuxpkg.Package{Name: linuxInstallerName, Version: macPkgVersion(version), Build: at.Format("20060102150405"), Arch: arch, At: at, Dir: linuxInstallerDir,
-		Title: "Agente da equipe de TI (patchd)", About: "Instala o agente da equipe de TI e registra este computador em " + host + ".\n\nO agente mantém o sistema atualizado e conta à TI a situação dele. Ele se atualiza sozinho; tirar este pacote tira o agente.",
-		Install: linuxPackageScript, Remove: linuxRemoveScript,
-		Files: []linuxpkg.File{{Name: "instalar.sh", Mode: 0o755, Data: []byte(linuxInstallScript(a.publicURL, relay, len(a.agentCA) > 0, bytes.Contains(agent, []byte(identity.WaitEnrollFlag))))},
-			{Name: "patchd-agent", Mode: 0o755, Data: agent}, {Name: "registro.token", Mode: 0o600, Data: []byte(token), Goes: true}}}
-	if len(a.agentCA) > 0 {
-		p.Files = append(p.Files, linuxpkg.File{Name: "ca.crt", Mode: 0o644, Data: a.agentCA})
 	}
 	name, write := p.DebName(), p.WriteDeb
 	if format == "rpm" {

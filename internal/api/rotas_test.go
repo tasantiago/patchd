@@ -51,17 +51,18 @@ const (
 // publicas: as únicas rotas sem sessão nem credencial. Uma nova entra aqui de propósito, com o
 // motivo, ou o teste quebra.
 var publicas = map[string]string{
-	"POST /api/v1/enroll":        "registro da máquina: exige um token de enrollment no corpo",
-	"GET /painel/favicon.svg":    "ícone",
-	"GET /painel/estilo.css":     "folha de estilo do painel (Aula 20.4): a tela de login também usa",
-	"GET /painel/escuro.css":     "modo escuro da folha de estilo: a tela de login também usa",
-	"GET /painel/logo":           "logotipo da tela de login (Aula 19.1)",
-	"GET /painel/entrar":         "tela de login",
-	"POST /painel/entrar":        "login (conferência de origem, limite de tentativas)",
-	"POST /painel/entrar/codigo": "a segunda etapa do login: exige o bilhete cifrado da primeira (5 minutos) e tem limite de tentativas",
-	"POST /painel/sair":          "saída (conferência de origem)",
-	"GET /painel/oidc/entrar":    "início do login pelo RHBK (state, nonce e PKCE)",
-	"GET /painel/oidc/retorno":   "volta do RHBK (confere state, nonce e o ID token)",
+	"POST /api/v1/enroll":          "registro da máquina: exige um token de enrollment no corpo",
+	"POST /api/v1/provision/stage": "o pen drive de uma ficha conta em que ponto está: exige o token de registro dela, e a resposta só diz se a formatação está autorizada",
+	"GET /painel/favicon.svg":      "ícone",
+	"GET /painel/estilo.css":       "folha de estilo do painel (Aula 20.4): a tela de login também usa",
+	"GET /painel/escuro.css":       "modo escuro da folha de estilo: a tela de login também usa",
+	"GET /painel/logo":             "logotipo da tela de login (Aula 19.1)",
+	"GET /painel/entrar":           "tela de login",
+	"POST /painel/entrar":          "login (conferência de origem, limite de tentativas)",
+	"POST /painel/entrar/codigo":   "a segunda etapa do login: exige o bilhete cifrado da primeira (5 minutos) e tem limite de tentativas",
+	"POST /painel/sair":            "saída (conferência de origem)",
+	"GET /painel/oidc/entrar":      "início do login pelo RHBK (state, nonce e PKCE)",
+	"GET /painel/oidc/retorno":     "volta do RHBK (confere state, nonce e o ID token)",
 }
 
 // doAtendimento: tudo o que o perfil atendimento muda (docs/perfis.md). Uma rota nova entra aqui de
@@ -79,6 +80,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/provisionamento/{id}":              "idem, enquanto ninguém autorizou",
 	"POST /painel/provisionamento/{id}/autorizar":    "autorizar a formatação é do admin; do atendimento, só com o parâmetro ligado (provisionAuthorizeAction)",
 	"POST /painel/provisionamento/{id}/pronto":       "diz qual computador do parque é o da ficha; nada muda nele",
+	"POST /painel/provisionamento/{id}/pendrive":     "os arquivos do instalador de um computador já autorizado, com um token que só vale para ele",
 	"POST /painel/provisionamento/{id}/entregar":     "registra quem recebeu e guarda o relatório; nada muda no computador",
 	"POST /painel/provisionamento/{id}/desautorizar": "volta atrás: o computador deixa de poder ser formatado",
 	"POST /painel/provisionamento/{id}/cancelar":     "desiste, dizendo por quê; nada muda no computador",

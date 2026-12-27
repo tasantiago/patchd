@@ -42,18 +42,19 @@ func (t EnrollmentToken) Refuses(now time.Time) error {
 	return nil
 }
 
-// Renewable: o token aceita prazo novo. O revogado não volta.
-func (t EnrollmentToken) Renewable() bool { return t.RevokedAt == nil }
+// Renewable: o token aceita prazo novo. O revogado não volta, e o de uma ficha de provisionamento vale com a autorização dela.
+func (t EnrollmentToken) Renewable() bool { return t.RevokedAt == nil && t.Order == 0 }
 
 // Soon diz se o token que ainda registra computadores está para vencer: falta uma semana ou, no de prazo curto, um quarto dele. Só vale para o
-// que já registrou alguém e serve a mais de um: é o do instalador que ficou na rede. O de menos de três dias vence quando quem o criou espera.
+// que já registrou alguém e serve a mais de um: é o do instalador que ficou na rede. O de menos de três dias vence quando
+// quem o criou espera, e o de uma ficha de provisionamento, junto com ela.
 func (t EnrollmentToken) Soon(now time.Time) bool {
 	start := t.CreatedAt
 	if t.RenewedAt != nil {
 		start = *t.RenewedAt
 	}
 	term := t.ExpiresAt.Sub(start)
-	return !t.ExpiresAt.IsZero() && t.Status(now) == tokenValid && t.Uses > 0 && t.MaxUses != 1 && term >= 3*24*time.Hour &&
+	return t.Order == 0 && !t.ExpiresAt.IsZero() && t.Status(now) == tokenValid && t.Uses > 0 && t.MaxUses != 1 && term >= 3*24*time.Hour &&
 		t.ExpiresAt.Sub(now) <= min(7*24*time.Hour, term/4)
 }
 

@@ -1,0 +1,108 @@
+package api_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tasantiago/patchd/internal/api"
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/store"
+)
+
+// sinal dá o sinal do pen drive e devolve a resposta.
+func sinal(h http.Handler, token, etapa, serie string) (int, string) {
+	r := httptest.NewRequest("POST", provision.StagePath, strings.NewReader(url.Values{"etapa": {etapa}, "serie": {serie}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code, strings.TrimSpace(w.Body.String())
+}
+
+// As etapas da instalação: o pen drive pergunta, conta, e a ficha e o canal mostram.
+func TestEtapasDaInstalacao(t *testing.T) {
+	ctx := context.Background()
+	defer api.SetTelegramResultsEvery(0)()
+	const canal = "@alertas_exemplo"
+	r := novoRoboNoCanal(t, canal)
+	n := navegador{t, r.h}
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := r.st.CreateProvisionToken(ctx, 1, hash, "ficha 1", time.Now().Add(48*time.Hour), 3); err != nil {
+		t.Fatal(err)
+	}
+	for nome, c := range map[string]struct {
+		token, etapa string
+		quer         int
+	}{
+		"sem token": {"", provision.StageStarted, http.StatusUnauthorized}, "credencial de máquina": {"patchd_mch_x", provision.StageStarted, http.StatusUnauthorized},
+		"token inventado": {identity.EnrollmentPrefix + "inventado", provision.StageStarted, http.StatusUnauthorized}, "etapa inventada": {tok, "explodiu", http.StatusUnprocessableEntity},
+	} {
+		if code, _ := sinal(r.h, c.token, c.etapa, "X"); code != c.quer {
+			t.Errorf("%s: %d, quero %d", nome, code, c.quer)
+		}
+	}
+	// Um token de registro comum não é de ficha nenhuma.
+	comum, h2 := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := r.st.CreateEnrollmentToken(ctx, h2, "comum", time.Now().Add(time.Hour), 1); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := sinal(r.h, comum, provision.StageStarted, "X"); code != http.StatusUnauthorized {
+		t.Errorf("token comum: %d", code)
+	}
+	// Sem autorização, o pen drive ouve que não.
+	if code, s := sinal(r.h, tok, provision.StageStarted, "ABC1200"); code != http.StatusOK || s != provision.StageMayNot {
+		t.Errorf("sem autorização: %d %q", code, s)
+	}
+	if c, loc := n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"1"}, "ciente": {"sim"}}); c != http.StatusSeeOther || !strings.Contains(loc, "feito") {
+		t.Fatalf("autorizar: %d %s", c, loc)
+	}
+	r.diz(t, "/ajuda") // o canal fica em dia
+
+	passo := func(etapa, serie string) (novas, mudadas []tgChamada) {
+		t.Helper()
+		if code, s := sinal(r.h, tok, etapa, serie); code != http.StatusOK || s != provision.StageMay {
+			t.Fatalf("%s: %d %q", etapa, code, s)
+		}
+		antes := len(r.todas())
+		r.diz(t, "/ajuda")
+		return doCanal(r.todas()[antes:], canal)
+	}
+	// O computador errado: sai outra mensagem, porque alguém precisa agir.
+	novas, _ := passo(provision.StageWrong, "XYZ<9>")
+	if len(novas) != 1 || !strings.Contains(tgTexto(novas), "ligado em outro computador") {
+		t.Errorf("computador errado, no canal: %d %s", len(novas), tgTexto(novas))
+	}
+	n.tem("computador errado", n.ver(sessaoAdmin, p), "ligado em outro computador", "Nada foi apagado", "série XYZ&lt;9&gt;", "Pode formatar")
+	// O certo: a mesma mensagem muda no lugar.
+	novas, mudadas := passo(provision.StageStarted, "ABC1200")
+	if len(novas) != 0 || !strings.Contains(tgTexto(mudadas), "Instalando desde") {
+		t.Errorf("começou: %d novas, %s", len(novas), tgTexto(mudadas))
+	}
+	n.tem("começou", n.ver(sessaoAdmin, p), "<h2>Instalando</h2>", "A instalação começou", "Desfazer a autorização")
+	n.tem("a lista", n.ver(sessaoTeste, "/painel/provisionamento"), "instalando")
+	if _, mudadas = passo(provision.StageCopied, ""); !strings.Contains(tgTexto(mudadas), "falta a primeira partida") {
+		t.Errorf("copiado: %s", tgTexto(mudadas))
+	}
+	n.tem("copiado", n.ver(sessaoAdmin, p), "O sistema está no disco", "Falta a primeira partida")
+
+	// Desfazer no meio: o pen drive, ligado de novo, ouve que não.
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/desautorizar", url.Values{"nota": {"era outro"}}); !strings.Contains(loc, "feito") {
+		t.Fatalf("desfazer: %s", loc)
+	}
+	if code, s := sinal(r.h, tok, provision.StageStarted, "ABC1200"); code != http.StatusOK || s != provision.StageMayNot {
+		t.Errorf("depois de desfazer: %d %q", code, s)
+	}
+	l, _ := r.st.ProvisionOrders(ctx, store.ProvisionFilter{})
+	if len(l) != 1 || l[0].State != provision.Prepared || l[0].Stage != "" {
+		t.Errorf("a ficha: %+v", l)
+	}
+}

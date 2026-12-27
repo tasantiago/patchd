@@ -1,0 +1,295 @@
+package linuxmedia
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// Kit são os arquivos do pen drive.
+type Kit struct {
+	Answer Answer
+	// Password é a senha da conta, só para o LEIA-ME: a resposta leva o resumo dela.
+	Password string
+	Order    int64
+	Tombo    string
+	Serial   string // vazio: o pen drive não confere o computador
+	Image    string
+	Source   string
+	SHA256   string
+	Expiry   string
+	Until    time.Time // o mesmo prazo: a conferência o compara com o relógio do computador; zero: sem prazo
+	Agent    []byte    // o pacote do agente, com o token da ficha
+	Format   string    // "deb" ou "rpm"
+	Arch     string    // "amd64" ou "arm64"
+	At       time.Time
+	// Os sinais que o pen drive dá ao servidor durante a instalação: o endereço (vazio: nenhum), o token da ficha e a CA do servidor (vazia: a do sistema).
+	Signal, Token string
+	CA            []byte
+}
+
+const folder = "patchd"
+
+// signalScript conta ao servidor em que ponto a instalação está, e escreve a resposta: sinal.sh <etapa> <série>. Sem rede, ele desiste calado.
+const signalScript = `#!/bin/sh
+# Conta ao patchd em que ponto a instalacao esta. A resposta diz se a formatacao ainda esta autorizada.
+A=$(dirname "$0")
+[ -s "$A/token" ] || exit 0
+CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
+S=$(echo "$2" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '+') # o wget nao codifica o que envia
+for i in 1 2 3; do
+  if command -v curl >/dev/null 2>&1; then
+    R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" '{{SINAL}}' 2>/dev/null)
+  else
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S" '{{SINAL}}' 2>/dev/null)
+  fi
+  [ -n "$R" ] && { echo "$R"; exit 0; }
+  sleep 4
+done
+exit 0
+`
+
+// checkScript roda antes de o instalador tocar no disco, no sh de cada um (dash, bash ou busybox). Se não for o computador da ficha, avisa numa
+// tela própria e espera ser desligado: nada foi apagado.
+const checkScript = `#!/bin/sh
+# Confere se este e o computador da ficha, antes de tocar no disco.
+arruma() { tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' | tr -s ' \t\n' ' ' | sed 's/^ //; s/ $//'; }
+para() {
+  {
+    echo; echo; echo "  $1"; echo; echo "  $2"; echo
+    echo "  Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}."; echo
+  } > /tmp/patchd-aviso
+  for t in /dev/tty8 /dev/tty1 /dev/console; do cat /tmp/patchd-aviso > $t 2>/dev/null; done
+  chvt 8 2>/dev/null
+  cat /tmp/patchd-aviso >&2
+  # No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e volta se alguem continuar.
+  if command -v debconf-loadtemplate >/dev/null 2>&1; then
+    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}.\n' "$1" "$2" > /tmp/patchd.templates
+    debconf-loadtemplate patchd /tmp/patchd.templates
+    . /usr/share/debconf/confmodule
+    while :; do db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go; sleep 1; done
+  fi
+  while :; do sleep 60; done
+}
+A=$(dirname "$0")
+CERTA='{{SERIE}}'
+SERIE=$(cat /sys/class/dmi/id/product_serial 2>/dev/null | arruma)
+if [ -n "$CERTA" ] && [ "$SERIE" != "$CERTA" ]; then
+  sh "$A/sinal.sh" outro-computador "$SERIE" >/dev/null
+  para "ESTE NAO E O COMPUTADOR DA FICHA {{FICHA}}." "A ficha e do {{NOME}}, de serie $CERTA. Este computador diz: ${SERIE:-nada}."
+fi
+comeca() {
+  [ "$(sh "$A/sinal.sh" comecou "$SERIE")" = nao ] && para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel."
+  exit 0
+}
+# O prazo, pelo relogio do computador, com um dia de folga: vale tambem quando nao ha rede para perguntar.
+if [ "$(date +%s)" -gt {{LIMITE}} ] 2>/dev/null; then
+  para "A AUTORIZACAO PARA FORMATAR VENCEU." "Peca outra na ficha {{FICHA}} e baixe os arquivos de novo."
+fi
+[ "$1" = um-disco ] || comeca
+# Um disco interno so: com dois, quem escolhe e uma pessoa.
+N=0; DISCO=
+for d in /sys/block/*; do
+  n=${d##*/}
+  case $n in loop* | ram* | zram* | sr* | fd* | dm-* | md* | nbd* | mtd* | mmcblk*boot* | mmcblk*rpmb*) continue ;; esac
+  [ "$(cat "$d/removable" 2>/dev/null)" = 1 ] && continue
+  [ "$(cat "$d/size" 2>/dev/null)" -gt 0 ] 2>/dev/null || continue
+  case $(readlink -f "$d") in */usb[0-9]*) continue ;; esac
+  N=$((N + 1)); DISCO=/dev/$n
+done
+[ "$N" = 1 ] || { sh "$A/sinal.sh" parou "$SERIE" >/dev/null; para "NAO DA PARA APAGAR SEM PERGUNTAR." "Este computador tem $N discos internos. Baixe os arquivos de novo com o disco escolhido na tela."; }
+echo "$DISCO" > /tmp/patchd-disco
+comeca
+`
+
+// firstDir: onde o pacote do agente espera a primeira partida do sistema novo. Instalá-lo ainda dentro do instalador registraria um computador
+// que não existe: a identidade do sistema só nasce na primeira partida.
+const firstDir = "/usr/lib/patchd-primeira-partida"
+
+// agentScript põe o pacote e a unidade da primeira partida no sistema recém-instalado: agente.sh <raiz do sistema novo> <nome na rede>.
+const agentScript = `#!/bin/sh
+# Deixa o agente pronto para se instalar na primeira partida do sistema novo. $1: onde ele esta montado; $2: o nome na rede.
+A=$(dirname "$0"); R=$1; D=` + firstDir + `
+[ -d "$R/etc/systemd/system" ] || { echo "patchd: nao achei o sistema novo em $R"; exit 1; }
+mkdir -p "$R$D" && chmod 0700 "$R$D" || exit 1
+cp "$A/agente.{{FORMATO}}" "$R$D/agente.{{FORMATO}}" && chmod 0600 "$R$D/agente.{{FORMATO}}" || exit 1
+cp "$A/primeira-partida.sh" "$R$D/instalar.sh" && chmod 0755 "$R$D/instalar.sh" || exit 1
+cp "$A/primeira-partida.service" "$R/etc/systemd/system/patchd-primeira-partida.service" && chmod 0644 "$R/etc/systemd/system/patchd-primeira-partida.service" || exit 1
+mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+ln -sf /etc/systemd/system/patchd-primeira-partida.service "$R/etc/systemd/system/multi-user.target.wants/patchd-primeira-partida.service"
+[ -s "$R/etc/hostname" ] || echo "$2" > "$R/etc/hostname"
+# Com o SELinux, os arquivos postos daqui precisam do rotulo do sistema novo.
+C=/etc/selinux/targeted/contexts/files/file_contexts
+if [ -f "$R$C" ] && [ -x "$R/usr/sbin/setfiles" ]; then
+  chroot "$R" /usr/sbin/setfiles -F $C $D /etc/hostname /etc/systemd/system/patchd-primeira-partida.service /etc/systemd/system/multi-user.target.wants >/dev/null 2>&1
+fi
+sh "$A/sinal.sh" copiado >/dev/null
+echo "patchd: o agente se instala na primeira partida"
+exit 0
+`
+
+const firstUnit = `[Unit]
+Description=Instala o agente da equipe de TI (patchd) na primeira partida
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=` + firstDir + `/instalar.sh
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh ` + firstDir + `/instalar.sh
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target
+`
+
+// firstScript instala o pacote e some. O gerenciador de pacotes pode estar ocupado na primeira partida: por isso as tentativas.
+const firstScript = `#!/bin/sh
+# Instala o agente da equipe de TI, uma vez, na primeira partida, e se remove. O registro: journalctl -u patchd-primeira-partida
+D=` + firstDir + `
+cd "$D" || exit 0
+i=0
+until {{COMANDO}}; do
+  i=$((i + 1))
+  [ $i -ge 40 ] && exit 1
+  sleep 20
+done
+systemctl disable patchd-primeira-partida.service
+rm -f /etc/systemd/system/patchd-primeira-partida.service
+cd / && rm -rf "$D"
+exit 0
+`
+
+func safeInShell(s string) bool {
+	return !strings.ContainsAny(s, "'\"\\$`\r\n{}") && strings.IndexFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) < 0
+}
+
+func (k Kit) readme() string {
+	var b strings.Builder
+	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	p("PEN DRIVE DE INSTALAÇÃO: %s (ficha nº %d)", k.Answer.Computer, k.Order)
+	p("")
+	p("Este pacote NÃO tem o Linux dentro. Ele responde às perguntas do instalador e põe o agente do patchd.")
+	p("")
+	p("1. Faça o pen drive de instalação com a ISO:")
+	p("   %s", k.Image)
+	if k.Source != "" {
+		p("   Onde está: %s", k.Source)
+	}
+	if k.SHA256 != "" {
+		p("   SHA-256 da ISO: %s", k.SHA256)
+	}
+	switch k.Answer.Family {
+	case Ubuntu:
+		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo CIDATA, e copie para a raiz dele tudo o que está neste pacote.")
+		p("   O instalador do Ubuntu procura esse rótulo sozinho.")
+		p("3. Ligue o computador com os dois pen drives, pelo de instalação. Quando ele perguntar \"Continue with autoinstall?\", responda yes.")
+	case Kickstart:
+		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo OEMDRV, e copie para a raiz dele tudo o que está neste pacote.")
+		p("   O instalador do Fedora e do RHEL procura esse rótulo sozinho. Use a ISO de DVD ou a de rede (netinst): a \"Live\" não lê respostas.")
+		p("3. Ligue o computador com os dois pen drives, pelo de instalação.")
+	case Debian:
+		p("2. O pen drive precisa aceitar arquivos: grave a ISO no modo \"ISO\" do Rufus (FAT32), ou copie o conteúdo dela para um pen drive em FAT32.")
+		p("   Copie tudo o que está neste pacote para a RAIZ dele, trocando o boot\\grub\\grub.cfg pelo daqui.")
+		p("3. Ligue o computador por ele, em UEFI. O menu tem uma linha só, a deste computador.")
+	}
+	p("4. Confira o equipamento: tombo %s, série %s.", or(k.Tombo, "não informado"), or(k.Serial, "não informada"))
+	if k.Serial != "" {
+		p("   Se não for o computador da ficha, o instalador para antes de tocar no disco e avisa.")
+	}
+	if k.Answer.WipeOnlyDisk {
+		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
+	} else {
+		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
+	}
+	p("5. Espere. O computador reinicia, volta com o nome %s e instala o agente sozinho; a ficha percebe quando ele falar com o servidor.", k.Answer.Computer)
+	p("")
+	if k.Answer.Account != "" {
+		p("Conta de administrador (sudo): %s", k.Answer.Account)
+		p("Senha: %s", k.Password)
+		p("")
+		p("GUARDE ESTE PEN DRIVE COMO UMA SENHA: ele tem a senha acima e o token que registra este computador.")
+	} else {
+		p("O instalador vai pedir para criar a primeira conta.")
+		p("")
+		p("GUARDE ESTE PEN DRIVE COMO UMA SENHA: ele tem o token que registra este computador.")
+	}
+	if k.Expiry != "" {
+		p("A autorização para formatar vale até %s.", k.Expiry)
+	}
+	p("Depois de usar, apague o que copiou: com esses arquivos, o pen drive só serve para este computador.")
+	return strings.ReplaceAll(b.String(), "\n", "\r\n")
+}
+
+func or(s, other string) string {
+	if s == "" {
+		return other
+	}
+	return s
+}
+
+type file struct {
+	name string
+	data string
+}
+
+// Write escreve o pacote, um .zip.
+func (k Kit) Write(w io.Writer) error {
+	if err := k.Answer.Validate(); err != nil {
+		return err
+	}
+	switch {
+	case len(k.Agent) == 0 || k.Format != "deb" && k.Format != "rpm":
+		return errors.New("o pacote precisa do instalador do agente")
+	case !safeInShell(k.Serial):
+		return errors.New("o número de série tem um caractere que o instalador não entende")
+	case k.Answer.WipeOnlyDisk && k.Serial == "":
+		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
+	}
+	limit := int64(1) << 40
+	if !k.Until.IsZero() {
+		limit = k.Until.Add(24 * time.Hour).Unix()
+	}
+	install := "dpkg -i ./agente.deb"
+	if k.Format == "rpm" {
+		install = "dnf -y --disablerepo='*' install ./agente.rpm"
+	}
+	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
+	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)},
+		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
+	if k.Signal != "" {
+		if !safeInShell(k.Signal) {
+			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
+		}
+		files = append(files, file{folder + "/token", k.Token})
+		if len(k.CA) > 0 {
+			files = append(files, file{folder + "/ca.crt", string(k.CA)})
+		}
+	}
+	switch k.Answer.Family {
+	case Ubuntu:
+		files = append(files, file{"user-data", k.Answer.ubuntu()}, file{"meta-data", fmt.Sprintf("instance-id: patchd-ficha-%d\n", k.Order)})
+	case Kickstart:
+		files = append(files, file{"ks.cfg", k.Answer.kickstart()})
+	case Debian:
+		files = append(files, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
+	}
+	z := zip.NewWriter(w)
+	for _, f := range files {
+		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: k.At}
+		if strings.HasPrefix(f.name, folder+"/agente.") && !strings.HasSuffix(f.name, ".sh") {
+			h.Method = zip.Store // já vem comprimido
+		}
+		e, err := z.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(e, f.data); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}

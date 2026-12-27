@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/tasantiago/patchd/internal/identity"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 )
 
@@ -18,6 +21,12 @@ type contratoProvisionamento interface {
 	AuthorizeProvisionOrder(ctx context.Context, id int64, seen time.Time, by, detail string, at, expires time.Time) (bool, error)
 	ArriveProvisionOrder(ctx context.Context, id int64, machineID, by, detail string, at time.Time) (bool, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
+	CreateProvisionToken(ctx context.Context, order int64, hash []byte, note string, expires time.Time, uses int) (int64, error)
+	RevokeProvisionTokens(ctx context.Context, order int64) error
+	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
+	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (int64, bool, bool, error)
+	EnrollmentTokens(ctx context.Context) ([]identity.EnrollmentToken, error)
+	Enroll(ctx context.Context, tokenHash []byte, nm identity.NewMachine) ([]protocol.IdentityLink, error)
 	DeliverProvisionOrder(ctx context.Context, o provision.Order, d provision.Delivery) (bool, error)
 	RevokeProvisionOrder(ctx context.Context, id int64, by, note string, at time.Time) (bool, error)
 	ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]provision.Order, error)
@@ -272,10 +281,125 @@ func testarAutorizacao(t *testing.T, st contratoProvisionamento) {
 	}
 }
 
+// O token do pen drive é da ficha: o mais novo derruba o anterior, e o computador que entra com ele é o dela.
+func testarTokenDaFicha(t *testing.T, st contratoProvisionamento) {
+	ctx := context.Background()
+	agora := time.Now().UTC()
+	img, _, err := st.SaveProvisionImage(ctx, provision.Image{Name: "Imagem do pen drive", OS: provision.Windows, Kind: provision.KindWindows, Arch: "amd64", Active: true, UpdatedAt: agora, UpdatedBy: "ana",
+		Answer: provision.Answer{Language: "pt-BR", Keyboard: "0416:00010416", Account: "suporte", KMS: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := st.ProvisionImages(ctx)
+	if err != nil || !slices.ContainsFunc(l, func(i provision.Image) bool {
+		return i.ID == img && i.Answer == provision.Answer{Language: "pt-BR", Keyboard: "0416:00010416", Account: "suporte", KMS: true}
+	}) {
+		t.Errorf("a resposta da imagem: %+v %v", l, err)
+	}
+	id, err := st.CreateProvisionOrder(ctx, provision.Order{Tombo: "88", ImageID: img, ImageName: "Imagem", Hostname: "PC-88", CreatedAt: agora, CreatedBy: "rui"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entra := func(hash []byte, nome string) error {
+		_, cred := identity.NewSecret(identity.CredentialPrefix)
+		_, err := st.Enroll(ctx, hash, identity.NewMachine{ID: nome, CredentialHash: cred, Keys: identity.Keys{InstallID: "guid-" + nome}, Evidence: protocol.IdentityEvidence{OSFamily: "windows"}})
+		return err
+	}
+	_, h1 := identity.NewSecret(identity.EnrollmentPrefix)
+	_, h2 := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateProvisionToken(ctx, id, h1, "ficha", agora.Add(time.Hour), 2); err != nil {
+		t.Fatal(err)
+	}
+	tid, err := st.CreateProvisionToken(ctx, id, h2, "ficha", agora.Add(time.Hour), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toks, err := st.EnrollmentTokens(ctx)
+	if err != nil || !slices.ContainsFunc(toks, func(x identity.EnrollmentToken) bool { return x.ID == tid && x.Order == id && x.RevokedAt == nil }) {
+		t.Errorf("tokens: %+v %v", toks, err)
+	}
+	if entra(h1, "do-pen-drive-velho") == nil {
+		t.Error("o pen drive velho ainda registra")
+	}
+	if err := entra(h2, "do-pen-drive"); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := st.ProvisionOrderByToken(ctx, "do-pen-drive"); o != id || err != nil {
+		t.Errorf("a ficha do computador: %d %v", o, err)
+	}
+	for _, m := range []string{"nova", "nao-existe"} {
+		if o, err := st.ProvisionOrderByToken(ctx, m); o != 0 || err != nil {
+			t.Errorf("%s: %d %v", m, o, err)
+		}
+	}
+	// As etapas: o sinal do pen drive, com o token dele.
+	sinal := func(h []byte, etapa string, em time.Time) (may, known bool) {
+		t.Helper()
+		o, may, known, err := st.StageProvisionOrder(ctx, h, etapa, "série ABC", em)
+		if err != nil || known && o != id {
+			t.Fatalf("%s: %d %v", etapa, o, err)
+		}
+		return may, known
+	}
+	ficha := func() provision.Order {
+		t.Helper()
+		l, err := st.ProvisionOrders(ctx, ProvisionFilter{ID: id})
+		if err != nil || len(l) != 1 {
+			t.Fatal(l, err)
+		}
+		return l[0]
+	}
+	if may, known := sinal(h2, provision.StageStarted, agora); may || !known || ficha().State != provision.Prepared {
+		t.Errorf("sem autorização: %v %v %s", may, known, ficha().State)
+	}
+	if ok, err := st.AuthorizeProvisionOrder(ctx, id, ficha().UpdatedAt, "ana", "", agora, agora.Add(30*time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if may, known := sinal([]byte("outro token"), provision.StageStarted, agora); may || known {
+		t.Error("um token qualquer deu sinal")
+	}
+	if may, known := sinal(h1, provision.StageStarted, agora); may || !known || ficha().State != provision.Authorized {
+		t.Errorf("o pen drive velho: %v %v %s", may, known, ficha().State)
+	}
+	sinal(h2, provision.StageWrong, agora)
+	if o := ficha(); o.State != provision.Authorized || o.Stage != provision.StageWrong || o.StageAt == nil {
+		t.Errorf("outro computador não começa a instalação: %+v", o)
+	}
+	if may, _ := sinal(h2, provision.StageStarted, agora.Add(time.Minute)); !may || ficha().State != provision.Installing {
+		t.Errorf("começou: %v %s", may, ficha().State)
+	}
+	antes, _ := st.ProvisionEvents(ctx, id)
+	sinal(h2, provision.StageStarted, agora.Add(2*time.Minute))
+	if depois, _ := st.ProvisionEvents(ctx, id); len(depois) != len(antes) || depois[len(depois)-1].Kind != provision.EventStage+provision.StageStarted || depois[len(depois)-1].Detail != "série ABC" {
+		t.Errorf("o sinal repetido entrou na história: %+v", depois)
+	}
+	sinal(h2, provision.StageCopied, agora.Add(3*time.Minute))
+	if o := ficha(); o.State != provision.Installing || o.Stage != provision.StageCopied || !o.UpdatedAt.Equal(*o.StageAt) {
+		t.Errorf("copiado: %+v", o)
+	}
+	if may, _ := sinal(h2, provision.StageStarted, agora.Add(31*time.Minute)); may {
+		t.Error("a autorização venceu, e o pen drive ainda pode")
+	}
+	if ok, err := st.RevokeProvisionOrder(ctx, id, "ana", "parou no meio", agora.Add(32*time.Minute)); !ok || err != nil || ficha().Stage != "" || ficha().State != provision.Prepared {
+		t.Errorf("desfazer no meio da instalação: %v %v %+v", ok, err, ficha())
+	}
+	if err := st.RevokeProvisionTokens(ctx, id); err != nil || entra(h2, "atrasado") == nil {
+		t.Errorf("a ficha cancelada ainda registra: %v", err)
+	}
+	if ok, err := st.CancelProvisionOrder(ctx, id, "ana", "não vai mais", agora.Add(33*time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
+	if n, err := st.CreateProvisionToken(ctx, id, h3, "ficha", agora.Add(time.Hour), 2); n != 0 || err != nil || entra(h3, "depois do cancelamento") == nil {
+		t.Errorf("a ficha encerrada ganhou token: %d %v", n, err)
+	}
+}
+
 func TestProvisionamentoMemoria(t *testing.T) {
 	st := NewMemory()
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
+	testarTokenDaFicha(t, st)
 }
 
 func TestProvisionamentoPostgres(t *testing.T) {
@@ -286,4 +410,5 @@ func TestProvisionamentoPostgres(t *testing.T) {
 	st := NewPostgres(pool)
 	testarProvisionamento(t, st, registraMaquinas(t, st))
 	testarAutorizacao(t, st)
+	testarTokenDaFicha(t, st)
 }
