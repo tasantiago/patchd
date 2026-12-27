@@ -1,20 +1,16 @@
 #!/bin/bash
-# ciclo.sh: a ficha, o pen drive que o painel gera, a máquina errada, a máquina certa, e a ficha que percebe a volta.
-. sonda/prov/vmwin.sh; prepara; (cd /mnt/vm; baixa_iso "$ISO_PRO" > /tmp/iso.txt 2>&1) & ISO=$!
-cd $GITHUB_WORKSPACE; . sonda/prov/servidor.sh
-envia /painel/imagens -d "nome=Windows 11 Pro 25H2" -d sistema=windows -d instalador=windows -d versao=25H2 -d "edicao=Windows 11 Pro" -d arquitetura=amd64 -d em-uso=sim -d idioma=en-US -d teclado=0416:00010416 -d conta=suporte
-ficha 41200 ABC1200 PC-041200 1
-pg -o $D/k.zip -w "FATO pen drive: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" $P/painel/provisionamento/$N/pendrive -d disco=apagar -d confirma=41200
-mkdir -p /tmp/k; unzip -o -q $D/k.zip -d /tmp/k; ls -laR /tmp/k; cat /tmp/k/patchd/confere.cmd; grep -v -i '<value>' /tmp/k/autounattend.xml | head -60
-wait $ISO; cat /tmp/iso.txt; cd /mnt/vm; pendrive /tmp/k 200M
-echo "##### a máquina errada"; liga OUTRA999 041999; for i in 1 2 3 4 5; do sleep 30; foto errada$i; done; kill $(cat pid); sleep 3
-echo "FATO disco da máquina errada: $(du -k d.qcow2 | cut -f1) KB, setores escritos: $(qemu-img map d.qcow2 | tail -n +2 | wc -l)"; le patchd/instalacao.txt
-echo "##### a máquina certa"; liga ABC1200 041200; T0=$SECONDS; V=
-for i in $(seq 100); do sleep 20; [ $((i%6)) = 0 ] && foto certa$((i/3)); E=$(sql "select state from provision_orders where id=$N"); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E"; foto muda-$E; V=$E; F=$i; }; [ "$V" = instalada ] && [ $((i-F)) -ge 24 ] && break; done
-sql "select 'FATO evento: ' || kind || ' | ' || by || ' | ' || detail from provision_events order by id" 2>/dev/null || sql "\\d provision_events"
-sql "select 'FATO máquina: ' || id from machines"; sql "select 'FATO token: ' || uses || ' de ' || max_uses from enrollment_tokens"
+# ciclo.sh <kms|msdm>: a máquina certa, do pen drive à ficha instalada, e o que ficou no disco. msdm: a chave está gravada na placa, como nos de fábrica.
+MODO=$1; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; find /tmp/k -type f | xargs ls -la; cat /tmp/k/patchd/agente.cmd /tmp/k/patchd/no-fim.cmd; wait $ISO; cat /tmp/iso.txt; cd /mnt/vm; pendrive /tmp/k 200M
+[ $MODO = msdm ] && { python3 -c "import struct,sys; k=b'VK7JG-NPHTM-C97JM-9MPGT-3V66T'; open('msdm.bin','wb').write(struct.pack('<IIIII',1,0,1,0,len(k))+k)"; MAIS="-acpitable sig=MSDM,rev=3,oem_id=PATCHD,oem_table_id=TESTE,oem_rev=1,asl_compiler_id=TEST,asl_compiler_rev=1,data=msdm.bin"; }
+liga ABC1200 041200; T0=$SECONDS; V=
+for i in $(seq 130); do sleep 20; [ $((i%6)) = 0 ] && foto certa$((i/3)); E=$(etapa); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E"; foto muda-${E// /-}; V=$E; F=$i; }; [ "${V%% *}" = instalada ] && [ $((i-F)) -ge 9 ] && break; done
+sql "select 'FATO evento: ' || at || ' ' || kind || ' | ' || by || ' | ' || detail from provision_events order by id"; sql "select 'FATO máquina: ' || id from machines"; sql "select 'FATO token: ' || uses || ' de ' || max_uses from enrollment_tokens"
 foto antes-de-entrar 1000
-SN=$(tr -d '\r' < /tmp/k/patchd/LEIA-ME.txt | sed -n 's/^Senha: //p'); mon "sendkey spc"; sleep 6; for c in $(grep -o . <<<"$SN"); do case $c in [A-Z]) k=shift-${c,,};; -) k=minus;; *) k=$c;; esac; mon "sendkey $k"; done; sleep 1; mon "sendkey ret"; sleep 60; foto dentro1 1000; sleep 60; foto dentro2 1000
-pg "$P/painel/provisionamento/$N" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | cut -c1-6000 | sed 's/^/FATO pagina: /'
-mon "system_powerdown"; for _ in $(seq 40); do kill -0 $(cat pid) 2>/dev/null || break; sleep 3; done; kill $(cat pid) 2>/dev/null; sleep 2
-le patchd/instalacao.txt; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0
+SN=$(tr -d '\r' < /tmp/k/patchd/LEIA-ME.txt | sed -n 's/^Senha: //p'); mon "sendkey spc"; sleep 8; for c in $(grep -o . <<<"$SN"); do case $c in [A-Z]) k=shift-${c,,};; -) k=minus;; *) k=$c;; esac; mon "sendkey $k"; sleep 0.2; done; sleep 1; mon "sendkey ret"; sleep 90; foto dentro1 1000; sleep 100; foto dentro2 1000
+echo "FATO depois de entrar: $(etapa)"; sql "select 'FATO máquina: ' || id from machines"; sql "select 'FATO inventário: ' || (document->'os')::text from inventories" 2>&1 | head -3
+mon "system_powerdown"; for _ in $(seq 40); do kill -0 $(cat pid) 2>/dev/null || break; sleep 3; done; kill $(cat pid) 2>/dev/null; sleep 2; le patchd/instalacao.txt
+sudo modprobe nbd max_part=8; sudo qemu-nbd -c /dev/nbd0 d.qcow2; sleep 3; mkdir -p alvo; sudo mount -t ntfs-3g -o ro,remove_hiberfile /dev/nbd0p3 alvo || sudo mount -t ntfs-3g -o ro /dev/nbd0p3 alvo
+sudo ls -la alvo/Windows/Setup/Scripts "alvo/Program Files/patchd" alvo/ProgramData/patchd alvo/ProgramData/patchd/logs 2>&1 | sed 's/^/sobrou: /'; sudo cat alvo/Windows/Setup/Scripts/SetupComplete.cmd | sed 's/^/setupcomplete: /'
+sudo cat alvo/ProgramData/patchd/logs/*.log 2>/dev/null | tr -d '\0\r' | tail -15 | cut -c1-250 | sed 's/^/log: /'
+sudo find alvo/Windows/Panther alvo/Windows/System32/Sysprep -iname '*unattend*' 2>/dev/null | while read f; do echo "FATO $f: senha $(sudo grep -ac "$SN" "$f"), apagada $(sudo grep -ac SENSITIVE "$f")"; done; echo "FATO arquivos com o token: $(sudo grep -rlaE 'patchd_enr_[A-Za-z0-9_-]{20}' alvo/Windows/Setup alvo/Windows/Panther alvo/Windows/Temp alvo/ProgramData/patchd 2>/dev/null | head)"
+sudo umount alvo; sudo qemu-nbd -d /dev/nbd0 >/dev/null; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0

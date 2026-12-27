@@ -2,7 +2,7 @@
 # vmwin.sh: funções para instalar o Windows numa máquina virtual, com o pen drive do patchd ligado. Usa /mnt/vm.
 ISO_PRO="https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENT_CONSUMER_x64FRE_en-us.iso"
 prepara() {
-  sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm aria2 unzip mtools socat netpbm libjpeg-turbo-progs dosfstools >/dev/null 2>&1
+  sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm aria2 unzip mtools socat ntfs-3g netpbm libjpeg-turbo-progs dosfstools >/dev/null 2>&1
   sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm 2>/dev/null; sudo mkdir -p /mnt/vm; sudo chown $USER /mnt/vm; df -h / /mnt | sed 's/^/FATO disco /'; cd /mnt/vm
 }
 baixa_iso() { [ -f win.iso ] || { time aria2c -q -x 8 -s 8 -k 8M -o win.iso "$1" || curl -fsSL --retry 5 -o win.iso "$1"; }; ls -la win.iso | sed 's/^/FATO iso /'; }
@@ -16,7 +16,7 @@ liga() { # liga <série> <tombo> <disco novo? 1/0>
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,file=vars.fd \
     -chardev socket,id=t,path=tpm.sock -tpmdev emulator,id=t0,chardev=t -device tpm-crb,tpmdev=t0 \
     -smbios type=1,manufacturer=Fabricante,product=Modelo1,serial="$1",uuid=3f2504e0-4f89-41d3-9a0c-0305e82c3301 -smbios type=3,asset="$2" \
-    -drive file=d.qcow2,if=none,id=d,cache=unsafe,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 \
+    -drive file=d.qcow2,if=none,id=d,cache=unsafe,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 $MAIS \
     -drive file=win.iso,if=none,id=c,media=cdrom,readonly=on -device ide-cd,drive=c,bus=ide.1,bootindex=1 \
     -device qemu-xhci -device usb-tablet -drive file=usb.img,if=none,id=u,format=raw -device usb-storage,drive=u,removable=on \
     -netdev user,id=n -device e1000e,netdev=n -vga std -display none -monitor unix:mon,server,nowait -daemonize -pidfile pid || { echo "FATO nao ligou"; return 1; }
