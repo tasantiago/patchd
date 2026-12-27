@@ -128,7 +128,7 @@ func label(address, name, tombo, local string) (labelItem, error) {
 // quem aponta o celular vê o que falta naquele computador.
 func (a *api) provisionLabelsPage(w http.ResponseWriter, r *http.Request) {
 	v := labelsView{pageBase: a.base(r, "Etiquetas", "provisionamento"), Back: provisionHref, Bench: true}
-	f := store.ProvisionFilter{Open: true, Limit: labelsPerPage}
+	f := store.ProvisionFilter{Open: true, Limit: 5000}
 	if id := r.URL.Query().Get("ficha"); id != "" {
 		n, _ := strconv.ParseInt(id, 10, 64)
 		if n < 1 {
@@ -147,7 +147,10 @@ func (a *api) provisionLabelsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	address, announced := a.panelAddress(r)
-	v.Address, v.NoAddress, v.Found, v.Sheets = address, !announced, len(list), (len(list)+labelsPerSheet-1)/labelsPerSheet
+	if v.Found = len(list); v.Found > labelsPerPage {
+		list, v.Shown = list[:labelsPerPage], "as "+strconv.Itoa(labelsPerPage)+" mais novas"
+	}
+	v.Address, v.NoAddress, v.Sheets = address, !announced, (len(list)+labelsPerSheet-1)/labelsPerSheet
 	for _, o := range list {
 		item, err := label(address+provisionPath(o.ID), o.Hostname, o.Tombo, provisionPlace(o))
 		if err != nil {
