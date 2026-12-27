@@ -208,7 +208,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
 		t.Errorf("o passo do agente: %s", c)
 	}
-	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, `msiexec /i "%~dp0patchd-agente.msi" /qn`) || !strings.Contains(c, `del /q "%~dp0patchd-agente.msi"`) || strings.Contains(c, "{{") {
+	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, `del /f /q "%WINDIR%\Panther\unattend-original.xml"`) || !strings.Contains(c, `msiexec /i "%~dp0patchd-agente.msi" /qn`) || !strings.Contains(c, `del /q "%~dp0patchd-agente.msi"`) || strings.Contains(c, "{{") {
 		t.Errorf("o fim: %s", c)
 	}
 	doc := f["autounattend.xml"]

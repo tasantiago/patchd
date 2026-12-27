@@ -126,6 +126,8 @@ exit /b 0
 // lastScript instala o agente no fim, e some. O Windows com a chave do fabricante ignora o SetupComplete.cmd: por isso a primeira entrada também o chama.
 const lastScript = `@echo off
 rem Instala o agente do patchd, uma vez, no fim da instalacao do Windows ou na primeira entrada.
+rem O instalador do Windows guarda uma copia das respostas com a senha da conta local as claras.
+del /f /q "%WINDIR%\Panther\unattend-original.xml" 2>nul
 if not exist "%~dp0{{MSI}}" exit /b 0
 msiexec /i "%~dp0{{MSI}}" /qn /norestart
 if not %errorlevel%==0 if not %errorlevel%==3010 exit /b 0
