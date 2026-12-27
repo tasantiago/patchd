@@ -7,6 +7,7 @@ case $F in
   ubuntu26) KIND=ubuntu; U=https://releases.ubuntu.com/26.04/; I=$U$(acha $U 'ubuntu-26\.04[0-9.]*-live-server-amd64\.iso');;
   fedora) KIND=kickstart; for v in 45 44 43; do U=https://dl.fedoraproject.org/pub/fedora/linux/releases/$v/Everything/x86_64/iso/; n=$(acha $U "Fedora-Everything-netinst-x86_64-$v[0-9.-]*\.iso"); [ -n "$n" ] && break; done; I=$U$n;;
   rocky) KIND=kickstart; I=https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10-latest-x86_64-boot.iso; ED=server-product-environment;;
+  alma) KIND=kickstart; I=https://repo.almalinux.org/almalinux/10/isos/x86_64/AlmaLinux-10-latest-x86_64-boot.iso; ED=server-product-environment;;
   debian) KIND=debian; U=https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/; I=$U$(acha $U 'debian-[0-9.]*-amd64-netinst\.iso');;
 esac
 echo "FATO iso: $I"; (cd /mnt/vm; rm -f win.iso; aria2c -q -x 8 -s 8 -o win.iso "$I" || curl -fsSL --retry 3 -o win.iso "$I"; ls -la win.iso) & ISO=$!
@@ -35,6 +36,10 @@ ligal() { # ligal <série>
 }
 usado() { du -m d.qcow2 | cut -f1; }
 sim() { [ $KIND = ubuntu ] && for c in y e s ret; do mon "sendkey $c"; done; }
+if [ "$2" = vencida ]; then # a certa, com o prazo passado: para, e não toca no disco
+  sed -i 's/-gt [0-9]* \] 2>/-gt 1000000 ] 2>/' /tmp/k/patchd/confere.sh; grep -n "date +%s" /tmp/k/patchd/confere.sh; faz_usb; ligal ABC1200; sleep 90
+  for i in 1 2 3 4 5 6 7 8 9 10; do sleep 20; sim; [ $((i%2)) = 0 ] && foto vencida$i 900; done; kill $(cat pid); sleep 2; echo "FATO disco com a autorização vencida: $(usado) MB; a ficha: $(sql "select state, stage from provision_orders")"; exit 0
+fi
 faz_usb
 echo "##### a máquina errada"; ligal OUTRA999; sleep 90; for i in 1 2 3 4 5 6 7 8; do sleep 20; sim; [ $((i%2)) = 0 ] && foto errada$i; done; kill $(cat pid); sleep 2; echo "FATO disco da máquina errada: $(usado) MB; a ficha: $(sql "select state, stage from provision_orders")"
 echo "##### a máquina certa"; ligal ABC1200; T0=$SECONDS; V=; sleep 70
