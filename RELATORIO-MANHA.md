@@ -1,85 +1,91 @@
-# Relatório da manhã: pôr o agente em todos os computadores (25/12/2026)
+# Relatório da manhã: provisionamento de computadores (26 e 27/12/2026)
 
-**Instalar virou um arquivo só, em qualquer sistema, e o painel agora diz quem ficou de fora e por quê.** Um token vencido se renova com um botão, sem
-trocar o arquivo da GPO. O mesmo token vale dentro da rede e pelo relé, como você pediu. E, se o antivírus tirar a Central de um computador, o painel
-e o canal avisam.
+**O módulo está pronto e no `main`, com os sete itens que você pediu.** Cada computador ganha uma ficha, que vai do pedido à entrega: a imagem, o setor, a
+autorização para formatar, a instalação, a conferência e a assinatura de quem recebeu. E fui um passo além: a ficha dá os arquivos do **pen drive**, que instala
+o Windows ou o Linux, põe o nome e o agente, e o computador volta sozinho para o painel.
 
-Nada foi instalado em produção, e o `.env` não foi tocado: tudo vale depois que você atualizar o servidor e publicar a versão nova do agente.
-
-**Trabalhei menos do que a noite permitia.** Fiquei parado das 2h10 às 9h18 (horário de Brasília), por um erro meu: encerrei a vez no meio do plano. Só
-três entregas entraram de madrugada; as outras são desta manhã.
+Nada foi instalado em produção, e o `.env` não foi tocado. O patchd **não apaga disco nenhum**: quem formata é o técnico, na frente do computador.
 
 ## O que você precisa fazer
 
-1. **Atualizar o servidor, e depois publicar a versão nova do agente.** As migrações do banco (0141 a 0144) rodam sozinhas na partida. O botão do `.msi`
-   só aparece com o agente novo publicado. E o antivírus ClamAV ainda toma o agente antigo do **Linux** por um vírus; o novo, não.
-2. **Rever os tokens antigos.** Todos passam a valer também de fora da rede, pelo relé. Se há um **sem vencimento** com o instalador espalhado,
-   revogue-o em Configuração › Agente: revogar não mexe em quem já se registrou.
-3. **Trocar o script da GPO.** Em Configuração › Agente, crie um token de 30 dias com *Máquinas: 0*, baixe o `.msi` e siga
-   [docs/instalar-no-windows.md](docs/instalar-no-windows.md). Quando estiver para vencer, o patchd avisa.
-4. **Começar por um grupo pequeno, e olhar a console do Apex One no dia seguinte.** Eu não tenho como testar com ele.
-5. **Colar a lista de computadores do AD** em Computadores › Inventário e programas › **Sem o agente**. O comando que a exporta está na página.
-6. **Se a lista de avisos do canal estiver no `.env`**, acrescentar `aprovacoes` e `registros`. Quem escolheu os avisos pela tela já os recebe. No e-mail,
-   os dois se ligam em Parâmetros › Notificações.
+1. **Atualizar o servidor.** As migrações 0151 a 0158 rodam sozinhas na partida. O agente não mudou; para o pen drive, basta haver uma versão dele publicada.
+2. **Cadastrar as imagens** em Gerenciar › Provisionamento › Imagens de instalação: a ISO do Windows e a do Linux que vocês usam, o idioma e a conta local.
+   Se vocês ativam o Windows por KMS ou pelo Active Directory, marque *Ativação por volume*.
+3. **Decidir quem autoriza a formatação.** Deixei só o administrador. Para o atendimento também poder, ligue *Quem autoriza formatar um computador* em
+   Parâmetros › Provisionamento.
+4. **Se você já escolheu os avisos do canal pela tela**, marque *provisionamento* em Parâmetros › Telegram.
+5. **Testar com um computador de bancada** antes de levar para um setor. Só provei em máquina virtual.
 
-## O que mudou
+## Os sete itens
 
-| Antes | Agora |
+| Você pediu | Onde está |
 |---|---|
-| Instalar no Windows pedia copiar três arquivos e rodar um comando | Um `.msi`: dois cliques, ou `/qn` pela GPO, pelo Intune ou pela ferramenta que vocês usam |
-| Um token para dentro da rede, outro para o relé e um terceiro para os dois | Um só, para qualquer lado |
-| O token da GPO vencia, e ninguém percebia | O painel, o canal e o robô (`/registros`) dizem quem tentou e não entrou. **Renovar o token** resolve sem trocar o arquivo |
-| Não dava para saber em que computadores faltava o agente | **Sem o agente**: quem a Trend ou a rede viram sem ele, quem está na lista do AD e não tem, e a cobertura em porcentagem |
-| O computador ligado com o agente parado parecia desligado | Aparece à parte, com quem o viu ligado e o que fazer |
-| No Linux e no Mac, com o token vencido ou sem rede, a instalação falhava | O agente fica instalado e entra sozinho depois, como no Windows |
-| O antivírus tirava a Central, e ninguém sabia de quais computadores | O painel diz de quais e desde quando, e o canal avisa se forem três ou mais |
-| O agente punha a Central de volta a cada partida, e o antivírus acusava de novo | No máximo uma vez por dia |
-| O canal não dizia quem aprovou | Diz quem aprovou, recusou ou revogou o quê |
-| O openSUSE ficava sem atualização | Inventário, busca, correções e programas, como nos outros |
+| Cadastro de imagens Windows e Linux | Imagens de instalação, com a origem, a versão e o SHA-256 |
+| Imagem pelo patrimônio ou pela série | Escreva o tombo, a série ou o nome: o patchd preenche o que já sabe e sugere a imagem que aquele setor costuma receber |
+| Associação prévia ao setor | Na ficha, com a sala, o prédio, quem vai usar e os programas do setor, que se instalam sozinhos |
+| Autorização pelo técnico | Com prazo, e depois de ler os avisos: alguém usando agora, caso de roubo aberto, servidor, arquivos que só existem ali |
+| Histórico de formatações | Também as que ninguém registrou, e quem já foi formatado três vezes ou mais |
+| Acompanhamento pelo Telegram | Uma mensagem por computador, que se atualiza. Pelo robô dá para autorizar, desfazer e entregar (`/fichas`) |
+| Relatório de entrega e conformidade | O pedido contra o que ele é agora, com lugar para as assinaturas. Diz também que programas, impressoras e pastas de rede a pessoa tinha antes |
 
-## O que estava quebrado, e foi consertado
+Além disso: **preparar até 200 computadores por uma planilha**, autorizar vários de uma vez e imprimir a etiqueta da bancada com o QR da ficha.
 
-- **A instalação automática pela Descoberta (WinRM) nunca tinha funcionado.** Agora termina, e leva o `.msi`.
-- A imagem preparada sem rede não instalava o serviço no Linux nem no Mac.
-- Vários pedidos seguidos ao mesmo computador ficavam presos em *entregue*, do quarto em diante.
-- *Reparar o Windows Update* falhava sem dizer quem segurava a pasta.
-- Dois textos do agente casavam com assinaturas de vírus: uma do ClamAV e uma regra pública, a do ataque EternalRomance. O CI agora passa os arquivos
-  pelo ClamAV, pelas regras do YARA e pelo Defender a cada mudança.
-- **Na página de um computador, podiam aparecer as vulnerabilidades de outro.** O patchd ligava pelo endereço o registro da Trend que não achava pelo
-  nome, e dois notebooks em casa costumam ter o mesmo (192.168.0.x).
-- **A Descoberta escondia computadores sem o agente**, quando tinham herdado o endereço de outro, ou o nome dele no DNS. E o comando para instalar podia
-  sair com o nome do outro.
-- O CI rodava só parte dos testes do que o agente lê do computador, e alguns falhavam de vez em quando no Windows. Nenhum computador era afetado.
+## O pen drive
+
+- Serve só para o computador da ficha. Em outro, ou com a autorização vencida, a instalação **para antes de tocar no disco** e avisa na tela.
+- O disco é escolhido na tela. *Apagar sem perguntar* existe, mas pede o tombo escrito outra vez e só vale para quem tem um disco só.
+- Leva uma senha sorteada para a conta local e um token que só registra este computador. **Guarde-o como uma senha**, e apague os arquivos depois de usar.
+- O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém.
 
 ## Como foi testado
 
-- **Cerca de 120 testes novos.** Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac.
-- **Instalação de verdade nos três sistemas**, em máquinas do CI: o `.msi`, o `.pkg` e o `.deb` baixados do painel, com o agente e o serviço de verdade. No
-  Linux e no Mac, também com o token gasto: o agente espera, alguém renova, e o computador entra.
-- **A página Sem o agente** foi conferida contra parques inteiros sorteados, com o que confunde na vida real: o DHCP que dá o endereço de um a outro, o
-  DNS que guarda o nome antigo, casas com o mesmo endereço, a base de rede que muda de mesa. No caminho, achei e corrigi cinco enganos dela.
+Instalações de verdade, em máquinas virtuais, do pen drive até a ficha dizer *pronto para entregar*:
+
+| Sistema | Resultado |
+|---|---|
+| Windows 11 Pro 25H2 **em português**, por KMS | 14 minutos, sem perguntas. Entrei com a senha do pen drive até a área de trabalho |
+| Windows 10 Enterprise 22H2 **em português** (a versão de avaliação) | 5 minutos, também até a área de trabalho |
+| Windows 11 Pro 25H2 em inglês, por KMS | 20 minutos |
+| O mesmo, com a chave gravada na placa | 25 minutos. Numa tentativa anterior a máquina virtual congelou em 50%; não se repetiu, e não sei a causa |
+| Ubuntu 24.04 e 26.04, Fedora 45, Rocky 10 e Debian 13 | De 6 a 9 minutos. Só o Ubuntu pede um `yes` |
+
+- No computador errado, o disco ficou intocado, no Windows e no Linux. Com a autorização vencida, também no Windows; no Linux, testei só o script que confere,
+  e não uma instalação inteira.
+- Procurei a senha e o token no disco depois da instalação. No Windows, **o instalador da Microsoft guardava a senha às claras** numa cópia das respostas; o pen
+  drive agora a apaga.
+- Com 3.500 computadores e 5.000 formatações, cada página e cada lote de 200 leva menos de um segundo.
+- 46 testes novos. Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac. Os arquivos do pen drive passam
+  pelo ClamAV, pelo YARA e pelo Defender, sem alarme.
+
+## Defeitos que achei relendo, e consertei
+
+- Uma ficha vencida e passada para **outro computador** não derrubava o pen drive do primeiro: ele ainda ouviria que podia formatar.
+- A ficha de um computador com a **série de outro** não avisava, e quem seria apagado é o da série.
+- O mesmo pen drive em dois computadores fazia a ficha trocar de um para o outro sem parar.
+- No Fedora e no RHEL, a entrega nunca ficava conforme.
+- No Windows, a conferência lia a série de um lugar diferente do agente, e poderia parar no computador certo.
+- A instalação que empaca agora vira aviso no canal, depois de 3 horas sem sinal.
 
 ## O que não foi testado de verdade
 
-- **O Apex One**, nem outro antivírus tirando a Central: o teste apaga o arquivo no lugar dele.
-- **Alguém clicando** em *Sim* na pergunta do Windows ou no aviso do SmartScreen, e a instalação pelo Intune e pelo SCCM.
-- **O `.rpm` com o token vencido.** Usa o mesmo script do `.deb`, mas não o instalei num Fedora nem num RHEL desta vez.
-- O SUSE Linux Enterprise e o openSUSE com área de trabalho.
+- **Um computador físico**, e processadores arm64. As máquinas virtuais não têm Wi-Fi, nem o disco que pede um driver à parte.
+- **O Apex One.** Se ele acusar o `confere.vbs` do pen drive, [docs/antivirus.md](docs/antivirus.md) diz o que fazer.
+- O Alma, o Oracle Linux e o RHEL, que usam o mesmo arquivo do Rocky.
 
 ## Escolhas que fiz sozinho
 
-- **O token não vai por parâmetro**, e sim dentro do arquivo: na linha de comando, ele ficaria no histórico e na lista de processos.
-- **Um token só tem um preço:** enquanto valer, quem tiver o instalador registra um computador de qualquer lugar da internet. Isso não dá acesso ao
-  painel nem aos outros computadores. A página do token e [docs/rele.md](docs/rele.md) dizem isso.
-- **O patchd não lê o AD nem varre a rede a mais.** Quem exporta a lista é uma pessoa; o antivírus estranharia o contrário, e com razão.
-- **Dispensar** existe para os servidores que não devem ter o agente: sem isso, a cobertura nunca chegaria a 100%.
-- Apaguei, duas vezes, partes antigas do cache de compilação do Go **desta máquina de trabalho**, para não faltar disco. Nenhum arquivo seu.
+- **O servidor nunca apaga um disco à distância**, nem com autorização. Um erro ali não teria volta.
+- **O instalador do Windows não pergunta ao servidor se ainda pode**, porque nessa hora não tem rede: ele confere o prazo pelo relógio, com um dia de folga. O Linux
+  pergunta.
+- **Não fiz a instalação pela rede (PXE) reconhecida pela série.** A série não é segredo, e quem a soubesse receberia a senha e o token da ficha.
+- **Autorizar vários de uma vez é só do administrador**, e só para os computadores sem aviso nenhum.
+- Limpei de novo partes antigas do cache de compilação do Go **desta máquina de trabalho**. Nenhum arquivo seu.
 
 ## Ficou para você decidir
 
-- **Assinar os executáveis** com um certificado de assinatura de código. É o que mais reduziria alarme falso e o aviso do SmartScreen, e custa dinheiro.
-- **Quatro ramos de teste no GitHub** (`inst/sonda`, `inst/sonda-arm`, `av/sonda` e `linux/sonda`) podem ser apagados. Não apaguei, pela sua regra.
+- O certificado para assinar os executáveis, com a infra.
+- Os ramos de teste no GitHub (`inst/sonda`, `inst/sonda-arm`, `av/sonda` e `linux/sonda`), que eu não consigo apagar.
+- A sua PR #241 continua aberta, e não mexi nela.
 
-As entregas são as PRs #208 a #219. O plano está na fase 18 do [PLANO.md](PLANO.md); os guias, em
-[docs/cobertura.md](docs/cobertura.md), [docs/registros-recusados.md](docs/registros-recusados.md), [docs/antivirus.md](docs/antivirus.md) e
-[docs/instalar-no-windows.md](docs/instalar-no-windows.md).
+As entregas são as PRs #242 a #250. O guia é [docs/provisionamento.md](docs/provisionamento.md), e o plano, a fase 22 do [PLANO.md](PLANO.md). O relatório anterior passou a
+se chamar [RELATORIO-2026-12-25-instalacao.md](RELATORIO-2026-12-25-instalacao.md).
