@@ -36,9 +36,9 @@ ligal() { # ligal <série>
 usado() { du -m d.qcow2 | cut -f1; }
 sim() { [ $KIND = ubuntu ] && for c in y e s ret; do mon "sendkey $c"; done; }
 faz_usb
-echo "##### a máquina errada"; ligal OUTRA999; for i in 1 2 3 4 5 6 7 8; do sleep 25; sim; [ $((i%2)) = 0 ] && foto errada$i; done; kill $(cat pid); sleep 2; echo "FATO disco da máquina errada: $(usado) MB"
-echo "##### a máquina certa"; ligal ABC1200; T0=$SECONDS; V=
-for i in $(seq 110); do sleep 20; [ $(usado) -lt 200 ] && sim; [ $((i%9)) = 0 ] && foto certa$((i/3)); E=$(sql "select state from provision_orders where id=$N"); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E, disco $(usado) MB"; V=$E; J=$i; }; [ "$V" = instalada ] && [ $((i-J)) -ge 9 ] && break; done
+echo "##### a máquina errada"; ligal OUTRA999; sleep 90; for i in 1 2 3 4 5 6 7 8; do sleep 20; sim; [ $((i%2)) = 0 ] && foto errada$i; done; kill $(cat pid); sleep 2; echo "FATO disco da máquina errada: $(usado) MB; a ficha: $(sql "select state, stage from provision_orders")"
+echo "##### a máquina certa"; ligal ABC1200; T0=$SECONDS; V=; sleep 70
+for i in $(seq 110); do sleep 20; [ $(usado) -lt 200 ] && sim; [ $((i%9)) = 0 ] && foto certa$((i/3)); E=$(sql "select state || ' ' || stage from provision_orders where id=$N"); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E, disco $(usado) MB"; V=$E; J=$i; }; [ "${V%% *}" = instalada ] && [ $((i-J)) -ge 9 ] && break; done
 foto fim 900
 sql "select 'FATO evento: ' || kind || ' | ' || by || ' | ' || detail from provision_events order by id"; sql "select 'FATO máquina: ' || id from machines"; sql "select 'FATO token: ' || uses || ' de ' || max_uses from enrollment_tokens"
 pg "$P/painel/provisionamento/$N" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | cut -c1-5000 | sed 's/^/FATO pagina: /'
