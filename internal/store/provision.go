@@ -93,6 +93,14 @@ func (p *Postgres) ProvisionImages(ctx context.Context) ([]provision.Image, erro
 	})
 }
 
+// ids: a lista vazia, e nunca a que não existe (a coluna não a aceita).
+func ids(l []int64) []int64 {
+	if l == nil {
+		return []int64{}
+	}
+	return l
+}
+
 // provisionEvent guarda uma linha na história da ficha.
 func provisionEvent(ctx context.Context, tx pgx.Tx, order int64, at time.Time, kind, detail, by string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO provision_events (order_id, at, kind, detail, by) VALUES ($1, $2, $3, $4, $5)`, order, at, kind, texto.Clean(detail), texto.Clean(by))
@@ -109,9 +117,9 @@ func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, 
 	defer tx.Rollback(ctx)
 	var id int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at, previous)
-		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15) RETURNING id`,
-		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy, o.Previous).Scan(&id)
+		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at, previous, standards)
+		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15, $16) RETURNING id`,
+		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy, o.Previous, ids(o.Standards)).Scan(&id)
 	if err != nil {
 		return 0, provisionConflict(err)
 	}
@@ -131,9 +139,9 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 	defer tx.Rollback(ctx)
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, stage = '', stage_at = NULL
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL
 		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
-		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous)
+		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous, ids(o.Standards))
 	if err != nil || t.RowsAffected() == 0 {
 		return false, provisionConflict(err)
 	}
@@ -232,7 +240,7 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
 		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
-		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at
+		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
 		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8)
@@ -244,7 +252,7 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 		var doc []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
 			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
-			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt)
+			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards)
 		if err == nil && doc != nil {
 			err = json.Unmarshal(doc, &o.Delivery)
 		}
@@ -477,6 +485,7 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	}
 	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
 	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
+	old.Standards = slices.Clone(o.Standards)
 	old.Previous, old.Stage, old.StageAt = o.Previous, "", nil
 	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)

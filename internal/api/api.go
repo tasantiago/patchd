@@ -63,6 +63,7 @@ type Store interface {
 	DeleteInstallerSource(ctx context.Context, app string) (bool, error)
 	SaveStandardizationPolicy(context.Context, store.StandardizationPolicy) (int64, error)
 	DeleteStandardizationPolicy(context.Context, int64, int64) error
+	JoinStandardization(ctx context.Context, machine string, policies []int64, by string) ([]string, error)
 	WithStandardizationLock(context.Context, string, func(context.Context) error) (bool, error)
 	StandardizationJobs(context.Context, string, time.Time) (map[string]store.JobRow, int, error)
 	SaveStandardizationState(context.Context, store.StandardizationState) error

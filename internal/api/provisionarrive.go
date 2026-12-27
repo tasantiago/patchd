@@ -116,7 +116,22 @@ func (a *api) arrive(ctx context.Context, o provision.Order, id, hostname, by st
 	}
 	ok, err := a.store.ArriveProvisionOrder(ctx, o.ID, id, by, texto.Clip(detail, 400), a.now())
 	a.provisionStale()
+	if ok && err == nil {
+		a.joinGroups(ctx, o, id)
+	}
 	return ok, err
+}
+
+// joinGroups põe o computador que voltou nos grupos da Padronização que a ficha diz. É o último passo da volta: a falha vai para o log, e a ficha segue.
+func (a *api) joinGroups(ctx context.Context, o provision.Order, id string) {
+	names, err := a.store.JoinStandardization(ctx, id, o.Standards, store.StandardizationAuthor)
+	if err != nil {
+		a.logger.Error("provisionamento: o computador não entrou nos grupos da Padronização", "machine_id", id, "ficha", o.ID, "error", err, "request_id", RequestID(ctx))
+		return
+	}
+	if len(names) > 0 {
+		a.auditServer(ctx, "provisionamento.grupos", id, texto.Clip(fmt.Sprintf("ficha %d · %s · entrou em: %s", o.ID, o.Hostname, strings.Join(names, ", ")), 600))
+	}
 }
 
 // provisionLinkAction: POST /painel/provisionamento/{id}/pronto (computador): quem atende diz qual é, quando o servidor não reconheceu.

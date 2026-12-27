@@ -65,6 +65,10 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 	if err != nil {
 		return nil, err
 	}
+	groups, err := a.standardGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
 	byImage := map[int64]provision.Image{}
 	for _, i := range images {
 		byImage[i.ID] = i
@@ -212,6 +216,10 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 			} else {
 				v.Problem = take(o, fmt.Sprintf("na linha %d", r.Line))
 			}
+		}
+		o.Standards = suggestGroups(groups, past, o)
+		if n := groupNames(groups, o.Standards); n != "" {
+			v.Notes = append(v.Notes, "programas do setor: "+n)
 		}
 		if v.Problem == "" && o.Serial == "" {
 			v.Notes = append(v.Notes, "sem a série, o pen drive não confere o computador")
