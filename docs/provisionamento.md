@@ -43,10 +43,23 @@ em todos ("Default string", "To be filled by O.E.M."): esse não serve, e o patc
 
 Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](antes-de-formatar.md): o que só existe nele e se perderia.
 
+### Trocar um computador por outro
+
+O caso mais comum não é formatar: é o computador novo que vai para o lugar do antigo. Comece pelo antigo, em **Preparar a troca** (na página dele, em
+Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, preencha *No lugar de qual computador*.
+
+- **O destino vem do antigo**: o setor, a sala, o prédio, quem usa e os programas do setor. O patrimônio ainda diz que o novo está no depósito, e isso não atrapalha.
+- **A entrega compara os dois**: os programas que o antigo tinha e o novo não tem, e as impressoras e pastas de rede para refazer.
+- **O antigo tem um destino**: ao entregar, diga se ele foi recolhido, se falta recolher ou se continua em uso de propósito. Fica no relatório e na Linha do tempo dele.
+- **Trocados, e ainda em uso**: se o antigo continua ligado na rede um dia depois da entrega, ele aparece na página do Provisionamento, com quem o usa, por 90 dias.
+  *Preparar para outra pessoa* abre a ficha dele e o tira da lista.
+
+Um computador só é trocado por uma ficha aberta de cada vez.
+
 ### Vários de uma vez
 
-**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem, na ordem
-que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
+**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
+na ordem que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
 mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
 
 **Autorizar vários**, do administrador, libera juntos os computadores **sem aviso nenhum** (os novos, em geral): marque, e escreva quantos marcou. O que tem
@@ -180,6 +193,8 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
+
+Na troca, os dois quadros comparam com o computador antigo.
 
 **Para refazer com a pessoa** lista as impressoras e as pastas de rede que o último diagnóstico viu no computador de antes, e que ainda não estão neste. É o que
 ela vai procurar primeiro. Para a lista existir, faça o [diagnóstico](diagnostico.md) antes de formatar.

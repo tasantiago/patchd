@@ -193,12 +193,41 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 	if ok, _ := st.CancelProvisionOrder(ctx, a, "ana", "tarde", agora); ok {
 		t.Error("cancelou a entregue")
 	}
+	// A troca: um computador antigo só é trocado por uma ficha aberta de cada vez.
+	c1, err := cria(provision.Order{Tombo: "50300", ImageID: win, ImageName: "x", Hostname: "PC-050300", ReplacesID: "velha", Replaces: "PC-041200 · Windows 10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cria(provision.Order{Tombo: "50301", ImageID: win, ImageName: "x", Hostname: "PC-050301", ReplacesID: "velha"}); !errors.Is(err, ErrProvisionReplaced) {
+		t.Errorf("trocado duas vezes: %v", err)
+	}
+	c2, err := cria(provision.Order{Tombo: "50301", ImageID: win, ImageName: "x", Hostname: "PC-050301", ReplacesID: "nova"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o2 := fichas(ProvisionFilter{ID: c2})[0]
+	o2.ReplacesID, o2.UpdatedAt = "velha", agora.Add(time.Minute)
+	if ok, err := st.UpdateProvisionOrder(ctx, o2, "", "ana"); ok || !errors.Is(err, ErrProvisionReplaced) {
+		t.Errorf("alterar para o que já é trocado: %t %v", ok, err)
+	}
+	if ok, err := st.CancelProvisionOrder(ctx, c1, "ana", "não vai mais", agora.Add(time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := st.UpdateProvisionOrder(ctx, o2, "", "ana"); !ok || err != nil {
+		t.Errorf("livre depois de cancelar: %t %v", ok, err)
+	}
+	if l := fichas(ProvisionFilter{Replaces: "velha"}); len(l) != 2 || l[0].ID != c2 || l[0].ReplacesID != "velha" || l[1].Replaces != "PC-041200 · Windows 10" {
+		t.Errorf("pela troca: %+v", l)
+	}
 	// Na mescla, a ficha segue com o equipamento.
 	if err := st.MergeMachines(ctx, "velha", "nova", "mesmo equipamento, reinstalado", AuditEvent{Username: "ana", Source: "local", At: agora}); err != nil {
 		t.Fatal(err)
 	}
 	if l := fichas(ProvisionFilter{MachineID: "nova"}); len(l) != 1 || l[0].ID != a || l[0].MachineID != "nova" || l[0].NewMachineID != "nova" {
 		t.Errorf("mescla: %+v", l)
+	}
+	if l := fichas(ProvisionFilter{Replaces: "nova", Open: true}); len(l) != 1 || l[0].ID != c2 {
+		t.Errorf("mescla do que é trocado: %+v", l)
 	}
 }
 

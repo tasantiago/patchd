@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -112,6 +113,12 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 			take(o, fmt.Sprintf("na ficha %d", o.ID))
 		}
 	}
+	swapped := map[string]string{} // os antigos que já são trocados, e onde
+	for _, o := range past {
+		if o.ClosedAt == nil && o.ReplacesID != "" {
+			swapped[o.ReplacesID] = fmt.Sprintf("na ficha %d", o.ID)
+		}
+	}
 	out := make([]batchRowView, 0, len(rows))
 	for _, r := range rows {
 		v := batchRowView{Line: r.Line}
@@ -178,6 +185,22 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 				}
 			}
 		}
+		if r.Replaces != "" && v.Problem == "" { // o lugar do antigo vale mais do que onde o novo estava guardado, e menos do que a planilha diz
+			switch old, _ := provisionFind(all, nil, r.Replaces); {
+			case len(old) == 0:
+				v.Problem = "o computador antigo, “" + texto.Clip(r.Replaces, 60) + "”, não está no parque"
+			case len(old) > 1:
+				v.Problem = "mais de um computador combina com o antigo: " + equipNames(old)
+			case old[0].ID == o.MachineID:
+				v.Problem = "o antigo e o novo são o mesmo computador"
+			case swapped[old[0].ID] != "":
+				v.Problem = "o antigo já é trocado " + swapped[old[0].ID]
+			default:
+				o.Building, o.Room, o.Unit, o.Person = "", "", "", ""
+				takePlace(&o, old[0])
+				v.Notes = append(v.Notes, "no lugar do "+cmp.Or(firstLabel(old[0].Name), short(old[0].ID)))
+			}
+		}
 		set(&o.Tombo, tombo)
 		set(&o.Serial, serial)
 		set(&o.Hostname, name)
@@ -223,6 +246,9 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 				v.Problem = err.Error()
 			} else {
 				v.Problem = take(o, fmt.Sprintf("na linha %d", r.Line))
+			}
+			if v.Problem == "" && o.ReplacesID != "" {
+				swapped[o.ReplacesID] = fmt.Sprintf("na linha %d", r.Line)
 			}
 		}
 		o.Standards = suggestGroups(groups, past, o)
@@ -309,7 +335,7 @@ func (a *api) provisionBatchAction(w http.ResponseWriter, r *http.Request, s pan
 		o := x.Order
 		o.CreatedAt, o.CreatedBy = a.now(), s.Username
 		o.ID, err = a.store.CreateProvisionOrder(r.Context(), o, strings.TrimSpace(o.Reason+" (lista de "+strconv.Itoa(len(rows))+")"))
-		if errors.Is(err, store.ErrProvisionBusy) { // alguém abriu a ficha dele neste meio-tempo
+		if errors.Is(err, store.ErrProvisionBusy) || errors.Is(err, store.ErrProvisionReplaced) { // alguém abriu a ficha dele neste meio-tempo
 			x.Problem, err = err.Error(), nil
 			continue
 		}
@@ -479,7 +505,7 @@ func init() {
 {{range .Rows}}<tr><td class="num">{{.Line}}</td><td>{{.What}}{{with .Known}}<br><small class="muted">{{.}}</small>{{end}}{{if .Serial}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td>{{if .Hostname}}<code>{{.Hostname}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .ImageName}}{{.ImageName}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td>{{if .Problem}}<span class="nivel-pill grave">fica de fora</span><br><small>{{.Problem}}</small>{{else}}<span class="nivel-pill ok">pronta</span>{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}{{end}}</td></tr>{{end}}</tbody></table></div>
 {{if .Good}}<form class="acao" method="post" action="/painel/provisionamento/lote"><input type="hidden" name="acao" value="criar"><input type="hidden" name="lista" value="{{.List}}"><input type="hidden" name="imagem" value="{{.ImageID}}"><input type="hidden" name="setor" value="{{.Unit}}"><input type="hidden" name="predio" value="{{.Building}}"><input type="hidden" name="chamado" value="{{.Ticket}}"><input type="hidden" name="motivo" value="{{.Reason}}"><button type="submit">Abrir {{if eq .Good 1}}uma ficha{{else}}{{.Good}} fichas{{end}}</button></form>{{end}}</div>{{end}}
 <div class="card"><h2>{{if .Rows}}Corrigir a lista{{else}}A lista{{end}}</h2>{{if .Images}}<form class="formulario" method="post" action="/painel/provisionamento/lote">
-<div class="campo"><label for="lt-lista">Os computadores</label><textarea id="lt-lista" name="lista" rows="10" required spellcheck="false" placeholder="Tombo;Série;Setor&#10;41200;ABC1200;PROTOCOLO&#10;41201;ABC1201;BIBLIOTECA">{{.List}}</textarea><small class="muted">Copie da planilha com a linha dos títulos: Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado e Imagem, na ordem que estiver. Basta uma das três primeiras. Sem títulos, escreva só o tombo, a série ou o nome, um por linha. Até 200.</small></div>
+<div class="campo"><label for="lt-lista">Os computadores</label><textarea id="lt-lista" name="lista" rows="10" required spellcheck="false" placeholder="Tombo;Série;Setor&#10;41200;ABC1200;PROTOCOLO&#10;41201;ABC1201;BIBLIOTECA">{{.List}}</textarea><small class="muted">Copie da planilha com a linha dos títulos: Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo (o computador que sai, na troca), na ordem que estiver. Basta uma das três primeiras. Sem títulos, escreva só o tombo, a série ou o nome, um por linha. Até 200.</small></div>
 <div class="campo"><label for="lt-imagem">Imagem</label>{{$sel := .ImageID}}<select id="lt-imagem" name="imagem"><option value="0">A que cada setor costuma receber</option>{{range .Images}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}</option>{{end}}</select><small class="muted">Vale para as linhas que não dizem a imagem.</small></div>
 <div class="campo"><label for="lt-setor">Setor</label><input type="text" id="lt-setor" name="setor" maxlength="200" list="lt-setores" value="{{.Unit}}"><datalist id="lt-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist><small class="muted">Só se todos forem para o mesmo. Em branco, vale o da planilha ou o do patrimônio.</small></div>
 <div class="campo"><label for="lt-predio">Prédio</label><input type="text" id="lt-predio" name="predio" maxlength="200" list="lt-predios" value="{{.Building}}"><datalist id="lt-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
