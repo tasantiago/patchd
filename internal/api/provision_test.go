@@ -352,6 +352,16 @@ func TestProvisionamentoConferencias(t *testing.T) {
 		t.Errorf("sem avisos: %s", loc)
 	}
 
+	// O registro de um, com a série de outro: o tombo não está na ficha para denunciar.
+	for _, x := range []struct{ maquina, serie, quer string }{
+		{"PC-041202", "ABC1201", "A ficha é do PC-041202, mas a série dela é a do PC-041201"},
+		{"RECEPCAO", "OUTRA55", "o RECEPCAO tem a série 7654321, e a ficha diz OUTRA55"},
+	} {
+		p := n.fichaPronta(url.Values{"maquina": {x.maquina}, "serie": {x.serie}, "nome": {"TROCADO"}})
+		n.tem(x.maquina, n.ver(sessaoAdmin, p), x.quer, "Li os avisos acima")
+		n.manda(sessaoAdmin, p+"/cancelar", url.Values{"nota": {"série errada"}})
+	}
+
 	// Com alguém usando agora, e um caso de roubo aberto: não se formata.
 	est := estadoFora("fulano")
 	roubado := n.fichaPronta(url.Values{"maquina": {"PC-041201"}, "tombo": {"41201"}, "serie": {"ABC1201"}, "nome": {"PC-041201"}})
