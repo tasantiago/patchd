@@ -189,7 +189,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro 25H2", Source: `\\arquivos.exemplo.local\iso`, SHA256: strings.Repeat("a", 64), Expiry: "28/12 às 18:00", Until: time.Date(2026, 12, 30, 18, 5, 0, 0, time.UTC), Agent: []byte("msi"), At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
 	k.Answer.WipeDisk0 = true
 	f := pacote(t, k)
-	if len(f) != 6 || f["patchd/patchd-agente.msi"] != "msi" {
+	if len(f) != 7 || f["patchd/patchd-agente.msi"] != "msi" {
 		t.Fatalf("os arquivos: %v", len(f))
 	}
 	v := valores(t, []byte(f["autounattend.xml"]))
@@ -199,6 +199,15 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		if len(c) != 1 || !strings.Contains(c[0], `%d:\patchd\`+arq) || len(c[0]) > 259 {
 			t.Errorf("%s: %q", p, c)
 		}
+	}
+	if c := v["oobeSystem/Shell-Setup/FirstLogonCommands/SynchronousCommand/CommandLine"]; len(c) != 1 || !strings.Contains(c[0], `%WINDIR%\Setup\Scripts\patchd.cmd`) {
+		t.Errorf("a primeira entrada: %q", c)
+	}
+	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
+		t.Errorf("o passo do agente: %s", c)
+	}
+	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, `msiexec /i "%~dp0patchd-agente.msi" /qn`) || !strings.Contains(c, `del /q "%~dp0patchd-agente.msi"`) || strings.Contains(c, "{{") {
+		t.Errorf("o fim: %s", c)
 	}
 	doc := f["autounattend.xml"]
 	if strings.Index(doc, "confere.cmd") > strings.Index(doc, "<DiskConfiguration>") {
@@ -262,7 +271,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Errorf("sem apagar e sem prazo: %s", v)
 	}
 	k.Serial = ""
-	if f = pacote(t, k); len(f) != 4 || strings.Contains(f["autounattend.xml"], "confere") {
+	if f = pacote(t, k); len(f) != 5 || strings.Contains(f["autounattend.xml"], "confere") {
 		t.Errorf("sem série: %d arquivos", len(f))
 	}
 	for _, s := range []string{`A"B`, "A&B", "%PATH%", "A=B", "SÉRIE", "A\nB", "A)B"} {

@@ -106,15 +106,35 @@ End If
 WScript.Quit 77
 `
 
-// setupScript instala o agente antes da primeira entrada. O que ele faz fica escrito ao lado, no pen drive.
+// setupScript roda no meio da instalação, com o sistema já no disco: ali o Windows Installer ainda não funciona. Ele guarda o pacote no lugar em que o Windows
+// procura o que rodar no fim (%WINDIR%\Setup\Scripts\SetupComplete.cmd, documentado pela Microsoft), e soma a chamada ao que a imagem já tiver lá.
 const setupScript = `@echo off
-rem Instala o agente do patchd neste computador, antes da primeira entrada. O registro sai ao lado, em instalacao.txt.
-echo %date% %time% instalando o agente >> %1\patchd\instalacao.txt
+rem Guarda o agente do patchd para o fim da instalacao. O registro sai ao lado, em instalacao.txt.
+set D=%WINDIR%\Setup\Scripts
 if exist %1\patchd\sinal.txt curl.exe -K %1\patchd\sinal.txt{{CA}} >nul 2>&1
-msiexec /i %1\patchd\{{MSI}} /qn
-echo %date% %time% msiexec terminou com %errorlevel% (0 e instalado) >> %1\patchd\instalacao.txt
+md "%D%" 2>nul
+copy /y %1\patchd\{{MSI}} "%D%\" >nul
+rem O pacote tem o token deste computador: so o sistema e os administradores o leem.
+icacls "%D%\{{MSI}}" /inheritance:r /grant:r *S-1-5-18:F *S-1-5-32-544:F >nul
+copy /y %1\patchd\no-fim.cmd "%D%\patchd.cmd" >nul
+echo.>> "%D%\SetupComplete.cmd"
+echo if exist "%%~dp0patchd.cmd" call "%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"
+echo %date% %time% agente guardado para o fim da instalacao >> %1\patchd\instalacao.txt
 exit /b 0
 `
+
+// lastScript instala o agente no fim, e some. O Windows com a chave do fabricante ignora o SetupComplete.cmd: por isso a primeira entrada também o chama.
+const lastScript = `@echo off
+rem Instala o agente do patchd, uma vez, no fim da instalacao do Windows ou na primeira entrada.
+if not exist "%~dp0{{MSI}}" exit /b 0
+msiexec /i "%~dp0{{MSI}}" /qn /norestart
+if not %errorlevel%==0 if not %errorlevel%==3010 exit /b 0
+del /q "%~dp0{{MSI}}"
+(goto) 2>nul & del /q "%~f0"
+`
+
+// firstLogon é o que a primeira entrada roda.
+const firstLogon = `cmd /c if exist "%WINDIR%\Setup\Scripts\patchd.cmd" call "%WINDIR%\Setup\Scripts\patchd.cmd"`
 
 // signalConfig é o que o curl do Windows lê: o sinal de que o sistema já está no disco. Sem rede, ele desiste, e a instalação segue.
 const signalConfig = `url = "{{SINAL}}"
@@ -122,7 +142,8 @@ header = "Authorization: Bearer {{TOKEN}}"
 data = "etapa=copiado"
 silent
 ssl-no-revoke
-max-time = 20
+connect-timeout = 5
+max-time = 15
 `
 
 func fill(s string, pairs ...string) string {
@@ -210,8 +231,8 @@ func (k Kit) Write(w io.Writer) error {
 	if len(k.CA) > 0 {
 		ca = ` --cacert %1\patchd\ca.crt`
 	}
-	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi, "{{CA}}", ca))}}
-	k.Answer.Setup = onStick("agente.cmd")
+	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi, "{{CA}}", ca))}, {folder + "/no-fim.cmd", []byte(fill(lastScript, "{{MSI}}", msi))}}
+	k.Answer.Setup, k.Answer.First = onStick("agente.cmd"), firstLogon
 	if k.Signal != "" {
 		if strings.ContainsAny(k.Signal+k.Token, "\"\\\r\n") {
 			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
