@@ -57,8 +57,27 @@ func TestProvisionamentoEntrega(t *testing.T) {
 	if err := st.SavePosture(ctx, store.MachinePosture{MachineID: nova.id, Data: *posturaWin(func(p *protocol.Posture) { p.Volumes[0].Encrypted = bp(false) }), SeenAt: time.Now()}, nil); err != nil {
 		t.Fatal(err)
 	}
-	n.tem("a ficha leva ao relatório", n.ver(sessaoN1, p), `href="`+p+`/entrega"`, "Conferir e entregar")
+	// O que a pessoa procura primeiro: as impressoras e as pastas de rede de antes que ainda não estão neste.
+	antes, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{MachineID: nova.id})
+	diagnostico := func(id string, job int64, d protocol.Diagnosis) {
+		t.Helper()
+		d.CollectedAt = time.Now().UTC()
+		if err := st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: job, MachineID: id, ReceivedAt: time.Now(), Data: d}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	diagnostico(antes[0].MachineID, 1, protocol.Diagnosis{Printing: &protocol.DiagPrinting{Printers: []protocol.DiagPrinter{{Name: "Andar 7 <cor>", Default: true}, {Name: "Microsoft Print to PDF"}, {Name: "Sala 712"}}},
+		Shares: []protocol.DiagShare{{Person: `EXEMPLO\rui.lima`, Drive: "M:", Path: `\\arquivos.exemplo.local\protocolo`}, {Person: `EXEMPLO\ana.souza`, Drive: "P:", Path: `\\ARQUIVOS.exemplo.local\protocolo\`}, {Path: `\\arquivos.exemplo.local\geral`}}})
+	diagnostico(nova.id, 2, protocol.Diagnosis{Printing: &protocol.DiagPrinting{Printers: []protocol.DiagPrinter{{Name: "sala 712"}}}, Shares: []protocol.DiagShare{{Path: `\\arquivos.exemplo.local\geral`}}})
 	b := n.ver(sessaoN1, p+"/entrega")
+	n.tem("para refazer", b, "Para refazer com a pessoa", "(2)", "Impressora Andar 7 &lt;cor&gt; (a padrão)", `Pasta de rede M: \\arquivos.exemplo.local\protocolo`)
+	for _, x := range []string{"Print to PDF", "Sala 712</li>", `\geral</li>`} {
+		if strings.Contains(b, x) {
+			t.Errorf("para refazer: aparece %q, que é virtual ou já está nele", x)
+		}
+	}
+	n.tem("a ficha leva ao relatório", n.ver(sessaoN1, p), `href="`+p+`/entrega"`, "Conferir e entregar")
+	b = n.ver(sessaoN1, p+"/entrega")
 	n.tem("relatório", b, "está como WIN-7H2K9QX1P3L; a ficha pede PC-041200", "2 CVEs faltando, 1 com exploração conhecida", "Windows 11 Pro 25H2", "Segurança: ", "Ele tinha antes, e não tem agora", "Leitor de PDF", "Sistema antigo &lt;x&gt;",
 		"Registrar a entrega", "a entrega sai assim mesmo", "Formatação autorizada", "Voltou formatado")
 	if strings.Contains(b, "<li>Editor de textos</li>") {
@@ -90,7 +109,7 @@ func TestProvisionamentoEntrega(t *testing.T) {
 	src.fleet.Machines[0].State = "em_dia"
 	n.inventarioCom(nova, "Windows 11 Pro", "PC-041200", "ABC1200", "Leitor de PDF")
 	b = n.ver(sessaoTeste, p+"/entrega?feito=entregue")
-	n.tem("entregue", b, "Entrega registrada", "a Rui Lima", "está como WIN-7H2K9QX1P3L", "2 CVEs faltando", "vai com o monitor", "Sala 900", "Foi entregue assim", "Leitor de PDF")
+	n.tem("entregue", b, "Entrega registrada", "a Rui Lima", "está como WIN-7H2K9QX1P3L", "2 CVEs faltando", "vai com o monitor", "Sala 900", "Foi entregue assim", "Leitor de PDF", "Impressora Andar 7")
 	n.tem("a ficha", n.ver(sessaoTeste, p), "Entregue em", "a Rui Lima", "Relatório de entrega", "sem estar conforme")
 	if c, loc, _ := n.manda(sessaoN1, p+"/entregar", certo()); c != http.StatusSeeOther || !strings.Contains(loc, "não está pronta") {
 		t.Errorf("entregar duas vezes: %s", loc)

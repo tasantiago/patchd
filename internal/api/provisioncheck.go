@@ -48,9 +48,6 @@ type provisionCheck struct {
 
 // provisionChecks: o que se sabe do computador antes de alguém apagar o disco dele.
 func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []provisionCheck, err error) {
-	add := func(level, label, text string) {
-		out = append(out, provisionCheck{Level: level, Label: label, Text: text})
-	}
 	all, err := a.fleetEquip(ctx)
 	if err != nil {
 		return nil, err
@@ -58,6 +55,14 @@ func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []pro
 	images, err := a.store.ProvisionImages(ctx)
 	if err != nil {
 		return nil, err
+	}
+	return a.checksWith(ctx, o, all, images)
+}
+
+// checksWith: as conferências, com o parque e as imagens já lidos.
+func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, images []provision.Image) (out []provisionCheck, err error) {
+	add := func(level, label, text string) {
+		out = append(out, provisionCheck{Level: level, Label: label, Text: text})
 	}
 	for _, i := range images {
 		if i.ID == o.ImageID && !i.Active {
@@ -67,6 +72,7 @@ func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []pro
 	// Quem é este computador, pelo que o parque diz hoje.
 	var bySerial, byTombo []equip
 	var e *equip
+	const mismatch = "Tombo e série não batem"
 	for i := range all {
 		if s, ok := identity.NormalizeSerial(all[i].Serial); ok && o.Serial != "" && s == o.Serial {
 			bySerial = append(bySerial, all[i])
@@ -83,12 +89,20 @@ func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []pro
 	}
 	if len(bySerial) == 1 && o.Tombo != "" {
 		if t := patrimonio.Tombos(bySerial[0].Name); len(t) > 0 && !slices.Contains(t, o.Tombo) {
-			add(checkWarn, "Tombo e série não batem", fmt.Sprintf("Esta série é a do %s, e a ficha diz tombo %s. Um dos dois está errado, ou a plaqueta foi trocada.", equipNames(bySerial), o.Tombo))
+			add(checkWarn, mismatch, fmt.Sprintf("Esta série é a do %s, e a ficha diz tombo %s. Um dos dois está errado, ou a plaqueta foi trocada.", equipNames(bySerial), o.Tombo))
 		}
 	}
 	if len(byTombo) == 1 && o.Serial != "" {
 		if s, ok := identity.NormalizeSerial(byTombo[0].Serial); ok && s != o.Serial {
-			add(checkWarn, "Tombo e série não batem", fmt.Sprintf("O computador deste tombo no parque é o %s, de série %s.", equipNames(byTombo), s))
+			add(checkWarn, mismatch, fmt.Sprintf("O computador deste tombo no parque é o %s, de série %s.", equipNames(byTombo), s))
+		}
+	}
+	// O registro da ficha e a série dela são de equipamentos diferentes: o pen drive apaga o da série, e as conferências olham o do registro.
+	if e != nil && o.Serial != "" && !slices.ContainsFunc(out, func(c provisionCheck) bool { return c.Label == mismatch }) {
+		if s, ok := identity.NormalizeSerial(e.Serial); ok && s != o.Serial {
+			add(checkWarn, "Número de série", fmt.Sprintf("No parque, o %s tem a série %s, e a ficha diz %s: é o computador desta outra série que vai ser apagado.", equipNames([]equip{*e}), s, o.Serial))
+		} else if len(bySerial) == 1 && bySerial[0].ID != e.ID {
+			add(checkWarn, "Número de série", fmt.Sprintf("A ficha é do %s, mas a série dela é a do %s: é ele que vai ser apagado.", equipNames([]equip{*e}), equipNames(bySerial)))
 		}
 	}
 	if e == nil && len(bySerial) == 1 {
@@ -220,6 +234,11 @@ func confirms(o provision.Order, typed string) bool {
 
 // authorizeFormat confere e autoriza. refusal: por que não.
 func (a *api) authorizeFormat(ctx context.Context, o provision.Order, seen time.Time, days int, aware bool, by string) (expires time.Time, detail, refusal string, err error) {
+	return a.authorizeWith(ctx, o, seen, days, aware, by, a.provisionChecks)
+}
+
+// authorizeWith é o authorizeFormat com as conferências de quem chama: em lote, o parque é lido uma vez só.
+func (a *api) authorizeWith(ctx context.Context, o provision.Order, seen time.Time, days int, aware bool, by string, check func(context.Context, provision.Order) ([]provisionCheck, error)) (expires time.Time, detail, refusal string, err error) {
 	now := a.now().UTC().Truncate(time.Microsecond)
 	switch {
 	case !o.Editable(now):
@@ -227,7 +246,7 @@ func (a *api) authorizeFormat(ctx context.Context, o provision.Order, seen time.
 	case !slices.Contains(provision.Terms, days):
 		return expires, "", "escolha o prazo da lista", nil
 	}
-	checks, err := a.provisionChecks(ctx, o)
+	checks, err := check(ctx, o)
 	if err != nil {
 		return expires, "", "", err
 	}

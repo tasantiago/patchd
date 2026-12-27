@@ -97,11 +97,15 @@ type provisionListView struct {
 	Open, Closed []provisionRow
 	Images       int // em uso
 	Q            string
+	CanAuthorize bool // e há ao menos uma ficha esperando
 }
 
 // provisionListPage: GET /painel/provisionamento.
 func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 	v := provisionListView{pageBase: a.base(r, "Provisionamento", "provisionamento")}
+	if n, _ := strconv.Atoi(r.URL.Query().Get("feitas")); n > 0 && n <= provision.MaxBatch {
+		v.Flash = countOf(n, "Uma ficha aberta.", "%d fichas abertas.") + " Falta autorizar a formatação."
+	}
 	l, err := a.store.ProvisionOrders(r.Context(), store.ProvisionFilter{Limit: 2000})
 	if err != nil {
 		a.internalError(w, r, "ler as fichas", err)
@@ -110,6 +114,7 @@ func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 	for _, o := range l {
 		if o.ClosedAt == nil {
 			v.Open = append(v.Open, a.provisionRow(o))
+			v.CanAuthorize = v.CanAuthorize || o.Editable(a.now()) && v.Admin
 		} else if len(v.Closed) < maxProvisionClosed {
 			v.Closed = append(v.Closed, a.provisionRow(o))
 		}
@@ -176,6 +181,14 @@ type provisionForm struct {
 	Units  []string
 	Places []string
 	Known  string // o computador do parque, em uma linha
+	Groups []groupChoice
+}
+
+// groupChoice é um grupo da Padronização, marcado quando o computador (ou o último do setor) já estava nele.
+type groupChoice struct {
+	ID          int64
+	Name, About string
+	On          bool
 }
 
 type provisionNewView struct {
@@ -333,7 +346,66 @@ func (a *api) provisionForm(ctx context.Context, o provision.Order, all []equip,
 		f.ImageID, f.Why = suggestImage(f.Images, past, o.Unit, osNow)
 	}
 	f.Units, f.Places = assetNames(assets)
+	groups, err := a.standardGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.ID == 0 && o.Standards == nil && len(groups) > 0 { // a ficha nova começa com o que o computador, ou o último do setor, já tem
+		past, err := a.store.ProvisionOrders(ctx, store.ProvisionFilter{Limit: 2000})
+		if err != nil {
+			return nil, err
+		}
+		o.Standards = suggestGroups(groups, past, o)
+	}
+	for _, g := range groups {
+		f.Groups = append(f.Groups, groupChoice{g.ID, g.Name, g.Description, slices.Contains(o.Standards, g.ID)})
+	}
 	return f, nil
+}
+
+// standardGroups: os grupos da Padronização em que um computador entra: ativos, e que não valem para todos.
+func (a *api) standardGroups(ctx context.Context) ([]store.StandardizationPolicy, error) {
+	all, err := a.store.StandardizationPolicies(ctx)
+	return slices.DeleteFunc(all, func(p store.StandardizationPolicy) bool { return !p.Enabled || p.AllMachines }), err
+}
+
+// suggestGroups: os grupos em que o registro de antes está; sem nenhum, os da última ficha do mesmo setor. past vem da mais nova para a mais antiga.
+func suggestGroups(groups []store.StandardizationPolicy, past []provision.Order, o provision.Order) []int64 {
+	var out []int64
+	for _, g := range groups {
+		if o.MachineID != "" && slices.Contains(g.Machines, o.MachineID) {
+			out = append(out, g.ID)
+		}
+	}
+	if len(out) > 0 || o.Unit == "" {
+		return out
+	}
+	var last *provision.Order
+	for i, x := range past {
+		if strings.EqualFold(x.Unit, o.Unit) && x.State != provision.Canceled && len(x.Standards) > 0 && (last == nil || x.ID > last.ID) {
+			last = &past[i]
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	for _, g := range groups {
+		if slices.Contains(last.Standards, g.ID) {
+			out = append(out, g.ID)
+		}
+	}
+	return out
+}
+
+// groupNames: os nomes dos grupos, na ordem deles. O que foi excluído não aparece.
+func groupNames(groups []store.StandardizationPolicy, ids []int64) string {
+	var out []string
+	for _, g := range groups {
+		if slices.Contains(ids, g.ID) {
+			out = append(out, g.Name)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // assetNames: os setores e os prédios do patrimônio, para completar o que se escreve.
@@ -409,6 +481,16 @@ func (a *api) readProvision(r *http.Request) (o provision.Order, image provision
 		return o, image, "escolha a imagem", nil
 	}
 	o.ImageName = image.Name
+	groups, err := a.standardGroups(r.Context())
+	if err != nil {
+		return o, image, "", err
+	}
+	o.Standards = []int64{}
+	for _, g := range groups { // só os que existem, e estão ativos
+		if slices.Contains(r.PostForm["grupo"], strconv.FormatInt(g.ID, 10)) {
+			o.Standards = append(o.Standards, g.ID)
+		}
+	}
 	if e := o.Validate(image.OS); e != nil {
 		return o, image, e.Error(), nil
 	}
@@ -548,6 +630,9 @@ func provisionChanges(old, now provision.Order) string {
 			out = append(out, fmt.Sprintf("%s: %s → %s", c.what, dash(texto.Clip(c.a, 80)), dash(texto.Clip(c.b, 80))))
 		}
 	}
+	if !slices.Equal(old.Standards, now.Standards) {
+		out = append(out, "programas do setor")
+	}
 	return strings.Join(out, "; ")
 }
 
@@ -685,6 +770,16 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
 		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
+	if len(o.Standards) > 0 {
+		groups, err := a.standardGroups(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler a Padronização", err)
+			return
+		}
+		if n := groupNames(groups, o.Standards); n != "" {
+			v.Target = append(v.Target, paramRow{Label: "Programas do setor", Value: n})
+		}
+	}
 	v.Authorized = (o.State == provision.Authorized || o.State == provision.Installing) && !v.Edit
 	if o.StageAt != nil && v.Authorized {
 		v.Stage = &stageView{Text: provision.StageLabel(o.Stage), When: ago(a.now().Sub(*o.StageAt)), Bad: o.Stage == provision.StageWrong || o.Stage == provision.StageHalted,
@@ -883,7 +978,7 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
@@ -917,13 +1012,15 @@ func init() {
 <div class="campo"><label for="pv-pessoa">Quem vai usar</label><input type="text" id="pv-pessoa" name="pessoa" maxlength="120" value="{{.Person}}"></div>
 <div class="campo"><label for="pv-chamado">Chamado</label><input type="text" id="pv-chamado" name="chamado" maxlength="60" value="{{.Ticket}}"><small class="muted">O número no sistema de chamados, se houver.</small></div>
 <div class="campo"><label for="pv-motivo">Motivo</label><textarea id="pv-motivo" name="motivo" rows="2" maxlength="500" placeholder="Ex.: disco trocado; computador novo para quem chegou. Não escreva senhas.">{{.Reason}}</textarea></div></div>
+{{if .Groups}}<div class="card"><h2>Os programas do setor</h2><p class="muted">Os grupos da Padronização em que ele entra assim que voltar: o agente instala o que eles pedem.</p><fieldset class="escolhas"><legend class="sr">Grupos</legend>{{range .Groups}}<label class="opcao"><input type="checkbox" name="grupo" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .About}}<small>{{.}}</small>{{end}}</span></label>
+{{end}}</fieldset></div>{{end}}
 <p class="acoes"><button type="submit">{{if .New}}Abrir a ficha{{else}}Salvar{{end}}</button> <a href="{{.Action}}">Voltar sem gravar</a></p></form>{{end}}
 {{else}}<div class="card">{{template "prov-busca" .}}</div>{{end}}
 {{template "fim"}}`))
 
 	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Row.Hostname}} <span class="nivel-pill {{.Row.Class}}">{{.Row.StateText}}</span></h1>
-<p class="muted">Ficha nº {{.Row.ID}}, aberta em {{.Row.Created}} por {{.Row.CreatedBy}}.</p></div><div class="maq-acoes">{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
+<p class="muted">Ficha nº {{.Row.ID}}, aberta em {{.Row.Created}} por {{.Row.CreatedBy}}.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas?ficha={{.Row.ID}}">Etiqueta</a>{{end}}{{if and .Support .Edit}}<a class="btn" href="{{.Row.Href}}/alterar">Alterar</a>{{end}}{{if .Machine}}<a class="btn" href="{{.Machine}}">Página do computador</a>{{end}}</div></header>
 {{if not .Open}}<p class="aviso">{{if eq .Row.State "cancelada"}}Cancelada{{else}}Entregue{{end}} em {{.Row.Closed}} por {{.Row.ClosedBy}}{{with .Row.Delivery}}, a {{.To}}{{end}}{{if .Row.CloseNote}}: {{.Row.CloseNote}}{{end}}</p>{{end}}
 {{if .Authorized}}<div class="card" id="formatar"><div class="card-cab"><h2>{{if eq .Row.State "instalando"}}Instalando{{else}}Pode formatar{{end}}</h2><span class="muted">até {{.Row.Expires}}, autorizado por {{.Row.AuthorizedBy}}</span></div>{{with .Stage}}<p class="aviso {{if or .Bad .Quiet}}atencao{{else}}ok{{end}}" id="etapa"><b>{{.Text}}</b> {{.When}}.{{if .Bad}} Nada foi apagado: veja a história abaixo.{{else if .Quiet}} Faz tempo que ele não dá sinal: veja se a instalação parou numa pergunta.{{else if .Copied}} Falta a primeira partida, em que o agente se instala; a ficha percebe sozinha.{{else}} O próximo sinal vem quando o sistema estiver no disco.{{end}}</p>{{end}}<ol class="roteiro"><li><b>Confira o equipamento.</b> {{if .Row.Tombo}}Tombo <code>{{.Row.Tombo}}</code>{{if .Row.Serial}} e série <code>{{.Row.Serial}}</code>{{end}}{{else}}Série <code>{{.Row.Serial}}</code>{{end}}, na plaqueta e na etiqueta. Se não for este, pare.</li>
 {{if .Format}}<li><b>Guarde os arquivos.</b> O que só existe nele está na folha <a href="{{.Format}}">Antes de formatar</a>.</li>{{end}}<li><b>Instale {{.Row.ImageName}}</b>{{with .Image.Source}}, que está em {{.}}{{end}}.</li><li><b>Dê o nome <code>{{.Row.Hostname}}</code></b> ao computador e instale o agente do patchd.</li></ol>{{with .Media}}{{if not .Problem}}<p>O pen drive abaixo já faz os dois últimos passos.</p>{{end}}{{end}}

@@ -155,6 +155,10 @@ func testarProvisionamento(t *testing.T, st contratoProvisionamento, registra fu
 		t.Errorf("as que mudaram há pouco: %+v", l)
 	}
 	// O computador volta: a ficha guarda o registro novo, e continua achável pelos dois.
+	// A primeira tentativa de instalar foi refeita: vale o último registro.
+	if ok, err := st.ArriveProvisionOrder(ctx, a, "velha", "", "WIN-1", agora.Add(time.Hour)); !ok || err != nil {
+		t.Fatalf("a primeira tentativa: %t %v", ok, err)
+	}
 	if ok, err := st.ArriveProvisionOrder(ctx, a, "nova", "", "PC-041200", agora.Add(2*time.Hour)); !ok || err != nil {
 		t.Fatalf("chegada: %t %v", ok, err)
 	}

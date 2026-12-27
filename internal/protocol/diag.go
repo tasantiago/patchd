@@ -227,6 +227,17 @@ type DiagPrinter struct {
 	Jobs    int    `json:"jobs,omitempty"`
 }
 
+// VirtualPrinter: a que um programa cria, e não gasta papel.
+func VirtualPrinter(name string) bool {
+	n := strings.ToLower(name)
+	for _, v := range []string{"print to pdf", "xps document", "onenote", "fax", "pdfcreator", "pdf24", "cutepdf"} {
+		if strings.Contains(n, v) {
+			return true
+		}
+	}
+	return false
+}
+
 // DiagShare: uma pasta de rede da pessoa (a unidade mapeada) ou montada no sistema, e se ela abre. Nada do
 // que há dentro.
 type DiagShare struct {

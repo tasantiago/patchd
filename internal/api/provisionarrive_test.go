@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,4 +163,50 @@ func TestProvisionamentoApontar(t *testing.T) {
 	q := n.fichaPronta(url.Values{"serie": {"CLONE77"}, "nome": {"PC-041300"}})
 	n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", uuidC, "CLONE77", "PC-041300")
 	n.tem("clonada", n.ver(sessaoAdmin, q), "Imagem clonada", "sysprep no Windows")
+}
+
+// Os programas do setor: a ficha começa com os grupos em que o computador já estava, e ele volta para eles, com o registro novo.
+func TestProvisionamentoProgramasDoSetor(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	velha := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", uuidA, "ABC1200", "PC-041200")
+	n.inventario(velha, "Windows 10 Pro", "PC-041200", "ABC1200")
+	for _, p := range []store.StandardizationPolicy{{Name: "Financeiro", Description: "os do setor", Enabled: true, Machines: []string{velha.id}}, {Name: "RH", Enabled: true, ADGroups: []string{"GG_RH"}},
+		{Name: "Básico", Enabled: true, AllMachines: true}, {Name: "Rascunho"}} {
+		p.Apps = []string{"7zip"}
+		if _, err := st.SaveStandardizationPolicy(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, _, _ := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther {
+		t.Fatal(c)
+	}
+	b := n.ver(sessaoAdmin, "/painel/provisionamento/nova?maquina="+velha.id)
+	n.tem("nova", b, "Os programas do setor", `name="grupo" value="1" checked`, `name="grupo" value="2">`, "os do setor")
+	if strings.Contains(b, "Básico") || strings.Contains(b, "Rascunho") {
+		t.Error("oferece o que já vale para todos, ou o que não está ativo")
+	}
+	p := n.fichaPronta(url.Values{"maquina": {velha.id}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}, "setor": {"PROTOCOLO"}, "grupo": {"1", "3", "999"}})
+	n.tem("a ficha", n.ver(sessaoTeste, p), "Programas do setor", "Financeiro")
+	n.tem("alterar", n.ver(sessaoAdmin, p+"/alterar"), `name="grupo" value="1" checked`, `name="grupo" value="2">`)
+	if _, loc, _ := n.manda(sessaoAdmin, p, url.Values{"imagem": {"1"}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}, "setor": {"PROTOCOLO"}, "grupo": {"1", "2"}}); !strings.HasSuffix(loc, "feito=alterada") {
+		t.Fatal(loc)
+	}
+	n.tem("a história", n.ver(sessaoTeste, p), "programas do setor", "Financeiro, RH")
+	// A próxima ficha do mesmo setor já vem com os dele.
+	n.tem("o vizinho", n.ver(sessaoAdmin, "/painel/provisionamento/lote"), "A lista")
+	_, _, b = n.manda(sessaoAdmin, "/painel/provisionamento/lote", url.Values{"lista": {"Tombo;Série;Nome;Setor\n70001;SN70001;PC-070001;Protocolo"}})
+	n.tem("lote", b, "programas do setor: Financeiro, RH")
+
+	nova := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000003", uuidA, "ABC1200", "PC-041200")
+	l, _ := st.StandardizationPolicies(ctx)
+	for _, g := range l {
+		if quer := g.Name == "Financeiro" || g.Name == "RH"; slices.Contains(g.Machines, nova.id) != quer {
+			t.Errorf("%s: %v", g.Name, g.Machines)
+		}
+	}
+	if e, _ := st.AuditEvents(ctx, store.AuditFilter{Action: "provisionamento.grupos"}); len(e) != 1 || e[0].Username != "patchd" || !strings.Contains(e[0].Detail, "Financeiro, RH") || e[0].Target != nova.id {
+		t.Errorf("auditoria: %+v", e)
+	}
 }

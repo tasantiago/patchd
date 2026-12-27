@@ -170,7 +170,7 @@ func newIndex(list []Machine, seen []Sighting) *index {
 		}
 		name := nameKey(m.Name)
 		add(x.byName, name, i)
-		add(x.byLoose, fold(name), i)
+		add(x.byLoose, Fold(name), i)
 		if len(name) > netbiosLen {
 			add(x.byCut, name[:netbiosLen], i)
 		}
@@ -200,7 +200,7 @@ const netbiosLen = 15
 // named: os computadores com este nome, inteiro, cortado ou escrito de outro jeito.
 func (x *index) named(name string) []int {
 	k := nameKey(name)
-	for _, l := range [][]int{x.byName[k], x.byCut[k], x.byLoose[fold(k)]} {
+	for _, l := range [][]int{x.byName[k], x.byCut[k], x.byLoose[Fold(k)]} {
 		if len(l) > 0 {
 			return l
 		}

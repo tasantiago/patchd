@@ -182,6 +182,18 @@ quem resolve.
 | E | Desinstalador registrado que qualquer usuário troca | O agente confere as permissões do arquivo e das pastas antes de rodar (W8) | Um programa em pasta aberta não sai pelo patchd até a permissão ser corrigida |
 | D | Pedido malicioso no canal local, ou aparelho malicioso na rede | Um pânico não para o serviço (W13) | — |
 
+### 4.11 O provisionamento e o pen drive de instalação (docs/provisionamento.md)
+
+| | Ameaça | Controle | Lacuna |
+|---|---|---|---|
+| D | Formatar o computador errado | O pen drive é de um computador só: confere a série antes de tocar no disco e para se for outra; apagar sem perguntar pede o tombo escrito outra vez, e só vale com um disco interno só; a autorização mostra antes os avisos (alguém usando, caso de roubo aberto, tombo e série que não batem) | Sem a série na ficha, não há conferência: quem escolhe o disco é a pessoa |
+| D | Um administrador, ou a sessão roubada dele, manda formatar o parque | O servidor não apaga disco nenhum, e nenhum job formata: alguém precisa estar na frente do computador, com o pen drive | — |
+| E | Formatar sem autorização | O pen drive só sai de uma ficha autorizada, e pergunta ao servidor se ela ainda vale antes de tocar no disco | Quem tem outro pen drive formata do mesmo jeito: a volta sem ficha aparece no Histórico de formatações. Sem rede na hora, o pen drive segue |
+| I | Pen drive perdido: ele tem o token da ficha e a senha da conta local daquele computador | O token registra até 3 vezes, vence 3 dias depois da autorização e cai com o cancelamento, com a entrega ou com um pen drive mais novo; a senha é sorteada para cada ficha, e a troca automática assume depois | Até lá, quem o achar registra um computador falso no lugar do da ficha, e sabe a senha local daquele computador |
+| S | Alguém dá sinal no lugar do pen drive (rota sem sessão) | Só com o token da ficha, de 256 bits; o sinal move a ficha de *autorizada* para *instalando*, e nada mais; a resposta é *pode* ou *não* | — |
+| I | Resposta pronta pela rede, a quem disser a série | Não existe, de propósito: a série não é segredo, e a resposta leva o token e a senha | — |
+| E | Atendimento usa a ficha para instalar programas | Só escolhe entre os grupos que um administrador fez e ativou, e a ficha é autorizada depois | — |
+
 ## 5. Achados desta revisão
 
 - **F1 — A chave de jobs é a chave do parque.** Quem controla o servidor (ou só lê o arquivo da

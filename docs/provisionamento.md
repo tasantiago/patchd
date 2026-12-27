@@ -35,10 +35,25 @@ sabe: a série, o setor, a sala, o prédio, quem usa.
 - **Já tem ficha aberta?** A busca leva a ela. Um computador só está numa ficha aberta por vez, e um nome não vai para dois ao mesmo tempo.
 - **O computador novo**, que não está em lugar nenhum, entra com o tombo e a série da etiqueta.
 
+- **Os programas do setor** são os grupos da [Padronização](padronizacao.md): a ficha começa com os que o computador já tinha, ou com os da última ficha do
+  setor. Quando ele volta, com um registro novo, entra neles, e o agente instala o que eles pedem.
+
 A **série** é o que faz o patchd reconhecer o computador depois de formatado, porque é o que não muda. Há fabricantes que gravam ali um texto igual
 em todos ("Default string", "To be filled by O.E.M."): esse não serve, e o patchd avisa. Sem a série, o nome na rede precisa ter o tombo.
 
 Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](antes-de-formatar.md): o que só existe nele e se perderia.
+
+### Vários de uma vez
+
+**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem, na ordem
+que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
+mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
+
+**Autorizar vários**, do administrador, libera juntos os computadores **sem aviso nenhum** (os novos, em geral): marque, e escreva quantos marcou. O que tem
+algum aviso continua sendo autorizado um a um, na página dele, depois de lido.
+
+**Etiquetas** imprime a etiqueta de cada computador com ficha aberta: na bancada, a câmera do celular abre a ficha, com o que falta nele
+([etiquetas.md](etiquetas.md)).
 
 ## 3. Autorizar a formatação
 
@@ -84,22 +99,44 @@ senha da conta local. Se a série não for a da ficha, a instalação **para ant
 
 **O disco.** De costume, *o técnico escolhe na tela* em que disco e partição instalar. *Apagar o disco interno inteiro, sem perguntar* pede o tombo escrito
 outra vez, só existe para a ficha que tem a série, e só vale para o computador de **um disco só**: com dois, a instalação para e avisa.
+No Windows, também para se o computador ligou no modo antigo (BIOS ou *Legacy*): as partições são as do UEFI.
 
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
 sem senha.
 
-**O agente** se instala no Windows antes da primeira entrada, e no Linux na primeira partida (`journalctl -u patchd-primeira-partida`): antes disso o sistema
-ainda não tem identidade própria.
+**O agente** se instala no fim: no Windows, antes da tela de entrada (o `SetupComplete.cmd`, da Microsoft) ou, se o fabricante o desligou, na primeira entrada
+da conta local; no Linux, na primeira partida (`journalctl -u patchd-primeira-partida`). Antes disso o sistema ainda não tem identidade própria.
 
 **A ativação do Windows.** Com *Ativação por volume* marcada, vai a chave de cliente KMS que a Microsoft publica para aquela edição: ela não ativa nada
-sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a chave gravada no equipamento pelo fabricante.
+sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a
+chave gravada na placa pelo fabricante; no computador que não tem uma, o instalador pergunta: *Não tenho a chave do produto*, e depois a edição.
 
 **O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; cancelar a
 ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
 O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
+
+### Acompanhar a instalação
+
+Se a rede já funciona durante a instalação, o pen drive conta ao servidor em que ponto está, e a ficha e a mensagem do canal acompanham:
+
+| Sinal | O que quer dizer |
+|---|---|
+| **A instalação começou** | É o computador certo, e o disco vai ser usado. A ficha passa a *instalando* |
+| **O sistema está no disco** | Falta a primeira partida, em que o agente se instala |
+| **Ligado em outro computador** | A série não é a da ficha. Ele parou sem tocar no disco, e a ficha diz qual era a série. Sai uma mensagem nova no canal |
+| **Parou antes de tocar no disco** | Era para apagar sem perguntar, e o computador tem mais de um disco, ou nenhum |
+
+Antes de tocar no disco, o pen drive confere também **se a formatação ainda está autorizada**:
+
+- **pelo relógio do computador**, em todos: vencida há mais de um dia, ele para e avisa;
+- **perguntando ao servidor**, no Linux: se a autorização foi desfeita, a ficha foi cancelada ou entregue, ou há um pen drive mais novo dela, ele para. Sem
+  resposta ele segue: a rede de uma sala nova pode não estar pronta, e a autorização já foi dada.
+
+O instalador do **Windows** ainda não tem rede nessa hora. Por isso, nele, a ficha só sabe da instalação quando o sistema já está no disco, e o computador errado
+aparece na tela dele, e não na ficha.
 
 ## 5. O computador volta
 
@@ -116,6 +153,8 @@ que o computador declara: servem para acompanhar, e não dão acesso a nada.
 A ficha compara o que voltou com o que foi pedido e avisa: o **nome** diferente, o **sistema** trocado, e a **imagem clonada** sem gerar identidade nova
 (sysprep no Windows, `/etc/machine-id` no Linux), que confunde dois computadores num só. Se ninguém tinha autorizado, ou se a autorização já tinha
 vencido, isso fica escrito na história.
+
+**Deu errado, e o técnico refez a instalação** com o mesmo pen drive? A ficha segue com o registro novo, e o relatório sai dele.
 
 O registro de antes continua no parque, parado. O administrador o incorpora ao novo por um link na própria ficha, e a história do equipamento fica num
 lugar só.
@@ -141,6 +180,9 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
+
+**Para refazer com a pessoa** lista as impressoras e as pastas de rede que o último diagnóstico viu no computador de antes, e que ainda não estão neste. É o que
+ela vai procurar primeiro. Para a lista existir, faça o [diagnóstico](diagnostico.md) antes de formatar.
 
 **Registrar a entrega** pede quem recebeu e confirma o destino. Se algo não está conforme, é preciso marcar que a entrega sai assim mesmo, e isso fica
 escrito. O relatório é **guardado como estava** naquela hora: o que o computador virar depois não o muda.
@@ -191,10 +233,12 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
+| Preparar vários, pela planilha | não | sim | sim |
+| Autorizar vários de uma vez | não | não | sim |
 | Baixar o pen drive de um computador já autorizado | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.

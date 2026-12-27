@@ -37,7 +37,7 @@ func (a *api) provisionStale() {
 	a.provisioning.mu.Unlock()
 }
 
-// awaited: as fichas que esperam o computador voltar.
+// awaited: as fichas que esperam o computador voltar, e as que ele já voltou e ainda não foi entregue: a instalação pode ser refeita com o mesmo pen drive.
 func (a *api) awaited(ctx context.Context) ([]provision.Order, error) {
 	c := &a.provisioning
 	c.mu.Lock()
@@ -47,7 +47,7 @@ func (a *api) awaited(ctx context.Context) ([]provision.Order, error) {
 		if err != nil {
 			return c.orders, err
 		}
-		c.orders = slices.DeleteFunc(l, func(o provision.Order) bool { return o.State == provision.Installed })
+		c.orders = l
 		c.at = now
 	}
 	return c.orders, nil
@@ -67,9 +67,11 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 	if err != nil {
 		a.logger.Error("provisionamento: ler o token do computador", "machine_id", id, "error", err, "request_id", RequestID(ctx))
 	}
-	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.ID == byToken })
+	i := slices.IndexFunc(orders, func(o provision.Order) bool { return o.ID == byToken && o.NewMachineID != id })
 	if i < 0 {
-		i = slices.IndexFunc(orders, func(o provision.Order) bool { return o.MachineID != id && o.Recognizes(serial, hostname) })
+		i = slices.IndexFunc(orders, func(o provision.Order) bool {
+			return o.State != provision.Installed && o.MachineID != id && o.Recognizes(serial, hostname)
+		})
 	}
 	if i < 0 {
 		return
@@ -79,12 +81,17 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 		a.logger.Error("provisionamento: "+what, "machine_id", id, "ficha", o.ID, "error", err, "request_id", RequestID(ctx))
 	}
 	// Só vale o registro feito depois da ficha: um computador que já estava no parque não foi formatado.
-	since, err := a.store.EnrolledAt(ctx, []string{id})
+	since, err := a.store.EnrolledAt(ctx, []string{id, o.NewMachineID})
 	if err != nil {
 		fail("ler quando o computador se registrou", err)
 		return
 	}
-	if at, ok := since[id]; !ok || at.Before(o.CreatedAt) {
+	at, ok := since[id]
+	if !ok || at.Before(o.CreatedAt) {
+		return
+	}
+	// Refeita, a instalação é a mais nova das duas. Sem isto, o pen drive usado em dois computadores passaria a ficha de um para o outro a cada inventário.
+	if last, ok := since[o.NewMachineID]; ok && !at.After(last) {
 		return
 	}
 	// A mesma instalação que se registrou outra vez (perdeu a credencial, por exemplo) também não.
@@ -109,6 +116,8 @@ func (a *api) noteArrival(ctx context.Context, id, serial, hostname string) {
 func (a *api) arrive(ctx context.Context, o provision.Order, id, hostname, by string) (bool, error) {
 	detail := "com o nome " + cmp.Or(hostname, short(id))
 	switch {
+	case o.State == provision.Installed:
+		detail += "; a instalação foi refeita, e a ficha segue com o registro novo"
 	case o.State == provision.Prepared:
 		detail += "; ninguém tinha autorizado a formatação"
 	case o.Expired(a.now()):
@@ -116,7 +125,22 @@ func (a *api) arrive(ctx context.Context, o provision.Order, id, hostname, by st
 	}
 	ok, err := a.store.ArriveProvisionOrder(ctx, o.ID, id, by, texto.Clip(detail, 400), a.now())
 	a.provisionStale()
+	if ok && err == nil {
+		a.joinGroups(ctx, o, id)
+	}
 	return ok, err
+}
+
+// joinGroups põe o computador que voltou nos grupos da Padronização que a ficha diz. É o último passo da volta: a falha vai para o log, e a ficha segue.
+func (a *api) joinGroups(ctx context.Context, o provision.Order, id string) {
+	names, err := a.store.JoinStandardization(ctx, id, o.Standards, store.StandardizationAuthor)
+	if err != nil {
+		a.logger.Error("provisionamento: o computador não entrou nos grupos da Padronização", "machine_id", id, "ficha", o.ID, "error", err, "request_id", RequestID(ctx))
+		return
+	}
+	if len(names) > 0 {
+		a.auditServer(ctx, "provisionamento.grupos", id, texto.Clip(fmt.Sprintf("ficha %d · %s · entrou em: %s", o.ID, o.Hostname, strings.Join(names, ", ")), 600))
+	}
 }
 
 // provisionLinkAction: POST /painel/provisionamento/{id}/pronto (computador): quem atende diz qual é, quando o servidor não reconheceu.
@@ -144,6 +168,10 @@ func (a *api) provisionLinkAction(w http.ResponseWriter, r *http.Request, s pane
 	slices.SortFunc(hits, func(x, y equip) int { return y.LastSeen.Compare(x.LastSeen) })
 	if len(hits) == 0 {
 		refuse("não há nenhum computador com esse nome no parque; o agente já se registrou?")
+		return
+	}
+	if o.State == provision.Installed {
+		refuse("a ficha não estava esperando um computador")
 		return
 	}
 	done, err := a.arrive(r.Context(), o, hits[0].ID, hits[0].Name, s.Username)

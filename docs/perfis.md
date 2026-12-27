@@ -12,6 +12,8 @@ Três perfis. Cada um faz tudo o que o anterior faz.
 | Pedir a folha [Antes de formatar](antes-de-formatar.md) | não | sim | sim |
 | Abrir, alterar e cancelar uma ficha de [provisionamento](provisionamento.md) | não | sim | sim |
 | Autorizar a formatação de um computador | não | só com o parâmetro ligado | sim |
+| Autorizar a formatação de vários juntos | não | não | sim |
+| Baixar o pen drive de instalação de um computador já autorizado | não | sim | sim |
 | Cadastrar as imagens de instalação | não | não | sim |
 | Montar a [visita a um prédio](visita.md) | não | sim | sim |
 | Instalar um programa da lista do Linux ([linux.md](linux.md)) | não | sim | sim |
