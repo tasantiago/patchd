@@ -117,6 +117,15 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		Unit: longo[:200], Person: longo[:120], Ticket: longo[:60], Reason: longo, CreatedAt: agora, CreatedBy: longo[:60]}, longo)
 	_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41201", ImageID: 1, ImageName: longo[:80], Hostname: longo[:62], Unit: longo[:200], Person: longo[:120], CreatedAt: agora, CreatedBy: longo[:60]}, "")
 	_, _ = st.ArriveProvisionOrder(ctx, 2, maq.MachineID, longo[:60], longo, agora)
+	// E uma autorizada, com o pen drive ligado no computador errado, e os programas do setor.
+	grupo, _ := st.SaveStandardizationPolicy(ctx, store.StandardizationPolicy{Name: longo[:80], Description: longo + longo[:200], Enabled: true, Machines: []string{maq.MachineID}, Apps: []string{"7zip"}})
+	_, _ = st.CreateProvisionOrder(ctx, provision.Order{Tombo: "41203", Serial: longo[:110], ImageID: 1, ImageName: longo[:80], Hostname: longo[:61], Standards: []int64{grupo}, CreatedAt: agora, CreatedBy: longo[:60]}, "")
+	if l, _ := st.ProvisionOrders(ctx, store.ProvisionFilter{ID: 3}); len(l) == 1 {
+		_, _ = st.AuthorizeProvisionOrder(ctx, 3, l[0].UpdatedAt, longo[:60], longo, agora, agora.Add(48*time.Hour))
+	}
+	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
+	_, _ = st.CreateProvisionToken(ctx, 3, h3, "ficha", agora.Add(72*time.Hour), 3)
+	_, _, _, _ = st.StageProvisionOrder(ctx, h3, provision.StageWrong, "série "+longo[:80], agora)
 	m := "/painel/maquinas/" + maq.MachineID
 	paginas := []string{"/painel/", m, m + "?aba=hardware", m + "?aba=bios", m + "?aba=desempenho", m + "?aba=software", m + "?aba=pendencias",
 		m + "?aba=tarefas", "/painel/parque", "/painel/frota", "/painel/inventario", "/painel/inventario/programas", "/painel/inventario/duplicados",
@@ -125,7 +134,7 @@ func painelComNomesLongos(t *testing.T, ctx context.Context) (*httptest.Server, 
 		"/painel/configuracao?aba=auditoria", "/painel/configuracao?aba=agente", "/painel/configuracao?aba=parametros", "/painel/configuracao?aba=acesso",
 		"/painel/configuracao?aba=saude", "/painel/configuracao?aba=localizacoes",
 		"/painel/descoberta", "/painel/ajuda", "/painel/jobs", "/painel/implantacao", "/painel/ao-vivo?pausa=1", "/painel/ao-vivo?pausa=1&tv=1",
-		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/imagens", "/painel/imagens/1"}
+		"/painel/provisionamento", "/painel/provisionamento/historico", "/painel/provisionamento/lote", "/painel/provisionamento/autorizar", "/painel/provisionamento/etiquetas", "/painel/provisionamento/1", "/painel/provisionamento/2", "/painel/provisionamento/3", "/painel/provisionamento/2/alterar", "/painel/provisionamento/2/entrega", "/painel/provisionamento/nova?q=900001", "/painel/provisionamento/nova?q=PREDIOTESTE", "/painel/imagens", "/painel/imagens/1"}
 	return srv, paginas
 }
 
