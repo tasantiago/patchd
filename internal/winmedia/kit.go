@@ -3,11 +3,13 @@ package winmedia
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // Kit são os arquivos que se copiam para a raiz do pen drive oficial de instalação do Windows.
@@ -20,8 +22,10 @@ type Kit struct {
 	Source string // onde está a ISO, para as instruções
 	SHA256 string
 	Expiry string // até quando a autorização vale, por extenso
-	Agent  []byte // o .msi, com o token da ficha
-	At     time.Time
+	// Until é o mesmo prazo, na hora local: a conferência o compara com o relógio do computador. Zero: sem prazo.
+	Until time.Time
+	Agent []byte // o .msi, com o token da ficha
+	At    time.Time
 }
 
 const (
@@ -35,37 +39,68 @@ func onStick(file string) string {
 	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s call %%d:\%s\%s %%d:`, letters, folder, file, folder, file)
 }
 
-// checkScript confere o número de série antes de qualquer coisa no disco. Se não for o computador da ficha, avisa e desliga: nada foi apagado.
+// checkOnStick é como o onStick, para a conferência: se o arquivo sumiu, a instalação para em vez de seguir sem conferir.
+func checkOnStick(file string) string {
+	return fmt.Sprintf(`cmd /c for %%d in (%s) do if exist %%d:\%s\%s (call %%d:\%s\%s %%d:&exit)&echo Falta o %s. Nada foi apagado.&for /l %%i in (0,0,1) do pause>nul`,
+		letters, folder, file, folder, file, file)
+}
+
+// checkScript roda a conferência e só deixa o instalador seguir se ela disser, com um número próprio, que está tudo certo. Sem o cscript, sem o arquivo ou com
+// um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
-rem Confere se este e o computador da ficha, antes de tocar no disco.
-set CERTO=
-for /f "tokens=2 delims==" %%s in ('cscript //nologo %1\patchd\serie.vbs') do if /i "%%s"=="{{SERIE}}" set CERTO=1
-if defined CERTO exit /b 0
+rem Confere se este e o computador da ficha {{FICHA}}, antes de tocar no disco.
+cscript //nologo %1\patchd\confere.vbs
+if %errorlevel%==77 exit /b 0
 cls
 echo.
-echo   ESTE NAO E O COMPUTADOR DA FICHA {{FICHA}}.
+echo   A INSTALACAO PAROU. NADA FOI APAGADO.
 echo.
-echo   A ficha e do {{NOME}}, de serie {{SERIE}}.
-echo   Este computador diz:
-cscript //nologo %1\patchd\serie.vbs
-echo.
-echo   Nada foi apagado. Desligue, tire o pen drive e confira a etiqueta.
+echo   Este pen drive e do {{NOME}}, da ficha {{FICHA}}, e a conferencia do computador nao deu certo.
+echo   Desligue, tire o pen drive e confira a ficha.
 echo.
 :fica
 pause >nul
 goto fica
 `
 
-const serialScript = `' Escreve o numero de serie deste computador, como o fabricante o gravou.
-Dim wmi, item, serie
+// checkVBS é a conferência: o número de série, o prazo da autorização pelo relógio do computador (o instalador ainda não tem rede para perguntar) e, para apagar
+// sem perguntar, um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
+const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
+Option Explicit
+Dim certa, wmi, item, serie, disco, internos, primeiro, limite
+certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+
+Sub Para(motivo)
+  Do
+    MsgBox motivo & vbCrLf & vbCrLf & "Nada foi apagado. Desligue o computador, tire o pen drive e confira a ficha {{FICHA}}.", vbCritical + vbSystemModal, "patchd: a instalação parou"
+  Loop
+End Sub
+
 For Each item In wmi.ExecQuery("SELECT SerialNumber FROM Win32_BIOS")
   serie = UCase(Trim("" & item.SerialNumber))
   Do While InStr(serie, "  ") > 0
     serie = Replace(serie, "  ", " ")
   Loop
-  WScript.Echo "serie=" & serie
 Next
+If serie <> certa Then Para "Este não é o computador da ficha {{FICHA}}." & vbCrLf & vbCrLf & "A ficha é do {{NOME}}, de série " & certa & "." & vbCrLf & "A série deste computador é: " & serie
+
+' Um relogio parado no passado nao conta; um dia de folga, pelo fuso e pelo acerto.
+limite = {{LIMITE}}
+If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
+
+If {{APAGA}} Then
+  internos = 0
+  primeiro = False
+  For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size FROM Win32_DiskDrive")
+    If "" & disco.InterfaceType <> "USB" And InStr(1, "" & disco.MediaType, "removable", 1) = 0 And InStr(1, "" & disco.MediaType, "external", 1) = 0 And "" & disco.Size <> "" Then
+      internos = internos + 1
+      If disco.Index = 0 Then primeiro = True
+    End If
+  Next
+  If internos <> 1 Or Not primeiro Then Para "Este computador tem " & internos & " disco(s) interno(s), e o pen drive só apaga sem perguntar quando há um só, e é o primeiro." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+End If
+WScript.Quit 77
 `
 
 // setupScript instala o agente antes da primeira entrada. O que ele faz fica escrito ao lado, no pen drive.
@@ -108,7 +143,7 @@ func (k Kit) readme() string {
 		p("   Se não for o computador da ficha, o instalador para antes de tocar no disco e avisa.")
 	}
 	if k.Answer.WipeDisk0 {
-		p("   ATENÇÃO: o primeiro disco é APAGADO INTEIRO, sem perguntar.")
+		p("   ATENÇÃO: o disco interno é APAGADO INTEIRO, sem perguntar. Com mais de um disco, a instalação para e avisa.")
 	} else {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
@@ -138,37 +173,52 @@ func or(s, other string) string {
 	return s
 }
 
+type file struct {
+	name string
+	data []byte
+}
+
+// utf16le: como o cscript lê um arquivo com acento.
+func utf16le(s string) []byte {
+	out := []byte{0xff, 0xfe}
+	for _, u := range utf16.Encode([]rune(s)) {
+		out = binary.LittleEndian.AppendUint16(out, u)
+	}
+	return out
+}
+
 // Write escreve o pacote, um .zip.
 func (k Kit) Write(w io.Writer) error {
 	if len(k.Agent) == 0 {
 		return errors.New("o pacote precisa do instalador do agente")
 	}
 	const msi = "patchd-agente.msi"
-	files := []struct {
-		name string
-		data []byte
-	}{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi))}}
+	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi))}}
 	k.Answer.Setup = onStick("agente.cmd")
-	if k.Serial != "" {
+	switch {
+	case k.Serial != "":
 		if !safeInCmd(k.Serial) || !safeInCmd(k.Answer.Computer) {
 			return errors.New("o número de série tem um caractere que o instalador não entende")
 		}
-		k.Answer.Check = onStick("confere.cmd")
-		files = append(files, []struct {
-			name string
-			data []byte
-		}{{folder + "/confere.cmd", []byte(fill(checkScript, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order)))}, {folder + "/serie.vbs", []byte(fill(serialScript))}}...)
-	} else if k.Answer.WipeDisk0 {
+		limit := "DateSerial(2999, 1, 1)"
+		if u := k.Until; !u.IsZero() {
+			limit = fmt.Sprintf("DateSerial(%d, %d, %d) + TimeSerial(%d, %d, 0)", u.Year(), u.Month(), u.Day(), u.Hour(), u.Minute())
+		}
+		wipe := "False"
+		if k.Answer.WipeDisk0 {
+			wipe = "True"
+		}
+		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
+		k.Answer.Check = checkOnStick("confere.cmd")
+		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
+	case k.Answer.WipeDisk0:
 		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}
 	answer, err := k.Answer.XML()
 	if err != nil {
 		return err
 	}
-	files = append(files, []struct {
-		name string
-		data []byte
-	}{{"autounattend.xml", answer}, {folder + "/LEIA-ME.txt", append([]byte("\ufeff"), k.readme()...)}}...)
+	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", append([]byte("\ufeff"), k.readme()...)})
 	z := zip.NewWriter(w)
 	for _, f := range files {
 		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: k.At}

@@ -187,7 +187,6 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
               <PartitionID>3</PartitionID>
               <Format>NTFS</Format>
               <Label>Windows</Label>
-              <Letter>C</Letter>
             </ModifyPartition>
           </ModifyPartitions>
         </Disk>

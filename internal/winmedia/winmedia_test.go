@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 func resposta() Answer {
@@ -171,8 +172,21 @@ func pacote(t *testing.T, k Kit) map[string]string {
 	return out
 }
 
+func deUTF16(t *testing.T, s string) string {
+	t.Helper()
+	b := []byte(s)
+	if len(b) < 2 || len(b)%2 != 0 || b[0] != 0xff || b[1] != 0xfe {
+		t.Fatalf("não é UTF-16: %q", s[:min(len(s), 20)])
+	}
+	var u []uint16
+	for i := 2; i < len(b); i += 2 {
+		u = append(u, uint16(b[i])|uint16(b[i+1])<<8)
+	}
+	return string(utf16.Decode(u))
+}
+
 func TestPacoteDoPenDrive(t *testing.T) {
-	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro 25H2", Source: `\\arquivos.exemplo.local\iso`, SHA256: strings.Repeat("a", 64), Expiry: "28/12 às 18:00", Agent: []byte("msi"), At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
+	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro 25H2", Source: `\\arquivos.exemplo.local\iso`, SHA256: strings.Repeat("a", 64), Expiry: "28/12 às 18:00", Until: time.Date(2026, 12, 30, 18, 5, 0, 0, time.UTC), Agent: []byte("msi"), At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
 	k.Answer.WipeDisk0 = true
 	f := pacote(t, k)
 	if len(f) != 6 || f["patchd/patchd-agente.msi"] != "msi" {
@@ -190,17 +204,26 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	if strings.Index(doc, "confere.cmd") > strings.Index(doc, "<DiskConfiguration>") {
 		t.Error("a conferência vem depois do disco")
 	}
-	if c := f["patchd/confere.cmd"]; !strings.Contains(c, `"%%s"=="ABC1200"`) || strings.Contains(c, "{{") || !strings.Contains(c, "goto fica") {
+	if c := f["patchd/confere.cmd"]; !strings.Contains(c, "if %errorlevel%==77 exit /b 0") || strings.Contains(c, "{{") || !strings.Contains(c, "goto fica") {
 		t.Errorf("a conferência: %s", c)
 	}
+	vbs := deUTF16(t, f["patchd/confere.vbs"])
+	for _, q := range []string{`certa = "ABC1200"`, "limite = DateSerial(2026, 12, 30) + TimeSerial(18, 5, 0)", "If True Then", "WScript.Quit 77", "Este não é o computador da ficha 7."} {
+		if !strings.Contains(vbs, q) {
+			t.Errorf("a conferência não tem %q", q)
+		}
+	}
+	if strings.Contains(vbs, "{{") || strings.Count(vbs, "\n") != strings.Count(vbs, "\r\n") {
+		t.Errorf("a conferência: %s", vbs)
+	}
 	for nome, d := range f {
-		if strings.HasSuffix(nome, ".cmd") || strings.HasSuffix(nome, ".vbs") || strings.HasSuffix(nome, ".txt") || strings.HasSuffix(nome, ".xml") {
+		if strings.HasSuffix(nome, ".cmd") || strings.HasSuffix(nome, ".txt") || strings.HasSuffix(nome, ".xml") {
 			if strings.Count(d, "\n") != strings.Count(d, "\r\n") {
 				t.Errorf("%s tem linha sem CRLF", nome)
 			}
 		}
-		// O que o cmd e o cscript do instalador leem não pode ter acento: a página de código dele é outra.
-		if strings.HasSuffix(nome, ".cmd") || strings.HasSuffix(nome, ".vbs") {
+		// O que o cmd do instalador lê não pode ter acento: a página de código dele é outra.
+		if strings.HasSuffix(nome, ".cmd") {
 			for _, r := range d {
 				if r > '~' {
 					t.Errorf("%s tem %q", nome, r)
@@ -220,6 +243,11 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Error("apagaria o disco sem conferir o computador")
 	}
 	k.Answer.WipeDisk0 = false
+	k.Serial, k.Until = "ABC1200", time.Time{}
+	if v := deUTF16(t, pacote(t, k)["patchd/confere.vbs"]); !strings.Contains(v, "If False Then") || !strings.Contains(v, "DateSerial(2999, 1, 1)") {
+		t.Errorf("sem apagar e sem prazo: %s", v)
+	}
+	k.Serial = ""
 	if f = pacote(t, k); len(f) != 4 || strings.Contains(f["autounattend.xml"], "confere") {
 		t.Errorf("sem série: %d arquivos", len(f))
 	}
