@@ -66,7 +66,7 @@ Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e most
 | **Em uso agora** | Alguém está com a sessão aberta neste momento, e quem |
 | **Servidor** | O Windows Server, ou o Linux sem área de trabalho conhecida |
 | **Tombo e série não batem** | A série é de outro computador do parque: digitação errada, ou plaqueta trocada |
-| **Número de série** repetido | Mais de um computador do parque com a mesma série |
+| **Número de série** | Mais de um computador do parque com a mesma série, ou a série da ficha é a de outro: é ele que seria apagado |
 | **Nome na rede** | Já há outro computador com o nome escolhido |
 | **Imagem** | Ela saiu de uso depois que a ficha foi feita |
 

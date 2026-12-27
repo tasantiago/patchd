@@ -90,7 +90,10 @@ For Each item In wmi.ExecQuery("SELECT SerialNumber FROM Win32_BIOS")
     serie = Replace(serie, "  ", " ")
   Loop
 Next
-If serie <> certa Then Para "Este não é o computador da ficha {{FICHA}}." & vbCrLf & vbCrLf & "A ficha é do {{NOME}}, de série " & certa & "." & vbCrLf & "A série deste computador é: " & serie
+If serie <> certa Then
+  If serie = "" Then serie = "nenhuma, o fabricante não gravou"
+  Para "Este não é o computador da ficha {{FICHA}}." & vbCrLf & vbCrLf & "A ficha é do {{NOME}}, de série " & certa & "." & vbCrLf & "A série deste computador é: " & serie
+End If
 
 ' Um relogio parado no passado nao conta; um dia de folga, pelo fuso e pelo acerto.
 limite = {{LIMITE}}
