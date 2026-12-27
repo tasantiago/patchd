@@ -55,7 +55,8 @@ func TestOQueVaiParaOComputadorNaoPareceVirus(t *testing.T) {
 	for _, sistema := range []string{"windows", "linux", "darwin"} {
 		var out []byte
 		for volta := 1; ; volta++ { // o go list baixa o que é só do outro sistema, e a rede do CI às vezes falha
-			cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, "./cmd/agent", "./cmd/app")
+			cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$d := .Dir}}{{range .GoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, "./cmd/agent", "./cmd/app",
+				"./internal/winmedia", "./internal/linuxmedia") // e os scripts do pen drive de instalação
 			cmd.Dir = filepath.Join("..", "..")
 			cmd.Env = append(os.Environ(), "GOOS="+sistema, "GOARCH=amd64", "CGO_ENABLED=0")
 			var falha strings.Builder
