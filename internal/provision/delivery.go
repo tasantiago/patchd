@@ -45,6 +45,7 @@ type Delivery struct {
 	Agent    string    `json:"agente"`
 	Items    []Item    `json:"conferencia"`
 	Lost     []string  `json:"programas_de_antes,omitempty"` // o que ele tinha antes de formatar e não tem agora
+	Redo     []string  `json:"refazer,omitempty"`            // as impressoras e as pastas de rede que a pessoa tinha
 	Programs int       `json:"programas"`
 }
 

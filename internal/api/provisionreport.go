@@ -96,8 +96,57 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 			slices.SortFunc(d.Lost, func(x, y string) int { return strings.Compare(strings.ToLower(x), strings.ToLower(y)) })
 			d.Lost = d.Lost[:min(len(d.Lost), provision.MaxLost)]
 		}
+		if d.Redo, err = a.toRedo(ctx, o.MachineID, e.ID); err != nil {
+			return d, err
+		}
 	}
 	return d, nil
+}
+
+// toRedo: as impressoras e as pastas de rede que o diagnóstico viu no computador de antes e não vê no que voltou. É o que a pessoa procura primeiro.
+func (a *api) toRedo(ctx context.Context, before, now string) (out []string, err error) {
+	read := func(id string) (d protocol.Diagnosis, ok bool, err error) {
+		l, err := a.store.Diagnostics(ctx, id)
+		if err != nil || len(l) == 0 {
+			return d, false, err
+		}
+		return l[0].Data, true, nil
+	}
+	old, ok, err := read(before)
+	if err != nil || !ok {
+		return nil, err
+	}
+	cur, _, err := read(now)
+	if err != nil {
+		return nil, err
+	}
+	have := map[string]bool{}
+	for _, s := range cur.Shares {
+		have[strings.ToLower(strings.TrimRight(s.Path, `\/`))] = true
+	}
+	if cur.Printing != nil {
+		for _, p := range cur.Printing.Printers {
+			have["i\x00"+strings.ToLower(p.Name)] = true
+		}
+	}
+	add := func(key, text string) {
+		if !have[key] && len(out) < provision.MaxLost {
+			have[key] = true // a mesma pasta, de duas pessoas, aparece uma vez
+			out = append(out, texto.Clip(texto.Clean(text), 300))
+		}
+	}
+	if old.Printing != nil {
+		for _, p := range old.Printing.Printers {
+			if protocol.VirtualPrinter(p.Name) {
+				continue
+			}
+			add("i\x00"+strings.ToLower(p.Name), "Impressora "+p.Name+map[bool]string{true: " (a padrão)"}[p.Default])
+		}
+	}
+	for _, s := range old.Shares {
+		add(strings.ToLower(strings.TrimRight(s.Path, `\/`)), strings.TrimSpace("Pasta de rede "+s.Drive)+" "+s.Path)
+	}
+	return out, nil
 }
 
 // programSetOf: os programas que uma pessoa reconhece, sem a versão.
@@ -439,6 +488,7 @@ func init() {
 <div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
 <div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>
 {{if .D.Lost}}<div class="card"><h2>Ele tinha antes, e não tem agora <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .D.Redo}}<div class="card" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não está neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if and .Support (not .Delivered)}}<div class="card so-tela"><h2>Registrar a entrega</h2><form class="formulario" method="post" action="{{.Row.Href}}/entregar">
 <div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Row.Person}}"></div>
 <div class="campo"><label for="en-setor">Setor</label><input type="text" id="en-setor" name="setor" list="en-setores" maxlength="200" value="{{.Row.Unit}}"><datalist id="en-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>

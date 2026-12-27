@@ -178,6 +178,9 @@ O que ainda não dá para saber aparece como *não conferido*, e nunca como conf
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
 
+**Para refazer com a pessoa** lista as impressoras e as pastas de rede que o último diagnóstico viu no computador de antes, e que ainda não estão neste. É o que
+ela vai procurar primeiro. Para a lista existir, faça o [diagnóstico](diagnostico.md) antes de formatar.
+
 **Registrar a entrega** pede quem recebeu e confirma o destino. Se algo não está conforme, é preciso marcar que a entrega sai assim mesmo, e isso fica
 escrito. O relatório é **guardado como estava** naquela hora: o que o computador virar depois não o muda.
 
