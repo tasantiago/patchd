@@ -210,3 +210,28 @@ func TestProvisionamentoProgramasDoSetor(t *testing.T) {
 		t.Errorf("auditoria: %+v", e)
 	}
 }
+
+// A instalação refeita com o mesmo pen drive é da mesma ficha: a primeira tentativa não vira, no histórico, uma formatação sem ficha.
+func TestProvisionamentoRefeitaNoHistorico(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", uuidA, "ABC1200", "PC-041200")
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if id, err := st.CreateProvisionToken(context.Background(), 1, hash, "ficha 1", time.Now().Add(time.Hour), 3); id == 0 || err != nil {
+		t.Fatal(id, err)
+	}
+	for _, instalacao := range []string{"a1b2c3d4-0000-4000-8000-000000000002", "a1b2c3d4-0000-4000-8000-000000000003"} {
+		time.Sleep(5 * time.Millisecond) // o relógio do Windows anda aos saltos, e os registros têm ordem
+		b, _ := json.Marshal(protocol.EnrollRequest{AgentVersion: "v1", Evidence: protocol.IdentityEvidence{OSFamily: "windows", InstallID: instalacao, HardwareUUID: uuidA, Serial: "ABC1200", Hostname: "PC-041200"}})
+		if r := envia(h, "POST", "/api/v1/enroll", tok, b); r.Code != http.StatusCreated && r.Code != http.StatusOK {
+			t.Fatalf("registro: %d %s", r.Code, r.Body)
+		}
+	}
+	n.tem("a ficha", n.ver(sessaoAdmin, p), "a instalação foi refeita")
+	b := n.ver(sessaoAdmin, "/painel/provisionamento/historico")
+	n.tem("histórico", b, "1 formatação")
+	if strings.Contains(b, "sem ficha</span>") {
+		t.Error("a primeira tentativa aparece como formatação sem ficha")
+	}
+}

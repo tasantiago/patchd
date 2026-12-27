@@ -182,7 +182,7 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 	switch {
 	case inv.OS.Family != image.OS:
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+osLabel(image.OS))
-	case image.Edition != "" && !strings.Contains(strings.ToLower(inv.OS.Name), strings.ToLower(image.Edition)):
+	case image.OS == provision.Windows && image.Edition != "" && !strings.Contains(strings.ToLower(inv.OS.Name), strings.ToLower(image.Edition)):
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+image.Edition)
 	default:
 		add("Sistema", provision.Pass, system)
@@ -488,7 +488,7 @@ func init() {
 <div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
 <div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>
 {{if .D.Lost}}<div class="card"><h2>Ele tinha antes, e não tem agora <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if .D.Redo}}<div class="card" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não está neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .D.Redo}}<div class="card" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não viu neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if and .Support (not .Delivered)}}<div class="card so-tela"><h2>Registrar a entrega</h2><form class="formulario" method="post" action="{{.Row.Href}}/entregar">
 <div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Row.Person}}"></div>
 <div class="campo"><label for="en-setor">Setor</label><input type="text" id="en-setor" name="setor" list="en-setores" maxlength="200" value="{{.Row.Unit}}"><datalist id="en-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>

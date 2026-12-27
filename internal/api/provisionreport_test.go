@@ -143,3 +143,25 @@ func TestProvisionamentoEntregaConforme(t *testing.T) {
 		t.Errorf("entregar: %s", loc)
 	}
 }
+
+// No Fedora e no RHEL, a edição da imagem é o grupo de programas do instalador: não é o nome do sistema, e não deixa a entrega pendente.
+func TestProvisionamentoEntregaLinux(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", url.Values{"nome": {"Fedora 45"}, "sistema": {"linux"}, "instalador": {"kickstart"}, "edicao": {"workstation-product-environment"}, "arquitetura": {"amd64"}, "em-uso": {"sim"}}); c != http.StatusSeeOther {
+		t.Fatalf("imagem: %d %s", c, b)
+	}
+	p := n.fichaPronta(url.Values{"serie": {"FED1"}, "nome": {"lab-01"}})
+	m := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", uuidA, "FED1", "lab-01")
+	inv := protocol.InventoryReport{SchemaVersion: protocol.InventorySchemaVersion, AgentVersion: "v1", CollectedAt: time.Now().UTC(), OS: protocol.OSInfo{Family: "linux", Name: "Fedora Linux", Version: "45", Hostname: "lab-01"}}
+	inv.Hash, _ = inv.ContentHash()
+	b, _ := json.Marshal(inv)
+	if r := envia(h, "POST", "/api/v1/agent/inventory", m.cred, b); r.Code != http.StatusCreated && r.Code != http.StatusOK {
+		t.Fatalf("inventário: %d %s", r.Code, r.Body)
+	}
+	s := n.ver(sessaoAdmin, p+"/entrega")
+	n.tem("entrega", s, "Fedora Linux 45")
+	if strings.Contains(s, "a imagem da ficha é") {
+		t.Error("o grupo de programas foi comparado com o nome do sistema")
+	}
+}
