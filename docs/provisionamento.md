@@ -104,11 +104,12 @@ outra vez, só existe para a ficha que tem a série, e só vale para o computado
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
 sem senha.
 
-**O agente** se instala no Windows antes da primeira entrada, e no Linux na primeira partida (`journalctl -u patchd-primeira-partida`): antes disso o sistema
-ainda não tem identidade própria.
+**O agente** se instala no fim: no Windows, antes da tela de entrada (o `SetupComplete.cmd`, da Microsoft) ou, se o fabricante o desligou, na primeira entrada
+da conta local; no Linux, na primeira partida (`journalctl -u patchd-primeira-partida`). Antes disso o sistema ainda não tem identidade própria.
 
 **A ativação do Windows.** Com *Ativação por volume* marcada, vai a chave de cliente KMS que a Microsoft publica para aquela edição: ela não ativa nada
-sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a chave gravada no equipamento pelo fabricante.
+sozinha, a ativação vem do servidor KMS, do Active Directory ou da licença do próprio computador. Sem ela, vale a
+chave gravada na placa pelo fabricante; no computador que não tem uma, o instalador pergunta: *Não tenho a chave do produto*, e depois a edição.
 
 **O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; cancelar a
 ficha ou desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
@@ -127,9 +128,14 @@ Se a rede já funciona durante a instalação, o pen drive conta ao servidor em 
 | **Ligado em outro computador** | A série não é a da ficha. Ele parou sem tocar no disco, e a ficha diz qual era a série. Sai uma mensagem nova no canal |
 | **Parou antes de tocar no disco** | Era para apagar sem perguntar, e o computador tem mais de um disco, ou nenhum |
 
-Antes de tocar no disco, o pen drive também **pergunta se a formatação ainda está autorizada**. Se a autorização venceu, foi desfeita, a ficha foi cancelada ou
-entregue, ou há um pen drive mais novo dela, ele para e avisa na tela. Sem resposta do servidor, ele segue: a rede de uma sala nova pode não estar pronta, e a
-autorização já foi dada.
+Antes de tocar no disco, o pen drive confere também **se a formatação ainda está autorizada**:
+
+- **pelo relógio do computador**, em todos: vencida há mais de um dia, ele para e avisa;
+- **perguntando ao servidor**, no Linux: se a autorização foi desfeita, a ficha foi cancelada ou entregue, ou há um pen drive mais novo dela, ele para. Sem
+  resposta ele segue: a rede de uma sala nova pode não estar pronta, e a autorização já foi dada.
+
+O instalador do **Windows** ainda não tem rede nessa hora. Por isso, nele, a ficha só sabe da instalação quando o sistema já está no disco, e o computador errado
+aparece na tela dele, e não na ficha.
 
 ## 5. O computador volta
 
