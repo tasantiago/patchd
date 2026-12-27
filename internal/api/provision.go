@@ -97,11 +97,15 @@ type provisionListView struct {
 	Open, Closed []provisionRow
 	Images       int // em uso
 	Q            string
+	CanAuthorize bool // e há ao menos uma ficha esperando
 }
 
 // provisionListPage: GET /painel/provisionamento.
 func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 	v := provisionListView{pageBase: a.base(r, "Provisionamento", "provisionamento")}
+	if n, _ := strconv.Atoi(r.URL.Query().Get("feitas")); n > 0 && n <= provision.MaxBatch {
+		v.Flash = countOf(n, "Uma ficha aberta.", "%d fichas abertas.") + " Falta autorizar a formatação."
+	}
 	l, err := a.store.ProvisionOrders(r.Context(), store.ProvisionFilter{Limit: 2000})
 	if err != nil {
 		a.internalError(w, r, "ler as fichas", err)
@@ -110,6 +114,7 @@ func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 	for _, o := range l {
 		if o.ClosedAt == nil {
 			v.Open = append(v.Open, a.provisionRow(o))
+			v.CanAuthorize = v.CanAuthorize || o.Editable(a.now()) && v.Admin
 		} else if len(v.Closed) < maxProvisionClosed {
 			v.Closed = append(v.Closed, a.provisionRow(o))
 		}
@@ -883,7 +888,7 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>

@@ -669,6 +669,10 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/{id}/autorizar", a.sameOrigin(a.supportAction(a.provisionAuthorizeAction))) // idem
 	mux.Handle("POST /painel/provisionamento/{id}/desautorizar", a.sameOrigin(a.supportAction(a.provisionRevokeAction))) // idem
 	mux.Handle("POST /painel/provisionamento/{id}/pronto", a.sameOrigin(a.supportAction(a.provisionLinkAction)))         // idem
+	mux.Handle("GET /painel/provisionamento/lote", a.supportAction(a.provisionBatchPage))                                // idem
+	mux.Handle("POST /painel/provisionamento/lote", a.sameOrigin(a.supportAction(a.provisionBatchAction)))               // idem
+	mux.Handle("GET /painel/provisionamento/autorizar", a.adminAction(a.provisionAuthPage))                              // idem
+	mux.Handle("POST /painel/provisionamento/autorizar", a.sameOrigin(a.adminAction(a.provisionAuthAction)))             // idem
 	mux.Handle("GET /painel/provisionamento/historico", a.panelPage(a.provisionHistoryPage))                             // idem
 	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem
 	mux.Handle("GET /painel/provisionamento/{id}/entrega", a.panelPage(a.provisionReportPage))                           // idem

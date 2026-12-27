@@ -179,7 +179,7 @@ Quem pode: sessão do painel (qualquer perfil), só na própria conta e só da p
 | POST | `/painel/autenticador/remover` |
 | POST | `/painel/autenticador/reserva` |
 
-## Atendimento (ação) (28)
+## Atendimento (ação) (29)
 
 Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -201,6 +201,7 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/maquinas/{id}/ligar` |
 | POST | `/painel/maquinas/{id}/recado` |
 | POST | `/painel/maquinas/{id}/software/instalar` |
+| POST | `/painel/provisionamento/lote` |
 | POST | `/painel/provisionamento/{id}/autorizar` |
 | POST | `/painel/provisionamento/{id}/cancelar` |
 | POST | `/painel/provisionamento/{id}/desautorizar` |
@@ -214,7 +215,7 @@ Quem pode: sessão de atendimento ou de admin, só da própria origem. Sem sess�
 | POST | `/painel/telegram/codigo` |
 | POST | `/painel/telegram/desvincular` |
 
-## Atendimento (leitura) (12)
+## Atendimento (leitura) (13)
 
 Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura: 403, com o evento acesso.negado na auditoria.
 
@@ -228,12 +229,13 @@ Quem pode: sessão de atendimento ou de admin. Sem sessão: 303 → /painel/entr
 | GET | `/painel/maquinas/{id}/resumo` |
 | GET | `/painel/pessoas/ver` |
 | GET | `/painel/pessoas` |
+| GET | `/painel/provisionamento/lote` |
 | GET | `/painel/provisionamento/nova` |
 | GET | `/painel/provisionamento/{id}/alterar` |
 | GET | `/painel/seguranca/pen-drives` |
 | GET | `/painel/visita` |
 
-## Admin (leitura) (24)
+## Admin (leitura) (25)
 
 Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria.
 
@@ -259,12 +261,13 @@ Quem pode: sessão de admin. Sem sessão: 303 → /painel/entrar. Sessão de lei
 | GET | `/painel/perguntas/{id}/item` |
 | GET | `/painel/perguntas/{id}` |
 | GET | `/painel/perguntas` |
+| GET | `/painel/provisionamento/autorizar` |
 | GET | `/painel/scripts` |
 | GET | `/painel/tela/{sessao}/video` |
 | GET | `/painel/tela/{sessao}` |
 | GET | `/painel/terminal` |
 
-## Admin (ação) (148)
+## Admin (ação) (149)
 
 Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /painel/entrar. Sessão de leitura ou de atendimento: 403, com o evento acesso.negado na auditoria. De outra origem: 403.
 
@@ -391,6 +394,7 @@ Quem pode: sessão de admin, só da própria origem. Sem sessão: 303 → /paine
 | POST | `/painel/patch/terceiros/revogar` |
 | POST | `/painel/patch/terceiros/tentar-aberto` |
 | POST | `/painel/perguntas` |
+| POST | `/painel/provisionamento/autorizar` |
 | POST | `/painel/scripts/{id}/configurar` |
 | POST | `/painel/scripts/{id}/excluir` |
 | POST | `/painel/scripts/{id}/executar` |
