@@ -74,7 +74,7 @@ goto fica
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
-Dim certa, wmi, item, serie, disco, internos, primeiro, limite
+Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite
 certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
 
@@ -84,13 +84,25 @@ Sub Para(motivo)
   Loop
 End Sub
 
-For Each item In wmi.ExecQuery("SELECT SerialNumber FROM Win32_BIOS")
-  serie = UCase(Trim("" & item.SerialNumber))
-  Do While InStr(serie, "  ") > 0
-    serie = Replace(serie, "  ", " ")
+Sub Compara(valor)
+  valor = UCase(Trim(Replace("" & valor, vbTab, " ")))
+  Do While InStr(valor, "  ") > 0
+    valor = Replace(valor, "  ", " ")
   Loop
+  If valor = certa Then confere = True
+  If serie = "" Then serie = valor
+End Sub
+
+' A serie que o agente informa, e a que o fabricante chama de serie do BIOS: em geral sao a mesma.
+serie = ""
+confere = False
+For Each item In wmi.ExecQuery("SELECT IdentifyingNumber FROM Win32_ComputerSystemProduct")
+  Compara item.IdentifyingNumber
 Next
-If serie <> certa Then
+For Each item In wmi.ExecQuery("SELECT SerialNumber FROM Win32_BIOS")
+  Compara item.SerialNumber
+Next
+If Not confere Then
   If serie = "" Then serie = "nenhuma, o fabricante não gravou"
   Para "Este não é o computador da ficha {{FICHA}}." & vbCrLf & vbCrLf & "A ficha é do {{NOME}}, de série " & certa & "." & vbCrLf & "A série deste computador é: " & serie
 End If
