@@ -386,6 +386,13 @@ func testarTokenDaFicha(t *testing.T, st contratoProvisionamento) {
 	if err := st.RevokeProvisionTokens(ctx, id); err != nil || entra(h2, "atrasado") == nil {
 		t.Errorf("a ficha cancelada ainda registra: %v", err)
 	}
+	if ok, err := st.CancelProvisionOrder(ctx, id, "ana", "não vai mais", agora.Add(33*time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	_, h3 := identity.NewSecret(identity.EnrollmentPrefix)
+	if n, err := st.CreateProvisionToken(ctx, id, h3, "ficha", agora.Add(time.Hour), 2); n != 0 || err != nil || entra(h3, "depois do cancelamento") == nil {
+		t.Errorf("a ficha encerrada ganhou token: %d %v", n, err)
+	}
 }
 
 func TestProvisionamentoMemoria(t *testing.T) {

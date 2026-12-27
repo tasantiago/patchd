@@ -204,8 +204,12 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 		return nil, "", err.Error(), nil
 	}
 	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
-	if _, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses); err != nil {
+	id, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses)
+	if err != nil {
 		return nil, "", "", err
+	}
+	if id == 0 {
+		return nil, "", "a ficha foi encerrada enquanto o pacote era montado", nil
 	}
 	return data, fmt.Sprintf("pendrive-%s-ficha-%d.zip", strings.ToLower(o.Hostname), o.ID), "", nil
 }
