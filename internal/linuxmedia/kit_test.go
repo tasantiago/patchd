@@ -156,8 +156,10 @@ func TestConferencia(t *testing.T) {
 		t.Skip("o script é do Linux")
 	}
 	k := kit(Ubuntu)
-	k.Answer.WipeOnlyDisk = true
+	k.Answer.WipeOnlyDisk, k.Until = true, time.Now().Add(-2*time.Hour) // venceu há pouco: dentro da folga do relógio
 	script := pacote(t, k)["patchd/confere.sh"]
+	k.Until = time.Now().Add(-25 * time.Hour)
+	vencido := pacote(t, k)["patchd/confere.sh"]
 	sata, usb := "../devices/pci0/ata1/block/", "../devices/pci0/usb1/1-1/block/"
 	for nome, c := range map[string]struct {
 		serie  string
@@ -171,6 +173,7 @@ func TestConferencia(t *testing.T) {
 		"sem série":             {"", map[string][3]string{"sda": {sata, "0", "1000"}}, "um-disco", "", "Este computador diz: nada"},
 		"dois discos":           {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}, "nvme0n1": {sata, "0", "1000"}}, "um-disco", "", "tem 2 discos internos"},
 		"nenhum disco":          {"ABC 1200", map[string][3]string{"sdb": {usb, "0", "50"}, "sda": {sata, "0", "0"}}, "um-disco", "", "tem 0 discos internos"},
+		"vencida":               {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}}, "vencida", "", "VENCEU"},
 		"dois discos, escolher": {"ABC 1200", map[string][3]string{"sda": {sata, "0", "1000"}, "sdb": {sata, "0", "1000"}}, "", "", ""},
 	} {
 		t.Run(nome, func(t *testing.T) {
@@ -187,7 +190,7 @@ func TestConferencia(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela").Replace(script)
+			s := strings.NewReplacer("/sys/", raiz+"/sys/", "/tmp/", raiz+"/tmp/", "/dev/tty8 /dev/tty1 /dev/console", raiz+"/tmp/tela").Replace(map[bool]string{true: vencido, false: script}[c.arg == "vencida"])
 			escreve(t, raiz, map[string]string{"confere.sh": s})
 			cmd := exec.Command("sh", filepath.Join(raiz, "confere.sh"), c.arg)
 			cmd.Env = append(os.Environ(), "PATH="+raiz+"/bin:"+os.Getenv("PATH"))

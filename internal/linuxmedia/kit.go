@@ -21,9 +21,10 @@ type Kit struct {
 	Source   string
 	SHA256   string
 	Expiry   string
-	Agent    []byte // o pacote do agente, com o token da ficha
-	Format   string // "deb" ou "rpm"
-	Arch     string // "amd64" ou "arm64"
+	Until    time.Time // o mesmo prazo: a conferência o compara com o relógio do computador; zero: sem prazo
+	Agent    []byte    // o pacote do agente, com o token da ficha
+	Format   string    // "deb" ou "rpm"
+	Arch     string    // "amd64" ou "arm64"
 	At       time.Time
 	// Os sinais que o pen drive dá ao servidor durante a instalação: o endereço (vazio: nenhum), o token da ficha e a CA do servidor (vazia: a do sistema).
 	Signal, Token string
@@ -83,6 +84,10 @@ comeca() {
   [ "$(sh "$A/sinal.sh" comecou "$SERIE")" = nao ] && para "A FORMATACAO NAO ESTA MAIS AUTORIZADA." "Ela venceu ou foi desfeita, ou ha um pen drive mais novo desta ficha. Baixe os arquivos de novo no painel."
   exit 0
 }
+# O prazo, pelo relogio do computador, com um dia de folga: vale tambem quando nao ha rede para perguntar.
+if [ "$(date +%s)" -gt {{LIMITE}} ] 2>/dev/null; then
+  para "A AUTORIZACAO PARA FORMATAR VENCEU." "Peca outra na ficha {{FICHA}} e baixe os arquivos de novo."
+fi
 [ "$1" = um-disco ] || comeca
 # Um disco interno so: com dois, quem escolhe e uma pessoa.
 N=0; DISCO=
@@ -243,11 +248,15 @@ func (k Kit) Write(w io.Writer) error {
 	case k.Answer.WipeOnlyDisk && k.Serial == "":
 		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}
+	limit := int64(1) << 40
+	if !k.Until.IsZero() {
+		limit = k.Until.Add(24 * time.Hour).Unix()
+	}
 	install := "dpkg -i ./agente.deb"
 	if k.Format == "rpm" {
 		install = "dnf -y --disablerepo='*' install ./agente.rpm"
 	}
-	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal).Replace
+	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
 	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {

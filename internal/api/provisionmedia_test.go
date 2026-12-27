@@ -264,7 +264,7 @@ func TestPenDriveDoLinux(t *testing.T) {
 				t.Fatalf("baixar: %d %s", r.Code, r.Header().Get("Location"))
 			}
 			f := dentroDoZip(t, r.Body.Bytes())
-			n.tem(c.arquivo, f[c.arquivo], "PC-041200", "suporte", "$6$", "um-disco", "pt_BR")
+			n.tem(c.arquivo, f[c.arquivo], "PC-041200", "suporte", "$6$", "um-disco", "pt_BR", "Etc/UTC") // sem o fuso, o Fedora e o RHEL param para perguntar
 			n.tem("teclado", f[c.arquivo], "intl")
 			if len(f[c.pacote]) == 0 || !strings.Contains(f["patchd/confere.sh"], "CERTA='ABC1200'") {
 				t.Errorf("os arquivos: %d bytes de agente", len(f[c.pacote]))
