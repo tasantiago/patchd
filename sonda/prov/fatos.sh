@@ -9,6 +9,9 @@ If Err.Number <> 0 Then WScript.Echo "erro no WMI: " & Err.Description
 For Each b In w.ExecQuery("SELECT SerialNumber FROM Win32_BIOS")
   WScript.Echo "serie=" & b.SerialNumber
 Next
+For Each b In w.ExecQuery("SELECT Index, InterfaceType, MediaType, Size, PNPDeviceID, Model FROM Win32_DiskDrive")
+  WScript.Echo "disco=" & b.Index & " | " & b.InterfaceType & " | " & b.MediaType & " | " & b.Size & " | " & b.PNPDeviceID & " | " & b.Model
+Next
 For Each b In w.ExecQuery("SELECT SMBIOSAssetTag, SerialNumber FROM Win32_SystemEnclosure")
   WScript.Echo "tombo=" & b.SMBIOSAssetTag
 Next
@@ -24,7 +27,9 @@ cscript //nologo %1\patchd\serie.vbs
 echo cscript saiu %errorlevel%
 wmic bios get serialnumber
 powershell -NoProfile -Command "(Get-CimInstance Win32_BIOS).SerialNumber"
-echo lis vol > x:\dp.txt
+curl.exe --version
+echo lis dis > x:\dp.txt
+echo lis vol >> x:\dp.txt
 diskpart /s x:\dp.txt
 ipconfig
 ) > %1\patchd\pe.txt 2>&1
@@ -37,6 +42,8 @@ whoami
 hostname
 echo %date% %time%
 sc query msiserver
+curl.exe --version
+reg query "HKLM\SOFTWARE\Microsoft\Cryptography" /v MachineGuid
 sc query winmgmt
 powershell -NoProfile -Command "(Get-CimInstance Win32_BIOS).SerialNumber; (Get-CimInstance Win32_SystemEnclosure).SMBIOSAssetTag; Get-ExecutionPolicy"
 msiexec /i %1\patchd\agente.msi /qn /l*v C:\Windows\Temp\patchd.log
@@ -57,6 +64,8 @@ whoami
 hostname
 echo %date% %time%
 sc query patchd-agent
+reg query "HKLM\SOFTWARE\Microsoft\Cryptography" /v MachineGuid
+cscript //nologo C:\Windows\System32\slmgr.vbs /dli
 dir "C:\Program Files\patchd" C:\ProgramData\patchd
 type C:\ProgramData\patchd\logs\agent.log
 dir C:\Windows\Panther\unattend.xml C:\Windows\System32\Sysprep\unattend.xml
@@ -80,7 +89,7 @@ cat > /tmp/p/autounattend.xml <<'X'
 <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition><CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition><CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition></CreatePartitions>
 <ModifyPartitions><ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition><ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition></ModifyPartitions></Disk></DiskConfiguration>
 <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>Windows 11 Pro</Value></MetaData></InstallFrom><InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo></OSImage></ImageInstall>
-<UserData><AcceptEula>true</AcceptEula><ProductKey><WillShowUI>OnError</WillShowUI></ProductKey></UserData>
+<UserData><AcceptEula>true</AcceptEula><ProductKey>CHAVE<WillShowUI>OnError</WillShowUI></ProductKey></UserData>
 </component></settings>
 <settings pass="specialize">
 <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><ComputerName>PC-041200</ComputerName><TimeZone>SA Western Standard Time</TimeZone></component>
@@ -95,5 +104,7 @@ cat > /tmp/p/autounattend.xml <<'X'
 <FirstLogonCommands><SynchronousCommand wcm:action="add"><Order>1</Order><CommandLine>cmd /c for %d in (D E F G H I J) do if exist %d:\patchd\fl.cmd call %d:\patchd\fl.cmd %d:</CommandLine></SynchronousCommand></FirstLogonCommands>
 </component></settings></unattend>
 X
-prepara; baixa_iso "$ISO_PRO"; pendrive /tmp/p; liga ABC1200 041200; espera 45
+case $1 in zero) K=00000-00000-00000-00000-00000;; generica) K=VK7JG-NPHTM-C97JM-9MPGT-3V66T;; kms) K=W269N-WFGWX-YVC9B-4J6C9-T83GX;; esac
+sed -i "s|CHAVE|<Key>$K</Key>|" /tmp/p/autounattend.xml; grep -c "$K" /tmp/p/autounattend.xml
+prepara; baixa_iso "$ISO_PRO"; pendrive /tmp/p; liga ABC1200 041200; espera 35
 for f in pe sp fl panther; do le patchd/$f.txt; done; mtype -i usb.img ::/patchd/msi.txt 2>/dev/null | tr -d '\0\r' | tail -40 | sed 's/^/msi: /'
