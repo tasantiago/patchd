@@ -39,11 +39,12 @@ const signalScript = `#!/bin/sh
 A=$(dirname "$0")
 [ -s "$A/token" ] || exit 0
 CA=; [ -s "$A/ca.crt" ] && CA=$A/ca.crt
+S=$(echo "$2" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '+') # o wget nao codifica o que envia
 for i in 1 2 3; do
   if command -v curl >/dev/null 2>&1; then
     R=$(curl -s -m 10 ${CA:+--cacert "$CA"} -H "Authorization: Bearer $(cat "$A/token")" --data-urlencode "etapa=$1" --data-urlencode "serie=$2" '{{SINAL}}' 2>/dev/null)
   else
-    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1" '{{SINAL}}' 2>/dev/null)
+    R=$(wget -q -T 10 -O - ${CA:+--ca-certificate="$CA"} --header="Authorization: Bearer $(cat "$A/token")" --post-data="etapa=$1&serie=$S" '{{SINAL}}' 2>/dev/null)
   fi
   [ -n "$R" ] && { echo "$R"; exit 0; }
   sleep 4

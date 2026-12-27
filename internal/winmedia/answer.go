@@ -29,8 +29,8 @@ type Answer struct {
 	Password string
 	// WipeDisk0 apaga o primeiro disco inteiro, sem perguntar. Falso: a pessoa escolhe o disco na tela.
 	WipeDisk0 bool
-	// Check é o comando que confere o computador antes de tudo; Setup, o que instala o agente, antes da primeira entrada.
-	Check, Setup string
+	// Check é o comando que confere o computador antes de tudo; Setup, o que guarda o agente, com o sistema já no disco; First, o da primeira entrada.
+	Check, Setup, First string
 }
 
 // Languages: os idiomas que a tela oferece. O instalador só aceita o da própria mídia.
@@ -115,7 +115,7 @@ func (a Answer) Validate() error {
 	case a.Account != "" && a.Password == "":
 		return errors.New("a conta local precisa de uma senha")
 	}
-	for what, cmd := range map[string]string{"a conferência": a.Check, "o passo do agente": a.Setup} {
+	for what, cmd := range map[string]string{"a conferência": a.Check, "o passo do agente": a.Setup, "a primeira entrada": a.First} {
 		if len(cmd) > 259 { // o limite do RunSynchronousCommand/Path
 			return fmt.Errorf("%s: comando longo demais para o instalador", what)
 		}
@@ -238,7 +238,7 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
       <RunSynchronous>
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order>
-          <Description>Instala o agente do patchd</Description>
+          <Description>Guarda o agente do patchd para o fim</Description>
           <Path>{{x .Setup}}</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
@@ -275,6 +275,15 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
           </LocalAccount>
         </LocalAccounts>
       </UserAccounts>
+{{- end}}
+{{- if .First}}
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Instala o agente do patchd, se ainda faltar</Description>
+          <CommandLine>{{x .First}}</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
 {{- end}}
     </component>
   </settings>

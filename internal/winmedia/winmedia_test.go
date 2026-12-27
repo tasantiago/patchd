@@ -189,7 +189,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro 25H2", Source: `\\arquivos.exemplo.local\iso`, SHA256: strings.Repeat("a", 64), Expiry: "28/12 às 18:00", Until: time.Date(2026, 12, 30, 18, 5, 0, 0, time.UTC), Agent: []byte("msi"), At: time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
 	k.Answer.WipeDisk0 = true
 	f := pacote(t, k)
-	if len(f) != 6 || f["patchd/patchd-agente.msi"] != "msi" {
+	if len(f) != 7 || f["patchd/patchd-agente.msi"] != "msi" {
 		t.Fatalf("os arquivos: %v", len(f))
 	}
 	v := valores(t, []byte(f["autounattend.xml"]))
@@ -199,6 +199,15 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		if len(c) != 1 || !strings.Contains(c[0], `%d:\patchd\`+arq) || len(c[0]) > 259 {
 			t.Errorf("%s: %q", p, c)
 		}
+	}
+	if c := v["oobeSystem/Shell-Setup/FirstLogonCommands/SynchronousCommand/CommandLine"]; len(c) != 1 || !strings.Contains(c[0], `%WINDIR%\Setup\Scripts\patchd.cmd`) {
+		t.Errorf("a primeira entrada: %q", c)
+	}
+	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
+		t.Errorf("o passo do agente: %s", c)
+	}
+	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, `msiexec /i "%~dp0patchd-agente.msi" /qn`) || !strings.Contains(c, `del /q "%~dp0patchd-agente.msi"`) || strings.Contains(c, "{{") {
+		t.Errorf("o fim: %s", c)
 	}
 	doc := f["autounattend.xml"]
 	if strings.Index(doc, "confere.cmd") > strings.Index(doc, "<DiskConfiguration>") {
@@ -237,6 +246,20 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		}
 	}
 
+	// O sinal vai num arquivo do curl, e não na linha de comando.
+	k.Signal, k.Token, k.CA = "https://patchd.exemplo:8443/api/v1/provision/stage", "patchd_enr_teste", []byte("ca")
+	f = pacote(t, k)
+	if c := f["patchd/sinal.txt"]; !strings.Contains(c, `header = "Authorization: Bearer patchd_enr_teste"`) || !strings.Contains(c, `url = "https://patchd.exemplo:8443/api/v1/provision/stage"`) || f["patchd/ca.crt"] != "ca" {
+		t.Errorf("o sinal: %s", c)
+	}
+	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `curl.exe -K %1\patchd\sinal.txt --cacert %1\patchd\ca.crt`) || strings.Contains(c, "patchd_enr_") || strings.Contains(c, "{{") {
+		t.Errorf("o passo do agente: %s", c)
+	}
+	k.Signal = `https://x"`
+	if err := k.Write(io.Discard); err == nil {
+		t.Error("endereço com aspas")
+	}
+	k.Signal = ""
 	// Sem a série não há conferência, e por isso não se apaga nada sem perguntar.
 	k.Serial = ""
 	if err := k.Write(io.Discard); err == nil {
@@ -248,7 +271,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Errorf("sem apagar e sem prazo: %s", v)
 	}
 	k.Serial = ""
-	if f = pacote(t, k); len(f) != 4 || strings.Contains(f["autounattend.xml"], "confere") {
+	if f = pacote(t, k); len(f) != 5 || strings.Contains(f["autounattend.xml"], "confere") {
 		t.Errorf("sem série: %d arquivos", len(f))
 	}
 	for _, s := range []string{`A"B`, "A&B", "%PATH%", "A=B", "SÉRIE", "A\nB", "A)B"} {
