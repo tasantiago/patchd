@@ -4,7 +4,7 @@ MODO=kms; CONTA=suporte; . sonda/prov/comum.sh; kit apagar; wait $ISO; cat /tmp/
 antigo() { # antigo <nome>: um disco com um sistema de arquivos e um arquivo dentro
   rm -f d.raw; truncate -s 64G d.raw; printf 'label: dos\nstart=2048, type=7, bootable\n' | sfdisk -q d.raw; L=$(sudo losetup -fP --show d.raw); sudo mkfs.ntfs -Q -q ${L}p1; mkdir -p velho; sudo mount -t ntfs-3g ${L}p1 velho; echo importante | sudo tee velho/arquivo.txt >/dev/null; sudo umount velho; sudo losetup -d $L
   rm -rf tpm; mkdir -p tpm; swtpm socket --tpm2 --tpmstate dir=/mnt/vm/tpm --ctrl type=unixio,path=/mnt/vm/tpm.sock -d; sleep 1
-  qemu-system-x86_64 -enable-kvm -cpu host -m 8192 -smp 4 -machine q35 -chardev socket,id=t,path=tpm.sock -tpmdev emulator,id=t0,chardev=t -device tpm-crb,tpmdev=t0 \
+  qemu-system-x86_64 -enable-kvm -cpu host -m 8192 -smp 4 -machine q35,smbios-entry-point-type=32 -chardev socket,id=t,path=tpm.sock -tpmdev emulator,id=t0,chardev=t -device tpm-crb,tpmdev=t0 \
     -smbios type=1,manufacturer=Fabricante,product=Modelo1,serial=ABC1200,uuid=3f2504e0-4f89-41d3-9a0c-0305e82c3301 -smbios type=3,asset=041200 \
     -drive file=d.raw,format=raw,if=none,id=d,cache=unsafe,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 \
     -drive file=win.iso,if=none,id=c,media=cdrom,readonly=on -device ide-cd,drive=c,bus=ide.1,bootindex=1 \
