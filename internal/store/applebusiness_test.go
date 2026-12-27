@@ -139,7 +139,7 @@ func newAppleTest(t *testing.T) (*Postgres, *ab.Service, *appleFixture, []byte) 
 func TestApplePostgresSyncAndCredentials(t *testing.T) {
 	pg, svc, f, key := newAppleTest(t)
 	ctx := context.Background()
-	if err := svc.Sync(ctx, "test-admin"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test-admin"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := pg.Snapshot(ctx)
@@ -172,14 +172,14 @@ func TestApplePostgresSyncAndCredentials(t *testing.T) {
 	if plain, e := machinebox.Open(svc.Master, "apple-business-key", c.SealedKey); e != nil || !bytes.Equal(plain, key) {
 		t.Fatal("encrypted credential roundtrip", e)
 	}
-	if err = svc.Sync(ctx, "test-admin"); err != nil {
+	if err = sincronizaApple(ctx, svc, "test-admin"); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
 	f.orgFailure = true
 	f.emptyMDM = true
 	f.mu.Unlock()
-	if err = svc.Sync(ctx, "test-admin"); err != nil {
+	if err = sincronizaApple(ctx, svc, "test-admin"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err = pg.Snapshot(ctx)
@@ -204,7 +204,7 @@ func TestApplePostgresSyncAndCredentials(t *testing.T) {
 	f.mu.Lock()
 	f.emptyBlueprints = true
 	f.mu.Unlock()
-	if err = svc.Sync(ctx, "test"); err != nil {
+	if err = sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err = pg.Snapshot(ctx)
@@ -224,7 +224,7 @@ func TestApplePostgresSyncAndCredentials(t *testing.T) {
 func TestApplePostgresEnrollmentReusesCanonicalIdentity(t *testing.T) {
 	pg, svc, _, _ := newAppleTest(t)
 	ctx := context.Background()
-	if err := svc.Sync(ctx, "test"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, _ := pg.Snapshot(ctx)
@@ -248,7 +248,7 @@ func TestApplePostgresEnrollmentReusesCanonicalIdentity(t *testing.T) {
 	if _, err := pg.SaveInventory(ctx, nm.ID, rep); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Sync(ctx, "test"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := pg.Snapshot(ctx)
@@ -298,7 +298,7 @@ func TestApplePostgresDuplicateAndLockRecovery(t *testing.T) {
 	f.duplicate = true
 	f.emptyMDM = true
 	f.mu.Unlock()
-	if err := svc.Sync(ctx, "test"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := pg.Snapshot(ctx)
@@ -355,7 +355,7 @@ func TestApplePostgresDuplicateAndLockRecovery(t *testing.T) {
 func TestApplePostgresCampaignDryRunAnd204Evidence(t *testing.T) {
 	pg, svc, f, _ := newAppleTest(t)
 	ctx := context.Background()
-	if err := svc.Sync(ctx, "test"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, _ := pg.Snapshot(ctx)
@@ -475,7 +475,7 @@ func TestApplePostgresAgentFirstAndAgentOnlyProjection(t *testing.T) {
 	if err != nil || len(snapshot.Devices) != 2 {
 		t.Fatal("agent-only Macs absent from unified view", snapshot, err)
 	}
-	if err = svc.Sync(ctx, "test"); err != nil {
+	if err = sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err = pg.Snapshot(ctx)

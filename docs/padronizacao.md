@@ -23,6 +23,11 @@ Os destinos específicos usam **OU**: um computador selecionado recebe o grupo; 
 
 No Windows, grupos do AD vêm do token do logon, incluindo os grupos habilitados e resolvidos pelo domínio. Em Linux e macOS, o computador precisa estar integrado ao domínio e resolver os grupos do usuário por NSS/serviços de diretório. Use o nome exibido por `patchd-agent selfservice whoami -groups`. Um nome qualificado, como `CORP\Financeiro`, exige esse domínio. Um nome sem domínio corresponde ao grupo local ou à parte final de `DOMINIO\grupo`. Nomes no formato `grupo@dominio` devem ser informados por inteiro. Atualize a sessão após mudanças no AD.
 
+### O computador que volta formatado
+
+O computador formatado volta com um registro novo, e por isso sairia dos grupos em que foi marcado. Na ficha de [provisionamento](provisionamento.md),
+**Os programas do setor** dizem em quais ele entra assim que voltar. Incorporar o registro antigo ao novo (Mesclar) também leva os grupos.
+
 ## Aplicativos do catálogo Windows
 
 Marque os aplicativos desejados no catálogo. Antes de ativar o padrão, baixe os instaladores e aprove as versões em **Patch › Terceiros**. O agente instala aplicativos ausentes e atualiza até a versão aprovada compatível mais recente; versões superiores são mantidas.

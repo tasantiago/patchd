@@ -176,6 +176,34 @@ func (p *Postgres) SaveStandardizationPolicy(ctx context.Context, item Standardi
 	return item.ID, err
 }
 
+// JoinStandardization põe o computador nos grupos ativos da lista, e devolve os nomes daqueles em que ele entrou. O padrão básico já vale para todos.
+func (p *Postgres) JoinStandardization(ctx context.Context, machine string, policies []int64, by string) ([]string, error) {
+	if len(policies) == 0 || !standardMachineID.MatchString(machine) {
+		return nil, nil
+	}
+	rows, err := p.pool.Query(ctx, `
+		UPDATE standardization_policies SET revision = revision + 1, updated_by = $3, updated_at = now(),
+			document = jsonb_set(document, '{Machines}', CASE jsonb_typeof(document->'Machines') WHEN 'array' THEN document->'Machines' ELSE '[]'::jsonb END || to_jsonb($2::text))
+		WHERE id = ANY($1) AND document->'Enabled' = 'true'::jsonb AND document->'AllMachines' IS DISTINCT FROM 'true'::jsonb
+		  AND NOT CASE jsonb_typeof(document->'Machines') WHEN 'array' THEN document->'Machines' ELSE '[]'::jsonb END @> to_jsonb($2::text)
+		RETURNING document->>'Name'`, policies, machine, by)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	slices.Sort(names)
+	return names, err
+}
+
+// mergeStandardization: na mescla, o registro que fica entra nos grupos em que estava o que sai.
+func mergeStandardization(ctx context.Context, tx pgx.Tx, source, target string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE standardization_policies SET revision = revision + 1, updated_at = now(),
+			document = jsonb_set(document, '{Machines}', (SELECT coalesce(jsonb_agg(DISTINCT CASE WHEN m = $1 THEN $2 ELSE m END), '[]'::jsonb) FROM jsonb_array_elements_text(document->'Machines') m))
+		WHERE jsonb_typeof(document->'Machines') = 'array' AND document->'Machines' @> to_jsonb($1::text)`, source, target)
+	return err
+}
+
 func (p *Postgres) DeleteStandardizationPolicy(ctx context.Context, id, revision int64) error {
 	tag, err := p.pool.Exec(ctx, `DELETE FROM standardization_policies WHERE id=$1 AND revision=$2`, id, revision)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -374,6 +402,37 @@ func (m *Memory) SaveStandardizationPolicy(ctx context.Context, p Standardizatio
 	p.UpdatedAt = m.now().UTC()
 	m.standardPolicies[p.ID] = cloneStandardPolicy(p)
 	return p.ID, nil
+}
+
+func (m *Memory) JoinStandardization(_ context.Context, machine string, policies []int64, by string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var names []string
+	for _, id := range policies {
+		p, ok := m.standardPolicies[id]
+		if !ok || !p.Enabled || p.AllMachines || slices.Contains(p.Machines, machine) {
+			continue
+		}
+		p = cloneStandardPolicy(p)
+		p.Machines, p.UpdatedBy, p.UpdatedAt = append(p.Machines, machine), by, m.now().UTC()
+		p.Revision++
+		m.standardPolicies[id], names = p, append(names, p.Name)
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (m *Memory) mergeStandardization(source, target string) {
+	for id, p := range m.standardPolicies {
+		if !slices.Contains(p.Machines, source) {
+			continue
+		}
+		p = cloneStandardPolicy(p)
+		p.Machines = slices.DeleteFunc(p.Machines, func(x string) bool { return x == source || x == target })
+		p.Machines = append(p.Machines, target)
+		p.Revision++
+		m.standardPolicies[id] = p
+	}
 }
 
 func (m *Memory) DeleteStandardizationPolicy(ctx context.Context, id, revision int64) error {

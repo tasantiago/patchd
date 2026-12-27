@@ -261,3 +261,18 @@ func TestPrimeiraPartida(t *testing.T) {
 		}
 	}
 }
+
+// Para o scripts/antivirus.sh: os arquivos do pen drive, soltos numa pasta.
+func TestPenDriveParaOsAntivirus(t *testing.T) {
+	dir := os.Getenv("PATCHD_TEST_PENDRIVE")
+	if dir == "" {
+		t.Skip("PATCHD_TEST_PENDRIVE não definido: é do scripts/antivirus.sh")
+	}
+	for _, f := range []Family{Ubuntu, Kickstart, Debian} {
+		k := kit(f)
+		k.Answer.WipeOnlyDisk, k.Until, k.Signal, k.Token, k.CA = true, time.Now().Add(72*time.Hour), "https://patchd.exemplo/api/v1/provision/stage", "patchd_enr_exemplo", []byte("ca")
+		for nome, d := range pacote(t, k) {
+			escreve(t, filepath.Join(dir, string(f)), map[string]string{nome: d})
+		}
+	}
+}

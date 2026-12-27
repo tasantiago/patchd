@@ -14,7 +14,7 @@ import (
 func TestCampanhaAppleIlegivelNaoParaAsOutras(t *testing.T) {
 	pg, svc, f, _ := newAppleTest(t)
 	ctx := context.Background()
-	if err := svc.Sync(ctx, "test"); err != nil {
+	if err := sincronizaApple(ctx, svc, "test"); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, _ := pg.Snapshot(ctx)

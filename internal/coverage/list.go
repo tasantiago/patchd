@@ -79,7 +79,7 @@ func Parse(r io.Reader, now time.Time) (Parsed, error) {
 		return Parsed{}, fmt.Errorf("a lista passa de %d MB", MaxBytes>>20)
 	}
 	data, _ = texto.Decode(data)
-	rows, err := split(string(data))
+	rows, err := Rows(string(data))
 	if err != nil {
 		return Parsed{}, err
 	}
@@ -112,7 +112,7 @@ func Parse(r io.Reader, now time.Time) (Parsed, error) {
 			}
 			return rec[i]
 		}
-		if v := fold(get(col.enabled)); v == "false" || v == "falso" || v == "nao" || v == "no" || v == "0" {
+		if v := Fold(get(col.enabled)); v == "false" || v == "falso" || v == "nao" || v == "no" || v == "0" {
 			p.Disabled++
 			continue
 		}
@@ -141,8 +141,8 @@ func Parse(r io.Reader, now time.Time) (Parsed, error) {
 	return p, nil
 }
 
-// split separa as linhas e as colunas. O separador é o que mais aparece na primeira linha: tabulação (a planilha copiada), ponto e vírgula ou vírgula.
-func split(text string) ([][]string, error) {
+// Rows separa as linhas e as colunas. O separador é o que mais aparece na primeira linha: tabulação (a planilha copiada), ponto e vírgula ou vírgula.
+func Rows(text string) ([][]string, error) {
 	text = strings.TrimLeft(strings.ReplaceAll(text, "\x00", ""), "\r\n\t ")
 	first, _, _ := strings.Cut(text, "\n")
 	if strings.HasPrefix(first, "#TYPE ") { // a primeira linha do Export-Csv sem -NoTypeInformation
@@ -184,7 +184,7 @@ func (c columns) none() bool { return c == columns{-1, -1, -1, -1, -1, -1} }
 func columnsOf(header []string) columns {
 	keys := make([]string, len(header))
 	for i, h := range header {
-		keys[i] = fold(h)
+		keys[i] = Fold(h)
 	}
 	find := func(names []string) int {
 		for _, n := range names {
@@ -243,8 +243,8 @@ func serialKey(s string) string {
 	return s
 }
 
-// fold: o texto para comparar com o nome de uma coluna: minúsculas, sem acento, espaço nem pontuação.
-func fold(s string) string {
+// Fold: o texto para comparar com o nome de uma coluna: minúsculas, sem acento, espaço nem pontuação.
+func Fold(s string) string {
 	return strings.Map(func(r rune) rune {
 		r = unicode.ToLower(r)
 		if i := strings.IndexRune(accented, r); i >= 0 {

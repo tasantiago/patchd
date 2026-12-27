@@ -256,15 +256,7 @@ func printerProblem(detected, status int64, offline bool) string {
 }
 
 // VirtualPrinter: as impressoras que não são de papel (não entram no diagnóstico).
-func VirtualPrinter(name string) bool {
-	n := strings.ToLower(name)
-	for _, v := range []string{"print to pdf", "xps document", "onenote", "fax", "pdfcreator", "pdf24", "cutepdf"} {
-		if strings.Contains(n, v) {
-			return true
-		}
-	}
-	return false
-}
+func VirtualPrinter(name string) bool { return protocol.VirtualPrinter(name) }
 
 // wmiTime: a data do WMI (20261222T... é "20261222101530.000000-180"; o fim é o fuso em minutos).
 func wmiTime(s string) (time.Time, bool) {

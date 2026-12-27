@@ -48,9 +48,6 @@ type provisionCheck struct {
 
 // provisionChecks: o que se sabe do computador antes de alguém apagar o disco dele.
 func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []provisionCheck, err error) {
-	add := func(level, label, text string) {
-		out = append(out, provisionCheck{Level: level, Label: label, Text: text})
-	}
 	all, err := a.fleetEquip(ctx)
 	if err != nil {
 		return nil, err
@@ -58,6 +55,14 @@ func (a *api) provisionChecks(ctx context.Context, o provision.Order) (out []pro
 	images, err := a.store.ProvisionImages(ctx)
 	if err != nil {
 		return nil, err
+	}
+	return a.checksWith(ctx, o, all, images)
+}
+
+// checksWith: as conferências, com o parque e as imagens já lidos.
+func (a *api) checksWith(ctx context.Context, o provision.Order, all []equip, images []provision.Image) (out []provisionCheck, err error) {
+	add := func(level, label, text string) {
+		out = append(out, provisionCheck{Level: level, Label: label, Text: text})
 	}
 	for _, i := range images {
 		if i.ID == o.ImageID && !i.Active {

@@ -221,6 +221,7 @@ type Order struct {
 	Channel             ChannelPost // a mensagem dela no canal do Telegram
 	Stage               string      // o último sinal que o pen drive deu, e quando
 	StageAt             *time.Time
+	Standards           []int64 // os grupos da Padronização em que ele entra quando volta
 	ClosedBy, CloseNote string
 }
 

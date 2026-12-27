@@ -53,6 +53,11 @@ func (a *api) auditTelegram(ctx context.Context, user, source, action, target, d
 		Remote: "telegram"})
 }
 
+// auditServer registra o que o próprio servidor fez, sem ninguém pedir na hora.
+func (a *api) auditServer(ctx context.Context, action, target, detail string) {
+	a.record(ctx, store.AuditEvent{At: a.now(), Username: "patchd", Source: "automático", Action: action, Target: target, Detail: detail})
+}
+
 func (a *api) record(ctx context.Context, e store.AuditEvent) {
 	if e.Username == "" {
 		e.Username = "(desconhecido)"
@@ -275,6 +280,7 @@ var auditActions = []struct{ Key, Label string }{
 	{"provisionamento.alterar", "Ficha de provisionamento alterada"},
 	{"provisionamento.autorizar", "Formatação de um computador autorizada"},
 	{"provisionamento.desautorizar", "Autorização de formatação desfeita"},
+	{"provisionamento.grupos", "Computador provisionado entrou em grupos da Padronização"},
 	{"provisionamento.pendrive", "Pen drive de instalação baixado, com um token da ficha"},
 	{"provisionamento.pronto", "Computador de uma ficha apontado como pronto"},
 	{"provisionamento.entregar", "Entrega de um computador registrada"},

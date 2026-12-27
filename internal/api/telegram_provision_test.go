@@ -2,12 +2,15 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tasantiago/patchd/internal/api"
 	"github.com/tasantiago/patchd/internal/panel"
+	"github.com/tasantiago/patchd/internal/protocol"
 	"github.com/tasantiago/patchd/internal/provision"
 	"github.com/tasantiago/patchd/internal/store"
 )
@@ -95,8 +98,15 @@ func TestTelegramProvisionamento(t *testing.T) {
 	}
 
 	// A entrega pelo robô: a conferência, quem recebeu e o código.
+	antigo := protocol.Diagnosis{CollectedAt: time.Now().UTC(), Shares: []protocol.DiagShare{{Drive: "M:", Path: `\\arquivos.exemplo.local\protocolo`}}, Printing: &protocol.DiagPrinting{}}
+	for i := range 9 {
+		antigo.Printing.Printers = append(antigo.Printing.Printers, protocol.DiagPrinter{Name: fmt.Sprintf("Sala <%d>", i)})
+	}
+	if err := r.st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: 1, MachineID: velha.id, ReceivedAt: time.Now(), Data: antigo}); err != nil {
+		t.Fatal(err)
+	}
 	cs = diz("/fichas PC-041200")
-	n.tem("conferência", tgTexto(cs), "Conferência", "está como WIN-7H2K9QX1P3L")
+	n.tem("conferência", tgTexto(cs), "Conferência", "está como WIN-7H2K9QX1P3L", "Para refazer com a pessoa", "Impressora Sala <0>", "… e mais 2, no painel")
 	b := tgBotao(cs, "Registrar a entrega")
 	r.toca(t, b)
 	diz("Rui Lima")
