@@ -1,0 +1,14 @@
+#!/bin/bash
+# blob.sh: o arquivo do domínio feito de verdade (Samba) passa pelo painel, no pen drive de um e no de vários; o de outro computador é recusado.
+sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba samba-ad-dc smbclient winbind krb5-user python3-samba ldb-tools dnsutils unzip >/dev/null 2>&1; . sonda/prov/servidor.sh
+envia /painel/imagens -d "nome=Windows 11 Pro 25H2" -d sistema=windows -d instalador=windows -d versao=25H2 -d "edicao=Windows 11 Pro" -d arquitetura=amd64 -d em-uso=sim -d idioma=pt-BR -d teclado=0416:00010416 -d conta=suporte -d kms=sim -d dominio=exemplo.teste --data-urlencode "ou=CN=Computers,DC=exemplo,DC=teste"
+for i in 0 1 2; do ficha 4120$i ABC120$i PC-04120$i 1; done; pg "$P/painel/provisionamento/1" | grep -o 'djoin /provision[^<]*' | sed 's/^/FATO comando: /'
+sudo systemctl stop smbd nmbd winbind samba-ad-dc 2>/dev/null; sudo mv /etc/samba/smb.conf /etc/samba/smb.antes; IP=$(hostname -I | awk '{print $1}'); SA='Senha-de-Teste-1'; sudo hostnamectl set-hostname dc1; echo "$IP dc1.exemplo.teste dc1" | sudo tee -a /etc/hosts >/dev/null
+sudo samba-tool domain provision --realm=EXEMPLO.TESTE --domain=EXEMPLO --server-role=dc --dns-backend=SAMBA_INTERNAL --adminpass="$SA" --host-ip=$IP --option="interfaces=lo $IP" --option="bind interfaces only=yes" 2>&1 | tail -2
+sudo cp /var/lib/samba/private/krb5.conf /etc/krb5.conf; sudo sh -c "samba -D"; sleep 8; sudo rm -f /etc/resolv.conf; printf "nameserver $IP\nsearch exemplo.teste\n" | sudo tee /etc/resolv.conf >/dev/null
+for i in 0 1; do sudo net offlinejoin provision domain=exemplo.teste machine_name=PC-04120$i dcname=dc1.exemplo.teste savefile=/tmp/PC-04120$i.txt -U "Administrator%$SA" 2>&1 | tail -1; done; sudo chmod 644 /tmp/PC-*.txt; ls -la /tmp/PC-*; file /tmp/PC-*.txt
+baixa() { local n=$1 c=$2; shift 2; pg -o $D/$n.zip -D $D/$n.cab -w "FATO $n: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" "$P$c" "$@"; grep -i '^location' $D/$n.cab | python3 -c "import sys,urllib.parse; print('FATO   ',urllib.parse.unquote_plus(sys.stdin.read()).strip()[:300])"; }
+baixa certo /painel/provisionamento/1/pendrive -F disco=escolher -F dominio=@/tmp/PC-041200.txt; unzip -p $D/certo.zip patchd/dominio.txt | cmp - /tmp/PC-041200.txt && echo "FATO o arquivo foi inteiro"
+baixa outro /painel/provisionamento/1/pendrive -F disco=escolher -F dominio=@/tmp/PC-041201.txt
+baixa varios /painel/provisionamento/pendrive -F imagem=1 -F ficha=1 -F ficha=2 -F ficha=3 -F disco=escolher -F dominio=@/tmp/PC-041201.txt -F dominio=@/tmp/PC-041200.txt; for i in 1 2 3; do unzip -p $D/varios.zip patchd/fichas/$i/patchd/dominio.txt 2>/dev/null | cmp - /tmp/PC-04120$((i-1)).txt 2>&1 | sed "s/^/FATO ficha $i: /"; done; unzip -l $D/varios.zip | grep dominio.txt | sed 's/^/FATO /'
+grep "level=ERROR" $D/srv.log | head -5; exit 0
