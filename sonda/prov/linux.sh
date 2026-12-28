@@ -14,7 +14,11 @@ echo "FATO iso: $I"; (cd /mnt/vm; rm -f win.iso; aria2c -q -x 8 -s 8 -o win.iso 
 . sonda/prov/servidor.sh
 envia /painel/imagens -d "nome=Linux $F" -d sistema=linux -d instalador=$KIND -d "edicao=$ED" -d arquitetura=amd64 -d em-uso=sim -d idioma=pt-BR -d teclado=0416:00010416 -d conta=suporte
 ficha 41200 ABC1200 PC-041200 1
-pg -o $D/k.zip -w "FATO pen drive: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" $P/painel/provisionamento/$N/pendrive -d disco=apagar -d confirma=41200
+SER=ABC1200; PASTA=/tmp/k
+if [ "$2" = varios ]; then # três fichas num pen drive só; a máquina é a do meio
+  ficha 41201 ABC1201 PC-041201 1; MEIO=$N; ficha 41202 ABC1202 PC-041202 1; N=$MEIO; SER=ABC1201; PASTA=/tmp/k/patchd/fichas/$N
+  pg -o $D/k.zip -w "FATO pen drive de varios: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" $P/painel/provisionamento/pendrive -F imagem=1 -F ficha=1 -F ficha=2 -F ficha=3 -F disco=apagar -F quantos=3
+else pg -o $D/k.zip -w "FATO pen drive: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" $P/painel/provisionamento/$N/pendrive -d disco=apagar -d confirma=41200; fi
 mkdir -p /tmp/k; unzip -o -q $D/k.zip -d /tmp/k; ls -laR /tmp/k; for a in user-data ks.cfg preseed.cfg; do [ -f /tmp/k/$a ] && sed 's/\$6\$[^" ]*/HASH/' /tmp/k/$a; done
 wait $ISO; cd /mnt/vm
 faz_usb() { # o segundo pen drive, com o rótulo; no Debian, a própria mídia em FAT32
@@ -42,17 +46,17 @@ if [ "$2" = vencida ]; then # a certa, com o prazo passado: para, e não toca no
 fi
 faz_usb
 echo "##### a máquina errada"; ligal OUTRA999; sleep 90; for i in 1 2 3 4 5 6 7 8; do sleep 20; sim; [ $((i%2)) = 0 ] && foto errada$i; done; kill $(cat pid); sleep 2; echo "FATO disco da máquina errada: $(usado) MB; a ficha: $(sql "select state, stage from provision_orders")"
-echo "##### a máquina certa"; ligal ABC1200; T0=$SECONDS; V=; sleep 70
+echo "##### a máquina certa"; ligal $SER; T0=$SECONDS; V=; sleep 70
 for i in $(seq 110); do sleep 20; [ $(usado) -lt 200 ] && sim; [ $((i%9)) = 0 ] && foto certa$((i/3)); E=$(sql "select state || ' ' || stage from provision_orders where id=$N"); [ "$E" != "$V" ] && { echo "FATO $(((SECONDS-T0)/60)) min: a ficha está em $E, disco $(usado) MB"; V=$E; J=$i; }; [ "${V%% *}" = instalada ] && [ $((i-J)) -ge 9 ] && break; done
 foto fim 900
 sql "select 'FATO evento: ' || kind || ' | ' || by || ' | ' || detail from provision_events order by id"; sql "select 'FATO máquina: ' || id from machines"; sql "select 'FATO token: ' || uses || ' de ' || max_uses from enrollment_tokens"
 pg "$P/painel/provisionamento/$N" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | cut -c1-5000 | sed 's/^/FATO pagina: /'
 # O que ficou no sistema novo: entra pelo console com a conta da ficha.
-SN=$(tr -d '\r' < /tmp/k/patchd/LEIA-ME.txt | sed -n 's/^Senha: //p')
+SN=$(tr -d '\r' < $PASTA/patchd/LEIA-ME.txt | sed -n 's/^Senha: //p')
 mon "system_powerdown"; for _ in $(seq 40); do kill -0 $(cat pid) 2>/dev/null || break; sleep 3; done; kill $(cat pid) 2>/dev/null; sleep 2
 sudo modprobe nbd max_part=8; sudo qemu-nbd -c /dev/nbd0 d.qcow2; sleep 3; sudo lsblk /dev/nbd0; mkdir -p alvo
 for p in $(ls /dev/nbd0p* | sort -r) $(sudo vgchange -ay >/dev/null 2>&1; ls /dev/mapper/*root* /dev/*/root 2>/dev/null); do sudo mount -o ro $p alvo 2>/dev/null || continue; [ -d alvo/root/etc ] && R=alvo/root || R=alvo; if [ -f $R/etc/os-release ]; then
-  echo "FATO raiz em $p: $(. $R/etc/os-release; echo $PRETTY_NAME), nome $(cat $R/etc/hostname)"; sudo ls -la $R/usr/lib/patchd-primeira-partida $R/etc/systemd/system/patchd* $R/usr/lib/patchd-instalador $R/var/lib/patchd 2>&1 | sed 's/^/sobrou: /'; sudo grep suporte $R/etc/group | sed 's/^/FATO grupo: /'; readlink $R/etc/localtime; cat $R/etc/vconsole.conf $R/etc/default/keyboard $R/etc/locale.conf $R/etc/default/locale 2>/dev/null
+  echo "FATO raiz em $p: $(. $R/etc/os-release; echo $PRETTY_NAME), nome $(cat $R/etc/hostname), $(grep 127.0.1.1 $R/etc/hosts); a senha é a da ficha: $(H=$(sudo sed -n "s/^suporte:\([^:]*\):.*/\1/p" $R/etc/shadow); [ "$(openssl passwd -6 -salt "$(cut -d'$' -f3 <<<"$H")" "$SN")" = "$H" ] && echo sim || echo NAO)"; sudo ls -la $R/usr/lib/patchd-primeira-partida $R/etc/systemd/system/patchd* $R/usr/lib/patchd-instalador $R/var/lib/patchd 2>&1 | sed 's/^/sobrou: /'; sudo grep suporte $R/etc/group | sed 's/^/FATO grupo: /'; readlink $R/etc/localtime; cat $R/etc/vconsole.conf $R/etc/default/keyboard $R/etc/locale.conf $R/etc/default/locale 2>/dev/null
   sudo cat $R/var/log/patchd-instalacao.log | sed 's/^/instalacao: /'; echo "FATO arquivos com o token: $(sudo grep -rlaE 'patchd_enr_' $R/usr/lib $R/etc $R/var/lib/patchd $R/var/log $R/root $R/var/lib/cloud 2>/dev/null | head)"
-  echo "FATO arquivos com o resumo da senha fora do shadow: $(sudo grep -rla "$(sed -n 's/.*\(\$6\$[^" ]*\).*/\1/p' /tmp/k/user-data /tmp/k/ks.cfg /tmp/k/preseed.cfg 2>/dev/null | head -1 | cut -c1-40 | sed 's/[$.]/\\&/g')" $R/var/log $R/etc $R/root $R/var/lib/cloud 2>/dev/null | head)"; sudo umount alvo; break; fi; sudo umount alvo; done
+  echo "FATO arquivos com o resumo da senha fora do shadow: $(sudo grep -rla "$(sed -n 's/.*\(\$6\$[^" ]*\).*/\1/p' $PASTA/user-data $PASTA/ks.cfg $PASTA/preseed.cfg 2>/dev/null | head -1 | cut -c1-40 | sed 's/[$.]/\\&/g')" $R/var/log $R/etc $R/root $R/var/lib/cloud 2>/dev/null | head)"; sudo umount alvo; break; fi; sudo umount alvo; done
 sudo qemu-nbd -d /dev/nbd0 >/dev/null; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5; exit 0
