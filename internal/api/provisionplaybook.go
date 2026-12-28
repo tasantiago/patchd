@@ -208,7 +208,8 @@ func init() {
 {{if .CanTick}}<p class="acoes"><button type="submit" class="sec">Gravar o roteiro</button></p></form>{{end}}</div>{{end}}`))
 
 	template.Must(pages.New("provisionamento-roteiro").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Os passos que só vocês conhecem, para ninguém esquecer nenhum: aparecem em cada ficha, e quem faz marca. O que ficar por fazer sai na conferência da entrega.{{with .Changed}} Alterado em {{.}}.{{end}}</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Os passos que só vocês conhecem, para ninguém esquecer nenhum: aparecem em cada ficha, e quem faz marca. O que ficar por fazer sai na conferência da entrega.{{with .Changed}} Alterado em {{.}}.{{end}}</p></div></header>
+{{template "pv-abas" (abasProvisionamento "roteiro")}}
 {{if .Admin}}<form class="formulario" method="post" action="/painel/provisionamento/roteiro"><div class="card"><h2>Os passos</h2><p class="muted">Um por linha. Comece com <code>Windows:</code> ou <code>Linux:</code> o que só vale para um deles.</p>
 <div class="campo"><label for="ro-antes">Antes de formatar</label><textarea id="ro-antes" name="antes" rows="5" maxlength="7000" placeholder="Combinar o horário com a pessoa&#10;Conferir a cópia dos arquivos">{{.Before}}</textarea><small class="muted">Só é cobrado do computador que já está no parque: o novo não tem o que guardar.</small></div>
 <div class="campo"><label for="ro-depois">Depois que ele voltar</label><textarea id="ro-depois" name="depois" rows="8" maxlength="7000" placeholder="Windows: pôr no domínio&#10;Entrar com a pessoa e abrir o e-mail&#10;Instalar o certificado digital&#10;Configurar a impressora do andar">{{.After}}</textarea></div></div>

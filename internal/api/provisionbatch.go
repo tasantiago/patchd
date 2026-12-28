@@ -499,7 +499,8 @@ func (a *api) provisionAuthAction(w http.ResponseWriter, r *http.Request, s pane
 
 func init() {
 	template.Must(pages.New("provisionamento-lote").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Cole as colunas da planilha, ou um computador por linha. O patchd completa o que sabe e mostra tudo antes de abrir as fichas. Autorizar a formatação continua sendo outro passo.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Cole as colunas da planilha, ou um computador por linha. O patchd completa o que sabe e mostra tudo antes de abrir as fichas. Autorizar a formatação continua sendo outro passo.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if .Rows}}<div class="card" id="conferencia"><div class="card-cab"><h2>Conferência</h2><span class="muted">{{if .Good}}{{.Good}} {{if eq .Good 1}}pronta{{else}}prontas{{end}}{{end}}{{if and .Good .Bad}} · {{end}}{{if .Bad}}{{.Bad}} com problema{{end}}</span></div>
 <div class="tabela"><table><thead><tr><th>Linha</th><th>Computador</th><th>Nome na rede</th><th>Imagem</th><th>Para onde</th><th>Situação</th></tr></thead><tbody>
 {{range .Rows}}<tr><td class="num">{{.Line}}</td><td>{{.What}}{{with .Known}}<br><small class="muted">{{.}}</small>{{end}}{{if .Serial}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td>{{if .Hostname}}<code>{{.Hostname}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .ImageName}}{{.ImageName}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td>{{if .Problem}}<span class="nivel-pill grave">fica de fora</span><br><small>{{.Problem}}</small>{{else}}<span class="nivel-pill ok">pronta</span>{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}{{end}}</td></tr>{{end}}</tbody></table></div>
@@ -515,7 +516,8 @@ func init() {
 {{template "fim"}}`))
 
 	template.Must(pages.New("provisionamento-autorizar").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Formatar não tem volta. Aqui se autorizam juntos só os computadores sem nenhum aviso; os outros, um a um, na página de cada um.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Formatar não tem volta. Aqui se autorizam juntos só os computadores sem nenhum aviso; os outros, um a um, na página de cada um.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 <div class="card"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2></div>
 {{if .Ready}}<form class="formulario" method="post" action="/painel/provisionamento/autorizar"><div class="tabela"><table><thead><tr><th>Autorizar</th><th>Computador</th><th>Série</th><th>Imagem</th><th>Para onde</th></tr></thead><tbody>
 {{range .Ready}}<tr><td><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"></td><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>

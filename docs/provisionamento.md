@@ -6,9 +6,20 @@ setor vai, se alguém já guardou os arquivos. **Gerenciar › Provisionamento**
 **O patchd não apaga disco nenhum, nem à distância nem sozinho.** Quem formata é o técnico, na frente do computador, com o instalador do Windows
 ou do Linux, ou com a ferramenta que vocês já usam (Clonezilla, FOG, WDS). O patchd diz o que instalar e para onde vai, e guarda a história.
 
+## A tela
+
+A página inicial responde a duas perguntas: **onde está cada computador** e **o que fazer com ele agora**.
+
+- **Preparar um computador**: escreva o tombo, a série ou o nome. O leitor de código de barras da bancada serve: ele escreve e continua sozinho.
+- **As quatro etapas**, com quantos há em cada uma: *falta autorizar*, *pode formatar*, *instalando*, *conferir e entregar*. Clique numa para ver só os dela. Com
+  mais de um computador, aparece ali o atalho para fazer vários de uma vez.
+- **Em andamento**: uma linha por computador, com o caminho dele em cinco traços, para onde vai e **um botão, o do próximo passo**, conforme o que a sua conta pode
+  fazer. O que pede atenção vem primeiro, em destaque.
+- As abas de cima são as mesmas em todo o módulo: *Computadores*, *Bancada*, *Histórico*, *Imagens* e *Roteiro da casa*.
+
 ## 1. As imagens
 
-**Provisionamento › Imagens de instalação** é a lista do que vocês usam para instalar: a ISO do Windows, a do Ubuntu, a imagem pronta do
+**Provisionamento › Imagens** é a lista do que vocês usam para instalar: a ISO do Windows, a do Ubuntu, a imagem pronta do
 Clonezilla. Quem cadastra é o administrador; todos veem.
 
 | Campo | Para quê |
@@ -58,7 +69,7 @@ Um computador só é trocado por uma ficha aberta de cada vez.
 
 ### Vários de uma vez
 
-**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
+**Vários, por planilha** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
 na ordem que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
 mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
 
@@ -273,7 +284,7 @@ A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de
 
 ## 7. O histórico de formatações
 
-**Provisionamento › Histórico de formatações** junta duas coisas:
+**Provisionamento › Histórico** junta duas coisas:
 
 - as formatações **com ficha**: a imagem, o que o computador era antes, para onde foi e quem autorizou;
 - as **sem ficha**, que ninguém registrou: o mesmo equipamento voltou com outra instalação. Vale também para trás, com o que o parque já sabia.
@@ -326,7 +337,7 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
-| Preparar vários, pela planilha | não | sim | sim |
+| Preparar vários, por planilha | não | sim | sim |
 | Autorizar vários de uma vez | não | não | sim |
 | Marcar os passos do roteiro | não | sim | sim |
 | Escrever o roteiro da casa e o termo | não | não | sim |

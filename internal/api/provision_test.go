@@ -76,7 +76,7 @@ func TestProvisionamentoImagens(t *testing.T) {
 	if b := n.ver(sessaoTeste, "/painel/provisionamento"); strings.Contains(b, "prov-q") {
 		t.Error("a leitura vê o formulário de preparar")
 	}
-	n.tem("sem imagem", n.ver(sessaoN1, "/painel/provisionamento"), "Quem cadastra é o administrador do painel", "Nenhum computador em andamento")
+	n.tem("sem imagem", n.ver(sessaoN1, "/painel/provisionamento"), "Quem cadastra é o administrador do painel", "Para começar", "Cadastre a imagem")
 	n.tem("sem imagem, admin", n.ver(sessaoAdmin, "/painel/provisionamento"), `href="/painel/imagens"`)
 	for _, s := range []string{sessaoTeste, sessaoN1} {
 		if c, _, _ := n.manda(s, "/painel/imagens", imagemWindows()); c != http.StatusForbidden {
