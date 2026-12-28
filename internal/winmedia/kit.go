@@ -61,7 +61,10 @@ wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
 rem Os drivers que o tecnico pos no pen drive: sem o do controlador, o disco nao aparece para ser contado.
 if exist "%1\$WinPEDriver$" for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f" >nul 2>&1
-cscript //nologo %1\patchd\confere.vbs %MODO%
+rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
+set FEITO=
+if exist %1\patchd\instalacao.txt set FEITO=feito
+cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
 if %errorlevel%==77 exit /b 0
 cls
 echo.
@@ -79,9 +82,15 @@ goto fica
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
-Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez
+Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez, bios, feito
 certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+bios = False
+feito = False
+For Each item In WScript.Arguments
+  If item = "bios" Then bios = True
+  If item = "feito" Then feito = True
+Next
 
 Sub Para(motivo)
   Do
@@ -116,9 +125,14 @@ End If
 limite = {{LIMITE}}
 If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
 
+' O computador que da a partida pelo pen drive primeiro volta para ca no meio da instalacao: sem perguntar, ela recomecaria do zero.
+If feito Then
+  If MsgBox("Este pen drive já instalou o Windows neste computador. Instalar de novo?" & vbCrLf & vbCrLf & "Se ele só reiniciou e voltou para cá, responda Não.", vbYesNo + vbQuestion + vbDefaultButton2 + vbSystemModal, "patchd: ficha {{FICHA}}") <> vbYes Then Para "A instalação não foi refeita."
+End If
+
 If {{APAGA}} Then
   ' As particoes da resposta sao as do UEFI. No modo antigo, o Windows 11 so diz que falta o Secure Boot; aqui se diz o que fazer.
-  If WScript.Arguments.Count > 0 Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
+  If bios Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
   ' O disco leva alguns segundos para aparecer depois que o driver dele entra.
   For vez = 1 To 5
     internos = 0

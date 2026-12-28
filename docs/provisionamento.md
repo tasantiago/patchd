@@ -135,6 +135,9 @@ para e diz isso. Há dois caminhos: na configuração da placa, mudar VMD, RST o
 pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também
 para o Windows instalado. O mesmo vale para a placa de rede que o Windows não conhece.
 
+**De volta ao instalador.** O computador que dá a partida pelo pen drive antes do disco volta ao começo quando reinicia no meio da instalação. O pen drive percebe
+que já passou por ali e pergunta antes de refazer: responda *Não*, tire o pen drive e ligue de novo.
+
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
 sem senha.
