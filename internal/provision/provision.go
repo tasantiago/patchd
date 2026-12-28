@@ -82,6 +82,16 @@ var Kinds = []struct{ ID, OS, Label string }{
 	{KindOther, "", "Outra ferramenta (Clonezilla, FOG, WDS, imagem pronta)"},
 }
 
+// KindOS: o sistema que a família instala; vazio quando pode ser qualquer um, ou quando ela não existe.
+func KindOS(kind string) string {
+	for _, k := range Kinds {
+		if k.ID == kind {
+			return k.OS
+		}
+	}
+	return ""
+}
+
 // KindLabel: a família para a tela.
 func KindLabel(kind string) string {
 	for _, k := range Kinds {

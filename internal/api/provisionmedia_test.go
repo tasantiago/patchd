@@ -393,13 +393,24 @@ func TestPenDriveNoDominio(t *testing.T) {
 	if strings.Contains(log.String(), base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 30))) {
 		t.Error("o arquivo do domínio foi para o log")
 	}
-	// No Linux o pen drive não entra em domínio.
+	// No Linux o pen drive não entra em domínio: a tela esconde os campos do Windows, e o que ficou escrito neles não é gravado.
 	deb := imagemWindows()
 	deb.Set("nome", "Debian da casa")
 	deb.Set("sistema", "linux")
 	deb.Set("instalador", string(provision.KindDebian))
 	deb.Set("dominio", "exemplo.local")
-	if code, loc, b := n.manda(sessaoAdmin, "/painel/imagens", deb); !strings.Contains(loc+b, "só põe no domínio o Windows") {
+	deb.Set("kms", "sim")
+	deb.Set("sistema", "windows")
+	if code, loc, b := n.manda(sessaoAdmin, "/painel/imagens", deb); !strings.Contains(loc, "feito=gravada") {
 		t.Errorf("Linux com domínio: %d %s %s", code, loc, b)
+	}
+	l, err := st.ProvisionImages(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range l {
+		if i.Name == "Debian da casa" && (i.OS != provision.Linux || i.Answer.Domain != "" || i.Answer.KMS) {
+			t.Errorf("Debian gravado com o que é do Windows: %+v", i)
+		}
 	}
 }
