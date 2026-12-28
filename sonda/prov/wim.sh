@@ -34,13 +34,17 @@ a=x.index('<Path>',x.index('<RunSynchronous>')); b=x.index('</Path>',a)
 x=x[:a]+'<Path>cmd /c for %d in (C D E F G H I) do if exist %d:\\captura.cmd call %d:\\captura.cmd %d:'+x[b:]
 import os; os.makedirs('/tmp/cap',exist_ok=True); open('/tmp/cap/autounattend.xml','w',encoding='utf-8').write(x.replace('\n','\r\n'))
 l=['@echo off','set W=','set I=','for %%d in (C D E F G H I) do if exist %%d:\\Casa\\programa.txt set W=%%d:','for %%d in (C D E F G H I) do if exist %%d:\\imagens.txt set I=%%d:',
-'echo windows em %W% imagens em %I% > %1\\cap.txt','dism /Capture-Image /ImageFile:%I%\\install.wim /CaptureDir:%W%\\ /Name:"Padrao da casa" /CheckIntegrity >> %1\\cap.txt 2>&1',
-'dism /Get-ImageInfo /ImageFile:%I%\\install.wim /Index:1 >> %1\\cap.txt 2>&1','md %I%\\partes','dism /Split-Image /ImageFile:%I%\\install.wim /SWMFile:%I%\\partes\\install.swm /FileSize:3800 >> %1\\cap.txt 2>&1','dir %I%\\ %I%\\partes >> %1\\cap.txt','wpeutil shutdown','ping -n 60 127.0.0.1 >nul','']
+'echo windows em %W% imagens em %I% > %1\\cap.txt','format %I% /FS:NTFS /Q /Y /V:IMAGENS >> %1\\cap.txt 2>&1','md %I%\\tmp',
+'set COMO=scratch','dism /Capture-Image /ImageFile:%I%\\install.wim /CaptureDir:%W%\\ /ScratchDir:%I%\\tmp /Name:"Padrao da casa" >> %1\\cap.txt 2>&1','if not errorlevel 1 goto foi',
+'copy X:\\windows\\Logs\\DISM\\dism.log %1\\dism1.log','del %I%\\install.wim','set COMO=sem-comprimir','dism /Capture-Image /ImageFile:%I%\\install.wim /CaptureDir:%W%\\ /ScratchDir:%I%\\tmp /Compress:none /Name:"Padrao da casa" >> %1\\cap.txt 2>&1','if not errorlevel 1 goto foi',
+'copy X:\\windows\\Logs\\DISM\\dism.log %1\\dism2.log','del %I%\\install.wim','set COMO=maxima','dism /Capture-Image /ImageFile:%I%\\install.wim /CaptureDir:%W%\\ /ScratchDir:%I%\\tmp /Compress:max /CheckIntegrity /Verify /Name:"Padrao da casa" >> %1\\cap.txt 2>&1',
+':foi','echo capturou do jeito %COMO% erro %errorlevel% >> %1\\cap.txt','copy X:\\windows\\Logs\\DISM\\dism.log %1\\dism3.log','dism /Get-ImageInfo /ImageFile:%I%\\install.wim /Index:1 >> %1\\cap.txt 2>&1','md %I%\\partes','dism /Split-Image /ImageFile:%I%\\install.wim /SWMFile:%I%\\partes\\install.swm /FileSize:3800 >> %1\\cap.txt 2>&1','dir %I%\\ %I%\\partes >> %1\\cap.txt','wpeutil shutdown','ping -n 60 127.0.0.1 >nul','']
 open('/tmp/cap/captura.cmd','w').write('\r\n'.join(l))
 P
 python3 /tmp/captura.py; pendrive /tmp/cap 200M; truncate -s 45G img.raw; printf 'label: gpt\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sudo sfdisk -q img.raw; L=$(sudo losetup -fP --show img.raw); sudo mkfs.ntfs -q -F ${L}p1; mkdir -p imgs; sudo mount -t ntfs-3g ${L}p1 imgs; echo x | sudo tee imgs/imagens.txt >/dev/null; sudo umount imgs; sudo losetup -d $L
 GUARDA="$MAIS"; MAIS="$MAIS -drive file=img.raw,if=none,id=im,format=raw,cache=unsafe -device ide-hd,drive=im,bus=ide.2"; liga REF0001 1 0; MAIS="$GUARDA"; T0=$SECONDS
 for i in $(seq 150); do sleep 20; [ $((i%9)) = 0 ] && foto cap$((i/3)); kill -0 $(cat pid) 2>/dev/null || { echo "FATO capturou e desligou aos $(((SECONDS-T0)/60)) min"; break; }; done; kill $(cat pid) 2>/dev/null; sleep 3
+for f in dism1 dism2 dism3; do echo "## $f"; le $f.log | grep -i 'error\|0x8\|warn' | tail -25 | cut -c1-300; done
 le cap.txt | grep -v '%\]\|\[=' | sed 's/^/FATO /' | head -90
 L=$(sudo losetup -fP --show img.raw); sudo mount -t ntfs-3g -o ro ${L}p1 imgs; sudo chmod -R a+r imgs 2>/dev/null; sudo wimlib-imagex info imgs/install.wim --extract-xml x.xml; sudo iconv -f utf-16 -t utf-8 x.xml | cut -c1-2500 | sed 's/^/FATO xml do DISM: /'; echo
 SHA=$(sudo sha256sum imgs/install.wim | cut -c1-64); mkdir -p swm; sudo cp imgs/partes/*.swm swm/; sudo chown -R $USER swm; sudo umount imgs; sudo losetup -d $L; rm -f img.raw d.qcow2; ls -la swm | sed 's/^/FATO partes: /'
