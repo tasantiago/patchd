@@ -168,3 +168,43 @@ func TestFichaDizDeQuemEAVez(t *testing.T) {
 	n.manda(sessaoN1, p+"/cancelar", url.Values{"nota": {"foi para outra sala"}})
 	n.tem("cancelada", confere("cancelada", sessaoN1, "Cancelada em ", 1, ""), `<li class="parou"`, "<b>Cancelada</b>", "foi para outra sala")
 }
+
+// Preparar um computador: um cartão por imagem, com a sugestão marcada; o opcional recolhido enquanto estiver vazio; e a lista de quem combina em ordem.
+func TestPrepararUmComputador(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	const nova = "/painel/provisionamento/nova"
+	n.tem("vazia", n.ver(sessaoN1, nova), "Qual computador?", "Novo, ainda na caixa", "autofocus", "/painel/provisionamento/lote")
+	linux := url.Values{"nome": {"Ubuntu <da casa>"}, "sistema": {"linux"}, "instalador": {"ubuntu"}, "versao": {"24.04"}, "em-uso": {"sim"}}
+	for _, f := range []url.Values{imagemWindows(), linux} {
+		n.manda(sessaoAdmin, "/painel/imagens", f)
+	}
+	for i, nome := range []string{"PC-041209", "PC-041201", "PC-041203"} {
+		id := string(rune('1' + i))
+		m := n.registraComo(st, "a1b2c3d4-0000-4000-8000-00000000000"+id, "3f2504e0-4f89-41d3-9a0c-0305e82c300"+id, "SER"+nome[3:], nome)
+		n.inventario(m, "Windows 11 Pro", nome, "SER"+nome[3:])
+	}
+	b := n.ver(sessaoN1, nova+"?q=PC-0412")
+	if i, j, k := strings.Index(b, ">PC-041201</a>"), strings.Index(b, ">PC-041203</a>"), strings.Index(b, ">PC-041209</a>"); i < 0 || i > j || j > k {
+		t.Error("os que combinam não estão em ordem", i, j, k)
+	}
+	n.manda(sessaoN1, "/painel/provisionamento", url.Values{"tombo": {"41209"}, "serie": {"SER041209"}, "imagem": {"1"}, "nome": {"PC-041209"}, "setor": {"PROTOCOLO"}})
+	// Sem o patrimônio importado, o tombo que a pessoa escreveu vai para a ficha, se é o do nome; um pedaço dele, não.
+	n.tem("o tombo escrito", n.ver(sessaoN1, nova+"?q=41203"), `name="tombo" inputmode="numeric" maxlength="20" value="41203"`)
+	n.tem("um pedaço", n.ver(sessaoN1, nova+"?q=1203"), `name="tombo" inputmode="numeric" maxlength="20" value=""`, `value="PC-041203"`)
+	b = n.ver(sessaoN1, nova+"?q=41203")
+	n.tem("os cartões", b, `<input type="radio" name="imagem" value="1" required checked>`, `<input type="radio" name="imagem" value="2" required>`, "Ubuntu &lt;da casa&gt;", "Sugestão: ", `<details class="pv-mais"><summary>Troca, chamado`)
+	// Com um erro, volta tudo como estava: a imagem marcada, e o opcional aberto porque tem algo escrito.
+	c, _, b := n.manda(sessaoN1, "/painel/provisionamento", url.Values{"tombo": {"41203"}, "serie": {"SER041203"}, "imagem": {"2"}, "nome": {"nome com espaço"}, "chamado": {"CH-<1>"}})
+	if c != http.StatusUnprocessableEntity {
+		t.Fatal(c)
+	}
+	n.tem("de volta com o erro", b, `name="imagem" value="2" required checked>`, `<details class="pv-mais" open><summary>Troca, chamado`, "CH-&lt;1&gt;")
+	// Com muitas imagens, a lista de escolher.
+	for i := range 12 {
+		linux.Set("nome", "Ubuntu de prova "+string(rune('A'+i)))
+		n.manda(sessaoAdmin, "/painel/imagens", linux)
+	}
+	n.tem("muitas", n.ver(sessaoN1, nova+"?q=41203"), `<select id="pv-imagem" name="imagem" required>`, `<option value="1" selected>`)
+}
