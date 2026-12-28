@@ -27,12 +27,23 @@ grep -A3 -i 'autologon\|<Path>\|CommandLine' /tmp/ref/autounattend.xml | cut -c1
 cd /mnt/vm; pendrive /tmp/ref 200M; liga REF0001 1; T0=$SECONDS
 for i in $(seq 180); do sleep 20; [ $((i%9)) = 0 ] && foto ref$((i/3)); kill -0 $(cat pid) 2>/dev/null || { echo "FATO a referência desligou aos $(((SECONDS-T0)/60)) min"; break; }; done
 kill $(cat pid) 2>/dev/null && { foto ref-fim 1000; echo "FATO a referência não desligou"; }; sleep 3; le bitlocker.txt; le diario.txt; le re-antes.txt; le re-tira.txt; le re-depois.txt; echo "FATO máquinas depois da referência: $(sql 'select id from machines' 2>&1 | paste -sd';')"; le setuperr.log | head -20
-# ---- a captura
-sudo modprobe nbd max_part=8; sudo qemu-nbd -r -c /dev/nbd0 d.qcow2; sleep 3; lsblk /dev/nbd0
-T0=$SECONDS; sudo wimlib-imagex capture /dev/nbd0p3 install.wim "Padrao da casa" --compress=XPRESS 2>&1 | tail -3; sudo chown $USER install.wim; ls -la install.wim | sed "s/^/FATO capturada em $((SECONDS-T0)) s: /"
-wimlib-imagex info install.wim 2>/dev/null | grep -a 'Name\|Index\|Edition\|Generalized\|Build\|Total Bytes\|System State\|Description' | sed 's/^/FATO wim: /'
-sudo qemu-nbd -d /dev/nbd0 >/dev/null; rm -f d.qcow2; mkdir -p swm; wimlib-imagex split install.wim swm/install.swm 3800 2>&1 | tail -1; ls -la swm | sed 's/^/FATO partes: /'
-SHA=$(sha256sum install.wim | cut -c1-64); rm -f install.wim
+# ---- a captura, com o DISM do próprio instalador do Windows, num disco à parte: como a pessoa faz
+cat > /tmp/captura.py <<'P'
+x=open('/tmp/k/autounattend.xml',encoding='utf-8').read().replace('\r\n','\n')
+a=x.index('<Path>',x.index('<RunSynchronous>')); b=x.index('</Path>',a)
+x=x[:a]+'<Path>cmd /c for %d in (C D E F G H I) do if exist %d:\\captura.cmd call %d:\\captura.cmd %d:'+x[b:]
+import os; os.makedirs('/tmp/cap',exist_ok=True); open('/tmp/cap/autounattend.xml','w',encoding='utf-8').write(x.replace('\n','\r\n'))
+l=['@echo off','set W=','set I=','for %%d in (C D E F G H I) do if exist %%d:\\Casa\\programa.txt set W=%%d:','for %%d in (C D E F G H I) do if exist %%d:\\imagens.txt set I=%%d:',
+'echo windows em %W% imagens em %I% > %1\\cap.txt','dism /Capture-Image /ImageFile:%I%\\install.wim /CaptureDir:%W%\\ /Name:"Padrao da casa" /CheckIntegrity >> %1\\cap.txt 2>&1',
+'dism /Get-ImageInfo /ImageFile:%I%\\install.wim /Index:1 >> %1\\cap.txt 2>&1','md %I%\\partes','dism /Split-Image /ImageFile:%I%\\install.wim /SWMFile:%I%\\partes\\install.swm /FileSize:3800 >> %1\\cap.txt 2>&1','dir %I%\\ %I%\\partes >> %1\\cap.txt','wpeutil shutdown','ping -n 60 127.0.0.1 >nul','']
+open('/tmp/cap/captura.cmd','w').write('\r\n'.join(l))
+P
+python3 /tmp/captura.py; pendrive /tmp/cap 200M; truncate -s 45G img.raw; printf 'label: gpt\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' | sudo sfdisk -q img.raw; L=$(sudo losetup -fP --show img.raw); sudo mkfs.ntfs -q -F ${L}p1; mkdir -p imgs; sudo mount -t ntfs-3g ${L}p1 imgs; echo x | sudo tee imgs/imagens.txt >/dev/null; sudo umount imgs; sudo losetup -d $L
+GUARDA="$MAIS"; MAIS="$MAIS -drive file=img.raw,if=none,id=im,format=raw,cache=unsafe -device ide-hd,drive=im,bus=ide.2"; liga REF0001 1 0; MAIS="$GUARDA"; T0=$SECONDS
+for i in $(seq 150); do sleep 20; [ $((i%9)) = 0 ] && foto cap$((i/3)); kill -0 $(cat pid) 2>/dev/null || { echo "FATO capturou e desligou aos $(((SECONDS-T0)/60)) min"; break; }; done; kill $(cat pid) 2>/dev/null; sleep 3
+le cap.txt | grep -v '%\]\|\[=' | sed 's/^/FATO /' | head -90
+L=$(sudo losetup -fP --show img.raw); sudo mount -t ntfs-3g -o ro ${L}p1 imgs; sudo chmod -R a+r imgs 2>/dev/null; sudo wimlib-imagex info imgs/install.wim --extract-xml x.xml; sudo iconv -f utf-16 -t utf-8 x.xml | cut -c1-2500 | sed 's/^/FATO xml do DISM: /'; echo
+SHA=$(sudo sha256sum imgs/install.wim | cut -c1-64); mkdir -p swm; sudo cp imgs/partes/*.swm swm/; sudo chown -R $USER swm; sudo umount imgs; sudo losetup -d $L; rm -f img.raw d.qcow2; ls -la swm | sed 's/^/FATO partes: /'
 # ---- a ficha com a imagem da casa, e o pen drive de verdade
 cd $GITHUB_WORKSPACE; envia /painel/entrar --data-urlencode usuario=ti --data-urlencode "senha=$SENHA"; envia /painel/imagens -d "nome=Windows 11 da casa" -d instalador=windows -d versao=25H2 -d "edicao=Windows 11 Pro" -d arquitetura=amd64 -d em-uso=sim -d idioma=en-US -d teclado=0416:00010416 -d conta=$CONTA -d kms=sim -d midia=propria -d indice=1 -d "sha256=$SHA" --data-urlencode 'origem=\\servidor.exemplo.local\imagens\casa.wim'
 sql "select 'FATO imagem: ' || id || ' ' || name from provision_images"; ficha 41210 ABC1210 PC-041210 $(sql "select max(id) from provision_images")
