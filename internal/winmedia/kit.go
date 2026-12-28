@@ -59,7 +59,10 @@ rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
 set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
-cscript //nologo %1\patchd\confere.vbs %MODO%
+rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
+set FEITO=
+if exist %1\patchd\instalacao.txt set FEITO=feito
+cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
 if %errorlevel%==77 exit /b 0
 cls
 echo.
@@ -77,9 +80,15 @@ goto fica
 // sem perguntar, o computador ligado em UEFI e um disco interno só, que seja o primeiro. O aviso fica por cima da janela do instalador.
 const checkVBS = `' Confere se este e o computador da ficha, antes de tocar no disco. Termina com 77 quando esta tudo certo.
 Option Explicit
-Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite
+Dim certa, wmi, item, serie, confere, disco, internos, primeiro, limite, vez, bios, feito
 certa = "{{SERIE}}"
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+bios = False
+feito = False
+For Each item In WScript.Arguments
+  If item = "bios" Then bios = True
+  If item = "feito" Then feito = True
+Next
 
 Sub Para(motivo)
   Do
@@ -114,18 +123,31 @@ End If
 limite = {{LIMITE}}
 If Now() > limite + 1 Then Para "A autorização para formatar o {{NOME}} venceu em " & FormatDateTime(limite, 2) & "." & vbCrLf & "Peça outra na ficha e baixe os arquivos de novo."
 
+' O computador que da a partida pelo pen drive primeiro volta para ca no meio da instalacao: sem perguntar, ela recomecaria do zero.
+If feito Then
+  If MsgBox("Este pen drive já instalou o Windows neste computador. Instalar de novo?" & vbCrLf & vbCrLf & "Se ele só reiniciou e voltou para cá, responda Não.", vbYesNo + vbQuestion + vbDefaultButton2 + vbSystemModal, "patchd: ficha {{FICHA}}") <> vbYes Then Para "A instalação não foi refeita."
+End If
+
 If {{APAGA}} Then
   ' As particoes da resposta sao as do UEFI. No modo antigo, o Windows 11 so diz que falta o Secure Boot; aqui se diz o que fazer.
-  If WScript.Arguments.Count > 0 Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
-  internos = 0
-  primeiro = False
-  For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size FROM Win32_DiskDrive")
-    If "" & disco.InterfaceType <> "USB" And InStr(1, "" & disco.MediaType, "removable", 1) = 0 And InStr(1, "" & disco.MediaType, "external", 1) = 0 And "" & disco.Size <> "" Then
-      internos = internos + 1
-      If disco.Index = 0 Then primeiro = True
-    End If
+  If bios Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
+  ' Quem carrega o driver que esta no pen drive e o instalador da Microsoft: carrega-lo aqui tambem faz o instalador falhar com 0x80070103.
+  For vez = 1 To 5
+    internos = 0
+    primeiro = False
+    For Each disco In wmi.ExecQuery("SELECT Index, InterfaceType, MediaType, Size FROM Win32_DiskDrive")
+      If "" & disco.InterfaceType <> "USB" And InStr(1, "" & disco.MediaType, "removable", 1) = 0 And InStr(1, "" & disco.MediaType, "external", 1) = 0 And "" & disco.Size <> "" Then
+        internos = internos + 1
+        If disco.Index = 0 Then primeiro = True
+      End If
+    Next
+    If internos > 0 Then Exit For
+    WScript.Sleep 3000
   Next
-  If internos <> 1 Or Not primeiro Then Para "Este computador tem " & internos & " disco(s) interno(s), e o pen drive só apaga sem perguntar quando há um só, e é o primeiro." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+  If internos = 0 Then Para "O instalador não enxerga nenhum disco interno neste computador. Quase sempre falta o driver do controlador do disco." & vbCrLf & vbCrLf & "Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe)." & vbCrLf & vbCrLf & "Ou baixe os arquivos de novo, com o disco escolhido na tela, e ponha a pasta do driver do fabricante, extraída, dentro de uma pasta chamada $WinPEDriver$ na raiz do pen drive."
+  If internos > 1 Then Para "Este computador tem " & internos & " discos internos, e o pen drive só apaga sem perguntar quando há um só." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+  ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
+  If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
 End If
 WScript.Quit 77
 `
@@ -220,6 +242,8 @@ func (k Kit) readme() string {
 	} else {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
+	p("   Se nenhum disco aparecer, falta o driver do controlador dele. Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe);")
+	p("   ou baixe o driver no site do fabricante, extraia, e ponha a pasta dele dentro de uma pasta chamada $WinPEDriver$ na raiz do pen drive.")
 	p("5. Espere. O computador volta com o nome %s, e a ficha percebe sozinha quando ele falar com o servidor.", k.Answer.Computer)
 	p("")
 	if len(k.Join) > 0 {
