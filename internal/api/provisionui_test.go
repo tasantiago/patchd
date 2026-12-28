@@ -193,6 +193,8 @@ func TestPrepararUmComputador(t *testing.T) {
 	// Sem o patrimônio importado, o tombo que a pessoa escreveu vai para a ficha, se é o do nome; um pedaço dele, não.
 	n.tem("o tombo escrito", n.ver(sessaoN1, nova+"?q=41203"), `name="tombo" inputmode="numeric" maxlength="20" value="41203"`)
 	n.tem("um pedaço", n.ver(sessaoN1, nova+"?q=1203"), `name="tombo" inputmode="numeric" maxlength="20" value=""`, `value="PC-041203"`)
+	_, _, b = n.manda(sessaoN1, "/painel/provisionamento/lote", url.Values{"lista": {"Tombo\n41203\n1203\n41201"}, "imagem": {"1"}})
+	n.tem("a planilha também o acha", b, "2 prontas · 1 com problema", "<code>PC-041203</code>", "<code>PC-041201</code>")
 	b = n.ver(sessaoN1, nova+"?q=41203")
 	n.tem("os cartões", b, `<input type="radio" name="imagem" value="1" required checked>`, `<input type="radio" name="imagem" value="2" required>`, "Ubuntu &lt;da casa&gt;", "Sugestão: ", `<details class="pv-mais"><summary>Troca, chamado`)
 	// Com um erro, volta tudo como estava: a imagem marcada, e o opcional aberto porque tem algo escrito.
@@ -272,5 +274,25 @@ func TestEntregaDizOQueFalta(t *testing.T) {
 	}
 	if b := n.ver(sessaoN1, p+"/entrega"); strings.Contains(b, "Marcar os passos</a>") || strings.Contains(b, "Antes de entregar") || !strings.Contains(b, "Foi entregue assim") {
 		t.Error("o relatório entregue ainda manda resolver")
+	}
+}
+
+// As imagens: a lista em cartões, e o formulário numa página só dele. O que é só do Windows não segue para o Linux.
+func TestImagensEmCartoes(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	const pag = "/painel/imagens"
+	n.tem("a primeira", n.ver(sessaoAdmin, pag), `class="formulario pv-ficha im-form"`, `value="windows" required checked>`)
+	n.manda(sessaoAdmin, pag, imagemWindows())
+	b := n.ver(sessaoAdmin, pag)
+	if n.tem("a lista", b, "im-cartoes", `href="/painel/imagens?nova=1"`, "nenhuma ficha ainda"); strings.Contains(b, "im-form") {
+		t.Error("o formulário aparece junto da lista")
+	}
+	if b := n.ver(sessaoAdmin, pag+"?nova=1"); !strings.Contains(b, "im-form") || strings.Contains(b, "im-cartoes") {
+		t.Error("cadastrar outra")
+	}
+	if b := n.ver(sessaoN1, pag+"?nova=1"); strings.Contains(b, "im-form") || strings.Contains(b, "nova=1") || !strings.Contains(b, "im-cartoes") {
+		t.Error("quem não é administrador vê o formulário, ou perde a lista")
 	}
 }

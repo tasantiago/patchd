@@ -22,7 +22,7 @@ a.btn.pv-principal{background:var(--azul);color:#fff;border-color:var(--azul)}a.
 .pv-etapa-acao{padding:.55rem 1.1rem;border-top:1px solid var(--borda);font-size:.84rem;font-weight:600;text-decoration:none}.pv-etapa-acao:hover{text-decoration:underline}
 .pv-lista{list-style:none;margin:-1rem -1.25rem;padding:0}
 .pv-item{display:grid;grid-template-columns:auto minmax(9rem,1.1fr) minmax(12rem,1.7fr) minmax(8rem,1.2fr) 11.6rem;gap:.3rem 1.1rem;align-items:center;padding:.9rem 1.25rem;border-top:1px solid var(--borda)}
-.pv-item:first-child{border-top:0}.pv-item.pv-atencao{background:#fffaf0}
+.pv-item:first-child{border-top:0}.pv-item.pv-atencao{background:#fffaf0}.pv-atencao>.pv-nivel{color:#b06a00}
 .pv-item>div{min-width:0;overflow-wrap:anywhere}.pv-item small{display:block}
 .pv-quem a{font-weight:650;font-size:1rem}
 .pv-so{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:10px;background:#e8effd;color:#2055c3}.pv-so.linux{background:#f3ecfb;color:#6b3fa0}.pv-so .ic{width:1.25rem;height:1.25rem}
@@ -87,12 +87,19 @@ fieldset.escolhas.pv-imagens .opcao{align-items:center;gap:.75rem;padding:.8rem 
 @media(min-width:1101px){.bn-tv .bn-coluna h2{font-size:clamp(1rem,1.25vw,2rem)}.bn-tv .bn-n{font-size:clamp(1.8rem,2.8vw,4.4rem)}.bn-tv .bn-coluna>header p,.bn-tv .bn-imagem{display:none}.bn-tv .bn-coluna li>a{font-size:clamp(1rem,1.35vw,2.1rem)}.bn-tv .bn-ha,.bn-tv .bn-coluna li>strong,.bn-tv .bn-nota,.bn-tv .bn-coluna li>small,.bn-tv .bn-mais{font-size:clamp(.85rem,.98vw,1.5rem)}.bn-tv .bn-tempos .card-cab{display:none}.bn-tv .bn-tempos b{font-size:clamp(1.4rem,1.9vw,3rem)}.bn-tv .bn-tempos span{font-size:clamp(.9rem,1vw,1.6rem)}.bn-tv .bn-tempos small{display:none}}
 @media(max-width:1100px){.bn-quadro{grid-template-columns:repeat(2,minmax(0,1fr))}.bn-tempos ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.bn-quadro{grid-template-columns:minmax(0,1fr)}.bn-coluna.bn-vazia .bn-mais{display:none}}
+form.im-form:has(input[name=instalador]:checked):not(:has(input[name=instalador][value=outro]:checked)) .so-outra,form.im-form:has(input[name=instalador][value=outro]:checked) .so-pen,form.im-form:has(input[name=instalador]:checked):not(:has(input[name=instalador][value=windows]:checked)) .so-windows{display:none}.so-windows{display:grid;gap:1rem}.so-windows p{margin:0}
+.im-cartoes{list-style:none;margin:0 0 1.25rem;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(22rem,100%),1fr));gap:1rem}.im-cartoes .card{display:flex;flex-direction:column;gap:.9rem;margin:0;min-width:0}.im-cartoes header{display:flex;align-items:flex-start;gap:.8rem}.im-cartoes header>div{flex:1;min-width:0;overflow-wrap:anywhere}.im-cartoes header .pv-so{flex:none}.im-cartoes h2{margin:0;font-size:1.02rem}.im-cartoes header p{margin:.1rem 0 0;font-size:.84rem}
+.im-cartoes dl.dados{font-size:.88rem;gap:.3rem .9rem}.im-cartoes footer span{min-width:0;overflow-wrap:anywhere}.im-cartoes footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem 1rem;margin-top:auto;padding-top:.7rem;border-top:1px solid var(--borda);font-size:.8rem}.im-parada .pv-so{opacity:.55}
+.hi-quando small,.hi-que small,.hi-que span{display:block}.hi-que .nivel-pill{display:inline-block}.lt-fora{color:#8a5a00}.lt-colunas p{margin:.2rem 0;font-size:.88rem;line-height:1.9}.lt-colunas code{padding:.12rem .45rem;border-radius:5px;background:#eef1f5}.lt-abrir{margin:1.6rem 0 0}
+@media(min-width:1101px){.hi-lista .pv-item{grid-template-columns:10.5rem minmax(9rem,1fr) minmax(10rem,1.4fr) minmax(9rem,1.2fr);align-items:start}.lt-lista .pv-item{grid-template-columns:auto minmax(9rem,1.2fr) minmax(10rem,1.5fr) minmax(9rem,1.2fr);align-items:start}}
+@media(max-width:1100px){.hi-lista .pv-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hi-lista .pv-item>div{grid-column:auto}.lt-lista .pv-item{grid-template-columns:auto minmax(0,1fr)}.lt-lista .pv-item>.pv-nivel{grid-row:1/4;align-self:start}.lt-lista .pv-item>div{grid-column:2}}
 @media(max-width:1000px){.pv-duas{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1100px){.pv-item{grid-template-columns:auto minmax(0,1fr) auto}.pv-item .pv-so{grid-row:1/4;align-self:start}.pv-item .pv-quem{grid-column:2}.pv-item .pv-onde{grid-column:2}.pv-item .pv-para{grid-column:2}.pv-item .pv-fazer{grid-column:3;grid-row:1/4}}
 @media(max-width:900px){.pv-funil{grid-template-columns:repeat(2,minmax(0,1fr))}.pv-etapa+.pv-etapa::before{display:none}}
 @media(max-width:600px){.pv-preparar label{flex:1 1 100%}.pv-preparar input{flex:1 1 100%}.pv-funil{gap:.6rem}.pv-etapa-link{padding:.75rem .8rem;gap:.05rem .6rem}.pv-ic{width:2.1rem;height:2.1rem;border-radius:10px}.pv-ic .ic{width:1.15rem;height:1.15rem}.pv-num{font-size:1.4rem}.pv-rot{font-size:.82rem}.pv-dica{display:none}.pv-etapa-acao{padding:.5rem .8rem}
 .pv-item{padding:.9rem 1.25rem;grid-template-columns:auto minmax(0,1fr)}.pv-item .pv-fazer{grid-column:1/-1;grid-row:auto;text-align:left;margin-top:.4rem}.pv-item .pv-fazer a.btn{display:block;text-align:center;padding-block:.55rem}
 .pv-lista.pv-achados .pv-item{grid-template-columns:auto minmax(0,1fr) auto}.pv-lista.pv-achados .pv-fazer{grid-column:3;grid-row:1/3;margin:0;align-self:center}
+.hi-lista .pv-item{grid-template-columns:minmax(0,1fr)}.hi-lista .hi-quando{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 .8rem;font-size:.86rem;color:var(--muted)}
 .entrega .pv-falta li{grid-template-columns:auto minmax(0,1fr)}.entrega .pv-falta a.btn{grid-column:2;justify-self:start}
 .pv-marcar label{grid-template-columns:auto minmax(0,1fr)}.pv-marcar label .pv-para{grid-column:2}
 .pv-fim li{grid-template-columns:minmax(0,1fr) auto}.pv-fim .pv-para,.pv-fim small{grid-column:1/-1}

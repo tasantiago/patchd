@@ -176,6 +176,15 @@ func (t provisionTarget) Linux() bool {
 	return t.OS != "" && !strings.Contains(strings.ToLower(t.OS), "windows")
 }
 
+// nameTombos: os números do nome do computador que podem ser o tombo dele, quando o patrimônio não diz qual é (ou ninguém o importou). Os curtos ficam de
+// fora: costumam ser a sala ou o andar.
+func nameTombos(e equip) []string {
+	if e.Asset.Tombo != "" {
+		return nil
+	}
+	return slices.DeleteFunc(patrimonio.Tombos(e.Name), func(t string) bool { return len(t) < 4 })
+}
+
 // provisionFind acha o computador pelo tombo, pela série ou pelo nome. hits com um só: é ele. asset: o bem do patrimônio, sem computador no parque.
 func provisionFind(all []equip, assets map[string]store.AssetLocation, q string) (hits []equip, asset store.AssetLocation) {
 	q = provision.Line(q)
@@ -201,6 +210,9 @@ func provisionFind(all []equip, assets map[string]store.AssetLocation, q string)
 	}
 	if as, ok := assets[tombo]; ok && tombo != "" {
 		return nil, as
+	}
+	if hits = pick(func(e equip) bool { return tombo != "" && slices.Contains(nameTombos(e), tombo) }); len(hits) > 0 {
+		return hits, asset
 	}
 	if len(q) < 3 {
 		return nil, asset
@@ -319,9 +331,8 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 		a.render(w, r, http.StatusOK, "provisionamento-nova", v)
 		return
 	case len(hits) == 1:
-		if o = orderFrom(hits[0]); o.Tombo == "" { // sem o patrimônio importado: o tombo é o que a pessoa escreveu, se for ele que está no fim do nome
-			name := firstLabel(hits[0].Name)
-			if t := patrimonio.Normalize(q); t != "" && patrimonio.Normalize(name[len(strings.TrimRight(name, "0123456789")):]) == t {
+		if o = orderFrom(hits[0]); o.Tombo == "" { // sem o patrimônio importado: o tombo é o que a pessoa escreveu, se for ele que está no nome
+			if t := patrimonio.Normalize(q); t != "" && slices.Contains(nameTombos(hits[0]), t) {
 				o.Tombo = t
 			}
 		}
@@ -1003,6 +1014,12 @@ func (a *api) imagesPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("feito") == "gravada" {
 		v.Flash = "Imagem gravada."
 	}
+	switch isNew := r.URL.Query().Get("nova") == "1"; {
+	case isNew && v.Admin:
+		v.Title, v.Rows = "Cadastrar uma imagem", nil
+	case len(v.Rows) > 0:
+		v.Form = nil // com alguma cadastrada, a página é a lista; o formulário tem a dele
+	}
 	a.render(w, r, http.StatusOK, "imagens", v)
 }
 
@@ -1015,7 +1032,7 @@ func (a *api) imagePage(w http.ResponseWriter, r *http.Request, s panel.Session)
 	}
 	for _, i := range v.Rows {
 		if strconv.FormatInt(i.ID, 10) == r.PathValue("id") {
-			v.Title, v.Rows, v.Form.Image = i.Name, nil, i.Image
+			v.Title, v.Rows, v.Form.Image = "Alterar "+i.Name, nil, i.Image
 			a.render(w, r, http.StatusOK, "imagens", v)
 			return
 		}
@@ -1034,6 +1051,12 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
 	isNew := i.ID == 0
+	if os := provision.KindOS(i.Kind); os != "" {
+		i.OS = os // só "outra ferramenta" pergunta o sistema
+	}
+	if i.Kind != provision.KindWindows {
+		i.Answer.KMS, i.Answer.Domain, i.Answer.Unit = false, "", "" // só do Windows: a tela esconde esses campos nos outros
+	}
 	i.Normalize()
 	problem := ""
 	if err := errors.Join(i.Validate(), checkImageAnswer(i)); err != nil {
@@ -1058,9 +1081,7 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 			a.internalError(w, r, "ler as imagens", err)
 			return
 		}
-		if !isNew {
-			v.Rows = nil
-		}
+		v.Rows = nil
 		v.Form.Image, v.Error = i, "Nada foi gravado: "+problem+"."
 		a.render(w, r, http.StatusUnprocessableEntity, "imagens", v)
 		return
@@ -1208,29 +1229,33 @@ func init() {
 {{template "pv-boot"}}</ol></form>{{end}}{{end}}`))
 
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">As mídias e imagens que vocês usam para instalar o Windows e o Linux. O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.{{if not .Rows}} <a href="/painel/imagens">Todas as imagens</a>{{end}}</p></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{template "pv-abas" (abasProvisionamento "imagens")}}
-{{if .Rows}}<div class="card"><div class="card-cab"><h2>Cadastradas</h2></div><div class="tabela"><table><thead><tr><th>Imagem</th><th>Sistema</th><th>Onde está</th><th>Fichas</th><th>Alterada</th></tr></thead><tbody>
-{{$admin := .Admin}}{{range .Rows}}<tr><td>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if not .Active}} <span class="nivel-pill">fora de uso</span>{{end}}{{if .Version}}<br><small class="muted">versão {{.Version}}{{if .Edition}}, {{.Edition}}{{end}}</small>{{end}}</td><td>{{.OSText}}<br><small class="muted">{{.KindText}}</small></td><td class="col-texto">{{if .Source}}{{.Source}}{{else}}<span class="muted">—</span>{{end}}</td><td class="num">{{.Uses}}</td><td class="nowrap">{{.Changed}}<br><small class="muted">{{.UpdatedBy}}</small></td></tr>{{end}}</tbody></table></div></div>
+{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
+<dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
+<footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
-{{with .Form}}<div class="card"><div class="card-cab"><h2>{{if .ID}}Alterar{{else}}Cadastrar uma imagem{{end}}</h2></div><form class="formulario" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-<div class="campo"><label for="im-nome">Nome</label><input type="text" id="im-nome" name="nome" minlength="3" maxlength="80" required value="{{.Name}}" placeholder="Windows 11 Pro 25H2, padrão da casa"></div>
-<div class="campo"><label for="im-sistema">Sistema</label><select id="im-sistema" name="sistema"><option value="windows"{{if eq .OS "windows"}} selected{{end}}>Windows</option><option value="linux"{{if eq .OS "linux"}} selected{{end}}>Linux</option></select></div>
-<div class="campo"><label for="im-instalador">Instalador</label><select id="im-instalador" name="instalador">{{$k := .Kind}}{{range .Kinds}}<option value="{{.ID}}"{{if eq .ID $k}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+{{with .Form}}<form class="formulario pv-ficha im-form" method="post" action="/painel/imagens">{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+<section class="card"><h2>O que é</h2>
+<fieldset class="escolhas pv-imagens"><legend>Instalador</legend>{{$k := .Kind}}{{range .Kinds}}<label class="opcao"><input type="radio" name="instalador" value="{{.ID}}" required{{if eq .ID $k}} checked{{end}}>{{if .OS}}{{template "pv-sistema" (eq .OS "linux")}}{{else}}<span class="pv-so" aria-hidden="true">` + icDisco + `</span>{{end}}<span><b>{{.Label}}</b></span></label>
+{{end}}</fieldset>
+<div class="campo so-outra"><label for="im-sistema">Que sistema ela instala</label><select id="im-sistema" name="sistema"><option value="windows"{{if eq .OS "windows"}} selected{{end}}>Windows</option><option value="linux"{{if eq .OS "linux"}} selected{{end}}>Linux</option></select><small class="muted">Destas o patchd acompanha a ficha, e não gera pen drive.</small></div>
+<div class="pv-campos dois"><div class="campo"><label for="im-nome">Nome</label><input type="text" id="im-nome" name="nome" minlength="3" maxlength="80" required value="{{.Name}}" placeholder="Windows 11 Pro 25H2, padrão da casa"><small class="muted">Como ela aparece na hora de escolher.</small></div>
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
-<div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div>
+<div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
+<section class="card"><h2>Onde está</h2>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
-<div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div>
-<h3 id="im-pendrive">O que o pen drive responde ao instalador</h3><p class="muted">Vale para os instaladores do Windows, do Ubuntu, do Fedora, do RHEL e do Debian. O que ficar em branco, eles perguntam na hora.</p>
-<div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: no Windows, se for outro, o instalador para e pergunta.</small></div>
-<div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div></section>
+<section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>
+<div class="pv-campos dois"><div class="campo"><label for="im-idioma">Idioma da mídia</label><select id="im-idioma" name="idioma">{{$i := .Answer.Language}}{{range .Languages}}<option value="{{.ID}}"{{if eq .ID $i}} selected{{end}}>{{.Label}}</option>{{end}}</select><small class="muted">O da ISO: no Windows, se for outro, o instalador para e pergunta.</small></div>
+<div class="campo"><label for="im-teclado">Teclado</label><select id="im-teclado" name="teclado">{{$t := .Answer.Keyboard}}{{range .Keyboards}}<option value="{{.ID}}"{{if eq .ID $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></div></div>
 <div class="campo"><label for="im-conta">Conta local de administrador</label><input type="text" id="im-conta" name="conta" maxlength="20" spellcheck="false" autocomplete="off" value="{{.Answer.Account}}" placeholder="suporte"><small class="muted">Com ela, a instalação vai até a tela de entrada sem perguntar nada. A senha é sorteada a cada pen drive.</small></div>
-<p><label><input type="checkbox" name="kms" value="sim"{{if .Answer.KMS}} checked{{end}}> No Windows, ativação por volume (KMS ou Active Directory): usa a chave pública da edição, que a Microsoft divulga</label></p>
-<div class="campo"><label for="im-dominio">Domínio (só no Windows)</label><input type="text" id="im-dominio" name="dominio" maxlength="253" spellcheck="false" autocomplete="off" value="{{.Answer.Domain}}" placeholder="exemplo.local"><small class="muted">Com ele, a ficha diz o comando que cria a conta do computador, e o pen drive já o põe no domínio. Nenhuma senha passa por aqui.</small></div>
-<div class="campo"><label for="im-ou">Unidade organizacional (opcional)</label><input type="text" id="im-ou" name="ou" maxlength="300" spellcheck="false" autocomplete="off" value="{{.Answer.Unit}}" placeholder="OU=Computadores,DC=exemplo,DC=local"></div>
-<div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
-<p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p>
-<p class="acoes"><button type="submit">Salvar</button></p></form></div>{{end}}
+<div class="so-windows"><p><label><input type="checkbox" name="kms" value="sim"{{if .Answer.KMS}} checked{{end}}> Ativação por volume (KMS ou Active Directory): usa a chave pública da edição, que a Microsoft divulga</label></p>
+<div class="pv-campos dois"><div class="campo"><label for="im-dominio">Domínio (só no Windows, opcional)</label><input type="text" id="im-dominio" name="dominio" maxlength="253" spellcheck="false" autocomplete="off" value="{{.Answer.Domain}}" placeholder="exemplo.local"><small class="muted">Com ele, a ficha diz o comando que cria a conta do computador, e o pen drive já o põe no domínio. Nenhuma senha passa por aqui.</small></div>
+<div class="campo"><label for="im-ou">Unidade organizacional (opcional)</label><input type="text" id="im-ou" name="ou" maxlength="300" spellcheck="false" autocomplete="off" value="{{.Answer.Unit}}" placeholder="OU=Computadores,DC=exemplo,DC=local"></div></div></div></section>
+<section class="card"><h2>Para quem usa</h2><div class="campo"><label for="im-notas">Observações</label><textarea id="im-notas" name="notas" rows="3" maxlength="1000" placeholder="O que ela já traz, o que falta fazer depois. Não escreva senhas.">{{.Notes}}</textarea></div>
+<p><label><input type="checkbox" name="em-uso" value="sim"{{if .Active}} checked{{end}}> Em uso: aparece para escolher na ficha</label></p></section>
+<div class="pv-gravar"><button type="submit">Salvar</button> <a href="/painel/imagens">Voltar sem gravar</a></div></form>{{end}}
 {{template "fim"}}`))
 }

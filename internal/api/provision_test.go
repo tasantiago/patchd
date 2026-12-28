@@ -87,9 +87,9 @@ func TestProvisionamentoImagens(t *testing.T) {
 		}
 	}
 	errada := imagemWindows()
-	errada.Set("instalador", "ubuntu")
-	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", errada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "não é do sistema escolhido") || !strings.Contains(b, `value="Windows 11 Pro 25H2"`) {
-		t.Errorf("instalador de outro sistema: %d", c)
+	errada.Set("sha256", "abc")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", errada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "o SHA-256 tem 64") || !strings.Contains(b, "name=\"sha256\" maxlength=\"100\" spellcheck=\"false\" value=\"abc\"") || !strings.Contains(b, `value="Windows 11 Pro 25H2"`) {
+		t.Errorf("SHA-256 errado: %d", c)
 	}
 	if c, loc, _ := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther || loc != "/painel/imagens?feito=gravada" {
 		t.Fatalf("cadastrar: %d %s", c, loc)
@@ -97,7 +97,7 @@ func TestProvisionamentoImagens(t *testing.T) {
 	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusUnprocessableEntity || !strings.Contains(b, "já existe uma imagem com esse nome") {
 		t.Errorf("nome repetido: %d", c)
 	}
-	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "Windows 11 Pro 25H2", "versão 25H2, Windows 11 Pro", `\\servidor.exemplo.local\imagens\win11.iso`)
+	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "Windows 11 Pro 25H2", "<dd>25H2, Windows 11 Pro</dd>", `\\servidor.exemplo.local\imagens\win11.iso`)
 	n.tem("alterar", n.ver(sessaoAdmin, "/painel/imagens/1"), `name="id" value="1"`, "Alterar")
 	for _, x := range []string{"/painel/imagens/9", "/painel/imagens/x"} {
 		if r := pagina(h, "GET", x, sessaoAdmin, nil); r.Code != http.StatusNotFound {

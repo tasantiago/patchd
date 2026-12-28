@@ -28,7 +28,7 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | Campo | Para quê |
 |---|---|
 | **Nome** | Como ela aparece para escolher na ficha. Não se repete |
-| **Sistema** e **Instalador** | Windows ou Linux, e de que família é o instalador. *Outra ferramenta* serve para a imagem pronta |
+| **Instalador** | De que família é: Windows, Ubuntu, Fedora e RHEL, Debian. *Outra ferramenta* serve para o que já tem o próprio jeito de instalar, e aí o sistema é escolhido à parte. A tela só mostra os campos que servem para ele |
 | **Versão** e **Edição** | "25H2", "Windows 11 Pro" |
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
@@ -44,6 +44,7 @@ Em **Provisionamento**, escreva o **tombo**, o **número de série** ou o **nome
 sabe: a série, o setor, a sala, o prédio, quem usa.
 
 - **A imagem** vem sugerida: a última que aquele setor recebeu; se o setor nunca recebeu nenhuma, a mais usada do sistema que o computador tem.
+- **Sem o patrimônio importado**, o tombo que está no nome do computador também serve para achá-lo: 41200 encontra o `PC-041200`.
 - **O nome na rede** também: o computador do parque fica com o que já tem; o novo ganha um no costume da casa. Se o parque é `PC-041200`,
   `PC-041201`…, o tombo 50300 vira `PC-050300`. Tudo pode ser trocado antes de gravar.
 - **Já tem ficha aberta?** A busca leva a ela. Um computador só está numa ficha aberta por vez, e um nome não vai para dois ao mesmo tempo.
