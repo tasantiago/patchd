@@ -46,6 +46,8 @@ oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere
 - **O número da imagem dentro do `.wim`** diz qual instalar. É 1 quando há uma só; `dism /Get-ImageInfo /ImageFile:install.wim` mostra. O nome que a captura recebeu
   não importa.
 - **A edição** continua sendo a do Windows (*Windows 11 Pro*): serve para a chave de volume e para a conferência da entrega.
+- **Rode `reagentc /disable` antes de generalizar.** O Windows em uso guarda o ambiente de recuperação (`Winre.wim`) numa partição à parte, e o instalador do Windows 11 o
+  procura dentro da imagem. O comando o devolve para lá; no computador instalado, o Windows o liga de novo sozinho.
 - **Generalize antes de capturar** (`sysprep /generalize /oobe /shutdown`). Sem isso, todos saem com a mesma identidade, e a ficha avisa que a imagem é clonada.
 - **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio.
 - **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. O instalador as acha sozinho.

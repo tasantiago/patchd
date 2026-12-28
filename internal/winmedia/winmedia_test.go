@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -214,9 +215,10 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Errorf("a primeira entrada: %q", c)
 	}
 	// A identidade que a imagem da casa tiver trazido sai antes de o agente deste computador entrar.
-	for _, x := range []string{credential.FileName, credential.BoxKeyFile} {
-		if i, j := strings.Index(f["patchd/agente.cmd"], `del /f /q "%ANTES%`), strings.Index(f["patchd/agente.cmd"], `%ANTES%\`+x+`"`); i < 0 || j < 0 {
-			t.Errorf("a imagem com o agente: %s não sai", x)
+	// O que decide é qualquer um dos três: o agente instalado na imagem sem rede só tem o pedido de entrada guardado.
+	for _, x := range []string{") do if exist ", ") do del /f /q "} {
+		if s := "for %%f in (" + credential.FileName + " " + credential.BoxKeyFile + " offline-enrollment.json" + x; !strings.Contains(f["patchd/agente.cmd"], s) {
+			t.Errorf("a imagem com o agente: falta %q", s)
 		}
 	}
 	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
@@ -399,5 +401,38 @@ func TestEntradaNoDominio(t *testing.T) {
 	k.Join = arquivoDoDjoin("OUTRO-PC", k.Domain)
 	if err := k.Write(io.Discard); err == nil {
 		t.Error("o arquivo de outro computador")
+	}
+}
+
+// Com a imagem da casa, quem instala é o instalador anterior da mídia, com ou sem o número de série na ficha; com a da Microsoft, nada muda.
+func TestImagemDaCasaUsaOInstaladorAnterior(t *testing.T) {
+	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 da casa", Own: true, Agent: []byte("msi")}
+	k.Answer.Index = 1
+	for _, serie := range []string{"ABC1200", ""} {
+		k.Serial = serie
+		f := pacote(t, k)
+		cmd, vbs := f["patchd/confere.cmd"], deUTF16(t, f["patchd/confere.vbs"])
+		if regexp.MustCompile(`\{\{|[^\r]\n`).MatchString(cmd + vbs) {
+			t.Errorf("série %q: sobrou uma marca, ou uma linha sem CR", serie)
+		}
+		// A marca de que já é o anterior vem antes da conferência, e a de 78 antes de qualquer aviso.
+		ordem := []string{`if exist %SystemDrive%\patchd-anterior.txt exit /b 0`, "cscript", "if not %errorlevel%==78 goto parou", `start "" /wait %SystemDrive%\sources\setup.exe /unattend:%1\autounattend.xml`, "\r\n:parou\r\n", "\r\n:fica\r\n"}
+		for i, at := 0, 0; i < len(ordem); i++ {
+			j := strings.Index(cmd[at:], ordem[i])
+			if j < 0 {
+				t.Fatalf("série %q: falta %q, ou está fora de ordem:\n%s", serie, ordem[i], cmd)
+			}
+			at += j
+		}
+		if !strings.Contains(vbs, "WScript.Quit 78") || !strings.HasSuffix(vbs, "WScript.Quit 77\r\n") {
+			t.Errorf("série %q: o confere.vbs: %s", serie, vbs)
+		}
+		if c := valores(t, []byte(f["autounattend.xml"]))["windowsPE/Setup/RunSynchronous/RunSynchronousCommand/Path"]; len(c) != 1 || !strings.Contains(c[0], "confere.cmd") {
+			t.Errorf("série %q: quem chama a conferência: %q", serie, c)
+		}
+	}
+	k.Own, k.Serial = false, "ABC1200"
+	if f := pacote(t, k); strings.Contains(f["patchd/confere.cmd"], "anterior") || strings.Contains(deUTF16(t, f["patchd/confere.vbs"]), "78") {
+		t.Error("com a imagem da Microsoft, o instalador é o de sempre")
 	}
 }

@@ -63,6 +63,10 @@ type Agent struct {
 	// RestartAsked atende o reinício que a TI pediu sem haver um pendente (docs/macos.md, só no macOS): avisa, fecha os
 	// programas com educação e desiste se houver algo por salvar. nil: o agente recusa. jobs.ErrRefused vira "rejeitado".
 	RestartAsked func(ctx context.Context, jobID int64, delay time.Duration, force bool) error
+	// RestartInto atende o reinício que para numa tela (jobs.RebootIntoBIOS...), e StayOut desfaz o recado à placa quando esse reinício é cancelado:
+	// sem isso, o próximo, por outro motivo, pararia nela. nil: o agente recusa.
+	RestartInto func(ctx context.Context, jobID int64, delay time.Duration, into string) error
+	StayOut     func(ctx context.Context, into string) error
 	// RestartHeld: por que o reinício marcado foi cancelado pelo próprio agente; "" se não foi. Lê-se uma vez.
 	RestartHeld func() string
 	// AbortRestart cancela o reinício agendado (Aula 17.6): com dois pedidos, vale o mais

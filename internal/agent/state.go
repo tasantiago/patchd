@@ -67,6 +67,7 @@ type PendingReboot struct {
 	BootBefore time.Time `json:"boot_before"`     // último boot antes do agendamento
 	At         time.Time `json:"at"`              // quando o reinício foi marcado
 	Quiet      bool      `json:"quiet,omitempty"` // não acontece no meio de uma reunião
+	Into       string    `json:"tela,omitempty"`  // para numa tela, em vez de voltar ao sistema
 }
 
 // PendingJobResult é o resultado de um job à espera de envio.

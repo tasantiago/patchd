@@ -295,6 +295,6 @@ func init() {
 <div class="campo"><label for="pk-dominio">Os arquivos do domínio</label><input type="file" id="pk-dominio" name="dominio" accept=".txt,.djoin" multiple><small class="muted">O computador que ficar sem o arquivo entra no domínio pelas mãos do técnico.</small></div></details>{{end}}</section>
 <section class="card"><h2>3. Baixe, copie e ligue</h2><ol class="pv-passos"><li><b>Baixe os arquivos</b> dos computadores marcados.<p class="acoes"><button type="submit">Baixar os arquivos (.zip)</button></p><p class="muted">Guarde como uma senha: tem o token e a senha local de todos. Baixar de novo invalida o anterior, também o que saiu da página de cada um.</p></li>
 <li><b>Ponha no pen drive.</b> {{.Where}} O LEIA-ME explica passo a passo. O mesmo pacote pode ir em vários pen drives, para fazer mais de um computador ao mesmo tempo.</li>
-{{template "pv-boot"}}</ol></section></form>{{end}}{{end}}
+{{template "pv-boot" ""}}</ol></section></form>{{end}}{{end}}
 {{template "fim"}}`))
 }

@@ -42,6 +42,32 @@ func newRestart(run platform.Runner) func(ctx context.Context, jobID int64, dela
 	}
 }
 
+// newRestartInto agenda o reinício que para numa tela. /fw deixa um recado à placa (UEFI): na próxima partida, abrir a configuração dela. /o abre as
+// opções de inicialização do Windows, onde se escolhe o pen drive ou a rede sem procurar a tecla. Os dois são do próprio shutdown.
+func newRestartInto(_ context.Context, run platform.Runner) (into func(ctx context.Context, jobID int64, delay time.Duration, screen string) error, stayOut func(ctx context.Context, screen string) error) {
+	into = func(ctx context.Context, jobID int64, delay time.Duration, screen string) error {
+		flag, where := "/fw", "na tela da BIOS"
+		if screen == jobs.RebootIntoOptions {
+			flag, where = "/o", "nas opções de inicialização"
+		}
+		msg := fmt.Sprintf("patchd (job %d): este computador vai reiniciar em %d minuto(s) e parar %s, para o atendimento da TI. Salve seu trabalho.", jobID, int(delay/time.Minute), where)
+		_, err := run.Run(ctx, shutdownExe(), "/r", flag, "/t", fmt.Sprint(int(delay/time.Second)), "/d", "p:2:4", "/c", msg)
+		if err != nil && flag == "/fw" {
+			return fmt.Errorf("a placa deste computador não aceitou o pedido de abrir a BIOS (em modo antigo, sem UEFI, isso não existe): %w", err)
+		}
+		return err
+	}
+	// Com /a, o /fw apaga o recado.
+	stayOut = func(ctx context.Context, screen string) error {
+		if screen != jobs.RebootIntoBIOS {
+			return nil
+		}
+		_, err := run.Run(ctx, shutdownExe(), "/a", "/fw")
+		return err
+	}
+	return into, stayOut
+}
+
 // newAbortRestart cancela o reinício agendado (Aula 17.6): um reinício pedido para mais
 // cedo toma o lugar do que já estava marcado. shutdown /a só cancela o que está no prazo.
 func newAbortRestart(run platform.Runner) func(ctx context.Context) error {

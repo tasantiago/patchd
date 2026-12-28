@@ -347,6 +347,7 @@ type machineView struct {
 	HWParams      []paramRow
 	FWParams      []fwRow         // Aula 21.1
 	BIOS          *biosCard       // Aula 21.4: a guarda da senha (só na aba Hardware)
+	Into          *intoCard       // reiniciar e parar na tela da BIOS (só na aba BIOS)
 	BIOSConfig    *biosConfigCard // as configurações da BIOS (só na aba BIOS; docs/bios-config.md)
 	Perf          *perfCard       // o desempenho (só na aba Desempenho; docs/monitoramento.md)
 	Security      postureTab      // a segurança do dispositivo (só na aba Segurança; docs/seguranca-dispositivos.md)
@@ -618,6 +619,12 @@ func (a *api) machinePage(w http.ResponseWriter, r *http.Request) {
 		if v.BIOSConfig, err = a.biosConfigView(r, id, v.Admin); err != nil {
 			a.internalError(w, r, "ler as configurações da BIOS", err)
 			return
+		}
+		if v.Admin && v.JobsOn {
+			if v.Into, err = a.rebootInto(r.Context(), id); err != nil {
+				a.internalError(w, r, "ler o que a máquina sabe fazer", err)
+				return
+			}
 		}
 	}
 	if err := a.tpUpdateView(r, id, &v); err != nil {
@@ -1872,7 +1879,17 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMa
 </div>
 {{end}}
 
-{{if eq .Tab "bios"}}{{with .BIOSConfig}}
+{{if eq .Tab "bios"}}{{with .Into}}<section class="card" id="parar"><h2>Abrir a BIOS sem procurar a tecla</h2>
+{{if .Missing}}<p class="muted">Ainda não dá nesta máquina: {{.Missing}}.</p>{{else}}
+<p class="muted">Para quem está na frente dela. O computador reinicia, para na tela escolhida e <b>fica fora da rede até alguém sair dela</b>. O pedido vale por 20 minutos.</p>
+<form method="post" action="/painel/maquinas/{{$.D.MachineID}}/bios/parar">
+<fieldset class="escolhas"><legend>Onde parar</legend>
+{{if .BIOS}}<label class="opcao"><input type="radio" name="tela" value="bios" checked><span><b>Na tela da BIOS</b><small>No lugar de F2, F10 ou Del.</small></span></label>{{end}}
+{{if .Options}}<label class="opcao"><input type="radio" name="tela" value="opcoes"{{if not .BIOS}} checked{{end}}><span><b>Nas opções de inicialização do Windows</b><small>Em <i>Usar um dispositivo</i>, escolha o pen drive ou a rede: serve no lugar de F12.</small></span></label>{{end}}</fieldset>
+{{if .BitLocker}}<p class="aviso atencao">O disco está protegido pelo BitLocker. Se a mudança na BIOS mexer na inicialização, o Windows pode pedir a chave de recuperação: tenha-a à mão.</p>{{end}}
+<div class="lote"><label>Aviso <select name="aviso">{{range .Delays}}<option value="{{.}}">{{.}} min</option>{{end}}</select></label>
+<label><input type="checkbox" name="ciente" value="1" required> há alguém na frente deste computador{{if .Active}}, e quem está usando sabe{{end}}</label>
+<button type="submit">Reiniciar e parar</button></div></form>{{end}}</section>{{end}}{{with .BIOSConfig}}
 {{if .Summary}}<div class="card" id="bios-resumo"><div class="card-cab"><h2>Resumo da BIOS</h2><span class="muted">os mesmos itens para qualquer marca e modelo{{if .Vendor}} · {{.Vendor}}{{end}}</span></div>
 <div class="tabela"><table><thead><tr><th>Item</th><th>Nesta máquina</th><th>Padrão da BIOS</th></tr></thead>
 <tbody>{{range .Summary}}<tr><td><b>{{.Item}}</b>{{if .Help}}<br><small class="muted">{{.Help}}</small>{{end}}</td>

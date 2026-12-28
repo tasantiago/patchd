@@ -19,7 +19,10 @@ Quem faz é o administrador do painel.
 ### Com a imagem de vocês (.wim)
 
 1. No computador de referência, instale o Windows e os programas. **Não ponha o agente do patchd** nem entre no domínio: a ficha faz isso em cada um.
-2. Desligue a criptografia do disco e generalize: `C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown`.
+2. Desligue a criptografia do disco. Depois, num Prompt de administrador:
+   `reagentc /disable`
+   `C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown`
+   O primeiro devolve à imagem o ambiente de recuperação: sem ele, o instalador do Windows 11 recusa a imagem.
 3. Capture, ligando por um pen drive do Windows (Shift+F10):
    `dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity`
 4. No pen drive de instalação, na pasta `sources`, apague o `install.esd` (ou `install.wim`) da Microsoft e ponha o de vocês, com o nome `install.wim`.

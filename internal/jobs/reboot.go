@@ -53,7 +53,17 @@ type RebootParams struct {
 	// Force, com Asked: reinicia mesmo com algo por salvar, e mesmo que o Mac fique fora da rede até alguém digitar a senha
 	// do FileVault.
 	Force bool `json:"force,omitempty"`
+	// Into, com Asked (docs/bios-config.md, seção 11): a tela em que o computador para, em vez de voltar ao sistema: a da BIOS, ou as
+	// opções de inicialização do Windows, onde se escolhe o pen drive ou a rede. Só vai a agentes que anunciam
+	// protocol.CapabilityRestartInto: os anteriores recusam o campo.
+	Into string `json:"tela,omitempty"`
 }
+
+// As telas em que o reinício pode parar.
+const (
+	RebootIntoBIOS    = "bios"
+	RebootIntoOptions = "opcoes"
+)
 
 // Delay devolve o aviso como duração.
 func (p RebootParams) Delay() time.Duration { return time.Duration(p.DelayMinutes) * time.Minute }
@@ -88,12 +98,30 @@ func ParseRebootParams(raw json.RawMessage) (RebootParams, error) {
 	if p.Force && !p.Asked {
 		return p, errors.New("reinício forçado sem ter sido pedido")
 	}
+	switch p.Into {
+	case "":
+	case RebootIntoBIOS, RebootIntoOptions:
+		if !p.Asked || p.At != nil || p.Quiet || p.Force { // alguém está na frente do computador, à espera da tela
+			return p, errors.New("o reinício que para numa tela é pedido na hora, sem outras opções")
+		}
+	default:
+		return p, errors.New("tela de reinício desconhecida")
+	}
 	return p, nil
 }
 
 // RebootAskedParamsJSON monta os parâmetros do reinício que a TI pediu, sem depender do sinal de pendente.
 func RebootAskedParamsJSON(delay time.Duration, force bool) (json.RawMessage, error) {
 	raw, _ := json.Marshal(RebootParams{DelayMinutes: int(delay / time.Minute), Asked: true, Force: force})
+	if _, err := ParseRebootParams(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// RebootIntoParamsJSON monta os parâmetros do reinício que para numa tela.
+func RebootIntoParamsJSON(delay time.Duration, into string) (json.RawMessage, error) {
+	raw, _ := json.Marshal(RebootParams{DelayMinutes: int(delay / time.Minute), Asked: true, Into: into})
 	if _, err := ParseRebootParams(raw); err != nil {
 		return nil, err
 	}
