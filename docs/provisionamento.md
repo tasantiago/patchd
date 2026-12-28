@@ -128,7 +128,7 @@ pessoa certa saiba, antes, e para que fique escrito.
 
 ## 4. O pen drive de instalação
 
-Com a formatação autorizada, a ficha oferece **Baixar os arquivos (.zip)**. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
+Com a formatação autorizada, a ficha mostra os passos na ordem: conferir o equipamento, **Baixar os arquivos (.zip)**, pôr no pen drive e ligar o computador por ele. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
 ao lado da mídia oficial, para o instalador não perguntar nada e o computador voltar já com o agente.
 
 | Imagem | A resposta | Onde pôr os arquivos |
@@ -195,13 +195,13 @@ O pen drive põe o computador no domínio **sem levar a senha de ninguém** que 
 ingresso *offline* da Microsoft:
 
 1. Na imagem, em Provisionamento › **Imagens**, escreva o **domínio** (`exemplo.local`) e, se quiser, a **unidade organizacional**.
-2. Na ficha autorizada, o quadro do pen drive mostra o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
+2. Na ficha autorizada, o passo de baixar os arquivos tem *Já entrar no domínio*, com o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
 
    ```
    djoin /provision /domain exemplo.local /machine PC-041200 /machineou "OU=Computadores,DC=exemplo,DC=local" /reuse /savefile PC-041200.txt
    ```
 
-3. Escolha o `PC-041200.txt` no mesmo quadro e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
+3. Escolha o `PC-041200.txt` ali mesmo e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
 
 - O arquivo tem a **senha inicial da conta daquele computador**, e nada mais: guarde-o como o pen drive. Ele sai do pen drive depois de usado, e no fim da
   instalação o computador troca essa senha no controlador. Sem o controlador por perto nessa hora, o Windows a troca sozinho, em até 30 dias.

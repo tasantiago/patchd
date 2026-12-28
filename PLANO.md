@@ -640,7 +640,7 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS1 | A moldura: as mesmas abas em todo o módulo, e a página inicial com as etapas, o caminho e o próximo passo de cada computador | **feito** |
 | VIS2 | A ficha: o caminho no alto, um cartão só com o que fazer agora, o resumo ao lado | **feito** |
 | VIS3 | Preparar um computador: o formulário em duas colunas, a imagem em cartões, o opcional recolhido | **feito** |
-| VIS4 | O pen drive passo a passo na tela, de um e de vários | a fazer |
+| VIS4 | O pen drive passo a passo na tela, de um e de vários | **feito** |
 | VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | a fazer |
 | VIS6 | A bancada e o modo TV, legíveis de longe | a fazer |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | a fazer |

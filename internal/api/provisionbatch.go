@@ -518,15 +518,15 @@ func init() {
 	template.Must(pages.New("provisionamento-autorizar").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Formatar não tem volta. Aqui se autorizam juntos só os computadores sem nenhum aviso; os outros, um a um, na página de cada um.</p></div></header>
 {{template "pv-abas" (abasProvisionamento "inicio")}}
-<div class="card"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2></div>
-{{if .Ready}}<form class="formulario" method="post" action="/painel/provisionamento/autorizar"><div class="tabela"><table><thead><tr><th>Autorizar</th><th>Computador</th><th>Série</th><th>Imagem</th><th>Para onde</th></tr></thead><tbody>
-{{range .Ready}}<tr><td><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"></td><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
-<div class="campo"><label for="la-prazo">Vale por</label><select id="la-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} {{if eq . 1}}dia{{else}}dias{{end}}</option>{{end}}</select></div>
-<div class="campo"><label for="la-quantos">Quantos computadores você marcou?</label><input type="text" id="la-quantos" name="quantos" inputmode="numeric" maxlength="3" required autocomplete="off"><small class="muted">Escreva o número, para confirmar.</small></div>
-<p class="acoes"><button type="submit" class="perigo">Autorizar a formatação dos marcados</button></p></form>
-{{else}}<p class="vazio"><strong>Nenhum computador espera autorização sem ter algum aviso.</strong></p>{{end}}</div>
-{{if .Look}}<div class="card"><div class="card-cab"><h2>Um a um <span class="muted">({{len .Look}})</span></h2></div><div class="tabela"><table><thead><tr><th>Computador</th><th>O que ler antes</th><th>Imagem</th></tr></thead><tbody>
-{{range .Look}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{.Warns}}</td><td>{{.ImageName}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if .Ready}}<form class="formulario pv-varios" method="post" action="/painel/provisionamento/autorizar">
+<section class="card pv-agora"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2><span class="muted">Marque os que podem ser formatados</span></div>
+<ul class="pv-marcar">{{range .Ready}}<li><label><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"><span class="pv-quem"><b>{{.Hostname}}</b><small class="muted">{{if .Tombo}}tombo {{.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></span><span class="pv-para">{{if .Place}}{{.Place}}{{else}}<span class="muted">sem destino na ficha</span>{{end}}<small class="muted">{{.ImageName}}</small></span></label><a href="{{.Href}}" aria-label="Ficha de {{.Hostname}}">Ficha</a></li>{{end}}</ul>
+<div class="pv-campos"><div class="campo"><label for="la-quantos">Quantos computadores você marcou?</label><input type="text" id="la-quantos" name="quantos" inputmode="numeric" maxlength="3" required autocomplete="off"><small class="muted">Escreva o número, para confirmar.</small></div>
+<div class="campo"><label for="la-prazo">Vale por</label><select id="la-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} {{if eq . 1}}dia{{else}}dias{{end}}</option>{{end}}</select></div></div>
+<p class="acoes"><button type="submit" class="perigo">Autorizar a formatação dos marcados</button></p><p class="muted">Autorizar não apaga nada: diz que o técnico pode formatar, até o prazo.</p></section></form>
+{{else}}<div class="card"><p class="vazio"><strong>Nenhum computador espera autorização sem ter algum aviso.</strong></p></div>{{end}}
+{{if .Look}}<div class="card"><div class="card-cab"><h2>Um a um <span class="muted">({{len .Look}})</span></h2><span class="muted">Têm algo para ler antes</span></div><ul class="pv-lista pv-achados">
+{{range .Look}}<li class="pv-item pv-atencao">{{template "pv-nivel" "atencao"}}<div class="pv-quem"><a href="{{.Href}}">{{.Hostname}}</a><small class="muted">{{if .Tombo}}tombo {{.Tombo}} · {{end}}{{.ImageName}}</small></div><div class="pv-para"><span>{{.Warns}}</span></div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}#autorizar" aria-label="Conferir {{.Hostname}}">Conferir</a></div></li>{{end}}</ul></div>{{end}}
 {{if .More}}<p class="muted">Há mais {{.More}} esperando: aparecem conforme estas forem resolvidas.</p>{{end}}
 {{template "fim"}}`))
 }

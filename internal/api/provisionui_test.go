@@ -208,3 +208,35 @@ func TestPrepararUmComputador(t *testing.T) {
 	}
 	n.tem("muitas", n.ver(sessaoN1, nova+"?q=41203"), `<select id="pv-imagem" name="imagem" required>`, `<option value="1" selected>`)
 }
+
+// O pen drive em passos: na ordem em que a pessoa faz, com a confirmação de apagar marcada para só aparecer quando pedida, e o domínio recolhido.
+func TestPenDriveEmPassos(t *testing.T) {
+	h, st, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithAgentCA([]byte(caDeTeste)),
+		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo patchd-registro.json"})), "v0.90.0"))
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	img := imagemWindows()
+	img.Set("dominio", "exemplo.local")
+	n.manda(sessaoAdmin, "/painel/imagens", img)
+	var fichas []string
+	for _, tombo := range []string{"41200", "41201"} {
+		p := n.fichaPronta(url.Values{"tombo": {tombo}, "serie": {"ABC" + tombo}, "nome": {"PC-0" + tombo}})
+		n.autoriza(sessaoAdmin, p, url.Values{"confirma": {tombo}, "prazo": {"3"}, "ciente": {"sim"}})
+		fichas = append(fichas, p)
+	}
+	ordem := func(onde, b string, partes ...string) {
+		t.Helper()
+		for _, x := range partes {
+			i := strings.Index(b, x)
+			if i < 0 {
+				t.Fatalf("%s: sem %q, ou fora de ordem", onde, x)
+			}
+			b = b[i+len(x):]
+		}
+	}
+	ordem("a ficha", n.ver(sessaoN1, fichas[0]), "Confira o equipamento.", "Baixe os arquivos da ficha.", `value="escolher" checked`, `class="campo so-apagar"`, `<details class="pv-mais" id="dominio">`, "Baixar os arquivos (.zip)", "Ponha no pen drive.", "win11.iso", "Ligue o computador pelo pen drive.", "</form>")
+	ordem("vários", n.ver(sessaoN1, "/painel/provisionamento/pendrive"), "1. Quais computadores", `aria-label="Levar PC-041200" checked`, `aria-label="Levar PC-041201" checked`, "2. O disco de cada um", `class="campo so-apagar"`, `<details class="pv-mais" id="dominio">`, "3. Baixe, copie e ligue", "Baixar os arquivos (.zip)", "Ligue o computador pelo pen drive.")
+	if css := pagina(h, "GET", "/painel/estilo.css", "", nil).Body.String(); !strings.Contains(css, "[value=escolher]:checked) .so-apagar{display:none}") {
+		t.Error("o estilo não esconde a confirmação de apagar")
+	}
+}
