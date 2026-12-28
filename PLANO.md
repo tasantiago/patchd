@@ -626,5 +626,5 @@ Pedido: *"Agora temos uma ideia básica do módulo de provisionamento, agora evo
 | EV3 | Entrar no domínio pelo pen drive, com o arquivo do `djoin`, sem senha de pessoa | **feito** |
 | EV4 | O roteiro da casa: os passos que só a equipe conhece, marcados na ficha com quem fez, cobrados na autorização e na entrega; e o termo de responsabilidade, com os campos preenchidos | **feito** |
 | EV5 | A bancada: todos os computadores em andamento numa tela que se atualiza, com o que pede atenção primeiro, o modo TV e o tempo que cada parte leva | **feito** |
-| EV6 | O driver do disco que falta no instalador | a fazer |
+| EV6 | O driver do disco que falta no instalador, e a pergunta antes de refazer a instalação | **feito** |
 | EV99 | Caça a bugs, testes que faltam e o relatório | a fazer |
