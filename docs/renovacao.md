@@ -7,6 +7,8 @@ em cinco telas. **Renovação** junta o que o patchd já sabe e põe na frente q
 
 - **Computadores › Renovação.** Os números do alto escolhem a lista; o prédio, embaixo.
 - **Para comprar** soma o pedido: *12 computadores; 30 SSDs; 14 pentes de memória*.
+- **Preparar a troca**, em cada computador, abre a ficha do novo já com o destino e a pessoa dele
+  ([provisionamento.md](provisionamento.md#trocar-um-computador-por-outro)).
 - **Baixar planilha** traz a lista inteira, com tombo, sala, modelo e motivos. **No papel:** Ctrl+P (⌘P no Mac).
 
 ## As cinco listas

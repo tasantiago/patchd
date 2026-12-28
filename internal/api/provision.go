@@ -102,6 +102,7 @@ type provisionListView struct {
 	Images       int // em uso
 	Q            string
 	CanAuthorize bool // e há ao menos uma ficha esperando
+	StillInUse   []stillInUse
 }
 
 // provisionListPage: GET /painel/provisionamento.
@@ -122,6 +123,14 @@ func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 		} else if len(v.Closed) < maxProvisionClosed {
 			v.Closed = append(v.Closed, a.provisionRow(o))
 		}
+	}
+	if slices.ContainsFunc(l, func(o provision.Order) bool { return o.ReplacesID != "" && o.State == provision.Delivered }) {
+		all, err := a.equipByID(r.Context())
+		if err != nil {
+			a.internalError(w, r, "ler os computadores", err)
+			return
+		}
+		v.StillInUse = a.replacedStillInUse(all, l)
 	}
 	images, err := a.store.ProvisionImages(r.Context())
 	if err != nil {
@@ -186,6 +195,7 @@ type provisionForm struct {
 	Places []string
 	Known  string // o computador do parque, em uma linha
 	Groups []groupChoice
+	Old    string // o nome do computador que este substitui
 }
 
 // groupChoice é um grupo da Padronização, marcado quando o computador (ou o último do setor) já estava nele.
@@ -203,6 +213,8 @@ type provisionNewView struct {
 	Form    *provisionForm
 	Note    string
 	Unknown bool
+	Swap    string // a troca: o computador antigo, em uma linha
+	SwapID  string
 }
 
 // provisionNewPage: GET /painel/provisionamento/nova (q: tombo, série ou nome; maquina: a escolhida).
@@ -220,6 +232,31 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 	if err != nil {
 		fail("ler o patrimônio", err)
 		return
+	}
+	// A troca: o antigo já está escolhido, e falta dizer qual é o novo.
+	var old *equip
+	if id := r.URL.Query().Get("substitui"); id != "" {
+		i := slices.IndexFunc(all, func(e equip) bool { return e.ID == id })
+		if i < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		if by, err := a.replacedBy(ctx, id); err != nil {
+			fail("ler as fichas", err)
+			return
+		} else if by != nil && by.ClosedAt == nil {
+			http.Redirect(w, r, provisionPath(by.ID)+"?feito=troca", http.StatusSeeOther)
+			return
+		}
+		old = &all[i]
+		v.Title, v.SwapID, v.Swap = "Trocar o "+cmp.Or(firstLabel(old.Name), short(old.ID)), id, strings.Join(append([]string{previousText(*old)}, whoUses(*old)...), " · ")
+	}
+	link := func(id string) string {
+		q := url.Values{"maquina": {id}}
+		if old != nil {
+			q.Set("substitui", old.ID)
+		}
+		return provisionHref + "/nova?" + q.Encode()
 	}
 	var hits []equip
 	var asset store.AssetLocation
@@ -245,7 +282,7 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 	case len(hits) > 1:
 		v.More = len(hits) > maxProvisionHits
 		for _, e := range hits[:min(len(hits), maxProvisionHits)] {
-			v.Hits = append(v.Hits, provisionTarget{equip: e, Href: provisionHref + "/nova?" + url.Values{"maquina": {e.ID}}.Encode(), Local: e.localText(), Who: strings.Join(whoUses(e), ", ")})
+			v.Hits = append(v.Hits, provisionTarget{equip: e, Href: link(e.ID), Local: e.localText(), Who: strings.Join(whoUses(e), ", ")})
 		}
 		a.render(w, r, http.StatusOK, "provisionamento-nova", v)
 		return
@@ -263,6 +300,16 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 		}
 	}
 	// Já tem ficha aberta: é ela que interessa.
+	if old != nil {
+		if old.ID == o.MachineID {
+			v.Error = "Este é o próprio computador antigo: diga qual é o que vai no lugar dele."
+			a.render(w, r, http.StatusOK, "provisionamento-nova", v)
+			return
+		}
+		// O novo vai para onde o antigo está, e não para onde o patrimônio o guardava.
+		o.Unit, o.Building, o.Room, o.Person = "", "", "", ""
+		takePlace(&o, *old)
+	}
 	if open, err := a.openProvision(ctx, o); err != nil {
 		fail("ler as fichas", err)
 		return
@@ -325,7 +372,12 @@ func (a *api) openProvision(ctx context.Context, o provision.Order) (*provision.
 
 // provisionForm junta à ficha as imagens em uso, com a que mais serve já escolhida, e os setores e prédios do patrimônio para completar.
 func (a *api) provisionForm(ctx context.Context, o provision.Order, all []equip, assets map[string]store.AssetLocation) (*provisionForm, error) {
-	f := &provisionForm{Order: o}
+	f := &provisionForm{Order: o, Old: o.Replaces}
+	for _, e := range all {
+		if o.ReplacesID != "" && e.ID == o.ReplacesID {
+			f.Old = cmp.Or(firstLabel(e.Name), e.ID)
+		}
+	}
 	images, err := a.store.ProvisionImages(ctx)
 	if err != nil {
 		return nil, err
@@ -377,7 +429,7 @@ func (a *api) standardGroups(ctx context.Context) ([]store.StandardizationPolicy
 func suggestGroups(groups []store.StandardizationPolicy, past []provision.Order, o provision.Order) []int64 {
 	var out []int64
 	for _, g := range groups {
-		if o.MachineID != "" && slices.Contains(g.Machines, o.MachineID) {
+		if m := before(o); m != "" && slices.Contains(g.Machines, m) {
 			out = append(out, g.ID)
 		}
 	}
@@ -465,12 +517,13 @@ func suggestImage(images []provision.Image, past []provision.Order, unit, osNow 
 	return best.ID, "a mais usada neste sistema"
 }
 
-// readProvision lê e confere o formulário da ficha. problem: a frase para a tela.
-func (a *api) readProvision(r *http.Request) (o provision.Order, image provision.Image, problem string, err error) {
+// readProvision lê e confere o formulário da ficha. saved: a ficha como está gravada, ao alterar. problem: a frase para a tela.
+func (a *api) readProvision(r *http.Request, saved provision.Order) (o provision.Order, image provision.Image, problem string, err error) {
 	f := r.PostFormValue
 	o = provision.Order{Tombo: f("tombo"), Serial: f("serie"), MachineID: f("maquina"), Hostname: f("nome"), Building: f("predio"), Room: f("sala"), Unit: f("setor"),
 		Person: f("pessoa"), Ticket: f("chamado"), Reason: f("motivo")}
 	o.ImageID, _ = strconv.ParseInt(f("imagem"), 10, 64)
+	o.Replaces = texto.Clip(provision.Line(f("substitui")), 400) // o que a pessoa escreveu volta ao formulário, se faltar alguma coisa
 	o.Normalize()
 	images, err := a.store.ProvisionImages(r.Context())
 	if err != nil {
@@ -508,6 +561,19 @@ func (a *api) readProvision(r *http.Request) (o provision.Order, image provision
 		} else {
 			o.MachineID = ""
 		}
+	}
+	if o.Replaces != "" && o.Replaces == saved.Replaces { // o antigo já saiu do parque, e a troca continua escrita
+		o.ReplacesID = saved.ReplacesID
+		return o, image, "", nil
+	}
+	old, problem, err := a.replaced(r.Context(), o.Replaces, f("substitui-registro"))
+	switch {
+	case err != nil || problem != "":
+		return o, image, problem, err
+	case old != nil && old.ID == o.MachineID:
+		return o, image, "um computador não substitui a si mesmo: o antigo é outro", nil
+	case old != nil:
+		takePlace(&o, *old)
 	}
 	return o, image, "", nil
 }
@@ -568,7 +634,7 @@ func (a *api) provisionCreateAction(w http.ResponseWriter, r *http.Request, s pa
 	if !parseProvisionForm(w, r) {
 		return
 	}
-	o, image, problem, err := a.readProvision(r)
+	o, image, problem, err := a.readProvision(r, provision.Order{})
 	if err == nil && problem == "" && !image.Active {
 		problem = "esta imagem saiu de uso; escolha outra"
 	}
@@ -576,7 +642,7 @@ func (a *api) provisionCreateAction(w http.ResponseWriter, r *http.Request, s pa
 		o.CreatedAt, o.CreatedBy = a.now(), s.Username
 		o.ID, err = a.store.CreateProvisionOrder(r.Context(), o, o.Reason)
 		a.provisionStale()
-		if errors.Is(err, store.ErrProvisionBusy) {
+		if errors.Is(err, store.ErrProvisionBusy) || errors.Is(err, store.ErrProvisionReplaced) {
 			problem, err = err.Error(), nil
 		}
 	}
@@ -629,7 +695,7 @@ func (a *api) provisionEditPage(w http.ResponseWriter, r *http.Request, s panel.
 func provisionChanges(old, now provision.Order) string {
 	var out []string
 	for _, c := range []struct{ what, a, b string }{{"tombo", old.Tombo, now.Tombo}, {"série", old.Serial, now.Serial}, {"imagem", old.ImageName, now.ImageName}, {"nome", old.Hostname, now.Hostname},
-		{"prédio", old.Building, now.Building}, {"sala", old.Room, now.Room}, {"setor", old.Unit, now.Unit}, {"quem vai usar", old.Person, now.Person}, {"chamado", old.Ticket, now.Ticket}, {"motivo", old.Reason, now.Reason}} {
+		{"prédio", old.Building, now.Building}, {"sala", old.Room, now.Room}, {"setor", old.Unit, now.Unit}, {"quem vai usar", old.Person, now.Person}, {"chamado", old.Ticket, now.Ticket}, {"motivo", old.Reason, now.Reason}, {"no lugar do", old.Replaces, now.Replaces}} {
 		if c.a != c.b {
 			out = append(out, fmt.Sprintf("%s: %s → %s", c.what, dash(texto.Clip(c.a, 80)), dash(texto.Clip(c.b, 80))))
 		}
@@ -646,7 +712,7 @@ func (a *api) provisionUpdateAction(w http.ResponseWriter, r *http.Request, s pa
 	if !ok || !parseProvisionForm(w, r) {
 		return
 	}
-	o, image, problem, err := a.readProvision(r)
+	o, image, problem, err := a.readProvision(r, old)
 	o.ID, o.UpdatedAt = old.ID, a.now()
 	if o.MachineID == "" && o.Tombo == old.Tombo && o.Serial == old.Serial {
 		o.MachineID, o.Previous = old.MachineID, old.Previous // o mesmo computador continua ligado ao registro de antes
@@ -658,7 +724,7 @@ func (a *api) provisionUpdateAction(w http.ResponseWriter, r *http.Request, s pa
 	if err == nil && problem == "" && changes != "" {
 		ok, err = a.store.UpdateProvisionOrder(r.Context(), o, changes, s.Username)
 		a.provisionStale()
-		if errors.Is(err, store.ErrProvisionBusy) {
+		if errors.Is(err, store.ErrProvisionBusy) || errors.Is(err, store.ErrProvisionReplaced) {
 			problem, err = err.Error(), nil
 		} else if err == nil && !ok {
 			http.Redirect(w, r, provisionPath(o.ID)+"?erro=fechada", http.StatusSeeOther)
@@ -733,6 +799,9 @@ type provisionView struct {
 	Report       string
 	Media        *mediaView // o pen drive, com a formatação autorizada
 	Stage        *stageView // o último sinal da instalação
+	Steps        []stepGroup
+	CanTick      bool
+	TickBack     string
 }
 
 // provisionPage: GET /painel/provisionamento/{id}.
@@ -767,6 +836,14 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Waiting = v.Open && o.InstalledAt == nil
+	if v.Open {
+		b, err := a.store.ProvisionPlaybook(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler o roteiro", err)
+			return
+		}
+		v.Steps, v.CanTick = a.stepGroups(o, b), v.Support
+	}
 	if o.State == provision.Installed || o.State == provision.Delivered {
 		v.Report = reportPath(o.ID)
 	}
@@ -774,7 +851,7 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 	v.Facts = params(paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true}, paramRow{Label: "Modelo", Value: strings.TrimSpace(e.Manufacturer + " " + e.Model)},
 		paramRow{Label: "Antes", Value: before}, paramRow{Label: "Onde está hoje", Value: e.localText()})
 	v.Target = params(paramRow{Label: "Nome na rede", Value: o.Hostname, Mono: true}, paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)},
-		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
+		paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person}, paramRow{Label: "No lugar do", Value: o.Replaces}, paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason})
 	if len(o.Standards) > 0 {
 		groups, err := a.standardGroups(ctx)
 		if err != nil {
@@ -820,6 +897,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Error = "Nada mudou: " + shortError(q.Get("erro"), 200) + "."
 	case q.Get("feito") == "criada":
 		v.Flash = "Ficha pronta. Falta autorizar a formatação."
+	case q.Get("feito") == "passos":
+		v.Flash = "Roteiro gravado."
 	case q.Get("feito") == "alterada":
 		v.Flash = "Ficha gravada."
 	case q.Get("feito") == "autorizada" && v.Authorized:
@@ -828,6 +907,8 @@ func (a *api) provisionPage(w http.ResponseWriter, r *http.Request) {
 		v.Flash = "Computador ligado à ficha."
 	case q.Get("feito") == "desautorizada" && v.Edit:
 		v.Flash = "Autorização desfeita: este computador não pode ser formatado."
+	case q.Get("feito") == "troca":
+		v.Flash = "Este computador já está sendo trocado: é esta ficha."
 	case q.Get("feito") == "ja":
 		v.Flash = "Este computador já tem uma ficha aberta: é esta."
 	case q.Get("feito") == "cancelada" && !v.Open:
@@ -983,26 +1064,29 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes">{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/provisionamento/roteiro">Roteiro da casa</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
 {{range .Open}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{else}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span>{{if eq .State "autorizada"}}<br><small class="muted">até {{.Expires}}</small>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td class="nowrap">{{.Created}}<br><small class="muted">{{.CreatedBy}}</small></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="vazio"><strong>Nenhum computador em andamento</strong>Os que estão para formatar ou entregar aparecem aqui.</p>{{end}}</div>
+{{if .StillInUse}}<div class="card" id="trocados"><div class="card-cab"><h2>Trocados, e ainda em uso <span class="muted">({{len .StillInUse}})</span></h2></div><p class="muted">A pessoa já recebeu o novo, e o antigo continua ligado na rede. Falta recolher, ou alguém o está usando.</p><div class="tabela"><table><thead><tr><th>O antigo</th><th>Trocado por</th><th>Visto</th><th>Quem usa</th></tr></thead><tbody>
+{{$s := .Support}}{{range .StillInUse}}<tr><td><a href="{{.Href}}">{{.Name}}</a>{{if $s}}<br><small><a href="{{.Prepare}}">Preparar para outra pessoa</a></small>{{end}}</td><td><a href="{{.NewHref}}">{{.New}}</a><br><small class="muted">em {{.When}}</small></td><td class="nowrap">{{.Seen}}</td><td>{{if .Who}}{{.Who}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .Closed}}<div class="card"><div class="card-cab"><h2>Encerradas</h2></div><div class="tabela"><table><thead><tr><th>Computador</th><th>Como terminou</th><th>Imagem</th><th>Para onde</th><th>Quando</th></tr></thead><tbody>
 {{range .Closed}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span></td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td><td class="nowrap">{{.Closed}}<br><small class="muted">{{.ClosedBy}}</small></td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{template "fim"}}`))
 
 	template.Must(pages.New("prov-busca").Parse(`{{define "prov-busca"}}<form class="busca" method="get" action="/painel/provisionamento/nova"><label class="sr" for="prov-q">Tombo, número de série ou nome do computador</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required placeholder="Tombo, número de série ou nome do computador"><button type="submit">Continuar</button></form>
-<p class="muted">O tombo está na plaqueta do patrimônio; a série, na etiqueta do fabricante. O que o patchd já sabe do computador vem preenchido.</p>{{end}}`))
+<p class="muted">O tombo está na plaqueta do patrimônio; a série, na etiqueta do fabricante. O que o patchd já sabe do computador vem preenchido.</p>{{end}}{{define "prov-troca"}}<form class="busca" method="get" action="/painel/provisionamento/nova"><input type="hidden" name="substitui" value="{{.SwapID}}"><label class="sr" for="prov-q">Tombo, número de série ou nome do computador novo</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required placeholder="Tombo, número de série ou nome do computador novo"><button type="submit">Continuar</button></form>
+<p class="muted">O novo pode estar no parque, só no patrimônio, ou ainda na caixa: aí, escreva o tombo ou a série da etiqueta.</p>{{end}}`))
 
 	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
 <h1>{{.Title}}</h1>
 {{if .Hits}}<p class="muted">Mais de um computador combina com “{{.Q}}”{{if .More}}. Estes são os primeiros: escreva mais para achar o certo{{end}}.</p>
 <div class="card"><div class="tabela"><table><thead><tr><th>Computador</th><th>Tombo</th><th>Série</th><th>Onde está</th><th>Quem usa</th></tr></thead><tbody>
 {{range .Hits}}<tr><td><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a></td><td>{{if .Asset.Tombo}}<code>{{.Asset.Tombo}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.Local}}</td><td>{{.Who}}</td></tr>{{end}}</tbody></table></div></div>
-<div class="card">{{template "prov-busca" .}}</div>
-{{else if .Form}}{{if .Unknown}}<p class="aviso atencao">“{{.Q}}” não está no parque nem no patrimônio. Confira se foi escrito certo; se for um computador novo, preencha o que falta.</p>{{end}}{{if .Note}}<p class="aviso ok">{{.Note}}</p>{{end}}
+<div class="card">{{if .SwapID}}{{template "prov-troca" .}}{{else}}{{template "prov-busca" .}}{{end}}</div>
+{{else if .Form}}{{if .Swap}}<p class="aviso ok" id="troca">No lugar do {{.Swap}}. O destino e quem usa vieram dele; confira.</p>{{end}}{{if .Unknown}}<p class="aviso atencao">“{{.Q}}” não está no parque nem no patrimônio. Confira se foi escrito certo; se for um computador novo, preencha o que falta.</p>{{end}}{{if .Note}}<p class="aviso ok">{{.Note}}</p>{{end}}
 {{with .Form}}<form class="formulario" method="post" action="{{.Action}}">{{if .MachineID}}<input type="hidden" name="maquina" value="{{.MachineID}}">{{end}}
 <div class="card"><h2>O computador</h2>{{if .Known}}<p class="muted">{{.Known}}</p>{{end}}
 <div class="campo"><label for="pv-tombo">Tombo</label><input type="text" id="pv-tombo" name="tombo" inputmode="numeric" maxlength="20" value="{{.Tombo}}"></div>
@@ -1015,11 +1099,13 @@ func init() {
 <div class="campo"><label for="pv-sala">Sala</label><input type="text" id="pv-sala" name="sala" maxlength="200" value="{{.Room}}"></div>
 <div class="campo"><label for="pv-predio">Prédio</label><input type="text" id="pv-predio" name="predio" list="pv-predios" maxlength="200" value="{{.Building}}"><datalist id="pv-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
 <div class="campo"><label for="pv-pessoa">Quem vai usar</label><input type="text" id="pv-pessoa" name="pessoa" maxlength="120" value="{{.Person}}"></div>
+<div class="campo"><label for="pv-substitui">No lugar de qual computador</label><input type="text" id="pv-substitui" name="substitui" maxlength="400" autocapitalize="characters" spellcheck="false" value="{{.Old}}">{{if .ReplacesID}}<input type="hidden" name="substitui-registro" value="{{.ReplacesID}}">{{end}}<small class="muted">Só na troca: o tombo, a série ou o nome do antigo. O setor, a sala e a pessoa que ficarem em branco vêm dele, e a entrega compara os dois.</small></div>
 <div class="campo"><label for="pv-chamado">Chamado</label><input type="text" id="pv-chamado" name="chamado" maxlength="60" value="{{.Ticket}}"><small class="muted">O número no sistema de chamados, se houver.</small></div>
 <div class="campo"><label for="pv-motivo">Motivo</label><textarea id="pv-motivo" name="motivo" rows="2" maxlength="500" placeholder="Ex.: disco trocado; computador novo para quem chegou. Não escreva senhas.">{{.Reason}}</textarea></div></div>
 {{if .Groups}}<div class="card"><h2>Os programas do setor</h2><p class="muted">Os grupos da Padronização em que ele entra assim que voltar: o agente instala o que eles pedem.</p><fieldset class="escolhas"><legend class="sr">Grupos</legend>{{range .Groups}}<label class="opcao"><input type="checkbox" name="grupo" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .About}}<small>{{.}}</small>{{end}}</span></label>
 {{end}}</fieldset></div>{{end}}
 <p class="acoes"><button type="submit">{{if .New}}Abrir a ficha{{else}}Salvar{{end}}</button> <a href="{{.Action}}">Voltar sem gravar</a></p></form>{{end}}
+{{else if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p><div class="card"><h2>Qual computador vai no lugar dele?</h2>{{template "prov-troca" .}}</div>
 {{else}}<div class="card">{{template "prov-busca" .}}</div>{{end}}
 {{template "fim"}}`))
 
@@ -1037,6 +1123,7 @@ func init() {
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if $.Report}}<p class="acoes"><a class="btn" href="{{$.Report}}">{{if $.Open}}Conferir e entregar{{else}}Relatório de entrega{{end}}</a></p>{{end}}{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
 {{if .Merge}}<p class="muted">O registro de antes de formatar continua no parque, parado. <a href="{{.Merge}}">Incorpore-o ao novo</a> para manter a história do equipamento num lugar só.</p>{{end}}</div>{{end}}
+{{if .Steps}}{{template "prov-roteiro" .}}{{end}}
 {{if .Checks}}<div class="card" id="autorizar"><div class="card-cab"><h2>Autorizar a formatação</h2></div>
 <ul class="seg-itens">{{range .Checks}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>
 {{if .Blocked}}<p class="aviso erro">Este computador não pode ser formatado agora.</p>{{else if .CanAuthorize}}<form class="formulario separado" method="post" action="{{.Row.Href}}/autorizar"><input type="hidden" name="versao" value="{{.Version}}">

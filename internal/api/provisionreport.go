@@ -80,10 +80,14 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 		}
 	}
 
+	if err := a.playbookItem(ctx, o, &d, add); err != nil {
+		return d, err
+	}
+	d.Replaced = o.Replaces
 	now := programSetOf(inv)
 	d.Programs = len(now)
-	if o.MachineID != "" && o.MachineID != e.ID {
-		old, had, err := a.store.LatestInventory(ctx, o.MachineID)
+	if ref := before(o); ref != "" && ref != e.ID {
+		old, had, err := a.store.LatestInventory(ctx, ref)
 		if err != nil {
 			return d, err
 		}
@@ -96,7 +100,7 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 			slices.SortFunc(d.Lost, func(x, y string) int { return strings.Compare(strings.ToLower(x), strings.ToLower(y)) })
 			d.Lost = d.Lost[:min(len(d.Lost), provision.MaxLost)]
 		}
-		if d.Redo, err = a.toRedo(ctx, o.MachineID, e.ID); err != nil {
+		if d.Redo, err = a.toRedo(ctx, ref, e.ID); err != nil {
 			return d, err
 		}
 	}
@@ -331,6 +335,10 @@ type reportView struct {
 	MaxNote   int
 	Units     []string
 	Places    []string
+	Steps     []stepGroup // para marcar aqui mesmo, antes de entregar
+	CanTick   bool
+	TickBack  string
+	Done      []stepRow // os passos feitos, no relatório
 }
 
 type reportItem struct{ Label, Result, Class, Text string }
@@ -369,6 +377,13 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 			return
 		}
 		v.When = a.stamp(a.now())
+		b, err := a.store.ProvisionPlaybook(ctx)
+		if err != nil {
+			a.internalError(w, r, "ler o roteiro", err)
+			return
+		}
+		v.Steps, v.CanTick, v.TickBack = a.stepGroups(o, b), v.Support, "entrega"
+		v.D.Terms = a.termsText(b.Terms, o, v.D, o.Person, a.now())
 		assets, err := a.assetMap(ctx)
 		if err != nil {
 			a.internalError(w, r, "ler o patrimônio", err)
@@ -380,9 +395,19 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 		class := map[string]string{provision.Pass: "ok", provision.Pending: "atencao"}[i.Result]
 		v.Rows = append(v.Rows, reportItem{i.Label, provision.ResultLabel(i.Result), class, i.Text})
 	}
+	for _, t := range v.D.Steps {
+		v.Done = append(v.Done, stepRow{Step: t.Step, Done: true, Who: t.By + ", " + a.stamp(t.At)})
+	}
 	v.Pending = v.D.PendingItems()
 	v.Facts = params(paramRow{Label: "Nome na rede", Value: v.D.Name, Mono: true}, paramRow{Label: "Tombo", Value: o.Tombo, Mono: true}, paramRow{Label: "Número de série", Value: o.Serial, Mono: true},
 		paramRow{Label: "Modelo", Value: v.D.Model}, paramRow{Label: "Sistema", Value: v.D.System}, paramRow{Label: "Imagem", Value: o.ImageName}, paramRow{Label: "Agente do patchd", Value: v.D.Agent}, paramRow{Label: "Antes", Value: o.Previous})
+	if v.D.Replaced != "" {
+		text := v.D.Replaced
+		if v.Delivered {
+			text += " (" + provision.OldLabel(v.D.Old) + ")"
+		}
+		v.Facts = append(v.Facts, paramRow{Label: "No lugar do", Value: text})
+	}
 	v.Target = params(paramRow{Label: "Setor", Value: o.Unit}, paramRow{Label: "Sala", Value: texto.PlaceName(o.Room)}, paramRow{Label: "Prédio", Value: texto.PlaceName(o.Building)}, paramRow{Label: "Quem vai usar", Value: o.Person},
 		paramRow{Label: "Chamado", Value: o.Ticket}, paramRow{Label: "Motivo", Value: o.Reason}, paramRow{Label: "Observação", Value: v.D.Note})
 	step := func(label string, at *time.Time, by string) paramRow {
@@ -395,6 +420,8 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 	status := http.StatusOK
 	if problem != "" {
 		v.Error, status = "Nada foi gravado: "+problem+".", http.StatusUnprocessableEntity
+	} else if r.URL.Query().Get("feito") == "passos" {
+		v.Flash = "Roteiro gravado."
 	} else if v.Delivered && r.URL.Query().Get("feito") == "entregue" {
 		v.Flash = "Entrega registrada. O relatório fica guardado como está."
 	}
@@ -426,7 +453,7 @@ func (a *api) provisionDeliverAction(w http.ResponseWriter, r *http.Request, s p
 		seen = math.MaxInt // viu tudo o que a página mostrou
 	}
 	if problem == "" {
-		detail, refusal, err := a.deliverOrder(r.Context(), o, to, note, s.Username, seen)
+		detail, refusal, err := a.deliverOrder(r.Context(), o, delivered{To: to, Note: note, By: s.Username, Old: f("antigo"), Seen: seen})
 		if err != nil {
 			a.internalError(w, r, "registrar a entrega", err)
 			return
@@ -442,9 +469,16 @@ func (a *api) provisionDeliverAction(w http.ResponseWriter, r *http.Request, s p
 	http.Redirect(w, r, reportPath(o.ID)+"?feito=entregue", http.StatusSeeOther)
 }
 
-// deliverOrder confere o computador outra vez e registra a entrega. seen: quantos itens sem estar conformes a pessoa viu; com mais do que isso, ela vê de novo.
-func (a *api) deliverOrder(ctx context.Context, o provision.Order, to, note, by string, seen int) (detail, refusal string, err error) {
-	if err := provision.CheckDelivery(to, note); err != nil {
+// delivered é o que a pessoa disse ao entregar.
+type delivered struct {
+	To, Note, By string
+	Old          string // o que foi feito do computador antigo, na troca
+	Seen         int    // quantos itens sem estar conformes ela viu; com mais do que isso, ela vê de novo
+}
+
+// deliverOrder confere o computador outra vez e registra a entrega.
+func (a *api) deliverOrder(ctx context.Context, o provision.Order, x delivered) (detail, refusal string, err error) {
+	if err := provision.CheckDelivery(x.To, x.Note); err != nil {
 		return "", err.Error(), nil
 	}
 	all, err := a.equipByID(ctx)
@@ -460,10 +494,18 @@ func (a *api) deliverOrder(ctx context.Context, o provision.Order, to, note, by 
 		return "", "", err
 	}
 	n := d.PendingItems()
-	if n > seen {
+	if n > x.Seen {
 		return "", "há itens que não estão conformes: veja quais são e confirme que a entrega sai assim mesmo", nil
 	}
-	d.At, d.By, d.To, d.Note = a.now().UTC().Truncate(time.Microsecond), by, to, note
+	d.At, d.By, d.To, d.Note = a.now().UTC().Truncate(time.Microsecond), x.By, x.To, x.Note
+	if o.Replaces != "" && slices.Contains([]string{provision.OldTaken, provision.OldStays, provision.OldLater}, x.Old) {
+		d.Old = x.Old
+	}
+	b, err := a.store.ProvisionPlaybook(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	d.Terms = a.termsText(b.Terms, o, d, d.To, d.At)
 	ok, err := a.store.DeliverProvisionOrder(ctx, o, d)
 	if err != nil {
 		return "", "", err
@@ -472,7 +514,11 @@ func (a *api) deliverOrder(ctx context.Context, o provision.Order, to, note, by 
 		return "", "a ficha não está pronta para entregar", nil
 	}
 	a.dropMedia(ctx, o.ID) // entregue, o pen drive não serve mais: esquecido na gaveta, não registra ninguém
-	return texto.Clip(fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), to, n), 900), "", nil
+	detail = fmt.Sprintf("%s · recebeu %s · %d item(ns) sem estar conforme(s)", provisionAudit(o), x.To, n)
+	if d.Replaced != "" {
+		detail += " · no lugar do " + d.Replaced + ", " + provision.OldLabel(d.Old)
+	}
+	return texto.Clip(detail, 900), "", nil
 }
 
 func init() {
@@ -486,8 +532,11 @@ func init() {
 <div class="card"><h2>Conferência</h2><div class="tabela"><table><thead><tr><th>O que</th><th>Resultado</th><th>O que se viu</th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.Label}}</td><td class="nowrap"><span class="nivel-pill {{.Class}}">{{.Result}}</span></td><td class="col-texto">{{if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>
 <div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
+{{if .Done}}<div class="card"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
+{{if and .Steps .CanTick}}<div class="so-tela">{{template "prov-roteiro" .}}</div>{{end}}
+{{with .D.Terms}}<div class="card" id="termo"><h2>Termo de responsabilidade</h2><p class="help-texto">{{.}}</p></div>{{end}}
 <div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>
-{{if .D.Lost}}<div class="card"><h2>Ele tinha antes, e não tem agora <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .D.Lost}}<div class="card"><h2>{{if .D.Replaced}}O antigo tinha, e este não tem{{else}}Ele tinha antes, e não tem agora{{end}} <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .D.Redo}}<div class="card" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não viu neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if and .Support (not .Delivered)}}<div class="card so-tela"><h2>Registrar a entrega</h2><form class="formulario" method="post" action="{{.Row.Href}}/entregar">
 <div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Row.Person}}"></div>
@@ -495,6 +544,7 @@ func init() {
 <div class="campo"><label for="en-sala">Sala</label><input type="text" id="en-sala" name="sala" maxlength="200" value="{{.Row.Room}}"></div>
 <div class="campo"><label for="en-predio">Prédio</label><input type="text" id="en-predio" name="predio" list="en-predios" maxlength="200" value="{{.Row.Building}}"><datalist id="en-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
 <div class="campo"><label for="en-pessoa">Quem vai usar</label><input type="text" id="en-pessoa" name="pessoa" maxlength="120" value="{{.Row.Person}}"></div>
+{{if .D.Replaced}}<div class="campo"><label for="en-antigo">E o computador antigo ({{.D.Replaced}})?</label><select id="en-antigo" name="antigo" required><option value="">Escolha</option><option value="recolhido">Foi recolhido</option><option value="depois">Falta recolher</option><option value="fica">Continua em uso, de propósito</option></select></div>{{end}}
 <div class="campo"><label for="en-obs">Observação</label><textarea id="en-obs" name="observacao" rows="2" maxlength="{{.MaxNote}}" placeholder="Ex.: vai com o monitor de tombo 41201; falta o leitor de cartão."></textarea></div>
 {{if .Pending}}<p><label><input type="checkbox" name="ciente" value="sim" required> Vi o que não está conforme, e a entrega sai assim mesmo</label></p>{{end}}
 <p class="acoes"><button type="submit">Registrar a entrega</button></p></form><p class="muted">O relatório fica guardado como está agora. O que o computador virar depois não o muda.</p></div>{{end}}</div>

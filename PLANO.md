@@ -616,3 +616,19 @@ Pedido: *"Vejo uma oportunidade de criar um módulo chamado Provisionamento de c
 | PROV8 | As etapas da instalação ao vivo, e o pen drive que pergunta se a autorização ainda vale. A resposta pela rede ficou de fora: a série não é segredo, e quem a soubesse receberia o token e a senha da ficha | **feito** |
 | PROV9 | Várias fichas por planilha, autorizar vários, etiqueta de bancada e os programas do setor | **feito** |
 | PROV99 | Caça a bugs, testes que faltam e o relatório (`RELATORIO-MANHA.md`). O de 25/12 passou a se chamar `RELATORIO-2026-12-25-instalacao.md` | **feito** |
+
+## Fase 23: o provisionamento, o melhor possível (noite de 27/12/2026)
+
+Pedido: *"Agora temos uma ideia básica do módulo de provisionamento, agora evolua para deixar o melhor possível"*. As mesmas regras: uma tarefa por vez, testada, no `main` por PR com o CI verde; na dúvida, o caminho mais seguro, anotado; três tentativas e pula. O relatório fica em `RELATORIO-MANHA.md`.
+
+**O que orienta.** O que mais toma tempo na bancada: fazer um pen drive por computador, pôr no domínio à mão, descobrir o que a pessoa tinha no computador antigo, e lembrar dos passos da casa. O patchd continua sem apagar disco e sem guardar senha do domínio.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| EV1 | Um pen drive para a bancada inteira: cada computador acha a sua ficha pela série | a fazer |
+| EV2 | A troca: o computador novo vai para o lugar do antigo, com o destino, a pessoa e os programas dele; a entrega compara os dois, e o antigo que continua em uso aparece | **feito** |
+| EV3 | Entrar no domínio pelo pen drive, com o arquivo do `djoin`, sem senha | a fazer |
+| EV4 | O roteiro da casa: os passos que só a equipe conhece, marcados na ficha com quem fez, cobrados na autorização e na entrega; e o termo de responsabilidade, com os campos preenchidos | **feito** |
+| EV5 | A tela da bancada ao vivo, e o tempo de cada etapa | a fazer |
+| EV6 | O driver do disco que falta no instalador | a fazer |
+| EV99 | Caça a bugs, testes que faltam e o relatório | a fazer |

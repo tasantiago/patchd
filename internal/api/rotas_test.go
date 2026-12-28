@@ -83,6 +83,7 @@ var doAtendimento = map[string]string{
 	"POST /painel/provisionamento/{id}/pendrive":     "os arquivos do instalador de um computador já autorizado, com um token que só vale para ele",
 	"POST /painel/provisionamento/lote":              "abre as fichas de uma planilha; autorizar a formatação é outro passo",
 	"POST /painel/provisionamento/{id}/entregar":     "registra quem recebeu e guarda o relatório; nada muda no computador",
+	"POST /painel/provisionamento/{id}/roteiro":      "marca os passos da casa já feitos; nada muda no computador",
 	"POST /painel/provisionamento/{id}/desautorizar": "volta atrás: o computador deixa de poder ser formatado",
 	"POST /painel/provisionamento/{id}/cancelar":     "desiste, dizendo por quê; nada muda no computador",
 	"POST /painel/maquinas/{id}/buscar":              "a busca que o agente já faz sozinho",

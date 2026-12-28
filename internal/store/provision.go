@@ -24,12 +24,15 @@ var (
 	ErrProvisionName = errors.New("já existe uma imagem com esse nome")
 	// ErrProvisionBusy: o computador (ou o nome dele) já está numa ficha aberta.
 	ErrProvisionBusy = errors.New("este computador, ou o nome escolhido, já está em outra ficha aberta")
+	// ErrProvisionReplaced: o computador antigo já é trocado por outra ficha aberta.
+	ErrProvisionReplaced = errors.New("o computador antigo já está sendo trocado em outra ficha aberta")
 )
 
 // ProvisionFilter: os campos vazios não filtram.
 type ProvisionFilter struct {
 	ID        int64
 	MachineID string // o registro de antes, ou o de depois de formatado
+	Replaces  string // o registro do computador que a ficha troca
 	Tombo     string
 	Serial    string
 	Hostname  string // sem diferenciar maiúsculas
@@ -107,6 +110,22 @@ func provisionEvent(ctx context.Context, tx pgx.Tx, order int64, at time.Time, k
 	return err
 }
 
+// provisionReplaced: um computador é trocado por uma ficha aberta de cada vez. A trava é a linha dele: duas pessoas não abrem a mesma troca juntas.
+func provisionReplaced(ctx context.Context, tx pgx.Tx, o provision.Order) error {
+	if o.ReplacesID == "" {
+		return nil
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM provision_orders o WHERE o.replaces_id = m.id AND o.closed_at IS NULL AND o.id <> $2) FROM machines m WHERE m.id = $1 FOR UPDATE OF m`,
+		o.ReplacesID, o.ID).Scan(&taken); err != nil {
+		return ignoreNoRows(err)
+	}
+	if taken {
+		return ErrProvisionReplaced
+	}
+	return nil
+}
+
 // CreateProvisionOrder abre a ficha, na hora o.CreatedAt. ErrProvisionBusy: o computador já tem uma aberta.
 func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, detail string) (int64, error) {
 	texto.CleanAll(&o)
@@ -115,11 +134,15 @@ func (p *Postgres) CreateProvisionOrder(ctx context.Context, o provision.Order, 
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
+	if err := provisionReplaced(ctx, tx, o); err != nil {
+		return 0, err
+	}
 	var id int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at, previous, standards)
-		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15, $16) RETURNING id`,
-		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy, o.Previous, ids(o.Standards)).Scan(&id)
+		INSERT INTO provision_orders (state, tombo, serial, machine_id, image_id, image_name, hostname, building, room, unit, person, ticket, reason, created_at, created_by, updated_at, previous, standards, replaces_id, replaces)
+		VALUES ('preparada', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13, $15, $16, $17, $18) RETURNING id`,
+		o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.CreatedAt, o.CreatedBy, o.Previous, ids(o.Standards),
+		nullable(o.ReplacesID), o.Replaces).Scan(&id)
 	if err != nil {
 		return 0, provisionConflict(err)
 	}
@@ -137,11 +160,16 @@ func (p *Postgres) UpdateProvisionOrder(ctx context.Context, o provision.Order, 
 		return false, err
 	}
 	defer tx.Rollback(ctx)
+	if err := provisionReplaced(ctx, tx, o); err != nil {
+		return false, err
+	}
 	t, err := tx.Exec(ctx, `
 		UPDATE provision_orders SET tombo = $2, serial = $3, machine_id = $4, image_id = $5, image_name = $6, hostname = $7, building = $8, room = $9, unit = $10, person = $11,
-		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL
+		       ticket = $12, reason = $13, updated_at = $14, state = 'preparada', authorized_at = NULL, authorized_by = '', expires_at = NULL, previous = $15, standards = $16, stage = '', stage_at = NULL,
+		       replaces_id = $17, replaces = $18
 		WHERE id = $1 AND (state = 'preparada' OR state = 'autorizada' AND expires_at <= $14)`,
-		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous, ids(o.Standards))
+		o.ID, o.Tombo, o.Serial, nullable(o.MachineID), o.ImageID, o.ImageName, o.Hostname, o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt, o.Previous, ids(o.Standards),
+		nullable(o.ReplacesID), o.Replaces)
 	if err != nil || t.RowsAffected() == 0 {
 		return false, provisionConflict(err)
 	}
@@ -241,21 +269,24 @@ func (p *Postgres) ProvisionOrders(ctx context.Context, f ProvisionFilter) ([]pr
 	rows, err := p.pool.Query(ctx, `
 		SELECT o.id, o.state, o.tombo, o.serial, coalesce(o.machine_id, ''), o.image_id, o.image_name, i.os, i.kind, o.hostname, o.building, o.room, o.unit, o.person, o.ticket, o.reason,
 		       o.created_at, o.created_by, o.updated_at, o.authorized_at, o.authorized_by, o.expires_at, o.previous, coalesce(o.new_machine_id, ''), o.installed_at, o.closed_at, o.closed_by, o.close_note, o.delivery,
-		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards
+		       o.channel_chat, o.channel_msg, o.channel_state, o.channel_at, o.stage, o.stage_at, o.standards, coalesce(o.replaces_id, ''), o.replaces, o.steps
 		FROM provision_orders o JOIN provision_images i ON i.id = o.image_id
 		WHERE ($1::bigint = 0 OR o.id = $1) AND ($2 = '' OR o.machine_id = $2 OR o.new_machine_id = $2) AND ($3 = '' OR o.tombo = $3) AND ($4 = '' OR o.serial = $4)
-		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8)
-		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500), since)
+		  AND ($5 = '' OR lower(o.hostname) = lower($5)) AND (NOT $6 OR o.closed_at IS NULL) AND ($8::timestamptz IS NULL OR o.updated_at >= $8) AND ($9 = '' OR o.replaces_id = $9)
+		ORDER BY (o.closed_at IS NULL) DESC, o.id DESC LIMIT $7`, f.ID, f.MachineID, f.Tombo, f.Serial, f.Hostname, f.Open, limitOr(f.Limit, 500), since, f.Replaces)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (o provision.Order, err error) {
-		var doc []byte
+		var doc, steps []byte
 		err = r.Scan(&o.ID, &o.State, &o.Tombo, &o.Serial, &o.MachineID, &o.ImageID, &o.ImageName, &o.ImageOS, &o.ImageKind, &o.Hostname, &o.Building, &o.Room, &o.Unit, &o.Person, &o.Ticket, &o.Reason,
 			&o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.AuthorizedAt, &o.AuthorizedBy, &o.ExpiresAt, &o.Previous, &o.NewMachineID, &o.InstalledAt, &o.ClosedAt, &o.ClosedBy, &o.CloseNote, &doc,
-			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards)
+			&o.Channel.Chat, &o.Channel.Msg, &o.Channel.State, &o.Channel.At, &o.Stage, &o.StageAt, &o.Standards, &o.ReplacesID, &o.Replaces, &steps)
 		if err == nil && doc != nil {
 			err = json.Unmarshal(doc, &o.Delivery)
+		}
+		if err == nil {
+			err = json.Unmarshal(steps, &o.Steps)
 		}
 		o.CreatedAt, o.UpdatedAt, o.ClosedAt = o.CreatedAt.UTC(), o.UpdatedAt.UTC(), utc(o.ClosedAt)
 		o.AuthorizedAt, o.ExpiresAt, o.InstalledAt, o.Channel.At = utc(o.AuthorizedAt), utc(o.ExpiresAt), utc(o.InstalledAt), utc(o.Channel.At)
@@ -351,6 +382,90 @@ func (p *Postgres) StageProvisionOrder(ctx context.Context, hash []byte, stage, 
 	return o.ID, may, true, tx.Commit(ctx)
 }
 
+// ProvisionPlaybook: o roteiro da casa (vazio: ninguém o escreveu).
+func (p *Postgres) ProvisionPlaybook(ctx context.Context) (b provision.Playbook, err error) {
+	err = p.pool.QueryRow(ctx, `SELECT before, after, terms, updated_at, updated_by FROM provision_playbook`).Scan(&b.Before, &b.After, &b.Terms, &b.UpdatedAt, &b.UpdatedBy)
+	b.UpdatedAt = b.UpdatedAt.UTC()
+	return b, ignoreNoRows(err)
+}
+
+// SaveProvisionPlaybook grava o roteiro. As fichas já entregues guardam o delas.
+func (p *Postgres) SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error {
+	texto.CleanAll(&b)
+	_, err := p.pool.Exec(ctx, `
+		INSERT INTO provision_playbook (id, before, after, terms, updated_at, updated_by) VALUES (1, $1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET before = $1, after = $2, terms = $3, updated_at = $4, updated_by = $5`, list(b.Before), list(b.After), b.Terms, b.UpdatedAt, b.UpdatedBy)
+	return err
+}
+
+func list(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// tickSteps: os passos da ficha depois de marcar on e desmarcar off, e o que mudou, por extenso (vazio: nada).
+func tickSteps(have []provision.Tick, on, off []string, by string, at time.Time) (now []provision.Tick, changes string) {
+	now = []provision.Tick{}
+	var done, undone []string
+	for _, t := range have {
+		if slices.Contains(off, t.Step) {
+			undone = append(undone, t.Step)
+			continue
+		}
+		now = append(now, t)
+	}
+	for _, s := range on {
+		if !slices.ContainsFunc(now, func(t provision.Tick) bool { return t.Step == s }) {
+			now, done = append(now, provision.Tick{Step: s, By: by, At: at}), append(done, s)
+		}
+	}
+	if len(done) > 0 {
+		changes = "feito: " + strings.Join(done, "; ")
+	}
+	if len(undone) > 0 {
+		if changes != "" {
+			changes += ". "
+		}
+		changes += "desmarcado: " + strings.Join(undone, "; ")
+	}
+	return now, changes
+}
+
+// TickProvisionSteps marca e desmarca passos do roteiro na ficha aberta. Quem marcou primeiro continua sendo quem fez. changes vazio: nada mudou, ou ela está
+// encerrada. Não conta como mudança da ficha: quem a está lendo para autorizar continua lendo a mesma.
+func (p *Postgres) TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (changes string, err error) {
+	by, at = texto.Clean(by), at.UTC().Truncate(time.Microsecond)
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	var doc []byte
+	if err := tx.QueryRow(ctx, `SELECT steps FROM provision_orders WHERE id = $1 AND closed_at IS NULL FOR UPDATE`, id).Scan(&doc); err != nil {
+		return "", ignoreNoRows(err)
+	}
+	var have []provision.Tick
+	if err := json.Unmarshal(doc, &have); err != nil {
+		return "", err
+	}
+	now, changes := tickSteps(have, on, off, by, at)
+	if changes == "" {
+		return "", nil
+	}
+	if doc, err = json.Marshal(now); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE provision_orders SET steps = $2 WHERE id = $1`, id, doc); err != nil {
+		return "", err
+	}
+	if err := provisionEvent(ctx, tx, id, at, provision.EventSteps, changes, by); err != nil {
+		return "", err
+	}
+	return changes, tx.Commit(ctx)
+}
+
 func ignoreNoRows(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -380,8 +495,9 @@ func (p *Postgres) ProvisionEvents(ctx context.Context, order int64) ([]provisio
 // mergeProvision: na mescla, as fichas seguem com o equipamento.
 func mergeProvision(ctx context.Context, tx pgx.Tx, source, target string) error {
 	_, err := tx.Exec(ctx, `
-		UPDATE provision_orders SET machine_id = CASE WHEN machine_id = $1 THEN $2 ELSE machine_id END, new_machine_id = CASE WHEN new_machine_id = $1 THEN $2 ELSE new_machine_id END
-		WHERE machine_id = $1 OR new_machine_id = $1`, source, target)
+		UPDATE provision_orders SET machine_id = CASE WHEN machine_id = $1 THEN $2 ELSE machine_id END, new_machine_id = CASE WHEN new_machine_id = $1 THEN $2 ELSE new_machine_id END,
+		       replaces_id = CASE WHEN replaces_id = $1 THEN $2 ELSE replaces_id END
+		WHERE machine_id = $1 OR new_machine_id = $1 OR replaces_id = $1`, source, target)
 	return err
 }
 
@@ -391,6 +507,40 @@ type memProvision struct {
 	images []provision.Image // ID = posição + 1
 	orders []provision.Order // idem
 	events []provision.Event
+	book   provision.Playbook
+}
+
+func (m *Memory) ProvisionPlaybook(_ context.Context) (provision.Playbook, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	b := m.provision.book
+	b.Before, b.After = slices.Clone(b.Before), slices.Clone(b.After)
+	return b, nil
+}
+
+func (m *Memory) SaveProvisionPlaybook(_ context.Context, b provision.Playbook) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	texto.CleanAll(&b)
+	b.Before, b.After, b.UpdatedAt = slices.Clone(list(b.Before)), slices.Clone(list(b.After)), b.UpdatedAt.UTC().Truncate(time.Microsecond)
+	m.provision.book = b
+	return nil
+}
+
+func (m *Memory) TickProvisionSteps(_ context.Context, id int64, on, off []string, by string, at time.Time) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.provisionOrder(id)
+	if o == nil || o.ClosedAt != nil {
+		return "", nil
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	now, changes := tickSteps(o.Steps, on, off, texto.Clean(by), at)
+	if changes != "" {
+		o.Steps = now
+		m.provisionEvent(id, at, provision.EventSteps, changes, by)
+	}
+	return changes, nil
 }
 
 func (m *Memory) SaveProvisionImage(_ context.Context, i provision.Image) (int64, bool, error) {
@@ -447,6 +597,11 @@ func (m *Memory) provisionBusy(o provision.Order) bool {
 	})
 }
 
+// provisionReplaced: outra ficha aberta já troca o mesmo computador, com a trava já pega.
+func (m *Memory) provisionReplaced(o provision.Order) bool {
+	return o.ReplacesID != "" && slices.ContainsFunc(m.provision.orders, func(x provision.Order) bool { return x.ID != o.ID && x.ClosedAt == nil && x.ReplacesID == o.ReplacesID })
+}
+
 func (m *Memory) provisionEvent(order int64, at time.Time, kind, detail, by string) {
 	m.provision.events = append(m.provision.events, provision.Event{ID: int64(len(m.provision.events) + 1), OrderID: order, At: at.UTC(), Kind: kind, Detail: texto.Clean(detail), By: texto.Clean(by)})
 }
@@ -458,6 +613,9 @@ func (m *Memory) CreateProvisionOrder(_ context.Context, o provision.Order, deta
 	o.ID = 0
 	if o.ImageID < 1 || o.ImageID > int64(len(m.provision.images)) {
 		return 0, errors.New("imagem inexistente")
+	}
+	if m.provisionReplaced(o) {
+		return 0, ErrProvisionReplaced
 	}
 	if m.provisionBusy(o) {
 		return 0, ErrProvisionBusy
@@ -485,12 +643,15 @@ func (m *Memory) UpdateProvisionOrder(_ context.Context, o provision.Order, deta
 	if old == nil || !old.Editable(o.UpdatedAt) {
 		return false, nil
 	}
+	if m.provisionReplaced(o) {
+		return false, ErrProvisionReplaced
+	}
 	if m.provisionBusy(o) {
 		return false, ErrProvisionBusy
 	}
 	old.Tombo, old.Serial, old.MachineID, old.ImageID, old.ImageName, old.Hostname = o.Tombo, o.Serial, o.MachineID, o.ImageID, o.ImageName, o.Hostname
 	old.Building, old.Room, old.Unit, old.Person, old.Ticket, old.Reason, old.UpdatedAt = o.Building, o.Room, o.Unit, o.Person, o.Ticket, o.Reason, o.UpdatedAt.UTC().Truncate(time.Microsecond)
-	old.Standards = slices.Clone(o.Standards)
+	old.Standards, old.ReplacesID, old.Replaces = slices.Clone(o.Standards), o.ReplacesID, o.Replaces
 	old.Previous, old.Stage, old.StageAt = o.Previous, "", nil
 	old.State, old.AuthorizedAt, old.AuthorizedBy, old.ExpiresAt = provision.Prepared, nil, "", nil
 	m.provisionEvent(o.ID, o.UpdatedAt, provision.EventChanged, detail, by)
@@ -572,7 +733,7 @@ func (m *Memory) ProvisionOrders(_ context.Context, f ProvisionFilter) ([]provis
 	out := []provision.Order{}
 	for _, open := range []bool{true, false} {
 		for _, o := range slices.Backward(m.provision.orders) {
-			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID && o.NewMachineID != f.MachineID ||
+			if (o.ClosedAt == nil) != open || f.Open && !open || f.ID != 0 && o.ID != f.ID || f.MachineID != "" && o.MachineID != f.MachineID && o.NewMachineID != f.MachineID || f.Replaces != "" && o.ReplacesID != f.Replaces ||
 				f.Tombo != "" && o.Tombo != f.Tombo || f.Serial != "" && o.Serial != f.Serial || f.Hostname != "" && !strings.EqualFold(o.Hostname, f.Hostname) || !f.Since.IsZero() && o.UpdatedAt.Before(f.Since) {
 				continue
 			}
@@ -686,6 +847,9 @@ func (m *Memory) mergeProvision(source, target string) {
 		}
 		if m.provision.orders[i].NewMachineID == source {
 			m.provision.orders[i].NewMachineID = target
+		}
+		if m.provision.orders[i].ReplacesID == source {
+			m.provision.orders[i].ReplacesID = target
 		}
 	}
 }

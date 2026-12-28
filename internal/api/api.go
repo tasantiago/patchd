@@ -215,6 +215,9 @@ type Store interface {
 	RevokeProvisionTokens(ctx context.Context, order int64) error
 	ProvisionOrderByToken(ctx context.Context, machineID string) (int64, error)
 	StageProvisionOrder(ctx context.Context, hash []byte, stage, detail string, at time.Time) (id int64, may, known bool, err error)
+	ProvisionPlaybook(ctx context.Context) (provision.Playbook, error)
+	SaveProvisionPlaybook(ctx context.Context, b provision.Playbook) error
+	TickProvisionSteps(ctx context.Context, id int64, on, off []string, by string, at time.Time) (string, error)
 	SetProvisionPost(ctx context.Context, id int64, c provision.ChannelPost) error
 	ProvisionEvents(ctx context.Context, order int64) ([]provision.Event, error)
 	// Computadores roubados, perdidos ou não localizados (missing.go).
@@ -674,6 +677,9 @@ func New(st Store, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.Handle("POST /painel/provisionamento/lote", a.sameOrigin(a.supportAction(a.provisionBatchAction)))               // idem
 	mux.Handle("GET /painel/provisionamento/autorizar", a.adminAction(a.provisionAuthPage))                              // idem
 	mux.Handle("POST /painel/provisionamento/autorizar", a.sameOrigin(a.adminAction(a.provisionAuthAction)))             // idem
+	mux.Handle("GET /painel/provisionamento/roteiro", a.panelPage(a.provisionPlaybookPage))                              // idem
+	mux.Handle("POST /painel/provisionamento/roteiro", a.sameOrigin(a.adminAction(a.provisionPlaybookAction)))           // idem
+	mux.Handle("POST /painel/provisionamento/{id}/roteiro", a.sameOrigin(a.supportAction(a.provisionStepsAction)))       // idem
 	mux.Handle("GET /painel/provisionamento/etiquetas", a.panelPage(a.provisionLabelsPage))                              // idem
 	mux.Handle("GET /painel/provisionamento/historico", a.panelPage(a.provisionHistoryPage))                             // idem
 	mux.Handle("GET /painel/provisionamento/historico.csv", a.panelPage(a.provisionHistoryCSV))                          // idem

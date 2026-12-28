@@ -95,6 +95,9 @@ func (a *api) tgProvText(o provision.Order) telegram.HTML {
 	if o.Person != "" {
 		h += telegram.Fmt("\n👤 %s", o.Person)
 	}
+	if o.Replaces != "" {
+		h += telegram.Fmt("\n🔁 No lugar do %s", telegram.ClipTo(o.Replaces, 200))
+	}
 	if o.Ticket != "" {
 		h += telegram.Fmt("\n🎫 %s", o.Ticket)
 	}
@@ -375,7 +378,7 @@ func (a *api) tgProvExecute(ctx context.Context, l store.TelegramLink, act tgAct
 		return "Autorização desfeita por " + l.Username + ": este computador não pode ser formatado."
 	case tgProvDeliver:
 		seen, _ := strconv.Atoi(act.B)
-		detail, refusal, err := a.deliverOrder(ctx, o, provision.Line(act.Note), "", l.Username, seen)
+		detail, refusal, err := a.deliverOrder(ctx, o, delivered{To: provision.Line(act.Note), By: l.Username, Seen: seen})
 		switch {
 		case err != nil:
 			return failed("registrar a entrega", err)
@@ -390,11 +393,13 @@ func (a *api) tgProvExecute(ctx context.Context, l store.TelegramLink, act tgAct
 
 // tgProvLine: a linha do /maquina, quando o computador tem uma ficha aberta.
 func (a *api) tgProvLine(ctx context.Context, id string) telegram.HTML {
-	o, err := a.openProvision(ctx, provision.Order{MachineID: id})
-	if err != nil || o == nil {
-		return ""
+	if o, err := a.openProvision(ctx, provision.Order{MachineID: id}); err == nil && o != nil {
+		return telegram.Fmt("🧰 Ficha nº %d: ", o.ID) + a.tgProvStatus(*o)
 	}
-	return telegram.Fmt("🧰 Ficha nº %d: ", o.ID) + a.tgProvStatus(*o)
+	if o, err := a.replacedBy(ctx, id); err == nil && o != nil {
+		return telegram.Fmt("🔁 %s", a.replacedLine(*o))
+	}
+	return ""
 }
 
 // provisionWeek: as linhas do relatório da semana.

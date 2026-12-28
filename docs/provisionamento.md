@@ -43,10 +43,23 @@ em todos ("Default string", "To be filled by O.E.M."): esse não serve, e o patc
 
 Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](antes-de-formatar.md): o que só existe nele e se perderia.
 
+### Trocar um computador por outro
+
+O caso mais comum não é formatar: é o computador novo que vai para o lugar do antigo. Comece pelo antigo, em **Preparar a troca** (na página dele, em
+Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, preencha *No lugar de qual computador*.
+
+- **O destino vem do antigo**: o setor, a sala, o prédio, quem usa e os programas do setor. O patrimônio ainda diz que o novo está no depósito, e isso não atrapalha.
+- **A entrega compara os dois**: os programas que o antigo tinha e o novo não tem, e as impressoras e pastas de rede para refazer.
+- **O antigo tem um destino**: ao entregar, diga se ele foi recolhido, se falta recolher ou se continua em uso de propósito. Fica no relatório e na Linha do tempo dele.
+- **Trocados, e ainda em uso**: se o antigo continua ligado na rede um dia depois da entrega, ele aparece na página do Provisionamento, com quem o usa, por 90 dias.
+  *Preparar para outra pessoa* abre a ficha dele e o tira da lista.
+
+Um computador só é trocado por uma ficha aberta de cada vez.
+
 ### Vários de uma vez
 
-**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem, na ordem
-que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
+**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
+na ordem que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
 mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
 
 **Autorizar vários**, do administrador, libera juntos os computadores **sem aviso nenhum** (os novos, em geral): marque, e escreva quantos marcou. O que tem
@@ -54,6 +67,21 @@ algum aviso continua sendo autorizado um a um, na página dele, depois de lido.
 
 **Etiquetas** imprime a etiqueta de cada computador com ficha aberta: na bancada, a câmera do celular abre a ficha, com o que falta nele
 ([etiquetas.md](etiquetas.md)).
+
+### O roteiro da casa e o termo
+
+Pôr no domínio, entrar com a pessoa, instalar o certificado digital, ligar a impressora do andar: cada lugar tem os seus passos, e sempre alguém esquece um. Em
+**Provisionamento › Roteiro da casa**, o administrador escreve os passos, um por linha:
+
+- **Antes de formatar**: o que falta marcar aparece como aviso na hora de autorizar. Só para o computador que já está no parque: o novo não tem o que guardar.
+- **Depois que ele voltar**: o que falta aparece na conferência da entrega.
+
+Comece com `Windows:` ou `Linux:` o passo que só vale para um deles. Na ficha, quem faz marca, e fica escrito quem foi e quando. O relatório de entrega leva o
+roteiro como ele estava.
+
+O **termo de responsabilidade** é o texto que a pessoa assina ao receber. Ele sai no relatório, acima das assinaturas, com os campos preenchidos: `{pessoa}`,
+`{computador}`, `{modelo}`, `{tombo}`, `{serie}`, `{setor}`, `{sala}`, `{predio}`, `{sistema}`, `{data}` e `{ficha}`. O campo que a ficha não tiver sai como uma
+linha, para preencher à mão.
 
 ## 3. Autorizar a formatação
 
@@ -68,6 +96,7 @@ Formatar não tem volta. Por isso a ficha nasce como **falta autorizar**, e most
 | **Tombo e série não batem** | A série é de outro computador do parque: digitação errada, ou plaqueta trocada |
 | **Número de série** | Mais de um computador do parque com a mesma série, ou a série da ficha é a de outro: é ele que seria apagado |
 | **Nome na rede** | Já há outro computador com o nome escolhido |
+| **Roteiro da casa** | Falta marcar um passo de *Antes de formatar* |
 | **Imagem** | Ela saiu de uso depois que a ficha foi feita |
 
 Quem autoriza escreve o **tombo** (ou a série) do computador, diz por quantos dias vale (1, 3, 7 ou 15) e, se houver avisos, marca que leu. O que foi
@@ -175,11 +204,14 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 | **Segurança** | Cada defesa fora do lugar é uma linha: cifra do disco, firewall, antivírus ([seguranca-dispositivos.md](seguranca-dispositivos.md)) |
 | **Antivírus no Vision One** | O computador aparece no console, onde a integração está ligada |
 | **Programas do setor** | O que a [Padronização](padronizacao.md) pede está instalado, onde ela é usada |
+| **Roteiro da casa** | Todos os passos de *Depois que ele voltar* estão marcados |
 | **Senha do administrador local** | É única e está guardada, onde a troca automática está ligada |
 
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
+
+Na troca, os dois quadros comparam com o computador antigo.
 
 **Para refazer com a pessoa** lista as impressoras e as pastas de rede que o último diagnóstico viu no computador de antes, e que ainda não estão neste. É o que
 ela vai procurar primeiro. Para a lista existir, faça o [diagnóstico](diagnostico.md) antes de formatar.
@@ -236,10 +268,13 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
 | Preparar vários, pela planilha | não | sim | sim |
 | Autorizar vários de uma vez | não | não | sim |
+| Marcar os passos do roteiro | não | sim | sim |
+| Escrever o roteiro da casa e o termo | não | não | sim |
 | Baixar o pen drive de um computador já autorizado | não | sim | sim |
 | Registrar a entrega | não | sim | sim |
 | Ver o histórico de formatações e baixar a planilha | sim | sim | sim |
 | Cadastrar e alterar imagens | não | não | sim |
 
 Tudo fica no Histórico de alterações: `provisionamento.imagem`, `provisionamento.preparar`, `provisionamento.alterar`,
-`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
+`provisionamento.autorizar`, `provisionamento.desautorizar`, `provisionamento.pendrive`, `provisionamento.roteiro`,
+`provisionamento.passos`, `provisionamento.grupos`, `provisionamento.pronto`, `provisionamento.entregar`, `provisionamento.cancelar`.
