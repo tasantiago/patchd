@@ -240,3 +240,37 @@ func TestPenDriveEmPassos(t *testing.T) {
 		t.Error("o estilo não esconde a confirmação de apagar")
 	}
 }
+
+// A entrega: o que falta vem primeiro, com o atalho para resolver só para quem pode; e o que a pessoa escreveu volta quando algo é recusado.
+func TestEntregaDizOQueFalta(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	n.manda(sessaoAdmin, "/painel/provisionamento/roteiro", url.Values{"depois": {"Entregar o mouse"}, "termo": {"Eu, {pessoa}, recebi."}})
+	velho := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", "3f2504e0-4f89-41d3-9a0c-0305e82c3001", "VELHO1", "PC-039000")
+	n.inventario(velho, "Windows 10 Pro", "PC-039000", "VELHO1")
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}, "pessoa": {"Rui Lima"}, "substitui": {"PC-039000"}})
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
+	nova := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000003", uuidA, "ABC1200", "PC-041200")
+	n.inventario(nova, "Windows 11 Pro", "PC-041200", "ABC1200")
+	b := n.ver(sessaoN1, p+"/entrega")
+	n.tem("a tela", b, "Antes de entregar", "itens não estão conformes", `href="#roteiro">Marcar os passos</a>`, `/painel/maquinas/`+nova.id+`?aba=seguranca">Ver a segurança</a>`, `class="pv-conformes"`, "com o termo e o lugar das assinaturas", `name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="Rui Lima"`)
+	if i, j := strings.Index(b, "<b>Roteiro da casa</b>"), strings.Index(b, "<b>Nome na rede</b>"); i < 0 || j < 0 || i > j {
+		t.Error("o que falta não vem antes do que está conforme")
+	}
+	if b := n.ver(sessaoTeste, p+"/entrega"); strings.Contains(b, "Marcar os passos</a>") || strings.Contains(b, `id="registrar"`) {
+		t.Error("a leitura vê o que não pode fazer")
+	}
+	// Recusada (sem o ciente), nada do que foi escrito se perde.
+	c, _, b := n.manda(sessaoN1, p+"/entregar", url.Values{"recebeu": {"Bia <Reis>"}, "pessoa": {"Rui Lima"}, "sala": {"SALA 9"}, "antigo": {"depois"}, "observacao": {"vai com o monitor"}})
+	if c != http.StatusUnprocessableEntity {
+		t.Fatal(c)
+	}
+	n.tem("de volta", b, `value="Bia &lt;Reis&gt;"`, `value="SALA 9"`, `value="depois" checked>`, "vai com o monitor</textarea>")
+	if _, loc, _ := n.manda(sessaoN1, p+"/entregar", url.Values{"recebeu": {"Bia Reis"}, "antigo": {"depois"}, "ciente": {"sim"}}); !strings.HasSuffix(loc, "feito=entregue") {
+		t.Fatal(loc)
+	}
+	if b := n.ver(sessaoN1, p+"/entrega"); strings.Contains(b, "Marcar os passos</a>") || strings.Contains(b, "Antes de entregar") || !strings.Contains(b, "Foi entregue assim") {
+		t.Error("o relatório entregue ainda manda resolver")
+	}
+}

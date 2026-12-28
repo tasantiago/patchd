@@ -363,7 +363,11 @@ type reportView struct {
 	pageBase
 	Row       provisionRow
 	D         provision.Delivery
-	Rows      []reportItem
+	Open      []reportItem // o que falta, com o atalho para resolver
+	Good      []reportItem // o que está conforme
+	Trail     []pathStep
+	Linux     bool
+	Form      deliveryForm // o que a pessoa escreveu, de volta quando algo é recusado
 	When      string
 	Delivered bool
 	Pending   int
@@ -379,7 +383,31 @@ type reportView struct {
 	Done      []stepRow // os passos feitos, no relatório
 }
 
-type reportItem struct{ Label, Result, Class, Text string }
+type reportItem struct{ Label, Result, Class, Text, Href, Link string }
+
+// deliveryForm: os campos da entrega que não são da ficha.
+type deliveryForm struct{ To, Note, Old string }
+
+// reportFix: onde se resolve cada item da conferência. Vazio: não há uma página para isso, ou quem olha não a abre.
+func reportFix(label, machine string, admin bool) (href, link string) {
+	group, _, _ := strings.Cut(label, ":")
+	switch group {
+	case "Domínio":
+		return machinePath(machine) + "?aba=diagnostico", "Fazer o diagnóstico"
+	case "Atualizações":
+		return machinePath(machine) + "?aba=pendencias", "Ver as pendências"
+	case "Segurança":
+		return machinePath(machine) + "?aba=seguranca", "Ver a segurança"
+	case "Programas do setor":
+		if admin {
+			return "/painel/padronizacao", "Ver a Padronização"
+		}
+		return machinePath(machine) + "?aba=software", "Ver os programas"
+	case "Roteiro da casa":
+		return "#roteiro", "Marcar os passos"
+	}
+	return machinePath(machine), "Abrir o computador"
+}
 
 // provisionReportPage: GET /painel/provisionamento/{id}/entrega.
 func (a *api) provisionReportPage(w http.ResponseWriter, r *http.Request) {
@@ -387,16 +415,17 @@ func (a *api) provisionReportPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.reportPage(w, r, o, "")
+	a.reportPage(w, r, o, "", deliveryForm{To: o.Person})
 }
 
-func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Order, problem string) {
+func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Order, problem string, form deliveryForm) {
 	ctx := r.Context()
 	if o.State != provision.Installed && o.State != provision.Delivered {
 		http.Redirect(w, r, provisionPath(o.ID)+"?"+url.Values{"erro": {"o relatório de entrega sai quando o computador volta com o agente"}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	v := reportView{pageBase: a.base(r, "Entrega de "+o.Hostname, "provisionamento"), Row: a.provisionRow(o), Delivered: o.State == provision.Delivered && o.Delivery != nil, MaxNote: provision.MaxDeliveryNote}
+	v := reportView{pageBase: a.base(r, "Entrega de "+o.Hostname, "provisionamento"), Row: a.provisionRow(o), Delivered: o.State == provision.Delivered && o.Delivery != nil, MaxNote: provision.MaxDeliveryNote,
+		Form: form, Trail: a.orderPath(o), Linux: o.ImageOS == provision.Linux}
 	if v.Delivered {
 		v.D, v.When = *o.Delivery, a.stamp(o.Delivery.At)
 	} else {
@@ -430,8 +459,15 @@ func (a *api) reportPage(w http.ResponseWriter, r *http.Request, o provision.Ord
 		v.Units, v.Places = assetNames(assets)
 	}
 	for _, i := range v.D.Items {
-		class := map[string]string{provision.Pass: "ok", provision.Pending: "atencao"}[i.Result]
-		v.Rows = append(v.Rows, reportItem{i.Label, provision.ResultLabel(i.Result), class, i.Text})
+		x := reportItem{Label: i.Label, Result: provision.ResultLabel(i.Result), Class: map[string]string{provision.Pending: "atencao"}[i.Result], Text: i.Text}
+		if i.Result == provision.Pass {
+			v.Good = append(v.Good, x)
+			continue
+		}
+		if !v.Delivered && v.Support {
+			x.Href, x.Link = reportFix(i.Label, o.NewMachineID, v.Admin)
+		}
+		v.Open = append(v.Open, x)
 	}
 	for _, t := range v.D.Steps {
 		v.Done = append(v.Done, stepRow{Step: t.Step, Done: true, Who: t.By + ", " + a.stamp(t.At)})
@@ -501,7 +537,7 @@ func (a *api) provisionDeliverAction(w http.ResponseWriter, r *http.Request, s p
 		}
 	}
 	if problem != "" {
-		a.reportPage(w, r, o, problem)
+		a.reportPage(w, r, o, problem, deliveryForm{to, note, f("antigo")})
 		return
 	}
 	http.Redirect(w, r, reportPath(o.ID)+"?feito=entregue", http.StatusSeeOther)
@@ -561,30 +597,33 @@ func (a *api) deliverOrder(ctx context.Context, o provision.Order, x delivered) 
 
 func init() {
 	template.Must(pages.New("provisionamento-entrega").Parse(`{{template "topo" .}}<div class="visita folha-f entrega">
-<p class="so-tela"><a href="{{.Row.Href}}">← Ficha nº {{.Row.ID}}</a></p>
-<h1>Entrega de computador</h1>
-<p class="muted">Ficha nº {{.Row.ID}} · {{if .Delivered}}entregue em {{.When}} por {{.D.By}}, a {{.D.To}}{{else}}conferido em {{.When}}, ainda não entregue{{end}} <span class="so-tela">· para o papel: Ctrl+P (⌘P no Mac)</span></p>
-{{if .Pending}}<p class="aviso atencao"><b>{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}.</b> {{if .Delivered}}Foi entregue assim, e a pessoa que entregou sabia.{{else}}Resolva antes de entregar, ou registre que a entrega sai assim mesmo.{{end}}</p>{{else}}<p class="aviso ok"><b>Tudo conforme.</b></p>{{end}}
-<div class="grade2"><div class="card"><h2>Equipamento</h2><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl></div>
-<div class="card"><h2>Destino</h2>{{if .Target}}<dl class="dados">{{range .Target}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{else}}<p class="muted">Não informado.</p>{{end}}</div></div>
-<div class="card"><h2>Conferência</h2><div class="tabela"><table><thead><tr><th>O que</th><th>Resultado</th><th>O que se viu</th></tr></thead><tbody>
-{{range .Rows}}<tr><td>{{.Label}}</td><td class="nowrap"><span class="nivel-pill {{.Class}}">{{.Result}}</span></td><td class="col-texto">{{if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>
-<div class="card"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
+<header class="pv-cab">{{template "pv-sistema" .Linux}}<div class="maq-id"><h1>Entrega de computador <span class="pv-de">{{.D.Name}}</span></h1>
+<p class="muted">Ficha nº {{.Row.ID}} · {{if .Delivered}}entregue em {{.When}} por {{.D.By}}, a {{.D.To}}{{else}}conferido em {{.When}}, ainda não entregue{{end}}</p></div><div class="maq-acoes so-tela"><a class="btn" href="{{.Row.Href}}">Ficha</a></div></header>
+<div class="so-tela">{{template "pv-trilha" .Trail}}</div>
+<div class="pv-duas"><div class="pv-principal-col">
+<div class="card{{if not .Delivered}} pv-agora{{if .Pending}} pv-atencao{{end}}{{end}}" id="conferencia">{{if not .Delivered}}<p class="pv-vez so-tela">{{if .Pending}}Antes de entregar{{else}}Pode entregar{{end}}</p>{{end}}<div class="pv-titulo"><h2>{{if .Pending}}{{.Pending}} {{if eq .Pending 1}}item não está conforme{{else}}itens não estão conformes{{end}}{{else}}Tudo conforme{{end}}</h2></div>
+{{if .Pending}}<p class="muted">{{if .Delivered}}Foi entregue assim, e a pessoa que entregou sabia.{{else}}Resolva antes de entregar, ou registre que a entrega sai assim mesmo.{{end}}</p>{{end}}
+{{if .Open}}<ul class="pv-checks pv-falta">{{range .Open}}<li class="n-{{if .Class}}{{.Class}}{{else}}nada{{end}}">{{template "pv-nivel" "atencao"}}<span><b>{{.Label}}</b> <span class="nivel-pill {{.Class}}">{{.Result}}</span>{{if .Text}}<span class="pv-texto">{{.Text}}</span>{{end}}</span>{{if .Href}}<a class="btn sec so-tela" href="{{.Href}}">{{.Link}}</a>{{end}}</li>{{end}}</ul>{{end}}
+{{if .Good}}<h3 class="pv-conformes">{{len .Good}} {{if eq (len .Good) 1}}conforme{{else}}conformes{{end}}</h3><ul class="pv-checks pv-bons">{{range .Good}}<li>{{template "pv-nivel" "ok"}}<span><b>{{.Label}}</b> {{if .Text}}{{.Text}}{{end}}</span></li>{{end}}</ul>{{end}}</div>
 {{if .Done}}<div class="card{{if and .Steps .CanTick}} so-papel{{end}}"><h2>Roteiro da casa</h2><dl class="dados">{{range .Done}}<dt>{{.Step}}</dt><dd>{{.Who}}</dd>{{end}}</dl></div>{{end}}
 {{if and .Steps .CanTick}}<div class="so-tela">{{template "prov-roteiro" .}}</div>{{end}}
+{{if .D.Redo}}<div class="card pv-depois" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não viu neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .D.Lost}}<div class="card pv-depois"><h2>{{if .D.Replaced}}O antigo tinha, e este não tem{{else}}Ele tinha antes, e não tem agora{{end}} <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{with .D.Terms}}<div class="card" id="termo"><h2>Termo de responsabilidade</h2><p class="help-texto">{{.}}</p></div>{{end}}
 <div class="assinaturas"><p>Entregue por<span>{{if .Delivered}}{{.D.By}}{{end}}</span></p><p>Recebido por<span>{{if .Delivered}}{{.D.To}}{{end}}</span></p><p>Data<span></span></p></div>
-{{if .D.Lost}}<div class="card"><h2>{{if .D.Replaced}}O antigo tinha, e este não tem{{else}}Ele tinha antes, e não tem agora{{end}} <span class="muted">({{len .D.Lost}})</span></h2><p class="muted">Confira com quem vai usar se algum ainda é preciso.</p><ul class="programas-f">{{range .D.Lost}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if .D.Redo}}<div class="card" id="refazer"><h2>Para refazer com a pessoa <span class="muted">({{len .D.Redo}})</span></h2><p class="muted">O que o último diagnóstico viu no computador de antes, e não viu neste.</p><ul class="programas-f">{{range .D.Redo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if and .Support (not .Delivered)}}<div class="card so-tela"><h2>Registrar a entrega</h2><form class="formulario" method="post" action="{{.Row.Href}}/entregar">
-<div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Row.Person}}"></div>
+{{if and .Support (not .Delivered)}}<div class="card so-tela" id="registrar"><h2>Registrar a entrega</h2><form class="formulario pv-ficha" method="post" action="{{.Row.Href}}/entregar">
+<div class="campo"><label for="en-recebeu">Quem recebeu</label><input type="text" id="en-recebeu" name="recebeu" minlength="3" maxlength="120" required autocomplete="off" value="{{.Form.To}}"></div>
+<div class="pv-campos"><div class="campo"><label for="en-pessoa">Quem vai usar</label><input type="text" id="en-pessoa" name="pessoa" maxlength="120" value="{{.Row.Person}}"></div>
 <div class="campo"><label for="en-setor">Setor</label><input type="text" id="en-setor" name="setor" list="en-setores" maxlength="200" value="{{.Row.Unit}}"><datalist id="en-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>
 <div class="campo"><label for="en-sala">Sala</label><input type="text" id="en-sala" name="sala" maxlength="200" value="{{.Row.Room}}"></div>
-<div class="campo"><label for="en-predio">Prédio</label><input type="text" id="en-predio" name="predio" list="en-predios" maxlength="200" value="{{.Row.Building}}"><datalist id="en-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
-<div class="campo"><label for="en-pessoa">Quem vai usar</label><input type="text" id="en-pessoa" name="pessoa" maxlength="120" value="{{.Row.Person}}"></div>
-{{if .D.Replaced}}<div class="campo"><label for="en-antigo">E o computador antigo ({{.D.Replaced}})?</label><select id="en-antigo" name="antigo" required><option value="">Escolha</option><option value="recolhido">Foi recolhido</option><option value="depois">Falta recolher</option><option value="fica">Continua em uso, de propósito</option></select></div>{{end}}
-<div class="campo"><label for="en-obs">Observação</label><textarea id="en-obs" name="observacao" rows="2" maxlength="{{.MaxNote}}" placeholder="Ex.: vai com o monitor de tombo 41201; falta o leitor de cartão."></textarea></div>
+<div class="campo"><label for="en-predio">Prédio</label><input type="text" id="en-predio" name="predio" list="en-predios" maxlength="200" value="{{.Row.Building}}"><datalist id="en-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div></div>
+{{if .D.Replaced}}{{$old := .Form.Old}}<fieldset class="escolhas"><legend>E o computador antigo ({{.D.Replaced}})?</legend><label class="opcao"><input type="radio" name="antigo" value="recolhido" required{{if eq $old "recolhido"}} checked{{end}}><span>Foi recolhido</span></label><label class="opcao"><input type="radio" name="antigo" value="depois"{{if eq $old "depois"}} checked{{end}}><span>Falta recolher</span></label><label class="opcao"><input type="radio" name="antigo" value="fica"{{if eq $old "fica"}} checked{{end}}><span>Continua em uso, de propósito</span></label></fieldset>{{end}}
+<div class="campo"><label for="en-obs">Observação</label><textarea id="en-obs" name="observacao" rows="2" maxlength="{{.MaxNote}}" placeholder="Ex.: vai com o monitor de tombo 41201; falta o leitor de cartão.">{{.Form.Note}}</textarea></div>
 {{if .Pending}}<p><label><input type="checkbox" name="ciente" value="sim" required> Vi o que não está conforme, e a entrega sai assim mesmo</label></p>{{end}}
-<p class="acoes"><button type="submit">Registrar a entrega</button></p></form><p class="muted">O relatório fica guardado como está agora. O que o computador virar depois não o muda.</p></div>{{end}}</div>
+<p class="acoes"><button type="submit">Registrar a entrega</button></p><p class="muted">O relatório fica guardado como está agora. O que o computador virar depois não o muda.</p></form></div>{{end}}
+</div><aside class="pv-lado" aria-label="O computador e o destino"><div class="card"><h2>Equipamento</h2><dl class="dados">{{range .Facts}}<dt>{{.Label}}</dt><dd>{{if .Mono}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl></div>
+<div class="card"><h2>Destino</h2>{{if .Target}}<dl class="dados">{{range .Target}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{else}}<p class="muted">Não informado.</p>{{end}}</div>
+<div class="card so-papel"><h2>O caminho</h2><dl class="dados">{{range .Path}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}{{if .Delivered}}<dt>Entregue</dt><dd>{{.When}}, por {{.D.By}}, a {{.D.To}}</dd>{{end}}</dl></div>
+<div class="card so-tela pv-papel"><h2>No papel</h2><p class="muted">Esta página já sai pronta em A4, {{if .D.Terms}}com o termo e o{{else}}com o{{end}} lugar das assinaturas: Ctrl+P, ou ⌘P no Mac.</p></div></aside></div></div>
 {{template "fim"}}`))
 }

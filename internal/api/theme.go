@@ -155,7 +155,7 @@ th.col-lote,td.col-lote{width:1%;text-align:center}div.acao{display:flex}div.aca
 table.bios-cfg{table-layout:fixed;width:100%}table.bios-cfg th.c-cfg{width:38%}table.bios-cfg th.c-val{width:18%}table.bios-cfg th.c-new{width:22%}table.bios-cfg select{width:100%}
 @media (max-width:700px){table.bios-cfg{table-layout:auto}}
 fieldset.escolhas{display:flex;flex-direction:column;gap:.35rem;margin:0 0 1rem;padding:0;border:0;min-width:0;max-width:52rem}
-fieldset.escolhas legend{font-weight:600;font-size:.88rem;padding:0;margin-bottom:.45rem}fieldset.escolhas legend small{font-weight:400;color:var(--muted);margin-left:.4rem}
+fieldset.escolhas legend{max-width:100%;overflow-wrap:anywhere;font-weight:600;font-size:.88rem;padding:0;margin-bottom:.45rem}fieldset.escolhas legend small{font-weight:400;color:var(--muted);margin-left:.4rem}
 fieldset.escolhas .opcao{display:flex;align-items:flex-start;gap:.6rem;padding:.55rem .75rem;border:1px solid var(--borda);border-radius:6px;cursor:pointer;background:#fff}
 fieldset.escolhas .opcao span{display:flex;flex-direction:column;gap:.15rem;min-width:0;overflow-wrap:anywhere}fieldset.escolhas .opcao small{color:var(--muted);font-size:.8rem}
 fieldset.escolhas .opcao input{margin-top:.25rem}fieldset.escolhas .opcao:has(input:checked){border-color:var(--azul);background:#eef5fd}
