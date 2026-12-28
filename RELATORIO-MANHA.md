@@ -26,7 +26,30 @@ Nada foi instalado em produção, e o `.env` não foi tocado.
 | **A bancada** | Todos os computadores em andamento numa tela que se atualiza, com o que está parado em destaque, o modo TV e o tempo que cada parte leva |
 | **Driver do disco** | Quando nenhum disco aparece, o pen drive diz que falta o driver e o que fazer. Ele também pergunta antes de refazer uma instalação |
 
-PROVASTABELA
+## Como foi testado
+
+Instalações de verdade, em máquinas virtuais, com o pacote que o painel gera:
+
+| O que | Resultado |
+|---|---|
+| Um pen drive para vários, no **Windows 11 em português** e no domínio | Dois computadores, um depois do outro com o mesmo pen drive: 15 minutos cada, com o nome certo e no domínio |
+| O mesmo no Ubuntu 24.04, no Fedora 45 e no Debian 13 | 5 a 7 minutos, com o nome e a senha da ficha certa |
+| Um computador que não está no pen drive | Para e mostra a série dele, com o disco intocado, nos quatro |
+| O domínio | O controlador reconhece o computador, a senha inicial da conta é trocada, e o arquivo não fica no disco nem no pen drive |
+| Um disco que pede driver | Sem o driver, o aviso certo. Com ele, 15 minutos |
+| Ligar de novo com o pen drive no lugar | Ele pergunta, e não recomeça |
+
+Cada entrega passou pela verificação completa aqui, com PostgreSQL, e pelo CI no Linux, no Windows e no Mac. Com 3.500 computadores, as páginas do
+provisionamento respondem em menos de meio segundo.
+
+## Defeitos que achei e consertei
+
+- **Meus, antes de chegar ao `main`:** no Windows, o pen drive para vários deixava todos com o mesmo nome; e carregar o driver do disco cedo demais fazia o instalador da
+  Microsoft falhar. Só apareceram nas máquinas virtuais.
+- O arquivo do domínio, dentro das respostas do instalador, ficava em duas cópias no disco. Agora vai por um comando à parte.
+- O computador que dá a partida pelo pen drive antes do disco recomeçava a instalação do zero.
+- O computador atualizado sem formatar aparecia na história como se tivesse sido formatado.
+- Títulos muito longos alargavam a página no celular.
 
 ## O que não foi testado de verdade
 
