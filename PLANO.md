@@ -644,4 +644,5 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | **feito** |
 | VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | **feito** |
+| VIS8 | A imagem da casa: o `.wim` já personalizado no lugar do da Microsoft, no pen drive da ficha (pedido de 28/12) | a fazer |
 | VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |
