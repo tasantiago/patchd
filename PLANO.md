@@ -642,6 +642,6 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS3 | Preparar um computador: o formulário em duas colunas, a imagem em cartões, o opcional recolhido | **feito** |
 | VIS4 | O pen drive passo a passo na tela, de um e de vários | **feito** |
 | VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | **feito** |
-| VIS6 | A bancada e o modo TV, legíveis de longe | a fazer |
+| VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | a fazer |
 | VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |
