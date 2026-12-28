@@ -51,11 +51,6 @@ func checkOnStick(file string) string {
 		letters, folder, file, folder, file, file)
 }
 
-// driverStep carrega os drivers do pen drive antes de o disco ser contado.
-const driverStep = `rem Os drivers que o tecnico pos no pen drive: sem o do controlador, o disco nao aparece para ser contado.
-if exist "%1\$WinPEDriver$" for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f" >nul 2>&1
-`
-
 // checkScript roda a conferência e só deixa o instalador seguir se ela disser, com um número próprio, que está tudo certo. Sem o cscript, sem o arquivo ou com
 // um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
@@ -64,7 +59,7 @@ rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
 set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
-{{DRIVERS}}rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
+rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
 set FEITO=
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
@@ -136,7 +131,7 @@ End If
 If {{APAGA}} Then
   ' As particoes da resposta sao as do UEFI. No modo antigo, o Windows 11 so diz que falta o Secure Boot; aqui se diz o que fazer.
   If bios Then Para "Este computador ligou no modo antigo (BIOS ou Legacy), e o pen drive só apaga sem perguntar em UEFI." & vbCrLf & "Na configuração da placa, mude para UEFI e desligue o CSM; ou ligue de novo escolhendo a linha do pen drive que diz UEFI."
-  ' O disco leva alguns segundos para aparecer depois que o driver dele entra.
+  ' Quem carrega o driver que esta no pen drive e o instalador da Microsoft: carrega-lo aqui tambem faz o instalador falhar com 0x80070103.
   For vez = 1 To 5
     internos = 0
     primeiro = False
@@ -149,7 +144,7 @@ If {{APAGA}} Then
     If internos > 0 Then Exit For
     WScript.Sleep 3000
   Next
-  If internos = 0 Then Para "O instalador não enxerga nenhum disco interno neste computador. Quase sempre falta o driver do controlador do disco." & vbCrLf & vbCrLf & "Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe); ou ponha a pasta do driver do fabricante, extraída, dentro de uma pasta chamada $WinPEDriver$ na raiz do pen drive."
+  If internos = 0 Then Para "O instalador não enxerga nenhum disco interno neste computador. Quase sempre falta o driver do controlador do disco." & vbCrLf & vbCrLf & "Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe)." & vbCrLf & vbCrLf & "Ou baixe os arquivos de novo, com o disco escolhido na tela, e ponha a pasta do driver do fabricante, extraída, dentro de uma pasta chamada $WinPEDriver$ na raiz do pen drive."
   If internos > 1 Then Para "Este computador tem " & internos & " discos internos, e o pen drive só apaga sem perguntar quando há um só." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
   ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
   If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
@@ -345,7 +340,7 @@ func (k Kit) files() ([]file, error) {
 		if k.Answer.WipeDisk0 {
 			wipe = "True"
 		}
-		pairs := []string{"{{DRIVERS}}", driverStep, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
+		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
 	case k.Answer.WipeDisk0:
