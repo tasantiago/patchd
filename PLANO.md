@@ -645,3 +645,20 @@ Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mai
 | VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
 | VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | **feito** |
 | VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |
+
+## Fase 25: a BIOS e o provisionamento, com as ideias do FOG (noite de 28/12/2026)
+
+Pedido: *"Foque no provisionamento e controle de bios. Achei esse projeto open source, com uma ideia interessante, https://fogproject.org/, analise a documentação para obter insights de ideias para implementar"*. As mesmas regras de sempre.
+
+**O que orienta.** O FOG Project grava e aplica imagens de disco pela rede. Li a documentação dele e separei o que serve aqui: a versão mínima do firmware por modelo, a leitura da BIOS, a imagem capturada aplicada pelo DISM, e a partida que não depende de achar a tecla. O patchd continua sem apagar disco a distância, e só muda na BIOS o que está na lista fechada.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| BIO1 | Reiniciar e parar na tela da BIOS, ou nas opções de inicialização do Windows, sem procurar a tecla | **feito** |
+| BIO2 | A versão da BIOS por modelo: quem está atrasado, e a mínima que a casa exige | **feito** |
+| BIO3 | A BIOS na ficha: libera o pen drive antes, traz a senha da placa e aplica o padrão na entrega | **feito** |
+| BIO4 | Deixar os computadores do mesmo modelo com a BIOS de um deles | **feito** |
+| BIO5 | O que mudou na BIOS e quem mudou, o aviso quando uma proteção é tirada por fora, e religar depois de faltar luz | **feito** |
+| VIS8 | A imagem da casa (.wim) no pen drive do Windows | a fazer |
+| REDE | Instalar sem pen drive: estudo, e prova numa máquina virtual | a fazer |
+| BIO99 | A análise do FOG em `docs`, caça a bugs, testes que faltam e o relatório | a fazer |
