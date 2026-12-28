@@ -24,9 +24,10 @@ P
 grep -A3 -i 'autologon\|<Path>\|CommandLine' /tmp/ref/autounattend.xml | cut -c1-220
 [ "$1" = semtira ] && echo x > /tmp/ref/semtira.txt
 [ "$1" = agente ] && cp /tmp/k/patchd/patchd-agente.msi /tmp/ref/agente.msi
-cd /mnt/vm; pendrive /tmp/ref 200M; liga REF0001 1; T0=$SECONDS
+cd /mnt/vm; pendrive /tmp/ref 200M; sudo groupadd vmref; for t in iptables ip6tables; do sudo $t -I OUTPUT -m owner --gid-owner vmref ! -o lo -j REJECT; done
+qemu-system-x86_64() { sudo setpriv --reuid $(id -u) --regid vmref --init-groups /usr/bin/qemu-system-x86_64 "$@"; }; liga REF0001 1; unset -f qemu-system-x86_64; T0=$SECONDS; ps -o user,group,comm -p $(cat pid)
 for i in $(seq 180); do sleep 20; [ $((i%9)) = 0 ] && foto ref$((i/3)); kill -0 $(cat pid) 2>/dev/null || { echo "FATO a referência desligou aos $(((SECONDS-T0)/60)) min"; break; }; done
-kill $(cat pid) 2>/dev/null && { foto ref-fim 1000; echo "FATO a referência não desligou"; }; sleep 3; le bitlocker.txt; le diario.txt; le re-antes.txt; le re-tira.txt; le re-depois.txt; echo "FATO máquinas depois da referência: $(sql 'select id from machines' 2>&1 | paste -sd';')"; le setuperr.log | head -20
+kill $(cat pid) 2>/dev/null && { foto ref-fim 1000; echo "FATO a referência não desligou"; }; sleep 3; le bitlocker.txt; le diario.txt; le re-antes.txt; le re-tira.txt; le re-depois.txt; echo "FATO máquinas depois da referência: $(sql 'select id from machines' 2>&1 | paste -sd';')"; le setuperr.log | head -20; sudo iptables -vnL OUTPUT | grep -i "gid match" | head -2 | sed "s/^/FATO internet barrada na referencia: /"; sudo iptables -vnL OUTPUT | sed -n 1,4p
 # ---- a captura, com o DISM do próprio instalador do Windows, num disco à parte: como a pessoa faz
 cat > /tmp/captura.py <<'P'
 x=open('/tmp/k/autounattend.xml',encoding='utf-8').read().replace('\r\n','\n')
