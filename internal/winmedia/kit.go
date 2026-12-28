@@ -26,6 +26,9 @@ type Kit struct {
 	Until time.Time
 	Agent []byte // o .msi, com o token da ficha
 	At    time.Time
+	// Join é o arquivo do djoin deste computador, e Domain, o domínio em que ele entra. Vazios: o domínio fica por conta do técnico.
+	Join   []byte
+	Domain string
 	// O sinal que o pen drive dá ao servidor quando o sistema já está no disco: o endereço (vazio: nenhum), o token da ficha e a CA do servidor.
 	Signal, Token string
 	CA            []byte
@@ -141,7 +144,20 @@ copy /y %1\patchd\no-fim.cmd "%D%\patchd.cmd" >nul
 echo.>> "%D%\SetupComplete.cmd"
 echo if exist "%%~dp0patchd.cmd" call "%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"
 echo %date% %time% agente guardado para o fim da instalacao >> %1\patchd\instalacao.txt
-exit /b 0
+{{DOMINIO}}exit /b 0
+`
+
+// joinStep põe o computador no domínio com o arquivo do djoin, que sai do pen drive depois de usado: refazer a instalação pede outro.
+const joinStep = `rem Entra no dominio {{NOMEDOMINIO}} com o arquivo que o djoin gravou para este computador. Vale na proxima partida.
+if not exist %1\patchd\dominio.txt exit /b 0
+djoin.exe /requestodj /loadfile %1\patchd\dominio.txt /windowspath %WINDIR% /localos >nul
+if %errorlevel%==0 (del /f /q %1\patchd\dominio.txt & echo %date% %time% no dominio {{NOMEDOMINIO}} >> %1\patchd\instalacao.txt) else echo %date% %time% o dominio recusou o arquivo, erro %errorlevel% >> %1\patchd\instalacao.txt
+`
+
+// rotateStep troca a senha da conta do computador no domínio: a que veio no arquivo do djoin perde o valor. Sem o controlador por perto, o Windows a troca
+// sozinho, em até 30 dias.
+const rotateStep = `rem O computador troca a senha dele no dominio: a que veio no pen drive deixa de valer.
+nltest.exe /sc_change_pwd:{{NOMEDOMINIO}} >nul 2>&1
 `
 
 // lastScript instala o agente no fim, e some. O Windows com a chave do fabricante ignora o SetupComplete.cmd: por isso a primeira entrada também o chama.
@@ -149,7 +165,7 @@ const lastScript = `@echo off
 rem Instala o agente do patchd, uma vez, no fim da instalacao do Windows ou na primeira entrada.
 rem O instalador do Windows guarda uma copia das respostas com a senha da conta local as claras.
 del /f /q "%WINDIR%\Panther\unattend-original.xml" 2>nul
-if not exist "%~dp0{{MSI}}" exit /b 0
+{{DOMINIO}}if not exist "%~dp0{{MSI}}" exit /b 0
 msiexec /i "%~dp0{{MSI}}" /qn /norestart
 if not %errorlevel%==0 if not %errorlevel%==3010 exit /b 0
 del /q "%~dp0{{MSI}}"
@@ -206,6 +222,10 @@ func (k Kit) readme() string {
 	}
 	p("5. Espere. O computador volta com o nome %s, e a ficha percebe sozinha quando ele falar com o servidor.", k.Answer.Computer)
 	p("")
+	if len(k.Join) > 0 {
+		p("Ele já entra no domínio %s. O arquivo do domínio serve uma vez: para refazer a instalação, rode o djoin de novo e baixe outro pacote.", k.Domain)
+		p("")
+	}
 	if k.Answer.Account != "" {
 		p("Conta local de administrador: %s", k.Answer.Account)
 		p("Senha: %s", k.Answer.Password)
@@ -254,7 +274,22 @@ func (k Kit) Write(w io.Writer) error {
 	if len(k.CA) > 0 {
 		ca = ` --cacert %1\patchd\ca.crt`
 	}
-	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{MSI}}", msi, "{{CA}}", ca))}, {folder + "/no-fim.cmd", []byte(fill(lastScript, "{{MSI}}", msi))}}
+	join, rotate := "", ""
+	if len(k.Join) > 0 {
+		if err := errors.Join(CheckDomain(k.Domain, ""), CheckJoinFile(k.Join, k.Answer.Computer, k.Domain)); err != nil {
+			return err
+		}
+		if k.Domain == "" {
+			return errors.New("diga o domínio da imagem")
+		}
+		named := strings.NewReplacer("{{NOMEDOMINIO}}", k.Domain)
+		join, rotate = named.Replace(joinStep), named.Replace(rotateStep)
+	}
+	files := []file{{folder + "/" + msi, k.Agent}, {folder + "/agente.cmd", []byte(fill(setupScript, "{{DOMINIO}}", join, "{{MSI}}", msi, "{{CA}}", ca))},
+		{folder + "/no-fim.cmd", []byte(fill(lastScript, "{{DOMINIO}}", rotate, "{{MSI}}", msi))}}
+	if len(k.Join) > 0 {
+		files = append(files, file{folder + "/dominio.txt", k.Join})
+	}
 	k.Answer.Setup, k.Answer.First = onStick("agente.cmd"), firstLogon
 	if k.Signal != "" {
 		if strings.ContainsAny(k.Signal+k.Token, "\"\\\r\n") {

@@ -58,6 +58,9 @@ func (a *api) conformity(ctx context.Context, o provision.Order, e equip) (d pro
 		return d, err
 	}
 	add("Contato com o patchd", pass(a.now().Sub(e.LastSeen) <= deliveryFresh), "último em "+a.stamp(e.LastSeen))
+	if err := a.domainItem(ctx, o, e.ID, add); err != nil {
+		return d, err
+	}
 	if err := a.updatesItem(ctx, e.ID, add); err != nil {
 		return d, err
 	}
@@ -190,6 +193,39 @@ func (a *api) systemItem(ctx context.Context, o provision.Order, inv protocol.In
 		add("Sistema", provision.Pending, system+"; a imagem da ficha é "+image.Edition)
 	default:
 		add("Sistema", provision.Pass, system)
+	}
+	return nil
+}
+
+// domainItem: o computador está no domínio que a imagem pede. Quem sabe é o último diagnóstico dele.
+func (a *api) domainItem(ctx context.Context, o provision.Order, id string, add func(string, string, string)) error {
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(images, func(i provision.Image) bool { return i.ID == o.ImageID })
+	if i < 0 || images[i].Answer.Domain == "" {
+		return nil
+	}
+	const label = "Domínio"
+	want := images[i].Answer.Domain
+	l, err := a.store.Diagnostics(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(l) == 0 || l[0].Data.Domain == nil {
+		add(label, provision.NotSeen, "faça o diagnóstico do computador para conferir se ele está no "+want)
+		return nil
+	}
+	switch d := l[0].Data.Domain; {
+	case !d.Joined:
+		add(label, provision.Pending, "fora do domínio; a imagem pede o "+want)
+	case !strings.EqualFold(d.Name, want):
+		add(label, provision.Pending, "no domínio "+d.Name+"; a imagem pede o "+want)
+	case d.SecureChannel != nil && !*d.SecureChannel:
+		add(label, provision.Pending, "no domínio "+d.Name+", e o controlador não o reconhece")
+	default:
+		add(label, provision.Pass, d.Name)
 	}
 	return nil
 }
