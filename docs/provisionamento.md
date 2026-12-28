@@ -153,6 +153,21 @@ chave gravada na placa pelo fabricante; no computador que não tem uma, o instal
 cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
+### Um pen drive para vários
+
+Para uma bancada cheia, em Provisionamento › **Um pen drive para vários** saem num pacote só até 30 computadores com a formatação autorizada e a **mesma imagem**.
+Cada um acha a própria ficha pelo número de série e recebe o nome, a senha, o token e, se houver, o arquivo do domínio dele. Quem não está na lista para antes
+de tocar no disco e mostra a série na tela.
+
+- A ficha precisa ter a **série**. As que não têm ficam de fora, e a página diz quais são.
+- *Apagar o disco inteiro, sem perguntar* vale para todos os marcados, e pede que se escreva quantos são.
+- No domínio, a página dá as linhas do `djoin` de todos, para rodar de uma vez; escolha os arquivos juntos, e o patchd acha de quem é cada um.
+- Um pen drive serve a um computador por vez. Para fazer vários ao mesmo tempo, copie o mesmo pacote para outros.
+- **No Windows, não tire o pen drive no primeiro reinício**: é depois dele que o computador recebe o nome, a conta e o agente. Tire na tela de entrada, ou quando a
+  ficha disser que o sistema está no disco. Tirado antes, o computador fica com o nome `PROVISORIO`: refaça a instalação.
+- As senhas das contas locais ficam em `patchd/fichas/<ficha>/patchd/LEIA-ME.txt`.
+- Baixar de novo, por esta página ou pela da ficha, invalida o pacote anterior daqueles computadores.
+
 ### Entrar no domínio (Windows)
 
 O pen drive põe o computador no domínio **sem levar a senha de ninguém** que possa criar computadores no Active Directory. Quem faz isso é o `djoin`, o

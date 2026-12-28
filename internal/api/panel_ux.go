@@ -15,7 +15,7 @@ main>h1{font-size:clamp(1.45rem,2vw,1.8rem);letter-spacing:-.035em;font-weight:7
 h2{font-size:1.08rem;font-weight:650;letter-spacing:-.015em}
 .card,section{box-shadow:var(--sombra)}
 .card>.tabela:last-child,section>.tabela:last-child{border-radius:0 0 var(--raio) var(--raio)}
-.card-cab{background:#fff;border-radius:var(--raio) var(--raio) 0 0;min-height:3.2rem}
+.card-cab{background:#fff;border-radius:var(--raio) var(--raio) 0 0;min-height:3.2rem}.card-cab h2,.abas a{overflow-wrap:anywhere;min-width:0}
 .kpi{position:relative;padding:1.1rem 1.2rem;border-top:3px solid #9eb6e0}
 a.kpi:hover{border-color:#8aa6cb;box-shadow:0 4px 12px #24466a18}
 .kpi-rot{font-weight:600;letter-spacing:0;text-transform:none;font-size:.85rem}
