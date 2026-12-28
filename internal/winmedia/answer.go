@@ -34,6 +34,8 @@ type Answer struct {
 	Check, Setup, First string
 	// Many: a resposta comum de um pen drive para vários computadores. Só vai até o disco: o resto é da ficha de cada um (bench.go).
 	Many bool
+	// Applied: a resposta que já vai no disco, com a imagem aplicada sem o instalador (own.go). Sem a fase dele; a chave do produto entra na seguinte.
+	Applied bool
 }
 
 // Languages: os idiomas que a tela oferece. O instalador só aceita o da própria mídia.
@@ -137,6 +139,7 @@ func esc(s string) (string, error) {
 var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMap{"x": esc}).Parse(`<?xml version="1.0" encoding="utf-8"?>
 <!-- Feito pelo patchd. A Microsoft documenta cada campo em learn.microsoft.com/windows-hardware/customize/desktop/unattend -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+{{- if not .Applied}}
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="{{.Arch}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <SetupUILanguage>
@@ -236,10 +239,14 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
       </UserData>
     </component>
   </settings>
+{{- end}}
 {{- if not .Many}}
   <settings pass="specialize">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{.Arch}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>{{x .Computer}}</ComputerName>
+{{- if and .Applied .Key}}
+      <ProductKey>{{x .Key}}</ProductKey>
+{{- end}}
 {{- if .TimeZone}}
       <TimeZone>{{x .TimeZone}}</TimeZone>
 {{- end}}
