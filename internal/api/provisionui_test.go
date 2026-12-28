@@ -175,11 +175,16 @@ func TestPrepararUmComputador(t *testing.T) {
 	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
 	n := navegador{t, h}
 	const nova = "/painel/provisionamento/nova"
-	n.tem("vazia", n.ver(sessaoN1, nova), "Qual computador?", "Novo, ainda na caixa", "autofocus", "/painel/provisionamento/lote")
+	for s, quer := range map[string]string{sessaoN1: "Quem cadastra é o administrador", sessaoAdmin: "/painel/imagens?nova=1"} {
+		if b := n.ver(s, nova+"?q=41203"); !strings.Contains(b, "Falta a imagem de instalação") || !strings.Contains(b, quer) || strings.Contains(b, "pv-ficha") {
+			t.Errorf("sem imagem: sem %q", quer)
+		}
+	}
 	linux := url.Values{"nome": {"Ubuntu <da casa>"}, "sistema": {"linux"}, "instalador": {"ubuntu"}, "versao": {"24.04"}, "em-uso": {"sim"}}
 	for _, f := range []url.Values{imagemWindows(), linux} {
 		n.manda(sessaoAdmin, "/painel/imagens", f)
 	}
+	n.tem("vazia", n.ver(sessaoN1, nova), "Qual computador?", "Novo, ainda na caixa", "autofocus", "/painel/provisionamento/lote")
 	for i, nome := range []string{"PC-041209", "PC-041201", "PC-041203"} {
 		id := string(rune('1' + i))
 		m := n.registraComo(st, "a1b2c3d4-0000-4000-8000-00000000000"+id, "3f2504e0-4f89-41d3-9a0c-0305e82c300"+id, "SER"+nome[3:], nome)

@@ -256,6 +256,7 @@ type provisionNewView struct {
 	Form    *provisionForm
 	Note    string
 	Unknown bool
+	NoImage bool   // não há imagem em uso para escolher
 	Swap    string // a troca: o computador antigo, em uma linha
 	SwapID  string
 }
@@ -266,6 +267,15 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 	q = texto.Clip(q, 120)
 	v := provisionNewView{pageBase: a.baseFor(ctx, s, "Preparar um computador", "provisionamento"), Q: q}
 	fail := func(what string, err error) { a.internalError(w, r, what, err) }
+	images, err := a.store.ProvisionImages(ctx)
+	if err != nil {
+		fail("ler as imagens", err)
+		return
+	}
+	if v.NoImage = !slices.ContainsFunc(images, func(i provision.Image) bool { return i.Active }); v.NoImage {
+		a.render(w, r, http.StatusOK, "provisionamento-nova", v) // sem o que instalar, a ficha não abre: antes de tudo, a imagem
+		return
+	}
 	all, err := a.fleetEquip(ctx)
 	if err != nil {
 		fail("ler os computadores", err)
@@ -1164,7 +1174,8 @@ func init() {
 	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1>{{if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p>{{end}}</div></header>
 {{template "pv-abas" (abasProvisionamento "inicio")}}
-{{if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
+{{if .NoImage}}<div class="card"><p class="vazio"><strong>Falta a imagem de instalação.</strong>{{if .Admin}}Diga o que vocês usam para instalar o Windows ou o Linux, e depois prepare o computador. <a href="/painel/imagens?nova=1">Cadastrar uma imagem</a>{{else}}Quem cadastra é o administrador do painel.{{end}}</p></div>
+{{else if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
 <ul class="pv-lista pv-achados">{{range .Hits}}<li class="pv-item">{{template "pv-sistema" .Linux}}<div class="pv-quem"><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a><small class="muted">{{if .Asset.Tombo}}tombo {{.Asset.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></div><div class="pv-para"><span>{{.Local}}</span>{{if .Who}}<small class="muted">{{.Who}}</small>{{end}}</div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}" aria-label="Escolher {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}">É este</a></div></li>{{end}}</ul></div>
 <div class="card"><h2>Nenhum deles?</h2>{{template "prov-busca" .}}</div>
 {{else if .Form}}{{if .Swap}}<p class="aviso ok" id="troca">No lugar do {{.Swap}}. O destino e quem usa vieram dele; confira.</p>{{end}}{{if .Unknown}}<p class="aviso atencao">“{{.Q}}” não está no parque nem no patrimônio. Confira se foi escrito certo; se for um computador novo, preencha o que falta.</p>{{end}}{{if .Note}}<p class="aviso ok">{{.Note}}</p>{{end}}
@@ -1259,7 +1270,7 @@ func init() {
 <div class="campo"><label for="im-versao">Versão</label><input type="text" id="im-versao" name="versao" maxlength="60" value="{{.Version}}" placeholder="25H2"></div>
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
-<section class="card"><h2>Onde está</h2>
+<section class="card"><h2>O arquivo</h2>
 <div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
 <label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
 <div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>

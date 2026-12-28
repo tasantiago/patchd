@@ -158,6 +158,13 @@ WScript.Quit 77
 const setupScript = `@echo off
 rem Guarda o agente do patchd para o fim da instalacao. O registro sai ao lado, em instalacao.txt.
 set D=%WINDIR%\Setup\Scripts
+rem A imagem da casa pode ter vindo com o agente ja registrado. Aquela identidade e de outro computador: sai, e este ganha a dele.
+set ANTES=%ProgramData%\patchd
+if exist "%ANTES%\credential.json" (
+  sc stop patchd-agent >nul 2>&1
+  del /f /q "%ANTES%\credential.json" "%ANTES%\chave-cifragem.key" "%ANTES%\offline-enrollment.json" 2>nul
+  echo %date% %time% a imagem tinha o agente de outro computador: a identidade dele saiu >> %1\patchd\instalacao.txt
+)
 if exist %1\patchd\sinal.txt curl.exe -K %1\patchd\sinal.txt{{CA}} >nul 2>&1
 md "%D%" 2>nul
 copy /y %1\patchd\{{MSI}} "%D%\" >nul
