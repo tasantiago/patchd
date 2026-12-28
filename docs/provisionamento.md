@@ -170,6 +170,7 @@ ingresso *offline* da Microsoft:
 - O arquivo tem a **senha inicial da conta daquele computador**, e nada mais: guarde-o como o pen drive. Ele sai do pen drive depois de usado, e no fim da
   instalação o computador troca essa senha no controlador. Sem o controlador por perto nessa hora, o Windows a troca sozinho, em até 30 dias.
 - O `/reuse` aproveita a conta que já existe com aquele nome, o que é comum ao formatar. Se um **outro** computador ainda usa esse nome, ele sai do domínio.
+- Na tela de entrada, a conta local passa a se escrever `.\suporte`: sem o `.\`, o Windows a procura no domínio.
 - O arquivo serve **uma vez**: para refazer a instalação, rode o comando de novo e baixe outro pacote.
 - Sem rede até o controlador, o computador entra no domínio do mesmo jeito, mas a primeira entrada com uma conta do domínio precisa dele.
 - Sem o arquivo, pôr no domínio continua sendo um passo do técnico, e pode ficar no [roteiro da casa](#o-roteiro-da-casa).

@@ -253,6 +253,9 @@ func (k Kit) readme() string {
 	if k.Answer.Account != "" {
 		p("Conta local de administrador: %s", k.Answer.Account)
 		p("Senha: %s", k.Answer.Password)
+		if len(k.Join) > 0 {
+			p(`Com o computador no domínio, escreva a conta local assim: .\%s`, k.Answer.Account)
+		}
 		p("")
 		p("GUARDE ESTE PEN DRIVE COMO UMA SENHA: ele tem a senha acima e o token que registra este computador.")
 	} else {
