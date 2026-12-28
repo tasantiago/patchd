@@ -15,6 +15,9 @@ A página inicial responde a duas perguntas: **onde está cada computador** e **
   mais de um computador, aparece ali o atalho para fazer vários de uma vez.
 - **Em andamento**: uma linha por computador, com o caminho dele em cinco traços, para onde vai e **um botão, o do próximo passo**, conforme o que a sua conta pode
   fazer. O que pede atenção vem primeiro, em destaque.
+- **A ficha** de cada computador tem o caminho inteiro no alto, com quem fez e quando, e **um cartão só, com o que fazer agora**: ele começa dizendo de quem é a vez
+  (a sua, a do técnico, a de quem autoriza, a de quem entrega, ou só esperar). O resumo e a história ficam ao lado; cancelar, desfazer a autorização e apontar o
+  computador à mão ficam em *Se algo mudou*. Os passos do roteiro que são para depois da volta aparecem recolhidos até ele voltar.
 - As abas de cima são as mesmas em todo o módulo: *Computadores*, *Bancada*, *Histórico*, *Imagens* e *Roteiro da casa*.
 
 ## 1. As imagens

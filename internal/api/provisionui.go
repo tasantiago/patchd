@@ -24,6 +24,9 @@ var (
 	icDisco    = ui.Icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>`)
 	icColunas  = ui.Icon(`<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="16" y="4" width="5" height="7" rx="1.5"/>`)
 	icJanelas  = ui.Icon(`<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 12h17M12 3.5v17"/>`)
+	icCerto    = ui.Icon(`<circle cx="12" cy="12" r="9"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/>`)
+	icOlhe     = ui.Icon(`<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.4v.01"/>`)
+	icPare     = ui.Icon(`<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>`)
 	icTerminal = ui.Icon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12.5 15H17"/>`)
 )
 
@@ -208,6 +211,8 @@ func (c orderCard) PathText() string {
 
 func init() {
 	template.Must(pages.New("pv-abas").Parse(`{{define "pv-abas"}}<nav class="abas pv-abas" aria-label="Provisionamento">{{range .}}<a href="{{.Href}}"{{if .On}} class="ativa" aria-current="page"{{end}}>{{.Icon}}{{.Label}}</a>{{end}}</nav>{{end}}
+{{define "pv-nivel"}}<span class="pv-nivel">{{if eq . "ok"}}` + icCerto + `{{else if eq . "grave"}}` + icPare + `{{else}}` + icOlhe + `{{end}}</span>{{end}}
+{{define "pv-trilha"}}<ol class="pv-trilha" aria-label="O caminho deste computador">{{range .}}<li{{with .Class}} class="{{.}}"{{end}}{{if eq .Class "agora"}} aria-current="step"{{end}}><span class="pv-bola" aria-hidden="true">{{if eq .Class "feito"}}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>{{else if eq .Class "parou"}}!{{end}}</span><b>{{.Label}}</b>{{if .When}}<small>{{.When}}</small>{{end}}{{if .Who}}<small>{{.Who}}</small>{{end}}<span class="sr">{{if eq .Class "feito"}}feita{{else if eq .Class "agora"}}é aqui que está{{else if eq .Class "parou"}}parou aqui{{else}}ainda não{{end}}</span></li>{{end}}</ol>{{end}}
 {{define "pv-sistema"}}<span class="pv-so{{if .}} linux{{end}}" title="{{if .}}Linux{{else}}Windows{{end}}">{{if .}}` + icTerminal + `{{else}}` + icJanelas + `{{end}}</span>{{end}}
 {{define "pv-linha"}}<li class="pv-item{{if .Alert}} pv-atencao{{end}}">{{template "pv-sistema" .Linux}}
 <div class="pv-quem"><a href="{{.Href}}">{{.Name}}</a><small class="muted">{{if .Order.Tombo}}tombo {{.Order.Tombo}}{{else}}série {{.Serial}}{{end}} · {{.ImageName}}</small></div>

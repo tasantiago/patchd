@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/tasantiago/patchd/internal/identity"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/provision"
+	"github.com/tasantiago/patchd/internal/release"
 )
 
 // A página inicial: quantos há em cada etapa, quem pede atenção primeiro, e um botão com o próximo passo de cada um, conforme quem olha.
@@ -98,4 +100,71 @@ func TestAbasDoProvisionamento(t *testing.T) {
 		}
 	}
 	n.tem("imagens", n.ver(sessaoAdmin, "/painel/imagens"), `pv-abas`)
+}
+
+// A ficha, do começo ao fim: um cartão só diz de quem é a vez, o caminho marca onde ela está, e cada perfil vê o que pode fazer.
+func TestFichaDizDeQuemEAVez(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithAgentCA([]byte(caDeTeste)),
+		api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-windows-amd64.exe": "MZ corpo patchd-registro.json"})), "v0.90.0"))
+	abreSessaoDe(t, st, sessaoN1, "ana.souza", panel.RoleSupport)
+	n := navegador{t, h}
+	n.manda(sessaoAdmin, "/painel/provisionamento/roteiro", url.Values{"antes": {"Combinar o horário"}, "depois": {"Entregar o mouse"}})
+	p := n.fichaPronta(url.Values{"tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}, "pessoa": {"Rui <Lima>"}})
+	// confere: o ponto do caminho (feitos e atual), a frase da vez, e que ela aparece uma vez só.
+	confere := func(onde, sessao, vez string, feitos int, atual string) string {
+		t.Helper()
+		b := n.ver(sessao, p)
+		_, trilha, _ := strings.Cut(b, `<ol class="pv-trilha"`)
+		trilha, _, _ = strings.Cut(trilha, "</ol>")
+		_, agora, ok := strings.Cut(trilha, `<li class="agora"`)
+		if atual != "" && (!ok || !strings.Contains(strings.SplitN(agora, "</li>", 2)[0], "<b>"+atual+"</b>")) || strings.Count(trilha, `<li class="feito"`) != feitos || atual == "" && ok {
+			t.Errorf("%s: o caminho: %s", onde, trilha)
+		}
+		if strings.Count(b, `class="pv-vez"`) != 1 || !strings.Contains(b, `<p class="pv-vez">`+vez) {
+			t.Errorf("%s: a vez não é %q", onde, vez)
+		}
+		return b
+	}
+	b := confere("falta autorizar, quem autoriza", sessaoAdmin, "É a sua vez", 1, "Autorização")
+	n.tem("o começo", b, `name="confirma"`, "Rui &lt;Lima&gt;", "O que ele vai ser", `<summary>Depois que ele voltar`)
+	if b := confere("falta autorizar, quem atende", sessaoN1, "É a vez de quem autoriza", 1, "Autorização"); strings.Contains(b, `name="confirma"`) || !strings.Contains(b, "Se algo mudou") {
+		t.Error("quem atende vê o formulário da autorização, ou não vê como cancelar")
+	}
+	if b := confere("falta autorizar, leitura", sessaoTeste, "É a vez de quem autoriza", 1, "Autorização"); strings.Contains(b, "Se algo mudou") || strings.Contains(b, "/alterar") {
+		t.Error("a leitura vê ações")
+	}
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
+	b = confere("pode formatar", sessaoN1, "É a vez do técnico", 2, "Instalação")
+	n.tem("o pen drive à vista", b, "Baixar os arquivos (.zip)", `<ol class="pv-passos">`)
+	if strings.Contains(b, `<details class="pv-mais"><summary>Os passos`) {
+		t.Error("os passos nasceram recolhidos")
+	}
+	if b := confere("pode formatar, leitura", sessaoTeste, "É a vez do técnico", 2, "Instalação"); strings.Contains(b, "Baixar os arquivos") {
+		t.Error("a leitura baixa o pen drive")
+	}
+	tok, hash := identity.NewSecret(identity.EnrollmentPrefix)
+	if _, err := st.CreateProvisionToken(ctx, 1, hash, "ficha 1", time.Now().Add(48*time.Hour), 3); err != nil {
+		t.Fatal(err)
+	}
+	sinal(h, tok, provision.StageStarted, "ABC1200")
+	n.tem("instalando", confere("instalando", sessaoN1, "É só esperar", 2, "Instalação"), `<details class="pv-mais"><summary>Os passos`)
+	nova := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000003", uuidA, "ABC1200", "PC-041200")
+	n.inventario(nova, "Windows 11 Pro", "PC-041200", "ABC1200")
+	b = confere("voltou", sessaoN1, "É a vez de quem entrega", 4, "Entrega")
+	n.tem("voltou", b, "Conferir e entregar", "Entregar o mouse")
+	if strings.Contains(b, `<summary>Depois que ele voltar`) || strings.Contains(b, `id="formatar"`) {
+		t.Error("depois de voltar, os passos de depois continuam recolhidos, ou ainda manda formatar")
+	}
+	if _, loc, _ := n.manda(sessaoN1, p+"/entregar", url.Values{"recebeu": {"Rui Lima"}, "ciente": {"sim"}}); !strings.HasSuffix(loc, "feito=entregue") {
+		t.Fatal(loc)
+	}
+	b = confere("entregue", sessaoN1, "Entregue em ", 5, "")
+	if n.tem("entregue", b, "Relatório de entrega", "O destino"); strings.Contains(b, "Se algo mudou") || strings.Contains(b, "O que ele vai ser") {
+		t.Error("a entregue ainda oferece mudar")
+	}
+	// Cancelada: o caminho para onde parou, com quem e por quê.
+	p = n.fichaPronta(url.Values{"tombo": {"41201"}, "serie": {"ABC1201"}, "nome": {"PC-041201"}})
+	n.manda(sessaoN1, p+"/cancelar", url.Values{"nota": {"foi para outra sala"}})
+	n.tem("cancelada", confere("cancelada", sessaoN1, "Cancelada em ", 1, ""), `<li class="parou"`, "<b>Cancelada</b>", "foi para outra sala")
 }
