@@ -32,7 +32,7 @@ const (
 	// maxProvisionHits: quantos computadores a busca oferece antes de pedir mais letras.
 	maxProvisionHits = 20
 	// maxProvisionClosed: as fichas encerradas que a página mostra.
-	maxProvisionClosed = 100
+	maxProvisionClosed = 6
 	// maxProvisionUnits: os setores do patrimônio que o formulário sugere.
 	maxProvisionUnits = 1500
 )
@@ -98,15 +98,17 @@ func (a *api) provisionRow(o provision.Order) provisionRow {
 
 type provisionListView struct {
 	pageBase
-	Open, Closed []provisionRow
-	Images       int // em uso
-	Q            string
-	CanAuthorize bool // e há ao menos uma ficha esperando
-	StillInUse   []stillInUse
-	Ready        int // quantos podem ser formatados agora
+	Open       []orderCard // o que pede atenção primeiro, e depois pelo caminho
+	Closed     []provisionRow
+	Images     int // em uso
+	Q          string
+	Stages     []stageTile
+	Stage      string // o filtro: a etapa escolhida (stageTile.ID)
+	Total      int    // em andamento, sem o filtro
+	StillInUse []stillInUse
 }
 
-// provisionListPage: GET /painel/provisionamento.
+// provisionListPage: GET /painel/provisionamento (etapa: só os computadores que estão nela).
 func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 	v := provisionListView{pageBase: a.base(r, "Provisionamento", "provisionamento")}
 	if n, _ := strconv.Atoi(r.URL.Query().Get("feitas")); n > 0 && n <= provision.MaxBatch {
@@ -117,15 +119,29 @@ func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "ler as fichas", err)
 		return
 	}
+	book, err := a.store.ProvisionPlaybook(r.Context())
+	if err != nil {
+		a.internalError(w, r, "ler o roteiro", err)
+		return
+	}
+	var open []orderCard
 	for _, o := range l {
 		if o.ClosedAt == nil {
-			v.Open = append(v.Open, a.provisionRow(o))
-			v.CanAuthorize = v.CanAuthorize || o.Editable(a.now()) && v.Admin
-			if mediaNow(o, a.now()) {
-				v.Ready++
-			}
+			open = append(open, a.orderCard(o, book, v.Support, a.mayAuthorizeFormat(v.Session.Role)))
 		} else if len(v.Closed) < maxProvisionClosed {
 			v.Closed = append(v.Closed, a.provisionRow(o))
+		}
+	}
+	sortCards(open)
+	v.Total, v.Stages = len(open), stageTiles(open, r.URL.Query().Get("etapa"), v.Support, a.mayAuthorizeFormat(v.Session.Role) && v.Admin)
+	for _, s := range v.Stages {
+		if s.On {
+			v.Stage = s.ID
+		}
+	}
+	for _, c := range open {
+		if v.Stage == "" || stageIDs[c.Lane] == v.Stage {
+			v.Open = append(v.Open, c)
 		}
 	}
 	if slices.ContainsFunc(l, func(o provision.Order) bool { return o.ReplacesID != "" && o.State == provision.Delivered }) {
@@ -1074,16 +1090,17 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/bancada">Bancada</a>{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support (gt .Ready 1)}}<a class="btn" href="/painel/provisionamento/pendrive">Um pen drive para vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/provisionamento/roteiro">Roteiro da casa</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
-{{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
-<div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
-{{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
-{{range .Open}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{else}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span>{{if eq .State "autorizada"}}<br><small class="muted">até {{.Expires}}</small>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td class="nowrap">{{.Created}}<br><small class="muted">{{.CreatedBy}}</small></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="vazio"><strong>Nenhum computador em andamento</strong>Os que estão para formatar ou entregar aparecem aqui.</p>{{end}}</div>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Do pedido à entrega: onde está cada computador e qual é o próximo passo dele.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
+{{if and .Support .Images}}<form class="pv-preparar" method="get" action="/painel/provisionamento/nova"><label for="pv-q">Preparar um computador</label><input type="search" id="pv-q" name="q" maxlength="120" required placeholder="Tombo, número de série ou nome"><button type="submit">Continuar</button><a class="btn sec" href="/painel/provisionamento/lote">Vários, por planilha</a></form>{{end}}
+{{if and .Support (not .Images)}}<div class="card pv-comeco"><h2>Para começar</h2><ol class="pv-guia"><li><b>Cadastre a imagem</b> que vocês usam: o Windows, o Linux, ou os dois.{{if .Admin}} <a class="btn pv-principal" href="/painel/imagens">Cadastrar a primeira</a>{{else}} Quem cadastra é o administrador do painel.{{end}}</li><li><b>Prepare um computador</b> pelo tombo, pela série ou pelo nome. O patchd completa o que já sabe.</li><li><b>Autorize e instale</b> com o pen drive que a ficha dá. O computador volta sozinho, e você confere e entrega.</li></ol></div>{{end}}
+{{if .Total}}<nav class="pv-funil" aria-label="Em que etapa estão">{{range .Stages}}<div class="pv-etapa{{if .On}} ativa{{end}}{{if not .N}} vazia{{end}}"><a class="pv-etapa-link" href="/painel/provisionamento{{if not .On}}?etapa={{.ID}}{{end}}"{{if .On}} aria-current="true"{{end}}><span class="pv-ic">{{.Icon}}</span><span class="pv-num">{{.N}}</span><span class="pv-rot">{{.Label}}</span>{{if .Alerts}}<span class="pv-alerta">{{if eq .Alerts 1}}1 pede atenção{{else}}{{.Alerts}} pedem atenção{{end}}</span>{{else}}<span class="pv-dica">{{.Hint}}</span>{{end}}</a>{{with .Act}}<a class="pv-etapa-acao" href="{{.Href}}">{{.Label}}</a>{{end}}</div>{{end}}</nav>
+<div class="card"><div class="card-cab"><h2>{{if .Stage}}{{range .Stages}}{{if .On}}{{.Label}}{{end}}{{end}}{{else}}Em andamento{{end}} <span class="muted">({{len .Open}})</span></h2>{{if .Stage}}<a class="btn sec" href="/painel/provisionamento">Ver todos</a>{{else}}<a class="btn sec" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}</div>
+{{if .Open}}<ul class="pv-lista">{{range .Open}}{{template "pv-linha" .}}{{end}}</ul>{{else}}<p class="vazio"><strong>Nenhum computador nesta etapa.</strong><a href="/painel/provisionamento">Ver todos os que estão em andamento</a></p>{{end}}</div>
+{{else if or .Images (not .Support)}}<div class="card"><p class="vazio"><strong>Nenhum computador em andamento</strong>Os que estão para formatar ou entregar aparecem aqui, cada um com o próximo passo.</p></div>{{end}}
 {{if .StillInUse}}<div class="card" id="trocados"><div class="card-cab"><h2>Trocados, e ainda em uso <span class="muted">({{len .StillInUse}})</span></h2></div><p class="muted">A pessoa já recebeu o novo, e o antigo continua ligado na rede. Falta recolher, ou alguém o está usando.</p><div class="tabela"><table><thead><tr><th>O antigo</th><th>Trocado por</th><th>Visto</th><th>Quem usa</th></tr></thead><tbody>
 {{$s := .Support}}{{range .StillInUse}}<tr><td><a href="{{.Href}}">{{.Name}}</a>{{if $s}}<br><small><a href="{{.Prepare}}">Preparar para outra pessoa</a></small>{{end}}</td><td><a href="{{.NewHref}}">{{.New}}</a><br><small class="muted">em {{.When}}</small></td><td class="nowrap">{{.Seen}}</td><td>{{if .Who}}{{.Who}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-{{if .Closed}}<div class="card"><div class="card-cab"><h2>Encerradas</h2></div><div class="tabela"><table><thead><tr><th>Computador</th><th>Como terminou</th><th>Imagem</th><th>Para onde</th><th>Quando</th></tr></thead><tbody>
-{{range .Closed}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td><span class="nivel-pill {{.Class}}">{{.StateText}}</span></td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td><td class="nowrap">{{.Closed}}<br><small class="muted">{{.ClosedBy}}</small></td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if .Closed}}<div class="card"><div class="card-cab"><h2>Últimas encerradas</h2><a class="btn sec" href="/painel/provisionamento/historico">Histórico completo</a></div><ul class="pv-fim">{{range .Closed}}<li><a href="{{.Href}}">{{.Hostname}}</a><span class="nivel-pill {{.Class}}">{{.StateText}}</span><span class="pv-para">{{with .Delivery}}{{if .To}}a {{.To}}{{end}}{{end}}{{if and .Delivery .Place}} · {{end}}{{.Place}}</span><small class="muted">{{.Closed}} · {{.ClosedBy}}</small></li>{{end}}</ul></div>{{end}}
 {{template "fim"}}`))
 
 	template.Must(pages.New("prov-busca").Parse(`{{define "prov-busca"}}<form class="busca" method="get" action="/painel/provisionamento/nova"><label class="sr" for="prov-q">Tombo, número de série ou nome do computador</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required placeholder="Tombo, número de série ou nome do computador"><button type="submit">Continuar</button></form>
@@ -1091,7 +1108,8 @@ func init() {
 <p class="muted">O novo pode estar no parque, só no patrimônio, ou ainda na caixa: aí, escreva o tombo ou a série da etiqueta.</p>{{end}}`))
 
 	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
-<h1>{{.Title}}</h1>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if .Hits}}<p class="muted">Mais de um computador combina com “{{.Q}}”{{if .More}}. Estes são os primeiros: escreva mais para achar o certo{{end}}.</p>
 <div class="card"><div class="tabela"><table><thead><tr><th>Computador</th><th>Tombo</th><th>Série</th><th>Onde está</th><th>Quem usa</th></tr></thead><tbody>
 {{range .Hits}}<tr><td><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a></td><td>{{if .Asset.Tombo}}<code>{{.Asset.Tombo}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.Local}}</td><td>{{.Who}}</td></tr>{{end}}</tbody></table></div></div>
@@ -1154,8 +1172,8 @@ func init() {
 {{template "fim"}}`))
 
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
-<h1>{{.Title}}</h1>
-<p class="muted">As mídias e imagens que vocês usam para instalar o Windows e o Linux. O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.{{if not .Rows}} <a href="/painel/imagens">Todas as imagens</a>{{end}}</p>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">As mídias e imagens que vocês usam para instalar o Windows e o Linux. O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.{{if not .Rows}} <a href="/painel/imagens">Todas as imagens</a>{{end}}</p></div></header>
+{{template "pv-abas" (abasProvisionamento "imagens")}}
 {{if .Rows}}<div class="card"><div class="card-cab"><h2>Cadastradas</h2></div><div class="tabela"><table><thead><tr><th>Imagem</th><th>Sistema</th><th>Onde está</th><th>Fichas</th><th>Alterada</th></tr></thead><tbody>
 {{$admin := .Admin}}{{range .Rows}}<tr><td>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if not .Active}} <span class="nivel-pill">fora de uso</span>{{end}}{{if .Version}}<br><small class="muted">versão {{.Version}}{{if .Edition}}, {{.Edition}}{{end}}</small>{{end}}</td><td>{{.OSText}}<br><small class="muted">{{.KindText}}</small></td><td class="col-texto">{{if .Source}}{{.Source}}{{else}}<span class="muted">—</span>{{end}}</td><td class="num">{{.Uses}}</td><td class="nowrap">{{.Changed}}<br><small class="muted">{{.UpdatedBy}}</small></td></tr>{{end}}</tbody></table></div></div>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}

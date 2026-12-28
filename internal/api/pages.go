@@ -874,7 +874,7 @@ func (a *api) restoreAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 
 // --- Modelos -----------------------------------------------------------------------
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel}).Parse(`
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel, "abasProvisionamento": provisionTabs}).Parse(`
 {{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{template "que-erro" .Full}}{{end}}
 {{define "que-erro"}}{{with codigo .}} <a class="que-erro" href="{{.}}">o que quer dizer?</a>{{end}}{{end}}
 {{define "topo"}}<!doctype html>

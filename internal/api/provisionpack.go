@@ -278,7 +278,8 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 
 func init() {
 	template.Must(pages.New("provisionamento-pendrive").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Um pacote só para os computadores que vão receber a mesma imagem. Cada um acha a própria ficha pelo número de série, e recebe o nome, a senha e o token dele. Quem não está na lista para antes de tocar no disco.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Um pacote só para os computadores que vão receber a mesma imagem. Cada um acha a própria ficha pelo número de série, e recebe o nome, a senha e o token dele. Quem não está na lista para antes de tocar no disco.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if not .Images}}<div class="card"><p class="vazio"><strong>Nenhum computador pode ser formatado agora.</strong> O pen drive sai depois de a formatação ser autorizada, em <a href="/painel/provisionamento/autorizar">Autorizar vários</a> ou na página de cada um.</p></div>{{else}}
 {{if gt (len .Images) 1}}{{$sel := .Image.ID}}<nav class="abas" aria-label="Imagem">{{range .Images}}<a href="?imagem={{.ID}}"{{if eq .ID $sel}} class="ativa" aria-current="page"{{end}}>{{.Name}} ({{.Ready}})</a>{{end}}</nav>{{end}}
 {{if not .Image.ID}}<p class="muted">Escolha a imagem.</p>{{else}}<div class="card"><div class="card-cab"><h2>{{.Image.Name}}</h2></div>
