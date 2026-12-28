@@ -227,7 +227,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Errorf("a conferência: %s", c)
 	}
 	vbs := deUTF16(t, f["patchd/confere.vbs"])
-	for _, q := range []string{`certa = "ABC1200"`, "limite = DateSerial(2026, 12, 30) + TimeSerial(18, 5, 0)", "FROM Win32_ComputerSystemProduct", "FROM Win32_BIOS", "If Not confere Then", "If True Then", "If bios Then Para", "If feito Then", "WScript.Quit 77", "Este não é o computador da ficha 7.", "If internos = 0 Then Para", "$WinPEDriver$ na raiz do pen drive"} {
+	for _, q := range []string{`certa = "ABC1200"`, "limite = DateSerial(2026, 12, 30) + TimeSerial(18, 5, 0)", "FROM Win32_ComputerSystemProduct", "FROM Win32_BIOS", "If Not confere Then", "If True Then", "If bios Then Para", "If feito Then", "WScript.Quit 77", "Este não é o computador da ficha 7.", "If internos = 0 Then Para", "If internos > 1 Then Para", "If Not primeiro Then Para", "$WinPEDriver$ na raiz do pen drive"} {
 		if !strings.Contains(vbs, q) {
 			t.Errorf("a conferência não tem %q", q)
 		}
