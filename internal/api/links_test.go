@@ -14,14 +14,61 @@ import (
 	"github.com/tasantiago/patchd/internal/jobs"
 	"github.com/tasantiago/patchd/internal/panel"
 	"github.com/tasantiago/patchd/internal/protocol"
+
+	xhtml "golang.org/x/net/html"
 )
 
 var (
 	hrefDaPagina = regexp.MustCompile(`href="(/painel[^"#]*)`)
-	formDaPagina = regexp.MustCompile(`(?:<form[^>]*method="post"[^>]*action|formaction)="([^"]+)"`)
+	formDaPagina = regexp.MustCompile(`<form[^>]*method="post"[^>]*action="([^"]+)"`)
 	numeroNoLink = regexp.MustCompile(`\d+`)
 	marcaDeRota  = regexp.MustCompile(`\\\{[^}]*\\\}`)
 )
+
+// O formaction de um botão herda o método do formulário. Um GET, como o CSV
+// da cobertura, deve ser visitado com a sessão do perfil, não procurado entre os POSTs.
+func destinosDosBotoes(t *testing.T, page string) (get, post []string) {
+	t.Helper()
+	if !strings.Contains(page, "formaction=") {
+		return nil, nil
+	}
+	doc, err := xhtml.Parse(strings.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attr := func(n *xhtml.Node, key string) string {
+		for _, a := range n.Attr {
+			if a.Key == key {
+				return a.Val
+			}
+		}
+		return ""
+	}
+	for n := range doc.Descendants() {
+		if n.Type != xhtml.ElementNode || (n.Data != "button" && n.Data != "input") {
+			continue
+		}
+		action := attr(n, "formaction")
+		if action == "" {
+			continue
+		}
+		method := attr(n, "formmethod")
+		if method == "" {
+			for parent := range n.Ancestors() {
+				if parent.Type == xhtml.ElementNode && parent.Data == "form" {
+					method = attr(parent, "method")
+					break
+				}
+			}
+		}
+		if strings.EqualFold(method, "get") {
+			get = append(get, action)
+		} else {
+			post = append(post, action)
+		}
+	}
+	return get, post
+}
 
 // TestLinksEBotoesDoPerfil percorre o painel seguindo os links, com cada perfil: nenhum leva a uma
 // página recusada, que não existe ou que falhou, e nenhum formulário mostrado é de uma rota que o
@@ -84,20 +131,26 @@ func TestLinksEBotoesDoPerfil(t *testing.T) {
 					continue
 				}
 				b := r.Body.String()
+				links, actions := destinosDosBotoes(t, b)
 				for _, m := range formDaPagina.FindAllStringSubmatch(b, -1) {
-					u, err := url.Parse(html.UnescapeString(m[1]))
+					actions = append(actions, html.UnescapeString(m[1]))
+				}
+				for _, action := range actions {
+					u, err := url.Parse(action)
 					if err != nil || forms[u.Path] {
 						continue
 					}
 					forms[u.Path] = true
 					if k := classeDe(u.Path); k == "" {
-						t.Errorf("formulário para uma rota que não existe: %s (em %s)", m[1], x)
+						t.Errorf("formulário para uma rota que não existe: %s (em %s)", action, x)
 					} else if !slices.Contains(c.posts, k) {
-						t.Errorf("formulário que o perfil não pode usar: %s, %s (em %s)", m[1], k, x)
+						t.Errorf("formulário que o perfil não pode usar: %s, %s (em %s)", action, k, x)
 					}
 				}
 				for _, m := range hrefDaPagina.FindAllStringSubmatch(b, -1) {
-					l := html.UnescapeString(m[1])
+					links = append(links, html.UnescapeString(m[1]))
+				}
+				for _, l := range links {
 					k := numeroNoLink.ReplaceAllString(l, "N")
 					if _, ok := veio[l]; ok || forma[k] >= 2 {
 						continue
