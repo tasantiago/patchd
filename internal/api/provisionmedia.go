@@ -51,7 +51,7 @@ func (a *api) mediaView(o provision.Order, image provision.Image) *mediaView {
 	if agent == nil && problem == "" {
 		return nil
 	}
-	v := &mediaView{Kind: image.Kind, Where: mediaWhere[image.Kind], CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
+	v := &mediaView{Kind: image.Kind, Where: whereFiles(image), CanWipe: o.Serial != "", Serial: o.Serial, Account: image.Answer.Account, Problem: problem}
 	if image.Kind == provision.KindWindows && image.Answer.Domain != "" {
 		v.Domain, v.Join, v.JoinFile = image.Answer.Domain, winmedia.JoinCommand(image.Answer.Domain, image.Answer.Unit, o.Hostname), winmedia.JoinFileName(o.Hostname)
 	}
@@ -82,6 +82,14 @@ func joinUpload(w http.ResponseWriter, r *http.Request) (data []byte, ok bool) {
 		return nil, false
 	}
 	return data, true
+}
+
+// whereFiles: para onde vão os arquivos do pacote.
+func whereFiles(i provision.Image) string {
+	if i.Answer.Own {
+		return "Copie-os para a raiz do pen drive que já tem a imagem de vocês no lugar da da Microsoft."
+	}
+	return mediaWhere[i.Kind]
 }
 
 var mediaWhere = map[string]string{
@@ -237,7 +245,7 @@ func (a *api) draftMedia(o provision.Order, image provision.Image, wipe bool, jo
 			return d, problem
 		}
 		answer.WipeDisk0 = wipe
-		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, At: now,
+		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Own: image.Answer.Own, Expiry: until, Until: limit, At: now,
 			Signal: a.stageURL(), Token: d.token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
 		return d, ""
 	}
@@ -303,6 +311,9 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 func (a *api) windowsAnswer(o provision.Order, image provision.Image, password string) (answer winmedia.Answer, problem string) {
 	answer = winmedia.Answer{Arch: image.Arch, Computer: o.Hostname, Language: cmp.Or(image.Answer.Language, "pt-BR"), Region: "pt-BR", Keyboard: cmp.Or(image.Answer.Keyboard, winmedia.Keyboards[0].ID),
 		TimeZone: winmedia.TimeZone(a.tz()), Edition: image.Edition, Account: image.Answer.Account, Password: password}
+	if image.Answer.Own {
+		answer.Index = image.Answer.Index // no .wim da casa, o nome é o que quem capturou escreveu; o número, quase sempre 1
+	}
 	if image.Answer.KMS {
 		if answer.Key, _ = winmedia.KMSKey(image.Edition); answer.Key == "" {
 			return answer, "a imagem pede a ativação por volume, e a edição dela não tem uma chave conhecida"

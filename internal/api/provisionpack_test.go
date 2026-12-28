@@ -178,7 +178,7 @@ func TestPenDriveParaVariosNoLinux(t *testing.T) {
 		}
 		n.autoriza(sessaoAdmin, p, url.Values{"confirma": {tombo}, "prazo": {"3"}, "ciente": {"sim"}})
 	}
-	n.tem("as imagens", n.ver(sessaoAdmin, "/painel/provisionamento/pendrive?imagem=2"), "Linux ubuntu (2)", "Linux kickstart (2)", "Linux debian (2)", `aria-current="page"`)
+	n.tem("as imagens", n.ver(sessaoAdmin, "/painel/provisionamento/pendrive?imagem=2"), "<b>Linux ubuntu</b><small class=\"muted\">2 computadores", "<b>Linux kickstart</b>", "<b>Linux debian</b>", `aria-current="page"`)
 	for img := 1; img <= 3; img++ {
 		a, b := fmt.Sprint(2*img-1), fmt.Sprint(2*img)
 		if r := comArquivos(t, h, sessaoAdmin, "/painel/provisionamento/pendrive", url.Values{"imagem": {fmt.Sprint(img)}, "ficha": {a}}, map[string][]byte{"x.txt": arquivoDoDjoin("PC-041300", "exemplo.local")}); !strings.Contains(r.Body.String(), "não diz o domínio") {

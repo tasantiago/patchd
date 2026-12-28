@@ -74,7 +74,7 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 	for _, i := range images {
 		byImage[i.ID] = i
 	}
-	byName, bySerial, byTombo := map[string][]equip{}, map[string][]equip{}, map[string][]equip{}
+	byName, bySerial, byTombo, inName := map[string][]equip{}, map[string][]equip{}, map[string][]equip{}, map[string][]equip{}
 	names := make([]string, 0, len(all))
 	for _, e := range all {
 		names = append(names, e.Name)
@@ -85,6 +85,9 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 		}
 		if e.Asset.Tombo != "" {
 			byTombo[e.Asset.Tombo] = append(byTombo[e.Asset.Tombo], e)
+		}
+		for _, t := range nameTombos(e) {
+			inName[t] = append(inName[t], e)
 		}
 	}
 	busy := map[string]string{} // o que já está numa ficha aberta, ou numa linha de cima
@@ -147,6 +150,11 @@ func (a *api) batchOrders(ctx context.Context, rows []provision.BatchRow, d prov
 		}
 		if s, ok := identity.NormalizeSerial(serial); ok && len(hits) == 0 {
 			hits = bySerial[s]
+		}
+		if t := patrimonio.Normalize(tombo); t != "" && len(hits) == 0 {
+			if _, isAsset := assets[t]; !isAsset {
+				hits = inName[t]
+			}
 		}
 		if name != "" && len(hits) == 0 && tombo == "" && serial == "" {
 			hits = byName[strings.ToLower(firstLabel(name))]
@@ -499,32 +507,35 @@ func (a *api) provisionAuthAction(w http.ResponseWriter, r *http.Request, s pane
 
 func init() {
 	template.Must(pages.New("provisionamento-lote").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Cole as colunas da planilha, ou um computador por linha. O patchd completa o que sabe e mostra tudo antes de abrir as fichas. Autorizar a formatação continua sendo outro passo.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Cole as colunas da planilha, ou um computador por linha. O patchd completa o que sabe e mostra tudo antes de abrir as fichas. Autorizar a formatação continua sendo outro passo.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
 {{if .Rows}}<div class="card" id="conferencia"><div class="card-cab"><h2>Conferência</h2><span class="muted">{{if .Good}}{{.Good}} {{if eq .Good 1}}pronta{{else}}prontas{{end}}{{end}}{{if and .Good .Bad}} · {{end}}{{if .Bad}}{{.Bad}} com problema{{end}}</span></div>
-<div class="tabela"><table><thead><tr><th>Linha</th><th>Computador</th><th>Nome na rede</th><th>Imagem</th><th>Para onde</th><th>Situação</th></tr></thead><tbody>
-{{range .Rows}}<tr><td class="num">{{.Line}}</td><td>{{.What}}{{with .Known}}<br><small class="muted">{{.}}</small>{{end}}{{if .Serial}}<br><small class="muted">série {{.Serial}}</small>{{end}}</td><td>{{if .Hostname}}<code>{{.Hostname}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .ImageName}}{{.ImageName}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}{{if .Person}}<br><small class="muted">{{.Person}}</small>{{end}}</td><td>{{if .Problem}}<span class="nivel-pill grave">fica de fora</span><br><small>{{.Problem}}</small>{{else}}<span class="nivel-pill ok">pronta</span>{{range .Notes}}<br><small class="muted">{{.}}</small>{{end}}{{end}}</td></tr>{{end}}</tbody></table></div>
-{{if .Good}}<form class="acao" method="post" action="/painel/provisionamento/lote"><input type="hidden" name="acao" value="criar"><input type="hidden" name="lista" value="{{.List}}"><input type="hidden" name="imagem" value="{{.ImageID}}"><input type="hidden" name="setor" value="{{.Unit}}"><input type="hidden" name="predio" value="{{.Building}}"><input type="hidden" name="chamado" value="{{.Ticket}}"><input type="hidden" name="motivo" value="{{.Reason}}"><button type="submit">Abrir {{if eq .Good 1}}uma ficha{{else}}{{.Good}} fichas{{end}}</button></form>{{end}}</div>{{end}}
-<div class="card"><h2>{{if .Rows}}Corrigir a lista{{else}}A lista{{end}}</h2>{{if .Images}}<form class="formulario" method="post" action="/painel/provisionamento/lote">
-<div class="campo"><label for="lt-lista">Os computadores</label><textarea id="lt-lista" name="lista" rows="10" required spellcheck="false" placeholder="Tombo;Série;Setor&#10;41200;ABC1200;PROTOCOLO&#10;41201;ABC1201;BIBLIOTECA">{{.List}}</textarea><small class="muted">Copie da planilha com a linha dos títulos: Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo (o computador que sai, na troca), na ordem que estiver. Basta uma das três primeiras. Sem títulos, escreva só o tombo, a série ou o nome, um por linha. Até 200.</small></div>
-<div class="campo"><label for="lt-imagem">Imagem</label>{{$sel := .ImageID}}<select id="lt-imagem" name="imagem"><option value="0">A que cada setor costuma receber</option>{{range .Images}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}</option>{{end}}</select><small class="muted">Vale para as linhas que não dizem a imagem.</small></div>
-<div class="campo"><label for="lt-setor">Setor</label><input type="text" id="lt-setor" name="setor" maxlength="200" list="lt-setores" value="{{.Unit}}"><datalist id="lt-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist><small class="muted">Só se todos forem para o mesmo. Em branco, vale o da planilha ou o do patrimônio.</small></div>
+<ul class="pv-lista lt-lista">{{range .Rows}}<li class="pv-item{{if .Problem}} pv-atencao{{end}}">{{if .Problem}}{{template "pv-nivel" "atencao"}}{{else}}{{template "pv-nivel" "ok"}}{{end}}<div class="pv-quem"><b>{{.What}}</b><small class="muted">linha {{.Line}}{{if .Serial}} · série {{.Serial}}{{end}}</small>{{with .Known}}<small class="muted">{{.}}</small>{{end}}</div><div class="hi-que">{{if .Problem}}<b class="lt-fora">Fica de fora</b><small>{{.Problem}}</small>{{else}}<span>{{if .Hostname}}<code>{{.Hostname}}</code>{{end}}</span><small class="muted">{{.ImageName}}</small>{{range .Notes}}<small class="muted">{{.}}</small>{{end}}{{end}}</div><div class="pv-para">{{if .Place}}<span>{{.Place}}</span>{{end}}{{if .Person}}<small class="muted">{{.Person}}</small>{{end}}</div></li>{{end}}</ul>
+{{if .Good}}<form class="lt-abrir" method="post" action="/painel/provisionamento/lote"><input type="hidden" name="acao" value="criar"><input type="hidden" name="lista" value="{{.List}}"><input type="hidden" name="imagem" value="{{.ImageID}}"><input type="hidden" name="setor" value="{{.Unit}}"><input type="hidden" name="predio" value="{{.Building}}"><input type="hidden" name="chamado" value="{{.Ticket}}"><input type="hidden" name="motivo" value="{{.Reason}}"><button type="submit">Abrir {{if eq .Good 1}}uma ficha{{else}}{{.Good}} fichas{{end}}</button></form>{{end}}</div>{{end}}
+{{if .Images}}<form class="formulario pv-ficha" method="post" action="/painel/provisionamento/lote"><section class="card"><h2>{{if .Rows}}Corrigir a lista{{else}}A lista{{end}}</h2>
+<div class="campo"><label for="lt-lista">Os computadores</label><textarea id="lt-lista" name="lista" rows="10" required spellcheck="false" placeholder="Tombo;Série;Setor&#10;41200;ABC1200;PROTOCOLO&#10;41201;ABC1201;BIBLIOTECA">{{.List}}</textarea><small class="muted">Copie da planilha com a linha dos títulos, na ordem que estiver, ou escreva só o tombo, a série ou o nome, um por linha. Até 200.</small></div>
+<div class="lt-colunas"><p>Uma destas basta: <code>Tombo</code> <code>Série</code> <code>Nome</code></p><p>As outras, se houver: <code>Setor</code> <code>Sala</code> <code>Prédio</code> <code>Pessoa</code> <code>Chamado</code> <code>Imagem</code> <code>Antigo</code> <span class="muted">(o computador que sai, na troca)</span></p></div>
+<div class="campo pv-nome"><label for="lt-imagem">Imagem</label>{{$sel := .ImageID}}<select id="lt-imagem" name="imagem"><option value="0">A que cada setor costuma receber</option>{{range .Images}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}</option>{{end}}</select><small class="muted">Vale para as linhas que não dizem a imagem.</small></div>
+<details class="pv-mais"{{if or .Unit .Building .Ticket .Reason}} open{{end}}><summary>O mesmo para todos: setor, prédio, chamado e motivo (opcional)</summary><div class="pv-campos dois">
+<div class="campo"><label for="lt-setor">Setor</label><input type="text" id="lt-setor" name="setor" maxlength="200" list="lt-setores" value="{{.Unit}}"><datalist id="lt-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist><small class="muted">Em branco, vale o da planilha ou o do patrimônio.</small></div>
 <div class="campo"><label for="lt-predio">Prédio</label><input type="text" id="lt-predio" name="predio" maxlength="200" list="lt-predios" value="{{.Building}}"><datalist id="lt-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
 <div class="campo"><label for="lt-chamado">Chamado</label><input type="text" id="lt-chamado" name="chamado" maxlength="60" value="{{.Ticket}}"></div>
-<div class="campo"><label for="lt-motivo">Motivo</label><input type="text" id="lt-motivo" name="motivo" maxlength="400" value="{{.Reason}}" placeholder="Troca para o Windows 11"></div>
-<p class="acoes"><button type="submit"{{if .Good}} class="sec"{{end}}>Conferir</button></p></form>{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam em <a href="/painel/imagens">Imagens de instalação</a>.</p>{{end}}</div>
+<div class="campo"><label for="lt-motivo">Motivo</label><input type="text" id="lt-motivo" name="motivo" maxlength="400" value="{{.Reason}}" placeholder="Troca para o Windows 11"></div></div></details>
+<p class="acoes"><button type="submit"{{if .Good}} class="sec"{{end}}>Conferir</button></p></section></form>{{else}}<div class="card"><p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam em <a href="/painel/imagens">Imagens de instalação</a>.</p></div>{{end}}
 {{template "fim"}}`))
 
 	template.Must(pages.New("provisionamento-autorizar").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Formatar não tem volta. Aqui se autorizam juntos só os computadores sem nenhum aviso; os outros, um a um, na página de cada um.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento">Provisionamento</a></div></header>
-<div class="card"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2></div>
-{{if .Ready}}<form class="formulario" method="post" action="/painel/provisionamento/autorizar"><div class="tabela"><table><thead><tr><th>Autorizar</th><th>Computador</th><th>Série</th><th>Imagem</th><th>Para onde</th></tr></thead><tbody>
-{{range .Ready}}<tr><td><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"></td><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.ImageName}}</td><td>{{if .Place}}{{.Place}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody></table></div>
-<div class="campo"><label for="la-prazo">Vale por</label><select id="la-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} {{if eq . 1}}dia{{else}}dias{{end}}</option>{{end}}</select></div>
-<div class="campo"><label for="la-quantos">Quantos computadores você marcou?</label><input type="text" id="la-quantos" name="quantos" inputmode="numeric" maxlength="3" required autocomplete="off"><small class="muted">Escreva o número, para confirmar.</small></div>
-<p class="acoes"><button type="submit" class="perigo">Autorizar a formatação dos marcados</button></p></form>
-{{else}}<p class="vazio"><strong>Nenhum computador espera autorização sem ter algum aviso.</strong></p>{{end}}</div>
-{{if .Look}}<div class="card"><div class="card-cab"><h2>Um a um <span class="muted">({{len .Look}})</span></h2></div><div class="tabela"><table><thead><tr><th>Computador</th><th>O que ler antes</th><th>Imagem</th></tr></thead><tbody>
-{{range .Look}}<tr><td><a href="{{.Href}}">{{.Hostname}}</a>{{if .Tombo}}<br><small class="muted">tombo {{.Tombo}}</small>{{end}}</td><td>{{.Warns}}</td><td>{{.ImageName}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Formatar não tem volta. Aqui se autorizam juntos só os computadores sem nenhum aviso; os outros, um a um, na página de cada um.</p></div></header>
+{{template "pv-abas" (abasProvisionamento "inicio")}}
+{{if .Ready}}<form class="formulario pv-varios" method="post" action="/painel/provisionamento/autorizar">
+<section class="card pv-agora"><div class="card-cab"><h2>Sem aviso nenhum <span class="muted">({{len .Ready}})</span></h2><span class="muted">Marque os que podem ser formatados</span></div>
+<ul class="pv-marcar">{{range .Ready}}<li><label><input type="checkbox" name="ficha" value="{{.ID}}:{{.Version}}" aria-label="Autorizar {{.Hostname}}"><span class="pv-quem"><b>{{.Hostname}}</b><small class="muted">{{if .Tombo}}tombo {{.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></span><span class="pv-para">{{if .Place}}{{.Place}}{{else}}<span class="muted">sem destino na ficha</span>{{end}}<small class="muted">{{.ImageName}}</small></span></label><a href="{{.Href}}" aria-label="Ficha de {{.Hostname}}">Ficha</a></li>{{end}}</ul>
+<div class="pv-campos"><div class="campo"><label for="la-quantos">Quantos computadores você marcou?</label><input type="text" id="la-quantos" name="quantos" inputmode="numeric" maxlength="3" required autocomplete="off"><small class="muted">Escreva o número, para confirmar.</small></div>
+<div class="campo"><label for="la-prazo">Vale por</label><select id="la-prazo" name="prazo">{{range .Terms}}<option value="{{.}}">{{.}} {{if eq . 1}}dia{{else}}dias{{end}}</option>{{end}}</select></div></div>
+<p class="acoes"><button type="submit" class="perigo">Autorizar a formatação dos marcados</button></p><p class="muted">Autorizar não apaga nada: diz que o técnico pode formatar, até o prazo.</p></section></form>
+{{else}}<div class="card"><p class="vazio"><strong>Nenhum computador espera autorização sem ter algum aviso.</strong></p></div>{{end}}
+{{if .Look}}<div class="card"><div class="card-cab"><h2>Um a um <span class="muted">({{len .Look}})</span></h2><span class="muted">Têm algo para ler antes</span></div><ul class="pv-lista pv-achados">
+{{range .Look}}<li class="pv-item pv-atencao">{{template "pv-nivel" "atencao"}}<div class="pv-quem"><a href="{{.Href}}">{{.Hostname}}</a><small class="muted">{{if .Tombo}}tombo {{.Tombo}} · {{end}}{{.ImageName}}</small></div><div class="pv-para"><span>{{.Warns}}</span></div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}#autorizar" aria-label="Conferir {{.Hostname}}">Conferir</a></div></li>{{end}}</ul></div>{{end}}
 {{if .More}}<p class="muted">Há mais {{.More}} esperando: aparecem conforme estas forem resolvidas.</p>{{end}}
 {{template "fim"}}`))
 }

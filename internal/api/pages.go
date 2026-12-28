@@ -68,8 +68,7 @@ func (a *api) base(r *http.Request, title, nav string) pageBase {
 	return a.baseFor(r.Context(), s, title, nav)
 }
 
-// baseFor: a base de uma página montada por uma ação de admin (a sessão vem do
-// adminAction, não do contexto).
+// baseFor: a base de uma página, para quem já tem a sessão na mão.
 func (a *api) baseFor(ctx context.Context, s panel.Session, title, nav string) pageBase {
 	a.syncPlaceAcronyms() // os nomes de prédio e sala com as siglas do parâmetro
 	b := pageBase{Brand: a.brandName(), Title: title, Session: s, Admin: s.Role == panel.RoleAdmin, Support: s.Role == panel.RoleAdmin || s.Role == panel.RoleSupport, Nav: nav,
@@ -793,7 +792,8 @@ func (a *api) roleAction(roles []string, next func(http.ResponseWriter, *http.Re
 			a.forbidden(w, r, s, "")
 			return
 		}
-		if key, ok := repeatKey(r, session); ok { // o clique duplo não faz duas vezes (repeat.go)
+		r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, s)) // a página refeita com um erro também sabe quem é a pessoa
+		if key, ok := repeatKey(r, session); ok {                          // o clique duplo não faz duas vezes (repeat.go)
 			a.repeats.do(w, r, key, func(w http.ResponseWriter) { next(w, r, s) })
 			return
 		}
@@ -874,7 +874,7 @@ func (a *api) restoreAction(w http.ResponseWriter, r *http.Request, s panel.Sess
 
 // --- Modelos -----------------------------------------------------------------------
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel}).Parse(`
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"leia": leiaMais, "codigo": codeLink, "cor": kpiColor, "localNome": texto.PlaceName, "appleBool": appleBool, "appleStatus": appleStateLabel, "abasProvisionamento": provisionTabs}).Parse(`
 {{define "leia-mais"}}{{if .Long}}<details class="leia-mais"><summary><span class="curto">{{.Short}}</span> <span class="mais">leia mais</span><span class="menos">mostrar menos</span></summary><div class="todo">{{.Full}}</div></details>{{else}}{{.Full}}{{end}}{{template "que-erro" .Full}}{{end}}
 {{define "que-erro"}}{{with codigo .}} <a class="que-erro" href="{{.}}">o que quer dizer?</a>{{end}}{{end}}
 {{define "topo"}}<!doctype html>

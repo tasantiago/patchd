@@ -631,4 +631,21 @@ Pedido: *"Agora temos uma ideia básica do módulo de provisionamento, agora evo
 | EV4 | O roteiro da casa: os passos que só a equipe conhece, marcados na ficha com quem fez, cobrados na autorização e na entrega; e o termo de responsabilidade, com os campos preenchidos | **feito** |
 | EV5 | A bancada: todos os computadores em andamento numa tela que se atualiza, com o que pede atenção primeiro, o modo TV e o tempo que cada parte leva | **feito** |
 | EV6 | O driver do disco que falta no instalador, e a pergunta antes de refazer a instalação | **feito** |
-| EV99 | Caça a bugs, testes que faltam e o relatório | a fazer |
+| EV99 | Caça a bugs, testes que faltam e o relatório (`RELATORIO-MANHA.md`). O de 27/12 passou a se chamar `RELATORIO-2026-12-27-provisionamento.md` | **feito** |
+
+## Fase 24: o provisionamento, bonito e intuitivo (28/12/2026)
+
+Pedido: *"Agora temos o módulo de provisionamento, agora evolua para deixar mais bonito e intuitivo possível"*. As mesmas regras de sempre: uma tarefa por vez, testada, no `main` por PR com o CI verde; na dúvida, o caminho mais seguro, anotado; três tentativas e pula. O relatório fica em `RELATORIO-MANHA.md`.
+
+**O que orienta.** Fotografei as 14 telas com dados de mentira. O que atrapalhava: oito botões iguais no alto da página, sem dizer por onde começar; tabelas que não cabem no celular; e a ficha, que mostra tudo ao mesmo tempo e não diz qual é a vez de quem. Cada tela passa a responder **onde está** e **o que fazer agora**, com um botão principal só; o resto fica recolhido. Sem JavaScript, sem fonte nem ícone de fora, no claro e no escuro.
+
+| ID | Tarefa | Estado |
+|---|---|---|
+| VIS1 | A moldura: as mesmas abas em todo o módulo, e a página inicial com as etapas, o caminho e o próximo passo de cada computador | **feito** |
+| VIS2 | A ficha: o caminho no alto, um cartão só com o que fazer agora, o resumo ao lado | **feito** |
+| VIS3 | Preparar um computador: o formulário em duas colunas, a imagem em cartões, o opcional recolhido | **feito** |
+| VIS4 | O pen drive passo a passo na tela, de um e de vários | **feito** |
+| VIS5 | A entrega: o que falta primeiro, com o atalho para resolver, e a folha impressa | **feito** |
+| VIS6 | A bancada e o modo TV, legíveis de longe | **feito** |
+| VIS7 | Imagens, histórico, planilha e roteiro no mesmo desenho, sem tabela cortada no celular | **feito** |
+| VIS99 | Caça a bugs, testes que faltam e o relatório | a fazer |

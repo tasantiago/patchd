@@ -23,6 +23,7 @@ type Answer struct {
 	Keyboard string // "0416:00010416"
 	TimeZone string // o nome do Windows ("SA Western Standard Time")
 	Edition  string // o nome da edição dentro da mídia ("Windows 11 Pro")
+	Index    int    // a imagem pelo número dentro do .wim, e não pelo nome; zero: pelo nome
 	Key      string // a chave do produto
 	Owner    string // a organização
 	Account  string // a conta local de administrador; vazio: o instalador pede para criar uma
@@ -112,6 +113,8 @@ func (a Answer) Validate() error {
 		return errors.New("região inválida")
 	case !keyboardID.MatchString(a.Keyboard):
 		return errors.New("teclado inválido")
+	case a.Index < 0:
+		return errors.New("o número da imagem não pode ser negativo")
 	case a.Key != "" && !productKey.MatchString(a.Key):
 		return errors.New("chave do produto fora do formato")
 	case a.Account != "" && a.Password == "":
@@ -194,14 +197,19 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
         </Disk>
       </DiskConfiguration>
 {{- end}}
-{{- if or .Edition .WipeDisk0}}
+{{- if or .Edition .Index .WipeDisk0}}
       <ImageInstall>
         <OSImage>
-{{- if .Edition}}
+{{- if or .Index .Edition}}
           <InstallFrom>
             <MetaData wcm:action="add">
+{{- if .Index}}
+              <Key>/IMAGE/INDEX</Key>
+              <Value>{{.Index}}</Value>
+{{- else}}
               <Key>/IMAGE/NAME</Key>
               <Value>{{x .Edition}}</Value>
+{{- end}}
             </MetaData>
           </InstallFrom>
 {{- end}}

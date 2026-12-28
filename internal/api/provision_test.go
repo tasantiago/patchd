@@ -76,7 +76,7 @@ func TestProvisionamentoImagens(t *testing.T) {
 	if b := n.ver(sessaoTeste, "/painel/provisionamento"); strings.Contains(b, "prov-q") {
 		t.Error("a leitura vê o formulário de preparar")
 	}
-	n.tem("sem imagem", n.ver(sessaoN1, "/painel/provisionamento"), "Quem cadastra é o administrador do painel", "Nenhum computador em andamento")
+	n.tem("sem imagem", n.ver(sessaoN1, "/painel/provisionamento"), "Quem cadastra é o administrador do painel", "Para começar", "Cadastre a imagem")
 	n.tem("sem imagem, admin", n.ver(sessaoAdmin, "/painel/provisionamento"), `href="/painel/imagens"`)
 	for _, s := range []string{sessaoTeste, sessaoN1} {
 		if c, _, _ := n.manda(s, "/painel/imagens", imagemWindows()); c != http.StatusForbidden {
@@ -87,9 +87,9 @@ func TestProvisionamentoImagens(t *testing.T) {
 		}
 	}
 	errada := imagemWindows()
-	errada.Set("instalador", "ubuntu")
-	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", errada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "não é do sistema escolhido") || !strings.Contains(b, `value="Windows 11 Pro 25H2"`) {
-		t.Errorf("instalador de outro sistema: %d", c)
+	errada.Set("sha256", "abc")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", errada); c != http.StatusUnprocessableEntity || !strings.Contains(b, "o SHA-256 tem 64") || !strings.Contains(b, "name=\"sha256\" maxlength=\"100\" spellcheck=\"false\" value=\"abc\"") || !strings.Contains(b, `value="Windows 11 Pro 25H2"`) {
+		t.Errorf("SHA-256 errado: %d", c)
 	}
 	if c, loc, _ := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusSeeOther || loc != "/painel/imagens?feito=gravada" {
 		t.Fatalf("cadastrar: %d %s", c, loc)
@@ -97,7 +97,7 @@ func TestProvisionamentoImagens(t *testing.T) {
 	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", imagemWindows()); c != http.StatusUnprocessableEntity || !strings.Contains(b, "já existe uma imagem com esse nome") {
 		t.Errorf("nome repetido: %d", c)
 	}
-	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "Windows 11 Pro 25H2", "versão 25H2, Windows 11 Pro", `\\servidor.exemplo.local\imagens\win11.iso`)
+	n.tem("lista", n.ver(sessaoTeste, "/painel/imagens"), "Windows 11 Pro 25H2", "<dd>25H2, Windows 11 Pro</dd>", `\\servidor.exemplo.local\imagens\win11.iso`)
 	n.tem("alterar", n.ver(sessaoAdmin, "/painel/imagens/1"), `name="id" value="1"`, "Alterar")
 	for _, x := range []string{"/painel/imagens/9", "/painel/imagens/x"} {
 		if r := pagina(h, "GET", x, sessaoAdmin, nil); r.Code != http.StatusNotFound {
@@ -143,7 +143,7 @@ func TestProvisionamentoFicha(t *testing.T) {
 		n.tem("busca "+q, n.ver(sessaoN1, nova+"?q="+q), `name="maquina" value="PC-041200"`, `name="tombo" inputmode="numeric" maxlength="20" value="41200"`, `value="ABC1200"`, `value="PROTOCOLO"`, `value="SALA 712"`, `required autocapitalize="characters" spellcheck="false" value="PC-041200"`)
 	}
 	n.tem("série genérica fica de fora", n.ver(sessaoN1, nova+"?q=41202"), `id="pv-serie" name="serie" maxlength="120" autocapitalize="characters" spellcheck="false" value=""`)
-	n.tem("vários", n.ver(sessaoN1, nova+"?q=PC-04"), "Mais de um computador combina", "maquina=PC-041200", "maquina=PC-041201", "maquina=PC-041202")
+	n.tem("vários", n.ver(sessaoN1, nova+"?q=PC-04"), "Qual destes?", "maquina=PC-041200", "maquina=PC-041201", "maquina=PC-041202")
 	n.tem("só no patrimônio", n.ver(sessaoN1, nova+"?q=50300"), "Está no patrimônio (MICROCOMPUTADOR), e ainda não tem o agente", `value="PC-050300"`, `value="PROTOCOLO"`)
 	n.tem("em lugar nenhum", n.ver(sessaoN1, nova+"?q=NOVO99"), "não está no parque nem no patrimônio", `value="NOVO99"`)
 	if r := pagina(h, "GET", nova+"?maquina=nao-existe", sessaoN1, nil); r.Code != http.StatusNotFound {
@@ -186,7 +186,7 @@ func TestProvisionamentoFicha(t *testing.T) {
 		t.Errorf("duas fichas: %d", c)
 	}
 	// O setor que já recebeu uma imagem a sugere.
-	n.tem("sugestão do setor", n.ver(sessaoN1, nova+"?q=50300"), `<option value="1" selected>Windows 11 Pro 25H2`, "a última que este setor recebeu")
+	n.tem("sugestão do setor", n.ver(sessaoN1, nova+"?q=50300"), `value="1" required checked>`, "a última que este setor recebeu")
 
 	// Alterar guarda o que mudou.
 	n.tem("alterar", n.ver(sessaoN1, "/painel/provisionamento/1/alterar"), "Alterar a ficha", `action="/painel/provisionamento/1"`, `value="Rui Lima"`)

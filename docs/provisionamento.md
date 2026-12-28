@@ -6,15 +6,29 @@ setor vai, se alguém já guardou os arquivos. **Gerenciar › Provisionamento**
 **O patchd não apaga disco nenhum, nem à distância nem sozinho.** Quem formata é o técnico, na frente do computador, com o instalador do Windows
 ou do Linux, ou com a ferramenta que vocês já usam (Clonezilla, FOG, WDS). O patchd diz o que instalar e para onde vai, e guarda a história.
 
+## A tela
+
+A página inicial responde a duas perguntas: **onde está cada computador** e **o que fazer com ele agora**.
+
+- **Preparar um computador**: escreva o tombo, a série ou o nome. O leitor de código de barras da bancada serve: ele escreve e continua sozinho.
+- **As quatro etapas**, com quantos há em cada uma: *falta autorizar*, *pode formatar*, *instalando*, *conferir e entregar*. Clique numa para ver só os dela. Com
+  mais de um computador, aparece ali o atalho para fazer vários de uma vez.
+- **Em andamento**: uma linha por computador, com o caminho dele em cinco traços, para onde vai e **um botão, o do próximo passo**, conforme o que a sua conta pode
+  fazer. O que pede atenção vem primeiro, em destaque.
+- **A ficha** de cada computador tem o caminho inteiro no alto, com quem fez e quando, e **um cartão só, com o que fazer agora**: ele começa dizendo de quem é a vez
+  (a sua, a do técnico, a de quem autoriza, a de quem entrega, ou só esperar). O resumo e a história ficam ao lado; cancelar, desfazer a autorização e apontar o
+  computador à mão ficam em *Se algo mudou*. Os passos do roteiro que são para depois da volta aparecem recolhidos até ele voltar.
+- As abas de cima são as mesmas em todo o módulo: *Computadores*, *Bancada*, *Histórico*, *Imagens* e *Roteiro da casa*.
+
 ## 1. As imagens
 
-**Provisionamento › Imagens de instalação** é a lista do que vocês usam para instalar: a ISO do Windows, a do Ubuntu, a imagem pronta do
+**Provisionamento › Imagens** é a lista do que vocês usam para instalar: a ISO do Windows, a do Ubuntu, a imagem pronta do
 Clonezilla. Quem cadastra é o administrador; todos veem.
 
 | Campo | Para quê |
 |---|---|
 | **Nome** | Como ela aparece para escolher na ficha. Não se repete |
-| **Sistema** e **Instalador** | Windows ou Linux, e de que família é o instalador. *Outra ferramenta* serve para a imagem pronta |
+| **Instalador** | De que família é: Windows, Ubuntu, Fedora e RHEL, Debian. *Outra ferramenta* serve para o que já tem o próprio jeito de instalar, e aí o sistema é escolhido à parte. A tela só mostra os campos que servem para ele |
 | **Versão** e **Edição** | "25H2", "Windows 11 Pro" |
 | **Onde está o arquivo** | O caminho na rede, o endereço ou a gaveta do pen drive. O arquivo não é enviado ao patchd |
 | **SHA-256** | Opcional: para o técnico conferir que o arquivo é o certo |
@@ -30,10 +44,12 @@ Em **Provisionamento**, escreva o **tombo**, o **número de série** ou o **nome
 sabe: a série, o setor, a sala, o prédio, quem usa.
 
 - **A imagem** vem sugerida: a última que aquele setor recebeu; se o setor nunca recebeu nenhuma, a mais usada do sistema que o computador tem.
+- **Sem o patrimônio importado**, o tombo que está no nome do computador também serve para achá-lo: 41200 encontra o `PC-041200`.
 - **O nome na rede** também: o computador do parque fica com o que já tem; o novo ganha um no costume da casa. Se o parque é `PC-041200`,
   `PC-041201`…, o tombo 50300 vira `PC-050300`. Tudo pode ser trocado antes de gravar.
 - **Já tem ficha aberta?** A busca leva a ela. Um computador só está numa ficha aberta por vez, e um nome não vai para dois ao mesmo tempo.
 - **O computador novo**, que não está em lugar nenhum, entra com o tombo e a série da etiqueta.
+- **Combinam vários?** Eles aparecem em ordem, com a série e o lugar: clique em *É este*.
 
 - **Os programas do setor** são os grupos da [Padronização](padronizacao.md): a ficha começa com os que o computador já tinha, ou com os da última ficha do
   setor. Quando ele volta, com um registro novo, entra neles, e o agente instala o que eles pedem.
@@ -46,7 +62,7 @@ Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](an
 ### Trocar um computador por outro
 
 O caso mais comum não é formatar: é o computador novo que vai para o lugar do antigo. Comece pelo antigo, em **Preparar a troca** (na página dele, em
-Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, preencha *No lugar de qual computador*.
+Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, abra *Troca, chamado e motivo* e preencha *No lugar de qual computador*.
 
 - **O destino vem do antigo**: o setor, a sala, o prédio, quem usa e os programas do setor. O patrimônio ainda diz que o novo está no depósito, e isso não atrapalha.
 - **A entrega compara os dois**: os programas que o antigo tinha e o novo não tem, e as impressoras e pastas de rede para refazer.
@@ -58,7 +74,7 @@ Um computador só é trocado por uma ficha aberta de cada vez.
 
 ### Vários de uma vez
 
-**Preparar vários** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
+**Vários, por planilha** recebe a planilha: copie as colunas com a linha dos títulos (Tombo, Série, Nome, Setor, Sala, Prédio, Pessoa, Chamado, Imagem e Antigo,
 na ordem que estiver), ou escreva um computador por linha. Uma das três primeiras basta: o resto vem do parque e do patrimônio, como na ficha de um só. O patchd
 mostra tudo antes, diz o que há de errado em cada linha, e abre as fichas das que estão certas. Até 200 por vez.
 
@@ -113,7 +129,7 @@ pessoa certa saiba, antes, e para que fique escrito.
 
 ## 4. O pen drive de instalação
 
-Com a formatação autorizada, a ficha oferece **Baixar os arquivos (.zip)**. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
+Com a formatação autorizada, a ficha mostra os passos na ordem: conferir o equipamento, **Baixar os arquivos (.zip)**, pôr no pen drive e ligar o computador por ele. O patchd **não distribui o Windows nem o Linux**: o pacote tem só o que se põe
 ao lado da mídia oficial, para o instalador não perguntar nada e o computador voltar já com o agente.
 
 | Imagem | A resposta | Onde pôr os arquivos |
@@ -180,13 +196,13 @@ O pen drive põe o computador no domínio **sem levar a senha de ninguém** que 
 ingresso *offline* da Microsoft:
 
 1. Na imagem, em Provisionamento › **Imagens**, escreva o **domínio** (`exemplo.local`) e, se quiser, a **unidade organizacional**.
-2. Na ficha autorizada, o quadro do pen drive mostra o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
+2. Na ficha autorizada, o passo de baixar os arquivos tem *Já entrar no domínio*, com o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
 
    ```
    djoin /provision /domain exemplo.local /machine PC-041200 /machineou "OU=Computadores,DC=exemplo,DC=local" /reuse /savefile PC-041200.txt
    ```
 
-3. Escolha o `PC-041200.txt` no mesmo quadro e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
+3. Escolha o `PC-041200.txt` ali mesmo e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
 
 - O arquivo tem a **senha inicial da conta daquele computador**, e nada mais: guarde-o como o pen drive. Ele sai do pen drive depois de usado, e no fim da
   instalação o computador troca essa senha no controlador. Sem o controlador por perto nessa hora, o Windows a troca sozinho, em até 30 dias.
@@ -257,6 +273,7 @@ Com o computador de volta, a ficha oferece **Conferir e entregar**. O relatório
 | **Roteiro da casa** | Todos os passos de *Depois que ele voltar* estão marcados |
 | **Senha do administrador local** | É única e está guardada, onde a troca automática está ligada |
 
+O que falta vem primeiro, e cada item tem o atalho para a página em que se resolve; o que está conforme fica logo abaixo.
 O que ainda não dá para saber aparece como *não conferido*, e nunca como conforme.
 
 **Ele tinha antes, e não tem agora** compara os programas com os do computador antes de formatar: a pergunta a fazer a quem vai usar.
@@ -273,7 +290,7 @@ A folha sai no papel (Ctrl+P), com o lugar das assinaturas de quem entregou e de
 
 ## 7. O histórico de formatações
 
-**Provisionamento › Histórico de formatações** junta duas coisas:
+**Provisionamento › Histórico** junta duas coisas:
 
 - as formatações **com ficha**: a imagem, o que o computador era antes, para onde foi e quem autorizou;
 - as **sem ficha**, que ninguém registrou: o mesmo equipamento voltou com outra instalação. Vale também para trás, com o que o parque já sabia.
@@ -286,9 +303,11 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 ### A bancada
 
 **Provisionamento › Bancada** põe todos os computadores em andamento numa tela só, cada um na coluna do ponto em que está: falta autorizar, pode formatar,
-instalando, conferir e entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
-horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto; o **Modo TV** serve para a
-tela da oficina.
+instalando, entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
+horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto.
+
+O **Modo TV** é para a tela da oficina: letras que crescem com a tela, até seis computadores por coluna, com quem precisa de alguém à frente, e a hora da última
+leitura no canto. Se essa hora parar, a tela deixou de se atualizar.
 
 Embaixo, **Quanto tempo leva**: a mediana dos últimos 90 dias, da ficha à autorização, da autorização à volta e da volta à entrega. É por aí que se vê onde o
 trabalho espera.
@@ -326,7 +345,7 @@ As fichas não entram na limpeza automática do banco: são a memória do que fo
 | Abrir, alterar e cancelar uma ficha | não | sim | sim |
 | Autorizar a formatação | não | só com o parâmetro ligado | sim |
 | Desfazer a autorização; apontar o computador que voltou | não | sim | sim |
-| Preparar vários, pela planilha | não | sim | sim |
+| Preparar vários, por planilha | não | sim | sim |
 | Autorizar vários de uma vez | não | não | sim |
 | Marcar os passos do roteiro | não | sim | sim |
 | Escrever o roteiro da casa e o termo | não | não | sim |

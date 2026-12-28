@@ -20,6 +20,7 @@ const (
 	benchHref    = provisionHref + "/bancada"
 	benchRefresh = 60 // segundos
 	benchColumn  = 60 // cartões por coluna
+	benchTV      = 6  // e no modo TV, em que ninguém rola a tela
 	// benchWait: parado na mesma coluna há mais que isso, pede atenção: esperando a autorização, ou esperando a entrega.
 	benchWait = 3 * 24 * time.Hour
 	// pacePeriod: os tempos são dos entregues neste período.
@@ -31,7 +32,17 @@ type benchCard struct {
 	Since                                   string // há quanto tempo está assim
 	Alert                                   string // por que alguém precisa olhar
 	Note                                    string
+	Linux                                   bool
 	at                                      time.Time
+}
+
+// Details: de quem é e para onde vai, numa linha. O tombo só entra quando o nome na rede não o tem.
+func (c benchCard) Details() string {
+	tombo := ""
+	if c.Tombo != "" && !strings.Contains(c.Name, c.Tombo) {
+		tombo = "tombo " + c.Tombo
+	}
+	return strings.Join(slices.DeleteFunc([]string{tombo, c.Person, c.Place}, func(s string) bool { return s == "" }), " · ")
 }
 
 type benchLane struct {
@@ -47,6 +58,7 @@ type benchPace struct{ Label, Value, Hint string }
 type benchView struct {
 	pageBase
 	AsOf   string
+	Clock  string // a hora da leitura, grande no modo TV
 	Paused bool
 	TV     bool
 	Alerts int
@@ -76,7 +88,7 @@ func spanText(d time.Duration) string {
 // benchCard: a ficha no quadro, na coluna em que ela está (lane menor que zero: em nenhuma).
 func (a *api) benchCard(o provision.Order, b provision.Playbook, today time.Time) (lane int, c benchCard) {
 	now := a.now()
-	c = benchCard{Href: provisionPath(o.ID), Name: o.Hostname, Tombo: o.Tombo, Image: o.ImageName, Place: provisionPlace(o), Person: o.Person, at: o.CreatedAt}
+	c = benchCard{Href: provisionPath(o.ID), Name: o.Hostname, Tombo: o.Tombo, Image: o.ImageName, Place: provisionPlace(o), Person: o.Person, Linux: o.ImageOS == provision.Linux, at: o.CreatedAt}
 	mark := func(t *time.Time) {
 		if t != nil {
 			c.at = *t
@@ -92,7 +104,7 @@ func (a *api) benchCard(o provision.Order, b provision.Playbook, today time.Time
 		mark(o.ClosedAt)
 		lane = 4
 		if o.Delivery != nil {
-			c.Note = "a " + o.Delivery.To
+			c.Note = "com " + o.Delivery.To
 		}
 	case o.State == provision.Installed:
 		mark(o.InstalledAt)
@@ -135,7 +147,7 @@ func (a *api) benchCard(o provision.Order, b provision.Playbook, today time.Time
 // provisionBenchPage: GET /painel/provisionamento/bancada (pausa=1, tv=1).
 func (a *api) provisionBenchPage(w http.ResponseWriter, r *http.Request) {
 	ctx, now, q := r.Context(), a.now(), r.URL.Query()
-	v := benchView{pageBase: a.base(r, "Bancada", "provisionamento"), AsOf: a.stamp(now), Paused: q.Get("pausa") == "1", TV: q.Get("tv") == "1"}
+	v := benchView{pageBase: a.base(r, "Bancada", "provisionamento"), AsOf: a.stamp(now), Clock: now.In(a.location()).Format("15:04"), Paused: q.Get("pausa") == "1", TV: q.Get("tv") == "1"}
 	if !v.Paused {
 		v.Refresh = benchRefresh
 	}
@@ -159,8 +171,8 @@ func (a *api) provisionBenchPage(w http.ResponseWriter, r *http.Request) {
 			orders = append(orders, o)
 		}
 	}
-	v.Lanes = []benchLane{{Title: "Falta autorizar", Hint: "A ficha está pronta."}, {Title: "Pode formatar", Hint: "Autorizados, esperando o técnico."}, {Title: "Instalando", Hint: "Pelo que o pen drive conta."},
-		{Title: "Conferir e entregar", Hint: "Voltaram com o agente."}, {Title: "Entregues hoje", Hint: "Desde a meia-noite."}}
+	v.Lanes = []benchLane{{Title: "Falta autorizar", Hint: "a ficha está pronta"}, {Title: "Pode formatar", Hint: "é a vez do técnico"}, {Title: "Instalando", Hint: "o pen drive conta sozinho"},
+		{Title: "Entregar", Hint: "voltaram com o agente"}, {Title: "Entregues hoje", Hint: "desde a meia-noite"}}
 	today := a.startOfDay(now)
 	for _, o := range orders {
 		i, c := a.benchCard(o, book, today)
@@ -189,8 +201,12 @@ func (a *api) provisionBenchPage(w http.ResponseWriter, r *http.Request) {
 			}
 			return x.at.Compare(y.at)
 		})
-		if len(l.Cards) > benchColumn {
-			l.More, l.Cards = len(l.Cards)-benchColumn, l.Cards[:benchColumn]
+		limit := benchColumn
+		if v.TV {
+			limit = benchTV
+		}
+		if len(l.Cards) > limit {
+			l.More, l.Cards = len(l.Cards)-limit, l.Cards[:limit]
 		}
 	}
 	if p := provision.PaceOf(orders, now.Add(-pacePeriod)); p.Delivered > 0 {
@@ -207,12 +223,17 @@ func (a *api) provisionBenchPage(w http.ResponseWriter, r *http.Request) {
 
 // startOfDay: a meia-noite de hoje, no fuso do painel.
 func (a *api) startOfDay(now time.Time) time.Time {
+	t := now.In(a.location())
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}
+
+// location: o fuso do painel.
+func (a *api) location() *time.Location {
 	loc, err := time.LoadLocation(a.tz())
 	if err != nil {
-		loc = time.UTC
+		return time.UTC
 	}
-	t := now.In(loc)
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+	return loc
 }
 
 // benchLine: a bancada numa frase, para o robô: o que pede alguém agora.
@@ -240,11 +261,12 @@ func (a *api) benchLine(orders []provision.Order, b provision.Playbook) string {
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-bancada").Parse(`{{define "bancada-corpo"}}<div class="bancada{{if .TV}} bancada-tv{{end}}">
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Todos os computadores em andamento, no ponto em que estão. {{if .Paused}}Recarga pausada.{{else}}A página se atualiza a cada minuto.{{end}} Lida em {{.AsOf}}.{{if .Alerts}} <b class="bancada-aviso">{{.Alerts}} {{if eq .Alerts 1}}pede{{else}}pedem{{end}} atenção.</b>{{end}}</p></div><div class="maq-acoes">{{if .TV}}<a class="btn" href="/painel/provisionamento/bancada">Sair do modo TV</a>{{else}}<a class="btn" href="/painel/provisionamento">Provisionamento</a><a class="btn" href="/painel/provisionamento/bancada?tv=1">Modo TV</a><a class="btn" href="/painel/provisionamento/bancada{{if not .Paused}}?pausa=1{{end}}">{{if .Paused}}Voltar a atualizar{{else}}Pausar{{end}}</a>{{end}}</div></header>
-<div class="bancada-quadro">{{range .Lanes}}<section aria-label="{{.Title}}"><h2>{{.Title}} <span class="muted">({{.Total}})</span></h2><p class="muted">{{.Hint}}</p>{{if .Cards}}<ul>{{range .Cards}}<li{{if .Alert}} class="atencao"{{end}}><a href="{{.Href}}">{{.Name}}</a>{{if .Tombo}} <small class="muted">tombo {{.Tombo}}</small>{{end}}{{if .Alert}}<strong>{{.Alert}}</strong>{{end}}<small>{{.Since}}{{if .Note}} · {{.Note}}{{end}}</small><small class="muted">{{.Image}}</small>{{if .Place}}<small class="muted">{{.Place}}</small>{{end}}{{if .Person}}<small class="muted">{{.Person}}</small>{{end}}</li>{{end}}</ul>{{if .More}}<p class="muted">e mais {{.More}}</p>{{end}}{{else}}<p class="bancada-vazio muted">Nenhum.</p>{{end}}</section>{{end}}</div>
-{{if .Pace}}<div class="card" id="tempos"><div class="card-cab"><h2>Quanto tempo leva</h2><span class="muted">{{.Sample}} {{if eq .Sample 1}}entregue{{else}}entregues{{end}} nos últimos 90 dias, pela mediana</span></div><ul class="kpis">{{range .Pace}}<li class="kpi"><span class="kpi-rot">{{.Label}}</span><span class="kpi-val">{{.Value}}</span><span class="kpi-sub">{{.Hint}}</span></li>{{end}}</ul></div>{{end}}</div>{{end}}{{define "provisionamento-bancada-tv"}}<!doctype html>
+	template.Must(pages.New("provisionamento-bancada").Parse(`{{define "bancada-corpo"}}<div class="bn-quadro">{{range .Lanes}}<section class="bn-coluna{{if .Alerts}} bn-olhe{{end}}{{if not .Cards}} bn-vazia{{end}}" aria-label="{{.Title}}"><header><h2>{{.Title}}</h2><span class="bn-n">{{.Total}}</span><p>{{.Hint}}</p></header>
+{{if .Cards}}<ul>{{range .Cards}}<li{{if .Alert}} class="bn-atencao"{{end}}><a href="{{.Href}}">{{.Name}}</a><span class="bn-ha">{{.Since}}</span>{{if .Alert}}<strong>{{.Alert}}</strong>{{else if .Note}}<span class="bn-nota">{{.Note}}</span>{{end}}{{with .Details}}<small>{{.}}</small>{{end}}<small class="bn-imagem">{{.Image}}</small></li>{{end}}</ul>{{if .More}}<p class="bn-mais">e mais {{.More}}</p>{{end}}{{else}}<p class="bn-mais">Nenhum.</p>{{end}}</section>{{end}}</div>
+{{if .Pace}}<div class="card bn-tempos" id="tempos"><div class="card-cab"><h2>Quanto tempo leva</h2><span class="muted">{{.Sample}} {{if eq .Sample 1}}entregue{{else}}entregues{{end}} nos últimos 90 dias, pela mediana</span></div><ol>{{range .Pace}}<li><b>{{.Value}}</b><span>{{.Label}}</span><small>{{.Hint}}</small></li>{{end}}</ol></div>{{end}}{{end}}{{define "bancada-alerta"}}{{if .Alerts}}<b class="bn-alerta">{{.Alerts}} {{if eq .Alerts 1}}pede{{else}}pedem{{end}} atenção</b>{{end}}{{end}}{{define "provisionamento-bancada-tv"}}<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} · {{.Brand}}</title>{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}` + faviconLink + `
-` + styleLink + `</head><body class="tv"><main id="conteudo">{{template "bancada-corpo" .}}</main></body></html>{{end}}{{template "topo" .}}{{template "bancada-corpo" .}}{{template "fim"}}`))
+` + styleLink + `</head><body class="tv bn-tv"><main id="conteudo"><header class="bn-topo"><h1>{{.Title}}</h1>{{template "bancada-alerta" .}}<a class="btn sec" href="/painel/provisionamento/bancada">Sair do modo TV</a><time>{{.Clock}}</time></header>{{template "bancada-corpo" .}}</main></body></html>{{end}}{{template "topo" .}}
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}} {{template "bancada-alerta" .}}</h1><p class="muted">{{if .Paused}}Recarga pausada.{{else}}A página se atualiza a cada minuto.{{end}} Lida em {{.AsOf}}.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/bancada?tv=1">Modo TV</a><a class="btn" href="/painel/provisionamento/bancada{{if not .Paused}}?pausa=1{{end}}">{{if .Paused}}Voltar a atualizar{{else}}Pausar{{end}}</a></div></header>
+{{template "pv-abas" (abasProvisionamento "bancada")}}{{template "bancada-corpo" .}}{{template "fim"}}`))
 }
