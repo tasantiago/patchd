@@ -217,11 +217,12 @@ func TestPacoteDoPenDrive(t *testing.T) {
 		t.Error("a conferência vem depois do disco")
 	}
 	if c := f["patchd/confere.cmd"]; !strings.Contains(c, "if %errorlevel%==77 exit /b 0") || strings.Contains(c, "{{") || !strings.Contains(c, "goto fica") ||
-		!strings.Contains(c, `/v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios`) || !strings.Contains(c, "confere.vbs %MODO%") {
+		!strings.Contains(c, `/v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios`) || !strings.Contains(c, "confere.vbs %MODO%") ||
+		strings.Index(c, `for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f"`) > strings.Index(c, "cscript") || !strings.Contains(c, "drvload") {
 		t.Errorf("a conferência: %s", c)
 	}
 	vbs := deUTF16(t, f["patchd/confere.vbs"])
-	for _, q := range []string{`certa = "ABC1200"`, "limite = DateSerial(2026, 12, 30) + TimeSerial(18, 5, 0)", "FROM Win32_ComputerSystemProduct", "FROM Win32_BIOS", "If Not confere Then", "If True Then", "If WScript.Arguments.Count > 0 Then Para", "WScript.Quit 77", "Este não é o computador da ficha 7."} {
+	for _, q := range []string{`certa = "ABC1200"`, "limite = DateSerial(2026, 12, 30) + TimeSerial(18, 5, 0)", "FROM Win32_ComputerSystemProduct", "FROM Win32_BIOS", "If Not confere Then", "If True Then", "If WScript.Arguments.Count > 0 Then Para", "WScript.Quit 77", "Este não é o computador da ficha 7.", "If internos = 0 Then Para", "$WinPEDriver$ na raiz do pen drive"} {
 		if !strings.Contains(vbs, q) {
 			t.Errorf("a conferência não tem %q", q)
 		}
