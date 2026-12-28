@@ -51,6 +51,11 @@ func checkOnStick(file string) string {
 		letters, folder, file, folder, file, file)
 }
 
+// driverStep carrega os drivers do pen drive antes de o disco ser contado.
+const driverStep = `rem Os drivers que o tecnico pos no pen drive: sem o do controlador, o disco nao aparece para ser contado.
+if exist "%1\$WinPEDriver$" for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f" >nul 2>&1
+`
+
 // checkScript roda a conferência e só deixa o instalador seguir se ela disser, com um número próprio, que está tudo certo. Sem o cscript, sem o arquivo ou com
 // um erro nele, a instalação para: na dúvida, ninguém toca no disco.
 const checkScript = `@echo off
@@ -59,9 +64,7 @@ rem Como o computador ligou: 0x1 e o modo antigo (BIOS), 0x2 e UEFI.
 set MODO=
 wpeutil UpdateBootInfo >nul 2>&1
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios
-rem Os drivers que o tecnico pos no pen drive: sem o do controlador, o disco nao aparece para ser contado.
-if exist "%1\$WinPEDriver$" for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f" >nul 2>&1
-rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
+{{DRIVERS}}rem O registro que o passo do agente escreve: este pen drive ja instalou este computador uma vez.
 set FEITO=
 if exist %1\patchd\instalacao.txt set FEITO=feito
 cscript //nologo %1\patchd\confere.vbs %MODO% %FEITO%
@@ -288,10 +291,10 @@ func utf16le(s string) []byte {
 	return out
 }
 
-// Write escreve o pacote, um .zip.
-func (k Kit) Write(w io.Writer) error {
+// files são os arquivos do pacote.
+func (k Kit) files() ([]file, error) {
 	if len(k.Agent) == 0 {
-		return errors.New("o pacote precisa do instalador do agente")
+		return nil, errors.New("o pacote precisa do instalador do agente")
 	}
 	const msi = "patchd-agente.msi"
 	ca := ""
@@ -301,10 +304,10 @@ func (k Kit) Write(w io.Writer) error {
 	join, rotate := "", ""
 	if len(k.Join) > 0 {
 		if err := errors.Join(CheckDomain(k.Domain, ""), CheckJoinFile(k.Join, k.Answer.Computer, k.Domain)); err != nil {
-			return err
+			return nil, err
 		}
 		if k.Domain == "" {
-			return errors.New("diga o domínio da imagem")
+			return nil, errors.New("diga o domínio da imagem")
 		}
 		named := strings.NewReplacer("{{NOMEDOMINIO}}", k.Domain)
 		join, rotate = named.Replace(joinStep), named.Replace(rotateStep)
@@ -317,7 +320,7 @@ func (k Kit) Write(w io.Writer) error {
 	k.Answer.Setup, k.Answer.First = onStick("agente.cmd"), firstLogon
 	if k.Signal != "" {
 		if strings.ContainsAny(k.Signal+k.Token, "\"\\\r\n") {
-			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
+			return nil, errors.New("o endereço do servidor tem um caractere que o instalador não entende")
 		}
 		files = append(files, file{folder + "/sinal.txt", []byte(fill(signalConfig, "{{SINAL}}", k.Signal, "{{TOKEN}}", k.Token))})
 		if len(k.CA) > 0 {
@@ -327,7 +330,7 @@ func (k Kit) Write(w io.Writer) error {
 	switch {
 	case k.Serial != "":
 		if !safeInCmd(k.Serial) || !safeInCmd(k.Answer.Computer) {
-			return errors.New("o número de série tem um caractere que o instalador não entende")
+			return nil, errors.New("o número de série tem um caractere que o instalador não entende")
 		}
 		limit := "DateSerial(2999, 1, 1)"
 		if u := k.Until; !u.IsZero() {
@@ -337,20 +340,36 @@ func (k Kit) Write(w io.Writer) error {
 		if k.Answer.WipeDisk0 {
 			wipe = "True"
 		}
-		pairs := []string{"{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
+		pairs := []string{"{{DRIVERS}}", driverStep, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{LIMITE}}", limit, "{{APAGA}}", wipe}
 		k.Answer.Check = checkOnStick("confere.cmd")
 		files = append(files, file{folder + "/confere.cmd", []byte(fill(checkScript, pairs...))}, file{folder + "/confere.vbs", utf16le(fill(checkVBS, pairs...))})
 	case k.Answer.WipeDisk0:
-		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
+		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}
 	answer, err := k.Answer.XML()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	files = append(files, file{"autounattend.xml", answer}, file{folder + "/LEIA-ME.txt", append([]byte("\ufeff"), k.readme()...)})
+	return files, nil
+}
+
+// Write escreve o pacote, um .zip.
+func (k Kit) Write(w io.Writer) error {
+	files, err := k.files()
+	if err != nil {
+		return err
+	}
 	z := zip.NewWriter(w)
+	if err := writeFiles(z, "", files, k.At); err != nil {
+		return err
+	}
+	return z.Close()
+}
+
+func writeFiles(z *zip.Writer, dir string, files []file, at time.Time) error {
 	for _, f := range files {
-		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: k.At}
+		h := &zip.FileHeader{Name: dir + f.name, Method: zip.Deflate, Modified: at}
 		if strings.HasSuffix(f.name, ".msi") {
 			h.Method = zip.Store // já vem comprimido
 		}
@@ -362,5 +381,5 @@ func (k Kit) Write(w io.Writer) error {
 			return err
 		}
 	}
-	return z.Close()
+	return nil
 }
