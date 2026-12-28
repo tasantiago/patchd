@@ -99,7 +99,7 @@ func (a *api) renderPack(w http.ResponseWriter, r *http.Request, s panel.Session
 		if v.Problem = why; build == nil && why == "" {
 			v.Problem = "o patchd não gera o pen drive deste tipo de imagem"
 		}
-		v.Where = mediaWhere[v.Image.Kind]
+		v.Where = whereFiles(v.Image)
 		var join []string
 		for _, o := range ready {
 			switch {
