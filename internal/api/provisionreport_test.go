@@ -165,3 +165,41 @@ func TestProvisionamentoEntregaLinux(t *testing.T) {
 		t.Error("o grupo de programas foi comparado com o nome do sistema")
 	}
 }
+
+// O domínio na conferência: só quando a imagem pede um, e pelo que o último diagnóstico do computador viu.
+func TestProvisionamentoEntregaNoDominio(t *testing.T) {
+	ctx := context.Background()
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	img := imagemWindows()
+	img.Set("dominio", "exemplo.local")
+	if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+		t.Fatalf("imagem: %d %s", c, b)
+	}
+	p, nova := n.prontaParaEntregar(st)
+	n.tem("sem diagnóstico", n.ver(sessaoAdmin, p+"/entrega"), "faça o diagnóstico do computador para conferir se ele está no exemplo.local")
+	sim, nao := true, false
+	for i, c := range []struct {
+		viu protocol.DiagDomain
+		diz string
+	}{
+		{protocol.DiagDomain{}, "fora do domínio; a imagem pede o exemplo.local"},
+		{protocol.DiagDomain{Joined: true, Name: "outro.local", SecureChannel: &sim}, "no domínio outro.local; a imagem pede o exemplo.local"},
+		{protocol.DiagDomain{Joined: true, Name: "exemplo.local", SecureChannel: &nao}, "no domínio exemplo.local, e o controlador não o reconhece"},
+		{protocol.DiagDomain{Joined: true, Name: "EXEMPLO.local", SecureChannel: &sim}, "EXEMPLO.local"},
+	} {
+		if err := st.SaveDiagnosis(ctx, store.MachineDiagnosis{JobID: int64(i + 1), MachineID: nova.id, Data: protocol.Diagnosis{Domain: &c.viu}, ReceivedAt: time.Now().Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		n.tem(c.diz, n.ver(sessaoAdmin, p+"/entrega"), c.diz)
+	}
+	// Sem domínio na imagem, a conferência não fala dele.
+	img.Set("id", "1")
+	img.Set("dominio", "")
+	if c, loc, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+		t.Fatalf("tirar o domínio: %d %s %s", c, loc, b)
+	}
+	if strings.Contains(n.ver(sessaoAdmin, p+"/entrega"), "EXEMPLO.local") {
+		t.Error("a conferência fala do domínio sem que a imagem peça")
+	}
+}

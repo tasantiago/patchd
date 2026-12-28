@@ -46,9 +46,10 @@ O agente não sabe dizer qual antivírus foi, nem o nome da detecção: isso est
 - O agente não tem assinatura digital de empresa. Um certificado de assinatura de código deixaria o alarme falso mais raro.
 - O código é aberto, neste repositório.
 
-- **O pen drive de instalação** ([provisionamento.md](provisionamento.md)) leva dois `.cmd`, um `.vbs` e o `.msi`, em texto às claras. Eles rodam dentro do instalador
+- **O pen drive de instalação** ([provisionamento.md](provisionamento.md)) leva dois `.cmd`, um `.vbs` e o `.msi`, às claras, e, no domínio, o arquivo que o `djoin` gravou. Eles rodam dentro do instalador
   do Windows, onde ainda não há antivírus; o `.vbs` só lê o número de série, os discos e o relógio. Quem pode estranhá-los é o antivírus do computador em que o pen
-  drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção.
+  drive é feito: se acontecer, extraia o `.zip` direto no pen drive, e avise o projeto do nome da detecção. Para entrar no
+  domínio ele chama o `djoin.exe` e, na primeira partida, o `nltest.exe`: os dois são do próprio Windows, e nenhuma senha de pessoa passa por eles.
 
 ## O que o projeto não faz
 

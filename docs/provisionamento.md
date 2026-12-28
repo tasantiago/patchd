@@ -145,7 +145,28 @@ chave gravada na placa pelo fabricante; no computador que não tem uma, o instal
 cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
 
-O domínio continua sendo um passo do técnico: o pen drive não leva a senha de ninguém que possa pôr computadores no Active Directory.
+### Entrar no domínio (Windows)
+
+O pen drive põe o computador no domínio **sem levar a senha de ninguém** que possa criar computadores no Active Directory. Quem faz isso é o `djoin`, o
+ingresso *offline* da Microsoft:
+
+1. Na imagem, em Provisionamento › **Imagens**, escreva o **domínio** (`exemplo.local`) e, se quiser, a **unidade organizacional**.
+2. Na ficha autorizada, o quadro do pen drive mostra o comando pronto. Rode-o num computador do domínio, com a conta de quem pode criar computadores nele:
+
+   ```
+   djoin /provision /domain exemplo.local /machine PC-041200 /machineou "OU=Computadores,DC=exemplo,DC=local" /reuse /savefile PC-041200.txt
+   ```
+
+3. Escolha o `PC-041200.txt` no mesmo quadro e baixe o pacote. O patchd confere se ele é daquele computador e daquele domínio, e não guarda cópia.
+
+- O arquivo tem a **senha inicial da conta daquele computador**, e nada mais: guarde-o como o pen drive. Ele sai do pen drive depois de usado, e no fim da
+  instalação o computador troca essa senha no controlador. Sem o controlador por perto nessa hora, o Windows a troca sozinho, em até 30 dias.
+- O `/reuse` aproveita a conta que já existe com aquele nome, o que é comum ao formatar. Se um **outro** computador ainda usa esse nome, ele sai do domínio.
+- Na tela de entrada, a conta local passa a se escrever `.\suporte`: sem o `.\`, o Windows a procura no domínio.
+- O arquivo serve **uma vez**: para refazer a instalação, rode o comando de novo e baixe outro pacote.
+- Sem rede até o controlador, o computador entra no domínio do mesmo jeito, mas a primeira entrada com uma conta do domínio precisa dele.
+- Sem o arquivo, pôr no domínio continua sendo um passo do técnico, e pode ficar no [roteiro da casa](#o-roteiro-da-casa).
+- Na conferência da entrega aparece **Domínio**, com o que o último diagnóstico do computador viu: em qual ele está, e se o controlador o reconhece.
 
 ### Acompanhar a instalação
 

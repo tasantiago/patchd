@@ -3,6 +3,7 @@ package winmedia
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -296,7 +297,7 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 		t.Skip("PATCHD_TEST_PENDRIVE não definido: é do scripts/antivirus.sh")
 	}
 	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro", Agent: []byte("o .msi passa à parte"), At: time.Now(), Until: time.Now().Add(72 * time.Hour),
-		Signal: "https://patchd.exemplo/api/v1/provision/stage", Token: "patchd_enr_exemplo", CA: []byte("ca")}
+		Signal: "https://patchd.exemplo/api/v1/provision/stage", Token: "patchd_enr_exemplo", CA: []byte("ca"), Domain: "exemplo.local", Join: arquivoDoDjoin(resposta().Computer, "exemplo.local")}
 	k.Answer.WipeDisk0 = true
 	for nome, d := range pacote(t, k) {
 		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
@@ -306,5 +307,75 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 		if err := os.WriteFile(p, []byte(d), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// arquivoDoDjoin imita o que o djoin grava: base64 em UTF-16, com os nomes em UTF-16 no meio de outros dados.
+func arquivoDoDjoin(computador, dominio string) []byte {
+	raw := bytes.Repeat([]byte{1, 0x10, 8, 0}, 40)
+	for _, s := range []string{dominio, computador, "senha-ficticia"} {
+		raw = append(append(raw, utf16le(s)[2:]...), 0, 0)
+	}
+	return append(utf16le(base64.StdEncoding.EncodeToString(raw)), 0, 0)
+}
+
+func TestEntradaNoDominio(t *testing.T) {
+	for _, c := range []struct {
+		dominio, ou string
+		serve       bool
+	}{
+		{"", "", true}, {"exemplo.local", "", true}, {"ad.exemplo.local", "OU=Computadores,DC=exemplo,DC=local", true}, {"exemplo.local", "OU=Sala São João,DC=exemplo,DC=local", true},
+		{"", "OU=X", false}, {"EXEMPLO", "", false}, {"exemplo", "", false}, {"Exemplo.local", "", false}, {"exemplo.local & del", "", false}, {"-a.local", "", false},
+		{"exemplo.local", "Computadores", false}, {"exemplo.local", `OU=X" & del`, false}, {"exemplo.local", "OU=%PATH%", false}, {"exemplo.local", "OU=X,", false},
+	} {
+		if err := CheckDomain(c.dominio, c.ou); (err == nil) != c.serve {
+			t.Errorf("%q %q: %v", c.dominio, c.ou, err)
+		}
+	}
+	if s := JoinCommand("exemplo.local", "", "PC-041200"); s != "djoin /provision /domain exemplo.local /machine PC-041200 /reuse /savefile PC-041200.txt" {
+		t.Error(s)
+	}
+	if s := JoinCommand("exemplo.local", "OU=Sala 1,DC=exemplo,DC=local", "PC-1"); !strings.Contains(s, `/machineou "OU=Sala 1,DC=exemplo,DC=local" /reuse`) {
+		t.Error(s)
+	}
+	bom := arquivoDoDjoin("PC-041200", "exemplo.local")
+	semUTF16 := []byte(deUTF16(t, string(bom[:len(bom)-2])) + "\r\n")
+	for nome, c := range map[string]struct {
+		dados               []byte
+		computador, dominio string
+		erro                string
+	}{
+		"o que o djoin grava": {bom, "PC-041200", "exemplo.local", ""}, "em maiúsculas": {bom, "pc-041200", "EXEMPLO.LOCAL", ""}, "salvo de novo em texto comum": {semUTF16, "PC-041200", "exemplo.local", ""},
+		"o começo de outro nome": {bom, "PC-04120", "exemplo.local", "de outro computador"}, "outro domínio": {bom, "PC-041200", "outro.local", "de outro domínio"},
+		"vazio": {nil, "PC-041200", "exemplo.local", "não é o que o djoin grava"}, "texto": {[]byte("isto não é base64"), "PC-041200", "exemplo.local", "não é o que o djoin grava"},
+		"só a marca": {[]byte{0xff, 0xfe}, "PC-041200", "", "não é o que o djoin grava"}, "ímpar": {bom[:41], "PC-041200", "", "não é o que o djoin grava"},
+		"grande": {bytes.Repeat([]byte("A"), MaxJoinFile+1), "PC-041200", "", "grande demais"},
+	} {
+		if err := CheckJoinFile(c.dados, c.computador, c.dominio); (err == nil) != (c.erro == "") || err != nil && !strings.Contains(err.Error(), c.erro) {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
+
+	k := Kit{Answer: resposta(), Order: 7, Serial: "ABC1200", Image: "Windows 11 Pro", Agent: []byte("msi"), At: time.Now(), Domain: "exemplo.local"}
+	if f := pacote(t, k); f["patchd/dominio.txt"] != "" || strings.Contains(f["patchd/agente.cmd"]+f["patchd/no-fim.cmd"], "djoin") || strings.Contains(f["patchd/no-fim.cmd"], "nltest") {
+		t.Error("sem o arquivo, o pen drive mexe no domínio")
+	}
+	k.Join = arquivoDoDjoin(k.Answer.Computer, k.Domain)
+	f := pacote(t, k)
+	c := f["patchd/agente.cmd"]
+	if f["patchd/dominio.txt"] != string(k.Join) || !strings.Contains(c, `djoin.exe /requestodj /loadfile %1\patchd\dominio.txt /windowspath %WINDIR% /localos`) ||
+		!strings.Contains(c, `(del /f /q %1\patchd\dominio.txt`) || strings.Index(c, "djoin.exe") < strings.Index(c, "SetupComplete.cmd") || strings.Contains(c, "{{") {
+		t.Errorf("a entrada no domínio: %s", c)
+	}
+	// A troca da senha não depende do agente: vem antes de tudo o que pode encerrar o script.
+	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, "nltest.exe /sc_change_pwd:exemplo.local") || strings.Index(c, "nltest") > strings.Index(c, "if not exist") || strings.Contains(c, "{{") {
+		t.Errorf("a troca da senha: %s", c)
+	}
+	if !strings.Contains(f["patchd/LEIA-ME.txt"], "domínio exemplo.local") || !strings.Contains(f["patchd/LEIA-ME.txt"], `.\suporte`) || strings.Contains(f["autounattend.xml"], "AccountData") {
+		t.Error("o LEIA-ME não diz o domínio, ou o arquivo foi para a resposta, que fica no disco")
+	}
+	k.Join = arquivoDoDjoin("OUTRO-PC", k.Domain)
+	if err := k.Write(io.Discard); err == nil {
+		t.Error("o arquivo de outro computador")
 	}
 }
