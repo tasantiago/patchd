@@ -165,7 +165,8 @@ de tocar no disco e mostra a série na tela.
 - No domínio, a página dá as linhas do `djoin` de todos, para rodar de uma vez; escolha os arquivos juntos, e o patchd acha de quem é cada um.
 - Um pen drive serve a um computador por vez. Para fazer vários ao mesmo tempo, copie o mesmo pacote para outros.
 - **No Windows, não tire o pen drive no primeiro reinício**: é depois dele que o computador recebe o nome, a conta e o agente. Tire na tela de entrada, ou quando a
-  ficha disser que o sistema está no disco. Tirado antes, o computador fica com o nome `PROVISORIO`: refaça a instalação.
+  ficha disser que o sistema está no disco. Tirado antes, o Windows pergunta tudo, como numa instalação comum, e fica sem o agente: refaça a instalação.
+- O pen drive para vários do Windows precisa aceitar gravação: a resposta de cada computador é posta na raiz na hora da instalação dele.
 - As senhas das contas locais ficam em `patchd/fichas/<ficha>/patchd/LEIA-ME.txt`.
 - Baixar de novo, por esta página ou pela da ficha, invalida o pacote anterior daqueles computadores.
 

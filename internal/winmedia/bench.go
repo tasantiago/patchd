@@ -17,12 +17,8 @@ type Bench struct {
 	At   time.Time
 }
 
-const (
-	// chosenBase: o escolhe.vbs termina com isto mais o número da ficha. Um erro do cscript termina com um número pequeno, e não se confunde com uma ficha.
-	chosenBase = 1000000
-	// provisional: o nome do computador até a resposta da ficha dele tomar o lugar da comum. Se o pen drive sair antes da hora, é com ele que fica.
-	provisional = "PROVISORIO"
-)
+// chosenBase: o escolhe.vbs termina com isto mais o número da ficha. Um erro do cscript termina com um número pequeno, e não se confunde com uma ficha.
+const chosenBase = 1000000
 
 const chooseVBS = `' Acha a ficha deste computador pelo numero de serie. Termina com {{BASE}} mais o numero dela.
 Option Explicit
@@ -62,6 +58,8 @@ End If
 WScript.Quit 1
 `
 
+// benchCheckScript: a resposta da raiz (autounattend.xml) só vale até o disco. Conferido o computador, a da ficha dele vai para a raiz como Unattend.xml, que é
+// onde o Windows a procura na fase seguinte, segundo a documentação da Microsoft. Trocá-la mais tarde não adianta: ele já a tem na memória.
 const benchCheckScript = `@echo off
 rem Um pen drive para varios computadores: acha a ficha deste pela serie, e roda a conferencia dela antes de tocar no disco.
 {{DRIVERS}}cscript //nologo %1\patchd\escolhe.vbs
@@ -69,7 +67,14 @@ set /a F=%errorlevel%-{{BASE}}
 if %F% LEQ 0 goto para
 if not exist %1\patchd\fichas\%F%\patchd\confere.cmd goto para
 call %1\patchd\fichas\%F%\patchd\confere.cmd %1\patchd\fichas\%F%
-exit /b 0
+copy /y %1\patchd\fichas\%F%\autounattend.xml %1\Unattend.xml >nul && exit /b 0
+cls
+echo.
+echo   A INSTALACAO PAROU. NADA FOI APAGADO.
+echo.
+echo   Nao deu para gravar no pen drive. Ele esta protegido contra gravacao, ou cheio.
+echo.
+goto fica
 :para
 cls
 echo.
@@ -82,22 +87,16 @@ pause >nul
 goto fica
 `
 
-// benchSetupScript roda com o sistema já no disco. A resposta da ficha toma o lugar da comum, que o Windows guardou em Panther: é ela que cria a conta local.
-// O nome já foi lido da comum, e por isso é trocado onde o Windows o guarda, antes da primeira partida.
+// benchSetupScript roda com o sistema já no disco, com a resposta da ficha já em uso.
 const benchSetupScript = `@echo off
-rem Acha de novo a ficha deste computador pela serie, e troca a resposta comum pela dela.
+rem Acha de novo a ficha deste computador pela serie, e segue com o passo do agente dela.
+rem A resposta dela ja foi lida, e sai da raiz: o proximo computador poe a sua.
+del /f /q %1\Unattend.xml 2>nul
 cscript //nologo %1\patchd\escolhe.vbs calado
 set /a F=%errorlevel%-{{BASE}}
 if %F% LEQ 0 goto fim
-set P=%1\patchd\fichas\%F%
-if not exist %P%\patchd\agente.cmd goto fim
-copy /y %P%\autounattend.xml %WINDIR%\Panther\unattend.xml >nul
-set /p NOME=<%P%\patchd\nome.txt
-set C=HKLM\SYSTEM\CurrentControlSet
-reg add %C%\Control\ComputerName\ComputerName /v ComputerName /d %NOME% /f >nul
-reg add %C%\Services\Tcpip\Parameters /v Hostname /d %NOME% /f >nul
-reg add %C%\Services\Tcpip\Parameters /v "NV Hostname" /d %NOME% /f >nul
-call %P%\patchd\agente.cmd %P%
+if not exist %1\patchd\fichas\%F%\patchd\agente.cmd goto fim
+call %1\patchd\fichas\%F%\patchd\agente.cmd %1\patchd\fichas\%F%
 exit /b 0
 :fim
 echo %date% %time% um computador sem ficha chegou ate aqui >> %1\patchd\instalacao.txt
@@ -141,8 +140,7 @@ func (b Bench) Write(w io.Writer, agent func(i int) ([]byte, error)) error {
 		return err
 	}
 	common := b.Kits[0].Answer
-	common.Computer, common.Account, common.Password = provisional, "", ""
-	common.Check, common.Setup, common.First = checkOnStick("confere.cmd"), onStick("agente.cmd"), ""
+	common.Many, common.Account, common.Password, common.Check = true, "", "", checkOnStick("confere.cmd")
 	answer, err := common.XML()
 	if err != nil {
 		return err
@@ -166,7 +164,6 @@ func (b Bench) Write(w io.Writer, agent func(i int) ([]byte, error)) error {
 		if err != nil {
 			return err
 		}
-		files = append(files, file{folder + "/nome.txt", []byte(k.Answer.Computer + "\r\n")})
 		if err := writeFiles(z, fmt.Sprintf("%s/fichas/%d/", folder, k.Order), files, b.At); err != nil {
 			return err
 		}
@@ -199,7 +196,7 @@ func (b Bench) readme() string {
 		p("   Escolha na tela o disco e a partição. O que estiver nela é apagado.")
 	}
 	p("4. NÃO TIRE o pen drive no primeiro reinício: é depois dele que o computador recebe o nome, a conta e o agente. Tire quando aparecer a tela de entrada, ou")
-	p("   quando a ficha disser que o sistema está no disco. Tirado antes da hora, o computador fica com o nome %s: refaça a instalação.", provisional)
+	p("   quando a ficha disser que o sistema está no disco. Tirado antes da hora, o Windows pergunta tudo e fica sem o agente: refaça a instalação.")
 	p("")
 	p("OS COMPUTADORES. A senha da conta local de cada um está em patchd\\fichas\\<ficha>\\patchd\\LEIA-ME.txt.")
 	p("")
