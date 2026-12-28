@@ -90,6 +90,7 @@ type stepGroup struct {
 	Title string
 	Rows  []stepRow
 	Left  int
+	Later bool // ainda não é a hora destes: aparecem recolhidos
 }
 
 // stepGroups: os passos que valem para a ficha, com os feitos. O passo marcado que saiu do roteiro continua na lista: alguém o fez.
@@ -117,6 +118,9 @@ func (a *api) stepGroups(o provision.Order, b provision.Playbook) (out []stepGro
 	}
 	group("Antes de formatar", before)
 	group("Depois que ele voltar", provision.StepsFor(b.After, o.ImageOS))
+	if o.InstalledAt == nil && len(out) > 0 && out[len(out)-1].Title == "Depois que ele voltar" {
+		out[len(out)-1].Later = true
+	}
 	var gone []string
 	for _, t := range o.Steps {
 		if !known[t.Step] {
@@ -203,8 +207,8 @@ func (a *api) playbookItem(ctx context.Context, o provision.Order, d *provision.
 func init() {
 	template.Must(pages.New("prov-roteiro").Parse(`{{define "prov-roteiro"}}<div class="card" id="roteiro"><div class="card-cab"><h2>Roteiro da casa</h2></div>
 {{if .CanTick}}<form method="post" action="{{.Row.Href}}/roteiro">{{with .TickBack}}<input type="hidden" name="volta" value="{{.}}">{{end}}{{end}}{{$tick := .CanTick}}
-{{range .Steps}}<fieldset class="escolhas"><legend>{{.Title}}{{if .Left}} <span class="muted">({{if eq .Left 1}}falta 1{{else}}faltam {{.Left}}{{end}})</span>{{end}}</legend>{{range .Rows}}<label class="opcao"><input type="checkbox" name="passo" value="{{.Step}}"{{if .Done}} checked{{end}}{{if not $tick}} disabled{{end}}><span>{{.Step}}{{with .Who}}<small>{{.}}</small>{{end}}</span></label>{{if and $tick .Done}}<input type="hidden" name="estava" value="{{.Step}}">{{end}}
-{{end}}</fieldset>{{end}}
+{{range .Steps}}{{if .Later}}<details class="pv-mais"><summary>{{.Title}} <span class="muted">({{len .Rows}} {{if eq (len .Rows) 1}}passo{{else}}passos{{end}})</span></summary>{{end}}<fieldset class="escolhas pv-feitos"><legend{{if .Later}} class="sr"{{end}}>{{.Title}}{{if .Left}} <span class="muted">({{if eq .Left 1}}falta 1{{else}}faltam {{.Left}}{{end}})</span>{{end}}</legend>{{range .Rows}}<label class="opcao"><input type="checkbox" name="passo" value="{{.Step}}"{{if .Done}} checked{{end}}{{if not $tick}} disabled{{end}}><span>{{.Step}}{{with .Who}}<small>{{.}}</small>{{end}}</span></label>{{if and $tick .Done}}<input type="hidden" name="estava" value="{{.Step}}">{{end}}
+{{end}}</fieldset>{{if .Later}}</details>{{end}}{{end}}
 {{if .CanTick}}<p class="acoes"><button type="submit" class="sec">Gravar o roteiro</button></p></form>{{end}}</div>{{end}}`))
 
 	template.Must(pages.New("provisionamento-roteiro").Parse(`{{template "topo" .}}
