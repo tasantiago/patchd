@@ -93,7 +93,7 @@ var mediaWhere = map[string]string{
 
 // mediaAgent acha o agente publicado para a imagem e devolve quem monta o instalador dele com um token. As duas respostas vazias: é uma imagem de que o
 // patchd não faz pen drive.
-func (a *api) mediaAgent(image provision.Image) (build func(token string) (data []byte, format string, err error), problem string) {
+func (a *api) mediaAgent(image provision.Image) (build func(token string) ([]byte, error), problem string) {
 	goos := map[string]string{provision.KindWindows: "windows", provision.KindUbuntu: "linux", provision.KindDebian: "linux", provision.KindKickstart: "linux"}[image.Kind]
 	if goos == "" {
 		return nil, ""
@@ -106,28 +106,28 @@ func (a *api) mediaAgent(image provision.Image) (build func(token string) (data 
 	case f.Name == "":
 		return nil, "a versão publicada não tem o agente deste sistema para este processador"
 	case goos == "linux":
-		return func(token string) ([]byte, string, error) {
+		return func(token string) ([]byte, error) {
 			p, err := a.linuxPackage(version, f, token)
 			if err != nil {
-				return nil, "", err
+				return nil, err
 			}
 			var b bytes.Buffer
-			format, write := "deb", p.WriteDeb
+			write := p.WriteDeb
 			if image.Kind == provision.KindKickstart {
-				format, write = "rpm", p.WriteRPM
+				write = p.WriteRPM
 			}
 			err = write(&b)
-			return b.Bytes(), format, err
+			return b.Bytes(), err
 		}, ""
 	}
 	agent, err := a.windowsAgent(version, f)
 	if err != nil {
 		return nil, err.Error()
 	}
-	return func(token string) ([]byte, string, error) {
+	return func(token string) ([]byte, error) {
 		var b bytes.Buffer
 		err := winpkg.Write(&b, winpkg.Agent{Version: version, Arch: image.Arch, Data: agent}, winpkg.Setup{Server: a.publicURL, Token: token, CA: string(a.agentCA), Relay: a.relayAddr()}, a.now())
-		return b.Bytes(), "msi", err
+		return b.Bytes(), err
 	}, ""
 }
 
@@ -202,22 +202,26 @@ func mediaNow(o provision.Order, now time.Time) bool {
 // stageURL: para onde o pen drive dá os sinais da instalação.
 func (a *api) stageURL() string { return strings.TrimRight(a.publicURL, "/") + provision.StagePath }
 
-// mediaKit monta o pacote. problem: por que não dá.
-func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool, join []byte) (data *bytes.Buffer, name, problem string, err error) {
-	build, problem := a.mediaAgent(image)
-	switch {
-	case problem != "":
-		return nil, "", problem, nil
-	case build == nil:
-		return nil, "", "o patchd não gera o pen drive deste tipo de imagem", nil
-	case wipe && o.Serial == "":
-		return nil, "", "sem o número de série na ficha, o pen drive não confere o computador, e não pode apagar o disco sem perguntar", nil
+// mediaDraft é o pen drive de uma ficha, ainda sem o agente: num dos dois, conforme o sistema.
+type mediaDraft struct {
+	windows *winmedia.Kit
+	linux   *linuxmedia.Kit
+	token   string
+	hash    []byte
+	expires time.Time // do token
+}
+
+// draftMedia prepara o pen drive de uma ficha, com um token e uma senha novos. problem: por que não dá.
+func (a *api) draftMedia(o provision.Order, image provision.Image, wipe bool, join []byte) (d mediaDraft, problem string) {
+	if wipe && o.Serial == "" {
+		return d, "sem o número de série na ficha, o pen drive não confere o computador, e não pode apagar o disco sem perguntar"
 	}
 	now := a.now()
-	expires, until := now.Add(mediaTokenExtra), ""
+	d.expires = now.Add(mediaTokenExtra)
+	until := ""
 	var limit time.Time // na hora local: é com ela que a conferência do Windows compara
 	if o.ExpiresAt != nil {
-		expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
+		d.expires, until, limit = o.ExpiresAt.Add(mediaTokenExtra), a.stamp(*o.ExpiresAt), *o.ExpiresAt
 		if loc, err := time.LoadLocation(a.tz()); err == nil {
 			limit = limit.In(loc)
 		}
@@ -226,41 +230,70 @@ func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.I
 	if image.Answer.Account != "" {
 		password = adminpw.Generate()
 	}
-	var kit interface{ Write(io.Writer) error }
-	token, hash := identity.NewSecret(identity.EnrollmentPrefix)
-	agent, format, err := build(token)
-	if err != nil {
-		return nil, "", "", err
-	}
+	d.token, d.hash = identity.NewSecret(identity.EnrollmentPrefix)
 	if image.Kind == provision.KindWindows {
 		answer, problem := a.windowsAnswer(o, image, password)
 		if problem != "" {
-			return nil, "", problem, nil
+			return d, problem
 		}
 		answer.WipeDisk0 = wipe
-		kit = winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, Agent: agent, At: now,
-			Signal: a.stageURL(), Token: token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
-	} else {
-		answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
-		if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
-			answer.Environment = image.Edition
-		}
-		if password != "" {
-			answer.PasswordHash = linuxmedia.HashPassword(password)
-		}
-		kit = linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
-			Agent: agent, Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: token, CA: a.agentCA}
+		d.windows = &winmedia.Kit{Answer: answer, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit, At: now,
+			Signal: a.stageURL(), Token: d.token, CA: a.agentCA, Join: join, Domain: image.Answer.Domain}
+		return d, ""
 	}
-	data = &bytes.Buffer{}
-	if err := kit.Write(data); err != nil {
-		return nil, "", err.Error(), nil
+	answer := linuxmedia.Answer{Family: linuxmedia.Family(image.Kind), Computer: o.Hostname, TimeZone: cmp.Or(a.tz(), "Etc/UTC"), Account: image.Answer.Account, WipeOnlyDisk: wipe}
+	format := "deb"
+	if answer.Language, answer.Keyboard = linuxmedia.FromScreen(image.Answer.Language, image.Answer.Keyboard); image.Kind == provision.KindKickstart {
+		answer.Environment, format = image.Edition, "rpm"
 	}
-	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
-	id, err := a.store.CreateProvisionToken(ctx, o.ID, hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), expires, mediaTokenUses)
+	if password != "" {
+		answer.PasswordHash = linuxmedia.HashPassword(password)
+	}
+	d.linux = &linuxmedia.Kit{Answer: answer, Password: password, Order: o.ID, Tombo: o.Tombo, Serial: o.Serial, Image: image.Name, Source: image.Source, SHA256: image.SHA256, Expiry: until, Until: limit,
+		Format: format, Arch: image.Arch, At: now, Signal: a.stageURL(), Token: d.token, CA: a.agentCA}
+	return d, ""
+}
+
+// mediaToken faz valer o token de um pen drive, e derruba o do anterior. ok falso: a ficha foi encerrada enquanto o pacote era montado.
+func (a *api) mediaToken(ctx context.Context, o provision.Order, d mediaDraft) (ok bool, err error) {
+	id, err := a.store.CreateProvisionToken(ctx, o.ID, d.hash, fmt.Sprintf("ficha %d de provisionamento · %s", o.ID, o.Hostname), d.expires, mediaTokenUses)
+	return id != 0, err
+}
+
+// mediaKit monta o pacote. problem: por que não dá.
+func (a *api) mediaKit(ctx context.Context, o provision.Order, image provision.Image, wipe bool, join []byte) (data *bytes.Buffer, name, problem string, err error) {
+	build, problem := a.mediaAgent(image)
+	switch {
+	case problem != "":
+		return nil, "", problem, nil
+	case build == nil:
+		return nil, "", "o patchd não gera o pen drive deste tipo de imagem", nil
+	}
+	d, problem := a.draftMedia(o, image, wipe, join)
+	if problem != "" {
+		return nil, "", problem, nil
+	}
+	agent, err := build(d.token)
 	if err != nil {
 		return nil, "", "", err
 	}
-	if id == 0 {
+	data = &bytes.Buffer{}
+	if d.windows != nil {
+		d.windows.Agent = agent
+		err = d.windows.Write(data)
+	} else {
+		d.linux.Agent = agent
+		err = d.linux.Write(data)
+	}
+	if err != nil {
+		return nil, "", err.Error(), nil
+	}
+	// O token só passa a valer com o pacote pronto: um erro no meio não derruba o pen drive que a pessoa já tem.
+	ok, err := a.mediaToken(ctx, o, d)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if !ok {
 		return nil, "", "a ficha foi encerrada enquanto o pacote era montado", nil
 	}
 	return data, fmt.Sprintf("pendrive-%s-ficha-%d.zip", strings.ToLower(o.Hostname), o.ID), "", nil

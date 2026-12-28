@@ -135,6 +135,9 @@ para e diz isso. Há dois caminhos: na configuração da placa, mudar VMD, RST o
 pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também
 para o Windows instalado. O mesmo vale para a placa de rede que o Windows não conhece.
 
+**De volta ao instalador.** O computador que dá a partida pelo pen drive antes do disco volta ao começo quando reinicia no meio da instalação. O pen drive percebe
+que já passou por ali e pergunta antes de refazer: responda *Não*, tire o pen drive e ligue de novo.
+
 **A conta local** é a da imagem, com uma senha sorteada para cada ficha. Sem conta na imagem, o instalador pede para criar uma. Se a
 [troca automática da senha do administrador local](admin-local.md) está ligada, ela assume dali em diante. No Linux a conta entra no `sudo`, e o `root` fica
 sem senha.
@@ -149,6 +152,21 @@ chave gravada na placa pelo fabricante; no computador que não tem uma, o instal
 **O token** registra até 3 vezes, para o caso de refazer a instalação, e vence 3 dias depois da autorização. Baixar de novo invalida o anterior; alterar ou
 cancelar a ficha e desfazer a autorização também. Ele não aparece na lista de Configuração › Agente. **Guarde o pen drive como uma senha** e apague os arquivos depois
 de usar.
+
+### Um pen drive para vários
+
+Para uma bancada cheia, em Provisionamento › **Um pen drive para vários** saem num pacote só até 30 computadores com a formatação autorizada e a **mesma imagem**.
+Cada um acha a própria ficha pelo número de série e recebe o nome, a senha, o token e, se houver, o arquivo do domínio dele. Quem não está na lista para antes
+de tocar no disco e mostra a série na tela.
+
+- A ficha precisa ter a **série**. As que não têm ficam de fora, e a página diz quais são.
+- *Apagar o disco inteiro, sem perguntar* vale para todos os marcados, e pede que se escreva quantos são.
+- No domínio, a página dá as linhas do `djoin` de todos, para rodar de uma vez; escolha os arquivos juntos, e o patchd acha de quem é cada um.
+- Um pen drive serve a um computador por vez. Para fazer vários ao mesmo tempo, copie o mesmo pacote para outros.
+- **No Windows, não tire o pen drive no primeiro reinício**: é depois dele que o computador recebe o nome, a conta e o agente. Tire na tela de entrada, ou quando a
+  ficha disser que o sistema está no disco. Tirado antes, o computador fica com o nome `PROVISORIO`: refaça a instalação.
+- As senhas das contas locais ficam em `patchd/fichas/<ficha>/patchd/LEIA-ME.txt`.
+- Baixar de novo, por esta página ou pela da ficha, invalida o pacote anterior daqueles computadores.
 
 ### Entrar no domínio (Windows)
 

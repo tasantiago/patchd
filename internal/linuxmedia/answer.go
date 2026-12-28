@@ -33,6 +33,8 @@ type Answer struct {
 	PasswordHash string
 	// WipeOnlyDisk apaga o disco interno inteiro, sem perguntar; com mais de um, a instalação para. Falso: a pessoa escolhe na tela.
 	WipeOnlyDisk bool
+	// many: a resposta comum de um pen drive para vários computadores (bench.go).
+	many bool
 }
 
 // keyboards: o teclado que a tela oferece, com o nome que o Windows lhe dá, para o do Linux.
@@ -128,6 +130,50 @@ func find(medium, label string) string {
 	return fmt.Sprintf(`mkdir -p %[1]s; if [ -d %[2]s/%[3]s ]; then mount --bind %[2]s %[1]s; else mount -o ro /dev/disk/by-label/%[4]s %[1]s; fi`, mounted, medium, folder, label)
 }
 
+// Num pen drive para vários computadores a resposta é uma só: o que é de cada um entra depois que o escolhe.sh acha a ficha pela série.
+const (
+	benchHost = "patchd-novo"
+	benchHash = "PATCHD_SENHA"
+	benchSed  = "/tmp/patchd-ficha.sed"
+	benchKS   = "/tmp/patchd-ficha.ks"
+	benchName = "/tmp/patchd-nome"
+	benchSum  = "/tmp/patchd-resumo" // o resumo da senha da conta
+)
+
+// choose monta o pen drive e, no de vários, põe a pasta da ficha deste computador no lugar dele: dali em diante os passos são os mesmos.
+func (a Answer) choose(medium, label string) string {
+	s := find(medium, label)
+	if a.many {
+		s += "; sh " + mounted + "/" + folder + "/escolhe.sh"
+	}
+	return s
+}
+
+func (a Answer) hash() string {
+	if a.many {
+		return benchHash
+	}
+	return a.PasswordHash
+}
+
+// last é o passo do agente, com o sistema novo no disco.
+func (a Answer) last(target string) string {
+	name := shellWord(a.Computer)
+	if a.many {
+		name = `"$(cat ` + benchName + `)"`
+	}
+	return "sh " + mounted + "/" + folder + "/agente.sh " + target + " " + name
+}
+
+// kickstartOwn: as linhas do ks.cfg que são de um computador só.
+func (a Answer) kickstartOwn() string {
+	s := fmt.Sprintf("network --hostname=%s\n", a.Computer)
+	if a.Account != "" {
+		s += fmt.Sprintf("user --name=%s --gecos=\"Equipe de TI\" --groups=wheel --iscrypted --password=%s\n", a.Account, a.PasswordHash)
+	}
+	return s
+}
+
 func (a Answer) check() string {
 	s := "sh " + mounted + "/" + folder + "/confere.sh"
 	if a.WipeOnlyDisk {
@@ -160,7 +206,7 @@ func (a Answer) ubuntu() string {
 		p("    hostname: %s", quoted(a.Computer))
 		p("    realname: %s", quoted("Equipe de TI"))
 		p("    username: %s", quoted(a.Account))
-		p("    password: %s", quoted(a.PasswordHash))
+		p("    password: %s", quoted(a.hash()))
 	} else {
 		ask = append(ask, "identity")
 	}
@@ -180,13 +226,16 @@ func (a Answer) ubuntu() string {
 		}
 	}
 	p("  early-commands:")
-	p("    - %s", quoted(find("/cdrom", "CIDATA")))
+	p("    - %s", quoted(a.choose("/cdrom", "CIDATA")))
 	p("    - %s", quoted(a.check()))
+	if a.many {
+		p("    - %s", quoted("sed -i -f "+benchSed+" /autoinstall.yaml"))
+	}
 	if a.WipeOnlyDisk {
 		p("    - %s", quoted(`sed -i "s|`+diskTag+`|$(cat /tmp/patchd-disco)|" /autoinstall.yaml`))
 	}
 	p("  late-commands:")
-	p("    - %s", quoted("sh "+mounted+"/"+folder+"/agente.sh /target "+shellWord(a.Computer)))
+	p("    - %s", quoted(a.last("/target")))
 	return b.String()
 }
 
@@ -209,10 +258,11 @@ func (a Answer) kickstart() string {
 	if a.TimeZone != "" {
 		p("timezone %s --utc", a.TimeZone)
 	}
-	p("network --hostname=%s", a.Computer)
 	p("rootpw --lock")
-	if a.Account != "" {
-		p("user --name=%s --gecos=\"Equipe de TI\" --groups=wheel --iscrypted --password=%s", a.Account, a.PasswordHash)
+	if a.many {
+		p("%%include %s", benchKS)
+	} else {
+		b.WriteString(a.kickstartOwn())
 	}
 	p("eula --agreed")
 	p("firstboot --disable")
@@ -226,7 +276,7 @@ func (a Answer) kickstart() string {
 	p("%%end")
 	p("")
 	p("%%pre --erroronfail")
-	p("%s", find("/run/install/repo", "OEMDRV"))
+	p("%s", a.choose("/run/install/repo", "OEMDRV"))
 	p("%s || exit 1", a.check())
 	if a.WipeOnlyDisk {
 		p(`D=$(cat /tmp/patchd-disco)`)
@@ -235,8 +285,8 @@ func (a Answer) kickstart() string {
 	p("%%end")
 	p("")
 	p("%%post --nochroot")
-	p("%s", find("/run/install/repo", "OEMDRV"))
-	p("sh %s/%s/agente.sh /mnt/sysroot %s", mounted, folder, shellWord(a.Computer))
+	p("%s", a.choose("/run/install/repo", "OEMDRV"))
+	p("%s", a.last("/mnt/sysroot"))
 	p("%%end")
 	return b.String()
 }
@@ -267,10 +317,18 @@ func (a Answer) debian() string {
 	if a.Account != "" {
 		p("d-i passwd/user-fullname string Equipe de TI")
 		p("d-i passwd/username string %s", a.Account)
-		p("d-i passwd/user-password-crypted password %s", a.PasswordHash)
+		p("d-i passwd/user-password-crypted password %s", a.hash())
 	}
 	// Logo antes do particionamento, e não na partida: aí a rede já está de pé, e o pen drive consegue perguntar se a autorização vale.
-	early := find("/cdrom", "PATCHD") + "; " + a.check()
+	early := a.choose("/cdrom", "PATCHD") + "; " + a.check()
+	late := a.last("/target")
+	if a.many {
+		if a.Account != "" {
+			early += `; debconf-set passwd/user-password-crypted "$(cat ` + benchSum + `)"`
+		}
+		// O instalador já deu o nome comum: o da ficha entra no sistema novo, antes da primeira partida.
+		late = `N=$(cat ` + benchName + ` | tr A-Z a-z); echo $N > /target/etc/hostname; sed -i "s/` + benchHost + `/$N/g" /target/etc/hosts; ` + late
+	}
 	if a.WipeOnlyDisk {
 		early += `; debconf-set partman-auto/disk "$(cat /tmp/patchd-disco)"; debconf-set grub-installer/bootdev "$(cat /tmp/patchd-disco)"`
 	}
@@ -289,7 +347,7 @@ func (a Answer) debian() string {
 	p("tasksel tasksel/first multiselect standard, desktop, gnome-desktop")
 	p("d-i grub-installer/only_debian boolean true")
 	p("d-i finish-install/reboot_in_progress note")
-	p("d-i preseed/late_command string sh %s/%s/agente.sh /target %s", mounted, folder, shellWord(a.Computer))
+	p("d-i preseed/late_command string %s", late)
 	return b.String()
 }
 
