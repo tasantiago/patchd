@@ -1048,14 +1048,20 @@ func (a *api) imageSaveAction(w http.ResponseWriter, r *http.Request, s panel.Se
 	f := r.PostFormValue
 	i := provision.Image{Name: f("nome"), Kind: f("instalador"), OS: f("sistema"), Version: f("versao"), Edition: f("edicao"), Arch: f("arquitetura"), Source: f("origem"), SHA256: f("sha256"), Notes: f("notas"),
 		Active: f("em-uso") == "sim", UpdatedAt: a.now(), UpdatedBy: s.Username,
-		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
+		Answer: provision.Answer{Language: f("idioma"), Keyboard: f("teclado"), Account: f("conta"), KMS: f("kms") == "sim", Own: f("midia") == "propria", Domain: strings.ToLower(provision.Line(f("dominio"))), Unit: provision.Line(f("ou"))}}
 	i.ID, _ = strconv.ParseInt(f("id"), 10, 64)
 	isNew := i.ID == 0
 	if os := provision.KindOS(i.Kind); os != "" {
 		i.OS = os // só "outra ferramenta" pergunta o sistema
 	}
 	if i.Kind != provision.KindWindows {
-		i.Answer.KMS, i.Answer.Domain, i.Answer.Unit = false, "", "" // só do Windows: a tela esconde esses campos nos outros
+		i.Answer.KMS, i.Answer.Own, i.Answer.Domain, i.Answer.Unit = false, false, "", "" // só do Windows: a tela esconde esses campos nos outros
+	}
+	if i.Answer.Own {
+		i.Answer.Index = 1
+		if n := strings.TrimSpace(f("indice")); n != "" {
+			i.Answer.Index, _ = strconv.Atoi(n) // o que não é número vira zero, e a conferência recusa
+		}
 	}
 	i.Normalize()
 	problem := ""
@@ -1231,7 +1237,7 @@ func init() {
 	template.Must(pages.New("imagens").Parse(`{{template "topo" .}}
 <header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">{{if .Rows}}O que vocês usam para instalar o Windows e o Linux. {{end}}O arquivo continua onde sempre esteve: aqui ficam o que é, onde está e a impressão dele.</p></div>{{if and .Admin .Rows}}<div class="maq-acoes"><a class="btn pv-principal" href="/painel/imagens?nova=1">Cadastrar uma imagem</a></div>{{end}}</header>
 {{template "pv-abas" (abasProvisionamento "imagens")}}
-{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
+{{if .Rows}}{{$admin := .Admin}}<ul class="im-cartoes">{{range .Rows}}<li class="card{{if not .Active}} im-parada{{end}}"><header>{{template "pv-sistema" (eq .OS "linux")}}<div><h2>{{if $admin}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2><p class="muted">{{.KindText}}{{if .Answer.Own}}, com a imagem de vocês{{end}}</p></div>{{if not .Active}}<span class="nivel-pill">fora de uso</span>{{end}}</header>
 <dl class="dados">{{if or .Version .Edition}}<dt>Versão</dt><dd>{{.Version}}{{if and .Version .Edition}}, {{end}}{{.Edition}}</dd>{{end}}<dt>Onde está</dt><dd>{{if .Source}}{{.Source}}{{else}}<span class="muted">não informado</span>{{end}}</dd>{{with .Answer.Domain}}<dt>Domínio</dt><dd>{{.}}</dd>{{end}}</dl>
 <footer class="muted"><span>{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}ficha{{else}}fichas{{end}}{{else}}nenhuma ficha ainda{{end}}</span><span>alterada em {{.Changed}}, por {{.UpdatedBy}}</span></footer></li>{{end}}</ul>
 {{else if not .Form}}<p class="vazio"><strong>Nenhuma imagem cadastrada</strong>Quem cadastra é o administrador do painel.</p>{{end}}
@@ -1245,6 +1251,10 @@ func init() {
 <div class="campo"><label for="im-edicao">Edição</label><input type="text" id="im-edicao" name="edicao" maxlength="60" value="{{.Edition}}" placeholder="Windows 11 Pro"><small class="muted">No Windows, o nome da edição como aparece na lista do instalador. No Fedora e no RHEL, o grupo de programas; em branco, a área de trabalho (<code>workstation-product-environment</code>). No Ubuntu e no Debian, deixe em branco.</small></div>
 <div class="campo"><label for="im-arquitetura">Arquitetura</label><select id="im-arquitetura" name="arquitetura"><option value="amd64"{{if eq .Arch "amd64"}} selected{{end}}>x86-64 (a comum)</option><option value="arm64"{{if eq .Arch "arm64"}} selected{{end}}>ARM64</option></select></div></div></section>
 <section class="card"><h2>Onde está</h2>
+<div class="so-windows"><fieldset class="escolhas pv-imagens"><legend>Que imagem</legend><label class="opcao"><input type="radio" name="midia" value="microsoft"{{if not .Answer.Own}} checked{{end}}><span><b>A da Microsoft, como veio</b><small>A ISO, ou o pen drive da ferramenta deles.</small></span></label>
+<label class="opcao"><input type="radio" name="midia" value="propria"{{if .Answer.Own}} checked{{end}}><span><b>A nossa, já personalizada (.wim)</b><small>Capturada de um computador com os programas de vocês.</small></span></label></fieldset>
+<div class="so-propria"><div class="campo pv-nome"><label for="im-indice">Número da imagem dentro do .wim</label><input type="text" id="im-indice" name="indice" inputmode="numeric" maxlength="2" value="{{or .Answer.Index 1}}"><small class="muted">Com uma só imagem no arquivo, é 1. Para ver: <code>dism /Get-ImageInfo /ImageFile:install.wim</code></small></div>
+<details class="pv-mais"><summary>Como fazer a imagem de vocês, para dar certo aqui</summary><ol class="pv-passos"><li><b>Prepare um computador de referência</b> com o Windows e os programas. <b>Não instale o agente do patchd</b> nem ponha no domínio: a ficha faz os dois em cada computador, com a identidade dele.</li><li><b>Desligue a criptografia do disco</b>, se estiver ligada, e tire o cabo de rede: a loja do Windows, atualizando um aplicativo no meio, faz o sysprep recusar.</li><li><b>Generalize e desligue:</b><pre class="comando copiar">C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown</pre>Sem isso, todos os computadores saem com a mesma identidade.</li><li><b>Capture</b> ligando por um pen drive do Windows, com Shift+F10:<pre class="comando copiar">dism /Capture-Image /ImageFile:E:\install.wim /CaptureDir:C:\ /Name:"Padrao da casa" /CheckIntegrity</pre>Confira as letras antes: no instalador, elas mudam.</li></ol></details></div></div>
 <div class="campo"><label for="im-origem">Onde está o arquivo</label><input type="text" id="im-origem" name="origem" maxlength="300" value="{{.Source}}" placeholder="\\servidor\imagens\win11.iso, ou pen drive da bancada"></div>
 <div class="campo"><label for="im-sha">SHA-256 do arquivo (opcional)</label><input type="text" id="im-sha" name="sha256" maxlength="100" spellcheck="false" value="{{.SHA256}}"><small class="muted">Para o técnico conferir que o arquivo é o certo. No Windows: certutil -hashfile win11.iso SHA256.</small></div></section>
 <section class="card so-pen" id="im-pendrive"><h2>O que o pen drive responde ao instalador</h2><p class="muted">O que ficar em branco, o instalador pergunta na hora.</p>

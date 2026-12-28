@@ -21,6 +21,7 @@ type Kit struct {
 	Image  string
 	Source string // onde está a ISO, para as instruções
 	SHA256 string
+	Own    bool   // a imagem é a da casa: um .wim no lugar do da Microsoft
 	Expiry string // até quando a autorização vale, por extenso
 	// Until é o mesmo prazo, na hora local: a conferência o compara com o relógio do computador. Zero: sem prazo.
 	Until time.Time
@@ -216,6 +217,34 @@ func safeInCmd(s string) bool {
 	return !strings.ContainsAny(s, "%\"&|<>^!()=\r\n") && strings.IndexFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) < 0
 }
 
+// splitMB: o tamanho de cada parte do .wim dividido. O pen drive que liga em UEFI é FAT32, e um arquivo dele não passa de 4 GB.
+const splitMB = 3800
+
+// mediaSteps: como fazer o pen drive, antes de pôr os arquivos deste pacote nele.
+func (k Kit) mediaSteps(p func(string, ...any)) {
+	what := "da ISO"
+	if k.Own {
+		what = "do .wim"
+		p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool), e troque a imagem dele pela de vocês:")
+	} else {
+		p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool) ou com a ISO:")
+	}
+	p("   %s", k.Image)
+	if k.Source != "" {
+		p("   Onde está: %s", k.Source)
+	}
+	if k.SHA256 != "" {
+		p("   SHA-256 %s: %s", what, k.SHA256)
+	}
+	if k.Own {
+		p("   a) Na pasta sources do pen drive, apague o install.esd ou o install.wim que veio da Microsoft.")
+		p("   b) Copie o de vocês para lá, com o nome install.wim. Se ele passa de 4 GB, não cabe inteiro: num Prompt de administrador, divida-o com")
+		p(`      dism /Split-Image /ImageFile:C:\imagens\install.wim /SWMFile:E:\sources\install.swm /FileSize:%d`, splitMB)
+		p("      trocando C:\\imagens pela pasta em que ele está, e E: pela letra do pen drive. O instalador acha as partes sozinho.")
+		p("   O pen drive fica pronto para os próximos: da outra vez, basta o passo 2.")
+	}
+}
+
 func (k Kit) readme() string {
 	var b strings.Builder
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
@@ -223,14 +252,7 @@ func (k Kit) readme() string {
 	p("")
 	p("Este pacote NÃO tem o Windows dentro. Ele responde às perguntas do instalador e põe o agente do patchd.")
 	p("")
-	p("1. Faça o pen drive de instalação do Windows com a ferramenta da Microsoft (Media Creation Tool) ou com a ISO:")
-	p("   %s", k.Image)
-	if k.Source != "" {
-		p("   Onde está: %s", k.Source)
-	}
-	if k.SHA256 != "" {
-		p("   SHA-256 da ISO: %s", k.SHA256)
-	}
+	k.mediaSteps(p)
 	p("2. Copie para a RAIZ dele o arquivo autounattend.xml e a pasta patchd, que estão neste pacote.")
 	p("3. Confira o equipamento: tombo %s, série %s.", or(k.Tombo, "não informado"), or(k.Serial, "não informada"))
 	p("4. Ligue o computador pelo pen drive.")

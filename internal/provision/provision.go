@@ -143,6 +143,8 @@ type Answer struct {
 	Account  string `json:"conta,omitempty"`   // a conta local de administrador; vazio: o instalador pergunta
 	KMS      bool   `json:"kms,omitempty"`     // Windows: a chave pública da edição, para quem ativa por volume
 	Domain   string `json:"dominio,omitempty"` // Windows: o domínio em que o computador entra ("exemplo.local"); vazio: quem põe é o técnico
+	Own      bool   `json:"propria,omitempty"` // Windows: a imagem é a da casa, um .wim capturado, no lugar do da Microsoft
+	Index    int    `json:"indice,omitempty"`  // o número dela dentro do .wim, a partir de 1
 	Unit     string `json:"ou,omitempty"`      // e em que unidade organizacional ("OU=Computadores,DC=exemplo,DC=local"); vazio: a de sempre
 }
 
@@ -190,6 +192,8 @@ func (i Image) Validate() error {
 		return errors.New("escolha o sistema: Windows ou Linux")
 	case i.Arch != "amd64" && i.Arch != "arm64":
 		return errors.New("escolha a arquitetura da lista")
+	case i.Answer.Own && (i.Kind != KindWindows || i.Answer.Index < 1 || i.Answer.Index > 99):
+		return errors.New("o número da imagem dentro do .wim vai de 1 a 99")
 	case i.SHA256 != "" && !sha256Hex.MatchString(i.SHA256):
 		return errors.New("o SHA-256 tem 64 letras e números, de 0 a 9 e de a a f")
 	}
