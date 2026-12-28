@@ -289,8 +289,12 @@ Para o plantonista do atendimento resolver pelo celular o que antes pedia o pain
 /pessoa X    quem está ligando: onde está agora, a conta e os computadores dela
 ```
 
-- **/resumo**: o parque numa mensagem. O que está zerado não aparece; o que pede atenção, sim, incluindo os computadores
-  ligados com o agente parado e os [sem o agente](cobertura.md).
+- **/resumo** organiza o parque por assunto, com um indicador por linha. O contato nas últimas 2 h vem do agente. A seção de atualizações
+  inclui computadores sem dados recentes ou sem avaliação. Um computador pode aparecer também nos alertas.
+- **Agente sem contato** reúne computadores sem resposta há pelo menos 24 h e com atividade posterior detectada por outra fonte.
+  Com a URL pública configurada, toque no total ou em **Registro recusado**, **Visto na rede** ou **Só na Trend** para abrir a lista filtrada
+  e baixar o CSV. Cada computador aparece em um único grupo. Veja [como recuperar a comunicação](cobertura.md).
+- O relatório semanal usa o mesmo formato na seção **Agora**. Os atalhos para `/registros` e `/pendencias` aparecem apenas na conversa privada do administrador.
 - O menu do aplicativo (ao digitar `/`) mostra os comandos: o robô o grava ao conectar.
 - Vários resultados: a lista (até 8), um botão por máquina.
 - O detalhe: sistema, contato (online agora ou há quanto tempo), IP, quem está logado, o local

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/tasantiago/patchd/internal/helpdesk"
@@ -189,10 +188,7 @@ func (a *api) weekReport(ctx context.Context, from, to time.Time) (telegram.HTML
 		noisy = telegram.Fmt("o que mais alertou: <b>%s</b> (%d vezes)", name, worstN)
 	}
 	section("Operação", n(done, "tarefa concluída", "tarefas concluídas"), n(failed, "tarefa com falha", "tarefas com falha"), n(opened, "alerta de desempenho", "alertas de desempenho"), noisy)
-	h += "<b>Agora</b>\n" + s.text()
-	if a.publicURL != "" {
-		h += "\n\n🔗 " + telegram.Link(strings.TrimRight(a.publicURL, "/")+"/painel/", "Abrir o painel")
-	}
+	h += "<b>Agora</b>\n" + s.text(a.publicURL, false)
 	return h, nil
 }
 

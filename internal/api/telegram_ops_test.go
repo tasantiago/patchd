@@ -146,12 +146,12 @@ func TestResumoNoRobo(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := tgTexto(r.diz(t, "/resumo"))
-	for _, quer := range []string{"computadores · 🟢", "1 em dia", "1 faltando atualizações", "🙋 1 pedido(s) de ajuda sem ninguém", "🛡 1 com problema grave", "esperando aprovação", "Abrir o painel"} {
+	for _, quer := range []string{"computadores\n🟢", "com contato há até 2 h", "📦 Atualizações\n✅ 1 em dia\n⚠️ 1 com pendências", "💬 Atendimento\n• 1 aguardando atendimento", "🛡 1 com risco grave", "aguardando aprovação", "Abrir o painel"} {
 		if !strings.Contains(s, quer) {
 			t.Errorf("sem %q:\n%s", quer, s)
 		}
 	}
-	if strings.Contains(s, "alerta(s) de desempenho") {
+	if strings.Contains(s, "de desempenho") {
 		t.Error("o que está zerado não aparece")
 	}
 	// Ligado, com o agente parado: outro computador o viu na rede. O resumo conta, e o /maquina diz o que fazer.
@@ -170,10 +170,14 @@ func TestResumoNoRobo(t *testing.T) {
 	if err := r.st.SaveHostState(ctx, maqWin, &protocol.MachineState{Neighbors: viu, Central: &protocol.CentralGone{Since: time.Now().Add(-2 * time.Hour)}}, "192.0.2.10"); err != nil {
 		t.Fatal(err)
 	}
-	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "🔌 1 ligado(s), com o agente parado") || !strings.Contains(s, "🧩 1 sem o agente") || !strings.Contains(s, "🛡 1 em que a Central sumiu") {
+	summary := r.diz(t, "/resumo")
+	if f := faltando(tgHTML(summary), `href="https://patchd.exemplo.local:8443/painel/inventario/sem-agente?ver=parados&amp;sinal=rede#filtros">Visto na rede</a> · <b>1</b>`, `?ver=faltam#faltam`, `?ver=sem-central#sem-central`); len(f) != 0 {
+		t.Errorf("atalhos ausentes %q em %s", f, tgHTML(summary))
+	}
+	if s := tgTexto(summary); !strings.Contains(s, "🔌 Agente sem contato · 1") || !strings.Contains(s, "🧩 1 sem o agente") || !strings.Contains(s, "🛡 1 sem a Central de software") || strings.Contains(s, "agente parado") {
 		t.Errorf("o agente parado:\n%s", s)
 	}
-	if s := tgTexto(r.diz(t, "/maquina 60ef97e4")); !strings.Contains(s, "🔌 Está ligado, com o agente parado: ") || !strings.Contains(s, "o viu na rede há 1 h. Está na rede: abra o instalador por cima") {
+	if s := tgTexto(r.diz(t, "/maquina 60ef97e4")); !strings.Contains(s, "🔌 Agente sem contato há pelo menos 24 h. ") || !strings.Contains(s, "o viu na rede há 1 h. Confira o serviço e a conexão") {
 		t.Errorf("a máquina parada:\n%s", s)
 	}
 	if s := tgTexto(r.diz(t, "/maquina 92fc3b93")); !strings.Contains(s, "🛡 O arquivo da Central sumiu há 2 h. Em geral foi o antivírus") {

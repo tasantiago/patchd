@@ -146,8 +146,8 @@ func TestSemOAgente(t *testing.T) { nosDoisBancos(t, semOAgente) }
 func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 	b := pagina(h, "GET", semAgente, sessaoAdmin, nil).Body.String()
 	if f := faltando(b, `<span class="kpi-val ">16%</span>`, `<span class="kpi-val v-laranja">2</span>`, `<span class="kpi-val v-vermelho">3</span>`, `<span class="kpi-val v-cinza">1</span>`,
-		`<a href="/painel/maquinas/7aa604f7-0002"><b>PC-PAROU</b></a>`, "PC-FALA o viu na rede há 2 h", "Está na rede: abra o instalador por cima",
-		`<b>PC-EM-CASA</b>`, "a Trend falou com ele há 1 h", "Fora dela, o agente só fala pelo relé",
+		`<a href="/painel/maquinas/7aa604f7-0002"><b>PC-PAROU</b></a>`, "PC-FALA o viu na rede há 2 h", "Confira o serviço e a conexão com o servidor",
+		`<b>PC-EM-CASA</b>`, "a Trend falou com ele há 1 h", "Confira o acesso ao servidor ou ao relé",
 		"<b>NOVO-01</b>", "PC-FALA o viu na rede há 1 h<br>a Trend falou com ele há 3 h", `href="/painel/descoberta?q=192.0.2.50#resultados">Instalar pela rede`,
 		"<b>NOVO-02</b>", "tentou se registrar agora (token vencido)", ">Renovar o token</a>", "&lt;script&gt;x&lt;/script&gt;",
 		"Conferir com uma lista do AD", "Get-ADComputer", "<h2>Descobrir quem está sem o agente</h2>"); len(f) > 0 {
@@ -205,7 +205,7 @@ func semOAgente(t *testing.T, h http.Handler, st bancoDoParque) {
 
 	// O CSV: tudo, ou o filtro da tela.
 	c := pagina(h, "GET", semAgente+".csv", sessaoTeste, nil).Body.String()
-	for _, tr := range []string{"computador;situacao;sistema;ip;quem_viu", "PC-PAROU;ligado, com o agente parado;Windows 11 Pro", "NOVO-02;sem o agente;Windows;192.0.2.61;", "PC-QUIETO;em silêncio", "VELHO-01;sem o agente, parece fora de uso", "PC-EM-CASA;com o agente, fora da lista"} {
+	for _, tr := range []string{"computador;situacao;sistema;ip;quem_viu", "PC-PAROU;agente sem contato;Windows 11 Pro", "NOVO-02;sem o agente;Windows;192.0.2.61;", "PC-QUIETO;em silêncio", "VELHO-01;sem o agente, parece fora de uso", "PC-EM-CASA;com o agente, fora da lista"} {
 		if !strings.Contains(strings.ReplaceAll(strings.ReplaceAll(c, `"`, ""), ",", ";"), strings.ReplaceAll(tr, ",", ";")) {
 			t.Errorf("CSV: faltou %q em\n%s", tr, c)
 		}
@@ -373,18 +373,18 @@ func TestAgenteParadoNasOutrasPaginas(t *testing.T) {
 
 func agenteParadoNasOutrasPaginas(t *testing.T, h http.Handler, _ bancoDoParque) {
 	inicio := func(cookie string) string { return pagina(h, "GET", "/painel/", cookie, nil).Body.String() }
-	if f := faltando(inicio(sessaoAdmin), "Ligados, com o agente parado", `href="/painel/inventario/sem-agente?ver=parados"`, "Computadores sem o agente", `href="/painel/inventario/sem-agente?ver=faltam"`); len(f) > 0 {
+	if f := faltando(inicio(sessaoAdmin), "Agente sem contato", `href="/painel/inventario/sem-agente?ver=parados"`, "Computadores sem o agente", `href="/painel/inventario/sem-agente?ver=faltam"`); len(f) > 0 {
 		t.Errorf("a página inicial de quem administra: faltou %q", f)
 	}
-	if b := inicio(sessaoTeste); !strings.Contains(b, "Ligados, com o agente parado") || strings.Contains(b, "Computadores sem o agente") {
+	if b := inicio(sessaoTeste); !strings.Contains(b, "Agente sem contato") || strings.Contains(b, "Computadores sem o agente") {
 		t.Error("a página inicial de quem consulta")
 	}
 	b := pagina(h, "GET", "/painel/maquinas/7aa604f7-0002", sessaoTeste, nil).Body.String()
-	if !strings.Contains(b, "🔌 Está ligado, com o agente parado: PC-FALA o viu na rede há 2 h. Está na rede: abra o instalador por cima, que repõe o serviço e mantém o computador.") {
+	if !strings.Contains(b, "🔌 Agente sem contato há pelo menos 24 h. Depois, PC-FALA o viu na rede há 2 h. Confira o serviço e a conexão com o servidor.") {
 		t.Errorf("a página do computador:\n%s", b)
 	}
 	for _, id := range []string{"60ef97e4-0001", "7aa604f7-0004"} { // o que fala, e o que ninguém viu
-		if b := pagina(h, "GET", "/painel/maquinas/"+id, sessaoTeste, nil).Body.String(); strings.Contains(b, "com o agente parado") {
+		if b := pagina(h, "GET", "/painel/maquinas/"+id, sessaoTeste, nil).Body.String(); strings.Contains(b, "🔌 Agente sem contato") {
 			t.Errorf("%s não está parado", id)
 		}
 	}
@@ -422,4 +422,46 @@ func centralQueSumiu(t *testing.T, h http.Handler, st bancoDoParque) {
 	if b := pagina(h, "GET", "/painel/", sessaoTeste, nil).Body.String(); !strings.Contains(b, "A Central sumiu do computador") || !strings.Contains(b, `href="/painel/inventario/sem-agente?ver=sem-central"`) {
 		t.Error("a página inicial")
 	}
+}
+
+// O filtro aberto pelo robô e o CSV devem mostrar os mesmos computadores, mesmo com mais de um sinal.
+func TestCoberturaPorSinal(t *testing.T) {
+	nosDoisBancos(t, func(t *testing.T, h http.Handler, st bancoDoParque) {
+		const filtro = "?ver=parados&sinal="
+		le := func(path, cookie string) string {
+			t.Helper()
+			resp := pagina(h, "GET", semAgente+path, cookie, nil)
+			if resp.Code != http.StatusOK {
+				t.Fatal(resp.Code)
+			}
+			return resp.Body.String()
+		}
+		for sinal, nome := range map[string]string{"rede": "PC-PAROU", "trend": "PC-EM-CASA"} {
+			b := le(filtro+sinal, sessaoTeste)
+			if f := faltando(b, `value="`+sinal+`" selected`, "Visto na rede (1)", "Só na Trend (1)", "Como recuperar a comunicação", "1 de 2", `name="sinal"`, `name="ver" value="parados"`, `formaction="/painel/inventario/sem-agente.csv"`); len(f) != 0 {
+				t.Errorf("faltou %q", f)
+			}
+			for _, list := range []string{b, le(".csv"+filtro+sinal, sessaoTeste)} {
+				if !strings.Contains(list, nome) || strings.Contains(list, "PC-PAROU") && strings.Contains(list, "PC-EM-CASA") {
+					t.Errorf("filtro %s", sinal)
+				}
+			}
+		}
+		if c := le(".csv"+filtro+"trend&q=PAROU", sessaoTeste); strings.Contains(c, "PC-") {
+			t.Error("a busca deve respeitar o sinal", c)
+		}
+		err := st.NoteRefusedEnrollment(context.Background(), identity.RefusedEnrollment{Computer: "hw:7", Reason: identity.RefusedExpired, Hostname: "PC-PAROU", OSFamily: "windows", LastAt: time.Now(), Address: "192.0.2.11"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := le(".csv"+filtro+"rede", sessaoTeste); strings.Contains(c, "PC-PAROU") {
+			t.Error("registro recusado tem prioridade sobre o sinal da rede")
+		}
+		if c := le(".csv"+filtro+"registro", sessaoTeste); strings.Count(c, "PC-PAROU") != 1 || !strings.Contains(c, "tentou se registrar") || !strings.Contains(c, "o viu na rede") {
+			t.Error(c)
+		}
+		if !strings.Contains(le(filtro+"registro", sessaoAdmin), ">Ver recusas</a>") || strings.Contains(le(filtro+"registro", sessaoTeste), ">Ver recusas</a>") {
+			t.Error("somente o administrador deve receber o atalho de registros recusados")
+		}
+	})
 }

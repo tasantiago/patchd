@@ -202,7 +202,7 @@ func TestDesaparecidoNoRobo(t *testing.T) {
 	if len(l) != 1 || l[0].Kind != store.MissingLost || l[0].Note != "esquecido no táxi hoje cedo" || l[0].OpenedBy != "thyago" {
 		t.Fatalf("%+v", l)
 	}
-	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "desaparecido(s)") {
+	if s := tgTexto(r.diz(t, "/resumo")); !strings.Contains(s, "1 computador desaparecido") {
 		t.Errorf("resumo: %s", s)
 	}
 	det := r.diz(t, "/maquina 92fc3b93")
