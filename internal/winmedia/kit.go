@@ -147,7 +147,9 @@ If {{APAGA}} Then
     WScript.Sleep 3000
   Next
   If internos = 0 Then Para "O instalador não enxerga nenhum disco interno neste computador. Quase sempre falta o driver do controlador do disco." & vbCrLf & vbCrLf & "Na configuração da placa, procure VMD, RST ou RAID e mude para AHCI (ou NVMe); ou ponha a pasta do driver do fabricante, extraída, dentro de uma pasta chamada $WinPEDriver$ na raiz do pen drive."
-  If internos <> 1 Or Not primeiro Then Para "Este computador tem " & internos & " disco(s) interno(s), e o pen drive só apaga sem perguntar quando há um só, e é o primeiro." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+  If internos > 1 Then Para "Este computador tem " & internos & " discos internos, e o pen drive só apaga sem perguntar quando há um só." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
+  ' O disco que so aparece com o driver do pen drive e numerado depois dele: o numero 0, que a resposta apaga, seria o proprio pen drive.
+  If Not primeiro Then Para "O disco interno deste computador só aparece com o driver que está no pen drive, e o Windows o numera depois do próprio pen drive. Por segurança, ele não é apagado sem perguntar." & vbCrLf & "Baixe os arquivos de novo, com o disco escolhido na tela."
 End If
 WScript.Quit 77
 `
