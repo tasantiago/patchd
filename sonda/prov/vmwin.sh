@@ -16,7 +16,7 @@ liga() { # liga <série> <tombo> <disco novo? 1/0>
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,file=vars.fd \
     -chardev socket,id=t,path=tpm.sock -tpmdev emulator,id=t0,chardev=t -device tpm-crb,tpmdev=t0 \
     -smbios type=1,manufacturer=Fabricante,product=Modelo1,serial="$1",uuid=3f2504e0-4f89-41d3-9a0c-0305e82c3301 -smbios type=3,asset="$2" \
-    -drive file=d.qcow2,if=none,id=d,cache=unsafe,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 $MAIS \
+    -drive file=d.qcow2,if=none,id=d,cache=unsafe,discard=unmap -device ${DISCO:-ide-hd,drive=d,bus=ide.0,bootindex=2} $MAIS \
     -drive file=win.iso,if=none,id=c,media=cdrom,readonly=on -device ide-cd,drive=c,bus=ide.1,bootindex=1 \
     -device qemu-xhci -device usb-tablet -drive file=usb.img,if=none,id=u,format=raw -device usb-storage,drive=u,removable=on \
     -netdev user,id=n -device e1000e,netdev=n -vga std -display none -monitor unix:mon,server,nowait -daemonize -pidfile pid || { echo "FATO nao ligou"; return 1; }
