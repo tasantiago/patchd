@@ -62,7 +62,7 @@ WScript.Quit 1
 // onde o Windows a procura na fase seguinte, segundo a documentação da Microsoft. Trocá-la mais tarde não adianta: ele já a tem na memória.
 const benchCheckScript = `@echo off
 rem Um pen drive para varios computadores: acha a ficha deste pela serie, e roda a conferencia dela antes de tocar no disco.
-{{DRIVERS}}cscript //nologo %1\patchd\escolhe.vbs
+cscript //nologo %1\patchd\escolhe.vbs
 set /a F=%errorlevel%-{{BASE}}
 if %F% LEQ 0 goto para
 if not exist %1\patchd\fichas\%F%\patchd\confere.cmd goto para
@@ -149,7 +149,7 @@ func (b Bench) Write(w io.Writer, agent func(i int) ([]byte, error)) error {
 	for _, k := range b.Kits {
 		fmt.Fprintf(&cases, "    Case \"%s\" FichaDe = %d\n", k.Serial, k.Order)
 	}
-	pairs := []string{"{{DRIVERS}}", driverStep, "{{BASE}}", fmt.Sprint(chosenBase), "{{QUANTOS}}", fmt.Sprint(len(b.Kits)), "{{FICHAS}}", cases.String()}
+	pairs := []string{"{{BASE}}", fmt.Sprint(chosenBase), "{{QUANTOS}}", fmt.Sprint(len(b.Kits)), "{{FICHAS}}", cases.String()}
 	root := []file{{"autounattend.xml", answer}, {folder + "/LEIA-ME.txt", append([]byte("\ufeff"), b.readme()...)}, {folder + "/escolhe.vbs", utf16le(fill(chooseVBS, pairs...))},
 		{folder + "/confere.cmd", []byte(fill(benchCheckScript, pairs...))}, {folder + "/agente.cmd", []byte(fill(benchSetupScript, pairs...))}}
 	z := zip.NewWriter(w)

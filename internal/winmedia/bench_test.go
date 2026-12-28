@@ -68,7 +68,7 @@ func TestVariosNoMesmoPenDrive(t *testing.T) {
 		}
 	}
 	c := p["patchd/confere.cmd"]
-	if strings.Index(c, "drvload") > strings.Index(c, "escolhe.vbs") || !strings.Contains(c, "goto para") || !strings.Contains(c, `call %1\patchd\fichas\%F%\patchd\confere.cmd %1\patchd\fichas\%F%`) {
+	if !strings.Contains(c, "goto para") || !strings.Contains(c, `call %1\patchd\fichas\%F%\patchd\confere.cmd %1\patchd\fichas\%F%`) {
 		t.Errorf("a conferência: %s", c)
 	}
 	// A resposta da ficha só vai para a raiz depois de conferida, e uma que não coube para tudo.
