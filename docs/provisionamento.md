@@ -6,6 +6,8 @@ setor vai, se alguém já guardou os arquivos. **Gerenciar › Provisionamento**
 **O patchd não apaga disco nenhum, nem à distância nem sozinho.** Quem formata é o técnico, na frente do computador, com o instalador do Windows
 ou do Linux, ou com a ferramenta que vocês já usam (Clonezilla, FOG, WDS). O patchd diz o que instalar e para onde vai, e guarda a história.
 
+Para começar a usar, leia primeiro [o passo a passo](provisionamento-passo-a-passo.md). Esta página tem os detalhes.
+
 ## A tela
 
 A página inicial responde a duas perguntas: **onde está cada computador** e **o que fazer com ele agora**.
@@ -35,6 +37,19 @@ Clonezilla. Quem cadastra é o administrador; todos veem.
 | **Observações** | O que ela já traz e o que falta fazer depois. Nada de senhas |
 | **Idioma da mídia**, **Teclado** e **Conta local** | O que o [pen drive de instalação](#4-o-pen-drive-de-instalação) responde ao instalador |
 | **Ativação por volume** | Só no Windows: a chave pública da edição, para quem ativa por KMS ou pelo Active Directory |
+
+### A imagem de vocês (.wim)
+
+Quem já tem um Windows **personalizado e capturado** usa o próprio arquivo: no cadastro, em *Que imagem*, escolha *A nossa, já personalizada (.wim)*. O pen drive é o
+oficial da Microsoft com o `install.wim` trocado, e a ficha faz o resto: confere o computador, dá o nome, a conta, o domínio e o agente.
+
+- **O número da imagem dentro do `.wim`** diz qual instalar. É 1 quando há uma só; `dism /Get-ImageInfo /ImageFile:install.wim` mostra. O nome que a captura recebeu
+  não importa.
+- **A edição** continua sendo a do Windows (*Windows 11 Pro*): serve para a chave de volume e para a conferência da entrega.
+- **Generalize antes de capturar** (`sysprep /generalize /oobe /shutdown`). Sem isso, todos saem com a mesma identidade, e a ficha avisa que a imagem é clonada.
+- **Não ponha o agente do patchd na imagem**, nem o computador de referência no domínio.
+- **Mais de 4 GB** não cabem num arquivo do pen drive, que é FAT32: o LEIA-ME do pacote dá o comando que divide o `.wim` em partes. O instalador as acha sozinho.
+- A mídia da Microsoft tem de ser da mesma versão da imagem, ou mais nova.
 
 A imagem que deixou de ser usada não se apaga: desmarque **Em uso**. Ela some das escolhas e continua nas fichas antigas.
 

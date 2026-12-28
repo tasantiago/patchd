@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/tasantiago/patchd/internal/credential"
 )
 
 func resposta() Answer {
@@ -210,6 +212,12 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	}
 	if c := v["oobeSystem/Shell-Setup/FirstLogonCommands/SynchronousCommand/CommandLine"]; len(c) != 1 || !strings.Contains(c[0], `%WINDIR%\Setup\Scripts\patchd.cmd`) {
 		t.Errorf("a primeira entrada: %q", c)
+	}
+	// A identidade que a imagem da casa tiver trazido sai antes de o agente deste computador entrar.
+	for _, x := range []string{credential.FileName, credential.BoxKeyFile} {
+		if i, j := strings.Index(f["patchd/agente.cmd"], `del /f /q "%ANTES%`), strings.Index(f["patchd/agente.cmd"], `%ANTES%\`+x+`"`); i < 0 || j < 0 {
+			t.Errorf("a imagem com o agente: %s não sai", x)
+		}
 	}
 	if c := f["patchd/agente.cmd"]; !strings.Contains(c, `"%%~dp0patchd.cmd">> "%D%\SetupComplete.cmd"`) || !strings.Contains(c, "/inheritance:r") || strings.Contains(c, "msiexec") {
 		t.Errorf("o passo do agente: %s", c)
