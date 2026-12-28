@@ -302,9 +302,11 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 ### A bancada
 
 **Provisionamento › Bancada** põe todos os computadores em andamento numa tela só, cada um na coluna do ponto em que está: falta autorizar, pode formatar,
-instalando, conferir e entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
-horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto; o **Modo TV** serve para a
-tela da oficina.
+instalando, entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
+horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto.
+
+O **Modo TV** é para a tela da oficina: letras que crescem com a tela, até seis computadores por coluna, com quem precisa de alguém à frente, e a hora da última
+leitura no canto. Se essa hora parar, a tela deixou de se atualizar.
 
 Embaixo, **Quanto tempo leva**: a mediana dos últimos 90 dias, da ficha à autorização, da autorização à volta e da volta à entrega. É por aí que se vê onde o
 trabalho espera.

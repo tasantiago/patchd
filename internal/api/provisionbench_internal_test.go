@@ -29,7 +29,7 @@ func TestCartaoDaBancada(t *testing.T) {
 		"sem sinal":         {provision.Order{State: provision.Installing, ExpiresAt: &prazo, Stage: provision.StageCopied, StageAt: antes(4 * time.Hour)}, 2, "sem sinal", ""},
 		"voltou":            {provision.Order{State: provision.Installed, ImageOS: provision.Windows, InstalledAt: antes(time.Hour), Steps: []provision.Tick{{Step: "A"}}}, 3, "", "falta um passo"},
 		"voltou faz tempo":  {provision.Order{State: provision.Installed, ImageOS: provision.Linux, InstalledAt: antes(100 * time.Hour)}, 3, "esperando a entrega", "faltam 3 passos"},
-		"entregue hoje":     {provision.Order{State: provision.Delivered, ClosedAt: antes(time.Hour), Delivery: &provision.Delivery{To: "Rui"}}, 4, "", "a Rui"},
+		"entregue hoje":     {provision.Order{State: provision.Delivered, ClosedAt: antes(time.Hour), Delivery: &provision.Delivery{To: "Rui"}}, 4, "", "com Rui"},
 		"entregue ontem":    {provision.Order{State: provision.Delivered, ClosedAt: antes(20 * time.Hour)}, -1, "", ""},
 		"cancelada":         {provision.Order{State: provision.Canceled, ClosedAt: antes(time.Hour)}, -1, "", ""},
 	} {
