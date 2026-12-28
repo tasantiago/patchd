@@ -5,6 +5,7 @@ sudo chmod 666 /dev/kvm; sudo apt-get update -qq; sudo apt-get install -y -qq qe
 CGO_ENABLED=0 go build -o /tmp/facil ./sonda/facil && CGO_ENABLED=0 go build -o /tmp/mao ./sonda/mao && CGO_ENABLED=0 go build -o /tmp/ag ./cmd/agent || exit 1
 mkdir -p /tmp/vm && cd /tmp/vm || exit 1
 acha() { echo "$1$(curl -fsSL "$1" | grep -oE "$2" | sort -u | tail -1)"; }
+[ "$2" = parar ] && { sudo apt-get install -y -qq ovmf >/dev/null 2>&1; cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vm/vars.fd; FW="-machine q35 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vm/vars.fd"; }
 case $2 in mesa|gnomex11) RAM=6144; CPU=4 ;; esac
 case $alvo in
 ubuntu22) url=https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img ;;
@@ -29,7 +30,7 @@ genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-d
 v() { ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -i k -p 2222 ana@127.0.0.1 "$@"; }
 pega() { scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i k -P 2222 "$1" "ana@127.0.0.1:$2"; }
 liga() {
-  qemu-system-x86_64 -enable-kvm -cpu host -m ${RAM:-2048} -smp ${CPU:-2} -vga virtio -monitor unix:mon,server,nowait -drive file=d.qcow2,if=virtio -cdrom seed.iso -netdev user,id=n,hostfwd=tcp::2222-:22 -device virtio-net,netdev=n -display none -serial file:serial.log -daemonize -pidfile pid
+  qemu-system-x86_64 $FW -enable-kvm -cpu host -m ${RAM:-2048} -smp ${CPU:-2} -vga virtio -monitor unix:mon,server,nowait -drive file=d.qcow2,if=virtio -cdrom seed.iso -netdev user,id=n,hostfwd=tcp::2222-:22 -device virtio-net,netdev=n -display none -serial file:serial.log -daemonize -pidfile pid
   for _ in $(seq 100); do v true && { echo "FATO ligou em ${SECONDS}s"; return 0; }; sleep 2; done
   echo "FATO NAO LIGOU"; tail -30 serial.log; return 1
 }
