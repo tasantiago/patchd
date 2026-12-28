@@ -210,6 +210,15 @@ func (a *api) tgProvCommand(ctx context.Context, c *telegram.Client, chat int64,
 		return
 	}
 	h := telegram.Fmt("🧰 <b>Provisionamento</b>: %s\n", counted(len(hits), "ficha", "fichas"))
+	if arg == "" { // o que pede alguém, antes da lista
+		book, err := a.store.ProvisionPlaybook(ctx)
+		if err != nil {
+			a.logger.Error("Telegram: ler o roteiro", "error", err)
+		}
+		if l := a.benchLine(hits, book); l != "" {
+			h += telegram.Fmt("\n⚠️ <b>Pede atenção</b>\n%s\n", l)
+		}
+	}
 	var kb telegram.Keyboard
 	for _, o := range hits[:min(len(hits), tgProvList)] {
 		h += telegram.Fmt("\n<b>%s</b> · ", o.Hostname) + a.tgProvStatus(o)

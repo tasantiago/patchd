@@ -79,6 +79,9 @@ func TestRoteiroDaCasa(t *testing.T) {
 	nova := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000003", uuidA, "ABC1200", "PC-041200")
 	n.inventario(nova, "Windows 11 Pro", "PC-041200", "ABC1200")
 	b = n.ver(sessaoN1, p+"/entrega")
+	if strings.Count(b, `<div class="card so-papel"><h2>Roteiro da casa`) != 1 {
+		t.Error("a lista do papel aparece na tela, ao lado da de marcar")
+	}
 	n.tem("a entrega", b, "falta: pôr no domínio; Abrir o e-mail", "Eu, Rui Lima, recebi o PC-041200, tombo 41200, em ", "Sala ________________. {nada} &lt;b&gt;", `name="volta" value="entrega"`)
 	c, loc, _ := n.manda(sessaoN1, p+"/roteiro", url.Values{"passo": {"Combinar o horário", "pôr no domínio", "Abrir o e-mail <com a pessoa>"}, "estava": {"Combinar o horário"}, "volta": {"entrega"}})
 	if c != http.StatusSeeOther || loc != p+"/entrega?feito=passos#roteiro" {
