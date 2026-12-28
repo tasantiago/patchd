@@ -20,7 +20,7 @@ liga() { # liga <série> <tombo> <disco novo? 1/0>
     -drive file=win.iso,if=none,id=c,media=cdrom,readonly=on -device ide-cd,drive=c,bus=ide.1,bootindex=1 \
     -device qemu-xhci -device usb-tablet -drive file=usb.img,if=none,id=u,format=raw -device usb-storage,drive=u,removable=on \
     -netdev user,id=n -device e1000e,netdev=n -vga std -display none -monitor unix:mon,server,nowait -daemonize -pidfile pid || { echo "FATO nao ligou"; return 1; }
-  for _ in $(seq 25); do mon "sendkey ret"; sleep 1; done; foto partida
+  for _ in $(seq 50); do mon "sendkey ret"; sleep 0.7; done; foto partida
 }
 espera() { # espera <minutos> <arquivo no pen drive que diz que acabou>: uma foto a cada 2 minutos
   local t0=$SECONDS n=0

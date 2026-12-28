@@ -14,13 +14,15 @@ sudo chmod 644 /tmp/blob.txt; ls -la /tmp/blob.txt; file /tmp/blob.txt; xxd /tmp
 python3 - <<'PY'
 import re
 b=open('/tmp/blob.txt','rb').read(); t=(b.decode('utf-16') if b[:2]==b'\xff\xfe' else b.decode('ascii','ignore')).strip('\0\r\n '); print('FATO blob',len(b),'bytes, texto',len(t),t[:24])
-p='/tmp/k/autounattend.xml'; s=open(p,encoding='utf-8',newline='').read(); i=s.index('<settings pass="specialize">')+len('<settings pass="specialize">')
-s=s[:i]+'<component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><Identification><Provisioning><AccountData>'+t+'</AccountData></Provisioning></Identification></component>'+s[i:]
-open(p,'w',encoding='utf-8',newline='').write(s)
-a='/tmp/k/patchd/no-fim.cmd'; t=open(a,newline='').read(); k=t.index('if not exist'); open(a,'w',newline='').write(t[:k]+'nltest /sc_verify:exemplo.teste > %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\nnltest /dsgetdc:exemplo.teste >> %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\n'+t[k:])
+import sys
+open('/tmp/k/patchd/dominio.txt','wb').write(b)
+a='/tmp/k/patchd/agente.cmd'; t2=open(a,newline='').read(); k=t2.rindex('exit /b 0'); open(a,'w',newline='').write(t2[:k]+'djoin /requestodj /loadfile %1\\patchd\\dominio.txt /windowspath %WINDIR% /localos > %WINDIR%\\Setup\\Scripts\\djoin.txt 2>&1\r\n'+t2[k:])
+a='/tmp/k/patchd/no-fim.cmd'; t=open(a,newline='').read(); k=t.index('if not exist'); open(a,'w',newline='').write(t[:k]+'nltest /sc_verify:exemplo.teste > %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\nnltest /sc_change_pwd:exemplo.teste >> %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\nnltest /sc_verify:exemplo.teste >> %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\nnltest /dsgetdc:exemplo.teste >> %WINDIR%\\Setup\\Scripts\\dominio.txt 2>&1\r\n'+t[k:])
 PY
+[ "$1" = troca ] && python3 sonda/prov/troca.py troca >/dev/null; cat /tmp/k/patchd/agente.cmd
 grep -v '^#' sonda/prov/ciclo.sh | sed 's/^MODO=$1; CONTA=suporte; . sonda\/prov\/comum.sh; kit apagar; //; s/; exit 0$//; s/^sudo umount alvo;.*//' > /tmp/ciclo2.sh
 . /tmp/ciclo2.sh
-sudo cat alvo/Windows/Setup/Scripts/dominio.txt | tr -d '\r' | sed 's/^/FATO dominio: /'; sudo sh -c 'cat alvo/Windows/debug/NetSetup.LOG' | tr -d '\0\r' | tail -40 | cut -c1-200 | sed 's/^/netsetup: /'
+sudo cat alvo/Windows/Setup/Scripts/djoin.txt alvo/Windows/Setup/Scripts/dominio.txt | tr -d '\r' | sed 's/^/FATO dominio: /'; sudo sh -c 'cat alvo/Windows/debug/NetSetup.LOG' | tr -d '\0\r' | tail -40 | cut -c1-200 | sed 's/^/netsetup: /'
 sudo find alvo -xdev -type f -size -30M \( -path '*Panther*' -o -path '*Setup*' -o -iname '*.log' \) -print0 2>/dev/null | sudo xargs -0 grep -laF "$(python3 -c "b=open('/tmp/blob.txt','rb').read(); print((b.decode('utf-16') if b[:2]==b'\xff\xfe' else b.decode('ascii','ignore')).strip(chr(0)+' \r\n')[200:260])")" 2>/dev/null | sed 's/^/FATO o arquivo do domínio ficou em: /'
+sudo ldbsearch -H /var/lib/samba/private/sam.ldb '(sAMAccountName=PC-041200$)' pwdLastSet lastLogon operatingSystem msDS-KeyVersionNumber 2>/dev/null | grep -i 'pwdLastSet\|KeyVersion\|operatingSystem' | sed 's/^/FATO conta: /'
 sudo umount alvo; sudo qemu-nbd -d /dev/nbd0 >/dev/null; exit 0
