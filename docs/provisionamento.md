@@ -131,9 +131,14 @@ outra vez, só existe para a ficha que tem a série, e só vale para o computado
 No Windows, também para se o computador ligou no modo antigo (BIOS ou *Legacy*): as partições são as do UEFI.
 
 **Nenhum disco aparece.** Nos computadores com o disco atrás do Intel VMD ou RST, o instalador do Windows não o enxerga sem o driver do fabricante: a conferência
-para e diz isso. Há dois caminhos: na configuração da placa, mudar VMD, RST ou RAID para **AHCI** (ou NVMe); ou baixar o driver no site do fabricante, extrair, e
-pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também
-para o Windows instalado. O mesmo vale para a placa de rede que o Windows não conhece.
+para e diz isso. Há dois caminhos:
+
+1. Na configuração da placa, mudar VMD, RST ou RAID para **AHCI** (ou NVMe). É o mais simples.
+2. Baixar o driver no site do fabricante, extrair, e pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive, com o pacote de **disco
+   escolhido na tela**. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também para o Windows instalado. *Apagar sem perguntar* não vale aqui: o disco
+   só aparece depois do pen drive, e a conferência se recusa.
+
+O mesmo vale para a placa de rede que o Windows não conhece.
 
 **De volta ao instalador.** O computador que dá a partida pelo pen drive antes do disco volta ao começo quando reinicia no meio da instalação. O pen drive percebe
 que já passou por ali e pergunta antes de refazer: responda *Não*, tire o pen drive e ligue de novo.
@@ -164,7 +169,8 @@ de tocar no disco e mostra a série na tela.
 - No domínio, a página dá as linhas do `djoin` de todos, para rodar de uma vez; escolha os arquivos juntos, e o patchd acha de quem é cada um.
 - Um pen drive serve a um computador por vez. Para fazer vários ao mesmo tempo, copie o mesmo pacote para outros.
 - **No Windows, não tire o pen drive no primeiro reinício**: é depois dele que o computador recebe o nome, a conta e o agente. Tire na tela de entrada, ou quando a
-  ficha disser que o sistema está no disco. Tirado antes, o computador fica com o nome `PROVISORIO`: refaça a instalação.
+  ficha disser que o sistema está no disco. Tirado antes, o Windows pergunta tudo, como numa instalação comum, e fica sem o agente: refaça a instalação.
+- O pen drive para vários do Windows precisa aceitar gravação: a resposta de cada computador é posta na raiz na hora da instalação dele.
 - As senhas das contas locais ficam em `patchd/fichas/<ficha>/patchd/LEIA-ME.txt`.
 - Baixar de novo, por esta página ou pela da ficha, invalida o pacote anterior daqueles computadores.
 

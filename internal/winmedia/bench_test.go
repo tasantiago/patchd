@@ -35,11 +35,16 @@ func TestVariosNoMesmoPenDrive(t *testing.T) {
 	}
 	p := abre(t, w.Bytes())
 	comum := p["autounattend.xml"]
-	for _, q := range []string{"<ComputerName>PROVISORIO</ComputerName>", `%d:\patchd\confere.cmd`, `%d:\patchd\agente.cmd`, "<WillWipeDisk>true"} {
+	for _, q := range []string{`%d:\patchd\confere.cmd`, "<WillWipeDisk>true"} {
 		if !strings.Contains(comum, q) {
 			t.Errorf("a resposta comum não tem %q", q)
 		}
 	}
+	// A comum só vai até o disco: com o resto nela, o Windows usaria o dela, e não o da ficha.
+	if strings.Contains(comum, "specialize") || strings.Contains(comum, "oobeSystem") || strings.Contains(comum, "ComputerName") || !strings.HasSuffix(comum, "</unattend>\r\n") {
+		t.Errorf("a resposta comum: %s", comum)
+	}
+	valores(t, []byte(comum))
 	vbs := deUTF16(t, p["patchd/escolhe.vbs"])
 	for i, k := range b.Kits {
 		dir := fmt.Sprintf("patchd/fichas/%d/", k.Order)
@@ -49,7 +54,7 @@ func TestVariosNoMesmoPenDrive(t *testing.T) {
 		if !strings.Contains(vbs, fmt.Sprintf("Case \"%s\" FichaDe = %d\r\n", k.Serial, k.Order)) || !strings.Contains(p["patchd/LEIA-ME.txt"], k.Serial) {
 			t.Errorf("a ficha %d não está na lista", k.Order)
 		}
-		if p[dir+"patchd/patchd-agente.msi"] != fmt.Sprintf("msi %d", i) || p[dir+"patchd/nome.txt"] != k.Answer.Computer+"\r\n" || !strings.Contains(p[dir+"autounattend.xml"], "<ComputerName>"+k.Answer.Computer+"<") ||
+		if p[dir+"patchd/patchd-agente.msi"] != fmt.Sprintf("msi %d", i) || !strings.Contains(p[dir+"autounattend.xml"], "<ComputerName>"+k.Answer.Computer+"<") ||
 			!strings.Contains(p[dir+"autounattend.xml"], k.Answer.Password) || !strings.Contains(p[dir+"patchd/sinal.txt"], k.Token) || (p[dir+"patchd/dominio.txt"] != "") != (i == 1) {
 			t.Errorf("a pasta da ficha %d", k.Order)
 		}
@@ -63,10 +68,14 @@ func TestVariosNoMesmoPenDrive(t *testing.T) {
 		}
 	}
 	c := p["patchd/confere.cmd"]
-	if strings.Index(c, "drvload") > strings.Index(c, "escolhe.vbs") || !strings.Contains(c, "goto para") || !strings.Contains(c, `call %1\patchd\fichas\%F%\patchd\confere.cmd %1\patchd\fichas\%F%`) {
+	if !strings.Contains(c, "goto para") || !strings.Contains(c, `call %1\patchd\fichas\%F%\patchd\confere.cmd %1\patchd\fichas\%F%`) {
 		t.Errorf("a conferência: %s", c)
 	}
-	if c := p["patchd/agente.cmd"]; !strings.Contains(c, `copy /y %P%\autounattend.xml %WINDIR%\Panther\unattend.xml`) || strings.Index(c, "copy") > strings.Index(c, "call %P%") {
+	// A resposta da ficha só vai para a raiz depois de conferida, e uma que não coube para tudo.
+	if i, j := strings.Index(c, "call %1"), strings.Index(c, `copy /y %1\patchd\fichas\%F%\autounattend.xml %1\Unattend.xml >nul && exit /b 0`); i < 0 || j < i {
+		t.Errorf("a resposta da ficha: %s", c)
+	}
+	if c := p["patchd/agente.cmd"]; !strings.Contains(c, `del /f /q %1\Unattend.xml`) || !strings.Contains(c, `call %1\patchd\fichas\%F%\patchd\agente.cmd %1\patchd\fichas\%F%`) {
 		t.Errorf("o passo do agente: %s", c)
 	}
 }
