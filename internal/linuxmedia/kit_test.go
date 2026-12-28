@@ -279,5 +279,6 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 		for nome, d := range pacote(t, k) {
 			escreve(t, filepath.Join(dir, string(f)), map[string]string{nome: d})
 		}
+		escreve(t, filepath.Join(dir, string(f)+"-varios"), pacoteDeVarios(t, bancada(f)))
 	}
 }
