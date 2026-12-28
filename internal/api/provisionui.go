@@ -60,10 +60,10 @@ type stageTile struct {
 // stageTiles: quantos computadores há em cada etapa. chosen: a que a pessoa escolheu ver.
 func stageTiles(cards []orderCard, chosen string, support, authorize bool) []stageTile {
 	l := []stageTile{
-		{ID: stageIDs[0], Label: "Falta autorizar", Hint: "alguém confere e libera", Icon: template.HTML(icAutoriza)},
-		{ID: stageIDs[1], Label: "Pode formatar", Hint: "é a vez do técnico", Icon: template.HTML(icPenDrive)},
-		{ID: stageIDs[2], Label: "Instalando", Hint: "o pen drive conta sozinho", Icon: template.HTML(icInstala)},
-		{ID: stageIDs[3], Label: "Conferir e entregar", Hint: "voltaram com o agente", Icon: template.HTML(icEntrega)}} // #nosec G203 -- os desenhos são constantes daqui
+		{ID: stageIDs[0], Label: "Falta autorizar", Hint: "Aguardando revisão", Icon: template.HTML(icAutoriza)},
+		{ID: stageIDs[1], Label: "Pode formatar", Hint: "Liberados para instalação", Icon: template.HTML(icPenDrive)},
+		{ID: stageIDs[2], Label: "Instalando", Hint: "Em instalação pelo pen drive", Icon: template.HTML(icInstala)},
+		{ID: stageIDs[3], Label: "Conferir e entregar", Hint: "Agente conectado", Icon: template.HTML(icEntrega)}} // #nosec G203 -- os desenhos são constantes daqui
 	ready := 0
 	for _, c := range cards {
 		l[c.Lane].N++
@@ -210,6 +210,33 @@ func (c orderCard) PathText() string {
 }
 
 func init() {
+	template.Must(pages.New("pv-desenho").Parse(`<svg class="pv-art" viewBox="0 0 300 172" fill="none" aria-hidden="true">
+<defs>
+<linearGradient id="pv-screen" x2="1" y2="1"><stop stop-color="#3784ea"/><stop offset="1" stop-color="#154486"/></linearGradient>
+<linearGradient id="pv-edge" x2=".75" y2="1"><stop stop-color="#e5f4ff"/><stop offset="1" stop-color="#8dbdfd"/></linearGradient>
+<pattern id="pv-dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#a1cafb"/></pattern>
+</defs>
+<path fill="url(#pv-dots)" opacity=".28" d="M0 15h300v140H0z"/>
+<ellipse fill="#092b61" opacity=".38" cx="152" cy="152" rx="117" ry="7"/>
+<g stroke="#94c6ff" stroke-width="1.5" stroke-linejoin="round">
+<rect x="196" y="41" width="55" height="109" rx="8" fill="#183b72"/>
+<rect x="210" y="41" width="41" height="109" rx="8" fill="#205eba"/>
+<path d="M219 55h23m-23 6h23m-23 6h23" opacity=".65"/>
+<circle cx="231" cy="134" r="4" fill="#6ce3d5"/>
+<path d="M112 117h31l5 29h-41z" fill="#689edd"/>
+<rect x="84" y="145" width="86" height="6" rx="3" fill="url(#pv-edge)"/>
+<rect x="41" y="21" width="172" height="105" rx="8" fill="#102d5d"/>
+<rect x="47" y="27" width="160" height="88" rx="4" fill="url(#pv-screen)" stroke="none"/>
+</g>
+<g stroke="#f2f9ff" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="127" cy="61" r="19" stroke-opacity=".35" fill="#153f80" fill-opacity=".28"/>
+<path d="M127 50v20m-8-8 8 8 8-8" stroke-width="3"/>
+<path d="M82 94h90" stroke-width="5" opacity=".32"/><path d="M82 94h65" stroke-width="5"/>
+<path d="M123 120h8" stroke-width="2"/>
+<circle cx="204" cy="109" r="22" fill="#16baa5" stroke-width="3"/><path d="M194 109l7 7 13-14" stroke-width="4"/>
+<path d="M20 67h9m-4.5-4.5v9M226 17h8m-4-4v8m36 71h11m-5.5-5.5v11" opacity=".75" stroke-width="2"/>
+</g></svg>`))
+
 	template.Must(pages.New("pv-abas").Parse(`{{define "pv-abas"}}<nav class="abas pv-abas" aria-label="Provisionamento">{{range .}}<a href="{{.Href}}"{{if .On}} class="ativa" aria-current="page"{{end}}>{{.Icon}}{{.Label}}</a>{{end}}</nav>{{end}}
 {{define "pv-nivel"}}<span class="pv-nivel">{{if eq . "ok"}}` + icCerto + `{{else if eq . "grave"}}` + icPare + `{{else}}` + icOlhe + `{{end}}</span>{{end}}
 {{define "pv-trilha"}}<ol class="pv-trilha" aria-label="O caminho deste computador">{{range .}}<li{{with .Class}} class="{{.}}"{{end}}{{if eq .Class "agora"}} aria-current="step"{{end}}><span class="pv-bola" aria-hidden="true">{{if eq .Class "feito"}}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>{{else if eq .Class "parou"}}!{{end}}</span><b>{{.Label}}</b>{{if .When}}<small>{{.When}}</small>{{end}}{{if .Who}}<small>{{.Who}}</small>{{end}}<span class="sr">{{if eq .Class "feito"}}feita{{else if eq .Class "agora"}}é aqui que está{{else if eq .Class "parou"}}parou aqui{{else}}ainda não{{end}}</span></li>{{end}}</ol>{{end}}

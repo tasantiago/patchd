@@ -277,9 +277,9 @@ func (a *api) provisionPackAction(w http.ResponseWriter, r *http.Request, s pane
 }
 
 func init() {
-	template.Must(pages.New("provisionamento-pendrive").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Um pacote só para os computadores que vão receber a mesma imagem. Cada um acha a própria ficha pelo número de série; quem não está na lista para antes de tocar no disco.</p></div></header>
+	template.Must(pages.New("provisionamento-pendrive").Parse(`{{template "topo" .}}<div class="pv-area">
 {{template "pv-abas" (abasProvisionamento "inicio")}}
+<header class="pv-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Use uma imagem para vários computadores. O instalador confere a série e só continua se encontrar a ficha do equipamento.</p></div></header>
 {{if not .Images}}<div class="card"><p class="vazio"><strong>Nenhum computador pode ser formatado agora.</strong> O pen drive sai depois de a formatação ser autorizada, em <a href="/painel/provisionamento/autorizar">Autorizar vários</a> ou na página de cada um.</p></div>{{else}}
 {{$sel := .Image.ID}}{{if gt (len .Images) 1}}<nav class="pv-imagem-de" aria-label="Imagem">{{range .Images}}<a href="?imagem={{.ID}}"{{if eq .ID $sel}} class="ativa" aria-current="page"{{end}}>{{template "pv-sistema" (eq .OS "linux")}}<span><b>{{.Name}}</b><small class="muted">{{.Ready}} {{if eq .Ready 1}}computador{{else}}computadores{{end}}</small></span></a>{{end}}</nav>{{end}}
 {{if not .Image.ID}}<p class="muted">Escolha a imagem.</p>{{else if .Problem}}<div class="card"><h2>{{.Image.Name}}</h2><p class="aviso atencao">Não dá para gerar agora: {{.Problem}}.</p></div>{{else if not .Rows}}<div class="card"><h2>{{.Image.Name}}</h2><p class="vazio">Nenhuma ficha autorizada desta imagem tem o número de série.</p></div>{{else}}
@@ -296,5 +296,5 @@ func init() {
 <section class="card"><h2>3. Baixe, copie e ligue</h2><ol class="pv-passos"><li><b>Baixe os arquivos</b> dos computadores marcados.<p class="acoes"><button type="submit">Baixar os arquivos (.zip)</button></p><p class="muted">Guarde como uma senha: tem o token e a senha local de todos. Baixar de novo invalida o anterior, também o que saiu da página de cada um.</p></li>
 <li><b>Ponha no pen drive.</b> {{.Where}} O LEIA-ME explica passo a passo. O mesmo pacote pode ir em vários pen drives, para fazer mais de um computador ao mesmo tempo.</li>
 {{template "pv-boot"}}</ol></section></form>{{end}}{{end}}
-{{template "fim"}}`))
+</div>{{template "fim"}}`))
 }
