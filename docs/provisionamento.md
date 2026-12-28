@@ -233,6 +233,16 @@ destaque: formatar pode não estar resolvendo o problema dele. A formatação ta
 
 *Sem ficha* não é acusação: um computador com dois sistemas (dual boot) e a troca do disco também aparecem assim.
 
+### A bancada
+
+**Provisionamento › Bancada** põe todos os computadores em andamento numa tela só, cada um na coluna do ponto em que está: falta autorizar, pode formatar,
+instalando, conferir e entregar, e os entregues de hoje. O que precisa de alguém vem primeiro, com o motivo: a autorização que venceu, a instalação há mais de 3
+horas sem sinal, o pen drive ligado no computador errado, a ficha esperando há mais de 3 dias. A página se atualiza a cada minuto; o **Modo TV** serve para a
+tela da oficina.
+
+Embaixo, **Quanto tempo leva**: a mediana dos últimos 90 dias, da ficha à autorização, da autorização à volta e da volta à entrega. É por aí que se vê onde o
+trabalho espera.
+
 ## 8. Acompanhar pelo Telegram
 
 **No canal**, cada computador tem uma mensagem só, que se atualiza no lugar: falta autorizar, pode formatar até quando, entregue. Quando ele **volta**, sai uma
@@ -242,7 +252,7 @@ quem já escolheu os avisos do canal o marca em Configuração › Parâmetros �
 
 **No robô**:
 
-- `/fichas` lista os computadores em andamento; `/fichas 41200` abre um, pelo tombo, pela série ou pelo nome;
+- `/fichas` lista os computadores em andamento, com o que pede atenção no alto; `/fichas 41200` abre um, pelo tombo, pela série ou pelo nome;
 - na que falta autorizar, os avisos das conferências e **Autorizar a formatação**, por 3 dias, com o código do autenticador;
 - na autorizada, **Desfazer a autorização**, com o porquê;
 - na que voltou, a conferência inteira e **Registrar a entrega**: escreva quem recebeu, e o código. Dá para fazer do lado da mesa da pessoa. O relatório para

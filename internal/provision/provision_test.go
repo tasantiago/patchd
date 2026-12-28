@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestImagem(t *testing.T) {
@@ -177,5 +178,23 @@ func TestRoteiro(t *testing.T) {
 	// O que a pessoa escreveu num campo não vira outro campo.
 	if g := FillTerms("{pessoa} {tombo} {serie}", map[string]string{"pessoa": "{tombo}", "tombo": "41200"}); g != "{tombo} 41200 ________________" {
 		t.Errorf("termo: %q", g)
+	}
+}
+
+func TestTempos(t *testing.T) {
+	z := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	em := func(h int) *time.Time { x := z.Add(time.Duration(h) * time.Hour); return &x }
+	l := []Order{
+		{State: Delivered, CreatedAt: z, AuthorizedAt: em(1), InstalledAt: em(3), ClosedAt: em(10)},
+		{State: Delivered, CreatedAt: z, AuthorizedAt: em(3), InstalledAt: em(7), ClosedAt: em(8)},
+		{State: Delivered, CreatedAt: z, InstalledAt: em(1), ClosedAt: em(400)},                  // sem autorização
+		{State: Delivered, CreatedAt: z.Add(-900 * time.Hour), ClosedAt: em(-1)},                 // de antes do período
+		{State: Canceled, CreatedAt: z, ClosedAt: em(1)}, {State: Installed, InstalledAt: em(1)}, // não chegaram ao fim
+	}
+	if g := PaceOf(l, z); g != (Pace{Delivered: 3, Approve: 2 * time.Hour, Install: 3 * time.Hour, Deliver: 7 * time.Hour, Total: 10 * time.Hour}) {
+		t.Errorf("tempos: %+v", g)
+	}
+	if g := PaceOf(nil, z); g != (Pace{}) {
+		t.Errorf("nenhum: %+v", g)
 	}
 }

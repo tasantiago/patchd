@@ -111,7 +111,11 @@ func (a *api) stepGroups(o provision.Order, b provision.Playbook) (out []stepGro
 			out = append(out, g)
 		}
 	}
-	group("Antes de formatar", provision.StepsFor(b.Before, o.ImageOS))
+	before := provision.StepsFor(b.Before, o.ImageOS)
+	if o.InstalledAt != nil { // o computador já voltou: o que não foi feito antes não se cobra mais
+		before = slices.DeleteFunc(before, func(s string) bool { return o.Done(s) == nil })
+	}
+	group("Antes de formatar", before)
 	group("Depois que ele voltar", provision.StepsFor(b.After, o.ImageOS))
 	var gone []string
 	for _, t := range o.Steps {
