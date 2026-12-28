@@ -3,6 +3,7 @@
 MODO=$1; CONTA=suporte; . sonda/prov/comum.sh; SER=ABC1200; PASTA=/tmp/k
 if [ "$2" = varios ]; then ficha 41201 ABC1201 PC-041201 1; MEIO=$N; ficha 41202 ABC1202 PC-041202 1; N=$MEIO; SER=ABC1201; PASTA=/tmp/k/patchd/fichas/$N
   pg -o $D/k.zip -w "FATO pen drive de varios: %{http_code} %{size_download} %{content_type}\n" -H "Origin: $P" $P/painel/provisionamento/pendrive -F imagem=1 -F ficha=1 -F ficha=2 -F ficha=3 -F disco=apagar -F quantos=3; mkdir -p /tmp/k; unzip -o -q $D/k.zip -d /tmp/k
+  [ -n "$3" ] && python3 sonda/prov/muda.py $3
 else kit apagar; fi; find /tmp/k -type f | xargs ls -la; cat /tmp/k/patchd/agente.cmd /tmp/k/patchd/no-fim.cmd; wait $ISO; cat /tmp/iso.txt; cd /mnt/vm; pendrive /tmp/k 200M
 [ $MODO = msdm ] && { python3 -c "import struct,sys; k=b'VK7JG-NPHTM-C97JM-9MPGT-3V66T'; open('msdm.bin','wb').write(struct.pack('<IIIII',1,0,1,0,len(k))+k)"; MAIS="-acpitable sig=MSDM,rev=3,oem_id=PATCHD,oem_table_id=TESTE,oem_rev=1,asl_compiler_id=TEST,asl_compiler_rev=1,data=msdm.bin"; }
 liga $SER 041200; T0=$SECONDS; V=
@@ -17,6 +18,7 @@ sudo ls -la alvo/Windows/Setup/Scripts "alvo/Program Files/patchd" alvo/ProgramD
 sudo cat alvo/ProgramData/patchd/logs/*.log 2>/dev/null | tr -d '\0\r' | tail -15 | cut -c1-250 | sed 's/^/log: /'
 sudo find alvo/Windows/Panther alvo/Windows/System32/Sysprep -iname '*unattend*' 2>/dev/null | while read f; do echo "FATO $f: senha $(sudo grep -ac "$SN" "$f"), apagada $(sudo grep -ac SENSITIVE "$f")"; done; echo "FATO arquivos com o token: $(sudo grep -rlaE 'patchd_enr_[A-Za-z0-9_-]{20}' alvo/Windows/Setup alvo/Windows/Panther alvo/Windows/Temp alvo/ProgramData/patchd 2>/dev/null | head)"
 sudo find alvo -xdev -path alvo/Windows/WinSxS -prune -o -type f -size -30M \( -iname '*.xml' -o -iname '*.log' -o -iname '*.txt' -o -iname '*.cmd' -o -iname '*.etl' -o -iname '*.dat' -o -iname '*.ini' -o -iname '*.json' \) -print0 2>/dev/null | sudo xargs -0 grep -laF "$SN" 2>/dev/null | sed 's/^/FATO senha em claro em: /'
+mtype -i usb.img ::/patchd/diario.txt | tr -d "\r" | sed "s/^/FATO diario: /"; for f in alvo/Windows/Panther/setupact.log alvo/Windows/Panther/UnattendGC/setupact.log; do echo "FATO $f"; sudo cat $f | tr -d "\0\r" | grep -ai "unattend\|answer file\|ComputerName" | cut -c1-260 | head -70 | sed "s/^/resposta: /"; done
 sudo umount alvo; sudo qemu-nbd -d /dev/nbd0 >/dev/null; grep "level=ERROR" $D/srv.log | cut -c1-300 | head -5
 sudo sh -c 'true'; [ "$2" = varios ] && { echo "##### de novo, com o pen drive no lugar"; liga $SER 041200 0; for i in 1 2 3 4; do sleep 40; foto denovo$i 900; done; kill $(cat pid); }
 exit 0

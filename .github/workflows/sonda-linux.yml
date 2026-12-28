@@ -1,4 +1,4 @@
-# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 18)
+# Temporário: colhe os fatos do instalador do Windows. Sai antes da PR. (prov 19)
 name: sonda-linux
 on:
   push:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alvo: ["prov/ciclo kms varios", "prov/linux ubuntu varios", "prov/linux fedora varios", "prov/linux debian varios"]
+        alvo: ["prov/ciclo kms varios raiz", "prov/ciclo kms varios volta", "prov/ciclo kms varios xpe", "prov/ciclo kms varios propria"]
         onde: [ubuntu-24.04]
     runs-on: ${{ matrix.onde }}
     timeout-minutes: 100
@@ -25,7 +25,7 @@ jobs:
           cache: false
       - run: |
           set -- ${{ matrix.alvo }}
-          bash sonda/$1.sh $2 $3
+          bash sonda/$1.sh $2 $3 $4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
