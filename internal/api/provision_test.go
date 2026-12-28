@@ -143,7 +143,7 @@ func TestProvisionamentoFicha(t *testing.T) {
 		n.tem("busca "+q, n.ver(sessaoN1, nova+"?q="+q), `name="maquina" value="PC-041200"`, `name="tombo" inputmode="numeric" maxlength="20" value="41200"`, `value="ABC1200"`, `value="PROTOCOLO"`, `value="SALA 712"`, `required autocapitalize="characters" spellcheck="false" value="PC-041200"`)
 	}
 	n.tem("série genérica fica de fora", n.ver(sessaoN1, nova+"?q=41202"), `id="pv-serie" name="serie" maxlength="120" autocapitalize="characters" spellcheck="false" value=""`)
-	n.tem("vários", n.ver(sessaoN1, nova+"?q=PC-04"), "Mais de um computador combina", "maquina=PC-041200", "maquina=PC-041201", "maquina=PC-041202")
+	n.tem("vários", n.ver(sessaoN1, nova+"?q=PC-04"), "Qual destes?", "maquina=PC-041200", "maquina=PC-041201", "maquina=PC-041202")
 	n.tem("só no patrimônio", n.ver(sessaoN1, nova+"?q=50300"), "Está no patrimônio (MICROCOMPUTADOR), e ainda não tem o agente", `value="PC-050300"`, `value="PROTOCOLO"`)
 	n.tem("em lugar nenhum", n.ver(sessaoN1, nova+"?q=NOVO99"), "não está no parque nem no patrimônio", `value="NOVO99"`)
 	if r := pagina(h, "GET", nova+"?maquina=nao-existe", sessaoN1, nil); r.Code != http.StatusNotFound {
@@ -186,7 +186,7 @@ func TestProvisionamentoFicha(t *testing.T) {
 		t.Errorf("duas fichas: %d", c)
 	}
 	// O setor que já recebeu uma imagem a sugere.
-	n.tem("sugestão do setor", n.ver(sessaoN1, nova+"?q=50300"), `<option value="1" selected>Windows 11 Pro 25H2`, "a última que este setor recebeu")
+	n.tem("sugestão do setor", n.ver(sessaoN1, nova+"?q=50300"), `value="1" required checked>`, "a última que este setor recebeu")
 
 	// Alterar guarda o que mudou.
 	n.tem("alterar", n.ver(sessaoN1, "/painel/provisionamento/1/alterar"), "Alterar a ficha", `action="/painel/provisionamento/1"`, `value="Rui Lima"`)

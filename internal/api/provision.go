@@ -171,6 +171,11 @@ type provisionTarget struct {
 	Href, Local, Who string
 }
 
+// Linux: para o desenho do sistema, na lista.
+func (t provisionTarget) Linux() bool {
+	return t.OS != "" && !strings.Contains(strings.ToLower(t.OS), "windows")
+}
+
 // provisionFind acha o computador pelo tombo, pela série ou pelo nome. hits com um só: é ele. asset: o bem do patrimônio, sem computador no parque.
 func provisionFind(all []equip, assets map[string]store.AssetLocation, q string) (hits []equip, asset store.AssetLocation) {
 	q = provision.Line(q)
@@ -217,6 +222,12 @@ type provisionForm struct {
 	Groups []groupChoice
 	Old    string // o nome do computador que este substitui
 }
+
+// ManyImages: com muitas, a lista de escolher; com poucas, um cartão para cada uma.
+func (f provisionForm) ManyImages() bool { return len(f.Images) > 12 }
+
+// HasExtras: a parte opcional já tem algo escrito, e por isso nasce aberta.
+func (f provisionForm) HasExtras() bool { return f.Old != "" || f.Ticket != "" || f.Reason != "" }
 
 // groupChoice é um grupo da Padronização, marcado quando o computador (ou o último do setor) já estava nele.
 type groupChoice struct {
@@ -301,13 +312,19 @@ func (a *api) provisionNewPage(w http.ResponseWriter, r *http.Request, s panel.S
 	switch {
 	case len(hits) > 1:
 		v.More = len(hits) > maxProvisionHits
+		slices.SortStableFunc(hits, func(x, y equip) int { return cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
 		for _, e := range hits[:min(len(hits), maxProvisionHits)] {
 			v.Hits = append(v.Hits, provisionTarget{equip: e, Href: link(e.ID), Local: e.localText(), Who: strings.Join(whoUses(e), ", ")})
 		}
 		a.render(w, r, http.StatusOK, "provisionamento-nova", v)
 		return
 	case len(hits) == 1:
-		o = orderFrom(hits[0])
+		if o = orderFrom(hits[0]); o.Tombo == "" { // sem o patrimônio importado: o tombo é o que a pessoa escreveu, se for ele que está no fim do nome
+			name := firstLabel(hits[0].Name)
+			if t := patrimonio.Normalize(q); t != "" && patrimonio.Normalize(name[len(strings.TrimRight(name, "0123456789")):]) == t {
+				o.Tombo = t
+			}
+		}
 	case asset.Tombo != "":
 		o = provision.Order{Tombo: asset.Tombo, Building: asset.Building, Room: asset.Room, Unit: asset.Unit}
 		v.Note = "Está no patrimônio" + map[bool]string{true: " (" + asset.Description + ")"}[asset.Description != ""] + ", e ainda não tem o agente: confira o número de série na etiqueta do equipamento."
@@ -1106,38 +1123,39 @@ func init() {
 {{if .Closed}}<div class="card"><div class="card-cab"><h2>Últimas encerradas</h2><a class="btn sec" href="/painel/provisionamento/historico">Histórico completo</a></div><ul class="pv-fim">{{range .Closed}}<li><a href="{{.Href}}">{{.Hostname}}</a><span class="nivel-pill {{.Class}}">{{.StateText}}</span><span class="pv-para">{{with .Delivery}}{{if .To}}a {{.To}}{{end}}{{end}}{{if and .Delivery .Place}} · {{end}}{{.Place}}</span><small class="muted">{{.Closed}} · {{.ClosedBy}}</small></li>{{end}}</ul></div>{{end}}
 {{template "fim"}}`))
 
-	template.Must(pages.New("prov-busca").Parse(`{{define "prov-busca"}}<form class="busca" method="get" action="/painel/provisionamento/nova"><label class="sr" for="prov-q">Tombo, número de série ou nome do computador</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required placeholder="Tombo, número de série ou nome do computador"><button type="submit">Continuar</button></form>
-<p class="muted">O tombo está na plaqueta do patrimônio; a série, na etiqueta do fabricante. O que o patchd já sabe do computador vem preenchido.</p>{{end}}{{define "prov-troca"}}<form class="busca" method="get" action="/painel/provisionamento/nova"><input type="hidden" name="substitui" value="{{.SwapID}}"><label class="sr" for="prov-q">Tombo, número de série ou nome do computador novo</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required placeholder="Tombo, número de série ou nome do computador novo"><button type="submit">Continuar</button></form>
-<p class="muted">O novo pode estar no parque, só no patrimônio, ou ainda na caixa: aí, escreva o tombo ou a série da etiqueta.</p>{{end}}`))
+	template.Must(pages.New("prov-busca").Parse(`{{define "prov-busca"}}<form class="busca" method="get" action="/painel/provisionamento/nova">{{if .SwapID}}<input type="hidden" name="substitui" value="{{.SwapID}}">{{end}}<label class="sr" for="prov-q">Tombo, número de série ou nome do computador{{if .SwapID}} novo{{end}}</label><input type="search" id="prov-q" name="q" value="{{.Q}}" maxlength="120" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Tombo, número de série ou nome"{{if not .Hits}} autofocus{{end}}><button type="submit">Continuar</button></form>{{end}}`))
 
 	template.Must(pages.New("provisionamento-nova").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1>{{if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p>{{end}}</div></header>
 {{template "pv-abas" (abasProvisionamento "inicio")}}
-{{if .Hits}}<p class="muted">Mais de um computador combina com “{{.Q}}”{{if .More}}. Estes são os primeiros: escreva mais para achar o certo{{end}}.</p>
-<div class="card"><div class="tabela"><table><thead><tr><th>Computador</th><th>Tombo</th><th>Série</th><th>Onde está</th><th>Quem usa</th></tr></thead><tbody>
-{{range .Hits}}<tr><td><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a></td><td>{{if .Asset.Tombo}}<code>{{.Asset.Tombo}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{if .Serial}}<code>{{.Serial}}</code>{{else}}<span class="muted">—</span>{{end}}</td><td>{{.Local}}</td><td>{{.Who}}</td></tr>{{end}}</tbody></table></div></div>
-<div class="card">{{if .SwapID}}{{template "prov-troca" .}}{{else}}{{template "prov-busca" .}}{{end}}</div>
+{{if .Hits}}<div class="card"><div class="card-cab"><h2>Qual destes?</h2><span class="muted">Combinam com “{{.Q}}”{{if .More}}. São os primeiros: escreva mais para achar o certo{{end}}</span></div>
+<ul class="pv-lista pv-achados">{{range .Hits}}<li class="pv-item">{{template "pv-sistema" .Linux}}<div class="pv-quem"><a href="{{.Href}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a><small class="muted">{{if .Asset.Tombo}}tombo {{.Asset.Tombo}}{{if .Serial}} · {{end}}{{end}}{{if .Serial}}série {{.Serial}}{{end}}</small></div><div class="pv-para"><span>{{.Local}}</span>{{if .Who}}<small class="muted">{{.Who}}</small>{{end}}</div><div class="pv-fazer"><a class="btn sec" href="{{.Href}}" aria-label="Escolher {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}">É este</a></div></li>{{end}}</ul></div>
+<div class="card"><h2>Nenhum deles?</h2>{{template "prov-busca" .}}</div>
 {{else if .Form}}{{if .Swap}}<p class="aviso ok" id="troca">No lugar do {{.Swap}}. O destino e quem usa vieram dele; confira.</p>{{end}}{{if .Unknown}}<p class="aviso atencao">“{{.Q}}” não está no parque nem no patrimônio. Confira se foi escrito certo; se for um computador novo, preencha o que falta.</p>{{end}}{{if .Note}}<p class="aviso ok">{{.Note}}</p>{{end}}
-{{with .Form}}<form class="formulario" method="post" action="{{.Action}}">{{if .MachineID}}<input type="hidden" name="maquina" value="{{.MachineID}}">{{end}}
-<div class="card"><h2>O computador</h2>{{if .Known}}<p class="muted">{{.Known}}</p>{{end}}
-<div class="campo"><label for="pv-tombo">Tombo</label><input type="text" id="pv-tombo" name="tombo" inputmode="numeric" maxlength="20" value="{{.Tombo}}"></div>
-<div class="campo"><label for="pv-serie">Número de série</label><input type="text" id="pv-serie" name="serie" maxlength="120" autocapitalize="characters" spellcheck="false" value="{{.Serial}}"><small class="muted">É pela série que o patchd reconhece o computador quando ele volta formatado. Sem ela, o nome precisa ter o tombo.</small></div></div>
-<div class="card"><h2>O que ele vai ser</h2>
-<div class="campo"><label for="pv-imagem">Imagem</label><select id="pv-imagem" name="imagem" required><option value="">Escolha</option>{{$sel := .ImageID}}{{range .Images}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}{{if not .Active}} (fora de uso){{end}}</option>{{end}}</select>{{if .Why}}<small class="muted">Sugestão: {{.Why}}.</small>{{end}}</div>
-<div class="campo"><label for="pv-nome">Nome na rede</label><input type="text" id="pv-nome" name="nome" maxlength="63" required autocapitalize="characters" spellcheck="false" value="{{.Hostname}}"><small class="muted">No Windows, até 15 caracteres. Letras sem acento, números e hífen.</small></div></div>
-<div class="card"><h2>Para onde ele vai</h2>
-<div class="campo"><label for="pv-setor">Setor</label><input type="text" id="pv-setor" name="setor" list="pv-setores" maxlength="200" value="{{.Unit}}"><datalist id="pv-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>
-<div class="campo"><label for="pv-sala">Sala</label><input type="text" id="pv-sala" name="sala" maxlength="200" value="{{.Room}}"></div>
-<div class="campo"><label for="pv-predio">Prédio</label><input type="text" id="pv-predio" name="predio" list="pv-predios" maxlength="200" value="{{.Building}}"><datalist id="pv-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div>
+{{with .Form}}<form class="formulario pv-ficha" method="post" action="{{.Action}}">{{if .MachineID}}<input type="hidden" name="maquina" value="{{.MachineID}}">{{end}}
+<section class="card"><h2>O computador</h2>{{if .Known}}<p class="muted">{{.Known}}</p>{{end}}
+<div class="pv-campos"><div class="campo"><label for="pv-tombo">Tombo</label><input type="text" id="pv-tombo" name="tombo" inputmode="numeric" maxlength="20" value="{{.Tombo}}"><small class="muted">O da plaqueta do patrimônio.</small></div>
+<div class="campo"><label for="pv-serie">Número de série</label><input type="text" id="pv-serie" name="serie" maxlength="120" autocapitalize="characters" spellcheck="false" value="{{.Serial}}"><small class="muted">O da etiqueta do fabricante. É por ela que o patchd o reconhece quando ele volta; sem ela, o nome precisa ter o tombo.</small></div></div></section>
+<section class="card"><h2>O que instalar</h2>
+{{$sel := .ImageID}}{{$why := .Why}}{{if .ManyImages}}<div class="campo"><label for="pv-imagem">Imagem</label><select id="pv-imagem" name="imagem" required><option value="">Escolha</option>{{range .Images}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}{{if not .Active}} (fora de uso){{end}}</option>{{end}}</select>{{if .Why}}<small class="muted">Sugestão: {{.Why}}.</small>{{end}}</div>
+{{else}}<fieldset class="escolhas pv-imagens"><legend>Imagem</legend>{{range .Images}}<label class="opcao"><input type="radio" name="imagem" value="{{.ID}}" required{{if eq .ID $sel}} checked{{end}}>{{template "pv-sistema" (eq .OS "linux")}}<span><b>{{.Name}}</b>{{if not .Active}}<small>fora de uso</small>{{else if and $why (eq .ID $sel)}}<small class="pv-sugere">Sugestão: {{$why}}</small>{{end}}<small>{{if .Version}}versão {{.Version}}{{end}}{{if and .Version .Edition}} · {{end}}{{.Edition}}</small></span></label>
+{{end}}</fieldset>{{end}}
+<div class="campo pv-nome"><label for="pv-nome">Nome na rede</label><input type="text" id="pv-nome" name="nome" maxlength="63" required autocapitalize="characters" spellcheck="false" value="{{.Hostname}}"><small class="muted">No Windows, até 15 caracteres. Letras sem acento, números e hífen.</small></div>
+{{if .Groups}}<fieldset class="escolhas pv-grupos"><legend>Os programas do setor</legend>{{range .Groups}}<label class="opcao"><input type="checkbox" name="grupo" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .About}}<small>{{.}}</small>{{end}}</span></label>
+{{end}}</fieldset><p class="muted">São os grupos da Padronização: assim que ele voltar, o agente instala o que eles pedem.</p>{{end}}</section>
+<section class="card"><h2>Para onde ele vai</h2>
+<div class="pv-campos dois"><div class="campo"><label for="pv-setor">Setor</label><input type="text" id="pv-setor" name="setor" list="pv-setores" maxlength="200" value="{{.Unit}}"><datalist id="pv-setores">{{range .Units}}<option value="{{.}}"></option>{{end}}</datalist></div>
 <div class="campo"><label for="pv-pessoa">Quem vai usar</label><input type="text" id="pv-pessoa" name="pessoa" maxlength="120" value="{{.Person}}"></div>
-<div class="campo"><label for="pv-substitui">No lugar de qual computador</label><input type="text" id="pv-substitui" name="substitui" maxlength="400" autocapitalize="characters" spellcheck="false" value="{{.Old}}">{{if .ReplacesID}}<input type="hidden" name="substitui-registro" value="{{.ReplacesID}}">{{end}}<small class="muted">Só na troca: o tombo, a série ou o nome do antigo. O setor, a sala e a pessoa que ficarem em branco vêm dele, e a entrega compara os dois.</small></div>
-<div class="campo"><label for="pv-chamado">Chamado</label><input type="text" id="pv-chamado" name="chamado" maxlength="60" value="{{.Ticket}}"><small class="muted">O número no sistema de chamados, se houver.</small></div>
-<div class="campo"><label for="pv-motivo">Motivo</label><textarea id="pv-motivo" name="motivo" rows="2" maxlength="500" placeholder="Ex.: disco trocado; computador novo para quem chegou. Não escreva senhas.">{{.Reason}}</textarea></div></div>
-{{if .Groups}}<div class="card"><h2>Os programas do setor</h2><p class="muted">Os grupos da Padronização em que ele entra assim que voltar: o agente instala o que eles pedem.</p><fieldset class="escolhas"><legend class="sr">Grupos</legend>{{range .Groups}}<label class="opcao"><input type="checkbox" name="grupo" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .About}}<small>{{.}}</small>{{end}}</span></label>
-{{end}}</fieldset></div>{{end}}
-<p class="acoes"><button type="submit">{{if .New}}Abrir a ficha{{else}}Salvar{{end}}</button> <a href="{{.Action}}">Voltar sem gravar</a></p></form>{{end}}
-{{else if .SwapID}}<p class="muted">Sai o {{.Swap}}.</p><div class="card"><h2>Qual computador vai no lugar dele?</h2>{{template "prov-troca" .}}</div>
-{{else}}<div class="card">{{template "prov-busca" .}}</div>{{end}}
+<div class="campo"><label for="pv-sala">Sala</label><input type="text" id="pv-sala" name="sala" maxlength="200" value="{{.Room}}"></div>
+<div class="campo"><label for="pv-predio">Prédio</label><input type="text" id="pv-predio" name="predio" list="pv-predios" maxlength="200" value="{{.Building}}"><datalist id="pv-predios">{{range .Places}}<option value="{{.}}"></option>{{end}}</datalist></div></div>
+<details class="pv-mais"{{if .HasExtras}} open{{end}}><summary>Troca, chamado e motivo (opcional)</summary>
+<div class="pv-campos"><div class="campo"><label for="pv-substitui">No lugar de qual computador</label><input type="text" id="pv-substitui" name="substitui" maxlength="400" autocapitalize="characters" spellcheck="false" value="{{.Old}}">{{if .ReplacesID}}<input type="hidden" name="substitui-registro" value="{{.ReplacesID}}">{{end}}<small class="muted">Só na troca: o tombo, a série ou o nome do antigo. O setor, a sala e a pessoa que ficarem em branco vêm dele, e a entrega compara os dois.</small></div>
+<div class="campo"><label for="pv-chamado">Chamado</label><input type="text" id="pv-chamado" name="chamado" maxlength="60" value="{{.Ticket}}"><small class="muted">O número no sistema de chamados, se houver.</small></div></div>
+<div class="campo"><label for="pv-motivo">Motivo</label><textarea id="pv-motivo" name="motivo" rows="2" maxlength="500" placeholder="Ex.: disco trocado; computador novo para quem chegou. Não escreva senhas.">{{.Reason}}</textarea></div></details></section>
+<div class="pv-gravar"><button type="submit">{{if .New}}Abrir a ficha{{else}}Salvar{{end}}</button> <a href="{{.Action}}">Voltar sem gravar</a>{{if .New}}<span class="muted">Nada é apagado: depois, alguém confere e autoriza a formatação.</span>{{end}}</div></form>{{end}}
+{{else}}<div class="card pv-achar"><h2>{{if .SwapID}}Qual computador vai no lugar dele?{{else}}Qual computador?{{end}}</h2>{{template "prov-busca" .}}
+<ul class="pv-tipos"><li><b>Já está no parque</b><span>O que o patchd sabe dele vem preenchido: a série, o setor, a sala e quem usa.</span></li><li><b>Só no patrimônio</b><span>O tombo está na plaqueta. O lugar vem do cadastro; falta a série da etiqueta.</span></li><li><b>Novo, ainda na caixa</b><span>Escreva a série da etiqueta do fabricante, ou o tombo que ele vai receber.</span></li></ul></div>
+{{if not .SwapID}}<p class="muted">Chegaram muitos? <a href="/painel/provisionamento/lote">Prepare vários por planilha</a>.</p>{{end}}{{end}}
 {{template "fim"}}`))
 
 	template.Must(pages.New("provisionamento-ficha").Parse(`{{template "topo" .}}

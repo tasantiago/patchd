@@ -48,6 +48,7 @@ sabe: a série, o setor, a sala, o prédio, quem usa.
   `PC-041201`…, o tombo 50300 vira `PC-050300`. Tudo pode ser trocado antes de gravar.
 - **Já tem ficha aberta?** A busca leva a ela. Um computador só está numa ficha aberta por vez, e um nome não vai para dois ao mesmo tempo.
 - **O computador novo**, que não está em lugar nenhum, entra com o tombo e a série da etiqueta.
+- **Combinam vários?** Eles aparecem em ordem, com a série e o lugar: clique em *É este*.
 
 - **Os programas do setor** são os grupos da [Padronização](padronizacao.md): a ficha começa com os que o computador já tinha, ou com os da última ficha do
   setor. Quando ele volta, com um registro novo, entra neles, e o agente instala o que eles pedem.
@@ -60,7 +61,7 @@ Se o computador já está em uso, a ficha lembra da folha [Antes de formatar](an
 ### Trocar um computador por outro
 
 O caso mais comum não é formatar: é o computador novo que vai para o lugar do antigo. Comece pelo antigo, em **Preparar a troca** (na página dele, em
-Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, preencha *No lugar de qual computador*.
+Diagnóstico, ou no [plano de renovação](renovacao.md)), e diga qual é o novo. Ou, numa ficha qualquer, abra *Troca, chamado e motivo* e preencha *No lugar de qual computador*.
 
 - **O destino vem do antigo**: o setor, a sala, o prédio, quem usa e os programas do setor. O patrimônio ainda diz que o novo está no depósito, e isso não atrapalha.
 - **A entrega compara os dois**: os programas que o antigo tinha e o novo não tem, e as impressoras e pastas de rede para refazer.
