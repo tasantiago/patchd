@@ -114,6 +114,8 @@ func TestProvisionamentoComOParqueInteiro(t *testing.T) {
 	}
 	do("autorizar 200", "POST", root+"/autorizar", form)
 	do("uma ficha", "GET", root+"/3001", nil)
+	do("um pen drive para vários", "GET", root+"/pendrive", nil)
+	do("a bancada", "GET", root+"/bancada", nil)
 	do("as etiquetas", "GET", root+"/etiquetas", nil)
 	if b := do("o histórico", "GET", root+"/historico", nil); !strings.Contains(b, "5000 formatações") {
 		t.Error("o histórico não tem as 5.000")

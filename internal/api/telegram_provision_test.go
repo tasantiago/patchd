@@ -167,3 +167,21 @@ func TestTelegramProvisionamentoLimites(t *testing.T) {
 		t.Errorf("mudou: %+v", l[0])
 	}
 }
+
+// O /maquina do computador antigo diz que ele vai ser trocado, e depois por qual foi.
+func TestTelegramDizATroca(t *testing.T) {
+	defer api.SetTelegramResultsEvery(0)()
+	r := novoRoboNoCanal(t, "@alertas_exemplo")
+	n := navegador{t, r.h}
+	velho := n.registraComo(r.st, "a1b2c3d4-0000-4000-8000-000000000001", uuidA, "ABC1200", "PC-041200")
+	n.inventarioCom(velho, "Windows 10 Pro", "PC-041200", "ABC1200")
+	p := n.fichaPronta(url.Values{"tombo": {"50300"}, "serie": {"SN50300"}, "nome": {"PC-050300"}, "substitui": {"PC-041200"}, "pessoa": {"Rui Lima"}})
+	n.tem("antes", tgTexto(r.diz(t, "/maquina PC-041200")), "Vai ser trocado pelo PC-050300 (ficha nº 1)")
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"50300"}, "prazo": {"3"}, "ciente": {"sim"}})
+	novo := n.registraComo(r.st, "a1b2c3d4-0000-4000-8000-000000000002", uuidB, "SN50300", "PC-050300")
+	n.inventarioCom(novo, "Windows 11 Pro", "PC-050300", "SN50300")
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/entregar", url.Values{"recebeu": {"Rui Lima"}, "ciente": {"sim"}, "antigo": {"depois"}}); !strings.HasSuffix(loc, "feito=entregue") {
+		t.Fatal(loc)
+	}
+	n.tem("depois", tgTexto(r.diz(t, "/maquina PC-041200")), "Trocado pelo PC-050300 em ")
+}

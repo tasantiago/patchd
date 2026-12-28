@@ -305,7 +305,15 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 	k := Kit{Answer: resposta(), Order: 7, Tombo: "41200", Serial: "ABC1200", Image: "Windows 11 Pro", Agent: []byte("o .msi passa à parte"), At: time.Now(), Until: time.Now().Add(72 * time.Hour),
 		Signal: "https://patchd.exemplo/api/v1/provision/stage", Token: "patchd_enr_exemplo", CA: []byte("ca"), Domain: "exemplo.local", Join: arquivoDoDjoin(resposta().Computer, "exemplo.local")}
 	k.Answer.WipeDisk0 = true
-	for nome, d := range pacote(t, k) {
+	tudo := pacote(t, k)
+	var varios bytes.Buffer
+	if err := bancada().Write(&varios, func(int) ([]byte, error) { return []byte("o .msi passa à parte"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	for nome, d := range abre(t, varios.Bytes()) {
+		tudo["varios/"+nome] = d
+	}
+	for nome, d := range tudo {
 		p := filepath.Join(dir, "windows", filepath.FromSlash(nome))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -377,7 +385,7 @@ func TestEntradaNoDominio(t *testing.T) {
 	if c := f["patchd/no-fim.cmd"]; !strings.Contains(c, "nltest.exe /sc_change_pwd:exemplo.local") || strings.Index(c, "nltest") > strings.Index(c, "if not exist") || strings.Contains(c, "{{") {
 		t.Errorf("a troca da senha: %s", c)
 	}
-	if !strings.Contains(f["patchd/LEIA-ME.txt"], "domínio exemplo.local") || strings.Contains(f["autounattend.xml"], "AccountData") {
+	if !strings.Contains(f["patchd/LEIA-ME.txt"], "domínio exemplo.local") || !strings.Contains(f["patchd/LEIA-ME.txt"], `.\suporte`) || strings.Contains(f["autounattend.xml"], "AccountData") {
 		t.Error("o LEIA-ME não diz o domínio, ou o arquivo foi para a resposta, que fica no disco")
 	}
 	k.Join = arquivoDoDjoin("OUTRO-PC", k.Domain)

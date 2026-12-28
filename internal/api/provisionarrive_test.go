@@ -235,3 +235,21 @@ func TestProvisionamentoRefeitaNoHistorico(t *testing.T) {
 		t.Error("a primeira tentativa aparece como formatação sem ficha")
 	}
 }
+
+// Atualizado por cima, sem formatar: o registro é o mesmo, só quem atende sabe que acabou, e a história diz que não houve formatação.
+func TestProvisionamentoSemFormatar(t *testing.T) {
+	h, st, _ := ambientePaginas(t)
+	n := navegador{t, h}
+	pc := n.registraComo(st, "a1b2c3d4-0000-4000-8000-000000000001", uuidA, "ABC1200", "PC-041200")
+	n.inventario(pc, "Windows 10 Pro", "PC-041200", "ABC1200")
+	p := n.fichaPronta(url.Values{"maquina": {pc.id}, "tombo": {"41200"}, "serie": {"ABC1200"}, "nome": {"PC-041200"}})
+	n.autoriza(sessaoAdmin, p, url.Values{"confirma": {"41200"}, "prazo": {"3"}, "ciente": {"sim"}})
+	n.inventario(pc, "Windows 11 Pro", "PC-041200", "ABC1200")
+	if l, _ := st.ProvisionOrders(t.Context(), store.ProvisionFilter{}); l[0].State != provision.Authorized {
+		t.Fatalf("o servidor tomou o registro de antes pela volta: %s", l[0].State)
+	}
+	if _, loc, _ := n.manda(sessaoAdmin, p+"/pronto", url.Values{"computador": {"PC-041200"}}); !strings.HasSuffix(loc, "feito=pronto") {
+		t.Fatalf("apontar: %s", loc)
+	}
+	n.tem("a história", n.ver(sessaoAdmin, p), "foi atualizado, e não formatado")
+}

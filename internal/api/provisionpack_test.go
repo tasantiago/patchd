@@ -157,3 +157,50 @@ func (n navegador) registraToken(token, instalacao, uuid, nome string) string {
 	}
 	return out.MachineID
 }
+
+// No Linux, a senha não aparece em claro na resposta de ninguém, e cada computador leva o próprio pacote do agente.
+func TestPenDriveParaVariosNoLinux(t *testing.T) {
+	h, _, _ := ambientePaginas(t, api.WithPublicURL("https://patchd.exemplo:8443"), api.WithReleases(release.Dir(versaoComMac(t, "v0.90.0", map[string]string{"patchd-agent-linux-amd64": "ELF wait-enroll"})), "v0.90.0"))
+	n := navegador{t, h}
+	for _, instalador := range []string{"ubuntu", "kickstart", "debian"} {
+		img := url.Values{"nome": {"Linux " + instalador}, "sistema": {"linux"}, "instalador": {instalador}, "arquitetura": {"amd64"}, "em-uso": {"sim"}, "conta": {"suporte"}, "idioma": {"pt-BR"}, "teclado": {"0416:00010416"}}
+		if c, _, b := n.manda(sessaoAdmin, "/painel/imagens", img); c != http.StatusSeeOther {
+			t.Fatalf("imagem: %d %s", c, b)
+		}
+	}
+	// As três imagens ganham duas fichas cada uma, na ordem em que foram gravadas.
+	for i := range 6 {
+		tombo := fmt.Sprint(41300 + i)
+		_, loc, b := n.manda(sessaoAdmin, "/painel/provisionamento", url.Values{"tombo": {tombo}, "serie": {"LNX" + tombo}, "nome": {"PC-0" + tombo}, "imagem": {fmt.Sprint(i/2 + 1)}})
+		p, _, _ := strings.Cut(loc, "?")
+		if p == "" {
+			t.Fatalf("ficha: %s", b)
+		}
+		n.autoriza(sessaoAdmin, p, url.Values{"confirma": {tombo}, "prazo": {"3"}, "ciente": {"sim"}})
+	}
+	n.tem("as imagens", n.ver(sessaoAdmin, "/painel/provisionamento/pendrive?imagem=2"), "Linux ubuntu (2)", "Linux kickstart (2)", "Linux debian (2)", `aria-current="page"`)
+	for img := 1; img <= 3; img++ {
+		a, b := fmt.Sprint(2*img-1), fmt.Sprint(2*img)
+		if r := comArquivos(t, h, sessaoAdmin, "/painel/provisionamento/pendrive", url.Values{"imagem": {fmt.Sprint(img)}, "ficha": {a}}, map[string][]byte{"x.txt": arquivoDoDjoin("PC-041300", "exemplo.local")}); !strings.Contains(r.Body.String(), "não diz o domínio") {
+			t.Errorf("domínio no Linux: %d", r.Code)
+		}
+		r := comArquivos(t, h, sessaoAdmin, "/painel/provisionamento/pendrive", url.Values{"imagem": {fmt.Sprint(img)}, "ficha": {a, b}, "disco": {"apagar"}, "quantos": {"2"}}, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("imagem %d: %d", img, r.Code)
+		}
+		z := dentroDoZip(t, r.Body.Bytes())
+		for _, f := range []string{a, b} {
+			dir := "patchd/fichas/" + f + "/"
+			_, senha, _ := strings.Cut(z[dir+"patchd/LEIA-ME.txt"], "Senha: ")
+			senha, _, _ = strings.Cut(senha, "\r")
+			for nome, d := range z {
+				if len(senha) < 12 || strings.Contains(d, senha) && !strings.HasSuffix(nome, dir+"patchd/LEIA-ME.txt") {
+					t.Errorf("a senha da ficha %s em %s", f, nome)
+				}
+			}
+			if len(z[dir+"patchd/agente.deb"])+len(z[dir+"patchd/agente.rpm"]) == 0 || !strings.HasPrefix(z[dir+"patchd/nome"], "PC-0413") {
+				t.Errorf("a pasta da ficha %s", f)
+			}
+		}
+	}
+}
