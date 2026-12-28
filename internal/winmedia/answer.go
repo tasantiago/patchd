@@ -31,6 +31,8 @@ type Answer struct {
 	WipeDisk0 bool
 	// Check é o comando que confere o computador antes de tudo; Setup, o que guarda o agente, com o sistema já no disco; First, o da primeira entrada.
 	Check, Setup, First string
+	// Many: a resposta comum de um pen drive para vários computadores. Só vai até o disco: o resto é da ficha de cada um (bench.go).
+	Many bool
 }
 
 // Languages: os idiomas que a tela oferece. O instalador só aceita o da própria mídia.
@@ -226,6 +228,7 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
       </UserData>
     </component>
   </settings>
+{{- if not .Many}}
   <settings pass="specialize">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{.Arch}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>{{x .Computer}}</ComputerName>
@@ -287,6 +290,7 @@ var answerXML = template.Must(template.New("autounattend").Funcs(template.FuncMa
 {{- end}}
     </component>
   </settings>
+{{- end}}
 </unattend>
 `))
 

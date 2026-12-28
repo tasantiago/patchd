@@ -123,6 +123,9 @@ func (a *api) arrive(ctx context.Context, o provision.Order, id, hostname, by st
 	case o.Expired(a.now()):
 		detail += "; a autorização já tinha vencido"
 	}
+	if id == o.MachineID { // só quem atende diz isso, à mão: o servidor não toma o registro de antes pela volta
+		detail += "; é o mesmo registro de antes: o sistema foi atualizado, e não formatado"
+	}
 	ok, err := a.store.ArriveProvisionOrder(ctx, o.ID, id, by, texto.Clip(detail, 400), a.now())
 	a.provisionStale()
 	if ok && err == nil {

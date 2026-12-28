@@ -351,6 +351,8 @@ func (a *api) standardItem(ctx context.Context, id string, add func(string, stri
 		add(label, provision.NotSeen, "a Padronização confere quando a pessoa entra no computador")
 	case len(missing) > 0:
 		add(label, provision.Pending, "faltam: "+strings.Join(missing, ", "))
+	case len(total) == 0:
+		add(label, provision.Pass, "nenhum pedido para ele")
 	default:
 		add(label, provision.Pass, fmt.Sprintf("%d em dia", len(total)))
 	}

@@ -52,29 +52,32 @@ done
 exit 0
 `
 
-// checkScript roda antes de o instalador tocar no disco, no sh de cada um (dash, bash ou busybox). Se não for o computador da ficha, avisa numa
-// tela própria e espera ser desligado: nada foi apagado.
-const checkScript = `#!/bin/sh
-# Confere se este e o computador da ficha, antes de tocar no disco.
-arruma() { tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' | tr -s ' \t\n' ' ' | sed 's/^ //; s/ $//'; }
+// stopScript: ler a série e parar com um aviso, no sh de cada instalador.
+const stopScript = `arruma() { tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' | tr -s ' \t\n' ' ' | sed 's/^ //; s/ $//'; }
 para() {
   {
     echo; echo; echo "  $1"; echo; echo "  $2"; echo
-    echo "  Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}."; echo
+    echo "  Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}."; echo
   } > /tmp/patchd-aviso
   for t in /dev/tty8 /dev/tty1 /dev/console; do cat /tmp/patchd-aviso > $t 2>/dev/null; done
   chvt 8 2>/dev/null
   cat /tmp/patchd-aviso >&2
   # No instalador do Debian, quem manda na tela e o debconf: o aviso sai pela janela dele, e volta se alguem continuar.
   if command -v debconf-loadtemplate >/dev/null 2>&1; then
-    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e confira a ficha {{FICHA}}.\n' "$1" "$2" > /tmp/patchd.templates
+    printf 'Template: patchd/aviso\nType: error\nDescription: %s\n %s\n .\n Nada foi apagado. Desligue, tire o pen drive e {{CONFIRA}}.\n' "$1" "$2" > /tmp/patchd.templates
     debconf-loadtemplate patchd /tmp/patchd.templates
     . /usr/share/debconf/confmodule
     while :; do db_fset patchd/aviso seen false; db_input critical patchd/aviso; db_go; sleep 1; done
   fi
   while :; do sleep 60; done
 }
-A=$(dirname "$0")
+`
+
+// checkScript roda antes de o instalador tocar no disco, no sh de cada um (dash, bash ou busybox). Se não for o computador da ficha, avisa numa
+// tela própria e espera ser desligado: nada foi apagado.
+const checkScript = `#!/bin/sh
+# Confere se este e o computador da ficha, antes de tocar no disco.
+{{COMUM}}A=$(dirname "$0")
 CERTA='{{SERIE}}'
 SERIE=$(cat /sys/class/dmi/id/product_serial 2>/dev/null | arruma)
 if [ -n "$CERTA" ] && [ "$SERIE" != "$CERTA" ]; then
@@ -183,20 +186,7 @@ func (k Kit) readme() string {
 	if k.SHA256 != "" {
 		p("   SHA-256 da ISO: %s", k.SHA256)
 	}
-	switch k.Answer.Family {
-	case Ubuntu:
-		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo CIDATA, e copie para a raiz dele tudo o que está neste pacote.")
-		p("   O instalador do Ubuntu procura esse rótulo sozinho.")
-		p("3. Ligue o computador com os dois pen drives, pelo de instalação. Quando ele perguntar \"Continue with autoinstall?\", responda yes.")
-	case Kickstart:
-		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo OEMDRV, e copie para a raiz dele tudo o que está neste pacote.")
-		p("   O instalador do Fedora e do RHEL procura esse rótulo sozinho. Use a ISO de DVD ou a de rede (netinst): a \"Live\" não lê respostas.")
-		p("3. Ligue o computador com os dois pen drives, pelo de instalação.")
-	case Debian:
-		p("2. O pen drive precisa aceitar arquivos: grave a ISO no modo \"ISO\" do Rufus (FAT32), ou copie o conteúdo dela para um pen drive em FAT32.")
-		p("   Copie tudo o que está neste pacote para a RAIZ dele, trocando o boot\\grub\\grub.cfg pelo daqui.")
-		p("3. Ligue o computador por ele, em UEFI. O menu tem uma linha só, a deste computador.")
-	}
+	k.instructions(p)
 	p("4. Confira o equipamento: tombo %s, série %s.", or(k.Tombo, "não informado"), or(k.Serial, "não informada"))
 	if k.Serial != "" {
 		p("   Se não for o computador da ficha, o instalador para antes de tocar no disco e avisa.")
@@ -225,6 +215,24 @@ func (k Kit) readme() string {
 	return strings.ReplaceAll(b.String(), "\n", "\r\n")
 }
 
+// instructions: como se faz o pen drive de cada instalador.
+func (k Kit) instructions(p func(string, ...any)) {
+	switch k.Answer.Family {
+	case Ubuntu:
+		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo CIDATA, e copie para a raiz dele tudo o que está neste pacote.")
+		p("   O instalador do Ubuntu procura esse rótulo sozinho.")
+		p("3. Ligue o computador com os dois pen drives, pelo de instalação. Quando ele perguntar \"Continue with autoinstall?\", responda yes.")
+	case Kickstart:
+		p("2. Formate um SEGUNDO pen drive em FAT32, com o rótulo OEMDRV, e copie para a raiz dele tudo o que está neste pacote.")
+		p("   O instalador do Fedora e do RHEL procura esse rótulo sozinho. Use a ISO de DVD ou a de rede (netinst): a \"Live\" não lê respostas.")
+		p("3. Ligue o computador com os dois pen drives, pelo de instalação.")
+	case Debian:
+		p("2. O pen drive precisa aceitar arquivos: grave a ISO no modo \"ISO\" do Rufus (FAT32), ou copie o conteúdo dela para um pen drive em FAT32.")
+		p("   Copie tudo o que está neste pacote para a RAIZ dele, trocando o boot\\grub\\grub.cfg pelo daqui.")
+		p("3. Ligue o computador por ele, em UEFI. O menu tem uma linha só, a deste computador.")
+	}
+}
+
 func or(s, other string) string {
 	if s == "" {
 		return other
@@ -237,18 +245,18 @@ type file struct {
 	data string
 }
 
-// Write escreve o pacote, um .zip.
-func (k Kit) Write(w io.Writer) error {
+// files são os arquivos do pacote.
+func (k Kit) files() ([]file, error) {
 	if err := k.Answer.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	switch {
 	case len(k.Agent) == 0 || k.Format != "deb" && k.Format != "rpm":
-		return errors.New("o pacote precisa do instalador do agente")
+		return nil, errors.New("o pacote precisa do instalador do agente")
 	case !safeInShell(k.Serial):
-		return errors.New("o número de série tem um caractere que o instalador não entende")
+		return nil, errors.New("o número de série tem um caractere que o instalador não entende")
 	case k.Answer.WipeOnlyDisk && k.Serial == "":
-		return errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
+		return nil, errors.New("sem o número de série, o pen drive não confere o computador, e não pode apagar o disco sem perguntar")
 	}
 	limit := int64(1) << 40
 	if !k.Until.IsZero() {
@@ -258,12 +266,13 @@ func (k Kit) Write(w io.Writer) error {
 	if k.Format == "rpm" {
 		install = "dnf -y --disablerepo='*' install ./agente.rpm"
 	}
-	fill := strings.NewReplacer("{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
+	stop := strings.ReplaceAll(stopScript, "{{CONFIRA}}", fmt.Sprintf("confira a ficha %d", k.Order))
+	fill := strings.NewReplacer("{{COMUM}}", stop, "{{SERIE}}", k.Serial, "{{NOME}}", k.Answer.Computer, "{{FICHA}}", fmt.Sprint(k.Order), "{{FORMATO}}", k.Format, "{{COMANDO}}", install, "{{SINAL}}", k.Signal, "{{LIMITE}}", fmt.Sprint(limit)).Replace
 	files := []file{{folder + "/LEIA-ME.txt", "\ufeff" + k.readme()}, {folder + "/confere.sh", fill(checkScript)}, {folder + "/sinal.sh", fill(signalScript)}, {folder + "/agente.sh", fill(agentScript)},
 		{folder + "/primeira-partida.sh", fill(firstScript)}, {folder + "/primeira-partida.service", firstUnit}, {folder + "/agente." + k.Format, string(k.Agent)}}
 	if k.Signal != "" {
 		if !safeInShell(k.Signal) {
-			return errors.New("o endereço do servidor tem um caractere que o instalador não entende")
+			return nil, errors.New("o endereço do servidor tem um caractere que o instalador não entende")
 		}
 		files = append(files, file{folder + "/token", k.Token})
 		if len(k.CA) > 0 {
@@ -278,9 +287,25 @@ func (k Kit) Write(w io.Writer) error {
 	case Debian:
 		files = append(files, file{"preseed.cfg", k.Answer.debian()}, file{"boot/grub/grub.cfg", k.Answer.debianMenu(k.Arch)})
 	}
+	return files, nil
+}
+
+// Write escreve o pacote, um .zip.
+func (k Kit) Write(w io.Writer) error {
+	files, err := k.files()
+	if err != nil {
+		return err
+	}
 	z := zip.NewWriter(w)
+	if err := writeFiles(z, "", files, k.At); err != nil {
+		return err
+	}
+	return z.Close()
+}
+
+func writeFiles(z *zip.Writer, dir string, files []file, at time.Time) error {
 	for _, f := range files {
-		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: k.At}
+		h := &zip.FileHeader{Name: dir + f.name, Method: zip.Deflate, Modified: at}
 		if strings.HasPrefix(f.name, folder+"/agente.") && !strings.HasSuffix(f.name, ".sh") {
 			h.Method = zip.Store // já vem comprimido
 		}
@@ -292,5 +317,5 @@ func (k Kit) Write(w io.Writer) error {
 			return err
 		}
 	}
-	return z.Close()
+	return nil
 }

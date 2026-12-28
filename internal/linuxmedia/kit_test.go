@@ -19,7 +19,12 @@ func pacote(t *testing.T, k Kit) map[string]string {
 	if err := k.Write(&b); err != nil {
 		t.Fatal(err)
 	}
-	z, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	return abre(t, b.Bytes())
+}
+
+func abre(t *testing.T, dados []byte) map[string]string {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(dados), int64(len(dados)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +279,6 @@ func TestPenDriveParaOsAntivirus(t *testing.T) {
 		for nome, d := range pacote(t, k) {
 			escreve(t, filepath.Join(dir, string(f)), map[string]string{nome: d})
 		}
+		escreve(t, filepath.Join(dir, string(f)+"-varios"), pacoteDeVarios(t, bancada(f)))
 	}
 }

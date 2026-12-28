@@ -103,6 +103,7 @@ type provisionListView struct {
 	Q            string
 	CanAuthorize bool // e há ao menos uma ficha esperando
 	StillInUse   []stillInUse
+	Ready        int // quantos podem ser formatados agora
 }
 
 // provisionListPage: GET /painel/provisionamento.
@@ -120,6 +121,9 @@ func (a *api) provisionListPage(w http.ResponseWriter, r *http.Request) {
 		if o.ClosedAt == nil {
 			v.Open = append(v.Open, a.provisionRow(o))
 			v.CanAuthorize = v.CanAuthorize || o.Editable(a.now()) && v.Admin
+			if mediaNow(o, a.now()) {
+				v.Ready++
+			}
 		} else if len(v.Closed) < maxProvisionClosed {
 			v.Closed = append(v.Closed, a.provisionRow(o))
 		}
@@ -1070,7 +1074,7 @@ func checkImageAnswer(i provision.Image) error {
 
 func init() {
 	template.Must(pages.New("provisionamento").Parse(`{{template "topo" .}}
-<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/bancada">Bancada</a>{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/provisionamento/roteiro">Roteiro da casa</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
+<header class="maq-cab"><div class="maq-id"><h1>{{.Title}}</h1><p class="muted">Qual imagem vai em qual computador, para onde ele vai, e o caminho dele até a entrega. O patchd não apaga nenhum disco: quem formata é o técnico, com o instalador do sistema.</p></div><div class="maq-acoes"><a class="btn" href="/painel/provisionamento/bancada">Bancada</a>{{if .Open}}<a class="btn" href="/painel/provisionamento/etiquetas">Etiquetas</a>{{end}}{{if .CanAuthorize}}<a class="btn" href="/painel/provisionamento/autorizar">Autorizar vários</a>{{end}}{{if and .Support (gt .Ready 1)}}<a class="btn" href="/painel/provisionamento/pendrive">Um pen drive para vários</a>{{end}}{{if and .Support .Images}}<a class="btn" href="/painel/provisionamento/lote">Preparar vários</a>{{end}}<a class="btn" href="/painel/provisionamento/historico">Histórico de formatações</a><a class="btn" href="/painel/provisionamento/roteiro">Roteiro da casa</a><a class="btn" href="/painel/imagens">Imagens de instalação</a></div></header>
 {{if .Support}}<div class="card"><div class="card-cab"><h2>Preparar um computador</h2></div>{{if .Images}}{{template "prov-busca" .}}{{else}}<p class="muted">Primeiro, cadastre a imagem ou a mídia que vocês usam para instalar o Windows e o Linux{{if .Admin}}: <a href="/painel/imagens">Imagens de instalação</a>{{else}}. Quem cadastra é o administrador do painel{{end}}.</p>{{end}}</div>{{end}}
 <div class="card"><div class="card-cab"><h2>Em andamento <span class="muted">({{len .Open}})</span></h2></div>
 {{if .Open}}<div class="tabela"><table><thead><tr><th>Computador</th><th>Situação</th><th>Imagem</th><th>Para onde</th><th>Aberta em</th></tr></thead><tbody>
@@ -1125,8 +1129,8 @@ func init() {
 <form class="formulario" method="post" action="{{$.Row.Href}}/pendrive"{{if .Join}} enctype="multipart/form-data"{{end}}><fieldset class="escolhas"><legend>O disco</legend><label class="opcao"><input type="radio" name="disco" value="escolher" checked><span>O técnico escolhe na tela<small>O instalador mostra os discos e as partições.</small></span></label>
 {{if .CanWipe}}<label class="opcao"><input type="radio" name="disco" value="apagar"><span>Apagar o disco interno inteiro, sem perguntar<small>Só no computador desta ficha, e só se ele tiver um disco só: com mais de um, a instalação para e avisa.</small></span></label></fieldset>
 <div class="campo"><label for="pv-apaga">Para apagar sem perguntar, escreva o {{$.ConfirmLabel}} do computador</label><input type="text" id="pv-apaga" name="confirma" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>{{else}}</fieldset><p class="muted">Sem o número de série na ficha, o pen drive não tem como conferir o computador, e por isso não apaga o disco sem perguntar.</p>{{end}}
-{{if .Join}}<div class="separado" id="dominio"><h4>Entrar no domínio {{.Domain}}</h4><p class="muted">Num computador do domínio, com a conta de quem pode criar computadores nele, rode o comando e escolha aqui o arquivo que ele gravar. Vai no pacote, e o patchd não guarda cópia.</p><pre class="comando copiar">{{.Join}}</pre>
-<div class="campo separado"><label for="pv-dominio">O arquivo {{.JoinFile}} (opcional)</label><input type="file" id="pv-dominio" name="dominio" accept=".txt,.djoin"><small class="muted">Sem ele, pôr no domínio continua sendo um passo do técnico.</small></div></div>{{end}}
+{{if .Join}}<div class="separado" id="dominio"><h4>Entrar no domínio {{.Domain}}</h4><p class="muted">Num computador do domínio, com a conta de quem pode criar computadores nele, rode o comando e escolha aqui o arquivo que ele gravar. Vai no pacote, e o patchd não guarda cópia.</p><div class="campo"><pre class="comando copiar">{{.Join}}</pre></div>
+<div class="campo"><label for="pv-dominio">O arquivo {{.JoinFile}} (opcional)</label><input type="file" id="pv-dominio" name="dominio" accept=".txt,.djoin"><small class="muted">Sem ele, pôr no domínio continua sendo um passo do técnico.</small></div></div>{{end}}
 <p class="acoes"><button type="submit">Baixar os arquivos (.zip)</button></p></form><p class="muted">Guarde o pen drive como uma senha: ele tem o token que registra este computador. Baixar de novo invalida o anterior.</p>{{end}}</div>{{end}}
 {{if .Support}}<details><summary>Desfazer a autorização</summary><form class="formulario separado" method="post" action="{{.Row.Href}}/desautorizar"><div class="campo"><label for="pv-volta">Por que</label><textarea id="pv-volta" name="nota" rows="2" minlength="{{.MinNote}}" maxlength="{{.MaxNote}}" required placeholder="Ex.: a pessoa ainda precisa do computador."></textarea></div><p class="acoes"><button type="submit">Desfazer</button></p></form></details>{{end}}</div>{{end}}
 {{with .Arrival}}<div class="card" id="volta"><div class="card-cab"><h2>O computador voltou</h2><span class="muted">{{.When}}</span>{{if .Href}}<a class="btn sec" href="{{.Href}}">Página do computador</a>{{end}}</div>{{if $.Report}}<p class="acoes"><a class="btn" href="{{$.Report}}">{{if $.Open}}Conferir e entregar{{else}}Relatório de entrega{{end}}</a></p>{{end}}{{if .Notes}}<ul class="seg-itens">{{range .Notes}}<li><span class="nivel-pill {{.Level}}">{{.Label}}</span>{{.Text}}</li>{{end}}</ul>{{end}}<dl class="dados"><dt>Nome na rede</dt><dd><code>{{.Name}}</code></dd>{{if .OS}}<dt>Sistema</dt><dd>{{.OS}}</dd>{{end}}{{if .Seen}}<dt>Último contato</dt><dd>{{.Seen}}</dd>{{end}}</dl>
