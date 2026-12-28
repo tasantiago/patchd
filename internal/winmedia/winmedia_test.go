@@ -218,7 +218,7 @@ func TestPacoteDoPenDrive(t *testing.T) {
 	}
 	if c := f["patchd/confere.cmd"]; !strings.Contains(c, "if %errorlevel%==77 exit /b 0") || strings.Contains(c, "{{") || !strings.Contains(c, "goto fica") ||
 		!strings.Contains(c, `/v PEFirmwareType 2>nul | find "0x1" >nul && set MODO=bios`) || !strings.Contains(c, "confere.vbs %MODO% %FEITO%") || !strings.Contains(c, `if exist %1\patchd\instalacao.txt set FEITO=feito`) ||
-		strings.Index(c, `for /r "%1\$WinPEDriver$" %%f in (*.inf) do drvload "%%f"`) > strings.Index(c, "cscript") || !strings.Contains(c, "drvload") {
+		strings.Contains(c, "drvload") {
 		t.Errorf("a conferência: %s", c)
 	}
 	vbs := deUTF16(t, f["patchd/confere.vbs"])

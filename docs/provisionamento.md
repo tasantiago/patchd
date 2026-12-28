@@ -131,10 +131,14 @@ outra vez, só existe para a ficha que tem a série, e só vale para o computado
 No Windows, também para se o computador ligou no modo antigo (BIOS ou *Legacy*): as partições são as do UEFI.
 
 **Nenhum disco aparece.** Nos computadores com o disco atrás do Intel VMD ou RST, o instalador do Windows não o enxerga sem o driver do fabricante: a conferência
-para e diz isso. Há dois caminhos: na configuração da placa, mudar VMD, RST ou RAID para **AHCI** (ou NVMe); ou baixar o driver no site do fabricante, extrair, e
-pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também
-para o Windows instalado. Nesse caso, baixe o pacote com **o disco escolhido na tela**: o Windows numera o disco depois do pen drive, e a conferência se recusa a apagar
-sem perguntar. O mesmo vale para a placa de rede que o Windows não conhece.
+para e diz isso. Há dois caminhos:
+
+1. Na configuração da placa, mudar VMD, RST ou RAID para **AHCI** (ou NVMe). É o mais simples.
+2. Baixar o driver no site do fabricante, extrair, e pôr a pasta dele dentro de uma pasta chamada **`$WinPEDriver$`** na raiz do pen drive, com o pacote de **disco
+   escolhido na tela**. O instalador da Microsoft lê essa pasta sozinho, e o driver vai também para o Windows instalado. *Apagar sem perguntar* não vale aqui: o disco
+   só aparece depois do pen drive, e a conferência se recusa.
+
+O mesmo vale para a placa de rede que o Windows não conhece.
 
 **De volta ao instalador.** O computador que dá a partida pelo pen drive antes do disco volta ao começo quando reinicia no meio da instalação. O pen drive percebe
 que já passou por ali e pergunta antes de refazer: responda *Não*, tire o pen drive e ligue de novo.
